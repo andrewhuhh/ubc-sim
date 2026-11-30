@@ -267,7 +267,7 @@ export function planDay(campus, c, day, wet) {
       return { place: f, text: 'Having lunch at ' + f.label, go: 'Heading to ' + f.label + ' for lunch' };
     }
     const x = r();
-    if (!wet && day && x < 0.2 && campus.lawns.length) {
+    if (!wet && day && x < 0.3 && campus.lawns.length) {
       const lawn = pick(r, campus.lawns), s = pick(r, lawn.seats);
       return { place: { kind: 's', x: s.x + (r() - 0.5) * 2, z: s.z + (r() - 0.5) * 2, node: s.node, label: lawn.label, sit: true, heading: r() * 6.28 }, text: 'Reading on ' + lawn.label, go: 'Heading to ' + lawn.label + ' to read' };
     }
@@ -291,7 +291,8 @@ export function planDay(campus, c, day, wet) {
     const lunch = lunchOk && !lunched && from > 11.2 * H && from < 13.5 * H;
     const f = filler(lunch, from);
     const start = from + travel(prev.place, f.place, c.speed);
-    const cap = start + (lunch ? 30 + r() * 30 : 40 + r() * 80) * 60;
+    const brisk = day === 0 || day === 6 || from > 18 * H;
+    const cap = start + (lunch ? 30 + r() * 30 : brisk ? 20 + r() * 30 : 40 + r() * 80) * 60;
     const end = Math.min(f.place.sit ? 19.5 * H : Infinity, until == null ? cap : Math.min(cap, until - (next ? travel(f.place, next, c.speed) + (2 + r() * 10) * 60 : 0)));
     if (end - start < 20 * 60) return false;
     if (lunch) lunched = true;
@@ -300,16 +301,22 @@ export function planDay(campus, c, day, wet) {
     return true;
   };
   const fill = (until, next) => {
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 10; k++) {
       const from = items[items.length - 1].end;
       if (until - from < 60 * 60 || !addFiller(from, until, true, next)) return;
     }
   };
   if (!fixed.length) {
-    if (!skip && r() < (wet ? 0.3 : 0.55)) {
-      items[0].end = (10.5 + r() * 3) * H;
-      const n = 1 + Math.floor(r() * 2);
+    const weekend = day === 0 || day === 6;
+    const odds = weekend ? (c.commuter ? 0.45 : 0.92) * (wet ? 0.7 : 1) : wet ? 0.3 : 0.55;
+    if (!skip && r() < odds) {
+      items[0].end = (weekend ? 9.5 + r() * 4 : 10.5 + r() * 3) * H;
+      const n = weekend ? 3 + Math.floor(r() * 3) : 1 + Math.floor(r() * 2);
       for (let k = 0; k < n; k++) addFiller(items[items.length - 1].end, null, true);
+      if (weekend && (c.owl || r() < 0.6)) {
+        const until = (c.owl ? 22.5 + r() * 2 : 19.5 + r() * 3) * H;
+        if (until > items[items.length - 1].end) fill(until, null);
+      }
       if (items.length === 1) items[0].end = null;
     }
   } else {
@@ -325,8 +332,8 @@ export function planDay(campus, c, day, wet) {
     });
     const last = items[items.length - 1];
     const x = r();
-    if (c.owl || x < (wet ? 0.35 : 0.55)) {
-      const until = c.owl ? (21.5 + r() * 3.5) * H : Math.max(last.end + 70 * 60, (18 + r() * 4.5) * H);
+    if (c.owl || x < (wet ? 0.45 : 0.7)) {
+      const until = c.owl ? (22 + r() * 3) * H : Math.max(last.end + 70 * 60, (18.5 + r() * 4.5) * H);
       fill(until, null);
       const tail = items[items.length - 1];
       if (c.owl && !tail.fixed && tail.place.kind === 'b') tail.end = until;
