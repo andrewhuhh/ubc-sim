@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pixelRatio } from './quality.js';
 
 const STEPS = [1, 0.85, 0.75, 0.625, 0.5];
 const FIXED = { 100: 0, 75: 2, 50: 4 };
@@ -52,7 +53,7 @@ export class Quality {
 
   setMode(mode) {
     this.mode = mode in FIXED ? String(mode) : 'auto';
-    const cap = devicePixelRatio >= 2 ? 2 : 0;
+    const cap = pixelRatio() >= 2 ? 2 : 0;
     this.base = STEPS.map((_, i) => (i < cap ? 10000 : 4000));
     this.wait = this.base.slice();
     this.probe = null;
@@ -67,7 +68,7 @@ export class Quality {
   }
 
   apply() {
-    const ratio = Math.min(devicePixelRatio, 2) * STEPS[this.level];
+    const ratio = pixelRatio() * STEPS[this.level];
     if (Math.abs(this.renderer.getPixelRatio() - ratio) < 1e-3) return false;
     this.renderer.setPixelRatio(ratio);
     return true;

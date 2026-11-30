@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { polyPath } from './map.js';
 import { paintMaterial } from './paint.js';
 import { heightAt } from './terrain.js';
+import { QUALITY } from './quality.js';
 import { WIND, WIND_GLSL } from './wind.js';
 
 const TILE = 96;
-const STEP = 0.5;
-const BLADES = 5;
+const STEP = QUALITY.grassStep;
+const BLADES = QUALITY.grassBlades;
 const SCALE = 0.5;
 const ORDER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt', 'sand', 'pitch', 'track', 'parking', 'plaza', 'pool', 'water'];
 const HN = 64;

@@ -4,11 +4,12 @@ import { Campus, makeRoster, planDay, whereAt, loadMemory, saveMemory } from './
 import { makeBodies } from './npcbody.js';
 import { NpcHud } from './npcui.js';
 import { heightAt } from './terrain.js';
+import { QUALITY } from './quality.js';
 
 const POPULATION = 340;
 const RADIUS = 170;
 const ROUTE_RADIUS = 330;
-const MAX_ACTIVE = 90;
+const MAX_ACTIVE = QUALITY.crowd;
 const H = 3600;
 const DAY = 24 * H;
 const SLICES = 20;
