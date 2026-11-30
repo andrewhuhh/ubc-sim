@@ -169,6 +169,23 @@ export class Soundscape {
     o.stop(t + 0.1);
   }
 
+  pickup() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    [660, 880, 1320].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + i * 0.06);
+      g.gain.exponentialRampToValueAtTime(0.16, t + i * 0.06 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.22);
+      o.connect(g).connect(this.master);
+      o.start(t + i * 0.06);
+      o.stop(t + i * 0.06 + 0.25);
+    });
+  }
+
   tick() {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const ctx = this.ctx, t = ctx.currentTime;

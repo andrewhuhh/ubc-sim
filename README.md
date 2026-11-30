@@ -34,10 +34,11 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - Roads, paths, fields, gardens, beaches, ponds and the coastline, plus roughly 17,000 trees (OSM trees, with Pacific Spirit forest and parks filled in).
 - Walkable interiors. Buildings have entrances on the ground floor (a framed door and canopy on the facade), and walking through one, or pressing E next to it, takes you inside. Interiors are generated from each building's footprint and height when you get close and thrown away when you leave, seeded so a building always has the same layout. Academic buildings get corridors, classrooms, offices and tiered lecture halls; libraries such as Koerner and Irving K. Barber get book stacks and study tables; the AMS Nest and other student centres get a food court; residences get dorm rooms, lounges and study rooms. Every multi-storey building has a stair core you can walk up floor by floor, and taller ones have an elevator. Interiors are lit at night, and the camera pulls in so it stays inside the walls.
 - Walk, sprint, jump and climb buildings; ride or summon a bike; swim if you go over the cliff at Wreck Beach.
-- Third-person, wide, drone and first-person cameras, a minimap, and a full map with search and teleport.
+- Close, wide, drone and first-person views that F5 cycles through, a field of view slider in Settings for first person, a minimap, and a full map with search and teleport.
+- Several spawn points around campus (Martha Piper Fountain, Main Mall by the Ladner Clock Tower, the Nest, Koerner Library, the Rose Garden, MOA, Brock Commons and War Memorial Gym). You start at a random one, facing the landmark, and paintball respawns pick a new one.
 - Live Vancouver time and weather from Open-Meteo (it is usually raining), with menu overrides.
 - A fountain hop speedrun from Martha Piper Fountain to the MOA reflecting pool, with a saved best time.
-- Paintball mode (P, or Paintball mode in Settings): a first-person paintball marker with hands, weapon bob and sway, recoil, a crosshair with hit markers, and aim-down-sights zoom. Paintballs arc under gravity and leave bright splats on buildings, ground, trees and people, with the oldest fading out. A 40-ball hopper reloads from pods, and a small HUD shows ammo, hits, score and health. Students who get hit flinch, wear the paint and run off, and some turn around and lob paintballs back at you.
+- Paintball mode (P, or Paintball mode in Settings) works in every view. In first person you see the marker in your hands with weapon bob and sway; in third person your character holds it, faces where you aim and fires from the hands along the crosshair. Holding right mouse snaps to first-person aim-down-sights zoom and letting go eases back to your view. Shots only bloom the crosshair slightly, with no camera kick. Paintballs arc under gravity and leave bright splats on buildings, ground, trees and people, with the oldest fading out. A 40-ball hopper reloads from pods, and a small HUD shows ammo, hits, score and health. Glowing ammo crates sit on paths and lawns near you; walk into one to refill your hopper and pods, and another turns up elsewhere a little later. Students who get hit flinch, wear the paint and run off, and some turn around and lob paintballs back at you.
 - Fun mode, character customisation, and controls that mirror Stanford Simulator.
 - Real-time multiplayer with no server: other players appear with their own character, name tag and walking, sprinting, biking and swimming animations. See [Multiplayer](#multiplayer).
 
@@ -66,13 +67,13 @@ Players connect directly to each other over WebRTC using [Trystero](https://gith
 | Get on / off bike | E |
 | Enter / leave a building, take the elevator | E (at a door or inside the elevator) |
 | Call bike | B |
-| Next view / swap shoulder / first person | F / Q / V |
+| Next view (close, wide, drone, first person) / swap shoulder | F5 / Q |
 | Map / minimap north-up | M / Y |
 | Fountain hop | H (hold to give up) |
 | Say hi to a student | G |
 | Paintball mode | P |
 | Fire / aim down sights / reload | Left mouse / right mouse / R (in paintball mode) |
-| Settings | Esc |
+| Settings (including field of view) | Esc |
 | Show FPS | Backtick |
 | Player name, multiplayer on/off, invite link | Esc, then Multiplayer |
 

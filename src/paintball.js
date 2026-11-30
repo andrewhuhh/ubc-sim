@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { Splats, SPLAT_COLORS } from './decals.js';
 import { Balls, WorldTrace, traceTarget, GRAVITY } from './ballistics.js';
-import { Viewmodel } from './viewmodel.js';
+import { Viewmodel, HeldMarker } from './viewmodel.js';
+import { AmmoPacks } from './ammo.js';
 
-const HOPPER = 40, PODS = 5, RELOAD = 1.6, RATE = 0.12, SPEED = 62, THROW = 21, ADS_FOV = 38;
+const HOPPER = 40, PODS = 5, RELOAD = 1.6, RATE = 0.12, SPEED = 62, THROW = 21, ADS_FOV = 38, VM_FOV = 65;
+export const ADS_ZOOM = Math.tan((ADS_FOV * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
 const DAMAGE = { player: 34, npc: 20 };
 const SCORE = { npc: 10, player: 25, out: 100 };
 const UP = new THREE.Vector3(0, 1, 0);
@@ -17,12 +19,13 @@ export class Paintball {
   constructor(ctx) {
     this.ctx = ctx;
     this.camera = ctx.camera;
-    this.baseFov = ctx.camera.fov;
     this.active = false;
     this.splats = new Splats(ctx.scene);
     this.balls = new Balls(ctx.scene, paintMaterial);
     this.world = new WorldTrace(ctx);
     this.viewmodel = new Viewmodel(ctx.scene);
+    this.held = new HeldMarker(ctx.avatar);
+    this.ammo = new AmmoPacks(ctx);
     this.net = null;
     this.selfId = 'local';
     this.self = { id: 'self', position: ctx.player.pos, radius: 0.4, height: 1.8, heading: 0 };
@@ -35,7 +38,7 @@ export class Paintball {
     this.cooldown = 0;
     this.firing = false;
     this.ads = false;
-    this.kick = 0;
+    this.bloom = 0;
     this.shots = 0;
     this.hits = 0;
     this.score = 0;
@@ -71,6 +74,14 @@ export class Paintball {
     hud.append(screen, root);
     const $ = (id) => document.getElementById(id);
     this.el = { root, screen, cross: $('pb-cross'), hit: $('pb-hit'), mag: $('pb-mag'), reserve: $('pb-reserve'), reload: $('pb-reload'), hits: $('pb-hits'), score: $('pb-score'), health: $('pb-health'), button: $('btn-paintball') };
+  }
+
+  get aiming() {
+    return this.active && this.ads && this.ctx.state() === 'play';
+  }
+
+  get zoomed() {
+    return this.aiming && this.reloading <= 0;
   }
 
   bindInput() {
@@ -110,12 +121,18 @@ export class Paintball {
       this.ctx.toast('Paintball! Click to fire, right-click to aim, R to reload, P to leave.', 4200);
     } else {
       this.viewmodel.root.visible = false;
-      this.camera.fov = this.baseFov;
-      this.camera.updateProjectionMatrix();
       this.ctx.cam.pitch = Math.max(-0.45, this.ctx.cam.pitch);
       this.hostiles.length = 0;
       this.ctx.toast('Paintball mode off', 1400);
     }
+  }
+
+  refill() {
+    this.mag = HOPPER;
+    this.reserve = HOPPER * PODS;
+    this.reloading = 0;
+    this.ctx.sound.pickup?.();
+    this.ctx.toast('Ammo pack: hopper and pods refilled', 1600);
   }
 
   reload() {
@@ -127,7 +144,7 @@ export class Paintball {
     if (this.reloading > 0) return;
     if (this.mag <= 0) {
       if (this.reserve > 0) this.reload();
-      else this.ctx.toast('Out of paint. Leave and re-enter paintball mode to refill.', 1800);
+      else this.ctx.toast('Out of paint. Find a glowing ammo pack to refill.', 1800);
       this.firing = false;
       return;
     }
@@ -137,15 +154,23 @@ export class Paintball {
     const dir = camera.getWorldDirection(new THREE.Vector3());
     const right = new THREE.Vector3().crossVectors(dir, UP).normalize();
     const up = new THREE.Vector3().crossVectors(right, dir);
-    const spread = (this.ads ? 0.003 : 0.012) + Math.min(0.02, Math.hypot(P.vel.x, P.vel.z) * 0.002) + (P.grounded ? 0 : 0.015);
+    const spread = (this.ads ? 0.003 : 0.012) + Math.min(0.02, Math.hypot(P.vel.x, P.vel.z) * 0.002) + (P.grounded ? 0 : 0.015) + this.bloom * 0.0015;
     dir.addScaledVector(right, (Math.random() - 0.5) * 2 * spread).addScaledVector(up, (Math.random() - 0.5) * 2 * spread).normalize();
-    const muzzle = this.viewmodel.muzzleWorld(new THREE.Vector3());
-    const vel = camera.position.clone().addScaledVector(dir, 40).sub(muzzle).normalize().multiplyScalar(SPEED);
-    const ball = this.balls.spawn({ id: this.selfId + ':' + ++this.shots, shooter: this.selfId, local: true, pos: muzzle, from: camera.position.clone(), vel, color: pick() });
+    const chest = new THREE.Vector3(P.pos.x, P.pos.y + 1.4, P.pos.z);
+    const eye = camera.position.clone().addScaledVector(dir, Math.max(0, chest.clone().sub(camera.position).dot(dir)));
+    const far = eye.clone().addScaledVector(dir, 150);
+    let hit = this.world.trace(eye, far);
+    for (const t of this.candidates) {
+      if (t === this.self) continue;
+      const h = traceTarget(eye, far, t);
+      if (h && (!hit || h.t < hit.t)) hit = h;
+    }
+    const aim = hit ? hit.point : eye.addScaledVector(dir, 60);
+    const muzzle = cam.fpView ? this.viewmodel.muzzleWorld(new THREE.Vector3()) : this.held.muzzleWorld(new THREE.Vector3());
+    const vel = aim.sub(muzzle).normalize().multiplyScalar(SPEED);
+    const ball = this.balls.spawn({ id: this.selfId + ':' + ++this.shots, shooter: this.selfId, local: true, pos: muzzle, from: cam.fpView ? camera.position.clone() : chest, vel, color: pick() });
     this.net?.send('shot', { from: this.selfId, id: ball.id, o: arr(muzzle), v: arr(vel), c: ball.color });
-    this.kick += 0.03;
-    cam.pitch -= 0.004 + Math.random() * 0.003;
-    cam.yaw += (Math.random() - 0.5) * 0.004;
+    this.bloom = Math.min(3, this.bloom + 1);
     this.viewmodel.fire();
     this.ctx.sound.pop?.();
   }
@@ -276,8 +301,8 @@ export class Paintball {
     this.reserve = HOPPER * PODS;
     this.reloading = 0;
     this.hostiles.length = 0;
-    this.ctx.toast('Splat! You are out. Back to the fountain.', 2600);
-    this.ctx.respawn();
+    const where = this.ctx.respawn();
+    this.ctx.toast('Splat! You are out. Back to ' + (where || 'campus') + '.', 2600);
     if (this.net && by && this.net.peers?.has?.(by)) this.net.send('out', { from: this.selfId, by, name: this.ctx.look().name });
   }
 
@@ -363,31 +388,29 @@ export class Paintball {
           this.reloading = 0;
         }
       }
-      const ads = this.ads && playing && this.reloading <= 0;
-      const fov = ads ? ADS_FOV : this.baseFov;
-      if (Math.abs(camera.fov - fov) > 0.01) {
-        camera.fov += (fov - camera.fov) * Math.min(1, 1 - Math.exp(-14 * dt) + 0.02);
-        camera.updateProjectionMatrix();
-      }
-      this.kick *= Math.exp(-12 * dt);
-      camera.rotateX(this.kick);
-      camera.updateMatrixWorld();
+      const ads = this.zoomed;
+      this.bloom *= Math.exp(-9 * dt);
       const dyaw = Math.atan2(Math.sin(cam.yaw - this.lastYaw), Math.cos(cam.yaw - this.lastYaw)), dpitch = cam.pitch - this.lastPitch;
       this.lastYaw = cam.yaw;
       this.lastPitch = cam.pitch;
       const speed = Math.hypot(P.vel.x, P.vel.z);
       const sprint = speed > 6.5 && P.grounded && !ads;
-      this.viewmodel.root.visible = state !== 'character';
-      const zoom = Math.tan((this.baseFov * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360);
+      this.viewmodel.root.visible = state !== 'character' && cam.fpView;
+      this.held.update(dt, !P.riding && !P.swimming && !P.climbing, state !== 'character' && !cam.fpView, cam.pitch);
+      const zoom = Math.tan((VM_FOV * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360);
       this.viewmodel.update(dt, camera, { ads, zoom, speed, grounded: P.grounded, sprint, dyaw, dpitch, reload: this.reloading > 0 ? 1 - this.reloading / RELOAD : 0 });
       this.cooldown -= dt;
       if (playing && this.firing && this.cooldown <= 0 && !sprint) this.fire();
-      const spread = Math.round(6 + Math.min(14, speed * 1.4) + this.kick * 160 + (P.grounded ? 0 : 8));
+      const spread = Math.round(6 + Math.min(14, speed * 1.4) + this.bloom * 1.5 + (P.grounded ? 0 : 8));
       if (spread !== this.spread) {
         this.spread = spread;
         this.el.cross.style.setProperty('--s', spread + 'px');
       }
+      if (this.ammo.update(dt, true, this.mag < HOPPER || this.reserve < HOPPER * PODS)) this.refill();
       this.updateHud();
+    } else {
+      this.held.update(dt, false, false, cam.pitch);
+      this.ammo.update(dt, false, false);
     }
     this.updateHostiles();
     this.gather();

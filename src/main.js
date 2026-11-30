@@ -7,7 +7,7 @@ import { drawMap, LandMask, Minimap, FullMap } from './map.js';
 import { PAINT, PaintPost } from './paint.js';
 import { Soundscape } from './audio.js';
 import { CLOCK } from './landmarks.js';
-import { Paintball } from './paintball.js';
+import { Paintball, ADS_ZOOM } from './paintball.js';
 import { Multiplayer } from './multiplayer.js';
 import { Interiors } from './interiors.js';
 
@@ -26,7 +26,8 @@ const store = {
   },
 };
 
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, fov: 65, ...store.get('settings', {}) };
+settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 const sound = new Soundscape();
 sound.enabled = settings.sound;
 addEventListener('keydown', () => sound.start());
@@ -49,7 +50,8 @@ const resizePost = () => {
 resizePost();
 PAINT.uBrush.value = settings.paint ? 1 : 0;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 7000);
+const BASE_FOV = 65;
+const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 7000);
 
 setStatus('Loading campus…');
 const data = await (await fetch('data/campus.json')).json();
@@ -89,34 +91,85 @@ const HOP = [
   ['Yosef Wosk Reflecting Pool', 'MOA Reflecting Pool'],
 ].map(([key, label]) => ({ ...findPlace(key), label })).filter((c) => c.x != null);
 
-const spawnAt = findPlace('Martha Piper Fountain') || { x: 0, z: 0 };
+const SPAWNS = [
+  ['Martha Piper Fountain', 'Martha Piper Fountain'],
+  ['Ladner Clock Tower', 'Main Mall'],
+  ['Nest Outdoor Basketball Court', 'the Nest'],
+  ['Walter C. Koerner Library', 'Koerner Library'],
+  ['Rose Garden', 'the Rose Garden'],
+  ['Museum of Anthropology', 'MOA'],
+  ['Brock Commons - Tallwood House', 'Brock Commons'],
+  ['War Memorial Gym', 'War Memorial Gym'],
+].map(([key, label]) => ({ ...findPlace(key), label })).filter((s) => s.x != null);
+
+const wetAreas = data.areas.filter((a) => a.t === 'water' || a.t === 'pool').map((a) => {
+  let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+  for (let i = 0; i < a.p.length; i += 2) {
+    minx = Math.min(minx, a.p[i]); maxx = Math.max(maxx, a.p[i]);
+    minz = Math.min(minz, a.p[i + 1]); maxz = Math.max(maxz, a.p[i + 1]);
+  }
+  return { rings: [a.p, ...(a.h || [])], minx, minz, maxx, maxz };
+});
+const probe = new THREE.Vector3();
+function openGround(x, z, r = 1) {
+  if (!land.test(x, z) || physics.buildingAt(x, z)) return false;
+  if (wetAreas.some((a) => x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && a.rings.reduce((ins, ring) => (pointInRing(ring, x, z) ? !ins : ins), false))) return false;
+  probe.set(x, GROUND, z);
+  physics.resolve(probe, r, 1.7);
+  return Math.abs(probe.x - x) + Math.abs(probe.z - z) < 1e-4;
+}
+
+function pickSpawn() {
+  const s = SPAWNS[Math.floor(Math.random() * SPAWNS.length)] || { x: 0, z: 0, label: 'campus' };
+  const reach = s.size ? Math.sqrt(s.size) * 0.5 : 4;
+  const eye = new THREE.Vector3(), aim = new THREE.Vector3(s.x, GROUND + 3, s.z);
+  for (let i = 0; i < 60; i++) {
+    const a = Math.random() * Math.PI * 2, r = reach + 8 + Math.random() * 18;
+    const x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r;
+    if (!openGround(x, z, 1.2)) continue;
+    eye.set(x, GROUND + 1.6, z);
+    if ((1 - physics.segmentBlocked(eye, aim)) * r > reach + 2) continue;
+    return { x, z, heading: Math.atan2(s.x - x, s.z - z), label: s.label };
+  }
+  return { x: s.x, z: s.z + reach + 8, heading: Math.PI, label: s.label };
+}
+
+const spawnAt = pickSpawn();
 const P = {
-  pos: new THREE.Vector3(spawnAt.x, GROUND, spawnAt.z + 14),
+  pos: new THREE.Vector3(spawnAt.x, GROUND, spawnAt.z),
   vel: new THREE.Vector3(),
-  heading: Math.PI,
+  heading: spawnAt.heading,
   grounded: true,
   riding: false,
   climbing: false,
   swimming: false,
 };
-const cam = { yaw: 0, pitch: 0.28, view: 0, shoulder: 1, fp: false, lastMouse: 0 };
+const cam = { yaw: spawnAt.heading + Math.PI, pitch: 0.28, view: 0, shoulder: 1, fpBlend: 0, fpView: false, ads: 0, lastMouse: 0 };
 const VIEWS = [
   { name: 'Close', dist: 4.2, side: 0.55 },
   { name: 'Wide', dist: 8.5, side: 0.2 },
   { name: 'Drone', dist: 32, side: 0, minPitch: 0.75 },
+  { name: 'First person', fp: true },
 ];
 
 const avatar = new Avatar(store.get('look', DEFAULT_LOOK));
 scene.add(avatar.root);
 const bikeMesh = makeBike();
 scene.add(bikeMesh);
-const bike = { pos: new THREE.Vector3(spawnAt.x + 2.2, GROUND, spawnAt.z + 13), heading: Math.PI, speed: 0, lean: 0 };
+const bike = { pos: new THREE.Vector3(spawnAt.x, GROUND, spawnAt.z).addScaledVector(right(spawnAt.heading), 1.6), heading: spawnAt.heading, speed: 0, lean: 0 };
+physics.resolve(bike.pos, 0.6, 1.2);
 const paintball = new Paintball({
-  scene, camera, canvas, cam, player: P, physics, land, trees: data.trees, crowd: world.crowd, sound, toast,
+  scene, camera, canvas, cam, player: P, avatar, physics, land, trees: data.trees, roads: data.roads, areas: data.areas, open: openGround, crowd: world.crowd, sound, toast,
   look: () => avatar.look,
   state: () => state,
   resume: () => setState('play'),
-  respawn: () => teleport(spawnAt.x + (Math.random() - 0.5) * 16, spawnAt.z + 14 + (Math.random() - 0.5) * 16, true),
+  respawn: () => {
+    const s = pickSpawn();
+    teleport(s.x, s.z, true);
+    P.heading = s.heading;
+    cam.yaw = s.heading + Math.PI;
+    return s.label;
+  },
 });
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
@@ -208,13 +261,14 @@ addEventListener('mousemove', (e) => {
     dragLook = { x: e.clientX, y: e.clientY };
   } else return;
   cam.yaw -= dx * 0.0024;
-  cam.pitch = Math.max(paintball.active ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
+  cam.pitch = Math.max(paintball.active || VIEWS[cam.view].fp ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
   cam.lastMouse = performance.now();
 });
 
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 addEventListener('keydown', (e) => {
+  if (e.code === 'F5' && state !== 'intro') e.preventDefault();
   if (isTyping(e)) {
     if (e.code === 'Escape') e.target.blur();
     return;
@@ -233,13 +287,12 @@ addEventListener('keydown', (e) => {
     case 'Space': jumpPressed = true; break;
     case 'KeyE': if (P.riding || Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 || !interiors.act(P, cam, toast)) toggleBike(); break;
     case 'KeyB': callBike(); break;
-    case 'KeyF':
+    case 'F5':
       cam.view = (cam.view + 1) % VIEWS.length;
-      cam.fp = false;
+      if (!VIEWS[cam.view].fp && !paintball.active) cam.pitch = Math.max(-0.45, cam.pitch);
       toast('View: ' + VIEWS[cam.view].name, 1200);
       break;
     case 'KeyQ': cam.shoulder *= -1; break;
-    case 'KeyV': cam.fp = !cam.fp; break;
     case 'KeyM': openMap(); break;
     case 'KeyY':
       minimap.northUp = !minimap.northUp;
@@ -410,7 +463,8 @@ function step(dt) {
     const a = P.grounded || P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : 1 - Math.exp(-2.5 * dt);
     P.vel.x += (wx * speed - P.vel.x) * a;
     P.vel.z += (wz * speed - P.vel.z) * a;
-    if (len > 0) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
+    if (paintball.active) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
+    else if (len > 0) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
   }
 
   if (jumpPressed && P.grounded && !P.swimming) {
@@ -481,23 +535,35 @@ function step(dt) {
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
-const tmp = new THREE.Vector3();
+const fpPos = new THREE.Vector3(), fpDir = new THREE.Vector3(), tpDir = new THREE.Vector3();
 function updateCamera(dt) {
   const v = VIEWS[cam.view];
   if (P.riding && performance.now() - cam.lastMouse > 900 && Math.abs(bike.speed) > 1) {
     cam.yaw = lerpAngle(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
   }
   const headY = P.pos.y + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55);
-  const fp = (cam.fp || paintball.active) && state !== 'character';
-  avatar.setVisible(!fp);
-  if (fp) {
-    const q = -cam.pitch;
-    camera.position.set(P.pos.x, headY + 0.12, P.pos.z);
-    tmp.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
-    camera.lookAt(tmp.add(camera.position));
+  const fpWant = state !== 'character' && (v.fp || paintball.aiming) ? 1 : 0;
+  cam.fpBlend += (fpWant - cam.fpBlend) * (1 - Math.exp(-(fpWant ? 30 : 7) * dt));
+  if (Math.abs(fpWant - cam.fpBlend) < 0.002) cam.fpBlend = fpWant;
+  const blend = cam.fpBlend * cam.fpBlend * (3 - 2 * cam.fpBlend);
+  cam.fpView = blend > 0.7;
+  avatar.setVisible(!cam.fpView);
+  cam.ads += ((paintball.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
+  const fpFov = settings.fov + (THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(settings.fov) / 2) * ADS_ZOOM)) - settings.fov) * cam.ads;
+  const fov = BASE_FOV + (fpFov - BASE_FOV) * blend;
+  if (Math.abs(camera.fov - fov) > 0.001) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  const q = -cam.pitch;
+  fpPos.set(P.pos.x, headY + 0.12, P.pos.z);
+  fpDir.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
+  if (blend >= 1) {
+    camera.position.copy(fpPos);
+    camera.lookAt(fpDir.add(fpPos));
     return;
   }
-  let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? -0.45), dist = v.dist, side = v.side * cam.shoulder;
+  let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? VIEWS[0].dist, side = (v.side ?? VIEWS[0].side) * cam.shoulder;
   if (interiors.inside) dist = Math.min(dist, 3.2);
   if (state === 'character') {
     yaw = P.heading + 0.35;
@@ -511,8 +577,9 @@ function updateCamera(dt) {
   const t = physics.segmentBlocked(target, desired);
   if (t < 1) desired.lerpVectors(target, desired, Math.max(0.08, t - 0.04));
   desired.y = Math.max(desired.y, (land.test(desired.x, desired.z) ? GROUND : WATER_LEVEL) + 0.35);
-  camera.position.copy(desired);
-  camera.lookAt(target);
+  tpDir.subVectors(target, desired).normalize().lerp(fpDir, blend);
+  camera.position.lerpVectors(desired, fpPos, blend);
+  camera.lookAt(tpDir.add(camera.position));
 }
 
 const labelEls = Array.from({ length: 14 }, () => {
@@ -694,6 +761,8 @@ function syncMenu() {
   $('opt-sound').checked = settings.sound;
   $('opt-fps').checked = settings.fps;
   $('opt-multiplayer').checked = settings.multiplayer;
+  $('opt-fov').value = settings.fov;
+  $('opt-fov-val').textContent = settings.fov + '°';
 }
 $('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
 $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
@@ -703,6 +772,7 @@ $('opt-paint').addEventListener('change', (e) => setOption('paint', e.target.che
 $('opt-sound').addEventListener('change', (e) => setOption('sound', e.target.checked));
 $('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked));
 $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', e.target.checked));
+$('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.value)));
 $('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || 'Thunderbird' }));
 $('btn-resume').addEventListener('click', () => setState('play'));
 $('btn-map').addEventListener('click', openMap);
@@ -802,6 +872,7 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
 });
+
 
 
 
