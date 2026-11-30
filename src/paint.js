@@ -202,6 +202,7 @@ const QUAD_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( 
 export class PaintPost {
   constructor(renderer) {
     this.renderer = renderer;
+    this.scale = 1;
     const gl = renderer.extensions;
     const type = gl.has('EXT_color_buffer_float') || gl.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.scene = new THREE.WebGLRenderTarget(1, 1, { type, samples: QUALITY.msaa, depthTexture: new THREE.DepthTexture(1, 1) });
@@ -223,7 +224,7 @@ export class PaintPost {
       { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
     );
     this.final = pass(
-      'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
+      'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
       'float viewW( vec2 uv ){ return exp2( texture2D( tDepth, uv ).r * uLogFar ) - 1.0; }\n' +
       'void main(){\n' +
       '  vec4 sc = texture2D( tScene, vUv );\n' +
@@ -238,7 +239,7 @@ export class PaintPost {
       '  d += uLift * ( 1.0 - l ) * ( 1.0 - l ) + uGain * l * l;\n' +
       '  d = mix( vec3( l ), d, mix( 1.0, uSat, 4.0 * l * ( 1.0 - l ) ) );\n' +
       '  d = mix( d, d * d * ( 3.0 - 2.0 * d ), uContrast );\n' +
-      '  float w = viewW( vUv ), ic = 1.0 / w; vec2 o = uPx * 1.5;\n' +
+      '  float w = viewW( vUv ), ic = 1.0 / w; vec2 o = uPx * uInkPx;\n' +
       '  float lap = abs( 1.0 / viewW( vUv - vec2( o.x, 0.0 ) ) + 1.0 / viewW( vUv + vec2( o.x, 0.0 ) ) - 2.0 * ic ) + abs( 1.0 / viewW( vUv - vec2( 0.0, o.y ) ) + 1.0 / viewW( vUv + vec2( 0.0, o.y ) ) - 2.0 * ic );\n' +
       '  float ink = smoothstep( uInkEdge, uInkEdge * 3.0, lap / ic ) * ( 1.0 - smoothstep( 80.0, 300.0, w ) );\n' +
       '  if ( ink > 0.0 ) ink *= min( sc.a, min( min( texture2D( tScene, vUv - vec2( o.x, 0.0 ) ).a, texture2D( tScene, vUv + vec2( o.x, 0.0 ) ).a ), min( texture2D( tScene, vUv - vec2( 0.0, o.y ) ).a, texture2D( tScene, vUv + vec2( 0.0, o.y ) ).a ) ) );\n' +
@@ -251,7 +252,7 @@ export class PaintPost {
         tScene: { value: null }, tGlow: { value: null },
         uDiffusion: { value: 0.1 }, uBloom: { value: 0.55 }, uThreshold: { value: 0.75 },
         uSat: { value: 1.06 }, uVignette: { value: 0.42 }, uContrast: { value: 0.32 },
-        tDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uLogFar: { value: 1 }, uInk: { value: new THREE.Color(0.1, 0.11, 0.18) }, uInkAmt: { value: 0.7 }, uInkEdge: { value: 0.006 },
+        tDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uLogFar: { value: 1 }, uInk: { value: new THREE.Color(0.1, 0.11, 0.18) }, uInkAmt: { value: 0.7 }, uInkEdge: { value: 0.006 }, uInkPx: { value: 1.5 },
         uLift: { value: new THREE.Vector3(-0.01, 0.0, 0.03) }, uGain: { value: new THREE.Vector3(0.02, 0.008, -0.022) },
       },
       { toneMapped: true },
@@ -263,13 +264,15 @@ export class PaintPost {
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   }
 
-  setSize(w, h) {
+  setSize(w, h, scale = 1) {
+    this.scale = scale;
     this.scene.setSize(w, h);
     const qw = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h / 4));
     this.a.setSize(qw, qh);
     this.b.setSize(qw, qh);
     this.down.uniforms.uPx.value.set(1 / w, 1 / h);
     this.final.uniforms.uPx.value.set(1 / w, 1 / h);
+    this.final.uniforms.uInkPx.value = Math.max(1, 1.5 * scale);
     this.blur.uniforms.uDir.value.set(1 / qw, 0);
   }
 
@@ -287,10 +290,10 @@ export class PaintPost {
     this.run(this.down, this.a);
     const qw = this.a.width, qh = this.a.height;
     this.blur.uniforms.tSrc.value = this.a.texture;
-    this.blur.uniforms.uDir.value.set(1 / qw, 0);
+    this.blur.uniforms.uDir.value.set(this.scale / qw, 0);
     this.run(this.blur, this.b);
     this.blur.uniforms.tSrc.value = this.b.texture;
-    this.blur.uniforms.uDir.value.set(0, 1 / qh);
+    this.blur.uniforms.uDir.value.set(0, this.scale / qh);
     this.run(this.blur, this.a);
     this.final.uniforms.tScene.value = this.scene.texture;
     this.final.uniforms.tGlow.value = this.a.texture;

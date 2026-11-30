@@ -8,6 +8,7 @@ import { loadTerrain, heightAt, slopeAt } from './terrain.js';
 import { Surface, SURFACES } from './surface.js';
 import { Splash } from './splash.js';
 import { PAINT, PaintPost } from './paint.js';
+import { Quality, warmUp } from './perf.js';
 import { Soundscape } from './audio.js';
 import { CLOCK } from './landmarks.js';
 import { Paintball } from './paintball.js';
@@ -39,6 +40,7 @@ const store = {
 const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', music: 40, sfx: 100, ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
+settings.resolution ??= 'auto';
 const sound = new Soundscape();
 sound.enabled = settings.sound;
 sound.setVolumes(settings.music / 100, settings.sfx / 100);
@@ -49,7 +51,6 @@ const setStatus = (t) => { playBtn.textContent = t; };
 
 const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUALITY.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -58,8 +59,9 @@ renderer.info.autoReset = false;
 const post = new PaintPost(renderer);
 const resizePost = () => {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  post.setSize(size.x, size.y);
+  post.setSize(size.x, size.y, renderer.getPixelRatio() / pixelRatio());
 };
+const quality = new Quality(renderer, resizePost, settings.resolution);
 resizePost();
 PAINT.uBrush.value = settings.paint ? 1 : 0;
 const scene = new THREE.Scene();
@@ -845,8 +847,8 @@ $('map-go').addEventListener('click', () => {
 $('map-close').addEventListener('click', () => setState('play'));
 $('map').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) setState('play'); });
 addEventListener('resize', () => {
-  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight);
+  quality.apply();
   resizePost();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
@@ -858,6 +860,7 @@ function setOption(key, value) {
   store.set('settings', settings);
   if (key === 'fps') $('fps').hidden = !value;
   if (key === 'paint') PAINT.uBrush.value = value ? 1 : 0;
+  if (key === 'resolution') quality.setMode(value);
   if (key === 'sound') sound.setEnabled(value);
   if (key === 'music' || key === 'sfx') sound.setVolumes(settings.music / 100, settings.sfx / 100);
   if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
@@ -873,6 +876,7 @@ function syncMenu() {
   $('opt-fun').checked = settings.fun;
   $('opt-shadows').checked = settings.shadows;
   $('opt-paint').checked = settings.paint;
+  $('opt-resolution').value = settings.resolution;
   $('opt-sound').checked = settings.sound;
   $('opt-fps').checked = settings.fps;
   $('opt-multiplayer').checked = settings.multiplayer;
@@ -890,6 +894,7 @@ $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target
 $('opt-fun').addEventListener('change', (e) => setOption('fun', e.target.checked));
 $('opt-shadows').addEventListener('change', (e) => setOption('shadows', e.target.checked));
 $('opt-paint').addEventListener('change', (e) => setOption('paint', e.target.checked));
+$('opt-resolution').addEventListener('change', (e) => setOption('resolution', e.target.value));
 $('opt-sound').addEventListener('change', (e) => setOption('sound', e.target.checked));
 $('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked));
 $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', e.target.checked));
@@ -942,10 +947,14 @@ setInterval(refreshWeather, 10 * 60 * 1000);
 setInterval(updateClock, 1000);
 updateClock();
 
+renderer.setRenderTarget(settings.paint ? post.scene : null);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat].filter(Boolean));
+renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;
 let wetReady = false;
 function frame(now) {
+  quality.begin(now);
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   renderer.info.reset();
@@ -976,6 +985,7 @@ function frame(now) {
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = settings.shadows;
+  quality.beforeRender();
   if (settings.paint) post.render(scene, camera);
   else renderer.render(scene, camera);
   if (state !== 'intro') {
@@ -989,10 +999,11 @@ function frame(now) {
     world.crowd.hud(camera, state === 'play');
     if (state === 'map') fullMap.draw();
   }
+  quality.end();
   frames++;
   if (now - fpsAt > 500) {
     const { calls, triangles } = renderer.info.render;
-    $('fps').textContent = Math.round((frames * 1000) / (now - fpsAt)) + ' fps · ' + calls + ' draws · ' + (triangles / 1000).toFixed(0) + 'k tris';
+    $('fps').textContent = Math.round((frames * 1000) / (now - fpsAt)) + ' fps · ' + Math.round(quality.scale * 100) + '%' + (quality.mode === 'auto' ? ' auto' : '') + (quality.hz ? ' · ' + quality.hz + ' Hz' : '') + ' · ' + calls + ' draws · ' + (triangles / 1000).toFixed(0) + 'k tris';
     frames = 0;
     fpsAt = now;
   }
@@ -1000,6 +1011,9 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+setStatus('Preparing shaders…');
+setProgress(0.9);
+await warming;
 playBtn.disabled = false;
 setStatus('Play');
 setProgress(1);
