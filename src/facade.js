@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from './paint.js';
+import { paintMaterial, PAINT } from './paint.js';
 
 export const FACADE_STYLES = { standard: 0, modern: 1, glass: 2, gothic: 3, timber: 4, house: 5 };
 export const FLAG = { storefront: 1, alt: 2, shutters: 4 };
@@ -18,6 +18,14 @@ const FRAG_DECL = [
   'flat varying vec4 vFac;',
   'flat varying vec2 vSeed;',
   'uniform float uGlow;',
+  'uniform float uFacTex;',
+  'uniform sampler2D uBrickTex;',
+  'uniform sampler2D uCurtainTex;',
+  'uniform vec2 uBrickTile;',
+  'uniform vec2 uCurtainTile;',
+  'float facBrick = 0.0;',
+  'float facBH = 0.0;',
+  'vec2 facDh = vec2( 0.0 );',
   'float facGlass = 0.0;',
   'float facLit = 0.0;',
   'vec3 facLitCol = vec3( 1.0 );',
@@ -57,7 +65,7 @@ const FRAG_DECL = [
   '    col *= mix( 1.0, mix( 0.84, 1.08, tint ), detail ) * mix( 1.0, 0.74, joint * detail );',
   '  }',
   '  #elif FAC == 0',
-  '  if ( alt > 0.5 ) {',
+  '  if ( facBrick < 0.5 ) if ( alt > 0.5 ) {',
   '    float rh = 0.077, row = floor( p.y / rh );',
   '    float bu = p.x / 0.24 + mod( row, 2.0 ) * 0.5;',
   '    float tint = fHash( vec2( floor( bu ), row ) + seed );',
@@ -224,6 +232,36 @@ const EMIT = [
 
 export const GLOW = { value: 0 };
 
+export const GROUNDED = {
+  uFacTex: PAINT.uTexOn,
+  uBrickTex: { value: null },
+  uBrickTile: { value: new THREE.Vector2(1, 1) },
+  uCurtainTex: { value: null },
+  uCurtainTile: { value: new THREE.Vector2(1, 1) },
+};
+
+const COLOR = [
+  '#include <color_fragment>',
+  '#if FAC == 0',
+  'if ( uFacTex > 0.5 ) {',
+  '  vec4 bt = texture2D( uBrickTex, vWall / uBrickTile );',
+  '  diffuseColor.rgb = pow( bt.rgb, vec3( 2.2 ) ) * diffuseColor.rgb / vec3( 0.3, 0.1, 0.05 );',
+  '  facBrick = 1.0;',
+  '  facBH = bt.a * 0.03;',
+  '}',
+  '#endif',
+  'facade( diffuseColor.rgb );',
+  '#if FAC == 2',
+  'if ( uFacTex > 0.5 ) {',
+  '  vec4 ct = texture2D( uCurtainTex, vWall / uCurtainTile );',
+  '  float pane = step( 0.05, facGlass );',
+  '  diffuseColor.rgb = mix( diffuseColor.rgb, pow( ct.rgb, vec3( 2.2 ) ), 0.7 * pane );',
+  '  facBH = ct.a * 0.02 * pane;',
+  '}',
+  '#endif',
+  'facDh = vec2( dFdx( facBH ), dFdy( facBH ) );',
+].join('\n');
+
 export function facadeMaterial(style) {
   const id = FACADE_STYLES[style];
   const glassy = style === 'glass';
@@ -233,12 +271,14 @@ export function facadeMaterial(style) {
   mat.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
     shader.uniforms.uGlow = GLOW;
+    Object.assign(shader.uniforms, GROUNDED);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall;\nvFac = aFacade;\nvSeed = aSeed;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_DECL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\nfacade( diffuseColor.rgb );')
+      .replace('#include <color_fragment>', COLOR)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( uFacTex > 0.5 ) normal = lookBump( -vViewPosition, normal, facDh );')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.12, facGlass );')
       .replace('#include <emissivemap_fragment>', EMIT);
   };

@@ -6,11 +6,13 @@ import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
 import { addCrowd } from './crowd.js';
 import { addBuildings } from './buildings.js';
+import { updateWind } from './wind.js';
 import { rng } from './buildkit.js';
 
 export { rng };
 import { polyPath } from './map.js';
 import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH } from './terrain.js';
+import { stillWater, oceanMaterial, shoreGround, updateWater } from './water.js';
 
 export { WATER_LEVEL };
 export const GROUND = 0.12;
@@ -41,6 +43,7 @@ export const ROAD_STYLE = {
 const LAND_COLOR = '#9cae80';
 const CLIFF_COLOR = '#b8a47d';
 const COVER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt'];
+const STILL = ['water', 'pool'];
 const COVER_SCALE = 0.75;
 const UP = [0, 1, 0];
 class Builder {
@@ -155,7 +158,7 @@ function ribbon(B, f, width, y, color) {
 
 function poiMeshes(group, pois) {
   const stone = paintMaterial(new THREE.MeshStandardMaterial({ color: '#cfc8bb', roughness: 0.8 }));
-  const water = new THREE.MeshStandardMaterial({ color: '#6cc4e8', roughness: 0.1, metalness: 0.1, emissive: '#1d5f80', emissiveIntensity: 0.4 });
+  const water = stillWater({ color: '#6cc4e8', roughness: 0.1, metalness: 0.1, emissive: '#1d5f80', emissiveIntensity: 0.4 });
   const spray = new THREE.MeshStandardMaterial({ color: '#d8f1ff', transparent: true, opacity: 0.55, roughness: 0.1, depthWrite: false });
   const bronze = paintMaterial(new THREE.MeshStandardMaterial({ color: '#8c6a3f', roughness: 0.35, metalness: 0.7 }));
   const wood = paintMaterial(new THREE.MeshStandardMaterial({ color: '#7b5a3c', roughness: 0.9 }));
@@ -215,121 +218,6 @@ function poiMeshes(group, pois) {
   }
 }
 
-function waveNormals() {
-  const S = 256;
-  const data = new Uint8Array(S * S * 4);
-  const waves = [[3, 1, 0.5, 0.3], [1, 4, 0.35, 1.7], [5, -2, 0.25, 2.9], [-2, 7, 0.15, 4.1], [9, 3, 0.1, 5.3], [4, 11, 0.07, 0.9], [-7, 5, 0.08, 3.3]];
-  for (let y = 0; y < S; y++) {
-    for (let x = 0; x < S; x++) {
-      let dx = 0, dy = 0;
-      for (const [kx, ky, a, ph] of waves) {
-        const c = Math.cos(Math.PI * 2 * ((kx * x + ky * y) / S) + ph) * a;
-        dx += c * kx;
-        dy += c * ky;
-      }
-      const n = new THREE.Vector3(-dx * 0.09, -dy * 0.09, 1).normalize();
-      const i = (y * S + x) * 4;
-      data[i] = (n.x * 0.5 + 0.5) * 255;
-      data[i + 1] = (n.y * 0.5 + 0.5) * 255;
-      data[i + 2] = (n.z * 0.5 + 0.5) * 255;
-      data[i + 3] = 255;
-    }
-  }
-  const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(1400, 1400);
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 8;
-  t.needsUpdate = true;
-  return t;
-}
-
-function addShore(group, land) {
-  const pts = ringPoints(land.p);
-  if (signedArea(pts) < 0) pts.reverse();
-  const OUT = 24;
-  const n = pts.length;
-  const xs = pts.map((p) => p.x), zs = pts.map((p) => p.y);
-  const edge = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
-  const onEdge = (a, b) => (a.x === b.x && (a.x === edge[0] || a.x === edge[1])) || (a.y === b.y && (a.y === edge[2] || a.y === edge[3]));
-  const segN = pts.map((a, i) => {
-    const b = pts[(i + 1) % n], len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    return new THREE.Vector2((b.y - a.y) / len, -(b.x - a.x) / len);
-  });
-  const pos = [], uv = [], index = [];
-  let dist = 0;
-  for (let i = 0; i < n; i++) {
-    const p = pts[i], m = segN[(i + n - 1) % n].clone().add(segN[i]).normalize();
-    const s = OUT / Math.max(0.5, m.dot(segN[i]));
-    pos.push(p.x, 0, p.y, p.x + m.x * s, 0, p.y + m.y * s);
-    uv.push(dist, 0, dist, 1);
-    dist += pts[(i + 1) % n].distanceTo(p);
-  }
-  for (let i = 0; i < n; i++) {
-    if (onEdge(pts[i], pts[(i + 1) % n])) continue;
-    const a = i * 2, b = ((i + 1) % n) * 2;
-    index.push(a, b, b + 1, a, b + 1, a + 1);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(index);
-  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uTime: { value: 0 },
-    uShallow: { value: new THREE.Color('#79b9bb') },
-    uFoam: { value: new THREE.Color('#f2f6f4') },
-    uLight: { value: 1 },
-  }]);
-  const mat = new THREE.ShaderMaterial({
-    uniforms,
-    fog: true,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: [
-      '#include <common>',
-      '#include <fog_pars_vertex>',
-      '#include <logdepthbuf_pars_vertex>',
-      'varying vec2 vUv;',
-      'void main() {',
-      '  vUv = uv;',
-      '  vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );',
-      '  gl_Position = projectionMatrix * mvPosition;',
-      '  #include <logdepthbuf_vertex>',
-      '  #include <fog_vertex>',
-      '}',
-    ].join('\n'),
-    fragmentShader: [
-      '#include <common>',
-      '#include <fog_pars_fragment>',
-      '#include <logdepthbuf_pars_fragment>',
-      'uniform float uTime; uniform vec3 uShallow; uniform vec3 uFoam; uniform float uLight;',
-      'varying vec2 vUv;',
-      'void main() {',
-      '  #include <logdepthbuf_fragment>',
-      '  float v = vUv.y;',
-      '  float wob = sin( vUv.x * 0.35 + uTime * 0.9 ) * 0.5 + sin( vUv.x * 1.3 - uTime * 1.7 ) * 0.25;',
-      '  float surge = 0.5 + 0.5 * sin( uTime * 0.8 + vUv.x * 0.05 );',
-      '  float foam = smoothstep( 0.1 + 0.05 * surge + wob * 0.03, 0.0, v );',
-      '  float lace = smoothstep( 0.03, 0.0, abs( v - ( 0.14 + 0.06 * surge + wob * 0.04 ) ) ) * 0.6;',
-      '  float shallow = pow( 1.0 - v, 1.6 ) * 0.42;',
-      '  vec3 c = mix( uShallow, uFoam, saturate( ( foam + lace ) * 1.5 ) ) * uLight;',
-      '  gl_FragColor = vec4( c, saturate( shallow + foam * 0.85 + lace ) );',
-      '  #include <tonemapping_fragment>',
-      '  #include <colorspace_fragment>',
-      '  #include <fog_fragment>',
-      '}',
-    ].join('\n'),
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.y = WATER_LEVEL + 0.04;
-  mesh.renderOrder = 1;
-  group.add(mesh);
-  return uniforms;
-}
-
 function coverMaterial(data) {
   const [minx, minz, maxx, maxz] = data.bounds;
   const cv = document.createElement('canvas');
@@ -372,26 +260,12 @@ function coverMaterial(data) {
         '}',
       ].join('\n'));
   };
-  mat.customProgramCacheKey = () => 'paint-ground-cover';
-  return mat;
+  return shoreGround(mat, 'paint-ground-cover-shore');
 }
 
 export function buildWorld(data, renderer) {
   const group = new THREE.Group();
 
-  const ocean = new THREE.Mesh(
-    new THREE.PlaneGeometry(40000, 40000),
-    new THREE.MeshStandardMaterial({ color: '#4a7f98', roughness: 0.28, metalness: 0, normalMap: waveNormals(), normalScale: new THREE.Vector2(0.6, 0.6) }),
-  );
-  const waves = ocean.material.normalMap;
-  ocean.material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( mix( normal, nonPerturbedNormal, smoothstep( 25.0, 220.0, length( vViewPosition ) ) ) );');
-  };
-  const foam = addShore(group, data.land);
-  ocean.rotation.x = -Math.PI / 2;
-  ocean.position.y = WATER_LEVEL;
-  ocean.receiveShadow = true;
-  group.add(ocean);
 
   const [bx0, bz0, bx1, bz1] = data.bounds;
   const land = new THREE.Color(LAND_COLOR), cliff = new THREE.Color(CLIFF_COLOR), sand = new THREE.Color(AREA_STYLE.sand.color), wild = new THREE.Color(AREA_STYLE.wood.color);
@@ -404,16 +278,26 @@ export function buildWorld(data, renderer) {
   const field = new THREE.Mesh(terrain.geometry, coverMaterial(data));
   field.receiveShadow = true;
   group.add(field);
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), oceanMaterial(data.land));
+  ocean.rotation.x = -Math.PI / 2;
+  ocean.position.y = WATER_LEVEL;
+  ocean.receiveShadow = true;
+  group.add(ocean);
 
   const G = new Builder();
   const D = terrain.drape(G);
   const areaColors = Object.fromEntries(Object.entries(AREA_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
-  for (const a of data.areas) if (!COVER.includes(a.t)) fillPolygon(D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
+  const W = new Builder();
+  const DW = terrain.drape(W);
+  for (const a of data.areas) if (!COVER.includes(a.t)) fillPolygon(STILL.includes(a.t) ? DW : D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
   const roadColors = Object.fromEntries(Object.entries(ROAD_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
   for (const road of data.roads) ribbon(D, road.p, road.w, ROAD_STYLE[road.t].y, roadColors[road.t]);
-  const ground = new THREE.Mesh(G.geometry(), paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }));
+  const ground = new THREE.Mesh(G.geometry(), shoreGround(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }), 'paint-ground-shore'));
   ground.receiveShadow = true;
   group.add(ground);
+  const ponds = new THREE.Mesh(W.geometry(), stillWater({ vertexColors: true, roughness: 0.12, metalness: 0 }));
+  ponds.receiveShadow = true;
+  group.add(ponds);
 
   const special = addLandmarks.prepare(data);
   const buildings = addBuildings({ data, group, renderer, special });
@@ -459,19 +343,18 @@ export function buildWorld(data, renderer) {
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
     update(dt, time, hour, focus, weather) {
+      updateWind(dt, weather);
       landmarks.update(dt, time, hour);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
       forest.update(focus);
       buildings.update(focus);
-      waves.offset.set(time * 0.012, time * 0.007);
-      foam.uTime.value = time;
+      updateWater(dt, time, weather);
     },
     setWindowGlow(v) {
       buildings.setGlow(v);
       landmarks.setGlow(v);
       lamps.setGlow(v);
-      foam.uLight.value = 1 - v * 0.75;
     },
   };
 }

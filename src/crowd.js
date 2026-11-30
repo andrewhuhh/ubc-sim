@@ -290,6 +290,17 @@ export function addCrowd(data, group, paint, ground) {
     if (ready && !c.rt && active.length < MAX_ACTIVE && Math.hypot(x - focusPos.x, z - focusPos.z) < RADIUS) activate(c);
   };
 
+  const probeAt = { tx: 0, tz: 0, dirx: 0, dirz: 0, rx: 0, rz: 0, off: 0, push: 0, blocked: false };
+  const probe = (ox, oz, rad) => {
+    const S = probeAt, ax = ox - S.tx, az = oz - S.tz;
+    const along = ax * S.dirx + az * S.dirz, lat = ax * S.rx + az * S.rz;
+    if (along < -0.8 || along > 3 || Math.abs(lat) > rad + 0.4) return;
+    const k = (rad + 0.4 - Math.abs(lat)) * (1 - Math.max(0, along) / 3.2);
+    S.push -= (lat >= 0 ? 1 : -1) * k;
+    if (along > 0.15 && along < 1.1 && Math.abs(lat - S.off) < rad) S.blocked = true;
+  };
+  const stepping = [];
+
   const stepActive = (c, dt, rain) => {
     const rt = c.rt;
     const w = status(c);
@@ -335,17 +346,11 @@ export function addCrowd(data, group, paint, ground) {
     let freeSpeed = 0, faceX = null, faceZ = null;
     if (rt.mode === 'rail') {
       if (moving) {
-        let push = 0, blocked = false;
-        const probe = (ox, oz, rad) => {
-          const ax = ox - tx, az = oz - tz;
-          const along = ax * dirx + az * dirz, lat = ax * rx + az * rz;
-          if (along < -0.8 || along > 3 || Math.abs(lat) > rad + 0.4) return;
-          const k = (rad + 0.4 - Math.abs(lat)) * (1 - Math.max(0, along) / 3.2);
-          push -= (lat >= 0 ? 1 : -1) * k;
-          if (along > 0.15 && along < 1.1 && Math.abs(lat - rt.off) < rad) blocked = true;
-        };
+        const S = probeAt;
+        S.tx = tx; S.tz = tz; S.dirx = dirx; S.dirz = dirz; S.rx = rx; S.rz = rz; S.off = rt.off; S.push = 0; S.blocked = false;
         for (const o of active) if (o !== c && o.rt && !o.rt.fresh && Math.abs(o.rt.x - tx) < 3.5 && Math.abs(o.rt.z - tz) < 3.5) probe(o.rt.x, o.rt.z, 0.55);
         if (pd < 4) probe(focusPos.x, focusPos.z, 0.8);
+        const { push, blocked } = probeAt;
         rt.off += (clamp(push, -1.6, 1.6) - rt.off) * (1 - Math.exp(-2.5 * dt));
         rt.lag = blocked ? rt.lag + dt * 0.85 : Math.max(0, rt.lag - dt * (rt.lag > 20 ? 0.4 : 0.18));
         tx += rx * rt.off; tz += rz * rt.off;
@@ -492,7 +497,9 @@ export function addCrowd(data, group, paint, ground) {
       const step = clamp(now - before, 0.001, 0.25);
       time += step;
       bodies.begin(time);
-      for (const c of [...active]) if (c.rt) stepActive(c, step, isWet);
+      stepping.length = 0;
+      for (const c of active) stepping.push(c);
+      for (const c of stepping) if (c.rt) stepActive(c, step, isWet);
       bodies.end();
       let best = GREET_RANGE;
       candidate = null;

@@ -9,6 +9,7 @@ import { SPECS } from './interior-data.js';
 import { propGeometry } from './interior-props.js';
 
 const OPEN_R = 26;
+const PREP_R = 40;
 const CLOSE_R = 42;
 const DOOR_R = 150;
 const MAX_OPEN = 2;
@@ -153,6 +154,8 @@ export class Interiors {
     this.glass = doorMesh(this.glassMat, 800);
     this.lamps = doorMesh(this.lightMat, 800);
     this.open = new Map();
+    this.prepped = [];
+    this.job = null;
     this.inside = null;
     this.prompt = '';
     this.action = null;
@@ -270,10 +273,91 @@ export class Interiors {
     return true;
   }
 
-  openBuilding(it) {
+  prepare(it) {
+    if (it.prep) return it.prep;
     const rec = it.rec;
     const doors = this.doorsFor(it), y = it.floor;
     const plan = new Plan({ rings: it.spec?.ring ? [it.spec.ring] : rec.rings, H: it.spec?.H ?? rec.H - y, type: it.type, name: it.name, seed: it.seed, doors, spec: it.spec });
+    it.prep = { plan, floors: new Map() };
+    return it.prep;
+  }
+
+  unprepare(it) {
+    if (!it.prep) return;
+    for (const data of it.prep.floors.values()) data.geo.dispose();
+    it.prep = null;
+  }
+
+  *jobSteps(plan, f) {
+    const steps = plan.buildSteps(f);
+    let r;
+    while (!(r = steps.next()).done) yield;
+    yield* this.withKinds(r.value);
+    return r.value;
+  }
+
+  *withKinds(data) {
+    const kinds = new Map();
+    const q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const add = (k, mat, x) => {
+      if (!kinds.has(k)) kinds.set(k, { mat, list: [] });
+      pos.set(x.s, x.y, x.t);
+      q.setFromAxisAngle(up, x.rot);
+      sc.set(x.sx || 1, x.sy || 1, x.sz || 1);
+      kinds.get(k).list.push({ s: x.s, t: x.t, m: new THREE.Matrix4().compose(pos, q, sc), color: x.color && new THREE.Color(x.color) });
+    };
+    for (let i = 0; i < data.props.length; i++) {
+      const p = data.props[i];
+      add(p.k, this.mat, p);
+      if (i % 200 === 199) yield;
+    }
+    for (const l of data.lights) add('light', this.lightMat, { s: l.s, y: l.y, t: l.t, rot: 0, sx: l.w, sy: 0.04, sz: l.d });
+    for (const l of data.sky || []) add('sky', this.skyMat, { s: l.s, y: l.y, t: l.t, rot: 0, sx: l.w, sy: 0.04, sz: l.d });
+    for (const b of data.windows) add('window', this.winMat, { s: b.s, y: b.y0, t: b.t, rot: Math.atan2(-b.uy, b.ux), sx: b.hu * 2, sy: b.y1 - b.y0, sz: b.hv * 2 });
+    data.kinds = kinds;
+  }
+
+  startJob(it, st, f) {
+    const plan = st ? st.plan : it.prep.plan;
+    if (this.job && this.job.it === it && this.job.f === f && this.job.plan === plan) {
+      this.job.st = st;
+      return;
+    }
+    this.job = { it, st, plan, f, steps: this.jobSteps(plan, f), result: null };
+  }
+
+  stepJob(budget) {
+    const job = this.job, t0 = performance.now();
+    while (!job.result) {
+      const r = job.steps.next();
+      if (r.done) job.result = r.value;
+      else if (performance.now() - t0 > budget) return false;
+    }
+    if (performance.now() - t0 > budget / 2) return false;
+    this.job = null;
+    this.finishJob(job, job.result);
+    return true;
+  }
+
+  finishJob(job, data) {
+    const { it, st, f } = job;
+    if (st && this.open.get(it.rec) === st && !st.floors.has(f)) this.addFloor(st, f, data);
+    else if (!st && it.prep?.plan === job.plan && !it.prep.floors.has(f)) it.prep.floors.set(f, data);
+    else data.geo.dispose();
+    this.tick = Math.min(this.tick, 0);
+  }
+
+  addFloor(st, f, data) {
+    const mesh = new THREE.Mesh(data.geo, this.mat);
+    st.group.add(mesh);
+    st.floors.set(f, { ...data, mesh });
+    this.instance(st);
+    this.reindex(st);
+  }
+
+  openBuilding(it) {
+    const { plan } = this.prepare(it);
+    const rec = it.rec, y = it.floor;
     const group = new THREE.Group();
     group.position.set(plan.o.x, y, plan.o.z);
     group.rotation.y = -plan.o.a;
@@ -291,7 +375,7 @@ export class Interiors {
         bb.minz = Math.min(bb.minz, z - MARGIN); bb.maxz = Math.max(bb.maxz, z + MARGIN);
       }
     }
-    const st = { it, plan, group, y, bb, floors: new Map(), inst: [], grid: new Map(), members };
+    const st = { it, plan, group, y, bb, floors: new Map(), inst: [], kinds: new Map(), grid: new Map(), members };
     this.open.set(rec, st);
     this.reindex(st);
     return st;
@@ -300,13 +384,14 @@ export class Interiors {
   closeBuilding(st) {
     for (const fl of st.floors.values()) fl.mesh.geometry.dispose();
     for (const m of st.inst) m.dispose();
+    this.unprepare(st.it);
     this.group.remove(st.group);
     for (const [m, m0] of st.members) m.m = m0;
     st.it.rec.open = false;
     this.open.delete(st.it.rec);
   }
 
-  setFloors(st, want) {
+  setFloors(st, want, at) {
     let changed = false;
     for (const [f, fl] of st.floors) {
       if (want.has(f)) continue;
@@ -315,45 +400,51 @@ export class Interiors {
       st.floors.delete(f);
       changed = true;
     }
-    for (const f of want) {
-      if (st.floors.has(f)) continue;
-      const data = st.plan.build(f);
-      const mesh = new THREE.Mesh(data.geo, this.mat);
-      st.group.add(mesh);
-      st.floors.set(f, { ...data, mesh });
-      changed = true;
+    if (changed) {
+      this.instance(st);
+      this.reindex(st);
     }
-    if (!changed) return;
-    this.instance(st);
-    this.reindex(st);
+    const missing = [...want].filter((f) => !st.floors.has(f)).sort((a, b) => Math.abs(a - at) - Math.abs(b - at));
+    if (!missing.length) return false;
+    const f = missing[0], ready = st.it.prep?.floors.get(f);
+    if (ready) {
+      st.it.prep.floors.delete(f);
+      this.addFloor(st, f, ready);
+      return missing.length > 1;
+    }
+    const urgent = st === this.inside && f === at;
+    if (urgent || !this.job?.st || this.job.st === st) this.startJob(st.it, st, f);
+    if (urgent) this.stepJob(Infinity);
+    return true;
   }
 
   instance(st) {
-    for (const m of st.inst) { st.group.remove(m); m.dispose(); }
-    st.inst = [];
-    const kinds = new Map(), block = propGeometry('block');
-    const q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    const add = (k, mat, x) => {
-      if (!kinds.has(k)) kinds.set(k, { mat, list: [] });
-      pos.set(x.s, x.y, x.t);
-      q.setFromAxisAngle(up, x.rot);
-      sc.set(x.sx || 1, x.sy || 1, x.sz || 1);
-      kinds.get(k).list.push({ s: x.s, t: x.t, m: new THREE.Matrix4().compose(pos, q, sc), color: x.color && new THREE.Color(x.color) });
-    };
+    const lists = new Map();
     for (const fl of st.floors.values()) {
-      for (const p of fl.props) add(p.k, this.mat, p);
-      for (const l of fl.lights) add('light', this.lightMat, { s: l.s, y: l.y, t: l.t, rot: 0, sx: l.w, sy: 0.04, sz: l.d });
-      for (const l of fl.sky || []) add('sky', this.skyMat, { s: l.s, y: l.y, t: l.t, rot: 0, sx: l.w, sy: 0.04, sz: l.d });
-      for (const b of fl.windows) add('window', this.winMat, { s: b.s, y: b.y0, t: b.t, rot: Math.atan2(-b.uy, b.ux), sx: b.hu * 2, sy: b.y1 - b.y0, sz: b.hv * 2 });
+      for (const [k, { mat, list }] of fl.kinds) {
+        if (!lists.has(k)) lists.set(k, { mat, list: [] });
+        for (const x of list) lists.get(k).list.push(x);
+      }
     }
-    for (const [k, { mat, list }] of kinds) {
-      const mesh = new THREE.InstancedMesh(k === 'light' || k === 'window' || k === 'sky' ? block : propGeometry(k), mat, list.length);
-      mesh.count = 0;
-      mesh.visible = false;
-      mesh.frustumCulled = false;
+    for (const [k, mesh] of st.kinds) if (!lists.has(k)) mesh.userData.list = [];
+    for (const [k, { mat, list }] of lists) {
+      let mesh = st.kinds.get(k);
+      if (mesh && mesh.instanceMatrix.count < list.length) {
+        st.group.remove(mesh);
+        mesh.dispose();
+        st.inst.splice(st.inst.indexOf(mesh), 1);
+        mesh = null;
+      }
+      if (!mesh) {
+        mesh = new THREE.InstancedMesh(k === 'light' || k === 'window' || k === 'sky' ? propGeometry('block') : propGeometry(k), mat, Math.ceil(list.length * 1.5) + 8);
+        mesh.count = 0;
+        mesh.visible = false;
+        mesh.frustumCulled = false;
+        st.group.add(mesh);
+        st.inst.push(mesh);
+        st.kinds.set(k, mesh);
+      }
       mesh.userData = { list, range: RANGE[k] || 30 };
-      st.group.add(mesh);
-      st.inst.push(mesh);
     }
     st.cullAt = null;
   }
@@ -487,14 +578,21 @@ export class Interiors {
     for (const st of this.open.values()) {
       const P = st.plan, bb = st.bb;
       if (x < bb.minx || x > bb.maxx || z < bb.minz || z > bb.maxz) continue;
-      const [s, t] = P.local(x, z), y = wy - st.y;
-      let hit = false;
-      this.near(st, s, t, 0.25, (b) => {
-        if (hit || y < b.y0 - 0.15 || y > b.y1 + 0.15) return;
-        const dx = s - b.s, dy = t - b.t;
-        if (Math.abs(dx * b.ux + dy * b.uy) < b.hu + 0.22 && Math.abs(-dx * b.uy + dy * b.ux) < b.hv + 0.22) hit = true;
-      });
-      if (hit) return true;
+      const dx0 = x - P.o.x, dz0 = z - P.o.z, s = dx0 * P.ca + dz0 * P.sa, t = -dx0 * P.sa + dz0 * P.ca, y = wy - st.y;
+      const stamp = ++this.stamp;
+      for (let ix = Math.floor((s - 0.25) / CELL); ix <= Math.floor((s + 0.25) / CELL); ix++) {
+        for (let iz = Math.floor((t - 0.25) / CELL); iz <= Math.floor((t + 0.25) / CELL); iz++) {
+          const list = st.grid.get((ix + 2000) * 4096 + iz + 2000);
+          if (!list) continue;
+          for (const b of list) {
+            if (b.q === stamp) continue;
+            b.q = stamp;
+            if (y < b.y0 - 0.15 || y > b.y1 + 0.15) continue;
+            const dx = s - b.s, dy = t - b.t;
+            if (Math.abs(dx * b.ux + dy * b.uy) < b.hu + 0.22 && Math.abs(-dx * b.uy + dy * b.ux) < b.hv + 0.22) return true;
+          }
+        }
+      }
       if (!P.inside(s, t)) continue;
       if (y < P.ys[0] + 0.12) return true;
       for (let f = 1; f < P.levels; f++) if (y > P.ys[f] - 0.45 && y < P.ys[f] + 0.15 && !P.inHole(f, s, t)) return true;
@@ -518,6 +616,7 @@ export class Interiors {
       this.tick = 0.2;
       this.refresh(pos);
     }
+    if (this.job) this.stepJob(3);
     for (const st of this.open.values()) this.cull(st, pos);
     this.updatePrompt(pos);
   }
@@ -542,19 +641,42 @@ export class Interiors {
       if (this.dist(st.it.rec, pos) > CLOSE_R || this.open.size > MAX_OPEN) { this.closeBuilding(st); changed = true; }
     }
     for (const rec of keep) if (!this.open.has(rec)) { this.openBuilding(this.items[this.byRec.get(rec)]); changed = true; }
+    for (const it of this.prepped) if (!it.rec.open && this.dist(it.rec, pos) > CLOSE_R + 10) this.unprepare(it);
+    this.prepped = this.prepped.filter((it) => it.prep);
     if (changed) this.updateHide();
     this.inside = null;
     for (const st of this.open.values()) {
       const [s, t] = st.plan.local(pos.x, pos.z);
       if (st.plan.inside(s, t) && pos.y - st.y < st.plan.H - 0.4 && pos.y - st.y > st.plan.ys[0] - 1.5) this.inside = st;
     }
+    let busy = false;
     for (const st of this.open.values()) {
       const P = st.plan, f = st === this.inside ? P.floorAt(pos.y - st.y) : P.entry;
       const all = P.spec && st === this.inside ? P.ys.map((_, k) => k) : [f - 1, f, f + 1];
-      this.setFloors(st, new Set(all.filter((k) => k >= 0 && k < P.levels && (st === this.inside || k === P.entry || (P.spec && k === P.entry - 1)))));
+      if (this.setFloors(st, new Set(all.filter((k) => k >= 0 && k < P.levels && (st === this.inside || k === P.entry || (P.spec && k === P.entry - 1)))), f)) busy = true;
     }
+    if (!busy && !changed) this.prepareNext(pos);
     if (changed || !this.doorFocus || Math.hypot(pos.x - this.doorFocus.x, pos.z - this.doorFocus.z) > 20) this.updateDoors(pos);
     this.updateCuts();
+  }
+
+  prepareNext(pos) {
+    if (this.job || this.prepped.length >= MAX_OPEN + 2) return;
+    let best = null;
+    this.physics.query(pos.x - PREP_R, pos.z - PREP_R, pos.x + PREP_R, pos.z + PREP_R, (rec) => {
+      const it = this.items[this.byRec.get(rec)];
+      if (!it?.ok || rec.open || (it.prep && it.prep.floors.has(it.prep.plan.entry))) return;
+      const d = this.dist(rec, pos);
+      if (d < PREP_R && (!best || d < best[0]) && this.doorsFor(it).length) best = [d, it];
+    });
+    if (!best) return;
+    const it = best[1];
+    if (it.prep) this.startJob(it, null, it.prep.plan.entry);
+    else {
+      this.prepare(it);
+      this.prepped.push(it);
+      this.tick = Math.min(this.tick, 0.05);
+    }
   }
 
   updateDoors(pos) {
