@@ -100,6 +100,10 @@ uv run --with shapely --with rasterio --with scipy tools/build_terrain.py
 
 It samples the bare-earth DTM onto the game's local metre grid: a 1025 x 1025 grid at 3.8 m covering the whole map, plus a 129 x 129 grid at 60.8 m for the surroundings out to about 3.9 km. It smooths away lidar noise, makes the coastline match the OpenStreetMap coast used for the map, slopes the seabed away from the shore, and writes heights in centimetres above sea level as gzipped int16 row deltas behind a small JSON header (about 0.7 MB). In the game, land height is `WATER_LEVEL + elevation`. `src/terrain.js` loads it and exports `heightAt(x, z)` (bilinear), `normalAt(x, z)` and `baseOf(building)`, and builds the ground mesh, an error-bounded triangulation of the 3.8 m grid that is draped with the roads and areas.
 
+## Deploying
+
+The site deploys to Cloudflare Workers as static assets on every push (Workers Builds). `wrangler.jsonc` serves the repo root, and `.assetsignore` leaves out the tools, README and git files. `npx wrangler deploy --dry-run` checks the config locally.
+
 ## Credits
 
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL. Elevation from the [High Resolution Digital Elevation Model (HRDEM), CanElevation Series](https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995), Natural Resources Canada, contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada). Rendering by [three.js](https://threejs.org/) (MIT, vendored in `vendor/`). Peer-to-peer networking by [Trystero](https://github.com/dmotz/trystero) (MIT). Weather from [Open-Meteo](https://open-meteo.com/). Unofficial fan project, not affiliated with the University of British Columbia.
