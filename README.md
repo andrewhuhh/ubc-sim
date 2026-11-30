@@ -66,6 +66,15 @@ Players connect directly to each other over WebRTC using [Trystero](https://gith
 
 `src/net.js` exports `createNet(opts)`, which returns `{ selfId, peers, send, on, update }`. `peers` maps a player id to `{ name, look, state }`, where `state` is the interpolated `{ x, y, z, heading, mode, speed }`. `send(type, data, to?)` sends a game event to everyone, or to one player id, and `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. The chat uses a `chat` event whose data is the message text, and pressing G sends an `emote` event with `'wave'` so other players see you wave (older builds ignore it). Paintball uses `shot` (`{ from, id, o, v, c }` plus `w`, the weapon id, `p`, extra pellet velocities for the Scatter, and `k`, the Longshot's charge; a shot without `w` from an older build is drawn as the default Marker), `hit` (with the damage the shooter's weapon dealt) and `out`. `join`, `leave`, `profile` and `status` are local events from the network layer and cannot be sent. `main.js` creates the connection as `net`.
 
+## UI kit
+
+All HUD and menu surfaces share one small kit in `ui.css` (tokens and components) and `src/ui.js` (helpers for UI built in JS), so new features look like part of the same game. The look is "paper and ink": warm translucent paper with a thin navy ink outline and a small hard drop shadow, echoing the ink outlines of the painted world, with UBC gold as the only accent (on and active states, progress). `.ui-ink` is the dark variant for short-lived things over the world, such as toasts, chat lines and tooltips. `style.css` only places things on screen and holds game-specific pieces.
+
+- Tokens are CSS custom properties on `:root`: colours (`--ui-paper`, `--ui-navy`, `--ui-ink`, `--ui-line`, `--ui-gold`, ...), radii (`--ui-r-sm` to `--ui-r-pill`), spacing (`--ui-s1` to `--ui-s5`), shadows (`--ui-shadow`, `--ui-shadow-sm`, `--ui-border`), type (`--ui-t-xs` to `--ui-t-xl`) and stacking layers (`--ui-z-world`, `--ui-z-hud`, `--ui-z-panel`, `--ui-z-overlay`, `--ui-z-top`).
+- Components: `.ui-card`, `.ui-panel` (with `.ui-panel-head`, `.ui-tabs`, `.ui-panel-body`), `.ui-chip`, `.ui-key` (and plain `kbd`), `.ui-btn` (`.primary`, `.icon`, `.ghost`; plain `button` gets the same look), `.ui-switch`, `.ui-slider`, `.ui-select`, `.ui-input`, `.ui-seg`, `.ui-h`, `.ui-group` with `.ui-row` (`.stack` for slider rows) and `.ui-sub`, `.ui-list`, `.ui-toast`, `.ui-prompt`, `.ui-tip`, `.ui-meter` (`.good`, `.bad`, `.thin`), `.ui-swatch`, `.ui-dot` and `.ui-hudtext` for text drawn straight over the world. The active item in tabs and segmented controls has the class `on`.
+- New settings go in the matching Settings tab as a `.ui-row` inside that section's `.ui-group`. Volume sliders belong in the Audio group (`#opt-audio` in the Display tab) as `<label class="ui-row stack">` rows like Field of view.
+- The comment at the top of `ui.css` lists every token and component.
+
 ## Controls
 
 | Action | Key |

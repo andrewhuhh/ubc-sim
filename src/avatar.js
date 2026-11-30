@@ -83,22 +83,30 @@ function nameSprite(text) {
   const g = cv.getContext('2d');
   const font = '600 34px system-ui, -apple-system, Segoe UI, sans-serif';
   g.font = font;
-  const w = Math.ceil(g.measureText(text).width) + 36;
+  const w = Math.ceil(g.measureText(text).width) + 40;
   cv.width = w;
   cv.height = 56;
   g.font = font;
-  g.fillStyle = 'rgba(0, 33, 69, 0.78)';
   g.beginPath();
-  g.roundRect(0, 0, w, 56, 28);
+  g.roundRect(2, 2, w - 4, 52, 26);
+  g.fillStyle = 'rgba(251, 247, 238, 0.92)';
   g.fill();
-  g.fillStyle = '#ffffff';
+  g.save();
+  g.clip();
+  g.fillStyle = '#f2a900';
+  g.fillRect(0, 48, w, 8);
+  g.restore();
+  g.lineWidth = 3;
+  g.strokeStyle = '#002145';
+  g.stroke();
+  g.fillStyle = '#002145';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(text, w / 2, 30);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  s.scale.set((w / 56) * 0.26, 0.26, 1);
+  s.scale.set((w / 56) * 0.22, 0.22, 1);
   return s;
 }
 
