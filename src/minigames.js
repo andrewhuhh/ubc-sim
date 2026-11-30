@@ -281,7 +281,7 @@ export class Minigames {
     addEventListener('keydown', (e) => {
       if (isTyping(e) || this.ctx.state() !== 'play' || e.repeat) return;
       if (e.code === 'Escape' && this.round) {
-        if (document.body.classList.contains('menu-open')) return;
+        if (document.body.matches('.menu-open, .map-open')) return;
         e.stopImmediatePropagation();
         this.escAt = performance.now();
         this.stop('Round stopped');

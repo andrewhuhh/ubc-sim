@@ -19,6 +19,7 @@
     --ui-t-xs .. --ui-t-xl, --ui-font           type scale and font
     --ui-z-world, --ui-z-hud, --ui-z-panel, --ui-z-overlay, --ui-z-top   stacking layers
     --ui-panel-w                                width of docked side panels (Settings, Character)
+    --ui-panel-wide                             width of wide docked panels (Map)
 
   Components
     .ui-card            floating paper card (HUD widgets, info cards)
@@ -26,7 +27,7 @@
     .ui-ink             dark variant modifier for any surface
     .ui-chip (.sm)      pill: clock, counters, hints; .ui-dot inside for a status dot (.ui-dot.off)
     .ui-key / kbd       key cap; .ui-key.lg for the controls list
-    .ui-btn / button    secondary button; .primary, .icon (round), .ghost
+    .ui-btn / button    secondary button; .primary, .icon (round), .ghost, .sm (compact, for rows and lists)
     .ui-switch          checkbox toggle: <input type="checkbox" class="ui-switch">
     .ui-slider          <input type="range" class="ui-slider">; put it in a .ui-row.stack with a .ui-row-top line
     .ui-select, .ui-input
@@ -84,6 +85,7 @@
   --ui-z-overlay: 20;
   --ui-z-top: 30;
   --ui-panel-w: min(380px, calc(100vw - 32px));
+  --ui-panel-wide: min(640px, 50vw);
   font-family: var(--ui-font);
   color: var(--ui-ink);
 }
@@ -147,6 +149,8 @@ button.primary:hover, .ui-btn.primary:hover { background: #0b3363; }
 .ui-btn.icon { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 18px; line-height: 1; }
 .ui-btn.ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--ui-ink-2); }
 .ui-btn.ghost:hover { background: var(--ui-line-soft); color: var(--ui-navy); }
+.ui-btn.sm { padding: 3px 9px; font-size: var(--ui-t-xs); }
+.ui-btn.ghost.on { color: var(--ui-gold-ink); }
 button:focus-visible, .ui-btn:focus-visible, .ui-switch:focus-visible, .ui-slider:focus-visible { outline: 2px solid var(--ui-gold); outline-offset: 2px; }
 
 .ui-input, .ui-select {

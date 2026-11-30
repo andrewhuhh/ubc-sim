@@ -225,7 +225,7 @@ const beacons = HOP.map((c) => {
 });
 
 let state = 'intro';
-let menuOpen = false;
+let menuOpen = false, mapOpen = false;
 let stateAt = 0;
 const keys = new Set();
 let jumpPressed = false;
@@ -245,29 +245,31 @@ function chime(notes) {
   sound.chime(notes);
 }
 
-const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play' && !menuOpen) lockPointer(); } });
+const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play' && !menuOpen && !mapOpen) lockPointer(); } });
 const net = mp.net;
 paintball.attachNet(net, mp.players);
-const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state });
+const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen) lockPointer(); } });
 const fishing = new Fishing({ scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const games = new Minigames({ scene, camera, player: P, interiors, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 
-function setState(next, menu = false) {
+function setState(next, panel = '') {
   if (next !== state) keys.clear();
   state = next;
   stateAt = performance.now();
-  menuOpen = next === 'play' && menu;
+  menuOpen = next === 'play' && panel === 'menu';
+  mapOpen = next === 'play' && panel === 'map';
   $('menu').hidden = !menuOpen;
   document.body.classList.toggle('menu-open', menuOpen);
-  $('map').hidden = next !== 'map';
+  $('map').hidden = !mapOpen;
+  document.body.classList.toggle('map-open', mapOpen);
   $('character').hidden = next !== 'character';
   $('hud').hidden = next === 'intro';
   $('intro').hidden = next !== 'intro';
-  if (next === 'play' && !menuOpen) lockPointer();
+  if (next === 'play' && !menuOpen && !mapOpen) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
   if (menuOpen) syncMenu();
 }
-const setMenu = (open) => { if (state === 'play' && open !== menuOpen) setState('play', open); };
+const setMenu = (open) => { if (state === 'play' && open !== menuOpen) setState('play', open ? 'menu' : ''); };
 
 function lockPointer() {
   if (TOUCH) return;
@@ -286,7 +288,8 @@ document.addEventListener('pointerlockchange', () => {
     }
     return;
   }
-  if (state === 'play' && !menuOpen && !mp.chat.releasedPointer() && !fishing.release() && !games.release()) setMenu(true);
+  if (mapOpen) stateAt = performance.now();
+  if (state === 'play' && !menuOpen && !mapOpen && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release() && !games.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
@@ -328,11 +331,14 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Escape') e.target.blur();
     return;
   }
-  if (state === 'map' && (e.code === 'KeyM' || e.code === 'Escape')) return setState('play');
-  if (state === 'character' && e.code === 'Escape') return setState('play', true);
+  if (state === 'character' && e.code === 'Escape') return setState('play', 'menu');
   if (state !== 'play') return;
   if (menuOpen && e.code === 'Escape') {
     if (performance.now() - stateAt > 400) setMenu(false);
+    return;
+  }
+  if (mapOpen && (e.code === 'KeyM' || e.code === 'Escape')) {
+    if (!e.repeat && (e.code === 'KeyM' || performance.now() - stateAt > 400)) setState('play');
     return;
   }
   if (['KeyT', 'Enter', 'NumpadEnter'].includes(e.code) && !e.repeat && mp.openChat()) {
@@ -742,7 +748,7 @@ function updateLabels(now) {
   for (let i = 0; i < labelEls.length; i++) {
     const el = labelEls[i], l = labelPicks[i];
     const fade = l ? Math.min(1, (l.range - Math.hypot(l.x - P.pos.x, l.z - P.pos.z)) / (l.range * 0.35)) : 0;
-    let show = !(fade <= 0.01 || state === 'intro' || state === 'map' || interiors.inside);
+    let show = !(fade <= 0.01 || state === 'intro' || interiors.inside);
     if (show) {
       proj.set(l.x, l.y, l.z).project(camera);
       show = !(proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1);
@@ -871,13 +877,31 @@ async function refreshWeather() {
 }
 
 function openMap() {
-  setState('map');
+  setState('play', 'map');
   fullMap.open(P.pos);
   $('map-search').value = '';
 }
 
+function locatePeer(peer) {
+  if (!peer.state || state !== 'play') return;
+  if (!mapOpen) openMap();
+  fullMap.center(peer.state.x, peer.state.z);
+}
+
+let goAt = -1e9;
+function goToPeer(peer) {
+  const s = peer.state;
+  if (!s || state !== 'play') return;
+  const wait = goAt + 8000 - performance.now();
+  if (wait > 0) return toast('You can jump to someone again in ' + Math.ceil(wait / 1000) + ' s', 1400);
+  goAt = performance.now();
+  teleport(s.x + Math.cos(s.heading) * 2.5, s.z + Math.sin(s.heading) * 2.5, true);
+  toast('Next to ' + peer.name, 1600);
+}
+
 const markers = () => ({
   player: { x: P.pos.x, z: P.pos.z, heading: P.heading },
+  players: [...mp.net.peers.values()].filter((p) => p.state).map((p) => ({ x: p.state.x, z: p.state.z, name: p.name, color: p.look?.topColor, pinned: hud.pinned.has(p.id) })),
   bike: P.riding ? null : { x: bike.pos.x, z: bike.pos.z },
   checkpoints: run.active ? HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.done.has(i) })) : [],
 });
@@ -897,14 +921,13 @@ $('map-go').addEventListener('click', () => {
   if (p) teleport(p.x, p.z, p.kind === 'building');
 });
 $('map-close').addEventListener('click', () => setState('play'));
-$('map').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) setState('play'); });
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   quality.apply();
   resizePost();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  if (state === 'map') fullMap.draw();
+  if (mapOpen) fullMap.draw();
 });
 
 function setOption(key, value) {
@@ -1054,7 +1077,7 @@ function frame(now) {
     hud.update(dt);
     touch?.update();
     world.crowd.hud(camera, state === 'play');
-    if (state === 'map') fullMap.draw();
+    if (mapOpen) fullMap.draw();
   }
   quality.end();
   frames++;
