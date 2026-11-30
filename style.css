@@ -272,6 +272,13 @@ kbd {
 .pb-stats { display: flex; justify-content: space-between; font-size: 12px; }
 .pb-keys { margin-top: 6px; font-size: 11px; opacity: 0.75; }
 .pb-keys kbd { font-size: 10px; min-width: 16px; padding: 1px 4px; }
+.pb-weapons { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; margin-bottom: 6px; font-size: 11px; }
+.pb-weapons span { opacity: 0.5; white-space: nowrap; }
+.pb-weapons span.on { opacity: 1; font-weight: 700; }
+.pb-weapons kbd { font-size: 9px; min-width: 14px; padding: 0 3px; margin-right: 4px; }
+#pb-charge { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; opacity: 0; transition: opacity 0.1s; background: conic-gradient(rgba(255, 255, 255, 0.9) calc(var(--c, 0) * 1turn), rgba(0, 20, 45, 0.25) 0); -webkit-mask: radial-gradient(circle, transparent 12px, #000 12.5px); mask: radial-gradient(circle, transparent 12px, #000 12.5px); }
+#pb-charge.on { opacity: 1; }
+#pb-charge.full { background: var(--gold); }
 .pb-splat { position: absolute; inset: 0; opacity: 0.85; transition: opacity 2.2s ease-in 0.3s; filter: blur(1px); }
 .pb-splat.fade { opacity: 0; }
 #chat { left: 16px; bottom: 66px; width: min(420px, 60vw); display: flex; flex-direction: column; gap: 6px; }

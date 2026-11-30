@@ -32,8 +32,9 @@ const store = {
   },
 };
 
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
+settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 const sound = new Soundscape();
 sound.enabled = settings.sound;
 addEventListener('keydown', () => sound.start());
@@ -183,6 +184,7 @@ physics.resolve(bike.pos, 0.6, 1.2);
 const paintball = new Paintball({
   scene, camera, canvas, cam, player: P, avatar, physics, trees: data.trees, roads: data.roads, areas: data.areas, open: openGround, crowd: world.crowd, sound, toast,
   look: () => avatar.look,
+  aimMode: () => settings.aim,
   state: () => state,
   resume: () => setState('play'),
   respawn: () => {
@@ -241,7 +243,7 @@ function chime(notes) {
 
 const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play' && !menuOpen) lockPointer(); } });
 const net = mp.net;
-paintball.attachNet(net);
+paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state });
 
 function setState(next, menu = false) {
@@ -860,6 +862,7 @@ function syncMenu() {
   $('opt-fov').value = settings.fov;
   $('opt-fov-val').textContent = settings.fov + '°';
   $('opt-chat').checked = settings.chat;
+  $('opt-aim').value = settings.aim;
 }
 $('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
 $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
@@ -871,6 +874,7 @@ $('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked
 $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', e.target.checked));
 $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.value)));
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
+$('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
 $('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
 $('opt-reroll').addEventListener('click', () => updateLook({ name: randomName() }));
 $('btn-resume').addEventListener('click', () => setMenu(false));

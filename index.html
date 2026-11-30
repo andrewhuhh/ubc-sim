@@ -84,9 +84,9 @@
           <h3>Paintball</h3>
           <dl class="sp-keys">
             <dt>Paintball mode</dt><dd><kbd>P</kbd></dd>
-            <dt>Fire</dt><dd><kbd>LMB</kbd></dd>
-            <dt>Aim down sights</dt><dd><kbd>RMB</kbd></dd>
-            <dt>Reload</dt><dd><kbd>R</kbd></dd>
+            <dt>Fire / reload</dt><dd><kbd>LMB</kbd><kbd>R</kbd></dd>
+            <dt>Aim down sights</dt><dd><kbd>RMB</kbd><kbd>Z</kbd></dd>
+            <dt>Pick weapon</dt><dd><kbd>1-4</kbd><kbd>Wheel</kbd></dd>
           </dl>
           <h3>Social</h3>
           <dl class="sp-keys">
@@ -105,6 +105,12 @@
         <section data-pane="display" hidden>
           <h3>View</h3>
           <label class="sp-row"><span>Field of view <small>First person</small></span><span class="range"><input type="range" id="opt-fov" min="60" max="110" step="1"><b id="opt-fov-val">65°</b></span></label>
+          <label class="sp-row"><span>Paintball aim <small>Hold, or click once to toggle</small></span>
+            <select id="opt-aim">
+              <option value="hold">Hold to aim</option>
+              <option value="toggle">Toggle</option>
+            </select>
+          </label>
           <label class="sp-row"><span>Painted look <small>Ink outlines and watercolour shading</small></span><input type="checkbox" class="sw" id="opt-paint"></label>
           <label class="sp-row"><span>Shadows</span><input type="checkbox" class="sw" id="opt-shadows"></label>
           <label class="sp-row"><span>Show FPS</span><input type="checkbox" class="sw" id="opt-fps"></label>

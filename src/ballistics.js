@@ -132,11 +132,11 @@ export class WorldTrace {
   }
 }
 
-export function traceTarget(a, b, target) {
+export function traceTarget(a, b, target, pad = 0) {
   const c = target.position;
   if (c.y < -1000) return null;
   const dx = b.x - a.x, dz = b.z - a.z, fx = a.x - c.x, fz = a.z - c.z;
-  const r = target.radius;
+  const r = target.radius + pad;
   const A = dx * dx + dz * dz, B = 2 * (fx * dx + fz * dz), C = fx * fx + fz * fz - r * r;
   let t;
   if (C <= 0) t = 0;
@@ -148,7 +148,7 @@ export function traceTarget(a, b, target) {
     if (t < 0 || t > 1) return null;
   }
   const y = a.y + (b.y - a.y) * t;
-  if (y < c.y || y > c.y + target.height) return null;
+  if (y < c.y - pad || y > c.y + target.height + pad) return null;
   const point = new THREE.Vector3(a.x + dx * t, y, a.z + dz * t);
   const normal = new THREE.Vector3(point.x - c.x, 0, point.z - c.z);
   if (normal.lengthSq() < 1e-6) normal.set(-dx, 0, -dz);
@@ -164,7 +164,16 @@ export class Balls {
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.setColorAt(0, new THREE.Color());
-    scene.add(this.mesh);
+    this.trail = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(1, 1, 6, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }),
+      cap,
+    );
+    this.trail.count = 0;
+    this.trail.frustumCulled = false;
+    this.trail.renderOrder = 3;
+    this.trail.setColorAt(0, new THREE.Color());
+    scene.add(this.mesh, this.trail);
     this.m4 = new THREE.Matrix4();
     this.qt = new THREE.Quaternion();
     this.s = new THREE.Vector3();
@@ -177,6 +186,7 @@ export class Balls {
     if (this.list.length >= this.cap) this.list.shift();
     ball.age = 0;
     ball.from ??= ball.pos.clone();
+    ball.start ??= ball.pos.clone();
     this.list.push(ball);
     return ball;
   }
@@ -192,8 +202,8 @@ export class Balls {
       if (ball.age > 6) return false;
       a.copy(ball.from || ball.pos);
       ball.from = null;
-      ball.vel.y -= GRAVITY * dt;
-      ball.vel.multiplyScalar(Math.exp(-0.06 * dt));
+      ball.vel.y -= GRAVITY * (ball.g ?? 1) * dt;
+      ball.vel.multiplyScalar(Math.exp(-(ball.drag ?? 0.06) * dt));
       ball.pos.addScaledVector(ball.vel, dt);
       const hit = trace(ball, a, ball.pos);
       if (!hit) return true;
@@ -204,13 +214,20 @@ export class Balls {
     this.list.forEach((ball, i) => {
       const sp = ball.vel.length();
       this.qt.setFromUnitVectors(Zf, this.d.copy(ball.vel).divideScalar(sp || 1));
-      this.s.set(1, 1, 1 + Math.min(2.2, sp * 0.035));
+      const size = ball.size ?? 1;
+      this.s.set(size, size, size * (1 + Math.min(2.2, sp * 0.02)));
       this.m4.compose(ball.pos, this.qt, this.s);
       this.mesh.setMatrixAt(i, this.m4);
       this.mesh.setColorAt(i, this.c.set(ball.color));
+      const len = Math.min(ball.pos.distanceTo(ball.start), sp * 0.04, 7);
+      this.qt.setFromUnitVectors(Zf, this.d.negate());
+      this.s.set(0.032 * size, 0.032 * size, Math.max(0.001, len));
+      this.m4.compose(ball.pos, this.qt, this.s);
+      this.trail.setMatrixAt(i, this.m4);
+      this.trail.setColorAt(i, this.c);
     });
-    this.mesh.count = this.list.length;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor.needsUpdate = true;
+    this.mesh.count = this.trail.count = this.list.length;
+    this.mesh.instanceMatrix.needsUpdate = this.trail.instanceMatrix.needsUpdate = true;
+    this.mesh.instanceColor.needsUpdate = this.trail.instanceColor.needsUpdate = true;
   }
 }

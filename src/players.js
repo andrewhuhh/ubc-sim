@@ -18,6 +18,7 @@ function place(el, x, y, lift) {
 
 function dispose(root) {
   root.traverse((o) => {
+    if (o.userData.shared) return;
     o.geometry?.dispose();
     for (const m of [o.material].flat()) {
       m?.map?.dispose();
@@ -48,6 +49,11 @@ export class RemotePlayers {
       e.shadow = null;
       e.tag.textContent = peer.name;
     });
+  }
+
+  avatarOf(id) {
+    const e = this.entries.get(id);
+    return e?.avatar.root.visible ? e.avatar : null;
   }
 
   remove(id) {

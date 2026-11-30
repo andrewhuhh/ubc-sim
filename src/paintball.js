@@ -4,15 +4,19 @@ import { Splats, SPLAT_COLORS } from './decals.js';
 import { Balls, WorldTrace, traceTarget, GRAVITY } from './ballistics.js';
 import { Viewmodel, HeldMarker } from './viewmodel.js';
 import { AmmoPacks } from './ammo.js';
+import { WEAPONS, DEFAULT_WEAPON, weaponById } from './weapons.js';
+import { GunSfx } from './gunsfx.js';
 
-const HOPPER = 40, PODS = 5, RELOAD = 1.6, RATE = 0.12, SPEED = 62, THROW = 21, ADS_FOV = 38, VM_FOV = 65;
-export const ADS_ZOOM = Math.tan((ADS_FOV * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
+const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
+const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
+export let ADS_ZOOM = zoomFor(DEFAULT_WEAPON.adsFov);
 const DAMAGE = { player: 34, npc: 20 };
 const SCORE = { npc: 10, player: 25, out: 100 };
 const UP = new THREE.Vector3(0, 1, 0);
 const pick = () => SPLAT_COLORS[Math.floor(Math.random() * SPLAT_COLORS.length)];
 const vec = (p) => (Array.isArray(p) ? new THREE.Vector3(p[0], p[1], p[2]) : new THREE.Vector3(p.x, p.y, p.z));
 const arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
+const finite = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 export class Paintball {
@@ -26,21 +30,33 @@ export class Paintball {
     this.viewmodel = new Viewmodel(ctx.scene);
     this.held = new HeldMarker(ctx.avatar);
     this.ammo = new AmmoPacks(ctx);
+    this.sfx = new GunSfx(ctx.sound);
     this.net = null;
+    this.players = null;
     this.selfId = 'local';
     this.self = { id: 'self', position: ctx.player.pos, radius: 0.4, height: 1.8, heading: 0 };
     this.peerTargets = new Map();
+    this.remoteArms = new Map();
     this.candidates = [];
     this.hostiles = [];
-    this.mag = HOPPER;
-    this.reserve = HOPPER * PODS;
+    this.slot = 0;
+    this.weapon = DEFAULT_WEAPON;
+    this.stock = {};
+    this.restock();
     this.reloading = 0;
     this.cooldown = 0;
     this.firing = false;
+    this.queued = null;
+    this.charging = false;
+    this.charge = 0;
     this.ads = false;
+    this.adsHeld = new Set();
+    this.wheel = 0;
+    this.wheelAt = 0;
     this.bloom = 0;
     this.shots = 0;
     this.hits = 0;
+    this.counted = new Set();
     this.score = 0;
     this.health = 100;
     this.hurtAt = -1e9;
@@ -53,6 +69,15 @@ export class Paintball {
     this.bindInput();
   }
 
+  get mag() { return this.stock[this.weapon.id].mag; }
+  set mag(v) { this.stock[this.weapon.id].mag = v; }
+  get reserve() { return this.stock[this.weapon.id].reserve; }
+  set reserve(v) { this.stock[this.weapon.id].reserve = v; }
+
+  restock() {
+    for (const w of WEAPONS) this.stock[w.id] = { mag: w.mag, reserve: w.mag * w.pods };
+  }
+
   buildHud() {
     const hud = document.getElementById('hud');
     const screen = document.createElement('div');
@@ -62,18 +87,20 @@ export class Paintball {
     root.hidden = true;
     root.innerHTML = [
       '<div id="pb-cross"><i></i><i></i><i></i><i></i><b></b></div>',
+      '<div id="pb-charge"></div>',
       '<div id="pb-hit"><i></i><i></i><i></i><i></i></div>',
       '<div id="pb-panel">',
+      '<div class="pb-weapons" id="pb-weapons">' + WEAPONS.map((w, i) => '<span><kbd>' + (i + 1) + '</kbd>' + w.name + '</span>').join('') + '</div>',
       '<div class="pb-ammo"><b id="pb-mag"></b><span id="pb-reserve"></span></div>',
       '<div class="pb-bar"><div id="pb-reload"></div></div>',
       '<div class="pb-stats"><span>Hits <b id="pb-hits">0</b></span><span>Score <b id="pb-score">0</b></span></div>',
       '<div class="pb-health"><div id="pb-health"></div></div>',
-      '<div class="pb-keys"><kbd>R</kbd> reload <kbd>P</kbd> leave</div>',
+      '<div class="pb-keys"><kbd>R</kbd> reload <kbd>Z</kbd> aim <kbd>P</kbd> leave</div>',
       '</div>',
     ].join('');
     hud.append(screen, root);
     const $ = (id) => document.getElementById(id);
-    this.el = { root, screen, cross: $('pb-cross'), hit: $('pb-hit'), mag: $('pb-mag'), reserve: $('pb-reserve'), reload: $('pb-reload'), hits: $('pb-hits'), score: $('pb-score'), health: $('pb-health'), button: $('btn-paintball') };
+    this.el = { root, screen, cross: $('pb-cross'), charge: $('pb-charge'), hit: $('pb-hit'), weapons: [...$('pb-weapons').children], mag: $('pb-mag'), reserve: $('pb-reserve'), reload: $('pb-reload'), hits: $('pb-hits'), score: $('pb-score'), health: $('pb-health'), button: $('btn-paintball') };
   }
 
   get aiming() {
@@ -84,28 +111,102 @@ export class Paintball {
     return this.aiming && this.reloading <= 0;
   }
 
+  get toggleAim() {
+    return this.ctx.aimMode?.() === 'toggle';
+  }
+
+  pressAds(src) {
+    if (this.toggleAim) {
+      this.ads = !this.ads;
+      return;
+    }
+    this.adsHeld.add(src);
+    this.ads = true;
+  }
+
+  releaseAds(src) {
+    this.adsHeld.delete(src);
+    if (!this.toggleAim) this.ads = this.adsHeld.size > 0;
+  }
+
+  pressFire() {
+    this.firing = true;
+    if (this.weapon.mode === 'semi') this.queued = this.time;
+  }
+
+  releaseFire() {
+    this.firing = false;
+    if (this.charging) this.release();
+  }
+
   bindInput() {
     const canvas = this.ctx.canvas;
     addEventListener('keydown', (e) => {
-      if (isTyping(e) || e.repeat || this.ctx.state() !== 'play') return;
-      if (e.code === 'KeyP') this.toggle();
+      if (isTyping(e) || this.ctx.state() !== 'play') return;
+      if (e.code === 'KeyZ') {
+        if (!e.repeat && this.active) this.pressAds('key');
+        return;
+      }
+      if (e.repeat) return;
+      const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+      if (digit && Number(digit[1]) <= WEAPONS.length) this.equip(Number(digit[1]) - 1);
+      else if (e.code === 'KeyP') this.toggle();
       else if (e.code === 'KeyR' && this.active) this.reload();
     });
+    addEventListener('keyup', (e) => { if (e.code === 'KeyZ') this.releaseAds('key'); });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || this.ctx.state() !== 'play') return;
-      if (e.button === 0) this.firing = true;
-      if (e.button === 2) this.ads = true;
+      if (e.button === 0) this.pressFire();
+      if (e.button === 2) this.pressAds('mouse');
     });
     addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.firing = false;
-      if (e.button === 2) this.ads = false;
+      if (e.button === 0) this.releaseFire();
+      if (e.button === 2) this.releaseAds('mouse');
     });
+    canvas.addEventListener('wheel', (e) => {
+      if (!this.active || this.ctx.state() !== 'play') return;
+      e.preventDefault();
+      const now = performance.now();
+      if (now - this.wheelAt > 300) this.wheel = 0;
+      this.wheelAt = now;
+      if (now < (this.wheelLock || 0)) return;
+      this.wheel += e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY;
+      if (Math.abs(this.wheel) < 50) return;
+      this.select(this.slot + Math.sign(this.wheel));
+      this.wheel = 0;
+      this.wheelLock = now + 140;
+    }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => { if (this.active) e.preventDefault(); });
-    addEventListener('blur', () => { this.firing = this.ads = false; });
+    addEventListener('blur', () => {
+      this.firing = this.ads = false;
+      this.adsHeld.clear();
+      this.cancelCharge();
+    });
     this.el.button?.addEventListener('click', () => {
       this.toggle();
       this.ctx.resume();
     });
+  }
+
+  equip(i) {
+    if (this.active) return this.select(i);
+    this.select(i, true);
+    this.toggle(true);
+  }
+
+  select(i, quiet = false) {
+    const n = WEAPONS.length;
+    const slot = ((i % n) + n) % n;
+    if (slot === this.slot) return;
+    this.slot = slot;
+    this.weapon = WEAPONS[slot];
+    this.reloading = 0;
+    this.queued = null;
+    this.cancelCharge();
+    this.cooldown = Math.max(this.cooldown, SWAP);
+    this.viewmodel.setWeapon(this.weapon);
+    this.held.setWeapon(this.weapon);
+    if (!quiet) this.sfx.swap();
   }
 
   toggle(on = !this.active) {
@@ -113,12 +214,15 @@ export class Paintball {
     this.active = on;
     this.el.root.hidden = !on;
     this.firing = this.ads = false;
+    this.adsHeld.clear();
+    this.cancelCharge();
     if (this.el.button) this.el.button.textContent = on ? 'Leave paintball' : 'Paintball mode';
     if (on) {
       this.viewmodel.setLook(this.ctx.look());
       this.lastYaw = this.ctx.cam.yaw;
       this.lastPitch = this.ctx.cam.pitch;
-      this.ctx.toast('Paintball! Click to fire, right-click to aim, R to reload, P to leave.', 4200);
+      const aim = this.toggleAim ? 'right-click or Z toggles aim' : 'hold right-click or Z to aim';
+      this.ctx.toast('Paintball: ' + this.weapon.name + '. Click to fire, ' + aim + ', 1-' + WEAPONS.length + ' or wheel to switch, R to reload, P to leave.', 4600);
     } else {
       this.viewmodel.root.visible = false;
       this.ctx.cam.pitch = Math.max(-0.45, this.ctx.cam.pitch);
@@ -128,59 +232,119 @@ export class Paintball {
   }
 
   refill() {
-    this.mag = HOPPER;
-    this.reserve = HOPPER * PODS;
+    this.restock();
     this.reloading = 0;
     this.ctx.sound.pickup?.();
-    this.ctx.toast('Ammo pack: hopper and pods refilled', 1600);
+    this.ctx.toast('Ammo pack: every marker refilled', 1600);
   }
 
   reload() {
-    if (this.reloading > 0 || this.mag >= HOPPER || this.reserve <= 0) return;
-    this.reloading = RELOAD;
+    if (this.reloading > 0 || this.mag >= this.weapon.mag || this.reserve <= 0) return;
+    this.cancelCharge();
+    this.reloading = this.weapon.reload;
+    this.sfx.reload(false);
   }
 
-  fire() {
+  empty() {
+    this.firing = false;
+    this.queued = null;
+    this.sfx.dry();
+    if (this.reserve > 0) this.reload();
+    else this.ctx.toast('Out of paint. Find a glowing ammo pack to refill.', 1800);
+  }
+
+  cancelCharge() {
+    this.charging = false;
+    this.charge = 0;
+    this.sfx.charge(0);
+  }
+
+  release() {
+    const c = this.charge;
+    this.cancelCharge();
+    if (this.ctx.state() === 'play') this.fire(c);
+  }
+
+  spreadAngle(zoomed, charge = 0) {
+    const w = this.weapon, s = w.spread, P = this.ctx.player;
+    let a = zoomed ? s.ads : s.hip;
+    if (w.mode === 'charge') a *= 1 - 0.6 * charge;
+    return a + Math.min(s.move * 9, Math.hypot(P.vel.x, P.vel.z) * s.move) + (P.grounded ? 0 : s.air) + this.bloom * s.bloom;
+  }
+
+  fire(charge = 1) {
+    const w = this.weapon;
     if (this.reloading > 0) return;
-    if (this.mag <= 0) {
-      if (this.reserve > 0) this.reload();
-      else this.ctx.toast('Out of paint. Find a glowing ammo pack to refill.', 1800);
-      this.firing = false;
-      return;
-    }
+    if (this.mag <= 0) return this.empty();
     const { camera, cam, player: P } = this.ctx;
     this.mag--;
-    this.cooldown = RATE;
+    this.cooldown = w.rate;
+    const ch = w.mode === 'charge' ? charge : 1;
+    const zoomed = this.zoomed;
+    const speed = w.speedMax ? w.speed + (w.speedMax - w.speed) * ch : w.speed;
+    const damage = Math.round(w.damageMax ? w.damage + (w.damageMax - w.damage) * ch : w.damage);
+    const value = w.valueMax ? w.value + (w.valueMax - w.value) * ch : w.value;
     const dir = camera.getWorldDirection(new THREE.Vector3());
     const right = new THREE.Vector3().crossVectors(dir, UP).normalize();
     const up = new THREE.Vector3().crossVectors(right, dir);
-    const spread = (this.ads ? 0.003 : 0.012) + Math.min(0.02, Math.hypot(P.vel.x, P.vel.z) * 0.002) + (P.grounded ? 0 : 0.015) + this.bloom * 0.0015;
-    dir.addScaledVector(right, (Math.random() - 0.5) * 2 * spread).addScaledVector(up, (Math.random() - 0.5) * 2 * spread).normalize();
+    const ang = Math.random() * Math.PI * 2, rad = this.spreadAngle(zoomed, ch) * Math.sqrt(Math.random());
+    dir.addScaledVector(right, Math.cos(ang) * rad).addScaledVector(up, Math.sin(ang) * rad).normalize();
     const chest = new THREE.Vector3(P.pos.x, P.pos.y + 1.4, P.pos.z);
     const eye = camera.position.clone().addScaledVector(dir, Math.max(0, chest.clone().sub(camera.position).dot(dir)));
-    const far = eye.clone().addScaledVector(dir, 150);
+    const far = eye.clone().addScaledVector(dir, w.range);
     let hit = this.world.trace(eye, far);
     for (const t of this.candidates) {
       if (t === this.self) continue;
       const h = traceTarget(eye, far, t);
       if (h && (!hit || h.t < hit.t)) hit = h;
     }
-    const aim = hit ? hit.point : eye.addScaledVector(dir, 60);
+    const aim = hit ? hit.point : eye.clone().addScaledVector(dir, Math.min(80, w.range));
     const muzzle = cam.fpView ? this.viewmodel.muzzleWorld(new THREE.Vector3()) : this.held.muzzleWorld(new THREE.Vector3());
-    const vel = aim.sub(muzzle).normalize().multiplyScalar(SPEED);
-    const ball = this.balls.spawn({ id: this.selfId + ':' + ++this.shots, shooter: this.selfId, local: true, pos: muzzle, from: cam.fpView ? camera.position.clone() : chest, vel, color: pick() });
-    this.net?.send('shot', { from: this.selfId, id: ball.id, o: arr(muzzle), v: arr(vel), c: ball.color });
+    const base = aim.clone().sub(muzzle);
+    const dist = base.length();
+    base.divideScalar(dist || 1);
+    const k = w.drag * dist / speed;
+    const tof = k < 0.9 ? -Math.log(1 - k) / w.drag : dist / speed;
+    const lift = 0.5 * GRAVITY * w.gravity * tof;
+    const n = w.pellets || 1;
+    const cone = n > 1 ? (zoomed ? w.cone.ads : w.cone.hip) : 0;
+    const r2 = new THREE.Vector3().crossVectors(base, UP).normalize(), u2 = new THREE.Vector3().crossVectors(r2, base);
+    const id = this.selfId + ':' + ++this.shots, color = pick();
+    const from = cam.fpView ? camera.position.clone() : chest;
+    const vels = [];
+    for (let i = 0; i < n; i++) {
+      const d = base.clone();
+      if (n > 1) {
+        const a = i ? (i / (n - 1)) * Math.PI * 2 + Math.random() * 0.6 : Math.random() * Math.PI * 2;
+        const r = cone * (i ? 0.55 + 0.45 * Math.random() : 0.15 * Math.random());
+        d.addScaledVector(r2, Math.cos(a) * r).addScaledVector(u2, Math.sin(a) * r).normalize();
+      }
+      const vel = d.multiplyScalar(speed * (n > 1 ? 0.96 + Math.random() * 0.08 : 1));
+      vel.y += lift;
+      vels.push(vel);
+      this.balls.spawn({ id: i ? id + '/' + i : id, shot: id, shooter: this.selfId, local: true, pos: muzzle.clone(), from: from.clone(), vel, color, g: w.gravity, drag: w.drag, size: w.size, damage, value });
+    }
+    const msg = { from: this.selfId, id, o: arr(muzzle), v: arr(vels[0]), c: color, w: w.id };
+    if (n > 1) msg.p = vels.slice(1).map(arr);
+    if (w.mode === 'charge') msg.k = +ch.toFixed(2);
+    this.net?.send('shot', msg);
     this.bloom = Math.min(3, this.bloom + 1);
-    this.viewmodel.fire();
-    this.ctx.sound.pop?.();
+    this.viewmodel.fire(w.kick * (w.mode === 'charge' ? 0.5 + 0.5 * ch : 1));
+    this.sfx.shot(w.id, { charge: ch });
   }
 
-  attachNet(net) {
+  attachNet(net, players = null) {
     this.net = net;
+    this.players = players;
     this.selfId = net.selfId;
     net.on('shot', (d) => {
-      if (!d || d.from === this.selfId) return;
-      this.balls.spawn({ id: d.id, shooter: d.from, pos: vec(d.o), vel: vec(d.v), color: d.c || pick() });
+      if (!d || d.from === this.selfId || !finite(d.o) || !finite(d.v)) return;
+      const w = weaponById(d.w);
+      const o = vec(d.o), color = d.c || pick();
+      const spawn = (id, v) => this.balls.spawn({ id, shot: d.id, shooter: d.from, pos: o.clone(), vel: vec(v), color, g: w.gravity, drag: w.drag, size: w.size });
+      spawn(d.id, d.v);
+      if (Array.isArray(d.p)) d.p.slice(0, 12).forEach((v, i) => { if (finite(v)) spawn(d.id + '/' + (i + 1), v); });
+      this.remoteShot(d.from, w, o, Number.isFinite(d.k) ? d.k : 1);
     });
     net.on('hit', (d) => {
       if (!d || d.from === this.selfId) return;
@@ -202,6 +366,45 @@ export class Paintball {
       this.ctx.toast('You tagged ' + (d.name || 'a player') + ' out!', 2200);
     });
     return this;
+  }
+
+  remoteShot(id, w, o, charge) {
+    const cam = this.camera;
+    const d = o.distanceTo(cam.position);
+    if (d < 90) {
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+      const pan = Math.max(-1, Math.min(1, o.clone().sub(cam.position).normalize().dot(right)));
+      this.sfx.shot(w.id, { volume: 0.75 * Math.max(0.05, 1 - d / 90), pan, far: Math.min(1, d / 90), charge, local: false });
+    }
+    const r = this.remoteArms.get(id);
+    if (r) {
+      r.w = w;
+      r.until = this.time + HELD_FOR;
+    } else this.remoteArms.set(id, { w, until: this.time + HELD_FOR, held: null });
+  }
+
+  updateRemoteArms(dt) {
+    for (const [id, r] of this.remoteArms) {
+      const peer = this.net?.peers?.get(id);
+      const avatar = this.players?.avatarOf?.(id) || null;
+      const live = !!peer && this.time < r.until;
+      if (r.held && r.held.avatar !== avatar) {
+        r.held.detach();
+        r.held = null;
+      }
+      if (!avatar || (!r.held && !live)) {
+        if (!live) this.remoteArms.delete(id);
+        continue;
+      }
+      r.held ??= new HeldMarker(avatar);
+      r.held.setWeapon(r.w);
+      const mode = peer?.state?.mode;
+      r.held.update(dt, live && mode !== 'ride' && mode !== 'swim' && mode !== 'climb', true, 0);
+      if (!live && r.held.hold === 0) {
+        r.held.detach();
+        this.remoteArms.delete(id);
+      }
+    }
   }
 
   syncPeers() {
@@ -226,8 +429,9 @@ export class Paintball {
     const list = this.candidates;
     list.length = 0;
     const p = this.ctx.player.pos;
+    const R = Math.max(160, this.weapon.range);
     for (const t of this.ctx.crowd?.targets?.() || []) {
-      if (Math.abs(t.position.x - p.x) < 160 && Math.abs(t.position.z - p.z) < 160) list.push(t);
+      if (Math.abs(t.position.x - p.x) < R && Math.abs(t.position.z - p.z) < R) list.push(t);
     }
     for (const t of this.peerTargets.values()) list.push(t);
     list.push(this.self);
@@ -235,10 +439,11 @@ export class Paintball {
 
   traceBall(ball, a, b) {
     let best = this.world.trace(a, b);
+    const pad = 0.06 * (ball.size ?? 1);
     for (const t of this.candidates) {
       if (t.id === ball.shooter) continue;
       if (t === this.self ? !ball.npc : t.remote && !ball.local) continue;
-      const h = traceTarget(a, b, t);
+      const h = traceTarget(a, b, t, pad);
       if (h && (!best || h.t < best.t)) best = h;
     }
     return best;
@@ -255,28 +460,35 @@ export class Paintball {
 
   impact(ball, hit) {
     const { point, normal, kind } = hit;
-    this.impactSound(point, kind === 'water' ? 0.5 : 1);
+    const size = ball.size ?? 1;
+    this.impactSound(point, (kind === 'water' ? 0.5 : 1) * (size < 1 ? 0.6 : 1));
     if (kind === 'water') return;
     if (kind !== 'target') {
-      this.splats.add(point, normal, ball.color, 0.6 + Math.random() * 0.5, { along: ball.vel, bias: kind === 'tree' ? 0.5 : 0.04 });
+      this.splats.add(point, normal, ball.color, (0.6 + Math.random() * 0.5) * size, { along: ball.vel, bias: kind === 'tree' ? 0.5 : 0.04 });
       return;
     }
     const t = hit.target;
     if (t === this.self) return this.hurt(DAMAGE.npc, ball.color, ball.shooter);
-    this.splats.add(point, normal, ball.color, 0.26 + Math.random() * 0.08, { along: ball.vel, bias: 0.12, follow: t });
+    this.splats.add(point, normal, ball.color, (0.26 + Math.random() * 0.08) * Math.sqrt(size), { along: ball.vel, bias: 0.12, follow: t });
     if (t.remote) {
-      this.net?.send('hit', { from: this.selfId, target: t.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()), color: ball.color, damage: DAMAGE.player });
-      this.hits++;
-      this.score += SCORE.player;
-      this.confirm(false);
+      this.net?.send('hit', { from: this.selfId, target: t.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()), color: ball.color, damage: ball.damage ?? DAMAGE.player });
+      this.credit(ball, t, SCORE.player);
       return;
     }
     const reaction = t.hit?.({ point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter });
     if (!ball.local) return;
-    this.hits++;
-    this.score += SCORE.npc;
-    this.confirm(false);
+    this.credit(ball, t, SCORE.npc);
     if (reaction === 'fight') this.provoke(t);
+  }
+
+  credit(ball, t, points) {
+    this.score += Math.max(1, Math.round(points * (ball.value ?? 1)));
+    const key = ball.shot + '>' + t.id;
+    if (this.counted.has(key)) return;
+    this.counted.add(key);
+    if (this.counted.size > 64) this.counted.delete(this.counted.values().next().value);
+    this.hits++;
+    this.confirm(false);
   }
 
   confirm(out) {
@@ -285,7 +497,7 @@ export class Paintball {
     void el.offsetWidth;
     el.classList.add('on');
     if (out) el.classList.add('out');
-    this.ctx.sound.tick?.();
+    this.sfx.hit(out);
   }
 
   hurt(damage, color, by) {
@@ -297,9 +509,9 @@ export class Paintball {
     if (this.health > 0) return;
     this.health = 100;
     this.invuln = 2.5;
-    this.mag = HOPPER;
-    this.reserve = HOPPER * PODS;
+    this.restock();
     this.reloading = 0;
+    this.cancelCharge();
     this.hostiles.length = 0;
     const where = this.ctx.respawn();
     this.ctx.toast('Splat! You are out. Back to ' + (where || 'campus') + '.', 2600);
@@ -355,17 +567,21 @@ export class Paintball {
   }
 
   updateHud() {
-    const key = [this.mag, this.reserve, this.hits, this.score, Math.ceil(this.health), Math.round(this.reloading * 20), this.ads].join('|');
+    const key = [this.slot, this.mag, this.reserve, this.hits, this.score, Math.ceil(this.health), Math.round(this.reloading * 20), Math.round(this.charge * 40), this.ads].join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
     const el = this.el;
+    el.weapons.forEach((s, i) => s.classList.toggle('on', i === this.slot));
     el.mag.textContent = this.mag;
     el.reserve.textContent = '/ ' + this.reserve;
     el.hits.textContent = this.hits;
     el.score.textContent = this.score;
     el.health.style.width = Math.max(0, this.health) + '%';
     el.health.classList.toggle('low', this.health < 40);
-    el.reload.style.width = (this.reloading > 0 ? (1 - this.reloading / RELOAD) * 100 : 0) + '%';
+    el.reload.style.width = (this.reloading > 0 ? (1 - this.reloading / this.weapon.reload) * 100 : 0) + '%';
+    el.charge.style.setProperty('--c', this.charge.toFixed(3));
+    el.charge.classList.toggle('on', this.charging);
+    el.charge.classList.toggle('full', this.charge >= 1);
     el.root.classList.toggle('ads', this.ads);
     el.root.classList.toggle('empty', this.mag === 0);
   }
@@ -375,6 +591,8 @@ export class Paintball {
     const { camera, cam, player: P } = this.ctx;
     const state = this.ctx.state();
     const playing = state === 'play';
+    const w = this.weapon;
+    ADS_ZOOM += (zoomFor(w.adsFov) - ADS_ZOOM) * (1 - Math.exp(-10 * dt));
     this.syncPeers();
     if (this.active) {
       this.invuln = Math.max(0, this.invuln - dt);
@@ -382,10 +600,11 @@ export class Paintball {
       if (this.reloading > 0) {
         this.reloading -= dt;
         if (this.reloading <= 0) {
-          const n = Math.min(HOPPER - this.mag, this.reserve);
+          const n = Math.min(w.mag - this.mag, this.reserve);
           this.mag += n;
           this.reserve -= n;
           this.reloading = 0;
+          this.sfx.reload(true);
         }
       }
       const ads = this.zoomed;
@@ -395,23 +614,43 @@ export class Paintball {
       this.lastPitch = cam.pitch;
       const speed = Math.hypot(P.vel.x, P.vel.z);
       const sprint = speed > 6.5 && P.grounded && !ads;
+      this.cooldown -= dt;
+      const ready = playing && !sprint && this.cooldown <= 0 && this.reloading <= 0;
+      if (w.mode === 'auto' && this.firing && ready) this.fire();
+      if (w.mode === 'semi' && this.queued != null) {
+        if (this.time - this.queued > 0.25 || !playing) this.queued = null;
+        else if (ready) {
+          this.queued = null;
+          this.fire();
+        }
+      }
+      if (w.mode === 'charge') {
+        if (this.charging && (!playing || sprint || this.reloading > 0)) this.cancelCharge();
+        else if (this.charging) {
+          this.charge = Math.min(1, this.charge + dt / w.charge);
+          this.sfx.charge(this.charge);
+        } else if (this.firing && ready) {
+          if (this.mag <= 0) this.empty();
+          else this.charging = true;
+        }
+      }
+      this.viewmodel.setLook(this.ctx.look());
       this.viewmodel.root.visible = state !== 'character' && cam.fpView;
       this.held.update(dt, !P.riding && !P.swimming && !P.climbing, state !== 'character' && !cam.fpView, cam.pitch);
       const zoom = Math.tan((VM_FOV * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360);
-      this.viewmodel.update(dt, camera, { ads, zoom, speed, grounded: P.grounded, sprint, dyaw, dpitch, reload: this.reloading > 0 ? 1 - this.reloading / RELOAD : 0 });
-      this.cooldown -= dt;
-      if (playing && this.firing && this.cooldown <= 0 && !sprint) this.fire();
-      const spread = Math.round(6 + Math.min(14, speed * 1.4) + this.bloom * 1.5 + (P.grounded ? 0 : 8));
-      if (spread !== this.spread) {
-        this.spread = spread;
-        this.el.cross.style.setProperty('--s', spread + 'px');
+      this.viewmodel.update(dt, camera, { ads, zoom, speed, grounded: P.grounded, sprint, dyaw, dpitch, charge: this.charge, reload: this.reloading > 0 ? 1 - this.reloading / w.reload : 0 });
+      const px = Math.round(Math.max(3, Math.min(70, ((this.spreadAngle(false, this.charge) + (w.cone?.hip || 0)) * innerHeight) / 2 / Math.tan((camera.fov * Math.PI) / 360))));
+      if (px !== this.spread) {
+        this.spread = px;
+        this.el.cross.style.setProperty('--s', px + 'px');
       }
-      if (this.ammo.update(dt, true, this.mag < HOPPER || this.reserve < HOPPER * PODS)) this.refill();
+      if (this.ammo.update(dt, true, WEAPONS.some((x) => this.stock[x.id].mag < x.mag || this.stock[x.id].reserve < x.mag * x.pods))) this.refill();
       this.updateHud();
     } else {
       this.held.update(dt, false, false, cam.pitch);
       this.ammo.update(dt, false, false);
     }
+    this.updateRemoteArms(dt);
     this.updateHostiles();
     this.gather();
     this.balls.step(dt, (ball, a, b) => this.traceBall(ball, a, b), (ball, hit) => this.impact(ball, hit));
