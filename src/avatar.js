@@ -19,6 +19,49 @@ export const SWATCHES = {
   hairColor: ['#1b1410', '#2b1d14', '#5a3a22', '#a0703f', '#d9b46c', '#b5452a', '#9aa3ad', '#e8e1d4'],
 };
 
+const OUTFITS = {
+  '#002145': ['#c9b99a', '#7a8a99', '#1d1d1f', '#5b4a3a'],
+  '#0055b7': ['#c9b99a', '#1d1d1f', '#2f3a4a', '#7a8a99'],
+  '#f2a900': ['#2f3a4a', '#1d1d1f', '#5b4a3a'],
+  '#c8102e': ['#1d1d1f', '#2f3a4a', '#c9b99a'],
+  '#2e7d4f': ['#c9b99a', '#1d1d1f', '#5b4a3a', '#2f3a4a'],
+  '#6b4fa0': ['#1d1d1f', '#2f3a4a', '#7a8a99'],
+  '#e9e4da': ['#2f3a4a', '#3c5a40', '#5b4a3a', '#1d1d1f', '#7a8a99'],
+  '#1d1d1f': ['#7a8a99', '#c9b99a', '#2f3a4a', '#3c5a40'],
+};
+const HAIR_BY_SKIN = [
+  [3, 4, 4, 3, 3, 2, 0.4, 0.4],
+  [4, 5, 4, 2, 1.5, 1, 0.4, 0.3],
+  [5, 5, 3, 1, 0.5, 0.4, 0.3, 0.2],
+  [6, 4, 2, 0.6, 0.2, 0.2, 0.3, 0.2],
+  [7, 3, 1, 0.3, 0.1, 0.1, 0.3, 0.2],
+  [7, 3, 1, 0.3, 0.1, 0.1, 0.3, 0.2],
+];
+
+const weighted = (rng, items, weights) => {
+  let r = rng() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < items.length; i++) if ((r -= weights[i]) < 0) return items[i];
+  return items[items.length - 1];
+};
+
+export function randomLook(rng = Math.random) {
+  const skinIndex = Math.floor(rng() * SWATCHES.skin.length);
+  const hairColor = weighted(rng, SWATCHES.hairColor, HAIR_BY_SKIN[skinIndex]);
+  const tops = Object.keys(OUTFITS).filter((c) => !(hairColor === '#b5452a' && c === '#c8102e'));
+  const topColor = tops[Math.floor(rng() * tops.length)];
+  const pants = OUTFITS[topColor];
+  return {
+    build: rng() < 0.5 ? 'broad' : 'slim',
+    top: weighted(rng, ['hoodie', 'tee', 'jacket'], [4, 4, 3]),
+    hair: weighted(rng, ['short', 'long', 'bun', 'curly', 'none'], [4, 3, 2, 2, 0.6]),
+    bag: rng() < 0.55 ? 'backpack' : 'none',
+    topColor,
+    pantsColor: pants[Math.floor(rng() * pants.length)],
+    skin: SWATCHES.skin[skinIndex],
+    hairColor,
+  };
+}
+
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
 const STATES = ['ground', 'air', 'climb', 'ride', 'swim'];

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld, centroid, GROUND, WATER_LEVEL } from './world.js';
 import { Physics, pointInRing } from './physics.js';
-import { Avatar, makeBike, DEFAULT_LOOK, SWATCHES } from './avatar.js';
+import { Avatar, makeBike, DEFAULT_LOOK, SWATCHES, randomLook } from './avatar.js';
 import { Sky, fetchWeather, WEATHER_LABELS } from './sky.js';
 import { drawMap, Minimap, FullMap } from './map.js';
 import { loadTerrain, heightAt, slopeAt } from './terrain.js';
@@ -188,7 +188,7 @@ const VIEWS = [
 ];
 
 const savedLook = store.get('look', null);
-const avatar = new Avatar({ ...savedLook, name: savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName() });
+const avatar = new Avatar({ ...(savedLook || randomLook()), name: savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName() });
 if (avatar.look.name !== savedLook?.name) store.set('look', avatar.look);
 scene.add(avatar.root);
 const bikeMesh = makeBike();
@@ -978,6 +978,7 @@ document.querySelectorAll('#character [data-key]').forEach((group) => {
 });
 $('char-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
 $('char-reset').addEventListener('click', () => updateLook({ ...DEFAULT_LOOK }));
+$('char-random').addEventListener('click', () => updateLook(randomLook()));
 $('char-done').addEventListener('click', () => setState('play'));
 
 syncMenu();
