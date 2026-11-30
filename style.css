@@ -198,6 +198,30 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 #fish-card.junk .fc-tier { background: #9a6c3c; }
 #fish-card.lost .fc-tier { background: #c8102e; }
 #fish-card.lost canvas { opacity: 0.7; }
+#range-hud { top: 14px; left: 50%; transform: translateX(-50%); width: 290px; font-size: 13px; }
+.rh-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ui-s2); font-weight: 800; color: var(--ui-navy); }
+.rh-time { font-size: var(--ui-t-xl); font-variant-numeric: tabular-nums; }
+.rh-time.low { color: var(--ui-red); }
+#range-hud .ui-meter { margin: 6px 0; }
+.rh-stats { display: flex; justify-content: space-between; font-size: var(--ui-t-xs); color: var(--ui-ink-2); }
+.rh-stats b { font-size: var(--ui-t-sm); color: var(--ui-navy); font-variant-numeric: tabular-nums; }
+#range-count { left: 50%; top: 32%; transform: translate(-50%, -50%); font-size: 76px; font-weight: 800; letter-spacing: -0.02em; }
+#range-count.pulse { animation: range-count 0.6s ease-out; }
+@keyframes range-count { from { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } }
+#range-card { left: 50%; bottom: 118px; transform: translateX(-50%); width: min(320px, 90vw); font-size: 13px; }
+#range-card.pop { animation: fish-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.rc-head { display: flex; align-items: center; gap: var(--ui-s2); }
+.rc-head b { font-size: var(--ui-t-md); color: var(--ui-navy); }
+.rc-total { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 2px; color: var(--ui-ink-2); }
+.rc-total b { font-size: 34px; font-weight: 800; color: var(--ui-navy); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+#range-card li { justify-content: space-between; }
+#range-card li b { font-variant-numeric: tabular-nums; color: var(--ui-navy); }
+.rc-best { margin-top: 6px; font-weight: 700; color: var(--ui-ink-2); }
+.rc-best.new { color: var(--ui-gold-ink); }
+.rc-foot { margin-top: 4px; font-size: var(--ui-t-xs); color: var(--ui-ink-2); }
+#range-pops { inset: 0; overflow: hidden; }
+.range-pop { position: absolute; left: 0; top: 0; font-size: 15px; font-weight: 800; white-space: nowrap; will-change: transform; }
+.range-pop.gold { font-size: 18px; color: #ffd36b; }
 .fc-text b { font-size: 17px; color: var(--ui-navy); line-height: 1.2; }
 .fc-size { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .fc-note { font-size: 12px; color: #5b6570; font-style: italic; }

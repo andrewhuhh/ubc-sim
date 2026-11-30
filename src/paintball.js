@@ -38,6 +38,7 @@ export class Paintball {
     this.peerTargets = new Map();
     this.remoteArms = new Map();
     this.candidates = [];
+    this.targetSources = [];
     this.hostiles = [];
     this.hitHooks = [];
     this.slot = 0;
@@ -81,6 +82,11 @@ export class Paintball {
       const i = this.hitHooks.indexOf(fn);
       if (i >= 0) this.hitHooks.splice(i, 1);
     };
+  }
+
+  addTargets(fn) {
+    this.targetSources.push(fn);
+    return () => { this.targetSources = this.targetSources.filter((f) => f !== fn); };
   }
 
   restock() {
@@ -304,7 +310,7 @@ export class Paintball {
     let hit = this.world.trace(eye, far);
     for (const t of this.candidates) {
       if (t === this.self) continue;
-      const h = traceTarget(eye, far, t);
+      const h = t.trace ? t.trace(eye, far, 0) : traceTarget(eye, far, t);
       if (h && (!hit || h.t < hit.t)) hit = h;
     }
     const aim = hit ? hit.point : eye.clone().addScaledVector(dir, Math.min(80, w.range));
@@ -442,6 +448,7 @@ export class Paintball {
     for (const t of this.ctx.crowd?.targets?.() || []) {
       if (Math.abs(t.position.x - p.x) < R && Math.abs(t.position.z - p.z) < R) list.push(t);
     }
+    for (const fn of this.targetSources) for (const t of fn()) list.push(t);
     for (const t of this.peerTargets.values()) list.push(t);
     list.push(this.self);
   }
@@ -452,7 +459,7 @@ export class Paintball {
     for (const t of this.candidates) {
       if (t.id === ball.shooter) continue;
       if (t === this.self ? !ball.npc : t.remote && !ball.local) continue;
-      const h = traceTarget(a, b, t, pad);
+      const h = t.trace ? t.trace(a, b, pad) : traceTarget(a, b, t, pad);
       if (h && (!best || h.t < best.t)) best = h;
     }
     return best;
@@ -478,17 +485,17 @@ export class Paintball {
     }
     const t = hit.target;
     if (t === this.self) return this.hurt(DAMAGE.npc, ball.color, ball.shooter);
-    this.splats.add(point, normal, ball.color, (0.26 + Math.random() * 0.08) * Math.sqrt(size), { along: ball.vel, bias: 0.12, follow: t });
+    if (t.splat !== false) this.splats.add(point, normal, ball.color, (0.26 + Math.random() * 0.08) * Math.sqrt(size), { along: ball.vel, bias: 0.12, follow: t });
     if (t.remote) {
       this.net?.send('hit', { from: this.selfId, target: t.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()), color: ball.color, damage: ball.damage ?? DAMAGE.player });
       this.credit(ball, t, SCORE.player);
       return;
     }
-    const info = { target: t, point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter, damage: ball.damage ?? DAMAGE.player, local: !!ball.local, npc: !!ball.npc };
+    const info = { target: t, point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter, damage: ball.damage ?? DAMAGE.player, local: !!ball.local, npc: !!ball.npc, shot: ball.shot };
     let reaction = t.hit?.(info);
     for (const fn of this.hitHooks) reaction = fn(info) ?? reaction;
     if (!ball.local) return;
-    this.credit(ball, t, SCORE.npc);
+    this.credit(ball, t, t.points ?? SCORE.npc);
     if (reaction === 'fight') this.provoke(t);
     if (reaction === 'ko') {
       this.score += SCORE.ko;
@@ -498,7 +505,7 @@ export class Paintball {
   }
 
   credit(ball, t, points) {
-    this.score += Math.max(1, Math.round(points * (ball.value ?? 1)));
+    if (points) this.score += Math.max(1, Math.round(points * (ball.value ?? 1)));
     const key = ball.shot + '>' + t.id;
     if (this.counted.has(key)) return;
     this.counted.add(key);

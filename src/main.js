@@ -20,6 +20,7 @@ import { randomName } from './names.js';
 import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
 import { Fishing } from './fishing.js';
+import { Minigames } from './minigames.js';
 import { TOUCH, QUALITY, pixelRatio } from './quality.js';
 import { TouchControls } from './touch.js';
 import { setProgress, fetchJSON, takeResume, guardContext } from './loading.js';
@@ -248,6 +249,7 @@ const net = mp.net;
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state });
 const fishing = new Fishing({ scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
+const games = new Minigames({ scene, camera, player: P, interiors, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 
 function setState(next, menu = false) {
   if (next !== state) keys.clear();
@@ -283,7 +285,7 @@ document.addEventListener('pointerlockchange', () => {
     }
     return;
   }
-  if (state === 'play' && !menuOpen && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
+  if (state === 'play' && !menuOpen && !mp.chat.releasedPointer() && !fishing.release() && !games.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
@@ -815,9 +817,11 @@ function updatePrompt() {
   let html = '';
   if (state === 'play') {
     if (P.riding) html = '<kbd>E</kbd> Get off';
+    else if (games.round) html = games.prompt;
     else if (fishing.equipped) html = fishing.prompt;
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = '<kbd>E</kbd> Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
+    else if (games.prompt) html = games.prompt;
     else if (fishing.prompt) html = fishing.prompt;
     else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = '<kbd>H</kbd> Start fountain hopping speedrun';
   }
@@ -985,7 +989,7 @@ setInterval(updateClock, 1000);
 updateClock();
 
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat, interiors.skyMat, interiors.glassMat].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...games.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;
@@ -1003,6 +1007,7 @@ function frame(now) {
   world.setWindowGlow(lit.glow);
   paintball.update(dt, lit.day);
   fishing.update(dt);
+  games.update(dt);
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
   interiors.update(dt, P.pos, lit.glow);
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
