@@ -32,6 +32,9 @@ const FRAG_DECL = [
   'float facLit = 0.0;',
   'vec3 facLitCol = vec3( 1.0 );',
   'vec3 facRay = vec3( 0.0, 0.0, 1.0 );',
+  'vec3 facRoom = vec3( 0.0 );',
+  'uniform vec3 uRoomDay;',
+  'uniform vec3 uRoomNight;',
   'float fHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }',
   'float fBox( vec2 p, vec2 lo, vec2 hi, vec2 w ) {',
   '  vec2 a = smoothstep( lo - w, lo + w, p ) * ( 1.0 - smoothstep( hi - w, hi + w, p ) );',
@@ -166,14 +169,14 @@ const FRAG_DECL = [
   '    vec3 g = fGlassCol( span, h2 * 0.5 + 0.25 ) * vec3( 0.85, 1.05, 1.08 );',
   '    vec4 room = fRoom( q, bay * 0.5, fH, fract( h1 * 13.0 + h2 ) );',
   '    float rmv = ( 1.0 - smoothstep( 0.05, 0.2, max( w.x, w.y ) ) ) * step( 0.01, room.a );',
-  '    g = mix( g, room.rgb * mix( 0.45, 0.1 + 0.8 * lit, uGlow ), rmv * 0.6 );',
-  '    facLitCol *= mix( 1.0, room.a, rmv );',
+  '    facRoom = room.rgb * room.a * rmv * mix( uRoomDay, uRoomNight * ( step( h1, 0.85 ) * ( 0.8 + 0.4 * fract( h1 * 17.0 ) ) + 0.06 ), uGlow );',
   '    vec3 sp = mix( col * 0.42, vec3( 0.16, 0.24, 0.27 ), 0.6 );',
   '    float mull = max( fGrid( px, bay * 0.5, 0.035, w.x ), max( fGrid( py, fH, 0.05, w.y ), 1.0 - smoothstep( 0.86 - w.y, 0.86 + w.y, abs( py - 0.88 ) * 20.0 ) ) );',
   '    vec3 c = mix( g, sp, spand );',
   '    c = mix( c, col * 0.82, mull );',
   '    facGlass = ( 1.0 - spand * 0.6 ) * ( 1.0 - mull );',
   '    facPane = ( 1.0 - spand ) * ( 1.0 - mull );',
+  '    facLit *= 1.0 - rmv;',
   '    facWinR = vec4( ( ci + ( px > 0.0 ? 0.75 : 0.25 ) ) * bay, bay * 0.25 - 0.05, fb + ( store > 0.5 ? 0.05 : 0.95 ), fb + fH - 0.08 );',
   '    facLit = lit * ( 1.0 - spand ) * ( 1.0 - mull );',
   '    col = c;',
@@ -253,8 +256,7 @@ const FRAG_DECL = [
   '    vec3 g = fGlassCol( t, h2 );',
   '    vec4 room = fRoom( q, bay * 0.5, fH, fract( h1 * 13.0 + h2 ) );',
   '    float rmv = ( 1.0 - smoothstep( 0.05, 0.2, max( w.x, w.y ) ) ) * step( 0.01, room.a );',
-  '    g = mix( g, room.rgb * mix( 0.5, 0.1 + 0.8 * lit, uGlow ), rmv * 0.75 );',
-  '    facLitCol *= mix( 1.0, room.a, rmv );',
+  '    facRoom = room.rgb * room.a * rmv * mix( uRoomDay, uRoomNight * ( step( h1, 0.85 ) * ( 0.8 + 0.4 * fract( h1 * 17.0 ) ) + 0.06 ), uGlow );',
   '    if ( store > 0.5 ) g = mix( g, vec3( 0.36, 0.33, 0.3 ), 0.25 );',
   '    g = mix( g, vec3( 0.78, 0.74, 0.66 ), blind * 0.85 );',
   '    vec3 c = col;',
@@ -273,6 +275,7 @@ const FRAG_DECL = [
   '    c = mix( c, frame, max( mull, edge ) );',
   '    facGlass = pane * ( 1.0 - max( mull, edge ) ) * ( 1.0 - blind );',
   '    facPane = pane * ( 1.0 - max( mull, edge ) );',
+  '    facLit *= 1.0 - rmv;',
   '    facWinR = vec4( ( ci + 0.5 ) * bay, min( hi.x, bay * 0.5 - 0.12 ), fb + lo.y, fb + hi.y );',
   '    facLit = lit * pane * ( 1.0 - max( mull, edge ) );',
   '    col = c;',
@@ -291,6 +294,7 @@ const EMIT = [
   '  vec3 refl = mix( vec3( 0.06, 0.07, 0.08 ), uSkyTint, smoothstep( -0.05, 0.3, rw.y ) );',
   '  totalEmissiveRadiance += refl * fres * facGlass * 0.45 * ( 1.0 - uGlow * 0.7 );',
   '  totalEmissiveRadiance += facLitCol * facLit * uGlow;',
+  '  totalEmissiveRadiance += facRoom * facPane;',
   '}',
 ].join('\n');
 
@@ -332,6 +336,7 @@ export function facadeWindows(fac, len) {
 }
 
 export const GLOW = { value: 0 };
+export const ROOM = { uRoomDay: { value: new THREE.Vector3(0.54, 0.6, 0.66) }, uRoomNight: { value: new THREE.Vector3(1.36, 1.12, 0.82) } };
 
 export const GROUNDED = {
   uFacTex: PAINT.uTexOn,
@@ -380,6 +385,7 @@ export function facadeMaterial(style) {
   mat.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
     shader.uniforms.uGlow = GLOW;
+    Object.assign(shader.uniforms, ROOM);
     Object.assign(shader.uniforms, GROUNDED);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)

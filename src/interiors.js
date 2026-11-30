@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from './paint.js';
+import { paintMaterial, PAINT } from './paint.js';
 import { STEP, pointInRing } from './physics.js';
 import { GROUND } from './world.js';
 import { heightAt, baseOf } from './terrain.js';
@@ -22,19 +22,27 @@ const MARGIN = 6;
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'garage', 'hut', 'greenhouse', 'parking', 'grandstand', 'corridor', 'service', 'transportation']);
 const RES_KINDS = new Set(['apartments', 'dormitory', 'residential', 'house', 'detached', 'terrace', 'semidetached_house']);
 const NAMED = [{ name: 'AMS Student Nest', x: -396, z: -672, r: 26 }];
-const INDOOR = { value: 0.5 };
+const INDOOR = { value: new THREE.Vector3(0.5, 0.5, 0.5) };
+const INDOOR_DAY = new THREE.Vector3(0.42, 0.42, 0.42);
+const INDOOR_NIGHT = new THREE.Vector3(0.66, 0.56, 0.42);
+const WIN_OUT = { uWinOut: { value: new THREE.Vector4() }, uWinIn: { value: [0, 0] } };
+const WIN_OUT_NIGHT = new THREE.Vector4(0.015, 0.018, 0.022, 0.2);
+const FADE_T = 0.5;
+const FADE = { uFadeB: { value: [0, 0] } };
+const IGN = 'float iIGN( vec2 p ) { return fract( 52.9829189 * fract( dot( p, vec2( 0.06711056, 0.00583715 ) ) ) ); }';
 const CUT = {
   uCutA: { value: Array.from({ length: CUT_N }, () => new THREE.Vector4()) },
   uCutB: { value: Array.from({ length: CUT_N }, () => new THREE.Vector4()) },
   uCutN: { value: 0 },
+  uCutF: { value: new Array(CUT_N).fill(1) },
 };
-const CUT_DECL = 'uniform vec4 uCutA[ ' + CUT_N + ' ];\nuniform vec4 uCutB[ ' + CUT_N + ' ];\nuniform int uCutN;';
+const CUT_DECL = 'uniform vec4 uCutA[ ' + CUT_N + ' ];\nuniform vec4 uCutB[ ' + CUT_N + ' ];\nuniform int uCutN;\nuniform float uCutF[ ' + CUT_N + ' ];\n' + IGN;
 const CUT_FRAG = [
   'for ( int i = 0; i < ' + CUT_N + '; i++ ) {',
   '  if ( i >= uCutN ) break;',
   '  vec3 d = vPaintPos - uCutA[ i ].xyz;',
   '  vec2 q = vec2( d.x * uCutA[ i ].w + d.z * uCutB[ i ].w, d.z * uCutA[ i ].w - d.x * uCutB[ i ].w );',
-  '  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;',
+  '  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z && iIGN( gl_FragCoord.xy ) < uCutF[ i ] ) discard;',
   '}',
 ].join('\n');
 const MASK = 256;
@@ -42,13 +50,14 @@ const HIDE = {
   uHideA: { value: [new THREE.Vector4(), new THREE.Vector4()] },
   uHideB: { value: [new THREE.Vector4(), new THREE.Vector4()] },
   uHide: { value: null },
+  uFadeB: FADE.uFadeB,
 };
-const HIDE_DECL = 'uniform vec4 uHideA[ 2 ];\nuniform vec4 uHideB[ 2 ];\nuniform sampler2D uHide;';
+const HIDE_DECL = 'uniform vec4 uHideA[ 2 ];\nuniform vec4 uHideB[ 2 ];\nuniform sampler2D uHide;\nuniform float uFadeB[ 2 ];\n' + IGN;
 const HIDE_FRAG = [
   'for ( int i = 0; i < 2; i++ ) {',
   '  vec3 d = vPaintPos - uHideA[ i ].xyz;',
   '  vec2 q = vec2( d.x * uHideA[ i ].w + d.z * uHideB[ i ].w, d.z * uHideA[ i ].w - d.x * uHideB[ i ].w ) / uHideB[ i ].xy;',
-  '  if ( d.y > -0.05 && abs( q.x ) < 1.0 && abs( q.y ) < 1.0 && texture2D( uHide, vec2( ( q.x * 0.5 + 0.5 + float( i ) ) * 0.5, q.y * 0.5 + 0.5 ) ).r > 0.5 ) discard;',
+  '  if ( d.y > -0.05 && abs( q.x ) < 1.0 && abs( q.y ) < 1.0 && texture2D( uHide, vec2( ( q.x * 0.5 + 0.5 + float( i ) ) * 0.5, q.y * 0.5 + 0.5 ) ).r > 0.5 && iIGN( gl_FragCoord.xy ) < uFadeB[ i ] ) discard;',
   '}',
 ].join('\n');
 const WIN_W = 1024;
@@ -88,16 +97,16 @@ const WIN_POST = [
   '  bool door = abs( cu - 0.5 * ( winE2.x + winE2.y ) ) < facWinR.y + 0.5 * ( winE2.y - winE2.x ) + 0.3 || abs( cu - 0.5 * ( winE2.z + winE2.w ) ) < facWinR.y + 0.5 * ( winE2.w - winE2.z ) + 0.3;',
   '  for ( int f = 0; f < 16; f++ ) {',
   '    vec4 w = uWinF[ winSlot * 16 + f ];',
-  '    if ( w.z < 0.5 || yc < w.x || yc >= w.y ) continue;',
+  '    if ( w.z <= 0.0 || yc < w.x || yc >= w.y ) continue;',
   '    float ya = max( base + facWinR.z, w.x + 0.15 ), yb = min( base + facWinR.w, w.y - 0.25 );',
-  '    if ( yb - ya >= 0.4 && yf > ya && yf < yb && !( w.w > 0.5 && door ) ) discard;',
+  '    if ( yb - ya >= 0.4 && yf > ya && yf < yb && !( w.w > 0.5 && door ) && iIGN( gl_FragCoord.xy ) < w.z ) discard;',
   '  }',
   '}',
 ].join('\n');
 const WIN_DAY = new THREE.Color('#cfe2ec');
 const WIN_NIGHT = new THREE.Color('#1c2638');
-const GLASS_DAY = new THREE.Color('#2e3e4b');
-const GLASS_NIGHT = new THREE.Color('#d6b47a');
+const GLASS_DAY = new THREE.Color().setRGB(0.2, 0.23, 0.27);
+const GLASS_NIGHT = new THREE.Color().setRGB(0.42, 0.35, 0.25);
 const SKY_DAY = new THREE.Color('#eef6fb');
 const SKY_NIGHT = new THREE.Color('#2a3448');
 
@@ -114,6 +123,45 @@ function area(p) {
   return Math.abs(a) / 2;
 }
 
+const INT_V = 'varying vec3 vIntW;';
+const INT_F = 'varying vec3 vIntW;\nint intSlot = -1;\nuniform vec4 uHideA[ 2 ];\nuniform vec4 uHideB[ 2 ];\nuniform vec4 uWinF[ 32 ];\nuniform float uFadeB[ 2 ];\n' + IGN;
+const INT_POS = '#include <project_vertex>\n{\n  vec4 iw = vec4( transformed, 1.0 );\n  #ifdef USE_INSTANCING\n  iw = instanceMatrix * iw;\n  #endif\n  vIntW = ( modelMatrix * iw ).xyz;\n}';
+const intFade = (out) => [
+  '{',
+  '  float fz = 1.0;',
+  '  for ( int i = 0; i < 2; i++ ) {',
+  '    vec3 d = vIntW - uHideA[ i ].xyz;',
+  '    vec2 q = vec2( d.x * uHideA[ i ].w + d.z * uHideB[ i ].w, d.z * uHideA[ i ].w - d.x * uHideB[ i ].w ) / max( uHideB[ i ].xy, vec2( 1e-3 ) );',
+  '    if ( abs( q.x ) >= 1.0 || abs( q.y ) >= 1.0 ) continue;',
+  '    intSlot = i;',
+  '    fz = uFadeB[ i ];',
+  ...(out ? [] : [
+    '    float y = vIntW.y - uHideB[ i ].z;',
+    '    for ( int f = 0; f < 16; f++ ) {',
+    '      vec4 w = uWinF[ i * 16 + f ];',
+    '      if ( w.y > w.x && y >= w.x - 0.4 && y < w.y - 0.4 ) { fz = min( fz, w.z ); break; }',
+    '    }',
+  ]),
+  '    break;',
+  '  }',
+  out ? '  if ( intSlot >= 0 && iIGN( gl_FragCoord.xy ) < fz ) discard;' : '  if ( iIGN( gl_FragCoord.xy ) >= fz ) discard;',
+  '}',
+].join('\n');
+
+function fading(m, out = false) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (shader, renderer) => {
+    prev.call(m, shader, renderer);
+    Object.assign(shader.uniforms, { uHideA: HIDE.uHideA, uHideB: HIDE.uHideB, uWinF: WIN.uWinF, uFadeB: FADE.uFadeB });
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + INT_V).replace('#include <project_vertex>', INT_POS);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + INT_F)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + intFade(out));
+  };
+  m.customProgramCacheKey = () => key + (out ? '-fadeout' : '-fadein');
+  return m;
+}
+
 function indoorMaterial() {
   const m = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
   const base = m.onBeforeCompile;
@@ -121,7 +169,7 @@ function indoorMaterial() {
     base(shader, renderer);
     shader.uniforms.uIndoor = INDOOR;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uIndoor;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uIndoor;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uIndoor;')
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 0.35;\nreflectedLight.directSpecular *= 0.2;\nreflectedLight.indirectDiffuse *= 0.6;');
   };
@@ -183,11 +231,21 @@ export class Interiors {
     }
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.mat = indoorMaterial();
-    this.lightMat = new THREE.MeshBasicMaterial({ color: '#fff3d8' });
-    this.skyMat = new THREE.MeshBasicMaterial({ color: SKY_DAY.clone() });
-    this.winMat = new THREE.MeshBasicMaterial({ color: WIN_DAY.clone(), transparent: true, opacity: 0.22, depthWrite: false });
-    this.glassMat = new THREE.MeshBasicMaterial({ color: GLASS_DAY.clone() });
+    this.mat = fading(indoorMaterial());
+    this.lightMat = fading(new THREE.MeshBasicMaterial({ color: '#fff3d8' }));
+    this.lampMat = new THREE.MeshBasicMaterial({ color: '#fff3d8' });
+    this.skyMat = fading(new THREE.MeshBasicMaterial({ color: SKY_DAY.clone() }));
+    this.winMat = fading(new THREE.MeshBasicMaterial({ color: WIN_DAY.clone(), transparent: true, opacity: 0.22, depthWrite: false }));
+    const winPrev = this.winMat.onBeforeCompile;
+    this.winMat.onBeforeCompile = (shader, renderer) => {
+      winPrev(shader, renderer);
+      Object.assign(shader.uniforms, WIN_OUT);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec4 uWinOut;\nuniform float uWinIn[ 2 ];')
+        .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor = intSlot >= 0 ? mix( uWinOut, gl_FragColor, uWinIn[ intSlot ] ) : uWinOut;');
+    };
+    this.winMat.customProgramCacheKey = () => 'int-window-glass';
+    this.glassMat = fading(new THREE.MeshBasicMaterial({ color: GLASS_DAY.clone() }), true);
     const block = propGeometry('block');
     const doorMesh = (mat, n) => {
       const m = new THREE.InstancedMesh(block, mat, n);
@@ -199,7 +257,8 @@ export class Interiors {
     this.frames = doorMesh(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })), 6000);
     this.frames.receiveShadow = true;
     this.glass = doorMesh(this.glassMat, 800);
-    this.lamps = doorMesh(this.lightMat, 800);
+    this.lamps = doorMesh(this.lampMat, 800);
+    this.cutSt = new Array(CUT_N).fill(null);
     this.open = new Map();
     this.prepped = [];
     this.job = null;
@@ -433,6 +492,7 @@ export class Interiors {
     const mesh = new THREE.Mesh(data.geo, this.mat);
     st.group.add(mesh);
     st.floors.set(f, { ...data, mesh });
+    if (!st.ff.has(f)) st.ff.set(f, 0);
     this.instance(st);
     this.reindex(st);
   }
@@ -457,7 +517,7 @@ export class Interiors {
         bb.minz = Math.min(bb.minz, z - MARGIN); bb.maxz = Math.max(bb.maxz, z + MARGIN);
       }
     }
-    const st = { it, plan, group, y, bb, floors: new Map(), inst: [], kinds: new Map(), grid: new Map(), members };
+    const st = { it, plan, group, y, bb, floors: new Map(), inst: [], kinds: new Map(), grid: new Map(), members, fade: 0, ff: new Map(), closing: false, inK: 0 };
     this.open.set(rec, st);
     this.reindex(st);
     return st;
@@ -526,7 +586,7 @@ export class Interiors {
         st.inst.push(mesh);
         st.kinds.set(k, mesh);
       }
-      mesh.userData = { list, range: RANGE[k] || 30 };
+      mesh.userData = { k, list, range: RANGE[k] || 30 };
     }
     st.cullAt = null;
   }
@@ -537,7 +597,7 @@ export class Interiors {
     st.cullAt = [s, t, inside];
     for (const mesh of st.inst) {
       const { list } = mesh.userData;
-      const range = st === this.inside ? mesh.userData.range : Math.min(mesh.userData.range, 14);
+      const range = st === this.inside || mesh.userData.k === 'window' ? mesh.userData.range : Math.min(mesh.userData.range, 14);
       let n = 0;
       for (const x of list) {
         if ((x.s - s) ** 2 + (x.t - t) ** 2 > range * range) continue;
@@ -672,7 +732,7 @@ export class Interiors {
             b.q = stamp;
             if (y < b.y0 - 0.15 || y > b.y1 + 0.15) continue;
             const dx = s - b.s, dy = t - b.t;
-            if (Math.abs(dx * b.ux + dy * b.uy) < b.hu + 0.22 && Math.abs(-dx * b.uy + dy * b.ux) < b.hv + 0.22 && !(b.edge && P.windowAt(b.edge, s, t, y))) return true;
+            if (Math.abs(dx * b.ux + dy * b.uy) < b.hu + 0.22 && Math.abs(-dx * b.uy + dy * b.ux) < b.hv + 0.22 && !(b.edge && st.fade >= 1 && st.ff.get(P.floorAt(y)) >= 1 && P.windowAt(b.edge, s, t, y))) return true;
           }
         }
       }
@@ -690,7 +750,9 @@ export class Interiors {
   }
 
   update(dt, pos, glow) {
-    INDOOR.value = 0.42 + glow * 0.16;
+    INDOOR.value.copy(INDOOR_DAY).lerp(INDOOR_NIGHT, glow);
+    const sky = PAINT.uSkyTint.value;
+    WIN_OUT.uWinOut.value.set(sky.r * 0.22 + 0.01, sky.g * 0.22 + 0.012, sky.b * 0.22 + 0.016, 0.7).lerp(WIN_OUT_NIGHT, glow);
     this.winMat.color.copy(WIN_DAY).lerp(WIN_NIGHT, glow);
     this.glassMat.color.copy(GLASS_DAY).lerp(GLASS_NIGHT, glow);
     this.skyMat.color.copy(SKY_DAY).lerp(SKY_NIGHT, glow);
@@ -700,6 +762,23 @@ export class Interiors {
       this.refresh(pos);
     }
     if (this.job) this.stepJob(3);
+    const k = dt / FADE_T;
+    let closed = false;
+    for (const st of this.open.values()) {
+      st.fade = st.closing ? st.fade - k : Math.min(1, st.fade + k);
+      st.inK = Math.max(0, Math.min(1, st.inK + (st === this.inside ? k : -k)));
+      for (const [f, v] of st.ff) if (v < 1) st.ff.set(f, Math.min(1, v + k));
+      if (st.closing && st.fade <= 0) {
+        this.closeBuilding(st);
+        closed = true;
+      }
+    }
+    if (closed) {
+      this.updateHide();
+      if (this.doorFocus) this.updateDoors(this.doorFocus);
+      this.updateCuts();
+    }
+    this.writeFade();
     for (const st of this.open.values()) this.cull(st, pos);
     this.updatePrompt(pos);
   }
@@ -719,11 +798,13 @@ export class Interiors {
     want.sort((a, b) => a[0] - b[0]);
     const keep = new Set(want.filter(([, it]) => this.doorsFor(it).length).slice(0, MAX_OPEN).map(([, it]) => it.rec));
     let changed = false;
-    for (const st of [...this.open.values()]) {
-      if (keep.has(st.it.rec) || st === this.inside) continue;
-      if (this.dist(st.it.rec, pos) > CLOSE_R || this.open.size > MAX_OPEN) { this.closeBuilding(st); changed = true; }
+    let need = 0;
+    for (const rec of keep) if (!this.open.has(rec)) need++;
+    for (const st of this.open.values()) {
+      if (keep.has(st.it.rec) || st === this.inside) st.closing = false;
+      else if (this.dist(st.it.rec, pos) > CLOSE_R || this.open.size + need > MAX_OPEN) st.closing = true;
     }
-    for (const rec of keep) if (!this.open.has(rec)) { this.openBuilding(this.items[this.byRec.get(rec)]); changed = true; }
+    for (const rec of keep) if (!this.open.has(rec) && this.open.size < MAX_OPEN) { this.openBuilding(this.items[this.byRec.get(rec)]); changed = true; }
     for (const it of this.prepped) if (!it.rec.open && this.dist(it.rec, pos) > CLOSE_R + 10) this.unprepare(it);
     this.prepped = this.prepped.filter((it) => it.prep);
     if (changed) this.updateHide();
@@ -794,9 +875,8 @@ export class Interiors {
         const low = Math.min(-0.86, heightAt(d.x + d.nx * 1.1, d.z + d.nz * 1.1) - y - 0.3);
         put(this.frames, d, 0, 0.55, y + low, DOOR_W + 0.8, 0.02 - low, 1.1, '#a3a5a1');
         put(this.lamps, d, 0, 0.9, y + DOOR_H + 0.36, 0.6, 0.05, 0.3);
-        if (open) continue;
         put(this.glass, d, 0, 0.04, y, DOOR_W, DOOR_H, 0.05);
-        put(this.frames, d, 0, 0.05, y, 0.07, DOOR_H, 0.08, '#3d434a');
+        if (!open) put(this.frames, d, 0, 0.05, y, 0.07, DOOR_H, 0.08, '#3d434a');
       }
     });
     for (const m of meshes) {
@@ -808,19 +888,21 @@ export class Interiors {
   updateCuts() {
     const A = CUT.uCutA.value, B = CUT.uCutB.value;
     let n = 0;
-    const put = (x, y, z, c, s, hx, hy, hz) => {
+    const put = (x, y, z, c, s, hx, hy, hz, st = null) => {
       if (n >= CUT_N) return;
       A[n].set(x, y, z, c);
       B[n].set(hx, hy, hz, s);
+      this.cutSt[n] = st;
       n++;
     };
     if (this.inside) {
       const P = this.inside.plan;
       put(P.o.x, this.inside.y + (P.ys[0] + P.H) / 2 - 0.36, P.o.z, P.ca, P.sa, P.L / 2 - 0.4, (P.H - P.ys[0]) / 2 + 0.24, P.W / 2 - 0.4);
     }
-    for (const st of this.open.values()) for (const d of st.plan.doors) put(d.x, d.y + DOOR_H / 2 + 0.04, d.z, d.ex, d.ez, DOOR_W / 2, DOOR_H / 2 - 0.02, 0.45);
+    for (const st of this.open.values()) for (const d of st.plan.doors) put(d.x, d.y + DOOR_H / 2 + 0.04, d.z, d.ex, d.ez, DOOR_W / 2, DOOR_H / 2 - 0.02, 0.45, st);
     CUT.uCutN.value = n;
-    this.updateWindowFloors();
+    this.cutSt.fill(null, n);
+    this.writeFade();
   }
 
   updateHide() {
@@ -881,21 +963,32 @@ export class Interiors {
     });
     WIN.uWinM.value.needsUpdate = true;
     WIN.uWinE.value.needsUpdate = true;
-    this.updateWindowFloors();
+    this.writeFade();
   }
 
-  updateWindowFloors() {
-    const F = WIN.uWinF.value;
+  writeFade() {
+    const F = WIN.uWinF.value, B = FADE.uFadeB.value, C = CUT.uCutF.value, In = WIN_OUT.uWinIn.value;
     for (const v of F) v.set(0, 0, 0, 0);
-    [...this.open.values()].slice(0, 2).forEach((st, i) => {
+    B[0] = B[1] = In[0] = In[1] = 0;
+    let i = 0;
+    for (const st of this.open.values()) {
+      if (i >= 2) break;
       const P = st.plan;
+      B[i] = Math.max(0, st.fade);
+      In[i] = st.inK;
       for (let f = 0; f < Math.min(16, P.levels); f++) {
         if (!st.floors.has(f) || (P.spec && f < P.entry)) continue;
         const y0 = P.ys[f], top = f + 1 >= P.levels ? P.H : P.ys[f + 1];
-        F[i * 16 + f].set(y0, top, 1, P.gapFloors.has(f) ? 1 : 0);
+        F[i * 16 + f].set(y0, top, Math.min(B[i], st.ff.get(f) ?? 1), P.gapFloors.has(f) ? 1 : 0);
       }
-    });
+      i++;
+    }
+    for (let k = 0; k < CUT_N; k++) {
+      const st = this.cutSt[k];
+      C[k] = st ? Math.max(0, Math.min(st.fade, st.ff.get(st.plan.entry) ?? 1)) : 1;
+    }
   }
+
 
   updatePrompt(pos) {
     this.prompt = '';
