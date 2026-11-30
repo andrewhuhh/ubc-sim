@@ -8,6 +8,8 @@ import { loadTerrain, heightAt, slopeAt } from './terrain.js';
 import { Surface, SURFACES } from './surface.js';
 import { Splash } from './splash.js';
 import { PAINT, PaintPost } from './paint.js';
+import { applyLook, setTextures, lookScreen, lookName } from './looks.js';
+import { bakeTextures } from './bake.js';
 import { Quality, warmUp } from './perf.js';
 import { Soundscape } from './audio.js';
 import { CLOCK } from './landmarks.js';
@@ -38,6 +40,7 @@ const settings = { time: 'live', weather: 'live', fun: false, shadows: true, pai
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.resolution ??= 'auto';
+settings.look = lookName(settings.look ?? (settings.paint === false ? 'clean' : 'ink'));
 const sound = new Soundscape();
 sound.enabled = settings.sound;
 sound.setVolumes(settings.music / 100, settings.sfx / 100);
@@ -59,7 +62,8 @@ const resizePost = () => {
 };
 const quality = new Quality(renderer, resizePost, settings.resolution);
 resizePost();
-PAINT.uBrush.value = settings.paint ? 1 : 0;
+setTextures(bakeTextures(renderer), post);
+applyLook(settings.look, renderer, post);
 const scene = new THREE.Scene();
 const BASE_FOV = 65;
 const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 7000);
@@ -845,7 +849,7 @@ function setOption(key, value) {
   settings[key] = value;
   store.set('settings', settings);
   if (key === 'fps') $('fps').hidden = !value;
-  if (key === 'paint') PAINT.uBrush.value = value ? 1 : 0;
+  if (key === 'look') applyLook(value, renderer, post);
   if (key === 'resolution') quality.setMode(value);
   if (key === 'sound') sound.setEnabled(value);
   if (key === 'music' || key === 'sfx') sound.setVolumes(settings.music / 100, settings.sfx / 100);
@@ -861,7 +865,7 @@ function syncMenu() {
   $('opt-weather').value = settings.weather;
   $('opt-fun').checked = settings.fun;
   $('opt-shadows').checked = settings.shadows;
-  $('opt-paint').checked = settings.paint;
+  $('opt-look').value = settings.look;
   $('opt-resolution').value = settings.resolution;
   $('opt-sound').checked = settings.sound;
   $('opt-fps').checked = settings.fps;
@@ -879,7 +883,7 @@ $('opt-time').addEventListener('change', (e) => setOption('time', e.target.value
 $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
 $('opt-fun').addEventListener('change', (e) => setOption('fun', e.target.checked));
 $('opt-shadows').addEventListener('change', (e) => setOption('shadows', e.target.checked));
-$('opt-paint').addEventListener('change', (e) => setOption('paint', e.target.checked));
+$('opt-look').addEventListener('change', (e) => setOption('look', lookName(e.target.value)));
 $('opt-resolution').addEventListener('change', (e) => setOption('resolution', e.target.value));
 $('opt-sound').addEventListener('change', (e) => setOption('sound', e.target.checked));
 $('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked));
@@ -933,8 +937,8 @@ setInterval(refreshWeather, 10 * 60 * 1000);
 setInterval(updateClock, 1000);
 updateClock();
 
-renderer.setRenderTarget(settings.paint ? post.scene : null);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat].filter(Boolean));
+renderer.setRenderTarget(post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat].filter(Boolean), lookScreen(post));
 renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;
@@ -971,8 +975,7 @@ function frame(now) {
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = settings.shadows;
   quality.beforeRender();
-  if (settings.paint) post.render(scene, camera);
-  else renderer.render(scene, camera);
+  post.render(scene, camera);
   if (state !== 'intro') {
     minimap.draw(markers(), cam.yaw);
     updateLabels(now);
@@ -1002,6 +1005,7 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
 });
+
 
 
 

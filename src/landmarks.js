@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt, baseOf } from './terrain.js';
 import { addFountain } from './fountain.js';
+import { WIND, WIND_GLSL, WIND_PERIOD } from './wind.js';
 
 export const LANDMARK_POIS = new Set(['flagpole', 'cairn', 'monument', 'Martha Piper Fountain', 'Reconciliation Pole']);
 
@@ -217,6 +218,28 @@ const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpS = new THREE.
 function T(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   return new THREE.Matrix4().compose(tmpP.set(x, y, z), tmpQ.setFromEuler(tmpE.set(rx, ry, rz)), tmpS.set(sx, sy, sz));
 }
+const FLAG_WIND = [
+  '#include <begin_vertex>',
+  '{',
+  '  vec3 windAnchor = modelMatrix[ 3 ].xyz;',
+  '  vec3 windG = windInstanceSample( windAnchor, windId( windAnchor.xz ) );',
+  '  float lift = clamp( 0.25 + 1.2 * uWindStrength + 0.6 * windG.x, 0.0, 1.0 );',
+  '  float x = position.x, droop = ( 1.0 - lift ) * 1.25;',
+  '  float wave = sin( x * 1.4 - 25.1327412287 * mod( uWindTime, ' + WIND_PERIOD.toFixed(1) + ' ) / ' + WIND_PERIOD.toFixed(1) + ' + windAnchor.x * 0.37 );',
+  '  transformed.z = ( wave * ( 0.05 + 0.1 * lift + 0.06 * abs( windG.z ) ) + 0.25 * windG.y ) * x;',
+  '  transformed.xy = vec2( x * cos( droop ), position.y - x * sin( droop ) );',
+  '}',
+].join('\n');
+
+function flagWind(material) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, WIND);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + WIND_GLSL).replace('#include <begin_vertex>', FLAG_WIND);
+  };
+  material.customProgramCacheKey = () => 'wind-flag-' + material.type;
+  return material;
+}
+
 function frameM(o) {
   return T(o.x, o.y, o.z, -o.a);
 }
@@ -577,7 +600,6 @@ export function addLandmarks({ data, group, paint }) {
   }
 
   const flagFor = (name) => (name === 'Canada' ? 'canada' : name === 'British Columbia' ? 'bc' : 'ubc');
-  let flagIndex = 0;
   for (const p of data.pois) {
     const name = p.n || '';
     const gy = heightAt(p.x, p.z);
@@ -593,19 +615,10 @@ export function addLandmarks({ data, group, paint }) {
       mesh(new THREE.SphereGeometry(0.16, 10, 8), mats.white, T(p.x, gy + H + 0.1, p.z));
       mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.4, 12), mats.stone, T(p.x, gy + 0.2, p.z));
       const geo = new THREE.PlaneGeometry(fw, fh, 14, 3).translate(fw / 2, 0, 0);
-      const base = geo.attributes.position.array.slice();
       const kind = flagFor(name);
       const tex = canvasTex(256, 128, FLAGS[kind]);
-      mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide }), T(p.x, gy + H - fh / 2 - 0.2, p.z, 0.6));
-      const phase = flagIndex++ * 1.3;
-      updaters.push((dt, time) => {
-        const arr = geo.attributes.position.array;
-        for (let i = 0; i < arr.length; i += 3) {
-          const x = base[i];
-          arr[i + 2] = Math.sin(x * 1.4 - time * 4.2 + phase) * 0.22 * (x / fw) * fh;
-        }
-        geo.attributes.position.needsUpdate = true;
-      });
+      const flag = mesh(geo, flagWind(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide })), T(p.x, gy + H - fh / 2 - 0.2, p.z, Math.atan2(-WIND.uWindDir.value.z, WIND.uWindDir.value.x)));
+      flag.customDepthMaterial = flagWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
     } else if (p.t === 'cairn') {
       if (/engineer/i.test(name)) mesh(new THREE.CylinderGeometry(0.45, 1.0, 2.5, 4), M('#b8312f', { flatShading: true }), T(p.x, gy + 1.25, p.z, Math.PI / 4));
       else {

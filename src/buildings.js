@@ -29,7 +29,7 @@ const VANIER = /^(Robson|Kootenay|Tweedsmuir|Sherwood Lett|Okanagan|Hamber|Marga
 const NAME_COLORS = [[VANIER, '#9c624f'], [/Buchanan/i, '#d7d6d0']];
 const SHRUBS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40'].map((c) => new THREE.Color(c));
 const HEDGE = new THREE.Color('#5d8845');
-const LEAF_ATTRS = { position: 3, normal: 3, color: 3, uv: 2 };
+const LEAF_ATTRS = { position: 3, normal: 3, color: 3, uv: 2, aWind: 3 };
 const STYLE_RULES = [
   [/^Chemistry Building$|Vancouver School of Economics|^Iona|St\.? Andrew|Anglican|Theolog/i, 'gothic'],
   [/Brock Commons/i, 'timber'],
@@ -456,8 +456,9 @@ function buttress(T, p, e, u, H, col) {
 }
 
 let ICO = null;
-function shrub(L, r, x, y, z, rad, h, col) {
+function shrub(acc, r, x, y, z, rad, h, col) {
   ICO ||= new THREE.IcosahedronGeometry(1, 0).toNonIndexed().attributes.position.array;
+  const L = { vert: (p, n, c, uv) => acc.vert(p, n, c, [uv[0], uv[1], p[1] - y, x, z]) };
   const dark = col.clone().multiplyScalar(0.55), mid = col.clone().multiplyScalar(0.8), c = new THREE.Color();
   for (let i = 0; i < ICO.length; i += 3) {
     const vx = ICO[i], vy = ICO[i + 1], vz = ICO[i + 2], l = Math.hypot(vx, vy * 0.8 + 0.25, vz);
@@ -745,7 +746,7 @@ export function addBuildings({ data, group, renderer, special }) {
   group.add(farRoofs);
 
   const ctx = makeContext(data);
-  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial(false)]];
+  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial()]];
   const near = kinds.map(([key, spec, mat]) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     mesh.castShadow = key !== 'leaf';

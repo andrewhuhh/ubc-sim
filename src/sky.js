@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LOOK } from './looks.js';
 
 const LAT = 49.2605;
 const LON = -123.2445;
@@ -60,6 +61,10 @@ const FOG = { clear: [220, 1900], cloudy: [160, 1300], fog: [15, 240], rain: [70
 const OVERCAST = { clear: 0, cloudy: 0.75, fog: 0.85, rain: 0.9, snow: 0.85 };
 const COVER = { clear: 0.46, cloudy: 0.85, fog: 0.8, rain: 0.95, snow: 0.9 };
 const MOON_DIR = new THREE.Vector3(-0.35, 0.78, 0.5).normalize();
+const saturate = (c, k) => {
+  const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+  return c.setRGB(Math.max(0, l + (c.r - l) * k), Math.max(0, l + (c.g - l) * k), Math.max(0, l + (c.b - l) * k));
+};
 
 const SKY_FRAG = [
   'uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 cloudLit; uniform vec3 cloudDark;',
@@ -275,6 +280,9 @@ export class Sky {
     const grey = PAL.greyNight.clone().lerp(PAL.greyDay, day);
     U.top.value.lerp(grey.clone().multiplyScalar(0.85), over);
     U.horizon.value.lerp(grey, over);
+    const look = LOOK.sky;
+    saturate(U.top.value, look.sat);
+    saturate(U.horizon.value, look.sat);
     U.bottom.value.copy(U.horizon.value).multiplyScalar(0.55);
     const cover = Math.min(1, (COVER[kind] ?? 0.46) + 0.08 * Math.sin(this.time * 0.01));
     U.cover.value = cover;
@@ -287,8 +295,8 @@ export class Sky {
     U.cloudDark.value.copy(PAL.cloudNightDark).lerp(PAL.cloudDayDark.clone().lerp(grey.clone().multiplyScalar(0.7), over), day).lerp(PAL.sunset.clone().multiplyScalar(0.45), dusk * 0.5);
     this.scene.fog.color.copy(U.horizon.value);
     const [near, far] = FOG[kind] || FOG.clear;
-    this.scene.fog.near = near;
-    this.scene.fog.far = far;
+    this.scene.fog.near = near * look.fog;
+    this.scene.fog.far = far * look.fog;
 
     const sunUp = smooth(-0.03, 0.1, e);
     let lightDir, intensity, color;
@@ -301,15 +309,15 @@ export class Sky {
       intensity = 0.55 * smooth(0, -0.15, e) * (1 - over * 0.6);
       color = PAL.moon;
     }
-    this.light.color.copy(color);
-    this.light.intensity = intensity;
+    this.light.color.copy(color).lerp(PAL.sunLow, look.warm * (e >= 0 ? 1 : 0));
+    this.light.intensity = intensity * look.sun;
     this.light.castShadow = opts.shadows && intensity > 0.05;
     this.light.position.copy(focus).addScaledVector(lightDir, 300);
     this.light.target.position.copy(focus);
     this.hemi.color.copy(PAL.hemiNight).lerp(PAL.hemiDay, day);
     this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, day);
-    this.hemi.intensity = 0.6 + 0.45 * day + over * 0.25 * day;
-    renderer.toneMappingExposure = 0.9 + (1 - day) * 0.4;
+    this.hemi.intensity = (0.6 + 0.45 * day + over * 0.25 * day) * look.hemi;
+    renderer.toneMappingExposure = (0.9 + (1 - day) * 0.4) * look.exposure;
 
     this.dome.position.copy(camera.position);
     this.ridges.position.set(camera.position.x, 0, camera.position.z);

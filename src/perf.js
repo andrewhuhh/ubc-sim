@@ -158,7 +158,7 @@ export class Quality {
   }
 }
 
-export function warmUp(renderer, scene, camera, materials = []) {
+export function warmUp(renderer, scene, camera, materials = [], screen = null) {
   const stand = new THREE.BufferGeometry();
   for (const name of ['position', 'normal', 'color']) stand.setAttribute(name, new THREE.Float32BufferAttribute(9, 3));
   const extra = new THREE.Group();
@@ -186,6 +186,16 @@ export function warmUp(renderer, scene, camera, materials = []) {
       for (const [light] of lights) light.castShadow = cast;
       jobs.push(renderer.compileAsync(scene, camera));
     }
+  }
+  if (screen) {
+    const target = renderer.getRenderTarget(), tone = renderer.toneMapping;
+    renderer.setRenderTarget(null);
+    for (const t of screen.toneMappings) {
+      renderer.toneMapping = t;
+      jobs.push(renderer.compileAsync(screen.scene, screen.camera));
+    }
+    renderer.toneMapping = tone;
+    renderer.setRenderTarget(target);
   }
   for (const o of uncolored) o.instanceColor = null;
   for (const [light, cast] of lights) light.castShadow = cast;

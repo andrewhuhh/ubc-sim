@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { polyPath } from './map.js';
 import { paintMaterial } from './paint.js';
 import { heightAt } from './terrain.js';
+import { WIND, WIND_GLSL } from './wind.js';
 
 const TILE = 96;
 const STEP = 0.5;
@@ -92,10 +93,15 @@ const GRASS_VERTEX = [
   '  float fade = smoothstep( ' + (TILE * 0.1).toFixed(1) + ', ' + (TILE * 0.38).toFixed(1) + ', length( rel ) );',
   '  vColor.rgb = mix( vColor.rgb, uLawn, fade * 0.85 );',
   '  float hgt = ( 0.08 + 0.24 * m.g ) * ( 0.6 + 0.8 * fract( aTuft.z * 7.13 ) ) * keep * ( 1.0 - fade * 0.45 );',
-  '  float sway = sin( uTime * 1.7 + wxz.x * 0.31 + wxz.y * 0.19 ) * 0.2 + sin( uTime * 3.3 + wxz.x * 1.7 + wxz.y * 0.9 ) * 0.07;',
   '  transformed.xz *= keep;',
   '  transformed.y *= hgt;',
-  '  transformed.xz += vec2( sway, sway * 0.4 ) * transformed.y + wxz;',
+  '  if ( transformed.y > 0.0 ) {',
+  '    vec3 g = windInstanceSample( vec3( wxz.x, 0.0, wxz.y ), uint( aTuft.z * 16777215.0 ) );',
+  '    vec2 lean = ( uWindDir.xz * ( 0.85 * g.x + 0.12 * g.z ) + vec2( -uWindDir.z, uWindDir.x ) * 0.35 * g.y ) * transformed.y;',
+  '    transformed.y *= inversesqrt( 1.0 + dot( lean, lean ) / ( transformed.y * transformed.y ) );',
+  '    transformed.xz += lean;',
+  '  }',
+  '  transformed.xz += wxz;',
   '  vec2 hf = ( wxz - uGrassGround.xy ) / ' + HSTEP.toFixed(4) + ';',
   '  vec2 hi = floor( hf ), ht = hf - hi;',
   '  float h00 = texture2D( uGrassHeight, ( hi + vec2( 0.5, 0.5 ) ) / ' + HN.toFixed(1) + ' ).r;',
@@ -116,9 +122,9 @@ export function addGrass(data, group) {
   const paintCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paintCompile(shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, WIND);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;\nuniform vec3 uLawn;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;\nuniform vec3 uLawn;\n' + WIND_GLSL)
       .replace('#include <begin_vertex>', GRASS_VERTEX);
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };

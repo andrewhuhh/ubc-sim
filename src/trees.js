@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { paintMaterial } from './paint.js';
+import { paintMaterial, windDepthMaterial } from './paint.js';
+import { WIND, WIND_GLSL, WIND_TREE } from './wind.js';
 import { rng } from './buildkit.js';
 import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
@@ -431,6 +432,7 @@ const LEAF_MATS = {};
 export function leafMaterial(sway = true) {
   if (LEAF_MATS[sway]) return LEAF_MATS[sway];
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { fade: true, sway });
+  if (sway) mat.defines = { ...mat.defines, WIND_FLUTTER: '' };
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     base(shader, r);
@@ -455,7 +457,7 @@ export function addTrees(group, trees, renderer) {
   const mid = SPECIES.map((_, sp) => treeModel(sp, true));
   const atlas = impostorAtlas(renderer, near);
   const mat = leafMaterial();
-  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
+  const depth = windDepthMaterial(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }));
 
   const nearCut = { value: new THREE.Vector3(0, 0, -1) };
   const farMat = paintMaterial(new THREE.MeshStandardMaterial({ map: atlas.texture, alphaTest: 0.42, roughness: 0.9 }));
@@ -464,8 +466,9 @@ export function addTrees(group, trees, renderer) {
     farCompile(shader, r);
     shader.uniforms.uNearCut = nearCut;
     shader.uniforms.uDims = { value: atlas.dims };
+    Object.assign(shader.uniforms, WIND);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uNearCut;\nuniform vec2 uDims[ ' + atlas.N + ' ];\nattribute float aSp;\nvec3 bbSide;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uNearCut;\nuniform vec2 uDims[ ' + atlas.N + ' ];\nattribute float aSp;\nvec3 bbSide;\n' + WIND_GLSL)
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = ( aSp + vMapUv.x ) / ' + atlas.N.toFixed(1) + ';')
       .replace('#include <beginnormal_vertex>', [
         'vec2 bbDir = instanceMatrix[ 3 ].xz - cameraPosition.xz;',
@@ -479,6 +482,7 @@ export function addTrees(group, trees, renderer) {
       .replace('#include <begin_vertex>', [
         'vec2 bbDim = uDims[ int( aSp + 0.5 ) ];',
         'vec3 transformed = bbSide * position.x * bbDim.x + vec3( 0.0, position.y * bbDim.y, 0.0 );',
+        WIND_TREE,
         'if ( distance( instanceMatrix[ 3 ].xz, uNearCut.xy ) < uNearCut.z ) transformed = vec3( 0.0 );',
       ].join('\n'));
     shader.fragmentShader = shader.fragmentShader
