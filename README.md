@@ -43,6 +43,7 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - Paintball mode (P, or Paintball mode in Settings) works in every view. In first person you see the marker in your hands with weapon bob and sway; in third person your character holds it, faces where you aim and fires from the hands along the crosshair. Holding right mouse snaps to first-person aim-down-sights zoom and letting go eases back to your view. Shots only bloom the crosshair slightly, with no camera kick. Paintballs arc under gravity and leave bright splats on buildings, ground, trees and people, with the oldest fading out. A 40-ball hopper reloads from pods, and a small HUD shows ammo, hits, score and health. Glowing ammo crates sit on paths and lawns near you; walk into one to refill your hopper and pods, and another turns up elsewhere a little later. Students who get hit flinch, wear the paint and run off, and some turn around and lob paintballs back at you.
 - Fun mode, character customisation, and controls that mirror Stanford Simulator.
 - A HUD that stays out of the way. F1 hides all of it, labels and name tags included, for clean screenshots. A small km/h speedometer shows next to the minimap while you ride, move fast or fall. The map (M) opens as a panel over the live game with search, pan, zoom and click to teleport, and M, Esc or a click outside closes it. **Labels** in Settings turns the floating names off or picks which kinds show: buildings, landmarks (fountains, art and monuments) and people (players and students you have met).
+- Settings open as a tabbed side panel (Controls, Display, World, Online) on the right, from Esc or the gear button, and the game keeps running behind it: you can still walk, sprint and jump while it is open, and the mouse is free to click it. Esc, the close button or a click on the world closes it and takes the mouse back. Floating building names are plain outlined text that fades out towards 150 m (280 m in the drone view), and landmark names fade out towards 80 m.
 - Real-time multiplayer with no server: other players appear with their own character, name tag and walking, sprinting, biking and swimming animations. See [Multiplayer](#multiplayer).
 
 The other online pieces of the original (sign-in, notes, tag) need a backend and are not included.
@@ -79,11 +80,11 @@ Players connect directly to each other over WebRTC using [Trystero](https://gith
 | Chat | T or Enter (Enter sends, Esc cancels) |
 | Paintball mode | P |
 | Fire / aim down sights / reload | Left mouse / right mouse / R (in paintball mode) |
-| Settings (including field of view) | Esc |
+| Settings panel (including field of view) | Esc or the gear button |
 | Show FPS | Backtick |
 | Player list | Tab (hold) |
 | Hide the UI for screenshots | F1 |
-| Player name and reroll, multiplayer and chat on/off, invite link | Esc, then Multiplayer |
+| Player name and reroll, multiplayer and chat on/off, invite link | Esc, then the Online tab |
 
 ## Rebuilding the map data
 

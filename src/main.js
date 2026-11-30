@@ -204,6 +204,7 @@ const beacons = HOP.map((c) => {
 });
 
 let state = 'intro';
+let menuOpen = false;
 let stateAt = 0;
 const keys = new Set();
 let jumpPressed = false;
@@ -238,23 +239,27 @@ function chime(notes) {
   } catch {}
 }
 
-const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play') lockPointer(); } });
+const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play' && !menuOpen) lockPointer(); } });
 const net = mp.net;
 paintball.attachNet(net);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state });
 
-function setState(next) {
+function setState(next, menu = false) {
+  if (next !== state) keys.clear();
   state = next;
   stateAt = performance.now();
-  $('menu').hidden = next !== 'menu';
+  menuOpen = next === 'play' && menu;
+  $('menu').hidden = !menuOpen;
+  document.body.classList.toggle('menu-open', menuOpen);
   $('map').hidden = next !== 'map';
   $('character').hidden = next !== 'character';
   $('hud').hidden = next === 'intro';
   $('intro').hidden = next !== 'intro';
-  keys.clear();
-  if (next === 'play') lockPointer();
+  if (next === 'play' && !menuOpen) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
+  if (menuOpen) syncMenu();
 }
+const setMenu = (open) => { if (state === 'play' && open !== menuOpen) setState('play', open); };
 
 function lockPointer() {
   try {
@@ -264,8 +269,21 @@ function lockPointer() {
 }
 
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && state === 'play' && !mp.chat.releasedPointer()) setState('menu');
+  if (document.pointerLockElement) {
+    if (menuOpen) {
+      menuOpen = false;
+      $('menu').hidden = true;
+      document.body.classList.remove('menu-open');
+    }
+    return;
+  }
+  if (state === 'play' && !menuOpen && !mp.chat.releasedPointer()) setMenu(true);
 });
+addEventListener('mousedown', (e) => {
+  if (!menuOpen || e.target !== canvas) return;
+  e.stopPropagation();
+  setMenu(false);
+}, true);
 
 canvas.addEventListener('click', () => {
   if (state === 'play' && !document.pointerLockElement) lockPointer();
@@ -296,12 +314,12 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (state === 'map' && (e.code === 'KeyM' || e.code === 'Escape')) return setState('play');
-  if (state === 'character' && e.code === 'Escape') return setState('menu');
-  if (state === 'menu' && e.code === 'Escape') {
-    if (performance.now() - stateAt > 400) setState('play');
+  if (state === 'character' && e.code === 'Escape') return setState('play', true);
+  if (state !== 'play') return;
+  if (menuOpen && e.code === 'Escape') {
+    if (performance.now() - stateAt > 400) setMenu(false);
     return;
   }
-  if (state !== 'play') return;
   if (['KeyT', 'Enter', 'NumpadEnter'].includes(e.code) && !e.repeat && mp.openChat()) {
     e.preventDefault();
     keys.clear();
@@ -329,7 +347,7 @@ addEventListener('keydown', (e) => {
     case 'Backquote': setOption('fps', !settings.fps); break;
     case 'KeyH': pressHop(); break;
     case 'KeyG': world.crowd.greet(); break;
-    case 'Escape': setState('menu'); break;
+    case 'Escape': setMenu(true); break;
   }
 });
 addEventListener('keyup', (e) => {
@@ -670,16 +688,16 @@ function updateLabels(now) {
   if (now - lastPick > 250) {
     lastPick = now;
     const near = [];
-    const range = cam.view === 2 ? 320 : 170;
+    const range = cam.view === 2 ? 280 : 150;
     for (const l of world.labels) {
       const d = Math.hypot(l.x - P.pos.x, l.z - P.pos.z);
-      if (d < range) near.push({ ...l, d, kind: 'building' });
+      if (d < range) near.push({ ...l, d, range, kind: 'building' });
     }
     near.sort((a, b) => a.d - b.d);
     const pois = data.pois
       .filter((p) => p.n)
-      .map((p) => ({ name: p.n, x: p.x, y: heightAt(p.x, p.z) + GROUND + 4, z: p.z, d: Math.hypot(p.x - P.pos.x, p.z - P.pos.z), kind: 'poi' }))
-      .filter((p) => p.d < 55)
+      .map((p) => ({ name: p.n, x: p.x, y: heightAt(p.x, p.z) + GROUND + 4, z: p.z, d: Math.hypot(p.x - P.pos.x, p.z - P.pos.z), range: 80, kind: 'poi' }))
+      .filter((p) => p.d < p.range)
       .sort((a, b) => a.d - b.d)
       .slice(0, 4);
     labelPicks = [...near.slice(0, labelEls.length - pois.length), ...pois];
@@ -687,14 +705,15 @@ function updateLabels(now) {
   const W = innerWidth, H = innerHeight;
   labelEls.forEach((el, i) => {
     const l = labelPicks[i];
-    if (!l || state === 'intro' || state === 'map' || interiors.inside) { el.style.display = 'none'; return; }
+    const fade = l ? Math.min(1, (l.range - Math.hypot(l.x - P.pos.x, l.z - P.pos.z)) / (l.range * 0.35)) : 0;
+    if (fade <= 0.01 || state === 'intro' || state === 'map' || interiors.inside) { el.style.display = 'none'; return; }
     proj.set(l.x, l.y, l.z).project(camera);
     if (proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) { el.style.display = 'none'; return; }
     el.style.display = 'block';
     if (el.textContent !== l.name) el.textContent = l.name;
     el.className = 'label ' + l.kind;
     el.style.transform = 'translate(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
-    el.style.opacity = String(Math.max(0.25, 1 - l.d / 220));
+    el.style.opacity = fade.toFixed(2);
   });
 }
 
@@ -854,10 +873,11 @@ $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.v
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
 $('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
 $('opt-reroll').addEventListener('click', () => updateLook({ name: randomName() }));
-$('btn-resume').addEventListener('click', () => setState('play'));
+$('btn-resume').addEventListener('click', () => setMenu(false));
 $('btn-map').addEventListener('click', openMap);
 $('btn-character').addEventListener('click', () => { setState('character'); syncCharacter(); });
-$('clock').addEventListener('click', () => { if (state === 'play') setState('menu'); });
+$('clock').addEventListener('click', () => setMenu(!menuOpen));
+$('gear').addEventListener('click', () => setMenu(!menuOpen));
 
 function syncCharacter() {
   const L = avatar.look;

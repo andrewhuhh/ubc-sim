@@ -6,7 +6,7 @@ const LABEL_KINDS = [
 ];
 const NET_STATUS = { off: 'Multiplayer off', connecting: 'Connecting…', online: 'Peer-to-peer', local: 'This browser only', offline: 'Offline, retrying' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
+const isTyping = (e) => e.target?.tagName === 'TEXTAREA' || e.target?.tagName === 'SELECT' || (e.target?.tagName === 'INPUT' && !['checkbox', 'range', 'button'].includes(e.target.type));
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 
 export class Hud {
@@ -29,6 +29,16 @@ export class Hud {
     $('opt-labels').addEventListener('change', (e) => this.setLabel('labels', e.target.checked));
     for (const [key, id] of LABEL_KINDS) $(id).addEventListener('change', (e) => this.setLabel(key, e.target.checked));
     this.syncLabels();
+    const menu = $('menu');
+    const tabs = [...menu.querySelectorAll('[data-tab]')];
+    for (const tab of tabs) {
+      tab.addEventListener('click', () => {
+        for (const t of tabs) t.classList.toggle('on', t === tab);
+        for (const pane of menu.querySelectorAll('[data-pane]')) pane.hidden = pane.dataset.pane !== tab.dataset.tab;
+      });
+    }
+    menu.addEventListener('change', (e) => { if (e.target.tagName === 'SELECT' || !isTyping(e)) e.target.blur(); });
+    menu.addEventListener('click', (e) => e.target.closest('button')?.blur());
     addEventListener('keydown', (e) => {
       if (e.code === 'F1') {
         e.preventDefault();

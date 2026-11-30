@@ -15,6 +15,7 @@
 
   <div id="hud" hidden>
     <div id="brand">UBC<span>Simulator</span></div>
+    <button id="gear" type="button" title="Settings (Esc)" aria-label="Settings"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
     <button id="clock" type="button"><b id="clock-time">--:--</b><span id="clock-weather">Checking the sky…</span></button>
     <div id="online" hidden><i></i><span id="online-count">1 online</span></div>
     <div id="run" hidden>
@@ -44,35 +45,82 @@
     </div>
   </div>
 
-  <div id="menu" class="overlay" hidden>
-    <div class="card">
-      <h2>Settings</h2>
-      <div class="cols">
-        <section>
-          <h3>Controls</h3>
-          <dl class="keys">
-            <dt>Move</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd>
+  <div id="menu" hidden>
+    <aside class="sp" aria-label="Settings">
+      <header class="sp-head">
+        <h2>Settings</h2>
+        <button id="btn-resume" class="sp-x" type="button" title="Close (Esc)" aria-label="Close settings">&times;</button>
+      </header>
+      <nav class="sp-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="controls" class="on">Controls</button>
+        <button type="button" role="tab" data-tab="display">Display</button>
+        <button type="button" role="tab" data-tab="world">World</button>
+        <button type="button" role="tab" data-tab="online">Online</button>
+      </nav>
+      <div class="sp-body">
+        <section data-pane="controls">
+          <h3>Move</h3>
+          <dl class="sp-keys">
+            <dt>Forward</dt><dd><kbd>W</kbd></dd>
+            <dt>Back</dt><dd><kbd>S</kbd></dd>
+            <dt>Left</dt><dd><kbd>A</kbd></dd>
+            <dt>Right</dt><dd><kbd>D</kbd></dd>
             <dt>Sprint</dt><dd><kbd>Shift</kbd></dd>
             <dt>Jump / climb</dt><dd><kbd>Space</kbd></dd>
-            <dt>Get on / off bike</dt><dd><kbd>E</kbd></dd>
+            <dt>Enter building, elevator</dt><dd><kbd>E</kbd></dd>
+          </dl>
+          <h3>Bike</h3>
+          <dl class="sp-keys">
+            <dt>Get on / off</dt><dd><kbd>E</kbd></dd>
             <dt>Call bike</dt><dd><kbd>B</kbd></dd>
+          </dl>
+          <h3>Camera</h3>
+          <dl class="sp-keys">
             <dt>Next view</dt><dd><kbd>F</kbd></dd>
             <dt>Swap shoulder</dt><dd><kbd>Q</kbd></dd>
-            <dt>Open map</dt><dd><kbd>M</kbd></dd>
+            <dt>Map</dt><dd><kbd>M</kbd></dd>
             <dt>Minimap north-up</dt><dd><kbd>Y</kbd></dd>
-            <dt>Fountain hop</dt><dd><kbd>H</kbd></dd>
-            <dt>Say hi</dt><dd><kbd>G</kbd></dd>
-            <dt>Chat</dt><dd><kbd>T</kbd><kbd>Enter</kbd></dd>
+          </dl>
+          <h3>Paintball</h3>
+          <dl class="sp-keys">
             <dt>Paintball mode</dt><dd><kbd>P</kbd></dd>
-            <dt>Fire / aim / reload</dt><dd><kbd>LMB</kbd><kbd>RMB</kbd><kbd>R</kbd></dd>
-            <dt>Show FPS</dt><dd><kbd>&#96;</kbd></dd>
-            <dt>Players online</dt><dd><kbd>Tab</kbd> (hold)</dd>
+            <dt>Fire</dt><dd><kbd>LMB</kbd></dd>
+            <dt>Aim down sights</dt><dd><kbd>RMB</kbd></dd>
+            <dt>Reload</dt><dd><kbd>R</kbd></dd>
+          </dl>
+          <h3>Social</h3>
+          <dl class="sp-keys">
+            <dt>Chat</dt><dd><kbd>T</kbd><kbd>Enter</kbd></dd>
+            <dt>Say hi to a student</dt><dd><kbd>G</kbd></dd>
+            <dt>Players online</dt><dd><kbd>Tab</kbd></dd>
+          </dl>
+          <h3>Other</h3>
+          <dl class="sp-keys">
+            <dt>Fountain hop</dt><dd><kbd>H</kbd></dd>
             <dt>Hide UI</dt><dd><kbd>F1</kbd></dd>
+            <dt>Show FPS</dt><dd><kbd>&#96;</kbd></dd>
+            <dt>Settings</dt><dd><kbd>Esc</kbd></dd>
           </dl>
         </section>
-        <section>
-          <h3>World</h3>
-          <label class="row">Time
+        <section data-pane="display" hidden>
+          <h3>View</h3>
+          <label class="sp-row"><span>Field of view <small>First person</small></span><span class="range"><input type="range" id="opt-fov" min="60" max="110" step="1"><b id="opt-fov-val">65°</b></span></label>
+          <label class="sp-row"><span>Painted look <small>Ink outlines and watercolour shading</small></span><input type="checkbox" class="sw" id="opt-paint"></label>
+          <label class="sp-row"><span>Shadows</span><input type="checkbox" class="sw" id="opt-shadows"></label>
+          <label class="sp-row"><span>Show FPS</span><input type="checkbox" class="sw" id="opt-fps"></label>
+          <h3>Labels</h3>
+          <label class="sp-row"><span>Labels <small>Names floating over the world</small></span><input type="checkbox" class="sw" id="opt-labels"></label>
+          <div id="opt-label-kinds" class="sp-sub">
+            <label class="sp-row"><span>Buildings</span><input type="checkbox" class="sw" id="opt-label-buildings"></label>
+            <label class="sp-row"><span>Landmarks <small>Fountains, art and monuments</small></span><input type="checkbox" class="sw" id="opt-label-places"></label>
+            <label class="sp-row"><span>People <small>Players and students you have met</small></span><input type="checkbox" class="sw" id="opt-label-people"></label>
+          </div>
+          <h3>Audio</h3>
+          <label class="sp-row"><span>Sound</span><input type="checkbox" class="sw" id="opt-sound"></label>
+        </section>
+        <section data-pane="world" hidden>
+          <h3>Sky</h3>
+          <label class="sp-row"><span>Time</span>
             <select id="opt-time">
               <option value="live">Live (Vancouver)</option>
               <option value="8.5">Morning</option>
@@ -81,7 +129,7 @@
               <option value="22.5">Night</option>
             </select>
           </label>
-          <label class="row">Weather
+          <label class="sp-row"><span>Weather</span>
             <select id="opt-weather">
               <option value="live">Live</option>
               <option value="clear">Clear</option>
@@ -91,33 +139,25 @@
               <option value="fog">Fog</option>
             </select>
           </label>
-          <label class="row">Field of view <span class="range"><input type="range" id="opt-fov" min="60" max="110" step="1"><b id="opt-fov-val">65°</b></span></label>
-          <label class="row check"><input type="checkbox" id="opt-fun"><span>Fun mode <small>low gravity, huge jumps, fast sprint</small></span></label>
-          <label class="row check"><input type="checkbox" id="opt-shadows"><span>Shadows</span></label>
-          <label class="row check"><input type="checkbox" id="opt-paint"><span>Painted look</span></label>
-          <label class="row check"><input type="checkbox" id="opt-sound"><span>Sound</span></label>
-          <label class="row check"><input type="checkbox" id="opt-fps"><span>Show FPS</span></label>
-          <label class="row check"><input type="checkbox" id="opt-labels"><span>Labels <small>Names floating over the world</small></span></label>
-          <div id="opt-label-kinds" class="sub-opts">
-            <label class="row check"><input type="checkbox" id="opt-label-buildings"><span>Buildings</span></label>
-            <label class="row check"><input type="checkbox" id="opt-label-places"><span>Landmarks <small>Fountains, art and monuments</small></span></label>
-            <label class="row check"><input type="checkbox" id="opt-label-people"><span>People <small>Players and students you have met</small></span></label>
-          </div>
-          <div class="btns">
-            <button id="btn-character" type="button">Character</button>
+          <h3>Play</h3>
+          <label class="sp-row"><span>Fun mode <small>Low gravity, huge jumps, fast sprint</small></span><input type="checkbox" class="sw" id="opt-fun"></label>
+          <div class="sp-btns">
             <button id="btn-map" type="button">Map &amp; teleport</button>
             <button id="btn-paintball" type="button">Paintball mode</button>
           </div>
-          <h3 class="sub">Multiplayer</h3>
-          <div class="row"><label for="opt-name">Player name</label><span class="name-field"><input id="opt-name" maxlength="18" autocomplete="off"><button id="opt-reroll" type="button" title="Random name" aria-label="Random name">&#x21bb;</button></span></div>
-          <label class="row check"><input type="checkbox" id="opt-multiplayer"><span>Multiplayer <small id="mp-status">Off</small></span></label>
-          <label class="row check"><input type="checkbox" id="opt-chat"><span>Chat <small>T or Enter to talk to everyone in the room</small></span></label>
-          <div class="row">Room <b id="mp-room">World</b></div>
-          <div class="btns"><button id="btn-invite" type="button">Copy invite link</button></div>
+        </section>
+        <section data-pane="online" hidden>
+          <h3>You</h3>
+          <div class="sp-row"><label for="opt-name">Player name</label><span class="name-field"><input id="opt-name" maxlength="18" autocomplete="off" spellcheck="false"><button id="opt-reroll" type="button" title="Random name" aria-label="Random name">&#x21bb;</button></span></div>
+          <div class="sp-btns"><button id="btn-character" type="button">Character</button></div>
+          <h3>Multiplayer</h3>
+          <label class="sp-row"><span>Multiplayer <small id="mp-status">Off</small></span><input type="checkbox" class="sw" id="opt-multiplayer"></label>
+          <label class="sp-row"><span>Chat <small>T or Enter to talk to everyone in the room</small></span><input type="checkbox" class="sw" id="opt-chat"></label>
+          <div class="sp-row"><span>Room</span><b id="mp-room">World</b></div>
+          <div class="sp-btns"><button id="btn-invite" type="button">Copy invite link</button></div>
         </section>
       </div>
-      <button id="btn-resume" class="primary" type="button">Resume</button>
-    </div>
+    </aside>
   </div>
 
   <div id="character" hidden>
