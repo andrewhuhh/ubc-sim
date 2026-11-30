@@ -621,7 +621,8 @@ export class Interiors {
       }
       if (s === s0 && t === t0) continue;
       const [x, z] = P.world(s, t);
-      const nx = x - pos.x, nz = z - pos.z, l = Math.hypot(nx, nz) || 1;
+      const nx = x - pos.x, nz = z - pos.z, l = Math.hypot(nx, nz);
+      if (l < 1e-6) continue;
       pos.x = x;
       pos.z = z;
       hit = { b: rec, nx: nx / l, nz: nz / l };

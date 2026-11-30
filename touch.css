@@ -35,8 +35,8 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 #touch.fish .t-jump .t-up { display: none; }
 #touch.fish .t-jump .t-fish { display: block; }
 .t-pb { display: none; }
-.t-fun { display: none; }
-#touch.fun .t-fun { display: grid; }
+.t-fun, .t-mv { display: none; }
+#touch.fun .t-fun, #touch.mv .t-mv { display: grid; }
 .t-sling { right: 94px; bottom: 2px; width: 60px; height: 60px; }
 .t-sling svg { width: 26px; height: 26px; }
 .t-trick { right: 14px; bottom: 96px; width: 52px; height: 52px; }

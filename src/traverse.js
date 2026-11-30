@@ -28,8 +28,8 @@ const SWING_MAX = 32;
 const FLING = 1.15;
 const FLING_FWD = 3;
 const FLING_UP = 5;
-const REACH_FUN = 2;
-const REACH_NORMAL = 1.35;
+const LEDGE_REACH = 2;
+const DOOR_REACH = 2.6;
 const MANTLE = { base: 0.34, perMetre: 0.06 };
 const TURN = Math.PI * 2;
 const SPIN = { flip: 12.5, roll: 10.5, bike: 11 };
@@ -53,6 +53,8 @@ export class Traverse {
     this.cut = false;
     this.stamina = 1;
     this.mantle = null;
+    this.indoor = false;
+    this.safe = null;
     this.wallAt = 9;
     this.wallN = { x: 0, z: 0 };
     this.wasClimbing = false;
@@ -155,7 +157,7 @@ export class Traverse {
     const { ctx } = this;
     const ok = () => this.on && ctx.state() === 'play';
     addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyV' || e.repeat || isTyping(e) || !ok()) return;
+      if (e.code !== 'KeyV' || e.repeat || isTyping(e) || ctx.state() !== 'play') return;
       this.trickQueued = true;
     });
     ctx.canvas.addEventListener('mousedown', (e) => {
@@ -213,7 +215,7 @@ export class Traverse {
       if (!P.climbing) this.stamina = Math.min(1, this.stamina + dt * 1.5);
     }
 
-    const sling = this.slingHeld(playing);
+    const sling = this.on && this.slingHeld(playing);
     if (sling && !this.rope && this.slingWas === false) this.attach();
     if (!sling && this.rope) this.release(true);
     this.slingWas = sling;
@@ -231,7 +233,7 @@ export class Traverse {
         this.free = false;
         P.vel.y = Math.max(P.vel.y, P.riding ? BIKE_JUMP : JUMP);
         this.cut = !P.riding;
-      } else if (this.jumps > 0) {
+      } else if (this.jumps > 0 && this.on) {
         this.jumps--;
         P.vel.y = Math.max(P.vel.y, DOUBLE);
         P.air = Math.max(P.air, 0.2);
@@ -381,7 +383,7 @@ export class Traverse {
     if (top === base || top < lo || top > hi) return null;
     let blocked = false;
     physics.query(x, z, x, z, (b) => {
-      if (!blocked && !b.open && b.H > top + STEP && b.m < top + 1.7 && physics.contains(b, x, z)) blocked = true;
+      if (!blocked && b.H > top + STEP && b.m < top + 1.7 && physics.contains(b, x, z)) blocked = true;
     });
     const c = physics.colliders;
     c?.query(x, z, x, z, (s) => {
@@ -390,7 +392,7 @@ export class Traverse {
     return blocked ? null : top;
   }
 
-  reach(hit, fwdIn, sideIn, fun) {
+  reach(hit, fwdIn, sideIn) {
     const P = this.P;
     if (this.mantle || P.riding || P.swimming || this.rope || (P.grounded && !P.climbing) || (!fwdIn && !sideIn) || this.ctx.indoors()) return;
     let dx, dz;
@@ -405,7 +407,7 @@ export class Traverse {
     }
     if (!P.climbing && P.vel.x * dx + P.vel.z * dz < 0.5) return;
     const y = P.pos.y, r = 0.36;
-    const top = this.ledge(P.pos.x + dx * (r + 0.3), P.pos.z + dz * (r + 0.3), y + STEP + 0.05, y + (fun ? REACH_FUN : REACH_NORMAL));
+    const top = this.ledge(P.pos.x + dx * (r + 0.3), P.pos.z + dz * (r + 0.3), y + STEP + 0.05, y + LEDGE_REACH);
     if (top == null) return;
     const ex = P.pos.x + dx * (r + 0.65), ez = P.pos.z + dz * (r + 0.65);
     if (this.ledge(ex, ez, top - 0.3, top + 0.3) == null) return;
@@ -438,8 +440,69 @@ export class Traverse {
     return true;
   }
 
+  shell(x, z, y) {
+    const physics = this.ctx.physics;
+    let found = null;
+    physics.query(x, z, x, z, (b) => {
+      if (!found && y < b.H - 0.7 && y + 1.7 > b.m && physics.contains(b, x, z)) found = b;
+    });
+    return found;
+  }
+
+  doorAt(x, z, y) {
+    for (const st of this.ctx.interiors.open.values()) {
+      for (const d of st.plan.doors) if (Math.hypot(d.x - x, d.z - z) < DOOR_REACH && Math.abs(y - d.y) < 1.5) return true;
+    }
+    return false;
+  }
+
+  exterior(b, x, z) {
+    const physics = this.ctx.physics, [cx, cz] = physics.closest(b, x, z);
+    const dx = cx - x, dz = cz - z, d = Math.hypot(dx, dz) || 1;
+    return [cx + (dx / d) * 1.2, cz + (dz / d) * 1.2];
+  }
+
+  guard() {
+    if (this.mantle) return;
+    const P = this.P, b = this.shell(P.pos.x, P.pos.z, P.pos.y);
+    if (!b) {
+      if (!this.ctx.interiors.inside) {
+        this.indoor = false;
+        (this.safe ||= new THREE.Vector3()).copy(P.pos);
+      }
+      return;
+    }
+    if (this.indoor || this.ctx.interiors.inside || this.doorAt(P.pos.x, P.pos.z, P.pos.y)) {
+      this.indoor = true;
+      return;
+    }
+    if (this.safe && Math.hypot(this.safe.x - P.pos.x, this.safe.z - P.pos.z) < 6) P.pos.copy(this.safe);
+    else {
+      const [x, z] = this.exterior(b, P.pos.x, P.pos.z);
+      P.pos.set(x, this.ctx.physics.groundAt(x, z, P.pos.y, heightAt(x, z)), z);
+    }
+    P.vel.x = 0;
+    P.vel.z = 0;
+    P.climbing = false;
+    this.rope = null;
+    this.mantle = null;
+  }
+
+  unstuck() {
+    const P = this.P, I = this.ctx.interiors;
+    const b = this.shell(P.pos.x, P.pos.z, P.pos.y) || I.inside?.it.rec;
+    const [x, z] = b ? this.exterior(b, P.pos.x, P.pos.z) : [P.pos.x, P.pos.z];
+    this.rope = null;
+    this.mantle = null;
+    this.indoor = false;
+    this.reset();
+    P.climbing = false;
+    this.ctx.teleport(x, z);
+    this.say('Unstuck', false, 1200);
+  }
+
   updateMeter() {
-    const show = this.on && (this.P.climbing || this.stamina < 0.999);
+    const show = this.P.climbing || this.stamina < 0.999;
     if (this.meterEl.hidden === show) this.meterEl.hidden = !show;
     if (!show) return;
     const v = this.stamina;
@@ -488,9 +551,8 @@ export class Traverse {
     const P = this.P;
     if (this.trickQueued) {
       this.trickQueued = false;
-      if (this.on) this.trick();
+      this.trick();
     }
-    if (!this.on && this.kind) this.reset();
     if (this.kind) {
       if (this.kind === 'roll' && !P.grounded && P.air > 0.15) this.kind = 'flip';
       if (this.kind === 'bike' && !P.riding) this.reset();
@@ -622,7 +684,6 @@ export class Traverse {
   update(dt, camera) {
     const P = this.P, now = performance.now();
     if (!this.on && this.rope) this.release(false);
-    if (this.meterEl.hidden === false && !this.on) this.meterEl.hidden = true;
     if (!this.rope && now - this.pickAt > 90) {
       this.pickAt = now;
       this.pick(camera);

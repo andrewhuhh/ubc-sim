@@ -46,7 +46,7 @@ export class TouchControls {
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
-      btn('trick', 'Flip or roll', 't-trick t-fun'),
+      btn('trick', 'Flip or roll', 't-trick t-mv'),
       btn('fire', 'Fire', 't-big t-fire t-pb'),
       btn('aim', 'Aim', 't-aim t-pb'),
       btn('reload', 'Reload', 't-reload t-pb'),
@@ -84,9 +84,9 @@ export class TouchControls {
     guide.innerHTML = [
       '<h3 class="ui-h">Touch</h3><ul class="ui-group">',
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
-      row('Jump / climb', 'Arrow button, hold at a wall'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
+      row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
       row('Map', 'Tap the minimap'), row('Paintball', 'Hold fire and drag to aim'),
-      row('Fun mode', 'Hold the web button to swing, tap the spin button to flip'),
+      row('Flip or roll', 'Spin button'), row('Fun mode', 'Hold the web button to swing'),
       '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
     ].join('');
     pane.prepend(guide);
@@ -290,7 +290,9 @@ export class TouchControls {
     const pb = this.ctx.paintball;
     this.root.classList.toggle('pb', pb.active);
     this.root.classList.toggle('fish', !pb.active && !!this.ctx.fishing?.equipped);
-    this.root.classList.toggle('fun', !pb.active && !this.ctx.fishing?.equipped && !!this.ctx.fun?.());
+    const free = !pb.active && !this.ctx.fishing?.equipped;
+    this.root.classList.toggle('mv', free);
+    this.root.classList.toggle('fun', free && !!this.ctx.fun?.());
     this.btns.aim.classList.toggle('on', pb.ads);
     this.btns.paintball.classList.toggle('on', pb.active);
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
