@@ -62,6 +62,7 @@ await new Promise((r) => setTimeout(r, 30));
 const world = buildWorld(data, renderer);
 scene.add(world.group);
 const physics = new Physics(data);
+if (world.fountain) physics.extra.push(world.fountain);
 const interiors = new Interiors(data, world, physics, scene);
 const sky = new Sky(scene);
 const mapImage = drawMap(data, 0.7);
@@ -849,6 +850,7 @@ function frame(now) {
     weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y - heightAt(P.pos.x, P.pos.z),
     walking: state === 'play' && P.grounded && !P.riding && !P.swimming && speed > 0.6, speed,
     soft: !physics.buildingAt(P.pos.x, P.pos.z), clockDist: Math.hypot(P.pos.x - CLOCK[0], P.pos.z - CLOCK[1]),
+    fountainDist: Math.hypot(P.pos.x - spawnAt.x, P.pos.z - spawnAt.z),
   });
   const wetTarget = weatherKind() === 'rain' ? 1 : weatherKind() === 'snow' ? 0.4 : 0;
   PAINT.uWet.value = wetReady ? PAINT.uWet.value + (wetTarget - PAINT.uWet.value) * Math.min(1, dt * 0.25) : wetTarget;
@@ -883,6 +885,7 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
 });
+
 
 
 

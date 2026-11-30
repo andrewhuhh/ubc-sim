@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { heightAt, baseOf } from './terrain.js';
+import { addFountain } from './fountain.js';
 
 export const LANDMARK_POIS = new Set(['flagpole', 'cairn', 'monument', 'Martha Piper Fountain', 'Reconciliation Pole']);
 
@@ -288,7 +289,6 @@ export function addLandmarks({ data, group, paint }) {
     darkConcrete: M('#77716b', { roughness: 0.92 }),
     concrete: M('#dcd8cf', { roughness: 0.9 }),
     stone: M('#cdc7bb'),
-    granite: M('#bdb7ac', { roughness: 0.7 }),
     metal: M('#b4bcc0', { roughness: 0.4, metalness: 0.55 }),
     darkMetal: M('#4b5257', { roughness: 0.5, metalness: 0.4 }),
     white: M('#f2f0ea', { roughness: 0.5 }),
@@ -302,8 +302,6 @@ export function addLandmarks({ data, group, paint }) {
   };
   const skylight = new THREE.MeshStandardMaterial({ color: '#d6ecea', roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
   const clockFace = new THREE.MeshStandardMaterial({ color: '#f1ede2', roughness: 0.6, emissive: new THREE.Color('#fff1c8'), emissiveIntensity: 0 });
-  const spray = new THREE.MeshStandardMaterial({ color: '#e4f5ff', transparent: true, opacity: 0.6, roughness: 0.1, depthWrite: false, emissive: new THREE.Color('#9fd3ef'), emissiveIntensity: 0.15 });
-  const water = new THREE.MeshStandardMaterial({ color: '#5fb6d8', roughness: 0.08, metalness: 0.1, emissive: new THREE.Color('#1d5f80'), emissiveIntensity: 0.35 });
   const merges = new Map();
   const merge = (mat) => {
     if (!merges.has(mat)) merges.set(mat, new Merge());
@@ -318,6 +316,7 @@ export function addLandmarks({ data, group, paint }) {
     return me;
   };
   const updaters = [];
+  let fountain = null;
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
   if (plan.clock) {
@@ -476,26 +475,10 @@ export function addLandmarks({ data, group, paint }) {
     const name = p.n || '';
     const gy = heightAt(p.x, p.z);
     if (p.t === 'fountain' && name === 'Martha Piper Fountain') {
-      const r = 8.6;
-      mesh(new THREE.LatheGeometry([new THREE.Vector2(r - 0.5, 0.2), new THREE.Vector2(r - 0.5, 0.52), new THREE.Vector2(r - 0.45, 0.58), new THREE.Vector2(r + 0.02, 0.58), new THREE.Vector2(r + 0.08, 0)], 64), mats.granite, T(p.x, gy, p.z));
-      mesh(new THREE.CircleGeometry(r - 0.5, 64), water, T(p.x, gy + 0.4, p.z, 0, -Math.PI / 2), { cast: false });
-      const jets = [];
-      for (const [dx, dz] of [[-1.6, 0], [-0.55, 0.4], [0.55, -0.4], [1.6, 0]]) jets.push([p.x + dx, p.z + dz, 4.2 + Math.random() * 0.9]);
-      for (let i = 0; i < 18; i++) {
-        const a = (i / 18) * Math.PI * 2;
-        jets.push([p.x + Math.cos(a) * 3.6, p.z + Math.sin(a) * 3.6, 1.2]);
-      }
-      const jm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.26, 0.06, 1, 10, 1, true).translate(0, 0.5, 0), spray, jets.length);
-      jm.frustumCulled = false;
-      group.add(jm);
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
-      updaters.push((dt, time) => {
-        jets.forEach(([x, z, h], i) => {
-          const k = h * (1 + 0.07 * Math.sin(time * 2.3 + i * 1.7));
-          jm.setMatrixAt(i, m4.compose(pos.set(x, gy + 0.4, z), q, sc.set(1 + h * 0.08, k, 1 + h * 0.08)));
-        });
-        jm.instanceMatrix.needsUpdate = true;
-      });
+      const plaza = data.areas.find((a) => a.t === 'plaza' && inside(a.p, p.x, p.z));
+      const axis = plaza ? Math.atan2(plaza.p[3] - plaza.p[1], plaza.p[2] - plaza.p[0]) : 0;
+      fountain = addFountain({ p, base: gy, axis, plaza: plaza && plaza.p, group, paint });
+      updaters.push(fountain.update);
     } else if (p.t === 'flagpole') {
       const H = name === 'Canada' ? 26 : name === 'British Columbia' ? 14 : 12;
       const fh = H * 0.11, fw = fh * 2;
@@ -544,6 +527,10 @@ export function addLandmarks({ data, group, paint }) {
 
   return {
     update(dt, time, hour) { for (const u of updaters) u(dt, time, hour); },
-    setGlow(v) { clockFace.emissiveIntensity = v * 1.4; },
+    setGlow(v) {
+      clockFace.emissiveIntensity = v * 1.4;
+      if (fountain) fountain.setGlow(v);
+    },
+    fountain: fountain && fountain.physics,
   };
 }

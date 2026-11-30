@@ -53,6 +53,8 @@ export class Soundscape {
     this.wind = loop(brown, 'lowpass', 500, 0.7);
     this.rain = loop(white, 'highpass', 900, 0.5);
     this.drizzle = loop(white, 'bandpass', 3800, 0.6);
+    this.splash = loop(white, 'bandpass', 1500, 0.4);
+    this.churn = loop(brown, 'lowpass', 420, 0.6);
   }
 
   setEnabled(on) {
@@ -208,6 +210,9 @@ export class Soundscape {
     this.wind.gain.setTargetAtTime(windy, t, 0.5);
     this.rain.gain.setTargetAtTime(rain * 0.07, t, 0.8);
     this.drizzle.gain.setTargetAtTime(rain * 0.03, t, 0.8);
+    const near = s.fountainDist == null ? 0 : Math.max(0, 1 - s.fountainDist / 70) ** 2;
+    this.splash.gain.setTargetAtTime(near * (0.11 + 0.025 * Math.sin(t * 1.7) + 0.015 * Math.sin(t * 4.3)), t, 0.3);
+    this.churn.gain.setTargetAtTime(near * 0.12, t, 0.5);
     if (s.walking) {
       this.stepClock -= dt;
       if (this.stepClock <= 0) {

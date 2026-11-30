@@ -667,6 +667,7 @@ export function buildWorld(data, renderer) {
   return {
     group,
     crowd,
+    fountain: landmarks.fountain,
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
