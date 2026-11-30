@@ -24,9 +24,14 @@ const ROOF_COLORS = ['#a3a39e', '#959898', '#aca79c', '#888d8c', '#97a185', '#b2
 const UNIT_COLORS = ['#c4c4be', '#a9adae', '#d0cdc4', '#8f9496'].map((c) => new THREE.Color(c));
 const SHINGLES = ['#5b4a44', '#4f5459', '#6b5a4c', '#3f4a52', '#7a4f3e', '#56504a'].map((c) => new THREE.Color(c));
 const STYLES = ['standard', 'modern', 'glass', 'gothic', 'timber'];
+const VANIER = /^(Robson|Kootenay|Tweedsmuir|Sherwood Lett|Okanagan|Hamber|Margaret MacKenzie|Dorothy Mawdsley|Phyllis Ross|Cariboo|Mackenzie|Korea|Tec De Monterrey) House|Place Vanier|Shrum Commons/i;
+const NAME_COLORS = [[VANIER, '#9c624f'], [/Buchanan/i, '#d7d6d0']];
+const SHRUBS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40'].map((c) => new THREE.Color(c));
+const HEDGE = new THREE.Color('#4b743a'), HEDGE_TOP = new THREE.Color('#5d8845');
 const STYLE_RULES = [
   [/^Chemistry Building$|Vancouver School of Economics|^Iona|St\.? Andrew|Anglican|Theolog/i, 'gothic'],
   [/Brock Commons/i, 'timber'],
+  [VANIER, 'standard'],
   [/Koerner Library|Irving K\. Barber|Henry Angus|AMS Nest|Beaty Biodiversity|Earth Sciences|Alumni Centre|Pharmaceutical|Interactive Research|Life Sciences|Michael Smith Lab|Chan Centre|Orchard Commons|Ponderosa|Biomedical|Engineering Student|Life Building/i, 'glass'],
   [/Buchanan|War Memorial|Brock Hall|Museum of Anthropology|Student Recreation|Hebb|Hennings|Geography|Mathematics|Scarfe|Frederic Wood|Lasserre|Sedgewick|Forest Sciences|MacMillan|Woodward|Wesbrook Building/i, 'modern'],
 ];
@@ -304,7 +309,7 @@ function makeContext(data) {
   };
   for (const rd of data.roads) {
     for (let i = 0; i + 3 < rd.p.length; i += 2) {
-      const seg = [rd.p[i], rd.p[i + 1], rd.p[i + 2], rd.p[i + 3]];
+      const seg = [rd.p[i], rd.p[i + 1], rd.p[i + 2], rd.p[i + 3], rd.w / 2];
       put(roads, Math.floor((seg[0] + seg[2]) / 2 / G), Math.floor((seg[1] + seg[3]) / 2 / G), seg);
     }
   }
@@ -328,6 +333,18 @@ function makeContext(data) {
           const dx = bx - ax, dz = bz - az;
           const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
           best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+        }
+      }
+      return best;
+    },
+    roadGap(x, z) {
+      let best = 80;
+      const ix = Math.floor(x / G), iz = Math.floor(z / G);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        for (const [ax, az, bx, bz, hw] of roads.get(ix + i + ',' + (iz + j)) || []) {
+          const dx = bx - ax, dz = bz - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz) - hw);
         }
       }
       return best;
@@ -436,6 +453,46 @@ function buttress(T, p, e, u, H, col) {
   }
 }
 
+let ICO = null;
+function shrub(acc, x, y, z, rad, h, col) {
+  ICO ||= new THREE.IcosahedronGeometry(1, 0).toNonIndexed().attributes.position.array;
+  const dark = col.clone().multiplyScalar(0.72), c = new THREE.Color();
+  for (let i = 0; i < ICO.length; i += 3) {
+    const vx = ICO[i], vy = ICO[i + 1], vz = ICO[i + 2], l = Math.hypot(vx, vy * 0.8 + 0.25, vz);
+    c.copy(dark).lerp(col, vy * 0.5 + 0.5);
+    acc.vert([x + vx * rad, y + (vy * 0.5 + 0.5) * h, z + vz * rad], [vx / l, (vy * 0.8 + 0.25) / l, vz / l], c);
+  }
+}
+
+function plantings(T, ring, ctx, d, formal, r, blocked, base) {
+  ring.forEach((p, i) => {
+    const e = edgeFrame(p, ring[(i + 1) % ring.length]);
+    if (e.len < 6 || r() > 0.55) return;
+    const at = (u) => {
+      const x = p[0] + e.ux * u + e.nx * d, z = p[1] + e.uz * u + e.nz * d;
+      return !blocked(i, u) && !ctx.inside(x, z) && ctx.roadGap(x, z) > 1.3 ? [x, z] : null;
+    };
+    for (const [a0, a1] of [[0.05, 0.27], [0.73, 0.95]]) {
+      if (r() < 0.25) continue;
+      const u0 = Math.max(e.len * a0, 0.6), u1 = Math.min(e.len * a1, e.len - 0.6);
+      if (u1 - u0 < 1.2) continue;
+      if (formal && r() < 0.6) {
+        const mid = at((u0 + u1) / 2);
+        if (!mid || !at(u0) || !at(u1)) continue;
+        const gy = heightAt(mid[0], mid[1]) - base;
+        box(T, mid[0], mid[1], e.ux, e.uz, gy - 0.3, gy + 0.85, (u1 - u0) / 2, 0.5, HEDGE, HEDGE_TOP);
+        continue;
+      }
+      for (let u = u0; u <= u1; u += 1.3 + r() * 0.6) {
+        const q = at(u);
+        if (!q) continue;
+        const rad = 0.55 + r() * 0.4;
+        shrub(T, q[0], heightAt(q[0], q[1]) - base - 0.15, q[1], rad, rad * (1.3 + r() * 0.5), SHRUBS[Math.floor(r() * SHRUBS.length)]);
+      }
+    }
+  });
+}
+
 function canopy(rec, out) {
   const { b, wall, roof } = rec;
   const ring = toRing(b.p, true);
@@ -516,6 +573,7 @@ function campus(rec, out, ctx) {
     }
   }
   const nearDoor = (i, u, gap) => doors.some((d) => d.i === i && Math.abs(d.u - u) < gap);
+  if (doors.length) plantings(T, outer, ctx, pout + 1.15, style === 'gothic' || style === 'modern', rng(rec.seed * 17 + 9), (i, u) => nearDoor(i, u, 3.2), baseOf(b));
 
   if (style === 'gothic' && !plain && !podTop) {
     const col = rec.near.clone().multiplyScalar(0.97);
@@ -621,6 +679,8 @@ export function addBuildings({ data, group, renderer, special }) {
     const roof = new THREE.Color(style === 'gothic' ? '#6f6a63' : ROOF_COLORS[Math.floor(r() * ROOF_COLORS.length)]);
     const m = b.m || 0;
     if (special.skip(b)) continue;
+    const named = b.n && NAME_COLORS.find(([re]) => re.test(b.n));
+    if (named) wall.set(named[1]);
     const ownWall = osmColor(b.c), ownRoof = osmColor(b.rc);
     if (ownWall) wall.copy(ownWall);
     if (ownRoof) roof.copy(ownRoof);

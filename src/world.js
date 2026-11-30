@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { addLandmarks, LANDMARK_POIS } from './landmarks.js';
 import { addGrass } from './grass.js';
+import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
 import { addCrowd } from './crowd.js';
 import { addBuildings } from './buildings.js';
@@ -150,221 +151,6 @@ function ribbon(B, f, width, y, color) {
   }
   disc(B, f[0], f[1], hw, y, color);
   disc(B, f[f.length - 2], f[f.length - 1], hw, y, color);
-}
-
-function colored(geo, hex) {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  const c = new THREE.Color(hex);
-  const n = g.attributes.position.count;
-  const arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) arr.set([c.r, c.g, c.b], i * 3);
-  g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-  g.deleteAttribute('uv');
-  return g;
-}
-
-function merge(list) {
-  const out = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'color']) {
-    const total = list.reduce((s, g) => s + g.attributes[name].array.length, 0);
-    const arr = new Float32Array(total);
-    let o = 0;
-    for (const g of list) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
-    out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
-  }
-  out.computeBoundingSphere();
-  return out;
-}
-
-function jitter(geo, amount, seed, squash = 1) {
-  const p = geo.attributes.position.array;
-  const h = (x, y, z, k) => {
-    const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + seed * 4.13 + k * 19.19) * 43758.5453;
-    return (s - Math.floor(s)) * 2 - 1;
-  };
-  for (let i = 0; i < p.length; i += 3) {
-    const x = Math.round(p[i] * 100) / 100, y = Math.round(p[i + 1] * 100) / 100, z = Math.round(p[i + 2] * 100) / 100;
-    p[i] += h(x, y, z, 1) * amount;
-    p[i + 1] += h(x, y, z, 2) * amount * squash;
-    p[i + 2] += h(x, y, z, 3) * amount;
-  }
-  return geo;
-}
-
-function shade(geo, top, bottom) {
-  const p = geo.attributes.position.array, c = geo.attributes.color.array;
-  let lo = Infinity, hi = -Infinity;
-  for (let i = 1; i < p.length; i += 3) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); }
-  const a = new THREE.Color(bottom), b = new THREE.Color(top), t = new THREE.Color();
-  for (let i = 0; i < p.length; i += 3) {
-    t.copy(a).lerp(b, (p[i + 1] - lo) / (hi - lo || 1));
-    c[i] = t.r; c[i + 1] = t.g; c[i + 2] = t.b;
-  }
-  return geo;
-}
-
-function radialNormals(geo, cx, cy, cz, up = 0.35) {
-  const p = geo.attributes.position.array, n = geo.attributes.normal.array;
-  const v = new THREE.Vector3();
-  for (let i = 0; i < p.length; i += 3) {
-    v.set(p[i] - cx, (p[i + 1] - cy) * 0.8 + up, p[i + 2] - cz).normalize();
-    n[i] = v.x; n[i + 1] = v.y; n[i + 2] = v.z;
-  }
-  return geo;
-}
-
-function conifer(seed, narrow) {
-  const r = rng(seed);
-  const H = (narrow ? 13 : 10.5) + r() * 3;
-  const tiers = narrow ? 6 : 4 + Math.floor(r() * 2);
-  const parts = [colored(new THREE.CylinderGeometry(0.14, 0.3, H * 0.4, 5).translate(0, H * 0.2, 0), '#5a4434')];
-  for (let i = 0; i < tiers; i++) {
-    const t = i / (tiers - 1);
-    const rad = (narrow ? 1.9 - t * 1.4 : 2.9 - t * 2.2) * (0.85 + r() * 0.3);
-    const h = (narrow ? 3.4 - t * 1.2 : 4.2 - t * 1.8);
-    const y = 1.8 + t * (H - 1.8 - h / 2) + h / 2;
-    const cone = new THREE.ConeGeometry(rad, h, 7, 1).rotateY(r() * Math.PI).translate((r() - 0.5) * 0.3, y, (r() - 0.5) * 0.3);
-    parts.push(radialNormals(jitter(shade(colored(cone, '#ffffff'), '#e4eedb', '#9fb398'), 0.22, seed + i), 0, y - h * 0.15, 0, 0.5));
-  }
-  return merge(parts);
-}
-
-function broadleaf(seed, tall) {
-  const r = rng(seed);
-  const trunkH = tall ? 4.4 : 3.2;
-  const parts = [colored(new THREE.CylinderGeometry(0.17, 0.34, trunkH, 6).translate(0, trunkH / 2, 0), '#634a37')];
-  for (const s of [-1, 1]) {
-    const lean = 0.5 + r() * 0.3;
-    parts.push(colored(new THREE.CylinderGeometry(0.07, 0.13, 1.8, 5).translate(0, 0.9, 0).rotateZ(s * lean).rotateY(r() * Math.PI).translate(0, trunkH * 0.75, 0), '#634a37'));
-  }
-  const blobs = 5 + Math.floor(r() * 3);
-  const cy = trunkH + (tall ? 1.7 : 1.1);
-  for (let i = 0; i < blobs; i++) {
-    const a = (i / blobs) * Math.PI * 2 + r();
-    const rad = (tall ? 1.5 : 1.7) + r() * 0.8;
-    const spread = i === 0 ? 0 : (tall ? 1.1 : 1.7) * (0.7 + r() * 0.4);
-    const bx = Math.cos(a) * spread, by = cy + (r() - 0.3) * (tall ? 2.6 : 1.3) + (i === 0 ? 0.6 : 0), bz = Math.sin(a) * spread;
-    const ico = new THREE.IcosahedronGeometry(rad, 0).scale(1, tall ? 1.25 : 0.85, 1).translate(bx, by, bz);
-    parts.push(radialNormals(jitter(shade(colored(ico, '#ffffff'), '#eef3e4', '#a9b79c'), 0.3, seed * 7 + i), bx * 0.5, by - 0.3, bz * 0.5));
-  }
-  return merge(parts);
-}
-
-const LEAF_TINTS = ['#5d8a3e', '#6b9a44', '#4f7d3a', '#7aa04a', '#86a64e', '#557f43', '#6e9450'];
-const AUTUMN_TINTS = ['#c9872e', '#b8562f', '#d6a943', '#a5432c', '#c26b2c'];
-const NEEDLE_TINTS = ['#3d6b45', '#2f5a3a', '#466f3f', '#355e4a', '#4b6e3c', '#2c5240'];
-
-function farTree(type) {
-  if (type === 1) {
-    return merge([
-      colored(new THREE.CylinderGeometry(0.15, 0.3, 4, 4).translate(0, 2, 0), '#5a4434'),
-      shade(colored(new THREE.ConeGeometry(2.6, 7.5, 6).translate(0, 5.6, 0), '#ffffff'), '#e4eedb', '#9fb398'),
-      shade(colored(new THREE.ConeGeometry(1.6, 4.4, 6).translate(0, 9.4, 0), '#ffffff'), '#e4eedb', '#9fb398'),
-    ]);
-  }
-  return merge([
-    colored(new THREE.CylinderGeometry(0.17, 0.34, 3.4, 4).translate(0, 1.7, 0), '#634a37'),
-    shade(colored(new THREE.IcosahedronGeometry(2.9, 0).scale(1.05, 0.85, 1.05).translate(0, 5.2, 0), '#ffffff'), '#eef3e4', '#a9b79c'),
-  ]);
-}
-
-const NEAR_TREES = 320;
-
-function addTrees(group, trees) {
-  const variants = [
-    [broadleaf(11, false), broadleaf(23, false), broadleaf(37, true)],
-    [conifer(5, false), conifer(17, false), conifer(29, true)],
-  ];
-  const tint = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', THREE.ShaderChunk.color_vertex.replace('vColor.rgb *= instanceColor.rgb;', 'vColor.rgb *= mix( vec3( 1.0 ), instanceColor.rgb, step( 0.3, color.g ) );'));
-  };
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { fade: true, sway: true });
-  const nearCompile = mat.onBeforeCompile;
-  mat.onBeforeCompile = (shader, renderer) => {
-    nearCompile(shader, renderer);
-    tint(shader);
-  };
-  const nearCut = { value: new THREE.Vector3(0, 0, -1) };
-  const farMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }));
-  const farCompile = farMat.onBeforeCompile;
-  farMat.onBeforeCompile = (shader, renderer) => {
-    farCompile(shader, renderer);
-    tint(shader);
-    shader.uniforms.uNearCut = nearCut;
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uNearCut;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif ( distance( instanceMatrix[ 3 ].xz, uNearCut.xy ) < uNearCut.z ) transformed = vec3( 0.0 );');
-  };
-  farMat.customProgramCacheKey = () => 'paint-far-trees';
-
-  const r = rng(77);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  const col = new THREE.Color();
-  const items = trees.map((t) => {
-    const v = Math.floor(r() * 3), k = r();
-    q.setFromAxisAngle(up, k * Math.PI * 2);
-    const size = t[2] * (0.85 + ((k * 7.31) % 1) * 0.35);
-    s.set(size * (0.9 + ((k * 3.7) % 1) * 0.2), size * (0.85 + ((k * 5.3) % 1) * 0.35), size * (0.9 + ((k * 9.1) % 1) * 0.2));
-    p.set(t[0], heightAt(t[0], t[1]) - 0.15, t[1]);
-    const palette = t[3] === 1 ? NEEDLE_TINTS : (k * 13.7) % 1 < 0.2 ? AUTUMN_TINTS : LEAF_TINTS;
-    col.set(palette[Math.floor(((k * 101.3) % 1) * palette.length)]).multiplyScalar(0.88 + ((k * 17.9) % 1) * 0.24);
-    return { x: t[0], z: t[1], type: t[3], v, matrix: m4.compose(p, q, s).clone(), color: col.clone() };
-  });
-
-  for (const type of [0, 1]) {
-    const list = items.filter((it) => it.type === type);
-    const far = new THREE.InstancedMesh(farTree(type), farMat, list.length);
-    list.forEach((it, i) => { far.setMatrixAt(i, it.matrix); far.setColorAt(i, it.color); });
-    far.computeBoundingSphere();
-    far.receiveShadow = true;
-    group.add(far);
-  }
-  const near = variants.map((row, type) => row.map((geo, v) => {
-    const cap = items.filter((it) => it.type === type && it.v === v).length;
-    const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, cap));
-    mesh.count = 0;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
-    group.add(mesh);
-    return mesh;
-  }));
-  const CELL = 100;
-  const grid = new Map();
-  for (const it of items) {
-    const key = Math.floor(it.x / CELL) + ',' + Math.floor(it.z / CELL);
-    if (!grid.has(key)) grid.set(key, []);
-    grid.get(key).push(it);
-  }
-  let cx = Infinity, cz = Infinity;
-  return {
-    update(focus) {
-      if (!focus || Math.hypot(focus.x - cx, focus.z - cz) < 40) return;
-      cx = focus.x;
-      cz = focus.z;
-      for (const row of near) for (const m of row) m.count = 0;
-      const c = Math.ceil(NEAR_TREES / CELL);
-      const ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
-      for (let i = -c; i <= c; i++) {
-        for (let j = -c; j <= c; j++) {
-          for (const it of grid.get(ix + i + ',' + (iz + j)) || []) {
-            if (Math.hypot(it.x - cx, it.z - cz) >= NEAR_TREES) continue;
-            const m = near[it.type][it.v];
-            m.setMatrixAt(m.count, it.matrix);
-            m.setColorAt(m.count, it.color);
-            m.count++;
-          }
-        }
-      }
-      for (const row of near) {
-        for (const m of row) {
-          m.instanceMatrix.needsUpdate = true;
-          if (m.instanceColor) m.instanceColor.needsUpdate = true;
-        }
-      }
-      nearCut.value.set(cx, cz, NEAR_TREES);
-    },
-  };
 }
 
 function poiMeshes(group, pois) {
@@ -646,7 +432,8 @@ export function buildWorld(data, renderer) {
     kept.push(l);
   }
 
-  const forest = addTrees(group, data.trees);
+  plantCampus(data);
+  const forest = addTrees(group, data.trees, renderer);
   const grass = addGrass(data, group);
   const lamps = addLamps(data, group, paintMaterial);
   const crowd = addCrowd(data, group, paintMaterial, GROUND - 0.08);

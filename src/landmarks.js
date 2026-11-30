@@ -8,6 +8,7 @@ export const CLOCK = [-666.5, -757.4];
 const POND = [-1137, -1020];
 const MOA_HALL = [-1132, -985];
 const CHAN_HALL = { x: -767, z: -1023, r: 21, h: 22 };
+const NEST = [-392, -677];
 
 let plan = null;
 
@@ -119,6 +120,7 @@ addLandmarks.prepare = (data) => {
     add(rect(o, -21, 21, front - 18, front + 1.5), 18.5, { st: 'gothic', y });
     add(rect(o, -5.5, 5.5, front - 8, front + 3), 25, { st: 'gothic', y });
     ikb.lh = 26;
+    plan.ikb = { o: { ...o, y }, front };
   }
 
   const iona = byName('Vancouver School of Economics');
@@ -160,6 +162,17 @@ addLandmarks.prepare = (data) => {
     const front = frontEdge(o, moa.p, [s0 - 8, s0, s0 + 8]);
     plan.moa = { o, s0, t0: front - 8 };
     add(rect(o, s0 - 14, s0 + 14, front - 8, front + 5.2), 14, { skip: true, y: o.y });
+  }
+
+  const parts = data.buildings
+    .filter((b) => !b.n && b.H >= 12 && Math.hypot(mean(b.p)[0] - NEST[0], mean(b.p)[1] - NEST[1]) < 30)
+    .map((b) => { const o = obb(b.p); return { b, size: o.L * o.W }; })
+    .sort((a, b) => b.size - a.size)
+    .map((e) => e.b);
+  if (parts.length) {
+    Object.assign(parts[0], { n: 'AMS Student Nest', lh: parts[0].H + 4 });
+    for (const b of parts) b.st = 'glass';
+    plan.nest = parts.map((b) => ({ b, y: baseOf(b) }));
   }
 
   const rose = data.areas.find((a) => a.n === 'Rose Garden');
@@ -286,7 +299,12 @@ const FLAGS = {
 export function addLandmarks({ data, group, paint }) {
   const M = (color, o = {}) => paint(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o }));
   const mats = {
-    darkConcrete: M('#77716b', { roughness: 0.92 }),
+    darkConcrete: M('#c2bdb2', { roughness: 0.92 }),
+    darkGlass: M('#2c3843', { roughness: 0.25, metalness: 0.3 }),
+    pv: M('#36404c', { roughness: 0.35, metalness: 0.4 }),
+    zinc: M('#79828a', { roughness: 0.5, metalness: 0.35 }),
+    glulam: M('#b98a55', { roughness: 0.8 }),
+    teal: M('#5f8d99', { roughness: 0.2, metalness: 0.3 }),
     concrete: M('#dcd8cf', { roughness: 0.9 }),
     stone: M('#cdc7bb'),
     metal: M('#b4bcc0', { roughness: 0.4, metalness: 0.55 }),
@@ -331,7 +349,11 @@ export function addLandmarks({ data, group, paint }) {
     for (let k = 0; k < 4; k++) {
       const ry = (k * Math.PI) / 2;
       const out = T(0, 0, 0, ry);
-      K.add(box(0.55, 22, 0.12), F.clone().multiply(out).multiply(T(0, 15, 2.31)));
+      K.add(box(0.55, 18, 0.12), F.clone().multiply(out).multiply(T(0, 13, 2.31)));
+      K.add(box(3.0, 4.0, 0.12), F.clone().multiply(out).multiply(T(0, 27.0, 2.31)));
+      for (let j = 0; j < 6; j++) D.add(box(3.0, 0.12, 0.3), F.clone().multiply(out).multiply(T(0, 25.35 + j * 0.66, 2.3, 0, -0.5)));
+      D.add(box(0.5, 29.6, 0.5), F.clone().multiply(out).multiply(T(2.2, 14.8, 2.2)));
+      D.add(box(4.9, 0.35, 0.3), F.clone().multiply(out).multiply(T(0, 24.8, 2.35)));
       const face = new THREE.Group();
       face.applyMatrix4(F.clone().multiply(out).multiply(T(0, 30.8, 2.56)));
       const disc = new THREE.Mesh(new THREE.CircleGeometry(1.05, 28), clockFace);
@@ -383,6 +405,91 @@ export function addLandmarks({ data, group, paint }) {
     mesh(new THREE.CylinderGeometry(r, r, len, 18, 1, true, 0, Math.PI), skylight, F.clone().multiply(T(0, 18, tc, 0, 0, Math.PI / 2)), { cast: false });
     for (let s = -len / 2; s <= len / 2 + 0.01; s += len / 8) {
       Me.add(new THREE.TorusGeometry(r, 0.09, 4, 18, Math.PI), F.clone().multiply(T(s, 18, tc, Math.PI / 2)));
+    }
+  }
+
+  if (plan.ikb) {
+    const { o, front } = plan.ikb, F = frameM(o), z = front + 3;
+    const St = merge(mats.stone), G = merge(mats.darkGlass);
+    const arch = (w, sill, spring, apex) => {
+      const sh = new THREE.Shape();
+      sh.moveTo(-w / 2, sill);
+      sh.lineTo(w / 2, sill);
+      sh.lineTo(w / 2, spring);
+      sh.quadraticCurveTo(w / 2, spring + (apex - spring) * 0.55, 0, apex);
+      sh.quadraticCurveTo(-w / 2, spring + (apex - spring) * 0.55, -w / 2, spring);
+      sh.closePath();
+      return sh;
+    };
+    const slab = (sh, d) => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 6 });
+    St.add(slab(arch(5.4, 7.0, 15.6, 20.0), 0.22), F.clone().multiply(T(0, 0, z)));
+    G.add(slab(arch(4.4, 7.5, 15.6, 19.2), 0.12), F.clone().multiply(T(0, 0, z + 0.2)));
+    for (const s of [-1.1, 0, 1.1]) St.add(box(0.16, 8.6, 0.14), F.clone().multiply(T(s, 11.6, z + 0.34)));
+    for (const y of [10.2, 13.0, 15.6]) St.add(box(4.4, 0.16, 0.14), F.clone().multiply(T(0, y, z + 0.34)));
+    St.add(new THREE.TorusGeometry(0.75, 0.09, 4, 16), F.clone().multiply(T(0, 17.0, z + 0.34)));
+    St.add(box(6.2, 0.35, 0.4), F.clone().multiply(T(0, 6.8, z + 0.15)));
+    St.add(slab(arch(4.2, 0, 3.0, 5.0), 0.5), F.clone().multiply(T(0, 0, z - 0.1)));
+    G.add(slab(arch(3.0, 0, 3.0, 4.3), 0.12), F.clone().multiply(T(0, 0, z + 0.42)));
+    for (const [sx, tz] of [[-5.5, z], [5.5, z], [-5.5, front - 8], [5.5, front - 8]]) {
+      St.add(new THREE.CylinderGeometry(0.6, 0.7, 4.2, 8), F.clone().multiply(T(sx, 26.6, tz)));
+      St.add(new THREE.ConeGeometry(0.72, 2.6, 8), F.clone().multiply(T(sx, 30.0, tz)));
+    }
+  }
+
+  for (const [ni, { b, y }] of (plan.nest || []).entries()) {
+    const p = b.p, n = p.length / 2, H = b.H;
+    let area = 0;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
+    const sgn = area > 0 ? 1 : -1;
+    const tris = (list) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    const o = obb(p);
+    if (Math.cos(o.a) <= 0) o.a += Math.PI;
+    const ins = (s, t) => inside(p, ...at(o, s, t));
+    const P = (s, yy, t) => { const [x, z] = at(o, s, t); return [x, yy, z]; };
+    const top = y + H, rise = 1.6, D = 4.2, step = 2.5;
+    const slope = [], glass = [];
+    for (let ts = o.W / 2 - 2; ni === 0 && ts - D > -o.W / 2 + 2; ts -= D + 0.4) {
+      const tn = ts - D;
+      const xs = [];
+      for (let s = -o.L / 2 + 2; s + step < o.L / 2 - 2; s += step) xs.push([s, [[s, tn - 1.2], [s + step, tn - 1.2], [s, ts + 1.2], [s + step, ts + 1.2]].every(([qs, qt]) => ins(qs, qt))]);
+      xs.forEach(([s, keep], k) => {
+        if (!keep) return;
+        const s1 = s + step;
+        slope.push(P(s, top, ts), P(s1, top, ts), P(s1, top + rise, tn), P(s, top, ts), P(s1, top + rise, tn), P(s, top + rise, tn));
+        glass.push(P(s, top, tn), P(s1, top + rise, tn), P(s1, top, tn), P(s, top, tn), P(s, top + rise, tn), P(s1, top + rise, tn));
+        if (!xs[k - 1]?.[1]) slope.push(P(s, top, ts), P(s, top + rise, tn), P(s, top, tn));
+        if (!xs[k + 1]?.[1]) slope.push(P(s1, top, ts), P(s1, top, tn), P(s1, top + rise, tn));
+      });
+    }
+    if (slope.length) {
+      merge(mats.pv).add(tris(slope));
+      merge(mats.teal).add(tris(glass));
+    }
+    const W = merge(mats.glulam), Z = merge(mats.zinc);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, len = Math.hypot(dx, dz);
+      if (len < 8) continue;
+      const ux = dx / len, uz = dz / len, nx = uz * sgn, nz = -ux * sgn;
+      const yaw = -Math.atan2(uz, ux);
+      if (nx < -0.75) {
+        const cnt = Math.floor(len / 6);
+        for (let k = 1; k < cnt; k++) {
+          const u = (k * len) / cnt;
+          for (const o of [-0.35, 0.35]) W.add(box(0.24, H, 0.5), T(ax + ux * (u + o) + nx * 0.7, y + H / 2, az + uz * (u + o) + nz * 0.7, yaw));
+        }
+        W.add(box(len, 0.6, 0.6), T(ax + ux * len / 2 + nx * 0.7, y + H - 0.3, az + uz * len / 2 + nz * 0.7, yaw));
+      } else if (nx > 0.6) {
+        const th = 0.9, L = 6, dd = new THREE.Vector3(nx * Math.cos(th), -Math.sin(th), nz * Math.cos(th));
+        const uu = new THREE.Vector3(ux, 0, uz), nn = new THREE.Vector3().crossVectors(dd, uu);
+        const m = new THREE.Matrix4().makeBasis(uu, nn, dd).setPosition(ax + ux * len / 2 + dd.x * L / 2, top + 0.4 + dd.y * L / 2, az + uz * len / 2 + dd.z * L / 2);
+        Z.add(box(len + 0.6, 0.3, L), m);
+      }
     }
   }
 
@@ -520,6 +627,42 @@ export function addLandmarks({ data, group, paint }) {
       for (let i = 0; i < 11; i++) cols[i % 4].add(new THREE.CylinderGeometry(0.5, 0.56, 1.5, 10), T(p.x, gy + 0.75 + i * 1.5, p.z));
       cols[1].add(box(4.2, 0.3, 0.6), T(p.x, gy + 15.6, p.z, 0.4));
       cols[2].add(new THREE.ConeGeometry(0.6, 1.2, 8), T(p.x, gy + 17, p.z));
+    }
+  }
+
+  const up = new THREE.Vector3(0, 1, 0), ra = new THREE.Vector3(), rb = new THREE.Vector3(), rx = new THREE.Vector3(), ry = new THREE.Vector3(), rz = new THREE.Vector3();
+  for (const r of data.roads) {
+    if (r.t !== 'steps') continue;
+    const trail = /Trail|Admiralty/i.test(r.n || '');
+    const S = merge(trail ? mats.wood : mats.stone), w = Math.min(Math.max(r.w, 1.4), 4);
+    const rails = [[], []];
+    let run = 0;
+    for (let i = 0; i + 3 < r.p.length; i += 2) {
+      const ax = r.p[i], az = r.p[i + 1], bx = r.p[i + 2], bz = r.p[i + 3], len = Math.hypot(bx - ax, bz - az);
+      if (len < 0.2) continue;
+      const ux = (bx - ax) / len, uz = (bz - az) / len, yaw = -Math.atan2(uz, ux), n = Math.max(1, Math.round(len / 0.5));
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = heightAt(x, z) + 0.12;
+        S.add(box(len / n + 0.02, 0.32, w), T(x, y - 0.16, z, yaw));
+        if (!trail || (run += len / n) < 2.4) continue;
+        run = 0;
+        rails.forEach((list, side) => {
+          const o = (side ? 1 : -1) * (w / 2 + 0.06), px = x - uz * o, pz = z + ux * o, py = heightAt(px, pz);
+          S.add(box(0.1, 1.05, 0.1), T(px, py + 0.52, pz));
+          list.push(new THREE.Vector3(px, py + 0.98, pz));
+        });
+      }
+    }
+    for (const list of rails) {
+      for (let k = 1; k < list.length; k++) {
+        ra.copy(list[k - 1]); rb.copy(list[k]);
+        const L = ra.distanceTo(rb);
+        if (L > 6) continue;
+        rx.subVectors(rb, ra).normalize();
+        rz.crossVectors(rx, up).normalize();
+        ry.crossVectors(rz, rx);
+        S.add(box(L, 0.07, 0.07), new THREE.Matrix4().makeBasis(rx, ry, rz).setPosition(ra.add(rb).multiplyScalar(0.5)));
+      }
     }
   }
 

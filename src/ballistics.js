@@ -1,22 +1,16 @@
 import * as THREE from 'three';
-import { rng, GROUND, WATER_LEVEL } from './world.js';
+import { GROUND, WATER_LEVEL } from './world.js';
 import { heightAt, normalAt } from './terrain.js';
+import { treeShape } from './trees.js';
 
 export const GRAVITY = 12;
 const STEP = 0.3;
 const TREE_CELL = 20;
 
 function treeShapes(trees) {
-  const r = rng(77);
   const grid = new Map();
   for (const t of trees) {
-    const v = Math.floor(r() * 3), k = r();
-    const size = t[2] * (0.85 + ((k * 7.31) % 1) * 0.35);
-    const sx = size * (0.95 + ((k * 3.7) % 1) * 0.1), sy = size * (0.85 + ((k * 5.3) % 1) * 0.35);
-    const tall = v === 2, g = heightAt(t[0], t[1]) + GROUND;
-    const shape = t[3] === 1
-      ? { x: t[0], z: t[1], cone: true, y0: g + 1.8 * sy, y1: g + (tall ? 14.5 : 12) * sy, r: (tall ? 1.9 : 2.9) * sx, trunk: 0.3 * sx }
-      : { x: t[0], z: t[1], cone: false, cy: g + (tall ? 6.8 : 4.8) * sy, rx: (tall ? 2.8 : 3.6) * sx, ry: (tall ? 3.2 : 2.4) * sy, trunk: 0.3 * sx };
+    const shape = treeShape(t, heightAt(t[0], t[1]) + GROUND);
     shape.top = shape.cone ? shape.y1 : shape.cy + shape.ry;
     const R = shape.cone ? shape.r : shape.rx;
     for (let ix = Math.floor((t[0] - R) / TREE_CELL); ix <= Math.floor((t[0] + R) / TREE_CELL); ix++) {

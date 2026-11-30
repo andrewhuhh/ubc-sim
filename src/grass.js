@@ -120,8 +120,10 @@ export function addGrass(data, group) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
   mat.customProgramCacheKey = () => 'paint-grass';
+  mat.depthWrite = false;
   const mesh = new THREE.Mesh(tuftGeometry(), mat);
   mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
   mesh.receiveShadow = true;
   group.add(mesh);
   return {
