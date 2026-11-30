@@ -346,7 +346,7 @@ addEventListener('keydown', (e) => {
       break;
     case 'Backquote': setOption('fps', !settings.fps); break;
     case 'KeyH': pressHop(); break;
-    case 'KeyG': world.crowd.greet(); break;
+    case 'KeyG': world.crowd.greet(); avatar.wave(); net.send('emote', 'wave'); break;
     case 'Escape': setMenu(true); break;
   }
 });
@@ -641,7 +641,7 @@ function step(dt) {
 
   checkHop();
   const mode = P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
-  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : hs);
+  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : hs, { vy: P.vel.y, vel: P.vel, hold: paintball.held?.hold, bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
 
   if (P.riding) {
     bike.pos.copy(P.pos);

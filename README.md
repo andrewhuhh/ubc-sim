@@ -26,7 +26,7 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - A procedural sky with drifting, sun-lit clouds whose cover follows the weather, shader stars, and cloud shadows that roll across campus.
 - The North Shore mountains, Howe Sound and a downtown skyline on the horizon, and an ocean with moving waves and sun glints.
 - A persistent student body: about 340 seeded characters, each with a name, look, major, year, home residence (or a bus commute) and a weekly class timetable in real campus buildings. Whoever's schedule puts them outdoors right now is where you'll find them: walking to class, lunch at the Nest or another food spot, the library, the gym, sitting on a lawn, chatting in small groups, or heading home at night. Campus is busiest between classes, nearly empty late at night and quieter in the rain, when people stay in and the rest walk under umbrellas.
-- Students follow the real path and road network (A* over a graph built from the map), keep to the right, wait at road crossings, step around each other and you, come and go through building doors, and turn their heads to look at you. Press G near someone to say hi and see their name, major, home and what they're doing right now. People you've met keep their name tag, and how they feel about you (including being hit with paint) is saved between sessions.
+- Students follow the real path and road network (A* over a graph built from the map), keep to the right, wait at road crossings, step around each other and you, come and go through building doors, and turn their heads to look at you. They come in a mix of hairstyles (short, long, bun, ponytail), T-shirts, hoodies and jackets, some with backpacks, and in the rain they hold their umbrellas by the handle. Their knees and elbows bend as they walk and run, and on lawns some sit with a knee up. Press G near someone to say hi and see their name, major, home and what they're doing right now. People you've met keep their name tag, and how they feel about you (including being hit with paint) is saved between sessions.
 - Street lamps that light warm pools at night.
 - Pitched shingle roofs on houses and small buildings, and rooftop units on larger flat roofs.
 - Shoreline foam and turquoise shallows along the coast, and wet, glossy paving with puddles in rain.
@@ -41,10 +41,11 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - Live Vancouver time and weather from Open-Meteo (it is usually raining), with menu overrides.
 - A fountain hop speedrun from Martha Piper Fountain to the MOA reflecting pool, with a saved best time.
 - Paintball mode (P, or Paintball mode in Settings) works in every view. In first person you see the marker in your hands with weapon bob and sway; in third person your character holds it, faces where you aim and fires from the hands along the crosshair. Holding right mouse snaps to first-person aim-down-sights zoom and letting go eases back to your view. Shots only bloom the crosshair slightly, with no camera kick. Paintballs arc under gravity and leave bright splats on buildings, ground, trees and people, with the oldest fading out. A 40-ball hopper reloads from pods, and a small HUD shows ammo, hits, score and health. Glowing ammo crates sit on paths and lawns near you; walk into one to refill your hopper and pods, and another turns up elsewhere a little later. Students who get hit flinch, wear the paint and run off, and some turn around and lob paintballs back at you.
-- Fun mode, character customisation, and controls that mirror Stanford Simulator.
+- Characters are small low-poly rigs (pelvis, spine, chest, neck, head, shoulders, elbows, hands, hips, knees and feet) drawn as one skinned mesh each, with blended idle, walk, run, jump, fall, landing, climbing, treading water, front crawl and riding animations. On a bike your hands stay on the handlebars and your feet on the pedals, which turn with the wheels while you pedal and stop level when you coast, and you lean into turns. In paintball mode both hands hold the marker. Press G to wave.
+- Fun mode, character customisation (build, hoodie, T-shirt or jacket, short, long, bun, curly or no hair, an optional backpack and colours), and controls that mirror Stanford Simulator.
 - A HUD that stays out of the way. F1 hides all of it, labels and name tags included, for clean screenshots. A small km/h speedometer shows next to the minimap while you ride, move fast or fall. The map (M) opens as a panel over the live game with search, pan, zoom and click to teleport, and M, Esc or a click outside closes it. **Labels** in Settings turns the floating names off or picks which kinds show: buildings, landmarks (fountains, art and monuments) and people (players and students you have met).
 - Settings open as a tabbed side panel (Controls, Display, World, Online) on the right, from Esc or the gear button, and the game keeps running behind it: you can still walk, sprint and jump while it is open, and the mouse is free to click it. Esc, the close button or a click on the world closes it and takes the mouse back. Floating building names are plain outlined text that fades out towards 150 m (280 m in the drone view), and landmark names fade out towards 80 m.
-- Real-time multiplayer with no server: other players appear with their own character, name tag and walking, sprinting, biking and swimming animations. See [Multiplayer](#multiplayer).
+- Real-time multiplayer with no server: other players appear with their own character, name tag and the same animations, including pedalling and leaning on their bikes and waving when they press G. See [Multiplayer](#multiplayer).
 
 The other online pieces of the original (sign-in, notes, tag) need a backend and are not included.
 
@@ -61,7 +62,7 @@ Players connect directly to each other over WebRTC using [Trystero](https://gith
 - Hold Tab for the player list: everyone in your room with their top colour, you marked, how far away each player is (or that they are away), and the room and connection type.
 - If the Trystero script cannot load, the game falls back to a BroadcastChannel transport that connects tabs in the same browser. Add `?net=local` to force it, which is handy for testing with two tabs.
 
-`src/net.js` exports `createNet(opts)`, which returns `{ selfId, peers, send, on, update }`. `peers` maps a player id to `{ name, look, state }`, where `state` is the interpolated `{ x, y, z, heading, mode, speed }`. `send(type, data, to?)` sends a game event to everyone, or to one player id, and `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. The chat uses a `chat` event whose data is the message text. `join`, `leave`, `profile` and `status` are local events from the network layer and cannot be sent. `main.js` creates the connection as `net`.
+`src/net.js` exports `createNet(opts)`, which returns `{ selfId, peers, send, on, update }`. `peers` maps a player id to `{ name, look, state }`, where `state` is the interpolated `{ x, y, z, heading, mode, speed }`. `send(type, data, to?)` sends a game event to everyone, or to one player id, and `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. The chat uses a `chat` event whose data is the message text, and pressing G sends an `emote` event with `'wave'` so other players see you wave (older builds ignore it). `join`, `leave`, `profile` and `status` are local events from the network layer and cannot be sent. `main.js` creates the connection as `net`.
 
 ## Controls
 
@@ -76,7 +77,7 @@ Players connect directly to each other over WebRTC using [Trystero](https://gith
 | Next view (close, wide, drone, first person; first person only indoors) / swap shoulder | F / Q |
 | Map / minimap north-up | M / Y |
 | Fountain hop | H (hold to give up) |
-| Say hi to a student | G |
+| Wave / say hi to a student | G |
 | Chat | T or Enter (Enter sends, Esc cancels) |
 | Paintball mode | P |
 | Fire / aim down sights / reload | Left mouse / right mouse / R (in paintball mode) |
