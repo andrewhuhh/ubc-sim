@@ -398,11 +398,11 @@ function impostorAtlas(renderer, models) {
   const mesh = new THREE.Mesh(models[0], mat);
   scene.add(mesh);
   const prevTarget = renderer.getRenderTarget(), prevClear = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha();
-  const prevScissor = renderer.getScissorTest(), prevShadow = renderer.shadowMap.autoUpdate;
+  const prevShadow = renderer.shadowMap.autoUpdate;
   renderer.shadowMap.autoUpdate = false;
   renderer.setRenderTarget(rt);
   renderer.setClearColor(0x000000, 0);
-  renderer.setScissorTest(true);
+  rt.scissorTest = true;
   const dims = [];
   models.forEach((geo, i) => {
     const S = SPECIES[i], W = S.R * 2.3, H = S.H * 1.05;
@@ -417,7 +417,7 @@ function impostorAtlas(renderer, models) {
     renderer.clear();
     renderer.render(scene, cam);
   });
-  renderer.setScissorTest(prevScissor);
+  rt.scissorTest = false;
   renderer.setRenderTarget(prevTarget);
   renderer.setClearColor(prevClear, prevAlpha);
   renderer.shadowMap.autoUpdate = prevShadow;

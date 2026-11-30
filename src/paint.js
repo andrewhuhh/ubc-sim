@@ -74,7 +74,14 @@ export const PAINT = {
   uTexOn: { value: 0 },
   uCobbleTex: { value: null },
   uCobbleTile: { value: new THREE.Vector2(1, 1) },
-  uPlaza: { value: new THREE.Color('#d4cec3') },
+  uGroundTex: { value: null },
+  uWearTex: { value: null },
+  uSurf: { value: 0.8 },
+  uSurfCol: { value: ['#5c6065', '#a2a2a0', '#dbd3c5', '#c2b9a8', '#a99a80', '#ab987e', '#d4cec3', '#b6654e'].map((c) => new THREE.Color(c)) },
+  uLampTex: { value: null },
+  uLampBox: { value: new THREE.Vector4() },
+  uLampY: { value: new THREE.Vector2() },
+  uLampColor: { value: new THREE.Color(0, 0, 0) },
 };
 
 const VERT_DECL = 'varying vec3 vPaintPos;\nuniform float uTime;\n';
@@ -117,11 +124,18 @@ const FRAG_DECL = [
   '#ifdef PAINT_GROUND',
   'uniform sampler2D uCobbleTex;',
   'uniform vec2 uCobbleTile;',
-  'uniform vec3 uPlaza;',
+  'uniform sampler2D uGroundTex, uWearTex;',
+  'uniform float uSurf;',
+  'uniform vec3 uSurfCol[ 8 ];',
+  'float paintIs( vec3 c, int i ) { vec3 d = c - uSurfCol[ i ]; return step( dot( d, d ), 0.0016 ); }',
   '#endif',
   'uniform vec4 uBand;',
   'uniform float uRim;',
   'uniform float uTexOn;',
+  'uniform sampler2D uLampTex;',
+  'uniform vec4 uLampBox;',
+  'uniform vec2 uLampY;',
+  'uniform vec3 uLampColor;',
   'varying vec3 vPaintPos;',
   'float paintDab = 0.0;',
   'float paintCloud = 1.0;',
@@ -151,7 +165,21 @@ const FRAG_DECL = [
 
 const FRAG_PREP = [
   '#ifdef PAINT_GROUND',
-  'float paintPlaza = step( length( diffuseColor.rgb - uPlaza ), 0.02 ) * uTexOn;',
+  'float paintPlaza = paintIs( diffuseColor.rgb, 6 ) * uTexOn;',
+  'float paintSurfV = 0.0, paintH = 0.0, paintPuddle = 0.0;',
+  '{',
+  '  vec3 dc = diffuseColor.rgb;',
+  '  vec2 uvd = vPaintPos.xz * 0.33333, uvw = vPaintPos.xz * 0.041667, dx = dFdx( uvd ), dy = dFdy( uvd );',
+  '  float asph = paintIs( dc, 0 ) + paintIs( dc, 1 ) * 0.8, conc = paintIs( dc, 2 ) + paintIs( dc, 3 ), grav = paintIs( dc, 4 ) + paintIs( dc, 5 ), pav = paintIs( dc, 6 ) * ( 1.0 - uTexOn ), trk = paintIs( dc, 7 );',
+  '  if ( asph + conc + grav + pav + trk > 0.0 ) {',
+  '    vec4 gd = textureGrad( uGroundTex, uvd, dx, dy ), gw = textureGrad( uWearTex, uvw, dx * 0.125, dy * 0.125 );',
+  '    paintSurfV = asph * ( gd.r - 0.5 + ( gw.r - 0.5 ) * 1.3 ) + conc * ( gd.g - 0.55 + ( gw.g - 0.5 ) * 0.9 ) + grav * ( gd.b - 0.45 + ( gw.b - 0.5 ) * 0.8 )',
+  '      + pav * ( gd.a - 0.55 ) + trk * ( gd.r - 0.5 ) * 0.4 + ( asph + conc + grav ) * ( gw.a - 0.5 ) * 0.08;',
+  '    paintSurfV *= uSurf;',
+  '    diffuseColor.rgb *= 1.0 + paintSurfV * 0.9;',
+  '    paintH = paintSurfV * 0.006 * ( 1.0 - smoothstep( 12.0, 40.0, length( vViewPosition ) ) );',
+  '  }',
+  '}',
   '#endif',
   '{',
   '  vec4 bn = brushAt( vPaintPos );',
@@ -173,7 +201,8 @@ const FRAG_PREP = [
   '  g = mix( g, g * vec3( 0.8, 0.94, 0.88 ), smoothstep( 0.45, 0.28, n2 ) * 0.55 );',
   '  diffuseColor.rgb = mix( diffuseColor.rgb, g, green );',
   '  float paved = ( 1.0 - green ) * uWet;',
-  '  float puddle = smoothstep( 0.58, 0.68, n2 + n3 * 0.15 ) * paved;',
+  '  float puddle = smoothstep( 0.58, 0.68, n2 + n3 * 0.15 - paintSurfV * 0.25 ) * paved;',
+  '  paintPuddle = puddle;',
   '  diffuseColor.rgb *= 1.0 - 0.32 * paved - 0.25 * puddle;',
   '  roughnessFactor = mix( roughnessFactor, 0.35, paved );',
   '  roughnessFactor = mix( roughnessFactor, 0.06, puddle );',
@@ -182,11 +211,12 @@ const FRAG_PREP = [
   '}',
   'if ( uTexOn > 0.5 ) {',
   '  vec4 cb = texture2D( uCobbleTex, vPaintPos.xz / uCobbleTile );',
-  '  float hh = cb.a * 0.05 * paintPlaza;',
+  '  paintH += cb.a * 0.05 * paintPlaza;',
   '  diffuseColor.rgb = mix( diffuseColor.rgb, pow( cb.rgb, vec3( 2.2 ) ) * 1.5 * ( 1.0 - 0.3 * uWet ), paintPlaza );',
   '  roughnessFactor = mix( roughnessFactor, mix( 0.8, 0.3, uWet ), paintPlaza );',
-  '  normal = lookBump( -vViewPosition, normal, vec2( dFdx( hh ), dFdy( hh ) ) );',
   '}',
+  'paintH *= 1.0 - paintPuddle;',
+  'normal = lookBump( -vViewPosition, normal, vec2( dFdx( paintH ), dFdy( paintH ) ) );',
   '#endif',
   '{',
   '  float rim = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );',
@@ -204,6 +234,18 @@ const FADE = [
   '  float tf = 1.0 - smoothstep( 1.0 - 1.4 / length( ab ), 1.0 - 0.6 / length( ab ), t );',
   '  if ( t > 0.0 && tf > 0.0 ) { float r = mix( 5.5, 1.8, t ); a = min( a, mix( 1.0, smoothstep( r * 0.55, r, distance( vPaintPos, cameraPosition + ab * t ) ), tf ) ); }',
   '  if ( a < 0.999 && a < bayer4( gl_FragCoord.xy ) ) discard;',
+  '}',
+].join('\n');
+
+const LAMP_LIGHT = [
+  '#include <lights_fragment_end>',
+  'reflectedLight.indirectDiffuse *= uShadeTint;',
+  'if ( uLampColor.r > 0.0 ) {',
+  '  vec4 lt = texture2D( uLampTex, ( vPaintPos.xz - uLampBox.xy ) * uLampBox.zw );',
+  '  vec3 wn = inverseTransformDirection( normal, viewMatrix );',
+  '  vec3 lamp = uLampColor * lt.r * saturate( wn.y * 0.6 + dot( wn.xz, lt.gb * 2.0 - 1.0 ) * 0.7 + 0.35 ) * smoothstep( 4.0, -1.0, vPaintPos.y - uLampY.x - lt.a * uLampY.y );',
+  '  reflectedLight.directDiffuse += lamp * BRDF_Lambert( material.diffuseColor );',
+  '  reflectedLight.directSpecular += lamp * material.specularColor * pow2( 1.0 - material.roughness ) * 0.6;',
   '}',
 ].join('\n');
 
@@ -231,7 +273,7 @@ export function paintMaterial(material, { fade = false, sway = false, ground = f
       .replace('#include <lights_physical_pars_fragment>', physPars)
       .replace('#include <lights_physical_fragment>', FRAG_PREP)
       .replace('#include <lights_fragment_begin>', lightsBegin)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= uShadeTint;');
+      .replace('#include <lights_fragment_end>', LAMP_LIGHT);
     if (fade) frag = frag.replace('#include <clipping_planes_fragment>', FADE);
     shader.fragmentShader = frag;
   };

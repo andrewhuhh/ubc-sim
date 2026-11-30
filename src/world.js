@@ -13,6 +13,7 @@ import { planSupports } from './supports.js';
 import { addStorefronts } from './storefronts.js';
 import { updateWind } from './wind.js';
 import { rng } from './buildkit.js';
+import { pointInRing } from './physics.js';
 
 export { rng };
 import { polyPath } from './map.js';
@@ -47,6 +48,7 @@ export const ROAD_STYLE = {
 
 const LAND_COLOR = '#9cae80';
 const CLIFF_COLOR = '#b8a47d';
+const TRAIL_COLOR = '#a99a80';
 const COVER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt'];
 const STILL = ['water', 'pool'];
 const COVER_SCALE = 0.75;
@@ -302,7 +304,16 @@ export function buildWorld(data, renderer) {
   const DW = terrain.drape(W);
   for (const a of data.areas) if (!COVER.includes(a.t)) fillPolygon(STILL.includes(a.t) ? DW : D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
   const roadColors = Object.fromEntries(Object.entries(ROAD_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
-  for (const road of data.roads) ribbon(D, road.p, road.w, ROAD_STYLE[road.t].y, roadColors[road.t]);
+  const woods = data.areas.filter((a) => a.t === 'wood' || a.t === 'scrub').map((a) => {
+    const xs = a.p.filter((_, i) => i % 2 === 0), zs = a.p.filter((_, i) => i % 2 === 1);
+    return [a.p, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+  });
+  const trail = new THREE.Color(TRAIL_COLOR);
+  for (const road of data.roads) {
+    const m = (road.p.length >> 2) << 1, x = road.p[m], z = road.p[m + 1];
+    const wild = road.t === 'path' && (road.w <= 2 || woods.some(([r, x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInRing(r, x, z)));
+    ribbon(D, road.p, road.w, ROAD_STYLE[road.t].y, wild ? trail : roadColors[road.t]);
+  }
   const ground = new THREE.Mesh(G.geometry(), shoreGround(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }), 'paint-ground-shore'));
   ground.receiveShadow = true;
   group.add(ground);

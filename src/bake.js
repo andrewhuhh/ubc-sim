@@ -131,7 +131,56 @@ void main() {
 }
 `;
 
-function bake(renderer, body, w, h, tile) {
+// Paving set on one 3 m tile, one material per channel: asphalt aggregate (r), broom-finished concrete
+// slabs with 1.5 m expansion joints (g), packed gravel (b) and running-bond pavers (a).
+const GROUND = `
+float vor( vec2 p, float per, out vec2 id ) {
+  vec2 i = floor( p ), f = fract( p );
+  float d1 = 9., d2 = 9.;
+  for ( int y = -1; y <= 1; y++ ) for ( int x = -1; x <= 1; x++ ) {
+    vec2 o = vec2( x, y ), c = mod( i + o, per );
+    vec2 r = o + vec2( hash( c ), hash( c + 17.3 ) ) * .8 + .1 - f;
+    float d = dot( r, r );
+    if ( d < d1 ) { d2 = d1; d1 = d; id = c; } else if ( d < d2 ) d2 = d;
+  }
+  return sqrt( d2 ) - sqrt( d1 );
+}
+void main() {
+  vec2 uv = vUv, p = uv * uTile;
+  float asph = .5 + .2 * ( grain( uv, 22. ) - .5 ) + .3 * smoothstep( .74, .9, nz( uv, 55. ) ) - .22 * smoothstep( .72, .9, nz( uv, vec2( 71. ), vec2( 5. ) ) );
+  vec2 j = abs( fract( p / 1.5 + .5 ) - .5 ) * 1.5;
+  float joint = 1. - smoothstep( .004, .014, min( j.x, j.y ) );
+  vec2 slab = mod( floor( p / 1.5 + .5 ), 2. );
+  float conc = .55 + .12 * ( grain( uv, 9. ) - .5 ) + .07 * ( nz( uv, vec2( 1.5, 60. ), vec2( 0. ) ) - .5 ) + .08 * ( hash( slab + 2. ) - .5 ) + .05 * ( nz( uv, 40. ) - .5 ) - .45 * joint;
+  vec2 gid;
+  float edge = vor( p * 30., 90., gid );
+  float grav = .45 + .32 * ( hash( gid + 5. ) - .5 ) + .12 * ( grain( uv, 7. ) - .5 ) - .3 * ( 1. - smoothstep( .05, .3, edge ) );
+  float row = floor( p.y / .5 );
+  vec2 pc = vec2( p.x / .5 + .5 * mod( row, 2. ), p.y / .5 );
+  vec2 pj = abs( fract( pc ) - .5 ) * .5;
+  float pav = .55 + .1 * ( hash( mod( floor( pc ), vec2( 6. ) ) + 9. ) - .5 ) + .06 * ( grain( uv, 15. ) - .5 ) - .4 * ( 1. - smoothstep( .004, .012, min( pj.x, pj.y ) ) );
+  gl_FragColor = clamp( vec4( asph, conc, grav, pav ), 0., 1. );
+}
+`;
+
+// Large-scale wear on one 24 m tile: sealed tar seams, hairline cracks and polished wheel paths on
+// asphalt (r), concrete stains (g), gravel and dirt patchiness (b), broad tonal drift (a).
+const WEAR = `
+void main() {
+  vec2 uv = vUv;
+  float w1 = nz( uv, .08 ) + .35 * nz( uv, vec2( .4 ), vec2( 3. ) ) + .1 * nz( uv, vec2( 1.6 ), vec2( 9. ) );
+  float seam = 1. - smoothstep( .004, .012, abs( w1 - .72 ) );
+  float w2 = nz( uv, vec2( .25 ), vec2( 13. ) ) + .4 * nz( uv, vec2( 1.1 ), vec2( 21. ) ) + .15 * nz( uv, vec2( 4. ), vec2( 2. ) );
+  float crack = ( 1. - smoothstep( .002, .007, abs( w2 - .8 ) ) ) * smoothstep( .45, .6, nz( uv, vec2( .3 ), vec2( 6. ) ) );
+  float wear = smoothstep( .55, .8, nz( uv, vec2( .12, .5 ), vec2( 4. ) ) );
+  float asph = .5 - .4 * seam - .25 * crack + .1 * wear;
+  float stain = .5 - .14 * smoothstep( .6, .85, nz( uv, .3 ) + .3 * nz( uv, vec2( 1.3 ), vec2( 8. ) ) ) + .06 * ( nz( uv, .1 ) - .5 );
+  float pat = .5 + .25 * ( grain( uv, .35 ) - .5 );
+  gl_FragColor = clamp( vec4( asph, stain, pat, nz( uv, vec2( .09 ), vec2( 31. ) ) ), 0., 1. );
+}
+`;
+
+function bake(renderer, body, w, h, tile, aniso = 8) {
   const rt = new THREE.WebGLRenderTarget(w, h, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, depthBuffer: false });
   const mat = new THREE.ShaderMaterial({
     uniforms: { uTile: { value: tile } },
@@ -152,15 +201,15 @@ function bake(renderer, body, w, h, tile) {
   renderer.toneMapping = tone;
   mat.dispose();
   quad.geometry.dispose();
-  rt.texture.anisotropy = 8;
+  rt.texture.anisotropy = aniso;
   return rt.texture;
 }
 
 export function bakeTextures(renderer) {
   const out = {};
-  for (const [key, body, w, h, tile] of [['brick', BRICK, 512, 256, [2.52, 1.348]], ['cobble', COBBLE, 512, 512, [2.76, 3.24]], ['curtain', CURTAIN, 512, 512, [5.04, 4.2]], ['paper', PAPER, 256, 256, [1, 1]]]) {
+  for (const [key, body, w, h, tile] of [['brick', BRICK, 512, 256, [2.52, 1.348]], ['cobble', COBBLE, 512, 512, [2.76, 3.24]], ['curtain', CURTAIN, 512, 512, [5.04, 4.2]], ['paper', PAPER, 256, 256, [1, 1]], ['ground', GROUND, 512, 512, [3, 3]], ['wear', WEAR, 512, 512, [24, 24]]]) {
     const size = new THREE.Vector2(...tile);
-    out[key] = { tex: bake(renderer, body, w, h, size), tile: size };
+    out[key] = { tex: bake(renderer, body, w, h, size, key === 'ground' || key === 'wear' ? 2 : 8), tile: size };
   }
   return out;
 }
