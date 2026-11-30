@@ -523,7 +523,7 @@ export class Traverse {
       if (f > Math.PI) f -= TURN;
       this.flip = Math.abs(f) < 0.02 ? 0 : f * Math.exp(-14 * dt);
     }
-    const want = this.kind && !this.scored ? 1 : 0;
+    const want = this.kind && !this.scored ? Math.min(1, (this.goal - this.flip) / 0.8) : 0;
     this.tuck += (want - this.tuck) * (1 - Math.exp(-14 * dt));
     if (this.tuck < 0.002) this.tuck = 0;
   }
