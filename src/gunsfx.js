@@ -1,4 +1,4 @@
-const ok = (s) => s?.ctx && s.ctx.state === 'running' && s.white && s.master;
+const ok = (s) => s?.ctx && s.ctx.state === 'running' && s.white && s.sfx && (s.live ? s.live() : true);
 
 export class GunSfx {
   constructor(sound) {
@@ -129,7 +129,7 @@ export class GunSfx {
       const o = s.ctx.createOscillator(), g = s.ctx.createGain();
       o.type = 'sine';
       g.gain.value = 0;
-      o.connect(g).connect(s.master);
+      o.connect(g).connect(s.sfx);
       o.start(t);
       this.whine = { o, g, ctx: s.ctx };
     }

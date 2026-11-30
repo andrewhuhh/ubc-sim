@@ -32,11 +32,12 @@ const store = {
   },
 };
 
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', music: 40, sfx: 100, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 const sound = new Soundscape();
 sound.enabled = settings.sound;
+sound.setVolumes(settings.music / 100, settings.sfx / 100);
 addEventListener('keydown', () => sound.start());
 addEventListener('pointerdown', () => sound.start());
 const playBtn = $('play');
@@ -222,23 +223,8 @@ function toast(text, ms = 2600) {
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
-let audio;
 function chime(notes) {
-  try {
-    audio ??= new AudioContext();
-    const t0 = audio.currentTime;
-    notes.forEach((f, i) => {
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.type = 'triangle';
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t0 + i * 0.09);
-      g.gain.exponentialRampToValueAtTime(0.18, t0 + i * 0.09 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.09 + 0.4);
-      o.connect(g).connect(audio.destination);
-      o.start(t0 + i * 0.09);
-      o.stop(t0 + i * 0.09 + 0.45);
-    });
-  } catch {}
+  sound.chime(notes);
 }
 
 const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play' && !menuOpen) lockPointer(); } });
@@ -720,6 +706,16 @@ function updateLabels(now) {
 }
 
 let lastLocate = 0;
+let musicZone = 'campus';
+function zoneAt(x, z, name) {
+  if (interiors.inside) return 'interior';
+  const c = surface.at(x, z);
+  if (P.swimming || c.kind === 'sand' || (c.kind === 'water' && !c.t)) return 'beach';
+  if (c.kind === 'dirt' || /Pacific Spirit|Forest|Woods/.test(name || '')) return 'forest';
+  if (c.t === 'plaza' || /Nest|Student Union/.test(physics.nearestNamed(x, z, 40)?.name || '')) return 'plaza';
+  return 'campus';
+}
+
 function updateLocation(now) {
   if (now - lastLocate < 300) return;
   lastLocate = now;
@@ -754,6 +750,7 @@ function updateLocation(now) {
     }
     if (road) { name = road.n; sub = 'Street'; }
   }
+  musicZone = zoneAt(x, z, name);
   $('location-name').textContent = name || 'UBC Point Grey';
   $('location-sub').textContent = name ? sub : 'Campus';
 }
@@ -843,6 +840,7 @@ function setOption(key, value) {
   if (key === 'fps') $('fps').hidden = !value;
   if (key === 'paint') PAINT.uBrush.value = value ? 1 : 0;
   if (key === 'sound') sound.setEnabled(value);
+  if (key === 'music' || key === 'sfx') sound.setVolumes(settings.music / 100, settings.sfx / 100);
   if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   if (key === 'multiplayer') mp.setEnabled(value);
   if (key === 'chat') mp.setChat(value);
@@ -863,6 +861,10 @@ function syncMenu() {
   $('opt-fov-val').textContent = settings.fov + '°';
   $('opt-chat').checked = settings.chat;
   $('opt-aim').value = settings.aim;
+  $('opt-music').value = settings.music;
+  $('opt-music-val').textContent = settings.music + '%';
+  $('opt-sfx').value = settings.sfx;
+  $('opt-sfx-val').textContent = settings.sfx + '%';
 }
 $('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
 $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
@@ -875,6 +877,8 @@ $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', 
 $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.value)));
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
 $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
+$('opt-music').addEventListener('input', (e) => setOption('music', Number(e.target.value)));
+$('opt-sfx').addEventListener('input', (e) => setOption('sfx', Number(e.target.value)));
 $('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
 $('opt-reroll').addEventListener('click', () => updateLook({ name: randomName() }));
 $('btn-resume').addEventListener('click', () => setMenu(false));
@@ -941,9 +945,9 @@ function frame(now) {
   sound.update(dt, {
     weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y - heightAt(P.pos.x, P.pos.z),
     walking: state === 'play' && (P.grounded || P.air < 0.12) && !P.riding && !P.swimming && speed > 0.6, speed,
-    surface: P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0,
-    soft: !physics.buildingAt(P.pos.x, P.pos.z), clockDist: Math.hypot(P.pos.x - CLOCK[0], P.pos.z - CLOCK[1]),
-    fountainDist: Math.hypot(P.pos.x - spawnAt.x, P.pos.z - spawnAt.z),
+    surface: P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0, gait: avatar.phase,
+    pedal: state === 'play' && P.riding && (keys.has('KeyW') || keys.has('ArrowUp')), rush: P.riding ? Math.abs(bike.speed) : P.grounded ? 0 : Math.hypot(P.vel.x, P.vel.y, P.vel.z),
+    listener: camera, pos: P.pos, clock: CLOCK, fountain: HOP[0], zone: musicZone, tension: paintball.active,
   });
   const wetTarget = weatherKind() === 'rain' ? 1 : weatherKind() === 'snow' ? 0.4 : 0;
   PAINT.uWet.value = wetReady ? PAINT.uWet.value + (wetTarget - PAINT.uWet.value) * Math.min(1, dt * 0.25) : wetTarget;

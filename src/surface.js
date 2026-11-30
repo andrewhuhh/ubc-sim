@@ -28,13 +28,13 @@ export class Surface {
         minz = Math.min(minz, a.p[i + 1]); maxz = Math.max(maxz, a.p[i + 1]);
       }
       const rank = AREA_STYLE[a.t]?.y ?? 0;
-      this.add({ rings: [a.p, ...(a.h || [])], minx, minz, maxx, maxz, rank, y: COVER.has(a.t) ? 0 : rank, kind: KIND[a.t] || 'grass', s: 0 });
+      this.add({ rings: [a.p, ...(a.h || [])], minx, minz, maxx, maxz, rank, y: COVER.has(a.t) ? 0 : rank, kind: KIND[a.t] || 'grass', t: a.t, s: 0 });
     }
     for (const r of data.roads) {
       const hw = r.w / 2, y = ROAD_STYLE[r.t]?.y ?? 0.1;
       for (let i = 0; i + 3 < r.p.length; i += 2) {
         const ax = r.p[i], az = r.p[i + 1], bx = r.p[i + 2], bz = r.p[i + 3];
-        this.add({ ax, az, bx, bz, hw, minx: Math.min(ax, bx) - hw, minz: Math.min(az, bz) - hw, maxx: Math.max(ax, bx) + hw, maxz: Math.max(az, bz) + hw, rank: y, y, kind: 'pave', s: 0 });
+        this.add({ ax, az, bx, bz, hw, minx: Math.min(ax, bx) - hw, minz: Math.min(az, bz) - hw, maxx: Math.max(ax, bx) + hw, maxz: Math.max(az, bz) + hw, rank: y, y, kind: 'pave', t: r.t, s: 0 });
       }
     }
   }
@@ -67,6 +67,7 @@ export class Surface {
     }
     const h = heightAt(x, z);
     out.top = h;
+    out.t = best && h >= WATER_LEVEL - 0.05 ? best.t : null;
     if (h < WATER_LEVEL - 0.05) {
       out.kind = 'water';
       out.y = 0;
