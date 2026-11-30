@@ -25,6 +25,7 @@ import { TimeTrials } from './timetrials.js';
 import { TOUCH, QUALITY, pixelRatio } from './quality.js';
 import { TouchControls } from './touch.js';
 import { Traverse } from './traverse.js';
+import { SHOP_LABELS } from './storefronts.js';
 import { setProgress, fetchJSON, takeResume, guardContext } from './loading.js';
 import { Seats } from './furniture.js';
 
@@ -106,6 +107,12 @@ const addPlace = (p) => {
 for (const l of world.labels) addPlace({ name: l.name, x: l.x, z: l.z, kind: 'building', size: l.size });
 for (const p of data.pois) addPlace({ name: p.n, x: p.x, z: p.z, kind: p.t });
 for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); addPlace({ name: a.n, x, z, kind: a.t }); }
+const shopCount = new Map();
+for (const f of world.storefronts.fronts) shopCount.set(f.shop.n, (shopCount.get(f.shop.n) || 0) + 1);
+for (const f of world.storefronts.fronts) {
+  const where = shopCount.get(f.shop.n) > 1 ? f.b.n || physics.nearestNamed(f.x, f.z, 80)?.name : null;
+  addPlace({ name: f.shop.n + (where ? ' (' + where + ')' : ''), x: f.x + f.nx * 2.5, z: f.z + f.nz * 2.5, kind: 'shop', cat: f.shop.t });
+}
 places.sort((a, b) => a.name.localeCompare(b.name));
 $('places').innerHTML = places.map((p) => '<option value="' + p.name.replace(/"/g, '&quot;') + '"></option>').join('');
 const findPlace = (name) => places.find((p) => p.name === name);
@@ -815,6 +822,10 @@ function updateLocation(now) {
     sub = 'Rooftop';
   }
   if (!name && P.swimming) { name = 'Salish Sea'; sub = 'Swimming'; }
+  if (!name) {
+    const shop = world.storefronts.near(x, z, 7);
+    if (shop) { name = shop.shop.n; sub = 'Nearby · ' + SHOP_LABELS[shop.shop.t]; }
+  }
   if (!name) {
     const nb = physics.nearestNamed(x, z, 22);
     if (nb) { name = nb.name; sub = 'Nearby'; }

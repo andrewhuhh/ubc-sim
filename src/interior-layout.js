@@ -261,12 +261,57 @@ export class Plan {
     });
     const y0 = this.ys[0] - 2;
     for (const e of this.edges) {
-      for (const [u0, u1] of this.pieces(e)) this.boxes.push(this.edgeBox(e, u0, u1, 0, 0.36, y0, this.H));
+      for (const [u0, u1] of this.pieces(e)) this.boxes.push({ ...this.edgeBox(e, u0, u1, 0, 0.36, y0, this.H), edge: e });
       for (const [u0, u1, f] of e.gaps) {
         this.boxes.push(this.edgeBox(e, u0, u1, 0, 0.36, this.ys[f] + DOOR_H, this.H));
         if (this.ys[f] > this.ys[0] + 0.01) this.boxes.push(this.edgeBox(e, u0, u1, 0, 0.36, y0, this.ys[f]));
       }
     }
+  }
+
+  windowsOn(e, f) {
+    e.wins ||= [];
+    if (e.wins[f]) return e.wins[f];
+    const y0 = this.ys[f], top = f + 1 >= this.levels ? this.H : this.ys[f + 1];
+    const gaps = e.gaps.filter((g) => g[2] === f), out = [];
+    const n = this.spec && f < this.entry ? 0 : Math.floor((e.len - 0.6) / 2.6);
+    for (let k = 0; k < n; k++) {
+      const u = (e.len - n * 2.6) / 2 + 1.3 + k * 2.6;
+      if (gaps.some(([g0, g1]) => u > g0 - 1 && u < g1 + 1)) continue;
+      out.push({ u0: u - 0.75, u1: u + 0.75, ya: y0 + 0.95, yb: Math.min(top - 0.6, y0 + 2.6) });
+    }
+    return (e.wins[f] = out);
+  }
+
+  windowAt(e, s, t, y) {
+    const u = (s - e.a[0]) * e.ux + (t - e.a[1]) * e.uy;
+    return this.windowsOn(e, this.floorAt(y)).some((w) => u > w.u0 && u < w.u1 && y > w.ya && y < w.yb);
+  }
+
+  wallFace(G, e, u0, u1, ya, yb, wins, col) {
+    const P = (u, y, o) => [e.a[0] + e.ux * u + e.nx * o, y, e.a[1] + e.uy * u + e.ny * o];
+    const face = (a, b, y0, y1) => {
+      if (b - a < 0.005 || y1 - y0 < 0.005) return;
+      G.quad(P(a, y0, 0.3), P(b, y0, 0.3), P(b, y1, 0.3), P(a, y1, 0.3), [e.nx, 0, e.ny], col);
+      G.quad(P(a, y0, 0.04), P(b, y0, 0.04), P(b, y1, 0.04), P(a, y1, 0.04), [-e.nx, 0, -e.ny], col);
+    };
+    let u = u0;
+    for (const w of wins) {
+      if (w.u1 <= u0 || w.u0 >= u1) continue;
+      face(u, w.u0, ya, yb);
+      face(w.u0, w.u1, ya, Math.max(ya, w.ya));
+      face(w.u0, w.u1, Math.min(yb, w.yb), yb);
+      u = w.u1;
+    }
+    face(u, u1, ya, yb);
+  }
+
+  reveal(G, e, u0, u1, ya, yb, col, sill) {
+    const P = (u, o, y) => [e.a[0] + e.ux * u + e.nx * o, y, e.a[1] + e.uy * u + e.ny * o];
+    G.quad(P(u0, 0.04, ya), P(u0, 0.3, ya), P(u0, 0.3, yb), P(u0, 0.04, yb), [e.ux, 0, e.uy], col);
+    G.quad(P(u1, 0.04, ya), P(u1, 0.3, ya), P(u1, 0.3, yb), P(u1, 0.04, yb), [-e.ux, 0, -e.uy], col);
+    G.quad(P(u0, 0.04, yb), P(u1, 0.04, yb), P(u1, 0.3, yb), P(u0, 0.3, yb), [0, -1, 0], col);
+    if (sill) G.quad(P(u0, 0.04, ya), P(u1, 0.04, ya), P(u1, 0.3, ya), P(u0, 0.3, ya), [0, 1, 0], col);
   }
 
   pieces(e, gaps = e.gaps) {
@@ -512,16 +557,17 @@ export class Plan {
       }
     }
     const wallC = C(th.wall);
-    const below = this.spec && f < this.entry;
     for (const e of this.edges) {
       const gaps = e.gaps.filter((g) => g[2] === f);
-      for (const [u0, u1] of this.pieces(e, gaps)) G.cuboid(this.edgeBox(e, u0, u1, 0.04, 0.3, y0, top), wallC);
-      for (const [u0, u1] of gaps) G.cuboid(this.edgeBox(e, u0, u1, 0.04, 0.3, y0 + DOOR_H, top), wallC);
-      const n = below ? 0 : Math.floor((e.len - 0.6) / 2.6);
-      for (let k = 0; k < n; k++) {
-        const u = (e.len - n * 2.6) / 2 + 1.3 + k * 2.6;
-        if (gaps.some(([g0, g1]) => u > g0 - 1 && u < g1 + 1)) continue;
-        out.windows.push(this.edgeBox(e, u - 0.75, u + 0.75, 0.3, 0.325, y0 + 0.95, Math.min(top - 0.6, y0 + 2.6)));
+      const wins = this.windowsOn(e, f);
+      for (const [u0, u1] of this.pieces(e, gaps)) this.wallFace(G, e, u0, u1, y0, top, wins, wallC);
+      for (const [u0, u1] of gaps) {
+        this.wallFace(G, e, u0, u1, y0 + DOOR_H, top, [], wallC);
+        this.reveal(G, e, u0, u1, y0, y0 + DOOR_H, wallC, false);
+      }
+      for (const w of wins) {
+        out.windows.push(this.edgeBox(e, w.u0, w.u1, 0.3, 0.325, w.ya, w.yb));
+        this.reveal(G, e, w.u0, w.u1, w.ya, w.yb, wallC, true);
       }
       yield;
     }

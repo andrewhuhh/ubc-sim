@@ -137,11 +137,11 @@ def furniture(elements, blocked):
     return dict(sorted(out.items()))
 
 
-def overpass(query_file, out_path):
+def overpass(query_file, out_path, endpoint="https://overpass-api.de/api/interpreter"):
     q = (ROOT / "tools" / query_file).read_text().replace("{{bbox}}", f"{SOUTH},{WEST},{NORTH},{EAST}")
     for attempt in range(6):
         req = urllib.request.Request(
-            "https://overpass-api.de/api/interpreter",
+            endpoint,
             data=urllib.parse.urlencode({"data": q}).encode(),
             headers={"User-Agent": "ubc-simulator-data-builder/1.0", "Accept": "application/json"},
         )
@@ -161,7 +161,7 @@ def overpass(query_file, out_path):
 def refresh_furniture(args):
     src = ROOT / "tools" / "osm-furniture.json"
     if args.fetch:
-        overpass("furniture.overpassql", src)
+        overpass("furniture.overpassql", src, args.endpoint)
     data_path = Path(args.output)
     text = data_path.read_text(encoding="utf-8")
     data = json.loads(text)
@@ -284,6 +284,63 @@ def building_details(tags):
     return out
 
 
+SHOP_AMENITIES = {
+    "cafe": "cafe", "restaurant": "food", "fast_food": "food", "food_court": "food", "ice_cream": "cafe",
+    "bar": "bar", "pub": "bar", "bank": "bank", "pharmacy": "pharmacy", "post_office": "service",
+    "bureau_de_change": "service", "dentist": "service", "doctors": "service", "clinic": "service",
+}
+SHOP_KINDS = {
+    "books": "books", "convenience": "grocery", "supermarket": "grocery", "greengrocer": "grocery", "bakery": "cafe",
+    "deli": "food", "alcohol": "grocery", "chemist": "pharmacy", "hairdresser": "service", "beauty": "service",
+    "optician": "service", "dry_cleaning": "service", "laundry": "service", "copyshop": "service", "bicycle": "shop",
+    "clothes": "shop", "gift": "shop", "mobile_phone": "shop", "computer": "shop", "electronics": "shop",
+}
+
+
+def shop_entry(el, tags):
+    """A named storefront (shop=* or a food, drink, bank or pharmacy amenity) as {n, t, k, x, z, lv}."""
+    kind = tags.get("shop")
+    if kind:
+        cat = SHOP_KINDS.get(kind, "shop")
+    elif tags.get("amenity") in SHOP_AMENITIES:
+        kind = tags["amenity"]
+        cat = SHOP_AMENITIES[kind]
+    else:
+        return None
+    name = tags.get("name") or tags.get("brand")
+    if not name or kind in ("vacant", "no"):
+        return None
+    if el["type"] == "node":
+        x, z = project(el["lat"], el["lon"])
+    else:
+        shapes = polygons(el)
+        if not shapes:
+            return None
+        c = shapes[0].representative_point()
+        x, z = c.x, c.y
+    if not WORLD.contains(Point(x, z)):
+        return None
+    out = {"n": name.strip(), "t": cat, "k": kind, "x": round(x, 1), "z": round(z, 1)}
+    level = tags.get("level") or tags.get("addr:floor")
+    if level and re.match(r"^-?\d+(\.\d+)?$", level.split(";")[0].strip()):
+        out["lv"] = float(level.split(";")[0])
+    if tags.get("cuisine"):
+        out["c"] = tags["cuisine"].split(";")[0].replace("_", " ")
+    return out
+
+
+def shop_list(elements):
+    shops, seen = [], set()
+    for el in elements:
+        s = shop_entry(el, el.get("tags", {}))
+        if not s or (s["n"], round(s["x"]), round(s["z"])) in seen:
+            continue
+        seen.add((s["n"], round(s["x"]), round(s["z"])))
+        shops.append(s)
+    shops.sort(key=lambda s: (s["x"], s["z"]))
+    return shops
+
+
 def land_polygon(elements):
     lines = [LineString(ring(e["geometry"])) for e in elements
              if e.get("tags", {}).get("natural") == "coastline" and e.get("geometry")]
@@ -328,13 +385,25 @@ def main():
     ap.add_argument("--input", default=str(ROOT / "tools" / "osm-export.json"))
     ap.add_argument("--output", default=str(ROOT / "data" / "campus.json"))
     ap.add_argument("--furniture", action="store_true", help="only refresh the street furniture in an existing campus.json")
+    ap.add_argument("--shops-only", action="store_true", help="refresh only the storefront list in an existing campus.json")
+    ap.add_argument("--endpoint", default="https://overpass-api.de/api/interpreter")
     args = ap.parse_args()
     if args.furniture:
         return refresh_furniture(args)
 
+    if args.shops_only:
+        src = ROOT / "tools" / "osm-shops.json"
+        overpass("query-shops.overpassql", src, args.endpoint)
+        elements = json.loads(src.read_text())["elements"]
+        data = json.loads(Path(args.output).read_text())
+        data["shops"] = shop_list(elements)
+        Path(args.output).write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False))
+        print(f"{len(data['shops'])} shops -> {args.output}")
+        return
+
     src = Path(args.input)
     if args.fetch:
-        overpass("query.overpassql", src)
+        overpass("query.overpassql", src, args.endpoint)
     elements = json.loads(src.read_text())["elements"]
 
     global CLIP
@@ -477,6 +546,7 @@ def main():
         "trees": trees,
         "pois": pois,
         "furniture": furniture(elements, unary_union(building_shapes)),
+        "shops": shop_list(elements),
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output).write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False))

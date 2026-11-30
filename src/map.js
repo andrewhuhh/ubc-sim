@@ -1,4 +1,5 @@
 import { heightAt, terrainExtent, WATER_LEVEL } from './terrain.js';
+import { SHOP_COLORS } from './storefronts.js';
 
 const WATER = '#9cc5dc', LAND = '#e3e8d6', WILD = '#b5cba4';
 const MAP_AREA = {
@@ -151,6 +152,14 @@ function arrow(g, x, y, angle, size, fill) {
   g.fill();
   g.stroke();
   g.restore();
+}
+
+const SHOP_GLYPHS = { cafe: 'C', food: 'F', grocery: 'G', bar: 'P', bank: '$', pharmacy: '+', books: 'B', service: 'S', shop: 'S' };
+
+function shopIcon(g, x, y, cat) {
+  dot(g, x, y, 6.5, SHOP_COLORS[cat] || SHOP_COLORS.shop);
+  g.fillStyle = '#ffffff';
+  g.fillText(SHOP_GLYPHS[cat] || 'S', x, y + 0.5);
 }
 
 function dot(g, x, y, r, fill, ring = '#ffffff') {
@@ -409,6 +418,17 @@ export class FullMap {
         g.strokeText(p.name, x, y);
         g.fillStyle = '#2d2a26';
         g.fillText(p.name, x, y);
+      }
+    }
+    if (v.k >= 1.2) {
+      g.font = '700 9px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (const p of this.places) {
+        if (p.kind !== 'shop') continue;
+        const [x, y] = this.toScreen(p.x, p.z);
+        if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
+        shopIcon(g, x, y, p.cat);
       }
     }
     const m = this.markers();

@@ -55,7 +55,7 @@ export class WorldTrace {
   building(p) {
     let hit = null;
     this.physics.query(p.x, p.z, p.x, p.z, (b) => {
-      if (!hit && p.y <= b.H && p.y >= b.m && this.physics.contains(b, p.x, p.z)) hit = b;
+      if (!hit && !b.open && p.y <= b.H && p.y >= b.m && this.physics.contains(b, p.x, p.z)) hit = b;
     });
     return hit;
   }
@@ -65,6 +65,7 @@ export class WorldTrace {
     if (p.y <= Math.max(g, WATER_LEVEL)) return g > WATER_LEVEL ? { kind: 'ground', y: g } : { kind: 'water', y: WATER_LEVEL };
     const b = this.building(p);
     if (b) return { kind: 'building', b };
+    if (this.physics.interiors?.blocked(p.x, p.y, p.z)) return { kind: 'solid' };
     const t = this.tree(p);
     if (t) return { kind: 'tree', t };
     return null;
@@ -126,6 +127,9 @@ export class WorldTrace {
         if (normal.x * (before.x - point.x) + normal.z * (before.z - point.z) < 0) normal.negate();
         if (normal.dot(dir) > 0) normal.negate();
       }
+    } else if (hit.kind === 'solid') {
+      if (Math.abs(dir.y) > 0.7) normal.set(0, -Math.sign(dir.y), 0);
+      else normal.copy(dir).negate().setY(0).normalize();
     } else {
       const s = hit.t;
       if (s.cone) normal.set(point.x - s.x, s.r / (s.y1 - s.y0) * Math.hypot(point.x - s.x, point.z - s.z), point.z - s.z);

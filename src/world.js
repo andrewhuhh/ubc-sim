@@ -8,6 +8,8 @@ import { addFurniture, addTreeColliders } from './furniture.js';
 import { colliders, ARCH, POST } from './colliders.js';
 import { addCrowd } from './crowd.js';
 import { addBuildings } from './buildings.js';
+import { planSupports } from './supports.js';
+import { addStorefronts } from './storefronts.js';
 import { updateWind } from './wind.js';
 import { rng } from './buildkit.js';
 
@@ -308,7 +310,9 @@ export function buildWorld(data, renderer) {
   group.add(ponds);
 
   const special = addLandmarks.prepare(data);
+  const supports = planSupports(data);
   const buildings = addBuildings({ data, group, renderer, special });
+  const storefronts = addStorefronts({ data, group });
   const labels = [];
   for (const b of data.buildings) {
     if (!b.n) continue;
@@ -350,6 +354,8 @@ export function buildWorld(data, renderer) {
     crowd,
     furniture,
     fountain: landmarks.fountain,
+    supports,
+    storefronts,
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
@@ -367,6 +373,7 @@ export function buildWorld(data, renderer) {
       buildings.setGlow(v);
       landmarks.setGlow(v);
       lamps.setGlow(v);
+      storefronts.setGlow(v);
     },
   };
 }

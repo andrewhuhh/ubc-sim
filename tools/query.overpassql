@@ -12,6 +12,8 @@
   relation["natural"~"^(wood|water|beach|wetland|scrub|sand|grassland)$"]({{bbox}});
   way["amenity"="parking"]({{bbox}});
   nwr["amenity"="fountain"]({{bbox}});
+  nwr["shop"]({{bbox}});
+  nwr["amenity"~"^(cafe|restaurant|fast_food|food_court|ice_cream|bar|pub|bank|pharmacy|post_office|bureau_de_change|dentist|doctors|clinic)$"]({{bbox}});
   nwr["tourism"~"^(artwork|attraction|museum|viewpoint)$"]({{bbox}});
   node["man_made"="flagpole"]({{bbox}});
   node["historic"~"^(monument|memorial)$"]["name"]({{bbox}});

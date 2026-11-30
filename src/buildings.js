@@ -51,6 +51,7 @@ const PLINTH = {
 const FRAME = { standard: '#ebe7dd', modern: '#cfcbc2', glass: '#3a3f44', gothic: '#d8d3c8', timber: '#3a3633' };
 const DOOR_GLASS = new THREE.Color('#26313a');
 const STEP = new THREE.Color('#bdb9b0');
+const STEEL = new THREE.Color('#7d8084');
 
 function styleFor(b, r) {
   if (b.n) for (const [re, s] of STYLE_RULES) if (re.test(b.n)) return s;
@@ -511,6 +512,14 @@ function plantings(L, ring, ctx, d, formal, r, blocked, base) {
   });
 }
 
+function supports(acc, b, col) {
+  const base = baseOf(b);
+  for (const c of b.sup) {
+    box(acc, c.x, c.z, c.ux, c.uz, c.g - base - 0.4, c.top - base, c.hl, c.hw, col);
+    if (c.hl > 0.3 || c.hw > 0.3) box(acc, c.x, c.z, c.ux, c.uz, c.top - base - 0.35, c.top - base, c.hl + 0.12, c.hw + 0.12, col.clone().multiplyScalar(1.06));
+  }
+}
+
 function canopy(rec, out) {
   const { b, wall, roof } = rec;
   const ring = toRing(b.p, true);
@@ -519,7 +528,7 @@ function canopy(rec, out) {
   band(out.trim, ring, ring, y0, b.H, wall, roof);
   fillRing(out.trim, ring, [], b.H, roof);
   fillRing(out.trim, ring, [], y0, wall.clone().multiplyScalar(0.8), DOWN);
-  if (y0 > 2) {
+  if (y0 > 2 && !b.sup) {
     const step = Math.max(1, Math.ceil(ring.length / 12));
     for (let i = 0; i < ring.length; i += step) {
       const [x, z] = offsetRing(ring, -0.35)[i];
@@ -719,6 +728,7 @@ export function addBuildings({ data, group, renderer, special }) {
     const small = b.H <= 8 && area < 450 && !b.st && m < 0.5;
     const pitched = (style === 'house' || (small && style === 'standard') || (PITCHED.has(b.rs) && m < 0.5 && !b.st)) ? farPitched(Rf, b, r) : null;
     if (!pitched && b.H > 6 && !b.st && (style === 'standard' || style === 'modern' || style === 'glass')) roofUnits(Rf, toRing(b.p), (b.h || []).map((h) => toRing(h, false)), b.H, r, Math.min(6, Math.floor(area / 500)));
+    if (b.sup?.length) supports(Rf, b, b.k === 'roof' ? STEEL : wall.clone().multiplyScalar(0.92));
     Wb.lift(w0, baseOf(b));
     Rf.lift(r0, baseOf(b));
     const near = ownWall || (NEAR_COLORS[style] ? new THREE.Color(NEAR_COLORS[style]).multiply(wall) : wall);
@@ -781,6 +791,7 @@ export function addBuildings({ data, group, renderer, special }) {
       if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
     } else campus(rec, out, ctx);
     SOLIDS.list = null;
+    if (rec.b.sup?.length) supports(out.trim, rec.b, rec.b.k === 'roof' ? STEEL : rec.near.clone().multiplyScalar(0.92));
     for (const acc of [out.trim, out.shingle, out.leaf, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
     for (let i = s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
   };
