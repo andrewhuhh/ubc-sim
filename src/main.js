@@ -567,7 +567,8 @@ function step(dt) {
     else if (len > 0) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
   }
 
-  if (fun) trav.move(dt, jumpPressed, jumpHeld, playing);
+  if (trav.mantleStep(dt)) jumpPressed = false;
+  else if (fun) trav.move(dt, jumpPressed, jumpHeld, playing, fwdIn);
   else {
     if (jumpPressed && (P.grounded || P.air < 0.12) && !P.swimming) {
       P.vel.y = Math.max(0, P.vel.y) + (P.riding ? 5.5 : 7.6);
@@ -586,8 +587,9 @@ function step(dt) {
   P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
 
   const hit = physics.resolve(P.pos, P.riding ? 0.5 : 0.36, 1.7);
-  if (fun) trav.contact(dt, hit, fwdIn, sideIn);
+  if (fun) trav.contact(dt, hit, fwdIn);
   else P.climbing = !P.riding && !P.swimming && !!hit && jumpHeld && (fwdIn !== 0 || sideIn !== 0);
+  trav.reach(hit, fwdIn, sideIn, fun);
   if (hit && P.riding) bike.speed *= 0.5;
 
   let ground = physics.groundAt(P.pos.x, P.pos.z, Math.max(P.pos.y, prevY), heightAt(P.pos.x, P.pos.z));
@@ -680,8 +682,8 @@ function step(dt) {
   trav.spin(dt, wasGrounded);
 
   checkHop();
-  const mode = P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : trav.wall ? 'walk' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
-  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : hs, { flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
+  const mode = P.riding ? 'ride' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
+  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : hs, { flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
@@ -689,7 +691,7 @@ function step(dt) {
   } else {
     avatar.root.position.copy(P.pos);
     avatar.root.position.y += P.vis;
-    avatar.root.rotation.set(0, P.heading, trav.roll);
+    avatar.root.rotation.set(0, P.heading, 0);
     bike.lean *= 0.9;
     bike.pos.y = Math.max(bike.pos.y - 9 * dt, physics.groundAt(bike.pos.x, bike.pos.z, bike.pos.y, Math.max(heightAt(bike.pos.x, bike.pos.z), WATER_LEVEL - 0.3)));
   }
