@@ -105,7 +105,7 @@ All HUD and menu surfaces share one small kit in `ui.css` (tokens and components
 
 ### Phones and tablets
 
-On a touch screen (a coarse pointer with touch points; add \`?touch=1\` or \`?touch=0\` to the URL to force it) the game shows touch controls from \`src/touch.js\` and \`touch.css\`, and desktop is unchanged:
+On a touch screen (a coarse pointer with touch points; add `?touch=1` or `?touch=0` to the URL to force it) the game shows touch controls from `src/touch.js` and `touch.css`, and desktop is unchanged:
 
 - Put your left thumb anywhere on the left half for a joystick; push past the ring to sprint. Drag on the right half to look (Settings → Controls has a look speed slider).
 - The arrow button jumps (hold it against a wall to climb, or cast and reel while fishing). The column under the gear has next view, call bike, paintball and chat, and tapping the minimap opens the map, where you pinch to zoom, drag to pan and tap to teleport.
@@ -113,7 +113,7 @@ On a touch screen (a coarse pointer with touch points; add \`?touch=1\` or \`?to
 - In paintball mode: fire (hold it and drag to aim while firing), aim (toggles), reload and a button that switches markers.
 - The HUD moves out of the bottom corners, settings open as a bottom sheet on narrow screens, and the page never scrolls or zooms.
 
-Touch devices use a lighter preset from \`src/quality.js\`: pixel ratio capped at 1.5 (lower on big tablets), no MSAA, a 1024 shadow map, shadows and the painted look off by default (both can be turned back on in Settings), sparser grass, at most 40 active students, a shorter 3D tree range and a coarser terrain mesh. Show FPS also reports draw calls and triangles. If the browser drops the WebGL context (iOS does this under memory pressure), the game offers a reload that puts you back where you were.
+Touch devices use a lighter preset from `src/quality.js`: pixel ratio capped at 1.5 (lower on big tablets), no MSAA, a 1024 shadow map, shadows and the painted look off by default (both can be turned back on in Settings), sparser grass, at most 40 active students, a shorter 3D tree range and a coarser terrain mesh. Show FPS also reports draw calls and triangles. If the browser drops the WebGL context (iOS does this under memory pressure), the game offers a reload that puts you back where you were.
 
 ## Rebuilding the map data
 
