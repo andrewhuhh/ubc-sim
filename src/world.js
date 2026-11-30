@@ -5,6 +5,7 @@ import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
+import { addVehicles } from './vehicles.js';
 import { colliders, ARCH, POST } from './colliders.js';
 import { addCrowd } from './crowd.js';
 import { addBuildings } from './buildings.js';
@@ -334,6 +335,7 @@ export function buildWorld(data, renderer) {
   const grass = addGrass(data, group);
   const lamps = addLamps(data, group, paintMaterial);
   const furniture = addFurniture(data, group, paintMaterial);
+  const vehicles = addVehicles(data, group, paintMaterial);
   const crowd = addCrowd(data, group, paintMaterial, GROUND - 0.08);
   poiMeshes(group, data.pois.filter((p) => !LANDMARK_POIS.has(p.t) && !LANDMARK_POIS.has(p.n)));
 
@@ -353,6 +355,7 @@ export function buildWorld(data, renderer) {
     group,
     crowd,
     furniture,
+    vehicles,
     fountain: landmarks.fountain,
     supports,
     storefronts,
@@ -366,6 +369,7 @@ export function buildWorld(data, renderer) {
       grass.update(focus);
       forest.update(focus);
       furniture.update(focus);
+      vehicles.update(focus);
       buildings.update(focus);
       updateWater(dt, time, weather);
     },

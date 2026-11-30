@@ -4,9 +4,12 @@ Usage (from the ubc-simulator directory):
     uv run --with shapely tools/build_campus_data.py --fetch
     uv run --with shapely tools/build_campus_data.py --input path/to/export.json
     uv run --with shapely tools/build_campus_data.py --furniture --fetch
+    uv run --with shapely tools/build_campus_data.py --vehicles --fetch
 
 --furniture only refreshes the street furniture list (benches, bins, bike racks...)
 in an existing data/campus.json from tools/osm-furniture.json, leaving the rest as is.
+--vehicles does the same for parked cars (OSM parking lots and tagged parking lanes)
+and buses (UBC Exchange bays and bus stops) from tools/osm-vehicles.json.
 """
 
 import argparse
@@ -170,6 +173,172 @@ def refresh_furniture(args):
     data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print({k: len(v) // 4 for k, v in data["furniture"].items()}, "->", data_path)
 
+
+LANE_PARKING = {"lane", "street_side", "on_kerb", "half_on_kerb", "parallel", "diagonal", "perpendicular", "marked", "yes", "painted_area_only"}
+CAR_L, CAR_W, BUS_L, BUS_W = 4.6, 1.9, 18.3, 2.6
+
+
+def rect(x, z, ux, uz, hl, hw):
+    vx, vz = -uz, ux
+    return Polygon([(x + ux * hl + vx * hw, z + uz * hl + vz * hw), (x - ux * hl + vx * hw, z - uz * hl + vz * hw),
+                    (x - ux * hl - vx * hw, z - uz * hl - vz * hw), (x + ux * hl - vx * hw, z + uz * hl - vz * hw)])
+
+
+def lane_sides(tags):
+    sides = set()
+    for side in ("both", "left", "right"):
+        v = tags.get(f"parking:{side}") or tags.get(f"parking:lane:{side}")
+        if v in LANE_PARKING:
+            sides |= {"left", "right"} if side == "both" else {side}
+    return sides
+
+
+def vehicles(elements, data):
+    """Parked cars and buses as {car: [x, z, yaw(deg), ...], bus: [...]}; yaw turns the model's +z nose."""
+    rng = random.Random(1916)
+    pairs = lambda p: list(zip(p[0::2], p[1::2]))
+    solid = unary_union([Polygon(pairs(b["p"])).buffer(0) for b in data["buildings"] if b.get("m", 0) < 2 and b.get("k") != "roof"]).buffer(0.5)
+    walk = unary_union([LineString(pairs(r["p"])).buffer(r["w"] / 2 + 0.4, cap_style=2) for r in data["roads"] if r["t"] != "road" and len(r["p"]) >= 4])
+    roads = [(LineString(pairs(r["p"])), r["w"] / 2) for r in data["roads"] if r["t"] == "road" and len(r["p"]) >= 4]
+    road_area = unary_union([g.buffer(hw, cap_style=2) for g, hw in roads])
+    stops = [project(e["lat"], e["lon"]) for e in elements if e["type"] == "node" and e.get("tags", {}).get("highway") == "bus_stop"]
+    crossings = unary_union([Point(project(e["lat"], e["lon"])).buffer(5) for e in elements if e["type"] == "node" and e.get("tags", {}).get("highway") == "crossing"])
+    no_car = unary_union([solid, walk, crossings] + [Point(s).buffer(16) for s in stops])
+    pr_no, pr_road = prep(no_car), prep(road_area)
+    aisles = [LineString(ring(e["geometry"])) for e in elements if e["type"] == "way" and e.get("tags", {}).get("service") == "parking_aisle" and len(e.get("geometry", [])) >= 2]
+    cars, taken = [], []
+
+    def put(poly, x, z, ux, uz, keep):
+        if rng.random() > keep or pr_no.intersects(poly) or any(t.intersects(poly) for t in taken[-400:]):
+            return
+        taken.append(poly)
+        yaw = math.degrees(math.atan2(ux, uz)) + (180 if rng.random() < 0.5 else 0)
+        cars.extend([round(x, 2), round(z, 2), round(yaw) % 360])
+
+    lots = 0
+    for el in elements:
+        tags = el.get("tags", {})
+        if tags.get("amenity") != "parking" or tags.get("parking") in ("multi-storey", "underground", "rooftop", "garage", "carports") or tags.get("location") == "underground":
+            continue
+        for lot in polygons(el):
+            if lot.area < 30 or lot.intersection(solid).area > lot.area * 0.3:
+                continue
+            lots += 1
+            inner = prep(lot.buffer(-0.25))
+            keep = rng.uniform(0.2, 0.45)
+            mine = [a.intersection(lot.buffer(2)) for a in aisles if a.intersects(lot)]
+            mine = [g for m in mine for g in ([m] if isinstance(m, LineString) else getattr(m, "geoms", [])) if isinstance(g, LineString) and g.length > 4]
+            if mine:
+                for line in mine:
+                    c = list(line.coords)
+                    for (ax, az), (bx, bz) in zip(c, c[1:]):
+                        L = math.hypot(bx - ax, bz - az)
+                        if L < 3:
+                            continue
+                        ux, uz = (bx - ax) / L, (bz - az) / L
+                        for k in range(int(L // 2.7)):
+                            t = 1.35 + k * 2.7
+                            for s in (-1, 1):
+                                x, z = ax + ux * t - uz * s * 5.05, az + uz * t + ux * s * 5.05
+                                poly = rect(x, z, -uz, ux, CAR_L / 2, CAR_W / 2)
+                                if inner.contains(poly) and not pr_road.intersects(poly):
+                                    put(poly, x, z, -uz, ux, keep)
+                continue
+            mrr = lot.minimum_rotated_rectangle
+            if not isinstance(mrr, Polygon):
+                continue
+            q = list(mrr.exterior.coords)
+            e1, e2 = (q[1][0] - q[0][0], q[1][1] - q[0][1]), (q[2][0] - q[1][0], q[2][1] - q[1][1])
+            (lx, lz), (sx, sz) = (e1, e2) if math.hypot(*e1) >= math.hypot(*e2) else (e2, e1)
+            Lg, Ws = math.hypot(lx, lz), math.hypot(sx, sz)
+            ux, uz, vx, vz = lx / Lg, lz / Lg, sx / Ws, sz / Ws
+            cx, cz = mrr.centroid.x, mrr.centroid.y
+            if Ws < 4.6 or tags.get("parking") in ("street_side", "lane") and Ws < 7:
+                parallel = Ws < 4.6
+                step, hl, hw = (6.4, CAR_L / 2, CAR_W / 2) if parallel else (2.7, CAR_W / 2, CAR_L / 2)
+                for k in range(int(Lg // step)):
+                    t = -Lg / 2 + step / 2 + k * step
+                    x, z = cx + ux * t, cz + uz * t
+                    poly = rect(x, z, ux, uz, hl, hw)
+                    if inner.contains(poly):
+                        put(poly, x, z, ux if parallel else vx, uz if parallel else vz, keep)
+                continue
+            period = 16.9
+            rows = [o for j in range(int(Ws // period) + 1) for o in (j * period + 2.6, j * period + 7.8)]
+            for o in rows:
+                off = -Ws / 2 + o
+                for k in range(int(Lg // 2.7)):
+                    t = -Lg / 2 + 1.35 + k * 2.7
+                    x, z = cx + ux * t + vx * off, cz + uz * t + vz * off
+                    poly = rect(x, z, vx, vz, CAR_L / 2, CAR_W / 2)
+                    if inner.contains(poly) and not pr_road.intersects(poly):
+                        put(poly, x, z, vx, vz, keep)
+    lot_cars = len(cars) // 3
+
+    junctions = unary_union([Point(p).buffer(12) for g, _ in roads for p in (g.coords[0], g.coords[-1])])
+    pr_junction = prep(junctions)
+    for el in elements:
+        tags = el.get("tags", {})
+        if el["type"] != "way" or not tags.get("highway") or tags.get("amenity"):
+            continue
+        sides = lane_sides(tags)
+        if not sides:
+            continue
+        line = LineString(ring(el["geometry"]))
+        hw = min(((g.distance(line.interpolate(0.5, normalized=True)), w) for g, w in roads), default=(99, 3.5))[1]
+        c = list(line.coords)
+        for (ax, az), (bx, bz) in zip(c, c[1:]):
+            L = math.hypot(bx - ax, bz - az)
+            if L < 7:
+                continue
+            ux, uz = (bx - ax) / L, (bz - az) / L
+            for side in sides:
+                s = 1 if side == "right" else -1
+                off = max(hw - 1.15, 2.2)
+                for k in range(int((L - 1) // 6.4)):
+                    t = 3.7 + k * 6.4
+                    x, z = ax + ux * t - uz * s * off, az + uz * t + ux * s * off
+                    poly = rect(x, z, ux, uz, CAR_L / 2, CAR_W / 2)
+                    if not pr_junction.intersects(poly):
+                        put(poly, x, z, ux * s, uz * s, 0.55)
+
+    buses = []
+    exchange = [project(e["lat"], e["lon"]) for e in elements if e["type"] == "node" and re.match(r"UBC Exchange Bay", e.get("tags", {}).get("name", ""))]
+    street = [project(e["lat"], e["lon"]) for e in elements if e["type"] == "node" and e.get("tags", {}).get("highway") == "bus_stop"
+              and not re.match(r"UBC Exchange", e.get("tags", {}).get("name", "")) and WORLD.contains(Point(project(e["lat"], e["lon"])))]
+    street.sort(key=lambda p: math.hypot(p[0] + 230, p[1] + 700))
+    picks = [(p, True) for i, p in enumerate(sorted(exchange)) if i % 2 == 0] + [(p, False) for p in street[:24:3]]
+    for (sx, sz), bay in picks:
+        best = min(((g.distance(Point(sx, sz)), g, w) for g, w in roads), key=lambda r: r[0], default=None)
+        if not best or best[0] > 14:
+            continue
+        _, g, w = best
+        t = g.project(Point(sx, sz))
+        p0, p1 = g.interpolate(max(t - 1, 0)), g.interpolate(min(t + 1, g.length))
+        L = math.hypot(p1.x - p0.x, p1.y - p0.y) or 1
+        ux, uz = (p1.x - p0.x) / L, (p1.y - p0.y) / L
+        px, pz = g.interpolate(t).x, g.interpolate(t).y
+        if (sx - px) * -uz + (sz - pz) * ux < 0:
+            ux, uz = -ux, -uz
+        off = max(w - 1.6, 1.5)
+        x, z = px - uz * off - ux * 7, pz + ux * off - uz * 7
+        poly = rect(x, z, ux, uz, BUS_L / 2, BUS_W / 2)
+        if solid.intersects(poly) or any(t.intersects(poly) for t in taken):
+            continue
+        taken.append(poly)
+        buses.extend([round(x, 2), round(z, 2), round(math.degrees(math.atan2(ux, uz))) % 360])
+    print(f"{lots} lots, {lot_cars} lot cars, {len(cars) // 3 - lot_cars} lane cars, {len(buses) // 3} buses")
+    return {"car": cars, "bus": buses}
+
+
+def refresh_vehicles(args):
+    src = ROOT / "tools" / "osm-vehicles.json"
+    if args.fetch:
+        overpass("vehicles.overpassql", src, args.endpoint)
+    data_path = Path(args.output)
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    data["vehicles"] = vehicles(json.loads(src.read_text())["elements"], data)
+    data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
 def num(v):
     if v is None:
@@ -387,9 +556,12 @@ def main():
     ap.add_argument("--furniture", action="store_true", help="only refresh the street furniture in an existing campus.json")
     ap.add_argument("--shops-only", action="store_true", help="refresh only the storefront list in an existing campus.json")
     ap.add_argument("--endpoint", default="https://overpass-api.de/api/interpreter")
+    ap.add_argument("--vehicles", action="store_true", help="only refresh the parked cars and buses in an existing campus.json")
     args = ap.parse_args()
     if args.furniture:
         return refresh_furniture(args)
+    if args.vehicles:
+        return refresh_vehicles(args)
 
     if args.shops_only:
         src = ROOT / "tools" / "osm-shops.json"

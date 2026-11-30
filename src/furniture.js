@@ -16,7 +16,7 @@ const at = (x, y, z, ry = 0, rx = 0, rz = 0) => new THREE.Matrix4().compose(_v.s
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const cyl = (r0, r1, h, n = 10) => new THREE.CylinderGeometry(r0, r1, h, n);
 
-function bake(parts) {
+export function bake(parts) {
   const pos = [], nrm = [], col = [];
   for (const [geo, m, c] of parts) {
     const g = geo.index ? geo.toNonIndexed() : geo;
