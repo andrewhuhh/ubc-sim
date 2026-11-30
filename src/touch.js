@@ -216,7 +216,7 @@ export class TouchControls {
     const dx = e.clientX - l.x, dy = e.clientY - l.y;
     l.x = e.clientX;
     l.y = e.clientY;
-    if (this.playing()) this.ctx.look(dx, dy, LOOK * this.sens * (1 - 0.55 * this.ctx.cam.ads));
+    if (this.playing()) this.ctx.look(dx, dy, LOOK * this.sens);
   }
 
   pointerEnd(e) {
