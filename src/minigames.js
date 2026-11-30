@@ -299,7 +299,7 @@ export class Minigames {
 
   canStart() {
     const { player: P, interiors } = this.ctx;
-    return !!this.near && !P.riding && !P.swimming && !interiors?.inside && !interiors?.prompt && !this.ctx.bikeNear?.();
+    return !!this.near && !P.riding && !P.driving && !P.swimming && !interiors?.inside && !interiors?.prompt && !this.ctx.bikeNear?.();
   }
 
   get prompt() {
@@ -444,7 +444,7 @@ export class Minigames {
     const range = round.range;
     const away = Math.hypot(P.pos.x - range.origin.x, P.pos.z - range.origin.z) > ROUND.area;
     if (away) return this.stop('You left the range, round over');
-    if (P.riding || interiors?.inside) return this.stop('Round over');
+    if (P.riding || P.driving || interiors?.inside) return this.stop('Round over');
     if (!paintball.active) return this.stop('Round over');
     if (this.ctx.state() !== 'play') return;
     round.t += dt;

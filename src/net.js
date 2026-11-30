@@ -6,7 +6,8 @@ const TIMEOUT = 9000;
 const AWAY_TIMEOUT = 180000;
 const TELEPORT = 15;
 const MAX_PEERS = 64;
-const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim'];
+const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
+const driveOf = (d) => (Array.isArray(d) && d.length >= 5 && d.slice(0, 5).every(Number.isFinite) ? d.slice(0, 5) : null);
 const SYSTEM = new Set(['join', 'leave', 'profile', 'status']);
 const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee', 'jacket'], hair: ['short', 'long', 'bun', 'curly', 'none'], bag: ['none', 'backpack'] };
 const COLORS = ['topColor', 'pantsColor', 'skin', 'hairColor'];
@@ -33,12 +34,14 @@ function cleanLook(look) {
 }
 
 function packState(s, t, tp) {
-  return [Math.round(t), r2(s.x), r2(s.y), r2(s.z), r2(wrap(s.heading)), Math.max(0, MODES.indexOf(s.mode)), Math.round((s.speed || 0) * 10) / 10, tp];
+  const a = [Math.round(t), r2(s.x), r2(s.y), r2(s.z), r2(wrap(s.heading)), Math.max(0, MODES.indexOf(s.mode)), Math.round((s.speed || 0) * 10) / 10, tp];
+  if (s.drive) a.push(s.drive);
+  return a;
 }
 
 function unpackState(a) {
   if (!Array.isArray(a) || a.length < 8 || !a.slice(0, 5).every(Number.isFinite)) return null;
-  return { t: a[0], x: a[1], y: a[2], z: a[3], heading: a[4], mode: MODES[a[5]] || 'idle', speed: Number(a[6]) || 0, tp: a[7] | 0 };
+  return { t: a[0], x: a[1], y: a[2], z: a[3], heading: a[4], mode: MODES[a[5]] || 'idle', speed: Number(a[6]) || 0, tp: a[7] | 0, drive: driveOf(a[8]) };
 }
 
 async function trysteroTransport(roomId, h) {
@@ -157,7 +160,7 @@ export function createNet(opts = {}) {
       if (!peer) {
         if (peers.size >= MAX_PEERS) return;
         const s = unpackState(msg[4]);
-        peer = { id, name: look.name, look, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed } : null, away: !!msg[5] };
+        peer = { id, name: look.name, look, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive } : null, away: !!msg[5] };
         peers.set(id, peer);
         tracks.set(id, { tid, buf: s ? [s] : [], off: s ? now - s.t : null, seen: now, snap: true });
         byTid.set(tid, id);
@@ -262,7 +265,7 @@ export function createNet(opts = {}) {
       a = buf[i];
     }
     while (buf.length > 2 && buf[1].t < rt - 500) buf.shift();
-    const s = peer.state || (peer.state = { x: a.x, y: a.y, z: a.z, heading: a.heading, mode: a.mode, speed: a.speed });
+    const s = peer.state || (peer.state = { x: a.x, y: a.y, z: a.z, heading: a.heading, mode: a.mode, speed: a.speed, drive: a.drive });
     if (b && rt >= a.t) {
       const k = (rt - a.t) / Math.max(1, b.t - a.t);
       s.x = a.x + (b.x - a.x) * k;
@@ -271,6 +274,7 @@ export function createNet(opts = {}) {
       s.heading = wrap(a.heading + wrap(b.heading - a.heading) * k);
       s.speed = a.speed + (b.speed - a.speed) * k;
       s.mode = k < 0.5 ? a.mode : b.mode;
+      s.drive = k < 0.5 ? a.drive : b.drive;
     } else {
       const p = buf[buf.length - 2], q = b ? a : buf[buf.length - 1];
       const ahead = Math.min(250, Math.max(0, rt - q.t));
@@ -281,6 +285,7 @@ export function createNet(opts = {}) {
       s.heading = q.heading;
       s.speed = q.speed;
       s.mode = q.mode;
+      s.drive = q.drive;
     }
     s.snapped = track.snap;
     track.snap = false;
@@ -295,7 +300,7 @@ export function createNet(opts = {}) {
   function update(dt, localState) {
     const now = performance.now();
     if (localState) {
-      last = { x: localState.x, y: localState.y, z: localState.z, heading: localState.heading || 0, mode: localState.mode || 'idle', speed: localState.speed || 0 };
+      last = { x: localState.x, y: localState.y, z: localState.z, heading: localState.heading || 0, mode: localState.mode || 'idle', speed: localState.speed || 0, drive: localState.drive ? [...localState.drive] : null };
       if (!Number.isFinite(last.x + last.y + last.z)) last = null;
     }
     for (const [id, peer] of peers) sample(peer, tracks.get(id), now);

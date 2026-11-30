@@ -471,6 +471,9 @@ export function addCrowd(data, group, paint, ground) {
         if (d < best && Math.abs(focusPos.y - rt.y) < 2.5) { best = d; candidate = c; }
       }
     },
+    each(fn) {
+      for (const c of active) if (c.rt && c.rt.fade > 0.5) fn(c.rt.x, c.rt.y, c.rt.z);
+    },
     targets() {
       const out = [];
       for (const c of active) if (c.rt && c.rt.fade > 0.5 && fight.targetable(c)) out.push(c.rt.target);

@@ -45,10 +45,17 @@ function car({ L, W, y0, body, cab, cabLen, cabZ, front, back, r, wz }) {
 }
 
 const CARS = [
-  { name: 'sedan', make: car({ L: 4.6, W: 1.84, y0: 0.24, body: 0.62, cab: 0.5, cabLen: 2.5, cabZ: -0.25, front: 0.7, back: 0.45, r: 0.32, wz: 1.42 }), L: 4.6, W: 1.84, body: 0.86, top: 1.36, cabLen: 2.5, cabZ: -0.25 },
-  { name: 'hatch', make: car({ L: 4.0, W: 1.78, y0: 0.24, body: 0.62, cab: 0.54, cabLen: 2.4, cabZ: -0.5, front: 0.75, back: 0.18, r: 0.31, wz: 1.26 }), L: 4.0, W: 1.78, body: 0.86, top: 1.4, cabLen: 2.4, cabZ: -0.5 },
-  { name: 'suv', make: car({ L: 4.75, W: 1.92, y0: 0.32, body: 0.74, cab: 0.6, cabLen: 3.0, cabZ: -0.45, front: 0.6, back: 0.16, r: 0.38, wz: 1.48 }), L: 4.75, W: 1.92, body: 1.06, top: 1.66, cabLen: 3.0, cabZ: -0.45 },
-];
+  { L: 4.6, W: 1.84, y0: 0.24, body: 0.62, cab: 0.5, cabLen: 2.5, cabZ: -0.25, front: 0.7, back: 0.45, r: 0.32, wz: 1.42 },
+  { L: 4.0, W: 1.78, y0: 0.24, body: 0.62, cab: 0.54, cabLen: 2.4, cabZ: -0.5, front: 0.75, back: 0.18, r: 0.31, wz: 1.26 },
+  { L: 4.75, W: 1.92, y0: 0.32, body: 0.74, cab: 0.6, cabLen: 3.0, cabZ: -0.45, front: 0.6, back: 0.16, r: 0.38, wz: 1.48 },
+].map((d, i) => {
+  const top = d.y0 + d.body + d.cab;
+  return {
+    kind: ['sedan', 'hatch', 'suv'][i], make: car(d), L: d.L, W: d.W, H: top, z0: -d.L / 2, z1: d.L / 2, axles: [d.wz, -d.wz], track: d.W - 0.24, seat: [0.4, d.cabZ + 0.05, d.y0 - 0.34],
+    solids: [[0, 0, d.W / 2, d.L / 2, d.y0 + d.body], [0, d.cabZ, d.W / 2 - 0.1, d.cabLen / 2 - 0.2, top]],
+  };
+});
+export const KINDS = ['sedan', 'hatch', 'suv', 'bus'];
 
 function busSection(parts, len, z, frontCap, rearCap) {
   parts.push([box(2.55, 2.7, len), at(0, 0.32 + 1.35, z), C.white]);
@@ -64,6 +71,7 @@ function busSection(parts, len, z, frontCap, rearCap) {
 }
 
 const BUS = {
+  kind: 'bus', L: 18.3, W: 2.56, H: 3.3, z0: -9.15, z1: 9.15, axles: [7.1, 0.9], wheels: [7.1, -7.3], track: 2.24, seat: [0.7, 7.9, 0.55],
   make() {
     const parts = [];
     busSection(parts, 11.4, 3.45, true, false);
@@ -91,19 +99,31 @@ export function addVehicles(data, group, paint) {
   };
   const list = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  const place = (g, x, z, a, L, solids) => {
-    const c = Math.cos(a), s = Math.sin(a), y = heightAt(x, z);
+  const place = (g, T, paint, x, z, a) => {
+    const c = Math.cos(a), s = Math.sin(a), y = heightAt(x, z), L = T.L;
     const pitch = Math.atan2(heightAt(x - s * L * 0.45, z - c * L * 0.45) - heightAt(x + s * L * 0.45, z + c * L * 0.45), L * 0.9);
-    q.setFromEuler(_e.set(Math.max(-0.12, Math.min(0.12, pitch)), a, 0, 'YXZ'));
-    list.push({ g, x, z, m: m4.compose(p.set(x, y - 0.04, z), q, one).clone() });
-    for (const [ox, oz, hx, hz, top] of solids) colliders.obb(x + ox * c + oz * s, z - ox * s + oz * c, c, -s, hx, hz, y - 0.2, y + top, ARCH);
+    const it = { slot: list.length, T, paint, g, x, z, y, a, pitch: Math.max(-0.12, Math.min(0.12, pitch)), roll: 0, shapes: [], id: 0, on: false, driver: null };
+    for (const [ox, oz, hx, hz] of T.solids) {
+      const shape = colliders.obb(x + ox * c + oz * s, z - ox * s + oz * c, c, -s, hx, hz, 0, 0, ARCH);
+      shape.d = { veh: it };
+      it.shapes.push(shape);
+    }
+    list.push(it);
+    solidify(it);
   };
+  const solidify = (it) => {
+    const c = Math.cos(it.a), s = Math.sin(it.a);
+    it.shapes.forEach((shape, i) => {
+      const [ox, oz, , , top] = it.T.solids[i];
+      colliders.move(shape, it.x + ox * c + oz * s, it.z - ox * s + oz * c, c, -s, it.y - 0.2, it.y + top);
+    });
+  };
+  const matrix = (it) => m4.compose(p.set(it.x, it.y - 0.04, it.z), q.setFromEuler(_e.set(it.pitch, it.a, it.roll, 'YXZ')), one);
   for (let i = 0; i + 2 < V.car.length; i += 3) {
     const h = (Math.imul(i + 7, 2654435761) >>> 0) / 4294967296, T = CARS[Math.floor(h * 3) % 3], paintIx = Math.floor(((h * 3) % 1) * PAINTS.length);
-    const g = geo(T.name + paintIx, () => T.make(PAINTS[paintIx]));
-    place(g, V.car[i], V.car[i + 1], (V.car[i + 2] * Math.PI) / 180, T.L, [[0, 0, T.W / 2, T.L / 2, T.body], [0, T.cabZ, T.W / 2 - 0.1, T.cabLen / 2 - 0.2, T.top]]);
+    place(geo(T.kind + paintIx, () => T.make(PAINTS[paintIx])), T, paintIx, V.car[i], V.car[i + 1], (V.car[i + 2] * Math.PI) / 180);
   }
-  for (let i = 0; i + 2 < V.bus.length; i += 3) place(geo('bus', BUS.make), V.bus[i], V.bus[i + 1], (V.bus[i + 2] * Math.PI) / 180, 18.3, BUS.solids);
+  for (let i = 0; i + 2 < V.bus.length; i += 3) place(geo('bus', BUS.make), BUS, 0, V.bus[i], V.bus[i + 1], (V.bus[i + 2] * Math.PI) / 180);
 
   const mesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, verts), 0, mat);
   mesh.castShadow = true;
@@ -113,7 +133,7 @@ export function addVehicles(data, group, paint) {
   for (const g of geos) g.id = mesh.addGeometry(g.geo);
   for (const it of list) {
     it.id = mesh.addInstance(it.g.id);
-    mesh.setMatrixAt(it.id, it.m);
+    mesh.setMatrixAt(it.id, matrix(it));
     mesh.setVisibleAt(it.id, false);
     it.on = false;
   }
@@ -123,6 +143,19 @@ export function addVehicles(data, group, paint) {
   return {
     count: { car: V.car.length / 3, bus: V.bus.length / 3 },
     materials: [mat],
+    items: list,
+    kinds: [...CARS, BUS],
+    pose(it) {
+      mesh.setMatrixAt(it.id, matrix(it));
+      if (!it.on) mesh.setVisibleAt(it.id, (it.on = true));
+      solidify(it);
+    },
+    near(x, z, fn) {
+      colliders.query(x - 4, z - 4, x + 4, z + 4, (s) => { if (s.d?.veh) fn(s.d.veh); }, ARCH);
+    },
+    solid(it, on) {
+      for (const shape of it.shapes) shape.f = on ? ARCH : 0;
+    },
     update(focus) {
       if (!focus || Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 8) return;
       fx = focus.x;

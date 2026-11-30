@@ -95,6 +95,7 @@ All HUD and menu surfaces share one small kit in `ui.css` (tokens and components
 | Web sling (fun mode) | Hold right mouse or X |
 | Unstuck | Settings → World → Unstuck |
 | Get on / off bike | E |
+| Drive a parked car or bus / get out | E (at the driver door, left side); W/S throttle, brake and reverse, A/D steer, Space handbrake, H horn |
 | Enter / leave a building, take the elevator | E (at a door or inside the elevator) |
 | Call bike | B |
 | Next view (close, wide, drone, first person; first person only indoors) / swap shoulder | F / Q |

@@ -644,7 +644,7 @@ export class Traverse {
   pick(camera) {
     const P = this.P, a = this.anchors;
     this.target = -1;
-    if (!this.on || P.riding || P.swimming || this.ctx.indoors() || this.ctx.state() !== 'play') return;
+    if (!this.on || P.riding || P.driving || P.swimming || this.ctx.indoors() || this.ctx.state() !== 'play') return;
     camera.getWorldDirection(_v);
     let fx = _v.x, fz = _v.z;
     const hs = Math.hypot(P.vel.x, P.vel.z);

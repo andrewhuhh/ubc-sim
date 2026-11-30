@@ -342,7 +342,7 @@ export class Fishing {
 
   findZone() {
     const { player: P, interiors } = this.ctx;
-    if (P.riding || P.swimming || interiors?.inside) return null;
+    if (P.riding || P.driving || P.swimming || interiors?.inside) return null;
     for (const z of ZONES) {
       if (segDist(P.pos.x, P.pos.z, z.a, z.b) > z.r) continue;
       if (!z.fresh && heightAt(P.pos.x, P.pos.z) > WATER_LEVEL + 7) continue;
@@ -357,7 +357,7 @@ export class Fishing {
     if (on) {
       const zone = this.findZone();
       if (!zone) {
-        toast(this.ctx.player.riding ? 'Get off the bike to fish' : 'No fishing here. Try Wreck Beach, Tower Beach, Acadia Beach or the Nitobe Garden pond.', 3200);
+        toast(this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No fishing here. Try Wreck Beach, Tower Beach, Acadia Beach or the Nitobe Garden pond.', 3200);
         return;
       }
       if (paintball?.active) paintball.toggle(false);
@@ -518,7 +518,7 @@ export class Fishing {
     }
     const zone = this.findZone();
     if (!zone || zone !== this.zone || this.ctx.paintball?.active) {
-      const why = P.riding ? null : this.ctx.paintball?.active ? null : 'Rod packed away';
+      const why = P.riding || P.driving ? null : this.ctx.paintball?.active ? null : 'Rod packed away';
       this.toggle(false);
       if (why) this.ctx.toast(why, 1400);
       return;

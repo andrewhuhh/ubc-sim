@@ -29,6 +29,7 @@ import { Traverse } from './traverse.js';
 import { SHOP_LABELS } from './storefronts.js';
 import { setProgress, fetchJSON, takeResume, guardContext } from './loading.js';
 import { Seats } from './furniture.js';
+import { Driving } from './driving.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -148,6 +149,17 @@ const wetAreas = data.areas.filter((a) => a.t === 'water' || a.t === 'pool').map
   return { rings: [a.p, ...(a.h || [])], minx, minz, maxx, maxz };
 });
 const probe = new THREE.Vector3();
+function inWater(x, z) {
+  if (heightAt(x, z) < WATER_LEVEL + 0.1 || physics.waterAt(x, z) != null) return true;
+  for (const a of wetAreas) {
+    if (x < a.minx || x > a.maxx || z < a.minz || z > a.maxz) continue;
+    let ins = false;
+    for (const ring of a.rings) if (pointInRing(ring, x, z)) ins = !ins;
+    if (ins) return true;
+  }
+  return false;
+}
+
 function openGround(x, z, r = 1) {
   if (heightAt(x, z) < WATER_LEVEL + 0.3 || physics.buildingAt(x, z)) return false;
   if (wetAreas.some((a) => x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && a.rings.reduce((ins, ring) => (pointInRing(ring, x, z) ? !ins : ins), false))) return false;
@@ -263,10 +275,26 @@ const net = mp.net;
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen) lockPointer(); } });
 const fishing = new Fishing({ scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
-const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get games() { return games; }, get fishing() { return fishing; }, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
+const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get games() { return games; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const games = new Minigames({ scene, camera, player: P, interiors, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
-const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => !!games.round || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt, bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
+const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => !!games.round || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const trials = new TimeTrials({ scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hopActive: () => run.active });
+const drive = new Driving({
+  player: P, avatar, physics, paintball, sound, toast, vehicles: world.vehicles, bounds: data.bounds, wet: inWater, open: (x, z) => !inWater(x, z),
+  busy: () => interiors.inside || fishing.equipped || !!games.round || seats.sitting,
+  people: (fn) => {
+    world.crowd.each(fn);
+    for (const p of mp.net.peers.values()) if (p.state && p.state.mode !== 'drive') fn(p.state.x, p.state.y, p.state.z);
+  },
+  onEnter: () => {
+    if (!run.active) return;
+    run.active = false;
+    run.finishedAt = 0;
+    toast('Fountain hop cancelled. Hop on foot or by bike.', 2200);
+  },
+});
+const bikeDist = () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z);
+const vehicleFirst = () => !P.riding && drive.dist < Infinity && !(bikeDist() < 2.8 && bikeDist() < drive.dist);
 
 function setState(next, panel = '') {
   if (next !== state) keys.clear();
@@ -367,7 +395,10 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   switch (e.code) {
     case 'Space': jumpPressed = true; break;
-    case 'KeyE': if (P.riding || Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 || !interiors.act(P, cam, toast)) toggleBike(); break;
+    case 'KeyE':
+      if (P.driving || vehicleFirst()) drive.press();
+      else if (P.riding || bikeDist() < 2.8 || !interiors.act(P, cam, toast)) toggleBike();
+      break;
     case 'KeyB': callBike(); break;
     case 'KeyF':
       if (rig.indoors) { toast('First person while indoors', 1200); break; }
@@ -382,7 +413,10 @@ addEventListener('keydown', (e) => {
       toast(minimap.northUp ? 'Minimap: north up' : 'Minimap: heading up', 1200);
       break;
     case 'Backquote': setOption('fps', !settings.fps); break;
-    case 'KeyH': if (!trials.press()) pressHop(); break;
+    case 'KeyH':
+      if (P.driving) drive.horn(true);
+      else if (!trials.press()) pressHop();
+      break;
     case 'KeyG': world.crowd.greet(); avatar.wave(); net.send('emote', 'wave'); break;
     case 'Escape': setMenu(true); break;
   }
@@ -390,6 +424,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => {
   keys.delete(e.code);
   if (e.code === 'KeyH') {
+    drive.horn(false);
     run.holdStart = null;
     trials.release();
   }
@@ -435,6 +470,7 @@ function callBike() {
 }
 
 function teleport(x, z, outside) {
+  if (P.driving) drive.exit();
   const pos = new THREE.Vector3(x, heightAt(x, z) + GROUND, z);
   if (outside) {
     for (let i = 0; i < 4; i++) physics.resolve(pos, 2.5, 1.7);
@@ -534,6 +570,10 @@ function step(dt) {
   const feel = SURFACES[P.kind] || SURFACES.pave;
   const steep = onTerrain && slopeAt(P.pos.x, P.pos.z, slopeN).y < 0.74;
   if (seats.hold(dt, fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
+  if (drive.step(dt, fwdIn, sideIn, jumpHeld)) {
+    jumpPressed = false;
+    return;
+  }
 
   if (P.riding) {
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
@@ -854,10 +894,12 @@ function updatePrompt() {
   const el = $('prompt');
   let html = '';
   if (state === 'play') {
-    if (P.riding) html = trials.prompt || '<kbd>E</kbd> Get off';
+    if (P.driving) html = drive.prompt;
+    else if (P.riding) html = trials.prompt || '<kbd>E</kbd> Get off';
     else if (seats.sitting) html = seats.prompt;
     else if (games.round) html = games.prompt;
     else if (fishing.equipped) html = fishing.prompt;
+    else if (vehicleFirst()) html = drive.prompt;
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = '<kbd>E</kbd> Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
     else if (games.prompt) html = games.prompt;
@@ -1065,6 +1107,8 @@ function frame(now) {
   rig.update(dt);
   trav.update(dt, camera);
   mp.update(dt, camera, P, Math.abs(bike.speed), state);
+  drive.syncRemote(mp.net.peers);
+  drive.audio(dt, state === 'play' && (keys.has('KeyW') || keys.has('ArrowUp') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow);
   paintball.update(dt, lit.day);
@@ -1080,7 +1124,7 @@ function frame(now) {
   const speed = Math.hypot(P.vel.x, P.vel.z);
   sound.update(dt, {
     weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y - heightAt(P.pos.x, P.pos.z),
-    walking: state === 'play' && (P.grounded || P.air < 0.12) && !P.riding && !P.swimming && speed > 0.6, speed,
+    walking: state === 'play' && (P.grounded || P.air < 0.12) && !P.riding && !P.driving && !P.swimming && speed > 0.6, speed,
     surface: P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0, gait: avatar.phase,
     pedal: state === 'play' && P.riding && (keys.has('KeyW') || keys.has('ArrowUp')), rush: P.riding ? Math.abs(bike.speed) : P.grounded ? 0 : Math.hypot(P.vel.x, P.vel.y, P.vel.z),
     listener: camera, pos: P.pos, clock: CLOCK, fountain: HOP[0], zone: musicZone, tension: paintball.active,

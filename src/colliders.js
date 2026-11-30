@@ -50,6 +50,40 @@ export class Colliders {
     return s;
   }
 
+  move(s, x, z, ux, uz, y0, y1) {
+    this.cellsOf(s, false);
+    const ex = Math.abs(ux) * s.hx + Math.abs(uz) * s.hz, ez = Math.abs(uz) * s.hx + Math.abs(ux) * s.hz;
+    s.x = x;
+    s.z = z;
+    s.ux = ux;
+    s.uz = uz;
+    s.y0 = y0;
+    s.y1 = y1;
+    s.minx = x - ex;
+    s.maxx = x + ex;
+    s.minz = z - ez;
+    s.maxz = z + ez;
+    this.cellsOf(s, true);
+  }
+
+  cellsOf(s, add) {
+    for (let ix = Math.floor(s.minx / CELL); ix <= Math.floor(s.maxx / CELL); ix++) {
+      for (let iz = Math.floor(s.minz / CELL); iz <= Math.floor(s.maxz / CELL); iz++) {
+        const k = key(ix, iz);
+        let cell = this.cells.get(k);
+        if (add) {
+          if (!cell) this.cells.set(k, (cell = []));
+          cell.push(s);
+          continue;
+        }
+        const i = cell ? cell.indexOf(s) : -1;
+        if (i < 0) continue;
+        cell[i] = cell[cell.length - 1];
+        cell.pop();
+      }
+    }
+  }
+
   remove(group) {
     const list = this.groups.get(group);
     if (!list) return;

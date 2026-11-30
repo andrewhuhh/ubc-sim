@@ -58,8 +58,9 @@ export class CameraRig {
     const state = this.ctx.state();
     if (interiors.inside) this.insideAt = performance.now();
     const v = views[cam.view];
-    if (P.riding && performance.now() - cam.lastMouse > 900 && Math.abs(bike.speed) > 1) {
-      cam.yaw = turn(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
+    const D = P.driving;
+    if ((P.riding && Math.abs(bike.speed) > 1) || (D && Math.abs(D.speed) > 1)) {
+      if (performance.now() - cam.lastMouse > 900) cam.yaw = turn(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
     }
     const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55);
     const q = -cam.pitch;
@@ -67,7 +68,7 @@ export class CameraRig {
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
     const aiming = paintball.aiming;
-    const mode = state === 'character' ? 'char' : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
+    const mode = state === 'character' ? 'char' : D ? 'drive' : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
       if (this.mode !== null) {
         const ads = aiming !== this.aiming;
@@ -99,7 +100,12 @@ export class CameraRig {
         dist = 3.4;
         side = 0.9;
       }
-      const target = this.target.set(P.pos.x, headY - (mode === 'char' ? 0.5 : 0), P.pos.z);
+      if (D) {
+        pitch = Math.max(cam.pitch, 0.06);
+        dist = D.S.camDist;
+        side = 0;
+      }
+      const target = D ? this.target.set(D.it.x, D.it.y + D.S.camH, D.it.z) : this.target.set(P.pos.x, headY - (mode === 'char' ? 0.5 : 0), P.pos.z);
       target.x += Math.cos(yaw) * side;
       target.z -= Math.sin(yaw) * side;
       const desired = this.goal.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);

@@ -388,7 +388,7 @@ export class Seats {
 
   find() {
     const { player: P, interiors, games, fishing, bikeNear } = this.ctx;
-    if (P.riding || P.swimming || !P.grounded || interiors.inside || interiors.prompt || games.prompt || fishing.equipped || fishing.prompt || bikeNear()) return null;
+    if (P.riding || P.driving || P.swimming || !P.grounded || interiors.inside || interiors.prompt || games.prompt || fishing.equipped || fishing.prompt || bikeNear()) return null;
     let best = null, bd = 1.25;
     colliders.query(P.pos.x - 1.6, P.pos.z - 1.6, P.pos.x + 1.6, P.pos.z + 1.6, (sh) => {
       const st = sh.d?.seat;
@@ -401,7 +401,7 @@ export class Seats {
         Object.assign(best, { x, z, h: st.h, y: st.y, ground: st.ground, shape: sh });
       }
     });
-    return best;
+    return best && (this.ctx.vehicleDist?.() ?? Infinity) >= bd ? best : null;
   }
 
   sit() {

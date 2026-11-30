@@ -37,6 +37,7 @@ export class Hud {
     this.uiOn = true;
     this.speed = 0;
     this.speedUntil = 0;
+    this.drove = false;
     this.shownKmh = -1;
     this.listOpen = false;
     this.listAt = 0;
@@ -182,8 +183,10 @@ export class Hud {
   update(dt) {
     const P = this.player, playing = this.state() === 'play', now = performance.now();
     this.syncTag();
+    if (this.drove && !P.driving) this.speed = this.speedUntil = 0;
+    this.drove = !!P.driving;
     this.speed += (Math.hypot(P.vel.x, P.vel.y, P.vel.z) - this.speed) * (1 - Math.exp(-10 * dt));
-    if (playing && (P.riding || this.speed > 10.5 || (!P.grounded && !P.climbing && !P.swimming && P.vel.y < -9))) this.speedUntil = now + 1200;
+    if (playing && (P.riding || P.driving || this.speed > 10.5 || (!P.grounded && !P.climbing && !P.swimming && P.vel.y < -9))) this.speedUntil = now + 1200;
     const on = playing && now < this.speedUntil;
     this.speedo.classList.toggle('on', on);
     const kmh = Math.round(this.speed * 3.6);
