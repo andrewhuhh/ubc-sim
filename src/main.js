@@ -16,6 +16,8 @@ import { Interiors } from './interiors.js';
 import { randomName } from './names.js';
 import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
+import { TOUCH, QUALITY, pixelRatio } from './quality.js';
+import { TouchControls } from './touch.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -32,7 +34,7 @@ const store = {
   },
 };
 
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', music: 40, sfx: 100, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', music: 40, sfx: 100, ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 const sound = new Soundscape();
@@ -44,12 +46,13 @@ const playBtn = $('play');
 const setStatus = (t) => { playBtn.textContent = t; };
 
 const canvas = $('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUALITY.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.info.autoReset = false;
 const post = new PaintPost(renderer);
 const resizePost = () => {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -250,6 +253,7 @@ function setState(next, menu = false) {
 const setMenu = (open) => { if (state === 'play' && open !== menuOpen) setState('play', open); };
 
 function lockPointer() {
+  if (TOUCH) return;
   try {
     const r = canvas.requestPointerLock?.();
     r?.catch?.(() => {});
@@ -289,10 +293,14 @@ addEventListener('mousemove', (e) => {
     dx = e.clientX - dragLook.x; dy = e.clientY - dragLook.y;
     dragLook = { x: e.clientX, y: e.clientY };
   } else return;
-  cam.yaw -= dx * 0.0024;
-  cam.pitch = Math.max(paintball.active || rig.firstPerson ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
-  cam.lastMouse = performance.now();
+  turnCamera(dx, dy);
 });
+
+function turnCamera(dx, dy, k = 0.0024) {
+  cam.yaw -= dx * k;
+  cam.pitch = Math.max(paintball.active || rig.firstPerson ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * k));
+  cam.lastMouse = performance.now();
+}
 
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
@@ -471,9 +479,10 @@ function step(dt) {
   const fun = settings.fun;
   const playing = state === 'play';
   const k = keys;
-  const fwdIn = playing ? (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) : 0;
-  const sideIn = playing ? (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) : 0;
-  const sprint = playing && (k.has('ShiftLeft') || k.has('ShiftRight'));
+  const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
+  const fwdIn = playing ? THREE.MathUtils.clamp((k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + stick.y, -1, 1) : 0;
+  const sideIn = playing ? THREE.MathUtils.clamp((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + stick.x, -1, 1) : 0;
+  const sprint = playing && (k.has('ShiftLeft') || k.has('ShiftRight') || stick.sprint);
   const jumpHeld = playing && k.has('Space');
   const prevX = P.pos.x, prevZ = P.pos.z, prevY = P.pos.y;
   const onTerrain = P.grounded && P.onTerrain && !interiors.inside;
@@ -499,12 +508,12 @@ function step(dt) {
   } else {
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     let wx = -sy * fwdIn + cy * sideIn, wz = -cy * fwdIn - sy * sideIn;
-    const len = Math.hypot(wx, wz);
+    const len = Math.hypot(wx, wz), push = Math.min(1, len);
     if (len > 0) { wx /= len; wz /= len; }
     const grade = onTerrain && len > 0 ? (heightAt(P.pos.x + wx, P.pos.z + wz) - heightAt(P.pos.x - wx, P.pos.z - wz)) / 2 : 0;
     const slope = grade > 1.2 ? 0 : grade > 0 ? 1 / (1 + grade * 1.6) : 1 + Math.min(0.15, -grade * 0.4);
     const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (sprint ? (fun ? 26 : 8.5) : fun ? 7 : 4.3) * slope * feel.walk;
-    let tx = wx * speed, tz = wz * speed;
+    let tx = wx * speed * push, tz = wz * speed * push;
     const a = P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
     if (steep && !P.swimming) {
       const hl = Math.hypot(slopeN.x, slopeN.z), dx = slopeN.x / hl, dz = slopeN.z / hl;
@@ -662,6 +671,7 @@ function step(dt) {
 }
 
 const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, physics, interiors, paintball, settings, baseFov: BASE_FOV, state: () => state });
+const touch = TOUCH ? new TouchControls({ cam, paintball, sound, toast, look: turnCamera, state: () => state, menuOpen: () => menuOpen, setMenu, openMap }) : null;
 
 const labelEls = Array.from({ length: 14 }, () => {
   const el = document.createElement('div');
@@ -827,6 +837,7 @@ $('map-go').addEventListener('click', () => {
 $('map-close').addEventListener('click', () => setState('play'));
 $('map').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) setState('play'); });
 addEventListener('resize', () => {
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(innerWidth, innerHeight);
   resizePost();
   camera.aspect = innerWidth / innerHeight;
@@ -929,6 +940,7 @@ let wetReady = false;
 function frame(now) {
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
+  renderer.info.reset();
   const sub = dt > 0.025 ? 2 : 1;
   for (let i = 0; i < sub; i++) step(dt / sub);
   rig.update(dt);
@@ -964,12 +976,14 @@ function frame(now) {
     updatePrompt();
     updateHop();
     hud.update(dt);
+    touch?.update();
     world.crowd.hud(camera, state === 'play');
     if (state === 'map') fullMap.draw();
   }
   frames++;
   if (now - fpsAt > 500) {
-    $('fps').textContent = Math.round((frames * 1000) / (now - fpsAt)) + ' fps';
+    const { calls, triangles } = renderer.info.render;
+    $('fps').textContent = Math.round((frames * 1000) / (now - fpsAt)) + ' fps · ' + calls + ' draws · ' + (triangles / 1000).toFixed(0) + 'k tris';
     frames = 0;
     fpsAt = now;
   }

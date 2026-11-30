@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { QUALITY } from './quality.js';
 
 export const WATER_LEVEL = -1.1;
 export const PLINTH = 1.5;
 
-const MAX_ERROR = 0.2;
+const MAX_ERROR = QUALITY.terrainError;
 const MAX_LEG = 16;
 const SKIRT = 4;
 const BUCKET = 16;

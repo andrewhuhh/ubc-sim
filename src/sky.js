@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { QUALITY } from './quality.js';
 
 const LAT = 49.2605;
 const LON = -123.2445;
@@ -226,7 +227,7 @@ export class Sky {
 
     this.light = new THREE.DirectionalLight('#ffffff', 2);
     this.light.castShadow = true;
-    this.light.shadow.mapSize.set(2048, 2048);
+    this.light.shadow.mapSize.setScalar(QUALITY.shadowMap);
     const sc = this.light.shadow.camera;
     sc.left = sc.bottom = -75;
     sc.right = sc.top = 75;

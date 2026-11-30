@@ -43,7 +43,7 @@ export class Soundscape {
 
   start() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended' && !document.hidden) this.ctx.resume();
+      if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume();
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;

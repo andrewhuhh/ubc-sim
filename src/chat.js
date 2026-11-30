@@ -49,7 +49,7 @@ export class Chat {
     this.input.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.isComposing) return;
-      if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.key === 'Enter') {
         e.preventDefault();
         this.submit();
       } else if (e.code === 'Escape') {

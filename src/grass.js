@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { polyPath } from './map.js';
 import { paintMaterial } from './paint.js';
 import { heightAt } from './terrain.js';
+import { QUALITY } from './quality.js';
 
 const TILE = 96;
-const STEP = 0.6;
+const STEP = QUALITY.grassStep;
 const SCALE = 0.5;
 const ORDER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt', 'sand', 'pitch', 'track', 'parking', 'plaza', 'pool', 'water'];
 const HN = 64;

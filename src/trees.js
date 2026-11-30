@@ -3,6 +3,7 @@ import { paintMaterial } from './paint.js';
 import { rng } from './buildkit.js';
 import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
+import { QUALITY } from './quality.js';
 
 export const OAK = 0, MAPLE = 1, ORNAMENTAL = 2, FIR = 3, CEDAR = 4;
 export const SPECIES = [
@@ -12,7 +13,7 @@ export const SPECIES = [
   { name: 'Douglas fir', H: 30, R: 4.8, base: 8.5, bark: '#5a4434', conifer: true },
   { name: 'western redcedar', H: 21, R: 4.9, base: 1.2, bark: '#6e4a35', conifer: true },
 ];
-const NEAR = 180;
+const NEAR = QUALITY.treeNear;
 const CELL = 60;
 
 function hash(x, z, k) {
