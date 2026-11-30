@@ -21,7 +21,7 @@ export function roomFromUrl(search = location.search) {
 }
 
 function cleanName(v) {
-  return String(v ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 18) || 'Thunderbird';
+  return String(v ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 18) || 'Player';
 }
 
 function cleanLook(look) {

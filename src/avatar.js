@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
 export const DEFAULT_LOOK = {
-  name: 'Thunderbird',
   build: 'broad',
   top: 'hoodie',
   hair: 'short',
@@ -139,7 +138,7 @@ export class Avatar {
       this.root.remove(this.tag);
       this.tag.material.map.dispose();
     }
-    this.tag = nameSprite(L.name || 'Thunderbird');
+    this.tag = nameSprite(L.name || 'Player');
     this.tag.position.y = 2.2;
     this.root.add(this.tag);
   }

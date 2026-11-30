@@ -11,6 +11,7 @@ import { CLOCK } from './landmarks.js';
 import { Paintball, ADS_ZOOM } from './paintball.js';
 import { Multiplayer } from './multiplayer.js';
 import { Interiors } from './interiors.js';
+import { randomName } from './names.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -27,7 +28,7 @@ const store = {
   },
 };
 
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, fov: 65, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 const sound = new Soundscape();
 sound.enabled = settings.sound;
@@ -154,7 +155,9 @@ const VIEWS = [
   { name: 'First person', fp: true },
 ];
 
-const avatar = new Avatar(store.get('look', DEFAULT_LOOK));
+const savedLook = store.get('look', null);
+const avatar = new Avatar({ ...savedLook, name: savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName() });
+if (avatar.look.name !== savedLook?.name) store.set('look', avatar.look);
 scene.add(avatar.root);
 const bikeMesh = makeBike();
 scene.add(bikeMesh);
@@ -220,7 +223,7 @@ function chime(notes) {
   } catch {}
 }
 
-const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, toast });
+const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play') lockPointer(); } });
 const net = mp.net;
 paintball.attachNet(net);
 
@@ -245,7 +248,7 @@ function lockPointer() {
 }
 
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && state === 'play') setState('menu');
+  if (!document.pointerLockElement && state === 'play' && !mp.chat.releasedPointer()) setState('menu');
 });
 
 canvas.addEventListener('click', () => {
@@ -284,6 +287,11 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (state !== 'play') return;
+  if (['KeyT', 'Enter', 'NumpadEnter'].includes(e.code) && !e.repeat && mp.openChat()) {
+    e.preventDefault();
+    keys.clear();
+    return;
+  }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
   if (e.repeat) return;
@@ -760,6 +768,7 @@ function setOption(key, value) {
   if (key === 'sound') sound.setEnabled(value);
   if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   if (key === 'multiplayer') mp.setEnabled(value);
+  if (key === 'chat') mp.setChat(value);
   syncMenu();
   updateClock();
 }
@@ -775,6 +784,7 @@ function syncMenu() {
   $('opt-multiplayer').checked = settings.multiplayer;
   $('opt-fov').value = settings.fov;
   $('opt-fov-val').textContent = settings.fov + '°';
+  $('opt-chat').checked = settings.chat;
 }
 $('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
 $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
@@ -785,7 +795,9 @@ $('opt-sound').addEventListener('change', (e) => setOption('sound', e.target.che
 $('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked));
 $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', e.target.checked));
 $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.value)));
-$('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || 'Thunderbird' }));
+$('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
+$('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
+$('opt-reroll').addEventListener('click', () => updateLook({ name: randomName() }));
 $('btn-resume').addEventListener('click', () => setState('play'));
 $('btn-map').addEventListener('click', openMap);
 $('btn-character').addEventListener('click', () => { setState('character'); syncCharacter(); });
@@ -815,7 +827,7 @@ document.querySelectorAll('#character [data-key]').forEach((group) => {
     if (b) updateLook({ [group.dataset.key]: b.dataset.v });
   });
 });
-$('char-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || 'Thunderbird' }));
+$('char-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
 $('char-reset').addEventListener('click', () => updateLook({ ...DEFAULT_LOOK }));
 $('char-done').addEventListener('click', () => setState('play'));
 
@@ -885,6 +897,7 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
 });
+
 
 
 

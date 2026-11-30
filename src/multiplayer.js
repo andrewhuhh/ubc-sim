@@ -1,5 +1,6 @@
 import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
+import { Chat } from './chat.js';
 
 const STATUS = {
   off: 'Off',
@@ -12,13 +13,16 @@ const STATUS = {
 const $ = (id) => document.getElementById(id);
 
 export class Multiplayer {
-  constructor({ scene, look, enabled, toast }) {
+  constructor({ scene, look, enabled, chat, toast, onChatClose }) {
     this.code = roomFromUrl();
     this.net = createNet({ room: this.code ? 'room-' + this.code : 'world', look, enabled });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
+    this.look = look;
+    this.chat = new Chat({ net: this.net, players: this.players, enabled: chat, name: () => this.look.name, onClose: onChatClose });
     this.count = -1;
-    this.net.on('join', (p) => toast(p.name + ' joined', 2200));
-    this.net.on('leave', (p, why) => { if (why !== 'disconnected') toast(p.name + ' left', 2200); });
+    const notice = (text) => (this.chat.enabled ? this.chat.system(text) : toast(text, 2200));
+    this.net.on('join', (p) => notice(p.name + ' joined'));
+    this.net.on('leave', (p, why) => { if (why !== 'disconnected') notice(p.name + ' left'); });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
     $('btn-invite').addEventListener('click', async () => {
@@ -40,7 +44,16 @@ export class Multiplayer {
   }
 
   setLook(look) {
+    this.look = look;
     this.net.setProfile(look);
+  }
+
+  setChat(on) {
+    this.chat.setEnabled(on);
+  }
+
+  openChat() {
+    return this.chat.open();
   }
 
   render() {
@@ -58,7 +71,8 @@ export class Multiplayer {
     const hs = Math.hypot(P.vel.x, P.vel.z);
     const mode = P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
     this.net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, heading: P.heading, mode, speed: P.riding ? bikeSpeed : hs });
-    this.players.update(dt, camera, P.pos, state !== 'intro' && state !== 'map');
+    if (state !== 'play') this.chat.close();
+    this.players.update(dt, camera, P.pos, state !== 'intro' && state !== 'map', P);
     if (this.net.peers.size + 1 !== this.count) this.render();
   }
 }

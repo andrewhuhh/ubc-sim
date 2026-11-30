@@ -44,20 +44,21 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - Fun mode, character customisation, and controls that mirror Stanford Simulator.
 - Real-time multiplayer with no server: other players appear with their own character, name tag and walking, sprinting, biking and swimming animations. See [Multiplayer](#multiplayer).
 
-The other online pieces of the original (sign-in, campus chat, notes, tag) need a backend and are not included.
+The other online pieces of the original (sign-in, notes, tag) need a backend and are not included.
 
 ## Multiplayer
 
 Players connect directly to each other over WebRTC using [Trystero](https://github.com/dmotz/trystero), loaded from esm.sh. Trystero finds other players through public Nostr relays. It tries several of a large relay pool at once, so one relay going down does not break matchmaking, which makes it more reliable than the small set of public WebTorrent trackers. Game data goes peer to peer and never passes through the relays, so the game stays a static site that works on GitHub Pages.
 
 - Everyone joins one shared world room. Add `?room=<code>` to the URL to play in a private room, and use **Copy invite link** in Settings to share it.
-- Set your name in Settings (it is the same name as in Character), and turn **Multiplayer** off there to play alone. The HUD shows how many players are online, and a message appears when someone joins or leaves.
+- You start with a random UBC-flavoured name such as Sleepy Raccoon or Caffeinated Crow. Change it in Settings (it is the same name as in Character) or press the reroll button next to it for a new one, and turn **Multiplayer** off there to play alone. The HUD shows how many players are online.
+- Press T or Enter to chat with everyone in your room, Enter to send and Esc to cancel. Messages show in a small log in the bottom left that fades after a few seconds (it shows fully while you type) and as a speech bubble over the speaker, including you. Joins and leaves show up in the log too. Messages are plain text, capped at 140 characters with control characters stripped. You can send about one message a second with a burst of three, and a player who floods the room is muted for a minute on your side. Chat works with nobody else around, and **Chat** in Settings turns it off.
 - Positions go out about 12 times a second while you move and twice a second while you stand still, as small rounded arrays. Other players are drawn about 150 ms in the past so their movement can be smoothly interpolated, and a teleport snaps them instead of sliding them across the map.
 - Only the 8 nearest players within 220 m are drawn, and only those within 45 m cast shadows.
 - A player whose tab is hidden shows as away. Players who stop sending for 9 seconds (3 minutes if away) are removed.
 - If the Trystero script cannot load, the game falls back to a BroadcastChannel transport that connects tabs in the same browser. Add `?net=local` to force it, which is handy for testing with two tabs.
 
-`src/net.js` exports `createNet(opts)`, which returns `{ selfId, peers, send, on, update }`. `peers` maps a player id to `{ name, look, state }`, where `state` is the interpolated `{ x, y, z, heading, mode, speed }`. `send(type, data, to?)` sends a game event to everyone, or to one player id, and `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. `join`, `leave`, `profile` and `status` are local events from the network layer and cannot be sent. `main.js` creates the connection as `net`.
+`src/net.js` exports `createNet(opts)`, which returns `{ selfId, peers, send, on, update }`. `peers` maps a player id to `{ name, look, state }`, where `state` is the interpolated `{ x, y, z, heading, mode, speed }`. `send(type, data, to?)` sends a game event to everyone, or to one player id, and `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. The chat uses a `chat` event whose data is the message text. `join`, `leave`, `profile` and `status` are local events from the network layer and cannot be sent. `main.js` creates the connection as `net`.
 
 ## Controls
 
@@ -73,11 +74,12 @@ Players connect directly to each other over WebRTC using [Trystero](https://gith
 | Map / minimap north-up | M / Y |
 | Fountain hop | H (hold to give up) |
 | Say hi to a student | G |
+| Chat | T or Enter (Enter sends, Esc cancels) |
 | Paintball mode | P |
 | Fire / aim down sights / reload | Left mouse / right mouse / R (in paintball mode) |
 | Settings (including field of view) | Esc |
 | Show FPS | Backtick |
-| Player name, multiplayer on/off, invite link | Esc, then Multiplayer |
+| Player name and reroll, multiplayer and chat on/off, invite link | Esc, then Multiplayer |
 
 ## Rebuilding the map data
 
