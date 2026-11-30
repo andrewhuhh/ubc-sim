@@ -16,6 +16,7 @@ import { Interiors } from './interiors.js';
 import { randomName } from './names.js';
 import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
+import { Fishing } from './fishing.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -231,6 +232,7 @@ const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multipl
 const net = mp.net;
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state });
+const fishing = new Fishing({ scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 
 function setState(next, menu = false) {
   if (next !== state) keys.clear();
@@ -265,7 +267,7 @@ document.addEventListener('pointerlockchange', () => {
     }
     return;
   }
-  if (state === 'play' && !menuOpen && !mp.chat.releasedPointer()) setMenu(true);
+  if (state === 'play' && !menuOpen && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
@@ -469,7 +471,7 @@ const lerpAngle = (a, b, t) => {
 const slopeN = new THREE.Vector3();
 function step(dt) {
   const fun = settings.fun;
-  const playing = state === 'play';
+  const playing = state === 'play' && !fishing.busy;
   const k = keys;
   const fwdIn = playing ? (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) : 0;
   const sideIn = playing ? (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) : 0;
@@ -516,7 +518,7 @@ function step(dt) {
     }
     P.vel.x += (tx - P.vel.x) * a;
     P.vel.z += (tz - P.vel.z) * a;
-    if (paintball.active) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
+    if (paintball.active || fishing.equipped) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
     else if (len > 0) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
   }
 
@@ -629,7 +631,7 @@ function step(dt) {
 
   checkHop();
   const mode = P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
-  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : hs, { vy: P.vel.y, vel: P.vel, hold: paintball.held?.hold, bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
+  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : hs, { vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
@@ -760,8 +762,10 @@ function updatePrompt() {
   let html = '';
   if (state === 'play') {
     if (P.riding) html = '<kbd>E</kbd> Get off';
+    else if (fishing.equipped) html = fishing.prompt;
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = '<kbd>E</kbd> Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
+    else if (fishing.prompt) html = fishing.prompt;
     else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = '<kbd>H</kbd> Start fountain hopping speedrun';
   }
   el.hidden = !html;
@@ -936,6 +940,7 @@ function frame(now) {
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow);
   paintball.update(dt, lit.day);
+  fishing.update(dt);
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
   interiors.update(dt, P.pos, lit.glow);
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);

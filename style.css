@@ -164,3 +164,23 @@ body.ui-off #labels, body.ui-off #npc-tags, body.ui-off #hud > :not(#chat):not(#
 body.no-labels .label.building, body.no-labels .label.poi, body.no-labels .label.player, body.no-labels .npc-tag.name,
 body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lbl-people .label.player, body.no-lbl-people .npc-tag.name { display: none !important; }
 #online.alone .ui-dot { background: var(--ui-ink-3); }
+#fish-power { left: 50%; bottom: 112px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px; background: var(--ui-paper-a); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2); font-size: 12px; font-weight: 700; color: var(--ui-navy); text-transform: uppercase; letter-spacing: 0.08em; }
+#fish-power div { width: 180px; height: 8px; border-radius: 4px; background: rgba(0, 33, 69, 0.12); overflow: hidden; }
+#fish-power i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #7fc8a9, var(--ui-gold) 70%, #e8743b); }
+#fish-bite { left: 0; top: 0; }
+#fish-bite b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ui-gold); color: var(--ui-navy); border: 3px solid #fff; font-size: 22px; font-weight: 900; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); animation: fish-bite 0.32s ease-in-out infinite alternate; }
+@keyframes fish-bite { from { transform: scale(0.9) rotate(-6deg); } to { transform: scale(1.12) rotate(6deg); } }
+#fish-reel { left: calc(50% + 110px); top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--ui-paper-a); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22); }
+#fish-reel.tier2 .fr-hint { color: #c8102e; }
+#fish-reel.tier3 .fr-hint { color: #b07800; }
+#fish-reel.tier3 { box-shadow: 0 0 0 3px var(--ui-gold), 0 4px 22px rgba(242, 169, 0, 0.5); }
+#fish-card { left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; min-width: 300px; max-width: min(460px, 90vw); border-radius: 14px; background: var(--ui-paper-a); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); color: var(--ui-ink); }
+#fish-card.pop { animation: fish-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+#fish-card canvas { flex: none; width: 96px; height: 72px; border-radius: 10px; background: radial-gradient(circle, #ffffff, #e6eef3); }
+#fish-card.tier1 .fc-tier { background: #2e7d4f; }
+#fish-card.tier2 .fc-tier { background: var(--blue-2); }
+#fish-card.tier3 .fc-tier { background: var(--ui-gold); color: var(--ui-navy); }
+#fish-card.tier3 { box-shadow: 0 0 0 3px var(--ui-gold), 0 6px 28px rgba(242, 169, 0, 0.55); }
+#fish-card.junk .fc-tier { background: #9a6c3c; }
+#fish-card.lost .fc-tier { background: #c8102e; }
+#fish-card.lost canvas { opacity: 0.7; }
