@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { obb, at } from './landmarks.js';
 import { pointInRing } from './physics.js';
-import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS } from './buildkit.js';
+import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing } from './buildkit.js';
+import { colliders } from './colliders.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
 import { buildHouse, flatHouse, gableRoof, hipRoof, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from './terrain.js';
@@ -362,6 +363,7 @@ function makeContext(data) {
 }
 
 function parapet(out, W, ring, y0, ph, F, inside, capCol, capOut) {
+  solidRing(ring, 0, 0.28, y0, y0 + ph + 0.1);
   facadeWalls(W, ring, y0, y0 + ph, { ...F, plain: true });
   const inner = offsetRing(ring, -0.28);
   innerWall(out.trim, inner, y0, y0 + ph, inside);
@@ -760,7 +762,7 @@ export function addBuildings({ data, group, renderer, special }) {
   const startCell = (recs) => {
     const walls = {};
     return {
-      recs, i: 0, walls,
+      recs, i: 0, walls, solids: [],
       out: {
         trim: new Acc(TRIM_ATTRS),
         shingle: new Acc(SHINGLE_ATTRS),
@@ -773,13 +775,17 @@ export function addBuildings({ data, group, renderer, special }) {
     const rec = job.recs[job.i++], out = job.out, walls = job.walls;
     const r = rng(rec.seed * 7 + 3);
     const marks = new Map([out.trim, out.shingle, out.leaf, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
+    const s0 = job.solids.length;
+    SOLIDS.list = job.solids;
     if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
       if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
     } else campus(rec, out, ctx);
+    SOLIDS.list = null;
     for (const acc of [out.trim, out.shingle, out.leaf, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
+    for (let i = s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
   };
-  const finishCell = ({ out, walls }) => {
-    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays() };
+  const finishCell = ({ out, walls, solids }) => {
+    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), solids };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
     return res;
   };
@@ -848,7 +854,7 @@ export function addBuildings({ data, group, renderer, special }) {
     n.free = merged;
   };
 
-  const cache = new Map(), jobs = new Map();
+  const cache = new Map(), jobs = new Map(), solid = new Set();
   let shown = null, pending = null;
   const swap = (p) => {
     const want = new Set(p.keys);
@@ -860,6 +866,12 @@ export function addBuildings({ data, group, renderer, special }) {
       }
       n.mesh.geometry.setDrawRange(0, n.used);
       n.mesh.visible = n.used > 0;
+    }
+    for (const k of solid) if (!want.has(k)) { colliders.remove('bld:' + k); solid.delete(k); }
+    for (const k of p.keys) {
+      if (solid.has(k)) continue;
+      solid.add(k);
+      for (const [x, z, ux, uz, hl, hw, y0, y1] of cache.get(k).solids) colliders.obb(x, z, ux, uz, hl, hw, y0, y1, undefined, 'bld:' + k);
     }
     cut.value.set(p.ix - NEAR, p.iz - NEAR, p.ix + NEAR, p.iz + NEAR);
     shown = p.want;

@@ -1,0 +1,266 @@
+export const SOLID = 1, TOP = 2, RAY = 4, WALL = 8;
+export const ARCH = SOLID | TOP | RAY, POST = SOLID | RAY, RIM = TOP | RAY;
+export const STEP_UP = 0.6, BIKE_STEP = 0.3;
+
+const CELL = 8, OFF = 2048;
+const key = (ix, iz) => (ix + OFF) * 4096 + (iz + OFF);
+
+export class Colliders {
+  constructor() {
+    this.cells = new Map();
+    this.groups = new Map();
+    this.count = 0;
+    this.stamp = 0;
+    this.buf = [];
+    this.n = 0;
+    this.hit = { shape: null, nx: 0, ny: 0, nz: 0, t: 1 };
+  }
+
+  box(x, z, hx, hz, y0, y1, f = ARCH, group = null) {
+    return this.obb(x, z, 1, 0, hx, hz, y0, y1, f, group);
+  }
+
+  obb(x, z, ux, uz, hx, hz, y0, y1, f = ARCH, group = null) {
+    const l = Math.hypot(ux, uz) || 1;
+    ux /= l;
+    uz /= l;
+    const ex = Math.abs(ux) * hx + Math.abs(uz) * hz, ez = Math.abs(uz) * hx + Math.abs(ux) * hz;
+    return this.add({ k: 0, x, z, ux, uz, hx, hz, r: 0, y0, y1, f, minx: x - ex, minz: z - ez, maxx: x + ex, maxz: z + ez, s: 0, d: null }, group);
+  }
+
+  cyl(x, z, r, y0, y1, f = POST, group = null) {
+    return this.add({ k: 1, x, z, ux: 1, uz: 0, hx: r, hz: r, r, y0, y1, f, minx: x - r, minz: z - r, maxx: x + r, maxz: z + r, s: 0, d: null }, group);
+  }
+
+  add(s, group = null) {
+    for (let ix = Math.floor(s.minx / CELL); ix <= Math.floor(s.maxx / CELL); ix++) {
+      for (let iz = Math.floor(s.minz / CELL); iz <= Math.floor(s.maxz / CELL); iz++) {
+        const k = key(ix, iz);
+        let cell = this.cells.get(k);
+        if (!cell) this.cells.set(k, (cell = []));
+        cell.push(s);
+      }
+    }
+    if (group != null) {
+      let g = this.groups.get(group);
+      if (!g) this.groups.set(group, (g = []));
+      g.push(s);
+    }
+    this.count++;
+    return s;
+  }
+
+  remove(group) {
+    const list = this.groups.get(group);
+    if (!list) return;
+    this.groups.delete(group);
+    for (const s of list) {
+      for (let ix = Math.floor(s.minx / CELL); ix <= Math.floor(s.maxx / CELL); ix++) {
+        for (let iz = Math.floor(s.minz / CELL); iz <= Math.floor(s.maxz / CELL); iz++) {
+          const k = key(ix, iz), cell = this.cells.get(k);
+          const i = cell ? cell.indexOf(s) : -1;
+          if (i < 0) continue;
+          cell[i] = cell[cell.length - 1];
+          cell.pop();
+          if (!cell.length) this.cells.delete(k);
+        }
+      }
+      this.count--;
+    }
+  }
+
+  gather(x0, z0, x1, z1, mask) {
+    const s = ++this.stamp, buf = this.buf;
+    let n = 0;
+    for (let ix = Math.floor(x0 / CELL), ix1 = Math.floor(x1 / CELL); ix <= ix1; ix++) {
+      for (let iz = Math.floor(z0 / CELL), iz1 = Math.floor(z1 / CELL); iz <= iz1; iz++) {
+        const cell = this.cells.get(key(ix, iz));
+        if (!cell) continue;
+        for (let i = 0; i < cell.length; i++) {
+          const c = cell[i];
+          if (c.s === s || !(c.f & mask)) continue;
+          c.s = s;
+          if (c.maxx < x0 || c.minx > x1 || c.maxz < z0 || c.minz > z1) continue;
+          buf[n++] = c;
+        }
+      }
+    }
+    this.n = n;
+    return n;
+  }
+
+  query(x0, z0, x1, z1, fn, mask = SOLID | TOP | RAY) {
+    const n = this.gather(x0, z0, x1, z1, mask);
+    for (let i = 0; i < n; i++) fn(this.buf[i]);
+    return n;
+  }
+
+  inside(s, x, z, pad = 0) {
+    const dx = x - s.x, dz = z - s.z;
+    if (s.k === 1) return dx * dx + dz * dz < (s.r + pad) * (s.r + pad);
+    return Math.abs(dx * s.ux + dz * s.uz) < s.hx + pad && Math.abs(dz * s.ux - dx * s.uz) < s.hz + pad;
+  }
+
+  top(x, z, y, h = -Infinity) {
+    const n = this.gather(x, z, x, z, TOP), buf = this.buf;
+    for (let i = 0; i < n; i++) {
+      const s = buf[i];
+      if (s.y1 <= y + STEP_UP && s.y1 > h && this.inside(s, x, z)) h = s.y1;
+    }
+    return h;
+  }
+
+  resolve(pos, r, height) {
+    const n = this.gather(pos.x - r, pos.z - r, pos.x + r, pos.z + r, SOLID), buf = this.buf;
+    const step = r >= 0.45 ? BIKE_STEP : STEP_UP;
+    let hit = null;
+    for (let i = 0; i < n; i++) {
+      const s = buf[i];
+      if (pos.y >= s.y1 - (s.f & WALL ? 0.05 : step) || pos.y + height <= s.y0) continue;
+      const dx = pos.x - s.x, dz = pos.z - s.z;
+      let nx, nz;
+      if (s.k === 1) {
+        const R = s.r + r, d2 = dx * dx + dz * dz;
+        if (d2 >= R * R) continue;
+        const d = Math.sqrt(d2);
+        if (d < 1e-6) { nx = 1; nz = 0; } else { nx = dx / d; nz = dz / d; }
+        pos.x = s.x + nx * R;
+        pos.z = s.z + nz * R;
+      } else {
+        let lx = dx * s.ux + dz * s.uz, lz = dz * s.ux - dx * s.uz;
+        if (Math.abs(lx) >= s.hx + r || Math.abs(lz) >= s.hz + r) continue;
+        const cx = Math.max(-s.hx, Math.min(s.hx, lx)), cz = Math.max(-s.hz, Math.min(s.hz, lz));
+        const ex = lx - cx, ez = lz - cz, d2 = ex * ex + ez * ez;
+        let ax, az;
+        if (d2 > 1e-12) {
+          if (d2 >= r * r) continue;
+          const d = Math.sqrt(d2);
+          ax = ex / d;
+          az = ez / d;
+          lx = cx + ax * r;
+          lz = cz + az * r;
+        } else if (s.hx - Math.abs(lx) < s.hz - Math.abs(lz)) {
+          ax = lx < 0 ? -1 : 1;
+          az = 0;
+          lx = ax * (s.hx + r);
+        } else {
+          ax = 0;
+          az = lz < 0 ? -1 : 1;
+          lz = az * (s.hz + r);
+        }
+        pos.x = s.x + lx * s.ux - lz * s.uz;
+        pos.z = s.z + lx * s.uz + lz * s.ux;
+        nx = ax * s.ux - az * s.uz;
+        nz = ax * s.uz + az * s.ux;
+      }
+      hit = this.hit;
+      hit.shape = s;
+      hit.nx = nx;
+      hit.ny = 0;
+      hit.nz = nz;
+      hit.t = 0;
+    }
+    return hit;
+  }
+
+  test(s, ax, ay, az, dx, dy, dz, best) {
+    let t0 = 0, t1 = best, nx = 0, ny = 0, nz = 0;
+    if (Math.abs(dy) < 1e-9) {
+      if (ay < s.y0 || ay > s.y1) return best;
+    } else {
+      let a = (s.y0 - ay) / dy, b = (s.y1 - ay) / dy, sy = -1;
+      if (a > b) { const t = a; a = b; b = t; sy = 1; }
+      if (a > t0) { t0 = a; ny = sy; }
+      if (b < t1) t1 = b;
+      if (t0 > t1) return best;
+    }
+    const ox = ax - s.x, oz = az - s.z;
+    if (s.k === 1) {
+      const A = dx * dx + dz * dz, B = ox * dx + oz * dz, C = ox * ox + oz * oz - s.r * s.r;
+      if (C > 0) {
+        if (A < 1e-12) return best;
+        const disc = B * B - A * C;
+        if (disc < 0) return best;
+        const q = Math.sqrt(disc), e = (-B - q) / A, l = (-B + q) / A;
+        if (e > t0) {
+          t0 = e;
+          ny = 0;
+          nx = (ox + dx * e) / s.r;
+          nz = (oz + dz * e) / s.r;
+        }
+        if (l < t1) t1 = l;
+        if (t0 > t1) return best;
+      }
+    } else {
+      const lx = ox * s.ux + oz * s.uz, lz = oz * s.ux - ox * s.uz;
+      const vx = dx * s.ux + dz * s.uz, vz = dz * s.ux - dx * s.uz;
+      let px = 0, pz = 0;
+      if (Math.abs(vx) < 1e-9) {
+        if (lx < -s.hx || lx > s.hx) return best;
+      } else {
+        let a = (-s.hx - lx) / vx, b = (s.hx - lx) / vx, sx = -1;
+        if (a > b) { const t = a; a = b; b = t; sx = 1; }
+        if (a > t0) { t0 = a; px = sx; pz = 0; ny = 0; }
+        if (b < t1) t1 = b;
+        if (t0 > t1) return best;
+      }
+      if (Math.abs(vz) < 1e-9) {
+        if (lz < -s.hz || lz > s.hz) return best;
+      } else {
+        let a = (-s.hz - lz) / vz, b = (s.hz - lz) / vz, sz = -1;
+        if (a > b) { const t = a; a = b; b = t; sz = 1; }
+        if (a > t0) { t0 = a; px = 0; pz = sz; ny = 0; }
+        if (b < t1) t1 = b;
+        if (t0 > t1) return best;
+      }
+      nx = px * s.ux - pz * s.uz;
+      nz = px * s.uz + pz * s.ux;
+    }
+    if (t0 >= best) return best;
+    if (nx === 0 && ny === 0 && nz === 0) {
+      const l = Math.hypot(dx, dy, dz) || 1;
+      nx = -dx / l;
+      ny = -dy / l;
+      nz = -dz / l;
+    }
+    const h = this.hit;
+    h.shape = s;
+    h.nx = nx;
+    h.ny = ny;
+    h.nz = nz;
+    h.t = t0;
+    return t0;
+  }
+
+  ray(a, b, mask = RAY) {
+    const ax = a.x, ay = a.y, az = a.z, dx = b.x - ax, dy = b.y - ay, dz = b.z - az;
+    const s = ++this.stamp, adx = Math.abs(dx), adz = Math.abs(dz);
+    let best = 1;
+    this.hit.shape = null;
+    this.hit.t = 1;
+    let ix = Math.floor(ax / CELL), iz = Math.floor(az / CELL);
+    const ex = Math.floor(b.x / CELL), ez = Math.floor(b.z / CELL);
+    const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+    const tdx = adx > 1e-9 ? CELL / adx : Infinity, tdz = adz > 1e-9 ? CELL / adz : Infinity;
+    let tx = adx > 1e-9 ? (sx > 0 ? (ix + 1) * CELL - ax : ax - ix * CELL) / adx : Infinity;
+    let tz = adz > 1e-9 ? (sz > 0 ? (iz + 1) * CELL - az : az - iz * CELL) / adz : Infinity;
+    for (let guard = 0; guard < 2048; guard++) {
+      const cell = this.cells.get(key(ix, iz));
+      if (cell) {
+        for (let i = 0; i < cell.length; i++) {
+          const c = cell[i];
+          if (c.s === s || !(c.f & mask)) continue;
+          c.s = s;
+          best = this.test(c, ax, ay, az, dx, dy, dz, best);
+        }
+      }
+      if (ix === ex && iz === ez) break;
+      const next = Math.min(tx, tz);
+      if (next >= best || next > 1) break;
+      if (tx < tz) { ix += sx; tx += tdx; } else { iz += sz; tz += tdz; }
+    }
+    return best;
+  }
+}
+
+export const colliders = new Colliders();

@@ -3,6 +3,10 @@
 Usage (from the ubc-simulator directory):
     uv run --with shapely tools/build_campus_data.py --fetch
     uv run --with shapely tools/build_campus_data.py --input path/to/export.json
+    uv run --with shapely tools/build_campus_data.py --furniture --fetch
+
+--furniture only refreshes the street furniture list (benches, bins, bike racks...)
+in an existing data/campus.json from tools/osm-furniture.json, leaving the rest as is.
 """
 
 import argparse
@@ -10,6 +14,8 @@ import json
 import math
 import random
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -72,6 +78,97 @@ ROADS = {
     "living_street": 6, "service": 4.5,
 }
 PATHS = {"footway": 2.6, "pedestrian": 7, "path": 2, "cycleway": 2.6, "steps": 2.6, "track": 3, "bridleway": 2}
+
+FURNITURE = [
+    ("amenity", "bench", "bench"),
+    ("leisure", "picnic_table", "picnic"),
+    ("amenity", "picnic_table", "picnic"),
+    ("amenity", "waste_basket", "bin"),
+    ("amenity", "recycling", "recycle"),
+    ("amenity", "waste_disposal", "dumpster"),
+    ("amenity", "bicycle_parking", "rack"),
+    ("amenity", "drinking_water", "water"),
+    ("amenity", "post_box", "post"),
+    ("amenity", "telephone", "phone"),
+    ("emergency", "phone", "sos"),
+    ("amenity", "vending_machine", "vending"),
+    ("amenity", "bicycle_repair_station", "fixit"),
+    ("barrier", "bollard", "bollard"),
+    ("tourism", "information", "board"),
+]
+COMPASS = {"N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5, "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
+           "S": 180, "SSW": 202.5, "SW": 225, "WSW": 247.5, "W": 270, "WNW": 292.5, "NW": 315, "NNW": 337.5}
+
+
+def furniture_kind(tags):
+    if tags.get("indoor") == "yes" or tags.get("location") in ("indoor", "underground") or num(tags.get("level") or 0) not in (0, None):
+        return None
+    for key, value, kind in FURNITURE:
+        if tags.get(key) != value:
+            continue
+        if kind == "board" and tags.get("information") not in ("board", "map"):
+            return None
+        if kind == "bench" and tags.get("backrest") == "no":
+            return "seat"
+        if kind == "rack" and tags.get("bicycle_parking") in ("shed", "building", "lockers", "floor", "wall_loops"):
+            return None
+        return kind
+    return None
+
+
+def furniture(elements, blocked):
+    """Street furniture as {kind: [x, z, facing, size, ...]}; facing is compass degrees or -1, size the rack capacity."""
+    out = {}
+    pr = prep(blocked) if not blocked.is_empty else None
+    for el in elements:
+        if el["type"] != "node":
+            continue
+        tags = el.get("tags", {})
+        kind = furniture_kind(tags)
+        if not kind:
+            continue
+        x, z = project(el["lat"], el["lon"])
+        if not WORLD.contains(Point(x, z)) or (pr and pr.contains(Point(x, z))):
+            continue
+        d = tags.get("direction", "").strip().upper()
+        facing = COMPASS.get(d, num(d))
+        size = int(min(num(tags.get("capacity")) or 0, 40)) if kind == "rack" else 0
+        out.setdefault(kind, []).extend([round(x, 1), round(z, 1), round(facing) % 360 if facing is not None else -1, size])
+    return dict(sorted(out.items()))
+
+
+def overpass(query_file, out_path):
+    q = (ROOT / "tools" / query_file).read_text().replace("{{bbox}}", f"{SOUTH},{WEST},{NORTH},{EAST}")
+    for attempt in range(6):
+        req = urllib.request.Request(
+            "https://overpass-api.de/api/interpreter",
+            data=urllib.parse.urlencode({"data": q}).encode(),
+            headers={"User-Agent": "ubc-simulator-data-builder/1.0", "Accept": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=240) as resp:
+                body = resp.read()
+            json.loads(body)
+            out_path.write_bytes(body)
+            return
+        except (urllib.error.URLError, json.JSONDecodeError) as e:
+            wait = 15 * 2 ** attempt
+            print(f"Overpass busy ({e}), retrying in {wait}s")
+            time.sleep(wait)
+    raise SystemExit("Overpass did not answer")
+
+
+def refresh_furniture(args):
+    src = ROOT / "tools" / "osm-furniture.json"
+    if args.fetch:
+        overpass("furniture.overpassql", src)
+    data_path = Path(args.output)
+    text = data_path.read_text(encoding="utf-8")
+    data = json.loads(text)
+    solid = [Polygon(list(zip(b["p"][0::2], b["p"][1::2]))).buffer(0) for b in data["buildings"] if b.get("m", 0) < 2 and b.get("k") != "roof"]
+    data["furniture"] = furniture(json.loads(src.read_text())["elements"], unary_union(solid))
+    data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print({k: len(v) // 4 for k, v in data["furniture"].items()}, "->", data_path)
 
 
 def num(v):
@@ -230,18 +327,14 @@ def main():
     ap.add_argument("--fetch", action="store_true", help="download fresh data from Overpass")
     ap.add_argument("--input", default=str(ROOT / "tools" / "osm-export.json"))
     ap.add_argument("--output", default=str(ROOT / "data" / "campus.json"))
+    ap.add_argument("--furniture", action="store_true", help="only refresh the street furniture in an existing campus.json")
     args = ap.parse_args()
+    if args.furniture:
+        return refresh_furniture(args)
 
     src = Path(args.input)
     if args.fetch:
-        q = (ROOT / "tools" / "query.overpassql").read_text().replace("{{bbox}}", f"{SOUTH},{WEST},{NORTH},{EAST}")
-        req = urllib.request.Request(
-            "https://overpass-api.de/api/interpreter",
-            data=urllib.parse.urlencode({"data": q}).encode(),
-            headers={"User-Agent": "ubc-simulator-data-builder/1.0", "Accept": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=240) as resp:
-            src.write_bytes(resp.read())
+        overpass("query.overpassql", src)
     elements = json.loads(src.read_text())["elements"]
 
     global CLIP
@@ -383,6 +476,7 @@ def main():
         "roads": roads,
         "trees": trees,
         "pois": pois,
+        "furniture": furniture(elements, unary_union(building_shapes)),
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     Path(args.output).write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False))

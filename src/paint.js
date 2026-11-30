@@ -99,6 +99,9 @@ const VERT_BODY = [
   '#ifdef USE_INSTANCING',
   '  paintWorld = instanceMatrix * paintWorld;',
   '#endif',
+  '#ifdef USE_BATCHING',
+  '  paintWorld = batchingMatrix * paintWorld;',
+  '#endif',
   'vPaintPos = ( modelMatrix * paintWorld ).xyz;',
 ].join('\n');
 

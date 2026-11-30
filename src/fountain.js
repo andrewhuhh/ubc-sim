@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GROUND } from './world.js';
 import { STEP } from './physics.js';
+import { colliders, ARCH, POST, RIM } from './colliders.js';
 import { PAINT } from './paint.js';
 import { WATER as WATER_U, W_DECL } from './water.js';
 
@@ -322,6 +323,29 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
     dark.push([new THREE.CylinderGeometry(0.34, 0.3, 0.1, 14).translate(-1.0, PH - 0.12, 0), m]);
     dark.push([new THREE.BoxGeometry(0.04, 0.04, 0.7).translate(0, 5.95, 0.35), m]);
   }
+
+  const W = (lx, lz) => [p.x + c * lx - n * lz, p.z + n * lx + c * lz];
+  const radial = (phi) => [Math.cos(phi + axis), Math.sin(phi + axis)];
+  const seatOn = (shape, phi, rad, half, top, out) => {
+    const [x, z] = W(Math.cos(phi) * rad, Math.sin(phi) * rad), [rx, rz] = radial(phi), s = out ? 1 : -1;
+    shape.d = { seat: { x, z, ux: -rz, uz: rx, half, h: Math.atan2(rx * s, rz * s), y: y0 + top, ground: y0 } };
+  };
+  const rimSegs = 36, rimR = (POOL + R) / 2, rimHalf = R * Math.tan(Math.PI / rimSegs);
+  for (let i = 0; i < rimSegs; i++) {
+    const phi = ((i + 0.5) / rimSegs) * Math.PI * 2, [x, z] = W(Math.cos(phi) * rimR, Math.sin(phi) * rimR), [rx, rz] = radial(phi);
+    const shape = colliders.obb(x, z, rx, rz, (R - POOL) / 2, rimHalf, y0 - 0.1, y0 + SEAT, RIM);
+    const deg = ((phi / DEG) % 90 + 90) % 90;
+    if (Math.abs(deg - 45) < 26) seatOn(shape, phi, rimR, rimHalf - 0.05, SEAT, true);
+  }
+  colliders.cyl(...W(disc[0], disc[1]), DISC.size, y0 + FLOOR, y0 + 0.6, RIM);
+  for (const mid of [135, 315]) {
+    const rb = 12.4, segs = 9, span = 36 * DEG, phi0 = mid * DEG - span / 2, half = ((span / segs) * rb) / 2 + 0.01;
+    for (let i = 0; i < segs; i++) {
+      const phi = phi0 + ((i + 0.5) * span) / segs, [x, z] = W(Math.cos(phi) * rb, Math.sin(phi) * rb), [rx, rz] = radial(phi);
+      seatOn(colliders.obb(x, z, rx, rz, 0.31, half, y0 - 0.1, y0 + 0.46), phi, rb, half - 0.05, 0.46, false);
+    }
+  }
+  for (const phi of [45, 135, 225, 315].map((d) => d * DEG)) colliders.cyl(...W(Math.cos(phi) * 17.5, Math.sin(phi) * 17.5), 0.11, y0 - 0.1, y0 + 7.6, POST);
 
   add(bake(stone), M('#d9d5cc', { roughness: 0.9 }));
   add(bake(dark), M('#4a4d50', { roughness: 0.6, metalness: 0.3 }));

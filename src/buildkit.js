@@ -6,6 +6,19 @@ export const WALL_ATTRS = { position: 3, normal: 3, color: 3, aWall: 2, aFacade:
 export const TRIM_ATTRS = { position: 3, normal: 3, color: 3 };
 export const SHINGLE_ATTRS = { position: 3, normal: 3, color: 3, aWall: 2 };
 
+export const SOLIDS = { list: null };
+
+export function solidRing(ring, inset, thick, y0, y1) {
+  const list = SOLIDS.list;
+  if (!list) return;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], q = ring[(i + 1) % ring.length], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
+    if (len < 0.3) continue;
+    const ux = dx / len, uz = dz / len, d = inset + thick / 2;
+    list.push([(p[0] + q[0]) / 2 - uz * d, (p[1] + q[1]) / 2 + ux * d, ux, uz, len / 2 + thick / 2, thick / 2, y0, y1]);
+  }
+}
+
 export function rng(seed) {
   let s = seed >>> 0 || 1;
   return () => {
@@ -174,6 +187,7 @@ export function innerWall(acc, ring, y0, y1, c) {
 }
 
 export function box(acc, x, z, ux, uz, y0, y1, hl, hw, c, cTop = c) {
+  if (SOLIDS.list && hl >= 0.06 && hw >= 0.06 && y1 - y0 >= 0.05) SOLIDS.list.push([x, z, ux, uz, hl, hw, y0, y1]);
   const P = (s, t) => [x + ux * s - uz * t, z + uz * s + ux * t];
   const ring = [P(-hl, -hw), P(hl, -hw), P(hl, hw), P(-hl, hw)];
   const outward = [[uz, -ux], [ux, uz], [-uz, ux], [-ux, -uz]];

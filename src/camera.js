@@ -44,7 +44,7 @@ export class CameraRig {
 
   blocked(a, b) {
     const { physics, interiors } = this.ctx;
-    const hit = physics.segmentBlocked(a, b);
+    const hit = physics.segmentBlocked(a, b, 0);
     if (interiors.inside) return hit;
     for (let i = 1; i <= SHELL_STEPS && i / SHELL_STEPS <= hit; i++) {
       const t = i / SHELL_STEPS, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;

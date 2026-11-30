@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { obb, at } from './landmarks.js';
-import { toRing, offsetRing, band, box, slab, signedArea, fillRing, innerWall } from './buildkit.js';
+import { toRing, offsetRing, band, box, slab, signedArea, fillRing, innerWall, solidRing } from './buildkit.js';
 import { FLAG } from './facade.js';
 import { PLINTH as FOOTING } from './terrain.js';
 
@@ -282,6 +282,7 @@ export function flatHouse(rec, out, ctx, r) {
   const F = { bay: 2.8 + r(), fh, gh: fh + 0.4, top: b.H - 0.3, seed: (rec.seed % 1000) * 0.137, flag: r() < 0.5 ? FLAG.alt : 0, color: rec.wall };
   facadeWalls(out.wall('house'), ring, 0.4, b.H, F);
   facadeWalls(out.wall('house'), ring, b.H, b.H + 0.7, { ...F, plain: true });
+  solidRing(ring, 0, 0.25, b.H, b.H + 0.82);
   const inner = offsetRing(ring, -0.25);
   innerWall(out.trim, inner, b.H, b.H + 0.7, rec.wall.clone().multiplyScalar(0.75));
   band(out.trim, inner, offsetRing(ring, 0.06), b.H + 0.7, b.H + 0.82, trim, trim, true);

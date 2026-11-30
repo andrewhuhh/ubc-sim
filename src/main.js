@@ -26,6 +26,7 @@ import { TOUCH, QUALITY, pixelRatio } from './quality.js';
 import { TouchControls } from './touch.js';
 import { Traverse } from './traverse.js';
 import { setProgress, fetchJSON, takeResume, guardContext } from './loading.js';
+import { Seats } from './furniture.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -251,6 +252,7 @@ const net = mp.net;
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen) lockPointer(); } });
 const fishing = new Fishing({ scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
+const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get games() { return games; }, get fishing() { return fishing; }, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const games = new Minigames({ scene, camera, player: P, interiors, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const trials = new TimeTrials({ scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hopActive: () => run.active });
 
@@ -520,6 +522,7 @@ function step(dt) {
   const onTerrain = P.grounded && P.onTerrain && !interiors.inside;
   const feel = SURFACES[P.kind] || SURFACES.pave;
   const steep = onTerrain && slopeAt(P.pos.x, P.pos.z, slopeN).y < 0.74;
+  if (seats.hold(dt, fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
 
   if (P.riding) {
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
@@ -841,12 +844,14 @@ function updatePrompt() {
   let html = '';
   if (state === 'play') {
     if (P.riding) html = trials.prompt || '<kbd>E</kbd> Get off';
+    else if (seats.sitting) html = seats.prompt;
     else if (games.round) html = games.prompt;
     else if (fishing.equipped) html = fishing.prompt;
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = '<kbd>E</kbd> Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
     else if (games.prompt) html = games.prompt;
     else if (fishing.prompt) html = fishing.prompt;
+    else if (seats.prompt) html = seats.prompt;
     else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = '<kbd>H</kbd> Start fountain hopping speedrun';
     else if (trials.prompt) html = trials.prompt;
   }
@@ -1032,7 +1037,7 @@ setInterval(updateClock, 1000);
 updateClock();
 
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...games.materials, ...trav.materials, ...trials.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...games.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;

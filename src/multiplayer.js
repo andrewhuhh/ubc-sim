@@ -71,7 +71,7 @@ export class Multiplayer {
 
   update(dt, camera, P, bikeSpeed, state) {
     const hs = Math.hypot(P.vel.x, P.vel.z);
-    const mode = P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
+    const mode = P.seat ? 'sit' : P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
     this.net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, heading: P.heading, mode, speed: P.riding ? bikeSpeed : hs });
     if (state !== 'play') this.chat.close();
     this.players.update(dt, camera, P.pos, state !== 'intro', P);

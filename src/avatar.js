@@ -64,7 +64,7 @@ export function randomLook(rng = Math.random) {
 
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
-const STATES = ['ground', 'air', 'climb', 'ride', 'swim'];
+const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit'];
 const SIDE = ['thX', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
 const HOLD = [new THREE.Vector3(-0.21, 1.3, 0.3), new THREE.Vector3(-0.19, 1.32, 0.54)];
@@ -434,6 +434,25 @@ export class Avatar {
       s['shY' + i] = sx * 0.2 * Math.cos(t * 4) * b;
       s['shZ' + i] = sx * lerp(1.0 + 0.25 * Math.sin(t * 4), 0.15, a);
       s['elX' + i] = -lerp(0.6, 0.3 + 0.5 * Math.max(0, Math.sin(ph + o)), a);
+    }
+  }
+
+  sit(s) {
+    s.hipY = -0.47;
+    s.hipZ = -0.04;
+    s.spX = -0.06;
+    s.hdX = 0.06;
+    s.hdY = Math.sin(this.t * 0.31) * Math.sin(this.t * 0.17) * 0.45;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1;
+      s['thX' + i] = -1.5;
+      s['thZ' + i] = sx * 0.07;
+      s['kn' + i] = 1.45;
+      s['ft' + i] = 0.05;
+      s['shX' + i] = -0.42;
+      s['shZ' + i] = sx * 0.14;
+      s['elX' + i] = -0.75;
+      s['haX' + i] = 0.1;
     }
   }
 

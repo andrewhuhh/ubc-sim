@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { pointInRing } from './physics.js';
 import { heightAt, normalAt } from './terrain.js';
+import { colliders, POST } from './colliders.js';
 
 function glowTexture() {
   const cv = document.createElement('canvas');
@@ -87,6 +88,7 @@ export function addLamps(data, group, paint) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3(), n = new THREE.Vector3();
   spots.forEach(([x, z], i) => {
     const y = heightAt(x, z);
+    colliders.cyl(x, z, 0.09, y - 0.2, y + 4.45, POST);
     q.setFromAxisAngle(up, ((i * 2.399) % (Math.PI * 2)));
     tilt.setFromUnitVectors(up, normalAt(x, z, n)).multiply(q);
     for (const [k, m] of meshes.entries()) {

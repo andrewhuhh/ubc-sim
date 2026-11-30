@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GROUND, WATER_LEVEL } from './world.js';
 import { heightAt, normalAt } from './terrain.js';
 import { treeShape } from './trees.js';
+import { colliders } from './colliders.js';
 
 export const GRAVITY = 12;
 const STEP = 0.3;
@@ -87,8 +88,11 @@ export class WorldTrace {
     const len = a.distanceTo(b);
     const n = Math.max(1, Math.ceil(len / STEP));
     const { p, q } = this;
+    const near = colliders.ray(a, b), h = colliders.hit;
+    const prop = () => ({ kind: 'prop', shape: h.shape, point: new THREE.Vector3().lerpVectors(a, b, near), normal: new THREE.Vector3(h.nx, h.ny, h.nz), t: near });
     let prev = 0, found = null;
     for (let i = 1; i <= n; i++) {
+      if (prev >= near) return prop();
       p.lerpVectors(a, b, i / n);
       found = this.probe(p);
       if (found) {
@@ -98,6 +102,7 @@ export class WorldTrace {
           p.lerpVectors(a, b, mid);
           if (this.probe(p)) hi = mid; else lo = mid;
         }
+        if (near < hi) return prop();
         p.lerpVectors(a, b, hi);
         q.lerpVectors(a, b, lo);
         found = this.probe(p) || found;
@@ -105,7 +110,7 @@ export class WorldTrace {
       }
       prev = i / n;
     }
-    return null;
+    return near < 1 ? prop() : null;
   }
 
   surface(hit, point, before, t, dir) {
