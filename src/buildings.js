@@ -6,6 +6,7 @@ import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, in
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
 import { buildHouse, flatHouse, gableRoof, hipRoof, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from './terrain.js';
+import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from './trees.js';
 
 const TILE_U = 3.4 * 8;
 const TILE_V = 3.5 * 8;
@@ -27,7 +28,8 @@ const STYLES = ['standard', 'modern', 'glass', 'gothic', 'timber'];
 const VANIER = /^(Robson|Kootenay|Tweedsmuir|Sherwood Lett|Okanagan|Hamber|Margaret MacKenzie|Dorothy Mawdsley|Phyllis Ross|Cariboo|Mackenzie|Korea|Tec De Monterrey) House|Place Vanier|Shrum Commons/i;
 const NAME_COLORS = [[VANIER, '#9c624f'], [/Buchanan/i, '#d7d6d0']];
 const SHRUBS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40'].map((c) => new THREE.Color(c));
-const HEDGE = new THREE.Color('#4b743a'), HEDGE_TOP = new THREE.Color('#5d8845');
+const HEDGE = new THREE.Color('#5d8845');
+const LEAF_ATTRS = { position: 3, normal: 3, color: 3, uv: 2 };
 const STYLE_RULES = [
   [/^Chemistry Building$|Vancouver School of Economics|^Iona|St\.? Andrew|Anglican|Theolog/i, 'gothic'],
   [/Brock Commons/i, 'timber'],
@@ -454,17 +456,30 @@ function buttress(T, p, e, u, H, col) {
 }
 
 let ICO = null;
-function shrub(acc, x, y, z, rad, h, col) {
+function shrub(L, r, x, y, z, rad, h, col) {
   ICO ||= new THREE.IcosahedronGeometry(1, 0).toNonIndexed().attributes.position.array;
-  const dark = col.clone().multiplyScalar(0.72), c = new THREE.Color();
+  const dark = col.clone().multiplyScalar(0.55), mid = col.clone().multiplyScalar(0.8), c = new THREE.Color();
   for (let i = 0; i < ICO.length; i += 3) {
     const vx = ICO[i], vy = ICO[i + 1], vz = ICO[i + 2], l = Math.hypot(vx, vy * 0.8 + 0.25, vz);
-    c.copy(dark).lerp(col, vy * 0.5 + 0.5);
-    acc.vert([x + vx * rad, y + (vy * 0.5 + 0.5) * h, z + vz * rad], [vx / l, (vy * 0.8 + 0.25) / l, vz / l], c);
+    c.copy(dark).lerp(mid, vy * 0.5 + 0.5);
+    L.vert([x + vx * rad * 0.78, y + (vy * 0.5 + 0.5) * h * 0.85, z + vz * rad * 0.78], [vx / l, (vy * 0.8 + 0.25) / l, vz / l], c, SOLID_UV);
+  }
+  const cy = y + h * 0.5;
+  for (let k = 0; k < 7; k++) {
+    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * rad * 0.55;
+    randomCard(L, r, [x + Math.cos(a) * d, cy + (r() - 0.3) * h * 0.45, z + Math.sin(a) * d], rad * 1.25, LEAF_UV, [x, cy, z], [rad, h * 0.55], col);
   }
 }
 
-function plantings(T, ring, ctx, d, formal, r, blocked, base) {
+function hedge(L, r, x, z, ux, uz, y0, y1, hl, hw, col) {
+  const h = y1 - y0, nx = uz, nz = -ux;
+  for (let u = -hl + 0.45; u <= hl - 0.45; u += 0.9) {
+    const cx = x + ux * u, cz = z + uz * u;
+    shrub(L, r, cx + nx * (r() - 0.5) * 0.2, y0, cz + nz * (r() - 0.5) * 0.2, hw * 1.15, h * (0.92 + r() * 0.16), col.clone().multiplyScalar(0.9 + r() * 0.2));
+  }
+}
+
+function plantings(L, ring, ctx, d, formal, r, blocked, base) {
   ring.forEach((p, i) => {
     const e = edgeFrame(p, ring[(i + 1) % ring.length]);
     if (e.len < 6 || r() > 0.55) return;
@@ -480,14 +495,14 @@ function plantings(T, ring, ctx, d, formal, r, blocked, base) {
         const mid = at((u0 + u1) / 2);
         if (!mid || !at(u0) || !at(u1)) continue;
         const gy = heightAt(mid[0], mid[1]) - base;
-        box(T, mid[0], mid[1], e.ux, e.uz, gy - 0.3, gy + 0.85, (u1 - u0) / 2, 0.5, HEDGE, HEDGE_TOP);
+        hedge(L, r, mid[0], mid[1], e.ux, e.uz, gy - 0.3, gy + 0.85, (u1 - u0) / 2, 0.5, HEDGE);
         continue;
       }
       for (let u = u0; u <= u1; u += 1.3 + r() * 0.6) {
         const q = at(u);
         if (!q) continue;
         const rad = 0.55 + r() * 0.4;
-        shrub(T, q[0], heightAt(q[0], q[1]) - base - 0.15, q[1], rad, rad * (1.3 + r() * 0.5), SHRUBS[Math.floor(r() * SHRUBS.length)]);
+        shrub(L, r, q[0], heightAt(q[0], q[1]) - base - 0.15, q[1], rad, rad * (1.3 + r() * 0.5), SHRUBS[Math.floor(r() * SHRUBS.length)]);
       }
     }
   });
@@ -573,7 +588,7 @@ function campus(rec, out, ctx) {
     }
   }
   const nearDoor = (i, u, gap) => doors.some((d) => d.i === i && Math.abs(d.u - u) < gap);
-  if (doors.length) plantings(T, outer, ctx, pout + 1.15, style === 'gothic' || style === 'modern', rng(rec.seed * 17 + 9), (i, u) => nearDoor(i, u, 3.2), baseOf(b));
+  if (doors.length) plantings(out.leaf, outer, ctx, pout + 1.15, style === 'gothic' || style === 'modern', rng(rec.seed * 17 + 9), (i, u) => nearDoor(i, u, 3.2), baseOf(b));
 
   if (style === 'gothic' && !plain && !podTop) {
     const col = rec.near.clone().multiplyScalar(0.97);
@@ -730,10 +745,11 @@ export function addBuildings({ data, group, renderer, special }) {
   group.add(farRoofs);
 
   const ctx = makeContext(data);
-  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()]];
+  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial(false)]];
   const near = kinds.map(([key, spec, mat]) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = key !== 'leaf';
+    mesh.receiveShadow = true;
     mesh.visible = false;
     group.add(mesh);
     return { key, spec, mesh };
@@ -744,17 +760,18 @@ export function addBuildings({ data, group, renderer, special }) {
     const out = {
       trim: new Acc(TRIM_ATTRS),
       shingle: new Acc(SHINGLE_ATTRS),
+      leaf: new Acc(LEAF_ATTRS),
       wall: (s) => (walls[s] ||= new Acc(WALL_ATTRS)),
     };
     for (const rec of recs) {
       const r = rng(rec.seed * 7 + 3);
-      const marks = new Map([out.trim, out.shingle, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
+      const marks = new Map([out.trim, out.shingle, out.leaf, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
       if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
         if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
       } else campus(rec, out, ctx);
-      for (const acc of [out.trim, out.shingle, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
+      for (const acc of [out.trim, out.shingle, out.leaf, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
     }
-    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays() };
+    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays() };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
     return res;
   };
