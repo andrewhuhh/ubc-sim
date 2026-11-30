@@ -21,6 +21,7 @@ import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
 import { Fishing } from './fishing.js';
 import { Minigames } from './minigames.js';
+import { TimeTrials } from './timetrials.js';
 import { TOUCH, QUALITY, pixelRatio } from './quality.js';
 import { TouchControls } from './touch.js';
 import { Traverse } from './traverse.js';
@@ -251,6 +252,7 @@ paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen) lockPointer(); } });
 const fishing = new Fishing({ scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const games = new Minigames({ scene, camera, player: P, interiors, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
+const trials = new TimeTrials({ scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hopActive: () => run.active });
 
 function setState(next, panel = '') {
   if (next !== state) keys.clear();
@@ -366,14 +368,17 @@ addEventListener('keydown', (e) => {
       toast(minimap.northUp ? 'Minimap: north up' : 'Minimap: heading up', 1200);
       break;
     case 'Backquote': setOption('fps', !settings.fps); break;
-    case 'KeyH': pressHop(); break;
+    case 'KeyH': if (!trials.press()) pressHop(); break;
     case 'KeyG': world.crowd.greet(); avatar.wave(); net.send('emote', 'wave'); break;
     case 'Escape': setMenu(true); break;
   }
 });
 addEventListener('keyup', (e) => {
   keys.delete(e.code);
-  if (e.code === 'KeyH') run.holdStart = null;
+  if (e.code === 'KeyH') {
+    run.holdStart = null;
+    trials.release();
+  }
 });
 addEventListener('blur', () => keys.clear());
 
@@ -470,11 +475,13 @@ function checkHop() {
 }
 
 function updateHop() {
+  if (trials.panel()) return;
   const panel = $('run');
   const visible = run.active || (run.finishedAt && performance.now() - run.finishedAt < 8000);
   panel.hidden = !visible;
   beacons.forEach((b, i) => { b.visible = run.active && !run.done.has(i); });
   if (!visible) return;
+  $('run-name').textContent = 'Fountain hop';
   if (run.active) {
     if (run.holdStart) {
       const p = (performance.now() - run.holdStart) / 1000;
@@ -833,7 +840,7 @@ function updatePrompt() {
   const el = $('prompt');
   let html = '';
   if (state === 'play') {
-    if (P.riding) html = '<kbd>E</kbd> Get off';
+    if (P.riding) html = trials.prompt || '<kbd>E</kbd> Get off';
     else if (games.round) html = games.prompt;
     else if (fishing.equipped) html = fishing.prompt;
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = '<kbd>E</kbd> Ride bike';
@@ -841,6 +848,7 @@ function updatePrompt() {
     else if (games.prompt) html = games.prompt;
     else if (fishing.prompt) html = fishing.prompt;
     else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = '<kbd>H</kbd> Start fountain hopping speedrun';
+    else if (trials.prompt) html = trials.prompt;
   }
   el.hidden = !html;
   if (el.innerHTML !== html) el.innerHTML = html;
@@ -903,13 +911,13 @@ const markers = () => ({
   player: { x: P.pos.x, z: P.pos.z, heading: P.heading },
   players: [...mp.net.peers.values()].filter((p) => p.state).map((p) => ({ x: p.state.x, z: p.state.z, name: p.name, color: p.look?.topColor, pinned: hud.pinned.has(p.id) })),
   bike: P.riding ? null : { x: bike.pos.x, z: bike.pos.z },
-  checkpoints: run.active ? HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.done.has(i) })) : [],
+  checkpoints: run.active ? HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.done.has(i) })) : trials.checkpoints() || [],
 });
 
 const fullMap = new FullMap($('map'), mapImage, {
   physics,
   places,
-  markers: () => ({ ...markers(), checkpoints: HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.active && run.done.has(i) })) }),
+  markers: () => ({ ...markers(), checkpoints: trials.checkpoints() || HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.active && run.done.has(i) })) }),
   onTeleport: (x, z) => teleport(x, z, false),
 });
 $('map-search').addEventListener('change', (e) => {
@@ -1024,7 +1032,7 @@ setInterval(updateClock, 1000);
 updateClock();
 
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...games.materials, ...trav.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...games.materials, ...trav.materials, ...trials.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;
@@ -1044,6 +1052,7 @@ function frame(now) {
   paintball.update(dt, lit.day);
   fishing.update(dt);
   games.update(dt);
+  trials.update(dt);
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
   interiors.update(dt, P.pos, lit.glow);
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
