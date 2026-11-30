@@ -8,7 +8,7 @@ const TELEPORT = 15;
 const MAX_PEERS = 64;
 const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim'];
 const SYSTEM = new Set(['join', 'leave', 'profile', 'status']);
-const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee'], hair: ['short', 'long', 'bun', 'none'] };
+const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee', 'jacket'], hair: ['short', 'long', 'bun', 'curly', 'none'], bag: ['none', 'backpack'] };
 const COLORS = ['topColor', 'pantsColor', 'skin', 'hairColor'];
 
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('');

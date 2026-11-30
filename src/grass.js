@@ -2,9 +2,12 @@ import * as THREE from 'three';
 import { polyPath } from './map.js';
 import { paintMaterial } from './paint.js';
 import { heightAt } from './terrain.js';
+import { QUALITY } from './quality.js';
+import { WIND, WIND_GLSL } from './wind.js';
 
 const TILE = 96;
-const STEP = 0.6;
+const STEP = QUALITY.grassStep;
+const BLADES = QUALITY.grassBlades;
 const SCALE = 0.5;
 const ORDER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt', 'sand', 'pitch', 'track', 'parking', 'plaza', 'pool', 'water'];
 const HN = 64;
@@ -57,16 +60,16 @@ function tuftGeometry() {
   const pos = [], col = [], nor = [], tuft = [];
   let s = 12345;
   const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const root = new THREE.Color('#58793a'), tip = new THREE.Color(), tips = ['#a9c46c', '#98bb60', '#bcc274', '#8ab25a', '#c8bf7c', '#9fc26a'].map((c) => new THREE.Color(c));
+  const root = new THREE.Color('#5b8440'), tip = new THREE.Color(), tips = ['#9dc46a', '#a6c874', '#93bd62', '#b2c97a', '#a0c06c'].map((c) => new THREE.Color(c));
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
       const ox = (i + rand()) * STEP, oz = (j + rand()) * STEP, seed = rand();
       tip.copy(tips[Math.floor(rand() * tips.length)]);
-      for (let k = 0; k < 4; k++) {
-        const a = rand() * Math.PI * 2, w = 0.03 + rand() * 0.025, lean = (rand() - 0.5) * 0.45;
-        const cx = Math.cos(a) * w, cz = Math.sin(a) * w, dx = (rand() - 0.5) * 0.25, dz = (rand() - 0.5) * 0.25;
+      for (let k = 0; k < BLADES; k++) {
+        const a = rand() * Math.PI * 2, w = 0.011 + rand() * 0.01, lean = (rand() - 0.5) * 0.5, h = 0.65 + rand() * 0.35;
+        const cx = Math.cos(a) * w, cz = Math.sin(a) * w, dx = (rand() - 0.5) * 0.3, dz = (rand() - 0.5) * 0.3;
         const lx = Math.cos(a + Math.PI / 2) * lean, lz = Math.sin(a + Math.PI / 2) * lean;
-        pos.push(dx - cx, 0, dz - cz, dx + cx, 0, dz + cz, dx + lx, 1, dz + lz);
+        pos.push(dx - cx, 0, dz - cz, dx + cx, 0, dz + cz, dx + lx, h, dz + lz);
         col.push(root.r, root.g, root.b, root.r, root.g, root.b, tip.r, tip.g, tip.b);
         nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
         for (let v = 0; v < 3; v++) tuft.push(ox, oz, seed);
@@ -88,11 +91,18 @@ const GRASS_VERTEX = [
   '  vec2 wxz = uGrassOrigin + rel;',
   '  vec4 m = texture2D( uGrassMask, ( wxz - uGrassBounds.xy ) * uGrassBounds.zw );',
   '  float keep = step( aTuft.z, m.r ) * ( 1.0 - smoothstep( ' + (TILE * 0.3).toFixed(1) + ', ' + (TILE * 0.47).toFixed(1) + ', length( rel ) ) );',
-  '  float hgt = ( 0.1 + 0.34 * m.g ) * ( 0.6 + 0.8 * fract( aTuft.z * 7.13 ) ) * keep;',
-  '  float sway = sin( uTime * 1.7 + wxz.x * 0.31 + wxz.y * 0.19 ) * 0.22 + sin( uTime * 3.3 + wxz.x * 1.7 ) * 0.06;',
+  '  float fade = smoothstep( ' + (TILE * 0.1).toFixed(1) + ', ' + (TILE * 0.38).toFixed(1) + ', length( rel ) );',
+  '  vColor.rgb = mix( vColor.rgb, uLawn, fade * 0.85 );',
+  '  float hgt = ( 0.08 + 0.24 * m.g ) * ( 0.6 + 0.8 * fract( aTuft.z * 7.13 ) ) * keep * ( 1.0 - fade * 0.45 );',
   '  transformed.xz *= keep;',
   '  transformed.y *= hgt;',
-  '  transformed.xz += vec2( sway, sway * 0.4 ) * transformed.y + wxz;',
+  '  if ( transformed.y > 0.0 ) {',
+  '    vec3 g = windInstanceSample( vec3( wxz.x, 0.0, wxz.y ), uint( aTuft.z * 16777215.0 ) );',
+  '    vec2 lean = ( uWindDir.xz * ( 0.85 * g.x + 0.12 * g.z ) + vec2( -uWindDir.z, uWindDir.x ) * 0.35 * g.y ) * transformed.y;',
+  '    transformed.y *= inversesqrt( 1.0 + dot( lean, lean ) / ( transformed.y * transformed.y ) );',
+  '    transformed.xz += lean;',
+  '  }',
+  '  transformed.xz += wxz;',
   '  vec2 hf = ( wxz - uGrassGround.xy ) / ' + HSTEP.toFixed(4) + ';',
   '  vec2 hi = floor( hf ), ht = hf - hi;',
   '  float h00 = texture2D( uGrassHeight, ( hi + vec2( 0.5, 0.5 ) ) / ' + HN.toFixed(1) + ' ).r;',
@@ -108,20 +118,22 @@ export function addGrass(data, group) {
   const heights = new Float32Array(HN * HN);
   const ground = new THREE.DataTexture(heights, HN, HN, THREE.RedFormat, THREE.FloatType);
   ground.minFilter = ground.magFilter = THREE.NearestFilter;
-  const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() }, uGrassHeight: { value: ground }, uGrassGround: { value: new THREE.Vector2(Infinity, Infinity) } };
+  const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() }, uGrassHeight: { value: ground }, uGrassGround: { value: new THREE.Vector2(Infinity, Infinity) }, uLawn: { value: new THREE.Color('#86ab62') } };
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
   const paintCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paintCompile(shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, WIND);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;\nuniform vec3 uLawn;\n' + WIND_GLSL)
       .replace('#include <begin_vertex>', GRASS_VERTEX);
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
   mat.customProgramCacheKey = () => 'paint-grass';
+  mat.depthWrite = false;
   const mesh = new THREE.Mesh(tuftGeometry(), mat);
   mesh.frustumCulled = false;
+  mesh.renderOrder = 1;
   mesh.receiveShadow = true;
   group.add(mesh);
   return {

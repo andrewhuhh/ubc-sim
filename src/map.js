@@ -157,15 +157,42 @@ export class FullMap {
     this.tip = root.querySelector('#map-tip');
     this.view = { x: 0, z: 0, k: 1 };
     this.pin = null;
-    let drag = null;
+    let drag = null, pinch = null;
+    const touches = new Map();
+    const local = (e) => {
+      const r = this.cv.getBoundingClientRect();
+      return [e.clientX - r.left, e.clientY - r.top];
+    };
+    const pair = () => {
+      const [a, b] = [...touches.values()];
+      return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
+    };
     this.cv.addEventListener('pointerdown', (e) => {
-      drag = { x: e.clientX, y: e.clientY, vx: this.view.x, vz: this.view.z, moved: false };
+      touches.set(e.pointerId, local(e));
       this.cv.setPointerCapture(e.pointerId);
+      if (touches.size === 2) {
+        const p = pair();
+        const [wx, wz] = this.toWorld(p.x, p.y);
+        pinch = { d: p.d, k: this.view.k, wx, wz };
+        if (drag) drag.moved = true;
+        return;
+      }
+      drag = { x: e.clientX, y: e.clientY, vx: this.view.x, vz: this.view.z, moved: false, slop: e.pointerType === 'touch' ? 10 : 4 };
     });
     this.cv.addEventListener('pointermove', (e) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, local(e));
+      if (pinch && touches.size >= 2) {
+        const p = pair();
+        const k = Math.max(0.15, Math.min(6, pinch.k * p.d / Math.max(1, pinch.d)));
+        this.view.k = k;
+        this.view.x = pinch.wx - (p.x - this.cv.clientWidth / 2) / k;
+        this.view.z = pinch.wz - (p.y - this.cv.clientHeight / 2) / k;
+        this.draw();
+        return;
+      }
       if (drag) {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-        if (Math.hypot(dx, dy) > 4) drag.moved = true;
+        if (Math.hypot(dx, dy) > drag.slop) drag.moved = true;
         if (drag.moved) {
           this.view.x = drag.vx - dx / this.view.k;
           this.view.z = drag.vz - dy / this.view.k;
@@ -173,22 +200,34 @@ export class FullMap {
         }
         return;
       }
-      this.hover(e.clientX, e.clientY);
+      if (e.pointerType === 'mouse') this.hover(...local(e));
     });
-    this.cv.addEventListener('pointerup', (e) => {
-      if (drag && !drag.moved) {
-        const [x, z] = this.toWorld(e.clientX, e.clientY);
+    const end = (e) => {
+      if (!touches.delete(e.pointerId)) return;
+      if (pinch) {
+        if (touches.size < 2) pinch = null;
+        if (touches.size === 1) {
+          const [id] = touches.keys(), [sx, sy] = touches.get(id), r = this.cv.getBoundingClientRect();
+          drag = { x: sx + r.left, y: sy + r.top, vx: this.view.x, vz: this.view.z, moved: true, slop: 10 };
+        } else drag = null;
+        return;
+      }
+      if (e.type === 'pointerup' && drag && !drag.moved) {
+        const [x, z] = this.toWorld(...local(e));
         this.onTeleport(x, z, false);
       }
       drag = null;
-    });
+    };
+    this.cv.addEventListener('pointerup', end);
+    this.cv.addEventListener('pointercancel', end);
     this.cv.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const [wx, wz] = this.toWorld(e.clientX, e.clientY);
+      const [sx, sy] = local(e);
+      const [wx, wz] = this.toWorld(sx, sy);
       const k = Math.max(0.15, Math.min(6, this.view.k * Math.exp(-e.deltaY * 0.0015)));
       this.view.k = k;
-      this.view.x = wx - (e.clientX - this.cv.clientWidth / 2) / k;
-      this.view.z = wz - (e.clientY - this.cv.clientHeight / 2) / k;
+      this.view.x = wx - (sx - this.cv.clientWidth / 2) / k;
+      this.view.z = wz - (sy - this.cv.clientHeight / 2) / k;
       this.draw();
     }, { passive: false });
   }

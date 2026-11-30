@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GROUND } from './world.js';
 import { STEP } from './physics.js';
 import { PAINT } from './paint.js';
+import { WATER as WATER_U, W_DECL } from './water.js';
 
 const R = 8.9, POOL = 7.98, SEAT = 0.46, LIP = 0.58, WATER = 0.5, FLOOR = 0.22;
 const DISC = { r: 5.9, phi: (150 * Math.PI) / 180, size: 1.35 };
@@ -135,6 +136,7 @@ function waterChunks(count) {
     'uniform vec3 uSkyTint;',
     'vec4 fRip = vec4( 0.0 );',
     NOISE,
+    W_DECL,
     'vec4 fountainRipple( vec2 p ) {',
     '  vec2 g = vec2( 0.0 );',
     '  float foam = 0.0, lit = 0.0;',
@@ -154,6 +156,7 @@ function waterChunks(count) {
     '  foam += uFLevel * smoothstep( 3.0, 1.0, length( p ) ) * 0.22;',
     '  foam *= 0.55 + 0.9 * fNoise( p * 5.0 + vec2( t * 1.3, -t ), 1e4 );',
     '  g += 0.03 * vec2( sin( p.x * 2.7 + p.y * 1.1 + t * 1.6 ) + 0.6 * sin( p.x * 5.3 - p.y * 3.1 + t * 2.3 ), sin( p.y * 2.3 - p.x * 1.4 + t * 1.3 ) + 0.6 * sin( p.y * 4.9 + p.x * 2.2 - t * 2.1 ) );',
+    '  g += rainRings( p );',
     '  float still = smoothstep( uFDisc.z - 0.05, uFDisc.z - 0.25, distance( p, uFDisc.xy ) );',
     '  return vec4( g * ( 1.0 - 0.95 * still ), saturate( foam ) * ( 1.0 - still ), lit * ( 1.0 - still ) );',
     '}',
@@ -409,7 +412,7 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
   root.add(drops);
 
   const WU = {
-    uFTime: U.uTime, uFLevel: U.uLevel, uFNight: U.uNight, uSkyTint: PAINT.uSkyTint,
+    ...WATER_U, uFTime: U.uTime, uFLevel: U.uLevel, uFNight: U.uNight, uSkyTint: PAINT.uSkyTint,
     uFJets: { value: jets.map(([x, z, , w, big]) => new THREE.Vector4(x, z, 0.6 * w, big)) },
     uFDisc: { value: new THREE.Vector3(disc[0], disc[1], DISC.size - 0.15) },
   };
@@ -453,6 +456,10 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
         return top <= y + STEP && top > h ? top : h;
       },
       resolve() { return null; },
+      waterAt(x, z) {
+        const [lx, lz] = toLocal(x, z);
+        return Math.hypot(lx, lz) < POOL && Math.hypot(lx - disc[0], lz - disc[1]) > DISC.size + 0.1 ? y0 + WATER : null;
+      },
       blocked(x, y, z) {
         const d = Math.hypot(x - p.x, z - p.z);
         return d > POOL && d < R && y < y0 + SEAT;

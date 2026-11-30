@@ -7,9 +7,10 @@ function glowTexture() {
   cv.width = cv.height = 128;
   const g = cv.getContext('2d');
   const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,214,150,1)');
-  grad.addColorStop(0.35, 'rgba(255,190,120,0.45)');
-  grad.addColorStop(1, 'rgba(255,170,100,0)');
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    grad.addColorStop(t, 'rgba(255,' + Math.round(208 - t * 40) + ',' + Math.round(140 - t * 50) + ',' + Math.exp(-t * t * 4.5) * (1 - t) + ')');
+  }
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   const t = new THREE.CanvasTexture(cv);
@@ -58,20 +59,31 @@ export function addLamps(data, group, paint) {
       carry = Math.max(0, carry - len) || ((30 - ((len - carry) % 30)) % 30);
     }
   }
-  const post = new THREE.CylinderGeometry(0.06, 0.1, 4.3, 6).translate(0, 2.15, 0);
-  const arm = new THREE.BoxGeometry(0.9, 0.08, 0.08).translate(0.4, 4.25, 0);
-  const head = new THREE.CylinderGeometry(0.22, 0.3, 0.32, 8).translate(0.82, 4.12, 0);
-  const metal = paint(new THREE.MeshStandardMaterial({ color: '#2f3438', roughness: 0.5, metalness: 0.5 }));
+  const post = new THREE.CylinderGeometry(0.045, 0.075, 4.2, 6, 1, true).translate(0, 2.1, 0);
+  const parts = [
+    new THREE.CylinderGeometry(0.11, 0.14, 0.35, 6, 1, true).translate(0, 0.17, 0),
+    new THREE.CylinderGeometry(0.075, 0.05, 0.1, 6, 1, true).translate(0, 4.22, 0),
+    new THREE.ConeGeometry(0.2, 0.2, 6, 1, true).translate(0, 4.62, 0),
+  ].map((g) => g.toNonIndexed());
+  const trim = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal']) trim.setAttribute(k, new THREE.Float32BufferAttribute(parts.flatMap((g) => [...g.attributes[k].array]), 3));
+  const head = new THREE.SphereGeometry(0.15, 6, 4).scale(1, 1.25, 1).translate(0, 4.42, 0);
+  const metal = paint(new THREE.MeshStandardMaterial({ color: '#2b3034', roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide }));
   const bulb = new THREE.MeshStandardMaterial({ color: '#f4ead8', emissive: new THREE.Color('#ffc983'), emissiveIntensity: 0 });
-  const pool = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
-  const poolGeo = new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2);
-  const meshes = [[post, metal], [arm, metal], [head, bulb], [poolGeo, pool]].map(([geo, mat]) => {
+  const glow = glowTexture();
+  const pool = new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
+  const poolGeo = new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2);
+  const meshes = [[post, metal], [trim, metal], [head, bulb], [poolGeo, pool]].map(([geo, mat]) => {
     const m = new THREE.InstancedMesh(geo, mat, spots.length);
     m.castShadow = mat === metal;
     m.receiveShadow = false;
     group.add(m);
     return m;
   });
+  const haloMat = new THREE.PointsMaterial({ map: glow, color: '#ffd9a0', size: 2.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  const halo = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(spots.flatMap(([x, z]) => [x, heightAt(x, z) + 4.27, z]), 3)), haloMat);
+  halo.visible = false;
+  group.add(halo);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3(), n = new THREE.Vector3();
   spots.forEach(([x, z], i) => {
     const y = heightAt(x, z);
@@ -88,8 +100,9 @@ export function addLamps(data, group, paint) {
     count: spots.length,
     setGlow(v) {
       bulb.emissiveIntensity = v * 3.2;
-      pool.opacity = v * 0.85;
-      meshes[3].visible = v > 0.03;
+      pool.opacity = v * 0.8;
+      haloMat.opacity = v * 0.9;
+      meshes[3].visible = halo.visible = v > 0.03;
     },
   };
 }

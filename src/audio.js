@@ -1,3 +1,22 @@
+import { Music } from './music.js';
+
+const STEPS = {
+  pave: { lp: 850, body: 95, gain: 0.022, decay: 0.07 },
+  indoor: { lp: 1000, body: 105, gain: 0.018, decay: 0.06, echo: 0.22 },
+  grass: { lp: 480, body: 80, gain: 0.016, decay: 0.1, swish: 0.003 },
+  dirt: { lp: 650, body: 85, gain: 0.02, decay: 0.08, grit: 0.002 },
+  sand: { lp: 400, body: 70, gain: 0.015, decay: 0.13, swish: 0.002 },
+  water: { lp: 700, body: 0, gain: 0.012, decay: 0.16, splash: 0.012 },
+};
+const TYRES = {
+  pave: { hum: 1, surf: 0, f: 0 },
+  indoor: { hum: 0.8, surf: 0, f: 0 },
+  grass: { hum: 0.7, surf: 0.012, f: 1100, swish: true },
+  dirt: { hum: 0.9, surf: 0.006, f: 900, crunch: 0.012 },
+  sand: { hum: 0.5, surf: 0.012, f: 700 },
+  water: { hum: 0.4, surf: 0.016, f: 800, splash: 0.02 },
+};
+
 const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
 
 function liveHour() {
@@ -12,11 +31,19 @@ export class Soundscape {
     this.chirpClock = 3;
     this.lastHour = null;
     this.enabled = true;
+    this.musicLevel = 0.4;
+    this.sfxLevel = 1;
+    this.listener = null;
+    this.foot = 1;
+    this.gaitStep = null;
+    this.tickAt = 0;
+    this.chainClock = 2;
+    this.grainClock = 0;
   }
 
   start() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume();
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -25,6 +52,17 @@ export class Soundscape {
     this.master = ctx.createGain();
     this.master.gain.value = this.enabled ? 0.8 : 0;
     this.master.connect(ctx.destination);
+    this.sfx = ctx.createGain();
+    this.sfx.gain.value = this.sfxLevel ** 2;
+    this.sfx.connect(this.master);
+    this.musicBus = ctx.createGain();
+    this.musicBus.gain.value = this.musicLevel ** 2;
+    this.musicBus.connect(this.master);
+    this.music = new Music(ctx, this.musicBus);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) ctx.suspend();
+      else ctx.resume();
+    });
     const len = ctx.sampleRate * 2;
     const white = ctx.createBuffer(1, len, ctx.sampleRate);
     const brown = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -45,7 +83,9 @@ export class Soundscape {
       pk[i] = (p0 + p1 + p2 + n * 0.1848) * 0.2;
     }
     this.white = white;
-    const loop = (buffer, filterType, freq, q) => {
+    this.pink = pink;
+    this.brown = brown;
+    const loop = (buffer, filterType, freq, q, out = this.sfx) => {
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.loop = true;
@@ -55,8 +95,9 @@ export class Soundscape {
       f.Q.value = q;
       const g = ctx.createGain();
       g.gain.value = 0;
-      src.connect(f).connect(g).connect(this.master);
-      src.start();
+      src.connect(f).connect(g).connect(out);
+      src.start(0, Math.random() * buffer.duration);
+      g.filter = f;
       return g;
     };
     this.wind = loop(brown, 'lowpass', 500, 0.7);
@@ -69,7 +110,7 @@ export class Soundscape {
     rainLp.type = 'lowpass';
     rainLp.frequency.value = 2800;
     rainLp.Q.value = 0.5;
-    rainHp.connect(rainLp).connect(this.rain).connect(this.master);
+    rainHp.connect(rainLp).connect(this.rain).connect(this.sfx);
     for (const [pan, offset] of [[-0.75, 0], [0.75, 1.9]]) {
       const src = ctx.createBufferSource();
       src.buffer = pink;
@@ -80,8 +121,25 @@ export class Soundscape {
       src.start(0, offset);
     }
     this.dropClock = 0;
-    this.splash = loop(white, 'bandpass', 1500, 0.4);
-    this.churn = loop(brown, 'lowpass', 420, 0.6);
+    this.fountainPan = ctx.createStereoPanner();
+    this.fountainPan.connect(this.sfx);
+    this.splash = loop(white, 'bandpass', 1500, 0.4, this.fountainPan);
+    this.churn = loop(brown, 'lowpass', 420, 0.6, this.fountainPan);
+    this.tread = ctx.createGain();
+    this.tread.connect(this.sfx);
+    const lfo = ctx.createOscillator(), depth = ctx.createGain();
+    lfo.frequency.value = 4;
+    depth.gain.value = 0.3;
+    lfo.connect(depth).connect(this.tread.gain);
+    lfo.start();
+    this.treadRate = lfo.frequency;
+    this.hum = loop(brown, 'lowpass', 160, 0.5, this.tread);
+    this.surf = loop(pink, 'bandpass', 900, 0.7);
+    this.rush = loop(pink, 'bandpass', 400, 0.5);
+  }
+
+  live() {
+    return this.ctx && this.ctx.state === 'running' && this.enabled;
   }
 
   setEnabled(on) {
@@ -89,21 +147,79 @@ export class Soundscape {
     if (this.master) this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.1);
   }
 
-  step(soft) {
-    const ctx = this.ctx, t = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = this.white;
-    src.playbackRate.value = 0.6 + Math.random() * 0.3;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = soft ? 500 : 900 + Math.random() * 300;
-    f.Q.value = 1.2;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(soft ? 0.18 : 0.28, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.001, t + (soft ? 0.12 : 0.09));
-    src.connect(f).connect(g).connect(this.master);
-    src.start(t, Math.random() * 1.5, 0.15);
+  setVolumes(music, sfx) {
+    this.musicLevel = music;
+    this.sfxLevel = sfx;
+    if (!this.ctx) return;
+    this.musicBus.gain.setTargetAtTime(music ** 2, this.ctx.currentTime, 0.1);
+    this.sfx.gain.setTargetAtTime(sfx ** 2, this.ctx.currentTime, 0.1);
+  }
+
+  out(pan) {
+    const node = this.ctx.createStereoPanner();
+    node.pan.value = pan;
+    node.connect(this.sfx);
+    return node;
+  }
+
+  panTo(x, z) {
+    const L = this.listener;
+    if (!L) return 0;
+    const e = L.matrixWorld.elements, dx = x - L.position.x, dz = z - L.position.z, d = Math.hypot(dx, dz);
+    return d < 1 ? 0 : Math.max(-1, Math.min(1, (dx * e[0] + dz * e[2]) / d / Math.hypot(e[0], e[2]))) * 0.8;
+  }
+
+  grain(at, o, out) {
+    const ctx = this.ctx, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = o.buffer || this.white;
+    src.playbackRate.value = o.rate || 1;
+    f.type = o.type || 'bandpass';
+    f.frequency.setValueAtTime(o.f, at);
+    if (o.sweep) f.frequency.exponentialRampToValueAtTime(o.sweep, at + o.decay);
+    f.Q.value = o.q ?? 0.7;
+    const attack = o.attack ?? 0.004;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(o.gain, at + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + attack + o.decay);
+    src.connect(f).connect(g).connect(out || this.sfx);
+    src.start(at, Math.random() * 1.5, attack + o.decay + 0.05);
+  }
+
+  thump(at, freq, gain, decay, out) {
+    const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(freq, at);
+    o.frequency.exponentialRampToValueAtTime(freq * 0.6, at + decay);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain, at + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+    o.connect(g).connect(out || this.sfx);
+    o.start(at);
+    o.stop(at + decay + 0.02);
+  }
+
+  step(kind, volume = 1) {
+    if (!this.live()) return;
+    const S = STEPS[kind] || STEPS[kind === true ? 'grass' : 'pave'];
+    const t = this.ctx.currentTime + 0.005, v = S.gain * volume * (0.75 + Math.random() * 0.4);
+    this.foot = -this.foot;
+    const out = this.out(this.foot * 0.12);
+    const lp = S.lp * (0.85 + Math.random() * 0.3);
+    this.grain(t, { buffer: this.pink, type: 'lowpass', f: lp, q: 0.5, gain: v, attack: 0.008, decay: S.decay, rate: 0.8 + Math.random() * 0.3 }, out);
+    if (S.body) this.thump(t, S.body * (0.9 + Math.random() * 0.2), v * 0.7, 0.07, out);
+    if (S.echo) this.grain(t + 0.065, { buffer: this.pink, type: 'lowpass', f: lp * 0.8, q: 0.5, gain: v * S.echo, attack: 0.01, decay: S.decay }, out);
+    if (S.swish) this.grain(t + 0.01, { buffer: this.pink, f: 1500 + Math.random() * 500, q: 0.6, gain: S.swish * volume, attack: 0.03, decay: 0.12 }, out);
+    if (S.grit) for (let i = 0; i < 2; i++) this.grain(t + 0.01 + Math.random() * 0.05, { f: 1800 + Math.random() * 900, q: 1.5, gain: S.grit * volume, decay: 0.02 }, out);
+    if (S.splash) {
+      this.grain(t, { buffer: this.pink, f: 1800, sweep: 450, q: 0.6, gain: S.splash * volume, attack: 0.012, decay: 0.22 }, out);
+      this.thump(t + 0.02, 300 + Math.random() * 120, S.splash * volume * 0.35, 0.1, out);
+    }
+  }
+
+  land(volume, kind) {
+    if (!this.live()) return;
+    const t = this.ctx.currentTime;
+    this.step(kind, 0.6 + volume);
+    this.thump(t, 90, 0.07 * volume, 0.16);
   }
 
   drop() {
@@ -122,8 +238,8 @@ export class Soundscape {
     src.start(t, Math.random() * 1.5, 0.1);
   }
 
-  bell(when, volume) {
-    const ctx = this.ctx;
+  bell(when, volume, pan = 0) {
+    const ctx = this.ctx, out = this.out(pan);
     for (const [ratio, amp, decay] of [[1, 1, 4.5], [2, 0.5, 3], [2.4, 0.35, 2.4], [3, 0.25, 2], [4.2, 0.15, 1.4], [0.5, 0.3, 5]]) {
       const o = ctx.createOscillator();
       o.frequency.value = 196 * ratio;
@@ -131,14 +247,14 @@ export class Soundscape {
       g.gain.setValueAtTime(0, when);
       g.gain.linearRampToValueAtTime(volume * amp * 0.22, when + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, when + decay);
-      o.connect(g).connect(this.master);
+      o.connect(g).connect(out);
       o.start(when);
       o.stop(when + decay + 0.1);
     }
   }
 
   chirp() {
-    const ctx = this.ctx, t = ctx.currentTime;
+    const ctx = this.ctx, t = ctx.currentTime, out = this.out(Math.random() * 1.4 - 0.7);
     const notes = 2 + Math.floor(Math.random() * 3), base = 2600 + Math.random() * 1800;
     for (let i = 0; i < notes; i++) {
       const s = t + i * (0.09 + Math.random() * 0.05);
@@ -149,21 +265,46 @@ export class Soundscape {
       g.gain.setValueAtTime(0, s);
       g.gain.linearRampToValueAtTime(0.025, s + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, s + 0.08);
-      o.connect(g).connect(this.master);
+      o.connect(g).connect(out);
       o.start(s);
       o.stop(s + 0.1);
     }
   }
 
-  out(pan) {
-    const node = this.ctx.createStereoPanner();
-    node.pan.value = pan;
-    node.connect(this.master);
-    return node;
+  chime(notes) {
+    if (!this.live()) return;
+    const ctx = this.ctx, t0 = ctx.currentTime;
+    notes.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.09);
+      g.gain.exponentialRampToValueAtTime(0.14, t0 + i * 0.09 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.09 + 0.4);
+      o.connect(g).connect(this.sfx);
+      o.start(t0 + i * 0.09);
+      o.stop(t0 + i * 0.09 + 0.45);
+    });
+  }
+
+  freewheel(at, rate) {
+    const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 1900 + Math.random() * 300;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(0.012 / Math.sqrt(Math.max(1, rate / 6)), at + 0.001);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.012);
+    o.connect(g).connect(this.sfx);
+    o.start(at);
+    o.stop(at + 0.02);
+  }
+
+  chain(at) {
+    for (let i = 0; i < 5; i++) this.grain(at + i * 0.025 + Math.random() * 0.01, { f: 2400 + Math.random() * 800, q: 3, gain: 0.006, attack: 0.001, decay: 0.015 });
+    this.thump(at, 180, 0.01, 0.05);
   }
 
   splat(volume = 1, pan = 0) {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.live()) return;
     const ctx = this.ctx, t = ctx.currentTime, out = this.out(pan);
     const src = ctx.createBufferSource();
     src.buffer = this.white;
@@ -190,7 +331,7 @@ export class Soundscape {
   }
 
   pop() {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.live()) return;
     const ctx = this.ctx, t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this.white;
@@ -201,7 +342,7 @@ export class Soundscape {
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.32, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
-    src.connect(f).connect(g).connect(this.master);
+    src.connect(f).connect(g).connect(this.sfx);
     src.start(t, Math.random() * 1.5, 0.08);
     const o = ctx.createOscillator();
     o.frequency.setValueAtTime(120, t);
@@ -209,13 +350,13 @@ export class Soundscape {
     const og = ctx.createGain();
     og.gain.setValueAtTime(0.35, t);
     og.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-    o.connect(og).connect(this.master);
+    o.connect(og).connect(this.sfx);
     o.start(t);
     o.stop(t + 0.1);
   }
 
   pickup() {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.live()) return;
     const ctx = this.ctx, t = ctx.currentTime;
     [660, 880, 1320].forEach((f, i) => {
       const o = ctx.createOscillator();
@@ -225,14 +366,14 @@ export class Soundscape {
       g.gain.setValueAtTime(0.0001, t + i * 0.06);
       g.gain.exponentialRampToValueAtTime(0.16, t + i * 0.06 + 0.015);
       g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.22);
-      o.connect(g).connect(this.master);
+      o.connect(g).connect(this.sfx);
       o.start(t + i * 0.06);
       o.stop(t + i * 0.06 + 0.25);
     });
   }
 
   tick() {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (!this.live()) return;
     const ctx = this.ctx, t = ctx.currentTime;
     const o = ctx.createOscillator();
     o.type = 'triangle';
@@ -240,14 +381,18 @@ export class Soundscape {
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.12, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(this.sfx);
     o.start(t);
     o.stop(t + 0.07);
   }
 
   update(dt, s) {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    const hour = s.hour == null ? liveHour() : s.hour;
+    const chimed = this.lastHour != null && Math.floor(hour) !== Math.floor(this.lastHour);
+    this.lastHour = hour;
+    if (!this.live()) return;
     const t = this.ctx.currentTime;
+    if (s.listener) this.listener = s.listener;
     const rain = s.weather === 'rain' ? 1 : 0;
     const windy = 0.03 + 0.02 * Math.sin(t * 0.13) + (s.weather === 'rain' || s.weather === 'snow' ? 0.04 : 0) + Math.min(0.08, Math.max(0, s.height - 10) * 0.002);
     this.wind.gain.setTargetAtTime(windy, t, 0.5);
@@ -259,18 +404,29 @@ export class Soundscape {
         this.drop();
       }
     }
-    const near = s.fountainDist == null ? 0 : Math.max(0, 1 - s.fountainDist / 70) ** 2;
+    const fd = s.fountain && s.pos ? Math.hypot(s.pos.x - s.fountain.x, s.pos.z - s.fountain.z) : Infinity;
+    const near = Math.max(0, 1 - fd / 70) ** 2;
     this.splash.gain.setTargetAtTime(near * (0.11 + 0.025 * Math.sin(t * 1.7) + 0.015 * Math.sin(t * 4.3)), t, 0.3);
     this.churn.gain.setTargetAtTime(near * 0.12, t, 0.5);
+    if (near > 0) this.fountainPan.pan.setTargetAtTime(this.panTo(s.fountain.x, s.fountain.z) * Math.min(1, fd / 12), t, 0.15);
+    const surface = s.surface || (s.soft ? 'grass' : 'pave');
     if (s.walking) {
-      this.stepClock -= dt;
-      if (this.stepClock <= 0) {
-        this.stepClock = Math.max(0.27, 0.72 / s.speed);
-        this.step(s.soft);
+      if (s.gait != null) {
+        const k = Math.floor((s.gait - Math.PI / 2) / Math.PI);
+        if (this.gaitStep != null && k !== this.gaitStep) this.step(surface);
+        this.gaitStep = k;
+      } else {
+        this.stepClock -= dt;
+        if (this.stepClock <= 0) {
+          this.stepClock = Math.PI / (2.2 + 1.35 * s.speed);
+          this.step(surface);
+        }
       }
     } else {
-      this.stepClock = 0.2;
+      this.gaitStep = null;
+      this.stepClock = 0.15;
     }
+    this.cycle(dt, t, s, surface);
     if (s.day > 0.6 && !rain) {
       this.chirpClock -= dt;
       if (this.chirpClock <= 0) {
@@ -278,12 +434,53 @@ export class Soundscape {
         this.chirp();
       }
     }
-    const hour = s.hour == null ? liveHour() : s.hour;
-    if (this.lastHour != null && Math.floor(hour) !== Math.floor(this.lastHour) && s.clockDist < 700) {
-      const strikes = Math.floor(hour) % 12 || 12;
-      const vol = Math.max(0.15, 1 - s.clockDist / 700);
-      for (let i = 0; i < strikes; i++) this.bell(t + 0.2 + i * 2.2, vol);
+    if (chimed && s.clock && s.pos) {
+      const d = Math.hypot(s.pos.x - s.clock[0], s.pos.z - s.clock[1]);
+      if (d < 700) {
+        const strikes = Math.floor(hour) % 12 || 12, vol = Math.max(0.15, 1 - d / 700), pan = this.panTo(s.clock[0], s.clock[1]) * Math.min(1, d / 30);
+        for (let i = 0; i < strikes; i++) this.bell(t + 0.2 + i * 2.2, vol, pan);
+      }
     }
-    this.lastHour = hour;
+    if (this.musicLevel > 0) this.music.update(t, s);
+  }
+
+  cycle(dt, t, s, surface) {
+    const speed = s.tyre || 0, roll = Math.min(1, speed / 14), T = TYRES[surface] || TYRES.pave;
+    this.hum.gain.setTargetAtTime(0.05 * T.hum * roll ** 1.3, t, 0.12);
+    this.hum.filter.frequency.setTargetAtTime(110 + speed * 22, t, 0.2);
+    this.treadRate.setTargetAtTime(Math.max(0.5, speed / 2.1), t, 0.2);
+    this.surf.gain.setTargetAtTime(T.surf * roll, t, 0.15);
+    if (T.f) this.surf.filter.frequency.setTargetAtTime(T.f * (0.8 + roll * 0.4), t, 0.3);
+    const rush = Math.min(1, (s.rush || 0) / 22);
+    this.rush.gain.setTargetAtTime(0.03 * rush * rush, t, 0.3);
+    this.rush.filter.frequency.setTargetAtTime(250 + rush * 650, t, 0.3);
+    if (speed < 0.4) {
+      this.tickAt = 0;
+      return;
+    }
+    if (!s.pedal) {
+      const rate = Math.max(1.5, Math.min(28, speed * 2.2));
+      if (this.tickAt < t) this.tickAt = t + 0.02;
+      while (this.tickAt < t + 0.1) {
+        this.freewheel(this.tickAt, rate);
+        this.tickAt += (1 / rate) * (0.92 + Math.random() * 0.16);
+      }
+    } else {
+      this.tickAt = 0;
+      this.chainClock -= dt;
+      if (this.chainClock <= 0) {
+        this.chainClock = 2.5 + Math.random() * 4;
+        this.chain(t + 0.02);
+      }
+    }
+    const grains = T.crunch || T.splash;
+    if (grains) {
+      this.grainClock -= dt;
+      if (this.grainClock <= 0) {
+        this.grainClock = (0.08 + Math.random() * 0.2) / Math.max(0.3, roll);
+        if (T.crunch) this.grain(t + 0.01, { buffer: this.pink, f: 1200 + Math.random() * 900, q: 1.2, gain: T.crunch * (0.5 + roll), decay: 0.03 });
+        else this.grain(t + 0.01, { buffer: this.pink, f: 1600, sweep: 500, q: 0.6, gain: T.splash * (0.5 + roll), attack: 0.01, decay: 0.15 });
+      }
+    }
   }
 }

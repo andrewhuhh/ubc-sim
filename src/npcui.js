@@ -10,6 +10,7 @@ export class NpcHud {
     this.pool = [];
     this.card = document.createElement('div');
     this.card.id = 'npc-card';
+    this.card.className = 'ui-card';
     this.card.hidden = true;
     document.getElementById('hud').appendChild(this.card);
     this.cardUntil = 0;

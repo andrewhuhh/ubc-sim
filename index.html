@@ -2,11 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1530">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>UBC Simulator</title>
   <meta name="description" content="A walkable, stylised UBC Point Grey campus in your browser.">
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="touch.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "trystero": "https://esm.sh/trystero@0.27.0" } }</script>
 </head>
 <body>
@@ -14,127 +20,227 @@
   <div id="labels"></div>
 
   <div id="hud" hidden>
-    <div id="brand">UBC<span>Simulator</span></div>
-    <button id="clock" type="button"><b id="clock-time">--:--</b><span id="clock-weather">Checking the sky…</span></button>
-    <div id="online" hidden><i></i><span id="online-count">1 online</span></div>
-    <div id="run" hidden>
+    <div id="brand" class="ui-hudtext">UBC<span>Simulator</span></div>
+    <button id="gear" class="ui-btn icon" type="button" title="Settings (Esc)" aria-label="Settings"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    <button id="clock" class="ui-chip" type="button"><b id="clock-time">--:--</b><span id="clock-weather">Checking the sky…</span></button>
+    <div id="online" class="ui-chip sm" hidden><i class="ui-dot"></i><span id="online-count">1 online</span></div>
+    <div id="run" class="ui-card" hidden>
       <div class="run-head"><span>Fountain hop</span><b id="run-time">0:00.0</b></div>
-      <ol id="run-list"></ol>
+      <ol id="run-list" class="ui-list"></ol>
       <div id="run-foot"></div>
-      <div class="giveup"><div id="giveup-bar"></div></div>
+      <div class="ui-meter thin bad"><i id="giveup-bar"></i></div>
     </div>
-    <div id="location"><b id="location-name">UBC Point Grey</b><span id="location-sub">Campus</span></div>
-    <div id="prompt" hidden></div>
-    <div id="toast" hidden></div>
-    <div id="chat"><ol id="chat-log"></ol><input id="chat-input" autocomplete="off" spellcheck="false" placeholder="Say something to everyone here · Enter to send, Esc to cancel"></div>
+    <div id="location" class="ui-hudtext"><b id="location-name">UBC Point Grey</b><span id="location-sub">Campus</span></div>
+    <div id="prompt" class="ui-prompt" hidden></div>
+    <div id="toast" class="ui-toast" hidden></div>
+    <div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false" placeholder="Say something to everyone here · Enter to send, Esc to cancel"></div>
     <canvas id="minimap"></canvas>
-    <div id="fps" hidden></div>
-    <div id="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Elevation: <a href="https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995" target="_blank" rel="noopener">NRCan HRDEM</a>, <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">OGL-Canada</a></div>
+    <div id="speedo" class="ui-hudtext"><b>0</b><span>km/h</span></div>
+    <div id="players" class="ui-card" hidden></div>
+    <div id="fps" class="ui-hudtext" hidden></div>
+    <div id="attribution" class="ui-hudtext">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Elevation: <a href="https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995" target="_blank" rel="noopener">NRCan HRDEM</a>, <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">OGL-Canada</a></div>
   </div>
 
-  <div id="intro" class="overlay">
-    <div class="card intro">
+  <div id="intro">
+    <div class="ui-card intro">
       <h1>UBC<span>Simulator</span></h1>
       <p>A walkable, stylised UBC Point Grey campus in your browser, built from OpenStreetMap.</p>
-      <button id="play" class="primary" type="button" disabled>Loading…</button>
-      <p class="small">WASD to move · Shift to sprint · Space to jump and climb · E for the bike · M for the map · Esc for settings</p>
+      <button id="play" class="ui-btn primary" type="button" disabled>Loading…</button>
+      <div id="load-bar" class="ui-meter thin load-bar"><i></i></div>
+      <p class="keys-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump · <kbd>E</kbd> bike · <kbd>M</kbd> map · <kbd>Esc</kbd> settings</p>
       <p class="tiny">Unofficial fan project, not affiliated with the University of British Columbia. Inspired by Stanford Simulator. Best on a desktop with a keyboard.</p>
     </div>
   </div>
 
-  <div id="menu" class="overlay" hidden>
-    <div class="card">
-      <h2>Settings</h2>
-      <div class="cols">
-        <section>
-          <h3>Controls</h3>
-          <dl class="keys">
-            <dt>Move</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd>
-            <dt>Sprint</dt><dd><kbd>Shift</kbd></dd>
-            <dt>Jump / climb</dt><dd><kbd>Space</kbd></dd>
-            <dt>Get on / off bike</dt><dd><kbd>E</kbd></dd>
-            <dt>Call bike</dt><dd><kbd>B</kbd></dd>
-            <dt>Next view</dt><dd><kbd>F5</kbd></dd>
-            <dt>Swap shoulder</dt><dd><kbd>Q</kbd></dd>
-            <dt>Open map</dt><dd><kbd>M</kbd></dd>
-            <dt>Minimap north-up</dt><dd><kbd>Y</kbd></dd>
-            <dt>Fountain hop</dt><dd><kbd>H</kbd></dd>
-            <dt>Say hi</dt><dd><kbd>G</kbd></dd>
-            <dt>Chat</dt><dd><kbd>T</kbd><kbd>Enter</kbd></dd>
-            <dt>Paintball mode</dt><dd><kbd>P</kbd></dd>
-            <dt>Fire / aim / reload</dt><dd><kbd>LMB</kbd><kbd>RMB</kbd><kbd>R</kbd></dd>
-            <dt>Show FPS</dt><dd><kbd>&#96;</kbd></dd>
-          </dl>
+  <div id="menu" hidden>
+    <aside class="ui-panel" aria-label="Settings">
+      <header class="ui-panel-head">
+        <h2>Settings</h2>
+        <button id="btn-resume" class="ui-btn icon ghost" type="button" title="Close (Esc)" aria-label="Close settings">&times;</button>
+      </header>
+      <nav class="ui-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="controls" class="on">Controls</button>
+        <button type="button" role="tab" data-tab="display">Display</button>
+        <button type="button" role="tab" data-tab="world">World</button>
+        <button type="button" role="tab" data-tab="online">Online</button>
+      </nav>
+      <div class="ui-panel-body">
+        <section data-pane="controls">
+          <h3 class="ui-h">Move</h3>
+          <ul class="ui-group keys">
+            <li class="ui-row"><span>Forward</span><span><kbd>W</kbd></span></li>
+            <li class="ui-row"><span>Back</span><span><kbd>S</kbd></span></li>
+            <li class="ui-row"><span>Left</span><span><kbd>A</kbd></span></li>
+            <li class="ui-row"><span>Right</span><span><kbd>D</kbd></span></li>
+            <li class="ui-row"><span>Sprint</span><span><kbd>Shift</kbd></span></li>
+            <li class="ui-row"><span>Jump / climb</span><span><kbd>Space</kbd></span></li>
+            <li class="ui-row"><span>Enter building, elevator</span><span><kbd>E</kbd></span></li>
+          </ul>
+          <h3 class="ui-h">Bike</h3>
+          <ul class="ui-group keys">
+            <li class="ui-row"><span>Get on / off</span><span><kbd>E</kbd></span></li>
+            <li class="ui-row"><span>Call bike</span><span><kbd>B</kbd></span></li>
+          </ul>
+          <h3 class="ui-h">Camera</h3>
+          <ul class="ui-group keys">
+            <li class="ui-row"><span>Next view</span><span><kbd>F</kbd></span></li>
+            <li class="ui-row"><span>Swap shoulder</span><span><kbd>Q</kbd></span></li>
+            <li class="ui-row"><span>Map</span><span><kbd>M</kbd></span></li>
+            <li class="ui-row"><span>Minimap north-up</span><span><kbd>Y</kbd></span></li>
+          </ul>
+          <h3 class="ui-h">Paintball</h3>
+          <ul class="ui-group keys">
+            <li class="ui-row"><span>Paintball mode</span><span><kbd>P</kbd></span></li>
+            <li class="ui-row"><span>Fire / reload</span><span><kbd>LMB</kbd><kbd>R</kbd></span></li>
+            <li class="ui-row"><span>Aim down sights</span><span><kbd>RMB</kbd><kbd>Z</kbd></span></li>
+            <li class="ui-row"><span>Pick weapon</span><span><kbd>1-4</kbd><kbd>Wheel</kbd></span></li>
+          </ul>
+          <h3 class="ui-h">Social</h3>
+          <ul class="ui-group keys">
+            <li class="ui-row"><span>Chat</span><span><kbd>T</kbd><kbd>Enter</kbd></span></li>
+            <li class="ui-row"><span>Say hi to a student</span><span><kbd>G</kbd></span></li>
+            <li class="ui-row"><span>Players online</span><span><kbd>Tab</kbd></span></li>
+          </ul>
+          <h3 class="ui-h">Other</h3>
+          <ul class="ui-group keys">
+            <li class="ui-row"><span>Fountain hop</span><span><kbd>H</kbd></span></li>
+            <li class="ui-row"><span>Fishing rod (at a fishing spot)</span><span><kbd>C</kbd></span></li>
+            <li class="ui-row"><span>Cast / hook / reel (hold)</span><span><kbd>LMB</kbd><kbd>Space</kbd></span></li>
+            <li class="ui-row"><span>Hide UI</span><span><kbd>F1</kbd></span></li>
+            <li class="ui-row"><span>Show FPS</span><span><kbd>&#96;</kbd></span></li>
+            <li class="ui-row"><span>Settings</span><span><kbd>Esc</kbd></span></li>
+          </ul>
         </section>
-        <section>
-          <h3>World</h3>
-          <label class="row">Time
-            <select id="opt-time">
-              <option value="live">Live (Vancouver)</option>
-              <option value="8.5">Morning</option>
-              <option value="12.5">Midday</option>
-              <option value="18.4">Golden hour</option>
-              <option value="22.5">Night</option>
-            </select>
-          </label>
-          <label class="row">Weather
-            <select id="opt-weather">
-              <option value="live">Live</option>
-              <option value="clear">Clear</option>
-              <option value="cloudy">Overcast</option>
-              <option value="rain">Rain</option>
-              <option value="snow">Snow</option>
-              <option value="fog">Fog</option>
-            </select>
-          </label>
-          <label class="row">Field of view <span class="range"><input type="range" id="opt-fov" min="60" max="110" step="1"><b id="opt-fov-val">65°</b></span></label>
-          <label class="row check"><input type="checkbox" id="opt-fun"><span>Fun mode <small>low gravity, huge jumps, fast sprint</small></span></label>
-          <label class="row check"><input type="checkbox" id="opt-shadows"><span>Shadows</span></label>
-          <label class="row check"><input type="checkbox" id="opt-paint"><span>Painted look</span></label>
-          <label class="row check"><input type="checkbox" id="opt-sound"><span>Sound</span></label>
-          <label class="row check"><input type="checkbox" id="opt-fps"><span>Show FPS</span></label>
-          <div class="btns">
-            <button id="btn-character" type="button">Character</button>
-            <button id="btn-map" type="button">Map &amp; teleport</button>
-            <button id="btn-paintball" type="button">Paintball mode</button>
+        <section data-pane="display" hidden>
+          <h3 class="ui-h">Graphics</h3>
+          <div class="ui-group">
+            <label class="ui-row stack"><span class="ui-row-top"><span>Field of view <small>First person</small></span><b id="opt-fov-val">65°</b></span><input type="range" class="ui-slider" id="opt-fov" min="60" max="110" step="1"></label>
+            <label class="ui-row"><span>Paintball aim <small>Hold, or click once to toggle</small></span>
+              <select id="opt-aim" class="ui-select">
+                <option value="hold">Hold to aim</option>
+                <option value="toggle">Toggle</option>
+              </select>
+            </label>
+            <label class="ui-row"><span>Look <small>Switches the whole art direction live</small></span>
+              <select id="opt-look" class="ui-select">
+                <option value="ink">Ink</option>
+                <option value="painterly">Painterly</option>
+                <option value="clean">Clean stylized</option>
+                <option value="grounded">Grounded</option>
+              </select>
+            </label>
+            <label class="ui-row"><span>Resolution <small>Auto lowers it when frames run long</small></span>
+              <select id="opt-resolution" class="ui-select">
+                <option value="auto">Auto</option>
+                <option value="100">100%</option>
+                <option value="75">75%</option>
+                <option value="50">50%</option>
+              </select>
+            </label>
+            <label class="ui-row"><span>Shadows</span><input type="checkbox" class="ui-switch" id="opt-shadows"></label>
+            <label class="ui-row"><span>Show FPS</span><input type="checkbox" class="ui-switch" id="opt-fps"></label>
           </div>
-          <h3 class="sub">Multiplayer</h3>
-          <div class="row"><label for="opt-name">Player name</label><span class="name-field"><input id="opt-name" maxlength="18" autocomplete="off"><button id="opt-reroll" type="button" title="Random name" aria-label="Random name">&#x21bb;</button></span></div>
-          <label class="row check"><input type="checkbox" id="opt-multiplayer"><span>Multiplayer <small id="mp-status">Off</small></span></label>
-          <label class="row check"><input type="checkbox" id="opt-chat"><span>Chat <small>T or Enter to talk to everyone in the room</small></span></label>
-          <div class="row">Room <b id="mp-room">World</b></div>
-          <div class="btns"><button id="btn-invite" type="button">Copy invite link</button></div>
+          <h3 class="ui-h">Labels</h3>
+          <div class="ui-group">
+            <label class="ui-row"><span>Labels <small>Names floating over the world</small></span><input type="checkbox" class="ui-switch" id="opt-labels"></label>
+            <div id="opt-label-kinds" class="ui-sub">
+              <label class="ui-row"><span>Buildings</span><input type="checkbox" class="ui-switch" id="opt-label-buildings"></label>
+              <label class="ui-row"><span>Landmarks <small>Fountains, art and monuments</small></span><input type="checkbox" class="ui-switch" id="opt-label-places"></label>
+              <label class="ui-row"><span>People <small>Players and students you have met</small></span><input type="checkbox" class="ui-switch" id="opt-label-people"></label>
+            </div>
+          </div>
+          <h3 class="ui-h">Audio</h3>
+          <div id="opt-audio" class="ui-group">
+            <label class="ui-row"><span>Sound</span><input type="checkbox" class="ui-switch" id="opt-sound"></label>
+            <label class="ui-row stack"><span class="ui-row-top"><span>Music</span><b id="opt-music-val">40%</b></span><input type="range" class="ui-slider" id="opt-music" min="0" max="100" step="1"></label>
+            <label class="ui-row stack"><span class="ui-row-top"><span>Effects</span><b id="opt-sfx-val">100%</b></span><input type="range" class="ui-slider" id="opt-sfx" min="0" max="100" step="1"></label>
+          </div>
+        </section>
+        <section data-pane="world" hidden>
+          <h3 class="ui-h">Sky</h3>
+          <div class="ui-group">
+            <label class="ui-row"><span>Time</span>
+              <select id="opt-time" class="ui-select">
+                <option value="live">Live (Vancouver)</option>
+                <option value="8.5">Morning</option>
+                <option value="12.5">Midday</option>
+                <option value="18.4">Golden hour</option>
+                <option value="22.5">Night</option>
+              </select>
+            </label>
+            <label class="ui-row"><span>Weather</span>
+              <select id="opt-weather" class="ui-select">
+                <option value="live">Live</option>
+                <option value="clear">Clear</option>
+                <option value="cloudy">Overcast</option>
+                <option value="rain">Rain</option>
+                <option value="snow">Snow</option>
+                <option value="fog">Fog</option>
+              </select>
+            </label>
+          </div>
+          <h3 class="ui-h">Play</h3>
+          <div class="ui-group">
+            <label class="ui-row"><span>Fun mode <small>Low gravity, huge jumps, fast sprint</small></span><input type="checkbox" class="ui-switch" id="opt-fun"></label>
+          </div>
+          <div class="ui-btns">
+            <button id="btn-map" class="ui-btn" type="button">Map &amp; teleport</button>
+            <button id="btn-paintball" class="ui-btn" type="button">Paintball mode</button>
+          </div>
+        </section>
+        <section data-pane="online" hidden>
+          <h3 class="ui-h">You</h3>
+          <div class="ui-group">
+            <div class="ui-row"><label for="opt-name">Name</label><span class="name-field"><input id="opt-name" class="ui-input" maxlength="18" autocomplete="off" spellcheck="false"><button id="opt-reroll" class="ui-btn icon" type="button" title="Random name" aria-label="Random name">&#x21bb;</button></span></div>
+            <div class="ui-row"><span>Look <small>Build, clothes, hair and colours</small></span><button id="btn-character" class="ui-btn" type="button">Character</button></div>
+          </div>
+          <h3 class="ui-h">Multiplayer</h3>
+          <div class="ui-group">
+            <label class="ui-row"><span>Multiplayer <small id="mp-status">Off</small></span><input type="checkbox" class="ui-switch" id="opt-multiplayer"></label>
+            <label class="ui-row"><span>Chat <small>T or Enter to talk to everyone in the room</small></span><input type="checkbox" class="ui-switch" id="opt-chat"></label>
+            <div class="ui-row"><span>Room</span><b id="mp-room">World</b></div>
+          </div>
+          <div class="ui-btns"><button id="btn-invite" class="ui-btn" type="button">Copy invite link</button></div>
         </section>
       </div>
-      <button id="btn-resume" class="primary" type="button">Resume</button>
-    </div>
+    </aside>
   </div>
 
   <div id="character" hidden>
-    <div class="card">
-      <h2>Character</h2>
-      <label class="row">Name <input id="char-name" maxlength="18" autocomplete="off"></label>
-      <div class="row">Build <div class="seg" data-key="build"><button type="button" data-v="broad">Broad</button><button type="button" data-v="slim">Slim</button></div></div>
-      <div class="row">Top <div class="seg" data-key="top"><button type="button" data-v="hoodie">Hoodie</button><button type="button" data-v="tee">T-shirt</button></div></div>
-      <div class="row">Hair <div class="seg" data-key="hair"><button type="button" data-v="short">Short</button><button type="button" data-v="long">Long</button><button type="button" data-v="bun">Bun</button><button type="button" data-v="none">None</button></div></div>
-      <div class="row col">Top colour <div class="swatches" data-key="topColor"></div></div>
-      <div class="row col">Pants <div class="swatches" data-key="pantsColor"></div></div>
-      <div class="row col">Skin <div class="swatches" data-key="skin"></div></div>
-      <div class="row col">Hair colour <div class="swatches" data-key="hairColor"></div></div>
-      <div class="btns"><button id="char-reset" type="button">Reset</button><button id="char-done" class="primary" type="button">Done</button></div>
-    </div>
+    <aside class="ui-panel" aria-label="Character">
+      <header class="ui-panel-head"><h2>Character</h2></header>
+      <div class="ui-panel-body">
+        <div class="ui-group">
+          <label class="ui-row"><span>Name</span><input id="char-name" class="ui-input" maxlength="18" autocomplete="off"></label>
+          <div class="ui-row"><span>Build</span><div class="ui-seg" data-key="build"><button type="button" data-v="broad">Broad</button><button type="button" data-v="slim">Slim</button></div></div>
+          <div class="ui-row"><span>Top</span><div class="ui-seg" data-key="top"><button type="button" data-v="hoodie">Hoodie</button><button type="button" data-v="tee">T-shirt</button><button type="button" data-v="jacket">Jacket</button></div></div>
+          <div class="ui-row"><span>Hair</span><div class="ui-seg" data-key="hair"><button type="button" data-v="short">Short</button><button type="button" data-v="long">Long</button><button type="button" data-v="bun">Bun</button><button type="button" data-v="curly">Curly</button><button type="button" data-v="none">None</button></div></div>
+          <div class="ui-row"><span>Bag</span><div class="ui-seg" data-key="bag"><button type="button" data-v="none">None</button><button type="button" data-v="backpack">Backpack</button></div></div>
+        </div>
+        <h3 class="ui-h">Colours</h3>
+        <div class="ui-group">
+          <div class="ui-row stack"><span>Top</span><div class="swatches" data-key="topColor"></div></div>
+          <div class="ui-row stack"><span>Pants</span><div class="swatches" data-key="pantsColor"></div></div>
+          <div class="ui-row stack"><span>Skin</span><div class="swatches" data-key="skin"></div></div>
+          <div class="ui-row stack"><span>Hair</span><div class="swatches" data-key="hairColor"></div></div>
+        </div>
+        <div class="ui-btns"><button id="char-reset" class="ui-btn" type="button">Reset</button><button id="char-done" class="ui-btn primary" type="button">Done</button></div>
+      </div>
+    </aside>
   </div>
 
-  <div id="map" class="overlay" hidden>
-    <canvas id="map-canvas"></canvas>
-    <div class="map-bar">
-      <input id="map-search" list="places" placeholder="Find a building or landmark" autocomplete="off">
-      <datalist id="places"></datalist>
-      <button id="map-go" type="button" class="primary">Teleport</button>
-      <button id="map-close" type="button">Close</button>
+  <div id="map" hidden>
+    <div class="map-panel ui-card">
+      <canvas id="map-canvas"></canvas>
+      <div class="map-bar ui-card">
+        <input id="map-search" class="ui-input" list="places" placeholder="Find a building or landmark" autocomplete="off">
+        <datalist id="places"></datalist>
+        <button id="map-go" type="button" class="ui-btn primary">Teleport</button>
+        <button id="map-close" type="button" class="ui-btn">Close</button>
+      </div>
+      <div id="map-tip" class="ui-tip" hidden></div>
+      <div class="map-hint ui-chip sm">Click anywhere to teleport · scroll to zoom · drag to pan · gold dots are the fountain hop, fish signs are fishing spots · <kbd>M</kbd> or <kbd>Esc</kbd> to close</div>
     </div>
-    <div id="map-tip" hidden></div>
-    <div class="map-hint">Click anywhere to teleport · scroll to zoom · drag to pan · gold dots are the fountain hop</div>
   </div>
 
   <script type="module" src="src/main.js"></script>

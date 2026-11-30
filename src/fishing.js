@@ -1,0 +1,854 @@
+import * as THREE from 'three';
+import { heightAt, WATER_LEVEL } from './terrain.js';
+import { paintMaterial } from './paint.js';
+import { pointInRing } from './physics.js';
+import { TIERS, BY_ID, conditions, biteDelay, roll, fmtKg, drawIcon } from './fishloot.js';
+
+const KEY = 'KeyC';
+const ROD_LEN = 2.4;
+const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
+const FP_GRIP = new THREE.Vector3(0.24, -0.3, -0.42);
+const HANG = 0.55;
+const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'retrieve']);
+const ZONES = [
+  { name: 'Wreck Beach', kind: 'sand', a: [-1296, -240], b: [-1322, 0], r: 26 },
+  { name: 'Tower Beach', kind: 'rock', a: [-1331, -1012], b: [-1336, -955], r: 16 },
+  { name: 'Acadia Beach', kind: 'sand', a: [-555, -1743], b: [-411, -1905], r: 22 },
+  { name: 'Nitobe Garden pond', kind: 'pond', fresh: true, a: [-1102, -664], b: [-1102, -592], r: 34 },
+];
+const HINTS = ['Something nibbled', "Something's on", 'Something big!', 'It is glowing?!'];
+const PHRASE = { ubccard: 'a lost UBCcard', textbook: 'a soggy MATH 100 textbook', cookie: 'a Blue Chip cookie', compass: 'a Compass card', lock: 'a bike lock', boot: 'an old boot', cone: 'a traffic cone' };
+const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+
+function segDist(x, z, [ax, az], [bx, bz]) {
+  const dx = bx - ax, dz = bz - az;
+  const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+}
+
+function merge(parts) {
+  const pos = [], nor = [], uv = [], col = [];
+  for (const [geo, hex] of parts) {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    const c = new THREE.Color(hex || '#ffffff');
+    pos.push(...g.attributes.position.array);
+    nor.push(...g.attributes.normal.array);
+    if (g.attributes.uv) uv.push(...g.attributes.uv.array);
+    for (let i = 0; i < g.attributes.position.count; i++) col.push(c.r, c.g, c.b);
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  if (uv.length === (pos.length / 3) * 2) out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}
+
+function rodGeometry() {
+  const cyl = (r0, r1, y0, y1, n = 7) => new THREE.CylinderGeometry(r1, r0, y1 - y0, n).translate(0, (y0 + y1) / 2, 0);
+  return merge([
+    [cyl(0.024, 0.024, -0.4, -0.36), '#1d1f23'],
+    [cyl(0.021, 0.019, -0.36, 0.02), '#c79a62'],
+    [cyl(0.016, 0.016, 0.02, 0.12), '#2b2f36'],
+    [new THREE.BoxGeometry(0.012, 0.012, 0.06).translate(0, 0.06, 0.035), '#2b2f36'],
+    [new THREE.CylinderGeometry(0.04, 0.04, 0.035, 10).rotateZ(Math.PI / 2).translate(0, 0.06, 0.075), '#9aa3ad'],
+    [new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10).rotateZ(Math.PI / 2).translate(0.002, 0.06, 0.075), '#f2a900'],
+    [cyl(0.013, 0.0035, 0.12, ROD_LEN, 6), '#1f3a5f'],
+    [cyl(0.015, 0.015, 0.4, 0.43, 6), '#f2a900'],
+    ...[0.55, 1.15, 1.75, 2.25].map((y, i) => [new THREE.BoxGeometry(0.006, 0.01, 0.03 - i * 0.005).translate(0, y, 0.018 - i * 0.002), '#9aa3ad']),
+  ]);
+}
+
+function bobberGeometry() {
+  return merge([
+    [new THREE.SphereGeometry(0.06, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), '#d8352a'],
+    [new THREE.SphereGeometry(0.06, 10, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), '#f7f5ef'],
+    [new THREE.CylinderGeometry(0.008, 0.008, 0.09, 5).translate(0, 0.09, 0), '#d8352a'],
+  ]);
+}
+
+function signTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 84;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#a97c4c';
+  g.fillRect(0, 0, 128, 84);
+  g.fillStyle = '#93693c';
+  for (let y = 10; y < 84; y += 18) g.fillRect(0, y, 128, 2);
+  g.strokeStyle = '#3b2a1a';
+  g.lineWidth = 5;
+  g.strokeRect(4, 4, 120, 76);
+  g.fillStyle = '#f3ead8';
+  g.beginPath();
+  g.ellipse(58, 42, 30, 14, 0, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.moveTo(84, 42);
+  g.lineTo(104, 28);
+  g.lineTo(104, 56);
+  g.closePath();
+  g.fill();
+  g.fillStyle = '#3b2a1a';
+  g.beginPath();
+  g.arc(42, 38, 3.5, 0, Math.PI * 2);
+  g.fill();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const FISH_SVG = '<svg viewBox="0 0 32 20" width="30" height="19"><path d="M2 10 C6 2 18 2 24 9 L30 3 L29 10 L30 17 L24 11 C18 18 6 18 2 10 Z" fill="#f3ead8" stroke="#1d1f23" stroke-width="2" stroke-linejoin="round"/><circle cx="8" cy="9" r="1.6" fill="#1d1f23"/></svg>';
+
+export class Fishing {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.equipped = false;
+    this.state = 'off';
+    this.zone = null;
+    this.t = 0;
+    this.time = 0;
+    this.power = 0;
+    this.tilt = 0.9;
+    this.dip = 0;
+    this.mouseHeld = false;
+    this.spaceHeld = false;
+    this.pressed = false;
+    this.escAt = -1e9;
+    this.cardUntil = 0;
+    this.catch = null;
+    this.mg = null;
+    this.clickClock = 0;
+    this.bob = new THREE.Vector3();
+    this.land = new THREE.Vector3();
+    this.from = new THREE.Vector3();
+    this.tip = new THREE.Vector3();
+    this.tmp = new THREE.Vector3();
+    this.q = new THREE.Quaternion();
+    this.local = new THREE.Object3D();
+    this.remote = new Map();
+    this.log = this.load();
+    this.pond = this.findPond(ctx.areas || []);
+    this.rodGeo = rodGeometry();
+    this.bobGeo = bobberGeometry();
+    this.mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }));
+    this.lineMat = new THREE.LineBasicMaterial({ color: '#23272e', transparent: true, opacity: 0.8 });
+    this.rig = this.makeRig(ctx.scene);
+    this.fp = new THREE.Group();
+    this.fpRod = new THREE.Mesh(this.rodGeo, this.mat);
+    this.fpRod.frustumCulled = false;
+    this.handMat = new THREE.MeshStandardMaterial({ color: '#e0b48f', roughness: 0.7 });
+    this.sleeveMat = new THREE.MeshStandardMaterial({ color: '#002145', roughness: 0.8 });
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.08), this.handMat);
+    this.fpRod.add(hand);
+    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.4).translate(0, 0, 0.2), this.sleeveMat);
+    sleeve.position.set(0.01, -0.05, 0.03);
+    sleeve.rotation.x = 0.35;
+    this.fp.add(this.fpRod, sleeve);
+    this.fp.visible = false;
+    ctx.scene.add(this.fp);
+    this.rings = Array.from({ length: 4 }, () => {
+      const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }));
+      m.visible = false;
+      m.userData.life = 0;
+      ctx.scene.add(m);
+      return m;
+    });
+    this.placeSpots();
+    this.buildHud();
+    this.bindInput();
+    this.attachNet(ctx.net);
+  }
+
+  makeRig(scene) {
+    const rod = new THREE.Mesh(this.rodGeo, this.mat);
+    const bobber = new THREE.Mesh(this.bobGeo, this.mat);
+    const N = 24;
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+    const line = new THREE.Line(lineGeo, this.lineMat);
+    rod.matrixAutoUpdate = false;
+    rod.castShadow = true;
+    for (const o of [rod, bobber, line]) {
+      o.visible = false;
+      o.frustumCulled = false;
+      scene.add(o);
+    }
+    return { rod, bobber, line, N };
+  }
+
+  findPond(areas) {
+    const rings = [];
+    for (const a of areas) {
+      if (a.t !== 'water') continue;
+      let sx = 0, sz = 0;
+      for (let i = 0; i < a.p.length; i += 2) { sx += a.p[i]; sz += a.p[i + 1]; }
+      const n = a.p.length / 2;
+      if (Math.hypot(sx / n + 1102, sz / n + 628) < 70) rings.push(a.p);
+    }
+    return rings;
+  }
+
+  isWater(zone, x, z) {
+    if (zone.fresh) return this.pond.some((r) => pointInRing(r, x, z));
+    return heightAt(x, z) < WATER_LEVEL - 0.15;
+  }
+
+  surface(zone, x, z) {
+    return zone.fresh ? heightAt(x, z) + 0.09 : WATER_LEVEL;
+  }
+
+  placeSpots() {
+    const posts = [], boards = [];
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+    for (const zone of ZONES) {
+      const mx = (zone.a[0] + zone.b[0]) / 2, mz = (zone.a[1] + zone.b[1]) / 2;
+      let best = null;
+      for (let x = mx - zone.r * 2; x <= mx + zone.r * 2; x += 2) {
+        for (let z = mz - zone.r * 2; z <= mz + zone.r * 2; z += 2) {
+          if (segDist(x, z, zone.a, zone.b) > zone.r * 0.8 || this.isWater(zone, x, z)) continue;
+          const h = heightAt(x, z);
+          let wx = 0, wz = 0;
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+            if (this.isWater(zone, x + dx * 9, z + dz * 9)) { wx += dx; wz += dz; }
+          }
+          if (!wx && !wz) continue;
+          if (!zone.fresh && (h < WATER_LEVEL + 0.5 || h > WATER_LEVEL + 3.5)) continue;
+          const d = Math.hypot(x - mx, z - mz);
+          if (!best || d < best.d) best = { x, z, d, face: Math.atan2(-wx, -wz) };
+        }
+      }
+      zone.sign = best || { x: mx, z: mz, face: 0 };
+      const { x, z, face } = zone.sign;
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), face);
+      m.compose(p.set(x, heightAt(x, z), z), q, s);
+      posts.push([new THREE.BoxGeometry(0.09, 1.3, 0.09).translate(0, 0.62, -0.03).applyMatrix4(m), '#6b4a2f']);
+      boards.push([new THREE.BoxGeometry(0.64, 0.42, 0.04).translate(0, 1.12, 0.03).applyMatrix4(m), '#ffffff']);
+    }
+    const post = new THREE.Mesh(merge(posts), this.mat);
+    const board = new THREE.Mesh(merge(boards), paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.8 })));
+    for (const o of [post, board]) {
+      o.castShadow = true;
+      this.ctx.scene.add(o);
+    }
+    this.signs = [post, board];
+    const img = this.ctx.mapImage;
+    if (!img) return;
+    const g = img.canvas.getContext('2d');
+    for (const zone of ZONES) {
+      const x = (zone.sign.x - img.minx) * img.scale, y = (zone.sign.z - img.minz) * img.scale;
+      g.beginPath();
+      g.arc(x, y, 7, 0, Math.PI * 2);
+      g.fillStyle = '#ffffff';
+      g.fill();
+      g.lineWidth = 2;
+      g.strokeStyle = '#1e6f86';
+      g.stroke();
+      g.fillStyle = '#1e6f86';
+      g.beginPath();
+      g.ellipse(x - 1, y, 3.6, 2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.moveTo(x + 2, y);
+      g.lineTo(x + 5, y - 2.4);
+      g.lineTo(x + 5, y + 2.4);
+      g.fill();
+    }
+  }
+
+  buildHud() {
+    const hud = document.getElementById('hud');
+    const el = (tag, id, html = '') => {
+      const e = document.createElement(tag);
+      e.id = id;
+      e.hidden = true;
+      e.innerHTML = html;
+      hud.append(e);
+      return e;
+    };
+    this.el = {
+      power: el('div', 'fish-power', '<span>Cast</span><div><i></i></div>'),
+      bite: el('div', 'fish-bite', '<b>!</b>'),
+      reel: el('div', 'fish-reel', '<b class="fr-hint"></b><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div></div><div class="fr-keys">Hold <kbd>LMB</kbd> or <kbd>Space</kbd></div>'),
+      card: el('div', 'fish-card', '<canvas></canvas><div class="fc-text"><span class="fc-tier"></span><b class="fc-name"></b><span class="fc-size"></span><span class="fc-note"></span><span class="fc-best"></span></div>'),
+    };
+    const r = this.el.reel;
+    Object.assign(this.el, { powerBar: this.el.power.querySelector('i'), hint: r.querySelector('.fr-hint'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), icon: this.el.card.querySelector('canvas') });
+  }
+
+  bindInput() {
+    const playing = () => this.ctx.state() === 'play';
+    addEventListener('keydown', (e) => {
+      if (isTyping(e) || !playing()) return;
+      if (e.code === KEY) {
+        e.stopImmediatePropagation();
+        if (!e.repeat) this.toggle();
+        return;
+      }
+      if (!this.equipped) return;
+      if (this.ctx.paintball?.active) this.toggle(false);
+      if (e.code === 'Escape') {
+        if (document.body.classList.contains('menu-open')) return;
+        e.stopImmediatePropagation();
+        this.escAt = performance.now();
+        this.toggle(false);
+      } else if (e.code === 'Space') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat) this.pressed = true;
+        this.spaceHeld = true;
+      }
+    });
+    addEventListener('keyup', (e) => { if (e.code === 'Space') this.spaceHeld = false; });
+    this.ctx.canvas.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !this.equipped || !playing()) return;
+      this.pressed = true;
+      this.mouseHeld = true;
+    });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseHeld = false; });
+    addEventListener('blur', () => { this.mouseHeld = this.spaceHeld = false; });
+  }
+
+  get hold() {
+    return this.equipped && !this.ctx.cam.fpView ? 1 : 0;
+  }
+
+  get busy() {
+    return this.equipped && BUSY.has(this.state);
+  }
+
+  get prompt() {
+    if (!this.equipped) return this.zone ? '<kbd>C</kbd> Fish at ' + this.zone.name : '';
+    switch (this.state) {
+      case 'idle': return 'Hold <kbd>LMB</kbd> or <kbd>Space</kbd> to cast · <kbd>C</kbd> Put the rod away';
+      case 'charge': return 'Release to cast';
+      case 'wait': return 'Waiting for a bite… · <kbd>LMB</kbd> Reel in';
+      case 'bite': return '<kbd>LMB</kbd> or <kbd>Space</kbd> Hook it!';
+      case 'reel': return 'Hold to lift the bar and keep the fish inside it';
+      default: return '';
+    }
+  }
+
+  release() {
+    if (this.equipped && document.hasFocus()) {
+      this.toggle(false);
+      return true;
+    }
+    return performance.now() - this.escAt < 600;
+  }
+
+  findZone() {
+    const { player: P, interiors } = this.ctx;
+    if (P.riding || P.swimming || interiors?.inside) return null;
+    for (const z of ZONES) {
+      if (segDist(P.pos.x, P.pos.z, z.a, z.b) > z.r) continue;
+      if (!z.fresh && heightAt(P.pos.x, P.pos.z) > WATER_LEVEL + 7) continue;
+      return z;
+    }
+    return null;
+  }
+
+  toggle(on = !this.equipped) {
+    const { toast, paintball, look } = this.ctx;
+    if (on === this.equipped) return;
+    if (on) {
+      const zone = this.findZone();
+      if (!zone) {
+        toast(this.ctx.player.riding ? 'Get off the bike to fish' : 'No fishing here. Try Wreck Beach, Tower Beach, Acadia Beach or the Nitobe Garden pond.', 3200);
+        return;
+      }
+      if (paintball?.active) paintball.toggle(false);
+      this.zone = zone;
+      this.equipped = true;
+      this.setState('idle');
+      const L = look();
+      this.handMat.color.set(L.skin);
+      this.sleeveMat.color.set(L.topColor);
+      this.tilt = 0.9;
+      this.bob.copy(this.ctx.player.pos);
+      toast('Fishing at ' + zone.name + '. Hold click or Space to cast, C to put the rod away.', 3600);
+      this.sendRod();
+      return;
+    }
+    this.equipped = false;
+    this.setState('off');
+    this.catch = null;
+    this.mg = null;
+    for (const k of ['power', 'bite', 'reel']) this.el[k].hidden = true;
+    const r = this.rig;
+    r.rod.visible = r.bobber.visible = r.line.visible = false;
+    this.fp.visible = false;
+    this.sendRod();
+  }
+
+  setState(s) {
+    this.state = s;
+    this.t = 0;
+  }
+
+  cast() {
+    const { cam, player: P } = this.ctx;
+    const d = 4 + this.power * 24;
+    this.land.set(P.pos.x - Math.sin(cam.yaw) * d, 0, P.pos.z - Math.cos(cam.yaw) * d);
+    this.from.copy(this.tip);
+    this.wet = this.isWater(this.zone, this.land.x, this.land.z);
+    this.land.y = this.wet ? this.surface(this.zone, this.land.x, this.land.z) : heightAt(this.land.x, this.land.z) + 0.05;
+    this.flight = 0.45 + d * 0.018;
+    this.arc = 1 + d * 0.22;
+    this.whoosh(this.power);
+    this.setState('flight');
+  }
+
+  landed() {
+    if (!this.wet) {
+      this.plop(0.4);
+      this.ctx.toast('Plunk. Cast toward the water.', 1600);
+      this.setState('retrieve');
+      return;
+    }
+    this.plop(1);
+    this.ring(this.land, 0.5);
+    this.tags = conditions(this.zone, this.ctx.hour(), this.ctx.weather());
+    this.biteAt = biteDelay(this.tags);
+    this.nibbles = Array.from({ length: Math.floor(Math.random() * 3) }, () => 0.8 + Math.random() * Math.max(0.2, this.biteAt - 1.6)).sort((a, b) => a - b);
+    this.setState('wait');
+    this.sendRod();
+  }
+
+  bite() {
+    this.catch = roll(this.tags);
+    this.window = this.catch.item.tier >= 2 ? 0.75 : 0.95;
+    this.dip = 1;
+    this.splash(this.catch.item.tier);
+    this.ring(this.land, 0.8 + this.catch.item.tier * 0.25);
+    this.setState('bite');
+  }
+
+  hook() {
+    const c = this.catch, d = c.diff;
+    this.mg = { d, kind: c.item.kind, zoneH: 0.34 - 0.1 * d, zone: 0, zv: 0, fish: 0.25, fv: 0, target: 0.5, next: 0.4, prog: 0.33 };
+    this.el.hint.textContent = HINTS[c.item.kind === 'junk' ? 0 : c.item.tier];
+    this.el.reel.className = 'tier' + c.item.tier;
+    this.el.reel.hidden = false;
+    this.tone('triangle', 320, 760, 0.1, 0.07);
+    this.setState('reel');
+  }
+
+  stepReel(dt, hold) {
+    const m = this.mg, d = m.d;
+    m.zv += (hold ? 2.8 : -2.3) * dt;
+    m.zone += m.zv * dt;
+    if (m.zone < 0) { m.zone = 0; m.zv = m.zv < -0.5 ? -m.zv * 0.3 : 0; }
+    if (m.zone > 1 - m.zoneH) { m.zone = 1 - m.zoneH; m.zv = Math.min(0, m.zv); }
+    m.next -= dt;
+    if (m.next <= 0) {
+      const dart = Math.random() < 0.15 + d * 0.4;
+      m.target = dart ? (m.fish > 0.5 ? 0.04 + Math.random() * 0.3 : 0.66 + Math.random() * 0.3) : clamp(m.fish + (Math.random() - 0.5) * 0.45, 0.04, 0.96);
+      m.next = (m.kind === 'crab' ? 0.35 : 0.6) + Math.random() * (1.7 - d);
+    }
+    const speed = m.kind === 'junk' ? 0.1 : m.kind === 'crab' && m.next < 0.25 ? 0 : 0.2 + d * 0.6;
+    const want = clamp((m.target - m.fish) * (3 + d * 4), -speed, speed);
+    m.fv += (want - m.fv) * (1 - Math.exp(-(4 + d * 6) * dt));
+    m.fish = clamp(m.fish + m.fv * dt, 0.02, 0.98);
+    m.inside = m.fish >= m.zone && m.fish <= m.zone + m.zoneH;
+    m.prog = clamp(m.prog + (m.inside ? 0.26 - d * 0.08 : -(0.12 + d * 0.1)) * dt, 0, 1);
+    if (hold) {
+      this.clickClock -= dt;
+      if (this.clickClock <= 0) {
+        this.clickClock = 0.085;
+        this.click();
+      }
+    }
+    if (m.prog >= 1) this.finish(true);
+    else if (m.prog <= 0) this.finish(false);
+  }
+
+  finish(ok) {
+    const c = this.catch, it = c.item;
+    this.el.reel.hidden = true;
+    this.mg = null;
+    if (ok) {
+      this.log.count++;
+      const prev = this.log.best[it.id];
+      const record = prev == null || c.kg > prev;
+      if (record) this.log.best[it.id] = c.kg;
+      this.save();
+      this.showCard(c, true, record ? (prev == null ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '!' : 'New personal best!') : 'Personal best: ' + fmtKg(prev));
+      this.jingle(it.kind === 'junk' ? -1 : it.tier);
+      this.ctx.net?.send('fishcatch', { id: it.id, kg: c.kg });
+    } else {
+      this.showCard(c, false, it.tier >= 2 ? 'That was a ' + TIERS[it.tier].toLowerCase() + ' one, too.' : 'Better luck next cast.');
+      this.tone('triangle', 440, 440, 0.3, 0.06);
+      this.tone('triangle', 349, 349, 0.4, 0.06, 0.14);
+    }
+    this.catch = null;
+    this.setState('retrieve');
+    this.sendRod();
+  }
+
+  showCard(c, ok, best) {
+    const it = c.item, el = this.el.card;
+    drawIcon(this.el.icon, it, !ok);
+    el.className = (ok ? 'tier' + it.tier : 'lost') + (it.kind === 'junk' ? ' junk' : '');
+    el.querySelector('.fc-tier').textContent = ok ? (it.kind === 'junk' ? 'Junk' : TIERS[it.tier]) + (it.release ? ' · released' : '') : 'Got away';
+    el.querySelector('.fc-name').textContent = ok ? it.name : 'The ' + it.name.replace(/^./, (ch) => ch.toLowerCase()) + ' got away';
+    el.querySelector('.fc-size').textContent = ok ? fmtKg(c.kg) + ' · ' + this.zone.name : this.zone.name;
+    el.querySelector('.fc-note').textContent = ok ? it.note : '';
+    el.querySelector('.fc-best').textContent = best + (ok ? ' · ' + this.log.count + ' caught' : '');
+    el.hidden = false;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+    this.cardUntil = performance.now() + (ok ? 5000 : 3200);
+  }
+
+  update(dt) {
+    const { player: P, state, cam, avatar, camera } = this.ctx;
+    const playing = state() === 'play';
+    this.time += dt;
+    this.updateRings(dt);
+    this.updateRemote(dt);
+    if (!this.el.card.hidden && performance.now() > this.cardUntil) this.el.card.hidden = true;
+    if (!this.equipped) {
+      this.zone = playing ? this.findZone() : null;
+      return;
+    }
+    const zone = this.findZone();
+    if (!zone || zone !== this.zone || this.ctx.paintball?.active) {
+      const why = P.riding ? null : this.ctx.paintball?.active ? null : 'Rod packed away';
+      this.toggle(false);
+      if (why) this.ctx.toast(why, 1400);
+      return;
+    }
+    const hold = playing && (this.mouseHeld || this.spaceHeld);
+    const pressed = playing && this.pressed;
+    this.pressed = false;
+    if (pressed && !this.el.card.hidden && this.state === 'idle' && performance.now() > this.cardUntil - 4400) this.el.card.hidden = true;
+    const run = playing ? dt : 0;
+    this.t += run;
+    const t = this.t;
+    let tilt = 0.9, rate = 8;
+    switch (this.state) {
+      case 'idle':
+        if (pressed) this.setState('charge');
+        break;
+      case 'charge':
+        this.power = 1 - Math.abs(((t / 0.9) % 2) - 1);
+        tilt = 0.9 - 1.35 * Math.min(1, t / 0.35);
+        rate = 14;
+        if (!hold && playing) this.cast();
+        break;
+      case 'flight': {
+        tilt = t < 0.15 ? 1.5 : 1.1;
+        rate = 20;
+        const u = Math.min(1, t / this.flight);
+        this.bob.lerpVectors(this.from, this.land, u);
+        this.bob.y += this.arc * 4 * u * (1 - u);
+        if (u >= 1) this.landed();
+        break;
+      }
+      case 'wait':
+        tilt = 1.1 + Math.sin(this.time * 0.8) * 0.03;
+        if (this.nibbles.length && t > this.nibbles[0]) {
+          this.nibbles.shift();
+          this.dip = 0.35;
+          this.plop(0.25);
+          this.ring(this.land, 0.25);
+        }
+        if (pressed) {
+          this.ctx.toast('Reeled in', 1000);
+          this.setState('retrieve');
+          this.sendRod();
+        } else if (t > this.biteAt) this.bite();
+        break;
+      case 'bite':
+        tilt = 1.2 + Math.sin(this.time * 30) * 0.04;
+        this.dip = Math.max(this.dip, 0.8);
+        if (pressed) this.hook();
+        else if (t > this.window) {
+          this.ctx.toast('Too slow, it stole the bait', 1600);
+          this.catch = null;
+          this.setState('retrieve');
+          this.sendRod();
+        }
+        break;
+      case 'reel':
+        if (run) this.stepReel(run, hold);
+        if (this.mg) tilt = 0.7 - (hold ? 0.2 : 0) + Math.sin(this.time * 23) * 0.03 * (0.3 + this.mg.d);
+        rate = 12;
+        break;
+      case 'retrieve':
+        tilt = 0.8;
+        this.clickClock -= run;
+        if (this.clickClock <= 0) {
+          this.clickClock = 0.07;
+          this.click();
+        }
+        if (t > 0.6) this.setState('idle');
+        break;
+    }
+    this.tilt += (tilt - this.tilt) * (1 - Math.exp(-rate * dt));
+    this.dip *= Math.exp(-(this.state === 'bite' ? 2 : 6) * dt);
+    this.updateRig(dt, cam, avatar, camera, P);
+    this.updateHud(camera);
+  }
+
+  updateRig(dt, cam, avatar, camera, P) {
+    const r = this.rig, fp = cam.fpView;
+    const roll = this.state === 'reel' && this.mg ? Math.sin(this.time * 9) * 0.06 * (0.4 + this.mg.d) : 0;
+    r.rod.visible = !fp;
+    this.fp.visible = fp;
+    if (fp) {
+      this.fp.position.copy(FP_GRIP).applyQuaternion(camera.quaternion).add(camera.position);
+      this.fp.quaternion.copy(camera.quaternion);
+      this.fpRod.rotation.set(-this.tilt, 0.08 + roll, -0.12);
+      this.fp.updateMatrixWorld(true);
+      this.tip.set(0, ROD_LEN, 0).applyMatrix4(this.fpRod.matrixWorld);
+    } else {
+      this.tip.copy(this.poseRod(r.rod, avatar, this.tilt, roll));
+    }
+    this.placeBobber(dt, r, P);
+  }
+
+  poseRod(rod, avatar, tilt, roll) {
+    const root = avatar.root, hand = avatar.hand?.isObject3D ? avatar.hand : null;
+    root.updateWorldMatrix(true, false);
+    this.local.rotation.set(tilt, roll, 0.3);
+    this.local.position.copy(GRIP);
+    this.local.updateMatrix();
+    rod.matrix.multiplyMatrices(root.matrixWorld, this.local.matrix);
+    if (hand) {
+      hand.updateWorldMatrix(true, false);
+      rod.matrix.setPosition(this.tmp.setFromMatrixPosition(hand.matrixWorld));
+    }
+    rod.matrixWorld.copy(rod.matrix);
+    rod.matrixWorldNeedsUpdate = false;
+    return new THREE.Vector3(0, ROD_LEN, 0).applyMatrix4(rod.matrixWorld);
+  }
+
+  placeBobber(dt, r, P) {
+    const s = this.state, tip = this.tip;
+    let sag = 0.05;
+    if (s === 'idle' || s === 'charge' || s === 'off') {
+      this.bob.set(tip.x + Math.sin(this.time * 1.7) * 0.04, tip.y - HANG, tip.z + Math.cos(this.time * 1.3) * 0.03);
+    } else if (s === 'wait' || s === 'bite') {
+      const surf = this.land.y;
+      this.bob.set(this.land.x + (s === 'bite' ? Math.sin(this.time * 17) * 0.04 : 0), surf + 0.02 + Math.sin(this.time * 2.1) * 0.015 - this.dip * 0.12, this.land.z);
+      sag = s === 'wait' ? 0.12 : 0.03;
+    } else if (s === 'reel' && this.mg) {
+      const k = this.mg.prog * 0.6;
+      const side = (this.mg.fish - 0.5) * 3;
+      const x = this.land.x + (P.pos.x - this.land.x) * k + Math.cos(this.ctx.cam.yaw) * side;
+      const z = this.land.z + (P.pos.z - this.land.z) * k - Math.sin(this.ctx.cam.yaw) * side;
+      this.bob.set(x, this.land.y - 0.04 + Math.sin(this.time * 11) * 0.02, z);
+      sag = 0.01;
+    } else if (s === 'retrieve') {
+      const u = Math.min(1, this.t / 0.6);
+      this.bob.lerp(this.tmp.set(tip.x, tip.y - HANG, tip.z), 1 - Math.exp(-dt * 6 / Math.max(0.05, 1 - u)));
+      sag = 0.04;
+    } else if (s === 'flight') {
+      sag = 0.02;
+    }
+    r.bobber.visible = r.line.visible = true;
+    r.bobber.position.copy(this.bob);
+    this.drawLine(r, tip, this.bob, sag);
+  }
+
+  drawLine(r, a, b, sag) {
+    const arr = r.line.geometry.attributes.position.array, N = r.N;
+    const d = a.distanceTo(b);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + 0.06 - d * sag, mz = (a.z + b.z) / 2;
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1), w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u;
+      arr[i * 3] = w0 * a.x + w1 * mx + w2 * b.x;
+      arr[i * 3 + 1] = w0 * a.y + w1 * my + w2 * (b.y + 0.12);
+      arr[i * 3 + 2] = w0 * a.z + w1 * mz + w2 * b.z;
+    }
+    r.line.geometry.attributes.position.needsUpdate = true;
+  }
+
+  updateHud(camera) {
+    const el = this.el;
+    el.power.hidden = this.state !== 'charge';
+    if (!el.power.hidden) el.powerBar.style.width = (this.power * 100).toFixed(1) + '%';
+    const biting = this.state === 'bite';
+    el.bite.hidden = !biting;
+    if (biting) {
+      this.tmp.copy(this.bob).setY(this.bob.y + 0.6).project(camera);
+      if (this.tmp.z < 1) el.bite.style.transform = 'translate(' + ((this.tmp.x + 1) / 2 * innerWidth).toFixed(1) + 'px,' + ((1 - this.tmp.y) / 2 * innerHeight).toFixed(1) + 'px) translate(-50%, -100%)';
+    }
+    const m = this.mg;
+    if (m) {
+      el.zoneEl.style.bottom = (m.zone * 100).toFixed(2) + '%';
+      el.zoneEl.style.height = (m.zoneH * 100).toFixed(2) + '%';
+      el.zoneEl.classList.toggle('on', !!m.inside);
+      el.fishEl.style.bottom = (m.fish * 100).toFixed(2) + '%';
+      el.prog.style.height = (m.prog * 100).toFixed(1) + '%';
+      el.prog.style.background = 'hsl(' + Math.round(m.prog * 110) + ', 62%, 48%)';
+    }
+  }
+
+  ring(at, size) {
+    const m = this.rings.find((x) => x.userData.life <= 0) || this.rings[0];
+    m.position.set(at.x, at.y + 0.03, at.z);
+    m.userData.life = 1;
+    m.userData.size = size;
+    m.visible = true;
+  }
+
+  updateRings(dt) {
+    for (const m of this.rings) {
+      if (m.userData.life <= 0) continue;
+      m.userData.life -= dt * 0.9;
+      const k = 1 - Math.max(0, m.userData.life);
+      m.scale.setScalar(0.1 + k * m.userData.size);
+      m.material.opacity = Math.max(0, m.userData.life) * 0.7;
+      if (m.userData.life <= 0) m.visible = false;
+    }
+  }
+
+  sendRod(to) {
+    const wet = this.equipped && ['wait', 'bite', 'reel'].includes(this.state);
+    this.ctx.net?.send('fishrod', { on: this.equipped ? 1 : 0, b: wet ? [+this.land.x.toFixed(2), +this.land.y.toFixed(2), +this.land.z.toFixed(2)] : null }, to);
+  }
+
+  attachNet(net) {
+    if (!net) return;
+    net.on('join', (peer) => { if (this.equipped) this.sendRod(peer.id); });
+    net.on('leave', (peer) => this.dropRemote(peer.id));
+    net.on('fishrod', (d, id) => {
+      if (!d || typeof d !== 'object') return;
+      if (!d.on) return this.dropRemote(id);
+      const b = Array.isArray(d.b) && d.b.length === 3 && d.b.every(Number.isFinite) ? new THREE.Vector3(d.b[0], d.b[1], d.b[2]) : null;
+      let e = this.remote.get(id);
+      if (!e) this.remote.set(id, (e = { rig: this.makeRig(this.ctx.scene), lastCatch: 0 }));
+      e.b = b;
+    });
+    net.on('fishcatch', (d, id, peer) => {
+      const it = BY_ID[d?.id];
+      if (!it || !peer) return;
+      const now = performance.now();
+      const e = this.remote.get(id);
+      if (e && now - e.lastCatch < 4000) return;
+      if (e) e.lastCatch = now;
+      const kg = clamp(Number(d.kg) || it.kg[0], it.kg[0], it.kg[1] * 1.5);
+      const what = it.kind === 'junk' ? 'fished up ' + PHRASE[it.id] : it.kind === 'rare' ? 'caught the ' + it.name + '!' : 'caught ' + (it.release ? '(and released) ' : '') + 'a ' + fmtKg(kg) + ' ' + it.name + '!';
+      this.ctx.chat?.system(peer.name + ' ' + what);
+    });
+  }
+
+  dropRemote(id) {
+    const e = this.remote.get(id);
+    if (!e) return;
+    for (const o of [e.rig.rod, e.rig.bobber, e.rig.line]) o.removeFromParent();
+    e.rig.line.geometry.dispose();
+    this.remote.delete(id);
+  }
+
+  updateRemote() {
+    if (!this.remote.size) return;
+    const entries = this.ctx.players?.entries;
+    for (const [id, e] of this.remote) {
+      const p = entries?.get(id);
+      const root = p?.avatar?.root;
+      const show = !!root && root.visible && root.parent === this.ctx.scene;
+      const r = e.rig;
+      r.rod.visible = r.line.visible = r.bobber.visible = show;
+      if (!show) continue;
+      const tip = this.poseRod(r.rod, p.avatar, e.b ? 1.1 : 0.9, 0);
+      if (e.b) {
+        r.bobber.position.set(e.b.x, e.b.y + 0.02 + Math.sin(this.time * 2.1 + id.length) * 0.015, e.b.z);
+      } else {
+        r.bobber.position.set(tip.x, tip.y - HANG, tip.z);
+      }
+      this.drawLine(r, tip, r.bobber.position, e.b ? 0.12 : 0.05);
+    }
+  }
+
+  load() {
+    try {
+      const v = JSON.parse(localStorage.getItem('ubcsim.fishing'));
+      if (v && typeof v === 'object') return { count: Number(v.count) || 0, best: v.best && typeof v.best === 'object' ? v.best : {} };
+    } catch {}
+    return { count: 0, best: {} };
+  }
+
+  save() {
+    try { localStorage.setItem('ubcsim.fishing', JSON.stringify(this.log)); } catch {}
+  }
+
+  audio() {
+    const s = this.ctx.sound;
+    return s?.live?.() && s.sfx ? s.ctx : null;
+  }
+
+  bus(at) {
+    const s = this.ctx.sound;
+    return at && s.panTo ? s.out(s.panTo(at.x, at.z)) : s.sfx;
+  }
+
+  tone(type, f0, f1, dur, vol, delay = 0, at = null) {
+    const ctx = this.audio();
+    if (!ctx) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.bus(at));
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  noise(dur, type, f0, f1, vol, q = 0.8, delay = 0, at = null) {
+    const ctx = this.audio(), buf = this.ctx.sound.white;
+    if (!ctx || !buf) return;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.25);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.bus(at));
+    src.start(t, Math.random() * 1.5, dur + 0.05);
+  }
+
+  whoosh(p) {
+    this.noise(0.38, 'bandpass', 450, 1900, 0.07 + 0.06 * p, 1.1);
+  }
+
+  plop(v) {
+    this.tone('sine', 540, 170, 0.14, 0.14 * v, 0, this.land);
+    this.noise(0.12, 'lowpass', 1200, 400, 0.05 * v, 0.7, 0.01, this.land);
+  }
+
+  splash(tier) {
+    this.noise(0.45, 'lowpass', 1600, 450, 0.16 + tier * 0.03, 0.6, 0, this.land);
+    this.tone('sine', 300, 110, 0.22, 0.13, 0, this.land);
+    this.tone('sine', 420, 160, 0.16, 0.08, 0.12, this.land);
+  }
+
+  click() {
+    this.tone('triangle', 2100, 2100, 0.03, 0.03);
+  }
+
+  jingle(tier) {
+    const notes = tier < 0 ? [523.25, 493.88] : tier === 0 ? [523.25, 659.25, 783.99] : tier === 1 ? [523.25, 659.25, 783.99, 1046.5] : tier === 2 ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [392, 523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093];
+    notes.forEach((f, i) => {
+      this.tone('triangle', f, f, 0.5, 0.1, i * 0.09);
+      this.tone('sine', f / 2, f / 2, 0.45, 0.04, i * 0.09);
+    });
+  }
+}

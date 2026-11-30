@@ -6,6 +6,7 @@ import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, in
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
 import { buildHouse, flatHouse, gableRoof, hipRoof, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from './terrain.js';
+import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from './trees.js';
 
 const TILE_U = 3.4 * 8;
 const TILE_V = 3.5 * 8;
@@ -24,9 +25,15 @@ const ROOF_COLORS = ['#a3a39e', '#959898', '#aca79c', '#888d8c', '#97a185', '#b2
 const UNIT_COLORS = ['#c4c4be', '#a9adae', '#d0cdc4', '#8f9496'].map((c) => new THREE.Color(c));
 const SHINGLES = ['#5b4a44', '#4f5459', '#6b5a4c', '#3f4a52', '#7a4f3e', '#56504a'].map((c) => new THREE.Color(c));
 const STYLES = ['standard', 'modern', 'glass', 'gothic', 'timber'];
+const VANIER = /^(Robson|Kootenay|Tweedsmuir|Sherwood Lett|Okanagan|Hamber|Margaret MacKenzie|Dorothy Mawdsley|Phyllis Ross|Cariboo|Mackenzie|Korea|Tec De Monterrey) House|Place Vanier|Shrum Commons/i;
+const NAME_COLORS = [[VANIER, '#9c624f'], [/Buchanan/i, '#d7d6d0']];
+const SHRUBS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40'].map((c) => new THREE.Color(c));
+const HEDGE = new THREE.Color('#5d8845');
+const LEAF_ATTRS = { position: 3, normal: 3, color: 3, uv: 2, aWind: 3 };
 const STYLE_RULES = [
   [/^Chemistry Building$|Vancouver School of Economics|^Iona|St\.? Andrew|Anglican|Theolog/i, 'gothic'],
   [/Brock Commons/i, 'timber'],
+  [VANIER, 'standard'],
   [/Koerner Library|Irving K\. Barber|Henry Angus|AMS Nest|Beaty Biodiversity|Earth Sciences|Alumni Centre|Pharmaceutical|Interactive Research|Life Sciences|Michael Smith Lab|Chan Centre|Orchard Commons|Ponderosa|Biomedical|Engineering Student|Life Building/i, 'glass'],
   [/Buchanan|War Memorial|Brock Hall|Museum of Anthropology|Student Recreation|Hebb|Hennings|Geography|Mathematics|Scarfe|Frederic Wood|Lasserre|Sedgewick|Forest Sciences|MacMillan|Woodward|Wesbrook Building/i, 'modern'],
 ];
@@ -304,7 +311,7 @@ function makeContext(data) {
   };
   for (const rd of data.roads) {
     for (let i = 0; i + 3 < rd.p.length; i += 2) {
-      const seg = [rd.p[i], rd.p[i + 1], rd.p[i + 2], rd.p[i + 3]];
+      const seg = [rd.p[i], rd.p[i + 1], rd.p[i + 2], rd.p[i + 3], rd.w / 2];
       put(roads, Math.floor((seg[0] + seg[2]) / 2 / G), Math.floor((seg[1] + seg[3]) / 2 / G), seg);
     }
   }
@@ -328,6 +335,18 @@ function makeContext(data) {
           const dx = bx - ax, dz = bz - az;
           const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
           best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+        }
+      }
+      return best;
+    },
+    roadGap(x, z) {
+      let best = 80;
+      const ix = Math.floor(x / G), iz = Math.floor(z / G);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        for (const [ax, az, bx, bz, hw] of roads.get(ix + i + ',' + (iz + j)) || []) {
+          const dx = bx - ax, dz = bz - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz) - hw);
         }
       }
       return best;
@@ -436,6 +455,60 @@ function buttress(T, p, e, u, H, col) {
   }
 }
 
+let ICO = null;
+function shrub(acc, r, x, y, z, rad, h, col) {
+  ICO ||= new THREE.IcosahedronGeometry(1, 0).toNonIndexed().attributes.position.array;
+  const L = { vert: (p, n, c, uv) => acc.vert(p, n, c, [uv[0], uv[1], p[1] - y, x, z]) };
+  const dark = col.clone().multiplyScalar(0.55), mid = col.clone().multiplyScalar(0.8), c = new THREE.Color();
+  for (let i = 0; i < ICO.length; i += 3) {
+    const vx = ICO[i], vy = ICO[i + 1], vz = ICO[i + 2], l = Math.hypot(vx, vy * 0.8 + 0.25, vz);
+    c.copy(dark).lerp(mid, vy * 0.5 + 0.5);
+    L.vert([x + vx * rad * 0.78, y + (vy * 0.5 + 0.5) * h * 0.85, z + vz * rad * 0.78], [vx / l, (vy * 0.8 + 0.25) / l, vz / l], c, SOLID_UV);
+  }
+  const cy = y + h * 0.5;
+  for (let k = 0; k < 7; k++) {
+    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * rad * 0.55;
+    randomCard(L, r, [x + Math.cos(a) * d, cy + (r() - 0.3) * h * 0.45, z + Math.sin(a) * d], rad * 1.25, LEAF_UV, [x, cy, z], [rad, h * 0.55], col);
+  }
+}
+
+function hedge(L, r, x, z, ux, uz, y0, y1, hl, hw, col) {
+  const h = y1 - y0, nx = uz, nz = -ux;
+  for (let u = -hl + 0.45; u <= hl - 0.45; u += 0.9) {
+    const cx = x + ux * u, cz = z + uz * u;
+    shrub(L, r, cx + nx * (r() - 0.5) * 0.2, y0, cz + nz * (r() - 0.5) * 0.2, hw * 1.15, h * (0.92 + r() * 0.16), col.clone().multiplyScalar(0.9 + r() * 0.2));
+  }
+}
+
+function plantings(L, ring, ctx, d, formal, r, blocked, base) {
+  ring.forEach((p, i) => {
+    const e = edgeFrame(p, ring[(i + 1) % ring.length]);
+    if (e.len < 6 || r() > 0.55) return;
+    const at = (u) => {
+      const x = p[0] + e.ux * u + e.nx * d, z = p[1] + e.uz * u + e.nz * d;
+      return !blocked(i, u) && !ctx.inside(x, z) && ctx.roadGap(x, z) > 1.3 ? [x, z] : null;
+    };
+    for (const [a0, a1] of [[0.05, 0.27], [0.73, 0.95]]) {
+      if (r() < 0.25) continue;
+      const u0 = Math.max(e.len * a0, 0.6), u1 = Math.min(e.len * a1, e.len - 0.6);
+      if (u1 - u0 < 1.2) continue;
+      if (formal && r() < 0.6) {
+        const mid = at((u0 + u1) / 2);
+        if (!mid || !at(u0) || !at(u1)) continue;
+        const gy = heightAt(mid[0], mid[1]) - base;
+        hedge(L, r, mid[0], mid[1], e.ux, e.uz, gy - 0.3, gy + 0.85, (u1 - u0) / 2, 0.5, HEDGE);
+        continue;
+      }
+      for (let u = u0; u <= u1; u += 1.3 + r() * 0.6) {
+        const q = at(u);
+        if (!q) continue;
+        const rad = 0.55 + r() * 0.4;
+        shrub(L, r, q[0], heightAt(q[0], q[1]) - base - 0.15, q[1], rad, rad * (1.3 + r() * 0.5), SHRUBS[Math.floor(r() * SHRUBS.length)]);
+      }
+    }
+  });
+}
+
 function canopy(rec, out) {
   const { b, wall, roof } = rec;
   const ring = toRing(b.p, true);
@@ -516,6 +589,7 @@ function campus(rec, out, ctx) {
     }
   }
   const nearDoor = (i, u, gap) => doors.some((d) => d.i === i && Math.abs(d.u - u) < gap);
+  if (doors.length) plantings(out.leaf, outer, ctx, pout + 1.15, style === 'gothic' || style === 'modern', rng(rec.seed * 17 + 9), (i, u) => nearDoor(i, u, 3.2), baseOf(b));
 
   if (style === 'gothic' && !plain && !podTop) {
     const col = rec.near.clone().multiplyScalar(0.97);
@@ -621,6 +695,8 @@ export function addBuildings({ data, group, renderer, special }) {
     const roof = new THREE.Color(style === 'gothic' ? '#6f6a63' : ROOF_COLORS[Math.floor(r() * ROOF_COLORS.length)]);
     const m = b.m || 0;
     if (special.skip(b)) continue;
+    const named = b.n && NAME_COLORS.find(([re]) => re.test(b.n));
+    if (named) wall.set(named[1]);
     const ownWall = osmColor(b.c), ownRoof = osmColor(b.rc);
     if (ownWall) wall.copy(ownWall);
     if (ownRoof) roof.copy(ownRoof);
@@ -670,49 +746,128 @@ export function addBuildings({ data, group, renderer, special }) {
   group.add(farRoofs);
 
   const ctx = makeContext(data);
-  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()]];
+  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial()]];
   const near = kinds.map(([key, spec, mat]) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = key !== 'leaf';
+    mesh.receiveShadow = true;
     mesh.visible = false;
+    mesh.frustumCulled = false;
     group.add(mesh);
-    return { key, spec, mesh };
+    return { key, spec, mesh, cap: 0, used: 0, slots: new Map(), free: [] };
   });
 
-  const buildCell = (recs) => {
+  const startCell = (recs) => {
     const walls = {};
-    const out = {
-      trim: new Acc(TRIM_ATTRS),
-      shingle: new Acc(SHINGLE_ATTRS),
-      wall: (s) => (walls[s] ||= new Acc(WALL_ATTRS)),
+    return {
+      recs, i: 0, walls,
+      out: {
+        trim: new Acc(TRIM_ATTRS),
+        shingle: new Acc(SHINGLE_ATTRS),
+        leaf: new Acc(LEAF_ATTRS),
+        wall: (s) => (walls[s] ||= new Acc(WALL_ATTRS)),
+      },
     };
-    for (const rec of recs) {
-      const r = rng(rec.seed * 7 + 3);
-      const marks = new Map([out.trim, out.shingle, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
-      if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
-        if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
-      } else campus(rec, out, ctx);
-      for (const acc of [out.trim, out.shingle, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
-    }
-    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays() };
+  };
+  const buildNext = (job) => {
+    const rec = job.recs[job.i++], out = job.out, walls = job.walls;
+    const r = rng(rec.seed * 7 + 3);
+    const marks = new Map([out.trim, out.shingle, out.leaf, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
+    if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
+      if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
+    } else campus(rec, out, ctx);
+    for (const acc of [out.trim, out.shingle, out.leaf, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
+  };
+  const finishCell = ({ out, walls }) => {
+    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays() };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
     return res;
   };
 
-  const cache = new Map();
+  const resize = (n, need) => {
+    const cap = Math.ceil(need * 1.4) + 4096;
+    const g = new THREE.BufferGeometry(), old = n.mesh.geometry;
+    let o = 0;
+    const moved = [...n.slots].map(([k, [start, count]]) => {
+      const at = o;
+      o += count;
+      return [k, at, start, count];
+    });
+    for (const [name, size] of Object.entries(n.spec)) {
+      const arr = new Float32Array(cap * size), from = old.attributes[name]?.array;
+      for (const [, at, start, count] of moved) arr.set(from.subarray(start * size, (start + count) * size), at * size);
+      g.setAttribute(name, new THREE.BufferAttribute(arr, size));
+    }
+    old.dispose();
+    n.mesh.geometry = g;
+    n.slots = new Map(moved.map(([k, at, , count]) => [k, [at, count]]));
+    n.free = [];
+    n.cap = cap;
+    n.used = o;
+  };
+  const place = (n, k, part) => {
+    const count = part.position.length / 3;
+    let start;
+    const fit = n.free.findIndex(([, c]) => c >= count);
+    if (fit >= 0) {
+      const [s, c] = n.free[fit];
+      start = s;
+      if (c > count) n.free[fit] = [s + count, c - count];
+      else n.free.splice(fit, 1);
+    } else {
+      if (n.used + count > n.cap) resize(n, n.used + count);
+      start = n.used;
+      n.used += count;
+    }
+    n.slots.set(k, [start, count]);
+    for (const [name, size] of Object.entries(n.spec)) {
+      const attr = n.mesh.geometry.attributes[name];
+      attr.array.set(part[name], start * size);
+      attr.addUpdateRange(start * size, count * size);
+      attr.needsUpdate = true;
+    }
+  };
+  const release = (n, k) => {
+    const [start, count] = n.slots.get(k);
+    n.slots.delete(k);
+    const attr = n.mesh.geometry.attributes.position;
+    attr.array.fill(0, start * 3, (start + count) * 3);
+    attr.addUpdateRange(start * 3, count * 3);
+    attr.needsUpdate = true;
+    const merged = [];
+    for (const f of [...n.free, [start, count]].sort((a, b) => a[0] - b[0])) {
+      const last = merged[merged.length - 1];
+      if (last && last[0] + last[1] === f[0]) last[1] += f[1];
+      else merged.push([f[0], f[1]]);
+    }
+    const tail = merged[merged.length - 1];
+    if (tail && tail[0] + tail[1] === n.used) {
+      n.used = tail[0];
+      merged.pop();
+    }
+    n.free = merged;
+  };
+
+  const cache = new Map(), jobs = new Map();
   let shown = null, pending = null;
   const swap = (p) => {
+    const want = new Set(p.keys);
     for (const n of near) {
-      const parts = p.keys.map((k) => cache.get(k)[n.key]).filter((a) => a && a.position.length);
-      n.mesh.geometry.dispose();
-      n.mesh.geometry = parts.length ? geometryFrom(n.spec, parts) : new THREE.BufferGeometry();
-      n.mesh.visible = parts.length > 0;
+      for (const k of [...n.slots.keys()]) if (!want.has(k)) release(n, k);
+      for (const k of p.keys) {
+        const part = cache.get(k)[n.key];
+        if (part && part.position.length && !n.slots.has(k)) place(n, k, part);
+      }
+      n.mesh.geometry.setDrawRange(0, n.used);
+      n.mesh.visible = n.used > 0;
     }
     cut.value.set(p.ix - NEAR, p.iz - NEAR, p.ix + NEAR, p.iz + NEAR);
     shown = p.want;
-    for (const k of cache.keys()) {
-      const [x, z] = k.split(',').map(Number);
-      if (Math.abs(x - p.ix) > NEAR + 2 || Math.abs(z - p.iz) > NEAR + 2) cache.delete(k);
+    for (const map of [cache, jobs]) {
+      for (const k of map.keys()) {
+        const [x, z] = k.split(',').map(Number);
+        if (Math.abs(x - p.ix) > NEAR + 2 || Math.abs(z - p.iz) > NEAR + 2) map.delete(k);
+      }
     }
   };
 
@@ -727,11 +882,17 @@ export function addBuildings({ data, group, renderer, special }) {
         for (let i = -NEAR; i <= NEAR; i++) for (let j = -NEAR; j <= NEAR; j++) if (cells.has(ix + i + ',' + (iz + j))) keys.push(ix + i + ',' + (iz + j));
         pending = { want, ix, iz, keys };
       }
-      const t0 = performance.now(), budget = shown === null ? Infinity : 6;
+      const t0 = performance.now(), budget = shown === null ? Infinity : 3;
       for (const k of pending.keys) {
         if (cache.has(k)) continue;
-        if (performance.now() - t0 > budget) return;
-        cache.set(k, buildCell(cells.get(k)));
+        if (!jobs.has(k)) jobs.set(k, startCell(cells.get(k)));
+        const job = jobs.get(k);
+        while (job.i < job.recs.length) {
+          if (performance.now() - t0 > budget) return;
+          buildNext(job);
+        }
+        cache.set(k, finishCell(job));
+        jobs.delete(k);
       }
       swap(pending);
       pending = null;

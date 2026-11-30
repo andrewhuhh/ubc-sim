@@ -1,0 +1,99 @@
+# Third-party notices
+
+The Look presets (Settings → Look), wind, water and beach shading adapt small pieces of [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan. Nothing from it runs as a per-pixel ray-marcher here: the masonry, glazing and paper patterns are baked once into tiling textures at load (`src/bake.js`), and the watercolour terms are a few lines in the post pass (`src/paint.js`), and the wind, water and sand terms live in `src/wind.js` and `src/water.js`. Each adapted file carries a comment naming its source.
+
+## Adapted glsl-studies shaders
+
+| Used for | Source study | Credits |
+|---|---|---|
+| Brick facade texture (Grounded) | construction/08 Flemish brick bond | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-08-flemish-brick-bond) |
+| Plaza cobblestone texture (Grounded) | construction/14 cobblestones | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-14-cobblestones) |
+| Glass curtain-wall texture (Grounded) | construction/15 glass curtain wall | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-15-glass-curtain-wall) |
+| Pigment pooling at shadow edges (Painterly) | print/07 watercolor pigment gathering at a drying edge | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-print-lib-07-watercolor-pigment-gathering-at-a-drying-edge) |
+| Soft wash and backrun bloom (Painterly) | print/08 watercolor backrun bloom | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-print-lib-08-watercolor-backrun-bloom) |
+| Paper tooth texture (Painterly) | print/09 graphite catching on paper tooth | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-print-lib-09-graphite-catching-on-paper-tooth) |
+| Wind on trees, impostors, grass, shrubs and flags | common/wind.glsl | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-common-wind) |
+| Rain rings on ponds and fountains | liquids/14 rain rings on a pond | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-liquids-lib-14-rain-rings-on-a-pond) |
+| Ocean swell and chop | liquids/12 deep water swell | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-liquids-lib-12-deep-water-swell) |
+| Shoreline foam lace (baked) | foams/02 breaking sea foam lace web | [source](https://github.com/gokayfem/glsl-studies/blob/main/foams/lib/02_breaking_sea_foam_lace_web.glsl) |
+| Wet-to-dry sand fringe and swash | granular/02 wet-to-dry sand capillary fringe | [source](https://github.com/gokayfem/glsl-studies/blob/main/granular/lib/02_wet_to_dry_sand_capillary_fringe.glsl) |
+
+The references each study cites (Brick Industry Association, CED Stone, Kawneer, Curtis et al. "Computer-Generated Watercolor", DANIEL SMITH, Jackson's Art and others) are listed in the linked credit entries and keep their own terms.
+
+## glsl-studies license
+
+```text
+MIT License
+
+Copyright (c) 2026 Gökay Aydoğan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## David Hoskins — Hash without Sine
+
+The baked look textures, the rain rings and the water bakes use a variant of this hash. [Original shader](https://www.shadertoy.com/view/4djSRW)
+
+```text
+Copyright (c)2014 David Hoskins.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Inigo Quilez — Voronoi edges
+
+The shoreline foam-lace bake uses Quilez's nearest-cell and bisector Voronoi search. [Original shader](https://www.shadertoy.com/view/ldl3W8)
+
+```text
+MIT License
+Copyright(c) 2013 Inigo Quilez
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files(the Software), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished
+to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS
+OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```

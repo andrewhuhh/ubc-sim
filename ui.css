@@ -1,0 +1,214 @@
+/*
+  UBC Simulator UI kit ("paper and ink")
+
+  Every HUD and menu surface is built from these tokens and classes, so new features look like the same game.
+  Surfaces are warm translucent paper with a thin navy ink outline and a small hard drop shadow, echoing the
+  ink outlines of the painted world. UBC gold is the only accent: on/active states, highlights, progress.
+  The .ui-ink modifier is the dark variant for short-lived things over the world (toasts, chat lines, tooltips).
+
+  Tokens
+    --ui-paper / --ui-paper-2 / --ui-paper-a   paper, sunken paper, translucent paper (default surface)
+    --ui-navy, --ui-ink, --ui-ink-2, --ui-ink-3  headings, body text, muted text, faint text
+    --ui-line, --ui-line-soft                   ink outline, hairline dividers
+    --ui-gold, --ui-gold-ink, --ui-gold-soft    accent fill, accent text on paper, accent wash
+    --ui-red, --ui-green                        bad / good
+    --ui-shade, --ui-on-shade                   dark ink surface and its text
+    --ui-r-sm, --ui-r, --ui-r-lg, --ui-r-pill   radii
+    --ui-s1 .. --ui-s5                          spacing (4, 8, 12, 16, 24 px)
+    --ui-shadow, --ui-shadow-sm, --ui-border    drawn edge + soft depth
+    --ui-t-xs .. --ui-t-xl, --ui-font           type scale and font
+    --ui-z-world, --ui-z-hud, --ui-z-panel, --ui-z-overlay, --ui-z-top   stacking layers
+    --ui-panel-w                                width of docked side panels (Settings, Character)
+
+  Components
+    .ui-card            floating paper card (HUD widgets, info cards)
+    .ui-panel           docked panel: .ui-panel-head (h2 + close), .ui-tabs, .ui-panel-body
+    .ui-ink             dark variant modifier for any surface
+    .ui-chip (.sm)      pill: clock, counters, hints; .ui-dot inside for a status dot (.ui-dot.off)
+    .ui-key / kbd       key cap; .ui-key.lg for the controls list
+    .ui-btn / button    secondary button; .primary, .icon (round), .ghost
+    .ui-switch          checkbox toggle: <input type="checkbox" class="ui-switch">
+    .ui-slider          <input type="range" class="ui-slider">; put it in a .ui-row.stack with a .ui-row-top line
+    .ui-select, .ui-input
+    .ui-seg             segmented control, buttons inside, active one has .on
+    .ui-tabs            full-width segmented tabs: buttons with data-tab, active .on; panes use data-pane
+    .ui-h               section heading
+    .ui-group           grouped rows on sunken paper; .ui-row children are divided by hairlines
+    .ui-row             label left, control right; <small> for a hint; .stack for slider rows
+    .ui-sub             nested rows under a parent switch; .off greys them out
+    .ui-list            plain list rows (player list, checklists)
+    .ui-toast, .ui-prompt, .ui-tip
+    .ui-meter           bar: <div class="ui-meter"><i style="width: 40%"></i></div>; .good, .bad, .thin
+    .ui-swatch          colour dot: style="--c: #hex"
+    .ui-hudtext         text drawn straight over the world (location, speed, labels)
+  src/ui.js has tiny helpers (key, card, meter, setMeter) for UI built in JS.
+*/
+:root {
+  --ui-paper: #fbf7ee;
+  --ui-paper-2: #f1eadb;
+  --ui-paper-a: rgba(251, 247, 238, 0.9);
+  --ui-navy: #002145;
+  --ui-ink: #1a2a44;
+  --ui-ink-2: #5b6478;
+  --ui-ink-3: #8b8f9a;
+  --ui-line: rgba(0, 33, 69, 0.62);
+  --ui-line-soft: rgba(0, 33, 69, 0.13);
+  --ui-gold: #f2a900;
+  --ui-gold-ink: #8a5d00;
+  --ui-gold-soft: rgba(242, 169, 0, 0.22);
+  --ui-red: #c8102e;
+  --ui-green: #2e8f5a;
+  --ui-shade: rgba(12, 22, 42, 0.8);
+  --ui-on-shade: #fbf7ee;
+  --ui-r-sm: 6px;
+  --ui-r: 10px;
+  --ui-r-lg: 14px;
+  --ui-r-pill: 999px;
+  --ui-s1: 4px;
+  --ui-s2: 8px;
+  --ui-s3: 12px;
+  --ui-s4: 16px;
+  --ui-s5: 24px;
+  --ui-border: 1.5px solid var(--ui-line);
+  --ui-shadow-sm: 0 2px 0 rgba(0, 33, 69, 0.22), 0 3px 10px rgba(6, 14, 30, 0.16);
+  --ui-shadow: 0 3px 0 rgba(0, 33, 69, 0.22), 0 10px 28px rgba(6, 14, 30, 0.24);
+  --ui-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ui-t-xs: 11.5px;
+  --ui-t-sm: 12.5px;
+  --ui-t-md: 14px;
+  --ui-t-lg: 17px;
+  --ui-t-xl: 26px;
+  --ui-z-world: 1;
+  --ui-z-hud: 2;
+  --ui-z-panel: 10;
+  --ui-z-overlay: 20;
+  --ui-z-top: 30;
+  --ui-panel-w: min(380px, calc(100vw - 32px));
+  font-family: var(--ui-font);
+  color: var(--ui-ink);
+}
+
+.ui-card, .ui-panel, .ui-chip, .ui-prompt {
+  background: var(--ui-paper-a);
+  color: var(--ui-ink);
+  border: var(--ui-border);
+  box-shadow: var(--ui-shadow-sm);
+  backdrop-filter: blur(8px) saturate(1.1);
+}
+.ui-card { border-radius: var(--ui-r-lg); padding: var(--ui-s3) var(--ui-s4); }
+.ui-panel { display: flex; flex-direction: column; min-height: 0; border-radius: var(--ui-r-lg); box-shadow: var(--ui-shadow); animation: ui-slide 0.18s ease-out; }
+@keyframes ui-slide { from { opacity: 0; transform: translateX(12px); } }
+.ui-panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-s2); padding: var(--ui-s3) var(--ui-s3) var(--ui-s2) 18px; }
+.ui-panel-head h2 { margin: 0; font-size: var(--ui-t-lg); font-weight: 800; color: var(--ui-navy); letter-spacing: -0.01em; }
+.ui-panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--ui-s1) var(--ui-s4) var(--ui-s4); scrollbar-width: thin; scrollbar-color: var(--ui-line-soft) transparent; }
+.ui-panel > .ui-tabs { margin: 0 var(--ui-s4) var(--ui-s2); }
+
+.ui-ink, .ui-toast, .ui-tip { background: var(--ui-shade); color: var(--ui-on-shade); border: 1.5px solid rgba(251, 247, 238, 0.18); box-shadow: var(--ui-shadow-sm); backdrop-filter: blur(6px); }
+
+.ui-chip { display: inline-flex; align-items: center; gap: var(--ui-s2); padding: 5px 12px; border-radius: var(--ui-r-pill); font-size: var(--ui-t-sm); font-weight: 600; white-space: nowrap; }
+.ui-chip.sm { padding: 3px 10px; font-size: var(--ui-t-xs); }
+.ui-chip b { color: var(--ui-navy); font-weight: 800; }
+.ui-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--ui-green); box-shadow: 0 0 0 1.5px var(--ui-line); }
+.ui-dot.off { background: var(--ui-ink-3); }
+
+kbd, .ui-key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  margin: 0 2px;
+  padding: 0 6px;
+  border: 1.5px solid var(--ui-line);
+  border-bottom-width: 3px;
+  border-radius: var(--ui-r-sm);
+  background: #fff;
+  color: var(--ui-navy);
+  font: 700 var(--ui-t-xs) / 1 var(--ui-font);
+  vertical-align: middle;
+}
+.ui-key.lg, .ui-group.keys kbd { min-width: 40px; height: 27px; font-size: var(--ui-t-sm); }
+
+button, .ui-btn {
+  font: 650 var(--ui-t-md) var(--ui-font);
+  padding: 7px 14px;
+  border: var(--ui-border);
+  border-radius: var(--ui-r);
+  background: var(--ui-paper);
+  color: var(--ui-navy);
+  box-shadow: 0 2px 0 var(--ui-line-soft);
+  cursor: pointer;
+  transition: background 0.12s, transform 0.06s;
+}
+button:hover, .ui-btn:hover { background: #fff; }
+button:active, .ui-btn:active { transform: translateY(1px); box-shadow: none; }
+button:disabled, .ui-btn:disabled { opacity: 0.6; cursor: progress; }
+button.primary, .ui-btn.primary { background: var(--ui-navy); border-color: var(--ui-navy); color: var(--ui-paper); box-shadow: 0 2px 0 rgba(0, 33, 69, 0.35); }
+button.primary:hover, .ui-btn.primary:hover { background: #0b3363; }
+.ui-btn.icon { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 18px; line-height: 1; }
+.ui-btn.ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--ui-ink-2); }
+.ui-btn.ghost:hover { background: var(--ui-line-soft); color: var(--ui-navy); }
+button:focus-visible, .ui-btn:focus-visible, .ui-switch:focus-visible, .ui-slider:focus-visible { outline: 2px solid var(--ui-gold); outline-offset: 2px; }
+
+.ui-input, .ui-select {
+  min-width: 0;
+  padding: 6px 10px;
+  border: var(--ui-border);
+  border-radius: var(--ui-r);
+  background: #fffdf8;
+  color: var(--ui-ink);
+  font: 500 var(--ui-t-md) var(--ui-font);
+  outline: none;
+}
+.ui-input:focus, .ui-select:focus { border-color: var(--ui-gold-ink); box-shadow: 0 0 0 3px var(--ui-gold-soft); }
+.ui-select { padding-right: 6px; cursor: pointer; }
+
+.ui-switch { appearance: none; flex: none; position: relative; width: 38px; height: 22px; margin: 0; border: var(--ui-border); border-radius: var(--ui-r-pill); background: var(--ui-paper-2); cursor: pointer; transition: background 0.15s; }
+.ui-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border: 1.5px solid var(--ui-line); border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.ui-switch:checked { background: var(--ui-gold); }
+.ui-switch:checked::after { transform: translateX(16px); }
+.ui-switch:disabled { cursor: default; }
+
+.ui-slider { appearance: none; width: 100%; height: 22px; margin: 0; background: transparent; cursor: pointer; }
+.ui-slider::-webkit-slider-runnable-track { height: 6px; border: 1.5px solid var(--ui-line); border-radius: var(--ui-r-pill); background: var(--ui-paper-2); }
+.ui-slider::-moz-range-track { height: 6px; border: 1.5px solid var(--ui-line); border-radius: var(--ui-r-pill); background: var(--ui-paper-2); }
+.ui-slider::-moz-range-progress { height: 6px; border-radius: var(--ui-r-pill); background: var(--ui-gold); }
+.ui-slider::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -8px; border: 1.5px solid var(--ui-line); border-radius: 50%; background: var(--ui-gold); box-shadow: 0 1px 0 var(--ui-line-soft); }
+.ui-slider::-moz-range-thumb { width: 16px; height: 16px; border: 1.5px solid var(--ui-line); border-radius: 50%; background: var(--ui-gold); }
+
+.ui-seg, .ui-tabs { display: inline-flex; gap: 2px; padding: 3px; border: var(--ui-border); border-radius: var(--ui-r); background: var(--ui-paper-2); }
+.ui-tabs { display: flex; }
+.ui-seg button, .ui-tabs button { flex: 1; padding: 5px 9px; white-space: nowrap; border: 1.5px solid transparent; border-radius: 7px; background: transparent; box-shadow: none; color: var(--ui-ink-2); font-size: var(--ui-t-sm); font-weight: 650; }
+.ui-seg button:hover, .ui-tabs button:hover { background: rgba(255, 255, 255, 0.6); color: var(--ui-navy); }
+.ui-seg button.on, .ui-tabs button.on { background: var(--ui-gold); border-color: var(--ui-line); color: var(--ui-navy); }
+
+.ui-h { margin: var(--ui-s4) 2px 6px; font-size: var(--ui-t-sm); font-weight: 750; color: var(--ui-ink-2); }
+.ui-group { margin: 0; padding: 0 var(--ui-s3); list-style: none; border: 1px solid var(--ui-line-soft); border-radius: var(--ui-r); background: rgba(255, 255, 255, 0.55); }
+.ui-group > .ui-row + .ui-row, .ui-group > .ui-row + .ui-sub, .ui-group > .ui-sub + .ui-row { border-top: 1px solid var(--ui-line-soft); }
+.ui-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-s3); min-height: 42px; padding: 7px 0; font-size: var(--ui-t-md); font-weight: 550; }
+label.ui-row { cursor: pointer; }
+.ui-row small { display: block; margin-top: 1px; font-size: var(--ui-t-xs); font-weight: 450; color: var(--ui-ink-2); }
+.ui-row.stack { flex-direction: column; align-items: stretch; gap: 4px; }
+.ui-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ui-s3); }
+.ui-row-top b { font-variant-numeric: tabular-nums; color: var(--ui-navy); }
+.ui-group.keys .ui-row { min-height: 36px; padding: 4px 0; font-weight: 500; }
+.ui-sub { margin: 0 0 var(--ui-s1) var(--ui-s1); padding-left: var(--ui-s3); border-left: 2px solid var(--ui-gold-soft); transition: opacity 0.15s; }
+.ui-sub .ui-row { min-height: 36px; padding: 4px 0; font-weight: 500; }
+.ui-sub.off { opacity: 0.45; }
+.ui-btns { display: flex; flex-wrap: wrap; gap: var(--ui-s2); margin: var(--ui-s3) 0 var(--ui-s1); }
+
+.ui-list { margin: 0; padding: 0; list-style: none; }
+.ui-list > li { display: flex; align-items: center; gap: var(--ui-s2); padding: 5px 6px; border-radius: var(--ui-r-sm); }
+.ui-list > li + li { border-top: 1px solid var(--ui-line-soft); }
+
+.ui-toast { padding: 8px 16px; border-radius: var(--ui-r); font-size: var(--ui-t-md); font-weight: 600; text-align: center; }
+.ui-prompt { display: inline-flex; align-items: center; gap: var(--ui-s2); padding: 5px 14px 5px 6px; border-radius: var(--ui-r-pill); font-size: var(--ui-t-md); font-weight: 650; color: var(--ui-navy); }
+.ui-tip { padding: 4px 9px; border-radius: var(--ui-r-sm); font-size: var(--ui-t-sm); font-weight: 600; white-space: nowrap; pointer-events: none; }
+
+.ui-meter { height: 8px; border: 1.5px solid var(--ui-line); border-radius: var(--ui-r-pill); background: var(--ui-paper-2); overflow: hidden; }
+.ui-meter.thin { height: 6px; }
+.ui-meter > i { display: block; height: 100%; width: 0; background: var(--ui-gold); transition: width 0.15s; }
+.ui-meter.good > i { background: var(--ui-green); }
+.ui-meter.bad > i { background: var(--ui-red); }
+
+.ui-swatch { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--c, var(--ui-ink-3)); border: 1.5px solid var(--ui-line); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.7); }
+.ui-hudtext { color: var(--ui-paper); text-shadow: 0 0 2px rgba(0, 14, 36, 0.9), 0 1px 3px rgba(0, 14, 36, 0.8), 0 0 10px rgba(0, 14, 36, 0.4); }

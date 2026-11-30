@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { QUALITY } from './quality.js';
+import { LOOK } from './looks.js';
 
 const LAT = 49.2605;
 const LON = -123.2445;
@@ -60,6 +62,10 @@ const FOG = { clear: [220, 1900], cloudy: [160, 1300], fog: [15, 240], rain: [70
 const OVERCAST = { clear: 0, cloudy: 0.75, fog: 0.85, rain: 0.9, snow: 0.85 };
 const COVER = { clear: 0.46, cloudy: 0.85, fog: 0.8, rain: 0.95, snow: 0.9 };
 const MOON_DIR = new THREE.Vector3(-0.35, 0.78, 0.5).normalize();
+const saturate = (c, k) => {
+  const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+  return c.setRGB(Math.max(0, l + (c.r - l) * k), Math.max(0, l + (c.g - l) * k), Math.max(0, l + (c.b - l) * k));
+};
 
 const SKY_FRAG = [
   'uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 cloudLit; uniform vec3 cloudDark;',
@@ -191,6 +197,8 @@ function ridgeGeometry() {
   return g;
 }
 
+const SCRATCH = [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()];
+
 export class Sky {
   constructor(scene) {
     this.scene = scene;
@@ -226,7 +234,7 @@ export class Sky {
 
     this.light = new THREE.DirectionalLight('#ffffff', 2);
     this.light.castShadow = true;
-    this.light.shadow.mapSize.set(2048, 2048);
+    this.light.shadow.mapSize.setScalar(QUALITY.shadowMap);
     const sc = this.light.shadow.camera;
     sc.left = sc.bottom = -75;
     sc.right = sc.top = 75;
@@ -272,9 +280,12 @@ export class Sky {
     const U = this.uniforms;
     U.top.value.copy(PAL.nightTop).lerp(PAL.dayTop, day);
     U.horizon.value.copy(PAL.nightHor).lerp(PAL.dayHor, day).lerp(PAL.sunset, dusk * 0.65);
-    const grey = PAL.greyNight.clone().lerp(PAL.greyDay, day);
-    U.top.value.lerp(grey.clone().multiplyScalar(0.85), over);
+    const grey = SCRATCH[0].copy(PAL.greyNight).lerp(PAL.greyDay, day), tmp = SCRATCH[1], tmp2 = SCRATCH[2];
+    U.top.value.lerp(tmp.copy(grey).multiplyScalar(0.85), over);
     U.horizon.value.lerp(grey, over);
+    const look = LOOK.sky;
+    saturate(U.top.value, look.sat);
+    saturate(U.horizon.value, look.sat);
     U.bottom.value.copy(U.horizon.value).multiplyScalar(0.55);
     const cover = Math.min(1, (COVER[kind] ?? 0.46) + 0.08 * Math.sin(this.time * 0.01));
     U.cover.value = cover;
@@ -282,34 +293,33 @@ export class Sky {
     U.sunDir.value.copy(dir);
     U.sunVis.value = smooth(-0.08, 0.05, e) * (1 - over * 0.85);
     U.sunCol.value.copy(PAL.sunLow).lerp(PAL.sunHigh, smooth(0.02, 0.4, e));
-    const cloudNight = PAL.cloudNight.clone().lerp(grey.clone().multiplyScalar(0.9), over);
-    U.cloudLit.value.copy(cloudNight).lerp(PAL.cloudDay.clone().lerp(grey.clone().multiplyScalar(1.25), over), day).lerp(PAL.cloudDusk, dusk * 0.8);
-    U.cloudDark.value.copy(PAL.cloudNightDark).lerp(PAL.cloudDayDark.clone().lerp(grey.clone().multiplyScalar(0.7), over), day).lerp(PAL.sunset.clone().multiplyScalar(0.45), dusk * 0.5);
+    U.cloudLit.value.copy(PAL.cloudNight).lerp(tmp.copy(grey).multiplyScalar(0.9), over).lerp(tmp2.copy(PAL.cloudDay).lerp(tmp.copy(grey).multiplyScalar(1.25), over), day).lerp(PAL.cloudDusk, dusk * 0.8);
+    U.cloudDark.value.copy(PAL.cloudNightDark).lerp(tmp2.copy(PAL.cloudDayDark).lerp(tmp.copy(grey).multiplyScalar(0.7), over), day).lerp(tmp.copy(PAL.sunset).multiplyScalar(0.45), dusk * 0.5);
     this.scene.fog.color.copy(U.horizon.value);
     const [near, far] = FOG[kind] || FOG.clear;
-    this.scene.fog.near = near;
-    this.scene.fog.far = far;
+    this.scene.fog.near = near * look.fog;
+    this.scene.fog.far = far * look.fog;
 
     const sunUp = smooth(-0.03, 0.1, e);
     let lightDir, intensity, color;
     if (e >= 0) {
       lightDir = dir;
       intensity = 2.4 * sunUp * (1 - over * 0.78);
-      color = PAL.sunLow.clone().lerp(PAL.sunHigh, smooth(0.02, 0.4, e));
+      color = SCRATCH[3].copy(PAL.sunLow).lerp(PAL.sunHigh, smooth(0.02, 0.4, e));
     } else {
       lightDir = MOON_DIR;
       intensity = 0.55 * smooth(0, -0.15, e) * (1 - over * 0.6);
       color = PAL.moon;
     }
-    this.light.color.copy(color);
-    this.light.intensity = intensity;
+    this.light.color.copy(color).lerp(PAL.sunLow, look.warm * (e >= 0 ? 1 : 0));
+    this.light.intensity = intensity * look.sun;
     this.light.castShadow = opts.shadows && intensity > 0.05;
     this.light.position.copy(focus).addScaledVector(lightDir, 300);
     this.light.target.position.copy(focus);
     this.hemi.color.copy(PAL.hemiNight).lerp(PAL.hemiDay, day);
     this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, day);
-    this.hemi.intensity = 0.6 + 0.45 * day + over * 0.25 * day;
-    renderer.toneMappingExposure = 0.9 + (1 - day) * 0.4;
+    this.hemi.intensity = (0.6 + 0.45 * day + over * 0.25 * day) * look.hemi;
+    renderer.toneMappingExposure = (0.9 + (1 - day) * 0.4) * look.exposure;
 
     this.dome.position.copy(camera.position);
     this.ridges.position.set(camera.position.x, 0, camera.position.z);

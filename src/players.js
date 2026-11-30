@@ -9,6 +9,7 @@ const SHADOW_RANGE = 45;
 const TAG_RANGE = 160;
 
 const proj = new THREE.Vector3();
+const moved = new THREE.Vector3();
 
 function place(el, x, y, lift) {
   el.style.display = 'block';
@@ -17,6 +18,7 @@ function place(el, x, y, lift) {
 
 function dispose(root) {
   root.traverse((o) => {
+    if (o.userData.shared) return;
     o.geometry?.dispose();
     for (const m of [o.material].flat()) {
       m?.map?.dispose();
@@ -36,6 +38,9 @@ export class RemotePlayers {
     this.pickAt = 0;
     this.said = new Map();
     net.on('leave', (peer) => this.remove(peer.id));
+    net.on('emote', (data, from) => {
+      if (data === 'wave') this.entries.get(from)?.avatar.wave();
+    });
     net.on('profile', (peer) => {
       const e = this.entries.get(peer.id);
       if (!e) return;
@@ -44,6 +49,11 @@ export class RemotePlayers {
       e.shadow = null;
       e.tag.textContent = peer.name;
     });
+  }
+
+  avatarOf(id) {
+    const e = this.entries.get(id);
+    return e?.avatar.root.visible ? e.avatar : null;
   }
 
   remove(id) {
@@ -86,7 +96,7 @@ export class RemotePlayers {
     tag.className = 'label player';
     tag.textContent = peer.name;
     this.layer.appendChild(tag);
-    e = { avatar, tag, bike: null, riding: false, lean: 0, heading: 0, shadow: null };
+    e = { avatar, tag, bike: null, riding: false, lean: 0, heading: 0, shadow: null, last: null, vel: new THREE.Vector3() };
     this.entries.set(peer.id, e);
     return e;
   }
@@ -157,7 +167,13 @@ export class RemotePlayers {
         e.avatar.root.position.set(s.x, s.y, s.z);
         e.avatar.root.rotation.set(0, s.heading, 0);
       }
-      e.avatar.animate(dt, peer.away ? 'idle' : s.mode, s.speed);
+      if (e.last && !s.snapped && dt > 0) {
+        e.vel.lerp(moved.set(s.x - e.last.x, s.y - e.last.y, s.z - e.last.z).divideScalar(dt), 1 - Math.exp(-10 * dt));
+      } else {
+        e.vel.set(0, 0, 0);
+      }
+      e.last = (e.last || new THREE.Vector3()).set(s.x, s.y, s.z);
+      e.avatar.animate(dt, peer.away ? 'idle' : s.mode, s.speed, { vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean });
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       const shadow = d < SHADOW_RANGE;
       if (shadow !== e.shadow) {
