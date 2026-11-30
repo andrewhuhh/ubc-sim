@@ -636,9 +636,9 @@ export class Paintball {
       this.lastYaw = cam.yaw;
       this.lastPitch = cam.pitch;
       const speed = Math.hypot(P.vel.x, P.vel.z);
-      const sprint = speed > 6.5 && P.grounded && !ads;
+      const sprint = speed > 6.5 && P.grounded && !ads && !this.firing && !this.charging;
       this.cooldown -= dt;
-      const ready = playing && !sprint && this.cooldown <= 0 && this.reloading <= 0;
+      const ready = playing && this.cooldown <= 0 && this.reloading <= 0;
       if (w.mode === 'auto' && this.firing && ready) this.fire();
       if (w.mode === 'semi' && this.queued != null) {
         if (this.time - this.queued > 0.25 || !playing) this.queued = null;
@@ -648,7 +648,7 @@ export class Paintball {
         }
       }
       if (w.mode === 'charge') {
-        if (this.charging && (!playing || sprint || this.reloading > 0)) this.cancelCharge();
+        if (this.charging && (!playing || this.reloading > 0)) this.cancelCharge();
         else if (this.charging) {
           this.charge = Math.min(1, this.charge + dt / w.charge);
           this.sfx.charge(this.charge);
