@@ -1,0 +1,145 @@
+const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+
+function liveHour() {
+  const parts = Object.fromEntries(fmt.formatToParts(new Date()).map((p) => [p.type, p.value]));
+  return Number(parts.hour) + Number(parts.minute) / 60;
+}
+
+export class Soundscape {
+  constructor() {
+    this.ctx = null;
+    this.stepClock = 0;
+    this.chirpClock = 3;
+    this.lastHour = null;
+    this.enabled = true;
+  }
+
+  start() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = (this.ctx = new AC());
+    this.master = ctx.createGain();
+    this.master.gain.value = this.enabled ? 0.8 : 0;
+    this.master.connect(ctx.destination);
+    const len = ctx.sampleRate * 2;
+    const white = ctx.createBuffer(1, len, ctx.sampleRate);
+    const brown = ctx.createBuffer(1, len, ctx.sampleRate);
+    const w = white.getChannelData(0), b = brown.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      w[i] = Math.random() * 2 - 1;
+      last = (last + 0.02 * w[i]) / 1.02;
+      b[i] = last * 3.5;
+    }
+    this.white = white;
+    const loop = (buffer, filterType, freq, q) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = filterType;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      src.connect(f).connect(g).connect(this.master);
+      src.start();
+      return g;
+    };
+    this.wind = loop(brown, 'lowpass', 500, 0.7);
+    this.rain = loop(white, 'highpass', 900, 0.5);
+    this.drizzle = loop(white, 'bandpass', 3800, 0.6);
+  }
+
+  setEnabled(on) {
+    this.enabled = on;
+    if (this.master) this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.1);
+  }
+
+  step(soft) {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.white;
+    src.playbackRate.value = 0.6 + Math.random() * 0.3;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = soft ? 500 : 900 + Math.random() * 300;
+    f.Q.value = 1.2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(soft ? 0.18 : 0.28, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, t + (soft ? 0.12 : 0.09));
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random() * 1.5, 0.15);
+  }
+
+  bell(when, volume) {
+    const ctx = this.ctx;
+    for (const [ratio, amp, decay] of [[1, 1, 4.5], [2, 0.5, 3], [2.4, 0.35, 2.4], [3, 0.25, 2], [4.2, 0.15, 1.4], [0.5, 0.3, 5]]) {
+      const o = ctx.createOscillator();
+      o.frequency.value = 196 * ratio;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, when);
+      g.gain.linearRampToValueAtTime(volume * amp * 0.22, when + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + decay);
+      o.connect(g).connect(this.master);
+      o.start(when);
+      o.stop(when + decay + 0.1);
+    }
+  }
+
+  chirp() {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const notes = 2 + Math.floor(Math.random() * 3), base = 2600 + Math.random() * 1800;
+    for (let i = 0; i < notes; i++) {
+      const s = t + i * (0.09 + Math.random() * 0.05);
+      const o = ctx.createOscillator();
+      o.frequency.setValueAtTime(base, s);
+      o.frequency.exponentialRampToValueAtTime(base * (1.2 + Math.random() * 0.4), s + 0.07);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, s);
+      g.gain.linearRampToValueAtTime(0.025, s + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.08);
+      o.connect(g).connect(this.master);
+      o.start(s);
+      o.stop(s + 0.1);
+    }
+  }
+
+  update(dt, s) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const rain = s.weather === 'rain' ? 1 : 0;
+    const windy = 0.03 + 0.02 * Math.sin(t * 0.13) + (s.weather === 'rain' || s.weather === 'snow' ? 0.04 : 0) + Math.min(0.08, Math.max(0, s.height - 10) * 0.002);
+    this.wind.gain.setTargetAtTime(windy, t, 0.5);
+    this.rain.gain.setTargetAtTime(rain * 0.07, t, 0.8);
+    this.drizzle.gain.setTargetAtTime(rain * 0.03, t, 0.8);
+    if (s.walking) {
+      this.stepClock -= dt;
+      if (this.stepClock <= 0) {
+        this.stepClock = Math.max(0.27, 0.72 / s.speed);
+        this.step(s.soft);
+      }
+    } else {
+      this.stepClock = 0.2;
+    }
+    if (s.day > 0.6 && !rain) {
+      this.chirpClock -= dt;
+      if (this.chirpClock <= 0) {
+        this.chirpClock = 2 + Math.random() * 7;
+        this.chirp();
+      }
+    }
+    const hour = s.hour == null ? liveHour() : s.hour;
+    if (this.lastHour != null && Math.floor(hour) !== Math.floor(this.lastHour) && s.clockDist < 700) {
+      const strikes = Math.floor(hour) % 12 || 12;
+      const vol = Math.max(0.15, 1 - s.clockDist / 700);
+      for (let i = 0; i < strikes; i++) this.bell(t + 0.2 + i * 2.2, vol);
+    }
+    this.lastHour = hour;
+  }
+}

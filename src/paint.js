@@ -10,8 +10,8 @@ function brushTexture() {
   };
   for (let n = 0; n < 1100; n++) {
     const cx = rand() * S, cy = rand() * S;
-    const ang = 0.35 + (rand() - 0.5) * 0.8;
-    const len = 7 + rand() * 13, wid = 2.2 + rand() * 3.2;
+    const ang = rand() * Math.PI;
+    const len = 9 + rand() * 14, wid = len * (0.7 + rand() * 0.3);
     const v = rand() * 2 - 1;
     const ca = Math.cos(ang), sa = Math.sin(ang), R = Math.ceil(len);
     for (let dy = -R; dy <= R; dy++) {
@@ -65,6 +65,8 @@ export const PAINT = {
   uTime: { value: 0 },
   uCloud: { value: 0.4 },
   uWind: { value: new THREE.Vector2() },
+  uWet: { value: 0 },
+  uSkyTint: { value: new THREE.Color() },
 };
 
 const VERT_DECL = 'varying vec3 vPaintPos;\nuniform float uTime;\n';
@@ -97,6 +99,8 @@ const FRAG_DECL = [
   'uniform vec3 uFocus;',
   'uniform float uCloud;',
   'uniform vec2 uWind;',
+  'uniform float uWet;',
+  'uniform vec3 uSkyTint;',
   'varying vec3 vPaintPos;',
   'float paintDab = 0.0;',
   'float paintCloud = 1.0;',
@@ -139,6 +143,13 @@ const FRAG_PREP = [
   '  g = mix( g, g * vec3( 1.16, 1.05, 0.62 ), smoothstep( 0.5, 0.7, n2 ) * 0.75 );',
   '  g = mix( g, g * vec3( 0.8, 0.94, 0.88 ), smoothstep( 0.45, 0.28, n2 ) * 0.55 );',
   '  diffuseColor.rgb = mix( diffuseColor.rgb, g, green );',
+  '  float paved = ( 1.0 - green ) * uWet;',
+  '  float puddle = smoothstep( 0.58, 0.68, n2 + n3 * 0.15 ) * paved;',
+  '  diffuseColor.rgb *= 1.0 - 0.32 * paved - 0.25 * puddle;',
+  '  roughnessFactor = mix( roughnessFactor, 0.35, paved );',
+  '  roughnessFactor = mix( roughnessFactor, 0.06, puddle );',
+  '  float fres = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 4.0 );',
+  '  totalEmissiveRadiance += uSkyTint * ( 0.08 * paved + 0.55 * puddle ) * ( 0.25 + fres );',
   '}',
   '#endif',
   '#include <lights_physical_fragment>',
@@ -192,7 +203,7 @@ export class PaintPost {
     this.renderer = renderer;
     const gl = renderer.extensions;
     const type = gl.has('EXT_color_buffer_float') || gl.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
-    this.scene = new THREE.WebGLRenderTarget(1, 1, { type, samples: 4 });
+    this.scene = new THREE.WebGLRenderTarget(1, 1, { type, samples: 4, depthTexture: new THREE.DepthTexture(1, 1) });
     this.a = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
     this.b = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
     const pass = (fragmentShader, uniforms, extra = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: QUAD_VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra });
@@ -211,8 +222,8 @@ export class PaintPost {
       { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
     );
     this.final = pass(
-      'uniform sampler2D tScene, tGlow; uniform float uDiffusion, uBloom, uThreshold, uSat, uGrain, uVignette, uTime, uContrast; uniform vec3 uLift, uGain; varying vec2 vUv;\n' +
-      'float hash( vec2 p ){ return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }\n' +
+      'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
+      'float viewW( vec2 uv ){ return exp2( texture2D( tDepth, uv ).r * uLogFar ) - 1.0; }\n' +
       'void main(){\n' +
       '  vec3 c = texture2D( tScene, vUv ).rgb, g = texture2D( tGlow, vUv ).rgb;\n' +
       '  c += max( g - uThreshold, 0.0 ) * uBloom;\n' +
@@ -225,7 +236,10 @@ export class PaintPost {
       '  d += uLift * ( 1.0 - l ) * ( 1.0 - l ) + uGain * l * l;\n' +
       '  d = mix( vec3( l ), d, mix( 1.0, uSat, 4.0 * l * ( 1.0 - l ) ) );\n' +
       '  d = mix( d, d * d * ( 3.0 - 2.0 * d ), uContrast );\n' +
-      '  d += ( hash( gl_FragCoord.xy + fract( uTime ) * 91.7 ) - 0.5 ) * uGrain;\n' +
+      '  float w = viewW( vUv ), ic = 1.0 / w; vec2 o = uPx * 1.5;\n' +
+      '  float lap = abs( 1.0 / viewW( vUv - vec2( o.x, 0.0 ) ) + 1.0 / viewW( vUv + vec2( o.x, 0.0 ) ) - 2.0 * ic ) + abs( 1.0 / viewW( vUv - vec2( 0.0, o.y ) ) + 1.0 / viewW( vUv + vec2( 0.0, o.y ) ) - 2.0 * ic );\n' +
+      '  float ink = smoothstep( uInkEdge, uInkEdge * 3.0, lap / ic ) * ( 1.0 - smoothstep( 80.0, 300.0, w ) );\n' +
+      '  d = mix( d, uInk, ink * uInkAmt );\n' +
       '  d *= 1.0 - uVignette * smoothstep( 0.35, 0.95, length( vUv - 0.5 ) );\n' +
       '  gl_FragColor = vec4( d, 1.0 );\n' +
       '  #include <colorspace_fragment>\n' +
@@ -233,7 +247,8 @@ export class PaintPost {
       {
         tScene: { value: null }, tGlow: { value: null },
         uDiffusion: { value: 0.1 }, uBloom: { value: 0.55 }, uThreshold: { value: 0.75 },
-        uSat: { value: 1.06 }, uGrain: { value: 0.028 }, uVignette: { value: 0.42 }, uTime: { value: 0 }, uContrast: { value: 0.32 },
+        uSat: { value: 1.06 }, uVignette: { value: 0.42 }, uContrast: { value: 0.32 },
+        tDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uLogFar: { value: 1 }, uInk: { value: new THREE.Color(0.1, 0.11, 0.18) }, uInkAmt: { value: 0.7 }, uInkEdge: { value: 0.006 },
         uLift: { value: new THREE.Vector3(-0.01, 0.0, 0.03) }, uGain: { value: new THREE.Vector3(0.02, 0.008, -0.022) },
       },
       { toneMapped: true },
@@ -251,6 +266,7 @@ export class PaintPost {
     this.a.setSize(qw, qh);
     this.b.setSize(qw, qh);
     this.down.uniforms.uPx.value.set(1 / w, 1 / h);
+    this.final.uniforms.uPx.value.set(1 / w, 1 / h);
     this.blur.uniforms.uDir.value.set(1 / qw, 0);
   }
 
@@ -260,7 +276,7 @@ export class PaintPost {
     this.renderer.render(this.quadScene, this.quadCam);
   }
 
-  render(scene, camera, time) {
+  render(scene, camera) {
     const r = this.renderer;
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
@@ -275,7 +291,8 @@ export class PaintPost {
     this.run(this.blur, this.a);
     this.final.uniforms.tScene.value = this.scene.texture;
     this.final.uniforms.tGlow.value = this.a.texture;
-    this.final.uniforms.uTime.value = time;
+    this.final.uniforms.tDepth.value = this.scene.depthTexture;
+    this.final.uniforms.uLogFar.value = Math.log2(camera.far + 1);
     this.run(this.final, null);
   }
 }

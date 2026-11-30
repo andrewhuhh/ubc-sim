@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export const LANDMARK_POIS = new Set(['flagpole', 'cairn', 'monument', 'Martha Piper Fountain', 'Reconciliation Pole']);
 
-const CLOCK = [-666.5, -757.4];
+export const CLOCK = [-666.5, -757.4];
 const POND = [-1137, -1020];
 const MOA_HALL = [-1132, -985];
 const CHAN_HALL = { x: -767, z: -1023, r: 21, h: 22 };
@@ -24,7 +24,7 @@ function inside(flat, x, z) {
   return s;
 }
 
-function obb(flat) {
+export function obb(flat) {
   const [cx, cz] = mean(flat);
   let sxx = 0, szz = 0, sxz = 0;
   for (let i = 0; i < flat.length; i += 2) {
@@ -48,7 +48,7 @@ function facing(o, [tx, tz]) {
   return (tx - o.x) * nx + (tz - o.z) * nz < 0 ? { ...o, a: o.a + Math.PI } : o;
 }
 
-function at(o, s, t) {
+export function at(o, s, t) {
   const c = Math.cos(o.a), n = Math.sin(o.a);
   return [o.x + c * s - n * t, o.z + n * s + c * t];
 }

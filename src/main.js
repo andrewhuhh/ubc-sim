@@ -5,6 +5,8 @@ import { Avatar, makeBike, DEFAULT_LOOK, SWATCHES } from './avatar.js';
 import { Sky, fetchWeather, WEATHER_LABELS } from './sky.js';
 import { drawMap, LandMask, Minimap, FullMap } from './map.js';
 import { PAINT, PaintPost } from './paint.js';
+import { Soundscape } from './audio.js';
+import { CLOCK } from './landmarks.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -21,7 +23,11 @@ const store = {
   },
 };
 
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, fps: false, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, ...store.get('settings', {}) };
+const sound = new Soundscape();
+sound.enabled = settings.sound;
+addEventListener('keydown', () => sound.start());
+addEventListener('pointerdown', () => sound.start());
 const playBtn = $('play');
 const setStatus = (t) => { playBtn.textContent = t; };
 
@@ -652,6 +658,7 @@ function setOption(key, value) {
   store.set('settings', settings);
   if (key === 'fps') $('fps').hidden = !value;
   if (key === 'paint') PAINT.uBrush.value = value ? 1 : 0;
+  if (key === 'sound') sound.setEnabled(value);
   if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   syncMenu();
   updateClock();
@@ -663,6 +670,7 @@ function syncMenu() {
   $('opt-fun').checked = settings.fun;
   $('opt-shadows').checked = settings.shadows;
   $('opt-paint').checked = settings.paint;
+  $('opt-sound').checked = settings.sound;
   $('opt-fps').checked = settings.fps;
 }
 $('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
@@ -670,6 +678,7 @@ $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target
 $('opt-fun').addEventListener('change', (e) => setOption('fun', e.target.checked));
 $('opt-shadows').addEventListener('change', (e) => setOption('shadows', e.target.checked));
 $('opt-paint').addEventListener('change', (e) => setOption('paint', e.target.checked));
+$('opt-sound').addEventListener('change', (e) => setOption('sound', e.target.checked));
 $('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked));
 $('btn-resume').addEventListener('click', () => setState('play'));
 $('btn-map').addEventListener('click', openMap);
@@ -711,6 +720,7 @@ updateClock();
 
 let last = performance.now();
 let frames = 0, fpsAt = last;
+let wetReady = false;
 function frame(now) {
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
@@ -723,9 +733,19 @@ function frame(now) {
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
   PAINT.uTime.value = now / 1000;
   PAINT.uCloud.value = lit.cover;
+  const speed = Math.hypot(P.vel.x, P.vel.z);
+  sound.update(dt, {
+    weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y,
+    walking: state === 'play' && P.grounded && !P.riding && !P.swimming && speed > 0.6, speed,
+    soft: !physics.buildingAt(P.pos.x, P.pos.z), clockDist: Math.hypot(P.pos.x - CLOCK[0], P.pos.z - CLOCK[1]),
+  });
+  const wetTarget = weatherKind() === 'rain' ? 1 : weatherKind() === 'snow' ? 0.4 : 0;
+  PAINT.uWet.value = wetReady ? PAINT.uWet.value + (wetTarget - PAINT.uWet.value) * Math.min(1, dt * 0.25) : wetTarget;
+  wetReady = true;
+  PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = settings.shadows;
-  if (settings.paint) post.render(scene, camera, now / 1000);
+  if (settings.paint) post.render(scene, camera);
   else renderer.render(scene, camera);
   if (state !== 'intro') {
     minimap.draw(markers(), cam.yaw);
@@ -751,3 +771,4 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
 });
+
