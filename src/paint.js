@@ -197,7 +197,8 @@ const FADE = [
   '  float a = smoothstep( 1.5, 6.0, distance( vPaintPos, cameraPosition ) );',
   '  vec3 ab = uFocus - cameraPosition;',
   '  float t = dot( vPaintPos - cameraPosition, ab ) / max( dot( ab, ab ), 1e-4 );',
-  '  if ( t > 0.0 && t < 1.0 ) { float r = mix( 5.5, 1.8, t ); a = min( a, smoothstep( r * 0.55, r, distance( vPaintPos, cameraPosition + ab * t ) ) ); }',
+  '  float tf = 1.0 - smoothstep( 1.0 - 1.4 / length( ab ), 1.0 - 0.6 / length( ab ), t );',
+  '  if ( t > 0.0 && tf > 0.0 ) { float r = mix( 5.5, 1.8, t ); a = min( a, mix( 1.0, smoothstep( r * 0.55, r, distance( vPaintPos, cameraPosition + ab * t ) ), tf ) ); }',
   '  if ( a < 0.999 && a < bayer4( gl_FragCoord.xy ) ) discard;',
   '}',
 ].join('\n');
@@ -264,14 +265,22 @@ export class PaintPost {
     );
     // Pigment pooling and wash adapted from glsl-studies print/07 and print/08 (MIT); see THIRD_PARTY_NOTICES.md.
     this.final = pass(
-      'uniform sampler2D tScene, tGlow, tDepth, tPaper; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uPigment, uPaper, uWash; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
+      'uniform sampler2D tScene, tGlow, tDepth, tPaper; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uPigment, uPaper, uWash, uScope, uAspect; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
+      'vec2 scopeUv( vec2 p0 ){ if ( uScope <= 0.0 ) return p0; vec2 p = ( p0 - 0.5 ) * vec2( uAspect, 1.0 ); float r = length( p ) / 0.46;\n' +
+      '  return 0.5 + p * mix( 1.0, 0.62 + 0.38 * r * r, uScope * step( r, 1.0 ) ) / vec2( uAspect, 1.0 ); }\n' +
       'float viewW( vec2 uv ){ return exp2( texture2D( tDepth, uv ).r * uLogFar ) - 1.0; }\n' +
       'void main(){\n' +
-      '  vec4 sc = texture2D( tScene, vUv ), gb = texture2D( tGlow, vUv );\n' +
+      '  vec2 uv = scopeUv( vUv );\n' +
+      '  vec4 sc = texture2D( tScene, uv ), gb = texture2D( tGlow, uv );\n' +
       '  vec3 c = sc.rgb, g = gb.rgb;\n' +
       '  if ( uAO > 0.0 ) {\n' +
-      '    float dz = texture2D( tDepth, vUv ).r, dd = ( dz - gb.a ) * uLogFar;\n' +
-      '    c *= max( 0.3, 1.0 - uAO * 0.5 * smoothstep( 0.0, 0.45, dd ) * ( 1.0 - smoothstep( 1.2, 2.6, dd ) ) * step( dz, 0.9999 ) );\n' +
+      '    float dz = texture2D( tDepth, uv ).r, occ = 0.0;\n' +
+      '    for ( int i = 0; i < 8; i++ ) {\n' +
+      '      float an = float( i ) * 0.7854 + 0.3; vec2 o = vec2( cos( an ), sin( an ) ) * uPx * uInkPx * ( i < 4 ? 5.0 : 12.0 );\n' +
+      '      float dd = ( dz - 0.5 * ( texture2D( tDepth, uv + o ).r + texture2D( tDepth, uv - o ).r ) ) * uLogFar;\n' +
+      '      occ += smoothstep( 0.002, 0.02, dd ) * ( 1.0 - smoothstep( 0.05, 0.12, dd ) );\n' +
+      '    }\n' +
+      '    c *= max( 0.3, 1.0 - uAO * 0.5 * occ * 0.125 * step( dz, 0.9999 ) );\n' +
       '  }\n' +
       '  if ( uPigment > 0.0 ) {\n' +
       '    float le = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ), lg = dot( g, vec3( 0.2126, 0.7152, 0.0722 ) ), k = ( lg - le ) / ( lg + le + 0.02 );\n' +
@@ -290,14 +299,16 @@ export class PaintPost {
       '  d = mix( vec3( l ), d, mix( 1.0, uSat, 4.0 * l * ( 1.0 - l ) ) );\n' +
       '  d = mix( d, d * d * ( 3.0 - 2.0 * d ), uContrast );\n' +
       '  if ( uInkAmt > 0.0 ) {\n' +
-      '    float w = viewW( vUv ), ic = 1.0 / w; vec2 o = uPx * uInkPx;\n' +
-      '    float lap = abs( 1.0 / viewW( vUv - vec2( o.x, 0.0 ) ) + 1.0 / viewW( vUv + vec2( o.x, 0.0 ) ) - 2.0 * ic ) + abs( 1.0 / viewW( vUv - vec2( 0.0, o.y ) ) + 1.0 / viewW( vUv + vec2( 0.0, o.y ) ) - 2.0 * ic );\n' +
+      '    float w = viewW( uv ), ic = 1.0 / w; vec2 o = uPx * uInkPx;\n' +
+      '    float lap = abs( 1.0 / viewW( uv - vec2( o.x, 0.0 ) ) + 1.0 / viewW( uv + vec2( o.x, 0.0 ) ) - 2.0 * ic ) + abs( 1.0 / viewW( uv - vec2( 0.0, o.y ) ) + 1.0 / viewW( uv + vec2( 0.0, o.y ) ) - 2.0 * ic );\n' +
       '    float ink = smoothstep( uInkEdge, uInkEdge * 3.0, lap / ic ) * ( 1.0 - smoothstep( 80.0, 300.0, w ) );\n' +
-      '    if ( ink > 0.0 ) ink *= min( sc.a, min( min( texture2D( tScene, vUv - vec2( o.x, 0.0 ) ).a, texture2D( tScene, vUv + vec2( o.x, 0.0 ) ).a ), min( texture2D( tScene, vUv - vec2( 0.0, o.y ) ).a, texture2D( tScene, vUv + vec2( 0.0, o.y ) ).a ) ) );\n' +
+      '    if ( ink > 0.0 ) ink *= min( sc.a, min( min( texture2D( tScene, uv - vec2( o.x, 0.0 ) ).a, texture2D( tScene, uv + vec2( o.x, 0.0 ) ).a ), min( texture2D( tScene, uv - vec2( 0.0, o.y ) ).a, texture2D( tScene, uv + vec2( 0.0, o.y ) ).a ) ) );\n' +
       '    d = mix( d, uInk, ink * uInkAmt );\n' +
       '  }\n' +
       '  if ( uPaper > 0.0 ) d *= 1.0 + uPaper * ( texture2D( tPaper, gl_FragCoord.xy / 256.0 ).r - 0.5 ) * 0.2 * ( 0.4 + 0.6 * ( 1.0 - l ) );\n' +
       '  d *= 1.0 - uVignette * smoothstep( 0.35, 0.95, length( vUv - 0.5 ) );\n' +
+      '  if ( uScope > 0.0 ) { float r = length( ( vUv - 0.5 ) * vec2( uAspect, 1.0 ) ) / 0.46;\n' +
+      '    d *= mix( 1.0, ( 1.0 - smoothstep( 0.97, 1.0, r ) ) * ( 1.0 - 0.4 * smoothstep( 0.7, 1.0, r ) ), uScope ); }\n' +
       '  gl_FragColor = vec4( d, 1.0 );\n' +
       '  #include <colorspace_fragment>\n' +
       '}',
@@ -307,7 +318,7 @@ export class PaintPost {
         uSat: { value: 1.06 }, uVignette: { value: 0.42 }, uContrast: { value: 0.32 },
         tDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uLogFar: { value: 1 }, uInk: { value: new THREE.Color(0.1, 0.11, 0.18) }, uInkAmt: { value: 0.7 }, uInkEdge: { value: 0.006 }, uInkPx: { value: 1.5 },
         uLift: { value: new THREE.Vector3(-0.01, 0.0, 0.03) }, uGain: { value: new THREE.Vector3(0.02, 0.008, -0.022) },
-        uAO: { value: 0 }, uPigment: { value: 0 }, uPaper: { value: 0 }, uWash: { value: 0 },
+        uAO: { value: 0 }, uPigment: { value: 0 }, uPaper: { value: 0 }, uWash: { value: 0 }, uScope: { value: 0 }, uAspect: { value: 1 },
       },
       { toneMapped: true },
     );
@@ -326,6 +337,7 @@ export class PaintPost {
     this.b.setSize(qw, qh);
     this.down.uniforms.uPx.value.set(1 / w, 1 / h);
     this.final.uniforms.uPx.value.set(1 / w, 1 / h);
+    this.final.uniforms.uAspect.value = w / h;
     this.final.uniforms.uInkPx.value = Math.max(1, 1.5 * scale);
     this.blur.uniforms.uDir.value.set(1 / qw, 0);
   }

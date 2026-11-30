@@ -29,7 +29,7 @@ export const WEAPONS = [
   },
   {
     id: 'longshot', name: 'Longshot', mode: 'charge', rate: 0.9, mag: 5, pods: 6, reload: 2.1, charge: 0.75,
-    speed: 150, speedMax: 320, gravity: 0.7, drag: 0.03, size: 1, range: 320, adsFov: 16, kick: 0.9,
+    speed: 150, speedMax: 320, gravity: 0.7, drag: 0.03, size: 1, range: 320, adsFov: 9, kick: 0.9,
     spread: { hip: 0.014, ads: 0.0008, move: 0.003, air: 0.02, bloom: 0.002 },
     damage: 40, damageMax: 100, value: 1.2, valueMax: 3, cycle: { dist: 0.05 },
     muzzle: [0, -0.045, -0.74], sight: 0.03, grip: [0, -0.128, 0.05], fore: [0, -0.104, -0.23], trigger: [0, -0.1, 0.004],

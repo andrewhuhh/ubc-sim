@@ -297,8 +297,10 @@ addEventListener('mousemove', (e) => {
     dx = e.clientX - dragLook.x; dy = e.clientY - dragLook.y;
     dragLook = { x: e.clientX, y: e.clientY };
   } else return;
-  cam.yaw -= dx * 0.0024;
-  cam.pitch = Math.max(paintball.active || rig.firstPerson ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
+  const mag = rig.firstPerson ? Math.max(1, Math.tan((settings.fov * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360)) : 1;
+  const sens = 0.0024 / (1 + 0.8 * (mag - 1));
+  cam.yaw -= dx * sens;
+  cam.pitch = Math.max(paintball.active || rig.firstPerson ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * sens));
   cam.lastMouse = performance.now();
 });
 
@@ -1003,6 +1005,9 @@ function frame(now) {
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = settings.shadows;
+  const scope = paintball.active && paintball.weapon.id === 'longshot' && rig.firstPerson ? Math.max(0, (cam.ads - 0.4) / 0.6) : 0;
+  post.final.uniforms.uScope.value = scope;
+  if (scope > 0.5) paintball.viewmodel.root.visible = false;
   quality.beforeRender();
   post.render(scene, camera);
   if (state !== 'intro') {
