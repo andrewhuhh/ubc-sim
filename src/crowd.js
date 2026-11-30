@@ -3,6 +3,7 @@ import { NavGraph } from './navgraph.js';
 import { Campus, makeRoster, planDay, whereAt, loadMemory, saveMemory } from './students.js';
 import { makeBodies } from './npcbody.js';
 import { NpcHud } from './npcui.js';
+import { heightAt } from './terrain.js';
 
 const POPULATION = 340;
 const RADIUS = 170;
@@ -180,7 +181,7 @@ export function addCrowd(data, group, paint, ground) {
     if (c.rt) return;
     const look = { ...c.look, shirt: c.look.shirt.clone() };
     const rt = {
-      x: 0, z: 0, heading: hash(c.id, 3) * 6.28, lag: 0, off: 0, phase: hash(c.id, 4) * 6.28, speed: 0, sit: 0, wave: 0, headYaw: 0,
+      x: 0, y: 0, z: 0, heading: hash(c.id, 3) * 6.28, lag: 0, off: 0, phase: hash(c.id, 4) * 6.28, speed: 0, sit: 0, wave: 0, headYaw: 0,
       mode: 'rail', modeT: 0, fade: 0, leg: null, lean: 0, bubble: null, bubbleUntil: 0, waved: 0, look, fresh: true,
       fx: 0, fz: 0, shooter: null, flee: true,
     };
@@ -431,13 +432,14 @@ export function addCrowd(data, group, paint, ground) {
     }
     rt.headYaw += (yaw - rt.headYaw) * (1 - Math.exp(-5 * dt));
     rt.lean = rt.mode === 'flinch' ? Math.sin(Math.min(1, rt.modeT / 0.45) * Math.PI) * 0.35 : rt.lean * Math.exp(-6 * dt);
-    rt.target.position.set(rt.x, ground, rt.z);
+    rt.y = heightAt(rt.x, rt.z) + ground;
+    rt.target.position.set(rt.x, rt.y, rt.z);
     rt.target.height = (1.75 - rt.sit * 0.7) * c.scale;
     if (rt.fade < 0.02) return;
     const bob = Math.abs(Math.sin(rt.phase)) * Math.min(0.05, rt.speed * 0.03);
     q.setFromAxisAngle(up, rt.heading);
     if (rt.lean > 0.001) q.multiply(qx.setFromAxisAngle(side, -rt.lean));
-    p.set(rt.x, ground + bob - rt.sit * 0.74 * c.scale, rt.z);
+    p.set(rt.x, rt.y + bob - rt.sit * 0.74 * c.scale, rt.z);
     sc.setScalar(c.scale);
     m4.compose(p, q, sc);
     pose[0] = rt.phase; pose[1] = legAmp; pose[2] = armAmp; pose[3] = rt.sit;
@@ -497,7 +499,7 @@ export function addCrowd(data, group, paint, ground) {
         const rt = c.rt;
         if (!rt || rt.fade < 0.9 || rt.mode === 'flee' || rt.mode === 'flinch') continue;
         const d = Math.hypot(rt.x - focusPos.x, rt.z - focusPos.z);
-        if (d < best && Math.abs(focusPos.y - ground) < 2.5) { best = d; candidate = c; }
+        if (d < best && Math.abs(focusPos.y - rt.y) < 2.5) { best = d; candidate = c; }
       }
     },
     targets() {
@@ -514,7 +516,7 @@ export function addCrowd(data, group, paint, ground) {
         const rt = c.rt;
         if (!rt || rt.fade < 0.5) continue;
         const d = Math.hypot(rt.x - focusPos.x, rt.z - focusPos.z);
-        const y = ground + (2.05 - rt.sit * 0.7) * c.scale + (wet && rt.look.hasUmbrella && rt.sit < 0.3 ? 0.35 : 0);
+        const y = rt.y + (2.05 - rt.sit * 0.7) * c.scale + (wet && rt.look.hasUmbrella && rt.sit < 0.3 ? 0.35 : 0);
         if (rt.bubble && t < rt.bubbleUntil && d < 30) items.push({ x: rt.x, y: y + 0.32, z: rt.z, html: escape(rt.bubble), kind: 'say' });
         if (c === candidate) items.push({ x: rt.x, y, z: rt.z, html: '<kbd>G</kbd>' + (memory[c.id]?.met ? escape(c.first) : 'Say hi'), kind: 'prompt' });
         else if (memory[c.id]?.met && d < 14) items.push({ x: rt.x, y, z: rt.z, html: escape(c.first), kind: 'name', opacity: Math.max(0.3, 1 - d / 14) });

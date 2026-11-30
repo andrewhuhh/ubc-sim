@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { obb, at } from './landmarks.js';
 import { toRing, offsetRing, band, box, slab, signedArea, fillRing, innerWall } from './buildkit.js';
 import { FLAG } from './facade.js';
+import { PLINTH as FOOTING } from './terrain.js';
 
 const TRIMS = ['#f4f2ec', '#efe8d8', '#fbfaf6', '#e5e1d6', '#f4f2ec', '#3b3f42'].map((c) => new THREE.Color(c));
 const DOORS = ['#8a2f2a', '#24384f', '#2f4a3a', '#1f2326', '#2f6f73', '#7a5a3a', '#b8862f', '#5b2f45'].map((c) => new THREE.Color(c));
@@ -145,7 +146,7 @@ function door(T, P, s, t, y0, col, trim, hood) {
   box(T, x + vx * 0.07, z + vz * 0.07, ux, uz, y0, y0 + 2.18, 0.48, 0.03, col);
   box(T, x + vx * 0.1, z + vz * 0.1, ux, uz, y0 + 1.0, y0 + 1.08, 0.05, 0.02, new THREE.Color('#c9a64a'));
   if (hood) box(T, x + vx * 0.5, z + vz * 0.5, ux, uz, y0 + 2.5, y0 + 2.64, 0.85, 0.5, trim, hood);
-  if (y0 > 0.1) box(T, x + vx * 0.45, z + vz * 0.45, ux, uz, 0, y0, 0.65, 0.35, STEP);
+  if (y0 > 0.1) box(T, x + vx * 0.45, z + vz * 0.45, ux, uz, -FOOTING, y0, 0.65, 0.35, STEP);
 }
 
 function porch(out, P, ds, tf, pw, eave, rec, trim, deckCol) {
@@ -153,7 +154,7 @@ function porch(out, P, ds, tf, pw, eave, rec, trim, deckCol) {
   const top = Math.min(3.05, eave - 0.15);
   const [cx, , cz] = P(ds, tf + pd / 2, 0), [ax, , az] = P(ds + 1, tf + pd / 2, 0);
   const ux = ax - cx, uz = az - cz;
-  box(T, cx, cz, ux, uz, 0, y0, pw / 2, pd / 2, CONCRETE, deckCol);
+  box(T, cx, cz, ux, uz, -FOOTING, y0, pw / 2, pd / 2, CONCRETE, deckCol);
   for (const sg of [-1, 1]) {
     const [px, , pz] = P(ds + sg * (pw / 2 - 0.18), tf + pd - 0.2, 0);
     box(T, px, pz, ux, uz, y0, top - 0.12, 0.08, 0.08, trim);
@@ -161,7 +162,7 @@ function porch(out, P, ds, tf, pw, eave, rec, trim, deckCol) {
     box(T, rx, rz, -uz, ux, y0 + 0.8, y0 + 0.9, pd / 2 - 0.25, 0.04, trim);
   }
   const [sx, , sz] = P(ds, tf + pd + 0.3, 0);
-  box(T, sx, sz, ux, uz, 0, 0.21, 0.7, 0.3, STEP);
+  box(T, sx, sz, ux, uz, -FOOTING, 0.21, 0.7, 0.3, STEP);
   slab(out.shingle, T, [P(ds - pw / 2 - 0.25, tf, top + 0.35), P(ds + pw / 2 + 0.25, tf, top + 0.35), P(ds + pw / 2 + 0.25, tf + pd + 0.35, top), P(ds - pw / 2 - 0.25, tf + pd + 0.35, top)], 0.14, rec.shingle, trim, true);
 }
 
@@ -215,7 +216,7 @@ export function buildHouse(rec, out, ctx, r) {
   const T = out.trim;
 
   facadeWalls(W, ring, 0.4, eave, F);
-  band(T, ring, offsetRing(ring, 0.06), 0, 0.4, CONCRETE, CONCRETE);
+  band(T, ring, offsetRing(ring, 0.06), -FOOTING, 0.4, CONCRETE, CONCRETE);
   band(T, ring, offsetRing(ring, 0.035), eave - 0.32, eave, trim, trim);
   cornerBoards(T, ring, 0.4, eave - 0.32, trim);
   const gw = gableWall(W, { ...F, plain: true });
@@ -284,7 +285,7 @@ export function flatHouse(rec, out, ctx, r) {
   const inner = offsetRing(ring, -0.25);
   innerWall(out.trim, inner, b.H, b.H + 0.7, rec.wall.clone().multiplyScalar(0.75));
   band(out.trim, inner, offsetRing(ring, 0.06), b.H + 0.7, b.H + 0.82, trim, trim, true);
-  band(out.trim, ring, offsetRing(ring, 0.06), 0, 0.4, CONCRETE, CONCRETE);
+  band(out.trim, ring, offsetRing(ring, 0.06), -FOOTING, 0.4, CONCRETE, CONCRETE);
   cornerBoards(out.trim, ring, 0.4, b.H, trim);
   fillRing(out.trim, ring, [], b.H, rec.roof);
   const o = orient(obb(b.p), ctx);

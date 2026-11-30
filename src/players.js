@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Avatar, makeBike } from './avatar.js';
+import { GROUND } from './world.js';
+import { heightAt } from './terrain.js';
 
 const MAX_RENDERED = 8;
 const RANGE = 220;
@@ -99,6 +101,7 @@ export class RemotePlayers {
       e.heading = s.heading;
       if (riding && !e.bike) {
         e.bike = makeBike();
+        e.bike.rotation.order = 'YXZ';
         this.scene.add(e.bike);
       }
       if (riding !== e.riding || s.snapped) {
@@ -117,8 +120,10 @@ export class RemotePlayers {
       if (riding) {
         const target = dt > 0 ? Math.max(-0.32, Math.min(0.32, (-turn / dt) * Math.min(1, s.speed / 8) * 0.17)) : e.lean;
         e.lean += (target - e.lean) * (1 - Math.exp(-6 * dt));
+        const bx = Math.sin(s.heading), bz = Math.cos(s.heading);
+        const pitch = s.y - heightAt(s.x, s.z) - GROUND < 0.3 ? -Math.atan((heightAt(s.x + bx, s.z + bz) - heightAt(s.x - bx, s.z - bz)) / 2) : 0;
         e.bike.position.set(s.x, s.y, s.z);
-        e.bike.rotation.set(0, s.heading, e.lean);
+        e.bike.rotation.set(pitch, s.heading, e.lean);
         for (const w of e.bike.userData.wheels) w.rotation.x += s.speed * dt / 0.34;
       } else {
         e.avatar.root.position.set(s.x, s.y, s.z);

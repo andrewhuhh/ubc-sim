@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { polyPath } from './map.js';
 import { paintMaterial } from './paint.js';
+import { heightAt } from './terrain.js';
 
 const TILE = 96;
 const STEP = 0.6;
 const SCALE = 0.5;
 const ORDER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt', 'sand', 'pitch', 'track', 'parking', 'plaza', 'pool', 'water'];
+const HN = 64;
+const HSTEP = (TILE + 12) / (HN - 1);
 const COVER = { farm: [200, 230], grass: [255, 150], park: [255, 140], garden: [235, 165], scrub: [255, 255], wood: [90, 210], pitch: [170, 60] };
 
 function grassMask(data) {
@@ -90,20 +93,29 @@ const GRASS_VERTEX = [
   '  transformed.xz *= keep;',
   '  transformed.y *= hgt;',
   '  transformed.xz += vec2( sway, sway * 0.4 ) * transformed.y + wxz;',
-  '  transformed.y += 0.03;',
+  '  vec2 hf = ( wxz - uGrassGround.xy ) / ' + HSTEP.toFixed(4) + ';',
+  '  vec2 hi = floor( hf ), ht = hf - hi;',
+  '  float h00 = texture2D( uGrassHeight, ( hi + vec2( 0.5, 0.5 ) ) / ' + HN.toFixed(1) + ' ).r;',
+  '  float h10 = texture2D( uGrassHeight, ( hi + vec2( 1.5, 0.5 ) ) / ' + HN.toFixed(1) + ' ).r;',
+  '  float h01 = texture2D( uGrassHeight, ( hi + vec2( 0.5, 1.5 ) ) / ' + HN.toFixed(1) + ' ).r;',
+  '  float h11 = texture2D( uGrassHeight, ( hi + vec2( 1.5, 1.5 ) ) / ' + HN.toFixed(1) + ' ).r;',
+  '  transformed.y += 0.03 + mix( mix( h00, h10, ht.x ), mix( h01, h11, ht.x ), ht.y );',
   '}',
 ].join('\n');
 
 export function addGrass(data, group) {
   const { tex, bounds } = grassMask(data);
-  const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() } };
+  const heights = new Float32Array(HN * HN);
+  const ground = new THREE.DataTexture(heights, HN, HN, THREE.RedFormat, THREE.FloatType);
+  ground.minFilter = ground.magFilter = THREE.NearestFilter;
+  const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() }, uGrassHeight: { value: ground }, uGrassGround: { value: new THREE.Vector2(Infinity, Infinity) } };
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
   const paintCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paintCompile(shader, renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;')
       .replace('#include <begin_vertex>', GRASS_VERTEX);
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
@@ -114,7 +126,13 @@ export function addGrass(data, group) {
   group.add(mesh);
   return {
     update(focus) {
-      if (focus) uniforms.uGrassOrigin.value.set(focus.x, focus.z);
+      if (!focus) return;
+      uniforms.uGrassOrigin.value.set(focus.x, focus.z);
+      const g = uniforms.uGrassGround.value;
+      if (Math.abs(focus.x - g.x - HSTEP * (HN - 1) / 2) < 6 && Math.abs(focus.z - g.y - HSTEP * (HN - 1) / 2) < 6) return;
+      g.set(Math.round(focus.x / HSTEP - (HN - 1) / 2) * HSTEP, Math.round(focus.z / HSTEP - (HN - 1) / 2) * HSTEP);
+      for (let j = 0; j < HN; j++) for (let i = 0; i < HN; i++) heights[j * HN + i] = heightAt(g.x + i * HSTEP, g.y + j * HSTEP);
+      ground.needsUpdate = true;
     },
   };
 }

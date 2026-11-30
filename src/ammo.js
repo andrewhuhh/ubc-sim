@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { GROUND, rng } from './world.js';
+import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
 
 const COUNT = 8, RANGE = 150, NEAR = 18, GAP = 24, CELL = 50, REACH = 1.3;
@@ -144,7 +145,7 @@ export class AmmoPacks {
         pack.wait = 0;
         continue;
       }
-      if (!picked && want && d < REACH && Math.abs(P.y - GROUND) < 2) {
+      if (!picked && want && d < REACH && Math.abs(P.y - heightAt(P.x, P.z) - GROUND) < 2) {
         pack.alive = false;
         pack.wait = 20 + Math.random() * 15;
         picked = true;
@@ -155,11 +156,12 @@ export class AmmoPacks {
     for (const pack of this.packs) {
       if (!pack.alive) continue;
       const t = this.time + pack.phase;
-      this.p.set(pack.x, GROUND + 0.5 + Math.sin(t * 2) * 0.07, pack.z);
+      const gy = heightAt(pack.x, pack.z) + GROUND;
+      this.p.set(pack.x, gy + 0.5 + Math.sin(t * 2) * 0.07, pack.z);
       this.q.setFromEuler(this.e.set(0, t * 0.6, 0));
       this.m4.compose(this.p, this.q, this.s.setScalar(1.3));
       this.crates.setMatrixAt(n, this.m4);
-      this.p.set(pack.x, GROUND + 0.06, pack.z);
+      this.p.set(pack.x, gy + 0.06, pack.z);
       this.m4.compose(this.p, this.q.identity(), this.s.setScalar(0.9 + 0.15 * Math.sin(t * 2)));
       this.glow.setMatrixAt(n, this.m4);
       n++;

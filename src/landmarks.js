@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heightAt, baseOf } from './terrain.js';
 
 export const LANDMARK_POIS = new Set(['flagpole', 'cairn', 'monument', 'Martha Piper Fountain', 'Reconciliation Pole']);
 
@@ -88,38 +89,41 @@ addLandmarks.prepare = (data) => {
     return Math.hypot(x - CLOCK[0], z - CLOCK[1]) < 6;
   });
   if (towers.length) {
-    for (const b of towers) Object.assign(b, { H: 32.5, m: 0, skip: true });
+    const y = Math.min(...towers.map(baseOf));
+    for (const b of towers) Object.assign(b, { H: 32.5, m: 0, skip: true, y });
     Object.assign(towers[0], { n: 'Ladner Clock Tower', lh: 34 });
-    plan.clock = obb(towers[0].p);
+    plan.clock = { ...obb(towers[0].p), y };
   } else {
     plan.clock = { x: CLOCK[0], z: CLOCK[1], a: -0.44, L: 4.6, W: 4.6 };
-    add(rect(plan.clock, -2.3, 2.3, -2.3, 2.3), 32.5, { n: 'Ladner Clock Tower', lh: 34, skip: true });
+    plan.clock.y = baseOf(add(rect(plan.clock, -2.3, 2.3, -2.3, 2.3), 32.5, { n: 'Ladner Clock Tower', lh: 34, skip: true }));
   }
 
   const koerner = byName('Walter C. Koerner Library');
   if (koerner) {
-    const o = facing(obb(koerner.p), CLOCK);
+    const o = { ...facing(obb(koerner.p), CLOCK), y: baseOf(koerner) };
     Object.assign(koerner, { H: 4.5, st: 'modern', lh: 20 });
     const { L, W } = o;
     [[10, 1.5], [14, 5.5], [18, 9.5]].forEach(([H, inset], k) => {
-      add(rect(o, -L / 2 + 3 + k * 0.05, L / 2 - 3 - k * 0.05, -W / 2 + 1 - k * 0.05, W / 2 - inset), H, { st: 'glass' });
+      add(rect(o, -L / 2 + 3 + k * 0.05, L / 2 - 3 - k * 0.05, -W / 2 + 1 - k * 0.05, W / 2 - inset), H, { st: 'glass', y: o.y });
     });
-    for (const s of [-1, 1]) add(circle(...at(o, s * (L / 2 - 3.5), -W / 2 + 6), 4, 16), 19.5, { skip: true });
+    for (const s of [-1, 1]) add(circle(...at(o, s * (L / 2 - 3.5), -W / 2 + 6), 4, 16), 19.5, { skip: true, y: o.y });
     plan.koerner = o;
   }
 
   const ikb = byName('Irving K. Barber Learning Centre');
   if (ikb) {
     const o = facing(obb(ikb.p), CLOCK);
+    const y = baseOf(ikb);
     const front = Math.max(...[-15, 0, 15].map((s) => frontEdge(o, ikb.p, [s])));
-    add(rect(o, -21, 21, front - 18, front + 1.5), 18.5, { st: 'gothic' });
-    add(rect(o, -5.5, 5.5, front - 8, front + 3), 25, { st: 'gothic' });
+    add(rect(o, -21, 21, front - 18, front + 1.5), 18.5, { st: 'gothic', y });
+    add(rect(o, -5.5, 5.5, front - 8, front + 3), 25, { st: 'gothic', y });
     ikb.lh = 26;
   }
 
   const iona = byName('Vancouver School of Economics');
   if (iona) {
     iona.H = 16;
+    const y = baseOf(iona);
     const o = obb(iona.p);
     const [mx, mz] = mean(iona.p);
     let best = null, bestD = Infinity;
@@ -133,8 +137,8 @@ addLandmarks.prepare = (data) => {
       }
     }
     if (best) {
-      add(rect(best, -6, 6, -6, 6), 30, { st: 'gothic' });
-      for (const [ds, dt] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(rect(best, ds * 6 - 1.4, ds * 6 + 1.4, dt * 6 - 1.4, dt * 6 + 1.4), 33.5, { st: 'gothic' });
+      add(rect(best, -6, 6, -6, 6), 30, { st: 'gothic', y });
+      for (const [ds, dt] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(rect(best, ds * 6 - 1.4, ds * 6 + 1.4, dt * 6 - 1.4, dt * 6 + 1.4), 33.5, { st: 'gothic', y });
       iona.lh = 36;
     }
   }
@@ -142,22 +146,26 @@ addLandmarks.prepare = (data) => {
   const chan = byName('Chan Centre for the Performing Arts');
   if (chan) {
     Object.assign(chan, { H: 9, st: 'modern', lh: CHAN_HALL.h + 2 });
-    add(circle(CHAN_HALL.x, CHAN_HALL.z, CHAN_HALL.r, 32), CHAN_HALL.h, { skip: true });
-    plan.chan = CHAN_HALL;
+    const y = baseOf(chan);
+    add(circle(CHAN_HALL.x, CHAN_HALL.z, CHAN_HALL.r, 32), CHAN_HALL.h, { skip: true, y });
+    plan.chan = { ...CHAN_HALL, y };
   }
 
   const moa = byName('Museum of Anthropology');
   if (moa) {
     Object.assign(moa, { H: 8.5, st: 'modern', lh: 18 });
-    const o = facing(obb(moa.p), POND);
+    const o = { ...facing(obb(moa.p), POND), y: baseOf(moa) };
     const s0 = (MOA_HALL[0] - o.x) * Math.cos(o.a) + (MOA_HALL[1] - o.z) * Math.sin(o.a);
     const front = frontEdge(o, moa.p, [s0 - 8, s0, s0 + 8]);
     plan.moa = { o, s0, t0: front - 8 };
-    add(rect(o, s0 - 14, s0 + 14, front - 8, front + 5.2), 14, { skip: true });
+    add(rect(o, s0 - 14, s0 + 14, front - 8, front + 5.2), 14, { skip: true, y: o.y });
   }
 
   const rose = data.areas.find((a) => a.n === 'Rose Garden');
-  if (rose) plan.rose = obb(rose.p);
+  if (rose) {
+    plan.rose = obb(rose.p);
+    plan.rose.y = heightAt(plan.rose.x, plan.rose.z);
+  }
 
   return {
     style: (b) => b.st || null,
@@ -196,7 +204,7 @@ function T(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   return new THREE.Matrix4().compose(tmpP.set(x, y, z), tmpQ.setFromEuler(tmpE.set(rx, ry, rz)), tmpS.set(sx, sy, sz));
 }
 function frameM(o) {
-  return T(o.x, 0, o.z, -o.a);
+  return T(o.x, o.y, o.z, -o.a);
 }
 
 function canvasTex(w, h, draw, repeat) {
@@ -380,7 +388,7 @@ export function addLandmarks({ data, group, paint }) {
   }
 
   if (plan.chan) {
-    const { x, z, r, h } = plan.chan;
+    const { x, z, r, h, y } = plan.chan;
     const shingles = canvasTex(256, 256, (g, w, hh) => {
       g.fillStyle = '#b3babe';
       g.fillRect(0, 0, w, hh);
@@ -397,13 +405,13 @@ export function addLandmarks({ data, group, paint }) {
       }
     }, [10, 3]);
     const zinc = paint(new THREE.MeshStandardMaterial({ color: '#ffffff', map: shingles, roughness: 0.45, metalness: 0.15 }));
-    mesh(new THREE.CylinderGeometry(r, r, h, 64, 1, true), zinc, T(x, h / 2, z));
-    mesh(new THREE.CylinderGeometry(r + 0.3, r + 0.3, 1.3, 64, 1, true), mats.glass, T(x, h + 0.65, z), { cast: false });
-    mesh(new THREE.CircleGeometry(r + 0.3, 64), mats.darkMetal, T(x, h + 1.25, z, 0, -Math.PI / 2));
+    mesh(new THREE.CylinderGeometry(r, r, h, 64, 1, true), zinc, T(x, y + h / 2, z));
+    mesh(new THREE.CylinderGeometry(r + 0.3, r + 0.3, 1.3, 64, 1, true), mats.glass, T(x, y + h + 0.65, z), { cast: false });
+    mesh(new THREE.CircleGeometry(r + 0.3, 64), mats.darkMetal, T(x, y + h + 1.25, z, 0, -Math.PI / 2));
     const fins = merge(mats.darkMetal);
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * Math.PI * 2;
-      fins.add(box(0.25, 1.7, 1.2), T(x + Math.cos(a) * (r + 0.6), h + 0.6, z + Math.sin(a) * (r + 0.6), -a));
+      fins.add(box(0.25, 1.7, 1.2), T(x + Math.cos(a) * (r + 0.6), y + h + 0.6, z + Math.sin(a) * (r + 0.6), -a));
     }
   }
 
@@ -466,10 +474,11 @@ export function addLandmarks({ data, group, paint }) {
   let flagIndex = 0;
   for (const p of data.pois) {
     const name = p.n || '';
+    const gy = heightAt(p.x, p.z);
     if (p.t === 'fountain' && name === 'Martha Piper Fountain') {
       const r = 8.6;
-      mesh(new THREE.LatheGeometry([new THREE.Vector2(r - 0.5, 0.2), new THREE.Vector2(r - 0.5, 0.52), new THREE.Vector2(r - 0.45, 0.58), new THREE.Vector2(r + 0.02, 0.58), new THREE.Vector2(r + 0.08, 0)], 64), mats.granite, T(p.x, 0, p.z));
-      mesh(new THREE.CircleGeometry(r - 0.5, 64), water, T(p.x, 0.4, p.z, 0, -Math.PI / 2), { cast: false });
+      mesh(new THREE.LatheGeometry([new THREE.Vector2(r - 0.5, 0.2), new THREE.Vector2(r - 0.5, 0.52), new THREE.Vector2(r - 0.45, 0.58), new THREE.Vector2(r + 0.02, 0.58), new THREE.Vector2(r + 0.08, 0)], 64), mats.granite, T(p.x, gy, p.z));
+      mesh(new THREE.CircleGeometry(r - 0.5, 64), water, T(p.x, gy + 0.4, p.z, 0, -Math.PI / 2), { cast: false });
       const jets = [];
       for (const [dx, dz] of [[-1.6, 0], [-0.55, 0.4], [0.55, -0.4], [1.6, 0]]) jets.push([p.x + dx, p.z + dz, 4.2 + Math.random() * 0.9]);
       for (let i = 0; i < 18; i++) {
@@ -483,21 +492,21 @@ export function addLandmarks({ data, group, paint }) {
       updaters.push((dt, time) => {
         jets.forEach(([x, z, h], i) => {
           const k = h * (1 + 0.07 * Math.sin(time * 2.3 + i * 1.7));
-          jm.setMatrixAt(i, m4.compose(pos.set(x, 0.4, z), q, sc.set(1 + h * 0.08, k, 1 + h * 0.08)));
+          jm.setMatrixAt(i, m4.compose(pos.set(x, gy + 0.4, z), q, sc.set(1 + h * 0.08, k, 1 + h * 0.08)));
         });
         jm.instanceMatrix.needsUpdate = true;
       });
     } else if (p.t === 'flagpole') {
       const H = name === 'Canada' ? 26 : name === 'British Columbia' ? 14 : 12;
       const fh = H * 0.11, fw = fh * 2;
-      mesh(new THREE.CylinderGeometry(0.06, 0.13, H, 8), mats.white, T(p.x, H / 2, p.z));
-      mesh(new THREE.SphereGeometry(0.16, 10, 8), mats.white, T(p.x, H + 0.1, p.z));
-      mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.4, 12), mats.stone, T(p.x, 0.2, p.z));
+      mesh(new THREE.CylinderGeometry(0.06, 0.13, H, 8), mats.white, T(p.x, gy + H / 2, p.z));
+      mesh(new THREE.SphereGeometry(0.16, 10, 8), mats.white, T(p.x, gy + H + 0.1, p.z));
+      mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.4, 12), mats.stone, T(p.x, gy + 0.2, p.z));
       const geo = new THREE.PlaneGeometry(fw, fh, 14, 3).translate(fw / 2, 0, 0);
       const base = geo.attributes.position.array.slice();
       const kind = flagFor(name);
       const tex = canvasTex(256, 128, FLAGS[kind]);
-      mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide }), T(p.x, H - fh / 2 - 0.2, p.z, 0.6));
+      mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide }), T(p.x, gy + H - fh / 2 - 0.2, p.z, 0.6));
       const phase = flagIndex++ * 1.3;
       updaters.push((dt, time) => {
         const arr = geo.attributes.position.array;
@@ -508,26 +517,26 @@ export function addLandmarks({ data, group, paint }) {
         geo.attributes.position.needsUpdate = true;
       });
     } else if (p.t === 'cairn') {
-      if (/engineer/i.test(name)) mesh(new THREE.CylinderGeometry(0.45, 1.0, 2.5, 4), M('#b8312f', { flatShading: true }), T(p.x, 1.25, p.z, Math.PI / 4));
+      if (/engineer/i.test(name)) mesh(new THREE.CylinderGeometry(0.45, 1.0, 2.5, 4), M('#b8312f', { flatShading: true }), T(p.x, gy + 1.25, p.z, Math.PI / 4));
       else {
-        mesh(new THREE.CylinderGeometry(0.45, 1.5, 3.4, 7), M('#9b968c', { flatShading: true, roughness: 1 }), T(p.x, 1.7, p.z));
-        merge(mats.bronze).add(box(0.7, 0.5, 0.06), T(p.x, 1.4, p.z + 1.0, 0, -0.3));
+        mesh(new THREE.CylinderGeometry(0.45, 1.5, 3.4, 7), M('#9b968c', { flatShading: true, roughness: 1 }), T(p.x, gy + 1.7, p.z));
+        merge(mats.bronze).add(box(0.7, 0.5, 0.06), T(p.x, gy + 1.4, p.z + 1.0, 0, -0.3));
       }
     } else if (p.t === 'monument') {
       if (/bell/i.test(name)) {
         const wood = merge(mats.wood);
-        for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [1.2, 1.2], [-1.2, 1.2]]) wood.add(box(0.3, 3.4, 0.3), T(p.x + dx, 1.7, p.z + dz));
-        wood.add(new THREE.ConeGeometry(2.4, 1.2, 4), T(p.x, 4.0, p.z, Math.PI / 4));
-        merge(mats.bronze).add(new THREE.LatheGeometry([new THREE.Vector2(0.01, 0.9), new THREE.Vector2(0.35, 0.85), new THREE.Vector2(0.45, 0.4), new THREE.Vector2(0.7, 0)], 16), T(p.x, 2.2, p.z));
+        for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [1.2, 1.2], [-1.2, 1.2]]) wood.add(box(0.3, 3.4, 0.3), T(p.x + dx, gy + 1.7, p.z + dz));
+        wood.add(new THREE.ConeGeometry(2.4, 1.2, 4), T(p.x, gy + 4.0, p.z, Math.PI / 4));
+        merge(mats.bronze).add(new THREE.LatheGeometry([new THREE.Vector2(0.01, 0.9), new THREE.Vector2(0.35, 0.85), new THREE.Vector2(0.45, 0.4), new THREE.Vector2(0.7, 0)], 16), T(p.x, gy + 2.2, p.z));
       } else {
-        merge(mats.stone).add(box(1.4, 1.1, 1.4), T(p.x, 0.55, p.z));
-        merge(mats.bronze).add(box(0.9, 0.6, 0.2), T(p.x, 1.4, p.z));
+        merge(mats.stone).add(box(1.4, 1.1, 1.4), T(p.x, gy + 0.55, p.z));
+        merge(mats.bronze).add(box(0.9, 0.6, 0.2), T(p.x, gy + 1.4, p.z));
       }
     } else if (p.t === 'totem_pole' && name === 'Reconciliation Pole') {
       const cols = ['#9b6b45', '#1f2326', '#8a3a26', '#2e7a72'].map((c) => merge(M(c, { flatShading: true })));
-      for (let i = 0; i < 11; i++) cols[i % 4].add(new THREE.CylinderGeometry(0.5, 0.56, 1.5, 10), T(p.x, 0.75 + i * 1.5, p.z));
-      cols[1].add(box(4.2, 0.3, 0.6), T(p.x, 15.6, p.z, 0.4));
-      cols[2].add(new THREE.ConeGeometry(0.6, 1.2, 8), T(p.x, 17, p.z));
+      for (let i = 0; i < 11; i++) cols[i % 4].add(new THREE.CylinderGeometry(0.5, 0.56, 1.5, 10), T(p.x, gy + 0.75 + i * 1.5, p.z));
+      cols[1].add(box(4.2, 0.3, 0.6), T(p.x, gy + 15.6, p.z, 0.4));
+      cols[2].add(new THREE.ConeGeometry(0.6, 1.2, 8), T(p.x, gy + 17, p.z));
     }
   }
 
