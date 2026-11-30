@@ -112,7 +112,7 @@ class Geo {
 }
 
 export class Plan {
-  constructor({ rings, H, type, name, seed, doors, spec = null }) {
+  constructor({ rings, H, type, name, seed, doors, spec = null, ys = null }) {
     const o = obb(rings[0]);
     Object.assign(this, { type, name, H, seed, o, ca: Math.cos(o.a), sa: Math.sin(o.a), L: o.L, W: o.W, theme: THEMES[spec?.theme || type], spec: spec?.levels ? spec : null });
     this.rings = rings.map((r) => {
@@ -120,7 +120,7 @@ export class Plan {
       for (let i = 0; i < r.length; i += 2) out.push(...this.local(r[i], r[i + 1]));
       return out;
     });
-    this.ys = levelYs(H, this.spec);
+    this.ys = (!this.spec && ys) || levelYs(H, this.spec);
     this.levels = this.ys.length;
     this.fh = H / this.levels;
     this.entry = this.spec?.entry || 0;
@@ -274,7 +274,20 @@ export class Plan {
     if (e.wins[f]) return e.wins[f];
     const y0 = this.ys[f], top = f + 1 >= this.levels ? this.H : this.ys[f + 1];
     const gaps = e.gaps.filter((g) => g[2] === f), out = [];
-    const n = this.spec && f < this.entry ? 0 : Math.floor((e.len - 0.6) / 2.6);
+    if (this.spec && f < this.entry) return (e.wins[f] = out);
+    const fw = e.fac;
+    if (fw && !(fw.pod && y0 + 0.5 >= fw.pod + fw.dy)) {
+      const near = gaps.concat(this.gapFloors.has(f) ? e.gaps.slice(0, 2) : []);
+      for (const w of fw.rects) {
+        const u = fw.flip ? fw.len - w.cx : w.cx, mid = (w.ya + w.yb) / 2 + fw.dy;
+        if (mid < y0 || mid >= top) continue;
+        const ya = Math.max(w.ya + fw.dy, y0 + 0.15), yb = Math.min(w.yb + fw.dy, top - 0.25);
+        if (yb - ya < 0.4 || near.some(([g0, g1]) => Math.abs(u - (g0 + g1) / 2) < w.hw + (g1 - g0) / 2 + 0.3)) continue;
+        out.push({ u0: u - w.hw, u1: u + w.hw, ya, yb });
+      }
+      return (e.wins[f] = out.sort((a, b) => a.u0 - b.u0));
+    }
+    const n = Math.floor((e.len - 0.6) / 2.6);
     for (let k = 0; k < n; k++) {
       const u = (e.len - n * 2.6) / 2 + 1.3 + k * 2.6;
       if (gaps.some(([g0, g1]) => u > g0 - 1 && u < g1 + 1)) continue;
@@ -312,6 +325,10 @@ export class Plan {
     G.quad(P(u1, 0.04, ya), P(u1, 0.3, ya), P(u1, 0.3, yb), P(u1, 0.04, yb), [-e.ux, 0, -e.uy], col);
     G.quad(P(u0, 0.04, yb), P(u1, 0.04, yb), P(u1, 0.3, yb), P(u0, 0.3, yb), [0, -1, 0], col);
     if (sill) G.quad(P(u0, 0.04, ya), P(u1, 0.04, ya), P(u1, 0.3, ya), P(u0, 0.3, ya), [0, 1, 0], col);
+  }
+
+  get gapFloors() {
+    return (this._gapFloors ||= new Set(this.edges.flatMap((e) => e.gaps.map((g) => g[2]))));
   }
 
   pieces(e, gaps = e.gaps) {

@@ -27,6 +27,8 @@ const FRAG_DECL = [
   'float facBH = 0.0;',
   'vec2 facDh = vec2( 0.0 );',
   'float facGlass = 0.0;',
+  'float facPane = 0.0;',
+  'vec4 facWinR = vec4( 0.0 );',
   'float facLit = 0.0;',
   'vec3 facLitCol = vec3( 1.0 );',
   'vec3 facRay = vec3( 0.0, 0.0, 1.0 );',
@@ -171,6 +173,8 @@ const FRAG_DECL = [
   '    vec3 c = mix( g, sp, spand );',
   '    c = mix( c, col * 0.82, mull );',
   '    facGlass = ( 1.0 - spand * 0.6 ) * ( 1.0 - mull );',
+  '    facPane = ( 1.0 - spand ) * ( 1.0 - mull );',
+  '    facWinR = vec4( ( ci + ( px > 0.0 ? 0.75 : 0.25 ) ) * bay, bay * 0.25 - 0.05, fb + ( store > 0.5 ? 0.05 : 0.95 ), fb + fH - 0.08 );',
   '    facLit = lit * ( 1.0 - spand ) * ( 1.0 - mull );',
   '    col = c;',
   '    return;',
@@ -197,6 +201,8 @@ const FRAG_DECL = [
   '    c = mix( c, g, win * reveal );',
   '    c = mix( c, stone, tran * win );',
   '    facGlass = win * reveal * ( 1.0 - tran ) * 0.6;',
+  '    facPane = win * reveal * ( 1.0 - tran );',
+  '    facWinR = vec4( ( ci + 0.5 ) * bay, hw * 2.0 + gap, fb + sill, fb + spring + 1.732 * hw );',
   '    facLit = lit * win * reveal * ( 1.0 - tran ) * ( 1.0 - lead );',
   '    col = c;',
   '    return;',
@@ -266,6 +272,8 @@ const FRAG_DECL = [
   '    c = mix( c, g, pane );',
   '    c = mix( c, frame, max( mull, edge ) );',
   '    facGlass = pane * ( 1.0 - max( mull, edge ) ) * ( 1.0 - blind );',
+  '    facPane = pane * ( 1.0 - max( mull, edge ) );',
+  '    facWinR = vec4( ( ci + 0.5 ) * bay, min( hi.x, bay * 0.5 - 0.12 ), fb + lo.y, fb + hi.y );',
   '    facLit = lit * pane * ( 1.0 - max( mull, edge ) );',
   '    col = c;',
   '  }',
@@ -285,6 +293,43 @@ const EMIT = [
   '  totalEmissiveRadiance += facLitCol * facLit * uGlow;',
   '}',
 ].join('\n');
+
+export function facadeWindows(fac, len) {
+  const n = Math.floor(len / fac.bay);
+  if (fac.plain || n < 1) return [];
+  const bay = len / n, { gh, fh, top, seed, flag, style } = fac;
+  const store = (flag & FLAG.storefront) && gh >= 2.8, alt = flag & FLAG.alt;
+  const floors = gh <= top + 0.7 ? [[0, gh, true]] : [];
+  for (let fi = 1; fh > 0; fi++) {
+    const fb = gh + (fi - 1) * fh;
+    if (fb > top || fb + fh > top + 0.7) break;
+    floors.push([fb, fh, false]);
+  }
+  const out = [];
+  for (const [fb, fH, ground] of floors) {
+    const st = ground && store;
+    for (let ci = 0; ci < n; ci++) {
+      const cx = (ci + 0.5) * bay;
+      if (style === 'glass') {
+        for (const h of [0.25, 0.75]) out.push({ cx: (ci + h) * bay, hw: bay * 0.25 - 0.05, ya: fb + (st ? 0.05 : 0.95), yb: fb + fH - 0.08 });
+        continue;
+      }
+      if (style === 'gothic') {
+        const hw = Math.min(0.34, bay * 0.11), sill = ground ? 1.1 : 0.85, spring = Math.max(sill + 0.8, Math.min(fH - 1.15, sill + 2.1));
+        out.push({ cx, hw: hw * 2 + 0.13, ya: fb + sill, yb: fb + spring + 1.732 * hw });
+        continue;
+      }
+      let hx, lo, hi;
+      if (style === 'modern' && alt) [hx, lo, hi] = [bay * 0.31, 0.75, Math.min(fH - 0.55, 2.9)];
+      else if (style === 'modern') [hx, lo, hi] = [bay, 0.95, Math.max(1.9, fH - 0.5)];
+      else if (style === 'timber') [hx, lo, hi] = [Math.min(1.4, bay * 0.45) / 2, 0.6, Math.max(1.9, fH - 0.45)];
+      else [hx, lo, hi] = [bay * (0.42 + 0.22 * (seed * 5.3 - Math.floor(seed * 5.3))) / 2, 0.9, Math.max(1.9, Math.min(fH - 0.6, 3.2))];
+      if (st) [hx, lo, hi] = [bay * 0.5 - 0.14, 0.4, gh - 0.5];
+      out.push({ cx, hw: Math.min(hx, bay * 0.5 - 0.12), ya: fb + lo, yb: fb + hi });
+    }
+  }
+  return fac.pod ? out.filter((w) => w.yb <= fac.pod + 0.01) : out;
+}
 
 export const GLOW = { value: 0 };
 

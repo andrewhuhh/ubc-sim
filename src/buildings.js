@@ -537,17 +537,9 @@ function canopy(rec, out) {
   }
 }
 
-function campus(rec, out, ctx) {
+function facadeSpec(rec, r) {
   const { b, style, kind, wall } = rec;
-  const r = rng(rec.seed * 13 + 5);
   const m = b.m || 0, H = b.H;
-  if (kind === 'roof' || H - m < 1.2) return canopy(rec, out);
-  const outer = toRing(b.p, true), holes = (b.h || []).map((h) => toRing(h, false));
-  if (outer.length < 3) return;
-  const W = out.wall(style);
-  const T = out.trim;
-  const area = signedArea(outer) + holes.reduce((s, h) => s + signedArea(h), 0);
-  const perimeter = outer.reduce((s, p, i) => s + Math.hypot(outer[(i + 1) % outer.length][0] - p[0], outer[(i + 1) % outer.length][1] - p[1]), 0);
   const res = RESIDENTIAL.has(kind);
   const typ = res ? 3.0 : 3.9;
   const floors = Math.max(1, Math.round(b.l || (H - m) / typ));
@@ -568,6 +560,21 @@ function campus(rec, out, ctx) {
   const alt = style === 'standard' ? brick : style === 'modern' ? r() < 0.35 : false;
   const bay = { standard: 2.7, modern: 3.0, glass: 3.0, gothic: 3.4, timber: 2.6 }[style] + r() * 0.6;
   const F = { bay, fh, gh, top: H - 0.15, seed: (rec.seed % 1000) * 0.137, flag: (store ? FLAG.storefront : 0) + (alt ? FLAG.alt : 0), color: rec.near, plain };
+  return { res, floors, gh, fh, plain, brick, store, alt, bay, F };
+}
+
+function campus(rec, out, ctx) {
+  const { b, style, kind, wall } = rec;
+  const r = rng(rec.seed * 13 + 5);
+  const m = b.m || 0, H = b.H;
+  if (kind === 'roof' || H - m < 1.2) return canopy(rec, out);
+  const outer = toRing(b.p, true), holes = (b.h || []).map((h) => toRing(h, false));
+  if (outer.length < 3) return;
+  const W = out.wall(style);
+  const T = out.trim;
+  const area = signedArea(outer) + holes.reduce((s, h) => s + signedArea(h), 0);
+  const perimeter = outer.reduce((s, p, i) => s + Math.hypot(outer[(i + 1) % outer.length][0] - p[0], outer[(i + 1) % outer.length][1] - p[1]), 0);
+  const { res, floors, gh, fh, plain, store, alt, bay, F } = facadeSpec(rec, r);
   const [pcol, ph, pout] = PLINTH[style];
   const plinth = new THREE.Color(pcol);
   const inside = rec.near.clone().multiplyScalar(0.78);
@@ -733,6 +740,11 @@ export function addBuildings({ data, group, renderer, special }) {
     Rf.lift(r0, baseOf(b));
     const near = ownWall || (NEAR_COLORS[style] ? new THREE.Color(NEAR_COLORS[style]).multiply(wall) : wall);
     const rec = { b, style, kind, wall, near, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7 };
+    if (!(style === 'house' && m < 0.5) && kind !== 'roof' && b.H - m >= 1.2) {
+      const { F, floors, gh, fh } = facadeSpec(rec, rng(rec.seed * 13 + 5));
+      const pod = b.H >= 30 && floors >= 8 && !b.h?.length && m < 0.5 && area > 300 && insetRing(toRing(b.p, true), 1.6) ? gh + fh : 0;
+      b.fac = { style, bay: F.bay, fh: F.fh, gh: F.gh, top: F.top, seed: F.seed, flag: F.flag, plain: F.plain, pod };
+    }
     const key = ix + ',' + iz;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(rec);
