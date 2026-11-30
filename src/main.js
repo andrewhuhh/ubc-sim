@@ -719,7 +719,7 @@ function frame(now) {
   updateCamera(dt);
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow);
-  world.update(dt, now / 1000, hourSetting(), P.pos);
+  world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
   PAINT.uTime.value = now / 1000;
   PAINT.uCloud.value = lit.cover;

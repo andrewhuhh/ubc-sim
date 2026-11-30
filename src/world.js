@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { addLandmarks, LANDMARK_POIS } from './landmarks.js';
 import { addGrass } from './grass.js';
+import { addLamps } from './lamps.js';
+import { addCrowd } from './crowd.js';
+import { pointInRing } from './physics.js';
 
 export const GROUND = 0.12;
 export const WATER_LEVEL = -1.1;
@@ -42,7 +45,8 @@ const STYLE_COLORS = {
   gothic: ['#ffffff', '#f3f1ec', '#e9e6e0'],
   timber: ['#ffffff', '#f4efe6'],
 };
-const ROOF_COLORS = ['#7a7c7e', '#6a6e72', '#85827c', '#5e6266', '#7b8a6a'];
+const ROOF_COLORS = ['#a3a39e', '#959898', '#aca79c', '#888d8c', '#97a185', '#b2aea4'];
+const UNIT_COLORS = ['#c4c4be', '#a9adae', '#d0cdc4', '#8f9496'].map((c) => new THREE.Color(c));
 const STYLES = ['standard', 'modern', 'glass', 'gothic', 'timber'];
 const STYLE_RULES = [
   [/^Chemistry Building$|Vancouver School of Economics|^Iona|St\.? Andrew|Anglican|Theolog/i, 'gothic'],
@@ -216,7 +220,7 @@ function facadeTextures(style, aniso) {
       const x = i * c + 8, y = j * c + 12, w = c - 16, h = c - 26;
       base.fillStyle = '#eeeeee';
       base.fillRect(x - 2, y - 2, w + 4, h + 4);
-      glassFill(x, y, w, h, '#5a6b7c', '#34404d');
+      glassFill(x, y, w, h, '#6d8294', '#43535f');
       base.fillStyle = 'rgba(255,255,255,0.18)';
       base.fillRect(x + w / 2 - 1, y, 2, h);
       light(x, y, w, h, 0.42);
@@ -224,7 +228,7 @@ function facadeTextures(style, aniso) {
   } else if (style === 'modern') {
     for (let j = 0; j < N; j++) {
       const y = j * c + 18, h = 26;
-      glassFill(0, y, S, h, '#56687a', '#2f3a46');
+      glassFill(0, y, S, h, '#687e91', '#3d4c59');
       for (let k = 0; k < N * 2; k++) {
         base.fillStyle = '#e4e4e2';
         base.fillRect(k * (c / 2), y, 3, h);
@@ -404,7 +408,7 @@ function broadleaf(seed, tall) {
   const parts = [colored(new THREE.CylinderGeometry(0.17, 0.34, trunkH, 6).translate(0, trunkH / 2, 0), '#634a37')];
   for (const s of [-1, 1]) {
     const lean = 0.5 + r() * 0.3;
-    parts.push(colored(new THREE.CylinderGeometry(0.07, 0.13, 2.6, 5).translate(0, 1.3, 0).rotateZ(s * lean).rotateY(r() * Math.PI).translate(0, trunkH * 0.75, 0), '#634a37'));
+    parts.push(colored(new THREE.CylinderGeometry(0.07, 0.13, 1.8, 5).translate(0, 0.9, 0).rotateZ(s * lean).rotateY(r() * Math.PI).translate(0, trunkH * 0.75, 0), '#634a37'));
   }
   const blobs = 5 + Math.floor(r() * 3);
   const cy = trunkH + (tall ? 1.7 : 1.1);
@@ -526,14 +530,75 @@ function poiMeshes(group, pois) {
   }
 }
 
+function waveNormals() {
+  const S = 256;
+  const data = new Uint8Array(S * S * 4);
+  const waves = [[3, 1, 0.5, 0.3], [1, 4, 0.35, 1.7], [5, -2, 0.25, 2.9], [-2, 7, 0.15, 4.1], [9, 3, 0.1, 5.3], [4, 11, 0.07, 0.9], [-7, 5, 0.08, 3.3]];
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      let dx = 0, dy = 0;
+      for (const [kx, ky, a, ph] of waves) {
+        const c = Math.cos(Math.PI * 2 * ((kx * x + ky * y) / S) + ph) * a;
+        dx += c * kx;
+        dy += c * ky;
+      }
+      const n = new THREE.Vector3(-dx * 0.09, -dy * 0.09, 1).normalize();
+      const i = (y * S + x) * 4;
+      data[i] = (n.x * 0.5 + 0.5) * 255;
+      data[i + 1] = (n.y * 0.5 + 0.5) * 255;
+      data[i + 2] = (n.z * 0.5 + 0.5) * 255;
+      data[i + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1400, 1400);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+
+function addRoofUnits(B, b, r) {
+  const ring = b.p;
+  let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+  for (let i = 0; i < ring.length; i += 2) {
+    minx = Math.min(minx, ring[i]); maxx = Math.max(maxx, ring[i]);
+    minz = Math.min(minz, ring[i + 1]); maxz = Math.max(maxz, ring[i + 1]);
+  }
+  const area = Math.abs(signedArea(ringPoints(ring)));
+  const count = Math.min(6, Math.floor(area / 500));
+  for (let n = 0, tries = 0; n < count && tries < 30; tries++) {
+    const w = 2 + r() * 4, d = 1.6 + r() * 3, h = 1 + r() * 1.8, a = r() * Math.PI;
+    const cx = minx + r() * (maxx - minx), cz = minz + r() * (maxz - minz);
+    const c = Math.cos(a), s = Math.sin(a);
+    const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, z]) => [cx + x * c - z * s, cz + x * s + z * c]);
+    if (!pts.every(([x, z]) => pointInRing(ring, x, z)) || (b.h || []).some((hole) => pts.some(([x, z]) => pointInRing(hole, x, z)))) continue;
+    const col = UNIT_COLORS[Math.floor(r() * UNIT_COLORS.length)];
+    const y0 = b.H, y1 = b.H + h;
+    for (let i = 0; i < 4; i++) {
+      const p = pts[i], q = pts[(i + 1) % 4], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
+      const nrm = [dz / len, 0, -dx / len];
+      B.tri([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], nrm, col);
+      B.tri([p[0], y0, p[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], nrm, col);
+    }
+    B.tri([pts[0][0], y1, pts[0][1]], [pts[1][0], y1, pts[1][1]], [pts[2][0], y1, pts[2][1]], UP, col);
+    B.tri([pts[0][0], y1, pts[0][1]], [pts[2][0], y1, pts[2][1]], [pts[3][0], y1, pts[3][1]], UP, col);
+    n++;
+  }
+}
+
 export function buildWorld(data, renderer) {
   const group = new THREE.Group();
   const aniso = renderer.capabilities.getMaxAnisotropy();
 
   const ocean = new THREE.Mesh(
     new THREE.PlaneGeometry(40000, 40000),
-    new THREE.MeshStandardMaterial({ color: '#3f6e8a', roughness: 0.22, metalness: 0.2 }),
+    new THREE.MeshStandardMaterial({ color: '#4a7f98', roughness: 0.28, metalness: 0, normalMap: waveNormals(), normalScale: new THREE.Vector2(0.6, 0.6) }),
   );
+  const waves = ocean.material.normalMap;
   ocean.rotation.x = -Math.PI / 2;
   ocean.position.y = WATER_LEVEL;
   ocean.receiveShadow = true;
@@ -613,6 +678,7 @@ export function buildWorld(data, renderer) {
         plain: m > 0.5 || kind === 'roof' || kind === 'bridge' || b.H < 3,
         crenel: style === 'gothic',
       });
+      if (b.H > 6 && !b.st && (style === 'standard' || style === 'modern' || style === 'glass')) addRoofUnits(R, b, r);
     }
     if (b.n) {
       const [x, z] = centroid(b.p);
@@ -644,6 +710,8 @@ export function buildWorld(data, renderer) {
 
   addTrees(group, data.trees);
   const grass = addGrass(data, group);
+  const lamps = addLamps(data, group, paintMaterial);
+  const crowd = addCrowd(data, group, paintMaterial, GROUND - 0.08);
   poiMeshes(group, data.pois.filter((p) => !LANDMARK_POIS.has(p.t) && !LANDMARK_POIS.has(p.n)));
 
   const namedAreas = data.areas
@@ -663,13 +731,16 @@ export function buildWorld(data, renderer) {
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
-    update(dt, time, hour, focus) {
+    update(dt, time, hour, focus, weather) {
       landmarks.update(dt, time, hour);
+      crowd.update(dt, focus, weather);
       grass.update(focus);
+      waves.offset.set(time * 0.012, time * 0.007);
     },
     setWindowGlow(v) {
       for (const m of wallMats) m.emissiveIntensity = v;
       landmarks.setGlow(v);
+      lamps.setGlow(v);
     },
   };
 }

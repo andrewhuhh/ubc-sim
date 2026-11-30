@@ -97,6 +97,100 @@ const SKY_FRAG = [
   '}',
 ].join('\n');
 
+const RIDGE_VERT = [
+  'attribute float aT;',
+  'attribute float aLayer;',
+  'attribute float aElev;',
+  'varying float vT;',
+  'varying float vLayer;',
+  'varying float vElev;',
+  'void main() {',
+  '  vT = aT; vLayer = aLayer; vElev = aElev;',
+  '  gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );',
+  '}',
+].join('\n');
+
+const RIDGE_FRAG = [
+  'uniform vec3 uHorizon; uniform float uDay; uniform float uHaze;',
+  'varying float vT; varying float vLayer; varying float vElev;',
+  'void main() {',
+  '  vec3 ridge = mix( vec3( 0.2, 0.25, 0.31 ), vec3( 0.11, 0.15, 0.19 ), vLayer ) * mix( 0.1, 1.0, uDay );',
+  '  float snow = smoothstep( 3.6, 5.2, vElev ) * smoothstep( 0.55, 0.9, vT ) * ( 1.0 - vLayer * 0.4 );',
+  '  ridge = mix( ridge, vec3( 0.62, 0.66, 0.72 ) * mix( 0.1, 1.0, uDay ), snow * 0.8 );',
+  '  float k = mix( 0.55, 0.9, vLayer ) * mix( 0.5, 1.0, vT ) * ( 1.0 - uHaze );',
+  '  gl_FragColor = vec4( mix( uHorizon, ridge, k ), 1.0 );',
+  '  #include <colorspace_fragment>',
+  '}',
+].join('\n');
+
+function ridgeNoise(x, seed) {
+  const h = (i) => {
+    const s = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  let v = 0, a = 1, f = 1, norm = 0;
+  for (let o = 0; o < 5; o++) {
+    const p = x * f, i = Math.floor(p), t = p - i, u = t * t * (3 - 2 * t);
+    v += a * (h(i) * (1 - u) + h(i + 1) * u);
+    norm += a;
+    a *= 0.5;
+    f *= 2.1;
+  }
+  return v / norm;
+}
+
+const bump = (x, a, b, edge) => Math.min(Math.max((x - a) / edge, 0), 1) * Math.min(Math.max((b - x) / edge, 0), 1);
+
+function elevation(theta, layer) {
+  if (layer === 0) {
+    const island = bump(theta, -88, -38, 8) * (0.7 + ridgeNoise(theta * 0.08, 3) * 0.7);
+    const howe = bump(theta, -42, 4, 6) * (2.6 + ridgeNoise(theta * 0.12, 5) * 2.6);
+    const back = bump(theta, -4, 66, 8) * (4.2 + ridgeNoise(theta * 0.1, 7) * 2.4);
+    const east = bump(theta, 60, 120, 14) * (0.9 + ridgeNoise(theta * 0.1, 9) * 1.1);
+    return Math.max(island, howe, back, east);
+  }
+  const shore = bump(theta, -10, 58, 6) * (2.4 + ridgeNoise(theta * 0.16, 11) * 2.2 + Math.exp(-((theta - 22) ** 2) / 60) * 0.8);
+  let city = 0;
+  if (theta > 62 && theta < 79) {
+    const i = Math.floor(theta * 2.6);
+    const s = Math.sin(i * 91.7) * 43758.5453;
+    city = (0.18 + (s - Math.floor(s)) * 0.75) * bump(theta, 62, 79, 3);
+  }
+  const hills = bump(theta, 55, 125, 10) * (0.25 + ridgeNoise(theta * 0.2, 13) * 0.35);
+  return Math.max(shore, city, hills);
+}
+
+function ridgeGeometry() {
+  const R = [5600, 5000];
+  const N = 1440;
+  const pos = [], t = [], layer = [], elev = [], index = [];
+  for (let l = 0; l < 2; l++) {
+    const base = pos.length / 3;
+    for (let i = 0; i <= N; i++) {
+      const theta = -180 + (i / N) * 360;
+      const e = elevation(theta, l);
+      const a = (theta * Math.PI) / 180;
+      const x = Math.sin(a) * R[l], z = -Math.cos(a) * R[l];
+      const top = Math.tan((Math.max(e, 0) * Math.PI) / 180) * R[l] - 2;
+      pos.push(x, -80, z, x, top, z);
+      t.push(0, 1);
+      layer.push(l, l);
+      elev.push(e, e);
+      if (i < N) {
+        const k = base + i * 2;
+        index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aT', new THREE.Float32BufferAttribute(t, 1));
+  g.setAttribute('aLayer', new THREE.Float32BufferAttribute(layer, 1));
+  g.setAttribute('aElev', new THREE.Float32BufferAttribute(elev, 1));
+  g.setIndex(index);
+  return g;
+}
+
 export class Sky {
   constructor(scene) {
     this.scene = scene;
@@ -120,6 +214,14 @@ export class Sky {
     this.dome.renderOrder = -10;
     this.dome.frustumCulled = false;
     scene.add(this.dome);
+
+    this.ridgeUniforms = { uHorizon: { value: new THREE.Color() }, uDay: { value: 1 }, uHaze: { value: 0 } };
+    this.ridges = new THREE.Mesh(ridgeGeometry(), new THREE.ShaderMaterial({
+      uniforms: this.ridgeUniforms, vertexShader: RIDGE_VERT, fragmentShader: RIDGE_FRAG, side: THREE.DoubleSide, fog: false,
+    }));
+    this.ridges.frustumCulled = false;
+    this.ridges.renderOrder = -8;
+    scene.add(this.ridges);
 
 
     this.light = new THREE.DirectionalLight('#ffffff', 2);
@@ -210,6 +312,10 @@ export class Sky {
     renderer.toneMappingExposure = 0.9 + (1 - day) * 0.4;
 
     this.dome.position.copy(camera.position);
+    this.ridges.position.set(camera.position.x, 0, camera.position.z);
+    this.ridgeUniforms.uHorizon.value.copy(U.horizon.value);
+    this.ridgeUniforms.uDay.value = day;
+    this.ridgeUniforms.uHaze.value = kind === 'fog' ? 1 : over * 0.9;
     U.starVis.value = (1 - day) * (1 - over);
 
     this.updatePrecip(dt, camera, kind);

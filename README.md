@@ -20,6 +20,9 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - Hand-built landmarks: the Ladner Clock Tower (its clock shows the in-game time), the Gothic core of Irving K. Barber, Koerner Library's stepped glass terraces and skylight, the Museum of Anthropology's concrete frames, the Chan Centre's zinc cylinder, the Iona tower, Martha Piper Fountain's jets, the Rose Garden beds and pergola, and waving flags, cairns, monuments and the Reconciliation Pole.
 - A light painted look: brush-broken toon shading, a soft glow and a moody colour grade with grain and vignette, and trees that dither out of the way of the camera. It can be turned off in Settings.
 - A procedural sky with drifting, sun-lit clouds whose cover follows the weather, shader stars, and cloud shadows that roll across campus.
+- The North Shore mountains, Howe Sound and a downtown skyline on the horizon, and an ocean with moving waves and sun glints.
+- Students walking the paths, who put up umbrellas when it rains, and street lamps that light warm pools at night.
+- Rooftop units on larger flat roofs.
 - Swaying grass tufts near the player on every lawn, patchy lawn colour, and six randomized tree models (round and tall deciduous, layered and narrow conifers) with per-tree size, lean and colour, including some autumn foliage.
 - Roads, paths, fields, gardens, beaches, ponds and the coastline, plus roughly 17,000 trees (OSM trees, with Pacific Spirit forest and parks filled in).
 - Walk, sprint, jump and climb buildings; ride or summon a bike; swim if you go over the cliff at Wreck Beach.
