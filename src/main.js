@@ -3,13 +3,15 @@ import { buildWorld, centroid, GROUND, WATER_LEVEL } from './world.js';
 import { Physics, pointInRing } from './physics.js';
 import { Avatar, makeBike, DEFAULT_LOOK, SWATCHES } from './avatar.js';
 import { Sky, fetchWeather, WEATHER_LABELS } from './sky.js';
-import { drawMap, LandMask, Minimap, FullMap } from './map.js';
+import { drawMap, Minimap, FullMap } from './map.js';
+import { loadTerrain, heightAt } from './terrain.js';
 import { PAINT, PaintPost } from './paint.js';
 import { Soundscape } from './audio.js';
 import { CLOCK } from './landmarks.js';
-import { Paintball } from './paintball.js';
+import { Paintball, ADS_ZOOM } from './paintball.js';
 import { Multiplayer } from './multiplayer.js';
 import { Interiors } from './interiors.js';
+import { randomName } from './names.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -26,7 +28,8 @@ const store = {
   },
 };
 
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, ...store.get('settings', {}) };
+settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 const sound = new Soundscape();
 sound.enabled = settings.sound;
 addEventListener('keydown', () => sound.start());
@@ -49,17 +52,18 @@ const resizePost = () => {
 resizePost();
 PAINT.uBrush.value = settings.paint ? 1 : 0;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 7000);
+const BASE_FOV = 65;
+const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 7000);
 
 setStatus('Loading campus…');
-const data = await (await fetch('data/campus.json')).json();
+const [data] = await Promise.all([fetch('data/campus.json').then((r) => r.json()), loadTerrain()]);
 setStatus('Building campus…');
 await new Promise((r) => setTimeout(r, 30));
 
 const world = buildWorld(data, renderer);
 scene.add(world.group);
-const land = new LandMask(data);
 const physics = new Physics(data);
+if (world.fountain) physics.extra.push(world.fountain);
 const interiors = new Interiors(data, world, physics, scene);
 const sky = new Sky(scene);
 const mapImage = drawMap(data, 0.7);
@@ -89,40 +93,96 @@ const HOP = [
   ['Yosef Wosk Reflecting Pool', 'MOA Reflecting Pool'],
 ].map(([key, label]) => ({ ...findPlace(key), label })).filter((c) => c.x != null);
 
-const spawnAt = findPlace('Martha Piper Fountain') || { x: 0, z: 0 };
+const SPAWNS = [
+  ['Martha Piper Fountain', 'Martha Piper Fountain'],
+  ['Ladner Clock Tower', 'Main Mall'],
+  ['Nest Outdoor Basketball Court', 'the Nest'],
+  ['Walter C. Koerner Library', 'Koerner Library'],
+  ['Rose Garden', 'the Rose Garden'],
+  ['Museum of Anthropology', 'MOA'],
+  ['Brock Commons - Tallwood House', 'Brock Commons'],
+  ['War Memorial Gym', 'War Memorial Gym'],
+].map(([key, label]) => ({ ...findPlace(key), label })).filter((s) => s.x != null);
+
+const wetAreas = data.areas.filter((a) => a.t === 'water' || a.t === 'pool').map((a) => {
+  let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+  for (let i = 0; i < a.p.length; i += 2) {
+    minx = Math.min(minx, a.p[i]); maxx = Math.max(maxx, a.p[i]);
+    minz = Math.min(minz, a.p[i + 1]); maxz = Math.max(maxz, a.p[i + 1]);
+  }
+  return { rings: [a.p, ...(a.h || [])], minx, minz, maxx, maxz };
+});
+const probe = new THREE.Vector3();
+function openGround(x, z, r = 1) {
+  if (heightAt(x, z) < WATER_LEVEL + 0.3 || physics.buildingAt(x, z)) return false;
+  if (wetAreas.some((a) => x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && a.rings.reduce((ins, ring) => (pointInRing(ring, x, z) ? !ins : ins), false))) return false;
+  probe.set(x, heightAt(x, z) + GROUND, z);
+  physics.resolve(probe, r, 1.7);
+  return Math.abs(probe.x - x) + Math.abs(probe.z - z) < 1e-4;
+}
+
+function pickSpawn() {
+  const s = SPAWNS[Math.floor(Math.random() * SPAWNS.length)] || { x: 0, z: 0, label: 'campus' };
+  const reach = s.size ? Math.sqrt(s.size) * 0.5 : 4;
+  const eye = new THREE.Vector3(), aim = new THREE.Vector3(s.x, heightAt(s.x, s.z) + GROUND + 3, s.z);
+  for (let i = 0; i < 60; i++) {
+    const a = Math.random() * Math.PI * 2, r = reach + 8 + Math.random() * 18;
+    const x = s.x + Math.sin(a) * r, z = s.z + Math.cos(a) * r;
+    if (!openGround(x, z, 1.2)) continue;
+    eye.set(x, heightAt(x, z) + GROUND + 1.6, z);
+    if ((1 - physics.segmentBlocked(eye, aim)) * r > reach + 2) continue;
+    return { x, z, heading: Math.atan2(s.x - x, s.z - z), label: s.label };
+  }
+  return { x: s.x, z: s.z + reach + 8, heading: Math.PI, label: s.label };
+}
+
+const SWIM_Y = WATER_LEVEL - 1.1;
+const spawnAt = pickSpawn();
 const P = {
-  pos: new THREE.Vector3(spawnAt.x, GROUND, spawnAt.z + 14),
+  pos: new THREE.Vector3(spawnAt.x, heightAt(spawnAt.x, spawnAt.z) + GROUND, spawnAt.z),
   vel: new THREE.Vector3(),
-  heading: Math.PI,
+  heading: spawnAt.heading,
   grounded: true,
   riding: false,
   climbing: false,
   swimming: false,
 };
-const cam = { yaw: 0, pitch: 0.28, view: 0, shoulder: 1, fp: false, lastMouse: 0 };
+const cam = { yaw: spawnAt.heading + Math.PI, pitch: 0.28, view: 0, shoulder: 1, fpBlend: 0, fpView: false, ads: 0, lastMouse: 0 };
 const VIEWS = [
   { name: 'Close', dist: 4.2, side: 0.55 },
   { name: 'Wide', dist: 8.5, side: 0.2 },
   { name: 'Drone', dist: 32, side: 0, minPitch: 0.75 },
+  { name: 'First person', fp: true },
 ];
 
-const avatar = new Avatar(store.get('look', DEFAULT_LOOK));
+const savedLook = store.get('look', null);
+const avatar = new Avatar({ ...savedLook, name: savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName() });
+if (avatar.look.name !== savedLook?.name) store.set('look', avatar.look);
 scene.add(avatar.root);
 const bikeMesh = makeBike();
 scene.add(bikeMesh);
-const bike = { pos: new THREE.Vector3(spawnAt.x + 2.2, GROUND, spawnAt.z + 13), heading: Math.PI, speed: 0, lean: 0 };
+bikeMesh.rotation.order = 'YXZ';
+const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(right(spawnAt.heading), 1.6), heading: spawnAt.heading, speed: 0, lean: 0 };
+bike.pos.y = heightAt(bike.pos.x, bike.pos.z) + GROUND;
+physics.resolve(bike.pos, 0.6, 1.2);
 const paintball = new Paintball({
-  scene, camera, canvas, cam, player: P, physics, land, trees: data.trees, crowd: world.crowd, sound, toast,
+  scene, camera, canvas, cam, player: P, avatar, physics, trees: data.trees, roads: data.roads, areas: data.areas, open: openGround, crowd: world.crowd, sound, toast,
   look: () => avatar.look,
   state: () => state,
   resume: () => setState('play'),
-  respawn: () => teleport(spawnAt.x + (Math.random() - 0.5) * 16, spawnAt.z + 14 + (Math.random() - 0.5) * 16, true),
+  respawn: () => {
+    const s = pickSpawn();
+    teleport(s.x, s.z, true);
+    P.heading = s.heading;
+    cam.yaw = s.heading + Math.PI;
+    return s.label;
+  },
 });
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 const beacons = HOP.map((c) => {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 90, 20, 1, true), beaconMat);
-  m.position.set(c.x, 45, c.z);
+  m.position.set(c.x, heightAt(c.x, c.z) + 45, c.z);
   m.visible = false;
   scene.add(m);
   return m;
@@ -163,7 +223,7 @@ function chime(notes) {
   } catch {}
 }
 
-const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, toast });
+const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play') lockPointer(); } });
 const net = mp.net;
 paintball.attachNet(net);
 
@@ -188,7 +248,7 @@ function lockPointer() {
 }
 
 document.addEventListener('pointerlockchange', () => {
-  if (!document.pointerLockElement && state === 'play') setState('menu');
+  if (!document.pointerLockElement && state === 'play' && !mp.chat.releasedPointer()) setState('menu');
 });
 
 canvas.addEventListener('click', () => {
@@ -208,13 +268,14 @@ addEventListener('mousemove', (e) => {
     dragLook = { x: e.clientX, y: e.clientY };
   } else return;
   cam.yaw -= dx * 0.0024;
-  cam.pitch = Math.max(paintball.active ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
+  cam.pitch = Math.max(paintball.active || VIEWS[cam.view].fp ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
   cam.lastMouse = performance.now();
 });
 
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 addEventListener('keydown', (e) => {
+  if (e.code === 'F5' && state !== 'intro') e.preventDefault();
   if (isTyping(e)) {
     if (e.code === 'Escape') e.target.blur();
     return;
@@ -226,6 +287,11 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (state !== 'play') return;
+  if (['KeyT', 'Enter', 'NumpadEnter'].includes(e.code) && !e.repeat && mp.openChat()) {
+    e.preventDefault();
+    keys.clear();
+    return;
+  }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys.add(e.code);
   if (e.repeat) return;
@@ -233,13 +299,12 @@ addEventListener('keydown', (e) => {
     case 'Space': jumpPressed = true; break;
     case 'KeyE': if (P.riding || Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 || !interiors.act(P, cam, toast)) toggleBike(); break;
     case 'KeyB': callBike(); break;
-    case 'KeyF':
+    case 'F5':
       cam.view = (cam.view + 1) % VIEWS.length;
-      cam.fp = false;
+      if (!VIEWS[cam.view].fp && !paintball.active) cam.pitch = Math.max(-0.45, cam.pitch);
       toast('View: ' + VIEWS[cam.view].name, 1200);
       break;
     case 'KeyQ': cam.shoulder *= -1; break;
-    case 'KeyV': cam.fp = !cam.fp; break;
     case 'KeyM': openMap(); break;
     case 'KeyY':
       minimap.northUp = !minimap.northUp;
@@ -291,18 +356,18 @@ function callBike() {
   if (P.swimming) return toast('Bikes do not swim');
   bike.pos.copy(P.pos).addScaledVector(right(P.heading), 1.4);
   physics.resolve(bike.pos, 0.6, 1.2);
-  bike.pos.y = physics.groundAt(bike.pos.x, bike.pos.z, P.pos.y + 0.5, GROUND);
+  bike.pos.y = physics.groundAt(bike.pos.x, bike.pos.z, P.pos.y + 0.5, heightAt(bike.pos.x, bike.pos.z) + GROUND);
   bike.heading = P.heading;
   toast('Your bike is here. Press E to ride.');
 }
 
 function teleport(x, z, outside) {
-  const pos = new THREE.Vector3(x, GROUND, z);
+  const pos = new THREE.Vector3(x, heightAt(x, z) + GROUND, z);
   if (outside) {
     for (let i = 0; i < 4; i++) physics.resolve(pos, 2.5, 1.7);
   }
-  const onLand = land.test(pos.x, pos.z);
-  pos.y = physics.groundAt(pos.x, pos.z, outside ? GROUND : 1e4, onLand ? GROUND : WATER_LEVEL - 1.2);
+  const floor = Math.max(heightAt(pos.x, pos.z) + GROUND, SWIM_Y);
+  pos.y = physics.groundAt(pos.x, pos.z, outside ? floor : 1e4, floor);
   P.pos.copy(pos);
   P.vel.set(0, 0, 0);
   if (P.riding) bike.speed = 0;
@@ -332,7 +397,7 @@ function checkHop() {
   if (!run.active) return;
   HOP.forEach((c, i) => {
     if (run.done.has(i)) return;
-    if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 9 && P.pos.y < GROUND + 15) {
+    if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 9 && P.pos.y < heightAt(c.x, c.z) + GROUND + 15) {
       run.done.add(i);
       chime([659, 784, 988]);
       toast(c.label + ' · ' + run.done.size + '/' + HOP.length, 1800);
@@ -389,12 +454,16 @@ function step(dt) {
   const sprint = playing && (k.has('ShiftLeft') || k.has('ShiftRight'));
   const jumpHeld = playing && k.has('Space');
   const prevX = P.pos.x, prevZ = P.pos.z;
+  const onTerrain = P.grounded && !interiors.inside && Math.abs(P.pos.y - heightAt(P.pos.x, P.pos.z) - GROUND) < 0.3;
 
   if (P.riding) {
-    const max = (sprint ? 21 : 13) * (fun ? 1.7 : 1);
+    const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
+    const grade = onTerrain ? (heightAt(P.pos.x + fx, P.pos.z + fz) - heightAt(P.pos.x - fx, P.pos.z - fz)) / 2 : 0;
+    const max = (sprint ? 21 : 13) * (fun ? 1.7 : 1) * THREE.MathUtils.clamp(1 - grade * 2.5, 0.3, 1.5);
     if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 9 * dt);
     else if (fwdIn < 0) bike.speed = Math.max(-3, bike.speed - 14 * dt);
     else bike.speed *= Math.exp(-0.7 * dt);
+    bike.speed -= 7.8 * (grade / Math.hypot(1, grade)) * dt;
     if (bike.speed > max) bike.speed = Math.max(max, bike.speed - 6 * dt);
     const turn = 1.9 * Math.min(1, 0.35 + Math.abs(bike.speed) / 6) * (bike.speed < -0.1 ? -1 : 1);
     P.heading -= sideIn * turn * dt;
@@ -406,11 +475,14 @@ function step(dt) {
     let wx = -sy * fwdIn + cy * sideIn, wz = -cy * fwdIn - sy * sideIn;
     const len = Math.hypot(wx, wz);
     if (len > 0) { wx /= len; wz /= len; }
-    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : sprint ? (fun ? 26 : 8.5) : fun ? 7 : 4.3;
+    const grade = onTerrain && len > 0 ? (heightAt(P.pos.x + wx, P.pos.z + wz) - heightAt(P.pos.x - wx, P.pos.z - wz)) / 2 : 0;
+    const slope = grade > 1.2 ? 0 : grade > 0 ? 1 / (1 + grade * 1.6) : 1 + Math.min(0.15, -grade * 0.4);
+    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (sprint ? (fun ? 26 : 8.5) : fun ? 7 : 4.3) * slope;
     const a = P.grounded || P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : 1 - Math.exp(-2.5 * dt);
     P.vel.x += (wx * speed - P.vel.x) * a;
     P.vel.z += (wz * speed - P.vel.z) * a;
-    if (len > 0) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
+    if (paintball.active) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
+    else if (len > 0) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
   }
 
   if (jumpPressed && P.grounded && !P.swimming) {
@@ -431,16 +503,16 @@ function step(dt) {
   P.climbing = !P.riding && !P.swimming && !!hit && jumpHeld && (fwdIn !== 0 || sideIn !== 0);
   if (hit && P.riding) bike.speed *= 0.5;
 
-  const onLand = land.test(P.pos.x, P.pos.z);
-  const ground = physics.groundAt(P.pos.x, P.pos.z, P.pos.y, onLand ? GROUND : -100);
-  if (P.riding && ground < -50) {
+  let ground = physics.groundAt(P.pos.x, P.pos.z, P.pos.y, heightAt(P.pos.x, P.pos.z) + GROUND);
+  if (P.riding && ground < WATER_LEVEL - 0.35) {
     P.pos.x = prevX;
     P.pos.z = prevZ;
     bike.speed = 0;
     toast('That is the Pacific. Your bike stays dry.', 1500);
+    ground = physics.groundAt(P.pos.x, P.pos.z, P.pos.y, heightAt(P.pos.x, P.pos.z) + GROUND);
   }
   const wasGrounded = P.grounded;
-  if (ground > -50) {
+  if (ground > SWIM_Y) {
     P.swimming = false;
     if (P.pos.y <= ground || (wasGrounded && P.vel.y <= 0 && P.pos.y - ground < 0.6)) {
       P.pos.y = ground;
@@ -450,10 +522,9 @@ function step(dt) {
       P.grounded = false;
     }
   } else {
-    const swimY = WATER_LEVEL - 1.1;
     P.grounded = false;
-    if (P.pos.y <= swimY) {
-      P.pos.y = swimY;
+    if (P.pos.y <= SWIM_Y) {
+      P.pos.y = SWIM_Y;
       P.vel.y = Math.max(0, P.vel.y);
       if (!P.swimming) toast('Splash. Welcome to the Salish Sea.', 1800);
       P.swimming = true;
@@ -474,30 +545,45 @@ function step(dt) {
     avatar.root.position.copy(P.pos);
     avatar.root.rotation.set(0, P.heading, 0);
     bike.lean *= 0.9;
-    bike.pos.y = Math.max(bike.pos.y - 9 * dt, physics.groundAt(bike.pos.x, bike.pos.z, bike.pos.y, land.test(bike.pos.x, bike.pos.z) ? GROUND : WATER_LEVEL - 0.3));
+    bike.pos.y = Math.max(bike.pos.y - 9 * dt, physics.groundAt(bike.pos.x, bike.pos.z, bike.pos.y, Math.max(heightAt(bike.pos.x, bike.pos.z) + GROUND, WATER_LEVEL - 0.3)));
   }
+  const bx = Math.sin(bike.heading), bz = Math.cos(bike.heading);
+  const onSlope = bike.pos.y - heightAt(bike.pos.x, bike.pos.z) - GROUND < 0.3;
+  const pitch = onSlope ? -Math.atan((heightAt(bike.pos.x + bx, bike.pos.z + bz) - heightAt(bike.pos.x - bx, bike.pos.z - bz)) / 2) : 0;
   bikeMesh.position.copy(bike.pos);
-  bikeMesh.rotation.set(0, bike.heading, P.riding ? bike.lean : 0.12);
+  bikeMesh.rotation.set(pitch, bike.heading, P.riding ? bike.lean : 0.12);
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
-const tmp = new THREE.Vector3();
+const fpPos = new THREE.Vector3(), fpDir = new THREE.Vector3(), tpDir = new THREE.Vector3();
 function updateCamera(dt) {
   const v = VIEWS[cam.view];
   if (P.riding && performance.now() - cam.lastMouse > 900 && Math.abs(bike.speed) > 1) {
     cam.yaw = lerpAngle(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
   }
   const headY = P.pos.y + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55);
-  const fp = (cam.fp || paintball.active) && state !== 'character';
-  avatar.setVisible(!fp);
-  if (fp) {
-    const q = -cam.pitch;
-    camera.position.set(P.pos.x, headY + 0.12, P.pos.z);
-    tmp.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
-    camera.lookAt(tmp.add(camera.position));
+  const fpWant = state !== 'character' && (v.fp || paintball.aiming) ? 1 : 0;
+  cam.fpBlend += (fpWant - cam.fpBlend) * (1 - Math.exp(-(fpWant ? 30 : 7) * dt));
+  if (Math.abs(fpWant - cam.fpBlend) < 0.002) cam.fpBlend = fpWant;
+  const blend = cam.fpBlend * cam.fpBlend * (3 - 2 * cam.fpBlend);
+  cam.fpView = blend > 0.7;
+  avatar.setVisible(!cam.fpView);
+  cam.ads += ((paintball.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
+  const fpFov = settings.fov + (THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(settings.fov) / 2) * ADS_ZOOM)) - settings.fov) * cam.ads;
+  const fov = BASE_FOV + (fpFov - BASE_FOV) * blend;
+  if (Math.abs(camera.fov - fov) > 0.001) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  const q = -cam.pitch;
+  fpPos.set(P.pos.x, headY + 0.12, P.pos.z);
+  fpDir.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
+  if (blend >= 1) {
+    camera.position.copy(fpPos);
+    camera.lookAt(fpDir.add(fpPos));
     return;
   }
-  let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? -0.45), dist = v.dist, side = v.side * cam.shoulder;
+  let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? VIEWS[0].dist, side = (v.side ?? VIEWS[0].side) * cam.shoulder;
   if (interiors.inside) dist = Math.min(dist, 3.2);
   if (state === 'character') {
     yaw = P.heading + 0.35;
@@ -510,9 +596,10 @@ function updateCamera(dt) {
   const desired = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
   const t = physics.segmentBlocked(target, desired);
   if (t < 1) desired.lerpVectors(target, desired, Math.max(0.08, t - 0.04));
-  desired.y = Math.max(desired.y, (land.test(desired.x, desired.z) ? GROUND : WATER_LEVEL) + 0.35);
-  camera.position.copy(desired);
-  camera.lookAt(target);
+  desired.y = Math.max(desired.y, Math.max(heightAt(desired.x, desired.z), WATER_LEVEL) + 0.35);
+  tpDir.subVectors(target, desired).normalize().lerp(fpDir, blend);
+  camera.position.lerpVectors(desired, fpPos, blend);
+  camera.lookAt(tpDir.add(camera.position));
 }
 
 const labelEls = Array.from({ length: 14 }, () => {
@@ -536,7 +623,7 @@ function updateLabels(now) {
     near.sort((a, b) => a.d - b.d);
     const pois = data.pois
       .filter((p) => p.n)
-      .map((p) => ({ name: p.n, x: p.x, y: GROUND + 4, z: p.z, d: Math.hypot(p.x - P.pos.x, p.z - P.pos.z), kind: 'poi' }))
+      .map((p) => ({ name: p.n, x: p.x, y: heightAt(p.x, p.z) + GROUND + 4, z: p.z, d: Math.hypot(p.x - P.pos.x, p.z - P.pos.z), kind: 'poi' }))
       .filter((p) => p.d < 55)
       .sort((a, b) => a.d - b.d)
       .slice(0, 4);
@@ -681,6 +768,7 @@ function setOption(key, value) {
   if (key === 'sound') sound.setEnabled(value);
   if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   if (key === 'multiplayer') mp.setEnabled(value);
+  if (key === 'chat') mp.setChat(value);
   syncMenu();
   updateClock();
 }
@@ -694,6 +782,9 @@ function syncMenu() {
   $('opt-sound').checked = settings.sound;
   $('opt-fps').checked = settings.fps;
   $('opt-multiplayer').checked = settings.multiplayer;
+  $('opt-fov').value = settings.fov;
+  $('opt-fov-val').textContent = settings.fov + '°';
+  $('opt-chat').checked = settings.chat;
 }
 $('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
 $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
@@ -703,7 +794,10 @@ $('opt-paint').addEventListener('change', (e) => setOption('paint', e.target.che
 $('opt-sound').addEventListener('change', (e) => setOption('sound', e.target.checked));
 $('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked));
 $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', e.target.checked));
-$('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || 'Thunderbird' }));
+$('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.value)));
+$('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
+$('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
+$('opt-reroll').addEventListener('click', () => updateLook({ name: randomName() }));
 $('btn-resume').addEventListener('click', () => setState('play'));
 $('btn-map').addEventListener('click', openMap);
 $('btn-character').addEventListener('click', () => { setState('character'); syncCharacter(); });
@@ -733,7 +827,7 @@ document.querySelectorAll('#character [data-key]').forEach((group) => {
     if (b) updateLook({ [group.dataset.key]: b.dataset.v });
   });
 });
-$('char-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || 'Thunderbird' }));
+$('char-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
 $('char-reset').addEventListener('click', () => updateLook({ ...DEFAULT_LOOK }));
 $('char-done').addEventListener('click', () => setState('play'));
 
@@ -765,9 +859,10 @@ function frame(now) {
   PAINT.uCloud.value = lit.cover;
   const speed = Math.hypot(P.vel.x, P.vel.z);
   sound.update(dt, {
-    weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y,
+    weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y - heightAt(P.pos.x, P.pos.z),
     walking: state === 'play' && P.grounded && !P.riding && !P.swimming && speed > 0.6, speed,
     soft: !physics.buildingAt(P.pos.x, P.pos.z), clockDist: Math.hypot(P.pos.x - CLOCK[0], P.pos.z - CLOCK[1]),
+    fountainDist: Math.hypot(P.pos.x - spawnAt.x, P.pos.z - spawnAt.z),
   });
   const wetTarget = weatherKind() === 'rain' ? 1 : weatherKind() === 'snow' ? 0.4 : 0;
   PAINT.uWet.value = wetReady ? PAINT.uWet.value + (wetTarget - PAINT.uWet.value) * Math.min(1, dt * 0.25) : wetTarget;
@@ -802,6 +897,10 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
 });
+
+
+
+
 
 
 

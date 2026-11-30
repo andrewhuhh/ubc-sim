@@ -28,16 +28,18 @@ function build(look) {
   add(new THREE.SphereGeometry(0.06, 10, 8), HOPPER, (g) => g.scale(1, 0.85, 1.35).rotateZ(-0.55).translate(0.088, -0.012, -0.07));
   add(cyl(0.04, 0.04, 0.014, 10), DARK, (g) => g.rotateZ(-0.55).translate(0.115, 0.032, -0.07));
   for (const [x, y, z] of [[0.074, 0.022, -0.03], [0.104, 0.0, -0.11], [0.066, -0.026, -0.12]]) add(new THREE.SphereGeometry(0.017, 6, 4), STRIPE, (g) => g.translate(x, y, z));
-  const skin = look.skin, sleeve = look.topColor, cuff = '#' + new THREE.Color(look.topColor).multiplyScalar(0.7).getHexString();
-  add(box(0.062, 0.08, 0.08), skin, (g) => g.rotateX(-0.28).translate(0.008, -0.13, 0.03));
-  add(box(0.02, 0.022, 0.06), skin, (g) => g.rotateY(0.2).translate(-0.03, -0.09, 0.0));
-  add(box(0.018, 0.02, 0.04), skin, (g) => g.rotateX(-0.6).translate(0.0, -0.095, -0.03));
-  add(box(0.068, 0.066, 0.05), cuff, (g) => g.translate(0, 0, 0.025).rotateX(0.5).rotateY(0.15).translate(0.012, -0.165, 0.06));
-  add(box(0.074, 0.078, 0.36), sleeve, (g) => g.translate(0, 0, 0.18).rotateX(0.5).rotateY(0.15).translate(0.016, -0.19, 0.1));
-  add(box(0.068, 0.07, 0.07), skin, (g) => g.rotateX(0.15).translate(-0.01, -0.13, -0.24));
-  add(box(0.02, 0.02, 0.055), skin, (g) => g.translate(-0.03, -0.09, -0.25));
-  add(box(0.064, 0.06, 0.05), cuff, (g) => g.translate(0, 0, 0.025).rotateX(0.6).rotateY(-0.55).translate(-0.018, -0.16, -0.225));
-  add(box(0.07, 0.072, 0.4), sleeve, (g) => g.translate(0, 0, 0.2).rotateX(0.6).rotateY(-0.55).translate(-0.03, -0.185, -0.2));
+  if (look) {
+    const skin = look.skin, sleeve = look.topColor, cuff = '#' + new THREE.Color(look.topColor).multiplyScalar(0.7).getHexString();
+    add(box(0.062, 0.08, 0.08), skin, (g) => g.rotateX(-0.28).translate(0.008, -0.13, 0.03));
+    add(box(0.02, 0.022, 0.06), skin, (g) => g.rotateY(0.2).translate(-0.03, -0.09, 0.0));
+    add(box(0.018, 0.02, 0.04), skin, (g) => g.rotateX(-0.6).translate(0.0, -0.095, -0.03));
+    add(box(0.068, 0.066, 0.05), cuff, (g) => g.translate(0, 0, 0.025).rotateX(0.5).rotateY(0.15).translate(0.012, -0.165, 0.06));
+    add(box(0.074, 0.078, 0.36), sleeve, (g) => g.translate(0, 0, 0.18).rotateX(0.5).rotateY(0.15).translate(0.016, -0.19, 0.1));
+    add(box(0.068, 0.07, 0.07), skin, (g) => g.rotateX(0.15).translate(-0.01, -0.13, -0.24));
+    add(box(0.02, 0.02, 0.055), skin, (g) => g.translate(-0.03, -0.09, -0.25));
+    add(box(0.064, 0.06, 0.05), cuff, (g) => g.translate(0, 0, 0.025).rotateX(0.6).rotateY(-0.55).translate(-0.018, -0.16, -0.225));
+    add(box(0.07, 0.072, 0.4), sleeve, (g) => g.translate(0, 0, 0.2).rotateX(0.6).rotateY(-0.55).translate(-0.03, -0.185, -0.2));
+  }
   const pos = [], nor = [], col = [];
   const c = new THREE.Color();
   for (const [g0, hex] of parts) {
@@ -98,7 +100,7 @@ export class Viewmodel {
   }
 
   fire() {
-    this.kick = Math.min(1.4, this.kick + 1);
+    this.kick = Math.min(1, this.kick + 0.6);
   }
 
   muzzleWorld(out) {
@@ -118,10 +120,10 @@ export class Viewmodel {
     this.target.lerpVectors(s.sprint ? SPRINT : HIP, ADS, this.ads);
     this.target.x += Math.sin(this.phase) * 0.014 * amp + this.sway.x * (1 - this.ads * 0.7);
     this.target.y += -Math.abs(Math.cos(this.phase)) * 0.012 * amp + this.sway.y * (1 - this.ads * 0.7) - reload * 0.09;
-    this.target.z += this.kick * 0.022;
+    this.target.z += this.kick * 0.006;
     this.offset.lerp(this.target, Math.min(1, k * (s.sprint ? 0.6 : 1.6)));
     this.rot.set(
-      this.kick * 0.09 + (s.sprint ? -0.45 : 0) * (1 - this.ads) - reload * 0.35 + this.sway.y * 0.6,
+      this.kick * 0.012 + (s.sprint ? -0.45 : 0) * (1 - this.ads) - reload * 0.35 + this.sway.y * 0.6,
       (1 - this.ads) * 0.05 + this.sway.x * 0.8 + (s.sprint ? 0.5 : 0),
       Math.sin(this.phase) * 0.02 * amp + reload * 0.7 - this.sway.x * 0.5,
     );
@@ -129,5 +131,51 @@ export class Viewmodel {
     this.root.position.copy(this.offset).applyQuaternion(camera.quaternion).add(camera.position);
     this.root.quaternion.copy(camera.quaternion).multiply(this.q.setFromEuler(this.rot));
     this.root.updateMatrixWorld(true);
+  }
+}
+
+const HELD = 2.1;
+const DOWN = new THREE.Vector3(0, -1, 0);
+const GRIP = new THREE.Vector3(-0.21, -0.12, 0.3);
+const FORE = new THREE.Vector3(-0.19, -0.1, 0.54);
+
+export class HeldMarker {
+  constructor(avatar) {
+    this.avatar = avatar;
+    const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, flatShading: true }));
+    this.mesh = new THREE.Mesh(build(null), mat);
+    this.mesh.castShadow = true;
+    this.mesh.scale.setScalar(HELD);
+    this.mesh.rotation.y = Math.PI;
+    this.mesh.position.copy(GRIP).add(new THREE.Vector3(0, 0.13, 0.02).multiplyScalar(SCALE * HELD));
+    this.pivot = new THREE.Group();
+    this.pivot.position.y = 1.42;
+    this.pivot.add(this.mesh);
+    this.pivot.visible = false;
+    avatar.root.add(this.pivot);
+    this.muzzle = new THREE.Vector3(0, -0.045, -0.54).multiplyScalar(SCALE);
+    this.hold = 0;
+    this.v = new THREE.Vector3();
+    this.q = new THREE.Quaternion();
+  }
+
+  muzzleWorld(out) {
+    this.mesh.updateWorldMatrix(true, false);
+    return out.copy(this.muzzle).applyMatrix4(this.mesh.matrixWorld);
+  }
+
+  update(dt, on, show, pitch) {
+    this.hold += ((on ? 1 : 0) - this.hold) * (1 - Math.exp(-12 * dt));
+    if (!on && this.hold < 0.01) this.hold = 0;
+    this.pivot.visible = show && this.hold > 0.3;
+    this.pivot.rotation.x = Math.max(-1.1, Math.min(1.1, pitch));
+    const arms = this.avatar.arms;
+    for (let i = 0; i < arms.length; i++) {
+      const arm = arms[i];
+      arm.rotation.y = 0;
+      if (this.hold <= 0) continue;
+      this.v.copy(i === 0 ? GRIP : FORE).applyEuler(this.pivot.rotation).add(this.pivot.position).sub(arm.position).normalize();
+      arm.quaternion.slerp(this.q.setFromUnitVectors(DOWN, this.v), this.hold);
+    }
   }
 }

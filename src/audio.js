@@ -28,12 +28,21 @@ export class Soundscape {
     const len = ctx.sampleRate * 2;
     const white = ctx.createBuffer(1, len, ctx.sampleRate);
     const brown = ctx.createBuffer(1, len, ctx.sampleRate);
-    const w = white.getChannelData(0), b = brown.getChannelData(0);
+    const pink = ctx.createBuffer(1, len * 2, ctx.sampleRate);
+    const w = white.getChannelData(0), b = brown.getChannelData(0), pk = pink.getChannelData(0);
     let last = 0;
     for (let i = 0; i < len; i++) {
       w[i] = Math.random() * 2 - 1;
       last = (last + 0.02 * w[i]) / 1.02;
       b[i] = last * 3.5;
+    }
+    let p0 = 0, p1 = 0, p2 = 0;
+    for (let i = 0; i < pk.length; i++) {
+      const n = Math.random() * 2 - 1;
+      p0 = 0.99765 * p0 + n * 0.099046;
+      p1 = 0.963 * p1 + n * 0.2965164;
+      p2 = 0.57 * p2 + n * 1.0526913;
+      pk[i] = (p0 + p1 + p2 + n * 0.1848) * 0.2;
     }
     this.white = white;
     const loop = (buffer, filterType, freq, q) => {
@@ -51,8 +60,28 @@ export class Soundscape {
       return g;
     };
     this.wind = loop(brown, 'lowpass', 500, 0.7);
-    this.rain = loop(white, 'highpass', 900, 0.5);
-    this.drizzle = loop(white, 'bandpass', 3800, 0.6);
+    this.rain = ctx.createGain();
+    this.rain.gain.value = 0;
+    const rainHp = ctx.createBiquadFilter();
+    rainHp.type = 'highpass';
+    rainHp.frequency.value = 350;
+    const rainLp = ctx.createBiquadFilter();
+    rainLp.type = 'lowpass';
+    rainLp.frequency.value = 2800;
+    rainLp.Q.value = 0.5;
+    rainHp.connect(rainLp).connect(this.rain).connect(this.master);
+    for (const [pan, offset] of [[-0.75, 0], [0.75, 1.9]]) {
+      const src = ctx.createBufferSource();
+      src.buffer = pink;
+      src.loop = true;
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = pan;
+      src.connect(panner).connect(rainHp);
+      src.start(0, offset);
+    }
+    this.dropClock = 0;
+    this.splash = loop(white, 'bandpass', 1500, 0.4);
+    this.churn = loop(brown, 'lowpass', 420, 0.6);
   }
 
   setEnabled(on) {
@@ -75,6 +104,22 @@ export class Soundscape {
     g.gain.exponentialRampToValueAtTime(0.001, t + (soft ? 0.12 : 0.09));
     src.connect(f).connect(g).connect(this.master);
     src.start(t, Math.random() * 1.5, 0.15);
+  }
+
+  drop() {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.white;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 900 + Math.random() * 1400;
+    f.Q.value = 1.4;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.035 + Math.random() * 0.045, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.05 + Math.random() * 0.04);
+    src.connect(f).connect(g).connect(this.out(Math.random() * 1.6 - 0.8));
+    src.start(t, Math.random() * 1.5, 0.1);
   }
 
   bell(when, volume) {
@@ -169,6 +214,23 @@ export class Soundscape {
     o.stop(t + 0.1);
   }
 
+  pickup() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    [660, 880, 1320].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + i * 0.06);
+      g.gain.exponentialRampToValueAtTime(0.16, t + i * 0.06 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.06 + 0.22);
+      o.connect(g).connect(this.master);
+      o.start(t + i * 0.06);
+      o.stop(t + i * 0.06 + 0.25);
+    });
+  }
+
   tick() {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const ctx = this.ctx, t = ctx.currentTime;
@@ -189,8 +251,17 @@ export class Soundscape {
     const rain = s.weather === 'rain' ? 1 : 0;
     const windy = 0.03 + 0.02 * Math.sin(t * 0.13) + (s.weather === 'rain' || s.weather === 'snow' ? 0.04 : 0) + Math.min(0.08, Math.max(0, s.height - 10) * 0.002);
     this.wind.gain.setTargetAtTime(windy, t, 0.5);
-    this.rain.gain.setTargetAtTime(rain * 0.07, t, 0.8);
-    this.drizzle.gain.setTargetAtTime(rain * 0.03, t, 0.8);
+    this.rain.gain.setTargetAtTime(rain * (0.08 + 0.012 * Math.sin(t * 0.23) + 0.006 * Math.sin(t * 0.61)), t, 0.8);
+    if (rain) {
+      this.dropClock -= dt;
+      if (this.dropClock <= 0) {
+        this.dropClock = 0.06 + Math.random() * 0.3;
+        this.drop();
+      }
+    }
+    const near = s.fountainDist == null ? 0 : Math.max(0, 1 - s.fountainDist / 70) ** 2;
+    this.splash.gain.setTargetAtTime(near * (0.11 + 0.025 * Math.sin(t * 1.7) + 0.015 * Math.sin(t * 4.3)), t, 0.3);
+    this.churn.gain.setTargetAtTime(near * 0.12, t, 0.5);
     if (s.walking) {
       this.stepClock -= dt;
       if (this.stepClock <= 0) {

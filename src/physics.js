@@ -1,3 +1,5 @@
+import { heightAt, baseOf, PLINTH } from './terrain.js';
+
 export const STEP = 0.6;
 
 export function pointInRing(r, x, z) {
@@ -23,7 +25,8 @@ export class Physics {
         minx = Math.min(minx, d.p[i]); maxx = Math.max(maxx, d.p[i]);
         minz = Math.min(minz, d.p[i + 1]); maxz = Math.max(maxz, d.p[i + 1]);
       }
-      const b = { rings: [d.p, ...(d.h || [])], H: d.H, m: d.m || 0, name: d.n || null, minx, minz, maxx, maxz, s: 0 };
+      const y = baseOf(d);
+      const b = { rings: [d.p, ...(d.h || [])], H: y + d.H, m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0 };
       this.list.push(b);
       for (let ix = Math.floor(minx / this.cell); ix <= Math.floor(maxx / this.cell); ix++) {
         for (let iz = Math.floor(minz / this.cell); iz <= Math.floor(maxz / this.cell); iz++) {
@@ -142,6 +145,7 @@ export class Physics {
         if (!blocked && !bd.open && y < bd.H + 0.3 && y > bd.m - 0.3 && this.contains(bd, x, z)) blocked = true;
       });
       if (!blocked) blocked = this.extra.some((e) => e.blocked(x, y, z));
+      if (y < heightAt(x, z) + 0.2) blocked = true;
       if (blocked) return (i - 1) / steps;
     }
     return 1;

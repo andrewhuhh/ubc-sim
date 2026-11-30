@@ -1,6 +1,6 @@
 # UBC Simulator
 
-A walkable, stylised UBC Point Grey campus in the browser, in the spirit of [Stanford Simulator](https://stanfordsimulator.com/). Every building, path, field and fountain comes from OpenStreetMap, so the campus has its real layout and building names.
+A walkable, stylised UBC Point Grey campus in the browser, in the spirit of [Stanford Simulator](https://stanfordsimulator.com/). Every building, path, field and fountain comes from OpenStreetMap, so the campus has its real layout and building names, and the ground follows real lidar elevation.
 
 ## Play
 
@@ -12,14 +12,16 @@ python3 -m http.server 8000
 # open http://localhost:8000
 ```
 
-Opening `index.html` straight from disk will not work, because the game loads ES modules and `data/campus.json`.
+Opening `index.html` straight from disk will not work, because the game loads ES modules, `data/campus.json` and `data/terrain.bin`.
 
 ## What is in it
 
+- Real terrain from lidar: Point Grey is a plateau about 70 to 100 m above the sea, with the Wreck Beach and Spanish Banks bluffs dropping to the beaches, ravines on the north side and gentle slopes across campus. Buildings sit on the ground with a plinth, interiors put their ground floor level with the main entrance, roads and fields are draped over the hills, and walking and biking slow down uphill and speed up downhill.
 - About 1,270 buildings extruded from OSM footprints and heights, with lit windows at night. Facades come in a few material families based on photos of campus: grey granite Collegiate Gothic, white concrete, blue-green glass curtain walls and Brock Commons' timber panels.
 - Detailed buildings within a few hundred metres of you, built from each footprint and height: floor counts from OSM levels (or the height), window grids that follow real floor heights with recessed frames, mullions and sills drawn in the shader, glazed ground floors and entrances with canopies facing the nearest path, plinths, cornices and parapets, setback towers, rooftop plant and stair housings, and OSM roof shapes. Gothic buildings get ashlar stone, paired pointed windows, buttress piers and crenellations; glass buildings get spandrels and fins. Further away the cheaper single-prism buildings take over.
 - Houses and townhouses built from a small set of templates (gable, hip, cross-gable and front-gable roofs with eaves, porches, chimneys, corner boards, lap siding, shutters and coloured front doors), fitted to each footprint and facing the street.
-- Hand-built landmarks: the Ladner Clock Tower (its clock shows the in-game time), the Gothic core of Irving K. Barber, Koerner Library's stepped glass terraces and skylight, the Museum of Anthropology's concrete frames, the Chan Centre's zinc cylinder, the Iona tower, Martha Piper Fountain's jets, the Rose Garden beds and pergola, and waving flags, cairns, monuments and the Reconciliation Pole.
+- Hand-built landmarks: the Ladner Clock Tower (its clock shows the in-game time), the Gothic core of Irving K. Barber, Koerner Library's stepped glass terraces and skylight, the Museum of Anthropology's concrete frames, the Chan Centre's zinc cylinder, the Iona tower, the Rose Garden beds and pergola, and waving flags, cairns, monuments and the Reconciliation Pole.
+- Martha Piper Fountain, where you spawn, rebuilt from photos of the 2013 PFS Studio plaza at its OSM size (17.8 m across). It has a seat-height concrete rim with a notched weir lip, ipe slat benches, steel "THE UNIVERSITY OF BRITISH COLUMBIA" letters and an engraved "MARTHA PIPER PLAZA", plus the offset still mirror pool. A centre ring of ten tall jets stands inside a ring of 28 small ones. The jets are cheap instanced shader columns with falling droplets and mist, and the water ripples and foams where each jet lands. The "Mad Dash" runs too: in the last ten minutes of every hour the jets climb higher as classes change. You can step up onto the rim and wade in the pool. Around it are running-bond unit pavers, curved benches and banner light poles. At night the rim glows from LED strips at its base and the jets are lit from below.
 - A light illustrated look: soft watercolour-blotch toon shading, thin ink outlines that fade with distance, a soft glow and a moody colour grade with vignette, and trees that dither out of the way of the camera. It can be turned off in Settings.
 - A procedural sky with drifting, sun-lit clouds whose cover follows the weather, shader stars, and cloud shadows that roll across campus.
 - The North Shore mountains, Howe Sound and a downtown skyline on the horizon, and an ocean with moving waves and sun glints.
@@ -28,33 +30,35 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - Street lamps that light warm pools at night.
 - Pitched shingle roofs on houses and small buildings, and rooftop units on larger flat roofs.
 - Shoreline foam and turquoise shallows along the coast, and wet, glossy paving with puddles in rain.
-- Ambient sound: wind, rain, footsteps that change on grass and pavement, birds by day and the clock tower chiming the hour.
+- Ambient sound: wind, rain, footsteps that change on grass and pavement, birds by day, splashing water near Martha Piper Fountain and the clock tower chiming the hour.
 - Far trees drawn as cheap instanced stand-ins, with full trees only near the player.
 - Swaying grass tufts near the player on every lawn, patchy lawn colour, and six randomized tree models (round and tall deciduous, layered and narrow conifers) with per-tree size, lean and colour, including some autumn foliage.
 - Roads, paths, fields, gardens, beaches, ponds and the coastline, plus roughly 17,000 trees (OSM trees, with Pacific Spirit forest and parks filled in).
 - Walkable interiors. Buildings have entrances on the ground floor (a framed door and canopy on the facade), and walking through one, or pressing E next to it, takes you inside. Interiors are generated from each building's footprint and height when you get close and thrown away when you leave, seeded so a building always has the same layout. Academic buildings get corridors, classrooms, offices and tiered lecture halls; libraries such as Koerner and Irving K. Barber get book stacks and study tables; the AMS Nest and other student centres get a food court; residences get dorm rooms, lounges and study rooms. Every multi-storey building has a stair core you can walk up floor by floor, and taller ones have an elevator. Interiors are lit at night, and the camera pulls in so it stays inside the walls.
 - Walk, sprint, jump and climb buildings; ride or summon a bike; swim if you go over the cliff at Wreck Beach.
-- Third-person, wide, drone and first-person cameras, a minimap, and a full map with search and teleport.
+- Close, wide, drone and first-person views that F5 cycles through, a field of view slider in Settings for first person, a minimap, and a full map with search and teleport.
+- Several spawn points around campus (Martha Piper Fountain, Main Mall by the Ladner Clock Tower, the Nest, Koerner Library, the Rose Garden, MOA, Brock Commons and War Memorial Gym). You start at a random one, facing the landmark, and paintball respawns pick a new one.
 - Live Vancouver time and weather from Open-Meteo (it is usually raining), with menu overrides.
 - A fountain hop speedrun from Martha Piper Fountain to the MOA reflecting pool, with a saved best time.
-- Paintball mode (P, or Paintball mode in Settings): a first-person paintball marker with hands, weapon bob and sway, recoil, a crosshair with hit markers, and aim-down-sights zoom. Paintballs arc under gravity and leave bright splats on buildings, ground, trees and people, with the oldest fading out. A 40-ball hopper reloads from pods, and a small HUD shows ammo, hits, score and health. Students who get hit flinch, wear the paint and run off, and some turn around and lob paintballs back at you.
+- Paintball mode (P, or Paintball mode in Settings) works in every view. In first person you see the marker in your hands with weapon bob and sway; in third person your character holds it, faces where you aim and fires from the hands along the crosshair. Holding right mouse snaps to first-person aim-down-sights zoom and letting go eases back to your view. Shots only bloom the crosshair slightly, with no camera kick. Paintballs arc under gravity and leave bright splats on buildings, ground, trees and people, with the oldest fading out. A 40-ball hopper reloads from pods, and a small HUD shows ammo, hits, score and health. Glowing ammo crates sit on paths and lawns near you; walk into one to refill your hopper and pods, and another turns up elsewhere a little later. Students who get hit flinch, wear the paint and run off, and some turn around and lob paintballs back at you.
 - Fun mode, character customisation, and controls that mirror Stanford Simulator.
 - Real-time multiplayer with no server: other players appear with their own character, name tag and walking, sprinting, biking and swimming animations. See [Multiplayer](#multiplayer).
 
-The other online pieces of the original (sign-in, campus chat, notes, tag) need a backend and are not included.
+The other online pieces of the original (sign-in, notes, tag) need a backend and are not included.
 
 ## Multiplayer
 
 Players connect directly to each other over WebRTC using [Trystero](https://github.com/dmotz/trystero), loaded from esm.sh. Trystero finds other players through public Nostr relays. It tries several of a large relay pool at once, so one relay going down does not break matchmaking, which makes it more reliable than the small set of public WebTorrent trackers. Game data goes peer to peer and never passes through the relays, so the game stays a static site that works on GitHub Pages.
 
 - Everyone joins one shared world room. Add `?room=<code>` to the URL to play in a private room, and use **Copy invite link** in Settings to share it.
-- Set your name in Settings (it is the same name as in Character), and turn **Multiplayer** off there to play alone. The HUD shows how many players are online, and a message appears when someone joins or leaves.
+- You start with a random UBC-flavoured name such as Sleepy Raccoon or Caffeinated Crow. Change it in Settings (it is the same name as in Character) or press the reroll button next to it for a new one, and turn **Multiplayer** off there to play alone. The HUD shows how many players are online.
+- Press T or Enter to chat with everyone in your room, Enter to send and Esc to cancel. Messages show in a small log in the bottom left that fades after a few seconds (it shows fully while you type) and as a speech bubble over the speaker, including you. Joins and leaves show up in the log too. Messages are plain text, capped at 140 characters with control characters stripped. You can send about one message a second with a burst of three, and a player who floods the room is muted for a minute on your side. Chat works with nobody else around, and **Chat** in Settings turns it off.
 - Positions go out about 12 times a second while you move and twice a second while you stand still, as small rounded arrays. Other players are drawn about 150 ms in the past so their movement can be smoothly interpolated, and a teleport snaps them instead of sliding them across the map.
 - Only the 8 nearest players within 220 m are drawn, and only those within 45 m cast shadows.
 - A player whose tab is hidden shows as away. Players who stop sending for 9 seconds (3 minutes if away) are removed.
 - If the Trystero script cannot load, the game falls back to a BroadcastChannel transport that connects tabs in the same browser. Add `?net=local` to force it, which is handy for testing with two tabs.
 
-`src/net.js` exports `createNet(opts)`, which returns `{ selfId, peers, send, on, update }`. `peers` maps a player id to `{ name, look, state }`, where `state` is the interpolated `{ x, y, z, heading, mode, speed }`. `send(type, data, to?)` sends a game event to everyone, or to one player id, and `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. `join`, `leave`, `profile` and `status` are local events from the network layer and cannot be sent. `main.js` creates the connection as `net`.
+`src/net.js` exports `createNet(opts)`, which returns `{ selfId, peers, send, on, update }`. `peers` maps a player id to `{ name, look, state }`, where `state` is the interpolated `{ x, y, z, heading, mode, speed }`. `send(type, data, to?)` sends a game event to everyone, or to one player id, and `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. The chat uses a `chat` event whose data is the message text. `join`, `leave`, `profile` and `status` are local events from the network layer and cannot be sent. `main.js` creates the connection as `net`.
 
 ## Controls
 
@@ -66,15 +70,16 @@ Players connect directly to each other over WebRTC using [Trystero](https://gith
 | Get on / off bike | E |
 | Enter / leave a building, take the elevator | E (at a door or inside the elevator) |
 | Call bike | B |
-| Next view / swap shoulder / first person | F / Q / V |
+| Next view (close, wide, drone, first person) / swap shoulder | F5 / Q |
 | Map / minimap north-up | M / Y |
 | Fountain hop | H (hold to give up) |
 | Say hi to a student | G |
+| Chat | T or Enter (Enter sends, Esc cancels) |
 | Paintball mode | P |
 | Fire / aim down sights / reload | Left mouse / right mouse / R (in paintball mode) |
-| Settings | Esc |
+| Settings (including field of view) | Esc |
 | Show FPS | Backtick |
-| Player name, multiplayer on/off, invite link | Esc, then Multiplayer |
+| Player name and reroll, multiplayer and chat on/off, invite link | Esc, then Multiplayer |
 
 ## Rebuilding the map data
 
@@ -89,6 +94,19 @@ Besides footprints and heights, each building keeps the OSM tags the renderer us
 
 `--fetch` downloads a fresh export to `tools/osm-export.json` (ignored by git) using `tools/query.overpassql`. Without it, the script reuses the existing export.
 
+`data/terrain.bin` is generated by `tools/build_terrain.py`, which reads the HRDEM 2 m DTM over HTTP range requests (no full download) and needs `data/campus.json` for the coastline:
+
+```sh
+cd ubc-simulator
+uv run --with shapely --with rasterio --with scipy tools/build_terrain.py
+```
+
+It samples the bare-earth DTM onto the game's local metre grid: a 1025 x 1025 grid at 3.8 m covering the whole map, plus a 129 x 129 grid at 60.8 m for the surroundings out to about 3.9 km. It smooths away lidar noise, makes the coastline match the OpenStreetMap coast used for the map, slopes the seabed away from the shore, and writes heights in centimetres above sea level as gzipped int16 row deltas behind a small JSON header (about 0.7 MB). In the game, land height is `WATER_LEVEL + elevation`. `src/terrain.js` loads it and exports `heightAt(x, z)` (bilinear), `normalAt(x, z)` and `baseOf(building)`, and builds the ground mesh, an error-bounded triangulation of the 3.8 m grid that is draped with the roads and areas.
+
+## Deploying
+
+The site deploys to Cloudflare Workers as static assets on every push (Workers Builds). `wrangler.jsonc` serves the repo root, and `.assetsignore` leaves out the tools, README and git files. `npx wrangler deploy --dry-run` checks the config locally.
+
 ## Credits
 
-Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL. Rendering by [three.js](https://threejs.org/) (MIT, vendored in `vendor/`). Peer-to-peer networking by [Trystero](https://github.com/dmotz/trystero) (MIT). Weather from [Open-Meteo](https://open-meteo.com/). Unofficial fan project, not affiliated with the University of British Columbia.
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL. Elevation from the [High Resolution Digital Elevation Model (HRDEM), CanElevation Series](https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995), Natural Resources Canada, contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada). Rendering by [three.js](https://threejs.org/) (MIT, vendored in `vendor/`). Peer-to-peer networking by [Trystero](https://github.com/dmotz/trystero) (MIT). Weather from [Open-Meteo](https://open-meteo.com/). Unofficial fan project, not affiliated with the University of British Columbia.

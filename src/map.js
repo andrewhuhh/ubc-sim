@@ -57,29 +57,6 @@ export function drawMap(data, scale) {
   return { canvas: cv, scale, minx, minz, maxx, maxz };
 }
 
-export class LandMask {
-  constructor(data, scale = 0.5) {
-    const [minx, minz, maxx, maxz] = data.bounds;
-    const cv = document.createElement('canvas');
-    this.w = cv.width = Math.ceil((maxx - minx) * scale);
-    this.h = cv.height = Math.ceil((maxz - minz) * scale);
-    const g = cv.getContext('2d', { willReadFrequently: true });
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, this.w, this.h);
-    g.fillStyle = '#fff';
-    polyPath(g, data.land, (x) => (x - minx) * scale, (z) => (z - minz) * scale);
-    g.fill('evenodd');
-    this.px = g.getImageData(0, 0, this.w, this.h).data;
-    Object.assign(this, { minx, minz, scale });
-  }
-
-  test(x, z) {
-    const i = Math.floor((x - this.minx) * this.scale), j = Math.floor((z - this.minz) * this.scale);
-    if (i < 0 || j < 0 || i >= this.w || j >= this.h) return false;
-    return this.px[(j * this.w + i) * 4] > 127;
-  }
-}
-
 function arrow(g, x, y, angle, size, fill) {
   g.save();
   g.translate(x, y);

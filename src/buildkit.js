@@ -53,6 +53,11 @@ export class Acc {
     this.tri(p0, p2, p3, n, c, e0, e2, e3);
   }
 
+  lift(from, dy) {
+    const p = this.a.position;
+    for (let i = from + 1; i < p.length; i += 3) p[i] += dy;
+  }
+
   arrays() {
     return Object.fromEntries(this.names.map((k) => [k, new Float32Array(this.a[k])]));
   }

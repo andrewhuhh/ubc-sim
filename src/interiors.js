@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { STEP, pointInRing } from './physics.js';
 import { GROUND } from './world.js';
+import { heightAt, baseOf } from './terrain.js';
 import { Plan, DOOR_W, DOOR_H } from './interior-layout.js';
 import { propGeometry } from './interior-props.js';
 
@@ -28,6 +29,20 @@ const CUT_FRAG = [
   '  vec3 d = vPaintPos - uCutA[ i ].xyz;',
   '  vec2 q = vec2( d.x * uCutA[ i ].w + d.z * uCutB[ i ].w, d.z * uCutA[ i ].w - d.x * uCutB[ i ].w );',
   '  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;',
+  '}',
+].join('\n');
+const MASK = 256;
+const HIDE = {
+  uHideA: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+  uHideB: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+  uHide: { value: null },
+};
+const HIDE_DECL = 'uniform vec4 uHideA[ 2 ];\nuniform vec4 uHideB[ 2 ];\nuniform sampler2D uHide;';
+const HIDE_FRAG = [
+  'for ( int i = 0; i < 2; i++ ) {',
+  '  vec3 d = vPaintPos - uHideA[ i ].xyz;',
+  '  vec2 q = vec2( d.x * uHideA[ i ].w + d.z * uHideB[ i ].w, d.z * uHideA[ i ].w - d.x * uHideB[ i ].w ) / uHideB[ i ].xy;',
+  '  if ( d.y > -0.05 && abs( q.x ) < 1.0 && abs( q.y ) < 1.0 && texture2D( uHide, vec2( ( q.x * 0.5 + 0.5 + float( i ) ) * 0.5, q.y * 0.5 + 0.5 ) ).r > 0.5 ) discard;',
   '}',
 ].join('\n');
 const WIN_DAY = new THREE.Color('#cfe2ec');
@@ -68,17 +83,18 @@ function cutShell(root) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     for (const m of [].concat(o.material)) {
-      if (seen.has(m) || m.defines?.PAINT_GROUND !== undefined) continue;
+      if (seen.has(m)) continue;
       const key = m.customProgramCacheKey();
       if (!key.startsWith('paint') || key.includes('fade')) continue;
       seen.add(m);
+      const ground = m.defines?.PAINT_GROUND !== undefined;
       const prev = m.onBeforeCompile;
       m.onBeforeCompile = (shader, renderer) => {
         prev.call(m, shader, renderer);
-        Object.assign(shader.uniforms, CUT);
+        Object.assign(shader.uniforms, ground ? HIDE : CUT);
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\n' + CUT_DECL)
-          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + CUT_FRAG);
+          .replace('#include <common>', '#include <common>\n' + (ground ? HIDE_DECL : CUT_DECL))
+          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + (ground ? HIDE_FRAG : CUT_FRAG));
       };
       m.customProgramCacheKey = () => key + '-cut';
     }
@@ -129,13 +145,22 @@ export class Interiors {
     this.tick = 0;
     this.doorFocus = null;
     this.stamp = 0;
+    const canvas = document.createElement('canvas');
+    canvas.width = MASK * 2;
+    canvas.height = MASK;
+    this.hide = canvas.getContext('2d');
+    HIDE.uHide.value = new THREE.CanvasTexture(canvas);
+    HIDE.uHide.value.flipY = false;
+    HIDE.uHide.value.generateMipmaps = false;
+    HIDE.uHide.value.minFilter = THREE.LinearFilter;
+    this.updateHide();
     physics.extra.push(this);
     cutShell(world.group);
   }
 
   doorsFor(it) {
     if (it.doors) return it.doors;
-    const { b, rec } = it, p = b.p, n = p.length / 2, ph = this.physics;
+    const { b, rec } = it, p = b.p, n = p.length / 2, ph = this.physics, base = baseOf(b);
     const cands = [];
     let k = it.seed;
     const rand = () => ((k = (k * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -158,14 +183,19 @@ export class Interiors {
         const qx = x + nx * 1.6 + ex * o, qz = z + nz * 1.6 + ez * o;
         return !ph.buildingAt(qx, qz) && pointInRing(this.land, qx, qz);
       });
-      if (clear) cands.push({ x, z, nx, nz, ex, ez, edge: i, u, score: len * (0.6 + r) });
+      const g = heightAt(x + nx * 1.6, z + nz * 1.6);
+      if (clear) cands.push({ x, z, nx, nz, ex, ez, edge: i, u, g, score: len * (0.6 + r) - Math.max(0, g - base - 0.3) * 20 });
     }
     cands.sort((a2, b2) => b2.score - a2.score);
     const want = area(p) < 250 ? 1 : area(p) < 1500 ? 2 : 3;
     const doors = [];
+    it.floor = base;
     for (const c of cands) {
       if (doors.length >= want) break;
-      if (!doors.some((d) => Math.hypot(d.x - c.x, d.z - c.z) < 10)) doors.push(c);
+      if (doors.some((d) => Math.hypot(d.x - c.x, d.z - c.z) < 10)) continue;
+      if (!doors.length) it.floor = Math.min(Math.max(base, c.g), rec.H - 2.8);
+      else if (c.g > it.floor + 0.3 || c.g < it.floor - 0.8) continue;
+      doors.push(c);
     }
     it.doors = doors;
     return doors;
@@ -182,16 +212,17 @@ export class Interiors {
 
   openBuilding(it) {
     const rec = it.rec;
-    const plan = new Plan({ rings: rec.rings, H: rec.H, type: it.type, name: it.name, seed: it.seed, doors: this.doorsFor(it) });
+    const doors = this.doorsFor(it), y = it.floor;
+    const plan = new Plan({ rings: rec.rings, H: rec.H - y, type: it.type, name: it.name, seed: it.seed, doors });
     const group = new THREE.Group();
-    group.position.set(plan.o.x, 0, plan.o.z);
+    group.position.set(plan.o.x, y, plan.o.z);
     group.rotation.y = -plan.o.a;
     this.group.add(group);
     const members = [];
     this.physics.query(rec.minx, rec.minz, rec.maxx, rec.maxz, (m) => { if (m !== rec && !m.open && this.isMember(m, rec)) members.push([m, m.m]); });
     for (const [m] of members) m.m = Math.max(m.m, rec.H);
     rec.open = true;
-    const st = { it, plan, group, floors: new Map(), inst: [], grid: new Map(), members };
+    const st = { it, plan, group, y, floors: new Map(), inst: [], grid: new Map(), members };
     this.open.set(rec, st);
     this.reindex(st);
     return st;
@@ -320,10 +351,10 @@ export class Interiors {
     for (const st of this.open.values()) {
       const rec = st.it.rec, P = st.plan;
       if (pos.x < rec.minx - r - 1 || pos.x > rec.maxx + r + 1 || pos.z < rec.minz - r - 1 || pos.z > rec.maxz + r + 1) continue;
-      const [s0, t0] = P.local(pos.x, pos.z);
+      const [s0, t0] = P.local(pos.x, pos.z), y = pos.y - st.y;
       let s = s0, t = t0;
       this.near(st, s, t, r + 0.1, (b) => {
-        if (pos.y >= b.y1 - STEP || pos.y + height <= b.y0) return;
+        if (y >= b.y1 - STEP || y + height <= b.y0) return;
         const dx = s - b.s, dy = t - b.t;
         let u = dx * b.ux + dy * b.uy, v = -dx * b.uy + dy * b.ux;
         const au = Math.abs(u), av = Math.abs(v);
@@ -342,8 +373,8 @@ export class Interiors {
         t = b.t + u * b.uy + v * b.ux;
       });
       if (P.inside(s, t)) {
-        const c = this.ceiling(P, s, t, pos.y);
-        if (c != null && pos.y + height > c) pos.y = Math.max(c - height, pos.y - 0.4);
+        const c = this.ceiling(P, s, t, y);
+        if (c != null && y + height > c) pos.y = st.y + Math.max(c - height, y - 0.4);
       }
       if (s === s0 && t === t0) continue;
       const [x, z] = P.world(s, t);
@@ -361,28 +392,30 @@ export class Interiors {
       if (x < rec.minx || x > rec.maxx || z < rec.minz || z > rec.maxz) continue;
       const [s, t] = P.local(x, z);
       if (!P.inside(s, t)) continue;
-      const lim = y + STEP;
-      for (let f = 1; f < P.levels && P.ys[f] <= lim; f++) if (P.ys[f] > h && !P.inHole(f, s, t)) h = P.ys[f];
-      if (P.H <= lim && P.H > h) h = P.H;
+      const lim = y - st.y + STEP;
+      let g = P.ys[0];
+      for (let f = 1; f < P.levels && P.ys[f] <= lim; f++) if (P.ys[f] > g && !P.inHole(f, s, t)) g = P.ys[f];
+      if (P.H <= lim && P.H > g) g = P.H;
       for (const rp of P.ramps) {
         if (s < rp.s0 || s > rp.s1 || t < rp.t0 || t > rp.t1) continue;
         const ry = rp.ya + ((rp.yb - rp.ya) * (s - rp.s0)) / (rp.s1 - rp.s0);
-        if (ry <= lim && ry > h) h = ry;
+        if (ry <= lim && ry > g) g = ry;
       }
       this.near(st, s, t, 0, (b) => {
-        if (b.y1 > lim || b.y1 <= h) return;
+        if (b.y1 > lim || b.y1 <= g) return;
         const dx = s - b.s, dy = t - b.t;
-        if (Math.abs(dx * b.ux + dy * b.uy) <= b.hu && Math.abs(-dx * b.uy + dy * b.ux) <= b.hv) h = b.y1;
+        if (Math.abs(dx * b.ux + dy * b.uy) <= b.hu && Math.abs(-dx * b.uy + dy * b.ux) <= b.hv) g = b.y1;
       });
+      h = st.y + g;
     }
     return h;
   }
 
-  blocked(x, y, z) {
+  blocked(x, wy, z) {
     for (const st of this.open.values()) {
       const rec = st.it.rec, P = st.plan;
       if (x < rec.minx - 0.5 || x > rec.maxx + 0.5 || z < rec.minz - 0.5 || z > rec.maxz + 0.5) continue;
-      const [s, t] = P.local(x, z);
+      const [s, t] = P.local(x, z), y = wy - st.y;
       let hit = false;
       this.near(st, s, t, 0.25, (b) => {
         if (hit || y < b.y0 - 0.15 || y > b.y1 + 0.15) return;
@@ -436,13 +469,14 @@ export class Interiors {
       if (this.dist(st.it.rec, pos) > CLOSE_R || this.open.size > MAX_OPEN) { this.closeBuilding(st); changed = true; }
     }
     for (const rec of keep) if (!this.open.has(rec)) { this.openBuilding(this.items[this.byRec.get(rec)]); changed = true; }
+    if (changed) this.updateHide();
     this.inside = null;
     for (const st of this.open.values()) {
       const [s, t] = st.plan.local(pos.x, pos.z);
-      if (st.plan.inside(s, t) && pos.y < st.plan.H - 0.4) this.inside = st;
+      if (st.plan.inside(s, t) && pos.y - st.y < st.plan.H - 0.4) this.inside = st;
     }
     for (const st of this.open.values()) {
-      const f = st === this.inside ? st.plan.floorAt(pos.y) : 0;
+      const f = st === this.inside ? st.plan.floorAt(pos.y - st.y) : 0;
       this.setFloors(st, new Set([f - 1, f, f + 1].filter((k) => k >= 0 && k < st.plan.levels && (st === this.inside || k === 0))));
     }
     if (changed || !this.doorFocus || Math.hypot(pos.x - this.doorFocus.x, pos.z - this.doorFocus.z) > 20) this.updateDoors(pos);
@@ -468,16 +502,17 @@ export class Interiors {
       if (!it?.ok) return;
       const cx = (rec.minx + rec.maxx) / 2, cz = (rec.minz + rec.maxz) / 2;
       if (Math.hypot(cx - pos.x, cz - pos.z) > DOOR_R) return;
-      const open = this.open.has(rec);
-      for (const d of this.doorsFor(it)) {
-        for (const s of [-1, 1]) put(this.frames, d, s * (DOOR_W / 2 + 0.12), 0.1, GROUND, 0.24, DOOR_H + 0.25, 0.22, '#3d434a');
-        put(this.frames, d, 0, 0.1, GROUND + DOOR_H, DOOR_W + 0.48, 0.28, 0.22, '#3d434a');
-        put(this.frames, d, 0, 0.75, GROUND + DOOR_H + 0.42, DOOR_W + 1.4, 0.12, 1.5, '#56606b');
-        put(this.frames, d, 0, 0.55, GROUND - 0.06, DOOR_W + 0.8, 0.08, 1.1, '#a3a5a1');
-        put(this.lamps, d, 0, 0.9, GROUND + DOOR_H + 0.36, 0.6, 0.05, 0.3);
+      const open = this.open.has(rec), doors = this.doorsFor(it), y = it.floor + GROUND;
+      for (const d of doors) {
+        for (const s of [-1, 1]) put(this.frames, d, s * (DOOR_W / 2 + 0.12), 0.1, y, 0.24, DOOR_H + 0.25, 0.22, '#3d434a');
+        put(this.frames, d, 0, 0.1, y + DOOR_H, DOOR_W + 0.48, 0.28, 0.22, '#3d434a');
+        put(this.frames, d, 0, 0.75, y + DOOR_H + 0.42, DOOR_W + 1.4, 0.12, 1.5, '#56606b');
+        const low = Math.min(-0.86, heightAt(d.x + d.nx * 1.1, d.z + d.nz * 1.1) - y - 0.3);
+        put(this.frames, d, 0, 0.55, y + low, DOOR_W + 0.8, 0.02 - low, 1.1, '#a3a5a1');
+        put(this.lamps, d, 0, 0.9, y + DOOR_H + 0.36, 0.6, 0.05, 0.3);
         if (open) continue;
-        put(this.glass, d, 0, 0.04, GROUND, DOOR_W, DOOR_H, 0.05);
-        put(this.frames, d, 0, 0.05, GROUND, 0.07, DOOR_H, 0.08, '#3d434a');
+        put(this.glass, d, 0, 0.04, y, DOOR_W, DOOR_H, 0.05);
+        put(this.frames, d, 0, 0.05, y, 0.07, DOOR_H, 0.08, '#3d434a');
       }
     });
     for (const m of meshes) {
@@ -497,10 +532,40 @@ export class Interiors {
     };
     if (this.inside) {
       const P = this.inside.plan;
-      put(P.o.x, (GROUND + P.H) / 2, P.o.z, P.ca, P.sa, P.L / 2 - 0.4, (P.H - GROUND) / 2 - 0.12, P.W / 2 - 0.4);
+      put(P.o.x, this.inside.y + (GROUND + P.H) / 2, P.o.z, P.ca, P.sa, P.L / 2 - 0.4, (P.H - GROUND) / 2 - 0.12, P.W / 2 - 0.4);
     }
-    for (const st of this.open.values()) for (const d of st.plan.doors) put(d.x, GROUND + DOOR_H / 2 + 0.04, d.z, d.ex, d.ez, DOOR_W / 2, DOOR_H / 2 - 0.02, 0.45);
+    for (const st of this.open.values()) for (const d of st.plan.doors) put(d.x, st.y + GROUND + DOOR_H / 2 + 0.04, d.z, d.ex, d.ez, DOOR_W / 2, DOOR_H / 2 - 0.02, 0.45);
     CUT.uCutN.value = n;
+  }
+
+  updateHide() {
+    const g = this.hide;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, MASK * 2, MASK);
+    const A = HIDE.uHideA.value, B = HIDE.uHideB.value;
+    for (const a of A) a.set(0, 1e9, 0, 1);
+    [...this.open.values()].slice(0, 2).forEach((st, i) => {
+      const P = st.plan;
+      let hs = 0, ht = 0;
+      for (const r of P.rings) for (let k = 0; k < r.length; k += 2) { hs = Math.max(hs, Math.abs(r[k])); ht = Math.max(ht, Math.abs(r[k + 1])); }
+      hs += 1;
+      ht += 1;
+      A[i].set(P.o.x, st.y + GROUND + 0.01, P.o.z, P.ca);
+      B[i].set(hs, ht, 0, P.sa);
+      g.setTransform(MASK / (2 * hs), 0, 0, MASK / (2 * ht), (i + 0.5) * MASK, MASK / 2);
+      g.beginPath();
+      for (const r of P.rings) {
+        for (let k = 0; k < r.length; k += 2) if (k) g.lineTo(r[k], r[k + 1]); else g.moveTo(r[k], r[k + 1]);
+        g.closePath();
+      }
+      g.fillStyle = '#fff';
+      g.fill('evenodd');
+      g.lineWidth = 0.4;
+      g.strokeStyle = '#000';
+      g.stroke();
+    });
+    HIDE.uHide.value.needsUpdate = true;
   }
 
   updatePrompt(pos) {
@@ -511,15 +576,15 @@ export class Interiors {
     if (e) {
       const [s, t] = st.plan.local(pos.x, pos.z);
       if (s > e.s0 && s < e.s1 && t > e.t0 && t < e.t1) {
-        const next = (st.plan.floorAt(pos.y) + 1) % st.plan.levels;
+        const next = (st.plan.floorAt(pos.y - st.y) + 1) % st.plan.levels;
         this.action = { kind: 'lift', st, next };
         this.prompt = '<kbd>E</kbd> Elevator to ' + floorName(next).toLowerCase();
         return;
       }
     }
-    if (pos.y > GROUND + 1.2) return;
     let best = null, bd = 2.8;
     for (const o of this.open.values()) {
+      if (pos.y - o.y > GROUND + 1.2) continue;
       for (const d of o.plan.doors) {
         const dist = Math.hypot(pos.x - d.x, pos.z - d.z);
         if (dist < bd) { bd = dist; best = { st: o, d }; }
@@ -535,12 +600,13 @@ export class Interiors {
     const a = this.action;
     if (!a) return false;
     if (a.kind === 'lift') {
-      P.pos.y = a.st.plan.ys[a.next] + 0.02;
+      P.pos.y = a.st.y + a.st.plan.ys[a.next] + 0.02;
       P.vel.set(0, 0, 0);
       toast(floorName(a.next) + ' · ' + a.st.it.name, 1600);
     } else {
       const d = a.d, k = a.kind === 'enter' ? -1 : 1;
-      P.pos.set(d.x + d.nx * k * 1.8, GROUND, d.z + d.nz * k * 1.8);
+      const x = d.x + d.nx * k * 1.8, z = d.z + d.nz * k * 1.8;
+      P.pos.set(x, (k < 0 ? a.st.y : heightAt(x, z)) + GROUND, z);
       P.vel.set(0, 0, 0);
       P.heading = Math.atan2(d.nx * k, d.nz * k);
       cam.yaw = Math.atan2(-d.nx * k, -d.nz * k);
@@ -554,8 +620,8 @@ export class Interiors {
     const st = this.inside;
     if (!st) return null;
     const P = st.plan, [s, t] = P.local(pos.x, pos.z), h = P.hall;
-    if (h && P.floorAt(pos.y) < h.dh && s > Math.min(h.s0, h.s1) && s < Math.max(h.s0, h.s1) && t > h.t0 && t < h.t1) return { name: st.it.name, sub: floorName(0) + ' · Lecture hall' };
-    const f = P.floorAt(pos.y);
+    if (h && P.floorAt(pos.y - st.y) < h.dh && s > Math.min(h.s0, h.s1) && s < Math.max(h.s0, h.s1) && t > h.t0 && t < h.t1) return { name: st.it.name, sub: floorName(0) + ' · Lecture hall' };
+    const f = P.floorAt(pos.y - st.y);
     const rooms = st.floors.get(f)?.rooms || [];
     const room = [...rooms].reverse().find((r) => s >= Math.min(r.s0, r.s1) && s <= Math.max(r.s0, r.s1) && t >= r.t0 && t <= r.t1);
     return { name: st.it.name, sub: floorName(f) + ' · ' + (room?.label || LABELS[P.type]) };

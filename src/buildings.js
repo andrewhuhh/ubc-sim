@@ -5,6 +5,7 @@ import { pointInRing } from './physics.js';
 import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS } from './buildkit.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
 import { buildHouse, flatHouse, gableRoof, hipRoof, facadeWalls } from './houses.js';
+import { heightAt, baseOf, PLINTH as FOOTING } from './terrain.js';
 
 const TILE_U = 3.4 * 8;
 const TILE_V = 3.5 * 8;
@@ -206,6 +207,7 @@ function farPrism(W, R, { outer, holes, m, H, style, wall, roof, plain, crenel, 
   const B = W[style === 'house' ? 'standard' : style];
   const rings = [toRing(outer, true), ...holes.map((h) => toRing(h, false))];
   const vOff = Math.floor(r() * 8) * 3.5;
+  const m0 = m > 0 ? m : -FOOTING;
   const quad = (p, q, y0, y1, n, u0, u1, v0, v1) => {
     B.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], n, wall, [u0, v0, ...B.ex], [u1, v0, ...B.ex], [u1, v1, ...B.ex], [u0, v1, ...B.ex]);
   };
@@ -216,8 +218,8 @@ function farPrism(W, R, { outer, holes, m, H, style, wall, roof, plain, crenel, 
       const dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
       if (len < 0.01) continue;
       const n = [dz / len, 0, -dx / len];
-      if (plain) quad(p, q, m, H, n, 0.002, 0.002, 0.002, 0.002);
-      else quad(p, q, m, H, n, dist / TILE_U, (dist + len) / TILE_U, (m + vOff) / TILE_V, (H + vOff) / TILE_V);
+      if (plain) quad(p, q, m0, H, n, 0.002, 0.002, 0.002, 0.002);
+      else quad(p, q, m0, H, n, dist / TILE_U, (dist + len) / TILE_U, (m0 + vOff) / TILE_V, (H + vOff) / TILE_V);
       dist += len;
       if (!crenel || ri > 0) continue;
       quad(p, q, H, H + 0.9, n, 0.002, 0.002, 0.002, 0.002);
@@ -370,7 +372,7 @@ function entrance(T, p, e, u, style, plinthOut, wall) {
   box(T, x, z, e.ux, e.uz, 0, dh, 0.035, 0.03, frame);
   box(T, x, z, e.ux, e.uz, dh - 0.55, dh - 0.48, dw / 2, 0.03, frame);
   [x, z] = X(0, fd + 0.45);
-  box(T, x, z, e.ux, e.uz, 0, 0.22, dw / 2 + 0.5, 0.45, STEP);
+  box(T, x, z, e.ux, e.uz, -FOOTING, 0.22, dw / 2 + 0.5, 0.45, STEP);
   if (gothic) {
     const y0 = dh + 0.32, w = dw / 2 + 0.3, rise = w * 0.9;
     const A = X(-w, fd), B = X(w, fd), C = X(0, fd), A0 = X(-w, 0), B0 = X(w, 0), C0 = X(0, 0);
@@ -392,7 +394,7 @@ function entrance(T, p, e, u, style, plinthOut, wall) {
   }
 }
 
-function pickEntrances(ring, ctx, perimeter) {
+function pickEntrances(ring, ctx, perimeter, base) {
   const want = 1 + (perimeter > 150 ? 1 : 0) + (perimeter > 320 ? 1 : 0);
   const cands = [];
   for (let i = 0; i < ring.length; i++) {
@@ -402,7 +404,7 @@ function pickEntrances(ring, ctx, perimeter) {
     const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
     const px = mx + e.nx * 3, pz = mz + e.nz * 3;
     if (ctx.inside(px, pz)) continue;
-    cands.push({ i, mx, mz, score: Math.min(e.len, 25) / 25 * 0.6 - ctx.roadDist(px, pz) / 35 });
+    cands.push({ i, mx, mz, score: Math.min(e.len, 25) / 25 * 0.6 - ctx.roadDist(px, pz) / 35 - Math.abs(heightAt(px, pz) - base) * 0.4 });
   }
   cands.sort((a, b) => b.score - a.score);
   const out = [];
@@ -446,7 +448,7 @@ function canopy(rec, out) {
     const step = Math.max(1, Math.ceil(ring.length / 12));
     for (let i = 0; i < ring.length; i += step) {
       const [x, z] = offsetRing(ring, -0.35)[i];
-      box(out.trim, x, z, 1, 0, 0, y0, 0.14, 0.14, new THREE.Color('#7d8084'));
+      box(out.trim, x, z, 1, 0, -FOOTING, y0, 0.14, 0.14, new THREE.Color('#7d8084'));
     }
   }
 }
@@ -500,12 +502,12 @@ function campus(rec, out, ctx) {
   } else {
     for (const ring of [outer, ...holes]) facadeWalls(W, ring, m, H, F);
   }
-  if (m < 0.5) for (const ring of [outer, ...holes]) band(T, ring, offsetRing(ring, pout), 0, ph, plinth, plinth.clone().multiplyScalar(1.08));
+  if (m < 0.5) for (const ring of [outer, ...holes]) band(T, ring, offsetRing(ring, pout), -FOOTING, ph, plinth, plinth.clone().multiplyScalar(1.08));
   else fillRing(T, outer, holes, m, inside, DOWN);
 
   const doors = [];
   if (m < 0.5 && !plain && H >= 3.2) {
-    for (const c of pickEntrances(outer, ctx, perimeter)) {
+    for (const c of pickEntrances(outer, ctx, perimeter, baseOf(b))) {
       const p = outer[c.i], e = edgeFrame(p, outer[(c.i + 1) % outer.length]);
       const n = Math.floor(e.len / bay);
       const u = n > 0 ? (Math.floor(n / 2) + 0.5) * (e.len / n) : e.len / 2;
@@ -629,6 +631,7 @@ export function addBuildings({ data, group, renderer, special }) {
     const ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
     for (const s of STYLES) Wf[s].ex = [ix, iz];
     Rf.ex = [ix, iz];
+    const Wb = Wf[style === 'house' ? 'standard' : style], w0 = Wb.a.position.length, r0 = Rf.a.position.length;
     farPrism(Wf, Rf, {
       outer: b.p, holes: b.h || [], m, H: b.H, style, wall, roof, seed: b.id * 31 + 7,
       plain: m > 0.5 || kind === 'roof' || kind === 'bridge' || b.H < 3,
@@ -638,6 +641,8 @@ export function addBuildings({ data, group, renderer, special }) {
     const small = b.H <= 8 && area < 450 && !b.st && m < 0.5;
     const pitched = (style === 'house' || (small && style === 'standard') || (PITCHED.has(b.rs) && m < 0.5 && !b.st)) ? farPitched(Rf, b, r) : null;
     if (!pitched && b.H > 6 && !b.st && (style === 'standard' || style === 'modern' || style === 'glass')) roofUnits(Rf, toRing(b.p), (b.h || []).map((h) => toRing(h, false)), b.H, r, Math.min(6, Math.floor(area / 500)));
+    Wb.lift(w0, baseOf(b));
+    Rf.lift(r0, baseOf(b));
     const near = ownWall || (NEAR_COLORS[style] ? new THREE.Color(NEAR_COLORS[style]).multiply(wall) : wall);
     const rec = { b, style, kind, wall, near, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7 };
     const key = ix + ',' + iz;
@@ -683,9 +688,11 @@ export function addBuildings({ data, group, renderer, special }) {
     };
     for (const rec of recs) {
       const r = rng(rec.seed * 7 + 3);
+      const marks = new Map([out.trim, out.shingle, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
       if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
         if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
       } else campus(rec, out, ctx);
+      for (const acc of [out.trim, out.shingle, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
     }
     const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays() };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();

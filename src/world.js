@@ -8,9 +8,11 @@ import { addBuildings } from './buildings.js';
 import { rng } from './buildkit.js';
 
 export { rng };
+import { polyPath } from './map.js';
+import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH } from './terrain.js';
 
+export { WATER_LEVEL };
 export const GROUND = 0.12;
-export const WATER_LEVEL = -1.1;
 
 export const AREA_STYLE = {
   farm: { color: '#b2bd85', y: 0.01 },
@@ -36,6 +38,9 @@ export const ROAD_STYLE = {
 };
 
 const LAND_COLOR = '#9cae80';
+const CLIFF_COLOR = '#b8a47d';
+const COVER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt'];
+const COVER_SCALE = 0.75;
 const UP = [0, 1, 0];
 class Builder {
   constructor(withUv = false) {
@@ -59,6 +64,10 @@ class Builder {
       this.c.push(col.r, col.g, col.b);
     }
     if (this.u) this.u.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
+  }
+
+  poly(pts, n, col) {
+    for (let i = 1; i < pts.length - 1; i++) this.tri(pts[0], pts[i], pts[i + 1], n, col);
   }
 
   geometry() {
@@ -105,11 +114,9 @@ function fillPolygon(B, outer, holes, y, color, normal = UP) {
 }
 
 function disc(B, x, z, r, y, color) {
-  const s = 8;
-  for (let k = 0; k < s; k++) {
-    const a0 = (k / s) * Math.PI * 2, a1 = ((k + 1) / s) * Math.PI * 2;
-    B.tri([x, y, z], [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], UP, color);
-  }
+  const pts = [];
+  for (let k = 0; k < 8; k++) pts.push([x + Math.cos((k / 8) * Math.PI * 2) * r, y, z + Math.sin((k / 8) * Math.PI * 2) * r]);
+  B.poly(pts, UP, color);
 }
 
 function ribbon(B, f, width, y, color) {
@@ -139,8 +146,7 @@ function ribbon(B, f, width, y, color) {
     R.push([x - nx * hw * scale, z - nz * hw * scale]);
   }
   for (let i = 0; i < n - 1; i++) {
-    B.tri([L[i][0], y, L[i][1]], [R[i][0], y, R[i][1]], [R[i + 1][0], y, R[i + 1][1]], UP, color);
-    B.tri([L[i][0], y, L[i][1]], [R[i + 1][0], y, R[i + 1][1]], [L[i + 1][0], y, L[i + 1][1]], UP, color);
+    B.poly([[L[i][0], y, L[i][1]], [R[i][0], y, R[i][1]], [R[i + 1][0], y, R[i + 1][1]], [L[i + 1][0], y, L[i + 1][1]]], UP, color);
   }
   disc(B, f[0], f[1], hw, y, color);
   disc(B, f[f.length - 2], f[f.length - 1], hw, y, color);
@@ -299,7 +305,7 @@ function addTrees(group, trees) {
     q.setFromAxisAngle(up, k * Math.PI * 2);
     const size = t[2] * (0.85 + ((k * 7.31) % 1) * 0.35);
     s.set(size * (0.9 + ((k * 3.7) % 1) * 0.2), size * (0.85 + ((k * 5.3) % 1) * 0.35), size * (0.9 + ((k * 9.1) % 1) * 0.2));
-    p.set(t[0], GROUND - 0.05, t[1]);
+    p.set(t[0], heightAt(t[0], t[1]) - 0.15, t[1]);
     const palette = t[3] === 1 ? NEEDLE_TINTS : (k * 13.7) % 1 < 0.2 ? AUTUMN_TINTS : LEAF_TINTS;
     col.set(palette[Math.floor(((k * 101.3) % 1) * palette.length)]).multiplyScalar(0.88 + ((k * 17.9) % 1) * 0.24);
     return { x: t[0], z: t[1], type: t[3], v, matrix: m4.compose(p, q, s).clone(), color: col.clone() };
@@ -378,12 +384,13 @@ function poiMeshes(group, pois) {
   const r = rng(5);
   for (const p of pois) {
     const named = p.n || '';
+    const gy = heightAt(p.x, p.z) + GROUND;
     if (p.t === 'fountain') {
       const rad = named === 'Martha Piper Fountain' ? 7.5 : named ? 4 : 2.6;
-      add(new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.04, 0.6, 32), stone), p.x, GROUND + 0.3, p.z);
-      add(new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.9, rad * 0.9, 0.06, 32), water), p.x, GROUND + 0.58, p.z);
-      add(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 1.1, 12), stone), p.x, GROUND + 0.9, p.z);
-      add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 1.2 + rad * 0.25, 10, 1, true), spray), p.x, GROUND + 2 + rad * 0.125, p.z);
+      add(new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 1.04, 0.6 + PLINTH, 32), stone), p.x, gy + 0.3 - PLINTH / 2, p.z);
+      add(new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.9, rad * 0.9, 0.06, 32), water), p.x, gy + 0.58, p.z);
+      add(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 1.1, 12), stone), p.x, gy + 0.9, p.z);
+      add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 1.2 + rad * 0.25, 10, 1, true), spray), p.x, gy + 2 + rad * 0.125, p.z);
     } else if (p.t === 'totem_pole') {
       const g = new THREE.Group();
       for (let i = 0; i < 6; i++) {
@@ -397,7 +404,7 @@ function poiMeshes(group, pois) {
       wings.castShadow = true;
       g.add(wings);
       g.rotation.y = r() * Math.PI;
-      add(g, p.x, GROUND, p.z);
+      add(g, p.x, gy, p.z);
     } else if (p.t === 'attraction' && /upside/i.test(named)) {
       const g = new THREE.Group();
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 7, 8), wood);
@@ -411,13 +418,13 @@ function poiMeshes(group, pois) {
         g.add(root);
       }
       g.traverse((o) => { o.castShadow = true; });
-      add(g, p.x, GROUND, p.z);
+      add(g, p.x, gy, p.z);
     } else if (['sculpture', 'statue', 'installation', 'artwork'].includes(p.t)) {
-      add(new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 1.3), stone), p.x, GROUND + 0.4, p.z);
+      add(new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8 + PLINTH, 1.3), stone), p.x, gy + 0.4 - PLINTH / 2, p.z);
       const shape = p.t === 'statue'
         ? new THREE.CapsuleGeometry(0.35, 1.1, 4, 10)
         : new THREE.TorusKnotGeometry(0.55, 0.16, 64, 8, 2 + Math.floor(r() * 3), 3);
-      add(new THREE.Mesh(shape, bronze), p.x, GROUND + 1.75, p.z).rotation.y = r() * Math.PI;
+      add(new THREE.Mesh(shape, bronze), p.x, gy + 1.75, p.z).rotation.y = r() * Math.PI;
     }
   }
 }
@@ -537,6 +544,52 @@ function addShore(group, land) {
   return uniforms;
 }
 
+function coverMaterial(data) {
+  const [minx, minz, maxx, maxz] = data.bounds;
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil((maxx - minx) * COVER_SCALE);
+  cv.height = Math.ceil((maxz - minz) * COVER_SCALE);
+  const g = cv.getContext('2d');
+  const tx = (x) => (x - minx) * COVER_SCALE;
+  const tz = (z) => (z - minz) * COVER_SCALE;
+  for (const t of COVER) {
+    g.fillStyle = AREA_STYLE[t].color;
+    for (const a of data.areas) {
+      if (a.t !== t) continue;
+      polyPath(g, a, tx, tz);
+      g.fill('evenodd');
+    }
+  }
+  const map = new THREE.CanvasTexture(cv);
+  map.flipY = false;
+  map.premultiplyAlpha = true;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const uniforms = { uCoverMap: { value: map }, uCoverBounds: { value: new THREE.Vector4(minx, minz, 1 / (maxx - minx), 1 / (maxz - minz)) } };
+  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true });
+  const paintCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    paintCompile(shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vUpness;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUpness = objectNormal.y;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uCoverMap;\nuniform vec4 uCoverBounds;\nvarying float vUpness;')
+      .replace('#include <color_fragment>', [
+        '#include <color_fragment>',
+        '{',
+        '  vec2 cuv = ( vPaintPos.xz - uCoverBounds.xy ) * uCoverBounds.zw;',
+        '  vec4 cover = texture2D( uCoverMap, cuv );',
+        '  float k = smoothstep( 0.62, 0.8, vUpness ) * step( 0.0, cuv.x ) * step( cuv.x, 1.0 ) * step( 0.0, cuv.y ) * step( cuv.y, 1.0 );',
+        '  diffuseColor.rgb = diffuseColor.rgb * ( 1.0 - cover.a * k ) + cover.rgb * k;',
+        '}',
+      ].join('\n'));
+  };
+  mat.customProgramCacheKey = () => 'paint-ground-cover';
+  return mat;
+}
+
 export function buildWorld(data, renderer) {
   const group = new THREE.Group();
 
@@ -554,22 +607,24 @@ export function buildWorld(data, renderer) {
   ocean.receiveShadow = true;
   group.add(ocean);
 
+  const [bx0, bz0, bx1, bz1] = data.bounds;
+  const land = new THREE.Color(LAND_COLOR), cliff = new THREE.Color(CLIFF_COLOR), sand = new THREE.Color(AREA_STYLE.sand.color), wild = new THREE.Color(AREA_STYLE.wood.color);
+  const terrain = buildTerrain((x, z, y, up, c) => {
+    c.copy(land);
+    if (x < bx0 || x > bx1 || z < bz0 || z > bz1) c.lerp(wild, 0.6);
+    c.lerp(sand, 1 - THREE.MathUtils.smoothstep(y, WATER_LEVEL + 0.8, WATER_LEVEL + 3));
+    c.lerp(cliff, 1 - THREE.MathUtils.smoothstep(up, 0.62, 0.86));
+  });
+  const field = new THREE.Mesh(terrain.geometry, coverMaterial(data));
+  field.receiveShadow = true;
+  group.add(field);
+
   const G = new Builder();
-  fillPolygon(G, data.land.p, data.land.h, 0, new THREE.Color(LAND_COLOR));
-  const cliff = new THREE.Color('#b8a47d');
-  const shore = ringPoints(data.land.p);
-  if (signedArea(shore) < 0) shore.reverse();
-  for (let i = 0; i < shore.length; i++) {
-    const a = shore[i], b = shore[(i + 1) % shore.length];
-    const dx = b.x - a.x, dz = b.y - a.y, len = Math.hypot(dx, dz) || 1;
-    const n = [dz / len, 0, -dx / len];
-    G.tri([a.x, 0, a.y], [b.x, 0, b.y], [b.x, -6, b.y], n, cliff);
-    G.tri([a.x, 0, a.y], [b.x, -6, b.y], [a.x, -6, a.y], n, cliff);
-  }
+  const D = terrain.drape(G);
   const areaColors = Object.fromEntries(Object.entries(AREA_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
-  for (const a of data.areas) fillPolygon(G, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
+  for (const a of data.areas) if (!COVER.includes(a.t)) fillPolygon(D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
   const roadColors = Object.fromEntries(Object.entries(ROAD_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
-  for (const road of data.roads) ribbon(G, road.p, road.w, ROAD_STYLE[road.t].y, roadColors[road.t]);
+  for (const road of data.roads) ribbon(D, road.p, road.w, ROAD_STYLE[road.t].y, roadColors[road.t]);
   const ground = new THREE.Mesh(G.geometry(), paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }));
   ground.receiveShadow = true;
   group.add(ground);
@@ -580,7 +635,7 @@ export function buildWorld(data, renderer) {
   for (const b of data.buildings) {
     if (!b.n) continue;
     const [x, z] = centroid(b.p);
-    labels.push({ name: b.n, x, y: special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
+    labels.push({ name: b.n, x, y: baseOf(b) + special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
   }
   const landmarks = addLandmarks({ data, group, paint: paintMaterial });
 
@@ -612,6 +667,7 @@ export function buildWorld(data, renderer) {
   return {
     group,
     crowd,
+    fountain: landmarks.fountain,
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),

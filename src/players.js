@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { Avatar, makeBike } from './avatar.js';
+import { GROUND } from './world.js';
+import { heightAt } from './terrain.js';
 
 const MAX_RENDERED = 8;
 const RANGE = 220;
@@ -7,6 +9,11 @@ const SHADOW_RANGE = 45;
 const TAG_RANGE = 160;
 
 const proj = new THREE.Vector3();
+
+function place(el, x, y, lift) {
+  el.style.display = 'block';
+  el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%, calc(-100% - ' + lift + 'px))';
+}
 
 function dispose(root) {
   root.traverse((o) => {
@@ -27,6 +34,7 @@ export class RemotePlayers {
     this.entries = new Map();
     this.picked = [];
     this.pickAt = 0;
+    this.said = new Map();
     net.on('leave', (peer) => this.remove(peer.id));
     net.on('profile', (peer) => {
       const e = this.entries.get(peer.id);
@@ -45,6 +53,27 @@ export class RemotePlayers {
     if (e.bike) dispose(e.bike);
     e.tag.remove();
     this.entries.delete(id);
+    this.said.get(id)?.el.remove();
+    this.said.delete(id);
+  }
+
+  say(id, text) {
+    const key = id ?? 'self';
+    let b = this.said.get(key);
+    if (!b) {
+      const el = document.createElement('div');
+      el.className = 'label bubble';
+      el.style.display = 'none';
+      this.layer.appendChild(el);
+      this.said.set(key, (b = { el }));
+    }
+    b.el.textContent = text;
+    b.until = performance.now() + Math.min(10000, 5000 + text.length * 60);
+  }
+
+  clearBubbles() {
+    for (const b of this.said.values()) b.el.remove();
+    this.said.clear();
   }
 
   entry(peer) {
@@ -74,8 +103,9 @@ export class RemotePlayers {
     this.picked = list.slice(0, MAX_RENDERED).map((p) => p.peer.id);
   }
 
-  update(dt, camera, focus, showTags) {
+  update(dt, camera, focus, showTags, self) {
     const now = performance.now();
+    const spoke = new Set();
     if (now - this.pickAt > 300) {
       this.pickAt = now;
       this.pick(focus);
@@ -99,6 +129,7 @@ export class RemotePlayers {
       e.heading = s.heading;
       if (riding && !e.bike) {
         e.bike = makeBike();
+        e.bike.rotation.order = 'YXZ';
         this.scene.add(e.bike);
       }
       if (riding !== e.riding || s.snapped) {
@@ -117,8 +148,10 @@ export class RemotePlayers {
       if (riding) {
         const target = dt > 0 ? Math.max(-0.32, Math.min(0.32, (-turn / dt) * Math.min(1, s.speed / 8) * 0.17)) : e.lean;
         e.lean += (target - e.lean) * (1 - Math.exp(-6 * dt));
+        const bx = Math.sin(s.heading), bz = Math.cos(s.heading);
+        const pitch = s.y - heightAt(s.x, s.z) - GROUND < 0.3 ? -Math.atan((heightAt(s.x + bx, s.z + bz) - heightAt(s.x - bx, s.z - bz)) / 2) : 0;
         e.bike.position.set(s.x, s.y, s.z);
-        e.bike.rotation.set(0, s.heading, e.lean);
+        e.bike.rotation.set(pitch, s.heading, e.lean);
         for (const w of e.bike.userData.wheels) w.rotation.x += s.speed * dt / 0.34;
       } else {
         e.avatar.root.position.set(s.x, s.y, s.z);
@@ -142,6 +175,27 @@ export class RemotePlayers {
       e.tag.style.display = 'block';
       e.tag.style.transform = 'translate(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
       e.tag.style.opacity = String(Math.max(0.35, 1 - d / TAG_RANGE));
+      const b = this.said.get(id);
+      if (b) {
+        place(b.el, (proj.x + 1) / 2 * W, (1 - proj.y) / 2 * H, 30);
+        spoke.add(id);
+      }
+    }
+    const mine = this.said.get('self');
+    if (mine && self && showTags) {
+      proj.set(self.pos.x, self.pos.y + (self.riding ? 2.5 : 2.4), self.pos.z);
+      if (camera.position.distanceTo(proj) > 1.6 && proj.project(camera).z < 1 && Math.abs(proj.x) < 1.1 && Math.abs(proj.y) < 1.1) {
+        place(mine.el, (proj.x + 1) / 2 * W, (1 - proj.y) / 2 * H, 6);
+        spoke.add('self');
+      }
+    }
+    for (const [id, b] of this.said) {
+      if (now > b.until) {
+        b.el.remove();
+        this.said.delete(id);
+      } else if (!spoke.has(id)) {
+        b.el.style.display = 'none';
+      }
     }
   }
 

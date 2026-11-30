@@ -1,0 +1,158 @@
+const MAX_LEN = 140;
+const LINES = 40;
+const FADE = 8000;
+const BURST = 3;
+const RATE = 1;
+const MUTE = 60000;
+const STRIKES = 3;
+
+const $ = (id) => document.getElementById(id);
+const STRIP = /[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
+
+export function cleanText(v) {
+  const s = String(v ?? '').replace(STRIP, ' ').replace(/\s+/g, ' ').trim();
+  return Array.from(s).slice(0, MAX_LEN).join('').trim();
+}
+
+function bucket(cap, rate) {
+  return { cap, rate, n: cap, at: performance.now() };
+}
+
+function take(b) {
+  const now = performance.now();
+  b.n = Math.min(b.cap, b.n + ((now - b.at) / 1000) * b.rate);
+  b.at = now;
+  if (b.n < 1) return false;
+  b.n -= 1;
+  return true;
+}
+
+function hue(id) {
+  let h = 0;
+  for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return 'hsl(' + h + ', 75%, 74%)';
+}
+
+export class Chat {
+  constructor({ net, players, enabled, name, onClose }) {
+    this.net = net;
+    this.players = players;
+    this.name = name;
+    this.onClose = onClose;
+    this.root = $('chat');
+    this.log = $('chat-log');
+    this.input = $('chat-input');
+    this.input.maxLength = MAX_LEN;
+    this.isOpen = false;
+    this.mine = bucket(BURST, RATE);
+    this.peers = new Map();
+    this.input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.isComposing) return;
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+        e.preventDefault();
+        this.submit();
+      } else if (e.code === 'Escape') {
+        e.preventDefault();
+        this.close();
+      }
+    });
+    this.input.addEventListener('blur', () => this.close());
+    net.on('chat', (data, id, peer) => this.receive(data, id, peer));
+    net.on('leave', (peer) => this.peers.delete(peer.id));
+    this.setEnabled(enabled);
+  }
+
+  setEnabled(on) {
+    this.enabled = on;
+    this.root.hidden = !on;
+    if (!on) {
+      this.close();
+      this.players.clearBubbles();
+    }
+  }
+
+  open() {
+    if (!this.enabled || this.isOpen) return false;
+    this.isOpen = true;
+    this.root.classList.add('open');
+    if (document.pointerLockElement) {
+      this.released = true;
+      document.exitPointerLock();
+    }
+    this.input.focus();
+    this.log.scrollTop = this.log.scrollHeight;
+    return true;
+  }
+
+  releasedPointer() {
+    const was = this.released;
+    this.released = false;
+    return was || this.isOpen;
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.root.classList.remove('open');
+    this.input.value = '';
+    this.input.blur();
+    this.log.scrollTop = this.log.scrollHeight;
+    this.onClose?.();
+  }
+
+  submit() {
+    const text = cleanText(this.input.value);
+    if (!text) return this.close();
+    if (!take(this.mine)) {
+      this.system('Slow down a little, one message a second');
+      return;
+    }
+    this.net.send('chat', text);
+    this.add(this.name(), text, 'self');
+    this.players.say(null, text);
+    this.close();
+  }
+
+  receive(data, id, peer) {
+    if (!this.enabled || typeof data !== 'string') return;
+    const text = cleanText(data);
+    if (!text) return;
+    const now = performance.now();
+    let p = this.peers.get(id);
+    if (!p) this.peers.set(id, (p = { bucket: bucket(BURST + 1, RATE * 1.25), strikes: 0, strikeAt: 0, muted: 0 }));
+    if (now < p.muted) return;
+    if (!take(p.bucket)) {
+      if (now - p.strikeAt > 10000) p.strikes = 0;
+      p.strikeAt = now;
+      if (++p.strikes >= STRIKES) {
+        p.strikes = 0;
+        p.muted = now + MUTE;
+        this.system('Muted ' + peer.name + ' for a minute for spamming');
+      }
+      return;
+    }
+    this.add(peer.name, text, 'peer', id);
+    this.players.say(id, text);
+  }
+
+  system(text) {
+    if (this.enabled) this.add(null, cleanText(text), 'system');
+  }
+
+  add(name, text, kind, id) {
+    const li = document.createElement('li');
+    li.className = kind;
+    if (name) {
+      const b = document.createElement('b');
+      b.textContent = name;
+      if (id) b.style.color = hue(id);
+      li.append(b, ' ');
+    }
+    li.append(text);
+    this.log.append(li);
+    while (this.log.children.length > LINES) this.log.firstChild.remove();
+    setTimeout(() => li.classList.add('old'), FADE);
+    this.log.scrollTop = this.log.scrollHeight;
+  }
+}

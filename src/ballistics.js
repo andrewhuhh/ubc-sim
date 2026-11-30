@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rng, GROUND, WATER_LEVEL } from './world.js';
+import { heightAt, normalAt } from './terrain.js';
 
 export const GRAVITY = 12;
 const STEP = 0.3;
@@ -12,10 +13,10 @@ function treeShapes(trees) {
     const v = Math.floor(r() * 3), k = r();
     const size = t[2] * (0.85 + ((k * 7.31) % 1) * 0.35);
     const sx = size * (0.95 + ((k * 3.7) % 1) * 0.1), sy = size * (0.85 + ((k * 5.3) % 1) * 0.35);
-    const tall = v === 2;
+    const tall = v === 2, g = heightAt(t[0], t[1]) + GROUND;
     const shape = t[3] === 1
-      ? { x: t[0], z: t[1], cone: true, y0: GROUND + 1.8 * sy, y1: GROUND + (tall ? 14.5 : 12) * sy, r: (tall ? 1.9 : 2.9) * sx, trunk: 0.3 * sx }
-      : { x: t[0], z: t[1], cone: false, cy: GROUND + (tall ? 6.8 : 4.8) * sy, rx: (tall ? 2.8 : 3.6) * sx, ry: (tall ? 3.2 : 2.4) * sy, trunk: 0.3 * sx };
+      ? { x: t[0], z: t[1], cone: true, y0: g + 1.8 * sy, y1: g + (tall ? 14.5 : 12) * sy, r: (tall ? 1.9 : 2.9) * sx, trunk: 0.3 * sx }
+      : { x: t[0], z: t[1], cone: false, cy: g + (tall ? 6.8 : 4.8) * sy, rx: (tall ? 2.8 : 3.6) * sx, ry: (tall ? 3.2 : 2.4) * sy, trunk: 0.3 * sx };
     shape.top = shape.cone ? shape.y1 : shape.cy + shape.ry;
     const R = shape.cone ? shape.r : shape.rx;
     for (let ix = Math.floor((t[0] - R) / TREE_CELL); ix <= Math.floor((t[0] + R) / TREE_CELL); ix++) {
@@ -30,9 +31,8 @@ function treeShapes(trees) {
 }
 
 export class WorldTrace {
-  constructor({ physics, land, trees }) {
+  constructor({ physics, trees }) {
     this.physics = physics;
-    this.land = land;
     this.trees = treeShapes(trees);
     this.p = new THREE.Vector3();
     this.q = new THREE.Vector3();
@@ -65,13 +65,9 @@ export class WorldTrace {
     return hit;
   }
 
-  floor(p) {
-    return this.land.test(p.x, p.z) ? GROUND + 0.02 : WATER_LEVEL;
-  }
-
   probe(p) {
-    const f = this.floor(p);
-    if (p.y <= f) return { kind: f < 0 ? 'water' : 'ground', y: f };
+    const g = heightAt(p.x, p.z) + GROUND + 0.02;
+    if (p.y <= Math.max(g, WATER_LEVEL)) return g > WATER_LEVEL ? { kind: 'ground', y: g } : { kind: 'water', y: WATER_LEVEL };
     const b = this.building(p);
     if (b) return { kind: 'building', b };
     const t = this.tree(p);
@@ -120,6 +116,7 @@ export class WorldTrace {
 
   surface(hit, point, before, t, dir) {
     const normal = new THREE.Vector3(0, 1, 0);
+    if (hit.kind === 'ground') normalAt(point.x, point.z, normal);
     if (hit.kind === 'ground' || hit.kind === 'water') point.y = hit.y;
     else if (hit.kind === 'building') {
       const b = hit.b;

@@ -183,6 +183,9 @@ kbd {
 .row.check { justify-content: flex-start; }
 .row small { display: block; color: #7a8290; font-weight: 400; }
 .row select, .row input:not([type='checkbox']) { padding: 6px 8px; border-radius: 8px; border: 1px solid #ccd3dc; min-width: 170px; }
+.row .range { display: flex; align-items: center; gap: 8px; }
+.row input[type='range'] { padding: 0; border: 0; min-width: 0; width: 128px; accent-color: var(--gold); }
+.row .range b { min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
 .btns { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 #btn-resume { width: 100%; padding: 10px; }
 
@@ -273,3 +276,19 @@ kbd {
 .pb-keys kbd { font-size: 10px; min-width: 16px; padding: 1px 4px; }
 .pb-splat { position: absolute; inset: 0; opacity: 0.85; transition: opacity 2.2s ease-in 0.3s; filter: blur(1px); }
 .pb-splat.fade { opacity: 0; }
+#chat { left: 16px; bottom: 66px; width: min(420px, 60vw); display: flex; flex-direction: column; gap: 6px; }
+#chat-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-height: 32vh; overflow: hidden; }
+#chat-log li { max-width: 100%; padding: 3px 9px; border-radius: 9px; background: rgba(0, 33, 69, 0.6); color: #fff; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); transition: opacity 1.2s ease; }
+#chat-log li b { font-weight: 700; }
+#chat-log li.self b { color: var(--gold); }
+#chat-log li.system { background: rgba(0, 33, 69, 0.42); font-style: italic; color: rgba(255, 255, 255, 0.86); }
+#chat-log li.old { opacity: 0; }
+#chat-input { display: none; pointer-events: auto; width: 100%; padding: 7px 11px; border-radius: 10px; border: 2px solid var(--gold); background: rgba(255, 255, 255, 0.95); color: var(--ink); font-size: 14px; outline: none; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); }
+#chat.open #chat-input { display: block; }
+#chat.open #chat-log { pointer-events: auto; overflow-y: auto; }
+#chat.open #chat-log li { opacity: 1; transition: none; }
+.label.bubble { white-space: normal; width: max-content; max-width: 220px; overflow-wrap: anywhere; background: #fff; color: var(--ink); border-radius: 12px; padding: 5px 10px; font-weight: 500; font-size: 13px; line-height: 1.3; text-align: center; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22); backdrop-filter: none; }
+.label.bubble::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: #fff; }
+.name-field { display: flex; gap: 6px; }
+.row .name-field input { min-width: 0; width: 150px; }
+.name-field button { padding: 4px 10px; font-size: 16px; line-height: 1; }

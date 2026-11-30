@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pointInRing } from './physics.js';
+import { heightAt, normalAt } from './terrain.js';
 
 function glowTexture() {
   const cv = document.createElement('canvas');
@@ -34,6 +35,7 @@ export function addLamps(data, group, paint) {
     }
   }
   const blocked = (x, z) => (grid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) || []).some((b) => pointInRing(b.p, x, z));
+  const fountains = data.pois.filter((p) => p.t === 'fountain').map((p) => [p.x, p.z, p.n === 'Martha Piper Fountain' ? 19 : 5]);
   const taken = new Set();
   const spots = [];
   for (const road of data.roads) {
@@ -49,7 +51,7 @@ export function addLamps(data, group, paint) {
         const x = ax + (dx * d) / len + nx * off * side, z = az + (dz * d) / len + nz * off * side;
         side = -side;
         const key = Math.round(x / 8) + ',' + Math.round(z / 8);
-        if (taken.has(key) || blocked(x, z)) continue;
+        if (taken.has(key) || blocked(x, z) || fountains.some(([fx, fz, r]) => Math.hypot(x - fx, z - fz) < r)) continue;
         taken.add(key);
         spots.push([x, z]);
       }
@@ -70,12 +72,14 @@ export function addLamps(data, group, paint) {
     group.add(m);
     return m;
   });
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3(), n = new THREE.Vector3();
   spots.forEach(([x, z], i) => {
+    const y = heightAt(x, z);
     q.setFromAxisAngle(up, ((i * 2.399) % (Math.PI * 2)));
+    tilt.setFromUnitVectors(up, normalAt(x, z, n)).multiply(q);
     for (const [k, m] of meshes.entries()) {
-      pos.set(k === 3 ? x : x, k === 3 ? 0.14 : 0.1, z);
-      m.setMatrixAt(i, m4.compose(pos, q, one));
+      pos.set(x, y + (k === 3 ? 0.3 : -0.15), z);
+      m.setMatrixAt(i, m4.compose(pos, k === 3 ? tilt : q, one));
     }
   });
   for (const m of meshes) m.computeBoundingSphere();

@@ -26,9 +26,10 @@
     <div id="location"><b id="location-name">UBC Point Grey</b><span id="location-sub">Campus</span></div>
     <div id="prompt" hidden></div>
     <div id="toast" hidden></div>
+    <div id="chat"><ol id="chat-log"></ol><input id="chat-input" autocomplete="off" spellcheck="false" placeholder="Say something to everyone here · Enter to send, Esc to cancel"></div>
     <canvas id="minimap"></canvas>
     <div id="fps" hidden></div>
-    <div id="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
+    <div id="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Elevation: <a href="https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995" target="_blank" rel="noopener">NRCan HRDEM</a>, <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">OGL-Canada</a></div>
   </div>
 
   <div id="intro" class="overlay">
@@ -53,13 +54,13 @@
             <dt>Jump / climb</dt><dd><kbd>Space</kbd></dd>
             <dt>Get on / off bike</dt><dd><kbd>E</kbd></dd>
             <dt>Call bike</dt><dd><kbd>B</kbd></dd>
-            <dt>Next view</dt><dd><kbd>F</kbd></dd>
+            <dt>Next view</dt><dd><kbd>F5</kbd></dd>
             <dt>Swap shoulder</dt><dd><kbd>Q</kbd></dd>
-            <dt>First person</dt><dd><kbd>V</kbd></dd>
             <dt>Open map</dt><dd><kbd>M</kbd></dd>
             <dt>Minimap north-up</dt><dd><kbd>Y</kbd></dd>
             <dt>Fountain hop</dt><dd><kbd>H</kbd></dd>
             <dt>Say hi</dt><dd><kbd>G</kbd></dd>
+            <dt>Chat</dt><dd><kbd>T</kbd><kbd>Enter</kbd></dd>
             <dt>Paintball mode</dt><dd><kbd>P</kbd></dd>
             <dt>Fire / aim / reload</dt><dd><kbd>LMB</kbd><kbd>RMB</kbd><kbd>R</kbd></dd>
             <dt>Show FPS</dt><dd><kbd>&#96;</kbd></dd>
@@ -86,6 +87,7 @@
               <option value="fog">Fog</option>
             </select>
           </label>
+          <label class="row">Field of view <span class="range"><input type="range" id="opt-fov" min="60" max="110" step="1"><b id="opt-fov-val">65°</b></span></label>
           <label class="row check"><input type="checkbox" id="opt-fun"><span>Fun mode <small>low gravity, huge jumps, fast sprint</small></span></label>
           <label class="row check"><input type="checkbox" id="opt-shadows"><span>Shadows</span></label>
           <label class="row check"><input type="checkbox" id="opt-paint"><span>Painted look</span></label>
@@ -97,8 +99,9 @@
             <button id="btn-paintball" type="button">Paintball mode</button>
           </div>
           <h3 class="sub">Multiplayer</h3>
-          <label class="row">Player name <input id="opt-name" maxlength="18" autocomplete="off"></label>
+          <div class="row"><label for="opt-name">Player name</label><span class="name-field"><input id="opt-name" maxlength="18" autocomplete="off"><button id="opt-reroll" type="button" title="Random name" aria-label="Random name">&#x21bb;</button></span></div>
           <label class="row check"><input type="checkbox" id="opt-multiplayer"><span>Multiplayer <small id="mp-status">Off</small></span></label>
+          <label class="row check"><input type="checkbox" id="opt-chat"><span>Chat <small>T or Enter to talk to everyone in the room</small></span></label>
           <div class="row">Room <b id="mp-room">World</b></div>
           <div class="btns"><button id="btn-invite" type="button">Copy invite link</button></div>
         </section>
