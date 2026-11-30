@@ -677,40 +677,69 @@ const labelEls = Array.from({ length: 14 }, () => {
   $('labels').appendChild(el);
   return el;
 });
-let labelPicks = [];
+const labelPicks = [];
 let lastPick = 0;
 const proj = new THREE.Vector3();
+const buildingLabels = world.labels.map((l) => ({ ...l, range: 150, kind: 'building' }));
+const poiLabels = data.pois.filter((p) => p.n).map((p) => ({ name: p.n, x: p.x, y: heightAt(p.x, p.z) + GROUND + 4, z: p.z, range: 80, kind: 'poi' }));
+const labelDist = new Float64Array(buildingLabels.length + poiLabels.length);
+const byDist = (a, b) => labelDist[a] - labelDist[b];
+const nearLabels = [], nearPois = [];
 function updateLabels(now) {
   if (now - lastPick > 250) {
     lastPick = now;
-    const near = [];
-    const range = cam.view === 2 ? 280 : 150;
-    for (const l of world.labels) {
-      const d = Math.hypot(l.x - P.pos.x, l.z - P.pos.z);
-      if (d < range) near.push({ ...l, d, range, kind: 'building' });
+    nearLabels.length = nearPois.length = labelPicks.length = 0;
+    const range = cam.view === 2 ? 280 : 150, n = buildingLabels.length;
+    for (let i = 0; i < n; i++) {
+      const l = buildingLabels[i];
+      l.range = range;
+      labelDist[i] = Math.hypot(l.x - P.pos.x, l.z - P.pos.z);
+      if (labelDist[i] < range) nearLabels.push(i);
     }
-    near.sort((a, b) => a.d - b.d);
-    const pois = data.pois
-      .filter((p) => p.n)
-      .map((p) => ({ name: p.n, x: p.x, y: heightAt(p.x, p.z) + GROUND + 4, z: p.z, d: Math.hypot(p.x - P.pos.x, p.z - P.pos.z), range: 80, kind: 'poi' }))
-      .filter((p) => p.d < p.range)
-      .sort((a, b) => a.d - b.d)
-      .slice(0, 4);
-    labelPicks = [...near.slice(0, labelEls.length - pois.length), ...pois];
+    for (let i = 0; i < poiLabels.length; i++) {
+      const p = poiLabels[i];
+      labelDist[n + i] = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
+      if (labelDist[n + i] < p.range) nearPois.push(i);
+    }
+    nearLabels.sort(byDist);
+    nearPois.sort((a, b) => labelDist[n + a] - labelDist[n + b]);
+    if (nearPois.length > 4) nearPois.length = 4;
+    for (let i = 0; i < nearLabels.length && i < labelEls.length - nearPois.length; i++) labelPicks.push(buildingLabels[nearLabels[i]]);
+    for (const i of nearPois) labelPicks.push(poiLabels[i]);
   }
   const W = innerWidth, H = innerHeight;
-  labelEls.forEach((el, i) => {
-    const l = labelPicks[i];
+  for (let i = 0; i < labelEls.length; i++) {
+    const el = labelEls[i], l = labelPicks[i];
     const fade = l ? Math.min(1, (l.range - Math.hypot(l.x - P.pos.x, l.z - P.pos.z)) / (l.range * 0.35)) : 0;
-    if (fade <= 0.01 || state === 'intro' || state === 'map' || interiors.inside) { el.style.display = 'none'; return; }
-    proj.set(l.x, l.y, l.z).project(camera);
-    if (proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) { el.style.display = 'none'; return; }
-    el.style.display = 'block';
-    if (el.textContent !== l.name) el.textContent = l.name;
-    el.className = 'label ' + l.kind;
-    el.style.transform = 'translate(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
-    el.style.opacity = fade.toFixed(2);
-  });
+    let show = !(fade <= 0.01 || state === 'intro' || state === 'map' || interiors.inside);
+    if (show) {
+      proj.set(l.x, l.y, l.z).project(camera);
+      show = !(proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1);
+    }
+    if (el.shown !== show) {
+      el.shown = show;
+      el.style.display = show ? 'block' : 'none';
+    }
+    if (!show) continue;
+    if (el.name !== l.name) {
+      el.name = l.name;
+      el.textContent = l.name;
+    }
+    if (el.kind !== l.kind) {
+      el.kind = l.kind;
+      el.className = 'label ' + l.kind;
+    }
+    const x = Math.round((proj.x + 1) / 2 * W), y = Math.round((1 - proj.y) / 2 * H), o = Math.round(fade * 50) / 50;
+    if (x !== el.px || y !== el.py) {
+      el.px = x;
+      el.py = y;
+      el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
+    }
+    if (o !== el.po) {
+      el.po = o;
+      el.style.opacity = o;
+    }
+  }
 }
 
 let lastLocate = 0;
@@ -938,7 +967,7 @@ setInterval(updateClock, 1000);
 updateClock();
 
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat].filter(Boolean), lookScreen(post));
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat, interiors.skyMat, interiors.glassMat].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;

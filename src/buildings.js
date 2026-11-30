@@ -752,45 +752,122 @@ export function addBuildings({ data, group, renderer, special }) {
     mesh.castShadow = key !== 'leaf';
     mesh.receiveShadow = true;
     mesh.visible = false;
+    mesh.frustumCulled = false;
     group.add(mesh);
-    return { key, spec, mesh };
+    return { key, spec, mesh, cap: 0, used: 0, slots: new Map(), free: [] };
   });
 
-  const buildCell = (recs) => {
+  const startCell = (recs) => {
     const walls = {};
-    const out = {
-      trim: new Acc(TRIM_ATTRS),
-      shingle: new Acc(SHINGLE_ATTRS),
-      leaf: new Acc(LEAF_ATTRS),
-      wall: (s) => (walls[s] ||= new Acc(WALL_ATTRS)),
+    return {
+      recs, i: 0, walls,
+      out: {
+        trim: new Acc(TRIM_ATTRS),
+        shingle: new Acc(SHINGLE_ATTRS),
+        leaf: new Acc(LEAF_ATTRS),
+        wall: (s) => (walls[s] ||= new Acc(WALL_ATTRS)),
+      },
     };
-    for (const rec of recs) {
-      const r = rng(rec.seed * 7 + 3);
-      const marks = new Map([out.trim, out.shingle, out.leaf, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
-      if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
-        if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
-      } else campus(rec, out, ctx);
-      for (const acc of [out.trim, out.shingle, out.leaf, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
-    }
+  };
+  const buildNext = (job) => {
+    const rec = job.recs[job.i++], out = job.out, walls = job.walls;
+    const r = rng(rec.seed * 7 + 3);
+    const marks = new Map([out.trim, out.shingle, out.leaf, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
+    if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
+      if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
+    } else campus(rec, out, ctx);
+    for (const acc of [out.trim, out.shingle, out.leaf, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
+  };
+  const finishCell = ({ out, walls }) => {
     const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays() };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
     return res;
   };
 
-  const cache = new Map();
+  const resize = (n, need) => {
+    const cap = Math.ceil(need * 1.4) + 4096;
+    const g = new THREE.BufferGeometry(), old = n.mesh.geometry;
+    let o = 0;
+    const moved = [...n.slots].map(([k, [start, count]]) => {
+      const at = o;
+      o += count;
+      return [k, at, start, count];
+    });
+    for (const [name, size] of Object.entries(n.spec)) {
+      const arr = new Float32Array(cap * size), from = old.attributes[name]?.array;
+      for (const [, at, start, count] of moved) arr.set(from.subarray(start * size, (start + count) * size), at * size);
+      g.setAttribute(name, new THREE.BufferAttribute(arr, size));
+    }
+    old.dispose();
+    n.mesh.geometry = g;
+    n.slots = new Map(moved.map(([k, at, , count]) => [k, [at, count]]));
+    n.free = [];
+    n.cap = cap;
+    n.used = o;
+  };
+  const place = (n, k, part) => {
+    const count = part.position.length / 3;
+    let start;
+    const fit = n.free.findIndex(([, c]) => c >= count);
+    if (fit >= 0) {
+      const [s, c] = n.free[fit];
+      start = s;
+      if (c > count) n.free[fit] = [s + count, c - count];
+      else n.free.splice(fit, 1);
+    } else {
+      if (n.used + count > n.cap) resize(n, n.used + count);
+      start = n.used;
+      n.used += count;
+    }
+    n.slots.set(k, [start, count]);
+    for (const [name, size] of Object.entries(n.spec)) {
+      const attr = n.mesh.geometry.attributes[name];
+      attr.array.set(part[name], start * size);
+      attr.addUpdateRange(start * size, count * size);
+      attr.needsUpdate = true;
+    }
+  };
+  const release = (n, k) => {
+    const [start, count] = n.slots.get(k);
+    n.slots.delete(k);
+    const attr = n.mesh.geometry.attributes.position;
+    attr.array.fill(0, start * 3, (start + count) * 3);
+    attr.addUpdateRange(start * 3, count * 3);
+    attr.needsUpdate = true;
+    const merged = [];
+    for (const f of [...n.free, [start, count]].sort((a, b) => a[0] - b[0])) {
+      const last = merged[merged.length - 1];
+      if (last && last[0] + last[1] === f[0]) last[1] += f[1];
+      else merged.push([f[0], f[1]]);
+    }
+    const tail = merged[merged.length - 1];
+    if (tail && tail[0] + tail[1] === n.used) {
+      n.used = tail[0];
+      merged.pop();
+    }
+    n.free = merged;
+  };
+
+  const cache = new Map(), jobs = new Map();
   let shown = null, pending = null;
   const swap = (p) => {
+    const want = new Set(p.keys);
     for (const n of near) {
-      const parts = p.keys.map((k) => cache.get(k)[n.key]).filter((a) => a && a.position.length);
-      n.mesh.geometry.dispose();
-      n.mesh.geometry = parts.length ? geometryFrom(n.spec, parts) : new THREE.BufferGeometry();
-      n.mesh.visible = parts.length > 0;
+      for (const k of [...n.slots.keys()]) if (!want.has(k)) release(n, k);
+      for (const k of p.keys) {
+        const part = cache.get(k)[n.key];
+        if (part && part.position.length && !n.slots.has(k)) place(n, k, part);
+      }
+      n.mesh.geometry.setDrawRange(0, n.used);
+      n.mesh.visible = n.used > 0;
     }
     cut.value.set(p.ix - NEAR, p.iz - NEAR, p.ix + NEAR, p.iz + NEAR);
     shown = p.want;
-    for (const k of cache.keys()) {
-      const [x, z] = k.split(',').map(Number);
-      if (Math.abs(x - p.ix) > NEAR + 2 || Math.abs(z - p.iz) > NEAR + 2) cache.delete(k);
+    for (const map of [cache, jobs]) {
+      for (const k of map.keys()) {
+        const [x, z] = k.split(',').map(Number);
+        if (Math.abs(x - p.ix) > NEAR + 2 || Math.abs(z - p.iz) > NEAR + 2) map.delete(k);
+      }
     }
   };
 
@@ -805,11 +882,17 @@ export function addBuildings({ data, group, renderer, special }) {
         for (let i = -NEAR; i <= NEAR; i++) for (let j = -NEAR; j <= NEAR; j++) if (cells.has(ix + i + ',' + (iz + j))) keys.push(ix + i + ',' + (iz + j));
         pending = { want, ix, iz, keys };
       }
-      const t0 = performance.now(), budget = shown === null ? Infinity : 6;
+      const t0 = performance.now(), budget = shown === null ? Infinity : 3;
       for (const k of pending.keys) {
         if (cache.has(k)) continue;
-        if (performance.now() - t0 > budget) return;
-        cache.set(k, buildCell(cells.get(k)));
+        if (!jobs.has(k)) jobs.set(k, startCell(cells.get(k)));
+        const job = jobs.get(k);
+        while (job.i < job.recs.length) {
+          if (performance.now() - t0 > budget) return;
+          buildNext(job);
+        }
+        cache.set(k, finishCell(job));
+        jobs.delete(k);
       }
       swap(pending);
       pending = null;

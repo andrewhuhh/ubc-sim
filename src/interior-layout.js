@@ -486,6 +486,13 @@ export class Plan {
   }
 
   build(f) {
+    const steps = this.buildSteps(f);
+    let r;
+    do r = steps.next(); while (!r.done);
+    return r.value;
+  }
+
+  *buildSteps(f) {
     const th = this.theme, G = new Geo(), out = { props: [], lights: [], windows: [], boxes: [], rooms: [], sky: [] };
     const y0 = this.ys[f], last = f + 1 >= this.levels, top = last ? this.H : this.ys[f + 1], ceil = last ? this.H - 0.3 : top - 0.25;
     const ctx = { G, out, f, y0, top, ceil, r: rng(this.seed * 7 + f * 1013 + 1) };
@@ -496,6 +503,7 @@ export class Plan {
     else G.fill(this.fillRings, this.holes[f].map(ring), y0 + 0.01, C(th.floor));
     if (cells && up.length) G.fillCells(this.fillRings[0], up, ceil, C(th.ceil), true);
     else G.fill(this.fillRings, up.map(ring), ceil, C(th.ceil), true);
+    yield;
     if (this.spec) {
       for (const e of this.holeEdges(f)) G.cuboid(e.axis === 's' ? abox(Math.min(e.c, e.c - e.sg * 0.04), Math.max(e.c, e.c - e.sg * 0.04), e.a0, e.a1, y0 - 0.25, y0 + 0.01) : abox(e.a0, e.a1, Math.min(e.c, e.c - e.sg * 0.04), Math.max(e.c, e.c - e.sg * 0.04), y0 - 0.25, y0 + 0.01), C(th.wall), true);
     } else {
@@ -515,15 +523,23 @@ export class Plan {
         if (gaps.some(([g0, g1]) => u > g0 - 1 && u < g1 + 1)) continue;
         out.windows.push(this.edgeBox(e, u - 0.75, u + 0.75, 0.3, 0.325, y0 + 0.95, Math.min(top - 0.6, y0 + 2.6)));
       }
+      yield;
     }
-    for (const core of this.cores) this.buildCore(ctx, core);
-    if (this.spec) this.buildSpec(ctx);
+    for (const core of this.cores) {
+      this.buildCore(ctx, core);
+      yield;
+    }
+    if (this.spec) yield* this.buildSpec(ctx);
     else {
-      if (this.hall && f < this.hall.dh) this.buildHall(ctx);
-      if (this.type === 'library') this.buildLibrary(ctx);
-      else if (this.type === 'food' && f === 0) this.buildFood(ctx);
-      else this.buildCells(ctx);
+      if (this.hall && f < this.hall.dh) {
+        this.buildHall(ctx);
+        yield;
+      }
+      if (this.type === 'library') yield* this.buildLibrary(ctx);
+      else if (this.type === 'food' && f === 0) yield* this.buildFood(ctx);
+      else yield* this.buildCells(ctx);
     }
+    yield;
     return { geo: G.geometry(), ...out };
   }
 
@@ -600,7 +616,7 @@ export class Plan {
     this.lights(ctx, Math.min(h.s0, h.s1), Math.max(h.s0, h.s1), h.t0, h.t1, h.top - 0.05, 3.6);
   }
 
-  buildCells(ctx) {
+  *buildCells(ctx) {
     const { out, f, y0, ceil, r } = ctx;
     const th = this.theme;
     if (this.corridor) {
@@ -632,6 +648,7 @@ export class Plan {
       }
       if (sl.core || !sl.usable) continue;
       this.furnish(ctx, sl, this.kindFor(sl, f, r), gap);
+      yield;
     }
   }
 
@@ -718,7 +735,7 @@ export class Plan {
     this.lights(ctx, sl.s0, sl.s1, sl.t0, sl.t1, ceil - 0.05);
   }
 
-  buildLibrary(ctx) {
+  *buildLibrary(ctx) {
     const { out, f, y0, ceil, r } = ctx;
     const W2 = this.W / 2;
     let s = this.sMin + 0.6, study = r() < 0.5;
@@ -742,6 +759,7 @@ export class Plan {
       }
       s = e;
       study = !study;
+      yield;
     }
     if (f === 0 && this.doors.length) {
       const d = this.doors[0];
@@ -816,7 +834,7 @@ export class Plan {
     return { D: sAxis ? s1 - s0 : t1 - t0, Wd: sAxis ? t1 - t0 : s1 - s0, at, face, back: face + Math.PI, box };
   }
 
-  buildSpec(ctx) {
+  *buildSpec(ctx) {
     const { G, out, f, y0, ceil } = ctx;
     const S = this.spec, th = this.theme, lv = (x) => (Array.isArray(x) ? x : [x]);
     const walls = new Map();
@@ -858,12 +876,16 @@ export class Plan {
         if (w.axis === 's') this.wall(wctx, w.c, a, w.c, b, gaps, w.color);
         else this.wall(wctx, a, w.c, b, w.c, gaps, w.color);
       }
+      yield;
     }
     for (const fl of this.flights) if (fl.from === f) this.buildFlight(ctx, fl);
     this.buildRails(ctx);
     for (const R of this.rooms) {
       if (R.f === f || (R.f < f && R.f + (R.span || 1) > f)) out.rooms.push({ s0: R.r[0], s1: R.r[1], t0: R.r[2], t1: R.r[3], label: R.label || R.kind });
-      if (R.f === f && this[R.kind + 'Room']) this[R.kind + 'Room'](ctx, R);
+      if (R.f === f && this[R.kind + 'Room']) {
+        this[R.kind + 'Room'](ctx, R);
+        yield;
+      }
     }
     for (const p of S.props || []) {
       if (!lv(p.f).includes(f)) continue;
@@ -1198,7 +1220,7 @@ export class Plan {
     out.props.push({ k: 'block', s: mat.s, y: y0, t: mat.t, rot: 0, sx: mat.hu * 2, sy: 0.25, sz: mat.hv * 2, color: '#2f5f8f' });
   }
 
-  buildFood(ctx) {
+  *buildFood(ctx) {
     const { out, y0, ceil } = ctx;
     for (const d of this.doors) {
       const ds = d.is - d.s, dt = d.it - d.t, l = Math.hypot(ds, dt) || 1;
@@ -1232,6 +1254,7 @@ export class Plan {
       tables++;
       for (const [ds, dt, ro] of [[0.8, 0, -HALF], [-0.8, 0, HALF], [0, 0.8, Math.PI], [0, -0.8, 0]]) this.place(ctx, 'chair', s + ds, t + dt, ro, y0);
       if (tables % 9 === 4) this.place(ctx, 'plant', s + 1.55, t + 1.55, 0, y0);
+      yield;
     }
     this.lights(ctx, this.sMin, this.sMax, -W2, W2, ceil - 0.05, 3.4);
   }

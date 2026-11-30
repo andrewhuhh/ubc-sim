@@ -148,12 +148,15 @@ export class Physics {
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
-      let blocked = false;
-      this.query(x, z, x, z, (bd) => {
-        if (!blocked && !bd.open && y < bd.H + 0.3 && y > bd.m - 0.3 && this.contains(bd, x, z)) blocked = true;
-      });
-      if (!blocked) blocked = this.extra.some((e) => e.blocked(x, y, z));
-      if (y < heightAt(x, z) + 0.2) blocked = true;
+      let blocked = y < heightAt(x, z) + 0.2;
+      const cell = blocked ? null : this.grid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
+      if (cell) {
+        for (const bd of cell) {
+          if (bd.open || y >= bd.H + 0.3 || y <= bd.m - 0.3 || bd.maxx < x || bd.minx > x || bd.maxz < z || bd.minz > z) continue;
+          if (this.contains(bd, x, z)) { blocked = true; break; }
+        }
+      }
+      for (let k = 0; !blocked && k < this.extra.length; k++) blocked = this.extra[k].blocked(x, y, z);
       if (blocked) return (i - 1) / steps;
     }
     return 1;

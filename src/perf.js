@@ -158,7 +158,7 @@ export class Quality {
   }
 }
 
-export function warmUp(renderer, scene, camera, materials = [], screen = null) {
+export function warmUp(renderer, scene, camera, materials = [], screen = null, sceneTarget = null) {
   const stand = new THREE.BufferGeometry();
   for (const name of ['position', 'normal', 'color']) stand.setAttribute(name, new THREE.Float32BufferAttribute(9, 3));
   const extra = new THREE.Group();
@@ -202,5 +202,41 @@ export function warmUp(renderer, scene, camera, materials = [], screen = null) {
   for (const [o, g] of swapped) o.geometry = g;
   renderer.shadowMap.enabled = shadows;
   scene.remove(extra);
-  return Promise.all(jobs).then(() => stand.dispose());
+  return Promise.all(jobs).then(() => {
+    const hidden = [], culled = [], empty = [];
+    scene.traverse((o) => {
+      if (!o.visible) hidden.push(o);
+      if (o.frustumCulled) culled.push(o);
+      if (o.isMesh && !o.geometry.attributes.position) {
+        empty.push([o, o.geometry]);
+        o.geometry = stand;
+      }
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    for (const [light] of lights) light.castShadow = true;
+    const prev = renderer.getRenderTarget(), shadowsWere = renderer.shadowMap.enabled;
+    const scissor = sceneTarget ? sceneTarget.scissor.clone() : renderer.getScissor(new THREE.Vector4()), test = sceneTarget ? sceneTarget.scissorTest : renderer.getScissorTest();
+    const setClip = (v, on) => {
+      if (sceneTarget) {
+        sceneTarget.scissor.copy(v);
+        sceneTarget.scissorTest = on;
+      } else {
+        renderer.setScissor(v);
+        renderer.setScissorTest(on);
+      }
+    };
+    renderer.shadowMap.enabled = true;
+    setClip(new THREE.Vector4(0, 0, 1, 1), true);
+    renderer.setRenderTarget(sceneTarget);
+    renderer.render(scene, camera);
+    setClip(scissor, test);
+    renderer.setRenderTarget(prev);
+    renderer.shadowMap.enabled = shadowsWere;
+    for (const [light, cast] of lights) light.castShadow = cast;
+    for (const o of hidden) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+    for (const [o, g] of empty) o.geometry = g;
+    stand.dispose();
+  });
 }

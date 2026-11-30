@@ -196,6 +196,8 @@ function ridgeGeometry() {
   return g;
 }
 
+const SCRATCH = [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()];
+
 export class Sky {
   constructor(scene) {
     this.scene = scene;
@@ -277,8 +279,8 @@ export class Sky {
     const U = this.uniforms;
     U.top.value.copy(PAL.nightTop).lerp(PAL.dayTop, day);
     U.horizon.value.copy(PAL.nightHor).lerp(PAL.dayHor, day).lerp(PAL.sunset, dusk * 0.65);
-    const grey = PAL.greyNight.clone().lerp(PAL.greyDay, day);
-    U.top.value.lerp(grey.clone().multiplyScalar(0.85), over);
+    const grey = SCRATCH[0].copy(PAL.greyNight).lerp(PAL.greyDay, day), tmp = SCRATCH[1], tmp2 = SCRATCH[2];
+    U.top.value.lerp(tmp.copy(grey).multiplyScalar(0.85), over);
     U.horizon.value.lerp(grey, over);
     const look = LOOK.sky;
     saturate(U.top.value, look.sat);
@@ -290,9 +292,8 @@ export class Sky {
     U.sunDir.value.copy(dir);
     U.sunVis.value = smooth(-0.08, 0.05, e) * (1 - over * 0.85);
     U.sunCol.value.copy(PAL.sunLow).lerp(PAL.sunHigh, smooth(0.02, 0.4, e));
-    const cloudNight = PAL.cloudNight.clone().lerp(grey.clone().multiplyScalar(0.9), over);
-    U.cloudLit.value.copy(cloudNight).lerp(PAL.cloudDay.clone().lerp(grey.clone().multiplyScalar(1.25), over), day).lerp(PAL.cloudDusk, dusk * 0.8);
-    U.cloudDark.value.copy(PAL.cloudNightDark).lerp(PAL.cloudDayDark.clone().lerp(grey.clone().multiplyScalar(0.7), over), day).lerp(PAL.sunset.clone().multiplyScalar(0.45), dusk * 0.5);
+    U.cloudLit.value.copy(PAL.cloudNight).lerp(tmp.copy(grey).multiplyScalar(0.9), over).lerp(tmp2.copy(PAL.cloudDay).lerp(tmp.copy(grey).multiplyScalar(1.25), over), day).lerp(PAL.cloudDusk, dusk * 0.8);
+    U.cloudDark.value.copy(PAL.cloudNightDark).lerp(tmp2.copy(PAL.cloudDayDark).lerp(tmp.copy(grey).multiplyScalar(0.7), over), day).lerp(tmp.copy(PAL.sunset).multiplyScalar(0.45), dusk * 0.5);
     this.scene.fog.color.copy(U.horizon.value);
     const [near, far] = FOG[kind] || FOG.clear;
     this.scene.fog.near = near * look.fog;
@@ -303,7 +304,7 @@ export class Sky {
     if (e >= 0) {
       lightDir = dir;
       intensity = 2.4 * sunUp * (1 - over * 0.78);
-      color = PAL.sunLow.clone().lerp(PAL.sunHigh, smooth(0.02, 0.4, e));
+      color = SCRATCH[3].copy(PAL.sunLow).lerp(PAL.sunHigh, smooth(0.02, 0.4, e));
     } else {
       lightDir = MOON_DIR;
       intensity = 0.55 * smooth(0, -0.15, e) * (1 - over * 0.6);
