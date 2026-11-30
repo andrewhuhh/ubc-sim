@@ -8,6 +8,8 @@ import { PAINT, PaintPost } from './paint.js';
 import { Soundscape } from './audio.js';
 import { CLOCK } from './landmarks.js';
 import { Paintball } from './paintball.js';
+import { Multiplayer } from './multiplayer.js';
+import { Interiors } from './interiors.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -24,7 +26,7 @@ const store = {
   },
 };
 
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, ...store.get('settings', {}) };
 const sound = new Soundscape();
 sound.enabled = settings.sound;
 addEventListener('keydown', () => sound.start());
@@ -58,6 +60,7 @@ const world = buildWorld(data, renderer);
 scene.add(world.group);
 const land = new LandMask(data);
 const physics = new Physics(data);
+const interiors = new Interiors(data, world, physics, scene);
 const sky = new Sky(scene);
 const mapImage = drawMap(data, 0.7);
 const minimap = new Minimap($('minimap'), mapImage);
@@ -160,6 +163,10 @@ function chime(notes) {
   } catch {}
 }
 
+const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, toast });
+const net = mp.net;
+paintball.attachNet(net);
+
 function setState(next) {
   state = next;
   stateAt = performance.now();
@@ -224,7 +231,7 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   switch (e.code) {
     case 'Space': jumpPressed = true; break;
-    case 'KeyE': toggleBike(); break;
+    case 'KeyE': if (P.riding || Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 || !interiors.act(P, cam, toast)) toggleBike(); break;
     case 'KeyB': callBike(); break;
     case 'KeyF':
       cam.view = (cam.view + 1) % VIEWS.length;
@@ -491,6 +498,7 @@ function updateCamera(dt) {
     return;
   }
   let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? -0.45), dist = v.dist, side = v.side * cam.shoulder;
+  if (interiors.inside) dist = Math.min(dist, 3.2);
   if (state === 'character') {
     yaw = P.heading + 0.35;
     pitch = 0.1;
@@ -537,7 +545,7 @@ function updateLabels(now) {
   const W = innerWidth, H = innerHeight;
   labelEls.forEach((el, i) => {
     const l = labelPicks[i];
-    if (!l || state === 'intro' || state === 'map') { el.style.display = 'none'; return; }
+    if (!l || state === 'intro' || state === 'map' || interiors.inside) { el.style.display = 'none'; return; }
     proj.set(l.x, l.y, l.z).project(camera);
     if (proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) { el.style.display = 'none'; return; }
     el.style.display = 'block';
@@ -554,6 +562,8 @@ function updateLocation(now) {
   lastLocate = now;
   const x = P.pos.x, z = P.pos.z;
   let name = null, sub = '';
+  const room = interiors.locate(P.pos);
+  if (room) ({ name, sub } = room);
   const under = physics.buildingAt(x, z);
   if (under && P.pos.y >= under.H - 0.7 && under.name) {
     name = under.name;
@@ -591,6 +601,7 @@ function updatePrompt() {
   if (state === 'play') {
     if (P.riding) html = '<kbd>E</kbd> Get off';
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = '<kbd>E</kbd> Ride bike';
+    else if (interiors.prompt) html = interiors.prompt;
     else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = '<kbd>H</kbd> Start fountain hopping speedrun';
   }
   el.hidden = !html;
@@ -669,6 +680,7 @@ function setOption(key, value) {
   if (key === 'paint') PAINT.uBrush.value = value ? 1 : 0;
   if (key === 'sound') sound.setEnabled(value);
   if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+  if (key === 'multiplayer') mp.setEnabled(value);
   syncMenu();
   updateClock();
 }
@@ -681,6 +693,7 @@ function syncMenu() {
   $('opt-paint').checked = settings.paint;
   $('opt-sound').checked = settings.sound;
   $('opt-fps').checked = settings.fps;
+  $('opt-multiplayer').checked = settings.multiplayer;
 }
 $('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
 $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
@@ -689,6 +702,8 @@ $('opt-shadows').addEventListener('change', (e) => setOption('shadows', e.target
 $('opt-paint').addEventListener('change', (e) => setOption('paint', e.target.checked));
 $('opt-sound').addEventListener('change', (e) => setOption('sound', e.target.checked));
 $('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked));
+$('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', e.target.checked));
+$('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || 'Thunderbird' }));
 $('btn-resume').addEventListener('click', () => setState('play'));
 $('btn-map').addEventListener('click', openMap);
 $('btn-character').addEventListener('click', () => { setState('character'); syncCharacter(); });
@@ -697,6 +712,7 @@ $('clock').addEventListener('click', () => { if (state === 'play') setState('men
 function syncCharacter() {
   const L = avatar.look;
   $('char-name').value = L.name;
+  if (document.activeElement !== $('opt-name')) $('opt-name').value = L.name;
   document.querySelectorAll('#character [data-key]').forEach((group) => {
     group.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === L[group.dataset.key]));
   });
@@ -704,6 +720,7 @@ function syncCharacter() {
 function updateLook(patch) {
   avatar.setLook({ ...avatar.look, ...patch });
   store.set('look', avatar.look);
+  mp.setLook(avatar.look);
   syncCharacter();
 }
 for (const [key, colors] of Object.entries(SWATCHES)) {
@@ -721,6 +738,7 @@ $('char-reset').addEventListener('click', () => updateLook({ ...DEFAULT_LOOK }))
 $('char-done').addEventListener('click', () => setState('play'));
 
 syncMenu();
+syncCharacter();
 $('fps').hidden = !settings.fps;
 refreshWeather();
 setInterval(refreshWeather, 10 * 60 * 1000);
@@ -736,10 +754,12 @@ function frame(now) {
   const sub = dt > 0.025 ? 2 : 1;
   for (let i = 0; i < sub; i++) step(dt / sub);
   updateCamera(dt);
+  mp.update(dt, camera, P, Math.abs(bike.speed), state);
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow);
   paintball.update(dt, lit.day);
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
+  interiors.update(dt, P.pos, lit.glow);
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
   PAINT.uTime.value = now / 1000;
   PAINT.uCloud.value = lit.cover;
@@ -782,5 +802,6 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
 });
+
 
 

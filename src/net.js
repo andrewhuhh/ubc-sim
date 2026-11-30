@@ -1,0 +1,354 @@
+const APP_ID = 'andrewhuhh/ubc-simulator';
+const SEND_HZ = 12;
+const IDLE_HZ = 2;
+const DELAY = 150;
+const TIMEOUT = 9000;
+const AWAY_TIMEOUT = 180000;
+const TELEPORT = 15;
+const MAX_PEERS = 64;
+const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim'];
+const SYSTEM = new Set(['join', 'leave', 'profile', 'status']);
+const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee'], hair: ['short', 'long', 'bun', 'none'] };
+const COLORS = ['topColor', 'pantsColor', 'skin', 'hairColor'];
+
+const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('');
+const r2 = (v) => Math.round(v * 100) / 100;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+export function roomFromUrl(search = location.search) {
+  const code = new URLSearchParams(search).get('room');
+  return code ? code.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32) || null : null;
+}
+
+function cleanName(v) {
+  return String(v ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 18) || 'Thunderbird';
+}
+
+function cleanLook(look) {
+  const L = look && typeof look === 'object' ? look : {};
+  const out = { name: cleanName(L.name) };
+  for (const [k, vals] of Object.entries(ENUMS)) if (vals.includes(L[k])) out[k] = L[k];
+  for (const k of COLORS) if (/^#[0-9a-f]{6}$/i.test(L[k])) out[k] = L[k];
+  return out;
+}
+
+function packState(s, t, tp) {
+  return [Math.round(t), r2(s.x), r2(s.y), r2(s.z), r2(wrap(s.heading)), Math.max(0, MODES.indexOf(s.mode)), Math.round((s.speed || 0) * 10) / 10, tp];
+}
+
+function unpackState(a) {
+  if (!Array.isArray(a) || a.length < 8 || !a.slice(0, 5).every(Number.isFinite)) return null;
+  return { t: a[0], x: a[1], y: a[2], z: a[3], heading: a[4], mode: MODES[a[5]] || 'idle', speed: Number(a[6]) || 0, tp: a[7] | 0 };
+}
+
+async function trysteroTransport(roomId, h) {
+  const { joinRoom } = await import('trystero');
+  const room = joinRoom({ appId: APP_ID, identity: 'none', relayConfig: { warnOnRelayFailure: false } }, roomId);
+  const action = room.makeAction('ubc');
+  action.onMessage((data, ctx) => h.message(data, ctx.peerId));
+  room.onPeerJoin((ctx) => h.join(ctx.peerId));
+  room.onPeerLeave((ctx) => h.leave(ctx.peerId));
+  room.onError((e) => h.error(e?.code || 'error'));
+  return {
+    kind: 'p2p',
+    send: (m, to) => { action.send(m, to ? { target: to } : undefined).catch(() => {}); },
+    stop: () => room.leave().catch(() => {}),
+  };
+}
+
+function localTransport(roomId, h) {
+  const self = rid();
+  const bc = new BroadcastChannel('ubcsim.net.' + roomId);
+  const known = new Set();
+  const post = (msg) => { try { bc.postMessage({ f: self, ...msg }); } catch {} };
+  bc.onmessage = ({ data }) => {
+    if (!data || data.f === self || (data.to && data.to !== self)) return;
+    if (data.l) {
+      if (known.delete(data.f)) h.leave(data.f);
+      return;
+    }
+    if (!known.has(data.f)) {
+      known.add(data.f);
+      h.join(data.f);
+    }
+    if (data.m !== undefined) h.message(data.m, data.f);
+  };
+  post({ j: 1 });
+  return {
+    kind: 'local',
+    send: (m, to) => post({ m, to }),
+    stop: () => { post({ l: 1 }); bc.close(); },
+  };
+}
+
+export function createNet(opts = {}) {
+  const selfId = rid();
+  const room = opts.room || 'world';
+  const forced = opts.transport || new URLSearchParams(location.search).get('net') || 'auto';
+  const peers = new Map();
+  const tracks = new Map();
+  const byTid = new Map();
+  const handlers = new Map();
+  let profile = { name: cleanName(opts.name ?? opts.look?.name), look: cleanLook({ ...opts.look, name: opts.name ?? opts.look?.name }) };
+  let transport = null;
+  let leaving = null;
+  let session = 0;
+  let status = 'off';
+  let last = null;
+  let lastSent = null;
+  let sentMoving = false;
+  let sentAt = -1e9;
+  const asked = new Map();
+  let tp = 0;
+  let away = document.hidden;
+  let profileTimer = 0;
+
+  const emit = (type, ...args) => {
+    for (const cb of handlers.get(type) || []) {
+      try { cb(...args); } catch (e) { console.error(e); }
+    }
+  };
+  const setStatus = (s) => {
+    if (s === status) return;
+    status = s;
+    emit('status', s);
+  };
+  const raw = (m, tid) => {
+    if (!transport) return;
+    if (!tid) sentAt = performance.now();
+    transport.send(m, tid);
+  };
+  const hello = () => ['h', selfId, profile.name, profile.look, last ? packState(last, performance.now(), tp) : null, away ? 1 : 0];
+
+  function drop(tid, why) {
+    const id = byTid.get(tid);
+    byTid.delete(tid);
+    if (!id) return;
+    const peer = peers.get(id);
+    peers.delete(id);
+    tracks.delete(id);
+    if (peer) emit('leave', peer, why);
+  }
+
+  function push(track, s, now) {
+    const d = now - s.t;
+    track.off = track.off == null ? d : Math.min(d, track.off + 0.5);
+    const prev = track.buf[track.buf.length - 1];
+    if (prev && s.t <= prev.t) return;
+    if (prev && (s.tp !== prev.tp || Math.hypot(s.x - prev.x, s.y - prev.y, s.z - prev.z) > TELEPORT * 2)) {
+      track.buf.length = 0;
+      track.snap = true;
+    }
+    track.buf.push(s);
+    if (track.buf.length > 40) track.buf.splice(0, track.buf.length - 40);
+  }
+
+  function receive(msg, tid) {
+    if (!Array.isArray(msg)) return;
+    const now = performance.now();
+    const kind = msg[0];
+    if (kind === 'h') {
+      const id = String(msg[1] || '').slice(0, 24);
+      if (!id || id === selfId) return;
+      const prevId = byTid.get(tid);
+      if (prevId && prevId !== id) drop(tid, 'replaced');
+      let peer = peers.get(id);
+      const look = cleanLook({ ...msg[3], name: msg[2] });
+      if (!peer) {
+        if (peers.size >= MAX_PEERS) return;
+        const s = unpackState(msg[4]);
+        peer = { id, name: look.name, look, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed } : null, away: !!msg[5] };
+        peers.set(id, peer);
+        tracks.set(id, { tid, buf: s ? [s] : [], off: s ? now - s.t : null, seen: now, snap: true });
+        byTid.set(tid, id);
+        if (status === 'offline') setStatus('online');
+        emit('join', peer);
+        raw(hello(), tid);
+      } else {
+        const track = tracks.get(id);
+        track.tid = tid;
+        track.seen = now;
+        byTid.set(tid, id);
+        peer.away = !!msg[5];
+        if (peer.name !== look.name || JSON.stringify(peer.look) !== JSON.stringify(look)) {
+          peer.name = look.name;
+          peer.look = look;
+          emit('profile', peer);
+        }
+      }
+      return;
+    }
+    if (kind === 'q') {
+      raw(hello(), tid);
+      return;
+    }
+    const id = byTid.get(tid);
+    if (!id) {
+      if (now - (asked.get(tid) || -1e9) > 2000) {
+        asked.set(tid, now);
+        raw(['q'], tid);
+      }
+      return;
+    }
+    const peer = peers.get(id);
+    const track = tracks.get(id);
+    track.seen = now;
+    if (kind === 's') {
+      const s = unpackState(msg[1]);
+      if (s) push(track, s, now);
+      peer.away = false;
+    } else if (kind === 'a') {
+      peer.away = !!msg[1];
+    } else if (kind === 'e') {
+      const type = String(msg[1]);
+      if (!SYSTEM.has(type)) emit(type, msg[2], id, peer);
+    } else if (kind === 'b') {
+      drop(tid, 'left');
+    }
+  }
+
+  const link = {
+    message: (m, tid) => receive(m, tid),
+    join: (tid) => raw(hello(), tid),
+    leave: (tid) => drop(tid, 'left'),
+    error: (code) => { if (code === 'relay-failed' && !peers.size) setStatus('offline'); },
+  };
+
+  function clearPeers() {
+    for (const tid of [...byTid.keys()]) drop(tid, 'disconnected');
+  }
+
+  async function connect() {
+    const mine = ++session;
+    setStatus('connecting');
+    let t = null;
+    await leaving;
+    if (forced !== 'local') {
+      try {
+        t = await trysteroTransport(room, link);
+      } catch (e) {
+        console.warn('Multiplayer: peer-to-peer unavailable, using this browser only', e?.message || e);
+      }
+    }
+    if (!t && typeof BroadcastChannel === 'function') {
+      try { t = localTransport(room, link); } catch {}
+    }
+    if (mine !== session) {
+      t?.stop();
+      return;
+    }
+    transport = t;
+    setStatus(t ? (t.kind === 'local' ? 'local' : 'online') : 'offline');
+  }
+
+  function disconnect() {
+    session++;
+    if (transport) {
+      transport.send(['b']);
+      leaving = transport.stop();
+    }
+    transport = null;
+    clearPeers();
+    setStatus('off');
+  }
+
+  function sample(peer, track, now) {
+    const buf = track.buf;
+    if (!buf.length) return;
+    const rt = now - track.off - DELAY;
+    let a = buf[0], b = null;
+    for (let i = 1; i < buf.length; i++) {
+      if (buf[i].t > rt) { b = buf[i]; break; }
+      a = buf[i];
+    }
+    while (buf.length > 2 && buf[1].t < rt - 500) buf.shift();
+    const s = peer.state || (peer.state = { x: a.x, y: a.y, z: a.z, heading: a.heading, mode: a.mode, speed: a.speed });
+    if (b && rt >= a.t) {
+      const k = (rt - a.t) / Math.max(1, b.t - a.t);
+      s.x = a.x + (b.x - a.x) * k;
+      s.y = a.y + (b.y - a.y) * k;
+      s.z = a.z + (b.z - a.z) * k;
+      s.heading = wrap(a.heading + wrap(b.heading - a.heading) * k);
+      s.speed = a.speed + (b.speed - a.speed) * k;
+      s.mode = k < 0.5 ? a.mode : b.mode;
+    } else {
+      const p = buf[buf.length - 2], q = b ? a : buf[buf.length - 1];
+      const ahead = Math.min(250, Math.max(0, rt - q.t));
+      const v = p && !b && q.t > p.t && q.mode !== 'idle' ? 1 / (q.t - p.t) : 0;
+      s.x = q.x + (q.x - (p?.x ?? q.x)) * v * ahead;
+      s.y = q.y + (q.y - (p?.y ?? q.y)) * v * ahead;
+      s.z = q.z + (q.z - (p?.z ?? q.z)) * v * ahead;
+      s.heading = q.heading;
+      s.speed = q.speed;
+      s.mode = q.mode;
+    }
+    s.snapped = track.snap;
+    track.snap = false;
+  }
+
+  function sweep(now) {
+    for (const [id, track] of tracks) {
+      if (now - track.seen > (peers.get(id)?.away ? AWAY_TIMEOUT : TIMEOUT)) drop(track.tid, 'timeout');
+    }
+  }
+
+  function update(dt, localState) {
+    const now = performance.now();
+    if (localState) {
+      last = { x: localState.x, y: localState.y, z: localState.z, heading: localState.heading || 0, mode: localState.mode || 'idle', speed: localState.speed || 0 };
+      if (!Number.isFinite(last.x + last.y + last.z)) last = null;
+    }
+    for (const [id, peer] of peers) sample(peer, tracks.get(id), now);
+    sweep(now);
+    if (!transport || !last) return;
+    const moved = !lastSent || Math.hypot(last.x - lastSent.x, last.y - lastSent.y, last.z - lastSent.z) > 0.02 || Math.abs(wrap(last.heading - lastSent.heading)) > 0.02 || last.mode !== lastSent.mode;
+    if (now - sentAt < 1000 / (moved ? SEND_HZ : IDLE_HZ)) return;
+    if (lastSent && Math.hypot(last.x - lastSent.x, last.y - lastSent.y, last.z - lastSent.z) > TELEPORT) tp = (tp + 1) % 1000;
+    else if (moved && !sentMoving && lastSent) raw(['s', packState(lastSent, now - 1000 / SEND_HZ, tp)]);
+    sentMoving = moved;
+    lastSent = { ...last };
+    raw(['s', packState(last, now, tp)]);
+  }
+
+  setInterval(() => {
+    const now = performance.now();
+    sweep(now);
+    if (now - sentAt > 1900) raw(['a', away ? 1 : 0]);
+  }, 2000);
+  document.addEventListener('visibilitychange', () => {
+    away = document.hidden;
+    raw(['a', away ? 1 : 0]);
+    if (!away) sentAt = -1e9;
+  });
+  addEventListener('pagehide', () => raw(['b']));
+
+  const net = {
+    selfId,
+    peers,
+    room,
+    get status() { return status; },
+    send(type, data, to) {
+      if (SYSTEM.has(type)) return;
+      const tid = to ? tracks.get(to)?.tid : undefined;
+      if (to && !tid) return;
+      raw(['e', String(type), data ?? null], tid);
+    },
+    on(type, cb) {
+      if (!handlers.has(type)) handlers.set(type, new Set());
+      handlers.get(type).add(cb);
+      return () => handlers.get(type).delete(cb);
+    },
+    update,
+    setProfile(look) {
+      profile = { name: cleanName(look?.name), look: cleanLook(look) };
+      clearTimeout(profileTimer);
+      profileTimer = setTimeout(() => raw(hello()), 400);
+    },
+    setEnabled(on) {
+      if (on && status === 'off') connect();
+      else if (!on && status !== 'off') disconnect();
+    },
+  };
+  if (opts.enabled !== false) connect();
+  return net;
+}

@@ -16,6 +16,7 @@ export class Physics {
     this.grid = new Map();
     this.list = [];
     this.stamp = 0;
+    this.extra = [];
     for (const d of data.buildings) {
       let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
       for (let i = 0; i < d.p.length; i += 2) {
@@ -80,8 +81,9 @@ export class Physics {
   groundAt(x, z, y, base) {
     let h = base;
     this.query(x, z, x, z, (b) => {
-      if (b.H <= y + STEP && b.H > h && this.contains(b, x, z)) h = b.H;
+      if (!b.open && b.H <= y + STEP && b.H > h && this.contains(b, x, z)) h = b.H;
     });
+    for (const e of this.extra) h = e.groundAt(x, z, y, h);
     return h;
   }
 
@@ -108,7 +110,7 @@ export class Physics {
     for (let it = 0; it < 3; it++) {
       let moved = false;
       this.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => {
-        if (pos.y >= b.H - STEP || pos.y + height <= b.m) return;
+        if (b.open || pos.y >= b.H - STEP || pos.y + height <= b.m) return;
         const [cx, cz, d2] = this.closest(b, pos.x, pos.z);
         const inside = this.contains(b, pos.x, pos.z);
         if (!inside && d2 >= r * r) return;
@@ -121,6 +123,10 @@ export class Physics {
         hit = { b, nx, nz };
         moved = true;
       });
+      for (const e of this.extra) {
+        const h = e.resolve(pos, r, height);
+        if (h) { hit = h; moved = true; }
+      }
       if (!moved) break;
     }
     return hit;
@@ -133,8 +139,9 @@ export class Physics {
       const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
       let blocked = false;
       this.query(x, z, x, z, (bd) => {
-        if (!blocked && y < bd.H + 0.3 && y > bd.m - 0.3 && this.contains(bd, x, z)) blocked = true;
+        if (!blocked && !bd.open && y < bd.H + 0.3 && y > bd.m - 0.3 && this.contains(bd, x, z)) blocked = true;
       });
+      if (!blocked) blocked = this.extra.some((e) => e.blocked(x, y, z));
       if (blocked) return (i - 1) / steps;
     }
     return 1;

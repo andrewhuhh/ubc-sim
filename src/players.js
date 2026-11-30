@@ -1,0 +1,163 @@
+import * as THREE from 'three';
+import { Avatar, makeBike } from './avatar.js';
+
+const MAX_RENDERED = 8;
+const RANGE = 220;
+const SHADOW_RANGE = 45;
+const TAG_RANGE = 160;
+
+const proj = new THREE.Vector3();
+
+function dispose(root) {
+  root.traverse((o) => {
+    o.geometry?.dispose();
+    for (const m of [o.material].flat()) {
+      m?.map?.dispose();
+      m?.dispose();
+    }
+  });
+  root.removeFromParent();
+}
+
+export class RemotePlayers {
+  constructor(scene, net, layer) {
+    this.scene = scene;
+    this.net = net;
+    this.layer = layer;
+    this.entries = new Map();
+    this.picked = [];
+    this.pickAt = 0;
+    net.on('leave', (peer) => this.remove(peer.id));
+    net.on('profile', (peer) => {
+      const e = this.entries.get(peer.id);
+      if (!e) return;
+      e.avatar.setLook(peer.look);
+      e.avatar.tag.visible = false;
+      e.shadow = null;
+      e.tag.textContent = peer.name;
+    });
+  }
+
+  remove(id) {
+    const e = this.entries.get(id);
+    if (!e) return;
+    dispose(e.avatar.root);
+    if (e.bike) dispose(e.bike);
+    e.tag.remove();
+    this.entries.delete(id);
+  }
+
+  entry(peer) {
+    let e = this.entries.get(peer.id);
+    if (e) return e;
+    const avatar = new Avatar(peer.look);
+    avatar.tag.visible = false;
+    this.scene.add(avatar.root);
+    const tag = document.createElement('div');
+    tag.className = 'label player';
+    tag.textContent = peer.name;
+    this.layer.appendChild(tag);
+    e = { avatar, tag, bike: null, riding: false, lean: 0, heading: 0, shadow: null };
+    this.entries.set(peer.id, e);
+    return e;
+  }
+
+  pick(focus) {
+    const list = [];
+    for (const peer of this.net.peers.values()) {
+      const s = peer.state;
+      if (!s) continue;
+      const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
+      if (d < RANGE) list.push({ peer, d });
+    }
+    list.sort((a, b) => a.d - b.d);
+    this.picked = list.slice(0, MAX_RENDERED).map((p) => p.peer.id);
+  }
+
+  update(dt, camera, focus, showTags) {
+    const now = performance.now();
+    if (now - this.pickAt > 300) {
+      this.pickAt = now;
+      this.pick(focus);
+    }
+    const shown = new Set(this.picked);
+    for (const [id, e] of this.entries) {
+      if (shown.has(id) && this.net.peers.has(id)) continue;
+      e.avatar.root.visible = false;
+      if (e.bike) e.bike.visible = false;
+      e.tag.style.display = 'none';
+      if (!this.net.peers.has(id)) this.remove(id);
+    }
+    const W = innerWidth, H = innerHeight;
+    for (const id of this.picked) {
+      const peer = this.net.peers.get(id);
+      if (!peer?.state) continue;
+      const s = peer.state;
+      const e = this.entry(peer);
+      const riding = s.mode === 'ride';
+      const turn = Math.atan2(Math.sin(s.heading - e.heading), Math.cos(s.heading - e.heading));
+      e.heading = s.heading;
+      if (riding && !e.bike) {
+        e.bike = makeBike();
+        this.scene.add(e.bike);
+      }
+      if (riding !== e.riding || s.snapped) {
+        e.riding = riding;
+        e.lean = 0;
+        if (riding) {
+          e.bike.add(e.avatar.root);
+          e.avatar.root.position.set(0, 0.11, -0.2);
+          e.avatar.root.rotation.set(0, 0, 0);
+        } else {
+          this.scene.add(e.avatar.root);
+        }
+      }
+      e.avatar.root.visible = true;
+      if (e.bike) e.bike.visible = riding;
+      if (riding) {
+        const target = dt > 0 ? Math.max(-0.32, Math.min(0.32, (-turn / dt) * Math.min(1, s.speed / 8) * 0.17)) : e.lean;
+        e.lean += (target - e.lean) * (1 - Math.exp(-6 * dt));
+        e.bike.position.set(s.x, s.y, s.z);
+        e.bike.rotation.set(0, s.heading, e.lean);
+        for (const w of e.bike.userData.wheels) w.rotation.x += s.speed * dt / 0.34;
+      } else {
+        e.avatar.root.position.set(s.x, s.y, s.z);
+        e.avatar.root.rotation.set(0, s.heading, 0);
+      }
+      e.avatar.animate(dt, peer.away ? 'idle' : s.mode, s.speed);
+      const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
+      const shadow = d < SHADOW_RANGE;
+      if (shadow !== e.shadow) {
+        e.shadow = shadow;
+        e.avatar.body.traverse((o) => { if (o.isMesh) o.castShadow = shadow; });
+        e.bike?.traverse((o) => { if (o.isMesh) o.castShadow = shadow; });
+      }
+      proj.set(s.x, s.y + (riding ? 2.55 : 2.2), s.z).project(camera);
+      if (!showTags || d > TAG_RANGE || proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) {
+        e.tag.style.display = 'none';
+        continue;
+      }
+      const text = peer.away ? peer.name + ' (away)' : peer.name;
+      if (e.tag.textContent !== text) e.tag.textContent = text;
+      e.tag.style.display = 'block';
+      e.tag.style.transform = 'translate(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
+      e.tag.style.opacity = String(Math.max(0.35, 1 - d / TAG_RANGE));
+    }
+  }
+
+  stats() {
+    let meshes = 0, triangles = 0;
+    for (const e of this.entries.values()) {
+      for (const root of [e.riding ? e.bike : e.avatar.root]) {
+        if (!root?.visible) continue;
+        root.traverse((o) => {
+          if (!o.isMesh || !o.visible) return;
+          meshes++;
+          const g = o.geometry;
+          triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
+        });
+      }
+    }
+    return { rendered: this.picked.length, meshes, triangles };
+  }
+}

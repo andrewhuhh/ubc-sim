@@ -184,13 +184,14 @@ export class Paintball {
     if (!peers) return;
     for (const [id, peer] of peers) {
       const s = peer?.state;
-      if (!s?.position || id === this.selfId) continue;
+      if (!s || id === this.selfId) continue;
       let t = this.peerTargets.get(id);
       if (!t) {
         t = { id, remote: true, position: new THREE.Vector3(), radius: 0.42, height: 1.85, heading: 0 };
         this.peerTargets.set(id, t);
       }
-      t.position.copy(vec(s.position));
+      if (s.position) t.position.copy(vec(s.position));
+      else t.position.set(s.x, s.y, s.z);
       t.heading = s.heading || 0;
     }
     for (const id of this.peerTargets.keys()) if (!peers.has(id)) this.peerTargets.delete(id);

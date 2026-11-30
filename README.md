@@ -32,14 +32,29 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - Far trees drawn as cheap instanced stand-ins, with full trees only near the player.
 - Swaying grass tufts near the player on every lawn, patchy lawn colour, and six randomized tree models (round and tall deciduous, layered and narrow conifers) with per-tree size, lean and colour, including some autumn foliage.
 - Roads, paths, fields, gardens, beaches, ponds and the coastline, plus roughly 17,000 trees (OSM trees, with Pacific Spirit forest and parks filled in).
+- Walkable interiors. Buildings have entrances on the ground floor (a framed door and canopy on the facade), and walking through one, or pressing E next to it, takes you inside. Interiors are generated from each building's footprint and height when you get close and thrown away when you leave, seeded so a building always has the same layout. Academic buildings get corridors, classrooms, offices and tiered lecture halls; libraries such as Koerner and Irving K. Barber get book stacks and study tables; the AMS Nest and other student centres get a food court; residences get dorm rooms, lounges and study rooms. Every multi-storey building has a stair core you can walk up floor by floor, and taller ones have an elevator. Interiors are lit at night, and the camera pulls in so it stays inside the walls.
 - Walk, sprint, jump and climb buildings; ride or summon a bike; swim if you go over the cliff at Wreck Beach.
 - Third-person, wide, drone and first-person cameras, a minimap, and a full map with search and teleport.
 - Live Vancouver time and weather from Open-Meteo (it is usually raining), with menu overrides.
 - A fountain hop speedrun from Martha Piper Fountain to the MOA reflecting pool, with a saved best time.
 - Paintball mode (P, or Paintball mode in Settings): a first-person paintball marker with hands, weapon bob and sway, recoil, a crosshair with hit markers, and aim-down-sights zoom. Paintballs arc under gravity and leave bright splats on buildings, ground, trees and people, with the oldest fading out. A 40-ball hopper reloads from pods, and a small HUD shows ammo, hits, score and health. Students who get hit flinch, wear the paint and run off, and some turn around and lob paintballs back at you.
 - Fun mode, character customisation, and controls that mirror Stanford Simulator.
+- Real-time multiplayer with no server: other players appear with their own character, name tag and walking, sprinting, biking and swimming animations. See [Multiplayer](#multiplayer).
 
-The online pieces of the original (sign-in, campus chat, notes, tag) need a backend and are not included.
+The other online pieces of the original (sign-in, campus chat, notes, tag) need a backend and are not included.
+
+## Multiplayer
+
+Players connect directly to each other over WebRTC using [Trystero](https://github.com/dmotz/trystero), loaded from esm.sh. Trystero finds other players through public Nostr relays. It tries several of a large relay pool at once, so one relay going down does not break matchmaking, which makes it more reliable than the small set of public WebTorrent trackers. Game data goes peer to peer and never passes through the relays, so the game stays a static site that works on GitHub Pages.
+
+- Everyone joins one shared world room. Add `?room=<code>` to the URL to play in a private room, and use **Copy invite link** in Settings to share it.
+- Set your name in Settings (it is the same name as in Character), and turn **Multiplayer** off there to play alone. The HUD shows how many players are online, and a message appears when someone joins or leaves.
+- Positions go out about 12 times a second while you move and twice a second while you stand still, as small rounded arrays. Other players are drawn about 150 ms in the past so their movement can be smoothly interpolated, and a teleport snaps them instead of sliding them across the map.
+- Only the 8 nearest players within 220 m are drawn, and only those within 45 m cast shadows.
+- A player whose tab is hidden shows as away. Players who stop sending for 9 seconds (3 minutes if away) are removed.
+- If the Trystero script cannot load, the game falls back to a BroadcastChannel transport that connects tabs in the same browser. Add `?net=local` to force it, which is handy for testing with two tabs.
+
+`src/net.js` exports `createNet(opts)`, which returns `{ selfId, peers, send, on, update }`. `peers` maps a player id to `{ name, look, state }`, where `state` is the interpolated `{ x, y, z, heading, mode, speed }`. `send(type, data, to?)` sends a game event to everyone, or to one player id, and `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. `join`, `leave`, `profile` and `status` are local events from the network layer and cannot be sent. `main.js` creates the connection as `net`.
 
 ## Controls
 
@@ -49,6 +64,7 @@ The online pieces of the original (sign-in, campus chat, notes, tag) need a back
 | Sprint | Shift |
 | Jump / climb | Space (hold it against a wall to climb) |
 | Get on / off bike | E |
+| Enter / leave a building, take the elevator | E (at a door or inside the elevator) |
 | Call bike | B |
 | Next view / swap shoulder / first person | F / Q / V |
 | Map / minimap north-up | M / Y |
@@ -58,6 +74,7 @@ The online pieces of the original (sign-in, campus chat, notes, tag) need a back
 | Fire / aim down sights / reload | Left mouse / right mouse / R (in paintball mode) |
 | Settings | Esc |
 | Show FPS | Backtick |
+| Player name, multiplayer on/off, invite link | Esc, then Multiplayer |
 
 ## Rebuilding the map data
 
@@ -74,4 +91,4 @@ Besides footprints and heights, each building keeps the OSM tags the renderer us
 
 ## Credits
 
-Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL. Rendering by [three.js](https://threejs.org/) (MIT, vendored in `vendor/`). Weather from [Open-Meteo](https://open-meteo.com/). Unofficial fan project, not affiliated with the University of British Columbia.
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the ODbL. Rendering by [three.js](https://threejs.org/) (MIT, vendored in `vendor/`). Peer-to-peer networking by [Trystero](https://github.com/dmotz/trystero) (MIT). Weather from [Open-Meteo](https://open-meteo.com/). Unofficial fan project, not affiliated with the University of British Columbia.

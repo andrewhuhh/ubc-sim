@@ -1,0 +1,563 @@
+import * as THREE from 'three';
+import { paintMaterial } from './paint.js';
+import { STEP, pointInRing } from './physics.js';
+import { GROUND } from './world.js';
+import { Plan, DOOR_W, DOOR_H } from './interior-layout.js';
+import { propGeometry } from './interior-props.js';
+
+const OPEN_R = 26;
+const CLOSE_R = 42;
+const DOOR_R = 150;
+const MAX_OPEN = 2;
+const CELL = 3;
+const CUT_N = 12;
+const RANGE = { stack: 18, chair: 24, block: 34, light: 36, window: 60 };
+const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'garage', 'hut', 'greenhouse', 'parking', 'grandstand', 'corridor', 'service', 'transportation']);
+const RES_KINDS = new Set(['apartments', 'dormitory', 'residential', 'house', 'detached', 'terrace', 'semidetached_house']);
+const NAMED = [{ name: 'AMS Student Nest', x: -396, z: -672, r: 26 }];
+const INDOOR = { value: 0.5 };
+const CUT = {
+  uCutA: { value: Array.from({ length: CUT_N }, () => new THREE.Vector4()) },
+  uCutB: { value: Array.from({ length: CUT_N }, () => new THREE.Vector4()) },
+  uCutN: { value: 0 },
+};
+const CUT_DECL = 'uniform vec4 uCutA[ ' + CUT_N + ' ];\nuniform vec4 uCutB[ ' + CUT_N + ' ];\nuniform int uCutN;';
+const CUT_FRAG = [
+  'for ( int i = 0; i < ' + CUT_N + '; i++ ) {',
+  '  if ( i >= uCutN ) break;',
+  '  vec3 d = vPaintPos - uCutA[ i ].xyz;',
+  '  vec2 q = vec2( d.x * uCutA[ i ].w + d.z * uCutB[ i ].w, d.z * uCutA[ i ].w - d.x * uCutB[ i ].w );',
+  '  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;',
+  '}',
+].join('\n');
+const WIN_DAY = new THREE.Color('#cfe2ec');
+const WIN_NIGHT = new THREE.Color('#1c2638');
+const GLASS_DAY = new THREE.Color('#2e3e4b');
+const GLASS_NIGHT = new THREE.Color('#d6b47a');
+
+function typeOf(name, kind) {
+  if (/librar|irving k\. barber|learning centre/i.test(name)) return 'library';
+  if (/\bnest\b|student union|life building|commonsblock|dining|marketplace|cafeteria|student centre|save-on-foods/i.test(name)) return 'food';
+  if (RES_KINDS.has(kind) || /residence|totem park|vanier|gage|orchard|ponderosa commons|brock commons|tallwood|exchange|thunderbird|fairview|\bhouse$/i.test(name)) return 'residence';
+  return 'academic';
+}
+
+function area(p) {
+  let a = 0;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1];
+  return Math.abs(a) / 2;
+}
+
+function indoorMaterial() {
+  const m = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  const base = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, renderer) => {
+    base(shader, renderer);
+    shader.uniforms.uIndoor = INDOOR;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uIndoor;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uIndoor;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse *= 0.35;\nreflectedLight.directSpecular *= 0.2;\nreflectedLight.indirectDiffuse *= 0.6;');
+  };
+  m.customProgramCacheKey = () => 'paint-indoor';
+  return m;
+}
+
+function cutShell(root) {
+  const seen = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      if (seen.has(m) || m.defines?.PAINT_GROUND !== undefined) continue;
+      const key = m.customProgramCacheKey();
+      if (!key.startsWith('paint') || key.includes('fade')) continue;
+      seen.add(m);
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (shader, renderer) => {
+        prev.call(m, shader, renderer);
+        Object.assign(shader.uniforms, CUT);
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\n' + CUT_DECL)
+          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + CUT_FRAG);
+      };
+      m.customProgramCacheKey = () => key + '-cut';
+    }
+  });
+}
+
+const floorName = (f) => (f === 0 ? 'Ground floor' : 'Floor ' + (f + 1));
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const LABELS = { academic: 'Hallway', library: 'Library', food: 'Food court', residence: 'Hallway' };
+
+export class Interiors {
+  constructor(data, world, physics, scene) {
+    this.physics = physics;
+    this.land = data.land.p;
+    this.byRec = new Map(physics.list.map((rec, i) => [rec, i]));
+    this.items = data.buildings.map((b, i) => {
+      const rec = physics.list[i], kind = b.k || 'yes';
+      let name = b.n || null;
+      if (!name) {
+        const cx = (rec.minx + rec.maxx) / 2, cz = (rec.minz + rec.maxz) / 2;
+        name = NAMED.find((n) => Math.hypot(cx - n.x, cz - n.z) < n.r)?.name || null;
+      }
+      const ok = !b.skip && (b.m || 0) < 0.5 && b.H >= 2.8 && !SKIP_KINDS.has(kind) && !(b.id >= 9990 && !b.n) && area(b.p) >= 35;
+      return { b, rec, ok, name: name || (RES_KINDS.has(kind) ? 'Residence' : 'Building'), type: typeOf(name || '', kind), seed: (b.id * 7919 + i * 131 + 17) >>> 0, doors: null };
+    });
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.mat = indoorMaterial();
+    this.lightMat = new THREE.MeshBasicMaterial({ color: '#fff3d8' });
+    this.winMat = new THREE.MeshBasicMaterial({ color: WIN_DAY.clone() });
+    this.glassMat = new THREE.MeshBasicMaterial({ color: GLASS_DAY.clone() });
+    const block = propGeometry('block');
+    const doorMesh = (mat, n) => {
+      const m = new THREE.InstancedMesh(block, mat, n);
+      m.count = 0;
+      m.frustumCulled = false;
+      this.group.add(m);
+      return m;
+    };
+    this.frames = doorMesh(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })), 4000);
+    this.frames.receiveShadow = true;
+    this.glass = doorMesh(this.glassMat, 800);
+    this.lamps = doorMesh(this.lightMat, 800);
+    this.open = new Map();
+    this.inside = null;
+    this.prompt = '';
+    this.action = null;
+    this.tick = 0;
+    this.doorFocus = null;
+    this.stamp = 0;
+    physics.extra.push(this);
+    cutShell(world.group);
+  }
+
+  doorsFor(it) {
+    if (it.doors) return it.doors;
+    const { b, rec } = it, p = b.p, n = p.length / 2, ph = this.physics;
+    const cands = [];
+    let k = it.seed;
+    const rand = () => ((k = (k * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const solidAt = (x, z) => {
+      const top = ph.buildingAt(x, z);
+      return top && top !== rec && !this.isMember(top, rec) ? top : null;
+    };
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, len = Math.hypot(dx, dz);
+      const r = rand();
+      if (len < DOOR_W + 1.4) continue;
+      const ex = dx / len, ez = dz / len;
+      let nx = ez, nz = -ex;
+      if (ph.contains(rec, ax + dx / 2 + nx * 0.5, az + dz / 2 + nz * 0.5)) { nx = -nx; nz = -nz; }
+      const u = len < 7 ? len / 2 : len * (0.3 + r * 0.4);
+      const x = ax + ex * u, z = az + ez * u;
+      if (!ph.contains(rec, x - nx * 1.3, z - nz * 1.3) || solidAt(x - nx * 1.3, z - nz * 1.3)) continue;
+      const clear = [-1.7, 0, 1.7].every((o) => {
+        const qx = x + nx * 1.6 + ex * o, qz = z + nz * 1.6 + ez * o;
+        return !ph.buildingAt(qx, qz) && pointInRing(this.land, qx, qz);
+      });
+      if (clear) cands.push({ x, z, nx, nz, ex, ez, edge: i, u, score: len * (0.6 + r) });
+    }
+    cands.sort((a2, b2) => b2.score - a2.score);
+    const want = area(p) < 250 ? 1 : area(p) < 1500 ? 2 : 3;
+    const doors = [];
+    for (const c of cands) {
+      if (doors.length >= want) break;
+      if (!doors.some((d) => Math.hypot(d.x - c.x, d.z - c.z) < 10)) doors.push(c);
+    }
+    it.doors = doors;
+    return doors;
+  }
+
+  isMember(m, rec) {
+    if (m === rec || m.minx < rec.minx - 3 || m.maxx > rec.maxx + 3 || m.minz < rec.minz - 3 || m.maxz > rec.maxz + 3) return false;
+    const r = m.rings[0];
+    for (let i = 0; i < r.length; i += 2) {
+      if (!this.physics.contains(rec, r[i], r[i + 1]) && this.physics.closest(rec, r[i], r[i + 1])[2] > 6.25) return false;
+    }
+    return true;
+  }
+
+  openBuilding(it) {
+    const rec = it.rec;
+    const plan = new Plan({ rings: rec.rings, H: rec.H, type: it.type, name: it.name, seed: it.seed, doors: this.doorsFor(it) });
+    const group = new THREE.Group();
+    group.position.set(plan.o.x, 0, plan.o.z);
+    group.rotation.y = -plan.o.a;
+    this.group.add(group);
+    const members = [];
+    this.physics.query(rec.minx, rec.minz, rec.maxx, rec.maxz, (m) => { if (m !== rec && !m.open && this.isMember(m, rec)) members.push([m, m.m]); });
+    for (const [m] of members) m.m = Math.max(m.m, rec.H);
+    rec.open = true;
+    const st = { it, plan, group, floors: new Map(), inst: [], grid: new Map(), members };
+    this.open.set(rec, st);
+    this.reindex(st);
+    return st;
+  }
+
+  closeBuilding(st) {
+    for (const fl of st.floors.values()) fl.mesh.geometry.dispose();
+    for (const m of st.inst) m.dispose();
+    this.group.remove(st.group);
+    for (const [m, m0] of st.members) m.m = m0;
+    st.it.rec.open = false;
+    this.open.delete(st.it.rec);
+  }
+
+  setFloors(st, want) {
+    let changed = false;
+    for (const [f, fl] of st.floors) {
+      if (want.has(f)) continue;
+      fl.mesh.geometry.dispose();
+      st.group.remove(fl.mesh);
+      st.floors.delete(f);
+      changed = true;
+    }
+    for (const f of want) {
+      if (st.floors.has(f)) continue;
+      const data = st.plan.build(f);
+      const mesh = new THREE.Mesh(data.geo, this.mat);
+      st.group.add(mesh);
+      st.floors.set(f, { ...data, mesh });
+      changed = true;
+    }
+    if (!changed) return;
+    this.instance(st);
+    this.reindex(st);
+  }
+
+  instance(st) {
+    for (const m of st.inst) { st.group.remove(m); m.dispose(); }
+    st.inst = [];
+    const kinds = new Map(), block = propGeometry('block');
+    const q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const add = (k, mat, x) => {
+      if (!kinds.has(k)) kinds.set(k, { mat, list: [] });
+      pos.set(x.s, x.y, x.t);
+      q.setFromAxisAngle(up, x.rot);
+      sc.set(x.sx || 1, x.sy || 1, x.sz || 1);
+      kinds.get(k).list.push({ s: x.s, t: x.t, m: new THREE.Matrix4().compose(pos, q, sc), color: x.color && new THREE.Color(x.color) });
+    };
+    for (const fl of st.floors.values()) {
+      for (const p of fl.props) add(p.k, this.mat, p);
+      for (const l of fl.lights) add('light', this.lightMat, { s: l.s, y: l.y, t: l.t, rot: 0, sx: l.w, sy: 0.04, sz: l.d });
+      for (const b of fl.windows) add('window', this.winMat, { s: b.s, y: b.y0, t: b.t, rot: Math.atan2(-b.uy, b.ux), sx: b.hu * 2, sy: b.y1 - b.y0, sz: b.hv * 2 });
+    }
+    for (const [k, { mat, list }] of kinds) {
+      const mesh = new THREE.InstancedMesh(k === 'light' || k === 'window' ? block : propGeometry(k), mat, list.length);
+      mesh.count = 0;
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      mesh.userData = { list, range: RANGE[k] || 30 };
+      st.group.add(mesh);
+      st.inst.push(mesh);
+    }
+    st.cullAt = null;
+  }
+
+  cull(st, at) {
+    const [s, t] = st.plan.local(at.x, at.z), inside = st === this.inside;
+    if (st.cullAt && st.cullAt[2] === inside && Math.hypot(s - st.cullAt[0], t - st.cullAt[1]) < 3) return;
+    st.cullAt = [s, t, inside];
+    for (const mesh of st.inst) {
+      const { list } = mesh.userData;
+      const range = st === this.inside ? mesh.userData.range : Math.min(mesh.userData.range, 14);
+      let n = 0;
+      for (const x of list) {
+        if ((x.s - s) ** 2 + (x.t - t) ** 2 > range * range) continue;
+        mesh.setMatrixAt(n, x.m);
+        if (x.color) mesh.setColorAt(n, x.color);
+        n++;
+      }
+      mesh.count = n;
+      mesh.visible = n > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  reindex(st) {
+    const grid = new Map();
+    const add = (b) => {
+      const ex = Math.abs(b.ux) * b.hu + Math.abs(b.uy) * b.hv, ey = Math.abs(b.uy) * b.hu + Math.abs(b.ux) * b.hv;
+      for (let ix = Math.floor((b.s - ex) / CELL); ix <= Math.floor((b.s + ex) / CELL); ix++) {
+        for (let iz = Math.floor((b.t - ey) / CELL); iz <= Math.floor((b.t + ey) / CELL); iz++) {
+          const key = (ix + 2000) * 4096 + iz + 2000;
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key).push(b);
+        }
+      }
+    };
+    st.plan.boxes.forEach(add);
+    for (const fl of st.floors.values()) fl.boxes.forEach(add);
+    st.grid = grid;
+  }
+
+  near(st, s, t, r, fn) {
+    const stamp = ++this.stamp;
+    for (let ix = Math.floor((s - r) / CELL); ix <= Math.floor((s + r) / CELL); ix++) {
+      for (let iz = Math.floor((t - r) / CELL); iz <= Math.floor((t + r) / CELL); iz++) {
+        const list = st.grid.get((ix + 2000) * 4096 + iz + 2000);
+        if (!list) continue;
+        for (const b of list) {
+          if (b.q === stamp) continue;
+          b.q = stamp;
+          fn(b);
+        }
+      }
+    }
+  }
+
+  ceiling(P, s, t, y) {
+    for (let f = 1; f < P.levels; f++) if (P.ys[f] - 0.25 > y + 0.5 && !P.inHole(f, s, t)) return P.ys[f] - 0.25;
+    return P.H - 0.3 > y + 0.5 ? P.H - 0.3 : null;
+  }
+
+  resolve(pos, r, height) {
+    let hit = null;
+    for (const st of this.open.values()) {
+      const rec = st.it.rec, P = st.plan;
+      if (pos.x < rec.minx - r - 1 || pos.x > rec.maxx + r + 1 || pos.z < rec.minz - r - 1 || pos.z > rec.maxz + r + 1) continue;
+      const [s0, t0] = P.local(pos.x, pos.z);
+      let s = s0, t = t0;
+      this.near(st, s, t, r + 0.1, (b) => {
+        if (pos.y >= b.y1 - STEP || pos.y + height <= b.y0) return;
+        const dx = s - b.s, dy = t - b.t;
+        let u = dx * b.ux + dy * b.uy, v = -dx * b.uy + dy * b.ux;
+        const au = Math.abs(u), av = Math.abs(v);
+        if (au < b.hu && av < b.hv) {
+          if (b.hu - au < b.hv - av) u = Math.sign(u || 1) * (b.hu + r);
+          else v = Math.sign(v || 1) * (b.hv + r);
+        } else {
+          const cu = Math.max(-b.hu, Math.min(b.hu, u)), cv = Math.max(-b.hv, Math.min(b.hv, v));
+          const du = u - cu, dv = v - cv, d2 = du * du + dv * dv;
+          if (d2 >= r * r) return;
+          const d = Math.sqrt(d2) || 1e-6;
+          u = cu + (du / d) * r;
+          v = cv + (dv / d) * r;
+        }
+        s = b.s + u * b.ux - v * b.uy;
+        t = b.t + u * b.uy + v * b.ux;
+      });
+      if (P.inside(s, t)) {
+        const c = this.ceiling(P, s, t, pos.y);
+        if (c != null && pos.y + height > c) pos.y = Math.max(c - height, pos.y - 0.4);
+      }
+      if (s === s0 && t === t0) continue;
+      const [x, z] = P.world(s, t);
+      const nx = x - pos.x, nz = z - pos.z, l = Math.hypot(nx, nz) || 1;
+      pos.x = x;
+      pos.z = z;
+      hit = { b: rec, nx: nx / l, nz: nz / l };
+    }
+    return hit;
+  }
+
+  groundAt(x, z, y, h) {
+    for (const st of this.open.values()) {
+      const rec = st.it.rec, P = st.plan;
+      if (x < rec.minx || x > rec.maxx || z < rec.minz || z > rec.maxz) continue;
+      const [s, t] = P.local(x, z);
+      if (!P.inside(s, t)) continue;
+      const lim = y + STEP;
+      for (let f = 1; f < P.levels && P.ys[f] <= lim; f++) if (P.ys[f] > h && !P.inHole(f, s, t)) h = P.ys[f];
+      if (P.H <= lim && P.H > h) h = P.H;
+      for (const rp of P.ramps) {
+        if (s < rp.s0 || s > rp.s1 || t < rp.t0 || t > rp.t1) continue;
+        const ry = rp.ya + ((rp.yb - rp.ya) * (s - rp.s0)) / (rp.s1 - rp.s0);
+        if (ry <= lim && ry > h) h = ry;
+      }
+      this.near(st, s, t, 0, (b) => {
+        if (b.y1 > lim || b.y1 <= h) return;
+        const dx = s - b.s, dy = t - b.t;
+        if (Math.abs(dx * b.ux + dy * b.uy) <= b.hu && Math.abs(-dx * b.uy + dy * b.ux) <= b.hv) h = b.y1;
+      });
+    }
+    return h;
+  }
+
+  blocked(x, y, z) {
+    for (const st of this.open.values()) {
+      const rec = st.it.rec, P = st.plan;
+      if (x < rec.minx - 0.5 || x > rec.maxx + 0.5 || z < rec.minz - 0.5 || z > rec.maxz + 0.5) continue;
+      const [s, t] = P.local(x, z);
+      let hit = false;
+      this.near(st, s, t, 0.25, (b) => {
+        if (hit || y < b.y0 - 0.15 || y > b.y1 + 0.15) return;
+        const dx = s - b.s, dy = t - b.t;
+        if (Math.abs(dx * b.ux + dy * b.uy) < b.hu + 0.22 && Math.abs(-dx * b.uy + dy * b.ux) < b.hv + 0.22) hit = true;
+      });
+      if (hit) return true;
+      if (!P.inside(s, t)) continue;
+      if (y < P.ys[0] + 0.12) return true;
+      for (let f = 1; f < P.levels; f++) if (y > P.ys[f] - 0.45 && y < P.ys[f] + 0.15 && !P.inHole(f, s, t)) return true;
+      if (y > P.H - 0.45 && y < P.H + 0.12) return true;
+      for (const rp of P.ramps) {
+        if (s < rp.s0 || s > rp.s1 || t < rp.t0 || t > rp.t1) continue;
+        const ry = rp.ya + ((rp.yb - rp.ya) * (s - rp.s0)) / (rp.s1 - rp.s0);
+        if (y < ry + 0.12 && y > ry - 0.6) return true;
+      }
+    }
+    return false;
+  }
+
+  update(dt, pos, glow) {
+    INDOOR.value = 0.42 + glow * 0.16;
+    this.winMat.color.copy(WIN_DAY).lerp(WIN_NIGHT, glow);
+    this.glassMat.color.copy(GLASS_DAY).lerp(GLASS_NIGHT, glow);
+    this.tick -= dt;
+    if (this.tick <= 0) {
+      this.tick = 0.2;
+      this.refresh(pos);
+    }
+    for (const st of this.open.values()) this.cull(st, pos);
+    this.updatePrompt(pos);
+  }
+
+  dist(rec, pos) {
+    return this.physics.contains(rec, pos.x, pos.z) ? 0 : Math.sqrt(this.physics.closest(rec, pos.x, pos.z)[2]);
+  }
+
+  refresh(pos) {
+    const want = [];
+    this.physics.query(pos.x - OPEN_R, pos.z - OPEN_R, pos.x + OPEN_R, pos.z + OPEN_R, (rec) => {
+      const it = this.items[this.byRec.get(rec)];
+      if (!it?.ok) return;
+      const d = this.dist(rec, pos);
+      if (d < OPEN_R) want.push([d, it]);
+    });
+    want.sort((a, b) => a[0] - b[0]);
+    const keep = new Set(want.filter(([, it]) => this.doorsFor(it).length).slice(0, MAX_OPEN).map(([, it]) => it.rec));
+    let changed = false;
+    for (const st of [...this.open.values()]) {
+      if (keep.has(st.it.rec) || st === this.inside) continue;
+      if (this.dist(st.it.rec, pos) > CLOSE_R || this.open.size > MAX_OPEN) { this.closeBuilding(st); changed = true; }
+    }
+    for (const rec of keep) if (!this.open.has(rec)) { this.openBuilding(this.items[this.byRec.get(rec)]); changed = true; }
+    this.inside = null;
+    for (const st of this.open.values()) {
+      const [s, t] = st.plan.local(pos.x, pos.z);
+      if (st.plan.inside(s, t) && pos.y < st.plan.H - 0.4) this.inside = st;
+    }
+    for (const st of this.open.values()) {
+      const f = st === this.inside ? st.plan.floorAt(pos.y) : 0;
+      this.setFloors(st, new Set([f - 1, f, f + 1].filter((k) => k >= 0 && k < st.plan.levels && (st === this.inside || k === 0))));
+    }
+    if (changed || !this.doorFocus || Math.hypot(pos.x - this.doorFocus.x, pos.z - this.doorFocus.z) > 20) this.updateDoors(pos);
+    this.updateCuts();
+  }
+
+  updateDoors(pos) {
+    this.doorFocus = { x: pos.x, z: pos.z };
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+    const meshes = [this.frames, this.glass, this.lamps];
+    for (const m of meshes) m.count = 0;
+    const put = (mesh, d, along, out, y, w, h, depth, color) => {
+      if (mesh.count >= mesh.instanceMatrix.count) return;
+      p.set(d.x + d.ex * along + d.nx * out, y, d.z + d.ez * along + d.nz * out);
+      q.setFromAxisAngle(up, Math.atan2(-d.ez, d.ex));
+      sc.set(w, h, depth);
+      mesh.setMatrixAt(mesh.count, m4.compose(p, q, sc));
+      if (color) mesh.setColorAt(mesh.count, col.set(color));
+      mesh.count++;
+    };
+    this.physics.query(pos.x - DOOR_R, pos.z - DOOR_R, pos.x + DOOR_R, pos.z + DOOR_R, (rec) => {
+      const it = this.items[this.byRec.get(rec)];
+      if (!it?.ok) return;
+      const cx = (rec.minx + rec.maxx) / 2, cz = (rec.minz + rec.maxz) / 2;
+      if (Math.hypot(cx - pos.x, cz - pos.z) > DOOR_R) return;
+      const open = this.open.has(rec);
+      for (const d of this.doorsFor(it)) {
+        for (const s of [-1, 1]) put(this.frames, d, s * (DOOR_W / 2 + 0.12), 0.1, GROUND, 0.24, DOOR_H + 0.25, 0.22, '#3d434a');
+        put(this.frames, d, 0, 0.1, GROUND + DOOR_H, DOOR_W + 0.48, 0.28, 0.22, '#3d434a');
+        put(this.frames, d, 0, 0.75, GROUND + DOOR_H + 0.42, DOOR_W + 1.4, 0.12, 1.5, '#56606b');
+        put(this.frames, d, 0, 0.55, GROUND - 0.06, DOOR_W + 0.8, 0.08, 1.1, '#a3a5a1');
+        put(this.lamps, d, 0, 0.9, GROUND + DOOR_H + 0.36, 0.6, 0.05, 0.3);
+        if (open) continue;
+        put(this.glass, d, 0, 0.04, GROUND, DOOR_W, DOOR_H, 0.05);
+        put(this.frames, d, 0, 0.05, GROUND, 0.07, DOOR_H, 0.08, '#3d434a');
+      }
+    });
+    for (const m of meshes) {
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    }
+  }
+
+  updateCuts() {
+    const A = CUT.uCutA.value, B = CUT.uCutB.value;
+    let n = 0;
+    const put = (x, y, z, c, s, hx, hy, hz) => {
+      if (n >= CUT_N) return;
+      A[n].set(x, y, z, c);
+      B[n].set(hx, hy, hz, s);
+      n++;
+    };
+    if (this.inside) {
+      const P = this.inside.plan;
+      put(P.o.x, (GROUND + P.H) / 2, P.o.z, P.ca, P.sa, P.L / 2 - 0.4, (P.H - GROUND) / 2 - 0.12, P.W / 2 - 0.4);
+    }
+    for (const st of this.open.values()) for (const d of st.plan.doors) put(d.x, GROUND + DOOR_H / 2 + 0.04, d.z, d.ex, d.ez, DOOR_W / 2, DOOR_H / 2 - 0.02, 0.45);
+    CUT.uCutN.value = n;
+  }
+
+  updatePrompt(pos) {
+    this.prompt = '';
+    this.action = null;
+    const st = this.inside;
+    const e = st?.plan.core?.elev;
+    if (e) {
+      const [s, t] = st.plan.local(pos.x, pos.z);
+      if (s > e.s0 && s < e.s1 && t > e.t0 && t < e.t1) {
+        const next = (st.plan.floorAt(pos.y) + 1) % st.plan.levels;
+        this.action = { kind: 'lift', st, next };
+        this.prompt = '<kbd>E</kbd> Elevator to ' + floorName(next).toLowerCase();
+        return;
+      }
+    }
+    if (pos.y > GROUND + 1.2) return;
+    let best = null, bd = 2.8;
+    for (const o of this.open.values()) {
+      for (const d of o.plan.doors) {
+        const dist = Math.hypot(pos.x - d.x, pos.z - d.z);
+        if (dist < bd) { bd = dist; best = { st: o, d }; }
+      }
+    }
+    if (!best) return;
+    const outside = (pos.x - best.d.x) * best.d.nx + (pos.z - best.d.z) * best.d.nz > 0;
+    this.action = { kind: outside ? 'enter' : 'leave', ...best };
+    this.prompt = '<kbd>E</kbd> ' + (outside ? 'Enter ' : 'Leave ') + esc(best.st.it.name);
+  }
+
+  act(P, cam, toast) {
+    const a = this.action;
+    if (!a) return false;
+    if (a.kind === 'lift') {
+      P.pos.y = a.st.plan.ys[a.next] + 0.02;
+      P.vel.set(0, 0, 0);
+      toast(floorName(a.next) + ' · ' + a.st.it.name, 1600);
+    } else {
+      const d = a.d, k = a.kind === 'enter' ? -1 : 1;
+      P.pos.set(d.x + d.nx * k * 1.8, GROUND, d.z + d.nz * k * 1.8);
+      P.vel.set(0, 0, 0);
+      P.heading = Math.atan2(d.nx * k, d.nz * k);
+      cam.yaw = Math.atan2(-d.nx * k, -d.nz * k);
+      if (k < 0) toast(a.st.it.name, 1600);
+    }
+    this.tick = 0;
+    return true;
+  }
+
+  locate(pos) {
+    const st = this.inside;
+    if (!st) return null;
+    const P = st.plan, [s, t] = P.local(pos.x, pos.z), h = P.hall;
+    if (h && P.floorAt(pos.y) < h.dh && s > Math.min(h.s0, h.s1) && s < Math.max(h.s0, h.s1) && t > h.t0 && t < h.t1) return { name: st.it.name, sub: floorName(0) + ' · Lecture hall' };
+    const f = P.floorAt(pos.y);
+    const rooms = st.floors.get(f)?.rooms || [];
+    const room = [...rooms].reverse().find((r) => s >= Math.min(r.s0, r.s1) && s <= Math.max(r.s0, r.s1) && t >= r.t0 && t <= r.t1);
+    return { name: st.it.name, sub: floorName(f) + ' · ' + (room?.label || LABELS[P.type]) };
+  }
+}

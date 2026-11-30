@@ -7,7 +7,7 @@
   <meta name="description" content="A walkable, stylised UBC Point Grey campus in your browser.">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
-  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "trystero": "https://esm.sh/trystero@0.27.0" } }</script>
 </head>
 <body>
   <canvas id="scene"></canvas>
@@ -16,6 +16,7 @@
   <div id="hud" hidden>
     <div id="brand">UBC<span>Simulator</span></div>
     <button id="clock" type="button"><b id="clock-time">--:--</b><span id="clock-weather">Checking the sky…</span></button>
+    <div id="online" hidden><i></i><span id="online-count">1 online</span></div>
     <div id="run" hidden>
       <div class="run-head"><span>Fountain hop</span><b id="run-time">0:00.0</b></div>
       <ol id="run-list"></ol>
@@ -95,6 +96,11 @@
             <button id="btn-map" type="button">Map &amp; teleport</button>
             <button id="btn-paintball" type="button">Paintball mode</button>
           </div>
+          <h3 class="sub">Multiplayer</h3>
+          <label class="row">Player name <input id="opt-name" maxlength="18" autocomplete="off"></label>
+          <label class="row check"><input type="checkbox" id="opt-multiplayer"><span>Multiplayer <small id="mp-status">Off</small></span></label>
+          <div class="row">Room <b id="mp-room">World</b></div>
+          <div class="btns"><button id="btn-invite" type="button">Copy invite link</button></div>
         </section>
       </div>
       <button id="btn-resume" class="primary" type="button">Resume</button>
