@@ -158,6 +158,10 @@ export class FullMap {
     this.view = { x: 0, z: 0, k: 1 };
     this.pin = null;
     let drag = null;
+    const local = (e) => {
+      const r = this.cv.getBoundingClientRect();
+      return [e.clientX - r.left, e.clientY - r.top];
+    };
     this.cv.addEventListener('pointerdown', (e) => {
       drag = { x: e.clientX, y: e.clientY, vx: this.view.x, vz: this.view.z, moved: false };
       this.cv.setPointerCapture(e.pointerId);
@@ -173,22 +177,23 @@ export class FullMap {
         }
         return;
       }
-      this.hover(e.clientX, e.clientY);
+      this.hover(...local(e));
     });
     this.cv.addEventListener('pointerup', (e) => {
       if (drag && !drag.moved) {
-        const [x, z] = this.toWorld(e.clientX, e.clientY);
+        const [x, z] = this.toWorld(...local(e));
         this.onTeleport(x, z, false);
       }
       drag = null;
     });
     this.cv.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const [wx, wz] = this.toWorld(e.clientX, e.clientY);
+      const [sx, sy] = local(e);
+      const [wx, wz] = this.toWorld(sx, sy);
       const k = Math.max(0.15, Math.min(6, this.view.k * Math.exp(-e.deltaY * 0.0015)));
       this.view.k = k;
-      this.view.x = wx - (e.clientX - this.cv.clientWidth / 2) / k;
-      this.view.z = wz - (e.clientY - this.cv.clientHeight / 2) / k;
+      this.view.x = wx - (sx - this.cv.clientWidth / 2) / k;
+      this.view.z = wz - (sy - this.cv.clientHeight / 2) / k;
       this.draw();
     }, { passive: false });
   }

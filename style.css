@@ -198,11 +198,14 @@ kbd {
 .swatches button { width: 26px; height: 26px; padding: 0; border-radius: 50%; background: var(--c); border: 2px solid #fff; box-shadow: 0 0 0 1px #ccd3dc; }
 .swatches button.on { box-shadow: 0 0 0 2px var(--blue); }
 
-#map { background: #9cc5dc; backdrop-filter: none; display: block; }
+#map { background: rgba(4, 12, 28, 0.32); backdrop-filter: none; }
+.map-panel { position: relative; width: min(1180px, 92vw); height: min(820px, 86vh); border-radius: 16px; border: 3px solid #fff; overflow: hidden; background: #9cc5dc; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); animation: map-in 0.16s ease-out; }
+@keyframes map-in { from { opacity: 0; transform: scale(0.97); } }
 #map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
-.map-bar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; background: #fff; padding: 8px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
+.map-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; background: #fff; padding: 8px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
 .map-bar input { width: min(320px, 50vw); padding: 7px 10px; border-radius: 8px; border: 1px solid #ccd3dc; }
-.map-hint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); background: rgba(255, 255, 255, 0.9); padding: 6px 12px; border-radius: 999px; font-size: 12px; }
+.map-hint { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); background: rgba(255, 255, 255, 0.9); padding: 6px 12px; border-radius: 999px; font-size: 12px; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; }
+.map-hint kbd { font-size: 10px; min-width: 16px; padding: 0 4px; margin: 0 1px; }
 #map-tip { position: absolute; left: 0; top: 0; pointer-events: none; background: var(--blue); color: #fff; padding: 4px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 
 #npc-tags { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
@@ -292,3 +295,27 @@ kbd {
 .name-field { display: flex; gap: 6px; }
 .row .name-field input { min-width: 0; width: 150px; }
 .name-field button { padding: 4px 10px; font-size: 16px; line-height: 1; }
+
+#speedo { right: 214px; bottom: 34px; display: flex; flex-direction: column; align-items: flex-end; line-height: 1; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55); opacity: 0; transition: opacity 0.4s; }
+#speedo.on { opacity: 1; }
+#speedo b { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+#speedo span { margin-top: 3px; font-size: 11px; font-weight: 600; opacity: 0.85; text-transform: uppercase; letter-spacing: 0.08em; }
+#players { top: 108px; left: 50%; transform: translateX(-50%); width: min(340px, 90vw); max-height: calc(100vh - 300px); overflow: hidden; background: var(--glass); border-radius: 12px; padding: 10px 12px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2); font-size: 13px; color: var(--ink); }
+.pl-head { display: flex; justify-content: space-between; align-items: baseline; color: var(--blue); font-weight: 700; }
+.pl-head span { font-size: 12px; font-weight: 600; }
+.pl-room { font-size: 11px; color: #5b6570; text-transform: uppercase; letter-spacing: 0.08em; margin: 2px 0 6px; }
+#players ol { list-style: none; margin: 0; padding: 0; }
+#players li { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 7px; }
+#players li:nth-child(even) { background: rgba(0, 33, 69, 0.05); }
+#players li i { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(0, 33, 69, 0.2); }
+#players li b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#players li span { font-size: 12px; color: #5b6570; font-variant-numeric: tabular-nums; }
+#players li.self b { color: var(--blue); font-weight: 800; }
+#players li.self span { color: #9a6c00; font-weight: 700; }
+.pl-foot { margin-top: 6px; font-size: 11px; color: #7a8290; }
+.sub-opts { margin: -4px 0 0 7px; padding-left: 14px; border-left: 2px solid #e3e8ee; }
+.sub-opts .row { margin: 6px 0; }
+.sub-opts.off { opacity: 0.45; }
+body.ui-off #labels, body.ui-off #npc-tags, body.ui-off #hud > :not(#chat):not(#players), body.ui-off #chat:not(.open) { display: none !important; }
+body.no-labels .label.building, body.no-labels .label.poi, body.no-labels .label.player, body.no-labels .npc-tag.name,
+body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lbl-people .label.player, body.no-lbl-people .npc-tag.name { display: none !important; }

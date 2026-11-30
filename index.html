@@ -28,6 +28,8 @@
     <div id="toast" hidden></div>
     <div id="chat"><ol id="chat-log"></ol><input id="chat-input" autocomplete="off" spellcheck="false" placeholder="Say something to everyone here · Enter to send, Esc to cancel"></div>
     <canvas id="minimap"></canvas>
+    <div id="speedo"><b>0</b><span>km/h</span></div>
+    <div id="players" hidden></div>
     <div id="fps" hidden></div>
     <div id="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Elevation: <a href="https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995" target="_blank" rel="noopener">NRCan HRDEM</a>, <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">OGL-Canada</a></div>
   </div>
@@ -64,6 +66,8 @@
             <dt>Paintball mode</dt><dd><kbd>P</kbd></dd>
             <dt>Fire / aim / reload</dt><dd><kbd>LMB</kbd><kbd>RMB</kbd><kbd>R</kbd></dd>
             <dt>Show FPS</dt><dd><kbd>&#96;</kbd></dd>
+            <dt>Players online</dt><dd><kbd>Tab</kbd> (hold)</dd>
+            <dt>Hide UI</dt><dd><kbd>F1</kbd></dd>
           </dl>
         </section>
         <section>
@@ -93,6 +97,12 @@
           <label class="row check"><input type="checkbox" id="opt-paint"><span>Painted look</span></label>
           <label class="row check"><input type="checkbox" id="opt-sound"><span>Sound</span></label>
           <label class="row check"><input type="checkbox" id="opt-fps"><span>Show FPS</span></label>
+          <label class="row check"><input type="checkbox" id="opt-labels"><span>Labels <small>Names floating over the world</small></span></label>
+          <div id="opt-label-kinds" class="sub-opts">
+            <label class="row check"><input type="checkbox" id="opt-label-buildings"><span>Buildings</span></label>
+            <label class="row check"><input type="checkbox" id="opt-label-places"><span>Landmarks <small>Fountains, art and monuments</small></span></label>
+            <label class="row check"><input type="checkbox" id="opt-label-people"><span>People <small>Players and students you have met</small></span></label>
+          </div>
           <div class="btns">
             <button id="btn-character" type="button">Character</button>
             <button id="btn-map" type="button">Map &amp; teleport</button>
@@ -126,15 +136,17 @@
   </div>
 
   <div id="map" class="overlay" hidden>
-    <canvas id="map-canvas"></canvas>
-    <div class="map-bar">
-      <input id="map-search" list="places" placeholder="Find a building or landmark" autocomplete="off">
-      <datalist id="places"></datalist>
-      <button id="map-go" type="button" class="primary">Teleport</button>
-      <button id="map-close" type="button">Close</button>
+    <div class="map-panel">
+      <canvas id="map-canvas"></canvas>
+      <div class="map-bar">
+        <input id="map-search" list="places" placeholder="Find a building or landmark" autocomplete="off">
+        <datalist id="places"></datalist>
+        <button id="map-go" type="button" class="primary">Teleport</button>
+        <button id="map-close" type="button">Close</button>
+      </div>
+      <div id="map-tip" hidden></div>
+      <div class="map-hint">Click anywhere to teleport · scroll to zoom · drag to pan · gold dots are the fountain hop · <kbd>M</kbd> or <kbd>Esc</kbd> to close</div>
     </div>
-    <div id="map-tip" hidden></div>
-    <div class="map-hint">Click anywhere to teleport · scroll to zoom · drag to pan · gold dots are the fountain hop</div>
   </div>
 
   <script type="module" src="src/main.js"></script>

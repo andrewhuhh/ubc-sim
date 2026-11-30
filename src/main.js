@@ -13,6 +13,7 @@ import { Multiplayer } from './multiplayer.js';
 import { Interiors } from './interiors.js';
 import { randomName } from './names.js';
 import { CameraRig } from './camera.js';
+import { Hud } from './hud.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -227,6 +228,7 @@ function chime(notes) {
 const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play') lockPointer(); } });
 const net = mp.net;
 paintball.attachNet(net);
+const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state });
 
 function setState(next) {
   state = next;
@@ -707,6 +709,7 @@ $('map-go').addEventListener('click', () => {
   if (p) teleport(p.x, p.z, p.kind === 'building');
 });
 $('map-close').addEventListener('click', () => setState('play'));
+$('map').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) setState('play'); });
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   resizePost();
@@ -833,6 +836,7 @@ function frame(now) {
     updateLocation(now);
     updatePrompt();
     updateHop();
+    hud.update(dt);
     world.crowd.hud(camera, state === 'play');
     if (state === 'map') fullMap.draw();
   }
@@ -852,6 +856,7 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
 });
+
 
 
 

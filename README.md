@@ -42,6 +42,7 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - A fountain hop speedrun from Martha Piper Fountain to the MOA reflecting pool, with a saved best time.
 - Paintball mode (P, or Paintball mode in Settings) works in every view. In first person you see the marker in your hands with weapon bob and sway; in third person your character holds it, faces where you aim and fires from the hands along the crosshair. Holding right mouse snaps to first-person aim-down-sights zoom and letting go eases back to your view. Shots only bloom the crosshair slightly, with no camera kick. Paintballs arc under gravity and leave bright splats on buildings, ground, trees and people, with the oldest fading out. A 40-ball hopper reloads from pods, and a small HUD shows ammo, hits, score and health. Glowing ammo crates sit on paths and lawns near you; walk into one to refill your hopper and pods, and another turns up elsewhere a little later. Students who get hit flinch, wear the paint and run off, and some turn around and lob paintballs back at you.
 - Fun mode, character customisation, and controls that mirror Stanford Simulator.
+- A HUD that stays out of the way. F1 hides all of it, labels and name tags included, for clean screenshots. A small km/h speedometer shows next to the minimap while you ride, move fast or fall. The map (M) opens as a panel over the live game with search, pan, zoom and click to teleport, and M, Esc or a click outside closes it. **Labels** in Settings turns the floating names off or picks which kinds show: buildings, landmarks (fountains, art and monuments) and people (players and students you have met).
 - Real-time multiplayer with no server: other players appear with their own character, name tag and walking, sprinting, biking and swimming animations. See [Multiplayer](#multiplayer).
 
 The other online pieces of the original (sign-in, notes, tag) need a backend and are not included.
@@ -56,6 +57,7 @@ Players connect directly to each other over WebRTC using [Trystero](https://gith
 - Positions go out about 12 times a second while you move and twice a second while you stand still, as small rounded arrays. Other players are drawn about 150 ms in the past so their movement can be smoothly interpolated, and a teleport snaps them instead of sliding them across the map.
 - Only the 8 nearest players within 220 m are drawn, and only those within 45 m cast shadows.
 - A player whose tab is hidden shows as away. Players who stop sending for 9 seconds (3 minutes if away) are removed.
+- Hold Tab for the player list: everyone in your room with their top colour, you marked, how far away each player is (or that they are away), and the room and connection type.
 - If the Trystero script cannot load, the game falls back to a BroadcastChannel transport that connects tabs in the same browser. Add `?net=local` to force it, which is handy for testing with two tabs.
 
 `src/net.js` exports `createNet(opts)`, which returns `{ selfId, peers, send, on, update }`. `peers` maps a player id to `{ name, look, state }`, where `state` is the interpolated `{ x, y, z, heading, mode, speed }`. `send(type, data, to?)` sends a game event to everyone, or to one player id, and `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. The chat uses a `chat` event whose data is the message text. `join`, `leave`, `profile` and `status` are local events from the network layer and cannot be sent. `main.js` creates the connection as `net`.
@@ -79,6 +81,8 @@ Players connect directly to each other over WebRTC using [Trystero](https://gith
 | Fire / aim down sights / reload | Left mouse / right mouse / R (in paintball mode) |
 | Settings (including field of view) | Esc |
 | Show FPS | Backtick |
+| Player list | Tab (hold) |
+| Hide the UI for screenshots | F1 |
 | Player name and reroll, multiplayer and chat on/off, invite link | Esc, then Multiplayer |
 
 ## Rebuilding the map data
