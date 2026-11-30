@@ -15,6 +15,8 @@ const ICONS = {
   bike: svg('<circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M14 6h2.5"/>'),
   paintball: svg('<path d="M12 3c3.6 4.2 6 7.4 6 10.4A6 6 0 0 1 6 13.4C6 10.4 8.4 7.2 12 3z"/>'),
   chat: svg('<path d="M4 5h16v11H9l-5 4z"/>'),
+  sling: svg('<path d="M5 20L17 8"/><circle cx="18.5" cy="6.5" r="2.2"/><path d="M15 4.5c-2 .4-3.5 2-3.8 4M20.5 9c-.4 2-2 3.5-4 3.8"/>'),
+  trick: svg('<path d="M5.2 15.5A7.5 7.5 0 1 0 6 7.2"/><path d="M5 3.5v4h4"/>'),
 };
 
 export class TouchControls {
@@ -43,6 +45,8 @@ export class TouchControls {
       '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('paintball', 'Paintball mode'), btn('chat', 'Chat'), '</div>',
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
+      btn('sling', 'Web sling (hold)', 't-sling t-fun'),
+      btn('trick', 'Flip or roll', 't-trick t-fun'),
       btn('fire', 'Fire', 't-big t-fire t-pb'),
       btn('aim', 'Aim', 't-aim t-pb'),
       btn('reload', 'Reload', 't-reload t-pb'),
@@ -82,6 +86,7 @@ export class TouchControls {
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
       row('Jump / climb', 'Arrow button, hold at a wall'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
       row('Map', 'Tap the minimap'), row('Paintball', 'Hold fire and drag to aim'),
+      row('Fun mode', 'Hold the web button to swing, tap the spin button to flip'),
       '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
     ].join('');
     pane.prepend(guide);
@@ -135,8 +140,8 @@ export class TouchControls {
     zone.addEventListener('pointercancel', end);
     zone.addEventListener('lostpointercapture', end);
 
-    const hold = { jump: 'Space' };
-    const tap = { view: 'KeyF', bike: 'KeyB', reload: 'KeyR' };
+    const hold = { jump: 'Space', sling: 'KeyX' };
+    const tap = { view: 'KeyF', bike: 'KeyB', reload: 'KeyR', trick: 'KeyV' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
         b.addEventListener('click', () => { if (this.playing()) this.key('KeyT', 'keydown'); });
@@ -285,6 +290,7 @@ export class TouchControls {
     const pb = this.ctx.paintball;
     this.root.classList.toggle('pb', pb.active);
     this.root.classList.toggle('fish', !pb.active && !!this.ctx.fishing?.equipped);
+    this.root.classList.toggle('fun', !pb.active && !this.ctx.fishing?.equipped && !!this.ctx.fun?.());
     this.btns.aim.classList.toggle('on', pb.ads);
     this.btns.paintball.classList.toggle('on', pb.active);
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;

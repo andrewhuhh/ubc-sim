@@ -1,0 +1,639 @@
+import * as THREE from 'three';
+import { heightAt } from './terrain.js';
+import { SPECIES, treeSpec } from './trees.js';
+import { Splash } from './splash.js';
+import { meter, setMeter } from './ui.js';
+
+const GRAVITY = 30;
+const JUMP = 12.5;
+const BIKE_JUMP = 10.5;
+const DOUBLE = 11;
+const CLIMB = 7;
+const CLIMB_TIME = 2.5;
+const WALLRUN_TIME = 1.4;
+const TURN = Math.PI * 2;
+const SPIN = { flip: 12.5, roll: 10.5, bike: 11 };
+const CLEAN = 0.75;
+const REACH = 48;
+const CELL = 32;
+const $ = (id) => document.getElementById(id);
+const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
+
+export class Traverse {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.P = ctx.player;
+    this.rope = null;
+    this.target = -1;
+    this.pickAt = 0;
+    this.jumps = 1;
+    this.cut = false;
+    this.stamina = 1;
+    this.wall = null;
+    this.wallLeft = WALLRUN_TIME;
+    this.wallAt = 9;
+    this.wallN = { x: 0, z: 0 };
+    this.wasClimbing = false;
+    this.rmb = false;
+    this.trickQueued = false;
+    this.flip = 0;
+    this.goal = 0;
+    this.kind = null;
+    this.scored = false;
+    this.tuck = 0;
+    this.roll = 0;
+    this.stun = 0;
+    this.groundT = 0;
+    this.combo = { n: 0, score: 0, at: 0 };
+    this.hintAt = 0;
+    this.buildAnchors(ctx.data, ctx.physics);
+    this.buildScene(ctx.scene);
+    this.buildHud();
+    this.bind();
+  }
+
+  get on() {
+    return this.ctx.settings.fun;
+  }
+
+  get bikeFlip() {
+    return this.P.riding ? this.flip : 0;
+  }
+
+  get bodyFlip() {
+    return this.P.riding ? 0 : this.flip;
+  }
+
+  buildAnchors(data, physics) {
+    const pts = [];
+    for (const t of data.trees) {
+      const { sp, sy } = treeSpec(t);
+      const top = SPECIES[sp].H * sy;
+      if (top > 8) pts.push(t[0], heightAt(t[0], t[1]) + top * 0.86, t[1]);
+    }
+    for (const b of physics.list) {
+      const r = b.rings[0], n = r.length - (r[0] === r[r.length - 2] && r[1] === r[r.length - 1] ? 2 : 0);
+      if (b.open || n < 6) continue;
+      for (let i = 0; i < n; i += 2) {
+        const x = r[i], z = r[i + 1];
+        if (b.H - heightAt(x, z) < 6) continue;
+        const px = r[(i - 2 + n) % n], pz = r[(i - 1 + n) % n], nx = r[(i + 2) % n], nz = r[(i + 3) % n];
+        const ax = x - px, az = z - pz, bx = nx - x, bz = nz - z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+        if (la > 1e-3 && lb > 1e-3 && (ax * bx + az * bz) / (la * lb) < 0.9) pts.push(x, b.H, z);
+        const seg = Math.floor(lb / 20);
+        for (let k = 1; k <= seg && lb > 24; k++) {
+          const f = k / (seg + 1), lx = x + bx * f, lz = z + bz * f;
+          if (b.H - heightAt(lx, lz) >= 6) pts.push(lx, b.H, lz);
+        }
+      }
+    }
+    this.anchors = new Float32Array(pts);
+    this.grid = new Map();
+    for (let i = 0; i < this.anchors.length; i += 3) {
+      const k = this.key(Math.floor(this.anchors[i] / CELL), Math.floor(this.anchors[i + 2] / CELL));
+      if (!this.grid.has(k)) this.grid.set(k, []);
+      this.grid.get(k).push(i);
+    }
+  }
+
+  key(ix, iz) {
+    return (ix + 1000) * 4000 + (iz + 1000);
+  }
+
+  buildScene(scene) {
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.9, 28), new THREE.MeshBasicMaterial({ color: '#f2c14e', transparent: true, opacity: 0.8, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+    this.ring.renderOrder = 4;
+    this.ring.visible = false;
+    this.ring.frustumCulled = false;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    this.line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#232836', transparent: true, opacity: 0.9 }));
+    this.line.visible = false;
+    this.line.frustumCulled = false;
+    this.puff = new Splash(scene, 48);
+    this.puff.points.material.color.set('#f6f1e4');
+    this.puff.points.material.size = 0.26;
+    this.puff.points.material.opacity = 0.75;
+    scene.add(this.ring, this.line);
+    this.materials = [this.ring.material, this.line.material, this.puff.points.material];
+  }
+
+  buildHud() {
+    const hud = $('hud');
+    this.toastEl = document.createElement('div');
+    this.toastEl.id = 'trick';
+    this.toastEl.className = 'ui-toast';
+    this.toastEl.hidden = true;
+    this.meterEl = meter('thin good');
+    this.meterEl.id = 'stamina';
+    this.meterEl.hidden = true;
+    hud.append(this.toastEl, this.meterEl);
+  }
+
+  bind() {
+    const { ctx } = this;
+    const ok = () => this.on && ctx.state() === 'play';
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyV' || e.repeat || isTyping(e) || !ok()) return;
+      this.trickQueued = true;
+    });
+    ctx.canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 2 && ok() && !ctx.paintball.active) this.rmb = true;
+    });
+    addEventListener('mouseup', (e) => { if (e.button === 2) this.rmb = false; });
+    addEventListener('blur', () => { this.rmb = false; });
+    ctx.canvas.addEventListener('contextmenu', (e) => { if (this.on) e.preventDefault(); });
+  }
+
+  slingHeld(playing) {
+    return playing && !this.P.riding && !this.P.swimming && (this.ctx.keys.has('KeyX') || this.rmb);
+  }
+
+  steer(dt, tx, tz, input) {
+    const P = this.P;
+    if (!input) return;
+    const hs = Math.hypot(P.vel.x, P.vel.z), ts = Math.hypot(tx, tz) || 1;
+    const acc = (this.rope ? 9 : 16) * dt;
+    P.vel.x += (tx / ts) * acc;
+    P.vel.z += (tz / ts) * acc;
+    const cap = Math.max(hs, ts), n = Math.hypot(P.vel.x, P.vel.z);
+    if (n > cap) {
+      P.vel.x *= cap / n;
+      P.vel.z *= cap / n;
+    }
+  }
+
+  move(dt, jumpPressed, jumpHeld, playing) {
+    const P = this.P;
+    if (this.stun > 0) {
+      this.stun -= dt;
+      const d = Math.exp(-7 * dt);
+      P.vel.x *= d;
+      P.vel.z *= d;
+      jumpPressed = false;
+    }
+    if (P.grounded || P.swimming) {
+      this.jumps = 1;
+      this.wallLeft = WALLRUN_TIME;
+      if (!P.climbing) this.stamina = Math.min(1, this.stamina + dt * 1.5);
+    }
+
+    const sling = this.slingHeld(playing);
+    if (sling && !this.rope && this.slingWas === false) this.attach();
+    if (!sling && this.rope) this.release(true);
+    this.slingWas = sling;
+
+    if (jumpPressed && !P.swimming) {
+      if (this.rope) {
+        this.release(true);
+        P.vel.y = Math.max(P.vel.y, 0) + 4;
+      } else if ((this.wall || P.climbing || (this.wallAt < 0.15 && !P.grounded)) && !P.riding) {
+        this.wallJump();
+      } else if (P.grounded || P.air < 0.12) {
+        P.vel.y = Math.max(0, P.vel.y) + (P.riding ? BIKE_JUMP : JUMP);
+        P.grounded = false;
+        P.air = 1;
+        this.cut = !P.riding;
+      } else if (this.jumps > 0) {
+        this.jumps--;
+        P.vel.y = Math.max(P.vel.y, DOUBLE);
+        P.air = Math.max(P.air, 0.2);
+        this.cut = !P.riding;
+        this.puff.burst(P.pos.x, P.pos.y, P.pos.z, 16, 0.75);
+        this.playDouble();
+      }
+    }
+
+    if (P.climbing) {
+      P.vel.y = CLIMB;
+    } else if (this.wall) {
+      P.vel.y = Math.max(-2, P.vel.y - GRAVITY * 0.18 * dt);
+    } else {
+      let g = GRAVITY;
+      if (P.vel.y < 0) g *= 1.2;
+      else if (this.cut && !jumpHeld) g *= 1.9;
+      P.vel.y = Math.max(-60, P.vel.y - g * dt);
+    }
+    if (P.vel.y <= 0) this.cut = false;
+
+    if (this.rope) this.swing(dt);
+    if ((this.rope || this.wall) && Math.hypot(P.vel.x, P.vel.z) > 1) P.heading = Math.atan2(P.vel.x, P.vel.z);
+  }
+
+  attach() {
+    const P = this.P;
+    if (this.target < 0) {
+      const now = performance.now();
+      if (now - this.hintAt > 3000) {
+        this.hintAt = now;
+        this.say('Nothing to swing from. Look towards trees or rooftops.', false, 1600);
+      }
+      return;
+    }
+    const a = this.anchors, i = this.target;
+    const L = Math.hypot(a[i] - P.pos.x, a[i + 1] - P.pos.y - 1.2, a[i + 2] - P.pos.z);
+    this.rope = { i, x: a[i], y: a[i + 1], z: a[i + 2], L, min: Math.max(5, Math.min(L * 0.8, a[i + 1] - heightAt(a[i], a[i + 2]) - 3.5)) };
+    this.wall = null;
+    P.climbing = false;
+    const k = 9 / Math.max(L, 1);
+    P.vel.x += (a[i] - P.pos.x) * k;
+    P.vel.y += (a[i + 1] - P.pos.y - 1.2) * k;
+    P.vel.z += (a[i + 2] - P.pos.z) * k;
+    if (P.grounded) {
+      P.vel.y = Math.max(P.vel.y, 8);
+      P.grounded = false;
+      P.air = 0.2;
+    }
+    this.cut = false;
+    this.groundT = 0;
+    this.playThwip();
+  }
+
+  release(fling) {
+    const P = this.P;
+    if (fling && !P.grounded) {
+      P.vel.x *= 1.06;
+      P.vel.z *= 1.06;
+      P.vel.y += 2.5;
+      this.jumps = Math.max(this.jumps, 1);
+      this.playSwish(0.07);
+    }
+    this.rope = null;
+  }
+
+  swing(dt) {
+    const P = this.P, R = this.rope;
+    if (P.grounded) this.groundT += dt;
+    else this.groundT = 0;
+    if (this.groundT > 0.4) return this.release(false);
+    R.L = Math.max(R.min, R.L - Math.max(6, (R.L - R.min) * 2.5) * dt);
+    const dx = P.pos.x - R.x, dy = P.pos.y + 1.2 - R.y, dz = P.pos.z - R.z, d = Math.hypot(dx, dy, dz) || 1;
+    const ux = dx / d, uy = dy / d, uz = dz / d, excess = d - R.L;
+    if (excess > -0.05) {
+      const out = P.vel.x * ux + P.vel.y * uy + P.vel.z * uz + Math.min(20, Math.max(0, excess) * 6);
+      if (out > 0) {
+        P.vel.x -= ux * out;
+        P.vel.y -= uy * out;
+        P.vel.z -= uz * out;
+      }
+    }
+    const s = Math.hypot(P.vel.x, P.vel.y, P.vel.z);
+    if (s > 34) P.vel.multiplyScalar(34 / s);
+  }
+
+  wallJump() {
+    const P = this.P, n = this.wallN;
+    const along = this.wall ? this.wall.along : 0;
+    P.vel.x = n.x * 8 + -n.z * along * 0.9;
+    P.vel.z = n.z * 8 + n.x * along * 0.9;
+    P.vel.y = 11.5;
+    P.climbing = false;
+    P.grounded = false;
+    P.air = 1;
+    P.heading = Math.atan2(P.vel.x, P.vel.z);
+    this.wall = null;
+    this.wallAt = 9;
+    this.jumps = 1;
+    this.cut = false;
+    this.stamina = Math.max(0, this.stamina - 0.15);
+    this.puff.burst(P.pos.x - n.x * 0.3, P.pos.y + 0.6, P.pos.z - n.z * 0.3, 12, 0.6);
+    this.playKick();
+    this.award('Wall jump', 40);
+  }
+
+  contact(dt, hit, fwdIn, sideIn) {
+    const P = this.P;
+    const was = this.wasClimbing;
+    P.climbing = false;
+    this.wallAt += dt;
+    if (P.riding || P.swimming || this.rope || !hit?.b) {
+      if (this.wall && (this.wall.lost += dt) > 0.12) this.endWall();
+      if (was && !hit && fwdIn > 0) P.vel.y = Math.max(P.vel.y, 4);
+      this.wasClimbing = false;
+      this.updateMeter();
+      return;
+    }
+    const nx = hit.nx, nz = hit.nz, tx = -nz, tz = nx;
+    this.wallN.x = nx;
+    this.wallN.z = nz;
+    this.wallAt = 0;
+    const into = -(P.vel.x * nx + P.vel.z * nz), along = P.vel.x * tx + P.vel.z * tz;
+    const pushing = fwdIn !== 0 || sideIn !== 0;
+    if (this.wall) {
+      this.wall.lost = 0;
+      this.wall.t += dt;
+      this.wallLeft -= dt;
+      const sp = Math.sign(this.wall.along) * Math.max(9, Math.abs(along));
+      this.wall.along = sp;
+      P.vel.x = tx * sp - nx * 2;
+      P.vel.z = tz * sp - nz * 2;
+      if (this.wallLeft <= 0 || !pushing) this.endWall();
+    } else if (!P.grounded && P.air > 0.12 && Math.abs(along) > 5.5 && into < Math.abs(along) && this.wallLeft > 0.2) {
+      this.wall = { along, t: 0, lost: 0 };
+      P.vel.y = Math.max(P.vel.y, 3);
+      this.jumps = 1;
+    } else if (fwdIn > 0 && into > 1.2 && Math.abs(along) < into * 1.3 && this.stamina > 0) {
+      P.climbing = true;
+      this.stamina = Math.max(0, this.stamina - dt / CLIMB_TIME);
+    } else if (!P.grounded && into > 0.5 && P.vel.y < -5) {
+      P.vel.y = -5;
+    }
+    this.wasClimbing = P.climbing;
+    this.updateMeter();
+  }
+
+  endWall() {
+    if (this.wall && this.wall.t > 0.6) this.award('Wall run', Math.round(this.wall.t * 60));
+    this.wall = null;
+  }
+
+  updateMeter() {
+    const show = this.on && (this.P.climbing || !!this.wall || this.stamina < 0.999);
+    if (this.meterEl.hidden === show) this.meterEl.hidden = !show;
+    if (!show) return;
+    const v = this.wall ? this.wallLeft / WALLRUN_TIME : this.stamina;
+    setMeter(this.meterEl, v);
+    this.meterEl.classList.toggle('good', v > 0.3);
+    this.meterEl.classList.toggle('bad', v <= 0.3);
+  }
+
+  trick() {
+    const P = this.P;
+    if (P.swimming || P.climbing || this.rope || this.stun > 0) return;
+    if (P.riding) {
+      if (P.grounded) {
+        const now = performance.now();
+        if (now - this.hintAt > 2500) {
+          this.hintAt = now;
+          this.say('Get some air first', false, 1100);
+        }
+        return;
+      }
+      this.queue('bike');
+    } else if (P.grounded) {
+      if (this.kind) return;
+      this.queue('roll');
+      const hs = Math.hypot(P.vel.x, P.vel.z), s = Math.max(hs, 8.5);
+      P.vel.x = Math.sin(P.heading) * s;
+      P.vel.z = Math.cos(P.heading) * s;
+    } else {
+      this.queue('flip');
+    }
+  }
+
+  queue(kind) {
+    if (this.kind === 'roll' && kind === 'flip') this.kind = 'flip';
+    else if (!this.kind || this.scored) {
+      this.kind = kind;
+      this.flip = 0;
+      this.goal = 0;
+      this.scored = false;
+    }
+    if (this.goal - this.flip < TURN * 3) this.goal += TURN;
+    this.whooshAt = 0;
+  }
+
+  spin(dt, wasGrounded) {
+    const P = this.P;
+    if (this.trickQueued) {
+      this.trickQueued = false;
+      if (this.on) this.trick();
+    }
+    if (!this.on && this.kind) this.reset();
+    if (this.kind) {
+      if (this.kind === 'roll' && !P.grounded && P.air > 0.15) this.kind = 'flip';
+      if (this.kind === 'bike' && !P.riding) this.reset();
+    }
+    if (this.kind && !this.scored) {
+      const prev = this.flip;
+      this.flip = Math.min(this.goal, this.flip + SPIN[this.kind] * dt);
+      if (Math.floor(prev / TURN + 0.3) !== Math.floor(this.flip / TURN + 0.3)) this.playSwish(0.05);
+      const landed = P.grounded && !wasGrounded;
+      if (this.kind === 'roll') {
+        if (this.flip >= this.goal) {
+          this.award('Roll', 25);
+          this.scored = true;
+        }
+      } else if (landed || P.swimming) {
+        const rem = this.goal - this.flip, n = Math.round(this.goal / TURN);
+        if (P.swimming) this.reset();
+        else if (rem <= CLEAN) {
+          const name = this.kind === 'bike' ? 'Bike frontflip' : 'Frontflip';
+          this.award(n > 1 ? ['Double ', 'Triple ', 'Quad '][n - 2] + name.toLowerCase() : name, (this.kind === 'bike' ? 150 : 100) * n * n);
+          this.scored = true;
+          this.playClean();
+        } else this.bail();
+      }
+    } else if (this.kind && this.scored) {
+      this.flip = Math.min(this.goal, this.flip + 22 * dt);
+      if (this.flip >= this.goal) this.reset();
+    } else if (this.flip !== 0) {
+      let f = this.flip % TURN;
+      if (f > Math.PI) f -= TURN;
+      this.flip = Math.abs(f) < 0.02 ? 0 : f * Math.exp(-14 * dt);
+    }
+    const want = this.kind && !this.scored ? 1 : 0;
+    this.tuck += (want - this.tuck) * (1 - Math.exp(-14 * dt));
+    if (this.tuck < 0.002) this.tuck = 0;
+    const roll = this.wall && !P.riding ? Math.sign(-this.wallN.x * Math.cos(P.heading) + this.wallN.z * Math.sin(P.heading)) * 0.35 : 0;
+    this.roll += (roll - this.roll) * (1 - Math.exp(-10 * dt));
+  }
+
+  reset() {
+    this.kind = null;
+    this.scored = false;
+    this.goal = 0;
+    this.flip = 0;
+  }
+
+  bail() {
+    const P = this.P, ctx = this.ctx;
+    this.kind = null;
+    this.scored = false;
+    this.goal = 0;
+    this.combo.n = 0;
+    this.combo.score = 0;
+    this.stun = 0.8;
+    if (P.riding) {
+      const vx = P.vel.x, vz = P.vel.z;
+      ctx.dismount();
+      P.vel.set(vx * 0.35, 3, vz * 0.35);
+      this.flip = 0;
+    }
+    ctx.avatar.land = 1;
+    P.dipV += 2.5;
+    this.say('Bail!', true, 1200);
+    this.playBail();
+  }
+
+  award(name, pts) {
+    const now = performance.now(), c = this.combo;
+    if (now - c.at > 3000) {
+      c.n = 0;
+      c.score = 0;
+    }
+    c.at = now;
+    c.n++;
+    c.score += pts * c.n;
+    this.say(name + ' +' + pts * c.n + (c.n > 1 ? '  ·  combo ×' + c.n + ' = ' + c.score : ''), false, 1500);
+  }
+
+  say(text, bad, ms) {
+    const el = this.toastEl;
+    el.textContent = text;
+    el.classList.toggle('bad', !!bad);
+    el.hidden = false;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => { el.hidden = true; }, ms);
+  }
+
+  pick(camera) {
+    const P = this.P, a = this.anchors;
+    this.target = -1;
+    if (!this.on || P.riding || P.swimming || this.ctx.indoors() || this.ctx.state() !== 'play') return;
+    camera.getWorldDirection(_v);
+    let fx = _v.x, fz = _v.z;
+    const hs = Math.hypot(P.vel.x, P.vel.z);
+    if (hs > 4) {
+      fx += (P.vel.x / hs) * 0.6;
+      fz += (P.vel.z / hs) * 0.6;
+    }
+    const fl = Math.hypot(fx, fz) || 1;
+    fx /= fl;
+    fz /= fl;
+    const px = P.pos.x, py = P.pos.y + 1.2, pz = P.pos.z;
+    const cands = [];
+    for (let ix = Math.floor((px - REACH) / CELL); ix <= Math.floor((px + REACH) / CELL); ix++) {
+      for (let iz = Math.floor((pz - REACH) / CELL); iz <= Math.floor((pz + REACH) / CELL); iz++) {
+        const cell = this.grid.get(this.key(ix, iz));
+        if (!cell) continue;
+        for (const i of cell) {
+          const dx = a[i] - px, dy = a[i + 1] - py, dz = a[i + 2] - pz, h = Math.hypot(dx, dz), d = Math.hypot(h, dy);
+          if (d < 7 || d > REACH || dy < 3) continue;
+          const ahead = (dx * fx + dz * fz) / Math.max(h, 1e-3);
+          if (ahead < 0.4) continue;
+          cands.push([ahead * 1.6 + dy / d - Math.abs(d - 22) / 26, i]);
+        }
+      }
+    }
+    cands.sort((x, y) => y[0] - x[0]);
+    _w.set(px, py, pz);
+    for (let k = 0; k < Math.min(4, cands.length); k++) {
+      const i = cands[k][1];
+      if (this.ctx.physics.segmentBlocked(_w, _v.set(a[i], a[i + 1], a[i + 2])) > 0.9) {
+        this.target = i;
+        return;
+      }
+    }
+  }
+
+  update(dt, camera) {
+    const P = this.P, now = performance.now();
+    if (!this.on && this.rope) this.release(false);
+    if (!this.on && this.wall) this.wall = null;
+    if (this.meterEl.hidden === false && !this.on) this.meterEl.hidden = true;
+    if (!this.rope && now - this.pickAt > 90) {
+      this.pickAt = now;
+      this.pick(camera);
+    }
+    this.puff.update(dt);
+    const a = this.anchors, i = this.rope ? this.rope.i : this.target;
+    this.ring.visible = i >= 0 && this.on;
+    if (this.ring.visible) {
+      this.ring.position.set(a[i], a[i + 1], a[i + 2]);
+      this.ring.quaternion.copy(camera.quaternion);
+      const d = camera.position.distanceTo(this.ring.position);
+      this.ring.scale.setScalar(Math.max(0.6, d * 0.03) * (this.rope ? 0.6 : 1));
+      this.ring.material.opacity = this.rope ? 0.95 : 0.55 + 0.2 * Math.sin(now / 180);
+    }
+    this.line.visible = !!this.rope;
+    if (this.rope) {
+      this.ctx.avatar.hands[1].getWorldPosition(_v);
+      const pos = this.line.geometry.attributes.position;
+      pos.setXYZ(0, _v.x, _v.y, _v.z);
+      pos.setXYZ(1, this.rope.x, this.rope.y, this.rope.z);
+      pos.needsUpdate = true;
+    }
+  }
+
+  pivot(mesh) {
+    if (!this.bikeFlip) return;
+    _e.set(mesh.rotation.x, mesh.rotation.y, mesh.rotation.z, 'YXZ');
+    _q.setFromEuler(_e);
+    _v.set(0, 0.85, 0).applyQuaternion(_q);
+    mesh.position.x -= _v.x;
+    mesh.position.y += 0.85 - _v.y;
+    mesh.position.z -= _v.z;
+  }
+
+  audio() {
+    const s = this.ctx.sound;
+    return s.live() ? s : null;
+  }
+
+  tone(s, at, f0, f1, gain, decay, type = 'sine', out) {
+    const ctx = s.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, at);
+    o.frequency.exponentialRampToValueAtTime(f1, at + decay * 0.7);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain, at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+    o.connect(g).connect(out || s.sfx);
+    o.start(at);
+    o.stop(at + decay + 0.02);
+  }
+
+  playDouble() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    s.grain(t, { buffer: s.pink, f: 420, sweep: 2200, q: 0.9, gain: 0.2, attack: 0.02, decay: 0.2 }, out);
+    this.tone(s, t, 330, 700, 0.05, 0.14, 'triangle', out);
+    s.thump(t, 150, 0.06, 0.09, out);
+  }
+
+  playThwip() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    s.grain(t, { f: 4200, sweep: 900, q: 2.2, gain: 0.16, attack: 0.003, decay: 0.13 }, out);
+    s.grain(t + 0.01, { buffer: s.pink, f: 1400, sweep: 500, q: 0.8, gain: 0.08, attack: 0.01, decay: 0.16 }, out);
+    this.tone(s, t, 1800, 900, 0.02, 0.06, 'sine', out);
+  }
+
+  playSwish(gain) {
+    const s = this.audio();
+    if (!s) return;
+    s.grain(s.ctx.currentTime, { buffer: s.pink, f: 700, sweep: 1600, q: 0.7, gain, attack: 0.04, decay: 0.18 }, s.out(0));
+  }
+
+  playKick() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(-this.wallN.x * 0.3);
+    s.thump(t, 120, 0.12, 0.12, out);
+    s.grain(t, { buffer: s.pink, f: 900, sweep: 2000, q: 0.7, gain: 0.12, attack: 0.01, decay: 0.16 }, out);
+  }
+
+  playClean() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    this.tone(s, t + 0.03, 784, 784, 0.05, 0.22, 'triangle', out);
+    this.tone(s, t + 0.11, 1175, 1175, 0.05, 0.3, 'triangle', out);
+  }
+
+  playBail() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    s.thump(t, 70, 0.2, 0.3, out);
+    s.grain(t, { buffer: s.pink, type: 'lowpass', f: 700, q: 0.5, gain: 0.25, attack: 0.005, decay: 0.25 }, out);
+    s.grain(t + 0.12, { buffer: s.pink, type: 'lowpass', f: 500, q: 0.5, gain: 0.14, attack: 0.005, decay: 0.2 }, out);
+  }
+}

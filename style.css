@@ -41,6 +41,11 @@ body.menu-open #gear svg { transform: rotate(60deg); }
 #location b { font-size: 18px; }
 #location span { font-size: var(--ui-t-sm); opacity: 0.9; }
 #prompt { left: 50%; bottom: 70px; transform: translateX(-50%); }
+#trick { top: 24%; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+#trick.bad { background: var(--ui-red); }
+#trick.pop { animation: trick-pop 0.22s ease-out; }
+@keyframes trick-pop { from { transform: translateX(-50%) scale(1.25); } to { transform: translateX(-50%) scale(1); } }
+#stamina { left: 50%; bottom: 118px; width: 120px; transform: translateX(-50%); }
 #toast { top: 64px; left: 50%; transform: translateX(-50%); max-width: 80vw; z-index: 1; }
 #minimap { right: 18px; bottom: 30px; width: 180px; height: 180px; border-radius: 50%; border: 5px solid var(--ui-paper); box-shadow: 0 0 0 1.5px var(--ui-line), var(--ui-shadow); }
 #speedo { right: 214px; bottom: 34px; display: flex; flex-direction: column; align-items: flex-end; line-height: 1; opacity: 0; transition: opacity 0.4s, transform 0.22s ease; }

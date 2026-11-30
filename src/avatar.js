@@ -565,6 +565,22 @@ export class Avatar {
         p.haZ0 = lerp(p.haZ0, -0.2, wv);
       }
     }
+
+    const tuck = o.tuck || 0;
+    if (tuck > 0.001) {
+      p.hipY -= 0.25 * tuck;
+      p.spX = lerp(p.spX, 0.55, tuck);
+      p.chX = lerp(p.chX, 0.3, tuck);
+      p.hdX = lerp(p.hdX, 0.35, tuck);
+      for (let i = 0; i < 2; i++) {
+        p['thX' + i] = lerp(p['thX' + i], -1.9, tuck);
+        p['kn' + i] = lerp(p['kn' + i], 2.2, tuck);
+        p['ft' + i] = lerp(p['ft' + i], 0.3, tuck);
+        p['shX' + i] = lerp(p['shX' + i], -0.8, tuck);
+        p['elX' + i] = lerp(p['elX' + i], -1.3, tuck);
+      }
+    }
+    p.hipX += o.flip || 0;
     this.pose();
   }
 
