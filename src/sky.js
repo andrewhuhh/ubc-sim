@@ -148,7 +148,7 @@ export class Sky {
     }
     const rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
-    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#b9c9d8', transparent: true, opacity: 0.45, depthWrite: false }));
+    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#b9c9d8', transparent: true, opacity: 0.2, depthWrite: false }));
     this.rain.frustumCulled = false;
     const sp = new Float32Array(this.drops * 3);
     const sgeo = new THREE.BufferGeometry();
