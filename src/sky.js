@@ -50,25 +50,67 @@ const smooth = (a, b, x) => {
 };
 const C = (h) => new THREE.Color(h);
 const PAL = {
-  dayTop: C('#4f8fd8'), dayHor: C('#cfe2f2'), nightTop: C('#060b1c'), nightHor: C('#18233d'),
-  sunset: C('#f2a06c'), greyDay: C('#9aa3aa'), greyNight: C('#151a21'),
-  sunLow: C('#ffae70'), sunHigh: C('#fff2e2'), moon: C('#a9bfff'),
-  hemiDay: C('#d9e8f7'), hemiNight: C('#34497a'), groundDay: C('#6d7a56'), groundNight: C('#1d2419'),
+  dayTop: C('#3a6a9c'), dayHor: C('#b4c3cd'), nightTop: C('#050916'), nightHor: C('#141d33'),
+  sunset: C('#e8875a'), greyDay: C('#7f8992'), greyNight: C('#11151c'),
+  sunLow: C('#ff9d5c'), sunHigh: C('#fff0dc'), moon: C('#a9bfff'),
+  hemiDay: C('#c3d3e2'), hemiNight: C('#2c3d66'), groundDay: C('#59654a'), groundNight: C('#161c14'),
+  cloudDay: C('#eef0ef'), cloudDayDark: C('#77818c'), cloudDusk: C('#f5b48a'), cloudNight: C('#2b3449'), cloudNightDark: C('#0b0f18'),
 };
-const FOG = { clear: [250, 2200], cloudy: [180, 1500], fog: [15, 240], rain: [70, 700], snow: [50, 520] };
+const FOG = { clear: [220, 1900], cloudy: [160, 1300], fog: [15, 240], rain: [70, 700], snow: [50, 520] };
 const OVERCAST = { clear: 0, cloudy: 0.75, fog: 0.85, rain: 0.9, snow: 0.85 };
+const COVER = { clear: 0.46, cloudy: 0.85, fog: 0.8, rain: 0.95, snow: 0.9 };
 const MOON_DIR = new THREE.Vector3(-0.35, 0.78, 0.5).normalize();
+
+const SKY_FRAG = [
+  'uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 cloudLit; uniform vec3 cloudDark;',
+  'uniform float time; uniform float cover; uniform float sunVis; uniform float starVis;',
+  'varying vec3 vDir;',
+  'float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }',
+  'float hash3( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }',
+  'float noise( vec2 p ) {',
+  '  vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );',
+  '  return mix( mix( hash( i ), hash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hash( i + vec2( 0.0, 1.0 ) ), hash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );',
+  '}',
+  'float fbm( vec2 p ) { float v = 0.0, a = 0.5; for ( int i = 0; i < 5; i++ ) { v += a * noise( p ); p = p * 2.03 + vec2( 1.7, 9.2 ); a *= 0.5; } return v; }',
+  'void main() {',
+  '  vec3 d = normalize( vDir ); float h = d.y;',
+  '  vec3 c = h > 0.0 ? mix( horizon, top, pow( min( h * 1.6, 1.0 ), 0.6 ) ) : mix( horizon, bottom, min( -h * 5.0, 1.0 ) );',
+  '  float sd = max( dot( d, sunDir ), 0.0 );',
+  '  c += sunCol * ( pow( sd, 6.0 ) * 0.3 + pow( sd, 48.0 ) * 0.5 + smoothstep( 0.99935, 0.9996, sd ) * 1.6 ) * sunVis;',
+  '  if ( h > 0.0 && starVis > 0.01 ) {',
+  '    vec3 sp = d * 260.0; vec3 cell = floor( sp ); float r = hash3( cell );',
+  '    float star = step( 0.992, r ) * smoothstep( 0.42, 0.05, length( fract( sp ) - 0.5 ) ) * ( 0.5 + 0.5 * fract( r * 913.7 ) );',
+  '    c += vec3( star ) * 1.6 * starVis * smoothstep( 0.02, 0.2, h );',
+  '  }',
+  '  if ( h > 0.0 ) {',
+  '    vec2 uv = d.xz / ( h + 0.14 ) * 1.25 + vec2( time * 0.0045, time * 0.0015 );',
+  '    float n = fbm( uv );',
+  '    float n2 = fbm( uv + sunDir.xz * 0.09 );',
+  '    float dens = smoothstep( 1.0 - cover, 1.25 - cover, n + 0.08 );',
+  '    float lit = clamp( 0.55 + ( n - n2 ) * 4.5, 0.0, 1.0 );',
+  '    vec3 cc = mix( cloudDark, cloudLit, lit * ( 1.0 - 0.35 * dens ) );',
+  '    cc += sunCol * pow( sd, 5.0 ) * 0.45 * ( 1.0 - dens * 0.6 ) * sunVis;',
+  '    c = mix( c, cc, dens * smoothstep( 0.0, 0.16, h ) * 0.96 );',
+  '  }',
+  '  gl_FragColor = vec4( c, 1.0 );',
+  '  #include <colorspace_fragment>',
+  '}',
+].join('\n');
 
 export class Sky {
   constructor(scene) {
     this.scene = scene;
-    this.uniforms = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, bottom: { value: new THREE.Color('#3a464e') } };
+    this.uniforms = {
+      top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, bottom: { value: new THREE.Color('#3a464e') },
+      sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, sunVis: { value: 1 },
+      cloudLit: { value: new THREE.Color() }, cloudDark: { value: new THREE.Color() }, time: { value: 0 }, cover: { value: 0.4 }, starVis: { value: 0 },
+    };
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(3000, 32, 16),
       new THREE.ShaderMaterial({
         uniforms: this.uniforms,
         vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; varying vec3 vDir; void main(){ float h = vDir.y; vec3 c = h > 0.0 ? mix(horizon, top, pow(min(h * 1.7, 1.0), 0.65)) : mix(horizon, bottom, min(-h * 5.0, 1.0)); gl_FragColor = vec4(c, 1.0);\n#include <colorspace_fragment>\n}',
+        fragmentShader: SKY_FRAG,
         side: THREE.BackSide,
         depthWrite: false,
         depthTest: false,
@@ -79,21 +121,6 @@ export class Sky {
     this.dome.frustumCulled = false;
     scene.add(this.dome);
 
-    this.sunDisc = new THREE.Mesh(new THREE.SphereGeometry(45, 16, 8), new THREE.MeshBasicMaterial({ color: '#fff4dc', fog: false, depthWrite: false, transparent: true }));
-    this.sunDisc.renderOrder = -9;
-    scene.add(this.sunDisc);
-
-    const starPos = [];
-    for (let i = 0; i < 1400; i++) {
-      const v = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 0.9 + 0.08, Math.random() * 2 - 1).normalize().multiplyScalar(2700);
-      starPos.push(v.x, v.y, v.z);
-    }
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#ffffff', size: 1.6, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false }));
-    this.stars.renderOrder = -9;
-    this.stars.frustumCulled = false;
-    scene.add(this.stars);
 
     this.light = new THREE.DirectionalLight('#ffffff', 2);
     this.light.castShadow = true;
@@ -147,6 +174,15 @@ export class Sky {
     U.top.value.lerp(grey.clone().multiplyScalar(0.85), over);
     U.horizon.value.lerp(grey, over);
     U.bottom.value.copy(U.horizon.value).multiplyScalar(0.55);
+    const cover = Math.min(1, (COVER[kind] ?? 0.46) + 0.08 * Math.sin(this.time * 0.01));
+    U.cover.value = cover;
+    U.time.value = this.time;
+    U.sunDir.value.copy(dir);
+    U.sunVis.value = smooth(-0.08, 0.05, e) * (1 - over * 0.85);
+    U.sunCol.value.copy(PAL.sunLow).lerp(PAL.sunHigh, smooth(0.02, 0.4, e));
+    const cloudNight = PAL.cloudNight.clone().lerp(grey.clone().multiplyScalar(0.9), over);
+    U.cloudLit.value.copy(cloudNight).lerp(PAL.cloudDay.clone().lerp(grey.clone().multiplyScalar(1.25), over), day).lerp(PAL.cloudDusk, dusk * 0.8);
+    U.cloudDark.value.copy(PAL.cloudNightDark).lerp(PAL.cloudDayDark.clone().lerp(grey.clone().multiplyScalar(0.7), over), day).lerp(PAL.sunset.clone().multiplyScalar(0.45), dusk * 0.5);
     this.scene.fog.color.copy(U.horizon.value);
     const [near, far] = FOG[kind] || FOG.clear;
     this.scene.fog.near = near;
@@ -156,7 +192,7 @@ export class Sky {
     let lightDir, intensity, color;
     if (e >= 0) {
       lightDir = dir;
-      intensity = 2.9 * sunUp * (1 - over * 0.78);
+      intensity = 2.4 * sunUp * (1 - over * 0.78);
       color = PAL.sunLow.clone().lerp(PAL.sunHigh, smooth(0.02, 0.4, e));
     } else {
       lightDir = MOON_DIR;
@@ -170,19 +206,14 @@ export class Sky {
     this.light.target.position.copy(focus);
     this.hemi.color.copy(PAL.hemiNight).lerp(PAL.hemiDay, day);
     this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, day);
-    this.hemi.intensity = 0.7 + 0.6 * day + over * 0.25 * day;
-    renderer.toneMappingExposure = 1 + (1 - day) * 0.35;
+    this.hemi.intensity = 0.6 + 0.45 * day + over * 0.25 * day;
+    renderer.toneMappingExposure = 0.9 + (1 - day) * 0.4;
 
     this.dome.position.copy(camera.position);
-    this.stars.position.copy(camera.position);
-    this.stars.material.opacity = (1 - day) * (1 - over);
-    this.stars.visible = this.stars.material.opacity > 0.02;
-    this.sunDisc.position.copy(camera.position).addScaledVector(dir, 2500);
-    this.sunDisc.visible = e > -0.05 && over < 0.7;
-    this.sunDisc.material.color.copy(PAL.sunLow).lerp(PAL.sunHigh, smooth(0, 0.3, e));
+    U.starVis.value = (1 - day) * (1 - over);
 
     this.updatePrecip(dt, camera, kind);
-    return { glow: Math.min(1, smooth(0.18, -0.04, e) + over * 0.3 * (1 - day) + 0.15 * over), day };
+    return { glow: Math.min(1, smooth(0.18, -0.04, e) + over * 0.3 * (1 - day) + 0.15 * over), day, cover: cover * smooth(-0.05, 0.1, e) };
   }
 
   updatePrecip(dt, camera, kind) {

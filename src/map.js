@@ -10,7 +10,7 @@ function tracePath(g, flat, tx, tz) {
   g.closePath();
 }
 
-function polyPath(g, poly, tx, tz) {
+export function polyPath(g, poly, tx, tz) {
   g.beginPath();
   tracePath(g, poly.p, tx, tz);
   for (const h of poly.h || []) tracePath(g, h, tx, tz);

@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { addLandmarks, LANDMARK_POIS } from './landmarks.js';
+import { addGrass } from './grass.js';
 
 export const GROUND = 0.12;
 export const WATER_LEVEL = -1.1;
 
 export const AREA_STYLE = {
   farm: { color: '#b2bd85', y: 0.01 },
-  grass: { color: '#92b46c', y: 0.016 },
-  park: { color: '#89ae66', y: 0.022 },
-  garden: { color: '#80ab61', y: 0.028 },
+  grass: { color: '#86ab62', y: 0.016 },
+  park: { color: '#7fa55c', y: 0.022 },
+  garden: { color: '#78a258', y: 0.028 },
   scrub: { color: '#718e56', y: 0.034 },
   wood: { color: '#61814b', y: 0.04 },
   dirt: { color: '#ab987e', y: 0.046 },
@@ -28,7 +29,7 @@ export const ROAD_STYLE = {
   steps: { color: '#c2b9a8', y: 0.11 },
 };
 
-const LAND_COLOR = '#a6b68b';
+const LAND_COLOR = '#9cae80';
 const TILE_U = 3.4 * 8;
 const TILE_V = 3.5 * 8;
 const UP = [0, 1, 0];
@@ -344,46 +345,124 @@ function merge(list) {
   return out;
 }
 
-function treeGeometries() {
-  const conifer = merge([
-    colored(new THREE.CylinderGeometry(0.18, 0.3, 2.6, 6).translate(0, 1.3, 0), '#5e4330'),
-    colored(new THREE.ConeGeometry(2.4, 5.2, 7).translate(0, 4.4, 0), '#2f5a3a'),
-    colored(new THREE.ConeGeometry(1.8, 4.2, 7).translate(0, 7, 0), '#34633f'),
-    colored(new THREE.ConeGeometry(1.1, 3.2, 7).translate(0, 9.4, 0), '#3a6c45'),
-  ]);
-  const leafy = merge([
-    colored(new THREE.CylinderGeometry(0.2, 0.32, 3.4, 6).translate(0, 1.7, 0), '#6a4a33'),
-    colored(new THREE.IcosahedronGeometry(2.7, 0).scale(1, 0.85, 1).translate(0, 5, 0), '#5d8a3e'),
-    colored(new THREE.IcosahedronGeometry(1.8, 0).translate(1.3, 6.1, 0.6), '#679646'),
-  ]);
-  return [leafy, conifer];
+function jitter(geo, amount, seed, squash = 1) {
+  const p = geo.attributes.position.array;
+  const h = (x, y, z, k) => {
+    const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + seed * 4.13 + k * 19.19) * 43758.5453;
+    return (s - Math.floor(s)) * 2 - 1;
+  };
+  for (let i = 0; i < p.length; i += 3) {
+    const x = Math.round(p[i] * 100) / 100, y = Math.round(p[i + 1] * 100) / 100, z = Math.round(p[i + 2] * 100) / 100;
+    p[i] += h(x, y, z, 1) * amount;
+    p[i + 1] += h(x, y, z, 2) * amount * squash;
+    p[i + 2] += h(x, y, z, 3) * amount;
+  }
+  return geo;
 }
 
+function shade(geo, top, bottom) {
+  const p = geo.attributes.position.array, c = geo.attributes.color.array;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 1; i < p.length; i += 3) { lo = Math.min(lo, p[i]); hi = Math.max(hi, p[i]); }
+  const a = new THREE.Color(bottom), b = new THREE.Color(top), t = new THREE.Color();
+  for (let i = 0; i < p.length; i += 3) {
+    t.copy(a).lerp(b, (p[i + 1] - lo) / (hi - lo || 1));
+    c[i] = t.r; c[i + 1] = t.g; c[i + 2] = t.b;
+  }
+  return geo;
+}
+
+function radialNormals(geo, cx, cy, cz, up = 0.35) {
+  const p = geo.attributes.position.array, n = geo.attributes.normal.array;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.length; i += 3) {
+    v.set(p[i] - cx, (p[i + 1] - cy) * 0.8 + up, p[i + 2] - cz).normalize();
+    n[i] = v.x; n[i + 1] = v.y; n[i + 2] = v.z;
+  }
+  return geo;
+}
+
+function conifer(seed, narrow) {
+  const r = rng(seed);
+  const H = (narrow ? 13 : 10.5) + r() * 3;
+  const tiers = narrow ? 6 : 4 + Math.floor(r() * 2);
+  const parts = [colored(new THREE.CylinderGeometry(0.14, 0.3, H * 0.4, 5).translate(0, H * 0.2, 0), '#5a4434')];
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1);
+    const rad = (narrow ? 1.9 - t * 1.4 : 2.9 - t * 2.2) * (0.85 + r() * 0.3);
+    const h = (narrow ? 3.4 - t * 1.2 : 4.2 - t * 1.8);
+    const y = 1.8 + t * (H - 1.8 - h / 2) + h / 2;
+    const cone = new THREE.ConeGeometry(rad, h, 7, 1).rotateY(r() * Math.PI).translate((r() - 0.5) * 0.3, y, (r() - 0.5) * 0.3);
+    parts.push(radialNormals(jitter(shade(colored(cone, '#ffffff'), '#e4eedb', '#9fb398'), 0.22, seed + i), 0, y - h * 0.15, 0, 0.5));
+  }
+  return merge(parts);
+}
+
+function broadleaf(seed, tall) {
+  const r = rng(seed);
+  const trunkH = tall ? 4.4 : 3.2;
+  const parts = [colored(new THREE.CylinderGeometry(0.17, 0.34, trunkH, 6).translate(0, trunkH / 2, 0), '#634a37')];
+  for (const s of [-1, 1]) {
+    const lean = 0.5 + r() * 0.3;
+    parts.push(colored(new THREE.CylinderGeometry(0.07, 0.13, 2.6, 5).translate(0, 1.3, 0).rotateZ(s * lean).rotateY(r() * Math.PI).translate(0, trunkH * 0.75, 0), '#634a37'));
+  }
+  const blobs = 5 + Math.floor(r() * 3);
+  const cy = trunkH + (tall ? 1.7 : 1.1);
+  for (let i = 0; i < blobs; i++) {
+    const a = (i / blobs) * Math.PI * 2 + r();
+    const rad = (tall ? 1.5 : 1.7) + r() * 0.8;
+    const spread = i === 0 ? 0 : (tall ? 1.1 : 1.7) * (0.7 + r() * 0.4);
+    const bx = Math.cos(a) * spread, by = cy + (r() - 0.3) * (tall ? 2.6 : 1.3) + (i === 0 ? 0.6 : 0), bz = Math.sin(a) * spread;
+    const ico = new THREE.IcosahedronGeometry(rad, 0).scale(1, tall ? 1.25 : 0.85, 1).translate(bx, by, bz);
+    parts.push(radialNormals(jitter(shade(colored(ico, '#ffffff'), '#eef3e4', '#a9b79c'), 0.3, seed * 7 + i), bx * 0.5, by - 0.3, bz * 0.5));
+  }
+  return merge(parts);
+}
+
+const LEAF_TINTS = ['#5d8a3e', '#6b9a44', '#4f7d3a', '#7aa04a', '#86a64e', '#557f43', '#6e9450'];
+const AUTUMN_TINTS = ['#c9872e', '#b8562f', '#d6a943', '#a5432c', '#c26b2c'];
+const NEEDLE_TINTS = ['#3d6b45', '#2f5a3a', '#466f3f', '#355e4a', '#4b6e3c', '#2c5240'];
+
 function addTrees(group, trees) {
-  const geos = treeGeometries();
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), { fade: true });
-  const byType = [[], []];
-  for (const t of trees) byType[t[3]].push(t);
+  const variants = [
+    [broadleaf(11, false), broadleaf(23, false), broadleaf(37, true)],
+    [conifer(5, false), conifer(17, false), conifer(29, true)],
+  ];
+  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { fade: true, sway: true });
+  const paintCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    paintCompile(shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', THREE.ShaderChunk.color_vertex.replace('vColor.rgb *= instanceColor.rgb;', 'vColor.rgb *= mix( vec3( 1.0 ), instanceColor.rgb, step( 0.3, color.g ) );'));
+  };
+  const CELL = 500;
+  const buckets = new Map();
+  const r = rng(77);
+  for (const t of trees) {
+    const v = Math.floor(r() * 3);
+    const key = Math.floor(t[0] / CELL) + ',' + Math.floor(t[1] / CELL) + ',' + t[3] + ',' + v;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push([t, r()]);
+  }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const col = new THREE.Color();
-  const r = rng(77);
-  const meshes = byType.map((list, type) => {
-    const mesh = new THREE.InstancedMesh(geos[type], mat, list.length);
-    list.forEach((t, i) => {
-      q.setFromAxisAngle(up, r() * Math.PI * 2);
-      s.set(t[2], t[2] * (0.9 + r() * 0.25), t[2]);
+  for (const [key, list] of buckets) {
+    const [, , type, v] = key.split(',').map(Number);
+    const mesh = new THREE.InstancedMesh(variants[type][v], mat, list.length);
+    list.forEach(([t, k], i) => {
+      q.setFromAxisAngle(up, k * Math.PI * 2);
+      const size = t[2] * (0.85 + ((k * 7.31) % 1) * 0.35);
+      s.set(size * (0.9 + ((k * 3.7) % 1) * 0.2), size * (0.85 + ((k * 5.3) % 1) * 0.35), size * (0.9 + ((k * 9.1) % 1) * 0.2));
       p.set(t[0], GROUND - 0.05, t[1]);
       mesh.setMatrixAt(i, m4.compose(p, q, s));
-      const v = 0.82 + r() * 0.3;
-      mesh.setColorAt(i, col.setRGB(v, v * (0.95 + r() * 0.1), v));
+      const palette = type === 1 ? NEEDLE_TINTS : (k * 13.7) % 1 < 0.2 ? AUTUMN_TINTS : LEAF_TINTS;
+      col.set(palette[Math.floor(((k * 101.3) % 1) * palette.length)]).multiplyScalar(0.88 + ((k * 17.9) % 1) * 0.24);
+      mesh.setColorAt(i, col);
     });
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
     group.add(mesh);
-    return mesh;
-  });
-  return meshes;
+  }
 }
 
 function poiMeshes(group, pois) {
@@ -476,7 +555,7 @@ export function buildWorld(data, renderer) {
   for (const a of data.areas) fillPolygon(G, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
   const roadColors = Object.fromEntries(Object.entries(ROAD_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
   for (const road of data.roads) ribbon(G, road.p, road.w, ROAD_STYLE[road.t].y, roadColors[road.t]);
-  const ground = new THREE.Mesh(G.geometry(), paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })));
+  const ground = new THREE.Mesh(G.geometry(), paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }));
   ground.receiveShadow = true;
   group.add(ground);
 
@@ -564,6 +643,7 @@ export function buildWorld(data, renderer) {
   }
 
   addTrees(group, data.trees);
+  const grass = addGrass(data, group);
   poiMeshes(group, data.pois.filter((p) => !LANDMARK_POIS.has(p.t) && !LANDMARK_POIS.has(p.n)));
 
   const namedAreas = data.areas
@@ -583,7 +663,10 @@ export function buildWorld(data, renderer) {
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
-    update: landmarks.update,
+    update(dt, time, hour, focus) {
+      landmarks.update(dt, time, hour);
+      grass.update(focus);
+    },
     setWindowGlow(v) {
       for (const m of wallMats) m.emissiveIntensity = v;
       landmarks.setGlow(v);

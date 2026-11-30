@@ -62,9 +62,25 @@ export const PAINT = {
   uBrush: { value: 1 },
   uShadeTint: { value: new THREE.Color(0.93, 0.97, 1.08) },
   uFocus: { value: new THREE.Vector3() },
+  uTime: { value: 0 },
+  uCloud: { value: 0.4 },
+  uWind: { value: new THREE.Vector2() },
 };
 
-const VERT_DECL = 'varying vec3 vPaintPos;\n';
+const VERT_DECL = 'varying vec3 vPaintPos;\nuniform float uTime;\n';
+
+const SWAY = [
+  '#include <begin_vertex>',
+  '{',
+  '  vec3 ip = vec3( 0.0 );',
+  '  #ifdef USE_INSTANCING',
+  '  ip = instanceMatrix[ 3 ].xyz;',
+  '  #endif',
+  '  float k = max( transformed.y - 1.5, 0.0 ) * 0.014;',
+  '  transformed.x += sin( uTime * 1.3 + ip.x * 0.05 + ip.z * 0.03 ) * k;',
+  '  transformed.z += cos( uTime * 1.1 + ip.z * 0.05 + ip.x * 0.02 ) * k * 0.6;',
+  '}',
+].join('\n');
 const VERT_BODY = [
   '#include <project_vertex>',
   'vec4 paintWorld = vec4( transformed, 1.0 );',
@@ -79,14 +95,17 @@ const FRAG_DECL = [
   'uniform float uBrush;',
   'uniform vec3 uShadeTint;',
   'uniform vec3 uFocus;',
+  'uniform float uCloud;',
+  'uniform vec2 uWind;',
   'varying vec3 vPaintPos;',
   'float paintDab = 0.0;',
+  'float paintCloud = 1.0;',
   'vec4 brushAt( vec3 wp ) {',
   '  vec2 q = wp.xz + wp.y * vec2( 0.37, 0.53 );',
   '  return texture2D( uBrushTex, vec2( q.x * 0.131 + q.y * 0.036, q.y * 0.087 - q.x * 0.024 ) );',
   '}',
   'float paintNL( float d ) {',
-  '  float toon = smoothstep( -0.04 + paintDab * 0.6, 0.14 + paintDab * 0.6, d ) * mix( 0.5, 1.0, smoothstep( 0.05, 0.8, d ) );',
+  '  float toon = smoothstep( -0.04 + paintDab * 0.6, 0.14 + paintDab * 0.6, d ) * mix( 0.42, 0.96, smoothstep( 0.05, 0.85, d ) );',
   '  return mix( saturate( d ), toon, step( 0.001, uBrush ) );',
   '}',
   'float paintShadow( float s ) {',
@@ -107,7 +126,21 @@ const FRAG_PREP = [
   '  float amp = uBrush * mix( 0.45, 1.0, ground );',
   '  paintDab = ( bn.b - 0.45 ) * 0.32 * amp;',
   '  diffuseColor.rgb *= 1.0 + ( ( bn.r - 0.5 ) * 0.22 + ( bn.b - 0.45 ) * 0.12 ) * amp;',
+  '  float cn = smoothstep( 0.3, 0.72, texture2D( uBrushTex, ( vPaintPos.xz + uWind ) * 0.0009 ).r );',
+  '  paintCloud = 1.0 - 0.62 * smoothstep( 1.0 - uCloud, 1.18 - uCloud, cn );',
   '}',
+  '#ifdef PAINT_GROUND',
+  '{',
+  '  float green = step( diffuseColor.r, diffuseColor.g ) * step( diffuseColor.b, diffuseColor.g ) * step( 0.02, diffuseColor.g - diffuseColor.b );',
+  '  float n1 = texture2D( uBrushTex, vPaintPos.xz * 0.0105 ).r;',
+  '  float n2 = texture2D( uBrushTex, vPaintPos.xz * 0.043 + 0.37 ).r;',
+  '  float n3 = texture2D( uBrushTex, vPaintPos.xz * 0.31 ).b;',
+  '  vec3 g = diffuseColor.rgb * ( 0.78 + 0.4 * smoothstep( 0.25, 0.75, n1 ) ) * ( 0.92 + 0.16 * n3 );',
+  '  g = mix( g, g * vec3( 1.16, 1.05, 0.62 ), smoothstep( 0.5, 0.7, n2 ) * 0.75 );',
+  '  g = mix( g, g * vec3( 0.8, 0.94, 0.88 ), smoothstep( 0.45, 0.28, n2 ) * 0.55 );',
+  '  diffuseColor.rgb = mix( diffuseColor.rgb, g, green );',
+  '}',
+  '#endif',
   '#include <lights_physical_fragment>',
 ].join('\n');
 
@@ -124,16 +157,19 @@ const FADE = [
 
 const SHADOW_CALL = '? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
 
-export function paintMaterial(material, { fade = false } = {}) {
+export function paintMaterial(material, { fade = false, sway = false, ground = false } = {}) {
+  if (ground) material.defines = { ...material.defines, PAINT_GROUND: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, PAINT);
-    shader.vertexShader = shader.vertexShader
+    let vert = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace('#include <project_vertex>', VERT_BODY);
+    if (sway) vert = vert.replace('#include <begin_vertex>', SWAY);
+    shader.vertexShader = vert;
     const lightsBegin = THREE.ShaderChunk.lights_fragment_begin.replace(SHADOW_CALL, SHADOW_CALL.replace('? getShadow(', '? paintShadow( getShadow(').replace(') : 1.0;', ') ) : 1.0;'));
     const physPars = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
       'vec3 irradiance = dotNL * directLight.color;',
-      'vec3 irradiance = paintNL( dot( geometryNormal, directLight.direction ) ) * directLight.color;',
+      'vec3 irradiance = paintNL( dot( geometryNormal, directLight.direction ) ) * paintCloud * directLight.color;',
     );
     let frag = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_DECL)
@@ -144,7 +180,8 @@ export function paintMaterial(material, { fade = false } = {}) {
     if (fade) frag = frag.replace('#include <clipping_planes_fragment>', FADE);
     shader.fragmentShader = frag;
   };
-  material.customProgramCacheKey = () => (fade ? 'paint-fade' : 'paint');
+  const key = 'paint' + (fade ? '-fade' : '') + (sway ? '-sway' : '') + (ground ? '-ground' : '');
+  material.customProgramCacheKey = () => key;
   return material;
 }
 
@@ -174,7 +211,7 @@ export class PaintPost {
       { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
     );
     this.final = pass(
-      'uniform sampler2D tScene, tGlow; uniform float uDiffusion, uBloom, uThreshold, uSat, uGrain, uVignette, uTime; uniform vec3 uLift, uGain; varying vec2 vUv;\n' +
+      'uniform sampler2D tScene, tGlow; uniform float uDiffusion, uBloom, uThreshold, uSat, uGrain, uVignette, uTime, uContrast; uniform vec3 uLift, uGain; varying vec2 vUv;\n' +
       'float hash( vec2 p ){ return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }\n' +
       'void main(){\n' +
       '  vec3 c = texture2D( tScene, vUv ).rgb, g = texture2D( tGlow, vUv ).rgb;\n' +
@@ -187,6 +224,7 @@ export class PaintPost {
       '  float l = dot( d, vec3( 0.2126, 0.7152, 0.0722 ) );\n' +
       '  d += uLift * ( 1.0 - l ) * ( 1.0 - l ) + uGain * l * l;\n' +
       '  d = mix( vec3( l ), d, mix( 1.0, uSat, 4.0 * l * ( 1.0 - l ) ) );\n' +
+      '  d = mix( d, d * d * ( 3.0 - 2.0 * d ), uContrast );\n' +
       '  d += ( hash( gl_FragCoord.xy + fract( uTime ) * 91.7 ) - 0.5 ) * uGrain;\n' +
       '  d *= 1.0 - uVignette * smoothstep( 0.35, 0.95, length( vUv - 0.5 ) );\n' +
       '  gl_FragColor = vec4( d, 1.0 );\n' +
@@ -195,8 +233,8 @@ export class PaintPost {
       {
         tScene: { value: null }, tGlow: { value: null },
         uDiffusion: { value: 0.1 }, uBloom: { value: 0.55 }, uThreshold: { value: 0.75 },
-        uSat: { value: 1.15 }, uGrain: { value: 0.025 }, uVignette: { value: 0.3 }, uTime: { value: 0 },
-        uLift: { value: new THREE.Vector3(-0.012, -0.004, 0.012) }, uGain: { value: new THREE.Vector3(0.025, 0.012, -0.012) },
+        uSat: { value: 1.06 }, uGrain: { value: 0.028 }, uVignette: { value: 0.42 }, uTime: { value: 0 }, uContrast: { value: 0.32 },
+        uLift: { value: new THREE.Vector3(-0.01, 0.0, 0.03) }, uGain: { value: new THREE.Vector3(0.02, 0.008, -0.022) },
       },
       { toneMapped: true },
     );

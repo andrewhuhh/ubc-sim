@@ -1,0 +1,120 @@
+import * as THREE from 'three';
+import { polyPath } from './map.js';
+import { paintMaterial } from './paint.js';
+
+const TILE = 96;
+const STEP = 0.6;
+const SCALE = 0.5;
+const ORDER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt', 'sand', 'pitch', 'track', 'parking', 'plaza', 'pool', 'water'];
+const COVER = { farm: [200, 230], grass: [255, 150], park: [255, 140], garden: [235, 165], scrub: [255, 255], wood: [90, 210], pitch: [170, 60] };
+
+function grassMask(data) {
+  const [minx, minz, maxx, maxz] = data.bounds;
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil((maxx - minx) * SCALE);
+  cv.height = Math.ceil((maxz - minz) * SCALE);
+  const g = cv.getContext('2d');
+  const tx = (x) => (x - minx) * SCALE;
+  const tz = (z) => (z - minz) * SCALE;
+  const fill = (poly, [d, h]) => {
+    g.fillStyle = 'rgb(' + d + ',' + h + ',0)';
+    polyPath(g, poly, tx, tz);
+    g.fill('evenodd');
+  };
+  g.fillStyle = '#000000';
+  g.fillRect(0, 0, cv.width, cv.height);
+  fill(data.land, [175, 170]);
+  const areas = [...data.areas].sort((a, b) => ORDER.indexOf(a.t) - ORDER.indexOf(b.t));
+  for (const a of areas) fill(a, COVER[a.t] || [0, 0]);
+  g.strokeStyle = '#000000';
+  g.lineCap = g.lineJoin = 'round';
+  for (const r of data.roads) {
+    g.lineWidth = r.w * SCALE + 1;
+    g.beginPath();
+    g.moveTo(tx(r.p[0]), tz(r.p[1]));
+    for (let i = 2; i < r.p.length; i += 2) g.lineTo(tx(r.p[i]), tz(r.p[i + 1]));
+    g.stroke();
+  }
+  g.lineWidth = 1.5;
+  for (const b of data.buildings) {
+    g.fillStyle = '#000000';
+    polyPath(g, b, tx, tz);
+    g.fill('evenodd');
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.flipY = false;
+  tex.generateMipmaps = false;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  return { tex, bounds: new THREE.Vector4(minx, minz, 1 / (maxx - minx), 1 / (maxz - minz)) };
+}
+
+function tuftGeometry() {
+  const n = Math.round(TILE / STEP);
+  const pos = [], col = [], nor = [], tuft = [];
+  let s = 12345;
+  const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const root = new THREE.Color('#58793a'), tip = new THREE.Color(), tips = ['#a9c46c', '#98bb60', '#bcc274', '#8ab25a', '#c8bf7c', '#9fc26a'].map((c) => new THREE.Color(c));
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const ox = (i + rand()) * STEP, oz = (j + rand()) * STEP, seed = rand();
+      tip.copy(tips[Math.floor(rand() * tips.length)]);
+      for (let k = 0; k < 4; k++) {
+        const a = rand() * Math.PI * 2, w = 0.03 + rand() * 0.025, lean = (rand() - 0.5) * 0.45;
+        const cx = Math.cos(a) * w, cz = Math.sin(a) * w, dx = (rand() - 0.5) * 0.25, dz = (rand() - 0.5) * 0.25;
+        const lx = Math.cos(a + Math.PI / 2) * lean, lz = Math.sin(a + Math.PI / 2) * lean;
+        pos.push(dx - cx, 0, dz - cz, dx + cx, 0, dz + cz, dx + lx, 1, dz + lz);
+        col.push(root.r, root.g, root.b, root.r, root.g, root.b, tip.r, tip.g, tip.b);
+        nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
+        for (let v = 0; v < 3; v++) tuft.push(ox, oz, seed);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aTuft', new THREE.Float32BufferAttribute(tuft, 3));
+  return g;
+}
+
+const GRASS_VERTEX = [
+  '#include <begin_vertex>',
+  '{',
+  '  vec2 rel = mod( aTuft.xy - uGrassOrigin + ' + (TILE / 2).toFixed(1) + ', ' + TILE.toFixed(1) + ' ) - ' + (TILE / 2).toFixed(1) + ';',
+  '  vec2 wxz = uGrassOrigin + rel;',
+  '  vec4 m = texture2D( uGrassMask, ( wxz - uGrassBounds.xy ) * uGrassBounds.zw );',
+  '  float keep = step( aTuft.z, m.r ) * ( 1.0 - smoothstep( ' + (TILE * 0.3).toFixed(1) + ', ' + (TILE * 0.47).toFixed(1) + ', length( rel ) ) );',
+  '  float hgt = ( 0.1 + 0.34 * m.g ) * ( 0.6 + 0.8 * fract( aTuft.z * 7.13 ) ) * keep;',
+  '  float sway = sin( uTime * 1.7 + wxz.x * 0.31 + wxz.y * 0.19 ) * 0.22 + sin( uTime * 3.3 + wxz.x * 1.7 ) * 0.06;',
+  '  transformed.xz *= keep;',
+  '  transformed.y *= hgt;',
+  '  transformed.xz += vec2( sway, sway * 0.4 ) * transformed.y + wxz;',
+  '  transformed.y += 0.03;',
+  '}',
+].join('\n');
+
+export function addGrass(data, group) {
+  const { tex, bounds } = grassMask(data);
+  const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() } };
+  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
+  const paintCompile = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    paintCompile(shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;')
+      .replace('#include <begin_vertex>', GRASS_VERTEX);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+  };
+  mat.customProgramCacheKey = () => 'paint-grass';
+  const mesh = new THREE.Mesh(tuftGeometry(), mat);
+  mesh.frustumCulled = false;
+  mesh.receiveShadow = true;
+  group.add(mesh);
+  return {
+    update(focus) {
+      if (focus) uniforms.uGrassOrigin.value.set(focus.x, focus.z);
+    },
+  };
+}
