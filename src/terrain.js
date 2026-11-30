@@ -36,8 +36,14 @@ export async function loadTerrain(url = 'data/terrain.bin') {
 function sample(lv, x, z) {
   const fx = (x - lv.x0) / lv.step, fz = (z - lv.z0) / lv.step;
   const i = Math.min(lv.n - 2, Math.floor(fx)), j = Math.min(lv.n - 2, Math.floor(fz));
-  const tx = fx - i, tz = fz - j, h = lv.h, k = j * lv.n + i;
-  return (h[k] * (1 - tx) + h[k + 1] * tx) * (1 - tz) + (h[k + lv.n] * (1 - tx) + h[k + lv.n + 1] * tx) * tz;
+  const tx = fx - i, tz = fz - j, k = j * lv.n + i;
+  if (!lv.s) {
+    const h = lv.h;
+    return (h[k] * (1 - tx) + h[k + 1] * tx) * (1 - tz) + (h[k + lv.n] * (1 - tx) + h[k + lv.n + 1] * tx) * tz;
+  }
+  const s = lv.s, a = s[k], b = s[k + 1], c = s[k + lv.n], d = s[k + lv.n + 1];
+  if (lv.d && lv.d[j * (lv.n - 1) + i] === 2) return tx + tz <= 1 ? a + (b - a) * tx + (c - a) * tz : d + (c - d) * (1 - tx) + (b - d) * (1 - tz);
+  return tx >= tz ? a + (b - a) * tx + (d - b) * tz : a + (c - a) * tz + (d - c) * tx;
 }
 
 export function heightAt(x, z) {
@@ -49,6 +55,11 @@ export function heightAt(x, z) {
 
 export function normalAt(x, z, out = new THREE.Vector3()) {
   const d = 1.9;
+  return out.set(heightAt(x - d, z) - heightAt(x + d, z), 2 * d, heightAt(x, z - d) - heightAt(x, z + d)).normalize();
+}
+
+export function slopeAt(x, z, out = new THREE.Vector3()) {
+  const d = 0.25;
   return out.set(heightAt(x - d, z) - heightAt(x + d, z), 2 * d, heightAt(x, z - d) - heightAt(x, z + d)).normalize();
 }
 
@@ -142,12 +153,31 @@ export function buildTerrain(colorAt) {
       if ((pi === qi && (pi === 0 || pi === t)) || (pj === qj && (pj === 0 || pj === t))) skirt(p, q);
     }
   };
+  const surface = Float32Array.from(h), diag = new Uint8Array(t * t);
+  const fit = (ax, ay, bx, by, cx, cy) => {
+    const ha = h[ay * g + ax], ex = bx - ax, ey = by - ay, fx = cx - ax, fy = cy - ay, det = ex * fy - ey * fx;
+    const db = (h[by * g + bx] - ha) / det, dc = (h[cy * g + cx] - ha) / det;
+    for (let y = Math.min(ay, by, cy); y <= Math.max(ay, by, cy); y++) {
+      for (let x = Math.min(ax, bx, cx); x <= Math.max(ax, bx, cx); x++) {
+        const px = x - ax, py = y - ay, u = (px * fy - py * fx) / det, v = (ex * py - ey * px) / det;
+        if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9) surface[y * g + x] = ha + (px * fy - py * fx) * db + (ex * py - ey * px) * dc;
+      }
+    }
+    for (const [px, py, qx, qy] of [[ax, ay, bx, by], [bx, by, cx, cy], [cx, cy, ax, ay]]) {
+      const sx = Math.sign(qx - px), sy = Math.sign(qy - py);
+      if (!sx || !sy) continue;
+      for (let x = px, y = py; x !== qx; x += sx, y += sy) diag[Math.min(y, y + sy) * t + Math.min(x, x + sx)] = sx === sy ? 1 : 2;
+    }
+  };
   const split = (ax, ay, bx, by, cx, cy) => {
     const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
     if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && errors[my * g + mx] > MAX_ERROR) {
       split(cx, cy, ax, ay, mx, my);
       split(bx, by, cx, cy, mx, my);
-    } else emit(ax, ay, bx, by, cx, cy);
+    } else {
+      fit(ax, ay, bx, by, cx, cy);
+      emit(ax, ay, bx, by, cx, cy);
+    }
   };
   split(0, 0, t, t, t, 0);
   split(t, t, 0, 0, 0, t);
@@ -174,6 +204,9 @@ export function buildTerrain(colorAt) {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geometry.setIndex(index);
   geometry.computeBoundingSphere();
+  inner.s = surface;
+  inner.d = diag;
+  outer.s = outer.h;
 
   const cells = Math.ceil((inner.x1 - inner.x0) / BUCKET);
   const counts = new Uint32Array(cells * cells + 1);

@@ -1,3 +1,20 @@
+const STEPS = {
+  pave: { f: 950, spread: 300, q: 1.2, gain: 0.2, decay: 0.085 },
+  indoor: { f: 1250, spread: 200, q: 1.5, gain: 0.13, decay: 0.06, echo: true },
+  grass: { f: 480, spread: 120, q: 0.8, gain: 0.13, decay: 0.14 },
+  dirt: { f: 700, spread: 260, q: 1, gain: 0.15, decay: 0.1, grit: true },
+  sand: { f: 1700, spread: 400, q: 0.5, gain: 0.07, decay: 0.17 },
+  water: { f: 1100, spread: 500, q: 0.6, gain: 0.1, decay: 0.2, splash: true },
+};
+const TYRES = {
+  pave: { rumble: 0.05, hiss: 0.008, f: 2600 },
+  indoor: { rumble: 0.04, hiss: 0.006, f: 2600 },
+  grass: { rumble: 0.03, hiss: 0.02, f: 1100 },
+  dirt: { rumble: 0.055, hiss: 0.022, f: 1600, grit: true },
+  sand: { rumble: 0.02, hiss: 0.03, f: 900 },
+  water: { rumble: 0.02, hiss: 0.04, f: 1300, splash: true },
+};
+
 const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
 
 function liveHour() {
@@ -57,6 +74,7 @@ export class Soundscape {
       g.gain.value = 0;
       src.connect(f).connect(g).connect(this.master);
       src.start();
+      g.filter = f;
       return g;
     };
     this.wind = loop(brown, 'lowpass', 500, 0.7);
@@ -82,6 +100,9 @@ export class Soundscape {
     this.dropClock = 0;
     this.splash = loop(white, 'bandpass', 1500, 0.4);
     this.churn = loop(brown, 'lowpass', 420, 0.6);
+    this.rumble = loop(brown, 'lowpass', 260, 0.7);
+    this.hiss = loop(white, 'bandpass', 2600, 0.6);
+    this.gritClock = 0;
   }
 
   setEnabled(on) {
@@ -89,21 +110,55 @@ export class Soundscape {
     if (this.master) this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.1);
   }
 
-  step(soft) {
+  step(kind, volume = 1) {
+    const S = STEPS[kind] || STEPS[kind === true ? 'grass' : 'pave'];
     const ctx = this.ctx, t = ctx.currentTime;
-    const src = ctx.createBufferSource();
-    src.buffer = this.white;
-    src.playbackRate.value = 0.6 + Math.random() * 0.3;
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = soft ? 500 : 900 + Math.random() * 300;
-    f.Q.value = 1.2;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(soft ? 0.18 : 0.28, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.001, t + (soft ? 0.12 : 0.09));
-    src.connect(f).connect(g).connect(this.master);
-    src.start(t, Math.random() * 1.5, 0.15);
+    const burst = (at, gain, freq) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.white;
+      src.playbackRate.value = 0.6 + Math.random() * 0.3;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = freq;
+      f.Q.value = S.q;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(gain, at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, at + S.decay);
+      src.connect(f).connect(g).connect(this.master);
+      src.start(at, Math.random() * 1.5, S.decay + 0.05);
+      return f;
+    };
+    const f = burst(t, S.gain * volume, S.f + Math.random() * S.spread);
+    if (S.echo) burst(t + 0.07, S.gain * volume * 0.3, S.f);
+    if (S.grit) for (let i = 0; i < 3; i++) burst(t + 0.01 + Math.random() * 0.06, S.gain * volume * 0.25, 2400 + Math.random() * 1500);
+    if (S.splash) {
+      f.frequency.setValueAtTime(S.f * 2.2, t);
+      f.frequency.exponentialRampToValueAtTime(S.f * 0.5, t + S.decay);
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.setValueAtTime(380 + Math.random() * 160, t + 0.02);
+      o.frequency.exponentialRampToValueAtTime(160, t + 0.1);
+      g.gain.setValueAtTime(0, t + 0.02);
+      g.gain.linearRampToValueAtTime(0.035 * volume, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      o.connect(g).connect(this.master);
+      o.start(t + 0.02);
+      o.stop(t + 0.14);
+    }
+  }
+
+  land(volume, kind) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    this.step(kind, 0.6 + volume);
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(110, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+    g.gain.setValueAtTime(0.16 * volume, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.18);
   }
 
   drop() {
@@ -266,10 +321,19 @@ export class Soundscape {
       this.stepClock -= dt;
       if (this.stepClock <= 0) {
         this.stepClock = Math.max(0.27, 0.72 / s.speed);
-        this.step(s.soft);
+        this.step(s.surface || (s.soft ? 'grass' : 'pave'));
       }
     } else {
       this.stepClock = 0.2;
+    }
+    const roll = Math.min(1, (s.tyre || 0) / 14), T = TYRES[s.surface] || TYRES.pave;
+    this.rumble.gain.setTargetAtTime(roll * T.rumble, t, 0.15);
+    this.hiss.gain.setTargetAtTime(roll * T.hiss, t, 0.15);
+    this.hiss.filter.frequency.setTargetAtTime(T.f, t, 0.2);
+    this.gritClock -= dt;
+    if (roll > 0.05 && (T.grit || T.splash) && this.gritClock <= 0) {
+      this.gritClock = (T.splash ? 0.16 : 0.05) + Math.random() * 0.12 / roll;
+      this.step(s.surface, T.splash ? 0.5 + roll * 0.4 : 0.25 * roll);
     }
     if (s.day > 0.6 && !rain) {
       this.chirpClock -= dt;

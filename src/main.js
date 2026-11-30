@@ -4,7 +4,9 @@ import { Physics, pointInRing } from './physics.js';
 import { Avatar, makeBike, DEFAULT_LOOK, SWATCHES } from './avatar.js';
 import { Sky, fetchWeather, WEATHER_LABELS } from './sky.js';
 import { drawMap, Minimap, FullMap } from './map.js';
-import { loadTerrain, heightAt } from './terrain.js';
+import { loadTerrain, heightAt, slopeAt } from './terrain.js';
+import { Surface, SURFACES } from './surface.js';
+import { Splash } from './splash.js';
 import { PAINT, PaintPost } from './paint.js';
 import { Soundscape } from './audio.js';
 import { CLOCK } from './landmarks.js';
@@ -66,6 +68,8 @@ const world = buildWorld(data, renderer);
 scene.add(world.group);
 const physics = new Physics(data);
 if (world.fountain) physics.extra.push(world.fountain);
+const surface = new Surface(data);
+const splash = new Splash(scene);
 const interiors = new Interiors(data, world, physics, scene);
 const sky = new Sky(scene);
 const mapImage = drawMap(data, 0.7);
@@ -148,6 +152,15 @@ const P = {
   riding: false,
   climbing: false,
   swimming: false,
+  air: 0,
+  groundY: 0,
+  onTerrain: true,
+  kind: 'pave',
+  water: null,
+  vis: 0,
+  dip: 0,
+  dipV: 0,
+  splashClock: 0,
 };
 const cam = { yaw: spawnAt.heading + Math.PI, pitch: 0.28, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const VIEWS = [
@@ -164,7 +177,7 @@ scene.add(avatar.root);
 const bikeMesh = makeBike();
 scene.add(bikeMesh);
 bikeMesh.rotation.order = 'YXZ';
-const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(right(spawnAt.heading), 1.6), heading: spawnAt.heading, speed: 0, lean: 0 };
+const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(right(spawnAt.heading), 1.6), heading: spawnAt.heading, speed: 0, lean: 0, pitch: 0 };
 bike.pos.y = heightAt(bike.pos.x, bike.pos.z) + GROUND;
 physics.resolve(bike.pos, 0.6, 1.2);
 const paintball = new Paintball({
@@ -447,6 +460,7 @@ const lerpAngle = (a, b, t) => {
   return a + d * t;
 };
 
+const slopeN = new THREE.Vector3();
 function step(dt) {
   const fun = settings.fun;
   const playing = state === 'play';
@@ -455,19 +469,23 @@ function step(dt) {
   const sideIn = playing ? (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) : 0;
   const sprint = playing && (k.has('ShiftLeft') || k.has('ShiftRight'));
   const jumpHeld = playing && k.has('Space');
-  const prevX = P.pos.x, prevZ = P.pos.z;
-  const onTerrain = P.grounded && !interiors.inside && Math.abs(P.pos.y - heightAt(P.pos.x, P.pos.z) - GROUND) < 0.3;
+  const prevX = P.pos.x, prevZ = P.pos.z, prevY = P.pos.y;
+  const onTerrain = P.grounded && P.onTerrain && !interiors.inside;
+  const feel = SURFACES[P.kind] || SURFACES.pave;
+  const steep = onTerrain && slopeAt(P.pos.x, P.pos.z, slopeN).y < 0.74;
 
   if (P.riding) {
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
     const grade = onTerrain ? (heightAt(P.pos.x + fx, P.pos.z + fz) - heightAt(P.pos.x - fx, P.pos.z - fz)) / 2 : 0;
-    const max = (sprint ? 21 : 13) * (fun ? 1.7 : 1) * THREE.MathUtils.clamp(1 - grade * 2.5, 0.3, 1.5);
-    if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 9 * dt);
-    else if (fwdIn < 0) bike.speed = Math.max(-3, bike.speed - 14 * dt);
-    else bike.speed *= Math.exp(-0.7 * dt);
-    bike.speed -= 7.8 * (grade / Math.hypot(1, grade)) * dt;
-    if (bike.speed > max) bike.speed = Math.max(max, bike.speed - 6 * dt);
-    const turn = 1.9 * Math.min(1, 0.35 + Math.abs(bike.speed) / 6) * (bike.speed < -0.1 ? -1 : 1);
+    const max = (sprint ? 21 : 13) * (fun ? 1.7 : 1) * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, 1.5) * feel.bike;
+    if (P.grounded) {
+      if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 9 * dt);
+      else if (fwdIn < 0) bike.speed = Math.max(-3, bike.speed - 14 * dt);
+      else bike.speed *= Math.exp(-feel.roll * dt);
+      bike.speed -= 7.8 * (grade / Math.hypot(1, grade)) * dt;
+      if (bike.speed > max) bike.speed = Math.max(max, bike.speed - 6 * dt);
+    }
+    const turn = 1.9 * Math.min(1, 0.35 + Math.abs(bike.speed) / 6) * (bike.speed < -0.1 ? -1 : 1) * (P.grounded ? 1 : 0.3);
     P.heading -= sideIn * turn * dt;
     P.vel.x = Math.sin(P.heading) * bike.speed;
     P.vel.z = Math.cos(P.heading) * bike.speed;
@@ -479,21 +497,31 @@ function step(dt) {
     if (len > 0) { wx /= len; wz /= len; }
     const grade = onTerrain && len > 0 ? (heightAt(P.pos.x + wx, P.pos.z + wz) - heightAt(P.pos.x - wx, P.pos.z - wz)) / 2 : 0;
     const slope = grade > 1.2 ? 0 : grade > 0 ? 1 / (1 + grade * 1.6) : 1 + Math.min(0.15, -grade * 0.4);
-    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (sprint ? (fun ? 26 : 8.5) : fun ? 7 : 4.3) * slope;
-    const a = P.grounded || P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : 1 - Math.exp(-2.5 * dt);
-    P.vel.x += (wx * speed - P.vel.x) * a;
-    P.vel.z += (wz * speed - P.vel.z) * a;
+    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (sprint ? (fun ? 26 : 8.5) : fun ? 7 : 4.3) * slope * feel.walk;
+    let tx = wx * speed, tz = wz * speed;
+    const a = P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
+    if (steep && !P.swimming) {
+      const hl = Math.hypot(slopeN.x, slopeN.z), dx = slopeN.x / hl, dz = slopeN.z / hl;
+      const up = Math.min(0, tx * dx + tz * dz), pull = (fun ? 9 : 22) * (hl - 0.3 * slopeN.y) * slopeN.y * dt;
+      tx -= up * dx;
+      tz -= up * dz;
+      P.vel.x += dx * pull;
+      P.vel.z += dz * pull;
+    }
+    P.vel.x += (tx - P.vel.x) * a;
+    P.vel.z += (tz - P.vel.z) * a;
     if (paintball.active) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
     else if (len > 0) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
   }
 
-  if (jumpPressed && P.grounded && !P.swimming) {
-    P.vel.y = P.riding ? (fun ? 10 : 5.5) : fun ? 16 : 7.6;
+  if (jumpPressed && (P.grounded || P.air < 0.12) && !P.swimming) {
+    P.vel.y = Math.max(0, P.vel.y) + (P.riding ? (fun ? 10 : 5.5) : fun ? 16 : 7.6);
     P.grounded = false;
+    P.air = 1;
   }
   jumpPressed = false;
   if (P.climbing) P.vel.y = fun ? 11 : 4.6;
-  else P.vel.y -= (fun ? 9 : 22) * dt;
+  else P.vel.y = Math.max(-60, P.vel.y - (fun ? 9 : 22) * dt);
 
   P.pos.x += P.vel.x * dt;
   P.pos.z += P.vel.z * dt;
@@ -505,21 +533,39 @@ function step(dt) {
   P.climbing = !P.riding && !P.swimming && !!hit && jumpHeld && (fwdIn !== 0 || sideIn !== 0);
   if (hit && P.riding) bike.speed *= 0.5;
 
-  let ground = physics.groundAt(P.pos.x, P.pos.z, P.pos.y, heightAt(P.pos.x, P.pos.z) + GROUND);
+  let ground = physics.groundAt(P.pos.x, P.pos.z, Math.max(P.pos.y, prevY), heightAt(P.pos.x, P.pos.z));
   if (P.riding && ground < WATER_LEVEL - 0.35) {
     P.pos.x = prevX;
     P.pos.z = prevZ;
     bike.speed = 0;
     toast('That is the Pacific. Your bike stays dry.', 1500);
-    ground = physics.groundAt(P.pos.x, P.pos.z, P.pos.y, heightAt(P.pos.x, P.pos.z) + GROUND);
+    ground = physics.groundAt(P.pos.x, P.pos.z, P.pos.y, heightAt(P.pos.x, P.pos.z));
   }
   const wasGrounded = P.grounded;
+  const terrain = ground === heightAt(P.pos.x, P.pos.z);
+  let landed = 0;
   if (ground > SWIM_Y) {
     P.swimming = false;
-    if (P.pos.y <= ground || (wasGrounded && P.vel.y <= 0 && P.pos.y - ground < 0.6)) {
+    const gap = P.pos.y - ground;
+    if (gap <= 0 || (wasGrounded && gap < 0.03 && P.vel.y < 1)) {
+      const hs = Math.hypot(P.vel.x, P.vel.z);
+      if (!wasGrounded && P.vel.y < -3) {
+        landed = -P.vel.y;
+        P.dipV += Math.min(3, landed * 0.2);
+        if (P.riding && landed > 9) bike.speed *= 0.85;
+      }
+      let vy = 0;
+      if (terrain) {
+        slopeAt(P.pos.x, P.pos.z, slopeN);
+        vy = -(slopeN.x * P.vel.x + slopeN.z * P.vel.z) / slopeN.y;
+      } else if (wasGrounded && !P.onTerrain) {
+        const dh = ground - P.groundY;
+        if (dh < 0 && -dh <= Math.min(0.2, Math.hypot(P.pos.x - prevX, P.pos.z - prevZ) * 1.2)) vy = dh / dt;
+      }
+      P.vel.y = THREE.MathUtils.clamp(vy, -3 * hs, 3 * hs);
       P.pos.y = ground;
-      if (P.vel.y < 0) P.vel.y = 0;
       P.grounded = true;
+      P.air = 0;
     } else {
       P.grounded = false;
     }
@@ -534,10 +580,49 @@ function step(dt) {
       P.swimming = false;
     }
   }
+  if (P.grounded) {
+    P.groundY = ground;
+    P.onTerrain = terrain;
+  } else {
+    P.air += dt;
+    P.onTerrain = false;
+  }
+
+  if (P.grounded || P.swimming) {
+    const pool = physics.waterAt(P.pos.x, P.pos.z);
+    let vis = 0;
+    P.water = null;
+    if (P.swimming) {
+      P.kind = 'water';
+      P.water = WATER_LEVEL;
+    } else if (interiors.inside) P.kind = 'indoor';
+    else if (pool != null && P.pos.y < pool) {
+      P.kind = 'water';
+      P.water = pool;
+    } else if (P.onTerrain) {
+      const c = surface.at(P.pos.x, P.pos.z);
+      P.kind = c.kind;
+      vis = c.y;
+      if (c.kind === 'water') P.water = c.top;
+    } else P.kind = 'pave';
+    P.vis += (vis - P.vis) * (1 - Math.exp(-12 * dt));
+  }
+  P.dipV += (-90 * P.dip - 16 * P.dipV) * dt;
+  P.dip += P.dipV * dt;
+  const hs = Math.hypot(P.vel.x, P.vel.z);
+  if (landed) {
+    sound.land(Math.min(1, landed / 14), P.kind);
+    if (P.water != null) splash.burst(P.pos.x, P.water, P.pos.z, 18, Math.min(2, 0.8 + landed * 0.08));
+  }
+  P.splashClock -= dt;
+  if (P.water != null && P.grounded && hs > 0.8 && P.splashClock <= 0) {
+    P.splashClock = P.riding ? 0.09 : Math.max(0.27, 0.72 / hs);
+    splash.burst(P.pos.x, P.water, P.pos.z, P.riding ? 5 : 9, 0.5 + Math.min(hs, 14) * 0.08);
+  }
+  splash.update(dt);
 
   checkHop();
-  const hs = Math.hypot(P.vel.x, P.vel.z);
-  const mode = P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
+  const mode = P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
   avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : hs);
 
   if (P.riding) {
@@ -545,15 +630,28 @@ function step(dt) {
     bike.heading = P.heading;
   } else {
     avatar.root.position.copy(P.pos);
+    avatar.root.position.y += P.vis;
     avatar.root.rotation.set(0, P.heading, 0);
     bike.lean *= 0.9;
-    bike.pos.y = Math.max(bike.pos.y - 9 * dt, physics.groundAt(bike.pos.x, bike.pos.z, bike.pos.y, Math.max(heightAt(bike.pos.x, bike.pos.z) + GROUND, WATER_LEVEL - 0.3)));
+    bike.pos.y = Math.max(bike.pos.y - 9 * dt, physics.groundAt(bike.pos.x, bike.pos.z, bike.pos.y, Math.max(heightAt(bike.pos.x, bike.pos.z), WATER_LEVEL - 0.3)));
   }
   const bx = Math.sin(bike.heading), bz = Math.cos(bike.heading);
-  const onSlope = bike.pos.y - heightAt(bike.pos.x, bike.pos.z) - GROUND < 0.3;
-  const pitch = onSlope ? -Math.atan((heightAt(bike.pos.x + bx, bike.pos.z + bz) - heightAt(bike.pos.x - bx, bike.pos.z - bz)) / 2) : 0;
-  bikeMesh.position.copy(bike.pos);
-  bikeMesh.rotation.set(pitch, bike.heading, P.riding ? bike.lean : 0.12);
+  let pitch, by = bike.pos.y + (P.riding ? P.vis : 0);
+  if (!P.riding || P.grounded) {
+    const top = bike.pos.y + 0.4, low = bike.pos.y - 0.45;
+    const wheelY = (x, z) => {
+      const h = heightAt(x, z), g = physics.groundAt(x, z, top, h);
+      return Math.max(low, g === h ? g + surface.at(x, z).y : g);
+    };
+    const yf = wheelY(bike.pos.x + bx * 0.52, bike.pos.z + bz * 0.52), yr = wheelY(bike.pos.x - bx * 0.52, bike.pos.z - bz * 0.52);
+    pitch = -Math.atan2(yf - yr, 1.04);
+    by = P.riding ? Math.max(by, (yf + yr) / 2) : (yf + yr) / 2;
+  } else {
+    pitch = THREE.MathUtils.clamp(-Math.atan2(P.vel.y, Math.max(2, Math.abs(bike.speed))) * 0.7, -0.6, 0.6);
+  }
+  bike.pitch += (pitch - bike.pitch) * (1 - Math.exp(-(P.riding && !P.grounded ? 5 : 20) * dt));
+  bikeMesh.position.set(bike.pos.x, by + 0.015, bike.pos.z);
+  bikeMesh.rotation.set(bike.pitch, bike.heading, P.riding ? bike.lean : 0.12);
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
@@ -818,7 +916,8 @@ function frame(now) {
   const speed = Math.hypot(P.vel.x, P.vel.z);
   sound.update(dt, {
     weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y - heightAt(P.pos.x, P.pos.z),
-    walking: state === 'play' && P.grounded && !P.riding && !P.swimming && speed > 0.6, speed,
+    walking: state === 'play' && (P.grounded || P.air < 0.12) && !P.riding && !P.swimming && speed > 0.6, speed,
+    surface: P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0,
     soft: !physics.buildingAt(P.pos.x, P.pos.z), clockDist: Math.hypot(P.pos.x - CLOCK[0], P.pos.z - CLOCK[1]),
     fountainDist: Math.hypot(P.pos.x - spawnAt.x, P.pos.z - spawnAt.z),
   });

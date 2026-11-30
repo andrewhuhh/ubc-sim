@@ -453,6 +453,10 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
         return top <= y + STEP && top > h ? top : h;
       },
       resolve() { return null; },
+      waterAt(x, z) {
+        const [lx, lz] = toLocal(x, z);
+        return Math.hypot(lx, lz) < POOL && Math.hypot(lx - disc[0], lz - disc[1]) > DISC.size + 0.1 ? y0 + WATER : null;
+      },
       blocked(x, y, z) {
         const d = Math.hypot(x - p.x, z - p.z);
         return d > POOL && d < R && y < y0 + SEAT;

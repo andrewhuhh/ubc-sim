@@ -61,7 +61,7 @@ export class CameraRig {
     if (P.riding && performance.now() - cam.lastMouse > 900 && Math.abs(bike.speed) > 1) {
       cam.yaw = turn(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
     }
-    const headY = P.pos.y + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55);
+    const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55);
     const q = -cam.pitch;
     this.eye.set(P.pos.x, headY + 0.12, P.pos.z);
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));

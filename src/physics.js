@@ -90,6 +90,14 @@ export class Physics {
     return h;
   }
 
+  waterAt(x, z) {
+    for (const e of this.extra) {
+      const w = e.waterAt?.(x, z);
+      if (w != null) return w;
+    }
+    return null;
+  }
+
   buildingAt(x, z) {
     let top = null;
     this.query(x, z, x, z, (b) => {
