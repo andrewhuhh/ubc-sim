@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
-import { addLandmarks, LANDMARK_POIS, obb, at } from './landmarks.js';
+import { addLandmarks, LANDMARK_POIS } from './landmarks.js';
 import { addGrass } from './grass.js';
 import { addLamps } from './lamps.js';
 import { addCrowd } from './crowd.js';
-import { pointInRing } from './physics.js';
+import { addBuildings } from './buildings.js';
+import { rng } from './buildkit.js';
+
+export { rng };
 
 export const GROUND = 0.12;
 export const WATER_LEVEL = -1.1;
@@ -33,49 +36,7 @@ export const ROAD_STYLE = {
 };
 
 const LAND_COLOR = '#9cae80';
-const TILE_U = 3.4 * 8;
-const TILE_V = 3.5 * 8;
 const UP = [0, 1, 0];
-const DOWN = [0, -1, 0];
-const STYLE_COLORS = {
-  standard: ['#d9d5cc', '#cbc6bb', '#e4e1d9', '#cdbfa6', '#b9b2a6', '#c4bdb0', '#9c624f'],
-  house: ['#e9dfcc', '#c9d3d6', '#d9c2a3', '#b9c4b0', '#e2d0c0', '#a7b3bd', '#f0ece3'],
-  modern: ['#eeece6', '#e2dfd8', '#d6d3cb', '#e8e4da'],
-  glass: ['#ffffff', '#f1f4f4', '#e6ecec'],
-  gothic: ['#ffffff', '#f3f1ec', '#e9e6e0'],
-  timber: ['#ffffff', '#f4efe6'],
-};
-const ROOF_COLORS = ['#a3a39e', '#959898', '#aca79c', '#888d8c', '#97a185', '#b2aea4'];
-const UNIT_COLORS = ['#c4c4be', '#a9adae', '#d0cdc4', '#8f9496'].map((c) => new THREE.Color(c));
-const STYLES = ['standard', 'modern', 'glass', 'gothic', 'timber'];
-const STYLE_RULES = [
-  [/^Chemistry Building$|Vancouver School of Economics|^Iona|St\.? Andrew|Anglican|Theolog/i, 'gothic'],
-  [/Brock Commons/i, 'timber'],
-  [/Koerner Library|Irving K\. Barber|Henry Angus|AMS Nest|Beaty Biodiversity|Earth Sciences|Alumni Centre|Pharmaceutical|Interactive Research|Life Sciences|Michael Smith Lab|Chan Centre|Orchard Commons|Ponderosa|Biomedical|Engineering Student|Life Building/i, 'glass'],
-  [/Buchanan|War Memorial|Brock Hall|Museum of Anthropology|Student Recreation|Hebb|Hennings|Geography|Mathematics|Scarfe|Frederic Wood|Lasserre|Sedgewick|Forest Sciences|MacMillan|Woodward|Wesbrook Building/i, 'modern'],
-];
-
-function styleFor(b, r) {
-  if (b.n) for (const [re, s] of STYLE_RULES) if (re.test(b.n)) return s;
-  const kind = b.k || 'yes';
-  if (['house', 'detached', 'terrace', 'semidetached_house'].includes(kind) || (kind === 'residential' && b.H < 12)) return 'house';
-  if (b.H < 5 || ['shed', 'garage', 'hut', 'greenhouse', 'roof', 'service'].includes(kind)) return 'standard';
-  const x = r();
-  if (['apartments', 'dormitory', 'residential'].includes(kind)) return x < 0.3 ? 'modern' : 'standard';
-  return x < 0.28 ? 'glass' : x < 0.55 ? 'modern' : 'standard';
-}
-
-export function rng(seed) {
-  let s = seed >>> 0 || 1;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 class Builder {
   constructor(withUv = false) {
     this.p = [];
@@ -183,146 +144,6 @@ function ribbon(B, f, width, y, color) {
   }
   disc(B, f[0], f[1], hw, y, color);
   disc(B, f[f.length - 2], f[f.length - 1], hw, y, color);
-}
-
-function facadeTextures(style, aniso) {
-  const S = 512, N = 8, c = S / N;
-  const make = () => {
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = S;
-    return [cv, cv.getContext('2d')];
-  };
-  const [baseCv, base] = make();
-  const [litCv, lit] = make();
-  const r = rng(style.length * 977 + 3);
-  const warm = () => ['#ffd58c', '#ffe2a8', '#fff1d0', '#ffc878', '#d6e6ff'][Math.floor(r() * 5)];
-  const light = (x, y, w, h, p = 0.4) => {
-    if (r() >= p) return;
-    lit.fillStyle = warm();
-    lit.globalAlpha = 0.6 + r() * 0.4;
-    lit.fillRect(x, y, w, h);
-    lit.globalAlpha = 1;
-  };
-  const glassFill = (x, y, w, h, top, bottom) => {
-    const g = base.createLinearGradient(x, y, x + w * 0.4, y + h);
-    g.addColorStop(0, top);
-    g.addColorStop(1, bottom);
-    base.fillStyle = g;
-    base.fillRect(x, y, w, h);
-  };
-  base.fillStyle = '#ffffff';
-  base.fillRect(0, 0, S, S);
-  lit.fillStyle = '#000000';
-  lit.fillRect(0, 0, S, S);
-
-  if (style === 'standard' || style === 'house') {
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      const x = i * c + 8, y = j * c + 12, w = c - 16, h = c - 26;
-      base.fillStyle = '#eeeeee';
-      base.fillRect(x - 2, y - 2, w + 4, h + 4);
-      glassFill(x, y, w, h, '#6d8294', '#43535f');
-      base.fillStyle = 'rgba(255,255,255,0.18)';
-      base.fillRect(x + w / 2 - 1, y, 2, h);
-      light(x, y, w, h, 0.42);
-    }
-  } else if (style === 'modern') {
-    for (let j = 0; j < N; j++) {
-      const y = j * c + 18, h = 26;
-      glassFill(0, y, S, h, '#687e91', '#3d4c59');
-      for (let k = 0; k < N * 2; k++) {
-        base.fillStyle = '#e4e4e2';
-        base.fillRect(k * (c / 2), y, 3, h);
-        light(k * (c / 2) + 3, y, c / 2 - 3, h, 0.38);
-      }
-      base.fillStyle = 'rgba(0,0,0,0.08)';
-      base.fillRect(0, y + h, S, 3);
-    }
-  } else if (style === 'glass') {
-    for (let i = 0; i < N * 2; i++) for (let j = 0; j < N; j++) {
-      const x = i * (c / 2), y = j * c, w = c / 2, h = c;
-      const t = r() * 0.08;
-      glassFill(x, y, w, h, 'rgb(' + Math.round(104 + t * 200) + ',146,156)', '#34566a');
-      light(x + 2, y + 8, w - 4, h - 10, 0.36);
-    }
-    base.fillStyle = 'rgba(255,255,255,0.12)';
-    for (let k = 0; k < 9; k++) {
-      const x0 = r() * S;
-      base.beginPath();
-      base.moveTo(x0, 0);
-      base.lineTo(x0 + 26, 0);
-      base.lineTo(x0 - 90, S);
-      base.lineTo(x0 - 116, S);
-      base.fill();
-    }
-    base.fillStyle = '#d7dcdf';
-    for (let i = 0; i <= N * 2; i++) base.fillRect(i * (c / 2) - 1.5, 0, 3, S);
-    for (let j = 0; j < N; j++) {
-      base.fillStyle = '#2d3a44';
-      base.fillRect(0, j * c, S, 7);
-      base.fillStyle = '#d7dcdf';
-      base.fillRect(0, j * c + 7, S, 2);
-    }
-  } else if (style === 'gothic') {
-    base.fillStyle = '#a9a69f';
-    base.fillRect(0, 0, S, S);
-    for (let y = 0, row = 0; y < S; y += 8, row++) {
-      for (let x = (row % 2) * 9 - 9; x < S; x += 18) {
-        const v = 166 + Math.floor(r() * 40);
-        base.fillStyle = 'rgb(' + v + ',' + (v - 1) + ',' + (v - 5) + ')';
-        base.fillRect(x + 1, y + 1, 16, 6);
-      }
-    }
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      const cx = i * c + c / 2, top = j * c + 10, bottom = j * c + 52, w = 16;
-      base.fillStyle = '#b9b2a4';
-      base.fillRect(cx - w / 2 - 3, bottom, w + 6, 3);
-      base.beginPath();
-      base.moveTo(cx - w / 2, bottom);
-      base.lineTo(cx - w / 2, top + 10);
-      base.quadraticCurveTo(cx - w / 2, top, cx, top - 3);
-      base.quadraticCurveTo(cx + w / 2, top, cx + w / 2, top + 10);
-      base.lineTo(cx + w / 2, bottom);
-      base.closePath();
-      base.fillStyle = '#2f363e';
-      base.fill();
-      base.fillStyle = '#cfc8ba';
-      base.fillRect(cx - 1, top + 4, 2, bottom - top - 4);
-      base.fillRect(cx - w / 2, top + 22, w, 2);
-      if (r() < 0.38) {
-        lit.fillStyle = warm();
-        lit.globalAlpha = 0.6 + r() * 0.4;
-        lit.fillRect(cx - w / 2, top + 4, w, bottom - top - 4);
-        lit.globalAlpha = 1;
-      }
-    }
-  } else if (style === 'timber') {
-    base.fillStyle = '#c99c64';
-    base.fillRect(0, 0, S, S);
-    for (let k = 0; k < 260; k++) {
-      base.fillStyle = r() < 0.5 ? 'rgba(120,80,40,0.18)' : 'rgba(255,230,190,0.16)';
-      base.fillRect(r() * S, 0, 1 + r() * 2, S);
-    }
-    for (let j = 0; j <= N; j++) {
-      base.fillStyle = 'rgba(80,55,30,0.35)';
-      base.fillRect(0, j * c, S, 2);
-    }
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      const x = i * c + c / 2 - 10, y = j * c + 5;
-      base.fillStyle = '#1f2429';
-      base.fillRect(x, y, 20, c - 9);
-      base.fillStyle = '#3a4048';
-      base.fillRect(x + 9, y, 2, c - 9);
-      light(x, y, 20, c - 9, 0.4);
-    }
-  }
-  const tex = (cv) => {
-    const t = new THREE.CanvasTexture(cv);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = aniso;
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  return { map: tex(baseCv), lit: tex(litCv) };
 }
 
 function colored(geo, hex) {
@@ -632,62 +453,6 @@ function waveNormals() {
   return t;
 }
 
-const SHINGLES = ['#5b4a44', '#4f5459', '#6b5a4c', '#3f4a52', '#7a4f3e', '#56504a'].map((c) => new THREE.Color(c));
-
-function pitchedRoof(B, b, r) {
-  const o = obb(b.p);
-  const area = Math.abs(signedArea(ringPoints(b.p)));
-  if ((b.h && b.h.length) || area < 25 || area / (o.L * o.W) < 0.8) return false;
-  const L = o.L + 0.8, Wd = o.W + 0.8, h = Math.min(o.W * 0.38, 4), y0 = b.H - 0.15, y1 = b.H + h;
-  const inset = Math.min(L / 2 - 0.3, r() < 0.5 ? Wd * 0.45 : 0.01);
-  const P = (s, t, y) => { const [x, z] = at(o, s, t); return [x, y, z]; };
-  const A = P(-L / 2, -Wd / 2, y0), Bc = P(L / 2, -Wd / 2, y0), C = P(L / 2, Wd / 2, y0), D = P(-L / 2, Wd / 2, y0);
-  const R1 = P(-L / 2 + inset, 0, y1), R2 = P(L / 2 - inset, 0, y1);
-  const col = SHINGLES[Math.floor(r() * SHINGLES.length)];
-  const face = (a, b2, c) => {
-    const ux = b2[0] - a[0], uy = b2[1] - a[1], uz = b2[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-    let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    const len = Math.hypot(...n) || 1;
-    n = n.map((v) => v / len);
-    if (n[1] < 0) n = n.map((v) => -v);
-    B.tri(a, b2, c, n, col);
-  };
-  face(A, Bc, R2); face(A, R2, R1);
-  face(C, D, R1); face(C, R1, R2);
-  face(D, A, R1);
-  face(Bc, C, R2);
-  return true;
-}
-
-function addRoofUnits(B, b, r) {
-  const ring = b.p;
-  let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
-  for (let i = 0; i < ring.length; i += 2) {
-    minx = Math.min(minx, ring[i]); maxx = Math.max(maxx, ring[i]);
-    minz = Math.min(minz, ring[i + 1]); maxz = Math.max(maxz, ring[i + 1]);
-  }
-  const area = Math.abs(signedArea(ringPoints(ring)));
-  const count = Math.min(6, Math.floor(area / 500));
-  for (let n = 0, tries = 0; n < count && tries < 30; tries++) {
-    const w = 2 + r() * 4, d = 1.6 + r() * 3, h = 1 + r() * 1.8, a = r() * Math.PI;
-    const cx = minx + r() * (maxx - minx), cz = minz + r() * (maxz - minz);
-    const c = Math.cos(a), s = Math.sin(a);
-    const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, z]) => [cx + x * c - z * s, cz + x * s + z * c]);
-    if (!pts.every(([x, z]) => pointInRing(ring, x, z)) || (b.h || []).some((hole) => pts.some(([x, z]) => pointInRing(hole, x, z)))) continue;
-    const col = UNIT_COLORS[Math.floor(r() * UNIT_COLORS.length)];
-    const y0 = b.H, y1 = b.H + h;
-    for (let i = 0; i < 4; i++) {
-      const p = pts[i], q = pts[(i + 1) % 4], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
-      const nrm = [dz / len, 0, -dx / len];
-      B.tri([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], nrm, col);
-      B.tri([p[0], y0, p[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], nrm, col);
-    }
-    B.tri([pts[0][0], y1, pts[0][1]], [pts[1][0], y1, pts[1][1]], [pts[2][0], y1, pts[2][1]], UP, col);
-    B.tri([pts[0][0], y1, pts[0][1]], [pts[2][0], y1, pts[2][1]], [pts[3][0], y1, pts[3][1]], UP, col);
-    n++;
-  }
-}
-
 function addShore(group, land) {
   const pts = ringPoints(land.p);
   if (signedArea(pts) < 0) pts.reverse();
@@ -774,7 +539,6 @@ function addShore(group, land) {
 
 export function buildWorld(data, renderer) {
   const group = new THREE.Group();
-  const aniso = renderer.capabilities.getMaxAnisotropy();
 
   const ocean = new THREE.Mesh(
     new THREE.PlaneGeometry(40000, 40000),
@@ -810,84 +574,15 @@ export function buildWorld(data, renderer) {
   ground.receiveShadow = true;
   group.add(ground);
 
-  const W = Object.fromEntries(STYLES.map((s) => [s, new Builder(true)]));
-  const R = new Builder();
-  const labels = [];
-  const prism = ({ outer, holes = [], m = 0, H, style = 'standard', wall, roof, plain = false, crenel = false, seed = 1 }) => {
-    const r = rng(seed);
-    const B = W[style === 'house' ? 'standard' : style];
-    const rings = [ringPoints(outer), ...holes.map(ringPoints)];
-    rings.forEach((pts, i) => {
-      if ((i === 0) === (signedArea(pts) < 0)) pts.reverse();
-    });
-    const vOff = Math.floor(r() * 8) * 3.5;
-    const quad = (p, q, y0, y1, n, u0, u1, v0, v1) => {
-      B.tri([p.x, y0, p.y], [q.x, y0, q.y], [q.x, y1, q.y], n, wall, [u0, v0], [u1, v0], [u1, v1]);
-      B.tri([p.x, y0, p.y], [q.x, y1, q.y], [p.x, y1, p.y], n, wall, [u0, v0], [u1, v1], [u0, v1]);
-    };
-    rings.forEach((pts, ri) => {
-      let dist = r() * TILE_U;
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i], q = pts[(i + 1) % pts.length];
-        const dx = q.x - p.x, dz = q.y - p.y, len = Math.hypot(dx, dz);
-        if (len < 0.01) continue;
-        const n = [dz / len, 0, -dx / len];
-        if (plain) quad(p, q, m, H, n, 0.002, 0.002, 0.002, 0.002);
-        else quad(p, q, m, H, n, dist / TILE_U, (dist + len) / TILE_U, (m + vOff) / TILE_V, (H + vOff) / TILE_V);
-        dist += len;
-        if (!crenel || ri > 0) continue;
-        quad(p, q, H, H + 0.9, n, 0.002, 0.002, 0.002, 0.002);
-        const count = Math.max(1, Math.floor(len / 1.6));
-        const step = len / count;
-        for (let k = 0; k < count; k++) {
-          const t0 = (k * step + step * 0.25) / len, t1 = (k * step + step * 0.75) / len;
-          const a = new THREE.Vector2(p.x + dx * t0, p.y + dz * t0), b = new THREE.Vector2(p.x + dx * t1, p.y + dz * t1);
-          quad(a, b, H + 0.9, H + 1.7, n, 0.002, 0.002, 0.002, 0.002);
-        }
-      }
-    });
-    fillPolygon(R, outer, holes, H, roof);
-    if (m > 0.3) fillPolygon(R, outer, holes, m, roof, DOWN);
-  };
   const special = addLandmarks.prepare(data);
+  const buildings = addBuildings({ data, group, renderer, special });
+  const labels = [];
   for (const b of data.buildings) {
-    const r = rng(b.id * 7919 + 13);
-    const kind = b.k || 'yes';
-    const style = special.style(b) || styleFor(b, r);
-    const palette = STYLE_COLORS[style];
-    const wall = new THREE.Color(kind === 'greenhouse' ? '#d4e6e2' : palette[Math.floor(r() * palette.length)]);
-    const roof = new THREE.Color(style === 'gothic' ? '#6f6a63' : ROOF_COLORS[Math.floor(r() * ROOF_COLORS.length)]);
-    const m = b.m || 0;
-    if (!special.skip(b)) {
-      prism({
-        outer: b.p, holes: b.h || [], m, H: b.H, style, wall, roof, seed: b.id * 31 + 7,
-        plain: m > 0.5 || kind === 'roof' || kind === 'bridge' || b.H < 3,
-        crenel: style === 'gothic',
-      });
-      const small = b.H <= 8 && Math.abs(signedArea(ringPoints(b.p))) < 450 && !b.st && m < 0.5;
-      const pitched = (style === 'house' || (small && style === 'standard')) && pitchedRoof(R, b, r);
-      if (!pitched && b.H > 6 && !b.st && (style === 'standard' || style === 'modern' || style === 'glass')) addRoofUnits(R, b, r);
-    }
-    if (b.n) {
-      const [x, z] = centroid(b.p);
-      labels.push({ name: b.n, x, y: special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
-    }
+    if (!b.n) continue;
+    const [x, z] = centroid(b.p);
+    labels.push({ name: b.n, x, y: special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
   }
   const landmarks = addLandmarks({ data, group, paint: paintMaterial });
-  const wallMats = STYLES.map((s) => {
-    const { map, lit } = facadeTextures(s, aniso);
-    const mat = paintMaterial(new THREE.MeshStandardMaterial({
-      vertexColors: true, map, emissiveMap: lit, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
-      roughness: s === 'glass' ? 0.35 : 0.82, metalness: s === 'glass' ? 0.25 : 0,
-    }));
-    const mesh = new THREE.Mesh(W[s].geometry(), mat);
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-    return mat;
-  });
-  const roofs = new THREE.Mesh(R.geometry(), paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
-  roofs.castShadow = roofs.receiveShadow = true;
-  group.add(roofs);
 
   labels.sort((a, b) => b.size - a.size);
   const kept = [];
@@ -916,19 +611,21 @@ export function buildWorld(data, renderer) {
 
   return {
     group,
+    crowd,
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
     update(dt, time, hour, focus, weather) {
       landmarks.update(dt, time, hour);
-      crowd.update(dt, focus, weather);
+      crowd.update(dt, focus, weather, hour);
       grass.update(focus);
       forest.update(focus);
+      buildings.update(focus);
       waves.offset.set(time * 0.012, time * 0.007);
       foam.uTime.value = time;
     },
     setWindowGlow(v) {
-      for (const m of wallMats) m.emissiveIntensity = v;
+      buildings.setGlow(v);
       landmarks.setGlow(v);
       lamps.setGlow(v);
       foam.uLight.value = 1 - v * 0.75;

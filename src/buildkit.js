@@ -1,0 +1,206 @@
+import * as THREE from 'three';
+
+export const UP = [0, 1, 0];
+export const DOWN = [0, -1, 0];
+export const WALL_ATTRS = { position: 3, normal: 3, color: 3, aWall: 2, aFacade: 4, aSeed: 2 };
+export const TRIM_ATTRS = { position: 3, normal: 3, color: 3 };
+export const SHINGLE_ATTRS = { position: 3, normal: 3, color: 3, aWall: 2 };
+
+export function rng(seed) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export class Acc {
+  constructor(spec) {
+    this.spec = spec;
+    this.names = Object.keys(spec);
+    this.a = Object.fromEntries(this.names.map((k) => [k, []]));
+  }
+
+  vert(p, n, c, ex = this.ex) {
+    const a = this.a;
+    a.position.push(p[0], p[1], p[2]);
+    a.normal.push(n[0], n[1], n[2]);
+    a.color.push(c.r, c.g, c.b);
+    let o = 0;
+    for (let i = 3; i < this.names.length; i++) {
+      const name = this.names[i], arr = a[name];
+      for (let k = 0; k < this.spec[name]; k++) arr.push(ex ? ex[o++] : 0);
+    }
+  }
+
+  tri(p0, p1, p2, n, c, e0, e1, e2) {
+    const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];
+    const vx = p2[0] - p0[0], vy = p2[1] - p0[1], vz = p2[2] - p0[2];
+    if ((uy * vz - uz * vy) * n[0] + (uz * vx - ux * vz) * n[1] + (ux * vy - uy * vx) * n[2] < 0) {
+      [p1, p2] = [p2, p1];
+      [e1, e2] = [e2, e1];
+    }
+    this.vert(p0, n, c, e0);
+    this.vert(p1, n, c, e1);
+    this.vert(p2, n, c, e2);
+  }
+
+  quad(p0, p1, p2, p3, n, c, e0, e1, e2, e3) {
+    this.tri(p0, p1, p2, n, c, e0, e1, e2);
+    this.tri(p0, p2, p3, n, c, e0, e2, e3);
+  }
+
+  arrays() {
+    return Object.fromEntries(this.names.map((k) => [k, new Float32Array(this.a[k])]));
+  }
+}
+
+export function geometryFrom(spec, parts) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, size] of Object.entries(spec)) {
+    const total = parts.reduce((s, p) => s + p[name].length, 0);
+    const arr = new Float32Array(total);
+    let o = 0;
+    for (const p of parts) { arr.set(p[name], o); o += p[name].length; }
+    g.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  g.computeBoundingSphere();
+  return g;
+}
+
+export function normalOf(a, b, c) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+  const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+  const l = Math.hypot(n[0], n[1], n[2]) || 1;
+  return [n[0] / l, n[1] / l, n[2] / l];
+}
+
+export function signedArea(ring) {
+  let a = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], q = ring[(i + 1) % ring.length];
+    a += p[0] * q[1] - q[0] * p[1];
+  }
+  return a / 2;
+}
+
+export function toRing(flat, outer = true) {
+  const pts = [];
+  for (let i = 0; i < flat.length; i += 2) {
+    const p = [flat[i], flat[i + 1]], q = pts[pts.length - 1];
+    if (!q || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.05) pts.push(p);
+  }
+  if (pts.length > 2 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 0.05) pts.pop();
+  if ((signedArea(pts) > 0) !== outer) pts.reverse();
+  return pts;
+}
+
+export function offsetRing(ring, d) {
+  const n = ring.length;
+  const normals = ring.map((p, i) => {
+    const q = ring[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz) || 1;
+    return [dz / l, -dx / l];
+  });
+  return ring.map((p, i) => {
+    const a = normals[(i + n - 1) % n], b = normals[i];
+    let mx = a[0] + b[0], mz = a[1] + b[1];
+    const dot = 1 + a[0] * b[0] + a[1] * b[1];
+    if (dot < 1e-3) { mx = b[0]; mz = b[1]; } else { mx /= dot; mz /= dot; }
+    const ml = Math.hypot(mx, mz);
+    if (ml > 2.5) { mx *= 2.5 / ml; mz *= 2.5 / ml; }
+    return [p[0] + mx * d, p[1] + mz * d];
+  });
+}
+
+function segmentsCross(a, b, c, d) {
+  const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+
+export function insetRing(ring, d) {
+  const out = offsetRing(ring, -d);
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const p = ring[i], q = ring[(i + 1) % n], a = out[i], b = out[(i + 1) % n];
+    if ((q[0] - p[0]) * (b[0] - a[0]) + (q[1] - p[1]) * (b[1] - a[1]) <= 0) return null;
+  }
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (segmentsCross(out[i], out[(i + 1) % n], out[j], out[(j + 1) % n])) return null;
+    }
+  }
+  return signedArea(out) > signedArea(ring) * 0.3 ? out : null;
+}
+
+export function fillRing(acc, outer, holes, y, c, n = UP) {
+  const contour = outer.map((p) => new THREE.Vector2(p[0], p[1]));
+  const hs = holes.map((h) => h.map((p) => new THREE.Vector2(p[0], p[1])));
+  const all = contour.concat(...hs);
+  for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(contour, hs)) {
+    acc.tri([all[i].x, y, all[i].y], [all[j].x, y, all[j].y], [all[k].x, y, all[k].y], n, c);
+  }
+}
+
+export function band(acc, inner, outer, y0, y1, c, cTop = c, bottom = false) {
+  const n = inner.length;
+  for (let i = 0; i < n; i++) {
+    const p = outer[i], q = outer[(i + 1) % n], a = inner[i], b = inner[(i + 1) % n];
+    const dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz);
+    if (l < 0.02) continue;
+    const nrm = [dz / l, 0, -dx / l];
+    acc.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], nrm, c);
+    acc.quad([a[0], y1, a[1]], [b[0], y1, b[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], UP, cTop);
+    if (bottom) acc.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [q[0], y0, q[1]], [p[0], y0, p[1]], DOWN, c);
+  }
+}
+
+export function innerWall(acc, ring, y0, y1, c) {
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const p = ring[i], q = ring[(i + 1) % n], dx = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dx, dz);
+    if (l < 0.02) continue;
+    acc.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], [-dz / l, 0, dx / l], c);
+  }
+}
+
+export function box(acc, x, z, ux, uz, y0, y1, hl, hw, c, cTop = c) {
+  const P = (s, t) => [x + ux * s - uz * t, z + uz * s + ux * t];
+  const ring = [P(-hl, -hw), P(hl, -hw), P(hl, hw), P(-hl, hw)];
+  const outward = [[uz, -ux], [ux, uz], [-uz, ux], [-ux, -uz]];
+  for (let i = 0; i < 4; i++) {
+    const p = ring[i], q = ring[(i + 1) % 4];
+    acc.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], [outward[i][0], 0, outward[i][1]], c);
+  }
+  acc.quad([ring[0][0], y1, ring[0][1]], [ring[1][0], y1, ring[1][1]], [ring[2][0], y1, ring[2][1]], [ring[3][0], y1, ring[3][1]], UP, cTop);
+}
+
+export function slab(top, under, pts, thick, cTop, cUnder, uv) {
+  let up = normalOf(pts[0], pts[1], pts[2]);
+  if (up[1] < 0) up = up.map((v) => -v);
+  if (uv) {
+    const hl = Math.hypot(up[0], up[2]);
+    const h = hl < 1e-4 ? [1, 0, 0] : [-up[2] / hl, 0, up[0] / hl];
+    let s = [up[1] * h[2] - up[2] * h[1], up[2] * h[0] - up[0] * h[2], up[0] * h[1] - up[1] * h[0]];
+    if (s[1] < 0) s = s.map((v) => -v);
+    const ex = pts.map((p) => [p[0] * h[0] + p[2] * h[2], p[0] * s[0] + p[1] * s[1] + p[2] * s[2]]);
+    for (let i = 1; i + 1 < pts.length; i++) top.tri(pts[0], pts[i], pts[i + 1], up, cTop, ex[0], ex[i], ex[i + 1]);
+  } else {
+    for (let i = 1; i + 1 < pts.length; i++) top.tri(pts[0], pts[i], pts[i + 1], up, cTop);
+  }
+  const low = pts.map((p) => [p[0], p[1] - thick, p[2]]);
+  const down = up.map((v) => -v);
+  for (let i = 1; i + 1 < low.length; i++) under.tri(low[0], low[i], low[i + 1], down, cUnder);
+  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length, cz = pts.reduce((s, p) => s + p[2], 0) / pts.length;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length], dx = q[0] - p[0], dz = q[2] - p[2], l = Math.hypot(dx, dz);
+    if (l < 1e-3) continue;
+    let nrm = [dz / l, 0, -dx / l];
+    if (nrm[0] * ((p[0] + q[0]) / 2 - cx) + nrm[2] * ((p[2] + q[2]) / 2 - cz) < 0) nrm = nrm.map((v) => -v);
+    under.quad(p, q, low[(i + 1) % pts.length], low[i], nrm, cUnder);
+  }
+}

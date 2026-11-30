@@ -7,6 +7,7 @@ import { drawMap, LandMask, Minimap, FullMap } from './map.js';
 import { PAINT, PaintPost } from './paint.js';
 import { Soundscape } from './audio.js';
 import { CLOCK } from './landmarks.js';
+import { Paintball } from './paintball.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -107,6 +108,13 @@ scene.add(avatar.root);
 const bikeMesh = makeBike();
 scene.add(bikeMesh);
 const bike = { pos: new THREE.Vector3(spawnAt.x + 2.2, GROUND, spawnAt.z + 13), heading: Math.PI, speed: 0, lean: 0 };
+const paintball = new Paintball({
+  scene, camera, canvas, cam, player: P, physics, land, trees: data.trees, crowd: world.crowd, sound, toast,
+  look: () => avatar.look,
+  state: () => state,
+  resume: () => setState('play'),
+  respawn: () => teleport(spawnAt.x + (Math.random() - 0.5) * 16, spawnAt.z + 14 + (Math.random() - 0.5) * 16, true),
+});
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 const beacons = HOP.map((c) => {
@@ -193,7 +201,7 @@ addEventListener('mousemove', (e) => {
     dragLook = { x: e.clientX, y: e.clientY };
   } else return;
   cam.yaw -= dx * 0.0024;
-  cam.pitch = Math.max(-0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
+  cam.pitch = Math.max(paintball.active ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
   cam.lastMouse = performance.now();
 });
 
@@ -233,6 +241,7 @@ addEventListener('keydown', (e) => {
       break;
     case 'Backquote': setOption('fps', !settings.fps); break;
     case 'KeyH': pressHop(); break;
+    case 'KeyG': world.crowd.greet(); break;
     case 'Escape': setState('menu'); break;
   }
 });
@@ -472,7 +481,7 @@ function updateCamera(dt) {
     cam.yaw = lerpAngle(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
   }
   const headY = P.pos.y + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55);
-  const fp = cam.fp && state !== 'character';
+  const fp = (cam.fp || paintball.active) && state !== 'character';
   avatar.setVisible(!fp);
   if (fp) {
     const q = -cam.pitch;
@@ -729,6 +738,7 @@ function frame(now) {
   updateCamera(dt);
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow);
+  paintball.update(dt, lit.day);
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
   PAINT.uTime.value = now / 1000;
@@ -753,6 +763,7 @@ function frame(now) {
     updateLocation(now);
     updatePrompt();
     updateHop();
+    world.crowd.hud(camera, state === 'play');
     if (state === 'map') fullMap.draw();
   }
   frames++;
@@ -771,4 +782,5 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
 });
+
 

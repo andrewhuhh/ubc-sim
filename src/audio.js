@@ -110,6 +110,79 @@ export class Soundscape {
     }
   }
 
+  out(pan) {
+    const node = this.ctx.createStereoPanner();
+    node.pan.value = pan;
+    node.connect(this.master);
+    return node;
+  }
+
+  splat(volume = 1, pan = 0) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const ctx = this.ctx, t = ctx.currentTime, out = this.out(pan);
+    const src = ctx.createBufferSource();
+    src.buffer = this.white;
+    src.playbackRate.value = 0.5 + Math.random() * 0.3;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(2600, t);
+    f.frequency.exponentialRampToValueAtTime(320, t + 0.12);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.45 * volume, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+    src.connect(f).connect(g).connect(out);
+    src.start(t, Math.random() * 1.5, 0.2);
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(190, t);
+    o.frequency.exponentialRampToValueAtTime(60, t + 0.09);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.28 * volume, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    o.connect(og).connect(out);
+    o.start(t);
+    o.stop(t + 0.13);
+  }
+
+  pop() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.white;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1400 + Math.random() * 300;
+    f.Q.value = 0.8;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.32, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t, Math.random() * 1.5, 0.08);
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.06);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.35, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    o.connect(og).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.1);
+  }
+
+  tick() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = 1900;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+    o.connect(g).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.07);
+  }
+
   update(dt, s) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;

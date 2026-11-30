@@ -1,0 +1,396 @@
+import * as THREE from 'three';
+import { paintMaterial } from './paint.js';
+import { Splats, SPLAT_COLORS } from './decals.js';
+import { Balls, WorldTrace, traceTarget, GRAVITY } from './ballistics.js';
+import { Viewmodel } from './viewmodel.js';
+
+const HOPPER = 40, PODS = 5, RELOAD = 1.6, RATE = 0.12, SPEED = 62, THROW = 21, ADS_FOV = 38;
+const DAMAGE = { player: 34, npc: 20 };
+const SCORE = { npc: 10, player: 25, out: 100 };
+const UP = new THREE.Vector3(0, 1, 0);
+const pick = () => SPLAT_COLORS[Math.floor(Math.random() * SPLAT_COLORS.length)];
+const vec = (p) => (Array.isArray(p) ? new THREE.Vector3(p[0], p[1], p[2]) : new THREE.Vector3(p.x, p.y, p.z));
+const arr = (v) => [+v.x.toFixed(3), +v.y.toFixed(3), +v.z.toFixed(3)];
+const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
+
+export class Paintball {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.camera = ctx.camera;
+    this.baseFov = ctx.camera.fov;
+    this.active = false;
+    this.splats = new Splats(ctx.scene);
+    this.balls = new Balls(ctx.scene, paintMaterial);
+    this.world = new WorldTrace(ctx);
+    this.viewmodel = new Viewmodel(ctx.scene);
+    this.net = null;
+    this.selfId = 'local';
+    this.self = { id: 'self', position: ctx.player.pos, radius: 0.4, height: 1.8, heading: 0 };
+    this.peerTargets = new Map();
+    this.candidates = [];
+    this.hostiles = [];
+    this.mag = HOPPER;
+    this.reserve = HOPPER * PODS;
+    this.reloading = 0;
+    this.cooldown = 0;
+    this.firing = false;
+    this.ads = false;
+    this.kick = 0;
+    this.shots = 0;
+    this.hits = 0;
+    this.score = 0;
+    this.health = 100;
+    this.hurtAt = -1e9;
+    this.invuln = 0;
+    this.time = 0;
+    this.lastYaw = ctx.cam.yaw;
+    this.lastPitch = ctx.cam.pitch;
+    this.hudKey = '';
+    this.buildHud();
+    this.bindInput();
+  }
+
+  buildHud() {
+    const hud = document.getElementById('hud');
+    const screen = document.createElement('div');
+    screen.id = 'pb-screen';
+    const root = document.createElement('div');
+    root.id = 'pb';
+    root.hidden = true;
+    root.innerHTML = [
+      '<div id="pb-cross"><i></i><i></i><i></i><i></i><b></b></div>',
+      '<div id="pb-hit"><i></i><i></i><i></i><i></i></div>',
+      '<div id="pb-panel">',
+      '<div class="pb-ammo"><b id="pb-mag"></b><span id="pb-reserve"></span></div>',
+      '<div class="pb-bar"><div id="pb-reload"></div></div>',
+      '<div class="pb-stats"><span>Hits <b id="pb-hits">0</b></span><span>Score <b id="pb-score">0</b></span></div>',
+      '<div class="pb-health"><div id="pb-health"></div></div>',
+      '<div class="pb-keys"><kbd>R</kbd> reload <kbd>P</kbd> leave</div>',
+      '</div>',
+    ].join('');
+    hud.append(screen, root);
+    const $ = (id) => document.getElementById(id);
+    this.el = { root, screen, cross: $('pb-cross'), hit: $('pb-hit'), mag: $('pb-mag'), reserve: $('pb-reserve'), reload: $('pb-reload'), hits: $('pb-hits'), score: $('pb-score'), health: $('pb-health'), button: $('btn-paintball') };
+  }
+
+  bindInput() {
+    const canvas = this.ctx.canvas;
+    addEventListener('keydown', (e) => {
+      if (isTyping(e) || e.repeat || this.ctx.state() !== 'play') return;
+      if (e.code === 'KeyP') this.toggle();
+      else if (e.code === 'KeyR' && this.active) this.reload();
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      if (!this.active || this.ctx.state() !== 'play') return;
+      if (e.button === 0) this.firing = true;
+      if (e.button === 2) this.ads = true;
+    });
+    addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.firing = false;
+      if (e.button === 2) this.ads = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => { if (this.active) e.preventDefault(); });
+    addEventListener('blur', () => { this.firing = this.ads = false; });
+    this.el.button?.addEventListener('click', () => {
+      this.toggle();
+      this.ctx.resume();
+    });
+  }
+
+  toggle(on = !this.active) {
+    if (on === this.active) return;
+    this.active = on;
+    this.el.root.hidden = !on;
+    this.firing = this.ads = false;
+    if (this.el.button) this.el.button.textContent = on ? 'Leave paintball' : 'Paintball mode';
+    if (on) {
+      this.viewmodel.setLook(this.ctx.look());
+      this.lastYaw = this.ctx.cam.yaw;
+      this.lastPitch = this.ctx.cam.pitch;
+      this.ctx.toast('Paintball! Click to fire, right-click to aim, R to reload, P to leave.', 4200);
+    } else {
+      this.viewmodel.root.visible = false;
+      this.camera.fov = this.baseFov;
+      this.camera.updateProjectionMatrix();
+      this.ctx.cam.pitch = Math.max(-0.45, this.ctx.cam.pitch);
+      this.hostiles.length = 0;
+      this.ctx.toast('Paintball mode off', 1400);
+    }
+  }
+
+  reload() {
+    if (this.reloading > 0 || this.mag >= HOPPER || this.reserve <= 0) return;
+    this.reloading = RELOAD;
+  }
+
+  fire() {
+    if (this.reloading > 0) return;
+    if (this.mag <= 0) {
+      if (this.reserve > 0) this.reload();
+      else this.ctx.toast('Out of paint. Leave and re-enter paintball mode to refill.', 1800);
+      this.firing = false;
+      return;
+    }
+    const { camera, cam, player: P } = this.ctx;
+    this.mag--;
+    this.cooldown = RATE;
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const right = new THREE.Vector3().crossVectors(dir, UP).normalize();
+    const up = new THREE.Vector3().crossVectors(right, dir);
+    const spread = (this.ads ? 0.003 : 0.012) + Math.min(0.02, Math.hypot(P.vel.x, P.vel.z) * 0.002) + (P.grounded ? 0 : 0.015);
+    dir.addScaledVector(right, (Math.random() - 0.5) * 2 * spread).addScaledVector(up, (Math.random() - 0.5) * 2 * spread).normalize();
+    const muzzle = this.viewmodel.muzzleWorld(new THREE.Vector3());
+    const vel = camera.position.clone().addScaledVector(dir, 40).sub(muzzle).normalize().multiplyScalar(SPEED);
+    const ball = this.balls.spawn({ id: this.selfId + ':' + ++this.shots, shooter: this.selfId, local: true, pos: muzzle, from: camera.position.clone(), vel, color: pick() });
+    this.net?.send('shot', { from: this.selfId, id: ball.id, o: arr(muzzle), v: arr(vel), c: ball.color });
+    this.kick += 0.03;
+    cam.pitch -= 0.004 + Math.random() * 0.003;
+    cam.yaw += (Math.random() - 0.5) * 0.004;
+    this.viewmodel.fire();
+    this.ctx.sound.pop?.();
+  }
+
+  attachNet(net) {
+    this.net = net;
+    this.selfId = net.selfId;
+    net.on('shot', (d) => {
+      if (!d || d.from === this.selfId) return;
+      this.balls.spawn({ id: d.id, shooter: d.from, pos: vec(d.o), vel: vec(d.v), color: d.c || pick() });
+    });
+    net.on('hit', (d) => {
+      if (!d || d.from === this.selfId) return;
+      this.balls.remove((b) => b.id === d.shot);
+      const dir = vec(d.dir);
+      if (d.target === this.selfId) return this.hurt(d.damage ?? DAMAGE.player, d.color, d.from);
+      const t = this.peerTargets.get(d.target);
+      if (!t) return;
+      const point = vec(d.point);
+      const normal = new THREE.Vector3(point.x - t.position.x, 0, point.z - t.position.z);
+      if (normal.lengthSq() < 1e-6) normal.copy(dir).negate();
+      this.splats.add(point, normal, d.color || pick(), 0.3, { along: dir, bias: 0.12, follow: t });
+      this.impactSound(point, 0.8);
+    });
+    net.on('out', (d) => {
+      if (!d || d.from === this.selfId || d.by !== this.selfId) return;
+      this.score += SCORE.out;
+      this.confirm(true);
+      this.ctx.toast('You tagged ' + (d.name || 'a player') + ' out!', 2200);
+    });
+    return this;
+  }
+
+  syncPeers() {
+    const peers = this.net?.peers;
+    if (!peers) return;
+    for (const [id, peer] of peers) {
+      const s = peer?.state;
+      if (!s?.position || id === this.selfId) continue;
+      let t = this.peerTargets.get(id);
+      if (!t) {
+        t = { id, remote: true, position: new THREE.Vector3(), radius: 0.42, height: 1.85, heading: 0 };
+        this.peerTargets.set(id, t);
+      }
+      t.position.copy(vec(s.position));
+      t.heading = s.heading || 0;
+    }
+    for (const id of this.peerTargets.keys()) if (!peers.has(id)) this.peerTargets.delete(id);
+  }
+
+  gather() {
+    const list = this.candidates;
+    list.length = 0;
+    const p = this.ctx.player.pos;
+    for (const t of this.ctx.crowd?.targets?.() || []) {
+      if (Math.abs(t.position.x - p.x) < 160 && Math.abs(t.position.z - p.z) < 160) list.push(t);
+    }
+    for (const t of this.peerTargets.values()) list.push(t);
+    list.push(this.self);
+  }
+
+  traceBall(ball, a, b) {
+    let best = this.world.trace(a, b);
+    for (const t of this.candidates) {
+      if (t.id === ball.shooter) continue;
+      if (t === this.self ? !ball.npc : t.remote && !ball.local) continue;
+      const h = traceTarget(a, b, t);
+      if (h && (!best || h.t < best.t)) best = h;
+    }
+    return best;
+  }
+
+  impactSound(point, volume) {
+    const cam = this.camera;
+    const d = point.distanceTo(cam.position);
+    if (d > 70) return;
+    const to = point.clone().sub(cam.position).normalize();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+    this.ctx.sound.splat?.(volume * Math.max(0.05, 1 - d / 70), Math.max(-1, Math.min(1, to.dot(right))));
+  }
+
+  impact(ball, hit) {
+    const { point, normal, kind } = hit;
+    this.impactSound(point, kind === 'water' ? 0.5 : 1);
+    if (kind === 'water') return;
+    if (kind !== 'target') {
+      this.splats.add(point, normal, ball.color, 0.6 + Math.random() * 0.5, { along: ball.vel, bias: kind === 'tree' ? 0.5 : 0.04 });
+      return;
+    }
+    const t = hit.target;
+    if (t === this.self) return this.hurt(DAMAGE.npc, ball.color, ball.shooter);
+    this.splats.add(point, normal, ball.color, 0.26 + Math.random() * 0.08, { along: ball.vel, bias: 0.12, follow: t });
+    if (t.remote) {
+      this.net?.send('hit', { from: this.selfId, target: t.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()), color: ball.color, damage: DAMAGE.player });
+      this.hits++;
+      this.score += SCORE.player;
+      this.confirm(false);
+      return;
+    }
+    const reaction = t.hit?.({ point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter });
+    if (!ball.local) return;
+    this.hits++;
+    this.score += SCORE.npc;
+    this.confirm(false);
+    if (reaction === 'fight') this.provoke(t);
+  }
+
+  confirm(out) {
+    const el = this.el.hit;
+    el.classList.remove('on', 'out');
+    void el.offsetWidth;
+    el.classList.add('on');
+    if (out) el.classList.add('out');
+    this.ctx.sound.tick?.();
+  }
+
+  hurt(damage, color, by) {
+    this.screenSplat(color || pick());
+    this.ctx.sound.splat?.(1, 0);
+    if (!this.active || this.invuln > 0) return;
+    this.health -= damage;
+    this.hurtAt = this.time;
+    if (this.health > 0) return;
+    this.health = 100;
+    this.invuln = 2.5;
+    this.mag = HOPPER;
+    this.reserve = HOPPER * PODS;
+    this.reloading = 0;
+    this.hostiles.length = 0;
+    this.ctx.toast('Splat! You are out. Back to the fountain.', 2600);
+    this.ctx.respawn();
+    if (this.net && by && this.net.peers?.has?.(by)) this.net.send('out', { from: this.selfId, by, name: this.ctx.look().name });
+  }
+
+  screenSplat(color) {
+    const el = document.createElement('div');
+    el.className = 'pb-splat';
+    const blobs = [];
+    const x = 20 + Math.random() * 60, y = 20 + Math.random() * 55;
+    for (let i = 0; i < 7; i++) {
+      const bx = x + (Math.random() - 0.5) * (i ? 22 : 0), by = y + (Math.random() - 0.5) * (i ? 22 : 0), r = i ? 2 + Math.random() * 5 : 11 + Math.random() * 6;
+      blobs.push('radial-gradient(circle at ' + bx.toFixed(1) + '% ' + by.toFixed(1) + '%, ' + color + ' ' + (r * 0.8).toFixed(1) + 'vmin, transparent ' + r.toFixed(1) + 'vmin)');
+    }
+    el.style.background = blobs.join(',');
+    this.el.screen.append(el);
+    requestAnimationFrame(() => el.classList.add('fade'));
+    setTimeout(() => el.remove(), 2600);
+  }
+
+  provoke(t) {
+    const h = this.hostiles.find((x) => x.t === t);
+    if (h) { h.until = this.time + 8; return; }
+    if (this.hostiles.length >= 4) return;
+    this.hostiles.push({ t, until: this.time + 8, next: this.time + 0.8 + Math.random() * 0.6 });
+  }
+
+  updateHostiles() {
+    if (!this.active) { this.hostiles.length = 0; return; }
+    const P = this.ctx.player;
+    this.hostiles = this.hostiles.filter((h) => {
+      if (this.time > h.until || h.t.position.y < -1000) return false;
+      if (this.time < h.next) return true;
+      h.next = this.time + 1.1 + Math.random() * 0.9;
+      const from = h.t.position.clone();
+      from.y += (h.t.height || 1.7) * 0.85;
+      const to = P.pos.clone();
+      to.y += 1.2;
+      const flat = Math.hypot(to.x - from.x, to.z - from.z);
+      if (flat > 45 || flat < 1.5 || this.ctx.physics.segmentBlocked(from, to) < 1) return true;
+      to.addScaledVector(P.vel, (flat / THROW) * 0.5);
+      const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz), rise = to.y - from.y;
+      const v = THROW * (0.97 + Math.random() * 0.06);
+      const disc = v ** 4 - GRAVITY * (GRAVITY * d * d + 2 * rise * v * v);
+      if (disc < 0) return true;
+      const ang = Math.atan((v * v - Math.sqrt(disc)) / (GRAVITY * d)) + (Math.random() - 0.5) * 0.05;
+      const yaw = Math.atan2(dx, dz) + (Math.random() - 0.5) * 0.07;
+      const vel = new THREE.Vector3(Math.sin(yaw) * Math.cos(ang) * v, Math.sin(ang) * v, Math.cos(yaw) * Math.cos(ang) * v);
+      this.balls.spawn({ id: h.t.id + ':' + Math.random().toString(36).slice(2, 7), shooter: h.t.id, npc: true, pos: from, vel, color: pick() });
+      return true;
+    });
+  }
+
+  updateHud() {
+    const key = [this.mag, this.reserve, this.hits, this.score, Math.ceil(this.health), Math.round(this.reloading * 20), this.ads].join('|');
+    if (key === this.hudKey) return;
+    this.hudKey = key;
+    const el = this.el;
+    el.mag.textContent = this.mag;
+    el.reserve.textContent = '/ ' + this.reserve;
+    el.hits.textContent = this.hits;
+    el.score.textContent = this.score;
+    el.health.style.width = Math.max(0, this.health) + '%';
+    el.health.classList.toggle('low', this.health < 40);
+    el.reload.style.width = (this.reloading > 0 ? (1 - this.reloading / RELOAD) * 100 : 0) + '%';
+    el.root.classList.toggle('ads', this.ads);
+    el.root.classList.toggle('empty', this.mag === 0);
+  }
+
+  update(dt, light = 1) {
+    this.time += dt;
+    const { camera, cam, player: P } = this.ctx;
+    const state = this.ctx.state();
+    const playing = state === 'play';
+    this.syncPeers();
+    if (this.active) {
+      this.invuln = Math.max(0, this.invuln - dt);
+      if (this.time - this.hurtAt > 4) this.health = Math.min(100, this.health + 25 * dt);
+      if (this.reloading > 0) {
+        this.reloading -= dt;
+        if (this.reloading <= 0) {
+          const n = Math.min(HOPPER - this.mag, this.reserve);
+          this.mag += n;
+          this.reserve -= n;
+          this.reloading = 0;
+        }
+      }
+      const ads = this.ads && playing && this.reloading <= 0;
+      const fov = ads ? ADS_FOV : this.baseFov;
+      if (Math.abs(camera.fov - fov) > 0.01) {
+        camera.fov += (fov - camera.fov) * Math.min(1, 1 - Math.exp(-14 * dt) + 0.02);
+        camera.updateProjectionMatrix();
+      }
+      this.kick *= Math.exp(-12 * dt);
+      camera.rotateX(this.kick);
+      camera.updateMatrixWorld();
+      const dyaw = Math.atan2(Math.sin(cam.yaw - this.lastYaw), Math.cos(cam.yaw - this.lastYaw)), dpitch = cam.pitch - this.lastPitch;
+      this.lastYaw = cam.yaw;
+      this.lastPitch = cam.pitch;
+      const speed = Math.hypot(P.vel.x, P.vel.z);
+      const sprint = speed > 6.5 && P.grounded && !ads;
+      this.viewmodel.root.visible = state !== 'character';
+      const zoom = Math.tan((this.baseFov * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360);
+      this.viewmodel.update(dt, camera, { ads, zoom, speed, grounded: P.grounded, sprint, dyaw, dpitch, reload: this.reloading > 0 ? 1 - this.reloading / RELOAD : 0 });
+      this.cooldown -= dt;
+      if (playing && this.firing && this.cooldown <= 0 && !sprint) this.fire();
+      const spread = Math.round(6 + Math.min(14, speed * 1.4) + this.kick * 160 + (P.grounded ? 0 : 8));
+      if (spread !== this.spread) {
+        this.spread = spread;
+        this.el.cross.style.setProperty('--s', spread + 'px');
+      }
+      this.updateHud();
+    }
+    this.updateHostiles();
+    this.gather();
+    this.balls.step(dt, (ball, a, b) => this.traceBall(ball, a, b), (ball, hit) => this.impact(ball, hit));
+    this.splats.update(0.35 + 0.65 * light);
+  }
+}

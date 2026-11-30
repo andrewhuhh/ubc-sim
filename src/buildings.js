@@ -1,0 +1,737 @@
+import * as THREE from 'three';
+import { paintMaterial } from './paint.js';
+import { obb, at } from './landmarks.js';
+import { pointInRing } from './physics.js';
+import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS } from './buildkit.js';
+import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
+import { buildHouse, flatHouse, gableRoof, hipRoof, facadeWalls } from './houses.js';
+
+const TILE_U = 3.4 * 8;
+const TILE_V = 3.5 * 8;
+const CELL = 100;
+const NEAR = 2;
+const STYLE_COLORS = {
+  standard: ['#d9d5cc', '#cbc6bb', '#e4e1d9', '#cdbfa6', '#b9b2a6', '#c4bdb0', '#9c624f'],
+  house: ['#e9dfcc', '#c9d3d6', '#d9c2a3', '#b9c4b0', '#e2d0c0', '#a7b3bd', '#f0ece3'],
+  modern: ['#eeece6', '#e2dfd8', '#d6d3cb', '#e8e4da'],
+  glass: ['#ffffff', '#f1f4f4', '#e6ecec'],
+  gothic: ['#ffffff', '#f3f1ec', '#e9e6e0'],
+  timber: ['#ffffff', '#f4efe6'],
+};
+const NEAR_COLORS = { gothic: '#b9b5ad', timber: '#b88a57', glass: '#dfe3e4' };
+const ROOF_COLORS = ['#a3a39e', '#959898', '#aca79c', '#888d8c', '#97a185', '#b2aea4'];
+const UNIT_COLORS = ['#c4c4be', '#a9adae', '#d0cdc4', '#8f9496'].map((c) => new THREE.Color(c));
+const SHINGLES = ['#5b4a44', '#4f5459', '#6b5a4c', '#3f4a52', '#7a4f3e', '#56504a'].map((c) => new THREE.Color(c));
+const STYLES = ['standard', 'modern', 'glass', 'gothic', 'timber'];
+const STYLE_RULES = [
+  [/^Chemistry Building$|Vancouver School of Economics|^Iona|St\.? Andrew|Anglican|Theolog/i, 'gothic'],
+  [/Brock Commons/i, 'timber'],
+  [/Koerner Library|Irving K\. Barber|Henry Angus|AMS Nest|Beaty Biodiversity|Earth Sciences|Alumni Centre|Pharmaceutical|Interactive Research|Life Sciences|Michael Smith Lab|Chan Centre|Orchard Commons|Ponderosa|Biomedical|Engineering Student|Life Building/i, 'glass'],
+  [/Buchanan|War Memorial|Brock Hall|Museum of Anthropology|Student Recreation|Hebb|Hennings|Geography|Mathematics|Scarfe|Frederic Wood|Lasserre|Sedgewick|Forest Sciences|MacMillan|Woodward|Wesbrook Building/i, 'modern'],
+];
+const MATERIAL_STYLES = { glass: 'glass', concrete: 'modern', wood: 'timber', timber_framing: 'timber', stone: 'gothic', brick: 'standard', plaster: 'standard' };
+const PITCHED = new Set(['gabled', 'hipped', 'pyramidal', 'half-hipped', 'gambrel', 'mansard', 'saltbox']);
+const RESIDENTIAL = new Set(['apartments', 'dormitory', 'residential', 'hotel', 'house', 'detached', 'terrace', 'semidetached_house']);
+const PLINTH = {
+  standard: ['#8d8a83', 0.6, 0.1],
+  modern: ['#b8b4ab', 0.35, 0.06],
+  glass: ['#3d4448', 0.3, 0.05],
+  gothic: ['#8a867f', 1.1, 0.16],
+  timber: ['#5a5650', 0.5, 0.08],
+};
+const FRAME = { standard: '#ebe7dd', modern: '#cfcbc2', glass: '#3a3f44', gothic: '#d8d3c8', timber: '#3a3633' };
+const DOOR_GLASS = new THREE.Color('#26313a');
+const STEP = new THREE.Color('#bdb9b0');
+
+function styleFor(b, r) {
+  if (b.n) for (const [re, s] of STYLE_RULES) if (re.test(b.n)) return s;
+  if (b.mt && MATERIAL_STYLES[b.mt]) return MATERIAL_STYLES[b.mt];
+  const kind = b.k || 'yes';
+  if (['house', 'detached', 'terrace', 'semidetached_house'].includes(kind) || (kind === 'residential' && b.H < 12)) return 'house';
+  if (b.H < 5 || ['shed', 'garage', 'hut', 'greenhouse', 'roof', 'service'].includes(kind)) return 'standard';
+  const x = r();
+  if (['apartments', 'dormitory', 'residential'].includes(kind)) return x < 0.3 ? 'modern' : 'standard';
+  return x < 0.28 ? 'glass' : x < 0.55 ? 'modern' : 'standard';
+}
+
+function osmColor(v) {
+  if (!v) return null;
+  const c = new THREE.Color();
+  try { c.setStyle(v.replace(/_/g, '')); } catch { return null; }
+  return c;
+}
+
+function facadeTextures(style, aniso) {
+  const S = 512, N = 8, c = S / N;
+  const make = () => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    return [cv, cv.getContext('2d')];
+  };
+  const [baseCv, base] = make();
+  const [litCv, lit] = make();
+  const r = rng(style.length * 977 + 3);
+  const warm = () => ['#ffd58c', '#ffe2a8', '#fff1d0', '#ffc878', '#d6e6ff'][Math.floor(r() * 5)];
+  const light = (x, y, w, h, p = 0.4) => {
+    if (r() >= p) return;
+    lit.fillStyle = warm();
+    lit.globalAlpha = 0.6 + r() * 0.4;
+    lit.fillRect(x, y, w, h);
+    lit.globalAlpha = 1;
+  };
+  const glassFill = (x, y, w, h, top, bottom) => {
+    const g = base.createLinearGradient(x, y, x + w * 0.4, y + h);
+    g.addColorStop(0, top);
+    g.addColorStop(1, bottom);
+    base.fillStyle = g;
+    base.fillRect(x, y, w, h);
+  };
+  base.fillStyle = '#ffffff';
+  base.fillRect(0, 0, S, S);
+  lit.fillStyle = '#000000';
+  lit.fillRect(0, 0, S, S);
+
+  if (style === 'standard' || style === 'house') {
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const x = i * c + 8, y = j * c + 12, w = c - 16, h = c - 26;
+      base.fillStyle = '#eeeeee';
+      base.fillRect(x - 2, y - 2, w + 4, h + 4);
+      glassFill(x, y, w, h, '#6d8294', '#43535f');
+      base.fillStyle = 'rgba(255,255,255,0.18)';
+      base.fillRect(x + w / 2 - 1, y, 2, h);
+      light(x, y, w, h, 0.42);
+    }
+  } else if (style === 'modern') {
+    for (let j = 0; j < N; j++) {
+      const y = j * c + 18, h = 26;
+      glassFill(0, y, S, h, '#687e91', '#3d4c59');
+      for (let k = 0; k < N * 2; k++) {
+        base.fillStyle = '#e4e4e2';
+        base.fillRect(k * (c / 2), y, 3, h);
+        light(k * (c / 2) + 3, y, c / 2 - 3, h, 0.38);
+      }
+      base.fillStyle = 'rgba(0,0,0,0.08)';
+      base.fillRect(0, y + h, S, 3);
+    }
+  } else if (style === 'glass') {
+    for (let i = 0; i < N * 2; i++) for (let j = 0; j < N; j++) {
+      const x = i * (c / 2), y = j * c, w = c / 2, h = c;
+      const t = r() * 0.08;
+      glassFill(x, y, w, h, 'rgb(' + Math.round(104 + t * 200) + ',146,156)', '#34566a');
+      light(x + 2, y + 8, w - 4, h - 10, 0.36);
+    }
+    base.fillStyle = 'rgba(255,255,255,0.12)';
+    for (let k = 0; k < 9; k++) {
+      const x0 = r() * S;
+      base.beginPath();
+      base.moveTo(x0, 0);
+      base.lineTo(x0 + 26, 0);
+      base.lineTo(x0 - 90, S);
+      base.lineTo(x0 - 116, S);
+      base.fill();
+    }
+    base.fillStyle = '#d7dcdf';
+    for (let i = 0; i <= N * 2; i++) base.fillRect(i * (c / 2) - 1.5, 0, 3, S);
+    for (let j = 0; j < N; j++) {
+      base.fillStyle = '#2d3a44';
+      base.fillRect(0, j * c, S, 7);
+      base.fillStyle = '#d7dcdf';
+      base.fillRect(0, j * c + 7, S, 2);
+    }
+  } else if (style === 'gothic') {
+    base.fillStyle = '#a9a69f';
+    base.fillRect(0, 0, S, S);
+    for (let y = 0, row = 0; y < S; y += 8, row++) {
+      for (let x = (row % 2) * 9 - 9; x < S; x += 18) {
+        const v = 166 + Math.floor(r() * 40);
+        base.fillStyle = 'rgb(' + v + ',' + (v - 1) + ',' + (v - 5) + ')';
+        base.fillRect(x + 1, y + 1, 16, 6);
+      }
+    }
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const cx = i * c + c / 2, top = j * c + 10, bottom = j * c + 52, w = 16;
+      base.fillStyle = '#b9b2a4';
+      base.fillRect(cx - w / 2 - 3, bottom, w + 6, 3);
+      base.beginPath();
+      base.moveTo(cx - w / 2, bottom);
+      base.lineTo(cx - w / 2, top + 10);
+      base.quadraticCurveTo(cx - w / 2, top, cx, top - 3);
+      base.quadraticCurveTo(cx + w / 2, top, cx + w / 2, top + 10);
+      base.lineTo(cx + w / 2, bottom);
+      base.closePath();
+      base.fillStyle = '#2f363e';
+      base.fill();
+      base.fillStyle = '#cfc8ba';
+      base.fillRect(cx - 1, top + 4, 2, bottom - top - 4);
+      base.fillRect(cx - w / 2, top + 22, w, 2);
+      if (r() < 0.38) {
+        lit.fillStyle = warm();
+        lit.globalAlpha = 0.6 + r() * 0.4;
+        lit.fillRect(cx - w / 2, top + 4, w, bottom - top - 4);
+        lit.globalAlpha = 1;
+      }
+    }
+  } else if (style === 'timber') {
+    base.fillStyle = '#c99c64';
+    base.fillRect(0, 0, S, S);
+    for (let k = 0; k < 260; k++) {
+      base.fillStyle = r() < 0.5 ? 'rgba(120,80,40,0.18)' : 'rgba(255,230,190,0.16)';
+      base.fillRect(r() * S, 0, 1 + r() * 2, S);
+    }
+    for (let j = 0; j <= N; j++) {
+      base.fillStyle = 'rgba(80,55,30,0.35)';
+      base.fillRect(0, j * c, S, 2);
+    }
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const x = i * c + c / 2 - 10, y = j * c + 5;
+      base.fillStyle = '#1f2429';
+      base.fillRect(x, y, 20, c - 9);
+      base.fillStyle = '#3a4048';
+      base.fillRect(x + 9, y, 2, c - 9);
+      light(x, y, 20, c - 9, 0.4);
+    }
+  }
+  const tex = (cv) => {
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = aniso;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: tex(baseCv), lit: tex(litCv) };
+}
+
+function farPrism(W, R, { outer, holes, m, H, style, wall, roof, plain, crenel, seed }) {
+  const r = rng(seed);
+  const B = W[style === 'house' ? 'standard' : style];
+  const rings = [toRing(outer, true), ...holes.map((h) => toRing(h, false))];
+  const vOff = Math.floor(r() * 8) * 3.5;
+  const quad = (p, q, y0, y1, n, u0, u1, v0, v1) => {
+    B.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], n, wall, [u0, v0, ...B.ex], [u1, v0, ...B.ex], [u1, v1, ...B.ex], [u0, v1, ...B.ex]);
+  };
+  rings.forEach((pts, ri) => {
+    let dist = r() * TILE_U;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      const dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
+      if (len < 0.01) continue;
+      const n = [dz / len, 0, -dx / len];
+      if (plain) quad(p, q, m, H, n, 0.002, 0.002, 0.002, 0.002);
+      else quad(p, q, m, H, n, dist / TILE_U, (dist + len) / TILE_U, (m + vOff) / TILE_V, (H + vOff) / TILE_V);
+      dist += len;
+      if (!crenel || ri > 0) continue;
+      quad(p, q, H, H + 0.9, n, 0.002, 0.002, 0.002, 0.002);
+      const count = Math.max(1, Math.floor(len / 1.6));
+      const step = len / count;
+      for (let k = 0; k < count; k++) {
+        const t0 = (k * step + step * 0.25) / len, t1 = (k * step + step * 0.75) / len;
+        quad([p[0] + dx * t0, p[1] + dz * t0], [p[0] + dx * t1, p[1] + dz * t1], H + 0.9, H + 1.7, n, 0.002, 0.002, 0.002, 0.002);
+      }
+    }
+  });
+  fillRing(R, rings[0], rings.slice(1), H, roof);
+  if (m > 0.3) fillRing(R, rings[0], rings.slice(1), m, roof, DOWN);
+}
+
+function farPitched(R, b, r) {
+  const o = obb(b.p);
+  const area = Math.abs(signedArea(toRing(b.p)));
+  if ((b.h && b.h.length) || area < 25 || area / (o.L * o.W) < 0.8) return null;
+  const L = o.L + 0.8, Wd = o.W + 0.8, h = Math.min(o.W * 0.38, 4), y0 = b.H - 0.15, y1 = b.H + h;
+  const inset = Math.min(L / 2 - 0.3, r() < 0.5 ? Wd * 0.45 : 0.01);
+  const P = (s, t, y) => { const [x, z] = at(o, s, t); return [x, y, z]; };
+  const A = P(-L / 2, -Wd / 2, y0), Bc = P(L / 2, -Wd / 2, y0), C = P(L / 2, Wd / 2, y0), D = P(-L / 2, Wd / 2, y0);
+  const R1 = P(-L / 2 + inset, 0, y1), R2 = P(L / 2 - inset, 0, y1);
+  const col = SHINGLES[Math.floor(r() * SHINGLES.length)];
+  const face = (a, b2, c) => {
+    const ux = b2[0] - a[0], uy = b2[1] - a[1], uz = b2[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const len = Math.hypot(...n) || 1;
+    n = n.map((v) => v / len);
+    if (n[1] < 0) n = n.map((v) => -v);
+    R.tri(a, b2, c, n, col);
+  };
+  face(A, Bc, R2); face(A, R2, R1);
+  face(C, D, R1); face(C, R1, R2);
+  face(D, A, R1);
+  face(Bc, C, R2);
+  return { col, hip: inset > 0.1 };
+}
+
+function roofUnits(acc, ring, holes, H, r, count, colors, skipInside) {
+  let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+  for (const [x, z] of ring) {
+    minx = Math.min(minx, x); maxx = Math.max(maxx, x);
+    minz = Math.min(minz, z); maxz = Math.max(maxz, z);
+  }
+  const flat = ring.flat();
+  const hs = holes.map((h) => h.flat());
+  const placed = [];
+  for (let n = 0, tries = 0; n < count && tries < 30; tries++) {
+    const w = 2 + r() * 4, d = 1.6 + r() * 3, h = 1 + r() * 1.8, a = r() * Math.PI;
+    const cx = minx + r() * (maxx - minx), cz = minz + r() * (maxz - minz);
+    const c = Math.cos(a), s = Math.sin(a);
+    const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([x, z]) => [cx + x * c - z * s, cz + x * s + z * c]);
+    if (!pts.every(([x, z]) => pointInRing(flat, x, z)) || hs.some((hole) => pts.some(([x, z]) => pointInRing(hole, x, z)))) continue;
+    if (skipInside && pts.some(([x, z]) => skipInside(x, z))) continue;
+    const col = UNIT_COLORS[Math.floor(r() * UNIT_COLORS.length)];
+    placed.push({ cx, cz, w, d, h, a, col });
+    if (colors) {
+      box(acc, cx, cz, c, s, H, H + h, w / 2, d / 2, col, colors(col));
+      box(acc, cx, cz, c, s, H + h, H + h + 0.08, w / 2 - 0.3, d / 2 - 0.3, colors(col).clone().multiplyScalar(0.6));
+    } else {
+      const y0 = H, y1 = H + h;
+      for (let i = 0; i < 4; i++) {
+        const p = pts[i], q = pts[(i + 1) % 4], dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
+        acc.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], [dz / len, 0, -dx / len], col);
+      }
+      acc.quad([pts[0][0], y1, pts[0][1]], [pts[1][0], y1, pts[1][1]], [pts[2][0], y1, pts[2][1]], [pts[3][0], y1, pts[3][1]], UP, col);
+    }
+    n++;
+  }
+  return placed;
+}
+
+function makeContext(data) {
+  const G = 50;
+  const roads = new Map();
+  const put = (map, ix, iz, v) => {
+    const k = ix + ',' + iz;
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(v);
+  };
+  for (const rd of data.roads) {
+    for (let i = 0; i + 3 < rd.p.length; i += 2) {
+      const seg = [rd.p[i], rd.p[i + 1], rd.p[i + 2], rd.p[i + 3]];
+      put(roads, Math.floor((seg[0] + seg[2]) / 2 / G), Math.floor((seg[1] + seg[3]) / 2 / G), seg);
+    }
+  }
+  const blds = new Map();
+  for (const b of data.buildings) {
+    if ((b.m || 0) > 2) continue;
+    let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+    for (let i = 0; i < b.p.length; i += 2) {
+      minx = Math.min(minx, b.p[i]); maxx = Math.max(maxx, b.p[i]);
+      minz = Math.min(minz, b.p[i + 1]); maxz = Math.max(maxz, b.p[i + 1]);
+    }
+    const e = { b, minx, minz, maxx, maxz };
+    for (let ix = Math.floor(minx / G); ix <= Math.floor(maxx / G); ix++) for (let iz = Math.floor(minz / G); iz <= Math.floor(maxz / G); iz++) put(blds, ix, iz, e);
+  }
+  return {
+    roadDist(x, z) {
+      let best = 80;
+      const ix = Math.floor(x / G), iz = Math.floor(z / G);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        for (const [ax, az, bx, bz] of roads.get(ix + i + ',' + (iz + j)) || []) {
+          const dx = bx - ax, dz = bz - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+        }
+      }
+      return best;
+    },
+    inside(x, z) {
+      for (const e of blds.get(Math.floor(x / G) + ',' + Math.floor(z / G)) || []) {
+        if (x < e.minx || x > e.maxx || z < e.minz || z > e.maxz) continue;
+        if (pointInRing(e.b.p, x, z)) return true;
+      }
+      return false;
+    },
+  };
+}
+
+function parapet(out, W, ring, y0, ph, F, inside, capCol, capOut) {
+  facadeWalls(W, ring, y0, y0 + ph, { ...F, plain: true });
+  const inner = offsetRing(ring, -0.28);
+  innerWall(out.trim, inner, y0, y0 + ph, inside);
+  band(out.trim, inner, offsetRing(ring, capOut), y0 + ph, y0 + ph + 0.1, capCol, capCol, true);
+}
+
+function edgeFrame(p, q) {
+  const dx = q[0] - p[0], dz = q[1] - p[1], len = Math.hypot(dx, dz);
+  return { len, ux: dx / len, uz: dz / len, nx: dz / len, nz: -dx / len };
+}
+
+function entrance(T, p, e, u, style, plinthOut, wall) {
+  const gothic = style === 'gothic';
+  const dw = gothic ? 2.0 : 2.4, dh = gothic ? 3.0 : 2.7;
+  const frame = style === 'modern' ? wall.clone().multiplyScalar(0.92) : gothic ? wall.clone().multiplyScalar(1.12) : new THREE.Color(FRAME[style]);
+  const X = (s, d) => [p[0] + e.ux * (u + s) + e.nx * d, p[1] + e.uz * (u + s) + e.nz * d];
+  const fd = plinthOut + 0.26;
+  for (const sg of [-1, 1]) {
+    const [x, z] = X(sg * (dw / 2 + 0.15), fd / 2);
+    box(T, x, z, e.ux, e.uz, 0, dh + 0.32, 0.15, fd / 2, frame);
+  }
+  let [x, z] = X(0, fd / 2);
+  box(T, x, z, e.ux, e.uz, dh, dh + 0.32, dw / 2 + 0.3, fd / 2, frame);
+  [x, z] = X(0, plinthOut + 0.05);
+  box(T, x, z, e.ux, e.uz, 0, dh, dw / 2, 0.04, DOOR_GLASS);
+  [x, z] = X(0, plinthOut + 0.09);
+  box(T, x, z, e.ux, e.uz, 0, dh, 0.035, 0.03, frame);
+  box(T, x, z, e.ux, e.uz, dh - 0.55, dh - 0.48, dw / 2, 0.03, frame);
+  [x, z] = X(0, fd + 0.45);
+  box(T, x, z, e.ux, e.uz, 0, 0.22, dw / 2 + 0.5, 0.45, STEP);
+  if (gothic) {
+    const y0 = dh + 0.32, w = dw / 2 + 0.3, rise = w * 0.9;
+    const A = X(-w, fd), B = X(w, fd), C = X(0, fd), A0 = X(-w, 0), B0 = X(w, 0), C0 = X(0, 0);
+    T.tri([A[0], y0, A[1]], [B[0], y0, B[1]], [C[0], y0 + rise, C[1]], [e.nx, 0, e.nz], frame);
+    const left = [[A[0], y0, A[1]], [C[0], y0 + rise, C[1]], [C0[0], y0 + rise, C0[1]], [A0[0], y0, A0[1]]];
+    const right = [[C[0], y0 + rise, C[1]], [B[0], y0, B[1]], [B0[0], y0, B0[1]], [C0[0], y0 + rise, C0[1]]];
+    for (const q of [left, right]) {
+      const ax = q[1][0] - q[0][0], ay = q[1][1] - q[0][1], az = q[1][2] - q[0][2];
+      const bx = q[3][0] - q[0][0], by = q[3][1] - q[0][1], bz = q[3][2] - q[0][2];
+      let n = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+      const l = Math.hypot(...n) || 1;
+      n = n.map((v) => v / l);
+      if (n[1] < 0) n = n.map((v) => -v);
+      T.quad(q[0], q[1], q[2], q[3], n, frame.clone().multiplyScalar(0.9));
+    }
+  } else {
+    [x, z] = X(0, 0.85);
+    box(T, x, z, e.ux, e.uz, dh + 0.5, dh + 0.7, dw / 2 + 0.9, 0.85, frame, new THREE.Color('#8e8f8c'));
+  }
+}
+
+function pickEntrances(ring, ctx, perimeter) {
+  const want = 1 + (perimeter > 150 ? 1 : 0) + (perimeter > 320 ? 1 : 0);
+  const cands = [];
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], q = ring[(i + 1) % ring.length];
+    const e = edgeFrame(p, q);
+    if (e.len < 4.5) continue;
+    const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2;
+    const px = mx + e.nx * 3, pz = mz + e.nz * 3;
+    if (ctx.inside(px, pz)) continue;
+    cands.push({ i, mx, mz, score: Math.min(e.len, 25) / 25 * 0.6 - ctx.roadDist(px, pz) / 35 });
+  }
+  cands.sort((a, b) => b.score - a.score);
+  const out = [];
+  for (const c of cands) {
+    if (out.length >= want) break;
+    if (out.some((o) => Math.hypot(o.mx - c.mx, o.mz - c.mz) < 30)) continue;
+    out.push(c);
+  }
+  return out;
+}
+
+function buttress(T, p, e, u, H, col) {
+  const X = (d) => [p[0] + e.ux * u + e.nx * d, p[1] + e.uz * u + e.nz * d];
+  const y1 = H * 0.55, y2 = Math.max(y1 + 1, H - 0.4);
+  let [x, z] = X(0.3);
+  box(T, x, z, e.ux, e.uz, 0, y1, 0.36, 0.3, col);
+  [x, z] = X(0.18);
+  box(T, x, z, e.ux, e.uz, y1, y2, 0.3, 0.18, col);
+  const cap = col.clone().multiplyScalar(1.1);
+  for (const [d0, d1, y, hl] of [[0.6, 0.36, y1, 0.36], [0.36, 0, y2, 0.3]]) {
+    const a = X(d0), b = X(d1);
+    const L = [a[0] - e.ux * hl, a[1] - e.uz * hl], R = [a[0] + e.ux * hl, a[1] + e.uz * hl];
+    const Lb = [b[0] - e.ux * hl, b[1] - e.uz * hl], Rb = [b[0] + e.ux * hl, b[1] + e.uz * hl];
+    const rise = (d0 - d1) * 1.2;
+    const n = [e.nx * 0.77, 0.64, e.nz * 0.77];
+    T.quad([L[0], y, L[1]], [R[0], y, R[1]], [Rb[0], y + rise, Rb[1]], [Lb[0], y + rise, Lb[1]], n, cap);
+    T.tri([L[0], y, L[1]], [Lb[0], y, Lb[1]], [Lb[0], y + rise, Lb[1]], [-e.ux, 0, -e.uz], col);
+    T.tri([R[0], y, R[1]], [Rb[0], y, Rb[1]], [Rb[0], y + rise, Rb[1]], [e.ux, 0, e.uz], col);
+  }
+}
+
+function canopy(rec, out) {
+  const { b, wall, roof } = rec;
+  const ring = toRing(b.p, true);
+  const th = Math.min(0.5, b.H - (b.m || 0));
+  const y0 = b.H - th;
+  band(out.trim, ring, ring, y0, b.H, wall, roof);
+  fillRing(out.trim, ring, [], b.H, roof);
+  fillRing(out.trim, ring, [], y0, wall.clone().multiplyScalar(0.8), DOWN);
+  if (y0 > 2) {
+    const step = Math.max(1, Math.ceil(ring.length / 12));
+    for (let i = 0; i < ring.length; i += step) {
+      const [x, z] = offsetRing(ring, -0.35)[i];
+      box(out.trim, x, z, 1, 0, 0, y0, 0.14, 0.14, new THREE.Color('#7d8084'));
+    }
+  }
+}
+
+function campus(rec, out, ctx) {
+  const { b, style, kind, wall } = rec;
+  const r = rng(rec.seed * 13 + 5);
+  const m = b.m || 0, H = b.H;
+  if (kind === 'roof' || H - m < 1.2) return canopy(rec, out);
+  const outer = toRing(b.p, true), holes = (b.h || []).map((h) => toRing(h, false));
+  if (outer.length < 3) return;
+  const W = out.wall(style);
+  const T = out.trim;
+  const area = signedArea(outer) + holes.reduce((s, h) => s + signedArea(h), 0);
+  const perimeter = outer.reduce((s, p, i) => s + Math.hypot(outer[(i + 1) % outer.length][0] - p[0], outer[(i + 1) % outer.length][1] - p[1]), 0);
+  const res = RESIDENTIAL.has(kind);
+  const typ = res ? 3.0 : 3.9;
+  const floors = Math.max(1, Math.round(b.l || (H - m) / typ));
+  let gh, fh;
+  if (m < 0.5 && floors > 1) {
+    const avg = H / floors;
+    gh = res ? avg : Math.min(5.2, Math.max(avg, Math.min(avg * 1.25, H - (floors - 1) * 2.8)));
+    fh = (H - gh) / (floors - 1);
+  } else if (m < 0.5) {
+    gh = fh = H;
+  } else {
+    gh = m;
+    fh = (H - m) / floors;
+  }
+  const plain = H - m < 2.4 || H < 3;
+  const brick = style === 'standard' && (/9c624f|cdbfa6/.test(wall.getHexString()) || b.mt === 'brick');
+  const store = !res && m < 0.5 && floors > 1 && gh >= 3.4 && style !== 'gothic' && r() < 0.75;
+  const alt = style === 'standard' ? brick : style === 'modern' ? r() < 0.35 : false;
+  const bay = { standard: 2.7, modern: 3.0, glass: 3.0, gothic: 3.4, timber: 2.6 }[style] + r() * 0.6;
+  const F = { bay, fh, gh, top: H - 0.15, seed: (rec.seed % 1000) * 0.137, flag: (store ? FLAG.storefront : 0) + (alt ? FLAG.alt : 0), color: rec.near, plain };
+  const [pcol, ph, pout] = PLINTH[style];
+  const plinth = new THREE.Color(pcol);
+  const inside = rec.near.clone().multiplyScalar(0.78);
+  const roofCol = rec.roof;
+
+  let top = outer, podTop = 0;
+  if (H >= 30 && floors >= 8 && !holes.length && m < 0.5 && area > 300) {
+    const ins = insetRing(outer, 1.6);
+    if (ins) { top = ins; podTop = gh + fh; }
+  }
+  if (podTop) {
+    facadeWalls(W, outer, m, podTop, F);
+    facadeWalls(W, top, podTop, H, F);
+    fillRing(T, outer, [top.slice().reverse()], podTop, roofCol);
+    parapet(out, W, outer, podTop, 1.0, F, inside, new THREE.Color(FRAME[style]), 0.05);
+  } else {
+    for (const ring of [outer, ...holes]) facadeWalls(W, ring, m, H, F);
+  }
+  if (m < 0.5) for (const ring of [outer, ...holes]) band(T, ring, offsetRing(ring, pout), 0, ph, plinth, plinth.clone().multiplyScalar(1.08));
+  else fillRing(T, outer, holes, m, inside, DOWN);
+
+  const doors = [];
+  if (m < 0.5 && !plain && H >= 3.2) {
+    for (const c of pickEntrances(outer, ctx, perimeter)) {
+      const p = outer[c.i], e = edgeFrame(p, outer[(c.i + 1) % outer.length]);
+      const n = Math.floor(e.len / bay);
+      const u = n > 0 ? (Math.floor(n / 2) + 0.5) * (e.len / n) : e.len / 2;
+      entrance(T, p, e, u, style, pout, rec.near);
+      doors.push({ i: c.i, u });
+    }
+  }
+  const nearDoor = (i, u, gap) => doors.some((d) => d.i === i && Math.abs(d.u - u) < gap);
+
+  if (style === 'gothic' && !plain && !podTop) {
+    const col = rec.near.clone().multiplyScalar(0.97);
+    outer.forEach((p, i) => {
+      const e = edgeFrame(p, outer[(i + 1) % outer.length]);
+      if (e.len < 6) return;
+      const n = Math.max(1, Math.floor(e.len / bay)), step = e.len / n;
+      for (let k = 1; k < n; k++) if (k % 2 === 0 || n <= 3) if (!nearDoor(i, k * step, 2.2)) buttress(T, p, e, k * step, H, col);
+    });
+  }
+  if (style === 'glass' && !plain && r() < 0.65) {
+    const fin = new THREE.Color(r() < 0.5 ? '#c9ced1' : '#4a5258');
+    const y0 = store ? gh : Math.max(m, ph);
+    outer.forEach((p, i) => {
+      const e = edgeFrame(p, outer[(i + 1) % outer.length]);
+      const n = Math.floor(e.len / bay);
+      if (n < 2) return;
+      for (let k = 1; k < n; k++) {
+        if (nearDoor(i, k * (e.len / n), 2)) continue;
+        const u = k * (e.len / n);
+        box(T, p[0] + e.ux * u + e.nx * 0.22, p[1] + e.uz * u + e.nz * 0.22, e.ux, e.uz, y0, H, 0.05, 0.22, fin);
+      }
+    });
+  }
+  if (style === 'modern' && !alt && !plain && floors > 1 && floors <= 10) {
+    const slabCol = rec.near.clone().multiplyScalar(1.03);
+    for (let f = 1; f < floors; f++) {
+      const y = gh + (f - 1) * fh;
+      if (y < podTop + 0.5 && podTop) continue;
+      const ring = podTop && y > podTop ? top : outer;
+      band(T, ring, offsetRing(ring, 0.22), y - 0.16, y + 0.06, slabCol, slabCol, true);
+    }
+  }
+
+  if (rec.pitched) {
+    const o = obb(b.p);
+    const P = (s, t, y) => { const [x, z] = at(o, s, t); return [x, y, z]; };
+    const hy = o.W / 2, k = Math.min(o.W * 0.38, 4) / hy;
+    if (rec.pitched.hip || b.rs === 'hipped' || b.rs === 'pyramidal') hipRoof(out, P, -o.L / 2, o.L / 2, 0, hy, H, k, 0.4, true, rec.shingle, rec.near.clone().multiplyScalar(0.9));
+    else gableRoof(out, P, -o.L / 2, o.L / 2, 0, hy, H, k, 0.4, 0.3, true, rec.shingle, rec.near.clone().multiplyScalar(0.9), (a, b2, c) => {
+      const n = normalOf(a, b2, c);
+      T.tri(a, b2, c, n, rec.near);
+      T.tri(a, b2, c, n.map((v) => -v), rec.near);
+    });
+    return;
+  }
+
+  const topHoles = podTop ? [] : holes;
+  fillRing(T, top, topHoles, H, roofCol);
+  if (plain && H < 3) return;
+  const light = new THREE.Color(FRAME[style]);
+  if (style === 'gothic') {
+    const stone = rec.near.clone().multiplyScalar(1.1);
+    for (const ring of [top, ...topHoles]) {
+      band(T, ring, offsetRing(ring, 0.14), H - 0.95, H - 0.72, stone, stone, true);
+      parapet(out, W, ring, H, 0.9, F, inside, stone, 0.08);
+    }
+    top.forEach((p, i) => {
+      const e = edgeFrame(p, top[(i + 1) % top.length]);
+      if (e.len < 1) return;
+      const count = Math.max(1, Math.floor(e.len / 1.6)), step = e.len / count;
+      for (let k = 0; k < count; k++) {
+        const u = k * step + step / 2;
+        box(T, p[0] + e.ux * u - e.nx * 0.1, p[1] + e.uz * u - e.nz * 0.1, e.ux, e.uz, H + 1.0, H + 1.7, step * 0.25, 0.18, rec.near, stone);
+      }
+    });
+  } else if (style === 'standard') {
+    for (const ring of [top, ...topHoles]) {
+      band(T, ring, offsetRing(ring, 0.28), H - 0.5, H, light, light, true);
+      parapet(out, W, ring, H, 0.7, F, inside, light, 0.1);
+    }
+  } else {
+    const cap = style === 'modern' ? rec.near.clone().multiplyScalar(1.04) : new THREE.Color(style === 'glass' ? '#5d666c' : '#3f3b37');
+    for (const ring of [top, ...topHoles]) parapet(out, W, ring, H, style === 'modern' ? 0.55 : 0.6, F, inside, cap, 0.05);
+  }
+  if (H > 6 && area > 120) {
+    const o = obb(b.p);
+    if (floors >= 4 && area > 400) {
+      const [x, z] = at(o, (r() - 0.5) * o.L * 0.3, (r() - 0.5) * o.W * 0.3);
+      if (pointInRing(top.flat(), x, z)) box(T, x, z, Math.cos(o.a), Math.sin(o.a), H, H + 3.2, 2.4, 1.7, rec.near.clone().multiplyScalar(0.9), roofCol.clone().multiplyScalar(0.85));
+    }
+    roofUnits(T, offsetRing(top, -1.2), topHoles, H, r, Math.min(8, Math.floor(area / 350)), (c) => c.clone().multiplyScalar(0.8));
+    for (let i = 0, n = Math.min(6, Math.floor(area / 250)); i < n; i++) {
+      const [x, z] = at(o, (r() - 0.5) * o.L * 0.8, (r() - 0.5) * o.W * 0.8);
+      if (pointInRing(top.flat(), x, z)) box(T, x, z, 1, 0, H, H + 0.6 + r() * 0.8, 0.14, 0.14, new THREE.Color('#6d7174'));
+    }
+  }
+}
+
+export function addBuildings({ data, group, renderer, special }) {
+  const aniso = renderer.capabilities.getMaxAnisotropy();
+  const FW = { position: 3, normal: 3, color: 3, uv: 2, aCell: 2 };
+  const FR = { position: 3, normal: 3, color: 3, aCell: 2 };
+  const Wf = Object.fromEntries(STYLES.map((s) => [s, new Acc(FW)]));
+  const Rf = new Acc(FR);
+  const cells = new Map();
+  for (const b of data.buildings) {
+    const r = rng(b.id * 7919 + 13);
+    const kind = b.k || 'yes';
+    const style = special.style(b) || styleFor(b, r);
+    const palette = STYLE_COLORS[style];
+    const wall = new THREE.Color(kind === 'greenhouse' ? '#d4e6e2' : palette[Math.floor(r() * palette.length)]);
+    const roof = new THREE.Color(style === 'gothic' ? '#6f6a63' : ROOF_COLORS[Math.floor(r() * ROOF_COLORS.length)]);
+    const m = b.m || 0;
+    if (special.skip(b)) continue;
+    const ownWall = osmColor(b.c), ownRoof = osmColor(b.rc);
+    if (ownWall) wall.copy(ownWall);
+    if (ownRoof) roof.copy(ownRoof);
+    let cx = 0, cz = 0;
+    for (let i = 0; i < b.p.length; i += 2) { cx += b.p[i]; cz += b.p[i + 1]; }
+    cx /= b.p.length / 2;
+    cz /= b.p.length / 2;
+    const ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
+    for (const s of STYLES) Wf[s].ex = [ix, iz];
+    Rf.ex = [ix, iz];
+    farPrism(Wf, Rf, {
+      outer: b.p, holes: b.h || [], m, H: b.H, style, wall, roof, seed: b.id * 31 + 7,
+      plain: m > 0.5 || kind === 'roof' || kind === 'bridge' || b.H < 3,
+      crenel: style === 'gothic',
+    });
+    const area = Math.abs(signedArea(toRing(b.p)));
+    const small = b.H <= 8 && area < 450 && !b.st && m < 0.5;
+    const pitched = (style === 'house' || (small && style === 'standard') || (PITCHED.has(b.rs) && m < 0.5 && !b.st)) ? farPitched(Rf, b, r) : null;
+    if (!pitched && b.H > 6 && !b.st && (style === 'standard' || style === 'modern' || style === 'glass')) roofUnits(Rf, toRing(b.p), (b.h || []).map((h) => toRing(h, false)), b.H, r, Math.min(6, Math.floor(area / 500)));
+    const near = ownWall || (NEAR_COLORS[style] ? new THREE.Color(NEAR_COLORS[style]).multiply(wall) : wall);
+    const rec = { b, style, kind, wall, near, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7 };
+    const key = ix + ',' + iz;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(rec);
+  }
+
+  const cut = { value: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) };
+  const depth = withCut(new THREE.MeshDepthMaterial(), cut, 'far-building-depth');
+  const farMats = STYLES.map((s) => {
+    const { map, lit } = facadeTextures(s, aniso);
+    const mat = withCut(paintMaterial(new THREE.MeshStandardMaterial({
+      vertexColors: true, map, emissiveMap: lit, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
+      roughness: s === 'glass' ? 0.35 : 0.82, metalness: s === 'glass' ? 0.25 : 0,
+    })), cut, 'paint-far-building');
+    const mesh = new THREE.Mesh(geometryFrom(FW, [Wf[s].arrays()]), mat);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.customDepthMaterial = depth;
+    group.add(mesh);
+    return mat;
+  });
+  const farRoofs = new THREE.Mesh(geometryFrom(FR, [Rf.arrays()]), withCut(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })), cut, 'paint-far-building'));
+  farRoofs.castShadow = farRoofs.receiveShadow = true;
+  farRoofs.customDepthMaterial = depth;
+  group.add(farRoofs);
+
+  const ctx = makeContext(data);
+  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()]];
+  const near = kinds.map(([key, spec, mat]) => {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.visible = false;
+    group.add(mesh);
+    return { key, spec, mesh };
+  });
+
+  const buildCell = (recs) => {
+    const walls = {};
+    const out = {
+      trim: new Acc(TRIM_ATTRS),
+      shingle: new Acc(SHINGLE_ATTRS),
+      wall: (s) => (walls[s] ||= new Acc(WALL_ATTRS)),
+    };
+    for (const rec of recs) {
+      const r = rng(rec.seed * 7 + 3);
+      if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
+        if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
+      } else campus(rec, out, ctx);
+    }
+    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays() };
+    for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
+    return res;
+  };
+
+  const cache = new Map();
+  let shown = null, pending = null;
+  const swap = (p) => {
+    for (const n of near) {
+      const parts = p.keys.map((k) => cache.get(k)[n.key]).filter((a) => a && a.position.length);
+      n.mesh.geometry.dispose();
+      n.mesh.geometry = parts.length ? geometryFrom(n.spec, parts) : new THREE.BufferGeometry();
+      n.mesh.visible = parts.length > 0;
+    }
+    cut.value.set(p.ix - NEAR, p.iz - NEAR, p.ix + NEAR, p.iz + NEAR);
+    shown = p.want;
+    for (const k of cache.keys()) {
+      const [x, z] = k.split(',').map(Number);
+      if (Math.abs(x - p.ix) > NEAR + 2 || Math.abs(z - p.iz) > NEAR + 2) cache.delete(k);
+    }
+  };
+
+  return {
+    update(focus) {
+      if (!focus) return;
+      const ix = Math.floor(focus.x / CELL), iz = Math.floor(focus.z / CELL);
+      const want = ix + ',' + iz;
+      if (want === shown) return;
+      if (!pending || pending.want !== want) {
+        const keys = [];
+        for (let i = -NEAR; i <= NEAR; i++) for (let j = -NEAR; j <= NEAR; j++) if (cells.has(ix + i + ',' + (iz + j))) keys.push(ix + i + ',' + (iz + j));
+        pending = { want, ix, iz, keys };
+      }
+      const t0 = performance.now(), budget = shown === null ? Infinity : 6;
+      for (const k of pending.keys) {
+        if (cache.has(k)) continue;
+        if (performance.now() - t0 > budget) return;
+        cache.set(k, buildCell(cells.get(k)));
+      }
+      swap(pending);
+      pending = null;
+    },
+    setGlow(v) {
+      for (const m of farMats) m.emissiveIntensity = v;
+      GLOW.value = v;
+    },
+  };
+}

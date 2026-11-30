@@ -17,11 +17,15 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 ## What is in it
 
 - About 1,270 buildings extruded from OSM footprints and heights, with lit windows at night. Facades come in a few material families based on photos of campus: grey granite Collegiate Gothic, white concrete, blue-green glass curtain walls and Brock Commons' timber panels.
+- Detailed buildings within a few hundred metres of you, built from each footprint and height: floor counts from OSM levels (or the height), window grids that follow real floor heights with recessed frames, mullions and sills drawn in the shader, glazed ground floors and entrances with canopies facing the nearest path, plinths, cornices and parapets, setback towers, rooftop plant and stair housings, and OSM roof shapes. Gothic buildings get ashlar stone, paired pointed windows, buttress piers and crenellations; glass buildings get spandrels and fins. Further away the cheaper single-prism buildings take over.
+- Houses and townhouses built from a small set of templates (gable, hip, cross-gable and front-gable roofs with eaves, porches, chimneys, corner boards, lap siding, shutters and coloured front doors), fitted to each footprint and facing the street.
 - Hand-built landmarks: the Ladner Clock Tower (its clock shows the in-game time), the Gothic core of Irving K. Barber, Koerner Library's stepped glass terraces and skylight, the Museum of Anthropology's concrete frames, the Chan Centre's zinc cylinder, the Iona tower, Martha Piper Fountain's jets, the Rose Garden beds and pergola, and waving flags, cairns, monuments and the Reconciliation Pole.
 - A light illustrated look: soft watercolour-blotch toon shading, thin ink outlines that fade with distance, a soft glow and a moody colour grade with vignette, and trees that dither out of the way of the camera. It can be turned off in Settings.
 - A procedural sky with drifting, sun-lit clouds whose cover follows the weather, shader stars, and cloud shadows that roll across campus.
 - The North Shore mountains, Howe Sound and a downtown skyline on the horizon, and an ocean with moving waves and sun glints.
-- Students walking the paths, who put up umbrellas when it rains, and street lamps that light warm pools at night.
+- A persistent student body: about 340 seeded characters, each with a name, look, major, year, home residence (or a bus commute) and a weekly class timetable in real campus buildings. Whoever's schedule puts them outdoors right now is where you'll find them: walking to class, lunch at the Nest or another food spot, the library, the gym, sitting on a lawn, chatting in small groups, or heading home at night. Campus is busiest between classes, nearly empty late at night and quieter in the rain, when people stay in and the rest walk under umbrellas.
+- Students follow the real path and road network (A* over a graph built from the map), keep to the right, wait at road crossings, step around each other and you, come and go through building doors, and turn their heads to look at you. Press G near someone to say hi and see their name, major, home and what they're doing right now. People you've met keep their name tag, and how they feel about you (including being hit with paint) is saved between sessions.
+- Street lamps that light warm pools at night.
 - Pitched shingle roofs on houses and small buildings, and rooftop units on larger flat roofs.
 - Shoreline foam and turquoise shallows along the coast, and wet, glossy paving with puddles in rain.
 - Ambient sound: wind, rain, footsteps that change on grass and pavement, birds by day and the clock tower chiming the hour.
@@ -32,6 +36,7 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - Third-person, wide, drone and first-person cameras, a minimap, and a full map with search and teleport.
 - Live Vancouver time and weather from Open-Meteo (it is usually raining), with menu overrides.
 - A fountain hop speedrun from Martha Piper Fountain to the MOA reflecting pool, with a saved best time.
+- Paintball mode (P, or Paintball mode in Settings): a first-person paintball marker with hands, weapon bob and sway, recoil, a crosshair with hit markers, and aim-down-sights zoom. Paintballs arc under gravity and leave bright splats on buildings, ground, trees and people, with the oldest fading out. A 40-ball hopper reloads from pods, and a small HUD shows ammo, hits, score and health. Students who get hit flinch, wear the paint and run off, and some turn around and lob paintballs back at you.
 - Fun mode, character customisation, and controls that mirror Stanford Simulator.
 
 The online pieces of the original (sign-in, campus chat, notes, tag) need a backend and are not included.
@@ -48,6 +53,9 @@ The online pieces of the original (sign-in, campus chat, notes, tag) need a back
 | Next view / swap shoulder / first person | F / Q / V |
 | Map / minimap north-up | M / Y |
 | Fountain hop | H (hold to give up) |
+| Say hi to a student | G |
+| Paintball mode | P |
+| Fire / aim down sights / reload | Left mouse / right mouse / R (in paintball mode) |
 | Settings | Esc |
 | Show FPS | Backtick |
 
@@ -59,6 +67,8 @@ The online pieces of the original (sign-in, campus chat, notes, tag) need a back
 cd ubc-simulator
 uv run --with shapely tools/build_campus_data.py --fetch
 ```
+
+Besides footprints and heights, each building keeps the OSM tags the renderer uses for detail when they are present: `l` (building:levels), `rl`/`rh` (roof:levels, roof:height), `rs` (roof:shape), `mt` (building:material), `c`/`rc` (building and roof colour), `rm` (roof:material), `a` (amenity) and `pt` for building parts.
 
 `--fetch` downloads a fresh export to `tools/osm-export.json` (ignored by git) using `tools/query.overpassql`. Without it, the script reuses the existing export.
 

@@ -166,6 +166,27 @@ def building_height(tags, area):
     return round(max(h, 2.5), 1), round(min_h or 0, 1)
 
 
+DETAIL_NUMBERS = {"l": "building:levels", "rl": "roof:levels", "rh": "roof:height"}
+DETAIL_TEXT = {
+    "rs": "roof:shape", "mt": "building:material", "c": "building:colour",
+    "rc": "roof:colour", "rm": "roof:material", "a": "amenity",
+}
+
+
+def building_details(tags):
+    out = {}
+    for key, tag in DETAIL_NUMBERS.items():
+        v = num(tags.get(tag))
+        if v is not None and v >= 0:
+            out[key] = round(v, 1)
+    for key, tag in DETAIL_TEXT.items():
+        if tags.get(tag):
+            out[key] = tags[tag].strip().lower()
+    if "building:part" in tags:
+        out["pt"] = 1
+    return out
+
+
 def land_polygon(elements):
     lines = [LineString(ring(e["geometry"])) for e in elements
              if e.get("tags", {}).get("natural") == "coastline" and e.get("geometry")]
@@ -255,6 +276,7 @@ def main():
                 kind = tags.get("building", "yes")
                 if kind not in ("yes", "university"):
                     enc["k"] = kind
+                enc.update(building_details(tags))
                 buildings.append(enc)
                 if mh < 2:
                     building_shapes.append(poly)
