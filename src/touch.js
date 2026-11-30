@@ -3,9 +3,10 @@ const R = 56;
 const DEAD = 0.12;
 const SPRINT = 1.2;
 const LOOK = 0.0055;
+const SENS_KEY = 'ubcsim.touchLook';
 const svg = (d, extra = '') => '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + extra + '>' + d + '</svg>';
 const ICONS = {
-  jump: svg('<path d="M12 19V6M6 11l6-6 6 6"/>'),
+  jump: svg('<path d="M12 19V6M6 11l6-6 6 6"/>', ' class="t-up"') + svg('<path d="M6 3v11a4 4 0 0 0 8 0v-2M6 3l12 4M18 7v6"/><circle cx="18" cy="15" r="2"/>', ' class="t-fish"'),
   fire: svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
   aim: svg('<circle cx="12" cy="12" r="8"/><path d="M12 7v10M7 12h10"/>'),
   reload: svg('<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>'),
@@ -23,6 +24,7 @@ export class TouchControls {
     this.stick = null;
     this.looks = new Map();
     this.ctxKey = null;
+    this.sens = Math.max(0.4, Math.min(2.5, Number(localStorage.getItem(SENS_KEY)) || 1));
     document.body.classList.add('touch');
     document.documentElement.classList.add('touch');
     this.build();
@@ -54,16 +56,43 @@ export class TouchControls {
     this.ctxEl = root.querySelector('.t-ctx');
     this.swapLabel = root.querySelector('.t-swap span');
     this.btns = Object.fromEntries([...root.querySelectorAll('[data-act]')].map((b) => [b.dataset.act, b]));
-    const small = document.querySelector('.intro .small');
-    if (small) small.textContent = 'Left thumb to move, push past the ring to sprint · drag on the right to look · tap the minimap for the map · gear for settings';
-    const hint = document.createElement('p');
-    hint.className = 'small t-rotate';
-    hint.textContent = 'Turn your phone sideways for the best view.';
-    small?.after(hint);
+    const keysHint = document.querySelector('.intro .keys-hint');
+    if (keysHint) {
+      keysHint.textContent = 'Left thumb to move, push past the ring to sprint · drag on the right to look · tap the minimap for the map';
+      const hint = document.createElement('p');
+      hint.className = 'keys-hint t-rotate';
+      hint.textContent = 'Turn your phone sideways for the best view.';
+      keysHint.after(hint);
+    }
+    this.buildGuide();
     $('chat-input')?.setAttribute('enterkeyhint', 'send');
     $('chat-input')?.setAttribute('placeholder', 'Say something to everyone here');
     const mapHint = document.querySelector('.map-hint');
     if (mapHint) mapHint.textContent = 'Tap to teleport · pinch to zoom · drag to pan · gold dots are the fountain hop';
+  }
+
+  buildGuide() {
+    const pane = document.querySelector('[data-pane="controls"]');
+    if (!pane) return;
+    const row = (a, b) => '<li class="ui-row"><span>' + a + '</span><span>' + b + '</span></li>';
+    const guide = document.createElement('div');
+    guide.className = 't-guide';
+    guide.innerHTML = [
+      '<h3 class="ui-h">Touch</h3><ul class="ui-group">',
+      row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
+      row('Jump / climb', 'Arrow button, hold at a wall'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
+      row('Map', 'Tap the minimap'), row('Paintball', 'Hold fire and drag to aim'),
+      '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
+    ].join('');
+    pane.prepend(guide);
+    const input = guide.querySelector('#t-sens'), label = guide.querySelector('#t-sens-val');
+    const show = () => { input.value = Math.round(this.sens * 100); label.textContent = Math.round(this.sens * 100) + '%'; };
+    show();
+    input.addEventListener('input', () => {
+      this.sens = Number(input.value) / 100;
+      try { localStorage.setItem(SENS_KEY, String(this.sens)); } catch {}
+      show();
+    });
   }
 
   key(code, type = 'tap') {
@@ -187,7 +216,7 @@ export class TouchControls {
     const dx = e.clientX - l.x, dy = e.clientY - l.y;
     l.x = e.clientX;
     l.y = e.clientY;
-    if (this.playing()) this.ctx.look(dx, dy, LOOK * (1 - 0.55 * this.ctx.cam.ads));
+    if (this.playing()) this.ctx.look(dx, dy, LOOK * this.sens * (1 - 0.55 * this.ctx.cam.ads));
   }
 
   pointerEnd(e) {
@@ -255,6 +284,7 @@ export class TouchControls {
     }
     const pb = this.ctx.paintball;
     this.root.classList.toggle('pb', pb.active);
+    this.root.classList.toggle('fish', !pb.active && !!this.ctx.fishing?.equipped);
     this.btns.aim.classList.toggle('on', pb.ads);
     this.btns.paintball.classList.toggle('on', pb.active);
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
@@ -262,7 +292,7 @@ export class TouchControls {
     const sig = items.map((i) => i.key + i.text).join('|');
     if (sig === this.ctxKey) return;
     this.ctxKey = sig;
-    this.ctxEl.innerHTML = items.map((i) => '<button type="button" class="t-pill" data-key="' + i.key + '"' + (i.hold ? ' data-hold="1"' : '') + '></button>').join('');
+    this.ctxEl.innerHTML = items.map((i) => '<button type="button" class="ui-prompt t-pill" data-key="' + i.key + '"' + (i.hold ? ' data-hold="1"' : '') + '></button>').join('');
     [...this.ctxEl.children].forEach((b, n) => { b.textContent = items[n].text; });
   }
 }

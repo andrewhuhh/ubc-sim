@@ -226,7 +226,8 @@ export class PaintPost {
       'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
       'float viewW( vec2 uv ){ return exp2( texture2D( tDepth, uv ).r * uLogFar ) - 1.0; }\n' +
       'void main(){\n' +
-      '  vec3 c = texture2D( tScene, vUv ).rgb, g = texture2D( tGlow, vUv ).rgb;\n' +
+      '  vec4 sc = texture2D( tScene, vUv );\n' +
+      '  vec3 c = sc.rgb, g = texture2D( tGlow, vUv ).rgb;\n' +
       '  c += max( g - uThreshold, 0.0 ) * uBloom;\n' +
       '  vec3 screen = 1.0 - ( 1.0 - clamp( c, 0.0, 1.0 ) ) * ( 1.0 - clamp( g, 0.0, 1.0 ) * 0.85 );\n' +
       '  c = mix( c, max( c, screen ), uDiffusion );\n' +
@@ -240,6 +241,7 @@ export class PaintPost {
       '  float w = viewW( vUv ), ic = 1.0 / w; vec2 o = uPx * 1.5;\n' +
       '  float lap = abs( 1.0 / viewW( vUv - vec2( o.x, 0.0 ) ) + 1.0 / viewW( vUv + vec2( o.x, 0.0 ) ) - 2.0 * ic ) + abs( 1.0 / viewW( vUv - vec2( 0.0, o.y ) ) + 1.0 / viewW( vUv + vec2( 0.0, o.y ) ) - 2.0 * ic );\n' +
       '  float ink = smoothstep( uInkEdge, uInkEdge * 3.0, lap / ic ) * ( 1.0 - smoothstep( 80.0, 300.0, w ) );\n' +
+      '  if ( ink > 0.0 ) ink *= min( sc.a, min( min( texture2D( tScene, vUv - vec2( o.x, 0.0 ) ).a, texture2D( tScene, vUv + vec2( o.x, 0.0 ) ).a ), min( texture2D( tScene, vUv - vec2( 0.0, o.y ) ).a, texture2D( tScene, vUv + vec2( 0.0, o.y ) ).a ) ) );\n' +
       '  d = mix( d, uInk, ink * uInkAmt );\n' +
       '  d *= 1.0 - uVignette * smoothstep( 0.35, 0.95, length( vUv - 0.5 ) );\n' +
       '  gl_FragColor = vec4( d, 1.0 );\n' +

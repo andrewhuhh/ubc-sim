@@ -99,7 +99,7 @@ export class Hud {
     this.list.innerHTML =
       '<div class="pl-head"><b>Players</b><span>' + rows.length + ' online</span></div>' +
       '<div class="pl-room">' + esc(room) + ' · ' + (NET_STATUS[net.status] || esc(net.status)) + '</div>' +
-      '<ol>' + rows.map((r) => '<li' + (r.self ? ' class="self"' : '') + '><i style="background:' + (/^#[0-9a-f]{6}$/i.test(r.color) ? r.color : '#9aa4b0') + '"></i><b>' + esc(r.name) + '</b>' +
+      '<ol class="ui-list">' + rows.map((r) => '<li' + (r.self ? ' class="self"' : '') + '><i class="ui-swatch"' + (/^#[0-9a-f]{6}$/i.test(r.color) ? ' style="--c:' + r.color + '"' : '') + '></i><b>' + esc(r.name) + '</b>' +
         '<span>' + (r.self ? 'you' : r.away ? 'away' : r.d != null ? fmtDist(r.d) : '') + '</span></li>').join('') + '</ol>' +
       (net.status === 'off' ? '<div class="pl-foot">Turn multiplayer on in the Esc menu to see other players</div>' : '');
   }

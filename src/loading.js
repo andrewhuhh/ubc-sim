@@ -1,0 +1,53 @@
+const RESUME_KEY = 'ubcsim.resume';
+
+export function setProgress(p) {
+  const bar = document.getElementById('load-bar');
+  if (!bar) return;
+  bar.firstElementChild.style.width = (Math.min(1, p) * 100).toFixed(1) + '%';
+  bar.hidden = p >= 1;
+}
+
+export async function fetchJSON(url, from, to) {
+  const res = await fetch(url);
+  const length = Number(res.headers.get('content-length')) || 0;
+  if (!res.body || !length) return res.json();
+  const total = res.headers.get('content-encoding') ? length * 3.5 : length;
+  const reader = res.body.getReader(), chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    setProgress(from + (to - from) * Math.min(0.98, got / total));
+  }
+  const bytes = new Uint8Array(got);
+  let at = 0;
+  for (const c of chunks) { bytes.set(c, at); at += c.length; }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+export function takeResume() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(RESUME_KEY));
+    sessionStorage.removeItem(RESUME_KEY);
+    return v && Number.isFinite(v.x) && Number.isFinite(v.z) && Number.isFinite(v.heading) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function guardContext(canvas, where) {
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    if (document.getElementById('gl-lost')) return;
+    const el = document.createElement('div');
+    el.id = 'gl-lost';
+    el.innerHTML = '<div class="ui-card"><p><b>The 3D view was paused.</b></p><p>The browser reclaimed graphics memory, which phones do when a game is in the background or gets too big. Reload to carry on from where you were.</p><button type="button" class="ui-btn primary">Reload</button></div>';
+    el.querySelector('button').addEventListener('click', () => {
+      try { sessionStorage.setItem(RESUME_KEY, JSON.stringify(where())); } catch {}
+      location.reload();
+    });
+    document.body.append(el);
+  });
+}

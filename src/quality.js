@@ -4,8 +4,8 @@ const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 export const TOUCH = param != null ? param !== '0' : coarse && navigator.maxTouchPoints > 0;
 
 export const QUALITY = TOUCH
-  ? { antialias: false, maxPixelRatio: 1.5, pixelBudget: 1.1e6, shadowMap: 1024, msaa: 0, grassStep: 1.05, crowd: 40, treeNear: 130, terrainError: 0.45, defaults: { shadows: false, paint: false } }
-  : { antialias: true, maxPixelRatio: 2, pixelBudget: Infinity, shadowMap: 2048, msaa: 4, grassStep: 0.6, crowd: 90, treeNear: 180, terrainError: 0.2, defaults: {} };
+  ? { antialias: false, maxPixelRatio: 1.5, pixelBudget: 1.1e6, shadowMap: 1024, msaa: 0, grassStep: 1, grassBlades: 4, crowd: 40, treeNear: 45, treeFar: 130, terrainError: 0.45, defaults: { shadows: false, paint: false } }
+  : { antialias: true, maxPixelRatio: 2, pixelBudget: Infinity, shadowMap: 2048, msaa: 4, grassStep: 0.5, grassBlades: 5, crowd: 90, treeNear: 70, treeFar: 180, terrainError: 0.2, defaults: {} };
 
 export function pixelRatio() {
   const budget = Math.sqrt(QUALITY.pixelBudget / Math.max(1, innerWidth * innerHeight));
