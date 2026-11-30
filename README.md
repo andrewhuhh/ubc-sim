@@ -34,9 +34,9 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - Far trees drawn as cheap instanced stand-ins, with full trees only near the player.
 - Swaying grass tufts near the player on every lawn, patchy lawn colour, and six randomized tree models (round and tall deciduous, layered and narrow conifers) with per-tree size, lean and colour, including some autumn foliage.
 - Roads, paths, fields, gardens, beaches, ponds and the coastline, plus roughly 17,000 trees (OSM trees, with Pacific Spirit forest and parks filled in).
-- Walkable interiors. Buildings have entrances on the ground floor (a framed door and canopy on the facade), and walking through one, or pressing E next to it, takes you inside. Interiors are generated from each building's footprint and height when you get close and thrown away when you leave, seeded so a building always has the same layout. Academic buildings get corridors, classrooms, offices and tiered lecture halls; libraries such as Koerner and Irving K. Barber get book stacks and study tables; the AMS Nest and other student centres get a food court; residences get dorm rooms, lounges and study rooms. Every multi-storey building has a stair core you can walk up floor by floor, and taller ones have an elevator. Interiors are lit at night, and the camera pulls in so it stays inside the walls.
+- Walkable interiors. Buildings have entrances on the ground floor (a framed door and canopy on the facade), and walking through one, or pressing E next to it, takes you inside. Interiors are generated from each building's footprint and height when you get close and thrown away when you leave, seeded so a building always has the same layout. Academic buildings get corridors, classrooms, offices and tiered lecture halls; libraries such as Koerner and Irving K. Barber get book stacks and study tables; the AMS Nest and other student centres get a food court; residences get dorm rooms, lounges and study rooms. Every multi-storey building has a stair core you can walk up floor by floor, and taller ones have an elevator. Interiors are lit at night, and the camera goes to first person inside so it never ends up behind a wall.
 - Walk, sprint, jump and climb buildings; ride or summon a bike; swim if you go over the cliff at Wreck Beach.
-- Close, wide, drone and first-person views that F5 cycles through, a field of view slider in Settings for first person, a minimap, and a full map with search and teleport.
+- Close, wide, drone and first-person views that F cycles through, with a quick eased camera move between them instead of a hard cut. The camera switches to first person while you are inside a building and goes back to your chosen view when you step outside. There is a field of view slider in Settings for first person, a minimap, and a full map with search and teleport.
 - Several spawn points around campus (Martha Piper Fountain, Main Mall by the Ladner Clock Tower, the Nest, Koerner Library, the Rose Garden, MOA, Brock Commons and War Memorial Gym). You start at a random one, facing the landmark, and paintball respawns pick a new one.
 - Live Vancouver time and weather from Open-Meteo (it is usually raining), with menu overrides.
 - A fountain hop speedrun from Martha Piper Fountain to the MOA reflecting pool, with a saved best time.
@@ -70,7 +70,7 @@ Players connect directly to each other over WebRTC using [Trystero](https://gith
 | Get on / off bike | E |
 | Enter / leave a building, take the elevator | E (at a door or inside the elevator) |
 | Call bike | B |
-| Next view (close, wide, drone, first person) / swap shoulder | F5 / Q |
+| Next view (close, wide, drone, first person; first person only indoors) / swap shoulder | F / Q |
 | Map / minimap north-up | M / Y |
 | Fountain hop | H (hold to give up) |
 | Say hi to a student | G |

@@ -8,10 +8,11 @@ import { loadTerrain, heightAt } from './terrain.js';
 import { PAINT, PaintPost } from './paint.js';
 import { Soundscape } from './audio.js';
 import { CLOCK } from './landmarks.js';
-import { Paintball, ADS_ZOOM } from './paintball.js';
+import { Paintball } from './paintball.js';
 import { Multiplayer } from './multiplayer.js';
 import { Interiors } from './interiors.js';
 import { randomName } from './names.js';
+import { CameraRig } from './camera.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -147,7 +148,7 @@ const P = {
   climbing: false,
   swimming: false,
 };
-const cam = { yaw: spawnAt.heading + Math.PI, pitch: 0.28, view: 0, shoulder: 1, fpBlend: 0, fpView: false, ads: 0, lastMouse: 0 };
+const cam = { yaw: spawnAt.heading + Math.PI, pitch: 0.28, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const VIEWS = [
   { name: 'Close', dist: 4.2, side: 0.55 },
   { name: 'Wide', dist: 8.5, side: 0.2 },
@@ -268,14 +269,13 @@ addEventListener('mousemove', (e) => {
     dragLook = { x: e.clientX, y: e.clientY };
   } else return;
   cam.yaw -= dx * 0.0024;
-  cam.pitch = Math.max(paintball.active || VIEWS[cam.view].fp ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
+  cam.pitch = Math.max(paintball.active || rig.firstPerson ? -1.35 : -0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
   cam.lastMouse = performance.now();
 });
 
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 addEventListener('keydown', (e) => {
-  if (e.code === 'F5' && state !== 'intro') e.preventDefault();
   if (isTyping(e)) {
     if (e.code === 'Escape') e.target.blur();
     return;
@@ -299,9 +299,9 @@ addEventListener('keydown', (e) => {
     case 'Space': jumpPressed = true; break;
     case 'KeyE': if (P.riding || Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 || !interiors.act(P, cam, toast)) toggleBike(); break;
     case 'KeyB': callBike(); break;
-    case 'F5':
+    case 'KeyF':
+      if (rig.indoors) { toast('First person while indoors', 1200); break; }
       cam.view = (cam.view + 1) % VIEWS.length;
-      if (!VIEWS[cam.view].fp && !paintball.active) cam.pitch = Math.max(-0.45, cam.pitch);
       toast('View: ' + VIEWS[cam.view].name, 1200);
       break;
     case 'KeyQ': cam.shoulder *= -1; break;
@@ -555,52 +555,7 @@ function step(dt) {
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
-const fpPos = new THREE.Vector3(), fpDir = new THREE.Vector3(), tpDir = new THREE.Vector3();
-function updateCamera(dt) {
-  const v = VIEWS[cam.view];
-  if (P.riding && performance.now() - cam.lastMouse > 900 && Math.abs(bike.speed) > 1) {
-    cam.yaw = lerpAngle(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
-  }
-  const headY = P.pos.y + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55);
-  const fpWant = state !== 'character' && (v.fp || paintball.aiming) ? 1 : 0;
-  cam.fpBlend += (fpWant - cam.fpBlend) * (1 - Math.exp(-(fpWant ? 30 : 7) * dt));
-  if (Math.abs(fpWant - cam.fpBlend) < 0.002) cam.fpBlend = fpWant;
-  const blend = cam.fpBlend * cam.fpBlend * (3 - 2 * cam.fpBlend);
-  cam.fpView = blend > 0.7;
-  avatar.setVisible(!cam.fpView);
-  cam.ads += ((paintball.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
-  const fpFov = settings.fov + (THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(settings.fov) / 2) * ADS_ZOOM)) - settings.fov) * cam.ads;
-  const fov = BASE_FOV + (fpFov - BASE_FOV) * blend;
-  if (Math.abs(camera.fov - fov) > 0.001) {
-    camera.fov = fov;
-    camera.updateProjectionMatrix();
-  }
-  const q = -cam.pitch;
-  fpPos.set(P.pos.x, headY + 0.12, P.pos.z);
-  fpDir.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
-  if (blend >= 1) {
-    camera.position.copy(fpPos);
-    camera.lookAt(fpDir.add(fpPos));
-    return;
-  }
-  let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? VIEWS[0].dist, side = (v.side ?? VIEWS[0].side) * cam.shoulder;
-  if (interiors.inside) dist = Math.min(dist, 3.2);
-  if (state === 'character') {
-    yaw = P.heading + 0.35;
-    pitch = 0.1;
-    dist = 3.4;
-    side = 0.9;
-  }
-  const target = new THREE.Vector3(P.pos.x, headY - (state === 'character' ? 0.5 : 0), P.pos.z);
-  target.addScaledVector(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), side);
-  const desired = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
-  const t = physics.segmentBlocked(target, desired);
-  if (t < 1) desired.lerpVectors(target, desired, Math.max(0.08, t - 0.04));
-  desired.y = Math.max(desired.y, Math.max(heightAt(desired.x, desired.z), WATER_LEVEL) + 0.35);
-  tpDir.subVectors(target, desired).normalize().lerp(fpDir, blend);
-  camera.position.lerpVectors(desired, fpPos, blend);
-  camera.lookAt(tpDir.add(camera.position));
-}
+const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, physics, interiors, paintball, settings, baseFov: BASE_FOV, state: () => state });
 
 const labelEls = Array.from({ length: 14 }, () => {
   const el = document.createElement('div');
@@ -847,7 +802,7 @@ function frame(now) {
   last = now;
   const sub = dt > 0.025 ? 2 : 1;
   for (let i = 0; i < sub; i++) step(dt / sub);
-  updateCamera(dt);
+  rig.update(dt);
   mp.update(dt, camera, P, Math.abs(bike.speed), state);
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow);
