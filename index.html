@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UBC Simulator</title>
+  <meta name="description" content="A walkable, stylised UBC Point Grey campus in your browser.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="labels"></div>
+
+  <div id="hud" hidden>
+    <div id="brand">UBC<span>Simulator</span></div>
+    <button id="clock" type="button"><b id="clock-time">--:--</b><span id="clock-weather">Checking the sky…</span></button>
+    <div id="run" hidden>
+      <div class="run-head"><span>Fountain hop</span><b id="run-time">0:00.0</b></div>
+      <ol id="run-list"></ol>
+      <div id="run-foot"></div>
+      <div class="giveup"><div id="giveup-bar"></div></div>
+    </div>
+    <div id="location"><b id="location-name">UBC Point Grey</b><span id="location-sub">Campus</span></div>
+    <div id="prompt" hidden></div>
+    <div id="toast" hidden></div>
+    <canvas id="minimap"></canvas>
+    <div id="fps" hidden></div>
+    <div id="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
+  </div>
+
+  <div id="intro" class="overlay">
+    <div class="card intro">
+      <h1>UBC<span>Simulator</span></h1>
+      <p>A walkable, stylised UBC Point Grey campus in your browser, built from OpenStreetMap.</p>
+      <button id="play" class="primary" type="button" disabled>Loading…</button>
+      <p class="small">WASD to move · Shift to sprint · Space to jump and climb · E for the bike · M for the map · Esc for settings</p>
+      <p class="tiny">Unofficial fan project, not affiliated with the University of British Columbia. Inspired by Stanford Simulator. Best on a desktop with a keyboard.</p>
+    </div>
+  </div>
+
+  <div id="menu" class="overlay" hidden>
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="cols">
+        <section>
+          <h3>Controls</h3>
+          <dl class="keys">
+            <dt>Move</dt><dd><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dd>
+            <dt>Sprint</dt><dd><kbd>Shift</kbd></dd>
+            <dt>Jump / climb</dt><dd><kbd>Space</kbd></dd>
+            <dt>Get on / off bike</dt><dd><kbd>E</kbd></dd>
+            <dt>Call bike</dt><dd><kbd>B</kbd></dd>
+            <dt>Next view</dt><dd><kbd>F</kbd></dd>
+            <dt>Swap shoulder</dt><dd><kbd>Q</kbd></dd>
+            <dt>First person</dt><dd><kbd>V</kbd></dd>
+            <dt>Open map</dt><dd><kbd>M</kbd></dd>
+            <dt>Minimap north-up</dt><dd><kbd>Y</kbd></dd>
+            <dt>Fountain hop</dt><dd><kbd>H</kbd></dd>
+            <dt>Show FPS</dt><dd><kbd>&#96;</kbd></dd>
+          </dl>
+        </section>
+        <section>
+          <h3>World</h3>
+          <label class="row">Time
+            <select id="opt-time">
+              <option value="live">Live (Vancouver)</option>
+              <option value="8.5">Morning</option>
+              <option value="12.5">Midday</option>
+              <option value="18.4">Golden hour</option>
+              <option value="22.5">Night</option>
+            </select>
+          </label>
+          <label class="row">Weather
+            <select id="opt-weather">
+              <option value="live">Live</option>
+              <option value="clear">Clear</option>
+              <option value="cloudy">Overcast</option>
+              <option value="rain">Rain</option>
+              <option value="snow">Snow</option>
+              <option value="fog">Fog</option>
+            </select>
+          </label>
+          <label class="row check"><input type="checkbox" id="opt-fun"><span>Fun mode <small>low gravity, huge jumps, fast sprint</small></span></label>
+          <label class="row check"><input type="checkbox" id="opt-shadows"><span>Shadows</span></label>
+          <label class="row check"><input type="checkbox" id="opt-fps"><span>Show FPS</span></label>
+          <div class="btns">
+            <button id="btn-character" type="button">Character</button>
+            <button id="btn-map" type="button">Map &amp; teleport</button>
+          </div>
+        </section>
+      </div>
+      <button id="btn-resume" class="primary" type="button">Resume</button>
+    </div>
+  </div>
+
+  <div id="character" hidden>
+    <div class="card">
+      <h2>Character</h2>
+      <label class="row">Name <input id="char-name" maxlength="18" autocomplete="off"></label>
+      <div class="row">Build <div class="seg" data-key="build"><button type="button" data-v="broad">Broad</button><button type="button" data-v="slim">Slim</button></div></div>
+      <div class="row">Top <div class="seg" data-key="top"><button type="button" data-v="hoodie">Hoodie</button><button type="button" data-v="tee">T-shirt</button></div></div>
+      <div class="row">Hair <div class="seg" data-key="hair"><button type="button" data-v="short">Short</button><button type="button" data-v="long">Long</button><button type="button" data-v="bun">Bun</button><button type="button" data-v="none">None</button></div></div>
+      <div class="row col">Top colour <div class="swatches" data-key="topColor"></div></div>
+      <div class="row col">Pants <div class="swatches" data-key="pantsColor"></div></div>
+      <div class="row col">Skin <div class="swatches" data-key="skin"></div></div>
+      <div class="row col">Hair colour <div class="swatches" data-key="hairColor"></div></div>
+      <div class="btns"><button id="char-reset" type="button">Reset</button><button id="char-done" class="primary" type="button">Done</button></div>
+    </div>
+  </div>
+
+  <div id="map" class="overlay" hidden>
+    <canvas id="map-canvas"></canvas>
+    <div class="map-bar">
+      <input id="map-search" list="places" placeholder="Find a building or landmark" autocomplete="off">
+      <datalist id="places"></datalist>
+      <button id="map-go" type="button" class="primary">Teleport</button>
+      <button id="map-close" type="button">Close</button>
+    </div>
+    <div id="map-tip" hidden></div>
+    <div class="map-hint">Click anywhere to teleport · scroll to zoom · drag to pan · gold dots are the fountain hop</div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

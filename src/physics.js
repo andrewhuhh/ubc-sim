@@ -1,0 +1,142 @@
+export const STEP = 0.6;
+
+export function pointInRing(r, x, z) {
+  let inside = false;
+  const n = r.length;
+  for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+    const xi = r[i], zi = r[i + 1], xj = r[j], zj = r[j + 1];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export class Physics {
+  constructor(data) {
+    this.cell = 40;
+    this.grid = new Map();
+    this.list = [];
+    this.stamp = 0;
+    for (const d of data.buildings) {
+      let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+      for (let i = 0; i < d.p.length; i += 2) {
+        minx = Math.min(minx, d.p[i]); maxx = Math.max(maxx, d.p[i]);
+        minz = Math.min(minz, d.p[i + 1]); maxz = Math.max(maxz, d.p[i + 1]);
+      }
+      const b = { rings: [d.p, ...(d.h || [])], H: d.H, m: d.m || 0, name: d.n || null, minx, minz, maxx, maxz, s: 0 };
+      this.list.push(b);
+      for (let ix = Math.floor(minx / this.cell); ix <= Math.floor(maxx / this.cell); ix++) {
+        for (let iz = Math.floor(minz / this.cell); iz <= Math.floor(maxz / this.cell); iz++) {
+          const k = this.key(ix, iz);
+          if (!this.grid.has(k)) this.grid.set(k, []);
+          this.grid.get(k).push(b);
+        }
+      }
+    }
+  }
+
+  key(ix, iz) {
+    return (ix + 1000) * 4000 + (iz + 1000);
+  }
+
+  query(x0, z0, x1, z1, fn) {
+    const s = ++this.stamp;
+    for (let ix = Math.floor(x0 / this.cell); ix <= Math.floor(x1 / this.cell); ix++) {
+      for (let iz = Math.floor(z0 / this.cell); iz <= Math.floor(z1 / this.cell); iz++) {
+        const cell = this.grid.get(this.key(ix, iz));
+        if (!cell) continue;
+        for (const b of cell) {
+          if (b.s === s) continue;
+          b.s = s;
+          if (b.maxx < x0 || b.minx > x1 || b.maxz < z0 || b.minz > z1) continue;
+          fn(b);
+        }
+      }
+    }
+  }
+
+  contains(b, x, z) {
+    if (x < b.minx || x > b.maxx || z < b.minz || z > b.maxz) return false;
+    let inside = false;
+    for (const r of b.rings) if (pointInRing(r, x, z)) inside = !inside;
+    return inside;
+  }
+
+  closest(b, x, z) {
+    let best = Infinity, bx = 0, bz = 0;
+    for (const r of b.rings) {
+      const n = r.length;
+      for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+        const ax = r[j], az = r[j + 1], dx = r[i] - ax, dz = r[i + 1] - az;
+        const l2 = dx * dx + dz * dz || 1e-9;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+        const px = ax + t * dx, pz = az + t * dz;
+        const d2 = (x - px) ** 2 + (z - pz) ** 2;
+        if (d2 < best) { best = d2; bx = px; bz = pz; }
+      }
+    }
+    return [bx, bz, best];
+  }
+
+  groundAt(x, z, y, base) {
+    let h = base;
+    this.query(x, z, x, z, (b) => {
+      if (b.H <= y + STEP && b.H > h && this.contains(b, x, z)) h = b.H;
+    });
+    return h;
+  }
+
+  buildingAt(x, z) {
+    let top = null;
+    this.query(x, z, x, z, (b) => {
+      if ((!top || b.H > top.H) && this.contains(b, x, z)) top = b;
+    });
+    return top;
+  }
+
+  nearestNamed(x, z, maxD) {
+    let best = null, bestD = maxD * maxD;
+    this.query(x - maxD, z - maxD, x + maxD, z + maxD, (b) => {
+      if (!b.name) return;
+      const d2 = this.contains(b, x, z) ? 0 : this.closest(b, x, z)[2];
+      if (d2 < bestD) { bestD = d2; best = b; }
+    });
+    return best;
+  }
+
+  resolve(pos, r, height) {
+    let hit = null;
+    for (let it = 0; it < 3; it++) {
+      let moved = false;
+      this.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => {
+        if (pos.y >= b.H - STEP || pos.y + height <= b.m) return;
+        const [cx, cz, d2] = this.closest(b, pos.x, pos.z);
+        const inside = this.contains(b, pos.x, pos.z);
+        if (!inside && d2 >= r * r) return;
+        const d = Math.sqrt(d2);
+        if (d < 1e-6) return;
+        const nx = inside ? (cx - pos.x) / d : (pos.x - cx) / d;
+        const nz = inside ? (cz - pos.z) / d : (pos.z - cz) / d;
+        pos.x = cx + nx * r;
+        pos.z = cz + nz * r;
+        hit = { b, nx, nz };
+        moved = true;
+      });
+      if (!moved) break;
+    }
+    return hit;
+  }
+
+  segmentBlocked(a, b) {
+    const steps = 14;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
+      let blocked = false;
+      this.query(x, z, x, z, (bd) => {
+        if (!blocked && y < bd.H + 0.3 && y > bd.m - 0.3 && this.contains(bd, x, z)) blocked = true;
+      });
+      if (blocked) return (i - 1) / steps;
+    }
+    return 1;
+  }
+}

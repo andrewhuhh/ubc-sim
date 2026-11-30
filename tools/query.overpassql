@@ -1,0 +1,19 @@
+[out:json][timeout:120];
+(
+  way["building"]({{bbox}});
+  relation["building"]({{bbox}});
+  way["building:part"]({{bbox}});
+  way["highway"]({{bbox}});
+  way["landuse"]({{bbox}});
+  relation["landuse"]({{bbox}});
+  way["leisure"]({{bbox}});
+  relation["leisure"]({{bbox}});
+  way["natural"]({{bbox}});
+  relation["natural"~"^(wood|water|beach|wetland|scrub|sand|grassland)$"]({{bbox}});
+  way["amenity"="parking"]({{bbox}});
+  nwr["amenity"="fountain"]({{bbox}});
+  nwr["tourism"~"^(artwork|attraction|museum|viewpoint)$"]({{bbox}});
+  node["natural"="tree"]({{bbox}});
+  way["water"]({{bbox}});
+);
+out geom;

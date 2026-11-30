@@ -1,0 +1,735 @@
+import * as THREE from 'three';
+import { buildWorld, centroid, GROUND, WATER_LEVEL } from './world.js';
+import { Physics, pointInRing } from './physics.js';
+import { Avatar, makeBike, DEFAULT_LOOK, SWATCHES } from './avatar.js';
+import { Sky, fetchWeather, WEATHER_LABELS } from './sky.js';
+import { drawMap, LandMask, Minimap, FullMap } from './map.js';
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) {
+    try {
+      const v = localStorage.getItem('ubcsim.' + k);
+      return v == null ? d : JSON.parse(v);
+    } catch {
+      return d;
+    }
+  },
+  set(k, v) {
+    try { localStorage.setItem('ubcsim.' + k, JSON.stringify(v)); } catch {}
+  },
+};
+
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, fps: false, ...store.get('settings', {}) };
+const playBtn = $('play');
+const setStatus = (t) => { playBtn.textContent = t; };
+
+const canvas = $('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 7000);
+
+setStatus('Loading campus…');
+const data = await (await fetch('data/campus.json')).json();
+setStatus('Building campus…');
+await new Promise((r) => setTimeout(r, 30));
+
+const world = buildWorld(data, renderer);
+scene.add(world.group);
+const land = new LandMask(data);
+const physics = new Physics(data);
+const sky = new Sky(scene);
+const mapImage = drawMap(data, 0.7);
+const minimap = new Minimap($('minimap'), mapImage);
+minimap.northUp = store.get('northUp', false);
+const [minX, minZ, maxX, maxZ] = data.bounds;
+
+const places = [];
+const seen = new Set();
+const addPlace = (p) => {
+  if (!p.name || seen.has(p.name)) return;
+  seen.add(p.name);
+  places.push(p);
+};
+for (const l of world.labels) addPlace({ name: l.name, x: l.x, z: l.z, kind: 'building', size: l.size });
+for (const p of data.pois) addPlace({ name: p.n, x: p.x, z: p.z, kind: p.t });
+for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); addPlace({ name: a.n, x, z, kind: a.t }); }
+places.sort((a, b) => a.name.localeCompare(b.name));
+$('places').innerHTML = places.map((p) => '<option value="' + p.name.replace(/"/g, '&quot;') + '"></option>').join('');
+const findPlace = (name) => places.find((p) => p.name === name);
+
+const HOP = [
+  ['Martha Piper Fountain', 'Martha Piper Fountain'],
+  ['UBC River', 'UBC River'],
+  ['Frank E. Buck', 'Frank E. Buck Fountain'],
+  ['Classical Toy Boat', 'Rose Garden Fountain'],
+  ['Yosef Wosk Reflecting Pool', 'MOA Reflecting Pool'],
+].map(([key, label]) => ({ ...findPlace(key), label })).filter((c) => c.x != null);
+
+const spawnAt = findPlace('Martha Piper Fountain') || { x: 0, z: 0 };
+const P = {
+  pos: new THREE.Vector3(spawnAt.x, GROUND, spawnAt.z + 14),
+  vel: new THREE.Vector3(),
+  heading: Math.PI,
+  grounded: true,
+  riding: false,
+  climbing: false,
+  swimming: false,
+};
+const cam = { yaw: 0, pitch: 0.28, view: 0, shoulder: 1, fp: false, lastMouse: 0 };
+const VIEWS = [
+  { name: 'Close', dist: 4.2, side: 0.55 },
+  { name: 'Wide', dist: 8.5, side: 0.2 },
+  { name: 'Drone', dist: 32, side: 0, minPitch: 0.75 },
+];
+
+const avatar = new Avatar(store.get('look', DEFAULT_LOOK));
+scene.add(avatar.root);
+const bikeMesh = makeBike();
+scene.add(bikeMesh);
+const bike = { pos: new THREE.Vector3(spawnAt.x + 2.2, GROUND, spawnAt.z + 13), heading: Math.PI, speed: 0, lean: 0 };
+
+const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+const beacons = HOP.map((c) => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 90, 20, 1, true), beaconMat);
+  m.position.set(c.x, 45, c.z);
+  m.visible = false;
+  scene.add(m);
+  return m;
+});
+
+let state = 'intro';
+let stateAt = 0;
+const keys = new Set();
+let jumpPressed = false;
+let weather = { label: 'Checking the sky…', kind: 'cloudy', temp: null };
+let toastTimer = 0;
+const run = { active: false, start: 0, done: new Set(), holdStart: null, best: store.get('hopBest', null), finishedAt: 0 };
+
+function toast(text, ms = 2600) {
+  const el = $('toast');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+
+let audio;
+function chime(notes) {
+  try {
+    audio ??= new AudioContext();
+    const t0 = audio.currentTime;
+    notes.forEach((f, i) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'triangle';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + i * 0.09);
+      g.gain.exponentialRampToValueAtTime(0.18, t0 + i * 0.09 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.09 + 0.4);
+      o.connect(g).connect(audio.destination);
+      o.start(t0 + i * 0.09);
+      o.stop(t0 + i * 0.09 + 0.45);
+    });
+  } catch {}
+}
+
+function setState(next) {
+  state = next;
+  stateAt = performance.now();
+  $('menu').hidden = next !== 'menu';
+  $('map').hidden = next !== 'map';
+  $('character').hidden = next !== 'character';
+  $('hud').hidden = next === 'intro';
+  $('intro').hidden = next !== 'intro';
+  keys.clear();
+  if (next === 'play') lockPointer();
+  else if (document.pointerLockElement) document.exitPointerLock();
+}
+
+function lockPointer() {
+  try {
+    const r = canvas.requestPointerLock?.();
+    r?.catch?.(() => {});
+  } catch {}
+}
+
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && state === 'play') setState('menu');
+});
+
+canvas.addEventListener('click', () => {
+  if (state === 'play' && !document.pointerLockElement) lockPointer();
+});
+
+let dragLook = null;
+canvas.addEventListener('pointerdown', (e) => { if (state === 'play' && !document.pointerLockElement) dragLook = { x: e.clientX, y: e.clientY }; });
+addEventListener('pointerup', () => { dragLook = null; });
+addEventListener('mousemove', (e) => {
+  if (state !== 'play') return;
+  let dx = 0, dy = 0;
+  if (document.pointerLockElement === canvas) {
+    dx = e.movementX; dy = e.movementY;
+  } else if (dragLook) {
+    dx = e.clientX - dragLook.x; dy = e.clientY - dragLook.y;
+    dragLook = { x: e.clientX, y: e.clientY };
+  } else return;
+  cam.yaw -= dx * 0.0024;
+  cam.pitch = Math.max(-0.45, Math.min(1.35, cam.pitch + dy * 0.0024));
+  cam.lastMouse = performance.now();
+});
+
+const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
+
+addEventListener('keydown', (e) => {
+  if (isTyping(e)) {
+    if (e.code === 'Escape') e.target.blur();
+    return;
+  }
+  if (state === 'map' && (e.code === 'KeyM' || e.code === 'Escape')) return setState('play');
+  if (state === 'character' && e.code === 'Escape') return setState('menu');
+  if (state === 'menu' && e.code === 'Escape') {
+    if (performance.now() - stateAt > 400) setState('play');
+    return;
+  }
+  if (state !== 'play') return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  keys.add(e.code);
+  if (e.repeat) return;
+  switch (e.code) {
+    case 'Space': jumpPressed = true; break;
+    case 'KeyE': toggleBike(); break;
+    case 'KeyB': callBike(); break;
+    case 'KeyF':
+      cam.view = (cam.view + 1) % VIEWS.length;
+      cam.fp = false;
+      toast('View: ' + VIEWS[cam.view].name, 1200);
+      break;
+    case 'KeyQ': cam.shoulder *= -1; break;
+    case 'KeyV': cam.fp = !cam.fp; break;
+    case 'KeyM': openMap(); break;
+    case 'KeyY':
+      minimap.northUp = !minimap.northUp;
+      store.set('northUp', minimap.northUp);
+      toast(minimap.northUp ? 'Minimap: north up' : 'Minimap: heading up', 1200);
+      break;
+    case 'Backquote': setOption('fps', !settings.fps); break;
+    case 'KeyH': pressHop(); break;
+    case 'Escape': setState('menu'); break;
+  }
+});
+addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (e.code === 'KeyH') run.holdStart = null;
+});
+addEventListener('blur', () => keys.clear());
+
+function right(h) {
+  return new THREE.Vector3(-Math.cos(h), 0, Math.sin(h));
+}
+
+function toggleBike() {
+  if (P.riding) {
+    P.riding = false;
+    bike.pos.copy(P.pos);
+    bike.heading = P.heading;
+    bike.speed = 0;
+    scene.add(avatar.root);
+    P.pos.addScaledVector(right(P.heading), -0.9);
+    physics.resolve(P.pos, 0.4, 1.7);
+    return;
+  }
+  if (P.swimming) return toast('Not while swimming');
+  if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) > 2.8 || Math.abs(bike.pos.y - P.pos.y) > 1.5) {
+    return toast('Your bike is too far away. Press B to call it.');
+  }
+  P.riding = true;
+  P.pos.copy(bike.pos);
+  P.heading = bike.heading;
+  bike.speed = 0;
+  bikeMesh.add(avatar.root);
+  avatar.root.position.set(0, 0.11, -0.2);
+  avatar.root.rotation.set(0, 0, 0);
+}
+
+function callBike() {
+  if (P.riding) return;
+  if (P.swimming) return toast('Bikes do not swim');
+  bike.pos.copy(P.pos).addScaledVector(right(P.heading), 1.4);
+  physics.resolve(bike.pos, 0.6, 1.2);
+  bike.pos.y = physics.groundAt(bike.pos.x, bike.pos.z, P.pos.y + 0.5, GROUND);
+  bike.heading = P.heading;
+  toast('Your bike is here. Press E to ride.');
+}
+
+function teleport(x, z, outside) {
+  const pos = new THREE.Vector3(x, GROUND, z);
+  if (outside) {
+    for (let i = 0; i < 4; i++) physics.resolve(pos, 2.5, 1.7);
+  }
+  const onLand = land.test(pos.x, pos.z);
+  pos.y = physics.groundAt(pos.x, pos.z, outside ? GROUND : 1e4, onLand ? GROUND : WATER_LEVEL - 1.2);
+  P.pos.copy(pos);
+  P.vel.set(0, 0, 0);
+  if (P.riding) bike.speed = 0;
+  setState('play');
+}
+
+function pressHop() {
+  if (!HOP.length) return;
+  if (run.active) {
+    run.holdStart = performance.now();
+    return;
+  }
+  run.active = true;
+  run.start = performance.now();
+  run.done = new Set();
+  run.finishedAt = 0;
+  chime([523, 659]);
+  toast('Fountain hop! Touch all ' + HOP.length + ' water features as fast as you can.', 3200);
+}
+
+function fmtTime(ms) {
+  const s = ms / 1000, m = Math.floor(s / 60);
+  return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0');
+}
+
+function checkHop() {
+  if (!run.active) return;
+  HOP.forEach((c, i) => {
+    if (run.done.has(i)) return;
+    if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 9 && P.pos.y < GROUND + 15) {
+      run.done.add(i);
+      chime([659, 784, 988]);
+      toast(c.label + ' · ' + run.done.size + '/' + HOP.length, 1800);
+    }
+  });
+  if (run.done.size === HOP.length) {
+    const t = performance.now() - run.start;
+    run.active = false;
+    run.finishedAt = performance.now();
+    run.final = t;
+    const record = run.best == null || t < run.best;
+    if (record) { run.best = t; store.set('hopBest', t); }
+    chime([523, 659, 784, 1047]);
+    toast('Fountain hop done in ' + fmtTime(t) + (record ? ' · new best!' : ' · best ' + fmtTime(run.best)), 5000);
+  }
+}
+
+function updateHop() {
+  const panel = $('run');
+  const visible = run.active || (run.finishedAt && performance.now() - run.finishedAt < 8000);
+  panel.hidden = !visible;
+  beacons.forEach((b, i) => { b.visible = run.active && !run.done.has(i); });
+  if (!visible) return;
+  if (run.active) {
+    if (run.holdStart) {
+      const p = (performance.now() - run.holdStart) / 1000;
+      $('giveup-bar').style.width = Math.min(100, p * 100) + '%';
+      if (p >= 1) {
+        run.active = false;
+        run.holdStart = null;
+        run.finishedAt = 0;
+        toast('Fountain hop abandoned');
+      }
+    } else {
+      $('giveup-bar').style.width = '0%';
+    }
+  }
+  $('run-time').textContent = fmtTime(run.active ? performance.now() - run.start : run.final || 0);
+  $('run-list').innerHTML = HOP.map((c, i) => '<li class="' + (run.done.has(i) ? 'done' : '') + '">' + c.label + '</li>').join('');
+  $('run-foot').textContent = run.active ? 'Hold H to give up' : run.best != null ? 'Best ' + fmtTime(run.best) : '';
+}
+
+const lerpAngle = (a, b, t) => {
+  const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + d * t;
+};
+
+function step(dt) {
+  const fun = settings.fun;
+  const playing = state === 'play';
+  const k = keys;
+  const fwdIn = playing ? (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) : 0;
+  const sideIn = playing ? (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) : 0;
+  const sprint = playing && (k.has('ShiftLeft') || k.has('ShiftRight'));
+  const jumpHeld = playing && k.has('Space');
+  const prevX = P.pos.x, prevZ = P.pos.z;
+
+  if (P.riding) {
+    const max = (sprint ? 21 : 13) * (fun ? 1.7 : 1);
+    if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 9 * dt);
+    else if (fwdIn < 0) bike.speed = Math.max(-3, bike.speed - 14 * dt);
+    else bike.speed *= Math.exp(-0.7 * dt);
+    if (bike.speed > max) bike.speed = Math.max(max, bike.speed - 6 * dt);
+    const turn = 1.9 * Math.min(1, 0.35 + Math.abs(bike.speed) / 6) * (bike.speed < -0.1 ? -1 : 1);
+    P.heading -= sideIn * turn * dt;
+    P.vel.x = Math.sin(P.heading) * bike.speed;
+    P.vel.z = Math.cos(P.heading) * bike.speed;
+    bike.lean += (-sideIn * Math.min(1, Math.abs(bike.speed) / 8) * 0.32 - bike.lean) * (1 - Math.exp(-6 * dt));
+  } else {
+    const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+    let wx = -sy * fwdIn + cy * sideIn, wz = -cy * fwdIn - sy * sideIn;
+    const len = Math.hypot(wx, wz);
+    if (len > 0) { wx /= len; wz /= len; }
+    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : sprint ? (fun ? 26 : 8.5) : fun ? 7 : 4.3;
+    const a = P.grounded || P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : 1 - Math.exp(-2.5 * dt);
+    P.vel.x += (wx * speed - P.vel.x) * a;
+    P.vel.z += (wz * speed - P.vel.z) * a;
+    if (len > 0) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
+  }
+
+  if (jumpPressed && P.grounded && !P.swimming) {
+    P.vel.y = P.riding ? (fun ? 10 : 5.5) : fun ? 16 : 7.6;
+    P.grounded = false;
+  }
+  jumpPressed = false;
+  if (P.climbing) P.vel.y = fun ? 11 : 4.6;
+  else P.vel.y -= (fun ? 9 : 22) * dt;
+
+  P.pos.x += P.vel.x * dt;
+  P.pos.z += P.vel.z * dt;
+  P.pos.y += P.vel.y * dt;
+  P.pos.x = Math.max(minX + 5, Math.min(maxX - 5, P.pos.x));
+  P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
+
+  const hit = physics.resolve(P.pos, P.riding ? 0.5 : 0.36, 1.7);
+  P.climbing = !P.riding && !P.swimming && !!hit && jumpHeld && (fwdIn !== 0 || sideIn !== 0);
+  if (hit && P.riding) bike.speed *= 0.5;
+
+  const onLand = land.test(P.pos.x, P.pos.z);
+  const ground = physics.groundAt(P.pos.x, P.pos.z, P.pos.y, onLand ? GROUND : -100);
+  if (P.riding && ground < -50) {
+    P.pos.x = prevX;
+    P.pos.z = prevZ;
+    bike.speed = 0;
+    toast('That is the Pacific. Your bike stays dry.', 1500);
+  }
+  const wasGrounded = P.grounded;
+  if (ground > -50) {
+    P.swimming = false;
+    if (P.pos.y <= ground || (wasGrounded && P.vel.y <= 0 && P.pos.y - ground < 0.6)) {
+      P.pos.y = ground;
+      if (P.vel.y < 0) P.vel.y = 0;
+      P.grounded = true;
+    } else {
+      P.grounded = false;
+    }
+  } else {
+    const swimY = WATER_LEVEL - 1.1;
+    P.grounded = false;
+    if (P.pos.y <= swimY) {
+      P.pos.y = swimY;
+      P.vel.y = Math.max(0, P.vel.y);
+      if (!P.swimming) toast('Splash. Welcome to the Salish Sea.', 1800);
+      P.swimming = true;
+    } else {
+      P.swimming = false;
+    }
+  }
+
+  checkHop();
+  const hs = Math.hypot(P.vel.x, P.vel.z);
+  const mode = P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
+  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : hs);
+
+  if (P.riding) {
+    bike.pos.copy(P.pos);
+    bike.heading = P.heading;
+  } else {
+    avatar.root.position.copy(P.pos);
+    avatar.root.rotation.set(0, P.heading, 0);
+    bike.lean *= 0.9;
+    bike.pos.y = Math.max(bike.pos.y - 9 * dt, physics.groundAt(bike.pos.x, bike.pos.z, bike.pos.y, land.test(bike.pos.x, bike.pos.z) ? GROUND : WATER_LEVEL - 0.3));
+  }
+  bikeMesh.position.copy(bike.pos);
+  bikeMesh.rotation.set(0, bike.heading, P.riding ? bike.lean : 0.12);
+  for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
+}
+
+const tmp = new THREE.Vector3();
+function updateCamera(dt) {
+  const v = VIEWS[cam.view];
+  if (P.riding && performance.now() - cam.lastMouse > 900 && Math.abs(bike.speed) > 1) {
+    cam.yaw = lerpAngle(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
+  }
+  const headY = P.pos.y + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55);
+  const fp = cam.fp && state !== 'character';
+  avatar.setVisible(!fp);
+  if (fp) {
+    const q = -cam.pitch;
+    camera.position.set(P.pos.x, headY + 0.12, P.pos.z);
+    tmp.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
+    camera.lookAt(tmp.add(camera.position));
+    return;
+  }
+  let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? -0.45), dist = v.dist, side = v.side * cam.shoulder;
+  if (state === 'character') {
+    yaw = P.heading + 0.35;
+    pitch = 0.1;
+    dist = 3.4;
+    side = 0.9;
+  }
+  const target = new THREE.Vector3(P.pos.x, headY - (state === 'character' ? 0.5 : 0), P.pos.z);
+  target.addScaledVector(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)), side);
+  const desired = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
+  const t = physics.segmentBlocked(target, desired);
+  if (t < 1) desired.lerpVectors(target, desired, Math.max(0.08, t - 0.04));
+  desired.y = Math.max(desired.y, (land.test(desired.x, desired.z) ? GROUND : WATER_LEVEL) + 0.35);
+  camera.position.copy(desired);
+  camera.lookAt(target);
+}
+
+const labelEls = Array.from({ length: 14 }, () => {
+  const el = document.createElement('div');
+  el.className = 'label';
+  $('labels').appendChild(el);
+  return el;
+});
+let labelPicks = [];
+let lastPick = 0;
+const proj = new THREE.Vector3();
+function updateLabels(now) {
+  if (now - lastPick > 250) {
+    lastPick = now;
+    const near = [];
+    const range = cam.view === 2 ? 320 : 170;
+    for (const l of world.labels) {
+      const d = Math.hypot(l.x - P.pos.x, l.z - P.pos.z);
+      if (d < range) near.push({ ...l, d, kind: 'building' });
+    }
+    near.sort((a, b) => a.d - b.d);
+    const pois = data.pois
+      .filter((p) => p.n)
+      .map((p) => ({ name: p.n, x: p.x, y: GROUND + 4, z: p.z, d: Math.hypot(p.x - P.pos.x, p.z - P.pos.z), kind: 'poi' }))
+      .filter((p) => p.d < 55)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 4);
+    labelPicks = [...near.slice(0, labelEls.length - pois.length), ...pois];
+  }
+  const W = innerWidth, H = innerHeight;
+  labelEls.forEach((el, i) => {
+    const l = labelPicks[i];
+    if (!l || state === 'intro' || state === 'map') { el.style.display = 'none'; return; }
+    proj.set(l.x, l.y, l.z).project(camera);
+    if (proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    if (el.textContent !== l.name) el.textContent = l.name;
+    el.className = 'label ' + l.kind;
+    el.style.transform = 'translate(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
+    el.style.opacity = String(Math.max(0.25, 1 - l.d / 220));
+  });
+}
+
+let lastLocate = 0;
+function updateLocation(now) {
+  if (now - lastLocate < 300) return;
+  lastLocate = now;
+  const x = P.pos.x, z = P.pos.z;
+  let name = null, sub = '';
+  const under = physics.buildingAt(x, z);
+  if (under && P.pos.y >= under.H - 0.7 && under.name) {
+    name = under.name;
+    sub = 'Rooftop';
+  }
+  if (!name && P.swimming) { name = 'Salish Sea'; sub = 'Swimming'; }
+  if (!name) {
+    const nb = physics.nearestNamed(x, z, 22);
+    if (nb) { name = nb.name; sub = 'Nearby'; }
+  }
+  if (!name) {
+    const area = world.namedAreas.find((a) => x >= a.minx && x <= a.maxx && z >= a.minz && z <= a.maxz && a.rings.reduce((ins, r) => (pointInRing(r, x, z) ? !ins : ins), false));
+    if (area) { name = area.name; sub = { park: 'Park', garden: 'Garden', pitch: 'Field', sand: 'Beach', wood: 'Forest', water: 'Water' }[area.kind] || 'Area'; }
+  }
+  if (!name) {
+    let best = 16, road = null;
+    for (const r of world.namedRoads) {
+      for (let i = 0; i + 3 < r.p.length; i += 2) {
+        const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az;
+        if (Math.abs(ax - x) > 400 && Math.abs(ax - x) > 400) continue;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        const d = Math.hypot(x - ax - t * dx, z - az - t * dz);
+        if (d < best) { best = d; road = r; }
+      }
+    }
+    if (road) { name = road.n; sub = 'Street'; }
+  }
+  $('location-name').textContent = name || 'UBC Point Grey';
+  $('location-sub').textContent = name ? sub : 'Campus';
+}
+
+function updatePrompt() {
+  const el = $('prompt');
+  let html = '';
+  if (state === 'play') {
+    if (P.riding) html = '<kbd>E</kbd> Get off';
+    else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = '<kbd>E</kbd> Ride bike';
+    else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = '<kbd>H</kbd> Start fountain hopping speedrun';
+  }
+  el.hidden = !html;
+  if (el.innerHTML !== html) el.innerHTML = html;
+}
+
+const clockFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', hour: 'numeric', minute: '2-digit' });
+function hourSetting() {
+  return settings.time === 'live' ? null : Number(settings.time);
+}
+function weatherKind() {
+  return settings.weather === 'live' ? weather.kind : settings.weather;
+}
+function updateClock() {
+  const h = hourSetting();
+  let time;
+  if (h == null) time = clockFmt.format(new Date());
+  else {
+    const hh = Math.floor(h), mm = Math.round((h - hh) * 60);
+    time = ((hh + 11) % 12) + 1 + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' AM' : ' PM');
+  }
+  $('clock-time').textContent = time;
+  const label = settings.weather === 'live' ? weather.label : WEATHER_LABELS[settings.weather];
+  const temp = settings.weather === 'live' && weather.temp != null ? ' · ' + Math.round(weather.temp) + '°C' : '';
+  $('clock-weather').textContent = label + temp;
+}
+
+async function refreshWeather() {
+  try {
+    weather = await fetchWeather();
+  } catch {
+    weather = { label: 'Probably raining', kind: 'rain', temp: null };
+  }
+  updateClock();
+}
+
+function openMap() {
+  setState('map');
+  fullMap.open(P.pos);
+  $('map-search').value = '';
+}
+
+const markers = () => ({
+  player: { x: P.pos.x, z: P.pos.z, heading: P.heading },
+  bike: P.riding ? null : { x: bike.pos.x, z: bike.pos.z },
+  checkpoints: run.active ? HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.done.has(i) })) : [],
+});
+
+const fullMap = new FullMap($('map'), mapImage, {
+  physics,
+  places,
+  markers: () => ({ ...markers(), checkpoints: HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.active && run.done.has(i) })) }),
+  onTeleport: (x, z) => teleport(x, z, false),
+});
+$('map-search').addEventListener('change', (e) => {
+  const p = findPlace(e.target.value);
+  if (p) fullMap.focus(p);
+});
+$('map-go').addEventListener('click', () => {
+  const p = findPlace($('map-search').value) || fullMap.pin;
+  if (p) teleport(p.x, p.z, p.kind === 'building');
+});
+$('map-close').addEventListener('click', () => setState('play'));
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  if (state === 'map') fullMap.draw();
+});
+
+function setOption(key, value) {
+  settings[key] = value;
+  store.set('settings', settings);
+  if (key === 'fps') $('fps').hidden = !value;
+  if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+  syncMenu();
+  updateClock();
+}
+
+function syncMenu() {
+  $('opt-time').value = settings.time;
+  $('opt-weather').value = settings.weather;
+  $('opt-fun').checked = settings.fun;
+  $('opt-shadows').checked = settings.shadows;
+  $('opt-fps').checked = settings.fps;
+}
+$('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
+$('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
+$('opt-fun').addEventListener('change', (e) => setOption('fun', e.target.checked));
+$('opt-shadows').addEventListener('change', (e) => setOption('shadows', e.target.checked));
+$('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked));
+$('btn-resume').addEventListener('click', () => setState('play'));
+$('btn-map').addEventListener('click', openMap);
+$('btn-character').addEventListener('click', () => { setState('character'); syncCharacter(); });
+$('clock').addEventListener('click', () => { if (state === 'play') setState('menu'); });
+
+function syncCharacter() {
+  const L = avatar.look;
+  $('char-name').value = L.name;
+  document.querySelectorAll('#character [data-key]').forEach((group) => {
+    group.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === L[group.dataset.key]));
+  });
+}
+function updateLook(patch) {
+  avatar.setLook({ ...avatar.look, ...patch });
+  store.set('look', avatar.look);
+  syncCharacter();
+}
+for (const [key, colors] of Object.entries(SWATCHES)) {
+  const el = document.querySelector('#character .swatches[data-key="' + key + '"]');
+  el.innerHTML = colors.map((c) => '<button type="button" data-v="' + c + '" style="--c:' + c + '" aria-label="' + c + '"></button>').join('');
+}
+document.querySelectorAll('#character [data-key]').forEach((group) => {
+  group.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) updateLook({ [group.dataset.key]: b.dataset.v });
+  });
+});
+$('char-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || 'Thunderbird' }));
+$('char-reset').addEventListener('click', () => updateLook({ ...DEFAULT_LOOK }));
+$('char-done').addEventListener('click', () => setState('play'));
+
+syncMenu();
+$('fps').hidden = !settings.fps;
+refreshWeather();
+setInterval(refreshWeather, 10 * 60 * 1000);
+setInterval(updateClock, 1000);
+updateClock();
+
+let last = performance.now();
+let frames = 0, fpsAt = last;
+function frame(now) {
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+  last = now;
+  const sub = dt > 0.025 ? 2 : 1;
+  for (let i = 0; i < sub; i++) step(dt / sub);
+  updateCamera(dt);
+  const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
+  world.setWindowGlow(lit.glow);
+  renderer.shadowMap.enabled = settings.shadows;
+  renderer.render(scene, camera);
+  if (state !== 'intro') {
+    minimap.draw(markers(), cam.yaw);
+    updateLabels(now);
+    updateLocation(now);
+    updatePrompt();
+    updateHop();
+    if (state === 'map') fullMap.draw();
+  }
+  frames++;
+  if (now - fpsAt > 500) {
+    $('fps').textContent = Math.round((frames * 1000) / (now - fpsAt)) + ' fps';
+    frames = 0;
+    fpsAt = now;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+playBtn.disabled = false;
+setStatus('Play');
+playBtn.addEventListener('click', () => {
+  setState('play');
+  toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
+});
