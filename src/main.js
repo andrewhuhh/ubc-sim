@@ -20,9 +20,11 @@ import { randomName } from './names.js';
 import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
 import { Fishing } from './fishing.js';
-import { Minigames } from './minigames.js';
+import { Clubs } from './clubs.js';
+import { CLUB_PLACES } from './clubdata.js';
 import { Farm, prepareFarm } from './farm.js';
 import { TimeTrials } from './timetrials.js';
+import { TRIAL_PLACES } from './trialroutes.js';
 import { TOUCH, QUALITY, pixelRatio } from './quality.js';
 import { TouchControls } from './touch.js';
 import { Traverse } from './traverse.js';
@@ -111,6 +113,8 @@ for (const p of farmPlan?.places || []) addPlace(p);
 for (const l of world.labels) addPlace({ name: l.name, x: l.x, z: l.z, kind: 'building', size: l.size });
 for (const p of data.pois) addPlace({ name: p.n, x: p.x, z: p.z, kind: p.t });
 for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); addPlace({ name: a.n, x, z, kind: a.t }); }
+for (const p of CLUB_PLACES) addPlace(p);
+for (const p of TRIAL_PLACES) addPlace(p);
 const shopCount = new Map();
 for (const f of world.storefronts.fronts) shopCount.set(f.shop.n, (shopCount.get(f.shop.n) || 0) + 1);
 for (const f of world.storefronts.fronts) {
@@ -275,13 +279,17 @@ const net = mp.net;
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen) lockPointer(); } });
 const fishing = new Fishing({ scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
-const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get games() { return games; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
-const games = new Minigames({ scene, camera, player: P, interiors, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
-const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => !!games.round || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
-const trials = new TimeTrials({ scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hopActive: () => run.active });
+const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
+const clubs = new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst() });
+const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
+const trials = new TimeTrials({
+  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hopActive: () => run.active,
+  driving: () => (P.driving ? (P.driving.it.T.kind === 'bus' ? 'bus' : 'car') : null),
+  fun: { get: () => settings.fun, force: (on) => { settings.fun = on; syncMenu(); }, restore: (on) => setOption('fun', on) },
+});
 const drive = new Driving({
   player: P, avatar, physics, paintball, sound, toast, vehicles: world.vehicles, bounds: data.bounds, wet: inWater, open: (x, z) => !inWater(x, z),
-  busy: () => interiors.inside || fishing.equipped || !!games.round || seats.sitting,
+  busy: () => interiors.inside || fishing.equipped || clubs.busy || seats.sitting,
   people: (fn) => {
     world.crowd.each(fn);
     for (const p of mp.net.peers.values()) if (p.state && p.state.mode !== 'drive') fn(p.state.x, p.state.y, p.state.z);
@@ -333,7 +341,7 @@ document.addEventListener('pointerlockchange', () => {
     return;
   }
   if (mapOpen) stateAt = performance.now();
-  if (state === 'play' && !menuOpen && !mapOpen && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release() && !games.release()) setMenu(true);
+  if (state === 'play' && !menuOpen && !mapOpen && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
@@ -414,8 +422,9 @@ addEventListener('keydown', (e) => {
       break;
     case 'Backquote': setOption('fps', !settings.fps); break;
     case 'KeyH':
+      if (trials.press()) break;
       if (P.driving) drive.horn(true);
-      else if (!trials.press()) pressHop();
+      else pressHop();
       break;
     case 'KeyG': world.crowd.greet(); avatar.wave(); net.send('emote', 'wave'); break;
     case 'Escape': setMenu(true); break;
@@ -894,15 +903,14 @@ function updatePrompt() {
   const el = $('prompt');
   let html = '';
   if (state === 'play') {
-    if (P.driving) html = drive.prompt;
+    if (P.driving) html = trials.prompt || drive.prompt;
     else if (P.riding) html = trials.prompt || '<kbd>E</kbd> Get off';
     else if (seats.sitting) html = seats.prompt;
-    else if (games.round) html = games.prompt;
     else if (fishing.equipped) html = fishing.prompt;
     else if (vehicleFirst()) html = drive.prompt;
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = '<kbd>E</kbd> Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
-    else if (games.prompt) html = games.prompt;
+    else if (clubs.prompt) html = clubs.prompt;
     else if (farm.prompt) html = farm.prompt;
     else if (fishing.prompt) html = fishing.prompt;
     else if (seats.prompt) html = seats.prompt;
@@ -1092,7 +1100,7 @@ setInterval(updateClock, 1000);
 updateClock();
 
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...games.materials, ...farm.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;
@@ -1113,7 +1121,7 @@ function frame(now) {
   world.setWindowGlow(lit.glow);
   paintball.update(dt, lit.day);
   fishing.update(dt);
-  games.update(dt);
+  clubs.update(dt);
   farm.update(dt);
   trials.update(dt);
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());

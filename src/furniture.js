@@ -387,8 +387,8 @@ export class Seats {
   }
 
   find() {
-    const { player: P, interiors, games, fishing, bikeNear } = this.ctx;
-    if (P.riding || P.driving || P.swimming || !P.grounded || interiors.inside || interiors.prompt || games.prompt || fishing.equipped || fishing.prompt || bikeNear()) return null;
+    const { player: P, interiors, clubs, fishing, bikeNear } = this.ctx;
+    if (P.riding || P.driving || P.swimming || !P.grounded || interiors.inside || interiors.prompt || clubs.prompt || fishing.equipped || fishing.prompt || bikeNear()) return null;
     let best = null, bd = 1.25;
     colliders.query(P.pos.x - 1.6, P.pos.z - 1.6, P.pos.x + 1.6, P.pos.z + 1.6, (sh) => {
       const st = sh.d?.seat;

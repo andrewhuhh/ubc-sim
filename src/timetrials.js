@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { GROUND } from './world.js';
 import { paintMaterial } from './paint.js';
-import { TRIALS, TRIAL } from './trialroutes.js';
+import { TRIALS, TRIAL, VEHICLES, MODES, presets } from './trialroutes.js';
 
 const $ = (id) => document.getElementById(id);
 const ground = (x, z) => heightAt(x, z) + GROUND;
@@ -12,6 +12,10 @@ const fmtTime = (ms) => {
 };
 const fmtDelta = (ms) => (ms < 0 ? '−' : '+') + (Math.abs(ms) / 1000).toFixed(1);
 const COLORS = { idle: '#002145', next: '#f2a900', later: '#fbf7ee', finish: '#c8102e', wood: '#6b4a2f' };
+const ICON = { bike: '#002145', foot: '#1f7a3d', car: '#c8102e', bus: '#c8102e', any: '#002145' };
+const GO = { bike: 'Ride', foot: 'Run', car: 'Drive', bus: 'Drive', any: 'Go' };
+const THE = { bike: 'the bike', car: 'the car', bus: 'the bus' };
+const MANY = { bike: 'Bikes', car: 'Cars', bus: 'Buses' };
 
 function canvasTex(w, h, draw) {
   const cv = document.createElement('canvas');
@@ -44,15 +48,20 @@ const signTexture = (t) => canvasTex(320, 240, (g, w, h) => {
   g.textBaseline = 'middle';
   g.fillStyle = '#f2a900';
   g.font = '800 22px system-ui, sans-serif';
-  g.fillText('BIKE TIME TRIAL', 22, 62);
+  g.fillText(VEHICLES[t.vehicle || 'bike'].kind.toUpperCase(), 22, 58);
   g.fillStyle = '#fbf7ee';
-  g.font = '800 38px system-ui, sans-serif';
+  g.font = '800 34px system-ui, sans-serif';
   const words = t.name.toUpperCase().split(' ');
   const lines = [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')];
-  lines.forEach((l, i) => g.fillText(l, 22, 108 + i * 42));
-  g.font = '600 20px system-ui, sans-serif';
+  lines.forEach((l, i) => g.fillText(l, 22, 98 + i * 38));
+  g.font = '700 18px system-ui, sans-serif';
+  g.fillStyle = '#f2a900';
+  g.fillText(VEHICLES[t.vehicle || 'bike'].rule, 22, 178);
+  g.fillStyle = t.mode === 'fun' ? '#7ee0a1' : t.mode === 'normal' ? '#ffb3ba' : '#c9d3df';
+  g.fillText(MODES[t.mode || 'any'], 22, 200);
+  g.font = '600 17px system-ui, sans-serif';
   g.fillStyle = '#c9d3df';
-  g.fillText(t.km + ' km · ' + (t.loop ? t.gates.length : t.gates.length - 1) + ' checkpoints', 22, 205);
+  g.fillText(t.km + ' km · ' + (t.loop ? t.gates.length : t.gates.length - 1) + ' checkpoints', 22, 222);
 });
 
 export class TimeTrials {
@@ -91,7 +100,7 @@ export class TimeTrials {
       const g0 = r.gates[0], sx = g0.p.x + g0.R.x * (TRIAL.gateWidth / 2 + 2.2) - g0.F.x * 1.5, sz = g0.p.z + g0.R.z * (TRIAL.gateWidth / 2 + 2.2) - g0.F.z * 1.5, sy = ground(sx, sz);
       q.setFromAxisAngle(Y, g0.h + Math.PI);
       for (const side of [-0.68, 0.68]) {
-        const x = sx + g0.R.x * side, z = sz + g0.R.z * side;
+        const x = sx + g0.R.x * side + g0.F.x * 0.26, z = sz + g0.R.z * side + g0.F.z * 0.26;
         m.compose(p.set(x, ground(x, z) - 0.5, z), q, s.set(0.4, sy + 2.6 - ground(x, z), 0.4));
         this.posts.setMatrixAt(pi, m);
         this.posts.setColorAt(pi++, new THREE.Color(COLORS.wood));
@@ -131,7 +140,7 @@ export class TimeTrials {
     if (!img) return;
     const g = img.canvas.getContext('2d');
     for (const r of this.routes) {
-      const x = (r.gates[0].p.x - img.minx) * img.scale, y = (r.gates[0].p.z - img.minz) * img.scale;
+      const x = (r.gates[0].p.x - img.minx) * img.scale, y = (r.gates[0].p.z - img.minz) * img.scale, ink = ICON[r.def.vehicle || 'bike'];
       g.save();
       g.beginPath();
       g.arc(x, y, 7.5, 0, Math.PI * 2);
@@ -140,24 +149,43 @@ export class TimeTrials {
       g.clip();
       for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) {
         if ((i + j) % 2) continue;
-        g.fillStyle = '#002145';
+        g.fillStyle = ink;
         g.fillRect(x + i * 2.6, y + j * 2.6, 2.6, 2.6);
       }
       g.restore();
       g.beginPath();
       g.arc(x, y, 7.5, 0, Math.PI * 2);
       g.lineWidth = 1.5;
-      g.strokeStyle = '#002145';
+      g.strokeStyle = ink;
       g.stroke();
     }
+  }
+
+  get mount() {
+    return this.ctx.driving?.() || (this.ctx.player.riding ? 'bike' : 'foot');
+  }
+
+  refusal(r, during) {
+    const need = r.def.vehicle || 'bike', have = this.mount;
+    if (need === 'any' || need === have) return '';
+    if (during) {
+      if (have === 'foot') return (need === 'bike' ? 'You got off the bike' : 'You left ' + THE[need]) + ' · ' + r.name + ' cancelled';
+      return MANY[have] + ' aren\'t allowed on the ' + r.name + ' · run cancelled';
+    }
+    const head = 'The ' + r.name + ' is ' + VEHICLES[need].rule.toLowerCase() + ' · ';
+    if (need === 'foot') return head + (have === 'bike' ? 'get off the bike' : 'leave ' + THE[have]) + ' to start';
+    if (need === 'bike') return head + (have === 'foot' ? '' : 'leave ' + THE[have] + ' and ') + 'press B to call your bike';
+    return head + (have === 'foot' ? 'get in a ' + need : 'swap ' + THE[have] + ' for a ' + need) + ' and drive up to the start gate';
   }
 
   get prompt() {
     const r = this.near;
     if (this.run || !r || this.ctx.hopActive()) return '';
-    const best = this.best[r.id]?.t;
-    if (this.ctx.player.riding) return '<kbd>H</kbd> Start the ' + r.name + (best ? ' · best ' + fmtTime(best) : '');
-    return '<kbd>B</kbd> Call your bike to ride the ' + r.name;
+    const best = this.best[r.id]?.t, need = r.def.vehicle || 'bike', have = this.mount;
+    if (!this.refusal(r)) return '<kbd>H</kbd> Start the ' + r.name + ' · ' + presets(r.def) + (best ? ' · best ' + fmtTime(best) : '');
+    if (need === 'bike' && have === 'foot') return '<kbd>B</kbd> Call your bike to ride the ' + r.name;
+    if (need === 'foot' && have === 'bike') return '<kbd>E</kbd> Get off the bike to run the ' + r.name + ' (foot race)';
+    return this.refusal(r);
   }
 
   press() {
@@ -165,7 +193,12 @@ export class TimeTrials {
       if (this.armed && this.holdStart == null) this.holdStart = performance.now();
       return true;
     }
-    if (!this.near || !this.ctx.player.riding || this.ctx.hopActive()) return false;
+    if (!this.near || this.ctx.hopActive()) return false;
+    const no = this.refusal(this.near);
+    if (no) {
+      this.ctx.toast(no, 2600);
+      return true;
+    }
     this.start(this.near);
     return true;
   }
@@ -176,16 +209,24 @@ export class TimeTrials {
   }
 
   start(route) {
-    this.run = { route, phase: 'count', t: 0, time: 0, k: 0, splits: [], beep: -1 };
+    const mode = route.def.mode || 'any', fun = this.ctx.fun;
+    this.run = { route, phase: 'count', t: 0, time: 0, k: 0, splits: [], beep: -1, hold: this.ctx.player.pos.clone(), want: mode === 'any' || !fun ? null : mode === 'fun', funWas: fun?.get() };
     this.result = null;
     this.holdStart = null;
     this.armed = false;
     this.last.copy(this.ctx.player.pos);
     this.dirty = true;
-    this.ctx.toast(route.name + ' · ' + route.def.km + ' km, ' + route.seq.length + ' gates. Ride through each gold gate in order.', 3000);
+    const forced = this.run.want != null && this.run.want !== this.run.funWas;
+    if (this.run.want != null) fun.force(this.run.want);
+    this.ctx.toast(route.name + ' · ' + route.def.km + ' km, ' + route.seq.length + ' gates. ' + GO[route.def.vehicle || 'bike'] + ' through each gold gate in order.' + (forced ? ' ' + MODES[mode] + ' for this race.' : ''), 3400);
+  }
+
+  restoreMode(run) {
+    if (run.want != null && this.ctx.fun.get() !== run.funWas) this.ctx.fun.restore(run.funWas);
   }
 
   stop(text) {
+    this.restoreMode(this.run);
     this.run = null;
     this.holdStart = null;
     this.dirty = true;
@@ -208,6 +249,7 @@ export class TimeTrials {
   finish(run) {
     const { route, time } = run, prev = this.best[route.id]?.t;
     const record = prev == null || time < prev;
+    this.restoreMode(run);
     if (record) {
       this.best[route.id] = { t: Math.round(time), splits: run.splits.map(Math.round) };
       this.save();
@@ -229,7 +271,7 @@ export class TimeTrials {
     const now = performance.now();
     if (now - (this.heard.get(id) || 0) < 5000) return;
     this.heard.set(id, now);
-    this.ctx.chat?.system(peer.name + ' rode the ' + route.name + ' in ' + fmtTime(t));
+    this.ctx.chat?.system(peer.name + ' ' + VEHICLES[route.def.vehicle || 'bike'].verb + ' the ' + route.name + ' in ' + fmtTime(t));
   }
 
   checkpoints() {
@@ -247,7 +289,12 @@ export class TimeTrials {
     const { player: P, state } = this.ctx;
     const run = this.run;
     if (run) {
-      if (!P.riding) this.stop('You got off the bike · ' + run.route.name + ' cancelled');
+      const no = this.refusal(run.route, true);
+      if (run.want != null && this.ctx.fun.get() !== run.want) {
+        this.ctx.fun.force(run.want);
+        this.ctx.toast(MODES[run.route.def.mode] + ' until the ' + run.route.name + ' ends', 2200);
+      }
+      if (no) this.stop(no);
       else if (Math.hypot(P.pos.x - this.last.x, P.pos.z - this.last.z) > 30) this.stop(run.route.name + ' cancelled');
       else if (this.holdStart != null && (performance.now() - this.holdStart) / 1000 >= TRIAL.giveUp) this.stop(run.route.name + ' abandoned');
       else if (this.ctx.active()) this.step(run, dt);
@@ -274,6 +321,12 @@ export class TimeTrials {
     if (run.phase === 'count') {
       run.t += dt;
       bike.speed = 0;
+      if (P.driving) P.driving.vx = P.driving.vz = P.driving.speed = 0;
+      else if (!P.riding) {
+        P.pos.x = run.hold.x;
+        P.pos.z = run.hold.z;
+        P.vel.x = P.vel.z = 0;
+      }
       const n = Math.ceil(TRIAL.countdown - run.t);
       if (n !== run.beep && n > 0) {
         run.beep = n;
