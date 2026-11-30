@@ -21,6 +21,7 @@ import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
 import { Fishing } from './fishing.js';
 import { Minigames } from './minigames.js';
+import { Farm, prepareFarm } from './farm.js';
 import { TimeTrials } from './timetrials.js';
 import { TOUCH, QUALITY, pixelRatio } from './quality.js';
 import { TouchControls } from './touch.js';
@@ -84,6 +85,7 @@ setStatus('Building campus…');
 setProgress(0.75);
 await new Promise((r) => setTimeout(r, 30));
 
+const farmPlan = prepareFarm(data);
 const world = buildWorld(data, renderer);
 scene.add(world.group);
 const physics = new Physics(data);
@@ -104,6 +106,7 @@ const addPlace = (p) => {
   seen.add(p.name);
   places.push(p);
 };
+for (const p of farmPlan?.places || []) addPlace(p);
 for (const l of world.labels) addPlace({ name: l.name, x: l.x, z: l.z, kind: 'building', size: l.size });
 for (const p of data.pois) addPlace({ name: p.n, x: p.x, z: p.z, kind: p.t });
 for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); addPlace({ name: a.n, x, z, kind: a.t }); }
@@ -262,6 +265,7 @@ const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('se
 const fishing = new Fishing({ scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get games() { return games; }, get fishing() { return fishing; }, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const games = new Minigames({ scene, camera, player: P, interiors, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
+const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => !!games.round || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt, bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const trials = new TimeTrials({ scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hopActive: () => run.active });
 
 function setState(next, panel = '') {
@@ -857,6 +861,7 @@ function updatePrompt() {
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = '<kbd>E</kbd> Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
     else if (games.prompt) html = games.prompt;
+    else if (farm.prompt) html = farm.prompt;
     else if (fishing.prompt) html = fishing.prompt;
     else if (seats.prompt) html = seats.prompt;
     else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = '<kbd>H</kbd> Start fountain hopping speedrun';
@@ -1045,7 +1050,7 @@ setInterval(updateClock, 1000);
 updateClock();
 
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...games.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...games.materials, ...farm.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;
@@ -1065,6 +1070,7 @@ function frame(now) {
   paintball.update(dt, lit.day);
   fishing.update(dt);
   games.update(dt);
+  farm.update(dt);
   trials.update(dt);
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
   interiors.update(dt, P.pos, lit.glow);

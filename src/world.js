@@ -353,6 +353,7 @@ export function buildWorld(data, renderer) {
 
   return {
     group,
+    drape: terrain.drape,
     crowd,
     furniture,
     vehicles,
