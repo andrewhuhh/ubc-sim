@@ -1,0 +1,243 @@
+import * as THREE from 'three';
+
+function brushTexture() {
+  const S = 256;
+  const dab = new Float32Array(S * S);
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let n = 0; n < 1100; n++) {
+    const cx = rand() * S, cy = rand() * S;
+    const ang = 0.35 + (rand() - 0.5) * 0.8;
+    const len = 7 + rand() * 13, wid = 2.2 + rand() * 3.2;
+    const v = rand() * 2 - 1;
+    const ca = Math.cos(ang), sa = Math.sin(ang), R = Math.ceil(len);
+    for (let dy = -R; dy <= R; dy++) {
+      for (let dx = -R; dx <= R; dx++) {
+        const u = (dx * ca + dy * sa) / len, w = (-dx * sa + dy * ca) / wid;
+        const d = u * u + w * w;
+        if (d >= 1) continue;
+        const x = (((Math.floor(cx) + dx) % S) + S) % S, y = (((Math.floor(cy) + dy) % S) + S) % S;
+        dab[y * S + x] += v * (1 - d) * (1 - d);
+      }
+    }
+  }
+  const grid = (cells) => {
+    const g = Array.from({ length: cells * cells }, () => rand());
+    return (x, y) => {
+      const fx = (x / S) * cells, fy = (y / S) * cells;
+      const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+      const at = (i, j) => g[((j % cells) + cells) % cells * cells + (((i % cells) + cells) % cells)];
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      return (at(x0, y0) * (1 - sx) + at(x0 + 1, y0) * sx) * (1 - sy) + (at(x0, y0 + 1) * (1 - sx) + at(x0 + 1, y0 + 1) * sx) * sy;
+    };
+  };
+  const o1 = grid(4), o2 = grid(8), o3 = grid(16);
+  let lo = Infinity, hi = -Infinity;
+  for (const v of dab) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const data = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = y * S + x;
+      const drift = o1(x, y) * 0.55 + o2(x, y) * 0.3 + o3(x, y) * 0.15;
+      data[i * 4] = drift * 255;
+      data[i * 4 + 1] = 128;
+      data[i * 4 + 2] = ((dab[i] - lo) / (hi - lo)) * 255;
+      data[i * 4 + 3] = 255;
+    }
+  }
+  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export const PAINT = {
+  uBrushTex: { value: brushTexture() },
+  uBrush: { value: 1 },
+  uShadeTint: { value: new THREE.Color(0.93, 0.97, 1.08) },
+  uFocus: { value: new THREE.Vector3() },
+};
+
+const VERT_DECL = 'varying vec3 vPaintPos;\n';
+const VERT_BODY = [
+  '#include <project_vertex>',
+  'vec4 paintWorld = vec4( transformed, 1.0 );',
+  '#ifdef USE_INSTANCING',
+  '  paintWorld = instanceMatrix * paintWorld;',
+  '#endif',
+  'vPaintPos = ( modelMatrix * paintWorld ).xyz;',
+].join('\n');
+
+const FRAG_DECL = [
+  'uniform sampler2D uBrushTex;',
+  'uniform float uBrush;',
+  'uniform vec3 uShadeTint;',
+  'uniform vec3 uFocus;',
+  'varying vec3 vPaintPos;',
+  'float paintDab = 0.0;',
+  'vec4 brushAt( vec3 wp ) {',
+  '  vec2 q = wp.xz + wp.y * vec2( 0.37, 0.53 );',
+  '  return texture2D( uBrushTex, vec2( q.x * 0.131 + q.y * 0.036, q.y * 0.087 - q.x * 0.024 ) );',
+  '}',
+  'float paintNL( float d ) {',
+  '  float toon = smoothstep( -0.04 + paintDab * 0.6, 0.14 + paintDab * 0.6, d ) * mix( 0.5, 1.0, smoothstep( 0.05, 0.8, d ) );',
+  '  return mix( saturate( d ), toon, step( 0.001, uBrush ) );',
+  '}',
+  'float paintShadow( float s ) {',
+  '  return mix( s, smoothstep( 0.32 + paintDab, 0.62 + paintDab, s ), step( 0.001, uBrush ) );',
+  '}',
+  'float bayer4( vec2 p ) {',
+  '  vec2 q = floor( mod( p, 4.0 ) );',
+  '  float a = mod( q.x + q.y * 2.0, 4.0 );',
+  '  float b = mod( floor( q.x * 0.5 ) + floor( q.y * 0.5 ) * 2.0, 4.0 );',
+  '  return ( a * 4.0 + b + 0.5 ) / 16.0;',
+  '}',
+].join('\n');
+
+const FRAG_PREP = [
+  '{',
+  '  vec4 bn = brushAt( vPaintPos );',
+  '  float ground = smoothstep( 0.5, 0.9, abs( normal.y ) );',
+  '  float amp = uBrush * mix( 0.45, 1.0, ground );',
+  '  paintDab = ( bn.b - 0.45 ) * 0.32 * amp;',
+  '  diffuseColor.rgb *= 1.0 + ( ( bn.r - 0.5 ) * 0.22 + ( bn.b - 0.45 ) * 0.12 ) * amp;',
+  '}',
+  '#include <lights_physical_fragment>',
+].join('\n');
+
+const FADE = [
+  '#include <clipping_planes_fragment>',
+  '{',
+  '  float a = smoothstep( 1.5, 6.0, distance( vPaintPos, cameraPosition ) );',
+  '  vec3 ab = uFocus - cameraPosition;',
+  '  float t = dot( vPaintPos - cameraPosition, ab ) / max( dot( ab, ab ), 1e-4 );',
+  '  if ( t > 0.0 && t < 1.0 ) { float r = mix( 5.5, 1.8, t ); a = min( a, smoothstep( r * 0.55, r, distance( vPaintPos, cameraPosition + ab * t ) ) ); }',
+  '  if ( a < 0.999 && a < bayer4( gl_FragCoord.xy ) ) discard;',
+  '}',
+].join('\n');
+
+const SHADOW_CALL = '? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
+
+export function paintMaterial(material, { fade = false } = {}) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, PAINT);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + VERT_DECL)
+      .replace('#include <project_vertex>', VERT_BODY);
+    const lightsBegin = THREE.ShaderChunk.lights_fragment_begin.replace(SHADOW_CALL, SHADOW_CALL.replace('? getShadow(', '? paintShadow( getShadow(').replace(') : 1.0;', ') ) : 1.0;'));
+    const physPars = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+      'vec3 irradiance = dotNL * directLight.color;',
+      'vec3 irradiance = paintNL( dot( geometryNormal, directLight.direction ) ) * directLight.color;',
+    );
+    let frag = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + FRAG_DECL)
+      .replace('#include <lights_physical_pars_fragment>', physPars)
+      .replace('#include <lights_physical_fragment>', FRAG_PREP)
+      .replace('#include <lights_fragment_begin>', lightsBegin)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= mix( vec3( 1.0 ), uShadeTint, step( 0.001, uBrush ) );');
+    if (fade) frag = frag.replace('#include <clipping_planes_fragment>', FADE);
+    shader.fragmentShader = frag;
+  };
+  material.customProgramCacheKey = () => (fade ? 'paint-fade' : 'paint');
+  return material;
+}
+
+const QUAD_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
+
+export class PaintPost {
+  constructor(renderer) {
+    this.renderer = renderer;
+    const gl = renderer.extensions;
+    const type = gl.has('EXT_color_buffer_float') || gl.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    this.scene = new THREE.WebGLRenderTarget(1, 1, { type, samples: 4 });
+    this.a = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
+    this.b = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false });
+    const pass = (fragmentShader, uniforms, extra = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader: QUAD_VERT, fragmentShader, depthTest: false, depthWrite: false, ...extra });
+    this.down = pass(
+      'uniform sampler2D tSrc; uniform vec2 uPx; varying vec2 vUv;\n' +
+      'void main(){ vec3 s = vec3( 0.0 );\n' +
+      '  for ( int i = -1; i <= 2; i++ ) for ( int j = -1; j <= 2; j++ ) s += min( texture2D( tSrc, vUv + ( vec2( i, j ) - 0.5 ) * uPx ).rgb, vec3( 4.0 ) );\n' +
+      '  gl_FragColor = vec4( s / 16.0, 1.0 ); }',
+      { tSrc: { value: null }, uPx: { value: new THREE.Vector2() } },
+    );
+    this.blur = pass(
+      'uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;\n' +
+      'void main(){ vec3 s = vec3( 0.0 ); float w = 0.0;\n' +
+      '  for ( int i = -7; i <= 7; i++ ) { float k = exp( -float( i * i ) / 18.0 ); s += texture2D( tSrc, vUv + uDir * float( i ) * 2.0 ).rgb * k; w += k; }\n' +
+      '  gl_FragColor = vec4( s / w, 1.0 ); }',
+      { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
+    );
+    this.final = pass(
+      'uniform sampler2D tScene, tGlow; uniform float uDiffusion, uBloom, uThreshold, uSat, uGrain, uVignette, uTime; uniform vec3 uLift, uGain; varying vec2 vUv;\n' +
+      'float hash( vec2 p ){ return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }\n' +
+      'void main(){\n' +
+      '  vec3 c = texture2D( tScene, vUv ).rgb, g = texture2D( tGlow, vUv ).rgb;\n' +
+      '  c += max( g - uThreshold, 0.0 ) * uBloom;\n' +
+      '  vec3 screen = 1.0 - ( 1.0 - clamp( c, 0.0, 1.0 ) ) * ( 1.0 - clamp( g, 0.0, 1.0 ) * 0.85 );\n' +
+      '  c = mix( c, max( c, screen ), uDiffusion );\n' +
+      '  gl_FragColor = vec4( c, 1.0 );\n' +
+      '  #include <tonemapping_fragment>\n' +
+      '  vec3 d = gl_FragColor.rgb;\n' +
+      '  float l = dot( d, vec3( 0.2126, 0.7152, 0.0722 ) );\n' +
+      '  d += uLift * ( 1.0 - l ) * ( 1.0 - l ) + uGain * l * l;\n' +
+      '  d = mix( vec3( l ), d, mix( 1.0, uSat, 4.0 * l * ( 1.0 - l ) ) );\n' +
+      '  d += ( hash( gl_FragCoord.xy + fract( uTime ) * 91.7 ) - 0.5 ) * uGrain;\n' +
+      '  d *= 1.0 - uVignette * smoothstep( 0.35, 0.95, length( vUv - 0.5 ) );\n' +
+      '  gl_FragColor = vec4( d, 1.0 );\n' +
+      '  #include <colorspace_fragment>\n' +
+      '}',
+      {
+        tScene: { value: null }, tGlow: { value: null },
+        uDiffusion: { value: 0.1 }, uBloom: { value: 0.55 }, uThreshold: { value: 0.75 },
+        uSat: { value: 1.15 }, uGrain: { value: 0.025 }, uVignette: { value: 0.3 }, uTime: { value: 0 },
+        uLift: { value: new THREE.Vector3(-0.012, -0.004, 0.012) }, uGain: { value: new THREE.Vector3(0.025, 0.012, -0.012) },
+      },
+      { toneMapped: true },
+    );
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
+    this.quad.frustumCulled = false;
+    this.quadScene = new THREE.Scene();
+    this.quadScene.add(this.quad);
+    this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+
+  setSize(w, h) {
+    this.scene.setSize(w, h);
+    const qw = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h / 4));
+    this.a.setSize(qw, qh);
+    this.b.setSize(qw, qh);
+    this.down.uniforms.uPx.value.set(1 / w, 1 / h);
+    this.blur.uniforms.uDir.value.set(1 / qw, 0);
+  }
+
+  run(material, target) {
+    this.quad.material = material;
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(this.quadScene, this.quadCam);
+  }
+
+  render(scene, camera, time) {
+    const r = this.renderer;
+    r.setRenderTarget(this.scene);
+    r.render(scene, camera);
+    this.down.uniforms.tSrc.value = this.scene.texture;
+    this.run(this.down, this.a);
+    const qw = this.a.width, qh = this.a.height;
+    this.blur.uniforms.tSrc.value = this.a.texture;
+    this.blur.uniforms.uDir.value.set(1 / qw, 0);
+    this.run(this.blur, this.b);
+    this.blur.uniforms.tSrc.value = this.b.texture;
+    this.blur.uniforms.uDir.value.set(0, 1 / qh);
+    this.run(this.blur, this.a);
+    this.final.uniforms.tScene.value = this.scene.texture;
+    this.final.uniforms.tGlow.value = this.a.texture;
+    this.final.uniforms.uTime.value = time;
+    this.run(this.final, null);
+  }
+}

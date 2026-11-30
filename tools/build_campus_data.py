@@ -229,6 +229,11 @@ def main():
     rng = random.Random(49)
     buildings, areas, roads, trees, pois = [], [], [], [], []
     building_shapes, road_lines = [], []
+    part_union = unary_union([
+        poly for el in elements
+        if "building:part" in el.get("tags", {}) and not num(el["tags"].get("min_height")) and el["tags"].get("building:part") != "roof"
+        for poly in polygons(el)
+    ])
 
     for el in elements:
         tags = el.get("tags", {})
@@ -236,6 +241,8 @@ def main():
             if tags.get("building") in ("no", "construction", "ruins") or tags.get("location") == "underground":
                 continue
             for poly in polygons(el):
+                if "building:part" not in tags and not part_union.is_empty and poly.intersection(part_union).area > 0.8 * poly.area:
+                    continue
                 h, mh = building_height(tags, poly.area)
                 enc = encode(poly, 0.25)
                 if not enc:
@@ -289,6 +296,8 @@ def main():
                 break
         if tags.get("water") and not kind:
             kind = "water"
+        if kind == "parking" and (tags.get("parking") == "underground" or tags.get("layer", "0").startswith("-")):
+            kind = None
         if kind and el["type"] in ("way", "relation"):
             for poly in polygons(el):
                 enc = encode(poly, 0.5)
@@ -306,7 +315,8 @@ def main():
                 conifer = tags.get("leaf_type") == "needleleaved" or (tags.get("leaf_type") != "broadleaved" and rng.random() < 0.45)
                 trees.append([round(x, 1), round(z, 1), round(rng.uniform(0.8, 1.3), 2), 1 if conifer else 0])
 
-        if tags.get("amenity") == "fountain" or tags.get("tourism") in ("artwork", "attraction", "museum", "viewpoint"):
+        is_monument = tags.get("historic") in ("monument", "memorial") and tags.get("name") and el["type"] == "node"
+        if tags.get("amenity") == "fountain" or tags.get("man_made") == "flagpole" or is_monument or tags.get("tourism") in ("artwork", "attraction", "museum", "viewpoint"):
             if el["type"] == "node":
                 x, z = project(el["lat"], el["lon"])
             else:
@@ -317,10 +327,18 @@ def main():
                 x, z = c.x, c.y
             if not WORLD.contains(Point(x, z)):
                 continue
-            kind = "fountain" if tags.get("amenity") == "fountain" else tags.get("artwork_type") or tags.get("tourism")
+            if tags.get("amenity") == "fountain":
+                kind = "fountain"
+            elif tags.get("man_made") == "flagpole":
+                kind = "flagpole"
+            elif "cairn" in tags.get("name", "").lower():
+                kind = "cairn"
+            else:
+                kind = tags.get("artwork_type") or tags.get("tourism") or tags.get("memorial") or "monument"
             poi = {"t": kind, "x": round(x, 1), "z": round(z, 1)}
-            if tags.get("name"):
-                poi["n"] = tags["name"]
+            name = tags.get("name") or (tags.get("flag:name") if kind == "flagpole" else None)
+            if name:
+                poi["n"] = name
             pois.append(poi)
 
     blocked = unary_union(building_shapes + road_lines)

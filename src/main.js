@@ -4,6 +4,7 @@ import { Physics, pointInRing } from './physics.js';
 import { Avatar, makeBike, DEFAULT_LOOK, SWATCHES } from './avatar.js';
 import { Sky, fetchWeather, WEATHER_LABELS } from './sky.js';
 import { drawMap, LandMask, Minimap, FullMap } from './map.js';
+import { PAINT, PaintPost } from './paint.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -20,7 +21,7 @@ const store = {
   },
 };
 
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, fps: false, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, fps: false, ...store.get('settings', {}) };
 const playBtn = $('play');
 const setStatus = (t) => { playBtn.textContent = t; };
 
@@ -31,6 +32,13 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const post = new PaintPost(renderer);
+const resizePost = () => {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  post.setSize(size.x, size.y);
+};
+resizePost();
+PAINT.uBrush.value = settings.paint ? 1 : 0;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 7000);
 
@@ -633,6 +641,7 @@ $('map-go').addEventListener('click', () => {
 $('map-close').addEventListener('click', () => setState('play'));
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
+  resizePost();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   if (state === 'map') fullMap.draw();
@@ -642,6 +651,7 @@ function setOption(key, value) {
   settings[key] = value;
   store.set('settings', settings);
   if (key === 'fps') $('fps').hidden = !value;
+  if (key === 'paint') PAINT.uBrush.value = value ? 1 : 0;
   if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   syncMenu();
   updateClock();
@@ -652,12 +662,14 @@ function syncMenu() {
   $('opt-weather').value = settings.weather;
   $('opt-fun').checked = settings.fun;
   $('opt-shadows').checked = settings.shadows;
+  $('opt-paint').checked = settings.paint;
   $('opt-fps').checked = settings.fps;
 }
 $('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
 $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
 $('opt-fun').addEventListener('change', (e) => setOption('fun', e.target.checked));
 $('opt-shadows').addEventListener('change', (e) => setOption('shadows', e.target.checked));
+$('opt-paint').addEventListener('change', (e) => setOption('paint', e.target.checked));
 $('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked));
 $('btn-resume').addEventListener('click', () => setState('play'));
 $('btn-map').addEventListener('click', openMap);
@@ -707,8 +719,11 @@ function frame(now) {
   updateCamera(dt);
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow);
+  world.update(dt, now / 1000, hourSetting());
+  PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
   renderer.shadowMap.enabled = settings.shadows;
-  renderer.render(scene, camera);
+  if (settings.paint) post.render(scene, camera, now / 1000);
+  else renderer.render(scene, camera);
   if (state !== 'intro') {
     minimap.draw(markers(), cam.yaw);
     updateLabels(now);

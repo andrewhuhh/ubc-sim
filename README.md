@@ -16,7 +16,9 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 
 ## What is in it
 
-- About 1,230 buildings extruded from OSM footprints and heights, with lit windows at night.
+- About 1,270 buildings extruded from OSM footprints and heights, with lit windows at night. Facades come in a few material families based on photos of campus: grey granite Collegiate Gothic, white concrete, blue-green glass curtain walls and Brock Commons' timber panels.
+- Hand-built landmarks: the Ladner Clock Tower (its clock shows the in-game time), the Gothic core of Irving K. Barber, Koerner Library's stepped glass terraces and skylight, the Museum of Anthropology's concrete frames, the Chan Centre's zinc cylinder, the Iona tower, Martha Piper Fountain's jets, the Rose Garden beds and pergola, and waving flags, cairns, monuments and the Reconciliation Pole.
+- A light painted look: brush-broken toon shading, a soft glow and colour grade with grain and vignette, and trees that dither out of the way of the camera. It can be turned off in Settings.
 - Roads, paths, fields, gardens, beaches, ponds and the coastline, plus roughly 17,000 trees (OSM trees, with Pacific Spirit forest and parks filled in).
 - Walk, sprint, jump and climb buildings; ride or summon a bike; swim if you go over the cliff at Wreck Beach.
 - Third-person, wide, drone and first-person cameras, a minimap, and a full map with search and teleport.

@@ -13,6 +13,8 @@
   way["amenity"="parking"]({{bbox}});
   nwr["amenity"="fountain"]({{bbox}});
   nwr["tourism"~"^(artwork|attraction|museum|viewpoint)$"]({{bbox}});
+  node["man_made"="flagpole"]({{bbox}});
+  node["historic"~"^(monument|memorial)$"]["name"]({{bbox}});
   node["natural"="tree"]({{bbox}});
   way["water"]({{bbox}});
 );
