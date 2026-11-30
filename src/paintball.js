@@ -11,7 +11,7 @@ const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
 const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
 export let ADS_ZOOM = zoomFor(DEFAULT_WEAPON.adsFov);
 const DAMAGE = { player: 34, npc: 20 };
-const SCORE = { npc: 10, player: 25, out: 100 };
+const SCORE = { npc: 10, player: 25, out: 100, ko: 50 };
 const UP = new THREE.Vector3(0, 1, 0);
 const pick = () => SPLAT_COLORS[Math.floor(Math.random() * SPLAT_COLORS.length)];
 const vec = (p) => (Array.isArray(p) ? new THREE.Vector3(p[0], p[1], p[2]) : new THREE.Vector3(p.x, p.y, p.z));
@@ -39,6 +39,7 @@ export class Paintball {
     this.remoteArms = new Map();
     this.candidates = [];
     this.hostiles = [];
+    this.hitHooks = [];
     this.slot = 0;
     this.weapon = DEFAULT_WEAPON;
     this.stock = {};
@@ -73,6 +74,14 @@ export class Paintball {
   set mag(v) { this.stock[this.weapon.id].mag = v; }
   get reserve() { return this.stock[this.weapon.id].reserve; }
   set reserve(v) { this.stock[this.weapon.id].reserve = v; }
+
+  onHit(fn) {
+    this.hitHooks.push(fn);
+    return () => {
+      const i = this.hitHooks.indexOf(fn);
+      if (i >= 0) this.hitHooks.splice(i, 1);
+    };
+  }
 
   restock() {
     for (const w of WEAPONS) this.stock[w.id] = { mag: w.mag, reserve: w.mag * w.pods };
@@ -475,10 +484,17 @@ export class Paintball {
       this.credit(ball, t, SCORE.player);
       return;
     }
-    const reaction = t.hit?.({ point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter });
+    const info = { target: t, point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter, damage: ball.damage ?? DAMAGE.player, local: !!ball.local, npc: !!ball.npc };
+    let reaction = t.hit?.(info);
+    for (const fn of this.hitHooks) reaction = fn(info) ?? reaction;
     if (!ball.local) return;
     this.credit(ball, t, SCORE.npc);
     if (reaction === 'fight') this.provoke(t);
+    if (reaction === 'ko') {
+      this.score += SCORE.ko;
+      this.confirm(true);
+      this.ctx.toast('Knocked out ' + (t.name || 'them') + '!', 1800);
+    }
   }
 
   credit(ball, t, points) {

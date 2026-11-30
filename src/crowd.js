@@ -5,6 +5,7 @@ import { makeBodies } from './npcbody.js';
 import { NpcHud } from './npcui.js';
 import { heightAt } from './terrain.js';
 import { QUALITY } from './quality.js';
+import { makeFight, isCombat } from './npcfight.js';
 
 const POPULATION = 340;
 const RADIUS = 170;
@@ -17,8 +18,6 @@ const GREET_RANGE = 3.6;
 const DAYS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', weekday: 'short', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' });
 const YEARS = ['1st', '2nd', '3rd', '4th', '5th'];
-const OUCH = ['Ow!', 'Hey!', 'Aah!', 'What was that?!'];
-const ANGRY = ['Hey! Not cool.', 'Seriously?!', 'Watch it!', 'Oh, come on!'];
 const HELLO = ['Hey, good to see you!', 'Oh hey!', 'Hi again!', 'Hey there!'];
 
 const hash = (a, b) => {
@@ -152,8 +151,8 @@ export function addCrowd(data, group, paint, ground) {
   let candidate = null;
   const focusPos = new THREE.Vector3();
   const lastFocus = new THREE.Vector3(1e9, 0, 0);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qx = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(1, 0, 0);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), lift = new THREE.Vector3(), qt = new THREE.Quaternion(), aimDir = new THREE.Vector3();
   const rail = { x: 0, z: 0, dx: 0, dz: 1, s: 0, moving: false };
   const pose = [0, 0, 0, 0, 0, 0, 1];
   const save = () => saveMemory(memory);
@@ -183,8 +182,8 @@ export function addCrowd(data, group, paint, ground) {
     const look = { ...c.look, shirt: c.look.shirt.clone() };
     const rt = {
       x: 0, y: 0, z: 0, heading: hash(c.id, 3) * 6.28, lag: 0, off: 0, phase: hash(c.id, 4) * 6.28, speed: 0, sit: 0, wave: 0, headYaw: 0,
-      mode: 'rail', modeT: 0, fade: 0, leg: null, lean: 0, bubble: null, bubbleUntil: 0, waved: 0, look, fresh: true,
-      fx: 0, fz: 0, shooter: null, flee: true,
+      mode: 'rail', modeT: 0, fade: 0, leg: null, bubble: null, bubbleUntil: 0, waved: 0, look, fresh: true,
+      fx: 0, fz: 0, shooter: null, startle: 0, tipX: 0, tipZ: 0, kneel: 0, cover: 0, thr: 0,
     };
     rt.target = {
       id: 'npc-' + c.id,
@@ -192,9 +191,11 @@ export function addCrowd(data, group, paint, ground) {
       radius: 0.32 * c.scale,
       height: 1.75 * c.scale,
       name: c.name,
-      hit: (info) => hit(c, info),
+      heading: 0,
+      npc: c,
     };
     c.rt = rt;
+    c.fight = null;
     active.push(c);
   };
 
@@ -210,33 +211,7 @@ export function addCrowd(data, group, paint, ground) {
     c.rt.bubbleUntil = performance.now() + ms;
   };
 
-  const shooterPos = (info) => {
-    const s = info.shooter;
-    const v = s?.isVector3 ? s : s?.position?.isVector3 ? s.position : s?.pos?.isVector3 ? s.pos : null;
-    if (v) return { x: v.x, z: v.z };
-    if (info.point && info.dir) return { x: info.point.x - info.dir.x * 10, z: info.point.z - info.dir.z * 10 };
-    return { x: focusPos.x, z: focusPos.z };
-  };
-
-  function hit(c, info = {}) {
-    const rt = c.rt;
-    if (!rt) return;
-    const mem = remember(c);
-    mem.hits++;
-    mem.mood = Math.max(-1, mem.mood - 0.35);
-    save();
-    if (info.color != null) {
-      try { rt.look.shirt.lerp(new THREE.Color(info.color), 0.45); } catch {}
-    }
-    rt.shooter = shooterPos(info);
-    rt.flee = c.bold + mem.mood * 0.4 < 0.6;
-    rt.mode = 'flinch';
-    rt.modeT = 0;
-    rt.fx = rt.x;
-    rt.fz = rt.z;
-    say(c, (rt.flee ? OUCH : ANGRY)[Math.floor(Math.random() * 4)]);
-    return rt.flee ? 'flee' : 'fight';
-  }
+  const fight = makeFight({ nav, trees: data.trees, ground, active, focus: focusPos, say, remember, save });
 
   const greetLine = (c, mem) => {
     if (!mem.met) return 'Hi! I\'m ' + c.first + '.';
@@ -287,7 +262,7 @@ export function addCrowd(data, group, paint, ground) {
     } else if (w.place.kind === 's' && !w.place.vanish) {
       x = w.place.x; z = w.place.z;
     } else return;
-    if (ready && !c.rt && active.length < MAX_ACTIVE && Math.hypot(x - focusPos.x, z - focusPos.z) < RADIUS) activate(c);
+    if (ready && !c.rt && active.length < MAX_ACTIVE && Math.hypot(x - focusPos.x, z - focusPos.z) < RADIUS && !fight.away(c)) activate(c);
   };
 
   const probeAt = { tx: 0, tz: 0, dirx: 0, dirz: 0, rx: 0, rz: 0, off: 0, push: 0, blocked: false };
@@ -300,6 +275,7 @@ export function addCrowd(data, group, paint, ground) {
     if (along > 0.15 && along < 1.1 && Math.abs(lat - S.off) < rad) S.blocked = true;
   };
   const stepping = [];
+  const combat = { faceX: null, faceZ: null, fade: 1 };
 
   const stepActive = (c, dt, rain) => {
     const rt = c.rt;
@@ -332,6 +308,7 @@ export function addCrowd(data, group, paint, ground) {
     }
     const d = Math.hypot(tx - focusPos.x, tz - focusPos.z);
     if (d > RADIUS + 15) return deactivate(c);
+    if (isCombat(rt.mode)) fade = rt.mode === 'rejoin' ? Math.max(fade, clamp(Math.hypot(rt.fx - tx, rt.fz - tz) / 3 - 0.3, 0, 1)) : 1;
     fade = Math.min(fade, clamp((RADIUS - d) / 25, 0, 1));
     if (rt.fresh) {
       rt.x = tx; rt.z = tz;
@@ -343,8 +320,9 @@ export function addCrowd(data, group, paint, ground) {
     const rx = -dirz, rz = dirx;
     const px = focusPos.x - rt.x, pz = focusPos.z - rt.z, pd = Math.hypot(px, pz);
     rt.modeT += dt;
-    let freeSpeed = 0, faceX = null, faceZ = null;
+    let faceX = null, faceZ = null;
     if (rt.mode === 'rail') {
+      if (rt.startle > 0.45) rt.lag += dt;
       if (moving) {
         const S = probeAt;
         S.tx = tx; S.tz = tz; S.dirx = dirx; S.dirz = dirz; S.rx = rx; S.rz = rz; S.off = rt.off; S.push = 0; S.blocked = false;
@@ -372,42 +350,14 @@ export function addCrowd(data, group, paint, ground) {
       } else if (rt.mode === 'wave') {
         if (rt.modeT > 1.4) rt.mode = 'rail';
         rt.lag -= dt;
-      } else if (rt.mode === 'flinch') {
+      } else {
+        fight.step(c, dt, tx, tz, combat);
         tx = rt.fx; tz = rt.fz;
-        if (rt.modeT > 0.45) { rt.mode = rt.flee ? 'flee' : 'confront'; rt.modeT = 0; }
-      } else if (rt.mode === 'flee' || rt.mode === 'confront') {
-        const sx = rt.shooter.x - rt.fx, sz = rt.shooter.z - rt.fz, sd = Math.hypot(sx, sz) || 1;
-        let vx = 0, vz = 0;
-        if (rt.mode === 'flee') {
-          freeSpeed = 3.8;
-          vx = -sx / sd; vz = -sz / sd;
-          if (rt.modeT > 3.2) { rt.mode = 'rejoin'; rt.modeT = 0; }
-        } else {
-          faceX = rt.shooter.x; faceZ = rt.shooter.z;
-          if (sd > 1.9 && rt.modeT < 4) { freeSpeed = 1.7; vx = sx / sd; vz = sz / sd; }
-          if (rt.modeT > 6) { rt.mode = 'rejoin'; rt.modeT = 0; }
-        }
-        if (freeSpeed) {
-          let nx = rt.fx + vx * freeSpeed * dt, nz = rt.fz + vz * freeSpeed * dt;
-          if (nav.insideBuilding(nx, nz, 0.4)) {
-            const ax = rt.fx + vz * freeSpeed * dt, az = rt.fz - vx * freeSpeed * dt;
-            if (!nav.insideBuilding(ax, az, 0.4)) { nx = ax; nz = az; } else { nx = rt.fx; nz = rt.fz; }
-          }
-          rt.fx = nx; rt.fz = nz;
-        }
-        tx = rt.fx; tz = rt.fz;
-      } else if (rt.mode === 'rejoin') {
-        const gx = tx - rt.fx, gz = tz - rt.fz, gd = Math.hypot(gx, gz);
-        if (gd < 0.35 || rt.modeT > 12) rt.mode = 'rail';
-        else {
-          const v = Math.min(gd, 1.9 * dt);
-          rt.fx += (gx / gd) * v; rt.fz += (gz / gd) * v;
-          tx = rt.fx; tz = rt.fz;
-        }
-        rt.lag -= dt;
+        faceX = combat.faceX; faceZ = combat.faceZ;
+        fade = Math.min(fade, combat.fade);
       }
     }
-    const free = rt.mode === 'flee' || rt.mode === 'confront' || rt.mode === 'rejoin' || rt.mode === 'flinch';
+    const free = isCombat(rt.mode);
     const k = free ? 1 : 1 - Math.exp(-10 * dt);
     const ox = rt.x, oz = rt.z;
     rt.x += (tx - rt.x) * k;
@@ -432,25 +382,34 @@ export function addCrowd(data, group, paint, ground) {
     const waving = rt.mode === 'wave' || (rt.mode === 'greet' && rt.modeT < 1.8) || (rt.mode === 'confront' && rt.modeT > 1 && Math.sin(rt.modeT * 2) > 0);
     rt.wave += ((waving ? 1 : 0) - rt.wave) * (1 - Math.exp(-8 * dt));
     let yaw = 0;
-    if (pd < 7 && rt.mode !== 'flee') {
+    if (rt.startle > 0) yaw = clamp(angleDiff(rt.heading, rt.stLook), -1.1, 1.1);
+    else if (pd < 7 && rt.mode !== 'flee' && rt.mode !== 'ko') {
       const a = angleDiff(rt.heading, Math.atan2(px, pz));
       if (Math.abs(a) < 1.9) yaw = clamp(a, -1.1, 1.1);
     }
     rt.headYaw += (yaw - rt.headYaw) * (1 - Math.exp(-5 * dt));
-    rt.lean = rt.mode === 'flinch' ? Math.sin(Math.min(1, rt.modeT / 0.45) * Math.PI) * 0.35 : rt.lean * Math.exp(-6 * dt);
+    fight.pose(c, dt);
+    const drop = rt.kneel * 0.42 * c.scale;
     rt.y = heightAt(rt.x, rt.z) + ground;
-    rt.target.position.set(rt.x, rt.y, rt.z);
-    rt.target.height = (1.75 - rt.sit * 0.7) * c.scale;
+    rt.target.position.set(rt.x, rt.y - drop, rt.z);
+    rt.target.height = (1.75 - rt.sit * 0.7 - rt.cover * 0.3) * c.scale;
+    rt.target.heading = rt.heading;
     if (rt.fade < 0.02) return;
     const bob = Math.abs(Math.sin(rt.phase)) * Math.min(0.05, rt.speed * 0.03);
+    const tip = Math.hypot(rt.tipX, rt.tipZ);
     q.setFromAxisAngle(up, rt.heading);
-    if (rt.lean > 0.001) q.multiply(qx.setFromAxisAngle(side, -rt.lean));
-    p.set(rt.x, rt.y + bob - rt.sit * 0.74 * c.scale, rt.z);
+    lift.set(0, bob - rt.sit * 0.74 * c.scale - drop, 0);
+    if (tip > 1e-3) {
+      qt.setFromAxisAngle(axis.set(rt.tipZ / tip, 0, -rt.tipX / tip), tip);
+      q.premultiply(qt);
+      lift.applyQuaternion(qt);
+    }
+    p.set(rt.x, rt.y, rt.z).add(lift);
     sc.setScalar(c.scale);
     m4.compose(p, q, sc);
-    pose[0] = rt.phase; pose[1] = legAmp; pose[2] = armAmp; pose[3] = rt.sit;
-    pose[4] = rt.wave; pose[5] = rt.headYaw; pose[6] = rt.fade;
-    bodies.add(m4, rt.look, pose, rain && rt.look.hasUmbrella && rt.sit < 0.3 && rt.fade > 0.5 && rt.mode !== 'flee');
+    pose[0] = rt.phase; pose[1] = legAmp; pose[2] = rt.cover > 0.01 ? -rt.cover : armAmp; pose[3] = rt.kneel > 0.01 ? -rt.kneel : rt.sit;
+    pose[4] = rt.thr > 0.01 ? -rt.thr : rt.wave; pose[5] = rt.headYaw; pose[6] = rt.fade;
+    bodies.add(m4, rt.look, pose, rain && rt.look.hasUmbrella && rt.sit < 0.3 && rt.fade > 0.5 && !isCombat(rt.mode));
   };
 
   return {
@@ -472,6 +431,7 @@ export function addCrowd(data, group, paint, ground) {
       if (now >= DAY) { now -= DAY; nowDay = (nowDay + 1) % 7; }
       const isWet = weather === 'rain' || weather === 'snow';
       let full = Math.abs(focus.x - lastFocus.x) + Math.abs(focus.z - lastFocus.z) > 60;
+      if (full) fight.calmAll();
       lastFocus.copy(focus);
       if (isWet !== wet || nowDay !== day || Math.abs(now - before) > 60) {
         if (isWet !== wet || nowDay !== day) {
@@ -496,6 +456,7 @@ export function addCrowd(data, group, paint, ground) {
       }
       const step = clamp(now - before, 0.001, 0.25);
       time += step;
+      fight.tick(step);
       bodies.begin(time);
       stepping.length = 0;
       for (const c of active) stepping.push(c);
@@ -505,29 +466,40 @@ export function addCrowd(data, group, paint, ground) {
       candidate = null;
       for (const c of active) {
         const rt = c.rt;
-        if (!rt || rt.fade < 0.9 || rt.mode === 'flee' || rt.mode === 'flinch') continue;
+        if (!rt || rt.fade < 0.9 || isCombat(rt.mode)) continue;
         const d = Math.hypot(rt.x - focusPos.x, rt.z - focusPos.z);
         if (d < best && Math.abs(focusPos.y - rt.y) < 2.5) { best = d; candidate = c; }
       }
     },
     targets() {
       const out = [];
-      for (const c of active) if (c.rt && c.rt.fade > 0.5) out.push(c.rt.target);
+      for (const c of active) if (c.rt && c.rt.fade > 0.5 && fight.targetable(c)) out.push(c.rt.target);
       return out;
     },
     greet,
+    attach: (o) => fight.attach(o),
     hud(camera, show) {
       hud ??= new NpcHud();
       const items = [];
       const t = performance.now();
+      const aim = fight.armed ? camera.getWorldDirection(aimDir) : null, eye = camera.position;
       for (const c of active) {
         const rt = c.rt;
         if (!rt || rt.fade < 0.5) continue;
         const d = Math.hypot(rt.x - focusPos.x, rt.z - focusPos.z);
-        const y = rt.y + (2.05 - rt.sit * 0.7) * c.scale + (wet && rt.look.hasUmbrella && rt.sit < 0.3 ? 0.35 : 0);
-        if (rt.bubble && t < rt.bubbleUntil && d < 30) items.push({ x: rt.x, y: y + 0.32, z: rt.z, html: escape(rt.bubble), kind: 'say' });
-        if (c === candidate) items.push({ x: rt.x, y, z: rt.z, html: '<kbd>G</kbd>' + (memory[c.id]?.met ? escape(c.first) : 'Say hi'), kind: 'prompt' });
-        else if (memory[c.id]?.met && d < 14) items.push({ x: rt.x, y, z: rt.z, html: escape(c.first), kind: 'name', opacity: Math.max(0.3, 1 - d / 14) });
+        const y = rt.target.position.y + (2.05 - rt.sit * 0.7 - rt.cover * 0.3) * c.scale + (wet && rt.look.hasUmbrella && rt.sit < 0.3 && !isCombat(rt.mode) ? 0.35 : 0);
+        let aimed = false;
+        if (aim) {
+          const vx = rt.x - eye.x, vy = rt.target.position.y + rt.target.height * 0.6 - eye.y, vz = rt.z - eye.z;
+          const along = vx * aim.x + vy * aim.y + vz * aim.z;
+          aimed = along > 0 && along < 30 && Math.hypot(vx - aim.x * along, vy - aim.y * along, vz - aim.z * along) < 0.7 * c.scale;
+        }
+        const bar = fight.bar(c, aimed);
+        const named = memory[c.id]?.met && d < 14;
+        if (rt.bubble && t < rt.bubbleUntil && d < 30) items.push({ x: rt.x, y: y + (bar ? 0.44 : 0.32), z: rt.z, html: escape(rt.bubble), kind: 'say' });
+        if (bar) items.push({ x: rt.x, y, z: rt.z, html: (named ? '<span class="npc-name">' + escape(c.first) + '</span>' : '') + '<div class="ui-meter thin' + (bar.pct < 0.3 ? ' bad' : bar.pct > 0.6 ? ' good' : '') + '"><i style="width:' + Math.round(bar.pct * 100) + '%"></i></div>', kind: 'hp', opacity: bar.opacity });
+        if (c === candidate) items.push({ x: rt.x, y: y + (bar ? 0.22 : 0), z: rt.z, html: '<kbd>G</kbd>' + (memory[c.id]?.met ? escape(c.first) : 'Say hi'), kind: 'prompt' });
+        else if (named && !bar) items.push({ x: rt.x, y, z: rt.z, html: escape(c.first), kind: 'name', opacity: Math.max(0.3, 1 - d / 14) });
       }
       hud.render(items, camera, show);
     },

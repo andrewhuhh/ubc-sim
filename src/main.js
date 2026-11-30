@@ -211,6 +211,8 @@ const paintball = new Paintball({
   },
 });
 
+world.crowd.attach({ paintball, physics, sound });
+
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 const beacons = HOP.map((c) => {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 90, 20, 1, true), beaconMat);
