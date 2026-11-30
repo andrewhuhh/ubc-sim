@@ -22,6 +22,13 @@ const THEMES = {
   residence: { floor: '#ad8f6d', wall: '#efe9e0', ceil: '#f6f3ee', runner: '#8e979e', hall: ['#5f6f86', '#6a7a92'], rail: '#8fa3ad' },
 };
 
+export function levelYs(H, spec) {
+  if (spec?.levels) return spec.levels.map((y) => y + GROUND);
+  let levels = Math.max(1, Math.round(H / 3.7));
+  while (levels > 1 && H / levels < 3.1) levels--;
+  return Array.from({ length: levels }, (_, f) => (f ? (f * H) / levels : GROUND));
+}
+
 export const abox = (s0, s1, t0, t1, y0, y1) => ({ s: (s0 + s1) / 2, t: (t0 + t1) / 2, hu: Math.abs(s1 - s0) / 2, hv: Math.abs(t1 - t0) / 2, ux: 1, uy: 0, y0, y1 });
 const ring = (r) => [r.s0, r.t0, r.s1, r.t0, r.s1, r.t1, r.s0, r.t1];
 
@@ -62,6 +69,38 @@ class Geo {
     }
   }
 
+  fillCells(ring, holes, y, col, down = false) {
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (let i = 0; i < ring.length; i += 2) { a0 = Math.min(a0, ring[i]); a1 = Math.max(a1, ring[i]); b0 = Math.min(b0, ring[i + 1]); b1 = Math.max(b1, ring[i + 1]); }
+    const cut = (v, lo, hi) => [...new Set([lo, hi, ...v.filter((x) => x > lo && x < hi)])].sort((p, q) => p - q);
+    const xs = cut(holes.flatMap((h) => [h.s0, h.s1]), a0, a1), zs = cut(holes.flatMap((h) => [h.t0, h.t1]), b0, b1);
+    const n = down ? [0, -1, 0] : [0, 1, 0];
+    for (let i = 0; i + 1 < xs.length; i++) {
+      for (let j = 0; j + 1 < zs.length; j++) {
+        const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2;
+        if (holes.some((h) => cx > h.s0 && cx < h.s1 && cz > h.t0 && cz < h.t1)) continue;
+        let poly = [];
+        for (let k = 0; k < ring.length; k += 2) poly.push([ring[k], ring[k + 1]]);
+        for (const [ax, sg, v] of [[0, 1, xs[i]], [0, -1, xs[i + 1]], [1, 1, zs[j]], [1, -1, zs[j + 1]]]) {
+          const outp = [];
+          for (let k = 0; k < poly.length; k++) {
+            const P = poly[k], Q = poly[(k + 1) % poly.length], pin = (P[ax] - v) * sg >= 0, qin = (Q[ax] - v) * sg >= 0;
+            if (pin) outp.push(P);
+            if (pin !== qin) {
+              const t = (v - P[ax]) / (Q[ax] - P[ax]);
+              outp.push([P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t]);
+            }
+          }
+          poly = outp;
+          if (poly.length < 3) break;
+        }
+        if (poly.length < 3) continue;
+        const pts = poly.map(([x, z]) => new THREE.Vector2(x, z));
+        for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(pts, [])) this.tri([pts[a].x, y, pts[a].y], [pts[b].x, y, pts[b].y], [pts[c].x, y, pts[c].y], n, col);
+      }
+    }
+  }
+
   geometry() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
@@ -73,27 +112,29 @@ class Geo {
 }
 
 export class Plan {
-  constructor({ rings, H, type, name, seed, doors }) {
+  constructor({ rings, H, type, name, seed, doors, spec = null }) {
     const o = obb(rings[0]);
-    Object.assign(this, { type, name, H, seed, o, ca: Math.cos(o.a), sa: Math.sin(o.a), L: o.L, W: o.W, theme: THEMES[type] });
+    Object.assign(this, { type, name, H, seed, o, ca: Math.cos(o.a), sa: Math.sin(o.a), L: o.L, W: o.W, theme: THEMES[spec?.theme || type], spec: spec?.levels ? spec : null });
     this.rings = rings.map((r) => {
       const out = [];
       for (let i = 0; i < r.length; i += 2) out.push(...this.local(r[i], r[i + 1]));
       return out;
     });
-    let levels = Math.max(1, Math.round(H / 3.7));
-    while (levels > 1 && H / levels < 3.1) levels--;
-    this.levels = levels;
-    this.fh = H / levels;
-    this.ys = Array.from({ length: levels }, (_, f) => (f ? f * this.fh : GROUND));
+    this.ys = levelYs(H, this.spec);
+    this.levels = this.ys.length;
+    this.fh = H / this.levels;
+    this.entry = this.spec?.entry || 0;
     this.doors = doors.map((d) => {
       const [s, t] = this.local(d.x, d.z), [is, it] = this.local(d.x - d.nx * 1.3, d.z - d.nz * 1.3);
-      return { ...d, s, t, is, it };
+      return { ...d, f: d.f ?? this.entry, s, t, is, it };
     });
+    this.cores = [];
+    this.lifts = [];
+    this.flights = [];
     this.boxes = [];
     this.ramps = [];
     this.rails = [];
-    this.holes = Array.from({ length: levels }, () => []);
+    this.holes = Array.from({ length: this.levels }, () => []);
     this.keep = [];
     this.slots = [];
     this.corridor = null;
@@ -101,7 +142,33 @@ export class Plan {
     this.hall = null;
     this.fillRings = this.rings.map((r) => this.inset(r, 0.28));
     this.perimeter();
-    this.layout(rng(seed));
+    this.aprons();
+    if (this.spec) this.layoutSpec();
+    else this.layout(rng(seed));
+  }
+
+  levelName(f) {
+    return this.spec?.names?.[f] || (f === 0 ? 'Ground floor' : 'Floor ' + (f + 1));
+  }
+
+  rampY(rp, s, t) {
+    return rp.axis === 't' ? rp.ya + ((rp.yb - rp.ya) * (t - rp.t0)) / (rp.t1 - rp.t0) : rp.ya + ((rp.yb - rp.ya) * (s - rp.s0)) / (rp.s1 - rp.s0);
+  }
+
+  aprons() {
+    this.steps = [];
+    for (const d of this.doors) {
+      const rise = d.rise || 0;
+      if (rise < 0.2) continue;
+      const ns = (d.s - d.is) / 1.3, nt = (d.t - d.it) / 1.3, Y = this.ys[d.f];
+      const n = Math.ceil(rise / 0.19);
+      for (let k = 0; k < n; k++) {
+        const o0 = k ? 0.9 + (k - 1) * 0.3 : -0.05, o1 = 0.9 + k * 0.3, om = (o0 + o1) / 2;
+        const b = { s: d.s + ns * om, t: d.t + nt * om, hu: DOOR_W / 2 + 0.3, hv: (o1 - o0) / 2, ux: -nt, uy: ns, y0: Y - rise - 1.2, y1: Y - (k * rise) / n };
+        this.boxes.push(b);
+        this.steps.push(b);
+      }
+    }
   }
 
   inset(r, d) {
@@ -162,8 +229,8 @@ export class Plan {
     return n ? k / n : 0;
   }
 
-  inHole(f, s, t) {
-    return this.holes[f]?.some((h) => s > h.s0 && s < h.s1 && t > h.t0 && t < h.t1);
+  inHole(f, s, t, m = 0) {
+    return this.holes[f]?.some((h) => s > h.s0 - m && s < h.s1 + m && t > h.t0 - m && t < h.t1 + m);
   }
 
   floorAt(y) {
@@ -188,20 +255,24 @@ export class Plan {
         let nx = -uy, ny = ux;
         const mx = a[0] + dx / 2, my = a[1] + dy / 2;
         if (!this.inside(mx + nx * 0.2, my + ny * 0.2)) { nx = -nx; ny = -ny; }
-        const gaps = ri === 0 ? this.doors.filter((d) => d.edge === i).map((d) => [d.u - DOOR_W / 2, d.u + DOOR_W / 2]) : [];
+        const gaps = ri === 0 ? this.doors.filter((d) => d.edge === i).map((d) => [d.u - DOOR_W / 2, d.u + DOOR_W / 2, d.f]) : [];
         this.edges.push({ a, ux, uy, nx, ny, len, gaps });
       }
     });
+    const y0 = this.ys[0] - 2;
     for (const e of this.edges) {
-      for (const [u0, u1] of this.pieces(e)) this.boxes.push(this.edgeBox(e, u0, u1, 0, 0.36, -2, this.H));
-      for (const [u0, u1] of e.gaps) this.boxes.push(this.edgeBox(e, u0, u1, 0, 0.36, GROUND + DOOR_H, this.H));
+      for (const [u0, u1] of this.pieces(e)) this.boxes.push(this.edgeBox(e, u0, u1, 0, 0.36, y0, this.H));
+      for (const [u0, u1, f] of e.gaps) {
+        this.boxes.push(this.edgeBox(e, u0, u1, 0, 0.36, this.ys[f] + DOOR_H, this.H));
+        if (this.ys[f] > this.ys[0] + 0.01) this.boxes.push(this.edgeBox(e, u0, u1, 0, 0.36, y0, this.ys[f]));
+      }
     }
   }
 
-  pieces(e) {
+  pieces(e, gaps = e.gaps) {
     const out = [];
     let u = 0;
-    for (const [g0, g1] of [...e.gaps].sort((a, b) => a[0] - b[0])) {
+    for (const [g0, g1] of [...gaps].sort((a, b) => a[0] - b[0])) {
       if (g0 > u) out.push([u, g0]);
       u = Math.max(u, g1);
     }
@@ -271,28 +342,32 @@ export class Plan {
 
   setCore(ss0, R, st0, elev, s0, s1) {
     const { levels, H } = this;
-    this.core = { ss0, ss1: ss0 + R, st0, st1: st0 + STAIR_W, elev, s0, s1, band: st0 < 0 ? 0 : 1, walls: [] };
+    const core = { ss0, ss1: ss0 + R, st0, st1: st0 + STAIR_W, elev, s0, s1, band: st0 < 0 ? 0 : 1, walls: [] };
+    this.cores.push(core);
+    this.core = this.cores[0];
+    if (elev) this.lifts.push(elev);
     for (const k of [0, 1, 2]) {
       const t = st0 + PT / 2 + k * (LANE + PT);
-      const b = abox(ss0, ss0 + R, t - PT / 2, t + PT / 2, -1, H);
-      this.core.walls.push(b);
+      const b = abox(ss0, ss0 + R, t - PT / 2, t + PT / 2, this.ys[0] - 1, H);
+      core.walls.push(b);
       this.boxes.push(b);
     }
     for (let f = 1; f < levels; f++) this.holes[f].push({ s0: ss0, s1: ss0 + R, t0: st0, t1: st0 + STAIR_W });
     const y = (f) => (f < levels ? this.ys[f] : H);
     for (let f = 0; f < levels - 1; f++) {
       const t0 = st0 + PT + (f % 2) * (LANE + PT);
-      this.ramps.push({ s0: ss0, s1: ss0 + R, t0, t1: t0 + LANE, ya: f % 2 ? y(f + 1) : y(f), yb: f % 2 ? y(f) : y(f + 1), f });
+      this.ramps.push({ s0: ss0, s1: ss0 + R, t0, t1: t0 + LANE, ya: f % 2 ? y(f + 1) : y(f), yb: f % 2 ? y(f) : y(f + 1), f, core });
     }
     for (let f = 0; f < levels; f++) {
       for (const lane of [0, 1]) {
         const t0 = st0 + PT + lane * (LANE + PT);
         for (const end of [0, 1]) {
           const yf = this.ys[f];
-          if (this.ramps.some((r) => r.t0 === t0 && Math.abs((end ? r.yb : r.ya) - yf) < 0.05)) continue;
+          if (this.ramps.some((r) => r.core === core && r.t0 === t0 && Math.abs((end ? r.yb : r.ya) - yf) < 0.05)) continue;
           const s = end ? ss0 + R : ss0;
           const b = abox(end ? s - 0.08 : s, end ? s : s + 0.08, t0, t0 + LANE, yf, yf + 1.05);
           b.f = f;
+          b.core = core;
           this.rails.push(b);
           this.boxes.push(b);
         }
@@ -300,11 +375,13 @@ export class Plan {
     }
     if (elev) {
       const { s0: e0, s1: e1, t0, t1 } = elev;
-      const walls = [abox(e0, e0 + PT, t0, t1, -1, H), abox(e0, e1, t0, t0 + PT, -1, H), abox(e0, e1, t1 - PT, t1, -1, H), abox(e1 - PT, e1, t0, t0 + 0.55, -1, H), abox(e1 - PT, e1, t1 - 0.55, t1, -1, H)];
-      this.core.walls.push(...walls);
+      const yb = this.ys[0] - 1;
+      const walls = [abox(e0, e0 + PT, t0, t1, yb, H), abox(e0, e1, t0, t0 + PT, yb, H), abox(e0, e1, t1 - PT, t1, yb, H), abox(e1 - PT, e1, t0, t0 + 0.55, yb, H), abox(e1 - PT, e1, t1 - 0.55, t1, yb, H)];
+      core.walls.push(...walls);
       this.boxes.push(...walls);
     }
     this.keep.push({ s0: s0 - 0.3, s1: s1 + 0.3, t0: st0 - 0.5, t1: st0 + STAIR_W + 0.5 });
+    return core;
   }
 
   makeSlots(r) {
@@ -388,7 +465,10 @@ export class Plan {
   place(ctx, k, s, t, rot, y, extra = {}) {
     const [w, d, h] = FOOT[k] || [extra.sx, extra.sz, extra.solid ? extra.sy : 0];
     const c = Math.cos(rot), sn = Math.sin(rot), hu = w / 2, hv = d / 2;
-    for (const a of [-1, 1]) for (const b of [-1, 1]) if (!this.ok(s + c * a * hu + sn * b * hv, t - sn * a * hu + c * b * hv, 0.22)) return false;
+    for (const a of [-1, 1]) for (const b of [-1, 1]) {
+      const ps = s + c * a * hu + sn * b * hv, pt = t - sn * a * hu + c * b * hv;
+      if (!extra.any && (!this.ok(ps, pt, 0.22) || this.inHole(ctx.f, ps, pt, 0.15))) return false;
+    }
     if (!extra.free && this.kept(s, t, Math.max(hu, hv) * 0.8, ctx.f)) return false;
     ctx.out.props.push({ k, s, y, t, rot, sx: extra.sx, sy: extra.sy, sz: extra.sz, color: extra.color });
     if (h > 0) ctx.out.boxes.push({ s, t, hu, hv, ux: c, uy: -sn, y0: y, y1: y + h });
@@ -400,48 +480,60 @@ export class Plan {
     for (let i = 0; i < ns; i++) {
       for (let j = 0; j < nt; j++) {
         const s = s0 + ((i + 0.5) * (s1 - s0)) / ns, t = t0 + ((j + 0.5) * (t1 - t0)) / nt;
-        if (this.ok(s, t, 0.6)) ctx.out.lights.push({ s, t, y, w: 1.2, d: 0.5 });
+        if (this.ok(s, t, 0.6) && !this.inHole(ctx.f + 1, s, t, 0.4) && !this.inHole(ctx.f, s, t, 0.2)) ctx.out.lights.push({ s, t, y, w: 1.2, d: 0.5 });
       }
     }
   }
 
   build(f) {
-    const th = this.theme, G = new Geo(), out = { props: [], lights: [], windows: [], boxes: [], rooms: [] };
+    const th = this.theme, G = new Geo(), out = { props: [], lights: [], windows: [], boxes: [], rooms: [], sky: [] };
     const y0 = this.ys[f], last = f + 1 >= this.levels, top = last ? this.H : this.ys[f + 1], ceil = last ? this.H - 0.3 : top - 0.25;
     const ctx = { G, out, f, y0, top, ceil, r: rng(this.seed * 7 + f * 1013 + 1) };
     const C = (h) => new THREE.Color(h);
-    G.fill(this.fillRings, this.holes[f].map(ring), y0 + 0.01, C(th.floor));
-    G.fill(this.fillRings, last ? [] : this.holes[f + 1].map(ring), ceil, C(th.ceil), true);
-    for (const h of this.holes[f]) {
-      for (const b of [abox(h.s0, h.s1, h.t0, h.t0 + 0.04, y0 - 0.25, y0 + 0.01), abox(h.s0, h.s1, h.t1 - 0.04, h.t1, y0 - 0.25, y0 + 0.01), abox(h.s0, h.s0 + 0.04, h.t0, h.t1, y0 - 0.25, y0 + 0.01), abox(h.s1 - 0.04, h.s1, h.t0, h.t1, y0 - 0.25, y0 + 0.01)]) G.cuboid(b, C(th.wall), true);
+    const cells = this.spec && this.fillRings.length === 1;
+    const up = last ? [] : this.holes[f + 1];
+    if (cells && this.holes[f].length) G.fillCells(this.fillRings[0], this.holes[f], y0 + 0.01, C(th.floor));
+    else G.fill(this.fillRings, this.holes[f].map(ring), y0 + 0.01, C(th.floor));
+    if (cells && up.length) G.fillCells(this.fillRings[0], up, ceil, C(th.ceil), true);
+    else G.fill(this.fillRings, up.map(ring), ceil, C(th.ceil), true);
+    if (this.spec) {
+      for (const e of this.holeEdges(f)) G.cuboid(e.axis === 's' ? abox(Math.min(e.c, e.c - e.sg * 0.04), Math.max(e.c, e.c - e.sg * 0.04), e.a0, e.a1, y0 - 0.25, y0 + 0.01) : abox(e.a0, e.a1, Math.min(e.c, e.c - e.sg * 0.04), Math.max(e.c, e.c - e.sg * 0.04), y0 - 0.25, y0 + 0.01), C(th.wall), true);
+    } else {
+      for (const h of this.holes[f]) {
+        for (const b of [abox(h.s0, h.s1, h.t0, h.t0 + 0.04, y0 - 0.25, y0 + 0.01), abox(h.s0, h.s1, h.t1 - 0.04, h.t1, y0 - 0.25, y0 + 0.01), abox(h.s0, h.s0 + 0.04, h.t0, h.t1, y0 - 0.25, y0 + 0.01), abox(h.s1 - 0.04, h.s1, h.t0, h.t1, y0 - 0.25, y0 + 0.01)]) G.cuboid(b, C(th.wall), true);
+      }
     }
     const wallC = C(th.wall);
+    const below = this.spec && f < this.entry;
     for (const e of this.edges) {
-      const gaps = f === 0 ? e.gaps : [];
-      for (const [u0, u1] of f === 0 ? this.pieces(e) : [[0, e.len]]) G.cuboid(this.edgeBox(e, u0, u1, 0.04, 0.3, y0, top), wallC);
+      const gaps = e.gaps.filter((g) => g[2] === f);
+      for (const [u0, u1] of this.pieces(e, gaps)) G.cuboid(this.edgeBox(e, u0, u1, 0.04, 0.3, y0, top), wallC);
       for (const [u0, u1] of gaps) G.cuboid(this.edgeBox(e, u0, u1, 0.04, 0.3, y0 + DOOR_H, top), wallC);
-      const n = Math.floor((e.len - 0.6) / 2.6);
+      const n = below ? 0 : Math.floor((e.len - 0.6) / 2.6);
       for (let k = 0; k < n; k++) {
         const u = (e.len - n * 2.6) / 2 + 1.3 + k * 2.6;
         if (gaps.some(([g0, g1]) => u > g0 - 1 && u < g1 + 1)) continue;
         out.windows.push(this.edgeBox(e, u - 0.75, u + 0.75, 0.3, 0.325, y0 + 0.95, Math.min(top - 0.6, y0 + 2.6)));
       }
     }
-    if (this.core) this.buildCore(ctx);
-    if (this.hall && f < this.hall.dh) this.buildHall(ctx);
-    if (this.type === 'library') this.buildLibrary(ctx);
-    else if (this.type === 'food' && f === 0) this.buildFood(ctx);
-    else this.buildCells(ctx);
+    for (const core of this.cores) this.buildCore(ctx, core);
+    if (this.spec) this.buildSpec(ctx);
+    else {
+      if (this.hall && f < this.hall.dh) this.buildHall(ctx);
+      if (this.type === 'library') this.buildLibrary(ctx);
+      else if (this.type === 'food' && f === 0) this.buildFood(ctx);
+      else this.buildCells(ctx);
+    }
     return { geo: G.geometry(), ...out };
   }
 
-  buildCore(ctx) {
+  buildCore(ctx, c) {
     const { G, out, f, y0, top, ceil } = ctx;
-    const c = this.core, th = this.theme;
+    const th = this.theme;
     const wall = new THREE.Color(th.wall), step = new THREE.Color('#c9c2b4'), rail = new THREE.Color(th.rail);
     for (const w of c.walls) G.cuboid({ ...w, y0, y1: top }, wall);
     for (const rp of this.ramps) {
-      if (rp.f !== f) continue;
+      if (rp.f !== f || rp.core !== c) continue;
       const up = rp.yb > rp.ya, lo = Math.min(rp.ya, rp.yb), rise = Math.abs(rp.yb - rp.ya);
       const N = Math.max(8, Math.round(rise / 0.18)), run = (rp.s1 - rp.s0) / N;
       for (let i = 0; i < N; i++) {
@@ -450,7 +542,7 @@ export class Plan {
         G.cuboid(abox(sa, sa + run, rp.t0, rp.t1, yt - 0.42, yt), i % 2 ? step : new THREE.Color('#bdb6a8'), true);
       }
     }
-    for (const b of this.rails) if (b.f === f) G.cuboid(b, rail);
+    for (const b of this.rails) if (b.f === f && b.core === c) G.cuboid(b, rail);
     out.rooms.push({ s0: c.s0, s1: c.s1, t0: c.st0 - 0.3, t1: c.st1 + 0.3, label: 'Stairs' });
     out.lights.push({ s: (c.ss0 + c.ss1) / 2, t: (c.st0 + c.st1) / 2, y: ceil - 0.05, w: 1.6, d: 0.5 });
     if (c.elev) {
@@ -658,6 +750,452 @@ export class Plan {
       this.place(ctx, 'plant', d.is + (ds / l) * 1.2 + (dt / l) * 2.2, d.it + (dt / l) * 1.2 - (ds / l) * 2.2, 0, y0, { free: true });
     }
     this.lights(ctx, this.sMin, this.sMax, -W2, W2, ceil - 0.05, 3.6);
+  }
+
+  layoutSpec() {
+    const S = this.spec, lv = (f) => (Array.isArray(f) ? f : [f]);
+    for (const d of this.doors) this.keep.push({ s0: d.is - 1.6, s1: d.is + 1.6, t0: d.it - 1.6, t1: d.it + 1.6, f: d.f });
+    for (const c of S.cores || []) {
+      const R = c.R || 6.4, tm = c.t + STAIR_W / 2;
+      const elev = c.lift ? { s0: c.s - 3.9, s1: c.s - 1.6, t0: tm - 1.15, t1: tm + 1.15 } : null;
+      const core = this.setCore(c.s, R, c.t, elev, c.s - 1.6 - (elev ? 2.3 : 0), c.s + R + 1.6);
+      for (const h of this.holes) for (const x of h) if (x.s0 === c.s && x.t0 === c.t) x.core = core;
+    }
+    for (const v of S.voids || []) for (const f of lv(v.f)) this.holes[f].push({ s0: v.r[0], s1: v.r[1], t0: v.r[2], t1: v.r[3], rail: v.rail !== false });
+    for (const x of S.stairs || []) {
+      const [s0, s1, t0, t1] = x.r, axis = x.dir[1], up = x.dir[0] === '+' ? 1 : -1, from = x.f, to = x.f + 1;
+      const fl = { s0, s1, t0, t1, axis, up, from, tiers: x.kind === 'tiers', rails: x.rails ?? x.kind !== 'tiers' };
+      const lo = this.ys[from], hi = to < this.levels ? this.ys[to] : this.H;
+      fl.top = axis === 's' ? { axis: 's', c: up > 0 ? s1 : s0, a0: t0, a1: t1 } : { axis: 't', c: up > 0 ? t1 : t0, a0: s0, a1: s1 };
+      fl.bottom = axis === 's' ? { axis: 's', c: up > 0 ? s0 : s1, a0: t0, a1: t1 } : { axis: 't', c: up > 0 ? t0 : t1, a0: s0, a1: s1 };
+      if (!fl.tiers) this.ramps.push({ s0, s1, t0, t1, axis, ya: up > 0 ? lo : hi, yb: up > 0 ? hi : lo, f: from });
+      if (to < this.levels && !this.holes[to].some((h) => h.s0 <= s0 + 0.01 && h.s1 >= s1 - 0.01 && h.t0 <= t0 + 0.01 && h.t1 >= t1 - 0.01)) this.holes[to].push({ s0, s1, t0, t1, rail: true });
+      this.keep.push({ s0: s0 - 0.3, s1: s1 + 0.3, t0: t0 - 0.3, t1: t1 + 0.3, f: from });
+      for (const [e, f] of [[fl.bottom, from], [fl.top, to]]) {
+        const sg = e === fl.top ? up : -up;
+        if (e.axis === 's') this.keep.push({ s0: Math.min(e.c, e.c + sg * 1.8), s1: Math.max(e.c, e.c + sg * 1.8), t0: e.a0, t1: e.a1, f });
+        else this.keep.push({ s0: e.a0, s1: e.a1, t0: Math.min(e.c, e.c + sg * 1.8), t1: Math.max(e.c, e.c + sg * 1.8), f });
+      }
+      this.flights.push(fl);
+    }
+    this.rooms = [];
+    for (const R of S.rooms || []) {
+      if (R.kind === 'cells') {
+        const [s0, s1, t0, t1] = R.r, along = R.side[0] === 't' ? 's' : 't', a0 = along === 's' ? s0 : t0, a1 = along === 's' ? s1 : t1;
+        const n = Math.max(1, Math.round((a1 - a0) / (R.w || 3.6))), w = (a1 - a0) / n;
+        for (let k = 0; k < n; k++) {
+          const b0 = a0 + k * w, b1 = b0 + w, r = along === 's' ? [b0, b1, t0, t1] : [s0, s1, b0, b1];
+          const cell = R.cells[k % R.cells.length];
+          this.rooms.push({ f: R.f, r, kind: cell, label: R.labels?.[k % R.labels.length] || R.label, front: R.side, side: R.side, doors: [[R.side, b0 + Math.min(1.0, w / 2)]] });
+        }
+      } else this.rooms.push(R);
+    }
+    for (const R of this.rooms) {
+      for (let k = 1; k < (R.span || 1); k++) this.holes[R.f + k]?.push({ s0: R.r[0] + 0.06, s1: R.r[1] - 0.06, t0: R.r[2] + 0.06, t1: R.r[3] - 0.06, rail: false });
+      for (const [side, at, w = 1.5] of R.doors || []) {
+        const c = this.sideLine(R.r, side), m = side[0] === 's' ? { s0: c - 1.8, s1: c + 1.8, t0: at - w / 2 - 0.3, t1: at + w / 2 + 0.3 } : { s0: at - w / 2 - 0.3, s1: at + w / 2 + 0.3, t0: c - 1.8, t1: c + 1.8 };
+        this.keep.push({ ...m, f: R.f });
+      }
+    }
+  }
+
+  sideLine(r, side) {
+    return { s0: r[0], s1: r[1], t0: r[2], t1: r[3] }[side];
+  }
+
+  rf(r, front = 's0') {
+    const [s0, s1, t0, t1] = r, sm = (s0 + s1) / 2, tm = (t0 + t1) / 2;
+    const sAxis = front[0] === 's', sg = front[1] === '0' ? 1 : -1;
+    const base = sAxis ? (sg > 0 ? s0 : s1) : sg > 0 ? t0 : t1;
+    const at = (u, v) => (sAxis ? [base + sg * u, tm + v] : [sm + v, base + sg * u]);
+    const face = sAxis ? Math.atan2(-sg, 0) : Math.atan2(0, -sg);
+    const box = (u0, u1, v0, v1, ya, yb) => {
+      const [a, b] = at(u0, v0), [c, d] = at(u1, v1);
+      return abox(Math.min(a, c), Math.max(a, c), Math.min(b, d), Math.max(b, d), ya, yb);
+    };
+    return { D: sAxis ? s1 - s0 : t1 - t0, Wd: sAxis ? t1 - t0 : s1 - s0, at, face, back: face + Math.PI, box };
+  }
+
+  buildSpec(ctx) {
+    const { G, out, f, y0, ceil } = ctx;
+    const S = this.spec, th = this.theme, lv = (x) => (Array.isArray(x) ? x : [x]);
+    const walls = new Map();
+    const addWall = (axis, c, a0, a1, gaps, color, top) => {
+      const key = axis + c.toFixed(2);
+      let w = walls.get(key);
+      if (!w) walls.set(key, (w = { axis, c, iv: [], gaps: [], color, top }));
+      w.iv.push([Math.min(a0, a1), Math.max(a0, a1)]);
+      w.gaps.push(...gaps);
+      w.top = Math.max(w.top, top);
+    };
+    const here = this.rooms.filter((R) => R.f === f);
+    for (const R of here) {
+      const top = R.span > 1 ? (this.ys[f + R.span] ?? this.H) : ctx.top;
+      const sides = R.walls === false ? [] : Array.isArray(R.walls) ? R.walls : ['s0', 's1', 't0', 't1'];
+      for (const side of sides) {
+        const gaps = (R.doors || []).filter((d) => d[0] === side).map(([, at, w = 1.5]) => [at - w / 2, at + w / 2]);
+        const c = this.sideLine(R.r, side);
+        if (side[0] === 's') addWall('s', c, R.r[2], R.r[3], gaps, R.wall || th.wall, top);
+        else addWall('t', c, R.r[0], R.r[1], gaps, R.wall || th.wall, top);
+      }
+    }
+    for (const g of S.glass || []) {
+      if (!lv(g.f).includes(f)) continue;
+      const [axis, c, a0, a1] = g.line;
+      addWall(axis, c, a0, a1, g.doors || [], '#a9cbd6', ctx.top);
+    }
+    for (const w of walls.values()) {
+      w.iv.sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      for (const [a, b] of w.iv) {
+        const m = merged[merged.length - 1];
+        if (m && a <= m[1] + 0.01) m[1] = Math.max(m[1], b);
+        else merged.push([a, b]);
+      }
+      const wctx = { ...ctx, top: w.top };
+      for (const [a, b] of merged) {
+        const gaps = w.gaps.filter(([g0, g1]) => g1 > a && g0 < b);
+        if (w.axis === 's') this.wall(wctx, w.c, a, w.c, b, gaps, w.color);
+        else this.wall(wctx, a, w.c, b, w.c, gaps, w.color);
+      }
+    }
+    for (const fl of this.flights) if (fl.from === f) this.buildFlight(ctx, fl);
+    this.buildRails(ctx);
+    for (const R of this.rooms) {
+      if (R.f === f || (R.f < f && R.f + (R.span || 1) > f)) out.rooms.push({ s0: R.r[0], s1: R.r[1], t0: R.r[2], t1: R.r[3], label: R.label || R.kind });
+      if (R.f === f && this[R.kind + 'Room']) this[R.kind + 'Room'](ctx, R);
+    }
+    for (const p of S.props || []) {
+      if (!lv(p.f).includes(f)) continue;
+      out.props.push({ k: p.k, s: p.s, y: y0 + (p.y || 0), t: p.t, rot: p.rot || 0, sx: p.sx, sy: p.sy, sz: p.sz, color: p.color });
+      if (p.solid) out.boxes.push({ s: p.s, t: p.t, hu: p.sx / 2, hv: p.sz / 2, ux: 1, uy: 0, y0: y0 + (p.y || 0), y1: y0 + (p.y || 0) + p.sy });
+    }
+    if (f === this.levels - 1) for (const k of S.skylights || []) out.sky.push({ s: (k[0] + k[1]) / 2, t: (k[2] + k[3]) / 2, y: this.H - 0.33, w: k[1] - k[0], d: k[3] - k[2] });
+    let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
+    for (const r of this.rings) for (let i = 0; i < r.length; i += 2) { s0 = Math.min(s0, r[i]); s1 = Math.max(s1, r[i]); t0 = Math.min(t0, r[i + 1]); t1 = Math.max(t1, r[i + 1]); }
+    this.lights(ctx, s0, s1, t0, t1, ceil - 0.05, 3.8);
+  }
+
+  buildFlight(ctx, fl) {
+    const { G, out } = ctx;
+    const { s0, s1, t0, t1, axis, up, tiers } = fl;
+    const lo = this.ys[fl.from], hi = fl.from + 1 < this.levels ? this.ys[fl.from + 1] : this.H, rise = hi - lo;
+    const len = axis === 's' ? s1 - s0 : t1 - t0, N = tiers ? Math.ceil(rise / 0.45) : Math.max(6, Math.round(rise / 0.18)), run = len / N;
+    const cols = (tiers ? ['#c4ae8c', '#b39d7c'] : ['#c9c2b4', '#bdb6a8']).map((c) => new THREE.Color(c));
+    const glass = new THREE.Color('#bcd6dc'), wood = new THREE.Color('#8a6142');
+    for (let i = 0; i < N; i++) {
+      const a = up > 0 ? (axis === 's' ? s0 : t0) + i * run : (axis === 's' ? s1 : t1) - (i + 1) * run;
+      const yt = lo + ((i + 1) * rise) / N;
+      const b = axis === 's' ? abox(a, a + run, t0, t1, lo - 0.02, yt) : abox(s0, s1, a, a + run, lo - 0.02, yt);
+      G.cuboid(b, cols[i % 2]);
+      const yc = tiers ? yt : yt - rise / N;
+      if (yc - lo > 0.25) out.boxes.push({ ...b, y0: lo, y1: yc });
+      if (!fl.rails) continue;
+      for (const sd of [0, 1]) {
+        const p = axis === 's' ? abox(a, a + run, sd ? t1 : t0 - 0.05, sd ? t1 + 0.05 : t0, yt, yt + 0.95) : abox(sd ? s1 : s0 - 0.05, sd ? s1 + 0.05 : s0, a, a + run, yt, yt + 0.95);
+        G.cuboid(p, glass);
+        G.cuboid({ ...p, hu: p.hu + (axis === 's' ? 0 : 0.03), hv: p.hv + (axis === 's' ? 0.03 : 0), y0: yt + 0.95, y1: yt + 1.02 }, wood);
+      }
+    }
+    if (fl.rails) {
+      for (const sd of [0, 1]) out.boxes.push(axis === 's' ? abox(s0, s1, sd ? t1 : t0 - 0.06, sd ? t1 + 0.06 : t0, lo, hi + 1.0) : abox(sd ? s1 : s0 - 0.06, sd ? s1 + 0.06 : s0, t0, t1, lo, hi + 1.0));
+    }
+  }
+
+  holeEdges(f, rails = false) {
+    const holes = this.holes[f], out = [];
+    const tops = rails ? this.flights.filter((fl) => fl.from + 1 === f).map((fl) => fl.top) : [];
+    for (const h of holes) {
+      if (rails && !h.rail) continue;
+      for (const [axis, c, a0, a1, sg] of [['s', h.s0, h.t0, h.t1, -1], ['s', h.s1, h.t0, h.t1, 1], ['t', h.t0, h.s0, h.s1, -1], ['t', h.t1, h.s0, h.s1, 1]]) {
+        let iv = [[a0, a1]];
+        const cut = (x0, x1) => {
+          iv = iv.flatMap(([p, q]) => (x1 <= p || x0 >= q ? [[p, q]] : [[p, x0], [x1, q]].filter(([m, n]) => n - m > 0.05)));
+        };
+        for (const g of holes) {
+          if (g === h) continue;
+          if (axis === 's' && g.s0 < c + 0.05 && g.s1 > c - 0.05) cut(g.t0, g.t1);
+          if (axis === 't' && g.t0 < c + 0.05 && g.t1 > c - 0.05) cut(g.s0, g.s1);
+        }
+        for (const tp of tops) if (tp.axis === axis && Math.abs(tp.c - c) < 0.05) cut(tp.a0, tp.a1);
+        for (const [p, q] of iv) {
+          const pieces = axis === 's' ? this.clip(c + sg * 0.1, p, c + sg * 0.1, q, 0.25) : this.clip(p, c + sg * 0.1, q, c + sg * 0.1, 0.25);
+          for (const [u0, u1] of pieces) out.push({ axis, c, sg, a0: p + u0, a1: p + u1 });
+        }
+      }
+    }
+    return out;
+  }
+
+  buildRails(ctx) {
+    const { G, out, f, y0 } = ctx;
+    const glass = new THREE.Color('#bcd6dc'), wood = new THREE.Color('#8a6142');
+    for (const { axis, c, sg, a0, a1 } of this.holeEdges(f, true)) {
+      const b = axis === 's' ? abox(Math.min(c, c + sg * 0.06), Math.max(c, c + sg * 0.06), a0, a1, y0, y0 + 1.05) : abox(a0, a1, Math.min(c, c + sg * 0.06), Math.max(c, c + sg * 0.06), y0, y0 + 1.05);
+      G.cuboid({ ...b, y1: y0 + 0.98 }, glass);
+      G.cuboid({ ...b, hu: b.hu + (axis === 't' ? 0 : 0.03), hv: b.hv + (axis === 's' ? 0 : 0.03), y0: y0 + 0.98, y1: y0 + 1.05 }, wood);
+      out.boxes.push(b);
+    }
+  }
+
+  lectureRoom(ctx, R) {
+    const { G, out, y0 } = ctx;
+    const F = this.rf(R.r, R.front);
+    const cols = this.theme.hall.map((c) => new THREE.Color(c));
+    const top = R.span > 1 ? (this.ys[R.f + R.span] ?? this.H) : ctx.top;
+    const rows = Math.max(0, Math.floor((F.D - 4.3) / 0.95));
+    const rise = Math.min(R.rise || 0.3, Math.max(0.1, (top - 0.3 - y0 - 2.6) / Math.max(1, rows)));
+    const stage = F.box(0.15, 2.8, -F.Wd / 2 + 0.1, F.Wd / 2 - 0.1, y0, y0 + 0.18);
+    G.cuboid(stage, new THREE.Color('#6b5544'));
+    out.boxes.push(stage);
+    for (let k = 1; k <= rows; k++) {
+      const ua = 3.6 + (k - 1) * 0.95, ub = k === rows ? F.D - 0.08 : 3.6 + k * 0.95, yk = y0 + k * rise;
+      const tier = F.box(ua, ub, -F.Wd / 2 + 0.08, F.Wd / 2 - 0.08, y0, yk);
+      G.cuboid(tier, cols[k % 2]);
+      out.boxes.push(tier);
+      for (let v = -F.Wd / 2 + 1.0; v <= F.Wd / 2 - 1.0; v += 0.6) {
+        if (Math.abs(v) < 0.75) continue;
+        const [s, t] = F.at(ua + 0.62, v);
+        out.props.push({ k: 'seat', s, y: yk, t, rot: F.face });
+      }
+      for (const [va, vb] of [[-F.Wd / 2 + 0.95, -0.75], [0.75, F.Wd / 2 - 0.95]]) {
+        if (vb - va < 0.6) continue;
+        const d = F.box(ua + 0.06, ua + 0.34, va, vb, yk, yk + 0.74), pnl = F.box(ua + 0.29, ua + 0.32, va, vb, yk, yk + 0.7);
+        out.props.push({ k: 'block', s: d.s, y: yk + 0.7, t: d.t, rot: 0, sx: d.hu * 2, sy: 0.04, sz: d.hv * 2, color: '#b98a5e' });
+        out.props.push({ k: 'block', s: pnl.s, y: yk, t: pnl.t, rot: 0, sx: pnl.hu * 2, sy: 0.7, sz: pnl.hv * 2, color: '#8a6142' });
+        out.boxes.push(d);
+      }
+    }
+    const sTop = Math.min(top - 0.6, y0 + 5.6), sBot = Math.max(y0 + 1.2, sTop - 2.8), sw = Math.min(3.2, F.Wd / 2 - 1.2);
+    const scr = F.box(0.08, 0.12, -sw, sw, sBot, sTop);
+    out.props.push({ k: 'block', s: scr.s, y: sBot, t: scr.t, rot: 0, sx: scr.hu * 2, sy: sTop - sBot, sz: scr.hv * 2, color: '#f1f3f4' });
+    for (const sd of [-1, 1]) {
+      const [s, t] = F.at(0.06, sd * Math.min(4.8, F.Wd / 2 - 1.5));
+      if (Math.abs(sd * Math.min(4.8, F.Wd / 2 - 1.5)) > sw + 1.2) out.props.push({ k: 'whiteboard', s, y: y0 + 0.18, t, rot: F.back });
+    }
+    const [ls, lt] = F.at(1.6, Math.min(2.6, F.Wd / 2 - 1.6));
+    out.props.push({ k: 'lectern', s: ls, y: y0 + 0.18, t: lt, rot: F.back });
+    out.boxes.push(abox(ls - 0.35, ls + 0.35, lt - 0.35, lt + 0.35, y0, y0 + 1.2));
+    if (R.span > 1) for (let u = 2; u < F.D; u += 3.6) for (let v = -F.Wd / 2 + 1.8; v < F.Wd / 2; v += 3.6) { const [s, t] = F.at(u, v); out.lights.push({ s, t, y: top - 0.35, w: 1.2, d: 0.5 }); }
+  }
+
+  classroomRoom(ctx, R) {
+    const F = this.rf(R.r, R.front);
+    const P = (k, u, v, rot) => { const [s, t] = F.at(u, v); return this.place(ctx, k, s, t, rot, ctx.y0); };
+    P('whiteboard', 0.06, 0, F.back);
+    P('desk', 1.3, F.Wd / 2 - 1.3, F.face);
+    for (let u = 3.0; u < F.D - 0.9; u += 1.5) {
+      for (let v = -F.Wd / 2 + 1.4; v < F.Wd / 2 - 1.3; v += 1.4) {
+        if (Math.abs(v) < 0.8) continue;
+        if (P('desk', u, v, F.back)) { P('chair', u + 0.55, v - 0.3, F.face); P('chair', u + 0.55, v + 0.3, F.face); }
+      }
+    }
+    P('plant', F.D - 0.35, -F.Wd / 2 + 0.35, 0);
+  }
+
+  carrelsRoom(ctx, R) {
+    const F = this.rf(R.r, R.front);
+    const P = (k, u, v, rot, x) => { const [s, t] = F.at(u, v); return this.place(ctx, k, s, t, rot, ctx.y0, x); };
+    for (let u = 0.6; u < F.D - 0.9; u += 1.9) {
+      for (let v = -F.Wd / 2 + 1.3; v < F.Wd / 2 - 1.1; v += 1.3) {
+        if (Math.abs(v) < 0.9) continue;
+        if (P('desk', u, v, F.back)) {
+          P('chair', u + 0.55, v, F.face);
+          const [s, t] = F.at(u - 0.32, v);
+          ctx.out.props.push({ k: 'block', s, y: ctx.y0, t, rot: F.face, sx: 1.25, sy: 1.25, sz: 0.04, color: '#6f8a7a' });
+        }
+      }
+    }
+  }
+
+  studyRoom(ctx, R) {
+    const [s0, s1, t0, t1] = R.r;
+    for (let s = s0 + 1.6; s < s1 - 1.3; s += 2.9) {
+      for (let t = t0 + 1.5; t < t1 - 1.2; t += 2.7) {
+        if (this.place(ctx, 'studyTable', s, t, 0, ctx.y0)) for (const [ds, dt, ro] of [[-0.5, 0.75, Math.PI], [0.5, 0.75, Math.PI], [-0.5, -0.75, 0], [0.5, -0.75, 0]]) this.place(ctx, 'chair', s + ds, t + dt, ro, ctx.y0);
+      }
+    }
+  }
+
+  readingRoom(ctx, R) {
+    const F = this.rf(R.r, R.front);
+    for (let v = -F.Wd / 2 + 1.6; v < F.Wd / 2 - 1.3; v += 2.8) {
+      let n = 0;
+      for (let u = 1.6; u < F.D - 1.2; u += 2.05) {
+        if (++n % 4 === 0) continue;
+        const [s, t] = F.at(u, v);
+        const rot = F.face + HALF;
+        if (this.place(ctx, 'studyTable', s, t, rot, ctx.y0)) {
+          for (const [du, dv] of [[-0.5, 0.75], [0.5, 0.75], [-0.5, -0.75], [0.5, -0.75]]) {
+            const [cs, ct] = F.at(u + du, v + dv);
+            this.place(ctx, 'chair', cs, ct, dv > 0 ? F.face - HALF : F.face + HALF, ctx.y0);
+          }
+        }
+      }
+    }
+  }
+
+  stacksRoom(ctx, R) {
+    const [s0, s1, t0, t1] = R.r;
+    const alongT = (R.axis || 't') === 't';
+    const [a0, a1, b0, b1] = alongT ? [s0, s1, t0, t1] : [t0, t1, s0, s1];
+    for (let a = a0 + 1.0; a < a1 - 0.7; a += 1.9) {
+      let n = 0;
+      for (let b = b0 + 1.6; b < b1 - 1.1; b += 1.0) {
+        if (n++ % 7 === 6) continue;
+        if (alongT) this.place(ctx, 'stack', a, b, HALF, ctx.y0);
+        else this.place(ctx, 'stack', b, a, 0, ctx.y0);
+      }
+    }
+  }
+
+  foodRoom(ctx, R) {
+    const { out, y0 } = ctx;
+    const F = this.rf(R.r, R.side || R.front);
+    const kinds = ['stallRed', 'stallGreen', 'stallGold', 'stallBlue'];
+    let n = R.seed || 0;
+    for (let v = -F.Wd / 2 + 2.0; v <= F.Wd / 2 - 1.9; v += 3.4) {
+      const [s, t] = F.at(1.75, v), b = F.box(0.35, 2.25, v - 1.55, v + 1.55, y0, y0 + 2.7);
+      if (!this.rectOk(b.s - b.hu, b.s + b.hu, b.t - b.hv, b.t + b.hv, 0.1) || this.kept(s, t, 1.2, ctx.f)) continue;
+      out.props.push({ k: kinds[n++ % kinds.length], s, y: y0, t, rot: F.back });
+      out.boxes.push(b);
+    }
+    this.tables(ctx, F, 5.0, F.D - 1.0, R.dense ? 2.9 : 3.2);
+  }
+
+  tables(ctx, F, u0, u1, step) {
+    let n = 0;
+    for (let u = u0; u < u1; u += step) {
+      for (let v = -F.Wd / 2 + 1.3; v < F.Wd / 2 - 1.2; v += step) {
+        const [s, t] = F.at(u, v);
+        if (!this.place(ctx, 'roundTable', s, t, 0, ctx.y0)) continue;
+        for (const [ds, dt, ro] of [[0.8, 0, -HALF], [-0.8, 0, HALF], [0, 0.8, Math.PI], [0, -0.8, 0]]) this.place(ctx, 'chair', s + ds, t + dt, ro, ctx.y0);
+        if (++n % 7 === 3) this.place(ctx, 'plant', s + step / 2, t + step / 2, 0, ctx.y0);
+      }
+    }
+  }
+
+  cafeRoom(ctx, R) {
+    const F = this.rf(R.r, R.side || R.front);
+    const P = (k, u, v, rot) => { const [s, t] = F.at(u, v); return this.place(ctx, k, s, t, rot, ctx.y0); };
+    P('counter', 0.45, -F.Wd / 2 + 2.2, F.back);
+    P('counter', 0.45, -F.Wd / 2 + 5.6, F.back);
+    P('reception', 2.4, -F.Wd / 2 + 3.4, F.back);
+    P('plant', 0.4, F.Wd / 2 - 0.4, 0);
+    this.tables(ctx, F, 4.6, F.D - 0.9, 2.7);
+  }
+
+  loungeRoom(ctx, R) {
+    const [s0, s1, t0, t1] = R.r, y0 = ctx.y0;
+    for (let s = s0 + 2.4; s < s1 - 2.0; s += 4.8) {
+      for (let t = t0 + 2.4; t < t1 - 2.0; t += 4.6) {
+        if (!this.place(ctx, 'block', s, t, 0, y0, { sx: 0.7, sy: 0.4, sz: 1.1, color: '#7a5a3e', solid: true })) continue;
+        this.place(ctx, 'sofa', s - 1.15, t, HALF, y0);
+        this.place(ctx, 'sofa', s + 1.15, t, -HALF, y0);
+        this.place(ctx, 'block', s, t, 0, y0, { sx: 3.4, sy: 0.02, sz: 2.4, color: RUGS[Math.abs(Math.round(s * 7 + t * 3)) % RUGS.length], free: true });
+        this.place(ctx, 'plant', s + 1.6, t + 1.6, 0, y0);
+      }
+    }
+  }
+
+  officeRoom(ctx, R) {
+    const F = this.rf(R.r, R.front || R.side);
+    const P = (k, u, v, rot, x) => { const [s, t] = F.at(u, v); return this.place(ctx, k, s, t, rot, ctx.y0, x); };
+    if (P('officeDesk', F.D - 0.5, 0.3, F.face)) P('chair', F.D - 1.15, 0.3, F.back);
+    P('stack', F.D * 0.45, F.Wd / 2 - 0.4, F.face + HALF);
+    P('plant', F.D - 0.4, -F.Wd / 2 + 0.4, 0);
+    P('block', F.D * 0.55, 0, 0, { sx: Math.min(2.2, F.Wd - 0.8), sy: 0.02, sz: Math.min(1.6, F.D - 1.4), color: RUGS[Math.abs(Math.round(F.at(0, 0)[0] * 3)) % RUGS.length], free: true });
+  }
+
+  meetingRoom(ctx, R) {
+    const F = this.rf(R.r, R.front || R.side);
+    const [s, t] = F.at(F.D / 2 + 0.3, 0);
+    const rot = F.Wd > F.D ? F.face + HALF : F.face;
+    if (this.place(ctx, 'studyTable', s, t, rot, ctx.y0)) {
+      for (const [a, b] of [[-0.5, 0.75], [0.5, 0.75], [-0.5, -0.75], [0.5, -0.75]]) {
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        this.place(ctx, 'chair', s + c * a + sn * b, t - sn * a + c * b, rot + (b > 0 ? Math.PI : 0), ctx.y0);
+      }
+    }
+    const [ws, wt] = F.at(F.D - 0.06, 0);
+    this.place(ctx, 'whiteboard', ws, wt, F.face, ctx.y0);
+  }
+
+  clubRoom(ctx, R) {
+    const F = this.rf(R.r, R.front || R.side);
+    const [s, t] = F.at(F.D / 2 + 0.4, 0);
+    if (this.place(ctx, 'roundTable', s, t, 0, ctx.y0)) for (const [ds, dt, ro] of [[0.8, 0, -HALF], [-0.8, 0, HALF], [0, 0.8, Math.PI], [0, -0.8, 0]]) this.place(ctx, 'chair', s + ds, t + dt, ro, ctx.y0);
+    const [ss, stt] = F.at(F.D - 0.5, 0);
+    this.place(ctx, 'sofa', ss, stt, F.face, ctx.y0);
+    const [ps, pt] = F.at(0.8, F.Wd / 2 - 0.08);
+    ctx.out.props.push({ k: 'block', s: ps, y: ctx.y0 + 1.2, t: pt, rot: 0, sx: 0.7, sy: 0.9, sz: 0.7, color: POSTERS[Math.abs(Math.round(ps * 13)) % POSTERS.length] });
+  }
+
+  hallRoom(ctx, R) {
+    const { G, out, y0 } = ctx;
+    const F = this.rf(R.r, R.front);
+    const stage = F.box(0.2, 3.8, -F.Wd / 2 + 2.5, F.Wd / 2 - 2.5, y0, y0 + 0.45);
+    G.cuboid(stage, new THREE.Color('#3b3f46'));
+    out.boxes.push(stage);
+    const scr = F.box(0.08, 0.12, -Math.min(5, F.Wd / 2 - 3), Math.min(5, F.Wd / 2 - 3), y0 + 1.6, y0 + 4.4);
+    out.props.push({ k: 'block', s: scr.s, y: y0 + 1.6, t: scr.t, rot: 0, sx: scr.hu * 2, sy: 2.8, sz: scr.hv * 2, color: '#e9ecef' });
+    for (let u = 6.0; u < F.D - 2.5; u += 1.0) {
+      for (let v = -F.Wd / 2 + 1.6; v < F.Wd / 2 - 1.5; v += 0.62) {
+        if (Math.abs(v) < 0.9) continue;
+        const [s, t] = F.at(u, v);
+        this.place(ctx, 'chair', s, t, F.face, y0);
+      }
+    }
+  }
+
+  galleryRoom(ctx, R) {
+    const { out, y0 } = ctx;
+    const [s0, s1, t0, t1] = R.r;
+    let k = 0;
+    for (const [axis, c, a0, a1, sg] of [['s', s0, t0, t1, 1], ['s', s1, t0, t1, -1], ['t', t0, s0, s1, 1], ['t', t1, s0, s1, -1]]) {
+      for (let a = a0 + 1.6; a < a1 - 1.2; a += 2.8) {
+        const s = axis === 's' ? c + sg * 0.1 : a, t = axis === 's' ? a : c + sg * 0.1;
+        if (!this.ok(s, t, 0.05) || this.kept(s, t, 0.8, ctx.f)) continue;
+        out.props.push({ k: 'block', s, y: y0 + 1.1, t, rot: axis === 's' ? HALF : 0, sx: 1.5, sy: 1.1, sz: 0.05, color: POSTERS[k++ % POSTERS.length] });
+      }
+    }
+    for (let s = s0 + 3; s < s1 - 2; s += 5) this.place(ctx, 'block', s, (t0 + t1) / 2, 0, y0, { sx: 1.6, sy: 0.45, sz: 0.5, color: '#6b5544', solid: true });
+  }
+
+  marketRoom(ctx, R) {
+    const F = this.rf(R.r, R.front || R.side);
+    const P = (k, u, v, rot, x) => { const [s, t] = F.at(u, v); return this.place(ctx, k, s, t, rot, ctx.y0, x); };
+    P('reception', 1.4, -F.Wd / 2 + 1.8, F.back);
+    for (let u = 3.4; u < F.D - 0.8; u += 1.9) {
+      let n = 0;
+      for (let v = -F.Wd / 2 + 1.4; v < F.Wd / 2 - 1.0; v += 1.0) if (n++ % 6 !== 5) P('stack', u, v, F.face + HALF);
+    }
+  }
+
+  pitRoom(ctx, R) {
+    const { out, y0 } = ctx;
+    const F = this.rf(R.r, R.side || R.front);
+    const P = (k, u, v, rot, x) => { const [s, t] = F.at(u, v); return this.place(ctx, k, s, t, rot, y0, x); };
+    for (let v = -F.Wd / 2 + 2; v < F.Wd / 2 - 2; v += 3.3) P('counter', 0.4, v, F.back);
+    const [ms, mt] = F.at(F.D - 0.1, 0);
+    out.props.push({ k: 'block', s: ms, y: y0 + 1.0, t: mt, rot: F.face + HALF, sx: Math.min(8, F.Wd - 2), sy: 2.6, sz: 0.08, color: '#1d2228' });
+    this.tables(ctx, F, 3.8, F.D - 1.6, 2.8);
+  }
+
+  climbRoom(ctx, R) {
+    const { out, y0 } = ctx;
+    const F = this.rf(R.r, R.side || R.front);
+    const h = R.h || 7;
+    const wall = F.box(0.05, 0.35, -F.Wd / 2 + 0.3, F.Wd / 2 - 0.3, y0, y0 + h);
+    out.props.push({ k: 'block', s: wall.s, y: y0, t: wall.t, rot: 0, sx: wall.hu * 2, sy: h, sz: wall.hv * 2, color: '#8e9aa3' });
+    out.boxes.push(wall);
+    const rr = rng(Math.round(wall.s * 100 + wall.t));
+    for (let i = 0; i < 70; i++) {
+      const [s, t] = F.at(0.4, (rr() - 0.5) * (F.Wd - 1.2));
+      out.props.push({ k: 'block', s, y: y0 + 0.3 + rr() * (h - 0.6), t, rot: rr() * 3, sx: 0.16, sy: 0.12, sz: 0.16, color: POSTERS[i % POSTERS.length] });
+    }
+    const mat = F.box(0.4, 2.4, -F.Wd / 2 + 0.3, F.Wd / 2 - 0.3, y0, y0 + 0.25);
+    out.props.push({ k: 'block', s: mat.s, y: y0, t: mat.t, rot: 0, sx: mat.hu * 2, sy: 0.25, sz: mat.hv * 2, color: '#2f5f8f' });
   }
 
   buildFood(ctx) {
