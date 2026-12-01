@@ -1,8 +1,11 @@
 import { LOOT, BY_ID, TIERS, fmtKg, lengthOf } from './fishloot.js';
 import { bindings as K } from '../../core/bindings.js';
+import { store } from '../../core/store.js';
 import { items, onBag } from '../../economy/inventory.js';
 import { CATEGORIES, category, nameOf, detailOf, price, itemOf } from '../../economy/prices.js';
 import { money } from '../../economy/wallet.js';
+import { CROPS, TIERS as GARDEN_TIERS, formatMeasure } from '../farm/farmloot.js';
+import { FUNGI } from '../foraging/fungiloot.js';
 
 const CAT_ICON = { fish: '🐟', shellfish: '🦀', junk: '🥾', treasure: '💎', produce: '🥕', flowers: '🌼', basket: '🧺', fungi: '🍄', seeds: '🌱' };
 
@@ -18,6 +21,7 @@ const GROUPS = [
 ];
 const DEX = GROUPS.map(([name, test]) => [name, LOOT.filter(test).sort((a, b) => a.tier - b.tier)]);
 const NUMBER = new Map(DEX.flatMap(([, list]) => list).map((it, i) => [it.id, String(i + 1).padStart(2, '0')]));
+const HABITAT = { lawn: 'Campus lawns', wood: 'Woodland', deep: 'Deep forest', hardwood: 'Hardwood trees', conifer: 'Conifer trees', cedar: 'Old cedars', tree: 'Mature trees', cultivated: 'Tended garden soil' };
 
 function hint(it) {
   const where = it.where ? it.where.map((z) => SPOTS[z]).join(', ') : it.water === 'fresh' ? 'Garden ponds' : it.water === 'sea' ? 'The beaches' : 'Anywhere';
@@ -120,7 +124,11 @@ export class FishBook {
     const sp = this.data.species;
     const ids = Object.keys(sp).filter((id) => BY_ID[id]);
     const shinies = ids.reduce((n, id) => n + (sp[id].s || 0), 0);
-    this.statsEl.innerHTML = '<span><b>' + this.data.total + '</b> caught</span><span><b>' + ids.length + '</b> / ' + LOOT.length + ' in the dex</span>' + (shinies ? '<span class="fb-shiny">✦ <b>' + shinies + '</b> shiny</span>' : '');
+    const gardenRecords = store.get('farming', null)?.records ?? {};
+    const fungiRecords = store.get('fungi', null)?.best ?? {};
+    const gardenFound = CROPS.filter((it) => Number.isFinite(gardenRecords[it.id])).length;
+    const fungiFound = FUNGI.filter((it) => Number.isFinite(fungiRecords[it.id])).length;
+    this.statsEl.innerHTML = '<span><b>' + this.data.total + '</b> caught</span><span><b>' + ids.length + '</b> / ' + LOOT.length + ' fish</span><span><b>' + gardenFound + '</b> / ' + CROPS.length + ' plants</span><span><b>' + fungiFound + '</b> / ' + FUNGI.length + ' mushrooms</span>' + (shinies ? '<span class="fb-shiny">✦ <b>' + shinies + '</b> shiny</span>' : '');
     for (const b of this.tabs) b.classList.toggle('on', b.dataset.tab === this.tab);
     for (const [k, p] of Object.entries(this.panes)) p.hidden = k !== this.tab;
     this.queue.length = 0;
@@ -149,10 +157,21 @@ export class FishBook {
         }).join('')
         : '<p class="fb-empty">Nothing yet. Find a fish sign at Wreck Beach, Tower Beach, Acadia Beach, the Nitobe Garden pond or the Botanical Garden pond and press ' + K.hint('rod') + '.</p>';
     } else {
-      this.panes.dex.innerHTML = DEX.map(([name, list]) => '<h3 class="ui-h">' + name + '</h3><div class="fb-grid">' + list.map((it) => {
+      const fish = DEX.map(([name, list]) => '<h3 class="ui-h">' + name + '</h3><div class="fb-grid">' + list.map((it) => {
         const e = sp[it.id];
         return '<div class="fb-cell t' + it.tier + (e ? '' : ' unk') + '" title="' + esc(e ? it.name + ' · ' + it.note : 'Not caught yet · ' + hint(it)) + '">' + this.img(it, { sil: !e }) + '<span class="fb-no">#' + NUMBER.get(it.id) + (e?.s ? ' <i class="fb-shiny">✦</i>' : '') + '</span><b>' + (e ? esc(it.name) : '???') + '</b><small>' + (e ? (it.kind === 'junk' ? 'Junk' : TIERS[it.tier]) + ' · ×' + e.n : esc(hint(it))) + '</small></div>';
       }).join('') + '</div>').join('');
+      const plants = '<h3 class="ui-h">Harvested plants</h3><div class="fb-grid">' + CROPS.map((it, i) => {
+        const value = gardenRecords[it.id], found = Number.isFinite(value);
+        const detail = found ? GARDEN_TIERS[it.tier] + ' · best ' + formatMeasure(it, value) : 'Grow at UBC Farm';
+        return '<div class="fb-cell t' + it.tier + (found ? '' : ' unk') + '" title="' + esc(found ? it.name + ' · ' + it.note : 'Not harvested yet · ' + detail) + '"><span class="fb-emoji">' + (found ? it.icon : '❔') + '</span><span class="fb-no">P' + String(i + 1).padStart(2, '0') + '</span><b>' + (found ? esc(it.name) : '???') + '</b><small>' + esc(detail) + '</small></div>';
+      }).join('') + '</div>';
+      const mushrooms = '<h3 class="ui-h">Mushrooms</h3><div class="fb-grid">' + FUNGI.map((it, i) => {
+        const kg = fungiRecords[it.id], found = Number.isFinite(kg);
+        const detail = found ? GARDEN_TIERS[it.tier] + ' · best ' + fmtKg(kg) : HABITAT[it.habitat] + (it.rainOnly ? ' · rain only' : '');
+        return '<div class="fb-cell t' + it.tier + (found ? '' : ' unk') + '" title="' + esc(found ? it.name + ' · ' + it.note : 'Not found yet · ' + detail) + '"><span class="fb-emoji">' + (found ? '🍄' : '❔') + '</span><span class="fb-no">M' + String(i + 1).padStart(2, '0') + '</span><b>' + (found ? esc(it.name) : '???') + '</b><small>' + esc(detail) + '</small></div>';
+      }).join('') + '</div>';
+      this.panes.dex.innerHTML = fish + plants + mushrooms;
     }
   }
 
