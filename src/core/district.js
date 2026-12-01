@@ -6,12 +6,16 @@ export const DISTRICTS = {
   downtown: { name: 'Downtown Vancouver', sub: 'Downtown', data: 'data/downtown.json', terrain: 'data/downtown-terrain.bin', spot: 'spot.downtown', room: '-downtown' },
 };
 
+export const DOWNTOWN_OPEN = false;
+
+export const districtOpen = (key) => !!DISTRICTS[key] && (key !== 'downtown' || DOWNTOWN_OPEN);
+
 function pick() {
   const q = new URLSearchParams(location.search).get('district');
-  if (DISTRICTS[q]) return q;
+  if (districtOpen(q)) return q;
   try {
     const v = localStorage.getItem(KEY);
-    if (DISTRICTS[v]) return v;
+    if (districtOpen(v)) return v;
   } catch {}
   return 'ubc';
 }

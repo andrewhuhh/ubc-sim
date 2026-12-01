@@ -8,7 +8,7 @@ const DIRS = Array.from({ length: 12 }, (_, i) => [Math.sin((i / 12) * Math.PI *
 
 export const SECTIONS = [
   { id: 'spanish', name: 'Spanish Banks', area: 'Spanish Banks Beach', at: [1330, -1934], kind: 'sand', tiers: [58, 27, 10, 4, 1], junk: 0.15 },
-  { id: 'acadia', name: 'Acadia Beach', at: [-480, -1830], kind: 'sand', tiers: [56, 27, 11, 4.8, 1.2], junk: 0.14 },
+  { id: 'acadia', name: 'Acadia Beach', area: ['Acadia Beach', 'Acada Beach'], at: [-480, -1830], kind: 'sand', tiers: [56, 27, 11, 4.8, 1.2], junk: 0.14 },
   { id: 'tower', name: 'Tower Beach', area: 'Tower Beach', at: [-1337, -821], kind: 'rock', tiers: [46, 29, 16, 7, 2], junk: 0.1 },
   { id: 'tip', name: 'Point Grey', tip: true, kind: 'rock', tiers: [48, 29, 15, 6.5, 1.5], junk: 0.1 },
   { id: 'wreck', name: 'Wreck Beach', area: 'Wreck Beach', at: [-1236, 20], kind: 'sand', tiers: [52, 28, 13, 5.5, 1.5], junk: 0.12 },
@@ -59,7 +59,7 @@ export class Coast {
     }
     const tip = westTip(bounds);
     this.sections = SECTIONS.map((s) => {
-      const area = s.area && areas.find((a) => a.n === s.area && a.p?.length);
+      const area = s.area && areas.find((a) => [s.area].flat().includes(a.n) && a.p?.length);
       const anchor = s.tip ? tip : area ? centroid(area.p) : s.at;
       return { ...s, anchor };
     }).filter((s) => s.anchor);
