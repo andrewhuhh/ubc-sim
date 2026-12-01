@@ -60,6 +60,8 @@ import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
 import { lookApp } from './ui/phone/look.js';
 import { friendsApp } from './ui/phone/friends.js';
+import { PhoneCamera } from './ui/phone/camera.js';
+import { photosApp, linkNotebook } from './ui/phone/roll.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, ...QUALITY.defaults, ...store.get('settings', {}) };
@@ -347,6 +349,7 @@ document.addEventListener('pointerlockchange', () => {
     return;
   }
   if (killcam.active) return killcam.skip();
+  if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
   if (mapOpen || bookOpen) stateAt = performance.now();
   if (state === 'play' && !held?.active && !mapOpen && !bookOpen && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone();
 });
@@ -819,10 +822,19 @@ held.register({ id: 'phone', prop: 'phone', pose: 'phone', anyState: true, root:
 held.open('phone');
 const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; } });
 phone.addApp(settingsApp({ sync: syncMenu }));
+const photo = new PhoneCamera({
+  canvas, held, sound, toast, lock: lockPointer,
+  busy: () => state !== 'play' || mapOpen || bookOpen || farming.open || shops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
+  where: () => ({ name: $('location-name').textContent, x: P.pos.x, z: P.pos.z, district: DISTRICT }),
+  site: () => handbook.near(),
+});
+phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, color: '#48484a', onOpen: () => { if (!photo.open()) { phone.home(); toast('The camera is not available right now', 1800); } } });
+phone.addApp(photosApp());
+linkNotebook(handbook);
 phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: openMap });
 phone.addApp(friendsApp({ mp, player: P, wave: (peer) => { avatar.wave(); net.send('emote', 'wave'); toast('You waved at ' + peer.name, 1800); }, locate: locatePeer }));
 phone.addApp(charLook);
-const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
+const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
 new ControlsPanel($('keybinds'));
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
@@ -1024,6 +1036,7 @@ function frame(now) {
   paintball.update(dt, lit.day);
   fishing.update(dt);
   handbook.update(dt, state === 'play');
+  photo.update(dt);
   fungi.update(now);
   farming.update(now);
   clubs.update(dt);
@@ -1063,6 +1076,7 @@ function frame(now) {
   if (scope > 0.5) paintball.viewmodel.root.visible = false;
   quality.beforeRender();
   post.render(scene, camera);
+  photo.capture();
   if (state !== 'intro') {
     minimap.draw(markers(), cam.yaw);
     labels.update(now, state === 'intro' || interiors.inside);

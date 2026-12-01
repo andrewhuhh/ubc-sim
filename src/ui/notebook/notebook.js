@@ -247,9 +247,8 @@ export class Notebook {
     if (this.open) this.render();
   }
 
-  addSiteShot(id, url) {
-    if (this.siteShots[id]) return;
-    this.siteShots[id] = url;
+  setSiteShots(map) {
+    this.siteShots = map;
     if (this.open) this.render();
   }
 
