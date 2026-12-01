@@ -77,7 +77,7 @@ export class CameraRig {
     }
     const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (D ? 1 : P.riding ? 1.75 : P.swimming ? 1.5 : 1.55 - 0.62 * (P.crouch || 0) - 0.18 * (P.slide || 0));
     const q = -cam.pitch;
-    if (D) this.ctx.vehicles.view(D.it, this.eye, this.tilt);
+    if (D) this.ctx.vehicles.view(D.it, this.eye, this.tilt, D.idx);
     else this.eye.set(P.pos.x, headY + 0.12, P.pos.z);
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
@@ -151,7 +151,7 @@ export class CameraRig {
     }
     cam.fpView = (mode === 'fp' || this.t < 1) && camera.position.distanceToSquared(this.eye) < HIDE_R * HIDE_R;
     avatar.setVisible(!cam.fpView);
-    this.ctx.vehicles.cockpit(D && cam.fpView ? D.it : null, D?.steer);
+    this.ctx.vehicles.cockpit(D && cam.fpView ? D.it : null, D?.steer, D?.idx);
     const flip = mode === 'fp' && !D ? this.ctx.flip() : 0;
     if (flip && this.ctx.rolling()) {
       const r = ROLL_R * Math.sin(flip);

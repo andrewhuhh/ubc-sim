@@ -15,6 +15,9 @@ export class Driving {
   constructor(ctx) {
     this.ctx = ctx;
     this.it = null;
+    this.idx = 0;
+    this.pax = null;
+    this.remoteSeat = new Map();
     this.S = null;
     this.vx = this.vz = this.vy = 0;
     this.steer = 0;
@@ -25,7 +28,7 @@ export class Driving {
     this.cand = null;
     this.candD = Infinity;
     this.checkedAt = 0;
-    this.net = [0, 0, 0, 0, 0];
+    this.net = [0, 0, 0, 0, 0, 0];
     this.remote = new Map();
     this.engine = null;
     this.hornNode = null;
@@ -49,17 +52,30 @@ export class Driving {
 
   scan() {
     const { player: P, vehicles } = this.ctx;
-    this.cand = null;
-    this.candD = Infinity;
+    this.cand = this.paxCand = null;
+    this.candD = this.paxD = Infinity;
+    this.candSeat = this.paxSeat = 0;
     if (P.driving || P.riding || P.swimming || P.seat || !P.grounded || this.ctx.busy()) return;
-    let best = null, bd = REACH;
+    let drv = null, dd = REACH, pax = null, pd = REACH, ps = 0;
     vehicles.near(P.pos.x, P.pos.z, (it) => {
-      if (it.driver || Math.abs(it.y - P.pos.y) > 1.6) return;
-      const p = this.local(it, it.T.door[0], it.T.door[1], tmp), dd = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
-      if (dd < bd) { bd = dd; best = it; }
+      if (Math.abs(it.y - P.pos.y) > 1.6) return;
+      it.T.seats.forEach((seat, i) => {
+        if (this.taken(it, i)) return;
+        const p = this.local(it, seat.board[0], seat.board[1], tmp), d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
+        if (i === 0 && d < dd) { dd = d; drv = it; }
+        if (i > 0 && d < pd) { pd = d; pax = it; ps = i; }
+      });
     });
-    this.cand = best;
-    this.candD = bd;
+    this.paxCand = pax;
+    this.paxD = pd;
+    this.paxSeat = ps;
+    this.cand = drv ?? pax;
+    this.candSeat = drv ? 0 : ps;
+    this.candD = drv ? dd : pd;
+  }
+
+  taken(it, i) {
+    return i === 0 ? !!it.driver : !!it.pax[i];
   }
 
   get dist() {
@@ -72,36 +88,80 @@ export class Driving {
   }
 
   get prompt() {
-    if (this.it) return K.hint('interact') + ' Get out';
-    return this.dist < Infinity ? K.hint('interact') + ' ' + this.spec(this.cand).label : '';
+    if (this.it) return K.hint('interact') + ' Get out · ' + K.hint('passenger') + ' Switch seat';
+    if (this.dist === Infinity) return '';
+    const ride = this.paxCand && this.candSeat === 0 ? ' · ' + K.hint('passenger') + ' Ride along' : '';
+    return K.hint('interact') + ' ' + (this.candSeat === 0 ? this.spec(this.cand).label : 'Take a seat') + ride;
   }
 
   press() {
     if (this.it) return this.exit();
     this.checkedAt = 0;
     if (this.dist === Infinity) return false;
-    this.enter(this.cand);
+    this.enter(this.cand, this.candSeat);
     return true;
   }
 
-  enter(it) {
-    const { player: P, avatar, paintball, onEnter } = this.ctx;
+  ride() {
+    this.checkedAt = 0;
+    if (this.dist === Infinity || !this.paxCand) return false;
+    this.enter(this.paxCand, this.paxSeat);
+    return true;
+  }
+
+  swap() {
+    const it = this.it, n = it?.T.seats.length;
+    if (!it) return false;
+    for (let k = 1; k < n; k++) {
+      const j = (this.idx + k) % n;
+      if (this.taken(it, j)) continue;
+      this.release();
+      this.sit(it, j);
+      this.ctx.sound.land?.(0.2, 'indoor');
+      return true;
+    }
+    this.ctx.toast('No free seats.', 1200);
+    return false;
+  }
+
+  release() {
+    const it = this.it;
+    if (this.idx === 0) {
+      this.horn(false);
+      it.driver = null;
+      this.vx = this.vz = 0;
+    } else it.pax[this.idx] = null;
+  }
+
+  sit(it, idx) {
+    const { avatar } = this.ctx;
     this.it = it;
+    this.idx = idx;
     this.S = this.spec(it);
-    it.driver = 'self';
-    this.vx = this.vz = this.vy = 0;
+    if (idx === 0) {
+      it.driver = 'self';
+      this.loose.delete(it.slot);
+    } else it.pax[idx] = 'self';
+    this.vx = idx ? it.vx || 0 : 0;
+    this.vz = idx ? it.vz || 0 : 0;
+    this.vy = 0;
     this.steer = this.speed = this.spin = this.slip = 0;
-    this.loose.delete(it.slot);
+    this.net[0] = it.slot;
+    this.net[1] = this.ctx.vehicles.kinds.indexOf(it.T);
+    this.net[2] = it.paint;
+    this.net[5] = idx;
+    this.sync(0);
+    avatar.root.rotation.set(0, it.a, 0);
+  }
+
+  enter(it, idx = 0) {
+    const { player: P, paintball, onEnter } = this.ctx;
     P.driving = this;
     P.vel.set(0, 0, 0);
     if (paintball.active) paintball.toggle(false);
     onEnter?.();
-    this.net[0] = it.slot;
-    this.net[1] = this.ctx.vehicles.kinds.indexOf(it.T);
-    this.net[2] = it.paint;
-    this.sync(0);
+    this.sit(it, idx);
     this.ctx.sound.land?.(0.3, 'indoor');
-    avatar.root.rotation.set(0, it.a, 0);
   }
 
   exit() {
@@ -110,8 +170,8 @@ export class Driving {
     if (!it) return false;
     this.horn(false);
     vehicles.solid(it, true);
-    vehicles.pose(it);
-    const T = it.T, spots = [[T.door[0], T.door[1]], [-T.door[0], T.door[1]], [0, T.z1 + 0.8], [0, T.z0 - 0.8], [T.door[0] + 1, T.door[1]]];
+    if (!this.idx || !it.driver) vehicles.pose(it);
+    const T = it.T, [bx, bz] = T.seats[this.idx].board, spots = [[bx, bz], [-bx, bz], [0, T.z1 + 0.8], [0, T.z0 - 0.8], [bx + Math.sign(bx), bz]];
     let pick = null;
     for (const [lx, lz] of spots) {
       const p = this.local(it, lx, lz, new THREE.Vector3());
@@ -133,8 +193,10 @@ export class Driving {
     P.grounded = true;
     P.air = 0;
     P.driving = null;
-    it.driver = null;
+    this.release();
     this.it = this.S = null;
+    this.idx = 0;
+    this.net[5] = 0;
     this.speed = 0;
     this.checkedAt = 0;
     this.engineOff();
@@ -145,6 +207,13 @@ export class Driving {
     const it = this.it;
     if (!it) return false;
     const { vehicles } = this.ctx;
+    if (this.idx) {
+      this.vx = it.vx || 0;
+      this.vz = it.vz || 0;
+      this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
+      this.sync(dt);
+      return true;
+    }
     vehicles.solid(it, false);
     const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / MAX_MOVE)));
     for (let i = 0; i < n; i++) this.integrate(dt / n, fwd, side, hand);
@@ -453,8 +522,8 @@ export class Driving {
 
   sync(dt) {
     const it = this.it, T = it.T, { player: P, avatar } = this.ctx;
-    const p = this.local(it, T.seat[0], T.seat[1], tmp);
-    P.pos.set(p.x, it.y + T.seat[2], p.z);
+    const seat = T.seats[this.idx], p = this.local(it, seat.x, seat.z, tmp);
+    P.pos.set(p.x, it.y + seat.y, p.z);
     P.vel.set(this.vx, this.vy, this.vz);
     P.heading = it.a;
     P.grounded = true;
@@ -476,7 +545,7 @@ export class Driving {
 
   audio(dt, throttle) {
     const { sound } = this.ctx;
-    if (!this.it || !sound.live()) return this.engineOff();
+    if (!this.it || this.idx || !sound.live()) return this.engineOff();
     const ac = sound.ctx, t = ac.currentTime, [base, k] = this.S.engine;
     if (!this.engine) {
       const out = sound.out(0), g = ac.createGain(), f = ac.createBiquadFilter(), a = ac.createOscillator(), b = ac.createOscillator();
@@ -520,7 +589,7 @@ export class Driving {
       for (const o of h.o) o.stop(t + 0.2);
       setTimeout(() => h.out.disconnect(), 400);
     }
-    if (!on || !this.it || !sound.live()) return;
+    if (!on || !this.it || this.idx || !sound.live()) return;
     const ac = sound.ctx, t = ac.currentTime, out = sound.out(0), g = ac.createGain(), f = ac.createBiquadFilter();
     f.type = 'bandpass';
     f.frequency.value = 900;
@@ -542,6 +611,8 @@ export class Driving {
 
   syncRemote(peers) {
     const { vehicles } = this.ctx;
+    for (const [id, [it, i]] of this.remoteSeat) if (it.pax[i] === id) it.pax[i] = null;
+    this.remoteSeat.clear();
     for (const [id, it] of this.remote) {
       const s = peers.get(id)?.state;
       if (s?.mode === 'drive' && s.drive?.[0] === it.slot) continue;
@@ -552,8 +623,16 @@ export class Driving {
     for (const [id, peer] of peers) {
       const s = peer.state, d = s?.drive;
       if (s?.mode !== 'drive' || !d) continue;
-      const it = vehicles.items[d[0]];
-      if (!it || vehicles.kinds[d[1]] !== it.T || it.paint !== d[2] || it.driver === 'self') continue;
+      const it = vehicles.items[d[0]], seat = d[5] | 0;
+      if (!it || vehicles.kinds[d[1]] !== it.T || it.paint !== d[2]) continue;
+      if (seat > 0) {
+        if (seat < it.pax.length && !it.pax[seat]) {
+          it.pax[seat] = id;
+          this.remoteSeat.set(id, [it, seat]);
+        }
+        continue;
+      }
+      if (it.driver === 'self') continue;
       if (!it.driver) {
         it.driver = id;
         this.remote.set(id, it);
