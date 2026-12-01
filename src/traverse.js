@@ -47,8 +47,16 @@ const SPIN = { flip: 12.5, roll: 10.5, bike: 11 };
 const CLEAN = 0.75;
 const REACH = 48;
 const CELL = 32;
+const STAT = { key: 'ubcsim.funbest', v: 1, air: 1.2, speed: 15, hold: 1.8, settle: 0.3, warp: 30, wall: 0.03 };
 const $ = (id) => document.getElementById(id);
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
+const loadBests = () => {
+  try {
+    const b = JSON.parse(localStorage.getItem(STAT.key));
+    if (b?.v === STAT.v) return b;
+  } catch {}
+  return { v: STAT.v, speed: 0, air: 0, speedAt: 0, airAt: 0 };
+};
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 
 export class Traverse {
@@ -83,11 +91,12 @@ export class Traverse {
     this.flip = 0;
     this.goal = 0;
     this.kind = null;
-    this.scored = false;
+    this.done = false;
     this.tuck = 0;
     this.stun = 0;
     this.groundT = 0;
-    this.combo = { n: 0, score: 0, at: 0 };
+    this.bests = loadBests();
+    this.fun = { air: 0, last: 0, hold: 0, speedHold: 0, airBest: false, riding: false, at: null, dirty: false, shown: '' };
     this.hintAt = 0;
     this.buildAnchors(ctx.data, ctx.physics);
     this.buildScene(ctx.scene);
@@ -174,7 +183,12 @@ export class Traverse {
     this.meterEl = meter('thin good');
     this.meterEl.id = 'stamina';
     this.meterEl.hidden = true;
-    hud.append(this.toastEl, this.meterEl);
+    this.statEl = document.createElement('div');
+    this.statEl.id = 'funstat';
+    this.statEl.className = 'ui-hudtext';
+    this.statEl.innerHTML = '<p><b></b><span></span></p><p class="best"><b></b><span>new top speed</span></p>';
+    hud.append(this.toastEl, this.meterEl, this.statEl);
+    addEventListener('pagehide', () => this.saveBests());
   }
 
   bind() {
@@ -268,7 +282,7 @@ export class Traverse {
         this.cut = !P.riding;
         this.puff.burst(P.pos.x, P.pos.y, P.pos.z, 16, 0.75);
         this.playDouble();
-        if (!P.riding && fwdIn > 0 && Math.hypot(P.vel.x, P.vel.z) > FLIP_SPEED && (!this.kind || this.scored || this.kind === 'roll')) this.queue('flip');
+        if (!P.riding && fwdIn > 0 && Math.hypot(P.vel.x, P.vel.z) > FLIP_SPEED && (!this.kind || this.done || this.kind === 'roll')) this.queue('flip');
       }
     }
 
@@ -404,7 +418,7 @@ export class Traverse {
   }
 
   hanging() {
-    return this.hang > 0 && !this.P.grounded && (this.kind === 'flip' || this.kind === 'bike') && !this.scored && this.flip < this.goal;
+    return this.hang > 0 && !this.P.grounded && (this.kind === 'flip' || this.kind === 'bike') && !this.done && this.flip < this.goal;
   }
 
   attach() {
@@ -485,7 +499,7 @@ export class Traverse {
     this.stamina = Math.max(0, this.stamina - 0.15);
     this.puff.burst(P.pos.x - n.x * 0.3, P.pos.y + 0.6, P.pos.z - n.z * 0.3, 12, 0.6);
     this.playKick();
-    this.award('Wall jump', 40);
+    this.ctx.onAward?.('Wall jump');
   }
 
   contact(dt, hit, fwdIn) {
@@ -690,16 +704,16 @@ export class Traverse {
   }
 
   get rolling() {
-    return this.kind === 'roll' && !this.scored;
+    return this.kind === 'roll' && !this.done;
   }
 
   queue(kind) {
     if (this.kind === 'roll' && kind === 'flip') this.kind = 'flip';
-    else if (!this.kind || this.scored) {
+    else if (!this.kind || this.done) {
       this.kind = kind;
       this.flip = 0;
       this.goal = 0;
-      this.scored = false;
+      this.done = false;
     }
     if (this.goal - this.flip < TURN * 3) this.goal += TURN;
     this.whooshAt = 0;
@@ -715,27 +729,27 @@ export class Traverse {
       if (this.kind === 'roll' && !P.grounded && P.air > 0.15) this.kind = 'flip';
       if (this.kind === 'bike' && !P.riding) this.reset();
     }
-    if (this.kind && !this.scored) {
+    if (this.kind && !this.done) {
       const prev = this.flip;
       this.flip = Math.min(this.goal, this.flip + SPIN[this.kind] * dt);
       if (Math.floor(prev / TURN + 0.3) !== Math.floor(this.flip / TURN + 0.3)) this.playSwish(0.05);
       const landed = P.grounded && !wasGrounded;
       if (this.kind === 'roll') {
         if (this.flip >= this.goal) {
-          this.award('Roll', 25);
-          this.scored = true;
+          this.ctx.onAward?.('Roll');
+          this.done = true;
         }
       } else if (landed || P.swimming) {
         const rem = this.goal - this.flip, n = Math.round(this.goal / TURN);
         if (P.swimming) this.reset();
         else if (rem <= CLEAN) {
           const name = this.kind === 'bike' ? 'Bike frontflip' : 'Frontflip';
-          this.award(n > 1 ? ['Double ', 'Triple ', 'Quad '][n - 2] + name.toLowerCase() : name, (this.kind === 'bike' ? 150 : 100) * n * n);
-          this.scored = true;
+          this.ctx.onAward?.(n > 1 ? ['Double ', 'Triple ', 'Quad '][n - 2] + name.toLowerCase() : name);
+          this.done = true;
           this.playClean();
         } else this.bail();
       }
-    } else if (this.kind && this.scored) {
+    } else if (this.kind && this.done) {
       this.flip = Math.min(this.goal, this.flip + 22 * dt);
       if (this.flip >= this.goal) this.reset();
     } else if (this.flip !== 0) {
@@ -743,14 +757,14 @@ export class Traverse {
       if (f > Math.PI) f -= TURN;
       this.flip = Math.abs(f) < 0.02 ? 0 : f * Math.exp(-14 * dt);
     }
-    const want = this.kind && !this.scored ? Math.min(1, (this.goal - this.flip) / 0.8) : 0;
+    const want = this.kind && !this.done ? Math.min(1, (this.goal - this.flip) / 0.8) : 0;
     this.tuck += (want - this.tuck) * (1 - Math.exp(-14 * dt));
     if (this.tuck < 0.002) this.tuck = 0;
   }
 
   reset() {
     this.kind = null;
-    this.scored = false;
+    this.done = false;
     this.goal = 0;
     this.flip = 0;
   }
@@ -758,10 +772,8 @@ export class Traverse {
   bail() {
     const P = this.P, ctx = this.ctx;
     this.kind = null;
-    this.scored = false;
+    this.done = false;
     this.goal = 0;
-    this.combo.n = 0;
-    this.combo.score = 0;
     this.stun = this.soft > 0 ? 0 : 0.8;
     if (P.riding) {
       const vx = P.vel.x, vz = P.vel.z;
@@ -777,17 +789,56 @@ export class Traverse {
     this.playBail();
   }
 
-  award(name, pts) {
-    this.ctx.onAward?.(name);
-    const now = performance.now(), c = this.combo;
-    if (now - c.at > 3000) {
-      c.n = 0;
-      c.score = 0;
+  stats(dt) {
+    const P = this.P, F = this.fun, B = this.bests, live = this.on && !P.driving;
+    const warp = F.at && P.pos.distanceTo(F.at) > STAT.warp, mount = P.riding && !F.riding;
+    (F.at ||= new THREE.Vector3()).copy(P.pos);
+    F.riding = P.riding;
+    F.hold = Math.max(0, F.hold - dt);
+    F.speedHold = Math.max(0, F.speedHold - dt);
+    if (!live || warp || mount || P.grounded || P.swimming || P.climbing || this.mantle || this.wallAt < STAT.wall) {
+      if (F.air >= STAT.air) {
+        F.last = F.air;
+        F.hold = STAT.hold;
+      }
+      F.air = 0;
+    } else {
+      if (!F.air) F.airBest = false;
+      F.air += dt;
+      if (F.air > B.air) {
+        B.air = F.air;
+        B.airAt = Date.now();
+        F.dirty = true;
+        if (F.air >= STAT.air) F.airBest = true;
+      }
     }
-    c.at = now;
-    c.n++;
-    c.score += pts * c.n;
-    this.say(name + ' +' + pts * c.n + (c.n > 1 ? '  ·  combo ×' + c.n + ' = ' + c.score : ''), false, 1500);
+    const v = live && !this.mantle ? P.vel.length() : 0;
+    if (v > B.speed) {
+      B.speed = v;
+      B.speedAt = Date.now();
+      F.dirty = true;
+      if (v >= STAT.speed) F.speedHold = STAT.hold + STAT.settle;
+    }
+    if (F.dirty && !F.air && !F.speedHold) this.saveBests();
+    const air = !this.on ? 0 : F.air >= STAT.air ? F.air : F.hold > 0 ? F.last : 0, top = F.speedHold > 0 && F.speedHold <= STAT.hold;
+    const shown = (air ? air.toFixed(1) + (F.airBest ? '+' : '') : '') + '|' + (top ? Math.round(B.speed * 3.6) : '');
+    if (shown === F.shown) return;
+    F.shown = shown;
+    this.statEl.classList.toggle('on', shown !== '|');
+    if (shown === '|') return;
+    const [a, b] = this.statEl.children;
+    a.hidden = !air;
+    a.classList.toggle('best', F.airBest);
+    a.firstChild.textContent = air.toFixed(1) + ' s';
+    a.lastChild.textContent = F.airBest ? 'new best airtime' : 'airtime';
+    b.hidden = !top;
+    b.firstChild.textContent = Math.round(B.speed * 3.6) + ' km/h';
+  }
+
+  saveBests() {
+    if (!this.fun.dirty) return;
+    this.fun.dirty = false;
+    try { localStorage.setItem(STAT.key, JSON.stringify(this.bests)); } catch {}
   }
 
   say(text, bad, ms) {
@@ -850,6 +901,7 @@ export class Traverse {
       this.pick(camera);
     }
     this.puff.update(dt);
+    this.stats(dt);
     const a = this.anchors, i = this.rope ? this.rope.i : this.target;
     this.ring.visible = i >= 0 && this.on;
     if (this.ring.visible) {
