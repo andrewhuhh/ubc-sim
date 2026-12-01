@@ -1,0 +1,92 @@
+# Changelog
+
+All notable changes to UBC Simulator are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no versions or tags yet, so entries are grouped by the date they landed on `main`.
+
+Every pull request adds a line under **Unreleased**, in the matching Added / Changed / Fixed subheading.
+
+## Unreleased
+
+### Added
+
+- `CHANGELOG.md`, backfilled from git history, and a rule in `AGENTS.md` that every PR updates it.
+- `docs/ARCHITECTURE.md` (folder ownership, boot sequence, frame loop and where features meet) and `tools/arch-check.mjs`, which checks imports, cycles, key bindings and multiplayer messages and generates the module map in `docs/MODULES.md`.
+
+### Changed
+
+- `src/` is grouped into domain folders (`core`, `world`, `player`, `combat`, `npc`, `net`, `ui`, `activities/<feature>`, ...), and place indexing, spawn picking, floating labels and the location readout moved out of `main.js` into their own modules.
+
+### Fixed
+
+- Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).
+
+## 2026-12-01
+
+### Added
+
+- Downtown Vancouver district, reached by riding the 99 B-Line from UBC Exchange (#41).
+- Vehicle passenger seats, bus interiors and translucent windows (#35).
+- Nest Night Market festival with blackjack, roulette, chuck-a-luck and PvP hold'em (#33).
+- Fraser River Parkade; multi-storey parking relations are now included in the campus build (#34).
+- Backpack, central price table (`src/prices.js`), meal plan HUD and shopkeepers with dynamic pricing (#30).
+- More messages in bottles, readable from the backpack (#32).
+- 26 new fish, including more legendaries and condition-locked species (#29).
+- Perfect cast, plus perfect-cast-only fish in each zone (#27).
+- First-person vehicle cockpits and more detailed vehicle exteriors (#19).
+- Personal waypoints, replacing map and player teleport (#16).
+- Mass-based impulse collisions between vehicles, riders and players (#15).
+- Paintball killcams: a 5 s replay of how you were splatted, skippable after 2 s (#13).
+- Handbook phase 2: dex-style cards with numbers and icons, neighbourhood groups, first-visit and record dates, type filters, click-to-locate and an unvisited-places map overlay (#12).
+- The player spawns at their last open spot after a reload (#28).
+- N hotkey dismisses popups (#31).
+
+### Changed
+
+- Casino game panels (blackjack, poker and the shared kit) have a cleaner UI (#37).
+- Inventory and fish book are one panel on I (#40), and the backpack and seed pouch are one inventory (#38).
+- Planting is limited to UBC Farm, with simpler seed restocks (#39).
+- Seed stations are rebalanced around nine-plant rounds (#11).
+- Popups close on H and show an autoclose meter; the fountain hop moved onto TimeTrials (#36).
+- Result, catch and info popups are dismissable (#21).
+- Ordinary fungi spawn at double density (#42).
+- Rebalanced paintball weapon damage and fire rates (#25) and vehicle and bike speeds (#24).
+- Default walk, sprint, roll and jump are toned down; the arcade values stay in fun mode (#14).
+- Trick points are replaced by fun-mode top speed and airtime stats (#17).
+- Simpler map panel and start screen (#23).
+- Landmarks and public art rebuilt from an accuracy audit (#20).
+- Asset audit: terrain and ground are tiled, and lamps, grass blocks and far farms are distance-culled (#22).
+- Interiors are disabled behind the `INTERIORS` flag (#18).
+
+### Fixed
+
+- Benches and generated props no longer land on paths, roads, water or buildings (#26).
+- Overlapping building parts are separated (#18).
+
+## 2026-11-30
+
+### Added
+
+- UBC Simulator: a walkable campus built from OpenStreetMap data, running in the browser.
+- Painted look, hand-built landmarks and photo-based facades.
+- Moody sky with clouds, grass tufts and randomized trees.
+- North Shore mountains, waves, pedestrians, street lamps and rooftop units.
+- Illustrated ink look, tree LOD, roofs, wet paving, shore foam and sound.
+- Paintball mode, persistent scheduled students, detailed buildings and house templates.
+- Peer-to-peer multiplayer, walkable interiors and networked paintball.
+- Real terrain from NRCan HRDEM, a rebuilt Martha Piper Fountain, global chat with speech bubbles, random player names and Cloudflare Worker deployment (#1).
+- Batch 2: F to cycle camera views, HUD and settings panel, ground-following physics, skinned avatars, four paintball markers, interior floor plans, zone-based music, a shared UI kit, fishing, Look presets and touch controls for phones and tablets (#2, #3).
+- Batch 3: fun-mode traversal (double jump, climbing, web-slinging, flips), NPC paintball reactions, target-practice ranges, bike time trials, OSM-placed benches and street furniture, storefronts with signs, driving, clubs and campus venues (#4).
+- Habitat-aware fungi harvesting (#5).
+- Persistent farming and seed stations (#7).
+- Student handbook on J: places visited, activities, collections, moves and records (#9).
+
+### Changed
+
+- Livelier weekends and evenings for students.
+- Fainter rain streaks, and softer rain audio (#1).
+- Rose Garden follows the slope: paving, planters and fountain sit on the local ground (#6).
+- Paintball shots pass through leaves, trace against real building meshes near buildings, hit posed body parts and leave fading splats on bodies (#8).
+- Farming markers are clearer on maps (#10).
+
+### Fixed
+
+- F5 camera and paintball fixes (#1).
