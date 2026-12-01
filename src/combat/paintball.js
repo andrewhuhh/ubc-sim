@@ -9,6 +9,7 @@ import { GunSfx } from './gunsfx.js';
 import { bindings as K } from '../core/bindings.js';
 import { npcRay } from '../npc/npcbody.js';
 import { packRest, unpackRest } from '../render/bodypaint.js';
+import { stat } from '../core/stats.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
 const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
@@ -260,6 +261,7 @@ export class Paintball {
       this.lastYaw = this.ctx.cam.yaw;
       this.lastPitch = this.ctx.cam.pitch;
       if (this.loan) return;
+      stat('paintball.on');
       const aim = this.toggleAim ? 'right-click or ' + K.text('aim') + ' toggles aim' : 'hold right-click or ' + K.text('aim') + ' to aim';
       this.ctx.toast('Paintball: ' + this.weapon.name + '. Click to fire, ' + aim + ', ' + K.text('weapon1') + '-' + K.text('weapon' + WEAPONS.length) + ' or wheel to switch, ' + K.text('reload') + ' to reload, ' + K.text('paintball') + ' to leave.', 4600);
     } else {
@@ -411,6 +413,7 @@ export class Paintball {
     net.on('out', (d) => {
       if (!d || d.from === this.selfId || d.by !== this.selfId) return;
       this.score += SCORE.out;
+      stat('paintball.out');
       this.confirm(true);
       this.ctx.toast('You tagged ' + (d.name || 'a player') + ' out!', 2200);
     });
@@ -553,6 +556,7 @@ export class Paintball {
     if (reaction === 'fight') this.provoke(t);
     if (reaction === 'ko') {
       this.score += SCORE.ko;
+      if (!this.loan) stat('paintball.ko');
       this.confirm(true);
       this.ctx.toast('Knocked out ' + (t.name || 'them') + '!', 1800);
     }

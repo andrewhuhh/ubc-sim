@@ -18,7 +18,7 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 
 | Folder | Owns |
 | --- | --- |
-| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the loading screen (`loading.js`), the district switch (`district.js`), random player names. |
+| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), activity counters (`stats.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the loading screen (`loading.js`), the district switch (`district.js`), random player names. |
 | `economy/` | Money and the backpack: `wallet.js` (meal-plan balance), `inventory.js` (the backpack), and `prices.js`, the one price table every sellable item derives from. |
 | `render/` | Shaders and the look: the paint post-process and shared materials (`paint.js`), baked textures, looks, sky and weather, wind, water materials, paint splats and body paint, splashes, and a triangle BVH for ray tests. |
 | `world/` | The physical world: `world.js` builds the district from the OSM data. Around it sit terrain heights (`terrain.js`, which also owns `GROUND` and `WATER_LEVEL`), collision (`physics.js`, `colliders.js`), path clearance (`clear.js`), ground surfaces (`surface.js`), trees, grass, lamps, street furniture and seats, parked vehicles, wildlife and the 99 B-Line stop (`transit.js`). Also `places.js` (the searchable place index and spawn points) and `ground.js` (water and open-ground queries and spawn picking). |
@@ -30,7 +30,7 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 | `combat/` | Paintball: weapons, ballistics, ammo pickups, the first-person viewmodel, gun sounds and the killcam. |
 | `net/` | Multiplayer: the transport (`net.js`), remote players, chat, and `multiplayer.js`, which ties them together. |
 | `audio/` | The ambient soundscape and music. |
-| `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, handbook, waypoints, touch controls, the quick cursor (`quickcursor.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
+| `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, the notebook (`notebook/`: the J handbook and its pure `notebookdata.js` activity registry), waypoints, touch controls, the quick cursor (`quickcursor.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
 | `activities/` | Gameplay features, one folder each: `fishing/`, `farm/` (UBC Farm and planting), `foraging/` (fungi), `clubs/` (archery, gun club, cairn, hackathon, plus the `Clubs` hub that owns every club and venue), `venues/` (dance club, Blue Chip, bookstore, the Wreck Beach night market), `rec/` (Totem Park, Storm the Wall, Wreck Beach), `casino/` (game rules plus the table presentation: 3D cards, chips and felt layouts in `kit.js`, the table rail overlay in `rail.js`), `shops/` (selling), `trials/` (time trials and the fountain hop). `kit/` holds the building blocks they share: `clubkit.js` (ground snapping, signs, map icons, panels, best scores), `socialkit.js` and `venuekit.js` (venue props and NPC crews). |
 | `main.js` | The composition root. It builds every system, owns the game state and the input and frame loops, and wires the systems together through callbacks. |
 
@@ -43,7 +43,7 @@ These are the places where the layering above doesn't hold. Before adding anothe
 - `economy/prices.js` imports the item registries from `activities/` on purpose, so the price table derives from them.
 - `activities/kit/clubkit.js` has become a general helper module: `world/transit.js`, `npc/cast.js` and `activities/shops/` use its ground snapping and panels. Generic helpers in it (`ground`, `clamp`, `isTyping`, `ClubUI`) are candidates for `core/` or `ui/`.
 - `world/world.js` builds the crowd (`npc/crowd.js`) and imports `polyPath` from `ui/map.js`.
-- `ui/handbook.js` reads registries from `activities/fishing`, `activities/trials` and `activities/venues`, and the best scores of every club (see the shared keys in MODULES.md).
+- `ui/notebook/` reads registries from `activities/` (fish, fungi, clubs, rec, trials, venues, shops) and the saved bests of every activity (see the shared keys in MODULES.md). Counters that no activity saves on its own (casino hands, sales, bus rides, paintball knockouts, distances) go through `core/stats.js`, which activities bump and the notebook reads.
 - `render/looks.js` imports facade materials from `buildings/`.
 
 ## Boot sequence (`main.js`)
@@ -102,7 +102,7 @@ H means horn, then race, then close popups; R means reload in paintball and the 
 
 ### Saved state and messages
 
-The localStorage keys and multiplayer message types are listed with their modules in MODULES.md. A key used by more than one module (the handbook reads every club's best score) is a contract between them.
+The localStorage keys and multiplayer message types are listed with their modules in MODULES.md. A key used by more than one module (the notebook reads every activity's best score) is a contract between them.
 
 ## Frame loop (`frame` in `main.js`)
 

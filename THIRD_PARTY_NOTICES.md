@@ -97,3 +97,7 @@ OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
 WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Caveat font
+
+The notebook's handwriting uses [Caveat](https://github.com/googlefonts/caveat) (Latin subset, weights 500 to 700), self-hosted as `vendor/fonts/caveat-latin.woff2`. Copyright 2014 The Caveat Project Authors. It is licensed under the SIL Open Font License, Version 1.1; the full licence is in `vendor/fonts/OFL.txt`.

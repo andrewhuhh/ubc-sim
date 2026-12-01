@@ -5,6 +5,7 @@ import { step, esc, CardRow, ChipStacks } from './kit.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { balance, spend, earn, money } from '../../economy/wallet.js';
+import { stat } from '../../core/stats.js';
 
 const SB = 25, BB = 50, BUY_MIN = 500, BUY_MAX = 2500, TURN = 25000, PAUSE = 4500, KEY = 'ubcsim.pokerseat';
 const BOTS = ['Bea', 'Raj', 'Theo', 'Mei', 'Kofi', 'Ines'];
@@ -170,6 +171,8 @@ export class Poker {
     if (d.ph === 'done' && d.r && this.lastShown !== d.n) {
       this.lastShown = d.n;
       const p = d.r.pots[0], w = d.s[p.winners[0]];
+      if (m) stat('holdem.hand');
+      if (m && d.r.pots.some((x) => x.winners.includes(m.i))) stat('holdem.win');
       this.fest.say(this.b.npc, w ? w.nm + ' wins ' + money(d.r.pots.reduce((a, x) => a + (x.winners.includes(p.winners[0]) ? Math.floor(x.amount / x.winners.length) : 0), 0)) + (p.hand ? ' with ' + p.hand.toLowerCase() : '') + '.' : 'Pot shipped.', 4000);
       this.fest.tone('sine', 660, 990, 0.25, 0.04);
     }
