@@ -92,6 +92,53 @@ class Builder {
   }
 }
 
+function tiled(group, geo, mat, size = 320) {
+  const pos = geo.attributes.position.array, idx = geo.index && geo.index.array, n = (idx ? idx.length : pos.length / 3) / 3;
+  const vert = (t, k) => (idx ? idx[t * 3 + k] : t * 3 + k);
+  const keys = new Float64Array(n), order = new Uint32Array(n);
+  for (let t = 0; t < n; t++) {
+    let x = 0, z = 0;
+    for (let k = 0; k < 3; k++) { x += pos[vert(t, k) * 3]; z += pos[vert(t, k) * 3 + 2]; }
+    keys[t] = Math.floor(x / 3 / size) * 65536 + Math.floor(z / 3 / size);
+    order[t] = t;
+  }
+  order.sort((a, b) => keys[a] - keys[b]);
+  const shared = new THREE.BufferGeometry();
+  if (idx) {
+    const out = new (idx.constructor)(idx.length);
+    order.forEach((t, i) => out.set(idx.subarray(t * 3, t * 3 + 3), i * 3));
+    shared.setIndex(new THREE.BufferAttribute(out, 1));
+    for (const [k, a] of Object.entries(geo.attributes)) shared.setAttribute(k, a);
+  } else {
+    for (const [k, a] of Object.entries(geo.attributes)) {
+      const w = a.itemSize * 3, out = new (a.array.constructor)(a.array.length);
+      order.forEach((t, i) => out.set(a.array.subarray(t * w, t * w + w), i * w));
+      shared.setAttribute(k, new THREE.BufferAttribute(out, a.itemSize, a.normalized));
+    }
+  }
+  const sp = shared.attributes.position.array, si = shared.index && shared.index.array, box = new THREE.Box3(), v = new THREE.Vector3();
+  const meshes = [];
+  for (let i = 0; i < n;) {
+    let j = i;
+    while (j < n && keys[order[j]] === keys[order[i]]) j++;
+    box.makeEmpty();
+    for (let k = i * 3; k < j * 3; k++) { const p = (si ? si[k] : k) * 3; box.expandByPoint(v.set(sp[p], sp[p + 1], sp[p + 2])); }
+    const g = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(shared.attributes)) g.setAttribute(k, a);
+    if (si) g.setIndex(shared.index);
+    g.setDrawRange(i * 3, (j - i) * 3);
+    g.boundingBox = box.clone();
+    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    const m = new THREE.Mesh(g, mat);
+    m.receiveShadow = true;
+    group.add(m);
+    meshes.push(m);
+    i = j;
+  }
+  geo.dispose();
+  return meshes;
+}
+
 function ringPoints(flat) {
   const pts = [];
   for (let i = 0; i < flat.length; i += 2) pts.push(new THREE.Vector2(flat[i], flat[i + 1]));
@@ -288,9 +335,7 @@ export function buildWorld(data, renderer) {
     c.lerp(sand, 1 - THREE.MathUtils.smoothstep(y, WATER_LEVEL + 0.8, WATER_LEVEL + 3));
     c.lerp(cliff, 1 - THREE.MathUtils.smoothstep(up, 0.62, 0.86));
   });
-  const field = new THREE.Mesh(terrain.geometry, coverMaterial(data));
-  field.receiveShadow = true;
-  group.add(field);
+  tiled(group, terrain.geometry, coverMaterial(data), 800);
   const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), oceanMaterial(data.land));
   ocean.rotation.x = -Math.PI / 2;
   ocean.position.y = WATER_LEVEL;
@@ -314,9 +359,7 @@ export function buildWorld(data, renderer) {
     const wild = road.t === 'path' && (road.w <= 2 || woods.some(([r, x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInRing(r, x, z)));
     ribbon(D, road.p, road.w, ROAD_STYLE[road.t].y, wild ? trail : roadColors[road.t]);
   }
-  const ground = new THREE.Mesh(G.geometry(), shoreGround(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }), 'paint-ground-shore'));
-  ground.receiveShadow = true;
-  group.add(ground);
+  tiled(group, G.geometry(), shoreGround(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }), 'paint-ground-shore'));
   const ponds = new THREE.Mesh(W.geometry(), stillWater({ vertexColors: true, roughness: 0.12, metalness: 0 }));
   ponds.receiveShadow = true;
   group.add(ponds);
@@ -381,6 +424,7 @@ export function buildWorld(data, renderer) {
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
       forest.update(focus);
+      lamps.update(focus);
       furniture.update(focus);
       vehicles.update(focus);
       buildings.update(focus);

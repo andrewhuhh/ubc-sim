@@ -9,6 +9,8 @@ const TILE = 96;
 const STEP = QUALITY.grassStep;
 const BLADES = QUALITY.grassBlades;
 const SCALE = 0.5;
+const BLOCKS = 6;
+const SPAN = TILE / BLOCKS;
 const ORDER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt', 'sand', 'pitch', 'track', 'parking', 'plaza', 'pool', 'water'];
 const HN = 64;
 const HSTEP = (TILE + 12) / (HN - 1);
@@ -56,13 +58,13 @@ function grassMask(data) {
 }
 
 function tuftGeometry() {
-  const n = Math.round(TILE / STEP);
+  const n = Math.round(TILE / STEP / BLOCKS);
   const pos = [], col = [], nor = [], tuft = [];
   let s = 12345;
   const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const root = new THREE.Color('#5b8440'), tip = new THREE.Color(), tips = ['#9dc46a', '#a6c874', '#93bd62', '#b2c97a', '#a0c06c'].map((c) => new THREE.Color(c));
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
+  for (let b = 0; b < BLOCKS * BLOCKS; b++) for (let i = (b % BLOCKS) * n; i < (b % BLOCKS + 1) * n; i++) {
+    for (let j = Math.floor(b / BLOCKS) * n; j < (Math.floor(b / BLOCKS) + 1) * n; j++) {
       const ox = (i + rand()) * STEP, oz = (j + rand()) * STEP, seed = rand();
       tip.copy(tips[Math.floor(rand() * tips.length)]);
       for (let k = 0; k < BLADES; k++) {
@@ -131,15 +133,29 @@ export function addGrass(data, group) {
   };
   mat.customProgramCacheKey = () => 'paint-grass';
   mat.depthWrite = false;
-  const mesh = new THREE.Mesh(tuftGeometry(), mat);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 1;
-  mesh.receiveShadow = true;
-  group.add(mesh);
+  const geo = tuftGeometry(), per = geo.attributes.position.count / (BLOCKS * BLOCKS);
+  const blocks = Array.from({ length: BLOCKS * BLOCKS }, (_, b) => {
+    const part = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(geo.attributes)) part.setAttribute(k, a);
+    part.setDrawRange(b * per, per);
+    part.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SPAN * 0.75 + 4);
+    const mesh = new THREE.Mesh(part, mat);
+    mesh.renderOrder = 1;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return { mesh, x: (b % BLOCKS + 0.5) * SPAN, z: (Math.floor(b / BLOCKS) + 0.5) * SPAN };
+  });
+  const wrap = (v) => ((v % TILE) + TILE * 1.5) % TILE - TILE / 2;
   return {
     update(focus) {
       if (!focus) return;
       uniforms.uGrassOrigin.value.set(focus.x, focus.z);
+      for (const b of blocks) {
+        const rx = wrap(b.x - focus.x), rz = wrap(b.z - focus.z), ex = Math.max(0, Math.abs(rx) - SPAN / 2), ez = Math.max(0, Math.abs(rz) - SPAN / 2);
+        b.mesh.frustumCulled = Math.max(Math.abs(rx), Math.abs(rz)) < TILE / 2 - SPAN / 2;
+        b.mesh.visible = Math.hypot(ex, ez) < TILE * 0.47;
+        b.mesh.geometry.boundingSphere.center.set(focus.x + rx, heightAt(focus.x + rx, focus.z + rz), focus.z + rz);
+      }
       const g = uniforms.uGrassGround.value;
       if (Math.abs(focus.x - g.x - HSTEP * (HN - 1) / 2) < 6 && Math.abs(focus.z - g.y - HSTEP * (HN - 1) / 2) < 6) return;
       g.set(Math.round(focus.x / HSTEP - (HN - 1) / 2) * HSTEP, Math.round(focus.z / HSTEP - (HN - 1) / 2) * HSTEP);
