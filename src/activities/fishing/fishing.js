@@ -113,6 +113,7 @@ export class Fishing {
   constructor(ctx) {
     this.ctx = ctx;
     this.equipped = false;
+    this.stowed = false;
     this.state = 'off';
     this.zone = null;
     this.t = 0;
@@ -326,7 +327,7 @@ export class Fishing {
     });
     addEventListener('keyup', (e) => { if (K.is(e, 'jump')) this.spaceHeld = false; });
     this.ctx.canvas.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !this.equipped || !playing()) return;
+      if (e.button !== 0 || !this.equipped || this.stowed || !playing()) return;
       this.pressed = true;
       this.mouseHeld = true;
     });
@@ -335,7 +336,7 @@ export class Fishing {
   }
 
   get hold() {
-    return this.equipped && !this.ctx.cam.fpView ? 1 : 0;
+    return this.equipped && !this.stowed && !this.ctx.cam.fpView ? 1 : 0;
   }
 
   get busy() {
@@ -696,8 +697,8 @@ export class Fishing {
   updateRig(dt, cam, avatar, camera, P) {
     const r = this.rig, fp = cam.fpView;
     const roll = this.state === 'reel' && this.mg ? Math.sin(this.time * 9) * 0.06 * (0.4 + this.mg.d) : 0;
-    r.rod.visible = !fp;
-    this.fp.visible = fp;
+    r.rod.visible = !fp && !this.stowed;
+    this.fp.visible = fp && !this.stowed;
     if (fp) {
       this.fp.position.copy(FP_GRIP).applyQuaternion(camera.quaternion).add(camera.position);
       this.fp.quaternion.copy(camera.quaternion);

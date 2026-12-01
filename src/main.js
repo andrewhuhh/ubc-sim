@@ -812,6 +812,7 @@ held = new Held({
   lock: lockIfFree,
   release: () => { keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); },
   blocked: (obj) => engaged.table() || killcam.active || (state !== 'play' && !obj.anyState),
+  stow: (on) => { paintball.stowed = fishing.stowed = on; },
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => handbook.show(true), onClose: () => handbook.show(false) });
 held.register({ id: 'phone', prop: 'phone', pose: 'phone', anyState: true, root: $('phone'), onKey: (e) => phone.onKey(e), onClose: () => phone.onClose() });
