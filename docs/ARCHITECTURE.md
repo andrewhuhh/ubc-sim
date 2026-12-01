@@ -1,0 +1,122 @@
+# Architecture
+
+How the game is put together, where each piece lives, and where features meet. It covers the parts that change slowly: the layout, the boot sequence, the shared state, and the arbitration rules that decide which feature gets a key press or a prompt. The parts that change with every feature (each module's exports and users, saved-state keys, multiplayer messages, key bindings and who handles them) are generated into [MODULES.md](MODULES.md) by `node tools/arch-check.mjs --write`.
+
+## Ground rules
+
+- A static site with no build step: `index.html` loads `src/main.js` as an ES module, and the import map in `index.html` provides `three` (vendored in `vendor/`) and `trystero` (esm.sh). Every other import is a relative path inside `src/`.
+- Two districts (UBC and downtown) share the code. `core/district.js` picks one from `?district=` or the last trip, and each loads its own `data/*.json` and terrain on a fresh page load. UBC-only systems are built only when `DISTRICT === 'ubc'`. Elsewhere `main.js` swaps in the inert stand-ins from `activities/absent.js`, so the rest of the code never has to check the district.
+- Checks (also in AGENTS.md):
+  - `node tools/arch-check.mjs`: every relative import resolves to a real export, there are no import cycles, every multiplayer message has a sender and a handler, no two actions share a default key unless they declare it, and `docs/MODULES.md` is current.
+  - `node tools/prices-check.mjs`: every collectible has a price.
+  - `node tools/casino-check.mjs`: casino rules.
+  - `find src -name '*.js' -print0 | xargs -0 -n1 node --check`: syntax.
+
+## Layout
+
+Folders are listed bottom-up. A folder should import from folders above it in this list, not below. The real graph is in [MODULES.md](MODULES.md#folder-dependencies), with the known exceptions listed under "Known couplings" below.
+
+| Folder | Owns |
+| --- | --- |
+| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the loading screen (`loading.js`), the district switch (`district.js`), random player names. |
+| `economy/` | Money and the backpack: `wallet.js` (meal-plan balance), `inventory.js` (the backpack), and `prices.js`, the one price table every sellable item derives from. |
+| `render/` | Shaders and the look: the paint post-process and shared materials (`paint.js`), baked textures, looks, sky and weather, wind, water materials, paint splats and body paint, splashes, and a triangle BVH for ray tests. |
+| `world/` | The physical world: `world.js` builds the district from the OSM data. Around it sit terrain heights (`terrain.js`, which also owns `GROUND` and `WATER_LEVEL`), collision (`physics.js`, `colliders.js`), path clearance (`clear.js`), ground surfaces (`surface.js`), trees, grass, lamps, street furniture and seats, parked vehicles, wildlife and the 99 B-Line stop (`transit.js`). Also `places.js` (the searchable place index and spawn points) and `ground.js` (water and open-ground queries and spawn picking). |
+| `buildings/` | Building meshes: footprint extrusion, facades, houses, storefronts, and the supports under raised walkways. `buildkit.js` holds the geometry helpers and the seeded `rng`. |
+| `landmarks/` | Hand-modelled landmarks and public art (clock tower, fountains, artworks). |
+| `interiors/` | Walkable interiors (currently switched off with `INTERIORS`): floor plans, props and room data. |
+| `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, and `cast.js` (scripted NPCs used by clubs and shops). |
+| `player/` | The local player: avatar and bike meshes, the camera rig, traversal (climbing, vaulting, tricks, web sling), driving, and collision impulses. |
+| `combat/` | Paintball: weapons, ballistics, ammo pickups, the first-person viewmodel, gun sounds and the killcam. |
+| `net/` | Multiplayer: the transport (`net.js`), remote players, chat, and `multiplayer.js`, which ties them together. |
+| `audio/` | The ambient soundscape and music. |
+| `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, handbook, waypoints, touch controls, floating labels (`labels.js`) and the location readout (`location.js`). |
+| `activities/` | Gameplay features, one folder each: `fishing/`, `farm/` (UBC Farm and planting), `foraging/` (fungi), `clubs/` (archery, gun club, cairn, hackathon, plus the `Clubs` hub that owns every club and venue), `venues/` (dance club, Blue Chip, bookstore, Nest night market), `rec/` (Totem Park, Storm the Wall, Wreck Beach), `casino/`, `shops/` (selling), `trials/` (time trials and the fountain hop). `kit/` holds the building blocks they share: `clubkit.js` (ground snapping, signs, map icons, panels, best scores), `socialkit.js` and `venuekit.js` (venue props and NPC crews). |
+| `main.js` | The composition root. It builds every system, owns the game state and the input and frame loops, and wires the systems together through callbacks. |
+
+Registries are pure data modules that import nothing but other registries, so tools can load them in Node: `*data.js`, `*loot.js`, `farmproduce.js`, `shopdata.js`, `trialroutes.js`, `casino/rules.js` and `casino/holdem.js`. Item registries must be listed in `economy/prices.js` (AGENTS.md).
+
+### Known couplings
+
+These are the places where the layering above doesn't hold. Before adding another, prefer moving the shared piece down a layer.
+
+- `economy/prices.js` imports the item registries from `activities/` on purpose, so the price table derives from them.
+- `activities/kit/clubkit.js` has become a general helper module: `world/transit.js`, `npc/cast.js` and `activities/shops/` use its ground snapping and panels. Generic helpers in it (`ground`, `clamp`, `isTyping`, `ClubUI`) are candidates for `core/` or `ui/`.
+- `world/world.js` builds the crowd (`npc/crowd.js`) and imports `polyPath` from `ui/map.js`.
+- `ui/handbook.js` reads registries from `activities/fishing`, `activities/trials` and `activities/venues`, and the best scores of every club (see the shared keys in MODULES.md).
+- `render/looks.js` imports facade materials from `buildings/`.
+
+## Boot sequence (`main.js`)
+
+1. Settings and the look load from `core/store.js`, the renderer and paint post-process are created, and the district data and terrain are fetched.
+2. `buildWorld` builds the static world. Then `Physics`, `Surface`, `Interiors`, `Sky` and the map image are created.
+3. The place index is built (`world/places.js`) from farm places, buildings, POIs, named areas, club, venue, trial, rec and festival places, and storefronts, in that order. The first entry with a name wins. Fountain-hop targets and spawn points are resolved from it by name.
+4. The spawn point is chosen: a transit arrival, then the saved spot, then a random open spot near one of `SPAWN_POINTS`.
+5. The player state `P`, camera state `cam`, avatar and bike are created. Then every system is built in dependency order: paintball, multiplayer, HUD, waypoints, fishing, fungi, farming, seats, clubs, farm, shops, trials, driving, traversal, handbook, killcam, camera rig, touch controls, labels, location and wildlife.
+6. Shaders are warmed up, the frame loop starts, and the Play button unlocks.
+
+## Shared state
+
+- `P` (in `main.js`) is the one player object every system reads: `pos`, `vel`, `heading`, `grounded`, `riding`, `driving`, `swimming`, `climbing`, `seat`, `crouch` and so on. Systems receive it as `player` in their options and may set the flags they own (`driving` belongs to `player/driving.js`, `seat` to `world/furniture.js`). `main.js`'s `step()` owns everything else.
+- `cam` holds yaw, pitch, the view index, shoulder and ADS. The camera rig, paintball, fishing, touch and the killcam read and write it.
+- `state` is `'intro' | 'play' | 'character'`. While playing, at most one panel is open: `menu`, `map`, `book` or `handbook`, all set through `setState(next, panel)`. Farming's seed picker and the shop panel are modal on their own (`farming.open`, `shops.open`). Systems get `state: () => state` rather than the variable.
+- `settings` is persisted as `ubcsim.settings`. Systems read it live, and `setOption` writes it.
+
+### The options-object (`ctx`) pattern
+
+Systems are classes built with one options object, `new Fishing({ scene, player: P, sound, toast, state: () => state, busy: … })`, which they keep as `this.ctx`. Anything that changes over time is passed as a callback rather than a value. Systems don't import each other's instances. Everything they need comes through `ctx`, so `main.js` is the one place to see who depends on whom. The exceptions are module-level singletons that are effectively global services: `colliders` (`world/colliders.js`), the wallet, the backpack and the key bindings. When a dependency is built later, `main.js` adds it afterwards (`Object.assign(clubs.ctx, { bike, trav, … })`, `transit.ctx.player = P`) or passes a getter.
+
+## Where features meet
+
+These are the conflict points. Each new feature that takes input, shows a prompt or locks the player has to be added to every one that applies.
+
+### Who is busy (`engaged` in `main.js`)
+
+`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `paintball`, `driving`, `vehicleNear`, `farmStand`). Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
+
+| System | Blocked while |
+| --- | --- |
+| Transit (bus stop) | indoors, fishing, club, seated |
+| Driving (enter a car) | indoors, fishing, club, seated |
+| Farming (planting) | club, fishing, paintball, seated, seatNear, driving, vehicleNear |
+| Farm (stalls and chores) | club, fishing, paintball, seated, seatNear, driving, vehicleNear |
+| Shops (selling) | club, fishing, paintball, seated, farmStand, driving |
+
+The killcam (`allowed`) and the plant key in the keydown handler have their own inline conditions.
+
+### The interact key (E)
+
+`main.js` handles E first, in this order: get in or out of a vehicle, then the bus stop, then the bike, then interiors, shops, the bus stop again, fungi and farming, falling back to the bike. Clubs, the farm, shops, seats and the killcam also listen for E themselves (see "Handled in" in MODULES.md) and rely on their `busy`/prompt state to stay out of each other's way.
+
+### The prompt line (`updatePrompt`)
+
+Only one prompt shows. The first match wins: driving, riding, seated, fishing rod out, a vehicle is closer than the bike, the bus stop, the bike, interiors, shops, fungi, clubs, farm, fishing spot, seats, trials, farming. A new interactable needs a `prompt` getter and a place in this list.
+
+### Shared keys
+
+H means horn, then race, then close popups; R means reload in paintball and the rod at a fishing spot. Bindings declare these with `shares`, and `tools/arch-check.mjs` rejects any other default overlap.
+
+### Saved state and messages
+
+The localStorage keys and multiplayer message types are listed with their modules in MODULES.md. A key used by more than one module (the handbook reads every club's best score) is a contract between them.
+
+## Frame loop (`frame` in `main.js`)
+
+The order matters wherever one system reads what another wrote in the same frame:
+
+1. `step(dt)` (once, or twice when the frame is slow) moves the player, bike and seats, applies traversal and swimming, and resolves collisions.
+2. Killcam, camera rig, traversal visuals, multiplayer (sends local state, interpolates peers), driving (`tick`, remote cars, engine audio).
+3. Sky (returns `lit`: daylight, window glow, cloud cover), then world window glow.
+4. Gameplay systems: paintball, fishing, handbook, fungi, farming, clubs, farm, shops, transit, trials, wildlife.
+5. World animation (crowd, water, wind, vehicles), then interiors.
+6. Shared shader uniforms (`PAINT.*`), the soundscape, and post-process inputs (scope, speed lens).
+7. Render, then the HUD outside the intro: minimap, labels, location, prompt, HUD, waypoints, touch, crowd name tags, full map.
+
+## Adding a feature
+
+1. Put it in the folder that owns it: a new activity gets `activities/<name>/`, with its data in a pure `<name>data.js` registry.
+2. Take what it needs through its options object, not by importing another system's instance.
+3. If it can occupy the player, add it to `engaged` and to the `busyWith` lists of the systems it should block. If it has an interaction, give it a `prompt` and a place in `updatePrompt` and in the E-key order.
+4. New key? Add an action to `core/bindings.js`. New saved state? Use a `ubcsim.` key that isn't taken. New network message? Make sure something handles it. New item? Price it in `economy/prices.js`.
+5. If it is UBC-only, build it behind `UBC` in `main.js` and add an inert stand-in to `activities/absent.js` if other code calls it.
+6. Run `node tools/arch-check.mjs --write` and the checks above, then load both districts (`/` and `/?district=downtown`).

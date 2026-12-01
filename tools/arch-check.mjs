@@ -151,6 +151,15 @@ for (const [type, e] of net) {
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 const { ACTIONS } = await import(pathToFileURL(path.join(SRC, 'core', 'bindings.js')));
+const handlers = new Map();
+for (const m of mods.values()) {
+  for (const k of m.src.matchAll(/\bK\.(?:is|held)\(\s*[\w.]+\s*,\s*['"](\w+)['"]\s*(\+)?/g)) {
+    const ids = k[2] ? ACTIONS.map((a) => a.id).filter((id) => id.startsWith(k[1]) && id !== k[1]) : [k[1]];
+    if (!ids.length) ids.push(k[1] + '…');
+    for (const id of ids) bucket(handlers, id, () => new Set()).add(mod(m.file));
+  }
+}
+for (const id of handlers.keys()) if (!ACTIONS.some((a) => a.id === id)) fail(`'${id}' is checked with K.is/K.held in ${[...handlers.get(id)].join(', ')} but is not an action in core/bindings.js`);
 const byKey = new Map();
 for (const a of ACTIONS) for (const k of a.keys) bucket(byKey, k, () => []).push(a);
 for (const [k, list] of byKey) {
@@ -185,6 +194,17 @@ for (const folder of folders) {
   }
   out();
 }
+const area = (f) => { const parts = mod(f).split('/'); return parts.length === 1 ? 'main.js' : parts[0] === 'activities' && parts.length > 2 ? 'activities/' + parts[1] : parts[0]; };
+const areaDeps = new Map();
+for (const [f, list] of deps) for (const d of list) if (area(f) !== area(d)) bucket(areaDeps, area(f), () => new Set()).add(area(d));
+out('## Folder dependencies');
+out();
+out('Which folders each folder imports from, one level down for `activities/`. Read it with the layering in `docs/ARCHITECTURE.md`: an arrow from a lower layer up into a feature folder is a coupling worth questioning before adding another.');
+out();
+out('| Folder | Imports from |');
+out('| --- | --- |');
+for (const [a, set] of [...areaDeps].sort()) out(`| ${a} | ${[...set].sort().join(', ')} |`);
+out();
 out('## Import cycles');
 out();
 out('None. The check fails on any new cycle: a module whose imports lead back to itself can read another module\'s exports before they are initialised.');
@@ -209,13 +229,13 @@ out('| Type | Sent by | Handled by |');
 out('| --- | --- | --- |');
 for (const [t, e] of [...net].sort()) out(`| \`${t}\` | ${[...e.send].sort().join(', ') || '—'} | ${[...e.on].sort().join(', ') || '—'} |`);
 out();
-out('## Default key bindings');
+out('## Key bindings');
 out();
-out('From `ACTIONS` in `src/core/bindings.js`; players can rebind every action in Settings. A key bound to several actions is only allowed when each lists the others in `shares`, and the action that wins depends on context (H honks while driving, starts a race at a start line and otherwise closes popups). The check fails on any other overlap.');
+out('From `ACTIONS` in `src/core/bindings.js`; players can rebind every action in Settings. "Handled in" lists the modules that react to the action through `K.is` or `K.held`, so an action handled in several modules is one where their contexts must not overlap (ids built at runtime, like the dance club lanes reading forward/back/left/right, are not detected). A key bound by default to several actions is only allowed when each lists the others in `shares` (H honks while driving, starts a race at a start line and otherwise closes popups); the check fails on any other overlap.');
 out();
-out('| Key | Actions |');
-out('| --- | --- |');
-for (const [k, list] of [...byKey].sort()) out(`| ${k} | ${list.map((a) => a.id).join(', ')} |`);
+out('| Action | Default keys | Handled in |');
+out('| --- | --- | --- |');
+for (const a of ACTIONS) out(`| ${a.id} | ${a.keys.join(', ') || '—'}${a.shares ? ' (shared with ' + a.shares.join(', ') + ')' : ''} | ${[...(handlers.get(a.id) || [])].sort().join(', ') || '—'} |`);
 out();
 const text = doc.join('\n');
 

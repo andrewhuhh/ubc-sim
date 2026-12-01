@@ -1,0 +1,90 @@
+import * as THREE from 'three';
+import { heightAt, GROUND } from '../world/terrain.js';
+
+const SLOTS = 14;
+
+export class Labels {
+  constructor({ container, world, data, camera, cam, player }) {
+    this.camera = camera;
+    this.cam = cam;
+    this.player = player;
+    this.els = Array.from({ length: SLOTS }, () => {
+      const el = document.createElement('div');
+      el.className = 'label';
+      container.appendChild(el);
+      return el;
+    });
+    this.picks = [];
+    this.lastPick = 0;
+    this.proj = new THREE.Vector3();
+    this.buildings = world.labels.map((l) => ({ ...l, range: 150, kind: 'building' }));
+    this.pois = data.pois.filter((p) => p.n).map((p) => ({ name: p.n, x: p.x, y: heightAt(p.x, p.z) + GROUND + 4, z: p.z, range: 80, kind: 'poi' }));
+    this.dist = new Float64Array(this.buildings.length + this.pois.length);
+    this.nearLabels = [];
+    this.nearPois = [];
+  }
+
+  pick() {
+    const { buildings, pois, dist, nearLabels, nearPois, picks } = this;
+    const P = this.player;
+    nearLabels.length = nearPois.length = picks.length = 0;
+    const range = this.cam.view === 2 ? 280 : 150, n = buildings.length;
+    for (let i = 0; i < n; i++) {
+      const l = buildings[i];
+      l.range = range;
+      dist[i] = Math.hypot(l.x - P.pos.x, l.z - P.pos.z);
+      if (dist[i] < range) nearLabels.push(i);
+    }
+    for (let i = 0; i < pois.length; i++) {
+      const p = pois[i];
+      dist[n + i] = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
+      if (dist[n + i] < p.range) nearPois.push(i);
+    }
+    nearLabels.sort((a, b) => dist[a] - dist[b]);
+    nearPois.sort((a, b) => dist[n + a] - dist[n + b]);
+    if (nearPois.length > 4) nearPois.length = 4;
+    for (let i = 0; i < nearLabels.length && i < this.els.length - nearPois.length; i++) picks.push(buildings[nearLabels[i]]);
+    for (const i of nearPois) picks.push(pois[i]);
+  }
+
+  update(now, hidden) {
+    if (now - this.lastPick > 250) {
+      this.lastPick = now;
+      this.pick();
+    }
+    const P = this.player, proj = this.proj;
+    const W = innerWidth, H = innerHeight;
+    for (let i = 0; i < this.els.length; i++) {
+      const el = this.els[i], l = this.picks[i];
+      const fade = l ? Math.min(1, (l.range - Math.hypot(l.x - P.pos.x, l.z - P.pos.z)) / (l.range * 0.35)) : 0;
+      let show = !(fade <= 0.01 || hidden);
+      if (show) {
+        proj.set(l.x, l.y, l.z).project(this.camera);
+        show = !(proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1);
+      }
+      if (el.shown !== show) {
+        el.shown = show;
+        el.style.display = show ? 'block' : 'none';
+      }
+      if (!show) continue;
+      if (el.name !== l.name) {
+        el.name = l.name;
+        el.textContent = l.name;
+      }
+      if (el.kind !== l.kind) {
+        el.kind = l.kind;
+        el.className = 'label ' + l.kind;
+      }
+      const x = Math.round((proj.x + 1) / 2 * W), y = Math.round((1 - proj.y) / 2 * H), o = Math.round(fade * 50) / 50;
+      if (x !== el.px || y !== el.py) {
+        el.px = x;
+        el.py = y;
+        el.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-100%)';
+      }
+      if (o !== el.po) {
+        el.po = o;
+        el.style.opacity = o;
+      }
+    }
+  }
+}

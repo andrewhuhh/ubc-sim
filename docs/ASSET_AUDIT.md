@@ -73,11 +73,11 @@ Draw calls rise by 30 to 110 at ground level because the ground, terrain and gra
 
 ## Changes
 
-- `src/world.js`: `tiled()` sorts a mesh's triangles into square tiles and gives each tile its own geometry with a draw range over one shared buffer, plus a tight bounding box. It is used for the terrain (800 m tiles) and the draped ground layer (320 m tiles). Lamps are updated with the player's position.
-- `src/lamps.js`: two instanced tiers refilled from a 40 m grid when you move 10 m. The near tier has higher-detail geometry and casts shadows; the far tier is a lighter post. The halo instances still cover every lamp.
-- `src/grass.js`: tuft geometry is generated block by block, and each of the 36 blocks is drawn with its own draw range. Its bounding sphere follows the wrapped block position, so the camera frustum culls it. Blocks fully outside the grass radius are hidden.
-- `src/farm.js`: props, hedgerow leaves, hoop-house film, fence and signs are hidden beyond 1.1 km.
-- `src/quality.js`: `lampNear` and `lampFar` (90 m and 400 m on desktop, 60 m and 250 m on touch).
+- `src/world/world.js`: `tiled()` sorts a mesh's triangles into square tiles and gives each tile its own geometry with a draw range over one shared buffer, plus a tight bounding box. It is used for the terrain (800 m tiles) and the draped ground layer (320 m tiles). Lamps are updated with the player's position.
+- `src/world/lamps.js`: two instanced tiers refilled from a 40 m grid when you move 10 m. The near tier has higher-detail geometry and casts shadows; the far tier is a lighter post. The halo instances still cover every lamp.
+- `src/world/grass.js`: tuft geometry is generated block by block, and each of the 36 blocks is drawn with its own draw range. Its bounding sphere follows the wrapped block position, so the camera frustum culls it. Blocks fully outside the grass radius are hidden.
+- `src/activities/farm/farm.js`: props, hedgerow leaves, hoop-house film, fence and signs are hidden beyond 1.1 km.
+- `src/core/quality.js`: `lampNear` and `lampFar` (90 m and 400 m on desktop, 60 m and 250 m on touch).
 
 ## Not changed, and why
 

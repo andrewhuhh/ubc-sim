@@ -1,6 +1,6 @@
 # Third-party notices
 
-The Look presets (Settings → Look), wind, water and beach shading adapt small pieces of [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan. Nothing from it runs as a per-pixel ray-marcher here: the masonry, glazing and paper patterns are baked once into tiling textures at load (`src/bake.js`), and the watercolour terms are a few lines in the post pass (`src/paint.js`), and the wind, water and sand terms live in `src/wind.js` and `src/water.js`. Each adapted file carries a comment naming its source.
+The Look presets (Settings → Look), wind, water and beach shading adapt small pieces of [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan. Nothing from it runs as a per-pixel ray-marcher here: the masonry, glazing and paper patterns are baked once into tiling textures at load (`src/render/bake.js`), and the watercolour terms are a few lines in the post pass (`src/render/paint.js`), and the wind, water and sand terms live in `src/render/wind.js` and `src/render/water.js`. Each adapted file carries a comment naming its source.
 
 ## Adapted glsl-studies shaders
 

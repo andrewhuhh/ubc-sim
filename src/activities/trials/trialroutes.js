@@ -33,3 +33,11 @@ export const MODES = { fun: 'Fun mode on', normal: 'Fun mode off', any: 'Your ow
 export const presets = (t) => VEHICLES[t.vehicle || 'bike'].rule + ' · ' + MODES[t.mode || 'any'];
 
 export const TRIAL_PLACES = TRIALS.map((t) => ({ name: t.name + ' · ' + VEHICLES[t.vehicle || 'bike'].kind.toLowerCase() + ' start (' + presets(t).toLowerCase() + ')', x: t.gates[0][0], z: t.gates[0][1], kind: 'trial' }));
+
+export const HOP_FOUNTAINS = [
+  ['Martha Piper Fountain', 'Martha Piper Fountain'],
+  ['UBC River', 'UBC River'],
+  ['Frank E. Buck', 'Frank E. Buck Fountain'],
+  ['Classical Toy Boat', 'Rose Garden Fountain'],
+  ['Yosef Wosk Reflecting Pool', 'MOA Reflecting Pool'],
+];

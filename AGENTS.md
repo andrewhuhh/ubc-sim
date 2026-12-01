@@ -1,4 +1,6 @@
 # Agent notes
 
-- Every new collectible or resource type (anything that can land in the backpack via `src/inventory.js`) must have an entry or a derivation in the central price table, `src/prices.js`, and its registry must be a pure data module the check can import.
-- `node tools/prices-check.mjs` must pass. Run it with the `Syntax check` (`for f in src/*.js; do node --check "$f" || exit 1; done`).
+- Every new collectible or resource type (anything that can land in the backpack via `src/economy/inventory.js`) must have an entry or a derivation in the central price table, `src/economy/prices.js`, and its registry must be a pure data module the check can import.
+- `node tools/prices-check.mjs` must pass. Run it with the `Syntax check` (`find src -name '*.js' -print0 | xargs -0 -n1 node --check`).
+- Read `docs/ARCHITECTURE.md` before adding a feature: it says which folder owns what and lists the places where features meet (the `engaged`/`busyWith` table, the E-key order, the prompt priority in `updatePrompt`, shared keys). New modules go in the folder that owns them, not the root of `src/`.
+- `node tools/arch-check.mjs` must pass. After adding, moving or rewiring a module, or adding a key binding, saved-state key or multiplayer message, run `node tools/arch-check.mjs --write` and commit the regenerated `docs/MODULES.md`.
