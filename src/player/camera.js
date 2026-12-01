@@ -4,6 +4,7 @@ import { ADS_ZOOM } from '../combat/paintball.js';
 
 const VIEW_TIME = 0.32;
 const AIM_TIME = 0.25;
+const SHOULDER_TIME = 0.3;
 const HIDE_R = 0.9;
 const ROLL_R = 0.3;
 const ROLL_DIP = 0.5;
@@ -29,12 +30,14 @@ export class CameraRig {
     this.goal = new THREE.Vector3();
     this.goalDir = new THREE.Vector3();
     this.target = new THREE.Vector3();
+    this.pivot = new THREE.Vector3();
     this.off = new THREE.Vector3();
     this.dir = new THREE.Vector3();
     this.q = new THREE.Quaternion();
     this.qt = new THREE.Quaternion();
     this.tilt = new THREE.Quaternion();
     this.heading = null;
+    this.shoulder = { from: ctx.cam.shoulder, to: ctx.cam.shoulder, t: 1, dur: SHOULDER_TIME, at: ctx.cam.shoulder };
   }
 
   get indoors() {
@@ -98,6 +101,16 @@ export class CameraRig {
     }
     this.aiming = aiming;
 
+    const sh = this.shoulder;
+    if (cam.shoulder !== sh.to) {
+      sh.from = sh.at;
+      sh.to = cam.shoulder;
+      sh.t = 0;
+      sh.dur = Math.max(0.08, SHOULDER_TIME * Math.abs(sh.to - sh.from) / 2);
+    }
+    sh.t = Math.min(1, sh.t + dt / sh.dur);
+    sh.at = sh.from + (sh.to - sh.from) * easeInOut(sh.t);
+
     cam.ads += ((paintball.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
     let fov = baseFov;
     if (mode === 'fp') {
@@ -105,7 +118,7 @@ export class CameraRig {
       this.goal.copy(this.eye);
       this.goalDir.copy(this.look);
     } else {
-      let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * cam.shoulder;
+      let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * sh.at;
       if (interiors.inside) dist = Math.min(dist, 3.2);
       if (mode === 'char') {
         yaw = P.heading + 0.35;
@@ -119,8 +132,13 @@ export class CameraRig {
         side = 0;
       }
       const target = D ? this.target.set(D.it.x, D.it.y + D.S.camH, D.it.z) : this.target.set(P.pos.x, headY - (mode === 'char' ? 0.5 : 0), P.pos.z);
-      target.x += Math.cos(yaw) * side;
-      target.z -= Math.sin(yaw) * side;
+      if (side) {
+        this.pivot.copy(target);
+        target.x += Math.cos(yaw) * side;
+        target.z -= Math.sin(yaw) * side;
+        const s = this.blocked(this.pivot, target);
+        if (s < 1) target.lerpVectors(this.pivot, target, Math.max(0, s - 0.1));
+      }
       const desired = this.goal.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
       const t = this.blocked(target, desired);
       if (t < 1) desired.lerpVectors(target, desired, Math.max(0.08, t - 0.04));
