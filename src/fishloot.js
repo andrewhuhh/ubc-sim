@@ -65,6 +65,36 @@ export const LOOT = [
   fish('crappie', 'Black crappie', 1, [0.2, 1.2], [15, 35], 4, 0.4, { len: 2.2, back: '#3a4a3a', belly: '#d9dcc8', spots: '#1d2a1d', dorsal: 'spiny' }, { water: 'fresh', where: ['garden'], deep: true, mod: { twilight: 1.5 }, shiny: 'opal', note: 'Speckled and schooling out in the open water of the pond.' }),
   fish('bass', 'Largemouth bass', 2, [0.8, 4.5], [30, 60], 3, 0.6, { len: 3, W: 0.45, back: '#4a6a3a', belly: '#e9e6c8', stripe: '#2a3a22', dorsal: 'spiny', head: 0.7 }, { water: 'fresh', where: ['garden'], deep: true, mod: { summer: 1.5 }, shiny: 'gold', note: 'Invasive here, and it knows it. Hits a lure cast right out to the middle.' }),
 
+  fish('tomcod', 'Pacific tomcod', 0, [0.05, 0.4], [15, 30], 9, 0.18, { len: 3.6, back: '#7a7a52', belly: '#ebe6cc', dorsal: 'long', tail: 'round', barbels: true }, { mod: { sand: 1.4, winter: 1.6 }, shiny: 'opal', note: 'A little cod with a chin whisker. Winter schools off the beach.' }),
+  fish('sandlance', 'Pacific sand lance', 0, [0.01, 0.06], [10, 20], 9, 0.16, { len: 6, W: 0.3, back: '#6f8a8f', belly: '#eef2f0', tail: 'fork' }, { mod: { sand: 2, day: 1.3 }, shiny: 'opal', note: 'Silver pencils that dive into the sand when the tide drops.' }),
+  fish('bluegill', 'Bluegill', 0, [0.05, 0.5], [10, 22], 8, 0.18, { len: 2, back: '#4f6a5a', belly: '#e8a040', bars: '#3a4a52', dorsal: 'spiny', ear: '#1d2a3a' }, { water: 'fresh', where: ['garden'], mod: { summer: 1.5, day: 1.3 }, shiny: 'gold', note: 'The pond sunfish that took over the shallows.' }),
+  fish('bullhead', 'Brown bullhead', 0, [0.1, 0.9], [15, 35], 8, 0.16, { len: 3, W: 0.6, head: 0.8, back: '#5a4a32', belly: '#d9c9a0', barbels: true, tail: 'round' }, { water: 'fresh', where: ['garden'], mod: { night: 3, day: 0.4 }, shiny: 'opal', note: 'Whiskered, and only really hungry after dark.' }),
+  fish('anchovy', 'Northern anchovy', 0, [0.01, 0.05], [8, 16], 8, 0.14, { len: 4.8, W: 0.3, back: '#3f6a6f', belly: '#eef2f2', tail: 'fork' }, { mod: { summer: 2, night: 1.4 }, shiny: 'opal', note: 'Summer schools that turn the water to silver at night.' }),
+
+  fish('smelt', 'Surf smelt', 1, [0.05, 0.2], [14, 24], 7, 0.3, { len: 4.4, W: 0.34, back: '#6a8a7a', belly: '#f0f2ee', tail: 'fork', dorsal: 'adipose' }, { mod: { spring: 3, sand: 1.8 }, shiny: 'opal', note: 'Spawns on the beach gravel in spring. Fry them whole.' }),
+  fish('paintedgreenling', 'Painted greenling', 1, [0.2, 1], [18, 32], 4, 0.36, { len: 3.2, back: '#a8432a', belly: '#f0c9a0', bars: '#f0d06a', dorsal: 'long' }, { where: ['tower', 'wreck'], mod: { rock: 2.2 }, shiny: 'gold', note: 'Candy-striped, and tucked in every crack of the reef.' }),
+  fish('blackrockfish', 'Black rockfish', 1, [0.5, 3], [30, 55], 4, 0.4, { len: 2.8, back: '#2f3338', belly: '#8a9096', spots: '#1d1f23', dorsal: 'spiny', head: 0.5 }, { mod: { rock: 1.8, twilight: 1.6 }, shiny: 'opal', note: 'Schools up near the surface at dawn and dusk.' }),
+  fish('eulachon', 'Eulachon', 1, [0.04, 0.2], [15, 25], 6, 0.3, { len: 4.6, W: 0.34, back: '#4f6a7a', belly: '#f0f2f2', tail: 'fork', dorsal: 'adipose' }, { where: ['wreck', 'acadia'], mod: { spring: 4, snow: 1.5 }, shiny: 'gold', note: 'The candlefish, up to the Fraser by the thousands in early spring.' }),
+  fish('sanke', 'Sanke koi', 1, [1.5, 6], [40, 75], 5, 0.36, { ...KOI, back: '#fff6ea', belly: '#fffaf2', patches: '#e2421f', patches2: '#1d1f23' }, { water: 'fresh', where: ['nitobe'], shiny: 'gold', release: true, note: 'Red and white with a few black flecks. You let it go.' }),
+  fish('shubunkin', 'Shubunkin', 1, [0.2, 1.1], [15, 30], 5, 0.32, { len: 2.9, W: 0.5, back: '#4a6aa8', belly: '#f0e6d8', spots: '#e2421f', tail: 'fork', dorsal: 'long' }, { water: 'fresh', where: ['garden'], mod: { day: 1.3 }, shiny: 'gold', note: 'A calico goldfish that somebody dumped in the pond.' }),
+
+  fish('steelhead', 'Steelhead', 2, [2, 9], [55, 95], 3, 0.64, { ...SALMON, back: '#4f6a6a', belly: '#eef0ee', spots: '#1d2a2a', stripe: '#d86a8a' }, { where: ['wreck', 'acadia'], mod: { winter: 2.4, rain: 1.8 }, shiny: 'gold', note: 'A sea-run rainbow trout. Winter rain brings it back to the river.' }),
+  fish('sunfish', 'Ocean sunfish', 2, [8, 70], [90, 180], 2, 0.6, { len: 1.3, W: 1, back: '#8a929a', belly: '#d9dce0', tail: 'round', dorsal: 'long', prof: [0.7, 1, 1, 0.8, 0.5, 0.3] }, { where: ['tower', 'acadia'], mod: { summer: 2.6, day: 1.4 }, shiny: 'opal', release: true, note: 'A drifting head with fins, here for the warm water and the jellyfish.' }),
+  fish('bocaccio', 'Bocaccio', 2, [1, 8], [35, 75], 3, 0.58, { len: 3, back: '#9a4a2a', belly: '#f0c090', dorsal: 'spiny', head: 0.7, eye: 1.2 }, { where: ['tower'], mod: { rock: 1.8, night: 1.5 }, shiny: 'gold', note: 'A big-mouthed rockfish that hunts shiners along the dark ledge.' }),
+  fish('catfish', 'Channel catfish', 2, [1.5, 9], [45, 90], 3, 0.58, { len: 3.6, W: 0.55, head: 0.7, back: '#5a6a72', belly: '#e0e4e2', spots: '#2a3238', barbels: true, tail: 'fork', dorsal: 'adipose' }, { water: 'fresh', where: ['garden'], mod: { night: 3, rain: 1.4 }, shiny: 'gold', note: 'The pond is not supposed to have one of these.' }),
+  fish('sablefish', 'Sablefish', 3, [3, 14], [60, 100], 2, 0.72, { len: 3.8, back: '#2f3a44', belly: '#6a7280', dorsal: 'long', tail: 'fork', eye: 1.3 }, { where: ['tower', 'acadia'], mod: { night: 2.2 }, shiny: 'opal', note: 'Black cod, buttery and black, drifting up out of the dark.' }),
+  fish('butterfly', 'Butterfly koi', 3, [2, 9], [50, 90], 3, 0.68, { ...KOI, back: '#e8b830', belly: '#fff6e0', patches: '#c8102e', fin: '#fff6e0' }, { water: 'fresh', where: ['nitobe'], mod: { day: 1.4 }, shiny: 'gold', release: true, note: 'Long, flowing fins that float behind it like silk.' }),
+
+  fish('tyee', 'Tyee chinook', 4, [30, 45], [110, 135], 2, 0.97, { ...SALMON, back: '#3a5650', belly: '#eef0ea', spots: '#141c18', len: 5 }, { mod: { twilight: 2, summer: 1.5 }, shiny: 'gold', note: 'Over thirty pounds, so the old guides called it a tyee. The chief.' }),
+  fish('basking', 'Basking shark', 4, [300, 1500], [400, 800], 2, 0.97, { len: 7, W: 0.6, back: '#5a5e62', belly: '#d8dadc', tail: 'shark', dorsal: 'shark', fins: 'shark', snout: true, prof: [0.35, 0.85, 1, 0.8, 0.45, 0.2] }, { where: ['wreck', 'tower', 'acadia'], mod: { summer: 2.2, day: 1.3 }, shiny: 'opal', release: true, note: 'A harmless giant with its mouth open, filtering the strait.' }),
+  fish('sleeper', 'Pacific sleeper shark', 4, [200, 700], [300, 500], 2, 0.96, { len: 6.6, W: 0.6, back: '#4a4e54', belly: '#8a8e94', tail: 'shark', dorsal: 'shark', fins: 'shark', prof: [0.35, 0.85, 1, 0.8, 0.45, 0.18] }, { where: ['tower', 'acadia'], req: ['night'], shiny: 'opal', release: true, note: 'It barely stirs. A slow, cold-water giant, and it only comes up in the dark.' }),
+  fish('opah', 'Opah', 4, [20, 90], [80, 150], 2, 0.94, { len: 1.5, W: 1, back: '#4a6aa0', belly: '#e87a6a', spots: '#f3f1ee', fin: '#e2422a', tail: 'fork', dorsal: 'long', prof: [0.6, 1, 1, 0.8, 0.5, 0.3] }, { where: ['wreck', 'tower', 'acadia'], req: ['fog'], shiny: 'gold', release: true, note: 'The moonfish, warm-blooded and far off course. It only surfaces in a thick fog.' }),
+  fish('oarfish', 'Giant oarfish', 4, [60, 250], [300, 600], 2, 0.97, { len: 12, W: 0.5, back: '#c8ccd0', belly: '#e8eaec', fin: '#d8352a', tail: 'eel', dorsal: 'eel', head: 0.5, prof: [0.6, 1, 0.95, 0.8, 0.5, 0.12] }, { where: ['wreck', 'acadia'], req: ['night', 'rain'], shiny: 'opal', release: true, note: 'A sea serpent in the old stories. Storm nights bring it up from the deep.' }),
+  fish('grasscarp', 'Giant grass carp', 4, [25, 45], [100, 140], 2, 0.9, { len: 3.8, W: 0.5, back: '#6a7a4a', belly: '#e0e0c0', tail: 'fork', dorsal: 'long' }, { water: 'fresh', where: ['nitobe', 'garden'], mod: { summer: 1.6 }, shiny: 'gold', note: 'It eats the pond weed and has not stopped growing since the nineties.' }),
+  fish('midnightkoi', 'Midnight Kujaku koi', 4, [10, 20], [85, 115], 2, 0.92, { ...KOI, back: '#1d2a44', belly: '#e8eef8', patches: '#c8d4e8', crown: '#f0f4fa' }, { water: 'fresh', where: ['nitobe'], req: ['night'], shiny: 'opal', release: true, note: 'A pale peacock pattern that only shows under the lanterns.' }),
+  fish('snowkoi', 'Snow Ghost koi', 4, [8, 18], [80, 110], 2, 0.9, { ...KOI, back: '#f6f8fa', belly: '#fcfdfe', crown: '#dfe8f0' }, { water: 'fresh', where: ['nitobe'], req: ['snow'], shiny: 'opal', release: true, note: 'All white. It only rises in the snow, and you cannot tell it from the ice.' }),
+  item('turtle', 'snapper', 'Giant snapping turtle', 4, [20, 35], [45, 70], 2, 0.88, { t: 'turtle', back: '#4a4a32', belly: '#c9c08a', ear: '#6a6a3a' }, { water: 'fresh', where: ['garden'], req: ['rain'], shiny: 'gold', release: true, note: 'Decades old and not from here. It comes up from the mud in the rain.' }),
+
   junk('ubccard', 'Lost UBCcard', [0.01, 0.01], 1.4, 'Somebody is locked out of their residence right now.', { t: 'card', color: '#002145' }),
   junk('textbook', 'Soggy MATH 100 textbook', [1.1, 1.6], 1.2, '$189 new. Considerably less now.', { t: 'book' }),
   junk('cookie', 'Blue Chip cookie', [0.08, 0.1], 1.1, 'Still good? Debatable.', { t: 'cookie' }),
@@ -91,6 +121,7 @@ export function conditions(zone, hourOverride, weather) {
   if ((hour >= 5 && hour < 8) || (hour >= 17 && hour < 20.5)) tags.add('twilight');
   if (month >= 2 && month <= 4) tags.add('spring');
   if (month >= 6 && month <= 9) tags.add('summer');
+  if (month === 12 || month <= 2) tags.add('winter');
   if (month >= 9 && month <= 11) tags.add('fall');
   tags.add(year % 2 ? 'oddYear' : 'evenYear');
   return tags;
@@ -103,7 +134,7 @@ export function biteDelay(tags) {
 
 export function pool(zone, tags) {
   const water = zone.fresh ? 'fresh' : 'sea';
-  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect'))).map((it) => {
+  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect')) && (!it.req || it.req.every((t) => tags.has(t)))).map((it) => {
     let w = it.w;
     for (const [tag, m] of Object.entries(it.mod)) if (tags.has(tag)) w *= m;
     return [it, w];
