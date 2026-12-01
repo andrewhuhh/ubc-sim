@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
-import { addLandmarks, LANDMARK_POIS } from './landmarks.js';
+import { addLandmarks, landmarkPoi } from './landmarks.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
@@ -348,7 +348,7 @@ export function buildWorld(data, renderer) {
   const furniture = addFurniture(data, group, paintMaterial);
   const vehicles = addVehicles(data, group, paintMaterial);
   const crowd = addCrowd(data, group, paintMaterial, GROUND - 0.08);
-  poiMeshes(group, data.pois.filter((p) => !LANDMARK_POIS.has(p.t) && !LANDMARK_POIS.has(p.n)));
+  poiMeshes(group, data.pois.filter((p) => !landmarkPoi(p)));
 
   const namedAreas = data.areas
     .filter((a) => a.n)
