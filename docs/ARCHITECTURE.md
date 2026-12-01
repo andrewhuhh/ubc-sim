@@ -72,21 +72,25 @@ These are the conflict points. Each new feature that takes input, shows a prompt
 
 ### Who is busy (`engaged` in `main.js`)
 
-`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `paintball`, `driving`, `vehicleNear`, `farmStand`, `table`). Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
+`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `paintball`, `driving`, `vehicleNear`, `farmStand`, `table`, `held`). Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
 
 | System | Blocked while |
 | --- | --- |
-| Transit (bus stop) | indoors, fishing, club, seated, table |
-| Driving (enter a car) | indoors, fishing, club, seated, table |
-| Farming (planting) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table |
-| Farm (stalls and chores) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table |
-| Shops (selling) | club, fishing, paintball, seated, farmStand, driving, table |
+| Transit (bus stop) | indoors, fishing, club, seated, table, held |
+| Driving (enter a car) | indoors, fishing, club, seated, table, held |
+| Farming (planting) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table, held |
+| Farm (stalls and chores) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table, held |
+| Shops (selling) | club, fishing, paintball, seated, farmStand, driving, table, held |
 
 The killcam (`allowed`) and the plant key in the keydown handler have their own inline conditions, and both also stay out while `table` is set.
 
 ### Camera takeover (`table`)
 
 `table` is set while the player is playing at a festival table (`clubs.table`, the festival's active booth). Opening a table releases the pointer and hands the camera to the table: the festival exposes a focus pose (`clubs.focus`: `eye`, `at` and a blend `k` from 0 to 1), and `CameraRig` (`player/camera.js`) blends its normal pose toward it as the last step of `update` and hides the local avatar once the blend passes 0.4. Leaving (E, Esc, the rail's Leave button, or moving more than about a metre) runs the blend back to 0 over the same 0.8 s, so the camera returns smoothly to wherever the rig is. While `table` is set, a canvas click does not re-capture the pointer and a drag does not turn the camera, because clicks on the felt place bets (a raycast against each game's `pads`). Any other system that wants the camera must check `engaged.table()` first.
+
+### Held objects (`held`)
+
+The notebook (and the phone) are held objects run by `player/held.js`: one at a time, registered with `{ id, key, prop, pose, root, onKey, onOpen, onClose, anyState }`. Opening one releases the pointer, shows its DOM `root`, blends an arm pose and a prop into the avatar (`avatar.attachToHands`) and exposes `held.focus` (`eye`, `at`, `k`) over 0.45 s. `CameraRig` takes the table focus first, then the held focus (unless the selfie view is on), and keeps the avatar visible for it. While one is out, a capture-phase keydown listener in `main.js` sends every key to `held.keydown` (Esc or the object's key closes it, else its `onKey`) and stops it there, movement input is ignored, and the quick cursor and canvas click don't re-lock. Driving, riding, swimming and touch get a plain overlay with no pose or camera.
 
 ### The interact key (E)
 

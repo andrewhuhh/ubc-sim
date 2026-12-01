@@ -440,6 +440,8 @@ body.ui-off .venue-tags { display: none !important; }
 .fb-no { position: absolute; left: 5px; top: 3px; font-size: 9px; font-weight: 700; color: var(--ui-ink-3); }
 body.book-open #minimap, body.book-open #speedo, body.book-open #online, body.book-open #attribution, body.book-open #pb-panel { transform: translateX(calc(-1 * var(--ui-panel-w) - 16px)); }
 body.book-open #toast, body.book-open #prompt, body.book-open #players, body.book-open #npc-card { left: calc(50% - (var(--ui-panel-w) + 16px) / 2); }
+.held-obj { opacity: 0; transform: translateY(14px); pointer-events: none; transition: opacity 0.22s ease, transform 0.22s ease; }
+.held-obj.held-in { opacity: 1; transform: none; pointer-events: auto; }
 
 @font-face { font-family: 'Caveat'; font-style: normal; font-weight: 500 700; font-display: swap; src: url(vendor/fonts/caveat-latin.woff2) format('woff2'); }
 #notebook { --nb-ink: #26304a; --nb-red: #b23a3a; --nb-blue: #2f6fb5; --nb-pencil: #a3a9b6; --nb-paper: #fbf6e9; position: fixed; inset: 0; z-index: var(--ui-z-panel); display: grid; place-items: end center; perspective: 1800px; pointer-events: none; }
