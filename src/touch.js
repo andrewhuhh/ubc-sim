@@ -78,7 +78,7 @@ export class TouchControls {
     $('chat-input')?.setAttribute('enterkeyhint', 'send');
     $('chat-input')?.setAttribute('placeholder', 'Say something to everyone here');
     const mapHint = document.querySelector('.map-hint');
-    if (mapHint) mapHint.textContent = 'Tap to teleport · pinch to zoom · drag to pan · gold dots are the fountain hop';
+    if (mapHint) mapHint.textContent = 'Tap to set a waypoint, tap one to remove it · pinch to zoom · drag to pan · gold dots are the fountain hop';
   }
 
   buildGuide() {
