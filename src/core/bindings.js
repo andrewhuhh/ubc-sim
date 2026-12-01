@@ -43,7 +43,7 @@ export const FIXED = [
   ['Fire, cast, hook', 'LMB'],
   ['Aim, web sling (fun mode)', 'RMB'],
   ['Switch weapon', 'Wheel'],
-  ['Settings, cancel', 'Esc'],
+  ['Phone, cancel', 'Esc'],
 ];
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));

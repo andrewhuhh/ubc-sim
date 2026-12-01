@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- A phone replaces the start screen and the Settings panel: Esc takes it out, with Settings (Controls, Display, World, Online), Map, Friends (wave or find players online) and Look (name and character, with a selfie camera) apps; new players get a name, look and go onboarding on it, and returning players a lock screen with the time, weather and who is online.
 - Juno Halloran's Tideline Trading, a beachcomber stall at the bottom of the Wreck Beach Trail 6 stairs that buys fish, shellfish and beach finds (junk and treasure, bottles included), and every shopkeeper stall is now listed under Shops in the handbook.
 - `CHANGELOG.md`, backfilled from git history, and a rule in `AGENTS.md` that every PR updates it.
 - Festival tables are played in the world: E at a booth moves the camera onto the felt, games play out with 3D cards, chips, wheel, dice cage and poker stacks, and a felt-and-wood table rail replaces the game popover (roulette and chuck-a-luck bets are placed by clicking the layout).
@@ -19,6 +20,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Taking out the phone or notebook puts the paintball marker and fishing rod away until you put it back, and clicks and keys no longer fire, reload or cast while it is out.
 - The student handbook (J) is now a notebook: one hand-drawn page per activity that fills in when you find it, stamps for feats instead of counters, fish and fungi sketched as specimens, and a ribbon on the notebook icon instead of a toast for each discovery. Per-place and per-move tracking is gone; existing saves keep the activities they found.
 - Swap shoulder moves to X and the camera glides to the other shoulder instead of snapping; web sling (fun mode) stays on right mouse with no key by default, which frees Q.
 - Ocean fishing works anywhere along the shore instead of at three fixed spots: the coast is found from the terrain inside the map bounds, signed every couple of hundred metres, and split into Spanish Banks, Acadia Beach, Tower Beach, Point Grey, Wreck Beach, the southwest beaches and the Fraser foreshore, each with its own species mix.
