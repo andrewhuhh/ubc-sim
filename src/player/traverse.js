@@ -499,7 +499,6 @@ export class Traverse {
     this.stamina = Math.max(0, this.stamina - 0.15);
     this.puff.burst(P.pos.x - n.x * 0.3, P.pos.y + 0.6, P.pos.z - n.z * 0.3, 12, 0.6);
     this.playKick();
-    this.ctx.onAward?.('Wall jump');
   }
 
   contact(dt, hit, fwdIn) {
@@ -735,16 +734,11 @@ export class Traverse {
       if (Math.floor(prev / TURN + 0.3) !== Math.floor(this.flip / TURN + 0.3)) this.playSwish(0.05);
       const landed = P.grounded && !wasGrounded;
       if (this.kind === 'roll') {
-        if (this.flip >= this.goal) {
-          this.ctx.onAward?.('Roll');
-          this.done = true;
-        }
+        if (this.flip >= this.goal) this.done = true;
       } else if (landed || P.swimming) {
-        const rem = this.goal - this.flip, n = Math.round(this.goal / TURN);
+        const rem = this.goal - this.flip;
         if (P.swimming) this.reset();
         else if (rem <= CLEAN) {
-          const name = this.kind === 'bike' ? 'Bike frontflip' : 'Frontflip';
-          this.ctx.onAward?.(n > 1 ? ['Double ', 'Triple ', 'Quad '][n - 2] + name.toLowerCase() : name);
           this.done = true;
           this.playClean();
         } else this.bail();

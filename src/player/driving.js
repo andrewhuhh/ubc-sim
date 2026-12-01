@@ -565,8 +565,9 @@ export class Driving {
     const freq = base + gear * k;
     e.a.frequency.setTargetAtTime(freq, t, 0.08);
     e.b.frequency.setTargetAtTime(freq * 0.501, t, 0.08);
-    e.f.frequency.setTargetAtTime(220 + freq * 5 + throttle * 600, t, 0.1);
-    e.g.gain.setTargetAtTime(0.035 + throttle * 0.035 + Math.min(0.03, v * 0.002), t, 0.1);
+    const x = Math.min(1, v / this.S.top);
+    e.f.frequency.setTargetAtTime(Math.min(1400, 200 + freq * 3 + throttle * 250), t, 0.1);
+    e.g.gain.setTargetAtTime(0.009 + throttle * 0.003 + 0.008 * (1 - (1 - x) ** 2), t, 0.1);
   }
 
   engineOff() {
@@ -595,7 +596,7 @@ export class Driving {
     f.frequency.value = 900;
     f.Q.value = 0.8;
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.16, t + 0.02);
+    g.gain.linearRampToValueAtTime(0.05, t + 0.02);
     const o = this.S.horn.map((hz) => {
       const osc = ac.createOscillator();
       osc.type = 'square';

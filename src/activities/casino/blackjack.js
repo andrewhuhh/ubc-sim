@@ -2,6 +2,7 @@ import { Shoe, bjTotal, bjValue, isBlackjack, dealerHits, bjSettle, rankOf } fro
 import { step, CardRow, ChipStacks, feltPad, padAt } from './kit.js';
 import { balance, spend, earn, money } from '../../economy/wallet.js';
 import { canvasTex } from '../kit/clubkit.js';
+import { stat } from '../../core/stats.js';
 
 const MIN = 100, MAX = 2500;
 const RESULT = { blackjack: 'Blackjack! Paid 3:2', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
@@ -149,6 +150,8 @@ export class Blackjack {
     const d = bjTotal(this.dealer).total;
     this.msg = (isBlackjack(this.dealer) ? 'Dealer has blackjack. ' : d > 21 ? 'Dealer busts with ' + d + '. ' : 'Dealer stands on ' + d + '. ') + (pay > bet ? 'You win ' + money(pay - bet) + '.' : pay === bet ? 'Your bet comes back.' : 'You lose ' + money(bet - pay) + '.');
     if (pay > 0) earn(pay / 100, 'blackjack');
+    stat('blackjack.hand');
+    if (pay > bet) stat('blackjack.win');
     this.fest.say(this.b.npc, pay > bet ? ['Nicely played.', 'Winner winner.', 'The shoe likes you tonight.'][this.hands.length % 3] : pay === bet ? 'Push. Go again?' : ['House takes this one.', 'Tough beat.', 'Next one is yours.'][d % 3]);
     this.fest.tone('sine', pay > bet ? 660 : 330, pay > bet ? 990 : 260, 0.25, 0.05);
     this.sync();

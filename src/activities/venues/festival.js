@@ -12,9 +12,7 @@ import { Dice } from '../casino/dice.js';
 import { Poker } from '../casino/poker.js';
 import { cardMaterial, padAt } from '../casino/kit.js';
 import { TableRail } from '../casino/rail.js';
-
-export const FEST = { name: 'Wreck Beach Night Market & Games', at: [-1258, -112], heading: 270 };
-export const FESTIVAL_PLACES = [{ name: FEST.name + ' · blackjack, roulette, dice and poker', x: FEST.at[0], z: FEST.at[1], kind: 'club' }];
+import { FEST } from './venuedata.js';
 
 const BOOTHS = [
   { id: 'bj', x: -16, d: -2.75, game: Blackjack, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Six decks, fresh shoe. Take a seat.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
@@ -364,7 +362,7 @@ export class Festival {
   }
 
   onFelt(e) {
-    return !!this.active?.game.pads && !document.pointerLockElement && this.ctx.state() === 'play' && !e.target?.closest?.('#table-rail, button, .ui-card, #menu, .t-stick, .t-pad, .t-top');
+    return !!this.active?.game.pads && !document.pointerLockElement && this.ctx.state() === 'play' && !e.target?.closest?.('#table-rail, button, .ui-card, #phone, .t-stick, .t-pad, .t-top');
   }
 
   pick(e) {
