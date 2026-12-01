@@ -1,61 +1,25 @@
 import * as THREE from 'three';
 import { GROUND, WATER_LEVEL } from './world.js';
 import { heightAt, normalAt } from './terrain.js';
-import { treeShape } from './trees.js';
-import { colliders } from './colliders.js';
+import { colliders, RAY, MESH } from './colliders.js';
 
 export const GRAVITY = 12;
 const STEP = 0.3;
-const TREE_CELL = 20;
-
-function treeShapes(trees) {
-  const grid = new Map();
-  for (const t of trees) {
-    const shape = treeShape(t, heightAt(t[0], t[1]) + GROUND);
-    shape.top = shape.cone ? shape.y1 : shape.cy + shape.ry;
-    const R = shape.cone ? shape.r : shape.rx;
-    for (let ix = Math.floor((t[0] - R) / TREE_CELL); ix <= Math.floor((t[0] + R) / TREE_CELL); ix++) {
-      for (let iz = Math.floor((t[1] - R) / TREE_CELL); iz <= Math.floor((t[1] + R) / TREE_CELL); iz++) {
-        const key = ix * 100000 + iz;
-        if (!grid.has(key)) grid.set(key, []);
-        grid.get(key).push(shape);
-      }
-    }
-  }
-  return grid;
-}
-
 export class WorldTrace {
-  constructor({ physics, trees }) {
+  constructor({ physics, buildings }) {
     this.physics = physics;
-    this.trees = treeShapes(trees);
+    this.buildings = buildings;
+    const recs = new Map(physics.list.map((b) => [b.src, b]));
+    this.openWall = (d) => !!recs.get(d)?.open;
     this.p = new THREE.Vector3();
     this.q = new THREE.Vector3();
   }
 
-  tree(p) {
-    const list = this.trees.get(Math.floor(p.x / TREE_CELL) * 100000 + Math.floor(p.z / TREE_CELL));
-    if (!list) return null;
-    for (const s of list) {
-      if (p.y > s.top) continue;
-      const dx = p.x - s.x, dz = p.z - s.z, d2 = dx * dx + dz * dz;
-      if (s.cone) {
-        if (p.y < s.y0) { if (d2 < s.trunk * s.trunk) return s; continue; }
-        const rr = s.r * (s.y1 - p.y) / (s.y1 - s.y0);
-        if (d2 < rr * rr) return s;
-      } else {
-        const dy = (p.y - s.cy) / s.ry;
-        if (d2 / (s.rx * s.rx) + dy * dy < 1) return s;
-        if (p.y < s.cy && d2 < s.trunk * s.trunk) return s;
-      }
-    }
-    return null;
-  }
-
   building(p) {
     let hit = null;
+    const meshed = this.buildings?.meshed;
     this.physics.query(p.x, p.z, p.x, p.z, (b) => {
-      if (!hit && !b.open && p.y <= b.top && p.y >= b.m && this.physics.contains(b, p.x, p.z)) hit = b;
+      if (!hit && !b.open && p.y <= b.top && p.y >= b.m && !meshed?.has(b.src) && this.physics.contains(b, p.x, p.z)) hit = b;
     });
     return hit;
   }
@@ -66,8 +30,6 @@ export class WorldTrace {
     const b = this.building(p);
     if (b) return { kind: 'building', b };
     if (this.physics.interiors?.blocked(p.x, p.y, p.z)) return { kind: 'solid' };
-    const t = this.tree(p);
-    if (t) return { kind: 'tree', t };
     return null;
   }
 
@@ -89,11 +51,15 @@ export class WorldTrace {
     const len = a.distanceTo(b);
     const n = Math.max(1, Math.ceil(len / STEP));
     const { p, q } = this;
-    const near = colliders.ray(a, b), h = colliders.hit;
-    const prop = () => ({ kind: 'prop', shape: h.shape, point: new THREE.Vector3().lerpVectors(a, b, near), normal: new THREE.Vector3(h.nx, h.ny, h.nz), t: near });
+    const near = colliders.ray(a, b, RAY, MESH), h = colliders.hit, shape = h.shape, nx = h.nx, ny = h.ny, nz = h.nz;
+    const m = this.buildings?.ray(a, b, this.openWall);
+    const wall = m?.owner ? m.t : 1, first = Math.min(near, wall);
+    const prop = () => first === wall && m?.owner
+      ? { kind: 'building', point: new THREE.Vector3().lerpVectors(a, b, wall), normal: new THREE.Vector3(m.nx, m.ny, m.nz), t: wall }
+      : { kind: 'prop', shape, point: new THREE.Vector3().lerpVectors(a, b, near), normal: new THREE.Vector3(nx, ny, nz), t: near };
     let prev = 0, found = null;
     for (let i = 1; i <= n; i++) {
-      if (prev >= near) return prop();
+      if (prev >= first) return prop();
       p.lerpVectors(a, b, i / n);
       found = this.probe(p);
       if (found) {
@@ -103,7 +69,7 @@ export class WorldTrace {
           p.lerpVectors(a, b, mid);
           if (this.probe(p)) hi = mid; else lo = mid;
         }
-        if (near < hi) return prop();
+        if (first < hi) return prop();
         p.lerpVectors(a, b, hi);
         q.lerpVectors(a, b, lo);
         found = this.probe(p) || found;
@@ -111,7 +77,7 @@ export class WorldTrace {
       }
       prev = i / n;
     }
-    return near < 1 ? prop() : null;
+    return first < 1 ? prop() : null;
   }
 
   surface(hit, point, before, t, dir) {
@@ -127,16 +93,8 @@ export class WorldTrace {
         if (normal.x * (before.x - point.x) + normal.z * (before.z - point.z) < 0) normal.negate();
         if (normal.dot(dir) > 0) normal.negate();
       }
-    } else if (hit.kind === 'solid') {
-      if (Math.abs(dir.y) > 0.7) normal.set(0, -Math.sign(dir.y), 0);
-      else normal.copy(dir).negate().setY(0).normalize();
-    } else {
-      const s = hit.t;
-      if (s.cone) normal.set(point.x - s.x, s.r / (s.y1 - s.y0) * Math.hypot(point.x - s.x, point.z - s.z), point.z - s.z);
-      else normal.set((point.x - s.x) / (s.rx * s.rx), (point.y - s.cy) / (s.ry * s.ry), (point.z - s.z) / (s.rx * s.rx));
-      if (normal.lengthSq() < 1e-6) normal.copy(dir).negate();
-      normal.normalize();
-    }
+    } else if (Math.abs(dir.y) > 0.7) normal.set(0, -Math.sign(dir.y), 0);
+    else normal.copy(dir).negate().setY(0).normalize();
     return { kind: hit.kind, point, normal, t };
   }
 }

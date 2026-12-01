@@ -241,7 +241,7 @@ const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(r
 bike.pos.y = heightAt(bike.pos.x, bike.pos.z) + GROUND;
 physics.resolve(bike.pos, 0.6, 1.2);
 const paintball = new Paintball({
-  scene, camera, canvas, cam, player: P, avatar, physics, trees: data.trees, roads: data.roads, areas: data.areas, open: openGround, crowd: world.crowd, sound, toast,
+  scene, camera, canvas, cam, player: P, avatar, physics, buildings: world.buildings, roads: data.roads, areas: data.areas, open: openGround, crowd: world.crowd, sound, toast,
   look: () => avatar.look,
   aimMode: () => settings.aim,
   state: () => state,

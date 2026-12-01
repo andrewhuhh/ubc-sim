@@ -7,6 +7,8 @@ import { AmmoPacks } from './ammo.js';
 import { WEAPONS, DEFAULT_WEAPON, weaponById } from './weapons.js';
 import { GunSfx } from './gunsfx.js';
 import { bindings as K } from './bindings.js';
+import { npcRay } from './npcbody.js';
+import { packRest, unpackRest } from './bodypaint.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
 const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
@@ -331,7 +333,7 @@ export class Paintball {
     let hit = this.world.trace(eye, far);
     for (const t of this.candidates) {
       if (t === this.self) continue;
-      const h = traceTarget(eye, far, t);
+      const h = this.traceBody(t, eye, far);
       if (h && (!hit || h.t < hit.t)) hit = h;
     }
     const muzzle = cam.fpView ? this.viewmodel.muzzleWorld(new THREE.Vector3()) : this.held.muzzleWorld(new THREE.Vector3());
@@ -392,15 +394,15 @@ export class Paintball {
     net.on('hit', (d) => {
       if (!d || d.from === this.selfId) return;
       this.balls.remove((b) => b.id === d.shot);
-      const dir = vec(d.dir);
-      if (d.target === this.selfId) return this.hurt(d.damage ?? DAMAGE.player, d.color, d.from);
-      const t = this.peerTargets.get(d.target);
-      if (!t) return;
-      const point = vec(d.point);
-      const normal = new THREE.Vector3(point.x - t.position.x, 0, point.z - t.position.z);
-      if (normal.lengthSq() < 1e-6) normal.copy(dir).negate();
-      this.splats.add(point, normal, d.color || pick(), 0.3, { along: dir, bias: 0.12, follow: t });
-      this.impactSound(point, 0.8);
+      const self = d.target === this.selfId;
+      const avatar = self ? this.ctx.avatar : this.players?.avatarOf?.(d.target);
+      if (avatar && finite(d.point) && finite(d.dir)) {
+        const point = vec(d.point), dir = vec(d.dir).normalize();
+        const rest = unpackRest(d.b) || avatar.ray(point.clone().addScaledVector(dir, -0.6), point.clone().addScaledVector(dir, 0.6))?.rest;
+        if (rest) avatar.paint(rest, d.color || pick());
+        if (!self) this.impactSound(point, 0.8);
+      }
+      if (self) this.hurt(d.damage ?? DAMAGE.player, d.color, d.from);
     });
     net.on('out', (d) => {
       if (!d || d.from === this.selfId || d.by !== this.selfId) return;
@@ -482,14 +484,33 @@ export class Paintball {
 
   traceBall(ball, a, b) {
     let best = this.world.trace(a, b);
-    const pad = 0.06 * (ball.size ?? 1);
     for (const t of this.candidates) {
       if (t.id === ball.shooter) continue;
       if (t === this.self ? !ball.npc : t.remote && !ball.local) continue;
-      const h = traceTarget(a, b, t, pad);
+      const h = this.traceBody(t, a, b);
       if (h && (!best || h.t < best.t)) best = h;
     }
     return best;
+  }
+
+  traceBody(t, a, b) {
+    const c = t.position, H = t.height || 1.8, R = H * 0.6 + 0.4;
+    if (c.y < -1000) return null;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, fx = a.x - c.x, fy = a.y - c.y - H * 0.5, fz = a.z - c.z;
+    const L = dx * dx + dy * dy + dz * dz, s = L > 1e-12 ? Math.max(0, Math.min(1, -(fx * dx + fy * dy + fz * dz) / L)) : 0;
+    if ((fx + dx * s) ** 2 + (fy + dy * s) ** 2 + (fz + dz * s) ** 2 > R * R) return null;
+    const avatar = t === this.self ? this.ctx.avatar : t.remote ? this.players?.avatarOf?.(t.id) : null;
+    const h = t.npc ? npcRay(t, a, b) : avatar ? avatar.ray(a, b) : traceTarget(a, b, t);
+    if (!h) return null;
+    h.kind = 'target';
+    h.target = t;
+    return h;
+  }
+
+  paintBody(t, rest, color, size) {
+    if (!rest) return;
+    if (t.npc) t.paint.add(rest, color, size);
+    else (t === this.self ? this.ctx.avatar : this.players?.avatarOf?.(t.id))?.paint(rest, color, size);
   }
 
   impactSound(point, volume) {
@@ -507,14 +528,16 @@ export class Paintball {
     this.impactSound(point, (kind === 'water' ? 0.5 : 1) * (size < 1 ? 0.6 : 1));
     if (kind === 'water') return;
     if (kind !== 'target') {
-      this.splats.add(point, normal, ball.color, (0.6 + Math.random() * 0.5) * size, { along: ball.vel, bias: kind === 'tree' ? 0.5 : 0.04 });
+      this.splats.add(point, normal, ball.color, (0.6 + Math.random() * 0.5) * size, { along: ball.vel });
       return;
     }
     const t = hit.target;
+    this.paintBody(t, hit.rest, ball.color, size);
     if (t === this.self) return this.hurt(DAMAGE.npc, ball.color, ball.shooter);
-    this.splats.add(point, normal, ball.color, (0.26 + Math.random() * 0.08) * Math.sqrt(size), { along: ball.vel, bias: 0.12, follow: t });
     if (t.remote) {
-      this.net?.send('hit', { from: this.selfId, target: t.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()), color: ball.color, damage: ball.damage ?? DAMAGE.player });
+      const msg = { from: this.selfId, target: t.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()), color: ball.color, damage: ball.damage ?? DAMAGE.player };
+      if (hit.rest) msg.b = packRest(hit.rest);
+      this.net?.send('hit', msg);
       this.credit(ball, t, SCORE.player);
       return;
     }

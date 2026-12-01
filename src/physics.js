@@ -28,7 +28,7 @@ export class Physics {
         minz = Math.min(minz, d.p[i + 1]); maxz = Math.max(maxz, d.p[i + 1]);
       }
       const y = baseOf(d);
-      const b = { rings: [d.p, ...(d.h || [])], H: y + d.H, top: y + (d.roof ? d.roof.top : d.H), m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0, roof: null };
+      const b = { src: d, rings: [d.p, ...(d.h || [])], H: y + d.H, top: y + (d.roof ? d.roof.top : d.H), m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0, roof: null };
       if (d.roof) b.roof = d.roof.parts.map((r) => colliders.roof(r.x, r.z, r.ux, r.uz, r.hx, r.hz, y + r.y0 - 0.05, r.p.map((v, i) => (i % 3 === 2 ? v + y : v))));
       this.list.push(b);
       for (let ix = Math.floor(minx / this.cell); ix <= Math.floor(maxx / this.cell); ix++) {

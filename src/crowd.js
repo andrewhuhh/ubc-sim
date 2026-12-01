@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NavGraph } from './navgraph.js';
 import { Campus, makeRoster, planDay, whereAt, loadMemory, saveMemory } from './students.js';
 import { makeBodies } from './npcbody.js';
+import { PaintMarks } from './bodypaint.js';
 import { NpcHud } from './npcui.js';
 import { heightAt } from './terrain.js';
 import { QUALITY } from './quality.js';
@@ -194,6 +195,10 @@ export function addCrowd(data, group, paint, ground) {
       name: c.name,
       heading: 0,
       npc: c,
+      matrix: new THREE.Matrix4(),
+      pose: new Float32Array(7),
+      st: 0,
+      paint: new PaintMarks(),
     };
     c.rt = rt;
     c.fight = null;
@@ -410,7 +415,11 @@ export function addCrowd(data, group, paint, ground) {
     m4.compose(p, q, sc);
     pose[0] = rt.phase; pose[1] = legAmp; pose[2] = rt.cover > 0.01 ? -rt.cover : armAmp; pose[3] = rt.kneel > 0.01 ? -rt.kneel : rt.sit;
     pose[4] = rt.thr > 0.01 ? -rt.thr : rt.wave; pose[5] = rt.headYaw; pose[6] = rt.fade;
-    bodies.add(m4, rt.look, pose, rain && rt.look.hasUmbrella && rt.sit < 0.3 && rt.fade > 0.5 && !isCombat(rt.mode));
+    const umbrella = rain && rt.look.hasUmbrella && rt.sit < 0.3 && rt.fade > 0.5 && !isCombat(rt.mode);
+    bodies.add(m4, rt.look, pose, umbrella, rt.target.paint);
+    rt.target.matrix.copy(m4);
+    rt.target.pose.set(pose);
+    rt.target.st = rt.look.style | (umbrella ? 32 : 0);
   };
 
   return {
