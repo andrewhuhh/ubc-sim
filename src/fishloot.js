@@ -54,6 +54,17 @@ export const LOOT = [
   fish('inazo', 'Old Inazo', 4, [12, 22], [90, 120], 2, 0.9, { ...KOI, back: '#f3d8a0', belly: '#fff6e0', patches: '#c8102e', crown: '#c8102e' }, { water: 'fresh', where: ['nitobe'], shiny: 'gold', release: true, note: 'The garden’s oldest koi. Some say it remembers 1960.' }),
   treasure('thunderbird', 'Golden Thunderbird', 4, [1.5, 1.5], 1, 0.9, 'Tuum est. It is yours.', { t: 'thunderbird' }, { mod: { night: 2.2, fog: 2.5, rain: 1.3 } }),
 
+  fish('sockeye', 'Sockeye salmon', 2, [2, 4.5], [55, 75], 3, 0.6, { ...SALMON, back: '#2f5f8a', belly: '#eef2f2' }, { where: ['wreck'], deep: true, mod: { summer: 2 }, shiny: 'gold', note: 'Bound for the Fraser. You only reach the run out where the river plume meets the sea.' }),
+  fish('skate', 'Big skate', 3, [5, 40], [80, 180], 2, 0.76, { ...FLAT, len: 1.6, W: 0.12, back: '#6a5f4a', belly: '#ece6da', spots: '#4a4232', tail: 'whip', fins: 'wing' }, { where: ['wreck'], deep: true, mod: { sand: 1.4 }, shiny: 'opal', note: 'All wings and a whip of a tail. It lives past the drop-off.' }),
+  fish('china', 'China rockfish', 2, [0.5, 1.6], [25, 45], 3, 0.6, { len: 2.5, back: '#1d1f23', belly: '#3a3d44', stripe: '#f0c419', spots: '#f0c419', dorsal: 'spiny', head: 0.5 }, { where: ['tower'], deep: true, mod: { rock: 1.5 }, shiny: 'gold', note: 'Black and yellow, and it never strays far from its own crack in the reef.' }),
+  fish('yelloweye', 'Yelloweye rockfish', 3, [2, 10], [40, 90], 2, 0.74, { len: 2.4, W: 0.55, back: '#e2622a', belly: '#f7b07a', fin: '#1d1f23', dorsal: 'spiny', head: 0.6, eye: 1.4 }, { where: ['tower'], deep: true, shiny: 'gold', release: true, note: 'Can live past a hundred. A threatened species, so it goes back down gently.' }),
+  fish('petrale', 'Petrale sole', 2, [0.8, 3.5], [30, 60], 3, 0.58, { ...FLAT, back: '#8a7a5a', belly: '#f2ece0' }, { where: ['acadia'], deep: true, mod: { sand: 1.5 }, shiny: 'opal', note: 'The sole the restaurants want. It sits out on the deep sand.' }),
+  fish('sixgill', 'Bluntnose sixgill shark', 4, [80, 400], [250, 480], 2, 0.96, { len: 6.5, W: 0.55, back: '#5a5a52', belly: '#9a9a90', tail: 'shark', dorsal: 'shark', fins: 'shark', eye: 1.3, prof: [0.4, 0.85, 1, 0.8, 0.45, 0.18] }, { where: ['acadia'], deep: true, mod: { night: 1.8 }, shiny: 'opal', release: true, note: 'A deep-water shark that comes up into English Bay at night. Older than the dinosaurs, as a family.' }),
+  fish('ogon', 'Ogon koi', 2, [2, 7], [45, 80], 3, 0.56, { ...KOI, back: '#e8b830', belly: '#f6dc7a' }, { water: 'fresh', where: ['nitobe'], deep: true, shiny: 'gold', release: true, note: 'One solid, metallic gold. It keeps to the far end of the pond.' }),
+  fish('kumonryu', 'Kumonryu koi', 3, [3, 9], [55, 90], 2, 0.7, { ...KOI, back: '#1d1f23', belly: '#fffaf2', patches: '#fffaf2' }, { water: 'fresh', where: ['nitobe'], deep: true, shiny: 'opal', release: true, note: 'The "nine-crested dragon". Its black and white pattern changes with the seasons.' }),
+  fish('crappie', 'Black crappie', 1, [0.2, 1.2], [15, 35], 4, 0.4, { len: 2.2, back: '#3a4a3a', belly: '#d9dcc8', spots: '#1d2a1d', dorsal: 'spiny' }, { water: 'fresh', where: ['garden'], deep: true, mod: { twilight: 1.5 }, shiny: 'opal', note: 'Speckled and schooling out in the open water of the pond.' }),
+  fish('bass', 'Largemouth bass', 2, [0.8, 4.5], [30, 60], 3, 0.6, { len: 3, W: 0.45, back: '#4a6a3a', belly: '#e9e6c8', stripe: '#2a3a22', dorsal: 'spiny', head: 0.7 }, { water: 'fresh', where: ['garden'], deep: true, mod: { summer: 1.5 }, shiny: 'gold', note: 'Invasive here, and it knows it. Hits a lure cast right out to the middle.' }),
+
   junk('ubccard', 'Lost UBCcard', [0.01, 0.01], 1.4, 'Somebody is locked out of their residence right now.', { t: 'card', color: '#002145' }),
   junk('textbook', 'Soggy MATH 100 textbook', [1.1, 1.6], 1.2, '$189 new. Considerably less now.', { t: 'book' }),
   junk('cookie', 'Blue Chip cookie', [0.08, 0.1], 1.1, 'Still good? Debatable.', { t: 'cookie' }),
@@ -92,7 +103,7 @@ export function biteDelay(tags) {
 
 export function pool(zone, tags) {
   const water = zone.fresh ? 'fresh' : 'sea';
-  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && (!it.where || it.where.includes(zone.id))).map((it) => {
+  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect'))).map((it) => {
     let w = it.w;
     for (const [tag, m] of Object.entries(it.mod)) if (tags.has(tag)) w *= m;
     return [it, w];
@@ -104,6 +115,7 @@ export function tierWeights(zone, tags) {
   if (tags.has('night')) { tw[3] *= 1.25; tw[4] *= 1.5; }
   if (tags.has('twilight')) { tw[2] *= 1.25; tw[3] *= 1.25; }
   if (tags.has('rain')) tw[1] *= 1.15;
+  if (tags.has('perfect')) { tw[2] *= 1.4; tw[3] *= 1.7; tw[4] *= 2; }
   return tw;
 }
 
@@ -116,7 +128,7 @@ const pick = (list, rand) => {
 export function roll(zone, tags, rand = Math.random) {
   const all = pool(zone, tags);
   let list;
-  if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1)) list = all.filter(([it]) => it.kind === 'junk');
+  if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
     const tw = tierWeights(zone, tags);
     const tier = pick(tw.map((w, t) => [t, all.some(([it, iw]) => it.kind !== 'junk' && it.tier === t && iw > 0) ? w : 0]), rand);
