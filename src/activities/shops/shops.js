@@ -63,6 +63,7 @@ export class Shops {
       const npc = this.cast.add({ name: s.name + ' · ' + s.role, x, z, heading, look: castLook(s.look[0], s.look[1], s.look[2]), lines: s.lines });
       return { ...s, x, z, npc };
     });
+    this.places = this.list.map((s) => ({ name: s.title + ' · ' + s.role, x: s.x, z: s.z, kind: 'shop', cat: 'bank' }));
     this.stalls = new THREE.Mesh(merge(parts), propMaterial());
     this.stalls.castShadow = this.stalls.receiveShadow = true;
     ctx.scene.add(this.stalls);
