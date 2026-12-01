@@ -310,7 +310,7 @@ const trials = UBC ? new TimeTrials({
   scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hop: HOP, hopBest: store.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
   fun: { get: () => settings.fun, force: (on) => { settings.fun = on; syncMenu(); }, restore: (on) => setOption('fun', on) },
-}) : { prompt: '', result: null, materials: [], checkpoints: () => null, panel: () => false, press: () => false, release() {}, update() {} };
+}) : { prompt: '', result: null, materials: [], checkpoints: () => null, hopPoints: () => [], panel: () => false, press: () => false, release() {}, update() {} };
 dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
 const drive = new Driving({
