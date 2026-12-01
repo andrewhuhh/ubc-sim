@@ -636,6 +636,7 @@ function step(dt) {
   }
 
   if (P.riding) {
+    P.sprinting = false;
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
     const grade = onTerrain ? (heightAt(P.pos.x + fx, P.pos.z + fz) - heightAt(P.pos.x - fx, P.pos.z - fz)) / 2 : 0;
     const max = (sprint ? 21 : 13) * 1.35 * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, 1.5) * feel.bike;
@@ -658,8 +659,9 @@ function step(dt) {
     if (len > 0) { wx /= len; wz /= len; }
     const grade = onTerrain && len > 0 ? (heightAt(P.pos.x + wx, P.pos.z + wz) - heightAt(P.pos.x - wx, P.pos.z - wz)) / 2 : 0;
     const slope = grade > 1.2 ? 0 : grade > 0 ? 1 / (1 + grade * 1.6) : 1 + Math.min(0.15, -grade * 0.4);
-    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (trav.crouched ? CROUCH_SPEED : sprint ? 14 : 5.5) * slope * feel.walk;
+    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
     let tx = wx * speed * push, tz = wz * speed * push;
+    P.sprinting = sprint && len > 0 && !P.swimming && !trav.crouched;
     const a = P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
     if (steep && !P.swimming && !trav.slide) {
       const hl = Math.hypot(slopeN.x, slopeN.z), dx = slopeN.x / hl, dz = slopeN.z / hl;

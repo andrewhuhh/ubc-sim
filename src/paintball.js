@@ -699,7 +699,7 @@ export class Paintball {
       this.lastYaw = cam.yaw;
       this.lastPitch = cam.pitch;
       const speed = Math.hypot(P.vel.x, P.vel.z);
-      const sprint = speed > 6.5 && P.grounded && !ads && !this.firing && !this.charging;
+      const sprint = P.sprinting && speed > 2 && P.grounded && !ads && !this.firing && !this.charging;
       this.cooldown -= dt;
       const ready = playing && this.cooldown <= 0 && this.reloading <= 0;
       if (w.mode === 'auto' && this.firing && ready) this.fire();

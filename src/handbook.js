@@ -200,7 +200,7 @@ export class Handbook {
     if (trav.mantle) this.move('Mantle');
     if (trav.rope) this.move('Web swing');
     if (trav.jumps === 0 && !P.grounded && P.air > 0.3) this.move('Double jump');
-    if (!P.riding && !D && P.grounded && hs > 6.5) this.move('Sprint');
+    if (!P.riding && !D && P.grounded && P.sprinting && hs > trav.gait.walk) this.move('Sprint');
 
     this.scanAt -= dt;
     if (this.scanAt <= 0) {
