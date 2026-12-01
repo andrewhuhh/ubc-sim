@@ -172,6 +172,20 @@ function dot(g, x, y, r, fill, ring = '#ffffff') {
   g.stroke();
 }
 
+function waypointDot(g, x, y, r) {
+  g.beginPath();
+  g.moveTo(x, y - r);
+  g.lineTo(x + r, y);
+  g.lineTo(x, y + r);
+  g.lineTo(x - r, y);
+  g.closePath();
+  g.fillStyle = '#35c4ff';
+  g.fill();
+  g.lineWidth = 2;
+  g.strokeStyle = '#002145';
+  g.stroke();
+}
+
 function seedStationDot(g, x, y, r) {
   dot(g, x, y, r, '#f2a900', '#002145');
   dot(g, x, y, Math.max(2, r * 0.36), '#3f8e4d', '#ffffff');
@@ -252,6 +266,10 @@ export class Minimap {
       const [x, y] = clampEdge(toScreen(m.bike.x, m.bike.z));
       dot(g, x, y, 4.5, '#0055b7');
     }
+    for (const w of m.waypoints || []) {
+      const [x, y] = clampEdge(toScreen(w.x, w.z));
+      waypointDot(g, x, y, 6);
+    }
     for (const p of m.players) {
       const s = toScreen(p.x, p.z), [x, y] = clampEdge(s);
       playerDot(g, x, y, p, x === s[0] && y === s[1]);
@@ -269,14 +287,14 @@ export class Minimap {
 }
 
 export class FullMap {
-  constructor(root, img, { physics, places, onTeleport, markers }) {
+  constructor(root, img, { physics, places, onPick, markers }) {
     this.root = root;
     this.cv = root.querySelector('canvas');
     this.g = this.cv.getContext('2d');
     this.img = img;
     this.physics = physics;
     this.places = places;
-    this.onTeleport = onTeleport;
+    this.onPick = onPick;
     this.markers = markers;
     this.tip = root.querySelector('#map-tip');
     this.view = { x: 0, z: 0, k: 1 };
@@ -338,7 +356,7 @@ export class FullMap {
       }
       if (e.type === 'pointerup' && drag && !drag.moved) {
         const [x, z] = this.toWorld(...local(e));
-        this.onTeleport(x, z, false);
+        this.onPick(x, z, 12 / this.view.k);
       }
       drag = null;
     };
@@ -481,6 +499,10 @@ export class FullMap {
     if (this.pin) {
       const [x, y] = this.toScreen(this.pin.x, this.pin.z);
       dot(g, x, y, 8, '#c8102e');
+    }
+    for (const w of m.waypoints || []) {
+      const [x, y] = this.toScreen(w.x, w.z);
+      waypointDot(g, x, y, 8);
     }
     const [px, py] = this.toScreen(m.player.x, m.player.z);
     arrow(g, px, py, Math.atan2(Math.sin(m.player.heading), -Math.cos(m.player.heading)), 11, '#002145');

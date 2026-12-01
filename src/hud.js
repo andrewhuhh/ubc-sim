@@ -16,8 +16,8 @@ const MAX_PINS = 2;
 const v = new THREE.Vector3();
 
 export class Hud {
-  constructor({ mp, player, avatar, settings, save, state, camera, locate, goTo, lock }) {
-    this.ctx = { camera, locate, goTo, lock };
+  constructor({ mp, player, avatar, settings, save, state, camera, locate, mark, lock }) {
+    this.ctx = { camera, locate, mark, lock };
     this.pinned = new Set();
     this.pinEls = new Map();
     this.pins = document.createElement('div');
@@ -104,7 +104,6 @@ export class Hud {
     this.relock = false;
     this.showList(false);
     if (kind === 'locate') this.ctx.locate(peer);
-    else if (kind === 'go') this.ctx.goTo(peer);
   }
 
   peerRows() {
@@ -117,7 +116,7 @@ export class Hud {
     const btn = (act, text, title, cls = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '" data-id="' + esc(r.id) + '" title="' + title + '">' + text + '</button>';
     const pinned = this.pinned.has(r.id);
     return btn('pin', pinned ? '&#9733;' : '&#9734;', pinned ? 'Unpin' : 'Pin to the edge of the screen', ' ghost pin' + (pinned ? ' on' : '')) +
-      (r.d == null ? '' : btn('locate', 'Locate', 'Show on the map') + btn('go', 'Go to', 'Teleport next to them'));
+      (r.d == null ? '' : btn('locate', 'Locate', 'Show on the map'));
   }
 
   setUi(on) {
@@ -203,7 +202,7 @@ export class Hud {
     const near = this.nearId && this.mp.net.peers.get(this.nearId);
     if (near?.state && playing && !document.body.matches('.menu-open, .map-open')) {
       this.nearId = null;
-      this.ctx.goTo(near);
+      this.ctx.mark(near);
     }
   }
 
