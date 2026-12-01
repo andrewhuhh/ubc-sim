@@ -5,6 +5,7 @@ import { Splash } from './splash.js';
 import { meter, setMeter } from './ui.js';
 import { STEP } from './physics.js';
 import { SOLID } from './colliders.js';
+import { bindings as K } from './bindings.js';
 
 const GRAVITY = 30;
 const JUMP = 15;
@@ -29,6 +30,11 @@ const FLING = 1.15;
 const FLING_FWD = 3;
 const FLING_UP = 5;
 const LEDGE_REACH = 2;
+export const STAND_H = 1.7;
+export const CROUCH_H = 1.05;
+export const CROUCH_SPEED = 2.5;
+const SLIDE_MIN = 40 / 3.6;
+const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5 };
 const DOOR_REACH = 2.6;
 const MANTLE = { base: 0.34, perMetre: 0.06 };
 const TURN = Math.PI * 2;
@@ -59,6 +65,10 @@ export class Traverse {
     this.wallN = { x: 0, z: 0 };
     this.wasClimbing = false;
     this.rmb = false;
+    this.crouched = false;
+    this.slide = null;
+    this.sinceSlide = 9;
+    this.scrapeClock = 0;
     this.trickQueued = false;
     this.flip = 0;
     this.goal = 0;
@@ -157,7 +167,7 @@ export class Traverse {
     const { ctx } = this;
     const ok = () => this.on && ctx.state() === 'play';
     addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyV' || e.repeat || isTyping(e) || ctx.state() !== 'play') return;
+      if (!K.is(e, 'trick') || e.repeat || isTyping(e) || ctx.state() !== 'play') return;
       this.trickQueued = true;
     });
     ctx.canvas.addEventListener('mousedown', (e) => {
@@ -169,7 +179,7 @@ export class Traverse {
   }
 
   slingHeld(playing) {
-    return playing && !this.P.riding && !this.P.swimming && (this.ctx.keys.has('KeyX') || this.rmb);
+    return playing && !this.P.riding && !this.P.swimming && (K.held(this.ctx.keys, 'swing') || this.rmb);
   }
 
   steer(dt, tx, tz, input) {
@@ -220,8 +230,11 @@ export class Traverse {
     if (!sling && this.rope) this.release(true);
     this.slingWas = sling;
 
+    if (jumpPressed && this.crouched && !this.slide && !this.canStand()) jumpPressed = false;
     if (jumpPressed && !P.swimming) {
       if (this.rope) this.release(true);
+      if (this.slide) this.endSlide();
+      this.crouched = false;
       if ((P.climbing || (this.wallAt < 0.15 && !P.grounded)) && !P.riding) {
         this.wallJump();
       } else if (P.grounded || P.air < 0.12) {
@@ -259,6 +272,78 @@ export class Traverse {
 
     if (this.rope) this.swing(dt);
     if (this.rope && Math.hypot(P.vel.x, P.vel.z) > 1) P.heading = Math.atan2(P.vel.x, P.vel.z);
+  }
+
+  canStand() {
+    _w.copy(this.P.pos);
+    this.ctx.physics.resolve(_w, 0.36, STAND_H);
+    return _w.distanceToSquared(this.P.pos) < 1e-8;
+  }
+
+  height() {
+    return this.crouched || this.slide ? CROUCH_H : STAND_H;
+  }
+
+  posture(dt, pressed, held) {
+    const P = this.P;
+    this.sinceSlide += dt;
+    const free = !P.riding && !P.driving && !P.seat && !P.swimming && !P.climbing && !this.mantle && !this.rope;
+    if (!free) {
+      if (this.slide) this.endSlide();
+      if (this.crouched && (P.riding || P.driving || P.seat || P.climbing || this.canStand())) this.crouched = false;
+    } else {
+      const hs = Math.hypot(P.vel.x, P.vel.z);
+      if (pressed && !this.slide && (P.grounded || P.air < 0.12) && hs > SLIDE_MIN && this.sinceSlide > SLIDE.rest) this.startSlide(hs);
+      if (this.slide && !P.grounded && P.air > 0.15) this.endSlide();
+      if (!this.slide) {
+        if (held) this.crouched = true;
+        else if (this.crouched && this.canStand()) this.crouched = false;
+      }
+    }
+    const k = 1 - Math.exp(-12 * dt);
+    P.crouch += ((this.crouched || this.slide ? 1 : 0) - P.crouch) * k;
+    P.slide += ((this.slide ? 1 : 0) - P.slide) * k;
+  }
+
+  startSlide(hs) {
+    const P = this.P, fresh = Math.min(1, (this.sinceSlide - SLIDE.rest) / SLIDE.recover);
+    const kick = Math.min(SLIDE.kick * fresh, Math.max(0, SLIDE.cap - hs)), ux = P.vel.x / hs, uz = P.vel.z / hs;
+    P.vel.x += ux * kick;
+    P.vel.z += uz * kick;
+    this.slide = { t: 0, build: SLIDE.build * fresh };
+    this.crouched = true;
+    this.sinceSlide = 0;
+    P.dipV += 1.6;
+    this.playSlide();
+  }
+
+  endSlide() {
+    this.slide = null;
+    this.sinceSlide = 0;
+  }
+
+  slideStep(dt, wx, wz, input, n) {
+    const P = this.P, S = this.slide;
+    S.t += dt;
+    let hs = Math.hypot(P.vel.x, P.vel.z);
+    let a = Math.atan2(P.vel.x, P.vel.z);
+    if (input) {
+      const d = Math.atan2(Math.sin(Math.atan2(wx, wz) - a), Math.cos(Math.atan2(wx, wz) - a));
+      a += Math.max(-SLIDE.turn * dt, Math.min(SLIDE.turn * dt, d));
+    }
+    const ux = Math.sin(a), uz = Math.cos(a);
+    let acc = S.t < SLIDE.window ? (hs < SLIDE.cap ? S.build : 0) : -SLIDE.friction - SLIDE.drag * hs * hs;
+    if (n) acc += SLIDE.slope * n.y * (n.x * ux + n.z * uz);
+    hs = Math.max(0, hs + acc * dt);
+    P.vel.x = ux * hs;
+    P.vel.z = uz * hs;
+    P.heading = a;
+    this.scrapeClock -= dt;
+    if (this.scrapeClock <= 0) {
+      this.scrapeClock = 0.05;
+      this.playScrape(Math.min(1, hs / 14));
+    }
+    if (hs < CROUCH_SPEED) this.endSlide();
   }
 
   hanging() {
@@ -743,6 +828,21 @@ export class Traverse {
     s.grain(t, { buffer: s.pink, f: 420, sweep: 2200, q: 0.9, gain: 0.2, attack: 0.02, decay: 0.2 }, out);
     this.tone(s, t, 330, 700, 0.05, 0.14, 'triangle', out);
     s.thump(t, 150, 0.06, 0.09, out);
+  }
+
+  playSlide() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    s.grain(t, { buffer: s.pink, f: 1800, sweep: 600, q: 0.8, gain: 0.16, attack: 0.01, decay: 0.24 }, out);
+    s.thump(t, 110, 0.07, 0.1, out);
+  }
+
+  playScrape(v) {
+    const s = this.audio();
+    if (!s || v < 0.05) return;
+    const soft = !['pave', 'indoor', 'rock'].includes(this.P.kind);
+    s.grain(s.ctx.currentTime, { f: (soft ? 650 : 1500) * (0.85 + Math.random() * 0.3), q: soft ? 0.8 : 1.6, gain: (soft ? 0.05 : 0.04) * v, attack: 0.01, decay: 0.07 }, s.out((Math.random() - 0.5) * 0.2));
   }
 
   playThwip() {

@@ -4,6 +4,7 @@ import { CLUB_WEAPONS } from './weapons.js';
 import { POST } from './colliders.js';
 import { ARCHERY as A } from './clubdata.js';
 import { frame, merge, post, beam, block, solid, canvasTex, signTexture, mapIcon, clamp, loadBest, saveBest } from './clubkit.js';
+import { bindings as K } from './bindings.js';
 
 const POOL = 24, FACE_Y = 1.3, BOSS = 1.3, V_FULL = CLUB_WEAPONS.bow.speedMax;
 const RING = ['#fbf7ee', '#fbf7ee', '#1b1d22', '#1b1d22', '#2a6fdb', '#2a6fdb', '#d8282f', '#d8282f', '#f6c400', '#f6c400'];
@@ -189,11 +190,11 @@ export class Archery {
     const { player: P } = this.ctx;
     if (P.riding || P.driving || P.swimming) return '';
     const r = this.round;
-    if (r?.phase === 'collect') return '<kbd>E</kbd> ' + (r.end + 1 < A.ends ? 'Collect your arrows for end ' + (r.end + 2) : 'Collect your arrows and total the round');
+    if (r?.phase === 'collect') return K.hint('interact') + ' ' + (r.end + 1 < A.ends ? 'Collect your arrows for end ' + (r.end + 2) : 'Collect your arrows and total the round');
     if (r) return '';
-    if (!this.loaned) return this.nearShed || this.atLine ? '<kbd>E</kbd> Borrow a bow from the archery club' : '';
-    if (this.atLine) return '<kbd>E</kbd> Shoot a round · 3 ends of 6' + (this.best.total ? ' · best ' + this.best.total : '');
-    if (this.nearShed) return '<kbd>E</kbd> Return the bow';
+    if (!this.loaned) return this.nearShed || this.atLine ? K.hint('interact') + ' Borrow a bow from the archery club' : '';
+    if (this.atLine) return K.hint('interact') + ' Shoot a round · 3 ends of 6' + (this.best.total ? ' · best ' + this.best.total : '');
+    if (this.nearShed) return K.hint('interact') + ' Return the bow';
     return '';
   }
 
@@ -264,7 +265,7 @@ export class Archery {
       + '<div class="cc-total"><b>' + total + '</b><span>of ' + A.ends * A.arrows * 10 + ' · ' + tens + ' tens, ' + xs + ' X</span></div>'
       + '<table class="cc-score">' + rows + '</table>'
       + '<div class="cc-best' + (record ? ' new' : '') + '">' + (record ? (prev ? 'New best! Previous ' + prev : 'First round at the club!') : 'Best ' + prev) + '</div>'
-      + '<div class="cc-foot"><kbd>E</kbd> at the line shoots another round</div>', 20000);
+      + '<div class="cc-foot">' + K.hint('interact') + ' at the line shoots another round</div>', 20000);
     this.ctx.sound?.chime?.([523, 659, 784]);
     if (total > 0) this.ctx.net?.send('clubscore', { c: 'archery', s: total });
   }
@@ -337,7 +338,7 @@ export class Archery {
     }
     if (r.ends[r.end].length >= A.arrows) {
       r.phase = 'collect';
-      this.ctx.toast('End ' + (r.end + 1) + ': ' + sortEnd(r.ends[r.end]).map(label).join(' ') + ' = ' + endSum(r.ends[r.end]) + '. Walk up or press E to collect.', 4200);
+      this.ctx.toast('End ' + (r.end + 1) + ': ' + sortEnd(r.ends[r.end]).map(label).join(' ') + ' = ' + endSum(r.ends[r.end]) + '. Walk up or press ' + K.text('interact') + ' to collect.', 4200);
     }
   }
 

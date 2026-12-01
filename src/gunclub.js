@@ -3,6 +3,7 @@ import { paintMaterial } from './paint.js';
 import { CLUB_WEAPONS } from './weapons.js';
 import { GUNCLUB as G } from './clubdata.js';
 import { frame, merge, post, beam, block, prism, solid, canvasTex, signTexture, mapIcon, clamp, loadBest, saveBest } from './clubkit.js';
+import { bindings as K } from './bindings.js';
 
 const CARD = { w: 0.5, h: 0.8 }, PLATE = 0.2, HOLES = 48;
 const fmtS = (s) => s.toFixed(2) + ' s';
@@ -175,11 +176,11 @@ export class GunClub {
     const { player: P } = this.ctx;
     if (P.riding || P.driving || P.swimming) return '';
     const st = this.stage;
-    if (st?.phase === 'live') return st.t > 1 ? '<kbd>E</kbd> Stop the stage' : '';
+    if (st?.phase === 'live') return st.t > 1 ? K.hint('interact') + ' Stop the stage' : '';
     if (st?.phase === 'standby') return '';
-    if (!this.loaned) return this.atLine ? '<kbd>E</kbd> Sign out a club pistol' : '';
-    if (this.boxAt()?.i === 0) return '<kbd>E</kbd> Make ready · ' + G.stage + (this.best.total ? ' · best ' + fmtS(this.best.total) : '');
-    if (this.atLine) return '<kbd>E</kbd> Return the pistol';
+    if (!this.loaned) return this.atLine ? K.hint('interact') + ' Sign out a club pistol' : '';
+    if (this.boxAt()?.i === 0) return K.hint('interact') + ' Make ready · ' + G.stage + (this.best.total ? ' · best ' + fmtS(this.best.total) : '');
+    if (this.atLine) return K.hint('interact') + ' Return the pistol';
     return '';
   }
 
@@ -198,7 +199,7 @@ export class GunClub {
     if (fishing?.equipped) fishing.toggle(false);
     this.loaned = true;
     paintball.lend({ weapons: [CLUB_WEAPONS.club], fire: (s) => this.fire(s), leave: () => this.giveBack('Pistol returned and cleared') });
-    toast('Club pistol, ' + CLUB_WEAPONS.club.mag + '-round magazines. Step into the red box and press E to make ready. R reloads.', 4800);
+    toast('Club pistol, ' + CLUB_WEAPONS.club.mag + '-round magazines. Step into the red box and press ' + K.text('interact') + ' to make ready. ' + K.text('reload') + ' reloads.', 4800);
   }
 
   giveBack(text) {
@@ -316,7 +317,7 @@ export class GunClub {
       + '<ul class="ui-list">' + row('Raw time', fmtS(raw)) + row('Targets down', required.length - misses + ' of ' + required.length) + row('Misses', misses ? misses + ' × ' + G.penalty.miss + ' s' : 'none')
       + row('No-shoots', ns ? ns + ' × ' + G.penalty.noshoot + ' s' : 'none') + row('Foot faults', st.faults ? st.faults + ' × ' + G.penalty.fault + ' s' : 'none') + row('Shots fired', st.shots) + '</ul>'
       + '<div class="cc-best' + (record ? ' new' : '') + '">' + (record ? (prev != null ? 'New best! Previous ' + fmtS(prev) : 'First run of the stage!') : 'Best ' + fmtS(prev)) + '</div>'
-      + '<div class="cc-foot"><kbd>E</kbd> in the red box runs it again</div>', 20000);
+      + '<div class="cc-foot">' + K.hint('interact') + ' in the red box runs it again</div>', 20000);
     this.ctx.net?.send('clubscore', { c: 'gun', s: Math.round(total * 1000) });
   }
 
@@ -402,7 +403,7 @@ export class GunClub {
     const box = this.boxAt();
     return '<div class="ch-head"><span>' + G.stage + '</span><b class="ch-time">' + time.toFixed(2) + '</b></div>'
       + '<div class="ch-sub">' + (st?.phase === 'live' ? (box ? ['Red', 'Gold', 'Blue'][box.i] + ' box' : 'Moving') + ' · targets ' + down + ' / ' + required.length : st?.phase === 'standby' ? 'Standby…' : 'Red box, then E to make ready') + '</div>'
-      + '<div class="ch-stats"><span>Mag <b>' + s.mag + '</b> / ' + s.reserve + '</span><span>' + (pb.reloading > 0 ? 'Reloading…' : '<kbd>R</kbd> reload') + '</span></div>';
+      + '<div class="ch-stats"><span>Mag <b>' + s.mag + '</b> / ' + s.reserve + '</span><span>' + (pb.reloading > 0 ? 'Reloading…' : K.hint('reload') + ' reload') + '</span></div>';
   }
 
   update(dt) {

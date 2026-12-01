@@ -1,3 +1,5 @@
+import { bindings as K } from './bindings.js';
+
 const $ = (id) => document.getElementById(id);
 const R = 56;
 const DEAD = 0.12;
@@ -17,6 +19,7 @@ const ICONS = {
   chat: svg('<path d="M4 5h16v11H9l-5 4z"/>'),
   sling: svg('<path d="M5 20L17 8"/><circle cx="18.5" cy="6.5" r="2.2"/><path d="M15 4.5c-2 .4-3.5 2-3.8 4M20.5 9c-.4 2-2 3.5-4 3.8"/>'),
   trick: svg('<path d="M5.2 15.5A7.5 7.5 0 1 0 6 7.2"/><path d="M5 3.5v4h4"/>'),
+  crouch: svg('<path d="M12 4v10M7 9l5 5 5-5M5 20h14"/>'),
 };
 
 export class TouchControls {
@@ -47,6 +50,7 @@ export class TouchControls {
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
       btn('trick', 'Flip or roll', 't-trick t-mv'),
+      btn('crouch', 'Crouch, or slide while sprinting (hold)', 't-crouch t-mv'),
       btn('fire', 'Fire', 't-big t-fire t-pb'),
       btn('aim', 'Aim', 't-aim t-pb'),
       btn('reload', 'Reload', 't-reload t-pb'),
@@ -86,7 +90,7 @@ export class TouchControls {
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
       row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
       row('Map', 'Tap the minimap'), row('Paintball', 'Hold fire and drag to aim'),
-      row('Flip or roll', 'Spin button'), row('Fun mode', 'Hold the web button to swing'),
+      row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
       '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
     ].join('');
     pane.prepend(guide);
@@ -140,11 +144,11 @@ export class TouchControls {
     zone.addEventListener('pointercancel', end);
     zone.addEventListener('lostpointercapture', end);
 
-    const hold = { jump: 'Space', sling: 'KeyX' };
-    const tap = { view: 'KeyF', bike: 'KeyB', reload: 'KeyR', trick: 'KeyV' };
+    const hold = { jump: 'jump', sling: 'swing', crouch: 'crouch' };
+    const tap = { view: 'view', bike: 'bike', reload: 'reload', trick: 'trick' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
-        b.addEventListener('click', () => { if (this.playing()) this.key('KeyT', 'keydown'); });
+        b.addEventListener('click', () => { if (this.playing()) this.key(K.code('chat'), 'keydown'); });
         continue;
       }
       b.addEventListener('pointerdown', (e) => {
@@ -153,8 +157,8 @@ export class TouchControls {
         if (!this.playing()) return;
         b.classList.add('down');
         b.setPointerCapture?.(e.pointerId);
-        if (hold[act]) this.key(hold[act], 'keydown');
-        else if (tap[act]) this.key(tap[act]);
+        if (hold[act]) this.key(K.code(hold[act]), 'keydown');
+        else if (tap[act]) this.key(K.code(tap[act]));
         else if (act === 'paintball') this.togglePaintball();
         else if (act === 'fire') this.fire(e);
         else if (act === 'aim') this.aim();
@@ -163,7 +167,7 @@ export class TouchControls {
       const up = (e) => {
         if (!b.classList.contains('down')) return;
         b.classList.remove('down');
-        if (hold[act]) this.key(hold[act], 'keyup');
+        if (hold[act]) this.key(K.code(hold[act]), 'keyup');
         if (act === 'fire') {
           this.looks.delete(e.pointerId);
           ctx.paintball.releaseFire();
@@ -240,7 +244,8 @@ export class TouchControls {
     if (this.stick) this.pointerEnd({ pointerId: this.stick.id });
     this.looks.clear();
     for (const b of Object.values(this.btns)) b.classList.remove('down');
-    this.key('Space', 'keyup');
+    this.key(K.code('jump'), 'keyup');
+    this.key(K.code('crouch'), 'keyup');
     if (this.held) this.key(this.held, 'keyup');
     this.held = null;
     this.ctx.paintball.releaseFire();
@@ -248,7 +253,7 @@ export class TouchControls {
 
   togglePaintball() {
     const pb = this.ctx.paintball;
-    this.key('KeyP');
+    this.key(K.code('paintball'));
     if (pb.active) this.ctx.toast('Paintball: hold fire and drag to aim, tap the scope to zoom, the arrows switch markers.', 4200);
   }
 
@@ -271,12 +276,17 @@ export class TouchControls {
     const out = [];
     const prompt = $('prompt');
     const add = (html, hold) => {
-      const m = /<kbd>(\w)<\/kbd>\s*(.*)$/s.exec(html || '');
-      if (m) out.push({ key: 'Key' + m[1].toUpperCase(), text: m[2].replace(/<[^>]*>/g, '').trim(), hold });
+      const jump = K.code('jump');
+      for (const m of (html || '').matchAll(/<kbd(?: data-k="(\w+)")?>([^<]+)<\/kbd>/g)) {
+        const key = m[1] || (/^\w$/.test(m[2]) ? 'Key' + m[2].toUpperCase() : null);
+        if (!key || key === jump) continue;
+        out.push({ key, text: html.slice(m.index + m[0].length).replace(/<[^>]*>/g, '').trim(), hold });
+        return;
+      }
     };
     if (!prompt.hidden) add(prompt.innerHTML);
     for (const tag of document.querySelectorAll('#npc-tags .npc-tag.prompt')) if (tag.style.display !== 'none') add(tag.innerHTML);
-    if (!$('run').hidden && /^Hold H/.test($('run-foot').textContent)) out.push({ key: 'KeyH', text: 'Hold to give up', hold: true });
+    if (!$('run').hidden && /^Hold /.test($('run-foot').textContent)) out.push({ key: K.code('race'), text: 'Hold to give up', hold: true });
     return out;
   }
 

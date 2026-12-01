@@ -2,6 +2,7 @@ import { Archery } from './archery.js';
 import { GunClub } from './gunclub.js';
 import { ARCHERY, GUNCLUB } from './clubdata.js';
 import { ClubUI, ClubSound, isTyping } from './clubkit.js';
+import { bindings as K } from './bindings.js';
 
 export class Clubs {
   constructor(ctx) {
@@ -14,7 +15,7 @@ export class Clubs {
     this.materials = this.list.flatMap((c) => c.materials);
     this.heard = new Map();
     addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyE' || e.repeat || isTyping(e) || ctx.state() !== 'play' || ctx.yields?.()) return;
+      if (!K.is(e, 'interact') || e.repeat || isTyping(e) || ctx.state() !== 'play' || ctx.yields?.()) return;
       if (this.list.some((c) => c.press())) e.stopImmediatePropagation();
     });
     ctx.net?.on('clubscore', (d, id, peer) => this.remote(d, id, peer));

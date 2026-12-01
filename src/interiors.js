@@ -9,6 +9,7 @@ import { toRing } from './buildkit.js';
 import { facadeWindows } from './facade.js';
 import { SPECS } from './interior-data.js';
 import { propGeometry } from './interior-props.js';
+import { bindings as K } from './bindings.js';
 
 const OPEN_R = 26;
 const PREP_R = 40;
@@ -1000,7 +1001,7 @@ export class Interiors {
       if (e) {
         const next = (st.plan.floorAt(pos.y - st.y) + 1) % st.plan.levels;
         this.action = { kind: 'lift', st, next };
-        this.prompt = '<kbd>E</kbd> Elevator to ' + st.plan.levelName(next).toLowerCase();
+        this.prompt = K.hint('interact') + ' Elevator to ' + st.plan.levelName(next).toLowerCase();
         return;
       }
     }
@@ -1015,7 +1016,7 @@ export class Interiors {
     if (!best) return;
     const outside = (pos.x - best.d.x) * best.d.nx + (pos.z - best.d.z) * best.d.nz > 0;
     this.action = { kind: outside ? 'enter' : 'leave', ...best };
-    this.prompt = '<kbd>E</kbd> ' + (outside ? 'Enter ' : 'Leave ') + esc(best.st.it.name);
+    this.prompt = K.hint('interact') + ' ' + (outside ? 'Enter ' : 'Leave ') + esc(best.st.it.name);
   }
 
   act(P, cam, toast) {

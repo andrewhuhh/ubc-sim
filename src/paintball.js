@@ -6,6 +6,7 @@ import { Viewmodel, HeldMarker } from './viewmodel.js';
 import { AmmoPacks } from './ammo.js';
 import { WEAPONS, DEFAULT_WEAPON, weaponById } from './weapons.js';
 import { GunSfx } from './gunsfx.js';
+import { bindings as K } from './bindings.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
 const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
@@ -122,12 +123,12 @@ export class Paintball {
       '<div id="pb-charge"></div>',
       '<div id="pb-hit"><i></i><i></i><i></i><i></i></div>',
       '<div id="pb-panel">',
-      '<div class="pb-weapons" id="pb-weapons">' + WEAPONS.map((w, i) => '<span><kbd>' + (i + 1) + '</kbd>' + w.name + '</span>').join('') + '</div>',
+      '<div class="pb-weapons" id="pb-weapons">' + WEAPONS.map((w, i) => '<span><kbd data-act="weapon' + (i + 1) + '">' + (i + 1) + '</kbd>' + w.name + '</span>').join('') + '</div>',
       '<div class="pb-ammo"><b id="pb-mag"></b><span id="pb-reserve"></span></div>',
       '<div class="pb-bar"><div id="pb-reload"></div></div>',
       '<div class="pb-stats"><span>Hits <b id="pb-hits">0</b></span><span>Score <b id="pb-score">0</b></span></div>',
       '<div class="pb-health"><div id="pb-health"></div></div>',
-      '<div class="pb-keys"><kbd>R</kbd> reload <kbd>Z</kbd> aim <kbd>P</kbd> leave</div>',
+      '<div class="pb-keys"><kbd data-act="reload">R</kbd> reload <kbd data-act="aim">Z</kbd> aim <kbd data-act="paintball">P</kbd> leave</div>',
       '</div>',
     ].join('');
     hud.append(screen, root);
@@ -175,17 +176,17 @@ export class Paintball {
     const canvas = this.ctx.canvas;
     addEventListener('keydown', (e) => {
       if (isTyping(e) || this.ctx.state() !== 'play') return;
-      if (e.code === 'KeyZ') {
+      if (K.is(e, 'aim')) {
         if (!e.repeat && this.active) this.pressAds('key');
         return;
       }
       if (e.repeat) return;
-      const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
-      if (digit && Number(digit[1]) <= this.list.length) this.equip(Number(digit[1]) - 1);
-      else if (e.code === 'KeyP') this.toggle();
-      else if (e.code === 'KeyR' && this.active) this.reload();
+      const slot = this.list.findIndex((_, i) => K.is(e, 'weapon' + (i + 1)));
+      if (slot >= 0) this.equip(slot);
+      else if (K.is(e, 'paintball')) this.toggle();
+      else if (K.is(e, 'reload') && this.active) this.reload();
     });
-    addEventListener('keyup', (e) => { if (e.code === 'KeyZ') this.releaseAds('key'); });
+    addEventListener('keyup', (e) => { if (K.is(e, 'aim')) this.releaseAds('key'); });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || this.ctx.state() !== 'play') return;
       if (e.button === 0) this.pressFire();
@@ -256,8 +257,8 @@ export class Paintball {
       this.lastYaw = this.ctx.cam.yaw;
       this.lastPitch = this.ctx.cam.pitch;
       if (this.loan) return;
-      const aim = this.toggleAim ? 'right-click or Z toggles aim' : 'hold right-click or Z to aim';
-      this.ctx.toast('Paintball: ' + this.weapon.name + '. Click to fire, ' + aim + ', 1-' + WEAPONS.length + ' or wheel to switch, R to reload, P to leave.', 4600);
+      const aim = this.toggleAim ? 'right-click or ' + K.text('aim') + ' toggles aim' : 'hold right-click or ' + K.text('aim') + ' to aim';
+      this.ctx.toast('Paintball: ' + this.weapon.name + '. Click to fire, ' + aim + ', ' + K.text('weapon1') + '-' + K.text('weapon' + WEAPONS.length) + ' or wheel to switch, ' + K.text('reload') + ' to reload, ' + K.text('paintball') + ' to leave.', 4600);
     } else {
       this.viewmodel.root.visible = false;
       this.ctx.cam.pitch = Math.max(-0.45, this.ctx.cam.pitch);

@@ -6,6 +6,7 @@ import { NpcHud } from './npcui.js';
 import { heightAt } from './terrain.js';
 import { QUALITY } from './quality.js';
 import { makeFight, isCombat } from './npcfight.js';
+import { bindings as K } from './bindings.js';
 
 const POPULATION = 340;
 const RADIUS = 170;
@@ -501,7 +502,7 @@ export function addCrowd(data, group, paint, ground) {
         const named = memory[c.id]?.met && d < 14;
         if (rt.bubble && t < rt.bubbleUntil && d < 30) items.push({ x: rt.x, y: y + (bar ? 0.44 : 0.32), z: rt.z, html: escape(rt.bubble), kind: 'say' });
         if (bar) items.push({ x: rt.x, y, z: rt.z, html: (named ? '<span class="npc-name">' + escape(c.first) + '</span>' : '') + '<div class="ui-meter thin' + (bar.pct < 0.3 ? ' bad' : bar.pct > 0.6 ? ' good' : '') + '"><i style="width:' + Math.round(bar.pct * 100) + '%"></i></div>', kind: 'hp', opacity: bar.opacity });
-        if (c === candidate) items.push({ x: rt.x, y: y + (bar ? 0.22 : 0), z: rt.z, html: '<kbd>G</kbd>' + (memory[c.id]?.met ? escape(c.first) : 'Say hi'), kind: 'prompt' });
+        if (c === candidate) items.push({ x: rt.x, y: y + (bar ? 0.22 : 0), z: rt.z, html: K.hint('wave') + (memory[c.id]?.met ? escape(c.first) : 'Say hi'), kind: 'prompt' });
         else if (named && !bar) items.push({ x: rt.x, y, z: rt.z, html: escape(c.first), kind: 'name', opacity: Math.max(0.3, 1 - d / 14) });
       }
       hud.render(items, camera, show);

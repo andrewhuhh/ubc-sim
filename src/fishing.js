@@ -3,8 +3,8 @@ import { heightAt, WATER_LEVEL } from './terrain.js';
 import { paintMaterial } from './paint.js';
 import { pointInRing } from './physics.js';
 import { TIERS, BY_ID, conditions, biteDelay, roll, fmtKg, drawIcon } from './fishloot.js';
+import { bindings as K } from './bindings.js';
 
-const KEY = 'KeyC';
 const ROD_LEN = 2.4;
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
 const FP_GRIP = new THREE.Vector3(0.24, -0.3, -0.42);
@@ -272,7 +272,7 @@ export class Fishing {
     this.el = {
       power: el('div', 'fish-power', '<span>Cast</span><div><i></i></div>'),
       bite: el('div', 'fish-bite', '<b>!</b>'),
-      reel: el('div', 'fish-reel', '<b class="fr-hint"></b><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div></div><div class="fr-keys">Hold <kbd>LMB</kbd> or <kbd>Space</kbd></div>'),
+      reel: el('div', 'fish-reel', '<b class="fr-hint"></b><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div></div><div class="fr-keys">Hold <kbd>LMB</kbd> or <kbd data-act="jump">Space</kbd></div>'),
       card: el('div', 'fish-card', '<canvas></canvas><div class="fc-text"><span class="fc-tier"></span><b class="fc-name"></b><span class="fc-size"></span><span class="fc-note"></span><span class="fc-best"></span></div>'),
     };
     const r = this.el.reel;
@@ -283,7 +283,7 @@ export class Fishing {
     const playing = () => this.ctx.state() === 'play';
     addEventListener('keydown', (e) => {
       if (isTyping(e) || !playing()) return;
-      if (e.code === KEY) {
+      if (K.is(e, 'rod') && (this.equipped || !this.ctx.paintball?.active)) {
         e.stopImmediatePropagation();
         if (!e.repeat) this.toggle();
         return;
@@ -295,14 +295,14 @@ export class Fishing {
         e.stopImmediatePropagation();
         this.escAt = performance.now();
         this.toggle(false);
-      } else if (e.code === 'Space') {
+      } else if (K.is(e, 'jump')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (!e.repeat) this.pressed = true;
         this.spaceHeld = true;
       }
     });
-    addEventListener('keyup', (e) => { if (e.code === 'Space') this.spaceHeld = false; });
+    addEventListener('keyup', (e) => { if (K.is(e, 'jump')) this.spaceHeld = false; });
     this.ctx.canvas.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || !this.equipped || !playing()) return;
       this.pressed = true;
@@ -321,12 +321,12 @@ export class Fishing {
   }
 
   get prompt() {
-    if (!this.equipped) return this.zone ? '<kbd>C</kbd> Fish at ' + this.zone.name : '';
+    if (!this.equipped) return this.zone ? K.hint('rod') + ' Fish at ' + this.zone.name : '';
     switch (this.state) {
-      case 'idle': return 'Hold <kbd>LMB</kbd> or <kbd>Space</kbd> to cast · <kbd>C</kbd> Put the rod away';
+      case 'idle': return 'Hold <kbd>LMB</kbd> or ' + K.hint('jump') + ' to cast · ' + K.hint('rod') + ' Put the rod away';
       case 'charge': return 'Release to cast';
       case 'wait': return 'Waiting for a bite… · <kbd>LMB</kbd> Reel in';
-      case 'bite': return '<kbd>LMB</kbd> or <kbd>Space</kbd> Hook it!';
+      case 'bite': return '<kbd>LMB</kbd> or ' + K.hint('jump') + ' Hook it!';
       case 'reel': return 'Hold to lift the bar and keep the fish inside it';
       default: return '';
     }
@@ -369,7 +369,7 @@ export class Fishing {
       this.sleeveMat.color.set(L.topColor);
       this.tilt = 0.9;
       this.bob.copy(this.ctx.player.pos);
-      toast('Fishing at ' + zone.name + '. Hold click or Space to cast, C to put the rod away.', 3600);
+      toast('Fishing at ' + zone.name + '. Hold click or ' + K.text('jump') + ' to cast, ' + K.text('rod') + ' to put the rod away.', 3600);
       this.sendRod();
       return;
     }

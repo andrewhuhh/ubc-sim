@@ -3,6 +3,7 @@ import { heightAt } from './terrain.js';
 import { GROUND } from './world.js';
 import { paintMaterial } from './paint.js';
 import { TRIALS, TRIAL, VEHICLES, MODES, presets } from './trialroutes.js';
+import { bindings as K } from './bindings.js';
 
 const $ = (id) => document.getElementById(id);
 const ground = (x, z) => heightAt(x, z) + GROUND;
@@ -174,7 +175,7 @@ export class TimeTrials {
     }
     const head = 'The ' + r.name + ' is ' + VEHICLES[need].rule.toLowerCase() + ' · ';
     if (need === 'foot') return head + (have === 'bike' ? 'get off the bike' : 'leave ' + THE[have]) + ' to start';
-    if (need === 'bike') return head + (have === 'foot' ? '' : 'leave ' + THE[have] + ' and ') + 'press B to call your bike';
+    if (need === 'bike') return head + (have === 'foot' ? '' : 'leave ' + THE[have] + ' and ') + 'press ' + K.text('bike') + ' to call your bike';
     return head + (have === 'foot' ? 'get in a ' + need : 'swap ' + THE[have] + ' for a ' + need) + ' and drive up to the start gate';
   }
 
@@ -182,9 +183,9 @@ export class TimeTrials {
     const r = this.near;
     if (this.run || !r || this.ctx.hopActive()) return '';
     const best = this.best[r.id]?.t, need = r.def.vehicle || 'bike', have = this.mount;
-    if (!this.refusal(r)) return '<kbd>H</kbd> Start the ' + r.name + ' · ' + presets(r.def) + (best ? ' · best ' + fmtTime(best) : '');
-    if (need === 'bike' && have === 'foot') return '<kbd>B</kbd> Call your bike to ride the ' + r.name;
-    if (need === 'foot' && have === 'bike') return '<kbd>E</kbd> Get off the bike to run the ' + r.name + ' (foot race)';
+    if (!this.refusal(r)) return K.hint('race') + ' Start the ' + r.name + ' · ' + presets(r.def) + (best ? ' · best ' + fmtTime(best) : '');
+    if (need === 'bike' && have === 'foot') return K.hint('bike') + ' Call your bike to ride the ' + r.name;
+    if (need === 'foot' && have === 'bike') return K.hint('interact') + ' Get off the bike to run the ' + r.name + ' (foot race)';
     return this.refusal(r);
   }
 
@@ -401,7 +402,7 @@ export class TimeTrials {
       rows = '<li>' + route.seq.length + ' gates · ' + route.def.km + ' km</li>';
     }
     if ($('run-list').innerHTML !== rows) $('run-list').innerHTML = rows;
-    $('run-foot').textContent = run ? 'Hold H to give up' : res.record ? (res.prev != null ? 'New best! Previous ' + fmtTime(res.prev) : 'First finish on this route!') : 'Best ' + fmtTime(best?.t ?? res.prev);
+    $('run-foot').textContent = run ? 'Hold ' + K.text('race') + ' to give up' : res.record ? (res.prev != null ? 'New best! Previous ' + fmtTime(res.prev) : 'First finish on this route!') : 'Best ' + fmtTime(best?.t ?? res.prev);
     $('giveup-bar').style.width = run && this.holdStart != null ? Math.min(100, ((performance.now() - this.holdStart) / 1000 / TRIAL.giveUp) * 100) + '%' : '0%';
   }
 

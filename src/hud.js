@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bindings as K } from './bindings.js';
 
 const $ = (id) => document.getElementById(id);
 const LABEL_KINDS = [
@@ -58,16 +59,16 @@ export class Hud {
     menu.addEventListener('change', (e) => { if (e.target.tagName === 'SELECT' || !isTyping(e)) e.target.blur(); });
     menu.addEventListener('click', (e) => e.target.closest('button')?.blur());
     addEventListener('keydown', (e) => {
-      if (e.code === 'F1') {
+      if (K.is(e, 'hideUi')) {
         e.preventDefault();
         if (!e.repeat && !isTyping(e) && this.state() !== 'intro') this.setUi(!this.uiOn);
         return;
       }
-      if (e.code !== 'Tab' || isTyping(e) || this.state() !== 'play') return;
+      if (!K.is(e, 'players') || isTyping(e) || this.state() !== 'play') return;
       e.preventDefault();
       if (!e.repeat) this.showList(true);
     });
-    addEventListener('keyup', (e) => { if (e.code === 'Tab') this.showList(false); });
+    addEventListener('keyup', (e) => { if (K.is(e, 'players')) this.showList(false); });
     addEventListener('blur', () => this.showList(false));
     const act = (e) => {
       const b = e.target.closest('button[data-act]');

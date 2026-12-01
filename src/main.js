@@ -27,11 +27,13 @@ import { TimeTrials } from './timetrials.js';
 import { TRIAL_PLACES } from './trialroutes.js';
 import { TOUCH, QUALITY, pixelRatio } from './quality.js';
 import { TouchControls } from './touch.js';
-import { Traverse } from './traverse.js';
+import { Traverse, CROUCH_SPEED } from './traverse.js';
 import { SHOP_LABELS } from './storefronts.js';
 import { setProgress, fetchJSON, takeResume, guardContext } from './loading.js';
 import { Seats } from './furniture.js';
 import { Driving } from './driving.js';
+import { bindings as K, norm, refresh as refreshKeys } from './bindings.js';
+import { ControlsPanel } from './controls.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -196,6 +198,8 @@ const P = {
   vel: new THREE.Vector3(),
   heading: spawnAt.heading,
   grounded: true,
+  crouch: 0,
+  slide: 0,
   riding: false,
   climbing: false,
   swimming: false,
@@ -258,6 +262,7 @@ let menuOpen = false, mapOpen = false;
 let stateAt = 0;
 const keys = new Set();
 let jumpPressed = false;
+let crouchPressed = false;
 let weather = { label: 'Checking the sky…', kind: 'cloudy', temp: null };
 let toastTimer = 0;
 const run = { active: false, start: 0, done: new Set(), holdStart: null, best: store.get('hopBest', null), finishedAt: 0 };
@@ -389,51 +394,56 @@ addEventListener('keydown', (e) => {
     if (performance.now() - stateAt > 400) setMenu(false);
     return;
   }
-  if (mapOpen && (e.code === 'KeyM' || e.code === 'Escape')) {
-    if (!e.repeat && (e.code === 'KeyM' || performance.now() - stateAt > 400)) setState('play');
+  if (mapOpen && (K.is(e, 'map') || e.code === 'Escape')) {
+    if (!e.repeat && (K.is(e, 'map') || performance.now() - stateAt > 400)) setState('play');
     return;
   }
-  if (['KeyT', 'Enter', 'NumpadEnter'].includes(e.code) && !e.repeat && mp.openChat()) {
+  if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
     e.preventDefault();
     keys.clear();
     return;
   }
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-  keys.add(e.code);
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft', 'AltRight'].includes(e.code) || e.altKey) e.preventDefault();
+  keys.add(norm(e.code));
   if (e.repeat) return;
-  switch (e.code) {
-    case 'Space': jumpPressed = true; break;
-    case 'KeyE':
-      if (P.driving || vehicleFirst()) drive.press();
-      else if (P.riding || bikeDist() < 2.8 || !interiors.act(P, cam, toast)) toggleBike();
-      break;
-    case 'KeyB': callBike(); break;
-    case 'KeyF':
-      if (rig.indoors) { toast('First person while indoors', 1200); break; }
+  if (e.code === 'Escape') return setMenu(true);
+  if (K.is(e, 'jump')) jumpPressed = true;
+  if (K.is(e, 'crouch')) crouchPressed = true;
+  if (K.is(e, 'interact')) {
+    if (P.driving || vehicleFirst()) drive.press();
+    else if (P.riding || bikeDist() < 2.8 || !interiors.act(P, cam, toast)) toggleBike();
+  }
+  if (K.is(e, 'bike')) callBike();
+  if (K.is(e, 'view')) {
+    if (rig.indoors) toast('First person while indoors', 1200);
+    else {
       cam.view = (cam.view + 1) % VIEWS.length;
       toast('View: ' + VIEWS[cam.view].name, 1200);
-      break;
-    case 'KeyQ': cam.shoulder *= -1; break;
-    case 'KeyM': openMap(); break;
-    case 'KeyY':
-      minimap.northUp = !minimap.northUp;
-      store.set('northUp', minimap.northUp);
-      toast(minimap.northUp ? 'Minimap: north up' : 'Minimap: heading up', 1200);
-      break;
-    case 'Backquote': setOption('fps', !settings.fps); break;
-    case 'KeyH':
-      if (trials.press()) break;
-      if (P.driving) drive.horn(true);
-      else pressHop();
-      break;
-    case 'KeyG': world.crowd.greet(); avatar.wave(); net.send('emote', 'wave'); break;
-    case 'Escape': setMenu(true); break;
+    }
   }
+  if (K.is(e, 'shoulder')) cam.shoulder *= -1;
+  if (K.is(e, 'map')) openMap();
+  if (K.is(e, 'north')) {
+    minimap.northUp = !minimap.northUp;
+    store.set('northUp', minimap.northUp);
+    toast(minimap.northUp ? 'Minimap: north up' : 'Minimap: heading up', 1200);
+  }
+  if (K.is(e, 'fps')) setOption('fps', !settings.fps);
+  if (K.is(e, 'unstuck')) trav.unstuck();
+  if (K.is(e, 'wave')) {
+    world.crowd.greet();
+    avatar.wave();
+    net.send('emote', 'wave');
+  }
+  if (K.is(e, 'race') && trials.press()) return;
+  if (P.driving && K.is(e, 'horn')) drive.horn(true);
+  else if (!P.driving && K.is(e, 'race')) pressHop();
 });
 addEventListener('keyup', (e) => {
-  keys.delete(e.code);
-  if (e.code === 'KeyH') {
-    drive.horn(false);
+  keys.delete(norm(e.code));
+  if (e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault();
+  if (K.is(e, 'horn')) drive.horn(false);
+  if (K.is(e, 'race')) {
     run.holdStart = null;
     trials.release();
   }
@@ -457,7 +467,7 @@ function toggleBike() {
   }
   if (P.swimming) return toast('Not while swimming');
   if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) > 2.8 || Math.abs(bike.pos.y - P.pos.y) > 1.5) {
-    return toast('Your bike is too far away. Press B to call it.');
+    return toast('Your bike is too far away. Press ' + K.text('bike') + ' to call it.');
   }
   P.riding = true;
   P.pos.copy(bike.pos);
@@ -475,7 +485,7 @@ function callBike() {
   physics.resolve(bike.pos, 0.6, 1.2);
   bike.pos.y = physics.groundAt(bike.pos.x, bike.pos.z, P.pos.y + 0.5, heightAt(bike.pos.x, bike.pos.z) + GROUND);
   bike.heading = P.heading;
-  toast('Your bike is here. Press E to ride.');
+  toast('Your bike is here. Press ' + K.text('interact') + ' to ride.');
 }
 
 function teleport(x, z, outside) {
@@ -557,7 +567,7 @@ function updateHop() {
   }
   $('run-time').textContent = fmtTime(run.active ? performance.now() - run.start : run.final || 0);
   $('run-list').innerHTML = HOP.map((c, i) => '<li class="' + (run.done.has(i) ? 'done' : '') + '">' + c.label + '</li>').join('');
-  $('run-foot').textContent = run.active ? 'Hold H to give up' : run.best != null ? 'Best ' + fmtTime(run.best) : '';
+  $('run-foot').textContent = run.active ? 'Hold ' + K.text('race') + ' to give up' : run.best != null ? 'Best ' + fmtTime(run.best) : '';
 }
 
 const lerpAngle = (a, b, t) => {
@@ -570,14 +580,17 @@ function step(dt) {
   const playing = state === 'play' && !fishing.busy;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
-  const fwdIn = playing ? THREE.MathUtils.clamp((k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + stick.y, -1, 1) : 0;
-  const sideIn = playing ? THREE.MathUtils.clamp((k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0) + stick.x, -1, 1) : 0;
-  const sprint = playing && (k.has('ShiftLeft') || k.has('ShiftRight') || stick.sprint);
-  const jumpHeld = playing && k.has('Space');
+  const fwdIn = playing ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
+  const sideIn = playing ? THREE.MathUtils.clamp((K.held(k, 'right') ? 1 : 0) - (K.held(k, 'left') ? 1 : 0) + stick.x, -1, 1) : 0;
+  const sprint = playing && (K.held(k, 'sprint') || stick.sprint);
+  const jumpHeld = playing && K.held(k, 'jump');
+  const crouchHeld = playing && K.held(k, 'crouch');
   const prevX = P.pos.x, prevZ = P.pos.z, prevY = P.pos.y;
   const onTerrain = P.grounded && P.onTerrain && !interiors.inside;
   const feel = SURFACES[P.kind] || SURFACES.pave;
   const steep = onTerrain && slopeAt(P.pos.x, P.pos.z, slopeN).y < 0.74;
+  trav.posture(dt, crouchPressed && playing, crouchHeld);
+  crouchPressed = false;
   if (seats.hold(dt, fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
   if (drive.step(dt, fwdIn, sideIn, jumpHeld)) {
     jumpPressed = false;
@@ -607,10 +620,10 @@ function step(dt) {
     if (len > 0) { wx /= len; wz /= len; }
     const grade = onTerrain && len > 0 ? (heightAt(P.pos.x + wx, P.pos.z + wz) - heightAt(P.pos.x - wx, P.pos.z - wz)) / 2 : 0;
     const slope = grade > 1.2 ? 0 : grade > 0 ? 1 / (1 + grade * 1.6) : 1 + Math.min(0.15, -grade * 0.4);
-    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (sprint ? 14 : 5.5) * slope * feel.walk;
+    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (trav.crouched ? CROUCH_SPEED : sprint ? 14 : 5.5) * slope * feel.walk;
     let tx = wx * speed * push, tz = wz * speed * push;
     const a = P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
-    if (steep && !P.swimming) {
+    if (steep && !P.swimming && !trav.slide) {
       const hl = Math.hypot(slopeN.x, slopeN.z), dx = slopeN.x / hl, dz = slopeN.z / hl;
       const up = Math.min(0, tx * dx + tz * dz), pull = 22 * (hl - 0.3 * slopeN.y) * slopeN.y * dt;
       tx -= up * dx;
@@ -618,13 +631,14 @@ function step(dt) {
       P.vel.x += dx * pull;
       P.vel.z += dz * pull;
     }
-    if (!P.grounded && !P.swimming && !P.climbing) trav.steer(dt, tx, tz, len > 0);
+    if (trav.slide && (P.grounded || P.air < 0.12)) trav.slideStep(dt, wx, wz, len > 0, onTerrain ? slopeN : null);
+    else if (!P.grounded && !P.swimming && !P.climbing) trav.steer(dt, tx, tz, len > 0);
     else {
       P.vel.x += (tx - P.vel.x) * a;
       P.vel.z += (tz - P.vel.z) * a;
     }
     if (paintball.active || fishing.equipped) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
-    else if (len > 0) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
+    else if (len > 0 && !trav.slide) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
   }
 
   if (trav.mantleStep(dt)) jumpPressed = false;
@@ -639,7 +653,7 @@ function step(dt) {
     P.pos.y += (P.vel.y * dt) / sub;
     P.pos.x = Math.max(minX + 5, Math.min(maxX - 5, P.pos.x));
     P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
-    hit = physics.resolve(P.pos, radius, 1.7) || hit;
+    hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height()) || hit;
   }
   trav.contact(dt, hit, fwdIn);
   trav.reach(hit, fwdIn, sideIn);
@@ -737,7 +751,7 @@ function step(dt) {
 
   checkHop();
   const mode = P.riding ? 'ride' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
-  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : hs, { flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
+  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : hs, { crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
@@ -772,6 +786,8 @@ function step(dt) {
 
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
 const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, physics, interiors, paintball, settings, baseFov: BASE_FOV, state: () => state });
+new ControlsPanel($('keybinds'));
+refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, state: () => state, menuOpen: () => menuOpen, setMenu, openMap }) : null;
 
 const labelEls = Array.from({ length: 14 }, () => {
@@ -904,17 +920,17 @@ function updatePrompt() {
   let html = '';
   if (state === 'play') {
     if (P.driving) html = trials.prompt || drive.prompt;
-    else if (P.riding) html = trials.prompt || '<kbd>E</kbd> Get off';
+    else if (P.riding) html = trials.prompt || K.hint('interact') + ' Get off';
     else if (seats.sitting) html = seats.prompt;
     else if (fishing.equipped) html = fishing.prompt;
     else if (vehicleFirst()) html = drive.prompt;
-    else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = '<kbd>E</kbd> Ride bike';
+    else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = K.hint('interact') + ' Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
     else if (clubs.prompt) html = clubs.prompt;
     else if (farm.prompt) html = farm.prompt;
     else if (fishing.prompt) html = fishing.prompt;
     else if (seats.prompt) html = seats.prompt;
-    else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = '<kbd>H</kbd> Start fountain hopping speedrun';
+    else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = K.hint('race') + ' Start fountain hopping speedrun';
     else if (trials.prompt) html = trials.prompt;
   }
   el.hidden = !html;
@@ -1116,7 +1132,7 @@ function frame(now) {
   trav.update(dt, camera);
   mp.update(dt, camera, P, Math.abs(bike.speed), state);
   drive.syncRemote(mp.net.peers);
-  drive.audio(dt, state === 'play' && (keys.has('KeyW') || keys.has('ArrowUp') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
+  drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow);
   paintball.update(dt, lit.day);
@@ -1134,7 +1150,7 @@ function frame(now) {
     weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y - heightAt(P.pos.x, P.pos.z),
     walking: state === 'play' && (P.grounded || P.air < 0.12) && !P.riding && !P.driving && !P.swimming && speed > 0.6, speed,
     surface: P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0, gait: avatar.phase,
-    pedal: state === 'play' && P.riding && (keys.has('KeyW') || keys.has('ArrowUp')), rush: P.riding ? Math.abs(bike.speed) : P.grounded ? 0 : Math.hypot(P.vel.x, P.vel.y, P.vel.z),
+    pedal: state === 'play' && P.riding && K.held(keys, 'forward'), rush: P.riding ? Math.abs(bike.speed) : P.grounded ? 0 : Math.hypot(P.vel.x, P.vel.y, P.vel.z),
     listener: camera, pos: P.pos, clock: CLOCK, fountain: HOP[0], zone: musicZone, tension: paintball.active,
   });
   const wetTarget = weatherKind() === 'rain' ? 1 : weatherKind() === 'snow' ? 0.4 : 0;
@@ -1180,7 +1196,7 @@ setProgress(1);
 guardContext(canvas, () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' }));
 playBtn.addEventListener('click', () => {
   setState('play');
-  toast('Welcome to UBC. Press Esc for settings, M for the map.', 3500);
+  toast('Welcome to UBC. Press Esc for settings, ' + K.text('map') + ' for the map.', 3500);
 });
 
 

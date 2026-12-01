@@ -40,6 +40,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-sling { right: 94px; bottom: 2px; width: 60px; height: 60px; }
 .t-sling svg { width: 26px; height: 26px; }
 .t-trick { right: 14px; bottom: 96px; width: 52px; height: 52px; }
+.t-crouch { right: 98px; bottom: 76px; width: 52px; height: 52px; }
 #touch.pb .t-pb { display: grid; }
 #touch.pb .t-jump { right: 12px; bottom: 104px; width: 58px; height: 58px; }
 .t-fire { right: 0; bottom: 0; width: 88px; height: 88px; background: var(--ui-red); color: var(--ui-paper); }

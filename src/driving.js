@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, SOLID, BIKE_STEP } from './colliders.js';
+import { bindings as K } from './bindings.js';
 
 const SPEC = {
   car: { top: 22, acc: 6, brake: 12, rev: 6, revAcc: 4, steer: 0.6, v0: 8, grip: 9, camDist: 7, camH: 2.1, engine: [42, 7.5], horn: [392, 494], label: 'Drive' },
@@ -69,8 +70,8 @@ export class Driving {
   }
 
   get prompt() {
-    if (this.it) return '<kbd>E</kbd> Get out';
-    return this.dist < Infinity ? '<kbd>E</kbd> ' + this.spec(this.cand).label : '';
+    if (this.it) return K.hint('interact') + ' Get out';
+    return this.dist < Infinity ? K.hint('interact') + ' ' + this.spec(this.cand).label : '';
   }
 
   press() {

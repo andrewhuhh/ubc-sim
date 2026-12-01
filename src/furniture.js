@@ -3,6 +3,7 @@ import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
 import { treeSpec, SPECIES } from './trees.js';
 import { colliders, ARCH, POST, WALL } from './colliders.js';
+import { bindings as K } from './bindings.js';
 
 const RANGE = 150;
 const COLORS = {
@@ -364,7 +365,7 @@ export class Seats {
     this.cand = null;
     this.checkedAt = 0;
     addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyE' || e.repeat || this.ctx.state() !== 'play' || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
+      if (!K.is(e, 'interact') || e.repeat || this.ctx.state() !== 'play' || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
       if (this.seat) this.stand();
       else if (this.find()) this.sit();
       else return;
@@ -377,13 +378,13 @@ export class Seats {
   }
 
   get prompt() {
-    if (this.seat) return '<kbd>E</kbd> Stand up';
+    if (this.seat) return K.hint('interact') + ' Stand up';
     const now = performance.now();
     if (now - this.checkedAt > 150) {
       this.checkedAt = now;
       this.cand = this.find();
     }
-    return this.cand ? '<kbd>E</kbd> Sit' : '';
+    return this.cand ? K.hint('interact') + ' Sit' : '';
   }
 
   find() {

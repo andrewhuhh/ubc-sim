@@ -608,6 +608,47 @@ export class Avatar {
       p.thX1 = lerp(p.thX1, 0.3 * (1 - mt), w);
       p.kn1 = lerp(p.kn1, 0.4 + 0.9 * mt, w);
     }
+    const c = (o.crouch || 0) * (1 - (o.slide || 0)) * this.w.ground;
+    if (c > 0.001) {
+      p.hipY -= 0.42 * c;
+      p.spX += 0.4 * c;
+      p.hdX -= 0.3 * c;
+      for (let i = 0; i < 2; i++) {
+        p['thX' + i] -= 1.15 * c;
+        p['kn' + i] += 1.9 * c;
+        p['ft' + i] -= 0.75 * c;
+        p['shX' + i] -= 0.3 * c;
+        p['elX' + i] -= 0.4 * c;
+      }
+    }
+    const sl = o.slide || 0;
+    if (sl > 0.001) {
+      const set = (k, v) => { p[k] = lerp(p[k], v, sl); };
+      set('hipY', -0.6);
+      set('hipX', -0.42);
+      set('hipYaw', 0.25);
+      set('hipRoll', 0);
+      set('spX', 0.12);
+      set('spY', -0.2);
+      set('hdX', 0.32);
+      set('thX0', -1.1);
+      set('thZ0', -0.04);
+      set('kn0', 0.08);
+      set('ft0', 0.2);
+      set('thX1', -0.15);
+      set('thZ1', 0.12);
+      set('kn1', 2.1);
+      set('ft1', -0.4);
+      set('shX0', -0.85);
+      set('shY0', 0);
+      set('shZ0', -0.35);
+      set('elX0', -0.7);
+      set('shX1', 0.55);
+      set('shY1', 0);
+      set('shZ1', 0.45);
+      set('elX1', -0.1);
+      set('haX1', 0.6);
+    }
     p.hipX += o.flip || 0;
     this.pose();
   }

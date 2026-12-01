@@ -4,6 +4,7 @@ import { pointInRing } from './physics.js';
 import { colliders, ARCH, POST, RIM } from './colliders.js';
 import { bake } from './furniture.js';
 import { paintMaterial } from './paint.js';
+import { bindings as K } from './bindings.js';
 
 const NEAR = 22, NEAR_LOW = 1300, NEAR_TALL = 500, RIPE = 36, CHICKENS = 14, BASKET = 10, ACTIVE = 260;
 const UP = [0, 1, 0];
@@ -1005,7 +1006,7 @@ export class Farm {
 
   bindInput() {
     addEventListener('keydown', (e) => {
-      if (e.code !== 'KeyE' || e.repeat || isTyping(e) || this.ctx.state() !== 'play' || document.body.matches('.menu-open, .map-open')) return;
+      if (!K.is(e, 'interact') || e.repeat || isTyping(e) || this.ctx.state() !== 'play' || document.body.matches('.menu-open, .map-open')) return;
       if (this.act()) e.stopImmediatePropagation();
     });
   }
@@ -1115,10 +1116,10 @@ export class Farm {
 
   get prompt() {
     if (!this.canAct()) return '';
-    if (this.atMarket) return this.basket.length ? '<kbd>E</kbd> Sell basket · ' + this.basket.length + ' items, ' + this.value() + ' points' : '<kbd>E</kbd> What is in season at the farm market';
+    if (this.atMarket) return this.basket.length ? K.hint('interact') + ' Sell basket · ' + this.basket.length + ' items, ' + this.value() + ' points' : K.hint('interact') + ' What is in season at the farm market';
     if (this.target < 0) return '';
     if (this.basket.length >= BASKET) return 'Basket full · sell it at the farm market stand';
-    return '<kbd>E</kbd> Pick ' + this.pickOf(this.shown[this.target].k)[0] + ' · basket ' + this.basket.length + '/' + BASKET;
+    return K.hint('interact') + ' Pick ' + this.pickOf(this.shown[this.target].k)[0] + ' · basket ' + this.basket.length + '/' + BASKET;
   }
 
   update(dt) {
