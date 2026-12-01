@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Paintball headshots: a ball to the head does double damage and shows a gold hit marker.
+- Paintball hits get a reaction from animals and working NPCs: birds scatter or take off and squirrels bolt up a tree (near misses spook them too), and shopkeepers, festival staff and club, venue and race crews flinch, wear the paint and snap at you without leaving their posts.
 - The phone has a camera: O (or the Camera app) raises it with a viewfinder, zoom up to 4× and the place and time, and click or Space takes a shot; the new Photos app keeps up to 120 photos in the browser with save, delete and pin to notebook, pinned photos fill the notebook's Photos pages, the first photo at an activity's site is taped onto its page, and a Photography page stamps 10 different sites.
 - A phone replaces the start screen and the Settings panel: Esc takes it out, with Settings (Controls, Display, World, Online), Map, Friends (wave or find players online) and Look (name and character, with a selfie camera) apps; new players get a name, look and go onboarding on it, and returning players a lock screen with the time, weather and who is online.
 - Juno Halloran's Tideline Trading, a beachcomber stall at the bottom of the Wreck Beach Trail 6 stairs that buys fish, shellfish and beach finds (junk and treasure, bottles included), and every shopkeeper stall is now listed under Shops in the handbook.
@@ -17,12 +18,14 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - `docs/ARCHITECTURE.md` (folder ownership, boot sequence, frame loop and where features meet) and `tools/arch-check.mjs`, which checks imports, cycles, key bindings and multiplayer messages and generates the module map in `docs/MODULES.md`.
 - The inventory Dex now tracks harvested garden plants and mushrooms alongside fish.
 - 42 more saltwater species for the beaches (rockfish, soles and flounders, surfperch, sculpins, greenlings, cod, seasonal salmon, sharks and a few legends such as King-of-the-salmon and Old Ironjaw), each priced and in the Dex, and a tide cycle: some fish only bite at low or high tide, and the rod tells you which it is.
+- Proximity voice chat: hold Q to talk to players within 40 m, heard in 3D from their character and fading to silence at 40 m, with a mic on talkers' name tags, a Talking chip in the HUD, and voice volume, mute-others and hold/toggle settings. The microphone is only requested on the first press.
 - Quick cursor (Alt by default): hold to free the mouse and let go to look again; a tap, or moving the mouse while holding, keeps the cursor free until the next click or press.
 - The notebook (J) comes out in the world: your student pulls it out with both hands while the camera eases over their shoulder, and J or Esc puts it away. Built on a shared held-object framework (`player/held.js`) for the notebook and the phone.
 
 ### Changed
 
 - Paintball loadout is down to three markers (Marker 1, Scatter 2, Longshot 3): the Pistol is gone, magazines reload from unlimited paint and the ammo crates are removed, players have 150 health, the Marker does less damage from a 30-ball hopper, the Scatter fires nine harder-hitting pellets and chokes tight while aiming, and the Longshot scope keeps its middle undistorted with the lens bend only in the outer ring.
+- Every paintball target (students, scripted NPCs, wildlife) registers in `core/targets.js` and reacts through its own `hit`, replacing `Paintball.onHit`.
 - Taking out the phone or notebook puts the paintball marker and fishing rod away until you put it back, and clicks and keys no longer fire, reload or cast while it is out.
 - The student handbook (J) is now a notebook: one hand-drawn page per activity that fills in when you find it, stamps for feats instead of counters, fish and fungi sketched as specimens, and a ribbon on the notebook icon instead of a toast for each discovery. Per-place and per-move tracking is gone; existing saves keep the activities they found.
 - Swap shoulder moves to X and the camera glides to the other shoulder instead of snapping; web sling (fun mode) stays on right mouse with no key by default, which frees Q.

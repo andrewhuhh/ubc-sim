@@ -8,6 +8,7 @@ import { GunSfx } from './gunsfx.js';
 import { bindings as K } from '../core/bindings.js';
 import { npcRay } from '../npc/npcbody.js';
 import { packRest, unpackRest } from '../render/bodypaint.js';
+import { hitTargets } from '../core/targets.js';
 import { stat } from '../core/stats.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
@@ -42,7 +43,6 @@ export class Paintball {
     this.remoteArms = new Map();
     this.candidates = [];
     this.hostiles = [];
-    this.hitHooks = [];
     this.killcam = null;
     this.slot = 0;
     this.weapon = DEFAULT_WEAPON;
@@ -79,14 +79,6 @@ export class Paintball {
   set mag(v) { this.stock[this.weapon.id].mag = v; }
   get reserve() { return this.stock[this.weapon.id].reserve; }
   set reserve(v) { this.stock[this.weapon.id].reserve = v; }
-
-  onHit(fn) {
-    this.hitHooks.push(fn);
-    return () => {
-      const i = this.hitHooks.indexOf(fn);
-      if (i >= 0) this.hitHooks.splice(i, 1);
-    };
-  }
 
   get list() {
     return this.loan?.weapons || WEAPONS;
@@ -475,9 +467,9 @@ export class Paintball {
     list.length = 0;
     const p = this.ctx.player.pos;
     const R = Math.max(160, this.weapon.range);
-    for (const t of this.ctx.crowd?.targets?.() || []) {
+    hitTargets.each((t) => {
       if (Math.abs(t.position.x - p.x) < R && Math.abs(t.position.z - p.z) < R) list.push(t);
-    }
+    });
     for (const t of this.peerTargets.values()) list.push(t);
     list.push(this.self);
   }
@@ -500,7 +492,7 @@ export class Paintball {
     const L = dx * dx + dy * dy + dz * dz, s = L > 1e-12 ? Math.max(0, Math.min(1, -(fx * dx + fy * dy + fz * dz) / L)) : 0;
     if ((fx + dx * s) ** 2 + (fy + dy * s) ** 2 + (fz + dz * s) ** 2 > R * R) return null;
     const avatar = t === this.self ? this.ctx.avatar : t.remote ? this.players?.avatarOf?.(t.id) : null;
-    const h = t.npc ? npcRay(t, a, b) : avatar ? avatar.ray(a, b) : traceTarget(a, b, t);
+    const h = t.matrix ? npcRay(t, a, b) : avatar ? avatar.ray(a, b) : traceTarget(a, b, t);
     if (!h) return null;
     h.kind = 'target';
     h.target = t;
@@ -509,7 +501,7 @@ export class Paintball {
 
   paintBody(t, rest, color, size) {
     if (!rest) return;
-    if (t.npc) t.paint.add(rest, color, size);
+    if (t.paint) t.paint.add(rest, color, size);
     else (t === this.self ? this.ctx.avatar : this.players?.avatarOf?.(t.id))?.paint(rest, color, size);
   }
 
@@ -526,6 +518,7 @@ export class Paintball {
     const { point, normal, kind } = hit;
     const size = ball.size ?? 1;
     this.impactSound(point, (kind === 'water' ? 0.5 : 1) * (size < 1 ? 0.6 : 1));
+    if (kind !== 'target') hitTargets.near(point);
     if (kind === 'water') return;
     if (kind !== 'target') {
       this.splats.add(point, normal, ball.color, (0.6 + Math.random() * 0.5) * size, { along: ball.vel });
@@ -544,8 +537,7 @@ export class Paintball {
       return;
     }
     const info = { target: t, point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter, damage, local: !!ball.local, npc: !!ball.npc, shot: ball.shot };
-    let reaction = t.hit?.(info);
-    for (const fn of this.hitHooks) reaction = fn(info) ?? reaction;
+    const reaction = t.hit?.(info);
     if (!ball.local) return;
     this.credit(ball, t, SCORE.npc, head);
     if (reaction === 'fight') this.provoke(t);

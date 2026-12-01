@@ -51,6 +51,11 @@ export class RemotePlayers {
     });
   }
 
+  setTalking(id, on) {
+    const tag = this.entries.get(id)?.tag;
+    if (tag && tag.classList.contains('talking') !== on) tag.classList.toggle('talking', on);
+  }
+
   avatarOf(id) {
     const e = this.entries.get(id);
     return e?.avatar.root.visible ? e.avatar : null;
