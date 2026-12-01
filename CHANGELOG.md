@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- The phone has a camera: O (or the Camera app) raises it with a viewfinder, zoom up to 4× and the place and time, and click or Space takes a shot; the new Photos app keeps up to 120 photos in the browser with save, delete and pin to notebook, pinned photos fill the notebook's Photos pages, the first photo at an activity's site is taped onto its page, and a Photography page stamps 10 different sites.
 - A phone replaces the start screen and the Settings panel: Esc takes it out, with Settings (Controls, Display, World, Online), Map, Friends (wave or find players online) and Look (name and character, with a selfie camera) apps; new players get a name, look and go onboarding on it, and returning players a lock screen with the time, weather and who is online.
 - Juno Halloran's Tideline Trading, a beachcomber stall at the bottom of the Wreck Beach Trail 6 stairs that buys fish, shellfish and beach finds (junk and treasure, bottles included), and every shopkeeper stall is now listed under Shops in the handbook.
 - `CHANGELOG.md`, backfilled from git history, and a rule in `AGENTS.md` that every PR updates it.
