@@ -18,7 +18,7 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 
 | Folder | Owns |
 | --- | --- |
-| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the loading screen (`loading.js`), the district switch (`district.js`), random player names. |
+| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the diagnostics log and frame profiler (`diag.js`, imported first by `main.js` so it sees errors from every other module), the loading screen (`loading.js`), the district switch (`district.js`), random player names. |
 | `economy/` | Money and the backpack: `wallet.js` (meal-plan balance), `inventory.js` (the backpack), and `prices.js`, the one price table every sellable item derives from. |
 | `render/` | Shaders and the look: the paint post-process and shared materials (`paint.js`), baked textures, looks, sky and weather, wind, water materials, paint splats and body paint, splashes, and a triangle BVH for ray tests. |
 | `world/` | The physical world: `world.js` builds the district from the OSM data. Around it sit terrain heights (`terrain.js`, which also owns `GROUND` and `WATER_LEVEL`), collision (`physics.js`, `colliders.js`), path clearance (`clear.js`), ground surfaces (`surface.js`), trees, grass, lamps, street furniture and seats, parked vehicles, wildlife and the 99 B-Line stop (`transit.js`). Also `places.js` (the searchable place index and spawn points) and `ground.js` (water and open-ground queries and spawn picking). |
@@ -30,7 +30,7 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 | `combat/` | Paintball: weapons, ballistics, ammo pickups, the first-person viewmodel, gun sounds and the killcam. |
 | `net/` | Multiplayer: the transport (`net.js`), remote players, chat, and `multiplayer.js`, which ties them together. |
 | `audio/` | The ambient soundscape and music. |
-| `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, handbook, waypoints, touch controls, the quick cursor (`quickcursor.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
+| `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, handbook, waypoints, touch controls, the quick cursor (`quickcursor.js`), the resource view (`devpanel.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
 | `activities/` | Gameplay features, one folder each: `fishing/`, `farm/` (UBC Farm and planting), `foraging/` (fungi), `clubs/` (archery, gun club, cairn, hackathon, plus the `Clubs` hub that owns every club and venue), `venues/` (dance club, Blue Chip, bookstore, the Wreck Beach night market), `rec/` (Totem Park, Storm the Wall, Wreck Beach), `casino/` (game rules plus the table presentation: 3D cards, chips and felt layouts in `kit.js`, the table rail overlay in `rail.js`), `shops/` (selling), `trials/` (time trials and the fountain hop). `kit/` holds the building blocks they share: `clubkit.js` (ground snapping, signs, map icons, panels, best scores), `socialkit.js` and `venuekit.js` (venue props and NPC crews). |
 | `main.js` | The composition root. It builds every system, owns the game state and the input and frame loops, and wires the systems together through callbacks. |
 
@@ -115,6 +115,8 @@ The order matters wherever one system reads what another wrote in the same frame
 5. World animation (crowd, water, wind, vehicles), then interiors.
 6. Shared shader uniforms (`PAINT.*`), the soundscape, and post-process inputs (scope, speed lens).
 7. Render, then the HUD outside the intro: minimap, labels, location, prompt, HUD, waypoints, touch, crowd name tags, full map.
+
+The loop is bracketed by `prof.frame(now)` and `prof.end()` from `core/diag.js`, with a `prof.lap('name')` after each system. Laps are always recorded (a few dozen `performance.now()` calls a frame) so that a hitch over 50 ms logs which systems ran long; per-system averages are only accumulated while the full resource view is open. A new system in the loop gets its own `prof.lap` so its time isn't billed to the next one.
 
 ## Adding a feature
 

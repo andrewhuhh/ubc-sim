@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Resource view: the FPS key (`) now cycles off, an FPS line and a full dev panel with a 10 s frame-time graph (p50/p95/max, hitches over 50 ms), renderer counts and shader compiles, JS heap, per-system frame timings, long tasks, network traffic and world counts. An always-on diagnostics log (warnings, errors, hitches with the systems that ran long, shader compiles, long tasks and perf samples) can be exported as JSON or copied as a summary from the panel or Settings → Display.
 - Juno Halloran's Tideline Trading, a beachcomber stall at the bottom of the Wreck Beach Trail 6 stairs that buys fish, shellfish and beach finds (junk and treasure, bottles included), and every shopkeeper stall is now listed under Shops in the handbook.
 - `CHANGELOG.md`, backfilled from git history, and a rule in `AGENTS.md` that every PR updates it.
 - Festival tables are played in the world: E at a booth moves the camera onto the felt, games play out with 3D cards, chips, wheel, dice cage and poker stacks, and a felt-and-wood table rail replaces the game popover (roulette and chuck-a-luck bets are placed by clicking the layout).

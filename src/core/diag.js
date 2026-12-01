@@ -1,0 +1,177 @@
+const MAX = 800;
+const HITCH = 50;
+const SPAN = 10000;
+const RING = 2400;
+const short = (v) => {
+  if (v instanceof Error) return (v.stack || v.name + ': ' + v.message).slice(0, 800);
+  if (typeof v === 'string') return v.slice(0, 800);
+  try { return JSON.stringify(v).slice(0, 400); } catch { return String(v).slice(0, 400); }
+};
+
+export const entries = [];
+export const counts = { error: 0, warn: 0, hitch: 0, longtask: 0, shader: 0 };
+
+export function note(kind, msg, data) {
+  const e = { t: Math.round(performance.now()), at: Date.now(), kind, msg };
+  if (data) e.data = data;
+  entries.push(e);
+  if (entries.length > MAX) entries.splice(0, entries.length - MAX);
+  if (kind in counts) counts[kind]++;
+  return e;
+}
+
+for (const level of ['warn', 'error']) {
+  const orig = console[level];
+  console[level] = (...args) => {
+    note(level, args.map(short).join(' '));
+    orig.apply(console, args);
+  };
+}
+addEventListener('error', (e) => note('error', 'Uncaught: ' + (e.error ? short(e.error) : e.message), e.filename ? { at: e.filename.replace(location.origin, '') + ':' + e.lineno + ':' + e.colno } : undefined));
+addEventListener('unhandledrejection', (e) => note('error', 'Unhandled rejection: ' + short(e.reason)));
+document.addEventListener('visibilitychange', () => {
+  prof.hiddenAt = performance.now();
+  note('page', document.hidden ? 'hidden' : 'visible');
+});
+if (globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')) {
+  new PerformanceObserver((list) => {
+    for (const t of list.getEntries()) {
+      note('longtask', Math.round(t.duration) + ' ms ' + t.name, { start: Math.round(t.startTime) });
+    }
+  }).observe({ type: 'longtask', buffered: true });
+}
+
+export const prof = {
+  names: [],
+  times: new Float64Array(64),
+  laps: 0,
+  mark: 0,
+  start: 0,
+  work: 0,
+  programs: -1,
+  shaders: 0,
+  hiddenAt: -1e9,
+  detail: false,
+  sums: new Map(),
+  frames: 0,
+  gaps: new Float32Array(RING),
+  stamps: new Float64Array(RING),
+  head: 0,
+  frame(now) {
+    const gap = this.start ? now - this.start : 0;
+    if (gap && now - this.hiddenAt > 1000) {
+      if (gap > HITCH) this.hitch(gap);
+      this.gaps[this.head] = gap;
+      this.stamps[this.head] = now;
+      this.head = (this.head + 1) % RING;
+    }
+    this.start = this.mark = now;
+    this.laps = 0;
+    this.shaders = 0;
+    this.lap('before frame');
+  },
+  lap(name) {
+    const t = performance.now();
+    if (this.laps < 64) {
+      this.names[this.laps] = name;
+      this.times[this.laps++] = t - this.mark;
+    }
+    this.mark = t;
+  },
+  end(programs) {
+    this.work = performance.now() - this.start;
+    if (this.programs >= 0 && programs > this.programs) {
+      this.shaders = programs - this.programs;
+      note('shader', '+' + this.shaders + ' program' + (this.shaders > 1 ? 's' : '') + ' compiled (' + programs + ' total)', { frame: Math.round(this.work) });
+    }
+    this.programs = programs;
+    if (!this.detail) return;
+    this.frames++;
+    for (let i = 0; i < this.laps; i++) this.sums.set(this.names[i], (this.sums.get(this.names[i]) || 0) + this.times[i]);
+  },
+  hitch(gap) {
+    const top = [];
+    for (let i = 0; i < this.laps; i++) if (this.times[i] >= 2) top.push([this.names[i], Math.round(this.times[i] * 10) / 10]);
+    top.sort((a, b) => b[1] - a[1]);
+    const work = Math.round(this.work);
+    const data = { gap: Math.round(gap), work, outside: Math.max(0, Math.round(gap - this.work)), top: top.slice(0, 6) };
+    if (this.shaders) data.shaders = this.shaders;
+    const why = top.length ? top.slice(0, 3).map(([n, ms]) => n + ' ' + ms).join(', ') : 'frame ' + work + ' ms';
+    note('hitch', Math.round(gap) + ' ms frame: ' + why + (data.shaders ? ', +' + data.shaders + ' shaders' : '') + (data.outside > work ? ', ' + data.outside + ' ms outside the frame (GPU, GC or browser)' : ''), data);
+  },
+  takeSums() {
+    const n = Math.max(1, this.frames);
+    const out = [...this.sums].map(([k, v]) => [k, v / n]).sort((a, b) => b[1] - a[1]);
+    this.sums.clear();
+    this.frames = 0;
+    return out;
+  },
+  window(span = SPAN) {
+    const now = performance.now();
+    const out = [];
+    for (let i = 1; i <= RING; i++) {
+      const j = (this.head - i + RING) % RING;
+      if (!this.stamps[j] || now - this.stamps[j] > span) break;
+      out.push(this.gaps[j]);
+    }
+    return out.reverse();
+  },
+  stats(span = SPAN) {
+    const w = this.window(span);
+    if (!w.length) return { fps: 0, p50: 0, p95: 0, max: 0, hitches: 0, n: 0 };
+    const s = Float32Array.from(w).sort();
+    const at = (q) => s[Math.min(s.length - 1, Math.floor(q * s.length))];
+    const total = w.reduce((a, b) => a + b, 0);
+    return { fps: (w.length * 1000) / total, p50: at(0.5), p95: at(0.95), max: s[s.length - 1], hitches: w.filter((g) => g > HITCH).length, n: w.length };
+  },
+};
+prof.HITCH = HITCH;
+
+let sampler = null;
+export function sampleEvery(ms, fn) {
+  sampler = fn;
+  setInterval(() => { if (!document.hidden) note('perf', 'sample', fn()); }, ms);
+}
+
+export function gpuName(gl) {
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  } catch {
+    return 'unknown';
+  }
+}
+
+export function heap() {
+  const m = performance.memory;
+  return m ? { used: Math.round(m.usedJSHeapSize / 1048576), limit: Math.round(m.jsHeapSizeLimit / 1048576) } : null;
+}
+
+export function report(system) {
+  return { kind: 'ubcsim-log', time: new Date().toISOString(), uptime: Math.round(performance.now() / 1000), system, counts: { ...counts }, now: sampler?.(), entries };
+}
+
+export function summary(system) {
+  const s = prof.stats(60000);
+  const r = (v) => Math.round(v * 10) / 10;
+  const lines = [
+    'UBC Sim ' + (system.version || '?') + ' · ' + new Date().toISOString(),
+    system.gpu + ' · ' + system.screen + ' · ' + system.browser,
+    'Last minute: ' + r(s.fps) + ' fps, frame p50 ' + r(s.p50) + ' / p95 ' + r(s.p95) + ' / max ' + r(s.max) + ' ms, ' + s.hitches + ' hitches over ' + HITCH + ' ms',
+    'Since load: ' + counts.hitch + ' hitches, ' + counts.longtask + ' long tasks, ' + counts.shader + ' shader compiles, ' + counts.error + ' errors, ' + counts.warn + ' warnings',
+  ];
+  const worst = entries.filter((e) => e.kind === 'hitch').sort((a, b) => b.data.gap - a.data.gap).slice(0, 3);
+  if (worst.length) lines.push('Worst hitches:', ...worst.map((e) => '  ' + Math.round(e.t / 1000) + 's ' + e.msg));
+  const errs = entries.filter((e) => e.kind === 'error').slice(-3);
+  if (errs.length) lines.push('Last errors:', ...errs.map((e) => '  ' + e.msg.split('\n')[0]));
+  return lines.join('\n');
+}
+
+export function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

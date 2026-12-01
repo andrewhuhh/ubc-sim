@@ -106,6 +106,7 @@ export function createNet(opts = {}) {
   let tp = 0;
   let away = document.hidden;
   let profileTimer = 0;
+  const stats = { in: 0, out: 0, inB: 0, outB: 0, bytes: false };
 
   const emit = (type, ...args) => {
     for (const cb of handlers.get(type) || []) {
@@ -120,6 +121,8 @@ export function createNet(opts = {}) {
   const raw = (m, tid) => {
     if (!transport) return;
     if (!tid) sentAt = performance.now();
+    stats.out++;
+    if (stats.bytes) stats.outB += JSON.stringify(m).length;
     transport.send(m, tid);
   };
   const hello = () => ['h', selfId, profile.name, profile.look, last ? packState(last, performance.now(), tp) : null, away ? 1 : 0];
@@ -149,6 +152,8 @@ export function createNet(opts = {}) {
 
   function receive(msg, tid) {
     if (!Array.isArray(msg)) return;
+    stats.in++;
+    if (stats.bytes) stats.inB += JSON.stringify(msg).length;
     const now = performance.now();
     const kind = msg[0];
     if (kind === 'h') {
@@ -338,6 +343,7 @@ export function createNet(opts = {}) {
     selfId,
     peers,
     room,
+    stats,
     get status() { return status; },
     send(type, data, to) {
       if (SYSTEM.has(type)) return;
