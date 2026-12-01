@@ -32,6 +32,7 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 - Pitched shingle roofs on houses and small buildings, and rooftop units on larger flat roofs.
 - Shoreline foam and turquoise shallows along the coast, and wet, glossy paving with puddles in rain.
 - Ambient sound: wind, rain, quiet footsteps in time with your stride and bike sounds (a rolling tyre hum, freewheel ticking when you coast, the odd chain rattle and a wind rush that grows with speed) that change with the surface (pavement, grass, forest dirt, sand, shallow water and indoor floors), birds by day, splashing water at Martha Piper Fountain and the clock tower chiming the hour, both placed left or right of you.
+- Habitat-aware fungi to discover and harvest across campus. Species follow broad Pacific coast ecology: shaggy manes favour lawns, shelf fungi and lion's mane grow by mature trees, and rare chanterelles hide deep in the forest. Rain produces more and larger finds, season changes the odds without making anything unavailable, and each six-hour spawn stays stable across reloads. Cluster mass and personal bests are saved locally. The fictional Legendary Thunderbird's Nest is an enormous navy bird's-nest fungus with golden "eggs," found only by old cedars in the rain.
 - Generative background music, made live with Web Audio (no audio files), that follows where you are: warm pads and a sparse pentatonic melody around Main Mall and the campus core, airy drones with bells and wood tones in Pacific Spirit, slow swells at the beaches, a gentle pulse by the Nest and plazas, a muffled version indoors and a darker, slower one at night. It crossfades over a few seconds when you move between zones and ducks during paintball. Settings has Music (default 40%, 0 turns it off) and Effects volume sliders.
 - Far trees drawn as camera-facing impostors rendered from the real tree models at startup, with full 3D trees within about 180 m of the player.
 - Swaying grass tufts near the player on every lawn and patchy lawn colour. Trees come in five species based on UBC's campus tree inventories: the big red oaks that line Main Mall, maples, small ornamentals (cherries, dogwoods, purple plums and Japanese maples), Douglas-firs and western redcedars. Each tree gets its own size, rotation and colour, foliage follows the real season in Vancouver (autumn colour in October and November, cherry blossom in March and April), and crowns sway in the wind. Campus buildings have foundation shrubs and clipped hedges at their corners.
@@ -102,6 +103,7 @@ Every key below is a default. Settings → Controls lists each action with two k
 | Get on / off bike | E |
 | Drive a parked car or bus / get out | E (at the driver door, left side); W/S throttle, brake and reverse, A/D steer, Space handbrake, H horn |
 | Enter / leave a building, take the elevator | E (at a door or inside the elevator) |
+| Harvest a fungi cluster | E (near fungi) |
 | Call bike | B |
 | Next view (close, wide, drone, first person; first person only indoors) / swap shoulder | F / Q |
 | Map / minimap north-up | M / Y |

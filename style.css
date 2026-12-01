@@ -248,6 +248,13 @@ body.touch .fr-alert { font-size: 20px; }
 #fish-card.junk .fc-tier { background: #9a6c3c; }
 #fish-card.lost .fc-tier { background: #c8102e; }
 #fish-card.lost img { opacity: 0.7; }
+#fungi-card { left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; min-width: 300px; max-width: min(460px, 90vw); border-radius: 14px; background: var(--ui-paper-a); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); color: var(--ui-ink); }
+#fungi-card.pop { animation: fish-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+#fungi-card canvas { flex: none; width: 96px; height: 72px; border-radius: 10px; background: radial-gradient(circle, #ffffff, #e6eef3); }
+#fungi-card.tier1 .fc-tier { background: #2e7d4f; }
+#fungi-card.tier2 .fc-tier { background: #2f6fb5; }
+#fungi-card.tier3 .fc-tier { background: var(--ui-gold); color: var(--ui-navy); }
+#fungi-card.tier3 { box-shadow: 0 0 0 3px var(--ui-gold), 0 6px 28px rgba(242, 169, 0, 0.55); }
 #farm-hud { top: 14px; left: 50%; transform: translateX(-50%); width: 290px; font-size: 13px; }
 .rh-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ui-s2); font-weight: 800; color: var(--ui-navy); }
 #farm-hud .ui-meter { margin: 6px 0; }

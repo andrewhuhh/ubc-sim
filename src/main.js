@@ -20,6 +20,7 @@ import { randomName } from './names.js';
 import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
 import { Fishing } from './fishing.js';
+import { Fungi } from './fungi.js';
 import { Clubs } from './clubs.js';
 import { CLUB_PLACES, inArcheryLanes } from './clubdata.js';
 import { VENUE_PLACES } from './venuedata.js';
@@ -293,6 +294,7 @@ const net = mp.net;
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
 const fishing = new Fishing({ renderer, panel: (open) => setState('play', open ? 'book' : ''), scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
+const fungi = new Fungi({ scene, player: P, interiors, physics, surface, sound, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook });
 const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
@@ -427,7 +429,8 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'crouch')) crouchPressed = true;
   if (K.is(e, 'interact')) {
     if (P.driving || vehicleFirst()) drive.press();
-    else if (P.riding || bikeDist() < 2.8 || !interiors.act(P, cam, toast)) toggleBike();
+    else if (P.riding || bikeDist() < 2.8) toggleBike();
+    else if (!interiors.act(P, cam, toast) && !fungi.act()) toggleBike();
   }
   if (K.is(e, 'bike')) callBike();
   if (K.is(e, 'view')) {
@@ -946,6 +949,7 @@ function updatePrompt() {
     else if (vehicleFirst()) html = drive.prompt;
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = K.hint('interact') + ' Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
+    else if (fungi.prompt) html = fungi.prompt;
     else if (clubs.prompt) html = clubs.prompt;
     else if (farm.prompt) html = farm.prompt;
     else if (fishing.prompt) html = fishing.prompt;
@@ -1160,6 +1164,7 @@ function frame(now) {
   world.setWindowGlow(lit.glow);
   paintball.update(dt, lit.day);
   fishing.update(dt);
+  fungi.update(now);
   clubs.update(dt);
   farm.update(dt);
   trials.update(dt);
@@ -1229,7 +1234,6 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, ' + K.text('map') + ' for the map.', 3500);
 });
-
 
 
 
