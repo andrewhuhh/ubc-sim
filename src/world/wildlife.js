@@ -3,6 +3,7 @@ import { paintMaterial } from '../render/paint.js';
 import { heightAt, WATER_LEVEL, GROUND } from './terrain.js';
 import { pointInRing } from './physics.js';
 import { treeShape, treeSpec, SPECIES } from './trees.js';
+import { hitTargets } from '../core/targets.js';
 
 const RANGE = 105, DROP = 130, GULL_RANGE = 150;
 const LAWN = new Set(['grass', 'park', 'garden']);
@@ -343,12 +344,70 @@ export class Wildlife {
     const caps = { bird: 0, squirrel: 0 };
     for (const [name, K] of Object.entries(KINDS)) {
       K.name = name;
-      for (let i = 0; i < K.max; i++) this.agents.push({ K, on: false, st: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, roll: 0, ph: rand() * TAU, spread: 0, amp: 0, hop: 0, seed: rand() * 100 });
+      for (let i = 0; i < K.max; i++) {
+        const a = { K, on: false, st: '', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, roll: 0, ph: rand() * TAU, spread: 0, amp: 0, hop: 0, seed: rand() * 100 };
+        a.target = { id: name + '-' + i, name: 'the ' + name, position: new THREE.Vector3(), radius: 0.1, height: 0.2, heading: 0, hit: (info) => this.shot(a, info) };
+        this.agents.push(a);
+      }
       caps[K.mesh] += K.max;
     }
     this.birds = herd(birdGeometry(), material, caps.bird, 'wildlife-birds');
     this.squirrels = herd(squirrelGeometry(), material, caps.squirrel, 'wildlife-squirrels');
     scene.add(this.birds, this.squirrels);
+    hitTargets.add(this);
+  }
+
+  targets() {
+    const out = [];
+    for (const a of this.agents) if (a.on) out.push(a.target);
+    return out;
+  }
+
+  near(p) {
+    for (const a of this.agents) if (a.on && Math.hypot(a.x - p.x, a.y - p.y, a.z - p.z) < a.K.flee) this.startle(a, p.x, p.z);
+  }
+
+  shot(a, info) {
+    _c.set(info.color);
+    for (const [rgb, k] of [[a.prim, 0.45], [a.chest, 0.6]]) {
+      rgb[0] += (_c.r - rgb[0]) * k;
+      rgb[1] += (_c.g - rgb[1]) * k;
+      rgb[2] += (_c.b - rgb[2]) * k;
+    }
+    this.startle(a, info.point.x - info.dir.x * 10, info.point.z - info.dir.z * 10);
+    if (a.K.name === 'gull' && this.sound.live()) this.gullCry(a.x, a.z, 0.9);
+    return 'hit';
+  }
+
+  startle(a, x, z) {
+    const st = a.st;
+    if (a.K.name === 'gull') {
+      if (st === 'stand' || st === 'land') this.takeOff(a);
+      else Object.assign(a, { flap: true, ft: range(1.2, 2), vy: 3 });
+    } else if (a.K.name === 'song') {
+      if (st === 'perch' || st === 'hop') this.flit(a, x, z);
+    } else if (a.K.name === 'squirrel') {
+      if (st === 'sit' || st === 'dart') this.bolt(a);
+      else if (st !== 'cling' || a.y < floorAt(a.tree[0], a.tree[1]) + a.top - 0.3) Object.assign(a, { st: 'climb', ch: a.top, fleeing: true });
+    } else if (st === 'peck' || st === 'walk') this.scatter(a, x, z);
+  }
+
+  takeOff(a) {
+    a.st = 'soar';
+    a.t = range(25, 60);
+    a.vy = 3;
+    a.flap = true;
+    a.ft = range(1.2, 2);
+    a.gx = null;
+    this.circleOver(a, a.anchor);
+    a.cy = Math.max(a.cy, a.y + 6);
+  }
+
+  bolt(a) {
+    if (a.fleeing) return;
+    a.fleeing = true;
+    const ang = Math.atan2(a.x - a.tree[0], a.z - a.tree[1]);
+    Object.assign(a, { st: 'dart', gx: a.tree[0] + Math.sin(ang) * (a.trunk + 0.1), gz: a.tree[1] + Math.cos(ang) * (a.trunk + 0.1), climb: true, pause: 0, burst: 5, rate: 5 });
   }
 
   areaIs(x, z, set) {
@@ -639,16 +698,7 @@ export class Wildlife {
         if (a.gx != null && this.walk(a, a.gx, a.gz, 0.45, dt) === 0) a.gx = null;
         a.y = floorAt(a.x, a.z);
       }
-      if (a.t <= 0 || Math.hypot(a.x - px, a.y - py, a.z - pz) < a.K.flee + Math.min(3, this.speed * 0.2)) {
-        a.st = 'soar';
-        a.t = range(25, 60);
-        a.vy = 3;
-        a.flap = true;
-        a.ft = range(1.2, 2);
-        a.gx = null;
-        this.circleOver(a, a.anchor);
-        a.cy = Math.max(a.cy, a.y + 6);
-      }
+      if (a.t <= 0 || Math.hypot(a.x - px, a.y - py, a.z - pz) < a.K.flee + Math.min(3, this.speed * 0.2)) this.takeOff(a);
     }
   }
 
@@ -812,11 +862,7 @@ export class Wildlife {
     a.amp += (0.6 - a.amp) * Math.min(1, dt * 2);
     a.ph += dt * TAU * (a.st === 'dart' && !(a.pause > 0) ? 3.2 : a.st === 'climb' || a.st === 'down' ? 2.4 : 0.8);
     if (a.st === 'sit' || a.st === 'dart') {
-      if (near < a.K.flee && !a.fleeing) {
-        a.fleeing = true;
-        const ang = Math.atan2(a.x - a.tree[0], a.z - a.tree[1]);
-        Object.assign(a, { st: 'dart', gx: a.tree[0] + Math.sin(ang) * (a.trunk + 0.1), gz: a.tree[1] + Math.cos(ang) * (a.trunk + 0.1), climb: true, pause: 0, burst: 5, rate: 5 });
-      }
+      if (near < a.K.flee) this.bolt(a);
     }
     if (a.st === 'sit') {
       a.spread += (0 - a.spread) * Math.min(1, dt * 6);
@@ -949,6 +995,9 @@ export class Wildlife {
       if (!a.on || a.K.mesh !== kind) continue;
       _q.setFromEuler(_e.set(a.pitch, a.yaw, a.roll, 'YXZ'));
       _m.compose(_p.set(a.x, a.y + a.hop, a.z), _q, _s.setScalar(a.sc));
+      a.target.position.copy(_p);
+      a.target.radius = Math.max(0.1, 0.35 * a.sc);
+      a.target.height = 0.6 * a.sc;
       mesh.setMatrixAt(n, _m);
       prim.array.set(a.prim, n * 3);
       acc.array.set(a.acc, n * 3);

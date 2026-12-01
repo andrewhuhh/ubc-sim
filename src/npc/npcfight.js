@@ -572,7 +572,6 @@ export function makeFight({ nav, trees, ground, active, focus, say, remember, sa
       pb = o.paintball || null;
       physics = o.physics || null;
       sound = o.sound || null;
-      return pb?.onHit?.((h) => (h.target?.npc?.rt?.target === h.target ? hit(h.target.npc, h) : undefined));
     },
     get armed() { return !!pb?.active; },
     tick(dt) { now += dt; },

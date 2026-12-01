@@ -25,6 +25,7 @@
     <button id="clock" class="ui-chip" type="button"><b id="clock-time">--:--</b><span id="clock-weather">Checking the sky…</span></button>
     <button id="wallet" class="ui-chip" type="button" title="Inventory (K)"><span>Meal plan</span><b>$0.00</b><small hidden></small><i></i></button>
     <div id="online" class="ui-chip sm" hidden><i class="ui-dot"></i><span id="online-count">1 online</span></div>
+    <div id="voice-me" class="ui-chip sm" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="voice-bars"><i></i><i></i><i></i></span><span>Talking</span></div>
     <div id="run" class="ui-card" hidden>
       <div class="run-head"><span id="run-name">Fountain hop</span><b id="run-time">0:00.0</b></div>
       <ol id="run-list" class="ui-list"></ol>
@@ -97,6 +98,14 @@
           <label class="ui-row"><span>Sound</span><input type="checkbox" class="ui-switch" id="opt-sound"></label>
           <label class="ui-row stack"><span class="ui-row-top"><span>Music</span><b id="opt-music-val">40%</b></span><input type="range" class="ui-slider" id="opt-music" min="0" max="100" step="1"></label>
           <label class="ui-row stack"><span class="ui-row-top"><span>Effects</span><b id="opt-sfx-val">100%</b></span><input type="range" class="ui-slider" id="opt-sfx" min="0" max="100" step="1"></label>
+          <label class="ui-row stack"><span class="ui-row-top"><span>Voice chat <small>Players within 40 m</small></span><b id="opt-voice-val">100%</b></span><input type="range" class="ui-slider" id="opt-voice" min="0" max="100" step="1"></label>
+          <label class="ui-row"><span>Mute other players</span><input type="checkbox" class="ui-switch" id="opt-voice-mute"></label>
+          <label class="ui-row"><span>Push to talk <small><kbd data-act="voice">Q</kbd> asks for the mic the first time</small></span>
+            <select id="opt-voice-mode" class="ui-select">
+              <option value="hold">Hold to talk</option>
+              <option value="toggle">Toggle</option>
+            </select>
+          </label>
         </div>
       </section>
       <section data-pane="world" hidden>
