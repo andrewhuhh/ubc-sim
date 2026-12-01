@@ -25,8 +25,8 @@ const HABITAT = { lawn: 'Campus lawns', wood: 'Woodland', deep: 'Deep forest', h
 
 function hint(it) {
   const where = it.where ? it.where.map((z) => SPOTS[z]).join(', ') : it.water === 'fresh' ? 'Garden ponds' : it.water === 'sea' ? 'The beaches' : 'Anywhere';
-  const when = it.req ? '' : (it.mod.night || 0) >= 2 ? ', after dark' : (it.mod.twilight || 0) >= 1.4 ? ', dawn and dusk' : it.mod.fall >= 2 ? ', in the fall' : it.mod.summer >= 2 ? ', in summer' : '';
-  const REQ = { night: 'after dark', fog: 'in fog', rain: 'in rain', snow: 'in snow', winter: 'in winter' };
+  const when = it.req ? '' : (it.mod.night || 0) >= 2 ? ', after dark' : (it.mod.twilight || 0) >= 1.4 ? ', dawn and dusk' : it.mod.fall >= 2 ? ', in the fall' : it.mod.summer >= 2 ? ', in summer' : it.mod.spring >= 2 ? ', in spring' : it.mod.winter >= 2 ? ', in winter' : it.mod.lowTide >= 2 ? ', at low tide' : it.mod.highTide >= 1.8 ? ', at high tide' : '';
+  const REQ = { night: 'after dark', twilight: 'at dawn and dusk', fog: 'in fog', rain: 'in rain', snow: 'in snow', winter: 'in winter', lowTide: 'at low tide', highTide: 'at high tide' };
   const need = it.req ? ', only ' + it.req.map((t) => REQ[t] || t).join(' and ') : '';
   return where + when + need + (it.deep ? ', perfect cast only' : '');
 }

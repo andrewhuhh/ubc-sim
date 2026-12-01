@@ -13,13 +13,13 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Festival tables are played in the world: E at a booth moves the camera onto the felt, games play out with 3D cards, chips, wheel, dice cage and poker stacks, and a felt-and-wood table rail replaces the game popover (roulette and chuck-a-luck bets are placed by clicking the layout).
 - `docs/ARCHITECTURE.md` (folder ownership, boot sequence, frame loop and where features meet) and `tools/arch-check.mjs`, which checks imports, cycles, key bindings and multiplayer messages and generates the module map in `docs/MODULES.md`.
 - The inventory Dex now tracks harvested garden plants and mushrooms alongside fish.
+- 42 more saltwater species for the beaches (rockfish, soles and flounders, surfperch, sculpins, greenlings, cod, seasonal salmon, sharks and a few legends such as King-of-the-salmon and Old Ironjaw), each priced and in the Dex, and a tide cycle: some fish only bite at low or high tide, and the rod tells you which it is.
 - Quick cursor (Alt by default): hold to free the mouse and let go to look again; a tap, or moving the mouse while holding, keeps the cursor free until the next click or press.
 
 ### Changed
 
 - The UBC map is bigger (49.2405,-123.273 to 49.2825,-123.218): the whole Point Grey shore from Spanish Banks round the tip and Wreck Beach down past the Marine Drive bluffs is in, with open water past it, and the detailed terrain now runs a few hundred metres beyond the map edge, so beaches, shore foam and terrain no longer stop in a hard wall.
 - Downtown and the 99 B-Line trip are switched off for now (`DOWNTOWN_OPEN` in `src/core/district.js`): the UBC Exchange stop says the service is suspended and `?district=downtown` opens UBC.
-
 - The night market and its casino games moved from the Nest plaza to the beach at Wreck Beach, north of the Trail 6 stairs.
 - `src/` is grouped into domain folders (`core`, `world`, `player`, `combat`, `npc`, `net`, `ui`, `activities/<feature>`, ...), and place indexing, spawn picking, floating labels and the location readout moved out of `main.js` into their own modules.
 - Flip or roll is unbound by default (Alt is now the quick cursor). Saved key bindings store only what the player changed, so new defaults reach everyone else, and a new default that clashes with a custom bind ships unbound with a one-time notice.

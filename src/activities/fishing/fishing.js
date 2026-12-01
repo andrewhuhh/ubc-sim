@@ -392,7 +392,8 @@ export class Fishing {
       this.sleeveMat.color.set(L.topColor);
       this.tilt = 0.9;
       this.bob.copy(this.ctx.player.pos);
-      toast('Fishing at ' + zone.name + '. Hold click or ' + K.text('jump') + ' to cast, ' + K.text('rod') + ' to put the rod away.', 3600);
+      const tags = zone.fresh ? null : conditions(zone, this.ctx.hour(), this.ctx.weather());
+      toast('Fishing at ' + zone.name + (tags?.has('lowTide') ? ' (low tide)' : tags?.has('highTide') ? ' (high tide)' : '') + '. Hold click or ' + K.text('jump') + ' to cast, ' + K.text('rod') + ' to put the rod away.', 3600);
       this.sendRod();
       return;
     }
