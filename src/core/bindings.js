@@ -34,6 +34,7 @@ export const ACTIONS = [
   { id: 'chat', label: 'Chat', group: 'Social', keys: ['KeyT', 'Enter'] },
   { id: 'wave', label: 'Say hi to a student', group: 'Social', keys: ['KeyG'] },
   { id: 'players', label: 'Players online', group: 'Social', keys: ['Tab'] },
+  { id: 'voice', label: 'Voice chat (hold, or toggle in Settings)', group: 'Social', keys: ['KeyQ'] },
   { id: 'dismiss', label: 'Close popups', group: 'Other', keys: ['KeyH'], shares: ['race', 'horn'] },
   { id: 'hideUi', label: 'Hide UI', group: 'Other', keys: ['F1'] },
   { id: 'fps', label: 'Show FPS', group: 'Other', keys: ['Backquote'] },

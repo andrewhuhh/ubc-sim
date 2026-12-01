@@ -14,6 +14,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - `docs/ARCHITECTURE.md` (folder ownership, boot sequence, frame loop and where features meet) and `tools/arch-check.mjs`, which checks imports, cycles, key bindings and multiplayer messages and generates the module map in `docs/MODULES.md`.
 - The inventory Dex now tracks harvested garden plants and mushrooms alongside fish.
 - 42 more saltwater species for the beaches (rockfish, soles and flounders, surfperch, sculpins, greenlings, cod, seasonal salmon, sharks and a few legends such as King-of-the-salmon and Old Ironjaw), each priced and in the Dex, and a tide cycle: some fish only bite at low or high tide, and the rod tells you which it is.
+- Proximity voice chat: hold Q to talk to players within 40 m, heard in 3D from their character and fading to silence at 40 m, with a mic on talkers' name tags, a Talking chip in the HUD, and voice volume, mute-others and hold/toggle settings. The microphone is only requested on the first press.
 - Quick cursor (Alt by default): hold to free the mouse and let go to look again; a tap, or moving the mouse while holding, keeps the cursor free until the next click or press.
 
 ### Changed

@@ -28,6 +28,16 @@ body.menu-open #gear { background: var(--ui-gold); }
 body.menu-open #gear svg { transform: rotate(60deg); }
 #clock { pointer-events: auto; top: 15px; right: 60px; height: 34px; font-size: var(--ui-t-md); font-weight: 500; }
 #online { top: 58px; right: 18px; }
+#voice-me { top: 88px; right: 18px; color: var(--ui-gold-ink); }
+.voice-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; }
+.voice-bars i, .label.player.talking::before { animation: voice-bar 0.6s ease-in-out infinite alternate; }
+.voice-bars i { width: 3px; height: 100%; border-radius: 1px; background: var(--ui-gold); transform-origin: bottom; }
+.voice-bars i:nth-child(2) { animation-delay: -0.2s; }
+.voice-bars i:nth-child(3) { animation-delay: -0.4s; }
+@keyframes voice-bar { from { transform: scaleY(0.3); } to { transform: scaleY(1); } }
+.label.player.talking::before { content: ''; display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2a900' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3' fill='%23f2a900'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E") center / contain no-repeat; filter: drop-shadow(0 0 2px rgba(0, 14, 36, 0.9)); animation-name: voice-pulse; }
+.label.player.talking { color: #ffd36b; }
+@keyframes voice-pulse { from { opacity: 0.55; transform: scale(0.9); } to { opacity: 1; transform: scale(1.1); } }
 #run { top: 94px; left: 16px; width: 240px; font-size: 13px; }
 #wallet { pointer-events: auto; top: 54px; left: 16px; height: 30px; padding: 4px 12px; cursor: pointer; font-variant-numeric: tabular-nums; transition: background 0.4s; }
 #wallet > span { font-size: var(--ui-t-xs); font-weight: 700; color: var(--ui-ink-2); }
@@ -199,8 +209,8 @@ body.killcam #pb, body.killcam #prompt, body.killcam #touch { visibility: hidden
 .map-hint kbd { height: 18px; min-width: 18px; font-size: 10px; }
 #map-tip { position: absolute; left: 0; top: 0; }
 
-#minimap, #online, #attribution { transition: transform 0.22s ease; }
-body.menu-open #minimap, body.menu-open #speedo, body.menu-open #funstat, body.menu-open #online, body.menu-open #attribution, body.menu-open #pb-panel,
+#minimap, #online, #voice-me, #attribution { transition: transform 0.22s ease; }
+body.menu-open #minimap, body.menu-open #speedo, body.menu-open #funstat, body.menu-open #online, body.menu-open #voice-me, body.menu-open #attribution, body.menu-open #pb-panel,
 body:has(#character:not([hidden])) #minimap, body:has(#character:not([hidden])) #online, body:has(#character:not([hidden])) #attribution { transform: translateX(calc(-1 * var(--ui-panel-w) - 16px)); }
 body.menu-open #toast, body.menu-open #prompt, body.menu-open #players, body.menu-open #npc-card, body:has(#character:not([hidden])) #toast { left: calc(50% - (var(--ui-panel-w) + 16px) / 2); }
 @media (max-width: 720px) { body.menu-open #minimap, body.menu-open #speedo, body.menu-open #funstat, body.menu-open #pb-panel, body.menu-open #attribution, body:has(#character:not([hidden])) #minimap { visibility: hidden; } }
