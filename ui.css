@@ -19,6 +19,7 @@
     --ui-t-xs .. --ui-t-xl, --ui-font           type scale and font
     --ui-z-world, --ui-z-hud, --ui-z-panel, --ui-z-overlay, --ui-z-top   stacking layers
     --ui-panel-w                                width of docked side panels (Settings, Character)
+    --ui-panel-wide                             width of wide docked panels (Map)
 
   Components
     .ui-card            floating paper card (HUD widgets, info cards)
@@ -26,7 +27,7 @@
     .ui-ink             dark variant modifier for any surface
     .ui-chip (.sm)      pill: clock, counters, hints; .ui-dot inside for a status dot (.ui-dot.off)
     .ui-key / kbd       key cap; .ui-key.lg for the controls list
-    .ui-btn / button    secondary button; .primary, .icon (round), .ghost
+    .ui-btn / button    secondary button; .primary, .icon (round), .ghost, .sm (compact, for rows and lists)
     .ui-switch          checkbox toggle: <input type="checkbox" class="ui-switch">
     .ui-slider          <input type="range" class="ui-slider">; put it in a .ui-row.stack with a .ui-row-top line
     .ui-select, .ui-input
@@ -84,6 +85,7 @@
   --ui-z-overlay: 20;
   --ui-z-top: 30;
   --ui-panel-w: min(380px, calc(100vw - 32px));
+  --ui-panel-wide: min(640px, 50vw);
   font-family: var(--ui-font);
   color: var(--ui-ink);
 }
@@ -147,6 +149,8 @@ button.primary:hover, .ui-btn.primary:hover { background: #0b3363; }
 .ui-btn.icon { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 18px; line-height: 1; }
 .ui-btn.ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--ui-ink-2); }
 .ui-btn.ghost:hover { background: var(--ui-line-soft); color: var(--ui-navy); }
+.ui-btn.sm { padding: 3px 9px; font-size: var(--ui-t-xs); }
+.ui-btn.ghost.on { color: var(--ui-gold-ink); }
 button:focus-visible, .ui-btn:focus-visible, .ui-switch:focus-visible, .ui-slider:focus-visible { outline: 2px solid var(--ui-gold); outline-offset: 2px; }
 
 .ui-input, .ui-select {
@@ -212,3 +216,19 @@ label.ui-row { cursor: pointer; }
 
 .ui-swatch { display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 50%; background: var(--c, var(--ui-ink-3)); border: 1.5px solid var(--ui-line); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.7); }
 .ui-hudtext { color: var(--ui-paper); text-shadow: 0 0 2px rgba(0, 14, 36, 0.9), 0 1px 3px rgba(0, 14, 36, 0.8), 0 0 10px rgba(0, 14, 36, 0.4); }
+#social-tags { position: fixed; inset: 0; z-index: var(--ui-z-world); pointer-events: none; overflow: hidden; }
+body.ui-off #social-tags { display: none !important; }
+#social-tags .npc-tag.name small { display: block; font-size: 10px; font-weight: 600; opacity: 0.85; text-align: center; }
+.vk-key { display: inline-flex; align-items: center; gap: 4px; font-size: var(--ui-t-xs); font-weight: 650; color: var(--ui-ink-2); white-space: nowrap; }
+.vk-key i { font-style: normal; }
+.vk-row { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 6px 0 4px; }
+.dz { position: relative; margin: 4px 0 6px; }
+.dz::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(118px + (100% - 118px) * var(--hit) / 100); width: 3px; margin-left: -1px; border-radius: 2px; background: var(--ui-gold); }
+.dz-lane { display: flex; align-items: center; height: 26px; }
+.dz-lane .vk-key { width: 118px; flex: none; }
+.dz-track { position: relative; flex: 1; height: 20px; border-radius: var(--ui-r-pill); background: var(--ui-paper-2); border: 1px solid var(--ui-line-soft); overflow: hidden; }
+.dz-track i { position: absolute; top: 50%; transform: translate(-50%, -50%); font-style: normal; font-size: 14px; font-weight: 900; color: var(--ui-navy); }
+.dz-lane.l2 .dz-track i, .dz-lane.l3 .dz-track i { color: #0055b7; }
+.bc-rush { font-style: normal; color: #c8102e; }
+.bc-ticket li { justify-content: space-between; font-weight: 650; }
+.bc-ticket li.done { color: var(--ui-ink-3); text-decoration: line-through; }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { obb, at } from './landmarks.js';
-import { toRing, offsetRing, band, box, slab, signedArea, fillRing, innerWall } from './buildkit.js';
+import { toRing, offsetRing, band, box, slab, signedArea, fillRing, innerWall, solidRing, rng, roofParts } from './buildkit.js';
 import { FLAG } from './facade.js';
 import { PLINTH as FOOTING } from './terrain.js';
 
@@ -63,36 +63,46 @@ function decompose(local) {
   return rects.filter((r) => r.s1 - r.s0 > 1 && r.t1 - r.t0 > 2);
 }
 
+const axes = (alongS) => (alongS ? (x, y, h) => [x, y, h] : (x, y, h) => [y, x, h]);
+
+export function gableFaces(x0, x1, yc, hy, eave, k, ov, rake, alongS) {
+  const Q = axes(alongS), e = eave - ov * k, r = eave + hy * k;
+  return { r, faces: [-1, 1].map((sgn) => [Q(x0 - rake, yc + sgn * (hy + ov), e), Q(x1 + rake, yc + sgn * (hy + ov), e), Q(x1 + rake, yc, r), Q(x0 - rake, yc, r)]) };
+}
+
 export function gableRoof(out, P, x0, x1, yc, hy, eave, k, ov, rake, alongS, col, trim, wallFn) {
   const Q = alongS ? (x, y, h) => P(x, y, h) : (x, y, h) => P(y, x, h);
-  const e = eave - ov * k, r = eave + hy * k;
-  for (const sgn of [-1, 1]) {
-    slab(out.shingle, out.trim, [Q(x0 - rake, yc + sgn * (hy + ov), e), Q(x1 + rake, yc + sgn * (hy + ov), e), Q(x1 + rake, yc, r), Q(x0 - rake, yc, r)], 0.16, col, trim, true);
-  }
+  const { r, faces } = gableFaces(x0, x1, yc, hy, eave, k, ov, rake, alongS);
+  for (const f of faces) slab(out.shingle, out.trim, f.map(([s, t, h]) => P(s, t, h)), 0.16, col, trim, true);
   if (wallFn) for (const x of [x0, x1]) wallFn(Q(x, yc - hy, eave), Q(x, yc + hy, eave), Q(x, yc, r));
   return r;
 }
 
-export function hipRoof(out, P, x0, x1, yc, hy, eave, k, ov, alongS, col, trim) {
-  const Q = alongS ? (x, y, h) => P(x, y, h) : (x, y, h) => P(y, x, h);
+export function hipFaces(x0, x1, yc, hy, eave, k, ov, alongS) {
+  const Q = axes(alongS);
   const e = eave - ov * k;
   const half = Math.min(hy, (x1 - x0) / 2);
   const r = eave + half * k;
   const rx0 = Math.min(x0 + half, (x0 + x1) / 2), rx1 = Math.max(x1 - half, (x0 + x1) / 2);
   const a = Q(x0 - ov, yc - hy - ov, e), b = Q(x1 + ov, yc - hy - ov, e), c = Q(x1 + ov, yc + hy + ov, e), d = Q(x0 - ov, yc + hy + ov, e);
   const R0 = Q(rx0, yc, r), R1 = Q(rx1, yc, r);
-  slab(out.shingle, out.trim, rx1 - rx0 > 0.05 ? [a, b, R1, R0] : [a, b, R1], 0.16, col, trim, true);
-  slab(out.shingle, out.trim, rx1 - rx0 > 0.05 ? [c, d, R0, R1] : [c, d, R0], 0.16, col, trim, true);
-  slab(out.shingle, out.trim, [d, a, R0], 0.16, col, trim, true);
-  slab(out.shingle, out.trim, [b, c, R1], 0.16, col, trim, true);
+  return { r, faces: [rx1 - rx0 > 0.05 ? [a, b, R1, R0] : [a, b, R1], rx1 - rx0 > 0.05 ? [c, d, R0, R1] : [c, d, R0], [d, a, R0], [b, c, R1]] };
+}
+
+export function hipRoof(out, P, x0, x1, yc, hy, eave, k, ov, alongS, col, trim) {
+  const { r, faces } = hipFaces(x0, x1, yc, hy, eave, k, ov, alongS);
+  for (const f of faces) slab(out.shingle, out.trim, f.map(([s, t, h]) => P(s, t, h)), 0.16, col, trim, true);
   return r;
 }
 
-function crossGable(out, P, cs, w, front, hy, eave, k, ov, col, trim, wallFn) {
+function crossFaces(cs, w, front, eave, k, ov) {
   const hw = w / 2, e = eave - ov * k, r = eave + hw * k;
-  for (const sgn of [-1, 1]) {
-    slab(out.shingle, out.trim, [P(cs + sgn * (hw + ov), front + ov, e), P(cs, front + ov, r), P(cs, front - hw, r), P(cs + sgn * hw, front, eave)], 0.14, col, trim, true);
-  }
+  return { r, faces: [-1, 1].map((sgn) => [[cs + sgn * (hw + ov), front + ov, e], [cs, front + ov, r], [cs, front - hw, r], [cs + sgn * hw, front, eave]]) };
+}
+
+function crossGable(out, P, cs, w, front, eave, k, ov, col, trim, wallFn) {
+  const hw = w / 2, { r, faces } = crossFaces(cs, w, front, eave, k, ov);
+  for (const f of faces) slab(out.shingle, out.trim, f.map(([s, t, h]) => P(s, t, h)), 0.14, col, trim, true);
   wallFn(P(cs - hw, front, eave), P(cs + hw, front, eave), P(cs, front, r));
 }
 
@@ -189,18 +199,17 @@ function orient(o, ctx) {
   return { x: o.x, z: o.z, a: best.a, L: best.L, W: best.W };
 }
 
-export function buildHouse(rec, out, ctx, r) {
+function planHouse(rec, ctx, r) {
   const { b } = rec;
   const ring = toRing(b.p, true);
-  if (ring.length < 3) return false;
+  if (ring.length < 3) return null;
   const o = orient(obb(b.p), ctx);
-  const P = (s, t, y) => { const [x, z] = at(o, s, t); return [x, y, z]; };
   const c = Math.cos(o.a), sn = Math.sin(o.a);
   const local = ring.map(([x, z]) => [(x - o.x) * c + (z - o.z) * sn, -(x - o.x) * sn + (z - o.z) * c]);
   const area = signedArea(ring);
   const rects = decompose(local);
   const cover = rects ? rects.reduce((s, q) => s + (q.s1 - q.s0) * (q.t1 - q.t0), 0) / area : 0;
-  if (!rects || !rects.length || cover < 0.8 || cover > 1.25) return false;
+  if (!rects || !rects.length || cover < 0.8 || cover > 1.25) return null;
 
   const levels = b.l ? Math.max(1, Math.round(b.l)) : b.H <= 6 ? 1 : 2;
   const eave = b.l ? levels * 2.9 + 0.5 : Math.max(2.8, b.H - (b.H > 6 ? 2.4 : 0.8));
@@ -212,6 +221,52 @@ export function buildHouse(rec, out, ctx, r) {
   const k = 0.55 + r() * 0.35;
   const flag = (r() < 0.5 ? FLAG.alt : 0) + (!terrace && r() < 0.35 ? FLAG.shutters : 0);
   const F = { bay: 2.6 + r() * 1.3, fh, gh: fh + 0.4, top: eave - 0.2, seed: (rec.seed % 1000) * 0.137, flag, color: rec.wall };
+
+  const roofs = rects.map((q) => {
+    const ls = q.s1 - q.s0, lt = q.t1 - q.t0;
+    const alongS = template === 'front' ? ls > lt * 1.6 : ls >= lt;
+    const [x0, x1, y0, y1] = alongS ? [q.s0, q.s1, q.t0, q.t1] : [q.t0, q.t1, q.s0, q.s1];
+    const hy = (y1 - y0) / 2, yc = (y0 + y1) / 2;
+    const kk = Math.min(k, 4.8 / Math.max(hy, 0.1));
+    const { r: top, faces } = template === 'hip' ? hipFaces(x0, x1, yc, hy, eave, kk, 0.45, alongS) : gableFaces(x0, x1, yc, hy, eave, kk, 0.45, 0.3, alongS);
+    return { q, alongS, kk, top, hy, yc, x0, x1, faces };
+  });
+  const front = (s) => (span(local, s) || [0, o.W / 2])[1];
+  const crosses = [];
+  const main = roofs.reduce((a, b2) => ((b2.q.s1 - b2.q.s0) * (b2.q.t1 - b2.q.t0) > (a.q.s1 - a.q.s0) * (a.q.t1 - a.q.t0) ? b2 : a));
+  let ds = 0;
+  if (terrace) {
+    for (const { q, alongS, kk } of roofs) {
+      const units = Math.max(1, Math.round((q.s1 - q.s0) / 6.5));
+      const uw = (q.s1 - q.s0) / units;
+      for (let i = 0; i < units; i++) if (template === 'cross' && alongS && i % 2 === 0 && uw > 4.5) crosses.push({ cs: q.s0 + uw * (i + 0.5) - uw * 0.12, w: Math.min(uw * 0.6, 4.2), front: q.t1, kk, ov: 0.4, q });
+    }
+  } else {
+    const { q } = main, ls = q.s1 - q.s0;
+    ds = (q.s0 + q.s1) / 2 + (r() - 0.5) * Math.max(0, ls - 4) * 0.5;
+    if (template === 'cross' && main.alongS && ls > 7) {
+      const cs = ds + (r() < 0.5 ? -1 : 1) * Math.min(ls * 0.22, 2.4);
+      crosses.push({ cs, w: Math.min(ls * 0.42, (q.t1 - q.t0) * 0.85), front: q.t1, kk: main.kk, ov: 0.45, q });
+    }
+  }
+  for (const x of crosses) x.faces = crossFaces(x.cs, x.w, x.front, eave, x.kk, x.ov).faces;
+  return { o, ring, local, eave, trim, terrace, template, F, roofs, crosses, main, ds, front };
+}
+
+export function houseRoof(rec, ctx) {
+  const plan = planHouse(rec, ctx, rng(rec.seed * 7 + 3));
+  if (!plan) return null;
+  const parts = [];
+  for (const { alongS, x0, x1, yc, hy, faces } of plan.roofs) parts.push(roofParts(plan.o, alongS ? [x0, x1, yc - hy, yc + hy] : [yc - hy, yc + hy, x0, x1], faces, plan.eave));
+  for (const { cs, w, front, faces } of plan.crosses) parts.push(roofParts(plan.o, [cs - w / 2, cs + w / 2, front - w / 2, front], faces, plan.eave));
+  return { top: plan.eave, parts };
+}
+
+export function buildHouse(rec, out, ctx, r) {
+  const plan = planHouse(rec, ctx, r);
+  if (!plan) return false;
+  const { o, ring, eave, trim, terrace, F, roofs, crosses, main, ds, front } = plan;
+  const P = (s, t, y) => { const [x, z] = at(o, s, t); return [x, y, z]; };
   const W = out.wall('house');
   const T = out.trim;
 
@@ -221,47 +276,32 @@ export function buildHouse(rec, out, ctx, r) {
   cornerBoards(T, ring, 0.4, eave - 0.32, trim);
   const gw = gableWall(W, { ...F, plain: true });
 
-  let ridgeTop = eave;
-  const roofs = [];
-  for (const q of rects) {
-    const ls = q.s1 - q.s0, lt = q.t1 - q.t0;
-    const alongS = template === 'front' ? ls > lt * 1.6 : ls >= lt;
-    const [x0, x1, y0, y1] = alongS ? [q.s0, q.s1, q.t0, q.t1] : [q.t0, q.t1, q.s0, q.s1];
-    const hy = (y1 - y0) / 2, yc = (y0 + y1) / 2;
-    const kk = Math.min(k, 4.8 / Math.max(hy, 0.1));
-    const ov = 0.45;
-    const top = template === 'hip'
-      ? hipRoof(out, P, x0, x1, yc, hy, eave, kk, ov, alongS, rec.shingle, trim)
-      : gableRoof(out, P, x0, x1, yc, hy, eave, kk, ov, 0.3, alongS, rec.shingle, trim, gw);
-    ridgeTop = Math.max(ridgeTop, top);
-    roofs.push({ q, alongS, kk, top, hy, yc });
+  for (const { x0, x1, yc, hy, kk, alongS } of roofs) {
+    if (plan.template === 'hip') hipRoof(out, P, x0, x1, yc, hy, eave, kk, 0.45, alongS, rec.shingle, trim);
+    else gableRoof(out, P, x0, x1, yc, hy, eave, kk, 0.45, 0.3, alongS, rec.shingle, trim, gw);
   }
+  const drawCross = (x) => crossGable(out, P, x.cs, x.w, x.front, eave, x.kk, x.ov, rec.shingle, trim, gw);
 
-  const front = (s) => (span(local, s) || [0, o.W / 2])[1];
   const doorCol = () => DOORS[Math.floor(r() * DOORS.length)];
   if (terrace) {
-    for (const { q, alongS, kk, top } of roofs) {
+    for (const { q, alongS, top } of roofs) {
       const units = Math.max(1, Math.round((q.s1 - q.s0) / 6.5));
       const uw = (q.s1 - q.s0) / units;
       for (let i = 0; i < units; i++) {
         const ds = q.s0 + uw * (i + 0.5);
         const tf = front(ds + uw * 0.18);
         door(T, P, ds + uw * 0.18, tf, 0.4, doorCol(), trim, rec.shingle);
-        if (template === 'cross' && alongS && i % 2 === 0 && uw > 4.5) crossGable(out, P, ds - uw * 0.12, Math.min(uw * 0.6, 4.2), q.t1, (q.t1 - q.t0) / 2, eave, kk, 0.4, rec.shingle, trim, gw);
+        const x = crosses.find((x) => x.q === q && Math.abs(x.cs - (ds - uw * 0.12)) < 1e-9);
+        if (x) drawCross(x);
         if (alongS && i % 2 === 1) chimney(T, P, q.s0 + uw * i, (q.t0 + q.t1) / 2, eave, top + 0.8);
       }
     }
     return true;
   }
-  const main = roofs.reduce((a, b2) => ((b2.q.s1 - b2.q.s0) * (b2.q.t1 - b2.q.t0) > (a.q.s1 - a.q.s0) * (a.q.t1 - a.q.t0) ? b2 : a));
   const { q } = main;
   const ls = q.s1 - q.s0;
-  const ds = (q.s0 + q.s1) / 2 + (r() - 0.5) * Math.max(0, ls - 4) * 0.5;
   const tf = front(ds);
-  if (template === 'cross' && main.alongS && ls > 7) {
-    const cs = ds + (r() < 0.5 ? -1 : 1) * Math.min(ls * 0.22, 2.4);
-    crossGable(out, P, cs, Math.min(ls * 0.42, (q.t1 - q.t0) * 0.85), q.t1, (q.t1 - q.t0) / 2, eave, main.kk, 0.45, rec.shingle, trim, gw);
-  }
+  for (const x of crosses) drawCross(x);
   if (r() < 0.65 && ls > 5) porch(out, P, ds, tf, Math.min(ls - 1.4, 2.6 + r() * 2.2), eave, rec, trim, DECK);
   door(T, P, ds, tf, 0.4, doorCol(), trim, null);
   if (r() < 0.6) {
@@ -282,6 +322,7 @@ export function flatHouse(rec, out, ctx, r) {
   const F = { bay: 2.8 + r(), fh, gh: fh + 0.4, top: b.H - 0.3, seed: (rec.seed % 1000) * 0.137, flag: r() < 0.5 ? FLAG.alt : 0, color: rec.wall };
   facadeWalls(out.wall('house'), ring, 0.4, b.H, F);
   facadeWalls(out.wall('house'), ring, b.H, b.H + 0.7, { ...F, plain: true });
+  solidRing(ring, 0, 0.25, b.H, b.H + 0.82);
   const inner = offsetRing(ring, -0.25);
   innerWall(out.trim, inner, b.H, b.H + 0.7, rec.wall.clone().multiplyScalar(0.75));
   band(out.trim, inner, offsetRing(ring, 0.06), b.H + 0.7, b.H + 0.82, trim, trim, true);

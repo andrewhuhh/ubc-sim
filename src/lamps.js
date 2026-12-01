@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { pointInRing } from './physics.js';
-import { heightAt, normalAt } from './terrain.js';
+import { heightAt } from './terrain.js';
+import { PAINT } from './paint.js';
+import { colliders, POST } from './colliders.js';
 
 function glowTexture() {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 128;
   const g = cv.getContext('2d');
   const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  for (let i = 0; i <= 8; i++) {
-    const t = i / 8;
-    grad.addColorStop(t, 'rgba(255,' + Math.round(208 - t * 40) + ',' + Math.round(140 - t * 50) + ',' + Math.exp(-t * t * 4.5) * (1 - t) + ')');
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16;
+    grad.addColorStop(t, 'rgba(255,' + Math.round(222 - t * 40) + ',' + Math.round(170 - t * 60) + ',' + (1 / (1 + (t / 0.07) ** 2)) * (1 - t * t) ** 3 + ')');
   }
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
@@ -36,6 +38,25 @@ export function addLamps(data, group, paint) {
     }
   }
   const blocked = (x, z) => (grid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) || []).some((b) => pointInRing(b.p, x, z));
+  const lanes = new Map();
+  for (const road of data.roads) {
+    if (road.t !== 'road') continue;
+    const p = road.p, r = road.w / 2 + 0.6;
+    for (let i = 2; i < p.length; i += 2) {
+      const seg = [p[i - 2], p[i - 1], p[i], p[i + 1], r];
+      for (let ix = Math.floor((Math.min(seg[0], seg[2]) - r) / CELL); ix <= Math.floor((Math.max(seg[0], seg[2]) + r) / CELL); ix++) {
+        for (let iz = Math.floor((Math.min(seg[1], seg[3]) - r) / CELL); iz <= Math.floor((Math.max(seg[1], seg[3]) + r) / CELL); iz++) {
+          const k = ix + ',' + iz;
+          if (!lanes.has(k)) lanes.set(k, []);
+          lanes.get(k).push(seg);
+        }
+      }
+    }
+  }
+  const onRoad = (x, z) => (lanes.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) || []).some(([ax, az, bx, bz, r]) => {
+    const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(x - ax - dx * t, z - az - dz * t) < r;
+  });
   const fountains = data.pois.filter((p) => p.t === 'fountain').map((p) => [p.x, p.z, p.n === 'Martha Piper Fountain' ? 19 : 5]);
   const taken = new Set();
   const spots = [];
@@ -52,7 +73,7 @@ export function addLamps(data, group, paint) {
         const x = ax + (dx * d) / len + nx * off * side, z = az + (dz * d) / len + nz * off * side;
         side = -side;
         const key = Math.round(x / 8) + ',' + Math.round(z / 8);
-        if (taken.has(key) || blocked(x, z) || fountains.some(([fx, fz, r]) => Math.hypot(x - fx, z - fz) < r)) continue;
+        if (taken.has(key) || blocked(x, z) || onRoad(x, z) || fountains.some(([fx, fz, r]) => Math.hypot(x - fx, z - fz) < r)) continue;
         taken.add(key);
         spots.push([x, z]);
       }
@@ -69,40 +90,88 @@ export function addLamps(data, group, paint) {
   for (const k of ['position', 'normal']) trim.setAttribute(k, new THREE.Float32BufferAttribute(parts.flatMap((g) => [...g.attributes[k].array]), 3));
   const head = new THREE.SphereGeometry(0.15, 6, 4).scale(1, 1.25, 1).translate(0, 4.42, 0);
   const metal = paint(new THREE.MeshStandardMaterial({ color: '#2b3034', roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide }));
-  const bulb = new THREE.MeshStandardMaterial({ color: '#f4ead8', emissive: new THREE.Color('#ffc983'), emissiveIntensity: 0 });
-  const glow = glowTexture();
-  const pool = new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
-  const poolGeo = new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2);
-  const meshes = [[post, metal], [trim, metal], [head, bulb], [poolGeo, pool]].map(([geo, mat]) => {
+  const bulb = new THREE.MeshStandardMaterial({ color: '#f4ead8', emissive: new THREE.Color('#ff9d52'), emissiveIntensity: 0 });
+  const haloMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: '#ffc68c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  haloMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vHalo;')
+      .replace('#include <project_vertex>', [
+        'vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 );',
+        'float haloS = max( 1.0, -mvPosition.z * 0.0035 );',
+        'vHalo = 1.0 / ( haloS * haloS );',
+        'mvPosition.xyz += normalize( -mvPosition.xyz ) * 0.35;',
+        'mvPosition.xy += position.xy * haloS;',
+        'gl_Position = projectionMatrix * mvPosition;',
+      ].join('\n'));
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vHalo;')
+      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= vHalo;');
+  };
+  haloMat.customProgramCacheKey = () => 'lamp-halo';
+  const meshes = [[post, metal], [trim, metal], [head, bulb], [new THREE.PlaneGeometry(2.4, 2.4), haloMat]].map(([geo, mat]) => {
     const m = new THREE.InstancedMesh(geo, mat, spots.length);
     m.castShadow = mat === metal;
     m.receiveShadow = false;
     group.add(m);
     return m;
   });
-  const haloMat = new THREE.PointsMaterial({ map: glow, color: '#ffd9a0', size: 2.2, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
-  const halo = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(spots.flatMap(([x, z]) => [x, heightAt(x, z) + 4.27, z]), 3)), haloMat);
+  const halo = meshes[3];
+  halo.frustumCulled = false;
   halo.visible = false;
-  group.add(halo);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3(), n = new THREE.Vector3();
+  const heads = spots.map(([x, z]) => heightAt(x, z) + 4.27);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
   spots.forEach(([x, z], i) => {
     const y = heightAt(x, z);
+    colliders.cyl(x, z, 0.09, y - 0.2, y + 4.45, POST);
     q.setFromAxisAngle(up, ((i * 2.399) % (Math.PI * 2)));
-    tilt.setFromUnitVectors(up, normalAt(x, z, n)).multiply(q);
-    for (const [k, m] of meshes.entries()) {
-      pos.set(x, y + (k === 3 ? 0.3 : -0.15), z);
-      m.setMatrixAt(i, m4.compose(pos, k === 3 ? tilt : q, one));
-    }
+    for (const m of meshes) m.setMatrixAt(i, m4.compose(pos.set(x, heads[i] - 4.42, z), q, one));
+    halo.setMatrixAt(i, m4.makeTranslation(x, heads[i], z));
   });
   for (const m of meshes) m.computeBoundingSphere();
-  meshes[3].visible = false;
+  const T = 2, R = 11;
+  const x0 = Math.min(...spots.map((s) => s[0])) - R - T, z0 = Math.min(...spots.map((s) => s[1])) - R - T;
+  const nx = Math.ceil((Math.max(...spots.map((s) => s[0])) + R + T - x0) / T), nz = Math.ceil((Math.max(...spots.map((s) => s[1])) + R + T - z0) / T);
+  const y0 = Math.min(...heads) - 1, span = Math.max(...heads) + 1 - y0;
+  const sum = new Float32Array(nx * nz), sx = new Float32Array(nx * nz), sz = new Float32Array(nx * nz), sy = new Float32Array(nx * nz);
+  spots.forEach(([x, z], s) => {
+    for (let j = Math.floor((z - R - z0) / T); j <= Math.ceil((z + R - z0) / T); j++) {
+      for (let i = Math.floor((x - R - x0) / T); i <= Math.ceil((x + R - x0) / T); i++) {
+        const px = x0 + (i + 0.5) * T - x, pz = z0 + (j + 0.5) * T - z, r2 = px * px + pz * pz;
+        if (r2 >= R * R) continue;
+        const f = Math.pow(1 + r2 / 22, -1.5) * (1 - r2 / (R * R)) ** 2, k = j * nx + i, d = Math.sqrt(r2 + 1);
+        sum[k] += f;
+        sx[k] -= (px / d) * f;
+        sz[k] -= (pz / d) * f;
+        sy[k] += heads[s] * f;
+      }
+    }
+  });
+  const texels = new Uint8Array(nx * nz * 4).fill(128);
+  for (let k = 0; k < sum.length; k++) {
+    const w = sum[k];
+    if (w < 1e-3) {
+      texels[k * 4] = 0;
+      continue;
+    }
+    texels[k * 4] = blocked(x0 + ((k % nx) + 0.5) * T, z0 + (Math.floor(k / nx) + 0.5) * T) ? 0 : 255 * (1 - Math.exp(-1.3 * w));
+    texels[k * 4 + 1] = 127.5 + (127.5 * sx[k]) / w;
+    texels[k * 4 + 2] = 127.5 + (127.5 * sz[k]) / w;
+    texels[k * 4 + 3] = (255 * (sy[k] / w - y0)) / span;
+  }
+  const lampTex = new THREE.DataTexture(texels, nx, nz, THREE.RGBAFormat);
+  lampTex.magFilter = lampTex.minFilter = THREE.LinearFilter;
+  lampTex.needsUpdate = true;
+  PAINT.uLampTex.value = lampTex;
+  PAINT.uLampBox.value.set(x0, z0, 1 / (nx * T), 1 / (nz * T));
+  PAINT.uLampY.value.set(y0, span);
+  const light = new THREE.Color('#ffd0a0');
   return {
     count: spots.length,
     setGlow(v) {
-      bulb.emissiveIntensity = v * 3.2;
-      pool.opacity = v * 0.8;
-      haloMat.opacity = v * 0.9;
-      meshes[3].visible = halo.visible = v > 0.03;
+      bulb.emissiveIntensity = v * 0.9;
+      haloMat.opacity = v * 1.3;
+      halo.visible = v > 0.03;
+      PAINT.uLampColor.value.copy(light).multiplyScalar(v * 1.8);
     },
   };
 }

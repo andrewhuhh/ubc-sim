@@ -128,6 +128,13 @@ export class Splats {
     this.uniforms.uHead.value = this.head;
   }
 
+  clear() {
+    this.head = 0;
+    this.followers.clear();
+    this.mesh.count = 0;
+    this.uniforms.uHead.value = 0;
+  }
+
   update(light) {
     this.uniforms.uLight.value = light;
     if (!this.followers.size) return;

@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { obb, at } from './landmarks.js';
 import { pointInRing } from './physics.js';
-import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS } from './buildkit.js';
+import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts } from './buildkit.js';
+import { colliders } from './colliders.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
-import { buildHouse, flatHouse, gableRoof, hipRoof, facadeWalls } from './houses.js';
+import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from './terrain.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from './trees.js';
 
@@ -50,6 +51,7 @@ const PLINTH = {
 const FRAME = { standard: '#ebe7dd', modern: '#cfcbc2', glass: '#3a3f44', gothic: '#d8d3c8', timber: '#3a3633' };
 const DOOR_GLASS = new THREE.Color('#26313a');
 const STEP = new THREE.Color('#bdb9b0');
+const STEEL = new THREE.Color('#7d8084');
 
 function styleFor(b, r) {
   if (b.n) for (const [re, s] of STYLE_RULES) if (re.test(b.n)) return s;
@@ -362,6 +364,7 @@ function makeContext(data) {
 }
 
 function parapet(out, W, ring, y0, ph, F, inside, capCol, capOut) {
+  solidRing(ring, 0, 0.28, y0, y0 + ph + 0.1);
   facadeWalls(W, ring, y0, y0 + ph, { ...F, plain: true });
   const inner = offsetRing(ring, -0.28);
   innerWall(out.trim, inner, y0, y0 + ph, inside);
@@ -509,6 +512,14 @@ function plantings(L, ring, ctx, d, formal, r, blocked, base) {
   });
 }
 
+function supports(acc, b, col) {
+  const base = baseOf(b);
+  for (const c of b.sup) {
+    box(acc, c.x, c.z, c.ux, c.uz, c.g - base - 0.4, c.top - base, c.hl, c.hw, col);
+    if (c.hl > 0.3 || c.hw > 0.3) box(acc, c.x, c.z, c.ux, c.uz, c.top - base - 0.35, c.top - base, c.hl + 0.12, c.hw + 0.12, col.clone().multiplyScalar(1.06));
+  }
+}
+
 function canopy(rec, out) {
   const { b, wall, roof } = rec;
   const ring = toRing(b.p, true);
@@ -517,7 +528,7 @@ function canopy(rec, out) {
   band(out.trim, ring, ring, y0, b.H, wall, roof);
   fillRing(out.trim, ring, [], b.H, roof);
   fillRing(out.trim, ring, [], y0, wall.clone().multiplyScalar(0.8), DOWN);
-  if (y0 > 2) {
+  if (y0 > 2 && !b.sup) {
     const step = Math.max(1, Math.ceil(ring.length / 12));
     for (let i = 0; i < ring.length; i += step) {
       const [x, z] = offsetRing(ring, -0.35)[i];
@@ -526,17 +537,9 @@ function canopy(rec, out) {
   }
 }
 
-function campus(rec, out, ctx) {
+function facadeSpec(rec, r) {
   const { b, style, kind, wall } = rec;
-  const r = rng(rec.seed * 13 + 5);
   const m = b.m || 0, H = b.H;
-  if (kind === 'roof' || H - m < 1.2) return canopy(rec, out);
-  const outer = toRing(b.p, true), holes = (b.h || []).map((h) => toRing(h, false));
-  if (outer.length < 3) return;
-  const W = out.wall(style);
-  const T = out.trim;
-  const area = signedArea(outer) + holes.reduce((s, h) => s + signedArea(h), 0);
-  const perimeter = outer.reduce((s, p, i) => s + Math.hypot(outer[(i + 1) % outer.length][0] - p[0], outer[(i + 1) % outer.length][1] - p[1]), 0);
   const res = RESIDENTIAL.has(kind);
   const typ = res ? 3.0 : 3.9;
   const floors = Math.max(1, Math.round(b.l || (H - m) / typ));
@@ -557,6 +560,28 @@ function campus(rec, out, ctx) {
   const alt = style === 'standard' ? brick : style === 'modern' ? r() < 0.35 : false;
   const bay = { standard: 2.7, modern: 3.0, glass: 3.0, gothic: 3.4, timber: 2.6 }[style] + r() * 0.6;
   const F = { bay, fh, gh, top: H - 0.15, seed: (rec.seed % 1000) * 0.137, flag: (store ? FLAG.storefront : 0) + (alt ? FLAG.alt : 0), color: rec.near, plain };
+  return { res, floors, gh, fh, plain, brick, store, alt, bay, F };
+}
+
+function campusRoof(rec) {
+  const { b } = rec, o = obb(b.p), hy = o.W / 2, k = Math.min(o.W * 0.38, 4) / hy;
+  const hip = rec.pitched.hip || b.rs === 'hipped' || b.rs === 'pyramidal';
+  const { faces } = hip ? hipFaces(-o.L / 2, o.L / 2, 0, hy, b.H, k, 0.4, true) : gableFaces(-o.L / 2, o.L / 2, 0, hy, b.H, k, 0.4, 0.3, true);
+  return { o, hy, k, hip, faces };
+}
+
+function campus(rec, out, ctx) {
+  const { b, style, kind, wall } = rec;
+  const r = rng(rec.seed * 13 + 5);
+  const m = b.m || 0, H = b.H;
+  if (kind === 'roof' || H - m < 1.2) return canopy(rec, out);
+  const outer = toRing(b.p, true), holes = (b.h || []).map((h) => toRing(h, false));
+  if (outer.length < 3) return;
+  const W = out.wall(style);
+  const T = out.trim;
+  const area = signedArea(outer) + holes.reduce((s, h) => s + signedArea(h), 0);
+  const perimeter = outer.reduce((s, p, i) => s + Math.hypot(outer[(i + 1) % outer.length][0] - p[0], outer[(i + 1) % outer.length][1] - p[1]), 0);
+  const { res, floors, gh, fh, plain, store, alt, bay, F } = facadeSpec(rec, r);
   const [pcol, ph, pout] = PLINTH[style];
   const plinth = new THREE.Color(pcol);
   const inside = rec.near.clone().multiplyScalar(0.78);
@@ -625,10 +650,9 @@ function campus(rec, out, ctx) {
   }
 
   if (rec.pitched) {
-    const o = obb(b.p);
+    const { o, hy, k, hip } = campusRoof(rec);
     const P = (s, t, y) => { const [x, z] = at(o, s, t); return [x, y, z]; };
-    const hy = o.W / 2, k = Math.min(o.W * 0.38, 4) / hy;
-    if (rec.pitched.hip || b.rs === 'hipped' || b.rs === 'pyramidal') hipRoof(out, P, -o.L / 2, o.L / 2, 0, hy, H, k, 0.4, true, rec.shingle, rec.near.clone().multiplyScalar(0.9));
+    if (hip) hipRoof(out, P, -o.L / 2, o.L / 2, 0, hy, H, k, 0.4, true, rec.shingle, rec.near.clone().multiplyScalar(0.9));
     else gableRoof(out, P, -o.L / 2, o.L / 2, 0, hy, H, k, 0.4, 0.3, true, rec.shingle, rec.near.clone().multiplyScalar(0.9), (a, b2, c) => {
       const n = normalOf(a, b2, c);
       T.tri(a, b2, c, n, rec.near);
@@ -717,10 +741,16 @@ export function addBuildings({ data, group, renderer, special }) {
     const small = b.H <= 8 && area < 450 && !b.st && m < 0.5;
     const pitched = (style === 'house' || (small && style === 'standard') || (PITCHED.has(b.rs) && m < 0.5 && !b.st)) ? farPitched(Rf, b, r) : null;
     if (!pitched && b.H > 6 && !b.st && (style === 'standard' || style === 'modern' || style === 'glass')) roofUnits(Rf, toRing(b.p), (b.h || []).map((h) => toRing(h, false)), b.H, r, Math.min(6, Math.floor(area / 500)));
+    if (b.sup?.length) supports(Rf, b, b.k === 'roof' ? STEEL : wall.clone().multiplyScalar(0.92));
     Wb.lift(w0, baseOf(b));
     Rf.lift(r0, baseOf(b));
     const near = ownWall || (NEAR_COLORS[style] ? new THREE.Color(NEAR_COLORS[style]).multiply(wall) : wall);
     const rec = { b, style, kind, wall, near, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7 };
+    if (!(style === 'house' && m < 0.5) && kind !== 'roof' && b.H - m >= 1.2) {
+      const { F, floors, gh, fh } = facadeSpec(rec, rng(rec.seed * 13 + 5));
+      const pod = b.H >= 30 && floors >= 8 && !b.h?.length && m < 0.5 && area > 300 && insetRing(toRing(b.p, true), 1.6) ? gh + fh : 0;
+      b.fac = { style, bay: F.bay, fh: F.fh, gh: F.gh, top: F.top, seed: F.seed, flag: F.flag, plain: F.plain, pod };
+    }
     const key = ix + ',' + iz;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(rec);
@@ -746,6 +776,16 @@ export function addBuildings({ data, group, renderer, special }) {
   group.add(farRoofs);
 
   const ctx = makeContext(data);
+  for (const recs of cells.values()) {
+    for (const rec of recs) {
+      const { b } = rec;
+      if (rec.style === 'house' && (b.m || 0) < 0.5) b.roof = houseRoof(rec, ctx);
+      else if (rec.pitched && rec.kind !== 'roof' && b.H - (b.m || 0) >= 1.2) {
+        const { o, hy, faces } = campusRoof(rec);
+        b.roof = { top: b.H, parts: [roofParts(o, [-o.L / 2, o.L / 2, -hy, hy], faces, b.H)] };
+      }
+    }
+  }
   const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial()]];
   const near = kinds.map(([key, spec, mat]) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
@@ -760,7 +800,7 @@ export function addBuildings({ data, group, renderer, special }) {
   const startCell = (recs) => {
     const walls = {};
     return {
-      recs, i: 0, walls,
+      recs, i: 0, walls, solids: [],
       out: {
         trim: new Acc(TRIM_ATTRS),
         shingle: new Acc(SHINGLE_ATTRS),
@@ -773,13 +813,18 @@ export function addBuildings({ data, group, renderer, special }) {
     const rec = job.recs[job.i++], out = job.out, walls = job.walls;
     const r = rng(rec.seed * 7 + 3);
     const marks = new Map([out.trim, out.shingle, out.leaf, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
+    const s0 = job.solids.length;
+    SOLIDS.list = job.solids;
     if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
       if (!buildHouse(rec, out, ctx, r)) flatHouse(rec, out, ctx, r);
     } else campus(rec, out, ctx);
+    SOLIDS.list = null;
+    if (rec.b.sup?.length) supports(out.trim, rec.b, rec.b.k === 'roof' ? STEEL : rec.near.clone().multiplyScalar(0.92));
     for (const acc of [out.trim, out.shingle, out.leaf, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
+    for (let i = s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
   };
-  const finishCell = ({ out, walls }) => {
-    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays() };
+  const finishCell = ({ out, walls, solids }) => {
+    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), solids };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
     return res;
   };
@@ -848,7 +893,7 @@ export function addBuildings({ data, group, renderer, special }) {
     n.free = merged;
   };
 
-  const cache = new Map(), jobs = new Map();
+  const cache = new Map(), jobs = new Map(), solid = new Set();
   let shown = null, pending = null;
   const swap = (p) => {
     const want = new Set(p.keys);
@@ -860,6 +905,12 @@ export function addBuildings({ data, group, renderer, special }) {
       }
       n.mesh.geometry.setDrawRange(0, n.used);
       n.mesh.visible = n.used > 0;
+    }
+    for (const k of solid) if (!want.has(k)) { colliders.remove('bld:' + k); solid.delete(k); }
+    for (const k of p.keys) {
+      if (solid.has(k)) continue;
+      solid.add(k);
+      for (const [x, z, ux, uz, hl, hw, y0, y1] of cache.get(k).solids) colliders.obb(x, z, ux, uz, hl, hw, y0, y1, undefined, 'bld:' + k);
     }
     cut.value.set(p.ix - NEAR, p.iz - NEAR, p.ix + NEAR, p.iz + NEAR);
     shown = p.want;

@@ -47,6 +47,11 @@ function sample(lv, x, z) {
   return tx >= tz ? a + (b - a) * tx + (d - b) * tz : a + (c - a) * tz + (d - c) * tx;
 }
 
+export function terrainExtent() {
+  const outer = levels[levels.length - 1];
+  return outer ? [outer.x0, outer.z0, outer.x1, outer.z1] : null;
+}
+
 export function heightAt(x, z) {
   for (const lv of levels) {
     if (x >= lv.x0 && x <= lv.x1 && z >= lv.z0 && z <= lv.z1) return sample(lv, x, z);

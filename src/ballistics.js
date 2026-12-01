@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GROUND, WATER_LEVEL } from './world.js';
 import { heightAt, normalAt } from './terrain.js';
 import { treeShape } from './trees.js';
+import { colliders } from './colliders.js';
 
 export const GRAVITY = 12;
 const STEP = 0.3;
@@ -54,7 +55,7 @@ export class WorldTrace {
   building(p) {
     let hit = null;
     this.physics.query(p.x, p.z, p.x, p.z, (b) => {
-      if (!hit && p.y <= b.H && p.y >= b.m && this.physics.contains(b, p.x, p.z)) hit = b;
+      if (!hit && !b.open && p.y <= b.top && p.y >= b.m && this.physics.contains(b, p.x, p.z)) hit = b;
     });
     return hit;
   }
@@ -64,6 +65,7 @@ export class WorldTrace {
     if (p.y <= Math.max(g, WATER_LEVEL)) return g > WATER_LEVEL ? { kind: 'ground', y: g } : { kind: 'water', y: WATER_LEVEL };
     const b = this.building(p);
     if (b) return { kind: 'building', b };
+    if (this.physics.interiors?.blocked(p.x, p.y, p.z)) return { kind: 'solid' };
     const t = this.tree(p);
     if (t) return { kind: 'tree', t };
     return null;
@@ -87,8 +89,11 @@ export class WorldTrace {
     const len = a.distanceTo(b);
     const n = Math.max(1, Math.ceil(len / STEP));
     const { p, q } = this;
+    const near = colliders.ray(a, b), h = colliders.hit;
+    const prop = () => ({ kind: 'prop', shape: h.shape, point: new THREE.Vector3().lerpVectors(a, b, near), normal: new THREE.Vector3(h.nx, h.ny, h.nz), t: near });
     let prev = 0, found = null;
     for (let i = 1; i <= n; i++) {
+      if (prev >= near) return prop();
       p.lerpVectors(a, b, i / n);
       found = this.probe(p);
       if (found) {
@@ -98,6 +103,7 @@ export class WorldTrace {
           p.lerpVectors(a, b, mid);
           if (this.probe(p)) hi = mid; else lo = mid;
         }
+        if (near < hi) return prop();
         p.lerpVectors(a, b, hi);
         q.lerpVectors(a, b, lo);
         found = this.probe(p) || found;
@@ -105,7 +111,7 @@ export class WorldTrace {
       }
       prev = i / n;
     }
-    return null;
+    return near < 1 ? prop() : null;
   }
 
   surface(hit, point, before, t, dir) {
@@ -114,13 +120,16 @@ export class WorldTrace {
     if (hit.kind === 'ground' || hit.kind === 'water') point.y = hit.y;
     else if (hit.kind === 'building') {
       const b = hit.b;
-      if (before.y >= b.H - 0.02) point.y = b.H;
+      if (before.y >= b.top - 0.02) point.y = b.top;
       else if (before.y <= b.m + 0.02) normal.set(0, -1, 0);
       else {
         this.wallNormal(b, point.x, point.z, normal);
         if (normal.x * (before.x - point.x) + normal.z * (before.z - point.z) < 0) normal.negate();
         if (normal.dot(dir) > 0) normal.negate();
       }
+    } else if (hit.kind === 'solid') {
+      if (Math.abs(dir.y) > 0.7) normal.set(0, -Math.sign(dir.y), 0);
+      else normal.copy(dir).negate().setY(0).normalize();
     } else {
       const s = hit.t;
       if (s.cone) normal.set(point.x - s.x, s.r / (s.y1 - s.y0) * Math.hypot(point.x - s.x, point.z - s.z), point.z - s.z);

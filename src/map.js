@@ -1,3 +1,7 @@
+import { heightAt, terrainExtent, WATER_LEVEL } from './terrain.js';
+import { SHOP_COLORS } from './storefronts.js';
+
+const WATER = '#9cc5dc', LAND = '#e3e8d6', WILD = '#b5cba4';
 const MAP_AREA = {
   farm: '#d8deb2', grass: '#c3daa4', park: '#b9d59a', garden: '#b0d292', scrub: '#a9c38e', wood: '#97b882',
   dirt: '#dccfb7', sand: '#f1e6c4', pitch: '#a9d78f', track: '#dc9e8a', parking: '#d6d6d4', plaza: '#eee9df',
@@ -16,19 +20,61 @@ export function polyPath(g, poly, tx, tz) {
   for (const h of poly.h || []) tracePath(g, h, tx, tz);
 }
 
+function drawTerrain(step) {
+  const ext = terrainExtent();
+  if (!ext) return null;
+  const [x0, z0, x1, z1] = ext;
+  const w = Math.ceil((x1 - x0) / step), h = Math.ceil((z1 - z0) / step);
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const g = cv.getContext('2d'), im = g.createImageData(w, h), px = im.data;
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const water = rgb(WATER), wild = rgb(WILD), sand = rgb(MAP_AREA.sand);
+  for (let j = 0, o = 0; j < h; j++) {
+    const z = z0 + (j + 0.5) * step;
+    for (let i = 0; i < w; i++, o += 4) {
+      const y = heightAt(x0 + (i + 0.5) * step, z);
+      const s = Math.min(1, Math.max(0, (y - WATER_LEVEL - 0.8) / 2.2));
+      for (let c = 0; c < 3; c++) px[o + c] = y <= WATER_LEVEL ? water[c] : sand[c] + (wild[c] - sand[c]) * s * s * (3 - 2 * s);
+      px[o + 3] = 255;
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return { canvas: cv, minx: x0, minz: z0, w: w * step, h: h * step };
+}
+
 export function drawMap(data, scale) {
-  const [minx, minz, maxx, maxz] = data.bounds;
+  const ext = [...data.bounds];
+  const grow = (p) => {
+    for (let i = 0; i < p.length; i += 2) {
+      ext[0] = Math.min(ext[0], p[i]); ext[2] = Math.max(ext[2], p[i]);
+      ext[1] = Math.min(ext[1], p[i + 1]); ext[3] = Math.max(ext[3], p[i + 1]);
+    }
+  };
+  grow(data.land.p);
+  for (const list of [data.areas, data.roads, data.buildings]) for (const f of list) grow(f.p);
+  const [minx, minz, maxx, maxz] = ext;
+  const [bx0, bz0, bx1, bz1] = data.bounds;
   const cv = document.createElement('canvas');
   cv.width = Math.ceil((maxx - minx) * scale);
   cv.height = Math.ceil((maxz - minz) * scale);
   const g = cv.getContext('2d');
   const tx = (x) => (x - minx) * scale;
   const tz = (z) => (z - minz) * scale;
-  g.fillStyle = '#9cc5dc';
+  g.fillStyle = WATER;
   g.fillRect(0, 0, cv.width, cv.height);
-  g.fillStyle = '#e3e8d6';
+  g.fillStyle = LAND;
   polyPath(g, data.land, tx, tz);
   g.fill('evenodd');
+  g.save();
+  g.clip('evenodd');
+  g.beginPath();
+  g.rect(0, 0, cv.width, cv.height);
+  g.rect(tx(bx0), tz(bz0), (bx1 - bx0) * scale, (bz1 - bz0) * scale);
+  g.fillStyle = WILD;
+  g.fill('evenodd');
+  g.restore();
   for (const a of data.areas) {
     g.fillStyle = MAP_AREA[a.t];
     polyPath(g, a, tx, tz);
@@ -54,7 +100,40 @@ export function drawMap(data, scale) {
     g.fill('evenodd');
     g.stroke();
   }
-  return { canvas: cv, scale, minx, minz, maxx, maxz };
+  return { canvas: cv, scale, minx, minz, maxx, maxz, bounds: data.bounds, far: drawTerrain(6) };
+}
+
+function paintMap(g, img) {
+  const f = img.far;
+  if (f) g.drawImage(f.canvas, f.minx, f.minz, f.w, f.h);
+  g.drawImage(img.canvas, img.minx, img.minz, img.canvas.width / img.scale, img.canvas.height / img.scale);
+}
+
+function playArea(g, img, toScreen, W, H) {
+  const [x0, z0, x1, z1] = img.bounds;
+  const outline = () => {
+    for (const [i, [x, z]] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].entries()) g[i ? 'lineTo' : 'moveTo'](...toScreen(x, z));
+    g.closePath();
+  };
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, W, H);
+  outline();
+  g.fillStyle = 'rgba(0, 22, 48, 0.22)';
+  g.fill('evenodd');
+  g.beginPath();
+  outline();
+  g.lineJoin = 'round';
+  g.shadowColor = 'rgba(255, 210, 100, 0.95)';
+  g.shadowBlur = 12;
+  g.strokeStyle = 'rgba(255, 220, 135, 0.6)';
+  g.lineWidth = 4;
+  g.stroke();
+  g.shadowBlur = 0;
+  g.strokeStyle = 'rgba(255, 251, 238, 0.9)';
+  g.lineWidth = 1.5;
+  g.stroke();
+  g.restore();
 }
 
 function arrow(g, x, y, angle, size, fill) {
@@ -75,6 +154,14 @@ function arrow(g, x, y, angle, size, fill) {
   g.restore();
 }
 
+const SHOP_GLYPHS = { cafe: 'C', food: 'F', grocery: 'G', bar: 'P', bank: '$', pharmacy: '+', books: 'B', service: 'S', shop: 'S' };
+
+function shopIcon(g, x, y, cat) {
+  dot(g, x, y, 6.5, SHOP_COLORS[cat] || SHOP_COLORS.shop);
+  g.fillStyle = '#ffffff';
+  g.fillText(SHOP_GLYPHS[cat] || 'S', x, y + 0.5);
+}
+
 function dot(g, x, y, r, fill, ring = '#ffffff') {
   g.beginPath();
   g.arc(x, y, r, 0, Math.PI * 2);
@@ -83,6 +170,20 @@ function dot(g, x, y, r, fill, ring = '#ffffff') {
   g.lineWidth = 2;
   g.strokeStyle = ring;
   g.stroke();
+}
+
+function playerDot(g, x, y, p, label) {
+  dot(g, x, y, p.pinned ? 6 : 5, /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#5b6478', p.pinned ? '#f2a900' : '#ffffff');
+  if (!label) return;
+  g.font = '700 11px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'bottom';
+  g.lineJoin = 'round';
+  g.lineWidth = 3;
+  g.strokeStyle = 'rgba(0, 14, 36, 0.85)';
+  g.strokeText(p.name, x, y - 8);
+  g.fillStyle = '#fbf7ee';
+  g.fillText(p.name, x, y - 8);
 }
 
 export class Minimap {
@@ -105,20 +206,22 @@ export class Minimap {
     g.beginPath();
     g.arc(c, c, c, 0, Math.PI * 2);
     g.clip();
-    g.fillStyle = '#9cc5dc';
+    g.fillStyle = WATER;
     g.fillRect(0, 0, size, size);
     const rot = this.northUp ? 0 : yaw;
-    g.translate(c, c);
-    g.rotate(rot);
-    g.scale(this.k / img.scale, this.k / img.scale);
-    g.translate(-(m.player.x - img.minx) * img.scale, -(m.player.z - img.minz) * img.scale);
-    g.drawImage(img.canvas, 0, 0);
-    g.restore();
     const toScreen = (x, z) => {
       const dx = (x - m.player.x) * this.k, dz = (z - m.player.z) * this.k;
       const cs = Math.cos(rot), sn = Math.sin(rot);
       return [c + dx * cs - dz * sn, c + dx * sn + dz * cs];
     };
+    g.translate(c, c);
+    g.rotate(rot);
+    g.scale(this.k, this.k);
+    g.translate(-m.player.x, -m.player.z);
+    paintMap(g, img);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    playArea(g, img, toScreen, size, size);
+    g.restore();
     const clampEdge = ([x, y]) => {
       const dx = x - c, dy = y - c, d = Math.hypot(dx, dy), max = c - 8;
       return d > max ? [c + (dx / d) * max, c + (dy / d) * max] : [x, y];
@@ -131,6 +234,10 @@ export class Minimap {
     if (m.bike) {
       const [x, y] = clampEdge(toScreen(m.bike.x, m.bike.z));
       dot(g, x, y, 4.5, '#0055b7');
+    }
+    for (const p of m.players) {
+      const s = toScreen(p.x, p.z), [x, y] = clampEdge(s);
+      playerDot(g, x, y, p, x === s[0] && y === s[1]);
     }
     arrow(g, c, c, rot + Math.atan2(Math.sin(m.player.heading), -Math.cos(m.player.heading)), 9, '#002145');
     if (!this.northUp) {
@@ -183,7 +290,7 @@ export class FullMap {
       if (touches.has(e.pointerId)) touches.set(e.pointerId, local(e));
       if (pinch && touches.size >= 2) {
         const p = pair();
-        const k = Math.max(0.15, Math.min(6, pinch.k * p.d / Math.max(1, pinch.d)));
+        const k = Math.max(0.06, Math.min(6, pinch.k * p.d / Math.max(1, pinch.d)));
         this.view.k = k;
         this.view.x = pinch.wx - (p.x - this.cv.clientWidth / 2) / k;
         this.view.z = pinch.wz - (p.y - this.cv.clientHeight / 2) / k;
@@ -224,7 +331,7 @@ export class FullMap {
       e.preventDefault();
       const [sx, sy] = local(e);
       const [wx, wz] = this.toWorld(sx, sy);
-      const k = Math.max(0.15, Math.min(6, this.view.k * Math.exp(-e.deltaY * 0.0015)));
+      const k = Math.max(0.06, Math.min(6, this.view.k * Math.exp(-e.deltaY * 0.0015)));
       this.view.k = k;
       this.view.x = wx - (sx - this.cv.clientWidth / 2) / k;
       this.view.z = wz - (sy - this.cv.clientHeight / 2) / k;
@@ -234,6 +341,13 @@ export class FullMap {
 
   open(center) {
     this.view = { x: center.x, z: center.z, k: 1.1 };
+    this.draw();
+  }
+
+  center(x, z) {
+    this.view.x = x;
+    this.view.z = z;
+    this.view.k = Math.max(this.view.k, 1.4);
     this.draw();
   }
 
@@ -281,15 +395,16 @@ export class FullMap {
     }
     const g = this.g, img = this.img, v = this.view;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#9cc5dc';
+    g.fillStyle = WATER;
     g.fillRect(0, 0, W, H);
     g.save();
     g.translate(W / 2, H / 2);
-    g.scale(v.k / img.scale, v.k / img.scale);
-    g.translate(-(v.x - img.minx) * img.scale, -(v.z - img.minz) * img.scale);
+    g.scale(v.k, v.k);
+    g.translate(-v.x, -v.z);
     g.imageSmoothingQuality = 'high';
-    g.drawImage(img.canvas, 0, 0);
+    paintMap(g, img);
     g.restore();
+    playArea(g, img, (x, z) => this.toScreen(x, z), W, H);
     if (v.k >= 1.4) {
       g.font = '600 11px system-ui, sans-serif';
       g.textAlign = 'center';
@@ -305,6 +420,17 @@ export class FullMap {
         g.fillText(p.name, x, y);
       }
     }
+    if (v.k >= 1.2) {
+      g.font = '700 9px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (const p of this.places) {
+        if (p.kind !== 'shop') continue;
+        const [x, y] = this.toScreen(p.x, p.z);
+        if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
+        shopIcon(g, x, y, p.cat);
+      }
+    }
     const m = this.markers();
     for (const cp of m.checkpoints) {
       const [x, y] = this.toScreen(cp.x, cp.z);
@@ -313,6 +439,10 @@ export class FullMap {
     if (m.bike) {
       const [x, y] = this.toScreen(m.bike.x, m.bike.z);
       dot(g, x, y, 6, '#0055b7');
+    }
+    for (const p of m.players) {
+      const [x, y] = this.toScreen(p.x, p.z);
+      if (x > -60 && y > -20 && x < W + 60 && y < H + 20) playerDot(g, x, y, p, true);
     }
     if (this.pin) {
       const [x, y] = this.toScreen(this.pin.x, this.pin.z);

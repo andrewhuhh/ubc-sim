@@ -387,7 +387,7 @@ export class Fungi {
   }
 
   get prompt() {
-    return this.near ? '<kbd>E</kbd> Harvest ' + this.near.spec.name : '';
+    return this.near ? (this.ctx.interact?.() || '<kbd>E</kbd>') + ' Harvest ' + this.near.spec.name : '';
   }
 
   act() {

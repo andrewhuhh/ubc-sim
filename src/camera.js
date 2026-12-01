@@ -6,6 +6,8 @@ import { ADS_ZOOM } from './paintball.js';
 const VIEW_TIME = 0.32;
 const AIM_TIME = 0.25;
 const HIDE_R = 0.9;
+const ROLL_R = 0.3;
+const ROLL_DIP = 0.5;
 const INDOOR_HOLD = 250;
 const SHELL_STEPS = 14;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -44,7 +46,7 @@ export class CameraRig {
 
   blocked(a, b) {
     const { physics, interiors } = this.ctx;
-    const hit = physics.segmentBlocked(a, b);
+    const hit = physics.segmentBlocked(a, b, 0);
     if (interiors.inside) return hit;
     for (let i = 1; i <= SHELL_STEPS && i / SHELL_STEPS <= hit; i++) {
       const t = i / SHELL_STEPS, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
@@ -58,16 +60,17 @@ export class CameraRig {
     const state = this.ctx.state();
     if (interiors.inside) this.insideAt = performance.now();
     const v = views[cam.view];
-    if (P.riding && performance.now() - cam.lastMouse > 900 && Math.abs(bike.speed) > 1) {
-      cam.yaw = turn(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
+    const D = P.driving;
+    if ((P.riding && Math.abs(bike.speed) > 1) || (D && Math.abs(D.speed) > 1)) {
+      if (performance.now() - cam.lastMouse > 900) cam.yaw = turn(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
     }
-    const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (P.riding ? 1.75 : P.swimming ? 1.5 : 1.55);
+    const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (D ? 1 : P.riding ? 1.75 : P.swimming ? 1.5 : 1.55 - 0.62 * (P.crouch || 0) - 0.18 * (P.slide || 0));
     const q = -cam.pitch;
     this.eye.set(P.pos.x, headY + 0.12, P.pos.z);
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
     const aiming = paintball.aiming;
-    const mode = state === 'character' ? 'char' : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
+    const mode = state === 'character' ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
       if (this.mode !== null) {
         const ads = aiming !== this.aiming;
@@ -99,7 +102,12 @@ export class CameraRig {
         dist = 3.4;
         side = 0.9;
       }
-      const target = this.target.set(P.pos.x, headY - (mode === 'char' ? 0.5 : 0), P.pos.z);
+      if (D) {
+        pitch = Math.max(cam.pitch, v.minPitch ?? 0.06);
+        dist = cam.view === 0 ? D.S.camDist : Math.max(v.dist, D.S.camDist * 1.6);
+        side = 0;
+      }
+      const target = D ? this.target.set(D.it.x, D.it.y + D.S.camH, D.it.z) : this.target.set(P.pos.x, headY - (mode === 'char' ? 0.5 : 0), P.pos.z);
       target.x += Math.cos(yaw) * side;
       target.z -= Math.sin(yaw) * side;
       const desired = this.goal.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
@@ -124,12 +132,21 @@ export class CameraRig {
       this.dir.applyQuaternion(this.qt.identity().slerp(this.q, e));
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
+    fov += 7 * (P.slide || 0);
     if (Math.abs(camera.fov - fov) > 0.001) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    camera.lookAt(this.dir.add(camera.position));
     cam.fpView = (mode === 'fp' || this.t < 1) && camera.position.distanceToSquared(this.eye) < HIDE_R * HIDE_R;
     avatar.setVisible(!cam.fpView);
+    const flip = mode === 'fp' && !D ? this.ctx.flip() : 0;
+    if (flip && this.ctx.rolling()) {
+      const r = ROLL_R * Math.sin(flip);
+      camera.position.x += Math.sin(P.heading) * r;
+      camera.position.z += Math.cos(P.heading) * r;
+      camera.position.y -= ROLL_DIP * (1 - Math.cos(flip));
+    }
+    camera.lookAt(this.dir.add(camera.position));
+    if (flip) camera.rotateX(-flip);
   }
 }

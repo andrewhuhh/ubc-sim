@@ -25,7 +25,7 @@
     <button id="clock" class="ui-chip" type="button"><b id="clock-time">--:--</b><span id="clock-weather">Checking the sky…</span></button>
     <div id="online" class="ui-chip sm" hidden><i class="ui-dot"></i><span id="online-count">1 online</span></div>
     <div id="run" class="ui-card" hidden>
-      <div class="run-head"><span>Fountain hop</span><b id="run-time">0:00.0</b></div>
+      <div class="run-head"><span id="run-name">Fountain hop</span><b id="run-time">0:00.0</b></div>
       <ol id="run-list" class="ui-list"></ol>
       <div id="run-foot"></div>
       <div class="ui-meter thin bad"><i id="giveup-bar"></i></div>
@@ -47,7 +47,7 @@
       <p>A walkable, stylised UBC Point Grey campus in your browser, built from OpenStreetMap.</p>
       <button id="play" class="ui-btn primary" type="button" disabled>Loading…</button>
       <div id="load-bar" class="ui-meter thin load-bar"><i></i></div>
-      <p class="keys-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump · <kbd>E</kbd> bike · <kbd>M</kbd> map · <kbd>Esc</kbd> settings</p>
+      <p class="keys-hint"><kbd data-act="forward">W</kbd><kbd data-act="left">A</kbd><kbd data-act="back">S</kbd><kbd data-act="right">D</kbd> move · <kbd data-act="sprint">Shift</kbd> sprint · <kbd data-act="jump">Space</kbd> jump · <kbd data-act="crouch">C</kbd> crouch · <kbd data-act="interact">E</kbd> bike · <kbd data-act="map">M</kbd> map · <kbd>Esc</kbd> settings</p>
       <p class="tiny">Unofficial fan project, not affiliated with the University of British Columbia. Inspired by Stanford Simulator. Best on a desktop with a keyboard.</p>
     </div>
   </div>
@@ -66,50 +66,7 @@
       </nav>
       <div class="ui-panel-body">
         <section data-pane="controls">
-          <h3 class="ui-h">Move</h3>
-          <ul class="ui-group keys">
-            <li class="ui-row"><span>Forward</span><span><kbd>W</kbd></span></li>
-            <li class="ui-row"><span>Back</span><span><kbd>S</kbd></span></li>
-            <li class="ui-row"><span>Left</span><span><kbd>A</kbd></span></li>
-            <li class="ui-row"><span>Right</span><span><kbd>D</kbd></span></li>
-            <li class="ui-row"><span>Sprint</span><span><kbd>Shift</kbd></span></li>
-            <li class="ui-row"><span>Jump / climb</span><span><kbd>Space</kbd></span></li>
-            <li class="ui-row"><span>Enter building, elevator, harvest fungi</span><span><kbd>E</kbd></span></li>
-          </ul>
-          <h3 class="ui-h">Bike</h3>
-          <ul class="ui-group keys">
-            <li class="ui-row"><span>Get on / off</span><span><kbd>E</kbd></span></li>
-            <li class="ui-row"><span>Call bike</span><span><kbd>B</kbd></span></li>
-          </ul>
-          <h3 class="ui-h">Camera</h3>
-          <ul class="ui-group keys">
-            <li class="ui-row"><span>Next view</span><span><kbd>F</kbd></span></li>
-            <li class="ui-row"><span>Swap shoulder</span><span><kbd>Q</kbd></span></li>
-            <li class="ui-row"><span>Map</span><span><kbd>M</kbd></span></li>
-            <li class="ui-row"><span>Minimap north-up</span><span><kbd>Y</kbd></span></li>
-          </ul>
-          <h3 class="ui-h">Paintball</h3>
-          <ul class="ui-group keys">
-            <li class="ui-row"><span>Paintball mode</span><span><kbd>P</kbd></span></li>
-            <li class="ui-row"><span>Fire / reload</span><span><kbd>LMB</kbd><kbd>R</kbd></span></li>
-            <li class="ui-row"><span>Aim down sights</span><span><kbd>RMB</kbd><kbd>Z</kbd></span></li>
-            <li class="ui-row"><span>Pick weapon</span><span><kbd>1-4</kbd><kbd>Wheel</kbd></span></li>
-          </ul>
-          <h3 class="ui-h">Social</h3>
-          <ul class="ui-group keys">
-            <li class="ui-row"><span>Chat</span><span><kbd>T</kbd><kbd>Enter</kbd></span></li>
-            <li class="ui-row"><span>Say hi to a student</span><span><kbd>G</kbd></span></li>
-            <li class="ui-row"><span>Players online</span><span><kbd>Tab</kbd></span></li>
-          </ul>
-          <h3 class="ui-h">Other</h3>
-          <ul class="ui-group keys">
-            <li class="ui-row"><span>Fountain hop</span><span><kbd>H</kbd></span></li>
-            <li class="ui-row"><span>Fishing rod (at a fishing spot)</span><span><kbd>C</kbd></span></li>
-            <li class="ui-row"><span>Cast / hook / reel (hold)</span><span><kbd>LMB</kbd><kbd>Space</kbd></span></li>
-            <li class="ui-row"><span>Hide UI</span><span><kbd>F1</kbd></span></li>
-            <li class="ui-row"><span>Show FPS</span><span><kbd>&#96;</kbd></span></li>
-            <li class="ui-row"><span>Settings</span><span><kbd>Esc</kbd></span></li>
-          </ul>
+          <div id="keybinds"></div>
         </section>
         <section data-pane="display" hidden>
           <h3 class="ui-h">Graphics</h3>
@@ -181,11 +138,12 @@
           </div>
           <h3 class="ui-h">Play</h3>
           <div class="ui-group">
-            <label class="ui-row"><span>Fun mode <small>Low gravity, huge jumps, fast sprint</small></span><input type="checkbox" class="ui-switch" id="opt-fun"></label>
+            <label class="ui-row"><span>Fun mode <small>Adds web slinging (hold right mouse or X) and a double jump that flips when you move forward</small></span><input type="checkbox" class="ui-switch" id="opt-fun"></label>
           </div>
           <div class="ui-btns">
             <button id="btn-map" class="ui-btn" type="button">Map &amp; teleport</button>
             <button id="btn-paintball" class="ui-btn" type="button">Paintball mode</button>
+            <button id="btn-unstuck" class="ui-btn" type="button" title="Move to the nearest open spot outdoors">Unstuck</button>
           </div>
         </section>
         <section data-pane="online" hidden>
@@ -224,23 +182,29 @@
           <div class="ui-row stack"><span>Skin</span><div class="swatches" data-key="skin"></div></div>
           <div class="ui-row stack"><span>Hair</span><div class="swatches" data-key="hairColor"></div></div>
         </div>
-        <div class="ui-btns"><button id="char-reset" class="ui-btn" type="button">Reset</button><button id="char-done" class="ui-btn primary" type="button">Done</button></div>
+        <div class="ui-btns"><button id="char-random" class="ui-btn" type="button">Randomize</button><button id="char-reset" class="ui-btn" type="button">Reset</button><button id="char-done" class="ui-btn primary" type="button">Done</button></div>
       </div>
     </aside>
   </div>
 
   <div id="map" hidden>
-    <div class="map-panel ui-card">
-      <canvas id="map-canvas"></canvas>
-      <div class="map-bar ui-card">
+    <aside class="ui-panel map-panel" aria-label="Map">
+      <header class="ui-panel-head">
+        <h2>Map</h2>
+        <button id="map-close" class="ui-btn icon ghost" type="button" title="Close (M)" aria-label="Close map">&times;</button>
+      </header>
+      <div class="map-bar">
         <input id="map-search" class="ui-input" list="places" placeholder="Find a building or landmark" autocomplete="off">
         <datalist id="places"></datalist>
         <button id="map-go" type="button" class="ui-btn primary">Teleport</button>
-        <button id="map-close" type="button" class="ui-btn">Close</button>
       </div>
-      <div id="map-tip" class="ui-tip" hidden></div>
-      <div class="map-hint ui-chip sm">Click anywhere to teleport · scroll to zoom · drag to pan · gold dots are the fountain hop, fish signs are fishing spots · <kbd>M</kbd> or <kbd>Esc</kbd> to close</div>
-    </div>
+      <div id="map-players" class="map-players" hidden></div>
+      <div class="map-view">
+        <canvas id="map-canvas"></canvas>
+        <div id="map-tip" class="ui-tip" hidden></div>
+      </div>
+      <p class="map-hint">Click to teleport · scroll to zoom · drag to pan · you can keep walking while it's open. Gold dots are the fountain hop, fish signs are fishing spots, the archery target and the orange crosshair are the clubs, chequered flags are race starts (navy for bike races, green for foot races, red for car races). The glow marks the edge of the playable area. <kbd data-act="map">M</kbd> or <kbd>Esc</kbd> to close.</p>
+    </aside>
   </div>
 
   <script type="module" src="src/main.js"></script>
