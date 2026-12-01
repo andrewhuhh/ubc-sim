@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dismissable } from './ui.js';
 
 const proj = new THREE.Vector3();
 
@@ -12,7 +13,7 @@ export class NpcHud {
     this.card.id = 'npc-card';
     this.card.className = 'ui-card';
     this.card.hidden = true;
-    document.getElementById('hud').appendChild(this.card);
+    document.getElementById('hud').appendChild(dismissable(this.card));
     this.cardUntil = 0;
   }
 

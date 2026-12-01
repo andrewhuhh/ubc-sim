@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { SPECIES, treeSpec } from './trees.js';
 import { Splash } from './splash.js';
-import { meter, setMeter } from './ui.js';
+import { meter, setMeter, dismissable } from './ui.js';
 import { STEP } from './physics.js';
 import { SOLID } from './colliders.js';
 import { bindings as K } from './bindings.js';
@@ -187,7 +187,7 @@ export class Traverse {
     this.statEl.id = 'funstat';
     this.statEl.className = 'ui-hudtext';
     this.statEl.innerHTML = '<p><b></b><span></span></p><p class="best"><b></b><span>new top speed</span></p>';
-    hud.append(this.toastEl, this.meterEl, this.statEl);
+    hud.append(dismissable(this.toastEl, undefined, false), this.meterEl, this.statEl);
     addEventListener('pagehide', () => this.saveBests());
   }
 

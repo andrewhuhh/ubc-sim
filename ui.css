@@ -206,6 +206,11 @@ label.ui-row { cursor: pointer; }
 
 .ui-toast { padding: 8px 16px; border-radius: var(--ui-r); font-size: var(--ui-t-md); font-weight: 600; text-align: center; }
 .ui-prompt { display: inline-flex; align-items: center; gap: var(--ui-s2); padding: 5px 14px 5px 6px; border-radius: var(--ui-r-pill); font-size: var(--ui-t-md); font-weight: 650; color: var(--ui-navy); }
+[data-pop] { pointer-events: auto; cursor: pointer; }
+[data-pop][data-live] { cursor: auto; }
+.ui-x { position: absolute; top: -9px; right: -9px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0 0 2px; border: 1.5px solid var(--ui-line); border-radius: 50%; background: var(--ui-paper); color: var(--ui-navy); font: 700 17px/1 var(--ui-font); cursor: pointer; box-shadow: var(--ui-shadow-sm); }
+.ui-x:hover { background: var(--ui-paper-2); }
+[data-live] > .ui-x { display: none; }
 .ui-tip { padding: 4px 9px; border-radius: var(--ui-r-sm); font-size: var(--ui-t-sm); font-weight: 600; white-space: nowrap; pointer-events: none; }
 
 .ui-meter { height: 8px; border: 1.5px solid var(--ui-line); border-radius: var(--ui-r-pill); background: var(--ui-paper-2); overflow: hidden; }

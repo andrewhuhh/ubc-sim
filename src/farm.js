@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dismissable } from './ui.js';
 import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
 import { colliders, ARCH, POST, RIM } from './colliders.js';
@@ -1000,7 +1001,7 @@ export class Farm {
       return e;
     };
     this.hud = el('farm-hud', '<div class="rh-head"><span>Harvest basket</span><b class="fh-count">0/' + BASKET + '</b></div><div class="ui-meter thin"><i></i></div><div class="rh-stats"><span>In basket <b class="fh-value">0</b></span><span>Sold <b class="fh-total">0</b></span><span>Best <b class="fh-best">0</b></span></div>');
-    this.card = el('farm-card', '');
+    this.card = dismissable(el('farm-card', ''));
     this.ui = { count: this.hud.querySelector('.fh-count'), bar: this.hud.querySelector('.ui-meter i'), value: this.hud.querySelector('.fh-value'), total: this.hud.querySelector('.fh-total'), best: this.hud.querySelector('.fh-best') };
   }
 

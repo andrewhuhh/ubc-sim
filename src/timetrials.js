@@ -402,6 +402,7 @@ export class TimeTrials {
     const run = this.run, res = this.result, route = run?.route || res.route;
     const best = this.best[route.id];
     $('run').hidden = false;
+    $('run').toggleAttribute('data-live', !!run);
     $('run-name').textContent = route.name;
     $('run-time').textContent = fmtTime(run ? run.time : res.time);
     let rows = '';

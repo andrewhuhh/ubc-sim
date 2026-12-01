@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dismissable } from './ui.js';
 import { heightAt } from './terrain.js';
 import { GROUND } from './world.js';
 import { colliders, ARCH } from './colliders.js';
@@ -179,7 +180,7 @@ export class ClubUI {
     };
     this.hud = el('club-hud', 'ui-card');
     this.count = el('club-count', 'ui-hudtext');
-    this.card = el('club-card', 'ui-card');
+    this.card = dismissable(el('club-card', 'ui-card'));
     this.layer = el('club-pops', '');
     this.layer.hidden = false;
     this.pops = [];

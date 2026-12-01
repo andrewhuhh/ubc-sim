@@ -17,3 +17,26 @@ export function meter(cls = '') {
 export function setMeter(el, v) {
   el.firstElementChild.style.width = (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%';
 }
+
+const pops = [];
+let popAt = -1e9;
+const X = '<button type="button" class="ui-x" aria-label="Close" title="Close (Esc)">×</button>';
+
+export function dismissable(el, close = () => { el.hidden = true; }, esc = true) {
+  const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', X);
+  add();
+  new MutationObserver(add).observe(el, { childList: true });
+  el.dataset.pop = '';
+  el.addEventListener('click', () => { if (!el.hasAttribute('data-live')) close(); });
+  pops.push({ el, close, esc });
+  return el;
+}
+
+export function dismiss() {
+  const open = pops.filter((p) => p.esc && !p.el.hidden && !p.el.hasAttribute('data-live') && p.el.getClientRects().length);
+  for (const p of open) p.close();
+  if (open.length) popAt = performance.now();
+  return open.length > 0;
+}
+
+export const dismissedAt = () => popAt;
