@@ -773,6 +773,7 @@ export class Traverse {
   }
 
   award(name, pts) {
+    this.ctx.onAward?.(name);
     const now = performance.now(), c = this.combo;
     if (now - c.at > 3000) {
       c.n = 0;

@@ -40,6 +40,7 @@ import { bindings as K, norm, refresh as refreshKeys } from './bindings.js';
 import { ControlsPanel } from './controls.js';
 import { Wildlife } from './wildlife.js';
 import { onWallet, money } from './wallet.js';
+import { Handbook } from './handbook.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -121,7 +122,7 @@ const addPlace = (p) => {
 for (const p of farmPlan?.places || []) addPlace(p);
 for (const l of world.labels) addPlace({ name: l.name, x: l.x, z: l.z, kind: 'building', size: l.size });
 for (const p of data.pois) addPlace({ name: p.n, x: p.x, z: p.z, kind: p.t });
-for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); addPlace({ name: a.n, x, z, kind: a.t }); }
+for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); addPlace({ name: a.n, x, z, kind: a.t, poly: a.p }); }
 for (const p of CLUB_PLACES) addPlace(p);
 for (const p of VENUE_PLACES) addPlace(p);
 for (const p of TRIAL_PLACES) addPlace(p);
@@ -267,7 +268,8 @@ const beacons = HOP.map((c) => {
 });
 
 let state = 'intro';
-let menuOpen = false, mapOpen = false, bookOpen = false;
+let menuOpen = false, mapOpen = false, bookOpen = false, handbookOpen = false;
+let handbook = null;
 let stateAt = 0;
 const keys = new Set();
 let jumpPressed = false;
@@ -329,16 +331,18 @@ function setState(next, panel = '') {
   menuOpen = next === 'play' && panel === 'menu';
   mapOpen = next === 'play' && panel === 'map';
   bookOpen = next === 'play' && panel === 'book';
+  handbookOpen = next === 'play' && panel === 'handbook';
   $('menu').hidden = !menuOpen;
   document.body.classList.toggle('menu-open', menuOpen);
   $('map').hidden = !mapOpen;
   document.body.classList.toggle('map-open', mapOpen);
   fishing.book.show(bookOpen);
-  document.body.classList.toggle('book-open', bookOpen);
+  handbook?.show(handbookOpen);
+  document.body.classList.toggle('book-open', bookOpen || handbookOpen);
   $('character').hidden = next !== 'character';
   $('hud').hidden = next === 'intro';
   $('intro').hidden = next !== 'intro';
-  if (next === 'play' && !menuOpen && !mapOpen && !bookOpen && !farming.open) lockPointer();
+  if (next === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
   if (menuOpen) syncMenu();
 }
@@ -361,8 +365,8 @@ document.addEventListener('pointerlockchange', () => {
     }
     return;
   }
-  if (mapOpen || bookOpen) stateAt = performance.now();
-  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !farming.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
+  if (mapOpen || bookOpen || handbookOpen) stateAt = performance.now();
+  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
@@ -422,6 +426,10 @@ addEventListener('keydown', (e) => {
     if (!e.repeat && (K.is(e, 'book') || performance.now() - stateAt > 400)) setState('play');
     return;
   }
+  if (handbookOpen && (K.is(e, 'handbook') || e.code === 'Escape')) {
+    if (!e.repeat && (K.is(e, 'handbook') || performance.now() - stateAt > 400)) setState('play');
+    return;
+  }
   if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
     e.preventDefault();
     keys.clear();
@@ -450,6 +458,7 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
   if (K.is(e, 'map')) openMap();
   if (K.is(e, 'book')) setState('play', 'book');
+  if (K.is(e, 'handbook')) setState('play', 'handbook');
   if (K.is(e, 'north')) {
     minimap.northUp = !minimap.northUp;
     store.set('northUp', minimap.northUp);
@@ -814,6 +823,8 @@ function step(dt) {
 }
 
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
+handbook = new Handbook({ places, player: P, bike, trav, close: () => setState('play'), toast });
+trav.ctx.onAward = (name) => handbook.move(name);
 Object.assign(clubs.ctx, { bike, trav, keys, hour: hourSetting });
 const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, physics, interiors, paintball, settings, baseFov: BASE_FOV, state: () => state, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
 new ControlsPanel($('keybinds'));
@@ -1173,6 +1184,7 @@ function frame(now) {
   world.setWindowGlow(lit.glow);
   paintball.update(dt, lit.day);
   fishing.update(dt);
+  handbook.update(dt, state === 'play');
   fungi.update(now);
   farming.update(now);
   clubs.update(dt);

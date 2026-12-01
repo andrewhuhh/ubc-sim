@@ -348,6 +348,22 @@ body.ui-off .venue-tags { display: none !important; }
 body.book-open #minimap, body.book-open #speedo, body.book-open #online, body.book-open #attribution, body.book-open #pb-panel { transform: translateX(calc(-1 * var(--ui-panel-w) - 16px)); }
 body.book-open #toast, body.book-open #prompt, body.book-open #players, body.book-open #npc-card { left: calc(50% - (var(--ui-panel-w) + 16px) / 2); }
 
+#handbook { position: fixed; top: 64px; right: 16px; bottom: 16px; z-index: var(--ui-z-panel); width: var(--ui-panel-w); display: flex; }
+.hb-panel { flex: 1; overflow: hidden; transform-origin: 100% 30%; animation: map-in 0.24s cubic-bezier(0.2, 0.8, 0.25, 1); }
+.hb-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--ui-s3); padding: 0 var(--ui-s4) var(--ui-s2); font-size: var(--ui-t-xs); color: var(--ui-ink-2); }
+.hb-total b { font-size: var(--ui-t-md, 15px); color: var(--ui-navy); }
+.hb-body { overflow-y: auto; }
+.hb-sec { border-bottom: 1px solid var(--ui-line-soft); }
+.hb-sec summary { display: grid; grid-template-columns: 1fr auto; gap: 4px var(--ui-s2); padding: 8px 0; cursor: pointer; list-style: none; font-size: var(--ui-t-sm); color: var(--ui-navy); }
+.hb-sec summary span { font-variant-numeric: tabular-nums; color: var(--ui-ink-2); }
+.hb-bar { grid-column: 1 / -1; height: 4px; border-radius: var(--ui-r-pill); background: var(--ui-paper-2); overflow: hidden; }
+.hb-bar i { display: block; height: 100%; background: var(--ui-gold); }
+.hb-row { display: flex; align-items: center; gap: var(--ui-s2); padding: 6px 0; border-bottom: 1px solid var(--ui-line-soft); }
+.hb-row.off { opacity: 0.55; }
+.hb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hb-main b { font-size: var(--ui-t-sm); color: var(--ui-navy); }
+.hb-main span { font-size: var(--ui-t-xs); color: var(--ui-ink-2); }
+.hb-side { font-size: var(--ui-t-sm); font-weight: 700; color: var(--ui-ink); font-variant-numeric: tabular-nums; text-align: right; }
 #garden-card { left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; min-width: 300px; max-width: min(460px, 90vw); border-radius: 14px; background: var(--ui-paper-a); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); color: var(--ui-ink); }
 #garden-card.pop { animation: fish-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
 #garden-card.tier1 .fc-tier { background: #2e7d4f; }

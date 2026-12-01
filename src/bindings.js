@@ -27,6 +27,7 @@ export const ACTIONS = [
   { id: 'race', label: 'Race or fountain hop (hold to give up)', group: 'Activities', keys: ['KeyH'], shares: ['horn'] },
   { id: 'rod', label: 'Fishing rod (at a fishing spot)', group: 'Activities', keys: ['KeyR'], shares: ['reload'] },
   { id: 'book', label: 'Fish book', group: 'Activities', keys: ['KeyI'] },
+  { id: 'handbook', label: 'Student handbook', group: 'Activities', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', group: 'Activities', keys: ['KeyV'] },
   { id: 'chat', label: 'Chat', group: 'Social', keys: ['KeyT', 'Enter'] },
   { id: 'wave', label: 'Say hi to a student', group: 'Social', keys: ['KeyG'] },
