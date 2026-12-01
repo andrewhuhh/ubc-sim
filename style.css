@@ -676,3 +676,4 @@ body.seed-open::before { position: fixed; z-index: calc(var(--ui-z-overlay) - 1)
 .at-table #minimap, .at-table #prompt { visibility: hidden; }
 body.intro #phone:has(.ph-onboard[data-step="1"]) { background: linear-gradient(90deg, transparent 40%, rgba(0, 20, 45, 0.3)); backdrop-filter: none; }
 body.intro #phone:has(.ph-onboard[data-step="1"]) .ph-brand { display: none; }
+body.held-open #pb-cross { visibility: hidden; }
