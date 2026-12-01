@@ -400,7 +400,7 @@ export class Fungi {
     if (record) this.log.best[spawn.spec.id] = kg;
     this.save();
     stash({ k: 'fungi', id: spawn.spec.id, kg });
-    this.showCard(spawn.spec, kg, (record ? (prev == null ? 'First find!' : 'New personal best!') : 'Personal best: ' + fmtKg(prev)) + ' · in your backpack');
+    this.showCard(spawn.spec, kg, (record ? (prev == null ? 'First find!' : 'New personal best!') : 'Personal best: ' + fmtKg(prev)) + ' · in your inventory');
     this.ctx.sound.chime(spawn.spec.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + spawn.spec.tier * 45, 659 + spawn.spec.tier * 60]);
     this.ctx.net?.send('fungifind', { id: spawn.spec.id, kg });
     return true;

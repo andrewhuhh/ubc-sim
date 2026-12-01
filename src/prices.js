@@ -1,13 +1,14 @@
 import { LOOT } from './fishloot.js';
-import { CROPS } from './farmloot.js';
+import { CROPS, TIERS as TIERS_LABEL } from './farmloot.js';
 import { FUNGI } from './fungiloot.js';
 import { PRODUCE } from './farmproduce.js';
 
-export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm baskets', fungi: 'Mushrooms' };
+export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm baskets', fungi: 'Mushrooms', seeds: 'Seeds' };
 
 const FISH_TIER = [1.5, 4, 10, 25, 80];
 const GARDEN_TIER = [2, 5, 12, 50];
 const FUNGI_TIER = [1.5, 4, 12, 90];
+const SEED_TIER = [0.1, 0.25, 1, 4];
 const POINT = 0.08, SHINY = 10, DEEP = 1.4, BASKET = 1.2;
 
 export const OVERRIDES = {
@@ -32,6 +33,7 @@ export const REGISTRY = {
   produce: { list: Object.values(FARM), cat: (it) => (it.kind === 'flowers' ? 'flowers' : 'produce'), base: (it) => it.pts * POINT, size: () => 1, detail: () => 'UBC Farm' },
   basket: { list: [{ id: 'farm', name: 'UBC Farm basket' }], cat: () => 'basket', base: () => 1, size: (it, e) => BASKET * (1 + 0.04 * (new Set(e.items).size - 1)) * (e.items || []).reduce((s, id) => s + (FARM[id] ? price({ k: 'produce', id }) : 0), 0) / 100, detail: (it, e) => (e.items?.length || 0) + ' items' },
   garden: { list: CROPS, cat: (it) => (it.category === 'Flowers' ? 'flowers' : 'produce'), base: (it) => GARDEN_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.v, it.range), detail: (it, e) => (Number.isFinite(e.v) ? (it.unit === 'cm' ? e.v.toFixed(1) + ' cm' : fmtKg(e.v)) : '') },
+  seed: { list: CROPS.map((it) => ({ ...it, name: it.name + ' seed' })), cat: () => 'seeds', base: (it) => SEED_TIER[it.tier], size: () => 1, detail: (it) => TIERS_LABEL[it.tier] + ' packet' },
   fungi: { list: FUNGI, cat: () => 'fungi', base: (it) => FUNGI_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.kg, it.kg, 1.25), detail: (it, e) => (e.kg ? fmtKg(e.kg) : '') },
 };
 const BY = Object.fromEntries(Object.entries(REGISTRY).map(([k, r]) => [k, by(r.list)]));

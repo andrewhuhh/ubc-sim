@@ -3,7 +3,7 @@ import { dismissable } from './ui.js';
 import { heightAt, slopeAt } from './terrain.js';
 import { isClear } from './clear.js';
 import { BY_ID, CROPS, STAGES, TIERS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
-import { add as stash } from './inventory.js';
+import { add as stash, items, take } from './inventory.js';
 
 const STORE_KEY = 'ubcsim.farming';
 const WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -22,9 +22,12 @@ function loadState() {
     const value = JSON.parse(localStorage.getItem(STORE_KEY));
     if (value && typeof value === 'object') {
       const seedCycle = Math.max(0, Math.floor(Number(value.seedCycle) || 0));
-      const inventory = value.inventory && typeof value.inventory === 'object' ? Object.fromEntries(Object.entries(value.inventory).map(([id, packets]) => [id, Array.isArray(packets) ? packets.map((packet) => ({ ...packet, count: Math.min(1, Math.max(0, Number(packet?.count) || 0)), cycle: Number.isFinite(packet?.cycle) ? packet.cycle : seedCycle, window: Number.isFinite(packet?.window) ? packet.window : null })).filter((packet) => packet.count) : []])) : {};
+      if (value.inventory && typeof value.inventory === 'object') {
+        for (const [id, packets] of Object.entries(value.inventory)) for (const packet of Array.isArray(packets) ? packets : []) for (let n = Math.min(1, Math.max(0, Number(packet?.count) || 0)); n > 0; n--) stash({ k: 'seed', id, s: String(packet.source || ''), cy: Number.isFinite(packet.cycle) ? packet.cycle : seedCycle, w: Number.isFinite(packet.window) ? packet.window : null });
+        delete value.inventory;
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(value)); } catch {}
+      }
       return {
-        inventory,
         plants: Array.isArray(value.plants) ? value.plants.map((plant) => ({ ...plant, seedCycle: Number.isFinite(plant?.seedCycle) ? plant.seedCycle : seedCycle, seedWindow: Number.isFinite(plant?.seedWindow) ? plant.seedWindow : null })) : [],
         offers: value.offers && typeof value.offers === 'object' ? value.offers : {},
         claims: value.claims && typeof value.claims === 'object' ? value.claims : {},
@@ -39,7 +42,7 @@ function loadState() {
       };
     }
   } catch {}
-  return { inventory: {}, plants: [], offers: {}, claims: {}, pity: {}, discovered: {}, records: {}, harvests: 0, seedCycle: 0, cycleHarvests: 0, offerWindow: null, lastSeed: null };
+  return { plants: [], offers: {}, claims: {}, pity: {}, discovered: {}, records: {}, harvests: 0, seedCycle: 0, cycleHarvests: 0, offerWindow: null, lastSeed: null };
 }
 
 function cabinet() {
@@ -134,7 +137,7 @@ export class Farming {
       this.state.seedCycle = 0;
       this.state.cycleHarvests = 0;
     }
-    for (const packets of Object.values(this.state.inventory)) for (const packet of packets) if (packet.window == null) packet.window = this.window;
+    for (const seed of items()) if (seed.k === 'seed' && seed.w == null) seed.w = this.window;
     for (const plant of this.state.plants) if (plant.seedWindow == null) plant.seedWindow = this.window;
     this.nearStation = null;
     this.nearPlant = null;
@@ -291,7 +294,7 @@ export class Farming {
   }
 
   seedCount(id) {
-    return (this.state.inventory[id] || []).reduce((sum, packet) => sum + Math.max(0, Number(packet.count) || 0), 0);
+    return items().filter((it) => it.k === 'seed' && it.id === id).length;
   }
 
   claim(id) {
@@ -299,8 +302,7 @@ export class Farming {
     if (!crop || !station) return;
     const state = this.stationState(station);
     if (!state.offers.includes(crop) || state.claimed.includes(id)) return;
-    const count = 1;
-    (this.state.inventory[id] ||= []).push({ source: station.id, count, cycle: this.state.seedCycle, window: this.window, at: Date.now() });
+    stash({ k: 'seed', id, s: station.id, cy: this.state.seedCycle, w: this.window });
     state.claimed.push(id);
     if (crop.tier === 2) state.pity.rare = 0;
     if (crop.tier === 3) state.pity.legendary = 0;
@@ -311,12 +313,8 @@ export class Farming {
   }
 
   consume(id) {
-    const packets = (this.state.inventory[id] || []).filter((packet) => packet.count > 0).sort((a, b) => a.at - b.at || a.source.localeCompare(b.source));
-    const packet = packets[0];
-    if (!packet) return null;
-    packet.count--;
-    this.state.inventory[id] = packets.filter((item) => item.count > 0);
-    return packet;
+    const seed = items().filter((it) => it.k === 'seed' && it.id === id).sort((x, y) => x.at - y.at || x.s.localeCompare(y.s))[0];
+    return seed ? take([seed.u])[0] : null;
   }
 
   plantingTarget() {
@@ -343,7 +341,7 @@ export class Farming {
     const packet = this.consume(id);
     if (!packet) return;
     const plantedAt = Date.now();
-    const plant = { id: plantedAt.toString(36) + '-' + hash(id + ':' + this.target.x + ':' + this.target.z).toString(36), crop: id, source: packet.source, seedCycle: packet.cycle, seedWindow: packet.window, x: this.target.x, z: this.target.z, stage: 0, tendedAt: plantedAt, wineWindows: [] };
+    const plant = { id: plantedAt.toString(36) + '-' + hash(id + ':' + this.target.x + ':' + this.target.z).toString(36), crop: id, source: packet.s, seedCycle: packet.cy, seedWindow: packet.w, x: this.target.x, z: this.target.z, stage: 0, tendedAt: plantedAt, wineWindows: [] };
     plant.root = plantModel(crop, 0);
     plant.root.position.set(plant.x, heightAt(plant.x, plant.z), plant.z);
     this.plants.push(plant);
@@ -407,7 +405,7 @@ export class Farming {
     this.card.querySelector('.fc-size').textContent = formatMeasure(crop, value);
     this.card.querySelector('.fc-note').textContent = crop.note;
     const best = first ? 'Species discovered! · First harvest' : record ? 'New personal best!' : 'Personal best: ' + formatMeasure(crop, previous);
-    this.card.querySelector('.fc-best').textContent = best + ' · ' + this.state.harvests + ' harvested · in your backpack';
+    this.card.querySelector('.fc-best').textContent = best + ' · ' + this.state.harvests + ' harvested · in your inventory';
     this.card.hidden = false;
     this.cardUntil = performance.now() + (crop.tier >= 2 ? 6500 : 5000);
     requestAnimationFrame(() => this.card.classList.remove('pop'));
