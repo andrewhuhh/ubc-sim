@@ -29,6 +29,7 @@ import { Farm, prepareFarm } from './farm.js';
 import { TimeTrials } from './timetrials.js';
 import { TRIAL_PLACES } from './trialroutes.js';
 import { REC_PLACES } from './recdata.js';
+import { FESTIVAL_PLACES } from './festival.js';
 import { TOUCH, QUALITY, pixelRatio } from './quality.js';
 import { TouchControls } from './touch.js';
 import { Traverse, CROUCH_SPEED } from './traverse.js';
@@ -132,6 +133,7 @@ for (const p of CLUB_PLACES) addPlace(p);
 if (INTERIORS) for (const p of VENUE_PLACES) addPlace(p);
 for (const p of TRIAL_PLACES) addPlace(p);
 for (const p of REC_PLACES) addPlace(p);
+for (const p of FESTIVAL_PLACES) addPlace(p);
 const shopCount = new Map();
 for (const f of world.storefronts.fronts) shopCount.set(f.shop.n, (shopCount.get(f.shop.n) || 0) + 1);
 for (const f of world.storefronts.fronts) {
@@ -384,7 +386,7 @@ document.addEventListener('pointerlockchange', () => {
   }
   if (killcam.active) return killcam.skip();
   if (mapOpen || bookOpen || handbookOpen) stateAt = performance.now();
-  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !shops.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) setMenu(true);
+  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !shops.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
@@ -906,7 +908,7 @@ function step(dt) {
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
 handbook = new Handbook({ places, player: P, bike, trav, close: () => setState('play'), toast, locate: (p) => { openMap(); fullMap.focus(p); } });
 trav.ctx.onAward = (name) => handbook.move(name);
-Object.assign(clubs.ctx, { bike, trav, keys, hour: hourSetting });
+Object.assign(clubs.ctx, { bike, trav, keys, hour: hourSetting, lock: lockPointer });
 const killcam = new Killcam({
   scene, cam, player: P, avatar, paintball, trav, physics, net, players: mp.players, settings, baseFov: BASE_FOV,
   allowed: () => state === 'play' && !P.driving && !clubs.busy && !paintball.loan,
