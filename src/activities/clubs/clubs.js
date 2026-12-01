@@ -50,6 +50,14 @@ export class Clubs {
     return this.festival.releasedPointer();
   }
 
+  get table() {
+    return this.festival.active;
+  }
+
+  get focus() {
+    return this.festival.focus;
+  }
+
   get busy() {
     return this.list.some((c) => c.loaned);
   }
