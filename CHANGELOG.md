@@ -10,6 +10,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 - `CHANGELOG.md`, backfilled from git history, and a rule in `AGENTS.md` that every PR updates it.
 - `docs/ARCHITECTURE.md` (folder ownership, boot sequence, frame loop and where features meet) and `tools/arch-check.mjs`, which checks imports, cycles, key bindings and multiplayer messages and generates the module map in `docs/MODULES.md`.
+- The inventory Dex now tracks harvested garden plants and mushrooms alongside fish.
 
 ### Changed
 
