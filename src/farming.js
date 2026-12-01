@@ -103,14 +103,10 @@ function plantModel(crop, stage) {
         root.add(bloom);
       }
     } else {
-      const flowers = crop.category === 'Flowers' ? (crop.id === 'sunflower' ? 1 : 3) : 1;
-      for (let i = 0; i < flowers; i++) {
-        const fruit = new THREE.Mesh(crop.category === 'Flowers' ? new THREE.SphereGeometry(crop.id === 'sunflower' ? 0.32 : 0.22, 12, 6).scale(1, 0.35, 1) : new THREE.SphereGeometry(crop.id === 'pumpkin' ? 0.48 : 0.2, 12, 8), cropMat);
-        const a = i * Math.PI * 2 / flowers;
-        fruit.position.set(crop.category === 'Flowers' ? Math.cos(a) * 0.22 : 0.18, crop.category === 'Flowers' ? h + 0.04 - (i % 2) * 0.12 : Math.min(h * 0.7, 0.42), crop.category === 'Flowers' ? Math.sin(a) * 0.22 : 0);
-        if (crop.category === 'Flowers') fruit.rotation.x = Math.PI / 2;
-        root.add(fruit);
-      }
+      const fruit = new THREE.Mesh(crop.category === 'Flowers' ? new THREE.SphereGeometry(crop.id === 'sunflower' ? 0.32 : 0.18, 12, 6).scale(1, 0.35, 1) : new THREE.SphereGeometry(crop.id === 'pumpkin' ? 0.48 : 0.2, 12, 8), cropMat);
+      fruit.position.set(crop.category === 'Flowers' ? 0 : 0.18, crop.category === 'Flowers' ? h + 0.04 : Math.min(h * 0.7, 0.42), 0);
+      if (crop.category === 'Flowers') fruit.rotation.x = Math.PI / 2;
+      root.add(fruit);
     }
   }
   return root;
@@ -357,12 +353,12 @@ export class Farming {
 
   tend(plant) {
     const now = Date.now();
+    const crop = BY_ID[plant.crop], needed = STAGES[crop.tier];
+    if (plant.stage >= needed) return this.harvest(plant);
     if (plant.tendedAt && now - plant.tendedAt < TEND_MS) {
       const seconds = Math.ceil((TEND_MS - (now - plant.tendedAt)) / 1000);
       return this.ctx.toast('Ready to tend in ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + '.');
     }
-    const crop = BY_ID[plant.crop], needed = STAGES[crop.tier];
-    if (plant.stage >= needed) return this.harvest(plant);
     plant.stage++;
     plant.tendedAt = now;
     this.rebuildPlant(plant);
