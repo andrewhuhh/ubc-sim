@@ -714,7 +714,7 @@ function step(dt) {
     const grade = onTerrain ? (heightAt(P.pos.x + fx, P.pos.z + fz) - heightAt(P.pos.x - fx, P.pos.z - fz)) / 2 : 0;
     const max = (sprint ? 21 : 13) * 1.35 * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, 1.5) * feel.bike;
     if (P.grounded) {
-      if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 9 * dt);
+      if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 7.5 * dt);
       else if (fwdIn < 0) bike.speed = Math.max(-3, bike.speed - 14 * dt);
       else bike.speed *= Math.exp(-feel.roll * dt);
       bike.speed -= 7.8 * (grade / Math.hypot(1, grade)) * dt;
