@@ -124,11 +124,10 @@ Every key below is a default. Settings → Controls lists each action with two k
 | Pick a marker | 1 to 4 or mouse wheel (1 to 4 also start paintball mode) |
 | Take out / put away the fishing rod | R (at a fishing spot; Esc also puts it away; R only reloads while a gun is out) |
 | Cast / hook / reel | Hold left mouse or Space (while fishing) |
-| Fish book (catches and dex) | O |
 | Archery: borrow / return a bow, shoot a round, collect arrows | E (at the archery shed or line) |
 | Gun club: sign out / return a pistol, make ready, stop the stage | E (at the firing line or in the red box) |
 | Pick produce / pack your basket or see what is in season | E (in UBC Farm fields / at the farm market stand) |
-| Inventory | I or K (or click the meal plan readout) |
+| Inventory, catches and fish dex | I or K (or click the meal plan readout) |
 | Sell to a shopkeeper | E (at a shopkeeper's stall) |
 | Settings panel (including field of view) | Esc or the gear button (the first Esc closes a result card if one is showing) |
 | Show FPS, render scale and refresh rate | Backtick |
