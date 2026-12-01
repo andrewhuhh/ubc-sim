@@ -25,7 +25,9 @@ const PULL_MAX = 24;
 const ROPE_SHORT = 0.6;
 const ROPE_MIN = 7;
 const SWING_TURN = { bottom: 7, side: 3 };
-const SWING_MAX = 32;
+const BOOST = { full: 25, zero: 40 };
+const DRAG = { from: 30, k: 0.011 };
+const taper = (v) => Math.max(0, Math.min(1, (BOOST.zero - v) / (BOOST.zero - BOOST.full)));
 const FLING = 1.15;
 const FLING_FWD = 3;
 const FLING_UP = 5;
@@ -201,8 +203,9 @@ export class Traverse {
         P.vel.x = Math.sin(a + turn) * hs;
         P.vel.z = Math.cos(a + turn) * hs;
       }
-      P.vel.x += (tx / ts) * 22 * dt;
-      P.vel.z += (tz / ts) * 22 * dt;
+      const pump = 22 * taper(P.vel.length()) * dt;
+      P.vel.x += (tx / ts) * pump;
+      P.vel.z += (tz / ts) * pump;
       return;
     }
     const acc = 16 * dt;
@@ -272,11 +275,13 @@ export class Traverse {
       let g = GRAVITY;
       if (P.vel.y < 0) g *= 1.2;
       else if (this.cut && !jumpHeld) g *= 1.9;
-      P.vel.y = Math.max(-60, P.vel.y - g * dt);
+      P.vel.y -= g * dt;
     }
     if (P.vel.y <= 0) this.cut = false;
 
     if (this.rope) this.swing(dt);
+    const s = P.vel.length();
+    if (s > DRAG.from) P.vel.multiplyScalar(Math.max(0, s - DRAG.k * (s - DRAG.from) ** 2 * dt) / s);
     if (this.rope && Math.hypot(P.vel.x, P.vel.z) > 1) P.heading = Math.atan2(P.vel.x, P.vel.z);
   }
 
@@ -412,7 +417,7 @@ export class Traverse {
     P.climbing = false;
     const ux = dx / L, uy = dy / L, uz = dz / L, away = -(P.vel.x * ux + P.vel.y * uy + P.vel.z * uz);
     if (away > 0) P.vel.addScaledVector(_v.set(ux, uy, uz), away);
-    P.vel.addScaledVector(_v.set(ux, uy, uz), ZIP);
+    P.vel.addScaledVector(_v.set(ux, uy, uz), ZIP * taper(P.vel.length()));
     this.jumps = 1;
     this.free = true;
     this.hang = HANG;
@@ -429,12 +434,10 @@ export class Traverse {
   release(fling) {
     const P = this.P;
     if (fling && !P.grounded) {
-      const hs = Math.hypot(P.vel.x, P.vel.z) || 1, k = FLING + FLING_FWD / hs;
+      const hs = Math.hypot(P.vel.x, P.vel.z) || 1, t = taper(P.vel.length()), k = 1 + (FLING - 1 + FLING_FWD / hs) * t;
       P.vel.x *= k;
       P.vel.z *= k;
-      P.vel.y = Math.max(P.vel.y, 0) + FLING_UP;
-      const s = P.vel.length();
-      if (s > SWING_MAX + 4) P.vel.multiplyScalar((SWING_MAX + 4) / s);
+      P.vel.y = Math.max(P.vel.y, 0) + FLING_UP * t;
       this.cut = false;
       this.playFling();
     }
@@ -452,15 +455,13 @@ export class Traverse {
     const dx = P.pos.x - R.x, dy = P.pos.y + 1.2 - R.y, dz = P.pos.z - R.z, d = Math.hypot(dx, dy, dz) || 1;
     const ux = dx / d, uy = dy / d, uz = dz / d, excess = d - R.L;
     if (excess > -0.05) {
-      const out = P.vel.x * ux + P.vel.y * uy + P.vel.z * uz + Math.min(PULL_MAX, Math.max(0, excess) * PULL);
+      const out = P.vel.x * ux + P.vel.y * uy + P.vel.z * uz + Math.min(PULL_MAX, Math.max(0, excess) * PULL) * taper(P.vel.length());
       if (out > 0) {
         P.vel.x -= ux * out;
         P.vel.y -= uy * out;
         P.vel.z -= uz * out;
       }
     }
-    const s = Math.hypot(P.vel.x, P.vel.y, P.vel.z);
-    if (s > SWING_MAX) P.vel.multiplyScalar(SWING_MAX / s);
   }
 
   wallJump() {
