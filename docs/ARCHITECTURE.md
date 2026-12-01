@@ -28,8 +28,8 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 | `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, and `cast.js` (scripted NPCs used by clubs and shops). |
 | `player/` | The local player: avatar and bike meshes, the camera rig, traversal (climbing, vaulting, tricks, web sling), driving, and collision impulses. |
 | `combat/` | Paintball: weapons, ballistics, ammo pickups, the first-person viewmodel, gun sounds and the killcam. |
-| `net/` | Multiplayer: the transport (`net.js`), remote players, chat, and `multiplayer.js`, which ties them together. |
-| `audio/` | The ambient soundscape and music. |
+| `net/` | Multiplayer: the transport (`net.js`), remote players, chat, proximity voice (`voice.js`), and `multiplayer.js`, which ties them together. |
+| `audio/` | The ambient soundscape and music. `Soundscape` owns the one `AudioContext` and its master gain; other systems (voice included) take `sound` through their options and hang their own buses off `sound.master`, so the Sound switch mutes everything. |
 | `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, the notebook (`notebook/`: the J handbook and its pure `notebookdata.js` activity registry), waypoints, touch controls, the quick cursor (`quickcursor.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
 | `activities/` | Gameplay features, one folder each: `fishing/`, `farm/` (UBC Farm and planting), `foraging/` (fungi), `clubs/` (archery, gun club, cairn, hackathon, plus the `Clubs` hub that owns every club and venue), `venues/` (dance club, Blue Chip, bookstore, the Wreck Beach night market), `rec/` (Totem Park, Storm the Wall, Wreck Beach), `casino/` (game rules plus the table presentation: 3D cards, chips and felt layouts in `kit.js`, the table rail overlay in `rail.js`), `shops/` (selling), `trials/` (time trials and the fountain hop). `kit/` holds the building blocks they share: `clubkit.js` (ground snapping, signs, map icons, panels, best scores), `socialkit.js` and `venuekit.js` (venue props and NPC crews). |
 | `main.js` | The composition root. It builds every system, owns the game state and the input and frame loops, and wires the systems together through callbacks. |
@@ -103,6 +103,15 @@ Only one prompt shows. The first match wins: driving, riding, seated, fishing ro
 ### Shared keys
 
 H means horn, then race, then close popups; R means reload in paintball and the rod at a fishing spot. Bindings declare these with `shares`, and `tools/arch-check.mjs` rejects any other default overlap.
+
+### Proximity voice (`net/voice.js`)
+
+Push-to-talk on the `voice` action (Q). `main.js` builds `Voice` with `net`, `mp.players`, `sound`, `settings`, `toast` and the HUD chip, calls `press`/`release` from its key handlers and `update(camera, P.pos)` right after the multiplayer update.
+
+- Mic: `getUserMedia` runs on the first press only, with echo cancellation, noise suppression and auto gain. A denial sets `mic = 'denied'`: later presses show the hint at most every 10 s and only ask again if the Permissions API says the mic is now granted. Talking flips `track.enabled` instead of adding or removing the track, so a press never renegotiates, and a `talk` message (1 or 0) tells peers to show the indicator.
+- Transport: `net.addStream(stream, id)` and `net.removeStream(stream, id)` map a player id to its Trystero peer and call `room.addStream`/`room.removeStream` with that one target. Every 0.5 s the stream is added for peers within 40 m and removed past 48 m (hysteresis), so the mesh only carries voices between players who can hear each other. Incoming streams arrive as the `stream` system event; one that arrives before the peer's hello is held until it. The BroadcastChannel transport has no media, so there only the `talk` indicators work.
+- Playback (audio): each remote stream goes through a muted `<audio>` element (Chrome needs one for WebRTC audio to reach WebAudio), a `MediaStreamSource` and an HRTF `PannerNode` (linear distance model, silent at 40 m) placed at the speaker's interpolated position, into one voice bus (`settings.voice`, zero with `settings.voiceMute`) on `sound.master`, so the master volume and Sound switch apply. The rig camera drives the `AudioListener`.
+- Cleanup: a peer's `leave` (every peer leaves when multiplayer is switched off) drops its playback, indicator and outgoing stream. `pagehide`, which a district change triggers, stops the mic.
 
 ### Saved state and messages
 

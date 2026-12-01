@@ -17,6 +17,7 @@ import { Soundscape } from './audio/audio.js';
 import { CLOCK } from './landmarks/landmarks.js';
 import { Paintball } from './combat/paintball.js';
 import { Multiplayer } from './net/multiplayer.js';
+import { Voice } from './net/voice.js';
 import { Interiors, INTERIORS } from './interiors/interiors.js';
 import { randomName } from './core/names.js';
 import { CameraRig } from './player/camera.js';
@@ -64,7 +65,7 @@ import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, ...QUALITY.defaults, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.resolution ??= 'auto';
@@ -258,6 +259,7 @@ onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') toast('+'
 
 const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: lockIfFree });
 const net = mp.net;
+const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, mark: markPeer, lock: lockIfFree });
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: store.get('waypoints', []), save: (list) => store.set('waypoints', list) });
@@ -451,6 +453,7 @@ addEventListener('keydown', (e) => {
     }
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
+  if (K.is(e, 'voice')) voice.press();
   if (K.is(e, 'map')) openMap();
   if (K.is(e, 'book')) setState('play', 'book');
   if (K.is(e, 'handbook') && held.open('notebook')) setState('play');
@@ -474,6 +477,7 @@ addEventListener('keyup', (e) => {
   if (e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault();
   if (K.is(e, 'horn')) drive.horn(false);
   if (K.is(e, 'race')) trials.release();
+  if (K.is(e, 'voice')) voice.release();
 });
 addEventListener('blur', () => keys.clear());
 
@@ -971,6 +975,10 @@ function syncMenu() {
   $('opt-music-val').textContent = settings.music + '%';
   $('opt-sfx').value = settings.sfx;
   $('opt-sfx-val').textContent = settings.sfx + '%';
+  $('opt-voice').value = settings.voice;
+  $('opt-voice-val').textContent = settings.voice + '%';
+  $('opt-voice-mute').checked = settings.voiceMute;
+  $('opt-voice-mode').value = settings.voiceMode;
 }
 $('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
 $('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
@@ -987,6 +995,9 @@ $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value))
 $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
 $('opt-music').addEventListener('input', (e) => setOption('music', Number(e.target.value)));
 $('opt-sfx').addEventListener('input', (e) => setOption('sfx', Number(e.target.value)));
+$('opt-voice').addEventListener('input', (e) => setOption('voice', Number(e.target.value)));
+$('opt-voice-mute').addEventListener('change', (e) => setOption('voiceMute', e.target.checked));
+$('opt-voice-mode').addEventListener('change', (e) => { setOption('voiceMode', e.target.value); voice.release(true); });
 $('btn-map').addEventListener('click', openMap);
 $('btn-unstuck').addEventListener('click', () => trav.unstuck());
 const togglePhone = () => (held.active === 'phone' ? held.close() : openPhone());
@@ -1028,6 +1039,7 @@ function frame(now) {
   rig.update(dt);
   trav.update(dt, camera);
   mp.update(dt, camera, P, Math.abs(bike.speed), state);
+  voice.update(camera, P.pos);
   drive.tick(dt);
   drive.syncRemote(mp.net.peers);
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
