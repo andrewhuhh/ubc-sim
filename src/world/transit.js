@@ -5,7 +5,7 @@ import { slopeAt } from './terrain.js';
 import { isClear, nearestPath } from './clear.js';
 import { propMaterial } from '../activities/kit/socialkit.js';
 import { bindings as K } from '../core/bindings.js';
-import { DISTRICT, DISTRICTS, travel, takeArrival } from '../core/district.js';
+import { DISTRICT, DISTRICTS, districtOpen, travel, takeArrival } from '../core/district.js';
 
 export const STOPS = {
   ubc: { id: 'ubc-exchange', name: 'UBC Exchange', at: [-300, -585], to: 'downtown', line: '99 B-Line', dest: 'Downtown Vancouver', ride: 'Granville Station' },
@@ -19,6 +19,7 @@ export class Transit {
   constructor(ctx) {
     this.ctx = ctx;
     this.stop = STOPS[DISTRICT];
+    this.running = districtOpen(this.stop.to);
     this.near = false;
     this.riding = false;
     const [x, z] = this.spot(this.stop.at);
@@ -42,7 +43,7 @@ export class Transit {
     mesh.castShadow = mesh.receiveShadow = true;
     ctx.scene.add(mesh);
     const dest = DISTRICTS[this.stop.to].name;
-    const mat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#0b6bb5', '#ffffff', '#ffffff', [[this.stop.line, 44], ['to ' + dest, 24], ['Bus stop', 22, '#cfe6f6']]), roughness: 0.8 }));
+    const mat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#0b6bb5', '#ffffff', '#ffffff', [[this.stop.line, 44], this.running ? ['to ' + dest, 24] : ['Service suspended', 24], ['Bus stop', 22, '#cfe6f6']]), roughness: 0.8 }));
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.875), mat);
     const sp = f.pt(0, 0.06), bp = f.pt(0, -0.06);
     sign.position.set(sp.x, y + 3.55, sp.z);
@@ -87,11 +88,12 @@ export class Transit {
   }
 
   get prompt() {
-    return this.near && !this.riding ? K.hint('interact') + ' Take the ' + this.stop.line + ' to ' + this.stop.dest : '';
+    if (!this.near || this.riding) return '';
+    return this.running ? K.hint('interact') + ' Take the ' + this.stop.line + ' to ' + this.stop.dest : 'The ' + this.stop.line + ' to ' + this.stop.dest + ' is suspended for now';
   }
 
   act() {
-    if (!this.near || this.riding || this.ctx.busy?.()) return false;
+    if (!this.running || !this.near || this.riding || this.ctx.busy?.()) return false;
     this.riding = true;
     this.ctx.sound.chime?.([523, 659, 784]);
     this.veil.innerHTML = '<div>' + this.stop.line + ' to ' + this.stop.dest + '</div><div style="font-size:14px;font-weight:500;opacity:.8">Next stop: ' + this.stop.ride + '</div>';

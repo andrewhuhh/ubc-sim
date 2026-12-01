@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PAINT } from './paint.js';
-import { heightAt, WATER_LEVEL } from '../world/terrain.js';
+import { detailExtent, heightAt, WATER_LEVEL } from '../world/terrain.js';
 
 const fract = (x) => x - Math.floor(x);
 const mod = (a, n) => ((a % n) + n) % n;
@@ -240,16 +240,11 @@ export function stillWater(params) {
   return mat;
 }
 
-// Signed depth below WATER_LEVEL on a 3.8 m grid around the coast (-2 m .. 8 m in one byte).
-function shoreTexture(land) {
-  const STEP = 3.8, M = 150;
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  for (let i = 0; i < land.p.length; i += 2) {
-    x0 = Math.min(x0, land.p[i]); x1 = Math.max(x1, land.p[i]);
-    z0 = Math.min(z0, land.p[i + 1]); z1 = Math.max(z1, land.p[i + 1]);
-  }
-  x0 -= M; z0 -= M;
-  const W = Math.ceil((x1 + M - x0) / STEP / 4) * 4, H = Math.ceil((z1 + M - z0) / STEP);
+// Signed depth below WATER_LEVEL on a 3.8 m grid over the detailed terrain (-2 m .. 8 m in one byte).
+function shoreTexture() {
+  const STEP = 3.8;
+  const [x0, z0, x1, z1] = detailExtent();
+  const W = Math.ceil((x1 - x0) / STEP / 4) * 4, H = Math.ceil((z1 - z0) / STEP);
   const data = new Uint8Array(W * H);
   for (let j = 0; j < H; j++) {
     for (let i = 0; i < W; i++) {
@@ -334,8 +329,8 @@ const OCEAN_NORMAL = [
   '}',
 ].join('\n');
 
-export function oceanMaterial(land) {
-  const shore = shoreTexture(land);
+export function oceanMaterial() {
+  const shore = shoreTexture();
   const uniforms = {
     uShoreTex: { value: shore.tex },
     uShoreBox: { value: shore.box },
