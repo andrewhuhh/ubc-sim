@@ -9,7 +9,7 @@ export const WEAPONS = [
     spread: { hip: 0.01, ads: 0.0025, move: 0.0022, air: 0.014, bloom: 0.0013 },
     damage: 20,
     muzzle: [0, -0.045, -0.555], sight: 0.03, grip: [0, -0.13, 0.02], fore: [0, -0.12, -0.245], trigger: [0, -0.104, -0.026],
-    hip: [0.1, -0.085, -0.24], adsZ: -0.335,
+    hip: [0.1, -0.085, -0.24], adsZ: -0.335, screen: { at: [-0.0285, -0.044, -0.03], size: [0.07, 0.04] },
   },
   {
     id: 'scatter', name: 'Scatter', mode: 'semi', rate: 0.85, mag: 6, reload: 1.9,
@@ -17,7 +17,7 @@ export const WEAPONS = [
     spread: { hip: 0.004, ads: 0.003, move: 0.0016, air: 0.01, bloom: 0.002 },
     pellets: 9, cone: { hip: 0.05, ads: 0.014 }, damage: 16, cycle: { delay: 0.2, dur: 0.32, dist: 0.075 }, foreMoves: true,
     muzzle: [0, -0.038, -0.53], sight: 0.018, grip: [0, -0.125, 0.045], fore: [0, -0.098, -0.27], trigger: [0, -0.1, 0.0],
-    hip: [0.1, -0.09, -0.22], adsZ: -0.32,
+    hip: [0.1, -0.09, -0.22], adsZ: -0.32, screen: { at: [-0.0305, -0.04, -0.01], size: [0.07, 0.04] },
   },
   {
     id: 'longshot', name: 'Longshot', mode: 'charge', rate: 1.1, mag: 5, reload: 2.1, charge: 0.75,
@@ -25,7 +25,7 @@ export const WEAPONS = [
     spread: { hip: 0.014, ads: 0.0008, move: 0.003, air: 0.02, bloom: 0.002 },
     damage: 30, damageMax: 150, cycle: { dist: 0.05 },
     muzzle: [0, -0.045, -0.74], sight: 0.03, grip: [0, -0.128, 0.05], fore: [0, -0.104, -0.23], trigger: [0, -0.1, 0.004],
-    hip: [0.1, -0.088, -0.22], adsZ: -0.3,
+    hip: [0.1, -0.088, -0.22], adsZ: -0.3, screen: { at: [-0.0255, -0.064, 0.0], size: [0.05, 0.028] },
   },
 ];
 
