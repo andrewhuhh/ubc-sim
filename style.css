@@ -183,16 +183,16 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 .fr-prog { position: relative; width: 10px; height: 256px; border-radius: 5px; background: rgba(0, 33, 69, 0.12); overflow: hidden; }
 .fr-prog i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; border-radius: 5px; }
 .fr-keys { font-size: 11px; color: #5b6570; white-space: nowrap; }
-#fish-card { left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; min-width: 300px; max-width: min(460px, 90vw); border-radius: 14px; background: var(--ui-paper-a); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); color: var(--ui-ink); }
-#fish-card.pop { animation: fish-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+#fish-card, #fungi-card { left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; min-width: 300px; max-width: min(460px, 90vw); border-radius: 14px; background: var(--ui-paper-a); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); color: var(--ui-ink); }
+#fish-card.pop, #fungi-card.pop { animation: fish-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
 @keyframes fish-pop { from { transform: translateX(-50%) scale(0.8); opacity: 0; } }
-#fish-card canvas { flex: none; width: 96px; height: 72px; border-radius: 10px; background: radial-gradient(circle, #ffffff, #e6eef3); }
+#fish-card canvas, #fungi-card canvas { flex: none; width: 96px; height: 72px; border-radius: 10px; background: radial-gradient(circle, #ffffff, #e6eef3); }
 .fc-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .fc-tier { align-self: flex-start; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #fff; background: #7a8290; }
-#fish-card.tier1 .fc-tier { background: #2e7d4f; }
-#fish-card.tier2 .fc-tier { background: var(--ui-navy); }
-#fish-card.tier3 .fc-tier { background: var(--ui-gold); color: var(--ui-navy); }
-#fish-card.tier3 { box-shadow: 0 0 0 3px var(--ui-gold), 0 6px 28px rgba(242, 169, 0, 0.55); }
+#fish-card.tier1 .fc-tier, #fungi-card.tier1 .fc-tier { background: #2e7d4f; }
+#fish-card.tier2 .fc-tier, #fungi-card.tier2 .fc-tier { background: var(--ui-navy); }
+#fish-card.tier3 .fc-tier, #fungi-card.tier3 .fc-tier { background: var(--ui-gold); color: var(--ui-navy); }
+#fish-card.tier3, #fungi-card.tier3 { box-shadow: 0 0 0 3px var(--ui-gold), 0 6px 28px rgba(242, 169, 0, 0.55); }
 #fish-card.junk .fc-tier { background: #9a6c3c; }
 #fish-card.lost .fc-tier { background: #c8102e; }
 #fish-card.lost canvas { opacity: 0.7; }
