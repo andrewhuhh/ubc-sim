@@ -172,6 +172,15 @@ function dot(g, x, y, r, fill, ring = '#ffffff') {
   g.stroke();
 }
 
+function seedStationDot(g, x, y, r) {
+  dot(g, x, y, r, '#f2a900', '#002145');
+  dot(g, x, y, Math.max(2, r * 0.36), '#3f8e4d', '#ffffff');
+}
+
+function activePlantDot(g, x, y, r) {
+  dot(g, x, y, r, '#3f8e4d', '#f2a900');
+}
+
 function playerDot(g, x, y, p, label) {
   dot(g, x, y, p.pinned ? 6 : 5, /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#5b6478', p.pinned ? '#f2a900' : '#ffffff');
   if (!label) return;
@@ -233,11 +242,11 @@ export class Minimap {
     }
     for (const station of m.stations || []) {
       const [x, y] = clampEdge(toScreen(station.x, station.z));
-      dot(g, x, y, 5, '#f2a900', '#002145');
+      seedStationDot(g, x, y, 7);
     }
     for (const plant of m.plants || []) {
       const [x, y] = clampEdge(toScreen(plant.x, plant.z));
-      dot(g, x, y, 3.5, '#3f8e4d');
+      activePlantDot(g, x, y, 5);
     }
     if (m.bike) {
       const [x, y] = clampEdge(toScreen(m.bike.x, m.bike.z));
@@ -446,11 +455,11 @@ export class FullMap {
     }
     for (const station of m.stations || []) {
       const [x, y] = this.toScreen(station.x, station.z);
-      dot(g, x, y, 6, '#f2a900', '#002145');
+      seedStationDot(g, x, y, 9);
     }
     for (const plant of m.plants || []) {
       const [x, y] = this.toScreen(plant.x, plant.z);
-      dot(g, x, y, 4, '#3f8e4d');
+      activePlantDot(g, x, y, 6);
     }
     if (m.bike) {
       const [x, y] = this.toScreen(m.bike.x, m.bike.z);
