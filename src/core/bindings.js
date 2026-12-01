@@ -1,5 +1,5 @@
 const STORE = 'ubcsim.keys';
-const VERSION = 1;
+const VERSION = 2;
 const SLOTS = 2;
 
 export const ACTIONS = [
@@ -10,7 +10,7 @@ export const ACTIONS = [
   { id: 'sprint', label: 'Sprint', group: 'Move', keys: ['Shift'] },
   { id: 'jump', label: 'Jump / climb / cast', group: 'Move', keys: ['Space'] },
   { id: 'crouch', label: 'Crouch (slide when fast)', group: 'Move', keys: ['KeyC'] },
-  { id: 'trick', label: 'Flip or roll', group: 'Move', keys: ['Alt'] },
+  { id: 'trick', label: 'Flip or roll', group: 'Move', keys: [] },
   { id: 'swing', label: 'Web sling (fun mode)', group: 'Move', keys: ['KeyX'] },
   { id: 'interact', label: 'Use: doors, bike, cars, seats, clubs', group: 'Move', keys: ['KeyE'] },
   { id: 'unstuck', label: 'Unstuck', group: 'Move', keys: [] },
@@ -19,6 +19,7 @@ export const ACTIONS = [
   { id: 'horn', label: 'Horn (driving)', group: 'Ride and drive', keys: ['KeyH'], shares: ['race', 'dismiss'] },
   { id: 'view', label: 'Next view', group: 'Camera', keys: ['KeyF'] },
   { id: 'shoulder', label: 'Swap shoulder', group: 'Camera', keys: ['KeyQ'] },
+  { id: 'quickCursor', label: 'Quick cursor (hold, or tap to keep)', group: 'Camera', keys: ['Alt'] },
   { id: 'map', label: 'Map', group: 'Camera', keys: ['KeyM'] },
   { id: 'north', label: 'Minimap north-up', group: 'Camera', keys: ['KeyY'] },
   { id: 'paintball', label: 'Paintball mode', group: 'Paintball and clubs', keys: ['KeyP'] },
@@ -61,25 +62,65 @@ export function keyName(code) {
   return m ? 'Num ' + m[1] : code;
 }
 
-const defaults = () => Object.fromEntries(ACTIONS.map((a) => [a.id, [...a.keys, null, null].slice(0, SLOTS)]));
+const slots = (list) => [...list.map((c) => (typeof c === 'string' && c ? norm(c) : null)), null, null].slice(0, SLOTS);
+const same = (a, b) => {
+  const x = (a || []).filter(Boolean), y = (b || []).filter(Boolean);
+  return x.length === y.length && x.every((c) => y.includes(c));
+};
+const defaults = () => Object.fromEntries(ACTIONS.map((a) => [a.id, slots(a.keys)]));
+const BASE = Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys]));
+const short = (id) => (BY_ID.get(id)?.label || id).replace(/ \(.*\)$/, '');
+
+// Version 1 saved every action's keys. These were its last defaults, so a v1 action whose keys
+// match counts as untouched. Saves from before the h flag had Close popups on N, and saves from
+// before planting existed had V on Flip or roll.
+const V1 = {
+  forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
+  sprint: ['Shift'], jump: ['Space'], crouch: ['KeyC'], trick: ['Alt'], swing: ['KeyX'], interact: ['KeyE'], unstuck: [],
+  bike: ['KeyB'], passenger: ['KeyU'], horn: ['KeyH'], view: ['KeyF'], shoulder: ['KeyQ'], map: ['KeyM'], north: ['KeyY'],
+  paintball: ['KeyP'], reload: ['KeyR'], aim: ['KeyZ'], weapon1: ['Digit1', 'Numpad1'], weapon2: ['Digit2', 'Numpad2'],
+  weapon3: ['Digit3', 'Numpad3'], weapon4: ['Digit4', 'Numpad4'], race: ['KeyH'], rod: ['KeyR'], book: ['KeyI', 'KeyK'],
+  handbook: ['KeyJ'], plant: ['KeyV'], chat: ['KeyT', 'Enter'], wave: ['KeyG'], players: ['Tab'], dismiss: ['KeyH'],
+  hideUi: ['F1'], fps: ['Backquote'],
+};
+
+function v1Base(saved) {
+  const base = Object.fromEntries(Object.keys(saved.keys).map((id) => [id, V1[id]]));
+  if (saved.h !== 1) base.dismiss = ['KeyN'];
+  if (!('plant' in saved.keys)) base.trick = ['Alt', 'KeyV'];
+  return base;
+}
+
+// The save holds only the actions the player changed, plus the defaults it was written against
+// (base). An action the player never touched follows the current default. When a default is new
+// or changed since the save and one of its keys is now custom-bound to another action, that key
+// stays off the new action and the player gets a one-time notice.
+export const notices = [];
 
 function load() {
   const map = defaults();
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE) || 'null');
-    if (saved?.v === VERSION && saved.keys) {
-      for (const [id, list] of Object.entries(saved.keys)) {
-        if (map[id] && Array.isArray(list)) map[id] = [...list.map((c) => (typeof c === 'string' && c ? norm(c) : null)), null, null].slice(0, SLOTS);
-      }
-      const dm = saved.keys.dismiss;
-      if (saved.h !== 1 && Array.isArray(dm) && dm[0] === 'KeyN' && !dm[1]) map.dismiss = ['KeyH', null];
-      if (!Array.isArray(saved.keys.plant)) {
-        map.trick = map.trick.map((code) => code === 'KeyV' ? null : code);
-        map.plant = ['KeyV', null];
-      }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch {}
+  if (!saved?.keys || (saved.v !== 1 && saved.v !== VERSION)) return map;
+  const base = saved.v === 1 ? v1Base(saved) : saved.base || {};
+  const custom = Object.entries(saved.keys).filter(([id, list]) => map[id] && Array.isArray(list) && !(saved.v === 1 && same(list, base[id]))).map(([id]) => id);
+  for (const id of custom) map[id] = slots(saved.keys[id]);
+  for (const a of ACTIONS) {
+    if (custom.includes(a.id) || same(a.keys, base[a.id])) continue;
+    for (const code of a.keys) {
+      const owner = custom.find((id) => id !== a.id && !(a.shares || []).includes(id) && map[id].includes(code));
+      if (!owner) continue;
+      map[a.id] = map[a.id].map((c) => (c === code ? null : c));
+      notices.push(short(a.id) + (map[a.id].some(Boolean) ? ' is not on ' : ' is unbound because ') + keyName(code) + (map[a.id].some(Boolean) ? ' because it' : '') + ' is your ' + short(owner) + '; set it in Settings.');
     }
-  } catch {}
+  }
+  save(map);
   return map;
+}
+
+function save(keys) {
+  const diff = Object.fromEntries(ACTIONS.filter((a) => JSON.stringify(keys[a.id]) !== JSON.stringify(slots(a.keys))).map((a) => [a.id, keys[a.id]]));
+  try { localStorage.setItem(STORE, JSON.stringify({ v: VERSION, base: BASE, keys: diff })); } catch {}
 }
 
 let map = load();
@@ -87,7 +128,7 @@ const listeners = new Set();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
 function changed() {
-  try { localStorage.setItem(STORE, JSON.stringify({ v: VERSION, h: 1, keys: map })); } catch {}
+  save(map);
   refresh();
   for (const fn of listeners) fn();
 }

@@ -34,11 +34,12 @@ import { REC_PLACES } from './activities/rec/recdata.js';
 import { FESTIVAL_PLACES } from './activities/venues/festival.js';
 import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
+import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED } from './player/traverse.js';
 import { setProgress, fetchJSON, takeResume, guardContext } from './core/loading.js';
 import { Seats } from './world/furniture.js';
 import { Driving } from './player/driving.js';
-import { bindings as K, norm, refresh as refreshKeys } from './core/bindings.js';
+import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
 import { dismissable, dismiss, dismissedAt, autoclose } from './ui/ui.js';
 import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
@@ -302,13 +303,15 @@ document.addEventListener('pointerlockchange', () => {
   }
   if (killcam.active) return killcam.skip();
   if (mapOpen || bookOpen || handbookOpen) stateAt = performance.now();
-  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !shops.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) setMenu(true);
+  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
   e.stopPropagation();
   setMenu(false);
 }, true);
+
+const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !shops.open && !mp.chat.isOpen && !killcam.active });
 
 canvas.addEventListener('click', () => {
   if (state === 'play' && !farming.open && !shops.open && !document.pointerLockElement) lockPointer();
@@ -1061,6 +1064,8 @@ guardContext(canvas, () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label:
 playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to ' + (UBC ? 'UBC' : district.name) + '. Press Esc for settings, ' + K.text('map') + ' for the map.', 3500);
+  const notes = keyNotices.splice(0);
+  if (notes.length) setTimeout(() => toast(notes.join(' '), 6000), 3600);
 });
 
 
