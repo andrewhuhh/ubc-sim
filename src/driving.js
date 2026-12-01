@@ -3,10 +3,6 @@ import { heightAt } from './terrain.js';
 import { colliders, SOLID, BIKE_STEP } from './colliders.js';
 import { bindings as K } from './bindings.js';
 
-const SPEC = {
-  car: { top: 22, acc: 6, brake: 12, rev: 6, revAcc: 4, steer: 0.6, v0: 8, grip: 9, camDist: 7, camH: 2.1, engine: [42, 7.5], horn: [392, 494], label: 'Drive' },
-  bus: { top: 14, acc: 2.8, brake: 6.5, rev: 4, revAcc: 2, steer: 0.5, v0: 6, grip: 7, camDist: 15, camH: 4.6, engine: [30, 5], horn: [262, 330], label: 'Drive bus' },
-};
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
 const GRAVITY = 22;
@@ -37,7 +33,7 @@ export class Driving {
   }
 
   spec(it) {
-    return it.T.kind === 'bus' ? SPEC.bus : SPEC.car;
+    return it.T.spec;
   }
 
   local(it, lx, lz, out) {
@@ -276,8 +272,8 @@ export class Driving {
     it.z += dz;
     const nx = dx / d, nz = dz / d, vn = this.vx * nx + this.vz * nz;
     if (vn < 0) {
-      this.vx -= 1.2 * vn * nx;
-      this.vz -= 1.2 * vn * nz;
+      this.vx -= (1 + this.S.bounce) * vn * nx;
+      this.vz -= (1 + this.S.bounce) * vn * nz;
       if (-vn > 3) this.bump(-vn);
     }
     return true;
@@ -309,7 +305,7 @@ export class Driving {
     const now = performance.now();
     if (now - (this.warnAt || 0) < 2500) return;
     this.warnAt = now;
-    this.ctx.toast(this.it.T.kind === 'bus' ? 'Buses do not float.' : 'That is water. The car stays dry.', 1500);
+    this.ctx.toast(this.it.T.cls === 'bus' ? 'Buses do not float.' : 'That is water. The car stays dry.', 1500);
   }
 
   ground(dt) {
@@ -361,7 +357,7 @@ export class Driving {
     const { sound } = this.ctx;
     if (!sound.live() || performance.now() - (this.bumpAt || 0) < 250) return;
     this.bumpAt = performance.now();
-    sound.thump(sound.ctx.currentTime, this.it.T.kind === 'bus' ? 55 : 80, Math.min(0.5, 0.08 + v * 0.03), 0.25, sound.out(0));
+    sound.thump(sound.ctx.currentTime, this.it.T.cls === 'bus' ? 55 : 80, Math.min(0.5, 0.08 + v * 0.03), 0.25, sound.out(0));
   }
 
   audio(dt, throttle) {
@@ -382,7 +378,7 @@ export class Driving {
       b.start();
       this.engine = { a, b, f, g, out };
     }
-    const e = this.engine, v = Math.abs(this.speed), gear = this.S === SPEC.bus ? v : v % 7.5 + v * 0.35;
+    const e = this.engine, v = Math.abs(this.speed), gear = this.S.geared ? v % 7.5 + v * 0.35 : v;
     const freq = base + gear * k;
     e.a.frequency.setTargetAtTime(freq, t, 0.08);
     e.b.frequency.setTargetAtTime(freq * 0.501, t, 0.08);
