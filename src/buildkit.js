@@ -19,6 +19,18 @@ export function solidRing(ring, inset, thick, y0, y1) {
   }
 }
 
+export function roofParts(o, [s0, s1, t0, t1], faces, y0) {
+  const c = Math.cos(o.a), n = Math.sin(o.a), sc = (s0 + s1) / 2, tc = (t0 + t1) / 2, p = [];
+  for (const [A, B, C] of faces) {
+    const us = B[0] - A[0], ut = B[1] - A[1], uh = B[2] - A[2], vs = C[0] - A[0], vt = C[1] - A[1], vh = C[2] - A[2];
+    const Ns = ut * vh - uh * vt, Nt = uh * vs - us * vh, Nh = us * vt - ut * vs;
+    if (Math.abs(Nh) < 1e-9) continue;
+    const a = -Ns / Nh, b = -Nt / Nh;
+    p.push(a, b, A[2] - a * (A[0] - sc) - b * (A[1] - tc));
+  }
+  return { x: o.x + c * sc - n * tc, z: o.z + n * sc + c * tc, ux: c, uz: n, hx: (s1 - s0) / 2, hz: (t1 - t0) / 2, y0, p };
+}
+
 export function rng(seed) {
   let s = seed >>> 0 || 1;
   return () => {

@@ -199,7 +199,7 @@ export class Driving {
   walls(physics, pos, r, height) {
     let hit = false;
     physics.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => {
-      if (b.open || pos.y >= b.H - 0.6 || pos.y + height <= b.m) return;
+      if (b.open || pos.y >= b.top - 0.6 || pos.y + height <= b.m) return;
       const [cx, cz, d2] = physics.closest(b, pos.x, pos.z);
       const inside = physics.contains(b, pos.x, pos.z);
       if (!inside && d2 >= r * r) return;

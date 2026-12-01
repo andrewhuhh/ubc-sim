@@ -330,7 +330,7 @@ export class Interiors {
     for (const c of cands) {
       if (doors.length >= want) break;
       if (doors.some((d) => Math.hypot(d.x - c.x, d.z - c.z) < 10)) continue;
-      if (!doors.length) it.floor = Math.min(Math.max(base, c.g), rec.H - 2.8);
+      if (!doors.length) it.floor = Math.min(Math.max(base, c.g), rec.top - 2.8);
       else if (c.g > it.floor + 0.3 || c.g < it.floor - 0.8) continue;
       doors.push(c);
     }
@@ -364,7 +364,7 @@ export class Interiors {
       return blocked ? null : { ...best, nx, nz, g, want: d.f, name: d.name };
     }).filter(Boolean);
     if (!cands.length) return (it.doors = []);
-    const ys = levelYs(spec.H ?? rec.H - baseOf(it.b), spec);
+    const ys = levelYs(spec.H ?? rec.top - baseOf(it.b), spec);
     const entry = spec.entry || 0, lo = Math.min(...cands.map((d) => d.g));
     it.floor = (spec.levels ? cands[0].g : Math.max(...cands.filter((d) => d.g <= lo + 2.6).map((d) => d.g))) + GROUND - ys[entry];
     const doors = [];
@@ -396,7 +396,7 @@ export class Interiors {
     if (it.prep) return it.prep;
     const rec = it.rec;
     const doors = this.doorsFor(it), y = it.floor;
-    const fac = !it.spec?.ring && !it.spec?.levels && it.b.fac, dy = baseOf(it.b) - y, H = it.spec?.H ?? rec.H - y;
+    const fac = !it.spec?.ring && !it.spec?.levels && it.b.fac, dy = baseOf(it.b) - y, H = it.spec?.H ?? rec.top - y;
     let ys = null;
     if (fac) {
       ys = [GROUND];

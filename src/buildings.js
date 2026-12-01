@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { obb, at } from './landmarks.js';
 import { pointInRing } from './physics.js';
-import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing } from './buildkit.js';
+import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts } from './buildkit.js';
 import { colliders } from './colliders.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
-import { buildHouse, flatHouse, gableRoof, hipRoof, facadeWalls } from './houses.js';
+import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from './terrain.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from './trees.js';
 
@@ -563,6 +563,13 @@ function facadeSpec(rec, r) {
   return { res, floors, gh, fh, plain, brick, store, alt, bay, F };
 }
 
+function campusRoof(rec) {
+  const { b } = rec, o = obb(b.p), hy = o.W / 2, k = Math.min(o.W * 0.38, 4) / hy;
+  const hip = rec.pitched.hip || b.rs === 'hipped' || b.rs === 'pyramidal';
+  const { faces } = hip ? hipFaces(-o.L / 2, o.L / 2, 0, hy, b.H, k, 0.4, true) : gableFaces(-o.L / 2, o.L / 2, 0, hy, b.H, k, 0.4, 0.3, true);
+  return { o, hy, k, hip, faces };
+}
+
 function campus(rec, out, ctx) {
   const { b, style, kind, wall } = rec;
   const r = rng(rec.seed * 13 + 5);
@@ -643,10 +650,9 @@ function campus(rec, out, ctx) {
   }
 
   if (rec.pitched) {
-    const o = obb(b.p);
+    const { o, hy, k, hip } = campusRoof(rec);
     const P = (s, t, y) => { const [x, z] = at(o, s, t); return [x, y, z]; };
-    const hy = o.W / 2, k = Math.min(o.W * 0.38, 4) / hy;
-    if (rec.pitched.hip || b.rs === 'hipped' || b.rs === 'pyramidal') hipRoof(out, P, -o.L / 2, o.L / 2, 0, hy, H, k, 0.4, true, rec.shingle, rec.near.clone().multiplyScalar(0.9));
+    if (hip) hipRoof(out, P, -o.L / 2, o.L / 2, 0, hy, H, k, 0.4, true, rec.shingle, rec.near.clone().multiplyScalar(0.9));
     else gableRoof(out, P, -o.L / 2, o.L / 2, 0, hy, H, k, 0.4, 0.3, true, rec.shingle, rec.near.clone().multiplyScalar(0.9), (a, b2, c) => {
       const n = normalOf(a, b2, c);
       T.tri(a, b2, c, n, rec.near);
@@ -770,6 +776,16 @@ export function addBuildings({ data, group, renderer, special }) {
   group.add(farRoofs);
 
   const ctx = makeContext(data);
+  for (const recs of cells.values()) {
+    for (const rec of recs) {
+      const { b } = rec;
+      if (rec.style === 'house' && (b.m || 0) < 0.5) b.roof = houseRoof(rec, ctx);
+      else if (rec.pitched && rec.kind !== 'roof' && b.H - (b.m || 0) >= 1.2) {
+        const { o, hy, faces } = campusRoof(rec);
+        b.roof = { top: b.H, parts: [roofParts(o, [-o.L / 2, o.L / 2, -hy, hy], faces, b.H)] };
+      }
+    }
+  }
   const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial()]];
   const near = kinds.map(([key, spec, mat]) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);

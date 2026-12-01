@@ -55,7 +55,7 @@ export class WorldTrace {
   building(p) {
     let hit = null;
     this.physics.query(p.x, p.z, p.x, p.z, (b) => {
-      if (!hit && !b.open && p.y <= b.H && p.y >= b.m && this.physics.contains(b, p.x, p.z)) hit = b;
+      if (!hit && !b.open && p.y <= b.top && p.y >= b.m && this.physics.contains(b, p.x, p.z)) hit = b;
     });
     return hit;
   }
@@ -120,7 +120,7 @@ export class WorldTrace {
     if (hit.kind === 'ground' || hit.kind === 'water') point.y = hit.y;
     else if (hit.kind === 'building') {
       const b = hit.b;
-      if (before.y >= b.H - 0.02) point.y = b.H;
+      if (before.y >= b.top - 0.02) point.y = b.top;
       else if (before.y <= b.m + 0.02) normal.set(0, -1, 0);
       else {
         this.wallNormal(b, point.x, point.z, normal);

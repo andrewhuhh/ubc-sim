@@ -28,6 +28,45 @@ export class Colliders {
     return this.add({ k: 0, x, z, ux, uz, hx, hz, r: 0, y0, y1, f, minx: x - ex, minz: z - ez, maxx: x + ex, maxz: z + ez, s: 0, d: null }, group);
   }
 
+  roof(x, z, ux, uz, hx, hz, y0, p, group = null) {
+    let y1 = Infinity;
+    for (let i = 0; i < p.length; i += 3) y1 = Math.min(y1, p[i + 2] + Math.abs(p[i]) * hx + Math.abs(p[i + 1]) * hz);
+    const s = this.obb(x, z, ux, uz, hx, hz, y0, y1, ARCH, group);
+    s.k = 2;
+    s.p = p;
+    return s;
+  }
+
+  surf(s, lx, lz) {
+    const p = s.p;
+    let h = s.y1;
+    for (let i = 0; i < p.length; i += 3) h = Math.min(h, p[i] * lx + p[i + 1] * lz + p[i + 2]);
+    return h;
+  }
+
+  topAt(s, x, z) {
+    if (s.k !== 2) return s.y1;
+    const dx = x - s.x, dz = z - s.z;
+    return this.surf(s, dx * s.ux + dz * s.uz, dz * s.ux - dx * s.uz);
+  }
+
+  normalAt(x, z, y, out) {
+    const n = this.gather(x, z, x, z, TOP), buf = this.buf;
+    for (let i = 0; i < n; i++) {
+      const s = buf[i];
+      if (s.k !== 2 || !this.inside(s, x, z)) continue;
+      const dx = x - s.x, dz = z - s.z, lx = dx * s.ux + dz * s.uz, lz = dz * s.ux - dx * s.uz, p = s.p;
+      let best = Infinity, j = -1;
+      for (let k = 0; k < p.length; k += 3) {
+        const h = p[k] * lx + p[k + 1] * lz + p[k + 2];
+        if (h < best) { best = h; j = k; }
+      }
+      if (j < 0 || Math.abs(best - y) > 0.05) continue;
+      return out.set(-p[j] * s.ux + p[j + 1] * s.uz, 1, -p[j] * s.uz - p[j + 1] * s.ux).normalize();
+    }
+    return null;
+  }
+
   cyl(x, z, r, y0, y1, f = POST, group = null) {
     return this.add({ k: 1, x, z, ux: 1, uz: 0, hx: r, hz: r, r, y0, y1, f, minx: x - r, minz: z - r, maxx: x + r, maxz: z + r, s: 0, d: null }, group);
   }
@@ -139,7 +178,8 @@ export class Colliders {
     const n = this.gather(x, z, x, z, TOP), buf = this.buf;
     for (let i = 0; i < n; i++) {
       const s = buf[i];
-      if (s.y1 <= y + STEP_UP && s.y1 > h && this.inside(s, x, z)) h = s.y1;
+      const t = s.k === 2 ? this.topAt(s, x, z) : s.y1;
+      if (t <= y + STEP_UP && t > h && this.inside(s, x, z)) h = t;
     }
     return h;
   }
@@ -164,6 +204,7 @@ export class Colliders {
         let lx = dx * s.ux + dz * s.uz, lz = dz * s.ux - dx * s.uz;
         if (Math.abs(lx) >= s.hx + r || Math.abs(lz) >= s.hz + r) continue;
         const cx = Math.max(-s.hx, Math.min(s.hx, lx)), cz = Math.max(-s.hz, Math.min(s.hz, lz));
+        if (s.k === 2 && pos.y >= this.surf(s, cx, cz) - step) continue;
         const ex = lx - cx, ez = lz - cz, d2 = ex * ex + ez * ez;
         let ax, az;
         if (d2 > 1e-12) {
@@ -247,8 +288,27 @@ export class Colliders {
         if (b < t1) t1 = b;
         if (t0 > t1) return best;
       }
+      if (s.k === 2) {
+        const p = s.p;
+        for (let i = 0; i < p.length; i += 3) {
+          const f0 = ay - p[i] * lx - p[i + 1] * lz - p[i + 2], f1 = dy - p[i] * vx - p[i + 1] * vz;
+          if (Math.abs(f1) < 1e-12) {
+            if (f0 > 0) return best;
+            continue;
+          }
+          const t = -f0 / f1;
+          if (f1 > 0) { if (t < t1) t1 = t; } else if (t > t0) { t0 = t; px = -p[i]; pz = -p[i + 1]; ny = 1; }
+          if (t0 > t1) return best;
+        }
+      }
       nx = px * s.ux - pz * s.uz;
       nz = px * s.uz + pz * s.ux;
+      if (ny === 1 && s.k === 2) {
+        const l = Math.hypot(nx, 1, nz);
+        nx /= l;
+        ny = 1 / l;
+        nz /= l;
+      }
     }
     if (t0 >= best) return best;
     if (nx === 0 && ny === 0 && nz === 0) {

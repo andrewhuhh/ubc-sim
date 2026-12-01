@@ -598,7 +598,7 @@ function step(dt) {
   const prevX = P.pos.x, prevZ = P.pos.z, prevY = P.pos.y;
   const onTerrain = P.grounded && P.onTerrain && !interiors.inside;
   const feel = SURFACES[P.kind] || SURFACES.pave;
-  const steep = onTerrain && slopeAt(P.pos.x, P.pos.z, slopeN).y < 0.74;
+  const steep = (onTerrain && slopeAt(P.pos.x, P.pos.z, slopeN).y < 0.74) || (P.grounded && !P.onTerrain && !interiors.inside && (physics.roofNormal(P.pos.x, P.pos.z, P.pos.y, slopeN)?.y ?? 1) < 0.71);
   trav.posture(dt, crouchPressed && playing, crouchHeld);
   crouchPressed = false;
   if (seats.hold(dt, fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
@@ -891,7 +891,7 @@ function updateLocation(now) {
   const room = interiors.locate(P.pos);
   if (room) ({ name, sub } = room);
   const under = physics.buildingAt(x, z);
-  if (under && P.pos.y >= under.H - 0.7 && under.name) {
+  if (under && P.pos.y >= physics.surfaceAt(under, x, z) - 0.7 && under.name) {
     name = under.name;
     sub = 'Rooftop';
   }

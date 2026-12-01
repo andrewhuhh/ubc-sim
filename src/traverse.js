@@ -117,14 +117,14 @@ export class Traverse {
       if (b.open || n < 6) continue;
       for (let i = 0; i < n; i += 2) {
         const x = r[i], z = r[i + 1];
-        if (b.H - heightAt(x, z) < 6) continue;
+        if (b.top - heightAt(x, z) < 6) continue;
         const px = r[(i - 2 + n) % n], pz = r[(i - 1 + n) % n], nx = r[(i + 2) % n], nz = r[(i + 3) % n];
         const ax = x - px, az = z - pz, bx = nx - x, bz = nz - z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
-        if (la > 1e-3 && lb > 1e-3 && (ax * bx + az * bz) / (la * lb) < 0.9) pts.push(x, b.H, z);
+        if (la > 1e-3 && lb > 1e-3 && (ax * bx + az * bz) / (la * lb) < 0.9) pts.push(x, b.top, z);
         const seg = Math.floor(lb / 20);
         for (let k = 1; k <= seg && lb > 24; k++) {
           const f = k / (seg + 1), lx = x + bx * f, lz = z + bz * f;
-          if (b.H - heightAt(lx, lz) >= 6) pts.push(lx, b.H, lz);
+          if (b.top - heightAt(lx, lz) >= 6) pts.push(lx, b.top, lz);
         }
       }
     }
@@ -515,11 +515,11 @@ export class Traverse {
     if (top === base || top < lo || top > hi) return null;
     let blocked = false;
     physics.query(x, z, x, z, (b) => {
-      if (!blocked && b.H > top + STEP && b.m < top + 1.7 && physics.contains(b, x, z)) blocked = true;
+      if (!blocked && b.top > top + STEP && b.m < top + 1.7 && physics.contains(b, x, z)) blocked = true;
     });
     const c = physics.colliders;
     c?.query(x, z, x, z, (s) => {
-      if (!blocked && s.y1 > top + STEP && s.y0 < top + 1.7 && c.inside(s, x, z)) blocked = true;
+      if (!blocked && c.topAt(s, x, z) > top + STEP && s.y0 < top + 1.7 && c.inside(s, x, z)) blocked = true;
     }, SOLID);
     return blocked ? null : top;
   }
@@ -542,8 +542,9 @@ export class Traverse {
     const top = this.ledge(P.pos.x + dx * (r + 0.3), P.pos.z + dz * (r + 0.3), y + STEP + 0.05, y + LEDGE_REACH);
     if (top == null) return;
     const ex = P.pos.x + dx * (r + 0.65), ez = P.pos.z + dz * (r + 0.65);
-    if (this.ledge(ex, ez, top - 0.3, top + 0.3) == null) return;
-    this.mantle = { t: 0, k: 0, dur: MANTLE.base + MANTLE.perMetre * (top - y), x0: P.pos.x, y0: y, z0: P.pos.z, x1: ex, y1: top, z1: ez };
+    const far = this.ledge(ex, ez, top - 0.3, top + 0.6);
+    if (far == null) return;
+    this.mantle = { t: 0, k: 0, dur: MANTLE.base + MANTLE.perMetre * (top - y), x0: P.pos.x, y0: y, z0: P.pos.z, x1: ex, y1: Math.max(top, far), z1: ez };
     P.climbing = false;
     P.heading = Math.atan2(dx, dz);
     this.reset();
@@ -576,7 +577,7 @@ export class Traverse {
     const physics = this.ctx.physics;
     let found = null;
     physics.query(x, z, x, z, (b) => {
-      if (!found && y < b.H - 0.7 && y + 1.7 > b.m && physics.contains(b, x, z)) found = b;
+      if (!found && y + 1.7 > b.m && physics.contains(b, x, z) && y < physics.surfaceAt(b, x, z) - 0.7) found = b;
     });
     return found;
   }
