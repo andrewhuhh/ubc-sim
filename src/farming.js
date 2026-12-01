@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable } from './ui.js';
+import { dismissable, autoclose } from './ui.js';
 import { heightAt, slopeAt } from './terrain.js';
 import { isClear } from './clear.js';
 import { BY_ID, CROPS, STAGES, TIERS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
@@ -408,6 +408,7 @@ export class Farming {
     this.card.querySelector('.fc-best').textContent = best + ' · ' + this.state.harvests + ' harvested · in your inventory';
     this.card.hidden = false;
     this.cardUntil = performance.now() + (crop.tier >= 2 ? 6500 : 5000);
+    autoclose(this.card, this.cardUntil - performance.now());
     requestAnimationFrame(() => this.card.classList.remove('pop'));
   }
 
