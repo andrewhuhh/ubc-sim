@@ -3,7 +3,6 @@ import { paintMaterial } from '../render/paint.js';
 import { Splats, SPLAT_COLORS } from '../render/decals.js';
 import { Balls, WorldTrace, traceTarget, GRAVITY } from './ballistics.js';
 import { Viewmodel, HeldMarker } from './viewmodel.js';
-import { AmmoPacks } from './ammo.js';
 import { WEAPONS, DEFAULT_WEAPON, weaponById } from './weapons.js';
 import { GunSfx } from './gunsfx.js';
 import { bindings as K } from '../core/bindings.js';
@@ -15,6 +14,7 @@ const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
 const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
 export let ADS_ZOOM = zoomFor(DEFAULT_WEAPON.adsFov);
 const DAMAGE = { player: 34, npc: 20 };
+const MAX_HEALTH = 150, HEADSHOT = 2, HEAD = 1;
 const SCORE = { npc: 10, player: 25, out: 100, ko: 50 };
 const UP = new THREE.Vector3(0, 1, 0);
 const pick = () => SPLAT_COLORS[Math.floor(Math.random() * SPLAT_COLORS.length)];
@@ -33,7 +33,6 @@ export class Paintball {
     this.world = new WorldTrace(ctx);
     this.viewmodel = new Viewmodel(ctx.scene);
     this.held = new HeldMarker(ctx.avatar);
-    this.ammo = new AmmoPacks(ctx);
     this.sfx = new GunSfx(ctx.sound);
     this.net = null;
     this.players = null;
@@ -65,7 +64,7 @@ export class Paintball {
     this.hits = 0;
     this.counted = new Set();
     this.score = 0;
-    this.health = 100;
+    this.health = MAX_HEALTH;
     this.hurtAt = -1e9;
     this.invuln = 0;
     this.time = 0;
@@ -113,7 +112,7 @@ export class Paintball {
   }
 
   restock() {
-    for (const w of WEAPONS) this.stock[w.id] = { mag: w.mag, reserve: w.mag * w.pods };
+    for (const w of WEAPONS) this.stock[w.id] = { mag: w.mag, reserve: Infinity };
   }
 
   buildHud() {
@@ -273,13 +272,6 @@ export class Paintball {
     }
   }
 
-  refill() {
-    this.restock();
-    this.reloading = 0;
-    this.ctx.sound.pickup?.();
-    this.ctx.toast('Ammo pack: every marker refilled', 1600);
-  }
-
   reload() {
     if (this.reloading > 0 || this.mag >= this.weapon.mag || this.reserve <= 0) return;
     this.cancelCharge();
@@ -292,7 +284,7 @@ export class Paintball {
     this.queued = null;
     this.sfx.dry();
     if (this.reserve > 0) this.reload();
-    else this.ctx.toast(this.loan ? this.loan.empty || 'Out of ammo' : 'Out of paint. Find a glowing ammo pack to refill.', 1800);
+    else this.ctx.toast(this.loan?.empty || 'Out of ammo', 1800);
   }
 
   cancelCharge() {
@@ -540,20 +532,22 @@ export class Paintball {
       return;
     }
     const t = hit.target;
+    const head = hit.rest?.group === HEAD;
     this.paintBody(t, hit.rest, ball.color, size);
-    if (t === this.self) return this.hurt(DAMAGE.npc, ball.color, ball.shooter, ball.id);
+    if (t === this.self) return this.hurt(DAMAGE.npc * (head ? HEADSHOT : 1), ball.color, ball.shooter, ball.id);
+    const damage = Math.round((ball.damage ?? DAMAGE.player) * (head ? HEADSHOT : 1));
     if (t.remote) {
-      const msg = { from: this.selfId, target: t.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()), color: ball.color, damage: ball.damage ?? DAMAGE.player };
+      const msg = { from: this.selfId, target: t.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()), color: ball.color, damage };
       if (hit.rest) msg.b = packRest(hit.rest);
       this.net?.send('hit', msg);
-      this.credit(ball, t, SCORE.player);
+      this.credit(ball, t, SCORE.player, head);
       return;
     }
-    const info = { target: t, point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter, damage: ball.damage ?? DAMAGE.player, local: !!ball.local, npc: !!ball.npc, shot: ball.shot };
+    const info = { target: t, point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter, damage, local: !!ball.local, npc: !!ball.npc, shot: ball.shot };
     let reaction = t.hit?.(info);
     for (const fn of this.hitHooks) reaction = fn(info) ?? reaction;
     if (!ball.local) return;
-    this.credit(ball, t, SCORE.npc);
+    this.credit(ball, t, SCORE.npc, head);
     if (reaction === 'fight') this.provoke(t);
     if (reaction === 'ko') {
       this.score += SCORE.ko;
@@ -563,22 +557,23 @@ export class Paintball {
     }
   }
 
-  credit(ball, t, points) {
+  credit(ball, t, points, head) {
     this.score += Math.max(1, Math.round(points * (ball.value ?? 1)));
     const key = ball.shot + '>' + t.id;
     if (this.counted.has(key)) return;
     this.counted.add(key);
     if (this.counted.size > 64) this.counted.delete(this.counted.values().next().value);
     this.hits++;
-    this.confirm(false);
+    this.confirm(false, head);
   }
 
-  confirm(out) {
+  confirm(out, head = false) {
     const el = this.el.hit;
-    el.classList.remove('on', 'out');
+    el.classList.remove('on', 'out', 'head');
     void el.offsetWidth;
     el.classList.add('on');
     if (out) el.classList.add('out');
+    else if (head) el.classList.add('head');
     this.sfx.hit(out);
   }
 
@@ -590,7 +585,7 @@ export class Paintball {
     this.health -= damage;
     this.hurtAt = this.time;
     if (this.health > 0) return;
-    this.health = 100;
+    this.health = MAX_HEALTH;
     this.restock();
     this.reloading = 0;
     this.cancelCharge();
@@ -664,11 +659,11 @@ export class Paintball {
     const el = this.el;
     el.weapons.forEach((s, i) => s.classList.toggle('on', i === this.slot));
     el.mag.textContent = this.mag;
-    el.reserve.textContent = '/ ' + this.reserve;
+    el.reserve.textContent = '/ ' + (this.reserve === Infinity ? '∞' : this.reserve);
     el.hits.textContent = this.hits;
     el.score.textContent = this.score;
-    el.health.style.width = Math.max(0, this.health) + '%';
-    el.health.classList.toggle('low', this.health < 40);
+    el.health.style.width = (Math.max(0, this.health) / MAX_HEALTH) * 100 + '%';
+    el.health.classList.toggle('low', this.health < MAX_HEALTH * 0.4);
     el.reload.style.width = (this.reloading > 0 ? (1 - this.reloading / this.weapon.reload) * 100 : 0) + '%';
     el.charge.style.setProperty('--c', this.charge.toFixed(3));
     el.charge.classList.toggle('on', this.charging);
@@ -687,7 +682,7 @@ export class Paintball {
     this.syncPeers();
     if (this.active) {
       this.invuln = Math.max(0, this.invuln - dt);
-      if (this.time - this.hurtAt > 4) this.health = Math.min(100, this.health + 25 * dt);
+      if (this.time - this.hurtAt > 4) this.health = Math.min(MAX_HEALTH, this.health + 25 * dt);
       if (this.reloading > 0) {
         this.reloading -= dt;
         if (this.reloading <= 0) {
@@ -735,11 +730,9 @@ export class Paintball {
         this.spread = px;
         this.el.cross.style.setProperty('--s', px + 'px');
       }
-      if (this.ammo.update(dt, true, WEAPONS.some((x) => this.stock[x.id].mag < x.mag || this.stock[x.id].reserve < x.mag * x.pods))) this.refill();
       this.updateHud();
     } else {
       this.held.update(dt, false, false, cam.pitch);
-      this.ammo.update(dt, false, false);
     }
     this.updateRemoteArms(dt);
     this.updateHostiles();

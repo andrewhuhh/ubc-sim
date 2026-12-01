@@ -128,6 +128,7 @@ button, select, input { font: inherit; }
 #pb-hit i:nth-child(3) { transform: rotate(225deg) translateY(-13px); }
 #pb-hit i:nth-child(4) { transform: rotate(315deg) translateY(-13px); }
 #pb-hit.out i { background: #ff2d6f; }
+#pb-hit.head i { background: var(--ui-gold); }
 #pb-hit.on { animation: pb-hit 0.32s ease-out; }
 @keyframes pb-hit { from { opacity: 1; transform: scale(1.35); } to { opacity: 0; transform: scale(1); } }
 #pb-panel { position: absolute; right: 18px; bottom: 228px; width: 180px; padding: 10px 12px; border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-paper-a); color: var(--ui-ink); box-shadow: var(--ui-shadow-sm); backdrop-filter: blur(8px); transition: transform 0.22s ease; }
