@@ -74,10 +74,10 @@ export class Shops {
     this.buildUi();
     addEventListener('keydown', (e) => {
       if (isTyping(e) || e.repeat || this.ctx.state() !== 'play') return;
-      if (this.open && (e.code === 'Escape' || K.is(e, 'bag') || K.is(e, 'interact'))) {
+      if (this.open && (e.code === 'Escape' || K.is(e, 'book') || K.is(e, 'interact'))) {
         e.stopImmediatePropagation();
         this.close();
-      } else if (K.is(e, 'bag') && !document.body.matches('.menu-open, .map-open, .book-open, .seed-open') && !this.ctx.busy?.()) this.show(null);
+      }
     }, true);
   }
 
@@ -162,7 +162,7 @@ export class Shops {
     this.panel = panel;
     const chip = document.getElementById('wallet');
     this.ui = { chip, bal: chip.querySelector('b'), bag: chip.querySelector('small'), delta: chip.querySelector('i') };
-    chip.addEventListener('click', () => (this.open ? this.close() : this.show(null)));
+    chip.addEventListener('click', () => (this.open ? this.close() : this.ctx.openBag()));
     const sync = () => {
       this.ui.bal.textContent = money(balance());
       const n = items().length;
@@ -222,13 +222,6 @@ export class Shops {
           + (g.list.length > 1 ? '<button type="button" class="ui-btn sm" data-sell="' + g.key + '" data-all>Sell all · ' + money(all) + '</button>' : '<span></span>') + '</div>';
       });
       if (!rows.length) rows = ['<div class="seed-empty"><b>Nothing ' + esc(shop.name.split(' ')[0]) + ' wants in your inventory.</b><span>Buys ' + Object.keys(shop.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ') + '.</span></div>'];
-    } else {
-      const n = items().length;
-      hint = n ? 'Worth about ' + money(items().reduce((s, e) => s + price(e), 0)) + ' at base prices. Shopkeepers pay more or less.' : 'Fish, seeds, harvests, mushrooms and finds land here.';
-      p.querySelector('.seed-kicker').textContent = n + (n === 1 ? ' item' : ' items') + (TOUCH ? '' : ' · ' + K.text('bag') + ' to close');
-      p.querySelector('h2').textContent = 'Inventory';
-      rows = groups.map((g) => '<div class="shop-row bag"><span><b>' + esc(g.name) + '</b><small>' + CATEGORIES[g.cat] + ' · ×' + g.list.length + ' · ' + esc(detailOf(g.list[0])) + '</small></span><strong>' + money(price(g.list[0])) + '</strong><em>' + esc(buyers(g.cat)) + '</em>' + g.list.filter((e) => e.k === 'catch' && BY_ID[e.id]?.msgs).map((e) => '<q class="shop-msg">' + esc(BY_ID[e.id].msgs[e.m] ?? BY_ID[e.id].msgs[0]) + '</q>').join('') + '</div>');
-      if (!rows.length) rows = ['<div class="seed-empty"><b>Your inventory is empty.</b><span>Catch, pick, harvest or forage something, then sell it to a shopkeeper ($ on the map).</span></div>'];
     }
     p.querySelector('.shop-hint').textContent = hint;
     p.querySelector('.shop-body').innerHTML = rows.join('');

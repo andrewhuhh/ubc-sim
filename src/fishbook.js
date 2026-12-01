@@ -1,5 +1,10 @@
 import { LOOT, BY_ID, TIERS, fmtKg, lengthOf } from './fishloot.js';
 import { bindings as K } from './bindings.js';
+import { items, onBag } from './inventory.js';
+import { CATEGORIES, category, nameOf, detailOf, price, itemOf } from './prices.js';
+import { money } from './wallet.js';
+
+const CAT_ICON = { fish: '🐟', shellfish: '🦀', junk: '🥾', treasure: '💎', produce: '🥕', flowers: '🌼', basket: '🧺', fungi: '🍄', seeds: '🌱' };
 
 const KEY = 'ubcsim.fishbook';
 const VERSION = 1;
@@ -27,10 +32,11 @@ export class FishBook {
     this.models = models;
     this.close = close;
     this.data = this.load();
-    this.tab = 'catches';
+    this.tab = 'items';
     this.open = false;
     this.queue = [];
     this.build();
+    onBag(() => { if (this.open) this.render(); });
   }
 
   load() {
@@ -79,7 +85,7 @@ export class FishBook {
     const root = (this.root = document.createElement('div'));
     root.id = 'fishbook';
     root.hidden = true;
-    root.innerHTML = '<aside class="ui-panel fb-panel" aria-label="Fish book"><header class="ui-panel-head"><h2>Fish book</h2><button class="ui-btn icon ghost" type="button" title="Close" aria-label="Close fish book">&times;</button></header><div class="ui-tabs"><button type="button" data-tab="catches" class="on">Catches</button><button type="button" data-tab="dex">Dex</button></div><div class="fb-stats"></div><div class="ui-panel-body"><div class="fb-list" data-pane="catches"></div><div class="fb-dex" data-pane="dex" hidden></div></div></aside>';
+    root.innerHTML = '<aside class="ui-panel fb-panel" aria-label="Fish book"><header class="ui-panel-head"><h2>Inventory</h2><button class="ui-btn icon ghost" type="button" title="Close" aria-label="Close inventory">&times;</button></header><div class="ui-tabs"><button type="button" data-tab="items" class="on">Items</button><button type="button" data-tab="catches">Catches</button><button type="button" data-tab="dex">Dex</button></div><div class="fb-stats"></div><div class="ui-panel-body"><div class="fb-list" data-pane="items"></div><div class="fb-list" data-pane="catches" hidden></div><div class="fb-dex" data-pane="dex" hidden></div></div></aside>';
     document.body.append(root);
     this.statsEl = root.querySelector('.fb-stats');
     this.panes = Object.fromEntries([...root.querySelectorAll('[data-pane]')].map((p) => [p.dataset.pane, p]));
@@ -118,7 +124,23 @@ export class FishBook {
     for (const b of this.tabs) b.classList.toggle('on', b.dataset.tab === this.tab);
     for (const [k, p] of Object.entries(this.panes)) p.hidden = k !== this.tab;
     this.queue.length = 0;
-    if (this.tab === 'catches') {
+    if (this.tab === 'items') {
+      const groups = new Map();
+      for (const e of items()) {
+        const key = e.k + ':' + e.id + (e.shiny ? '*' : '');
+        const g = groups.get(key) || groups.set(key, { e, cat: category(e), list: [] }).get(key);
+        g.list.push(e);
+      }
+      const rows = [...groups.values()].sort((a, b) => a.cat.localeCompare(b.cat) || nameOf(a.e).localeCompare(nameOf(b.e)));
+      const worth = items().reduce((s, e) => s + price(e), 0);
+      this.panes.items.innerHTML = rows.length
+        ? '<p class="fb-empty">' + items().length + ' items · worth about ' + money(worth) + ' at base prices. Shopkeepers pay more or less.</p>' + rows.map(({ e, cat, list }) => {
+          const it = itemOf(e), icon = e.k === 'catch' && BY_ID[e.id] ? this.img(BY_ID[e.id], { shiny: e.shiny }) : '<span class="fb-emoji">' + (it?.icon || CAT_ICON[cat] || '📦') + '</span>';
+          const msg = e.k === 'catch' && BY_ID[e.id]?.msgs ? list.map((x) => '<q>' + esc(BY_ID[e.id].msgs[x.m] ?? BY_ID[e.id].msgs[0]) + '</q>').join('') : '';
+          return '<div class="fb-row' + (e.k === 'catch' && BY_ID[e.id] ? ' t' + BY_ID[e.id].tier : '') + '">' + icon + '<div class="fb-main"><b>' + esc(nameOf(e)) + (e.shiny ? ' ✦' : '') + '</b><span>' + CATEGORIES[cat] + (detailOf(e) ? ' · ' + esc(detailOf(e)) : '') + '</span>' + msg + '</div><div class="fb-side"><span class="fb-n">×' + list.length + '</span><span class="fb-n">' + money(price(e)) + '</span></div></div>';
+        }).join('')
+        : '<p class="fb-empty">Your inventory is empty. Catch, pick, harvest or forage something, then sell it to a shopkeeper ($ on the map).</p>';
+    } else if (this.tab === 'catches') {
       const list = ids.map((id) => [BY_ID[id], sp[id]]).sort((a, b) => b[0].tier - a[0].tier || (b[1].first || 0) - (a[1].first || 0));
       this.panes.catches.innerHTML = list.length
         ? list.map(([it, e]) => {
