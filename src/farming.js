@@ -17,19 +17,26 @@ const esc = (value) => String(value).replace(/[&<>'"]/g, (c) => '&#' + c.charCod
 function loadState() {
   try {
     const value = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (value && typeof value === 'object') return {
-      inventory: value.inventory && typeof value.inventory === 'object' ? value.inventory : {},
-      plants: Array.isArray(value.plants) ? value.plants : [],
-      offers: value.offers && typeof value.offers === 'object' ? value.offers : {},
-      claims: value.claims && typeof value.claims === 'object' ? value.claims : {},
-      pity: value.pity && typeof value.pity === 'object' ? value.pity : {},
-      discovered: value.discovered && typeof value.discovered === 'object' ? value.discovered : {},
-      records: value.records && typeof value.records === 'object' ? value.records : {},
-      harvests: Number(value.harvests) || 0,
-      lastSeed: typeof value.lastSeed === 'string' ? value.lastSeed : null,
-    };
+    if (value && typeof value === 'object') {
+      const seedCycle = Math.max(0, Math.floor(Number(value.seedCycle) || 0));
+      const inventory = value.inventory && typeof value.inventory === 'object' ? Object.fromEntries(Object.entries(value.inventory).map(([id, packets]) => [id, Array.isArray(packets) ? packets.map((packet) => ({ ...packet, count: Math.min(1, Math.max(0, Number(packet?.count) || 0)), cycle: Number.isFinite(packet?.cycle) ? packet.cycle : seedCycle, window: Number.isFinite(packet?.window) ? packet.window : null })).filter((packet) => packet.count) : []])) : {};
+      return {
+        inventory,
+        plants: Array.isArray(value.plants) ? value.plants.map((plant) => ({ ...plant, seedCycle: Number.isFinite(plant?.seedCycle) ? plant.seedCycle : seedCycle, seedWindow: Number.isFinite(plant?.seedWindow) ? plant.seedWindow : null })) : [],
+        offers: value.offers && typeof value.offers === 'object' ? value.offers : {},
+        claims: value.claims && typeof value.claims === 'object' ? value.claims : {},
+        pity: value.pity && typeof value.pity === 'object' ? value.pity : {},
+        discovered: value.discovered && typeof value.discovered === 'object' ? value.discovered : {},
+        records: value.records && typeof value.records === 'object' ? value.records : {},
+        harvests: Number(value.harvests) || 0,
+        seedCycle,
+        cycleHarvests: Math.max(0, Math.min(8, Math.floor(Number(value.cycleHarvests) || 0))),
+        offerWindow: Number.isFinite(value.offerWindow) ? value.offerWindow : null,
+        lastSeed: typeof value.lastSeed === 'string' ? value.lastSeed : null,
+      };
+    }
   } catch {}
-  return { inventory: {}, plants: [], offers: {}, claims: {}, pity: {}, discovered: {}, records: {}, harvests: 0, lastSeed: null };
+  return { inventory: {}, plants: [], offers: {}, claims: {}, pity: {}, discovered: {}, records: {}, harvests: 0, seedCycle: 0, cycleHarvests: 0, offerWindow: null, lastSeed: null };
 }
 
 function cabinet() {
@@ -119,6 +126,13 @@ export class Farming {
       this.treeGrid.get(key).push(tree);
     }
     this.window = Math.floor(Date.now() / WINDOW_MS);
+    if (this.state.offerWindow !== this.window) {
+      this.state.offerWindow = this.window;
+      this.state.seedCycle = 0;
+      this.state.cycleHarvests = 0;
+    }
+    for (const packets of Object.values(this.state.inventory)) for (const packet of packets) if (packet.window == null) packet.window = this.window;
+    for (const plant of this.state.plants) if (plant.seedWindow == null) plant.seedWindow = this.window;
     this.nearStation = null;
     this.nearPlant = null;
     this.open = false;
@@ -204,20 +218,20 @@ export class Farming {
   }
 
   initializeWindow() {
-    const suffix = ':' + this.window;
+    const suffix = ':' + this.window + ':' + this.state.seedCycle;
     this.state.offers = Object.fromEntries(Object.entries(this.state.offers).filter(([key]) => key.endsWith(suffix)));
     this.state.claims = Object.fromEntries(Object.entries(this.state.claims).filter(([key]) => key.endsWith(suffix)));
     for (const station of STATIONS) {
       const key = station.id + suffix;
       const pity = this.state.pity[station.id] ||= { rare: 0, legendary: 0 };
-      if (!Array.isArray(this.state.offers[key]) || this.state.offers[key].length !== 5) this.state.offers[key] = stationOffers(station.id, this.window, pity).map((crop) => crop.id);
+      if (!Array.isArray(this.state.offers[key]) || this.state.offers[key].length !== 3) this.state.offers[key] = stationOffers(station.id, this.window, pity, this.state.seedCycle).map((crop) => crop.id);
       if (!Array.isArray(this.state.claims[key])) this.state.claims[key] = [];
     }
     this.save();
   }
 
   stationState(station) {
-    const key = station.id + ':' + this.window;
+    const key = station.id + ':' + this.window + ':' + this.state.seedCycle;
     const pity = this.state.pity[station.id] ||= { rare: 0, legendary: 0 };
     return { key, claimed: this.state.claims[key], pity, offers: this.state.offers[key].map((id) => BY_ID[id]).filter(Boolean) };
   }
@@ -228,11 +242,11 @@ export class Farming {
     this.panel.dataset.mode = 'station';
     this.panel.querySelector('.seed-kicker').textContent = 'Six-hour seed exchange';
     this.panel.querySelector('h2').textContent = station.name;
-    this.panel.querySelector('.seed-pity').textContent = 'Rare pity ' + Math.min(10, state.pity.rare) + '/10 · Legendary pity ' + Math.min(25, state.pity.legendary) + '/25 · Pickup adds 3 seeds';
+    this.panel.querySelector('.seed-pity').textContent = 'Rare pity ' + Math.min(10, state.pity.rare) + '/10 · Legendary pity ' + Math.min(25, state.pity.legendary) + '/25 · ' + this.state.cycleHarvests + '/9 harvested before all stations restock';
     this.panel.querySelector('.seed-body').innerHTML = '<div class="seed-grid">' + state.offers.map((crop) => {
       const hidden = crop.tier >= 2 && !this.state.discovered[crop.id];
       const claimed = state.claimed.includes(crop.id);
-      return '<button type="button" class="seed-tile tier' + crop.tier + '" data-seed="' + crop.id + '"' + (claimed ? ' disabled' : '') + '><span class="seed-icon">' + (hidden ? '❔' : crop.icon) + '</span><span><b>' + esc(displayName(crop, this.state.discovered)) + '</b><small>' + TIERS[crop.tier] + ' · ' + crop.category.slice(0, -1) + '</small></span><strong>' + (claimed ? 'Claimed' : '+3') + '</strong></button>';
+      return '<button type="button" class="seed-tile tier' + crop.tier + '" data-seed="' + crop.id + '"' + (claimed ? ' disabled' : '') + '><span class="seed-icon">' + (hidden ? '❔' : crop.icon) + '</span><span><b>' + esc(displayName(crop, this.state.discovered)) + '</b><small>' + TIERS[crop.tier] + ' · ' + crop.category.slice(0, -1) + '</small></span><strong>' + (claimed ? 'Claimed' : '+1') + '</strong></button>';
     }).join('') + '</div>';
     this.showPanel();
   }
@@ -282,16 +296,14 @@ export class Farming {
     if (!crop || !station) return;
     const state = this.stationState(station);
     if (!state.offers.includes(crop) || state.claimed.includes(id)) return;
-    const room = 12 - this.seedCount(id);
-    if (room < 3) return this.ctx.toast('You need room for all three seeds in that packet.');
-    const count = 3;
-    (this.state.inventory[id] ||= []).push({ source: station.id, count, at: Date.now() });
+    const count = 1;
+    (this.state.inventory[id] ||= []).push({ source: station.id, count, cycle: this.state.seedCycle, window: this.window, at: Date.now() });
     state.claimed.push(id);
     if (crop.tier === 2) state.pity.rare = 0;
     if (crop.tier === 3) state.pity.legendary = 0;
     this.save();
     this.ctx.sound.chime([523, 659, 784]);
-    this.ctx.toast('Picked up ' + count + ' ' + displayName(crop, this.state.discovered) + ' seeds.');
+    this.ctx.toast('Picked up 1 ' + displayName(crop, this.state.discovered) + ' seed.');
     this.openStation(station);
   }
 
@@ -301,7 +313,7 @@ export class Farming {
     if (!packet) return null;
     packet.count--;
     this.state.inventory[id] = packets.filter((item) => item.count > 0);
-    return packet.source;
+    return packet;
   }
 
   plantingTarget() {
@@ -325,10 +337,10 @@ export class Farming {
   plant(id) {
     const crop = BY_ID[id];
     if (!crop || !this.target || !this.validGround(this.target.x, this.target.z)) return this.ctx.toast('That planting spot is no longer clear.');
-    const source = this.consume(id);
-    if (!source) return;
+    const packet = this.consume(id);
+    if (!packet) return;
     const plantedAt = Date.now();
-    const plant = { id: plantedAt.toString(36) + '-' + hash(id + ':' + this.target.x + ':' + this.target.z).toString(36), crop: id, source, x: this.target.x, z: this.target.z, stage: 0, tendedAt: plantedAt, wineWindows: [] };
+    const plant = { id: plantedAt.toString(36) + '-' + hash(id + ':' + this.target.x + ':' + this.target.z).toString(36), crop: id, source: packet.source, seedCycle: packet.cycle, seedWindow: packet.window, x: this.target.x, z: this.target.z, stage: 0, tendedAt: plantedAt, wineWindows: [] };
     plant.root = plantModel(crop, 0);
     plant.root.position.set(plant.x, heightAt(plant.x, plant.z), plant.z);
     this.plants.push(plant);
@@ -341,12 +353,12 @@ export class Farming {
 
   tend(plant) {
     const now = Date.now();
+    const crop = BY_ID[plant.crop], needed = STAGES[crop.tier];
+    if (plant.stage >= needed) return this.harvest(plant);
     if (plant.tendedAt && now - plant.tendedAt < TEND_MS) {
       const seconds = Math.ceil((TEND_MS - (now - plant.tendedAt)) / 1000);
       return this.ctx.toast('Ready to tend in ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + '.');
     }
-    const crop = BY_ID[plant.crop], needed = STAGES[crop.tier];
-    if (plant.stage >= needed) return this.harvest(plant);
     plant.stage++;
     plant.tendedAt = now;
     this.rebuildPlant(plant);
@@ -367,9 +379,16 @@ export class Farming {
     const pity = this.state.pity[plant.source] ||= { rare: 0, legendary: 0 };
     pity.rare++;
     pity.legendary++;
+    const completesCycle = plant.seedWindow === this.window && plant.seedCycle === this.state.seedCycle && ++this.state.cycleHarvests >= 9;
     this.group.remove(plant.root);
     this.plants.splice(this.plants.indexOf(plant), 1);
     this.nearPlant = null;
+    if (completesCycle) {
+      this.state.seedCycle++;
+      this.state.cycleHarvests = 0;
+      this.initializeWindow();
+      this.ctx.toast('All nine plants harvested · every seed station has restocked.');
+    }
     this.save();
     this.showCard(crop, value, first, record, previous);
     this.ctx.sound.chime(crop.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + crop.tier * 50, 659 + crop.tier * 60]);
@@ -436,6 +455,9 @@ export class Farming {
     const windowId = Math.floor(Date.now() / WINDOW_MS);
     if (windowId !== this.window) {
       this.window = windowId;
+      this.state.offerWindow = windowId;
+      this.state.seedCycle = 0;
+      this.state.cycleHarvests = 0;
       this.initializeWindow();
       if (this.open && this.panel.dataset.mode === 'station' && this.currentStation) this.openStation(this.currentStation);
     }

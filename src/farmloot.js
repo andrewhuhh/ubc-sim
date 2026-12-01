@@ -44,8 +44,8 @@ export function random(seed) {
   };
 }
 
-export function stationOffers(source, windowId, pity) {
-  const rand = random(hash(source + ':' + windowId));
+export function stationOffers(source, windowId, pity, cycle = 0) {
+  const rand = random(hash(source + ':' + windowId + ':' + cycle));
   const pool = SOURCE_CROPS[source].map((id) => BY_ID[id]);
   const chosen = [];
   const takeTier = (tier) => {
@@ -55,7 +55,7 @@ export function stationOffers(source, windowId, pity) {
   if ((pity.legendary || 0) >= 25) takeTier(3);
   if ((pity.rare || 0) >= 10) takeTier(2);
   const weights = [60, 31, 8 * (1 + Math.min(10, pity.rare || 0) * 0.22), 1 * (1 + Math.min(25, pity.legendary || 0) * 0.14)];
-  while (chosen.length < 5) {
+  while (chosen.length < 3) {
     const options = pool.filter((crop) => !chosen.includes(crop));
     const tierCounts = options.reduce((counts, crop) => { counts[crop.tier]++; return counts; }, [0, 0, 0, 0]);
     const weight = (crop) => weights[crop.tier] / tierCounts[crop.tier];

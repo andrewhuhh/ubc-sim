@@ -444,7 +444,7 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'interact')) {
     if (P.driving || vehicleFirst()) drive.press();
     else if (P.riding || bikeDist() < 2.8) toggleBike();
-    else if (!interiors.act(P, cam, toast) && !farming.act() && !fungi.act()) toggleBike();
+    else if (!interiors.act(P, cam, toast) && !fungi.act() && !farming.act()) toggleBike();
   }
   if (K.is(e, 'plant') && !menuOpen && !mapOpen && !bookOpen && !P.driving && !fishing.busy && !clubs.busy && !seats.sitting && !paintball.active) farming.openPicker();
   if (K.is(e, 'bike')) callBike();
@@ -1256,7 +1256,6 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, ' + K.text('map') + ' for the map.', 3500);
 });
-
 
 
 
