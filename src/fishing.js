@@ -145,6 +145,7 @@ export class Fishing {
     this.models = new LootModels(ctx.renderer, BY_ID);
     this.view = new CatchView(this.models, ctx.scene);
     this.book = new FishBook({ models: this.models, close: () => ctx.panel(false) });
+    this.moveCatches();
     this.showUntil = 0;
     this.leap = null;
     this.rodGeo = rodGeometry();
@@ -572,6 +573,15 @@ export class Fishing {
     this.catch = null;
     this.setState('retrieve');
     this.sendRod();
+  }
+
+  moveCatches() {
+    if (localStorage.getItem('ubcsim.fishstashed')) return;
+    for (const [id, e] of Object.entries(this.book.data.species)) {
+      if (!BY_ID[id] || BY_ID[id].release) continue;
+      for (let i = 0; i < (e.n || 0); i++) stash(i < (e.s || 0) ? { k: 'catch', id, kg: e.kg, shiny: true } : { k: 'catch', id, kg: e.kg });
+    }
+    try { localStorage.setItem('ubcsim.fishstashed', '1'); } catch {}
   }
 
   showCard(c, ok, best, snap = false) {
