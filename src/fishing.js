@@ -8,6 +8,7 @@ import { TIERS, PHASES, BY_ID, conditions, biteDelay, roll, fmtKg, lengthOf, see
 import { LootModels, CatchView } from './fishmodels.js';
 import { FishBook } from './fishbook.js';
 import { bindings as K } from './bindings.js';
+import { add as stash } from './inventory.js';
 
 const ROD_LEN = 2.4;
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
@@ -548,7 +549,8 @@ export class Fishing {
     this.myLine.color.copy(this.lineMat.color);
     if (ok) {
       const r = this.book.record(c, this.zone.name);
-      this.showCard(c, true, r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in the dex' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg));
+      if (!it.release) stash(c.shiny ? { k: 'catch', id: it.id, kg: c.kg, shiny: true } : { k: 'catch', id: it.id, kg: c.kg });
+      this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in the dex' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your backpack'));
       if (c.shiny) {
         this.sting();
         this.ctx.chat?.system('✦ You caught a shiny ' + it.name + '!');

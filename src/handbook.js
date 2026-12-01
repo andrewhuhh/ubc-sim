@@ -303,7 +303,7 @@ export class Handbook {
         + '<div class="hb-tile"><span class="hb-ico">' + ICON.item + '</span><b>' + fish + ' / ' + LOOT.length + '</b><span>Fish dex</span><small>' + (fb?.total || 0) + ' caught · ' + K.hint('book') + '</small></div>'
         + '<div class="hb-tile"><span class="hb-ico">' + ICON.garden + '</span><b>' + Object.keys(fungi.best || {}).length + '</b><span>Fungi species</span><small>' + (fungi.count || 0) + ' harvested</small></div>'
         + (INTERIORS ? '<div class="hb-tile"><span class="hb-ico">' + ICON.shop + '</span><b>' + owned.length + ' / ' + merch.length + '</b><span>Bookstore merch</span><small>' + esc(owned.map((m) => m.name).join(', ') || 'Nothing yet') + '</small></div>' : '')
-        + '<div class="hb-tile"><span class="hb-ico">' + ICON.record + '</span><b>' + money(balance()) + '</b><span>UBCcard</span><small>Earn it at clubs and venues</small></div></div>';
+        + '<div class="hb-tile"><span class="hb-ico">' + ICON.record + '</span><b>' + money(balance()) + '</b><span>Meal plan</span><small>Earn it at clubs and by selling to shopkeepers</small></div></div>';
     } else if (this.tab === 'moves') {
       html = '<div class="hb-grid">' + MOVES.map((m, i) => cell({ type: 'move', on: d.moves[m], no: String(i + 1).padStart(2, '0'), title: m, sub: d.moves[m] ? day(d.moves[m]) : 'Not landed yet', tip: d.moves[m] ? 'First landed ' + day(d.moves[m]) : m })).join('') + '</div>';
     } else {

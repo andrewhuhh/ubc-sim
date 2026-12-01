@@ -3,6 +3,7 @@ import { dismissable } from './ui.js';
 import { heightAt, slopeAt } from './terrain.js';
 import { isClear } from './clear.js';
 import { BY_ID, CROPS, STAGES, TIERS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
+import { add as stash } from './inventory.js';
 
 const STORE_KEY = 'ubcsim.farming';
 const WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -392,6 +393,7 @@ export class Farming {
       this.ctx.toast('All nine plants harvested · every seed station has restocked.');
     }
     this.save();
+    stash({ k: 'garden', id: crop.id, v: Math.round(value * 100) / 100 });
     this.showCard(crop, value, first, record, previous);
     this.ctx.sound.chime(crop.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + crop.tier * 50, 659 + crop.tier * 60]);
     this.ctx.net?.send('farmharvest', { id: crop.id, value });
@@ -405,7 +407,7 @@ export class Farming {
     this.card.querySelector('.fc-size').textContent = formatMeasure(crop, value);
     this.card.querySelector('.fc-note').textContent = crop.note;
     const best = first ? 'Species discovered! · First harvest' : record ? 'New personal best!' : 'Personal best: ' + formatMeasure(crop, previous);
-    this.card.querySelector('.fc-best').textContent = best + ' · ' + this.state.harvests + ' harvested';
+    this.card.querySelector('.fc-best').textContent = best + ' · ' + this.state.harvests + ' harvested · in your backpack';
     this.card.hidden = false;
     this.cardUntil = performance.now() + (crop.tier >= 2 ? 6500 : 5000);
     requestAnimationFrame(() => this.card.classList.remove('pop'));

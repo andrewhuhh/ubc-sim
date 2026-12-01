@@ -7,6 +7,8 @@ import { colliders, ARCH, POST, RIM } from './colliders.js';
 import { bake } from './furniture.js';
 import { paintMaterial } from './paint.js';
 import { bindings as K } from './bindings.js';
+import { PRODUCE } from './farmproduce.js';
+import { add as stash, take } from './inventory.js';
 
 const NEAR = 22, NEAR_LOW = 1300, NEAR_TALL = 500, RIPE = 36, CHICKENS = 14, BASKET = 10, ACTIVE = 260, DETAIL = 1100;
 const UP = [0, 1, 0];
@@ -27,17 +29,17 @@ const IN_SEASON = [
 ];
 
 const CROPS = {
-  brassica: { leaf: '#3f6f4a', soil: '#5a4331', spacing: 1.1, w: 0.62, h: 0.5, shape: 'low', grow: [0.55, 0.5, 0.45, 0.4, 0.5, 0.7, 0.85, 0.95, 1, 1, 0.9, 0.7], ripe: [1, 2, 6, 7, 8, 9, 10, 11, 12], pick: [['kale', '#2f5d3a', 10, 0.32], ['cabbage', '#8fb36b', 12, 0.36]] },
-  allium: { leaf: '#6f9a5a', soil: '#5c4633', spacing: 0.9, w: 0.35, h: 0.45, shape: 'tall', grow: [0.35, 0.35, 0.45, 0.6, 0.8, 0.9, 0.9, 0.7, 0.55, 0.45, 0.4, 0.35], ripe: [7, 8, 9, 10, 11, 12], pick: [['leek', '#d9e3c0', 10, 0.26], ['garlic', '#efe6d6', 12, 0.2]] },
-  nightshade: { leaf: '#3e6a35', soil: '#5b4532', spacing: 1.3, w: 0.6, h: 0.9, shape: 'tall', grow: [0.05, 0.05, 0.05, 0.15, 0.4, 0.8, 1, 1, 0.9, 0.5, 0.15, 0.05], ripe: [7, 8, 9, 10], pick: [['tomato', '#d8392b', 15, 0.18], ['pepper', '#e0592a', 15, 0.18]] },
-  squash: { leaf: '#557d36', soil: '#5e4833', spacing: 1.9, w: 1.2, h: 0.4, shape: 'low', grow: [0, 0, 0, 0, 0.2, 0.6, 0.9, 1, 1, 0.75, 0.4, 0.06], ripe: [8, 9, 10, 11], pick: [['pumpkin', '#e2782a', 20, 0.42], ['squash', '#d9a33a', 18, 0.34]] },
-  strawberry: { leaf: '#3f7a3c', soil: '#9a8150', spacing: 1.0, w: 0.5, h: 0.25, shape: 'low', grow: [0.3, 0.3, 0.4, 0.6, 0.85, 1, 0.9, 0.8, 0.7, 0.55, 0.4, 0.3], ripe: [6, 7, 8, 9], pick: [['strawberries', '#d4243a', 15, 0.16]] },
-  goosefoot: { leaf: '#6c6a34', soil: '#5a4433', spacing: 0.8, w: 0.4, h: 0.7, shape: 'tall', grow: [0, 0, 0, 0.1, 0.4, 0.7, 0.95, 1, 0.95, 0.7, 0.4, 0.1], ripe: [7, 8, 9, 10, 11], pick: [['beets', '#8c1f3c', 12, 0.2], ['quinoa', '#c98a3a', 12, 0.2]] },
-  beans: { leaf: '#4d7a36', soil: '#5c4532', spacing: 1.5, w: 0.4, h: 1.7, shape: 'tall', grow: [0, 0, 0, 0, 0.2, 0.6, 0.9, 1, 0.9, 0.6, 0.2, 0], ripe: [7, 8, 9], pick: [['beans', '#6a9a3a', 12, 0.16], ['corn', '#e8c64a', 15, 0.22]] },
+  brassica: { leaf: '#3f6f4a', soil: '#5a4331', spacing: 1.1, w: 0.62, h: 0.5, shape: 'low', grow: [0.55, 0.5, 0.45, 0.4, 0.5, 0.7, 0.85, 0.95, 1, 1, 0.9, 0.7], ripe: [1, 2, 6, 7, 8, 9, 10, 11, 12], pick: PRODUCE.brassica },
+  allium: { leaf: '#6f9a5a', soil: '#5c4633', spacing: 0.9, w: 0.35, h: 0.45, shape: 'tall', grow: [0.35, 0.35, 0.45, 0.6, 0.8, 0.9, 0.9, 0.7, 0.55, 0.45, 0.4, 0.35], ripe: [7, 8, 9, 10, 11, 12], pick: PRODUCE.allium },
+  nightshade: { leaf: '#3e6a35', soil: '#5b4532', spacing: 1.3, w: 0.6, h: 0.9, shape: 'tall', grow: [0.05, 0.05, 0.05, 0.15, 0.4, 0.8, 1, 1, 0.9, 0.5, 0.15, 0.05], ripe: [7, 8, 9, 10], pick: PRODUCE.nightshade },
+  squash: { leaf: '#557d36', soil: '#5e4833', spacing: 1.9, w: 1.2, h: 0.4, shape: 'low', grow: [0, 0, 0, 0, 0.2, 0.6, 0.9, 1, 1, 0.75, 0.4, 0.06], ripe: [8, 9, 10, 11], pick: PRODUCE.squash },
+  strawberry: { leaf: '#3f7a3c', soil: '#9a8150', spacing: 1.0, w: 0.5, h: 0.25, shape: 'low', grow: [0.3, 0.3, 0.4, 0.6, 0.85, 1, 0.9, 0.8, 0.7, 0.55, 0.4, 0.3], ripe: [6, 7, 8, 9], pick: PRODUCE.strawberry },
+  goosefoot: { leaf: '#6c6a34', soil: '#5a4433', spacing: 0.8, w: 0.4, h: 0.7, shape: 'tall', grow: [0, 0, 0, 0.1, 0.4, 0.7, 0.95, 1, 0.95, 0.7, 0.4, 0.1], ripe: [7, 8, 9, 10, 11], pick: PRODUCE.goosefoot },
+  beans: { leaf: '#4d7a36', soil: '#5c4532', spacing: 1.5, w: 0.4, h: 1.7, shape: 'tall', grow: [0, 0, 0, 0, 0.2, 0.6, 0.9, 1, 0.9, 0.6, 0.2, 0], ripe: [7, 8, 9], pick: PRODUCE.beans },
   miscanthus: { leaf: '#9a9a5c', soil: '#6a553c', spacing: 1.2, w: 0.8, h: 2.2, shape: 'tall', grow: [0.7, 0.6, 0.5, 0.5, 0.6, 0.8, 1, 1, 1, 0.95, 0.85, 0.75], ripe: [] },
   cover: { leaf: '#5f8f43', soil: '#5d4a36', spacing: 0.35, w: 0.3, h: 0, shape: null, grow: [0.85, 0.85, 0.9, 1, 1, 0.9, 0.8, 0.7, 0.75, 0.85, 0.9, 0.85], ripe: [] },
-  flowers: { leaf: '#56803f', soil: '#5e4733', spacing: 1.1, w: 0.6, h: 0.6, shape: 'low', blooms: ['#e2577a', '#f2c230', '#9a5fc8', '#f08a3a', '#f4f0e6'], grow: [0.15, 0.15, 0.3, 0.5, 0.8, 1, 1, 1, 0.85, 0.55, 0.3, 0.2], ripe: [6, 7, 8, 9], pick: [['flowers', '#e2577a', 12, 0.24], ['sunflower', '#f2c230', 14, 0.26]] },
-  mixed: { leaf: '#4f8040', soil: '#5a4432', spacing: 0.9, w: 0.45, h: 0.35, shape: 'low', grow: [0.35, 0.35, 0.45, 0.65, 0.85, 1, 1, 0.95, 0.9, 0.75, 0.55, 0.4], ripe: [5, 6, 7, 8, 9, 10, 11], pick: [['carrots', '#e8742a', 10, 0.18], ['lettuce', '#8cc05a', 10, 0.24]] },
+  flowers: { leaf: '#56803f', soil: '#5e4733', spacing: 1.1, w: 0.6, h: 0.6, shape: 'low', blooms: ['#e2577a', '#f2c230', '#9a5fc8', '#f08a3a', '#f4f0e6'], grow: [0.15, 0.15, 0.3, 0.5, 0.8, 1, 1, 1, 0.85, 0.55, 0.3, 0.2], ripe: [6, 7, 8, 9], pick: PRODUCE.flowers },
+  mixed: { leaf: '#4f8040', soil: '#5a4432', spacing: 0.9, w: 0.45, h: 0.35, shape: 'low', grow: [0.35, 0.35, 0.45, 0.65, 0.85, 1, 1, 0.95, 0.9, 0.75, 0.55, 0.4], ripe: [5, 6, 7, 8, 9, 10, 11], pick: PRODUCE.mixed },
 };
 
 const C = Object.fromEntries(Object.entries({
@@ -1005,7 +1007,7 @@ export class Farm {
       hud.append(e);
       return e;
     };
-    this.hud = el('farm-hud', '<div class="rh-head"><span>Harvest basket</span><b class="fh-count">0/' + BASKET + '</b></div><div class="ui-meter thin"><i></i></div><div class="rh-stats"><span>In basket <b class="fh-value">0</b></span><span>Sold <b class="fh-total">0</b></span><span>Best <b class="fh-best">0</b></span></div>');
+    this.hud = el('farm-hud', '<div class="rh-head"><span>Harvest basket</span><b class="fh-count">0/' + BASKET + '</b></div><div class="ui-meter thin"><i></i></div><div class="rh-stats"><span>In basket <b class="fh-value">0</b></span><span>Packed <b class="fh-total">0</b></span><span>Best <b class="fh-best">0</b></span></div>');
     this.card = dismissable(el('farm-card', ''));
     this.ui = { count: this.hud.querySelector('.fh-count'), bar: this.hud.querySelector('.ui-meter i'), value: this.hud.querySelector('.fh-value'), total: this.hud.querySelector('.fh-total'), best: this.hud.querySelector('.fh-best') };
   }
@@ -1035,17 +1037,17 @@ export class Farm {
     }
     if (this.target < 0) return false;
     if (this.basket.length >= BASKET) {
-      this.ctx.toast('Your basket is full. Sell it at the farm market stand.', 2200);
+      this.ctx.toast('Your basket is full. Pack it at the farm market stand.', 2200);
       return true;
     }
     const it = this.shown[this.target];
     const item = this.pickOf(it.k);
     this.picked.add(it.k);
-    this.basket.push(item);
+    this.basket.push([...item, stash({ k: 'produce', id: item[0] }).u]);
     this.pickSound(it.x, it.z, item[3]);
     if (this.basket.length >= BASKET) {
       this.ctx.sound?.chime?.([523, 659, 784]);
-      this.ctx.toast('Basket full. Take it to the farm market stand to sell.', 3000);
+      this.ctx.toast('Basket full. Take it to the farm market stand to pack it.', 3000);
     }
     this.refreshProduce(this.ctx.player.pos.x, this.ctx.player.pos.z);
     this.target = -1;
@@ -1061,15 +1063,17 @@ export class Farm {
       this.saved.best = this.total;
       try { localStorage.setItem('ubcsim.farm', JSON.stringify(this.saved)); } catch {}
     }
+    const packed = take(this.basket.map((b) => b[4]));
+    if (packed.length) stash({ k: 'basket', id: 'farm', items: packed.map((e) => e.id) });
     this.basket = [];
     this.ctx.sound?.chime?.([523, 659, 784, 1047]);
-    this.ctx.toast('Sold ' + n + ' item' + (n === 1 ? '' : 's') + ' for ' + v + ' points' + (best ? ' · new farm best!' : ''), 3200);
+    this.ctx.toast((packed.length ? 'Packed ' + packed.length + ' item' + (packed.length === 1 ? '' : 's') + ' into a UBC Farm basket' : 'Basket tallied') + ' · ' + v + ' points' + (best ? ' · new farm best!' : '') + (packed.length ? ' · sell it at the produce stall' : ''), 3600);
     this.syncHud();
   }
 
   showSeason() {
     const m = this.month, list = IN_SEASON[m].split(/, | and /);
-    this.card.innerHTML = '<div class="rc-head"><span class="ui-chip sm">UBC Farm Market</span><b>In season in ' + MONTHS[m] + '</b></div><ul class="ui-list">' + list.map((t) => '<li>' + t.charAt(0).toUpperCase() + t.slice(1) + '</li>').join('') + '</ul><div class="rc-foot">Pick ripe produce in the fields with E, then sell your basket here.</div>';
+    this.card.innerHTML = '<div class="rc-head"><span class="ui-chip sm">UBC Farm Market</span><b>In season in ' + MONTHS[m] + '</b></div><ul class="ui-list">' + list.map((t) => '<li>' + t.charAt(0).toUpperCase() + t.slice(1) + '</li>').join('') + '</ul><div class="rc-foot">Pick ripe produce in the fields with E, then pack your basket here and sell it at the produce stall.</div>';
     this.card.hidden = false;
     this.cardUntil = performance.now() + 9000;
     this.ctx.sound?.chime?.([660, 880]);
@@ -1122,9 +1126,9 @@ export class Farm {
 
   get prompt() {
     if (!this.canAct()) return '';
-    if (this.atMarket) return this.basket.length ? K.hint('interact') + ' Sell basket · ' + this.basket.length + ' items, ' + this.value() + ' points' : K.hint('interact') + ' What is in season at the farm market';
+    if (this.atMarket) return this.basket.length ? K.hint('interact') + ' Pack basket · ' + this.basket.length + ' items, ' + this.value() + ' points' : K.hint('interact') + ' What is in season at the farm market';
     if (this.target < 0) return '';
-    if (this.basket.length >= BASKET) return 'Basket full · sell it at the farm market stand';
+    if (this.basket.length >= BASKET) return 'Basket full · pack it at the farm market stand';
     return K.hint('interact') + ' Pick ' + this.pickOf(this.shown[this.target].k)[0] + ' · basket ' + this.basket.length + '/' + BASKET;
   }
 
