@@ -497,7 +497,8 @@ body.book-open #toast, body.book-open #prompt, body.book-open #players, body.boo
 #garden-card.tier3 { box-shadow: 0 0 0 3px var(--ui-gold), 0 6px 28px rgba(242, 169, 0, 0.55); }
 .farm-icon { display: grid; flex: none; place-items: center; width: 96px; height: 72px; border-radius: 10px; background: radial-gradient(circle, #fff, #e6eef3); font-size: 46px; }
 
-#seed-panel { position: fixed; z-index: var(--ui-z-overlay); left: 50%; top: 50%; width: min(680px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 40px)); transform: translate(-50%, -50%); overflow: auto; padding: 18px; background: rgba(250, 249, 244, 0.98); color: var(--ui-ink); box-shadow: 0 18px 60px rgba(0, 33, 69, 0.32); }
+#seed-panel { position: fixed; z-index: var(--ui-z-overlay); left: 50%; top: 50%; width: min(680px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 40px)); transform: translate(-50%, -50%); padding: 18px; background: rgba(250, 249, 244, 0.98); color: var(--ui-ink); box-shadow: 0 18px 60px rgba(0, 33, 69, 0.32); }
+.seed-body { flex: 1; min-height: 0; overflow-y: auto; }
 #seed-panel[hidden] { display: none; }
 #shop-panel { position: fixed; z-index: var(--ui-z-overlay); left: 50%; top: 50%; width: min(620px, calc(100vw - 32px)); max-height: min(700px, calc(100vh - 40px)); transform: translate(-50%, -50%); display: flex; flex-direction: column; padding: 18px; background: rgba(250, 249, 244, 0.98); color: var(--ui-ink); }
 .shop-hint { margin-bottom: 12px; padding: 8px 11px; border-radius: 8px; background: #f4e5b9; color: var(--ui-navy); font-size: 12px; font-weight: 700; }
