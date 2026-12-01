@@ -1,6 +1,9 @@
+import * as THREE from 'three';
 import { table, sit, deal, act, legal, fold, botMove, potTotal, best, SEATS } from './holdem.js';
 import { rand } from './rules.js';
-import { handHtml, cardHtml, btn, stepper, step, esc, CardRow } from './kit.js';
+import { step, esc, CardRow, ChipStacks } from './kit.js';
+import { canvasTex } from '../kit/clubkit.js';
+import { paintMaterial } from '../../render/paint.js';
 import { balance, spend, earn, money } from '../../economy/wallet.js';
 
 const SB = 25, BB = 50, BUY_MIN = 500, BUY_MAX = 2500, TURN = 25000, PAUSE = 4500, KEY = 'ubcsim.pokerseat';
@@ -41,12 +44,27 @@ export class Poker {
     this.botAt = 0;
     this.msg = '';
     this.seatsAt = b.seats;
-    this.board = new CardRow(fest.scene, [0, 1, 2, 3, 4].map((i) => [fest.at(b, (i - 2) * 0.13, 0.05, 0.802), fest.f.h]));
-    this.holes = this.seatsAt.map((s) => new CardRow(fest.scene, [-1, 1].map((k) => [s.card.clone().addScaledVector(s.side, k * 0.06), s.yaw])));
+    this.board = new CardRow(fest.props, [0, 1, 2, 3, 4].map((i) => [fest.at(b, (i - 2) * 0.13, 0.05, 0.802), b.f.h]));
+    this.holes = this.seatsAt.map((s) => new CardRow(fest.props, [-1, 1].map((k) => [s.card.clone().addScaledVector(s.side, k * 0.065), s.yaw])));
+    this.chips = new ChipStacks(fest.props, 220);
+    const dmat = paintMaterial(new THREE.MeshStandardMaterial({ roughness: 0.4, map: canvasTex(64, 64, (g, w) => {
+      g.fillStyle = '#fbf8f1';
+      g.fillRect(0, 0, w, w);
+      g.fillStyle = '#1a2a44';
+      g.font = '900 34px system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('D', w / 2, w / 2 + 2);
+    }) }));
+    this.materials = [dmat];
+    this.button = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 18), dmat);
+    this.button.visible = false;
+    fest.props.add(this.button);
+    this.viewA = 0;
     const rec = load();
     if (rec?.stack > 0) {
       earn(rec.stack / 100, 'poker');
-      setTimeout(() => fest.ctx.toast?.('Cashed out ' + money(rec.stack) + ' from your last seat at the Nest poker table', 3600), 1500);
+      setTimeout(() => fest.ctx.toast?.('Cashed out ' + money(rec.stack) + ' from your last seat at the Wreck Beach poker table', 3600), 1500);
     }
     save(null);
     const net = this.net;
@@ -168,7 +186,41 @@ export class Poker {
       const inHand = x && x.in && !x.f && d.ph !== 'idle';
       this.holes[i].set(inHand ? (x.c || (x.id === this.me && this.hole ? this.hole.c : [null, null])) : []);
     });
+    this.lay();
     this.fest.refresh(this);
+  }
+
+  ring(a, r, y = 0.802, side = 0) {
+    return this.fest.at(this.b, Math.sin(a) * r + Math.cos(a) * side, Math.cos(a) * r - Math.sin(a) * side, y);
+  }
+
+  lay() {
+    const d = this.pub, live = d && d.ph !== 'idle';
+    const m = this.mine, a = m ? this.seatsAt[m.i].a : this.viewA;
+    this.board.place([0, 1, 2, 3, 4].map((i) => [this.ring(a, 0.08, 0.803, (i - 2) * 0.13), this.b.f.h + a]));
+    const stacks = [];
+    let pot = 0;
+    this.seatsAt.forEach((seat, i) => {
+      const x = d?.s[i];
+      if (!x) return;
+      stacks.push({ p: this.ring(seat.a, 1.02, 0.8, 0.12), v: x.st });
+      if (live && x.bt) stacks.push({ p: this.ring(seat.a, 0.62, 0.8), v: x.bt });
+      pot += (x.tt || 0) - (live ? x.bt || 0 : 0);
+    });
+    if (live && pot > 0) stacks.push({ p: this.ring(a, 0.32, 0.8, 0.22), v: pot });
+    this.chips.set(stacks);
+    this.button.visible = !!live && d.s[d.bt] != null;
+    if (this.button.visible) this.button.position.copy(this.ring(this.seatsAt[d.bt].a, 0.92, 0.806, -0.16));
+  }
+
+  focus(P) {
+    const m = this.mine;
+    if (!m) {
+      const [x, t] = this.b.f.local(P);
+      this.viewA = Math.atan2(x, t);
+    }
+    const a = m ? this.seatsAt[m.i].a : this.viewA;
+    return { eye: this.ring(a, 1.55, 1.75), at: this.ring(a, 0.3, 0.8) };
   }
 
   legal() {
@@ -177,37 +229,35 @@ export class Poker {
     return legal(fromPub(d), m.i);
   }
 
-  render() {
+  view() {
     const d = this.pub, m = this.mine;
     const pot = d ? d.s.reduce((a, s) => a + (s?.tt || 0), 0) : 0;
-    const board = d && d.ph !== 'idle' ? d.b : [];
-    let html = '<div class="pk-board"><span class="pcs">' + [0, 1, 2, 3, 4].map((i) => (board[i] != null ? cardHtml(board[i]) : '<i class="pc slot"></i>')).join('') + '</span><b>Pot ' + money(pot) + '</b></div><ul class="pk-seats">';
+    const seats = [];
     for (let i = 0; i < SEATS; i++) {
       const s = d?.s[i];
-      if (!s) { html += '<li class="empty"><span>Seat ' + (i + 1) + '</span><em>open</em></li>'; continue; }
-      const cards = s.c ? handHtml(s.c) : s.id === this.me && this.hole && s.in ? handHtml(this.hole.c) : s.in && !s.f && d.ph !== 'idle' ? handHtml([null, null]) : '';
+      if (!s) { seats.push({ name: 'Seat ' + (i + 1), stack: 'open', cls: 'empty' }); continue; }
       const status = s.g ? 'left' : s.f && s.in ? 'fold' : s.a ? 'all-in' : !s.in && d.ph !== 'idle' && d.ph !== 'done' ? 'next hand' : '';
       const won = d.ph === 'done' && d.r?.pots.some((p) => p.winners.includes(i));
-      html += '<li class="' + (d.tu === i ? 'on ' : '') + (s.id === this.me ? 'me ' : '') + (s.f ? 'out ' : '') + (won ? 'won' : '') + '"><span>' + esc(s.nm) + (s.bot ? ' <small>bot</small>' : '') + (d.bt === i && d.ph !== 'idle' ? '<u>D</u>' : '') + '</span>' + cards + '<em>' + (s.bt ? money(s.bt) : status) + '</em><b>' + money(s.st) + '</b></li>';
+      seats.push({ name: s.nm + (s.bot ? ' · bot' : '') + (d.bt === i && d.ph !== 'idle' ? ' Ⓓ' : ''), stack: money(s.st), note: s.bt ? 'bet ' + money(s.bt) : status, cls: (d.tu === i ? 'on ' : '') + (s.id === this.me ? 'me ' : '') + (s.f ? 'out ' : '') + (won ? 'won' : '') });
     }
-    html += '</ul>';
-    if (m && this.hole && m.s.in && d.b.length) html += '<div class="fc-note">You have ' + best([...this.hole.c, ...d.b]).name.toLowerCase() + '.</div>';
-    const L = this.legal();
-    html += '<div class="fc-msg">' + this.status(d, m) + '</div>';
+    const info = [['Pot', money(pot)]];
+    const hand = m && this.hole && m.s.in ? this.hole.c : null;
+    if (hand && d.b.length) info.push(['You have', best([...hand, ...d.b]).name.toLowerCase()]);
+    const L = this.legal(), rows = [];
     if (L) {
-      const dl = this.timeLeft();
-      html += '<div class="ui-meter thin pk-timer"><i style="width:' + Math.round((dl / TURN) * 100) + '%"></i></div>';
-      html += '<div class="ui-btns">' + btn('fold', 'Fold') + (L.check ? btn('check', 'Check', true, 'primary') : btn('call', 'Call ' + money(L.call), true, 'primary')) + '</div>';
-      if (L.raise) html += '<div class="fc-ctl">' + stepper('raise', d.bet ? 'Raise to' : 'Bet', this.raiseTo, L.minTo, L.maxTo) + btn('raise', d.bet ? 'Raise' : 'Bet', true) + btn('allin', 'All-in ' + money(L.maxTo - (m.s.bt || 0))) + '</div>';
+      rows.push([{ a: 'fold', label: 'Fold' }, L.check ? { a: 'check', label: 'Check', kind: 'go' } : { a: 'call', label: 'Call ' + money(L.call), kind: 'go' }]);
+      if (L.raise) rows.push([{ step: 'raise', label: d.bet ? 'Raise to' : 'Bet', v: this.raiseTo, lo: this.raiseTo > L.minTo, hi: this.raiseTo < L.maxTo }, { a: 'raise', label: d.bet ? 'Raise' : 'Bet' }, { a: 'allin', label: 'All-in ' + money(L.maxTo - (m.s.bt || 0)) }]);
     } else if (!m) {
       const full = d && d.s.every(Boolean) && !d.s.some((s) => s.bot);
-      html += '<div class="fc-ctl">' + stepper('buy', 'Buy in', this.buy, BUY_MIN, BUY_MAX) + btn('sit', this.pending ? 'Sitting…' : 'Sit down', !this.pending && !full && balance() >= this.buy, 'primary') + '</div>';
+      rows.push([{ step: 'buy', label: 'Buy in', v: this.buy, lo: this.buy > BUY_MIN, hi: this.buy < BUY_MAX }, { a: 'sit', label: this.pending ? 'Sitting…' : 'Sit down', kind: 'go', on: !this.pending && !full && balance() >= this.buy }]);
     }
     if (m) {
-      const free = d.s.some((s) => !s);
-      html += '<div class="ui-btns">' + (this.humans.length < 2 && free && d.s.filter(Boolean).length < 4 ? btn('bots', 'Fill seats with bots', true, d.s.some((s) => s?.bot) ? '' : 'primary') : '') + btn('leave', 'Leave table · cash out ' + money(m.s.st)) + '</div>';
+      const free = d.s.some((s) => !s), r = [];
+      if (this.humans.length < 2 && free && d.s.filter(Boolean).length < 4) r.push({ a: 'bots', label: 'Fill seats with bots', kind: d.s.some((s) => s?.bot) ? 'wood' : 'go' });
+      r.push({ a: 'leave', label: 'Cash out ' + money(m.s.st) });
+      rows.push(r);
     }
-    return html;
+    return { info, seats, hand, msg: this.status(d, m), timer: L ? this.timeLeft() / TURN : null, rows };
   }
 
   status(d, m) {
@@ -445,7 +495,7 @@ export class Poker {
   }
 
   live(root) {
-    const bar = root.querySelector('.pk-timer > i');
+    const bar = root.querySelector('.tr-timer > i');
     if (bar) bar.style.width = Math.round((this.timeLeft() / TURN) * 100) + '%';
   }
 }

@@ -31,7 +31,7 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 | `net/` | Multiplayer: the transport (`net.js`), remote players, chat, and `multiplayer.js`, which ties them together. |
 | `audio/` | The ambient soundscape and music. |
 | `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, handbook, waypoints, touch controls, the quick cursor (`quickcursor.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
-| `activities/` | Gameplay features, one folder each: `fishing/`, `farm/` (UBC Farm and planting), `foraging/` (fungi), `clubs/` (archery, gun club, cairn, hackathon, plus the `Clubs` hub that owns every club and venue), `venues/` (dance club, Blue Chip, bookstore, Nest night market), `rec/` (Totem Park, Storm the Wall, Wreck Beach), `casino/`, `shops/` (selling), `trials/` (time trials and the fountain hop). `kit/` holds the building blocks they share: `clubkit.js` (ground snapping, signs, map icons, panels, best scores), `socialkit.js` and `venuekit.js` (venue props and NPC crews). |
+| `activities/` | Gameplay features, one folder each: `fishing/`, `farm/` (UBC Farm and planting), `foraging/` (fungi), `clubs/` (archery, gun club, cairn, hackathon, plus the `Clubs` hub that owns every club and venue), `venues/` (dance club, Blue Chip, bookstore, the Wreck Beach night market), `rec/` (Totem Park, Storm the Wall, Wreck Beach), `casino/` (game rules plus the table presentation: 3D cards, chips and felt layouts in `kit.js`, the table rail overlay in `rail.js`), `shops/` (selling), `trials/` (time trials and the fountain hop). `kit/` holds the building blocks they share: `clubkit.js` (ground snapping, signs, map icons, panels, best scores), `socialkit.js` and `venuekit.js` (venue props and NPC crews). |
 | `main.js` | The composition root. It builds every system, owns the game state and the input and frame loops, and wires the systems together through callbacks. |
 
 Registries are pure data modules that import nothing but other registries, so tools can load them in Node: `*data.js`, `*loot.js`, `farmproduce.js`, `shopdata.js`, `trialroutes.js`, `casino/rules.js` and `casino/holdem.js`. Item registries must be listed in `economy/prices.js` (AGENTS.md).
@@ -72,17 +72,21 @@ These are the conflict points. Each new feature that takes input, shows a prompt
 
 ### Who is busy (`engaged` in `main.js`)
 
-`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `paintball`, `driving`, `vehicleNear`, `farmStand`). Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
+`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `paintball`, `driving`, `vehicleNear`, `farmStand`, `table`). Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
 
 | System | Blocked while |
 | --- | --- |
-| Transit (bus stop) | indoors, fishing, club, seated |
-| Driving (enter a car) | indoors, fishing, club, seated |
-| Farming (planting) | club, fishing, paintball, seated, seatNear, driving, vehicleNear |
-| Farm (stalls and chores) | club, fishing, paintball, seated, seatNear, driving, vehicleNear |
-| Shops (selling) | club, fishing, paintball, seated, farmStand, driving |
+| Transit (bus stop) | indoors, fishing, club, seated, table |
+| Driving (enter a car) | indoors, fishing, club, seated, table |
+| Farming (planting) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table |
+| Farm (stalls and chores) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table |
+| Shops (selling) | club, fishing, paintball, seated, farmStand, driving, table |
 
-The killcam (`allowed`) and the plant key in the keydown handler have their own inline conditions.
+The killcam (`allowed`) and the plant key in the keydown handler have their own inline conditions, and both also stay out while `table` is set.
+
+### Camera takeover (`table`)
+
+`table` is set while the player is playing at a festival table (`clubs.table`, the festival's active booth). Opening a table releases the pointer and hands the camera to the table: the festival exposes a focus pose (`clubs.focus`: `eye`, `at` and a blend `k` from 0 to 1), and `CameraRig` (`player/camera.js`) blends its normal pose toward it as the last step of `update` and hides the local avatar once the blend passes 0.4. Leaving (E, Esc, the rail's Leave button, or moving more than about a metre) runs the blend back to 0 over the same 0.8 s, so the camera returns smoothly to wherever the rig is. While `table` is set, a canvas click does not re-capture the pointer and a drag does not turn the camera, because clicks on the felt place bets (a raycast against each game's `pads`). Any other system that wants the camera must check `engaged.table()` first.
 
 ### The interact key (E)
 

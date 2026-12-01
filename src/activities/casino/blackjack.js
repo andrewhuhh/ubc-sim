@@ -1,6 +1,7 @@
 import { Shoe, bjTotal, bjValue, isBlackjack, dealerHits, bjSettle, rankOf } from './rules.js';
-import { handHtml, btn, stepper, step, CardRow } from './kit.js';
+import { step, CardRow, ChipStacks, feltPad, padAt } from './kit.js';
 import { balance, spend, earn, money } from '../../economy/wallet.js';
+import { canvasTex } from '../kit/clubkit.js';
 
 const MIN = 100, MAX = 2500;
 const RESULT = { blackjack: 'Blackjack! Paid 3:2', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
@@ -19,8 +20,31 @@ export class Blackjack {
     this.cur = 0;
     this.wait = 0;
     this.msg = 'Pick a bet and deal.';
-    const row = (t, n) => Array.from({ length: n }, (_, i) => [fest.at(b, (i - (n - 1) / 2) * 0.12, t, 1.031), fest.f.h]);
-    this.rows = [new CardRow(fest.scene, row(-0.2, 6)), new CardRow(fest.scene, row(0.16, 7))];
+    this.cam = { at: [0, 0.2, 1.03], eye: [0, 1.1, 2.05] };
+    const row = (t, n) => Array.from({ length: n }, (_, i) => [fest.at(b, (i - (n - 1) / 2) * 0.13, t, 1.033), b.f.h]);
+    this.rows = [new CardRow(fest.props, row(-0.27, 6)), new CardRow(fest.props, row(0.12, 7))];
+    this.pad = feltPad(fest.props, fest, b, 0, 0, 3.0, 0.84, canvasTex(1200, 336, (g, w, h) => {
+      g.fillStyle = '#1f6b45';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#f2d27a';
+      g.lineWidth = 3;
+      g.strokeRect(8, 8, w - 16, h - 16);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#f2d27a';
+      g.font = '800 30px Georgia, serif';
+      g.fillText('BLACKJACK PAYS 3 TO 2', w / 2, h * 0.4);
+      g.font = '600 20px Georgia, serif';
+      g.fillStyle = 'rgba(251,247,238,0.75)';
+      g.fillText('Dealer must stand on all 17s', w / 2, h * 0.49);
+      g.strokeStyle = 'rgba(251,247,238,0.8)';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.arc(w / 2, h * 0.857, 30, 0, Math.PI * 2);
+      g.stroke();
+    }));
+    this.chips = new ChipStacks(fest.props, 40);
+    this.sync();
   }
 
   get prompt() {
@@ -36,28 +60,25 @@ export class Blackjack {
     return (t.soft && t.total < 21 ? 'soft ' : '') + t.total;
   }
 
-  render() {
+  view() {
     const hidden = this.phase === 'play';
     const up = hidden && this.dealer.length ? bjValue(this.dealer[0]) : null;
-    let html = '<div class="bj-row"><span>Dealer</span>' + handHtml(this.dealer, hidden ? 1 : 99) + '<b>' + (this.dealer.length ? (up != null ? up : this.total(this.dealer)) : '') + '</b></div>';
-    if (!this.hands.length) html += '<div class="bj-row"><span>You</span><span class="pcs"></span><b></b></div>';
-    this.hands.forEach((h, i) => {
-      const on = this.phase === 'play' && i === this.cur && this.hands.length > 1;
-      html += '<div class="bj-row' + (on ? ' on' : '') + '"><span>' + (this.hands.length > 1 ? 'Hand ' + (i + 1) : 'You') + '<small>' + money(h.bet) + '</small></span>' + handHtml(h.cards) + '<b>' + this.total(h.cards) + (h.res ? '<em class="' + h.res + '">' + RESULT[h.res] + '</em>' : '') + '</b></div>';
-    });
-    html += '<div class="fc-msg">' + this.msg + '</div>';
+    const info = [['Dealer', this.dealer.length ? (up != null ? up + ' showing' : this.total(this.dealer)) : '–']];
+    this.hands.forEach((h, i) => info.push([(this.hands.length > 1 ? 'Hand ' + (i + 1) : 'You') + ' · ' + money(h.bet), this.total(h.cards) + (h.res ? ' · ' + RESULT[h.res] : ''), (h.res || '') + (this.phase === 'play' && i === this.cur && this.hands.length > 1 ? ' on' : '')]));
+    let rows;
     if (this.phase === 'play') {
       const h = this.hands[this.cur];
       const two = h.cards.length === 2, cash = balance() >= h.bet;
       const pair = two && this.hands.length === 1 && bjValue(h.cards[0]) === bjValue(h.cards[1]);
-      html += '<div class="ui-btns">' + btn('hit', 'Hit', true, 'primary') + btn('stand', 'Stand') + btn('double', 'Double', two && cash) + btn('split', 'Split', pair && cash) + '</div>';
-    } else if (this.phase === 'dealer') html += '<div class="ui-btns"><span class="fc-note">Dealer plays…</span></div>';
-    else html += '<div class="fc-ctl">' + stepper('bet', 'Bet', this.bet, MIN, MAX) + btn('deal', 'Deal', balance() >= this.bet, 'primary') + '</div>';
-    return html + '<div class="fc-note">Shoe ' + this.shoe.cards.length + ' cards' + (this.shoe.due ? ' · reshuffle next hand' : '') + '</div>';
+      rows = [[{ a: 'hit', label: 'Hit', kind: 'go' }, { a: 'stand', label: 'Stand' }, { a: 'double', label: 'Double', on: two && cash }, { a: 'split', label: 'Split', on: pair && cash }]];
+    } else if (this.phase === 'dealer') rows = [];
+    else rows = [[{ step: 'bet', label: 'Bet', v: this.bet, lo: this.bet > MIN, hi: this.bet < MAX }, { a: 'deal', label: 'Deal', kind: 'go', on: balance() >= this.bet }]];
+    return { info, msg: this.phase === 'dealer' ? 'Dealer plays… ' + this.msg : this.msg, rows, hint: 'Shoe ' + this.shoe.cards.length + ' cards' + (this.shoe.due ? ' · reshuffle next hand' : '') };
   }
 
   act(a) {
     if (a === 'bet-' || a === 'bet+') this.bet = step(this.bet, a === 'bet+' ? 1 : -1, MIN, MAX);
+    if (a === 'bet-' || a === 'bet+') this.fest.tone('triangle', 1500, 1300, 0.04, 0.03);
     else if (a === 'deal' && this.phase !== 'play' && this.phase !== 'dealer') this.deal();
     else if (this.phase !== 'play') return;
     const h = this.hands[this.cur];
@@ -136,6 +157,8 @@ export class Blackjack {
   sync() {
     this.rows[0].set(this.dealer, this.phase === 'play' ? 1 : 99);
     this.rows[1].set(this.hands.flatMap((h) => h.cards).slice(0, 7));
+    const n = this.hands.length;
+    this.chips.set(n && (this.phase === 'play' || this.phase === 'dealer') ? this.hands.map((h, i) => ({ p: padAt(this.pad, 0.5 + (i - (n - 1) / 2) * 0.03, 0.143), v: h.bet })) : [{ p: padAt(this.pad, 0.5, 0.143), v: this.bet }]);
     this.fest.refresh(this);
   }
 

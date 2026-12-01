@@ -149,7 +149,8 @@ export class CameraRig {
       camera.updateProjectionMatrix();
     }
     cam.fpView = (mode === 'fp' || this.t < 1) && camera.position.distanceToSquared(this.eye) < HIDE_R * HIDE_R;
-    avatar.setVisible(!cam.fpView);
+    const focus = this.ctx.focus?.();
+    avatar.setVisible(!cam.fpView && !(focus?.k > 0.4));
     this.ctx.vehicles.cockpit(D && cam.fpView ? D.it : null, D?.steer, D?.idx);
     const flip = mode === 'fp' && !D ? this.ctx.flip() : 0;
     if (flip && this.ctx.rolling()) {
@@ -161,5 +162,11 @@ export class CameraRig {
     camera.lookAt(this.dir.add(camera.position));
     if (D && mode === 'fp') camera.quaternion.premultiply(this.tilt);
     if (flip) camera.rotateX(-flip);
+    if (!focus) return;
+    const e = easeInOut(focus.k);
+    this.q.copy(camera.quaternion);
+    camera.position.lerp(focus.eye, e);
+    camera.lookAt(focus.at);
+    camera.quaternion.copy(this.qt.copy(this.q).slerp(camera.quaternion, e));
   }
 }

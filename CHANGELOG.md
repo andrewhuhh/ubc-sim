@@ -10,12 +10,14 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 - Juno Halloran's Tideline Trading, a beachcomber stall at the bottom of the Wreck Beach Trail 6 stairs that buys fish, shellfish and beach finds (junk and treasure, bottles included), and every shopkeeper stall is now listed under Shops in the handbook.
 - `CHANGELOG.md`, backfilled from git history, and a rule in `AGENTS.md` that every PR updates it.
+- Festival tables are played in the world: E at a booth moves the camera onto the felt, games play out with 3D cards, chips, wheel, dice cage and poker stacks, and a felt-and-wood table rail replaces the game popover (roulette and chuck-a-luck bets are placed by clicking the layout).
 - `docs/ARCHITECTURE.md` (folder ownership, boot sequence, frame loop and where features meet) and `tools/arch-check.mjs`, which checks imports, cycles, key bindings and multiplayer messages and generates the module map in `docs/MODULES.md`.
 - The inventory Dex now tracks harvested garden plants and mushrooms alongside fish.
 - Quick cursor (Alt by default): hold to free the mouse and let go to look again; a tap, or moving the mouse while holding, keeps the cursor free until the next click or press.
 
 ### Changed
 
+- The night market and its casino games moved from the Nest plaza to the beach at Wreck Beach, north of the Trail 6 stairs.
 - `src/` is grouped into domain folders (`core`, `world`, `player`, `combat`, `npc`, `net`, `ui`, `activities/<feature>`, ...), and place indexing, spawn picking, floating labels and the location readout moved out of `main.js` into their own modules.
 - Flip or roll is unbound by default (Alt is now the quick cursor). Saved key bindings store only what the player changed, so new defaults reach everyone else, and a new default that clashes with a custom bind ships unbound with a one-time notice.
 

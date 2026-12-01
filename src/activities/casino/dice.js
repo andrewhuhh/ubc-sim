@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { chuckReturn, rand } from './rules.js';
-import { btn, chips, FACES } from './kit.js';
+import { FACES, ChipStacks, feltPad, padAt } from './kit.js';
 import { balance, spend, earn, money } from '../../economy/wallet.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
@@ -23,6 +23,8 @@ export class Dice {
     this.dice = [1, 2, 3];
     this.roll = null;
     this.msg = 'Bet on one or more faces, then roll the three dice.';
+    this.hint = 'Click or tap a face on the felt to bet on it';
+    this.cam = { at: [-0.1, 0.22, 1.03], eye: [-0.1, 1.3, 2.3] };
     const mats = ORDER.map((v) => paintMaterial(new THREE.MeshStandardMaterial({ roughness: 0.45, map: canvasTex(64, 64, (g, w) => {
       g.fillStyle = '#fbf7ee';
       g.fillRect(0, 0, w, w);
@@ -36,11 +38,79 @@ export class Dice {
       const m = new THREE.Mesh(geo, mats);
       m.position.copy(p);
       m.castShadow = true;
-      fest.scene.add(m);
+      fest.props.add(m);
       return m;
     });
     this.q = new THREE.Quaternion();
     this.meshes.forEach((m, i) => this.face(m, this.dice[i], i));
+    this.pad = feltPad(fest.props, fest, b, -0.72, 0, 1.56, 0.7, canvasTex(1092, 490, (g, w, h) => {
+      g.fillStyle = '#2a4a7a';
+      g.fillRect(0, 0, w, h);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#f2d27a';
+      g.font = '800 34px Georgia, serif';
+      g.fillText('CHUCK-A-LUCK  ·  one 1:1  ·  two 2:1  ·  three 3:1', w / 2, h * 0.1);
+      const cw = w / 6, top = h * 0.2;
+      for (let k = 0; k < 6; k++) {
+        const x = k * cw;
+        g.strokeStyle = '#f2d27a';
+        g.lineWidth = 3;
+        g.strokeRect(x + 2, top + 2, cw - 4, h - top - 4);
+        const s = cw * 0.62, cx = x + cw / 2, cy = top + (h - top) * 0.42;
+        g.fillStyle = '#fbf7ee';
+        g.beginPath();
+        g.roundRect(cx - s / 2, cy - s / 2, s, s, 16);
+        g.fill();
+        g.fillStyle = k === 0 ? '#c8102e' : '#1a2a44';
+        for (const [px, py] of PIPS[k + 1]) { g.beginPath(); g.arc(cx + px * s * 0.28, cy + py * s * 0.28, s * (k === 0 ? 0.12 : 0.085), 0, Math.PI * 2); g.fill(); }
+      }
+    }));
+    this.pads = [this.pad];
+    this.chips = new ChipStacks(fest.props, 90);
+    this.cage = this.buildCage();
+  }
+
+  buildCage() {
+    const { fest, b } = this;
+    const brass = new THREE.LineBasicMaterial({ color: '#ffe08a' }), wood = paintMaterial(new THREE.MeshStandardMaterial({ color: '#c9a227', metalness: 0.3, roughness: 0.45 }));
+    this.materials.push(wood);
+    const cone = new THREE.EdgesGeometry(new THREE.CylinderGeometry(0.17, 0.035, 0.2, 8, 1, true), 1);
+    const cage = new THREE.Group();
+    for (const s of [1, -1]) {
+      const l = new THREE.LineSegments(cone, brass);
+      l.position.y = s * 0.1;
+      l.rotation.x = s > 0 ? 0 : Math.PI;
+      cage.add(l);
+    }
+    for (const s of [1, -1]) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.018, 16), wood);
+      cap.position.y = s * 0.21;
+      cage.add(cap);
+    }
+    const c = fest.at(b, 1.1, -0.08, 1.33);
+    cage.position.copy(c);
+    cage.rotation.y = b.f.h;
+    for (const s of [-1, 1]) {
+      const p = fest.at(b, 1.1 + s * 0.22, -0.08, 1.03);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.32, 0.04), wood);
+      post.position.copy(p).y += 0.16;
+      post.rotation.y = b.f.h;
+      fest.props.add(post);
+    }
+    fest.props.add(cage);
+    return cage;
+  }
+
+  pick(u, v) {
+    if (this.roll || v > 0.8) return null;
+    const k = Math.min(5, Math.floor(u * 6));
+    return { a: 'bet', d: { f: String(k + 1) }, rect: [k / 6, 0, (k + 1) / 6, 0.8] };
+  }
+
+  sync() {
+    this.chips.set(Object.entries(this.bets).map(([f, v]) => ({ p: padAt(this.pad, (Number(f) - 0.5) / 6, 0.13), v })));
+    this.fest.refresh(this);
   }
 
   get prompt() {
@@ -56,16 +126,13 @@ export class Dice {
     return Object.values(this.bets).reduce((a, v) => a + v, 0);
   }
 
-  render() {
-    const shown = this.roll ? this.roll.flick : this.dice;
-    const hit = (f) => !this.roll && this.paid && this.dice.includes(f) && this.paid[f];
-    const faces = [1, 2, 3, 4, 5, 6].map((f) => '<button type="button" class="dc-face' + (hit(f) ? ' win' : '') + '" data-a="bet" data-f="' + f + '"' + (this.roll ? ' disabled' : '') + '><span>' + FACES[f - 1] + '</span>' + (this.bets[f] ? '<i>' + money(this.bets[f]) + '</i>' : '<i></i>') + '</button>').join('');
-    const s = this.staked;
-    return '<div class="dc-dice fc-live' + (this.roll ? ' rolling' : '') + '">' + shown.map((v) => '<span>' + FACES[v - 1] + '</span>').join('') + '</div>'
-      + '<div class="dc-faces">' + faces + '</div>'
-      + '<div class="fc-msg">' + this.msg + '</div>'
-      + '<div class="fc-ctl">' + chips(this.chip) + '<span class="fc-stake">On the table <b>' + money(s) + '</b></span></div>'
-      + '<div class="ui-btns">' + btn('roll', 'Roll', !this.roll && s >= MIN && s <= balance(), 'primary') + btn('clear', 'Clear', !this.roll && s > 0) + btn('rebet', 'Rebet', !this.roll && !s && Object.keys(this.last).length > 0) + '</div>';
+  view() {
+    const s = this.staked, shown = this.roll ? this.roll.flick : this.dice;
+    return {
+      info: [['On the felt', money(s)]],
+      live: shown.map((v) => '<span>' + FACES[v - 1] + '</span>').join(''), msg: this.msg, hint: this.hint,
+      rows: [[...[50, 100, 500].map((v) => ({ a: 'chip', kind: 'chip', v, sel: v === this.chip })), { a: 'roll', label: 'Roll', kind: 'go', on: !this.roll && s >= MIN && s <= balance() }, { a: 'clear', label: 'Clear', on: !this.roll && s > 0 }, { a: 'rebet', label: 'Rebet', on: !this.roll && !s && Object.keys(this.last).length > 0 }]],
+    };
   }
 
   act(a, d) {
@@ -85,7 +152,7 @@ export class Dice {
         this.fest.tone('triangle', 1500, 1300, 0.04, 0.03);
       }
     } else if (a === 'roll') this.go();
-    this.fest.refresh(this);
+    this.sync();
   }
 
   go() {
@@ -106,6 +173,8 @@ export class Dice {
     if (!r) return;
     r.t += dt;
     const k = Math.min(1, r.t / ROLL), e = (1 - k) ** 2;
+    this.cage.rotation.set(0, this.b.f.h, 0);
+    this.cage.rotateX(Math.PI * ((this.flips || 0) + 3 * (1 - e)));
     this.meshes.forEach((m, i) => {
       const h = this.home[i], f = r.from[i];
       const kk = Math.min(1, k * 1.25);
@@ -119,7 +188,10 @@ export class Dice {
       r.next = 0.08;
       r.flick = r.flick.map(() => rand(6) + 1);
     }
-    if (k >= 1) this.land();
+    if (k >= 1) {
+      this.flips = (this.flips || 0) + 3;
+      this.land();
+    }
   }
 
   land() {
@@ -134,12 +206,12 @@ export class Dice {
     this.fest.say(this.b.npc, best === 3 ? 'Three of a kind! Pays 3 to 1!' : pay > s ? 'Winner!' : pay ? 'Some back.' : 'Not your faces.');
     this.fest.tone('sine', pay > s ? 660 : 400, pay > s ? 990 : 320, 0.3, 0.05);
     this.bets = {};
-    this.fest.refresh(this);
+    this.sync();
   }
 
   live(root) {
     if (!this.roll) return;
-    const el = root.querySelector('.fc-live');
+    const el = root.querySelector('.tr-live');
     if (el) el.innerHTML = this.roll.flick.map((v) => '<span>' + FACES[v - 1] + '</span>').join('');
   }
 }

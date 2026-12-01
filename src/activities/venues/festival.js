@@ -4,16 +4,16 @@ import { POST } from '../../world/colliders.js';
 import { frame, merge, post, block, solid, canvasTex, mapIcon } from '../kit/clubkit.js';
 import { Cast, castLook } from '../../npc/cast.js';
 import { hourNow, sunsetHour } from '../kit/venuekit.js';
-import { dismissable } from '../../ui/ui.js';
-import { balance, money, onWallet } from '../../economy/wallet.js';
+import { onWallet } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { Blackjack } from '../casino/blackjack.js';
 import { Roulette } from '../casino/roulette.js';
 import { Dice } from '../casino/dice.js';
 import { Poker } from '../casino/poker.js';
-import { cardMaterial } from '../casino/kit.js';
+import { cardMaterial, padAt } from '../casino/kit.js';
+import { TableRail } from '../casino/rail.js';
 
-export const FEST = { name: 'Nest Night Market & Games', at: [-352, -737], heading: 27.8 };
+export const FEST = { name: 'Wreck Beach Night Market & Games', at: [-1258, -112], heading: 270 };
 export const FESTIVAL_PLACES = [{ name: FEST.name + ' · blackjack, roulette, dice and poker', x: FEST.at[0], z: FEST.at[1], kind: 'club' }];
 
 const BOOTHS = [
@@ -23,9 +23,10 @@ const BOOTHS = [
 ];
 const STALLS = [
   { x: -17.5, d: 4.6, sign: 'MINI DONUTS', sub: 'cinnamon sugar', roof: ['#d4587b', '#fbf7ee'], felt: '#e8d2b0', vendor: ['Ava', 21, '#d4587b', '#26304a', ['Mini donuts, hot out of the fryer!', 'Cinnamon sugar is the only correct topping.']] },
-  { x: -8.5, d: 4.6, sign: 'BUBBLE TEA', sub: 'taro · brown sugar', roof: ['#6b4fa0', '#fbf7ee'], felt: '#e8d2b0', vendor: ['Jun', 23, '#6b4fa0', '#1d2430', ['Brown sugar milk tea, extra pearls?', 'The Nest plaza on a market night. Best vibes on campus.']] },
+  { x: -8.5, d: 4.6, sign: 'BUBBLE TEA', sub: 'taro · brown sugar', roof: ['#6b4fa0', '#fbf7ee'], felt: '#e8d2b0', vendor: ['Jun', 23, '#6b4fa0', '#1d2430', ['Brown sugar milk tea, extra pearls?', 'Market night on the sand. Best sunset on campus.']] },
 ];
 const POLES = [-22, -13, -4, 5, 14, 23];
+const DETAIL_R = 70, FOCUS_TIME = 0.8, WANDER = 0.9;
 const BULBS = ['#ffd58a', '#ffd58a', '#ffe7b0', '#ff9b6b', '#8fd0ff', '#ffd58a', '#b7ff9b'];
 
 export class Festival {
@@ -44,6 +45,14 @@ export class Festival {
     this.materials = [this.propMat, this.bulbMat, cardMaterial(null)];
     this.cast = new Cast(ctx, 24);
     this.materials.push(...this.cast.materials);
+    this.props = new THREE.Group();
+    this.scene.add(this.props);
+    this.view = { eye: new THREE.Vector3(), at: new THREE.Vector3(), k: 0 };
+    this.seatAt = new THREE.Vector3();
+    this.ray = new THREE.Raycaster();
+    this.hover = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f2d27a', transparent: true, opacity: 0.35, depthWrite: false }));
+    this.hover.visible = false;
+    this.props.add(this.hover);
     this.parts = [];
     this.booths = BOOTHS.map((d) => this.stand(d, FEST.heading, true));
     for (const s of STALLS) this.stand(s, FEST.heading + 180, false);
@@ -56,24 +65,33 @@ export class Festival {
     this.crowd();
     for (const b of this.booths) {
       b.game = new b.Game(this, b);
-      this.materials.push(...(b.game.mats || b.game.materials || []));
+      this.materials.push(...(b.game.mats || b.game.materials || []), ...(b.game.chips?.materials || []));
     }
-    this.card = document.createElement('div');
-    this.card.id = 'fest-card';
-    this.card.className = 'ui-card';
-    this.card.hidden = true;
-    this.body = document.createElement('div');
-    this.body.className = 'fc';
-    this.card.append(this.body);
-    document.getElementById('hud').append(this.card);
-    dismissable(this.card, () => this.close());
-    this.body.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const el = e.target.closest('[data-a]');
-      if (!el || el.disabled || !this.active) return;
-      el.blur();
-      this.active.game.act(el.dataset.a, el.dataset);
+    this.rail = new TableRail((a, d) => {
+      if (!this.active) return;
+      this.active.game.act(a, d);
       this.render();
+    }, () => this.close());
+    addEventListener('pointerdown', (e) => { this.down = this.onFelt(e) ? { x: e.clientX, y: e.clientY } : null; });
+    addEventListener('pointerup', (e) => {
+      const d = this.down;
+      this.down = null;
+      if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return;
+      const hit = this.pick(e);
+      if (!hit) return;
+      this.active.game.act(hit.a, hit.d);
+      this.render();
+    });
+    addEventListener('pointermove', (e) => {
+      if (!this.active?.game.pads || e.pointerType === 'touch') return;
+      const hit = this.onFelt(e) && this.pick(e);
+      this.hover.visible = !!hit;
+      e.target.style && (e.target.style.cursor = hit ? 'pointer' : '');
+      if (!hit) return;
+      const [u0, v0, u1, v1] = hit.rect, pad = hit.pad;
+      this.hover.position.copy(padAt(pad, (u0 + u1) / 2, (v0 + v1) / 2, 0.003));
+      this.hover.rotation.y = pad.rotation.y;
+      this.hover.scale.set((u1 - u0) * pad.userData.w, 1, (v1 - v0) * pad.userData.h);
     });
     onWallet(() => { if (this.active) this.dirty = true; });
     mapIcon(ctx.mapImage, FEST.at[0], FEST.at[1], (g, x, y) => {
@@ -115,7 +133,8 @@ export class Festival {
   stand(d, heading, game) {
     const P = this.f.pt(d.x, d.d), f = frame([P.x, P.z], heading), y0 = Math.max(f.pt(-1.8, -2.3).y, f.pt(1.8, -2.3).y, f.pt(0, 0.3).y);
     const parts = this.parts, [c1, c2] = d.roof, wood = '#7a5a3a', canvas = '#efe6d2';
-    parts.push([block(f, 0, 0, 3.2, 1.13, 0.6, y0 - 0.15), wood], [block(f, 0, 0, 3.3, 0.05, 0.7, y0 + 0.98), d.felt]);
+    parts.push([block(f, 0, 0, 3.3, 1.13, 0.8, y0 - 0.15), wood], [block(f, 0, 0, 3.4, 0.05, 0.95, y0 + 0.98), d.felt]);
+    if (game) parts.push([block(f, 0, 0.49, 3.5, 0.08, 0.09, y0 + 0.98), '#3a2418'], [block(f, 0, -0.49, 3.5, 0.04, 0.05, y0 + 0.98), '#3a2418']);
     parts.push([block(f, 0, -2.3, 3.5, 2.35, 0.08, y0 - 0.15), canvas]);
     for (const s of [-1, 1]) {
       parts.push([block(f, s * 1.75, -1.15, 0.06, 1.15, 2.3, y0 - 0.15), canvas]);
@@ -133,7 +152,7 @@ export class Festival {
       const p = f.pt(-1.8 + 0.2 + k * 0.4, 0.5);
       parts.push([new THREE.CircleGeometry(0.17, 3).rotateZ(-Math.PI / 2).rotateY(f.h).translate(p.x, ridge - 0.78, p.z), k % 2 ? c2 : c1]);
     }
-    solid(f, 0, -1, 3.6, 2.8, y0 - 0.3, y0 + 2.6);
+    solid(f, 0, -0.95, 3.6, 2.9, y0 - 0.3, y0 + 2.6);
     const sg = this.sign(2.6, 0.62, [[d.sign, 52], [d.sub, 30, '#f2a900']], '#002145', '#fbf7ee', c1);
     const sp = f.pt(0, 0.55);
     sg.position.set(sp.x, ridge - 0.25, sp.z);
@@ -173,7 +192,7 @@ export class Festival {
       parts.push([new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12).translate(st.x, y0 + 0.47, st.z), '#c8102e'], [new THREE.CylinderGeometry(0.035, 0.05, 0.47, 6).translate(st.x, y0 + 0.235, st.z), '#2a2d33']);
       const heading = Math.atan2(P.x - st.x, P.z - st.z);
       const npc = this.cast.add({ name: 'Bot', x: st.x, z: st.z, heading, act: 'type', seat: y0 + 0.5 - st.y, look: castLook(30 + k * 7, ['#0055b7', '#f2a900', '#2e7d4f', '#9fb8d6', '#d4587b', '#3d4f63'][k], '#26304a'), shown: false, lines: ['Nice hand.', 'I fold. I always fold.', 'Blinds are going up next orbit. Kidding.'] });
-      return { npc, card: cd, side: f.R.clone().multiplyScalar(Math.cos(a)).addScaledVector(f.F, -Math.sin(a)), yaw: f.h + a };
+      return { npc, a, card: cd, side: f.R.clone().multiplyScalar(Math.cos(a)).addScaledVector(f.F, -Math.sin(a)), yaw: f.h + a };
     });
     const dp = f.pt(0, -1.7);
     b.npc = this.cast.add({ name: 'Lena · poker dealer', x: dp.x, z: dp.z, heading: f.h, look: castLook(5, '#1f1f24', '#1d2024'), lines: ['Texas Hold\'em, blinds a quarter and fifty cents.', 'Sit down, buy in, and I will deal you in next hand.', 'No phones at the table. Okay, phones at the table.'] });
@@ -228,7 +247,7 @@ export class Festival {
       parts.push([new THREE.CircleGeometry(0.16, 3).rotateZ(-Math.PI / 2).rotateY(f.h + Math.PI / 2).translate(p.x, ay + 4.25, p.z), ['#c8102e', '#f2a900', '#0055b7', '#2e7d4f'][k % 4]]);
     }
     for (const flip of [0, Math.PI]) {
-      const s = this.sign(8.8, 1.3, [['NEST NIGHT MARKET & GAMES', 118], ['Blackjack · Roulette · Chuck-a-luck · Hold\'em', 64, '#f2a900']], '#002145', '#fbf7ee', '#f2a900');
+      const s = this.sign(8.8, 1.3, [['WRECK BEACH NIGHT MARKET & GAMES', 104], ['Blackjack · Roulette · Chuck-a-luck · Hold\'em', 64, '#f2a900']], '#002145', '#fbf7ee', '#f2a900');
       const p = f.pt(x + (flip ? 0.05 : -0.05), 0.6);
       s.position.set(p.x, ay + 3.55, p.z);
       s.rotation.y = f.h - Math.PI / 2 + flip;
@@ -244,7 +263,7 @@ export class Festival {
     at(-6.2, -0.7, Math.PI, { name: 'Omar', act: 'stand', look: castLook(42, '#2e7d4f', '#3a3a40'), lines: ['Seventeen. It is always seventeen.', 'Red has come up four times. Black is due. That is not how it works, I know.'] });
     at(-7.8, -1.0, Math.PI, { name: 'Grace', act: 'cheer', look: castLook(43, '#f2a900', '#1d2430'), lines: ['Zero again?!', 'The wheel is so pretty under the lights.'] });
     at(2.9, -0.8, Math.PI, { name: 'Lucas', act: 'stand', look: castLook(44, '#9fb8d6', '#26304a'), lines: ['Fours. I only bet fours.', 'Chuck-a-luck is older than the university, apparently.'] });
-    at(-17.5, 2.9, 0, { name: 'Mia', act: 'stand', look: castLook(45, '#d4587b', '#26304a'), lines: ['The donut line is worth it.', 'Market nights at the Nest are the best part of term.'] });
+    at(-17.5, 2.9, 0, { name: 'Mia', act: 'stand', look: castLook(45, '#d4587b', '#26304a'), lines: ['The donut line is worth it.', 'Market nights down at Wreck are the best part of term.'] });
     at(-9, 2.7, 0, { name: 'Ethan', act: 'cheer', look: castLook(46, '#6b4fa0', '#3a3a40'), lines: ['Taro or brown sugar? Both. The answer is both.'] });
     at(17.8, 3.6, -2.2, { name: 'Priya', act: 'stand', look: castLook(47, '#e86a33', '#1d2430'), lines: ['Poker table fills up fast on market nights.', 'Bea the bot bluffs way too much.'] });
     this.walkers = [0, 1, 2].map((k) => ({ n: at(0, 0, 0, { name: ['Sam', 'Noor', 'Theo'][k], act: 'walk', speed: 1.2, look: castLook(50 + k, ['#3d4f63', '#c8102e', '#f1ece2'][k], '#26304a'), lines: ['Have you tried the bubble tea?', 'Heading to the poker table later.', 'These string lights are a whole mood.'] }), u: k / 3 }));
@@ -307,10 +326,10 @@ export class Festival {
 
   open(b) {
     this.active = b;
-    this.card.hidden = false;
+    this.seatAt.copy(this.ctx.player.pos);
     b.game.opened?.();
     this.cast.talk(b.npc);
-    this.render();
+    this.rail.show(b.game);
     if (document.pointerLockElement) {
       this.released = true;
       document.exitPointerLock();
@@ -320,8 +339,41 @@ export class Festival {
   close() {
     if (!this.active) return;
     this.active = null;
-    this.card.hidden = true;
+    this.hover.visible = false;
+    this.rail.hide();
     if (this.ctx.state() === 'play') this.ctx.lock?.();
+  }
+
+  get focus() {
+    return this.view.k > 0 ? this.view : null;
+  }
+
+  frameTable(b) {
+    const g = b.game, v = this.view;
+    if (g.focus) {
+      const p = g.focus(this.ctx.player.pos);
+      v.eye.copy(p.eye);
+      v.at.copy(p.at);
+    } else {
+      const { at, eye } = g.cam;
+      v.at.copy(this.at(b, ...at));
+      v.eye.copy(this.at(b, ...eye));
+    }
+    const aspect = this.ctx.camera?.aspect || 1.6, pull = Math.max(1, Math.min(2.2, 1.5 / aspect));
+    if (pull > 1) v.eye.sub(v.at).multiplyScalar(pull).add(v.at);
+  }
+
+  onFelt(e) {
+    return !!this.active?.game.pads && !document.pointerLockElement && this.ctx.state() === 'play' && !e.target?.closest?.('#table-rail, button, .ui-card, #menu, .t-stick, .t-pad, .t-top');
+  }
+
+  pick(e) {
+    const cam = this.ctx.camera, g = this.active?.game;
+    if (!cam || !g?.pads) return null;
+    this.ray.setFromCamera({ x: (e.clientX / innerWidth) * 2 - 1, y: -(e.clientY / innerHeight) * 2 + 1 }, cam);
+    const hit = this.ray.intersectObjects(g.pads, false)[0];
+    const r = hit?.uv && g.pick(hit.uv.x, hit.uv.y);
+    return r ? { ...r, pad: hit.object } : null;
   }
 
   releasedPointer() {
@@ -331,10 +383,9 @@ export class Festival {
   }
 
   render() {
-    const g = this.active?.game;
-    if (!g) return;
+    if (!this.active) return;
     this.dirty = false;
-    this.body.innerHTML = '<div class="fc-head"><span class="ui-chip sm">Nest Night Market</span><b>' + g.title + '</b><em>UBCcard <b>' + money(balance()) + '</b></em></div>' + g.render() + '<div class="fc-foot">' + g.rules + ' · ' + K.hint('interact') + ' or Esc closes</div>';
+    this.rail.render();
   }
 
   refresh(game) {
@@ -360,8 +411,12 @@ export class Festival {
   update(dt) {
     this.time += dt;
     for (const b of this.booths) b.game.tick(dt);
-    const near = this.dist(this.booths[0]) < 140, play = this.ctx.state() === 'play';
-    if (this.active && (!near || !play || this.dist(this.active) > (this.active.id === 'pk' ? 5 : 4.5))) this.close();
+    const near = this.dist(this.booths[0]) < 140, play = this.ctx.state() === 'play', P = this.ctx.player.pos;
+    if (this.active && (!near || !play || Math.hypot(P.x - this.seatAt.x, P.z - this.seatAt.z) > WANDER || this.dist(this.active) > (this.active.id === 'pk' ? 5 : 4.5))) this.close();
+    const v = this.view;
+    if (this.active) this.frameTable(this.active);
+    v.k = Math.max(0, Math.min(1, v.k + (this.active ? dt : -dt) / FOCUS_TIME));
+    this.props.visible = !!this.active || Math.hypot(P.x - this.f.o.x, P.z - this.f.o.z) < DETAIL_R;
     if (near) {
       this.walk(dt);
       const h = hourNow(this.ctx), night = h >= sunsetHour() - 0.5 || h < 3;
@@ -371,6 +426,6 @@ export class Festival {
     this.cast.hud(near && play);
     if (!this.active) return;
     if (this.dirty) this.render();
-    this.active.game.live?.(this.body);
+    this.active.game.live?.(this.rail.body);
   }
 }

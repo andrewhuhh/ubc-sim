@@ -151,3 +151,4 @@ body.touch #character { top: var(--st); bottom: var(--sb); right: var(--sr); max
   body.touch #menu, body.touch #map, body.touch #fishbook { top: var(--st); bottom: var(--sb); right: var(--sr); }
   body.touch #map .map-hint { display: none; }
 }
+.at-table .t-pad, .at-table .t-ctx, .at-table .t-stick { display: none; }
