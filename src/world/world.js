@@ -49,6 +49,7 @@ const TRAIL_COLOR = '#a99a80';
 const COVER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt'];
 const STILL = ['water', 'pool'];
 const COVER_SCALE = 0.75;
+const EDGE_FADE = 150;
 const UP = [0, 1, 0];
 class Builder {
   constructor(withUv = false) {
@@ -328,12 +329,13 @@ export function buildWorld(data, renderer) {
   const land = new THREE.Color(LAND_COLOR), cliff = new THREE.Color(CLIFF_COLOR), sand = new THREE.Color(AREA_STYLE.sand.color), wild = new THREE.Color(AREA_STYLE.wood.color);
   const terrain = buildTerrain((x, z, y, up, c) => {
     c.copy(land);
-    if (x < bx0 || x > bx1 || z < bz0 || z > bz1) c.lerp(wild, 0.6);
+    const out = Math.max(bx0 - x, x - bx1, bz0 - z, z - bz1);
+    if (out > 0) c.lerp(wild, 0.6 * THREE.MathUtils.smoothstep(out, 0, EDGE_FADE));
     c.lerp(sand, 1 - THREE.MathUtils.smoothstep(y, WATER_LEVEL + 0.8, WATER_LEVEL + 3));
     c.lerp(cliff, 1 - THREE.MathUtils.smoothstep(up, 0.62, 0.86));
   });
   tiled(group, terrain.geometry, coverMaterial(data), 800);
-  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), oceanMaterial(data.land));
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), oceanMaterial());
   ocean.rotation.x = -Math.PI / 2;
   ocean.position.y = WATER_LEVEL;
   ocean.receiveShadow = true;
