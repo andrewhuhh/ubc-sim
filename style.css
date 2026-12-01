@@ -342,9 +342,9 @@ body.ui-off .venue-tags { display: none !important; }
 .tr-live i, .tr-hist i { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 3px; border: 1.5px solid #f2d27a; border-radius: 50%; color: #fff; font: 800 13px/1 var(--ui-font); font-style: normal; }
 .tr-hist { display: inline-flex; gap: 2px; }
 .tr-hist i { min-width: 19px; height: 19px; border-width: 1px; font-size: 10px; }
-.tr i.red { background: #c8102e; }
-.tr i.black { background: #1d2026; }
-.tr i.green { background: #1f7a4a; }
+.tr-live i.red, .tr-hist i.red { background: #c8102e; }
+.tr-live i.black, .tr-hist i.black { background: #1d2026; }
+.tr-live i.green, .tr-hist i.green { background: #1f7a4a; }
 .tr-hand { display: inline-flex; gap: 4px; }
 .tr-card { display: inline-grid; place-items: center; align-content: center; gap: 2px; width: 46px; height: 64px; border: 1.5px solid #9aa1ad; border-radius: 6px; background: #fbf8f1; color: #1a2a44; font: 700 21px/1 system-ui, sans-serif; font-style: normal; box-shadow: 0 3px 6px rgba(0, 0, 0, 0.35); }
 .tr-card b { color: inherit; font-size: 23px; font-weight: 900; }
