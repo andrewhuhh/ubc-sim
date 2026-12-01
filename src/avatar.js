@@ -19,9 +19,52 @@ export const SWATCHES = {
   hairColor: ['#1b1410', '#2b1d14', '#5a3a22', '#a0703f', '#d9b46c', '#b5452a', '#9aa3ad', '#e8e1d4'],
 };
 
+const OUTFITS = {
+  '#002145': ['#c9b99a', '#7a8a99', '#1d1d1f', '#5b4a3a'],
+  '#0055b7': ['#c9b99a', '#1d1d1f', '#2f3a4a', '#7a8a99'],
+  '#f2a900': ['#2f3a4a', '#1d1d1f', '#5b4a3a'],
+  '#c8102e': ['#1d1d1f', '#2f3a4a', '#c9b99a'],
+  '#2e7d4f': ['#c9b99a', '#1d1d1f', '#5b4a3a', '#2f3a4a'],
+  '#6b4fa0': ['#1d1d1f', '#2f3a4a', '#7a8a99'],
+  '#e9e4da': ['#2f3a4a', '#3c5a40', '#5b4a3a', '#1d1d1f', '#7a8a99'],
+  '#1d1d1f': ['#7a8a99', '#c9b99a', '#2f3a4a', '#3c5a40'],
+};
+const HAIR_BY_SKIN = [
+  [3, 4, 4, 3, 3, 2, 0.4, 0.4],
+  [4, 5, 4, 2, 1.5, 1, 0.4, 0.3],
+  [5, 5, 3, 1, 0.5, 0.4, 0.3, 0.2],
+  [6, 4, 2, 0.6, 0.2, 0.2, 0.3, 0.2],
+  [7, 3, 1, 0.3, 0.1, 0.1, 0.3, 0.2],
+  [7, 3, 1, 0.3, 0.1, 0.1, 0.3, 0.2],
+];
+
+const weighted = (rng, items, weights) => {
+  let r = rng() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < items.length; i++) if ((r -= weights[i]) < 0) return items[i];
+  return items[items.length - 1];
+};
+
+export function randomLook(rng = Math.random) {
+  const skinIndex = Math.floor(rng() * SWATCHES.skin.length);
+  const hairColor = weighted(rng, SWATCHES.hairColor, HAIR_BY_SKIN[skinIndex]);
+  const tops = Object.keys(OUTFITS).filter((c) => !(hairColor === '#b5452a' && c === '#c8102e'));
+  const topColor = tops[Math.floor(rng() * tops.length)];
+  const pants = OUTFITS[topColor];
+  return {
+    build: rng() < 0.5 ? 'broad' : 'slim',
+    top: weighted(rng, ['hoodie', 'tee', 'jacket'], [4, 4, 3]),
+    hair: weighted(rng, ['short', 'long', 'bun', 'curly', 'none'], [4, 3, 2, 2, 0.6]),
+    bag: rng() < 0.55 ? 'backpack' : 'none',
+    topColor,
+    pantsColor: pants[Math.floor(rng() * pants.length)],
+    skin: SWATCHES.skin[skinIndex],
+    hairColor,
+  };
+}
+
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
-const STATES = ['ground', 'air', 'climb', 'ride', 'swim'];
+const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit'];
 const SIDE = ['thX', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
 const HOLD = [new THREE.Vector3(-0.21, 1.3, 0.3), new THREE.Vector3(-0.19, 1.32, 0.54)];
@@ -87,22 +130,17 @@ function nameSprite(text) {
   cv.width = w;
   cv.height = 56;
   g.font = font;
-  g.beginPath();
-  g.roundRect(2, 2, w - 4, 52, 26);
-  g.fillStyle = 'rgba(251, 247, 238, 0.92)';
-  g.fill();
-  g.save();
-  g.clip();
-  g.fillStyle = '#f2a900';
-  g.fillRect(0, 48, w, 8);
-  g.restore();
-  g.lineWidth = 3;
-  g.strokeStyle = '#002145';
-  g.stroke();
-  g.fillStyle = '#002145';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, w / 2, 30);
+  g.lineJoin = 'round';
+  g.shadowColor = 'rgba(0, 14, 36, 0.6)';
+  g.shadowBlur = 10;
+  g.lineWidth = 6;
+  g.strokeStyle = 'rgba(0, 14, 36, 0.9)';
+  g.strokeText(text, w / 2, 29);
+  g.shadowBlur = 0;
+  g.fillStyle = '#fbf7ee';
+  g.fillText(text, w / 2, 29);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
@@ -153,6 +191,7 @@ export class Avatar {
     this.pw = 0;
     this.acc = 0;
     this.lastSpeed = 0;
+    this.groove = null;
     this.setLook(look);
   }
 
@@ -277,6 +316,25 @@ export class Avatar {
       add(box(0.12, 0.028, 0.262, lx, 0.014, 0.045), this.feet[i], '#3a3a42');
     }
 
+    if (L.hat === 'cap') {
+      add(new THREE.SphereGeometry(0.158, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 0.9, 1.06).translate(0, hy + 0.03, -0.005), this.head, '#002145');
+      add(box(0.2, 0.016, 0.13, 0, hy + 0.035, 0.19), this.head, '#002145');
+      add(box(0.09, 0.07, 0.02, 0, hy + 0.09, 0.14), this.head, '#f2a900');
+      add(ball(0.018, 5, 3, 0, hy + 0.175, 0), this.head, '#f2a900');
+    } else if (L.hat === 'toque') {
+      add(new THREE.SphereGeometry(0.162, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.25, 1.06).translate(0, hy + 0.02, -0.005), this.head, '#0055b7');
+      add(cyl(0.166, 0.166, 0.06, 10, 0, hy + 0.04, -0.005, 1.06, true), this.head, '#f2a900');
+      add(ball(0.05, 7, 5, 0, hy + 0.23, -0.01), this.head, '#f2a900');
+    }
+    if (L.scarf === 'ubc') {
+      add(new THREE.TorusGeometry(0.085, 0.038, 5, 10).rotateX(Math.PI / 2).translate(0, 1.49, 0.005), this.chest, '#0055b7');
+      for (let k = 0; k < 4; k++) add(box(0.075, 0.065, 0.03, 0.07, 1.39 - k * 0.065, front + 0.03), this.chest, k % 2 ? '#f2a900' : '#0055b7');
+    }
+    if (L.crest === 'ubc' && L.top !== 'tee') {
+      add(box(0.085, 0.1, 0.02, -0.095, 1.38, front - 0.006), this.chest, '#f2a900');
+      add(box(0.05, 0.055, 0.022, -0.095, 1.385, front - 0.005), this.chest, '#fbf7ee');
+    }
+
     if (L.bag === 'backpack') {
       add(box(0.27, 0.34, 0.13, 0, 1.25, -0.2), this.chest, '#3d4654');
       add(cyl(0.065, 0.065, 0.27, 8, 0, 0, 0).rotateZ(Math.PI / 2).translate(0, 1.42, -0.2), this.chest, '#3d4654');
@@ -396,6 +454,25 @@ export class Avatar {
       s['shY' + i] = sx * 0.2 * Math.cos(t * 4) * b;
       s['shZ' + i] = sx * lerp(1.0 + 0.25 * Math.sin(t * 4), 0.15, a);
       s['elX' + i] = -lerp(0.6, 0.3 + 0.5 * Math.max(0, Math.sin(ph + o)), a);
+    }
+  }
+
+  sit(s) {
+    s.hipY = -0.47;
+    s.hipZ = -0.04;
+    s.spX = -0.06;
+    s.hdX = 0.06;
+    s.hdY = Math.sin(this.t * 0.31) * Math.sin(this.t * 0.17) * 0.45;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1;
+      s['thX' + i] = -1.5;
+      s['thZ' + i] = sx * 0.07;
+      s['kn' + i] = 1.45;
+      s['ft' + i] = 0.05;
+      s['shX' + i] = -0.42;
+      s['shZ' + i] = sx * 0.14;
+      s['elX' + i] = -0.75;
+      s['haX' + i] = 0.1;
     }
   }
 
@@ -522,6 +599,78 @@ export class Avatar {
         p.haZ0 = lerp(p.haZ0, -0.2, wv);
       }
     }
+
+    const tuck = o.tuck || 0;
+    if (tuck > 0.001) {
+      p.hipY -= 0.25 * tuck;
+      p.spX = lerp(p.spX, 0.55, tuck);
+      p.chX = lerp(p.chX, 0.3, tuck);
+      p.hdX = lerp(p.hdX, 0.35, tuck);
+      for (let i = 0; i < 2; i++) {
+        p['thX' + i] = lerp(p['thX' + i], -1.9, tuck);
+        p['kn' + i] = lerp(p['kn' + i], 2.2, tuck);
+        p['ft' + i] = lerp(p['ft' + i], 0.3, tuck);
+        p['shX' + i] = lerp(p['shX' + i], -0.8, tuck);
+        p['elX' + i] = lerp(p['elX' + i], -1.3, tuck);
+      }
+    }
+    const mt = o.mantle || 0;
+    if (mt > 0) {
+      const w = Math.min(1, mt * 8);
+      p.spX = lerp(p.spX, 0.45, w);
+      p.hdX = lerp(p.hdX, -0.15, w);
+      for (let i = 0; i < 2; i++) {
+        p['shX' + i] = lerp(p['shX' + i], lerp(-2.8, -0.4, mt), w);
+        p['elX' + i] = lerp(p['elX' + i], lerp(-0.15, -1.3, mt), w);
+      }
+      p.thX0 = lerp(p.thX0, -0.3 - 1.5 * Math.sin(Math.PI * mt), w);
+      p.kn0 = lerp(p.kn0, 2, w);
+      p.thX1 = lerp(p.thX1, 0.3 * (1 - mt), w);
+      p.kn1 = lerp(p.kn1, 0.4 + 0.9 * mt, w);
+    }
+    const c = (o.crouch || 0) * (1 - (o.slide || 0)) * this.w.ground;
+    if (c > 0.001) {
+      p.hipY -= 0.42 * c;
+      p.spX += 0.4 * c;
+      p.hdX -= 0.3 * c;
+      for (let i = 0; i < 2; i++) {
+        p['thX' + i] -= 1.15 * c;
+        p['kn' + i] += 1.9 * c;
+        p['ft' + i] -= 0.75 * c;
+        p['shX' + i] -= 0.3 * c;
+        p['elX' + i] -= 0.4 * c;
+      }
+    }
+    const sl = o.slide || 0;
+    if (sl > 0.001) {
+      const set = (k, v) => { p[k] = lerp(p[k], v, sl); };
+      set('hipY', -0.6);
+      set('hipX', -0.42);
+      set('hipYaw', 0.25);
+      set('hipRoll', 0);
+      set('spX', 0.12);
+      set('spY', -0.2);
+      set('hdX', 0.32);
+      set('thX0', -1.1);
+      set('thZ0', -0.04);
+      set('kn0', 0.08);
+      set('ft0', 0.2);
+      set('thX1', -0.15);
+      set('thZ1', 0.12);
+      set('kn1', 2.1);
+      set('ft1', -0.4);
+      set('shX0', -0.85);
+      set('shY0', 0);
+      set('shZ0', -0.35);
+      set('elX0', -0.7);
+      set('shX1', 0.55);
+      set('shY1', 0);
+      set('shZ1', 0.45);
+      set('elX1', -0.1);
+      set('haX1', 0.6);
+    }
+    this.groove?.(p);
+    p.hipX += o.flip || 0;
     this.pose();
   }
 

@@ -1,31 +1,68 @@
-export const TIERS = ['Common', 'Uncommon', 'Rare', 'Legendary'];
+export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
+export const SHINY_ODDS = 1 / 128;
 
-const fish = (id, name, tier, kg, w, diff, look, mod = {}, note = '', extra = {}) => ({ id, name, kind: 'fish', tier, kg, w, diff, look, mod, note, water: 'sea', ...extra });
-const crab = (id, name, tier, kg, w, diff, look, mod = {}, note = '') => ({ id, name, kind: 'crab', tier, kg, w, diff, look, mod, note, water: 'sea' });
-const junk = (id, name, kg, w, note, mod = {}) => ({ id, name, kind: 'junk', tier: 0, kg, w, diff: 0.06, look: {}, mod: { rain: 1.3, fresh: 1.4, ...mod }, note, water: 'both' });
+const item = (kind, id, name, tier, kg, cm, w, diff, model, opts = {}) => ({ id, name, kind, tier, kg, cm, w, diff, model, mod: {}, note: '', water: 'sea', where: null, shiny: null, ...opts });
+const fish = (...a) => item('fish', ...a);
+const junk = (id, name, kg, w, note, model, opts = {}) => item('junk', id, name, 0, kg, null, w, 0.06, model, { note, water: 'both', mod: { rain: 1.3 }, ...opts });
+const treasure = (id, name, tier, kg, w, diff, note, model, opts = {}) => item('treasure', id, name, tier, kg, null, w, diff, model, { note, water: 'both', ...opts });
+
+const SALMON = { tail: 'fork', dorsal: 'adipose', len: 4.2, W: 0.42 };
+const KOI = { tail: 'fork', dorsal: 'long', len: 3.6, W: 0.5, prof: [0.3, 0.8, 1, 0.9, 0.55, 0.3], barbels: true };
+const FLAT = { flat: true, tail: 'round', dorsal: 'fringe', len: 2.1, W: 0.16 };
 
 export const LOOT = [
-  fish('herring', 'Pacific herring', 0, [0.08, 0.3], 10, 0.14, { back: '#4f6f8c', belly: '#e4ecf0', len: 3.4 }, { spring: 2.2, snow: 1.5, night: 1.2 }, 'Small, silver and the whole Salish Sea runs on them.'),
-  fish('perch', 'Shiner surfperch', 0, [0.1, 0.45], 9, 0.22, { back: '#6f8a7a', belly: '#dfe6cf', len: 2.3, bars: '#c9a24a' }, { sand: 1.4, day: 1.3, night: 0.5 }, 'Surfperch give birth to live young. Respect.'),
-  fish('flounder', 'Starry flounder', 1, [0.5, 3.2], 5, 0.36, { back: '#6b5a3d', belly: '#a89167', len: 1.7, spots: '#3b2f22', fins: '#e7b13a' }, { sand: 2, rock: 0.4 }, 'Both eyes on one side and orange-striped fins.'),
-  fish('rockfish', 'Copper rockfish', 1, [0.4, 2.4], 4, 0.42, { back: '#a35a2e', belly: '#e9b07a', len: 2.2, spots: '#6b3417', spiny: true }, { rock: 2.6, sand: 0.4 }, 'Spiny. Hold it carefully.'),
-  crab('redrock', 'Red rock crab', 0, [0.3, 0.9], 6, 0.26, { back: '#b23a2a', belly: '#e7a27a' }, { rock: 2, night: 1.4 }, 'Black-tipped claws and a short temper.'),
-  crab('dungeness', 'Dungeness crab', 1, [0.6, 1.3], 4, 0.34, { back: '#9a5a4a', belly: '#e7c29a' }, { sand: 1.8, night: 1.5 }, 'Worth a Granville Island price tag.'),
-  fish('cutthroat', 'Coastal cutthroat trout', 1, [0.3, 1.8], 3, 0.48, { back: '#5d6b45', belly: '#eadfc0', len: 3, spots: '#2a2a1e', throat: '#d8452f' }, { rain: 1.6, fresh: 3 }, 'Look for the red slash under the jaw.', { water: 'both' }),
-  fish('pink', 'Pink salmon', 1, [1.2, 2.8], 2.5, 0.5, { back: '#5d7180', belly: '#eef0ee', len: 3.2, spots: '#22303a' }, { summer: 2.5, oddYear: 2.5, evenYear: 0.35 }, 'Pinks run in odd years, so an even-year one is a stray.'),
-  fish('coho', 'Coho salmon', 2, [2, 6.5], 1.6, 0.62, { back: '#3f5f7a', belly: '#e8ecee', len: 3.3, spots: '#1d2a33' }, { fall: 2.2, rain: 1.6 }, 'Silvers come into the bays in autumn rain.'),
-  fish('chum', 'Chum salmon', 2, [4, 10], 1.3, 0.64, { back: '#5f6a4a', belly: '#d9d2b4', len: 3.4, bars: '#7c4a7a' }, { fall: 2.6 }, 'Dog salmon, for the teeth. Calico bars for the season.'),
-  fish('lingcod', 'Lingcod', 2, [2, 18], 1.2, 0.7, { back: '#6b6a4a', belly: '#d8d0a8', len: 3.8, spots: '#3c3a24', big: true }, { rock: 2.2, night: 1.4, rain: 1.2, sand: 0.5 }, 'Not a ling and not a cod. All teeth.'),
-  fish('chinook', 'Chinook salmon', 2, [4, 22], 0.7, 0.78, { back: '#465e5a', belly: '#eef0ea', len: 3.6, spots: '#1b2622', big: true }, { twilight: 2, summer: 1.5 }, 'The king. A "spring" if you ask a local.'),
-  fish('koi', 'Nitobe koi', 1, [1, 5], 8, 0.38, { back: '#f08a3a', belly: '#fff4e6', len: 2.7, spots: '#ffffff' }, {}, 'A garden resident. You gently let it go.', { water: 'fresh', release: true }),
-  junk('ubccard', 'Lost UBCcard', [0.01, 0.01], 1.4, 'Somebody is locked out of their residence right now.'),
-  junk('textbook', 'Soggy MATH 100 textbook', [1.1, 1.6], 1.2, '$189 new. Considerably less now.'),
-  junk('cookie', 'Blue Chip cookie', [0.08, 0.1], 1.1, 'Still good? Debatable.'),
-  junk('compass', 'Compass card', [0.01, 0.01], 1.2, 'There is $3.15 left on it. Score.'),
-  junk('lock', 'Bike lock', [0.9, 1.4], 1.1, 'Still locked. To nothing.'),
-  junk('boot', 'Old boot', [0.6, 1.1], 1.2, 'A classic of the genre.'),
-  junk('cone', 'Traffic cone', [1.2, 2], 0.9, 'Engineering students were here.'),
-  { id: 'thunderbird', name: 'Golden Thunderbird', kind: 'rare', tier: 3, kg: [1.5, 1.5], w: 0.12, diff: 0.9, look: {}, mod: { night: 2.2, fog: 2.5, rain: 1.3 }, note: 'Tuum est. It is yours.', water: 'both' },
+  fish('herring', 'Pacific herring', 0, [0.08, 0.3], [15, 28], 10, 0.14, { len: 4.6, back: '#3f6a8f', belly: '#e8eef2', tail: 'fork' }, { mod: { spring: 2.2, snow: 1.5, night: 1.3 }, shiny: 'opal', note: 'Small, silver and the whole Salish Sea runs on them.' }),
+  fish('perch', 'Shiner surfperch', 0, [0.1, 0.45], [10, 18], 9, 0.2, { len: 2.4, back: '#6f8a7a', belly: '#e3e9d5', bars: '#c9a24a', dorsal: 'spiny' }, { mod: { sand: 1.4, day: 1.3, night: 0.5 }, shiny: 'opal', note: 'Surfperch give birth to live young. Respect.' }),
+  fish('sculpin', 'Staghorn sculpin', 0, [0.1, 0.6], [12, 30], 8, 0.2, { len: 3.4, W: 0.75, head: 1, back: '#6d6a4c', belly: '#e9e2b8', spots: '#3a3722', fin: '#d9b54a', dorsal: 'spiny', tail: 'round', prof: [0.55, 1, 0.9, 0.62, 0.38, 0.24] }, { shiny: 'opal', note: 'All head and antlers. Eats anything, including your bait.' }),
+  fish('sanddab', 'Pacific sanddab', 0, [0.1, 0.5], [12, 28], 7, 0.22, { ...FLAT, back: '#8b7357', belly: '#efe8da', spots: '#c26a3a' }, { mod: { sand: 1.8, rock: 0.3 }, shiny: 'opal', note: 'A flatfish that fits in your hand. Speckled orange on top.' }),
+  item('crab', 'redrock', 'Red rock crab', 0, [0.3, 0.9], [10, 16], 7, 0.26, { t: 'crab', back: '#b23a2a', belly: '#eab08a', tips: '#1d1f23' }, { mod: { rock: 2, night: 1.4 }, shiny: 'gold', note: 'Black-tipped claws and a short temper.' }),
+  fish('stickleback', 'Threespine stickleback', 0, [0.005, 0.02], [4, 8], 10, 0.16, { len: 4, back: '#5f7a4a', belly: '#e9d9b0', dorsal: 'three', throat: '#d8452f' }, { water: 'fresh', shiny: 'opal', note: 'Tiny, spiny and older than the Ice Age ponds it lives in.' }),
+  fish('pumpkinseed', 'Pumpkinseed sunfish', 0, [0.05, 0.4], [8, 20], 9, 0.18, { len: 2, back: '#6b7a4a', belly: '#f0a640', spots: '#3f8fb0', dorsal: 'spiny', ear: '#d8352a' }, { water: 'fresh', where: ['garden'], shiny: 'gold', note: 'Not from here. Somebody let their aquarium go.' }),
+  fish('chagoi', 'Chagoi koi', 0, [0.8, 4], [30, 60], 7, 0.24, { ...KOI, back: '#8a6a45', belly: '#e9d6b0' }, { water: 'fresh', where: ['nitobe'], shiny: 'gold', release: true, note: 'The friendly brown one. It came over to say hi.' }),
+
+  fish('flounder', 'Starry flounder', 1, [0.5, 3.2], [25, 55], 5, 0.36, { ...FLAT, back: '#6b5a3d', belly: '#efe6d2', spots: '#2f2619', fin: '#e7b13a', finBars: '#1d1f23' }, { mod: { sand: 2, rock: 0.4 }, shiny: 'opal', note: 'Both eyes on one side and orange-striped fins.' }),
+  fish('rockfish', 'Copper rockfish', 1, [0.4, 2.4], [25, 50], 5, 0.42, { len: 2.6, back: '#a35a2e', belly: '#ecb47c', spots: '#6b3417', dorsal: 'spiny', head: 0.5 }, { mod: { rock: 2.6, sand: 0.4 }, shiny: 'gold', note: 'Spiny. Hold it carefully.' }),
+  fish('greenling', 'Kelp greenling', 1, [0.4, 2], [25, 50], 4, 0.4, { len: 3.4, back: '#7b6b45', belly: '#d9c9a0', spots: '#c25a2a', dorsal: 'long' }, { mod: { rock: 2.4, sand: 0.5 }, shiny: 'opal', note: 'Lives in the kelp. The males are covered in blue spots.' }),
+  item('crab', 'dungeness', 'Dungeness crab', 1, [0.6, 1.3], [15, 22], 5, 0.34, { t: 'crab', back: '#9a5a4a', belly: '#ecc79e', tips: '#f3ead8' }, { mod: { sand: 1.8, night: 1.5 }, shiny: 'gold', note: 'Worth a Granville Island price tag.' }),
+  fish('cutthroat', 'Coastal cutthroat trout', 1, [0.3, 1.8], [25, 50], 4, 0.46, { len: 4, back: '#5d6b45', belly: '#efe4c4', spots: '#2a2a1e', throat: '#d8452f', tail: 'fork', dorsal: 'adipose' }, { water: 'both', where: ['wreck', 'tower', 'acadia', 'garden'], mod: { rain: 1.6, fresh: 2 }, shiny: 'gold', note: 'Look for the red slash under the jaw.' }),
+  fish('pink', 'Pink salmon', 1, [1.2, 2.8], [45, 65], 3, 0.5, { ...SALMON, back: '#5d7180', belly: '#eef0ee', spots: '#22303a' }, { mod: { summer: 2.5, oddYear: 2.5, evenYear: 0.35 }, shiny: 'gold', note: 'Pinks run in odd years, so an even-year one is a stray.' }),
+  fish('kohaku', 'Kohaku koi', 1, [1, 5], [35, 70], 6, 0.38, { ...KOI, back: '#fff6ea', belly: '#fffaf2', patches: '#e2421f' }, { water: 'fresh', where: ['nitobe'], shiny: 'gold', release: true, note: 'Red on white, the classic. You gently let it go.' }),
+  fish('goldfish', 'Feral goldfish', 1, [0.3, 1.9], [15, 40], 6, 0.36, { len: 2.8, W: 0.5, back: '#f08a2a', belly: '#ffcf8a', tail: 'fork', dorsal: 'long' }, { water: 'fresh', where: ['garden'], shiny: 'gold', note: 'Released as a pet. It got very, very big.' }),
+  item('frog', 'bullfrog', 'American bullfrog', 1, [0.2, 0.7], [10, 20], 4, 0.3, { t: 'frog', back: '#5f7a3a', belly: '#e9e3b8', spots: '#3a4a22' }, { water: 'fresh', where: ['garden'], mod: { night: 2, summer: 1.5 }, shiny: 'gold', release: true, note: 'Invasive and very loud. You hand it to the garden staff.' }),
+
+  fish('coho', 'Coho salmon', 2, [2, 6.5], [50, 80], 3, 0.6, { ...SALMON, back: '#3f5f7a', belly: '#e8ecee', spots: '#1d2a33' }, { mod: { fall: 2.2, rain: 1.6 }, shiny: 'gold', note: 'Silvers come into the bays in autumn rain.' }),
+  fish('chum', 'Chum salmon', 2, [4, 10], [60, 90], 2.5, 0.62, { ...SALMON, back: '#5f6a4a', belly: '#ddd6b8', bars: '#7c4a7a' }, { mod: { fall: 2.6 }, shiny: 'gold', note: 'Dog salmon, for the teeth. Calico bars for the season.' }),
+  fish('quillback', 'Quillback rockfish', 2, [0.6, 3.3], [25, 55], 2.5, 0.6, { len: 2.4, back: '#4a3a2a', belly: '#e9b25a', spots: '#f0b84a', dorsal: 'quill', head: 0.5 }, { where: ['tower', 'wreck'], mod: { rock: 2 }, shiny: 'opal', note: 'Those tall spines are for show. Mostly.' }),
+  fish('cabezon', 'Cabezon', 2, [1, 10], [30, 80], 2, 0.62, { len: 3, W: 0.7, head: 1, back: '#6a5a3a', belly: '#c9b98a', spots: '#3a2e1c', dorsal: 'spiny', tail: 'round', prof: [0.55, 1, 0.92, 0.66, 0.4, 0.28] }, { mod: { rock: 2.2, sand: 0.5 }, shiny: 'opal', note: 'Spanish for "big head". Accurate.' }),
+  fish('ratfish', 'Spotted ratfish', 2, [0.4, 2], [40, 90], 2.5, 0.58, { len: 3.4, W: 0.45, back: '#8a7f8f', belly: '#e7e2ea', spots: '#f3f1ee', tail: 'whip', dorsal: 'spike', eye: 1.8, fins: 'wing', prof: [0.55, 1, 0.85, 0.5, 0.22, 0.08] }, { mod: { night: 4, day: 0.12 }, shiny: 'opal', note: 'Only bites after dark. Big green eyes and a venomous spine.' }),
+  fish('dogfish', 'Spiny dogfish', 2, [2, 9], [70, 110], 2, 0.64, { len: 6, W: 0.6, back: '#6a7178', belly: '#e9ecee', spots: '#f3f5f6', tail: 'shark', dorsal: 'shark', fins: 'shark', prof: [0.35, 0.8, 1, 0.8, 0.45, 0.2] }, { shiny: 'opal', note: 'A small shark. They can live for a hundred years.' }),
+  fish('showa', 'Showa koi', 2, [2, 7], [45, 80], 3, 0.56, { ...KOI, back: '#1d1f23', belly: '#fffaf2', patches: '#e2421f', patches2: '#fff6ea' }, { water: 'fresh', where: ['nitobe'], shiny: 'gold', release: true, note: 'Black, red and white. Nitobe keeps the good ones.' }),
+  fish('rainbow', 'Rainbow trout', 2, [0.5, 3.5], [30, 65], 3, 0.55, { len: 4, back: '#4f6a4a', belly: '#f0ece0', spots: '#1d2a1d', stripe: '#d86a8a', tail: 'fork', dorsal: 'adipose' }, { water: 'fresh', where: ['garden'], mod: { rain: 1.3, twilight: 1.4 }, shiny: 'opal', note: 'Somebody stocked this pond years ago and never told anyone.' }),
+  item('turtle', 'slider', 'Red-eared slider', 2, [0.6, 2], [15, 28], 2, 0.4, { t: 'turtle', back: '#4f6a3a', belly: '#e8d98a', ear: '#d8352a' }, { water: 'fresh', where: ['garden'], mod: { day: 1.5, summer: 1.6 }, shiny: 'gold', release: true, note: 'An abandoned pet. Off to the wildlife rescue it goes.' }),
+  treasure('bottle', 'Message in a bottle', 2, [0.5, 0.6], 1, 0.3, '"If found, return to the Nest. We were here, class of 1996."', { t: 'bottle' }, { mod: { sea: 1.6, rain: 1.2 } }),
+
+  fish('lingcod', 'Lingcod', 3, [2, 18], [50, 120], 3, 0.72, { len: 4.6, W: 0.5, head: 0.8, back: '#6b6a4a', belly: '#d8d0a8', spots: '#3c3a24', dorsal: 'long', tail: 'square', prof: [0.5, 0.95, 1, 0.75, 0.45, 0.25] }, { mod: { rock: 2.2, night: 1.4, rain: 1.2, sand: 0.5 }, shiny: 'opal', note: 'Not a ling and not a cod. All teeth.' }),
+  fish('chinook', 'Chinook salmon', 3, [4, 22], [65, 120], 3, 0.78, { ...SALMON, back: '#465e5a', belly: '#eef0ea', spots: '#1b2622' }, { mod: { twilight: 2, summer: 1.5 }, shiny: 'gold', note: 'The king. A "spring" if you ask a local.' }),
+  fish('halibut', 'Pacific halibut', 3, [5, 45], [60, 150], 2, 0.8, { ...FLAT, len: 2.5, back: '#4f4a3c', belly: '#f2efe6', spots: '#3a362a', tail: 'moon' }, { where: ['wreck', 'acadia'], mod: { sand: 1.5 }, shiny: 'opal', note: 'A flatfish the size of a door. Hold on.' }),
+  fish('wolfeel', 'Wolf eel', 3, [3, 18], [80, 200], 2, 0.76, { len: 9, W: 0.7, head: 0.9, back: '#6f747a', belly: '#b9bcbf', spots: '#2f3338', tail: 'eel', dorsal: 'eel', prof: [0.6, 1, 0.95, 0.8, 0.5, 0.12] }, { where: ['tower'], shiny: 'opal', note: 'Not an eel either. A face only its mate could love, and they mate for life.' }),
+  fish('carp', 'Mirror carp', 3, [3, 15], [50, 90], 2, 0.72, { len: 3, W: 0.5, back: '#7a6a3a', belly: '#e0c890', spots: '#a8925a', tail: 'fork', dorsal: 'long', barbels: true }, { water: 'fresh', where: ['garden'], shiny: 'gold', note: 'Nobody admits to putting it there.' }),
+  fish('tancho', 'Tancho koi', 3, [2, 8], [50, 85], 3, 0.68, { ...KOI, back: '#fffaf2', belly: '#fffaf2', crown: '#e2421f' }, { water: 'fresh', where: ['nitobe'], shiny: 'gold', release: true, note: 'One red circle on a white head, like the flag of Japan.' }),
+  treasure('ironring', 'Iron Ring', 3, [0.01, 0.01], 1, 0.5, 'Somebody’s Engineering ring. They are having a very bad week.', { t: 'ring' }),
+
+  fish('sturgeon', 'White sturgeon', 4, [40, 180], [150, 330], 2, 0.95, { len: 6.5, W: 0.7, back: '#5a5f62', belly: '#e9e6de', scutes: '#e9e6de', tail: 'shark', dorsal: 'shark', fins: 'shark', snout: true, barbels: true, prof: [0.2, 0.75, 1, 0.8, 0.5, 0.22] }, { where: ['wreck', 'acadia'], mod: { wreck: 3, fall: 1.4 }, shiny: 'opal', note: 'Up from the Fraser. This fish might be older than UBC.' }),
+  item('octopus', 'octopus', 'Giant Pacific octopus', 4, [10, 40], [150, 300], 2, 0.92, { t: 'octopus', back: '#b4472e', belly: '#f0a68a' }, { where: ['tower'], mod: { night: 1.6 }, shiny: 'opal', release: true, note: 'Three arms on your bait, five on the rocks. You let it slip home.' }),
+  fish('inazo', 'Old Inazo', 4, [12, 22], [90, 120], 2, 0.9, { ...KOI, back: '#f3d8a0', belly: '#fff6e0', patches: '#c8102e', crown: '#c8102e' }, { water: 'fresh', where: ['nitobe'], shiny: 'gold', release: true, note: 'The garden’s oldest koi. Some say it remembers 1960.' }),
+  treasure('thunderbird', 'Golden Thunderbird', 4, [1.5, 1.5], 1, 0.9, 'Tuum est. It is yours.', { t: 'thunderbird' }, { mod: { night: 2.2, fog: 2.5, rain: 1.3 } }),
+
+  junk('ubccard', 'Lost UBCcard', [0.01, 0.01], 1.4, 'Somebody is locked out of their residence right now.', { t: 'card', color: '#002145' }),
+  junk('textbook', 'Soggy MATH 100 textbook', [1.1, 1.6], 1.2, '$189 new. Considerably less now.', { t: 'book' }),
+  junk('cookie', 'Blue Chip cookie', [0.08, 0.1], 1.1, 'Still good? Debatable.', { t: 'cookie' }),
+  junk('compass', 'Compass card', [0.01, 0.01], 1.2, 'There is $3.15 left on it. Score.', { t: 'card', color: '#1a6fb5' }),
+  junk('lock', 'Bike lock', [0.9, 1.4], 1.1, 'Still locked. To nothing.', { t: 'lock' }),
+  junk('boot', 'Old boot', [0.6, 1.1], 1.2, 'A classic of the genre.', { t: 'boot' }),
+  junk('cone', 'Traffic cone', [1.2, 2], 0.9, 'Engineering students were here.', { t: 'cone' }),
+  junk('can', 'Pop can', [0.02, 0.03], 1.4, 'Ten cents at the return-it depot.', { t: 'can' }),
+  junk('kelp', 'Bull kelp', [0.5, 3], 1.6, 'Not junk, technically. Smells like it though.', { t: 'kelp' }, { water: 'sea', mod: { rain: 1.2, rock: 1.6 } }),
 ];
 
 export const BY_ID = Object.fromEntries(LOOT.map((it) => [it.id, it]));
@@ -36,7 +73,7 @@ export function conditions(zone, hourOverride, weather) {
   const p = Object.fromEntries(vanFmt.formatToParts(new Date()).map((x) => [x.type, x.value]));
   const hour = hourOverride ?? Number(p.hour) + Number(p.minute) / 60;
   const month = Number(p.month), year = Number(p.year);
-  const tags = new Set([zone.kind, weather]);
+  const tags = new Set([zone.id, zone.kind, weather]);
   tags.add(zone.fresh ? 'fresh' : 'sea');
   if (hour < 5.5 || hour >= 21) tags.add('night');
   else tags.add('day');
@@ -53,349 +90,163 @@ export function biteDelay(tags) {
   return (2.5 + Math.random() * 6.5) * k;
 }
 
-export function roll(tags, rand = Math.random) {
-  const water = tags.has('fresh') ? 'fresh' : 'sea';
-  const pool = LOOT.filter((it) => it.water === 'both' || it.water === water).map((it) => {
+export function pool(zone, tags) {
+  const water = zone.fresh ? 'fresh' : 'sea';
+  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && (!it.where || it.where.includes(zone.id))).map((it) => {
     let w = it.w;
     for (const [tag, m] of Object.entries(it.mod)) if (tags.has(tag)) w *= m;
     return [it, w];
   });
-  let r = rand() * pool.reduce((s, [, w]) => s + w, 0);
-  let item = pool[pool.length - 1][0];
-  for (const [it, w] of pool) {
-    if ((r -= w) <= 0) { item = it; break; }
+}
+
+export function tierWeights(zone, tags) {
+  const tw = zone.tiers.slice();
+  if (tags.has('night')) { tw[3] *= 1.25; tw[4] *= 1.5; }
+  if (tags.has('twilight')) { tw[2] *= 1.25; tw[3] *= 1.25; }
+  if (tags.has('rain')) tw[1] *= 1.15;
+  return tw;
+}
+
+const pick = (list, rand) => {
+  let r = rand() * list.reduce((s, [, w]) => s + w, 0);
+  for (const [v, w] of list) if (w > 0 && (r -= w) <= 0) return v;
+  return list.findLast(([, w]) => w > 0)?.[0];
+};
+
+export function roll(zone, tags, rand = Math.random) {
+  const all = pool(zone, tags);
+  let list;
+  if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1)) list = all.filter(([it]) => it.kind === 'junk');
+  else {
+    const tw = tierWeights(zone, tags);
+    const tier = pick(tw.map((w, t) => [t, all.some(([it, iw]) => it.kind !== 'junk' && it.tier === t && iw > 0) ? w : 0]), rand);
+    list = all.filter(([it]) => it.kind !== 'junk' && it.tier === tier);
   }
-  const [lo, hi] = item.kg;
+  const it = pick(list, rand);
+  const [lo, hi] = it.kg;
   const size = Math.pow(rand(), 1.7);
-  const kg = lo + (hi - lo) * size;
-  return { item, kg: kg < 0.1 ? Math.round(kg * 1000) / 1000 : Math.round(kg * 10) / 10, size, diff: Math.min(1, item.diff + (item.kind === 'fish' ? size * 0.12 : 0)) };
+  const raw = lo + (hi - lo) * size;
+  const kg = raw < 0.1 ? Math.round(raw * 1000) / 1000 : Math.round(raw * 10) / 10;
+  const shiny = !!it.shiny && rand() < SHINY_ODDS;
+  return { item: it, kg, cm: lengthOf(it, kg), size, shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
+}
+
+export function lengthOf(it, kg) {
+  if (!it.cm) return null;
+  const [lo, hi] = it.kg, [a, b] = it.cm;
+  const u = hi > lo ? (Math.cbrt(kg) - Math.cbrt(lo)) / (Math.cbrt(hi) - Math.cbrt(lo)) : 0.5;
+  return Math.round(a + (b - a) * Math.max(0, Math.min(1, u)));
 }
 
 export function fmtKg(kg) {
   return kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg.toFixed(1) + ' kg';
 }
 
-const INK = '#1d1f23';
+export function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
-function fishShape(g, L, sil) {
-  const len = L.len || 3, h = 26 / Math.sqrt(len / 2.2), w = 74;
-  g.save();
-  g.translate(64, 48);
-  if (L.big) g.scale(1.06, 1.06);
-  const body = new Path2D();
-  body.moveTo(-w / 2, 0);
-  body.bezierCurveTo(-w / 2 + 10, -h, w / 2 - 18, -h * 0.9, w / 2 - 6, -2);
-  body.lineTo(w / 2 + 14, -h * 0.55);
-  body.lineTo(w / 2 + 10, 0);
-  body.lineTo(w / 2 + 14, h * 0.55);
-  body.lineTo(w / 2 - 6, 2);
-  body.bezierCurveTo(w / 2 - 18, h * 0.9, -w / 2 + 10, h, -w / 2, 0);
-  g.scale(-1, 1);
-  const fin = new Path2D();
-  fin.moveTo(-6, -h * 0.72);
-  fin.lineTo(L.spiny ? 4 : 8, -h * (L.spiny ? 1.35 : 1.15));
-  if (L.spiny) for (let i = 0; i < 4; i++) { fin.lineTo(8 + i * 5, -h * 0.95); fin.lineTo(12 + i * 5, -h * 1.3); }
-  fin.lineTo(L.spiny ? 30 : 18, -h * 0.75);
-  fin.closePath();
-  g.fillStyle = sil ? '#4a5560' : L.fins || L.back;
-  g.fill(fin);
-  if (sil) {
-    g.fillStyle = '#4a5560';
-    g.fill(body);
-  } else {
-    const grad = g.createLinearGradient(0, -h, 0, h);
-    grad.addColorStop(0, L.back);
-    grad.addColorStop(0.5, L.back);
-    grad.addColorStop(0.62, L.belly);
-    grad.addColorStop(1, L.belly);
-    g.fillStyle = grad;
-    g.fill(body);
-    g.save();
-    g.clip(body);
-    if (L.bars) {
-      g.fillStyle = L.bars;
-      g.globalAlpha = 0.55;
-      for (let i = -2; i <= 2; i++) g.fillRect(i * 11 - 3, -h, 5, h * 2);
-      g.globalAlpha = 1;
-    }
-    if (L.spots) {
-      g.fillStyle = L.spots;
-      let s = 7;
-      for (let i = 0; i < 16; i++) {
-        s = (s * 9301 + 49297) % 233280;
-        const x = -w / 2 + 14 + (s / 233280) * (w - 6), y = -h * 0.75 + ((s * 7) % 100) / 100 * h * 0.9;
-        g.beginPath();
-        g.arc(x, y, 1.6, 0, Math.PI * 2);
-        g.fill();
+const FIGHT = [
+  { gain: 0.34, loss: 0.13, speed: 0.2, turn: 0.1 },
+  { gain: 0.27, loss: 0.14, speed: 0.28, turn: 0.4 },
+  { gain: 0.26, loss: 0.14, speed: 0.32, turn: 0.45, runs: [5, 8], stamina: 0.5 },
+  { gain: 0.25, loss: 0.11, speed: 0.32, turn: 0.45, runs: [3.5, 6], stamina: 1 },
+  { gain: 0.46, loss: 0.09, speed: 0.3, turn: 0.5, runs: [3, 5], stamina: 1, phases: 3 },
+];
+export const PHASES = ['', 'Hooked', 'Breaching', 'Final pull'];
+const WARN = 0.7;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export function newFight(c, rand = Math.random) {
+  const it = c.item, tier = it.kind === 'junk' ? 0 : it.tier, F = FIGHT[tier];
+  return { tier, d: tier >= 3 ? c.diff * 0.75 : c.diff, kind: it.kind, F, zoneH: (it.kind === 'junk' ? 0.4 : 0.36) - 0.1 * c.diff, zone: 0, zv: 0, fish: 0.25, fv: 0, target: 0.5, next: 0.4, prog: tier >= 3 ? 0.4 : 0.33, tension: 0, stamina: 1, run: 0, runIn: F.runs ? F.runs[0] + rand() * (F.runs[1] - F.runs[0]) : Infinity, phase: F.phases ? 1 : 0, warn: false, inside: false, t: 0 };
+}
+
+export function stepFight(m, dt, hold, rand = Math.random) {
+  const F = m.F, ev = [];
+  m.t += dt;
+  m.zv += (hold ? 2.8 : -2.3) * dt;
+  m.zone += m.zv * dt;
+  if (m.zone < 0) { m.zone = 0; m.zv = m.zv < -0.5 ? -m.zv * 0.3 : 0; }
+  if (m.zone > 1 - m.zoneH) { m.zone = 1 - m.zoneH; m.zv = Math.min(0, m.zv); }
+  const breaching = m.phase === 2;
+  if (F.runs) {
+    if (m.run > 0) {
+      m.run -= dt;
+      m.tension += hold ? dt * (breaching ? 2.4 : 1.25 + 0.2 * m.tier) : -dt * 1.6;
+      if (hold) m.pulled = true;
+      if (m.run <= 0) {
+        m.run = 0;
+        if (breaching && !m.pulled) {
+          m.prog = Math.min(0.999, m.prog + 0.14);
+          ev.push('clean');
+        }
+        m.runIn = breaching ? 2.4 + rand() * 1.6 : F.runs[0] + rand() * (F.runs[1] - F.runs[0]);
+        m.target = clamp(m.fish + (rand() - 0.5) * 0.4, 0.1, 0.9);
+        m.next = 0.6;
+        ev.push('calm');
+      }
+    } else {
+      m.tension -= dt * 0.9;
+      m.runIn -= dt;
+      if (m.runIn < WARN && m.runIn + dt >= WARN) ev.push('warn');
+      if (m.runIn <= 0) {
+        m.run = breaching ? 0.85 : 0.9 + rand() * 0.5 + m.tier * 0.15;
+        m.pulled = false;
+        ev.push(breaching ? 'breach' : 'run');
       }
     }
-    if (L.throat) {
-      g.fillStyle = L.throat;
-      g.fillRect(-w / 2 + 6, h * 0.2, 12, 3);
-    }
-    g.restore();
-  }
-  g.lineWidth = 2.2;
-  g.strokeStyle = INK;
-  g.stroke(fin);
-  g.stroke(body);
-  g.beginPath();
-  g.moveTo(-w / 2 + 16, -h * 0.55);
-  g.quadraticCurveTo(-w / 2 + 21, 0, -w / 2 + 16, h * 0.55);
-  g.lineWidth = 1.5;
-  g.stroke();
-  if (!sil) {
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.arc(-w / 2 + 9, -h * 0.18, 3.4, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    g.fillStyle = INK;
-    g.beginPath();
-    g.arc(-w / 2 + 9, -h * 0.18, 1.6, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.restore();
-}
-
-function crabShape(g, L, sil) {
-  g.save();
-  g.translate(64, 52);
-  g.strokeStyle = INK;
-  g.lineWidth = 2.2;
-  g.lineCap = 'round';
-  const fill = sil ? '#4a5560' : L.back;
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 4; i++) {
-      g.beginPath();
-      g.moveTo(s * 18, 4 + i * 4);
-      g.lineTo(s * (34 + i * 2), 6 + i * 6);
-      g.lineTo(s * (40 + i * 2), 18 + i * 5);
-      g.lineWidth = 4.5;
-      g.strokeStyle = INK;
-      g.stroke();
-      g.lineWidth = 2.2;
-      g.strokeStyle = fill;
-      g.stroke();
-    }
-    g.strokeStyle = INK;
-    g.beginPath();
-    g.moveTo(s * 20, -4);
-    g.quadraticCurveTo(s * 34, -16, s * 30, -26);
-    g.lineWidth = 5;
-    g.stroke();
-    g.beginPath();
-    g.ellipse(s * 30, -30, 9, 6, s * 0.5, 0, Math.PI * 2);
-    g.fillStyle = fill;
-    g.fill();
-    g.lineWidth = 2.2;
-    g.stroke();
-    if (!sil && L.back === '#b23a2a') {
-      g.fillStyle = INK;
-      g.beginPath();
-      g.arc(s * 35, -34, 2.6, 0, Math.PI * 2);
-      g.fill();
+    m.tension = clamp(m.tension, 0, 1);
+    if (m.tension >= 1) {
+      m.result = 'snap';
+      return ev;
     }
   }
-  g.beginPath();
-  g.ellipse(0, 4, 27, 17, 0, 0, Math.PI * 2);
-  g.fillStyle = fill;
-  g.fill();
-  g.stroke();
-  if (!sil) {
-    g.fillStyle = L.belly;
-    g.globalAlpha = 0.5;
-    g.beginPath();
-    g.ellipse(0, 10, 18, 7, 0, 0, Math.PI * 2);
-    g.fill();
-    g.globalAlpha = 1;
-    for (const s of [-1, 1]) {
-      g.fillStyle = INK;
-      g.beginPath();
-      g.arc(s * 6, -14, 2.4, 0, Math.PI * 2);
-      g.fill();
-    }
+  m.warn = m.run <= 0 && m.runIn < WARN;
+  m.next -= dt;
+  if (m.run > 0) m.target = 0.98;
+  else if (m.next <= 0) {
+    const dart = rand() < F.turn * (0.5 + m.d);
+    m.target = dart ? (m.fish > 0.5 ? 0.04 + rand() * 0.3 : 0.66 + rand() * 0.3) : clamp(m.fish + (rand() - 0.5) * 0.45, 0.04, 0.96);
+    m.next = (m.kind === 'crab' ? 0.35 : 0.6) + rand() * (1.7 - m.d);
+    if (dart && m.tier >= 1) ev.push('turn');
   }
-  g.restore();
-}
-
-function outlined(g, path, fill) {
-  g.fillStyle = fill;
-  g.fill(path);
-  g.lineWidth = 2.2;
-  g.strokeStyle = INK;
-  g.stroke(path);
-}
-
-function rect(x, y, w, h, r = 4) {
-  const p = new Path2D();
-  p.roundRect(x, y, w, h, r);
-  return p;
-}
-
-const JUNK = {
-  ubccard(g) {
-    outlined(g, rect(30, 22, 68, 46, 5), '#f7f7f4');
-    g.fillStyle = '#002145';
-    g.fillRect(31, 23, 66, 13);
-    g.fillStyle = '#fff';
-    g.font = '700 10px system-ui, sans-serif';
-    g.fillText('UBCcard', 36, 33);
-    outlined(g, rect(36, 41, 18, 22, 2), '#c9d3dc');
-    g.fillStyle = '#9aa4b0';
-    for (let i = 0; i < 3; i++) g.fillRect(60, 44 + i * 7, 30 - i * 6, 3);
-  },
-  textbook(g) {
-    outlined(g, rect(30, 30, 66, 44, 3), '#f1ead8');
-    outlined(g, rect(26, 22, 66, 44, 3), '#2e6fa8');
-    g.fillStyle = '#f2a900';
-    g.fillRect(34, 32, 50, 8);
-    g.fillStyle = '#fff';
-    g.font = '800 13px system-ui, sans-serif';
-    g.fillText('MATH 100', 34, 58);
-    g.fillStyle = 'rgba(90, 150, 200, 0.45)';
-    g.beginPath();
-    g.ellipse(70, 52, 14, 8, 0.4, 0, Math.PI * 2);
-    g.fill();
-  },
-  cookie(g) {
-    const p = new Path2D();
-    p.arc(64, 48, 28, 0, Math.PI * 2);
-    outlined(g, p, '#d8a35c');
-    g.fillStyle = '#4a2a17';
-    for (const [x, y] of [[52, 38], [72, 36], [62, 52], [78, 56], [48, 60], [66, 66], [80, 44]]) {
-      g.beginPath();
-      g.arc(x, y, 3.6, 0, Math.PI * 2);
-      g.fill();
-    }
-  },
-  compass(g) {
-    outlined(g, rect(30, 24, 68, 44, 5), '#1a6fb5');
-    g.fillStyle = '#fff';
-    g.font = '700 12px system-ui, sans-serif';
-    g.fillText('Compass', 38, 42);
-    g.beginPath();
-    g.arc(84, 56, 7, 0, Math.PI * 2);
-    g.fillStyle = '#f2a900';
-    g.fill();
-  },
-  lock(g) {
-    const sh = new Path2D();
-    sh.moveTo(48, 50);
-    sh.lineTo(48, 32);
-    sh.arc(64, 32, 16, Math.PI, 0);
-    sh.lineTo(80, 50);
-    g.lineWidth = 9;
-    g.strokeStyle = INK;
-    g.stroke(sh);
-    g.lineWidth = 5;
-    g.strokeStyle = '#9aa3ad';
-    g.stroke(sh);
-    outlined(g, rect(40, 46, 48, 34, 6), '#2f3a4a');
-    g.fillStyle = '#f2a900';
-    g.beginPath();
-    g.arc(64, 62, 4, 0, Math.PI * 2);
-    g.fill();
-  },
-  boot(g) {
-    const p = new Path2D();
-    p.moveTo(46, 18);
-    p.lineTo(70, 18);
-    p.lineTo(72, 54);
-    p.lineTo(98, 62);
-    p.quadraticCurveTo(104, 76, 92, 78);
-    p.lineTo(40, 78);
-    p.lineTo(42, 50);
-    p.closePath();
-    outlined(g, p, '#6b4a2f');
-    g.fillStyle = '#3b2a1a';
-    g.fillRect(40, 72, 54, 6);
-    g.strokeStyle = '#e8e1d4';
-    g.lineWidth = 1.5;
-    for (let i = 0; i < 4; i++) {
-      g.beginPath();
-      g.moveTo(50, 26 + i * 7);
-      g.lineTo(66, 30 + i * 7);
-      g.stroke();
-    }
-  },
-  cone(g) {
-    const p = new Path2D();
-    p.moveTo(64, 12);
-    p.lineTo(86, 72);
-    p.lineTo(42, 72);
-    p.closePath();
-    outlined(g, p, '#f26a1b');
-    g.save();
-    g.clip(p);
-    g.fillStyle = '#f7f7f4';
-    g.fillRect(30, 32, 70, 8);
-    g.fillRect(30, 52, 70, 8);
-    g.restore();
-    g.stroke(p);
-    outlined(g, rect(32, 72, 64, 8, 2), '#f26a1b');
-  },
-};
-
-function thunderbird(g, sil) {
-  const gold = sil ? '#4a5560' : '#f2b822';
-  const p = new Path2D();
-  p.moveTo(64, 20);
-  p.lineTo(72, 30);
-  p.lineTo(104, 22);
-  p.lineTo(96, 34);
-  p.lineTo(110, 36);
-  p.lineTo(90, 46);
-  p.lineTo(74, 46);
-  p.lineTo(78, 70);
-  p.lineTo(64, 82);
-  p.lineTo(50, 70);
-  p.lineTo(54, 46);
-  p.lineTo(38, 46);
-  p.lineTo(18, 36);
-  p.lineTo(32, 34);
-  p.lineTo(24, 22);
-  p.lineTo(56, 30);
-  p.closePath();
-  outlined(g, p, gold);
-  if (sil) return;
-  g.fillStyle = '#002145';
-  g.beginPath();
-  g.arc(64, 34, 5, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#fff6c8';
-  g.beginPath();
-  g.moveTo(64, 50);
-  g.lineTo(70, 60);
-  g.lineTo(64, 70);
-  g.lineTo(58, 60);
-  g.closePath();
-  g.fill();
-  g.strokeStyle = 'rgba(255, 246, 200, 0.9)';
-  g.lineWidth = 1.5;
-  for (const [x, y] of [[20, 16], [108, 70], [30, 74]]) {
-    g.beginPath();
-    g.moveTo(x - 5, y);
-    g.lineTo(x + 5, y);
-    g.moveTo(x, y - 5);
-    g.lineTo(x, y + 5);
-    g.stroke();
+  const tired = F.stamina ? 0.7 + 0.4 * m.stamina : 1;
+  const base = m.kind === 'junk' ? 0.1 : m.kind === 'crab' && m.next < 0.25 && m.run <= 0 ? 0 : (F.speed + m.d * 0.25) * tired;
+  const speed = m.run > 0 ? base * (breaching ? 3 : 2.2) : base;
+  const want = clamp((m.target - m.fish) * (3 + m.d * 4), -speed, speed);
+  m.fv += (want - m.fv) * (1 - Math.exp(-(4 + m.d * 6 + (m.run > 0 ? 8 : 0)) * dt));
+  m.fish = clamp(m.fish + m.fv * dt, 0.02, 0.98);
+  m.inside = m.fish >= m.zone && m.fish <= m.zone + m.zoneH;
+  if (F.stamina) m.stamina = clamp(m.stamina + (m.inside ? -0.2 : 0.04) * dt, 0, 1);
+  const final = m.phase === 3;
+  const gain = F.gain * (1 - m.d * 0.3) * (F.stamina ? 1 - F.stamina * 0.45 * m.stamina : 1) * (final ? 1.2 : 1);
+  const loss = (F.loss + m.d * 0.06) * (final ? 1.15 : 1);
+  if (m.run <= 0) m.prog = clamp(m.prog + (m.inside ? gain : -loss) * dt, 0, 1);
+  if (m.prog <= 0) {
+    m.result = 'lost';
+    return ev;
   }
-}
-
-export function drawIcon(canvas, item, sil = false) {
-  const g = canvas.getContext('2d');
-  canvas.width = 128;
-  canvas.height = 96;
-  g.clearRect(0, 0, 128, 96);
-  g.lineJoin = 'round';
-  if (item.kind === 'fish') fishShape(g, item.look, sil);
-  else if (item.kind === 'crab') crabShape(g, item.look, sil);
-  else if (item.kind === 'rare') thunderbird(g, sil);
-  else if (sil) {
-    g.fillStyle = '#4a5560';
-    g.font = '800 48px system-ui, sans-serif';
-    g.textAlign = 'center';
-    g.fillText('?', 64, 66);
-  } else JUNK[item.id]?.(g);
+  if (m.prog >= 1) {
+    if (!F.phases || m.phase >= F.phases) {
+      m.result = 'won';
+      return ev;
+    }
+    m.phase++;
+    m.prog = 0.55;
+    m.stamina = m.phase === 3 ? 0.5 : 0.85;
+    m.run = 0;
+    m.runIn = m.phase === 2 ? 1.2 : 2.5;
+    m.tension *= 0.5;
+    if (m.phase === 3) m.zoneH *= 0.82;
+    ev.push('phase');
+  }
+  return ev;
 }

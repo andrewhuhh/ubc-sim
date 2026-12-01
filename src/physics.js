@@ -1,4 +1,5 @@
 import { heightAt, baseOf, PLINTH } from './terrain.js';
+import { colliders, RAY } from './colliders.js';
 
 export const STEP = 0.6;
 
@@ -19,6 +20,7 @@ export class Physics {
     this.list = [];
     this.stamp = 0;
     this.extra = [];
+    this.colliders = colliders;
     for (const d of data.buildings) {
       let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
       for (let i = 0; i < d.p.length; i += 2) {
@@ -26,7 +28,8 @@ export class Physics {
         minz = Math.min(minz, d.p[i + 1]); maxz = Math.max(maxz, d.p[i + 1]);
       }
       const y = baseOf(d);
-      const b = { rings: [d.p, ...(d.h || [])], H: y + d.H, m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0 };
+      const b = { rings: [d.p, ...(d.h || [])], H: y + d.H, top: y + (d.roof ? d.roof.top : d.H), m: d.m ? y + d.m : y - PLINTH, name: d.n || null, minx, minz, maxx, maxz, s: 0, roof: null };
+      if (d.roof) b.roof = d.roof.parts.map((r) => colliders.roof(r.x, r.z, r.ux, r.uz, r.hx, r.hz, y + r.y0 - 0.05, r.p.map((v, i) => (i % 3 === 2 ? v + y : v))));
       this.list.push(b);
       for (let ix = Math.floor(minx / this.cell); ix <= Math.floor(maxx / this.cell); ix++) {
         for (let iz = Math.floor(minz / this.cell); iz <= Math.floor(maxz / this.cell); iz++) {
@@ -84,10 +87,20 @@ export class Physics {
   groundAt(x, z, y, base) {
     let h = base;
     this.query(x, z, x, z, (b) => {
-      if (!b.open && b.H <= y + STEP && b.H > h && this.contains(b, x, z)) h = b.H;
+      if (!b.open && b.top <= y + STEP && b.top > h && this.contains(b, x, z)) h = b.top;
     });
     for (const e of this.extra) h = e.groundAt(x, z, y, h);
+    return colliders.top(x, z, y, h);
+  }
+
+  surfaceAt(b, x, z) {
+    let h = b.top;
+    if (b.roof) for (const s of b.roof) if (colliders.inside(s, x, z)) h = Math.max(h, colliders.topAt(s, x, z));
     return h;
+  }
+
+  roofNormal(x, z, y, out) {
+    return colliders.normalAt(x, z, y, out);
   }
 
   waterAt(x, z) {
@@ -121,7 +134,7 @@ export class Physics {
     for (let it = 0; it < 3; it++) {
       let moved = false;
       this.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => {
-        if (b.open || pos.y >= b.H - STEP || pos.y + height <= b.m) return;
+        if (b.open || pos.y >= b.top - STEP || pos.y + height <= b.m) return;
         const [cx, cz, d2] = this.closest(b, pos.x, pos.z);
         const inside = this.contains(b, pos.x, pos.z);
         if (!inside && d2 >= r * r) return;
@@ -138,27 +151,30 @@ export class Physics {
         const h = e.resolve(pos, r, height);
         if (h) { hit = h; moved = true; }
       }
+      const c = colliders.resolve(pos, r, height);
+      if (c) { hit ||= c; moved = true; }
       if (!moved) break;
     }
     return hit;
   }
 
-  segmentBlocked(a, b) {
-    const steps = 14;
+  segmentBlocked(a, b, mask = RAY) {
+    const steps = 14, near = mask ? colliders.ray(a, b, mask) : 1;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
+      if (t > near) return near;
       const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
       let blocked = y < heightAt(x, z) + 0.2;
       const cell = blocked ? null : this.grid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
       if (cell) {
         for (const bd of cell) {
-          if (bd.open || y >= bd.H + 0.3 || y <= bd.m - 0.3 || bd.maxx < x || bd.minx > x || bd.maxz < z || bd.minz > z) continue;
+          if (bd.open || y >= bd.top + 0.3 || y <= bd.m - 0.3 || bd.maxx < x || bd.minx > x || bd.maxz < z || bd.minz > z) continue;
           if (this.contains(bd, x, z)) { blocked = true; break; }
         }
       }
       for (let k = 0; !blocked && k < this.extra.length; k++) blocked = this.extra[k].blocked(x, y, z);
-      if (blocked) return (i - 1) / steps;
+      if (blocked) return Math.min(near, (i - 1) / steps);
     }
-    return 1;
+    return near;
   }
 }

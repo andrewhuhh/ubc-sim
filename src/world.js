@@ -4,10 +4,16 @@ import { addLandmarks, LANDMARK_POIS } from './landmarks.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
+import { addFurniture, addTreeColliders } from './furniture.js';
+import { addVehicles } from './vehicles.js';
+import { colliders, ARCH, POST } from './colliders.js';
 import { addCrowd } from './crowd.js';
 import { addBuildings } from './buildings.js';
+import { planSupports } from './supports.js';
+import { addStorefronts } from './storefronts.js';
 import { updateWind } from './wind.js';
 import { rng } from './buildkit.js';
+import { pointInRing } from './physics.js';
 
 export { rng };
 import { polyPath } from './map.js';
@@ -42,6 +48,7 @@ export const ROAD_STYLE = {
 
 const LAND_COLOR = '#9cae80';
 const CLIFF_COLOR = '#b8a47d';
+const TRAIL_COLOR = '#a99a80';
 const COVER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt'];
 const STILL = ['water', 'pool'];
 const COVER_SCALE = 0.75;
@@ -180,6 +187,8 @@ function poiMeshes(group, pois) {
       add(new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.9, rad * 0.9, 0.06, 32), water), p.x, gy + 0.58, p.z);
       add(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 1.1, 12), stone), p.x, gy + 0.9, p.z);
       add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 1.2 + rad * 0.25, 10, 1, true), spray), p.x, gy + 2 + rad * 0.125, p.z);
+      colliders.cyl(p.x, p.z, rad, gy - 0.3, gy + 0.6, ARCH);
+      colliders.cyl(p.x, p.z, 0.45, gy + 0.6, gy + 1.45, POST);
     } else if (p.t === 'totem_pole') {
       const g = new THREE.Group();
       for (let i = 0; i < 6; i++) {
@@ -194,6 +203,7 @@ function poiMeshes(group, pois) {
       g.add(wings);
       g.rotation.y = r() * Math.PI;
       add(g, p.x, gy, p.z);
+      colliders.obb(p.x, p.z, Math.cos(g.rotation.y), -Math.sin(g.rotation.y), 0.43, 0.43, gy - 0.2, gy + 8.3, POST);
     } else if (p.t === 'attraction' && /upside/i.test(named)) {
       const g = new THREE.Group();
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 7, 8), wood);
@@ -208,8 +218,11 @@ function poiMeshes(group, pois) {
       }
       g.traverse((o) => { o.castShadow = true; });
       add(g, p.x, gy, p.z);
+      colliders.cyl(p.x, p.z, 0.45, gy - 0.2, gy + 7, POST);
     } else if (['sculpture', 'statue', 'installation', 'artwork'].includes(p.t)) {
       add(new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8 + PLINTH, 1.3), stone), p.x, gy + 0.4 - PLINTH / 2, p.z);
+      colliders.box(p.x, p.z, 0.65, 0.65, gy - PLINTH, gy + 0.8, ARCH);
+      colliders.cyl(p.x, p.z, p.t === 'statue' ? 0.36 : 0.7, gy + 0.8, gy + 2.6, POST);
       const shape = p.t === 'statue'
         ? new THREE.CapsuleGeometry(0.35, 1.1, 4, 10)
         : new THREE.TorusKnotGeometry(0.55, 0.16, 64, 8, 2 + Math.floor(r() * 3), 3);
@@ -291,7 +304,16 @@ export function buildWorld(data, renderer) {
   const DW = terrain.drape(W);
   for (const a of data.areas) if (!COVER.includes(a.t)) fillPolygon(STILL.includes(a.t) ? DW : D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
   const roadColors = Object.fromEntries(Object.entries(ROAD_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
-  for (const road of data.roads) ribbon(D, road.p, road.w, ROAD_STYLE[road.t].y, roadColors[road.t]);
+  const woods = data.areas.filter((a) => a.t === 'wood' || a.t === 'scrub').map((a) => {
+    const xs = a.p.filter((_, i) => i % 2 === 0), zs = a.p.filter((_, i) => i % 2 === 1);
+    return [a.p, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+  });
+  const trail = new THREE.Color(TRAIL_COLOR);
+  for (const road of data.roads) {
+    const m = (road.p.length >> 2) << 1, x = road.p[m], z = road.p[m + 1];
+    const wild = road.t === 'path' && (road.w <= 2 || woods.some(([r, x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInRing(r, x, z)));
+    ribbon(D, road.p, road.w, ROAD_STYLE[road.t].y, wild ? trail : roadColors[road.t]);
+  }
   const ground = new THREE.Mesh(G.geometry(), shoreGround(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }), 'paint-ground-shore'));
   ground.receiveShadow = true;
   group.add(ground);
@@ -300,7 +322,9 @@ export function buildWorld(data, renderer) {
   group.add(ponds);
 
   const special = addLandmarks.prepare(data);
+  const supports = planSupports(data);
   const buildings = addBuildings({ data, group, renderer, special });
+  const storefronts = addStorefronts({ data, group });
   const labels = [];
   for (const b of data.buildings) {
     if (!b.n) continue;
@@ -318,8 +342,11 @@ export function buildWorld(data, renderer) {
 
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
+  addTreeColliders(data.trees);
   const grass = addGrass(data, group);
   const lamps = addLamps(data, group, paintMaterial);
+  const furniture = addFurniture(data, group, paintMaterial);
+  const vehicles = addVehicles(data, group, paintMaterial);
   const crowd = addCrowd(data, group, paintMaterial, GROUND - 0.08);
   poiMeshes(group, data.pois.filter((p) => !LANDMARK_POIS.has(p.t) && !LANDMARK_POIS.has(p.n)));
 
@@ -337,8 +364,13 @@ export function buildWorld(data, renderer) {
 
   return {
     group,
+    drape: terrain.drape,
     crowd,
+    furniture,
+    vehicles,
     fountain: landmarks.fountain,
+    supports,
+    storefronts,
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
@@ -348,6 +380,8 @@ export function buildWorld(data, renderer) {
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
       forest.update(focus);
+      furniture.update(focus);
+      vehicles.update(focus);
       buildings.update(focus);
       updateWater(dt, time, weather);
     },
@@ -355,6 +389,7 @@ export function buildWorld(data, renderer) {
       buildings.setGlow(v);
       landmarks.setGlow(v);
       lamps.setGlow(v);
+      storefronts.setGlow(v);
     },
   };
 }

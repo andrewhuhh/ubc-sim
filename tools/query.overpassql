@@ -12,10 +12,17 @@
   relation["natural"~"^(wood|water|beach|wetland|scrub|sand|grassland)$"]({{bbox}});
   way["amenity"="parking"]({{bbox}});
   nwr["amenity"="fountain"]({{bbox}});
+  nwr["shop"]({{bbox}});
+  nwr["amenity"~"^(cafe|restaurant|fast_food|food_court|ice_cream|bar|pub|bank|pharmacy|post_office|bureau_de_change|dentist|doctors|clinic)$"]({{bbox}});
   nwr["tourism"~"^(artwork|attraction|museum|viewpoint)$"]({{bbox}});
   node["man_made"="flagpole"]({{bbox}});
   node["historic"~"^(monument|memorial)$"]["name"]({{bbox}});
   node["natural"="tree"]({{bbox}});
+  node["amenity"~"^(bench|picnic_table|waste_basket|recycling|waste_disposal|bicycle_parking|drinking_water|post_box|telephone|vending_machine|bicycle_repair_station)$"]({{bbox}});
+  node["leisure"="picnic_table"]({{bbox}});
+  node["emergency"="phone"]({{bbox}});
+  node["barrier"="bollard"]({{bbox}});
+  node["tourism"="information"]["information"~"^(board|map)$"]({{bbox}});
   way["water"]({{bbox}});
 );
 out geom;

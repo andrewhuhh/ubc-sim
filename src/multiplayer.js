@@ -26,7 +26,9 @@ export class Multiplayer {
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
     $('btn-invite').addEventListener('click', async () => {
-      const url = location.origin + location.pathname + (this.code ? '?room=' + encodeURIComponent(this.code) : '');
+      const q = new URLSearchParams(this.code ? { room: this.code } : {});
+      q.set('near', this.net.selfId);
+      const url = location.origin + location.pathname + '?' + q;
       try {
         await navigator.clipboard.writeText(url);
         $('btn-invite').textContent = 'Link copied';
@@ -69,10 +71,10 @@ export class Multiplayer {
 
   update(dt, camera, P, bikeSpeed, state) {
     const hs = Math.hypot(P.vel.x, P.vel.z);
-    const mode = P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
-    this.net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, heading: P.heading, mode, speed: P.riding ? bikeSpeed : hs });
+    const mode = P.driving ? 'drive' : P.seat ? 'sit' : P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
+    this.net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, heading: P.heading, mode, speed: P.driving ? Math.abs(P.driving.speed) : P.riding ? bikeSpeed : hs, drive: P.driving ? P.driving.net : null, pose: P.slide > 0.5 ? 2 : P.crouch > 0.5 ? 1 : 0 });
     if (state !== 'play') this.chat.close();
-    this.players.update(dt, camera, P.pos, state !== 'intro' && state !== 'map', P);
+    this.players.update(dt, camera, P.pos, state !== 'intro', P);
     if (this.net.peers.size + 1 !== this.count) this.render();
   }
 }

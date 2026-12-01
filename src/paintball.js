@@ -6,12 +6,13 @@ import { Viewmodel, HeldMarker } from './viewmodel.js';
 import { AmmoPacks } from './ammo.js';
 import { WEAPONS, DEFAULT_WEAPON, weaponById } from './weapons.js';
 import { GunSfx } from './gunsfx.js';
+import { bindings as K } from './bindings.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
 const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
 export let ADS_ZOOM = zoomFor(DEFAULT_WEAPON.adsFov);
 const DAMAGE = { player: 34, npc: 20 };
-const SCORE = { npc: 10, player: 25, out: 100 };
+const SCORE = { npc: 10, player: 25, out: 100, ko: 50 };
 const UP = new THREE.Vector3(0, 1, 0);
 const pick = () => SPLAT_COLORS[Math.floor(Math.random() * SPLAT_COLORS.length)];
 const vec = (p) => (Array.isArray(p) ? new THREE.Vector3(p[0], p[1], p[2]) : new THREE.Vector3(p.x, p.y, p.z));
@@ -39,6 +40,7 @@ export class Paintball {
     this.remoteArms = new Map();
     this.candidates = [];
     this.hostiles = [];
+    this.hitHooks = [];
     this.slot = 0;
     this.weapon = DEFAULT_WEAPON;
     this.stock = {};
@@ -74,6 +76,37 @@ export class Paintball {
   get reserve() { return this.stock[this.weapon.id].reserve; }
   set reserve(v) { this.stock[this.weapon.id].reserve = v; }
 
+  onHit(fn) {
+    this.hitHooks.push(fn);
+    return () => {
+      const i = this.hitHooks.indexOf(fn);
+      if (i >= 0) this.hitHooks.splice(i, 1);
+    };
+  }
+
+  get list() {
+    return this.loan?.weapons || WEAPONS;
+  }
+
+  lend(loan) {
+    if (this.loan) this.loan.leave();
+    this.loan = loan;
+    for (const w of loan.weapons) this.stock[w.id] = { mag: w.mag, reserve: w.mag * w.pods };
+    this.slot = -1;
+    this.select(0, true);
+    this.el.root.classList.add('loan');
+    if (!this.active) this.toggle(true);
+  }
+
+  endLoan() {
+    if (!this.loan) return;
+    this.loan = null;
+    this.el.root.classList.remove('loan');
+    this.slot = -1;
+    this.select(0, true);
+    this.toggle(false);
+  }
+
   restock() {
     for (const w of WEAPONS) this.stock[w.id] = { mag: w.mag, reserve: w.mag * w.pods };
   }
@@ -90,12 +123,12 @@ export class Paintball {
       '<div id="pb-charge"></div>',
       '<div id="pb-hit"><i></i><i></i><i></i><i></i></div>',
       '<div id="pb-panel">',
-      '<div class="pb-weapons" id="pb-weapons">' + WEAPONS.map((w, i) => '<span><kbd>' + (i + 1) + '</kbd>' + w.name + '</span>').join('') + '</div>',
+      '<div class="pb-weapons" id="pb-weapons">' + WEAPONS.map((w, i) => '<span><kbd data-act="weapon' + (i + 1) + '">' + (i + 1) + '</kbd>' + w.name + '</span>').join('') + '</div>',
       '<div class="pb-ammo"><b id="pb-mag"></b><span id="pb-reserve"></span></div>',
       '<div class="pb-bar"><div id="pb-reload"></div></div>',
       '<div class="pb-stats"><span>Hits <b id="pb-hits">0</b></span><span>Score <b id="pb-score">0</b></span></div>',
       '<div class="pb-health"><div id="pb-health"></div></div>',
-      '<div class="pb-keys"><kbd>R</kbd> reload <kbd>Z</kbd> aim <kbd>P</kbd> leave</div>',
+      '<div class="pb-keys"><kbd data-act="reload">R</kbd> reload <kbd data-act="aim">Z</kbd> aim <kbd data-act="paintball">P</kbd> leave</div>',
       '</div>',
     ].join('');
     hud.append(screen, root);
@@ -143,17 +176,17 @@ export class Paintball {
     const canvas = this.ctx.canvas;
     addEventListener('keydown', (e) => {
       if (isTyping(e) || this.ctx.state() !== 'play') return;
-      if (e.code === 'KeyZ') {
+      if (K.is(e, 'aim')) {
         if (!e.repeat && this.active) this.pressAds('key');
         return;
       }
       if (e.repeat) return;
-      const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
-      if (digit && Number(digit[1]) <= WEAPONS.length) this.equip(Number(digit[1]) - 1);
-      else if (e.code === 'KeyP') this.toggle();
-      else if (e.code === 'KeyR' && this.active) this.reload();
+      const slot = this.list.findIndex((_, i) => K.is(e, 'weapon' + (i + 1)));
+      if (slot >= 0) this.equip(slot);
+      else if (K.is(e, 'paintball')) this.toggle();
+      else if (K.is(e, 'reload') && this.active) this.reload();
     });
-    addEventListener('keyup', (e) => { if (e.code === 'KeyZ') this.releaseAds('key'); });
+    addEventListener('keyup', (e) => { if (K.is(e, 'aim')) this.releaseAds('key'); });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || this.ctx.state() !== 'play') return;
       if (e.button === 0) this.pressFire();
@@ -195,11 +228,11 @@ export class Paintball {
   }
 
   select(i, quiet = false) {
-    const n = WEAPONS.length;
+    const n = this.list.length;
     const slot = ((i % n) + n) % n;
     if (slot === this.slot) return;
     this.slot = slot;
-    this.weapon = WEAPONS[slot];
+    this.weapon = this.list[slot];
     this.reloading = 0;
     this.queued = null;
     this.cancelCharge();
@@ -211,6 +244,8 @@ export class Paintball {
 
   toggle(on = !this.active) {
     if (on === this.active) return;
+    if (on && this.ctx.player.driving) return this.ctx.toast('Not while driving', 1400);
+    if (!on && this.loan) return this.loan.leave();
     this.active = on;
     this.el.root.hidden = !on;
     this.firing = this.ads = false;
@@ -221,8 +256,9 @@ export class Paintball {
       this.viewmodel.setLook(this.ctx.look());
       this.lastYaw = this.ctx.cam.yaw;
       this.lastPitch = this.ctx.cam.pitch;
-      const aim = this.toggleAim ? 'right-click or Z toggles aim' : 'hold right-click or Z to aim';
-      this.ctx.toast('Paintball: ' + this.weapon.name + '. Click to fire, ' + aim + ', 1-' + WEAPONS.length + ' or wheel to switch, R to reload, P to leave.', 4600);
+      if (this.loan) return;
+      const aim = this.toggleAim ? 'right-click or ' + K.text('aim') + ' toggles aim' : 'hold right-click or ' + K.text('aim') + ' to aim';
+      this.ctx.toast('Paintball: ' + this.weapon.name + '. Click to fire, ' + aim + ', ' + K.text('weapon1') + '-' + K.text('weapon' + WEAPONS.length) + ' or wheel to switch, ' + K.text('reload') + ' to reload, ' + K.text('paintball') + ' to leave.', 4600);
     } else {
       this.viewmodel.root.visible = false;
       this.ctx.cam.pitch = Math.max(-0.45, this.ctx.cam.pitch);
@@ -250,7 +286,7 @@ export class Paintball {
     this.queued = null;
     this.sfx.dry();
     if (this.reserve > 0) this.reload();
-    else this.ctx.toast('Out of paint. Find a glowing ammo pack to refill.', 1800);
+    else this.ctx.toast(this.loan ? this.loan.empty || 'Out of ammo' : 'Out of paint. Find a glowing ammo pack to refill.', 1800);
   }
 
   cancelCharge() {
@@ -298,8 +334,15 @@ export class Paintball {
       const h = traceTarget(eye, far, t);
       if (h && (!hit || h.t < hit.t)) hit = h;
     }
-    const aim = hit ? hit.point : eye.clone().addScaledVector(dir, Math.min(80, w.range));
     const muzzle = cam.fpView ? this.viewmodel.muzzleWorld(new THREE.Vector3()) : this.held.muzzleWorld(new THREE.Vector3());
+    if (this.loan) {
+      this.loan.fire({ eye, dir, far, hit, muzzle, charge: ch, weapon: w });
+      this.bloom = Math.min(3, this.bloom + 1);
+      this.viewmodel.fire(w.kick);
+      this.sfx.shot(w.id, { charge: ch });
+      return;
+    }
+    const aim = hit ? hit.point : eye.clone().addScaledVector(dir, Math.min(80, w.range));
     const base = aim.clone().sub(muzzle);
     const dist = base.length();
     base.divideScalar(dist || 1);
@@ -475,10 +518,17 @@ export class Paintball {
       this.credit(ball, t, SCORE.player);
       return;
     }
-    const reaction = t.hit?.({ point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter });
+    const info = { target: t, point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter, damage: ball.damage ?? DAMAGE.player, local: !!ball.local, npc: !!ball.npc, shot: ball.shot };
+    let reaction = t.hit?.(info);
+    for (const fn of this.hitHooks) reaction = fn(info) ?? reaction;
     if (!ball.local) return;
     this.credit(ball, t, SCORE.npc);
     if (reaction === 'fight') this.provoke(t);
+    if (reaction === 'ko') {
+      this.score += SCORE.ko;
+      this.confirm(true);
+      this.ctx.toast('Knocked out ' + (t.name || 'them') + '!', 1800);
+    }
   }
 
   credit(ball, t, points) {
@@ -613,9 +663,9 @@ export class Paintball {
       this.lastYaw = cam.yaw;
       this.lastPitch = cam.pitch;
       const speed = Math.hypot(P.vel.x, P.vel.z);
-      const sprint = speed > 6.5 && P.grounded && !ads;
+      const sprint = speed > 6.5 && P.grounded && !ads && !this.firing && !this.charging;
       this.cooldown -= dt;
-      const ready = playing && !sprint && this.cooldown <= 0 && this.reloading <= 0;
+      const ready = playing && this.cooldown <= 0 && this.reloading <= 0;
       if (w.mode === 'auto' && this.firing && ready) this.fire();
       if (w.mode === 'semi' && this.queued != null) {
         if (this.time - this.queued > 0.25 || !playing) this.queued = null;
@@ -625,10 +675,10 @@ export class Paintball {
         }
       }
       if (w.mode === 'charge') {
-        if (this.charging && (!playing || sprint || this.reloading > 0)) this.cancelCharge();
+        if (this.charging && (!playing || this.reloading > 0)) this.cancelCharge();
         else if (this.charging) {
           this.charge = Math.min(1, this.charge + dt / w.charge);
-          this.sfx.charge(this.charge);
+          if (!w.quiet) this.sfx.charge(this.charge);
         } else if (this.firing && ready) {
           if (this.mag <= 0) this.empty();
           else this.charging = true;

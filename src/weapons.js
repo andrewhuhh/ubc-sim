@@ -37,6 +37,25 @@ export const WEAPONS = [
   },
 ];
 
+export const CLUB_WEAPONS = {
+  bow: {
+    id: 'bow', name: 'Recurve bow', mode: 'charge', rate: 0.75, mag: 6, pods: 0, reload: 0.5, charge: 1.1, quiet: true,
+    speed: 26, speedMax: 58, range: 120, adsFov: 30, kick: 0.25,
+    spread: { hip: 0.012, ads: 0.0012, move: 0.004, air: 0.02, bloom: 0 },
+    cycle: { dist: 0.09 },
+    muzzle: [0, -0.04, -0.9], sight: 0.04, grip: [0.0, -0.06, -0.24], fore: [-0.01, -0.12, -0.46], trigger: [0, -0.06, -0.24],
+    hip: [0.06, -0.06, -0.12], adsZ: -0.2,
+  },
+  club: {
+    id: 'club', name: 'Club pistol', mode: 'semi', rate: 0.12, mag: 10, pods: 3, reload: 1.5,
+    range: 140, adsFov: 48, kick: 0.8,
+    spread: { hip: 0.006, ads: 0.0015, move: 0.002, air: 0.01, bloom: 0.003 },
+    cycle: { delay: 0, dur: 0.06, dist: 0.03 },
+    muzzle: [0, -0.03, -0.215], sight: 0.006, grip: [0, -0.105, 0.012], fore: [-0.024, -0.13, 0.0], trigger: [0, -0.072, -0.042], cup: true,
+    hip: [0.08, -0.07, -0.31], adsZ: -0.34,
+  },
+};
+
 export const DEFAULT_WEAPON = WEAPONS[0];
 const BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 export const weaponById = (id) => BY_ID.get(id) || DEFAULT_WEAPON;
@@ -129,6 +148,36 @@ const MODELS = {
     k.box(0.042, 0.105, 0.052, 0, -0.125, 0.045, NAVY, { rx: -0.3 });
     k.box(0.046, 0.07, 0.036, 0, -0.13, 0.05, GRIP, { rx: -0.3 });
     trigger(k, 0.0, -0.094);
+  },
+  bow(k) {
+    const WOOD = '#7a4a26', LIMB = '#1f2a44', STRING = '#e8e2d0';
+    k.box(0.03, 0.2, 0.045, 0, -0.06, -0.46, WOOD);
+    k.box(0.034, 0.07, 0.05, 0, -0.07, -0.455, GRIP);
+    for (const s of [1, -1]) {
+      k.box(0.022, 0.22, 0.012, 0, -0.06 + s * 0.2, -0.43, LIMB, { rx: s * 0.35 });
+      k.box(0.02, 0.16, 0.01, 0, -0.06 + s * 0.38, -0.36, LIMB, { rx: s * 0.12 });
+      k.box(0.024, 0.05, 0.012, 0, -0.06 + s * 0.47, -0.37, GOLD, { rx: -s * 0.5 });
+      k.box(0.004, 0.5, 0.004, 0, -0.06 + s * 0.24, -0.3, STRING, { rx: -s * 0.12, layer: 1 });
+    }
+    k.tube(0.0045, 0.0045, 0.72, 0, -0.06, -0.62, '#d9cbb0', { layer: 1 });
+    k.tube(0.001, 0.007, 0.03, 0, -0.06, -0.995, METAL, { layer: 1 });
+    for (const r of [0, 2.1, 4.2]) k.box(0.002, 0.018, 0.05, 0, -0.06, -0.3, r ? TEAL : PINK, { rz: r, layer: 1 });
+    k.box(0.012, 0.01, 0.012, 0, -0.06, -0.27, NAVY, { layer: 1 });
+    k.box(0.004, 0.035, 0.004, -0.02, -0.02, -0.47, GOLD);
+  },
+  club(k) {
+    k.box(0.042, 0.036, 0.215, 0, -0.022, -0.078, BLACK, { layer: 1 });
+    for (let i = 0; i < 5; i++) k.box(0.044, 0.028, 0.004, 0, -0.022, 0.01 - i * 0.009, METAL, { layer: 1 });
+    for (const x of [-0.009, 0.009]) k.box(0.006, 0.01, 0.01, x, -0.001, 0.018, BLACK, { layer: 1 });
+    k.box(0.005, 0.012, 0.008, 0, 0.0, -0.176, '#e2e2e2', { layer: 1 });
+    k.box(0.006, 0.016, 0.07, 0, -0.022, -0.12, STEEL, { layer: 1 });
+    k.box(0.038, 0.026, 0.19, 0, -0.054, -0.075, '#2b2f36');
+    k.box(0.028, 0.012, 0.06, 0, -0.072, -0.14, BLACK);
+    k.tube(0.011, 0.011, 0.03, 0, -0.03, -0.198, METAL);
+    k.box(0.036, 0.118, 0.05, 0, -0.11, 0.014, '#2b2f36', { rx: -0.2 });
+    k.box(0.04, 0.08, 0.034, 0, -0.107, 0.012, BLACK, { rx: -0.2 });
+    k.box(0.04, 0.012, 0.054, 0, -0.172, 0.028, METAL, { rx: -0.2 });
+    trigger(k, -0.042, -0.066, 0.025);
   },
   longshot(k) {
     k.box(0.05, 0.07, 0.32, 0, -0.052, -0.05, BLUE);

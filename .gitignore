@@ -1,2 +1,5 @@
 tools/osm-export.json
 tools/__pycache__/
+tools/osm-furniture.json
+tools/osm-shops.json
+tools/osm-vehicles.json

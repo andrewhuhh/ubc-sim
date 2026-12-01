@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heightAt, baseOf } from './terrain.js';
 import { addFountain } from './fountain.js';
 import { WIND, WIND_GLSL, WIND_PERIOD } from './wind.js';
+import { colliders, ARCH, POST, RIM } from './colliders.js';
 
 export const LANDMARK_POIS = new Set(['flagpole', 'cairn', 'monument', 'Martha Piper Fountain', 'Reconciliation Pole']);
 
@@ -359,6 +360,10 @@ export function addLandmarks({ data, group, paint }) {
   const updaters = [];
   let fountain = null;
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const solid = (o, s, t, hs, ht, y0, y1, f = ARCH, ry = 0) => {
+    const [x, z] = at(o, s, t);
+    colliders.obb(x, z, Math.cos(o.a - ry), Math.sin(o.a - ry), hs, ht, y0, y1, f);
+  };
 
   if (plan.clock) {
     const o = plan.clock;
@@ -368,6 +373,8 @@ export function addLandmarks({ data, group, paint }) {
     D.add(box(5.1, 2.6, 5.1), F.clone().multiply(T(0, 30.8, 0)));
     D.add(box(5.5, 0.6, 5.5), F.clone().multiply(T(0, 32.4, 0)));
     D.add(box(5.0, 0.5, 5.0), F.clone().multiply(T(0, 0.25, 0)));
+    solid(o, 0, 0, 2.5, 2.5, o.y, o.y + 0.5);
+    solid(o, 0, 0, 2.75, 2.75, o.y + 29.5, o.y + 32.7);
     const faces = [];
     for (let k = 0; k < 4; k++) {
       const ry = (k * Math.PI) / 2;
@@ -418,7 +425,11 @@ export function addLandmarks({ data, group, paint }) {
     const Me = merge(mats.metal);
     for (const [H, inset] of [[10, 1.5], [14, 5.5], [18, 9.5]]) {
       Me.add(box(L - 5, 0.35, 1.8), F.clone().multiply(T(0, H + 0.18, W / 2 - inset + 0.5)));
-      for (let s = -L / 2 + 5; s <= L / 2 - 5; s += 4.5) Me.add(box(0.18, H - 4.6, 0.18), F.clone().multiply(T(s, 4.5 + (H - 4.6) / 2, W / 2 - inset + 0.12)));
+      solid(o, 0, W / 2 - inset + 0.5, (L - 5) / 2, 0.9, o.y + H, o.y + H + 0.35);
+      for (let s = -L / 2 + 5; s <= L / 2 - 5; s += 4.5) {
+        Me.add(box(0.18, H - 4.6, 0.18), F.clone().multiply(T(s, 4.5 + (H - 4.6) / 2, W / 2 - inset + 0.12)));
+        solid(o, s, W / 2 - inset + 0.12, 0.09, 0.09, o.y + 4.5, o.y + H - 0.1, POST);
+      }
     }
     for (const s of [-1, 1]) {
       Me.add(new THREE.CylinderGeometry(4, 4, 19.5, 20), F.clone().multiply(T(s * (L / 2 - 3.5), 9.75, -W / 2 + 6)));
@@ -455,6 +466,7 @@ export function addLandmarks({ data, group, paint }) {
     G.add(slab(arch(3.0, 0, 3.0, 4.3), 0.12), F.clone().multiply(T(0, 0, z + 0.42)));
     for (const [sx, tz] of [[-5.5, z], [5.5, z], [-5.5, front - 8], [5.5, front - 8]]) {
       St.add(new THREE.CylinderGeometry(0.6, 0.7, 4.2, 8), F.clone().multiply(T(sx, 26.6, tz)));
+      colliders.cyl(...at(o, sx, tz), 0.68, o.y + 24.5, o.y + 31.3, POST);
       St.add(new THREE.ConeGeometry(0.72, 2.6, 8), F.clone().multiply(T(sx, 30.0, tz)));
     }
   }
@@ -504,7 +516,10 @@ export function addLandmarks({ data, group, paint }) {
         const cnt = Math.floor(len / 6);
         for (let k = 1; k < cnt; k++) {
           const u = (k * len) / cnt;
-          for (const o of [-0.35, 0.35]) W.add(box(0.24, H, 0.5), T(ax + ux * (u + o) + nx * 0.7, y + H / 2, az + uz * (u + o) + nz * 0.7, yaw));
+          for (const o of [-0.35, 0.35]) {
+            W.add(box(0.24, H, 0.5), T(ax + ux * (u + o) + nx * 0.7, y + H / 2, az + uz * (u + o) + nz * 0.7, yaw));
+            colliders.obb(ax + ux * (u + o) + nx * 0.7, az + uz * (u + o) + nz * 0.7, ux, uz, 0.12, 0.25, y, y + H, POST);
+          }
         }
         W.add(box(len, 0.6, 0.6), T(ax + ux * len / 2 + nx * 0.7, y + H - 0.3, az + uz * len / 2 + nz * 0.7, yaw));
       } else if (nx > 0.6) {
@@ -536,6 +551,10 @@ export function addLandmarks({ data, group, paint }) {
     const zinc = paint(new THREE.MeshStandardMaterial({ color: '#ffffff', map: shingles, roughness: 0.45, metalness: 0.15 }));
     mesh(new THREE.CylinderGeometry(r, r, h, 64, 1, true), zinc, T(x, y + h / 2, z));
     mesh(new THREE.CylinderGeometry(r + 0.3, r + 0.3, 1.3, 64, 1, true), mats.glass, T(x, y + h + 0.65, z), { cast: false });
+    for (let i = 0; i < 32; i++) {
+      const a = ((i + 0.5) / 32) * Math.PI * 2;
+      colliders.obb(x + Math.cos(a) * (r + 0.3), z + Math.sin(a) * (r + 0.3), -Math.sin(a), Math.cos(a), (r + 0.3) * Math.sin(Math.PI / 32) + 0.05, 0.08, y + h, y + h + 1.3);
+    }
     mesh(new THREE.CircleGeometry(r + 0.3, 64), mats.darkMetal, T(x, y + h + 1.25, z, 0, -Math.PI / 2));
     const fins = merge(mats.darkMetal);
     for (let i = 0; i < 40; i++) {
@@ -558,6 +577,7 @@ export function addLandmarks({ data, group, paint }) {
       }
     }
     C.add(box(28.2, 1.0, (N - 1) * step + 1.1), F.clone().multiply(T(s0 - 13.6, 0.5, t0 + ((N - 1) * step) / 2)));
+    solid(o, s0 - 13.6, t0 + ((N - 1) * step) / 2, 14.1, ((N - 1) * step + 1.1) / 2, o.y, o.y + 1.0);
   }
 
   if (plan.rose) {
@@ -571,6 +591,7 @@ export function addLandmarks({ data, group, paint }) {
       const m = F.clone().multiply(T(s, 0, t, ry));
       curb.add(box(w, 0.34, d), m.clone().multiply(T(0, 0.17 + 0.09, 0)));
       hedge.add(box(w - 0.4, 0.55, d - 0.4), m.clone().multiply(T(0, 0.34 + 0.27 + 0.09, 0)));
+      solid(o, s, t, w / 2, d / 2, o.y, o.y + 0.98, ARCH, ry);
       const n = Math.round((w - 0.8) * (d - 0.8) * 2.6);
       for (let i = 0; i < n; i++) {
         const p = new THREE.Vector3((rnd() - 0.5) * (w - 0.9), 0.98 + rnd() * 0.12, (rnd() - 0.5) * (d - 0.9)).applyMatrix4(m);
@@ -584,6 +605,7 @@ export function addLandmarks({ data, group, paint }) {
     for (const [ds, dt] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) bed(ds * (L / 2 - 5.5), dt * (W / 2 - 5.5), Math.PI / 4 * ds * dt, 6, 6);
     curb.add(new THREE.CylinderGeometry(2.6, 2.7, 0.5, 24), F.clone().multiply(T(0, 0.34, 0)));
     hedge.add(new THREE.CylinderGeometry(2.2, 2.2, 0.5, 18), F.clone().multiply(T(0, 0.8, 0)));
+    colliders.cyl(o.x, o.z, 2.7, o.y, o.y + 1.05, ARCH);
     const arch = merge(mats.white);
     for (let k = 0; k < 3; k++) arch.add(new THREE.TorusGeometry(3.4, 0.07, 5, 28, Math.PI), F.clone().multiply(T(0, 0.1, 0, (k * Math.PI) / 3, 0, 0, 1, 1.05, 1)));
     arch.add(new THREE.TorusGeometry(2.6, 0.06, 5, 40), F.clone().multiply(T(0, 2.4, 0, 0, Math.PI / 2)));
@@ -614,12 +636,15 @@ export function addLandmarks({ data, group, paint }) {
       mesh(new THREE.CylinderGeometry(0.06, 0.13, H, 8), mats.white, T(p.x, gy + H / 2, p.z));
       mesh(new THREE.SphereGeometry(0.16, 10, 8), mats.white, T(p.x, gy + H + 0.1, p.z));
       mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.4, 12), mats.stone, T(p.x, gy + 0.2, p.z));
+      colliders.cyl(p.x, p.z, 0.6, gy - 0.2, gy + 0.4, ARCH);
+      colliders.cyl(p.x, p.z, 0.13, gy, gy + H, POST);
       const geo = new THREE.PlaneGeometry(fw, fh, 14, 3).translate(fw / 2, 0, 0);
       const kind = flagFor(name);
       const tex = canvasTex(256, 128, FLAGS[kind]);
       const flag = mesh(geo, flagWind(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide })), T(p.x, gy + H - fh / 2 - 0.2, p.z, Math.atan2(-WIND.uWindDir.value.z, WIND.uWindDir.value.x)));
       flag.customDepthMaterial = flagWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
     } else if (p.t === 'cairn') {
+      colliders.cyl(p.x, p.z, /engineer/i.test(name) ? 0.75 : 1.1, gy - 0.2, gy + (/engineer/i.test(name) ? 2.5 : 3.4), POST);
       if (/engineer/i.test(name)) mesh(new THREE.CylinderGeometry(0.45, 1.0, 2.5, 4), M('#b8312f', { flatShading: true }), T(p.x, gy + 1.25, p.z, Math.PI / 4));
       else {
         mesh(new THREE.CylinderGeometry(0.45, 1.5, 3.4, 7), M('#9b968c', { flatShading: true, roughness: 1 }), T(p.x, gy + 1.7, p.z));
@@ -628,16 +653,24 @@ export function addLandmarks({ data, group, paint }) {
     } else if (p.t === 'monument') {
       if (/bell/i.test(name)) {
         const wood = merge(mats.wood);
-        for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [1.2, 1.2], [-1.2, 1.2]]) wood.add(box(0.3, 3.4, 0.3), T(p.x + dx, gy + 1.7, p.z + dz));
+        for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [1.2, 1.2], [-1.2, 1.2]]) {
+          wood.add(box(0.3, 3.4, 0.3), T(p.x + dx, gy + 1.7, p.z + dz));
+          colliders.box(p.x + dx, p.z + dz, 0.15, 0.15, gy - 0.2, gy + 3.4, POST);
+        }
+        colliders.cyl(p.x, p.z, 1.7, gy + 3.4, gy + 4.6, ARCH);
+        colliders.cyl(p.x, p.z, 0.6, gy + 2.2, gy + 3.1, POST);
         wood.add(new THREE.ConeGeometry(2.4, 1.2, 4), T(p.x, gy + 4.0, p.z, Math.PI / 4));
         merge(mats.bronze).add(new THREE.LatheGeometry([new THREE.Vector2(0.01, 0.9), new THREE.Vector2(0.35, 0.85), new THREE.Vector2(0.45, 0.4), new THREE.Vector2(0.7, 0)], 16), T(p.x, gy + 2.2, p.z));
       } else {
         merge(mats.stone).add(box(1.4, 1.1, 1.4), T(p.x, gy + 0.55, p.z));
         merge(mats.bronze).add(box(0.9, 0.6, 0.2), T(p.x, gy + 1.4, p.z));
+        colliders.box(p.x, p.z, 0.7, 0.7, gy - 0.2, gy + 1.1, ARCH);
+        colliders.box(p.x, p.z, 0.45, 0.1, gy + 1.1, gy + 1.7, POST);
       }
     } else if (p.t === 'totem_pole' && name === 'Reconciliation Pole') {
       const cols = ['#9b6b45', '#1f2326', '#8a3a26', '#2e7a72'].map((c) => merge(M(c, { flatShading: true })));
       for (let i = 0; i < 11; i++) cols[i % 4].add(new THREE.CylinderGeometry(0.5, 0.56, 1.5, 10), T(p.x, gy + 0.75 + i * 1.5, p.z));
+      colliders.cyl(p.x, p.z, 0.56, gy - 0.2, gy + 17.6, POST);
       cols[1].add(box(4.2, 0.3, 0.6), T(p.x, gy + 15.6, p.z, 0.4));
       cols[2].add(new THREE.ConeGeometry(0.6, 1.2, 8), T(p.x, gy + 17, p.z));
     }
@@ -657,11 +690,13 @@ export function addLandmarks({ data, group, paint }) {
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = heightAt(x, z) + 0.12;
         S.add(box(len / n + 0.02, 0.32, w), T(x, y - 0.16, z, yaw));
+        colliders.obb(x, z, ux, uz, len / n / 2 + 0.01, w / 2, y - 0.32, y, RIM);
         if (!trail || (run += len / n) < 2.4) continue;
         run = 0;
         rails.forEach((list, side) => {
           const o = (side ? 1 : -1) * (w / 2 + 0.06), px = x - uz * o, pz = z + ux * o, py = heightAt(px, pz);
           S.add(box(0.1, 1.05, 0.1), T(px, py + 0.52, pz));
+          colliders.box(px, pz, 0.05, 0.05, py - 0.2, py + 1.05, POST);
           list.push(new THREE.Vector3(px, py + 0.98, pz));
         });
       }
@@ -674,6 +709,7 @@ export function addLandmarks({ data, group, paint }) {
         rx.subVectors(rb, ra).normalize();
         rz.crossVectors(rx, up).normalize();
         ry.crossVectors(rz, rx);
+        colliders.obb((ra.x + rb.x) / 2, (ra.z + rb.z) / 2, rb.x - ra.x, rb.z - ra.z, Math.hypot(rb.x - ra.x, rb.z - ra.z) / 2, 0.04, Math.min(ra.y, rb.y) - 0.45, Math.max(ra.y, rb.y) + 0.05, POST);
         S.add(box(L, 0.07, 0.07), new THREE.Matrix4().makeBasis(rx, ry, rz).setPosition(ra.add(rb).multiplyScalar(0.5)));
       }
     }
