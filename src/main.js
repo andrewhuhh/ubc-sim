@@ -34,6 +34,7 @@ import { Seats } from './furniture.js';
 import { Driving } from './driving.js';
 import { bindings as K, norm, refresh as refreshKeys } from './bindings.js';
 import { ControlsPanel } from './controls.js';
+import { Wildlife } from './wildlife.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -259,7 +260,7 @@ const beacons = HOP.map((c) => {
 });
 
 let state = 'intro';
-let menuOpen = false, mapOpen = false;
+let menuOpen = false, mapOpen = false, bookOpen = false;
 let stateAt = 0;
 const keys = new Set();
 let jumpPressed = false;
@@ -280,11 +281,11 @@ function chime(notes) {
   sound.chime(notes);
 }
 
-const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play' && !menuOpen && !mapOpen) lockPointer(); } });
+const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
 const net = mp.net;
 paintball.attachNet(net, mp.players);
-const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen) lockPointer(); } });
-const fishing = new Fishing({ scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
+const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
+const fishing = new Fishing({ renderer, panel: (open) => setState('play', open ? 'book' : ''), scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst() });
 const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
@@ -316,14 +317,17 @@ function setState(next, panel = '') {
   stateAt = performance.now();
   menuOpen = next === 'play' && panel === 'menu';
   mapOpen = next === 'play' && panel === 'map';
+  bookOpen = next === 'play' && panel === 'book';
   $('menu').hidden = !menuOpen;
   document.body.classList.toggle('menu-open', menuOpen);
   $('map').hidden = !mapOpen;
   document.body.classList.toggle('map-open', mapOpen);
+  fishing.book.show(bookOpen);
+  document.body.classList.toggle('book-open', bookOpen);
   $('character').hidden = next !== 'character';
   $('hud').hidden = next === 'intro';
   $('intro').hidden = next !== 'intro';
-  if (next === 'play' && !menuOpen && !mapOpen) lockPointer();
+  if (next === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
   if (menuOpen) syncMenu();
 }
@@ -346,8 +350,8 @@ document.addEventListener('pointerlockchange', () => {
     }
     return;
   }
-  if (mapOpen) stateAt = performance.now();
-  if (state === 'play' && !menuOpen && !mapOpen && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
+  if (mapOpen || bookOpen) stateAt = performance.now();
+  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
@@ -399,6 +403,10 @@ addEventListener('keydown', (e) => {
     if (!e.repeat && (K.is(e, 'map') || performance.now() - stateAt > 400)) setState('play');
     return;
   }
+  if (bookOpen && (K.is(e, 'book') || e.code === 'Escape')) {
+    if (!e.repeat && (K.is(e, 'book') || performance.now() - stateAt > 400)) setState('play');
+    return;
+  }
   if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
     e.preventDefault();
     keys.clear();
@@ -424,6 +432,7 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
   if (K.is(e, 'map')) openMap();
+  if (K.is(e, 'book')) setState('play', 'book');
   if (K.is(e, 'north')) {
     minimap.northUp = !minimap.northUp;
     store.set('northUp', minimap.northUp);
@@ -1117,8 +1126,9 @@ setInterval(refreshWeather, 10 * 60 * 1000);
 setInterval(updateClock, 1000);
 updateClock();
 
+const wildlife = new Wildlife({ scene, data, physics, sound });
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...fishing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;
@@ -1144,6 +1154,7 @@ function frame(now) {
   clubs.update(dt);
   farm.update(dt);
   trials.update(dt);
+  wildlife.update(dt, P.pos, lit.day, interiors.inside);
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
   interiors.update(dt, P.pos, lit.glow);
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
