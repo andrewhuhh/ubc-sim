@@ -88,8 +88,8 @@ const RECORDS = [
   ['drop', 'Biggest drop', (v) => v.toFixed(1) + ' m'],
   ['high', 'Highest point', (v) => Math.round(v) + ' m'],
   ['slide', 'Longest slide', (v) => v.toFixed(1) + ' m'],
-  ['combo', 'Biggest combo', (v) => Math.round(v) + ' pts'],
 ];
+const FUN = [['speed', 'Fun mode top speed', kmh], ['air', 'Fun mode longest airtime', (v) => v.toFixed(1) + ' s']];
 const TOTALS = [['foot', 'On foot', km], ['bike', 'Biked', km], ['drive', 'Driven', km], ['swim', 'Swum', km], ['time', 'Time on campus', hours]];
 
 export class Handbook {
@@ -181,7 +181,6 @@ export class Handbook {
     }
     this.best('fall', -P.vel.y);
     this.best('high', pos.y);
-    this.best('combo', trav.combo.score);
     if (!P.grounded && !P.swimming && !D) {
       this.best('air', P.air || 0);
       this.peak = Math.max(this.peak ?? pos.y, pos.y);
@@ -305,10 +304,8 @@ export class Handbook {
     } else if (this.tab === 'moves') {
       html = '<div class="hb-grid">' + MOVES.map((m, i) => cell({ type: 'move', on: d.moves[m], no: String(i + 1).padStart(2, '0'), title: m, sub: d.moves[m] ? day(d.moves[m]) : 'Not landed yet', tip: d.moves[m] ? 'First landed ' + day(d.moves[m]) : m })).join('') + '</div>';
     } else {
-      html = '<div class="hb-tiles">' + RECORDS.map(([k, name, fmt]) => {
-        const v = d.rec[k];
-        return '<div class="hb-tile' + (v > 0 ? '' : ' unk') + '"><b>' + (v > 0 ? fmt(v) : '—') + '</b><span>' + name + '</span><small>' + (v > 0 ? 'Set ' + day(d.recAt[k]) : 'Not set yet') + '</small></div>';
-      }).join('') + '</div><h3 class="ui-h">Lifetime</h3><div class="hb-tiles">' + TOTALS.map(([k, name, fmt]) => '<div class="hb-tile"><b>' + fmt(d.tot[k] || 0) + '</b><span>' + name + '</span></div>').join('') + '</div>';
+      const B = this.trav.bests, recs = [...RECORDS.map(([k, name, fmt]) => [d.rec[k], d.recAt[k], name, fmt]), ...FUN.map(([k, name, fmt]) => [B[k], B[k + 'At'], name, fmt])];
+      html = '<div class="hb-tiles">' + recs.map(([v, at, name, fmt]) => '<div class="hb-tile' + (v > 0 ? '' : ' unk') + '"><b>' + (v > 0 ? fmt(v) : '—') + '</b><span>' + name + '</span><small>' + (v > 0 ? 'Set ' + day(at) : 'Not set yet') + '</small></div>').join('') + '</div><h3 class="ui-h">Lifetime</h3><div class="hb-tiles">' + TOTALS.map(([k, name, fmt]) => '<div class="hb-tile"><b>' + fmt(d.tot[k] || 0) + '</b><span>' + name + '</span></div>').join('') + '</div>';
     }
     this.body.innerHTML = html;
   }
