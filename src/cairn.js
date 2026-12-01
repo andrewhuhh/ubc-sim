@@ -11,8 +11,8 @@ import { frame, merge, post, beam, block, canvasTex, signTexture, mapIcon, clamp
 import { bindings as K } from './bindings.js';
 
 const RED = '#c8102e', ROWS = 8, COLS = 6, H = 2.5, GROW = 1.03, DAB = 0.27;
-const BOT = Math.SQRT1_2 * GROW, LEAN = (1 - 0.45) * Math.SQRT1_2 * GROW / H;
-const FACES = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const BOT = 0.5 * GROW, LEAN = (1 - 0.45) * 0.5 * GROW / H, WIDE = Math.sqrt(3);
+const FACES = [[0, 1], [WIDE / 2, -0.5], [-WIDE / 2, -0.5]];
 const PAINT = { ...WEAPONS[0], name: 'EUS red', mag: C.paint, pods: 0 };
 const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const JACKET = ['#c8102e', '#b30f28', '#d4142f'];
@@ -26,8 +26,8 @@ const scienceTexture = () => canvasTex(512, 256, (g, w, h) => {
   }
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  for (let k = 0; k < 4; k++) {
-    const x = (k + 0.5) * (w / 4);
+  for (let k = 0; k < 3; k++) {
+    const x = (k + 0.5) * (w / 3);
     g.fillStyle = '#f3f6ff';
     g.font = '900 ' + (k % 2 ? 34 : 44) + 'px system-ui, sans-serif';
     g.fillText(k % 2 ? 'SCIENCE' : 'SCI', x, h * 0.62);
@@ -110,7 +110,7 @@ export class Cairn {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     scene.add(this.mesh);
     this.beetle();
-    const coat = new THREE.CylinderGeometry(0.45 * GROW, GROW, H * 1.01, 4, 1, true).rotateY(Math.PI / 4).translate(this.base.x, this.base.y + H * 0.505, this.base.z);
+    const coat = new THREE.CylinderGeometry(0.45 * GROW, GROW, H * 1.01, 3, 1, true).rotateY(Math.PI).translate(this.base.x, this.base.y + H * 0.505, this.base.z);
     this.coat = new THREE.Mesh(coat, this.coatMat);
     this.coat.visible = false;
     this.coat.castShadow = true;
@@ -270,7 +270,7 @@ export class Cairn {
       if (s <= 0 || (best && s >= best.s)) return;
       const px = ex + dir.x * s, py = ey + dir.y * s, pz = ez + dir.z * s;
       const side = -nz * px + nx * pz;
-      if (py < 0 || py > H || Math.abs(side) > BOT - LEAN * py) return;
+      if (py < 0 || py > H || Math.abs(side) > (BOT - LEAN * py) * WIDE) return;
       best = { s, k, y: py, side, point: new THREE.Vector3(px + this.base.x, py + this.base.y, pz + this.base.z), normal: new THREE.Vector3(nx, LEAN, nz).normalize() };
     });
     return best;
@@ -302,7 +302,7 @@ export class Cairn {
     this.ctx.sound?.splat?.(0.4, 0);
     const before = this.coverage;
     for (let r = 0; r < ROWS; r++) {
-      const yc = ((r + 0.5) / ROWS) * H, half = BOT - LEAN * yc;
+      const yc = ((r + 0.5) / ROWS) * H, half = (BOT - LEAN * yc) * WIDE;
       for (let c = 0; c < COLS; c++) {
         const sc = (-1 + ((c + 0.5) * 2) / COLS) * half;
         if (Math.hypot(yc - h.y, sc - h.side) < DAB) this.cells[(h.k * ROWS + r) * COLS + c] = 1;

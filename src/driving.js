@@ -2,10 +2,13 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, SOLID, BIKE_STEP } from './colliders.js';
 import { bindings as K } from './bindings.js';
+import { boxContact, impulse, nearest } from './impact.js';
 
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
 const GRAVITY = 22;
+const PARKED_BRAKE = 7;
+const r2 = (v) => Math.round(v * 100) / 100;
 const tmp = new THREE.Vector3();
 
 export class Driving {
@@ -17,6 +20,8 @@ export class Driving {
     this.steer = 0;
     this.speed = 0;
     this.spin = 0;
+    this.slip = 0;
+    this.loose = new Map();
     this.cand = null;
     this.candD = Infinity;
     this.checkedAt = 0;
@@ -29,6 +34,7 @@ export class Driving {
       T.circles = Array.from({ length: n }, (_, i) => T.z0 + r + ((T.z1 - T.z0 - 2 * r) * i) / (n - 1));
       T.door = [T.W / 2 + 0.55, T.seat[1]];
       T.wheels ??= T.axles;
+      T.inertia = (T.mass * (T.L * T.L + T.W * T.W)) / 12;
     }
   }
 
@@ -84,7 +90,8 @@ export class Driving {
     this.S = this.spec(it);
     it.driver = 'self';
     this.vx = this.vz = this.vy = 0;
-    this.steer = this.speed = 0;
+    this.steer = this.speed = this.spin = this.slip = 0;
+    this.loose.delete(it.slot);
     P.driving = this;
     P.vel.set(0, 0, 0);
     if (paintball.active) paintball.toggle(false);
@@ -141,7 +148,7 @@ export class Driving {
     vehicles.solid(it, false);
     const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / MAX_MOVE)));
     for (let i = 0; i < n; i++) this.integrate(dt / n, fwd, side, hand);
-    this.ground(dt);
+    this.ground(this, dt);
     vehicles.solid(it, true);
     vehicles.pose(it);
     this.sync(dt);
@@ -159,7 +166,7 @@ export class Driving {
       else vl -= Math.sign(vl) * Math.min(Math.abs(vl), (0.8 + 0.012 * vl * vl) * dt);
       if (hand) vl -= Math.sign(vl) * Math.min(Math.abs(vl), 5 * dt);
       vl += 9.8 * Math.sin(it.pitch) * 0.7 * dt;
-      vs *= Math.exp(-(hand ? 1.4 : S.grip) * dt);
+      vs *= Math.exp(-(hand ? 1.4 : S.grip) * (1 - 0.85 * this.slip) * dt);
     }
     const goal = (side * S.steer) / (1 + (vl / S.v0) ** 2);
     this.steer += (goal - this.steer) * (1 - Math.exp(-10 * dt));
@@ -168,10 +175,12 @@ export class Driving {
     this.vz = fz * vl + lz * vs;
     const ra = T.axles[1], px = it.x, pz = it.z;
     const rx = it.x + fx * ra + this.vx * dt, rz = it.z + fz * ra + this.vz * dt;
-    it.a += w * dt;
+    it.a += (w + this.spin) * dt;
+    this.spin *= Math.exp(-(grounded ? 4 : 0.5) * dt);
+    this.slip *= Math.exp(-2.5 * dt);
     it.x = rx - Math.sin(it.a) * ra;
     it.z = rz - Math.cos(it.a) * ra;
-    this.collide(physics, T);
+    this.collide(this);
     if (!this.allowed(px, pz)) {
       it.x = px;
       it.z = pz;
@@ -179,8 +188,8 @@ export class Driving {
     }
   }
 
-  collide(physics, T) {
-    const it = this.it, r = T.W / 2;
+  collide(b) {
+    const it = b.it, T = it.T, r = T.W / 2, { physics } = this.ctx;
     this.hit = null;
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
@@ -189,9 +198,10 @@ export class Driving {
         const cx = it.x + fx * oz, cz = it.z + fz * oz;
         tmp.set(cx, it.y + 0.05, cz);
         if (!this.walls(physics, tmp, r, T.H)) continue;
-        moved = this.push(tmp.x - cx, tmp.z - cz) || moved;
+        moved = this.push(b, tmp.x - cx, tmp.z - cz) || moved;
       }
-      moved = this.props(T) || moved;
+      moved = this.props(b) || moved;
+      if (b === this) moved = this.riders() || moved;
       if (!moved) break;
     }
   }
@@ -215,15 +225,15 @@ export class Driving {
     return hit;
   }
 
-  props(T) {
-    const it = this.it, C = colliders, ux = Math.cos(it.a), uz = -Math.sin(it.a), fx = -uz, fz = ux;
+  props(b) {
+    const it = b.it, T = it.T, C = colliders, ux = Math.cos(it.a), uz = -Math.sin(it.a), fx = -uz, fz = ux;
     const hx = T.W / 2, hz = (T.z1 - T.z0) / 2, mz = (T.z1 + T.z0) / 2, cx = it.x + fx * mz, cz = it.z + fz * mz;
     const ex = Math.abs(ux) * hx + Math.abs(fx) * hz, ez = Math.abs(uz) * hx + Math.abs(fz) * hz;
     const n = C.gather(cx - ex, cz - ez, cx + ex, cz + ez, SOLID), buf = C.buf, lo = it.y + BIKE_STEP + 0.05, hi = it.y + T.H;
     let moved = false;
     for (let i = 0; i < n; i++) {
       const s = buf[i];
-      if (s.y1 <= lo || s.y0 >= hi) continue;
+      if (s.y1 <= lo || s.y0 >= hi || s.d?.veh === it) continue;
       const dx = s.x - cx, dz = s.z - cz;
       let px = 0, pz = 0;
       if (s.k === 1) {
@@ -256,7 +266,9 @@ export class Driving {
         px = bx * best;
         pz = bz * best;
       }
-      if (this.push(px * 1.001, pz * 1.001)) {
+      if (s.d?.veh) {
+        if (this.crash(b, s.d.veh, px * 1.001, pz * 1.001)) moved = true;
+      } else if (this.push(b, px * 1.001, pz * 1.001)) {
         this.hit = s;
         moved = true;
       }
@@ -264,19 +276,121 @@ export class Driving {
     return moved;
   }
 
-  push(dx, dz) {
+  push(b, dx, dz) {
     const d = Math.hypot(dx, dz);
     if (d < 1e-6) return false;
-    const it = this.it;
+    const it = b.it;
     it.x += dx;
     it.z += dz;
-    const nx = dx / d, nz = dz / d, vn = this.vx * nx + this.vz * nz;
+    const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz;
     if (vn < 0) {
-      this.vx -= (1 + this.S.bounce) * vn * nx;
-      this.vz -= (1 + this.S.bounce) * vn * nz;
-      if (-vn > 3) this.bump(-vn);
+      b.vx -= (1 + b.S.bounce) * vn * nx;
+      b.vz -= (1 + b.S.bounce) * vn * nz;
+      if (-vn > 3 && b === this) this.bump(-vn);
     }
     return true;
+  }
+
+  body(o) {
+    if (o === this.it) return this;
+    if (o.driver) return null;
+    let b = this.loose.get(o.slot);
+    if (!b) this.loose.set(o.slot, (b = { it: o, vx: 0, vz: 0, vy: 0, spin: 0, slip: 1, S: o.T.spec, sent: 0 }));
+    return b;
+  }
+
+  crash(b, o, px, pz) {
+    const d = Math.hypot(px, pz);
+    if (d < 1e-6) return false;
+    const it = b.it, ob = this.body(o), nx = px / d, nz = pz / d, mb = it.T.mass, mo = o.T.mass;
+    const [ax, az] = nearest(it, o.x, o.z), [qx, qz] = nearest(o, it.x, it.z), cx = (ax + qx) / 2, cz = (az + qz) / 2;
+    const A = { m: mb, I: it.T.inertia, vx: b.vx, vz: b.vz, w: b.spin, rx: cx - it.x, rz: cz - it.z };
+    const B = { m: mo, I: o.T.inertia, vx: ob ? ob.vx : o.vx || 0, vz: ob ? ob.vz : o.vz || 0, w: ob ? ob.spin : 0, rx: cx - o.x, rz: cz - o.z };
+    const j = impulse(A, B, nx, nz, (b.S.bounce + o.T.spec.bounce) / 2), share = mo / (mb + mo);
+    it.x += px * share;
+    it.z += pz * share;
+    b.vx = A.vx;
+    b.vz = A.vz;
+    b.spin = A.w;
+    b.slip = Math.max(b.slip, Math.min(1, j / mb / 4));
+    if (ob) {
+      o.x -= px * (1 - share);
+      o.z -= pz * (1 - share);
+      ob.vx = B.vx;
+      ob.vz = B.vz;
+      ob.spin = B.w;
+      ob.slip = Math.max(ob.slip, Math.min(1, j / mo / 4));
+      this.ctx.vehicles.pose(o);
+    }
+    if (b === this && j / mb > 1.5) this.bump(j / mb);
+    this.hit = o;
+    return true;
+  }
+
+  riders() {
+    const it = this.it, T = it.T;
+    let moved = false;
+    this.ctx.riders((x, y, z, vx, vz, r, m) => {
+      if (y < it.y - 1 || y > it.y + T.H) return;
+      const c = boxContact(it, x, z, r);
+      if (!c) return;
+      const A = { m: T.mass, I: T.inertia, vx: this.vx, vz: this.vz, w: this.spin, rx: c.cx - it.x, rz: c.cz - it.z }, B = { m, vx, vz };
+      impulse(A, B, -c.nx, -c.nz, 0.1);
+      const share = m / (T.mass + m);
+      it.x -= c.nx * c.depth * share;
+      it.z -= c.nz * c.depth * share;
+      this.vx = A.vx;
+      this.vz = A.vz;
+      this.spin = A.w;
+      moved = true;
+    });
+    return moved;
+  }
+
+  tick(dt) {
+    const { vehicles, wet, bounds } = this.ctx, now = performance.now(), [minX, minZ, maxX, maxZ] = bounds;
+    for (const [slot, b] of this.loose) {
+      const it = b.it;
+      if (it.driver) {
+        this.loose.delete(slot);
+        continue;
+      }
+      const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(b.vx, b.vz) * dt) / MAX_MOVE)));
+      for (let i = 0; i < n; i++) {
+        const h = dt / n, s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - PARKED_BRAKE * h) / s : 0, px = it.x, pz = it.z, pa = it.a;
+        b.vx *= k;
+        b.vz *= k;
+        b.spin *= Math.exp(-5 * h);
+        it.x += b.vx * h;
+        it.z += b.vz * h;
+        it.a += b.spin * h;
+        this.collide(b);
+        if (wet(it.x, it.z) || it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5) {
+          it.x = px;
+          it.z = pz;
+          it.a = pa;
+          b.vx = b.vz = b.spin = 0;
+        }
+      }
+      this.ground(b, dt);
+      vehicles.pose(it);
+      const rest = Math.hypot(b.vx, b.vz) < 0.05 && Math.abs(b.spin) < 0.02;
+      if (rest || now - b.sent > 100) {
+        b.sent = now;
+        this.ctx.send('veh', [slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
+      }
+      if (rest) this.loose.delete(slot);
+    }
+  }
+
+  placed(d) {
+    if (!Array.isArray(d) || !d.slice(0, 4).every(Number.isFinite)) return;
+    const it = this.ctx.vehicles.items[d[0]];
+    if (!it || it.driver) return;
+    this.loose.delete(it.slot);
+    [, it.x, it.z, it.a] = d;
+    this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
+    this.ctx.vehicles.pose(it);
   }
 
   allowed(px, pz) {
@@ -308,8 +422,8 @@ export class Driving {
     this.ctx.toast(this.it.T.cls === 'bus' ? 'Buses do not float.' : 'That is water. The car stays dry.', 1500);
   }
 
-  ground(dt) {
-    const it = this.it, T = it.T, { physics } = this.ctx;
+  ground(b, dt) {
+    const it = b.it, T = it.T, { physics } = this.ctx;
     const c = Math.cos(it.a), s = Math.sin(it.a), hx = T.track / 2;
     let front = 0, rear = 0, left = 0, right = 0;
     for (let k = 0; k < 4; k++) {
@@ -320,21 +434,21 @@ export class Driving {
       if (k & 1) right += h / 2; else left += h / 2;
     }
     const target = (front + rear) / 2, wb = T.wheels[0] - T.wheels[1];
-    const speed = Math.hypot(this.vx, this.vz);
+    const speed = Math.hypot(b.vx, b.vz);
     if (it.y <= target + 0.05 + speed * dt * 0.6) {
       it.y = target;
-      this.vy = 0;
+      b.vy = 0;
     } else {
-      this.vy -= GRAVITY * dt;
-      it.y = Math.max(target, it.y + this.vy * dt);
-      if (it.y === target) this.vy = 0;
+      b.vy -= GRAVITY * dt;
+      it.y = Math.max(target, it.y + b.vy * dt);
+      if (it.y === target) b.vy = 0;
     }
     const k = 1 - Math.exp(-10 * dt);
-    if (this.vy === 0) {
+    if (b.vy === 0) {
       it.pitch += (Math.atan2(rear - front, wb) - it.pitch) * k;
       it.roll += (Math.atan2(left - right, T.track) - it.roll) * k;
     }
-    this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
+    if (b === this) this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
   }
 
   sync(dt) {
@@ -432,6 +546,7 @@ export class Driving {
       const s = peers.get(id)?.state;
       if (s?.mode === 'drive' && s.drive?.[0] === it.slot) continue;
       it.driver = null;
+      it.vx = it.vz = 0;
       this.remote.delete(id);
     }
     for (const [id, peer] of peers) {
@@ -445,6 +560,9 @@ export class Driving {
       }
       const c = Math.cos(s.heading), sn = Math.sin(s.heading), [sx, sz, sy] = it.T.seat;
       it.a = s.heading;
+      it.vx = s.vx || 0;
+      it.vz = s.vz || 0;
+      this.loose.delete(it.slot);
       it.x = s.x - sx * c - sz * sn;
       it.z = s.z + sx * sn - sz * c;
       it.y = s.y - sy;

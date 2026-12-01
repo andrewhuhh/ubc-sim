@@ -15,7 +15,7 @@ import { Soundscape } from './audio.js';
 import { CLOCK } from './landmarks.js';
 import { Paintball } from './paintball.js';
 import { Multiplayer } from './multiplayer.js';
-import { Interiors } from './interiors.js';
+import { Interiors, INTERIORS } from './interiors.js';
 import { randomName } from './names.js';
 import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
@@ -42,6 +42,7 @@ import { Wildlife } from './wildlife.js';
 import { onWallet, money } from './wallet.js';
 import { Handbook } from './handbook.js';
 import { Killcam } from './killcam.js';
+import { PERSON, RIDER, boxContact, impulse } from './impact.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -125,7 +126,7 @@ for (const l of world.labels) addPlace({ name: l.name, x: l.x, z: l.z, kind: 'bu
 for (const p of data.pois) addPlace({ name: p.n, x: p.x, z: p.z, kind: p.t });
 for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); addPlace({ name: a.n, x, z, kind: a.t, poly: a.p }); }
 for (const p of CLUB_PLACES) addPlace(p);
-for (const p of VENUE_PLACES) addPlace(p);
+if (INTERIORS) for (const p of VENUE_PLACES) addPlace(p);
 for (const p of TRIAL_PLACES) addPlace(p);
 for (const p of REC_PLACES) addPlace(p);
 const shopCount = new Map();
@@ -311,10 +312,9 @@ const trials = new TimeTrials({
 const drive = new Driving({
   player: P, avatar, physics, paintball, sound, toast, vehicles: world.vehicles, bounds: data.bounds, wet: inWater, open: (x, z) => !inWater(x, z),
   busy: () => interiors.inside || fishing.equipped || clubs.busy || seats.sitting,
-  people: (fn) => {
-    world.crowd.each(fn);
-    for (const p of mp.net.peers.values()) if (p.state && p.state.mode !== 'drive') fn(p.state.x, p.state.y, p.state.z);
-  },
+  people: (fn) => world.crowd.each(fn),
+  riders,
+  send: (type, data) => net.send(type, data),
   onEnter: () => {
     if (!run.active) return;
     run.active = false;
@@ -322,6 +322,7 @@ const drive = new Driving({
     toast('Fountain hop cancelled. Hop on foot or by bike.', 2200);
   },
 });
+net.on('veh', (d) => drive.placed(d));
 const bikeDist = () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z);
 const vehicleFirst = () => !P.riding && drive.dist < Infinity && !(bikeDist() < 2.8 && bikeDist() < drive.dist);
 
@@ -613,6 +614,59 @@ const lerpAngle = (a, b, t) => {
   return a + d * t;
 };
 
+function riders(fn) {
+  for (const p of mp.net.peers.values()) {
+    const s = p.state;
+    if (!s || s.mode === 'drive' || s.mode === 'sit') continue;
+    const body = s.mode === 'ride' ? RIDER : PERSON;
+    fn(s.x, s.y, s.z, s.vx || 0, s.vz || 0, body.r, body.mass);
+  }
+}
+
+const struck = new Set();
+function knocks() {
+  if (P.driving || P.seat) return;
+  const body = P.riding ? RIDER : PERSON, me = { m: body.mass, vx: P.vel.x, vz: P.vel.z };
+  struck.clear();
+  world.vehicles.near(P.pos.x, P.pos.z, (it) => {
+    if (struck.has(it) || P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
+    struck.add(it);
+    const loose = drive.loose.get(it.slot);
+    if (!loose && !it.driver) return;
+    const c = boxContact(it, P.pos.x, P.pos.z, body.r + 0.08);
+    if (!c) return;
+    const car = { m: it.T.mass, I: it.T.inertia, vx: loose ? loose.vx : it.vx || 0, vz: loose ? loose.vz : it.vz || 0, w: loose ? loose.spin : 0, rx: c.cx - it.x, rz: c.cz - it.z };
+    impulse(me, car, c.nx, c.nz, 0.1);
+    if (loose) Object.assign(loose, { vx: car.vx, vz: car.vz, spin: car.w });
+  });
+  riders((x, y, z, vx, vz, r, m) => {
+    const dx = P.pos.x - x, dz = P.pos.z - z, d = Math.hypot(dx, dz), depth = body.r + r - d;
+    if (depth <= 0 || d < 1e-4 || Math.abs(P.pos.y - y) > 1.6) return;
+    const nx = dx / d, nz = dz / d, share = m / (m + body.mass);
+    P.pos.x += nx * depth * share;
+    P.pos.z += nz * depth * share;
+    impulse(me, { m, vx, vz }, nx, nz, 0.1);
+  });
+  const dx = me.vx - P.vel.x, dz = me.vz - P.vel.z, dv = Math.hypot(dx, dz);
+  if (dv < 0.05) return;
+  if (P.riding) {
+    if (dv < 5) {
+      bike.speed += dx * Math.sin(P.heading) + dz * Math.cos(P.heading);
+      return;
+    }
+    trav.bail();
+    trav.stun = 0;
+  }
+  P.vel.x += dx;
+  P.vel.z += dz;
+  if (dv < 3) return;
+  P.vel.y = Math.max(P.vel.y, Math.min(7, dv * 0.4));
+  P.pos.y += 0.05;
+  P.grounded = false;
+  P.air = Math.max(P.air, 0.15);
+  sound.land?.(Math.min(1, dv / 10), 'indoor');
+}
+
 const slopeN = new THREE.Vector3();
 function step(dt) {
   const playing = state === 'play' && !fishing.busy && !farming.open && !killcam.active;
@@ -696,6 +750,7 @@ function step(dt) {
     P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
     hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height()) || hit;
   }
+  knocks();
   trav.contact(dt, hit, fwdIn);
   trav.reach(hit, fwdIn, sideIn);
   if (hit && P.riding) bike.speed *= 0.5;
@@ -1191,6 +1246,7 @@ function frame(now) {
   rig.update(dt);
   trav.update(dt, camera);
   mp.update(dt, camera, P, Math.abs(bike.speed), state);
+  drive.tick(dt);
   drive.syncRemote(mp.net.peers);
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });

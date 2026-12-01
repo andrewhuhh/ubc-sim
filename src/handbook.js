@@ -3,6 +3,7 @@ import { TRIALS } from './trialroutes.js';
 import { BOOKSTORE } from './venuedata.js';
 import { balance, owns, money } from './wallet.js';
 import { bindings as K } from './bindings.js';
+import { INTERIORS } from './interiors.js';
 
 const KEY = 'ubcsim.handbook';
 const VERSION = 1;
@@ -69,8 +70,10 @@ const ACTIVITIES = [
   ['Sport Shooting Club', 'UBC Sport Shooting Club', 'ubcsim.gunclub', (b) => b.total != null && b.total.toFixed(1) + ' s'],
   ['Engineering Cairn', 'Engineering Cairn', 'ubcsim.cairn', (b) => b.score != null && b.score + ' points · ' + Math.round((b.cov || 0) * 100) + '% red'],
   ['ICICS Hack Night', 'ICICS Hack Night', 'ubcsim.hackathon', (b) => b.score != null && b.score + ' points · ' + (b.fixed || 0) + ' fixed'],
-  ['UBC Dance Club', 'UBC Dance Club', 'ubcsim.dance', (b) => b.score != null && b.score + (b.grade ? ' · grade ' + b.grade : '')],
-  ['Blue Chip Cookies', 'Blue Chip Cookies', 'ubcsim.bluechip', (b) => b.tips != null && money(b.tips) + ' tips · ' + (b.served || 0) + ' served'],
+  ...(INTERIORS ? [
+    ['UBC Dance Club', 'UBC Dance Club', 'ubcsim.dance', (b) => b.score != null && b.score + (b.grade ? ' · grade ' + b.grade : '')],
+    ['Blue Chip Cookies', 'Blue Chip Cookies', 'ubcsim.bluechip', (b) => b.tips != null && money(b.tips) + ' tips · ' + (b.served || 0) + ' served'],
+  ] : []),
   ['Totem Park ping-pong', 'Totem Park Residence', 'ubcsim.totempong', (b) => b.played && (b.wins || 0) + ' of ' + b.played + ' won'],
   ['Storm the Wall', 'Storm the Wall', 'ubcsim.stormwall', (b) => b.t != null && clock(b.t)],
   ['Wreck Beach Trail 6', 'Wreck Beach Trail 6', 'ubcsim.trail6', (b) => b.times?.length && clock(b.times[0].t)],
@@ -88,8 +91,8 @@ const RECORDS = [
   ['drop', 'Biggest drop', (v) => v.toFixed(1) + ' m'],
   ['high', 'Highest point', (v) => Math.round(v) + ' m'],
   ['slide', 'Longest slide', (v) => v.toFixed(1) + ' m'],
-  ['combo', 'Biggest combo', (v) => Math.round(v) + ' pts'],
 ];
+const FUN = [['speed', 'Fun mode top speed', kmh], ['air', 'Fun mode longest airtime', (v) => v.toFixed(1) + ' s']];
 const TOTALS = [['foot', 'On foot', km], ['bike', 'Biked', km], ['drive', 'Driven', km], ['swim', 'Swum', km], ['time', 'Time on campus', hours]];
 
 export class Handbook {
@@ -181,7 +184,6 @@ export class Handbook {
     }
     this.best('fall', -P.vel.y);
     this.best('high', pos.y);
-    this.best('combo', trav.combo.score);
     if (!P.grounded && !P.swimming && !D) {
       this.best('air', P.air || 0);
       this.peak = Math.max(this.peak ?? pos.y, pos.y);
@@ -300,15 +302,13 @@ export class Handbook {
       html = '<div class="hb-tiles">'
         + '<div class="hb-tile"><span class="hb-ico">' + ICON.item + '</span><b>' + fish + ' / ' + LOOT.length + '</b><span>Fish dex</span><small>' + (fb?.total || 0) + ' caught · ' + K.hint('book') + '</small></div>'
         + '<div class="hb-tile"><span class="hb-ico">' + ICON.garden + '</span><b>' + Object.keys(fungi.best || {}).length + '</b><span>Fungi species</span><small>' + (fungi.count || 0) + ' harvested</small></div>'
-        + '<div class="hb-tile"><span class="hb-ico">' + ICON.shop + '</span><b>' + owned.length + ' / ' + merch.length + '</b><span>Bookstore merch</span><small>' + esc(owned.map((m) => m.name).join(', ') || 'Nothing yet') + '</small></div>'
+        + (INTERIORS ? '<div class="hb-tile"><span class="hb-ico">' + ICON.shop + '</span><b>' + owned.length + ' / ' + merch.length + '</b><span>Bookstore merch</span><small>' + esc(owned.map((m) => m.name).join(', ') || 'Nothing yet') + '</small></div>' : '')
         + '<div class="hb-tile"><span class="hb-ico">' + ICON.record + '</span><b>' + money(balance()) + '</b><span>UBCcard</span><small>Earn it at clubs and venues</small></div></div>';
     } else if (this.tab === 'moves') {
       html = '<div class="hb-grid">' + MOVES.map((m, i) => cell({ type: 'move', on: d.moves[m], no: String(i + 1).padStart(2, '0'), title: m, sub: d.moves[m] ? day(d.moves[m]) : 'Not landed yet', tip: d.moves[m] ? 'First landed ' + day(d.moves[m]) : m })).join('') + '</div>';
     } else {
-      html = '<div class="hb-tiles">' + RECORDS.map(([k, name, fmt]) => {
-        const v = d.rec[k];
-        return '<div class="hb-tile' + (v > 0 ? '' : ' unk') + '"><b>' + (v > 0 ? fmt(v) : '—') + '</b><span>' + name + '</span><small>' + (v > 0 ? 'Set ' + day(d.recAt[k]) : 'Not set yet') + '</small></div>';
-      }).join('') + '</div><h3 class="ui-h">Lifetime</h3><div class="hb-tiles">' + TOTALS.map(([k, name, fmt]) => '<div class="hb-tile"><b>' + fmt(d.tot[k] || 0) + '</b><span>' + name + '</span></div>').join('') + '</div>';
+      const B = this.trav.bests, recs = [...RECORDS.map(([k, name, fmt]) => [d.rec[k], d.recAt[k], name, fmt]), ...FUN.map(([k, name, fmt]) => [B[k], B[k + 'At'], name, fmt])];
+      html = '<div class="hb-tiles">' + recs.map(([v, at, name, fmt]) => '<div class="hb-tile' + (v > 0 ? '' : ' unk') + '"><b>' + (v > 0 ? fmt(v) : '—') + '</b><span>' + name + '</span><small>' + (v > 0 ? 'Set ' + day(at) : 'Not set yet') + '</small></div>').join('') + '</div><h3 class="ui-h">Lifetime</h3><div class="hb-tiles">' + TOTALS.map(([k, name, fmt]) => '<div class="hb-tile"><b>' + fmt(d.tot[k] || 0) + '</b><span>' + name + '</span></div>').join('') + '</div>';
     }
     this.body.innerHTML = html;
   }

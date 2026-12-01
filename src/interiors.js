@@ -11,6 +11,8 @@ import { SPECS } from './interior-data.js';
 import { propGeometry } from './interior-props.js';
 import { bindings as K } from './bindings.js';
 
+export const INTERIORS = false;
+
 const OPEN_R = 26;
 const PREP_R = 40;
 const CLOSE_R = 42;
@@ -209,6 +211,12 @@ const LABELS = { academic: 'Hallway', library: 'Library', food: 'Food court', re
 export class Interiors {
   constructor(data, world, physics, scene) {
     this.physics = physics;
+    this.open = new Map();
+    this.inside = null;
+    this.prompt = '';
+    this.action = null;
+    this.items = [];
+    if (!INTERIORS) return;
     this.land = data.land.p;
     this.byRec = new Map(physics.list.map((rec, i) => [rec, i]));
     this.items = data.buildings.map((b, i) => {
@@ -260,13 +268,9 @@ export class Interiors {
     this.glass = doorMesh(this.glassMat, 800);
     this.lamps = doorMesh(this.lampMat, 800);
     this.cutSt = new Array(CUT_N).fill(null);
-    this.open = new Map();
     this.prepped = [];
     this.job = null;
-    this.inside = null;
     this.shops = world.storefronts || null;
-    this.prompt = '';
-    this.action = null;
     this.tick = 0;
     this.doorFocus = null;
     this.stamp = 0;
@@ -751,6 +755,7 @@ export class Interiors {
   }
 
   update(dt, pos, glow) {
+    if (!INTERIORS) return;
     INDOOR.value.copy(INDOOR_DAY).lerp(INDOOR_NIGHT, glow);
     const sky = PAINT.uSkyTint.value;
     WIN_OUT.uWinOut.value.set(sky.r * 0.22 + 0.01, sky.g * 0.22 + 0.012, sky.b * 0.22 + 0.016, 0.7).lerp(WIN_OUT_NIGHT, glow);

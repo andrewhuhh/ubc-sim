@@ -5,11 +5,13 @@ Usage (from the ubc-simulator directory):
     uv run --with shapely tools/build_campus_data.py --input path/to/export.json
     uv run --with shapely tools/build_campus_data.py --furniture --fetch
     uv run --with shapely tools/build_campus_data.py --vehicles --fetch
+    uv run --with shapely tools/build_campus_data.py --overlaps
 
 --furniture only refreshes the street furniture list (benches, bins, bike racks...)
 in an existing data/campus.json from tools/osm-furniture.json, leaving the rest as is.
 --vehicles does the same for parked cars (OSM parking lots and tagged parking lanes)
 and buses (UBC Exchange bays and bus stops) from tools/osm-vehicles.json.
+--overlaps only resolves overlapping building parts (see separate_parts) in an existing data/campus.json.
 """
 
 import argparse
@@ -23,10 +25,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from shapely import affinity
+from shapely import affinity, set_precision
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import linemerge, polygonize, unary_union
 from shapely.prepared import prep
+from shapely.strtree import STRtree
 
 ROOT = Path(__file__).resolve().parent.parent
 SOUTH, WEST, NORTH, EAST = 49.243, -123.263, 49.278, -123.226
@@ -548,6 +551,79 @@ def scatter(region, density, rng, cap):
     return pts
 
 
+def footprint(b):
+    pairs = lambda f: list(zip(f[0::2], f[1::2]))
+    return Polygon(pairs(b["p"]), [pairs(h) for h in b.get("h", [])]).buffer(0)
+
+
+def separate_parts(buildings):
+    """Resolve buildings and parts that overlap and share wall lines, which render as z-fighting.
+
+    For each footprint lying (90%+) inside a larger one with a common wall line and overlapping
+    heights: a part hidden in the other's volume is dropped, stacked tiers are trimmed to meet
+    instead of overlapping, and a taller part standing inside a lower block is cut out of the block.
+    """
+    polys = [footprint(b) for b in buildings]
+    drop = set()
+    for _ in range(6):
+        changed = False
+        tree = STRtree(polys)
+        for i, a in enumerate(polys):
+            if i in drop or a.is_empty:
+                continue
+            for j in tree.query(a):
+                j = int(j)
+                o = polys[j]
+                if j == i or j in drop or o.is_empty or o.area < a.area or (o.area == a.area and j < i):
+                    continue
+                if a.intersection(o).area < 0.9 * a.area or a.boundary.intersection(o.boundary.buffer(0.15)).length < 0.5:
+                    continue
+                A, B = buildings[i], buildings[j]
+                am, bm = max(A.get("m", 0), 0), max(B.get("m", 0), 0)
+                if am >= B["H"] - 0.05 or bm >= A["H"] - 0.05:
+                    continue
+                if am >= bm - 0.05 and A["H"] <= B["H"] + 0.05:
+                    drop.add(i)
+                elif o.intersection(a).area >= 0.9 * o.area and bm >= am - 0.05 and B["H"] <= A["H"] + 0.05:
+                    drop.add(j)
+                elif am > bm:
+                    A["m"] = B["H"]
+                elif bm > am:
+                    A["H"] = bm
+                else:
+                    rest = set_precision(o.difference(a).buffer(-0.1, join_style=2).buffer(0.1, join_style=2), 0.1)
+                    pieces = sorted([g for g in getattr(rest, "geoms", [rest]) if isinstance(g, Polygon) and g.area > 4 and not g.buffer(-0.5).is_empty], key=lambda g: -g.area)
+                    if not pieces:
+                        drop.add(j)
+                    for k, g in enumerate(pieces):
+                        enc = encode(g, 0.05)
+                        if not enc:
+                            continue
+                        if k == 0:
+                            B.pop("h", None)
+                            B.update(enc)
+                            polys[j] = footprint(B)
+                        else:
+                            extra = {key: v for key, v in B.items() if key not in ("n", "p", "h")}
+                            extra.update(enc)
+                            buildings.append(extra)
+                            polys.append(footprint(extra))
+                changed = True
+                break
+        if not changed:
+            break
+    return [b for i, b in enumerate(buildings) if i not in drop]
+
+
+def refresh_overlaps(args):
+    data_path = Path(args.output)
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    before = len(data["buildings"])
+    data["buildings"] = separate_parts(data["buildings"])
+    data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print(f"{before} -> {len(data['buildings'])} buildings -> {data_path}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fetch", action="store_true", help="download fresh data from Overpass")
@@ -557,7 +633,10 @@ def main():
     ap.add_argument("--shops-only", action="store_true", help="refresh only the storefront list in an existing campus.json")
     ap.add_argument("--endpoint", default="https://overpass-api.de/api/interpreter")
     ap.add_argument("--vehicles", action="store_true", help="only refresh the parked cars and buses in an existing campus.json")
+    ap.add_argument("--overlaps", action="store_true", help="only resolve overlapping building parts in an existing campus.json")
     args = ap.parse_args()
+    if args.overlaps:
+        return refresh_overlaps(args)
     if args.furniture:
         return refresh_furniture(args)
     if args.vehicles:
@@ -712,7 +791,7 @@ def main():
         "origin": {"lat": LAT0, "lon": LON0, "kx": KX, "kz": KZ},
         "bounds": [round(v, 1) for v in WORLD.bounds],
         "land": encode(land, 1.5),
-        "buildings": buildings,
+        "buildings": separate_parts(buildings),
         "areas": areas,
         "roads": roads,
         "trees": trees,

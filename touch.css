@@ -78,6 +78,7 @@ body.touch #chat-log { max-height: 22vh; }
 body.touch #chat-input { font-size: 16px; }
 body.touch #minimap { pointer-events: auto; top: calc(var(--st) + 52px); right: calc(var(--sr) + 56px); bottom: auto; width: 104px; height: 104px; border-width: 3px; }
 body.touch #speedo { top: calc(var(--st) + 164px); right: calc(var(--sr) + 58px); bottom: auto; }
+body.touch #funstat { top: calc(var(--st) + 216px); right: calc(var(--sr) + 58px); bottom: auto; }
 body.touch #pb-panel { top: calc(var(--st) + 164px); right: calc(var(--sr) + 56px); bottom: auto; width: 128px; padding: 7px 10px; }
 body.touch .pb-ammo b { font-size: 22px; }
 body.touch #toast { top: 30%; max-width: min(80vw, 460px); font-size: var(--ui-t-sm); }
@@ -87,7 +88,7 @@ body.touch #club-hud, body.touch #farm-hud { top: var(--st); width: min(260px, 6
 body.touch #players { top: calc(var(--st) + 56px); }
 body.touch #fps { top: auto; bottom: 4px; left: 50%; transform: translateX(-50%); }
 body.touch #labels .label.building { font-size: 11px; }
-body.touch.menu-open #minimap, body.touch.menu-open #speedo, body.touch.menu-open #online, body.touch.menu-open #pb-panel { transform: none; visibility: visible; }
+body.touch.menu-open #minimap, body.touch.menu-open #speedo, body.touch.menu-open #funstat, body.touch.menu-open #online, body.touch.menu-open #pb-panel { transform: none; visibility: visible; }
 body.touch.map-open #speedo, body.touch.map-open #online, body.touch.map-open #pb-panel { transform: none; }
 body.touch.menu-open #toast, body.touch.menu-open #players, body.touch.menu-open #npc-card,
 body.touch.map-open #toast, body.touch.map-open #players, body.touch.map-open #npc-card, body.touch.map-open #prompt,
@@ -110,6 +111,7 @@ body.touch.menu-open #touch .t-top, body.touch.map-open #touch .t-top, body.touc
   body.touch #chat-log { max-height: 26vh; }
   body.touch #minimap { top: calc(var(--st) + 54px); right: var(--sr); width: 88px; height: 88px; }
   body.touch #speedo { top: calc(var(--st) + 148px); right: var(--sr); }
+  body.touch #funstat { top: calc(var(--st) + 200px); right: var(--sr); }
   body.touch #pb-panel { top: calc(var(--st) + 54px); right: calc(var(--sr) + 100px); }
   body.touch #toast { top: calc(var(--st) + 56px); max-width: min(46vw, 420px); }
   body.touch #npc-card { top: calc(var(--st) + 120px); }
