@@ -139,6 +139,15 @@ body.menu-open #gear svg { transform: rotate(60deg); }
 #pb-charge.full { background: var(--ui-gold); }
 .pb-splat { position: absolute; inset: 0; opacity: 0.85; transition: opacity 2.2s ease-in 0.3s; filter: blur(1px); }
 .pb-splat.fade { opacity: 0; }
+#kc { position: fixed; inset: 0; pointer-events: none; }
+#kc .kc-card { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); min-width: 240px; text-align: center; }
+#kc .kc-title { font-size: var(--ui-t-lg); font-weight: 800; color: var(--ui-navy); }
+#kc .kc-title b { color: var(--ui-red); }
+#kc .kc-card small { display: block; min-height: 1em; margin: 2px 0 8px; color: var(--ui-ink-2); font-size: var(--ui-t-sm); }
+#kc .ui-meter > i { transition: none; }
+#kc .kc-skip { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); }
+#kc .kc-skip small { color: var(--ui-ink-2); font-weight: 600; }
+body.killcam #pb, body.killcam #prompt, body.killcam #touch { visibility: hidden; }
 
 #intro { position: fixed; inset: 0; z-index: var(--ui-z-top); display: grid; place-items: center; background: rgba(0, 20, 45, 0.35); backdrop-filter: blur(3px); }
 .intro { width: min(520px, 92vw); padding: 30px 32px 22px; text-align: center; }

@@ -56,7 +56,13 @@ export class CameraRig {
   }
 
   update(dt) {
-    const { camera, cam, views, player: P, bike, avatar, interiors, paintball, settings, baseFov } = this.ctx;
+    const { camera, cam, views, player: P, bike, avatar, interiors, paintball, settings, baseFov, killcam } = this.ctx;
+    if (killcam.active) {
+      killcam.aim(camera);
+      this.mode = null;
+      cam.fpView = false;
+      return;
+    }
     const state = this.ctx.state();
     if (interiors.inside) this.insideAt = performance.now();
     const v = views[cam.view];
