@@ -42,6 +42,7 @@ import { Wildlife } from './wildlife.js';
 import { onWallet, money } from './wallet.js';
 import { Handbook } from './handbook.js';
 import { Killcam } from './killcam.js';
+import { Waypoints } from './waypoints.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -296,7 +297,8 @@ function chime(notes) {
 const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
 const net = mp.net;
 paintball.attachNet(net, mp.players);
-const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
+const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, mark: markPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
+const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: store.get('waypoints', []), save: (list) => store.set('waypoints', list) });
 const fishing = new Fishing({ renderer, panel: (open) => setState('play', open ? 'book' : ''), scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ scene, player: P, interiors, physics, surface, sound, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
 const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, open: openGround, sound, toast, net, chat: mp.chat, weather: () => weatherKind(), busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
@@ -1032,15 +1034,9 @@ function locatePeer(peer) {
   fullMap.center(peer.state.x, peer.state.z);
 }
 
-let goAt = -1e9;
-function goToPeer(peer) {
-  const s = peer.state;
-  if (!s || state !== 'play') return;
-  const wait = goAt + 8000 - performance.now();
-  if (wait > 0) return toast('You can jump to someone again in ' + Math.ceil(wait / 1000) + ' s', 1400);
-  goAt = performance.now();
-  teleport(s.x + Math.cos(s.heading) * 2.5, s.z + Math.sin(s.heading) * 2.5, true);
-  toast('Next to ' + peer.name, 1600);
+function markPeer(peer) {
+  waypoints.add(peer.state.x, peer.state.z, true);
+  toast('Waypoint set where ' + peer.name + ' is', 2400);
 }
 
 const markers = () => ({
@@ -1049,13 +1045,14 @@ const markers = () => ({
   bike: P.riding ? null : { x: bike.pos.x, z: bike.pos.z },
   checkpoints: run.active ? HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.done.has(i) })) : trials.checkpoints() || [],
   ...farming.markers(),
+  waypoints: waypoints.markers(),
 });
 
 const fullMap = new FullMap($('map'), mapImage, {
   physics,
   places,
   markers: () => ({ ...markers(), unvisited: handbook.unvisited(), checkpoints: trials.checkpoints() || HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.active && run.done.has(i) })) }),
-  onTeleport: (x, z) => teleport(x, z, false),
+  onPick: (x, z, reach) => waypoints.toggle(x, z, reach),
 });
 $('map-search').addEventListener('change', (e) => {
   const p = findPlace(e.target.value);
@@ -1063,7 +1060,9 @@ $('map-search').addEventListener('change', (e) => {
 });
 $('map-go').addEventListener('click', () => {
   const p = findPlace($('map-search').value) || fullMap.pin;
-  if (p) teleport(p.x, p.z, p.kind === 'building');
+  if (!p) return;
+  waypoints.add(p.x, p.z);
+  fullMap.focus(p);
 });
 $('map-close').addEventListener('click', () => setState('play'));
 addEventListener('resize', () => {
@@ -1242,6 +1241,7 @@ function frame(now) {
     updatePrompt();
     updateHop();
     hud.update(dt);
+    waypoints.update(state === 'play');
     touch?.update();
     world.crowd.hud(camera, state === 'play');
     if (mapOpen) fullMap.draw();
