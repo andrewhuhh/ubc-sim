@@ -142,7 +142,7 @@
             <label class="ui-row"><span>Fun mode <small>Adds web slinging (hold right mouse or X) and a double jump that flips when you move forward</small></span><input type="checkbox" class="ui-switch" id="opt-fun"></label>
           </div>
           <div class="ui-btns">
-            <button id="btn-map" class="ui-btn" type="button">Map &amp; teleport</button>
+            <button id="btn-map" class="ui-btn" type="button">Map</button>
             <button id="btn-paintball" class="ui-btn" type="button">Paintball mode</button>
             <button id="btn-unstuck" class="ui-btn" type="button" title="Move to the nearest open spot outdoors">Unstuck</button>
           </div>
@@ -197,14 +197,14 @@
       <div class="map-bar">
         <input id="map-search" class="ui-input" list="places" placeholder="Find a building or landmark" autocomplete="off">
         <datalist id="places"></datalist>
-        <button id="map-go" type="button" class="ui-btn primary">Teleport</button>
+        <button id="map-go" type="button" class="ui-btn primary">Set waypoint</button>
       </div>
       <div id="map-players" class="map-players" hidden></div>
       <div class="map-view">
         <canvas id="map-canvas"></canvas>
         <div id="map-tip" class="ui-tip" hidden></div>
       </div>
-      <p class="map-hint">Click to teleport · scroll to zoom · drag to pan · you can keep walking while it's open. Gold-and-green bullseyes are seed stations; green dots with gold rings are your active plants. Gold dots are the fountain hop, fish signs are fishing spots, the archery target and the orange crosshair are the clubs, and chequered flags are race starts. The glow marks the edge of the playable area. Red rings are places you haven't visited yet, when that's switched on in the handbook. <kbd data-act="map">M</kbd> or <kbd>Esc</kbd> to close.</p>
+      <p class="map-hint">Click to set a waypoint, click a waypoint to remove it · scroll to zoom · drag to pan · you can keep walking while it's open. Gold-and-green bullseyes are seed stations; green dots with gold rings are your active plants. Gold dots are the fountain hop, fish signs are fishing spots, the archery target and the orange crosshair are the clubs, chequered flags are race starts and blue diamonds are your waypoints. The glow marks the edge of the playable area. Red rings are places you haven't visited yet, when that's switched on in the handbook. <kbd data-act="map">M</kbd> or <kbd>Esc</kbd> to close.</p>
     </aside>
   </div>
 
