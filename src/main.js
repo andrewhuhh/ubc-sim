@@ -306,7 +306,7 @@ const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('se
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: store.get('waypoints', []), save: (list) => store.set('waypoints', list) });
 const fishing = new Fishing({ renderer, panel: (open) => setState('play', open ? 'book' : ''), scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ scene, player: P, interiors, physics, surface, sound, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
-const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, open: openGround, sound, toast, net, chat: mp.chat, weather: () => weatherKind(), busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
+const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan.ring, open: openGround, sound, toast, net, chat: mp.chat, weather: () => weatherKind(), busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook });
 const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
@@ -1338,7 +1338,6 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, ' + K.text('map') + ' for the map.', 3500);
 });
-
 
 
 

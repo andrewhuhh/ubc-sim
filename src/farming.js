@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { dismissable } from './ui.js';
 import { heightAt, slopeAt } from './terrain.js';
+import { pointInRing } from './physics.js';
 import { isClear } from './clear.js';
 import { BY_ID, CROPS, STAGES, TIERS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
 import { add as stash } from './inventory.js';
@@ -256,6 +257,7 @@ export class Farming {
 
   openPicker() {
     if (this.plants.length >= MAX_PLANTS) return this.ctx.toast('You already have six active plants.');
+    if (!pointInRing(this.ctx.farmRing, this.ctx.player.pos.x, this.ctx.player.pos.z)) return this.ctx.toast('Planting is limited to UBC Farm.');
     const target = this.plantingTarget();
     if (!target) return this.ctx.toast('Plant on open grass or dirt, away from paths, fields, trees and other plants.');
     this.target = target;
@@ -323,7 +325,7 @@ export class Farming {
     if (this.ctx.busy?.() || this.ctx.interiors.inside || this.ctx.player.riding || this.ctx.player.swimming) return null;
     const x = this.ctx.player.pos.x + Math.sin(this.ctx.player.heading) * 1.5;
     const z = this.ctx.player.pos.z + Math.cos(this.ctx.player.heading) * 1.5;
-    return this.validGround(x, z) ? { x, z } : null;
+    return pointInRing(this.ctx.farmRing, x, z) && this.validGround(x, z) ? { x, z } : null;
   }
 
   wineTarget(plant, windowId) {
@@ -339,7 +341,7 @@ export class Farming {
 
   plant(id) {
     const crop = BY_ID[id];
-    if (!crop || !this.target || !this.validGround(this.target.x, this.target.z)) return this.ctx.toast('That planting spot is no longer clear.');
+    if (!crop || !this.target || !pointInRing(this.ctx.farmRing, this.target.x, this.target.z) || !this.validGround(this.target.x, this.target.z)) return this.ctx.toast('That planting spot is no longer clear.');
     const packet = this.consume(id);
     if (!packet) return;
     const plantedAt = Date.now();
