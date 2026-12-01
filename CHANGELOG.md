@@ -15,6 +15,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - The inventory Dex now tracks harvested garden plants and mushrooms alongside fish.
 - 42 more saltwater species for the beaches (rockfish, soles and flounders, surfperch, sculpins, greenlings, cod, seasonal salmon, sharks and a few legends such as King-of-the-salmon and Old Ironjaw), each priced and in the Dex, and a tide cycle: some fish only bite at low or high tide, and the rod tells you which it is.
 - Quick cursor (Alt by default): hold to free the mouse and let go to look again; a tap, or moving the mouse while holding, keeps the cursor free until the next click or press.
+- The notebook (J) comes out in the world: your student pulls it out with both hands while the camera eases over their shoulder, and J or Esc puts it away. Built on a shared held-object framework (`player/held.js`) for the notebook and the phone.
 
 ### Changed
 
