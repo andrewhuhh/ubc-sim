@@ -84,7 +84,7 @@ export class CameraRig {
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
     const aiming = paintball.aiming;
-    const mode = state === 'character' ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
+    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
       if (this.mode !== null) {
         const ads = aiming !== this.aiming;

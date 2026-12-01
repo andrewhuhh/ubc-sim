@@ -3,7 +3,7 @@ import { buildWorld } from './world/world.js';
 import { Physics } from './world/physics.js';
 import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS } from './world/places.js';
 import { groundQueries, pickSpawn } from './world/ground.js';
-import { Avatar, makeBike, DEFAULT_LOOK, SWATCHES, randomLook } from './player/avatar.js';
+import { Avatar, makeBike, randomLook } from './player/avatar.js';
 import { Sky, fetchWeather, WEATHER_LABELS } from './render/sky.js';
 import { drawMap, Minimap, FullMap } from './ui/map.js';
 import { loadTerrain, heightAt, slopeAt, GROUND, WATER_LEVEL } from './world/terrain.js';
@@ -55,6 +55,11 @@ import { store } from './core/store.js';
 import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
+import { Phone } from './ui/phone/phone.js';
+import { ICONS } from './ui/phone/icons.js';
+import { settingsApp } from './ui/phone/settings.js';
+import { lookApp } from './ui/phone/look.js';
+import { friendsApp } from './ui/phone/friends.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, ...QUALITY.defaults, ...store.get('settings', {}) };
@@ -67,8 +72,33 @@ sound.enabled = settings.sound;
 sound.setVolumes(settings.music / 100, settings.sfx / 100);
 addEventListener('keydown', () => sound.start());
 addEventListener('pointerdown', () => sound.start());
-const playBtn = $('play');
-const setStatus = (t) => { playBtn.textContent = t; };
+const savedLook = store.get('look', null);
+const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
+let startName = savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName();
+let booted = false, selfie = false;
+const setName = (name) => {
+  startName = name;
+  if (booted) updateLook({ name });
+};
+const clockFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', hour: 'numeric', minute: '2-digit' });
+const phone = new Phone({
+  root: $('phone'),
+  place: DISTRICT === 'ubc' ? 'UBC' : district.name,
+  name: () => (booted ? avatar.look.name : startName),
+  rename: (v) => setName(v.trim().slice(0, 18) || randomName()),
+  roll: () => {
+    const name = randomName();
+    setName(name);
+    return name;
+  },
+  play: () => start(),
+});
+phone.setClock(clockFmt.format(new Date()), { short: '', label: 'Checking the sky…' }, '');
+$('phone').hidden = false;
+$('phone').classList.add('held-in');
+if (firstRun) phone.onboard();
+else phone.lockscreen();
+const setStatus = (t) => phone.setStatus(t, false);
 
 const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUALITY.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
@@ -134,7 +164,7 @@ const engaged = {
   vehicleNear: () => vehicleFirst(),
   farmStand: () => !!farming.open,
   table: () => !!clubs.table,
-  held: () => !!held.active,
+  held: () => !!held?.active,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
 
@@ -175,9 +205,9 @@ const VIEWS = [
   { name: 'First person', fp: true },
 ];
 
-const savedLook = store.get('look', null);
-const avatar = new Avatar({ ...(savedLook || randomLook()), name: savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName() });
-if (avatar.look.name !== savedLook?.name) store.set('look', avatar.look);
+const avatar = new Avatar({ ...(savedLook || randomLook()), name: startName });
+if (savedLook && avatar.look.name !== savedLook.name) store.set('look', avatar.look);
+booted = true;
 scene.add(avatar.root);
 const bikeMesh = makeBike();
 scene.add(bikeMesh);
@@ -204,7 +234,7 @@ world.crowd.attach({ paintball, physics, sound });
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 let state = 'intro';
-let menuOpen = false, mapOpen = false, bookOpen = false;
+let mapOpen = false, bookOpen = false;
 let handbook = null, held = null;
 let stateAt = 0;
 const keys = new Set();
@@ -224,10 +254,10 @@ function toast(text, ms = 2600) {
 
 onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') toast('+' + money(gain) + ' on your meal plan · ' + money(cents) + ' total', 2200); });
 
-const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
+const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: lockIfFree });
 const net = mp.net;
 paintball.attachNet(net, mp.players);
-const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, mark: markPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
+const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, mark: markPeer, lock: lockIfFree });
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: store.get('waypoints', []), save: (list) => store.set('waypoints', list) });
 const fishing = new Fishing({ renderer, panel: (open) => setState('play', open ? 'book' : ''), scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ scene, player: P, interiors, physics, surface, sound, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
@@ -239,7 +269,7 @@ const shops = UBC ? new Shops({ openBag: () => !shops.open && state === 'play' &
 for (const p of shops.places) places.add(p);
 places.sort();
 const trials = UBC ? new TimeTrials({
-  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hop: HOP, hopBest: store.get('hopBest', null),
+  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !held?.active, hop: HOP, hopBest: store.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
   fun: { get: () => settings.fun, force: (on) => { settings.fun = on; syncMenu(); }, restore: (on) => setOption('fun', on) },
 }) : NO_TRIALS;
@@ -268,24 +298,40 @@ function setState(next, panel = '') {
   if (next !== state) keys.clear();
   state = next;
   stateAt = performance.now();
-  menuOpen = next === 'play' && panel === 'menu';
   mapOpen = next === 'play' && panel === 'map';
   bookOpen = next === 'play' && panel === 'book';
-  $('menu').hidden = !menuOpen;
-  document.body.classList.toggle('menu-open', menuOpen);
   $('map').hidden = !mapOpen;
   document.body.classList.toggle('map-open', mapOpen);
   fishing.book.show(bookOpen);
   document.body.classList.toggle('book-open', bookOpen);
   if (panel || next !== 'play') held?.close();
-  $('character').hidden = next !== 'character';
   $('hud').hidden = next === 'intro';
-  $('intro').hidden = next !== 'intro';
-  if (next === 'play' && !menuOpen && !mapOpen && !bookOpen && !farming.open && !shops.open && !held?.active) lockPointer();
+  document.body.classList.toggle('intro', next === 'intro');
+  if (next === 'play' && !mapOpen && !bookOpen && !farming.open && !shops.open && !held?.active) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
-  if (menuOpen) syncMenu();
 }
-const setMenu = (open) => { if (state === 'play' && open !== menuOpen) setState('play', open ? 'menu' : ''); };
+
+function lockIfFree() {
+  if (state === 'play' && !mapOpen && !bookOpen && !farming.open && !shops.open && !held?.active) lockPointer();
+}
+
+function openPhone() {
+  if (state !== 'play') return;
+  phone.home();
+  held.open('phone');
+}
+
+function start() {
+  if (state !== 'intro') return;
+  store.set('profile', { onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
+  store.set('look', avatar.look);
+  touch?.fullscreen();
+  held.close();
+  setState('play');
+  toast('Welcome to ' + (UBC ? 'UBC' : district.name) + '. Press Esc for your phone, ' + K.text('map') + ' for the map.', 3500);
+  const notes = keyNotices.splice(0);
+  if (notes.length) setTimeout(() => toast(notes.join(' '), 6000), 3600);
+}
 
 function lockPointer() {
   if (TOUCH) return;
@@ -297,24 +343,20 @@ function lockPointer() {
 
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement) {
-    if (menuOpen) {
-      menuOpen = false;
-      $('menu').hidden = true;
-      document.body.classList.remove('menu-open');
-    }
+    if (held?.active) held.close();
     return;
   }
   if (killcam.active) return killcam.skip();
   if (mapOpen || bookOpen) stateAt = performance.now();
-  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !held.active && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) setMenu(true);
+  if (state === 'play' && !held?.active && !mapOpen && !bookOpen && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone();
 });
 addEventListener('mousedown', (e) => {
-  if (!menuOpen || e.target !== canvas) return;
+  if (state !== 'play' || !held?.active || e.target !== canvas) return;
   e.stopPropagation();
-  setMenu(false);
+  held.close();
 }, true);
 
-const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !menuOpen && !mapOpen && !bookOpen && !held.active && !farming.open && !shops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
+const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !held?.active && !mapOpen && !bookOpen && !farming.open && !shops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
 
 canvas.addEventListener('click', () => {
   if (state === 'play' && !farming.open && !shops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
@@ -346,13 +388,13 @@ function turnCamera(dx, dy, k = 0.0024) {
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 addEventListener('keydown', (e) => {
-  if (isTyping(e) || !held.active) return;
+  if (isTyping(e) || !held.active || state !== 'play') return;
   if (held.keydown(e) || e.code === 'Tab') e.preventDefault();
   e.stopImmediatePropagation();
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || menuOpen || mapOpen || bookOpen || farming.open || shops.open || killcam.active) return;
+  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || mapOpen || bookOpen || farming.open || shops.open || killcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
 }, true);
 
@@ -361,17 +403,12 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Escape') e.target.blur();
     return;
   }
-  if (state === 'character' && e.code === 'Escape') return setState('play', 'menu');
   if (state !== 'play') return;
   if (farming.open) {
     if (e.code === 'Escape') farming.close();
     return;
   }
   if (shops.open) return;
-  if (menuOpen && e.code === 'Escape') {
-    if (performance.now() - stateAt > 400) setMenu(false);
-    return;
-  }
   if (mapOpen && (K.is(e, 'map') || e.code === 'Escape')) {
     if (!e.repeat && (K.is(e, 'map') || performance.now() - stateAt > 400)) setState('play');
     return;
@@ -388,7 +425,7 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft', 'AltRight'].includes(e.code) || e.altKey) e.preventDefault();
   keys.add(norm(e.code));
   if (e.repeat) return;
-  if (e.code === 'Escape') return setMenu(true);
+  if (e.code === 'Escape') return openPhone();
   if (K.is(e, 'jump')) jumpPressed = true;
   if (K.is(e, 'crouch')) crouchPressed = true;
   if (K.is(e, 'interact')) {
@@ -397,7 +434,7 @@ addEventListener('keydown', (e) => {
     else if (P.riding || bikeDist() < 2.8) toggleBike();
     else if (!interiors.act(P, cam, toast) && !shops.act() && !transit.act() && !fungi.act() && !farming.act()) toggleBike();
   }
-  if (K.is(e, 'plant') && !menuOpen && !mapOpen && !bookOpen && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !paintball.active) farming.openPicker();
+  if (K.is(e, 'plant') && !mapOpen && !bookOpen && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !paintball.active) farming.openPicker();
   if (K.is(e, 'passenger')) {
     if (P.driving) drive.swap();
     else if (!P.riding && state === 'play') drive.ride();
@@ -549,7 +586,7 @@ function knocks() {
 
 const slopeN = new THREE.Vector3();
 function step(dt) {
-  const playing = state === 'play' && !fishing.busy && !farming.open && !shops.open && !killcam.active && !held?.active;
+  const playing = state === 'play' && !held?.active && !fishing.busy && !farming.open && !shops.open && !killcam.active;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
   const fwdIn = playing ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
@@ -772,15 +809,22 @@ const killcam = new Killcam({
 paintball.killcam = killcam;
 held = new Held({
   avatar, player: P, cam,
-  lock: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !farming.open && !shops.open) lockPointer(); },
+  lock: lockIfFree,
   release: () => { keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); },
   blocked: (obj) => engaged.table() || killcam.active || (state !== 'play' && !obj.anyState),
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => handbook.show(true), onClose: () => handbook.show(false) });
-const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
+held.register({ id: 'phone', prop: 'phone', pose: 'phone', anyState: true, root: $('phone'), onKey: (e) => phone.onKey(e), onClose: () => phone.onClose() });
+held.open('phone');
+const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; } });
+phone.addApp(settingsApp({ sync: syncMenu }));
+phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: openMap });
+phone.addApp(friendsApp({ mp, player: P, wave: (peer) => { avatar.wave(); net.send('emote', 'wave'); toast('You waved at ' + peer.name, 1800); }, locate: locatePeer }));
+phone.addApp(charLook);
+const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
 new ControlsPanel($('keybinds'));
 refreshKeys();
-const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, state: () => state, menuOpen: () => menuOpen, setMenu, openMap }) : null;
+const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
 
@@ -809,7 +853,6 @@ function updatePrompt() {
   if (el.innerHTML !== html) el.innerHTML = html;
 }
 
-const clockFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', hour: 'numeric', minute: '2-digit' });
 function hourSetting() {
   return settings.time === 'live' ? null : Number(settings.time);
 }
@@ -828,6 +871,7 @@ function updateClock() {
   const label = settings.weather === 'live' ? weather.label : WEATHER_LABELS[settings.weather];
   const temp = settings.weather === 'live' && weather.temp != null ? ' · ' + Math.round(weather.temp) + '°C' : '';
   $('clock-weather').textContent = label + temp;
+  phone.setClock(time, { short: temp ? Math.round(weather.temp) + '°C' : label, label: label + temp }, mp.net.status === 'off' ? 'Multiplayer off' : mp.net.peers.size + 1 + ' online');
 }
 
 async function refreshWeather() {
@@ -930,46 +974,20 @@ $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value))
 $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
 $('opt-music').addEventListener('input', (e) => setOption('music', Number(e.target.value)));
 $('opt-sfx').addEventListener('input', (e) => setOption('sfx', Number(e.target.value)));
-$('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
-$('opt-reroll').addEventListener('click', () => updateLook({ name: randomName() }));
-$('btn-resume').addEventListener('click', () => setMenu(false));
 $('btn-map').addEventListener('click', openMap);
 $('btn-unstuck').addEventListener('click', () => trav.unstuck());
-$('btn-character').addEventListener('click', () => { setState('character'); syncCharacter(); });
-$('clock').addEventListener('click', () => setMenu(!menuOpen));
-$('gear').addEventListener('click', () => setMenu(!menuOpen));
+const togglePhone = () => (held.active === 'phone' ? held.close() : openPhone());
+$('clock').addEventListener('click', togglePhone);
+$('gear').addEventListener('click', togglePhone);
 
-function syncCharacter() {
-  const L = avatar.look;
-  $('char-name').value = L.name;
-  if (document.activeElement !== $('opt-name')) $('opt-name').value = L.name;
-  document.querySelectorAll('#character [data-key]').forEach((group) => {
-    group.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === L[group.dataset.key]));
-  });
-}
 function updateLook(patch) {
   avatar.setLook({ ...avatar.look, ...patch });
-  store.set('look', avatar.look);
+  if (state !== 'intro') store.set('look', avatar.look);
   mp.setLook(avatar.look);
-  syncCharacter();
+  charLook.sync();
 }
-for (const [key, colors] of Object.entries(SWATCHES)) {
-  const el = document.querySelector('#character .swatches[data-key="' + key + '"]');
-  el.innerHTML = colors.map((c) => '<button type="button" data-v="' + c + '" style="--c:' + c + '" aria-label="' + c + '"></button>').join('');
-}
-document.querySelectorAll('#character [data-key]').forEach((group) => {
-  group.addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (b) updateLook({ [group.dataset.key]: b.dataset.v });
-  });
-});
-$('char-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
-$('char-reset').addEventListener('click', () => updateLook({ ...DEFAULT_LOOK }));
-$('char-random').addEventListener('click', () => updateLook(randomLook()));
-$('char-done').addEventListener('click', () => setState('play'));
 
 syncMenu();
-syncCharacter();
 $('fps').hidden = !settings.fps;
 refreshWeather();
 setInterval(refreshWeather, 10 * 60 * 1000);
@@ -1070,17 +1088,6 @@ requestAnimationFrame(frame);
 setStatus('Preparing shaders…');
 setProgress(0.9);
 await warming;
-playBtn.disabled = false;
-setStatus('Play');
+phone.setStatus('', true);
 setProgress(1);
 guardContext(canvas, () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' }));
-playBtn.addEventListener('click', () => {
-  setState('play');
-  toast('Welcome to ' + (UBC ? 'UBC' : district.name) + '. Press Esc for settings, ' + K.text('map') + ' for the map.', 3500);
-  const notes = keyNotices.splice(0);
-  if (notes.length) setTimeout(() => toast(notes.join(' '), 6000), 3600);
-});
-
-
-
-

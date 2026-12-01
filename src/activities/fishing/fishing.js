@@ -313,7 +313,7 @@ export class Fishing {
       if (!this.equipped) return;
       if (this.ctx.paintball?.active) this.toggle(false);
       if (e.code === 'Escape') {
-        if (document.body.matches('.menu-open, .map-open, .book-open')) return;
+        if (document.body.matches('.held-open, .map-open, .book-open')) return;
         e.stopImmediatePropagation();
         this.escAt = performance.now();
         this.toggle(false);

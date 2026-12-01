@@ -66,11 +66,11 @@ export class TouchControls {
     this.ctxEl = root.querySelector('.t-ctx');
     this.swapLabel = root.querySelector('.t-swap span');
     this.btns = Object.fromEntries([...root.querySelectorAll('[data-act]')].map((b) => [b.dataset.act, b]));
-    const keysHint = document.querySelector('.intro .keys-hint');
+    const keysHint = document.querySelector('.ph-lock .ph-keys');
     if (keysHint) {
       keysHint.textContent = 'Left thumb to move · drag right side to look · tap the minimap for the map';
       const hint = document.createElement('p');
-      hint.className = 'keys-hint t-rotate';
+      hint.className = 'ph-keys t-rotate';
       hint.textContent = 'Turn your phone sideways for the best view.';
       keysHint.after(hint);
     }
@@ -111,6 +111,11 @@ export class TouchControls {
     if (type !== 'keydown') dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true }));
   }
 
+  fullscreen() {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen && innerWidth < 1100) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  }
+
   playing() {
     return this.ctx.state() === 'play';
   }
@@ -126,16 +131,11 @@ export class TouchControls {
     addEventListener('blur', () => this.reset());
     document.addEventListener('visibilitychange', () => this.reset());
     $('minimap').addEventListener('click', () => { if (this.playing()) ctx.openMap(); });
-    $('play').addEventListener('click', () => {
-      const el = document.documentElement;
-      if (!document.fullscreenElement && el.requestFullscreen && innerWidth < 1100) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-    });
-
     const zone = this.zone;
     zone.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (!this.playing()) return;
-      if (ctx.menuOpen()) return ctx.setMenu(false);
+      if (ctx.phoneOut()) return ctx.putAway();
       zone.setPointerCapture?.(e.pointerId);
       if (e.clientX < innerWidth * 0.5 && !this.stick) this.startStick(e);
       else this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
