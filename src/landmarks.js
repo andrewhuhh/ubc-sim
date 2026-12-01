@@ -3,8 +3,9 @@ import { heightAt, baseOf } from './terrain.js';
 import { addFountain } from './fountain.js';
 import { WIND, WIND_GLSL, WIND_PERIOD } from './wind.js';
 import { colliders, ARCH, POST, RIM } from './colliders.js';
+import { addArtworks, artPoi } from './artworks.js';
 
-export const LANDMARK_POIS = new Set(['flagpole', 'cairn', 'monument', 'Martha Piper Fountain', 'Reconciliation Pole']);
+export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
 export const CLOCK = [-666.5, -757.4];
 const POND = [-1137, -1020];
@@ -656,36 +657,21 @@ export function addLandmarks({ data, group, paint }) {
       flag.customDepthMaterial = flagWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
     } else if (p.t === 'cairn') {
       colliders.cyl(p.x, p.z, /engineer/i.test(name) ? 0.75 : 1.1, gy - 0.2, gy + (/engineer/i.test(name) ? 2.5 : 3.4), POST);
-      if (/engineer/i.test(name)) mesh(new THREE.CylinderGeometry(0.45, 1.0, 2.5, 4), M('#b8312f', { flatShading: true }), T(p.x, gy + 1.25, p.z, Math.PI / 4));
-      else {
+      if (/engineer/i.test(name)) {
+        mesh(new THREE.CylinderGeometry(0.45, 1.0, 2.5, 3), M('#b8312f', { flatShading: true }), T(p.x, gy + 1.25, p.z, Math.PI));
+        const E = merge(mats.white);
+        for (let k = 0; k < 3; k++) {
+          const F = T(p.x, gy, p.z, (k * Math.PI * 2) / 3).multiply(T(0, 1.4, 0.35, 0, -0.11));
+          E.add(box(0.09, 0.62, 0.04), F.clone().multiply(T(-0.17, 0, 0)));
+          for (const [y, w] of [[0.27, 0.42], [0, 0.32], [-0.27, 0.42]]) E.add(box(w, 0.09, 0.04), F.clone().multiply(T(-0.17 + w / 2, y, 0)));
+        }
+      } else {
         mesh(new THREE.CylinderGeometry(0.45, 1.5, 3.4, 7), M('#9b968c', { flatShading: true, roughness: 1 }), T(p.x, gy + 1.7, p.z));
         merge(mats.bronze).add(box(0.7, 0.5, 0.06), T(p.x, gy + 1.4, p.z + 1.0, 0, -0.3));
       }
-    } else if (p.t === 'monument') {
-      if (/bell/i.test(name)) {
-        const wood = merge(mats.wood);
-        for (const [dx, dz] of [[-1.2, -1.2], [1.2, -1.2], [1.2, 1.2], [-1.2, 1.2]]) {
-          wood.add(box(0.3, 3.4, 0.3), T(p.x + dx, gy + 1.7, p.z + dz));
-          colliders.box(p.x + dx, p.z + dz, 0.15, 0.15, gy - 0.2, gy + 3.4, POST);
-        }
-        colliders.cyl(p.x, p.z, 1.7, gy + 3.4, gy + 4.6, ARCH);
-        colliders.cyl(p.x, p.z, 0.6, gy + 2.2, gy + 3.1, POST);
-        wood.add(new THREE.ConeGeometry(2.4, 1.2, 4), T(p.x, gy + 4.0, p.z, Math.PI / 4));
-        merge(mats.bronze).add(new THREE.LatheGeometry([new THREE.Vector2(0.01, 0.9), new THREE.Vector2(0.35, 0.85), new THREE.Vector2(0.45, 0.4), new THREE.Vector2(0.7, 0)], 16), T(p.x, gy + 2.2, p.z));
-      } else {
-        merge(mats.stone).add(box(1.4, 1.1, 1.4), T(p.x, gy + 0.55, p.z));
-        merge(mats.bronze).add(box(0.9, 0.6, 0.2), T(p.x, gy + 1.4, p.z));
-        colliders.box(p.x, p.z, 0.7, 0.7, gy - 0.2, gy + 1.1, ARCH);
-        colliders.box(p.x, p.z, 0.45, 0.1, gy + 1.1, gy + 1.7, POST);
-      }
-    } else if (p.t === 'totem_pole' && name === 'Reconciliation Pole') {
-      const cols = ['#9b6b45', '#1f2326', '#8a3a26', '#2e7a72'].map((c) => merge(M(c, { flatShading: true })));
-      for (let i = 0; i < 11; i++) cols[i % 4].add(new THREE.CylinderGeometry(0.5, 0.56, 1.5, 10), T(p.x, gy + 0.75 + i * 1.5, p.z));
-      colliders.cyl(p.x, p.z, 0.56, gy - 0.2, gy + 17.6, POST);
-      cols[1].add(box(4.2, 0.3, 0.6), T(p.x, gy + 15.6, p.z, 0.4));
-      cols[2].add(new THREE.ConeGeometry(0.6, 1.2, 8), T(p.x, gy + 17, p.z));
     }
   }
+  addArtworks({ data, group, paint });
 
   const up = new THREE.Vector3(0, 1, 0), ra = new THREE.Vector3(), rb = new THREE.Vector3(), rx = new THREE.Vector3(), ry = new THREE.Vector3(), rz = new THREE.Vector3();
   for (const r of data.roads) {
