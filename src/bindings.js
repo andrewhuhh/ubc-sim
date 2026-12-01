@@ -15,6 +15,7 @@ export const ACTIONS = [
   { id: 'interact', label: 'Use: doors, bike, cars, seats, clubs', group: 'Move', keys: ['KeyE'] },
   { id: 'unstuck', label: 'Unstuck', group: 'Move', keys: [] },
   { id: 'bike', label: 'Call bike', group: 'Ride and drive', keys: ['KeyB'] },
+  { id: 'passenger', label: 'Ride along / switch seat', group: 'Ride and drive', keys: ['KeyU'] },
   { id: 'horn', label: 'Horn (driving)', group: 'Ride and drive', keys: ['KeyH'], shares: ['race', 'dismiss'] },
   { id: 'view', label: 'Next view', group: 'Camera', keys: ['KeyF'] },
   { id: 'shoulder', label: 'Swap shoulder', group: 'Camera', keys: ['KeyQ'] },

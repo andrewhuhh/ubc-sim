@@ -455,6 +455,10 @@ addEventListener('keydown', (e) => {
     else if (!interiors.act(P, cam, toast) && !shops.act() && !fungi.act() && !farming.act()) toggleBike();
   }
   if (K.is(e, 'plant') && !menuOpen && !mapOpen && !bookOpen && !P.driving && !fishing.busy && !clubs.busy && !seats.sitting && !paintball.active) farming.openPicker();
+  if (K.is(e, 'passenger')) {
+    if (P.driving) drive.swap();
+    else if (!P.riding && state === 'play') drive.ride();
+  }
   if (K.is(e, 'bike')) callBike();
   if (K.is(e, 'view')) {
     if (rig.indoors) toast('First person while indoors', 1200);
