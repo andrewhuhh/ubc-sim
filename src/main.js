@@ -420,7 +420,7 @@ function turnCamera(dx, dy, k = 0.0024) {
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 addEventListener('keydown', (e) => {
-  if (e.code !== 'Escape' || isTyping(e) || state !== 'play' || menuOpen || mapOpen || bookOpen || handbookOpen || farming.open || killcam.active) return;
+  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || menuOpen || mapOpen || bookOpen || handbookOpen || farming.open || killcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
 }, true);
 
