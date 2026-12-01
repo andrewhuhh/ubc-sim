@@ -12,6 +12,7 @@ import { recVenues } from './recvenues.js';
 import { ClubUI, ClubSound, isTyping } from './clubkit.js';
 import { bindings as K } from './bindings.js';
 import { INTERIORS } from './interiors.js';
+import { Festival } from './festival.js';
 
 export class Clubs {
   constructor(ctx) {
@@ -24,6 +25,8 @@ export class Clubs {
     this.hack = new Hackathon(ctx, this.ui);
     this.list = [this.archery, this.gun, this.cairn, this.hack];
     this.list.push(...recVenues(ctx, this.ui));
+    this.festival = new Festival(ctx);
+    this.list.push(this.festival);
     if (INTERIORS) this.list.push(new DanceClub(ctx, this.ui), new BlueChip(ctx, this.ui), new Bookstore(ctx, this.ui));
     this.materials = this.list.flatMap((c) => c.materials);
     this.heard = new Map();
@@ -41,6 +44,10 @@ export class Clubs {
       if (p) return p;
     }
     return '';
+  }
+
+  releasedPointer() {
+    return this.festival.releasedPointer();
   }
 
   get busy() {
