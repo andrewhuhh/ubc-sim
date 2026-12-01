@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable } from './ui.js';
+import { dismissable, autoclose } from './ui.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { paintMaterial } from './paint.js';
 import { pointInRing } from './physics.js';
@@ -145,6 +145,7 @@ export class Fishing {
     this.models = new LootModels(ctx.renderer, BY_ID);
     this.view = new CatchView(this.models, ctx.scene);
     this.book = new FishBook({ models: this.models, close: () => ctx.panel(false) });
+    this.moveCatches();
     this.showUntil = 0;
     this.leap = null;
     this.rodGeo = rodGeometry();
@@ -551,7 +552,7 @@ export class Fishing {
       const r = this.book.record(c, this.zone.name);
       if (it.msgs) c.msg = Math.floor(Math.random() * it.msgs.length);
       if (!it.release) stash({ k: 'catch', id: it.id, kg: c.kg, ...(c.shiny && { shiny: true }), ...(it.msgs && { m: c.msg }) });
-      this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in the dex' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your backpack'));
+      this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in the dex' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your inventory'));
       if (c.shiny) {
         this.sting();
         this.ctx.chat?.system('✦ You caught a shiny ' + it.name + '!');
@@ -574,6 +575,15 @@ export class Fishing {
     this.sendRod();
   }
 
+  moveCatches() {
+    if (localStorage.getItem('ubcsim.fishstashed')) return;
+    for (const [id, e] of Object.entries(this.book.data.species)) {
+      if (!BY_ID[id] || BY_ID[id].release) continue;
+      for (let i = 0; i < (e.n || 0); i++) stash(i < (e.s || 0) ? { k: 'catch', id, kg: e.kg, shiny: true } : { k: 'catch', id, kg: e.kg });
+    }
+    try { localStorage.setItem('ubcsim.fishstashed', '1'); } catch {}
+  }
+
   showCard(c, ok, best, snap = false) {
     const it = c.item, el = this.el.card, shiny = ok && c.shiny;
     this.el.icon.src = this.models.icon(it, { shiny, sil: !ok });
@@ -588,6 +598,7 @@ export class Fishing {
     void el.offsetWidth;
     el.classList.add('pop');
     this.cardUntil = performance.now() + (ok ? (shiny ? 7000 : 5000) : 3200);
+    autoclose(this.el.card, this.cardUntil - performance.now());
   }
 
   update(dt) {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable } from './ui.js';
+import { dismissable, autoclose } from './ui.js';
 import { pointInRing } from './physics.js';
 import { heightAt, slopeAt, WATER_LEVEL } from './terrain.js';
 import { OAK, MAPLE, FIR, CEDAR, treeSpec } from './trees.js';
@@ -335,9 +335,9 @@ export class Fungi {
         }
       }
     };
-    make('base', [45, 14, 4], false);
+    make('base', [90, 28, 8], false);
     if (rain) {
-      make('rain', [22, 8, 2], true);
+      make('rain', [44, 16, 4], true);
       const rand = random(hashString(this.window + ':legendary'));
       if (rand() < 0.45) {
         const spec = BY_ID.thunderbird, at = this.place(spec, rand);
@@ -400,7 +400,7 @@ export class Fungi {
     if (record) this.log.best[spawn.spec.id] = kg;
     this.save();
     stash({ k: 'fungi', id: spawn.spec.id, kg });
-    this.showCard(spawn.spec, kg, (record ? (prev == null ? 'First find!' : 'New personal best!') : 'Personal best: ' + fmtKg(prev)) + ' · in your backpack');
+    this.showCard(spawn.spec, kg, (record ? (prev == null ? 'First find!' : 'New personal best!') : 'Personal best: ' + fmtKg(prev)) + ' · in your inventory');
     this.ctx.sound.chime(spawn.spec.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + spawn.spec.tier * 45, 659 + spawn.spec.tier * 60]);
     this.ctx.net?.send('fungifind', { id: spawn.spec.id, kg });
     return true;
@@ -416,6 +416,7 @@ export class Fungi {
     this.card.querySelector('.fc-best').textContent = best + ' · ' + this.log.count + ' harvested';
     this.card.hidden = false;
     this.cardUntil = performance.now() + (spec.tier >= 2 ? 6500 : 5000);
+    autoclose(this.card, this.cardUntil - performance.now());
     requestAnimationFrame(() => this.card.classList.remove('pop'));
   }
 

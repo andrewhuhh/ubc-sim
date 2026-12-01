@@ -47,7 +47,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('paintball', 'Paintball mode'), btn('chat', 'Chat'), btn('book', 'Fish book'), btn('handbook', 'Student handbook'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('paintball', 'Paintball mode'), btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), '</div>',
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
