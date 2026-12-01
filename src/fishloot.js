@@ -10,6 +10,21 @@ const SALMON = { tail: 'fork', dorsal: 'adipose', len: 4.2, W: 0.42 };
 const KOI = { tail: 'fork', dorsal: 'long', len: 3.6, W: 0.5, prof: [0.3, 0.8, 1, 0.9, 0.55, 0.3], barbels: true };
 const FLAT = { flat: true, tail: 'round', dorsal: 'fringe', len: 2.1, W: 0.16 };
 
+export const BOTTLE_MSGS = [
+  'If found, return to the Nest. We were here, class of 1996.',
+  'Day 4 of the thesis. The ocean has more patience than my supervisor. Send help, or coffee.',
+  'To whoever finds this: the Pit Pub closes at 1. You have time. Go.',
+  'I swore I would pass Calculus II. If you read this, I did. If the bottle is empty, I did not.',
+  'Dear future student: the shortcut through Koerner Library is real. Tell no one.',
+  'Lost my UBC card here in 2009. If you have it, the bookstore owes me a refund.',
+  'Meet me at the Rose Garden at sunset. You know who you are. Bring the thermos.',
+  'The crows of Main Mall know what you did. They are patient.',
+  'Wreck Beach, August. Bare feet, loud drums, no regrets. Pass it on.',
+  'Roses are red, violets are blue, the Chem 121 midterm is coming for you.',
+  'Message for the sea: please return my sandal. It was left-footed and irreplaceable.',
+  'If the tide brought you this, it brought you luck. Go buy a bubble tea.'
+];
+
 export const LOOT = [
   fish('herring', 'Pacific herring', 0, [0.08, 0.3], [15, 28], 10, 0.14, { len: 4.6, back: '#3f6a8f', belly: '#e8eef2', tail: 'fork' }, { mod: { spring: 2.2, snow: 1.5, night: 1.3 }, shiny: 'opal', note: 'Small, silver and the whole Salish Sea runs on them.' }),
   fish('perch', 'Shiner surfperch', 0, [0.1, 0.45], [10, 18], 9, 0.2, { len: 2.4, back: '#6f8a7a', belly: '#e3e9d5', bars: '#c9a24a', dorsal: 'spiny' }, { mod: { sand: 1.4, day: 1.3, night: 0.5 }, shiny: 'opal', note: 'Surfperch give birth to live young. Respect.' }),
@@ -39,7 +54,7 @@ export const LOOT = [
   fish('showa', 'Showa koi', 2, [2, 7], [45, 80], 3, 0.56, { ...KOI, back: '#1d1f23', belly: '#fffaf2', patches: '#e2421f', patches2: '#fff6ea' }, { water: 'fresh', where: ['nitobe'], shiny: 'gold', release: true, note: 'Black, red and white. Nitobe keeps the good ones.' }),
   fish('rainbow', 'Rainbow trout', 2, [0.5, 3.5], [30, 65], 3, 0.55, { len: 4, back: '#4f6a4a', belly: '#f0ece0', spots: '#1d2a1d', stripe: '#d86a8a', tail: 'fork', dorsal: 'adipose' }, { water: 'fresh', where: ['garden'], mod: { rain: 1.3, twilight: 1.4 }, shiny: 'opal', note: 'Somebody stocked this pond years ago and never told anyone.' }),
   item('turtle', 'slider', 'Red-eared slider', 2, [0.6, 2], [15, 28], 2, 0.4, { t: 'turtle', back: '#4f6a3a', belly: '#e8d98a', ear: '#d8352a' }, { water: 'fresh', where: ['garden'], mod: { day: 1.5, summer: 1.6 }, shiny: 'gold', release: true, note: 'An abandoned pet. Off to the wildlife rescue it goes.' }),
-  treasure('bottle', 'Message in a bottle', 2, [0.5, 0.6], 1, 0.3, '"If found, return to the Nest. We were here, class of 1996."', { t: 'bottle' }, { mod: { sea: 1.6, rain: 1.2 } }),
+  treasure('bottle', 'Message in a bottle', 2, [0.5, 0.6], 1, 0.3, 'A note sealed inside. Pop the cork and read it.', { t: 'bottle' }, { mod: { sea: 1.6, rain: 1.2 }, msgs: BOTTLE_MSGS }),
 
   fish('lingcod', 'Lingcod', 3, [2, 18], [50, 120], 3, 0.72, { len: 4.6, W: 0.5, head: 0.8, back: '#6b6a4a', belly: '#d8d0a8', spots: '#3c3a24', dorsal: 'long', tail: 'square', prof: [0.5, 0.95, 1, 0.75, 0.45, 0.25] }, { mod: { rock: 2.2, night: 1.4, rain: 1.2, sand: 0.5 }, shiny: 'opal', note: 'Not a ling and not a cod. All teeth.' }),
   fish('chinook', 'Chinook salmon', 3, [4, 22], [65, 120], 3, 0.78, { ...SALMON, back: '#465e5a', belly: '#eef0ea', spots: '#1b2622' }, { mod: { twilight: 2, summer: 1.5 }, shiny: 'gold', note: 'The king. A "spring" if you ask a local.' }),

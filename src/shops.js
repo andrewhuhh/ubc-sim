@@ -8,6 +8,7 @@ import { propMaterial, vancouverHour } from './socialkit.js';
 import { SHOPS, TIMES } from './shopdata.js';
 import { CATEGORIES, category, nameOf, detailOf, price } from './prices.js';
 import { items, take, onBag } from './inventory.js';
+import { BY_ID } from './fishloot.js';
 import { balance, earn, money, onWallet } from './wallet.js';
 import { bindings as K } from './bindings.js';
 import { TOUCH } from './quality.js';
@@ -226,7 +227,7 @@ export class Shops {
       hint = n ? 'Worth about ' + money(items().reduce((s, e) => s + price(e), 0)) + ' at base prices. Shopkeepers pay more or less.' : 'Fish, harvests, mushrooms and finds land here.';
       p.querySelector('.seed-kicker').textContent = n + (n === 1 ? ' item' : ' items') + (TOUCH ? '' : ' · ' + K.text('bag') + ' to close');
       p.querySelector('h2').textContent = 'Backpack';
-      rows = groups.map((g) => '<div class="shop-row bag"><span><b>' + esc(g.name) + '</b><small>' + CATEGORIES[g.cat] + ' · ×' + g.list.length + ' · ' + esc(detailOf(g.list[0])) + '</small></span><strong>' + money(price(g.list[0])) + '</strong><em>' + esc(buyers(g.cat)) + '</em></div>');
+      rows = groups.map((g) => '<div class="shop-row bag"><span><b>' + esc(g.name) + '</b><small>' + CATEGORIES[g.cat] + ' · ×' + g.list.length + ' · ' + esc(detailOf(g.list[0])) + '</small></span><strong>' + money(price(g.list[0])) + '</strong><em>' + esc(buyers(g.cat)) + '</em>' + g.list.filter((e) => e.k === 'catch' && BY_ID[e.id]?.msgs).map((e) => '<q class="shop-msg">' + esc(BY_ID[e.id].msgs[e.m] ?? BY_ID[e.id].msgs[0]) + '</q>').join('') + '</div>');
       if (!rows.length) rows = ['<div class="seed-empty"><b>Your backpack is empty.</b><span>Catch, pick, harvest or forage something, then sell it to a shopkeeper ($ on the map).</span></div>'];
     }
     p.querySelector('.shop-hint').textContent = hint;

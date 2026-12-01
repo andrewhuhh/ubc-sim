@@ -549,7 +549,8 @@ export class Fishing {
     this.myLine.color.copy(this.lineMat.color);
     if (ok) {
       const r = this.book.record(c, this.zone.name);
-      if (!it.release) stash(c.shiny ? { k: 'catch', id: it.id, kg: c.kg, shiny: true } : { k: 'catch', id: it.id, kg: c.kg });
+      if (it.msgs) c.msg = Math.floor(Math.random() * it.msgs.length);
+      if (!it.release) stash({ k: 'catch', id: it.id, kg: c.kg, ...(c.shiny && { shiny: true }), ...(it.msgs && { m: c.msg }) });
       this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in the dex' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your backpack'));
       if (c.shiny) {
         this.sting();
@@ -580,7 +581,7 @@ export class Fishing {
     el.querySelector('.fc-tier').textContent = ok ? (shiny ? '✦ Shiny · ' : '') + (it.kind === 'junk' ? 'Junk' : TIERS[it.tier]) + (it.release ? ' · released' : '') : snap ? 'Line snapped' : 'Got away';
     el.querySelector('.fc-name').textContent = ok ? it.name : 'The ' + it.name.replace(/^./, (ch) => ch.toLowerCase()) + ' got away';
     el.querySelector('.fc-size').textContent = ok ? fmtKg(c.kg) + (c.cm ? ' · ' + c.cm + ' cm' : '') + ' · ' + this.zone.name : this.zone.name;
-    el.querySelector('.fc-note').textContent = ok ? it.note : '';
+    el.querySelector('.fc-note').textContent = ok ? (it.msgs && c.msg !== undefined ? '\u201c' + it.msgs[c.msg] + '\u201d' : it.note) : '';
     el.querySelector('.fc-best').textContent = best + (ok ? ' · ' + this.book.total + ' caught' : '');
     el.hidden = false;
     el.classList.remove('pop');

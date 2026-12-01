@@ -442,6 +442,7 @@ body.book-open #toast, body.book-open #prompt, body.book-open #players, body.boo
 .shop-row b { overflow: hidden; color: var(--ui-navy); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .shop-row small { margin-top: 2px; color: #66717c; font-size: 11px; }
 .shop-row strong { color: #856200; font-size: 13px; font-variant-numeric: tabular-nums; }
+.shop-msg { grid-column: 1 / -1; display: block; margin: 2px 0 0; padding: 6px 8px; border-left: 3px solid #856200; background: #fbf6e6; color: var(--ui-ink-2); font-size: 12px; font-style: italic; quotes: '\201c' '\201d'; }
 .shop-row em { color: var(--ui-ink-2); font-size: 11px; font-style: normal; text-align: right; }
 .shop-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--ui-ink-2); }
 .shop-foot b { color: var(--ui-navy); }
