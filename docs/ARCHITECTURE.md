@@ -5,7 +5,7 @@ How the game is put together, where each piece lives, and where features meet. I
 ## Ground rules
 
 - A static site with no build step: `index.html` loads `src/main.js` as an ES module, and the import map in `index.html` provides `three` (vendored in `vendor/`) and `trystero` (esm.sh). Every other import is a relative path inside `src/`.
-- Two districts (UBC and downtown) share the code. `core/district.js` picks one from `?district=` or the last trip, and each loads its own `data/*.json` and terrain on a fresh page load. UBC-only systems are built only when `DISTRICT === 'ubc'`. Elsewhere `main.js` swaps in the inert stand-ins from `activities/absent.js`, so the rest of the code never has to check the district.
+- Two districts (UBC and downtown) share the code. Downtown is switched off for now by `DOWNTOWN_OPEN` in `core/district.js`, which then always picks UBC and leaves the bus stop suspended. `core/district.js` picks an open district from `?district=` or the last trip, and each loads its own `data/*.json` and terrain on a fresh page load. UBC-only systems are built only when `DISTRICT === 'ubc'`. Elsewhere `main.js` swaps in the inert stand-ins from `activities/absent.js`, so the rest of the code never has to check the district.
 - Checks (also in AGENTS.md):
   - `node tools/arch-check.mjs`: every relative import resolves to a real export, there are no import cycles, every multiplayer message has a sender and a handler, no two actions share a default key unless they declare it, and `docs/MODULES.md` is current.
   - `node tools/prices-check.mjs`: every collectible has a price.
@@ -123,4 +123,4 @@ The order matters wherever one system reads what another wrote in the same frame
 3. If it can occupy the player, add it to `engaged` and to the `busyWith` lists of the systems it should block. If it has an interaction, give it a `prompt` and a place in `updatePrompt` and in the E-key order.
 4. New key? Add an action to `core/bindings.js`. New saved state? Use a `ubcsim.` key that isn't taken. New network message? Make sure something handles it. New item? Price it in `economy/prices.js`.
 5. If it is UBC-only, build it behind `UBC` in `main.js` and add an inert stand-in to `activities/absent.js` if other code calls it.
-6. Run `node tools/arch-check.mjs --write` and the checks above, then load both districts (`/` and `/?district=downtown`).
+6. Run `node tools/arch-check.mjs --write` and the checks above, then load both districts (`/` and, with `DOWNTOWN_OPEN` on, `/?district=downtown`).

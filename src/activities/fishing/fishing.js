@@ -7,6 +7,7 @@ import { isClear } from '../../world/clear.js';
 import { TIERS, PHASES, BY_ID, conditions, biteDelay, roll, fmtKg, lengthOf, seeded, newFight, stepFight } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { FishBook } from './fishbook.js';
+import { Coast } from './coast.js';
 import { bindings as K } from '../../core/bindings.js';
 import { add as stash } from '../../economy/inventory.js';
 
@@ -17,10 +18,7 @@ const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
 const PERFECT = 0.95;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'retrieve']);
-const ZONES = [
-  { id: 'wreck', name: 'Wreck Beach', kind: 'sand', a: [-1296, -240], b: [-1322, 0], r: 26, tiers: [52, 28, 13, 5.5, 1.5], junk: 0.12 },
-  { id: 'tower', name: 'Tower Beach', kind: 'rock', a: [-1331, -1012], b: [-1336, -955], r: 16, tiers: [46, 29, 16, 7, 2], junk: 0.1 },
-  { id: 'acadia', name: 'Acadia Beach', kind: 'sand', a: [-555, -1743], b: [-411, -1905], r: 22, tiers: [56, 27, 11, 4.8, 1.2], junk: 0.14 },
+const PONDS = [
   { id: 'nitobe', name: 'Nitobe Garden pond', kind: 'pond', fresh: true, a: [-1102, -664], b: [-1102, -592], r: 34, tiers: [40, 34, 17, 7, 2], junk: 0.06 },
   { id: 'garden', name: 'Botanical Garden pond', kind: 'pond', fresh: true, a: [-452, 736], b: [-428, 736], r: 30, tiers: [55, 28, 12, 4.4, 0.6], junk: 0.14 },
 ];
@@ -141,7 +139,8 @@ export class Fishing {
     this.rand = Math.random;
     const seed = new URLSearchParams(location.search).get('fishseed');
     if (seed) this.seed(Number(seed));
-    for (const z of ZONES) if (z.fresh) z.pond = this.findPond(ctx.areas || [], z);
+    for (const z of PONDS) z.pond = this.findPond(ctx.areas || [], z);
+    this.coast = ctx.coast ? new Coast(ctx.coast, ctx.areas || []) : null;
     this.models = new LootModels(ctx.renderer, BY_ID);
     this.view = new CatchView(this.models, ctx.scene);
     this.book = new FishBook({ models: this.models, close: () => ctx.panel(false) });
@@ -226,26 +225,26 @@ export class Fishing {
   placeSpots() {
     const posts = [], boards = [];
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
-    for (const zone of ZONES) {
+    for (const zone of PONDS) {
       const mx = (zone.a[0] + zone.b[0]) / 2, mz = (zone.a[1] + zone.b[1]) / 2;
       let best = null;
       for (let x = mx - zone.r * 2; x <= mx + zone.r * 2; x += 2) {
         for (let z = mz - zone.r * 2; z <= mz + zone.r * 2; z += 2) {
           if (segDist(x, z, zone.a, zone.b) > zone.r * 0.8 || this.isWater(zone, x, z) || !isClear(x, z, 0.4)) continue;
-          const h = heightAt(x, z);
           let wx = 0, wz = 0;
           for (let i = 0; i < 12; i++) {
             const a = (i / 12) * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
             if (this.isWater(zone, x + dx * 9, z + dz * 9)) { wx += dx; wz += dz; }
           }
           if (!wx && !wz) continue;
-          if (!zone.fresh && (h < WATER_LEVEL + 0.5 || h > WATER_LEVEL + 3.5)) continue;
           const d = Math.hypot(x - mx, z - mz);
           if (!best || d < best.d) best = { x, z, d, face: Math.atan2(-wx, -wz) };
         }
       }
       zone.sign = best || { x: mx, z: mz, face: 0 };
-      const { x, z, face } = zone.sign;
+    }
+    const signs = [...PONDS.map((zone) => zone.sign), ...(this.coast?.spots || [])];
+    for (const { x, z, face } of signs) {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), face);
       m.compose(p.set(x, heightAt(x, z), z), q, s);
       posts.push([new THREE.BoxGeometry(0.09, 1.3, 0.09).translate(0, 0.62, -0.03).applyMatrix4(m), '#6b4a2f']);
@@ -261,8 +260,8 @@ export class Fishing {
     const img = this.ctx.mapImage;
     if (!img) return;
     const g = img.canvas.getContext('2d');
-    for (const zone of ZONES) {
-      const x = (zone.sign.x - img.minx) * img.scale, y = (zone.sign.z - img.minz) * img.scale;
+    for (const sign of signs) {
+      const x = (sign.x - img.minx) * img.scale, y = (sign.z - img.minz) * img.scale;
       g.beginPath();
       g.arc(x, y, 7, 0, Math.PI * 2);
       g.fillStyle = '#ffffff';
@@ -366,12 +365,7 @@ export class Fishing {
   findZone() {
     const { player: P, interiors } = this.ctx;
     if (P.riding || P.driving || P.swimming || interiors?.inside) return null;
-    for (const z of ZONES) {
-      if (segDist(P.pos.x, P.pos.z, z.a, z.b) > z.r) continue;
-      if (!z.fresh && heightAt(P.pos.x, P.pos.z) > WATER_LEVEL + 7) continue;
-      return z;
-    }
-    return null;
+    return PONDS.find((z) => segDist(P.pos.x, P.pos.z, z.a, z.b) <= z.r) || this.coast?.at(P.pos.x, P.pos.z) || null;
   }
 
   toggle(on = !this.equipped) {
@@ -380,7 +374,7 @@ export class Fishing {
     if (on) {
       const zone = this.findZone();
       if (!zone) {
-        toast(this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No fishing here. Try Wreck Beach, Tower Beach, Acadia Beach, the Nitobe Garden pond or the Botanical Garden pond.', 3200);
+        toast(this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No fishing here. Walk down to the shore anywhere along the coast, or try the Nitobe Garden or Botanical Garden pond.', 3200);
         return;
       }
       if (paintball?.active) paintball.toggle(false);
@@ -392,7 +386,8 @@ export class Fishing {
       this.sleeveMat.color.set(L.topColor);
       this.tilt = 0.9;
       this.bob.copy(this.ctx.player.pos);
-      toast('Fishing at ' + zone.name + '. Hold click or ' + K.text('jump') + ' to cast, ' + K.text('rod') + ' to put the rod away.', 3600);
+      const tags = zone.fresh ? null : conditions(zone, this.ctx.hour(), this.ctx.weather());
+      toast('Fishing at ' + zone.name + (tags?.has('lowTide') ? ' (low tide)' : tags?.has('highTide') ? ' (high tide)' : '') + '. Hold click or ' + K.text('jump') + ' to cast, ' + K.text('rod') + ' to put the rod away.', 3600);
       this.sendRod();
       return;
     }
@@ -614,6 +609,10 @@ export class Fishing {
       return;
     }
     const zone = this.findZone();
+    if (zone && zone !== this.zone && !zone.fresh && !this.zone.fresh && !BUSY.has(this.state)) {
+      this.zone = zone;
+      this.ctx.toast('Fishing at ' + zone.name, 1600);
+    }
     if (!zone || zone !== this.zone || this.ctx.paintball?.active) {
       const why = P.riding || P.driving ? null : this.ctx.paintball?.active ? null : 'Rod packed away';
       this.toggle(false);

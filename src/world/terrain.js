@@ -53,6 +53,11 @@ export function terrainExtent() {
   return outer ? [outer.x0, outer.z0, outer.x1, outer.z1] : null;
 }
 
+export function detailExtent() {
+  const inner = levels[0];
+  return inner ? [inner.x0, inner.z0, inner.x1, inner.z1] : [0, 0, 0, 0];
+}
+
 export function heightAt(x, z) {
   for (const lv of levels) {
     if (x >= lv.x0 && x <= lv.x1 && z >= lv.z0 && z <= lv.z1) return sample(lv, x, z);
@@ -191,9 +196,10 @@ export function buildTerrain(colorAt) {
 
   const og = outer.n, oids = new Int32Array(og * og).fill(-1);
   const i0 = Math.round((inner.x0 - outer.x0) / outer.step), i1 = Math.round((inner.x1 - outer.x0) / outer.step);
+  const j0 = Math.round((inner.z0 - outer.z0) / outer.step), j1 = Math.round((inner.z1 - outer.z0) / outer.step);
   for (let j = 0; j < og - 1; j++) {
     for (let i = 0; i < og - 1; i++) {
-      if (i >= i0 && i < i1 && j >= i0 && j < i1) continue;
+      if (i >= i0 && i < i1 && j >= j0 && j < j1) continue;
       const k = j * og + i;
       if (outer.h[k] < DRY && outer.h[k + 1] < DRY && outer.h[k + og] < DRY && outer.h[k + og + 1] < DRY) continue;
       const a = gridVertex(outer, oids, i, j), b = gridVertex(outer, oids, i + 1, j), c = gridVertex(outer, oids, i + 1, j + 1), d = gridVertex(outer, oids, i, j + 1);

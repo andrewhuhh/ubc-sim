@@ -13,17 +13,24 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Festival tables are played in the world: E at a booth moves the camera onto the felt, games play out with 3D cards, chips, wheel, dice cage and poker stacks, and a felt-and-wood table rail replaces the game popover (roulette and chuck-a-luck bets are placed by clicking the layout).
 - `docs/ARCHITECTURE.md` (folder ownership, boot sequence, frame loop and where features meet) and `tools/arch-check.mjs`, which checks imports, cycles, key bindings and multiplayer messages and generates the module map in `docs/MODULES.md`.
 - The inventory Dex now tracks harvested garden plants and mushrooms alongside fish.
+- 42 more saltwater species for the beaches (rockfish, soles and flounders, surfperch, sculpins, greenlings, cod, seasonal salmon, sharks and a few legends such as King-of-the-salmon and Old Ironjaw), each priced and in the Dex, and a tide cycle: some fish only bite at low or high tide, and the rod tells you which it is.
 - Quick cursor (Alt by default): hold to free the mouse and let go to look again; a tap, or moving the mouse while holding, keeps the cursor free until the next click or press.
 
 ### Changed
 
 - The student handbook (J) is now a notebook: one hand-drawn page per activity that fills in when you find it, stamps for feats instead of counters, fish and fungi sketched as specimens, and a ribbon on the notebook icon instead of a toast for each discovery. Per-place and per-move tracking is gone; existing saves keep the activities they found.
+- Swap shoulder moves to X and the camera glides to the other shoulder instead of snapping; web sling (fun mode) stays on right mouse with no key by default, which frees Q.
+- Ocean fishing works anywhere along the shore instead of at three fixed spots: the coast is found from the terrain inside the map bounds, signed every couple of hundred metres, and split into Spanish Banks, Acadia Beach, Tower Beach, Point Grey, Wreck Beach, the southwest beaches and the Fraser foreshore, each with its own species mix.
+- The UBC map is bigger (49.2405,-123.273 to 49.2825,-123.218): the whole Point Grey shore from Spanish Banks round the tip and Wreck Beach down past the Marine Drive bluffs is in, with open water past it, and the detailed terrain now runs a few hundred metres beyond the map edge, so beaches, shore foam and terrain no longer stop in a hard wall.
+- Downtown and the 99 B-Line trip are switched off for now (`DOWNTOWN_OPEN` in `src/core/district.js`): the UBC Exchange stop says the service is suspended and `?district=downtown` opens UBC.
 - The night market and its casino games moved from the Nest plaza to the beach at Wreck Beach, north of the Trail 6 stairs.
 - `src/` is grouped into domain folders (`core`, `world`, `player`, `combat`, `npc`, `net`, `ui`, `activities/<feature>`, ...), and place indexing, spawn picking, floating labels and the location readout moved out of `main.js` into their own modules.
 - Flip or roll is unbound by default (Alt is now the quick cursor). Saved key bindings store only what the player changed, so new defaults reach everyone else, and a new default that clashes with a custom bind ships unbound with a one-time notice.
 
 ### Fixed
 
+- Hold'em hole cards on the table rail show cream faces with red or dark ink again; red cards had been painted solid red by the roulette pocket colour rule, hiding their rank and suit.
+- Car, truck and bus engines are about 14 dB quieter at speed and swell gently with speed instead of jumping to full volume, so top speed sits under the fountain and level with rain instead of drowning out the world, and the horn is softer to match.
 - Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).
 - Hold'em table cards show their rank again (it was white on the white card face), and popover close buttons are no longer clipped by the panel edge or a narrow screen.
 

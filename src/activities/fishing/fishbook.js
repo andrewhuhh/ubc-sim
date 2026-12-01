@@ -11,7 +11,7 @@ const CAT_ICON = { fish: '🐟', shellfish: '🦀', junk: '🥾', treasure: '�
 
 const KEY = 'ubcsim.fishbook';
 const VERSION = 1;
-export const SPOTS = { wreck: 'Wreck Beach', tower: 'Tower Beach', acadia: 'Acadia Beach', nitobe: 'Nitobe Garden', garden: 'Botanical Garden' };
+export const SPOTS = { spanish: 'Spanish Banks', acadia: 'Acadia Beach', tower: 'Tower Beach', tip: 'Point Grey', wreck: 'Wreck Beach', southwest: 'Southwest beaches', fraser: 'Fraser foreshore', nitobe: 'Nitobe Garden', garden: 'Botanical Garden' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const dateFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', year: 'numeric' });
 const GROUPS = [
@@ -25,8 +25,8 @@ const HABITAT = { lawn: 'Campus lawns', wood: 'Woodland', deep: 'Deep forest', h
 
 function hint(it) {
   const where = it.where ? it.where.map((z) => SPOTS[z]).join(', ') : it.water === 'fresh' ? 'Garden ponds' : it.water === 'sea' ? 'The beaches' : 'Anywhere';
-  const when = it.req ? '' : (it.mod.night || 0) >= 2 ? ', after dark' : (it.mod.twilight || 0) >= 1.4 ? ', dawn and dusk' : it.mod.fall >= 2 ? ', in the fall' : it.mod.summer >= 2 ? ', in summer' : '';
-  const REQ = { night: 'after dark', fog: 'in fog', rain: 'in rain', snow: 'in snow', winter: 'in winter' };
+  const when = it.req ? '' : (it.mod.night || 0) >= 2 ? ', after dark' : (it.mod.twilight || 0) >= 1.4 ? ', dawn and dusk' : it.mod.fall >= 2 ? ', in the fall' : it.mod.summer >= 2 ? ', in summer' : it.mod.spring >= 2 ? ', in spring' : it.mod.winter >= 2 ? ', in winter' : it.mod.lowTide >= 2 ? ', at low tide' : it.mod.highTide >= 1.8 ? ', at high tide' : '';
+  const REQ = { night: 'after dark', twilight: 'at dawn and dusk', fog: 'in fog', rain: 'in rain', snow: 'in snow', winter: 'in winter', lowTide: 'at low tide', highTide: 'at high tide' };
   const need = it.req ? ', only ' + it.req.map((t) => REQ[t] || t).join(' and ') : '';
   return where + when + need + (it.deep ? ', perfect cast only' : '');
 }
@@ -155,7 +155,7 @@ export class FishBook {
           const meta = 'Best ' + fmtKg(e.kg) + (e.cm ? ' · ' + e.cm + ' cm' : '') + (e.first ? ' · first ' + dateFmt.format(e.first) + (e.at ? ', ' + esc(e.at) : '') : '');
           return '<div class="fb-row t' + it.tier + (it.kind === 'junk' ? ' junk' : '') + '">' + this.img(it, {}) + '<div class="fb-main"><b>' + esc(it.name) + '</b><span>' + meta + '</span></div><div class="fb-side"><span class="fb-tier">' + (it.kind === 'junk' ? 'Junk' : TIERS[it.tier]) + '</span><span class="fb-n">×' + e.n + (e.s ? ' <i class="fb-shiny" title="Shiny">✦' + e.s + '</i>' : '') + '</span></div></div>';
         }).join('')
-        : '<p class="fb-empty">Nothing yet. Find a fish sign at Wreck Beach, Tower Beach, Acadia Beach, the Nitobe Garden pond or the Botanical Garden pond and press ' + K.hint('rod') + '.</p>';
+        : '<p class="fb-empty">Nothing yet. Walk down to the shore anywhere along the coast (fish signs mark the way), or to the Nitobe Garden or Botanical Garden pond, and press ' + K.hint('rod') + '.</p>';
     } else {
       const fish = DEX.map(([name, list]) => '<h3 class="ui-h">' + name + '</h3><div class="fb-grid">' + list.map((it) => {
         const e = sp[it.id];

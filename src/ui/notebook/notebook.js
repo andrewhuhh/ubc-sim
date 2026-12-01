@@ -3,6 +3,7 @@ import { SKETCH, fishSketch, fungusSketch } from './sketches.js';
 import { stats, stat, best, onStat } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
 import { INTERIORS } from '../../interiors/interiors.js';
+import { districtOpen } from '../../core/district.js';
 
 const KEY = 'ubcsim.handbook';
 const VERSION = 2;
@@ -14,7 +15,7 @@ const V1_MOVES = { 'Ride the bike': 'bike', Drive: 'drive', Swim: 'swim' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)) ?? null; } catch { return null; } };
 const day = (t) => (t ? new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric' }).format(t) : '');
-const acts = () => ACTIVITIES.filter((a) => !a.interiors || INTERIORS);
+const acts = () => ACTIVITIES.filter((a) => (!a.interiors || INTERIORS) && (!a.downtown || districtOpen('downtown')));
 
 function load() {
   const v = read(KEY), d = { v: VERSION, found: {}, stamps: {}, unread: [] };

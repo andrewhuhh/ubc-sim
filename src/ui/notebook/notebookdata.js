@@ -205,7 +205,7 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'bus', name: 'The 99 B-Line', sketch: 'bus', where: 'UBC Exchange to Granville Station and back.',
+    id: 'bus', name: 'The 99 B-Line', sketch: 'bus', downtown: true, where: 'UBC Exchange to Granville Station and back.',
     rumour: 'The 99 goes downtown from the bus loop.', did: (S) => n(S, 'bus.ride') > 0,
     bests: () => [],
     stamps: [

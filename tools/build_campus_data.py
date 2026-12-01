@@ -34,7 +34,7 @@ from shapely.strtree import STRtree
 
 ROOT = Path(__file__).resolve().parent.parent
 DISTRICTS = {
-    "ubc": {"bbox": (49.243, -123.263, 49.278, -123.226), "origin": (49.2605, -123.2445), "data": "campus.json", "osm": "osm-export.json"},
+    "ubc": {"bbox": (49.2405, -123.273, 49.2825, -123.218), "origin": (49.2605, -123.2445), "data": "campus.json", "osm": "osm-export.json"},
     "downtown": {"bbox": (49.2685, -123.1385, 49.2905, -123.0985), "origin": (49.2795, -123.1185), "data": "downtown.json", "osm": "osm-downtown.json"},
 }
 DISTRICT = os.environ.get("DISTRICT", "ubc")
@@ -813,7 +813,7 @@ def main():
 
     blocked = unary_union(building_shapes + road_lines)
     wood = unary_union([a.pop("_poly") for a in areas if "_poly" in a])
-    for x, z in scatter(wood.difference(blocked), 1 / 170, rng, 16000):
+    for x, z in scatter(wood.difference(blocked), 1 / 170, rng, 24000):
         trees.append([round(x, 1), round(z, 1), round(rng.uniform(0.85, 1.6), 2), 1 if rng.random() < 0.8 else 0])
     parks = unary_union([Polygon(list(zip(a["p"][0::2], a["p"][1::2]))).buffer(0) for a in areas if a["t"] in ("park", "garden", "grass")])
     for x, z in scatter(parks.difference(blocked).difference(wood), 1 / 1400, rng, 2500):
