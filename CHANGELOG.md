@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Juno Halloran's Tideline Trading, a beachcomber stall at the bottom of the Wreck Beach Trail 6 stairs that buys fish, shellfish and beach finds (junk and treasure, bottles included), and every shopkeeper stall is now listed under Shops in the handbook.
 - `CHANGELOG.md`, backfilled from git history, and a rule in `AGENTS.md` that every PR updates it.
 - `docs/ARCHITECTURE.md` (folder ownership, boot sequence, frame loop and where features meet) and `tools/arch-check.mjs`, which checks imports, cycles, key bindings and multiplayer messages and generates the module map in `docs/MODULES.md`.
 - The inventory Dex now tracks harvested garden plants and mushrooms alongside fish.

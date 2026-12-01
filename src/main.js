@@ -233,6 +233,8 @@ const seats = new Seats({ player: P, avatar, physics, interiors, paintball, soun
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ openBag: () => !shops.open && state === 'play' && setState('play', 'book'), scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving') }) : NO_SHOPS;
+for (const p of shops.places) places.add(p);
+places.sort();
 const trials = UBC ? new TimeTrials({
   scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hop: HOP, hopBest: store.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
