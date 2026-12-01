@@ -3,6 +3,8 @@ import { makeBodies } from '../../npc/npcbody.js';
 import { paintMaterial } from '../../render/paint.js';
 import { ground } from './clubkit.js';
 import { bindings as K } from '../../core/bindings.js';
+import { bystander, flinchPose } from '../../npc/bystander.js';
+import { hitTargets } from '../../core/targets.js';
 
 const SHIRTS = ['#0055b7', '#002145', '#f2a900', '#c8102e', '#2e7d4f', '#6b4fa0', '#e86a33', '#f1ece2', '#3d4f63', '#9fb8d6', '#d4587b', '#1f1f24'];
 const PANTS = ['#26304a', '#3a3a40', '#6b5a45', '#1d2430', '#4a5a6a', '#8a7a62'];
@@ -39,7 +41,11 @@ export class Crew {
       act: 'stand', heading: 0, lift: 0, amp: 0, arm: 0.05, sit: 0, kneel: 0, wave: 0, thr: 0, phase: i * 1.7, scale: 0.94 + ((i * 37) % 11) / 100, lines: [],
       ...d, x: d.at[0], z: d.at[1], y: 0, look: makeLook(d.name + i, d.shirt), line: 0, head: 0, bubble: '', until: 0,
     }));
-    for (const n of this.npcs) if (n.face) n.heading = Math.atan2(n.face[0] - n.x, n.face[1] - n.z);
+    for (const n of this.npcs) {
+      if (n.face) n.heading = Math.atan2(n.face[0] - n.x, n.face[1] - n.z);
+      n.target = bystander((text) => this.say(n, text, 2600));
+      n.target.name = n.name;
+    }
     this.layer = document.createElement('div');
     this.layer.className = 'venue-tags';
     document.body.insertBefore(this.layer, document.getElementById('hud'));
@@ -52,6 +58,8 @@ export class Crew {
     this.v = new THREE.Vector3();
     this.s = new THREE.Vector3();
     this.pose = [0, 0, 0, 0, 0, 0, 1];
+    this.live = false;
+    hitTargets.add({ targets: () => (this.live ? this.npcs.map((n) => n.target) : []) });
   }
 
   say(n, line, ms = SAY_MS) {
@@ -101,6 +109,7 @@ export class Crew {
   update(dt, camera, show) {
     const P = this.ctx.player.pos;
     this.time += dt;
+    this.live = true;
     this.bodies.begin(this.time);
     let best = TALK, near = null;
     for (const n of this.npcs) {
@@ -115,7 +124,7 @@ export class Crew {
       this.m.compose(this.v, this.q, this.s.setScalar(n.scale));
       const p = this.pose;
       p[0] = n.phase; p[1] = n.amp; p[2] = n.arm; p[3] = n.kneel > 0.01 ? -n.kneel : n.sit; p[4] = n.thr > 0.01 ? -n.thr : n.wave; p[5] = n.head;
-      this.bodies.add(this.m, n.look, p, false);
+      this.bodies.add(this.m, n.look, flinchPose(n.target, this.m, p, n.look, n.heading, n.scale, dt), false, n.target.paint);
     }
     this.bodies.end();
     this.near = show ? near : null;
@@ -161,6 +170,7 @@ export class Crew {
 
   hide() {
     this.near = null;
+    this.live = false;
     this.bodies.begin(this.time);
     this.bodies.end();
     for (const s of this.pool) s.el.style.display = 'none';
