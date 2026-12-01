@@ -41,6 +41,7 @@ import { dismissable, dismiss, dismissedAt } from './ui.js';
 import { ControlsPanel } from './controls.js';
 import { Wildlife } from './wildlife.js';
 import { onWallet, money } from './wallet.js';
+import { Shops } from './shops.js';
 import { Handbook } from './handbook.js';
 import { Killcam } from './killcam.js';
 import { Waypoints } from './waypoints.js';
@@ -290,7 +291,7 @@ function toast(text, ms = 2600) {
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
-onWallet((cents, gain) => { if (gain > 0) toast('+' + money(gain) + ' on your UBCcard · ' + money(cents) + ' total', 2200); });
+onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') toast('+' + money(gain) + ' on your meal plan · ' + money(cents) + ' total', 2200); });
 
 function chime(notes) {
   sound.chime(notes);
@@ -307,6 +308,7 @@ const farming = new Farming({ scene, player: P, interiors, physics, surface, tre
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook });
 const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
+const shops = new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || farming.open || !!P.driving });
 const trials = new TimeTrials({
   scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hopActive: () => run.active,
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
@@ -357,7 +359,7 @@ function setState(next, panel = '') {
   $('character').hidden = next !== 'character';
   $('hud').hidden = next === 'intro';
   $('intro').hidden = next !== 'intro';
-  if (next === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open) lockPointer();
+  if (next === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !shops.open) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
   if (menuOpen) syncMenu();
 }
@@ -382,7 +384,7 @@ document.addEventListener('pointerlockchange', () => {
   }
   if (killcam.active) return killcam.skip();
   if (mapOpen || bookOpen || handbookOpen) stateAt = performance.now();
-  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) setMenu(true);
+  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !shops.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
@@ -391,7 +393,7 @@ addEventListener('mousedown', (e) => {
 }, true);
 
 canvas.addEventListener('click', () => {
-  if (state === 'play' && !farming.open && !document.pointerLockElement) lockPointer();
+  if (state === 'play' && !farming.open && !shops.open && !document.pointerLockElement) lockPointer();
 });
 
 let dragLook = null;
@@ -420,7 +422,7 @@ function turnCamera(dx, dy, k = 0.0024) {
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 addEventListener('keydown', (e) => {
-  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || menuOpen || mapOpen || bookOpen || handbookOpen || farming.open || killcam.active) return;
+  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || menuOpen || mapOpen || bookOpen || handbookOpen || farming.open || shops.open || killcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
 }, true);
 
@@ -435,6 +437,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Escape') farming.close();
     return;
   }
+  if (shops.open) return;
   if (menuOpen && e.code === 'Escape') {
     if (performance.now() - stateAt > 400) setMenu(false);
     return;
@@ -465,7 +468,7 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'interact')) {
     if (P.driving || vehicleFirst()) drive.press();
     else if (P.riding || bikeDist() < 2.8) toggleBike();
-    else if (!interiors.act(P, cam, toast) && !fungi.act() && !farming.act()) toggleBike();
+    else if (!interiors.act(P, cam, toast) && !shops.act() && !fungi.act() && !farming.act()) toggleBike();
   }
   if (K.is(e, 'plant') && !menuOpen && !mapOpen && !bookOpen && !P.driving && !fishing.busy && !clubs.busy && !seats.sitting && !paintball.active) farming.openPicker();
   if (K.is(e, 'bike')) callBike();
@@ -688,7 +691,7 @@ function knocks() {
 
 const slopeN = new THREE.Vector3();
 function step(dt) {
-  const playing = state === 'play' && !fishing.busy && !farming.open && !killcam.active;
+  const playing = state === 'play' && !fishing.busy && !farming.open && !shops.open && !killcam.active;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
   const fwdIn = playing ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
@@ -1051,6 +1054,7 @@ function updatePrompt() {
     else if (vehicleFirst()) html = drive.prompt;
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = K.hint('interact') + ' Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
+    else if (shops.prompt) html = shops.prompt;
     else if (fungi.prompt) html = fungi.prompt;
     else if (clubs.prompt) html = clubs.prompt;
     else if (farm.prompt) html = farm.prompt;
@@ -1233,7 +1237,7 @@ updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound });
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...fishing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...fishing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;
@@ -1263,6 +1267,7 @@ function frame(now) {
   farming.update(now);
   clubs.update(dt);
   farm.update(dt);
+  shops.update(dt);
   trials.update(dt);
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());

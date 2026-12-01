@@ -35,7 +35,7 @@ export class Bookstore {
     });
     this.build();
     this.cast = new Cast(this.site, [
-      { name: 'Hiro', role: 'Bookstore staff', s: B.till[0], t: B.till[1] - 0.9, yaw: 0, seed: 9, till: true, lines: ['Pay with your UBCcard balance. Shifts at Blue Chip and the Dance Club top it up.', 'The crest hoodie is our best seller, especially in first year.', 'Textbooks are at the back, merch up front.'] },
+      { name: 'Hiro', role: 'Bookstore staff', s: B.till[0], t: B.till[1] - 0.9, yaw: 0, seed: 9, till: true, lines: ['Pay with your meal plan balance. Sell what you catch and forage to the shopkeepers to top it up.', 'The crest hoodie is our best seller, especially in first year.', 'Textbooks are at the back, merch up front.'] },
       { name: 'Clara', role: 'Shopping', s: 3, t: -18.1, yaw: Math.PI, seed: 51, lines: ['I need a cap for the Homecoming game.', 'Blue and gold everything. Go Birds!'] },
       { s: 14.5, t: -13.7, yaw: Math.PI, seed: 52 },
       { name: 'Ravi', role: 'Looking for a textbook', s: -6, t: 2.2, yaw: 0, seed: 53, lines: ['This MATH 100 textbook costs how much?!', 'I should have bought it used.'] },
@@ -120,7 +120,7 @@ export class Bookstore {
     }
     if (!spend(it.price)) {
       this.cast.speak(till, 'That\'s ' + money(it.price) + ' and your card has ' + money(balance()) + '. Blue Chip is hiring!', 3600);
-      toast('Not enough on your UBCcard. Work a shift at Blue Chip Cookies or dance with the Dance Club in the Nest.', 3600);
+      toast('Not enough on your meal plan. Sell fish, harvests or finds to the shopkeepers to top it up.', 3600);
       return true;
     }
     own(it.id);
@@ -134,7 +134,7 @@ export class Bookstore {
   hud() {
     if (!this.site.here) return '';
     const it = this.near;
-    return '<div class="ch-head"><span>' + B.name + '</span><b>UBCcard ' + money(balance()) + '</b></div>'
+    return '<div class="ch-head"><span>' + B.name + '</span><b>Meal plan ' + money(balance()) + '</b></div>'
       + '<div class="ch-sub">' + (it ? it.name + (owns(it.id) ? ' · yours' : ' · ' + money(it.price)) : 'Earn on your card at Blue Chip Cookies and the Dance Club in the Nest') + '</div>';
   }
 
@@ -142,7 +142,7 @@ export class Bookstore {
     const row = (it) => '<li><span>' + it.name + '</span><b>' + (owns(it.id) ? 'Owned' : money(it.price)) + '</b></li>';
     this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">Shop</span><b>' + B.name + ' · UBC merch</b></div>'
       + '<ul class="ui-list">' + B.items.map(row).join('') + '</ul>'
-      + '<div class="cc-foot">Walk up to a display and press ' + K.hint('interact') + ' · your UBCcard has ' + money(balance()) + '</div>', 9000);
+      + '<div class="cc-foot">Walk up to a display and press ' + K.hint('interact') + ' · your meal plan has ' + money(balance()) + '</div>', 9000);
   }
 
   update(dt) {

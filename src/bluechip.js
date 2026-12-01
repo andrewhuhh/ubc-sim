@@ -144,7 +144,7 @@ export class BlueChip {
     const row = (k, v) => '<li><span>' + k + '</span><b>' + v + '</b></li>';
     this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">Shift</span><b>' + B.name + (sh.rush ? ' · lunch rush' : '') + '</b></div>'
       + '<div class="cc-total"><b>' + money(sh.tips) + '</b><span>in tips · ' + sh.served + ' served</span></div>'
-      + '<ul class="ui-list">' + row('Wages', money(sh.pay)) + row('Walked out', sh.lost) + row('Wrong items', sh.wrong) + row('Paid to your UBCcard', money(total)) + '</ul>'
+      + '<ul class="ui-list">' + row('Wages', money(sh.pay)) + row('Walked out', sh.lost) + row('Wrong items', sh.wrong) + row('Paid to your meal plan', money(total)) + '</ul>'
       + '<div class="cc-best' + (record ? ' new' : '') + '">' + (record ? (prev ? 'Best tips yet! Previous ' + money(prev) : 'First shift done!') : 'Best tips ' + money(prev)) + '</div>'
       + '<div class="cc-foot">Spend it at the UBC Bookstore · ' + K.hint('interact') + ' behind the till for another shift</div>', 16000);
     if (text) this.ctx.toast(text, 2400);
