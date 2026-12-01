@@ -103,10 +103,14 @@ function plantModel(crop, stage) {
         root.add(bloom);
       }
     } else {
-      const fruit = new THREE.Mesh(crop.category === 'Flowers' ? new THREE.SphereGeometry(crop.id === 'sunflower' ? 0.32 : 0.18, 12, 6).scale(1, 0.35, 1) : new THREE.SphereGeometry(crop.id === 'pumpkin' ? 0.48 : 0.2, 12, 8), cropMat);
-      fruit.position.set(crop.category === 'Flowers' ? 0 : 0.18, crop.category === 'Flowers' ? h + 0.04 : Math.min(h * 0.7, 0.42), 0);
-      if (crop.category === 'Flowers') fruit.rotation.x = Math.PI / 2;
-      root.add(fruit);
+      const flowers = crop.category === 'Flowers' ? (crop.id === 'sunflower' ? 1 : 3) : 1;
+      for (let i = 0; i < flowers; i++) {
+        const fruit = new THREE.Mesh(crop.category === 'Flowers' ? new THREE.SphereGeometry(crop.id === 'sunflower' ? 0.32 : 0.22, 12, 6).scale(1, 0.35, 1) : new THREE.SphereGeometry(crop.id === 'pumpkin' ? 0.48 : 0.2, 12, 8), cropMat);
+        const a = i * Math.PI * 2 / flowers;
+        fruit.position.set(crop.category === 'Flowers' ? Math.cos(a) * 0.22 : 0.18, crop.category === 'Flowers' ? h + 0.04 - (i % 2) * 0.12 : Math.min(h * 0.7, 0.42), crop.category === 'Flowers' ? Math.sin(a) * 0.22 : 0);
+        if (crop.category === 'Flowers') fruit.rotation.x = Math.PI / 2;
+        root.add(fruit);
+      }
     }
   }
   return root;
