@@ -71,7 +71,6 @@ export class Traverse {
     this.sinceSlide = 9;
     this.held = false;
     this.buffer = 0;
-    this.airClean = true;
     this.landT = 9;
     this.landV = null;
     this.soft = 0;
@@ -299,11 +298,8 @@ export class Traverse {
     this.soft = Math.max(0, this.soft - dt);
     this.held = held;
     const free = !P.riding && !P.driving && !P.seat && !P.swimming && !P.climbing && !this.mantle && !this.rope;
-    if (P.grounded) this.airClean = true;
-    if (!free) {
-      this.airClean = false;
-      this.buffer = 0;
-    } else if (pressed && !P.grounded && P.air >= 0.12) this.buffer = BUFFER.before;
+    if (!free) this.buffer = 0;
+    else if (pressed && !P.grounded && P.air >= 0.12) this.buffer = BUFFER.before;
     if (free && pressed && P.grounded && !this.slide && this.landT < BUFFER.after && this.landV) {
       const v = Math.hypot(this.landV.x, this.landV.z);
       if (v > Math.hypot(P.vel.x, P.vel.z)) {
@@ -333,7 +329,8 @@ export class Traverse {
     const P = this.P;
     this.landT = 0;
     this.landV = null;
-    if (P.riding || P.driving || P.seat || P.swimming || P.climbing || this.mantle || this.rope || !this.airClean) return false;
+    if (this.rope && (this.held || this.buffer > 0)) this.release(false);
+    if (P.riding || P.driving || P.seat || P.swimming || P.climbing || this.mantle || this.rope) return false;
     const nx = n ? n.x : 0, ny = n ? n.y : 1, nz = n ? n.z : 0, d = Math.min(0, P.vel.x * nx + P.vel.y * ny + P.vel.z * nz);
     let vx = P.vel.x - d * nx, vz = P.vel.z - d * nz, hs = Math.hypot(vx, vz);
     if (hs > CROUCH_SPEED) {
