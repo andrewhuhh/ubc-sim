@@ -204,7 +204,8 @@ function pickSpawn() {
 
 const SWIM_Y = WATER_LEVEL - 1.1;
 const MAX_MOVE = 0.3;
-const resumeAt = takeResume();
+const savedAt = store.get('spot', null);
+const resumeAt = takeResume() || (savedAt && [savedAt.x, savedAt.z, savedAt.heading].every(Number.isFinite) ? savedAt : null);
 const spawnAt = resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : pickSpawn();
 const P = {
   pos: new THREE.Vector3(spawnAt.x, heightAt(spawnAt.x, spawnAt.z) + GROUND, spawnAt.z),
@@ -327,6 +328,14 @@ const drive = new Driving({
   },
 });
 net.on('veh', (d) => drive.placed(d));
+let spot = null;
+const saveSpot = () => { if (spot) store.set('spot', spot); };
+setInterval(() => {
+  if (state === 'play' && P.grounded && !P.driving && !P.seat && !P.swimming && !interiors.inside && openGround(P.pos.x, P.pos.z)) spot = { x: Math.round(P.pos.x * 10) / 10, z: Math.round(P.pos.z * 10) / 10, heading: Math.round(P.heading * 100) / 100 };
+  saveSpot();
+}, 2000);
+addEventListener('pagehide', saveSpot);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveSpot(); });
 const bikeDist = () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z);
 const vehicleFirst = () => !P.riding && drive.dist < Infinity && !(bikeDist() < 2.8 && bikeDist() < drive.dist);
 
