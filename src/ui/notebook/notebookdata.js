@@ -1,0 +1,243 @@
+import { LOOT, TIERS } from '../../activities/fishing/fishloot.js';
+import { FUNGI } from '../../activities/foraging/fungiloot.js';
+import { ARCHERY, GUNCLUB, CAIRN, HACKATHON } from '../../activities/clubs/clubdata.js';
+import { TOTEM, WALL, TRAIL6 } from '../../activities/rec/recdata.js';
+import { TRIALS } from '../../activities/trials/trialroutes.js';
+import { FEST } from '../../activities/venues/venuedata.js';
+import { SHOPS } from '../../activities/shops/shopdata.js';
+
+export const CREATURES = LOOT.filter((it) => it.kind !== 'junk' && it.kind !== 'treasure');
+export const MUSHROOMS = FUNGI.filter((f) => !f.cultivated);
+const TOP = TIERS.length - 1;
+const clock = (s) => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
+const kmh = (v) => Math.round(v * 3.6) + ' km/h';
+const km = (m) => (m / 1000).toFixed(1) + ' km';
+const n = (S, k) => S.st[k] || 0;
+const found = (S) => Object.keys(S.fish.species || {});
+const biggest = (S) => {
+  let b = null;
+  for (const [id, e] of Object.entries(S.fish.species || {})) if (!b || e.kg > b.kg) b = { kg: e.kg, it: LOOT.find((x) => x.id === id) };
+  return b?.it && b.kg ? b.it.name + ', ' + b.kg.toFixed(1) + ' kg' : null;
+};
+const trialT = (S, id) => S.trials?.[id]?.t;
+const sites = (S) => Object.keys(S.st).filter((k) => k.startsWith('photo.site.')).length;
+
+export const ACTIVITIES = [
+  {
+    id: 'fishing', name: 'Fishing', sketch: 'fishing', where: 'Docks, beaches and ponds. Anywhere there is water.',
+    rumour: 'Someone left a rod by the water. Bet you could cast it.',
+    did: (S) => S.fish.total > 0,
+    bests: (S) => [biggest(S) && ['Best catch', biggest(S)]],
+    stamps: [
+      { id: 'fish1', label: 'First catch', got: (S) => S.fish.total >= 1 },
+      { id: 'fish25', label: '25 fish', got: (S) => S.fish.total >= 25 },
+      { id: 'fishleg', label: 'A legendary', got: (S) => found(S).some((id) => LOOT.find((x) => x.id === id)?.tier >= TOP) },
+      { id: 'fishshiny', label: 'A shiny', got: (S) => Object.values(S.fish.species || {}).some((e) => e.s > 0) },
+    ],
+  },
+  {
+    id: 'foraging', name: 'Foraging', sketch: 'foraging', where: 'Pacific Spirit and the woods around campus, best after rain.',
+    rumour: 'Mushrooms come up in the forest after a wet night.',
+    did: (S) => S.fungi.count > 0,
+    bests: (S) => {
+      const [id, kg] = Object.entries(S.fungi.best || {}).sort((a, b) => b[1] - a[1])[0] || [];
+      return [id && ['Best find', (FUNGI.find((f) => f.id === id)?.name || id) + ', ' + kg.toFixed(1) + ' kg']];
+    },
+    stamps: [
+      { id: 'fungi1', label: 'First find', got: (S) => S.fungi.count >= 1 },
+      { id: 'fungi25', label: '25 picked', got: (S) => S.fungi.count >= 25 },
+      { id: 'fungirare', label: 'A rare one', got: (S) => Object.keys(S.fungi.best || {}).some((id) => (FUNGI.find((f) => f.id === id)?.tier ?? 0) >= 2) },
+    ],
+  },
+  {
+    id: 'farm', name: 'UBC Farm', sketch: 'farm', at: SHOPS.find((s) => s.id === 'farm')?.at, r: 60, where: 'South Campus. Plant, harvest and pack a basket.',
+    rumour: 'There is a working farm somewhere past South Campus.',
+    did: (S) => (S.farming.harvests || 0) > 0 || (S.farm.best || 0) > 0,
+    bests: (S) => [S.farm.best && ['Best basket', S.farm.best + ' points'], S.farming.harvests && ['Harvests', String(S.farming.harvests)]],
+    stamps: [
+      { id: 'farm1', label: 'First harvest', got: (S) => (S.farming.harvests || 0) >= 1 },
+      { id: 'farm25', label: '25 harvests', got: (S) => (S.farming.harvests || 0) >= 25 },
+      { id: 'farmbasket', label: 'Pack a basket', got: (S) => (S.farm.best || 0) > 0 },
+    ],
+  },
+  {
+    id: 'paintball', name: 'Paintball', sketch: 'paintball', where: 'Anywhere. Grab a marker and find a fight.',
+    rumour: 'People keep turning up covered in paint.',
+    did: (S) => n(S, 'paintball.on') > 0,
+    bests: (S) => [n(S, 'paintball.ko') && ['Knockouts', String(n(S, 'paintball.ko'))]],
+    stamps: [
+      { id: 'pb1', label: 'First KO', got: (S) => n(S, 'paintball.ko') >= 1 },
+      { id: 'pb25', label: '25 KOs', got: (S) => n(S, 'paintball.ko') >= 25 },
+      { id: 'pbout', label: 'Tag a player', got: (S) => n(S, 'paintball.out') >= 1 },
+    ],
+  },
+  {
+    id: 'archery', name: 'Archery Club', sketch: 'archery', at: ARCHERY.at, where: 'Behind the Thunderbird fields. Three ends of six.',
+    rumour: 'You can hear arrows thunking into straw out past the fields.',
+    did: (S) => S.archery.total != null,
+    bests: (S) => [S.archery.total != null && ['Best round', S.archery.total + ' points']],
+    stamps: [
+      { id: 'arch1', label: 'Shoot a round', got: (S) => S.archery.total != null },
+      { id: 'arch150', label: '150 points', got: (S) => S.archery.total >= 150 },
+      { id: 'archx', label: 'An X', got: (S) => S.archery.xs > 0 },
+    ],
+  },
+  {
+    id: 'gunclub', name: 'Sport Shooting Club', sketch: 'gunclub', at: GUNCLUB.at, where: 'Out by the South Campus woods. The ' + GUNCLUB.stage + '.',
+    rumour: 'Steel plates ringing somewhere south of the farm.',
+    did: (S) => S.gunclub.total != null,
+    bests: (S) => [S.gunclub.total != null && ['Best stage', S.gunclub.total.toFixed(1) + ' s']],
+    stamps: [
+      { id: 'gun1', label: 'Shoot the stage', got: (S) => S.gunclub.total != null },
+      { id: 'gun20', label: 'Under 20 s', got: (S) => S.gunclub.total != null && S.gunclub.total < 20 },
+    ],
+  },
+  {
+    id: 'cairn', name: 'Engineering Cairn', sketch: 'cairn', at: CAIRN.at, where: 'By the Engineering buildings. Repaint it before security shows.',
+    rumour: 'The engineers repaint their cairn overnight. They might need a hand.',
+    did: (S) => S.cairn.score != null,
+    bests: (S) => [S.cairn.score != null && ['Best repaint', S.cairn.score + ' points, ' + Math.round((S.cairn.cov || 0) * 100) + '% red']],
+    stamps: [
+      { id: 'cairn1', label: 'First repaint', got: (S) => S.cairn.score != null },
+      { id: 'cairnred', label: 'All red', got: (S) => S.cairn.cov >= 0.95 },
+    ],
+  },
+  {
+    id: 'hackathon', name: 'ICICS Hack Night', sketch: 'hackathon', at: HACKATHON.at, where: 'ICICS. Fix the build before judging.',
+    rumour: 'The CS building lights never seem to go off.',
+    did: (S) => S.hackathon.score != null,
+    bests: (S) => [S.hackathon.score != null && ['Best night', S.hackathon.score + ' points, ' + (S.hackathon.fixed || 0) + ' fixed']],
+    stamps: [
+      { id: 'hack1', label: 'Ship it', got: (S) => S.hackathon.score != null },
+      { id: 'hack10', label: '10 bugs fixed', got: (S) => S.hackathon.fixed >= 10 },
+    ],
+  },
+  {
+    id: 'totem', name: 'Totem Park ping-pong', sketch: 'pong', at: TOTEM.at, where: 'The Totem Park commons lawn.',
+    rumour: 'The Totem Park kids play ping-pong on the lawn all day.',
+    did: (S) => S.totem.played > 0,
+    bests: (S) => [S.totem.played && ['Record', (S.totem.wins || 0) + ' won of ' + S.totem.played]],
+    stamps: [
+      { id: 'pong1', label: 'Win a game', got: (S) => S.totem.wins >= 1 },
+      { id: 'pong10', label: '10 wins', got: (S) => S.totem.wins >= 10 },
+    ],
+  },
+  {
+    id: 'stormwall', name: 'Storm the Wall', sketch: 'wall', at: WALL.at, where: 'Athletes Walk to the wall at the SRC.',
+    rumour: 'There is a four-metre wall by the SRC that people race to climb.',
+    did: (S) => S.wall.t != null,
+    bests: (S) => [S.wall.t != null && ['Best relay', clock(S.wall.t)]],
+    stamps: [
+      { id: 'wall1', label: 'Over the wall', got: (S) => S.wall.t != null },
+      { id: 'wall180', label: 'Under 3:00', got: (S) => S.wall.t != null && S.wall.t < 180 },
+    ],
+  },
+  {
+    id: 'trail6', name: 'Wreck Beach Trail 6', sketch: 'stairs', at: TRAIL6.path[0], where: TRAIL6.steps + ' steps from the beach to SW Marine Drive.',
+    rumour: 'The stairs down to Wreck Beach are brutal on the way back up.',
+    did: (S) => !!S.trail6.times?.length,
+    bests: (S) => [S.trail6.times?.length && ['Best climb', clock(S.trail6.times[0].t)]],
+    stamps: [
+      { id: 'trail1', label: 'Top of the stairs', got: (S) => !!S.trail6.times?.length },
+      { id: 'trailsun', label: 'Sunset climb', got: (S) => !!S.trail6.times?.some((x) => x.sunset) },
+      { id: 'trailfast', label: 'Beat the locals', got: (S) => S.trail6.times?.[0]?.t < Math.min(...TRAIL6.locals.map((l) => l[1])) },
+    ],
+  },
+  {
+    id: 'trials', name: 'Time trials', sketch: 'trials', at: TRIALS[0].gates[0], where: TRIALS.map((t) => t.name).join(', ') + '.',
+    rumour: 'There are start gates painted on the road by Main Mall.',
+    did: (S) => TRIALS.some((t) => trialT(S, t.id) != null),
+    bests: (S) => TRIALS.map((t) => trialT(S, t.id) != null && [t.name, clock(trialT(S, t.id) / 1000)]),
+    stamps: [
+      { id: 'trial1', label: 'First finish', got: (S) => TRIALS.some((t) => trialT(S, t.id) != null) },
+      { id: 'trialall', label: 'Every route', got: (S) => TRIALS.every((t) => trialT(S, t.id) != null) },
+    ],
+  },
+  {
+    id: 'hop', name: 'Fountain hop', sketch: 'fountain', where: 'Every fountain on campus, as fast as you can.',
+    rumour: 'Somebody claims they hit every fountain on campus in one go.',
+    did: (S) => S.hop != null,
+    bests: (S) => [S.hop != null && ['Best run', clock(S.hop / 1000)]],
+    stamps: [
+      { id: 'hop1', label: 'Every fountain', got: (S) => S.hop != null },
+      { id: 'hopfast', label: 'Under 3:00', got: (S) => S.hop != null && S.hop < 180000 },
+    ],
+  },
+  {
+    id: 'market', name: 'Night market', sketch: 'cards', at: FEST.at, r: 40, where: 'Wreck Beach after dark: blackjack, roulette, chuck-a-luck and hold\'em.',
+    rumour: 'Heard there are card tables down at Wreck Beach after dark.',
+    did: (S) => ['blackjack', 'roulette', 'dice', 'holdem'].some((g) => n(S, g + '.hand') > 0),
+    bests: (S) => [n(S, 'blackjack.win') && ['Blackjack wins', String(n(S, 'blackjack.win'))], n(S, 'holdem.win') && ['Hold\'em pots', String(n(S, 'holdem.win'))]],
+    stamps: [
+      { id: 'bj', label: 'Beat the dealer', got: (S) => n(S, 'blackjack.win') >= 1 },
+      { id: 'rl', label: 'Hit at roulette', got: (S) => n(S, 'roulette.win') >= 1 },
+      { id: 'dc', label: 'Triple dice', got: (S) => n(S, 'dice.triple') >= 1 },
+      { id: 'he', label: 'Take a pot', got: (S) => n(S, 'holdem.win') >= 1 },
+    ],
+  },
+  {
+    id: 'selling', name: 'Selling', sketch: 'stall', where: SHOPS.map((s) => s.title).join(', ') + '.',
+    rumour: 'Shopkeepers around campus buy what you find.',
+    did: (S) => n(S, 'shop.sold') > 0,
+    bests: (S) => [S.st['shop.sale'] && ['Best sale', '$' + (S.st['shop.sale'] / 100).toFixed(2)]],
+    stamps: [
+      { id: 'sell1', label: 'First sale', got: (S) => n(S, 'shop.sold') >= 1 },
+      { id: 'sell50', label: '50 sold', got: (S) => n(S, 'shop.sold') >= 50 },
+      { id: 'sellall', label: 'Every stall', got: (S) => SHOPS.every((s) => n(S, 'shop.at.' + s.id) > 0) },
+    ],
+  },
+  {
+    id: 'bike', name: 'Biking', sketch: 'bike', where: 'Your bike follows you. Call it with B.',
+    rumour: 'Your bike is around here somewhere.', did: (S) => n(S, 'bike.m') > 20, any: true,
+    bests: (S) => [S.st['bike.top'] && ['Top speed', kmh(S.st['bike.top'])]],
+    stamps: [
+      { id: 'bike10', label: 'Ride 10 km', got: (S) => n(S, 'bike.m') >= 10000 },
+      { id: 'bike40', label: '40 km/h', got: (S) => S.st['bike.top'] * 3.6 >= 40 },
+      { id: 'air3', label: '3 s of air', got: (S) => S.st['air.top'] >= 3 },
+    ],
+  },
+  {
+    id: 'drive', name: 'Driving', sketch: 'car', where: 'Parked cars all over campus. Some are unlocked.',
+    rumour: 'Not every parked car on campus is locked.', did: (S) => n(S, 'drive.m') > 20,
+    bests: (S) => [S.st['drive.top'] && ['Top speed', kmh(S.st['drive.top'])], n(S, 'drive.m') >= 1000 && ['Driven', km(n(S, 'drive.m'))]],
+    stamps: [
+      { id: 'drive80', label: '80 km/h', got: (S) => S.st['drive.top'] * 3.6 >= 80 },
+      { id: 'drive25', label: 'Drive 25 km', got: (S) => n(S, 'drive.m') >= 25000 },
+    ],
+  },
+  {
+    id: 'bus', name: 'The 99 B-Line', sketch: 'bus', downtown: true, where: 'UBC Exchange to Granville Station and back.',
+    rumour: 'The 99 goes downtown from the bus loop.', did: (S) => n(S, 'bus.ride') > 0,
+    bests: () => [],
+    stamps: [
+      { id: 'bus1', label: 'Ride the 99', got: (S) => n(S, 'bus.ride') >= 1 },
+      { id: 'bus10', label: '10 rides', got: (S) => n(S, 'bus.ride') >= 10 },
+    ],
+  },
+  {
+    id: 'swim', name: 'Swimming', sketch: 'swim', where: 'English Bay, Spanish Banks, Wreck Beach. It is cold.',
+    rumour: 'The ocean is right there. It is probably freezing.', did: (S) => n(S, 'swim.m') > 10,
+    bests: (S) => [n(S, 'swim.m') >= 100 && ['Swum', km(n(S, 'swim.m'))]],
+    stamps: [{ id: 'swim1', label: 'Polar dip', got: (S) => n(S, 'swim.m') > 10 }, { id: 'swim1k', label: 'Swim 1 km', got: (S) => n(S, 'swim.m') >= 1000 }],
+  },
+  {
+    id: 'dance', name: 'Dance club', sketch: 'dance', interiors: true, where: 'The Nest, level 2.',
+    rumour: 'Music thumping somewhere in the Nest.', did: (S) => S.dance.score != null,
+    bests: (S) => [S.dance.score != null && ['Best set', S.dance.score + (S.dance.grade ? ', grade ' + S.dance.grade : '')]],
+    stamps: [{ id: 'dance1', label: 'Hit the floor', got: (S) => S.dance.score != null }],
+  },
+  {
+    id: 'bluechip', name: 'Blue Chip Cookies', sketch: 'cookie', interiors: true, where: 'The Nest, level 1. Work a counter shift.',
+    rumour: 'Blue Chip is always short-staffed.', did: (S) => S.bluechip.tips != null,
+    bests: (S) => [S.bluechip.served && ['Best shift', S.bluechip.served + ' served']],
+    stamps: [{ id: 'chip1', label: 'Work a shift', got: (S) => S.bluechip.tips != null }],
+  },
+  {
+    id: 'camera', name: 'Photography', sketch: 'camera', where: 'Anywhere. Your phone has a camera.',
+    rumour: 'Your phone has a decent camera.', did: (S) => n(S, 'photo.n') > 0,
+    bests: (S) => [sites(S) > 0 && ['Activity sites photographed', sites(S) + ' of 10']],
+    stamps: [{ id: 'photo10', label: 'Photograph 10 sites', got: (S) => sites(S) >= 10 }],
+  },
+];
+
+export const SECTIONS = [['todo', 'Things to do', '#f2c94c'], ['feats', 'Feats', '#f29c9c'], ['specimens', 'Specimens', '#9fd3a8'], ['photos', 'Photos', '#9fc3ec']];

@@ -4,6 +4,7 @@ import { FACES, ChipStacks, feltPad, padAt } from './kit.js';
 import { balance, spend, earn, money } from '../../economy/wallet.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
+import { stat } from '../../core/stats.js';
 
 const MIN = 50, SPOT = 1000, ROLL = 1.9;
 const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
@@ -203,6 +204,9 @@ export class Dice {
     const best = Math.max(...Object.keys(this.bets).map((f) => out.filter((d) => d === Number(f)).length));
     this.msg = out.join(' · ') + '. ' + (pay ? (best === 3 ? 'Triple! ' : best === 2 ? 'Double! ' : '') + 'You get ' + money(pay) + ' back on ' + money(s) + '.' : 'No match this time.');
     if (pay) earn(pay / 100, 'dice');
+    stat('dice.hand');
+    if (pay > s) stat('dice.win');
+    if (best === 3) stat('dice.triple');
     this.fest.say(this.b.npc, best === 3 ? 'Three of a kind! Pays 3 to 1!' : pay > s ? 'Winner!' : pay ? 'Some back.' : 'Not your faces.');
     this.fest.tone('sine', pay > s ? 660 : 400, pay > s ? 990 : 320, 0.3, 0.05);
     this.bets = {};

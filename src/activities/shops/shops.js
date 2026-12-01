@@ -12,6 +12,7 @@ import { BY_ID } from '../fishing/fishloot.js';
 import { balance, earn, money, onWallet } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
+import { stat, best } from '../../core/stats.js';
 
 const STORE = 'ubcsim.shops', VERSION = 1, HALF = 20 * 60e3, GLUT = 0.15, FLOOR = 0.3, TALK = 2.8, SHOW = 300;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -143,6 +144,9 @@ export class Shops {
     take(list.map((e) => e.u));
     try { localStorage.setItem(STORE, JSON.stringify(this.saved)); } catch {}
     earn(total / 100, 'shop');
+    stat('shop.sold', list.length);
+    stat('shop.at.' + shop.id);
+    best('shop.sale', total);
     this.note = 'Sold ' + (list.length > 1 ? list.length + ' × ' : '') + g.name + ' for ' + money(total);
     this.ctx.sound?.chime?.([660, 880, 1046]);
     this.render();
