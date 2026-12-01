@@ -70,6 +70,13 @@ const SIDE = ['thX', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ',
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
 const HOLD = [new THREE.Vector3(-0.21, 1.3, 0.3), new THREE.Vector3(-0.19, 1.32, 0.54)];
 const RIDER = new THREE.Vector3(0, 0.11, -0.2);
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+const CARRY = {
+  read: { hands: [V3(-0.25, 1.2, 0.42), V3(0.01, 1.2, 0.42)], q: Q(-0.85, 0, 0), head: 0.35 },
+  phone: { hands: [V3(-0.1, 1.22, 0.34), null], q: Q(-1, 0, 0), head: 0.3 },
+  phoneLand: { hands: [V3(-0.085, 1.5, 0.38), V3(0.085, 1.5, 0.38)], q: Q(-1.45, Math.PI / 2, 0), head: 0 },
+};
 
 export const BIKE = {
   wheel: 0.34,
@@ -193,6 +200,13 @@ export class Avatar {
     this.land = 0;
     this.waveT = 9;
     this.wv = 0;
+    this.carryPose = null;
+    this.carryW = 0;
+    this.carryAt = new THREE.Vector3();
+    this.ct = [new THREE.Vector3(), new THREE.Vector3()];
+    this.cw = [0, 0];
+    this.cq = new THREE.Quaternion();
+    this.prop = null;
     this.crank = Math.PI / 2;
     this.pw = 0;
     this.acc = 0;
@@ -406,6 +420,32 @@ export class Avatar {
     this.waveT = 0;
   }
 
+  attachToHands(prop, pose, w = 1) {
+    if (this.prop !== prop) {
+      this.prop?.removeFromParent();
+      this.prop = prop;
+    }
+    if (prop.parent !== this.body) this.body.add(prop);
+    if (pose && this.carryW < 0.01) {
+      const C = CARRY[pose];
+      for (let i = 0; i < 2; i++) {
+        this.ct[i].copy(C.hands[i] ?? C.hands[0]);
+        this.cw[i] = C.hands[i] ? 1 : 0;
+      }
+      this.cq.copy(C.q);
+    }
+    this.carryPose = pose;
+    this.carryW = w;
+    prop.visible = w > 0.05;
+  }
+
+  detachFromHands() {
+    this.prop?.removeFromParent();
+    this.prop = null;
+    this.carryPose = null;
+    this.carryW = 0;
+  }
+
   ground(s, speed) {
     const a = smooth(0.15, 2.2, speed), r = smooth(4.8, 7.5, speed), still = 1 - a, t = this.t, ph = this.phase;
     s.hipY = a * (Math.abs(Math.cos(ph)) - 0.63) * (0.05 + 0.04 * r) - 0.05 * r;
@@ -611,7 +651,27 @@ export class Avatar {
       }
     }
 
-    const wv = this.wv;
+    const cw = this.carryW;
+    if (cw > 0.001) {
+      const C = CARRY[this.carryPose], e = 1 - Math.exp(-10 * dt);
+      p.hdX = lerp(p.hdX, C.head, cw);
+      chestFrame(p);
+      this.carryAt.set(0, 0, 0);
+      for (let i = 0; i < 2; i++) {
+        this.ct[i].lerp(C.hands[i] ?? C.hands[0], e);
+        this.cw[i] += ((C.hands[i] ? 1 : 0) - this.cw[i]) * e;
+        this.carryAt.addScaledVector(this.ct[i], 0.5);
+        const w = cw * this.cw[i];
+        if (w < 0.001) continue;
+        reachArm(s, i, this.ct[i], this.dims.sh);
+        for (const key of ['shX', 'shY', 'shZ', 'up', 'elX', 'elZ']) p[key + i] = lerp(p[key + i], s[key + i], w);
+        p['haX' + i] = lerp(p['haX' + i], 0.2, w);
+        p['haZ' + i] = lerp(p['haZ' + i], 0, w);
+      }
+      this.cq.slerp(C.q, e);
+    }
+
+    const wv = this.wv * (1 - cw);
     if (wv > 0.001) {
       p.hdZ += 0.12 * wv;
       p.hdX -= 0.08 * wv;
@@ -699,6 +759,16 @@ export class Avatar {
     this.groove?.(p);
     p.hipX += o.flip || 0;
     this.pose();
+    if (cw > 0.001 && this.prop) this.place(cw);
+  }
+
+  place(cw) {
+    const prop = this.prop, n = this.cw[0] + this.cw[1];
+    this.body.updateMatrixWorld(true);
+    prop.position.set(0, 0, 0);
+    for (let i = 0; i < 2; i++) prop.position.addScaledVector(this.body.worldToLocal(this.hands[i].localToWorld(_v.set(0, -GRIP, 0.01))), this.cw[i] / n);
+    prop.quaternion.copy(this.cq);
+    prop.scale.setScalar(Math.max(0.01, smooth(0.05, 0.4, cw)));
   }
 
   pose() {

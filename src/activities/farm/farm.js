@@ -1014,7 +1014,7 @@ export class Farm {
 
   bindInput() {
     addEventListener('keydown', (e) => {
-      if (!K.is(e, 'interact') || e.repeat || isTyping(e) || this.ctx.state() !== 'play' || document.body.matches('.menu-open, .map-open')) return;
+      if (!K.is(e, 'interact') || e.repeat || isTyping(e) || this.ctx.state() !== 'play' || document.body.matches('.held-open, .map-open')) return;
       if (this.act()) e.stopImmediatePropagation();
     });
   }

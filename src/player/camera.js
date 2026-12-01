@@ -84,7 +84,7 @@ export class CameraRig {
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
     const aiming = paintball.aiming;
-    const mode = state === 'character' ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
+    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
       if (this.mode !== null) {
         const ads = aiming !== this.aiming;
@@ -162,13 +162,17 @@ export class CameraRig {
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
     fov += 7 * (P.slide || 0);
+    const zoom = this.ctx.photo?.().lens || 1;
+    if (zoom > 1.001) fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) / zoom));
     if (Math.abs(camera.fov - fov) > 0.001) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
     cam.fpView = (mode === 'fp' || this.t < 1) && camera.position.distanceToSquared(this.eye) < HIDE_R * HIDE_R;
-    const focus = this.ctx.focus?.();
-    avatar.setVisible(!cam.fpView && !(focus?.k > 0.4));
+    const table = this.ctx.focus?.();
+    const focus = table || (this.ctx.selfie?.() ? null : this.ctx.held?.());
+    avatar.setVisible(table ? !cam.fpView && !(table.k > 0.4) : !cam.fpView || focus?.k > 0.4);
+    if (this.ctx.photo?.().active) avatar.tag.visible = false;
     this.ctx.vehicles.cockpit(D && cam.fpView ? D.it : null, D?.steer, D?.idx);
     const flip = mode === 'fp' && !D ? this.ctx.flip() : 0;
     if (flip && this.ctx.rolling()) {

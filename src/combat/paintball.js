@@ -9,6 +9,7 @@ import { GunSfx } from './gunsfx.js';
 import { bindings as K } from '../core/bindings.js';
 import { npcRay } from '../npc/npcbody.js';
 import { packRest, unpackRest } from '../render/bodypaint.js';
+import { stat } from '../core/stats.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
 const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
@@ -51,6 +52,7 @@ export class Paintball {
     this.reloading = 0;
     this.cooldown = 0;
     this.firing = false;
+    this.stowed = false;
     this.queued = null;
     this.charging = false;
     this.charge = 0;
@@ -178,7 +180,7 @@ export class Paintball {
   bindInput() {
     const canvas = this.ctx.canvas;
     addEventListener('keydown', (e) => {
-      if (isTyping(e) || this.ctx.state() !== 'play') return;
+      if (isTyping(e) || this.stowed || this.ctx.state() !== 'play') return;
       if (K.is(e, 'aim')) {
         if (!e.repeat && this.active) this.pressAds('key');
         return;
@@ -191,7 +193,7 @@ export class Paintball {
     });
     addEventListener('keyup', (e) => { if (K.is(e, 'aim')) this.releaseAds('key'); });
     canvas.addEventListener('mousedown', (e) => {
-      if (!this.active || this.ctx.state() !== 'play') return;
+      if (!this.active || this.stowed || this.ctx.state() !== 'play') return;
       if (e.button === 0) this.pressFire();
       if (e.button === 2) this.pressAds('mouse');
     });
@@ -200,7 +202,7 @@ export class Paintball {
       if (e.button === 2) this.releaseAds('mouse');
     });
     canvas.addEventListener('wheel', (e) => {
-      if (!this.active || this.ctx.state() !== 'play') return;
+      if (!this.active || this.stowed || this.ctx.state() !== 'play') return;
       e.preventDefault();
       const now = performance.now();
       if (now - this.wheelAt > 300) this.wheel = 0;
@@ -260,6 +262,7 @@ export class Paintball {
       this.lastYaw = this.ctx.cam.yaw;
       this.lastPitch = this.ctx.cam.pitch;
       if (this.loan) return;
+      stat('paintball.on');
       const aim = this.toggleAim ? 'right-click or ' + K.text('aim') + ' toggles aim' : 'hold right-click or ' + K.text('aim') + ' to aim';
       this.ctx.toast('Paintball: ' + this.weapon.name + '. Click to fire, ' + aim + ', ' + K.text('weapon1') + '-' + K.text('weapon' + WEAPONS.length) + ' or wheel to switch, ' + K.text('reload') + ' to reload, ' + K.text('paintball') + ' to leave.', 4600);
     } else {
@@ -411,6 +414,7 @@ export class Paintball {
     net.on('out', (d) => {
       if (!d || d.from === this.selfId || d.by !== this.selfId) return;
       this.score += SCORE.out;
+      stat('paintball.out');
       this.confirm(true);
       this.ctx.toast('You tagged ' + (d.name || 'a player') + ' out!', 2200);
     });
@@ -553,6 +557,7 @@ export class Paintball {
     if (reaction === 'fight') this.provoke(t);
     if (reaction === 'ko') {
       this.score += SCORE.ko;
+      if (!this.loan) stat('paintball.ko');
       this.confirm(true);
       this.ctx.toast('Knocked out ' + (t.name || 'them') + '!', 1800);
     }
@@ -676,7 +681,7 @@ export class Paintball {
     this.time += dt;
     const { camera, cam, player: P } = this.ctx;
     const state = this.ctx.state();
-    const playing = state === 'play' && !this.killcam?.active;
+    const playing = state === 'play' && !this.stowed && !this.killcam?.active;
     const w = this.weapon;
     ADS_ZOOM += (zoomFor(w.adsFov) - ADS_ZOOM) * (1 - Math.exp(-10 * dt));
     this.syncPeers();
@@ -721,8 +726,8 @@ export class Paintball {
         }
       }
       this.viewmodel.setLook(this.ctx.look());
-      this.viewmodel.root.visible = state !== 'character' && cam.fpView;
-      this.held.update(dt, !P.riding && !P.swimming && !P.climbing, state !== 'character' && !cam.fpView, cam.pitch);
+      this.viewmodel.root.visible = !this.stowed && cam.fpView;
+      this.held.update(dt, !this.stowed && !P.riding && !P.swimming && !P.climbing, !this.stowed && !cam.fpView, cam.pitch);
       const zoom = Math.tan((VM_FOV * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360);
       this.viewmodel.update(dt, camera, { ads, zoom, speed, grounded: P.grounded, sprint, dyaw, dpitch, charge: this.charge, reload: this.reloading > 0 ? 1 - this.reloading / w.reload : 0 });
       const px = Math.round(Math.max(3, Math.min(70, ((this.spreadAngle(false, this.charge) + (w.cone?.hip || 0)) * innerHeight) / 2 / Math.tan((camera.fov * Math.PI) / 360))));
