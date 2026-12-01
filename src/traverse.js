@@ -42,6 +42,7 @@ const DOOR_REACH = 2.6;
 const MANTLE = { base: 0.34, perMetre: 0.06 };
 const TURN = Math.PI * 2;
 const SPIN = { flip: 12.5, roll: 10.5, bike: 11 };
+const ROLL = { speed: 11, end: 7 };
 const CLEAN = 0.75;
 const REACH = 48;
 const CELL = 32;
@@ -660,12 +661,22 @@ export class Traverse {
     } else if (P.grounded) {
       if (this.kind) return;
       this.queue('roll');
-      const hs = Math.hypot(P.vel.x, P.vel.z), s = Math.max(hs, 8.5);
-      P.vel.x = Math.sin(P.heading) * s;
-      P.vel.z = Math.cos(P.heading) * s;
+      this.rollFrom = Math.min(Math.hypot(P.vel.x, P.vel.z), 14);
+      this.rollStep(0);
     } else {
       this.queue('flip');
     }
+  }
+
+  rollStep() {
+    const P = this.P, t = this.goal ? Math.min(1, this.flip / this.goal) : 0;
+    const s = Math.max(this.rollFrom || 0, ROLL.speed + (ROLL.end - ROLL.speed) * t);
+    P.vel.x = Math.sin(P.heading) * s;
+    P.vel.z = Math.cos(P.heading) * s;
+  }
+
+  get rolling() {
+    return this.kind === 'roll' && !this.scored;
   }
 
   queue(kind) {
