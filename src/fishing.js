@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dismissable } from './ui.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { paintMaterial } from './paint.js';
 import { pointInRing } from './physics.js';
@@ -291,7 +292,7 @@ export class Fishing {
       power: el('div', 'fish-power', '<span>Cast</span><div><i></i></div>'),
       bite: el('div', 'fish-bite', '<b>!</b>'),
       reel: el('div', 'fish-reel', '<b class="fr-hint"></b><div class="fr-phase"><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div><div class="fr-line" title="Line tension"><i></i></div><b class="fr-alert"></b></div><div class="fr-stam"><span>Stamina</span><div><i></i></div></div><div class="fr-keys"></div>'),
-      card: el('div', 'fish-card', '<img alt=""><div class="fc-text"><span class="fc-tier"></span><b class="fc-name"></b><span class="fc-size"></span><span class="fc-note"></span><span class="fc-best"></span></div>'),
+      card: dismissable(el('div', 'fish-card', '<img alt=""><div class="fc-text"><span class="fc-tier"></span><b class="fc-name"></b><span class="fc-size"></span><span class="fc-note"></span><span class="fc-best"></span></div>')),
     };
     const r = this.el.reel;
     Object.assign(this.el, { powerBar: this.el.power.querySelector('i'), hint: r.querySelector('.fr-hint'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), keys: r.querySelector('.fr-keys'), icon: this.el.card.querySelector('img') });

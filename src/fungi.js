@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dismissable } from './ui.js';
 import { pointInRing } from './physics.js';
 import { heightAt, slopeAt, WATER_LEVEL } from './terrain.js';
 import { OAK, MAPLE, FIR, CEDAR, treeSpec } from './trees.js';
@@ -300,7 +301,7 @@ export class Fungi {
     card.hidden = true;
     card.innerHTML = '<canvas></canvas><div class="fc-text"><span class="fc-tier"></span><b class="fc-name"></b><span class="fc-size"></span><span class="fc-note"></span><span class="fc-best"></span></div>';
     document.getElementById('hud').append(card);
-    this.card = card;
+    this.card = dismissable(card);
     this.icon = card.querySelector('canvas');
   }
 

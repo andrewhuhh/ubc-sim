@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { SPECIES, treeSpec } from './trees.js';
 import { Splash } from './splash.js';
-import { meter, setMeter } from './ui.js';
+import { meter, setMeter, dismissable } from './ui.js';
 import { STEP } from './physics.js';
 import { SOLID } from './colliders.js';
 import { bindings as K } from './bindings.js';
@@ -174,7 +174,7 @@ export class Traverse {
     this.meterEl = meter('thin good');
     this.meterEl.id = 'stamina';
     this.meterEl.hidden = true;
-    hud.append(this.toastEl, this.meterEl);
+    hud.append(dismissable(this.toastEl, undefined, false), this.meterEl);
   }
 
   bind() {

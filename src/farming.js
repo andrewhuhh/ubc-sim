@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dismissable } from './ui.js';
 import { heightAt, slopeAt } from './terrain.js';
 import { BY_ID, CROPS, STAGES, TIERS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
 
@@ -214,7 +215,7 @@ export class Farming {
     card.hidden = true;
     card.innerHTML = '<div class="farm-icon"></div><div class="fc-text"><span class="fc-tier"></span><b class="fc-name"></b><span class="fc-size"></span><span class="fc-note"></span><span class="fc-best"></span></div>';
     document.getElementById('hud').append(card);
-    this.card = card;
+    this.card = dismissable(card);
   }
 
   initializeWindow() {

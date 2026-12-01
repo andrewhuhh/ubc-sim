@@ -37,6 +37,7 @@ import { setProgress, fetchJSON, takeResume, guardContext } from './loading.js';
 import { Seats } from './furniture.js';
 import { Driving } from './driving.js';
 import { bindings as K, norm, refresh as refreshKeys } from './bindings.js';
+import { dismissable, dismiss, dismissedAt } from './ui.js';
 import { ControlsPanel } from './controls.js';
 import { Wildlife } from './wildlife.js';
 import { onWallet, money } from './wallet.js';
@@ -308,6 +309,8 @@ const trials = new TimeTrials({
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
   fun: { get: () => settings.fun, force: (on) => { settings.fun = on; syncMenu(); }, restore: (on) => setOption('fun', on) },
 });
+dismissable($('toast'), undefined, false);
+dismissable($('run'), () => { if (trials.result) trials.result.until = 0; run.finishedAt = 0; $('run').hidden = true; });
 const drive = new Driving({
   player: P, avatar, physics, paintball, sound, toast, vehicles: world.vehicles, bounds: data.bounds, wet: inWater, open: (x, z) => !inWater(x, z),
   busy: () => interiors.inside || fishing.equipped || clubs.busy || seats.sitting,
@@ -368,7 +371,7 @@ document.addEventListener('pointerlockchange', () => {
   }
   if (killcam.active) return killcam.skip();
   if (mapOpen || bookOpen || handbookOpen) stateAt = performance.now();
-  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
+  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
@@ -404,6 +407,11 @@ function turnCamera(dx, dy, k = 0.0024) {
 }
 
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
+
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' || isTyping(e) || state !== 'play' || menuOpen || mapOpen || bookOpen || handbookOpen || farming.open || killcam.active) return;
+  if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
+}, true);
 
 addEventListener('keydown', (e) => {
   if (isTyping(e)) {
@@ -586,6 +594,7 @@ function updateHop() {
   const panel = $('run');
   const visible = run.active || (run.finishedAt && performance.now() - run.finishedAt < 8000);
   panel.hidden = !visible;
+  panel.toggleAttribute('data-live', run.active);
   beacons.forEach((b, i) => { b.visible = run.active && !run.done.has(i); });
   if (!visible) return;
   $('run-name').textContent = 'Fountain hop';
