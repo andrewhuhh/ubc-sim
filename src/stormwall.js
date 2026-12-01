@@ -4,6 +4,7 @@ import { WALL as W } from './recdata.js';
 import { colliders, POST } from './colliders.js';
 import { frame, merge, post, beam, block, solid, canvasTex, mapIcon, ground, clamp, loadBest, saveBest } from './clubkit.js';
 import { Crew, fmtClock } from './venuekit.js';
+import { earn } from './wallet.js';
 import { bindings as K } from './bindings.js';
 
 const LEGS = { sprint: 'Sprint', swim: 'Swim', bike: 'Bike', wall: 'The Wall' };
@@ -291,6 +292,7 @@ export class StormWall {
     const r = this.run;
     r.splits.push([LEGS.wall, r.t - r.legAt]);
     const total = r.t, prev = this.best.t, record = prev == null || total < prev;
+    earn(8, 'stormwall');
     if (record) {
       this.best = { t: total, splits: r.splits };
       saveBest('ubcsim.stormwall', this.best);

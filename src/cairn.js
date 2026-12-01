@@ -6,6 +6,7 @@ import { heightAt, baseOf } from './terrain.js';
 import { colliders, ARCH, POST } from './colliders.js';
 import { CAIRN as C } from './clubdata.js';
 import { Cast, castLook } from './cast.js';
+import { earn } from './wallet.js';
 import { frame, merge, post, beam, block, canvasTex, signTexture, mapIcon, clamp, loadBest, saveBest } from './clubkit.js';
 import { bindings as K } from './bindings.js';
 
@@ -359,6 +360,7 @@ export class Cairn {
     const cov = this.coverage, full = cov >= 0.95;
     const raw = Math.round(cov * 1000) + (caught ? 0 : 250) + (full ? 250 : 0);
     const score = caught ? Math.round(raw / 2) : raw;
+    earn(Math.min(10, score / 150), 'cairn');
     const prev = this.best.score || 0, record = score > prev;
     if (record) {
       this.best = { score, cov };

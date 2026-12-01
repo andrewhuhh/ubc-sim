@@ -191,6 +191,7 @@ export class Avatar {
     this.pw = 0;
     this.acc = 0;
     this.lastSpeed = 0;
+    this.groove = null;
     this.setLook(look);
   }
 
@@ -313,6 +314,25 @@ export class Avatar {
       add(cyl(0.067, 0.054, 0.38, 8, lx, 0.27, 0), this.shins[i], L.pantsColor);
       add(box(0.115, 0.08, 0.25, lx, 0.05, 0.045), this.feet[i], '#f1f0ec');
       add(box(0.12, 0.028, 0.262, lx, 0.014, 0.045), this.feet[i], '#3a3a42');
+    }
+
+    if (L.hat === 'cap') {
+      add(new THREE.SphereGeometry(0.158, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 0.9, 1.06).translate(0, hy + 0.03, -0.005), this.head, '#002145');
+      add(box(0.2, 0.016, 0.13, 0, hy + 0.035, 0.19), this.head, '#002145');
+      add(box(0.09, 0.07, 0.02, 0, hy + 0.09, 0.14), this.head, '#f2a900');
+      add(ball(0.018, 5, 3, 0, hy + 0.175, 0), this.head, '#f2a900');
+    } else if (L.hat === 'toque') {
+      add(new THREE.SphereGeometry(0.162, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.25, 1.06).translate(0, hy + 0.02, -0.005), this.head, '#0055b7');
+      add(cyl(0.166, 0.166, 0.06, 10, 0, hy + 0.04, -0.005, 1.06, true), this.head, '#f2a900');
+      add(ball(0.05, 7, 5, 0, hy + 0.23, -0.01), this.head, '#f2a900');
+    }
+    if (L.scarf === 'ubc') {
+      add(new THREE.TorusGeometry(0.085, 0.038, 5, 10).rotateX(Math.PI / 2).translate(0, 1.49, 0.005), this.chest, '#0055b7');
+      for (let k = 0; k < 4; k++) add(box(0.075, 0.065, 0.03, 0.07, 1.39 - k * 0.065, front + 0.03), this.chest, k % 2 ? '#f2a900' : '#0055b7');
+    }
+    if (L.crest === 'ubc' && L.top !== 'tee') {
+      add(box(0.085, 0.1, 0.02, -0.095, 1.38, front - 0.006), this.chest, '#f2a900');
+      add(box(0.05, 0.055, 0.022, -0.095, 1.385, front - 0.005), this.chest, '#fbf7ee');
     }
 
     if (L.bag === 'backpack') {
@@ -649,6 +669,7 @@ export class Avatar {
       set('elX1', -0.1);
       set('haX1', 0.6);
     }
+    this.groove?.(p);
     p.hipX += o.flip || 0;
     this.pose();
   }

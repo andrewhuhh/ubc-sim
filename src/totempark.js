@@ -3,6 +3,7 @@ import { paintMaterial } from './paint.js';
 import { TOTEM as T } from './recdata.js';
 import { POST } from './colliders.js';
 import { frame, merge, post, block, solid, signTexture, mapIcon, clamp, loadBest, saveBest } from './clubkit.js';
+import { earn } from './wallet.js';
 import { Crew, hourNow } from './venuekit.js';
 import { bindings as K } from './bindings.js';
 
@@ -250,6 +251,7 @@ export class TotemPark {
   over() {
     const g = this.game;
     const won = g.you > g.them, margin = g.you - g.them;
+    earn(won ? 6 : 2, 'pong');
     const b = this.best;
     b.played = (b.played || 0) + 1;
     if (won) b.wins = (b.wins || 0) + 1;

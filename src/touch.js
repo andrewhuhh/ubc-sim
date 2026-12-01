@@ -287,6 +287,7 @@ export class TouchControls {
     };
     if (!prompt.hidden) add(prompt.innerHTML);
     for (const tag of document.querySelectorAll('#npc-tags .npc-tag.prompt')) if (tag.style.display !== 'none') add(tag.innerHTML);
+    for (const k of document.querySelectorAll('#club-hud [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
     if (!$('run').hidden && /^Hold /.test($('run-foot').textContent)) out.push({ key: K.code('race'), text: 'Hold to give up', hold: true });
     return out;
   }

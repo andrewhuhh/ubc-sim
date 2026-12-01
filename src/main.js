@@ -22,6 +22,7 @@ import { Hud } from './hud.js';
 import { Fishing } from './fishing.js';
 import { Clubs } from './clubs.js';
 import { CLUB_PLACES, inArcheryLanes } from './clubdata.js';
+import { VENUE_PLACES } from './venuedata.js';
 import { Farm, prepareFarm } from './farm.js';
 import { TimeTrials } from './timetrials.js';
 import { TRIAL_PLACES } from './trialroutes.js';
@@ -36,6 +37,7 @@ import { Driving } from './driving.js';
 import { bindings as K, norm, refresh as refreshKeys } from './bindings.js';
 import { ControlsPanel } from './controls.js';
 import { Wildlife } from './wildlife.js';
+import { onWallet, money } from './wallet.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -119,6 +121,7 @@ for (const l of world.labels) addPlace({ name: l.name, x: l.x, z: l.z, kind: 'bu
 for (const p of data.pois) addPlace({ name: p.n, x: p.x, z: p.z, kind: p.t });
 for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); addPlace({ name: a.n, x, z, kind: a.t }); }
 for (const p of CLUB_PLACES) addPlace(p);
+for (const p of VENUE_PLACES) addPlace(p);
 for (const p of TRIAL_PLACES) addPlace(p);
 for (const p of REC_PLACES) addPlace(p);
 const shopCount = new Map();
@@ -279,6 +282,8 @@ function toast(text, ms = 2600) {
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
+onWallet((cents, gain) => { if (gain > 0) toast('+' + money(gain) + ' on your UBCcard · ' + money(cents) + ' total', 2200); });
+
 function chime(notes) {
   sound.chime(notes);
 }
@@ -289,7 +294,7 @@ paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
 const fishing = new Fishing({ renderer, panel: (open) => setState('play', open ? 'book' : ''), scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
-const clubs = new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst() });
+const clubs = new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook });
 const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const trials = new TimeTrials({
   scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hopActive: () => run.active,

@@ -3,6 +3,7 @@ import { paintMaterial } from './paint.js';
 import { POST } from './colliders.js';
 import { HACKATHON as C } from './clubdata.js';
 import { Cast, castLook } from './cast.js';
+import { earn } from './wallet.js';
 import { frame, merge, post, block, solid, canvasTex, mapIcon, clamp, loadBest, saveBest } from './clubkit.js';
 import { bindings as K } from './bindings.js';
 
@@ -279,6 +280,7 @@ export class Hackathon {
     this.game = null;
     this.loaned = false;
     const score = Math.max(0, g.score), prev = this.best.score || 0, record = score > prev;
+    earn(Math.min(10, score / 150), 'hack');
     if (record) {
       this.best = { score, fixed: g.fixed };
       saveBest('ubcsim.hackathon', this.best);

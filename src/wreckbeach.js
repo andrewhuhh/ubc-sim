@@ -3,6 +3,7 @@ import { paintMaterial } from './paint.js';
 import { TRAIL6 as T } from './recdata.js';
 import { colliders } from './colliders.js';
 import { merge, post, frame, signTexture, canvasTex, mapIcon, ground, clamp, loadBest, saveBest } from './clubkit.js';
+import { earn } from './wallet.js';
 import { Crew, hourNow, sunsetHour, fmtClock } from './venuekit.js';
 import { bindings as K } from './bindings.js';
 
@@ -201,6 +202,7 @@ export class WreckBeach {
   finish() {
     const r = this.run;
     const total = Math.max(0, r.t - (r.bonus ? BONUS : 0));
+    earn(6, 'trail6');
     const prev = this.best.times[0]?.t;
     this.best.times = [...this.best.times, { t: total, sunset: r.bonus }].sort((a, b) => a.t - b.t).slice(0, 5);
     saveBest('ubcsim.trail6', this.best);

@@ -40,12 +40,12 @@ const nest = {
     { f: 0, r: [-12, 26, 9, 18], walls: false, label: 'Agora terraces' },
     { f: 1, r: [-30, -4, -24, 0], kind: 'food', side: 't0', walls: false, label: 'Level 1 food outlets' },
     { f: 1, r: [-3, 7, -25, 9], walls: false, label: 'Main concourse' },
-    { f: 1, r: [10, 28, -23, -8], kind: 'cafe', side: 't0', label: 'Blue Chip Cafe', walls: ['s0', 's1', 't1'], doors: [['t1', 13, 2], ['s0', -12, 2]] },
+    { f: 1, r: [10, 28, -23, -8], label: 'Blue Chip Cookies', walls: ['s0', 's1', 't1'], doors: [['t1', 13, 2], ['s0', -12, 2]] },
     { f: 1, r: [10, 28, -6, 6], kind: 'market', front: 's0', label: 'AMS Grocery', doors: [['s0', 0, 2.2], ['t0', 13, 2]] },
     { f: 1, r: [30, 44, -22, -6], kind: 'cells', side: 's0', w: 5.3, cells: ['cafe', 'club', 'cafe'], labels: ['Teadot', 'RBC on Campus', 'Thirstyyy'] },
     { f: 1, r: [-42, -28, 6, 18], kind: 'lounge', walls: false, label: 'Agora lounge' },
     { f: 1, r: [30, 44, 8, 26], kind: 'cells', side: 's0', w: 6, cells: ['office', 'office', 'club'], labels: ['AMS Safewalk', 'Security', 'Honour Roll'] },
-    { f: 2, r: [-44, -14, -26, -6], kind: 'hall', front: 's0', label: 'Great Hall', doors: [['t1', -18, 2.4], ['s1', -10, 2.4]] },
+    { f: 2, r: [-44, -14, -26, -6], front: 's0', label: 'Great Hall', doors: [['t1', -18, 2.4], ['s1', -10, 2.4]] },
     { f: 2, r: [-12, -2, -25, -14], kind: 'climb', side: 't0', h: 6.8, span: 2, label: 'Climbing wall', doors: [['t1', -7, 2.4]] },
     { f: 2, r: [0, 14, -25, -12], kind: 'cells', side: 't1', w: 4.6, cells: ['office', 'meeting', 'office'], labels: ['The Ubyssey'] },
     { f: 2, r: [16, 30, -24, -10], kind: 'cells', side: 't1', w: 3.5, cells: ['meeting'], labels: ['Study room'] },
@@ -230,4 +230,20 @@ const doorsOnly = [
   { name: 'Chemistry Physics Building', doors: [{ x: -490.1, z: -577.3 }] },
 ];
 
-export const SPECS = [nest, ikb, koerner, buchananA, ...doorsOnly];
+const bookstore = {
+  name: 'UBC Bookstore',
+  type: 'library',
+  theme: 'food',
+  levels: [0],
+  H: 7.8,
+  names: ['Main floor'],
+  area: ['Sales floor'],
+  doors: [{ x: -446.1, z: -527.4, name: 'University Boulevard entrance' }],
+  rooms: [
+    { f: 0, r: [-18, 22, -18, 17], walls: false, label: 'Sales floor' },
+    { f: 0, r: [0, 20, -22, -8], walls: false, label: 'UBC merch' },
+    { f: 0, r: [-17, -3, 0, 16], kind: 'stacks', axis: 't', walls: false, label: 'Textbooks' },
+  ],
+};
+
+export const SPECS = [nest, ikb, koerner, buchananA, bookstore, ...doorsOnly];
