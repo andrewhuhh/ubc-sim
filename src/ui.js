@@ -1,3 +1,5 @@
+import { bindings as K } from './bindings.js';
+
 export const key = (k) => '<kbd class="ui-key">' + k + '</kbd>';
 
 export function card(html, cls = '') {
@@ -21,11 +23,22 @@ export function setMeter(el, v) {
 const pops = [];
 let popAt = -1e9;
 const X = '<button type="button" class="ui-x" aria-label="Close" title="Close (Esc)">×</button>';
+const H = '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (Esc)"><kbd data-act="dismiss">' + K.text('dismiss') + '</kbd></button>';
+
+export function autoclose(el, ms) {
+  el.removeAttribute('data-timed');
+  void el.offsetWidth;
+  el.style.setProperty('--ui-drain', ms + 'ms');
+  el.setAttribute('data-timed', '');
+}
 
 export function dismissable(el, close = () => { el.hidden = true; }, esc = true) {
-  const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', X);
+  const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', esc ? H : X);
   add();
-  new MutationObserver(add).observe(el, { childList: true });
+  new MutationObserver((list) => {
+    if (list.some((m) => m.type === 'childList')) add();
+    if (el.hidden) el.removeAttribute('data-timed');
+  }).observe(el, { childList: true, attributes: true, attributeFilter: ['hidden'] });
   el.dataset.pop = '';
   el.addEventListener('click', () => { if (!el.hasAttribute('data-live')) close(); });
   pops.push({ el, close, esc });

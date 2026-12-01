@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable } from './ui.js';
+import { dismissable, autoclose } from './ui.js';
 
 const proj = new THREE.Vector3();
 
@@ -46,5 +46,6 @@ export class NpcHud {
     this.card.innerHTML = html;
     this.card.hidden = false;
     this.cardUntil = performance.now() + ms;
+    autoclose(this.card, this.cardUntil - performance.now());
   }
 }

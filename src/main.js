@@ -38,7 +38,7 @@ import { setProgress, fetchJSON, takeResume, guardContext } from './loading.js';
 import { Seats } from './furniture.js';
 import { Driving } from './driving.js';
 import { bindings as K, norm, refresh as refreshKeys } from './bindings.js';
-import { dismissable, dismiss, dismissedAt } from './ui.js';
+import { dismissable, dismiss, dismissedAt, autoclose } from './ui.js';
 import { ControlsPanel } from './controls.js';
 import { Wildlife } from './wildlife.js';
 import { onWallet, money } from './wallet.js';
@@ -266,14 +266,6 @@ const paintball = new Paintball({
 world.crowd.attach({ paintball, physics, sound });
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
-const beacons = HOP.map((c) => {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 90, 20, 1, true), beaconMat);
-  m.position.set(c.x, heightAt(c.x, c.z) + 45, c.z);
-  m.visible = false;
-  scene.add(m);
-  return m;
-});
-
 let state = 'intro';
 let menuOpen = false, mapOpen = false, bookOpen = false, handbookOpen = false;
 let handbook = null;
@@ -283,21 +275,17 @@ let jumpPressed = false;
 let crouchPressed = false;
 let weather = { label: 'Checking the sky…', kind: 'cloudy', temp: null };
 let toastTimer = 0;
-const run = { active: false, start: 0, done: new Set(), holdStart: null, best: store.get('hopBest', null), finishedAt: 0 };
 
 function toast(text, ms = 2600) {
   const el = $('toast');
   el.textContent = text;
   el.hidden = false;
+  autoclose(el, ms);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
 onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') toast('+' + money(gain) + ' on your meal plan · ' + money(cents) + ' total', 2200); });
-
-function chime(notes) {
-  sound.chime(notes);
-}
 
 const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
 const net = mp.net;
@@ -312,24 +300,18 @@ const clubs = new Clubs({ scene, camera, player: P, paintball, fishing, sound, t
 const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const shops = new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || farming.open || !!P.driving });
 const trials = new TimeTrials({
-  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hopActive: () => run.active,
+  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !menuOpen, hop: HOP, hopBest: store.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
   fun: { get: () => settings.fun, force: (on) => { settings.fun = on; syncMenu(); }, restore: (on) => setOption('fun', on) },
 });
 dismissable($('toast'), undefined, false);
-dismissable($('run'), () => { if (trials.result) trials.result.until = 0; run.finishedAt = 0; $('run').hidden = true; });
+dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
 const drive = new Driving({
   player: P, avatar, physics, paintball, sound, toast, vehicles: world.vehicles, bounds: data.bounds, wet: inWater, open: (x, z) => !inWater(x, z),
   busy: () => interiors.inside || fishing.equipped || clubs.busy || seats.sitting,
   people: (fn) => world.crowd.each(fn),
   riders,
   send: (type, data) => net.send(type, data),
-  onEnter: () => {
-    if (!run.active) return;
-    run.active = false;
-    run.finishedAt = 0;
-    toast('Fountain hop cancelled. Hop on foot or by bike.', 2200);
-  },
 });
 net.on('veh', (d) => drive.placed(d));
 let spot = null;
@@ -499,16 +481,12 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'race') && trials.press()) return;
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
-  else if (!P.driving && K.is(e, 'race')) pressHop();
 });
 addEventListener('keyup', (e) => {
   keys.delete(norm(e.code));
   if (e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault();
   if (K.is(e, 'horn')) drive.horn(false);
-  if (K.is(e, 'race')) {
-    run.holdStart = null;
-    trials.release();
-  }
+  if (K.is(e, 'race')) trials.release();
 });
 addEventListener('blur', () => keys.clear());
 
@@ -562,75 +540,6 @@ function teleport(x, z, outside) {
   P.vel.set(0, 0, 0);
   if (P.riding) bike.speed = 0;
   setState('play');
-}
-
-function pressHop() {
-  if (!HOP.length) return;
-  if (run.active) {
-    run.holdStart = performance.now();
-    return;
-  }
-  run.active = true;
-  run.start = performance.now();
-  run.done = new Set();
-  run.finishedAt = 0;
-  chime([523, 659]);
-  toast('Fountain hop! Touch all ' + HOP.length + ' water features as fast as you can.', 3200);
-}
-
-function fmtTime(ms) {
-  const s = ms / 1000, m = Math.floor(s / 60);
-  return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0');
-}
-
-function checkHop() {
-  if (!run.active) return;
-  HOP.forEach((c, i) => {
-    if (run.done.has(i)) return;
-    if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 9 && P.pos.y < heightAt(c.x, c.z) + GROUND + 15) {
-      run.done.add(i);
-      chime([659, 784, 988]);
-      toast(c.label + ' · ' + run.done.size + '/' + HOP.length, 1800);
-    }
-  });
-  if (run.done.size === HOP.length) {
-    const t = performance.now() - run.start;
-    run.active = false;
-    run.finishedAt = performance.now();
-    run.final = t;
-    const record = run.best == null || t < run.best;
-    if (record) { run.best = t; store.set('hopBest', t); }
-    chime([523, 659, 784, 1047]);
-    toast('Fountain hop done in ' + fmtTime(t) + (record ? ' · new best!' : ' · best ' + fmtTime(run.best)), 5000);
-  }
-}
-
-function updateHop() {
-  if (trials.panel()) return;
-  const panel = $('run');
-  const visible = run.active || (run.finishedAt && performance.now() - run.finishedAt < 8000);
-  panel.hidden = !visible;
-  panel.toggleAttribute('data-live', run.active);
-  beacons.forEach((b, i) => { b.visible = run.active && !run.done.has(i); });
-  if (!visible) return;
-  $('run-name').textContent = 'Fountain hop';
-  if (run.active) {
-    if (run.holdStart) {
-      const p = (performance.now() - run.holdStart) / 1000;
-      $('giveup-bar').style.width = Math.min(100, p * 100) + '%';
-      if (p >= 1) {
-        run.active = false;
-        run.holdStart = null;
-        run.finishedAt = 0;
-        toast('Fountain hop abandoned');
-      }
-    } else {
-      $('giveup-bar').style.width = '0%';
-    }
-  }
-  $('run-time').textContent = fmtTime(run.active ? performance.now() - run.start : run.final || 0);
-  $('run-list').innerHTML = HOP.map((c, i) => '<li class="' + (run.done.has(i) ? 'done' : '') + '">' + c.label + '</li>').join('');
-  $('run-foot').textContent = run.active ? 'Hold ' + K.text('race') + ' to give up' : run.best != null ? 'Best ' + fmtTime(run.best) : '';
 }
 
 const lerpAngle = (a, b, t) => {
@@ -870,7 +779,6 @@ function step(dt) {
   trav.guard();
   trav.spin(dt, wasGrounded);
 
-  checkHop();
   const mode = P.riding ? 'ride' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
   avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : hs, { crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
 
@@ -1062,7 +970,6 @@ function updatePrompt() {
     else if (farm.prompt) html = farm.prompt;
     else if (fishing.prompt) html = fishing.prompt;
     else if (seats.prompt) html = seats.prompt;
-    else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = K.hint('race') + ' Start fountain hopping speedrun';
     else if (trials.prompt) html = trials.prompt;
     else if (farming.prompt) html = farming.prompt;
   }
@@ -1120,7 +1027,7 @@ const markers = () => ({
   player: { x: P.pos.x, z: P.pos.z, heading: P.heading },
   players: [...mp.net.peers.values()].filter((p) => p.state).map((p) => ({ x: p.state.x, z: p.state.z, name: p.name, color: p.look?.topColor, pinned: hud.pinned.has(p.id) })),
   bike: P.riding ? null : { x: bike.pos.x, z: bike.pos.z },
-  checkpoints: run.active ? HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.done.has(i) })) : trials.checkpoints() || [],
+  checkpoints: trials.checkpoints() || [],
   ...farming.markers(),
   waypoints: waypoints.markers(),
 });
@@ -1128,7 +1035,7 @@ const markers = () => ({
 const fullMap = new FullMap($('map'), mapImage, {
   physics,
   places,
-  markers: () => ({ ...markers(), unvisited: handbook.unvisited(), checkpoints: trials.checkpoints() || HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.active && run.done.has(i) })) }),
+  markers: () => ({ ...markers(), unvisited: handbook.unvisited(), checkpoints: trials.checkpoints() || trials.hopPoints() }),
   onPick: (x, z, reach) => waypoints.toggle(x, z, reach),
 });
 $('map-close').addEventListener('click', () => setState('play'));
@@ -1308,7 +1215,6 @@ function frame(now) {
     updateLabels(now);
     updateLocation(now);
     updatePrompt();
-    updateHop();
     hud.update(dt);
     waypoints.update(state === 'play');
     touch?.update();

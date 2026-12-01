@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable } from './ui.js';
+import { dismissable, autoclose } from './ui.js';
 import { pointInRing } from './physics.js';
 import { heightAt, slopeAt, WATER_LEVEL } from './terrain.js';
 import { OAK, MAPLE, FIR, CEDAR, treeSpec } from './trees.js';
@@ -416,6 +416,7 @@ export class Fungi {
     this.card.querySelector('.fc-best').textContent = best + ' · ' + this.log.count + ' harvested';
     this.card.hidden = false;
     this.cardUntil = performance.now() + (spec.tier >= 2 ? 6500 : 5000);
+    autoclose(this.card, this.cardUntil - performance.now());
     requestAnimationFrame(() => this.card.classList.remove('pop'));
   }
 

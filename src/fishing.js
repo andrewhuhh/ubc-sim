@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable } from './ui.js';
+import { dismissable, autoclose } from './ui.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { paintMaterial } from './paint.js';
 import { pointInRing } from './physics.js';
@@ -588,6 +588,7 @@ export class Fishing {
     void el.offsetWidth;
     el.classList.add('pop');
     this.cardUntil = performance.now() + (ok ? (shiny ? 7000 : 5000) : 3200);
+    autoclose(this.el.card, this.cardUntil - performance.now());
   }
 
   update(dt) {
