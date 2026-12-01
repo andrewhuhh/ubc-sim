@@ -674,10 +674,11 @@ function step(dt) {
     P.swimming = false;
     const gap = P.pos.y - ground;
     if (gap <= 0 || (wasGrounded && gap < 0.03 && P.vel.y < 1)) {
+      const soft = !wasGrounded && trav.touchdown(terrain ? slopeAt(P.pos.x, P.pos.z, slopeN) : null);
       const hs = Math.hypot(P.vel.x, P.vel.z);
       if (!wasGrounded && P.vel.y < -3) {
         landed = -P.vel.y;
-        P.dipV += Math.min(3, landed * 0.2);
+        if (!soft) P.dipV += Math.min(3, landed * 0.2);
         if (P.riding && landed > 9) bike.speed *= 0.85;
       }
       let vy = 0;

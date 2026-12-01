@@ -34,7 +34,8 @@ export const STAND_H = 1.7;
 export const CROUCH_H = 1.05;
 export const CROUCH_SPEED = 2.5;
 const SLIDE_MIN = 40 / 3.6;
-const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5 };
+const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5, impact: 0.1 };
+const BUFFER = { before: 0.2, after: 0.1 };
 const DOOR_REACH = 2.6;
 const MANTLE = { base: 0.34, perMetre: 0.06 };
 const TURN = Math.PI * 2;
@@ -68,6 +69,12 @@ export class Traverse {
     this.crouched = false;
     this.slide = null;
     this.sinceSlide = 9;
+    this.held = false;
+    this.buffer = 0;
+    this.airClean = true;
+    this.landT = 9;
+    this.landV = null;
+    this.soft = 0;
     this.scrapeClock = 0;
     this.trickQueued = false;
     this.flip = 0;
@@ -287,7 +294,24 @@ export class Traverse {
   posture(dt, pressed, held) {
     const P = this.P;
     this.sinceSlide += dt;
+    this.landT += dt;
+    this.buffer = Math.max(0, this.buffer - dt);
+    this.soft = Math.max(0, this.soft - dt);
+    this.held = held;
     const free = !P.riding && !P.driving && !P.seat && !P.swimming && !P.climbing && !this.mantle && !this.rope;
+    if (P.grounded) this.airClean = true;
+    if (!free) {
+      this.airClean = false;
+      this.buffer = 0;
+    } else if (pressed && !P.grounded && P.air >= 0.12) this.buffer = BUFFER.before;
+    if (free && pressed && P.grounded && !this.slide && this.landT < BUFFER.after && this.landV) {
+      const v = Math.hypot(this.landV.x, this.landV.z);
+      if (v > Math.hypot(P.vel.x, P.vel.z)) {
+        P.vel.x = this.landV.x;
+        P.vel.z = this.landV.z;
+      }
+      this.landV = null;
+    }
     if (!free) {
       if (this.slide) this.endSlide();
       if (this.crouched && (P.riding || P.driving || P.seat || P.climbing || this.canStand())) this.crouched = false;
@@ -305,7 +329,32 @@ export class Traverse {
     P.slide += ((this.slide ? 1 : 0) - P.slide) * k;
   }
 
-  startSlide(hs) {
+  touchdown(n) {
+    const P = this.P;
+    this.landT = 0;
+    this.landV = null;
+    if (P.riding || P.driving || P.seat || P.swimming || P.climbing || this.mantle || this.rope || !this.airClean) return false;
+    const nx = n ? n.x : 0, ny = n ? n.y : 1, nz = n ? n.z : 0, d = Math.min(0, P.vel.x * nx + P.vel.y * ny + P.vel.z * nz);
+    let vx = P.vel.x - d * nx, vz = P.vel.z - d * nz, hs = Math.hypot(vx, vz);
+    if (hs > CROUCH_SPEED) {
+      const k = (hs + Math.min(SLIDE.impact * Math.max(0, -P.vel.y), Math.max(0, SLIDE.cap - hs))) / hs;
+      vx *= k;
+      vz *= k;
+      hs *= k;
+    }
+    this.landV = { x: vx, z: vz };
+    const armed = this.held || this.buffer > 0;
+    this.buffer = 0;
+    if (!armed) return false;
+    P.vel.x = vx;
+    P.vel.z = vz;
+    this.crouched = true;
+    this.soft = 0.15;
+    if (hs > SLIDE_MIN) this.startSlide(hs, true);
+    return true;
+  }
+
+  startSlide(hs, landing) {
     const P = this.P, fresh = Math.min(1, (this.sinceSlide - SLIDE.rest) / SLIDE.recover);
     const kick = Math.min(SLIDE.kick * fresh, Math.max(0, SLIDE.cap - hs)), ux = P.vel.x / hs, uz = P.vel.z / hs;
     P.vel.x += ux * kick;
@@ -313,7 +362,7 @@ export class Traverse {
     this.slide = { t: 0, build: SLIDE.build * fresh };
     this.crouched = true;
     this.sinceSlide = 0;
-    P.dipV += 1.6;
+    if (!landing) P.dipV += 1.6;
     this.playSlide();
   }
 
@@ -689,15 +738,17 @@ export class Traverse {
     this.goal = 0;
     this.combo.n = 0;
     this.combo.score = 0;
-    this.stun = 0.8;
+    this.stun = this.soft > 0 ? 0 : 0.8;
     if (P.riding) {
       const vx = P.vel.x, vz = P.vel.z;
       ctx.dismount();
       P.vel.set(vx * 0.35, 3, vz * 0.35);
       this.flip = 0;
     }
-    ctx.avatar.land = 1;
-    P.dipV += 2.5;
+    if (!this.soft) {
+      ctx.avatar.land = 1;
+      P.dipV += 2.5;
+    }
     this.say('Bail!', true, 1200);
     this.playBail();
   }
