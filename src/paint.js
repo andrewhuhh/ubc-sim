@@ -311,8 +311,10 @@ export class PaintPost {
     );
     // Pigment pooling and wash adapted from glsl-studies print/07 and print/08 (MIT); see THIRD_PARTY_NOTICES.md.
     this.final = pass(
-      'uniform sampler2D tScene, tGlow, tDepth, tPaper; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uPigment, uPaper, uWash, uScope, uAspect; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
-      'vec2 scopeUv( vec2 p0 ){ if ( uScope <= 0.0 ) return p0; vec2 p = ( p0 - 0.5 ) * vec2( uAspect, 1.0 ); float r = length( p ) / 0.46;\n' +
+      'uniform sampler2D tScene, tGlow, tDepth, tPaper; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uPigment, uPaper, uWash, uScope, uAspect, uLens; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
+      'vec2 lensUv( vec2 p0 ){ if ( uLens <= 0.0 ) return p0; vec2 a = vec2( uAspect, 1.0 ), p = ( p0 - 0.5 ) * a; float k = 0.32 * uLens, rc = 0.25 * ( uAspect * uAspect + 1.0 );\n' +
+      '  return 0.5 + p * ( 1.0 + k * dot( p, p ) ) / ( 1.0 + k * rc ) / a; }\n' +
+      'vec2 scopeUv( vec2 p0 ){ p0 = lensUv( p0 ); if ( uScope <= 0.0 ) return p0; vec2 p = ( p0 - 0.5 ) * vec2( uAspect, 1.0 ); float r = length( p ) / 0.46;\n' +
       '  return 0.5 + p * mix( 1.0, 0.62 + 0.38 * r * r, uScope * step( r, 1.0 ) ) / vec2( uAspect, 1.0 ); }\n' +
       'float viewW( vec2 uv ){ return exp2( texture2D( tDepth, uv ).r * uLogFar ) - 1.0; }\n' +
       'void main(){\n' +
@@ -364,7 +366,7 @@ export class PaintPost {
         uSat: { value: 1.06 }, uVignette: { value: 0.42 }, uContrast: { value: 0.32 },
         tDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uLogFar: { value: 1 }, uInk: { value: new THREE.Color(0.1, 0.11, 0.18) }, uInkAmt: { value: 0.7 }, uInkEdge: { value: 0.006 }, uInkPx: { value: 1.5 },
         uLift: { value: new THREE.Vector3(-0.01, 0.0, 0.03) }, uGain: { value: new THREE.Vector3(0.02, 0.008, -0.022) },
-        uAO: { value: 0 }, uPigment: { value: 0 }, uPaper: { value: 0 }, uWash: { value: 0 }, uScope: { value: 0 }, uAspect: { value: 1 },
+        uAO: { value: 0 }, uPigment: { value: 0 }, uPaper: { value: 0 }, uWash: { value: 0 }, uScope: { value: 0 }, uAspect: { value: 1 }, uLens: { value: 0 },
       },
       { toneMapped: true },
     );

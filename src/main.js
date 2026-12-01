@@ -1121,6 +1121,8 @@ renderer.setRenderTarget(null);
 let last = performance.now();
 let frames = 0, fpsAt = last;
 let wetReady = false;
+const lensAt = new THREE.Vector3();
+let lensInit = false, lensSpeed = 0, lensAmt = 0;
 function frame(now) {
   quality.begin(now);
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
@@ -1161,6 +1163,13 @@ function frame(now) {
   renderer.shadowMap.enabled = settings.shadows;
   const scope = paintball.active && paintball.weapon.id === 'longshot' && rig.firstPerson ? Math.max(0, (cam.ads - 0.4) / 0.6) : 0;
   post.final.uniforms.uScope.value = scope;
+  const moved = lensInit ? lensAt.distanceTo(P.pos) / Math.max(dt, 1e-3) : 0;
+  lensAt.copy(P.pos);
+  lensInit = true;
+  if (moved < 150) lensSpeed += (moved - lensSpeed) * (1 - Math.exp(-3 * dt));
+  const lensWant = state === 'play' ? THREE.MathUtils.smoothstep(lensSpeed * 3.6, 100, 300) : 0;
+  lensAmt += (lensWant - lensAmt) * (1 - Math.exp(-1.2 * dt));
+  post.final.uniforms.uLens.value = lensAmt < 0.002 ? 0 : lensAmt;
   if (scope > 0.5) paintball.viewmodel.root.visible = false;
   quality.beforeRender();
   post.render(scene, camera);
