@@ -27,9 +27,20 @@ export const GUNCLUB = {
   popupTime: 3, penalty: { miss: 5, noshoot: 10, fault: 3 }, standby: [1.2, 2.6], area: 45,
 };
 
+export const CAIRN = {
+  id: 'cairn', name: 'Engineering Cairn', at: [-448.9, -188.4], heading: 209.3,
+  esc: [-349.0, -166.6, -329.3, -177.3, -346.5, -208.9, -366.3, -198.3], escH: 7.8, hangout: [-336.5, -167.5],
+  time: 70, guardAt: 32, reach: 9, caught: 12, area: 60, paint: 60,
+};
+
+export const HACKATHON = {
+  id: 'hack', name: 'ICICS Hack Night', at: [-359, -99.5], heading: 0,
+  time: 75, ttl: 18, gap: [3.5, 6], area: 40,
+};
+
 const place = (c, text) => {
   const h = (c.heading * Math.PI) / 180;
   return { name: c.name + ' · ' + text, x: c.at[0] - Math.cos(h) * 4, z: c.at[1] + Math.sin(h) * 4, kind: 'club' };
 };
 
-export const CLUB_PLACES = [place(ARCHERY, 'archery range, 18 to 50 m'), place(GUNCLUB, 'practical pistol range')];
+export const CLUB_PLACES = [place(ARCHERY, 'archery range, 18 to 50 m'), place(GUNCLUB, 'practical pistol range'), place(CAIRN, 'overnight repaint with the Redjackets'), place(HACKATHON, 'fix the build before judging')];

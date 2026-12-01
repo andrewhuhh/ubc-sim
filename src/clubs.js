@@ -1,5 +1,7 @@
 import { Archery } from './archery.js';
 import { GunClub } from './gunclub.js';
+import { Cairn } from './cairn.js';
+import { Hackathon } from './hackathon.js';
 import { ARCHERY, GUNCLUB } from './clubdata.js';
 import { recVenues } from './recvenues.js';
 import { ClubUI, ClubSound, isTyping } from './clubkit.js';
@@ -12,7 +14,9 @@ export class Clubs {
     ctx.clubSound = new ClubSound(ctx.sound);
     this.archery = new Archery(ctx, this.ui);
     this.gun = new GunClub(ctx, this.ui);
-    this.list = [this.archery, this.gun];
+    this.cairn = new Cairn(ctx, this.ui);
+    this.hack = new Hackathon(ctx, this.ui);
+    this.list = [this.archery, this.gun, this.cairn, this.hack];
     this.list.push(...recVenues(ctx, this.ui));
     this.materials = this.list.flatMap((c) => c.materials);
     this.heard = new Map();
@@ -44,6 +48,8 @@ export class Clubs {
     this.heard.set(id, now);
     if (d.c === 'archery' && s <= 180) this.ctx.chat?.system(peer.name + ' shot ' + Math.round(s) + ' at the ' + ARCHERY.name);
     else if (d.c === 'gun' && s < 600000) this.ctx.chat?.system(peer.name + ' ran ' + GUNCLUB.stage + ' in ' + (s / 1000).toFixed(2) + ' s at the ' + GUNCLUB.name);
+    else if (d.c === 'cairn' && s <= 1500) this.ctx.chat?.system(peer.name + ' repainted the Engineering Cairn for ' + Math.round(s) + ' points');
+    else if (d.c === 'hack' && s <= 5000) this.ctx.chat?.system(peer.name + ' scored ' + Math.round(s) + ' at ICICS Hack Night');
   }
 
   update(dt) {
