@@ -1,6 +1,7 @@
 import { Archery } from './archery.js';
 import { GunClub } from './gunclub.js';
 import { ARCHERY, GUNCLUB } from './clubdata.js';
+import { recVenues } from './recvenues.js';
 import { ClubUI, ClubSound, isTyping } from './clubkit.js';
 import { bindings as K } from './bindings.js';
 
@@ -12,6 +13,7 @@ export class Clubs {
     this.archery = new Archery(ctx, this.ui);
     this.gun = new GunClub(ctx, this.ui);
     this.list = [this.archery, this.gun];
+    this.list.push(...recVenues(ctx, this.ui));
     this.materials = this.list.flatMap((c) => c.materials);
     this.heard = new Map();
     addEventListener('keydown', (e) => {

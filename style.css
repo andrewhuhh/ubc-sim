@@ -278,6 +278,10 @@ body.touch .fr-alert { font-size: 20px; }
 .cc-head { display: flex; align-items: center; gap: var(--ui-s2); }
 .cc-head b { font-size: var(--ui-t-md); color: var(--ui-navy); }
 .cc-total { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 4px; color: var(--ui-ink-2); }
+.venue-tags { position: fixed; inset: 0; z-index: var(--ui-z-world); pointer-events: none; overflow: hidden; }
+body.ui-off .venue-tags { display: none !important; }
+#club-hud .ui-meter { margin: 6px 0; }
+#club-card .ui-row.on > * { color: var(--ui-gold-ink); }
 .cc-total b { font-size: 34px; font-weight: 800; color: var(--ui-navy); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 #club-card li { justify-content: space-between; }
 #club-card li b { font-variant-numeric: tabular-nums; color: var(--ui-navy); }

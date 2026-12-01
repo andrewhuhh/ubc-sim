@@ -25,6 +25,7 @@ import { CLUB_PLACES, inArcheryLanes } from './clubdata.js';
 import { Farm, prepareFarm } from './farm.js';
 import { TimeTrials } from './timetrials.js';
 import { TRIAL_PLACES } from './trialroutes.js';
+import { REC_PLACES } from './recdata.js';
 import { TOUCH, QUALITY, pixelRatio } from './quality.js';
 import { TouchControls } from './touch.js';
 import { Traverse, CROUCH_SPEED } from './traverse.js';
@@ -119,6 +120,7 @@ for (const p of data.pois) addPlace({ name: p.n, x: p.x, z: p.z, kind: p.t });
 for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); addPlace({ name: a.n, x, z, kind: a.t }); }
 for (const p of CLUB_PLACES) addPlace(p);
 for (const p of TRIAL_PLACES) addPlace(p);
+for (const p of REC_PLACES) addPlace(p);
 const shopCount = new Map();
 for (const f of world.storefronts.fronts) shopCount.set(f.shop.n, (shopCount.get(f.shop.n) || 0) + 1);
 for (const f of world.storefronts.fronts) {
@@ -797,6 +799,7 @@ function step(dt) {
 }
 
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
+Object.assign(clubs.ctx, { bike, trav, keys, hour: hourSetting });
 const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, physics, interiors, paintball, settings, baseFov: BASE_FOV, state: () => state, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
 new ControlsPanel($('keybinds'));
 refreshKeys();

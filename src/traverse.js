@@ -552,6 +552,15 @@ export class Traverse {
     this.playMantle();
   }
 
+  hoist(x, y, z, dur) {
+    const P = this.P;
+    this.mantle = { t: 0, k: 0, dur, x0: P.pos.x, y0: P.pos.y, z0: P.pos.z, x1: x, y1: y, z1: z };
+    P.climbing = false;
+    P.heading = Math.atan2(x - P.pos.x, z - P.pos.z);
+    this.reset();
+    this.playMantle();
+  }
+
   mantleStep(dt) {
     const P = this.P, m = this.mantle;
     if (!m) return false;
