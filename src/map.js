@@ -231,6 +231,14 @@ export class Minimap {
       const [x, y] = clampEdge(toScreen(cp.x, cp.z));
       dot(g, x, y, 5, '#f2a900');
     }
+    for (const station of m.stations || []) {
+      const [x, y] = clampEdge(toScreen(station.x, station.z));
+      dot(g, x, y, 5, '#f2a900', '#002145');
+    }
+    for (const plant of m.plants || []) {
+      const [x, y] = clampEdge(toScreen(plant.x, plant.z));
+      dot(g, x, y, 3.5, '#3f8e4d');
+    }
     if (m.bike) {
       const [x, y] = clampEdge(toScreen(m.bike.x, m.bike.z));
       dot(g, x, y, 4.5, '#0055b7');
@@ -435,6 +443,14 @@ export class FullMap {
     for (const cp of m.checkpoints) {
       const [x, y] = this.toScreen(cp.x, cp.z);
       dot(g, x, y, 6, cp.done ? '#7a8a99' : '#f2a900');
+    }
+    for (const station of m.stations || []) {
+      const [x, y] = this.toScreen(station.x, station.z);
+      dot(g, x, y, 6, '#f2a900', '#002145');
+    }
+    for (const plant of m.plants || []) {
+      const [x, y] = this.toScreen(plant.x, plant.z);
+      dot(g, x, y, 4, '#3f8e4d');
     }
     if (m.bike) {
       const [x, y] = this.toScreen(m.bike.x, m.bike.z);
