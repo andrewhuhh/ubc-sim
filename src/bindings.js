@@ -10,7 +10,7 @@ export const ACTIONS = [
   { id: 'sprint', label: 'Sprint', group: 'Move', keys: ['Shift'] },
   { id: 'jump', label: 'Jump / climb / cast', group: 'Move', keys: ['Space'] },
   { id: 'crouch', label: 'Crouch (slide when fast)', group: 'Move', keys: ['KeyC'] },
-  { id: 'trick', label: 'Flip or roll', group: 'Move', keys: ['KeyV', 'Alt'] },
+  { id: 'trick', label: 'Flip or roll', group: 'Move', keys: ['Alt'] },
   { id: 'swing', label: 'Web sling (fun mode)', group: 'Move', keys: ['KeyX'] },
   { id: 'interact', label: 'Use: doors, bike, cars, seats, clubs', group: 'Move', keys: ['KeyE'] },
   { id: 'unstuck', label: 'Unstuck', group: 'Move', keys: [] },
@@ -28,6 +28,7 @@ export const ACTIONS = [
   { id: 'rod', label: 'Fishing rod (at a fishing spot)', group: 'Activities', keys: ['KeyR'], shares: ['reload'] },
   { id: 'book', label: 'Fish book', group: 'Activities', keys: ['KeyI'] },
   { id: 'handbook', label: 'Student handbook', group: 'Activities', keys: ['KeyJ'] },
+  { id: 'plant', label: 'Plant seeds', group: 'Activities', keys: ['KeyV'] },
   { id: 'chat', label: 'Chat', group: 'Social', keys: ['KeyT', 'Enter'] },
   { id: 'wave', label: 'Say hi to a student', group: 'Social', keys: ['KeyG'] },
   { id: 'players', label: 'Players online', group: 'Social', keys: ['Tab'] },
@@ -67,6 +68,10 @@ function load() {
     if (saved?.v === VERSION && saved.keys) {
       for (const [id, list] of Object.entries(saved.keys)) {
         if (map[id] && Array.isArray(list)) map[id] = [...list.map((c) => (typeof c === 'string' && c ? norm(c) : null)), null, null].slice(0, SLOTS);
+      }
+      if (!Array.isArray(saved.keys.plant)) {
+        map.trick = map.trick.map((code) => code === 'KeyV' ? null : code);
+        map.plant = ['KeyV', null];
       }
     }
   } catch {}

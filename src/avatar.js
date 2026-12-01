@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PaintMarks, bodyPaintMaterial, splitParts, rayParts } from './bodypaint.js';
 import { paintMaterial } from './paint.js';
 
 export const DEFAULT_LOOK = {
@@ -148,8 +149,11 @@ function nameSprite(text) {
   return s;
 }
 
+const BONE_GROUP = [0, 0, 0, 0, 1, 4, 4, 4, 2, 2, 2, 2, 5, 5, 5, 3, 3, 3, 3];
+const HM = new THREE.Matrix4();
+
 function mergeParts(parts) {
-  const pos = [], nor = [], col = [], idx = [], wgt = [];
+  const pos = [], nor = [], col = [], idx = [], wgt = [], part = [];
   const c = new THREE.Color();
   for (const [g0, bone, hex] of parts) {
     const g = g0.index ? g0.toNonIndexed() : g0;
@@ -160,6 +164,7 @@ function mergeParts(parts) {
       col.push(c.r, c.g, c.b);
       idx.push(bone, 0, 0, 0);
       wgt.push(1, 0, 0, 0);
+      part.push(BONE_GROUP[bone]);
     }
   }
   const out = new THREE.BufferGeometry();
@@ -168,6 +173,7 @@ function mergeParts(parts) {
   out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
   out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wgt, 4));
+  out.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
   return out;
 }
 
@@ -193,6 +199,20 @@ export class Avatar {
     this.lastSpeed = 0;
     this.groove = null;
     this.setLook(look);
+  }
+
+  paint(rest, color, size = 1) {
+    this.marks.add(rest, color, size);
+  }
+
+  ray(a, b) {
+    const m = this.mesh, sk = m.skeleton, geo = m.geometry;
+    if (this.hitGeo !== geo) {
+      const si = geo.attributes.skinIndex;
+      this.hitGeo = geo;
+      this.hitParts = splitParts(geo, (v) => si.getX(v));
+    }
+    return rayParts(this.hitParts, (p) => HM.multiplyMatrices(m.matrixWorld, m.bindMatrixInverse).multiply(sk.bones[p.key].matrixWorld).multiply(sk.boneInverses[p.key]).multiply(m.bindMatrix), (p) => BONE_GROUP[p.key], a, b);
   }
 
   rig(slim) {
@@ -354,7 +374,14 @@ export class Avatar {
     this.mesh?.material.dispose();
     this.body.clear();
     this.rig(L.build === 'slim');
-    this.mesh = new THREE.SkinnedMesh(this.geometry(L), paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })));
+    this.marks ??= new PaintMarks(6);
+    this.marks.clear();
+    this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 } };
+    this.mesh = new THREE.SkinnedMesh(this.geometry(L), bodyPaintMaterial(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), this.paintUniforms));
+    this.mesh.onBeforeRender = () => {
+      const u = this.paintUniforms;
+      u.uBodyPaintN.value = this.marks.list.length ? this.marks.pack(u.uBodyPaint.value, 0, 6) : 0;
+    };
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false;
     this.mesh.bind(this.skeleton, new THREE.Matrix4());
