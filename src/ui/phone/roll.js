@@ -1,0 +1,113 @@
+import { ICONS } from './icons.js';
+import { list, get, remove, update, subscribe, PHOTO_CAP } from './photos.js';
+import { bindings as K } from '../../core/bindings.js';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const when = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const pad = (n) => String(n).padStart(2, '0');
+const fileName = (t) => { const d = new Date(t); return 'ubc-sim-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.jpg'; };
+
+export function photosApp() {
+  let el = null, shots = [], open = null, url = null, armed = false, live = false;
+  const drop = () => { if (url) URL.revokeObjectURL(url); url = null; };
+
+  const grid = () => {
+    drop();
+    open = null;
+    el.innerHTML = '<h3 class="ui-h">' + shots.length + ' / ' + PHOTO_CAP + '</h3>'
+      + (shots.length ? '<div class="pr-grid">' + shots.map((p) => '<button type="button" class="pr-thumb' + (p.pinned ? ' pinned' : '') + '" data-id="' + p.id + '" aria-label="' + esc(p.where || 'Photo') + '"><img src="' + p.thumb + '" alt=""></button>').join('') + '</div>'
+        : '<p class="ph-empty">No photos yet. Press ' + K.hint('camera') + ' or open Camera to take one.</p>');
+  };
+
+  const view = async (id) => {
+    const i = shots.findIndex((p) => p.id === id);
+    const rec = i >= 0 && (await get(id));
+    if (!rec) return grid();
+    drop();
+    open = id;
+    armed = false;
+    url = URL.createObjectURL(rec.blob);
+    el.innerHTML = '<div class="pr-full"><img src="' + url + '" alt=""><div class="pr-cap"><b>' + esc(rec.where || 'Somewhere') + '</b><small>' + when.format(rec.at) + '</small></div>'
+      + '<div class="pr-nav"><button type="button" class="ui-btn sm" data-act="grid">All</button><button type="button" class="ui-btn sm" data-act="prev"' + (i > 0 ? '' : ' disabled') + '>&lsaquo;</button><button type="button" class="ui-btn sm" data-act="next"' + (i < shots.length - 1 ? '' : ' disabled') + '>&rsaquo;</button></div>'
+      + '<div class="pr-acts"><button type="button" class="ui-btn sm' + (rec.pinned ? ' primary' : '') + '" data-act="pin">' + (rec.pinned ? 'Pinned to notebook' : 'Pin to notebook') + '</button><a class="ui-btn sm" data-act="save" href="' + url + '" download="' + fileName(rec.at) + '">Save</a><button type="button" class="ui-btn sm pr-del" data-act="del">Delete</button></div></div>';
+  };
+
+  const step = (d) => {
+    const i = shots.findIndex((p) => p.id === open) + d;
+    if (shots[i]) view(shots[i].id);
+  };
+
+  const act = async (b) => {
+    const a = b.dataset.act;
+    if (a === 'grid') return grid();
+    if (a === 'prev') return step(-1);
+    if (a === 'next') return step(1);
+    if (a === 'pin') {
+      const p = shots.find((s) => s.id === open);
+      if (p) await update(open, { pinned: !p.pinned });
+      return;
+    }
+    if (a !== 'del') return;
+    if (!armed) {
+      armed = true;
+      b.textContent = 'Tap again to delete';
+      return;
+    }
+    const i = shots.findIndex((p) => p.id === open);
+    const next = shots[i + 1] || shots[i - 1];
+    await remove(open);
+    if (next) view(next.id);
+  };
+
+  const refresh = async () => {
+    shots = await list();
+    if (!live) return;
+    if (open == null) grid();
+    else if (shots.some((p) => p.id === open)) view(open);
+    else grid();
+  };
+
+  return {
+    id: 'photos',
+    name: 'Photos',
+    icon: ICONS.photos,
+    color: '#ff9f0a',
+    render(root) {
+      el = root;
+      el.addEventListener('click', (e) => {
+        const t = e.target.closest('[data-id]');
+        if (t) return view(Number(t.dataset.id));
+        const b = e.target.closest('[data-act]');
+        if (b) act(b);
+      });
+      subscribe(refresh);
+    },
+    onOpen() {
+      live = true;
+      open = null;
+      refresh();
+    },
+    onLeave() {
+      live = false;
+      drop();
+      open = null;
+    },
+    onKey(e) {
+      if (open == null) return false;
+      if (e.code === 'ArrowLeft' || K.is(e, 'left')) { step(-1); return true; }
+      if (e.code === 'ArrowRight' || K.is(e, 'right')) { step(1); return true; }
+      return false;
+    },
+  };
+}
+
+export function linkNotebook(nb) {
+  nb.photosHint = 'press ' + K.hint('camera') + ' to take a photo, then pin it in Photos';
+  const sync = async () => {
+    const all = await list();
+    nb.setPhotos(all.filter((p) => p.pinned).map((p) => ({ id: p.id, thumbUrl: p.thumb, where: p.where, at: p.at })));
+    nb.setSiteShots(Object.fromEntries(all.filter((p) => p.site).map((p) => [p.site, p.thumb])));
+  };
+  subscribe(sync);
+  sync();
+}

@@ -22,6 +22,7 @@ export const ACTIONS = [
   { id: 'quickCursor', label: 'Quick cursor (hold, or tap to keep)', group: 'Camera', keys: ['Alt'] },
   { id: 'map', label: 'Map', group: 'Camera', keys: ['KeyM'] },
   { id: 'north', label: 'Minimap north-up', group: 'Camera', keys: ['KeyY'] },
+  { id: 'camera', label: 'Phone camera', group: 'Camera', keys: ['KeyO'] },
   { id: 'paintball', label: 'Paintball mode', group: 'Paintball and clubs', keys: ['KeyP'] },
   { id: 'reload', label: 'Reload', group: 'Paintball and clubs', keys: ['KeyR'], shares: ['rod'] },
   { id: 'aim', label: 'Aim down sights', group: 'Paintball and clubs', keys: ['KeyZ'] },

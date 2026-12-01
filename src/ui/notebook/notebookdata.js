@@ -20,6 +20,7 @@ const biggest = (S) => {
   return b?.it && b.kg ? b.it.name + ', ' + b.kg.toFixed(1) + ' kg' : null;
 };
 const trialT = (S, id) => S.trials?.[id]?.t;
+const sites = (S) => Object.keys(S.st).filter((k) => k.startsWith('photo.site.')).length;
 
 export const ACTIVITIES = [
   {
@@ -230,6 +231,12 @@ export const ACTIVITIES = [
     rumour: 'Blue Chip is always short-staffed.', did: (S) => S.bluechip.tips != null,
     bests: (S) => [S.bluechip.served && ['Best shift', S.bluechip.served + ' served']],
     stamps: [{ id: 'chip1', label: 'Work a shift', got: (S) => S.bluechip.tips != null }],
+  },
+  {
+    id: 'camera', name: 'Photography', sketch: 'camera', where: 'Anywhere. Your phone has a camera.',
+    rumour: 'Your phone has a decent camera.', did: (S) => n(S, 'photo.n') > 0,
+    bests: (S) => [sites(S) > 0 && ['Activity sites photographed', sites(S) + ' of 10']],
+    stamps: [{ id: 'photo10', label: 'Photograph 10 sites', got: (S) => sites(S) >= 10 }],
   },
 ];
 
