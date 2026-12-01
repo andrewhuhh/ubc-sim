@@ -11,6 +11,7 @@ import { ARCHERY, GUNCLUB } from './clubdata.js';
 import { recVenues } from './recvenues.js';
 import { ClubUI, ClubSound, isTyping } from './clubkit.js';
 import { bindings as K } from './bindings.js';
+import { INTERIORS } from './interiors.js';
 
 export class Clubs {
   constructor(ctx) {
@@ -23,7 +24,7 @@ export class Clubs {
     this.hack = new Hackathon(ctx, this.ui);
     this.list = [this.archery, this.gun, this.cairn, this.hack];
     this.list.push(...recVenues(ctx, this.ui));
-    this.list.push(new DanceClub(ctx, this.ui), new BlueChip(ctx, this.ui), new Bookstore(ctx, this.ui));
+    if (INTERIORS) this.list.push(new DanceClub(ctx, this.ui), new BlueChip(ctx, this.ui), new Bookstore(ctx, this.ui));
     this.materials = this.list.flatMap((c) => c.materials);
     this.heard = new Map();
     addEventListener('keydown', (e) => {

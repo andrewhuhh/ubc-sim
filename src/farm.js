@@ -6,7 +6,7 @@ import { bake } from './furniture.js';
 import { paintMaterial } from './paint.js';
 import { bindings as K } from './bindings.js';
 
-const NEAR = 22, NEAR_LOW = 1300, NEAR_TALL = 500, RIPE = 36, CHICKENS = 14, BASKET = 10, ACTIVE = 260;
+const NEAR = 22, NEAR_LOW = 1300, NEAR_TALL = 500, RIPE = 36, CHICKENS = 14, BASKET = 10, ACTIVE = 260, DETAIL = 1100;
 const UP = [0, 1, 0];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const IN_SEASON = [
@@ -853,17 +853,17 @@ export class Farm {
       this.materials.push(mat);
       return mesh;
     };
-    add(bake(props), paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), 'farm-props');
-    add(bake(leaves), leafMaterial(paintMaterial), 'farm-leaves');
+    this.detail = [add(bake(props), paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })), 'farm-props'), add(bake(leaves), leafMaterial(paintMaterial), 'farm-leaves')];
     const skin = add(bake(film), paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.5, roughness: 0.25, side: THREE.DoubleSide, depthWrite: false })), 'farm-film', false);
     skin.renderOrder = 2;
+    this.detail.push(skin);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(wire.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(wire.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(wire.u, 2));
     g.computeBoundingSphere();
-    add(g, paintMaterial(new THREE.MeshStandardMaterial({ map: wireTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4 })), 'farm-fence', false);
-    add(signGeometry(signs), paintMaterial(new THREE.MeshStandardMaterial({ map: this.atlas, roughness: 0.8 })), 'farm-signs', false);
+    this.detail.push(add(g, paintMaterial(new THREE.MeshStandardMaterial({ map: wireTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4 })), 'farm-fence', false));
+    this.detail.push(add(signGeometry(signs), paintMaterial(new THREE.MeshStandardMaterial({ map: this.atlas, roughness: 0.8 })), 'farm-signs', false));
   }
 
   buildDynamic() {
@@ -1126,6 +1126,8 @@ export class Farm {
     if (!this.plan) return;
     const P = this.ctx.player.pos, b = this.plan.box;
     const near = P.x > b[0] - ACTIVE && P.x < b[2] + ACTIVE && P.z > b[1] - ACTIVE && P.z < b[3] + ACTIVE;
+    const shown = Math.hypot(Math.max(0, b[0] - P.x, P.x - b[2]), Math.max(0, b[1] - P.z, P.z - b[3])) < DETAIL;
+    for (const m of this.detail) m.visible = shown;
     if (!near) {
       if (this.on) {
         this.on = false;

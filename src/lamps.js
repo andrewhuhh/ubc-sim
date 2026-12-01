@@ -3,6 +3,7 @@ import { pointInRing } from './physics.js';
 import { heightAt } from './terrain.js';
 import { PAINT } from './paint.js';
 import { colliders, POST } from './colliders.js';
+import { QUALITY } from './quality.js';
 
 function glowTexture() {
   const cv = document.createElement('canvas');
@@ -80,15 +81,15 @@ export function addLamps(data, group, paint) {
       carry = Math.max(0, carry - len) || ((30 - ((len - carry) % 30)) % 30);
     }
   }
-  const post = new THREE.CylinderGeometry(0.045, 0.075, 4.2, 6, 1, true).translate(0, 2.1, 0);
+  const post = (n) => new THREE.CylinderGeometry(0.045, 0.075, 4.2, n, 1, true).translate(0, 2.1, 0);
   const parts = [
-    new THREE.CylinderGeometry(0.11, 0.14, 0.35, 6, 1, true).translate(0, 0.17, 0),
-    new THREE.CylinderGeometry(0.075, 0.05, 0.1, 6, 1, true).translate(0, 4.22, 0),
-    new THREE.ConeGeometry(0.2, 0.2, 6, 1, true).translate(0, 4.62, 0),
+    new THREE.CylinderGeometry(0.11, 0.14, 0.35, 10, 1, true).translate(0, 0.17, 0),
+    new THREE.CylinderGeometry(0.075, 0.05, 0.1, 10, 1, true).translate(0, 4.22, 0),
+    new THREE.ConeGeometry(0.2, 0.2, 10, 1, true).translate(0, 4.62, 0),
   ].map((g) => g.toNonIndexed());
   const trim = new THREE.BufferGeometry();
   for (const k of ['position', 'normal']) trim.setAttribute(k, new THREE.Float32BufferAttribute(parts.flatMap((g) => [...g.attributes[k].array]), 3));
-  const head = new THREE.SphereGeometry(0.15, 6, 4).scale(1, 1.25, 1).translate(0, 4.42, 0);
+  const head = (w, h) => new THREE.SphereGeometry(0.15, w, h).scale(1, 1.25, 1).translate(0, 4.42, 0);
   const metal = paint(new THREE.MeshStandardMaterial({ color: '#2b3034', roughness: 0.45, metalness: 0.55, side: THREE.DoubleSide }));
   const bulb = new THREE.MeshStandardMaterial({ color: '#f4ead8', emissive: new THREE.Color('#ff9d52'), emissiveIntensity: 0 });
   const haloMat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: '#ffc68c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
@@ -108,26 +109,34 @@ export function addLamps(data, group, paint) {
       .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= vHalo;');
   };
   haloMat.customProgramCacheKey = () => 'lamp-halo';
-  const meshes = [[post, metal], [trim, metal], [head, bulb], [new THREE.PlaneGeometry(2.4, 2.4), haloMat]].map(([geo, mat]) => {
+  const tier = (parts, cast) => parts.map(([geo, mat]) => {
     const m = new THREE.InstancedMesh(geo, mat, spots.length);
-    m.castShadow = mat === metal;
+    m.count = 0;
+    m.castShadow = cast && mat === metal;
     m.receiveShadow = false;
     group.add(m);
     return m;
   });
-  const halo = meshes[3];
+  const near = tier([[post(10), metal], [trim, metal], [head(10, 8), bulb]], true), mid = tier([[post(5), metal], [head(5, 3), bulb]], false);
+  const halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.4, 2.4), haloMat, spots.length);
   halo.frustumCulled = false;
   halo.visible = false;
+  group.add(halo);
   const heads = spots.map(([x, z]) => heightAt(x, z) + 4.27);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
-  spots.forEach(([x, z], i) => {
+  const cells = new Map();
+  const placed = spots.map(([x, z], i) => {
     const y = heightAt(x, z);
     colliders.cyl(x, z, 0.09, y - 0.2, y + 4.45, POST);
     q.setFromAxisAngle(up, ((i * 2.399) % (Math.PI * 2)));
-    for (const m of meshes) m.setMatrixAt(i, m4.compose(pos.set(x, heads[i] - 4.42, z), q, one));
     halo.setMatrixAt(i, m4.makeTranslation(x, heads[i], z));
+    const k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(i);
+    return m4.compose(pos.set(x, heads[i] - 4.42, z), q, one).clone();
   });
-  for (const m of meshes) m.computeBoundingSphere();
+  halo.computeBoundingSphere();
+  let cx = Infinity, cz = Infinity;
   const T = 2, R = 11;
   const x0 = Math.min(...spots.map((s) => s[0])) - R - T, z0 = Math.min(...spots.map((s) => s[1])) - R - T;
   const nx = Math.ceil((Math.max(...spots.map((s) => s[0])) + R + T - x0) / T), nz = Math.ceil((Math.max(...spots.map((s) => s[1])) + R + T - z0) / T);
@@ -167,6 +176,26 @@ export function addLamps(data, group, paint) {
   const light = new THREE.Color('#ffd0a0');
   return {
     count: spots.length,
+    update(focus) {
+      if (!focus || Math.hypot(focus.x - cx, focus.z - cz) < 10) return;
+      cx = focus.x;
+      cz = focus.z;
+      for (const m of [...near, ...mid]) m.count = 0;
+      const c = Math.ceil(QUALITY.lampFar / CELL), ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
+      for (let i = -c; i <= c; i++) {
+        for (let j = -c; j <= c; j++) {
+          for (const s of cells.get(ix + i + ',' + (iz + j)) || []) {
+            const d = Math.hypot(spots[s][0] - cx, spots[s][1] - cz);
+            if (d >= QUALITY.lampFar) continue;
+            for (const m of d < QUALITY.lampNear ? near : mid) m.setMatrixAt(m.count++, placed[s]);
+          }
+        }
+      }
+      for (const m of [...near, ...mid]) {
+        m.instanceMatrix.needsUpdate = true;
+        m.computeBoundingSphere();
+      }
+    },
     setGlow(v) {
       bulb.emissiveIntensity = v * 0.9;
       haloMat.opacity = v * 1.3;
