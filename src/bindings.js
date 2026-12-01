@@ -33,6 +33,7 @@ export const ACTIONS = [
   { id: 'chat', label: 'Chat', group: 'Social', keys: ['KeyT', 'Enter'] },
   { id: 'wave', label: 'Say hi to a student', group: 'Social', keys: ['KeyG'] },
   { id: 'players', label: 'Players online', group: 'Social', keys: ['Tab'] },
+  { id: 'dismiss', label: 'Close popups', group: 'Other', keys: ['KeyN'] },
   { id: 'hideUi', label: 'Hide UI', group: 'Other', keys: ['F1'] },
   { id: 'fps', label: 'Show FPS', group: 'Other', keys: ['Backquote'] },
 ];
