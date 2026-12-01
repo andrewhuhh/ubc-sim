@@ -14,6 +14,7 @@ const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
 const FP_GRIP = new THREE.Vector3(0.24, -0.3, -0.42);
 const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
+const PERFECT = 0.95;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'retrieve']);
 const ZONES = [
   { id: 'wreck', name: 'Wreck Beach', kind: 'sand', a: [-1296, -240], b: [-1322, 0], r: 26, tiers: [52, 28, 13, 5.5, 1.5], junk: 0.12 },
@@ -413,7 +414,8 @@ export class Fishing {
 
   cast() {
     const { cam, player: P } = this.ctx;
-    const d = 4 + this.power * 24;
+    this.perfect = this.power >= PERFECT;
+    const d = this.perfect ? 32 : 4 + this.power * 24;
     this.land.set(P.pos.x - Math.sin(cam.yaw) * d, 0, P.pos.z - Math.cos(cam.yaw) * d);
     this.from.copy(this.tip);
     this.wet = this.isWater(this.zone, this.land.x, this.land.z);
@@ -435,6 +437,14 @@ export class Fishing {
     this.ring(this.land, 0.5);
     this.tags = conditions(this.zone, this.ctx.hour(), this.ctx.weather());
     this.biteAt = biteDelay(this.tags);
+    if (this.perfect) {
+      this.tags.add('perfect');
+      this.biteAt *= 0.6;
+      this.ring(this.land, 1.4);
+      this.tone('triangle', 1318.5, 1318.5, 0.3, 0.07, 0);
+      this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);
+      this.ctx.toast('Perfect cast! Rarer fish bite sooner out here.', 1800);
+    }
     this.nibbles = Array.from({ length: Math.floor(Math.random() * 3) }, () => 0.8 + Math.random() * Math.max(0.2, this.biteAt - 1.6)).sort((a, b) => a - b);
     this.setState('wait');
     this.sendRod();
@@ -764,7 +774,10 @@ export class Fishing {
   updateHud(camera) {
     const el = this.el;
     el.power.hidden = this.state !== 'charge';
-    if (!el.power.hidden) el.powerBar.style.width = (this.power * 100).toFixed(1) + '%';
+    if (!el.power.hidden) {
+      el.powerBar.style.width = (this.power * 100).toFixed(1) + '%';
+      el.power.classList.toggle('hot', this.power >= PERFECT);
+    }
     const biting = this.state === 'bite';
     el.bite.hidden = !biting;
     if (biting) {

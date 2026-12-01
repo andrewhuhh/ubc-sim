@@ -17,7 +17,7 @@ const NUMBER = new Map(DEX.flatMap(([, list]) => list).map((it, i) => [it.id, St
 function hint(it) {
   const where = it.where ? it.where.map((z) => SPOTS[z]).join(', ') : it.water === 'fresh' ? 'Garden ponds' : it.water === 'sea' ? 'The beaches' : 'Anywhere';
   const when = (it.mod.night || 0) >= 2 ? ', after dark' : (it.mod.twilight || 0) >= 1.4 ? ', dawn and dusk' : it.mod.fall >= 2 ? ', in the fall' : it.mod.summer >= 2 ? ', in summer' : '';
-  return where + when;
+  return where + when + (it.deep ? ', perfect cast only' : '');
 }
 
 export class FishBook {
