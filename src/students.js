@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { pointInRing } from './physics.js';
+import { isClear } from './clear.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -126,7 +127,7 @@ export class Campus {
       for (let k = 0; k < 80 && seats.length < 8; k++) {
         const x = minx + r() * (maxx - minx), z = minz + r() * (maxz - minz);
         if (!pointInRing(a.p, x, z) || (a.h || []).some((h) => pointInRing(h, x, z))) continue;
-        if (nav.insideBuilding(x, z, 3) || seats.some((s) => Math.hypot(s.x - x, s.z - z) < 5)) continue;
+        if (nav.insideBuilding(x, z, 3) || !isClear(x, z, 0.5, a) || seats.some((s) => Math.hypot(s.x - x, s.z - z) < 5)) continue;
         const node = nav.nearest(x, z, 50);
         if (node < 0) continue;
         seats.push({ x, z, node });

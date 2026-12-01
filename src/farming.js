@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { dismissable } from './ui.js';
 import { heightAt, slopeAt } from './terrain.js';
+import { isClear } from './clear.js';
 import { BY_ID, CROPS, STAGES, TIERS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
 
 const STORE_KEY = 'ubcsim.farming';
@@ -162,7 +163,7 @@ export class Farming {
     }
     if (!station && this.stations?.some((item) => Math.hypot(item.x - x, item.z - z) < 2.5)) return false;
     if (!station && this.plants?.some((plant) => plant !== ignorePlant && Math.hypot(plant.x - x, plant.z - z) < 1.5)) return false;
-    return this.ctx.open(x, z, station ? 1 : 0.45);
+    return isClear(x, z, station ? 1 : 0.45) && this.ctx.open(x, z, station ? 1 : 0.45);
   }
 
   buildStation(spec) {

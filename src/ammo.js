@@ -3,6 +3,7 @@ import { paintMaterial } from './paint.js';
 import { GROUND, rng } from './world.js';
 import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
+import { isClear } from './clear.js';
 
 const COUNT = 8, RANGE = 150, NEAR = 18, GAP = 24, CELL = 50, REACH = 1.3;
 const LAWNS = new Set(['grass', 'park', 'pitch']);
@@ -51,6 +52,7 @@ export class AmmoPacks {
     this.ctx = ctx;
     this.grid = new Map();
     const put = (x, z) => {
+      if (!isClear(x, z, 0.8)) return;
       const k = Math.floor(x / CELL) * 100000 + Math.floor(z / CELL);
       if (!this.grid.has(k)) this.grid.set(k, []);
       this.grid.get(k).push(x, z);
@@ -58,9 +60,12 @@ export class AmmoPacks {
     for (const r of ctx.roads || []) {
       if (r.t !== 'path') continue;
       for (let i = 0; i + 3 < r.p.length; i += 2) {
-        const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az;
-        const n = Math.max(1, Math.round(Math.hypot(dx, dz) / 12));
-        for (let j = 0; j < n; j++) put(ax + (dx * (j + 0.5)) / n, az + (dz * (j + 0.5)) / n);
+        const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, len = Math.hypot(dx, dz) || 1;
+        const n = Math.max(1, Math.round(len / 12));
+        for (let j = 0; j < n; j++) {
+          const o = (r.w / 2 + 1.4) * (j % 2 ? 1 : -1);
+          put(ax + (dx * (j + 0.5)) / n - (dz / len) * o, az + (dz * (j + 0.5)) / n + (dx / len) * o);
+        }
       }
     }
     const rand = rng(911);

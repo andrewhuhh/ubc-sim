@@ -37,11 +37,18 @@ function grassMask(data) {
   g.strokeStyle = '#000000';
   g.lineCap = g.lineJoin = 'round';
   for (const r of data.roads) {
-    g.lineWidth = r.w * SCALE + 1;
+    g.lineWidth = r.w * SCALE + 2;
     g.beginPath();
     g.moveTo(tx(r.p[0]), tz(r.p[1]));
     for (let i = 2; i < r.p.length; i += 2) g.lineTo(tx(r.p[i]), tz(r.p[i + 1]));
     g.stroke();
+  }
+  g.fillStyle = '#000000';
+  for (const p of data.pois) {
+    if (p.t !== 'fountain') continue;
+    g.beginPath();
+    g.arc(tx(p.x), tz(p.z), (p.n === 'Martha Piper Fountain' ? 19 : 5) * SCALE + 1, 0, Math.PI * 2);
+    g.fill();
   }
   g.lineWidth = 1.5;
   for (const b of data.buildings) {

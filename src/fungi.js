@@ -3,11 +3,11 @@ import { dismissable } from './ui.js';
 import { pointInRing } from './physics.js';
 import { heightAt, slopeAt, WATER_LEVEL } from './terrain.js';
 import { OAK, MAPLE, FIR, CEDAR, treeSpec } from './trees.js';
+import { isClear } from './clear.js';
 
 const TIERS = ['Common', 'Uncommon', 'Rare', 'Legendary'];
 const WINDOW_MS = 6 * 60 * 60 * 1000;
 const SAFE_RADIUS = 250;
-const ROAD_CELL = 64;
 const STORE_KEY = 'ubcsim.fungi';
 const SPAWN_KEY = 'ubcsim.fungiSpawns';
 const CULTIVATED_KEY = 'ubcsim.cultivatedFungi';
@@ -236,17 +236,6 @@ export class Fungi {
       if (!this.areaKinds.has(area.t)) this.areaKinds.set(area.t, []);
       this.areaKinds.get(area.t).push(area);
     }
-    this.roadGrid = new Map();
-    for (const road of ctx.roads) for (let i = 0; i + 3 < road.p.length; i += 2) {
-      const segment = [road.p[i], road.p[i + 1], road.p[i + 2], road.p[i + 3], road.w / 2];
-      const minx = Math.floor((Math.min(segment[0], segment[2]) - 25) / ROAD_CELL), maxx = Math.floor((Math.max(segment[0], segment[2]) + 25) / ROAD_CELL);
-      const minz = Math.floor((Math.min(segment[1], segment[3]) - 25) / ROAD_CELL), maxz = Math.floor((Math.max(segment[1], segment[3]) + 25) / ROAD_CELL);
-      for (let ix = minx; ix <= maxx; ix++) for (let iz = minz; iz <= maxz; iz++) {
-        const key = ix + ':' + iz;
-        if (!this.roadGrid.has(key)) this.roadGrid.set(key, []);
-        this.roadGrid.get(key).push(segment);
-      }
-    }
     this.window = Math.floor(Date.now() / WINDOW_MS);
     const spawnState = this.loadSpawnState();
     this.rainEnriched = spawnState.rain || ctx.weather() === 'rain';
@@ -305,22 +294,11 @@ export class Fungi {
     this.icon = card.querySelector('canvas');
   }
 
-  roadDistance(x, z) {
-    let best = 1e9;
-    const segments = this.roadGrid.get(Math.floor(x / ROAD_CELL) + ':' + Math.floor(z / ROAD_CELL)) || [];
-    for (const s of segments) {
-      const dx = s[2] - s[0], dz = s[3] - s[1];
-      const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz || 1)));
-      best = Math.min(best, Math.hypot(x - s[0] - t * dx, z - s[1] - t * dz) - s[4]);
-    }
-    return best;
-  }
-
   validGround(x, z, kinds, deep = false) {
     if (heightAt(x, z) < WATER_LEVEL + 1 || slopeAt(x, z, tmpNormal).y < 0.84 || this.ctx.physics.buildingAt(x, z)) return false;
     const hit = this.ctx.surface.at(x, z);
     if (!kinds.includes(hit.t)) return false;
-    return this.roadDistance(x, z) > (deep ? 22 : 2.5);
+    return isClear(x, z, deep ? 22 : 2.5);
   }
 
   sampleArea(kinds, rand, deep = false) {

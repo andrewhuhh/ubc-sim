@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
+import { isClear, clearNear, nearestPath } from './clear.js';
 import { treeSpec, SPECIES } from './trees.js';
 import { colliders, ARCH, POST, WALL } from './colliders.js';
 import { bindings as K } from './bindings.js';
@@ -132,24 +133,16 @@ const MODELS = {
   },
 };
 
-const PATHWAYS = new Set(['path', 'steps', 'road']);
-const CLEAR = { bench: 0.75, seat: 0.75, picnic: 1.3, rack: 0.9, bin: 0.45, recycle: 0.6, dumpster: 1.0, water: 0.4, post: 0.4, sos: 0.35, phone: 0.35, vending: 0.6, board: 0.5, fixit: 0.5 };
+const CLEAR = { bench: 0.9, seat: 0.9, bollard: 0.15, picnic: 1.3, rack: 0.9, bin: 0.45, recycle: 0.6, dumpster: 1.0, water: 0.4, post: 0.4, sos: 0.35, phone: 0.35, vending: 0.6, board: 0.75, fixit: 0.5 };
 
 function context(data) {
-  const G = 30, roads = new Map(), blds = new Map(), trees = new Map();
+  const G = 30, blds = new Map(), trees = new Map();
   const put = (map, ix, iz, v) => {
     const k = ix * 65536 + iz;
     let a = map.get(k);
     if (!a) map.set(k, (a = []));
     a.push(v);
   };
-  for (const r of data.roads) {
-    if (!PATHWAYS.has(r.t)) continue;
-    for (let i = 0; i + 3 < r.p.length; i += 2) {
-      const s = [r.p[i], r.p[i + 1], r.p[i + 2], r.p[i + 3], r.w / 2, r];
-      put(roads, Math.floor((s[0] + s[2]) / 2 / G), Math.floor((s[1] + s[3]) / 2 / G), s);
-    }
-  }
   for (const b of data.buildings) {
     if ((b.m || 0) > 2) continue;
     let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
@@ -166,17 +159,6 @@ function context(data) {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const v of map.get((ix + i) * 65536 + iz + j) || []) fn(v);
   };
   return {
-    closest(x, z, skip) {
-      let best = null, bd = 40;
-      near(roads, x, z, (s) => {
-        if (s[5] === skip) return;
-        const dx = s[2] - s[0], dz = s[3] - s[1];
-        const t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz || 1)));
-        const px = s[0] + dx * t, pz = s[1] + dz * t, d = Math.hypot(x - px, z - pz);
-        if (d < bd) { bd = d; best = { px, pz, d, hw: s[4], road: s[5] }; }
-      });
-      return best;
-    },
     inside(x, z, pad = 0) {
       let hit = false;
       near(blds, x, z, (e) => {
@@ -206,13 +188,12 @@ function handPlaced(data, ctx, list) {
       const ux = dx / len, uz = dz / len;
       for (let u = carry; u < len; u += 34) {
         for (const s of [side, -side]) {
-          const off = r.w / 2 + 0.9, x = ax + ux * u - uz * off * s, z = az + uz * u + ux * off * s;
-          const c = ctx.closest(x, z, r);
-          if (!free(x, z) || taken(x, z, 14, ['bench', 'seat']) || (c && c.d < c.hw + 0.6)) continue;
+          const off = r.w / 2 + CLEAR.bench + 0.1, x = ax + ux * u - uz * off * s, z = az + uz * u + ux * off * s;
+          if (!free(x, z) || taken(x, z, 14, ['bench', 'seat']) || !isClear(x, z, CLEAR.bench)) continue;
           const h = Math.atan2(uz * s, -ux * s);
           list.push({ k: 'bench', x, z, h, n: 0, hand: 'mall' });
           const bx = x + ux * 1.5, bz = z + uz * 1.5;
-          if (s === side && !ctx.inside(bx, bz, 1) && !ctx.trunk(bx, bz, 1.4)) list.push({ k: 'bin', x: bx, z: bz, h, n: 0, hand: 'mall' });
+          if (s === side && !ctx.inside(bx, bz, 1) && !ctx.trunk(bx, bz, 1.4) && isClear(bx, bz, CLEAR.bin)) list.push({ k: 'bin', x: bx, z: bz, h, n: 0, hand: 'mall' });
         }
         side = -side;
       }
@@ -244,9 +225,7 @@ function handPlaced(data, ctx, list) {
   const want = [['picnic', 5], ['bench', 3], ['rack', 2], ['recycle', 1]];
   const cands = [];
   for (let x = minx + 3; x < maxx - 3; x += 6.5) for (let z = minz + 3; z < maxz - 3; z += 6.5) {
-    if (!pointInRing(plaza.p, x, z) || ctx.inside(x, z, 2.5) || ctx.trunk(x, z, 2.5) || taken(x, z, 4, Object.keys(MODELS))) continue;
-    const c = ctx.closest(x, z);
-    if (c && c.road.t === 'road' && c.d < c.hw + 2) continue;
+    if (!pointInRing(plaza.p, x, z) || ctx.inside(x, z, 2.5) || ctx.trunk(x, z, 2.5) || taken(x, z, 4, Object.keys(MODELS)) || !isClear(x, z, CLEAR.picnic, plaza)) continue;
     cands.push({ x, z, d: Math.hypot(x - nx, z - nz) });
   }
   cands.sort((a, b) => a.d - b.d);
@@ -261,16 +240,16 @@ export function addFurniture(data, group, paint) {
     if (!MODELS[k]) continue;
     for (let i = 0; i + 3 < arr.length; i += 4) {
       let x = arr[i], z = arr[i + 1];
-      const c = ctx.closest(x, z);
-      let h = arr[i + 2] >= 0 ? Math.PI - (arr[i + 2] * Math.PI) / 180 : 0;
-      if (c && k !== 'bollard') {
-        const clear = c.hw + (CLEAR[k] ?? 0.5);
-        if (c.d < clear && c.d > 1e-3) {
-          x = c.px + ((x - c.px) / c.d) * clear;
-          z = c.pz + ((z - c.pz) / c.d) * clear;
-        }
-        if (arr[i + 2] < 0) h = Math.atan2(c.px - x, c.pz - z);
+      const r = CLEAR[k] ?? 0.5, c = nearestPath(x, z);
+      if (c && c.d < c.hw + r && c.d > 1e-3) {
+        x = c.px + ((x - c.px) / c.d) * (c.hw + r);
+        z = c.pz + ((z - c.pz) / c.d) * (c.hw + r);
       }
+      const spot = clearNear(x, z, r);
+      if (!spot) continue;
+      [x, z] = spot;
+      const f = nearestPath(x, z);
+      const h = arr[i + 2] >= 0 ? Math.PI - (arr[i + 2] * Math.PI) / 180 : f ? Math.atan2(f.px - x, f.pz - z) : 0;
       list.push({ k, x, z, h, n: arr[i + 3] });
     }
   }

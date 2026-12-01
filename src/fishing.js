@@ -3,6 +3,7 @@ import { dismissable } from './ui.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { paintMaterial } from './paint.js';
 import { pointInRing } from './physics.js';
+import { isClear } from './clear.js';
 import { TIERS, PHASES, BY_ID, conditions, biteDelay, roll, fmtKg, lengthOf, seeded, newFight, stepFight } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { FishBook } from './fishbook.js';
@@ -227,7 +228,7 @@ export class Fishing {
       let best = null;
       for (let x = mx - zone.r * 2; x <= mx + zone.r * 2; x += 2) {
         for (let z = mz - zone.r * 2; z <= mz + zone.r * 2; z += 2) {
-          if (segDist(x, z, zone.a, zone.b) > zone.r * 0.8 || this.isWater(zone, x, z)) continue;
+          if (segDist(x, z, zone.a, zone.b) > zone.r * 0.8 || this.isWater(zone, x, z) || !isClear(x, z, 0.4)) continue;
           const h = heightAt(x, z);
           let wx = 0, wz = 0;
           for (let i = 0; i < 12; i++) {
