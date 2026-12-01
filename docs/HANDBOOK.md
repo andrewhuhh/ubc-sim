@@ -99,6 +99,6 @@ Players met, chat messages sent, players splatted, invites accepted, friends pin
 
 ## Build order
 1. **Scaffold (this PR):** the module, storage, visit tracking, movement records, the move hook, read-only views of the existing stores, the J binding and the panel.
-2. First-visit dates, neighbourhood groupings and a map overlay of unvisited places.
+2. **Done:** dex-style cards with numbers and kind icons, first-visit and record dates, twelve neighbourhood groups (the one you're in opens first), type filters, click-to-locate on the map, and a toggle that rings unvisited places on the map.
 3. The later activity pages (paintball, vehicles, benches, waving), and Social once multiplayer events are worth counting.
 4. Optionally, a shared leaderboard for records (needs a server).
