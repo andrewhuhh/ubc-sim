@@ -19,6 +19,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Fixed
 
 - Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).
+- Hold'em table cards show their rank again (it was white on the white card face), and popover close buttons are no longer clipped by the panel edge or a narrow screen.
 
 ## 2026-12-01
 
