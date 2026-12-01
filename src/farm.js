@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { dismissable } from './ui.js';
 import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
+import { isClear } from './clear.js';
 import { colliders, ARCH, POST, RIM } from './colliders.js';
 import { bake } from './furniture.js';
 import { paintMaterial } from './paint.js';
@@ -746,6 +747,7 @@ export class Farm {
         if (!span) continue;
         for (let u = span[0] + 2; u < span[1] - 1.5; u += 4.2) {
           const x = q.ux * u + q.vx * v, z = q.uz * u + q.vz * v, y = heightAt(x, z), k = Math.round(x * 7 + z * 13);
+          if (!isClear(x, z, 0.5)) continue;
           place(props, trunk(), x, z, hash(k, 1) * 6.28, y);
           colliders.cyl(x, z, 0.16, y - 0.3, y + 1.6, POST);
           const c = season('#4f7a37', mo, 'tree');
@@ -766,6 +768,7 @@ export class Farm {
         if (!span) continue;
         for (let u = span[0] + 0.8; u < span[1] - 0.6; u += 1.3) {
           const x = q.ux * u + q.vx * v, z = q.uz * u + q.vz * v, k = Math.round(x * 11 + z * 7);
+          if (!isClear(x, z, 0.5)) continue;
           leaf(x, heightAt(x, z) + 0.55, z, 1.1 + 0.3 * hash(k, 1), 1.15 + 0.3 * hash(k, 2), 1.1, c.clone().multiplyScalar(0.85 + 0.3 * hash(k, 3)), k);
         }
       }
@@ -774,6 +777,7 @@ export class Farm {
       const v = (q.v0 + q.v1) / 2;
       for (let u = q.u0 + 0.5; u < q.u1; u += 1.05) {
         const x = q.ux * u + q.vx * v, z = q.uz * u + q.vz * v, y = heightAt(x, z), k = Math.round(x * 5 + z * 3);
+        if (!isClear(x, z, 0.6)) continue;
         const c = season(['#4a6e35', '#56783a', '#3f6331'][Math.floor(hash(k, 1) * 3)], mo, 'hedge');
         leaf(x, y + 1.0, z, 1.7, 2.0 + hash(k, 2) * 0.6, 1.5, c, k);
         leaf(x + q.ux * 0.5, y + 2.0, z + q.uz * 0.5, 1.4, 1.5, 1.2, c, k + 1);
@@ -786,6 +790,7 @@ export class Farm {
       const v = (q.v0 + q.v1) / 2, n = Math.max(2, Math.min(8, Math.floor((q.u1 - q.u0 - 1) / 1.3)));
       for (let i = 0; i < n; i++) {
         const u = q.u0 + 1 + i * 1.3, x = q.ux * u + q.vx * v, z = q.uz * u + q.vz * v, y = heightAt(x, z);
+        if (!isClear(x, z, 0.4)) continue;
         place(props, hive(hues[i % 3]), x, z, yawOf(q.ux, q.uz) + (hash(i, 4) - 0.5) * 0.3, y);
         colliders.box(x, z, 0.3, 0.3, y - 0.3, y + 0.7);
       }

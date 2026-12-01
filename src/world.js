@@ -14,6 +14,7 @@ import { addStorefronts } from './storefronts.js';
 import { updateWind } from './wind.js';
 import { rng } from './buildkit.js';
 import { pointInRing } from './physics.js';
+import { initClearance } from './clear.js';
 
 export { rng };
 import { polyPath } from './map.js';
@@ -365,6 +366,7 @@ export function buildWorld(data, renderer) {
   group.add(ponds);
 
   const special = addLandmarks.prepare(data);
+  initClearance(data);
   const supports = planSupports(data);
   const buildings = addBuildings({ data, group, renderer, special });
   const storefronts = addStorefronts({ data, group });

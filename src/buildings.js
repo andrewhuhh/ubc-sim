@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
 import { obb, at } from './landmarks.js';
 import { pointInRing } from './physics.js';
+import { isClear } from './clear.js';
 import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts } from './buildkit.js';
 import { colliders, ARCH, MESH } from './colliders.js';
 import { TriBVH } from './raymesh.js';
@@ -342,18 +343,6 @@ function makeContext(data) {
       }
       return best;
     },
-    roadGap(x, z) {
-      let best = 80;
-      const ix = Math.floor(x / G), iz = Math.floor(z / G);
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-        for (const [ax, az, bx, bz, hw] of roads.get(ix + i + ',' + (iz + j)) || []) {
-          const dx = bx - ax, dz = bz - az;
-          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-          best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz) - hw);
-        }
-      }
-      return best;
-    },
     inside(x, z) {
       for (const e of blds.get(Math.floor(x / G) + ',' + Math.floor(z / G)) || []) {
         if (x < e.minx || x > e.maxx || z < e.minz || z > e.maxz) continue;
@@ -490,7 +479,7 @@ function plantings(L, ring, ctx, d, formal, r, blocked, base) {
     if (e.len < 6 || r() > 0.55) return;
     const at = (u) => {
       const x = p[0] + e.ux * u + e.nx * d, z = p[1] + e.uz * u + e.nz * d;
-      return !blocked(i, u) && !ctx.inside(x, z) && ctx.roadGap(x, z) > 1.3 ? [x, z] : null;
+      return !blocked(i, u) && isClear(x, z, 1) ? [x, z] : null;
     };
     for (const [a0, a1] of [[0.05, 0.27], [0.73, 0.95]]) {
       if (r() < 0.25) continue;
@@ -498,7 +487,9 @@ function plantings(L, ring, ctx, d, formal, r, blocked, base) {
       if (u1 - u0 < 1.2) continue;
       if (formal && r() < 0.6) {
         const mid = at((u0 + u1) / 2);
-        if (!mid || !at(u0) || !at(u1)) continue;
+        let open = !!mid;
+        for (let u = u0; open && u <= u1; u += 0.9) open = !!at(u);
+        if (!open || !at(u1)) continue;
         const gy = heightAt(mid[0], mid[1]) - base;
         hedge(L, r, mid[0], mid[1], e.ux, e.uz, gy - 0.3, gy + 0.85, (u1 - u0) / 2, 0.5, HEDGE);
         continue;

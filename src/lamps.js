@@ -4,6 +4,7 @@ import { heightAt } from './terrain.js';
 import { PAINT } from './paint.js';
 import { colliders, POST } from './colliders.js';
 import { QUALITY } from './quality.js';
+import { isClear } from './clear.js';
 
 function glowTexture() {
   const cv = document.createElement('canvas');
@@ -39,26 +40,6 @@ export function addLamps(data, group, paint) {
     }
   }
   const blocked = (x, z) => (grid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) || []).some((b) => pointInRing(b.p, x, z));
-  const lanes = new Map();
-  for (const road of data.roads) {
-    if (road.t !== 'road') continue;
-    const p = road.p, r = road.w / 2 + 0.6;
-    for (let i = 2; i < p.length; i += 2) {
-      const seg = [p[i - 2], p[i - 1], p[i], p[i + 1], r];
-      for (let ix = Math.floor((Math.min(seg[0], seg[2]) - r) / CELL); ix <= Math.floor((Math.max(seg[0], seg[2]) + r) / CELL); ix++) {
-        for (let iz = Math.floor((Math.min(seg[1], seg[3]) - r) / CELL); iz <= Math.floor((Math.max(seg[1], seg[3]) + r) / CELL); iz++) {
-          const k = ix + ',' + iz;
-          if (!lanes.has(k)) lanes.set(k, []);
-          lanes.get(k).push(seg);
-        }
-      }
-    }
-  }
-  const onRoad = (x, z) => (lanes.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) || []).some(([ax, az, bx, bz, r]) => {
-    const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(x - ax - dx * t, z - az - dz * t) < r;
-  });
-  const fountains = data.pois.filter((p) => p.t === 'fountain').map((p) => [p.x, p.z, p.n === 'Martha Piper Fountain' ? 19 : 5]);
   const taken = new Set();
   const spots = [];
   for (const road of data.roads) {
@@ -74,7 +55,7 @@ export function addLamps(data, group, paint) {
         const x = ax + (dx * d) / len + nx * off * side, z = az + (dz * d) / len + nz * off * side;
         side = -side;
         const key = Math.round(x / 8) + ',' + Math.round(z / 8);
-        if (taken.has(key) || blocked(x, z) || onRoad(x, z) || fountains.some(([fx, fz, r]) => Math.hypot(x - fx, z - fz) < r)) continue;
+        if (taken.has(key) || !isClear(x, z, 0.3)) continue;
         taken.add(key);
         spots.push([x, z]);
       }

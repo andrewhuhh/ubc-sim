@@ -5,6 +5,7 @@ import { rng } from './buildkit.js';
 import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { QUALITY } from './quality.js';
+import { isClear, clearNear } from './clear.js';
 
 export const OAK = 0, MAPLE = 1, ORNAMENTAL = 2, FIR = 3, CEDAR = 4;
 export const SPECIES = [
@@ -112,9 +113,11 @@ export function plantCampus(data) {
     return false;
   };
   const put = (t) => { trees.add(t[0], t[1], t[0], t[1], t); return t; };
-  const ok = (x, z, margin, gap, spacing) => heightAt(x, z) > WATER_LEVEL + 1.5 && roadGap(x, z) > gap && !nearBuilding(x, z, margin) && !crowded(x, z, spacing) && !areaAt(x, z, (t) => BLOCKED.has(t));
+  const ok = (x, z, margin, gap, spacing) => heightAt(x, z) > WATER_LEVEL + 1.5 && isClear(x, z, gap) && !nearBuilding(x, z, margin) && !crowded(x, z, spacing) && !areaAt(x, z, (t) => BLOCKED.has(t));
 
   for (const t of data.trees) {
+    const spot = clearNear(t[0], t[1], 0.4, 3);
+    if (spot) [t[0], t[1]] = spot;
     const h = hash(t[0], t[1], 9);
     if (areaAt(t[0], t[1], (k) => k === 'wood')) t[4] = t[3] === 1 ? (h < 0.6 ? FIR : CEDAR) : MAPLE;
     else t[4] = t[3] === 1 ? (h < 0.62 ? CEDAR : FIR) : h < 0.45 ? MAPLE : h < 0.8 ? ORNAMENTAL : OAK;
