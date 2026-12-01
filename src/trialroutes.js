@@ -24,6 +24,7 @@ export const VEHICLES = {
   foot: { kind: 'Foot race', rule: 'On foot only, no bikes', verb: 'ran' },
   car: { kind: 'Car time trial', rule: 'Cars only', verb: 'drove' },
   bus: { kind: 'Bus time trial', rule: 'Buses only', verb: 'drove' },
+  hop: { kind: 'Fountain hop', rule: 'On foot or by bike', verb: 'hopped' },
   any: { kind: 'Time trial', rule: 'Any way you like', verb: 'did' },
 };
 

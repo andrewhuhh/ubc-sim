@@ -559,3 +559,6 @@ body.seed-open::before { position: fixed; z-index: calc(var(--ui-z-overlay) - 1)
   .shop-row { grid-template-columns: minmax(0, 1fr) auto auto; }
   .shop-row > button[data-all], .shop-row > span:last-child:empty { grid-column: 2 / -1; }
 }
+
+.fb-emoji { flex: none; display: grid; place-items: center; width: 64px; height: 48px; border-radius: var(--ui-r-sm); background: var(--ui-paper-2); font-size: 26px; }
+.fb-main q { display: block; margin-top: 2px; font-size: var(--ui-t-xs); font-style: italic; color: var(--ui-ink-2); quotes: none; }

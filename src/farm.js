@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable } from './ui.js';
+import { dismissable, autoclose } from './ui.js';
 import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
 import { isClear } from './clear.js';
@@ -1076,6 +1076,7 @@ export class Farm {
     this.card.innerHTML = '<div class="rc-head"><span class="ui-chip sm">UBC Farm Market</span><b>In season in ' + MONTHS[m] + '</b></div><ul class="ui-list">' + list.map((t) => '<li>' + t.charAt(0).toUpperCase() + t.slice(1) + '</li>').join('') + '</ul><div class="rc-foot">Pick ripe produce in the fields with E, then pack your basket here and sell it at the produce stall.</div>';
     this.card.hidden = false;
     this.cardUntil = performance.now() + 9000;
+    autoclose(this.card, this.cardUntil - performance.now());
     this.ctx.sound?.chime?.([660, 880]);
   }
 
