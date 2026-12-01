@@ -22,6 +22,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The fish dex moved into the notebook (J): Specimens is now one entry per species for fish, shellfish, beach finds and fungi, with a polaroid taped in for each one you've caught (a studio render of its model in front of its habitat) and a pencil silhouette with a hint for the rest. Each entry keeps your own record (count, best weight and size, first catch date and place, shiny and perfect-cast marks) and only the spots and conditions you've caught it in. The I panel keeps the inventory and loses its Catches and Dex tabs.
 - Taking out the phone or notebook puts the paintball marker and fishing rod away until you put it back, and clicks and keys no longer fire, reload or cast while it is out.
 - The student handbook (J) is now a notebook: one hand-drawn page per activity that fills in when you find it, stamps for feats instead of counters, fish and fungi sketched as specimens, and a ribbon on the notebook icon instead of a toast for each discovery. Per-place and per-move tracking is gone; existing saves keep the activities they found.
 - Swap shoulder moves to X and the camera glides to the other shoulder instead of snapping; web sling (fun mode) stays on right mouse with no key by default, which frees Q.
