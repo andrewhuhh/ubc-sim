@@ -180,7 +180,7 @@ export class Paintball {
   bindInput() {
     const canvas = this.ctx.canvas;
     addEventListener('keydown', (e) => {
-      if (isTyping(e) || this.ctx.state() !== 'play') return;
+      if (isTyping(e) || this.stowed || this.ctx.state() !== 'play') return;
       if (K.is(e, 'aim')) {
         if (!e.repeat && this.active) this.pressAds('key');
         return;

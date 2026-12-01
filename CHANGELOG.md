@@ -20,7 +20,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
-- Taking out the phone or notebook puts the paintball marker and fishing rod away until you put it back, and clicks no longer fire or cast while it is out.
+- Taking out the phone or notebook puts the paintball marker and fishing rod away until you put it back, and clicks and keys no longer fire, reload or cast while it is out.
 - The student handbook (J) is now a notebook: one hand-drawn page per activity that fills in when you find it, stamps for feats instead of counters, fish and fungi sketched as specimens, and a ribbon on the notebook icon instead of a toast for each discovery. Per-place and per-move tracking is gone; existing saves keep the activities they found.
 - Swap shoulder moves to X and the camera glides to the other shoulder instead of snapping; web sling (fun mode) stays on right mouse with no key by default, which frees Q.
 - Ocean fishing works anywhere along the shore instead of at three fixed spots: the coast is found from the terrain inside the map bounds, signed every couple of hundred metres, and split into Spanish Banks, Acadia Beach, Tower Beach, Point Grey, Wreck Beach, the southwest beaches and the Fraser foreshore, each with its own species mix.

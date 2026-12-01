@@ -305,7 +305,7 @@ export class Fishing {
   bindInput() {
     const playing = () => this.ctx.state() === 'play';
     addEventListener('keydown', (e) => {
-      if (isTyping(e) || !playing()) return;
+      if (isTyping(e) || this.stowed || !playing()) return;
       if (K.is(e, 'rod') && (this.equipped || !this.ctx.paintball?.active)) {
         e.stopImmediatePropagation();
         if (!e.repeat) this.toggle();
@@ -620,8 +620,8 @@ export class Fishing {
       if (why) this.ctx.toast(why, 1400);
       return;
     }
-    const hold = playing && (this.mouseHeld || this.spaceHeld);
-    const pressed = playing && this.pressed;
+    const hold = playing && !this.stowed && (this.mouseHeld || this.spaceHeld);
+    const pressed = playing && !this.stowed && this.pressed;
     this.pressed = false;
     if (pressed && !this.el.card.hidden && this.state === 'idle' && performance.now() > this.cardUntil - 4400) this.el.card.hidden = true;
     const run = playing ? dt : 0;
