@@ -1,0 +1,1033 @@
+import * as THREE from 'three';
+import { heightAt } from '../world/terrain.js';
+import { SPECIES, treeSpec } from '../world/trees.js';
+import { Splash } from '../render/splash.js';
+import { meter, setMeter, dismissable, autoclose } from '../ui/ui.js';
+import { STEP } from '../world/physics.js';
+import { SOLID } from '../world/colliders.js';
+import { bindings as K } from '../core/bindings.js';
+
+const GRAVITY = 30;
+const BIKE_JUMP = 11.5;
+const DOUBLE = 13.5;
+const FLIP_SPEED = 2.5;
+const HANG = 0.75;
+const HANG_DAMP = 4;
+const CLIMB = 7;
+const CLIMB_TIME = 2.5;
+const WALL_KICK = 8;
+const WALL_UP = 12.5;
+const ZIP = 14;
+const REEL = 18;
+const PULL = 10;
+const PULL_MAX = 24;
+const ROPE_SHORT = 0.6;
+const ROPE_MIN = 7;
+const SWING_TURN = { bottom: 7, side: 3 };
+const BOOST = { full: 25, zero: 40 };
+const DRAG = { from: 30, k: 0.011 };
+const taper = (v) => Math.max(0, Math.min(1, (BOOST.zero - v) / (BOOST.zero - BOOST.full)));
+const FLING = 1.15;
+const FLING_FWD = 3;
+const FLING_UP = 5;
+const LEDGE_REACH = 2;
+export const STAND_H = 1.7;
+export const CROUCH_H = 1.05;
+export const CROUCH_SPEED = 2.5;
+export const GAIT = {
+  fun: { walk: 5.5, sprint: 14, jump: 15, roll: 11, rollEnd: 7, slide: 40 / 3.6 },
+  normal: { walk: 3, sprint: 6.5, jump: 9, roll: 5, rollEnd: 3.5, slide: 5 },
+};
+const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5, impact: 0.1 };
+const BUFFER = { before: 0.2, after: 0.1 };
+const DOOR_REACH = 2.6;
+const MANTLE = { base: 0.34, perMetre: 0.06 };
+const TURN = Math.PI * 2;
+const SPIN = { flip: 12.5, roll: 10.5, bike: 11 };
+const CLEAN = 0.75;
+const REACH = 48;
+const CELL = 32;
+const STAT = { key: 'ubcsim.funbest', v: 1, air: 1.2, speed: 15, hold: 1.8, settle: 0.3, warp: 30, wall: 0.03 };
+const $ = (id) => document.getElementById(id);
+const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
+const loadBests = () => {
+  try {
+    const b = JSON.parse(localStorage.getItem(STAT.key));
+    if (b?.v === STAT.v) return b;
+  } catch {}
+  return { v: STAT.v, speed: 0, air: 0, speedAt: 0, airAt: 0 };
+};
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
+
+export class Traverse {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.P = ctx.player;
+    this.rope = null;
+    this.target = -1;
+    this.pickAt = 0;
+    this.jumps = 1;
+    this.free = false;
+    this.hang = HANG;
+    this.cut = false;
+    this.stamina = 1;
+    this.mantle = null;
+    this.indoor = false;
+    this.safe = null;
+    this.wallAt = 9;
+    this.wallN = { x: 0, z: 0 };
+    this.wasClimbing = false;
+    this.rmb = false;
+    this.crouched = false;
+    this.slide = null;
+    this.sinceSlide = 9;
+    this.held = false;
+    this.buffer = 0;
+    this.landT = 9;
+    this.landV = null;
+    this.soft = 0;
+    this.scrapeClock = 0;
+    this.trickQueued = false;
+    this.flip = 0;
+    this.goal = 0;
+    this.kind = null;
+    this.done = false;
+    this.tuck = 0;
+    this.stun = 0;
+    this.groundT = 0;
+    this.bests = loadBests();
+    this.fun = { air: 0, last: 0, hold: 0, speedHold: 0, airBest: false, riding: false, at: null, dirty: false, shown: '' };
+    this.hintAt = 0;
+    this.buildAnchors(ctx.data, ctx.physics);
+    this.buildScene(ctx.scene);
+    this.buildHud();
+    this.bind();
+  }
+
+  get on() {
+    return this.ctx.settings.fun;
+  }
+
+  get gait() {
+    return GAIT[this.on ? 'fun' : 'normal'];
+  }
+
+  get bikeFlip() {
+    return this.P.riding ? this.flip : 0;
+  }
+
+  get bodyFlip() {
+    return this.P.riding ? 0 : this.flip;
+  }
+
+  buildAnchors(data, physics) {
+    const pts = [];
+    for (const t of data.trees) {
+      const { sp, sy } = treeSpec(t);
+      const top = SPECIES[sp].H * sy;
+      if (top > 8) pts.push(t[0], heightAt(t[0], t[1]) + top * 0.86, t[1]);
+    }
+    for (const b of physics.list) {
+      const r = b.rings[0], n = r.length - (r[0] === r[r.length - 2] && r[1] === r[r.length - 1] ? 2 : 0);
+      if (b.open || n < 6) continue;
+      for (let i = 0; i < n; i += 2) {
+        const x = r[i], z = r[i + 1];
+        if (b.top - heightAt(x, z) < 6) continue;
+        const px = r[(i - 2 + n) % n], pz = r[(i - 1 + n) % n], nx = r[(i + 2) % n], nz = r[(i + 3) % n];
+        const ax = x - px, az = z - pz, bx = nx - x, bz = nz - z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+        if (la > 1e-3 && lb > 1e-3 && (ax * bx + az * bz) / (la * lb) < 0.9) pts.push(x, b.top, z);
+        const seg = Math.floor(lb / 20);
+        for (let k = 1; k <= seg && lb > 24; k++) {
+          const f = k / (seg + 1), lx = x + bx * f, lz = z + bz * f;
+          if (b.top - heightAt(lx, lz) >= 6) pts.push(lx, b.top, lz);
+        }
+      }
+    }
+    this.anchors = new Float32Array(pts);
+    this.grid = new Map();
+    for (let i = 0; i < this.anchors.length; i += 3) {
+      const k = this.key(Math.floor(this.anchors[i] / CELL), Math.floor(this.anchors[i + 2] / CELL));
+      if (!this.grid.has(k)) this.grid.set(k, []);
+      this.grid.get(k).push(i);
+    }
+  }
+
+  key(ix, iz) {
+    return (ix + 1000) * 4000 + (iz + 1000);
+  }
+
+  buildScene(scene) {
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.9, 28), new THREE.MeshBasicMaterial({ color: '#f2c14e', transparent: true, opacity: 0.8, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+    this.ring.renderOrder = 4;
+    this.ring.visible = false;
+    this.ring.frustumCulled = false;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    this.line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#232836', transparent: true, opacity: 0.9 }));
+    this.line.visible = false;
+    this.line.frustumCulled = false;
+    this.puff = new Splash(scene, 48);
+    this.puff.points.material.color.set('#f6f1e4');
+    this.puff.points.material.size = 0.26;
+    this.puff.points.material.opacity = 0.75;
+    scene.add(this.ring, this.line);
+    this.materials = [this.ring.material, this.line.material, this.puff.points.material];
+  }
+
+  buildHud() {
+    const hud = $('hud');
+    this.toastEl = document.createElement('div');
+    this.toastEl.id = 'trick';
+    this.toastEl.className = 'ui-toast';
+    this.toastEl.hidden = true;
+    this.meterEl = meter('thin good');
+    this.meterEl.id = 'stamina';
+    this.meterEl.hidden = true;
+    this.statEl = document.createElement('div');
+    this.statEl.id = 'funstat';
+    this.statEl.className = 'ui-hudtext';
+    this.statEl.innerHTML = '<p><b></b><span></span></p><p class="best"><b></b><span>new top speed</span></p>';
+    hud.append(dismissable(this.toastEl, undefined, false), this.meterEl, this.statEl);
+    addEventListener('pagehide', () => this.saveBests());
+  }
+
+  bind() {
+    const { ctx } = this;
+    const ok = () => this.on && ctx.state() === 'play';
+    addEventListener('keydown', (e) => {
+      if (!K.is(e, 'trick') || e.repeat || isTyping(e) || ctx.state() !== 'play') return;
+      this.trickQueued = true;
+    });
+    ctx.canvas.addEventListener('mousedown', (e) => {
+      if (e.button === 2 && ok() && !ctx.paintball.active) this.rmb = true;
+    });
+    addEventListener('mouseup', (e) => { if (e.button === 2) this.rmb = false; });
+    addEventListener('blur', () => { this.rmb = false; });
+    ctx.canvas.addEventListener('contextmenu', (e) => { if (this.on) e.preventDefault(); });
+  }
+
+  slingHeld(playing) {
+    return playing && !this.P.riding && !this.P.swimming && (K.held(this.ctx.keys, 'swing') || this.rmb);
+  }
+
+  steer(dt, tx, tz, input) {
+    const P = this.P;
+    if (!input) return;
+    const hs = Math.hypot(P.vel.x, P.vel.z), ts = Math.hypot(tx, tz) || 1;
+    const R = this.rope;
+    if (R) {
+      if (hs > 1) {
+        const a = Math.atan2(P.vel.x, P.vel.z), d = Math.hypot(P.pos.x - R.x, P.pos.y + 1.2 - R.y, P.pos.z - R.z) || 1;
+        const max = ((R.y - P.pos.y - 1.2) / d > 0.75 ? SWING_TURN.bottom : SWING_TURN.side) * dt;
+        const turn = Math.max(-max, Math.min(max, Math.atan2(Math.sin(Math.atan2(tx, tz) - a), Math.cos(Math.atan2(tx, tz) - a))));
+        P.vel.x = Math.sin(a + turn) * hs;
+        P.vel.z = Math.cos(a + turn) * hs;
+      }
+      const pump = 22 * taper(P.vel.length()) * dt;
+      P.vel.x += (tx / ts) * pump;
+      P.vel.z += (tz / ts) * pump;
+      return;
+    }
+    const acc = 16 * dt;
+    P.vel.x += (tx / ts) * acc;
+    P.vel.z += (tz / ts) * acc;
+    const cap = Math.max(hs, ts), n = Math.hypot(P.vel.x, P.vel.z);
+    if (n > cap) {
+      P.vel.x *= cap / n;
+      P.vel.z *= cap / n;
+    }
+  }
+
+  move(dt, jumpPressed, jumpHeld, playing, fwdIn) {
+    const P = this.P;
+    if (this.stun > 0) {
+      this.stun -= dt;
+      const d = Math.exp(-7 * dt);
+      P.vel.x *= d;
+      P.vel.z *= d;
+      jumpPressed = false;
+    }
+    if (P.grounded || P.swimming) {
+      this.jumps = 1;
+      this.free = false;
+      this.hang = HANG;
+      if (!P.climbing) this.stamina = Math.min(1, this.stamina + dt * 1.5);
+    }
+
+    const sling = this.on && this.slingHeld(playing);
+    if (sling && !this.rope && this.slingWas === false) this.attach();
+    if (!sling && this.rope) this.release(true);
+    this.slingWas = sling;
+
+    if (jumpPressed && this.crouched && !this.slide && !this.canStand()) jumpPressed = false;
+    if (jumpPressed && !P.swimming) {
+      if (this.rope) this.release(true);
+      if (this.slide) this.endSlide();
+      this.crouched = false;
+      if ((P.climbing || (this.wallAt < 0.15 && !P.grounded)) && !P.riding) {
+        this.wallJump();
+      } else if (P.grounded || P.air < 0.12) {
+        P.vel.y = Math.max(0, P.vel.y) + (P.riding ? BIKE_JUMP : this.gait.jump);
+        P.grounded = false;
+        P.air = 1;
+        this.cut = !P.riding;
+      } else if (this.free) {
+        this.free = false;
+        P.vel.y = Math.max(P.vel.y, P.riding ? BIKE_JUMP : this.gait.jump);
+        this.cut = !P.riding;
+      } else if (this.jumps > 0 && this.on) {
+        this.jumps--;
+        P.vel.y = Math.max(P.vel.y, DOUBLE);
+        P.air = Math.max(P.air, 0.2);
+        this.cut = !P.riding;
+        this.puff.burst(P.pos.x, P.pos.y, P.pos.z, 16, 0.75);
+        this.playDouble();
+        if (!P.riding && fwdIn > 0 && Math.hypot(P.vel.x, P.vel.z) > FLIP_SPEED && (!this.kind || this.done || this.kind === 'roll')) this.queue('flip');
+      }
+    }
+
+    if (P.climbing) {
+      P.vel.y = CLIMB;
+    } else if (this.hanging()) {
+      this.hang -= dt;
+      P.vel.y = Math.max(0, P.vel.y * Math.exp(-HANG_DAMP * dt));
+    } else {
+      let g = GRAVITY;
+      if (P.vel.y < 0) g *= 1.2;
+      else if (this.cut && !jumpHeld) g *= 1.9;
+      P.vel.y -= g * dt;
+    }
+    if (P.vel.y <= 0) this.cut = false;
+
+    if (this.rope) this.swing(dt);
+    const s = P.vel.length();
+    if (s > DRAG.from) P.vel.multiplyScalar(Math.max(0, s - DRAG.k * (s - DRAG.from) ** 2 * dt) / s);
+    if (this.rope && Math.hypot(P.vel.x, P.vel.z) > 1) P.heading = Math.atan2(P.vel.x, P.vel.z);
+  }
+
+  canStand() {
+    _w.copy(this.P.pos);
+    this.ctx.physics.resolve(_w, 0.36, STAND_H);
+    return _w.distanceToSquared(this.P.pos) < 1e-8;
+  }
+
+  height() {
+    return this.crouched || this.slide ? CROUCH_H : STAND_H;
+  }
+
+  posture(dt, pressed, held) {
+    const P = this.P;
+    this.sinceSlide += dt;
+    this.landT += dt;
+    this.buffer = Math.max(0, this.buffer - dt);
+    this.soft = Math.max(0, this.soft - dt);
+    this.held = held;
+    const free = !P.riding && !P.driving && !P.seat && !P.swimming && !P.climbing && !this.mantle && !this.rope;
+    if (!free) this.buffer = 0;
+    else if (pressed && !P.grounded && P.air >= 0.12) this.buffer = BUFFER.before;
+    if (free && pressed && P.grounded && !this.slide && this.landT < BUFFER.after && this.landV) {
+      const v = Math.hypot(this.landV.x, this.landV.z);
+      if (v > Math.hypot(P.vel.x, P.vel.z)) {
+        P.vel.x = this.landV.x;
+        P.vel.z = this.landV.z;
+      }
+      this.landV = null;
+    }
+    if (!free) {
+      if (this.slide) this.endSlide();
+      if (this.crouched && (P.riding || P.driving || P.seat || P.climbing || this.canStand())) this.crouched = false;
+    } else {
+      const hs = Math.hypot(P.vel.x, P.vel.z);
+      if (pressed && !this.slide && (P.grounded || P.air < 0.12) && hs > this.gait.slide && this.sinceSlide > SLIDE.rest) this.startSlide(hs);
+      if (this.slide && !P.grounded && P.air > 0.15) this.endSlide();
+      if (!this.slide) {
+        if (held) this.crouched = true;
+        else if (this.crouched && this.canStand()) this.crouched = false;
+      }
+    }
+    const k = 1 - Math.exp(-12 * dt);
+    P.crouch += ((this.crouched || this.slide ? 1 : 0) - P.crouch) * k;
+    P.slide += ((this.slide ? 1 : 0) - P.slide) * k;
+  }
+
+  touchdown(n) {
+    const P = this.P;
+    this.landT = 0;
+    this.landV = null;
+    if (this.rope && (this.held || this.buffer > 0)) this.release(false);
+    if (P.riding || P.driving || P.seat || P.swimming || P.climbing || this.mantle || this.rope) return false;
+    const nx = n ? n.x : 0, ny = n ? n.y : 1, nz = n ? n.z : 0, d = Math.min(0, P.vel.x * nx + P.vel.y * ny + P.vel.z * nz);
+    let vx = P.vel.x - d * nx, vz = P.vel.z - d * nz, hs = Math.hypot(vx, vz);
+    if (hs > CROUCH_SPEED) {
+      const k = (hs + Math.min(SLIDE.impact * Math.max(0, -P.vel.y), Math.max(0, SLIDE.cap - hs))) / hs;
+      vx *= k;
+      vz *= k;
+      hs *= k;
+    }
+    this.landV = { x: vx, z: vz };
+    const armed = this.held || this.buffer > 0;
+    this.buffer = 0;
+    if (!armed) return false;
+    P.vel.x = vx;
+    P.vel.z = vz;
+    this.crouched = true;
+    this.soft = 0.15;
+    if (hs > this.gait.slide) this.startSlide(hs, true);
+    return true;
+  }
+
+  startSlide(hs, landing) {
+    const P = this.P, fresh = Math.min(1, (this.sinceSlide - SLIDE.rest) / SLIDE.recover);
+    const kick = Math.min(SLIDE.kick * fresh, Math.max(0, SLIDE.cap - hs)), ux = P.vel.x / hs, uz = P.vel.z / hs;
+    P.vel.x += ux * kick;
+    P.vel.z += uz * kick;
+    this.slide = { t: 0, build: SLIDE.build * fresh };
+    this.crouched = true;
+    this.sinceSlide = 0;
+    if (!landing) P.dipV += 1.6;
+    this.playSlide();
+  }
+
+  endSlide() {
+    this.slide = null;
+    this.sinceSlide = 0;
+  }
+
+  slideStep(dt, wx, wz, input, n) {
+    const P = this.P, S = this.slide;
+    S.t += dt;
+    let hs = Math.hypot(P.vel.x, P.vel.z);
+    let a = Math.atan2(P.vel.x, P.vel.z);
+    if (input) {
+      const d = Math.atan2(Math.sin(Math.atan2(wx, wz) - a), Math.cos(Math.atan2(wx, wz) - a));
+      a += Math.max(-SLIDE.turn * dt, Math.min(SLIDE.turn * dt, d));
+    }
+    const ux = Math.sin(a), uz = Math.cos(a);
+    let acc = S.t < SLIDE.window ? (hs < SLIDE.cap ? S.build : 0) : -SLIDE.friction - SLIDE.drag * hs * hs;
+    if (n) acc += SLIDE.slope * n.y * (n.x * ux + n.z * uz);
+    hs = Math.max(0, hs + acc * dt);
+    P.vel.x = ux * hs;
+    P.vel.z = uz * hs;
+    P.heading = a;
+    this.scrapeClock -= dt;
+    if (this.scrapeClock <= 0) {
+      this.scrapeClock = 0.05;
+      this.playScrape(Math.min(1, hs / 14));
+    }
+    if (hs < CROUCH_SPEED) this.endSlide();
+  }
+
+  hanging() {
+    return this.hang > 0 && !this.P.grounded && (this.kind === 'flip' || this.kind === 'bike') && !this.done && this.flip < this.goal;
+  }
+
+  attach() {
+    const P = this.P;
+    if (this.target < 0) {
+      const now = performance.now();
+      if (now - this.hintAt > 3000) {
+        this.hintAt = now;
+        this.say('Nothing to swing from. Look towards trees or rooftops.', false, 1600);
+      }
+      return;
+    }
+    const a = this.anchors, i = this.target;
+    const dx = a[i] - P.pos.x, dy = a[i + 1] - P.pos.y - 1.2, dz = a[i + 2] - P.pos.z, L = Math.hypot(dx, dy, dz) || 1;
+    this.rope = { i, x: a[i], y: a[i + 1], z: a[i + 2], L, min: Math.max(ROPE_MIN, Math.min(L * ROPE_SHORT, a[i + 1] - heightAt(a[i], a[i + 2]) - 3.5)) };
+    P.climbing = false;
+    const ux = dx / L, uy = dy / L, uz = dz / L, away = -(P.vel.x * ux + P.vel.y * uy + P.vel.z * uz);
+    if (away > 0) P.vel.addScaledVector(_v.set(ux, uy, uz), away);
+    P.vel.addScaledVector(_v.set(ux, uy, uz), ZIP * taper(P.vel.length()));
+    this.jumps = 1;
+    this.free = true;
+    this.hang = HANG;
+    if (P.grounded) {
+      P.vel.y = Math.max(P.vel.y, 8);
+      P.grounded = false;
+      P.air = 0.2;
+    }
+    this.cut = false;
+    this.groundT = 0;
+    this.playThwip();
+  }
+
+  release(fling) {
+    const P = this.P;
+    if (fling && !P.grounded) {
+      const hs = Math.hypot(P.vel.x, P.vel.z) || 1, t = taper(P.vel.length()), k = 1 + (FLING - 1 + FLING_FWD / hs) * t;
+      P.vel.x *= k;
+      P.vel.z *= k;
+      P.vel.y = Math.max(P.vel.y, 0) + FLING_UP * t;
+      this.cut = false;
+      this.playFling();
+    }
+    this.jumps = 1;
+    this.free = true;
+    this.rope = null;
+  }
+
+  swing(dt) {
+    const P = this.P, R = this.rope;
+    if (P.grounded) this.groundT += dt;
+    else this.groundT = 0;
+    if (this.groundT > 0.4 || Math.hypot(P.pos.x - R.x, P.pos.z - R.z) > R.L + 20) return this.release(false);
+    R.L = Math.max(R.min, R.L - Math.max(REEL, (R.L - R.min) * 5) * dt);
+    const dx = P.pos.x - R.x, dy = P.pos.y + 1.2 - R.y, dz = P.pos.z - R.z, d = Math.hypot(dx, dy, dz) || 1;
+    const ux = dx / d, uy = dy / d, uz = dz / d, excess = d - R.L;
+    if (excess > -0.05) {
+      const out = P.vel.x * ux + P.vel.y * uy + P.vel.z * uz + Math.min(PULL_MAX, Math.max(0, excess) * PULL) * taper(P.vel.length());
+      if (out > 0) {
+        P.vel.x -= ux * out;
+        P.vel.y -= uy * out;
+        P.vel.z -= uz * out;
+      }
+    }
+  }
+
+  wallJump() {
+    const P = this.P, n = this.wallN;
+    P.vel.x = n.x * WALL_KICK;
+    P.vel.z = n.z * WALL_KICK;
+    P.vel.y = WALL_UP;
+    P.climbing = false;
+    P.grounded = false;
+    P.air = 1;
+    P.heading = Math.atan2(P.vel.x, P.vel.z);
+    this.wallAt = 9;
+    this.jumps = 1;
+    this.cut = false;
+    this.stamina = Math.max(0, this.stamina - 0.15);
+    this.puff.burst(P.pos.x - n.x * 0.3, P.pos.y + 0.6, P.pos.z - n.z * 0.3, 12, 0.6);
+    this.playKick();
+    this.ctx.onAward?.('Wall jump');
+  }
+
+  contact(dt, hit, fwdIn) {
+    const P = this.P;
+    const was = this.wasClimbing;
+    P.climbing = false;
+    this.wallAt += dt;
+    const wall = hit && (hit.b || (hit.shape && hit.shape.k !== 1 && hit.shape.y1 - hit.shape.y0 > 2.5));
+    if (P.riding || P.swimming || this.rope || this.mantle || !wall) {
+      if (was && !hit && fwdIn > 0) P.vel.y = Math.max(P.vel.y, 4);
+      this.wasClimbing = false;
+      this.updateMeter();
+      return;
+    }
+    const nx = hit.nx, nz = hit.nz, tx = -nz, tz = nx;
+    this.wallN.x = nx;
+    this.wallN.z = nz;
+    this.wallAt = 0;
+    const into = -(P.vel.x * nx + P.vel.z * nz), along = P.vel.x * tx + P.vel.z * tz;
+    if (fwdIn > 0 && into > 1.2 && Math.abs(along) < into * 1.3 && this.stamina > 0) {
+      P.climbing = true;
+      this.stamina = Math.max(0, this.stamina - dt / CLIMB_TIME);
+    } else if (!P.grounded && into > 0.5 && P.vel.y < -5) {
+      P.vel.y = -5;
+    }
+    this.wasClimbing = P.climbing;
+    this.updateMeter();
+  }
+
+  ledge(x, z, lo, hi) {
+    const physics = this.ctx.physics, base = heightAt(x, z);
+    const top = physics.groundAt(x, z, hi - STEP, base);
+    if (top === base || top < lo || top > hi) return null;
+    let blocked = false;
+    physics.query(x, z, x, z, (b) => {
+      if (!blocked && b.top > top + STEP && b.m < top + 1.7 && physics.contains(b, x, z)) blocked = true;
+    });
+    const c = physics.colliders;
+    c?.query(x, z, x, z, (s) => {
+      if (!blocked && c.topAt(s, x, z) > top + STEP && s.y0 < top + 1.7 && c.inside(s, x, z)) blocked = true;
+    }, SOLID);
+    return blocked ? null : top;
+  }
+
+  reach(hit, fwdIn, sideIn) {
+    const P = this.P;
+    if (this.mantle || P.riding || P.swimming || this.rope || (P.grounded && !P.climbing) || (!fwdIn && !sideIn) || this.ctx.indoors()) return;
+    let dx, dz;
+    if (hit && hit.nx != null) {
+      dx = -hit.nx;
+      dz = -hit.nz;
+    } else {
+      const hs = Math.hypot(P.vel.x, P.vel.z);
+      if (hs < 1) return;
+      dx = P.vel.x / hs;
+      dz = P.vel.z / hs;
+    }
+    if (!P.climbing && P.vel.x * dx + P.vel.z * dz < 0.5) return;
+    const y = P.pos.y, r = 0.36;
+    const top = this.ledge(P.pos.x + dx * (r + 0.3), P.pos.z + dz * (r + 0.3), y + STEP + 0.05, y + LEDGE_REACH);
+    if (top == null) return;
+    const ex = P.pos.x + dx * (r + 0.65), ez = P.pos.z + dz * (r + 0.65);
+    const far = this.ledge(ex, ez, top - 0.3, top + 0.6);
+    if (far == null) return;
+    this.mantle = { t: 0, k: 0, dur: MANTLE.base + MANTLE.perMetre * (top - y), x0: P.pos.x, y0: y, z0: P.pos.z, x1: ex, y1: Math.max(top, far), z1: ez };
+    P.climbing = false;
+    P.heading = Math.atan2(dx, dz);
+    this.reset();
+    this.playMantle();
+  }
+
+  hoist(x, y, z, dur) {
+    const P = this.P;
+    this.mantle = { t: 0, k: 0, dur, x0: P.pos.x, y0: P.pos.y, z0: P.pos.z, x1: x, y1: y, z1: z };
+    P.climbing = false;
+    P.heading = Math.atan2(x - P.pos.x, z - P.pos.z);
+    this.reset();
+    this.playMantle();
+  }
+
+  mantleStep(dt) {
+    const P = this.P, m = this.mantle;
+    if (!m) return false;
+    if (Math.hypot(P.pos.x - m.x0, P.pos.z - m.z0) > 4) {
+      this.mantle = null;
+      return false;
+    }
+    m.t += dt;
+    m.k = Math.min(1, m.t / m.dur);
+    const up = 1 - (1 - Math.min(1, m.k / 0.6)) ** 2, fwd = Math.max(0, (m.k - 0.45) / 0.55), f = fwd * fwd * (3 - 2 * fwd);
+    const x = m.x0 + (m.x1 - m.x0) * f, y = m.y0 + (m.y1 + 0.03 - m.y0) * up, z = m.z0 + (m.z1 - m.z0) * f;
+    P.vel.set((x - P.pos.x) / dt, (y - P.pos.y) / dt, (z - P.pos.z) / dt);
+    P.grounded = false;
+    P.climbing = false;
+    P.air = 0.2;
+    if (m.k >= 1) {
+      this.mantle = null;
+      P.vel.set((m.x1 - m.x0) * 0.6, -1, (m.z1 - m.z0) * 0.6);
+    }
+    return true;
+  }
+
+  shell(x, z, y) {
+    const physics = this.ctx.physics;
+    let found = null;
+    physics.query(x, z, x, z, (b) => {
+      if (!found && y + 1.7 > b.m && physics.contains(b, x, z) && y < physics.surfaceAt(b, x, z) - 0.7) found = b;
+    });
+    return found;
+  }
+
+  doorAt(x, z, y) {
+    for (const st of this.ctx.interiors.open.values()) {
+      for (const d of st.plan.doors) if (Math.hypot(d.x - x, d.z - z) < DOOR_REACH && Math.abs(y - d.y) < 1.5) return true;
+    }
+    return false;
+  }
+
+  exterior(b, x, z) {
+    const physics = this.ctx.physics, [cx, cz] = physics.closest(b, x, z);
+    const dx = cx - x, dz = cz - z, d = Math.hypot(dx, dz) || 1;
+    return [cx + (dx / d) * 1.2, cz + (dz / d) * 1.2];
+  }
+
+  guard() {
+    if (this.mantle) return;
+    const P = this.P, b = this.shell(P.pos.x, P.pos.z, P.pos.y);
+    if (!b) {
+      if (!this.ctx.interiors.inside) {
+        this.indoor = false;
+        (this.safe ||= new THREE.Vector3()).copy(P.pos);
+      }
+      return;
+    }
+    if (this.indoor || this.ctx.interiors.inside || this.doorAt(P.pos.x, P.pos.z, P.pos.y)) {
+      this.indoor = true;
+      return;
+    }
+    if (this.safe && Math.hypot(this.safe.x - P.pos.x, this.safe.z - P.pos.z) < 6) P.pos.copy(this.safe);
+    else {
+      const [x, z] = this.exterior(b, P.pos.x, P.pos.z);
+      P.pos.set(x, this.ctx.physics.groundAt(x, z, P.pos.y, heightAt(x, z)), z);
+    }
+    P.vel.x = 0;
+    P.vel.z = 0;
+    P.climbing = false;
+    this.rope = null;
+    this.mantle = null;
+  }
+
+  unstuck() {
+    const P = this.P, I = this.ctx.interiors;
+    const b = this.shell(P.pos.x, P.pos.z, P.pos.y) || I.inside?.it.rec;
+    const [x, z] = b ? this.exterior(b, P.pos.x, P.pos.z) : [P.pos.x, P.pos.z];
+    this.rope = null;
+    this.mantle = null;
+    this.indoor = false;
+    this.reset();
+    P.climbing = false;
+    this.ctx.teleport(x, z);
+    this.say('Unstuck', false, 1200);
+  }
+
+  updateMeter() {
+    const show = this.P.climbing || this.stamina < 0.999;
+    if (this.meterEl.hidden === show) this.meterEl.hidden = !show;
+    if (!show) return;
+    const v = this.stamina;
+    setMeter(this.meterEl, v);
+    this.meterEl.classList.toggle('good', v > 0.3);
+    this.meterEl.classList.toggle('bad', v <= 0.3);
+  }
+
+  trick() {
+    const P = this.P;
+    if (P.swimming || P.climbing || this.rope || this.stun > 0) return;
+    if (P.riding) {
+      if (P.grounded) {
+        const now = performance.now();
+        if (now - this.hintAt > 2500) {
+          this.hintAt = now;
+          this.say('Get some air first', false, 1100);
+        }
+        return;
+      }
+      this.queue('bike');
+    } else if (P.grounded) {
+      if (this.kind) return;
+      this.queue('roll');
+      this.rollFrom = Math.min(Math.hypot(P.vel.x, P.vel.z), this.gait.sprint);
+      this.rollStep(0);
+    } else {
+      this.queue('flip');
+    }
+  }
+
+  rollStep() {
+    const P = this.P, G = this.gait, t = this.goal ? Math.min(1, this.flip / this.goal) : 0;
+    const s = Math.max(this.rollFrom || 0, G.roll + (G.rollEnd - G.roll) * t);
+    P.vel.x = Math.sin(P.heading) * s;
+    P.vel.z = Math.cos(P.heading) * s;
+  }
+
+  get rolling() {
+    return this.kind === 'roll' && !this.done;
+  }
+
+  queue(kind) {
+    if (this.kind === 'roll' && kind === 'flip') this.kind = 'flip';
+    else if (!this.kind || this.done) {
+      this.kind = kind;
+      this.flip = 0;
+      this.goal = 0;
+      this.done = false;
+    }
+    if (this.goal - this.flip < TURN * 3) this.goal += TURN;
+    this.whooshAt = 0;
+  }
+
+  spin(dt, wasGrounded) {
+    const P = this.P;
+    if (this.trickQueued) {
+      this.trickQueued = false;
+      this.trick();
+    }
+    if (this.kind) {
+      if (this.kind === 'roll' && !P.grounded && P.air > 0.15) this.kind = 'flip';
+      if (this.kind === 'bike' && !P.riding) this.reset();
+    }
+    if (this.kind && !this.done) {
+      const prev = this.flip;
+      this.flip = Math.min(this.goal, this.flip + SPIN[this.kind] * dt);
+      if (Math.floor(prev / TURN + 0.3) !== Math.floor(this.flip / TURN + 0.3)) this.playSwish(0.05);
+      const landed = P.grounded && !wasGrounded;
+      if (this.kind === 'roll') {
+        if (this.flip >= this.goal) {
+          this.ctx.onAward?.('Roll');
+          this.done = true;
+        }
+      } else if (landed || P.swimming) {
+        const rem = this.goal - this.flip, n = Math.round(this.goal / TURN);
+        if (P.swimming) this.reset();
+        else if (rem <= CLEAN) {
+          const name = this.kind === 'bike' ? 'Bike frontflip' : 'Frontflip';
+          this.ctx.onAward?.(n > 1 ? ['Double ', 'Triple ', 'Quad '][n - 2] + name.toLowerCase() : name);
+          this.done = true;
+          this.playClean();
+        } else this.bail();
+      }
+    } else if (this.kind && this.done) {
+      this.flip = Math.min(this.goal, this.flip + 22 * dt);
+      if (this.flip >= this.goal) this.reset();
+    } else if (this.flip !== 0) {
+      let f = this.flip % TURN;
+      if (f > Math.PI) f -= TURN;
+      this.flip = Math.abs(f) < 0.02 ? 0 : f * Math.exp(-14 * dt);
+    }
+    const want = this.kind && !this.done ? Math.min(1, (this.goal - this.flip) / 0.8) : 0;
+    this.tuck += (want - this.tuck) * (1 - Math.exp(-14 * dt));
+    if (this.tuck < 0.002) this.tuck = 0;
+  }
+
+  reset() {
+    this.kind = null;
+    this.done = false;
+    this.goal = 0;
+    this.flip = 0;
+  }
+
+  bail() {
+    const P = this.P, ctx = this.ctx;
+    this.kind = null;
+    this.done = false;
+    this.goal = 0;
+    this.stun = this.soft > 0 ? 0 : 0.8;
+    if (P.riding) {
+      const vx = P.vel.x, vz = P.vel.z;
+      ctx.dismount();
+      P.vel.set(vx * 0.35, 3, vz * 0.35);
+      this.flip = 0;
+    }
+    if (!this.soft) {
+      ctx.avatar.land = 1;
+      P.dipV += 2.5;
+    }
+    this.say('Bail!', true, 1200);
+    this.playBail();
+  }
+
+  stats(dt) {
+    const P = this.P, F = this.fun, B = this.bests, live = this.on && !P.driving;
+    const warp = F.at && P.pos.distanceTo(F.at) > STAT.warp, mount = P.riding && !F.riding;
+    (F.at ||= new THREE.Vector3()).copy(P.pos);
+    F.riding = P.riding;
+    F.hold = Math.max(0, F.hold - dt);
+    F.speedHold = Math.max(0, F.speedHold - dt);
+    if (!live || warp || mount || P.grounded || P.swimming || P.climbing || this.mantle || this.wallAt < STAT.wall) {
+      if (F.air >= STAT.air) {
+        F.last = F.air;
+        F.hold = STAT.hold;
+      }
+      F.air = 0;
+    } else {
+      if (!F.air) F.airBest = false;
+      F.air += dt;
+      if (F.air > B.air) {
+        B.air = F.air;
+        B.airAt = Date.now();
+        F.dirty = true;
+        if (F.air >= STAT.air) F.airBest = true;
+      }
+    }
+    const v = live && !this.mantle ? P.vel.length() : 0;
+    if (v > B.speed) {
+      B.speed = v;
+      B.speedAt = Date.now();
+      F.dirty = true;
+      if (v >= STAT.speed) F.speedHold = STAT.hold + STAT.settle;
+    }
+    if (F.dirty && !F.air && !F.speedHold) this.saveBests();
+    const air = !this.on ? 0 : F.air >= STAT.air ? F.air : F.hold > 0 ? F.last : 0, top = F.speedHold > 0 && F.speedHold <= STAT.hold;
+    const shown = (air ? air.toFixed(1) + (F.airBest ? '+' : '') : '') + '|' + (top ? Math.round(B.speed * 3.6) : '');
+    if (shown === F.shown) return;
+    F.shown = shown;
+    this.statEl.classList.toggle('on', shown !== '|');
+    if (shown === '|') return;
+    const [a, b] = this.statEl.children;
+    a.hidden = !air;
+    a.classList.toggle('best', F.airBest);
+    a.firstChild.textContent = air.toFixed(1) + ' s';
+    a.lastChild.textContent = F.airBest ? 'new best airtime' : 'airtime';
+    b.hidden = !top;
+    b.firstChild.textContent = Math.round(B.speed * 3.6) + ' km/h';
+  }
+
+  saveBests() {
+    if (!this.fun.dirty) return;
+    this.fun.dirty = false;
+    try { localStorage.setItem(STAT.key, JSON.stringify(this.bests)); } catch {}
+  }
+
+  say(text, bad, ms) {
+    const el = this.toastEl;
+    el.textContent = text;
+    el.classList.toggle('bad', !!bad);
+    el.hidden = false;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
+    autoclose(el, ms);
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => { el.hidden = true; }, ms);
+  }
+
+  pick(camera) {
+    const P = this.P, a = this.anchors;
+    this.target = -1;
+    if (!this.on || P.riding || P.driving || P.swimming || this.ctx.indoors() || this.ctx.state() !== 'play') return;
+    camera.getWorldDirection(_v);
+    let fx = _v.x, fz = _v.z;
+    const hs = Math.hypot(P.vel.x, P.vel.z);
+    if (hs > 4) {
+      fx += (P.vel.x / hs) * 0.6;
+      fz += (P.vel.z / hs) * 0.6;
+    }
+    const fl = Math.hypot(fx, fz) || 1;
+    fx /= fl;
+    fz /= fl;
+    const px = P.pos.x, py = P.pos.y + 1.2, pz = P.pos.z;
+    const cands = [];
+    for (let ix = Math.floor((px - REACH) / CELL); ix <= Math.floor((px + REACH) / CELL); ix++) {
+      for (let iz = Math.floor((pz - REACH) / CELL); iz <= Math.floor((pz + REACH) / CELL); iz++) {
+        const cell = this.grid.get(this.key(ix, iz));
+        if (!cell) continue;
+        for (const i of cell) {
+          const dx = a[i] - px, dy = a[i + 1] - py, dz = a[i + 2] - pz, h = Math.hypot(dx, dz), d = Math.hypot(h, dy);
+          if (d < 7 || d > REACH || dy < 3) continue;
+          const ahead = (dx * fx + dz * fz) / Math.max(h, 1e-3);
+          if (ahead < 0.4) continue;
+          cands.push([ahead * 1.6 + dy / d - Math.abs(d - 22) / 26, i]);
+        }
+      }
+    }
+    cands.sort((x, y) => y[0] - x[0]);
+    _w.set(px, py, pz);
+    for (let k = 0; k < Math.min(4, cands.length); k++) {
+      const i = cands[k][1];
+      if (this.ctx.physics.segmentBlocked(_w, _v.set(a[i], a[i + 1], a[i + 2])) > 0.9) {
+        this.target = i;
+        return;
+      }
+    }
+  }
+
+  update(dt, camera) {
+    const P = this.P, now = performance.now();
+    if (!this.on && this.rope) this.release(false);
+    if (!this.rope && now - this.pickAt > 90) {
+      this.pickAt = now;
+      this.pick(camera);
+    }
+    this.puff.update(dt);
+    this.stats(dt);
+    const a = this.anchors, i = this.rope ? this.rope.i : this.target;
+    this.ring.visible = i >= 0 && this.on;
+    if (this.ring.visible) {
+      this.ring.position.set(a[i], a[i + 1], a[i + 2]);
+      this.ring.quaternion.copy(camera.quaternion);
+      const d = camera.position.distanceTo(this.ring.position);
+      this.ring.scale.setScalar(Math.max(0.6, d * 0.03) * (this.rope ? 0.6 : 1));
+      this.ring.material.opacity = this.rope ? 0.95 : 0.55 + 0.2 * Math.sin(now / 180);
+    }
+    this.line.visible = !!this.rope;
+    if (this.rope) {
+      this.ctx.avatar.hands[1].getWorldPosition(_v);
+      const pos = this.line.geometry.attributes.position;
+      pos.setXYZ(0, _v.x, _v.y, _v.z);
+      pos.setXYZ(1, this.rope.x, this.rope.y, this.rope.z);
+      pos.needsUpdate = true;
+    }
+  }
+
+  pivot(mesh) {
+    if (!this.bikeFlip) return;
+    _e.set(mesh.rotation.x, mesh.rotation.y, mesh.rotation.z, 'YXZ');
+    _q.setFromEuler(_e);
+    _v.set(0, 0.85, 0).applyQuaternion(_q);
+    mesh.position.x -= _v.x;
+    mesh.position.y += 0.85 - _v.y;
+    mesh.position.z -= _v.z;
+  }
+
+  audio() {
+    const s = this.ctx.sound;
+    return s.live() ? s : null;
+  }
+
+  tone(s, at, f0, f1, gain, decay, type = 'sine', out) {
+    const ctx = s.ctx, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, at);
+    o.frequency.exponentialRampToValueAtTime(f1, at + decay * 0.7);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(gain, at + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+    o.connect(g).connect(out || s.sfx);
+    o.start(at);
+    o.stop(at + decay + 0.02);
+  }
+
+  playDouble() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    s.grain(t, { buffer: s.pink, f: 420, sweep: 2200, q: 0.9, gain: 0.2, attack: 0.02, decay: 0.2 }, out);
+    this.tone(s, t, 330, 700, 0.05, 0.14, 'triangle', out);
+    s.thump(t, 150, 0.06, 0.09, out);
+  }
+
+  playSlide() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    s.grain(t, { buffer: s.pink, f: 1800, sweep: 600, q: 0.8, gain: 0.16, attack: 0.01, decay: 0.24 }, out);
+    s.thump(t, 110, 0.07, 0.1, out);
+  }
+
+  playScrape(v) {
+    const s = this.audio();
+    if (!s || v < 0.05) return;
+    const soft = !['pave', 'indoor', 'rock'].includes(this.P.kind);
+    s.grain(s.ctx.currentTime, { f: (soft ? 650 : 1500) * (0.85 + Math.random() * 0.3), q: soft ? 0.8 : 1.6, gain: (soft ? 0.05 : 0.04) * v, attack: 0.01, decay: 0.07 }, s.out((Math.random() - 0.5) * 0.2));
+  }
+
+  playThwip() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    s.grain(t, { f: 4200, sweep: 900, q: 2.2, gain: 0.16, attack: 0.003, decay: 0.13 }, out);
+    s.grain(t + 0.01, { buffer: s.pink, f: 1400, sweep: 500, q: 0.8, gain: 0.08, attack: 0.01, decay: 0.16 }, out);
+    this.tone(s, t, 1800, 900, 0.02, 0.06, 'sine', out);
+  }
+
+  playSwish(gain) {
+    const s = this.audio();
+    if (!s) return;
+    s.grain(s.ctx.currentTime, { buffer: s.pink, f: 700, sweep: 1600, q: 0.7, gain, attack: 0.04, decay: 0.18 }, s.out(0));
+  }
+
+  playFling() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    s.grain(t, { buffer: s.pink, f: 600, sweep: 2600, q: 0.8, gain: 0.14, attack: 0.02, decay: 0.22 }, out);
+    s.thump(t, 95, 0.05, 0.1, out);
+  }
+
+  playMantle() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    s.grain(t, { buffer: s.pink, type: 'lowpass', f: 1100, q: 0.6, gain: 0.12, attack: 0.006, decay: 0.09 }, out);
+    s.thump(t + 0.02, 130, 0.06, 0.08, out);
+    s.grain(t + 0.24, { buffer: s.pink, type: 'lowpass', f: 800, q: 0.6, gain: 0.1, attack: 0.01, decay: 0.12 }, out);
+  }
+
+  playKick() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(-this.wallN.x * 0.3);
+    s.thump(t, 120, 0.12, 0.12, out);
+    s.grain(t, { buffer: s.pink, f: 900, sweep: 2000, q: 0.7, gain: 0.12, attack: 0.01, decay: 0.16 }, out);
+  }
+
+  playClean() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    this.tone(s, t + 0.03, 784, 784, 0.05, 0.22, 'triangle', out);
+    this.tone(s, t + 0.11, 1175, 1175, 0.05, 0.3, 'triangle', out);
+  }
+
+  playBail() {
+    const s = this.audio();
+    if (!s) return;
+    const t = s.ctx.currentTime, out = s.out(0);
+    s.thump(t, 70, 0.2, 0.3, out);
+    s.grain(t, { buffer: s.pink, type: 'lowpass', f: 700, q: 0.5, gain: 0.25, attack: 0.005, decay: 0.25 }, out);
+    s.grain(t + 0.12, { buffer: s.pink, type: 'lowpass', f: 500, q: 0.5, gain: 0.14, attack: 0.005, decay: 0.2 }, out);
+  }
+}

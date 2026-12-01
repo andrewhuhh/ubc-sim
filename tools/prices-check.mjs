@@ -1,9 +1,9 @@
-import { LOOT } from '../src/fishloot.js';
-import { CROPS } from '../src/farmloot.js';
-import { FUNGI } from '../src/fungiloot.js';
-import { PRODUCE } from '../src/farmproduce.js';
-import { CATEGORIES, REGISTRY, OVERRIDES, SPECIES, price, category } from '../src/prices.js';
-import { SHOPS, TIMES } from '../src/shopdata.js';
+import { LOOT } from '../src/activities/fishing/fishloot.js';
+import { CROPS } from '../src/activities/farm/farmloot.js';
+import { FUNGI } from '../src/activities/foraging/fungiloot.js';
+import { PRODUCE } from '../src/activities/farm/farmproduce.js';
+import { CATEGORIES, REGISTRY, OVERRIDES, SPECIES, price, category } from '../src/economy/prices.js';
+import { SHOPS, TIMES } from '../src/activities/shops/shopdata.js';
 
 const bad = [];
 const ok = (e) => {

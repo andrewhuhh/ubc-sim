@@ -9,6 +9,15 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - `CHANGELOG.md`, backfilled from git history, and a rule in `AGENTS.md` that every PR updates it.
+- `docs/ARCHITECTURE.md` (folder ownership, boot sequence, frame loop and where features meet) and `tools/arch-check.mjs`, which checks imports, cycles, key bindings and multiplayer messages and generates the module map in `docs/MODULES.md`.
+
+### Changed
+
+- `src/` is grouped into domain folders (`core`, `world`, `player`, `combat`, `npc`, `net`, `ui`, `activities/<feature>`, ...), and place indexing, spawn picking, floating labels and the location readout moved out of `main.js` into their own modules.
+
+### Fixed
+
+- Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).
 
 ## 2026-12-01
 
