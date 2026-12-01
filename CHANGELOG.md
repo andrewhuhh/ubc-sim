@@ -18,6 +18,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Ocean fishing works anywhere along the shore instead of at three fixed spots: the coast is found from the terrain inside the map bounds, signed every couple of hundred metres, and split into Spanish Banks, Acadia Beach, Tower Beach, Point Grey, Wreck Beach, the southwest beaches and the Fraser foreshore, each with its own species mix.
 - The night market and its casino games moved from the Nest plaza to the beach at Wreck Beach, north of the Trail 6 stairs.
 - `src/` is grouped into domain folders (`core`, `world`, `player`, `combat`, `npc`, `net`, `ui`, `activities/<feature>`, ...), and place indexing, spawn picking, floating labels and the location readout moved out of `main.js` into their own modules.
 - Flip or roll is unbound by default (Alt is now the quick cursor). Saved key bindings store only what the player changed, so new defaults reach everyone else, and a new default that clashes with a custom bind ships unbound with a one-time notice.
