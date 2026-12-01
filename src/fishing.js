@@ -551,7 +551,7 @@ export class Fishing {
       const r = this.book.record(c, this.zone.name);
       if (it.msgs) c.msg = Math.floor(Math.random() * it.msgs.length);
       if (!it.release) stash({ k: 'catch', id: it.id, kg: c.kg, ...(c.shiny && { shiny: true }), ...(it.msgs && { m: c.msg }) });
-      this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in the dex' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your backpack'));
+      this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in the dex' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your inventory'));
       if (c.shiny) {
         this.sting();
         this.ctx.chat?.system('✦ You caught a shiny ' + it.name + '!');

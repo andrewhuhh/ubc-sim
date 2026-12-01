@@ -29,7 +29,7 @@ export const ACTIONS = [
   { id: 'book', label: 'Fish book', group: 'Activities', keys: ['KeyI'] },
   { id: 'handbook', label: 'Student handbook', group: 'Activities', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', group: 'Activities', keys: ['KeyV'] },
-  { id: 'bag', label: 'Backpack', group: 'Activities', keys: ['KeyK'] },
+  { id: 'bag', label: 'Inventory', group: 'Activities', keys: ['KeyK'] },
   { id: 'chat', label: 'Chat', group: 'Social', keys: ['KeyT', 'Enter'] },
   { id: 'wave', label: 'Say hi to a student', group: 'Social', keys: ['KeyG'] },
   { id: 'players', label: 'Players online', group: 'Social', keys: ['Tab'] },
