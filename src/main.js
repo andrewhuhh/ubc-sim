@@ -26,12 +26,11 @@ import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
 import { Clubs } from './activities/clubs/clubs.js';
 import { CLUB_PLACES, inArcheryLanes } from './activities/clubs/clubdata.js';
-import { VENUE_PLACES } from './activities/venues/venuedata.js';
+import { VENUE_PLACES, FESTIVAL_PLACES } from './activities/venues/venuedata.js';
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { TimeTrials } from './activities/trials/timetrials.js';
 import { TRIAL_PLACES, HOP_FOUNTAINS } from './activities/trials/trialroutes.js';
 import { REC_PLACES } from './activities/rec/recdata.js';
-import { FESTIVAL_PLACES } from './activities/venues/festival.js';
 import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
@@ -45,7 +44,7 @@ import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
 import { onWallet, money } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
-import { Handbook } from './ui/handbook.js';
+import { Notebook } from './ui/notebook/notebook.js';
 import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
@@ -277,7 +276,8 @@ function setState(next, panel = '') {
   document.body.classList.toggle('map-open', mapOpen);
   fishing.book.show(bookOpen);
   handbook?.show(handbookOpen);
-  document.body.classList.toggle('book-open', bookOpen || handbookOpen);
+  document.body.classList.toggle('book-open', bookOpen);
+  document.body.classList.toggle('notebook-open', handbookOpen);
   $('character').hidden = next !== 'character';
   $('hud').hidden = next === 'intro';
   $('intro').hidden = next !== 'intro';
@@ -351,6 +351,12 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
+  if (!handbookOpen || isTyping(e) || e.repeat || !handbook.onKey(e)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+
+addEventListener('keydown', (e) => {
   if (isTyping(e)) {
     if (e.code === 'Escape') e.target.blur();
     return;
@@ -374,8 +380,10 @@ addEventListener('keydown', (e) => {
     if (!e.repeat && (K.is(e, 'book') || performance.now() - stateAt > 400)) setState('play');
     return;
   }
-  if (handbookOpen && (K.is(e, 'handbook') || e.code === 'Escape')) {
-    if (!e.repeat && (K.is(e, 'handbook') || performance.now() - stateAt > 400)) setState('play');
+  if (handbookOpen) {
+    if (K.is(e, 'handbook') || e.code === 'Escape') {
+      if (!e.repeat && (K.is(e, 'handbook') || performance.now() - stateAt > 400)) setState('play');
+    }
     return;
   }
   if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
@@ -759,8 +767,8 @@ function step(dt) {
 }
 
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
-handbook = new Handbook({ places: places.list, player: P, bike, trav, close: () => setState('play'), toast, locate: (p) => { openMap(); fullMap.focus(p); } });
-trav.ctx.onAward = (name) => handbook.move(name);
+handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => setState('play'), name: () => avatar.look.name });
+handbook.onCue = () => { if (state === 'play') setState('play', 'handbook'); };
 Object.assign(clubs.ctx, { bike, trav, keys, hour: hourSetting, lock: lockPointer });
 const killcam = new Killcam({
   scene, cam, player: P, avatar, paintball, trav, physics, net, players: mp.players, settings, baseFov: BASE_FOV,
@@ -858,7 +866,7 @@ const markers = () => ({
 const fullMap = new FullMap($('map'), mapImage, {
   physics,
   places: places.list,
-  markers: () => ({ ...markers(), unvisited: handbook.unvisited(), checkpoints: trials.checkpoints() || trials.hopPoints() }),
+  markers: () => ({ ...markers(), checkpoints: trials.checkpoints() || trials.hopPoints() }),
   onPick: (x, z, reach) => waypoints.toggle(x, z, reach),
 });
 $('map-close').addEventListener('click', () => setState('play'));

@@ -4,6 +4,7 @@ import { ChipStacks, feltPad, padAt } from './kit.js';
 import { balance, spend, earn, money } from '../../economy/wallet.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
+import { stat } from '../../core/stats.js';
 
 const MIN = 50, SPOT = 1000, TABLE = 4000, SPIN = 5.2, TAU = Math.PI * 2, STEP = TAU / 37;
 const RED = '#c8102e', BLACK = '#1d2026', GREEN = '#1f7a4a';
@@ -227,6 +228,8 @@ export class Roulette {
     const name = n + (n ? ' ' + (colorOf(n) === 'red' ? 'red' : 'black') : '');
     this.msg = n + ' ' + (n ? colorOf(n) : 'green') + '. ' + (pay ? 'You win ' + money(pay) + ' back on ' + money(s) + '.' : 'No winners on your spots.');
     if (pay) earn(pay / 100, 'roulette');
+    stat('roulette.hand');
+    if (pay > s) stat('roulette.win');
     this.fest.say(this.b.npc, name + (pay > s ? '! Winner on the layout.' : n === 0 ? '. Zero, house collects.' : '.'));
     this.fest.tone('sine', pay > s ? 660 : 400, pay > s ? 990 : 320, 0.3, 0.05);
     this.bets = {};
