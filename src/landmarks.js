@@ -583,18 +583,26 @@ export function addLandmarks({ data, group, paint }) {
   if (plan.rose) {
     const o = plan.rose, F = frameM(o);
     const { L, W } = o;
-    mesh(new THREE.PlaneGeometry(L - 2, W - 2), mats.paving, F.clone().multiply(T(0, 0.095, 0, 0, -Math.PI / 2)), { cast: false });
+    const rel = (s, t) => heightAt(...at(o, s, t)) - o.y;
+    const span = (pts) => { const h = pts.map(([s, t]) => rel(s, t)); return [Math.min(...h), Math.max(...h)]; };
+    const pave = new THREE.PlaneGeometry(L - 2, W - 2, Math.ceil((L - 2) / 1.5), Math.ceil((W - 2) / 1.5)).rotateX(-Math.PI / 2);
+    const pp = pave.attributes.position;
+    for (let i = 0; i < pp.count; i++) pp.setY(i, rel(pp.getX(i), pp.getZ(i)) + 0.095);
+    pave.computeVertexNormals();
+    mesh(pave, mats.paving, F, { cast: false });
     const curb = merge(mats.stone), hedge = merge(mats.hedge);
     const roses = [];
     const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
     const bed = (s, t, ry, w, d) => {
-      const m = F.clone().multiply(T(s, 0, t, ry));
-      curb.add(box(w, 0.34, d), m.clone().multiply(T(0, 0.17 + 0.09, 0)));
-      hedge.add(box(w - 0.4, 0.55, d - 0.4), m.clone().multiply(T(0, 0.34 + 0.27 + 0.09, 0)));
-      solid(o, s, t, w / 2, d / 2, o.y, o.y + 0.98, ARCH, ry);
-      const n = Math.round((w - 0.8) * (d - 0.8) * 2.6);
-      for (let i = 0; i < n; i++) {
-        const p = new THREE.Vector3((rnd() - 0.5) * (w - 0.9), 0.98 + rnd() * 0.12, (rnd() - 0.5) * (d - 0.9)).applyMatrix4(m);
+      const c = Math.cos(ry), n = Math.sin(ry);
+      const [lo, hi] = span([[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([a, b]) => [s + (a * w) / 2 * c + (b * d) / 2 * n, t - (a * w) / 2 * n + (b * d) / 2 * c]));
+      const m = F.clone().multiply(T(s, 0, t, ry)), top = hi + 0.43, base = lo - 0.1;
+      curb.add(box(w, top - base, d), m.clone().multiply(T(0, (top + base) / 2, 0)));
+      hedge.add(box(w - 0.4, 0.55, d - 0.4), m.clone().multiply(T(0, top + 0.275, 0)));
+      solid(o, s, t, w / 2, d / 2, o.y + base, o.y + top + 0.55, ARCH, ry);
+      const k = Math.round((w - 0.8) * (d - 0.8) * 2.6);
+      for (let i = 0; i < k; i++) {
+        const p = new THREE.Vector3((rnd() - 0.5) * (w - 0.9), top + 0.55 + rnd() * 0.12, (rnd() - 0.5) * (d - 0.9)).applyMatrix4(m);
         roses.push(p);
       }
     };
@@ -603,12 +611,15 @@ export function addLandmarks({ data, group, paint }) {
       bed(Math.cos(phi) * 11.5, Math.sin(phi) * 11.5, Math.atan2(-Math.cos(phi), -Math.sin(phi)), 7, 3.2);
     }
     for (const [ds, dt] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) bed(ds * (L / 2 - 5.5), dt * (W / 2 - 5.5), Math.PI / 4 * ds * dt, 6, 6);
-    curb.add(new THREE.CylinderGeometry(2.6, 2.7, 0.5, 24), F.clone().multiply(T(0, 0.34, 0)));
-    hedge.add(new THREE.CylinderGeometry(2.2, 2.2, 0.5, 18), F.clone().multiply(T(0, 0.8, 0)));
-    colliders.cyl(o.x, o.z, 2.7, o.y, o.y + 1.05, ARCH);
+    const ring = (r) => Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * Math.PI * 2) * r, Math.sin((i / 12) * Math.PI * 2) * r]);
+    const [clo, chi] = span(ring(2.7)), ctop = chi + 0.59, cbase = clo - 0.1;
+    curb.add(new THREE.CylinderGeometry(2.6, 2.7, ctop - cbase, 24), F.clone().multiply(T(0, (ctop + cbase) / 2, 0)));
+    hedge.add(new THREE.CylinderGeometry(2.2, 2.2, 0.5, 18), F.clone().multiply(T(0, ctop + 0.21, 0)));
+    colliders.cyl(o.x, o.z, 2.7, o.y + cbase, o.y + ctop + 0.46, ARCH);
+    const [alo] = span(ring(3.4)), ay = alo + 0.1;
     const arch = merge(mats.white);
-    for (let k = 0; k < 3; k++) arch.add(new THREE.TorusGeometry(3.4, 0.07, 5, 28, Math.PI), F.clone().multiply(T(0, 0.1, 0, (k * Math.PI) / 3, 0, 0, 1, 1.05, 1)));
-    arch.add(new THREE.TorusGeometry(2.6, 0.06, 5, 40), F.clone().multiply(T(0, 2.4, 0, 0, Math.PI / 2)));
+    for (let k = 0; k < 3; k++) arch.add(new THREE.TorusGeometry(3.4, 0.07, 5, 28, Math.PI), F.clone().multiply(T(0, ay, 0, (k * Math.PI) / 3, 0, 0, 1, 1.05 + (chi - alo) / 3.4, 1)));
+    arch.add(new THREE.TorusGeometry(2.6, 0.06, 5, 40), F.clone().multiply(T(0, ay + 2.3 + (chi - alo), 0, 0, Math.PI / 2)));
     const colors = ['#c2253d', '#e0577a', '#f2a0b5', '#f6efe6', '#e8743b', '#a8122c', '#f7c948'].map((c) => new THREE.Color(c));
     const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.2, 0), M('#ffffff', { flatShading: true }), roses.length);
     const m4 = new THREE.Matrix4();
