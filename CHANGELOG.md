@@ -17,6 +17,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Swap shoulder moves to X and the camera glides to the other shoulder instead of snapping; web sling (fun mode) stays on right mouse with no key by default, which frees Q.
+
 - The UBC map is bigger (49.2405,-123.273 to 49.2825,-123.218): the whole Point Grey shore from Spanish Banks round the tip and Wreck Beach down past the Marine Drive bluffs is in, with open water past it, and the detailed terrain now runs a few hundred metres beyond the map edge, so beaches, shore foam and terrain no longer stop in a hard wall.
 - Downtown and the 99 B-Line trip are switched off for now (`DOWNTOWN_OPEN` in `src/core/district.js`): the UBC Exchange stop says the service is suspended and `?district=downtown` opens UBC.
 
