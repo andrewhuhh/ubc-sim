@@ -1,0 +1,319 @@
+import { bindings as K } from '../core/bindings.js';
+
+const $ = (id) => document.getElementById(id);
+const R = 56;
+const DEAD = 0.12;
+const SPRINT = 1.2;
+const LOOK = 0.0055;
+const SENS_KEY = 'ubcsim.touchLook';
+const svg = (d, extra = '') => '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"' + extra + '>' + d + '</svg>';
+const ICONS = {
+  jump: svg('<path d="M12 19V6M6 11l6-6 6 6"/>', ' class="t-up"') + svg('<path d="M6 3v11a4 4 0 0 0 8 0v-2M6 3l12 4M18 7v6"/><circle cx="18" cy="15" r="2"/>', ' class="t-fish"'),
+  fire: svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
+  aim: svg('<circle cx="12" cy="12" r="8"/><path d="M12 7v10M7 12h10"/>'),
+  reload: svg('<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/>'),
+  swap: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
+  view: svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/>'),
+  bike: svg('<circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M14 6h2.5"/>'),
+  paintball: svg('<path d="M12 3c3.6 4.2 6 7.4 6 10.4A6 6 0 0 1 6 13.4C6 10.4 8.4 7.2 12 3z"/>'),
+  chat: svg('<path d="M4 5h16v11H9l-5 4z"/>'),
+  book: svg('<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5v13c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/>'),
+  handbook: svg('<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18M12 8h3M12 11h3"/>'),
+  sling: svg('<path d="M5 20L17 8"/><circle cx="18.5" cy="6.5" r="2.2"/><path d="M15 4.5c-2 .4-3.5 2-3.8 4M20.5 9c-.4 2-2 3.5-4 3.8"/>'),
+  trick: svg('<path d="M5.2 15.5A7.5 7.5 0 1 0 6 7.2"/><path d="M5 3.5v4h4"/>'),
+  crouch: svg('<path d="M12 4v10M7 9l5 5 5-5M5 20h14"/>'),
+};
+
+export class TouchControls {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.move = { x: 0, y: 0, sprint: false };
+    this.stick = null;
+    this.looks = new Map();
+    this.ctxKey = null;
+    this.sens = Math.max(0.4, Math.min(2.5, Number(localStorage.getItem(SENS_KEY)) || 1));
+    document.body.classList.add('touch');
+    document.documentElement.classList.add('touch');
+    this.build();
+    this.bind();
+  }
+
+  build() {
+    const root = (this.root = document.createElement('div'));
+    root.id = 'touch';
+    root.hidden = true;
+    const btn = (act, label, cls = '') => '<button type="button" class="t-btn ' + cls + '" data-act="' + act + '" aria-label="' + label + '">' + ICONS[act] + '</button>';
+    root.innerHTML = [
+      '<div class="t-zone"></div>',
+      '<div class="t-stick"><i></i></div>',
+      '<div class="t-ctx"></div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('paintball', 'Paintball mode'), btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), '</div>',
+      '<div class="t-pad">',
+      btn('jump', 'Jump or climb', 't-big t-jump'),
+      btn('sling', 'Web sling (hold)', 't-sling t-fun'),
+      btn('trick', 'Flip or roll', 't-trick t-mv'),
+      btn('crouch', 'Crouch, or slide while sprinting (hold)', 't-crouch t-mv'),
+      btn('fire', 'Fire', 't-big t-fire t-pb'),
+      btn('aim', 'Aim', 't-aim t-pb'),
+      btn('reload', 'Reload', 't-reload t-pb'),
+      '<button type="button" class="t-btn t-swap t-pb" data-act="swap" aria-label="Next marker">' + ICONS.swap + '<span></span></button>',
+      '</div>',
+    ].join('');
+    document.body.insertBefore(root, $('hud'));
+    this.zone = root.querySelector('.t-zone');
+    this.stickEl = root.querySelector('.t-stick');
+    this.knob = this.stickEl.firstElementChild;
+    this.ctxEl = root.querySelector('.t-ctx');
+    this.swapLabel = root.querySelector('.t-swap span');
+    this.btns = Object.fromEntries([...root.querySelectorAll('[data-act]')].map((b) => [b.dataset.act, b]));
+    const keysHint = document.querySelector('.intro .keys-hint');
+    if (keysHint) {
+      keysHint.textContent = 'Left thumb to move · drag right side to look · tap the minimap for the map';
+      const hint = document.createElement('p');
+      hint.className = 'keys-hint t-rotate';
+      hint.textContent = 'Turn your phone sideways for the best view.';
+      keysHint.after(hint);
+    }
+    this.buildGuide();
+    $('chat-input')?.setAttribute('enterkeyhint', 'send');
+    $('chat-input')?.setAttribute('placeholder', 'Say something to everyone here');
+    const mapHint = document.querySelector('.map-hint');
+    if (mapHint) mapHint.textContent = 'Tap to add or remove a waypoint · pinch to zoom · drag to pan';
+  }
+
+  buildGuide() {
+    const pane = document.querySelector('[data-pane="controls"]');
+    if (!pane) return;
+    const row = (a, b) => '<li class="ui-row"><span>' + a + '</span><span>' + b + '</span></li>';
+    const guide = document.createElement('div');
+    guide.className = 't-guide';
+    guide.innerHTML = [
+      '<h3 class="ui-h">Touch</h3><ul class="ui-group">',
+      row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
+      row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
+      row('Map', 'Tap the minimap'), row('Paintball', 'Hold fire and drag to aim'),
+      row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
+      '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
+    ].join('');
+    pane.prepend(guide);
+    const input = guide.querySelector('#t-sens'), label = guide.querySelector('#t-sens-val');
+    const show = () => { input.value = Math.round(this.sens * 100); label.textContent = Math.round(this.sens * 100) + '%'; };
+    show();
+    input.addEventListener('input', () => {
+      this.sens = Number(input.value) / 100;
+      try { localStorage.setItem(SENS_KEY, String(this.sens)); } catch {}
+      show();
+    });
+  }
+
+  key(code, type = 'tap') {
+    if (type !== 'keyup') dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true }));
+    if (type !== 'keydown') dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true }));
+  }
+
+  playing() {
+    return this.ctx.state() === 'play';
+  }
+
+  bind() {
+    const { ctx } = this;
+    const unlock = () => ctx.sound.start();
+    addEventListener('touchend', unlock, { passive: true });
+    addEventListener('click', unlock);
+    document.addEventListener('gesturestart', (e) => e.preventDefault());
+    document.addEventListener('dblclick', (e) => e.preventDefault());
+    addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) scrollTo(0, 0); }, 50));
+    addEventListener('blur', () => this.reset());
+    document.addEventListener('visibilitychange', () => this.reset());
+    $('minimap').addEventListener('click', () => { if (this.playing()) ctx.openMap(); });
+    $('play').addEventListener('click', () => {
+      const el = document.documentElement;
+      if (!document.fullscreenElement && el.requestFullscreen && innerWidth < 1100) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    });
+
+    const zone = this.zone;
+    zone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!this.playing()) return;
+      if (ctx.menuOpen()) return ctx.setMenu(false);
+      zone.setPointerCapture?.(e.pointerId);
+      if (e.clientX < innerWidth * 0.5 && !this.stick) this.startStick(e);
+      else this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    zone.addEventListener('pointermove', (e) => this.pointerMove(e));
+    const end = (e) => this.pointerEnd(e);
+    zone.addEventListener('pointerup', end);
+    zone.addEventListener('pointercancel', end);
+    zone.addEventListener('lostpointercapture', end);
+
+    const hold = { jump: 'jump', sling: 'swing', crouch: 'crouch' };
+    const tap = { view: 'view', bike: 'bike', reload: 'reload', trick: 'trick', book: 'book', handbook: 'handbook' };
+    for (const [act, b] of Object.entries(this.btns)) {
+      if (act === 'chat') {
+        b.addEventListener('click', () => { if (this.playing()) this.key(K.code('chat'), 'keydown'); });
+        continue;
+      }
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!this.playing()) return;
+        b.classList.add('down');
+        b.setPointerCapture?.(e.pointerId);
+        if (hold[act]) this.key(K.code(hold[act]), 'keydown');
+        else if (tap[act]) this.key(K.code(tap[act]));
+        else if (act === 'paintball') this.togglePaintball();
+        else if (act === 'fire') this.fire(e);
+        else if (act === 'aim') this.aim();
+        else if (act === 'swap') ctx.paintball.select(ctx.paintball.slot + 1);
+      });
+      const up = (e) => {
+        if (!b.classList.contains('down')) return;
+        b.classList.remove('down');
+        if (hold[act]) this.key(K.code(hold[act]), 'keyup');
+        if (act === 'fire') {
+          this.looks.delete(e.pointerId);
+          ctx.paintball.releaseFire();
+        }
+      };
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointercancel', up);
+      b.addEventListener('lostpointercapture', up);
+      if (act === 'fire') b.addEventListener('pointermove', (e) => this.pointerMove(e));
+    }
+    this.ctxEl.addEventListener('pointerdown', (e) => {
+      const pill = e.target.closest('button');
+      e.preventDefault();
+      e.stopPropagation();
+      if (!pill || !this.playing()) return;
+      if (pill.dataset.hold) {
+        pill.setPointerCapture?.(e.pointerId);
+        this.held = pill.dataset.key;
+        this.key(pill.dataset.key, 'keydown');
+      } else this.key(pill.dataset.key);
+    });
+    const release = () => {
+      if (!this.held) return;
+      this.key(this.held, 'keyup');
+      this.held = null;
+    };
+    this.ctxEl.addEventListener('pointerup', release);
+    this.ctxEl.addEventListener('pointercancel', release);
+  }
+
+  startStick(e) {
+    this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY };
+    this.stickEl.classList.add('on');
+    this.stickEl.style.left = e.clientX + 'px';
+    this.stickEl.style.top = e.clientY + 'px';
+    this.stickEl.style.bottom = this.stickEl.style.right = 'auto';
+    this.knob.style.transform = '';
+  }
+
+  pointerMove(e) {
+    if (this.stick?.id === e.pointerId) {
+      const dx = e.clientX - this.stick.ox, dy = e.clientY - this.stick.oy, d = Math.hypot(dx, dy);
+      const mag = Math.min(1, d / R), k = d > 0 ? mag / (d / R) : 0;
+      const live = mag > DEAD;
+      this.move.x = live ? (dx / R) * k : 0;
+      this.move.y = live ? (-dy / R) * k : 0;
+      this.move.sprint = d > R * SPRINT;
+      this.stickEl.classList.toggle('sprint', this.move.sprint);
+      const c = Math.min(d, R) / (d || 1);
+      this.knob.style.transform = 'translate(' + (dx * c).toFixed(1) + 'px,' + (dy * c).toFixed(1) + 'px)';
+      return;
+    }
+    const l = this.looks.get(e.pointerId);
+    if (!l) return;
+    const dx = e.clientX - l.x, dy = e.clientY - l.y;
+    l.x = e.clientX;
+    l.y = e.clientY;
+    if (this.playing()) this.ctx.look(dx, dy, LOOK * this.sens);
+  }
+
+  pointerEnd(e) {
+    if (this.stick?.id === e.pointerId) {
+      this.stick = null;
+      this.move.x = this.move.y = 0;
+      this.move.sprint = false;
+      this.stickEl.classList.remove('on', 'sprint');
+      this.stickEl.style.left = this.stickEl.style.top = this.stickEl.style.bottom = this.stickEl.style.right = '';
+      this.knob.style.transform = '';
+    }
+    this.looks.delete(e.pointerId);
+  }
+
+  reset() {
+    if (this.stick) this.pointerEnd({ pointerId: this.stick.id });
+    this.looks.clear();
+    for (const b of Object.values(this.btns)) b.classList.remove('down');
+    this.key(K.code('jump'), 'keyup');
+    this.key(K.code('crouch'), 'keyup');
+    if (this.held) this.key(this.held, 'keyup');
+    this.held = null;
+    this.ctx.paintball.releaseFire();
+  }
+
+  togglePaintball() {
+    const pb = this.ctx.paintball;
+    this.key(K.code('paintball'));
+    if (pb.active) this.ctx.toast('Paintball: hold fire and drag to aim, tap the scope to zoom, the arrows switch markers.', 4200);
+  }
+
+  fire(e) {
+    const pb = this.ctx.paintball;
+    if (!pb.active) return;
+    this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pb.pressFire();
+  }
+
+  aim() {
+    const pb = this.ctx.paintball;
+    if (!pb.active) return;
+    if (pb.toggleAim) pb.pressAds('touch');
+    else if (pb.adsHeld.has('touch')) pb.releaseAds('touch');
+    else pb.pressAds('touch');
+  }
+
+  contextual() {
+    const out = [];
+    const prompt = $('prompt');
+    const add = (html, hold) => {
+      const jump = K.code('jump');
+      for (const m of (html || '').matchAll(/<kbd(?: data-k="(\w+)")?>([^<]+)<\/kbd>/g)) {
+        const key = m[1] || (/^\w$/.test(m[2]) ? 'Key' + m[2].toUpperCase() : null);
+        if (!key || key === jump) continue;
+        out.push({ key, text: html.slice(m.index + m[0].length).replace(/<[^>]*>/g, '').trim(), hold });
+        return;
+      }
+    };
+    if (!prompt.hidden) add(prompt.innerHTML);
+    for (const tag of document.querySelectorAll('#npc-tags .npc-tag.prompt')) if (tag.style.display !== 'none') add(tag.innerHTML);
+    for (const k of document.querySelectorAll('#club-hud [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
+    if (!$('run').hidden && /^Hold /.test($('run-foot').textContent)) out.push({ key: K.code('race'), text: 'Hold to give up', hold: true });
+    return out;
+  }
+
+  update() {
+    const playing = this.playing();
+    this.root.hidden = !playing;
+    if (!playing) {
+      if (this.stick || this.looks.size) this.reset();
+      return;
+    }
+    const pb = this.ctx.paintball;
+    this.root.classList.toggle('pb', pb.active);
+    this.root.classList.toggle('fish', !pb.active && !!this.ctx.fishing?.equipped);
+    const free = !pb.active && !this.ctx.fishing?.equipped;
+    this.root.classList.toggle('mv', free);
+    this.root.classList.toggle('fun', free && !!this.ctx.fun?.());
+    this.btns.aim.classList.toggle('on', pb.ads);
+    this.btns.paintball.classList.toggle('on', pb.active);
+    if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
+    const items = this.contextual();
+    const sig = items.map((i) => i.key + i.text).join('|');
+    if (sig === this.ctxKey) return;
+    this.ctxKey = sig;
+    this.ctxEl.innerHTML = items.map((i) => '<button type="button" class="ui-prompt t-pill" data-key="' + i.key + '"' + (i.hold ? ' data-hold="1"' : '') + '></button>').join('');
+    [...this.ctxEl.children].forEach((b, n) => { b.textContent = items[n].text; });
+  }
+}

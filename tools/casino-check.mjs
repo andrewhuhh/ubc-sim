@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf, rouletteReturn, rouletteOdds, chuckReturn, rand, shuffle, deck } from '../src/casino/rules.js';
-import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, botMove, inHand } from '../src/casino/holdem.js';
+import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf, rouletteReturn, rouletteOdds, chuckReturn, rand, shuffle, deck } from '../src/activities/casino/rules.js';
+import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, botMove, inHand } from '../src/activities/casino/holdem.js';
 
 const S = { s: 0, h: 1, d: 2, c: 3 };
 const R = { 2: 0, 3: 1, 4: 2, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, T: 8, J: 9, Q: 10, K: 11, A: 12 };
