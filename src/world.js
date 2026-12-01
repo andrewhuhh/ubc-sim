@@ -7,7 +7,8 @@ import { addLamps } from './lamps.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addVehicles } from './vehicles.js';
 import { colliders, ARCH, POST } from './colliders.js';
-import { addCrowd } from './crowd.js';
+import { addCrowd, emptyCrowd } from './crowd.js';
+import { DISTRICT } from './district.js';
 import { addBuildings } from './buildings.js';
 import { planSupports } from './supports.js';
 import { addStorefronts } from './storefronts.js';
@@ -365,7 +366,7 @@ export function buildWorld(data, renderer) {
   ponds.receiveShadow = true;
   group.add(ponds);
 
-  const special = addLandmarks.prepare(data);
+  const special = DISTRICT === 'ubc' ? addLandmarks.prepare(data) : { style: () => null, skip: () => false, labelHeight: (b) => b.H };
   initClearance(data);
   const supports = planSupports(data);
   const buildings = addBuildings({ data, group, renderer, special });
@@ -376,7 +377,7 @@ export function buildWorld(data, renderer) {
     const [x, z] = centroid(b.p);
     labels.push({ name: b.n, x, y: baseOf(b) + special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
   }
-  const landmarks = addLandmarks({ data, group, paint: paintMaterial });
+  const landmarks = DISTRICT === 'ubc' ? addLandmarks({ data, group, paint: paintMaterial }) : { fountain: null, update() {}, setGlow() {} };
 
   labels.sort((a, b) => b.size - a.size);
   const kept = [];
@@ -392,8 +393,8 @@ export function buildWorld(data, renderer) {
   const lamps = addLamps(data, group, paintMaterial);
   const furniture = addFurniture(data, group, paintMaterial);
   const vehicles = addVehicles(data, group, paintMaterial);
-  const crowd = addCrowd(data, group, paintMaterial, GROUND - 0.08);
-  poiMeshes(group, data.pois.filter((p) => !landmarkPoi(p)));
+  const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
+  poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
 
   const namedAreas = data.areas
     .filter((a) => a.n)

@@ -14,6 +14,16 @@ python3 -m http.server 8000
 
 Opening `index.html` straight from disk will not work, because the game loads ES modules, `data/campus.json` and `data/terrain.bin`.
 
+## Downtown Vancouver and the 99 B-Line
+
+A second, separate district sits behind the bus stop at UBC Exchange: press E at the stop to take the 99 B-Line to Granville Station in downtown Vancouver, and E at the stop there to ride back. Each district is its own world (`data/campus.json` + `data/terrain.bin`, or `data/downtown.json` + `data/downtown-terrain.bin`), loaded on a fresh page load, so the rest of the game stays as light as before. Downtown has the OSM buildings, roads, shops, street trees, parked cars and lidar terrain, its own multiplayer room, and none of the UBC-only content (students, farm, clubs, shops, races). `?district=downtown` opens it directly. Rebuild it with:
+
+```sh
+DISTRICT=downtown uv run --with shapely tools/build_campus_data.py --fetch
+DISTRICT=downtown uv run --with shapely tools/build_campus_data.py --vehicles --fetch
+DISTRICT=downtown uv run --with shapely --with rasterio --with scipy tools/build_terrain.py
+```
+
 ## What is in it
 
 - Real terrain from lidar: Point Grey is a plateau about 70 to 100 m above the sea, with the Wreck Beach and Spanish Banks bluffs dropping to the beaches, ravines on the north side and gentle slopes across campus. Buildings sit on the ground with a plinth, interiors put their ground floor level with the main entrance, roads and fields are draped over the hills, and walking and biking slow down uphill and speed up downhill. Feet and bike wheels sit on the ground you see: ground height is read from the same triangles the terrain mesh draws, plus the thin road and field layers on top, and the bike pitches to match the slope under both wheels.

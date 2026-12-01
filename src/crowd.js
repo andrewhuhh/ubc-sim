@@ -518,3 +518,5 @@ export function addCrowd(data, group, paint, ground) {
     },
   };
 }
+
+export const emptyCrowd = () => ({ update() {}, each() {}, targets: () => [], greet() {}, attach() {}, hud() {} });

@@ -17,6 +17,7 @@ and buses (UBC Exchange bays and bus stops) from tools/osm-vehicles.json.
 import argparse
 import json
 import math
+import os
 import random
 import re
 import time
@@ -32,8 +33,13 @@ from shapely.prepared import prep
 from shapely.strtree import STRtree
 
 ROOT = Path(__file__).resolve().parent.parent
-SOUTH, WEST, NORTH, EAST = 49.243, -123.263, 49.278, -123.226
-LAT0, LON0 = 49.2605, -123.2445
+DISTRICTS = {
+    "ubc": {"bbox": (49.243, -123.263, 49.278, -123.226), "origin": (49.2605, -123.2445), "data": "campus.json", "osm": "osm-export.json"},
+    "downtown": {"bbox": (49.2685, -123.1385, 49.2905, -123.0985), "origin": (49.2795, -123.1185), "data": "downtown.json", "osm": "osm-downtown.json"},
+}
+DISTRICT = os.environ.get("DISTRICT", "ubc")
+SOUTH, WEST, NORTH, EAST = DISTRICTS[DISTRICT]["bbox"]
+LAT0, LON0 = DISTRICTS[DISTRICT]["origin"]
 KX = 111320 * math.cos(math.radians(LAT0))
 KZ = 110574
 
@@ -516,6 +522,8 @@ def shop_list(elements):
 def land_polygon(elements):
     lines = [LineString(ring(e["geometry"])) for e in elements
              if e.get("tags", {}).get("natural") == "coastline" and e.get("geometry")]
+    if DISTRICT != "ubc":
+        return coast_land(lines)
     ordered, rest = [], lines[:]
     first = max(rest, key=lambda l: l.coords[0][0])
     rest.remove(first)
@@ -534,6 +542,33 @@ def land_polygon(elements):
     if isinstance(land, MultiPolygon):
         land = max(land.geoms, key=lambda g: g.area)
     return land
+
+
+def coast_land(lines):
+    """Land is on the left of an OSM coastline way: cut the world box along every coastline and keep the pieces on that side."""
+    world = WORLD
+    cuts = unary_union([l.intersection(world) for l in lines] + [world.boundary])
+    pieces = list(polygonize(cuts))
+    land = []
+    for piece in pieces:
+        votes = 0
+        for l in lines:
+            c = list(l.coords)
+            for (ax, az), (bx, bz) in zip(c, c[1:]):
+                dx, dz = bx - ax, bz - az
+                n = math.hypot(dx, dz)
+                if n < 6:
+                    continue
+                mx, mz = (ax + bx) / 2, (az + bz) / 2
+                if not world.contains(Point(mx, mz)):
+                    continue
+                left = Point(mx + dz / n * 1.5, mz - dx / n * 1.5)
+                right = Point(mx - dz / n * 1.5, mz + dx / n * 1.5)
+                votes += int(piece.contains(left)) - int(piece.contains(right))
+        if votes > 0:
+            land.append(piece)
+    land = unary_union(land).intersection(world)
+    return max(land.geoms, key=lambda g: g.area) if isinstance(land, MultiPolygon) else land
 
 
 def scatter(region, density, rng, cap):
@@ -627,8 +662,8 @@ def refresh_overlaps(args):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fetch", action="store_true", help="download fresh data from Overpass")
-    ap.add_argument("--input", default=str(ROOT / "tools" / "osm-export.json"))
-    ap.add_argument("--output", default=str(ROOT / "data" / "campus.json"))
+    ap.add_argument("--input", default=str(ROOT / "tools" / DISTRICTS[DISTRICT]["osm"]))
+    ap.add_argument("--output", default=str(ROOT / "data" / DISTRICTS[DISTRICT]["data"]))
     ap.add_argument("--furniture", action="store_true", help="only refresh the street furniture in an existing campus.json")
     ap.add_argument("--shops-only", action="store_true", help="refresh only the storefront list in an existing campus.json")
     ap.add_argument("--endpoint", default="https://overpass-api.de/api/interpreter")
