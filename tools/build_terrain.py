@@ -26,8 +26,8 @@ from build_campus_data import DISTRICT, DISTRICTS, KX, KZ, LAT0, LON0
 
 ROOT = Path(__file__).resolve().parent.parent
 DTM = "https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-2m/2_3-mosaic-2m-dtm.tif"
-INNER = {"n": 1025, "step": 3.8}
-OUTER = {"n": 129, "step": 60.8}
+INNER = {"n": 1025, "step": 4.75, "x0": -2432.0, "z0": -2553.6}
+OUTER = {"n": 129, "step": 60.8, "x0": -3891.2, "z0": -3891.2}
 BLEND = 12
 SHORE_LAND = 0.25
 SHORE_SEA = -0.35
@@ -43,9 +43,8 @@ def unproject(x, z):
 
 
 def grid(level):
-    half = (level["n"] - 1) * level["step"] / 2
-    axis = -half + np.arange(level["n"]) * level["step"]
-    return np.meshgrid(axis, axis)
+    axis = np.arange(level["n"]) * level["step"]
+    return np.meshgrid(level["x0"] + axis, level["z0"] + axis)
 
 
 def sample(ds, xs, zs, pixel):
@@ -85,9 +84,8 @@ def shape_elevation(h, ok, land, step):
 
 
 def bilinear(level, values, x, z):
-    half = (level["n"] - 1) * level["step"] / 2
-    fx = np.clip((x + half) / level["step"], 0, level["n"] - 1.000001)
-    fz = np.clip((z + half) / level["step"], 0, level["n"] - 1.000001)
+    fx = np.clip((x - level["x0"]) / level["step"], 0, level["n"] - 1.000001)
+    fz = np.clip((z - level["z0"]) / level["step"], 0, level["n"] - 1.000001)
     i, j = fx.astype(int), fz.astype(int)
     tx, tz = fx - i, fz - j
     a = values[j, i] * (1 - tx) + values[j, i + 1] * tx
@@ -143,7 +141,7 @@ def main():
         "unit": 0.01,
         "encoding": "int16 row deltas",
         "levels": [
-            {"n": lv["n"], "step": lv["step"], "x0": -(lv["n"] - 1) * lv["step"] / 2, "z0": -(lv["n"] - 1) * lv["step"] / 2}
+            {"n": lv["n"], "step": lv["step"], "x0": lv["x0"], "z0": lv["z0"]}
             for lv in (inner, outer)
         ],
         "source": "NRCan HRDEM mosaic 2 m DTM (CanElevation)",
