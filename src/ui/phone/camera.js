@@ -33,7 +33,7 @@ export class PhoneCamera {
     const root = (this.root = document.createElement('div'));
     root.id = 'viewfinder';
     root.hidden = true;
-    root.innerHTML = '<i class="vf-flash"></i><div class="vf-frame"><i class="vf-c tl"></i><i class="vf-c tr"></i><i class="vf-c bl"></i><i class="vf-c br"></i><i class="vf-dot"></i></div>'
+    root.innerHTML = '<i class="vf-flash"></i><div class="vf-frame"><i class="vf-c vf-tl"></i><i class="vf-c vf-tr"></i><i class="vf-c vf-bl"></i><i class="vf-c vf-br"></i><i class="vf-dot"></i></div>'
       + '<div class="vf-zoom"><i><b></b></i><span>1.0×</span></div><p class="vf-msg" hidden></p>'
       + '<div class="vf-read ui-hudtext"><p><i class="vf-rec"></i><b class="vf-where"></b><span class="vf-time"></span><span class="vf-count"></span></p><p class="vf-keys"></p></div>'
       + '<div class="vf-btns"><button type="button" class="ui-btn vf-close" aria-label="Put camera away">&times;</button><button type="button" class="vf-shoot" aria-label="Take photo"></button></div>';

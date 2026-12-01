@@ -685,10 +685,10 @@ body.camera-mode #hud > :not(#toast), body.camera-mode #labels, body.camera-mode
   linear-gradient(90deg, transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.35) calc(33.33% - 0.5px), rgba(255, 255, 255, 0.35) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.67% - 0.5px), rgba(255, 255, 255, 0.35) calc(66.67% - 0.5px), rgba(255, 255, 255, 0.35) calc(66.67% + 0.5px), transparent calc(66.67% + 0.5px)),
   linear-gradient(transparent calc(33.33% - 0.5px), rgba(255, 255, 255, 0.35) calc(33.33% - 0.5px), rgba(255, 255, 255, 0.35) calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.67% - 0.5px), rgba(255, 255, 255, 0.35) calc(66.67% - 0.5px), rgba(255, 255, 255, 0.35) calc(66.67% + 0.5px), transparent calc(66.67% + 0.5px)); }
 #viewfinder .vf-c { position: absolute; width: 70px; height: 70px; border: 3px solid #fff; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4)); }
-#viewfinder .vf-c.tl { top: 0; left: 0; border-width: 3px 0 0 3px; }
-#viewfinder .vf-c.tr { top: 0; right: 0; border-width: 3px 3px 0 0; }
-#viewfinder .vf-c.bl { bottom: 0; left: 0; border-width: 0 0 3px 3px; }
-#viewfinder .vf-c.br { bottom: 0; right: 0; border-width: 0 3px 3px 0; }
+#viewfinder .vf-tl { top: 0; left: 0; border-width: 3px 0 0 3px; }
+#viewfinder .vf-tr { top: 0; right: 0; border-width: 3px 3px 0 0; }
+#viewfinder .vf-bl { bottom: 0; left: 0; border-width: 0 0 3px 3px; }
+#viewfinder .vf-br { bottom: 0; right: 0; border-width: 0 3px 3px 0; }
 #viewfinder .vf-dot { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px; border: 1.5px solid rgba(255, 255, 255, 0.85); border-radius: 50%; }
 #viewfinder .vf-zoom { position: absolute; right: calc(4.5% + 6px); top: 38%; height: 24%; width: 40px; }
 #viewfinder .vf-zoom i { position: absolute; right: 18px; top: 0; bottom: 0; width: 2px; background: rgba(255, 255, 255, 0.55); }

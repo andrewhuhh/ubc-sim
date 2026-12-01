@@ -3,7 +3,7 @@ import { list, get, remove, update, subscribe, PHOTO_CAP } from './photos.js';
 import { bindings as K } from '../../core/bindings.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const when = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const pad = (n) => String(n).padStart(2, '0');
 const fileName = (t) => { const d = new Date(t); return 'ubc-sim-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.jpg'; };
 
