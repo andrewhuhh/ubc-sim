@@ -95,7 +95,6 @@ export class PhoneCamera {
     this.active = true;
     this.zoom = this.lens = 1;
     this.ctx.held.close();
-    this.ctx.held.setPose('phoneLand');
     this.root.hidden = false;
     document.body.classList.add('camera-mode');
     this.el.keys.innerHTML = '<kbd>Click</kbd> shutter <kbd>Wheel</kbd> zoom ' + K.hint('camera') + '<kbd>Esc</kbd> put camera away';
@@ -111,7 +110,6 @@ export class PhoneCamera {
     this.pending = false;
     this.closedAt = performance.now();
     this.zoom = this.lens = 1;
-    this.ctx.held.setPose(null);
     this.root.hidden = true;
     document.body.classList.remove('camera-mode');
   }
