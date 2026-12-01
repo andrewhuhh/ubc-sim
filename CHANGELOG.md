@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Paintball knockouts pay into your meal plan: $1 for a student, $2 for another player (once per victim per minute), with a floating +$ cue over them. The ammo count now shows on a glowing readout on the side of the marker, and a CS-style weapon strip (silhouettes, names, the current one in gold) shows for a moment when you switch.
 - Paintball headshots: a ball to the head does double damage and shows a gold hit marker.
 - Paintball hits get a reaction from animals and working NPCs: birds scatter or take off and squirrels bolt up a tree (near misses spook them too), and shopkeepers, festival staff and club, venue and race crews flinch, wear the paint and snap at you without leaving their posts.
 - The phone has a camera: O (or the Camera app) raises it with a viewfinder, zoom up to 4× and the place and time, and click or Space takes a shot; the new Photos app keeps up to 120 photos in the browser with save, delete and pin to notebook, pinned photos fill the notebook's Photos pages, the first photo at an activity's site is taped onto its page, and a Photography page stamps 10 different sites.
@@ -24,6 +25,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The paintball points system and its corner panel are gone; health is a small number and bar at the bottom of the screen.
 - Paintball loadout is down to three markers (Marker 1, Scatter 2, Longshot 3): the Pistol is gone, magazines reload from unlimited paint and the ammo crates are removed, players have 150 health, the Marker does less damage from a 30-ball hopper, the Scatter fires nine harder-hitting pellets and chokes tight while aiming, and the Longshot scope keeps its middle undistorted with the lens bend only in the outer ring.
 - Every paintball target (students, scripted NPCs, wildlife) registers in `core/targets.js` and reacts through its own `hit`, replacing `Paintball.onHit`.
 - Taking out the phone or notebook puts the paintball marker and fishing rod away until you put it back, and clicks and keys no longer fire, reload or cast while it is out.
