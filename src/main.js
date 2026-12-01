@@ -41,6 +41,7 @@ import { ControlsPanel } from './controls.js';
 import { Wildlife } from './wildlife.js';
 import { onWallet, money } from './wallet.js';
 import { Handbook } from './handbook.js';
+import { Killcam } from './killcam.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -57,7 +58,7 @@ const store = {
   },
 };
 
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', music: 40, sfx: 100, ...QUALITY.defaults, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.resolution ??= 'auto';
@@ -365,6 +366,7 @@ document.addEventListener('pointerlockchange', () => {
     }
     return;
   }
+  if (killcam.active) return killcam.skip();
   if (mapOpen || bookOpen || handbookOpen) stateAt = performance.now();
   if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !handbookOpen && !farming.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
 });
@@ -613,7 +615,7 @@ const lerpAngle = (a, b, t) => {
 
 const slopeN = new THREE.Vector3();
 function step(dt) {
-  const playing = state === 'play' && !fishing.busy && !farming.open;
+  const playing = state === 'play' && !fishing.busy && !farming.open && !killcam.active;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
   const fwdIn = playing ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
@@ -826,7 +828,13 @@ const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, pain
 handbook = new Handbook({ places, player: P, bike, trav, close: () => setState('play'), toast });
 trav.ctx.onAward = (name) => handbook.move(name);
 Object.assign(clubs.ctx, { bike, trav, keys, hour: hourSetting });
-const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, physics, interiors, paintball, settings, baseFov: BASE_FOV, state: () => state, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
+const killcam = new Killcam({
+  scene, cam, player: P, avatar, paintball, trav, physics, net, players: mp.players, settings, baseFov: BASE_FOV,
+  allowed: () => state === 'play' && !P.driving && !clubs.busy && !paintball.loan,
+  done: () => paintball.comeBack(),
+});
+paintball.killcam = killcam;
+const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
 new ControlsPanel($('keybinds'));
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, state: () => state, menuOpen: () => menuOpen, setMenu, openMap }) : null;
@@ -1094,6 +1102,7 @@ function syncMenu() {
   $('opt-fov-val').textContent = settings.fov + '°';
   $('opt-chat').checked = settings.chat;
   $('opt-aim').value = settings.aim;
+  $('opt-killcam').checked = settings.killcam;
   $('opt-music').value = settings.music;
   $('opt-music-val').textContent = settings.music + '%';
   $('opt-sfx').value = settings.sfx;
@@ -1111,6 +1120,7 @@ $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', 
 $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.value)));
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
 $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
+$('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
 $('opt-music').addEventListener('input', (e) => setOption('music', Number(e.target.value)));
 $('opt-sfx').addEventListener('input', (e) => setOption('sfx', Number(e.target.value)));
 $('opt-name').addEventListener('input', (e) => updateLook({ name: e.target.value.trim().slice(0, 18) || randomName() }));
@@ -1175,6 +1185,7 @@ function frame(now) {
   renderer.info.reset();
   const sub = dt > 0.025 ? 2 : 1;
   for (let i = 0; i < sub; i++) step(dt / sub);
+  killcam.update(dt);
   rig.update(dt);
   trav.update(dt, camera);
   mp.update(dt, camera, P, Math.abs(bike.speed), state);

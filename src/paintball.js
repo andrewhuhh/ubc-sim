@@ -43,6 +43,7 @@ export class Paintball {
     this.candidates = [];
     this.hostiles = [];
     this.hitHooks = [];
+    this.killcam = null;
     this.slot = 0;
     this.weapon = DEFAULT_WEAPON;
     this.stock = {};
@@ -373,6 +374,7 @@ export class Paintball {
     if (n > 1) msg.p = vels.slice(1).map(arr);
     if (w.mode === 'charge') msg.k = +ch.toFixed(2);
     this.net?.send('shot', msg);
+    this.killcam?.shot(this.selfId, id, msg.o, msg.v, msg.p, color, w.id);
     this.bloom = Math.min(3, this.bloom + 1);
     this.viewmodel.fire(w.kick * (w.mode === 'charge' ? 0.5 + 0.5 * ch : 1));
     this.sfx.shot(w.id, { charge: ch });
@@ -386,6 +388,8 @@ export class Paintball {
       if (!d || d.from === this.selfId || !finite(d.o) || !finite(d.v)) return;
       const w = weaponById(d.w);
       const o = vec(d.o), color = d.c || pick();
+      this.killcam?.shot(d.from, d.id, d.o, d.v, d.p, color, w.id);
+      if (this.killcam?.active) return;
       const spawn = (id, v) => this.balls.spawn({ id, shot: d.id, shooter: d.from, pos: o.clone(), vel: vec(v), color, g: w.gravity, drag: w.drag, size: w.size });
       spawn(d.id, d.v);
       if (Array.isArray(d.p)) d.p.slice(0, 12).forEach((v, i) => { if (finite(v)) spawn(d.id + '/' + (i + 1), v); });
@@ -402,7 +406,7 @@ export class Paintball {
         if (rest) avatar.paint(rest, d.color || pick());
         if (!self) this.impactSound(point, 0.8);
       }
-      if (self) this.hurt(d.damage ?? DAMAGE.player, d.color, d.from);
+      if (self) this.hurt(d.damage ?? DAMAGE.player, d.color, d.from, d.shot);
     });
     net.on('out', (d) => {
       if (!d || d.from === this.selfId || d.by !== this.selfId) return;
@@ -533,7 +537,7 @@ export class Paintball {
     }
     const t = hit.target;
     this.paintBody(t, hit.rest, ball.color, size);
-    if (t === this.self) return this.hurt(DAMAGE.npc, ball.color, ball.shooter);
+    if (t === this.self) return this.hurt(DAMAGE.npc, ball.color, ball.shooter, ball.id);
     if (t.remote) {
       const msg = { from: this.selfId, target: t.id, shot: ball.id, point: arr(point), dir: arr(ball.vel.clone().normalize()), color: ball.color, damage: ball.damage ?? DAMAGE.player };
       if (hit.rest) msg.b = packRest(hit.rest);
@@ -573,7 +577,8 @@ export class Paintball {
     this.sfx.hit(out);
   }
 
-  hurt(damage, color, by) {
+  hurt(damage, color, by, shot) {
+    if (this.killcam?.active) return;
     this.screenSplat(color || pick());
     this.ctx.sound.splat?.(1, 0);
     if (!this.active || this.invuln > 0) return;
@@ -581,14 +586,20 @@ export class Paintball {
     this.hurtAt = this.time;
     if (this.health > 0) return;
     this.health = 100;
-    this.invuln = 2.5;
     this.restock();
     this.reloading = 0;
     this.cancelCharge();
+    this.firing = this.ads = false;
+    this.adsHeld.clear();
+    if (this.net && by && this.net.peers?.has?.(by)) this.net.send('out', { from: this.selfId, by, name: this.ctx.look().name });
+    if (!this.killcam?.start(by, shot)) this.comeBack();
     this.hostiles.length = 0;
+  }
+
+  comeBack() {
+    this.invuln = 2.5;
     const where = this.ctx.respawn();
     this.ctx.toast('Splat! You are out. Back to ' + (where || 'campus') + '.', 2600);
-    if (this.net && by && this.net.peers?.has?.(by)) this.net.send('out', { from: this.selfId, by, name: this.ctx.look().name });
   }
 
   screenSplat(color) {
@@ -634,7 +645,9 @@ export class Paintball {
       const ang = Math.atan((v * v - Math.sqrt(disc)) / (GRAVITY * d)) + (Math.random() - 0.5) * 0.05;
       const yaw = Math.atan2(dx, dz) + (Math.random() - 0.5) * 0.07;
       const vel = new THREE.Vector3(Math.sin(yaw) * Math.cos(ang) * v, Math.sin(ang) * v, Math.cos(yaw) * Math.cos(ang) * v);
-      this.balls.spawn({ id: h.t.id + ':' + Math.random().toString(36).slice(2, 7), shooter: h.t.id, npc: true, pos: from, vel, color: pick() });
+      const id = h.t.id + ':' + Math.random().toString(36).slice(2, 7), color = pick();
+      this.killcam?.shot(h.t.id, id, from, vel, null, color, '');
+      this.balls.spawn({ id, shooter: h.t.id, npc: true, pos: from, vel, color });
       return true;
     });
   }
@@ -663,7 +676,7 @@ export class Paintball {
     this.time += dt;
     const { camera, cam, player: P } = this.ctx;
     const state = this.ctx.state();
-    const playing = state === 'play';
+    const playing = state === 'play' && !this.killcam?.active;
     const w = this.weapon;
     ADS_ZOOM += (zoomFor(w.adsFov) - ADS_ZOOM) * (1 - Math.exp(-10 * dt));
     this.syncPeers();
@@ -726,7 +739,7 @@ export class Paintball {
     this.updateRemoteArms(dt);
     this.updateHostiles();
     this.gather();
-    this.balls.step(dt, (ball, a, b) => this.traceBall(ball, a, b), (ball, hit) => this.impact(ball, hit));
+    if (!this.killcam?.active) this.balls.step(dt, (ball, a, b) => this.traceBall(ball, a, b), (ball, hit) => this.impact(ball, hit));
     this.splats.update(0.35 + 0.65 * light);
   }
 }

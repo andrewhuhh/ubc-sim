@@ -37,6 +37,7 @@ export class RemotePlayers {
     this.picked = [];
     this.pickAt = 0;
     this.said = new Map();
+    this.hidden = null;
     net.on('leave', (peer) => this.remove(peer.id));
     net.on('emote', (data, from) => {
       if (data === 'wave') this.entries.get(from)?.avatar.wave();
@@ -122,7 +123,7 @@ export class RemotePlayers {
     }
     const shown = new Set(this.picked);
     for (const [id, e] of this.entries) {
-      if (shown.has(id) && this.net.peers.has(id)) continue;
+      if (shown.has(id) && id !== this.hidden && this.net.peers.has(id)) continue;
       e.avatar.root.visible = false;
       if (e.bike) e.bike.visible = false;
       e.tag.style.display = 'none';
@@ -131,7 +132,7 @@ export class RemotePlayers {
     const W = innerWidth, H = innerHeight;
     for (const id of this.picked) {
       const peer = this.net.peers.get(id);
-      if (!peer?.state) continue;
+      if (!peer?.state || id === this.hidden) continue;
       const s = peer.state;
       const e = this.entry(peer);
       const riding = s.mode === 'ride';
