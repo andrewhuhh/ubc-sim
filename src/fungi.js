@@ -335,9 +335,9 @@ export class Fungi {
         }
       }
     };
-    make('base', [45, 14, 4], false);
+    make('base', [90, 28, 8], false);
     if (rain) {
-      make('rain', [22, 8, 2], true);
+      make('rain', [44, 16, 4], true);
       const rand = random(hashString(this.window + ':legendary'));
       if (rand() < 0.45) {
         const spec = BY_ID.thunderbird, at = this.place(spec, rand);
