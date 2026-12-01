@@ -68,7 +68,7 @@ export class TouchControls {
     this.btns = Object.fromEntries([...root.querySelectorAll('[data-act]')].map((b) => [b.dataset.act, b]));
     const keysHint = document.querySelector('.intro .keys-hint');
     if (keysHint) {
-      keysHint.textContent = 'Left thumb to move, push past the ring to sprint · drag on the right to look · tap the minimap for the map';
+      keysHint.textContent = 'Left thumb to move · drag right side to look · tap the minimap for the map';
       const hint = document.createElement('p');
       hint.className = 'keys-hint t-rotate';
       hint.textContent = 'Turn your phone sideways for the best view.';
@@ -78,7 +78,7 @@ export class TouchControls {
     $('chat-input')?.setAttribute('enterkeyhint', 'send');
     $('chat-input')?.setAttribute('placeholder', 'Say something to everyone here');
     const mapHint = document.querySelector('.map-hint');
-    if (mapHint) mapHint.textContent = 'Tap to set a waypoint, tap one to remove it · pinch to zoom · drag to pan · gold dots are the fountain hop';
+    if (mapHint) mapHint.textContent = 'Tap to add or remove a waypoint · pinch to zoom · drag to pan';
   }
 
   buildGuide() {
