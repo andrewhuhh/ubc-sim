@@ -15,7 +15,7 @@ import { Soundscape } from './audio.js';
 import { CLOCK } from './landmarks.js';
 import { Paintball } from './paintball.js';
 import { Multiplayer } from './multiplayer.js';
-import { Interiors } from './interiors.js';
+import { Interiors, INTERIORS } from './interiors.js';
 import { randomName } from './names.js';
 import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
@@ -126,7 +126,7 @@ for (const l of world.labels) addPlace({ name: l.name, x: l.x, z: l.z, kind: 'bu
 for (const p of data.pois) addPlace({ name: p.n, x: p.x, z: p.z, kind: p.t });
 for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); addPlace({ name: a.n, x, z, kind: a.t, poly: a.p }); }
 for (const p of CLUB_PLACES) addPlace(p);
-for (const p of VENUE_PLACES) addPlace(p);
+if (INTERIORS) for (const p of VENUE_PLACES) addPlace(p);
 for (const p of TRIAL_PLACES) addPlace(p);
 for (const p of REC_PLACES) addPlace(p);
 const shopCount = new Map();
