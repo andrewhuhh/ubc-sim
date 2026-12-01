@@ -23,9 +23,6 @@ export class Hud {
     this.pins = document.createElement('div');
     this.pins.id = 'pins';
     $('hud').appendChild(this.pins);
-    this.mapList = $('map-players');
-    this.mapAt = 0;
-    this.mapHold = false;
     this.freed = false;
     this.relock = false;
     this.nearId = new URLSearchParams(location.search).get('near');
@@ -77,9 +74,6 @@ export class Hud {
       this.act(b.dataset.act, b.dataset.id);
     };
     this.list.addEventListener('pointerdown', act);
-    this.mapList.addEventListener('click', act);
-    this.mapList.addEventListener('pointerdown', () => { this.mapHold = true; });
-    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) this.mapList.addEventListener(t, () => { this.mapHold = false; });
   }
 
   releasedPointer() {
@@ -97,7 +91,7 @@ export class Hud {
         if (this.pinned.size >= MAX_PINS) this.pinned.delete(this.pinned.values().next().value);
         this.pinned.add(id);
       }
-      this.listAt = this.mapAt = 0;
+      this.listAt = 0;
       return;
     }
     if (!peer.state) return;
@@ -197,21 +191,12 @@ export class Hud {
     if (this.listOpen && !playing) this.showList(false);
     else if (this.listOpen && now - this.listAt > 300) this.renderList();
     for (const id of this.pinned) if (!this.mp.net.peers.has(id)) this.pinned.delete(id);
-    if (!$('map').hidden && !this.mapHold && now - this.mapAt > 500) this.renderMapList();
     this.updatePins(playing);
     const near = this.nearId && this.mp.net.peers.get(this.nearId);
     if (near?.state && playing && !document.body.matches('.menu-open, .map-open')) {
       this.nearId = null;
       this.ctx.mark(near);
     }
-  }
-
-  renderMapList() {
-    this.mapAt = performance.now();
-    const rows = this.peerRows();
-    this.mapList.hidden = !rows.length;
-    const html = rows.map((r) => '<div class="mp-row">' + swatch(r.color) + '<b>' + esc(r.name) + '</b><span>' + (r.away ? 'away' : r.d != null ? fmtDist(r.d) : '') + '</span>' + this.actions(r) + '</div>').join('');
-    if (html !== this.mapHtml) this.mapList.innerHTML = this.mapHtml = html;
   }
 
   updatePins(playing) {

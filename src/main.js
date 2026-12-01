@@ -138,7 +138,6 @@ for (const f of world.storefronts.fronts) {
   addPlace({ name: f.shop.n + (where ? ' (' + where + ')' : ''), x: f.x + f.nx * 2.5, z: f.z + f.nz * 2.5, kind: 'shop', cat: f.shop.t });
 }
 places.sort((a, b) => a.name.localeCompare(b.name));
-$('places').innerHTML = places.map((p) => '<option value="' + p.name.replace(/"/g, '&quot;') + '"></option>').join('');
 const findPlace = (name) => places.find((p) => p.name === name);
 
 const HOP = [
@@ -1089,7 +1088,6 @@ async function refreshWeather() {
 function openMap() {
   setState('play', 'map');
   fullMap.open(P.pos);
-  $('map-search').value = '';
 }
 
 function locatePeer(peer) {
@@ -1117,16 +1115,6 @@ const fullMap = new FullMap($('map'), mapImage, {
   places,
   markers: () => ({ ...markers(), unvisited: handbook.unvisited(), checkpoints: trials.checkpoints() || HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.active && run.done.has(i) })) }),
   onPick: (x, z, reach) => waypoints.toggle(x, z, reach),
-});
-$('map-search').addEventListener('change', (e) => {
-  const p = findPlace(e.target.value);
-  if (p) fullMap.focus(p);
-});
-$('map-go').addEventListener('click', () => {
-  const p = findPlace($('map-search').value) || fullMap.pin;
-  if (!p) return;
-  waypoints.add(p.x, p.z);
-  fullMap.focus(p);
 });
 $('map-close').addEventListener('click', () => setState('play'));
 addEventListener('resize', () => {

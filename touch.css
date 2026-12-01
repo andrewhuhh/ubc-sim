@@ -119,7 +119,6 @@ body.touch.menu-open #touch .t-top, body.touch.map-open #touch .t-top, body.touc
 
 /* Map and dialogs */
 body.touch #map-canvas { cursor: default; }
-body.touch .map-bar input { font-size: 16px; }
 body.touch .intro h1 { font-size: 34px; }
 body.touch .ui-card { max-height: calc(100% - 24px); }
 body.touch #character { top: var(--st); bottom: var(--sb); right: var(--sr); max-width: calc(100vw - 24px); }

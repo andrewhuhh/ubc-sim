@@ -73,11 +73,7 @@ body.menu-open #gear svg { transform: rotate(60deg); }
 .pl-foot { margin-top: 6px; }
 #players { pointer-events: auto; width: min(440px, 94vw); }
 .pl-acts { display: flex; gap: 4px; }
-.pl-acts .pin, .mp-row .pin { padding: 2px 4px; font-size: 15px; line-height: 1; }
-.map-players { display: flex; gap: var(--ui-s2); overflow-x: auto; margin: 0 var(--ui-s3) var(--ui-s2); scrollbar-width: thin; scrollbar-color: var(--ui-line-soft) transparent; }
-.mp-row { display: flex; flex: none; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border: 1px solid var(--ui-line-soft); border-radius: var(--ui-r); background: var(--ui-paper-2); font-size: var(--ui-t-xs); }
-.mp-row b { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: var(--ui-navy); }
-.mp-row > span { color: var(--ui-ink-2); font-variant-numeric: tabular-nums; }
+.pl-acts .pin { padding: 2px 4px; font-size: 15px; line-height: 1; }
 #pins, #waypoints { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .pin-arrow.waypoint { --c: #35c4ff; }
 .pin-arrow { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; color: var(--ui-paper); font-size: var(--ui-t-xs); font-weight: 750; line-height: 1.25; white-space: nowrap; text-shadow: 0 0 2px rgba(0, 14, 36, 0.95), 0 1px 3px rgba(0, 14, 36, 0.85), 0 0 10px rgba(0, 14, 36, 0.45); will-change: transform; }
@@ -163,7 +159,7 @@ body.killcam #pb, body.killcam #prompt, body.killcam #touch { visibility: hidden
 .intro h1 { display: inline-block; margin: 0 0 8px; padding-bottom: 6px; font-size: 44px; color: var(--ui-navy); letter-spacing: -0.03em; background: linear-gradient(var(--ui-gold), var(--ui-gold)) center bottom / 72% 5px no-repeat; border-radius: 2px; }
 .intro h1 span { font-weight: 300; margin-left: 2px; }
 .intro p { margin: 8px 0; color: var(--ui-ink-2); }
-.intro #play { margin: 14px 0 10px; padding: 11px 38px; font-size: 18px; }
+.intro #play { display: block; margin: 14px auto 10px; padding: 11px 38px; font-size: 18px; }
 .intro .keys-hint { font-size: 13px; line-height: 2; }
 .intro .tiny { font-size: var(--ui-t-xs); color: var(--ui-ink-3); }
 
@@ -185,8 +181,6 @@ body.killcam #pb, body.killcam #prompt, body.killcam #touch { visibility: hidden
 #map { position: fixed; top: 64px; right: 16px; bottom: 16px; z-index: var(--ui-z-panel); width: var(--ui-panel-wide); display: flex; }
 .map-panel { flex: 1; overflow: hidden; transform-origin: 100% 30%; animation: map-in 0.24s cubic-bezier(0.2, 0.8, 0.25, 1); }
 @keyframes map-in { from { opacity: 0; transform: translateX(28px) scale(0.92); } }
-.map-bar { display: flex; gap: var(--ui-s2); padding: 0 var(--ui-s3) var(--ui-s2); }
-.map-bar .ui-input { flex: 1; min-width: 0; }
 .map-view { position: relative; flex: 1; min-height: 0; margin: 0 var(--ui-s3); border: var(--ui-border); border-radius: var(--ui-r); overflow: hidden; background: #9cc5dc; }
 #map-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
 .map-hint { margin: var(--ui-s2) var(--ui-s3) var(--ui-s3); font-size: var(--ui-t-xs); line-height: 1.55; color: var(--ui-ink-2); }
