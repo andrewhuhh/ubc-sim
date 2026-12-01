@@ -368,6 +368,7 @@ export function buildWorld(data, renderer) {
     crowd,
     furniture,
     vehicles,
+    buildings,
     fountain: landmarks.fountain,
     supports,
     storefronts,

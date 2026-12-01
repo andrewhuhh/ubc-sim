@@ -1,4 +1,4 @@
-export const SOLID = 1, TOP = 2, RAY = 4, WALL = 8;
+export const SOLID = 1, TOP = 2, RAY = 4, WALL = 8, MESH = 16;
 export const ARCH = SOLID | TOP | RAY, POST = SOLID | RAY, RIM = TOP | RAY;
 export const STEP_UP = 0.6, BIKE_STEP = 0.3;
 
@@ -326,7 +326,7 @@ export class Colliders {
     return t0;
   }
 
-  ray(a, b, mask = RAY) {
+  ray(a, b, mask = RAY, skip = 0) {
     const ax = a.x, ay = a.y, az = a.z, dx = b.x - ax, dy = b.y - ay, dz = b.z - az;
     const s = ++this.stamp, adx = Math.abs(dx), adz = Math.abs(dz);
     let best = 1;
@@ -343,7 +343,7 @@ export class Colliders {
       if (cell) {
         for (let i = 0; i < cell.length; i++) {
           const c = cell[i];
-          if (c.s === s || !(c.f & mask)) continue;
+          if (c.s === s || !(c.f & mask) || c.f & skip) continue;
           c.s = s;
           best = this.test(c, ax, ay, az, dx, dy, dz, best);
         }

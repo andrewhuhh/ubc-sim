@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BODY_PAINT_FRAG, BODY_PAINT_APPLY, BODY_WET, splitParts, rayParts } from './bodypaint.js';
 
 const VERT_DECL = [
   'attribute vec3 aRig;',
@@ -80,19 +81,40 @@ const FRAG_DECL = [
   'float npcHash( vec2 p ) { return fract( sin( dot( floor( p ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }',
 ].join('\n');
 
+const PAINT_VERT = [
+  'vBodyRest = transformed;',
+  'int bpLimb = int( aRig.y + 0.5 );',
+  'vBodyGroup = bpLimb <= 1 ? 0.0 : bpLimb == 2 ? 1.0 : bpLimb == 3 || bpLimb == 5 ? 4.0 : bpLimb == 4 || bpLimb == 6 ? 5.0 : bpLimb == 7 || bpLimb == 9 ? 2.0 : 3.0;',
+  'vNpcRow = float( gl_InstanceID );',
+  'vNpcPaint = ( int( aPose2.w + 0.5 ) & 128 ) != 0 ? 1.0 : 0.0;',
+].join('\n');
+
+const PAINT_DECL = 'varying vec3 vBodyRest;\nvarying float vBodyGroup;\nvarying float vNpcRow;\nvarying float vNpcPaint;';
+
+const PAINT_FRAG = [
+  '#include <color_fragment>',
+  'float bpWet = 0.0;',
+  'if ( vNpcPaint > 0.5 ) {',
+  '  int bpRow = int( vNpcRow + 0.5 );',
+  BODY_PAINT_APPLY('  s0 = texelFetch( uNpcPaint, ivec2( k * 4, bpRow ), 0 ); s1 = texelFetch( uNpcPaint, ivec2( k * 4 + 1, bpRow ), 0 ); s2 = texelFetch( uNpcPaint, ivec2( k * 4 + 2, bpRow ), 0 ); s3 = texelFetch( uNpcPaint, ivec2( k * 4 + 3, bpRow ), 0 );', 4),
+  '}',
+].join('\n');
+
 const FADE = '#include <clipping_planes_fragment>\nif ( vNpcFade < 0.999 && vNpcFade < npcHash( gl_FragCoord.xy ) ) discard;';
 
 const POSE = 'transformed = npcHide ? vec3( 0.0, 1.0, 0.0 ) : npcR * transformed + npcT;\nvNpcFade = aPose2.z;';
 
 const time = { value: 0 };
 
-function patch(shader, colors) {
+function patch(shader, colors, paintTex) {
   shader.uniforms.uNpcTime = time;
   let v = shader.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_DECL);
   if (colors) {
+    shader.uniforms.uNpcPaint = paintTex;
     v = v
+      .replace('#include <common>', '#include <common>\n' + PAINT_DECL)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nnpcSetup();\nobjectNormal = npcR * objectNormal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + POSE)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + PAINT_VERT + '\n' + POSE)
       .replace('#include <color_vertex>', '#include <color_vertex>\nint npcTop = ( int( aPose2.w + 0.5 ) >> 2 ) & 3;\nvColor.rgb = aRig.x < 0.5 ? instanceColor.rgb : aRig.x < 1.5 ? aPants : aRig.x < 2.5 ? aSkin : aRig.x < 3.5 ? aHair : aRig.x < 4.5 ? color.rgb : aRig.x < 5.5 ? instanceColor.rgb * 0.72 : npcTop == 0 ? aSkin : instanceColor.rgb;');
   } else {
     v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\nnpcSetup();\n' + POSE);
@@ -101,6 +123,12 @@ function patch(shader, colors) {
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\n' + FRAG_DECL)
     .replace('#include <clipping_planes_fragment>', FADE);
+  if (colors) {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uNpcPaint;\n' + PAINT_DECL + '\n' + BODY_PAINT_FRAG)
+      .replace('#include <color_fragment>', PAINT_FRAG)
+      .replace('#include <roughnessmap_fragment>', BODY_WET);
+  }
 }
 
 function merge(parts) {
@@ -159,6 +187,75 @@ function bodyGeometry() {
   return merge(parts);
 }
 
+const LIMB_GROUP = [0, 0, 1, 4, 5, 4, 5, 2, 3, 2, 3];
+const _T = new THREE.Matrix4(), _R = new THREE.Matrix4(), _R2 = new THREE.Matrix4();
+const mix = (a, b, t) => a + (b - a) * t;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function about(M, R, x, y, z) {
+  M.premultiply(_T.makeTranslation(-x, -y, -z)).premultiply(R).premultiply(_T.makeTranslation(x, y, z));
+}
+const hidden = (show, st) => show > 0 && (show < 20 ? show - 10 !== (st & 3) : show < 30 ? show - 20 !== ((st >> 2) & 3) : (st & 16) === 0);
+
+function npcLimbs(pose, st, out) {
+  const ph = pose[0], amp = pose[1], arm = Math.max(pose[2], 0), sit = Math.max(pose[3], 0), wave = Math.max(pose[4], 0);
+  const kneel = clamp(-pose[3], 0, 1), cover = clamp(-pose[2], 0, 1), thr = clamp(-pose[4], 0, 2);
+  const umb = (st & 32) !== 0, knee = (st & 64) === 0, run = smooth(0.6, 0.84, amp);
+  const lean = umb ? 0 : run * 0.2 - sit * 0.1 + kneel * (0.2 + 0.4 * cover) - Math.min(thr, 1) * 0.15 + Math.max(thr - 1, 0) * 0.3;
+  for (let limb = 0; limb < 11; limb++) {
+    const M = out[limb].identity();
+    if (limb === 0) continue;
+    if (limb >= 3 && limb <= 6) {
+      const s = limb === 3 || limb === 5 ? 1 : -1, up = knee && s < 0;
+      let th = s * Math.sin(ph) * amp - 0.1 * run;
+      let kn = amp * (0.12 + (1 + 1.2 * run) * Math.pow(Math.max(0, -s * Math.cos(ph)), 1.5));
+      th = mix(mix(th, up ? -2.1 : -1.45, sit), s > 0 ? -0.12 : -1.45, kneel);
+      kn = mix(mix(kn, up ? 2.8 : 0.22, sit), s > 0 ? 1.72 : 1.5, kneel);
+      if (limb >= 5) about(M, _R.makeRotationX(kn), 0.09 * s, 0.47, 0);
+      about(M, _R.makeRotationX(th), 0.09 * s, 0.86, 0);
+      continue;
+    }
+    if (limb === 2) about(M, _R.makeRotationY(pose[5]), 0, 1.5, 0);
+    if (limb >= 7) {
+      const s = limb === 7 || limb === 9 ? 1 : -1, rest = knee && s < 0;
+      let sh = -s * Math.sin(ph) * arm, az = s * (0.08 + 0.06 * run), eb = 0.2 + arm * 0.6 + run * 1.1, ez = 0;
+      sh = mix(sh, rest ? -0.95 : 0.45, sit);
+      az = mix(az, rest ? 0 : s * 0.3, sit);
+      eb = mix(eb, rest ? 0.9 : 0.05, sit);
+      if (umb && s < 0) { sh = -0.3; az = 0.35; eb = 1.7; }
+      if (s === (umb ? 1 : -1)) {
+        sh = mix(sh, -0.35, wave);
+        az = mix(az, s * 1.7, wave);
+        eb = mix(eb, 0, wave);
+        ez = s * wave * (1.25 + 0.4 * Math.sin(time.value * 12));
+      }
+      if (cover > 0) { sh = mix(sh, -2.7, cover); az = mix(az, s * 0.3, cover); eb = mix(eb, 1.9, cover); }
+      if (thr > 0) {
+        const w = Math.min(thr, 1), r = Math.max(thr - 1, 0);
+        if (s < 0) { sh = mix(mix(sh, 2.5, w), -1.3, r); az = mix(mix(az, s * 0.25, w), s * 0.1, r); eb = mix(mix(eb, 1.6, w), 0.15, r); }
+        else sh = mix(sh, -0.8, w * 0.7);
+      }
+      if (limb >= 9) about(M, _R.makeRotationZ(ez).multiply(_R2.makeRotationX(-eb)), 0.22 * s, 1.15, 0);
+      about(M, _R.makeRotationZ(az).multiply(_R2.makeRotationX(sh)), 0.22 * s, 1.42, 0);
+    }
+    about(M, _R.makeRotationX(lean), 0, 0.9, 0);
+  }
+}
+
+let hitParts = null;
+const limbs = Array.from({ length: 11 }, () => new THREE.Matrix4()), W = new THREE.Matrix4();
+
+export function npcRay(t, a, b) {
+  if (!t.matrix) return null;
+  if (!hitParts) {
+    const geo = bodyGeometry(), rig = geo.attributes.aRig;
+    hitParts = splitParts(geo, (v) => Math.round(rig.getY(v)) * 100 + Math.round(rig.getZ(v)));
+  }
+  const st = t.st | 0;
+  npcLimbs(t.pose, st, limbs);
+  return rayParts(hitParts, (p) => (hidden(p.key % 100, st) ? null : W.multiplyMatrices(t.matrix, limbs[Math.floor(p.key / 100)])), (p) => LIMB_GROUP[Math.floor(p.key / 100)], a, b);
+}
+
 function umbrellaGeometry() {
   const a = new THREE.Vector3(-0.172, 1.2, 0.34), b = new THREE.Vector3(-0.07, 2.08, 0.13);
   const d = new THREE.Vector3().subVectors(b, a);
@@ -197,7 +294,7 @@ export function makeBodies(paint, max) {
   const paintCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paintCompile(shader, renderer);
-    patch(shader, true);
+    patch(shader, true, paintTex);
   };
   mat.customProgramCacheKey = () => 'paint-npc';
   const people = new THREE.InstancedMesh(geo, mat, max);
@@ -205,6 +302,10 @@ export function makeBodies(paint, max) {
   depth.onBeforeCompile = (shader) => patch(shader, false);
   depth.customProgramCacheKey = () => 'npc-depth';
   people.customDepthMaterial = depth;
+  const rows = new Float32Array(max * 64);
+  const paintTex = { value: new THREE.DataTexture(rows, 16, max, THREE.RGBAFormat, THREE.FloatType) };
+  paintTex.value.needsUpdate = true;
+  let painted = false;
   const col = new THREE.Color();
   for (let i = 0; i < max; i++) people.setColorAt(i, col.set('#ffffff'));
   people.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -226,8 +327,13 @@ export function makeBodies(paint, max) {
       n = 0;
       u = 0;
     },
-    add(matrix, look, pose, umbrella) {
+    add(matrix, look, pose, umbrella, paint = null) {
       if (n >= max) return;
+      const wet = !!paint?.live;
+      if (wet) {
+        paint.pack(rows, n * 64, 4);
+        painted = true;
+      }
       look.style ??= styleOf(look);
       people.setMatrixAt(n, matrix);
       people.instanceColor.setXYZ(n, look.shirt.r, look.shirt.g, look.shirt.b);
@@ -235,7 +341,7 @@ export function makeBodies(paint, max) {
       attrs.aSkin.setXYZ(n, look.skin.r, look.skin.g, look.skin.b);
       attrs.aHair.setXYZ(n, look.hair.r, look.hair.g, look.hair.b);
       attrs.aPose.setXYZW(n, pose[0], pose[1], pose[2], pose[3]);
-      attrs.aPose2.setXYZW(n, pose[4], pose[5], pose[6], look.style | (umbrella ? 32 : 0));
+      attrs.aPose2.setXYZW(n, pose[4], pose[5], pose[6], look.style | (umbrella ? 32 : 0) | (wet ? 128 : 0));
       n++;
       if (umbrella) {
         umbrellas.setMatrixAt(u, m4.copy(matrix));
@@ -251,6 +357,8 @@ export function makeBodies(paint, max) {
       umbrellas.instanceMatrix.needsUpdate = true;
       umbrellas.instanceColor.needsUpdate = true;
       for (const a of Object.values(attrs)) a.needsUpdate = true;
+      if (painted) paintTex.value.needsUpdate = true;
+      painted = false;
     },
   };
 }

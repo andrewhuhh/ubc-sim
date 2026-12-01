@@ -295,9 +295,6 @@ export function makeFight({ nav, trees, ground, active, focus, say, remember, sa
       mem.mood = Math.max(-1, mem.mood - 0.35);
       save();
     }
-    if (info.color != null) {
-      try { rt.look.shirt.lerp(new THREE.Color(info.color), 0.45); } catch {}
-    }
     const peer = !info.local && !info.npc ? pb?.peerTargets?.get(info.shooter)?.position : null;
     if (info.local) rt.shooter = { x: focus.x, y: focus.y + 1.5, z: focus.z, local: true };
     else if (peer) rt.shooter = { x: peer.x, y: peer.y + 1.5, z: peer.z, local: false };
@@ -421,17 +418,6 @@ export function makeFight({ nav, trees, ground, active, focus, say, remember, sa
     voice(c, 'throw');
   }
 
-  const dropSplats = (target) => {
-    const sp = pb?.splats;
-    if (!sp?.followers) return;
-    const zero = new THREE.Vector3();
-    for (const [slot, f] of sp.followers) {
-      if (f.target !== target) continue;
-      sp.write(slot, zero, f.n, f.x, f.x, 0, 0);
-      sp.followers.delete(slot);
-    }
-    sp.mesh.instanceMatrix.needsUpdate = true;
-  };
 
   function step(c, dt, tx, tz, out) {
     const rt = c.rt, f = state(c), t = clock();
@@ -516,9 +502,8 @@ export function makeFight({ nav, trees, ground, active, focus, say, remember, sa
       case 'ko': {
         const k = rt.modeT;
         rt.wk = 1;
-        if (k > 0.45 && !rt.dropped) { rt.dropped = true; dropSplats(rt.target); }
         if (k > 4.5) out.fade = Math.max(0, 1 - (k - 4.5));
-        if (k > 5.5) { rt.mode = 'gone'; rt.modeT = 0; rt.dropped = false; }
+        if (k > 5.5) { rt.mode = 'gone'; rt.modeT = 0; }
         break;
       }
       case 'gone':

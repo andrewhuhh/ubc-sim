@@ -3,7 +3,8 @@ import { paintMaterial } from './paint.js';
 import { obb, at } from './landmarks.js';
 import { pointInRing } from './physics.js';
 import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts } from './buildkit.js';
-import { colliders } from './colliders.js';
+import { colliders, ARCH, MESH } from './colliders.js';
+import { TriBVH } from './raymesh.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from './terrain.js';
@@ -800,7 +801,7 @@ export function addBuildings({ data, group, renderer, special }) {
   const startCell = (recs) => {
     const walls = {};
     return {
-      recs, i: 0, walls, solids: [],
+      recs, i: 0, walls, solids: [], parts: [],
       out: {
         trim: new Acc(TRIM_ATTRS),
         shingle: new Acc(SHINGLE_ATTRS),
@@ -821,11 +822,30 @@ export function addBuildings({ data, group, renderer, special }) {
     SOLIDS.list = null;
     if (rec.b.sup?.length) supports(out.trim, rec.b, rec.b.k === 'roof' ? STEEL : rec.near.clone().multiplyScalar(0.92));
     for (const acc of [out.trim, out.shingle, out.leaf, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
+    for (const [key, acc] of [['trim', out.trim], ['shingle', out.shingle], ...Object.entries(walls).map(([st, acc]) => ['wall:' + st, acc])]) {
+      const s0 = marks.get(acc) || 0;
+      if (acc.a.position.length > s0) job.parts.push([key, s0, acc.a.position.length, job.i - 1]);
+    }
     for (let i = s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
   };
-  const finishCell = ({ out, walls, solids }) => {
+  const finishCell = ({ out, walls, solids, parts, recs }) => {
     const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), solids };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
+    const pos = new Float32Array(parts.reduce((n, [, s0, s1]) => n + s1 - s0, 0)), tags = new Uint32Array(pos.length / 9);
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    let o = 0;
+    for (const [key, s0, s1, ri] of parts) {
+      pos.set(res[key].position.subarray(s0, s1), o);
+      tags.fill(ri * 2 + (key[0] === 'w' ? 1 : 0), o / 9, (o + s1 - s0) / 9);
+      o += s1 - s0;
+    }
+    for (let i = 0; i < pos.length; i += 3) {
+      for (let k = 0; k < 3; k++) {
+        if (pos[i + k] < box[k]) box[k] = pos[i + k];
+        if (pos[i + k] > box[k + 3]) box[k + 3] = pos[i + k];
+      }
+    }
+    res.shot = { pos, tags, box, owners: recs.map((r) => r.b), bvh: null };
     return res;
   };
 
@@ -893,7 +913,8 @@ export function addBuildings({ data, group, renderer, special }) {
     n.free = merged;
   };
 
-  const cache = new Map(), jobs = new Map(), solid = new Set();
+  const cache = new Map(), jobs = new Map(), solid = new Set(), meshed = new Set();
+  const shot = { t: 1, nx: 0, ny: 0, nz: 0, owner: null };
   let shown = null, pending = null;
   const swap = (p) => {
     const want = new Set(p.keys);
@@ -910,8 +931,10 @@ export function addBuildings({ data, group, renderer, special }) {
     for (const k of p.keys) {
       if (solid.has(k)) continue;
       solid.add(k);
-      for (const [x, z, ux, uz, hl, hw, y0, y1] of cache.get(k).solids) colliders.obb(x, z, ux, uz, hl, hw, y0, y1, undefined, 'bld:' + k);
+      for (const [x, z, ux, uz, hl, hw, y0, y1] of cache.get(k).solids) colliders.obb(x, z, ux, uz, hl, hw, y0, y1, ARCH | MESH, 'bld:' + k);
     }
+    meshed.clear();
+    for (const k of p.keys) for (const rec of cells.get(k)) meshed.add(rec.b);
     cut.value.set(p.ix - NEAR, p.iz - NEAR, p.ix + NEAR, p.iz + NEAR);
     shown = p.want;
     for (const map of [cache, jobs]) {
@@ -947,6 +970,29 @@ export function addBuildings({ data, group, renderer, special }) {
       }
       swap(pending);
       pending = null;
+    },
+    meshed,
+    ray(a, b, skipWall) {
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
+      shot.t = 1;
+      shot.owner = null;
+      for (const k of solid) {
+        const c = cache.get(k)?.shot;
+        if (!c || !c.tags.length) continue;
+        const B = c.box;
+        if (x1 < B[0] || x0 > B[3] || y1 < B[1] || y0 > B[4] || z1 < B[2] || z0 > B[5]) continue;
+        c.bvh ||= new TriBVH(c.pos, c.tags);
+        const t = c.bvh.ray(a.x, a.y, a.z, dx, dy, dz, shot.t, skipWall && ((tag) => (tag & 1) === 1 && skipWall(c.owners[tag >> 1])));
+        const h = c.bvh.hit;
+        if (h.tri < 0) continue;
+        shot.t = t;
+        shot.nx = h.nx;
+        shot.ny = h.ny;
+        shot.nz = h.nz;
+        shot.owner = c.owners[h.tag >> 1];
+      }
+      return shot;
     },
     setGlow(v) {
       for (const m of farMats) m.emissiveIntensity = v;
