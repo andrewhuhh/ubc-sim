@@ -347,3 +347,40 @@ body.ui-off .venue-tags { display: none !important; }
 .fb-no { position: absolute; left: 5px; top: 3px; font-size: 9px; font-weight: 700; color: var(--ui-ink-3); }
 body.book-open #minimap, body.book-open #speedo, body.book-open #online, body.book-open #attribution, body.book-open #pb-panel { transform: translateX(calc(-1 * var(--ui-panel-w) - 16px)); }
 body.book-open #toast, body.book-open #prompt, body.book-open #players, body.book-open #npc-card { left: calc(50% - (var(--ui-panel-w) + 16px) / 2); }
+
+#garden-card { left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; min-width: 300px; max-width: min(460px, 90vw); border-radius: 14px; background: var(--ui-paper-a); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); color: var(--ui-ink); }
+#garden-card.pop { animation: fish-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+#garden-card.tier1 .fc-tier { background: #2e7d4f; }
+#garden-card.tier2 .fc-tier { background: var(--ui-navy); }
+#garden-card.tier3 .fc-tier { background: var(--ui-gold); color: var(--ui-navy); }
+#garden-card.tier3 { box-shadow: 0 0 0 3px var(--ui-gold), 0 6px 28px rgba(242, 169, 0, 0.55); }
+.farm-icon { display: grid; flex: none; place-items: center; width: 96px; height: 72px; border-radius: 10px; background: radial-gradient(circle, #fff, #e6eef3); font-size: 46px; }
+
+#seed-panel { position: fixed; z-index: var(--ui-z-overlay); left: 50%; top: 50%; width: min(680px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 40px)); transform: translate(-50%, -50%); overflow: auto; padding: 18px; background: rgba(250, 249, 244, 0.98); color: var(--ui-ink); box-shadow: 0 18px 60px rgba(0, 33, 69, 0.32); }
+#seed-panel[hidden] { display: none; }
+.seed-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.seed-head h2 { margin: 2px 0 12px; color: var(--ui-navy); font-size: 25px; }
+.seed-kicker { color: #846100; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.seed-close { border: 0; background: transparent; color: var(--ui-navy); font-size: 30px; line-height: 1; cursor: pointer; }
+.seed-pity { margin-bottom: 14px; padding: 8px 11px; border-radius: 8px; background: #f4e5b9; color: var(--ui-navy); font-size: 12px; font-weight: 700; }
+.seed-group + .seed-group { margin-top: 18px; }
+.seed-group h3 { margin: 0 0 8px; color: var(--ui-navy); font-size: 14px; }
+.seed-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.seed-tile { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-height: 66px; padding: 9px; border: 1px solid rgba(0, 33, 69, 0.17); border-left: 4px solid #7a8290; border-radius: 10px; background: #fff; color: var(--ui-ink); text-align: left; cursor: pointer; }
+.seed-tile.tier1 { border-left-color: #2e7d4f; }
+.seed-tile.tier2 { border-left-color: var(--ui-navy); }
+.seed-tile.tier3 { border-left-color: var(--ui-gold); }
+.seed-tile:disabled { opacity: 0.52; cursor: default; }
+.seed-tile:hover:not(:disabled) { background: #fff8df; }
+.seed-tile span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; }
+.seed-tile b { overflow: hidden; color: var(--ui-navy); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.seed-tile small { margin-top: 3px; color: #66717c; font-size: 10px; text-transform: uppercase; }
+.seed-tile strong { color: #856200; font-size: 12px; }
+.seed-icon { font-size: 30px; text-align: center; }
+.seed-empty { display: flex; flex-direction: column; gap: 5px; padding: 28px; border: 1px dashed rgba(0, 33, 69, 0.25); border-radius: 10px; text-align: center; }
+body.seed-open::before { position: fixed; z-index: calc(var(--ui-z-overlay) - 1); inset: 0; background: rgba(0, 20, 40, 0.42); content: ''; }
+
+@media (max-width: 600px) {
+  #seed-panel { top: auto; bottom: 0; width: 100%; max-height: 78vh; transform: translateX(-50%); border-radius: 18px 18px 0 0; }
+  .seed-grid { grid-template-columns: 1fr; }
+}

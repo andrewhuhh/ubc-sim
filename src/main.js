@@ -21,6 +21,7 @@ import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
 import { Fishing } from './fishing.js';
 import { Fungi } from './fungi.js';
+import { Farming } from './farming.js';
 import { Clubs } from './clubs.js';
 import { CLUB_PLACES, inArcheryLanes } from './clubdata.js';
 import { VENUE_PLACES } from './venuedata.js';
@@ -295,6 +296,7 @@ paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, goTo: goToPeer, lock: () => { if (state === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer(); } });
 const fishing = new Fishing({ renderer, panel: (open) => setState('play', open ? 'book' : ''), scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ scene, player: P, interiors, physics, surface, sound, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
+const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, open: openGround, sound, toast, net, chat: mp.chat, weather: () => weatherKind(), busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook });
 const farm = new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: () => clubs.busy || fishing.equipped || paintball.active || seats.sitting || !!seats.prompt || !!P.driving || vehicleFirst(), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
@@ -336,7 +338,7 @@ function setState(next, panel = '') {
   $('character').hidden = next !== 'character';
   $('hud').hidden = next === 'intro';
   $('intro').hidden = next !== 'intro';
-  if (next === 'play' && !menuOpen && !mapOpen && !bookOpen) lockPointer();
+  if (next === 'play' && !menuOpen && !mapOpen && !bookOpen && !farming.open) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
   if (menuOpen) syncMenu();
 }
@@ -360,7 +362,7 @@ document.addEventListener('pointerlockchange', () => {
     return;
   }
   if (mapOpen || bookOpen) stateAt = performance.now();
-  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
+  if (state === 'play' && !menuOpen && !mapOpen && !bookOpen && !farming.open && !hud.releasedPointer() && !mp.chat.releasedPointer() && !fishing.release()) setMenu(true);
 });
 addEventListener('mousedown', (e) => {
   if (!menuOpen || e.target !== canvas) return;
@@ -369,7 +371,7 @@ addEventListener('mousedown', (e) => {
 }, true);
 
 canvas.addEventListener('click', () => {
-  if (state === 'play' && !document.pointerLockElement) lockPointer();
+  if (state === 'play' && !farming.open && !document.pointerLockElement) lockPointer();
 });
 
 let dragLook = null;
@@ -404,6 +406,10 @@ addEventListener('keydown', (e) => {
   }
   if (state === 'character' && e.code === 'Escape') return setState('play', 'menu');
   if (state !== 'play') return;
+  if (farming.open) {
+    if (e.code === 'Escape') farming.close();
+    return;
+  }
   if (menuOpen && e.code === 'Escape') {
     if (performance.now() - stateAt > 400) setMenu(false);
     return;
@@ -430,8 +436,9 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'interact')) {
     if (P.driving || vehicleFirst()) drive.press();
     else if (P.riding || bikeDist() < 2.8) toggleBike();
-    else if (!interiors.act(P, cam, toast) && !fungi.act()) toggleBike();
+    else if (!interiors.act(P, cam, toast) && !farming.act() && !fungi.act()) toggleBike();
   }
+  if (K.is(e, 'plant') && !menuOpen && !mapOpen && !bookOpen && !P.driving && !fishing.busy && !clubs.busy && !seats.sitting && !paintball.active) farming.openPicker();
   if (K.is(e, 'bike')) callBike();
   if (K.is(e, 'view')) {
     if (rig.indoors) toast('First person while indoors', 1200);
@@ -597,7 +604,7 @@ const lerpAngle = (a, b, t) => {
 
 const slopeN = new THREE.Vector3();
 function step(dt) {
-  const playing = state === 'play' && !fishing.busy;
+  const playing = state === 'play' && !fishing.busy && !farming.open;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
   const fwdIn = playing ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
@@ -956,6 +963,7 @@ function updatePrompt() {
     else if (seats.prompt) html = seats.prompt;
     else if (!run.active && HOP.some((c) => Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 16)) html = K.hint('race') + ' Start fountain hopping speedrun';
     else if (trials.prompt) html = trials.prompt;
+    else if (farming.prompt) html = farming.prompt;
   }
   el.hidden = !html;
   if (el.innerHTML !== html) el.innerHTML = html;
@@ -1019,6 +1027,7 @@ const markers = () => ({
   players: [...mp.net.peers.values()].filter((p) => p.state).map((p) => ({ x: p.state.x, z: p.state.z, name: p.name, color: p.look?.topColor, pinned: hud.pinned.has(p.id) })),
   bike: P.riding ? null : { x: bike.pos.x, z: bike.pos.z },
   checkpoints: run.active ? HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.done.has(i) })) : trials.checkpoints() || [],
+  ...farming.markers(),
 });
 
 const fullMap = new FullMap($('map'), mapImage, {
@@ -1165,6 +1174,7 @@ function frame(now) {
   paintball.update(dt, lit.day);
   fishing.update(dt);
   fungi.update(now);
+  farming.update(now);
   clubs.update(dt);
   farm.update(dt);
   trials.update(dt);
@@ -1234,9 +1244,6 @@ playBtn.addEventListener('click', () => {
   setState('play');
   toast('Welcome to UBC. Press Esc for settings, ' + K.text('map') + ' for the map.', 3500);
 });
-
-
-
 
 
 

@@ -9,6 +9,7 @@ const SAFE_RADIUS = 250;
 const ROAD_CELL = 64;
 const STORE_KEY = 'ubcsim.fungi';
 const SPAWN_KEY = 'ubcsim.fungiSpawns';
+const CULTIVATED_KEY = 'ubcsim.cultivatedFungi';
 const tmpNormal = new THREE.Vector3();
 const MATERIALS = new Map();
 const NEST_PROFILE = [new THREE.Vector2(0.05, 0), new THREE.Vector2(0.38, 0.03), new THREE.Vector2(0.55, 0.2), new THREE.Vector2(0.6, 0.48), new THREE.Vector2(0.5, 0.58), new THREE.Vector2(0.34, 0.5)];
@@ -38,6 +39,7 @@ const FUNGI = [
   { id: 'matsutake', name: 'Pine mushroom', tier: 2, habitat: 'conifer', kg: [0.15, 1.8], weight: 1.6, rain: 2, seasons: { fall: 3.2 }, family: 'cap', cap: '#b98b61', stem: '#eee0c6', note: 'A prized aromatic mushroom of older conifer forest.' },
   { id: 'cauliflower', name: 'Cauliflower mushroom', tier: 2, habitat: 'conifer', kg: [0.5, 6.5], weight: 1.3, rain: 1.8, seasons: { fall: 2.7 }, family: 'coral', cap: '#e4d2aa', accent: '#ba9d72', note: 'Ruffled folds rise beside the roots of a mature conifer.' },
   { id: 'thunderbird', name: "Thunderbird's Nest", tier: 3, habitat: 'cedar', kg: [2, 8], weight: 1, rainOnly: true, seasons: { fall: 2 }, family: 'nest', cap: '#172f55', accent: '#f2a900', note: 'One enormous, fictional bird’s-nest fungus. Not edible.' },
+  { id: 'winecap', name: 'Wine cap', tier: 1, habitat: 'cultivated', kg: [0.18, 1.9], weight: 0, cultivated: true, family: 'cap', cap: '#7f2638', stem: '#e7ddc3', note: 'A burgundy-capped garden mushroom fruiting from tended soil.' },
 ];
 
 const BY_ID = Object.fromEntries(FUNGI.map((it) => [it.id, it]));
@@ -249,6 +251,7 @@ export class Fungi {
     this.rainEnriched = spawnState.rain || ctx.weather() === 'rain';
     this.harvested = spawnState.harvested;
     this.log = this.loadLog();
+    this.cultivated = this.loadCultivated();
     this.spawns = [];
     this.near = null;
     this.remoteFinds = new Map();
@@ -275,10 +278,19 @@ export class Fungi {
     return { harvested: new Set(), rain: false };
   }
 
+  loadCultivated() {
+    try {
+      const value = JSON.parse(localStorage.getItem(CULTIVATED_KEY));
+      if (Array.isArray(value)) return value.filter((spawn) => spawn?.plantId && Number.isFinite(spawn.x) && Number.isFinite(spawn.z));
+    } catch {}
+    return [];
+  }
+
   save() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(this.log));
       localStorage.setItem(SPAWN_KEY, JSON.stringify({ window: this.window, rain: this.rainEnriched, harvested: [...this.harvested] }));
+      localStorage.setItem(CULTIVATED_KEY, JSON.stringify(this.cultivated));
     } catch {}
   }
 
@@ -348,7 +360,7 @@ export class Fungi {
       const rand = random(hashString(this.window + ':' + prefix));
       const currentSeason = season();
       for (let tier = 0; tier < budgets.length; tier++) {
-        const pool = FUNGI.filter((it) => it.tier === tier && (!it.rainOnly || raining));
+        const pool = FUNGI.filter((it) => !it.cultivated && it.tier === tier && (!it.rainOnly || raining));
         for (let i = 0; i < budgets[tier]; i++) {
           const spec = weighted(pool, (it) => it.weight * (it.seasons[currentSeason] || 1) * (raining ? it.rain || 1 : 1), rand);
           const at = this.place(spec, rand);
@@ -372,11 +384,11 @@ export class Fungi {
 
   refresh(preserveNear) {
     const generated = this.makeSet(this.rainEnriched);
-    const keep = preserveNear ? this.spawns.filter((spawn) => !this.harvested.has(spawn.id) && Math.hypot(spawn.x - this.ctx.player.pos.x, spawn.z - this.ctx.player.pos.z) < SAFE_RADIUS) : [];
+    const keep = preserveNear ? this.spawns.filter((spawn) => !spawn.cultivated && !this.harvested.has(spawn.id) && Math.hypot(spawn.x - this.ctx.player.pos.x, spawn.z - this.ctx.player.pos.z) < SAFE_RADIUS) : [];
     const keptIds = new Set(keep.map((spawn) => spawn.id));
     const next = [...keep, ...generated.filter((spawn) => !keptIds.has(spawn.id) && (!preserveNear || Math.hypot(spawn.x - this.ctx.player.pos.x, spawn.z - this.ctx.player.pos.z) >= SAFE_RADIUS))];
     this.group.clear();
-    this.spawns = next.filter((spawn) => !this.harvested.has(spawn.id));
+    this.spawns = [...next.filter((spawn) => !this.harvested.has(spawn.id)), ...this.cultivated.map((spawn) => ({ ...spawn, id: 'cultivated:' + spawn.plantId, spec: BY_ID.winecap, cultivated: true }))];
     for (const spawn of this.spawns) {
       spawn.root = makeCluster(spawn.spec, spawn.size, random(hashString(spawn.id + ':model')));
       spawn.root.position.set(spawn.x, spawn.y ?? heightAt(spawn.x, spawn.z) + 0.04, spawn.z);
@@ -384,6 +396,22 @@ export class Fungi {
       spawn.root.userData.spawn = spawn;
       this.group.add(spawn.root);
     }
+  }
+
+  spawnCultivated({ plantId, x, z, window }) {
+    if (!plantId || this.cultivated.some((spawn) => spawn.plantId === plantId)) return false;
+    const rand = random(hashString(plantId + ':winecap:' + window));
+    const spec = BY_ID.winecap;
+    const spawn = { plantId, x, z, window, size: 0.35 + rand() * 0.65, mass: spec.kg[0] + (spec.kg[1] - spec.kg[0]) * rand() };
+    this.cultivated.push(spawn);
+    const live = { ...spawn, id: 'cultivated:' + plantId, spec, cultivated: true };
+    live.root = makeCluster(spec, live.size, random(hashString(live.id + ':model')));
+    live.root.position.set(x, heightAt(x, z) + 0.04, z);
+    live.root.userData.spawn = live;
+    this.spawns.push(live);
+    this.group.add(live.root);
+    this.save();
+    return true;
   }
 
   get prompt() {
@@ -394,6 +422,7 @@ export class Fungi {
     const spawn = this.near;
     if (!spawn || this.ctx.player.riding || this.ctx.player.swimming || this.ctx.interiors.inside) return false;
     this.harvested.add(spawn.id);
+    if (spawn.cultivated) this.cultivated = this.cultivated.filter((item) => item.plantId !== spawn.plantId);
     this.group.remove(spawn.root);
     this.spawns.splice(this.spawns.indexOf(spawn), 1);
     this.near = null;
