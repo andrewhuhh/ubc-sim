@@ -671,7 +671,7 @@ def main():
 
     for el in elements:
         tags = el.get("tags", {})
-        if "building" in tags or "building:part" in tags:
+        if "building" in tags or "building:part" in tags or (tags.get("amenity") == "parking" and tags.get("parking") == "multi-storey"):
             if tags.get("building") in ("no", "construction", "ruins") or tags.get("location") == "underground":
                 continue
             for poly in polygons(el):

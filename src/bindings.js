@@ -16,7 +16,7 @@ export const ACTIONS = [
   { id: 'unstuck', label: 'Unstuck', group: 'Move', keys: [] },
   { id: 'bike', label: 'Call bike', group: 'Ride and drive', keys: ['KeyB'] },
   { id: 'passenger', label: 'Ride along / switch seat', group: 'Ride and drive', keys: ['KeyU'] },
-  { id: 'horn', label: 'Horn (driving)', group: 'Ride and drive', keys: ['KeyH'], shares: ['race'] },
+  { id: 'horn', label: 'Horn (driving)', group: 'Ride and drive', keys: ['KeyH'], shares: ['race', 'dismiss'] },
   { id: 'view', label: 'Next view', group: 'Camera', keys: ['KeyF'] },
   { id: 'shoulder', label: 'Swap shoulder', group: 'Camera', keys: ['KeyQ'] },
   { id: 'map', label: 'Map', group: 'Camera', keys: ['KeyM'] },
@@ -25,16 +25,15 @@ export const ACTIONS = [
   { id: 'reload', label: 'Reload', group: 'Paintball and clubs', keys: ['KeyR'], shares: ['rod'] },
   { id: 'aim', label: 'Aim down sights', group: 'Paintball and clubs', keys: ['KeyZ'] },
   ...[1, 2, 3, 4].map((n) => ({ id: 'weapon' + n, label: 'Weapon ' + n, group: 'Paintball and clubs', keys: ['Digit' + n, 'Numpad' + n] })),
-  { id: 'race', label: 'Race or fountain hop (hold to give up)', group: 'Activities', keys: ['KeyH'], shares: ['horn'] },
+  { id: 'race', label: 'Race or fountain hop (hold to give up)', group: 'Activities', keys: ['KeyH'], shares: ['horn', 'dismiss'] },
   { id: 'rod', label: 'Fishing rod (at a fishing spot)', group: 'Activities', keys: ['KeyR'], shares: ['reload'] },
-  { id: 'book', label: 'Fish book', group: 'Activities', keys: ['KeyI'] },
+  { id: 'book', label: 'Inventory and fish book', group: 'Activities', keys: ['KeyI', 'KeyK'] },
   { id: 'handbook', label: 'Student handbook', group: 'Activities', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', group: 'Activities', keys: ['KeyV'] },
-  { id: 'bag', label: 'Backpack', group: 'Activities', keys: ['KeyK'] },
   { id: 'chat', label: 'Chat', group: 'Social', keys: ['KeyT', 'Enter'] },
   { id: 'wave', label: 'Say hi to a student', group: 'Social', keys: ['KeyG'] },
   { id: 'players', label: 'Players online', group: 'Social', keys: ['Tab'] },
-  { id: 'dismiss', label: 'Close popups', group: 'Other', keys: ['KeyN'] },
+  { id: 'dismiss', label: 'Close popups', group: 'Other', keys: ['KeyH'], shares: ['race', 'horn'] },
   { id: 'hideUi', label: 'Hide UI', group: 'Other', keys: ['F1'] },
   { id: 'fps', label: 'Show FPS', group: 'Other', keys: ['Backquote'] },
 ];
@@ -72,6 +71,8 @@ function load() {
       for (const [id, list] of Object.entries(saved.keys)) {
         if (map[id] && Array.isArray(list)) map[id] = [...list.map((c) => (typeof c === 'string' && c ? norm(c) : null)), null, null].slice(0, SLOTS);
       }
+      const dm = saved.keys.dismiss;
+      if (saved.h !== 1 && Array.isArray(dm) && dm[0] === 'KeyN' && !dm[1]) map.dismiss = ['KeyH', null];
       if (!Array.isArray(saved.keys.plant)) {
         map.trick = map.trick.map((code) => code === 'KeyV' ? null : code);
         map.plant = ['KeyV', null];
@@ -86,7 +87,7 @@ const listeners = new Set();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
 function changed() {
-  try { localStorage.setItem(STORE, JSON.stringify({ v: VERSION, keys: map })); } catch {}
+  try { localStorage.setItem(STORE, JSON.stringify({ v: VERSION, h: 1, keys: map })); } catch {}
   refresh();
   for (const fn of listeners) fn();
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { SPECIES, treeSpec } from './trees.js';
 import { Splash } from './splash.js';
-import { meter, setMeter, dismissable } from './ui.js';
+import { meter, setMeter, dismissable, autoclose } from './ui.js';
 import { STEP } from './physics.js';
 import { SOLID } from './colliders.js';
 import { bindings as K } from './bindings.js';
@@ -849,6 +849,7 @@ export class Traverse {
     el.classList.remove('pop');
     void el.offsetWidth;
     el.classList.add('pop');
+    autoclose(el, ms);
     clearTimeout(this.toastT);
     this.toastT = setTimeout(() => { el.hidden = true; }, ms);
   }

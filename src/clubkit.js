@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { dismissable } from './ui.js';
+import { dismissable, autoclose } from './ui.js';
 import { heightAt } from './terrain.js';
 import { GROUND } from './world.js';
 import { colliders, ARCH } from './colliders.js';
@@ -212,6 +212,7 @@ export class ClubUI {
     void this.card.offsetWidth;
     this.card.classList.add('pop');
     this.cardUntil = performance.now() + ms;
+    autoclose(this.card, this.cardUntil - performance.now());
   }
 
   hideCard() {

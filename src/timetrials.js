@@ -14,7 +14,7 @@ const fmtTime = (ms) => {
 const fmtDelta = (ms) => (ms < 0 ? '−' : '+') + (Math.abs(ms) / 1000).toFixed(1);
 const COLORS = { idle: '#002145', next: '#f2a900', later: '#fbf7ee', finish: '#c8102e', wood: '#6b4a2f' };
 const ICON = { bike: '#002145', foot: '#1f7a3d', car: '#c8102e', bus: '#c8102e', any: '#002145' };
-const GO = { bike: 'Ride', foot: 'Run', car: 'Drive', bus: 'Drive', any: 'Go' };
+const GO = { hop: 'Hop', bike: 'Ride', foot: 'Run', car: 'Drive', bus: 'Drive', any: 'Go' };
 const THE = { bike: 'the bike', car: 'the car', bus: 'the bus' };
 const MANY = { bike: 'Bikes', car: 'Cars', bus: 'Buses' };
 
@@ -99,6 +99,19 @@ export class TimeTrials {
     this.bannerMat = paintMaterial(new THREE.MeshStandardMaterial({ map: checkerTexture(), roughness: 0.8 }));
     this.beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
     this.routes = TRIALS.map((t) => this.layout(t));
+    const hop = ctx.hop || [];
+    this.hop = hop.length ? { def: { vehicle: 'hop', mode: 'any' }, id: 'hop', name: 'Fountain hop', gates: [], seq: hop.map((_, i) => i), free: true, targets: hop, radius: 16 } : null;
+    if (this.hop && ctx.hopBest != null && !this.best.hop) {
+      this.best.hop = { t: Math.round(ctx.hopBest), splits: [] };
+      this.save();
+    }
+    this.hopBeacons = hop.map((c) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 90, 20, 1, true), this.beaconMat);
+      m.position.set(c.x, ground(c.x, c.z) + 45, c.z);
+      m.visible = false;
+      ctx.scene.add(m);
+      return m;
+    });
     const gates = this.routes.flatMap((r) => r.gates);
     this.posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 1, 0.24).translate(0, 0.5, 0), this.postMat, gates.length * 2 + this.routes.length * 2);
     this.banners = new THREE.InstancedMesh(new THREE.BoxGeometry(TRIAL.gateWidth + 0.3, 0.7, 0.1), this.bannerMat, gates.length);
@@ -187,12 +200,13 @@ export class TimeTrials {
 
   refusal(r, during) {
     const need = r.def.vehicle || 'bike', have = this.mount;
-    if (need === 'any' || need === have) return '';
+    if (need === 'any' || need === have || (need === 'hop' && (have === 'foot' || have === 'bike'))) return '';
     if (during) {
       if (have === 'foot') return (need === 'bike' ? 'You got off the bike' : 'You left ' + THE[need]) + ' · ' + r.name + ' cancelled';
       return MANY[have] + ' aren\'t allowed on the ' + r.name + ' · run cancelled';
     }
     const head = 'The ' + r.name + ' is ' + VEHICLES[need].rule.toLowerCase() + ' · ';
+    if (need === 'hop') return head + 'leave ' + THE[have] + ' to start';
     if (need === 'foot') return head + (have === 'bike' ? 'get off the bike' : 'leave ' + THE[have]) + ' to start';
     if (need === 'bike') return head + (have === 'foot' ? '' : 'leave ' + THE[have] + ' and ') + 'press ' + K.text('bike') + ' to call your bike';
     return head + (have === 'foot' ? 'get in a ' + need : 'swap ' + THE[have] + ' for a ' + need) + ' and drive up to the start gate';
@@ -200,9 +214,9 @@ export class TimeTrials {
 
   get prompt() {
     const r = this.near;
-    if (this.run || !r || this.ctx.hopActive()) return '';
+    if (this.run || !r) return '';
     const best = this.best[r.id]?.t, need = r.def.vehicle || 'bike', have = this.mount;
-    if (!this.refusal(r)) return K.hint('race') + ' Start the ' + r.name + ' · ' + presets(r.def) + (best ? ' · best ' + fmtTime(best) : '');
+    if (!this.refusal(r)) return K.hint('race') + ' Start the ' + (r.free ? 'fountain hopping speedrun' : r.name + ' · ' + presets(r.def)) + (best ? ' · best ' + fmtTime(best) : '');
     if (need === 'bike' && have === 'foot') return K.hint('bike') + ' Call your bike to ride the ' + r.name;
     if (need === 'foot' && have === 'bike') return K.hint('interact') + ' Get off the bike to run the ' + r.name + ' (foot race)';
     return this.refusal(r);
@@ -213,7 +227,7 @@ export class TimeTrials {
       if (this.armed && this.holdStart == null) this.holdStart = performance.now();
       return true;
     }
-    if (!this.near || this.ctx.hopActive()) return false;
+    if (!this.near) return false;
     const no = this.refusal(this.near);
     if (no) {
       this.ctx.toast(no, 2600);
@@ -230,7 +244,7 @@ export class TimeTrials {
 
   start(route) {
     const mode = route.def.mode || 'any', fun = this.ctx.fun;
-    this.run = { route, phase: 'count', t: 0, time: 0, k: 0, splits: [], beep: -1, hold: this.ctx.player.pos.clone(), want: mode === 'any' || !fun ? null : mode === 'fun', funWas: fun?.get() };
+    this.run = { route, phase: 'count', t: 0, time: 0, k: 0, splits: [], beep: -1, hold: this.ctx.player.pos.clone(), done: new Set(), want: mode === 'any' || !fun ? null : mode === 'fun', funWas: fun?.get() };
     this.result = null;
     this.holdStart = null;
     this.armed = false;
@@ -238,7 +252,8 @@ export class TimeTrials {
     this.dirty = true;
     const forced = this.run.want != null && this.run.want !== this.run.funWas;
     if (this.run.want != null) fun.force(this.run.want);
-    this.ctx.toast(route.name + ' · ' + route.def.km + ' km, ' + route.seq.length + ' gates. ' + GO[route.def.vehicle || 'bike'] + ' through each gold gate in order.' + (forced ? ' ' + MODES[mode] + ' for this race.' : ''), 3400);
+    if (route.free) this.ctx.toast('Fountain hop! Touch all ' + route.seq.length + ' water features as fast as you can.', 3400);
+    else this.ctx.toast(route.name + ' · ' + route.def.km + ' km, ' + route.seq.length + ' gates. ' + GO[route.def.vehicle || 'bike'] + ' through each gold gate in order.' + (forced ? ' ' + MODES[mode] + ' for this race.' : ''), 3400);
   }
 
   restoreMode(run) {
@@ -280,8 +295,8 @@ export class TimeTrials {
     this.result = { route, time, record, prev, until: performance.now() + TRIAL.resultMs };
     this.ctx.sound?.chime?.([523, 659, 784, 1047]);
     if (record && prev != null) setTimeout(() => this.ctx.sound?.chime?.([1047, 1319, 1568]), 420);
-    this.ctx.toast(route.name + ' in ' + fmtTime(time) + (record ? (prev != null ? ' · new best by ' + fmtDelta(time - prev).slice(1) + ' s!' : ' · first finish!') : ' · best ' + fmtTime(prev)), 5000);
-    this.ctx.net?.send('trialtime', { r: route.id, t: Math.round(time) });
+    this.ctx.toast((route.free ? 'Fountain hop done in ' : route.name + ' in ') + fmtTime(time) + (record ? (prev != null ? ' · new best by ' + fmtDelta(time - prev).slice(1) + ' s!' : ' · first finish!') : ' · best ' + fmtTime(prev)), 5000);
+    if (!route.free) this.ctx.net?.send('trialtime', { r: route.id, t: Math.round(time) });
   }
 
   remoteTime(d, id, peer) {
@@ -297,11 +312,15 @@ export class TimeTrials {
   checkpoints() {
     const run = this.run;
     if (!run) return null;
+    if (run.route.free) return run.route.targets.map((c, i) => ({ x: c.x, z: c.z, done: run.done.has(i) }));
     return run.route.seq.map((gi, k) => ({ x: run.route.gates[gi].p.x, z: run.route.gates[gi].p.z, done: k < run.k }));
   }
 
+  hopPoints() {
+    return (this.hop?.targets || []).map((c) => ({ x: c.x, z: c.z, done: false }));
+  }
+
   panel() {
-    if (this.ctx.hopActive()) return false;
     return !!this.run || (!!this.result && performance.now() < this.result.until);
   }
 
@@ -326,9 +345,13 @@ export class TimeTrials {
         const g = r.gates[0].p;
         if (Math.hypot(g.x - P.pos.x, g.z - P.pos.z) < TRIAL.startRadius && Math.abs(g.y - P.pos.y) < 4) { this.near = r; break; }
       }
+      const h = this.hop?.targets[0];
+      if (!this.near && h && Math.hypot(h.x - P.pos.x, h.z - P.pos.z) < this.hop.radius) this.near = this.hop;
     }
     if (this.dirty) this.paint();
-    if (this.run) {
+    const free = this.run?.route.free;
+    this.hopBeacons.forEach((b, i) => { b.visible = !!free && !this.run.done.has(i); });
+    if (this.run && !free) {
       const g = this.run.route.gates[this.run.route.seq[this.run.k]].p;
       this.beacon.position.set(g.x, g.y + 45, g.z);
       this.beacon.visible = this.run.phase === 'go';
@@ -362,11 +385,26 @@ export class TimeTrials {
       return;
     }
     run.time += dt * 1000;
+    if (run.route.free) return this.touch(run);
     const g = run.route.gates[run.route.seq[run.k]].p;
     const ax = this.last.x, az = this.last.z, dx = P.pos.x - ax, dz = P.pos.z - az;
     const len2 = dx * dx + dz * dz;
     const t = len2 > 0 ? Math.max(0, Math.min(1, ((g.x - ax) * dx + (g.z - az) * dz) / len2)) : 0;
     if (Math.hypot(ax + dx * t - g.x, az + dz * t - g.z) < TRIAL.hit && Math.abs(P.pos.y - g.y) < 6) this.pass(run);
+  }
+
+  touch(run) {
+    const P = this.ctx.player.pos, { targets } = run.route;
+    targets.forEach((c, i) => {
+      if (run.done.has(i) || Math.hypot(c.x - P.x, c.z - P.z) >= 9 || P.y >= ground(c.x, c.z) + 15) return;
+      run.done.add(i);
+      run.splits.push(run.time);
+      run.k = run.done.size;
+      this.dirty = true;
+      if (run.k >= targets.length) return this.finish(run);
+      this.ctx.sound?.chime?.([659, 784, 988]);
+      this.ctx.toast(c.label + ' · ' + run.k + '/' + targets.length, 1800);
+    });
   }
 
   paint() {
@@ -406,7 +444,10 @@ export class TimeTrials {
     $('run-name').textContent = route.name;
     $('run-time').textContent = fmtTime(run ? run.time : res.time);
     let rows = '';
-    if (run) {
+    if (run && route.free) {
+      if (run.phase === 'count') rows += '<li>Get ready · ' + Math.max(1, Math.ceil(TRIAL.countdown - run.t)) + '</li>';
+      rows += route.targets.map((c, i) => '<li class="' + (run.done.has(i) ? 'done' : '') + '">' + c.label + '</li>').join('');
+    } else if (run) {
       const n = route.seq.length;
       if (run.k > 0) {
         const ref = best?.splits?.[run.k - 1];
@@ -419,7 +460,7 @@ export class TimeTrials {
       }
       if (run.k < n - 1) rows += '<li>Finish</li>';
     } else {
-      rows = '<li>' + route.seq.length + ' gates · ' + route.def.km + ' km</li>';
+      rows = route.free ? route.targets.map((c) => '<li class="done">' + c.label + '</li>').join('') : '<li>' + route.seq.length + ' gates · ' + route.def.km + ' km</li>';
     }
     if ($('run-list').innerHTML !== rows) $('run-list').innerHTML = rows;
     $('run-foot').textContent = run ? 'Hold ' + K.text('race') + ' to give up' : res.record ? (res.prev != null ? 'New best! Previous ' + fmtTime(res.prev) : 'First finish on this route!') : 'Best ' + fmtTime(best?.t ?? res.prev);
