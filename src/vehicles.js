@@ -4,43 +4,90 @@ import { colliders, ARCH } from './colliders.js';
 import { bake } from './furniture.js';
 
 const RANGE = 220;
-const C = Object.fromEntries(Object.entries({ glass: '#26313b', tyre: '#1c1d1f', rim: '#8d9398', lamp: '#ece8d6', tail: '#a8221e', trim: '#2b2e31', white: '#eef1f3', navy: '#1f3d78', roof: '#c4c9cc', sign: '#f0b43a', bellows: '#3a3d40' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const C = Object.fromEntries(Object.entries({ glass: '#26313b', tyre: '#1c1d1f', rim: '#8d9398', lamp: '#ece8d6', tail: '#a8221e', trim: '#2b2e31', white: '#eef1f3', navy: '#1f3d78', roof: '#c4c9cc', sign: '#f0b43a', bellows: '#3a3d40', plate: '#e4e6e0', dash: '#4a4e55', seat: '#565b63', liner: '#c9c5bb', floor: '#5c5f63', pole: '#d9b430', bseat: '#2f4a7a' }).map(([k, v]) => [k, new THREE.Color(v)]));
 
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(1, 1, 1);
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), I = new THREE.Matrix4();
 const at = (x, y, z, ry = 0, rx = 0, rz = 0) => new THREE.Matrix4().compose(_v.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s);
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const pane = (w, h) => new THREE.PlaneGeometry(w, h);
 
-function cabin(w, h, d, front, back, top = 0.86) {
-  const g = box(w, h, d), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    if (p.getY(i) < 0) continue;
-    p.setX(i, p.getX(i) * top);
-    p.setZ(i, p.getZ(i) > 0 ? d / 2 - front : -d / 2 + back);
+function hull(pts) {
+  const P = [], c = new THREE.Vector3(), pos = [], n = pts.length;
+  for (const s of [1, -1]) for (const [z, y, w] of pts) P.push(new THREE.Vector3(s * w, y, z));
+  for (const p of P) c.add(p);
+  c.divideScalar(P.length);
+  const tri = (a, b, d) => {
+    if (_a.subVectors(b, a).cross(_b.subVectors(d, a)).dot(_c.copy(a).add(b).add(d).divideScalar(3).sub(c)) < 0) [b, d] = [d, b];
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, d.x, d.y, d.z);
+  };
+  for (let i = 1; i < n - 1; i++) {
+    tri(P[0], P[i], P[i + 1]);
+    tri(P[n], P[n + i], P[n + i + 1]);
   }
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    tri(P[i], P[j], P[n + j]);
+    tri(P[i], P[n + j], P[n + i]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
   return g;
 }
 
-function wheels(parts, x, r, zs) {
-  for (const z of zs) for (const s of [-1, 1]) {
-    parts.push([new THREE.CylinderGeometry(r, r, 0.24, 8), at(s * x, r, z, 0, 0, Math.PI / 2), C.tyre]);
-    parts.push([new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.02, 6), at(s * (x + 0.12), r, z, 0, 0, Math.PI / 2), C.rim]);
-  }
+function bar(a, b, t, d = t) {
+  _a.fromArray(a);
+  _b.fromArray(b).sub(_a);
+  const len = _b.length();
+  return [box(t, len, d), new THREE.Matrix4().compose(_v.copy(_a).addScaledVector(_b, 0.5), _q.setFromUnitVectors(UP, _b.normalize()), _s)];
+}
+
+function wheels(parts, x, r, zs, arch) {
+  zs.forEach((z, i) => {
+    const ax = Array.isArray(arch) ? arch[i] : arch;
+    for (const s of [-1, 1]) {
+      parts.push([new THREE.CylinderGeometry(r, r, 0.24, 8), at(s * x, r, z, 0, 0, Math.PI / 2), C.tyre]);
+      parts.push([new THREE.CylinderGeometry(r * 0.6, r * 0.6, 0.02, 6), at(s * (x + 0.12), r, z, 0, 0, Math.PI / 2), C.rim]);
+      parts.push([new THREE.CylinderGeometry(r + 0.07, r + 0.07, 0.006, 5, 1, false, 0, Math.PI), at(s * ax, r, z, 0, 0, Math.PI / 2), C.trim]);
+    }
+  });
+}
+
+const frame = (d) => {
+  const truck = !!d.boxH, yb = d.y0 + (truck ? 0.75 : d.body), len = truck ? d.cabLen - 0.1 : d.cabLen, cz = truck ? d.L / 2 - d.cabLen / 2 - 0.05 : d.cabZ;
+  const zf = cz + len / 2, zb = cz - len / 2, gw = d.W / 2 - (truck ? 0.1 : 0.07);
+  return { truck, yb, yr: yb + (truck ? d.cabH : d.cab), zf, zb, zrf: zf - (truck ? 0.55 : d.front), zrb: zb + (truck ? 0.02 : d.back), gw, tw: gw * (truck ? 0.92 : 0.84), hw: d.W / 2 };
+};
+
+function greenhouse(parts, { yb, yr, zf, zb, zrf, zrb, gw, tw }, paint, pillars) {
+  parts.push([hull([[zf, yb - 0.01, gw], [zrf, yr, tw], [zrb, yr, tw], [zb, yb - 0.01, gw]]), I, C.glass]);
+  parts.push([hull([[zrf + 0.05, yr - 0.015, tw + 0.025], [zrf - 0.07, yr + 0.04, tw - 0.03], [zrb + 0.07, yr + 0.04, tw - 0.03], [zrb - 0.05, yr - 0.015, tw + 0.025]]), I, paint]);
+  for (const s of [-1, 1]) for (const k of pillars) parts.push([...bar([s * gw, yb - 0.01, zf + (zb - zf) * k], [s * tw, yr, zrf + (zrb - zrf) * k], k ? 0.09 : 0.07), paint]);
 }
 
 const PAL = Object.fromEntries(Object.entries({ white: '#e9ecee', silver: '#a9b0b6', black: '#24272b', navy: '#2c3f66', red: '#8e2a2a', slate: '#5d6b74', beige: '#c9c2b0', teal: '#2f7d7a', forest: '#3b4a3a', rosso: '#c0261f', yellow: '#e2ad1f', blue: '#1f5fbf', cream: '#f2f0e8' }).map(([k, v]) => [k, new THREE.Color(v)]));
 
-function car({ L, W, y0, body, cab, cabLen, cabZ, front, back, r, wz, wr = wz }) {
+function car(d) {
+  const { L, y0, r, wz, wr = wz, pillars = [0, 0.48, 1] } = d, f = frame(d), { yb, zf, zb, hw } = f, ya = y0 + 0.08, Z = L / 2, c = Math.min(0.22, (zb + Z) * 0.6), tilt = Math.atan2(0.05, yb - ya);
   return (paint) => {
-    const parts = [[box(W, body, L), at(0, y0 + body / 2, 0), paint], [cabin(W - 0.12, cab, cabLen, front, back), at(0, y0 + body + cab / 2, cabZ), C.glass]];
-    const roofLen = cabLen - front - back;
-    parts.push([box((W - 0.12) * 0.86 - 0.04, 0.05, roofLen - 0.06), at(0, y0 + body + cab + 0.02, cabZ + (back - front) / 2), paint]);
+    const parts = [
+      [hull([[zf, ya, hw], [Z - 0.22, ya, hw], [Z, ya + 0.16, hw - 0.03], [Z, yb - 0.2, hw - 0.05], [Z - 0.32, yb - 0.02, hw - 0.07], [zf, yb, hw - 0.05]]), I, paint],
+      [hull([[zb, ya, hw], [-Z + c, ya, hw], [-Z, ya + 0.16, hw - 0.03], [-Z, yb - 0.18, hw - 0.05], [-Z + c, yb - 0.02, hw - 0.07], [zb, yb, hw - 0.05]]), I, paint],
+      [box(d.W - 1.25, 0.14, 0.04), at(0, yb - 0.27, Z - 0.005), C.trim],
+      [box(d.W - 0.08, 0.16, 0.12), at(0, ya + 0.12, Z - 0.055), C.trim],
+      [box(d.W - 0.08, 0.16, 0.12), at(0, ya + 0.12, -Z + 0.055), C.trim],
+      [box(0.46, 0.11, 0.02), at(0, ya + 0.13, Z + 0.01), C.plate],
+      [box(0.46, 0.11, 0.02), at(0, yb - 0.32, -Z - 0.005), C.plate],
+    ];
+    greenhouse(parts, f, paint, pillars);
     for (const s of [-1, 1]) {
-      parts.push([box(0.36, 0.12, 0.04), at(s * (W / 2 - 0.3), y0 + body - 0.16, L / 2 + 0.01), C.lamp]);
-      parts.push([box(0.34, 0.12, 0.04), at(s * (W / 2 - 0.28), y0 + body - 0.14, -L / 2 - 0.01), C.tail]);
+      parts.push([box(0.08, yb - ya, zf - zb), at(s * (hw - 0.065), (ya + yb) / 2, (zf + zb) / 2, 0, 0, s * tilt), paint]);
+      parts.push([box(0.42, 0.12, 0.06), at(s * (hw - 0.3), yb - 0.26, Z - 0.02, 0, -0.3), C.lamp]);
+      parts.push([box(0.36, 0.13, 0.04), at(s * (hw - 0.26), yb - 0.25, -Z), C.tail]);
+      parts.push([box(0.07, 0.1, 0.17), at(s * (hw + 0.035), yb + 0.08, zf - 0.22), paint]);
     }
-    parts.push([box(W + 0.02, 0.14, L + 0.04), at(0, y0 + 0.07, 0), C.trim]);
-    wheels(parts, W / 2 - 0.12, r, [wz, -wr]);
+    wheels(parts, hw - 0.115, r, [wz, -wr], hw - 0.003);
     return parts;
   };
 }
@@ -60,49 +107,140 @@ const pickup = (d) => (paint) => {
   return parts;
 };
 
-const boxTruck = ({ L, W, y0, cabLen, cabH, boxLen, boxH, r, wz, wr }) => (paint) => {
-  const cz = L / 2 - cabLen / 2, bz = -L / 2 + boxLen / 2, body = 0.75;
-  const parts = [[box(W - 0.12, body, cabLen), at(0, y0 + body / 2, cz), paint], [cabin(W - 0.16, cabH, cabLen - 0.1, 0.55, 0.02, 0.92), at(0, y0 + body + cabH / 2, cz - 0.05), C.glass]];
-  parts.push([box((W - 0.16) * 0.92 - 0.04, 0.05, cabLen - 0.7), at(0, y0 + body + cabH + 0.02, cz - 0.3), paint]);
-  parts.push([box(W, boxH, boxLen), at(0, y0 + 0.2 + boxH / 2, bz), PAL.cream]);
-  parts.push([box(W + 0.02, 0.22, boxLen + 0.02), at(0, y0 + 0.2 + boxH - 0.35, bz), paint]);
-  parts.push([box(W - 0.2, 0.3, L - 0.2), at(0, y0 + 0.05, 0), C.trim]);
-  for (const s of [-1, 1]) {
-    parts.push([box(0.3, 0.12, 0.04), at(s * (W / 2 - 0.3), y0 + body - 0.2, L / 2 + 0.01), C.lamp]);
-    parts.push([box(0.24, 0.3, 0.04), at(s * (W / 2 - 0.2), y0 + 0.7, -L / 2 - 0.01), C.tail]);
-  }
-  wheels(parts, W / 2 - 0.12, r, [wz, -wr]);
-  return parts;
+const boxTruck = (d) => {
+  const { L, W, y0, cabLen, boxLen, boxH, r, wz, wr } = d, f = frame(d), { yb, zf, hw } = f, ya = y0 + 0.05, Z = L / 2, zr = Z - cabLen, cw = hw - 0.06, bz = -Z + boxLen / 2, b0 = y0 + 0.2, top = b0 + boxH;
+  return (paint) => {
+    const parts = [
+      [hull([[zr, ya, cw], [Z - 0.15, ya, cw], [Z, ya + 0.2, cw], [Z, yb - 0.1, cw - 0.02], [Z - 0.1, yb, cw - 0.04], [zr, yb, cw - 0.04]]), I, paint],
+      [hull([[-hw, b0, boxLen / 2], [hw, b0, boxLen / 2], [hw, top - 0.08, boxLen / 2], [hw - 0.08, top, boxLen / 2], [-hw + 0.08, top, boxLen / 2], [-hw, top - 0.08, boxLen / 2]]), at(0, 0, bz, Math.PI / 2), PAL.cream],
+      [box(W + 0.02, 0.22, boxLen + 0.02), at(0, top - 0.35, bz), paint],
+      [box(W - 0.2, 0.3, L - 0.2), at(0, y0 + 0.05, 0), C.trim],
+      [box(0.03, boxH - 0.25, 0.02), at(0, b0 + boxH / 2, -Z - 0.005), C.trim],
+      [box(W - 0.1, 0.14, 0.1), at(0, y0 + 0.18, -Z + 0.04), C.trim],
+      [box(W - 1.1, 0.34, 0.04), at(0, yb - 0.3, Z), C.trim],
+      [box(W - 0.1, 0.2, 0.14), at(0, ya + 0.12, Z - 0.06), C.trim],
+      [box(0.46, 0.11, 0.02), at(0, ya + 0.14, Z + 0.015), C.plate],
+    ];
+    greenhouse(parts, f, paint, [0, 1]);
+    for (const s of [-1, 1]) {
+      parts.push([box(0.32, 0.16, 0.06), at(s * (cw - 0.25), yb - 0.3, Z - 0.01), C.lamp]);
+      parts.push([box(0.24, 0.3, 0.04), at(s * (hw - 0.2), y0 + 0.7, -Z - 0.01), C.tail]);
+      parts.push([...bar([s * (cw - 0.02), yb + 0.2, zf - 0.15], [s * (hw + 0.1), yb + 0.26, zf - 0.15], 0.03), C.trim]);
+      parts.push([box(0.05, 0.34, 0.16), at(s * (hw + 0.12), yb + 0.32, zf - 0.15), C.trim]);
+    }
+    wheels(parts, hw - 0.1, r, [wz, -wr], [cw + 0.004, hw + 0.006]);
+    return parts;
+  };
 };
 
-function busSection(parts, len, z, frontCap, rearCap, w = 2.55, h = 2.7, y = 0.32, stripe = C.navy) {
-  parts.push([box(w, h, len), at(0, y + h / 2, z), C.white]);
-  parts.push([box(w + 0.02, 0.5, len + 0.02), at(0, y + 0.28, z), stripe]);
-  parts.push([box(w + 0.03, h * 0.37, len - 0.9), at(0, y + h * 0.64, z - 0.1), C.glass]);
+function busSection(parts, len, z, front, rear, w, h, y, stripe, doors) {
+  const hw = w / 2, Z = z + len / 2, B = z - len / 2, wy = y + h * 0.64, wh = h * 0.37, band = len - 0.5, dh = h * 0.83 - 0.1;
+  parts.push([hull([[-hw, y, len / 2], [hw, y, len / 2], [hw, y + h - 0.2, len / 2], [hw - 0.18, y + h, len / 2], [-hw + 0.18, y + h, len / 2], [-hw, y + h - 0.2, len / 2]]), at(0, 0, z, Math.PI / 2), C.white]);
   parts.push([box(w * 0.59, 0.28, len * 0.4), at(0, y + h + 0.14, z), C.roof]);
-  if (frontCap) {
-    parts.push([box(w - 0.25, h * 0.56, 0.04), at(0, y + h * 0.6, z + len / 2 + 0.01), C.glass]);
-    parts.push([box(w * 0.67, 0.28, 0.05), at(0, y + h * 0.94, z + len / 2 + 0.01), C.sign]);
-    for (const s of [-1, 1]) parts.push([box(0.3, 0.14, 0.04), at(s * (w / 2 - 0.33), y + 0.46, z + len / 2 + 0.02), C.lamp]);
+  for (const s of [-1, 1]) {
+    parts.push([pane(len, 0.5), at(s * (hw + 0.004), y + 0.28, z, s * Math.PI / 2), stripe]);
+    parts.push([pane(band, wh), at(s * (hw + 0.004), wy, z - 0.1, s * Math.PI / 2), C.glass]);
+    const n = Math.max(2, Math.round(band / 1.3));
+    for (let i = 0; i <= n; i++) {
+      const pz = z - 0.1 - band / 2 + (i * band) / n;
+      if (s < 0 && doors.some((d) => Math.abs(d - pz) < 0.6)) continue;
+      parts.push([box(0.03, wh, i % n ? 0.09 : 0.05), at(s * (hw + 0.012), wy, pz), C.white]);
+    }
   }
-  if (rearCap) for (const s of [-1, 1]) parts.push([box(0.24, 0.3, 0.04), at(s * (w / 2 - 0.23), y + 0.68, z - len / 2 - 0.01), C.tail]);
+  for (const dz of doors) {
+    parts.push([box(0.03, dh, 1.1), at(-hw - 0.012, y + 0.1 + dh / 2, dz), C.glass]);
+    parts.push([box(0.035, dh, 0.05), at(-hw - 0.014, y + 0.1 + dh / 2, dz), C.trim]);
+    parts.push([box(0.035, 0.05, 1.14), at(-hw - 0.014, y + 0.1 + dh, dz), C.trim]);
+  }
+  if (front) {
+    parts.push([pane(w - 0.2, h * 0.56), at(0, y + h * 0.6, Z + 0.004), C.glass]);
+    parts.push([box(0.05, h * 0.56, 0.03), at(0, y + h * 0.6, Z + 0.01), C.trim]);
+    parts.push([pane(w * 0.67, h * 0.1), at(0, y + h * 0.94, Z + 0.004), C.sign]);
+    parts.push([pane(w, 0.5), at(0, y + 0.28, Z + 0.004), stripe]);
+    parts.push([pane(w * 0.4, 0.2), at(0, y + 0.62, Z + 0.006), C.trim]);
+    parts.push([box(w - 0.04, 0.22, 0.12), at(0, y + 0.1, Z - 0.05), C.trim]);
+    for (const s of [-1, 1]) {
+      parts.push([pane(0.32, 0.15), at(s * (hw - 0.34), y + 0.52, Z + 0.008), C.lamp]);
+      parts.push([...bar([s * (hw - 0.05), y + h * 0.88, Z - 0.1], [s * (hw + 0.12), y + h * 0.8, Z - 0.1], 0.035), C.trim]);
+      parts.push([box(0.05, 0.36, 0.14), at(s * (hw + 0.12), y + h * 0.68, Z - 0.1), C.trim]);
+    }
+  }
+  if (rear) {
+    parts.push([pane(w - 0.5, h * 0.3), at(0, y + h * 0.7, B - 0.004, Math.PI), C.glass]);
+    parts.push([pane(w, 0.5), at(0, y + 0.28, B - 0.004, Math.PI), stripe]);
+    parts.push([pane(w * 0.6, 0.4), at(0, y + 0.8, B - 0.004, Math.PI), C.trim]);
+    parts.push([box(w - 0.04, 0.22, 0.12), at(0, y + 0.1, B + 0.05), C.trim]);
+    for (const s of [-1, 1]) parts.push([pane(0.24, 0.32), at(s * (hw - 0.23), y + 0.72, B - 0.008, Math.PI), C.tail]);
+  }
 }
 
-const bus = ({ L, W, H, y, r, axles }) => () => {
+const bus = ({ L, W, H, y, r, axles, tyres, secs }) => () => {
   const parts = [];
-  busSection(parts, L, 0, true, true, W, H - y - 0.28, y, L < 8 ? C.sign : C.navy);
-  wheels(parts, W / 2 - 0.16, r, axles);
+  for (const [len, z, f, b, doors] of secs) busSection(parts, len, z, f, b, W, H - y - 0.28, y, L < 8 ? C.sign : C.navy, doors);
+  if (secs.length > 1) parts.push([box(2.35, 2.55, 0.66), at(0, 1.62, -2.48), C.bellows]);
+  wheels(parts, W / 2 - 0.1, r, tyres ?? axles, W / 2 + 0.008);
   return parts;
 };
 
-const articulated = () => () => {
-  const parts = [];
-  busSection(parts, 11.4, 3.45, true, false);
-  busSection(parts, 6.3, -6.0, false, true);
-  parts.push([box(2.35, 2.55, 0.66), at(0, 1.62, -2.48), C.bellows]);
-  wheels(parts, 1.12, 0.5, [7.1, 0.9, -7.3]);
-  return parts;
-};
+const steering = (R) => [[new THREE.TorusGeometry(R, 0.028, 4, 14), I, C.tyre], [box(R * 2, 0.045, 0.025), I, C.trim], [box(0.045, R, 0.025), at(0, -R / 2, 0), C.trim], [box(0.11, 0.11, 0.05), I, C.tyre]];
+
+function carCockpit(d, [ex, ey, ez]) {
+  const { yb, yr, zf, zb, zrf, zrb, gw, tw, hw, truck } = frame(d), floor = truck ? yb : d.y0 + 0.14, top = truck ? ey - 0.34 : Math.max(yb + 0.04, ey - 0.3), dz = ez + 0.5;
+  const parts = [
+    [box(2 * hw - 0.2, 0.03, zf - zb), at(0, floor + 0.015, (zf + zb) / 2), C.floor],
+    [box(2 * gw - 0.04, top - floor, zf - dz), at(0, (top + floor) / 2, (zf + dz) / 2), C.dash],
+    [box(0.4, 0.06, 0.18), at(ex, top + 0.025, dz + 0.1), C.dash],
+    [box(2 * tw - 0.04, 0.03, zrf - zrb), at(0, yr - 0.03, (zrf + zrb) / 2), C.liner],
+    [box(0.22, 0.06, 0.03), at(0, yr - 0.11, zrf - 0.05), C.trim],
+    [box(0.2, 0.045, 0.01), at(0, yr - 0.11, zrf - 0.067), C.roof],
+    [...bar([0, yr - 0.1, zrf - 0.05], [0, yr - 0.02, zrf - 0.02], 0.02), C.dash],
+    [...bar([ex, top - 0.12, dz - 0.05], [ex, top - 0.24, dz + 0.2], 0.06), C.dash],
+  ];
+  for (const s of [1, -1]) {
+    parts.push([box(0.5, 0.12, 0.5), at(s * ex, ey - 0.72, ez + 0.08), C.seat]);
+    parts.push([box(0.5, 0.66, 0.12), at(s * ex, ey - 0.36, ez - 0.25, 0, -0.12), C.seat]);
+    parts.push([box(0.26, 0.16, 0.1), at(s * ex, ey + 0.06, ez - 0.31), C.seat]);
+    if (!truck) parts.push([box(0.06, yb + 0.03 - floor, zf - zb - 0.1), at(s * (hw - 0.13), (yb + 0.03 + floor) / 2, (zf + zb) / 2), C.dash]);
+  }
+  if (!truck) parts.push([box(0.24, 0.26, 0.7), at(0, floor + 0.13, ez + 0.1), C.dash]);
+  if (!truck && ez - zb > 1) parts.push([box(2 * gw - 0.2, 0.55, 0.12), at(0, ey - 0.4, Math.max(zb + 0.3, ez - 1)), C.seat]);
+  return { parts, wheel: [ex, top - 0.08, dz - 0.1, truck ? 0.9 : 0.35, truck ? 0.23 : 0.18] };
+}
+
+function busCockpit(d, [ex, ey, ez]) {
+  const [len, z, , , doors] = d.secs[0], w = d.W, hw = w / 2, h = d.H - d.y - 0.28, y = d.y, F = y + 0.3, ceil = y + h - 0.08, Z = z + len / 2, B = z - len / 2;
+  const wb = y + h * 0.455, wt = y + h * 0.825, ws = y + h * 0.88, top = ey - 0.42;
+  const parts = [
+    [box(w - 0.06, 0.04, len - 0.06), at(0, F - 0.02, z), C.floor],
+    [box(w - 0.06, 0.04, len - 0.06), at(0, ceil + 0.02, z), C.liner],
+    [box(w - 0.1, top - F, 0.7), at(0, (top + F) / 2, Z - 0.38), C.dash],
+    [box(w - 0.06, ceil - ws, 0.05), at(0, (ceil + ws) / 2, Z - 0.04), C.liner],
+    [box(w - 0.06, ceil - F, 0.05), at(0, (ceil + F) / 2, B + 0.04), d.secs.length > 1 ? C.bellows : C.liner],
+    [box(0.5, 0.12, 0.48), at(ex, F + 0.42, ez + 0.05), C.seat],
+    [box(0.5, 0.7, 0.1), at(ex, F + 0.8, ez - 0.25, 0, -0.12), C.seat],
+    [...bar([ex, top - 0.05, ez + 0.52], [ex, F, ez + 0.75], 0.08), C.dash],
+  ];
+  for (const s of [-1, 1]) {
+    parts.push([box(0.04, ceil - wt, len - 0.1), at(s * (hw - 0.04), (ceil + wt) / 2, z), C.liner]);
+    parts.push([box(0.12, ws - top, 0.06), at(s * (hw - 0.06), (ws + top) / 2, Z - 0.05), C.liner]);
+    parts.push([box(0.04, wt - wb, 0.15), at(s * (hw - 0.04), (wt + wb) / 2, B + 0.08), C.liner]);
+    parts.push([box(0.03, 0.03, len - 2.4), at(s * (hw - 0.9), ceil - 0.25, z - 1), C.pole]);
+    let a = B + 0.05;
+    for (const c of [...(s < 0 ? doors.filter((dz) => dz > B && dz < Z).sort((p, q) => p - q) : []), Infinity]) {
+      const e = Math.min(c - 0.6, Z - 0.05);
+      if (e > a) parts.push([box(0.04, wb - F, e - a), at(s * (hw - 0.04), (wb + F) / 2, (a + e) / 2), C.liner]);
+      a = c + 0.6;
+    }
+    let row = 0;
+    for (let zz = Z - 2.4; zz > B + 0.5; zz -= 0.85) {
+      if (s < 0 && doors.some((dz) => Math.abs(dz - zz) < 0.95)) continue;
+      parts.push([box(0.86, 0.12, 0.44), at(s * (hw - 0.52), F + 0.42, zz), C.bseat]);
+      parts.push([box(0.86, 0.5, 0.08), at(s * (hw - 0.52), F + 0.72, zz - 0.22, 0, -0.1), C.bseat]);
+      if (row++ % 2) parts.push([box(0.04, ceil - F, 0.04), at(s * (hw - 1.0), (ceil + F) / 2, zz + 0.3), C.pole]);
+    }
+  }
+  return { parts, wheel: [ex, top + 0.02, ez + 0.5, 1.15, 0.24] };
+}
 
 // One row per vehicle type: model, roll weight (per pool), paints, and handling. Mass in kg (curb weight), speeds in m/s, accelerations in m/s², steer in radians.
 const TYPES = [
@@ -114,17 +252,17 @@ const TYPES = [
     drive: { mass: 2050, top: 21, acc: 5.3, brake: 11, steer: 0.56, v0: 7.5, grip: 8.5, bounce: 0.15 } },
   { kind: 'pickup', cls: 'car', weight: 10, paints: ['white', 'red', 'black', 'beige', 'navy'], build: pickup, m: { L: 5.35, W: 2.0, y0: 0.38, body: 0.72, cab: 0.64, cabLen: 2.3, cabZ: 0.62, front: 0.55, back: 0.08, r: 0.4, wz: 1.75, wr: 1.65 },
     drive: { mass: 2300, top: 20, acc: 5, brake: 10.5, steer: 0.5, v0: 7, grip: 8, bounce: 0.12, engine: [36, 6.5] } },
-  { kind: 'minivan', cls: 'car', weight: 11, paints: ['silver', 'white', 'navy', 'beige', 'slate'], build: car, m: { L: 5.1, W: 1.98, y0: 0.28, body: 0.72, cab: 0.82, cabLen: 3.95, cabZ: -0.42, front: 0.95, back: 0.1, r: 0.34, wz: 1.55 },
+  { kind: 'minivan', cls: 'car', weight: 11, paints: ['silver', 'white', 'navy', 'beige', 'slate'], build: car, m: { L: 5.1, W: 1.98, y0: 0.28, body: 0.72, cab: 0.82, cabLen: 3.95, cabZ: -0.42, front: 0.95, back: 0.1, r: 0.34, wz: 1.55, pillars: [0, 0.38, 0.7, 1] },
     drive: { mass: 2000, top: 18, acc: 4.2, brake: 10, steer: 0.55, v0: 7, grip: 8.5, bounce: 0.14 } },
-  { kind: 'coupe', cls: 'car', weight: 4, paints: ['rosso', 'yellow', 'blue', 'black', 'white'], build: coupe, m: { L: 4.4, W: 1.88, y0: 0.18, body: 0.52, cab: 0.4, cabLen: 2.0, cabZ: -0.35, front: 0.75, back: 0.6, r: 0.33, wz: 1.36 },
+  { kind: 'coupe', cls: 'car', weight: 4, paints: ['rosso', 'yellow', 'blue', 'black', 'white'], build: coupe, m: { L: 4.4, W: 1.88, y0: 0.18, body: 0.52, cab: 0.4, cabLen: 2.0, cabZ: -0.35, front: 0.75, back: 0.6, r: 0.33, wz: 1.36, pillars: [0, 1] },
     drive: { mass: 1450, top: 30, acc: 9.5, brake: 15, steer: 0.62, v0: 10.5, grip: 11, bounce: 0.3, engine: [55, 9], horn: [440, 554] } },
   { kind: 'boxtruck', cls: 'car', weight: 5, paints: ['white', 'yellow', 'navy'], build: boxTruck, m: { L: 6.4, W: 2.2, y0: 0.35, cabLen: 1.9, cabH: 1.05, boxLen: 4.3, boxH: 2.45, r: 0.42, wz: 2.15, wr: 1.75 },
     drive: { mass: 7500, top: 15, acc: 3.1, brake: 8, steer: 0.5, v0: 6, grip: 7.5, bounce: 0.06, engine: [32, 5.5], horn: [311, 392], label: 'Drive truck' } },
-  { kind: 'minibus', cls: 'bus', weight: 17.5, paints: ['white'], build: bus, m: { L: 6.8, W: 2.2, H: 2.75, y: 0.4, r: 0.38, axles: [2.25, -1.75] },
+  { kind: 'minibus', cls: 'bus', weight: 17.5, paints: ['white'], build: bus, m: { L: 6.8, W: 2.2, H: 2.75, y: 0.4, r: 0.38, axles: [2.25, -1.75], secs: [[6.8, 0, 1, 1, [1.05]]] },
     drive: { mass: 4500, top: 17, acc: 4.2, brake: 9, steer: 0.62, v0: 7, grip: 8, bounce: 0.08, engine: [34, 6], label: 'Drive shuttle' } },
-  { kind: 'bus', cls: 'bus', weight: 65, paints: ['white'], build: bus, m: { L: 12.2, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [3.75, -2.75] },
+  { kind: 'bus', cls: 'bus', weight: 65, paints: ['white'], build: bus, m: { L: 12.2, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [3.75, -2.75], secs: [[12.2, 0, 1, 1, [5.25, 0.1]]] },
     drive: { mass: 13000, top: 15, acc: 3, brake: 7, steer: 0.55, v0: 6, grip: 7, bounce: 0.05 } },
-  { kind: 'articulated', cls: 'bus', weight: 17.5, paints: ['white'], build: articulated, m: { L: 18.3, W: 2.56, H: 3.3, axles: [7.1, 0.9], wheels: [7.1, -7.3] },
+  { kind: 'articulated', cls: 'bus', weight: 17.5, paints: ['white'], build: bus, m: { L: 18.3, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [7.1, 0.9], wheels: [7.1, -7.3], tyres: [7.1, 0.9, -7.3], secs: [[11.4, 3.45, 1, 0, [8.3, -0.9]], [6.3, -6.0, 0, 1, [-4.1]]] },
     drive: { mass: 19000, top: 13, acc: 2.3, brake: 6, steer: 0.45, v0: 5.5, grip: 6.5, bounce: 0.03 } },
 ].map((t) => {
   const d = t.m, bus = t.cls === 'bus', L = d.L, W = d.W;
@@ -135,8 +273,9 @@ const TYPES = [
     : t.build === boxTruck ? [[0, L / 2 - d.cabLen / 2, W / 2 - 0.06, d.cabLen / 2, d.y0 + 0.75 + d.cabH], [0, -L / 2 + d.boxLen / 2, W / 2, d.boxLen / 2, H]]
     : [[0, 0, W / 2, L / 2, d.y0 + d.body + (t.build === pickup ? 0.3 : 0)], [0, d.cabZ, W / 2 - 0.1, d.cabLen / 2 - 0.2, H]];
   const seat = bus ? [W / 2 - 0.58, L / 2 - 1.25, L < 8 ? 0.45 : 0.55] : t.build === boxTruck ? [0.45, L / 2 - 1.05, 0.15] : [0.4, d.cabZ + 0.05, d.y0 - 0.34];
+  const eye = bus ? [W / 2 - 0.6, d.y + 0.3 + (H - d.y - 0.28) * 0.45, d.secs[0][1] + d.secs[0][0] / 2 - 1.3] : [seat[0], t.build === boxTruck ? frame(d).yr - 0.3 : Math.min(frame(d).yr - 0.22, frame(d).yb + 0.45), seat[1] - 0.15];
   return {
-    kind: t.kind, cls: t.cls, weight: t.weight, mass: t.drive.mass, paints: t.paints.map((p) => PAL[p]), make: t.build(d), L, W, H, z0: -L / 2, z1: L / 2, axles, wheels: d.wheels, track: W - 0.32, seat, solids,
+    kind: t.kind, cls: t.cls, weight: t.weight, mass: t.drive.mass, paints: t.paints.map((p) => PAL[p]), make: t.build(d), L, W, H, z0: -L / 2, z1: L / 2, axles, wheels: d.wheels, track: W - 0.32, seat, eye, solids, cockpit: () => (bus ? busCockpit : carCockpit)(d, eye),
     spec: {
       rev: bus ? 4 : 6, revAcc: t.drive.acc * 0.7, camDist: 4 + L * 0.6, camH: 0.9 + H * 0.6 + L * 0.1,
       engine: bus ? [30, 5] : [42, 7.5], horn: bus ? [262, 330] : [392, 494], label: bus ? 'Drive bus' : 'Drive', geared: !bus, ...t.drive,
@@ -200,6 +339,24 @@ function overlap(a, b) {
 export function addVehicles(data, group, paint) {
   const V = data.vehicles || { car: [], bus: [] };
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
+  const cabMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 }));
+  const cabins = new Map();
+  let cab = null;
+  const cabin = (T) => {
+    if (cabins.has(T)) return cabins.get(T);
+    const { parts, wheel: [x, y, z, tilt, R] } = T.cockpit(), root = new THREE.Group(), pivot = new THREE.Group(), body = new THREE.Mesh(bake(parts), cabMat), wheel = new THREE.Mesh(bake(steering(R)), cabMat);
+    pivot.position.set(x, y, z);
+    pivot.rotation.x = tilt;
+    pivot.add(wheel);
+    root.add(body, pivot);
+    root.matrixAutoUpdate = false;
+    root.visible = false;
+    body.receiveShadow = wheel.receiveShadow = true;
+    group.add(root);
+    const c = { root, wheel };
+    cabins.set(T, c);
+    return c;
+  };
   const geos = [], count = (V.car.length + V.bus.length) / 3;
   let verts = 0;
   const geo = (key, make) => {
@@ -290,9 +447,22 @@ export function addVehicles(data, group, paint) {
   let fx = Infinity, fz = Infinity;
   return {
     count: { car: V.car.length / 3, bus: V.bus.length / 3 },
-    materials: [mat],
+    materials: [mat, cabMat],
     items: list,
     kinds: TYPES,
+    view(it, eye, tilt) {
+      eye.fromArray(it.T.eye).applyMatrix4(matrix(it));
+      return tilt.setFromEuler(_e.set(it.pitch, it.a, it.roll, 'YXZ')).multiply(_q.setFromAxisAngle(UP, -it.a));
+    },
+    cockpit(it, steer = 0) {
+      const c = it ? cabin(it.T) : null;
+      if (cab && cab !== c) cab.root.visible = false;
+      if (!(cab = c)) return;
+      c.root.visible = true;
+      c.root.matrix.copy(matrix(it));
+      c.root.matrixWorldNeedsUpdate = true;
+      c.wheel.rotation.z = steer * 3.2;
+    },
     pose(it) {
       mesh.setMatrixAt(it.id, matrix(it));
       if (!it.on) mesh.setVisibleAt(it.id, (it.on = true));

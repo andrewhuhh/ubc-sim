@@ -34,6 +34,8 @@ export class CameraRig {
     this.dir = new THREE.Vector3();
     this.q = new THREE.Quaternion();
     this.qt = new THREE.Quaternion();
+    this.tilt = new THREE.Quaternion();
+    this.heading = null;
   }
 
   get indoors() {
@@ -61,18 +63,22 @@ export class CameraRig {
       killcam.aim(camera);
       this.mode = null;
       cam.fpView = false;
+      this.ctx.vehicles.cockpit(null);
       return;
     }
     const state = this.ctx.state();
     if (interiors.inside) this.insideAt = performance.now();
     const v = views[cam.view];
     const D = P.driving;
+    if (D && v.fp && this.heading !== null) cam.yaw = turn(cam.yaw, cam.yaw + D.it.a - this.heading, 1);
+    this.heading = D ? D.it.a : null;
     if ((P.riding && Math.abs(bike.speed) > 1) || (D && Math.abs(D.speed) > 1)) {
       if (performance.now() - cam.lastMouse > 900) cam.yaw = turn(cam.yaw, P.heading + Math.PI, 1 - Math.exp(-2.2 * dt));
     }
     const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (D ? 1 : P.riding ? 1.75 : P.swimming ? 1.5 : 1.55 - 0.62 * (P.crouch || 0) - 0.18 * (P.slide || 0));
     const q = -cam.pitch;
-    this.eye.set(P.pos.x, headY + 0.12, P.pos.z);
+    if (D) this.ctx.vehicles.view(D.it, this.eye, this.tilt);
+    else this.eye.set(P.pos.x, headY + 0.12, P.pos.z);
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
     const aiming = paintball.aiming;
@@ -145,6 +151,7 @@ export class CameraRig {
     }
     cam.fpView = (mode === 'fp' || this.t < 1) && camera.position.distanceToSquared(this.eye) < HIDE_R * HIDE_R;
     avatar.setVisible(!cam.fpView);
+    this.ctx.vehicles.cockpit(D && cam.fpView ? D.it : null, D?.steer);
     const flip = mode === 'fp' && !D ? this.ctx.flip() : 0;
     if (flip && this.ctx.rolling()) {
       const r = ROLL_R * Math.sin(flip);
@@ -153,6 +160,7 @@ export class CameraRig {
       camera.position.y -= ROLL_DIP * (1 - Math.cos(flip));
     }
     camera.lookAt(this.dir.add(camera.position));
+    if (D && mode === 'fp') camera.quaternion.premultiply(this.tilt);
     if (flip) camera.rotateX(-flip);
   }
 }
