@@ -8,7 +8,6 @@ import { SOLID } from './colliders.js';
 import { bindings as K } from './bindings.js';
 
 const GRAVITY = 30;
-const JUMP = 15;
 const BIKE_JUMP = 11.5;
 const DOUBLE = 13.5;
 const FLIP_SPEED = 2.5;
@@ -35,14 +34,16 @@ const LEDGE_REACH = 2;
 export const STAND_H = 1.7;
 export const CROUCH_H = 1.05;
 export const CROUCH_SPEED = 2.5;
-const SLIDE_MIN = 40 / 3.6;
+export const GAIT = {
+  fun: { walk: 5.5, sprint: 14, jump: 15, roll: 11, rollEnd: 7, slide: 40 / 3.6 },
+  normal: { walk: 3, sprint: 6.5, jump: 9, roll: 5, rollEnd: 3.5, slide: 5 },
+};
 const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5, impact: 0.1 };
 const BUFFER = { before: 0.2, after: 0.1 };
 const DOOR_REACH = 2.6;
 const MANTLE = { base: 0.34, perMetre: 0.06 };
 const TURN = Math.PI * 2;
 const SPIN = { flip: 12.5, roll: 10.5, bike: 11 };
-const ROLL = { speed: 11, end: 7 };
 const CLEAN = 0.75;
 const REACH = 48;
 const CELL = 32;
@@ -96,6 +97,10 @@ export class Traverse {
 
   get on() {
     return this.ctx.settings.fun;
+  }
+
+  get gait() {
+    return GAIT[this.on ? 'fun' : 'normal'];
   }
 
   get bikeFlip() {
@@ -248,13 +253,13 @@ export class Traverse {
       if ((P.climbing || (this.wallAt < 0.15 && !P.grounded)) && !P.riding) {
         this.wallJump();
       } else if (P.grounded || P.air < 0.12) {
-        P.vel.y = Math.max(0, P.vel.y) + (P.riding ? BIKE_JUMP : JUMP);
+        P.vel.y = Math.max(0, P.vel.y) + (P.riding ? BIKE_JUMP : this.gait.jump);
         P.grounded = false;
         P.air = 1;
         this.cut = !P.riding;
       } else if (this.free) {
         this.free = false;
-        P.vel.y = Math.max(P.vel.y, P.riding ? BIKE_JUMP : JUMP);
+        P.vel.y = Math.max(P.vel.y, P.riding ? BIKE_JUMP : this.gait.jump);
         this.cut = !P.riding;
       } else if (this.jumps > 0 && this.on) {
         this.jumps--;
@@ -319,7 +324,7 @@ export class Traverse {
       if (this.crouched && (P.riding || P.driving || P.seat || P.climbing || this.canStand())) this.crouched = false;
     } else {
       const hs = Math.hypot(P.vel.x, P.vel.z);
-      if (pressed && !this.slide && (P.grounded || P.air < 0.12) && hs > SLIDE_MIN && this.sinceSlide > SLIDE.rest) this.startSlide(hs);
+      if (pressed && !this.slide && (P.grounded || P.air < 0.12) && hs > this.gait.slide && this.sinceSlide > SLIDE.rest) this.startSlide(hs);
       if (this.slide && !P.grounded && P.air > 0.15) this.endSlide();
       if (!this.slide) {
         if (held) this.crouched = true;
@@ -353,7 +358,7 @@ export class Traverse {
     P.vel.z = vz;
     this.crouched = true;
     this.soft = 0.15;
-    if (hs > SLIDE_MIN) this.startSlide(hs, true);
+    if (hs > this.gait.slide) this.startSlide(hs, true);
     return true;
   }
 
@@ -670,7 +675,7 @@ export class Traverse {
     } else if (P.grounded) {
       if (this.kind) return;
       this.queue('roll');
-      this.rollFrom = Math.min(Math.hypot(P.vel.x, P.vel.z), 14);
+      this.rollFrom = Math.min(Math.hypot(P.vel.x, P.vel.z), this.gait.sprint);
       this.rollStep(0);
     } else {
       this.queue('flip');
@@ -678,8 +683,8 @@ export class Traverse {
   }
 
   rollStep() {
-    const P = this.P, t = this.goal ? Math.min(1, this.flip / this.goal) : 0;
-    const s = Math.max(this.rollFrom || 0, ROLL.speed + (ROLL.end - ROLL.speed) * t);
+    const P = this.P, G = this.gait, t = this.goal ? Math.min(1, this.flip / this.goal) : 0;
+    const s = Math.max(this.rollFrom || 0, G.roll + (G.rollEnd - G.roll) * t);
     P.vel.x = Math.sin(P.heading) * s;
     P.vel.z = Math.cos(P.heading) * s;
   }
