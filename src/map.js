@@ -440,6 +440,15 @@ export class FullMap {
       }
     }
     const m = this.markers();
+    for (const p of m.unvisited || []) {
+      const [x, y] = this.toScreen(p.x, p.z);
+      if (x < -10 || y < -10 || x > W + 10 || y > H + 10) continue;
+      g.beginPath();
+      g.arc(x, y, 4, 0, Math.PI * 2);
+      g.lineWidth = 2;
+      g.strokeStyle = '#c8102e';
+      g.stroke();
+    }
     for (const cp of m.checkpoints) {
       const [x, y] = this.toScreen(cp.x, cp.z);
       dot(g, x, y, 6, cp.done ? '#7a8a99' : '#f2a900');

@@ -823,7 +823,7 @@ function step(dt) {
 }
 
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
-handbook = new Handbook({ places, player: P, bike, trav, close: () => setState('play'), toast });
+handbook = new Handbook({ places, player: P, bike, trav, close: () => setState('play'), toast, locate: (p) => { openMap(); fullMap.focus(p); } });
 trav.ctx.onAward = (name) => handbook.move(name);
 Object.assign(clubs.ctx, { bike, trav, keys, hour: hourSetting });
 const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, physics, interiors, paintball, settings, baseFov: BASE_FOV, state: () => state, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
@@ -1044,7 +1044,7 @@ const markers = () => ({
 const fullMap = new FullMap($('map'), mapImage, {
   physics,
   places,
-  markers: () => ({ ...markers(), checkpoints: trials.checkpoints() || HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.active && run.done.has(i) })) }),
+  markers: () => ({ ...markers(), unvisited: handbook.unvisited(), checkpoints: trials.checkpoints() || HOP.map((c, i) => ({ x: c.x, z: c.z, done: run.active && run.done.has(i) })) }),
   onTeleport: (x, z) => teleport(x, z, false),
 });
 $('map-search').addEventListener('change', (e) => {
