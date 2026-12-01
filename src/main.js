@@ -21,7 +21,7 @@ import { CameraRig } from './camera.js';
 import { Hud } from './hud.js';
 import { Fishing } from './fishing.js';
 import { Clubs } from './clubs.js';
-import { CLUB_PLACES } from './clubdata.js';
+import { CLUB_PLACES, inArcheryLanes } from './clubdata.js';
 import { Farm, prepareFarm } from './farm.js';
 import { TimeTrials } from './timetrials.js';
 import { TRIAL_PLACES } from './trialroutes.js';
@@ -90,6 +90,7 @@ setStatus('Building campus…');
 setProgress(0.75);
 await new Promise((r) => setTimeout(r, 30));
 
+data.trees = data.trees.filter((t) => !inArcheryLanes(t[0], t[1]));
 const farmPlan = prepareFarm(data);
 const world = buildWorld(data, renderer);
 scene.add(world.group);

@@ -11,6 +11,7 @@ const RING = ['#fbf7ee', '#fbf7ee', '#1b1d22', '#1b1d22', '#2a6fdb', '#2a6fdb', 
 const label = (a) => (a.x ? 'X' : a.n ? String(a.n) : 'M');
 const sortEnd = (end) => [...end].sort((a, b) => b.n - a.n || b.x - a.x);
 const endSum = (end) => end.reduce((s, a) => s + a.n, 0);
+const laneSide = (lane) => (lane.x > 0 ? 'left' : lane.x < 0 ? 'right' : 'middle');
 
 const faceTexture = () => canvasTex(512, 512, (g) => {
   for (let i = 0; i < 10; i++) {
@@ -214,7 +215,7 @@ export class Archery {
     if (fishing?.equipped) fishing.toggle(false);
     this.loaned = true;
     paintball.lend({ weapons: [CLUB_WEAPONS.bow], empty: 'Out of arrows for this end', fire: (s) => this.fire(s), leave: () => this.giveBack('Bow returned to the club') });
-    toast('Recurve bow: hold click to draw, let go to loose. A full draw flies flat to where you aim, a short draw drops. Z aims.', 5200);
+    toast('Recurve bow: hold click to draw, let go to loose. A full draw flies flat to where you aim, a short draw drops. ' + K.text('aim') + ' aims.', 5200);
   }
 
   giveBack(text) {
@@ -232,7 +233,7 @@ export class Archery {
     this.ctx.paintball.mag = A.arrows;
     this.ctx.paintball.reloading = 0;
     this.ui.hideCard();
-    this.ctx.toast('End 1: six arrows at the ' + A.lanes[0].d + ' m butt (left lane). Take your time.', 3600);
+    this.ctx.toast('End 1: six arrows at the ' + A.lanes[0].d + ' m butt (' + laneSide(A.lanes[0]) + ' lane). Take your time.', 3600);
   }
 
   collect() {
@@ -246,7 +247,7 @@ export class Archery {
     this.ctx.paintball.mag = A.arrows;
     this.wind.multiplyScalar(0.7 + Math.random() * 0.6).applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.8);
     const lane = A.lanes[r.end];
-    this.ctx.toast('End ' + (r.end + 1) + ': the ' + lane.d + ' m butt (' + ['left', 'middle', 'right'][r.end] + ' lane).', 3000);
+    this.ctx.toast('End ' + (r.end + 1) + ': the ' + lane.d + ' m butt (' + laneSide(lane) + ' lane).', 3000);
   }
 
   finish() {
@@ -389,13 +390,13 @@ export class Archery {
     const r = this.round;
     if (!r && !this.loaned) return '';
     const w = this.wind, speed = Math.hypot(w.x, w.z), side = w.x * this.f.R.x + w.z * this.f.R.z, along = w.x * this.f.F.x + w.z * this.f.F.z;
-    const windText = speed.toFixed(1) + ' m/s ' + (Math.abs(side) >= Math.abs(along) ? (side > 0 ? 'left to right' : 'right to left') : along > 0 ? 'at your back' : 'in your face');
-    if (!r) return '<div class="ch-head"><span>' + A.name + '</span><b>Practice</b></div><div class="ch-sub">Wind ' + windText + ' · E at the line starts a scored round</div>';
+    const windText = speed.toFixed(1) + ' m/s ' + (Math.abs(side) >= Math.abs(along) ? (side > 0 ? 'right to left' : 'left to right') : along > 0 ? 'at your back' : 'in your face');
+    if (!r) return '<div class="ch-head"><span>' + A.name + '</span><b>Practice</b></div><div class="ch-sub">Wind ' + windText + ' · ' + K.hint('interact') + ' at the line starts a scored round</div>';
     const lane = A.lanes[r.end];
     const rows = r.ends.map((e, i) => '<tr' + (i === r.end ? ' class="on"' : '') + '><th>' + A.lanes[i].d + ' m</th>' + Array.from({ length: A.arrows }, (_, k) => '<td>' + (e[k] ? label(e[k]) : '') + '</td>').join('') + '<td><b>' + endSum(e) + '</b></td></tr>').join('');
     const total = r.ends.reduce((s, e) => s + endSum(e), 0);
     return '<div class="ch-head"><span>' + A.name + '</span><b>End ' + (r.end + 1) + ' / ' + A.ends + '</b></div>'
-      + '<div class="ch-sub">' + lane.d + ' m · ' + ['left', 'middle', 'right'][r.end] + ' butt · arrow ' + Math.min(r.shot + 1, A.arrows) + ' of ' + A.arrows + ' · wind ' + windText + '</div>'
+      + '<div class="ch-sub">' + lane.d + ' m · ' + laneSide(lane) + ' butt · arrow ' + Math.min(r.shot + 1, A.arrows) + ' of ' + A.arrows + ' · wind ' + windText + '</div>'
       + '<table class="cc-score">' + rows + '<tr class="sum"><th>Total</th><td colspan="' + A.arrows + '"></td><td><b>' + total + '</b></td></tr></table>';
   }
 

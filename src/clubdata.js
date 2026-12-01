@@ -9,6 +9,12 @@ export const ARCHERY = {
   wind: [0.4, 3.2], drift: 0.2, gravity: 9.81,
 };
 
+export const inArcheryLanes = (x, z) => {
+  const h = (ARCHERY.heading * Math.PI) / 180, dx = x - ARCHERY.at[0], dz = z - ARCHERY.at[1];
+  const across = dx * Math.cos(h) - dz * Math.sin(h), along = dx * Math.sin(h) + dz * Math.cos(h);
+  return Math.abs(across) <= 12 && along >= -2 && along <= ARCHERY.lanes[ARCHERY.lanes.length - 1].d + 10;
+};
+
 export const GUNCLUB = {
   id: 'gun', name: 'UBC Sport Shooting Club', stage: 'Three Box Drill', at: [460, 860], heading: 240,
   boxes: [[-6, 0], [0, 8], [6, 15]],

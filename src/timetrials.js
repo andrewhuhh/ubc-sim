@@ -36,7 +36,16 @@ const checkerTexture = () => canvasTex(416, 32, (g, w, h) => {
   }
 });
 
-const signTexture = (t) => canvasTex(320, 240, (g, w, h) => {
+const fitFont = (g, texts, max, size, weight) => {
+  let s = size;
+  for (;;) {
+    g.font = weight + ' ' + s + 'px system-ui, sans-serif';
+    if (s <= 10 || texts.every((t) => g.measureText(t).width <= max)) return s;
+    s--;
+  }
+};
+
+const signTexture = (t, gates) => canvasTex(320, 240, (g, w, h) => {
   g.fillStyle = '#002145';
   g.fillRect(0, 0, w, h);
   for (let x = 0; x < w / 16; x++) for (let y = 0; y < 2; y++) {
@@ -47,22 +56,32 @@ const signTexture = (t) => canvasTex(320, 240, (g, w, h) => {
   g.lineWidth = 6;
   g.strokeRect(3, 3, w - 6, h - 6);
   g.textBaseline = 'middle';
+  const x = 22, max = w - x * 2;
   g.fillStyle = '#f2a900';
-  g.font = '800 22px system-ui, sans-serif';
-  g.fillText(VEHICLES[t.vehicle || 'bike'].kind.toUpperCase(), 22, 58);
+  fitFont(g, [VEHICLES[t.vehicle || 'bike'].kind.toUpperCase()], max, 22, 800);
+  g.fillText(VEHICLES[t.vehicle || 'bike'].kind.toUpperCase(), x, 56);
   g.fillStyle = '#fbf7ee';
-  g.font = '800 34px system-ui, sans-serif';
-  const words = t.name.toUpperCase().split(' ');
-  const lines = [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')];
-  lines.forEach((l, i) => g.fillText(l, 22, 98 + i * 38));
-  g.font = '700 18px system-ui, sans-serif';
+  const name = t.name.toUpperCase(), words = name.split(' ');
+  if (fitFont(g, [name], max, 34, 800) >= 30 || words.length < 2) g.fillText(name, x, 112);
+  else {
+    let lines = null;
+    for (let i = 1; i < words.length; i++) {
+      const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+      if (!lines || Math.max(...pair.map((l) => l.length)) < Math.max(...lines.map((l) => l.length))) lines = pair;
+    }
+    fitFont(g, lines, max, 34, 800);
+    lines.forEach((l, i) => g.fillText(l, x, 94 + i * 36));
+  }
+  const rule = VEHICLES[t.vehicle || 'bike'].rule, mode = MODES[t.mode || 'any'];
+  fitFont(g, [rule, mode], max, 18, 700);
   g.fillStyle = '#f2a900';
-  g.fillText(VEHICLES[t.vehicle || 'bike'].rule, 22, 178);
+  g.fillText(rule, x, 160);
   g.fillStyle = t.mode === 'fun' ? '#7ee0a1' : t.mode === 'normal' ? '#ffb3ba' : '#c9d3df';
-  g.fillText(MODES[t.mode || 'any'], 22, 200);
-  g.font = '600 17px system-ui, sans-serif';
+  g.fillText(mode, x, 184);
+  const info = t.km + ' km · start + ' + gates + ' gates' + (t.loop ? ', back to the start' : '');
   g.fillStyle = '#c9d3df';
-  g.fillText(t.km + ' km · ' + (t.loop ? t.gates.length : t.gates.length - 1) + ' checkpoints', 22, 222);
+  fitFont(g, [info], max, 17, 600);
+  g.fillText(info, x, 212);
 });
 
 export class TimeTrials {
@@ -106,7 +125,7 @@ export class TimeTrials {
         this.posts.setMatrixAt(pi, m);
         this.posts.setColorAt(pi++, new THREE.Color(COLORS.wood));
       }
-      r.mat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture(r.def), roughness: 0.8 }));
+      r.mat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture(r.def, r.seq.length - (r.def.loop ? 1 : 0)), roughness: 0.8 }));
       r.sign = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 0.08), r.mat);
       r.sign.position.set(sx, sy + 1.95, sz);
       r.sign.quaternion.copy(q);

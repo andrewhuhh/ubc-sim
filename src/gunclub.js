@@ -402,7 +402,7 @@ export class GunClub {
     const time = st ? (st.phase === 'live' ? st.t : st.phase === 'done' ? st.last : 0) : 0;
     const box = this.boxAt();
     return '<div class="ch-head"><span>' + G.stage + '</span><b class="ch-time">' + time.toFixed(2) + '</b></div>'
-      + '<div class="ch-sub">' + (st?.phase === 'live' ? (box ? ['Red', 'Gold', 'Blue'][box.i] + ' box' : 'Moving') + ' · targets ' + down + ' / ' + required.length : st?.phase === 'standby' ? 'Standby…' : 'Red box, then E to make ready') + '</div>'
+      + '<div class="ch-sub">' + (st?.phase === 'live' ? (box ? ['Red', 'Gold', 'Blue'][box.i] + ' box' : 'Moving') + ' · targets ' + down + ' / ' + required.length : st?.phase === 'standby' ? 'Standby…' : 'Red box, then ' + K.hint('interact') + ' to make ready') + '</div>'
       + '<div class="ch-stats"><span>Mag <b>' + s.mag + '</b> / ' + s.reserve + '</span><span>' + (pb.reloading > 0 ? 'Reloading…' : K.hint('reload') + ' reload') + '</span></div>';
   }
 
