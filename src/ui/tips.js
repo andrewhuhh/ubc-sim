@@ -13,6 +13,7 @@ const TIPS = {
   quickCursor: () => 'Hold ' + K.hint('quickCursor') + ' for a cursor, or tap it to keep one. Click the world to look around again.',
   cast: () => 'Hold to charge, let go to cast. Let go at full power for a perfect cast: rarer fish bite sooner.',
   reel: () => 'Hold to reel in. Let go when the fish runs, or the line snaps.',
+  busStops: () => 'Stops you walk past join this board. Pick one to ride there.',
   casino: () => 'Bet from the rail or by clicking the felt. ' + K.hint('interact') + ' or Esc leaves the table.',
   paintball: ({ aim, last }) => 'Click fires, ' + aim + ' aims, ' + K.hint('weapon1') + '–' + K.hint(last) + ' or the wheel switch weapons, ' + K.hint('reload') + ' reloads. ' + K.hint('paintball') + ' leaves.',
   paintballTouch: () => 'Hold fire and drag to aim. Tap the scope to zoom; the arrows switch markers.',
