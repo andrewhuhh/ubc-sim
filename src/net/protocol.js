@@ -227,7 +227,8 @@ export function cleanSave(blob) {
 // [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny },
-// { k: 'win', game, c } (game's name, net cents) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js).
+// { k: 'win', game, c } (game's name, net cents) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js);
+// { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
 // The room's player list (Near me): a client sends [0, ['e', 'everyone', 1]] to subscribe and ['e', 'everyone', 0] to stop. The region answers
 // [0, ['e', 'everyone', { all: 1, add }]] with every other player, then sends deltas { add?, move?, gone? } at most every RT.census.every ms and only
 // when something changed: add rows are [tid, name, code, face, x, z, flags] (face: faceLook of their look, sent again only when their hello changes),

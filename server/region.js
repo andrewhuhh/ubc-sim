@@ -6,6 +6,7 @@ import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
 import { logAnomaly, closetFit } from './save.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
+import { starting } from '../src/activities/fishing/frenzy.js';
 
 const GLOBAL = new Set(RT.global);
 const HELLO_MAX = 1500;
@@ -47,6 +48,12 @@ const NEWS = { every: 2000, rejoin: 30000, names: 24 };
 /** Feed lines (catches, wins, tags): FEED.burst per player, then one per FEED.ms; one per player and kind in a batch, at most FEED.batch a batch. */
 const FEED = { burst: 3, ms: 20000, batch: 6 };
 const GAME_NAMES = new Set(Object.values(ROOM_NEWS.games));
+/**
+ * Frenzy news: the region's alarm wakes at each frenzy start (frenzy.js) while anyone is connected and announces the
+ * frenzies that started since the one stored as `frenzyAt`, up to FRENZY_LATE ms ago, so each goes out once per room.
+ */
+const FRENZY_LATE = 60000;
+const FRENZY_AHEAD = 7200000;
 /** Movement modes that mark a player busy in the room's player list. */
 const BUSY = new Set(['ride', 'sit', 'drive', 'study']);
 
@@ -85,6 +92,7 @@ export class Region extends DurableObject {
     server.serializeAttachment(att);
     this.add(server, att);
     server.send(JSON.stringify(['w', att.tid]));
+    await this.armFrenzy();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -380,10 +388,18 @@ export class Region extends DurableObject {
    * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
    * can call it. { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game, net } or
    * { kind: 'ko', account | name, whoAccount | who } or { kind: 'flip', account, whoAccount, net } (a coin flip duel won
-   * from whoAccount); announced only while the player is connected here.
+   * from whoAccount), announced only while the player is connected here, and
+   * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once.
    */
   announce(e) {
     if (!e || typeof e !== 'object') return;
+    if (e.kind === 'frenzy') {
+      const f = Number.isSafeInteger(e.start) ? starting(e.start - 1, e.start).find((x) => x.id === e.id) : null;
+      if (!f) return;
+      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'frenzy', id: f.item.id, zone: f.zone }]]]);
+      for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+      return;
+    }
     const c = this.player(e.account, e.name);
     if (!c) return;
     let item = null;
@@ -397,6 +413,24 @@ export class Region extends DurableObject {
       item = { k: 'flip', who: t?.name ?? null, wc: t?.code ?? null, c: e.net };
     }
     if (item) this.post(c, item);
+  }
+
+  /** Sets the alarm for the next frenzy start while anyone is connected; an empty region lets it lapse. */
+  async armFrenzy() {
+    if (!this.conns.size) return;
+    const now = Date.now();
+    const at = starting(now, now + FRENZY_AHEAD)[0]?.start ?? now + FRENZY_AHEAD;
+    const cur = await this.ctx.storage.getAlarm();
+    if (cur == null || cur > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  async alarm() {
+    const now = Date.now();
+    const last = Math.max((await this.ctx.storage.get('frenzyAt')) ?? 0, now - FRENZY_LATE);
+    const due = starting(last, now);
+    if (due.length) await this.ctx.storage.put('frenzyAt', due.at(-1).start);
+    for (const f of due) this.announce({ kind: 'frenzy', id: f.id, start: f.start });
+    await this.armFrenzy();
   }
 
   /** A connected player by account, or by name when no account is given. */

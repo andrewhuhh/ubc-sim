@@ -1,11 +1,13 @@
-import { env } from 'cloudflare:test';
-import { describe, it, expect } from 'vitest';
+import { env, runDurableObjectAlarm } from 'cloudflare:test';
+import { describe, it, expect, vi } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
 import { announce, casinoEvent, catchEvent } from '../news.js';
+import { regionName } from '../../src/net/protocol.js';
+import { starting } from '../../src/activities/fishing/frenzy.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 2000) => {
@@ -185,6 +187,31 @@ describe('realtime regions', () => {
 
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
+
+  it('announces each frenzy once when it starts, from the region alarm', async () => {
+    const f = starting(Date.now() + 60000, Date.now() + 3 * 3600000)[0];
+    vi.useFakeTimers({ toFake: ['Date'], now: f.start - 30000 });
+    try {
+      const room = 'test-' + crypto.randomUUID().slice(0, 8);
+      const frenzy = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').flatMap((m) => m[1][2]).filter((it) => it.k === 'frenzy');
+      const a = await player(room, 0, 0, 'Ann');
+      const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(frenzy(a)).toEqual([]);
+      vi.setSystemTime(f.start + 1000);
+      await announce(env, room, [{ kind: 'frenzy', id: f.id, start: f.start + 1 }, { kind: 'frenzy', id: 'x', start: f.start }]);
+      const b = await player(room, 1000, 0, 'Bo');
+      expect(await runDurableObjectAlarm(stub)).toBe(true);
+      expect(await until(() => frenzy(a)[0])).toEqual({ k: 'frenzy', id: f.item.id, zone: f.zone });
+      await until(() => frenzy(b)[0]);
+      await runDurableObjectAlarm(stub);
+      await new Promise((r) => setTimeout(r, 100));
+      expect(frenzy(a)).toHaveLength(1);
+      expect(frenzy(b)).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('lists everyone in the room for subscribers, with throttled deltas', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
