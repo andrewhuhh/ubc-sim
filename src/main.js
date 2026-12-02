@@ -83,13 +83,14 @@ import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
 import { PAINTBALL_OPEN } from './core/flags.js';
 import { Transit } from './world/transit.js';
+import { Traffic } from './world/traffic.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS, NO_STOPS } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS, NO_STOPS, NO_TRAFFIC } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
@@ -431,6 +432,9 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
+const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles }) : NO_TRAFFIC;
+drive.ctx.kinematic = () => traffic.moving();
+busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
 net.on('sunk', (d) => drive.sunk(d));
 mp.players.seatOf = (d) => drive.seatOf(d);
@@ -702,6 +706,11 @@ function knocks() {
   if (P.driving || P.seat) return;
   const body = P.riding ? RIDER : PERSON, me = { m: body.mass, vx: P.vel.x, vz: P.vel.z };
   struck.clear();
+  traffic.near(P.pos.x, P.pos.z, 2, (it) => {
+    if (P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
+    const c = boxContact(it, P.pos.x, P.pos.z, body.r + 0.08);
+    if (c) impulse(me, { m: 1e9, vx: it.vx, vz: it.vz }, c.nx, c.nz, 0.3);
+  });
   world.vehicles.near(P.pos.x, P.pos.z, (it) => {
     if (struck.has(it) || P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
     struck.add(it);
@@ -1451,7 +1460,7 @@ updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound });
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...fishing.materials, ...sewing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...sewing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
@@ -1496,6 +1505,8 @@ function frame(now) {
   renderer.info.reset();
   for (const t of shown) t.restore();
   for (const it of cars.keys()) world.vehicles.place(it);
+  traffic.update(serverClock.now(), P.pos);
+  prof.lap('traffic');
   const n = clock.advance(elapsed), posed = avatar.queued;
   for (let i = 0; i < n; i++) {
     if (i === n - 1) {
@@ -1546,6 +1557,7 @@ function frame(now) {
   prof.lap('driving');
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow, lit.day);
+  traffic.light(lit.day);
   lightPool.update(dt, lit.glow, P.pos, camera);
   prof.lap('sky');
   paintball.update(dt, lit.day, alpha);
