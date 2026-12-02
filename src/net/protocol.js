@@ -12,8 +12,8 @@ export const SIGNIN_PARAM = 'signin';
 export const NAME_MAX = 18;
 export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor'];
 
-/** Save blob shape version (`v` in the blob). */
-export const SAVE_SHAPE = 1;
+/** Save blob shape version (`v` in the blob). 1 was a flat `keys` map; 2 groups the keys into `sections`. */
+export const SAVE_SHAPE = 2;
 export const SAVE_MAX_BYTES = 256 * 1024;
 export const SAVE_KEY_MAX_BYTES = 64 * 1024;
 export const WALLET_MAX_CENTS = 10_000_000;
@@ -22,20 +22,42 @@ export const BACKPACK_MAX_ITEMS = 500;
 const NUMBER_MAX = 1e9, STRING_MAX = 2000, ARRAY_MAX = 2000, DEPTH_MAX = 8;
 
 /**
- * localStorage keys (without the `ubcsim.` prefix) that hold game progress and go into the server save.
- * Settings, key bindings, tips, the look and per-device state (spawn spot, district, waypoints) stay local.
+ * The server save, one section per game system. Each section lists the localStorage keys (without the
+ * `ubcsim.` prefix) it carries and the version of its shape; bump `v` when a section's shape changes so the
+ * server and clients can migrate it. Settings, key bindings, tips, the look, photos and per-device state
+ * (spawn spot, district, fungi spawn window) stay local.
  */
-export const SAVE_KEYS = [
-  'wallet', 'backpack', 'stats', 'handbook',
-  'archery', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'hopBest', 'funbest',
-  'farm', 'farming', 'fishbook', 'fishing', 'fishstashed', 'fungi', 'cultivatedFungi', 'shops',
-];
+export const SECTIONS = {
+  wallet: { v: 1, keys: ['wallet'] },
+  backpack: { v: 1, keys: ['backpack'] },
+  fishing: { v: 1, keys: ['fishbook', 'fishing', 'fishstashed'] },
+  fungi: { v: 1, keys: ['fungi', 'cultivatedFungi'] },
+  notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'hopBest', 'funbest'] },
+  farm: { v: 1, keys: ['farm', 'farming'] },
+  shops: { v: 1, keys: ['shops'] },
+  held: { v: 1, keys: ['held'] },
+  waypoints: { v: 1, keys: ['waypoints'] },
+};
+
+/** Every saved key, and the section each one belongs to. */
+export const SAVE_KEYS = Object.values(SECTIONS).flatMap((s) => s.keys);
+export const SECTION_OF = Object.fromEntries(Object.entries(SECTIONS).flatMap(([name, s]) => s.keys.map((k) => [k, name])));
+
+/**
+ * The server's cap on wallet gains between writes, in cents: a token bucket that holds up to `burst` and
+ * refills at `perMinute`. A write that gains more than the bucket holds is clamped and logged as an anomaly.
+ * Spending is never capped. The first write of a wallet (the import) is only held to WALLET_MAX_CENTS.
+ */
+export const WALLET_GAIN = { burst: 1_000_000, perMinute: 100_000 };
 
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string }} Look
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null }} Account
- * @typedef {{ v: number, keys: Record<string, unknown> }} SaveBlob
- * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null }} SaveState
+ * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
+ * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
+ * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null }} SaveState  GET /api/save
+ * @typedef {{ version: number, updatedAt: number, dropped: string[], adjusted?: Record<string, SaveSection> }} SaveWritten
+ *   PUT /api/save: the sections sent replace the stored ones and the rest are kept; `adjusted` holds any section the server changed (a clamped wallet)
  * @typedef {{ account: Account, save: { version: number }, created: boolean }} SessionResponse  POST /api/session
  * @typedef {{ name?: string, look?: Look }} ProfileRequest  PUT /api/profile
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
@@ -98,22 +120,43 @@ const SPECIFIC = {
   },
 };
 
+function cleanKey(k, v) {
+  const out = SPECIFIC[k] ? SPECIFIC[k](v) : clampDeep(v, 0);
+  return out === undefined || JSON.stringify(out).length > SAVE_KEY_MAX_BYTES ? undefined : out;
+}
+
 /**
- * Caps and clamps a save blob. Unknown keys are dropped, every key is size-capped,
- * the wallet and backpack are clamped, and other numbers are kept finite and bounded.
+ * Caps and clamps a save blob of either shape and returns it as shape 2. Unknown sections and keys are
+ * dropped, every key is size-capped, the wallet and backpack are clamped, other numbers are kept finite and
+ * bounded, and only a section's `v` and `keys` are kept. A shape-1 blob's keys are sorted into their sections.
  * @returns {{ data: SaveBlob, dropped: string[] }}
  */
 export function cleanSave(blob) {
-  const keys = {}, dropped = [];
-  const src = blob && typeof blob === 'object' && blob.keys && typeof blob.keys === 'object' ? blob.keys : {};
-  let total = 0;
-  for (const k of Object.keys(src)) {
-    if (!SAVE_KEYS.includes(k)) { dropped.push(k); continue; }
-    const v = SPECIFIC[k] ? SPECIFIC[k](src[k]) : clampDeep(src[k], 0);
-    const size = v === undefined ? 0 : JSON.stringify(v).length;
-    if (v === undefined || size > SAVE_KEY_MAX_BYTES || total + size > SAVE_MAX_BYTES) { dropped.push(k); continue; }
-    total += size;
-    keys[k] = v;
+  const sections = {}, dropped = [];
+  const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  let src = {};
+  if (obj(blob) && obj(blob.sections)) src = blob.sections;
+  else if (obj(blob) && obj(blob.keys)) {
+    for (const [k, v] of Object.entries(blob.keys)) {
+      const name = SECTION_OF[k];
+      if (!name) { dropped.push(k); continue; }
+      (src[name] ||= { v: SECTIONS[name].v, keys: {} }).keys[k] = v;
+    }
   }
-  return { data: { v: SAVE_SHAPE, keys }, dropped };
+  let total = 0;
+  for (const [name, sec] of Object.entries(src)) {
+    const def = SECTIONS[name];
+    if (!def || !obj(sec) || !obj(sec.keys)) { dropped.push(name); continue; }
+    const keys = {};
+    for (const [k, v] of Object.entries(sec.keys)) {
+      const clean = def.keys.includes(k) ? cleanKey(k, v) : undefined;
+      const size = clean === undefined ? 0 : JSON.stringify(clean).length;
+      if (clean === undefined || total + size > SAVE_MAX_BYTES) { dropped.push(k); continue; }
+      total += size;
+      keys[k] = clean;
+    }
+    const v = Math.round(Number(sec.v));
+    sections[name] = { v: v >= 1 && v <= 1000 ? v : def.v, keys };
+  }
+  return { data: { v: SAVE_SHAPE, sections }, dropped };
 }

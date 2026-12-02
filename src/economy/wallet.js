@@ -1,21 +1,20 @@
-const KEY = 'ubcsim.wallet';
+import { saves } from '../net/saves.js';
+
 const listeners = new Set();
 
-function load() {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY));
-    return { cents: Math.max(0, Math.round(Number(v?.cents) || 0)), owned: Array.isArray(v?.owned) ? v.owned.filter((x) => typeof x === 'string') : [] };
-  } catch {
-    return { cents: 0, owned: [] };
-  }
-}
+const load = (v) => ({ cents: Math.max(0, Math.round(Number(v?.cents) || 0)), owned: Array.isArray(v?.owned) ? v.owned.filter((x) => typeof x === 'string') : [] });
 
-const state = load();
+let state = load(saves.get('wallet'));
 
 function save(gain = 0, source = '') {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+  saves.set('wallet', state);
   for (const fn of listeners) fn(state.cents, gain, source);
 }
+
+saves.onReplace('wallet', (v) => {
+  state = load(v);
+  for (const fn of listeners) fn(state.cents, 0, 'sync');
+});
 
 export const money = (cents) => '$' + (cents / 100).toFixed(2);
 

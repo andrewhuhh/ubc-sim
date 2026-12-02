@@ -536,9 +536,7 @@ function signGeometry(list) {
   return g;
 }
 
-function load() {
-  try { return JSON.parse(localStorage.getItem('ubcsim.farm')) || { best: 0 }; } catch { return { best: 0 }; }
-}
+const load = () => saves.get('farm', { best: 0 });
 
 export class Farm {
   constructor(ctx) {
@@ -553,6 +551,7 @@ export class Farm {
     this.total = 0;
     this.cardUntil = 0;
     this.saved = load();
+    saves.onReplace('farm', () => { this.saved = load(); });
     this.fx = this.fz = this.rx = this.rz = Infinity;
     this.t = 0;
     this.clucks = 2;
@@ -1061,7 +1060,7 @@ export class Farm {
     const best = this.total > (this.saved.best || 0);
     if (best) {
       this.saved.best = this.total;
-      try { localStorage.setItem('ubcsim.farm', JSON.stringify(this.saved)); } catch {}
+      saves.set('farm', this.saved);
     }
     const packed = take(this.basket.map((b) => b[4]));
     if (packed.length) stash({ k: 'basket', id: 'farm', items: packed.map((e) => e.id) });

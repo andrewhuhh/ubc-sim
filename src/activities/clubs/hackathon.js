@@ -60,7 +60,7 @@ export class Hackathon {
     this.ctx = ctx;
     this.ui = ui;
     this.f = frame(C.at, C.heading);
-    this.best = loadBest('ubcsim.hackathon');
+    this.best = loadBest('ubcsim.hackathon', (v) => { this.best = v; });
     this.game = null;
     this.loaned = false;
     this.drawn = -1;

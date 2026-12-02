@@ -59,7 +59,7 @@ export class Cairn {
     this.ui = ui;
     this.f = frame(C.at, C.heading);
     this.base = new THREE.Vector3(C.at[0], heightAt(C.at[0], C.at[1]), C.at[1]);
-    this.best = loadBest('ubcsim.cairn');
+    this.best = loadBest('ubcsim.cairn', (v) => { this.best = v; });
     this.job = null;
     this.after = false;
     this.loaned = false;

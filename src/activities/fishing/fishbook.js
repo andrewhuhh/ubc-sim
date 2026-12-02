@@ -1,22 +1,21 @@
 import { BY_ID, lengthOf } from './fishloot.js';
+import { saves } from '../../net/saves.js';
 
-const KEY = 'ubcsim.fishbook';
 const VERSION = 1;
 const LEARN = ['day', 'night', 'twilight', 'rain', 'fog', 'snow', 'lowTide', 'highTide', 'spring', 'summer', 'fall', 'winter', 'sand', 'rock', 'perfect'];
 
 export class FishBook {
   constructor() {
     this.data = this.load();
+    saves.onReplace('fishbook', () => { this.data = this.load(); });
   }
 
   load() {
-    try {
-      const v = JSON.parse(localStorage.getItem(KEY));
-      if (v && v.v === VERSION && v.species && typeof v.species === 'object') return { v: VERSION, total: Number(v.total) || 0, species: v.species };
-    } catch {}
+    const v = saves.get('fishbook');
+    if (v && v.v === VERSION && v.species && typeof v.species === 'object') return { v: VERSION, total: Number(v.total) || 0, species: v.species };
     const data = { v: VERSION, total: 0, species: {} };
     try {
-      const old = JSON.parse(localStorage.getItem('ubcsim.fishing'));
+      const old = saves.get('fishing');
       if (old && typeof old === 'object') {
         data.total = Number(old.count) || 0;
         for (const [id, kg] of Object.entries(old.best || {})) {
@@ -29,7 +28,7 @@ export class FishBook {
   }
 
   save() {
-    try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch {}
+    saves.set('fishbook', this.data);
   }
 
   get total() {
