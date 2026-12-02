@@ -1,6 +1,7 @@
 import { add, available, count, list, subscribe, PHOTO_CAP } from './photos.js';
 import { stats, stat, best } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
+import { pushEsc, popEsc } from '../../core/escape.js';
 
 const MAX_W = 1600;
 const THUMB_W = 240;
@@ -25,7 +26,7 @@ export class PhoneCamera {
     this.zoom = 1;
     this.lens = 1;
     this.pending = false;
-    this.closedAt = 0;
+    this.esc = () => this.close();
     this.saveable = true;
     this.full = false;
     this.n = 0;
@@ -77,7 +78,7 @@ export class PhoneCamera {
       if (!e.repeat) this.open();
       return;
     }
-    if (e.code === 'Escape' || K.is(e, 'camera')) {
+    if (K.is(e, 'camera')) {
       take();
       if (!e.repeat) this.close();
     } else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
@@ -93,6 +94,7 @@ export class PhoneCamera {
     if (this.active) return true;
     if (this.ctx.busy()) return false;
     this.active = true;
+    pushEsc(this.esc);
     this.zoom = this.lens = 1;
     this.ctx.held.close();
     this.root.hidden = false;
@@ -107,8 +109,8 @@ export class PhoneCamera {
   close() {
     if (!this.active) return;
     this.active = false;
+    popEsc(this.esc);
     this.pending = false;
-    this.closedAt = performance.now();
     this.zoom = this.lens = 1;
     this.root.hidden = true;
     document.body.classList.remove('camera-mode');

@@ -1,4 +1,5 @@
 import { note, prof, sampleEvery, gpuName, heap } from './core/diag.js';
+import { setEscBase, unlockPointer } from './core/escape.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
 import { Physics } from './world/physics.js';
@@ -387,7 +388,7 @@ function setState(next) {
   $('hud').hidden = next === 'intro';
   document.body.classList.toggle('intro', next === 'intro');
   if (next === 'play' && !farming.open && !shops.open && !busStops.open && !held?.active) lockPointer();
-  else if (document.pointerLockElement) document.exitPointerLock();
+  else unlockPointer();
 }
 
 function lockIfFree() {
@@ -424,14 +425,9 @@ function lockPointer() {
 }
 
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement) {
-    if (held?.active) held.close();
-    return;
-  }
-  if (killcam.active) return killcam.skip();
-  if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
-  if (state === 'play' && !held?.active && !farming.open && !shops.open && !busStops.open && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
+  if (document.pointerLockElement && held?.active) held.close();
 });
+setEscBase(() => { if (state === 'play') openPhone('settings'); });
 let worldDown = null;
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
@@ -483,21 +479,12 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || farming.open || shops.open || busStops.open || killcam.active) return;
+  if (!K.is(e, 'dismiss') || isTyping(e) || state !== 'play' || held.active || farming.open || shops.open || busStops.open || killcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (isTyping(e)) {
-    if (e.code === 'Escape') e.target.blur();
-    return;
-  }
-  if (state !== 'play') return;
-  if (farming.open) {
-    if (e.code === 'Escape') farming.close();
-    return;
-  }
-  if (shops.open || busStops.open) return;
+  if (isTyping(e) || state !== 'play' || farming.open || shops.open || busStops.open) return;
   if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
     e.preventDefault();
     keys.clear();
@@ -506,7 +493,6 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft', 'AltRight'].includes(e.code) || e.altKey) e.preventDefault();
   keys.add(norm(e.code));
   if (e.repeat) return;
-  if (e.code === 'Escape') return openPhone('settings');
   if (K.is(e, 'phone')) return openPhone();
   if (K.is(e, 'players')) {
     e.preventDefault();
@@ -943,7 +929,7 @@ paintball.killcam = killcam;
 held = new Held({
   avatar, player: P, cam,
   lock: lockIfFree,
-  release: (obj) => { if (!obj.free) keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); },
+  release: (obj) => { if (!obj.free) keys.clear(); unlockPointer(); },
   blocked: (obj) => engaged.table() || killcam.active || (state !== 'play' && !obj.anyState),
   stow: (on) => { paintball.stowed = fishing.stowed = on; },
 });

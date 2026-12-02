@@ -5,6 +5,7 @@ import { propMaterial } from '../activities/kit/socialkit.js';
 import { slopeAt } from './terrain.js';
 import { isClear, nearestPath } from './clear.js';
 import { bindings as K } from '../core/bindings.js';
+import { pushEsc, popEsc, unlockPointer } from '../core/escape.js';
 
 const REACH = 3.2, FOUND = 14, RIDE = 2400;
 const _n = new THREE.Vector3();
@@ -59,12 +60,13 @@ export class BusStops {
     this.places = this.list.filter((s) => !s.hub).map((s) => ({ name: s.name + ' stop', x: s.x, z: s.z, kind: 'transit' }));
     this.near = null;
     this.open = false;
+    this.esc = () => this.close();
     this.riding = false;
     this.buildUi();
     ctx.onReplace?.((v) => { this.found = new Set(v || []); if (this.open) this.render(); });
     addEventListener('keydown', (e) => {
       if (!this.open || isTyping(e)) return;
-      if (e.code === 'Escape' || K.is(e, 'interact')) {
+      if (K.is(e, 'interact')) {
         e.stopImmediatePropagation();
         e.preventDefault();
         if (!e.repeat) this.close();
@@ -123,7 +125,8 @@ export class BusStops {
     this.open = true;
     this.panel.hidden = false;
     document.body.classList.add('board-open');
-    if (document.pointerLockElement) document.exitPointerLock();
+    pushEsc(this.esc);
+    unlockPointer();
     this.render();
     this.ctx.tip?.('busStops');
   }
@@ -133,6 +136,7 @@ export class BusStops {
     this.open = false;
     this.panel.hidden = true;
     document.body.classList.remove('board-open');
+    popEsc(this.esc);
     if (!quiet) this.ctx.resume?.();
   }
 

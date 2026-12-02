@@ -6,6 +6,7 @@ import { weaponById } from './weapons.js';
 import { bindings as K } from '../core/bindings.js';
 import { card, meter, setMeter } from '../ui/ui.js';
 import { TOUCH } from '../core/quality.js';
+import { pushEsc, popEsc } from '../core/escape.js';
 import { heightAt, GROUND, WATER_LEVEL } from '../world/terrain.js';
 
 const HZ = 25, KEEP = 6, N = HZ * KEEP + 8, RANGE = 120, SHOTS = 48, PELLETS = 12;
@@ -55,6 +56,7 @@ export class Killcam {
     this.clock = 0;
     this.acc = 0;
     this.active = false;
+    this.esc = () => this.skip();
     this.w = 0;
     this.pool = [];
     this.cast = [];
@@ -90,7 +92,7 @@ export class Killcam {
     addEventListener('keydown', (e) => {
       if (!this.active || isTyping(e)) return;
       e.stopImmediatePropagation();
-      if (!e.repeat && (K.is(e, 'interact') || e.code === 'Escape')) this.skip();
+      if (!e.repeat && K.is(e, 'interact')) this.skip();
     }, true);
     addEventListener('pointerdown', () => { if (this.active) this.skip(); }, true);
   }
@@ -227,6 +229,7 @@ export class Killcam {
     document.body.classList.add('killcam');
     this.fov = ctx.baseFov;
     this.active = true;
+    pushEsc(this.esc);
     this.play(0);
     return true;
   }
@@ -354,6 +357,7 @@ export class Killcam {
   finish() {
     const { ctx } = this;
     this.active = false;
+    popEsc(this.esc);
     for (const c of this.cast) c.avatar.root.removeFromParent();
     this.cast.length = 0;
     this.queue.length = 0;

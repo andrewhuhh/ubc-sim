@@ -14,6 +14,7 @@ import { economy } from '../../net/ledger.js';
 import { BY_ID } from '../fishing/fishloot.js';
 import { balance, money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
+import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
 import { TOUCH } from '../../core/quality.js';
 import { stat, best } from '../../core/stats.js';
 
@@ -66,11 +67,12 @@ export class Shops {
     this.near = null;
     this.shop = null;
     this.open = false;
+    this.esc = () => this.close();
     this.note = '';
     this.buildUi();
     addEventListener('keydown', (e) => {
       if (isTyping(e) || e.repeat || this.ctx.state() !== 'play') return;
-      if (this.open && (e.code === 'Escape' || K.is(e, 'book') || K.is(e, 'interact'))) {
+      if (this.open && (K.is(e, 'book') || K.is(e, 'interact'))) {
         e.stopImmediatePropagation();
         this.close();
       }
@@ -175,7 +177,8 @@ export class Shops {
     this.open = true;
     this.panel.hidden = false;
     document.body.classList.add('shop-open');
-    if (document.pointerLockElement) document.exitPointerLock();
+    pushEsc(this.esc);
+    unlockPointer();
     this.render();
   }
 
@@ -184,6 +187,7 @@ export class Shops {
     this.open = false;
     this.panel.hidden = true;
     document.body.classList.remove('shop-open');
+    popEsc(this.esc);
     this.ctx.resume?.();
   }
 
