@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PAINT_SHOW } from './bodypaint.js';
 
 export const SPLAT_COLORS = ['#ff2d6f', '#ffd400', '#00c8ff', '#6dff2e', '#ff7a00', '#b44dff', '#00f0a0', '#ff4fd8'];
 
@@ -8,6 +9,7 @@ const VERT = [
   'uniform float uHead;',
   'uniform float uCap;',
   'uniform float uFade;',
+  'uniform float uPaintShow;',
   'varying vec2 vUv;',
   'varying vec3 vColor;',
   'varying float vSeed;',
@@ -20,7 +22,7 @@ const VERT = [
   '  vColor = aColor;',
   '  vSeed = aInfo.x;',
   '  vStretch = clamp( length( instanceMatrix[ 0 ].xyz ) / max( length( instanceMatrix[ 1 ].xyz ), 1e-4 ), 1.0, 2.0 );',
-  '  vAlpha = clamp( ( uCap - ( uHead - aInfo.y ) ) / uFade, 0.0, 1.0 );',
+  '  vAlpha = clamp( ( uCap - ( uHead - aInfo.y ) ) / uFade, 0.0, 1.0 ) * uPaintShow;',
   '  vec4 mv = modelViewMatrix * instanceMatrix * vec4( position, 1.0 );',
   '  mv.xyz -= normalize( mv.xyz ) * min( aInfo.z, length( mv.xyz ) * 0.5 );',
   '  gl_Position = projectionMatrix * mv;',
@@ -79,6 +81,13 @@ const FRAG = [
 ].join('\n');
 
 const Z = new THREE.Vector3(0, 0, 1);
+const VEIL_TIME = 0.4;
+const ALL = new Set();
+
+export function veilPaint(dt, on) {
+  const v = (PAINT_SHOW.value = Math.max(0, Math.min(1, PAINT_SHOW.value + (on ? -dt : dt) / VEIL_TIME)));
+  for (const s of ALL) s.mesh.visible = v > 0;
+}
 
 export class Splats {
   constructor(scene, cap = 520) {
@@ -89,13 +98,14 @@ export class Splats {
     this.info = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     geo.setAttribute('aColor', this.color);
     geo.setAttribute('aInfo', this.info);
-    this.uniforms = { uHead: { value: 0 }, uCap: { value: cap }, uFade: { value: Math.round(cap * 0.15) }, uLight: { value: 1 } };
+    this.uniforms = { uHead: { value: 0 }, uCap: { value: cap }, uFade: { value: Math.round(cap * 0.15) }, uLight: { value: 1 }, uPaintShow: PAINT_SHOW };
     const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     scene.add(this.mesh);
+    ALL.add(this);
     this.m4 = new THREE.Matrix4();
     this.c = new THREE.Color();
     this.v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];

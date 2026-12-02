@@ -16,9 +16,9 @@ import { TableRail } from '../casino/rail.js';
 import { FEST } from './venuedata.js';
 
 const BOOTHS = [
-  { id: 'bj', x: -16, d: -2.75, game: Blackjack, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Six decks, fresh shoe. Take a seat.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
-  { id: 'rl', x: -7, d: -2.75, game: Roulette, sign: 'ROULETTE', sub: 'single zero', roof: ['#002145', '#f2a900'], felt: '#1f6b45', dealer: ['Sofia', 7, '#6b1d2a', '#1d2430', ['Single zero wheel, European style.', 'Place your bets, folks.', 'Thirty-five to one on a straight up number.']] },
-  { id: 'dc', x: 2, d: -2.75, game: Dice, sign: 'CHUCK-A-LUCK', sub: 'three dice · up to 3:1', roof: ['#2e7d4f', '#fbf7ee'], felt: '#2a4a7a', dealer: ['Gus', 12, '#e86a33', '#3a3a40', ['Pick a face, any face.', 'Three dice, three chances.', 'Triples pay three to one!']] },
+  { id: 'bj', x: -16, d: -2.75, game: Blackjack, fov: 48, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Six decks, fresh shoe. Take a seat.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
+  { id: 'rl', x: -7, d: -2.75, game: Roulette, fov: 50, sign: 'ROULETTE', sub: 'single zero', roof: ['#002145', '#f2a900'], felt: '#1f6b45', dealer: ['Sofia', 7, '#6b1d2a', '#1d2430', ['Single zero wheel, European style.', 'Place your bets, folks.', 'Thirty-five to one on a straight up number.']] },
+  { id: 'dc', x: 2, d: -2.75, game: Dice, fov: 46, sign: 'CHUCK-A-LUCK', sub: 'three dice · up to 3:1', roof: ['#2e7d4f', '#fbf7ee'], felt: '#2a4a7a', dealer: ['Gus', 12, '#e86a33', '#3a3a40', ['Pick a face, any face.', 'Three dice, three chances.', 'Triples pay three to one!']] },
 ];
 const STALLS = [
   { x: -17.5, d: 4.6, sign: 'MINI DONUTS', sub: 'cinnamon sugar', roof: ['#d4587b', '#fbf7ee'], felt: '#e8d2b0', vendor: ['Ava', 21, '#d4587b', '#26304a', ['Mini donuts, hot out of the fryer!', 'Cinnamon sugar is the only correct topping.']] },
@@ -26,6 +26,7 @@ const STALLS = [
 ];
 const POLES = [-22, -13, -4, 5, 14, 23];
 const DETAIL_R = 70, FOCUS_TIME = 0.8, WANDER = 0.9;
+const NOBODY = new Set();
 const BULBS = ['#ffd58a', '#ffd58a', '#ffe7b0', '#ff9b6b', '#8fd0ff', '#ffd58a', '#b7ff9b'];
 
 export class Festival {
@@ -46,7 +47,7 @@ export class Festival {
     this.materials.push(...this.cast.materials);
     this.props = new THREE.Group();
     this.scene.add(this.props);
-    this.view = { eye: new THREE.Vector3(), at: new THREE.Vector3(), k: 0 };
+    this.view = { eye: new THREE.Vector3(), at: new THREE.Vector3(), k: 0, fov: 0 };
     this.seatAt = new THREE.Vector3();
     this.ray = new THREE.Raycaster();
     this.railH = 0;
@@ -188,7 +189,7 @@ export class Festival {
       const p = f.pt(s, t);
       parts.push([new THREE.CircleGeometry(0.17, 3).rotateZ(-Math.PI / 2).rotateY(f.h + Math.PI - (side * Math.PI) / 2).translate(p.x, y0 + 2.62, p.z), k % 2 ? '#fbf7ee' : navy]);
     }
-    const b = { id: 'pk', label: 'POKER', f, y0, Game: Poker, x: 14, d: 1 };
+    const b = { id: 'pk', label: 'POKER', f, y0, Game: Poker, fov: 54, x: 14, d: 1 };
     b.fit = [...Array(16).keys()].map((k) => this.at(b, Math.sin(k * Math.PI / 8) * 1.3, Math.cos(k * Math.PI / 8) * 1.3, 0.8));
     b.seats = [...Array(6).keys()].map((k) => {
       const a = Math.PI + 0.75 + (k * (Math.PI * 2 - 1.5)) / 5;
@@ -330,6 +331,7 @@ export class Festival {
 
   open(b) {
     this.active = b;
+    this.view.fov = b.fov;
     pushEsc(this.leave);
     this.seatAt.copy(this.ctx.player.pos);
     this.railH = 0;
@@ -353,6 +355,10 @@ export class Festival {
     return this.view.k > 0 ? this.view : null;
   }
 
+  get company() {
+    return this.active?.game.company?.() || NOBODY;
+  }
+
   frameTable(b) {
     const g = b.game, v = this.view;
     if (g.focus) {
@@ -368,7 +374,7 @@ export class Festival {
     if (!cam || !b.fit) return;
     this.railH = Math.max(this.railH, rail ? rail + 24 : 0);
     const fwd = this.fwd.subVectors(v.at, v.eye).normalize(), right = this.right.crossVectors(fwd, this.up).normalize(), up = this.camUp.crossVectors(right, fwd);
-    const ty = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), tx = (ty * innerWidth) / innerHeight, lo = -1 + (2 * this.railH) / innerHeight, hi = 0.86, side = 0.94;
+    const ty = Math.tan(THREE.MathUtils.degToRad(v.fov) / 2), tx = (ty * innerWidth) / innerHeight, lo = -1 + (2 * this.railH) / innerHeight, hi = 0.86, side = 0.94;
     const pts = b.fit.map((p) => { const d = this.tmp.subVectors(p, v.eye); return [d.dot(right), d.dot(up), d.dot(fwd)]; });
     const shift = (back) => {
       let xl = -Infinity, xh = Infinity, yl = -Infinity, yh = Infinity;

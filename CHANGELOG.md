@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Zoomed-in views fade out paint splats and other players (keeping the ones at your casino table), and each casino table eases to its own fixed field of view that frames the whole table.
+- Roulette and chuck-a-luck are shared tables dealt by the server: a round every 30 s by the clock, everyone at or watching the table sees the same spin or roll and the other players' chips, and your wallet changes when the ball or dice land rather than before.
 - A UBC Bookstore cart outside the Bookstore sells the Thunderbird boxes while interiors are off. Shop price tags and chalkboards show each box's parcel icon.
 - Shopkeepers sell from their counters: parcels by tier with price tags you look at and press E to buy, a till that rings and prints a receipt, and the parcel handed into your arms. A We-buy tray takes your best item (or sell from the backpack, which now shows each price), and its tag drops as the shop gets glutted. An A-frame chalkboard by each stall shows box prices, what the shop buys, its time-of-day rate and "Too many today", readable from the path. Players nearby see handovers, the till and sold items. The shop panel is gone.
 - An empty boat left more than 30 m from its mooring for a minute returns there, for everyone nearby.

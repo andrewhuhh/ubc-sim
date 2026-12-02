@@ -1,6 +1,6 @@
-import { RT, PRESENCE, cleanRoom, regionName } from '../src/net/protocol.js';
+import { RT, PRESENCE, CASINO, cleanRoom, regionName } from '../src/net/protocol.js';
 import { HttpError, json } from './http.js';
-import { requireSession } from './session.js';
+import { requireSession, loadAccount } from './session.js';
 import { ensureCode, presence } from './social.js';
 
 function upgrade(request) {
@@ -23,6 +23,17 @@ export async function realtime(request, env) {
   const code = await ensureCode(env, accountId);
   const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
   return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code } }));
+}
+
+/** GET /api/casino?room=world: upgrades to a WebSocket held by the room's Casino Durable Object (server/casino.js), the dealer at every table there. */
+export async function casinoSocket(request, env) {
+  const url = upgrade(request);
+  const room = cleanRoom(url.searchParams.get('room'));
+  if (!room) throw new HttpError(400, 'bad_room');
+  const { accountId } = await requireSession(env, request);
+  const name = (await loadAccount(env, accountId))?.name || 'Player';
+  const stub = env.CASINO.get(env.CASINO.idFromName(room));
+  return stub.fetch(new Request(url.origin + CASINO.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name) } }));
 }
 
 /** GET /api/presence: upgrades to a WebSocket held by the Presence Durable Object (server/presence.js). */
