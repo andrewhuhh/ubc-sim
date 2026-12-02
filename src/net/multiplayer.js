@@ -114,7 +114,7 @@ export class Multiplayer {
       const a = it.shiny ? ' caught a shiny ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
       this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }], 'roster');
     } else if (it.k === 'win' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
-      this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game], 'roster');
+      this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game.toLowerCase()], 'roster');
     } else if (it.k === 'loss' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
       this.chat.notice([who, ' lost ', { text: money(it.c), color: LOSS }, it.game === NEWS.games.flip ? ' in a coin flip' : ' at ' + it.game.toLowerCase()], 'roster');
     } else if (it.k === 'ko' && PAINTBALL_OPEN) {
