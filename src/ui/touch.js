@@ -43,7 +43,7 @@ export class TouchControls {
     const root = (this.root = document.createElement('div'));
     root.id = 'touch';
     root.hidden = true;
-    const btn = (act, label, cls = '') => '<button type="button" class="t-btn ' + cls + '" data-act="' + act + '" aria-label="' + label + '">' + ICONS[act] + '</button>';
+    const btn = (act, label, cls = '') => '<button type="button" class="t-btn ' + cls + '" data-act="' + act + '" data-tip-clear aria-label="' + label + '">' + ICONS[act] + '</button>';
     root.innerHTML = [
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
@@ -57,7 +57,7 @@ export class TouchControls {
       btn('fire', 'Fire', 't-big t-fire t-pb'),
       btn('aim', 'Aim', 't-aim t-pb'),
       btn('reload', 'Reload', 't-reload t-pb'),
-      '<button type="button" class="t-btn t-swap t-pb" data-act="swap" aria-label="Next marker">' + ICONS.swap + '<span></span></button>',
+      '<button type="button" class="t-btn t-swap t-pb" data-act="swap" data-tip-clear aria-label="Next marker">' + ICONS.swap + '<span></span></button>',
       '</div>',
     ].join('');
     document.body.insertBefore(root, $('hud'));
