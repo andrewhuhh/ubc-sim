@@ -161,13 +161,13 @@ export class Multiplayer {
     this.count = n;
   }
 
-  update(dt, camera, P, bikeSpeed, state, act, tilt) {
+  update(dt, camera, P, bikeSpeed, state, act, tilt, light) {
     const hs = Math.hypot(P.vel.x, P.vel.z);
     const G = P.posed && GAIT[P.posed];
     const mode = G ? G[0] : P.study ? 'study' : P.driving ? 'drive' : P.seat ? 'sit' : P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
     const speed = G ? G[1] : P.driving ? Math.abs(P.driving.speed) : P.riding ? bikeSpeed : P.climbing ? Math.abs(P.climbSide) : hs;
     const pose = G?.[2] ? HERO_BYTE : P.study ? (P.study === 'book' ? 1 : 0) : P.slide > 0.5 ? 2 : P.crouch > 0.5 ? 1 : 0;
-    this.net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, heading: P.heading, mode, speed, drive: P.driving ? P.driving.net : null, pose, act, tilt });
+    this.net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, heading: P.heading, mode, speed, drive: P.driving ? P.driving.net : null, pose, act, tilt, light });
     if (state !== 'play') this.chat.close();
     this.players.update(dt, camera, P.pos, state !== 'intro', P);
     if (this.net.peers.size + 1 !== this.count) this.render();

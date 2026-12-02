@@ -10,15 +10,12 @@ import { sync } from '../../net/ledger.js';
 import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
 import { bindings as K } from '../../core/bindings.js';
 import { BOX } from '../../player/cosmeticdata.js';
+import { clock } from '../../core/realtime.js';
 
 /** Camera framing while studying, in the avatar's space: eye and look-at point, and seconds to ease in or out. */
 const FRAME = { eye: new THREE.Vector3(1.5, 1.35, 2.4), at: new THREE.Vector3(0, 0.5, 0.15), ease: 1.6 };
 const RETRY = [2000, 5000, 15000];
 const UP = new THREE.Vector3(0, 1, 0);
-const mmss = (ms) => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-};
 
 export class Study {
   constructor(ctx) {
@@ -110,7 +107,7 @@ export class Study {
     const s = this.session;
     if (!s) return;
     const left = s.end - serverNow();
-    this.timeEl.textContent = mmss(left);
+    this.timeEl.textContent = clock(left);
     const note = this.left <= 0 ? 'No reward today' : s.missed ? 'No reward this time' : '';
     this.noteEl.textContent = note;
     this.noteEl.hidden = !note;

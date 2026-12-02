@@ -1,3 +1,4 @@
+import { allowLeave } from './keyguard.js';
 const RESUME_KEY = 'ubcsim.resume';
 
 export function setProgress(p) {
@@ -38,6 +39,7 @@ export function takeResume() {
 }
 
 export function reloadAt(where) {
+  allowLeave();
   try { sessionStorage.setItem(RESUME_KEY, JSON.stringify(where)); } catch {}
   location.reload();
 }

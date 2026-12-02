@@ -95,4 +95,22 @@ if (!PAINTBALL_OPEN) {
   assert.deepEqual(saved().keys.paintball, ['KeyO', null]);
 }
 
+
+// Crouch moved from C to Ctrl and the flashlight took C: untouched saves follow, custom binds are kept.
+const OLD = { ...Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), crouch: ['KeyC'], flashlight: [] };
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: {} }));
+K = await boot();
+assert.deepEqual(K.keys('crouch'), ['Ctrl', null]);
+assert.deepEqual(K.keys('flashlight'), ['KeyC', null]);
+assert.ok(K.is({ code: 'ControlRight' }, 'crouch'));
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { crouch: ['KeyC', 'KeyZ'] } }));
+K = await boot();
+assert.deepEqual(K.keys('crouch'), ['KeyC', 'KeyZ']);
+assert.deepEqual(K.keys('flashlight'), [null, null]);
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { flashlight: ['KeyG', null] } }));
+K = await boot();
+assert.deepEqual(K.keys('flashlight'), ['KeyG', null]);
+assert.deepEqual(K.keys('crouch'), ['Ctrl', null]);
+assert.ok(!clash('flashlight', 'tableClear') && clash('flashlight', 'crouch'));
+
 console.log('bindings-check: ok');

@@ -1,6 +1,6 @@
 import { refresh as refreshKeys } from '../../core/bindings.js';
 import { dateLabel } from '../../core/gametime.js';
-import { serverClock } from '../../net/clock.js';
+import { serverClock } from '../../core/realtime.js';
 import { balance, money, onWallet } from '../../economy/wallet.js';
 import { items, onBag } from '../../economy/inventory.js';
 

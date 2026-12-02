@@ -23,7 +23,7 @@ import { polyPath } from '../ui/map.js';
 import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH, GROUND } from './terrain.js';
 import { stillWater, oceanMaterial, shoreGround, updateWater } from '../render/water.js';
 import { tideAt } from '../core/gametime.js';
-import { serverClock } from '../net/clock.js';
+import { serverClock } from '../core/realtime.js';
 
 export const AREA_STYLE = {
   farm: { color: '#b2bd85', y: 0.01 },
@@ -425,8 +425,8 @@ export function buildWorld(data, renderer) {
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
-    update(dt, time, hour, focus, weather) {
-      updateWind(dt, weather);
+    update(dt, time, hour, focus, weather, look = weather) {
+      updateWind(dt, look);
       landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
@@ -436,7 +436,7 @@ export function buildWorld(data, renderer) {
       vehicles.update(focus);
       buildings.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
-      updateWater(dt, time, weather, tide.v);
+      updateWater(dt, time, look, tide.v);
     },
     setWindowGlow(v, day) {
       setReadableGlow(1 - day);

@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- A flashlight: a real light from your chest that lights where you look, on C. Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.
 - Liar's dice at the Wreck Beach night market: a round table for 2 to 6 players run by the server. Everyone buys in at the table's stake, rolls five dice under a cup and bids how many of a face are under all the cups (ones wild), or calls liar; the loser of a call drops a die and the last player with dice takes the whole pot, with no house cut. You see only your own dice until a call lifts every cup, watchers see only cups, a 20 s turn clock moves for a player who stalls, and a player who drops is out when their turn comes. A first-time tip explains the bidding.
 - Big Six at the Wreck Beach night market: a big upright money wheel of 54 slots ($1, $2, $5, $10, $20, a joker and a UBC logo) spun by the server every 30 s for everyone nearby. Each symbol pays its number to one, the joker and logo 40 to 1, and big wins are announced in chat.
 - Buses and cars drive the campus roads on a shared timetable: the 99, 49, 84 and 33 (all eight UBC lines are ready to switch on) stop at their stops and the 99 B-Line stand, cars come and go at the map edges, everyone gives way and signals at turns, and headlights, brake lights and lit destination signs show at night. They push you and your car aside. Bus stops show the next bus, and a ride waits for it when it is due within 90 s.
@@ -94,6 +95,9 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Two explicit clocks: `core/gametime.js` is the decorative day/night clock, and `core/realtime.js` holds the server clock and the s/min/h display every real countdown uses (docs/TIME.md, checked by `node tools/time-check.mjs`). Seed restocks, crop tends and mushroom windows now count on the server's clock, and Wreck Beach shows sunset as a game-clock time.
+- Crouch, slide and drone down move from C to Ctrl on every platform. Saves that never changed crouch follow, custom keys are kept, leaving the game in the world asks first (so a crouched W can't close the tab), and fullscreen locks the keyboard where the browser allows so Ctrl combos reach the game.
+- Rain streaks are shorter, fainter and tinted toward the sky, and weather now eases from one spell to the next over about 90 seconds (drizzle to full rain, fog rolling in, wind and wet ground following) instead of switching at once.
 - Vehicles no longer hit or scare NPCs: cars pass through the crowd with no knockback, stop or dodge. Walking into people still nudges them aside.
 - Fishing: cast and reel with the left mouse button (or a Cast / reel key you bind in Controls); Space no longer casts. You can fish while wading, and each beach's casting area reaches a few metres further inland.
 - The inventory (I) is one modal everywhere, on foot, seated, in a car or on a boat: the world blurs, the camera frames you holding your bag, and a ledger spread lists every item, clothing piece and tool by category with thumbnails, counts, search and sort, and a page per item with its value and Hold, Open, Wear, Sell (at a shopkeeper) and Drop. It replaces the 3D backpack and the plain list shown in vehicles.

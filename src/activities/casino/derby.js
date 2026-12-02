@@ -12,6 +12,7 @@ import { paintMaterial } from '../../render/paint.js';
 import { castLook } from '../../npc/cast.js';
 import { now } from '../../net/casino.js';
 import { stat } from '../../core/stats.js';
+import { clock } from '../../core/realtime.js';
 
 /** The oval in the market's frame: its centre, half the straights, the lanes' radii and the rails. The line is at s. */
 const T = { s: 52, d: 3, half: 12, lane0: 9, lane: 0.55, inner: 8.4, outer: 13.6 };
@@ -24,7 +25,6 @@ const REGULARS = [
 ];
 const short = (i) => HORSES[i].name.split(' ')[0].replace(/'s$/, '');
 const odd = (h) => (h / 100).toFixed(2);
-const clockText = (ms) => Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0');
 
 /** A point on lane radius R, x metres round the oval from the line (home straight first), with the way it faces. */
 function oval(R, x) {
@@ -328,7 +328,7 @@ export class Derby {
   /** The rail's live line: the countdown, the gates, the running order or the result. */
   status() {
     const ph = this.round.phase, c = this.round.clock;
-    if (ph === 'bet') return 'Off in ' + clockText(c.shut - (now() % c.round) + (c.draw - c.shut));
+    if (ph === 'bet') return 'Off in ' + clock(c.shut - (now() % c.round) + (c.draw - c.shut));
     if (!this.sc) return 'At the gate';
     const o = this.order(this.t);
     return (this.done ? 'Result ' : '') + o.slice(0, 3).map((i, k) => (k + 1) + '. ' + short(i)).join('  ');
