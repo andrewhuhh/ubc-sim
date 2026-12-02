@@ -24,7 +24,7 @@ let pending = Array.isArray(L.pending) ? L.pending : [];
 const cid = typeof L.cid === 'string' ? L.cid : Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
 let n = Number(L.n) || 0;
 let state = fold();
-let live = false, busy = false, stale = false, timer = 0, fails = 0;
+let live = false, busy = false, stale = false, timer = 0, fails = 0, room = null;
 const listeners = new Set(), waiters = new Map(), confirms = new Set();
 const OFFLINE = { ok: false, err: 'offline' };
 
@@ -49,6 +49,9 @@ function show(next, a = null, r = null) {
   keep();
   for (const fn of listeners) fn(state, a, r);
 }
+
+/** The multiplayer room this device is in, sent with each batch so the server can announce catches and wins there. */
+export const setRoom = (r) => { room = r; };
 
 /** The economy as the game shows it. Read only; change it with act(). */
 export const economy = () => state;
@@ -156,7 +159,7 @@ async function send() {
   const acts = pending.slice(0, ECON.actsMax).map(({ at, seed, ...a }) => a);
   let retry = 0;
   try {
-    const r = await call('POST', ECON.path, { cid, acts });
+    const r = await call('POST', ECON.path, { cid, acts, room });
     if (r.ok) {
       fails = 0;
       stale = false;

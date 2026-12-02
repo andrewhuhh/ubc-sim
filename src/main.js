@@ -82,7 +82,7 @@ import { Tips } from './ui/tips.js';
 import { Sewing } from './ui/sewing/sewing.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
-import { economy, onEconomy } from './net/ledger.js';
+import { economy, onEconomy, setRoom } from './net/ledger.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
 import { friendsApp } from './ui/phone/friends.js';
@@ -95,7 +95,7 @@ import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...QUALITY.defaults, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
@@ -337,7 +337,7 @@ onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') phone.not
 
 await versionReady;
 await Promise.race([cloudSave, new Promise((r) => setTimeout(r, 3000))]);
-const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, notify: (t) => phone.notify(t), onChatClose: lockIfFree });
+const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, onChatClose: lockIfFree });
 const net = mp.net;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 paintball.attachNet(net, mp.players);
@@ -345,6 +345,7 @@ const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('se
 const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden }) });
 const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: heightAt, layer: $('labels'), hud: $('hud'), state: () => state });
 mp.players.isFriend = (code) => social.isFriend(code);
+setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
@@ -1004,7 +1005,7 @@ const openThread = (code) => {
   messages.open(code);
 };
 const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged });
-const callScreen = callApp({ calls, done: () => { if (phone.app === 'call') phone.home(); } });
+const callScreen = callApp({ calls, look: (code) => social.friends.get(code)?.look, done: () => { if (phone.app === 'call') phone.home(); } });
 const callChip = $('call-chip');
 function callChanged() {
   const c = calls.call;
@@ -1020,7 +1021,7 @@ function callChanged() {
 }
 setInterval(() => { if (calls.call) callChanged(); }, 500);
 callChip.addEventListener('click', () => openPhone('call'));
-const friends = friendsApp({ social, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
+const friends = friendsApp({ social, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
 phone.addApp(callScreen);
 phone.addApp(nearApp({ mp, social, player: P, message: openThread, toast, tip: (el) => tip('near', { anchor: el }) }));
 phone.addApp(friends);
@@ -1152,6 +1153,8 @@ function setOption(key, value) {
   if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   if (key === 'multiplayer') mp.setEnabled(value);
   if (key === 'chat') mp.setChat(value);
+  if (key === 'announce') mp.setAnnounce(value);
+  if (key === 'feed') mp.setFeed(value);
   syncMenu();
   updateClock();
 }
@@ -1169,6 +1172,8 @@ function syncMenu() {
   $('opt-fov').value = settings.fov;
   $('opt-fov-val').textContent = settings.fov + '°';
   $('opt-chat').checked = settings.chat;
+  $('opt-announce').checked = settings.announce;
+  $('opt-feed').checked = settings.feed;
   $('opt-aim').value = settings.aim;
   $('opt-killcam').checked = settings.killcam;
   $('opt-speedfx').value = settings.speedFx;
@@ -1199,6 +1204,8 @@ $('btn-copy-summary').addEventListener('click', () => devPanel.copySummary());
 $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', e.target.checked));
 $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.value)));
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
+$('opt-announce').addEventListener('change', (e) => setOption('announce', e.target.checked));
+$('opt-feed').addEventListener('change', (e) => setOption('feed', e.target.checked));
 $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
 $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
 $('opt-speedfx').addEventListener('change', (e) => setOption('speedFx', e.target.value));

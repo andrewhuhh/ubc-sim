@@ -425,7 +425,7 @@ export class Driving {
     vl -= Math.sign(vl) * Math.min(Math.abs(vl), hullDrag(B, Math.abs(vl)) * dt);
     vs *= Math.exp(-S.grip * dt);
     this.steer += (side - this.steer) * (1 - Math.exp(-6 * dt));
-    this.turn = drive ? -this.steer * S.steer * (B.turn + (1 - B.turn) * Math.min(1, Math.abs(vl) / S.v0)) * (vl < -0.2 ? -1 : 1) * held : 0;
+    this.turn = drive ? -this.steer * S.steer * (B.turn + (1 - B.turn) * Math.min(1, Math.abs(vl) / S.v0)) * (vl < -0.2 ? -1 : 1) * (B.carve ? Math.min(1, B.carve / (S.steer * Math.abs(vl))) : 1) * held : 0;
     this.vx = fx * vl + lx * vs;
     this.vz = fz * vl + lz * vs;
     const px = it.x, pz = it.z, pa = it.a;
@@ -821,7 +821,7 @@ export class Driving {
     const q = this.ctx.water(it.x, it.z), level = q ? q.level : WATER_LEVEL, bow = level + Math.max(0, t[0]), stern = level + Math.max(0, t[2]);
     const free = 1 - Math.min(1, Math.max(0, ...t) / 0.1), now = performance.now() / 1000, ph = it.slot * 1.37, [hb, pb, rb] = B.bob;
     const vl = b.vx * fx + b.vz * fz, speed = Math.hypot(b.vx, b.vz), w = b === this ? this.turn : b.spin || 0;
-    const rise = B.plane ? bell(Math.max(0, vl) / B.plane) : Math.max(0, vl) / T.spec.top;
+    const u = Math.max(0, vl) / (B.plane || T.spec.top), rise = B.plane ? Math.max(bell(u), (B.trim / B.rise) * Math.min(1, u)) : u;
     const y = Math.max((bow + stern) / 2, level + Math.max(0, t[1])) + hb * free * Math.sin(now * 1.3 + ph);
     const pitch = -B.rise * rise - Math.atan2(bow - stern, 2 * half) + pb * free * Math.sin(now * 0.9 + ph * 1.7);
     const roll = B.bank * Math.atan2(-vl * w, 9.8) + rb * free * Math.sin(now * 0.75 + ph * 0.6);
@@ -836,7 +836,7 @@ export class Driving {
     this.wash(it, speed, level);
     const { splash } = this.ctx;
     b.sprayT = (b.sprayT || 0) - dt;
-    if (splash && speed > 3 && b.sprayT <= 0) b.sprayT = spray(splash, it.x + fx * half, level, it.z + fz * half, speed * 0.45, Math.min(1.2, T.W / 1.6));
+    if (splash && speed > 3 && b.sprayT <= 0) b.sprayT = spray(splash, it.x + fx * half, level, it.z + fz * half, Math.min(speed, 20) * 0.45, Math.min(1.2, T.W / 1.6));
   }
 
   wash(it, speed, level) {

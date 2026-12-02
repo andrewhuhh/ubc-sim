@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const TRAILS = 8, PTS = 40, LIFE = 7, GAP = 1, VERTS = TRAILS * (PTS - 1) * 3 * 12;
+const TRAILS = 8, PTS = 64, LIFE = 7, GAP = 1, VERTS = TRAILS * (PTS - 1) * 3 * 12;
 const ANGLE = Math.tan((19.5 * Math.PI) / 180);
 
 /** Foam wakes behind moving boats: a V of two arms spreading at the Kelvin angle plus the churned water right behind the stern. */
@@ -30,7 +30,7 @@ export class Wake {
     }
     const last = t.pts[t.pts.length - 1];
     t.head = speed < 0.8 ? null : { x, y, z, lx: Math.cos(a), lz: -Math.sin(a), w, v: speed, age: 0 };
-    if (!t.head || (last && Math.hypot(last.x - x, last.z - z) < GAP)) return;
+    if (!t.head || (last && Math.hypot(last.x - x, last.z - z) < Math.max(GAP, (speed * LIFE) / (PTS - 1)))) return;
     t.pts.push({ ...t.head });
     if (t.pts.length > PTS - 1) t.pts.shift();
   }
