@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { TriBVH } from './raymesh.js';
 
 export const PAINT_HOLD = 7, PAINT_LIFE = 16, PAINT_DRY = 9;
+export const PAINT_SHOW = { value: 1 };
 export const BODY_PAINT_FRAG = [
+  'uniform float uPaintShow;',
   'float bpHash( float n ) { return fract( sin( n ) * 43758.5453 ); }',
   'float bodySplat( vec3 rest, float group, vec4 s0, vec4 s1, vec4 s2, vec4 s3 ) {',
   '  if ( s2.w <= 0.0 || abs( floor( s3.w ) - group ) > 0.5 ) return 0.0;',
@@ -35,7 +37,7 @@ export const BODY_PAINT_APPLY = (fetch, count) => [
   'for ( int k = 0; k < ' + count + '; k++ ) {',
   '  vec4 s0, s1, s2, s3;',
   fetch,
-  '  float m = bodySplat( vBodyRest, vBodyGroup, s0, s1, s2, s3 );',
+  '  float m = bodySplat( vBodyRest, vBodyGroup, s0, s1, s2, s3 ) * uPaintShow;',
   '  diffuseColor.rgb = mix( diffuseColor.rgb, s3.rgb, m );',
   '  bpWet = max( bpWet, m * fract( s3.w ) / 0.9 );',
   '}',
@@ -163,7 +165,7 @@ export function bodyPaintMaterial(mat, uniforms) {
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     base?.(shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, { uPaintShow: PAINT_SHOW });
     const decl = 'varying vec3 vBodyRest;\nvarying float vBodyGroup;';
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aPart;\n' + decl)

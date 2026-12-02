@@ -215,6 +215,26 @@ function activePlantDot(g, x, y, r) {
   dot(g, x, y, r, '#3f8e4d', '#f2a900');
 }
 
+function frenzyDot(g, x, y, r) {
+  const k = (performance.now() / 1400) % 1;
+  g.lineWidth = 2;
+  g.strokeStyle = '#ffffff';
+  g.globalAlpha = 1 - k;
+  g.beginPath();
+  g.arc(x, y, r * (1 + k * 1.6), 0, Math.PI * 2);
+  g.stroke();
+  g.globalAlpha = 1;
+  dot(g, x, y, r, '#0a7d8c', '#ffffff');
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.ellipse(x - r * 0.12, y, r * 0.42, r * 0.24, 0, 0, Math.PI * 2);
+  g.moveTo(x + r * 0.22, y);
+  g.lineTo(x + r * 0.55, y - r * 0.28);
+  g.lineTo(x + r * 0.55, y + r * 0.28);
+  g.closePath();
+  g.fill();
+}
+
 function playerDot(g, x, y, p, label) {
   dot(g, x, y, p.friend ? 6 : 5, /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#5b6478', p.pinned ? '#f2a900' : p.friend ? '#34c759' : '#ffffff');
   if (!label) return;
@@ -281,6 +301,10 @@ export class Minimap {
     for (const plant of m.plants || []) {
       const [x, y] = clampEdge(toScreen(plant.x, plant.z));
       activePlantDot(g, x, y, 5);
+    }
+    for (const f of m.frenzies || []) {
+      const [x, y] = clampEdge(toScreen(f.x, f.z));
+      frenzyDot(g, x, y, 6);
     }
     if (m.bike) {
       const [x, y] = clampEdge(toScreen(m.bike.x, m.bike.z));
@@ -527,6 +551,10 @@ export class FullMap {
     for (const plant of m.plants || []) {
       const [x, y] = this.toScreen(plant.x, plant.z);
       activePlantDot(g, x, y, 6);
+    }
+    for (const f of m.frenzies || []) {
+      const [x, y] = this.toScreen(f.x, f.z);
+      frenzyDot(g, x, y, 9);
     }
     if (m.bike) {
       const [x, y] = this.toScreen(m.bike.x, m.bike.z);

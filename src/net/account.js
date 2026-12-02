@@ -16,6 +16,11 @@ export function onAccount(fn) {
 }
 
 /** Calls the API. Resolves with { status, ok, data }; rejects only when the request can't be made. */
+let skew = 0;
+
+/** The server's clock in ms, from the Date header of the last API answer (frenzies and breaches run on it). */
+export const serverNow = () => Date.now() + skew;
+
 export async function call(method, path, body, headers = {}) {
   const res = await fetch(API + path, {
     method,
@@ -24,6 +29,8 @@ export async function call(method, path, body, headers = {}) {
     headers: { 'X-UBCSim-Protocol': String(PROTOCOL), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  const date = Date.parse(res.headers.get('Date') || '');
+  if (date) skew = date + 500 - Date.now();
   const data = /json/.test(res.headers.get('Content-Type') || '') ? await res.json().catch(() => null) : null;
   return { status: res.status, ok: res.ok && !!data, data };
 }

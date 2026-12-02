@@ -11,14 +11,14 @@ import { Blackjack } from '../casino/blackjack.js';
 import { Roulette } from '../casino/roulette.js';
 import { Dice } from '../casino/dice.js';
 import { Poker } from '../casino/poker.js';
-import { cardMaterial, padAt } from '../casino/kit.js';
+import { cardMaterial, padAt, glow, lit } from '../casino/kit.js';
 import { TableRail } from '../casino/rail.js';
 import { FEST } from './venuedata.js';
 
 const BOOTHS = [
-  { id: 'bj', x: -16, d: -2.75, game: Blackjack, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Six decks, fresh shoe. Take a seat.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
-  { id: 'rl', x: -7, d: -2.75, game: Roulette, sign: 'ROULETTE', sub: 'single zero', roof: ['#002145', '#f2a900'], felt: '#1f6b45', dealer: ['Sofia', 7, '#6b1d2a', '#1d2430', ['Single zero wheel, European style.', 'Place your bets, folks.', 'Thirty-five to one on a straight up number.']] },
-  { id: 'dc', x: 2, d: -2.75, game: Dice, sign: 'CHUCK-A-LUCK', sub: 'three dice · up to 3:1', roof: ['#2e7d4f', '#fbf7ee'], felt: '#2a4a7a', dealer: ['Gus', 12, '#e86a33', '#3a3a40', ['Pick a face, any face.', 'Three dice, three chances.', 'Triples pay three to one!']] },
+  { id: 'bj', x: -16, d: -2.75, game: Blackjack, fov: 48, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Four decks, four seats. Take one.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
+  { id: 'rl', x: -7, d: -2.75, game: Roulette, fov: 50, sign: 'ROULETTE', sub: 'single zero', roof: ['#002145', '#f2a900'], felt: '#1f6b45', dealer: ['Sofia', 7, '#6b1d2a', '#1d2430', ['Single zero wheel, European style.', 'Place your bets, folks.', 'Thirty-five to one on a straight up number.']] },
+  { id: 'dc', x: 2, d: -2.75, game: Dice, fov: 46, sign: 'CHUCK-A-LUCK', sub: 'three dice · up to 3:1', roof: ['#2e7d4f', '#fbf7ee'], felt: '#2a4a7a', dealer: ['Gus', 12, '#e86a33', '#3a3a40', ['Pick a face, any face.', 'Three dice, three chances.', 'Triples pay three to one!']] },
 ];
 const STALLS = [
   { x: -17.5, d: 4.6, sign: 'MINI DONUTS', sub: 'cinnamon sugar', roof: ['#d4587b', '#fbf7ee'], felt: '#e8d2b0', vendor: ['Ava', 21, '#d4587b', '#26304a', ['Mini donuts, hot out of the fryer!', 'Cinnamon sugar is the only correct topping.']] },
@@ -26,6 +26,7 @@ const STALLS = [
 ];
 const POLES = [-22, -13, -4, 5, 14, 23];
 const DETAIL_R = 70, FOCUS_TIME = 0.8, WANDER = 0.9;
+const NOBODY = new Set();
 const BULBS = ['#ffd58a', '#ffd58a', '#ffe7b0', '#ff9b6b', '#8fd0ff', '#ffd58a', '#b7ff9b'];
 
 export class Festival {
@@ -46,7 +47,7 @@ export class Festival {
     this.materials.push(...this.cast.materials);
     this.props = new THREE.Group();
     this.scene.add(this.props);
-    this.view = { eye: new THREE.Vector3(), at: new THREE.Vector3(), k: 0 };
+    this.view = { eye: new THREE.Vector3(), at: new THREE.Vector3(), k: 0, fov: 0 };
     this.seatAt = new THREE.Vector3();
     this.ray = new THREE.Raycaster();
     this.railH = 0;
@@ -172,7 +173,10 @@ export class Festival {
     const P = this.f.pt(14, 1), f = frame([P.x, P.z], FEST.heading), parts = this.parts;
     const y0 = Math.max(...[[-1.3, -1.3], [1.3, 1.3], [-1.3, 1.3], [1.3, -1.3], [0, 0]].map(([s, t]) => f.pt(s, t).y));
     const felt = '#1f6b45', wood = '#5a3a22', gold = '#f2a900', navy = '#002145';
-    parts.push([new THREE.CylinderGeometry(1.25, 1.25, 0.06, 28).translate(P.x, y0 + 0.77, P.z), felt]);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.06, 28).translate(P.x, y0 + 0.77, P.z), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: felt, roughness: 0.9 })), 0.3, 0.7));
+    top.castShadow = top.receiveShadow = true;
+    this.scene.add(top);
+    this.materials.push(top.material);
     parts.push([new THREE.TorusGeometry(1.27, 0.06, 6, 28).rotateX(Math.PI / 2).translate(P.x, y0 + 0.79, P.z), wood]);
     parts.push([new THREE.CylinderGeometry(0.16, 0.32, 0.8, 10).translate(P.x, y0 + 0.34, P.z), wood]);
     solid(f, 0, 0, 2.5, 2.5, y0 - 0.3, y0 + 0.8);
@@ -188,15 +192,13 @@ export class Festival {
       const p = f.pt(s, t);
       parts.push([new THREE.CircleGeometry(0.17, 3).rotateZ(-Math.PI / 2).rotateY(f.h + Math.PI - (side * Math.PI) / 2).translate(p.x, y0 + 2.62, p.z), k % 2 ? '#fbf7ee' : navy]);
     }
-    const b = { id: 'pk', label: 'POKER', f, y0, Game: Poker, x: 14, d: 1 };
-    b.fit = [...Array(16).keys()].map((k) => this.at(b, Math.sin(k * Math.PI / 8) * 1.3, Math.cos(k * Math.PI / 8) * 1.3, 0.8));
+    const b = { id: 'pk', label: 'POKER', f, y0, Game: Poker, fov: 54, x: 14, d: 1 };
+    b.fit = [...Array(16).keys()].map((k) => this.at(b, Math.sin(k * Math.PI / 8) * 1.15, Math.cos(k * Math.PI / 8) * 1.15, 0.8));
     b.seats = [...Array(6).keys()].map((k) => {
       const a = Math.PI + 0.75 + (k * (Math.PI * 2 - 1.5)) / 5;
-      const st = f.pt(Math.sin(a) * 1.85, Math.cos(a) * 1.85), cd = this.at(b, Math.sin(a) * 0.85, Math.cos(a) * 0.85, 0.802);
+      const st = f.pt(Math.sin(a) * 1.85, Math.cos(a) * 1.85);
       parts.push([new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12).translate(st.x, y0 + 0.47, st.z), '#c8102e'], [new THREE.CylinderGeometry(0.035, 0.05, 0.47, 6).translate(st.x, y0 + 0.235, st.z), '#2a2d33']);
-      const heading = Math.atan2(P.x - st.x, P.z - st.z);
-      const npc = this.cast.add({ name: 'Bot', x: st.x, z: st.z, heading, act: 'type', seat: y0 + 0.5 - st.y, look: castLook(30 + k * 7, ['#0055b7', '#f2a900', '#2e7d4f', '#9fb8d6', '#d4587b', '#3d4f63'][k], '#26304a'), shown: false, lines: ['Nice hand.', 'I fold. I always fold.', 'Blinds are going up next orbit. Kidding.'] });
-      return { npc, a, card: cd, side: f.R.clone().multiplyScalar(Math.cos(a)).addScaledVector(f.F, -Math.sin(a)), yaw: f.h + a };
+      return { a };
     });
     const dp = f.pt(0, -1.7);
     b.npc = this.cast.add({ name: 'Lena · poker dealer', x: dp.x, z: dp.z, heading: f.h, look: castLook(5, '#1f1f24', '#1d2024'), lines: ['Texas Hold\'em, blinds a quarter and fifty cents.', 'Sit down, buy in, and I will deal you in next hand.', 'No phones at the table. Okay, phones at the table.'] });
@@ -269,7 +271,7 @@ export class Festival {
     at(2.9, -0.8, Math.PI, { name: 'Lucas', act: 'stand', look: castLook(44, '#9fb8d6', '#26304a'), lines: ['Fours. I only bet fours.', 'Chuck-a-luck is older than the university, apparently.'] });
     at(-17.5, 2.9, 0, { name: 'Mia', act: 'stand', look: castLook(45, '#d4587b', '#26304a'), lines: ['The donut line is worth it.', 'Market nights down at Wreck are the best part of term.'] });
     at(-9, 2.7, 0, { name: 'Ethan', act: 'cheer', look: castLook(46, '#6b4fa0', '#3a3a40'), lines: ['Taro or brown sugar? Both. The answer is both.'] });
-    at(17.8, 3.6, -2.2, { name: 'Priya', act: 'stand', look: castLook(47, '#e86a33', '#1d2430'), lines: ['Poker table fills up fast on market nights.', 'Bea the bot bluffs way too much.'] });
+    at(17.8, 3.6, -2.2, { name: 'Priya', act: 'stand', look: castLook(47, '#e86a33', '#1d2430'), lines: ['Poker table fills up fast on market nights.', 'Lena deals a fast game.'] });
     this.walkers = [0, 1, 2].map((k) => ({ n: at(0, 0, 0, { name: ['Sam', 'Noor', 'Theo'][k], act: 'walk', speed: 1.2, look: castLook(50 + k, ['#3d4f63', '#c8102e', '#f1ece2'][k], '#26304a'), lines: ['Have you tried the bubble tea?', 'Heading to the poker table later.', 'These string lights are a whole mood.'] }), u: k / 3 }));
   }
 
@@ -330,6 +332,7 @@ export class Festival {
 
   open(b) {
     this.active = b;
+    this.view.fov = b.fov;
     pushEsc(this.leave);
     this.seatAt.copy(this.ctx.player.pos);
     this.railH = 0;
@@ -353,6 +356,10 @@ export class Festival {
     return this.view.k > 0 ? this.view : null;
   }
 
+  get company() {
+    return this.active?.game.company?.() || NOBODY;
+  }
+
   frameTable(b) {
     const g = b.game, v = this.view;
     if (g.focus) {
@@ -368,7 +375,7 @@ export class Festival {
     if (!cam || !b.fit) return;
     this.railH = Math.max(this.railH, rail ? rail + 24 : 0);
     const fwd = this.fwd.subVectors(v.at, v.eye).normalize(), right = this.right.crossVectors(fwd, this.up).normalize(), up = this.camUp.crossVectors(right, fwd);
-    const ty = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), tx = (ty * innerWidth) / innerHeight, lo = -1 + (2 * this.railH) / innerHeight, hi = 0.86, side = 0.94;
+    const ty = Math.tan(THREE.MathUtils.degToRad(v.fov) / 2), tx = (ty * innerWidth) / innerHeight, lo = -1 + (2 * this.railH) / innerHeight, hi = 0.86, side = 0.94;
     const pts = b.fit.map((p) => { const d = this.tmp.subVectors(p, v.eye); return [d.dot(right), d.dot(up), d.dot(fwd)]; });
     const shift = (back) => {
       let xl = -Infinity, xh = Infinity, yl = -Infinity, yh = Infinity;
@@ -450,6 +457,8 @@ export class Festival {
       this.walk(dt);
       const h = hourNow(this.ctx), night = h >= sunsetHour() - 0.5 || h < 3;
       this.bulbMat.color.set(night ? '#ffffff' : '#9a8f78');
+      this.lit = Math.max(0, Math.min(1, (this.lit || 0) + (night ? dt : -dt) / 4));
+      glow(this.lit);
     }
     this.cast.update(dt, near);
     this.cast.hud(near && play);

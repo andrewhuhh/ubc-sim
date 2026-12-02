@@ -1,56 +1,18 @@
 import { ECON } from '../src/net/protocol.js';
-import { apply } from '../src/economy/actions.js';
+import { apply, WALLET_MAX } from '../src/economy/actions.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
+import { liveWeather } from './weather.js';
+import { SPAWN_WINDOW } from '../src/activities/foraging/fungiloot.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
+import { announce, catchEvent } from './news.js';
 
-const TRIES = 4, CIDS = 16, TABLES = 4;
+const TRIES = 4, CIDS = 16;
+/** Acts whose outcome depends on the weather, which the server reads itself (weather.js) instead of taking the client's. */
+const WEATHERED = new Set(['cast', 'sell', 'clothsell', 'forage']);
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand']);
-/** A casino payout or poker cash-out of at least this many cents is logged to anomalies for review. It is never refused. */
-const BIG_WIN = 1_000_000, CASINO = new Set(['roulette', 'dice', 'bj', 'poker']);
-
-/**
- * The poker tables' banks (D1 casino_tables): the chips bought in at each table and not yet cashed out.
- * apply() draws on the copy read for this try; commit() takes what it drew out of D1 before the save is written
- * (refused if another account got there first) and adds what was bought in after, so a crash between the two
- * writes can lose chips but never make them.
- */
-async function banks(env, acts) {
-  const ids = [...new Set(acts.filter((a) => a.t === 'poker' && typeof a.tb === 'string').map((a) => a.tb))];
-  if (ids.length > TABLES) throw new HttpError(400, 'bad_actions');
-  const have = new Map(), delta = new Map();
-  for (const id of ids) have.set(id, (await env.DB.prepare('SELECT chips FROM casino_tables WHERE id = ?').bind(id).first('chips')) ?? 0);
-  const move = (id, c) => {
-    have.set(id, have.get(id) + c);
-    delta.set(id, (delta.get(id) ?? 0) + c);
-  };
-  const credit = (list) => Promise.all(list.map(([id, c]) => env.DB.prepare('INSERT INTO casino_tables (id, chips) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET chips = chips + excluded.chips').bind(id, c).run()));
-  return {
-    tables: {
-      take(id, c) {
-        const got = Math.max(0, Math.min(c, have.get(id)));
-        move(id, -got);
-        return got;
-      },
-      put: move,
-    },
-    /** Takes the chips cashed out from D1. Returns a function that gives them back, or null when a bank ran short. */
-    async reserve() {
-      const done = [];
-      for (const [id, d] of delta) {
-        if (d >= 0) continue;
-        const res = await env.DB.prepare('UPDATE casino_tables SET chips = chips - ? WHERE id = ? AND chips >= ?').bind(-d, id, -d).run();
-        if (!res.meta.changes) {
-          await credit(done);
-          return null;
-        }
-        done.push([id, -d]);
-      }
-      return () => credit(done);
-    },
-    commit: () => credit([...delta].filter(([, d]) => d > 0)),
-  };
-}
+/** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
+const BIG_WIN = 1_000_000;
 
 /**
  * Credits a server-only payout (PAYOUTS with `server`, such as a paintball knockout the Region confirmed) to an
@@ -76,7 +38,6 @@ export async function grant(env, accountId, src, c, now = Date.now()) {
  * and answers with the resulting OWNED keys, in their sections. Each act carries an increasing number `n` per `cid`;
  * an act at or below the last number taken from that cid is a replay and is skipped, so a retried or
  * resent batch never applies twice. A refused act (not enough money, an unknown item) is skipped too.
- * Casino acts carry their outcome back in the result's out.
  */
 export async function econ(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
@@ -84,38 +45,66 @@ export async function econ(request, env, now = Date.now()) {
   const cid = typeof body?.cid === 'string' && new RegExp('^[\\w-]{1,' + ECON.cidMax + '}$').test(body.cid) ? body.cid : null;
   const acts = Array.isArray(body?.acts) ? body.acts : null;
   if (!cid || !acts || acts.length > ECON.actsMax || acts.some((a) => !a || typeof a !== 'object' || !Number.isSafeInteger(a.n))) throw new HttpError(400, 'bad_actions');
+  const sky = acts.some((a) => WEATHERED.has(a.t)) ? await liveWeather(now) : null, since = Math.floor(now / SPAWN_WINDOW) * SPAWN_WINDOW;
+  const weather = sky?.kind ?? 'clear', rained = !!sky && (sky.kind === 'rain' || sky.rain.some((t) => t + 3600000 > since));
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const from = row?.version ?? 0;
     const data = row ? stored(row) : { v: 2, sections: {} };
     const book = (data.econ ||= { meter: {}, seen: {} });
-    const bank = await banks(env, acts);
-    const ctx = { now, meter: book.meter, house: (book.house ||= {}), tables: bank.tables };
+    delete book.house;
+    const ctx = { now, meter: book.meter, server: true, weather, rained };
     const s = economyOf(data);
     let seen = book.seen[cid]?.n ?? 0;
-    const results = [], odd = [];
+    const results = [], odd = [], news = [];
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     for (const a of acts) {
       if (a.n <= seen) { results.push({ n: a.n, dup: true }); continue; }
       seen = a.n;
       const { items, seed, ...r } = apply(s, a, { ...ctx, rand });
+      const it = r.ok && a.t === 'land' && catchEvent(accountId, r.line);
+      if (it) news.push(it);
       results.push({ n: a.n, ...r });
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
-      else if (r.ok && CASINO.has(a.t) && r.c >= BIG_WIN) odd.push({ t: a.t, src: a.op, big: r.c });
     }
     book.seen[cid] = { n: seen, at: now };
     const cids = Object.entries(book.seen).sort((x, y) => y[1].at - x[1].at);
     if (cids.length > CIDS) book.seen = Object.fromEntries(cids.slice(0, CIDS));
     putEconomy(data, s);
-    const undo = await bank.reserve();
-    if (!undo) continue;
-    if (!(await writeSave(env, accountId, from, data, now))) {
-      await undo();
-      continue;
-    }
-    await bank.commit();
+    if (!(await writeSave(env, accountId, from, data, now))) continue;
     if (odd.length) await logAnomaly(env, accountId, { kind: 'econ', detail: odd.slice(0, 20) }, now);
+    if (news.length) await announce(env, body.room, news);
     return json({ version: from + 1, from, seen, sections: ownedOf(data), results });
   }
   throw new HttpError(409, 'busy');
 }
+
+const MOVES_KEPT = 128;
+/**
+ * Moves money between an account's wallet and a table the Casino DO deals (server/casino.js): c < 0 stakes a bet
+ * and is refused when the wallet can't cover it, c > 0 pays back. Each move carries a unique key; a key already
+ * applied is skipped, so a retried move never applies twice. Payouts of BIG_WIN or more are logged to anomalies.
+ * Returns { ok, c } with the cents moved, { ok, c: 0, dup } for a replay, or { ok: false, err }.
+ */
+export async function tableMove(env, accountId, key, c, game, now = Date.now()) {
+  if (!accountId || !Number.isSafeInteger(c) || !c) return { ok: false, err: 'bad_amount' };
+  for (let i = 0; i < TRIES; i++) {
+    const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
+    const data = row ? stored(row) : { v: 2, sections: {} };
+    const book = (data.econ ||= { meter: {}, seen: {} });
+    const done = (book.moves ||= []);
+    if (done.includes(key)) return { ok: true, c: 0, dup: true };
+    const s = economyOf(data);
+    if (-c > s.wallet.cents) return { ok: false, err: 'funds' };
+    const got = c < 0 ? c : Math.min(c, WALLET_MAX - s.wallet.cents);
+    s.wallet.cents += got;
+    done.push(key);
+    if (done.length > MOVES_KEPT) done.splice(0, done.length - MOVES_KEPT);
+    putEconomy(data, s);
+    if (!(await writeSave(env, accountId, row?.version ?? 0, data, now))) continue;
+    if (c >= BIG_WIN || got < c) await logAnomaly(env, accountId, { kind: 'econ', detail: [{ t: game, src: 'table', ...(got < c ? { clipped: true, want: c, got } : { big: c }) }] }, now);
+    return { ok: true, c: got };
+  }
+  return { ok: false, err: 'busy' };
+}
+

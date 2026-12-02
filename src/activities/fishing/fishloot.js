@@ -1,4 +1,6 @@
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
+/** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS). */
+export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a'];
 export const SHINY_ODDS = 1 / 128;
 export const TREASURE_ODDS = 1 / 1000;
 const TIDE_HOURS = 12.42;
@@ -182,7 +184,8 @@ export function conditions(zone, hourOverride, weather) {
   tags.add(zone.fresh ? 'fresh' : 'sea');
   if (hour < 5.5 || hour >= 21) tags.add('night');
   else tags.add('day');
-  if ((hour >= 5 && hour < 8) || (hour >= 17 && hour < 20.5)) tags.add('twilight');
+  if (hour >= 5 && hour < 8) tags.add('twilight').add('dawn');
+  if (hour >= 17 && hour < 20.5) tags.add('twilight').add('dusk');
   if (month >= 2 && month <= 4) tags.add('spring');
   if (month >= 6 && month <= 9) tags.add('summer');
   if (month === 12 || month <= 2) tags.add('winter');
@@ -208,8 +211,10 @@ export function pool(zone, tags) {
   });
 }
 
-export function tierWeights(zone, tags) {
+/** Tier weights for a bite. `real` holds the conditions a spot's `hidden` windows are checked against: the server passes its own clock's. */
+export function tierWeights(zone, tags, real = tags) {
   const tw = zone.tiers.slice();
+  for (const [when, k] of zone.hidden || []) if (when.every((t) => real.has(t))) k.forEach((m, i) => (tw[i] *= m));
   if (tags.has('night')) { tw[3] *= 1.25; tw[4] *= 1.5; }
   if (tags.has('twilight')) { tw[2] *= 1.25; tw[3] *= 1.25; }
   if (tags.has('rain')) tw[1] *= 1.15;
@@ -223,14 +228,20 @@ const pick = (list, rand) => {
   return list.findLast(([, w]) => w > 0)?.[0];
 };
 
-export function roll(zone, tags, rand = Math.random) {
+/**
+ * Rolls a catch. `real` holds the conditions hidden windows are checked against; `force` (a frenzy's fish) is
+ * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll.
+ */
+export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null } = {}) {
   const all = pool(zone, tags);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
-  if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
+  if (force) list = [[force, 1]];
+  else if (boost && rand() < boost.p) list = [[boost.item, 1]];
+  else if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
   else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
-    const tw = tierWeights(zone, tags);
+    const tw = tierWeights(zone, tags, real);
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);

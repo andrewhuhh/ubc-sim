@@ -344,5 +344,8 @@ export class CameraRig {
     camera.position.lerp(focus.eye, e);
     camera.lookAt(focus.at);
     camera.quaternion.copy(this.qt.copy(this.q).slerp(camera.quaternion, e));
+    if (!focus.fov) return;
+    camera.fov += (focus.fov - camera.fov) * e;
+    camera.updateProjectionMatrix();
   }
 }

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf, rouletteReturn, rouletteOdds, chuckReturn, rand, shuffle, deck } from '../src/activities/casino/rules.js';
-import { spin, roll, blackjack, POKER } from '../src/activities/casino/house.js';
+import { cleanBets, rouletteSpot, diceFace, BJ } from '../src/activities/casino/house.js';
 import { apply, fresh } from '../src/economy/actions.js';
-import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, botMove, inHand } from '../src/activities/casino/holdem.js';
+import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, inHand } from '../src/activities/casino/holdem.js';
 
 const S = { s: 0, h: 1, d: 2, c: 3 };
 const R = { 2: 0, 3: 1, 4: 2, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, T: 8, J: 9, Q: 10, K: 11, A: 12 };
@@ -53,6 +53,12 @@ check('six-deck shoe', () => {
   assert.ok(s.due);
 });
 
+check('blackjack: four-deck shoe cut at 75%', () => {
+  assert.equal(deck(BJ.decks).length, 208);
+  assert.equal(BJ.cut, deck(BJ.decks).length / 4);
+  assert.equal(BJ.seats, 4);
+});
+
 check('fair rng', () => {
   const hist = Array(6).fill(0);
   for (let i = 0; i < 60000; i++) hist[rand(6)]++;
@@ -93,20 +99,13 @@ check('chuck-a-luck payouts', () => {
 
 check('no table limits: any bet the wallet covers, nothing more', () => {
   const big = 2_500_000;
-  assert.equal(spin({ n17: big, red: big }, big * 2, () => 0).stake, big * 2);
-  assert.equal(spin({ n17: big }, big - 1, () => 0).err, 'funds');
-  assert.equal(spin({ red: 10 }, big).err, 'bad_bet');
-  assert.equal(spin({ red: 1.5 }, big).err, 'bad_bet');
-  assert.equal(roll({ 1: big, 6: big }, big * 2, () => 0).stake, big * 2);
-  assert.equal(roll({ 1: big, 6: big }, big * 2 - 1).err, 'funds');
-  assert.equal(blackjack({}, { op: 'deal', bet: big }, big).stake, big);
-  assert.equal(blackjack({}, { op: 'deal', bet: big }, big - 1).err, 'funds');
-  assert.equal(blackjack({}, { op: 'deal', bet: 99 }, big).err, 'bad_bet');
-  const s = fresh();
-  s.wallet.cents = big;
-  assert.equal(apply(s, { t: 'poker', op: 'in', tb: 'r/pk', c: big }, { now: 0 }).c, big);
-  assert.equal(apply(s, { t: 'poker', op: 'in', tb: 'r/pk', c: POKER.buyMin }, { now: 0 }).err, 'funds');
-  assert.equal(apply(s, { t: 'poker', op: 'in', tb: 'r/pk', c: POKER.buyMin - 1 }, { now: 0 }).err, 'bad_amount');
+  assert.equal(cleanBets({ n17: big, red: big }, rouletteSpot).total, big * 2);
+  assert.equal(cleanBets({ n37: 100 }, rouletteSpot), null);
+  assert.equal(cleanBets({ red: 1.5 }, rouletteSpot), null);
+  assert.equal(cleanBets({ red: -100, black: 300 }, rouletteSpot), null);
+  assert.equal(cleanBets({ 1: big, 6: big }, diceFace).total, big * 2);
+  assert.equal(cleanBets({ 7: 100 }, diceFace), null);
+  assert.equal(apply(fresh(), { t: 'poker', op: 'in', tb: 'r/pk', c: big }, { now: 0 }).err, 'bad_action');
 });
 
 check('hand evaluator ranks', () => {
@@ -252,15 +251,16 @@ check('fold out and disconnect fold', () => {
   assert.equal(t.seats[1].stack, 975);
 });
 
-check('bots play thousands of hands without leaking chips', () => {
+check('random players play thousands of hands without leaking chips', () => {
   for (let g = 0; g < 300; g++) {
     const t = table(25, 50);
-    for (let i = 0; i < 6; i++) if (rand(4)) sit(t, i, { id: 'b' + i, name: 'B' + i, bot: true, stack: 200 + rand(20) * 50 });
+    for (let i = 0; i < 6; i++) if (rand(4)) sit(t, i, { id: 'b' + i, name: 'B' + i, stack: 200 + rand(20) * 50 });
     const start = t.seats.reduce((a, s) => a + (s?.stack || 0), 0);
     for (let h = 0; h < 30 && deal(t); h++) {
       let guard = 0;
       while (t.phase !== 'done' && guard++ < 200) {
-        const [a, to] = botMove(t, t.turn);
+        const L = legal(t, t.turn), pick = rand(10);
+        const [a, to] = pick < 2 ? ['fold'] : pick < 4 && L.raise ? ['raise', L.minTo + rand(Math.max(1, L.maxTo - L.minTo + 1))] : [L.check ? 'check' : 'call'];
         assert.ok(act(t, t.turn, a, to), a);
       }
       assert.equal(t.phase, 'done');

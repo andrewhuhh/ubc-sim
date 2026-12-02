@@ -8,6 +8,7 @@ import { merge, canvasTex } from './clubkit.js';
 import { bindings as K } from '../../core/bindings.js';
 import { bystander, flinchPose } from '../../npc/bystander.js';
 import { hitTargets } from '../../core/targets.js';
+import { ambient, REST } from '../../npc/chatter.js';
 
 const SHIRTS = ['#2b4a7a', '#7a2b33', '#2f6b4f', '#d6b14a', '#e8e4dc', '#3b3f46', '#8a5a9e', '#c9663a', '#4f86b8', '#1f2a44', '#b83b5e', '#002145', '#f2a900', '#6b8f71'];
 const PANTS = ['#2d3340', '#24334f', '#3c4f6e', '#1d1f23', '#6f6a5c', '#8a7b62', '#4a4f58'];
@@ -177,7 +178,10 @@ export class Cast {
     for (const c of this.people) {
       if (!c.lines) continue;
       const w = this.world(c), d = Math.hypot(w.x - P.x, w.z - P.z);
-      if (d < 3 && !c.near && now > c.next) this.chat(c);
+      if (d < 3 && !c.near && now > c.next && ambient(3600, now)) {
+        this.chat(c);
+        c.next = now + REST;
+      }
       if (d < 3) c.near = true;
       else if (d > 4.5) c.near = false;
     }

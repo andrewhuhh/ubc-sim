@@ -1,17 +1,17 @@
 // The economy's rules: what each action does to the wallet, the backpack, the shops' memory of what they
 // bought, the fish and mushroom notebooks and the plants in the ground. The Worker (server/econ.js) runs them as the authority, with its own clock, its own meters and
 // its own prices; the browser (net/ledger.js) runs the same rules to predict the result before the server
-// answers. Casino games (roulette, dice, bj) and the poker table bank only run on the server: the browser
+// answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
 import { price, category, itemOf, clothPrice } from './prices.js';
 import { BOX } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor, patch } from './closet.js';
-import { spin, roll as chuck, blackjack, POKER } from '../activities/casino/house.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
+import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
 
@@ -42,12 +42,6 @@ export const PAYOUTS = {
 };
 
 /**
- * The house's float at the poker tables, a token bucket per account: a cash-out beyond the chips bought in at
- * that table (its bank) is paid from it, which covers winnings from the house's bots.
- */
-export const POKER_HOUSE = { burst: 5000, perMin: 500 };
-
-/**
  * Value of what may be found, in cents, per item kind: a token bucket like PAYOUTS. Produce and seeds are
  * stashed as is; mushrooms are rolled by forage. Fish and grown crops come only from cast/land and harvest.
  */
@@ -61,7 +55,7 @@ const STASH = new Set(['produce', 'seed']);
 /** Fishing: the least time between casts, and from a cast to landing its catch, in ms. A line that isn't landed
  * has to be reeled in first: near/far are the cast range in m, reel the wind-in speed in m/s, slack the share of
  * that wind-in time the server holds a new cast back for. */
-export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 8, slack: 0.85 };
+export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 8, slack: 0.85, aim: 1.5, late: 1500 };
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 
 /** Fares for vehicles that charge to unlock, by vehicle kind (world/vehicles.js `fee`), in cents. */
@@ -74,6 +68,7 @@ const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, closet: freshCloset() });
 
 const int = (v) => (Number.isInteger(v) ? v : NaN);
+const point = (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n) && Math.abs(n) < 1e5) ? v : null);
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
 const kindOf = (e) => e.k + ':' + e.id;
 
@@ -148,23 +143,24 @@ function remove(bag, us) {
  * Applies one action to an economy state, in place. `ctx.now` is the clock and `ctx.rand` the random source
  * for rolls; `ctx.meter` (the server's bookkeeping: payout and find buckets and the fish on the line) turns on
  * the limits and makes the rolls binding, which only the server does. Without it, the action's own fields (the
- * catch, the mushroom's mass, the crop's size) stand in for the server's roll as a prediction. `ctx.house` (the
- * player's casino tables) lets the casino acts run and `ctx.tables` ({ take, put } over each poker table's
- * bank of bought-in chips) holds cash-outs to what was bought in; only the server passes them. `ctx.trusted`
+ * catch, the mushroom's mass, the crop's size) stand in for the server's roll as a prediction. `ctx.server` lets the
+ * server-only acts (box openings, patches) run; only the server passes it. `ctx.trusted`
  * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
+ * `ctx.weather` is the server's own reading of the weather kind; when set, it replaces the weather a cast, a
+ * sale or a forage claims. `ctx.rained` (server only) says whether it rained in this mushroom spawn window, which
+ * rain-only mushrooms need.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
  * produce into a basket; { t: 'sell', shop, us, h, wet } items to a shop at hour h; { t: 'cast', zone, h, wx,
- * perfect } rolls the catch; { t: 'land', won, line } lands it; { t: 'forage', id, kg, rain } picks a mushroom;
- * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'roulette', bets }
- * and { t: 'dice', bets } stake, draw and pay in one step; { t: 'bj', op, bet } a blackjack move (house.js);
- * { t: 'poker', op: 'in' | 'out', tb, c } a buy-in or cash-out at poker table tb. Cosmetics: { t: 'boxbuy', shop, id, u }
- * buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
+ * perfect, d, at, p } rolls the catch (`at` where it landed and `p` where it was thrown from, [x, z], which a live
+ * frenzy or a fresh breach checks); { t: 'land', won, line } lands it; { t: 'forage', id, kg, rain } picks a mushroom;
+ * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop.
+ * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
  * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us, h, wet } sells cloth.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, house = null, tables = null, trusted = false }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, weather = null, rained = null }) {
   const w = s.wallet, bag = s.backpack;
   switch (a?.t) {
     case 'earn': {
@@ -193,38 +189,6 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       w.cents -= it.price;
       w.owned.push(it.id);
       return { ok: true, c: it.price };
-    }
-    case 'roulette':
-    case 'dice':
-    case 'bj': {
-      if (!house) return { ok: false, err: 'server_only' };
-      const r = a.t === 'roulette' ? spin(a.bets, w.cents) : a.t === 'dice' ? chuck(a.bets, w.cents) : blackjack((house.bj ||= {}), a, w.cents);
-      if (r.err) return { ok: false, err: r.err, ...(r.out ? { out: r.out } : {}) };
-      w.cents -= r.stake;
-      const c = Math.min(r.pay, WALLET_MAX - w.cents);
-      w.cents += c;
-      return { ok: true, c, out: r.out, ...(c < r.pay ? { clipped: true } : {}) };
-    }
-    case 'poker': {
-      const c = int(a.c);
-      if (typeof a.tb !== 'string' || !/^[\w/-]{1,48}$/.test(a.tb)) return { ok: false, err: 'bad_table' };
-      if (a.op === 'in') {
-        if (!(c >= POKER.buyMin)) return { ok: false, err: 'bad_amount' };
-        if (c > w.cents) return { ok: false, err: 'funds' };
-        w.cents -= c;
-        tables?.put(a.tb, c);
-        return { ok: true, c };
-      }
-      if (a.op !== 'out') return { ok: false, err: 'bad_action' };
-      if (!(c > 0 && c <= WALLET_MAX)) return { ok: false, err: 'bad_amount' };
-      let got = c;
-      if (tables) {
-        got = tables.take(a.tb, c);
-        if (got < c && meter) got += draw((meter.pay ||= {}), 'poker', POKER_HOUSE, c - got, now);
-      }
-      got = Math.min(got, WALLET_MAX - w.cents);
-      w.cents += got;
-      return { ok: true, c: got, clipped: got < c };
     }
     case 'ride': {
       const c = RIDES[a.kind];
@@ -257,7 +221,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !shop.buys[category(e)] || !itemOf(e))) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       for (const e of list) {
         const k = kindOf(e), n = satOf(s.shops, shop.id, k, now);
@@ -279,7 +243,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       return { ok: true, c: box.price, item: place(bag, { k: 'box', id: box.id }, a.u, now) };
     }
     case 'open': {
-      if (!house) return { ok: false, err: 'server_only' };
+      if (!server) return { ok: false, err: 'server_only' };
       const it = bag.items.find((x) => x.u === a.u && x.k === 'box' && BOX[x.id]);
       if (!it) return { ok: false, err: 'no_box' };
       if (!roomFor(s.closet)) return { ok: false, err: 'full' };
@@ -287,7 +251,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       return { ok: true, out: { box: it.id, ...receive(s.closet, rollBox(BOX[it.id], rand), now) } };
     }
     case 'patch': {
-      if (!house) return { ok: false, err: 'server_only' };
+      if (!server) return { ok: false, err: 'server_only' };
       const r = patch(s.closet, a.us, rand, now);
       return r.ok ? { ok: true, out: r } : r;
     }
@@ -296,7 +260,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => s.closet.cloth.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       for (const x of list) {
         const k = 'cloth:' + x.b, n = satOf(s.shops, shop.id, k, now);
@@ -310,17 +274,23 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       return { ok: true, c, n: list.length };
     }
     case 'cast': {
-      const zone = ZONES[a.zone];
-      if (!zone) return { ok: false, err: 'bad_zone' };
+      if (!ZONES[a.zone]) return { ok: false, err: 'bad_zone' };
+      const d = a.perfect ? LINE.far : num(a.d, LINE.near, LINE.far) ?? LINE.far;
       if (meter) {
         if (now - (meter.cast || 0) < Math.max(LINE.gap, meter.wind || 0)) return { ok: false, err: 'too_fast' };
         meter.cast = now;
-        meter.wind = ((a.perfect ? LINE.far : num(a.d, LINE.near, LINE.far) ?? LINE.far) / LINE.reel) * 1000 * LINE.slack;
+        meter.wind = (d / LINE.reel) * 1000 * LINE.slack;
       }
-      const tags = conditions(zone, num(a.h, 0, 24), typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear');
+      const at = point(a.at), from = point(a.p);
+      const thrown = at && from && Math.abs(Math.hypot(at[0] - from[0], at[1] - from[1]) - d) <= LINE.aim;
+      const fz = thrown && !ZONES[a.zone].fresh ? frenzyAt(now, ...at) : null;
+      const br = thrown && !fz ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
+      const zone = ZONES[fz ? fz.zone : a.zone];
+      const wx = weather ?? (typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear');
+      const tags = conditions(zone, num(a.h, 0, 24), wx);
       if (a.perfect) tags.add('perfect');
-      const c = roll(zone, tags, rand), it = c.item;
-      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now };
+      const c = roll(zone, tags, rand, { real: conditions(zone, null, wx), force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] } }), it = c.item;
+      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
       if (meter) meter.line = line;
       return { ok: true, line };
     }
@@ -339,9 +309,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
     case 'forage': {
       const spec = FUNGUS[a.id];
       if (!spec) return { ok: false, err: 'bad_item' };
+      if (spec.rainOnly && rained === false) return { ok: false, err: 'no_rain' };
       if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
       const [lo, hi] = spec.kg;
-      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * (a.rain ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
+      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * ((weather ? weather === 'rain' : a.rain) ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
       const kg = mass < 0.1 ? Math.round(mass * 1000) / 1000 : Math.round(mass * 10) / 10;
       const e = { k: 'fungi', id: spec.id, kg };
       if (meter) {

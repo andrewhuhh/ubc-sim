@@ -1,32 +1,46 @@
-import { bjTotal, bjValue, isBlackjack } from './rules.js';
+import * as THREE from 'three';
+import { bjTotal, bjValue } from './rules.js';
 import { BJ } from './house.js';
-import { CardRow, ChipStacks, feltPad, padAt } from './kit.js';
-import { balance, play, money } from '../../economy/wallet.js';
+import { CardRow, ChipStacks, feltPad, padAt, lit } from './kit.js';
+import { balance, money, holdWallet } from '../../economy/wallet.js';
+import { join, now, online } from '../../net/casino.js';
 import { canvasTex } from '../kit/clubkit.js';
+import { paintMaterial } from '../../render/paint.js';
 import { stat } from '../../core/stats.js';
 
-const { min: MIN } = BJ;
-const RESULT = { blackjack: 'Blackjack! Paid 3:2', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
+const WATCH = 30, PACE = BJ.card / 1000, CARDS = 7, SPOT = 0.143, HOLD = BJ.turn * 2 * BJ.seats + 20000;
+const SEAT_S = [-1.05, -0.35, 0.35, 1.05], SEAT_U = SEAT_S.map((s) => 0.5 + s / 3);
+const RESULT = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
+const ERR = { funds: 'Not enough on your UBCcard.', closed: 'Bets are closed.', min: 'Table minimum ' + money(BJ.min) + '.', turn: 'Not your turn.', not_allowed: 'Not allowed on this hand.', offline: "Can't reach the dealer.", busy: "Can't reach the dealer." };
+const total = (cs) => {
+  const t = bjTotal(cs);
+  return (t.soft && t.total < 21 ? 'soft ' : '') + t.total;
+};
 
+/**
+ * A seat at the blackjack booth, dealt by the room's Casino DO (server/blackjack.js) over net/casino.js. Everyone
+ * near the booth watches one table's hands; Sit takes the first free seat (an overflow table when this one is
+ * full). Cards come off the server's view one at a time, in deal order, and the wallet is held from the deal until
+ * this player's hand has settled on screen.
+ */
 export class Blackjack {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.rules = 'No table limit · blackjack pays 3:2 · dealer stands on soft 17 · 6-deck shoe';
-    this.shoe = 0;
-    this.due = false;
-    this.busy = false;
-    this.reveal = [];
-    this.bet = 200;
-    this.phase = 'bet';
-    this.hands = [];
-    this.dealer = [];
-    this.cur = 0;
+    this.rules = 'Min ' + money(BJ.min) + ' · 4 decks, reshuffled at 75% · dealer stands on soft 17 · blackjack 3:2 · double on any two · split once';
+    this.t = null;
+    this.table = null;
+    this.who = new Set();
+    this.known = {};
+    this.vis = {};
+    this.queue = [];
     this.wait = 0;
-    this.msg = 'Pick a bet and deal.';
+    this.bet = 200;
+    this.msg = '';
+    this.done = -1;
+    this.release = null;
+    this.was = false;
     this.cam = { at: [0, 0.2, 1.03], eye: [0, 1.1, 2.05] };
-    const row = (t, n) => Array.from({ length: n }, (_, i) => [fest.at(b, (i - (n - 1) / 2) * 0.13, t, 1.033), b.f.h]);
-    this.rows = [new CardRow(fest.props, row(-0.27, 6)), new CardRow(fest.props, row(0.12, 7))];
     this.pad = feltPad(fest.props, fest, b, 0, 0, 3.0, 0.84, canvasTex(1200, 336, (g, w, h) => {
       g.fillStyle = '#1f6b45';
       g.fillRect(0, 0, w, h);
@@ -43,11 +57,22 @@ export class Blackjack {
       g.fillText('Dealer must stand on all 17s', w / 2, h * 0.49);
       g.strokeStyle = 'rgba(251,247,238,0.8)';
       g.lineWidth = 4;
-      g.beginPath();
-      g.arc(w / 2, h * 0.857, 30, 0, Math.PI * 2);
-      g.stroke();
+      for (const u of SEAT_U) {
+        g.beginPath();
+        g.arc(u * w, h * (1 - SPOT), 30, 0, Math.PI * 2);
+        g.stroke();
+      }
     }));
-    this.chips = new ChipStacks(fest.props, 40);
+    this.dealer = new CardRow(fest.props, Array.from({ length: CARDS }, (_, i) => [fest.at(b, (i - (CARDS - 1) / 2) * 0.13, -0.27, 1.033), b.f.h]));
+    this.rows = SEAT_S.map(() => [0, 1].map(() => new CardRow(fest.props, Array.from({ length: CARDS }, () => [new THREE.Vector3(), b.f.h]))));
+    this.chips = new ChipStacks(fest.props, 80);
+    this.mats = [lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#f2d27a', roughness: 0.4 })), 0.5, 0.9), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#fbf7ee', roughness: 0.4 })), 0.4, 0.8)];
+    [this.ring, this.turnRing] = this.mats.map((m, k) => {
+      const r = new THREE.Mesh(new THREE.RingGeometry(0.066 + k * 0.012, 0.076 + k * 0.012, 32).rotateX(-Math.PI / 2), m);
+      r.visible = false;
+      fest.props.add(r);
+      return r;
+    });
     this.sync();
   }
 
@@ -55,118 +80,225 @@ export class Blackjack {
     return 'Play blackjack';
   }
 
-  total(cs) {
-    const t = bjTotal(cs);
-    return (t.soft && t.total < 21 ? 'soft ' : '') + t.total;
+  /** My seat at the table being watched: { i, seat }, or null. */
+  get me() {
+    const i = this.t?.seats.findIndex((s) => s?.me && !s.gone) ?? -1;
+    return i >= 0 ? { i, seat: this.t.seats[i] } : null;
   }
 
-  view() {
-    const hidden = this.phase === 'play';
-    const up = hidden && this.dealer.length ? bjValue(this.dealer[0]) : null;
-    const info = [['Dealer', this.dealer.length ? (up != null ? up + ' showing' : this.total(this.dealer)) : '–']];
-    this.hands.forEach((h, i) => info.push([(this.hands.length > 1 ? 'Hand ' + (i + 1) : 'You') + ' · ' + money(h.bet), this.total(h.cards) + (h.res ? ' · ' + RESULT[h.res] : ''), (h.res || '') + (this.phase === 'play' && i === this.cur && this.hands.length > 1 ? ' on' : '')]));
-    let rows;
-    if (this.phase === 'play') {
-      const h = this.hands[this.cur];
-      const two = h.cards.length === 2, cash = balance() >= h.bet;
-      const pair = two && this.hands.length === 1 && bjValue(h.cards[0]) === bjValue(h.cards[1]);
-      const go = !this.busy;
-      rows = [[{ a: 'hit', label: 'Hit', kind: 'go', on: go }, { a: 'stand', label: 'Stand', on: go }, { a: 'double', label: 'Double', on: go && two && cash }, { a: 'split', label: 'Split', on: go && pair && cash }]];
-    } else if (this.phase === 'dealer') rows = [];
-    else {
-      info.push(['Bet', money(this.bet)]);
-      rows = [[{ kind: 'tray', a: 'add', max: balance() - this.bet }, { a: 'deal', label: 'Deal', kind: 'go', on: !this.busy && this.bet >= MIN && balance() >= this.bet }, { a: 'clear', label: 'Clear', on: this.bet > 0 }]];
-    }
-    return { info, msg: this.phase === 'dealer' ? 'Dealer plays… ' + this.msg : this.msg, rows, hint: this.shoe ? 'Shoe ' + this.shoe + ' cards' + (this.due ? ' · reshuffle next hand' : '') : '' };
+  company() {
+    return this.who;
   }
 
   opened() {
-    if (this.phase === 'bet' && !this.busy) this.send({ op: 'look' });
+    this.msg = '';
+  }
+
+  shown(i, j) {
+    const h = this.t.seats[i].hands[j];
+    return h.cards.slice(0, this.vis[i + ':' + j] || 0);
+  }
+
+  dealerShown() {
+    const v = this.t;
+    return (v.hole ? [v.dealer[0], null] : v.dealer).slice(0, this.vis.d || 0);
+  }
+
+  view() {
+    const v = this.t, me = this.me;
+    if (!v) return { info: [], msg: this.table && online() ? '' : "Can't reach the dealer.", rows: [] };
+    const d = this.dealerShown(), settled = v.phase === 'done' && this.done === v.n;
+    const info = [['Dealer', d.length ? (d.includes(null) ? bjValue(d[0]) + ' showing' : total(d)) : '–'], ['Table ' + (v.id === 'bj' ? 1 : Number(v.id.slice(2)) + 1), v.seats.filter(Boolean).length + '/' + BJ.seats]];
+    me?.seat.hands.forEach((h, j) => {
+      const res = settled && h.res;
+      info.push([(me.seat.hands.length > 1 ? 'Hand ' + (j + 1) : 'You') + ' · ' + money(h.bet), total(this.shown(me.i, j)) + (res ? ' · ' + RESULT[res] : ''), (res || '') + (v.phase === 'play' && v.turn?.[0] === me.i && v.turn[1] === j && me.seat.hands.length > 1 ? ' on' : '')]);
+    });
+    const mine = me && v.phase === 'play' && v.turn?.[0] === me.i && !this.queue.length;
+    let rows, status;
+    if (!me) {
+      rows = [[{ a: 'sit', label: 'Sit', kind: 'go', on: online() }]];
+      status = v.phase === 'play' ? (v.seats[v.turn?.[0]]?.name || '') + ' to play' : v.phase === 'bet' ? 'Betting' : '';
+    } else if (v.phase === 'bet' && !me.seat.bet) {
+      rows = [[{ kind: 'tray', a: 'add', max: balance() - this.bet }, { a: 'deal', label: 'Bet ' + money(this.bet), kind: 'go', on: this.bet >= BJ.min && this.bet <= balance() }, { a: 'clear', label: 'Clear', on: this.bet > 0 }, { a: 'quit', label: 'Leave seat' }]];
+      status = 'Place your bet';
+    } else if (v.phase === 'bet') {
+      rows = [[{ a: 'clear', label: 'Clear' }, { a: 'quit', label: 'Leave seat' }]];
+      status = 'Waiting for the deal';
+    } else if (mine) {
+      const h = me.seat.hands[v.turn[1]], two = h.cards.length === 2, cash = balance() >= h.bet;
+      const pair = two && me.seat.hands.length === 1 && bjValue(h.cards[0]) === bjValue(h.cards[1]);
+      rows = [[{ a: 'hit', label: 'Hit', kind: 'go' }, { a: 'stand', label: 'Stand' }, { a: 'double', label: 'Double', on: two && cash }, { a: 'split', label: 'Split', on: pair && cash }]];
+      status = 'Your turn';
+    } else {
+      rows = [[{ a: 'quit', label: 'Leave seat' }]];
+      status = v.phase === 'play' ? (v.seats[v.turn?.[0]]?.name || '') + ' to play' : '';
+    }
+    const timed = v.phase === 'bet' || (v.phase === 'play' && !this.queue.length);
+    return { info, msg: this.msg || status, rows, timer: timed ? this.left() : null, hint: 'Shoe ' + v.shoe };
+  }
+
+  left() {
+    const v = this.t;
+    return Math.max(0, Math.min(1, (v.until - now()) / v.span));
   }
 
   act(a, d) {
-    if ((a === 'add' || a === 'clear') && this.phase !== 'play' && this.phase !== 'dealer') {
-      this.bet = a === 'add' ? this.bet + Number(d.v) : 0;
+    const me = this.me;
+    if (a === 'add') {
+      this.bet += Number(d.v);
       this.fest.tone('triangle', 1500, 1300, 0.04, 0.03);
       return this.sync();
     }
-    if (this.busy) return;
-    if (a === 'deal' && this.phase !== 'play' && this.phase !== 'dealer') {
-      if (balance() < this.bet) {
-        this.msg = 'Not enough on your UBCcard for ' + money(this.bet) + '.';
+    if (a === 'clear' && !me?.seat.bet) {
+      this.bet = 0;
+      return this.sync();
+    }
+    if (a === 'deal') {
+      if (this.bet > balance()) {
+        this.msg = ERR.funds;
         return this.sync();
       }
-      this.send({ op: 'deal', bet: this.bet });
-    } else if (this.phase === 'play' && ['hit', 'stand', 'double', 'split'].includes(a)) this.send({ op: a });
-  }
-
-  async send(move) {
-    this.busy = true;
-    this.sync();
-    const r = await play({ t: 'bj', ...move });
-    this.busy = false;
-    if (r.out) this.take(r.out, move.op);
-    if (!r.ok) this.msg = r.err === 'funds' ? 'Not enough on your UBCcard.' : r.err === 'offline' || r.err === 'busy' ? "Can't reach the dealer." : r.err === 'in_hand' ? 'Finish this hand first.' : this.msg;
-    this.sync();
-  }
-
-  take(v, op) {
-    this.shoe = v.shoe;
-    this.due = v.due;
-    if (v.phase === 'bet' || (op === 'look' && v.phase === 'done')) return;
-    this.hands = v.hands;
-    this.cur = v.cur;
-    if (op === 'deal') {
-      if (v.shuffled) this.fest.say(this.b.npc, 'Fresh six-deck shoe. Shuffling up.');
-      this.fest.tone('triangle', 900, 700, 0.06, 0.05);
+      return this.ask('bet', this.bet);
     }
-    if (op === 'split') this.fest.say(this.b.npc, v.hands.length === 2 && bjValue(v.hands[0].cards[0]) === 11 ? 'Split aces get one card each.' : 'Two hands. Play the first.');
-    if (v.phase === 'play') {
-      this.phase = 'play';
-      this.dealer = v.dealer;
-      this.msg = (op === 'deal' && v.peek ? 'Dealer checked for blackjack. ' : '') + 'Hit, stand, double or split.';
+    if (['sit', 'quit', 'clear', 'hit', 'stand', 'double', 'split'].includes(a)) this.ask(a);
+  }
+
+  ask(kind, ...args) {
+    this.msg = '';
+    if (!this.table?.ask(kind, ...args)) this.msg = ERR.offline;
+    this.sync();
+  }
+
+  on(m) {
+    const [kind] = m;
+    if (kind === 't') this.take(m[2]);
+    else if (kind === 'no') this.msg = ERR[m[3]] || 'The dealer refused that.';
+    else if (kind === 'shuffle') {
+      this.msg = 'Shuffle';
+      this.fest.say(this.b.npc, 'Shuffle. Fresh four-deck shoe.');
+    } else if (kind === 'down') {
+      this.msg = ERR.offline;
+      this.land();
+    }
+    this.sync();
+  }
+
+  /** A new view of the table: queues the cards it added, in the order the server dealt them. */
+  take(v) {
+    const old = this.t;
+    this.t = v;
+    this.who = new Set(v.who);
+    if (old?.phase !== v.phase) this.msg = this.msg === 'Shuffle' ? this.msg : '';
+    if (v.phase === 'bet' || v.phase === 'idle') {
+      this.known = {};
+      this.vis = {};
+      this.queue = [];
+      this.land();
       return;
     }
-    this.dealer = v.dealer.slice(0, 2);
-    this.reveal = v.dealer.slice(2);
-    if (op === 'deal' || !this.reveal.length) return this.settle();
-    this.phase = 'dealer';
-    this.wait = 0.7;
-    this.msg = 'Dealer shows ' + this.total(this.dealer) + '.';
+    const count = { d: v.hole ? 2 : v.dealer.length };
+    v.seats.forEach((s, i) => s?.hands.forEach((h, j) => (count[i + ':' + j] = h.cards.length)));
+    if (!old || old.id !== v.id || old.n !== v.n) {
+      this.known = { ...count };
+      this.vis = { ...count };
+      this.queue = [];
+      this.done = v.n;
+      return;
+    }
+    const push = (k) => {
+      this.queue.push(k);
+      this.known[k] = (this.known[k] || 0) + 1;
+    };
+    if (old.phase === 'bet') {
+      this.known = {};
+      for (let k = 0; k < 2; k++) {
+        v.seats.forEach((s, i) => s?.hands.length && push(i + ':0'));
+        push('d');
+      }
+      if (this.me?.seat.hands.length && !this.release) this.release = holdWallet(HOLD);
+    }
+    v.seats.forEach((s, i) => {
+      if (s?.hands.length !== 2 || this.known[i + ':1'] != null) return;
+      this.known[i + ':0'] = this.known[i + ':1'] = this.vis[i + ':1'] = 1;
+      this.vis[i + ':0'] = Math.min(this.vis[i + ':0'] || 0, 1);
+    });
+    for (const k of Object.keys(count).sort((x, y) => (x === 'd') - (y === 'd') || x.localeCompare(y))) while ((this.known[k] || 0) < count[k]) push(k);
   }
 
-  settle() {
-    let pay = 0, bet = 0;
-    for (const h of this.hands) {
-      pay += { blackjack: h.bet * 2.5, win: h.bet * 2, push: h.bet }[h.res] || 0;
-      bet += h.bet;
+  /** The cards and the dealer's draw are all on the felt: shows the result and lets the wallet catch up. */
+  settled() {
+    const v = this.t, seat = v.seats.find((s) => s?.me);
+    this.done = v.n;
+    const d = bjTotal(v.dealer).total, bj = v.dealer.length === 2 && d === 21;
+    const dealer = bj ? 'Dealer has blackjack.' : d > 21 ? 'Dealer busts with ' + d + '.' : 'Dealer stands on ' + d + '.';
+    this.land();
+    if (!seat?.hands.length) {
+      this.msg = dealer;
+      return;
     }
-    pay = Math.floor(pay);
-    this.phase = 'done';
-    const d = bjTotal(this.dealer).total;
-    this.msg = (isBlackjack(this.dealer) ? 'Dealer has blackjack. ' : d > 21 ? 'Dealer busts with ' + d + '. ' : 'Dealer stands on ' + d + '. ') + (pay > bet ? 'You win ' + money(pay - bet) + '.' : pay === bet ? 'Your bet comes back.' : 'You lose ' + money(bet - pay) + '.');
+    const bet = seat.hands.reduce((a, h) => a + h.bet, 0), pay = seat.pay || 0;
+    this.msg = dealer + ' ' + (pay > bet ? 'You win ' + money(pay - bet) + '.' : pay === bet ? 'Your bet comes back.' : 'You lose ' + money(bet - pay) + '.');
     stat('blackjack.hand');
     if (pay > bet) stat('blackjack.win');
-    this.fest.say(this.b.npc, pay > bet ? ['Nicely played.', 'Winner winner.', 'The shoe likes you tonight.'][this.hands.length % 3] : pay === bet ? 'Push. Go again?' : ['House takes this one.', 'Tough beat.', 'Next one is yours.'][d % 3]);
+    this.fest.say(this.b.npc, pay > bet ? ['Nicely played.', 'Winner winner.', 'The shoe likes you tonight.'][v.n % 3] : pay === bet ? 'Push.' : ['House takes this one.', 'Tough beat.', 'Next one is yours.'][d % 3]);
     this.fest.tone('sine', pay > bet ? 660 : 330, pay > bet ? 990 : 260, 0.25, 0.05);
-    this.sync();
+  }
+
+  land() {
+    this.release?.();
+    this.release = null;
   }
 
   sync() {
-    this.rows[0].set(this.phase === 'play' ? [this.dealer[0], null] : this.dealer, this.phase === 'play' ? 1 : 99);
-    this.rows[1].set(this.hands.flatMap((h) => h.cards).slice(0, 7));
-    const n = this.hands.length;
-    this.chips.set(n && (this.phase === 'play' || this.phase === 'dealer') ? this.hands.map((h, i) => ({ p: padAt(this.pad, 0.5 + (i - (n - 1) / 2) * 0.03, 0.143), v: h.bet })) : [{ p: padAt(this.pad, 0.5, 0.143), v: this.bet }]);
+    const v = this.t, stacks = [];
+    this.dealer.set(v ? this.dealerShown() : [], v?.hole ? 1 : 99);
+    this.rows.forEach((rows, i) => {
+      const s = v?.seats[i], n = s?.hands.length || 0;
+      rows.forEach((row, j) => {
+        const off = SEAT_S[i] + (j - (n - 1) / 2) * 0.17;
+        row.place(row.meshes.map((_, k) => [this.fest.at(this.b, off - 0.04 + k * 0.032, 0.14 - k * 0.022, 1.033 + k * 0.0006), this.b.f.h]));
+        row.set(j < n ? this.shown(i, j) : []);
+      });
+      const bet = n ? s.hands.reduce((a, h) => a + h.bet, 0) : s?.me && v.phase === 'bet' && !s.bet ? this.bet : s?.bet || 0;
+      if (bet) stacks.push({ p: padAt(this.pad, SEAT_U[i], SPOT), v: bet });
+    });
+    this.chips.set(stacks);
+    const me = this.me, turn = v?.phase === 'play' ? v.turn?.[0] : null;
+    this.ring.visible = !!me;
+    if (me) this.ring.position.copy(padAt(this.pad, SEAT_U[me.i], SPOT, 0.002));
+    this.turnRing.visible = turn != null;
+    if (turn != null) this.turnRing.position.copy(padAt(this.pad, SEAT_U[turn], SPOT, 0.002));
     this.fest.refresh(this);
   }
 
   tick(dt) {
-    if (this.phase !== 'dealer' || (this.wait -= dt) > 0) return;
-    this.wait = 0.7;
-    if (!this.reveal.length) return this.settle();
-    this.dealer = [...this.dealer, this.reveal.shift()];
-    this.msg = 'Dealer draws to ' + this.total(this.dealer) + '.';
-    this.fest.tone('triangle', 900, 700, 0.05, 0.04);
-    this.sync();
+    const active = this.fest.active === this.b, net = this.fest.ctx.net;
+    if ((active || this.fest.dist(this.b) < WATCH) && !this.table) this.table = join(net?.room, 'bj', net?.selfId, (m) => this.on(m));
+    else if (!active && this.fest.dist(this.b) >= WATCH && this.table) {
+      this.table.leave();
+      this.table = this.t = null;
+      this.who = new Set();
+      this.queue = [];
+      this.land();
+      this.sync();
+    }
+    if (this.was && !active && this.me) this.table?.ask('quit');
+    this.was = active;
+    if (!this.t || (this.wait -= dt) > 0) return;
+    if (this.queue.length) {
+      const k = this.queue.shift();
+      this.vis[k] = (this.vis[k] || 0) + 1;
+      this.wait = PACE;
+      this.fest.tone('triangle', 900, 700, 0.05, 0.04);
+      this.sync();
+    } else if (this.t.phase === 'done' && this.done !== this.t.n) {
+      this.settled();
+      this.sync();
+    }
+  }
+
+  live(root) {
+    const bar = root.querySelector('.tr-timer > i');
+    if (bar && this.t) bar.style.width = Math.round(this.left() * 100) + '%';
   }
 }

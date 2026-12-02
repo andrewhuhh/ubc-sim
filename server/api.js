@@ -3,7 +3,7 @@ import { HttpError, json, readJson } from './http.js';
 import { findSession, requireSession, issueSession, createGuest, loadAccount } from './session.js';
 import { saveVersion, getSave, putSave, closetFit } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
-import { realtime, ice, presenceSocket } from './rt.js';
+import { realtime, ice, presenceSocket, casinoSocket } from './rt.js';
 import { getFriends, postFriends, getMessages, postMessage, readMessages } from './social.js';
 import { econ } from './econ.js';
 
@@ -61,6 +61,7 @@ const ROUTES = {
   'GET /api/rt': realtime,
   'GET /api/rt/ice': ice,
   'GET /api/presence': presenceSocket,
+  'GET /api/casino': casinoSocket,
   'GET /api/friends': getFriends,
   'POST /api/friends': postFriends,
   'GET /api/messages': getMessages,

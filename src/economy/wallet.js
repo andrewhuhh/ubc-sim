@@ -1,11 +1,11 @@
-import { economy, act, request, sync, onEconomy } from '../net/ledger.js';
+import { economy, confirmed, act, sync, onEconomy } from '../net/ledger.js';
 
 const listeners = new Set();
 const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, ride: -1 };
 let shown = economy().wallet.cents;
 
 onEconomy((s, a, r) => {
-  const sign = a?.t === 'poker' ? (a.op === 'out' ? 1 : -1) : GAIN[a?.t] || 0;
+  const sign = GAIN[a?.t] || 0;
   const cents = s.wallet.cents, gain = a ? sign * (r.c || 0) : 0;
   if (!a && cents === shown) return;
   shown = cents;
@@ -39,11 +39,37 @@ export const ride = (kind) => act({ t: 'ride', kind }).ok;
 /** Picks up money the server paid on its own (a paintball knockout it confirmed). */
 export const collect = () => sync();
 
-/** Plays a casino move ({ t: 'roulette' | 'dice' | 'bj', ... }) on the server. Resolves with its result and outcome. */
-export const play = (action) => request(action);
 
-/** Buys chips at poker table `tb` ('in') or cashes them out ('out'). Returns false when the balance is short. */
-export const chips = (op, tb, cents) => act({ t: 'poker', op, tb, c: Math.round(cents) }).ok;
+const holds = new Set(), holdFns = new Set();
+let heldCents = 0;
+
+/**
+ * Holds the wallet the HUD and the table rail show at its current value while a casino round plays out on screen,
+ * so a settled win or loss shows when the spin, roll or deal lands. Returns release(); the shown wallet then counts
+ * to the server's value. A hold lets go on its own after ms.
+ */
+export function holdWallet(ms = 15000) {
+  if (!holds.size) heldCents = confirmed().wallet.cents;
+  const h = {};
+  holds.add(h);
+  const release = () => {
+    clearTimeout(h.t);
+    if (!holds.delete(h) || holds.size) return;
+    for (const fn of holdFns) fn();
+  };
+  h.t = setTimeout(release, ms);
+  for (const fn of holdFns) fn();
+  return release;
+}
+
+/** The held balance while a hold is on, else null. */
+export const heldBalance = () => (holds.size ? heldCents : null);
+
+/** Calls fn() when a wallet hold starts or ends. */
+export function onHold(fn) {
+  holdFns.add(fn);
+  return () => holdFns.delete(fn);
+}
 
 export function onWallet(fn) {
   listeners.add(fn);
