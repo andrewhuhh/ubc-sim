@@ -38,6 +38,7 @@ export class RemotePlayers {
     this.pickAt = 0;
     this.said = new Map();
     this.hidden = null;
+    this.isFriend = () => false;
     this.seatOf = null;
     net.on('leave', (peer) => this.remove(peer.id));
     net.on('emote', (data, from) => {
@@ -204,6 +205,8 @@ export class RemotePlayers {
       }
       const text = peer.away ? peer.name + ' (away)' : peer.name;
       if (e.tag.textContent !== text) e.tag.textContent = text;
+      const friend = this.isFriend(peer.code);
+      if (e.tag.classList.contains('friend') !== friend) e.tag.classList.toggle('friend', friend);
       e.tag.style.display = 'block';
       e.tag.style.transform = 'translate(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
       e.tag.style.opacity = String(Math.max(0.35, 1 - d / TAG_RANGE));
