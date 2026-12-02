@@ -10,7 +10,7 @@ const BAR_FOR = 4;
 const THROW = 21;
 const COVER_R = 30;
 const TC = 16;
-const COMBAT = new Set(['flinch', 'dodge', 'flee', 'hide', 'duck', 'dig', 'fight', 'confront', 'rejoin', 'ko', 'gone']);
+const COMBAT = new Set(['flinch', 'flee', 'hide', 'duck', 'dig', 'fight', 'confront', 'rejoin', 'ko', 'gone']);
 const OUCH = ['Ow!', 'Hey!', 'Aah!', 'Ouch!'];
 const SCARED = ['Eek!', 'Not again!', 'Stop it!', 'Leave me alone!'];
 const ANGRY = ['Oh, it\'s on.', 'You asked for it!', 'Two can play that game!', 'Paint war!'];
@@ -18,8 +18,8 @@ const MAD = ['Hey! Not cool.', 'Seriously?!', 'Watch it!', 'Oh, come on!'];
 const DUCK = ['Don\'t shoot!', 'Truce! Truce!', 'Okay, okay!', 'Please no!'];
 const WHOA = ['Whoa!', 'Yikes!', 'Huh?!', 'Watch out!'];
 const OUT = ['Ugh...', 'I\'m out...', 'Tell my TA...', 'Oof.'];
-/** Students in a vehicle's way: they dodge DODGE.reach metres to the side, and a hit knocks them back at up to DODGE.knock m/s, slowing with DODGE.drag. */
-const DODGE = { reach: 4, knock: 9, drag: 5 };
+/** A running player's hit knocks a student back at up to DODGE.knock m/s, slowing with DODGE.drag. */
+const DODGE = { knock: 9, drag: 5 };
 const CALM = ['Phew.', 'Is it over?', 'Okay... back to class.', 'That was wild.'];
 
 const hash = (a, b) => {
@@ -288,23 +288,7 @@ export function makeFight({ nav, trees, ground, active, focus, say, remember, sa
 
   const calm = (mode) => mode === 'rail' || mode === 'greet' || mode === 'wave' || mode === 'rejoin';
 
-  /** A vehicle at (x, z) heading along (dx, dz) is about to reach c: step out of its path, away from its centreline. */
-  function dodge(c, x, z, dx, dz) {
-    const rt = c.rt;
-    if (!rt || !calm(rt.mode)) return;
-    rt.fx = rt.x;
-    rt.fz = rt.z;
-    const side = (rt.x - x) * dz - (rt.z - z) * dx >= 0 ? 1 : -1;
-    const spot = runAway(c, Math.atan2(dz * side, -dx * side), DODGE.reach);
-    if (!spot) return;
-    rt.mode = 'dodge';
-    rt.modeT = 0;
-    go(rt, spot.path);
-    if (Math.random() < 0.5) say(c, line(WHOA), 1400);
-    voice(c, 'gasp');
-  }
-
-  /** A vehicle or a running player struck c with velocity (vx, vz): stagger and slide back, then carry on. */
+  /** A running player struck c with velocity (vx, vz): stagger and slide back, then carry on. */
   function knock(c, vx, vz) {
     const rt = c.rt;
     if (!rt || rt.mode === 'ko' || rt.mode === 'gone') return;
@@ -312,7 +296,7 @@ export function makeFight({ nav, trees, ground, active, focus, say, remember, sa
     if (s < 0.5) return;
     if (rt.mode !== 'flinch') {
       if (calm(rt.mode)) { rt.fx = rt.x; rt.fz = rt.z; }
-      rt.next = calm(rt.mode) || rt.mode === 'dodge' ? 'rejoin' : rt.mode;
+      rt.next = calm(rt.mode) ? 'rejoin' : rt.mode;
       say(c, line(OUCH), 1600);
       voice(c, 'ouch');
     }
@@ -495,9 +479,6 @@ export function makeFight({ nav, trees, ground, active, focus, say, remember, sa
       case 'flinch':
         if (rt.modeT > 0.45) enter(c, rt.next);
         break;
-      case 'dodge':
-        if (follow(rt, dt, 4.2) || rt.modeT > 2.5) enter(c, 'rejoin');
-        break;
       case 'flee':
         if (follow(rt, dt, 4.2) || rt.modeT > 12) enter(c, 'hide');
         break;
@@ -636,7 +617,6 @@ export function makeFight({ nav, trees, ground, active, focus, say, remember, sa
     get armed() { return !!pb?.active; },
     tick(dt) { now += dt; },
     hit,
-    dodge,
     knock,
     shove,
     step,

@@ -1,7 +1,7 @@
 import { ACTIONS, FIXED, LAYERS, bindings as K, keyName, norm } from '../core/bindings.js';
 import { pushEsc, popEsc } from '../core/escape.js';
 
-const BLOCKED = new Set(['Ctrl', 'Meta']);
+const BLOCKED = new Set(['Meta']);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
 export class ControlsPanel {

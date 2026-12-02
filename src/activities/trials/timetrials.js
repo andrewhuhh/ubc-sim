@@ -4,6 +4,9 @@ import { paintMaterial, readable } from '../../render/paint.js';
 import { TRIALS, TRIAL, VEHICLES, MODES, presets } from './trialroutes.js';
 import { bindings as K } from '../../core/bindings.js';
 import { saves } from '../../net/saves.js';
+import { crossing } from './racerules.js';
+import { Racing } from './racing.js';
+import { clock } from '../../core/realtime.js';
 
 const $ = (id) => document.getElementById(id);
 const ground = (x, z) => heightAt(x, z) + GROUND;
@@ -11,6 +14,8 @@ const fmtTime = (ms) => {
   const s = ms / 1000, m = Math.floor(s / 60);
   return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0');
 };
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const ORD = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const fmtDelta = (ms) => (ms < 0 ? '−' : '+') + (Math.abs(ms) / 1000).toFixed(1);
 const COLORS = { idle: '#002145', next: '#f2a900', later: '#fbf7ee', finish: '#c8102e', wood: '#6b4a2f' };
 const ICON = { bike: '#002145', foot: '#1f7a3d', car: '#c8102e', bus: '#c8102e', any: '#002145' };
@@ -157,6 +162,18 @@ export class TimeTrials {
     this.paint();
     this.drawMapIcons();
     ctx.net?.on('trialtime', (d, id, peer) => this.remoteTime(d, id, peer));
+    this.racing = new Racing({
+      net: ctx.net,
+      onGo: (route, at) => this.start(route, { at }),
+      onFinish: (ms) => this.netFinish(ms),
+      onResults: (route, list) => this.netResults(route, list),
+      onDrop: (route, why) => this.netDrop(route, why),
+    });
+  }
+
+  /** The lobby the player is in, or null. */
+  get lobby() {
+    return this.racing.lobby;
   }
 
   layout(def) {
@@ -215,9 +232,9 @@ export class TimeTrials {
 
   get prompt() {
     const r = this.near;
-    if (this.run || !r) return '';
+    if (this.run || this.lobby || !r) return '';
     const best = this.best[r.id]?.t, need = r.def.vehicle || 'bike', have = this.mount;
-    if (!this.refusal(r)) return K.hint('race') + ' Start the ' + (r.free ? 'fountain hopping speedrun' : r.name + ' · ' + presets(r.def)) + (best ? ' · best ' + fmtTime(best) : '');
+    if (!this.refusal(r)) return K.hint('race') + (r.free ? ' Start the fountain hopping speedrun' : (this.racing.online ? ' Race the ' : ' Start the ') + r.name + ' · ' + presets(r.def)) + (best ? ' · best ' + fmtTime(best) : '');
     if (need === 'bike' && have === 'foot') return K.hint('bike') + ' Call your bike to ride the ' + r.name;
     if (need === 'foot' && have === 'bike') return K.hint('interact') + ' Get off the bike to run the ' + r.name + ' (foot race)';
     return this.refusal(r);
@@ -228,14 +245,23 @@ export class TimeTrials {
       if (this.armed && this.holdStart == null) this.holdStart = performance.now();
       return true;
     }
+    if (this.lobby) return true;
     if (!this.near) return false;
     const no = this.refusal(this.near);
     if (no) {
       this.ctx.toast(no, 2600);
       return true;
     }
-    this.start(this.near);
+    if (!this.near.free && this.racing.online) {
+      this.racing.join(this.near);
+      this.ctx.tip?.('race');
+    } else this.start(this.near);
     return true;
+  }
+
+  /** The ready key in a lobby: ready up, or stop being ready. */
+  toggleReady() {
+    return this.racing.toggleReady();
   }
 
   release() {
@@ -243,9 +269,10 @@ export class TimeTrials {
     this.armed = true;
   }
 
-  start(route) {
+  /** Starts a run on route: a local one now, or the server's race (`at` is its go on the server's clock). */
+  start(route, { at = null } = {}) {
     const mode = route.def.mode || 'any', fun = this.ctx.fun;
-    this.run = { route, phase: 'count', t: 0, time: 0, k: 0, splits: [], beep: -1, hold: this.ctx.player.pos.clone(), done: new Set(), want: mode === 'any' || !fun ? null : mode === 'fun', funWas: fun?.get() };
+    this.run = { route, phase: 'count', t: 0, time: 0, k: 0, splits: [], beep: -1, hold: this.ctx.player.pos.clone(), done: new Set(), want: mode === 'any' || !fun ? null : mode === 'fun', funWas: fun?.get(), net: at != null, go: at };
     this.result = null;
     this.holdStart = null;
     this.armed = false;
@@ -262,6 +289,7 @@ export class TimeTrials {
   }
 
   stop(text) {
+    if (this.run.net) this.racing.leave();
     this.restoreMode(this.run);
     this.run = null;
     this.holdStart = null;
@@ -281,6 +309,13 @@ export class TimeTrials {
   }
 
   finish(run) {
+    if (run.net) {
+      if (run.phase !== 'wait') this.ctx.sound?.chime?.([523, 659, 784, 1047]);
+      run.phase = 'wait';
+      this.beacon.visible = false;
+      this.dirty = true;
+      return;
+    }
     const { route, time } = run, prev = this.best[route.id]?.t;
     const record = prev == null || time < prev;
     this.restoreMode(run);
@@ -296,6 +331,53 @@ export class TimeTrials {
     if (record && prev != null) setTimeout(() => this.ctx.sound?.chime?.([1047, 1319, 1568]), 420);
     this.ctx.toast((route.free ? 'Fountain hop done in ' : route.name + ' in ') + fmtTime(time) + (record ? (prev != null ? ' · new best by ' + fmtDelta(time - prev).slice(1) + ' s!' : ' · first finish!') : ' · best ' + fmtTime(prev)), 5000);
     if (!route.free) this.ctx.net?.send('trialtime', { r: route.id, t: Math.round(time) });
+  }
+
+  /** The server's time for this player's finish: the one that counts for the record. */
+  netFinish(ms) {
+    const run = this.run;
+    if (!run?.net) return;
+    if (run.phase === 'go') this.finish(run);
+    const prev = this.best[run.route.id]?.t;
+    run.time = ms;
+    run.prev = prev;
+    run.record = prev == null || ms < prev;
+    if (run.record) {
+      this.best[run.route.id] = { t: Math.round(ms), splits: run.splits.map(Math.round) };
+      this.save();
+    }
+  }
+
+  /** The race's results, in finish order ({ name, ms or null, me }). */
+  netResults(route, list) {
+    const run = this.run?.net && this.run.route === route ? this.run : null;
+    if (run) this.restoreMode(run);
+    const mine = list.find((r) => r.me), place = list.indexOf(mine) + 1, time = mine?.ms ?? null;
+    this.run = null;
+    this.holdStart = null;
+    this.beacon.visible = false;
+    this.dirty = true;
+    this.left = route;
+    this.result = { route, time, record: !!run?.record, prev: run?.prev, standings: list, until: performance.now() + TRIAL.resultMs };
+    if (time == null) this.ctx.toast(route.name + ' · did not finish', 3000);
+    else if (list.length > 1) this.ctx.toast(route.name + ' · ' + ORD(place) + ' of ' + list.length + ' in ' + fmtTime(time) + (run?.record ? ' · new best!' : ''), 5000);
+    else this.ctx.toast(route.name + ' in ' + fmtTime(time) + (run?.record ? (run.prev != null ? ' · new best by ' + fmtDelta(time - run.prev).slice(1) + ' s!' : ' · first finish!') : ' · best ' + fmtTime(run?.prev ?? time)), 5000);
+    if (time != null) {
+      this.ctx.sound?.chime?.(place === 1 ? [1047, 1319, 1568] : [523, 659, 784]);
+      if (list.length === 1) this.ctx.net?.send('trialtime', { r: route.id, t: Math.round(time) });
+    }
+  }
+
+  /** The race socket closed early: a lobby ends, and a race carries on as a local run. */
+  netDrop(route, why) {
+    const run = this.run;
+    if (run?.net) {
+      run.net = false;
+      this.ctx.toast('Lost the race server · finishing solo', 2600);
+      if (run.phase === 'wait') this.finish(run);
+      return;
+    }
+    this.ctx.toast(why === 'full' ? 'The ' + route.name + ' lobby is full' : 'The ' + route.name + ' lobby closed', 2400);
   }
 
   remoteTime(d, id, peer) {
@@ -320,13 +402,21 @@ export class TimeTrials {
   }
 
   panel() {
-    return !!this.run || (!!this.result && performance.now() < this.result.until);
+    return !!this.run || !!this.lobby || (!!this.result && performance.now() < this.result.until);
   }
 
   update(dt) {
     const { player: P, state } = this.ctx;
-    const run = this.run;
-    if (run) {
+    const run = this.run, lob = this.lobby;
+    if (lob && !run) {
+      const g = lob.route.gates[0].p, no = this.refusal(lob.route);
+      if (no || state() !== 'play' || Math.hypot(g.x - P.pos.x, g.z - P.pos.z) > TRIAL.startRadius + 6) {
+        this.racing.leave();
+        this.ctx.toast(no || 'Left the ' + lob.route.name + ' lobby', 2200);
+      }
+    }
+    if (run?.net) this.racing.update(P);
+    if (run && run.phase !== 'wait') {
       const no = this.refusal(run.route, true);
       if (run.want != null && this.ctx.fun.get() !== run.want) {
         this.ctx.fun.force(run.want);
@@ -339,10 +429,11 @@ export class TimeTrials {
     }
     this.last.copy(P.pos);
     this.near = null;
+    if (this.left && Math.hypot(this.left.gates[0].p.x - P.pos.x, this.left.gates[0].p.z - P.pos.z) > TRIAL.startRadius + 6) this.left = null;
     if (!this.run && state() === 'play') {
       for (const r of this.routes) {
         const g = r.gates[0].p;
-        if (Math.hypot(g.x - P.pos.x, g.z - P.pos.z) < TRIAL.startRadius && Math.abs(g.y - P.pos.y) < 4) { this.near = r; break; }
+        if (r !== this.left && Math.hypot(g.x - P.pos.x, g.z - P.pos.z) < TRIAL.startRadius && Math.abs(g.y - P.pos.y) < 4) { this.near = r; break; }
       }
       const h = this.hop?.targets[0];
       if (!this.near && h && Math.hypot(h.x - P.pos.x, h.z - P.pos.z) < this.hop.radius) this.near = this.hop;
@@ -350,7 +441,7 @@ export class TimeTrials {
     if (this.dirty) this.paint();
     const free = this.run?.route.free;
     this.hopBeacons.forEach((b, i) => { b.visible = !!free && !this.run.done.has(i); });
-    if (this.run && !free) {
+    if (this.run && !free && this.run.phase !== 'wait') {
       const g = this.run.route.gates[this.run.route.seq[this.run.k]].p;
       this.beacon.position.set(g.x, g.y + 45, g.z);
       this.beacon.visible = this.run.phase === 'go';
@@ -360,8 +451,9 @@ export class TimeTrials {
 
   step(run, dt) {
     const { player: P, bike } = this.ctx;
+    if (run.phase === 'wait') return;
     if (run.phase === 'count') {
-      run.t += dt;
+      run.t = run.net ? TRIAL.countdown - (run.go - this.racing.now()) / 1000 : run.t + dt;
       bike.speed = 0;
       if (P.driving) P.driving.vx = P.driving.vz = P.driving.speed = 0;
       else if (!P.riding) {
@@ -381,13 +473,10 @@ export class TimeTrials {
       }
       return;
     }
-    run.time += dt * 1000;
+    run.time = run.net ? Math.max(0, this.racing.now() - run.go) : run.time + dt * 1000;
     if (run.route.free) return this.touch(run);
     const g = run.route.gates[run.route.seq[run.k]].p;
-    const ax = this.last.x, az = this.last.z, dx = P.pos.x - ax, dz = P.pos.z - az;
-    const len2 = dx * dx + dz * dz;
-    const t = len2 > 0 ? Math.max(0, Math.min(1, ((g.x - ax) * dx + (g.z - az) * dz) / len2)) : 0;
-    if (Math.hypot(ax + dx * t - g.x, az + dz * t - g.z) < TRIAL.hit && Math.abs(P.pos.y - g.y) < 6) this.pass(run);
+    if (crossing(this.last, P.pos, g) >= 0 && Math.abs(P.pos.y - g.y) < 6) this.pass(run);
   }
 
   touch(run) {
@@ -432,17 +521,30 @@ export class TimeTrials {
   }
 
   hud() {
-    if (!this.panel()) return;
-    const run = this.run, res = this.result, route = run?.route || res.route;
+    const el = $('run');
+    if (!this.panel()) {
+      if (el.dataset.lobby) {
+        delete el.dataset.lobby;
+        el.removeAttribute('data-live');
+        el.hidden = true;
+      }
+      return;
+    }
+    const run = this.run, res = this.result, lob = !run && this.lobby;
+    if (lob) return this.lobbyHud(lob);
+    delete el.dataset.lobby;
+    const route = run?.route || res.route;
     const best = this.best[route.id];
-    $('run').hidden = false;
-    $('run').toggleAttribute('data-live', !!run);
+    el.hidden = false;
+    el.toggleAttribute('data-live', !!run);
     $('run-name').textContent = route.name;
-    $('run-time').textContent = fmtTime(run ? run.time : res.time);
+    $('run-time').textContent = run || res.time != null ? fmtTime(run ? run.time : res.time) : 'DNF';
     let rows = '';
     if (run && route.free) {
       if (run.phase === 'count') rows += '<li>Get ready · ' + Math.max(1, Math.ceil(TRIAL.countdown - run.t)) + '</li>';
       rows += route.targets.map((c, i) => '<li class="' + (run.done.has(i) ? 'done' : '') + '">' + c.label + '</li>').join('');
+    } else if (run?.phase === 'wait') {
+      rows = '<li class="done">' + route.seq.length + ' gates</li><li>Waiting for the others</li>';
     } else if (run) {
       const n = route.seq.length;
       if (run.k > 0) {
@@ -455,12 +557,32 @@ export class TimeTrials {
         rows += '<li>' + (run.k === n - 1 ? 'Finish' : 'Gate ' + (run.k + 1) + ' of ' + n) + ' · ' + Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + ' m</li>';
       }
       if (run.k < n - 1) rows += '<li>Finish</li>';
+    } else if (res.standings?.length > 1) {
+      rows = res.standings.map((r, i) => '<li class="place' + (r.me ? ' me' : '') + '"><b>' + (r.ms != null ? i + 1 : '–') + '</b>' + esc(r.name) + '<span>' + (r.ms != null ? fmtTime(r.ms) : 'DNF') + '</span></li>').join('');
     } else {
       rows = route.free ? route.targets.map((c) => '<li class="done">' + c.label + '</li>').join('') : '<li>' + route.seq.length + ' gates · ' + route.def.km + ' km</li>';
     }
+    if (run?.net && run.phase !== 'count') {
+      const f = this.racing.field();
+      if (f.n > 1) rows += '<li class="field">' + f.done + ' of ' + f.n + ' in</li>';
+    }
     if ($('run-list').innerHTML !== rows) $('run-list').innerHTML = rows;
-    $('run-foot').textContent = run ? 'Hold ' + K.text('race') + ' to give up' : res.record ? (res.prev != null ? 'New best! Previous ' + fmtTime(res.prev) : 'First finish on this route!') : 'Best ' + fmtTime(best?.t ?? res.prev);
+    $('run-foot').textContent = run ? 'Hold ' + K.text('race') + ' to give up' : res.record ? (res.prev != null ? 'New best! Previous ' + fmtTime(res.prev) : 'First finish on this route!') : best?.t != null || res.prev != null ? 'Best ' + fmtTime(best?.t ?? res.prev) : '';
     $('giveup-bar').style.width = run && this.holdStart != null ? Math.min(100, ((performance.now() - this.holdStart) / 1000 / TRIAL.giveUp) * 100) + '%' : '0%';
+  }
+
+  /** The lobby panel: who is in, who is ready, and the time to the start. */
+  lobbyHud(lob) {
+    const el = $('run'), ready = this.racing.ready;
+    el.hidden = false;
+    el.toggleAttribute('data-live', true);
+    el.dataset.lobby = lob.busy ? 'busy' : ready ? 'ready' : 'wait';
+    $('run-name').textContent = lob.route.name;
+    $('run-time').textContent = lob.wait || lob.busy ? '' : clock(lob.ends - this.racing.now());
+    const rows = lob.wait ? '<li>Connecting</li>' : lob.busy ? '<li>Race on · ' + lob.busy + ' racing</li><li>Next lobby opens after</li>' : lob.members.map((m) => '<li class="' + (m.ready ? 'ready' : '') + (m.me ? ' me' : '') + '">' + esc(m.name) + '<span>' + (m.ready ? 'Ready' : '') + '</span></li>').join('');
+    if ($('run-list').innerHTML !== rows) $('run-list').innerHTML = rows;
+    $('run-foot').textContent = lob.wait || lob.busy ? '' : ready ? K.text('ready') + ' to cancel ready' : K.text('ready') + ' to ready up';
+    $('giveup-bar').style.width = '0%';
   }
 
   tone(type, f0, f1, dur, vol) {

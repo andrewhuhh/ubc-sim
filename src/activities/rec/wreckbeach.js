@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
+import { addEmitter } from '../../render/emitters.js';
 import { TRAIL6 as T } from './recdata.js';
 import { colliders } from '../../world/colliders.js';
 import { merge, post, beam, frame, signTexture, canvasTex, mapIcon, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
@@ -7,6 +8,7 @@ import { POST } from '../../world/colliders.js';
 import { earn } from '../../economy/wallet.js';
 import { Crew, hourNow, sunsetHour, fmtClock } from '../kit/venuekit.js';
 import { bindings as K } from '../../core/bindings.js';
+import { clockLabel } from '../../core/gametime.js';
 
 const START_R = 3.5, OFF_TRAIL = 7, WARM_R = 5, BONUS = 3, BONUS_MS = 120000, EMBERS = 28;
 // Beach life: towels and umbrellas [x, z, yaw°, colours], and the volleyball court (centre, net yaw°).
@@ -40,6 +42,7 @@ export class WreckBeach {
     this.rise = this.pts[this.pts.length - 1].y - this.pts[0].y;
     this.mid = new THREE.Vector3().lerpVectors(this.pts[0], this.pts[this.pts.length - 1], 0.5);
     this.fire = new THREE.Vector3(T.fire[0], ground(T.fire[0], T.fire[1]), T.fire[1]);
+    this.light = addEmitter({ x: this.fire.x, y: this.fire.y + 0.9, z: this.fire.z, color: '#ff9a4a', power: 1.6, range: 11, flicker: 1, rank: 2 });
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }));
     this.flameMat = new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
     this.glowMat = new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -203,8 +206,7 @@ export class WreckBeach {
   }
 
   sunsetText() {
-    const s = sunsetHour(), h = Math.floor(s), m = Math.round((s - h) * 60);
-    return (h > 12 ? h - 12 : h) + ':' + String(m).padStart(2, '0') + ' pm';
+    return clockLabel(sunsetHour()).toLowerCase();
   }
 
   get sunset() {

@@ -13,6 +13,7 @@ import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
+import { BOAT_FISH, seaAt, offshoreZone } from '../activities/fishing/offshore.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
@@ -158,13 +159,16 @@ function remove(bag, us) {
  * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
  * The hour and weather come from `ctx.now` (core/gametime.js), so a cast, a sale or a forage can't claim its own;
  * rain-only mushrooms need rain in their spawn window.
+ * `ctx.fix` (server only) is where the region last placed the player, { x, z, mode, at }, or null when it
+ * hasn't; a cast checks its thrower against it.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
  * produce into a basket; { t: 'sell', shop, us } items to a shop, priced at the hour of `now`; { t: 'cast', zone,
  * perfect, d, at, p } rolls the catch and when it bites (`at` where it landed and `p` where it was thrown from, [x, z],
- * which a live frenzy or a fresh breach checks); { t: 'hook', r } hooks it `r` ms after the bite; { t: 'land', won,
+ * which a live frenzy or a fresh breach checks; `boat` marks a cast from a boat, which must be thrown from the sea in its
+ * nearest coast zone, offshore.js); { t: 'hook', r } hooks it `r` ms after the bite; { t: 'land', won,
  * line, q } lands it, graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
  * stretches, reel ms), where the server's own clock stands in for r and t; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop.
@@ -172,7 +176,7 @@ function remove(bag, us) {
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
@@ -276,12 +280,15 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'cast': {
       if (!ZONES[a.zone]) return { ok: false, err: 'bad_zone' };
       const d = a.perfect ? LINE.far : num(a.d, LINE.near, LINE.far) ?? LINE.far;
+      const at = point(a.at), from = point(a.p);
+      if (a.boat && (!from || !seaAt(...from) || offshoreZone(...from) !== a.zone)) return { ok: false, err: 'bad_spot' };
+      if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit') && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
+      if (meter && fix && from && Math.hypot(from[0] - fix.x, from[1] - fix.z) > (a.boat ? BOAT_FISH.near : BOAT_FISH.reach)) return { ok: false, err: 'bad_spot' };
       if (meter) {
         if (now - (meter.cast || 0) < Math.max(LINE.gap, meter.wind || 0)) return { ok: false, err: 'too_fast' };
         meter.cast = now;
         meter.wind = (d / LINE.reel) * 1000 * LINE.slack;
       }
-      const at = point(a.at), from = point(a.p);
       const thrown = at && from && Math.abs(Math.hypot(at[0] - from[0], at[1] - from[1]) - d) <= LINE.aim;
       const fz = thrown && !ZONES[a.zone].fresh ? frenzyAt(now, ...at) : null;
       const br = thrown && !fz ? breachAt(now, ...at, meter ? LINE.late : 0) : null;

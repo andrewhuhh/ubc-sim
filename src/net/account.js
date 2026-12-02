@@ -4,7 +4,7 @@
 import { store } from '../core/store.js';
 import { note } from '../core/diag.js';
 import { API, PROTOCOL, SIGNIN_PARAM, cleanName, cleanLook } from './protocol.js';
-import { serverClock } from './clock.js';
+import { serverClock } from '../core/realtime.js';
 
 export const account = { online: false, id: null, email: null, signedIn: false };
 const listeners = new Set();

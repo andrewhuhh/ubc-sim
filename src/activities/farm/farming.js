@@ -8,15 +8,17 @@ import { add as stash, items } from '../../economy/inventory.js';
 import { act, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
 import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
+import { now as realNow, clock, HOUR } from '../../core/realtime.js';
 
 const STORE_KEY = 'farming';
-const SEED_WINDOW_MS = 3 * 60 * 60 * 1000;
-const WINE_WINDOW_MS = 6 * 60 * 60 * 1000;
+const SEED_WINDOW_MS = 3 * HOUR;
+const WINE_WINDOW_MS = 6 * HOUR;
 const STATIONS = [
   { id: 'farm', name: 'UBC Farm', x: 332, z: 1021 },
   { id: 'garden', name: 'Botanical Garden', x: -519, z: 710 },
   { id: 'woodward', name: 'Woodward Library', x: -225, z: -456 },
 ];
+const TAG_RANGE = 12;
 const normal = new THREE.Vector3();
 const esc = (value) => String(value).replace(/[&<>'"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
@@ -44,13 +46,7 @@ function loadState() {
   return { plants: [], offers: {}, claims: {}, pity: {}, discovered: {}, records: {}, harvests: 0, lastSeed: null };
 }
 
-function restockCountdown() {
-  const remaining = (Math.floor(Date.now() / SEED_WINDOW_MS) + 1) * SEED_WINDOW_MS - Date.now();
-  const hours = Math.floor(remaining / 3600000);
-  const minutes = Math.floor(remaining / 60000) % 60;
-  const seconds = Math.floor(remaining / 1000) % 60;
-  return hours + ':' + String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
-}
+const restockCountdown = () => clock(SEED_WINDOW_MS - (realNow() % SEED_WINDOW_MS));
 
 function cabinet() {
   const root = new THREE.Group();
@@ -138,7 +134,7 @@ export class Farming {
       if (!this.treeGrid.has(key)) this.treeGrid.set(key, []);
       this.treeGrid.get(key).push(tree);
     }
-    this.window = Math.floor(Date.now() / SEED_WINDOW_MS);
+    this.window = Math.floor(realNow() / SEED_WINDOW_MS);
     this.nearStation = null;
     this.nearPlant = null;
     this.open = false;
@@ -182,7 +178,9 @@ export class Farming {
     const station = { ...spec, ...(found || { x: spec.x, z: spec.z }) };
     station.root = cabinet();
     station.root.position.set(station.x, heightAt(station.x, station.z), station.z);
-    station.root.add(label(station.name + ' Seeds'));
+    station.tag = label(station.name + ' Seeds');
+    station.tag.visible = false;
+    station.root.add(station.tag);
     this.group.add(station.root);
     return station;
   }
@@ -272,7 +270,7 @@ export class Farming {
     this.panel.querySelector('.seed-pity').textContent = 'The oldest packet is planted first.';
     this.panel.querySelector('.seed-pity').hidden = false;
     const available = CROPS.filter((crop) => this.seedCount(crop.id) > 0);
-    if (!available.length) this.panel.querySelector('.seed-body').innerHTML = '<div class="seed-empty"><b>Your seed pouch is empty.</b><span>Visit a gold seed station and claim a packet.</span></div>';
+    if (!available.length) this.panel.querySelector('.seed-body').innerHTML = '<div class="seed-empty"><b>Your seed pouch is empty.</b><span>Claim a packet at a gold seed cabinet: ' + STATIONS.map((station) => station.name).join(', ') + '.</span></div>';
     else {
       const groups = ['Vegetables', 'Flowers', 'Unknown'];
       this.panel.querySelector('.seed-body').innerHTML = groups.map((group) => {
@@ -340,7 +338,7 @@ export class Farming {
   plant(id) {
     const crop = BY_ID[id];
     if (!crop || !this.target || !pointInRing(this.ctx.farmRing, this.target.x, this.target.z) || !this.validGround(this.target.x, this.target.z)) return this.ctx.toast('That planting spot is no longer clear.');
-    const plantedAt = Date.now(), plantId = plantedAt.toString(36) + '-' + hash(id + ':' + this.target.x + ':' + this.target.z).toString(36);
+    const plantedAt = realNow(), plantId = plantedAt.toString(36) + '-' + hash(id + ':' + this.target.x + ':' + this.target.z).toString(36);
     const r = act({ t: 'plant', id: plantId, crop: id });
     if (!r.ok) return;
     const plant = { id: plantId, crop: id, source: r.seed.s, x: this.target.x, z: this.target.z, stage: 0, tendedAt: plantedAt, wineWindows: [] };
@@ -354,13 +352,10 @@ export class Farming {
   }
 
   tend(plant) {
-    const now = Date.now();
+    const now = realNow();
     const crop = BY_ID[plant.crop], needed = STAGES[crop.tier];
     if (plant.stage >= needed) return this.harvest(plant);
-    if (plant.tendedAt && now - plant.tendedAt < TEND_MS) {
-      const seconds = Math.ceil((TEND_MS - (now - plant.tendedAt)) / 1000);
-      return this.ctx.toast('Tend in ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));
-    }
+    if (plant.tendedAt && now - plant.tendedAt < TEND_MS) return this.ctx.toast('Tend in ' + clock(TEND_MS - (now - plant.tendedAt)));
     const r = act({ t: 'tend', id: plant.id });
     if (!r.ok) return r.err === 'no_plot' ? this.wither(plant) : undefined;
     plant.stage = r.stage;
@@ -443,11 +438,8 @@ export class Farming {
     if (this.nearPlant) {
       const crop = BY_ID[this.nearPlant.crop], ready = this.nearPlant.stage >= STAGES[crop.tier];
       if (ready) return interact + ' Harvest ' + displayName(crop, this.state.discovered);
-      const remaining = this.nearPlant.tendedAt ? TEND_MS - (Date.now() - this.nearPlant.tendedAt) : 0;
-      if (remaining > 0) {
-        const seconds = Math.ceil(remaining / 1000);
-        return 'Ready to tend in ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
-      }
+      const remaining = this.nearPlant.tendedAt ? TEND_MS - (realNow() - this.nearPlant.tendedAt) : 0;
+      if (remaining > 0) return 'Ready to tend in ' + clock(remaining);
       return interact + ' ' + (this.ctx.weather() === 'rain' ? 'Tend plant' : 'Water &amp; tend');
     }
     if (this.plants.length < MAX_PLANTS && this.plantingTarget()) return (this.ctx.plantHint?.() || '<kbd>V</kbd>') + ' Plant seeds';
@@ -456,13 +448,12 @@ export class Farming {
 
   markers() {
     return {
-      stations: this.stations.map(({ x, z, name }) => ({ x, z, name })),
       plants: this.plants.map(({ x, z }) => ({ x, z })),
     };
   }
 
   update(now = performance.now()) {
-    const windowId = Math.floor(Date.now() / SEED_WINDOW_MS);
+    const windowId = Math.floor(realNow() / SEED_WINDOW_MS);
     if (windowId !== this.window) {
       this.window = windowId;
       this.initializeWindow();
@@ -473,7 +464,7 @@ export class Farming {
       this.panel.querySelector('.seed-kicker').textContent = 'Restocks in ' + restockCountdown();
     }
     if (this.cardUntil && now > this.cardUntil) { this.card.hidden = true; this.cardUntil = 0; }
-    const wineWindowId = Math.floor(Date.now() / WINE_WINDOW_MS);
+    const wineWindowId = Math.floor(realNow() / WINE_WINDOW_MS);
     if (this.ctx.weather() === 'rain') for (const plant of this.plants) {
       if (plant.stage >= STAGES[BY_ID[plant.crop].tier] || plant.wineSpawned || Math.hypot(plant.x - this.ctx.player.pos.x, plant.z - this.ctx.player.pos.z) < 50 || plant.wineWindows.includes(wineWindowId)) continue;
       plant.wineWindows.push(wineWindowId);
@@ -489,6 +480,7 @@ export class Farming {
     for (const item of this.stations) {
       const distance = Math.hypot(item.x - this.ctx.player.pos.x, item.z - this.ctx.player.pos.z);
       item.root.visible = distance < 500;
+      item.tag.visible = distance < TAG_RANGE;
       if (distance < stationDistance) { station = item; stationDistance = distance; }
     }
     let plant = null, plantDistance = 2.2;

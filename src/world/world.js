@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { paintMaterial, setReadableGlow } from '../render/paint.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
+import { prepareNorthShore } from '../landmarks/northshore.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
@@ -8,6 +9,7 @@ import { addFurniture, addTreeColliders } from './furniture.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
 import { colliders, ARCH, POST } from './colliders.js';
+import { tag } from './props.js';
 import { addCrowd, emptyCrowd } from '../npc/crowd.js';
 import { DISTRICT } from '../core/district.js';
 import { addBuildings } from '../buildings/buildings.js';
@@ -21,7 +23,7 @@ import { polyPath } from '../ui/map.js';
 import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH, GROUND } from './terrain.js';
 import { stillWater, oceanMaterial, shoreGround, updateWater } from '../render/water.js';
 import { tideAt } from '../core/gametime.js';
-import { serverClock } from '../net/clock.js';
+import { serverClock } from '../core/realtime.js';
 
 export const AREA_STYLE = {
   farm: { color: '#b2bd85', y: 0.01 },
@@ -251,7 +253,7 @@ function poiMeshes(group, pois) {
       g.add(wings);
       g.rotation.y = r() * Math.PI;
       add(g, p.x, gy, p.z);
-      colliders.obb(p.x, p.z, Math.cos(g.rotation.y), -Math.sin(g.rotation.y), 0.43, 0.43, gy - 0.2, gy + 8.3, POST);
+      tag([colliders.obb(p.x, p.z, Math.cos(g.rotation.y), -Math.sin(g.rotation.y), 0.43, 0.43, gy - 0.2, gy + 8.3, POST)], 'pillar');
     } else if (p.t === 'attraction' && /upside/i.test(named)) {
       const g = new THREE.Group();
       const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.35, 7, 8), wood);
@@ -266,7 +268,7 @@ function poiMeshes(group, pois) {
       }
       g.traverse((o) => { o.castShadow = true; });
       add(g, p.x, gy, p.z);
-      colliders.cyl(p.x, p.z, 0.45, gy - 0.2, gy + 7, POST);
+      tag([colliders.cyl(p.x, p.z, 0.45, gy - 0.2, gy + 7, POST)], 'pillar');
     } else if (['sculpture', 'statue', 'installation', 'artwork'].includes(p.t)) {
       add(new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8 + PLINTH, 1.3), stone), p.x, gy + 0.4 - PLINTH / 2, p.z);
       colliders.box(p.x, p.z, 0.65, 0.65, gy - PLINTH, gy + 0.8, ARCH);
@@ -367,6 +369,7 @@ export function buildWorld(data, renderer) {
   group.add(ponds);
 
   const special = DISTRICT === 'ubc' ? addLandmarks.prepare(data) : { style: () => null, skip: () => false, labelHeight: (b) => b.H };
+  if (DISTRICT === 'ubc') prepareNorthShore(data);
   initClearance(data);
   const supports = planSupports(data);
   const buildings = addBuildings({ data, group, renderer, special });
@@ -388,7 +391,7 @@ export function buildWorld(data, renderer) {
 
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
-  addTreeColliders(data.trees);
+  addTreeColliders(data.trees, forest);
   const grass = addGrass(data, group);
   const lamps = addLamps(data, group, paintMaterial);
   const furniture = addFurniture(data, group, paintMaterial);
@@ -422,9 +425,9 @@ export function buildWorld(data, renderer) {
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
-    update(dt, time, hour, focus, weather) {
-      updateWind(dt, weather);
-      landmarks.update(dt, time, hour);
+    update(dt, time, hour, focus, weather, look = weather) {
+      updateWind(dt, look);
+      landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
       forest.update(focus);
@@ -433,7 +436,7 @@ export function buildWorld(data, renderer) {
       vehicles.update(focus);
       buildings.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
-      updateWater(dt, time, weather, tide.v);
+      updateWater(dt, time, look, tide.v);
     },
     setWindowGlow(v, day) {
       setReadableGlow(1 - day);

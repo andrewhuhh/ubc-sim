@@ -3,6 +3,7 @@ import { Avatar, makeBike } from '../player/avatar.js';
 import { unpackTumble, wrap } from '../player/tumble.js';
 import { HERO_BYTE } from '../player/posedata.js';
 import { heightAt, GROUND } from '../world/terrain.js';
+import { Beam } from '../player/flashlight.js';
 
 const MAX_RENDERED = 8;
 const RANGE = 220;
@@ -72,6 +73,7 @@ export class RemotePlayers {
     if (!e) return;
     dispose(e.avatar.root);
     if (e.bike) dispose(e.bike);
+    e.beam.remove();
     e.tag.remove();
     this.entries.delete(id);
     this.said.get(id)?.el.remove();
@@ -107,7 +109,7 @@ export class RemotePlayers {
     tag.className = 'label player';
     tag.textContent = peer.name;
     this.layer.appendChild(tag);
-    e = { avatar, tag, bike: null, riding: false, lean: 0, heading: 0, shadow: null, last: null, vel: new THREE.Vector3() };
+    e = { avatar, tag, beam: new Beam(this.scene), bike: null, riding: false, lean: 0, heading: 0, shadow: null, last: null, vel: new THREE.Vector3() };
     this.entries.set(peer.id, e);
     return e;
   }
@@ -136,6 +138,7 @@ export class RemotePlayers {
       if (shown.has(id) && id !== this.hidden && this.net.peers.has(id)) continue;
       e.avatar.root.visible = false;
       if (e.bike) e.bike.visible = false;
+      e.beam.show(false);
       e.tag.style.display = 'none';
       if (!this.net.peers.has(id)) this.remove(id);
     }
@@ -187,6 +190,7 @@ export class RemotePlayers {
         e.vel.set(0, 0, 0);
       }
       e.last = (e.last || new THREE.Vector3()).set(s.x, s.y, s.z);
+      e.beam.show(s.light && !peer.away && s.mode !== 'drive' && e.fade > 0.5, s.x, s.y, s.z, s.heading, s.mode === 'swim');
       const ease = 1 - Math.exp(-12 * dt);
       e.crouch = (e.crouch || 0) + (((s.pose === 1 || s.pose === 2) && !study ? 1 : 0) - (e.crouch || 0)) * ease;
       e.slide = (e.slide || 0) + ((s.pose === 2 && !study ? 1 : 0) - (e.slide || 0)) * ease;

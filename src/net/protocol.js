@@ -228,7 +228,7 @@ export function cleanSave(blob) {
 // [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny },
-// { k: 'win', game, c } (game's name, net cents) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js);
+// { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js);
 // { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
 // The room's player list (Near me): a client sends [0, ['e', 'everyone', 1]] to subscribe and ['e', 'everyone', 0] to stop. The region answers
 // [0, ['e', 'everyone', { all: 1, add }]] with every other player, then sends deltas { add?, move?, gone? } at most every RT.census.every ms and only
@@ -257,8 +257,8 @@ export const RT = {
   census: { every: 3000, grid: 10, asks: 3, asksMs: 6000 },
 };
 
-/** Room news: casino wins above minWin net cents are announced, with the game's name (by econ act). */
-export const NEWS = { minWin: 2000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', poker: 'Poker', race: 'the races' } };
+/** Room news: a player's net result on one casino round or hand is announced, with the game's name (by econ act), as a win above minWin net cents or a loss of more than minLoss. */
+export const NEWS = { minWin: 2000, minLoss: 10000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
 
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study'];
@@ -269,9 +269,9 @@ export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.t
 /** The Region Durable Object name for a room. Every room is one region for now; the cell slot is where chunk groups go. */
 export const regionName = (room, cell = 0) => room + '/' + cell;
 
-const STATE_BASE = 25, DRIVE_MAX = 6, TILT = 128;
+const STATE_BASE = 25, DRIVE_MAX = 6, TILT = 128, LIGHT = 64;
 
-/** Byte size of a packed movement state ([t, x, y, z, heading, mode, speed, tp, drive?, pose?, tilt?] from net.js). The body tilt (pitch and roll in 16 bits) is a 2-byte tail flagged in the drive-count byte. */
+/** Byte size of a packed movement state ([t, x, y, z, heading, mode, speed, tp, drive?, pose?, tilt?] from net.js). The body tilt (pitch and roll in 16 bits) is a 2-byte tail flagged in the drive-count byte, which also carries the flashlight (bit 8 of pose). */
 export const stateBytes = (a) => STATE_BASE + 4 * Math.min(DRIVE_MAX, Array.isArray(a[8]) ? a[8].length : 0) + (a[10] & 65535 ? 2 : 0);
 
 /** Writes a packed state at byte offset o of a DataView and returns the offset after it. */
@@ -287,7 +287,7 @@ export function writeState(dv, o, a) {
   dv.setUint16(o + 21, a[7] & 65535, true);
   dv.setUint8(o + 23, (a[9] | 0) & 255);
   const tilt = a[10] & 65535, end = o + STATE_BASE + drive.length * 4;
-  dv.setUint8(o + 24, drive.length | (tilt ? TILT : 0));
+  dv.setUint8(o + 24, drive.length | (tilt ? TILT : 0) | (a[9] & 256 ? LIGHT : 0));
   drive.forEach((v, i) => dv.setFloat32(o + STATE_BASE + i * 4, v, true));
   if (!tilt) return end;
   dv.setUint16(end, tilt, true);
@@ -297,16 +297,16 @@ export function writeState(dv, o, a) {
 /** Size of the state at byte offset o, or 0 when the bytes left can't hold it. */
 export function stateSizeAt(dv, o) {
   if (dv.byteLength - o < STATE_BASE) return 0;
-  const b = dv.getUint8(o + 24), n = b & ~TILT;
+  const b = dv.getUint8(o + 24), n = b & ~(TILT | LIGHT);
   const size = STATE_BASE + 4 * n + (b & TILT ? 2 : 0);
   return n <= DRIVE_MAX && dv.byteLength - o >= size ? size : 0;
 }
 
 /** Reads the state at byte offset o back into net.js's packed array. */
 export function readState(dv, o) {
-  const b = dv.getUint8(o + 24), n = b & ~TILT;
+  const b = dv.getUint8(o + 24), n = b & ~(TILT | LIGHT);
   const a = [dv.getUint32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true), dv.getFloat32(o + 12, true), dv.getInt16(o + 16, true) / 10000, dv.getUint8(o + 18), dv.getUint16(o + 19, true) / 10, dv.getUint16(o + 21, true)];
-  const pose = dv.getUint8(o + 23), tilt = b & TILT ? dv.getUint16(o + STATE_BASE + 4 * n, true) : 0;
+  const pose = dv.getUint8(o + 23) | (b & LIGHT ? 256 : 0), tilt = b & TILT ? dv.getUint16(o + STATE_BASE + 4 * n, true) : 0;
   if (n || pose || tilt) a.push(n ? Array.from({ length: n }, (_, i) => dv.getFloat32(o + STATE_BASE + i * 4, true)) : null);
   if (pose || tilt) a.push(pose);
   if (tilt) a.push(tilt);
@@ -378,7 +378,7 @@ export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends
 
 /**
  * The casino (server/casino.js): one Casino Durable Object per room deals every table there over its own WebSocket
- * (GET /api/casino?room=…), so the tables work with any multiplayer transport. Roulette and dice run shared rounds
+ * (GET /api/casino?room=…), so the tables work with any multiplayer transport. Roulette, dice and Big Six run shared rounds
  * on the server's clock: bets from 0 to `shut` of each `round` ms, then no more bets, the draw at `draw`, and the
  * next round. The races (table 'hr') run the same way on the longer `race` clock, the draw being the finishing order
  * at the off. Client to server: ['sub', table, netId, atTable] (again whenever atTable changes), ['unsub', table], ['bet', table, round, { spot: cents }, seq],
@@ -386,7 +386,8 @@ export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends
  * ['felt', table, round, [[name, bets, mine]]], ['who', table, [netId]] (the players at the table), ['ok', table, seq, myBets], ['no', table, seq, err],
  * ['draw', table, round, outcome, { stake, pay }]. Poker (table 'pk', server/poker.js): ['sit', 'pk', buyIn, seq], ['act', 'pk', hand,
  * move, raiseTo, seq] and ['leave', 'pk', seq]; the table answers ['t', 'pk', view] after every change, 'ok'/'no' to a sit,
- * 'no' to a refused move and ['paid', 'pk', cents] on a cash-out. Any message that moved this account's money is followed by
+ * 'no' to a refused move and ['paid', 'pk', cents] on a cash-out. Liar's dice (table 'ld', server/liars.js): ['sit', 'ld', stake, seq],
+ * ['bid', 'ld', game, round, count, face, seq], ['liar', 'ld', game, round, seq] and ['leave', 'ld', seq], answered the same way. Any message that moved this account's money is followed by
  * a ledger sync on the client.
  */
 export const CASINO = {
@@ -399,3 +400,35 @@ export const CASINO = {
   race: { round: 120000, shut: 75000, draw: 80000 },
 };
 
+
+/**
+ * Races (server/race.js, activities/trials/racing.js): one Race Durable Object per room and route (`raceName`), over
+ * its own WebSocket (GET /api/race?room=…&route=…&pid=netId). Connecting joins the route's lobby, opening it if none is
+ * open: it starts `lobby` ms after it opened, or `rush` ms after every member is ready if that is sooner. At the start
+ * the lobby becomes the race: the go is `count` ms later on the server's clock. Racers stream positions at `hz`; the
+ * server relays them to the other racers, checks each step against `speed` and counts gates in order from them, so a
+ * skipped gate never counts and finish order is the server's. The race ends when every racer is in or out, `grace` ms
+ * after the first finish or `cap` ms after the go; the server then sends the results, closes the racers' sockets and
+ * clears its storage. Players who connect during a race wait for the next lobby.
+ * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs], ['quit'], ['ping', t].
+ * Server to client: ['hi', now, timing, myId], ['lobby', { ends, opened, members: [[id, name, ready, pid]] }],
+ * ['busy', racing], ['full'], ['go', { at, racers: [[id, name, pid]] }], ['p', id, x, y, z, heading, serverMs],
+ * ['g', id, gates, ms], ['f', id, place, ms], ['out', id], ['res', [[name, ms | null, pid, id]]], ['pong', t, now].
+ */
+export const RACE = {
+  path: API + '/race',
+  lobby: 90000,
+  rush: 10000,
+  count: 3000,
+  grace: 60000,
+  cap: 600000,
+  max: 8,
+  hz: 30,
+  delay: 100,
+  lag: 400,
+  speed: 150,
+  textMax: 256,
+};
+
+/** The Race Durable Object's name for a route in a room. */
+export const raceName = (room, route) => room + '/race/' + route;

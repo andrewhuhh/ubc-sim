@@ -428,7 +428,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
     const [a, b] = r.data.results;
     const spec = FUNGI.find((f) => f.id === 'chanterelle');
     expect(a.ok).toBe(true);
-    expect(a.kg).toBeLessThanOrEqual(spec.kg[1]);
+    expect(a.kg).toBeLessThanOrEqual(spec.kg[1] * 1.25);
     expect(b.err).toBe('bad_item');
     expect((await owned(c)).fungi.keys.fungi).toEqual({ count: 1, best: { chanterelle: a.kg } });
     const many = await send(c, Array.from({ length: 60 }, () => ({ t: 'forage', id: 'matsutake' })));

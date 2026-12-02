@@ -22,13 +22,15 @@
     "bindings": [
       { "name": "REGION", "class_name": "Region" },
       { "name": "PRESENCE", "class_name": "Presence" },
-      { "name": "CASINO", "class_name": "Casino" }
+      { "name": "CASINO", "class_name": "Casino" },
+      { "name": "RACE", "class_name": "Race" }
     ]
   },
   "exports": {
     "Region": { "type": "durable-object", "storage": "sqlite" },
     "Presence": { "type": "durable-object", "storage": "sqlite" },
-    "Casino": { "type": "durable-object", "storage": "sqlite" }
+    "Casino": { "type": "durable-object", "storage": "sqlite" },
+    "Race": { "type": "durable-object", "storage": "sqlite" }
   },
   "ratelimits": [
     {

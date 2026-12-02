@@ -4,11 +4,13 @@ import { obb, at } from '../landmarks/landmarks.js';
 import { pointInRing } from '../world/physics.js';
 import { isClear } from '../world/clear.js';
 import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts } from './buildkit.js';
-import { colliders, ARCH, MESH } from '../world/colliders.js';
+import { colliders, ARCH, MESH, BRUSH } from '../world/colliders.js';
+import { tag } from '../world/props.js';
 import { TriBVH } from '../render/raymesh.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from '../world/terrain.js';
+import { addEmitter } from '../render/emitters.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
 
 const TILE_U = 3.4 * 8;
@@ -458,6 +460,7 @@ function shrub(acc, r, x, y, z, rad, h, col) {
     c.copy(dark).lerp(mid, vy * 0.5 + 0.5);
     L.vert([x + vx * rad * 0.78, y + (vy * 0.5 + 0.5) * h * 0.85, z + vz * rad * 0.78], [vx / l, (vy * 0.8 + 0.25) / l, vz / l], c, SOLID_UV);
   }
+  if (SOLIDS.list) SOLIDS.list.push([x, z, 1, 0, rad * 0.75, rad * 0.75, y, y + h, 'bush']);
   const cy = y + h * 0.5;
   for (let k = 0; k < 7; k++) {
     const a = r() * Math.PI * 2, d = Math.sqrt(r()) * rad * 0.55;
@@ -603,6 +606,8 @@ function campus(rec, out, ctx) {
       const u = n > 0 ? (Math.floor(n / 2) + 0.5) * (e.len / n) : e.len / 2;
       entrance(T, p, e, u, style, pout, rec.near);
       doors.push({ i: c.i, u });
+      const d = pout + 0.75, y = baseOf(b);
+      addEmitter({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
     }
   }
   const nearDoor = (i, u, gap) => doors.some((d) => d.i === i && Math.abs(d.u - u) < gap);
@@ -922,7 +927,10 @@ export function addBuildings({ data, group, renderer, special }) {
     for (const k of p.keys) {
       if (solid.has(k)) continue;
       solid.add(k);
-      for (const [x, z, ux, uz, hl, hw, y0, y1] of cache.get(k).solids) colliders.obb(x, z, ux, uz, hl, hw, y0, y1, ARCH | MESH, 'bld:' + k);
+      for (const [x, z, ux, uz, hl, hw, y0, y1, soft] of cache.get(k).solids) {
+        if (soft) tag([colliders.cyl(x, z, hl, y0, y1, BRUSH, 'bld:' + k)], soft);
+        else colliders.obb(x, z, ux, uz, hl, hw, y0, y1, ARCH | MESH, 'bld:' + k);
+      }
     }
     meshed.clear();
     for (const k of p.keys) for (const rec of cells.get(k)) meshed.add(rec.b);

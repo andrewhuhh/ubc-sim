@@ -5,7 +5,7 @@
 import { CASINO, cleanRoom } from './protocol.js';
 import { account, onAccount } from './account.js';
 import { sync } from './ledger.js';
-import { serverClock } from './clock.js';
+import { serverClock } from '../core/realtime.js';
 
 const BACKOFF_MAX = 15000, PING_EVERY = 30000, PING_SOON = [1000, 3000, 8000], MOVED = new Set(['ok', 'paid', 'draw']);
 const tables = new Map();

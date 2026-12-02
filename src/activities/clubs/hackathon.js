@@ -6,6 +6,7 @@ import { Cast, castLook } from '../../npc/cast.js';
 import { earn } from '../../economy/wallet.js';
 import { frame, merge, post, block, solid, canvasTex, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
 import { bindings as K } from '../../core/bindings.js';
+import { clock } from '../../core/realtime.js';
 
 const STATIONS = {
   laptop: { at: [2.4, 0.4], name: 'your laptop' },
@@ -27,7 +28,6 @@ const JOBS = [
   ['pizza', 'Teammate is hangry', 'Fed Jun. He has stopped growling.'],
 ];
 const KEYS = Object.keys(STATIONS), REACH = 1.8, BUILD = 1337;
-const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const prize = (s) => (s >= 1400 ? 'Grand prize: mechanical keyboards' : s >= 1000 ? 'Best Use of Duct Tape' : s >= 600 ? 'Most Commits After 3 a.m.' : 'Participation sticker');
 
 const boardTexture = () => canvasTex(256, 144, (g, w, h) => {
@@ -309,7 +309,7 @@ export class Hackathon {
     g.fillText('ICICS HACK NIGHT', 16, 23);
     g.textAlign = 'right';
     g.fillStyle = '#fbf7ee';
-    g.fillText(game ? 'Judging in ' + mmss(Math.max(0, C.time - game.t)) : 'Judging at 9 a.m.', w - 16, 23);
+    g.fillText(game ? 'Judging in ' + clock((C.time - game.t) * 1000) : 'Judging at 9 a.m.', w - 16, 23);
     g.textAlign = 'left';
     const red = !game || game.jobs.length;
     g.font = '700 20px ui-monospace, monospace';
@@ -352,7 +352,7 @@ export class Hackathon {
     const g = this.game;
     if (!g) return '';
     const row = (j) => '<li class="ui-row"><span>✗ ' + j.text + '</span><b>' + this.stations[j.station].name + ' · ' + Math.ceil(C.ttl - j.age) + 's</b></li>';
-    return '<div class="ch-head"><span>Hack Night · build #' + BUILD + '</span><b class="ch-time">' + mmss(Math.max(0, C.time - g.t)) + '</b></div>'
+    return '<div class="ch-head"><span>Hack Night · build #' + BUILD + '</span><b class="ch-time">' + clock((C.time - g.t) * 1000) + '</b></div>'
       + '<div class="ch-sub">Fixed ' + g.fixed + ' · prod fires ' + g.missed + ' · score ' + g.score + '</div>'
       + (g.jobs.length ? '<ul class="ui-list">' + g.jobs.map(row).join('') + '</ul>' : '<div class="ch-sub">All green. Enjoy it while it lasts.</div>');
   }

@@ -5,6 +5,8 @@ import { SECTIONS } from './fishzones.js';
 const STEP = 6;
 const REACH = 14;
 const SIGN_GAP = 220;
+/** Shore casting reaches this far inland from the sea, in m, and out into standing water this deep (where swimming starts, SWIM in player/traverse.js). */
+const SHORE = { reach: 18, wade: 1.1 };
 const DIRS = Array.from({ length: 12 }, (_, i) => [Math.sin((i / 12) * Math.PI * 2), Math.cos((i / 12) * Math.PI * 2)]);
 
 
@@ -75,7 +77,7 @@ export class Coast {
     const [x0, z0, x1, z1] = this.bounds;
     if (x < x0 || x > x1 || z < z0 || z > z1) return null;
     const h = heightAt(x, z);
-    if (h > WATER_LEVEL + 7 || h < WATER_LEVEL - 0.15 || seaward(x, z) === null) return null;
+    if (h > WATER_LEVEL + 7 || h < WATER_LEVEL - SHORE.wade || seaward(x, z, SHORE.reach) === null) return null;
     return this.sectionAt(x, z);
   }
 }
