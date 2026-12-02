@@ -14,6 +14,19 @@ const GRAVITY = 22;
 const CLIMB = 0.45;
 const HOLD = 1.6;
 const PARKED_BRAKE = 7;
+/**
+ * Contact grace for wheeled vehicles. Steering and traction stay at full strength for COYOTE s after the wheels leave
+ * the ground and while they are within TOUCH m of it, so bumps and crests never cost control. Past that they ease over
+ * FADE s down to the airborne share: AIR_STEER of the yaw rate (so landings can be lined up) and no traction. While in
+ * contact, the wheels also follow ground that falls away up to STICK m/s faster than gravity allows, so the kinks of the
+ * terrain grid on a hill don't launch the car.
+ */
+const COYOTE = 0.25;
+const TOUCH = 0.35;
+const FADE = 0.3;
+const AIR_STEER = 0.35;
+const STICK = 3;
+export const authority = (t, gap, air) => (t <= COYOTE || gap <= TOUCH ? 1 : air + (1 - air) * Math.max(0, 1 - (t - COYOTE) / FADE));
 const coast = (s) => 1.5 + 0.012 * s * s;
 const CLAIM_MS = 2000;
 const RACE = 600;
@@ -266,7 +279,7 @@ export class Driving {
     this.vz = idx ? it.vz || 0 : lb?.vz || 0;
     this.pvx = this.vx;
     this.pvz = this.vz;
-    this.vy = 0;
+    this.vy = this.airT = this.gap = 0;
     this.steer = this.speed = this.spin = this.slip = this.lean = 0;
     this.net[0] = it.slot;
     this.net[1] = this.ctx.vehicles.kinds.indexOf(it.T);
@@ -385,25 +398,29 @@ export class Driving {
     this.wade(this, dt);
     if (this.stalled) this.ctx.tip?.('stall');
     let vl = this.vx * fx + this.vz * fz, vs = this.vx * lx + this.vz * lz;
-    const grounded = !this.air && !this.stalled;
-    if (grounded) {
+    const t = this.air ? this.airT || 0 : 0, gap = this.air ? this.gap || 0 : 0;
+    const hold = this.stalled ? 0 : authority(t, gap, 0), yaw = this.stalled ? 0 : authority(t, gap, AIR_STEER);
+    if (hold > 0) {
+      const vl0 = vl, vs0 = vs;
       if (fwd > 0) vl = vl < -0.3 ? Math.min(0, vl + S.brake * fwd * dt) : Math.min(Math.max(vl, S.top * fwd), vl + S.acc * fwd * Math.max(0.25, 1 - vl / S.top) * dt);
       else if (fwd < 0) vl = vl > 0.3 ? Math.max(0, vl + S.brake * fwd * dt) : Math.max(Math.min(vl, S.rev * fwd), vl + S.revAcc * fwd * dt);
       else vl -= Math.sign(vl) * Math.min(Math.abs(vl), (0.8 + 0.012 * vl * vl) * dt);
       if (hand) vl -= Math.sign(vl) * Math.min(Math.abs(vl), 5 * dt);
       vl += 9.8 * Math.sin(it.pitch) * 0.7 * dt;
       vs *= Math.exp(-(hand ? 1.4 : S.grip) * (1 - 0.85 * this.slip) * dt);
+      vl = vl0 + (vl - vl0) * hold;
+      vs = vs0 + (vs - vs0) * hold;
     }
     const goal = (side * S.steer) / (1 + (vl / S.v0) ** 2);
     this.steer += (goal - this.steer) * (1 - Math.exp(-10 * dt));
-    const wb = T.axles[0] - T.axles[1], w = grounded ? (-vl * Math.tan(this.steer) / wb) * (hand ? 1.4 : 1) : 0;
+    const wb = T.axles[0] - T.axles[1], w = yaw * (-vl * Math.tan(this.steer) / wb) * (hand ? 1.4 : 1);
     if (S.lean) this.lean += (Math.max(-S.lean, Math.min(S.lean, Math.atan2(-vl * w, 9.8))) - this.lean) * (1 - Math.exp(-6 * dt));
     this.vx = fx * vl + lx * vs;
     this.vz = fz * vl + lz * vs;
     const ra = T.axles[1], px = it.x, pz = it.z;
     const rx = it.x + fx * ra + this.vx * dt, rz = it.z + fz * ra + this.vz * dt;
     it.a += (w + this.spin) * dt;
-    this.spin *= Math.exp(-(grounded ? 4 : 0.5) * dt);
+    this.spin *= Math.exp(-(0.5 + 3.5 * hold) * dt);
     this.slip *= Math.exp(-2.5 * dt);
     it.x = rx - Math.sin(it.a) * ra;
     it.z = rz - Math.cos(it.a) * ra;
@@ -859,17 +876,21 @@ export class Driving {
     const mz = (T.z1 + T.z0) / 2, wx = it.x + s * mz, wz = it.z + c * mz, q = this.ctx.water(wx, wz);
     const float = q ? q.level - T.H * WADING.sink : -Infinity, target = Math.max((front + rear) / 2, float), wb = T.wheels[0] - T.wheels[1];
     const speed = Math.hypot(b.vx, b.vz), fall = b.air ? b.vy : 0, afloat = target === float;
-    if (!b.air && target >= it.y + b.vy * dt - 0.5 * GRAVITY * HOLD * dt * dt) {
+    if (!b.air && target >= it.y + (b.vy - STICK) * dt - 0.5 * GRAVITY * HOLD * dt * dt) {
       it.y = target;
       b.vy = afloat ? 0 : ((b.vx * s + b.vz * c) * (front - rear)) / wb;
+      b.airT = b.gap = 0;
     } else {
+      if (!b.air) b.airT = 0;
       b.air = true;
+      b.airT += dt;
       b.vy -= GRAVITY * dt;
       if (q && it.y < q.level) b.vy *= Math.exp(-5 * dt);
       it.y += b.vy * dt;
+      b.gap = it.y - target;
       if (it.y <= target) {
         it.y = target;
-        b.vy = 0;
+        b.vy = b.airT = b.gap = 0;
         b.air = false;
       }
     }
