@@ -4,13 +4,58 @@ import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
 
-const TRIES = 4, CIDS = 16;
+const TRIES = 4, CIDS = 16, TABLES = 4;
+const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand']);
+
+/**
+ * The poker tables' banks (D1 casino_tables): the chips bought in at each table and not yet cashed out.
+ * apply() draws on the copy read for this try; commit() takes what it drew out of D1 before the save is written
+ * (refused if another account got there first) and adds what was bought in after, so a crash between the two
+ * writes can lose chips but never make them.
+ */
+async function banks(env, acts) {
+  const ids = [...new Set(acts.filter((a) => a.t === 'poker' && typeof a.tb === 'string').map((a) => a.tb))];
+  if (ids.length > TABLES) throw new HttpError(400, 'bad_actions');
+  const have = new Map(), delta = new Map();
+  for (const id of ids) have.set(id, (await env.DB.prepare('SELECT chips FROM casino_tables WHERE id = ?').bind(id).first('chips')) ?? 0);
+  const move = (id, c) => {
+    have.set(id, have.get(id) + c);
+    delta.set(id, (delta.get(id) ?? 0) + c);
+  };
+  const credit = (list) => Promise.all(list.map(([id, c]) => env.DB.prepare('INSERT INTO casino_tables (id, chips) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET chips = chips + excluded.chips').bind(id, c).run()));
+  return {
+    tables: {
+      take(id, c) {
+        const got = Math.max(0, Math.min(c, have.get(id)));
+        move(id, -got);
+        return got;
+      },
+      put: move,
+    },
+    /** Takes the chips cashed out from D1. Returns a function that gives them back, or null when a bank ran short. */
+    async reserve() {
+      const done = [];
+      for (const [id, d] of delta) {
+        if (d >= 0) continue;
+        const res = await env.DB.prepare('UPDATE casino_tables SET chips = chips - ? WHERE id = ? AND chips >= ?').bind(-d, id, -d).run();
+        if (!res.meta.changes) {
+          await credit(done);
+          return null;
+        }
+        done.push([id, -d]);
+      }
+      return () => credit(done);
+    },
+    commit: () => credit([...delta].filter(([, d]) => d > 0)),
+  };
+}
 
 /**
  * POST /api/econ: applies a device's queued economy actions in order with the server's clock and meters,
  * and answers with the resulting OWNED keys, in their sections. Each act carries an increasing number `n` per `cid`;
  * an act at or below the last number taken from that cid is a replay and is skipped, so a retried or
  * resent batch never applies twice. A refused act (not enough money, an unknown item) is skipped too.
+ * Casino acts carry their outcome back in the result's out.
  */
 export async function econ(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
@@ -23,6 +68,8 @@ export async function econ(request, env, now = Date.now()) {
     const from = row?.version ?? 0;
     const data = row ? stored(row) : { v: 2, sections: {} };
     const book = (data.econ ||= { meter: {}, seen: {} });
+    const bank = await banks(env, acts);
+    const ctx = { now, meter: book.meter, house: (book.house ||= {}), tables: bank.tables };
     const s = economyOf(data);
     let seen = book.seen[cid]?.n ?? 0;
     const results = [], odd = [];
@@ -30,15 +77,21 @@ export async function econ(request, env, now = Date.now()) {
     for (const a of acts) {
       if (a.n <= seen) { results.push({ n: a.n, dup: true }); continue; }
       seen = a.n;
-      const { items, seed, ...r } = apply(s, a, { now, meter: book.meter, rand });
+      const { items, seed, ...r } = apply(s, a, { ...ctx, rand });
       results.push({ n: a.n, ...r });
-      if (r.clipped || (!r.ok && !['funds', 'too_soon', 'full'].includes(r.err))) odd.push({ t: a.t, src: a.src, err: r.err, want: a.c, got: r.c });
+      if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
     }
     book.seen[cid] = { n: seen, at: now };
     const cids = Object.entries(book.seen).sort((x, y) => y[1].at - x[1].at);
     if (cids.length > CIDS) book.seen = Object.fromEntries(cids.slice(0, CIDS));
     putEconomy(data, s);
-    if (!(await writeSave(env, accountId, from, data, now))) continue;
+    const undo = await bank.reserve();
+    if (!undo) continue;
+    if (!(await writeSave(env, accountId, from, data, now))) {
+      await undo();
+      continue;
+    }
+    await bank.commit();
     if (odd.length) await logAnomaly(env, accountId, { kind: 'econ', detail: odd.slice(0, 20) }, now);
     return json({ version: from + 1, from, seen, sections: ownedOf(data), results });
   }
