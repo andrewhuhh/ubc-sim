@@ -287,7 +287,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
 
   it('rolls the catch on the server and ignores the catch the client claims', async () => {
     const c = await signedIn();
-    const cast = await send(c, [{ t: 'cast', zone: 'acadia', h: 9, wx: 'rain' }]);
+    const cast = await send(c, [{ t: 'cast', zone: 'acadia', h: 9, wx: 'rain', d: 4 }]);
     const line = cast.data.results[0].line;
     expect(line.zone).toBe('acadia');
     const early = await send(c, [{ t: 'land', won: true, line: { id: 'thunderbird', kg: 9, zone: 'acadia', tags: [] } }]);
@@ -309,6 +309,18 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect((await send(c, [{ t: 'land', won: true, line: { id: 'perch', kg: 0.2, zone: 'acadia', tags: [] } }])).data.results[0].err).toBe('no_line');
     const r = await send(c, [{ t: 'cast', zone: 'garden' }, { t: 'cast', zone: 'garden' }, { t: 'cast', zone: 'atlantis' }]);
     expect(r.data.results.map((x) => x.err ?? 'ok')).toEqual(['ok', 'too_fast', 'bad_zone']);
+  });
+
+  it('holds a new cast back until the last line could have been reeled in, unless it was landed', async () => {
+    const c = await signedIn();
+    expect((await send(c, [{ t: 'cast', zone: 'tower', perfect: true, d: 4 }])).data.results[0].ok).toBe(true);
+    await new Promise((r) => setTimeout(r, LINE.gap + 100));
+    expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].err).toBe('too_fast');
+    expect((await send(c, [{ t: 'land', won: true }])).data.results[0].ok).toBe(true);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].ok).toBe(true);
+    await new Promise((r) => setTimeout(r, LINE.gap + 100));
+    expect((await send(c, [{ t: 'land', won: false }])).data.results[0].ok).toBe(true);
+    expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].ok).toBe(true);
   });
 
   it('rolls mushroom sizes on the server and keeps the log there', async () => {
