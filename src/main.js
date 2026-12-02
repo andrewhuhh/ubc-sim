@@ -8,6 +8,7 @@ import { groundQueries, pickSpawn } from './world/ground.js';
 import { Avatar, makeBike } from './player/avatar.js';
 import { randomLook } from './player/look.js';
 import { Sky } from './render/sky.js';
+import { LightPool } from './render/lightpool.js';
 import { clockLabel, weatherAt } from './core/gametime.js';
 import { serverClock, gameNow } from './net/clock.js';
 import { drawMap, Minimap, FullMap } from './ui/map.js';
@@ -213,6 +214,7 @@ const splash = new Splash(scene);
 const wake = new Wake(scene);
 const interiors = new Interiors(data, world, physics, scene);
 const sky = new Sky(scene);
+const lightPool = new LightPool(scene);
 const shore = UBC ? addNorthShore({ data, scene, ridge: sky.ridgeUniforms }) : { update() {} };
 const mapImage = drawMap(data, 0.7);
 const minimap = new Minimap($('minimap'), mapImage);
@@ -421,7 +423,6 @@ const drive = new Driving({
   player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'study'),
   rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
-  crowd: world.crowd,
   riders,
   players: mp.players,
   selfId: net.selfId,
@@ -1201,6 +1202,7 @@ function resolveTarget() {
     if (!q || Math.hypot(q.x - P.pos.x, q.z - P.pos.z) > PLAYER_REACH || Math.abs(q.y - P.pos.y) > 2) continue;
     near.push({ key: 'p:' + p.code, x: q.x, z: q.z, prompt: hint + ' ' + escHtml(p.name || 'Player'), act: () => openProfile(p), hl: { person: { x: q.x, y: q.y, z: q.z } } });
   }
+  for (const v of world.crowd.visitors.targets(P.pos)) near.push({ ...v, prompt: hint + ' ' + v.label });
   if (near.length) return pick(near, P.pos, facing(camera, aim), target?.key);
   if (busStops.prompt || transit.prompt) return { prompt: busStops.prompt || transit.prompt, act: () => busStops.act() || transit.act() };
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
@@ -1407,7 +1409,7 @@ const systemInfo = () => ({
 const worldInfo = () => {
   let vehiclesShown = 0, driven = 0;
   for (const it of world.vehicles.items) { if (it.on) vehiclesShown++; if (it.driver) driven++; }
-  return { district: district.name, crowd: world.crowd.count, wildlife: wildlife.agents.filter((a) => a.on).length, vehicles: world.vehicles.items.length, vehiclesShown, driven, remote: drive.remote.size, version: versionLabel() };
+  return { district: district.name, crowd: world.crowd.count, visitors: world.crowd.visitors.count, dogs: world.crowd.visitors.dogs, wildlife: wildlife.agents.filter((a) => a.on).length, vehicles: world.vehicles.items.length, vehiclesShown, driven, remote: drive.remote.size, version: versionLabel() };
 };
 const devPanel = new DevPanel({ renderer, scene, net: mp.net, quality, world: worldInfo, system: systemInfo, toast });
 devPanel.setMode(settings.fps);
@@ -1518,6 +1520,7 @@ function frame(now) {
   prof.lap('driving');
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow, lit.day);
+  lightPool.update(dt, lit.glow, P.pos, camera);
   prof.lap('sky');
   paintball.update(dt, lit.day, alpha);
   prof.lap('paintball');

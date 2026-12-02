@@ -46,6 +46,13 @@ export function initClearance(data) {
   fountains = data.pois.filter((p) => p.t === 'fountain').map((p) => [p.x, p.z, p.n === 'Martha Piper Fountain' ? 19 : 5]);
 }
 
+/** Marks a circle as taken after initClearance (a hand-placed lantern, pavilion or tree), so isClear avoids it. */
+export function reserve(x, z, r) {
+  const ring = [];
+  for (let i = 0; i < 8; i++) ring.push(x + Math.cos((i / 8) * Math.PI * 2) * r, z + Math.sin((i / 8) * Math.PI * 2) * r);
+  shape([ring], null);
+}
+
 function near(x, z, reach, fn) {
   const e = Math.max(0, reach - PAD);
   for (let ix = Math.floor((x - e) / CELL); ix <= Math.floor((x + e) / CELL); ix++) {
