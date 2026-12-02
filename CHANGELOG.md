@@ -42,12 +42,9 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
-<<<<<<< HEAD
 - Catches, mushrooms and crops are rolled by the server: it picks the fish when you cast, sizes mushrooms and harvests, and times plant growth, and it keeps the fish notebook, mushroom log and plots, which a save upload can no longer set. Plants from before this change wither when tended.
 
-=======
 - Vehicles keep their momentum: getting out, switching seats or a driver leaving lets the vehicle coast and brake to a stop instead of halting dead, and other players see it roll. Jumping out above walking pace throws you clear with a stumble, and a hard motorcycle crash throws the rider and pillion off.
->>>>>>> origin/main
 - The server owns the economy: the wallet, backpack and shop prices change only through `POST /api/econ` actions it checks and prices itself (`economy/actions.js`), with capped payouts and finds, and replay protection. A save upload can no longer set them and local progress isn't imported, so new accounts start empty, and the game predicts each action so sales and payouts still show at once.
 - Avatar animation: walking, jogging and sprinting blend by speed with stride-matched footfalls, the body leans into turns, into a sprint start and back on a hard stop, and standing still mixes in idle fidgets (weight shifts, look-arounds, stretches, a watch check, a foot tap). In the air, standing and running jumps take off differently, long falls flail, landings scale with the drop (a hard one ends in a hand-down crouch), and fun mode adds backflips, pike and layout-twist flips, shoulder rolls, a wall-kick pose, a double-jump scissor kick and a web-swing pose. Other players see the same tricks, mantles and ledge hangs through one small number added to the multiplayer state. The look and mesh code moved to `src/player/look.js`, so `avatar.js` holds only the rig and animation.
 - Wall climbing: you only grab a wall when you are already in the air (jump into it or run off something), so walking into a corner no longer starts a climb. On the wall, W climbs, S climbs down for free, A/D shuffles sideways, letting go of the keys keeps you hanging (stamina drains slowly), and crouch drops off. At a ledge you hang at the lip with a Space key hint, and Space mantles in about 0.4 s with a hand-plant, hip-up and step-through while movement is locked.
