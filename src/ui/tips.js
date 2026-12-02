@@ -25,6 +25,7 @@ const TIPS = {
   hackathon: () => 'Run to the station each failing job names and press ' + K.hint('interact') + ' before it sets prod on fire.',
   bluechip: ({ menu }) => 'Serve each customer: ' + menu + '. Faster service, bigger tips.',
   stall: () => 'Too deep to drive. ' + K.hint('interact') + ' gets you out to swim.',
+  boat: () => 'Boats drift, so ease off early. In the shallows you run aground; back off with ' + K.hint('back') + '.',
   scooter: ({ fee }) => 'Each unlock costs ' + fee + '. Get off next to any Lyme rack to dock it.',
   sewing: () => 'Open it in your sewing kit, ' + K.hint('sew') + '.',
   cloth: () => 'Pieces you already have turn into cloth. Sell it, or stitch 20 into something rarer.',

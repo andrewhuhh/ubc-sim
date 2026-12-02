@@ -336,7 +336,7 @@ export function buildWorld(data, renderer) {
     c.lerp(cliff, 1 - THREE.MathUtils.smoothstep(up, 0.62, 0.86));
   });
   tiled(group, terrain.geometry, coverMaterial(data), 800);
-  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000), oceanMaterial());
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000, 40, 40), oceanMaterial());
   ocean.rotation.x = -Math.PI / 2;
   ocean.position.y = WATER_LEVEL;
   ocean.receiveShadow = true;

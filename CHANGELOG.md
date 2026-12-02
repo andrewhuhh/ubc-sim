@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Boats: rowboats and motorboats at Spanish Banks, the Fraser foreshore and Wreck Beach, with piers at the first two. They float and bob, the motorboat climbs onto a plane and leaves a wake, they run aground in the shallows, and they carry passengers. Board from a pier, the beach or the water, and swim up to a pier to climb out.
 - Cosmetic pieces on the body: all 44 garments with their trims and the legendary outfits, a wear shader (patterns, fading, scuffs, frayed hems, reflective, glow, iridescent and Prismatic effects), and a Closet in the Look app to wear and take off pieces. Other players see the wear and seed your closet holds.
 - Sewing kit reveals show the real garment with its wear and pattern seed, for you and players nearby. E tries the piece on and E again keeps it, worn the same way the Closet wears it.
 - Sewing kit in the world: K takes out the kit with your boxes and cloth spools. Opening a box unwraps the parcel in your hands, spins a roll that lands on the server's piece and raises it with a nameplate and effects and sounds that grow with rarity, up to a 60 m beam for Legendaries. Patchwork lays 20 cloth in a ring around you for a stitch at the shown odds. Players nearby see the same roll, and Epic and up post in chat. Shopkeepers sell their boxes in their panel and the Bookstore at its till, and any shopkeeper buys cloth from the kit. The backpack moves off K (I stays).
@@ -94,6 +95,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Things floating just above the sea no longer drop out of sight behind it at low camera angles: the ocean plane is tessellated, so its depth stays accurate near the camera.
 - Car and bike contact: cars no longer clip into 0.45–0.65 m ledges (the step a car climbs and the height that counts as a wall are now one constant, 0.45 m). Cars follow the ground's grade and leave it only when it falls away faster than gravity allows, so crests behave the same at any frame rate. A bike hitting a wall keeps its speed along the wall and turns to follow it, instead of halving its speed every physics step.
 - Third-person camera: it eases over steps, slopes and curbs instead of snapping to the ground height, glides back out after a wall pushes it in, and keeps clear of building walls, arches, landmarks and other solid structures it used to sit inside.
 - Key rebinding works again: the keybind page in phone Settings gets the key you press (the phone had been swallowing it). Esc now closes the innermost open thing first: keybind capture, then a Messages thread or photo, then the phone app, then the phone; it also leaves a casino table and only unfocuses a text field.
