@@ -73,6 +73,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Your avatar's limbs animate every frame instead of every physics step, so running, climbing and riding stay smooth above 60 Hz.
 - Physics runs on a fixed 1/60 s step with the avatar, bike, cars, paintballs and camera blended between steps, so movement, jumps, driving and shots play the same at 30, 60, 144 and 240 Hz and stay smooth. `node tools/fixedstep-check.mjs` checks it.
 - Key bindings come in layers (Always, World, Paintball, Fishing, Casino table): a key only fires in its live layer, so table hotkeys, chips and movement no longer overlap, walking keys are off while a table is open, and Settings groups keys by layer and only warns about clashes that can really happen.
 - NPCs speak up on their own far less, about a quarter as often: at most two passive lines at a time, a few seconds between them, and each NPC rests for 45 s after one (night market, venues, rec and club crews). Talking to someone, reactions and activity lines are unchanged.

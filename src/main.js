@@ -708,7 +708,7 @@ function step(dt) {
   const steep = (onTerrain && slopeAt(P.pos.x, P.pos.z, slopeN).y < 0.74) || (P.grounded && !P.onTerrain && !interiors.inside && (physics.roofNormal(P.pos.x, P.pos.z, P.pos.y, slopeN)?.y ?? 1) < 0.71);
   trav.posture(dt, crouchPressed && playing, crouchHeld);
   crouchPressed = false;
-  if (seats.hold(dt, fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
+  if (seats.hold(fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
   if (drive.step(dt, fwdIn, sideIn, jumpHeld)) {
     jumpPressed = false;
     splash.update(dt);
@@ -903,7 +903,7 @@ function step(dt) {
   trav.spin(dt, wasGrounded);
 
   const mode = P.riding ? 'ride' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
-  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.climbing ? Math.abs(P.climbSide) : hs, { crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
+  avatar.queue(mode, P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.climbing ? Math.abs(P.climbSide) : hs, { crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
@@ -1362,7 +1362,7 @@ function frame(now) {
   renderer.info.reset();
   for (const t of shown) t.restore();
   for (const it of cars.keys()) world.vehicles.place(it);
-  const n = clock.advance(elapsed);
+  const n = clock.advance(elapsed), posed = avatar.queued;
   for (let i = 0; i < n; i++) {
     if (i === n - 1) {
       for (const t of shown) t.begin();
@@ -1381,6 +1381,8 @@ function frame(now) {
   const alpha = clock.alpha;
   for (const t of shown) t.show(alpha);
   for (const [it, t] of cars) t.lend(alpha, () => world.vehicles.place(it));
+  if (n && avatar.queued === posed) avatar.queued = avatar.last = null;
+  if (avatar.queued) avatar.draw(dt, alpha);
   prof.lap('step');
   killcam.update(dt);
   prof.lap('killcam');

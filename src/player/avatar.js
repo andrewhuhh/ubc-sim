@@ -451,6 +451,21 @@ export class Avatar {
     }
   }
 
+  /** Records the pose a fixed physics step left the body in; `draw` animates it once a frame. */
+  queue(mode, speed = 0, o = {}) {
+    this.last = this.queued;
+    this.queued = [mode, speed, o];
+  }
+
+  /** Animates the queued pose, its numbers blended `alpha` of the way from the step before (as the root is). */
+  draw(dt, alpha = 1) {
+    const [mode, speed, o] = this.queued, p = this.last;
+    if (!p || p[0] !== mode) return this.animate(dt, mode, speed, o);
+    const b = { ...o };
+    for (const k in o) if (typeof o[k] === 'number' && typeof p[2][k] === 'number') b[k] = p[2][k] + (o[k] - p[2][k]) * alpha;
+    this.animate(dt, mode, p[1] + (speed - p[1]) * alpha, b);
+  }
+
   animate(dt, mode, speed = 0, o = {}) {
     this.t += dt;
     const st = mode === 'idle' || mode === 'walk' ? 'ground' : STATES.includes(mode) ? mode : 'ground';
