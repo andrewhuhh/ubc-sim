@@ -181,6 +181,14 @@ Push-to-talk on the `voice` action (Q). `main.js` builds `Voice` with `net`, `mp
 - `FriendMarks` draws every online friend in your room: within 160 m of an in-view friend the region's player tag is used, and otherwise its own label with the distance, at the presence position (the y comes from the terrain). Tracked friends (Track in the Friends app, two at most, saved as `friendPins`) get an edge-of-screen arrow while off screen. Its `markers()` add friends out of view to the minimap and map, and the Friends app's Map button centres the map on a friend and pulses a ring there (`FullMap.ping`). This replaces the star pins of the old Tab list.
 - Phone apps: Near me (`ui/phone/near.js`, the `players` action, Tab) lists players in view by distance with Add or Accept and Message. Friends (`ui/phone/friends.js`) has requests, friends with their status (distance in your room, elsewhere, a private room, offline), Message, Track and Map, Remove and Block behind a tap on the name, your code and add-by-code, sent requests and the block list. Messages (`ui/phone/messages.js`) lists conversations and shows one with a reply box. A new message you aren't looking at becomes a quiet phone notification, and the Messages and Friends tiles carry a dot for unread messages and waiting requests.
 
+### Calls (`net/call.js`, `ui/phone/call.js`)
+
+A friend can be called from the Friends app while they're online. `Calls` sends `ring`, `ok`, `no`, `busy` and `end` signals and the WebRTC offer, answer and ICE candidates (`sdp`, `ice`) through `social.signal`, so the Presence object relays them in any region and only between friends. Incoming signals are handled one at a time in order. Unanswered rings stop after 30 s, and the callee's other tabs stop ringing when one of them answers (`taken`).
+
+- Audio: one `RTCPeerConnection` per call, with ICE servers from `/api/rt/ice`. The friend's voice plays without a panner through a gain on `sound.master`, at the voice volume.
+- Your side is the proximity-voice mic. `voice.ready()` asks for the mic if needed, and `voice.hold(true)` keeps the track enabled for the whole call (Mute releases it), so players within 40 m hear your half of the call through proximity voice and see you talking. The friend's voice is never sent to them.
+- UI: the hidden `call` phone app shows the name, state or timer, Accept/Decline or Mute/End. While a call is ringing or live, N opens the phone straight to it, an incoming call opens it if the phone is out, and `#call-chip` at the top of the HUD shows the name and state and opens the call when clicked. A short WebAudio ringtone (incoming) or ringback (outgoing) plays while ringing.
+
 ### Saved state and messages
 
 The localStorage keys and multiplayer message types are listed with their modules in MODULES.md. A key used by more than one module (the notebook reads every activity's best score) is a contract between them.

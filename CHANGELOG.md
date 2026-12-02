@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Phone calls: Call an online friend from the Friends app, wherever they are. They hear a ring and can accept or decline, and the call plays like a phone at your ear with mute and end on the call screen and the name and timer at the top of the HUD. Your mic stays open on the call, so players near you hear your side of it through proximity voice.
+
 - Friends on the phone: Tab opens a Near me app listing players around you by distance with Add and Message, the Friends app holds requests, your friend code, add-by-code, each friend's status and Remove/Block, and a Messages app keeps 1:1 conversations with unread dots and quiet notifications. Online friends' names show in green anywhere in the world with their distance; Track gives a friend an edge-of-screen arrow and Map pings them on the map. The Tab players list and its star pins are gone.
 
 - Friends and messages (server): every account gets a short friend code; `/api/friends` sends, accepts, declines, cancels and removes friend requests and blocks players, `/api/messages` stores 1:1 messages with unread counts, a length cap, rate limits and a cap on messages to non-friends, and a Presence Durable Object (`/api/presence`) tells friends where each other are in any region at about 1 Hz, delivers messages live and relays call signals between friends. Region hellos now carry the player's friend code.
