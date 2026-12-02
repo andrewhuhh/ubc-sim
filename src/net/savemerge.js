@@ -51,6 +51,7 @@ export const RULES = {
   trail6: (p) => (p.length === 1 && p[0] === 'times' ? (l, s) => union(l, s).sort((a, b) => a.t - b.t).slice(0, 5) : 'local'),
   trials: (p) => (p.length === 1 ? record('t', true) : 'local'),
   hopBest: () => 'min',
+  busstops: () => 'union',
   funbest: (p) => (p[0] === 'speed' || p[0] === 'air' ? 'max' : 'local'),
   farm: (p) => (p[0] === 'best' ? 'max' : 'local'),
   wardrobe: (p) => (p[0] === 'owned' ? 'union' : p[0] === 'best' ? 'max' : 'local'),

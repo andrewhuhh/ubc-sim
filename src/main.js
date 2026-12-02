@@ -40,7 +40,7 @@ import { REC_PLACES } from './activities/rec/recdata.js';
 import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
-import { Traverse, CROUCH_SPEED } from './player/traverse.js';
+import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
@@ -59,11 +59,12 @@ import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
 import { Transit } from './world/transit.js';
+import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { connect, saveProfile, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS, NO_STOPS } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
@@ -206,8 +207,18 @@ const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
 
 const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held') });
 places.add(transit.place);
+const busStops = UBC ? new BusStops({
+  scene, player: null, sound, toast, veil: transit.veil, open: openGround, stops: data.stops,
+  hub: { name: 'UBC Exchange', at: transit.at, arrive: transit.front },
+  hubRide: () => (transit.running ? { line: transit.stop.line, dest: transit.stop.dest, go: () => transit.ride() } : null),
+  load: saves.get('busstops', []), save: (list) => saves.set('busstops', list), onReplace: (fn) => saves.onReplace('busstops', fn),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'paintball', 'driving'),
+  tip: (id, o) => tip(id, o), resume: () => lockPointer(),
+  arrive: (at) => { teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
+}) : NO_STOPS;
+transit.ctx.board = UBC;
+for (const p of busStops.places) places.add(p);
 places.sort();
-const SWIM_Y = WATER_LEVEL - 1.1;
 const MAX_MOVE = 0.3;
 const savedAt = store.get(district.spot, null);
 const resumeAt = takeResume() || (savedAt && [savedAt.x, savedAt.z, savedAt.heading].every(Number.isFinite) ? savedAt : null);
@@ -233,7 +244,7 @@ const P = {
   dipV: 0,
   splashClock: 0,
 };
-transit.ctx.player = P;
+transit.ctx.player = busStops.ctx.player = P;
 const cam = { yaw: spawnAt.heading + Math.PI, pitch: 0.28, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const VIEWS = [
   { name: 'Close', dist: 4.2, side: 0.55 },
@@ -357,12 +368,12 @@ function setState(next) {
   if (next !== 'play') held?.close();
   $('hud').hidden = next === 'intro';
   document.body.classList.toggle('intro', next === 'intro');
-  if (next === 'play' && !farming.open && !shops.open && !held?.active) lockPointer();
+  if (next === 'play' && !farming.open && !shops.open && !busStops.open && !held?.active) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
 }
 
 function lockIfFree() {
-  if (state === 'play' && !farming.open && !shops.open && !held?.active) lockPointer();
+  if (state === 'play' && !farming.open && !shops.open && !busStops.open && !held?.active) lockPointer();
 }
 
 function openPhone(app) {
@@ -400,7 +411,7 @@ document.addEventListener('pointerlockchange', () => {
   }
   if (killcam.active) return killcam.skip();
   if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
-  if (state === 'play' && !held?.active && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
+  if (state === 'play' && !held?.active && !farming.open && !shops.open && !busStops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
 });
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
@@ -408,10 +419,10 @@ addEventListener('mousedown', (e) => {
   held.close();
 }, true);
 
-const quick = new QuickCursor({ tip, lock: lockPointer, canLock: () => state === 'play' && !held?.active && !farming.open && !shops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
+const quick = new QuickCursor({ tip, lock: lockPointer, canLock: () => state === 'play' && !held?.active && !farming.open && !shops.open && !busStops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
 
 canvas.addEventListener('click', () => {
-  if (state === 'play' && !farming.open && !shops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
+  if (state === 'play' && !farming.open && !shops.open && !busStops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
 });
 
 let dragLook = null;
@@ -446,7 +457,7 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || farming.open || shops.open || killcam.active) return;
+  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || farming.open || shops.open || busStops.open || killcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
 }, true);
 
@@ -460,7 +471,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Escape') farming.close();
     return;
   }
-  if (shops.open) return;
+  if (shops.open || busStops.open) return;
   if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
     e.preventDefault();
     keys.clear();
@@ -475,7 +486,7 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'crouch')) crouchPressed = true;
   if (K.is(e, 'interact')) {
     if (P.driving || vehicleFirst()) drive.press();
-    else if (!P.riding && transit.act()) return;
+    else if (!P.riding && (busStops.act() || transit.act())) return;
     else if (P.riding || bikeDist() < 2.8) toggleBike();
     else if (!interiors.act(P, cam, toast) && !shops.act() && !transit.act() && !fungi.act() && !farming.act()) toggleBike();
   }
@@ -566,7 +577,7 @@ function teleport(x, z, outside) {
   if (outside) {
     for (let i = 0; i < 4; i++) physics.resolve(pos, 2.5, 1.7);
   }
-  const floor = Math.max(heightAt(pos.x, pos.z) + GROUND, SWIM_Y);
+  const floor = Math.max(heightAt(pos.x, pos.z) + GROUND, SWIM.y);
   pos.y = physics.groundAt(pos.x, pos.z, outside ? floor : 1e4, floor);
   P.pos.copy(pos);
   P.vel.set(0, 0, 0);
@@ -634,7 +645,7 @@ function knocks() {
 
 const slopeN = new THREE.Vector3();
 function step(dt) {
-  const playing = state === 'play' && !held?.active && !fishing.busy && !farming.open && !shops.open && !killcam.active;
+  const playing = state === 'play' && !held?.active && !fishing.busy && !farming.open && !shops.open && !busStops.open && !killcam.active;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
   const fwdIn = playing ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
@@ -678,10 +689,10 @@ function step(dt) {
     if (len > 0) { wx /= len; wz /= len; }
     const grade = onTerrain && len > 0 ? (heightAt(P.pos.x + wx, P.pos.z + wz) - heightAt(P.pos.x - wx, P.pos.z - wz)) / 2 : 0;
     const slope = grade > 1.2 ? 0 : grade > 0 ? 1 / (1 + grade * 1.6) : 1 + Math.min(0.15, -grade * 0.4);
-    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
+    const speed = (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
     let tx = wx * speed * push, tz = wz * speed * push;
     P.sprinting = sprint && len > 0 && !P.swimming && !trav.crouched;
-    const a = P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
+    const a = P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
     if (steep && !P.swimming && !trav.slide) {
       const hl = Math.hypot(slopeN.x, slopeN.z), dx = slopeN.x / hl, dz = slopeN.z / hl;
       const up = Math.min(0, tx * dx + tz * dz), pull = 22 * (hl - 0.3 * slopeN.y) * slopeN.y * dt;
@@ -690,7 +701,8 @@ function step(dt) {
       P.vel.x += dx * pull;
       P.vel.z += dz * pull;
     }
-    if (trav.slide && (P.grounded || P.air < 0.12)) trav.slideStep(dt, wx, wz, len > 0, onTerrain ? slopeN : null);
+    if (P.swimming) trav.swimStep(dt, wx, wz, push, sprint);
+    else if (trav.slide && (P.grounded || P.air < 0.12)) trav.slideStep(dt, wx, wz, len > 0, onTerrain ? slopeN : null);
     else if (trav.rolling && P.grounded && !P.swimming && !P.riding) trav.rollStep(dt);
     else if (!P.grounded && !P.swimming && !P.climbing) trav.steer(dt, tx, tz, len > 0);
     else {
@@ -729,7 +741,7 @@ function step(dt) {
   const wasGrounded = P.grounded;
   const terrain = ground === heightAt(P.pos.x, P.pos.z);
   let landed = 0;
-  if (ground > SWIM_Y) {
+  if (ground > SWIM.y) {
     P.swimming = false;
     const gap = P.pos.y - ground;
     if (gap <= 0 || (wasGrounded && gap < 0.03 && P.vel.y < 1)) {
@@ -757,9 +769,26 @@ function step(dt) {
     }
   } else {
     P.grounded = false;
-    if (P.pos.y <= SWIM_Y) {
-      P.pos.y = SWIM_Y;
-      P.vel.y = Math.max(0, P.vel.y);
+    if (!P.swimming && P.pos.y <= SWIM.y) {
+      const v = P.vel.length();
+      P.vel.y = Math.max(P.vel.y, -SWIM.plunge);
+      P.dipV += Math.min(3, v * 0.12);
+      if (P.splashClock <= 0 || v > 4) {
+        P.splashClock = 0.4;
+        sound.land(Math.min(1, v / 14), 'water');
+        splash.burst(P.pos.x, WATER_LEVEL, P.pos.z, Math.round(10 + Math.min(30, v * 1.5)), Math.min(2.5, 0.6 + v * 0.08));
+      }
+      tip('swim');
+    }
+    if (P.pos.y <= SWIM.y || (P.swimming && !trav.mantle && P.vel.y < SWIM.hop * 0.5)) {
+      if (P.pos.y > SWIM.y) {
+        P.pos.y = SWIM.y;
+        P.vel.y = 0;
+      }
+      if (P.pos.y < ground) {
+        P.pos.y = ground;
+        P.vel.y = Math.max(0, P.vel.y);
+      }
       P.swimming = true;
     } else {
       P.swimming = false;
@@ -887,7 +916,7 @@ phone.addApp(settingsApp({ sync: syncMenu }));
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'));
 const photo = new PhoneCamera({
   canvas, held, sound, toast, lock: lockPointer,
-  busy: () => state !== 'play' || farming.open || shops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
+  busy: () => state !== 'play' || farming.open || shops.open || busStops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
   where: () => ({ name: $('location-name').textContent, x: P.pos.x, z: P.pos.z, district: DISTRICT }),
   site: () => handbook.near(),
 });
@@ -909,13 +938,13 @@ const locator = new Locator({ player: P, physics, interiors, surface, world, dis
 function updatePrompt() {
   const el = $('prompt');
   let html = '';
-  if (state === 'play') {
+  if (state === 'play' && !busStops.open) {
     if (P.driving) html = trials.prompt || drive.prompt;
     else if (P.riding) html = trials.prompt || K.hint('interact') + ' Get off';
     else if (seats.sitting) html = seats.prompt;
     else if (fishing.equipped) html = fishing.prompt;
     else if (vehicleFirst()) html = drive.prompt;
-    else if (transit.prompt) html = transit.prompt;
+    else if (busStops.prompt || transit.prompt) html = busStops.prompt || transit.prompt;
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = K.hint('interact') + ' Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
     else if (shops.prompt) html = shops.prompt;
@@ -988,8 +1017,11 @@ const markers = () => ({
 const fullMap = new FullMap($('map'), mapImage, {
   physics,
   places: places.list,
-  markers: () => ({ ...markers(), checkpoints: trials.checkpoints() || trials.hopPoints() }),
-  onPick: (x, z, reach) => waypoints.toggle(x, z, reach),
+  markers: () => ({ ...markers(), checkpoints: trials.checkpoints() || trials.hopPoints(), stops: busStops.markers() }),
+  onPick: (x, z, reach) => {
+    const stop = busStops.snap(x, z, reach * 1.5);
+    waypoints.toggle(stop ? stop.x : x, stop ? stop.z : z, reach);
+  },
   locate: () => P.pos,
 });
 addEventListener('resize', () => {
@@ -1119,7 +1151,7 @@ updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound });
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...fishing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...fishing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
@@ -1178,6 +1210,7 @@ function frame(now) {
   shops.update(dt);
   prof.lap('shops');
   transit.update();
+  busStops.update();
   prof.lap('transit');
   trials.update(dt);
   prof.lap('trials');
