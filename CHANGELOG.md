@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Night lighting: market stalls, casino booths, merchant stands, string lights, the beach fire, street lamps, bus stops, storefronts and building entrances now light the ground and people around them after dark, fading in with the sky (a fixed pool of real lights near you plus glow and light pools beyond it).
 - The north-shore fishing spots look like the real places: Spanish Banks gets its West concession, lifeguard stands, rows of logs and the downtown skyline across the bay (lit at night); Acadia Beach its guidepost, park kiosk, trail steps and driftwood jams; Tower Beach the two graffitied WWII searchlight towers, the Trail 3 and 4 stairs and its boulders; Point Grey a boulder spit, sandstone shelves and slumped trees under the cliffs. New fish buyers at Spanish Banks (Low Tide Fish Co.), Tower Beach (Searchlight Seafood) and Point Grey (Land's End Fish), and Marisol's Catch moves down to Acadia Beach.
 - Fish from a rowboat or motorboat: stop or drift slowly and press R. The motor stays off while the rod is out, and driving off puts it away. Casts count for the nearest beach, frenzies and breaches included, and the server checks the boat is on the water where the room last saw you; passengers can fish too.
 - A roulette, dice or race round, blackjack hand, poker hand or coin flip lost by more than $100 net shows in the room's chat ("Sam lost $240 at roulette"), with the amount in muted red, under the Catch, win and tag alerts setting.

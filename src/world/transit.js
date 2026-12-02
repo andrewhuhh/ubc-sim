@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { frame, merge, block, post, solid, signTexture, mapIcon } from '../activities/kit/clubkit.js';
 import { paintMaterial, readable } from '../render/paint.js';
+import { addEmitter } from '../render/emitters.js';
 import { slopeAt } from './terrain.js';
 import { isClear, nearestPath } from './clear.js';
 import { propMaterial } from '../activities/kit/socialkit.js';
@@ -37,6 +38,8 @@ export class Transit {
       [block(f, -2.1, -0.1, 3.0, 1.1, 0.05, y + 0.1), '#b5d3e6'],
       [block(f, -2.1, 0.4, 2.4, 0.08, 0.5, y + 0.45), '#8a6440'],
     ];
+    const lamp = f.pt(-2.1, 0.6);
+    addEmitter({ x: lamp.x, y: y + 2.35, z: lamp.z, color: '#e8f0ff', power: 0.9, range: 7, floor: y, pool: 2.6, halo: 0.6, rank: 1.2 });
     this.stand = f;
     this.at = [x, z];
     solid(f, 0, 0, 0.3, 0.3, y - 0.2, y + 3);
