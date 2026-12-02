@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Cast, castLook } from '../../npc/cast.js';
 import { frame, merge, block, post, solid, signTexture, mapIcon } from '../kit/clubkit.js';
 import { paintMaterial, readable } from '../../render/paint.js';
+import { addEmitter } from '../../render/emitters.js';
 import { slopeAt } from '../../world/terrain.js';
 import { isClear, nearestPath } from '../../world/clear.js';
 import { propMaterial } from '../kit/socialkit.js';
@@ -42,6 +43,9 @@ export class Shops {
         ...[-1, 1].flatMap((side) => [0.4, 1.35].map((d) => { const p = f.pt(side * 1.02, d); return [post(p.x, y, y + 2.35, p.z, 0.04), '#3a2b1f']; })),
         ...[0, 1, 2, 3, 4].map((i) => [block(f, -0.88 + i * 0.44, 0.87, 0.44, 0.07, 1.25, y + 2.33), i % 2 ? '#f1ece2' : s.look[1]]),
       );
+      const lamp = f.pt(0, 0.75);
+      parts.push([new THREE.SphereGeometry(0.07, 8, 6).translate(lamp.x, y + 2.18, lamp.z), '#fff1cf'], [post(lamp.x, y + 2.22, y + 2.33, lamp.z, 0.01, 4), '#2a2d33']);
+      addEmitter({ x: lamp.x, y: y + 2.1, z: lamp.z, color: '#ffd59a', power: 1.3, range: 8, floor: y, pool: 2.6, halo: 0.7, rank: 1.5 });
       solid(f, 0, 0.95, 2, 0.8, y - 0.3, y + 0.9);
       solid(f, 1.62, 1.22, 1.0, 0.45, y - 0.3, y + 1.8);
       const mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#fbf7ee', '#002145', s.look[1], [[s.title, 30], [s.role, 24, '#5b6478']]), roughness: 0.8 })));
