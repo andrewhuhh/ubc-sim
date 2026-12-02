@@ -55,11 +55,7 @@ export class GunSfx {
     if (!ok(this.s)) return;
     const t = this.s.ctx.currentTime, out = this.dest(pan, far), v = volume;
     const j = 0.92 + Math.random() * 0.16;
-    if (id === 'pistol') {
-      this.noise(out, t, { f: 2300 * j, q: 1.2, gain: 0.26 * v, dur: 0.045 });
-      this.tone(out, t, { type: 'triangle', f: 190 * j, f1: 70, gain: 0.22 * v, dur: 0.05 });
-      this.tone(out, t, { type: 'square', f: 3400, gain: 0.02 * v, dur: 0.012 });
-    } else if (id === 'scatter') {
+    if (id === 'scatter') {
       this.noise(out, t, { type: 'lowpass', f: 1300 * j, f1: 300, gain: 0.4 * v, dur: 0.16, rate: 0.7 });
       this.tone(out, t, { f: 95 * j, f1: 34, gain: 0.42 * v, dur: 0.16 });
       if (local) {

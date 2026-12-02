@@ -27,7 +27,7 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 | `interiors/` | Walkable interiors (currently switched off with `INTERIORS`): floor plans, props and room data. |
 | `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, `cast.js` (scripted NPCs used by clubs and shops) and `bystander.js` (how scripted NPCs flinch at paintball hits). |
 | `player/` | The local player: avatar and bike meshes, the camera rig, traversal (climbing, vaulting, tricks, web sling), driving, and collision impulses. |
-| `combat/` | Paintball: weapons, ballistics, ammo pickups, the first-person viewmodel, gun sounds and the killcam. |
+| `combat/` | Paintball: weapons, ballistics, the first-person viewmodel, gun sounds and the killcam. |
 | `net/` | Multiplayer: the transport (`net.js`), remote players, chat, proximity voice (`voice.js`), and `multiplayer.js`, which ties them together. |
 | `audio/` | The ambient soundscape and music. `Soundscape` owns the one `AudioContext` and its master gain; other systems (voice included) take `sound` through their options and hang their own buses off `sound.master`, so the Sound switch mutes everything. |
 | `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, the notebook (`notebook/`: the J handbook and its pure `notebookdata.js` activity registry), waypoints, touch controls, the quick cursor (`quickcursor.js`), the resource view (`devpanel.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
