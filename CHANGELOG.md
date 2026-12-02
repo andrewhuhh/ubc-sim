@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Ambushes: very rarely, right as you land a fish of Epic or lower, a legendary that lives at the spot takes it and a second fight starts. Land the legendary to keep it (it shows in the room's chat as an ambush); lose it and both are gone. The server rolls it, and a first-time tip explains it. `?ambush` on localhost forces one on every offline catch.
 - A flashlight: a real light from your chest that lights where you look, on C. Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.
 - Liar's dice at the Wreck Beach night market: a round table for 2 to 6 players run by the server. Everyone buys in at the table's stake, rolls five dice under a cup and bids how many of a face are under all the cups (ones wild), or calls liar; the loser of a call drops a die and the last player with dice takes the whole pot, with no house cut. You see only your own dice until a call lifts every cup, watchers see only cups, a 20 s turn clock moves for a player who stalls, and a player who drops is out when their turn comes. A first-time tip explains the bidding.
 - Big Six at the Wreck Beach night market: a big upright money wheel of 54 slots ($1, $2, $5, $10, $20, a joker and a UBC logo) spun by the server every 30 s for everyone nearby. Each symbol pays its number to one, the joker and logo 40 to 1, and big wins are announced in chat.

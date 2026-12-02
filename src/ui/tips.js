@@ -17,6 +17,7 @@ const TIPS = {
   cast: () => 'Hold to charge, let go to cast. Let go at full power for a perfect cast: rarer fish bite sooner. Hold again to reel the line in.',
   boatFish: () => 'The motor stays off while you fish. ' + K.hint('forward') + ' puts the rod away and moves off.',
   reel: () => 'Hold to reel in. Let go when the fish runs, or the line snaps.',
+  ambush: () => 'A legendary took your catch. Land it to keep it; lose it and both are gone.',
   grade: () => 'Clean catches earn a grade and a better price. Great or better in a row lights the dots and brings rarer fish.',
   busStops: () => 'Stops you walk past join this board. Pick one to ride there.',
   busWait: () => 'Your bus is on its way. Walk off or press Esc to stop waiting.',

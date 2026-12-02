@@ -273,12 +273,36 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
     list = bites.filter(([it]) => it.tier === tier);
   }
   const it = pick(list, rand);
-  const [lo, hi] = it.kg;
-  const size = Math.pow(rand(), 1.7);
-  const raw = lo + (hi - lo) * size;
-  const kg = raw < 0.1 ? Math.round(raw * 1000) / 1000 : Math.round(raw * 10) / 10;
+  const size = Math.pow(rand(), 1.7), kg = kgOf(it, size);
   const shiny = !!it.shiny && rand() < SHINY_ODDS;
   return { item: it, kg, cm: lengthOf(it, kg), size, shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
+}
+
+const kgOf = (it, size) => {
+  const [lo, hi] = it.kg, raw = lo + (hi - lo) * size;
+  return raw < 0.1 ? Math.round(raw * 1000) / 1000 : Math.round(raw * 10) / 10;
+};
+
+/**
+ * The ambush: after a won fight on an Epic-or-lower fish, a Legendary that can bite at the spot right now takes it
+ * with chance `p`, and a second fight starts `beat` ms later. Never in a player's first `after` catches.
+ */
+export const AMBUSH = { p: 0.01, after: 10, beat: 1600 };
+
+/** The spot's Legendaries that could take a hooked fish in `tags`, with their weights. */
+export const ambushers = (zone, tags) => pool(zone, tags).filter(([it, w]) => it.tier === 4 && it.kind !== 'junk' && it.kind !== 'treasure' && w > 0);
+
+/**
+ * Rolls whether a Legendary ambushes the hooked `it` once it is won, for a player with `caught` catches in their
+ * notebook: { id, kg, shiny } of the Legendary, or null. `force` skips the chance and the first-catches rule (dev only).
+ */
+export function ambushOf(zone, tags, it, caught, rand = Math.random, force = false) {
+  if (!it || it.kind === 'junk' || it.kind === 'treasure' || it.tier > 3) return null;
+  if (!force && (caught < AMBUSH.after || !(rand() < AMBUSH.p))) return null;
+  const list = ambushers(zone, tags);
+  if (!list.length) return null;
+  const x = pick(list, rand), kg = kgOf(x, Math.pow(rand(), 1.7));
+  return { id: x.id, kg, shiny: !!x.shiny && rand() < SHINY_ODDS };
 }
 
 /** A catch rolled elsewhere (the server's roll) in the shape roll() returns. */
