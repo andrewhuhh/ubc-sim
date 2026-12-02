@@ -792,7 +792,7 @@ function addStadium(S, { M, mats, merge, mesh, box, paint }) {
     g.fillStyle = '#8f949a';
     for (let i = 1; i < 8; i++) if (i !== 4) g.fillRect((i / 8) * w - 10, 0, 20, h);
   });
-  mesh(geo(seats), paint(new THREE.MeshStandardMaterial({ map: seatTex, roughness: 0.75 })));
+  mesh(geo(seats), readable(paint(new THREE.MeshStandardMaterial({ map: seatTex, roughness: 0.75 })), 0.08));
 
   const C = merge(mats.concrete);
   const add = (m, part) => merge(m).add(geo(part));
