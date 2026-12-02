@@ -18,14 +18,14 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 
 | Folder | Owns |
 | --- | --- |
-| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), activity counters (`stats.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the loading screen (`loading.js`), the district switch (`district.js`), random player names. |
+| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), activity counters (`stats.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the loading screen (`loading.js`), the district switch (`district.js`), random player names, and `targets.js`, the registry of everything a paintball can hit. |
 | `economy/` | Money and the backpack: `wallet.js` (meal-plan balance), `inventory.js` (the backpack), and `prices.js`, the one price table every sellable item derives from. |
-| `render/` | Shaders and the look: the paint post-process and shared materials (`paint.js`), baked textures, looks, sky and weather, wind, water materials, paint splats and body paint, splashes, and a triangle BVH for ray tests. |
+| `render/` | Shaders and the look: the paint post-process and shared materials (`paint.js`), baked textures, looks, sky and weather, wind, water materials, paint splats and body paint, splashes, a triangle BVH for ray tests, and , which renders a model offscreen into an icon or a backdropped photo (the notebook dex photos). |
 | `world/` | The physical world: `world.js` builds the district from the OSM data. Around it sit terrain heights (`terrain.js`, which also owns `GROUND` and `WATER_LEVEL`), collision (`physics.js`, `colliders.js`), path clearance (`clear.js`), ground surfaces (`surface.js`), trees, grass, lamps, street furniture and seats, parked vehicles, wildlife and the 99 B-Line stop (`transit.js`). Also `places.js` (the searchable place index and spawn points) and `ground.js` (water and open-ground queries and spawn picking). |
 | `buildings/` | Building meshes: footprint extrusion, facades, houses, storefronts, and the supports under raised walkways. `buildkit.js` holds the geometry helpers and the seeded `rng`. |
 | `landmarks/` | Hand-modelled landmarks and public art (clock tower, fountains, artworks). |
 | `interiors/` | Walkable interiors (currently switched off with `INTERIORS`): floor plans, props and room data. |
-| `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, and `cast.js` (scripted NPCs used by clubs and shops). |
+| `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, `cast.js` (scripted NPCs used by clubs and shops) and `bystander.js` (how scripted NPCs flinch at paintball hits). |
 | `player/` | The local player: avatar and bike meshes, the camera rig, traversal (climbing, vaulting, tricks, web sling), driving, and collision impulses. |
 | `combat/` | Paintball: weapons, ballistics, ammo pickups, the first-person viewmodel, gun sounds and the killcam. |
 | `net/` | Multiplayer: the transport (`net.js`), remote players, chat, proximity voice (`voice.js`), and `multiplayer.js`, which ties them together. |
@@ -103,6 +103,18 @@ Only one prompt shows. The first match wins: driving, riding, seated, fishing ro
 ### Shared keys
 
 H means horn, then race, then close popups; R means reload in paintball and the rod at a fishing spot. Bindings declare these with `shares`, and `tools/arch-check.mjs` rejects any other default overlap.
+
+### Paintball targets (`core/targets.js`)
+
+Everything other than players that a paintball can hit registers a source with `hitTargets.add(source)`. `source.targets()` returns its live targets every frame, and the optional `source.near(point)` hears about balls that land close by without hitting anything. `Paintball.gather` collects the targets near the player, traces each ball against them and calls `target.hit(info)` with the point, direction, colour and shooter. This is the one hit path for every NPC type and animal:
+
+| Source | Targets | Reaction |
+| --- | --- | --- |
+| The crowd (`npc/crowd.js`) | Students | `npc/npcfight.js`: health, flinch, flee, hide, fight back or knockout |
+| `npc/cast.js`, `activities/kit/socialkit.js` (`Cast`), `activities/kit/venuekit.js` (`Crew`) | Shopkeepers, festival dealers and stall keepers, club, venue and rec crews | `npc/bystander.js`: a short flinch, body paint, a glare and an annoyed line; they never leave their post or stop the activity they run |
+| Wildlife (`world/wildlife.js`) | Birds and squirrels | Paint tints the animal; it scatters, takes off, flits or bolts up its tree, and near misses startle it too |
+
+A target with a `matrix`, `pose` and `st` (the shared NPC body) is ray-tested against the body's limbs and keeps body paint in `target.paint`; any other target is a cylinder of `radius` and `height`. Remote players' balls are simulated locally and hit the same targets, so everyone sees NPCs and animals react to every shot. A new shootable thing registers a source; it should not patch `Paintball`.
 
 ### Proximity voice (`net/voice.js`)
 

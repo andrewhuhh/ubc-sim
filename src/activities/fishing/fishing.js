@@ -545,10 +545,10 @@ export class Fishing {
     this.view.hide();
     this.myLine.color.copy(this.lineMat.color);
     if (ok) {
-      const r = this.book.record(c, this.zone.name);
+      const r = this.book.record(c, this.zone.name, this.tags);
       if (it.msgs) c.msg = Math.floor(Math.random() * it.msgs.length);
       if (!it.release) stash({ k: 'catch', id: it.id, kg: c.kg, ...(c.shiny && { shiny: true }), ...(it.msgs && { m: c.msg }) });
-      this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in the dex' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your inventory'));
+      this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in your notebook' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your inventory'));
       if (c.shiny) {
         this.sting();
         this.ctx.chat?.system('✦ You caught a shiny ' + it.name + '!');
