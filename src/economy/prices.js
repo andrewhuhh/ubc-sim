@@ -57,10 +57,9 @@ export function price(e) {
   return Math.max(1, Math.round(baseOf(e.k, e.id) * REGISTRY[e.k].size(it, e) * 100));
 }
 
-/** Cloth (economy/closet.js) by rarity band, in dollars, times its wear band's multiplier. Every shop buys it. */
-export const CLOTH_BAND = [0.3, 0.8, 2.5, 7, 20, 60];
-export const clothPrice = (b, w) => Math.max(1, Math.round(CLOTH_BAND[b] * WEAR[wearBand(w)].mult * 100));
-
-/** What a cosmetic piece is worth (shown in the kit; pieces aren't sold): by band, wear, and chromatic. */
+/**
+ * What every shopkeeper pays for a cosmetic piece (economy/closet.js), in cents: by band, wear, and chromatic. One
+ * rate everywhere, with no shop, time, weather or glut modifier. A box's expected resale stays far below its price.
+ */
 export const PIECE_BAND = [1, 3, 10, 35, 120, 500];
 export const piecePrice = (p, w, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * WEAR[wearBand(w)].mult * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));

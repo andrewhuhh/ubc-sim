@@ -375,6 +375,16 @@ body.intro #phone { z-index: var(--ui-z-top); }
 .lk-tile.on::after { content: '✓'; position: absolute; top: 4px; right: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--band); color: #fff; font: 800 10px/16px var(--ui-font); text-align: center; }
 .lk-tile.peek { border-style: solid; }
 .lk-tile.peek canvas { opacity: 1; filter: none; }
+.lk-n { position: absolute; top: 4px; right: 4px; padding: 0 6px; border-radius: 8px; background: rgba(28, 28, 30, 0.8); color: #fff; font: 800 10px/16px var(--ui-font); font-style: normal; cursor: pointer; }
+.lk-tile.on .lk-n { right: 24px; }
+.lk-copies { position: relative; margin: 0 0 8px; padding: 6px 8px 8px; border: 2px solid var(--band); border-radius: 12px; background: var(--ph-bg); }
+.lk-copies[hidden] { display: none; }
+.lk-copies > b { display: block; padding-right: 22px; overflow: hidden; color: var(--ph-ink); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.lk-copies .lk-x { position: absolute; top: 4px; right: 6px; border: 0; background: none; color: var(--ph-ink-2); font-size: 13px; cursor: pointer; }
+.lk-copies > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.lk-copies [data-cu] { display: flex; align-items: center; gap: 5px; padding: 2px 8px 2px 2px; border: 1px solid rgba(0, 0, 0, 0.15); border-radius: 8px; background: #fff; color: var(--ph-ink); font: 650 11px/18px var(--ui-font); font-variant-numeric: tabular-nums; cursor: pointer; }
+.lk-copies [data-cu].on { border-color: var(--band); box-shadow: 0 0 0 1px var(--band); }
+.lk-copies .lk-wear { position: static; }
 .lk-wear { position: absolute; top: 4px; left: 4px; padding: 0 5px; border-radius: 6px; background: rgba(28, 28, 30, 0.72); color: #fff; font: 700 9px/15px var(--ui-font); font-style: normal; }
 .lk-wear[data-w="0"] { background: #2e8f5a; }
 .lk-wear[data-w="3"] { background: #a8641c; }
@@ -889,18 +899,28 @@ body.touch #viewfinder .vf-btns { display: block; }
 .sew-box[data-tier="reserve"] { border: 1.5px solid #e0b84a; background: linear-gradient(180deg, rgba(224, 184, 74, 0.22), rgba(0, 0, 0, 0.2)); }
 .sew-box:hover { background-color: rgba(255, 255, 255, 0.12); }
 .sew-box canvas { width: 72px; height: 72px; }
-.sew-box i, .sew-spool i { position: absolute; top: 4px; right: 6px; color: #fff; font: 800 12px/1 system-ui, sans-serif; font-style: normal; text-shadow: 0 1px 2px #000; }
+.sew-box i, .sew-piece i { position: absolute; top: 4px; right: 6px; color: #fff; font: 800 12px/1 system-ui, sans-serif; font-style: normal; text-shadow: 0 1px 2px #000; }
 .sew-box span { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
 .sew-box b { font-size: 12px; font-weight: 700; }
 .sew-box small { color: #f1d9c4; font-size: 11px; }
 .sew-box[data-tier="reserve"] small { color: #e0b84a; }
 .sew-box em { margin-top: 5px; padding: 2px 14px; border-radius: 6px; background: #e0b84a; color: #4a1015; font: 800 12px/18px system-ui, sans-serif; font-style: normal; }
 .sew-box:hover em { background: #f2cc62; }
-.sew-spools { display: flex; justify-content: center; gap: 6px; padding-top: 8px; border-top: 1px dashed rgba(224, 184, 74, 0.4); }
-.sew-spools[hidden] { display: none; }
-.sew-spool { position: relative; width: 56px; height: 56px; padding: 0; border: 1px dashed rgba(224, 184, 74, 0.6); border-radius: 8px; background: rgba(0, 0, 0, 0.18); cursor: pointer; }
-.sew-spool:hover { background: rgba(255, 255, 255, 0.12); }
-.sew-spool canvas { width: 100%; height: 100%; }
+.sew-pieces { display: grid; grid-template-columns: repeat(auto-fill, 56px); justify-content: center; gap: 6px; max-height: 124px; padding-top: 8px; border-top: 1px dashed rgba(224, 184, 74, 0.4); overflow-y: auto; }
+.sew-pieces[hidden] { display: none; }
+.sew-piece { position: relative; width: 56px; height: 56px; padding: 0; border: 1px solid rgba(224, 184, 74, 0.35); border-bottom: 3px solid var(--band); border-radius: 8px; background: rgba(0, 0, 0, 0.18); cursor: pointer; }
+.sew-piece:hover { background: rgba(255, 255, 255, 0.12); }
+.sew-piece.on { box-shadow: inset 0 0 0 2px #e0b84a; }
+.sew-piece canvas { width: 100%; height: 100%; }
+.sew-copies { display: flex; flex-direction: column; gap: 4px; max-height: 200px; margin: 6px 0 0; padding: 0; overflow-y: auto; list-style: none; }
+.sew-copies li { display: flex; align-items: center; gap: 6px; padding: 2px 4px; border-radius: 6px; }
+.sew-copies li.on { background: rgba(224, 184, 74, 0.3); }
+.sew-copies small { min-width: 38px; color: #7a6650; font-variant-numeric: tabular-nums; }
+.sew-copies span { margin-left: auto; font-weight: 700; }
+.sew-copies button { padding: 2px 8px; border: 1px dashed #e0b84a; border-radius: 6px; background: #8e1f26; color: #fbeee0; font: 700 12px/18px system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+.sew-copies button[data-act="wear"] { margin-left: auto; background: transparent; color: #8e1f26; }
+.sew-copies span + button, .sew-copies button + span { margin-left: 0; }
+.sew-wear { min-width: 96px; font-style: normal; font-weight: 700; }
 #sew-kit.busy .sew-shelf { display: none; }
 .sew-empty { grid-column: 1 / -1; color: #f1d9c4; font-size: 13px; text-align: center; }
 .sew-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
@@ -917,7 +937,7 @@ body.touch #viewfinder .vf-btns { display: block; }
 .sew-try { display: flex; gap: 6px; padding: 6px 2px 1px; }
 .sew-try button { flex: 1; padding: 6px 10px; border: 1px dashed #e0b84a; border-radius: 8px; background: #8e1f26; color: #fbeee0; font: 700 13px/18px system-ui, sans-serif; cursor: pointer; }
 .sew-try button:hover { background: #a52a32; }
-.sew-tag { position: fixed; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 8px; background: #f1e4c2; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3); color: #3a2c1c; font-size: 13px; transform: translate(-50%, calc(-100% - 10px)); pointer-events: auto; }
+.sew-tag { position: fixed; z-index: 1; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 8px; background: #f1e4c2; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3); color: #3a2c1c; font-size: 13px; transform: translate(-50%, calc(-100% - 10px)); pointer-events: auto; }
 .sew-tag[hidden] { display: none; }
 .sew-acts { display: flex; gap: 6px; margin-top: 6px; }
 .sew-acts button { padding: 4px 10px; border: 1px dashed #e0b84a; border-radius: 6px; background: #8e1f26; color: #fbeee0; font: 700 12px/18px system-ui, sans-serif; white-space: nowrap; cursor: pointer; }

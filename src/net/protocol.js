@@ -66,7 +66,7 @@ export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };
 
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
- * @typedef {Object<string, [string, number | null, number, number]>} Fit  slot -> [piece id, chromatic variant, wear, seed]
+ * @typedef {Object<string, [string, number | null, number, number, string?]>} Fit  slot -> [piece id, chromatic variant, wear, seed, instance id]
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null }} Account
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
@@ -98,7 +98,7 @@ export function cleanEmail(v) {
 }
 
 /**
- * @returns {Fit | null} the worn cosmetic pieces, one [id, chromatic variant or null, wear, seed] per known slot. Only
+ * @returns {Fit | null} the worn cosmetic pieces, one [id, chromatic variant or null, wear, seed, instance id] per known slot (the id is left off entries from before ids). Only
  * the shape is checked here; the server rewrites each entry from the account's closet (economy/closet.js fitFromCloset).
  */
 export function cleanFit(v) {
@@ -108,6 +108,7 @@ export function cleanFit(v) {
     const e = v[k];
     if (!Array.isArray(e) || typeof e[0] !== 'string' || !/^[a-z0-9.-]{1,64}$/.test(e[0]) || !Number.isFinite(e[2]) || !Number.isFinite(e[3])) continue;
     out[k] = [e[0], Number.isInteger(e[1]) && e[1] >= 0 && e[1] < 16 ? e[1] : null, Math.round(clampNum(e[2], 0, 1) * 1e4) / 1e4, Math.round(clampNum(e[3], 0, 999))];
+    if (typeof e[4] === 'string' && /^[0-9a-z]{7,8}$/.test(e[4])) out[k].push(e[4]);
   }
   return Object.keys(out).length ? out : null;
 }
