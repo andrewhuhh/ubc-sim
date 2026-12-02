@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PAINT } from './paint.js';
-import { WIND } from './wind.js';
+import { windOf } from './wind.js';
 import { detailExtent, heightAt, WATER_LEVEL } from '../world/terrain.js';
 
 const fract = (x) => x - Math.floor(x);
@@ -148,7 +148,6 @@ function rippleTexture() {
 
 // Metres the swash line rises at high tide and drops at low tide (the water plane itself stays at WATER_LEVEL).
 export const TIDE_RISE = 0.3;
-const SURF = { fog: 0.6, clear: 1, cloudy: 1.05, snow: 1.05, rain: 1.25 };
 
 export const WATER = {
   uWTime: { value: 0 },
@@ -159,14 +158,14 @@ export const WATER = {
   uRippleTex: { value: rippleTexture() },
 };
 
-// tide: -1 low to 1 high (world/tide.js). The surf grows with the weather and the wind: calm in fog, rough in rain.
+// tide: -1 low to 1 high (world/tide.js). The surf grows with the wind (windOf): calm in fog, rough in rain.
 export function updateWater(dt, time, weather, tide = 0) {
   WATER.uWTime.value = time;
   const target = weather === 'rain' ? 1 : 0, r = WATER.uRain.value;
   WATER.uRain.value = r + Math.sign(target - r) * Math.min(Math.abs(target - r), dt / 4);
   const k = 1 - Math.exp(-dt / 3);
   WATER.uTide.value += (tide * TIDE_RISE - WATER.uTide.value) * k;
-  WATER.uSwell.value += ((SURF[weather] ?? 1) * (0.85 + 0.5 * WIND.uWindStrength.value) - WATER.uSwell.value) * k;
+  WATER.uSwell.value += (Math.min(1.6, 0.4 + windOf(weather).speed / 15) - WATER.uSwell.value) * k;
 }
 
 // Height up to which the sand is wet right now: the tide plus the highest swash.
