@@ -1,8 +1,9 @@
 import { bindings as K } from '../core/bindings.js';
 import { store } from '../core/store.js';
+import { TOUCH } from '../core/quality.js';
 import { dismissable } from './ui.js';
 
-const GAP = 12, EDGE = 8;
+const GAP = 12, CLEAR = 16, EDGE = 8, CAP = 10;
 
 const TIPS = {
   phone: () => 'Map, friends, your look and settings live here. Esc puts the phone away.',
@@ -28,7 +29,7 @@ const TIPS = {
   stall: () => 'Too deep to drive. ' + K.hint('interact') + ' gets you out to swim.',
   boat: () => 'Boats drift, so ease off early. In the shallows you run aground; back off with ' + K.hint('back') + '.',
   scooter: ({ fee }) => 'Each unlock costs ' + fee + '. Get off next to any Lyme rack to dock it.',
-  sewing: () => 'Open it in your sewing kit, ' + K.hint('sew') + '.',
+  sewing: () => 'Open it in your sewing kit' + (TOUCH ? '.' : ', ' + K.hint('sew') + '.'),
   cloth: () => 'Pieces you already have turn into cloth. Sell it, or stitch 20 into something rarer.',
   patchwork: () => 'Cleaner cloth, better odds.',
   stage: () => 'Drag to turn. Try a pose or a light.',
@@ -97,8 +98,17 @@ export class Tips {
         y = r.top + r.height / 2 - h / 2;
       } else if (y < EDGE) y = r.bottom + GAP;
     }
-    this.el.style.left = Math.round(Math.min(Math.max(EDGE, x), W - w - EDGE)) + 'px';
-    this.el.style.top = Math.round(Math.min(Math.max(EDGE, y), H - h - EDGE)) + 'px';
+    const clamp = ([cx, cy]) => [Math.min(Math.max(EDGE, cx), W - w - EDGE), Math.min(Math.max(EDGE, cy), H - h - EDGE)];
+    const avoid = [...document.querySelectorAll('[data-tip-clear]')].filter((e) => e !== a && e.checkVisibility({ visibilityProperty: true })).map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
+    const hits = ([cx, cy]) => avoid.some((b) => cx < b.right + CLEAR && cx + w + CAP > b.left - CLEAR && cy - CAP < b.bottom + CLEAR && cy + h > b.top - CLEAR);
+    let at = clamp([x, y]);
+    if (hits(at)) {
+      const ys = [...avoid.flatMap((b) => [b.top - h - CLEAR, b.bottom + CLEAR + CAP]), EDGE + CAP, H - h - EDGE], xs = [x, EDGE, W - w - EDGE - CAP];
+      const dist = ([cx, cy]) => Math.hypot(cx - at[0], cy - at[1]);
+      at = xs.flatMap((cx) => ys.map((cy) => clamp([cx, cy]))).filter((c) => !hits(c)).sort((p, q) => dist(p) - dist(q))[0] || at;
+    }
+    this.el.style.left = Math.round(at[0]) + 'px';
+    this.el.style.top = Math.round(at[1]) + 'px';
     this.raf = requestAnimationFrame(() => this.place());
   }
 }

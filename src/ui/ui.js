@@ -1,5 +1,6 @@
 import { bindings as K } from '../core/bindings.js';
 import { pushEsc, popEsc } from '../core/escape.js';
+import { TOUCH } from '../core/quality.js';
 
 export const key = (k) => '<kbd class="ui-key">' + k + '</kbd>';
 
@@ -35,7 +36,7 @@ export function autoclose(el, ms) {
 }
 
 export function dismissable(el, close = () => { el.hidden = true; }, esc = true, first = false) {
-  const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', esc ? H : X);
+  const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', esc && !TOUCH ? H : X);
   add();
   new MutationObserver((list) => {
     if (list.some((m) => m.type === 'childList')) add();
