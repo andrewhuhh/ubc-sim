@@ -12,6 +12,7 @@ import { Roulette } from '../casino/roulette.js';
 import { Dice } from '../casino/dice.js';
 import { BigSix } from '../casino/bigsix.js';
 import { Poker } from '../casino/poker.js';
+import { Liars } from '../casino/liars.js';
 import { Derby } from '../casino/derby.js';
 import { cardMaterial, padAt, glow, lit } from '../casino/kit.js';
 import { TableRail } from '../casino/rail.js';
@@ -65,7 +66,7 @@ export class Festival {
     this.lamps = [];
     this.booths = BOOTHS.map((d) => this.stand(d, FEST.heading + (d.turn || 0), true));
     for (const s of STALLS) this.stand(s, FEST.heading + 180, false);
-    this.booths.push(this.pavilion());
+    this.booths.push(this.pavilion(), this.liarsTable());
     this.dressing();
     this.mesh = new THREE.Mesh(merge(this.parts), this.propMat);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
@@ -228,6 +229,41 @@ export class Festival {
     return b;
   }
 
+  /** Liar's dice: a round table under a cantilever beach umbrella (its mast off to the side, so the table's centre stays clear), six stools, a cup and five dice at each place. */
+  liarsTable() {
+    const P = this.f.pt(20.5, 1), f = frame([P.x, P.z], FEST.heading), parts = this.parts;
+    const y0 = Math.max(...[[-1.2, -1.2], [1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [0, 0]].map(([s, t]) => f.pt(s, t).y));
+    const wood = '#8a6a48', dark = '#4a3424';
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.07, 28).translate(P.x, y0 + 0.765, P.z), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#2a4a3a', roughness: 0.9 })), 0.3, 0.7));
+    top.castShadow = top.receiveShadow = true;
+    this.scene.add(top);
+    this.materials.push(top.material);
+    parts.push([new THREE.TorusGeometry(1.17, 0.06, 6, 28).rotateX(Math.PI / 2).translate(P.x, y0 + 0.79, P.z), wood]);
+    parts.push([new THREE.CylinderGeometry(0.14, 0.3, 0.76, 10).translate(P.x, y0 + 0.36, P.z), dark]);
+    solid(f, 0, 0, 2.3, 2.3, y0 - 0.3, y0 + 0.8);
+    const mast = f.pt(0, -2.5);
+    parts.push([post(mast.x, mast.y - 0.2, y0 + 3.05, mast.z, 0.05), '#e9e4d8']);
+    solid(f, 0, -2.5, 0.12, 0.12, mast.y - 0.2, y0 + 3.05, POST);
+    parts.push([block(f, 0, -1.25, 0.06, 0.06, 2.5, y0 + 2.98), '#e9e4d8']);
+    for (let k = 0; k < 8; k++) parts.push([new THREE.ConeGeometry(2.2, 0.55, 8, 1, true, (k * Math.PI) / 4, Math.PI / 4).translate(P.x, y0 + 2.85, P.z), k % 2 ? '#fbf7ee' : '#2e7d4f']);
+    const lp = f.pt(0, -0.9);
+    lp.y = y0 + 2.6;
+    this.lamps.push(lp);
+    parts.push([new THREE.CylinderGeometry(0.012, 0.012, 0.3, 4).translate(lp.x, lp.y + 0.15, lp.z), '#2a2d33']);
+    addEmitter({ x: lp.x, y: lp.y - 0.1, z: lp.z, color: '#ffd59a', power: 1.1, range: 8, floor: y0, pool: 3, halo: 0.9, rank: 1.6 });
+    const b = { id: 'ld', label: "LIAR'S DICE", f, y0, Game: Liars, fov: 54, x: 20.5, d: 1 };
+    b.fit = [...Array(16).keys()].map((k) => this.at(b, Math.sin(k * Math.PI / 8) * 1.05, Math.cos(k * Math.PI / 8) * 1.05, 0.8));
+    b.seats = [...Array(6).keys()].map((k) => {
+      const a = (k * Math.PI) / 3 + Math.PI / 6;
+      const st = f.pt(Math.sin(a) * 1.75, Math.cos(a) * 1.75);
+      parts.push([new THREE.CylinderGeometry(0.2, 0.18, 0.08, 12).translate(st.x, y0 + 0.47, st.z), wood], [new THREE.CylinderGeometry(0.05, 0.07, 0.47, 6).translate(st.x, y0 + 0.235, st.z), dark]);
+      return { a };
+    });
+    const hp = f.pt(-2.6, 0.6);
+    b.npc = this.cast.add({ name: "Kai · liar's dice", x: hp.x, z: hp.z, heading: f.h + Math.PI / 2, look: castLook(33, '#2e7d4f', '#26304a'), lines: ['Five dice each, ones are wild.', 'Everyone lies. The trick is when.', 'Last one with dice takes the pot.'] });
+    return b;
+  }
+
   dressing() {
     const { f, parts } = this;
     const top = (x, d) => f.pt(x, d).y + 4.2;
@@ -282,7 +318,7 @@ export class Festival {
       parts.push([new THREE.CircleGeometry(0.16, 3).rotateZ(-Math.PI / 2).rotateY(f.h + Math.PI / 2).translate(p.x, ay + 4.25, p.z), ['#c8102e', '#f2a900', '#0055b7', '#2e7d4f'][k % 4]]);
     }
     for (const flip of [0, Math.PI]) {
-      const s = this.sign(8.8, 1.3, [['WRECK BEACH NIGHT MARKET & GAMES', 104], ['Blackjack · Roulette · Chuck-a-luck · Big Six · Hold\'em · Races', 56, '#f2a900']], '#002145', '#fbf7ee', '#f2a900');
+      const s = this.sign(8.8, 1.3, [['WRECK BEACH NIGHT MARKET & GAMES', 104], ['Blackjack · Roulette · Chuck-a-luck · Big Six · Hold\'em · Liar\'s dice · Races', 50, '#f2a900']], '#002145', '#fbf7ee', '#f2a900');
       const p = f.pt(x + (flip ? 0.05 : -0.05), 0.6);
       s.position.set(p.x, ay + 3.55, p.z);
       s.rotation.y = f.h - Math.PI / 2 + flip;
@@ -325,7 +361,7 @@ export class Festival {
   reach(b) {
     const P = this.ctx.player;
     if (P.riding || P.driving || P.swimming || Math.abs(P.pos.y - b.y0 - 1) > 2.2) return false;
-    if (b.id === 'pk') return this.dist(b) < 3.4;
+    if (b.seats) return this.dist(b) < 3.4;
     const [s, t] = b.f.local(P.pos);
     return Math.abs(s) < 1.9 && t > 0.2 && t < 2.6;
   }
@@ -483,7 +519,7 @@ export class Festival {
     this.time += dt;
     for (const b of this.booths) b.game.tick(dt);
     const near = this.near < 140, play = this.ctx.state() === 'play', P = this.ctx.player.pos;
-    if (this.active && (!near || !play || Math.hypot(P.x - this.seatAt.x, P.z - this.seatAt.z) > WANDER || this.dist(this.active) > (this.active.id === 'pk' ? 5 : 4.5))) this.close();
+    if (this.active && (!near || !play || Math.hypot(P.x - this.seatAt.x, P.z - this.seatAt.z) > WANDER || this.dist(this.active) > (this.active.seats ? 5 : 4.5))) this.close();
     const v = this.view;
     if (this.active) this.frameTable(this.active);
     v.k = Math.max(0, Math.min(1, v.k + (this.active ? dt : -dt) / FOCUS_TIME));
