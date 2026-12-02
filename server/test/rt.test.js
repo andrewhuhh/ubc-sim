@@ -3,12 +3,13 @@ import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
+import { PAYOUTS } from '../../src/economy/actions.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 2000) => {
   const end = Date.now() + ms;
   for (;;) {
-    const v = fn();
+    const v = await fn();
     if (v) return v;
     if (Date.now() > end) throw new Error('timed out');
     await new Promise((r) => setTimeout(r, 10));
@@ -17,11 +18,11 @@ const until = async (fn, ms = 2000) => {
 
 async function player(room, x, z, name) {
   const c = client(ORIGIN);
-  await c.call('POST', '/api/session');
+  const account = (await c.call('POST', '/api/session')).data.account.id;
   const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env);
   expect(res.status).toBe(101);
   const ws = res.webSocket;
-  const p = { ws, text: [], bin: [], tid: 0, x, z };
+  const p = { ws, c, account, text: [], bin: [], tid: 0, x, z };
   ws.accept();
   ws.addEventListener('message', (e) => {
     if (typeof e.data === 'string') p.text.push(JSON.parse(e.data));
@@ -29,8 +30,8 @@ async function player(room, x, z, name) {
   });
   p.tid = (await until(() => p.text.find((m) => m[0] === 'w')))[1];
   p.send = (to, msg) => ws.send(JSON.stringify([to, msg]));
-  p.move = (x2, z2) => {
-    const a = [1234, x2, 1, z2, 0.5, 1, 3.2, 0];
+  p.move = (x2, z2, tp = 0, mode = 1) => {
+    const a = [1234, x2, 1, z2, 0.5, mode, 3.2, tp];
     const buf = new ArrayBuffer(1 + stateBytes(a));
     const dv = new DataView(buf);
     dv.setUint8(0, 1);
@@ -120,6 +121,125 @@ describe('realtime regions', () => {
     await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
     b.move(RT.viewLeave + 50, 0);
     await until(() => a.text.find((m) => m[0] === '-' && m[1] === b.tid && m[2] === 0), 3000);
+    for (const p of [a, b]) p.ws.close(1000);
+  });
+
+  it('refuses movement faster than the mode allows and teleports the counter does not cover', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 10, 0, 'Bo');
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
+    const seen = () => a.bin.flatMap((buf) => {
+      const dv = new DataView(buf), out = [];
+      for (let o = 1; o < dv.byteLength; o += 2 + stateSizeAt(dv, o + 2)) out.push(readState(dv, o + 2)[1]);
+      return out;
+    });
+    const settle = () => new Promise((r) => setTimeout(r, 250));
+    b.move(10, 0);
+    await until(() => seen().includes(10));
+    for (const x of [50, 90, 130]) {
+      b.move(x, 0);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    b.move(51, 0);
+    await until(() => seen().includes(51));
+    expect(seen()).toContain(50);
+    expect(seen()).not.toContain(90);
+    expect(seen()).not.toContain(130);
+
+    b.move(-120, 0);
+    await settle();
+    expect(seen()).not.toContain(-120);
+    for (const [x, tp] of [[120, 1], [-121, 2], [122, 3]]) {
+      b.move(x, 0, tp);
+      await until(() => seen().includes(x));
+    }
+    b.move(-123, 0, 4);
+    await settle();
+    expect(seen()).not.toContain(-123);
+    b.send(0, ['t', -124, 0]);
+    b.move(-125, 0, 5);
+    await until(() => seen().includes(-125));
+    const kinds = await until(async () => {
+      const r = await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(b.account).all();
+      return r.results.length >= 3 && r.results.map((x) => x.kind);
+    });
+    expect(kinds.sort()).toEqual(['rt_jumps', 'rt_speed', 'rt_teleport']);
+    for (const p of [a, b]) p.ws.close(1000);
+  });
+
+  it('vouches only for hits in range, at the weapon fire rate, on players in view', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 120, 0, 'Bo');
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
+    await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
+    const ev = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => m[1][2]);
+    const hit = (shot, damage = 20) => a.send(0, ['e', 'hit', { from: 'id-Ann', target: 'id-Bo', shot, point: [120, 1, 0], dir: [1, 0, 0], color: '#ff0000', damage }]);
+
+    a.send(0, ['e', 'shot', { from: 'id-Bo', id: 'ann:1', o: [0, 1, 0], v: [1, 0, 0], w: 'scatter' }]);
+    await until(() => ev(b, 'shot').length === 1);
+    expect(ev(b, 'shot')[0]).toMatchObject({ from: 'id-Ann', v: 1 });
+    hit('ann:1');
+    hit('ann:404');
+    a.send(b.tid, ['e', 'hit', { target: 'id-Bo', shot: 'ann:1/2', damage: 20 }]);
+
+    for (let i = 2; i <= 6; i++) a.send(0, ['e', 'shot', { id: 'ann:' + i, o: [0, 1, 0], v: [1, 0, 0], w: 'scatter' }]);
+    a.send(0, ['e', 'shot', { id: 'ann:m1', o: [0, 1, 0], v: [1, 0, 0], w: 'marker' }]);
+    await until(() => ev(b, 'shot').some((d) => d.id === 'ann:m1'));
+    expect(ev(b, 'shot').map((d) => d.id)).toEqual(['ann:1', 'ann:2', 'ann:3', 'ann:m1']);
+    hit('ann:5');
+    hit('ann:m1', 9999);
+    hit('ann:m1', 20);
+    await until(() => ev(b, 'hit').length);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(ev(b, 'hit')).toEqual([{ from: 'id-Ann', target: 'id-Bo', shot: 'ann:m1', point: [120, 1, 0], dir: [1, 0, 0], color: '#ff0000', damage: 40, v: 1 }]);
+    expect(ev(b, 'paid')).toEqual([]);
+
+    const far = await player(room, 1000, 0, 'Far');
+    await until(() => far.text.find((m) => m[0] === 'n' && m[1] === 3));
+    a.send(0, ['e', 'shot', { id: 'ann:m2', o: [0, 1, 0], v: [1, 0, 0], w: 'marker' }]);
+    await new Promise((r) => setTimeout(r, 150));
+    a.send(0, ['e', 'hit', { target: 'id-Far', shot: 'ann:m2', damage: 20 }]);
+    await new Promise((r) => setTimeout(r, 150));
+    expect(ev(far, 'hit')).toEqual([]);
+
+    const odd = await until(async () => {
+      const r = await env.DB.prepare("SELECT detail FROM anomalies WHERE account_id = ? AND kind = 'rt_hit'").bind(a.account).all();
+      return r.results.length && r.results;
+    });
+    expect(JSON.parse(odd[0].detail).why).toBe('range');
+    for (const p of [a, b, far]) p.ws.close(1000);
+  });
+
+  it('pays a knockout only when its own record of the hits confirms it', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 30, 0, 'Bo');
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
+    await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
+    const ev = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => m[1][2]);
+    const cents = async (p) => (await p.c.call('GET', '/api/save')).data.data?.sections.wallet?.keys.wallet.cents ?? 0;
+
+    b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
+    a.send(0, ['e', 'paid', { c: 200, v: 1 }]);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(ev(a, 'out')).toEqual([]);
+    expect(ev(b, 'paid')).toEqual([]);
+    expect(await cents(a)).toBe(0);
+
+    a.send(0, ['e', 'shot', { id: 'ann:1', o: [0, 1, 0], v: [1, 0, 0], w: 'longshot', k: 1 }]);
+    a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:1', damage: 300 }]);
+    await until(() => ev(b, 'hit').length);
+    b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
+    await until(() => ev(a, 'paid').length);
+    expect(ev(a, 'out')).toEqual([{ from: 'id-Bo', by: 'id-Ann', name: 'Bo', v: 1 }]);
+    expect(ev(a, 'paid')).toEqual([{ c: PAYOUTS.pvp.max, v: 1 }]);
+    expect(await cents(a)).toBe(PAYOUTS.pvp.max);
+
+    b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(ev(a, 'out').length).toBe(1);
     for (const p of [a, b]) p.ws.close(1000);
   });
 
