@@ -8,7 +8,10 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Liar's dice at the Wreck Beach night market: a round table for 2 to 6 players run by the server. Everyone buys in at the table's stake, rolls five dice under a cup and bids how many of a face are under all the cups (ones wild), or calls liar; the loser of a call drops a die and the last player with dice takes the whole pot, with no house cut. You see only your own dice until a call lifts every cup, watchers see only cups, a 20 s turn clock moves for a player who stalls, and a player who drops is out when their turn comes. A first-time tip explains the bidding.
 - Big Six at the Wreck Beach night market: a big upright money wheel of 54 slots ($1, $2, $5, $10, $20, a joker and a UBC logo) spun by the server every 30 s for everyone nearby. Each symbol pays its number to one, the joker and logo 40 to 1, and big wins are announced in chat.
+- A game clock: a day is 20 real minutes, a season is 8 days, and the weather is a seeded schedule drawn from each season's odds, with thunderstorms, fog banks, heat waves, cold snaps and snowstorms.
+
 - Press E on a nearby player to open their profile on your phone (it never stops them): add them, message them, or challenge a friend to a coin flip for any wager both wallets cover. The server holds both stakes, flips, and pays the winner double with no house cut; a coin tosses between you, and wins over $20 show in the room's chat.
 - Camera mode flies a drone: movement keys (or the left thumb) fly it, jump and crouch lift and drop it, sprint speeds it up, with its own zoom and roll. It stays within 32 m of your body, slows near the edge and can't pass through buildings or terrain, while your avatar stands still and can hold a pose (Idle, Walk, Run, Hero, Wave) that other players see.
 - Livelier coast beaches: driftwood logs you can sit on, rocks, kelp and shells on the tideline and dune grass swaying in the wind; the wet sand and swash follow the tide, the surf is calm in fog and rough in rain, footprints fade in the sand and wet sand sounds different. Wreck Beach adds towels, umbrellas, a volleyball net, stair treads on Trail 6, a fire that burns at night with embers, logs to sit on by the fire, and South End Catch, a fish buyer by the fishing spot.
@@ -80,6 +83,10 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Time, weather and seasons no longer follow real life; fishing, shop prices, mushrooms, trees, the sky and the phone all read the game clock, and tides turn every hour.
+- The server takes the hour and weather from its own clock, so the Open-Meteo lookup and the client's weather claims on casts, sales and foraging are gone.
+- The Sky options (time and weather) are removed from the menu; `?time=` and `?weather=` on localhost still override the sky for development.
+- Paintball is switched off for now (`PAINTBALL_OPEN` in `core/flags.js`): no paintball mode, key, settings, handbook entry, tag alerts or bounties. Archery, the gun club and the cairn still work, and saved paintball progress is kept.
 - Trees are rebuilt from species templates (Douglas fir and western redcedar with drooping tiers, bigleaf maple, red oak, ornamental street trees, and arbutus on the coast): branches leave the trunk at staggered heights and carry the leaf clumps, with vertex AO and backlit leaves, at no more triangles or draw calls than before. They sway at trunk, branch and leaf rates scaled by the wind, gustier in rain, all on the GPU.
 - Your avatar's limbs animate every frame instead of every physics step, so running, climbing and riding stay smooth above 60 Hz.
 - Physics runs on a fixed 1/60 s step with the avatar, bike, cars, paintballs and camera blended between steps, so movement, jumps, driving and shots play the same at 30, 60, 144 and 240 Hz and stay smooth. `node tools/fixedstep-check.mjs` checks it.

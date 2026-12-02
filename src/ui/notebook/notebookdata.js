@@ -85,7 +85,7 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'paintball', name: 'Paintball', sketch: 'paintball', where: 'Anywhere. Grab a marker and find a fight.',
+    id: 'paintball', paintball: true, name: 'Paintball', sketch: 'paintball', where: 'Anywhere. Grab a marker and find a fight.',
     rumour: 'People keep turning up covered in paint.',
     did: (S) => n(S, 'paintball.on') > 0,
     bests: (S) => [n(S, 'paintball.ko') && ['Knockouts', String(n(S, 'paintball.ko'))]],
@@ -188,9 +188,9 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'market', name: 'Night market', sketch: 'cards', at: FEST.at, r: 40, where: 'Wreck Beach after dark: blackjack, roulette, chuck-a-luck, Big Six and hold\'em.',
+    id: 'market', name: 'Night market', sketch: 'cards', at: FEST.at, r: 40, where: 'Wreck Beach after dark: blackjack, roulette, chuck-a-luck, Big Six, hold\'em and liar\'s dice.',
     rumour: 'Heard there are card tables down at Wreck Beach after dark.',
-    did: (S) => ['blackjack', 'roulette', 'dice', 'bigsix', 'holdem'].some((g) => n(S, g + '.hand') > 0),
+    did: (S) => ['blackjack', 'roulette', 'dice', 'bigsix', 'holdem'].some((g) => n(S, g + '.hand') > 0) || n(S, 'liars.game') > 0,
     bests: (S) => [n(S, 'blackjack.win') && ['Blackjack wins', String(n(S, 'blackjack.win'))], n(S, 'holdem.win') && ['Hold\'em pots', String(n(S, 'holdem.win'))]],
     stamps: [
       { id: 'bj', label: 'Beat the dealer', got: (S) => n(S, 'blackjack.win') >= 1 },
@@ -198,6 +198,7 @@ export const ACTIVITIES = [
       { id: 'dc', label: 'Triple dice', got: (S) => n(S, 'dice.triple') >= 1 },
       { id: 'b6', label: 'Hit 40:1 on Big Six', got: (S) => n(S, 'bigsix.top') >= 1 },
       { id: 'he', label: 'Take a pot', got: (S) => n(S, 'holdem.win') >= 1 },
+      { id: 'ld', label: "Last die standing", got: (S) => n(S, 'liars.win') >= 1 },
     ],
   },
   {

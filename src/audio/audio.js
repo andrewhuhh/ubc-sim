@@ -1,4 +1,5 @@
 import { Music } from './music.js';
+import { gameNow } from '../net/clock.js';
 
 const STEPS = {
   pave: { lp: 850, body: 95, gain: 0.022, decay: 0.07 },
@@ -19,11 +20,8 @@ const TYRES = {
   water: { hum: 0.4, surf: 0.016, f: 800, splash: 0.02 },
 };
 
-const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
-
 function liveHour() {
-  const parts = Object.fromEntries(fmt.formatToParts(new Date()).map((p) => [p.type, p.value]));
-  return Number(parts.hour) + Number(parts.minute) / 60;
+  return gameNow().hour;
 }
 
 export class Soundscape {
