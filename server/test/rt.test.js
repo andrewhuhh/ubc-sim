@@ -4,6 +4,7 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
+import { DRIVE } from '../../src/world/vehicledata.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 2000) => {
@@ -121,6 +122,32 @@ describe('realtime regions', () => {
     await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
     b.move(RT.viewLeave + 50, 0);
     await until(() => a.text.find((m) => m[0] === '-' && m[1] === b.tid && m[2] === 0), 3000);
+    for (const p of [a, b]) p.ws.close(1000);
+  });
+
+  it('relays a boat driven at its top speed without flagging it', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 10, 0, 'Bo');
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
+    const seen = () => a.bin.flatMap((buf) => {
+      const dv = new DataView(buf), out = [];
+      for (let o = 1; o < dv.byteLength; o += 2 + stateSizeAt(dv, o + 2)) out.push(readState(dv, o + 2)[1]);
+      return out;
+    });
+    const drive = 7, top = Math.max(DRIVE.motorboat.top, DRIVE.rowboat.top);
+    b.move(10, 0, 0, drive);
+    await until(() => seen().includes(10));
+    let x = 10, at = Date.now();
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      x = Math.round(x + (top * (Date.now() - at)) / 1000);
+      at = Date.now();
+      b.move(x, 0, 0, drive);
+    }
+    await until(() => seen().includes(x));
+    const r = await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(b.account).all();
+    expect(r.results).toEqual([]);
     for (const p of [a, b]) p.ws.close(1000);
   });
 
