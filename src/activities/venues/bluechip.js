@@ -127,7 +127,7 @@ export class BlueChip {
     if (this.ctx.cam) this.ctx.cam.yaw = this.ctx.player.heading + Math.PI;
     this.ui.hideCard();
     this.cast.speak(this.cast.people[0], rush ? 'Lunch rush! Here they come!' : 'Apron on? Let\'s go!', 2500);
-    this.ctx.toast('Serve the customer at the counter: ' + B.menu.map((m, i) => K.text('weapon' + (i + 1)) + ' ' + m.short).join(', ') + '. Faster service, bigger tips.', 5200);
+    this.ctx.tip?.('bluechip', { vars: { menu: B.menu.map((m, i) => K.hint('weapon' + (i + 1)) + ' ' + m.short).join(', ') } });
   }
 
   finish(text) {

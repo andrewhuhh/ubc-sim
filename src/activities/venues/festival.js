@@ -334,6 +334,7 @@ export class Festival {
     b.game.opened?.();
     this.cast.talk(b.npc);
     this.rail.show(b.game);
+    this.ctx.tip?.('casino', { anchor: this.rail.el });
     if (document.pointerLockElement) {
       this.released = true;
       document.exitPointerLock();
