@@ -6,6 +6,7 @@ import { isClear, nearestPath } from './clear.js';
 import { propMaterial } from '../activities/kit/socialkit.js';
 import { bindings as K } from '../core/bindings.js';
 import { DISTRICT, DISTRICTS, districtOpen, travel, takeArrival } from '../core/district.js';
+import { stat } from '../core/stats.js';
 
 export const STOPS = {
   ubc: { id: 'ubc-exchange', name: 'UBC Exchange', at: [-300, -585], to: 'downtown', line: '99 B-Line', dest: 'Downtown Vancouver', ride: 'Granville Station' },
@@ -95,6 +96,7 @@ export class Transit {
   act() {
     if (!this.running || !this.near || this.riding || this.ctx.busy?.()) return false;
     this.riding = true;
+    stat('bus.ride');
     this.ctx.sound.chime?.([523, 659, 784]);
     this.veil.innerHTML = '<div>' + this.stop.line + ' to ' + this.stop.dest + '</div><div style="font-size:14px;font-weight:500;opacity:.8">Next stop: ' + this.stop.ride + '</div>';
     this.veil.hidden = false;

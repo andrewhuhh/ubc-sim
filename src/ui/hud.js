@@ -45,16 +45,6 @@ export class Hud {
     $('opt-labels').addEventListener('change', (e) => this.setLabel('labels', e.target.checked));
     for (const [key, id] of LABEL_KINDS) $(id).addEventListener('change', (e) => this.setLabel(key, e.target.checked));
     this.syncLabels();
-    const menu = $('menu');
-    const tabs = [...menu.querySelectorAll('[data-tab]')];
-    for (const tab of tabs) {
-      tab.addEventListener('click', () => {
-        for (const t of tabs) t.classList.toggle('on', t === tab);
-        for (const pane of menu.querySelectorAll('[data-pane]')) pane.hidden = pane.dataset.pane !== tab.dataset.tab;
-      });
-    }
-    menu.addEventListener('change', (e) => { if (e.target.tagName === 'SELECT' || !isTyping(e)) e.target.blur(); });
-    menu.addEventListener('click', (e) => e.target.closest('button')?.blur());
     addEventListener('keydown', (e) => {
       if (K.is(e, 'hideUi')) {
         e.preventDefault();
@@ -170,7 +160,7 @@ export class Hud {
       '<div class="pl-room">' + esc(room) + ' · ' + (NET_STATUS[net.status] || esc(net.status)) + '</div>' +
       '<ol class="ui-list">' + rows.map((r) => '<li' + (r.self ? ' class="self"' : '') + '>' + swatch(r.color) + '<b>' + esc(r.name) + '</b>' +
         '<span>' + (r.self ? 'you' : r.away ? 'away' : r.d != null ? fmtDist(r.d) : '') + '</span>' + (r.self ? '' : '<span class="pl-acts">' + this.actions(r) + '</span>') + '</li>').join('') + '</ol>' +
-      (net.status === 'off' ? '<div class="pl-foot">Turn multiplayer on in the Esc menu to see other players</div>' : '');
+      (net.status === 'off' ? '<div class="pl-foot">Turn multiplayer on in Settings on your phone (Esc) to see other players</div>' : '');
     if (html !== this.listHtml) this.list.innerHTML = this.listHtml = html;
   }
 
@@ -193,7 +183,7 @@ export class Hud {
     for (const id of this.pinned) if (!this.mp.net.peers.has(id)) this.pinned.delete(id);
     this.updatePins(playing);
     const near = this.nearId && this.mp.net.peers.get(this.nearId);
-    if (near?.state && playing && !document.body.matches('.menu-open, .map-open')) {
+    if (near?.state && playing && !document.body.matches('.held-open, .map-open')) {
       this.nearId = null;
       this.ctx.mark(near);
     }

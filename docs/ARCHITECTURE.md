@@ -19,19 +19,19 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 
 | Folder | Owns |
 | --- | --- |
-| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the diagnostics log and frame profiler (`diag.js`, imported first by `main.js` so it sees errors from every other module), the loading screen (`loading.js`), the district switch (`district.js`), random player names. |
+| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), activity counters (`stats.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the diagnostics log and frame profiler (`diag.js`, imported first by `main.js` so it sees errors from every other module), the loading screen (`loading.js`), the district switch (`district.js`), random player names, and `targets.js`, the registry of everything a paintball can hit. |
 | `economy/` | Money and the backpack: `wallet.js` (meal-plan balance), `inventory.js` (the backpack), and `prices.js`, the one price table every sellable item derives from. |
-| `render/` | Shaders and the look: the paint post-process and shared materials (`paint.js`), baked textures, looks, sky and weather, wind, water materials, paint splats and body paint, splashes, and a triangle BVH for ray tests. |
+| `render/` | Shaders and the look: the paint post-process and shared materials (`paint.js`), baked textures, looks, sky and weather, wind, water materials, paint splats and body paint, splashes, a triangle BVH for ray tests, and , which renders a model offscreen into an icon or a backdropped photo (the notebook dex photos). |
 | `world/` | The physical world: `world.js` builds the district from the OSM data. Around it sit terrain heights (`terrain.js`, which also owns `GROUND` and `WATER_LEVEL`), collision (`physics.js`, `colliders.js`), path clearance (`clear.js`), ground surfaces (`surface.js`), trees, grass, lamps, street furniture and seats, parked vehicles, wildlife and the 99 B-Line stop (`transit.js`). Also `places.js` (the searchable place index and spawn points) and `ground.js` (water and open-ground queries and spawn picking). |
 | `buildings/` | Building meshes: footprint extrusion, facades, houses, storefronts, and the supports under raised walkways. `buildkit.js` holds the geometry helpers and the seeded `rng`. |
 | `landmarks/` | Hand-modelled landmarks and public art (clock tower, fountains, artworks). |
 | `interiors/` | Walkable interiors (currently switched off with `INTERIORS`): floor plans, props and room data. |
-| `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, and `cast.js` (scripted NPCs used by clubs and shops). |
+| `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, `cast.js` (scripted NPCs used by clubs and shops) and `bystander.js` (how scripted NPCs flinch at paintball hits). |
 | `player/` | The local player: avatar and bike meshes, the camera rig, traversal (climbing, vaulting, tricks, web sling), driving, and collision impulses. |
-| `combat/` | Paintball: weapons, ballistics, ammo pickups, the first-person viewmodel, gun sounds and the killcam. |
-| `net/` | Multiplayer: the transport (`net.js`), remote players, chat, and `multiplayer.js`, which ties them together. |
-| `audio/` | The ambient soundscape and music. |
-| `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, handbook, waypoints, touch controls, the quick cursor (`quickcursor.js`), the resource view (`devpanel.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
+| `combat/` | Paintball: weapons, ballistics, the first-person viewmodel, gun sounds and the killcam. |
+| `net/` | Multiplayer: the transport (`net.js`), remote players, chat, proximity voice (`voice.js`), and `multiplayer.js`, which ties them together. |
+| `audio/` | The ambient soundscape and music. `Soundscape` owns the one `AudioContext` and its master gain; other systems (voice included) take `sound` through their options and hang their own buses off `sound.master`, so the Sound switch mutes everything. |
+| `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, the notebook (`notebook/`: the J handbook and its pure `notebookdata.js` activity registry), waypoints, touch controls, the quick cursor (`quickcursor.js`), the resource view (`devpanel.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
 | `activities/` | Gameplay features, one folder each: `fishing/`, `farm/` (UBC Farm and planting), `foraging/` (fungi), `clubs/` (archery, gun club, cairn, hackathon, plus the `Clubs` hub that owns every club and venue), `venues/` (dance club, Blue Chip, bookstore, the Wreck Beach night market), `rec/` (Totem Park, Storm the Wall, Wreck Beach), `casino/` (game rules plus the table presentation: 3D cards, chips and felt layouts in `kit.js`, the table rail overlay in `rail.js`), `shops/` (selling), `trials/` (time trials and the fountain hop). `kit/` holds the building blocks they share: `clubkit.js` (ground snapping, signs, map icons, panels, best scores), `socialkit.js` and `venuekit.js` (venue props and NPC crews). |
 | `main.js` | The composition root. It builds every system, owns the game state and the input and frame loops, and wires the systems together through callbacks. |
 
@@ -44,7 +44,7 @@ These are the places where the layering above doesn't hold. Before adding anothe
 - `economy/prices.js` imports the item registries from `activities/` on purpose, so the price table derives from them.
 - `activities/kit/clubkit.js` has become a general helper module: `world/transit.js`, `npc/cast.js` and `activities/shops/` use its ground snapping and panels. Generic helpers in it (`ground`, `clamp`, `isTyping`, `ClubUI`) are candidates for `core/` or `ui/`.
 - `world/world.js` builds the crowd (`npc/crowd.js`) and imports `polyPath` from `ui/map.js`.
-- `ui/handbook.js` reads registries from `activities/fishing`, `activities/trials` and `activities/venues`, and the best scores of every club (see the shared keys in MODULES.md).
+- `ui/notebook/` reads registries from `activities/` (fish, fungi, clubs, rec, trials, venues, shops) and the saved bests of every activity (see the shared keys in MODULES.md). Counters that no activity saves on its own (casino hands, sales, bus rides, paintball knockouts, distances) go through `core/stats.js`, which activities bump and the notebook reads.
 - `render/looks.js` imports facade materials from `buildings/`.
 
 ## Boot sequence (`main.js`)
@@ -73,21 +73,25 @@ These are the conflict points. Each new feature that takes input, shows a prompt
 
 ### Who is busy (`engaged` in `main.js`)
 
-`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `paintball`, `driving`, `vehicleNear`, `farmStand`, `table`). Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
+`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `paintball`, `driving`, `vehicleNear`, `farmStand`, `table`, `held`). Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
 
 | System | Blocked while |
 | --- | --- |
-| Transit (bus stop) | indoors, fishing, club, seated, table |
-| Driving (enter a car) | indoors, fishing, club, seated, table |
-| Farming (planting) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table |
-| Farm (stalls and chores) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table |
-| Shops (selling) | club, fishing, paintball, seated, farmStand, driving, table |
+| Transit (bus stop) | indoors, fishing, club, seated, table, held |
+| Driving (enter a car) | indoors, fishing, club, seated, table, held |
+| Farming (planting) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table, held |
+| Farm (stalls and chores) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table, held |
+| Shops (selling) | club, fishing, paintball, seated, farmStand, driving, table, held |
 
 The killcam (`allowed`) and the plant key in the keydown handler have their own inline conditions, and both also stay out while `table` is set.
 
 ### Camera takeover (`table`)
 
 `table` is set while the player is playing at a festival table (`clubs.table`, the festival's active booth). Opening a table releases the pointer and hands the camera to the table: the festival exposes a focus pose (`clubs.focus`: `eye`, `at` and a blend `k` from 0 to 1), and `CameraRig` (`player/camera.js`) blends its normal pose toward it as the last step of `update` and hides the local avatar once the blend passes 0.4. Leaving (E, Esc, the rail's Leave button, or moving more than about a metre) runs the blend back to 0 over the same 0.8 s, so the camera returns smoothly to wherever the rig is. While `table` is set, a canvas click does not re-capture the pointer and a drag does not turn the camera, because clicks on the felt place bets (a raycast against each game's `pads`). Any other system that wants the camera must check `engaged.table()` first.
+
+### Held objects (`held`)
+
+The notebook (and the phone) are held objects run by `player/held.js`: one at a time, registered with `{ id, key, prop, pose, root, onKey, onOpen, onClose, anyState }`. Opening one releases the pointer, shows its DOM `root`, blends an arm pose and a prop into the avatar (`avatar.attachToHands`) and exposes `held.focus` (`eye`, `at`, `k`) over 0.45 s. `CameraRig` takes the table focus first, then the held focus (unless the selfie view is on), and keeps the avatar visible for it. While one is out, a capture-phase keydown listener in `main.js` sends every key to `held.keydown` (Esc or the object's key closes it, else its `onKey`) and stops it there, movement input is ignored, and the quick cursor and canvas click don't re-lock. Driving, riding, swimming and touch get a plain overlay with no pose or camera.
 
 ### The interact key (E)
 
@@ -101,9 +105,30 @@ Only one prompt shows. The first match wins: driving, riding, seated, fishing ro
 
 H means horn, then race, then close popups; R means reload in paintball and the rod at a fishing spot. Bindings declare these with `shares`, and `tools/arch-check.mjs` rejects any other default overlap.
 
+### Paintball targets (`core/targets.js`)
+
+Everything other than players that a paintball can hit registers a source with `hitTargets.add(source)`. `source.targets()` returns its live targets every frame, and the optional `source.near(point)` hears about balls that land close by without hitting anything. `Paintball.gather` collects the targets near the player, traces each ball against them and calls `target.hit(info)` with the point, direction, colour and shooter. This is the one hit path for every NPC type and animal:
+
+| Source | Targets | Reaction |
+| --- | --- | --- |
+| The crowd (`npc/crowd.js`) | Students | `npc/npcfight.js`: health, flinch, flee, hide, fight back or knockout |
+| `npc/cast.js`, `activities/kit/socialkit.js` (`Cast`), `activities/kit/venuekit.js` (`Crew`) | Shopkeepers, festival dealers and stall keepers, club, venue and rec crews | `npc/bystander.js`: a short flinch, body paint, a glare and an annoyed line; they never leave their post or stop the activity they run |
+| Wildlife (`world/wildlife.js`) | Birds and squirrels | Paint tints the animal; it scatters, takes off, flits or bolts up its tree, and near misses startle it too |
+
+A target with a `matrix`, `pose` and `st` (the shared NPC body) is ray-tested against the body's limbs and keeps body paint in `target.paint`; any other target is a cylinder of `radius` and `height`. Remote players' balls are simulated locally and hit the same targets, so everyone sees NPCs and animals react to every shot. A new shootable thing registers a source; it should not patch `Paintball`.
+
+### Proximity voice (`net/voice.js`)
+
+Push-to-talk on the `voice` action (Q). `main.js` builds `Voice` with `net`, `mp.players`, `sound`, `settings`, `toast` and the HUD chip, calls `press`/`release` from its key handlers and `update(camera, P.pos)` right after the multiplayer update.
+
+- Mic: `getUserMedia` runs on the first press only, with echo cancellation, noise suppression and auto gain. A denial sets `mic = 'denied'`: later presses show the hint at most every 10 s and only ask again if the Permissions API says the mic is now granted. Talking flips `track.enabled` instead of adding or removing the track, so a press never renegotiates, and a `talk` message (1 or 0) tells peers to show the indicator.
+- Transport: `net.addStream(stream, id)` and `net.removeStream(stream, id)` map a player id to its Trystero peer and call `room.addStream`/`room.removeStream` with that one target. Every 0.5 s the stream is added for peers within 40 m and removed past 48 m (hysteresis), so the mesh only carries voices between players who can hear each other. Incoming streams arrive as the `stream` system event; one that arrives before the peer's hello is held until it. The BroadcastChannel transport has no media, so there only the `talk` indicators work.
+- Playback (audio): each remote stream goes through a muted `<audio>` element (Chrome needs one for WebRTC audio to reach WebAudio), a `MediaStreamSource` and an HRTF `PannerNode` (linear distance model, silent at 40 m) placed at the speaker's interpolated position, into one voice bus (`settings.voice`, zero with `settings.voiceMute`) on `sound.master`, so the master volume and Sound switch apply. The rig camera drives the `AudioListener`.
+- Cleanup: a peer's `leave` (every peer leaves when multiplayer is switched off) drops its playback, indicator and outgoing stream. `pagehide`, which a district change triggers, stops the mic.
+
 ### Saved state and messages
 
-The localStorage keys and multiplayer message types are listed with their modules in MODULES.md. A key used by more than one module (the handbook reads every club's best score) is a contract between them.
+The localStorage keys and multiplayer message types are listed with their modules in MODULES.md. A key used by more than one module (the notebook reads every activity's best score) is a contract between them.
 
 ## Frame loop (`frame` in `main.js`)
 

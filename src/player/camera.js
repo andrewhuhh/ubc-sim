@@ -4,6 +4,7 @@ import { ADS_ZOOM } from '../combat/paintball.js';
 
 const VIEW_TIME = 0.32;
 const AIM_TIME = 0.25;
+const SHOULDER_TIME = 0.3;
 const HIDE_R = 0.9;
 const ROLL_R = 0.3;
 const ROLL_DIP = 0.5;
@@ -29,12 +30,14 @@ export class CameraRig {
     this.goal = new THREE.Vector3();
     this.goalDir = new THREE.Vector3();
     this.target = new THREE.Vector3();
+    this.pivot = new THREE.Vector3();
     this.off = new THREE.Vector3();
     this.dir = new THREE.Vector3();
     this.q = new THREE.Quaternion();
     this.qt = new THREE.Quaternion();
     this.tilt = new THREE.Quaternion();
     this.heading = null;
+    this.shoulder = { from: ctx.cam.shoulder, to: ctx.cam.shoulder, t: 1, dur: SHOULDER_TIME, at: ctx.cam.shoulder };
   }
 
   get indoors() {
@@ -81,7 +84,7 @@ export class CameraRig {
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
     const aiming = paintball.aiming;
-    const mode = state === 'character' ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
+    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
       if (this.mode !== null) {
         const ads = aiming !== this.aiming;
@@ -98,6 +101,16 @@ export class CameraRig {
     }
     this.aiming = aiming;
 
+    const sh = this.shoulder;
+    if (cam.shoulder !== sh.to) {
+      sh.from = sh.at;
+      sh.to = cam.shoulder;
+      sh.t = 0;
+      sh.dur = Math.max(0.08, SHOULDER_TIME * Math.abs(sh.to - sh.from) / 2);
+    }
+    sh.t = Math.min(1, sh.t + dt / sh.dur);
+    sh.at = sh.from + (sh.to - sh.from) * easeInOut(sh.t);
+
     cam.ads += ((paintball.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
     let fov = baseFov;
     if (mode === 'fp') {
@@ -105,7 +118,7 @@ export class CameraRig {
       this.goal.copy(this.eye);
       this.goalDir.copy(this.look);
     } else {
-      let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * cam.shoulder;
+      let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * sh.at;
       if (interiors.inside) dist = Math.min(dist, 3.2);
       if (mode === 'char') {
         yaw = P.heading + 0.35;
@@ -119,8 +132,13 @@ export class CameraRig {
         side = 0;
       }
       const target = D ? this.target.set(D.it.x, D.it.y + D.S.camH, D.it.z) : this.target.set(P.pos.x, headY - (mode === 'char' ? 0.5 : 0), P.pos.z);
-      target.x += Math.cos(yaw) * side;
-      target.z -= Math.sin(yaw) * side;
+      if (side) {
+        this.pivot.copy(target);
+        target.x += Math.cos(yaw) * side;
+        target.z -= Math.sin(yaw) * side;
+        const s = this.blocked(this.pivot, target);
+        if (s < 1) target.lerpVectors(this.pivot, target, Math.max(0, s - 0.1));
+      }
       const desired = this.goal.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
       const t = this.blocked(target, desired);
       if (t < 1) desired.lerpVectors(target, desired, Math.max(0.08, t - 0.04));
@@ -144,13 +162,17 @@ export class CameraRig {
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
     fov += 7 * (P.slide || 0);
+    const zoom = this.ctx.photo?.().lens || 1;
+    if (zoom > 1.001) fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) / zoom));
     if (Math.abs(camera.fov - fov) > 0.001) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
     cam.fpView = (mode === 'fp' || this.t < 1) && camera.position.distanceToSquared(this.eye) < HIDE_R * HIDE_R;
-    const focus = this.ctx.focus?.();
-    avatar.setVisible(!cam.fpView && !(focus?.k > 0.4));
+    const table = this.ctx.focus?.();
+    const focus = table || (this.ctx.selfie?.() ? null : this.ctx.held?.());
+    avatar.setVisible(table ? !cam.fpView && !(table.k > 0.4) : !cam.fpView || focus?.k > 0.4);
+    if (this.ctx.photo?.().active) avatar.tag.visible = false;
     this.ctx.vehicles.cockpit(D && cam.fpView ? D.it : null, D?.steer, D?.idx);
     const flip = mode === 'fp' && !D ? this.ctx.flip() : 0;
     if (flip && this.ctx.rolling()) {
