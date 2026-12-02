@@ -160,3 +160,73 @@ export function cleanSave(blob) {
   }
   return { data: { v: SAVE_SHAPE, sections }, dropped };
 }
+
+// Realtime (/api/rt): one WebSocket per player to a Region Durable Object (server/region.js).
+// Text frames are JSON. Client to server: [to, msg], where to is a connection id (tid) or 0 for "everyone who should hear it"
+// and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello) or ['v', signal] for voice.
+// Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh] a player came into view, ['-', tid, gone] one left it,
+// and [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view).
+// Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
+export const RT = {
+  path: API + '/rt',
+  /** Server fan-out period (12.5 Hz). */
+  tick: 80,
+  /** Players come into view within this many metres and leave it past viewLeave. */
+  view: 160,
+  viewLeave: 200,
+  /** Most players one client is sent, nearest first (net.js MAX_PEERS). */
+  viewMax: 64,
+  /** Voice signalling passes only between players this close (voice.js links at 40 m and drops at 48 m). */
+  voice: 60,
+  regionMax: 200,
+  textMax: 4096,
+  /** Events every player in the region hears; the rest go to the players who can see the sender. */
+  global: ['chat'],
+};
+
+/** @returns {string | null} a room code (net.js room names) safe for a Durable Object name */
+export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.test(v) ? v : null);
+
+/** The Region Durable Object name for a room. Every room is one region for now; the cell slot is where chunk groups go. */
+export const regionName = (room, cell = 0) => room + '/' + cell;
+
+const STATE_BASE = 25, DRIVE_MAX = 6;
+
+/** Byte size of a packed movement state ([t, x, y, z, heading, mode, speed, tp, drive?, pose?] from net.js). */
+export const stateBytes = (a) => STATE_BASE + 4 * Math.min(DRIVE_MAX, Array.isArray(a[8]) ? a[8].length : 0);
+
+/** Writes a packed state at byte offset o of a DataView and returns the offset after it. */
+export function writeState(dv, o, a) {
+  const drive = Array.isArray(a[8]) ? a[8].slice(0, DRIVE_MAX) : [];
+  dv.setUint32(o, a[0] >>> 0, true);
+  dv.setFloat32(o + 4, a[1], true);
+  dv.setFloat32(o + 8, a[2], true);
+  dv.setFloat32(o + 12, a[3], true);
+  dv.setInt16(o + 16, Math.round(clampNum(a[4], -Math.PI, Math.PI) * 10000), true);
+  dv.setUint8(o + 18, a[5] & 255);
+  dv.setUint16(o + 19, Math.round(clampNum(Number(a[6]) || 0, 0, 6553) * 10), true);
+  dv.setUint16(o + 21, a[7] & 65535, true);
+  dv.setUint8(o + 23, (a[9] | 0) & 255);
+  dv.setUint8(o + 24, drive.length);
+  drive.forEach((v, i) => dv.setFloat32(o + STATE_BASE + i * 4, v, true));
+  return o + STATE_BASE + drive.length * 4;
+}
+
+/** Size of the state at byte offset o, or 0 when the bytes left can't hold it. */
+export function stateSizeAt(dv, o) {
+  if (dv.byteLength - o < STATE_BASE) return 0;
+  const n = dv.getUint8(o + 24);
+  const size = STATE_BASE + 4 * n;
+  return n <= DRIVE_MAX && dv.byteLength - o >= size ? size : 0;
+}
+
+/** Reads the state at byte offset o back into net.js's packed array. */
+export function readState(dv, o) {
+  const n = dv.getUint8(o + 24);
+  const a = [dv.getUint32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true), dv.getFloat32(o + 12, true), dv.getInt16(o + 16, true) / 10000, dv.getUint8(o + 18), dv.getUint16(o + 19, true) / 10, dv.getUint16(o + 21, true)];
+  const pose = dv.getUint8(o + 23);
+  if (n || pose) a.push(n ? Array.from({ length: n }, (_, i) => dv.getFloat32(o + STATE_BASE + i * 4, true)) : null);
+  if (pose) a.push(pose);
+  return a;
+}
+

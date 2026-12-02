@@ -3,6 +3,7 @@ import { HttpError, json, readJson } from './http.js';
 import { findSession, requireSession, issueSession, createGuest, loadAccount } from './session.js';
 import { saveVersion, getSave, putSave } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
+import { realtime, ice } from './rt.js';
 
 /** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
 async function session(request, env) {
@@ -50,6 +51,8 @@ const ROUTES = {
   'POST /api/auth/consume': consumeLink,
   'GET /api/save': async (request, env) => getSave(env, (await requireSession(env, request)).accountId),
   'PUT /api/save': async (request, env) => putSave(env, (await requireSession(env, request)).accountId, request),
+  'GET /api/rt': realtime,
+  'GET /api/rt/ice': ice,
 };
 
 export async function handleApi(request, env) {
