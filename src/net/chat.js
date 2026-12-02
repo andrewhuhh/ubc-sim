@@ -143,6 +143,27 @@ export class Chat {
       li.append(b, ' ');
     }
     li.append(text);
+    this.push(li);
+  }
+
+  /** A system-style line (class `kind`) whose parts are text or { friend: name }, shown bold in the friend colour. */
+  notice(parts, kind = 'system') {
+    if (!this.enabled) return;
+    const li = document.createElement('li');
+    li.className = kind;
+    for (const p of parts) {
+      if (typeof p === 'string') li.append(p);
+      else {
+        const b = document.createElement('b');
+        b.className = 'friend';
+        b.textContent = p.friend;
+        li.append(b);
+      }
+    }
+    this.push(li);
+  }
+
+  push(li) {
     this.log.append(li);
     while (this.log.children.length > LINES) this.log.firstChild.remove();
     setTimeout(() => li.classList.add('old'), FADE);
