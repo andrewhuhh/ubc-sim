@@ -1,0 +1,92 @@
+import { bindings as K } from '../core/bindings.js';
+import { store } from '../core/store.js';
+import { dismissable } from './ui.js';
+
+const GAP = 12, EDGE = 8;
+
+const TIPS = {
+  phone: () => 'Map, friends, your look and settings live here. Esc puts the phone away.',
+  notebook: () => 'Catches, finds and activities fill these pages. <kbd>←</kbd> <kbd>→</kbd> turn them, number keys jump to a section.',
+  backpack: () => 'Click an item to hold or sell it. Selling works next to a shopkeeper; ' + K.hint('hold') + ' holds your last item.',
+  quickCursor: () => 'Hold ' + K.hint('quickCursor') + ' for a cursor, or tap it to keep one. Click the world to look around again.',
+  cast: () => 'Hold to charge, let go to cast. Let go at full power for a perfect cast: rarer fish bite sooner.',
+  reel: () => 'Hold to reel in. Let go when the fish runs, or the line snaps.',
+  casino: () => 'Bet from the rail or by clicking the felt. ' + K.hint('interact') + ' or Esc leaves the table.',
+  paintball: ({ aim, last }) => 'Click fires, ' + aim + ' aims, ' + K.hint('weapon1') + '–' + K.hint(last) + ' or the wheel switch weapons, ' + K.hint('reload') + ' reloads. ' + K.hint('paintball') + ' leaves.',
+  paintballTouch: () => 'Hold fire and drag to aim. Tap the scope to zoom; the arrows switch markers.',
+  planting: () => 'Take seeds here, then press ' + K.hint('plant') + ' on open ground at the farm. ' + K.hint('interact') + ' tends a plant when it is ready.',
+  archery: () => 'Hold click to draw, let go to loose. A full draw flies flat, a short one drops. ' + K.hint('aim') + ' aims.',
+  gunclub: () => 'Step into the red box and press ' + K.hint('interact') + ' to make ready. Shoot on the beep; ' + K.hint('reload') + ' reloads.',
+  cairn: ({ reach }) => 'Coat every face red before Security arrives. Get within ' + reach + ' m and hold fire.',
+  hackathon: () => 'Run to the station each failing job names and press ' + K.hint('interact') + ' before it sets prod on fire.',
+  bluechip: ({ menu }) => 'Serve each customer: ' + menu + '. Faster service, bigger tips.',
+  dance: ({ keys }) => 'Hit ' + keys + ' as each step reaches the line. ' + K.hint('interact') + ' stops.',
+};
+
+export class Tips {
+  constructor() {
+    this.seen = store.get('tips', {});
+    this.queue = [];
+    this.cur = null;
+    this.raf = 0;
+    this.el = document.createElement('div');
+    this.el.id = 'guide';
+    this.el.className = 'ui-guide';
+    this.el.hidden = true;
+    this.el.setAttribute('role', 'status');
+    this.text = document.createElement('p');
+    this.el.append(this.text);
+    document.body.append(dismissable(this.el, () => this.done(), true, true));
+  }
+
+  show(id, { anchor = null, vars = {} } = {}) {
+    if (this.seen[id] || this.cur?.id === id || this.queue.some((t) => t.id === id)) return;
+    this.queue.push({ id, anchor, html: TIPS[id](vars) });
+    if (!this.cur) this.next();
+  }
+
+  next() {
+    this.cur = this.queue.shift() || null;
+    if (!this.cur) return;
+    this.text.innerHTML = this.cur.html;
+    this.el.hidden = false;
+    if (!this.raf) this.place();
+  }
+
+  done() {
+    if (!this.cur) return;
+    this.seen[this.cur.id] = 1;
+    store.set('tips', this.seen);
+    this.el.hidden = true;
+    this.next();
+  }
+
+  reset() {
+    this.seen = {};
+    store.set('tips', this.seen);
+  }
+
+  place() {
+    this.raf = 0;
+    if (!this.cur) return;
+    const a = this.cur.anchor, r = a?.isConnected && a.getClientRects().length ? a.getBoundingClientRect() : null;
+    if (a && !r && this.cur.placed) {
+      this.el.hidden = true;
+      return this.next();
+    }
+    if (r) this.cur.placed = true;
+    const w = this.el.offsetWidth, h = this.el.offsetHeight, W = innerWidth, H = innerHeight;
+    let x = (W - w) / 2, y = H - h - 120;
+    if (r) {
+      x = r.left + r.width / 2 - w / 2;
+      y = r.top - h - GAP;
+      if (y < EDGE && r.left - w - GAP > EDGE) {
+        x = r.left - w - GAP;
+        y = r.top + r.height / 2 - h / 2;
+      } else if (y < EDGE) y = r.bottom + GAP;
+    }
+    this.el.style.left = Math.round(Math.min(Math.max(EDGE, x), W - w - EDGE)) + 'px';
+    this.el.style.top = Math.round(Math.min(Math.max(EDGE, y), H - h - EDGE)) + 'px';
+    this.raf = requestAnimationFrame(() => this.place());
+  }
+}

@@ -181,7 +181,7 @@ export class DanceClub {
     if (cam) cam.yaw = P.heading + Math.PI;
     avatar.groove = (p) => this.groovePose(p);
     this.ui.hideCard();
-    toast('Cha-cha! Hit ' + LANES.map((l) => K.text(l[1])).join(' ') + ' as each step reaches the line. ' + K.text('interact') + ' stops.', 4200);
+    this.ctx.tip?.('dance', { vars: { keys: LANES.map((l) => K.hint(l[1])).join(' ') } });
   }
 
   stop(text) {

@@ -253,8 +253,7 @@ export class Paintball {
       if (this.loan) return;
       this.showLoadout();
       stat('paintball.on');
-      const aim = this.toggleAim ? 'right-click or ' + K.text('aim') + ' toggles aim' : 'hold right-click or ' + K.text('aim') + ' to aim';
-      this.ctx.toast('Paintball: ' + this.weapon.name + '. Click to fire, ' + aim + ', ' + K.text('weapon1') + '-' + K.text('weapon' + WEAPONS.length) + ' or wheel to switch, ' + K.text('reload') + ' to reload, ' + K.text('paintball') + ' to leave.', 4600);
+      this.ctx.tip?.('paintball', { vars: { aim: '<kbd>RMB</kbd> or ' + K.hint('aim'), last: 'weapon' + WEAPONS.length } });
     } else {
       this.loadout.hide();
       this.viewmodel.root.visible = false;
