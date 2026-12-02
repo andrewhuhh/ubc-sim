@@ -11,6 +11,7 @@ const isTyping = (e) => e.target?.tagName === 'TEXTAREA' || e.target?.tagName ==
 export class Hud {
   constructor({ mp, player, avatar, settings, save, state, mark }) {
     this.ctx = { mark };
+    this.focus = false;
     this.nearId = new URLSearchParams(location.search).get('near');
     this.mp = mp;
     this.player = player;
@@ -44,7 +45,7 @@ export class Hud {
 
   syncTag() {
     const s = this.settings;
-    this.avatar.tag.material.visible = this.uiOn && s.labels && s.labelPeople;
+    this.avatar.tag.material.visible = this.uiOn && s.labels && s.labelPeople && !this.focus;
   }
 
   setLabel(key, on) {

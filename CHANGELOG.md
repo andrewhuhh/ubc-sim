@@ -99,6 +99,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- World labels, name tags and chat bubbles no longer flicker behind casino tables, the sewing kit, the notebook, the backpack, shop and bus-stop panels, the killcam or the reel-in: every focused view hides them and brings them back on exit.
 - Third-person camera: the frame loop no longer throws whenever a wall or prop blocks the camera (a `const` was reassigned in the occlusion search).
 - Projectiles: paintball arcs match across frame rates, a half-drawn arrow is aimed for its real speed instead of landing low, the shared paintball limit no longer deletes your own shots in flight, and line-of-sight checks sample long lines every 0.5 m (up to 64 samples) so thin walls and crests block them.
 - The paintball and fishing first-person sleeves match what you wear (closet tops, free outfits, short sleeves and gloves) instead of the free Top choice.
