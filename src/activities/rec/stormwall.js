@@ -285,7 +285,7 @@ export class StormWall {
     bike.pos.y = ground(bike.pos.x, bike.pos.z);
     bike.heading = Math.atan2(rd.x, rd.z);
     bike.speed = 0;
-    this.ctx.toast('Bike leg! Your bike is on the rack. Press ' + K.text('interact') + ' to ride.', 2600);
+    this.ctx.toast('Bike leg · ' + K.text('interact') + ' to ride', 2000);
   }
 
   finish() {

@@ -29,6 +29,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Fewer pop-ups: failed flips, rod and reel chatter, trial countdowns and gate splits, view and minimap toggles, bike and water quips, waves and the welcome line no longer toast, airtime only shows on a new best, and the remaining toasts are a few words long.
 - The I key takes the backpack off: your student swings it round and opens it while the camera looks down into the bag. Catches lie on ice in the cooler pocket, seeds sit in the front pocket and everything else is in the main compartment as small 3D models. Hover an item for its name and value, and click it for a canvas tag with Hold and Sell (Sell works next to a shopkeeper). Riding, driving, swimming and touch get a flat canvas list instead. The inventory and its saves are unchanged.
 - The paintball points system and its corner panel are gone; health is a small number and bar at the bottom of the screen.
 - Paintball loadout is down to three markers (Marker 1, Scatter 2, Longshot 3): the Pistol is gone, magazines reload from unlimited paint and the ammo crates are removed, players have 150 health, the Marker does less damage from a 30-ball hopper, the Scatter fires nine harder-hitting pellets and chokes tight while aiming, and the Longshot scope keeps its middle undistorted with the lens bend only in the outer ring.

@@ -258,10 +258,10 @@ export class Farming {
   }
 
   openPicker() {
-    if (this.plants.length >= MAX_PLANTS) return this.ctx.toast('You already have six active plants.');
-    if (!pointInRing(this.ctx.farmRing, this.ctx.player.pos.x, this.ctx.player.pos.z)) return this.ctx.toast('Planting is limited to UBC Farm.');
+    if (this.plants.length >= MAX_PLANTS) return this.ctx.toast('Six plants at most');
+    if (!pointInRing(this.ctx.farmRing, this.ctx.player.pos.x, this.ctx.player.pos.z)) return this.ctx.toast('Plant at UBC Farm');
     const target = this.plantingTarget();
-    if (!target) return this.ctx.toast('Plant on open grass or dirt, away from paths, fields, trees and other plants.');
+    if (!target) return this.ctx.toast('Needs open grass or dirt');
     this.target = target;
     this.panel.dataset.mode = 'picker';
     this.panel.querySelector('.seed-kicker').textContent = this.plants.length + '/' + MAX_PLANTS + ' active plants';
@@ -310,7 +310,7 @@ export class Farming {
     if (crop.tier === 3) state.pity.legendary = 0;
     this.save();
     this.ctx.sound.chime([523, 659, 784]);
-    this.ctx.toast('Picked up 1 ' + displayName(crop, this.state.discovered) + ' seed.');
+    this.ctx.toast('+1 ' + displayName(crop, this.state.discovered) + ' seed');
     this.openStation(station);
   }
 
@@ -351,7 +351,6 @@ export class Farming {
     this.group.add(plant.root);
     this.save();
     this.close();
-    this.ctx.toast('Planted ' + displayName(crop, this.state.discovered) + '. Tend it to help it grow.');
   }
 
   tend(plant) {
@@ -360,14 +359,14 @@ export class Farming {
     if (plant.stage >= needed) return this.harvest(plant);
     if (plant.tendedAt && now - plant.tendedAt < TEND_MS) {
       const seconds = Math.ceil((TEND_MS - (now - plant.tendedAt)) / 1000);
-      return this.ctx.toast('Ready to tend in ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') + '.');
+      return this.ctx.toast('Tend in ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));
     }
     plant.stage++;
     plant.tendedAt = now;
     this.rebuildPlant(plant);
     this.save();
     this.ctx.sound.chime([440, 554, 659]);
-    this.ctx.toast((this.ctx.weather() === 'rain' ? 'Tended' : 'Watered and tended') + ' · growth ' + plant.stage + '/' + needed);
+    this.ctx.toast('Growth ' + plant.stage + '/' + needed, 1600);
   }
 
   harvest(plant) {

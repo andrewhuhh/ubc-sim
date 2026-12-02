@@ -260,7 +260,6 @@ export class Paintball {
       this.viewmodel.root.visible = false;
       this.ctx.cam.pitch = Math.max(-0.45, this.ctx.cam.pitch);
       this.hostiles.length = 0;
-      this.ctx.toast('Paintball mode off', 1400);
     }
   }
 
@@ -402,7 +401,7 @@ export class Paintball {
       if (!d || d.from === this.selfId || d.by !== this.selfId) return;
       stat('paintball.out');
       this.confirm(true);
-      this.ctx.toast('You tagged ' + (d.name || 'a player') + ' out!', 2200);
+      this.ctx.toast('Tagged ' + (d.name || 'a player'), 1600);
       const t = this.peerTargets.get(d.from);
       this.bounty(d.from, BOUNTY.player, t?.position, t?.height);
     });
@@ -547,7 +546,7 @@ export class Paintball {
     if (reaction === 'fight') this.provoke(t);
     if (reaction === 'ko') {
       this.confirm(true);
-      this.ctx.toast('Knocked out ' + (t.name || 'them') + '!', 1800);
+      this.ctx.toast('Knocked out ' + (t.name || 'them'), 1600);
       if (this.loan) return;
       stat('paintball.ko');
       this.bounty(t.id, BOUNTY.npc, t.position, t.height);
@@ -626,7 +625,7 @@ export class Paintball {
   comeBack() {
     this.invuln = 2.5;
     const where = this.ctx.respawn();
-    this.ctx.toast('Splat! You are out. Back to ' + (where || 'campus') + '.', 2600);
+    this.ctx.toast('Out · back to ' + (where || 'campus'), 2200);
   }
 
   screenSplat(color) {

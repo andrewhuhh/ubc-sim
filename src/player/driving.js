@@ -120,7 +120,7 @@ export class Driving {
       this.ctx.sound.land?.(0.2, 'indoor');
       return true;
     }
-    this.ctx.toast('No free seats.', 1200);
+    this.ctx.toast('No free seats', 1200);
     return false;
   }
 
@@ -488,7 +488,6 @@ export class Driving {
     const now = performance.now();
     if (now - (this.warnAt || 0) < 2500) return;
     this.warnAt = now;
-    this.ctx.toast(this.it.T.cls === 'bus' ? 'Buses do not float.' : 'That is water. The car stays dry.', 1500);
   }
 
   ground(b, dt) {

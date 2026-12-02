@@ -1,5 +1,5 @@
 import { items, has, onBag } from '../../economy/inventory.js';
-import { itemOf, nameOf } from '../../economy/prices.js';
+import { itemOf } from '../../economy/prices.js';
 import { heldModel } from './carrymodels.js';
 
 const wire = (e) => ({ k: e.k, id: e.id, ...(Number.isFinite(e.kg) && { kg: e.kg }), ...(Number.isFinite(e.v) && { v: e.v }), ...(e.shiny && { shiny: 1 }), ...(Array.isArray(e.items) && { items: e.items.slice(0, 4).map(String) }) });
@@ -28,14 +28,13 @@ export class Carry {
   hold(e) {
     if (!has(e.u)) return false;
     if (this.ctx.busy()) {
-      this.ctx.toast('Your hands are busy right now', 1600);
+      this.ctx.toast('Hands busy', 1200);
       return false;
     }
     this.self.m = heldModel(e, this.ctx.models);
     this.entry = e;
     this.last = e.u;
     this.send();
-    this.ctx.toast('Holding ' + nameOf(e) + '. ' + this.ctx.hint() + ' puts it away', 2000);
     return true;
   }
 
@@ -50,7 +49,7 @@ export class Carry {
     if (this.entry) return this.putAway();
     const e = items().find((it) => it.u === this.last);
     if (e) this.hold(e);
-    else this.ctx.toast('Open your inventory and pick something to hold', 1800);
+    else this.ctx.toast('Pick something in your backpack first', 1600);
   }
 
   send(to) {

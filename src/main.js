@@ -274,7 +274,7 @@ function toast(text, ms = 2600) {
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
-onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') phone.notify('+' + money(gain) + ' meal plan · ' + money(cents)); });
+onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') phone.notify('+' + money(gain) + ' meal plan'); });
 
 await versionReady;
 const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, notify: (t) => phone.notify(t), onChatClose: lockIfFree });
@@ -290,7 +290,7 @@ const seats = new Seats({ player: P, avatar, physics, interiors, paintball, soun
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held') }) : NO_SHOPS;
-const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, hint: () => K.text('hold'), busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held')() });
+const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held')() });
 for (const p of shops.places) places.add(p);
 places.sort();
 const trials = UBC ? new TimeTrials({
@@ -353,7 +353,7 @@ function start() {
   setState('play');
   fadeCredits(5000);
   const notes = keyNotices.splice(0);
-  if (notes.length) setTimeout(() => toast(notes.join(' '), 6000), 3600);
+  if (notes.length) toast(notes.join(' '), 6000);
 }
 
 function lockPointer() {
@@ -462,10 +462,9 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'bike')) callBike();
   if (K.is(e, 'view')) {
-    if (rig.indoors) toast('First person while indoors', 1200);
+    if (rig.indoors) toast('Indoors: first person only', 1200);
     else {
       cam.view = (cam.view + 1) % VIEWS.length;
-      toast('View: ' + VIEWS[cam.view].name, 1200);
     }
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
@@ -476,7 +475,6 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'north')) {
     minimap.northUp = !minimap.northUp;
     store.set('northUp', minimap.northUp);
-    toast(minimap.northUp ? 'Minimap: north up' : 'Minimap: heading up', 1200);
   }
   if (K.is(e, 'fps')) {
     setOption('fps', (settings.fps + 1) % 3);
@@ -518,7 +516,7 @@ function toggleBike() {
   }
   if (P.swimming) return toast('Not while swimming');
   if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) > 2.8 || Math.abs(bike.pos.y - P.pos.y) > 1.5) {
-    return toast('Your bike is too far away. Press ' + K.text('bike') + ' to call it.');
+    return toast('Bike too far · ' + K.text('bike') + ' calls it');
   }
   P.riding = true;
   P.pos.copy(bike.pos);
@@ -536,7 +534,6 @@ function callBike() {
   physics.resolve(bike.pos, 0.6, 1.2);
   bike.pos.y = physics.groundAt(bike.pos.x, bike.pos.z, P.pos.y + 0.5, heightAt(bike.pos.x, bike.pos.z) + GROUND);
   bike.heading = P.heading;
-  toast('Your bike is here. Press ' + K.text('interact') + ' to ride.');
 }
 
 function teleport(x, z, outside) {
@@ -704,7 +701,6 @@ function step(dt) {
     P.pos.x = prevX;
     P.pos.z = prevZ;
     bike.speed = 0;
-    toast('That is the Pacific. Your bike stays dry.', 1500);
     ground = physics.groundAt(P.pos.x, P.pos.z, P.pos.y, heightAt(P.pos.x, P.pos.z));
   }
   const wasGrounded = P.grounded;
@@ -741,7 +737,6 @@ function step(dt) {
     if (P.pos.y <= SWIM_Y) {
       P.pos.y = SWIM_Y;
       P.vel.y = Math.max(0, P.vel.y);
-      if (!P.swimming) toast('Splash. Welcome to the Salish Sea.', 1800);
       P.swimming = true;
     } else {
       P.swimming = false;
@@ -867,7 +862,7 @@ phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, color: '#48484a
 phone.addApp(photosApp());
 linkNotebook(handbook);
 phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: openMap });
-phone.addApp(friendsApp({ mp, player: P, wave: (peer) => { avatar.wave(); net.send('emote', 'wave'); toast('You waved at ' + peer.name, 1800); }, locate: locatePeer }));
+phone.addApp(friendsApp({ mp, player: P, wave: (peer) => { avatar.wave(); net.send('emote', 'wave'); }, locate: locatePeer }));
 phone.addApp(charLook);
 phone.addApp(aboutApp({ version: versionLabel }));
 const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
@@ -943,7 +938,7 @@ function locatePeer(peer) {
 
 function markPeer(peer) {
   waypoints.add(peer.state.x, peer.state.z, true);
-  toast('Waypoint set where ' + peer.name + ' is', 2400);
+  toast('Waypoint set', 1400);
 }
 
 const markers = () => ({
