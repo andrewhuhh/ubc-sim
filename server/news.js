@@ -1,10 +1,10 @@
-// Room news the server settles: catches (server/econ.js), casino wins and losses (the casino tables and coin flip duels) and
-// paintball tags (server/region.js) all reach the room through one entry point, Region.announce(event), an RPC method
-// only Worker code holding the Region's stub can call; no client message reaches it. Events name the player by
-// account (or by name), and the Region announces them only while that player is connected there:
-// { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game (a name in NEWS.games), net }
-// (net cents, over NEWS.minWin), { kind: 'loss', account | name, game, net } (net cents, below -NEWS.minLoss)
-// and { kind: 'ko', account | name, whoAccount | who }. Frenzy starts ({ kind: 'frenzy', id, start })
+// Room news the server settles: catches (server/econ.js), casino wins and losses (the casino tables and coin flip duels),
+// paintball tags (server/region.js) and races with two or more racers (server/race.js) all reach the room through one entry
+// point, Region.announce(event), an RPC method only Worker code holding the Region's stub can call; no client message
+// reaches it. Events name the player by account (or by name), and the Region announces them only while that player is
+// connected there: { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game (a name in NEWS.games), net }
+// (net cents, over NEWS.minWin), { kind: 'loss', account | name, game, net } (net cents, below -NEWS.minLoss),
+// { kind: 'ko', account | name, whoAccount | who } and { kind: 'race', account | name, route, ms, n }. Frenzy starts ({ kind: 'frenzy', id, start })
 // come from the Region's own alarm on the frenzy schedule and go to everyone in the room.
 import { NEWS, cleanRoom, regionName } from '../src/net/protocol.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';

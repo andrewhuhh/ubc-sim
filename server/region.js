@@ -7,6 +7,7 @@ import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
 import { logAnomaly, closetFit } from './save.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
+import { TRIALS } from '../src/activities/trials/trialroutes.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
 
 const GLOBAL = new Set(RT.global);
@@ -389,7 +390,7 @@ export class Region extends DurableObject {
    * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
    * can call it. { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game, net }, { kind: 'loss', account | name, game, net } or
    * { kind: 'ko', account | name, whoAccount | who } or { kind: 'flip', account, whoAccount, net } (a coin flip duel won
-   * from whoAccount), announced only while the player is connected here, and
+   * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once.
    */
   announce(e) {
@@ -410,6 +411,8 @@ export class Region extends DurableObject {
     else if (e.kind === 'ko' && PAINTBALL_OPEN) {
       const t = this.player(e.whoAccount, e.who);
       if (t && t !== c) item = { k: 'ko', who: t.name, wc: t.code };
+    } else if (e.kind === 'race' && TRIALS.some((t) => t.id === e.route) && Number.isSafeInteger(e.ms) && e.ms > 0 && Number.isSafeInteger(e.n) && e.n >= 2) {
+      item = { k: 'race', r: e.route, ms: e.ms, n: e.n };
     } else if (e.kind === 'flip' && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) {
       const t = e.whoAccount ? this.player(e.whoAccount) : null;
       item = { k: 'flip', who: t?.name ?? null, wc: t?.code ?? null, c: e.net };
