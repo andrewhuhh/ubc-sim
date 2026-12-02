@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
-import { PAYOUTS, RIDES, LINE, WALLET_MAX, apply, fresh } from '../../src/economy/actions.js';
+import { PAYOUTS, RIDES, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
+import { BY_ID as FISH, catchOf, parOf, seeded } from '../../src/activities/fishing/fishloot.js';
+import { CONDITION, price } from '../../src/economy/prices.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
 import { BOOKSTORE } from '../../src/activities/venues/venuedata.js';
@@ -20,6 +22,8 @@ const bag = async (c) => (await c.call('GET', '/api/save')).data.data.sections.b
 describe('POST /api/econ', () => {
   it('pays out, stashes and sells at the server price', async () => {
     const c = await signedIn();
+    const noon = Date.UTC(2026, 0, 12, 20);
+    vi.useFakeTimers({ toFake: ['Date'], now: noon });
     const r = await send(c, [{ t: 'earn', src: 'cairn', c: 500 }, { t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 7 }]);
     expect(r.status).toBe(200);
     expect(r.data.results.map((x) => x.ok)).toEqual([true, true]);
@@ -28,8 +32,9 @@ describe('POST /api/econ', () => {
     const expected = fresh();
     expected.wallet.cents = 500;
     apply(expected, { t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 7 }, { now: 0 });
-    const want = apply(expected, { t: 'sell', shop: 'farm', us: [7], h: 9 }, { now: 0 }).c;
-    const sold = await send(c, [{ t: 'sell', shop: 'farm', us: [7], h: 9 }]);
+    const want = apply(expected, { t: 'sell', shop: 'farm', us: [7] }, { now: noon }).c;
+    const sold = await send(c, [{ t: 'sell', shop: 'farm', us: [7] }]);
+    vi.useRealTimers();
     expect(sold.data.results[0]).toMatchObject({ ok: true, c: want });
     expect(await wallet(c)).toEqual({ cents: 500 + want, owned: [] });
     expect(await bag(c)).toEqual([]);
@@ -207,16 +212,36 @@ describe('PUT /api/save and the economy', () => {
 describe('server rolls: fishing, foraging and the farm', () => {
   const owned = async (c) => (await c.call('GET', '/api/save')).data.data.sections;
 
+  afterEach(() => vi.useRealTimers());
+  const T0 = Date.UTC(2026, 0, 12, 20);
+  const at = (t) => vi.useFakeTimers({ toFake: ['Date'], now: t });
+  const clean = (line, extra = {}) => ({ r: 0, f: 1, s: 0, l: 0, t: Math.round(parOf(catchOf(line.id, line.kg)) * 1000), ...extra });
+  /** Casts at t, hooks on the bite and lands the catch at par with a clean fight. Returns [cast, hook, land] results. */
+  const catchAt = async (c, t, cast = {}, q = {}) => {
+    at(t);
+    const line = (await send(c, [{ t: 'cast', zone: 'tower', d: 4, ...cast }])).data.results[0].line;
+    at(t + line.b.at);
+    const hook = (await send(c, [{ t: 'hook', r: 0 }])).data.results[0];
+    at(t + line.b.at + parOf(catchOf(line.id, line.kg)) * 1000 + 20);
+    const land = (await send(c, [{ t: 'land', won: true, q: clean(line, q) }])).data.results[0];
+    return [line, hook, land];
+  };
+
   it('rolls the catch on the server and ignores the catch the client claims', async () => {
     const c = await signedIn();
-    const cast = await send(c, [{ t: 'cast', zone: 'acadia', h: 9, wx: 'rain', d: 4 }]);
+    at(T0);
+    const cast = await send(c, [{ t: 'cast', zone: 'acadia', d: 4 }]);
     const line = cast.data.results[0].line;
     expect(line.zone).toBe('acadia');
     const early = await send(c, [{ t: 'land', won: true, line: { id: 'thunderbird', kg: 9, zone: 'acadia', tags: [] } }]);
     expect(early.data.results[0].err).toBe('too_fast');
-    await new Promise((r) => setTimeout(r, LINE.gap));
-    expect((await send(c, [{ t: 'cast', zone: 'acadia', h: 9 }])).data.results[0].ok).toBe(true);
-    await new Promise((r) => setTimeout(r, LINE.land + 100));
+    const t = T0 + LINE.gap;
+    at(t);
+    const again = (await send(c, [{ t: 'cast', zone: 'acadia' }])).data.results[0];
+    expect(again.ok).toBe(true);
+    at(t + again.line.b.at);
+    expect((await send(c, [{ t: 'hook', r: 0 }])).data.results[0].ok).toBe(true);
+    at(t + again.line.b.at + 30000);
     const landed = await send(c, [{ t: 'land', won: true, line: { id: 'thunderbird', kg: 9, zone: 'acadia', tags: [] } }]);
     const got = landed.data.results[0];
     expect(got.ok).toBe(true);
@@ -235,14 +260,142 @@ describe('server rolls: fishing, foraging and the farm', () => {
 
   it('holds a new cast back until the last line could have been reeled in, unless it was landed', async () => {
     const c = await signedIn();
-    expect((await send(c, [{ t: 'cast', zone: 'tower', perfect: true, d: 4 }])).data.results[0].ok).toBe(true);
-    await new Promise((r) => setTimeout(r, LINE.gap + 100));
+    at(T0);
+    const line = (await send(c, [{ t: 'cast', zone: 'tower', perfect: true }])).data.results[0].line;
+    at(T0 + LINE.gap + 100);
     expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].err).toBe('too_fast');
+    at(T0 + line.b.at);
+    expect((await send(c, [{ t: 'hook', r: 0 }])).data.results[0].ok).toBe(true);
+    at(T0 + line.b.at + 30000);
     expect((await send(c, [{ t: 'land', won: true }])).data.results[0].ok).toBe(true);
+    const t = T0 + line.b.at + 30000;
     expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].ok).toBe(true);
-    await new Promise((r) => setTimeout(r, LINE.gap + 100));
+    at(t + LINE.gap + 100);
     expect((await send(c, [{ t: 'land', won: false }])).data.results[0].ok).toBe(true);
     expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].ok).toBe(true);
+  });
+
+  it('rolls the conditions at the server hour: a cast claiming night at noon gets day tags', async () => {
+    const c = await signedIn();
+    at(T0);
+    const line = (await send(c, [{ t: 'cast', zone: 'tower', h: 23, d: 4 }])).data.results[0].line;
+    expect(line.tags).toContain('day');
+    expect(line.tags).not.toContain('night');
+    const c2 = await signedIn();
+    at(T0 + 9 * 3600000);
+    const night = (await send(c2, [{ t: 'cast', zone: 'tower', h: 12, d: 4 }])).data.results[0].line;
+    expect(night.tags).toContain('night');
+  });
+
+  it('prices sales at the server hour, not the hour the client claims', async () => {
+    const lateNight = Date.UTC(2026, 0, 12, 11), afternoon = Date.UTC(2026, 0, 12, 22);
+    const sale = (now) => {
+      const s = fresh();
+      apply(s, { t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 7 }, { now });
+      return apply(s, { t: 'sell', shop: 'farm', us: [7] }, { now }).c;
+    };
+    expect(sale(afternoon)).toBeGreaterThan(sale(lateNight));
+    const c = await signedIn();
+    at(lateNight);
+    await send(c, [{ t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 7 }]);
+    const sold = (await send(c, [{ t: 'sell', shop: 'farm', us: [7], h: 14 }])).data.results[0];
+    expect(sold.c).toBe(sale(lateNight));
+  });
+
+  it('rejects a hook before the bite the server rolled, which loses the bait', async () => {
+    const c = await signedIn();
+    at(T0);
+    const line = (await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].line;
+    expect(line.b.at).toBeGreaterThan(LINE.lag + 300);
+    at(T0 + (line.b.nib[0] ?? line.b.at - LINE.lag - 300));
+    expect((await send(c, [{ t: 'hook', r: 0 }])).data.results[0].err).toBe('early');
+    at(T0 + line.b.at + 30000);
+    expect((await send(c, [{ t: 'land', won: true }])).data.results[0].err).toBe('no_line');
+  });
+
+  it('lands only a hooked fish, and no faster than par allows', async () => {
+    const c = await signedIn();
+    at(T0);
+    const line = (await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].line;
+    at(T0 + line.b.at + 5000);
+    expect((await send(c, [{ t: 'land', won: true }])).data.results[0].err).toBe('no_hook');
+    const t = T0 + 60000;
+    at(t);
+    const next = (await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].line;
+    at(t + next.b.at + LINE.slow + next.b.win + 1);
+    expect((await send(c, [{ t: 'hook', r: 0 }])).data.results[0].err).toBe('late');
+    const t2 = t + 120000;
+    at(t2);
+    const third = (await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].line;
+    at(t2 + third.b.at);
+    expect((await send(c, [{ t: 'hook', r: 0 }])).data.results[0].ok).toBe(true);
+    at(t2 + third.b.at + parOf(catchOf(third.id, third.kg)) * LINE.par * 500);
+    expect((await send(c, [{ t: 'land', won: true, q: clean(third) }])).data.results[0].err).toBe('too_fast');
+  });
+
+  it('grades a clean catch, stamps its condition and records Excellent catches toward mastery', async () => {
+    const c = await signedIn();
+    for (let i = 0, t = T0; i < 12; i++, t += 120000) {
+      const [line, hook, land] = await catchAt(c, t);
+      expect(hook.ok).toBe(true);
+      expect(land.ok).toBe(true);
+      const it = FISH[line.id];
+      if (it.kind === 'junk' || it.kind === 'treasure') {
+        expect(land.g).toBe(0);
+        continue;
+      }
+      expect(land.g).toBe(3);
+      if (!it.release) expect(land.item.q).toBe(3);
+      at(t + 60000);
+      const book = (await owned(c)).fishing.keys.fishbook.species[line.id];
+      expect(book.g).toBe(3);
+      expect(book.x).toBeGreaterThan(0);
+      const [, , sloppy] = await catchAt(c, t + 61000, {}, { f: 0.4, s: 3, l: 4 });
+      expect(sloppy.g).toBe(0);
+      return;
+    }
+    throw new Error('no gradable catch in 12 casts');
+  }, 20000);
+
+  it('builds a streak from Great or better catches, caps its luck and resets it on a sloppy catch or a lost fish', () => {
+    const s = fresh(), meter = {}, rand = seeded(5);
+    let now = T0, want = 0;
+    const one = (q) => {
+      const line = apply(s, { t: 'cast', zone: 'tower', d: 4 }, { now, meter, rand, server: true }).line;
+      expect(line.sk || 0).toBe(want);
+      now += line.b.at;
+      expect(apply(s, { t: 'hook', r: 0 }, { now, meter, server: true }).ok).toBe(true);
+      now += parOf(catchOf(line.id, line.kg)) * 1000 + 20;
+      const r = apply(s, { t: 'land', won: true, q: { ...clean(line), ...q } }, { now, meter, server: true });
+      const kind = FISH[line.id].kind;
+      if (kind !== 'junk' && kind !== 'treasure') want = r.g >= 2 ? Math.min(STREAK.max, want + 1) : 0;
+      expect(r.sk).toBe(want);
+      now += 60000;
+      return r;
+    };
+    for (let i = 0; i < 12; i++) one({});
+    expect(want).toBe(STREAK.max);
+    expect(STREAK.max * STREAK.step).toBeCloseTo(0.25);
+    one({});
+    expect(meter.sk).toBe(STREAK.max);
+    while (want) one({ f: 0.3, s: 4, l: 4 });
+    expect(meter.sk).toBe(0);
+    for (let i = 0; i < 6 && want < 2; i++) one({});
+    apply(s, { t: 'cast', zone: 'tower', d: 4 }, { now, meter, rand, server: true });
+    now += 5000;
+    expect(apply(s, { t: 'land', won: false }, { now, meter, server: true })).toMatchObject({ ok: true, sk: 0 });
+    expect(meter.sk).toBe(0);
+  });
+
+  it('prices a catch by its condition: Fine, Prime and Pristine are worth 5, 15 and 30% more', () => {
+    const items = [0, 1, 2, 3].map((q, i) => ({ k: 'catch', id: 'lingcod', kg: 12, u: i + 1, at: 0, ...(q ? { q } : {}) }));
+    const s = cleanState({ backpack: { items } });
+    expect(s.backpack.items.map((e) => e.q ?? 0)).toEqual([0, 1, 2, 3]);
+    const base = price(items[0]);
+    for (const q of [1, 2, 3]) expect(Math.abs(price(items[q]) - base * CONDITION[q])).toBeLessThanOrEqual(1);
+    const sold = [1, 2, 3, 4].map((u) => apply(s, { t: 'sell', shop: 'fish', us: [u] }, { now: T0 + u * 86400000 * 7 }).c);
+    for (const q of [1, 2, 3]) expect(sold[q] / sold[0]).toBeCloseTo(CONDITION[q], 2);
+    expect(cleanState({ backpack: { items: [{ k: 'catch', id: 'lingcod', kg: 12, q: 7, u: 1 }] } }).backpack.items[0].q).toBeUndefined();
   });
 
   it('winds a full cast in within 4 s and allows the next cast once that time has passed', async () => {

@@ -2,7 +2,7 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, price, category, clothPrice, piecePrice } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, price, category, clothPrice, piecePrice } from '../src/economy/prices.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
 import { SHOPS, TIMES } from '../src/activities/shops/shopdata.js';
 
@@ -16,6 +16,10 @@ const ok = (e) => {
 const produce = Object.values(PRODUCE).flat().map(([id]) => id);
 const sizes = (k, it, field, [lo, hi]) => [{ k, id: it.id, [field]: lo }, { k, id: it.id, [field]: hi }, { k, id: it.id }];
 for (const it of LOOT.filter((it) => !it.release)) for (const e of sizes('catch', it, 'kg', it.kg)) { ok(e); if (it.shiny) ok({ ...e, shiny: true }); }
+for (const it of LOOT.filter((it) => !it.release && it.kind !== 'junk' && it.kind !== 'treasure')) {
+  const e = { k: 'catch', id: it.id, kg: it.kg[1] }, base = ok(e);
+  for (let q = 1; q < CONDITION.length; q++) if (Math.abs(ok({ ...e, q }) - base * CONDITION[q]) > 1 + base * 0.005) bad.push('catch:' + it.id + ' in condition ' + q + ' is not worth ' + CONDITION[q] + '×');
+}
 for (const it of CROPS) for (const e of sizes('garden', it, 'v', it.range)) ok(e);
 for (const it of FUNGI) for (const e of sizes('fungi', it, 'kg', it.kg)) ok(e);
 for (const id of produce) ok({ k: 'produce', id });

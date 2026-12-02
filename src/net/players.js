@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Avatar, makeBike } from '../player/avatar.js';
 import { unpackTumble, wrap } from '../player/tumble.js';
+import { HERO_BYTE } from '../player/posedata.js';
 import { heightAt, GROUND } from '../world/terrain.js';
 
 const MAX_RENDERED = 8;
@@ -187,7 +188,7 @@ export class RemotePlayers {
       }
       e.last = (e.last || new THREE.Vector3()).set(s.x, s.y, s.z);
       const ease = 1 - Math.exp(-12 * dt);
-      e.crouch = (e.crouch || 0) + ((s.pose && !study ? 1 : 0) - (e.crouch || 0)) * ease;
+      e.crouch = (e.crouch || 0) + (((s.pose === 1 || s.pose === 2) && !study ? 1 : 0) - (e.crouch || 0)) * ease;
       e.slide = (e.slide || 0) + ((s.pose === 2 && !study ? 1 : 0) - (e.slide || 0)) * ease;
       e.avatar.studyProp(study ? (s.pose ? 'book' : 'laptop') : null);
       const fx = e.avatar.remote(dt, peer.away ? 0 : s.act);
@@ -195,7 +196,7 @@ export class RemotePlayers {
       T.pitch += wrap(tilt.pitch - T.pitch) * spin;
       T.roll += wrap(tilt.roll - T.roll) * spin;
       for (const k of ['tuck', 'dive', 'spread']) T[k] += (tilt[k] - T[k]) * blend;
-      e.avatar.animate(dt, peer.away && !study ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide });
+      e.avatar.animate(dt, peer.away && !study ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide, hero: s.pose === HERO_BYTE && !study });
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       const shadow = d < SHADOW_RANGE;
       if (shadow !== e.shadow) {
