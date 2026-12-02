@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Fishing frenzies: one or two an hour, a school of one Uncommon to Epic fish leaps offshore for 2–15 minutes, marked on the map and minimap. A cast into it bites in under 2 s and always hooks that fish. Same schedule for every player, checked by the server.
+- Single fish now breach near the shore and in the ponds. A cast where one jumped within 10 s has a better chance at that fish.
 - Every fishing spot has hidden good conditions when rarer fish bite more often. They follow the server's clock, not the time setting.
 - A UBC Bookstore cart outside the Bookstore sells the Thunderbird boxes while interiors are off. Shop price tags and chalkboards show each box's parcel icon.
 - Shopkeepers sell from their counters: parcels by tier with price tags you look at and press E to buy, a till that rings and prints a receipt, and the parcel handed into your arms. A We-buy tray takes your best item (or sell from the backpack, which now shows each price), and its tag drops as the shop gets glutted. An A-frame chalkboard by each stall shows box prices, what the shop buys, its time-of-day rate and "Too many today", readable from the path. Players nearby see handovers, the till and sold items. The shop panel is gone.

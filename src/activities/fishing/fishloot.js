@@ -226,11 +226,17 @@ const pick = (list, rand) => {
   return list.findLast(([, w]) => w > 0)?.[0];
 };
 
-export function roll(zone, tags, rand = Math.random, { real = tags } = {}) {
+/**
+ * Rolls a catch. `real` holds the conditions hidden windows are checked against; `force` (a frenzy's fish) is
+ * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll.
+ */
+export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null } = {}) {
   const all = pool(zone, tags);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
-  if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
+  if (force) list = [[force, 1]];
+  else if (boost && rand() < boost.p) list = [[boost.item, 1]];
+  else if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
   else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
     const tw = tierWeights(zone, tags, real);

@@ -1118,6 +1118,7 @@ const markers = () => ({
   bike: P.riding ? null : { x: bike.pos.x, z: bike.pos.z },
   checkpoints: trials.checkpoints() || [],
   ...farming.markers(),
+  ...fishing.markers(),
   waypoints: waypoints.markers(),
 });
 
