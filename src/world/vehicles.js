@@ -583,6 +583,12 @@ function overlap(a, b) {
   return true;
 }
 
+/** A vehicle kind's merged body and glass geometry in one paint (scheduled traffic draws its own vehicles with it). */
+export function vehicleGeometry(T, paint) {
+  const parts = T.make(paint), pane = parts.filter((p) => GLASS.has(p[2]));
+  return { geo: bake(parts.filter((p) => !GLASS.has(p[2]))), glass: pane.length ? bake(pane) : null };
+}
+
 export function addVehicles(data, group, paint, parking = {}) {
   const V = data.vehicles || { car: [], bus: [] };
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
@@ -636,11 +642,10 @@ export function addVehicles(data, group, paint, parking = {}) {
   }
   const geos = [], count = (V.car.length + V.bus.length) / 3 + extra.length;
   let verts = 0, gverts = 0;
-  const geo = (key, make) => {
+  const geo = (key, T, paint) => {
     let g = geos.find((e) => e.key === key);
     if (!g) {
-      const parts = make(), pane = parts.filter((p) => GLASS.has(p[2]));
-      g = { key, geo: bake(parts.filter((p) => !GLASS.has(p[2]))), glass: pane.length ? bake(pane) : null };
+      g = { key, ...vehicleGeometry(T, paint) };
       verts += g.geo.attributes.position.count;
       gverts += g.glass?.attributes.position.count ?? 0;
       geos.push(g);
@@ -707,11 +712,11 @@ export function addVehicles(data, group, paint, parking = {}) {
     }
     sl.box = b;
     const paintIx = Math.floor(hash(sl.n * 2 + 2) * T.paints.length);
-    place(geo(T.kind + paintIx, () => T.make(T.paints[paintIx])), T, paintIx, b.x, b.z, sl.a);
+    place(geo(T.kind + paintIx, T, T.paints[paintIx]), T, paintIx, b.x, b.z, sl.a);
   }
   extra.forEach(([T, { x, z, a }], i) => {
     const paintIx = Math.floor(hash(i * 7 + 3) * T.paints.length);
-    place(geo(T.kind + paintIx, () => T.make(T.paints[paintIx])), T, paintIx, x, z, a);
+    place(geo(T.kind + paintIx, T, T.paints[paintIx]), T, paintIx, x, z, a);
     list[list.length - 1].roll = T.spec.kickstand ?? 0;
   });
   const mesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, verts), 0, mat), gmesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, gverts), 0, glassMat);
@@ -782,7 +787,7 @@ export function addVehicles(data, group, paint, parking = {}) {
       put(it);
     },
     near(x, z, fn) {
-      colliders.query(x - 4, z - 4, x + 4, z + 4, (s) => { if (s.d?.veh) fn(s.d.veh); }, ARCH);
+      colliders.query(x - 4, z - 4, x + 4, z + 4, (s) => { if (s.d?.veh && !s.d.veh.kinematic) fn(s.d.veh); }, ARCH);
     },
     solid(it, on) {
       for (const shape of it.shapes) shape.f = on ? ARCH : 0;

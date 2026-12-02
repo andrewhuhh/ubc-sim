@@ -1,6 +1,7 @@
 import { heightAt, baseOf } from '../world/terrain.js';
 import { pointInRing } from '../world/physics.js';
 import { colliders, POST } from '../world/colliders.js';
+import { tag } from '../world/props.js';
 import { obb, at } from '../landmarks/landmarks.js';
 import { SPECS } from '../interiors/interior-data.js';
 
@@ -128,6 +129,6 @@ export function planSupports(data) {
     if (cols.length > before) stats.parts.push({ id: b.id, at: where, how, n: cols.length - before, gap: +gap.toFixed(1) });
   }
 
-  for (const c of cols) colliders.obb(c.x, c.z, c.ux, c.uz, c.hl, c.hw, c.g - 0.2, c.top, POST);
+  for (const c of cols) tag([colliders.obb(c.x, c.z, c.ux, c.uz, c.hl, c.hw, c.g - 0.2, c.top, POST)], 'pillar');
   return { stats, count: cols.length };
 }
