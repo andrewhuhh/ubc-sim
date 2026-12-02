@@ -6,8 +6,32 @@ import { TRIALS } from '../../activities/trials/trialroutes.js';
 import { FEST } from '../../activities/venues/venuedata.js';
 import { SHOPS } from '../../activities/shops/shopdata.js';
 
-export const CREATURES = LOOT.filter((it) => it.kind !== 'junk' && it.kind !== 'treasure');
-export const MUSHROOMS = FUNGI.filter((f) => !f.cultivated);
+const isFind = (it) => it.kind === 'junk' || it.kind === 'treasure';
+export const DEX = [
+  ['Salt water', LOOT.filter((it) => !isFind(it) && it.water !== 'fresh')],
+  ['Fresh water', LOOT.filter((it) => !isFind(it) && it.water === 'fresh')],
+  ['Beach finds', LOOT.filter(isFind)],
+].map(([name, list]) => [name, list.sort((a, b) => a.tier - b.tier)]);
+export const DEX_NO = new Map(DEX.flatMap(([, list]) => list).map((it, i) => [it.id, String(i + 1).padStart(3, '0')]));
+
+const SPOTS = { spanish: 'Spanish Banks', acadia: 'Acadia Beach', tower: 'Tower Beach', tip: 'Point Grey', wreck: 'Wreck Beach', southwest: 'Southwest beaches', fraser: 'Fraser foreshore', nitobe: 'Nitobe Garden', garden: 'Botanical Garden' };
+const WHEN = { night: 'after dark', day: 'by day', twilight: 'at dawn or dusk', rain: 'in the rain', fog: 'in fog', snow: 'in snow', lowTide: 'at low tide', highTide: 'at high tide', spring: 'in spring', summer: 'in summer', fall: 'in the fall', winter: 'in winter', sand: 'over sand', rock: 'off the rocks', perfect: 'on a perfect cast' };
+
+export function dexHint(it) {
+  if (it.where) return 'Only at ' + it.where.map((z) => SPOTS[z]).join(' or ');
+  return it.water === 'fresh' ? 'Somewhere in a garden pond' : it.water === 'sea' ? 'Somewhere off the beaches' : 'Washes up in any water';
+}
+
+export function dexLearned(it, e) {
+  const where = e.w?.length ? e.w : e.at ? [e.at] : [];
+  const cares = new Set([...Object.entries(it.mod).filter(([, m]) => m >= 1.3).map(([t]) => t), ...(it.req || []), ...(it.deep ? ['perfect'] : [])]);
+  const seen = e.c || [];
+  let when = seen.filter((t) => cares.has(t));
+  if (!when.length) when = seen.filter((t) => t === 'day' || t === 'night');
+  return { where: where.join(', '), when: when.map((t) => WHEN[t]).join(', ') };
+}
+
+export const FUNGI_HABITAT = { lawn: 'Campus lawns', wood: 'Woodland', deep: 'Deep in old forest', hardwood: 'On hardwood trees', conifer: 'Under conifers', cedar: 'Among old cedars', tree: 'On mature trees', cultivated: 'Tended garden soil' };
 const TOP = TIERS.length - 1;
 const clock = (s) => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
 const kmh = (v) => Math.round(v * 3.6) + ' km/h';

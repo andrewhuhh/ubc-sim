@@ -6,6 +6,7 @@ import { OAK, MAPLE, FIR, CEDAR, treeSpec } from '../../world/trees.js';
 import { isClear } from '../../world/clear.js';
 import { FUNGI } from './fungiloot.js';
 import { add as stash } from '../../economy/inventory.js';
+import { Studio } from '../../render/studio.js';
 
 const TIERS = ['Common', 'Uncommon', 'Rare', 'Legendary'];
 const WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -381,6 +382,16 @@ export class Fungi {
 
   get prompt() {
     return this.near ? (this.ctx.interact?.() || '<kbd>E</kbd>') + ' Harvest ' + this.near.spec.name : '';
+  }
+
+  photo(spec) {
+    if (!this.ctx.renderer) return null;
+    this.photos ??= new Map();
+    if (!this.photos.has(spec.id)) {
+      this.studio ??= new Studio(this.ctx.renderer);
+      this.photos.set(spec.id, this.studio.photo(makeCluster(spec, 0.55, random(hashString(spec.id + ':photo'))), { elev: 0.5, backdrop: 'forest', seed: spec.id }));
+    }
+    return this.photos.get(spec.id);
   }
 
   act() {

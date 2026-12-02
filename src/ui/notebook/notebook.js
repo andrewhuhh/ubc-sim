@@ -1,5 +1,9 @@
-import { ACTIVITIES, CREATURES, MUSHROOMS, SECTIONS } from './notebookdata.js';
+import { ACTIVITIES, SECTIONS, DEX, DEX_NO, dexHint, dexLearned, FUNGI_HABITAT } from './notebookdata.js';
 import { SKETCH, fishSketch, fungusSketch } from './sketches.js';
+import { BY_ID, TIERS, fmtKg } from '../../activities/fishing/fishloot.js';
+import { FUNGI } from '../../activities/foraging/fungiloot.js';
+import { CROPS, TIERS as GROWN_TIERS, formatMeasure } from '../../activities/farm/farmloot.js';
+import { onBag } from '../../economy/inventory.js';
 import { stats, stat, best, onStat } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
 import { INTERIORS } from '../../interiors/interiors.js';
@@ -9,17 +13,22 @@ const KEY = 'ubcsim.handbook';
 const VERSION = 2;
 const SITE_R = 30;
 const FLIP_MS = 420;
-const PER_SPECIMEN_PAGE = 12;
+const PER_DEX_PAGE = 4;
+const PER_PLANT_PAGE = 16;
 const PER_FEAT_PAGE = 20;
+const PER_PHOTO_PAGE = 4;
 const V1_MOVES = { 'Ride the bike': 'bike', Drive: 'drive', Swim: 'swim' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)) ?? null; } catch { return null; } };
 const day = (t) => (t ? new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric' }).format(t) : '');
+const date = (t) => new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }).format(t);
+const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
+const tilt = (id) => ((id.length * 37 + id.charCodeAt(0)) % 7) - 3;
 const acts = () => ACTIVITIES.filter((a) => (!a.interiors || INTERIORS) && (!a.downtown || districtOpen('downtown')));
 
 function load() {
-  const v = read(KEY), d = { v: VERSION, found: {}, stamps: {}, unread: [] };
-  if (v?.v === VERSION) return { ...d, found: v.found || {}, stamps: v.stamps || {}, unread: Array.isArray(v.unread) ? v.unread : [] };
+  const v = read(KEY), d = { v: VERSION, found: {}, stamps: {}, dex: {}, unread: [] };
+  if (v?.v === VERSION) return { ...d, found: v.found || {}, stamps: v.stamps || {}, dex: v.dex || {}, unread: Array.isArray(v.unread) ? v.unread : [] };
   if (v?.v !== 1) return d;
   const seen = Object.keys(v.seen || {}), at = (n) => v.seen[n];
   for (const a of acts()) {
@@ -36,13 +45,15 @@ function load() {
 }
 
 export class Notebook {
-  constructor({ player, bike, sound, close, name, ubc }) {
+  constructor({ player, bike, sound, close, name, ubc, photo }) {
     this.P = player;
     this.bike = bike;
     this.sound = sound;
     this.close = close;
     this.name = name;
     this.ubc = ubc;
+    this.photo = photo;
+    this.develop = [];
     this.data = load();
     this.open = false;
     this.spread = 0;
@@ -57,6 +68,7 @@ export class Notebook {
     this.evaluate(true);
     this.save();
     onStat(() => { this.dirty = true; });
+    onBag(() => { this.dirty = true; });
     addEventListener('pagehide', () => this.save());
   }
 
@@ -92,6 +104,8 @@ export class Notebook {
       if (!this.data.found[a.id] && a.did(S)) { this.data.found[a.id] = now; fresh.push(a.id); }
       for (const s of a.stamps) if (!this.data.stamps[s.id] && s.got(S)) { this.data.stamps[s.id] = now; this.data.found[a.id] ??= now; fresh.push(s.id); }
     }
+    const met = [...Object.keys(S.fish.species || {}).filter((id) => BY_ID[id]).map((id) => 'fish:' + id), ...Object.keys(S.fungi.best || {}).filter((id) => FUNGUS[id]).map((id) => 'fungi:' + id)];
+    for (const k of met) if (!this.data.dex[k]) { this.data.dex[k] = now; fresh.push(k); }
     this.S = S;
     if (!fresh.length) return;
     if (quiet) return;
@@ -113,6 +127,7 @@ export class Notebook {
   }
 
   update(dt, playing) {
+    if (this.open && this.develop.length) this.developPhotos();
     if (!playing) return;
     const { P, bike } = this, D = P.driving, pos = P.pos;
     const step = this.last ? Math.min(30 * dt, Math.hypot(pos.x - this.last.x, pos.z - this.last.z)) : 0;
@@ -190,11 +205,16 @@ export class Notebook {
     const feats = list.flatMap((a) => a.stamps.map((s) => ({ a, s })));
     for (let i = 0; i < feats.length; i += PER_FEAT_PAGE) pages.push({ key: 'feats' + i, sec: 'feats', html: this.feats(feats.slice(i, i + PER_FEAT_PAGE), i === 0, feats) });
     pad();
-    for (let i = 0; i < CREATURES.length; i += PER_SPECIMEN_PAGE) pages.push({ key: 'fish' + i, sec: 'specimens', html: this.specimens(CREATURES.slice(i, i + PER_SPECIMEN_PAGE), i === 0, S) });
-    pages.push({ key: 'fungi', sec: 'specimens', html: this.fungi(S) });
+    const dex = DEX.flatMap(([group, list]) => list.map((it, i) => ({ it, group: i === 0 && group })));
+    const dexPages = [];
+    for (let i = 0; i < dex.length; i += PER_DEX_PAGE) dexPages.push(dex.slice(i, i + PER_DEX_PAGE));
+    pages.push({ key: 'dex', sec: 'specimens', html: this.dexIndex(dexPages, S) });
+    dexPages.forEach((list, i) => pages.push({ key: 'dex' + i, sec: 'specimens', ids: list.map(({ it }) => 'fish:' + it.id), html: list.find((x) => x.group) ? '<h2 class="nb-group">' + list.find((x) => x.group).group + '</h2>' + this.dexPage(list, S) : this.dexPage(list, S) }));
+    for (let i = 0; i < FUNGI.length; i += PER_DEX_PAGE) pages.push({ key: 'fungi' + i, sec: 'specimens', ids: FUNGI.slice(i, i + PER_DEX_PAGE).map((f) => 'fungi:' + f.id), html: (i === 0 ? '<h2 class="nb-group">Fungi</h2>' : '') + this.fungiPage(FUNGI.slice(i, i + PER_DEX_PAGE), S) });
+    for (let i = 0; i < CROPS.length; i += PER_PLANT_PAGE) pages.push({ key: 'plants' + i, sec: 'specimens', html: this.plants(CROPS.slice(i, i + PER_PLANT_PAGE), i === 0, S) });
     pad();
     const shots = this.photos;
-    for (let i = 0; i < Math.max(1, shots.length); i += 4) pages.push({ key: 'photos' + i, sec: 'photos', html: this.photoPage(shots.slice(i, i + 4), i === 0) });
+    for (let i = 0; i < Math.max(1, shots.length); i += PER_PHOTO_PAGE) pages.push({ key: 'photos' + i, sec: 'photos', html: this.photoPage(shots.slice(i, i + PER_PHOTO_PAGE), i, shots.length) });
     pad();
     this.pages = pages;
   }
@@ -226,30 +246,87 @@ export class Notebook {
       + '<div class="nb-sheet">' + items.map(({ a, s }) => this.data.found[a.id] ? this.stamp(s, a) : '<div class="nb-stamp"><b>?</b></div>').join('') + '</div>';
   }
 
-  specimens(items, first, S) {
+  dexIndex(pages, S) {
+    const sp = S.fish.species || {}, fb = S.fungi.best || {}, all = DEX.flatMap(([, l]) => l);
+    const got = all.filter((it) => sp[it.id]).length, fungi = FUNGI.filter((f) => Number.isFinite(fb[f.id])).length;
+    const shiny = Object.values(sp).reduce((n, e) => n + (e.s || 0), 0);
+    const page = new Map(pages.flatMap((list, i) => list.map(({ it }) => [it.id, 'dex' + i])));
+    return '<h1>Specimens</h1><p class="nb-where">' + (got ? got + ' of ' + all.length + ' from the water, ' + fungi + ' of ' + FUNGI.length + ' fungi' + (shiny ? ', ' + shiny + ' shiny' : '') + '. ' + (S.fish.total || 0) + ' caught in all.' : 'Every catch gets its photo taped in. The rest are only rumours so far.') + '</p>'
+      + DEX.map(([name, list]) => '<h2 class="nb-group">' + name + '</h2><div class="nb-dexidx">' + list.map((it) => '<button type="button" class="' + (sp[it.id] ? 'on' : '') + (sp[it.id]?.s ? ' shiny' : '') + '" data-go="' + page.get(it.id) + '" title="' + esc(sp[it.id] ? it.name : '???') + '">' + DEX_NO.get(it.id) + '</button>').join('') + '</div>').join('')
+      + '<h2 class="nb-group">Fungi</h2><div class="nb-dexidx">' + FUNGI.map((f, i) => '<button type="button" class="' + (Number.isFinite(fb[f.id]) ? 'on' : '') + '" data-go="fungi' + Math.floor(i / PER_DEX_PAGE) * PER_DEX_PAGE + '" title="' + esc(Number.isFinite(fb[f.id]) ? f.name : '???') + '">M' + String(i + 1).padStart(2, '0') + '</button>').join('') + '</div>';
+  }
+
+  snap(kind, it) {
+    const key = kind + ':' + it.id, url = this.photo?.(kind, it, false);
+    if (url) return '<img src="' + url + '" alt="">';
+    if (url === null) return '';
+    return '<img data-photo="' + key + '" alt="">';
+  }
+
+  entry({ key, no, name, wet, snap, sketch, lines, hint, cls = '' }) {
+    if (!lines) return '<article class="nb-dex unk ' + cls + '"><div class="nb-drawing">' + sketch + '</div><h3><small>' + no + '</small> ???</h3><p class="nb-hint-l">' + esc(hint) + '</p></article>';
+    return '<article class="nb-dex on ' + cls + (wet ? ' wet' : '') + '">' + (snap ? '<figure class="nb-polaroid dex" style="--r:' + tilt(key) + 'deg"><i class="nb-tape"></i>' + snap + '</figure>' : '<div class="nb-drawing inked">' + sketch + '</div>') + '<h3><small>' + no + '</small> ' + esc(name) + '</h3>' + lines.filter(Boolean).map((l) => '<p>' + l + '</p>').join('') + '</article>';
+  }
+
+  dexPage(list, S) {
     const sp = S.fish.species || {};
-    return (first ? '<h1>Specimens</h1><p class="nb-where">Sketched the first time you catch one. Shadows are still out there.</p>' : '')
-      + '<div class="nb-specimens">' + items.map((it) => { const e = sp[it.id]; return '<figure class="' + (e ? 'on' : '') + '">' + fishSketch(it) + '<figcaption>' + (e ? esc(it.name) + (e.kg ? '<small>' + e.kg.toFixed(1) + ' kg</small>' : '') : '???') + '</figcaption></figure>'; }).join('') + '</div>';
+    return '<div class="nb-dexpage">' + list.map(({ it }) => {
+      const e = sp[it.id], key = 'fish:' + it.id, no = '#' + DEX_NO.get(it.id);
+      if (!e) return this.entry({ key, no, sketch: fishSketch(it), hint: dexHint(it) });
+      const learned = dexLearned(it, e), tier = it.kind === 'junk' ? 'Junk' : TIERS[it.tier];
+      const flags = (e.s ? ' <i class="nb-flag shiny" title="Shiny">✦' + (e.s > 1 ? e.s : '') + '</i>' : '') + (e.p ? ' <i class="nb-flag perfect" title="Caught on a perfect cast">◎' + (e.p > 1 ? e.p : '') + '</i>' : '');
+      return this.entry({
+        key, no, name: it.name, wet: this.wet.has(key), snap: this.snap('fish', it), sketch: fishSketch(it), cls: 't' + it.tier,
+        lines: [
+          '<span class="nb-rar">' + tier + '</span>' + flags,
+          (it.kind === 'fish' || it.kind === 'crab' ? 'Caught' : 'Found') + ' <b>×' + e.n + '</b>' + (e.kg ? ' · best <b>' + fmtKg(e.kg) + '</b>' + (e.cm ? ', ' + e.cm + ' cm' : '') : ''),
+          e.first ? 'First ' + date(e.first) + (e.at ? ', ' + esc(e.at) : '') : null,
+          learned.where || learned.when ? 'Bites ' + [learned.where && 'at ' + esc(learned.where), learned.when && esc(learned.when)].filter(Boolean).join(', ') : null,
+        ],
+      });
+    }).join('') + '</div>';
   }
 
-  fungi(S) {
-    const b = S.fungi.best || {};
-    return '<h1>&hellip; and fungi</h1><p class="nb-where">Picked in the woods, mostly after rain.</p><div class="nb-specimens fungi">' + MUSHROOMS.map((f) => '<figure class="' + (b[f.id] ? 'on' : '') + '">' + fungusSketch(f) + '<figcaption>' + (b[f.id] ? esc(f.name) : '???') + '</figcaption></figure>').join('') + '</div>';
+  fungiPage(list, S) {
+    const best = S.fungi.best || {};
+    return '<div class="nb-dexpage">' + list.map((f) => {
+      const kg = best[f.id], key = 'fungi:' + f.id, no = 'M' + String(FUNGI.indexOf(f) + 1).padStart(2, '0');
+      const where = FUNGI_HABITAT[f.habitat] + (f.rainOnly ? ', only in rain' : '');
+      if (!Number.isFinite(kg)) return this.entry({ key, no, sketch: fungusSketch(f), hint: where, cls: 'fungi' });
+      return this.entry({ key, no, name: f.name, wet: this.wet.has(key), snap: this.snap('fungi', f), sketch: fungusSketch(f), cls: 'fungi t' + f.tier, lines: ['<span class="nb-rar">' + GROWN_TIERS[f.tier] + '</span>' + (f.toxic ? ' <i class="nb-flag">toxic</i>' : ''), 'Best <b>' + fmtKg(kg) + '</b>', esc(where)] });
+    }).join('') + '</div>';
   }
 
-  photoPage(shots, first) {
-    return (first ? '<h1>Photos</h1>' : '') + '<div class="nb-photos">' + shots.map((p, i) => '<figure class="nb-polaroid" style="--r:' + ((i * 47) % 9 - 4) + 'deg"><i class="nb-tape"></i><img src="' + p.thumbUrl + '" alt=""><figcaption>' + esc(p.where || 'Somewhere on campus') + '<small>' + day(p.at) + '</small></figcaption></figure>').join('')
-      + (shots.length < 4 ? '<div class="nb-slot">' + (this.photosHint || 'Photos you keep end up here.') + '</div>' : '') + '</div>';
+  plants(list, first, S) {
+    const rec = S.farming.records || {};
+    return (first ? '<h2 class="nb-group">Grown at the farm</h2>' : '') + '<div class="nb-specimens plants">' + list.map((c) => {
+      const v = rec[c.id], on = Number.isFinite(v);
+      return '<figure class="' + (on ? 'on' : '') + '"><span class="nb-emoji">' + (on ? c.icon : '?') + '</span><figcaption>' + (on ? esc(c.name) + '<small>' + GROWN_TIERS[c.tier] + ' · best ' + esc(formatMeasure(c, v)) + '</small>' : '???') + '</figcaption></figure>';
+    }).join('') + '</div>';
   }
 
-  setPhotos(list) {
+  developPhotos() {
+    const t0 = performance.now();
+    while (this.develop.length && performance.now() - t0 < 12) {
+      const key = this.develop.shift(), [kind, id] = key.split(':'), it = kind === 'fish' ? BY_ID[id] : FUNGUS[id];
+      const url = it && this.photo?.(kind, it, true);
+      for (const el of this.root.querySelectorAll('img[data-photo="' + key + '"]')) {
+        if (url) { el.src = url; el.removeAttribute('data-photo'); } else el.closest('.nb-polaroid')?.remove();
+      }
+    }
+  }
+
+  photoPage(shots, from, total) {
+    const pages = Math.ceil(total / PER_PHOTO_PAGE);
+    return (from ? '' : '<h1>Photos</h1>' + (total ? '<p class="nb-where">' + total + (total === 1 ? ' photo' : ' photos') + ', newest first.</p>' : ''))
+      + (pages > 1 ? '<p class="nb-pageof">' + (from / PER_PHOTO_PAGE + 1) + ' of ' + pages + '</p>' : '') + '<div class="nb-photos">' + shots.map((p, i) => '<figure class="nb-polaroid" style="--r:' + ((i * 47) % 9 - 4) + 'deg"><i class="nb-tape"></i><img src="' + p.thumbUrl + '" alt=""><figcaption>' + esc(p.where || 'Somewhere on campus') + '<small>' + day(p.at) + '</small></figcaption></figure>').join('')
+      + (total < PER_PHOTO_PAGE ? '<div class="nb-slot">' + (this.photosHint || 'Photos you keep end up here.') + '</div>' : '') + '</div>';
+  }
+
+  setPhotos(list, siteShots) {
     this.photos = list;
-    if (this.open) this.render();
-  }
-
-  setSiteShots(map) {
-    this.siteShots = map;
-    if (this.open) this.render();
+    this.siteShots = siteShots;
+    if (this.open && !this.turning) this.render();
   }
 
   render() {
@@ -259,6 +336,7 @@ export class Notebook {
     const L = this.pages[this.spread * 2], R = this.pages[this.spread * 2 + 1];
     this.left.innerHTML = L?.html || '';
     this.right.innerHTML = R?.html || '';
+    this.develop = [...new Set([...this.root.querySelectorAll('img[data-photo]')].map((el) => el.dataset.photo))];
     this.left.dataset.no = this.spread * 2 + 1;
     this.right.dataset.no = this.spread * 2 + 2;
     const sec = L?.sec;
