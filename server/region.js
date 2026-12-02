@@ -1,11 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, MODES, stateSizeAt } from '../src/net/protocol.js';
+import { RT, MODES, NEWS as ROOM_NEWS, stateSizeAt } from '../src/net/protocol.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
 import { logAnomaly, closetFit } from './save.js';
-import { catchNews, casinoWin } from './news.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 
 const GLOBAL = new Set(RT.global);
@@ -47,6 +46,7 @@ const COMBAT = new Set(RT.combat);
 const NEWS = { every: 2000, rejoin: 30000, names: 24 };
 /** Feed lines (catches, wins, tags): FEED.burst per player, then one per FEED.ms; one per player and kind in a batch, at most FEED.batch a batch. */
 const FEED = { burst: 3, ms: 20000, batch: 6 };
+const GAME_NAMES = new Set(Object.values(ROOM_NEWS.games));
 
 // One region of the world: every player in it holds a WebSocket here (hibernation API). Movement arrives as
 // binary states and goes out once per tick to the players who can see the sender (interest management);
@@ -119,7 +119,7 @@ export class Region extends DurableObject {
     if (first) {
       this.reviewSoon = true;
       this.schedule();
-      this.announce(c, true);
+      this.queueRoster(c, true);
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
   }
 
@@ -303,7 +303,7 @@ export class Region extends DurableObject {
     if (!s || s === c || !hp || hp.left > 0 || !(now - (hp.by.get(s.tid) ?? -Infinity) < OUT_MS)) return this.flag(c, 'out', { by: !!s });
     c.hp = null;
     this.vouch(c, s, [c.tid, ['e', 'out', { from: c.id, by: s.id, name: c.name, v: 1 }]]);
-    this.post(s, { k: 'ko', who: c.name, wc: c.code });
+    this.announce({ kind: 'ko', account: s.account, name: s.name, whoAccount: c.account, who: c.name });
     const key = s.account + '>' + c.account;
     if (!s.account || !c.account || s.account === c.account || now - (this.paid.get(key) ?? -Infinity) < PAINTBALL.bountyEvery * 1000) return;
     this.paid.set(key, now);
@@ -349,7 +349,7 @@ export class Region extends DurableObject {
   }
 
   /** Queues a join (or a delayed leave) for the next roster batch; a second tab of the same player is not announced. */
-  announce(c, join) {
+  queueRoster(c, join) {
     const key = c.account || c.id;
     if (!key) return;
     for (const o of this.conns.values()) if (o !== c && o.hello && (o.account || o.id) === key) return;
@@ -367,14 +367,29 @@ export class Region extends DurableObject {
     if (!this.newsTimer) this.newsTimer = setTimeout(() => this.flush(), NEWS.every);
   }
 
-  /** RPC from the Worker (server/news.js): catches and casino wins it settled for an account, announced only while it is here. */
-  news(account, items) {
-    const c = [...this.conns.values()].find((o) => o.hello && o.account && o.account === account);
-    if (!c || !Array.isArray(items)) return;
-    for (const it of items.slice(0, FEED.batch)) {
-      const clean = it?.k === 'fish' ? catchNews(it) : it?.k === 'win' ? casinoWin(it.game, it.c) : null;
-      if (clean) this.post(c, clean);
+  /**
+   * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
+   * can call it. { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game, net } or
+   * { kind: 'ko', account | name, whoAccount | who }; announced only while the player is connected here.
+   */
+  announce(e) {
+    if (!e || typeof e !== 'object') return;
+    const c = this.player(e.account, e.name);
+    if (!c) return;
+    let item = null;
+    if (e.kind === 'fish' && FISH[e.id]?.tier >= 1) item = { k: 'fish', id: e.id, shiny: !!e.shiny };
+    else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
+    else if (e.kind === 'ko') {
+      const t = this.player(e.whoAccount, e.who);
+      if (t && t !== c) item = { k: 'ko', who: t.name, wc: t.code };
     }
+    if (item) this.post(c, item);
+  }
+
+  /** A connected player by account, or by name when no account is given. */
+  player(account, name) {
+    for (const o of this.conns.values()) if (o.hello && (account ? o.account === account : typeof name === 'string' && name && o.name === name)) return o;
+    return null;
   }
 
   /** Queues a feed line about c, within c's rate limit; a better line of the same kind replaces one already queued. */
@@ -506,7 +521,7 @@ export class Region extends DurableObject {
       this.send(o, out);
     }
     for (const tid of c.view) this.conns.get(tid)?.seenBy.delete(c.tid);
-    if (c.hello) this.announce(c, false);
+    if (c.hello) this.queueRoster(c, false);
     this.schedule();
   }
 

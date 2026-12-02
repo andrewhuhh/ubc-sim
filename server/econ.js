@@ -3,7 +3,7 @@ import { apply } from '../src/economy/actions.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
-import { announce, catchNews, casinoWin } from './news.js';
+import { announce, catchEvent, casinoEvent } from './news.js';
 
 const TRIES = 4, CIDS = 16, TABLES = 4;
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand']);
@@ -119,7 +119,7 @@ export async function econ(request, env, now = Date.now()) {
       const before = s.wallet.cents;
       const { items, seed, ...r } = apply(s, a, { ...ctx, rand });
       if (r.ok) {
-        const it = a.t === 'land' ? catchNews(r.line) : CASINO.has(a.t) ? casinoWin(a.t, winOf(a, r, s.wallet.cents - before, book)) : null;
+        const it = a.t === 'land' ? catchEvent(accountId, r.line) : CASINO.has(a.t) ? casinoEvent(accountId, a.t, winOf(a, r, s.wallet.cents - before, book)) : null;
         if (it) news.push(it);
       }
       results.push({ n: a.n, ...r });
@@ -138,7 +138,7 @@ export async function econ(request, env, now = Date.now()) {
     }
     await bank.commit();
     if (odd.length) await logAnomaly(env, accountId, { kind: 'econ', detail: odd.slice(0, 20) }, now);
-    if (news.length) await announce(env, body.room, accountId, news);
+    if (news.length) await announce(env, body.room, news);
     return json({ version: from + 1, from, seen, sections: ownedOf(data), results });
   }
   throw new HttpError(409, 'busy');

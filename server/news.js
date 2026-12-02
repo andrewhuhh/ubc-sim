@@ -1,20 +1,25 @@
-// Room news the Worker settles (catches, casino wins): it tells the player's Region, which announces it to the
-// room only while that account is connected there (Region.news in server/region.js). Clients can't send these.
+// Room news the server settles: catches (server/econ.js), casino wins (econ.js today, the casino tables later) and
+// paintball tags (server/region.js) all reach the room through one entry point, Region.announce(event), an RPC method
+// only Worker code holding the Region's stub can call; no client message reaches it. Events name the player by
+// account (or by name), and the Region announces them only while that player is connected there:
+// { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game: 'Roulette' | 'Dice' | 'Blackjack' | 'Poker', net }
+// (net cents, over NEWS.minWin) and { kind: 'ko', account | name, whoAccount | who }.
 import { NEWS, cleanRoom, regionName } from '../src/net/protocol.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 
 /** A landed catch worth announcing (Uncommon and up), or null. */
-export const catchNews = (line) => (FISH[line?.id]?.tier >= 1 ? { k: 'fish', id: line.id, shiny: !!line.shiny } : null);
+export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= 1 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny } : null);
 
-/** A casino result worth announcing (a net win over NEWS.minWin cents at a known game), or null. The casino tables call this with their own settlement. */
-export const casinoWin = (game, net) => (NEWS.games[game] && Number.isSafeInteger(net) && net > NEWS.minWin ? { k: 'win', game, c: net } : null);
+/** A casino act's net win worth announcing (over NEWS.minWin cents), or null; t is the econ act ('roulette', 'dice', 'bj', 'poker'). */
+export const casinoEvent = (account, t, net) => (NEWS.games[t] && Number.isSafeInteger(net) && net > NEWS.minWin ? { kind: 'casino', account, game: NEWS.games[t], net } : null);
 
-/** Sends news items for an account to the room's Region. Never throws. */
-export async function announce(env, room, accountId, items) {
+/** Sends events to the room's Region (Region.announce). Never throws. */
+export async function announce(env, room, events) {
   const name = cleanRoom(room);
-  if (!name || !items.length) return;
+  if (!name || !events.length) return;
   try {
-    await env.REGION.get(env.REGION.idFromName(regionName(name))).news(accountId, items);
+    const stub = env.REGION.get(env.REGION.idFromName(regionName(name)));
+    for (const e of events) await stub.announce(e);
   } catch (err) {
     console.error('news', err);
   }

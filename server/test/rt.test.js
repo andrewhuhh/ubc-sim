@@ -5,7 +5,7 @@ import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
-import { announce, casinoWin, catchNews } from '../news.js';
+import { announce, casinoEvent, catchEvent } from '../news.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 2000) => {
@@ -151,39 +151,44 @@ describe('realtime regions', () => {
   }, 45000);
 
   it('announces catches and casino wins the Worker settled, only in the room the account is in, within a rate limit', async () => {
-    expect(catchNews({ id: 'herring' })).toBe(null);
-    expect(catchNews({ id: 'rockfish', shiny: 1 })).toEqual({ k: 'fish', id: 'rockfish', shiny: true });
-    expect(casinoWin('dice', 2000)).toBe(null);
-    expect(casinoWin('slots', 9000)).toBe(null);
-    expect(casinoWin('bj', 2001)).toEqual({ k: 'win', game: 'bj', c: 2001 });
+    expect(catchEvent('x', { id: 'herring' })).toBe(null);
+    expect(catchEvent('x', { id: 'rockfish', shiny: 1 })).toEqual({ kind: 'fish', account: 'x', id: 'rockfish', shiny: true });
+    expect(casinoEvent('x', 'dice', 2000)).toBe(null);
+    expect(casinoEvent('x', 'slots', 9000)).toBe(null);
+    expect(casinoEvent('x', 'bj', 2001)).toEqual({ kind: 'casino', account: 'x', game: 'Blackjack', net: 2001 });
 
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const feed = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').map((m) => m[1][2]);
     const a = await player(room, 0, 0, 'Ann');
     const b = await player(room, 1000, 0, 'Bo');
     await until(() => b.text.find((m) => m[0] === 'n' && m[1] === 2));
-    await announce(env, 'test-elsewhere', a.account, [{ k: 'win', game: 'roulette', c: 5000 }]);
-    await announce(env, room, a.account, [{ k: 'fish', id: 'herring' }, { k: 'fish', id: 'rockfish' }, { k: 'fish', id: 'rockfish', shiny: true }, { k: 'win', game: 'dice', c: 1500 }, { k: 'win', game: 'roulette', c: 2500 }, { k: 'ko', who: 'Fake' }]);
+    const acc = a.account;
+    await announce(env, 'test-elsewhere', [{ kind: 'casino', account: acc, game: 'Roulette', net: 5000 }]);
+    await announce(env, room, [
+      { kind: 'fish', account: acc, id: 'herring' }, { kind: 'fish', account: acc, id: 'rockfish' }, { kind: 'fish', account: acc, id: 'rockfish', shiny: true },
+      { kind: 'casino', account: acc, game: 'Dice', net: 1500 }, { kind: 'casino', account: acc, game: 'roulette', net: 9000 }, { kind: 'casino', name: 'Ann', game: 'Roulette', net: 2500 },
+      { kind: 'casino', name: 'Nobody', game: 'Poker', net: 9000 }, { kind: 'ko', account: acc, who: 'Ann' },
+    ]);
     const first = await until(() => feed(b)[0], 4000);
     expect(first).toEqual([
       { k: 'fish', id: 'rockfish', shiny: true, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) },
-      { k: 'win', game: 'roulette', c: 2500, name: 'Ann', code: expect.any(String) },
+      { k: 'win', game: 'Roulette', c: 2500, name: 'Ann', code: expect.any(String) },
     ]);
     expect(feed(a)).toEqual([first]);
 
-    await announce(env, room, a.account, [{ k: 'win', game: 'bj', c: 3000 }]);
+    await announce(env, room, [{ kind: 'casino', account: acc, game: 'Blackjack', net: 3000 }]);
     await until(() => feed(b)[1], 4000);
-    await announce(env, room, a.account, [{ k: 'win', game: 'poker', c: 9000 }]);
+    await announce(env, room, [{ kind: 'casino', account: acc, game: 'Poker', net: 9000 }]);
     await new Promise((r) => setTimeout(r, 2500));
     expect(feed(b)).toHaveLength(2);
-    expect(feed(b)[1]).toEqual([{ k: 'win', game: 'bj', c: 3000, name: 'Ann', code: expect.any(String) }]);
+    expect(feed(b)[1]).toEqual([{ k: 'win', game: 'Blackjack', c: 3000, name: 'Ann', code: expect.any(String) }]);
 
     const econ = (acts) => b.c.call('POST', '/api/econ', { body: { cid: 'rt', room, acts: acts.map((x, i) => ({ n: Date.now() + i, ...x })) } });
     const tb = room + '/pk';
     expect((await econ([{ t: 'earn', src: 'bluechip', c: 6000 }, { t: 'poker', op: 'in', tb, c: 2000 }])).data.results.map((r) => r.ok)).toEqual([true, true]);
     await econ([{ t: 'poker', op: 'out', tb, c: 2000 + 5000 }]);
     const won = await until(() => feed(a).find((f) => f[0].name === 'Bo'), 4000);
-    expect(won).toEqual([{ k: 'win', game: 'poker', c: 5000, name: 'Bo', code: expect.any(String) }]);
+    expect(won).toEqual([{ k: 'win', game: 'Poker', c: 5000, name: 'Bo', code: expect.any(String) }]);
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 
