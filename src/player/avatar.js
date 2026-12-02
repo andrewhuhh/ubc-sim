@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { PaintMarks, bodyPaintMaterial, splitParts, rayParts } from '../render/bodypaint.js';
-import { paintMaterial } from '../render/paint.js';
-import { DEFAULT_LOOK, BONE_GROUP, mergeParts, buildBody, nameSprite } from './look.js';
+import { PaintMarks, splitParts, rayParts } from '../render/bodypaint.js';
+import { DEFAULT_LOOK, buildBody, nameSprite } from './look.js';
+import { BONE_GROUP, mergeParts } from './garments.js';
+import { avatarMaterial, tickWear } from '../render/wear.js';
 
 const HM = new THREE.Matrix4();
 
@@ -211,8 +212,9 @@ export class Avatar {
     this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 } };
     const built = buildBody(this, L);
     this.packGeo = built.pack;
-    this.mesh = new THREE.SkinnedMesh(built.geo, bodyPaintMaterial(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), this.paintUniforms));
+    this.mesh = new THREE.SkinnedMesh(built.geo, avatarMaterial(this.paintUniforms));
     this.mesh.onBeforeRender = () => {
+      tickWear();
       const u = this.paintUniforms;
       u.uBodyPaintN.value = this.marks.list.length ? this.marks.pack(u.uBodyPaint.value, 0, 6) : 0;
     };

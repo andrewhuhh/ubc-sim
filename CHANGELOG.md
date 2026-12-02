@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Cosmetic pieces on the body: all 44 garments with their trims and the legendary outfits, a wear shader (patterns, fading, scuffs, frayed hems, reflective, glow, iridescent and Prismatic effects), and a Closet in the Look app to wear and take off pieces. Other players see the wear and seed your closet holds.
 - Cosmetics economy (server): a catalog of 1,785 clothing pieces in six rarity bands across seven themed boxes (one per shopkeeper plus the Bookstore), with wear and chromatic legendaries. Buying, opening, duplicates turning into cloth, cloth sales and 20-cloth patchwork trade-ups are `/api/econ` acts the server rolls, and the closet is a server-owned save section.
 - Phone calls: Call an online friend from the Friends app, wherever they are. They hear a ring and can accept or decline, and the call plays like a phone at your ear with mute and end on the call screen and the name and timer at the top of the HUD. Your mic stays open on the call, so players near you hear your side of it through proximity voice.
 

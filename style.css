@@ -322,6 +322,16 @@ body.intro #phone { z-index: var(--ui-z-top); }
 .outfits button.locked svg { vertical-align: -1px; }
 .outfits button small { font-size: 11px; font-weight: 600; }
 .outfits button.locked::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--p) * 100%); background: var(--ui-gold); }
+.outfits button.covered { opacity: 0.45; }
+.outfits button.piece, .pieces button { box-shadow: inset 3px 0 0 var(--band); }
+.outfits button.piece.on, .pieces button.on { border-color: var(--band); box-shadow: inset 3px 0 0 var(--band), 0 0 0 2px var(--band); }
+.outfits button.piece span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pieces { display: flex; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+.pieces button { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 136px; padding: 6px 8px 6px 11px; border-radius: var(--ui-r); font-size: var(--ui-t-sm); font-weight: 650; line-height: 1.15; text-align: left; }
+.pieces button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pieces button small, .outfits button.piece small { padding: 0 5px; border-radius: 6px; background: var(--ui-paper-2); color: var(--ui-ink-2); font-size: 10px; font-weight: 600; }
+[data-covers].covered .ui-seg, [data-covers].covered .swatches { opacity: 0.35; pointer-events: none; }
+.cover { margin-left: 6px; padding: 1px 6px; border: 0; border-radius: 6px; background: var(--ui-paper-2); color: var(--ui-ink-2); font-size: 10px; font-weight: 650; }
 .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
 .swatches button { width: 26px; height: 26px; padding: 0; border-radius: 50%; background: var(--c); border: 1.5px solid var(--ui-line); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.75); }
 .swatches button:hover { background: var(--c); }

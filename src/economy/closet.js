@@ -1,7 +1,7 @@
 // The closet's rules: rolling a box, turning duplicates into cloth, and patchwork (20 cloth of one band for a
 // chance at a piece one band up). Only the server rolls (actions.js passes its crypto random source); the
 // browser never predicts these. Pure: it imports only the cosmetics registry.
-import { BANDS, WEAR, CHROMA_WEIGHTS, PIECE, POOLS, BY_BAND, wearBand } from '../player/cosmeticdata.js';
+import { BANDS, WEAR, CHROMA_WEIGHTS, PIECE, POOLS, BY_BAND, SLOTS, wearBand } from '../player/cosmeticdata.js';
 
 export const PIECES_MAX = 1200, CLOTH_MAX = 400;
 /** Patchwork: cloth per stitch, cloth given back on a failure, and the spread of the result's wear. */
@@ -110,3 +110,35 @@ export function cleanCloset(src) {
   return cl;
 }
 
+
+/** The look's fit: one resolved [id, c, w, s] per slot, and a worn legendary in 'outfit'. */
+export const FIT_SLOTS = [...SLOTS, 'outfit'];
+
+/**
+ * Rewrites a fit from the closet's own copies: each entry keeps only a piece the closet holds in the right slot
+ * (same id and chromatic variant) and takes that copy's wear and seed. The server runs it on every profile write
+ * and region hello, so peers see the real wear; the browser runs it when its closet changes.
+ */
+export function fitFromCloset(fit, cl) {
+  const out = {};
+  for (const slot of FIT_SLOTS) {
+    const e = fit?.[slot], p = Array.isArray(e) && PIECE[e[0]];
+    if (!p || p.slot !== slot) continue;
+    const own = cl?.pieces?.find((x) => same(x, p.id, p.chroma && Number.isInteger(e[1]) ? e[1] : null));
+    if (own) out[slot] = [own.id, own.c ?? null, own.w, own.s];
+  }
+  return out;
+}
+
+/** The fit with one more piece on: a legendary takes off the pieces in the slots it fills, and a piece takes off a legendary that fills its slot. */
+export function wearPiece(fit, entry) {
+  const p = PIECE[entry?.[0]], out = { ...fit };
+  if (!p) return out;
+  if (p.slot === 'outfit') for (const s of Object.keys(p.parts)) delete out[s];
+  else if (PIECE[out.outfit?.[0]]?.parts[p.slot]) delete out.outfit;
+  out[p.slot] = entry;
+  return out;
+}
+
+/** The fit without the piece in one slot. */
+export const takeOff = (fit, slot) => Object.fromEntries(Object.entries(fit || {}).filter(([k]) => k !== slot));

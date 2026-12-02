@@ -11,6 +11,8 @@ export const SIGNIN_PARAM = 'signin';
 
 export const NAME_MAX = 18;
 export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor', 'outfit'];
+/** Look fit slots: player/cosmeticdata.js SLOTS plus 'outfit' for a legendary (kept here because this file imports nothing). */
+export const FIT_KEYS = ['top', 'bottom', 'shoes', 'head', 'eyes', 'bag', 'acc', 'outfit'];
 
 /** Save blob shape version (`v` in the blob). 1 was a flat `keys` map; 2 groups the keys into `sections`. */
 export const SAVE_SHAPE = 2;
@@ -63,7 +65,8 @@ export function ownedKeys(sections) {
 export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };
 
 /**
- * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string }} Look
+ * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
+ * @typedef {Object<string, [string, number | null, number, number]>} Fit  slot -> [piece id, chromatic variant, wear, seed]
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null }} Account
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
@@ -94,11 +97,28 @@ export function cleanEmail(v) {
   return s.length <= 254 && /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/.test(s) ? s : null;
 }
 
-/** @returns {Look | null} only the known look fields, each a short plain token or #rrggbb colour */
+/**
+ * @returns {Fit | null} the worn cosmetic pieces, one [id, chromatic variant or null, wear, seed] per known slot. Only
+ * the shape is checked here; the server rewrites each entry from the account's closet (economy/closet.js fitFromCloset).
+ */
+export function cleanFit(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out = {};
+  for (const k of FIT_KEYS) {
+    const e = v[k];
+    if (!Array.isArray(e) || typeof e[0] !== 'string' || !/^[a-z0-9.-]{1,64}$/.test(e[0]) || !Number.isFinite(e[2]) || !Number.isFinite(e[3])) continue;
+    out[k] = [e[0], Number.isInteger(e[1]) && e[1] >= 0 && e[1] < 16 ? e[1] : null, Math.round(clampNum(e[2], 0, 1) * 1e4) / 1e4, Math.round(clampNum(e[3], 0, 999))];
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** @returns {Look | null} only the known look fields, each a short plain token or #rrggbb colour, and the fit */
 export function cleanLook(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const out = {};
   for (const k of LOOK_KEYS) if (typeof v[k] === 'string' && /^(#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/i.test(v[k])) out[k] = v[k];
+  const fit = cleanFit(v.fit);
+  if (fit) out.fit = fit;
   return Object.keys(out).length ? out : null;
 }
 
