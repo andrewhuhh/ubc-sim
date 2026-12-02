@@ -4,7 +4,7 @@ import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
-import { logAnomaly } from './save.js';
+import { logAnomaly, closetFit } from './save.js';
 
 const GLOBAL = new Set(RT.global);
 const HELLO_MAX = 1500;
@@ -98,6 +98,27 @@ export class Region extends DurableObject {
     if (!c.mv && Array.isArray(s) && [s[1], s[2], s[3]].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) c.pos = { x: s[1], y: s[2], z: s[3] };
   }
 
+  hello(c, msg) {
+    const first = !c.hello;
+    this.setHello(c, msg);
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, at: c.at, hello: msg }); } catch {}
+    if (first) {
+      this.reviewSoon = true;
+      this.schedule();
+    } else this.fanout(c, JSON.stringify([c.tid, msg]));
+  }
+
+  /** A hello wearing cosmetics: its fit is rewritten from the account's closet first, so peers see the real wear and seed. */
+  async fitHello(c, msg, seq) {
+    const fit = await closetFit(this.env, c.account, msg[3].fit).catch(() => ({}));
+    if (c.helloSeq !== seq || this.conns.get(c.tid) !== c) return;
+    const look = { ...msg[3] };
+    if (Object.keys(fit).length) look.fit = fit;
+    else delete look.fit;
+    msg[3] = look;
+    this.hello(c, msg);
+  }
+
   send(c, data) {
     try { c.ws.send(data); } catch {}
   }
@@ -132,13 +153,9 @@ export class Region extends DurableObject {
     const kind = msg[0];
     if (kind === 'h') {
       if (to || data.length > HELLO_MAX) return;
-      const first = !c.hello;
-      this.setHello(c, msg);
-      try { ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, at: c.at, hello: msg }); } catch {}
-      if (first) {
-        this.reviewSoon = true;
-        this.schedule();
-      } else this.fanout(c, JSON.stringify([c.tid, msg]));
+      const seq = (c.helloSeq = (c.helloSeq || 0) + 1);
+      if (msg[3]?.fit) this.fitHello(c, msg, seq);
+      else this.hello(c, msg);
       return;
     }
     if (!c.hello) return;

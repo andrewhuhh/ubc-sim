@@ -174,17 +174,18 @@
     </div>
     <div data-app="look">
       <div class="outfits" data-key="outfit"></div>
+      <div class="closet" hidden><h3 class="ui-h">Closet</h3><div class="ui-group"></div></div>
       <div class="ui-group">
         <div class="ui-row"><label for="char-name">Name</label><span class="name-field"><input id="char-name" class="ui-input" maxlength="18" autocomplete="off" spellcheck="false"><button id="char-roll" class="ui-btn icon" type="button" title="Random name" aria-label="Random name">&#x1F3B2;</button></span></div>
         <div class="ui-row"><span>Build</span><div class="ui-seg" data-key="build"><button type="button" data-v="broad">Broad</button><button type="button" data-v="slim">Slim</button></div></div>
-        <div class="ui-row"><span>Top</span><div class="ui-seg" data-key="top"><button type="button" data-v="hoodie">Hoodie</button><button type="button" data-v="tee">T-shirt</button><button type="button" data-v="jacket">Jacket</button></div></div>
+        <div class="ui-row" data-covers="top"><span>Top</span><div class="ui-seg" data-key="top"><button type="button" data-v="hoodie">Hoodie</button><button type="button" data-v="tee">T-shirt</button><button type="button" data-v="jacket">Jacket</button></div></div>
         <div class="ui-row"><span>Hair</span><div class="ui-seg" data-key="hair"><button type="button" data-v="short">Short</button><button type="button" data-v="long">Long</button><button type="button" data-v="bun">Bun</button><button type="button" data-v="curly">Curly</button><button type="button" data-v="ponytail">Ponytail</button><button type="button" data-v="buzz">Buzz</button><button type="button" data-v="none">None</button></div></div>
-        <div class="ui-row"><span>Bag</span><div class="ui-seg" data-key="bag"><button type="button" data-v="none">None</button><button type="button" data-v="backpack">Backpack</button></div></div>
+        <div class="ui-row" data-covers="bag"><span>Bag</span><div class="ui-seg" data-key="bag"><button type="button" data-v="none">None</button><button type="button" data-v="backpack">Backpack</button></div></div>
       </div>
       <h3 class="ui-h">Colours</h3>
       <div class="ui-group">
-        <div class="ui-row stack"><span>Top</span><div class="swatches" data-key="topColor"></div></div>
-        <div class="ui-row stack"><span>Pants</span><div class="swatches" data-key="pantsColor"></div></div>
+        <div class="ui-row stack" data-covers="top"><span>Top</span><div class="swatches" data-key="topColor"></div></div>
+        <div class="ui-row stack" data-covers="bottom"><span>Pants</span><div class="swatches" data-key="pantsColor"></div></div>
         <div class="ui-row stack"><span>Skin</span><div class="swatches" data-key="skin"></div></div>
         <div class="ui-row stack"><span>Hair</span><div class="swatches" data-key="hairColor"></div></div>
       </div>
