@@ -17,8 +17,52 @@ function makeProps() {
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.067, 0.145).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#0e1622', emissive: '#28466e', emissiveIntensity: 0.6, roughness: 0.15 }));
   glass.position.y = 0.0052;
   phone.add(new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.01, 0.155), new THREE.MeshStandardMaterial({ color: '#1d1d22', roughness: 0.35, metalness: 0.4 })), glass);
-  for (const g of [book, phone]) g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
-  return { book, phone };
+  const bag = makeBag();
+  for (const g of [book, phone, bag]) g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  return { book, phone, bag };
+}
+
+export const BAG = { w: 0.44, d: 0.3, h: 0.24, fill: -0.075 };
+
+function makeBag() {
+  const bag = new THREE.Group();
+  const mat = (color, roughness = 0.9) => new THREE.MeshStandardMaterial({ color, roughness });
+  const canvas = mat('#3d4654'), lining = mat('#2a303b'), trim = mat('#262b33'), pocket = mat('#56627a'), ice = mat('#dcecf4', 0.35), cooler = mat('#8fb8cc', 0.6), floor = mat('#4a5262');
+  const add = (m, w, h, d, x, y, z, rx = 0) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    o.position.set(x, y, z);
+    o.rotation.x = rx;
+    bag.add(o);
+    return o;
+  };
+  const { w, d, h, fill } = BAG, t = 0.014;
+  add(canvas, w, t, d, 0, -h, 0);
+  add(canvas, w, h, t, 0, -h / 2, d / 2);
+  add(canvas, w, h, t, 0, -h / 2, -d / 2);
+  add(canvas, t, h, d, w / 2, -h / 2, 0);
+  add(canvas, t, h, d, -w / 2, -h / 2, 0);
+  add(trim, w + 0.01, 0.018, 0.022, 0, 0, d / 2);
+  add(trim, w + 0.01, 0.018, 0.022, 0, 0, -d / 2);
+  add(trim, 0.022, 0.018, d, w / 2, 0, 0);
+  add(trim, 0.022, 0.018, d, -w / 2, 0, 0);
+  add(floor, w - t, 0.01, d - t, 0, fill - 0.006, 0);
+  add(lining, w - t, h + fill, 0.004, 0, (fill - h) / 2 + 0.001, d / 2 - t);
+  add(cooler, 0.15, 0.03, d - 0.04, -w / 2 + 0.09, fill - 0.004, 0);
+  for (let i = 0; i < 14; i++) add(ice, 0.022, 0.016, 0.022, -w / 2 + 0.03 + (i % 3) * 0.05 + (i % 2) * 0.01, fill + 0.014, -d / 2 + 0.035 + Math.floor(i / 3) * 0.05).rotation.y = i * 0.7;
+  add(cooler, 0.008, 0.05, d - 0.04, -w / 2 + 0.165, fill + 0.01, 0);
+  add(pocket, w - 0.22, 0.05, 0.05, 0.08, fill + 0.012, d / 2 - 0.04);
+  const flap = add(canvas, w, 0.012, 0.2, 0, 0.02, -d / 2 - 0.09, 0.5);
+  for (const sx of [-1, 1]) {
+    add(trim, 0.035, 0.016, 0.2, sx * 0.1, 0.03, -d / 2 - 0.09, 0.5);
+    add(trim, 0.035, 0.012, 0.24, sx * 0.1, -0.05, -d / 2 - 0.02, 1.4);
+  }
+  add(pocket, w - 0.12, h * 0.55, 0.05, 0, -h * 0.6, d / 2 + 0.03);
+  flap.name = 'flap';
+  const slots = new THREE.Group();
+  slots.name = 'slots';
+  bag.add(slots);
+  bag.userData.slots = slots;
+  return bag;
 }
 
 export class Held {
@@ -50,8 +94,8 @@ export class Held {
 
   get focus() {
     if (!this.cur || this.flat || this.t <= 0) return null;
-    const { avatar } = this.ctx, o = this.out;
-    avatar.body.localToWorld(o.eye.set(-RIGHT, EYE_Y, -BACK));
+    const { avatar } = this.ctx, o = this.out, view = this.objs.get(this.cur).view;
+    avatar.body.localToWorld(view ? o.eye.copy(view) : o.eye.set(-RIGHT, EYE_Y, -BACK));
     avatar.body.localToWorld(o.at.copy(avatar.carryAt));
     o.k = this.t;
     return o;
@@ -125,6 +169,7 @@ export class Held {
     const stow = !!(this.goal || this.cur);
     if (stow !== this.stowed) this.ctx.stow?.(this.stowed = stow);
     const obj = this.objs.get(this.cur);
+    avatar.wearPack?.(!(obj?.prop === 'bag' && this.t > 0.2));
     if (!obj) return avatar.detachFromHands();
     avatar.attachToHands(this.props[obj.prop], obj.pose, this.flat ? 0 : this.t);
     if (this.cur === this.goal) obj.root.classList.toggle('held-in', this.t > FADE_AT);
