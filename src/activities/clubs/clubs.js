@@ -54,6 +54,10 @@ export class Clubs {
     return this.festival.focus;
   }
 
+  get company() {
+    return this.festival.company;
+  }
+
   get busy() {
     return this.list.some((c) => c.loaned);
   }

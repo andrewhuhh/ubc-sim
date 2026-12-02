@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { WHEEL, colorOf } from './rules.js';
 import { ROULETTE } from './house.js';
-import { ChipStacks, feltPad, padAt } from './kit.js';
-import { balance, play, money } from '../../economy/wallet.js';
+import { ChipStacks, feltPad, padAt, lit } from './kit.js';
+import { balance, money } from '../../economy/wallet.js';
+import { SharedRound } from './round.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { stat } from '../../core/stats.js';
 
 const { min: MIN } = ROULETTE;
-const SPIN = 5.2, WAIT = 0.55, TAU = Math.PI * 2, STEP = TAU / 37;
+const SPIN = 5.2, WAIT = 0.55, LATE = 8, TAU = Math.PI * 2, STEP = TAU / 37;
 const RED = '#c8102e', BLACK = '#1d2026', GREEN = '#1f7a4a';
 const fill = (n) => (n === 0 ? GREEN : colorOf(n) === 'red' ? RED : BLACK);
 const OUTSIDE = [['low', '1–18'], ['even', 'EVEN'], ['red', ''], ['black', ''], ['odd', 'ODD'], ['high', '19–36']];
@@ -26,14 +27,12 @@ export class Roulette {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.rules = 'Single-zero wheel · no table limit · straight 35:1, dozens and columns 2:1, evens 1:1';
+    this.rules = 'Single zero · a spin every 30 s · straight 35:1, dozens and columns 2:1, evens 1:1';
     this.chip = 100;
-    this.bets = {};
-    this.last = {};
-    this.history = [];
+    this.round = new SharedRound(this, 'rl');
     this.spin = null;
-    this.msg = 'Place bets, then spin';
-    this.hint = 'Click or tap the felt to place chips';
+    this.msg = '';
+    this.hint = 'Tap the felt to bet';
     this.cam = { at: [0.3, 0.22, 1.03], eye: [0.3, 1.35, 2.4] };
     this.build();
     this.layout();
@@ -88,14 +87,18 @@ export class Roulette {
   }
 
   pick(u, v) {
-    if (this.spin) return null;
+    if (this.round.phase !== 'bet') return null;
     const x = u * COLS, y = (1 - v) * ROWS;
     const c = CELLS.find((c) => x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h);
     return c && { a: 'bet', d: { b: c.bet }, rect: uvOf(c) };
   }
 
   sync() {
-    this.chips.set(Object.entries(this.bets).map(([bet, v]) => ({ p: this.centre(bet), v })));
+    this.chips.set(this.round.stacks.flatMap(([bets, mine], k) => Object.entries(bets).map(([bet, v]) => {
+      const p = this.centre(bet);
+      if (!mine) p.x += ((k % 3) - 1) * 0.03, p.z += 0.02;
+      return { p, v };
+    })));
     this.dolly.visible = this.result != null && !this.spin;
     if (this.dolly.visible) this.dolly.position.copy(this.centre('n' + this.result)).y += 0.025;
     this.fest.refresh(this);
@@ -140,7 +143,7 @@ export class Roulette {
       g.fillStyle = '#d9b44a';
       g.fill();
     });
-    this.mats = [paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 })), paintMaterial(new THREE.MeshStandardMaterial({ color: '#4a2f1c', roughness: 0.7 })), paintMaterial(new THREE.MeshStandardMaterial({ color: '#f5f2ea', roughness: 0.25 }))];
+    this.mats = [lit(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 })), 0, 0.75), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#4a2f1c', roughness: 0.7 })), 0, 0.45), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#f5f2ea', roughness: 0.25 })), 0, 0.8)];
     const R = 0.36, base = fest.at(b, -0.85, 0, 1.03);
     this.bowl = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.07, R + 0.1, 0.12, 32, 1, true), this.mats[1]);
     this.bowl.position.copy(base).y += 0.06;
@@ -169,86 +172,97 @@ export class Roulette {
   }
 
   get staked() {
-    return Object.values(this.bets).reduce((a, v) => a + v, 0);
+    return this.round.staked;
+  }
+
+  company() {
+    return this.round.who;
+  }
+
+  opened() {
+    this.msg = '';
+  }
+
+  changed() {
+    this.sync();
+  }
+
+  refused(err) {
+    this.msg = err === 'funds' ? 'Not enough on your UBCcard.' : err === 'closed' ? 'No more bets.' : err === 'min' ? 'Table minimum ' + money(MIN) + '.' : err === 'offline' || err === 'busy' ? "Can't reach the dealer." : 'The dealer refused that bet.';
   }
 
   view() {
-    const s = this.staked;
-    const live = this.spin ? 'No more bets…' : this.result != null ? '<i class="' + colorOf(this.result) + '">' + this.result + '</i>' + (this.result ? (colorOf(this.result) === 'red' ? 'Red' : 'Black') + ' · ' + (this.result % 2 ? 'Odd' : 'Even') : 'Zero') : 'Place your bets';
+    const s = this.staked, ph = this.round.phase, open = ph === 'bet' && this.round.online;
+    const live = this.spin ? 'No more bets…' : this.result != null ? '<i class="' + colorOf(this.result) + '">' + this.result + '</i>' + (this.result ? (colorOf(this.result) === 'red' ? 'Red' : 'Black') + ' · ' + (this.result % 2 ? 'Odd' : 'Even') : 'Zero') : open ? 'Place your bets' : 'No more bets';
+    const players = this.round.felt.filter((f) => !f[2]).length;
     return {
-      info: [['Last spins', '<span class="tr-hist">' + (this.history.map((n) => '<i class="' + colorOf(n) + '">' + n + '</i>').join('') || '–') + '</span>'], ['On the felt', money(s)]],
-      live, msg: this.msg, hint: this.hint,
-      rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: this.spin ? 0 : balance() - s }, { a: 'spin', label: 'Spin', kind: 'go', on: !this.spin && s >= MIN && s <= balance() }, { a: 'clear', label: 'Clear', on: !this.spin && s > 0 }, { a: 'rebet', label: 'Rebet', on: !this.spin && !s && Object.keys(this.last).length > 0 }]],
+      info: [['Last spins', '<span class="tr-hist">' + (this.round.hist.map((o) => '<i class="' + colorOf(o.n) + '">' + o.n + '</i>').join('') || '–') + '</span>'], ['On the felt', money(s)], ...(players ? [['Players', String(players + (s ? 1 : 0))]] : [])],
+      live, msg: this.msg || (this.round.online ? '' : "Can't reach the dealer."), hint: open ? this.hint : '', timer: ph === 'bet' ? this.round.left : null,
+      rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: open ? balance() - s : 0 }, { a: 'clear', label: 'Clear', on: open && s > 0 }, { a: 'rebet', label: 'Rebet', on: open && !s && Object.keys(this.round.last).length > 0 }]],
     };
   }
 
   act(a, d) {
-    if (this.spin) return;
     if (a === 'chip') this.chip = Number(d.v);
-    else if (a === 'clear') this.bets = {};
+    else if (a === 'clear') this.round.clear();
     else if (a === 'rebet') {
-      const t = Object.values(this.last).reduce((x, v) => x + v, 0);
-      if (t <= balance()) this.bets = { ...this.last };
-      else this.msg = 'Not enough on your card to rebet ' + money(t) + '.';
+      const t = Object.values(this.round.last).reduce((x, v) => x + v, 0);
+      if (t <= balance()) this.round.rebet();
+      else this.msg = 'Not enough on your UBCcard to rebet ' + money(t) + '.';
     } else if (a === 'bet') {
-      const v = this.chip;
-      if (this.staked + v > balance()) this.msg = 'Not enough on your UBCcard for another chip.';
-      else {
-        this.bets[d.b] = (this.bets[d.b] || 0) + v;
+      if (this.staked + this.chip > balance()) this.msg = 'Not enough on your UBCcard for another chip.';
+      else if (this.round.bet(d.b, this.chip)) {
         this.result = null;
-        this.msg = 'Bets: ' + Object.keys(this.bets).length + ' spot' + (Object.keys(this.bets).length > 1 ? 's' : '') + '.';
+        this.msg = '';
         this.fest.tone('triangle', 1500, 1300, 0.04, 0.03);
-      }
-    } else if (a === 'spin') this.go();
+      } else this.refused(this.round.online ? 'closed' : 'offline');
+    }
     this.sync();
   }
 
+  /** No more bets: the ball goes round until the dealer's draw arrives. */
   go() {
-    const s = this.staked;
-    if (s < MIN || s > balance()) {
-      this.msg = 'Not enough on your UBCcard for ' + money(s) + '.';
-      return;
-    }
-    this.last = { ...this.bets };
-    const spin = (this.spin = { t: 0, n: null, shift: 0, e1: 1, w: 1.6 + Math.random() });
+    this.spin = { t: 0, n: null, shift: 0, e1: 1, w: 1.6 + Math.random(), r: this.round.r, wait: 0 };
     this.result = null;
-    this.msg = 'The ball is rolling…';
-    this.fest.say(this.b.npc, 'No more bets!');
+    if (this.fest.active === this.b) this.fest.say(this.b.npc, 'No more bets!');
     this.fest.noise(SPIN * 0.8, 'bandpass', 2400, 900, 0.03, 2, 0, this.base);
-    play({ t: 'roulette', bets: this.bets }).then((r) => {
-      if (this.spin !== spin) return;
-      if (!r.ok) {
-        this.spin = null;
-        this.msg = r.err === 'funds' ? 'Not enough on your UBCcard for ' + money(s) + '.' : r.err === 'offline' || r.err === 'busy' ? "Can't reach the dealer. Your bets are still yours." : 'The dealer refused those bets.';
-        this.sync();
-        return;
-      }
-      const i = WHEEL.indexOf(r.out.n);
-      spin.n = r.out.n;
-      spin.pay = r.out.pay;
-      spin.e1 = (1 - Math.min(1, spin.t / SPIN)) ** 2;
-      spin.shift = i ? i * STEP - TAU : 0;
-    });
+  }
+
+  drawn(out, mine) {
+    if (!this.spin || this.spin.r !== this.round.r) this.go();
+    const spin = this.spin, i = WHEEL.indexOf(out.n);
+    spin.n = out.n;
+    spin.mine = mine;
+    spin.e1 = (1 - Math.min(1, spin.t / SPIN)) ** 2;
+    spin.shift = i ? i * STEP - TAU : 0;
   }
 
   land() {
-    const { n, pay } = this.spin;
+    const { n, mine } = this.spin;
     this.spin = null;
     this.result = n;
-    const s = this.staked;
-    this.paid = { ...this.bets };
-    this.history = [n, ...this.history].slice(0, 9);
+    const { stake: s, pay } = mine;
+    this.round.landed();
     const name = n + (n ? ' ' + (colorOf(n) === 'red' ? 'red' : 'black') : '');
-    this.msg = n + ' ' + (n ? colorOf(n) : 'green') + '. ' + (pay ? 'You win ' + money(pay) + ' back on ' + money(s) + '.' : 'No winners on your spots.');
-    stat('roulette.hand');
-    if (pay > s) stat('roulette.win');
-    this.fest.say(this.b.npc, name + (pay > s ? '! Winner on the layout.' : n === 0 ? '. Zero, house collects.' : '.'));
-    this.fest.tone('sine', pay > s ? 660 : 400, pay > s ? 990 : 320, 0.3, 0.05);
-    this.bets = {};
+    this.msg = n + ' ' + (n ? colorOf(n) : 'green') + '. ' + (s ? (pay ? 'You win ' + money(pay) + ' back on ' + money(s) + '.' : 'No winners on your spots.') : '');
+    if (s) {
+      stat('roulette.hand');
+      if (pay > s) stat('roulette.win');
+    }
+    if (this.fest.active === this.b) this.fest.say(this.b.npc, name + (pay > s ? '! Winner on the layout.' : n === 0 ? '. Zero, house collects.' : '.'));
+    if (s) this.fest.tone('sine', pay > s ? 660 : 400, pay > s ? 990 : 320, 0.3, 0.05);
     this.sync();
   }
 
   tick(dt) {
+    this.round.tick(this.fest.dist(this.b), this.fest.active === this.b);
+    if (!this.spin && this.round.phase !== 'bet' && this.round.table && !this.round.out) this.go();
+    if (this.spin && this.spin.n == null && (this.spin.wait += dt) > LATE) {
+      this.spin = null;
+      this.round.landed();
+      this.msg = "Can't reach the dealer.";
+      this.sync();
+    }
     this.angle = (this.angle + dt * (this.spin ? 1.6 * Math.max(0.25, 1 - this.spin.t / SPIN) : 0.25)) % TAU;
     const s = this.spin;
     if (!s) {

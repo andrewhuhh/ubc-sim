@@ -146,7 +146,7 @@ export class Chat {
     this.push(li);
   }
 
-  /** A system-style line (class `kind`) whose parts are text or { friend: name }, shown bold in the friend colour. */
+  /** A system-style line (class `kind`) whose parts are text, { friend: name } (bold in the friend colour) or { text, color } (bold in that colour). */
   notice(parts, kind = 'system') {
     if (!this.enabled) return;
     const li = document.createElement('li');
@@ -155,8 +155,13 @@ export class Chat {
       if (typeof p === 'string') li.append(p);
       else {
         const b = document.createElement('b');
-        b.className = 'friend';
-        b.textContent = p.friend;
+        if (p.friend) {
+          b.className = 'friend';
+          b.textContent = p.friend;
+        } else {
+          b.textContent = p.text;
+          b.style.color = p.color;
+        }
         li.append(b);
       }
     }

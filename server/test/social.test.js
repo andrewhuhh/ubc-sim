@@ -108,6 +108,7 @@ describe('friends', () => {
 describe('messages', () => {
   it('sends, lists threads, pages a conversation and marks it read', async () => {
     const a = await player('Ann'), b = await player('Bo');
+    await a.call('PUT', '/api/profile', { body: { look: { hair: 'bun', skin: '#8d5524' } } });
     await act(a, 'add', b.code);
     await act(b, 'accept', a.code);
     const sent = await a.call('POST', '/api/messages', { body: { to: b.code, body: '  meet at the fountain ' } });
@@ -117,7 +118,7 @@ describe('messages', () => {
     await a.call('POST', '/api/messages', { body: { to: b.code, body: 'k' } });
     let r = await b.call('GET', '/api/messages');
     expect(r.data.threads).toHaveLength(1);
-    expect(r.data.threads[0]).toMatchObject({ code: a.code, name: 'Ann', unread: 2 });
+    expect(r.data.threads[0]).toMatchObject({ code: a.code, name: 'Ann', look: { hair: 'bun', skin: '#8d5524' }, unread: 2 });
     expect(r.data.threads[0].last.body).toBe('k');
     r = await b.call('GET', '/api/messages?with=' + a.code);
     expect(r.data.messages.map((m) => m.body)).toEqual(['k', 'omw', 'meet at the fountain']);
