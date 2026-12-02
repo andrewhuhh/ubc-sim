@@ -782,7 +782,7 @@ function step(dt) {
     P.heading -= sideIn * turn * dt;
     P.vel.x = Math.sin(P.heading) * bike.speed;
     P.vel.z = Math.cos(P.heading) * bike.speed;
-    bike.lean += (-sideIn * Math.min(1, Math.abs(bike.speed) / 8) * 0.32 - bike.lean) * (1 - Math.exp(-6 * dt));
+    bike.lean += (sideIn * Math.min(1, Math.abs(bike.speed) / 8) * 0.32 - bike.lean) * (1 - Math.exp(-6 * dt));
   } else {
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     let wx = -sy * fwdIn + cy * sideIn, wz = -cy * fwdIn - sy * sideIn;
