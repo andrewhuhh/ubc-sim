@@ -51,7 +51,11 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - Vehicles in water: cars, motorcycles, scooters and the bike wade through shallow water with drag and spray instead of hitting an invisible wall at the shore. Deep water stalls them and they settle a little below the surface; get out to swim. One shared `waterAt` depth query (sea, ponds, pools, the fountain) in `world/ground.js` drives it.
+- The phone no longer stops play: the camera stays put and you keep walking, driving, swimming and pressing E with it up. The cursor is free while it's out, so drag the world to look and click the world to put it away; keys only go to the phone while you're typing in it.
+- HUD layout: the notebook and phone buttons sit together at the top right with their current key on each, the minimap moves to the top left and the paintball weapon list to the bottom right.
+- Removed the popovers that only repeated a failed action you can already see: "Nothing to swing from", "Not while swimming", "Bikes do not swim", "Not while driving" and "No free seats".
 - Higher payouts outside fishing, at roughly $14–20 a minute of focused play: garden crops (slow, rare ones pay most), mushrooms, Cairn, Hack Night, Storm the Wall, Trail 6, ping-pong and paintball knockouts ($3 a student, $8 a player). The server's payout and find caps were raised to match.
+- Fishing: reeling a cast back is no longer instant. Hold the cast button to wind the line in (up to about 10 s for a full 32 m cast, quicker for short ones), let go to leave the bobber where it is, and fish can still bite on the way in. You can only cast again once the line is in, and the server refuses a new cast until the last line could have been reeled in.
 - Cosmetic boxes come in three tiers at every seller: an $80 Clothbox (Common to Rare), a $600 Stylebox (standard odds) and a $2,000 Reserve Stylebox (no Commons, better odds), all drawing from the seller's theme.
 - Fishing odds: legendaries are 0.6% of bites at every spot (perfect casts and night still raise them), and treasure is its own 1-in-1,000 roll per cast instead of competing inside the rare, epic and legendary tiers.
 - Paintball and movement are checked by the server: the region relays only shots within the weapon's fire rate and hits in range on players in view (with damage capped), pays player knockout bounties itself from the hits it saw, keeps student-knockout bounties to $1 a minute, and stops relaying movement faster than the mode's top speed or jumps the game didn't announce (logged as anomalies, nobody is kicked).
@@ -87,6 +91,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Third-person camera: it eases over steps, slopes and curbs instead of snapping to the ground height, glides back out after a wall pushes it in, and keeps clear of building walls, arches, landmarks and other solid structures it used to sit inside.
 - Key rebinding works again: the keybind page in phone Settings gets the key you press (the phone had been swallowing it). Esc now closes the innermost open thing first: keybind capture, then a Messages thread or photo, then the phone app, then the phone; it also leaves a casino table and only unfocuses a text field.
 - Mantling now always ends standing on top: it vaults over roof parapets and ledges (they no longer push you back off), lands on the first clear spot up to 1.6 m past the edge, and needs no forward input. Hanging still on a wall holds a still hang pose instead of playing the climbing cycle.
 - The casino table rail no longer hides the table: the camera frames each table's felt above the rail at any window shape, the rail is slimmer (one controls row, no title or seat list), and Hold'em seat names, stacks and status sit on small plaques at each seat on the table.
