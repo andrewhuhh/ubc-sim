@@ -272,7 +272,7 @@ export class Driving {
     this.net[1] = this.ctx.vehicles.kinds.indexOf(it.T);
     this.net[2] = it.paint;
     this.net[5] = idx;
-    this.sync(0);
+    this.sync();
     avatar.root.rotation.set(0, it.a, 0);
   }
 
@@ -352,7 +352,7 @@ export class Driving {
       this.vz = it.vz || 0;
       if (this.thrown()) return true;
       this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
-      this.sync(dt);
+      this.sync();
       return true;
     }
     vehicles.solid(it, false);
@@ -365,7 +365,7 @@ export class Driving {
     this.ground(this, dt);
     vehicles.solid(it, true);
     vehicles.pose(it);
-    this.sync(dt);
+    this.sync();
     return true;
   }
 
@@ -893,7 +893,7 @@ export class Driving {
     if (b === this) this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
   }
 
-  sync(dt) {
+  sync() {
     const it = this.it, T = it.T, { player: P, avatar } = this.ctx;
     const seat = T.seats[this.idx], tilt = !!T.spec.tilt;
     if (tilt) P.pos.copy(this.ctx.vehicles.seatAt(it, seat, tmp));
@@ -906,7 +906,7 @@ export class Driving {
     P.grounded = true;
     P.air = 0;
     P.climbing = P.swimming = false;
-    avatar.animate(dt, seat.pose ?? 'sit', 0, { vy: 0 });
+    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0 });
     avatar.root.position.copy(P.pos);
     if (tilt) avatar.root.rotation.set(it.pitch, it.a, it.roll, 'YXZ');
     else avatar.root.rotation.set(0, it.a, 0);
