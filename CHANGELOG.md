@@ -95,6 +95,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Third-person camera: the frame loop no longer throws whenever a wall or prop blocks the camera (a `const` was reassigned in the occlusion search).
 - Car and bike contact: cars no longer clip into 0.45–0.65 m ledges (the step a car climbs and the height that counts as a wall are now one constant, 0.45 m). Cars follow the ground's grade and leave it only when it falls away faster than gravity allows, so crests behave the same at any frame rate. A bike hitting a wall keeps its speed along the wall and turns to follow it, instead of halving its speed every physics step.
 - Third-person camera: it eases over steps, slopes and curbs instead of snapping to the ground height, glides back out after a wall pushes it in, and keeps clear of building walls, arches, landmarks and other solid structures it used to sit inside.
 - Key rebinding works again: the keybind page in phone Settings gets the key you press (the phone had been swallowing it). Esc now closes the innermost open thing first: keybind capture, then a Messages thread or photo, then the phone app, then the phone; it also leaves a casino table and only unfocuses a text field.
