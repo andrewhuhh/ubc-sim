@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { paintMaterial, setReadableGlow } from '../render/paint.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
+import { prepareNorthShore } from '../landmarks/northshore.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
@@ -367,6 +368,7 @@ export function buildWorld(data, renderer) {
   group.add(ponds);
 
   const special = DISTRICT === 'ubc' ? addLandmarks.prepare(data) : { style: () => null, skip: () => false, labelHeight: (b) => b.H };
+  if (DISTRICT === 'ubc') prepareNorthShore(data);
   initClearance(data);
   const supports = planSupports(data);
   const buildings = addBuildings({ data, group, renderer, special });
