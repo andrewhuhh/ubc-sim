@@ -2,11 +2,16 @@ import { env } from 'cloudflare:test';
 import worker from '../index.js';
 import { SESSION_COOKIE } from '../../src/net/protocol.js';
 
-/** A cookie-jar client that calls the Worker directly. */
+/**
+ * A cookie-jar client that calls the Worker directly, from its own CF-Connecting-IP unless a call sets one, so guest
+ * sign-ups across the suite never share a GUEST_LIMIT bucket.
+ */
 export function client(origin = 'https://ubcsim.test', overrides = {}) {
   const jar = { token: null };
+  const ip = 'fd00::' + crypto.randomUUID().slice(-12).replace(/(.{4})(?=.)/g, '$1:');
   const call = async (method, path, { body, headers = {}, raw } = {}) => {
     const h = new Headers(headers);
+    if (!h.has('CF-Connecting-IP')) h.set('CF-Connecting-IP', ip);
     if (jar.token) h.set('Cookie', SESSION_COOKIE + '=' + jar.token);
     if (body !== undefined && !h.has('Content-Type')) h.set('Content-Type', 'application/json');
     const res = await worker.fetch(new Request(origin + path, { method, headers: h, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) }), { ...env, ...overrides });
