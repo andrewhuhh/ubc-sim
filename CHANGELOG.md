@@ -121,6 +121,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Fishing casts, shop sales and mushroom picks use the weather the server reads from Open-Meteo, not the weather the client reports, so a forged client can't claim rain or fog. Rain-only mushrooms need rain in their spawn window.
 - E always does what the prompt says. In crowded spots (the night market, a bike parked by a vendor) the prompt could say "Ride bike" while E talked to an NPC instead; now one target is picked each frame, preferring what you face, and the bike, a scooter or the person you'll interact with gets a soft glow.
 - Things floating just above the sea no longer drop out of sight behind it at low camera angles: the ocean plane is tessellated, so its depth stays accurate near the camera.
 - World labels, name tags and chat bubbles no longer flicker behind casino tables, the sewing kit, the notebook, the backpack, shop and bus-stop panels, the killcam or the reel-in: every focused view hides them and brings them back on exit.
