@@ -129,6 +129,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- The casino rail's UBCcard never shows a negative amount: a poker watcher with an empty wallet sees $0.00, and a buy-in it can't cover shows in red.
 - Phone calls can be answered at a casino table: N, the call chip and Accept or Decline work there, the phone sits above the table rail so the table buttons stay usable, and answering never leaves the seat or touches a bet.
 - Roulette and chuck-a-luck timer bars keep moving through the whole round: after no more bets they run down, dimmed, to the next round. A spin or roll interrupted by switching tabs lands as soon as you're back instead of running on into the next round's betting.
 - Cars, motorcycles, scooters and bikes keep steering and traction over bumps, crests and campus hills: control holds for a quarter second after the wheels leave the ground and while they are within 0.35 m of it, then eases to modest air steering on real jumps. Cars also stay planted going down hills instead of skipping off every terrain kink. `node tools/drive-check.mjs` checks it.

@@ -2,6 +2,7 @@ import { heldBalance, money } from '../../economy/wallet.js';
 import { dismissable } from '../../ui/ui.js';
 import { bindings as K } from '../../core/bindings.js';
 import { CHIPS, chipColor, chipEdge, chipLabel } from './kit.js';
+import { cardShown } from './house.js';
 
 const cash = (v) => money(v).replace('.00', '');
 /** The table buttons' hotkeys (core/bindings.js), by button action. While a table is open they win over the keys they share. */
@@ -78,7 +79,7 @@ export class TableRail {
     const rules = 'rules' in v ? v.rules : g.rules, controls = (v.rows || []).flat();
     let html = '<div class="tr-head">' + (v.info || []).map(([k, val, cls]) => '<span class="tr-plaque ' + (cls || '') + '"><small>' + k + '</small>' + val + '</span>').join('')
       + (v.live != null ? '<span class="tr-live">' + v.live + '</span>' : '') + '<div class="tr-msg">' + v.msg + '</div>'
-      + '<span class="tr-plaque card"><small>UBCcard</small>' + money(Math.min(heldBalance() ?? Infinity, g.spendable)) + '</span>'
+      + '<span class="tr-plaque card"><small>UBCcard</small>' + money(cardShown(heldBalance(), g.spendable)) + '</span>'
       + '<button type="button" class="tr-wood tr-leave" data-a="leave-table">Leave ' + K.hint('interact') + '</button></div>';
     const t = g.timer?.()?.toFixed(3);
     const wait = !!g.waiting?.();
