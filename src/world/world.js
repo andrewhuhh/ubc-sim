@@ -6,6 +6,7 @@ import { addSites } from '../landmarks/sites.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
+import { addPools } from './pools.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
@@ -352,7 +353,8 @@ export function buildWorld(data, renderer) {
   const areaColors = Object.fromEntries(Object.entries(AREA_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
   const W = new Builder();
   const DW = terrain.drape(W);
-  for (const a of data.areas) if (!COVER.includes(a.t)) fillPolygon(STILL.includes(a.t) ? DW : D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
+  const pools = addPools(data, group);
+  for (const a of data.areas) if (!COVER.includes(a.t) && !pools.handled.has(a)) fillPolygon(STILL.includes(a.t) ? DW : D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
   const roadColors = Object.fromEntries(Object.entries(ROAD_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
   const woods = data.areas.filter((a) => a.t === 'wood' || a.t === 'scrub').map((a) => {
     const xs = a.p.filter((_, i) => i % 2 === 0), zs = a.p.filter((_, i) => i % 2 === 1);
@@ -422,6 +424,8 @@ export function buildWorld(data, renderer) {
     vehicles,
     buildings,
     fountain: landmarks.fountain,
+    pools: pools.physics,
+    poolMaterials: pools.materials,
     supports,
     storefronts,
     labels: kept,
@@ -445,6 +449,7 @@ export function buildWorld(data, renderer) {
       buildings.setGlow(v);
       landmarks.setGlow(v);
       lamps.setGlow(v);
+      pools.setGlow(v);
       storefronts.setGlow(v);
     },
   };
