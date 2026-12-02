@@ -264,9 +264,7 @@ world.crowd.attach({ paintball, physics, sound });
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 let state = 'intro';
-let mapOpen = false;
 let handbook = null, held = null;
-let stateAt = 0;
 const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
@@ -327,22 +325,18 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveS
 const bikeDist = () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z);
 const vehicleFirst = () => !P.riding && drive.dist < Infinity && !(bikeDist() < 2.8 && bikeDist() < drive.dist);
 
-function setState(next, panel = '') {
+function setState(next) {
   if (next !== state) keys.clear();
   state = next;
-  stateAt = performance.now();
-  mapOpen = next === 'play' && panel === 'map';
-  $('map').hidden = !mapOpen;
-  document.body.classList.toggle('map-open', mapOpen);
-  if (panel || next !== 'play') held?.close();
+  if (next !== 'play') held?.close();
   $('hud').hidden = next === 'intro';
   document.body.classList.toggle('intro', next === 'intro');
-  if (next === 'play' && !mapOpen && !farming.open && !shops.open && !held?.active) lockPointer();
+  if (next === 'play' && !farming.open && !shops.open && !held?.active) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
 }
 
 function lockIfFree() {
-  if (state === 'play' && !mapOpen && !farming.open && !shops.open && !held?.active) lockPointer();
+  if (state === 'play' && !farming.open && !shops.open && !held?.active) lockPointer();
 }
 
 function openPhone(app) {
@@ -379,8 +373,7 @@ document.addEventListener('pointerlockchange', () => {
   }
   if (killcam.active) return killcam.skip();
   if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
-  if (mapOpen) stateAt = performance.now();
-  if (state === 'play' && !held?.active && !mapOpen && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
+  if (state === 'play' && !held?.active && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
 });
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
@@ -388,7 +381,7 @@ addEventListener('mousedown', (e) => {
   held.close();
 }, true);
 
-const quick = new QuickCursor({ tip, lock: lockPointer, canLock: () => state === 'play' && !held?.active && !mapOpen && !farming.open && !shops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
+const quick = new QuickCursor({ tip, lock: lockPointer, canLock: () => state === 'play' && !held?.active && !farming.open && !shops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
 
 canvas.addEventListener('click', () => {
   if (state === 'play' && !farming.open && !shops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
@@ -426,7 +419,7 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || mapOpen || farming.open || shops.open || killcam.active) return;
+  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || farming.open || shops.open || killcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
 }, true);
 
@@ -441,10 +434,6 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (shops.open) return;
-  if (mapOpen && (K.is(e, 'map') || e.code === 'Escape')) {
-    if (!e.repeat && (K.is(e, 'map') || performance.now() - stateAt > 400)) setState('play');
-    return;
-  }
   if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
     e.preventDefault();
     keys.clear();
@@ -463,7 +452,7 @@ addEventListener('keydown', (e) => {
     else if (P.riding || bikeDist() < 2.8) toggleBike();
     else if (!interiors.act(P, cam, toast) && !shops.act() && !transit.act() && !fungi.act() && !farming.act()) toggleBike();
   }
-  if (K.is(e, 'plant') && !mapOpen && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !paintball.active) farming.openPicker();
+  if (K.is(e, 'plant') && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !paintball.active) farming.openPicker();
   if (K.is(e, 'passenger')) {
     if (P.driving) drive.swap();
     else if (!P.riding && state === 'play') drive.ride();
@@ -845,7 +834,13 @@ held = new Held({
   stow: (on) => { paintball.stowed = fishing.stowed = on; },
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => { handbook.show(true); tip('notebook', { anchor: handbook.book }); }, onClose: () => handbook.show(false) });
-held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', anyState: true, root: $('phone'), onOpen: () => state === 'play' && tip('phone', { anchor: $('phone').querySelector('.ph-device') }), onKey: (e) => phone.onKey(e), onClose: () => phone.onClose() });
+held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', anyState: true, root: $('phone'), onOpen: () => state === 'play' && tip('phone', { anchor: $('phone').querySelector('.ph-device') }), onKey: (e) => {
+  if (!K.is(e, 'map')) return phone.onKey(e);
+  if (e.repeat) return true;
+  if (phone.app === 'map') held.close();
+  else phone.openApp('map');
+  return true;
+}, onClose: () => phone.onClose() });
 const backpack = new Backpack({
   bag: held.props.bag, dims: BAG, camera, canvas, sound,
   model: (e) => (e.k === 'fungi' && fungi.model(e.id)) || heldModel(e, fishing.models).object,
@@ -862,14 +857,14 @@ const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: 
 phone.addApp(settingsApp({ sync: syncMenu }));
 const photo = new PhoneCamera({
   canvas, held, sound, toast, lock: lockPointer,
-  busy: () => state !== 'play' || mapOpen || farming.open || shops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
+  busy: () => state !== 'play' || farming.open || shops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
   where: () => ({ name: $('location-name').textContent, x: P.pos.x, z: P.pos.z, district: DISTRICT }),
   site: () => handbook.near(),
 });
 phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, color: '#48484a', onOpen: () => { if (!photo.open()) { phone.home(); toast('The camera is not available right now', 1800); } } });
 phone.addApp(photosApp());
 linkNotebook(handbook);
-phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: openMap });
+phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: () => fullMap.open(P.pos) });
 phone.addApp(friendsApp({ mp, player: P, wave: (peer) => { avatar.wave(); net.send('emote', 'wave'); }, locate: locatePeer }));
 phone.addApp(charLook);
 phone.addApp(aboutApp({ version: versionLabel }));
@@ -933,14 +928,15 @@ async function refreshWeather() {
   updateClock();
 }
 
+const mapOpen = () => held?.active === 'phone' && phone.app === 'map';
+
 function openMap() {
-  setState('play', 'map');
-  fullMap.open(P.pos);
+  openPhone('map');
 }
 
 function locatePeer(peer) {
   if (!peer.state || state !== 'play') return;
-  if (!mapOpen) openMap();
+  if (!mapOpen()) openMap();
   fullMap.center(peer.state.x, peer.state.z);
 }
 
@@ -963,15 +959,15 @@ const fullMap = new FullMap($('map'), mapImage, {
   places: places.list,
   markers: () => ({ ...markers(), checkpoints: trials.checkpoints() || trials.hopPoints() }),
   onPick: (x, z, reach) => waypoints.toggle(x, z, reach),
+  locate: () => P.pos,
 });
-$('map-close').addEventListener('click', () => setState('play'));
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   quality.apply();
   resizePost();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  if (mapOpen) fullMap.draw();
+  if (mapOpen()) fullMap.draw();
 });
 
 function setOption(key, value) {
@@ -1195,7 +1191,7 @@ function frame(now) {
     waypoints.update(state === 'play');
     touch?.update();
     world.crowd.hud(camera, state === 'play');
-    if (mapOpen) fullMap.draw();
+    if (mapOpen()) fullMap.draw();
   }
   prof.lap('hud');
   quality.end();

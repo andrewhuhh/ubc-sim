@@ -103,6 +103,7 @@ export class Phone {
     this.leave();
     this.app = id;
     this.title.textContent = app.name;
+    this.device.dataset.app = id;
     app.el.hidden = false;
     this.show('app');
     this.body.scrollTop = 0;
@@ -113,6 +114,7 @@ export class Phone {
     if (this.screen === 'onboard') this.lend(false);
     const app = this.apps.get(this.app);
     this.app = null;
+    delete this.device.dataset.app;
     if (!app) return;
     app.el.hidden = true;
     app.onLeave?.();

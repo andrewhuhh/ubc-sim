@@ -89,14 +89,10 @@ body.touch #club-hud, body.touch #farm-hud { top: var(--st); width: min(260px, 6
 body.touch #players { top: calc(var(--st) + 56px); }
 body.touch #fps { top: auto; bottom: 4px; left: 50%; transform: translateX(-50%); }
 body.touch #labels .label.building { font-size: 11px; }
-body.touch.map-open #speedo { transform: none; }
-body.touch.map-open #toast, body.touch.map-open #players, body.touch.map-open #npc-card, body.touch.map-open #prompt,
 body.touch.book-open #toast, body.touch.book-open #players, body.touch.book-open #npc-card, body.touch.book-open #prompt { left: 50%; }
-body.touch.held-open #touch .t-top, body.touch.map-open #touch .t-top, body.touch.book-open #touch .t-top { visibility: hidden; }
+body.touch.held-open #touch .t-top, body.touch.book-open #touch .t-top { visibility: hidden; }
 @media (min-width: 601px) {
-  body.touch.map-open #touch .t-pad { right: calc(var(--sr) + var(--ui-panel-wide) + 16px); }
   body.touch.book-open #touch .t-pad { right: calc(var(--sr) + var(--ui-panel-w) + 16px); }
-  body.touch.map-open #touch .t-ctx { left: calc((100vw - var(--ui-panel-wide)) / 2); max-width: calc(100vw - var(--ui-panel-wide) - 40px); }
 }
 
 @media (orientation: portrait) {
@@ -123,23 +119,19 @@ body.touch .ui-card { max-height: calc(100% - 24px); }
 #gl-lost .ui-card { max-width: min(360px, 90vw); text-align: center; }
 #gl-lost p { margin: 0 0 var(--ui-s3); }
 
-/* Map: bottom sheet on narrow screens, full-height side panel on short ones */
+/* Handbook: bottom sheet on narrow screens, full-height side panel on short ones */
 @media (max-width: 600px) {
-  #map, #fishbook { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(68vh, 560px); }
-  #map { height: min(74vh, 620px); }
+  #fishbook { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(68vh, 560px); }
   #fishbook { height: min(56vh, 480px); }
-  #map .ui-panel, #fishbook .ui-panel { border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); animation: sheet-in 0.2s ease-out; }
-  #map .ui-panel::before, #fishbook .ui-panel::before { content: ''; align-self: center; flex: none; width: 38px; height: 4px; margin-top: var(--ui-s2); border-radius: 2px; background: var(--ui-line-soft); }
-  #map .ui-panel-head, #fishbook .ui-panel-head { padding-top: var(--ui-s1); }
-  body.map-open #speedo,
+  #fishbook .ui-panel { border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); animation: sheet-in 0.2s ease-out; }
+  #fishbook .ui-panel::before { content: ''; align-self: center; flex: none; width: 38px; height: 4px; margin-top: var(--ui-s2); border-radius: 2px; background: var(--ui-line-soft); }
+  #fishbook .ui-panel-head { padding-top: var(--ui-s1); }
   body.book-open #minimap, body.book-open #speedo { transform: none; }
-  body.map-open #toast, body.map-open #prompt, body.map-open #players, body.map-open #npc-card,
   body.book-open #toast, body.book-open #prompt, body.book-open #players, body.book-open #npc-card { left: 50%; }
   .ph-device, body.intro .ph-device { right: 50%; translate: 50% 0; }
 }
 @keyframes sheet-in { from { transform: translateY(40px); opacity: 0; } }
 @media (max-height: 500px) and (min-width: 601px) {
-  body.touch #map, body.touch #fishbook { top: var(--st); bottom: var(--sb); right: var(--sr); }
-  body.touch #map .map-hint { display: none; }
+  body.touch #fishbook { top: var(--st); bottom: var(--sb); right: var(--sr); }
 }
 .at-table .t-pad, .at-table .t-ctx, .at-table .t-stick { display: none; }

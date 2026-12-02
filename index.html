@@ -156,6 +156,15 @@
         <div class="ui-btns"><button id="btn-invite" class="ui-btn" type="button">Copy invite link</button></div>
       </section>
     </div>
+    <div data-app="map" id="map">
+      <div class="map-view">
+        <canvas id="map-canvas"></canvas>
+        <div id="map-tip" class="ui-tip" hidden></div>
+        <p class="map-guide" hidden>Click to drop a waypoint</p>
+        <div class="map-ctl"><button type="button" data-zoom="1.6" aria-label="Zoom in">+</button><button type="button" data-zoom="0.625" aria-label="Zoom out">&minus;</button><button type="button" class="map-locate" aria-label="Locate me"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8z"/></svg></button></div>
+        <p class="map-attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
+      </div>
+    </div>
     <div data-app="look">
       <div class="ui-group">
         <div class="ui-row"><label for="char-name">Name</label><span class="name-field"><input id="char-name" class="ui-input" maxlength="18" autocomplete="off" spellcheck="false"><button id="char-roll" class="ui-btn icon" type="button" title="Random name" aria-label="Random name">&#x1F3B2;</button></span></div>
@@ -173,20 +182,6 @@
       </div>
       <div class="ui-btns"><button id="char-random" class="ui-btn" type="button">Randomize</button><button id="char-reset" class="ui-btn" type="button">Reset</button></div>
     </div>
-  </div>
-
-  <div id="map" hidden>
-    <aside class="ui-panel map-panel" aria-label="Map">
-      <header class="ui-panel-head">
-        <h2>Map</h2>
-        <button id="map-close" class="ui-btn icon ghost" type="button" title="Close (M)" aria-label="Close map">&times;</button>
-      </header>
-      <div class="map-view">
-        <canvas id="map-canvas"></canvas>
-        <div id="map-tip" class="ui-tip" hidden></div>
-      </div>
-      <p class="map-hint">Click: waypoint · scroll: zoom · drag: pan<span class="map-attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</span></p>
-    </aside>
   </div>
 
   <script type="module" src="src/main.js"></script>

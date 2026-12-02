@@ -60,7 +60,7 @@ These are the places where the layering above doesn't hold. Before adding anothe
 
 - `P` (in `main.js`) is the one player object every system reads: `pos`, `vel`, `heading`, `grounded`, `riding`, `driving`, `swimming`, `climbing`, `seat`, `crouch` and so on. Systems receive it as `player` in their options and may set the flags they own (`driving` belongs to `player/driving.js`, `seat` to `world/furniture.js`). `main.js`'s `step()` owns everything else.
 - `cam` holds yaw, pitch, the view index, shoulder and ADS. The camera rig, paintball, fishing, touch and the killcam read and write it.
-- `state` is `'intro' | 'play' | 'character'`. While playing, at most one panel is open: `map`, set through `setState(next, panel)`; the phone, notebook and backpack are held objects (below). Farming's seed picker and the shop panel are modal on their own (`farming.open`, `shops.open`). Systems get `state: () => state` rather than the variable.
+- `state` is `'intro' | 'play' | 'character'`. The phone, notebook and backpack are held objects (below); the full map is the phone's Map app (`FullMap` in `ui/map.js` draws into it while it is open). Farming's seed picker and the shop panel are modal on their own (`farming.open`, `shops.open`). Systems get `state: () => state` rather than the variable.
 - `settings` is persisted as `ubcsim.settings`. Systems read it live, and `setOption` writes it.
 
 ### The options-object (`ctx`) pattern
@@ -140,7 +140,7 @@ The order matters wherever one system reads what another wrote in the same frame
 4. Gameplay systems: paintball, fishing, handbook, fungi, farming, clubs, farm, shops, transit, trials, wildlife.
 5. World animation (crowd, water, wind, vehicles), then interiors.
 6. Shared shader uniforms (`PAINT.*`), the soundscape, and post-process inputs (scope, speed lens).
-7. Render, then the HUD outside the intro: minimap, labels, location, prompt, HUD, waypoints, touch, crowd name tags, full map.
+7. Render, then the HUD outside the intro: minimap, labels, location, prompt, HUD, waypoints, touch, crowd name tags, the phone's Map app.
 
 The loop is bracketed by `prof.frame(now)` and `prof.end()` from `core/diag.js`, with a `prof.lap('name')` after each system. Laps are always recorded (a few dozen `performance.now()` calls a frame) so that a hitch over 50 ms logs which systems ran long; per-system averages are only accumulated while the full resource view is open. A new system in the loop gets its own `prof.lap` so its time isn't billed to the next one.
 
