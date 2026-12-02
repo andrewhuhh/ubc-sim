@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Fish from a rowboat or motorboat: stop or drift slowly and press R. The motor stays off while the rod is out, and driving off puts it away. Casts count for the nearest beach, frenzies and breaches included, and the server checks the boat is on the water where the room last saw you; passengers can fish too.
 - A game clock: a day is 20 real minutes, a season is 8 days, and the weather is a seeded schedule drawn from each season's odds, with thunderstorms, fog banks, heat waves, cold snaps and snowstorms.
 
 - Press E on a nearby player to open their profile on your phone (it never stops them): add them, message them, or challenge a friend to a coin flip for any wager both wallets cover. The server holds both stakes, flips, and pays the winner double with no house cut; a coin tosses between you, and wins over $20 show in the room's chat.
