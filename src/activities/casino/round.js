@@ -3,14 +3,15 @@
 // player's bets for the round (confirmed, in flight and not yet sent), everyone's chips on the felt, who is at the
 // table, and holds the shown wallet from "no more bets" until the game says its animation landed.
 import { join, now, clock, online } from '../../net/casino.js';
-import { holdWallet } from '../../economy/wallet.js';
+import { balance, holdWallet } from '../../economy/wallet.js';
+import { spendable } from './house.js';
 
 const FLUSH = 250, WATCH = 30;
 const sum = (b) => Object.values(b).reduce((a, v) => a + v, 0);
 const add = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = (a[k] || 0) + v; return a; };
 
 export class SharedRound {
-  /** The game hears drawn(out, { stake, pay }), refused(err) and changed(). */
+  /** The game hears drawn(out, { stake, pay }), refused(err), changed() and phased() when the phase moves on. */
   constructor(game, id) {
     this.game = game;
     this.id = id;
@@ -26,6 +27,7 @@ export class SharedRound {
     this.out = null;
     this.release = null;
     this.timer = 0;
+    this.ph = null;
   }
 
   get round() {
@@ -38,9 +40,10 @@ export class SharedRound {
     return t < clock.shut ? 'bet' : t < clock.draw ? 'shut' : 'draw';
   }
 
-  /** How much of the betting window is left, from 1 to 0. */
+  /** How much of the countdown is left, from 1 to 0: the betting window while bets are open, then the wait for the next round. */
   get left() {
-    return Math.max(0, 1 - (now() % clock.round) / clock.shut);
+    const t = now() % clock.round;
+    return Math.max(0, t < clock.shut ? 1 - t / clock.shut : (clock.round - t) / (clock.round - clock.shut));
   }
 
   get online() {
@@ -56,6 +59,11 @@ export class SharedRound {
 
   get staked() {
     return sum(this.bets);
+  }
+
+  /** What the player can still bet: the server already took the confirmed bets from the wallet, so only the rest count. */
+  get spendable() {
+    return spendable(balance(), [...this.sent.values(), this.queued]);
   }
 
   /** Everyone's stacks: [bets, mine] with mine first. */
@@ -83,6 +91,10 @@ export class SharedRound {
       this.felt = [];
       this.out = null;
       this.game.changed();
+    }
+    if (this.phase !== this.ph) {
+      this.ph = this.phase;
+      this.game.phased();
     }
     if (this.phase !== 'bet' && this.staked && !this.release && !this.out) this.release = holdWallet();
   }

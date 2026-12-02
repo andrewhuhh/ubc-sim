@@ -11,6 +11,16 @@ export const BJ = { min: 100, seats: 4, decks: 4, cut: 52, bet: 10000, rush: 200
 /** Hold'em at the Casino DO (server/poker.js): blinds, the smallest buy-in, the turn clock, the pause after a hand and before the first. */
 export const POKER = { sb: 25, bb: 50, buyMin: 500, turn: 20000, pause: 4500, start: 1500 };
 
+/**
+ * What the player can still stake: the wallet the client sees less the stakes the server hasn't confirmed yet. The
+ * server takes a stake from the wallet when it accepts it, so confirmed stakes are already out of cents and must not
+ * come off again. Each unconfirmed stake is cents or a { spot: cents } map (in flight, or still queued on the client).
+ */
+export const spendable = (cents, unconfirmed = []) => unconfirmed.reduce((left, b) => left - (typeof b === 'number' ? b : Object.values(b).reduce((a, v) => a + v, 0)), cents);
+
+/** What the rail's UBCcard shows: spendable, held back to the wallet's held balance, and never below $0. Affordability checks keep the unclamped spendable. */
+export const cardShown = (held, left) => Math.max(0, Math.min(held ?? Infinity, left));
+
 export const rouletteSpot = (k) => /^n([0-9]|[12][0-9]|3[0-6])$/.test(k) || Object.hasOwn(ROULETTE_BETS, k);
 export const diceFace = (k) => /^[1-6]$/.test(k);
 

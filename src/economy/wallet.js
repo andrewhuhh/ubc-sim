@@ -62,8 +62,8 @@ export function holdWallet(ms = 15000) {
   return release;
 }
 
-/** The held balance while a hold is on, else null. */
-export const heldBalance = () => (holds.size ? heldCents : null);
+/** The held balance while a hold is on, else null. A hold keeps back only money coming in: stakes taken during it show at once. */
+export const heldBalance = () => (holds.size ? Math.min(heldCents, confirmed().wallet.cents) : null);
 
 /** Calls fn() when a wallet hold starts or ends. */
 export function onHold(fn) {

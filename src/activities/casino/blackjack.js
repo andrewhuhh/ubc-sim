@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { bjTotal, bjValue } from './rules.js';
-import { BJ } from './house.js';
+import { BJ, spendable } from './house.js';
 import { CardRow, ChipStacks, feltPad, padAt, lit } from './kit.js';
 import { balance, money, holdWallet } from '../../economy/wallet.js';
 import { join, now, online } from '../../net/casino.js';
@@ -104,6 +104,12 @@ export class Blackjack {
     return (v.hole ? [v.dealer[0], null] : v.dealer).slice(0, this.vis.d || 0);
   }
 
+  /** The wallet less the bet being put together, which the server takes only once it accepts it. */
+  get spendable() {
+    const me = this.me;
+    return spendable(balance(), me && this.t?.phase === 'bet' && !me.seat.bet ? [this.bet] : []);
+  }
+
   view() {
     const v = this.t, me = this.me;
     if (!v) return { info: [], msg: this.table && online() ? '' : "Can't reach the dealer.", rows: [] };
@@ -119,13 +125,13 @@ export class Blackjack {
       rows = [[{ a: 'sit', label: 'Sit', kind: 'go', on: online() }]];
       status = v.phase === 'play' ? (v.seats[v.turn?.[0]]?.name || '') + ' to play' : v.phase === 'bet' ? 'Betting' : '';
     } else if (v.phase === 'bet' && !me.seat.bet) {
-      rows = [[{ kind: 'tray', a: 'add', max: balance() - this.bet }, { a: 'deal', label: 'Bet ' + money(this.bet), kind: 'go', on: this.bet >= BJ.min && this.bet <= balance() }, { a: 'clear', label: 'Clear', on: this.bet > 0 }, { a: 'quit', label: 'Leave seat' }]];
+      rows = [[{ kind: 'tray', a: 'add', max: this.spendable }, { a: 'deal', label: 'Bet ' + money(this.bet), kind: 'go', on: this.bet >= BJ.min && this.spendable >= 0 }, { a: 'clear', label: 'Clear', on: this.bet > 0 }, { a: 'quit', label: 'Leave seat' }]];
       status = 'Place your bet';
     } else if (v.phase === 'bet') {
       rows = [[{ a: 'clear', label: 'Clear' }, { a: 'quit', label: 'Leave seat' }]];
       status = 'Waiting for the deal';
     } else if (mine) {
-      const h = me.seat.hands[v.turn[1]], two = h.cards.length === 2, cash = balance() >= h.bet;
+      const h = me.seat.hands[v.turn[1]], two = h.cards.length === 2, cash = this.spendable >= h.bet;
       const pair = two && me.seat.hands.length === 1 && bjValue(h.cards[0]) === bjValue(h.cards[1]);
       rows = [[{ a: 'hit', label: 'Hit', kind: 'go' }, { a: 'stand', label: 'Stand' }, { a: 'double', label: 'Double', on: two && cash }, { a: 'split', label: 'Split', on: pair && cash }]];
       status = 'Your turn';
@@ -155,7 +161,7 @@ export class Blackjack {
       return this.sync();
     }
     if (a === 'deal') {
-      if (this.bet > balance()) {
+      if (this.spendable < 0) {
         this.msg = ERR.funds;
         return this.sync();
       }

@@ -7,7 +7,7 @@ import { table, legal, best, SEATS } from './holdem.js';
 import { step, esc, CardRow, ChipStacks, cardMaterial, lit, CARD_W, CARD_H } from './kit.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
-import { POKER } from './house.js';
+import { POKER, spendable } from './house.js';
 import { balance, money, holdWallet } from '../../economy/wallet.js';
 import { join, now, online } from '../../net/casino.js';
 import { stat } from '../../core/stats.js';
@@ -272,6 +272,11 @@ export class Poker {
     return { eye: this.ring(a, 1.3, 2.25), at: this.ring(a, -0.05, 0.8) };
   }
 
+  /** The wallet less the buy-in being put together, which the server takes only once it seats you. */
+  get spendable() {
+    return spendable(balance(), this.mine ? [] : [this.buy]);
+  }
+
   legal() {
     const d = this.d, m = this.mine;
     if (!d || !m || d.tu !== m.i || d.ph === 'done' || d.ph === 'idle') return null;
@@ -290,8 +295,8 @@ export class Poker {
       if (L.raise) rows.push([{ step: 'raise', label: d.bet ? 'Raise to' : 'Bet', v: this.raiseTo, lo: this.raiseTo > L.minTo, hi: this.raiseTo < L.maxTo }, { a: 'raise', label: d.bet ? 'Raise' : 'Bet' }, { a: 'allin', label: 'All-in ' + money(L.maxTo - (m.s.bt || 0)) }]);
     } else if (!m) {
       const full = d && d.s.every(Boolean), up = online();
-      info.push(['Buy in', money(this.buy)]);
-      rows.push([{ kind: 'tray', a: 'buy', max: balance() - this.buy }, { a: 'sit', label: this.pending ? 'Sitting…' : 'Sit down', kind: 'go', on: up && !this.pending && !full && this.buy >= BUY_MIN && balance() >= this.buy }, { a: 'buy0', label: 'Clear', on: !this.pending && this.buy > 0 }]);
+      info.push(['Buy in', money(this.buy), this.spendable < 0 ? 'lose' : '']);
+      rows.push([{ kind: 'tray', a: 'buy', max: this.spendable }, { a: 'sit', label: this.pending ? 'Sitting…' : 'Sit down', kind: 'go', on: up && !this.pending && !full && this.buy >= BUY_MIN && this.spendable >= 0 }, { a: 'buy0', label: 'Clear', on: !this.pending && this.buy > 0 }]);
     }
     if (m) rows.push([{ a: 'leave', label: 'Cash out ' + money(m.s.st) }]);
     return { info, msg: this.status(d, m), rows, rules: m ? '' : this.rules };
@@ -326,7 +331,7 @@ export class Poker {
       const L = this.legal();
       if (L) this.raiseTo = step(this.raiseTo, a === 'raise+' ? 1 : -1, L.minTo, L.maxTo);
     } else if (a === 'sit') {
-      if (this.buy > balance()) this.msg = ERRS.funds;
+      if (this.spendable < 0) this.msg = ERRS.funds;
       else if (!m && !this.pending && this.buy >= BUY_MIN) {
         this.pending = this.table?.ask('sit', this.buy) || 0;
         if (!this.pending) this.msg = ERRS.offline;
