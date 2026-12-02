@@ -163,18 +163,21 @@ export class Physics {
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       if (t > near) return near;
-      const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
-      let blocked = y < heightAt(x, z) + 0.2;
-      const cell = blocked ? null : this.grid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
-      if (cell) {
-        for (const bd of cell) {
-          if (bd.open || y >= bd.top + 0.3 || y <= bd.m - 0.3 || bd.maxx < x || bd.minx > x || bd.maxz < z || bd.minz > z) continue;
-          if (this.contains(bd, x, z)) { blocked = true; break; }
-        }
-      }
-      for (let k = 0; !blocked && k < this.extra.length; k++) blocked = this.extra[k].blocked(x, y, z);
-      if (blocked) return Math.min(near, (i - 1) / steps);
+      if (this.solidAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t)) return Math.min(near, (i - 1) / steps);
     }
     return near;
+  }
+
+  solidAt(x, y, z) {
+    if (y < heightAt(x, z) + 0.2) return true;
+    const cell = this.grid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
+    if (cell) {
+      for (const bd of cell) {
+        if (bd.open || y >= bd.top + 0.3 || y <= bd.m - 0.3 || bd.maxx < x || bd.minx > x || bd.maxz < z || bd.minz > z) continue;
+        if (this.contains(bd, x, z)) return true;
+      }
+    }
+    for (const e of this.extra) if (e.blocked(x, y, z)) return true;
+    return false;
   }
 }
