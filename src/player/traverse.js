@@ -6,6 +6,7 @@ import { meter, setMeter, dismissable, autoclose } from '../ui/ui.js';
 import { STEP } from '../world/physics.js';
 import { SOLID } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
+import { saves } from '../net/saves.js';
 
 const GRAVITY = 30;
 const BIKE_JUMP = 11.5;
@@ -47,14 +48,12 @@ const SPIN = { flip: 12.5, roll: 10.5, bike: 11 };
 const CLEAN = 0.75;
 const REACH = 48;
 const CELL = 32;
-const STAT = { key: 'ubcsim.funbest', v: 1, air: 1.2, speed: 15, hold: 1.8, settle: 0.3, warp: 30, wall: 0.03 };
+const STAT = { key: 'funbest', v: 1, air: 1.2, speed: 15, hold: 1.8, settle: 0.3, warp: 30, wall: 0.03 };
 const $ = (id) => document.getElementById(id);
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 const loadBests = () => {
-  try {
-    const b = JSON.parse(localStorage.getItem(STAT.key));
-    if (b?.v === STAT.v) return b;
-  } catch {}
+  const b = saves.get(STAT.key);
+  if (b?.v === STAT.v) return b;
   return { v: STAT.v, speed: 0, air: 0, speedAt: 0, airAt: 0 };
 };
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -100,6 +99,7 @@ export class Traverse {
     this.stun = 0;
     this.groundT = 0;
     this.bests = loadBests();
+    saves.onReplace(STAT.key, () => { this.bests = loadBests(); });
     this.fun = { air: 0, last: 0, hold: 0, speedHold: 0, airBest: false, riding: false, at: null, dirty: false, shown: '' };
     this.hintAt = 0;
     this.buildAnchors(ctx.data, ctx.physics);
@@ -866,7 +866,7 @@ export class Traverse {
   saveBests() {
     if (!this.fun.dirty) return;
     this.fun.dirty = false;
-    try { localStorage.setItem(STAT.key, JSON.stringify(this.bests)); } catch {}
+    saves.set(STAT.key, this.bests);
   }
 
   say(text, bad, ms) {

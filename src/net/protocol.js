@@ -12,8 +12,8 @@ export const SIGNIN_PARAM = 'signin';
 export const NAME_MAX = 18;
 export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor'];
 
-/** Save blob shape version (`v` in the blob). */
-export const SAVE_SHAPE = 1;
+/** Save blob shape version (`v` in the blob). 1 was a flat `keys` map; 2 groups the keys into `sections`. */
+export const SAVE_SHAPE = 2;
 export const SAVE_MAX_BYTES = 256 * 1024;
 export const SAVE_KEY_MAX_BYTES = 64 * 1024;
 export const WALLET_MAX_CENTS = 10_000_000;
@@ -22,20 +22,42 @@ export const BACKPACK_MAX_ITEMS = 500;
 const NUMBER_MAX = 1e9, STRING_MAX = 2000, ARRAY_MAX = 2000, DEPTH_MAX = 8;
 
 /**
- * localStorage keys (without the `ubcsim.` prefix) that hold game progress and go into the server save.
- * Settings, key bindings, tips, the look and per-device state (spawn spot, district, waypoints) stay local.
+ * The server save, one section per game system. Each section lists the localStorage keys (without the
+ * `ubcsim.` prefix) it carries and the version of its shape; bump `v` when a section's shape changes so the
+ * server and clients can migrate it. Settings, key bindings, tips, the look, photos and per-device state
+ * (spawn spot, district, fungi spawn window) stay local.
  */
-export const SAVE_KEYS = [
-  'wallet', 'backpack', 'stats', 'handbook',
-  'archery', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'hopBest', 'funbest',
-  'farm', 'farming', 'fishbook', 'fishing', 'fishstashed', 'fungi', 'cultivatedFungi', 'shops',
-];
+export const SECTIONS = {
+  wallet: { v: 1, keys: ['wallet'] },
+  backpack: { v: 1, keys: ['backpack'] },
+  fishing: { v: 1, keys: ['fishbook', 'fishing', 'fishstashed'] },
+  fungi: { v: 1, keys: ['fungi', 'cultivatedFungi'] },
+  notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'hopBest', 'funbest'] },
+  farm: { v: 1, keys: ['farm', 'farming'] },
+  shops: { v: 1, keys: ['shops'] },
+  held: { v: 1, keys: ['held'] },
+  waypoints: { v: 1, keys: ['waypoints'] },
+};
+
+/** Every saved key, and the section each one belongs to. */
+export const SAVE_KEYS = Object.values(SECTIONS).flatMap((s) => s.keys);
+export const SECTION_OF = Object.fromEntries(Object.entries(SECTIONS).flatMap(([name, s]) => s.keys.map((k) => [k, name])));
+
+/**
+ * The server's cap on wallet gains between writes, in cents: a token bucket that holds up to `burst` and
+ * refills at `perMinute`. A write that gains more than the bucket holds is clamped and logged as an anomaly.
+ * Spending is never capped. The first write of a wallet (the import) is only held to WALLET_MAX_CENTS.
+ */
+export const WALLET_GAIN = { burst: 1_000_000, perMinute: 100_000 };
 
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string }} Look
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null }} Account
- * @typedef {{ v: number, keys: Record<string, unknown> }} SaveBlob
- * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null }} SaveState
+ * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
+ * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
+ * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null }} SaveState  GET /api/save
+ * @typedef {{ version: number, updatedAt: number, dropped: string[], adjusted?: Record<string, SaveSection> }} SaveWritten
+ *   PUT /api/save: the sections sent replace the stored ones and the rest are kept; `adjusted` holds any section the server changed (a clamped wallet)
  * @typedef {{ account: Account, save: { version: number }, created: boolean }} SessionResponse  POST /api/session
  * @typedef {{ name?: string, look?: Look }} ProfileRequest  PUT /api/profile
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
@@ -98,22 +120,113 @@ const SPECIFIC = {
   },
 };
 
+function cleanKey(k, v) {
+  const out = SPECIFIC[k] ? SPECIFIC[k](v) : clampDeep(v, 0);
+  return out === undefined || JSON.stringify(out).length > SAVE_KEY_MAX_BYTES ? undefined : out;
+}
+
 /**
- * Caps and clamps a save blob. Unknown keys are dropped, every key is size-capped,
- * the wallet and backpack are clamped, and other numbers are kept finite and bounded.
+ * Caps and clamps a save blob of either shape and returns it as shape 2. Unknown sections and keys are
+ * dropped, every key is size-capped, the wallet and backpack are clamped, other numbers are kept finite and
+ * bounded, and only a section's `v` and `keys` are kept. A shape-1 blob's keys are sorted into their sections.
  * @returns {{ data: SaveBlob, dropped: string[] }}
  */
 export function cleanSave(blob) {
-  const keys = {}, dropped = [];
-  const src = blob && typeof blob === 'object' && blob.keys && typeof blob.keys === 'object' ? blob.keys : {};
-  let total = 0;
-  for (const k of Object.keys(src)) {
-    if (!SAVE_KEYS.includes(k)) { dropped.push(k); continue; }
-    const v = SPECIFIC[k] ? SPECIFIC[k](src[k]) : clampDeep(src[k], 0);
-    const size = v === undefined ? 0 : JSON.stringify(v).length;
-    if (v === undefined || size > SAVE_KEY_MAX_BYTES || total + size > SAVE_MAX_BYTES) { dropped.push(k); continue; }
-    total += size;
-    keys[k] = v;
+  const sections = {}, dropped = [];
+  const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  let src = {};
+  if (obj(blob) && obj(blob.sections)) src = blob.sections;
+  else if (obj(blob) && obj(blob.keys)) {
+    for (const [k, v] of Object.entries(blob.keys)) {
+      const name = SECTION_OF[k];
+      if (!name) { dropped.push(k); continue; }
+      (src[name] ||= { v: SECTIONS[name].v, keys: {} }).keys[k] = v;
+    }
   }
-  return { data: { v: SAVE_SHAPE, keys }, dropped };
+  let total = 0;
+  for (const [name, sec] of Object.entries(src)) {
+    const def = SECTIONS[name];
+    if (!def || !obj(sec) || !obj(sec.keys)) { dropped.push(name); continue; }
+    const keys = {};
+    for (const [k, v] of Object.entries(sec.keys)) {
+      const clean = def.keys.includes(k) ? cleanKey(k, v) : undefined;
+      const size = clean === undefined ? 0 : JSON.stringify(clean).length;
+      if (clean === undefined || total + size > SAVE_MAX_BYTES) { dropped.push(k); continue; }
+      total += size;
+      keys[k] = clean;
+    }
+    const v = Math.round(Number(sec.v));
+    sections[name] = { v: v >= 1 && v <= 1000 ? v : def.v, keys };
+  }
+  return { data: { v: SAVE_SHAPE, sections }, dropped };
 }
+
+// Realtime (/api/rt): one WebSocket per player to a Region Durable Object (server/region.js).
+// Text frames are JSON. Client to server: [to, msg], where to is a connection id (tid) or 0 for "everyone who should hear it"
+// and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello) or ['v', signal] for voice.
+// Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh] a player came into view, ['-', tid, gone] one left it,
+// and [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view).
+// Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
+export const RT = {
+  path: API + '/rt',
+  /** Server fan-out period (12.5 Hz). */
+  tick: 80,
+  /** Players come into view within this many metres and leave it past viewLeave. */
+  view: 160,
+  viewLeave: 200,
+  /** Most players one client is sent, nearest first (net.js MAX_PEERS). */
+  viewMax: 64,
+  /** Voice signalling passes only between players this close (voice.js links at 40 m and drops at 48 m). */
+  voice: 60,
+  regionMax: 200,
+  textMax: 4096,
+  /** Events every player in the region hears; the rest go to the players who can see the sender. */
+  global: ['chat'],
+};
+
+/** @returns {string | null} a room code (net.js room names) safe for a Durable Object name */
+export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.test(v) ? v : null);
+
+/** The Region Durable Object name for a room. Every room is one region for now; the cell slot is where chunk groups go. */
+export const regionName = (room, cell = 0) => room + '/' + cell;
+
+const STATE_BASE = 25, DRIVE_MAX = 6;
+
+/** Byte size of a packed movement state ([t, x, y, z, heading, mode, speed, tp, drive?, pose?] from net.js). */
+export const stateBytes = (a) => STATE_BASE + 4 * Math.min(DRIVE_MAX, Array.isArray(a[8]) ? a[8].length : 0);
+
+/** Writes a packed state at byte offset o of a DataView and returns the offset after it. */
+export function writeState(dv, o, a) {
+  const drive = Array.isArray(a[8]) ? a[8].slice(0, DRIVE_MAX) : [];
+  dv.setUint32(o, a[0] >>> 0, true);
+  dv.setFloat32(o + 4, a[1], true);
+  dv.setFloat32(o + 8, a[2], true);
+  dv.setFloat32(o + 12, a[3], true);
+  dv.setInt16(o + 16, Math.round(clampNum(a[4], -Math.PI, Math.PI) * 10000), true);
+  dv.setUint8(o + 18, a[5] & 255);
+  dv.setUint16(o + 19, Math.round(clampNum(Number(a[6]) || 0, 0, 6553) * 10), true);
+  dv.setUint16(o + 21, a[7] & 65535, true);
+  dv.setUint8(o + 23, (a[9] | 0) & 255);
+  dv.setUint8(o + 24, drive.length);
+  drive.forEach((v, i) => dv.setFloat32(o + STATE_BASE + i * 4, v, true));
+  return o + STATE_BASE + drive.length * 4;
+}
+
+/** Size of the state at byte offset o, or 0 when the bytes left can't hold it. */
+export function stateSizeAt(dv, o) {
+  if (dv.byteLength - o < STATE_BASE) return 0;
+  const n = dv.getUint8(o + 24);
+  const size = STATE_BASE + 4 * n;
+  return n <= DRIVE_MAX && dv.byteLength - o >= size ? size : 0;
+}
+
+/** Reads the state at byte offset o back into net.js's packed array. */
+export function readState(dv, o) {
+  const n = dv.getUint8(o + 24);
+  const a = [dv.getUint32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true), dv.getFloat32(o + 12, true), dv.getInt16(o + 16, true) / 10000, dv.getUint8(o + 18), dv.getUint16(o + 19, true) / 10, dv.getUint16(o + 21, true)];
+  const pose = dv.getUint8(o + 23);
+  if (n || pose) a.push(n ? Array.from({ length: n }, (_, i) => dv.getFloat32(o + STATE_BASE + i * 4, true)) : null);
+  if (pose) a.push(pose);
+  return a;
+}
+

@@ -1,19 +1,27 @@
-const KEY = 'ubcsim.stats';
+import { saves } from '../net/saves.js';
+
 const subs = new Set();
-let data = {};
-try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && typeof v === 'object') data = v; } catch {}
+const load = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+let data = load(saves.get('stats'));
 let timer = 0;
 
 function save() {
   clearTimeout(timer);
   timer = 0;
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch {}
+  saves.set('stats', data);
 }
 
 function changed(key) {
   if (!timer) timer = setTimeout(save, 2000);
   for (const fn of subs) fn(key, data[key]);
 }
+
+saves.onReplace('stats', (v) => {
+  clearTimeout(timer);
+  timer = 0;
+  data = load(v);
+  for (const fn of subs) fn(null, undefined);
+});
 
 export function stat(key, n = 1) {
   if (!(n > 0)) return;
@@ -29,4 +37,4 @@ export function best(key, v) {
 
 export const stats = () => data;
 export const onStat = (fn) => subs.add(fn);
-addEventListener('pagehide', save);
+addEventListener('pagehide', () => { if (timer) save(); });

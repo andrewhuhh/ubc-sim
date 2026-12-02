@@ -12,6 +12,7 @@ import { loadTerrain, heightAt, slopeAt, GROUND, WATER_LEVEL } from './world/ter
 import { Surface, SURFACES } from './world/surface.js';
 import { Splash } from './render/splash.js';
 import { PAINT, PaintPost } from './render/paint.js';
+import { SpeedFx } from './render/speedfx.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
 import { Quality, warmUp } from './core/perf.js';
@@ -60,6 +61,7 @@ import { district, DISTRICT } from './core/district.js';
 import { Transit } from './world/transit.js';
 import { store } from './core/store.js';
 import { connect, saveProfile, account } from './net/account.js';
+import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
@@ -76,7 +78,7 @@ import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', ...QUALITY.defaults, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
@@ -95,6 +97,7 @@ addEventListener('keydown', () => sound.start());
 addEventListener('pointerdown', () => sound.start());
 const savedLook = store.get('look', null);
 const remoteLook = connect();
+const cloudSave = remoteLook.then(startSaves);
 const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
 let startName = savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName();
 let booted = false, selfie = false;
@@ -299,12 +302,13 @@ else if (account.linkError) phone.notify('That sign-in link has expired or was a
 onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') phone.notify('+' + money(gain) + ' meal plan'); });
 
 await versionReady;
+await Promise.race([cloudSave, new Promise((r) => setTimeout(r, 3000))]);
 const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, notify: (t) => phone.notify(t), onChatClose: lockIfFree });
 const net = mp.net;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, mark: markPeer, lock: lockIfFree });
-const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: store.get('waypoints', []), save: (list) => store.set('waypoints', list) });
+const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
 const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: () => weatherKind(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
@@ -316,7 +320,7 @@ const carry = new Carry({ avatar, models: fishing.models, net, players: mp.playe
 for (const p of shops.places) places.add(p);
 places.sort();
 const trials = UBC ? new TimeTrials({
-  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !held?.active, hop: HOP, hopBest: store.get('hopBest', null),
+  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !held?.active, hop: HOP, hopBest: saves.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
   fun: { get: () => settings.fun, force: (on) => { settings.fun = on; syncMenu(); }, restore: (on) => setOption('fun', on) },
 }) : NO_TRIALS;
@@ -885,7 +889,8 @@ phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen
 phone.addApp(friendsApp({ mp, player: P, wave: (peer) => { avatar.wave(); net.send('emote', 'wave'); }, locate: locatePeer }));
 phone.addApp(charLook);
 phone.addApp(aboutApp({ version: versionLabel }));
-const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
+const speedFx = new SpeedFx();
+const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
 new ControlsPanel($('keybinds'));
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, tip, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
@@ -933,7 +938,7 @@ function updateClock() {
   }
   const label = settings.weather === 'live' ? weather.label : WEATHER_LABELS[settings.weather];
   const deg = settings.weather === 'live' && weather.temp != null ? Math.round(weather.temp) + '°C' : '';
-  phone.setClock(time, { short: deg || label, label: label + (deg ? ' · ' + deg : ''), temp: deg, kind: label }, mp.net.status === 'off' ? '' : mp.net.peers.size + 1);
+  phone.setClock(time, { short: deg || label, label: label + (deg ? ' · ' + deg : ''), temp: deg, kind: label }, mp.net.status === 'off' ? '' : mp.net.population);
 }
 
 async function refreshWeather() {
@@ -1017,6 +1022,7 @@ function syncMenu() {
   $('opt-chat').checked = settings.chat;
   $('opt-aim').value = settings.aim;
   $('opt-killcam').checked = settings.killcam;
+  $('opt-speedfx').value = settings.speedFx;
   $('opt-music').value = settings.music;
   $('opt-music-val').textContent = settings.music + '%';
   $('opt-sfx').value = settings.sfx;
@@ -1042,6 +1048,7 @@ $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.v
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
 $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
 $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
+$('opt-speedfx').addEventListener('change', (e) => setOption('speedFx', e.target.value));
 $('opt-music').addEventListener('input', (e) => setOption('music', Number(e.target.value)));
 $('opt-sfx').addEventListener('input', (e) => setOption('sfx', Number(e.target.value)));
 $('opt-voice').addEventListener('input', (e) => setOption('voice', Number(e.target.value)));
@@ -1107,8 +1114,6 @@ const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightM
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
-const lensAt = new THREE.Vector3();
-let lensInit = false, lensSpeed = 0, lensAmt = 0;
 function frame(now) {
   prof.frame(now);
   quality.begin(now);
@@ -1122,6 +1127,11 @@ function frame(now) {
   prof.lap('killcam');
   held.update(dt);
   prof.lap('held');
+  speedFx.update(dt, P.pos, {
+    ref: P.driving ? P.driving.S.top * 0.5 : P.riding ? 20 : trav.gait.sprint,
+    on: state === 'play' && !killcam.active && !photo.active && !held.focus && !clubs.focus,
+    level: settings.speedFx,
+  });
   rig.update(dt);
   prof.lap('camera');
   backpack.update(dt);
@@ -1188,13 +1198,8 @@ function frame(now) {
   renderer.shadowMap.enabled = settings.shadows;
   const scope = paintball.active && paintball.weapon.id === 'longshot' && rig.firstPerson ? Math.max(0, (cam.ads - 0.4) / 0.6) : 0;
   post.final.uniforms.uScope.value = scope;
-  const moved = lensInit ? lensAt.distanceTo(P.pos) / Math.max(dt, 1e-3) : 0;
-  lensAt.copy(P.pos);
-  lensInit = true;
-  if (moved < 150) lensSpeed += (moved - lensSpeed) * (1 - Math.exp(-3 * dt));
-  const lensWant = state === 'play' ? THREE.MathUtils.smoothstep(lensSpeed * 3.6, 100, 300) : 0;
-  lensAmt += (lensWant - lensAmt) * (1 - Math.exp(-1.2 * dt));
-  post.final.uniforms.uLens.value = lensAmt < 0.002 ? 0 : lensAmt;
+  post.final.uniforms.uSpeed.value = speedFx.amt * (1 - scope);
+  post.final.uniforms.uTime.value = (now / 1000) % 1000;
   if (scope > 0.5) paintball.viewmodel.root.visible = false;
   quality.beforeRender();
   prof.lap('uniforms');
