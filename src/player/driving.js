@@ -598,9 +598,11 @@ export class Driving {
     if (!it || it.driver) return;
     this.loose.delete(it.slot);
     const now = performance.now(), dt = (now - (it.placedAt || 0)) / 1000;
-    it.vx = dt < 0.5 ? (d[1] - it.x) / dt : 0;
-    it.vz = dt < 0.5 ? (d[2] - it.z) / dt : 0;
-    it.placedAt = now;
+    if (dt > 0.05) {
+      it.vx = dt < 0.5 ? (d[1] - it.x) / dt : 0;
+      it.vz = dt < 0.5 ? (d[2] - it.z) / dt : 0;
+      it.placedAt = now;
+    }
     [, it.x, it.z, it.a] = d;
     this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
     this.ctx.vehicles.pose(it);
