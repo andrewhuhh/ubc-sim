@@ -238,7 +238,7 @@ export class Paintball {
 
   toggle(on = !this.active) {
     if (on === this.active) return;
-    if (on && this.ctx.player.driving) return this.ctx.toast('Not while driving', 1400);
+    if (on && this.ctx.player.driving) return;
     if (!on && this.loan) return this.loan.leave();
     this.active = on;
     this.el.root.hidden = !on;

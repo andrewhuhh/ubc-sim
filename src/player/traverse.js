@@ -438,14 +438,7 @@ export class Traverse {
 
   attach() {
     const P = this.P;
-    if (this.target < 0) {
-      const now = performance.now();
-      if (now - this.hintAt > 3000) {
-        this.hintAt = now;
-        this.say('Nothing to swing from', false, 1400);
-      }
-      return;
-    }
+    if (this.target < 0) return;
     const a = this.anchors, i = this.target;
     const dx = a[i] - P.pos.x, dy = a[i + 1] - P.pos.y - 1.2, dz = a[i + 2] - P.pos.z, L = Math.hypot(dx, dy, dz) || 1;
     this.rope = { i, x: a[i], y: a[i + 1], z: a[i + 2], L, min: Math.max(ROPE_MIN, Math.min(L * ROPE_SHORT, a[i + 1] - heightAt(a[i], a[i + 2]) - 3.5)) };
