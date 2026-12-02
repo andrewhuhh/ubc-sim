@@ -1,15 +1,17 @@
 import * as THREE from 'three';
+import { blend } from './weathermix.js';
 
 export const WIND_PERIOD = 6;
 const PERIOD = WIND_PERIOD;
 const WAVELENGTH = 42;
 const WRAP = 3 * PERIOD * 200;
 const KMH = { clear: [9, 16], cloudy: [15, 26], fog: [4, 7], rain: [27, 52], snow: [20, 34] };
+const SPEED = Object.fromEntries(Object.entries(KMH).map(([k, v]) => [k, v[0]]));
+const GUST = Object.fromEntries(Object.entries(KMH).map(([k, v]) => [k, v[1]]));
 
-/** The wind for a weather kind as { speed, gust } in km/h. The one place wind is read, so a weather schedule can supply it. */
+/** The wind for a weather kind or a weathermix.js blend as { speed, gust } in km/h. The one place wind is read, so a weather schedule can supply it. */
 export function windOf(weather) {
-  const [speed, gust] = KMH[weather] ?? KMH.cloudy;
-  return { speed, gust };
+  return { speed: blend(weather, SPEED, KMH.cloudy[0]), gust: blend(weather, GUST, KMH.cloudy[1]) };
 }
 
 export const WIND = {

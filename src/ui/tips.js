@@ -19,7 +19,9 @@ const TIPS = {
   reel: () => 'Hold to reel in. Let go when the fish runs, or the line snaps.',
   grade: () => 'Clean catches earn a grade and a better price. Great or better in a row lights the dots and brings rarer fish.',
   busStops: () => 'Stops you walk past join this board. Pick one to ride there.',
+  busWait: () => 'Your bus is on its way. Walk off or press Esc to stop waiting.',
   casino: () => 'Bet from the rail or by clicking the felt. ' + K.hint('interact') + ' or Esc leaves the table.',
+  liars: () => 'Bid how many of one face are under all the cups, yours included. Ones count as any face. Raise the count or the face, or call ' + (TOUCH ? 'Liar' : K.hint('tableLiar')) + ' on the last bid: whoever was wrong loses a die.',
   race: () => 'Win pays if your horse is first, place if it is top two, show if top three. The odds you bet at are the odds you get.',
   paintball: ({ aim, last }) => 'Click fires, ' + aim + ' aims, ' + K.hint('weapon1') + '–' + K.hint(last) + ' or the wheel switch weapons, ' + K.hint('reload') + ' reloads. ' + K.hint('paintball') + ' leaves.',
   paintballTouch: () => 'Hold fire and drag to aim. Tap the scope to zoom; the arrows switch markers.',
@@ -40,6 +42,7 @@ const TIPS = {
   coinflip: () => 'Pick a wager and challenge. If they accept, the winner takes both stakes.',
   coinflipAsk: () => 'Accept and both stakes go in. The winner takes both.',
   drone: () => (TOUCH ? 'Left thumb flies the camera, the arrows lift and drop it.' : K.hint('forward') + K.hint('left') + K.hint('back') + K.hint('right') + ' fly the camera, ' + K.hint('jump') + ' ' + K.hint('crouch') + ' lift and drop it, ' + K.hint('sprint') + ' speeds up.') + ' It stays within 32 m of you.',
+  flashlight: () => K.hint('flashlight') + ' for your flashlight.',
   dance: ({ keys }) => 'Hit ' + keys + ' as each step reaches the line. ' + K.hint('interact') + ' stops.',
 };
 

@@ -1,12 +1,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CASINO, NEWS } from '../src/net/protocol.js';
-import { WHEEL, rand, rouletteReturn, chuckReturn } from '../src/activities/casino/rules.js';
-import { cleanBets, rouletteSpot, diceFace, ROULETTE, DICE } from '../src/activities/casino/house.js';
+import { WHEEL, BIG_SIX, rand, rouletteReturn, chuckReturn, bigSixReturn } from '../src/activities/casino/rules.js';
+import { cleanBets, rouletteSpot, diceFace, bigSixSpot, ROULETTE, DICE, BIG6 } from '../src/activities/casino/house.js';
 import { tableMove } from './econ.js';
 import { logAnomaly } from './save.js';
 import { announce, roundEvent } from './news.js';
 import { BlackjackTables } from './blackjack.js';
 import { PokerTable, POKER_TABLE } from './poker.js';
+import { LiarsTable, LIARS_TABLE } from './liars.js';
 import { RACE_MIN, raceSpot, raceOrder, raceReturn } from '../src/activities/casino/racedata.js';
 
 const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
@@ -15,6 +16,7 @@ const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
 const GAMES = {
   rl: { game: 'roulette', name: 'Roulette', ok: rouletteSpot, min: ROULETTE.min, draw: () => ({ n: WHEEL[rand(37)] }), pay: (bets, o) => rouletteReturn(bets, o.n) },
   dc: { game: 'dice', name: 'Dice', ok: diceFace, min: DICE.min, draw: () => ({ dice: [rand(6) + 1, rand(6) + 1, rand(6) + 1] }), pay: (bets, o) => chuckReturn(bets, o.dice) },
+  b6: { game: 'bigsix', name: 'Big Six', ok: bigSixSpot, min: BIG6.min, draw: () => ({ i: rand(BIG_SIX.length) }), pay: (bets, o) => bigSixReturn(bets, o.i) },
   hr: { game: 'race', name: NEWS.games.race, ok: raceSpot, min: RACE_MIN, race: true, draw: (r) => ({ order: raceOrder(r) }), pay: (bets, o, r) => raceReturn(bets, o.order, r) },
 };
 
@@ -32,12 +34,15 @@ export class Casino extends DurableObject {
     this.rounds = {};
     this.bj = new BlackjackTables(this);
     this.poker = new PokerTable(this, this.timing.round / CASINO.round);
+    this.liars = new LiarsTable(this, this.timing.round / CASINO.round);
+    this.seated = { [POKER_TABLE]: this.poker, [LIARS_TABLE]: this.liars };
     for (const ws of ctx.getWebSockets()) this.add(ws, ws.deserializeAttachment() || {});
     ctx.blockConcurrencyWhile(async () => {
       for (const id of Object.keys(GAMES)) this.rounds[id] = (await ctx.storage.get('round:' + id)) || { r: 0, bets: {}, hist: [], owe: [] };
       this.room = (await ctx.storage.get('room')) || '';
       await this.bj.load();
       await this.poker.load();
+      await this.liars.load();
     });
   }
 
@@ -91,7 +96,7 @@ export class Casino extends DurableObject {
       await this.bj.message(c, m);
       return this.arm();
     }
-    if (!Array.isArray(m) || !(Object.hasOwn(GAMES, m[1]) || m[1] === POKER_TABLE)) return;
+    if (!Array.isArray(m) || !(Object.hasOwn(GAMES, m[1]) || Object.hasOwn(this.seated, m[1]))) return;
     const [kind, id] = m;
     if (kind === 'sub') {
       const fresh = !c.subs.has(id), at = !!m[3];
@@ -101,7 +106,7 @@ export class Casino extends DurableObject {
       if (at) c.at.add(id);
       else c.at.delete(id);
       this.remember(c);
-      if (fresh) this.text(c, ['t', id, id === POKER_TABLE ? await this.poker.sub(c) : this.snapshot(id, c, Date.now())]);
+      if (fresh) this.text(c, ['t', id, this.seated[id] ? await this.seated[id].sub(c) : this.snapshot(id, c, Date.now())]);
       if (moved) this.who(id);
       await this.arm();
     } else if (kind === 'unsub') {
@@ -109,8 +114,8 @@ export class Casino extends DurableObject {
       const moved = c.at.delete(id);
       this.remember(c);
       if (moved) this.who(id);
-    } else if (id === POKER_TABLE) {
-      await this.poker.on(c, m);
+    } else if (this.seated[id]) {
+      await this.seated[id].on(c, m);
       await this.arm();
     } else if (kind === 'bet' || kind === 'clear') {
       const seq = kind === 'bet' ? m[4] : m[3];
@@ -251,7 +256,7 @@ export class Casino extends DurableObject {
   async arm() {
     const now = Date.now(), rounds = Object.values(this.rounds);
     const owed = rounds.some((st) => st.owe.length);
-    let at = Math.min(this.bj.next(now) ?? Infinity, this.poker.due(now) ?? Infinity);
+    let at = Math.min(this.bj.next(now) ?? Infinity, this.poker.due(now) ?? Infinity, this.liars.due(now) ?? Infinity);
     if (owed) at = Math.min(at, now + RETRY_MS);
     for (const id of Object.keys(GAMES)) {
       const st = this.rounds[id];
@@ -275,6 +280,7 @@ export class Casino extends DurableObject {
     }
     await this.bj.alarm();
     await this.poker.alarm(now);
+    await this.liars.alarm(now);
     await this.arm();
   }
 
@@ -306,6 +312,7 @@ export class Casino extends DurableObject {
     for (const id of c.at) this.who(id);
     if (c.bj) await this.bj.gone(c);
     await this.poker.gone(c);
+    await this.liars.gone(c);
     await this.arm();
   }
 }

@@ -619,10 +619,10 @@ export class Driving {
   crash(b, o, px, pz) {
     const d = Math.hypot(px, pz);
     if (d < 1e-6) return false;
-    const it = b.it, ob = this.body(o), nx = px / d, nz = pz / d, mb = it.T.mass, mo = o.T.mass;
+    const it = b.it, ob = o.kinematic ? null : this.body(o), nx = px / d, nz = pz / d, mb = it.T.mass, mo = o.kinematic ? 1e9 : o.T.mass;
     const [ax, az] = nearest(it, o.x, o.z), [qx, qz] = nearest(o, it.x, it.z), cx = (ax + qx) / 2, cz = (az + qz) / 2;
     const A = { m: mb, I: it.T.inertia, vx: b.vx, vz: b.vz, w: b.spin, rx: cx - it.x, rz: cz - it.z };
-    const B = { m: mo, I: o.T.inertia, vx: ob ? ob.vx : o.vx || 0, vz: ob ? ob.vz : o.vz || 0, w: ob ? ob.spin : 0, rx: cx - o.x, rz: cz - o.z };
+    const B = { m: mo, I: o.kinematic ? 0 : o.T.inertia, vx: ob ? ob.vx : o.vx || 0, vz: ob ? ob.vz : o.vz || 0, w: ob ? ob.spin : 0, rx: cx - o.x, rz: cz - o.z };
     const j = impulse(A, B, nx, nz, (b.S.bounce + o.T.spec.bounce) / 2), share = mo / (mb + mo);
     it.x += px * share;
     it.z += pz * share;
@@ -666,6 +666,10 @@ export class Driving {
 
   tick(dt) {
     const { vehicles, bounds } = this.ctx, now = performance.now(), [minX, minZ, maxX, maxZ] = bounds;
+    for (const k of this.ctx.kinematic?.() ?? []) {
+      if (k.vx * k.vx + k.vz * k.vz < 0.04) continue;
+      vehicles.near(k.x + Math.sin(k.a) * k.T.L * 0.5, k.z + Math.cos(k.a) * k.T.L * 0.5, (o) => { if (!o.driver && !o.T.spec.boat) this.body(o); });
+    }
     for (const [slot, b] of this.loose) {
       const it = b.it;
       if (it.driver) {
