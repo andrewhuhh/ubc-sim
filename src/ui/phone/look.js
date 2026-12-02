@@ -1,12 +1,27 @@
+import * as THREE from 'three';
 import { ICONS } from './icons.js';
 import { SWATCHES, DEFAULT_LOOK, randomLook } from '../../player/look.js';
 import { OUTFITS } from '../../player/outfitdata.js';
-import { PIECE, SLOTS, BANDS, WEAR, wearBand, pieceName } from '../../player/cosmeticdata.js';
+import { Avatar } from '../../player/avatar.js';
+import { pieceModel } from '../../player/garments.js';
+import { CATALOG, PIECE, SLOTS, BANDS, WEAR, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
 import { wearPiece, takeOff } from '../../economy/closet.js';
+import { Thumbs } from '../../render/dressroom.js';
+import { Stage } from '../stage.js';
 import { randomName } from '../../core/names.js';
 
 const LOCK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-const SLOT_NAMES = { top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
+const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
+const WEAR_SHORT = ['Pristine', 'Light', 'Worn', 'Well-worn', 'Scarred'];
+const OPTIONS = {
+  top: [['hoodie', 'Hoodie'], ['tee', 'T-shirt'], ['jacket', 'Jacket']],
+  hair: [['short', 'Short'], ['long', 'Long'], ['bun', 'Bun'], ['curly', 'Curly'], ['ponytail', 'Ponytail'], ['buzz', 'Buzz'], ['none', 'None']],
+  bag: [['none', 'None'], ['backpack', 'Backpack']],
+};
+const SORTS = { band: 'By rarity', name: 'By name', wear: 'By wear', new: 'Newest' };
+const PAGE = 48;
+/** The part of the body each picker's thumbnail frames: y range in metres and whether it looks from behind. */
+const REGION = { outfit: [0, 1.96, false], top: [0.82, 1.62, false], hair: [1.4, 1.98, false], bag: [0.95, 1.62, true] };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const entryOf = (x) => [x.id, x.c ?? null, x.w, x.s];
 const isWorn = (fit, slot, x) => fit?.[slot]?.[0] === x.id && (fit[slot][1] ?? null) === (x.c ?? null);
@@ -17,26 +32,119 @@ function cover(fit, slot) {
   return e && PIECE[e[0]] ? { slot: fit[slot] ? slot : 'outfit', name: pieceName(PIECE[e[0]], e[1]) } : null;
 }
 
-function pieceButton(x, on) {
-  const p = PIECE[x.id], name = esc(pieceName(p, x.c)), wear = WEAR[wearBand(x.w)].name;
-  return '<button type="button" class="piece' + (on ? ' on' : '') + '" data-u="' + x.u + '" style="--band:' + BANDS[p.band].color + '" title="' + name + ' · ' + wear + '"><span>' + name + '</span><small>' + wear + '</small></button>';
+const thumbs = new Thumbs({ size: 144 });
+
+function pieceShot(id, c, w, s) {
+  const m = pieceModel(id, { c, w, s });
+  return m && { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: PIECE[id].slot === 'bag' } };
 }
 
-export function lookApp({ look, update, selfie, wardrobe, closet }) {
-  let el = null;
+function avatarShot(L, region) {
+  const av = new Avatar(L), [y0, y1, back] = REGION[region];
+  av.tag.visible = false;
+  av.animate(0.016, 'idle', 0);
+  av.root.userData.dispose = () => {
+    av.mesh.geometry.dispose();
+    av.pack?.geometry.dispose();
+    av.mesh.material.dispose();
+    av.skeleton.dispose();
+    av.tag.material.map.dispose();
+    av.tag.material.dispose();
+  };
+  return { object: av.root, box: new THREE.Box3(new THREE.Vector3(-0.34, y0, -0.24), new THREE.Vector3(0.34, y1, 0.24)), view: { yaw: back ? 0.55 : 0.4, elev: 0.1, pad: 1.04, back } };
+}
+
+/** Fills a thumbnail canvas unless it already shows key. */
+const put = (cv, key, make) => cv.dataset.thumb !== key && thumbs.want(cv, key, make);
+
+export function lookApp({ look, update, selfie, wardrobe, closet, tip }) {
+  let el = null, grid = null, preview = null, list = [], shown = 0, sig = null;
+  const f = { slot: 'all', band: 'all', box: 'all', sort: 'band', owned: null };
+  const stage = new Stage({ tip });
+  const owned = () => closet()?.pieces?.filter((x) => PIECE[x.id]) || [];
+
+  const items = () => {
+    const mine = owned(), have = new Set(mine.map((x) => x.id));
+    const all = f.owned ? mine : [...mine, ...CATALOG.filter((p) => !have.has(p.id)).map((p) => ({ id: p.id, c: p.chroma ? 0 : null, w: 0, s: 0, ghost: true }))];
+    const out = all.filter((x) => {
+      const p = PIECE[x.id];
+      return (f.slot === 'all' || p.slot === f.slot) && (f.band === 'all' || p.band === Number(f.band)) && (f.box === 'all' || p.box === f.box);
+    });
+    const by = {
+      band: (a, b) => PIECE[b.id].band - PIECE[a.id].band || PIECE[a.id].name.localeCompare(PIECE[b.id].name),
+      name: (a, b) => PIECE[a.id].name.localeCompare(PIECE[b.id].name),
+      wear: (a, b) => !!a.ghost - !!b.ghost || a.w - b.w,
+      new: (a, b) => !!a.ghost - !!b.ghost || (b.u ?? 0) - (a.u ?? 0),
+    }[f.sort];
+    return out.sort((a, b) => !!a.ghost - !!b.ghost || by(a, b));
+  };
+
+  const tile = (x, fit) => {
+    const p = PIECE[x.id], name = esc(pieceName(p, x.c)), wb = wearBand(x.w);
+    const cls = 'lk-tile' + (x.ghost ? ' ghost' : '') + (!x.ghost && isWorn(fit, p.slot, x) ? ' on' : '') + (preview?.[0] === x.id ? ' peek' : '');
+    return '<button type="button" class="' + cls + '" ' + (x.ghost ? 'data-id="' + x.id + '"' : 'data-u="' + x.u + '"') + ' style="--band:' + BANDS[p.band].color + '" title="' + name + (x.ghost ? '' : ' · ' + WEAR[wb].name) + '">'
+      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i>') + '<span>' + name + '</span></button>';
+  };
+
+  const more = () => {
+    const fit = look().fit || {}, next = list.slice(shown, shown + PAGE);
+    grid.querySelector('.lk-more')?.remove();
+    grid.insertAdjacentHTML('beforeend', next.map((x) => tile(x, fit)).join(''));
+    const tiles = grid.querySelectorAll('.lk-tile');
+    next.forEach((x, i) => {
+      const cv = tiles[shown + i].querySelector('canvas');
+      put(cv, x.id + '|' + (x.c ?? '') + '|' + x.w.toFixed(3) + '|' + x.s, () => pieceShot(x.id, x.c, x.w, x.s));
+    });
+    shown += next.length;
+    if (shown < list.length) {
+      grid.insertAdjacentHTML('beforeend', '<i class="lk-more"></i>');
+      pager.observe(grid.querySelector('.lk-more'));
+    }
+  };
+  const pager = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && more(), { rootMargin: '200px' });
+
+  const fill = () => {
+    if (f.owned === null) f.owned = owned().length > 0;
+    el.querySelector('.lk-owned').classList.toggle('on', f.owned);
+    for (const b of el.querySelectorAll('.lk-slots button')) b.classList.toggle('on', b.dataset.slot === f.slot);
+    list = items();
+    shown = 0;
+    pager.disconnect();
+    grid.innerHTML = '';
+    el.querySelector('.lk-empty').hidden = list.length > 0;
+    more();
+  };
+
+  const stageLook = () => {
+    const L = look();
+    stage.setLook(preview ? { ...L, fit: wearPiece(L.fit || {}, preview) } : L, preview ? pieceName(PIECE[preview[0]], preview[1]) + ' ✕' : '');
+  };
+
   const sync = () => {
     if (!el) return;
     const L = look(), fit = L.fit || {};
-    const owned = closet()?.pieces?.filter((x) => PIECE[x.id]) || [];
-    const sorted = (slot) => owned.filter((x) => PIECE[x.id].slot === slot).sort((a, b) => PIECE[b.id].band - PIECE[a.id].band || PIECE[a.id].name.localeCompare(PIECE[b.id].name));
+    stageLook();
+    const s = owned().map((x) => x.u + ':' + x.w).join(',');
+    if (s !== sig) {
+      sig = s;
+      fill();
+    }
+    const mine = new Map(owned().map((x) => [x.u, x]));
+    for (const b of grid.querySelectorAll('.lk-tile')) {
+      const x = mine.get(Number(b.dataset.u));
+      b.classList.toggle('on', !!x && isWorn(fit, PIECE[x.id].slot, x));
+      b.classList.toggle('peek', !!b.dataset.id && preview?.[0] === b.dataset.id);
+    }
+    const base = { ...L, fit: null, outfit: 'none' };
+    const tone = [L.build, L.skin, L.hairColor, L.hair, L.topColor, L.pantsColor, L.top, L.bag].join();
     el.querySelector('.outfits').innerHTML = OUTFITS.map((o) => {
-      if (wardrobe.owns(o.id)) return '<button type="button" data-v="' + o.id + '"' + (fit.outfit ? ' class="covered"' : '') + '>' + o.name + '</button>';
-      return '<button type="button" class="locked" disabled data-v="' + o.id + '" style="--p:' + wardrobe.progress(o).toFixed(3) + '">' + LOCK + ' ' + o.name + '<small>' + o.unlock.label + '</small></button>';
-    }).join('') + sorted('outfit').map((x) => pieceButton(x, isWorn(fit, 'outfit', x))).join('');
-    const rows = SLOTS.filter((s) => sorted(s).length);
-    const box = el.querySelector('.closet');
-    box.hidden = !rows.length;
-    box.querySelector('.ui-group').innerHTML = rows.map((s) => '<div class="ui-row stack"><span>' + SLOT_NAMES[s] + '</span><div class="pieces">' + sorted(s).map((x) => pieceButton(x, isWorn(fit, s, x))).join('') + '</div></div>').join('');
+      if (wardrobe.owns(o.id)) return '<button type="button" data-v="' + o.id + '"' + (fit.outfit ? ' class="covered"' : '') + '><canvas width="144" height="144"></canvas><span>' + o.name + '</span></button>';
+      return '<button type="button" class="locked" disabled data-v="' + o.id + '" style="--p:' + wardrobe.progress(o).toFixed(3) + '"><canvas width="144" height="144"></canvas><span>' + LOCK + ' ' + o.name + '</span><small>' + o.unlock.label + '</small></button>';
+    }).join('');
+    for (const b of el.querySelectorAll('.outfits button')) put(b.querySelector('canvas'), 'outfit:' + b.dataset.v + '|' + tone, () => avatarShot({ ...base, outfit: b.dataset.v }, 'outfit'));
+    for (const [key, opts] of Object.entries(OPTIONS)) {
+      for (const [v] of opts) put(el.querySelector('.lk-opts[data-key="' + key + '"] [data-v="' + v + '"] canvas'), key + ':' + v + '|' + tone, () => avatarShot({ ...base, [key]: v }, key));
+    }
     for (const row of el.querySelectorAll('[data-covers]')) {
       const c = cover(fit, row.dataset.covers), chip = row.querySelector('.cover');
       row.classList.toggle('covered', !!c);
@@ -50,25 +158,70 @@ export function lookApp({ look, update, selfie, wardrobe, closet }) {
       for (const b of group.querySelectorAll('button[data-v]')) b.classList.toggle('on', b.dataset.v === L[group.dataset.key] && !(group.dataset.key === 'outfit' && fit.outfit));
     }
   };
+
+  const tab = (t) => {
+    for (const b of el.querySelectorAll('.lk-tabs button')) b.classList.toggle('on', b.dataset.tab === t);
+    for (const p of el.querySelectorAll('.lk-pane')) p.hidden = p.dataset.pane !== t;
+  };
+
   return {
     id: 'look',
     name: 'Look',
     icon: ICONS.look,
     color: '#ff9f0a',
     sync,
+    stage,
     render(root) {
       el = root;
+      grid = el.querySelector('.lk-grid');
+      stage.mount(el.querySelector('.lk-stage'));
       for (const [key, colors] of Object.entries(SWATCHES)) {
         el.querySelector('.swatches[data-key="' + key + '"]').innerHTML = colors.map((c) => '<button type="button" data-v="' + c + '" style="--c:' + c + '" aria-label="' + c + '"></button>').join('');
       }
+      for (const [key, opts] of Object.entries(OPTIONS)) {
+        el.querySelector('.lk-opts[data-key="' + key + '"]').innerHTML = opts.map(([v, n]) => '<button type="button" data-v="' + v + '"><canvas width="144" height="144"></canvas><span>' + n + '</span></button>').join('');
+      }
+      el.querySelector('.lk-slots').innerHTML = ['all', 'outfit', ...SLOTS].map((s) => '<button type="button" data-slot="' + s + '">' + (SLOT_NAMES[s] || 'All') + '</button>').join('');
+      const opts = (pairs, all) => (all ? '<option value="all">' + all + '</option>' : '') + pairs.map(([v, n]) => '<option value="' + v + '">' + n + '</option>').join('');
+      el.querySelector('[data-f="band"]').innerHTML = opts(BANDS.map((b, i) => [i, b.name]), 'Rarity');
+      el.querySelector('[data-f="box"]').innerHTML = opts(THEMES.map((t) => [t.id, t.name]), 'Box');
+      el.querySelector('[data-f="sort"]').innerHTML = opts(Object.entries(SORTS));
       for (const row of el.querySelectorAll('[data-covers]')) row.firstElementChild.insertAdjacentHTML('beforeend', '<button type="button" class="cover" hidden></button>');
+      el.addEventListener('change', (e) => {
+        const k = e.target.dataset?.f;
+        if (!k) return;
+        f[k] = e.target.value;
+        fill();
+      });
       el.addEventListener('click', (e) => {
         const fit = look().fit || {};
+        const t = e.target.closest('.lk-tabs button');
+        if (t) return tab(t.dataset.tab);
+        const slot = e.target.closest('.lk-slots button');
+        if (slot) {
+          f.slot = slot.dataset.slot;
+          return fill();
+        }
+        if (e.target.closest('.lk-owned')) {
+          f.owned = !f.owned;
+          return fill();
+        }
+        if (e.target.closest('.stage-tag')) {
+          preview = null;
+          return sync();
+        }
         const off = e.target.closest('.cover');
         if (off) return update({ fit: takeOff(fit, off.dataset.off) });
+        const ghost = e.target.closest('.lk-tile[data-id]');
+        if (ghost) {
+          const p = PIECE[ghost.dataset.id];
+          preview = preview?.[0] === p.id ? null : [p.id, p.chroma ? 0 : null, 0, 0];
+          return sync();
+        }
         const piece = e.target.closest('[data-u]');
         if (piece) {
-          const x = closet()?.pieces?.find((p) => p.u === Number(piece.dataset.u)), p = x && PIECE[x.id];
+          const x = owned().find((p) => p.u === Number(piece.dataset.u)), p = x && PIECE[x.id];
+          preview = null;
           if (p) update({ fit: isWorn(fit, p.slot, x) ? takeOff(fit, p.slot) : wearPiece(fit, entryOf(x)) });
           return;
         }
@@ -81,12 +234,18 @@ export function lookApp({ look, update, selfie, wardrobe, closet }) {
       el.querySelector('#char-roll').addEventListener('click', () => update({ name: randomName() }));
       el.querySelector('#char-reset').addEventListener('click', () => update({ ...DEFAULT_LOOK, name: look().name }));
       el.querySelector('#char-random').addEventListener('click', () => update({ ...randomLook(), outfit: 'none', name: look().name }));
+      tab(owned().length ? 'closet' : 'basics');
       sync();
     },
     onOpen() {
       sync();
+      stage.show(true);
       selfie(true);
     },
-    onLeave: () => selfie(false),
+    onLeave() {
+      preview = null;
+      stage.show(false);
+      selfie(false);
+    },
   };
 }

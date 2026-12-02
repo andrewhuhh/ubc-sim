@@ -15,6 +15,7 @@ import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { store } from '../../core/store.js';
 import { Studio } from '../../render/studio.js';
+import { Stage } from '../stage.js';
 import { SewFx } from './sewfx.js';
 import { Reel, mulberry } from './reel.js';
 import { makeParcel, makeTin, makeSpool, standInModel, frayTexture } from './sewmodels.js';
@@ -153,9 +154,17 @@ export class Sewing {
   build() {
     const root = (this.root = document.createElement('div'));
     root.id = 'sew-kit';
-    root.innerHTML = '<div class="sew-tag" hidden></div><div class="sew-bar"><b>Sewing kit</b><div class="sew-items"></div><span class="sew-keys"></span></div>';
+    root.innerHTML = '<div class="sew-stage" hidden><div class="sew-try"><button type="button" data-try="keep">Keep</button><button type="button" data-try="back">Put back</button></div></div><div class="sew-tag" hidden></div><div class="sew-bar"><b>Sewing kit</b><div class="sew-items"></div><span class="sew-keys"></span></div>';
     document.body.append(root);
     this.tag = root.querySelector('.sew-tag');
+    this.stageEl = root.querySelector('.sew-stage');
+    this.stageEl.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-try]'), r = this.local;
+      if (!b || !r?.tried) return;
+      if (b.dataset.try === 'keep') this.press();
+      else r.dropped = true;
+      this.tryStage(false);
+    });
     this.list = root.querySelector('.sew-items');
     this.keys = root.querySelector('.sew-keys');
     this.list.addEventListener('click', (e) => {
@@ -178,6 +187,8 @@ export class Sewing {
   show(on) {
     this.open = on;
     this.tag.hidden = true;
+    if (!on && this.local?.tried) this.local.dropped = true;
+    this.tryStage(on && !!this.local?.tried && !this.local.dropped);
     if (on) return this.render();
     if (this.local?.phase === 'ready') this.cancel();
   }
@@ -269,12 +280,24 @@ export class Sewing {
       else {
         r.tried = true;
         this.ctx.tryOn(PIECE[r.got.id], r.got);
+        this.tryStage(true);
         const e = this.fx.burst(this.bodyAt(r.av, _v.set(0, 1, 0)), this.ground(r.av), Math.max(2, PIECE[r.got.id].band));
         e.rays.visible = e.ring.visible = e.beam.visible = false;
       }
     } else return false;
     this.hint();
     return true;
+  }
+
+  /** The try-on stage beside the kit: the look with the new piece on, to turn, pose and relight. */
+  tryStage(on) {
+    if (on) {
+      this.stage ??= new Stage({ tip: this.ctx.tip });
+      this.stageEl.prepend(this.stage.el);
+      this.stage.setLook(this.ctx.avatar.look);
+    }
+    this.stageEl.hidden = !on;
+    this.stage?.show(on);
   }
 
   onKey(e) {
@@ -425,6 +448,7 @@ export class Sewing {
     if (run.ownsThread) this.thread.visible = this.needle.visible = false;
     if (run.local) {
       if (run.tried) this.ctx.endTryOn?.(!!run.keep);
+      this.tryStage(false);
       if (run.parcel) {
         this.prop.remove(run.parcel.group);
         this.prop.add(this.tin);
@@ -437,6 +461,7 @@ export class Sewing {
 
   step(run, dt) {
     run.t += dt;
+    if (run.tried && !run.keep && !run.dropped && run.phase === 'reveal') run.t = Math.min(run.t, REVEAL - 0.7);
     const av = run.av, t = run.t;
     if (run.parcel && !run.local) {
       const goal = run.phase === 'reveal' && t > REVEAL - 0.6 ? 0 : 1;
