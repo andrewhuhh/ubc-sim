@@ -23,7 +23,7 @@ import { polyPath } from '../ui/map.js';
 import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH, GROUND } from './terrain.js';
 import { stillWater, oceanMaterial, shoreGround, updateWater } from '../render/water.js';
 import { tideAt } from '../core/gametime.js';
-import { serverClock } from '../net/clock.js';
+import { serverClock } from '../core/realtime.js';
 
 export const AREA_STYLE = {
   farm: { color: '#b2bd85', y: 0.01 },

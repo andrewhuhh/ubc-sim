@@ -95,6 +95,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Two explicit clocks: `core/gametime.js` is the decorative day/night clock, and `core/realtime.js` holds the server clock and the s/min/h display every real countdown uses (docs/TIME.md, checked by `node tools/time-check.mjs`). Seed restocks, crop tends and mushroom windows now count on the server's clock, and Wreck Beach shows sunset as a game-clock time.
 - Crouch, slide and drone down move from C to Ctrl on every platform. Saves that never changed crouch follow, custom keys are kept, leaving the game in the world asks first (so a crouched W can't close the tab), and fullscreen locks the keyboard where the browser allows so Ctrl combos reach the game.
 - Rain streaks are shorter, fainter and tinted toward the sky, and weather now eases from one spell to the next over about 90 seconds (drizzle to full rain, fog rolling in, wind and wet ground following) instead of switching at once.
 - Vehicles no longer hit or scare NPCs: cars pass through the crowd with no knockback, stop or dodge. Walking into people still nudges them aside.

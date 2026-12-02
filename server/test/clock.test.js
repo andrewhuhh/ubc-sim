@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ServerClock } from '../../src/net/clock.js';
+import { ServerClock } from '../../src/core/realtime.js';
 
 describe('server clock', () => {
   it('corrects a stale first stamp with the next prompt answer', () => {

@@ -9,12 +9,12 @@ import { Cast, castLook } from '../../npc/cast.js';
 import { earn } from '../../economy/wallet.js';
 import { frame, merge, post, beam, block, canvasTex, signTexture, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
 import { bindings as K } from '../../core/bindings.js';
+import { clock } from '../../core/realtime.js';
 
 const RED = '#c8102e', ROWS = 8, COLS = 6, H = 2.5, GROW = 1.03, DAB = 0.27;
 const BOT = 0.5 * GROW, LEAN = (1 - 0.45) * 0.5 * GROW / H, WIDE = Math.sqrt(3);
 const FACES = [[0, 1], [WIDE / 2, -0.5], [-WIDE / 2, -0.5]];
 const PAINT = { ...WEAPONS[0], name: 'EUS red', mag: C.paint, pods: 0 };
-const mmss = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const JACKET = ['#c8102e', '#b30f28', '#d4142f'];
 
 const scienceTexture = () => canvasTex(512, 256, (g, w, h) => {
@@ -389,7 +389,7 @@ export class Cairn {
     if (!j) return '';
     const cov = this.coverage, left = Math.max(0, C.time - j.t), pb = this.ctx.paintball;
     const sec = this.guard.shown ? 'Security on Main Mall' : 'Coast is clear';
-    return '<div class="ch-head"><span>Cairn repaint</span><b class="ch-time">' + mmss(left) + '</b></div>'
+    return '<div class="ch-head"><span>Cairn repaint</span><b class="ch-time">' + clock(left * 1000) + '</b></div>'
       + '<div class="ch-sub">' + Math.round(cov * 100) + '% EUS red · ' + sec + '</div>'
       + '<div class="ui-meter' + (cov >= 0.95 ? ' good' : '') + '"><i style="width:' + (cov * 100).toFixed(1) + '%"></i></div>'
       + '<div class="ch-stats"><span>Paint <b>' + pb.mag + '</b> / ' + PAINT.mag + '</span><span>' + K.hint('interact') + ' wrap up</span></div>';
