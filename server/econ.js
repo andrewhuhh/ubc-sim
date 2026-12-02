@@ -1,5 +1,6 @@
 import { ECON } from '../src/net/protocol.js';
 import { apply, WALLET_MAX } from '../src/economy/actions.js';
+import { fitFromCloset } from '../src/economy/closet.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
@@ -41,6 +42,7 @@ export async function econ(request, env, now = Date.now()) {
   const cid = typeof body?.cid === 'string' && new RegExp('^[\\w-]{1,' + ECON.cidMax + '}$').test(body.cid) ? body.cid : null;
   const acts = Array.isArray(body?.acts) ? body.acts : null;
   if (!cid || !acts || acts.length > ECON.actsMax || acts.some((a) => !a || typeof a !== 'object' || !Number.isSafeInteger(a.n))) throw new HttpError(400, 'bad_actions');
+  const look = acts.some((a) => a.t === 'piecesell') ? await lookOf(env, accountId) : null;
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const from = row?.version ?? 0;
@@ -49,13 +51,16 @@ export async function econ(request, env, now = Date.now()) {
     delete book.house;
     const ctx = { now, meter: book.meter, server: true };
     const s = economyOf(data);
+    const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
+    const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;
     let seen = book.seen[cid]?.n ?? 0;
     const results = [], odd = [], news = [];
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     for (const a of acts) {
       if (a.n <= seen) { results.push({ n: a.n, dup: true }); continue; }
       seen = a.n;
-      const { items, seed, ...r } = apply(s, a, { ...ctx, rand });
+      const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn });
+      if (r.ok && a.t === 'piecesell') for (const u of a.us) if (worn.has(u)) off.add(u);
       const it = r.ok && a.t === 'land' && catchEvent(accountId, r.line);
       if (it) news.push(it);
       results.push({ n: a.n, ...r });
@@ -66,11 +71,30 @@ export async function econ(request, env, now = Date.now()) {
     if (cids.length > CIDS) book.seen = Object.fromEntries(cids.slice(0, CIDS));
     putEconomy(data, s);
     if (!(await writeSave(env, accountId, from, data, now))) continue;
+    if (off.size) await takeOff(env, accountId, look, Object.keys(wornFit).filter((slot) => off.has(wornFit[slot][4])));
     if (odd.length) await logAnomaly(env, accountId, { kind: 'econ', detail: odd.slice(0, 20) }, now);
     if (news.length) await announce(env, body.room, news);
     return json({ version: from + 1, from, seen, sections: ownedOf(data), results });
   }
   throw new HttpError(409, 'busy');
+}
+
+/** The account's saved look, for the pieces it wears. */
+async function lookOf(env, accountId) {
+  const row = await env.DB.prepare('SELECT look FROM accounts WHERE id = ?').bind(accountId).first();
+  try {
+    return JSON.parse(row?.look || 'null') || {};
+  } catch {
+    return {};
+  }
+}
+
+/** Takes the slots of pieces sold with `off` out of the saved look, so it never names a piece the closet no longer holds. */
+async function takeOff(env, accountId, look, slots) {
+  const fit = Object.fromEntries(Object.entries(look.fit || {}).filter(([slot]) => !slots.includes(slot)));
+  const next = { ...look, fit };
+  if (!Object.keys(fit).length) delete next.fit;
+  await env.DB.prepare('UPDATE accounts SET look = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(next), Date.now(), accountId).run();
 }
 
 /** The account's wallet in cents (0 without a save). */

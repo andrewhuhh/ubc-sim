@@ -4,10 +4,10 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, clothPrice } from './prices.js';
+import { price, category, itemOf, piecePrice } from './prices.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
-import { BOX } from '../player/cosmeticdata.js';
-import { freshCloset, cleanCloset, rollBox, receive, roomFor, patch } from './closet.js';
+import { BOX, PIECE } from '../player/cosmeticdata.js';
+import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf } from '../activities/fishing/fishloot.js';
@@ -153,7 +153,8 @@ function remove(bag, us) {
  * for rolls; `ctx.meter` (the server's bookkeeping: payout and find buckets and the fish on the line) turns on
  * the limits and makes the rolls binding, which only the server does. Without it, the action's own fields (the
  * catch, the mushroom's mass, the crop's size) stand in for the server's roll as a prediction. `ctx.server` lets the
- * server-only acts (box openings, patches) run; only the server passes it. `ctx.trusted`
+ * server-only act (box openings) run; only the server passes it. `ctx.worn` (server only) is the set of piece ids
+ * the account's look wears, which a piece sale refuses unless it says `off`. `ctx.trusted`
  * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
  * The hour and weather come from `ctx.now` (core/gametime.js), so a cast, a sale or a forage can't claim its own;
  * rain-only mushrooms need rain in their spawn window.
@@ -167,10 +168,11 @@ function remove(bag, us) {
  * line, q } lands it, graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
  * stretches, reel ms), where the server's own clock stands in for r and t; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop.
- * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
- * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us } sells cloth.
+ * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
+ * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
+ * shopkeeper at piecePrice, taking off worn ones only with `off`.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
@@ -258,28 +260,16 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!it) return { ok: false, err: 'no_box' };
       if (!roomFor(s.closet)) return { ok: false, err: 'full' };
       remove(bag, [it.u]);
-      return { ok: true, out: { box: it.id, ...receive(s.closet, rollBox(BOX[it.id], rand), now) } };
+      return { ok: true, out: { box: it.id, ...receive(s.closet, rollBox(BOX[it.id], rand), now, rand) } };
     }
-    case 'patch': {
-      if (!server) return { ok: false, err: 'server_only' };
-      const r = patch(s.closet, a.us, rand, now);
-      return r.ok ? { ok: true, out: r } : r;
-    }
-    case 'clothsell': {
-      const shop = SHOP[a.shop], us = Array.isArray(a.us) ? a.us : [];
-      if (!shop) return { ok: false, err: 'bad_shop' };
-      const list = us.map((u) => s.closet.cloth.find((x) => x.u === u));
+    case 'piecesell': {
+      const us = Array.isArray(a.us) ? a.us : [];
+      if (!SHOP[a.shop]) return { ok: false, err: 'bad_shop' };
+      const list = us.map((u) => s.closet.pieces.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(hourAt(now), weather === 'rain' || weather === 'snow')), sat = (s.shops.sat[shop.id] ||= {});
-      let c = 0;
-      for (const x of list) {
-        const k = 'cloth:' + x.b, n = satOf(s.shops, shop.id, k, now);
-        c += Math.max(1, Math.round(clothPrice(x.b, x.w) * m * Math.max(GLUT.floor, 1 / (1 + GLUT.slope * n))));
-        sat[k] = [n + 1, now];
-      }
-      const set = new Set(us);
-      s.closet.cloth = s.closet.cloth.filter((x) => !set.has(x.u));
-      c = Math.min(c, WALLET_MAX - w.cents);
+      if (!a.off && worn && us.some((u) => worn.has(u))) return { ok: false, err: 'worn' };
+      const set = new Set(us), c = Math.min(list.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.w, x.c), 0), WALLET_MAX - w.cents);
+      s.closet.pieces = s.closet.pieces.filter((x) => !set.has(x.u));
       w.cents += c;
       return { ok: true, c, n: list.length };
     }
