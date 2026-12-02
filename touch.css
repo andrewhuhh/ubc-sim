@@ -80,7 +80,8 @@ body.touch #chat-input { font-size: 16px; }
 body.touch #minimap { pointer-events: auto; top: calc(var(--st) + 52px); right: calc(var(--sr) + 56px); bottom: auto; width: 104px; height: 104px; border-width: 3px; }
 body.touch #speedo { top: calc(var(--st) + 164px); right: calc(var(--sr) + 58px); bottom: auto; }
 body.touch #funstat { top: calc(var(--st) + 216px); right: calc(var(--sr) + 58px); bottom: auto; }
-body.touch #pb-loadout { top: calc(var(--st) + 164px); right: calc(var(--sr) + 56px); bottom: auto; }
+body.touch #pb-loadout { top: calc(var(--st) + 164px); right: calc(var(--sr) + 56px); left: auto; transform: none; align-items: flex-end; }
+body.touch .pb-lw { flex-direction: row; }
 body.touch #toast { top: 30%; max-width: min(80vw, 460px); font-size: var(--ui-t-sm); }
 body.touch #npc-card { bottom: auto; top: calc(30% + 64px); }
 body.touch #run { top: calc(var(--st) + 52px); left: var(--sl); width: 210px; }

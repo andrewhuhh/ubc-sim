@@ -152,9 +152,9 @@ button, select, input { font: inherit; }
 #pb-health { height: 100%; width: 100%; background: #fff; transition: width 0.15s; }
 #pb.low #pb-hp { color: #ff4d6d; }
 #pb.low #pb-health { background: #ff4d6d; }
-#pb-loadout { position: absolute; right: 28px; bottom: 236px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; opacity: 0; transition: opacity 0.45s ease; }
+#pb-loadout { position: absolute; left: 28px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start; gap: 10px; opacity: 0; transition: opacity 0.45s ease; }
 #pb-loadout.show { opacity: 1; transition: opacity 0.08s; }
-.pb-lw { display: flex; align-items: center; gap: 12px; opacity: 0.4; color: #fff; font: 700 11px/1 var(--ui-font); letter-spacing: 0.12em; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0, 10, 30, 0.9); }
+.pb-lw { display: flex; flex-direction: row-reverse; align-items: center; gap: 12px; opacity: 0.4; color: #fff; font: 700 11px/1 var(--ui-font); letter-spacing: 0.12em; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0, 10, 30, 0.9); }
 .pb-lw canvas { filter: drop-shadow(0 1px 2px rgba(0, 10, 30, 0.8)); }
 .pb-lw kbd { margin-right: 6px; padding: 0; min-width: 0; height: auto; border: 0; background: none; color: inherit; font: inherit; opacity: 0.7; }
 .pb-lw.on { opacity: 1; color: var(--ui-gold); }
