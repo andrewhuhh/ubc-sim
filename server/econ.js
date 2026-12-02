@@ -5,7 +5,7 @@ import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
 
 const TRIES = 4, CIDS = 16, TABLES = 4;
-const QUIET = new Set(['funds', 'in_hand']);
+const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand']);
 
 /**
  * The poker tables' banks (D1 casino_tables): the chips bought in at each table and not yet cashed out.
@@ -52,7 +52,7 @@ async function banks(env, acts) {
 
 /**
  * POST /api/econ: applies a device's queued economy actions in order with the server's clock and meters,
- * and answers with the resulting OWNED sections. Each act carries an increasing number n per cid;
+ * and answers with the resulting OWNED keys, in their sections. Each act carries an increasing number `n` per `cid`;
  * an act at or below the last number taken from that cid is a replay and is skipped, so a retried or
  * resent batch never applies twice. A refused act (not enough money, an unknown item) is skipped too.
  * Casino acts carry their outcome back in the result's out.
@@ -73,11 +73,12 @@ export async function econ(request, env, now = Date.now()) {
     const s = economyOf(data);
     let seen = book.seen[cid]?.n ?? 0;
     const results = [], odd = [];
+    const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     for (const a of acts) {
       if (a.n <= seen) { results.push({ n: a.n, dup: true }); continue; }
       seen = a.n;
-      const r = apply(s, a, ctx);
-      results.push({ n: a.n, ok: r.ok, ...(r.err ? { err: r.err } : {}), ...(r.item ? { u: r.item.u } : {}), ...('c' in r ? { c: r.c } : {}), ...(r.out ? { out: r.out } : {}) });
+      const { items, seed, ...r } = apply(s, a, { ...ctx, rand });
+      results.push({ n: a.n, ...r });
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
     }
     book.seen[cid] = { n: seen, at: now };

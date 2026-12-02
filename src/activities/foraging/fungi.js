@@ -5,7 +5,7 @@ import { heightAt, slopeAt, WATER_LEVEL } from '../../world/terrain.js';
 import { OAK, MAPLE, FIR, CEDAR, treeSpec } from '../../world/trees.js';
 import { isClear } from '../../world/clear.js';
 import { FUNGI } from './fungiloot.js';
-import { add as stash } from '../../economy/inventory.js';
+import { economy, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
 import { Studio } from '../../render/studio.js';
 
@@ -226,8 +226,6 @@ export class Fungi {
     const spawnState = this.loadSpawnState();
     this.rainEnriched = spawnState.rain || ctx.weather() === 'rain';
     this.harvested = spawnState.harvested;
-    this.log = this.loadLog();
-    saves.onReplace('fungi', () => { this.log = this.loadLog(); });
     saves.onReplace('cultivatedFungi', () => { this.cultivated = this.loadCultivated(); });
     this.cultivated = this.loadCultivated();
     this.spawns = [];
@@ -240,10 +238,8 @@ export class Fungi {
     this.attachNet(ctx.net);
   }
 
-  loadLog() {
-    const v = saves.get('fungi');
-    if (v && typeof v === 'object') return { count: Number(v.count) || 0, best: v.best && typeof v.best === 'object' ? v.best : {} };
-    return { count: 0, best: {} };
+  get log() {
+    return economy().fungi;
   }
 
   loadSpawnState() {
@@ -264,7 +260,6 @@ export class Fungi {
     try {
       localStorage.setItem(SPAWN_KEY, JSON.stringify({ window: this.window, rain: this.rainEnriched, harvested: [...this.harvested] }));
     } catch {}
-    saves.set('fungi', this.log);
     saves.set('cultivatedFungi', this.cultivated);
   }
 
@@ -404,18 +399,15 @@ export class Fungi {
     this.group.remove(spawn.root);
     this.spawns.splice(this.spawns.indexOf(spawn), 1);
     this.near = null;
-    const rainBoost = this.ctx.weather() === 'rain' ? 1.2 : 1;
-    const mass = Math.min(spawn.spec.kg[1] * 1.25, spawn.mass * rainBoost);
-    const kg = mass < 0.1 ? Math.round(mass * 1000) / 1000 : Math.round(mass * 10) / 10;
-    const prev = this.log.best[spawn.spec.id];
-    const record = prev == null || kg > prev;
-    this.log.count++;
-    if (record) this.log.best[spawn.spec.id] = kg;
     this.save();
-    stash({ k: 'fungi', id: spawn.spec.id, kg });
-    this.showCard(spawn.spec, kg, (record ? (prev == null ? 'First find!' : 'New personal best!') : 'Personal best: ' + fmtKg(prev)) + ' · in your inventory');
-    this.ctx.sound.chime(spawn.spec.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + spawn.spec.tier * 45, 659 + spawn.spec.tier * 60]);
-    this.ctx.net?.send('fungifind', { id: spawn.spec.id, kg });
+    const rain = this.ctx.weather() === 'rain';
+    request({ t: 'forage', id: spawn.spec.id, kg: Math.min(spawn.spec.kg[1] * 1.25, spawn.mass * (rain ? 1.2 : 1)), rain }).then((r) => {
+      if (!r.ok) return this.ctx.toast?.(r.err === 'full' ? 'Your backpack is full' : 'It crumbled in your hands', 1800);
+      const { kg, prev } = r, record = prev == null || kg > prev;
+      this.showCard(spawn.spec, kg, (record ? (prev == null ? 'First find!' : 'New personal best!') : 'Personal best: ' + fmtKg(prev)) + ' · in your inventory');
+      this.ctx.sound.chime(spawn.spec.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + spawn.spec.tier * 45, 659 + spawn.spec.tier * 60]);
+      this.ctx.net?.send('fungifind', { id: spawn.spec.id, kg });
+    });
     return true;
   }
 
