@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
+import { STEP } from '../world/physics.js';
 import { colliders, SOLID, BIKE_STEP } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { boxContact, impulse, nearest } from './impact.js';
@@ -10,6 +11,8 @@ import { waterDrag, spray } from './wading.js';
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
 const GRAVITY = 22;
+const CLIMB = 0.45;
+const HOLD = 1.6;
 const PARKED_BRAKE = 7;
 const coast = (s) => 1.5 + 0.012 * s * s;
 const CLAIM_MS = 2000;
@@ -366,7 +369,7 @@ export class Driving {
     this.wade(this, dt);
     if (this.stalled) this.ctx.tip?.('stall');
     let vl = this.vx * fx + this.vz * fz, vs = this.vx * lx + this.vz * lz;
-    const grounded = this.vy === 0 && !this.stalled;
+    const grounded = !this.air && !this.stalled;
     if (grounded) {
       if (fwd > 0) vl = vl < -0.3 ? Math.min(0, vl + S.brake * fwd * dt) : Math.min(Math.max(vl, S.top * fwd), vl + S.acc * fwd * Math.max(0.25, 1 - vl / S.top) * dt);
       else if (fwd < 0) vl = vl > 0.3 ? Math.max(0, vl + S.brake * fwd * dt) : Math.max(Math.min(vl, S.rev * fwd), vl + S.revAcc * fwd * dt);
@@ -416,7 +419,7 @@ export class Driving {
       const fx = Math.sin(it.a), fz = Math.cos(it.a);
       for (const oz of T.circles) {
         const cx = it.x + fx * oz, cz = it.z + fz * oz;
-        tmp.set(cx, it.y + 0.05, cz);
+        tmp.set(cx, it.y, cz);
         if (!this.walls(physics, tmp, r, T.H)) continue;
         moved = this.push(b, tmp.x - cx, tmp.z - cz) || moved;
       }
@@ -429,7 +432,7 @@ export class Driving {
   walls(physics, pos, r, height) {
     let hit = false;
     physics.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => {
-      if (b.open || pos.y >= b.top - 0.6 || pos.y + height <= b.m) return;
+      if (b.open || b.top <= pos.y + CLIMB || pos.y + height <= b.m) return;
       const [cx, cz, d2] = physics.closest(b, pos.x, pos.z);
       const inside = physics.contains(b, pos.x, pos.z);
       if (!inside && d2 >= r * r) return;
@@ -649,24 +652,29 @@ export class Driving {
     for (let k = 0; k < 4; k++) {
       const lx = k & 1 ? -hx : hx, lz = k < 2 ? T.wheels[0] : T.wheels[1];
       const x = it.x + lx * c + lz * s, z = it.z - lx * s + lz * c;
-      const h = physics.groundAt(x, z, it.y - 0.15, heightAt(x, z));
+      const h = physics.groundAt(x, z, it.y + CLIMB - STEP, heightAt(x, z));
       if (k < 2) front += h / 2; else rear += h / 2;
       if (k & 1) right += h / 2; else left += h / 2;
     }
     const mz = (T.z1 + T.z0) / 2, wx = it.x + s * mz, wz = it.z + c * mz, q = this.ctx.water(wx, wz);
     const float = q ? q.level - T.H * WADING.sink : -Infinity, target = Math.max((front + rear) / 2, float), wb = T.wheels[0] - T.wheels[1];
-    const speed = Math.hypot(b.vx, b.vz), fall = b.vy;
-    if (it.y <= target + 0.05 + speed * dt * 0.6) {
+    const speed = Math.hypot(b.vx, b.vz), fall = b.air ? b.vy : 0, afloat = target === float;
+    if (!b.air && target >= it.y + b.vy * dt - 0.5 * GRAVITY * HOLD * dt * dt) {
       it.y = target;
-      b.vy = 0;
+      b.vy = afloat ? 0 : ((b.vx * s + b.vz * c) * (front - rear)) / wb;
     } else {
+      b.air = true;
       b.vy -= GRAVITY * dt;
       if (q && it.y < q.level) b.vy *= Math.exp(-5 * dt);
-      it.y = Math.max(target, it.y + b.vy * dt);
-      if (it.y === target) b.vy = 0;
+      it.y += b.vy * dt;
+      if (it.y <= target) {
+        it.y = target;
+        b.vy = 0;
+        b.air = false;
+      }
     }
-    const k = 1 - Math.exp(-10 * dt), afloat = target === float;
-    if (b.vy === 0) {
+    const k = 1 - Math.exp(-10 * dt);
+    if (!b.air) {
       it.pitch += ((afloat ? 0.06 : Math.atan2(rear - front, wb)) - it.pitch) * k;
       it.roll += ((afloat ? 0 : T.spec.lean ? (b === this ? this.lean : it.T.spec.kickstand) : Math.atan2(left - right, T.track)) - it.roll) * k;
     }

@@ -764,7 +764,16 @@ function step(dt) {
   }
   knocks();
   trav.contact(dt, hit, fwdIn);
-  if (hit && P.riding) bike.speed *= 0.5;
+  if (hit && P.riding) {
+    const px = P.pos.x - prevX - P.vel.x * dt, pz = P.pos.z - prevZ - P.vel.z * dt, d = Math.hypot(px, pz), vn = d > 1e-6 ? (P.vel.x * px + P.vel.z * pz) / d : 0;
+    if (vn < 0) {
+      P.vel.x -= (vn * px) / d;
+      P.vel.z -= (vn * pz) / d;
+      const s = Math.hypot(P.vel.x, P.vel.z);
+      if (s > 0.1) P.heading = Math.atan2(P.vel.x, P.vel.z) + (bike.speed < 0 ? Math.PI : 0);
+      bike.speed = Math.sign(bike.speed) * Math.max(0, s + BIKE.scrape * vn);
+    }
+  }
 
   let ground = physics.groundAt(P.pos.x, P.pos.z, Math.max(P.pos.y, prevY), heightAt(P.pos.x, P.pos.z));
   const bikeFloat = P.riding ? waterAt(P.pos.x, P.pos.z) : null;
@@ -882,7 +891,7 @@ function step(dt) {
     avatar.root.position.copy(P.pos);
     avatar.root.position.y += P.vis;
     avatar.root.rotation.set(0, P.heading, 0);
-    bike.lean *= 0.9;
+    bike.lean *= Math.exp(-6 * dt);
     bike.pos.y = Math.max(bike.pos.y - 9 * dt, physics.groundAt(bike.pos.x, bike.pos.z, bike.pos.y, Math.max(heightAt(bike.pos.x, bike.pos.z), WATER_LEVEL - 0.3)));
   }
   const bx = Math.sin(bike.heading), bz = Math.cos(bike.heading);

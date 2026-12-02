@@ -14,9 +14,10 @@ export const GAIT = {
 export const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5, impact: 0.1 };
 /**
  * Bike top speed on flat pavement, times `boost`; downhill multiplies it by up to `downhill`. Water deeper than `ford` m
- * stalls it, and it settles `draft` m under the surface.
+ * stalls it, and it settles `draft` m under the surface. Hitting a wall keeps the speed along it, less `scrape` times the speed
+ * into it.
  */
-export const BIKE = { cruise: 13, sprint: 21, boost: 1.35, downhill: 1.5, ford: 0.35, draft: 0.6 };
+export const BIKE = { cruise: 13, sprint: 21, boost: 1.35, downhill: 1.5, ford: 0.35, draft: 0.6, scrape: 0.5 };
 
 /** Terminal fall speed, where DRAG cancels GRAVITY. */
 export const TERMINAL = DRAG.from + Math.sqrt(GRAVITY / DRAG.k);
