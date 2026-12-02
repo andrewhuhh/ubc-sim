@@ -42,11 +42,16 @@ import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
 import { Clubs } from './activities/clubs/clubs.js';
 import { CLUB_PLACES, inArcheryLanes } from './activities/clubs/clubdata.js';
-import { VENUE_PLACES, FESTIVAL_PLACES } from './activities/venues/venuedata.js';
+import { VENUE_PLACES, FESTIVAL_PLACES, FEST } from './activities/venues/venuedata.js';
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { TimeTrials } from './activities/trials/timetrials.js';
 import { TRIAL_PLACES, HOP_FOUNTAINS } from './activities/trials/trialroutes.js';
-import { REC_PLACES } from './activities/rec/recdata.js';
+import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
+import { ZONES } from './activities/fishing/fishzones.js';
+import { SHOPS, CARTS } from './activities/shops/shopdata.js';
+import { addBeaches } from './world/beach.js';
+import { Footprints } from './render/footprints.js';
+import { wetLine } from './render/water.js';
 import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
@@ -392,6 +397,11 @@ const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapI
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
+const beaches = addBeaches(data, scene, [
+  ...Object.values(ZONES).filter((z) => z.at).map((z) => [...z.at, 10]), ...[...SHOPS, ...CARTS].map((s) => [...s.at, 9]), [...FEST.at, 36],
+  [...TRAIL6.fire, 12], [...TRAIL6.path[0], 16], ...TRAIL6.path.map((p) => [...p, 3]),
+]);
+const prints = new Footprints(scene);
 const trials = UBC ? new TimeTrials({
   scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !engaged.held(), hop: HOP, hopBest: saves.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
@@ -1534,6 +1544,7 @@ function frame(now) {
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
+  beaches.update(P.pos);
   prof.lap('world');
   interiors.update(dt, P.pos, lit.glow);
   prof.lap('interiors');
@@ -1541,10 +1552,13 @@ function frame(now) {
   PAINT.uTime.value = now / 1000;
   PAINT.uCloud.value = lit.cover;
   const speed = Math.hypot(P.vel.x, P.vel.z);
+  const walking = state === 'play' && (P.grounded || P.air < 0.12) && !P.riding && !P.driving && !P.swimming && speed > 0.6;
+  const wet = (x, z) => heightAt(x, z) < wetLine();
+  prints.update(dt, { pos: P.pos, heading: P.heading, step: Math.floor((avatar.phase - Math.PI / 2) / Math.PI), on: walking && P.kind === 'sand', ground: heightAt, wet });
   sound.update(dt, {
     weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y - heightAt(P.pos.x, P.pos.z),
-    walking: state === 'play' && (P.grounded || P.air < 0.12) && !P.riding && !P.driving && !P.swimming && speed > 0.6, speed,
-    surface: P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0, gait: avatar.phase,
+    walking, speed,
+    surface: P.kind === 'sand' && wet(P.pos.x, P.pos.z) ? 'wetsand' : P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0, gait: avatar.phase,
     pedal: state === 'play' && P.riding && K.held(keys, 'forward'), rush: P.riding ? Math.abs(bike.speed) : P.grounded ? 0 : Math.hypot(P.vel.x, P.vel.y, P.vel.z),
     listener: camera, pos: P.pos, clock: CLOCK, fountain: HOP[0], zone: locator.zone, tension: paintball.active,
   });
