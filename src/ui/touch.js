@@ -257,7 +257,7 @@ export class TouchControls {
   togglePaintball() {
     const pb = this.ctx.paintball;
     this.key(K.code('paintball'));
-    if (pb.active) this.ctx.toast('Paintball: hold fire and drag to aim, tap the scope to zoom, the arrows switch markers.', 4200);
+    if (pb.active) this.ctx.tip?.('paintballTouch');
   }
 
   fire(e) {

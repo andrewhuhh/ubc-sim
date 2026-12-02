@@ -229,7 +229,7 @@ export class Hackathon {
     this.ui.hideCard();
     this.ctx.sound?.chime?.([523, 659]);
     this.cast.say(this.ta, 'Judging in ' + C.time + ' seconds. The build is red. Go!');
-    this.ctx.toast('Build #' + BUILD + ' is red. Run to the station each failing job names and press ' + K.text('interact') + ' before it sets prod on fire.', 5200);
+    this.ctx.tip?.('hackathon');
   }
 
   spawn() {

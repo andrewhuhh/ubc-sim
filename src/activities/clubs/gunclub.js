@@ -199,7 +199,7 @@ export class GunClub {
     if (fishing?.equipped) fishing.toggle(false);
     this.loaned = true;
     paintball.lend({ weapons: [CLUB_WEAPONS.club], fire: (s) => this.fire(s), leave: () => this.giveBack('Pistol returned and cleared') });
-    toast('Club pistol, ' + CLUB_WEAPONS.club.mag + '-round magazines. Step into the red box and press ' + K.text('interact') + ' to make ready. ' + K.text('reload') + ' reloads.', 4800);
+    this.ctx.tip?.('gunclub');
   }
 
   giveBack(text) {

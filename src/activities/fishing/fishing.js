@@ -388,6 +388,7 @@ export class Fishing {
       this.tilt = 0.9;
       this.bob.copy(this.ctx.player.pos);
       const tags = zone.fresh ? null : conditions(zone, this.ctx.hour(), this.ctx.weather());
+      this.ctx.tip?.('cast', { anchor: this.el.power });
       if (tags?.has('lowTide') || tags?.has('highTide')) toast(tags.has('lowTide') ? 'Low tide' : 'High tide', 1600);
       this.sendRod();
       return;
@@ -463,6 +464,7 @@ export class Fishing {
     this.el.keys.innerHTML = document.body.classList.contains('touch') ? 'Hold the rod button' : 'Hold <kbd>LMB</kbd> or ' + K.hint('jump');
     this.el.alert.textContent = '';
     this.el.reel.hidden = false;
+    this.ctx.tip?.('reel', { anchor: this.el.reel });
     this.tone('triangle', 320, 760, 0.1, 0.07);
     this.setState('reel');
   }
