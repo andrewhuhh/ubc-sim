@@ -334,6 +334,7 @@ const drive = new Driving({
   send: (type, data) => net.send(type, data),
 });
 net.on('veh', (d) => drive.placed(d));
+mp.players.seatOf = (d) => drive.seatOf(d);
 let spot = null;
 const saveSpot = () => { if (spot) store.set(district.spot, spot); };
 setInterval(() => {
