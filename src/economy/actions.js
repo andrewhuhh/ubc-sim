@@ -42,6 +42,9 @@ export const FINDS = {
   seed: { burst: 2000, perMin: 400 },
 };
 
+/** Fares for vehicles that charge to unlock, by vehicle kind (world/vehicles.js `fee`), in cents. */
+export const RIDES = { scooter: 100 };
+
 const BOOK = Object.fromEntries(BOOKSTORE.items.map((it) => [it.id, it]));
 const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 
@@ -124,7 +127,7 @@ function remove(bag, us) {
  * bookkeeping: payout and find buckets and casino stakes) turns on the limits, which only the server applies.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
- * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item;
+ * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
  * produce into a basket; { t: 'sell', shop, us, h, wet } items to a shop at hour h.
  */
@@ -161,6 +164,13 @@ export function apply(s, a, { now, meter = null }) {
       w.cents -= it.price;
       w.owned.push(it.id);
       return { ok: true, c: it.price };
+    }
+    case 'ride': {
+      const c = RIDES[a.kind];
+      if (!c) return { ok: false, err: 'bad_item' };
+      if (c > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= c;
+      return { ok: true, c };
     }
     case 'stash': {
       const e = cleanItem(a.it);

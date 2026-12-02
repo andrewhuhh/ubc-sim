@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
-import { PAYOUTS, apply, fresh } from '../../src/economy/actions.js';
+import { PAYOUTS, RIDES, apply, fresh } from '../../src/economy/actions.js';
 import { BOOKSTORE } from '../../src/activities/venues/venuedata.js';
 
 const signedIn = async () => {
@@ -118,15 +118,20 @@ describe('PUT /api/save and the economy', () => {
     expect((await c.call('GET', '/api/save')).data.data.sections.held.keys.held).toEqual({ u: 1 });
   });
 
-  it('imports a device economy once, into an account that has none', async () => {
+  it('never imports a device economy, even into a new account', async () => {
     const c = await signedIn();
-    const sections = { wallet: { v: 1, keys: { wallet: { cents: 4321, owned: [] } } } };
+    const sections = { wallet: { v: 1, keys: { wallet: { cents: 4321, owned: ['cap'] } } }, backpack: { v: 1, keys: { backpack: { v: 1, next: 2, items: [{ k: 'catch', id: 'herring', u: 1, at: 1 }] } } } };
     const r = await c.call('PUT', '/api/save', { body: { v: 2, sections }, headers: { 'If-Match': '0' } });
-    expect(r.data.imported).toBe(true);
-    expect(r.data.adjusted.wallet.keys.wallet.cents).toBe(4321);
-    const again = await c.call('PUT', '/api/save', { body: { v: 2, sections: { wallet: { v: 1, keys: { wallet: { cents: 99999, owned: [] } } } } }, headers: { 'If-Match': '1' } });
-    expect(again.data.imported).toBeUndefined();
-    expect((await wallet(c)).cents).toBe(4321);
+    expect(r.data.adjusted.wallet.keys.wallet).toEqual({ cents: 0, owned: [] });
+    expect((await send(c, [{ t: 'earn', src: 'pong', c: 100 }])).data.sections.wallet.keys.wallet).toEqual({ cents: 100, owned: [] });
+    expect(await bag(c)).toEqual([]);
+  });
+
+  it('charges the scooter fare from the server table', async () => {
+    const c = await signedIn();
+    const r = await send(c, [{ t: 'ride', kind: 'scooter' }, { t: 'earn', src: 'pong', c: 150 }, { t: 'ride', kind: 'scooter', c: 1 }, { t: 'ride', kind: 'bus' }]);
+    expect(r.data.results.map((x) => x.err ?? x.c)).toEqual(['funds', 150, RIDES.scooter, 'bad_item']);
+    expect((await wallet(c)).cents).toBe(150 - RIDES.scooter);
   });
 
   it('keeps progress saved before the economy moved to the server', async () => {

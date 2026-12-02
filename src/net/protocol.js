@@ -44,12 +44,10 @@ export const SAVE_KEYS = Object.values(SECTIONS).flatMap((s) => s.keys);
 export const SECTION_OF = Object.fromEntries(Object.entries(SECTIONS).flatMap(([name, s]) => s.keys.map((k) => [k, name])));
 
 /**
- * Sections the server owns. PUT /api/save never writes them, except once: the import of a device's local
- * progress into an account that has no economy yet, held to IMPORT_MAX_CENTS of money plus item value.
- * After that they change only through POST /api/econ (src/economy/actions.js).
+ * Sections the server owns. PUT /api/save never writes them; they change only through POST /api/econ
+ * (src/economy/actions.js). A new account starts with an empty economy.
  */
 export const OWNED = ['wallet', 'backpack', 'shops'];
-export const IMPORT_MAX_CENTS = 500_000;
 
 /** POST /api/econ: { cid, acts } where cid names the device's action queue and each act is { n, ...action }. */
 export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };

@@ -167,7 +167,7 @@ describe('mergeSection rules', () => {
 describe('ledger: the economy on a device', () => {
   const led = (dev, fn) => use(dev, () => fn(dev.ledger));
 
-  it('imports what a device earned offline, then sends actions and shows the server result', async () => {
+  it('replays what a device did offline through the server checks, then shows the server result', async () => {
     const a = device();
     apiDown.on = true;
     await boot(a, { online: false });
@@ -203,6 +203,15 @@ describe('ledger: the economy on a device', () => {
     await boot(a);
     await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(200));
     expect(JSON.parse(a.ls.getItem('ubcsim.wallet')).cents).toBe(200);
+  });
+
+  it('starts a new account at the empty economy whatever the device held', async () => {
+    const a = device();
+    a.ls.setItem('ubcsim.wallet', JSON.stringify({ cents: 400000, owned: ['cap'] }));
+    await boot(a);
+    await vi.advanceTimersByTimeAsync(1000);
+    await led(a, ({ economy }) => expect(economy().wallet).toEqual({ cents: 0, owned: [] }));
+    expect((await server(a)).data?.sections?.wallet).toBeUndefined();
   });
 
   it('drops what the server refuses', async () => {

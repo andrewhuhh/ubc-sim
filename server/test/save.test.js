@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { client } from './helpers.js';
 import { env } from 'cloudflare:test';
-import { price } from '../../src/economy/prices.js';
-import { SAVE_KEY_MAX_BYTES, IMPORT_MAX_CENTS } from '../../src/net/protocol.js';
+import { SAVE_KEY_MAX_BYTES } from '../../src/net/protocol.js';
 
 const signedIn = async () => {
   const c = client();
@@ -27,9 +26,6 @@ describe('GET/PUT /api/save', () => {
     expect(got.data.data).toEqual({
       v: 2,
       sections: {
-        wallet: { v: 1, keys: { wallet: { cents: 1250, owned: [] } } },
-        backpack: { v: 1, keys: { backpack: { v: 1, next: 1, items: [] } } },
-        shops: { v: 1, keys: { shops: { v: 1, sat: {} } } },
         notebook: { v: 1, keys: { stats: { sales: 3 } } },
         fishing: { v: 1, keys: { fishbook: { salmon: { n: 2, best: 4.5 } } } },
       },
@@ -66,13 +62,13 @@ describe('GET/PUT /api/save', () => {
 });
 
 describe('import caps', () => {
-  it('holds the imported economy to the import cap and drops local-only and unknown keys', async () => {
+  it('never takes an economy from a PUT and drops local-only and unknown keys', async () => {
     const c = await signedIn();
     const items = Array.from({ length: 50 }, (_, u) => ({ k: 'catch', id: 'herring', kg: 0.2, u: u + 1, at: 1 }));
     const blob = {
       v: 1,
       keys: {
-        wallet: { cents: IMPORT_MAX_CENTS - 300, owned: ['cap', 'cap', 5, 'rod'] },
+        wallet: { cents: 300000, owned: ['cap'] },
         backpack: { v: 1, next: 3, items: [...items, { k: 'bad' }, { k: 'catch', id: 'nope', u: 99 }] },
         stats: { sales: 'x'.repeat(3000), wins: -1e15, ok: 4 },
         settings: { fov: 90 },
@@ -84,14 +80,13 @@ describe('import caps', () => {
     expect(r.status).toBe(200);
     expect(r.data.dropped.sort()).toEqual(['keys', 'made_up', 'settings']);
     const { sections } = (await c.call('GET', '/api/save')).data.data;
-    const keys = { ...sections.wallet.keys, ...sections.backpack.keys, ...sections.notebook.keys };
-    expect(keys.wallet).toEqual({ cents: IMPORT_MAX_CENTS - 300, owned: ['cap'] });
-    const value = keys.backpack.items.reduce((n, e) => n + price(e), 0);
-    expect(keys.backpack.items.length).toBeGreaterThan(0);
-    expect(keys.backpack.items.length).toBeLessThan(50);
-    expect(value).toBeLessThanOrEqual(300);
-    const log = await env.DB.prepare("SELECT detail FROM anomalies WHERE kind = 'import_cap' ORDER BY id DESC").first();
-    expect(JSON.parse(log.detail)).toMatchObject({ items: 50 });
+    const keys = { ...sections.wallet?.keys, ...sections.backpack?.keys, ...sections.notebook.keys };
+    expect(keys.wallet).toBeUndefined();
+    expect(keys.backpack).toBeUndefined();
+    expect(r.data.adjusted.wallet.keys.wallet).toEqual({ cents: 0, owned: [] });
+    expect(r.data.adjusted.backpack.keys.backpack.items).toEqual([]);
+    const log = await env.DB.prepare("SELECT detail FROM anomalies WHERE kind = 'owned_put' ORDER BY id DESC").first();
+    expect(JSON.parse(log.detail)).toEqual({ sections: ['wallet', 'backpack'] });
     expect(keys.stats).toEqual({ sales: 'x'.repeat(2000), wins: -1e9, ok: 4 });
   });
 
@@ -117,9 +112,9 @@ describe('save sections', () => {
     expect(r.data.dropped.sort()).toEqual(['casino', 'wallet']);
     const { sections } = (await c.call('GET', '/api/save')).data.data;
     expect(sections.fishing.keys.fishbook.total).toBe(1);
-    expect(sections.shops).toEqual({ v: 1, keys: { shops: { v: 1, sat: {} } } });
+    expect(sections.shops).toBeUndefined();
     expect(sections.held).toEqual({ v: 1, keys: { held: { u: 4 } } });
-    expect(sections.wallet.keys.wallet).toEqual({ cents: 0, owned: [] });
+    expect(sections.wallet).toBeUndefined();
   });
 
   it('reads a shape-1 save as sections', async () => {

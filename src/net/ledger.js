@@ -3,7 +3,8 @@
 // the actions it hasn't confirmed yet (`pending`), and shows the game `base` with `pending` applied by the
 // same rules the server runs (economy/actions.js), so a sale or a payout shows at once. Each answer replaces
 // `base` and drops the actions it took; anything the server refused or clipped disappears in that step.
-// Without the API the actions wait in localStorage (ubcsim.ledger) and are sent on the next connection.
+// Without the API the actions wait in localStorage (ubcsim.ledger) and are sent on the next connection,
+// where the server checks them like any other; nothing the device holds locally is uploaded as is.
 import { note } from '../core/diag.js';
 import { store } from '../core/store.js';
 import { apply, cleanState, fresh } from '../economy/actions.js';
@@ -75,15 +76,11 @@ function schedule(ms) {
   timer = setTimeout(send, ms);
 }
 
-/** Sends the queued actions. While the account has no economy on the server, the import (net/saves.js) goes first. */
+/** Sends the queued actions. */
 async function send() {
   clearTimeout(timer);
   timer = 0;
   if (!live || busy || !pending.length) return;
-  if (!owner.serverHas && !same(base, fresh())) {
-    owner.importNow();
-    return;
-  }
   busy = true;
   const acts = pending.slice(0, ECON.actsMax).map(({ at, ...a }) => a);
   let retry = 0;
@@ -119,13 +116,11 @@ function take(sections, seen = null) {
   show(next);
 }
 
-// net/saves.js hands this module the OWNED sections it reads from the server, and asks it for the import.
-owner.receive = (sections, importedUpTo) => {
-  if (importedUpTo != null) pending = pending.filter((a) => a.n > importedUpTo);
+// net/saves.js hands this module the OWNED sections it reads from the server.
+owner.receive = (sections) => {
   take(sections);
   schedule(DELAY);
 };
-owner.seq = () => n;
 owner.reset = () => {
   base = fresh();
   pending = [];

@@ -1,6 +1,5 @@
-import { cleanSave, OWNED, IMPORT_MAX_CENTS } from '../src/net/protocol.js';
+import { cleanSave, OWNED } from '../src/net/protocol.js';
 import { cleanState } from '../src/economy/actions.js';
-import { price } from '../src/economy/prices.js';
 import { HttpError, json, readJson } from './http.js';
 
 export async function saveVersion(env, accountId) {
@@ -28,7 +27,11 @@ export function putEconomy(data, s) {
   for (const name of OWNED) data.sections[name] = { v: data.sections[name]?.v ?? 1, keys: { [name]: s[name] } };
 }
 
-export const ownedOf = (data) => Object.fromEntries(OWNED.filter((n) => data.sections[n]).map((n) => [n, { v: data.sections[n].v, keys: data.sections[n].keys }]));
+/** The OWNED sections as clients see them; an account without an economy yet gets the empty one. */
+export const ownedOf = (data) => {
+  const s = economyOf(data);
+  return Object.fromEntries(OWNED.map((n) => [n, { v: data.sections[n]?.v ?? 1, keys: { [n]: s[n] } }]));
+};
 
 /** Writes the save if it is still at `expected`. Returns false when another write got there first. */
 export async function writeSave(env, accountId, expected, data, now) {
@@ -47,24 +50,10 @@ export async function getSave(env, accountId) {
 }
 
 /**
- * The one-time import of a device's economy into an account that has none: money and items are kept up to
- * IMPORT_MAX_CENTS of value between them (the balance first, then items in backpack order).
- */
-function importEconomy(sections) {
-  const s = cleanState({ wallet: sections.wallet?.keys.wallet, backpack: sections.backpack?.keys.backpack, shops: sections.shops?.keys.shops }, IMPORT_MAX_CENTS);
-  let left = IMPORT_MAX_CENTS - s.wallet.cents;
-  const all = s.backpack.items;
-  s.backpack.items = all.filter((e) => (left -= price(e)) >= 0);
-  const want = Math.round(Number(sections.wallet?.keys.wallet?.cents) || 0);
-  const anomaly = s.wallet.cents < want || s.backpack.items.length < all.length ? { kind: 'import_cap', detail: { cents: want, kept: s.wallet.cents, items: all.length, keptItems: s.backpack.items.length } } : null;
-  return { s, anomaly };
-}
-
-/**
  * PUT /api/save. Needs If-Match with the version the client last saw ("0" when the server save is empty,
  * which is how the first-sign-in import writes). A stale version gets 412 with the current one.
- * The body may carry only the sections that changed; the others are kept. OWNED sections are only taken
- * when the account has no economy yet (the import); otherwise the response's `adjusted` carries the server's copy.
+ * The body may carry only the sections that changed; the others are kept. OWNED sections are never taken:
+ * a PUT that carries them is logged, and the response's `adjusted` carries the server's copy.
  */
 export async function putSave(env, accountId, request, now = Date.now()) {
   const match = /^(?:W\/)?"?(\d+)"?$/.exec((request.headers.get('If-Match') || '').trim());
@@ -75,22 +64,13 @@ export async function putSave(env, accountId, request, now = Date.now()) {
   if ((row?.version ?? 0) !== expected) throw new HttpError(412, 'version_conflict', { version: row?.version ?? 0 });
   const data = row ? stored(row) : { v: incoming.v, sections: {} };
   const sent = OWNED.filter((n) => incoming.sections[n]);
-  const fresh = !OWNED.some((n) => data.sections[n]);
-  let anomaly = null, imported = false;
   for (const [name, section] of Object.entries(incoming.sections)) if (!OWNED.includes(name)) data.sections[name] = section;
-  if (sent.length && fresh) {
-    const result = importEconomy(incoming.sections);
-    putEconomy(data, result.s);
-    anomaly = result.anomaly;
-    imported = true;
-  } else if (sent.length) {
-    anomaly = { kind: 'owned_put', detail: { sections: sent } };
-  }
+  const anomaly = sent.length ? { kind: 'owned_put', detail: { sections: sent } } : null;
   if (!(await writeSave(env, accountId, expected, data, now))) throw new HttpError(412, 'version_conflict', { version: await saveVersion(env, accountId) });
   if (anomaly) await logAnomaly(env, accountId, anomaly, now);
   const version = expected + 1;
   const adjusted = sent.length ? ownedOf(data) : null;
-  return json({ version, updatedAt: now, dropped, ...(adjusted ? { adjusted } : {}), ...(imported ? { imported } : {}) }, 200, { ETag: '"' + version + '"' });
+  return json({ version, updatedAt: now, dropped, ...(adjusted ? { adjusted } : {}) }, 200, { ETag: '"' + version + '"' });
 }
 
 /** Records an anomaly for review. Never fails the request it came from. */
