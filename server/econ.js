@@ -103,6 +103,12 @@ async function takeOff(env, accountId, look, slots) {
   await env.DB.prepare('UPDATE accounts SET look = ?, updated_at = ? WHERE id = ?').bind(JSON.stringify(next), Date.now(), accountId).run();
 }
 
+/** The account's wallet in cents (0 without a save). */
+export async function walletOf(env, accountId) {
+  const row = await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(accountId).first();
+  return row ? economyOf(stored(row)).wallet.cents : 0;
+}
+
 const MOVES_KEPT = 128;
 /**
  * Moves money between an account's wallet and a table the Casino DO deals (server/casino.js): c < 0 stakes a bet

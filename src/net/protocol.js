@@ -359,12 +359,22 @@ export function cleanMessage(v) {
 // Server to client: ['f', [[code, room, x, z, away], ...]] friends that are online or moved (at most 1 Hz),
 // ['x', code] a friend went offline, ['r'] the friends list changed (refetch it), ['m', Message] a new message,
 // ['c', code, signal] a call signal from a friend.
+// Coin flip duels between friends (server/presence.js), client to server: ['d', 'ask', code, cents] challenges a friend,
+// ['d', 'yes', id] or ['d', 'no', id] answers. Server to client: ['d', { t: 'ask', id, from, name, c, until }] to the
+// friend, ['d', { t: 'sent', id, to, c, until }] to the challenger, ['d', { t: 'flip', id, a, b, c, win, side }] to both
+// (a challenged b, win is the winner's code, side 'heads' | 'tails'), and ['d', { t: 'off', id, to, why }] when a
+// challenge is refused or ends unflipped (why: DUEL_WHY). Money only moves on a flip.
 export const PRESENCE = {
   path: API + '/presence',
   /** Fan-out period. */
   tick: 1000,
   signalMax: 8192,
 };
+
+/** Coin flip duels: min wager in cents (no max but the wallets and the wallet cap), answer window, per-pair cooldown after a challenge ends. */
+export const DUEL = { min: 100, answer: 20000, cool: 10000 };
+/** Why a duel ended without a flip. */
+export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends', 'pending', 'cool', 'offline', 'bad', 'busy'];
 
 /**
  * The casino (server/casino.js): one Casino Durable Object per room deals every table there over its own WebSocket
