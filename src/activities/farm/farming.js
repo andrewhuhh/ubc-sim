@@ -246,6 +246,7 @@ export class Farming {
     const state = this.stationState(station);
     this.currentStation = station;
     this.panel.dataset.mode = 'station';
+    this.ctx.tip?.('planting', { anchor: this.panel });
     this.panel.querySelector('.seed-kicker').textContent = 'Restocks in ' + restockCountdown();
     this.panel.querySelector('h2').textContent = station.name;
     this.panel.querySelector('.seed-pity').hidden = true;

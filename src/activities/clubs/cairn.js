@@ -232,7 +232,7 @@ export class Cairn {
     cast.say(this.lookout, 'Science hit the Cairn. I\'ll watch Main Mall.');
     this.ui.hideCard();
     this.ctx.sound?.chime?.([392, 523]);
-    toast('Science painted the Cairn blue. Coat every face in EUS red before Campus Security comes up Main Mall. Get within ' + C.reach + ' m and hold fire.', 5200);
+    this.ctx.tip?.('cairn', { vars: { reach: C.reach } });
   }
 
   reset() {
