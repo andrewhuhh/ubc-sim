@@ -6,6 +6,9 @@ export const PROTOCOL = 1;
 export const API = '/api';
 export const SESSION_COOKIE = 'ubcsim_session';
 
+/** Query parameter the magic link carries its token in. The page posts it to /api/auth/consume. */
+export const SIGNIN_PARAM = 'signin';
+
 export const NAME_MAX = 18;
 export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor'];
 
@@ -35,6 +38,8 @@ export const SAVE_KEYS = [
  * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null }} SaveState
  * @typedef {{ account: Account, save: { version: number }, created: boolean }} SessionResponse  POST /api/session
  * @typedef {{ name?: string, look?: Look }} ProfileRequest  PUT /api/profile
+ * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
+ * @typedef {{ token: string }} ConsumeRequest  POST /api/auth/consume, answered like SessionResponse with `switched` for `created`
  * @typedef {{ error: string, version?: number }} ErrorResponse  any 4xx/5xx
  */
 
@@ -43,6 +48,13 @@ export function cleanName(v) {
   if (typeof v !== 'string') return null;
   const s = v.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
   return s || null;
+}
+
+/** @returns {string | null} a lower-cased address, or null when it doesn't look like one */
+export function cleanEmail(v) {
+  if (typeof v !== 'string') return null;
+  const s = v.trim().toLowerCase();
+  return s.length <= 254 && /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/.test(s) ? s : null;
 }
 
 /** @returns {Look | null} only the known look fields, each a short plain token or #rrggbb colour */

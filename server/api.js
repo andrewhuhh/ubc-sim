@@ -2,6 +2,7 @@ import { PROTOCOL, cleanName, cleanLook } from '../src/net/protocol.js';
 import { HttpError, json, readJson } from './http.js';
 import { findSession, requireSession, issueSession, createGuest, loadAccount } from './session.js';
 import { saveVersion, getSave, putSave } from './save.js';
+import { requestLink, consumeLink } from './magic.js';
 
 /** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
 async function session(request, env) {
@@ -45,6 +46,8 @@ const ROUTES = {
   'GET /api/health': () => json({ ok: true, protocol: PROTOCOL }),
   'POST /api/session': session,
   'PUT /api/profile': profile,
+  'POST /api/auth/email': requestLink,
+  'POST /api/auth/consume': consumeLink,
   'GET /api/save': async (request, env) => getSave(env, (await requireSession(env, request)).accountId),
   'PUT /api/save': async (request, env) => putSave(env, (await requireSession(env, request)).accountId, request),
 };

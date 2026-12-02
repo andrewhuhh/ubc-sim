@@ -3,9 +3,17 @@
 // Every call fails soft: without the API (a static server, an outage) the game stays local-only.
 import { store } from '../core/store.js';
 import { note } from '../core/diag.js';
-import { API, PROTOCOL, SAVE_KEYS, SAVE_SHAPE, cleanName, cleanLook } from './protocol.js';
+import { API, PROTOCOL, SAVE_KEYS, SAVE_SHAPE, SIGNIN_PARAM, cleanName, cleanLook } from './protocol.js';
 
-export const account = { online: false, id: null, email: null };
+export const account = { online: false, id: null, email: null, signedIn: false };
+const listeners = new Set();
+const changed = () => { for (const fn of listeners) fn(account); };
+
+/** Calls fn(account) whenever the session or its email changes. */
+export function onAccount(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
 
 async function call(method, path, body, headers = {}) {
   const res = await fetch(API + path, {
@@ -60,16 +68,42 @@ export function saveProfile(look) {
 
 addEventListener('pagehide', () => { if (profileTimer) pushProfile(); });
 
+/** Mails a sign-in link for the email. Resolves with 'sent', 'bad_email', 'rate_limited' or 'failed'. */
+export async function requestLink(email) {
+  const r = await call('POST', '/auth/email', { email }).catch(() => null);
+  if (r?.ok) return 'sent';
+  return ['bad_email', 'rate_limited'].includes(r?.data?.error) ? r.data.error : 'failed';
+}
+
+/** Uses a sign-in link token from the page URL, if there is one, and strips it from the address bar. */
+async function consumeLink() {
+  const url = new URL(location.href);
+  const token = url.searchParams.get(SIGNIN_PARAM);
+  if (!token) return;
+  url.searchParams.delete(SIGNIN_PARAM);
+  history.replaceState(history.state, '', url);
+  const r = await call('POST', '/auth/consume', { token });
+  if (!r.ok) {
+    note('warn', 'account: sign-in link refused', { error: r.data?.error });
+    account.linkError = r.data?.error || 'failed';
+    return;
+  }
+  account.signedIn = true;
+  store.set('profile', { ...store.get('profile', null), dirty: false });
+}
+
 /**
  * Starts or resumes the session. Resolves with the account's look (name included) when the server copy
  * should replace the local one, else null. Never rejects.
  */
 export async function connect() {
   try {
+    await consumeLink();
     const r = await call('POST', '/session');
     if (!r.ok) throw new Error('session ' + r.status);
     const { account: acc, save } = r.data;
     Object.assign(account, { online: true, id: acc.id, email: acc.email });
+    changed();
     if (!save.version) importLocal().catch(() => {});
     const local = store.get('look', null);
     if (store.get('profile', null)?.dirty || !acc.name || !acc.look) {
