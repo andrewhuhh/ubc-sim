@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { heightAt } from './terrain.js';
+import { heightAt, WATER_LEVEL } from './terrain.js';
 import { colliders, ARCH } from './colliders.js';
 import { bake } from './furniture.js';
 import { DRIVE } from './vehicledata.js';
 
 const RANGE = 220;
-const C = Object.fromEntries(Object.entries({ glass: '#26313b', tyre: '#1c1d1f', rim: '#8d9398', lamp: '#ece8d6', tail: '#a8221e', trim: '#2b2e31', white: '#eef1f3', navy: '#1f3d78', roof: '#c4c9cc', sign: '#f0b43a', bellows: '#3a3d40', plate: '#e4e6e0', dash: '#4a4e55', seat: '#565b63', liner: '#c9c5bb', floor: '#5c5f63', pole: '#d9b430', bseat: '#2f4a7a', winCar: '#3c5a6c', winBus: '#5f8aa3', winBox: '#4b5f6a', crate: '#3d4147' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const C = Object.fromEntries(Object.entries({ glass: '#26313b', tyre: '#1c1d1f', rim: '#8d9398', lamp: '#ece8d6', tail: '#a8221e', trim: '#2b2e31', white: '#eef1f3', navy: '#1f3d78', roof: '#c4c9cc', sign: '#f0b43a', bellows: '#3a3d40', plate: '#e4e6e0', dash: '#4a4e55', seat: '#565b63', liner: '#c9c5bb', floor: '#5c5f63', pole: '#d9b430', bseat: '#2f4a7a', wood: '#9b7650', plank: '#6e5236', winCar: '#3c5a6c', winBus: '#5f8aa3', winBox: '#4b5f6a', crate: '#3d4147' }).map(([k, v]) => [k, new THREE.Color(v)]));
 
 const GLASS = new Set([C.winCar, C.winBus, C.winBox]);
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(1, 1, 1);
@@ -248,6 +248,104 @@ const scooter = ({ r, wz }) => (paint) => {
   return parts;
 };
 
+function strakes(parts, sheer, y, h, t, color) {
+  for (const s of [-1, 1]) for (let i = 0; i + 1 < sheer.length; i++) {
+    const [z0, w0] = sheer[i], [z1, w1] = sheer[i + 1];
+    parts.push([...bar([s * w0, y, z0], [s * w1, y, z1], t, h), color]);
+  }
+}
+
+function shell(sheer, y0, y1, flare, lo = y0, hi = y1, out = 0) {
+  const pos = [], n = sheer.length, w = (k, y) => Math.max(0.02, sheer[k][1] - (flare * (y1 - y)) / (y1 - y0) + out);
+  const quad = (a, b, c, d) => pos.push(...a, ...b, ...c, ...a, ...c, ...d, ...a, ...c, ...b, ...a, ...d, ...c);
+  for (const s of [-1, 1]) for (let i = 0; i + 1 < n; i++) {
+    const z0 = sheer[i][0], z1 = sheer[i + 1][0];
+    quad([s * w(i, lo), lo, z0], [s * w(i + 1, lo), lo, z1], [s * w(i + 1, hi), hi, z1], [s * w(i, hi), hi, z0]);
+  }
+  const z = sheer[n - 1][0];
+  if (!out) quad([-w(n - 1, lo), lo, z], [w(n - 1, lo), lo, z], [w(n - 1, hi), hi, z], [-w(n - 1, hi), hi, z]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+const ROW_SHEER = [[1.8, 0.04], [1.4, 0.4], [0.8, 0.6], [0, 0.68], [-0.8, 0.66], [-1.4, 0.6], [-1.76, 0.52]];
+const rowboat = () => (paint) => {
+  const parts = [
+    [hull([[1.8, 0.12, 0.02], [1.55, -0.08, 0.1], [1.0, -0.18, 0.26], [-1.2, -0.2, 0.3], [-1.74, -0.06, 0.34], [-1.76, 0.12, 0.38], [-0.6, 0.12, 0.53], [0.7, 0.12, 0.5]]), I, paint],
+    [shell(ROW_SHEER, 0.12, 0.58, 0.14), I, paint],
+    [box(0.8, 0.025, 2.4), at(0, 0.13, -0.3), C.plank],
+    [box(1.2, 0.05, 0.24), at(0, 0.36, 0.15), C.wood],
+    [box(1.02, 0.05, 0.34), at(0, 0.36, -1.3), C.wood],
+    [box(0.74, 0.05, 0.22), at(0, 0.36, 1.2), C.wood],
+  ];
+  strakes(parts, ROW_SHEER, 0.595, 0.04, 0.09, C.wood);
+  for (const s of [-1, 1]) {
+    parts.push([new THREE.CylinderGeometry(0.025, 0.025, 0.12, 5), at(s * 0.68, 0.66, 0.15), C.trim]);
+    parts.push([...bar([s * 0.4, 0.62, 0.45], [s * 1.75, 0.05, -0.2], 0.05), C.wood]);
+    parts.push([...bar([s * 1.7, 0.08, -0.17], [s * 2.15, -0.06, -0.4], 0.03, 0.17), C.wood]);
+  }
+  return parts;
+};
+
+const rowCockpit = () => ({ parts: [[box(0.8, 0.025, 2.4), at(0, 0.135, -0.3), C.plank]] });
+
+const MOTOR_SHEER = [[2.4, 0.05], [2.0, 0.5], [1.2, 0.86], [0, 0.96], [-1.2, 0.95], [-2.32, 0.88]];
+const motorboat = () => (paint) => {
+  const parts = [
+    [hull([[2.4, 0.2, 0.02], [2.1, -0.1, 0.12], [1.2, -0.32, 0.06], [-2.3, -0.3, 0.06], [-2.32, 0, 0.68], [-2.32, 0.2, 0.78], [0, 0.2, 0.86], [1.6, 0.2, 0.62]]), I, paint],
+    [shell(MOTOR_SHEER, 0.2, 0.78, 0.1), I, C.white],
+    [shell(MOTOR_SHEER, 0.2, 0.78, 0.1, 0.58, 0.68, 0.012), I, paint],
+    [hull([[2.44, 0.8, 0.05], [1.0, 0.8, 0.92], [1.0, 0.72, 0.92], [2.4, 0.72, 0.05]]), I, C.white],
+    [box(1.7, 0.03, 3.3), at(0, 0.21, -0.65), C.floor],
+    [box(0.55, 0.52, 0.4), at(0.42, 0.47, 0.55), C.white],
+    [box(1.56, 0.34, 0.02), at(0, 0.98, 0.86, 0, -0.45), C.winCar],
+    [box(1.6, 0.03, 0.03), at(0, 1.15, 0.79, 0, -0.45), C.trim],
+    [box(0.5, 0.48, 0.3), at(-0.42, 0.45, 0.6), C.white],
+    [box(1.6, 0.12, 0.5), at(0, 0.5, -1.65), C.seat],
+    [box(1.6, 0.4, 0.08), at(0, 0.74, -1.92, 0, -0.12), C.seat],
+    [box(0.38, 0.46, 0.5), at(0, 0.98, -2.58), C.trim],
+    [box(0.36, 0.08, 0.48), at(0, 1.24, -2.58), C.dash],
+    [box(0.11, 1.0, 0.13), at(0, 0.3, -2.6), C.trim],
+    [box(0.13, 0.18, 0.4), at(0, -0.22, -2.56), C.trim],
+    [box(0.02, 0.24, 0.18), at(0, -0.12, -2.8), C.rim],
+  ];
+  for (const s of [-1, 1]) parts.push([box(0.5, 0.1, 0.46), at(s * 0.42, 0.5, -0.15), C.seat], [box(0.5, 0.46, 0.08), at(s * 0.42, 0.76, -0.4, 0, -0.12), C.seat]);
+  strakes(parts, MOTOR_SHEER, 0.795, 0.04, 0.1, C.trim);
+  return parts;
+};
+
+const motorCockpit = () => ({ parts: [[box(0.55, 0.04, 0.4), at(0.42, 0.75, 0.55), C.dash]], wheel: [0.42, 0.9, 0.36, 0.5, 0.16] });
+
+const PIER = { top: WATER_LEVEL + 0.6, w: 2.2, back: 1.5, posts: 3 };
+
+function piers(list) {
+  const parts = [], shapes = [];
+  for (const { x, z, a, len } of list) {
+    const r = (a * Math.PI) / 180, fx = Math.sin(r), fz = Math.cos(r), lx = Math.cos(r), lz = -Math.sin(r), mid = (len - PIER.back) / 2, run = len + PIER.back;
+    const pt = (s, l) => [x + fx * s + lx * l, z + fz * s + lz * l];
+    const [cx, cz] = pt(mid, 0);
+    parts.push([box(PIER.w, 0.1, run), at(cx, PIER.top - 0.05, cz, r), C.wood]);
+    for (let s = -PIER.back + 0.6; s < len; s += 0.6) {
+      const [px, pz] = pt(s, 0);
+      parts.push([box(PIER.w - 0.04, 0.012, 0.03), at(px, PIER.top + 0.001, pz, r), C.plank]);
+    }
+    let floor = Infinity;
+    for (let s = PIER.posts / 2; s <= len; s += PIER.posts) for (const l of [-1, 1]) {
+      const [px, pz] = pt(Math.min(s, len - 0.15), l * (PIER.w / 2 + 0.08)), bottom = heightAt(px, pz) - 0.3, top = PIER.top + 0.4;
+      floor = Math.min(floor, bottom);
+      parts.push([new THREE.CylinderGeometry(0.13, 0.13, top - bottom, 7), at(px, (top + bottom) / 2, pz), C.plank]);
+    }
+    for (const l of [-1, 1]) {
+      const [px, pz] = pt(mid, l * (PIER.w / 2 - 0.1));
+      parts.push([box(0.14, 0.22, run), at(px, PIER.top - 0.2, pz, r), C.plank]);
+    }
+    shapes.push([cx, cz, lx, lz, PIER.w / 2 + 0.2, run / 2, Math.min(floor, WATER_LEVEL - 1), PIER.top]);
+  }
+  return { parts, shapes };
+}
+
 const scooterCockpit = ({ wz }) => ({ parts: [[box(0.07, 0.004, 0.05), at(0, 1.081, wz - 0.13), C.winBus]] });
 
 function racks(spots) {
@@ -373,14 +471,22 @@ const TYPES = [
   { kind: 'scooter', cls: 'scooter', weight: 0, paints: ['lyme'], build: scooter, cockpit: scooterCockpit, m: { L: 1.12, W: 0.5, H: 1.15, r: 0.11, wz: 0.42 },
     seats: (d) => [{ x: 0, z: -0.05, y: d.r + 0.09, pose: 'stand', eye: [0, 1.82, 0.05], board: [0.7, 0] }],
     drive: DRIVE.scooter },
+  { kind: 'rowboat', cls: 'boat', weight: 0, paints: ['white', 'teal', 'red', 'forest', 'navy'], build: rowboat, cockpit: rowCockpit, m: { L: 3.6, W: 1.4, H: 0.62, wz: 1.2 },
+    seats: () => [0.15, -1.3, 1.2].map((z) => ({ x: 0, z, y: -0.1, pose: 'sit', eye: [0, 1.02, z + 0.1], board: [1.25, z] })),
+    solids: () => [[0, 0, 0.66, 1.78, 0.62]],
+    drive: DRIVE.rowboat },
+  { kind: 'motorboat', cls: 'boat', weight: 0, paints: ['navy', 'red', 'teal', 'black'], build: motorboat, cockpit: motorCockpit, m: { L: 4.8, W: 1.95, H: 0.82, wz: 1.6 },
+    seats: () => [[0.42, -0.15], [-0.42, -0.15], [0.42, -1.65], [-0.42, -1.65]].map(([x, z]) => ({ x, z, y: 0.09, pose: 'sit', eye: [x, 1.2, z + 0.1], board: [1.55, z + (x < 0 ? 0.5 : 0)] })),
+    solids: () => [[0, -0.05, 0.94, 2.38, 0.8]],
+    drive: DRIVE.motorboat },
 ].map((t) => {
   const d = t.m;
   if (t.seats) {
     const seats = t.seats(d), make = t.build(d), seat = [seats[0].x, seats[0].z, seats[0].y];
     return {
       kind: t.kind, cls: t.cls, weight: t.weight, mass: t.drive.mass, paints: t.paints.map((p) => PAL[p]), make, seats, L: d.L, W: d.W, H: d.H, z0: -d.L / 2, z1: d.L / 2, axles: [d.wz, -d.wz], track: 0.2, seat, eye: seats[0].eye,
-      solids: [[0, 0, d.W / 2 - 0.08, d.L / 2, d.H - 0.25]], cockpit: () => t.cockpit(d),
-      spec: { revAcc: t.drive.acc * 0.5, camDist: Math.max(3.2, 4 + d.L * 0.6), camH: Math.max(1.7, 0.9 + d.H * 0.6 + d.L * 0.1), geared: true, ...t.drive },
+      solids: t.solids?.(d) ?? [[0, 0, d.W / 2 - 0.08, d.L / 2, d.H - 0.25]], cockpit: () => t.cockpit(d),
+      spec: { revAcc: t.drive.acc * 0.5, camDist: Math.max(3.2, 4 + d.L * 0.6), camH: Math.max(1.7, 0.9 + d.H * 0.6 + d.L * 0.1), geared: true, tilt: !!(t.drive.lean || t.drive.boat), ...t.drive },
     };
   }
   const bus = t.cls === 'bus', L = d.L, W = d.W;
@@ -513,12 +619,20 @@ export function addVehicles(data, group, paint, parking = {}) {
   const docks = row(parking.scooter || [], 0.9), extra = [
     ...row(parking.moto || [], 1.2).map((s) => [TYPES.find((T) => T.kind === 'motorcycle'), s]),
     ...docks.filter((s, k) => k % 4 !== 3).map((s) => [TYPES.find((T) => T.kind === 'scooter'), s]),
+    ...(parking.boat || []).map(({ kind, x, z, a }) => [TYPES.find((T) => T.kind === kind), { x, z, a: (a * Math.PI) / 180 }]),
   ];
   if (docks.length) {
     const rack = new THREE.Mesh(bake(racks(parking.scooter)), mat);
     rack.castShadow = rack.receiveShadow = true;
     rack.name = 'scooter-racks';
     group.add(rack);
+  }
+  if (parking.pier?.length) {
+    const { parts, shapes } = piers(parking.pier), pier = new THREE.Mesh(bake(parts), mat);
+    pier.castShadow = pier.receiveShadow = true;
+    pier.name = 'piers';
+    group.add(pier);
+    for (const [x, z, ux, uz, hx, hz, y0, y1] of shapes) colliders.obb(x, z, ux, uz, hx, hz, y0, y1, ARCH);
   }
   const geos = [], count = (V.car.length + V.bus.length) / 3 + extra.length;
   let verts = 0, gverts = 0;
@@ -536,8 +650,8 @@ export function addVehicles(data, group, paint, parking = {}) {
   const list = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const place = (g, T, paint, x, z, a) => {
-    const c = Math.cos(a), s = Math.sin(a), y = heightAt(x, z), L = T.L;
-    const pitch = Math.atan2(heightAt(x - s * L * 0.45, z - c * L * 0.45) - heightAt(x + s * L * 0.45, z + c * L * 0.45), L * 0.9);
+    const c = Math.cos(a), s = Math.sin(a), boat = T.spec.boat, y = boat ? Math.max(WATER_LEVEL, heightAt(x, z) + boat.draft) : heightAt(x, z), L = T.L;
+    const pitch = boat ? 0 : Math.atan2(heightAt(x - s * L * 0.45, z - c * L * 0.45) - heightAt(x + s * L * 0.45, z + c * L * 0.45), L * 0.9);
     const it = { slot: list.length, T, paint, g, x, z, y, a, pitch: Math.max(-0.12, Math.min(0.12, pitch)), roll: 0, shapes: [], id: 0, gid: -1, on: false, driver: null, pax: Array(T.seats.length).fill(null), home: { x, z, a } };
     for (const [ox, oz, hx, hz] of T.solids) {
       const shape = colliders.obb(x + ox * c + oz * s, z - ox * s + oz * c, c, -s, hx, hz, 0, 0, ARCH);
@@ -598,7 +712,7 @@ export function addVehicles(data, group, paint, parking = {}) {
   extra.forEach(([T, { x, z, a }], i) => {
     const paintIx = Math.floor(hash(i * 7 + 3) * T.paints.length);
     place(geo(T.kind + paintIx, () => T.make(T.paints[paintIx])), T, paintIx, x, z, a);
-    list[list.length - 1].roll = T.spec.kickstand;
+    list[list.length - 1].roll = T.spec.kickstand ?? 0;
   });
   const mesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, verts), 0, mat), gmesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, gverts), 0, glassMat);
   gmesh.frustumCulled = false;

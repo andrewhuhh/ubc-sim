@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Boats: rowboats and motorboats at Spanish Banks, the Fraser foreshore and Wreck Beach, with piers at the first two. They float and bob, the motorboat climbs onto a plane and leaves a wake, they run aground in the shallows, and they carry passengers. Board from a pier, the beach or the water, and swim up to a pier to climb out.
 - Look app redesign: a character stage you drag to turn, with Idle, Walk, Run, Sit, Hero and Wave poses and Day, Night, Studio and Golden light plus a light angle. Every piece, outfit and picker option has a rendered thumbnail with its colourway, pattern and wear, a rarity edge and a wear chip, loaded as you scroll. The Closet filters by slot, rarity and box, sorts, and can show the whole catalog to preview unowned pieces on the stage. Sewing kit try-on opens the same stage and holds the reveal until you keep the piece or put it back.
 - Casino chips from $1 to $10K ($1, $5, $25, $100, $500, $1K, $5K, $10K) in classic colours with edge spots and value faces. Every table has the same compact tray, bet stacks on the felt break into those denominations, and blackjack bets and poker buy-ins are built by tapping chips.
 - First-person body: the camera rides your avatar's head, so it follows the body's lean and sway while climbing, mantling, swimming, riding and tumbling (horizon kept level through spins), and you see your arms, hands, legs and outfit when you look down, with the head hidden from your own view only. Camera shake (Settings → Graphics, with a strength slider) adds head bob, a landing nod and light shake at high speed and on hard impacts; it is gentle by default and off when the system asks for reduced motion.
@@ -101,6 +102,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Things floating just above the sea no longer drop out of sight behind it at low camera angles: the ocean plane is tessellated, so its depth stays accurate near the camera.
 - World labels, name tags and chat bubbles no longer flicker behind casino tables, the sewing kit, the notebook, the backpack, shop and bus-stop panels, the killcam or the reel-in: every focused view hides them and brings them back on exit.
 - Third-person camera: the frame loop no longer throws whenever a wall or prop blocks the camera (a `const` was reassigned in the occlusion search).
 - Projectiles: paintball arcs match across frame rates, a half-drawn arrow is aimed for its real speed instead of landing low, the shared paintball limit no longer deletes your own shots in flight, and line-of-sight checks sample long lines every 0.5 m (up to 64 samples) so thin walls and crests block them.

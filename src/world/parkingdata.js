@@ -1,4 +1,4 @@
-// Street-level parking for parked two-wheelers, in world metres (x east, z south) and headings in degrees.
+// Parking for two-wheelers and boats, in world metres (x east, z south) and headings in degrees.
 // Motorcycles: UBC Parking allows motorcycles in the parkades' designated areas and runs a motorcycle and scooter shed on Walter Gage Road
 // (parking.ubc.ca/motorcycle-and-scooter-parking, planning.ubc.ca/transportation/driving/parking). OSM has no amenity=motorcycle_parking on campus,
 // so each row sits on the kerb nearest the shed or a parkade (OSM ways named below), clear of buildings and parked cars.
@@ -34,6 +34,24 @@ export const PARKING = {
       { name: 'West Mall Swing Space', x: -719.5, z: -287.1, a: 298, n: 4 },
       { name: 'Wesbrook Village', x: 604, z: 617.9, a: 31, n: 4 },
       { name: 'Totem Park', x: -552.1, z: 220.9, a: 117, n: 4 },
+    ],
+    // Boat launches. OSM has no marina, slipway or pier on campus, so these are placed by hand on the terrain's shoreline:
+    // Spanish Banks below the Central Parking Lot, the Fraser foreshore and Wreck Beach. Piers run from x, z (where the
+    // sand is 0.4 m above the water) out along heading a for len m. Rowboats on the beach rest with their stern on the sand.
+    pier: [
+      { name: 'Spanish Banks', x: 1541.4, z: -1920, a: 176, len: 24 },
+      { name: 'Fraser foreshore', x: 459, z: 1697.5, a: -29, len: 24 },
+    ],
+    boat: [
+      { name: 'Spanish Banks pier', kind: 'motorboat', x: 1544.6, z: -1930.8, a: 176 },
+      { name: 'Spanish Banks pier', kind: 'rowboat', x: 1539.8, z: -1927.1, a: -4 },
+      { name: 'Spanish Banks', kind: 'rowboat', x: 1550.8, z: -1925.4, a: 176 },
+      { name: 'Spanish Banks', kind: 'rowboat', x: 1554.3, z: -1925.8, a: 176 },
+      { name: 'Fraser foreshore pier', kind: 'motorboat', x: 451.6, z: 1706, a: -29 },
+      { name: 'Fraser foreshore pier', kind: 'rowboat', x: 457.4, z: 1704.6, a: 151 },
+      { name: 'Wreck Beach', kind: 'rowboat', x: -1309.6, z: -100.3, a: -95 },
+      { name: 'Wreck Beach', kind: 'rowboat', x: -1309.1, z: -103.8, a: -95 },
+      { name: 'Wreck Beach', kind: 'motorboat', x: -1319.3, z: -92.1, a: -95 },
     ],
   },
 };
