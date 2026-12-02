@@ -25,5 +25,12 @@
   node["barrier"="bollard"]({{bbox}});
   node["tourism"="information"]["information"~"^(board|map)$"]({{bbox}});
   way["water"]({{bbox}});
+  nwr["amenity"~"^(university|college|research_institute|school|kindergarten|childcare|hospital|place_of_worship)$"]({{bbox}});
+  way["boundary"="protected_area"]({{bbox}});
+  relation["boundary"="protected_area"]({{bbox}});
+  nwr["historic"]({{bbox}});
+  node["man_made"~"^(tower|monitoring_station)$"]({{bbox}});
+  node["tourism"="information"]({{bbox}});
+  node["entrance"]({{bbox}});
 );
 out geom;
