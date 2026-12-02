@@ -1083,6 +1083,7 @@ const coinFlip = new CoinFlip({
   social, scene,
   me: () => P.pos,
   avatarAt: (code) => { const p = peerBy(code); return (p && mp.players.avatarOf(p.id)?.root.position) || null; },
+  name: (code) => social.name(code) || peerBy(code)?.name,
   changed: () => flipScreen.draw(),
   show: () => { if (held.active === 'phone') phone.openApp('flip'); },
   notify: (t) => { phone.notify(t); if (held.active !== 'phone') toast(t + ' · ' + K.hint('phone'), 3000); },

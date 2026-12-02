@@ -28,7 +28,7 @@ export function profileApp({ social, flip, peer, player, message, toast, tip, do
       '</div><div class="pf-wager"><span>$</span><input class="ui-input" type="number" min="' + DUEL.min / 100 + '" step="1" inputmode="decimal" value="' + wager / 100 + '" aria-label="Wager"><button type="button" class="ui-btn primary" data-act="flip"' + (flip.busy ? ' disabled' : '') + '>Challenge</button></div>' +
       '<small class="pf-note">' + esc(note || 'You have ' + money(balance())) + '</small></div>';
     const next = '<div class="pf">' + face(look, name, ' lg') + '<b class="pf-name">' + esc(name) + '</b><span class="pf-sub">' + esc(sub || since) + '</span>' + (sub && since ? '<span class="pf-sub">' + esc(since) + '</span>' : '') +
-      '<div class="pf-btns">' + rb + (social.ready ? '<button type="button" class="ui-btn sm" data-act="message">Message</button>' : '') + '</div></div>' + duel;
+      '<div class="pf-btns" data-tip-clear>' + rb + (social.ready ? '<button type="button" class="ui-btn sm" data-act="message">Message</button>' : '') + '</div></div>' + duel;
     if (next === html) return;
     const input = el.querySelector('.pf-wager input'), typing = document.activeElement === input;
     if (typing) return;

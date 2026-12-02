@@ -6,7 +6,7 @@ import { DUEL } from '../../net/protocol.js';
 import { sync } from '../../net/ledger.js';
 import { balance, holdWallet, money } from '../../economy/wallet.js';
 
-const TOSS = 2.2, REST = 1.6, RISE = 1.9, SPINS = 7, R = 0.16;
+const TOSS = 2.2, REST = 1.6, RISE = 1.9, SPINS = 7, R = 0.22;
 const WHY = { declined: 'Declined', timeout: 'No answer', gone: 'They left', funds: 'Not enough money', cap: 'Over the wallet cap', friends: 'Friends only', pending: 'Already pending', cool: 'Wait a moment', offline: 'Offline', bad: 'Not a valid wager', busy: 'Busy, try again' };
 
 function face(text, bg) {
@@ -36,13 +36,13 @@ function coinMesh() {
   const rim = new THREE.MeshStandardMaterial({ color: 0xc99a2e, metalness: 0.8, roughness: 0.35 });
   const heads = new THREE.MeshStandardMaterial({ map: face('H', '#f2c14e'), metalness: 0.6, roughness: 0.4 });
   const tails = new THREE.MeshStandardMaterial({ map: face('T', '#e8b23a'), metalness: 0.6, roughness: 0.4 });
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.024, 32), [rim, heads, tails]);
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.03, 32), [rim, heads, tails]);
   m.visible = false;
   return m;
 }
 
 export class CoinFlip {
-  /** ctx: { social, scene, me: () => Vector3, avatarAt: (code) => Vector3 | null, changed(), show(), notify, tip } */
+  /** ctx: { social, scene, me: () => Vector3, avatarAt: (code) => Vector3 | null, name: (code) => string | null, changed(), show(), notify } */
   constructor(ctx) {
     this.ctx = ctx;
     this.cur = null;
@@ -54,7 +54,7 @@ export class CoinFlip {
   }
 
   name(code) {
-    return this.ctx.social.name(code) || 'Friend';
+    return this.ctx.name(code) || 'Friend';
   }
 
   /** Why a challenge to code for cents can't be sent from here, or null. */
