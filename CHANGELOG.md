@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Friends on the phone: Tab opens a Near me app listing players around you by distance with Add and Message, the Friends app holds requests, your friend code, add-by-code, each friend's status and Remove/Block, and a Messages app keeps 1:1 conversations with unread dots and quiet notifications. Online friends' names show in green anywhere in the world with their distance; Track gives a friend an edge-of-screen arrow and Map pings them on the map. The Tab players list and its star pins are gone.
+
 - Friends and messages (server): every account gets a short friend code; `/api/friends` sends, accepts, declines, cancels and removes friend requests and blocks players, `/api/messages` stores 1:1 messages with unread counts, a length cap, rate limits and a cap on messages to non-friends, and a Presence Durable Object (`/api/presence`) tells friends where each other are in any region at about 1 Hz, delivers messages live and relays call signals between friends. Region hellos now carry the player's friend code.
 
 - Realtime regions (server): `/api/rt` upgrades to a WebSocket on a per-region Durable Object that relays binary movement at 12.5 Hz to the 64 nearest players within 160 m, sends chat region-wide and other events by proximity, and passes voice signalling only between players within 60 m; `/api/rt/ice` serves ICE servers (STUN until TURN secrets are set). `node tools/rt-load.mjs` load-tests a region.

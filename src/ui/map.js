@@ -197,7 +197,7 @@ function activePlantDot(g, x, y, r) {
 }
 
 function playerDot(g, x, y, p, label) {
-  dot(g, x, y, p.pinned ? 6 : 5, /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#5b6478', p.pinned ? '#f2a900' : '#ffffff');
+  dot(g, x, y, p.friend ? 6 : 5, /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#5b6478', p.pinned ? '#f2a900' : p.friend ? '#34c759' : '#ffffff');
   if (!label) return;
   g.font = '700 11px system-ui, sans-serif';
   g.textAlign = 'center';
@@ -301,6 +301,7 @@ export class FullMap {
     this.guide = root.querySelector('.map-guide');
     this.view = { x: 0, z: 0, k: 1 };
     this.pin = null;
+    this.pinged = null;
     let drag = null, pinch = null;
     const touches = new Map();
     const local = (e) => {
@@ -402,6 +403,12 @@ export class FullMap {
     this.view.x = x;
     this.view.z = z;
     this.view.k = Math.max(this.view.k, 1.4);
+    this.draw();
+  }
+
+  /** Pulses a ring at a spot for a few seconds (a friend found from the Friends app). */
+  ping(x, z, color) {
+    this.pinged = { x, z, color: color || '#34c759', at: performance.now() };
     this.draw();
   }
 
@@ -510,6 +517,19 @@ export class FullMap {
       const [x, y] = this.toScreen(this.pin.x, this.pin.z);
       dot(g, x, y, 8, '#c8102e');
     }
+    const ping = this.pinged, age = ping && (performance.now() - ping.at) / 1000;
+    if (ping && age < 4) {
+      const [x, y] = this.toScreen(ping.x, ping.z);
+      for (const k of [age % 1, (age + 0.5) % 1]) {
+        g.globalAlpha = 1 - k;
+        g.lineWidth = 3;
+        g.strokeStyle = ping.color;
+        g.beginPath();
+        g.arc(x, y, 8 + k * 34, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+    } else this.pinged = null;
     for (const w of m.waypoints || []) {
       const [x, y] = this.toScreen(w.x, w.z);
       waypointDot(g, x, y, 8);

@@ -175,7 +175,7 @@ export function createNet(opts = {}) {
       if (!peer) {
         if (peers.size >= MAX_PEERS) return;
         const s = unpackState(msg[4]);
-        peer = { id, name: look.name, look, build: b, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose } : null, away: !!msg[5] };
+        peer = { id, code: meta?.code || null, name: look.name, look, build: b, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose } : null, away: !!msg[5] };
         peers.set(id, peer);
         tracks.set(id, { tid, buf: s ? [s] : [], off: s ? now - s.t : null, seen: now, snap: true });
         byTid.set(tid, id);

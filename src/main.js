@@ -26,6 +26,8 @@ import { CameraRig } from './player/camera.js';
 import { Held, BAG } from './player/held.js';
 import { Backpack } from './ui/backpack/backpack.js';
 import { Hud } from './ui/hud.js';
+import { FriendMarks } from './ui/friendmarks.js';
+import { Social } from './net/social.js';
 import { Fishing } from './activities/fishing/fishing.js';
 import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
@@ -72,6 +74,8 @@ import { settingsApp } from './ui/phone/settings.js';
 import { Tips } from './ui/tips.js';
 import { lookApp } from './ui/phone/look.js';
 import { friendsApp } from './ui/phone/friends.js';
+import { nearApp } from './ui/phone/near.js';
+import { messagesApp } from './ui/phone/messages.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
@@ -306,7 +310,10 @@ const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null,
 const net = mp.net;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 paintball.attachNet(net, mp.players);
-const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, mark: markPeer, lock: lockIfFree });
+const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer });
+const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden }) });
+const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: heightAt, layer: $('labels'), hud: $('hud'), state: () => state });
+mp.players.isFriend = (code) => social.isFriend(code);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
@@ -393,7 +400,7 @@ document.addEventListener('pointerlockchange', () => {
   }
   if (killcam.active) return killcam.skip();
   if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
-  if (state === 'play' && !held?.active && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
+  if (state === 'play' && !held?.active && !farming.open && !shops.open && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
 });
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
@@ -464,6 +471,10 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Escape') return openPhone('settings');
   if (K.is(e, 'phone')) return openPhone();
+  if (K.is(e, 'players')) {
+    e.preventDefault();
+    return openPhone('near');
+  }
   if (K.is(e, 'jump')) jumpPressed = true;
   if (K.is(e, 'crouch')) crouchPressed = true;
   if (K.is(e, 'interact')) {
@@ -855,10 +866,11 @@ held = new Held({
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => { handbook.show(true); tip('notebook', { anchor: handbook.book }); }, onClose: () => handbook.show(false) });
 held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, anyState: true, root: $('phone'), onOpen: () => state === 'play' && tip('phone', { anchor: $('phone').querySelector('.ph-device') }), onKey: (e) => {
-  if (!K.is(e, 'map')) return phone.onKey(e);
+  const app = K.is(e, 'map') ? 'map' : K.is(e, 'players') ? 'near' : null;
+  if (!app) return phone.onKey(e);
   if (e.repeat) return true;
-  if (phone.app === 'map') held.close();
-  else phone.openApp('map');
+  if (phone.app === app) held.close();
+  else phone.openApp(app);
   return true;
 }, onClose: () => phone.onClose() });
 const backpack = new Backpack({
@@ -886,7 +898,21 @@ phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, color: '#48484a
 phone.addApp(photosApp());
 linkNotebook(handbook);
 phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: () => fullMap.open(P.pos) });
-phone.addApp(friendsApp({ mp, player: P, wave: (peer) => { avatar.wave(); net.send('emote', 'wave'); }, locate: locatePeer }));
+const messages = messagesApp({ social, toast, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
+const openThread = (code) => {
+  openPhone('messages');
+  messages.open(code);
+};
+const friends = friendsApp({ social, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend });
+phone.addApp(nearApp({ mp, social, player: P, message: openThread, toast, tip: (el) => tip('near', { anchor: el }) }));
+phone.addApp(friends);
+phone.addApp(messages);
+social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + m.body); });
+social.listen('threads', () => phone.badge('messages', social.unread > 0));
+social.listen('friends', (fresh) => {
+  phone.badge('friends', social.incoming.length > 0);
+  for (const f of fresh) phone.notify((f.name || 'Player') + ' sent a friend request');
+});
 phone.addApp(charLook);
 phone.addApp(aboutApp({ version: versionLabel }));
 const speedFx = new SpeedFx();
@@ -956,10 +982,12 @@ function openMap() {
   openPhone('map');
 }
 
-function locatePeer(peer) {
-  if (!peer.state || state !== 'play') return;
+function pingFriend(code) {
+  const f = friendMarks.find(code);
+  if (!f || state !== 'play') return;
   if (!mapOpen()) openMap();
-  fullMap.center(peer.state.x, peer.state.z);
+  fullMap.center(f.x, f.z);
+  fullMap.ping(f.x, f.z, f.color);
 }
 
 function markPeer(peer) {
@@ -969,7 +997,7 @@ function markPeer(peer) {
 
 const markers = () => ({
   player: { x: P.pos.x, z: P.pos.z, heading: P.heading },
-  players: [...mp.net.peers.values()].filter((p) => p.state).map((p) => ({ x: p.state.x, z: p.state.z, name: p.name, color: p.look?.topColor, pinned: hud.pinned.has(p.id) })),
+  players: [...mp.net.peers.values()].filter((p) => p.state).map((p) => ({ x: p.state.x, z: p.state.z, name: p.name, color: p.look?.topColor, friend: social.isFriend(p.code), pinned: friendMarks.pinned(p.code) })).concat(friendMarks.markers()),
   bike: P.riding ? null : { x: bike.pos.x, z: bike.pos.z },
   checkpoints: trials.checkpoints() || [],
   ...farming.markers(),
@@ -1213,6 +1241,7 @@ function frame(now) {
     locator.update(now);
     updatePrompt();
     hud.update(dt);
+    friendMarks.update(state !== 'intro' && !interiors.inside);
     waypoints.update(state === 'play');
     touch?.update();
     world.crowd.hud(camera, state === 'play');
