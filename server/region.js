@@ -1,5 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, stateSizeAt } from '../src/net/protocol.js';
+import { RT, MODES, stateSizeAt } from '../src/net/protocol.js';
+import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
+import { GAIT, SLIDE, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
+import { TOP_SPEED } from '../src/world/vehicledata.js';
+import { grant } from './econ.js';
+import { logAnomaly } from './save.js';
 
 const GLOBAL = new Set(RT.global);
 const HELLO_MAX = 1500;
@@ -9,6 +14,29 @@ const FRESH_MS = 5000;
 const BOUND = 1e5;
 const BURST = 80;
 const RATE = 40;
+
+const FOOT = Math.max(GAIT.fun.sprint, GAIT.fun.roll, SLIDE.cap);
+/**
+ * Top horizontal speed per movement mode, in m/s, from the movement and vehicle configs; the region can't tell fun mode
+ * from normal, so each takes the faster gait. Air keeps whatever speed the player left the ground with.
+ */
+const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED };
+TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
+/**
+ * Movement checks: a state may cover up to SLACK times its mode's top speed (TERMINAL vertically) over the time banked
+ * since the last one, up to SPAN seconds, plus GRACE for network jitter. A longer jump needs the teleport counter to
+ * move and either an announced travel (['t', x, z], landing within TRAVEL.near metres in TRAVEL.ms) or a teleport token.
+ * After RESYNC ms of refused states a teleport token takes the player's new position as is.
+ */
+const MOVE = { slack: 1.5, span: 2, grace: 0.25, resync: 3000 };
+const JUMPS = { burst: 3, ms: 15000 };
+const TRAVEL = { burst: 4, ms: 8000, near: 30, within: 15000 };
+/** Paintball: shots per weapon may come SHOTS.burst at once and then one per SHOTS.pace of the weapon's rate. A hit must land within SHOTS.ttl of its shot, and within the weapon's range plus SHOTS.reach of where the region last placed the shooter. */
+const SHOTS = { burst: 3, pace: 0.9, ttl: 4000, keep: 32, reach: 12 };
+const OUT_MS = 6000;
+const FLAG_MS = 30000;
+const WEAPON = new Map(WEAPONS.map((w) => [w.id, w]));
+const COMBAT = new Set(RT.combat);
 
 // One region of the world: every player in it holds a WebSocket here (hibernation API). Movement arrives as
 // binary states and goes out once per tick to the players who can see the sender (interest management);
@@ -23,6 +51,7 @@ export class Region extends DurableObject {
     this.ticks = 0;
     this.reviewSoon = false;
     this.population = 0;
+    this.paid = new Map();
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
       if (a?.tid) this.add(ws, a);
@@ -52,7 +81,9 @@ export class Region extends DurableObject {
   }
 
   add(ws, a) {
-    const c = { ws, tid: a.tid, account: a.account, at: a.at, hello: null, id: '', name: '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: Date.now() };
+    const now = Date.now();
+    const c = { ws, tid: a.tid, account: a.account, at: a.at, hello: null, id: '', name: '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
+      mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, fire: {}, shots: new Map(), hp: null, flags: {} };
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
     if (a.hello) this.setHello(c, a.hello);
@@ -64,7 +95,7 @@ export class Region extends DurableObject {
     c.id = String(msg[1] || '').slice(0, 24);
     c.name = String(msg[2] || '').slice(0, 18);
     const s = msg[4];
-    if (Array.isArray(s) && [s[1], s[2], s[3]].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) c.pos = { x: s[1], y: s[2], z: s[3] };
+    if (!c.mv && Array.isArray(s) && [s[1], s[2], s[3]].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) c.pos = { x: s[1], y: s[2], z: s[3] };
   }
 
   send(c, data) {
@@ -115,6 +146,10 @@ export class Region extends DurableObject {
     if (to && !target?.hello) return;
     if (kind === 'q') {
       if (target) this.text(c, [to, target.hello]);
+    } else if (kind === 't') {
+      if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, Date.now())) c.travel = { x: msg[1], z: msg[2], at: Date.now() };
+    } else if (kind === 'e' && COMBAT.has(msg[1])) {
+      this.combat(c, msg[1], msg[2], Date.now());
     } else if (kind === 'a') {
       this.fanout(c, JSON.stringify([c.tid, ['a', msg[1] ? 1 : 0]]));
     } else if (kind === 'e') {
@@ -142,10 +177,140 @@ export class Region extends DurableObject {
     if (!size || size !== dv.byteLength - 1) return;
     const x = dv.getFloat32(5, true), y = dv.getFloat32(9, true), z = dv.getFloat32(13, true);
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) return;
+    if (!this.move(c, x, y, z, dv.getUint8(19), dv.getUint16(22, true), Date.now())) return;
     c.pos = { x, y, z };
     c.pending.push(new Uint8Array(data, 1, size));
     if (c.pending.length > PENDING_MAX) c.pending.shift();
     this.schedule();
+  }
+
+  /**
+   * Checks one movement state against the last one this connection was allowed (MOVE). The first state after
+   * connecting sets the baseline, like the hello does. Returns false when the state must not be relayed.
+   */
+  move(c, x, y, z, mode, tp, now) {
+    const m = c.mv;
+    if (!m || !c.pos) {
+      c.mv = { at: now, bank: MOVE.span, mode, tp, bad: 0 };
+      return true;
+    }
+    m.bank = Math.min(MOVE.span, m.bank + Math.max(0, now - m.at) / 1000);
+    m.at = now;
+    const h = Math.hypot(x - c.pos.x, z - c.pos.z), v = Math.abs(y - c.pos.y);
+    const top = Math.max(TOP[MODES[m.mode]] ?? TOP.air, TOP[MODES[mode]] ?? TOP.air);
+    const need = Math.max(h / (top * MOVE.slack), v / (TERMINAL * MOVE.slack));
+    const take = (bank) => {
+      Object.assign(m, { bank, mode, tp, bad: 0 });
+      return true;
+    };
+    if (need <= m.bank + MOVE.grace) return take(Math.max(0, m.bank - need));
+    const t = c.travel;
+    if (tp !== m.tp && t && now - t.at < TRAVEL.within && Math.hypot(x - t.x, z - t.z) < TRAVEL.near) {
+      c.travel = null;
+      return take(MOVE.span);
+    }
+    if (tp !== m.tp && draw(c.jumps, JUMPS.burst, JUMPS.ms, now)) return take(MOVE.span);
+    if (m.bad && now - m.bad > MOVE.resync && draw(c.jumps, JUMPS.burst, JUMPS.ms, now)) {
+      this.flag(c, 'resync', { h: Math.round(h), mode: MODES[mode] });
+      return take(MOVE.span);
+    }
+    m.bad ||= now;
+    this.flag(c, tp === m.tp ? (h > top * MOVE.slack * MOVE.span ? 'teleport' : 'speed') : 'jumps', { h: Math.round(h), v: Math.round(v), mode: MODES[mode], top });
+    return false;
+  }
+
+  /** The paintball events: the region relays only shots, hits and knockouts it can vouch for, marked v: 1. */
+  combat(c, type, d, now) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    if (type === 'shot') return this.shot(c, d, now);
+    if (type === 'hit') return this.hit(c, d, now);
+    if (type === 'out') return this.out(c, d, now);
+  }
+
+  shot(c, d, now) {
+    const w = WEAPON.get(d.w);
+    if (!w || typeof d.id !== 'string' || d.id.length > 48 || c.shots.has(d.id) || !c.pos) return;
+    if (!draw((c.fire[w.id] ||= { at: now, left: SHOTS.burst }), SHOTS.burst, w.rate * SHOTS.pace * 1000, now)) return this.flag(c, 'fire', { w: w.id });
+    const k = Number.isFinite(d.k) ? Math.max(0, Math.min(1, d.k)) : 1;
+    c.shots.set(d.id, { w, k, at: now, pos: { ...c.pos }, hit: new Set() });
+    if (c.shots.size > SHOTS.keep) c.shots.delete(c.shots.keys().next().value);
+    this.fanout(c, JSON.stringify([c.tid, ['e', 'shot', { ...d, from: c.id, v: 1 }]]));
+  }
+
+  hit(c, d, now) {
+    const t = this.byId(d.target);
+    const [id, n = '0'] = String(d.shot ?? '').split('/');
+    const s = c.shots.get(id), pellet = Number(n);
+    let why = '';
+    if (!t || t === c || !t.pos) why = 'target';
+    else if (!s) why = 'shot';
+    else if (!(Number.isInteger(pellet) && pellet >= 0 && pellet < (s.w.pellets || 1)) || s.hit.has(t.tid + '/' + pellet)) why = 'pellet';
+    else if (now - s.at > SHOTS.ttl) why = 'late';
+    else if (!c.view.has(t.tid)) why = 'view';
+    else if (Math.min(dist2(s.pos, t.pos), dist2(c.pos, t.pos)) > (s.w.range + SHOTS.reach) ** 2) why = 'range';
+    else if (!Number.isFinite(d.damage) || d.damage <= 0) why = 'damage';
+    if (why) return this.flag(c, 'hit', { why, w: s?.w.id });
+    s.hit.add(t.tid + '/' + pellet);
+    const damage = Math.min(Math.round(d.damage), damageCap(s.w, s.k));
+    const hp = this.health(t, now);
+    hp.left -= damage;
+    hp.at = now;
+    hp.by.set(c.tid, now);
+    const vec = (p) => (Array.isArray(p) && p.length === 3 && p.every(Number.isFinite) ? p : null);
+    const out = { from: c.id, target: t.id, shot: String(d.shot).slice(0, 52), point: vec(d.point), dir: vec(d.dir), color: typeof d.color === 'string' ? d.color.slice(0, 16) : null, damage, v: 1 };
+    if (Array.isArray(d.b) && d.b.length <= 12 && d.b.every(Number.isFinite)) out.b = d.b;
+    this.vouch(c, t, [c.tid, ['e', 'hit', out]]);
+  }
+
+  /** A player says they were knocked out by `d.by`: relayed and paid only when the region's own record of the hits agrees. */
+  out(c, d, now) {
+    const s = this.byId(d.by);
+    const hp = c.hp && this.health(c, now);
+    if (!s || s === c || !hp || hp.left > 0 || !(now - (hp.by.get(s.tid) ?? -Infinity) < OUT_MS)) return this.flag(c, 'out', { by: !!s });
+    c.hp = null;
+    this.vouch(c, s, [c.tid, ['e', 'out', { from: c.id, by: s.id, name: c.name, v: 1 }]]);
+    const key = s.account + '>' + c.account;
+    if (!s.account || !c.account || s.account === c.account || now - (this.paid.get(key) ?? -Infinity) < PAINTBALL.bountyEvery * 1000) return;
+    this.paid.set(key, now);
+    if (this.paid.size > 512) for (const [k, at] of this.paid) if (now - at >= PAINTBALL.bountyEvery * 1000) this.paid.delete(k);
+    const paying = grant(this.env, s.account, 'pvp', PAINTBALL.bounty.player, now)
+      .then((cents) => { if (cents && this.conns.get(s.tid) === s) this.text(s, [c.tid, ['e', 'paid', { c: cents, v: 1 }]]); })
+      .catch((err) => console.error('rt bounty', err));
+    this.ctx.waitUntil?.(paying);
+  }
+
+  /** A player's health as the region counts it from vouched hits, with the game's regeneration (PAINTBALL). */
+  health(c, now) {
+    const hp = (c.hp ||= { left: PAINTBALL.health, at: now, by: new Map() });
+    hp.left = Math.min(PAINTBALL.health, hp.left + PAINTBALL.regen * Math.max(0, (now - hp.at) / 1000 - PAINTBALL.regenAfter));
+    if (hp.left >= PAINTBALL.health) hp.by.clear();
+    hp.at = Math.max(hp.at, now - PAINTBALL.regenAfter * 1000);
+    return hp;
+  }
+
+  /** Sends a vouched event to everyone who sees `c` and to `also`. */
+  vouch(c, also, m) {
+    const out = JSON.stringify(m);
+    this.fanout(c, out);
+    if (!c.seenBy.has(also.tid)) this.send(also, out);
+  }
+
+  byId(id) {
+    if (typeof id !== 'string' || !id) return null;
+    for (const o of this.conns.values()) if (o.hello && o.id === id) return o;
+    return null;
+  }
+
+  /** Counts a refused message and logs it to anomalies at most once per FLAG_MS per connection and kind. Never kicks. */
+  flag(c, kind, detail) {
+    const f = (c.flags[kind] ||= { n: 0, at: -Infinity });
+    f.n++;
+    const now = Date.now();
+    if (now - f.at < FLAG_MS || !c.account) return;
+    f.at = now;
+    const n = f.n;
+    f.n = 0;
+    this.ctx.waitUntil?.(logAnomaly(this.env, c.account, { kind: 'rt_' + kind, detail: { ...detail, n } }, now));
   }
 
   review() {
@@ -249,6 +414,15 @@ export class Region extends DurableObject {
   webSocketError(ws) {
     this.drop(ws);
   }
+}
+
+/** Draws one token from a bucket of `burst` refilling one per `ms`. */
+function draw(b, burst, ms, now) {
+  b.left = Math.min(burst, b.left + (now - b.at) / ms);
+  b.at = now;
+  if (b.left < 1) return false;
+  b.left -= 1;
+  return true;
 }
 
 function dist2(a, b) {

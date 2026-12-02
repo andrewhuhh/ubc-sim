@@ -1,4 +1,5 @@
 import { relayTransport } from './relay.js';
+import { MODES } from './protocol.js';
 import { OUTFIT_IDS } from '../player/outfitdata.js';
 
 const APP_ID = 'andrewhuhh/ubc-simulator';
@@ -9,7 +10,6 @@ const TIMEOUT = 9000;
 const AWAY_TIMEOUT = 180000;
 const TELEPORT = 15;
 const MAX_PEERS = 64;
-const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
 const driveOf = (d) => (Array.isArray(d) && d.length >= 5 && d.slice(0, 5).every(Number.isFinite) ? d.slice(0, Number.isFinite(d[5]) ? 6 : 5) : null);
 const SYSTEM = new Set(['join', 'leave', 'profile', 'status', 'stream']);
 const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee', 'jacket'], hair: ['short', 'long', 'bun', 'curly', 'ponytail', 'buzz', 'none'], bag: ['none', 'backpack'], outfit: OUTFIT_IDS };
@@ -403,6 +403,10 @@ export function createNet(opts = {}) {
       if (tid) transport?.removeStream?.(stream, tid);
     },
     update,
+    /** Announces a jump to x, z before the game makes it, so the relay's movement checks allow it. */
+    travel(x, z) {
+      if (transport?.kind === 'relay' && Number.isFinite(x + z)) raw(['t', r2(x), r2(z)]);
+    },
     setProfile(look) {
       profile = { name: cleanName(look?.name), look: cleanLook(look) };
       clearTimeout(profileTimer);
