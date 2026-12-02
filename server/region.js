@@ -438,6 +438,16 @@ export class Region extends DurableObject {
     await this.armFrenzy();
   }
 
+  /**
+   * Where the region last placed an account's player, newest tab first: { x, z, mode, at }, or null while it has no
+   * position for them. An RPC method for POST /api/econ (server/econ.js), which checks casts against it.
+   */
+  where(account) {
+    let best = null;
+    for (const o of this.conns.values()) if (account && o.account === account && o.pos && o.mv && (!best || o.mv.at > best.mv.at)) best = o;
+    return best ? { x: best.pos.x, z: best.pos.z, mode: MODES[best.mv.mode] ?? null, at: best.mv.at } : null;
+  }
+
   /** A connected player by account, or by name when no account is given. */
   player(account, name) {
     for (const o of this.conns.values()) if (o.hello && (account ? o.account === account : typeof name === 'string' && name && o.name === name)) return o;

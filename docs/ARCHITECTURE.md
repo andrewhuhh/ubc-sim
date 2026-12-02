@@ -206,6 +206,8 @@ Every action belongs to one layer in `LAYERS`. A layer is live while its context
 
 Driving, riding, swimming and climbing aren't layers: they all read the world's movement, view and passenger keys. Held objects read world keys too (the notebook's left and right, the kit's E and Space) and already take every key while they are out. The one deliberate overlap is H inside World: close popups, then ready up (in a race lobby), then race, then horn, declared with `shares`, because a popup, a lobby, a start line and driving can all be true at once.
 
+Fishing casts and reels on the left mouse button and the Cast / reel action (no default key), never on Space. The Fishing layer stays live in a vehicle, so a boat drifting under `BOAT_FISH.drift` is a fishing spot in its nearest coast zone (`activities/fishing/offshore.js`); `Driving` takes a `rod` option that cuts the motor and turns the angler toward the cast, and the driver's forward or back puts the rod away. The server takes a boat cast only from the sea (`fishsea.js`, generated with `fishwater.js`), in that zone, near where the player's Region last placed them in a vehicle (`Region.where`), and refuses any cast thrown far from that position.
+
 ### Paintball targets (`core/targets.js`)
 
 Everything other than players that a paintball can hit registers a source with `hitTargets.add(source)`. `source.targets()` returns its live targets every frame, and the optional `source.near(point)` hears about balls that land close by without hitting anything. `Paintball.gather` collects the targets near the player, traces each ball against them and calls `target.hit(info)` with the point, direction, colour and shooter. This is the one hit path for every NPC type and animal:
