@@ -38,7 +38,8 @@ import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED } from './player/traverse.js';
-import { setProgress, fetchJSON, takeResume, guardContext } from './core/loading.js';
+import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
+import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
 import { Driving } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
@@ -71,6 +72,7 @@ const settings = { time: 'live', weather: 'live', fun: false, shadows: true, pai
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
+const versionReady = loadVersion();
 settings.resolution ??= 'auto';
 settings.look = lookName(settings.look ?? (settings.paint === false ? 'clean' : 'ink'));
 const sound = new Soundscape();
@@ -260,7 +262,8 @@ function toast(text, ms = 2600) {
 
 onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') toast('+' + money(gain) + ' on your meal plan · ' + money(cents) + ' total', 2200); });
 
-const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: lockIfFree });
+await versionReady;
+const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: lockIfFree });
 const net = mp.net;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 paintball.attachNet(net, mp.players);
@@ -1021,7 +1024,7 @@ function updateLook(patch) {
 
 syncMenu();
 const systemInfo = () => ({
-  version: 'dev',
+  version: versionLabel(), sha: build.sha,
   browser: navigator.userAgent,
   gpu: gpuName(renderer.getContext()),
   screen: screen.width + 'x' + screen.height + ' @' + devicePixelRatio + 'x, window ' + innerWidth + 'x' + innerHeight,
@@ -1032,7 +1035,7 @@ const systemInfo = () => ({
 const worldInfo = () => {
   let vehiclesShown = 0, driven = 0;
   for (const it of world.vehicles.items) { if (it.on) vehiclesShown++; if (it.driver) driven++; }
-  return { district: district.name, crowd: world.crowd.count, wildlife: wildlife.agents.filter((a) => a.on).length, vehicles: world.vehicles.items.length, vehiclesShown, driven, remote: drive.remote.size, version: systemInfo().version };
+  return { district: district.name, crowd: world.crowd.count, wildlife: wildlife.agents.filter((a) => a.on).length, vehicles: world.vehicles.items.length, vehiclesShown, driven, remote: drive.remote.size, version: versionLabel() };
 };
 const devPanel = new DevPanel({ renderer, scene, net: mp.net, quality, world: worldInfo, system: systemInfo, toast });
 devPanel.setMode(settings.fps);
@@ -1171,4 +1174,21 @@ setProgress(0.9);
 await warming;
 phone.setStatus('', true);
 setProgress(1);
-guardContext(canvas, () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' }));
+const here = () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' });
+guardContext(canvas, here);
+const showUpdate = () => {
+  $('update').hidden = false;
+  $('update-note').hidden = ![...mp.net.peers.values()].some((p) => p.build && p.build.sha !== build.sha);
+};
+const checkVersion = watchVersion(showUpdate);
+$('update-reload').addEventListener('click', () => {
+  saveSpot();
+  reloadAt(here());
+});
+$('update-later').addEventListener('click', () => { $('update').hidden = true; });
+net.on('join', (p) => {
+  if (!p.build || !build.sha || p.build.sha === build.sha) return;
+  note('net', p.name + ' is on build ' + p.build.sha.slice(0, 7) + ' (' + p.build.built + '), this tab runs ' + build.short + '; messages may not match');
+  if (p.build.built > (build.built || '')) checkVersion();
+  else if (!$('update').hidden) showUpdate();
+});
