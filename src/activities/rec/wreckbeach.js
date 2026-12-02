@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
+import { addEmitter } from '../../render/emitters.js';
 import { TRAIL6 as T } from './recdata.js';
 import { colliders } from '../../world/colliders.js';
 import { merge, post, beam, frame, signTexture, canvasTex, mapIcon, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
@@ -40,6 +41,7 @@ export class WreckBeach {
     this.rise = this.pts[this.pts.length - 1].y - this.pts[0].y;
     this.mid = new THREE.Vector3().lerpVectors(this.pts[0], this.pts[this.pts.length - 1], 0.5);
     this.fire = new THREE.Vector3(T.fire[0], ground(T.fire[0], T.fire[1]), T.fire[1]);
+    this.light = addEmitter({ x: this.fire.x, y: this.fire.y + 0.9, z: this.fire.z, color: '#ff9a4a', power: 1.6, range: 11, flicker: 1, rank: 2 });
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }));
     this.flameMat = new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
     this.glowMat = new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });

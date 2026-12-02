@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
+import { addEmitter, addRun } from '../../render/emitters.js';
 import { TOTEM as T } from './recdata.js';
 import { POST } from '../../world/colliders.js';
 import { frame, merge, post, block, solid, signTexture, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
@@ -98,6 +99,8 @@ export class TotemPark {
         bulbs.push(new THREE.Vector3(p.x, ly + 2.62 - Math.sin(k * Math.PI) * 0.35, p.z));
       }
     }
+    for (let r = 0; r < bulbs.length; r += 7) addRun(bulbs.slice(r, r + 7).map((p) => [p.x, p.y - 0.1, p.z]), { color: '#ffd58a', power: 0.7, range: 9, floor: ly, pool: 2.4, rank: 1.1 }, 4);
+    for (const p of bulbs) addEmitter({ x: p.x, y: p.y, z: p.z, color: '#ffd58a', power: 0, halo: 0.4 });
     this.bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 6, 4), this.bulbMat, bulbs.length);
     bulbs.forEach((p, i) => this.bulbs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y, p.z)));
     scene.add(this.bulbs);
