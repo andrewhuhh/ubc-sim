@@ -42,11 +42,16 @@ import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
 import { Clubs } from './activities/clubs/clubs.js';
 import { CLUB_PLACES, inArcheryLanes } from './activities/clubs/clubdata.js';
-import { VENUE_PLACES, FESTIVAL_PLACES } from './activities/venues/venuedata.js';
+import { VENUE_PLACES, FESTIVAL_PLACES, FEST } from './activities/venues/venuedata.js';
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { TimeTrials } from './activities/trials/timetrials.js';
 import { TRIAL_PLACES, HOP_FOUNTAINS } from './activities/trials/trialroutes.js';
-import { REC_PLACES } from './activities/rec/recdata.js';
+import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
+import { ZONES } from './activities/fishing/fishzones.js';
+import { SHOPS, CARTS } from './activities/shops/shopdata.js';
+import { addBeaches } from './world/beach.js';
+import { Footprints } from './render/footprints.js';
+import { wetLine } from './render/water.js';
 import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
@@ -100,6 +105,9 @@ import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
 import { studyApp } from './ui/phone/study.js';
+import { profileApp } from './ui/phone/profile.js';
+import { flipApp } from './ui/phone/flip.js';
+import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
@@ -389,6 +397,11 @@ const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapI
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
+const beaches = addBeaches(data, scene, [
+  ...Object.values(ZONES).filter((z) => z.at).map((z) => [...z.at, 10]), ...[...SHOPS, ...CARTS].map((s) => [...s.at, 9]), [...FEST.at, 36],
+  [...TRAIL6.fire, 12], [...TRAIL6.path[0], 16], ...TRAIL6.path.map((p) => [...p, 3]),
+]);
+const prints = new Footprints(scene);
 const trials = UBC ? new TimeTrials({
   scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !engaged.held(), hop: HOP, hopBest: saves.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
@@ -437,6 +450,7 @@ function lockIfFree() {
 function openPhone(app) {
   if (state !== 'play') return;
   if (!app && calls.call) app = 'call';
+  else if (!app && coinFlip.cur?.dir === 'in' && coinFlip.cur.phase === 'ask') app = 'flip';
   if (app) phone.openApp(app);
   else phone.home();
   if (held.open('phone')) phone.seen();
@@ -1089,6 +1103,27 @@ setInterval(() => { if (calls.call) callChanged(); }, 500);
 callChip.addEventListener('click', () => openPhone('call'));
 const friends = friendsApp({ social, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
 phone.addApp(callScreen);
+const peerBy = (code) => {
+  for (const p of mp.net.peers.values()) if (p.code === code) return p;
+  return null;
+};
+const coinFlip = new CoinFlip({
+  social, scene,
+  me: () => P.pos,
+  avatarAt: (code) => { const p = peerBy(code); return (p && mp.players.avatarOf(p.id)?.root.position) || null; },
+  name: (code) => social.name(code) || peerBy(code)?.name,
+  changed: () => flipScreen.draw(),
+  show: () => { if (held.active === 'phone') phone.openApp('flip'); },
+  notify: (t) => { phone.notify(t); if (held.active !== 'phone') toast(t + ' · ' + K.hint('phone'), 3000); },
+});
+const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, tip: (el) => tip('coinflipAsk', { anchor: el }), done: () => { if (phone.app === 'flip') phone.home(); } });
+phone.addApp(flipScreen);
+const profile = profileApp({ social, flip: coinFlip, peer: peerBy, player: P, message: openThread, toast, tip: (el) => tip('coinflip', { anchor: el }), done: () => phone.openApp('flip') });
+phone.addApp(profile);
+const openProfile = (p) => {
+  profile.show({ code: p.code, name: p.name, look: p.look });
+  openPhone('profile');
+};
 phone.addApp(nearApp({ mp, social, player: P, message: openThread, toast, tip: (el) => tip('near', { anchor: el }) }));
 phone.addApp(friends);
 phone.addApp(messages);
@@ -1109,6 +1144,8 @@ const labels = new Labels({ container: $('labels'), world, data, camera, cam, pl
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
 
 const highlight = new Highlight(scene);
+const PLAYER_REACH = 3;
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const aim = { x: 0, z: -1 };
 let target = null;
 
@@ -1128,6 +1165,11 @@ function resolveTarget() {
   if (bikeDist() < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) near.push({ key: bike, x: bike.pos.x, z: bike.pos.z, prompt: hint + ' Ride bike', act: toggleBike, hl: { object: bikeMesh } });
   const club = clubs.target;
   if (club?.person) near.push({ ...club, x: club.person.x, z: club.person.z, hl: { person: club.person } });
+  for (const p of mp.net.peers.values()) {
+    const q = p.code && p.code !== social.code && mp.players.avatarOf(p.id)?.root.position;
+    if (!q || Math.hypot(q.x - P.pos.x, q.z - P.pos.z) > PLAYER_REACH || Math.abs(q.y - P.pos.y) > 2) continue;
+    near.push({ key: 'p:' + p.code, x: q.x, z: q.z, prompt: hint + ' ' + escHtml(p.name || 'Player'), act: () => openProfile(p), hl: { person: { x: q.x, y: q.y, z: q.z } } });
+  }
   if (near.length) return pick(near, P.pos, facing(camera, aim), target?.key);
   if (busStops.prompt || transit.prompt) return { prompt: busStops.prompt || transit.prompt, act: () => busStops.act() || transit.act() };
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
@@ -1474,6 +1516,8 @@ function frame(now) {
   prof.lap('fishing');
   carry.update(dt);
   prof.lap('carry');
+  coinFlip.update(dt);
+  prof.lap('coinflip');
   sewing.update(dt);
   prof.lap('sewing');
   handbook.update(dt, state === 'play');
@@ -1498,6 +1542,7 @@ function frame(now) {
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
+  beaches.update(P.pos);
   prof.lap('world');
   interiors.update(dt, P.pos, lit.glow);
   prof.lap('interiors');
@@ -1505,10 +1550,13 @@ function frame(now) {
   PAINT.uTime.value = now / 1000;
   PAINT.uCloud.value = lit.cover;
   const speed = Math.hypot(P.vel.x, P.vel.z);
+  const walking = state === 'play' && (P.grounded || P.air < 0.12) && !P.riding && !P.driving && !P.swimming && speed > 0.6;
+  const wet = (x, z) => heightAt(x, z) < wetLine();
+  prints.update(dt, { pos: P.pos, heading: P.heading, step: Math.floor((avatar.phase - Math.PI / 2) / Math.PI), on: walking && P.kind === 'sand', ground: heightAt, wet });
   sound.update(dt, {
     weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y - heightAt(P.pos.x, P.pos.z),
-    walking: state === 'play' && (P.grounded || P.air < 0.12) && !P.riding && !P.driving && !P.swimming && speed > 0.6, speed,
-    surface: P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0, gait: avatar.phase,
+    walking, speed,
+    surface: P.kind === 'sand' && wet(P.pos.x, P.pos.z) ? 'wetsand' : P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0, gait: avatar.phase,
     pedal: state === 'play' && P.riding && K.held(keys, 'forward'), rush: P.riding ? Math.abs(bike.speed) : P.grounded ? 0 : Math.hypot(P.vel.x, P.vel.y, P.vel.z),
     listener: camera, pos: P.pos, clock: CLOCK, fountain: HOP[0], zone: locator.zone, tension: paintball.active,
   });
