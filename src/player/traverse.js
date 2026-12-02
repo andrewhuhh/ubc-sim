@@ -73,6 +73,8 @@ export class Traverse {
     this.mantle = null;
     this.lip = null;
     this.regrab = 0;
+    this.kickT = 9;
+    this.dblT = 9;
     this.indoor = false;
     this.safe = null;
     this.wallAt = 9;
@@ -245,6 +247,8 @@ export class Traverse {
 
   move(dt, jumpPressed, jumpHeld, playing, fwdIn, sideIn) {
     const P = this.P;
+    this.kickT += dt;
+    this.dblT += dt;
     if (this.stun > 0) {
       this.stun -= dt;
       const d = Math.exp(-7 * dt);
@@ -290,6 +294,7 @@ export class Traverse {
         P.air = Math.max(P.air, 0.2);
         this.cut = !P.riding;
         this.puff.burst(P.pos.x, P.pos.y, P.pos.z, 16, 0.75);
+        this.dblT = 0;
         this.playDouble();
         if (!P.riding && fwdIn > 0 && Math.hypot(P.vel.x, P.vel.z) > FLIP_SPEED && (!this.kind || this.done || this.kind === 'roll')) this.queue('flip');
       }
@@ -507,6 +512,7 @@ export class Traverse {
     this.jumps = 1;
     this.cut = false;
     this.stamina = Math.max(0, this.stamina - 0.15);
+    this.kickT = 0;
     this.puff.burst(P.pos.x - n.x * 0.3, P.pos.y + 0.6, P.pos.z - n.z * 0.3, 12, 0.6);
     this.playKick();
   }

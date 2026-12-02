@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Avatar, DEFAULT_LOOK } from '../player/avatar.js';
+import { Avatar } from '../player/avatar.js';
+import { DEFAULT_LOOK } from '../player/look.js';
 import { HeldMarker } from './viewmodel.js';
 import { weaponById } from './weapons.js';
 import { bindings as K } from '../core/bindings.js';
