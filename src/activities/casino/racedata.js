@@ -24,6 +24,8 @@ export const KINDS = { w: 1, p: 2, s: 3 };
 export const KIND_NAMES = { w: 'win', p: 'place', s: 'show' };
 /** The race in laps of the oval, and the script's timings in seconds from the off. */
 export const RACE = { laps: 2, lead: [25, 26.5], gap: [0.12, 0.8], warm: 1.4, out: 0.07 };
+/** How long (ms) after the off the third horse is home at the latest: the race's reveal, for the client's gate and the room news. */
+export const RACE_REVEAL = Math.ceil((RACE.lead[1] + 2 * RACE.gap[1]) * 1000) + 500;
 
 export const raceSpot = (k) => /^[wps][1-8]$/.test(k);
 

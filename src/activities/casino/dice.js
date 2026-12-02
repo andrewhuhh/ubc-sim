@@ -17,7 +17,7 @@ export class Dice {
     this.b = b;
     this.rules = 'Three dice · a roll every 30 s · one match pays 1:1, two 2:1, three 3:1';
     this.chip = 100;
-    this.round = new SharedRound(this, 'dc');
+    this.round = new SharedRound(this, 'dc', { reveal: DICE.reveal });
     this.dice = [1, 2, 3];
     this.roll = null;
     this.msg = this.note = '';

@@ -29,7 +29,7 @@ export class Roulette {
     this.b = b;
     this.rules = 'Single zero · a spin every 30 s · straight 35:1, dozens and columns 2:1, evens 1:1';
     this.chip = 100;
-    this.round = new SharedRound(this, 'rl');
+    this.round = new SharedRound(this, 'rl', { reveal: ROULETTE.reveal });
     this.spin = null;
     this.msg = this.note = '';
     this.hint = 'Tap the felt to bet';
