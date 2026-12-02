@@ -7,7 +7,7 @@
 import { DUEL, NEWS } from '../src/net/protocol.js';
 import { WALLET_MAX } from '../src/economy/actions.js';
 import { tableMove, walletOf } from './econ.js';
-import { announce } from './news.js';
+import { announce, roundEvent } from './news.js';
 
 const RETRY_MS = 2000;
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -115,6 +115,8 @@ export class Duels {
       this.tell(d.a, flip);
       this.tell(d.b, flip);
       if (d.c > NEWS.minWin) await announce(env, this.host.accts.get(d.win)?.room, [{ kind: 'flip', account: d.win, whoAccount: lose, net: d.c }]);
+      const loss = roundEvent(lose, NEWS.games.flip, -d.c);
+      if (loss) await announce(env, this.host.accts.get(lose)?.room, [loss]);
     } finally {
       d.busy = false;
     }

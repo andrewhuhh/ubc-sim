@@ -396,7 +396,6 @@ const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surfac
 const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
-K.context(() => ({ table: engaged.table(), paintball: !!paintball.active, study: study.active, camera: drone.on }));
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing', 'study')() });
@@ -409,10 +408,11 @@ const beaches = addBeaches(data, scene, [
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
 const trials = UBC ? new TimeTrials({
-  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !engaged.held(), hop: HOP, hopBest: saves.get('hopBest', null),
+  scene, player: P, bike, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !engaged.held(), hop: HOP, hopBest: saves.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
   fun: { get: () => settings.fun, force: (on) => { settings.fun = on; syncMenu(); }, restore: (on) => setOption('fun', on) },
 }) : NO_TRIALS;
+K.context(() => ({ table: engaged.table(), paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!trials.lobby }));
 dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
 const drive = new Driving({
@@ -611,6 +611,7 @@ addEventListener('keydown', (e) => {
     avatar.wave();
     net.send('emote', 'wave');
   }
+  if (K.is(e, 'ready') && trials.toggleReady()) return;
   if (K.is(e, 'race') && trials.press()) return;
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
