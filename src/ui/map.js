@@ -206,11 +206,6 @@ function waypointDot(g, x, y, r) {
   g.stroke();
 }
 
-function seedStationDot(g, x, y, r) {
-  dot(g, x, y, r, '#f2a900', '#002145');
-  dot(g, x, y, Math.max(2, r * 0.36), '#3f8e4d', '#ffffff');
-}
-
 function activePlantDot(g, x, y, r) {
   dot(g, x, y, r, '#3f8e4d', '#f2a900');
 }
@@ -293,10 +288,6 @@ export class Minimap {
       if (cp.done) continue;
       const [x, y] = clampEdge(toScreen(cp.x, cp.z));
       dot(g, x, y, 5, '#f2a900');
-    }
-    for (const station of m.stations || []) {
-      const [x, y] = clampEdge(toScreen(station.x, station.z));
-      seedStationDot(g, x, y, 7);
     }
     for (const plant of m.plants || []) {
       const [x, y] = clampEdge(toScreen(plant.x, plant.z));
@@ -543,10 +534,6 @@ export class FullMap {
     for (const cp of m.checkpoints) {
       const [x, y] = this.toScreen(cp.x, cp.z);
       dot(g, x, y, 6, cp.done ? '#7a8a99' : '#f2a900');
-    }
-    for (const station of m.stations || []) {
-      const [x, y] = this.toScreen(station.x, station.z);
-      seedStationDot(g, x, y, 9);
     }
     for (const plant of m.plants || []) {
       const [x, y] = this.toScreen(plant.x, plant.z);
