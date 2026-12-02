@@ -1,10 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
 import { PAYOUTS, RIDES, LINE, POKER_HOUSE, WALLET_MAX, apply, fresh } from '../../src/economy/actions.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
 import { BOOKSTORE } from '../../src/activities/venues/venuedata.js';
+import { frenzies, breaches, BREACH } from '../../src/activities/fishing/frenzy.js';
 
 const signedIn = async () => {
   const c = client();
@@ -349,5 +350,47 @@ describe('payout caps at an honest pace', () => {
     const finds = run(18, 30, (t) => ({ t: 'forage', id: wild[(t / 30e3) % wild.length].id }), { rand: () => 0.5 });
     expect(finds.every((r) => r.ok)).toBe(true);
     expect(run(0, 1, () => ({ t: 'forage', id: 'thunderbird' }), { rand: () => 1 })[0].ok).toBe(true);
+  });
+});
+
+describe('frenzies and breaches on POST /api/econ', () => {
+  afterEach(() => vi.useRealTimers());
+  const at = (t) => vi.useFakeTimers({ toFake: ['Date'], now: t });
+  const week = Date.UTC(2026, 0, 5);
+  const frenzy = () => {
+    for (let t = week; ; t += 60000) {
+      const f = frenzies(t)[0];
+      if (f) return { f, t: Math.round((f.start + f.end) / 2) };
+    }
+  };
+  const cast = async (to, from, d = 32) => (await send(await signedIn(), [{ t: 'cast', zone: 'tower', perfect: d === 32, d, at: to, p: from }])).data.results[0].line;
+
+  it('hooks the frenzy fish for a cast thrown into it from within reach', async () => {
+    const { f, t } = frenzy();
+    at(t);
+    const line = await cast([f.x, f.z], [f.x - 32, f.z]);
+    expect(line).toMatchObject({ fz: f.id, id: f.item.id, zone: f.zone });
+  });
+
+  it('ignores a forged frenzy cast whose thrower is out of reach', async () => {
+    const { f, t } = frenzy();
+    at(t);
+    expect((await cast([f.x, f.z], [f.x - 200, f.z])).fz).toBeUndefined();
+    expect((await cast([f.x, f.z], [f.x - 32, f.z], 4)).fz).toBeUndefined();
+    expect((await cast([f.x, f.z])).fz).toBeUndefined();
+  });
+
+  it('ignores a cast that lands outside the frenzy radius', async () => {
+    const { f, t } = frenzy();
+    at(t);
+    expect((await cast([f.x + f.r + 2, f.z], [f.x + f.r + 2 - 32, f.z])).fz).toBeUndefined();
+  });
+
+  it('boosts a breach only within 10 s of it', async () => {
+    const b = breaches(-1337, -821, 400, week, week + 3600000).find((x) => x.zone === 'tower');
+    at(b.t + 3000);
+    expect((await cast([b.x, b.z], [b.x - 32, b.z])).br).toBe(b.id);
+    at(b.t + BREACH.window + 5000);
+    expect((await cast([b.x, b.z], [b.x - 32, b.z])).br).toBeUndefined();
   });
 });

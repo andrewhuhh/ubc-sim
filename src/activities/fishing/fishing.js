@@ -8,8 +8,11 @@ import { TIERS, PHASES, BY_ID, LEARN, conditions, biteDelay, roll, catchOf, fmtK
 import { LootModels, CatchView } from './fishmodels.js';
 import { FishBook } from './fishbook.js';
 import { Coast } from './coast.js';
-import { PONDS } from './fishzones.js';
+import { PONDS, ZONES } from './fishzones.js';
+import { BREACH, frenzyAt, breachAt } from './frenzy.js';
+import { FrenzyView } from './frenzyview.js';
 import { act, request } from '../../net/ledger.js';
+import { serverNow } from '../../net/account.js';
 import { LINE } from '../../economy/actions.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
@@ -146,6 +149,7 @@ export class Fishing {
     this.models = new LootModels(ctx.renderer, BY_ID);
     this.view = new CatchView(this.models, ctx.scene);
     this.book = new FishBook();
+    this.frenzies = this.coast ? new FrenzyView({ scene: ctx.scene, models: this.models, player: ctx.player, now: serverNow }) : null;
     this.showUntil = 0;
     this.leap = null;
     this.rodGeo = rodGeometry();
@@ -334,6 +338,11 @@ export class Fishing {
     return this.equipped && !this.stowed && !this.ctx.cam.fpView ? 1 : 0;
   }
 
+  /** Live frenzies for the map and minimap. */
+  markers() {
+    return { frenzies: this.frenzies?.markers() ?? [] };
+  }
+
   get busy() {
     return this.equipped && BUSY.has(this.state);
   }
@@ -404,6 +413,7 @@ export class Fishing {
     const { cam, player: P } = this.ctx;
     this.perfect = this.power >= PERFECT;
     const d = (this.d = this.perfect ? LINE.far : LINE.near + this.power * 24);
+    this.thrownFrom = [P.pos.x, P.pos.z];
     this.land.set(P.pos.x - Math.sin(cam.yaw) * d, 0, P.pos.z - Math.cos(cam.yaw) * d);
     this.from.copy(this.tip);
     this.wet = this.isWater(this.zone, this.land.x, this.land.z);
@@ -425,26 +435,31 @@ export class Fishing {
     }
     this.plop(1);
     this.ring(this.land, 0.5);
-    this.tags = conditions(this.zone, this.ctx.hour(), this.ctx.weather());
-    this.biteAt = biteDelay(this.tags);
+    const t = serverNow();
+    this.frenzy = this.zone.fresh ? null : frenzyAt(t, this.land.x, this.land.z);
+    this.breach = this.frenzy ? null : breachAt(t, this.land.x, this.land.z);
+    this.tags = conditions(this.frenzy ? ZONES[this.frenzy.zone] : this.zone, this.ctx.hour(), this.ctx.weather());
+    this.biteAt = this.frenzy ? 0.4 + Math.random() * 1.2 : biteDelay(this.tags);
     if (this.perfect) {
       this.tags.add('perfect');
-      this.biteAt *= 0.6;
+      if (!this.frenzy) this.biteAt *= 0.6;
       this.ring(this.land, 1.4);
       this.tone('triangle', 1318.5, 1318.5, 0.3, 0.07, 0);
       this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);
     }
     const cast = (this.bait = { line: null });
-    request({ t: 'cast', zone: this.zone.id, h: this.ctx.hour(), wx: this.ctx.weather(), perfect: this.perfect, d: Math.round(this.d * 10) / 10 }).then((r) => { if (r.ok) cast.line = r.line; });
-    this.nibbles = Array.from({ length: Math.floor(Math.random() * 3) }, () => 0.8 + Math.random() * Math.max(0.2, this.biteAt - 1.6)).sort((a, b) => a - b);
+    const xz = (x, z) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
+    request({ t: 'cast', zone: this.zone.id, h: this.ctx.hour(), wx: this.ctx.weather(), perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom) }).then((r) => { if (r.ok) cast.line = r.line; });
+    this.nibbles = Array.from({ length: this.frenzy ? 0 : Math.floor(Math.random() * 3) }, () => 0.8 + Math.random() * Math.max(0.2, this.biteAt - 1.6)).sort((a, b) => a - b);
     this.setState('wait');
     this.sendRod();
   }
 
   bite() {
     const line = this.bait?.line;
-    this.catch = (line && catchOf(line.id, line.kg, line.shiny)) || roll(this.zone, this.tags, this.rand);
-    this.catch.line = line || { id: this.catch.item.id, kg: this.catch.kg, shiny: this.catch.shiny, zone: this.zone.id, tags: LEARN.filter((t) => this.tags.has(t)) };
+    const zone = this.frenzy ? ZONES[this.frenzy.zone] : this.zone;
+    this.catch = (line && catchOf(line.id, line.kg, line.shiny)) || roll(zone, this.tags, this.rand, { force: this.frenzy?.item, boost: this.breach && { item: this.breach.item, p: BREACH.boost[this.breach.tier] } });
+    this.catch.line = line || { id: this.catch.item.id, kg: this.catch.kg, shiny: this.catch.shiny, zone: zone.id, tags: LEARN.filter((t) => this.tags.has(t)) };
     this.window = this.catch.item.tier >= 2 ? 0.75 : 0.95;
     this.dip = 1;
     this.splash(this.catch.item.tier);
@@ -629,6 +644,7 @@ export class Fishing {
     this.time += dt;
     this.updateRings(dt);
     this.updateRemote(dt);
+    this.frenzies?.update(dt);
     if (!this.el.card.hidden && performance.now() > this.cardUntil) this.el.card.hidden = true;
     if (!this.equipped) {
       this.zone = playing ? this.findZone() : null;

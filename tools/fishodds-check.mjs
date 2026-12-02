@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { TIERS, TREASURE_ODDS, pool, tierWeights, roll, seeded } from '../src/activities/fishing/fishloot.js';
+import { TIERS, TREASURE_ODDS, SHINY_ODDS, pool, tierWeights, roll, seeded } from '../src/activities/fishing/fishloot.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
+import { FRENZY, BREACH, frenzies, frenzyAt, breaches, breachAt } from '../src/activities/fishing/frenzy.js';
 
 const N = 200000;
 const LEGENDARY = 0.006;
@@ -73,6 +74,57 @@ for (const z of Object.values(ZONES)) {
   }
   console.log('ok  ' + z.id);
 }
+
+// Frenzies: a week of the schedule, then 200k casts into one of each tier.
+const HOUR = 3600000, week = Date.UTC(2026, 0, 5), seen = new Map();
+for (let h = 0; h < 168; h++) {
+  const hour = new Map();
+  for (let t = week + h * HOUR; t < week + (h + 1) * HOUR; t += 30000) for (const f of frenzies(t)) hour.set(f.id, f);
+  assert.ok(hour.size <= 2, 'at most two frenzies an hour');
+  for (const f of hour.values()) seen.set(f.id, f);
+}
+assert.ok(seen.size >= 168 && seen.size <= 336, 'one or two frenzies an hour: ' + seen.size + ' a week');
+const byTier = [0, 0, 0, 0, 0];
+for (const f of seen.values()) {
+  const min = (f.end - f.start) / 60000;
+  assert.ok(f.tier >= 1 && f.tier <= 3 && f.item.tier === f.tier, f.id + ' is Uncommon to Epic');
+  assert.ok(min >= FRENZY.min[f.tier] && min <= FRENZY.max[f.tier] && min >= 2 && min <= 15, f.id + ' lasts ' + min.toFixed(1) + ' min');
+  assert.ok(!ZONES[f.zone].fresh && (!f.item.where || f.item.where.includes(f.zone)), f.id + ' fish lives at ' + f.zone);
+  const mid = (f.start + f.end) / 2;
+  assert.equal(frenzyAt(mid, f.x + f.r * 0.9, f.z)?.id, f.id, f.id + ' takes a cast inside its radius');
+  assert.equal(frenzyAt(mid, f.x + f.r + 1, f.z), null, f.id + ' ignores a cast outside its radius');
+  assert.equal(frenzyAt(f.end, f.x, f.z), null, f.id + ' is over at its end');
+  byTier[f.tier]++;
+}
+assert.ok(byTier[1] > byTier[2] && byTier[2] > byTier[3] && byTier[3] > 0, 'rarer frenzies are rarer: ' + byTier.slice(1, 4));
+for (const t of [1, 2, 3]) {
+  const f = [...seen.values()].find((x) => x.tier === t && x.item.shiny), z = ZONES[f.zone];
+  const tags = tagsOf(z, ['perfect']), rand = seeded(seed++);
+  let same = 0, shiny = 0;
+  for (let i = 0; i < N; i++) {
+    const c = roll(z, tags, rand, { force: f.item });
+    if (c.item === f.item) same++;
+    if (c.shiny) shiny++;
+  }
+  assert.equal(same, N, TIERS[t] + ' frenzy always gives ' + f.item.id);
+  near(shiny, SHINY_ODDS, N, TIERS[t] + ' frenzy shiny odds');
+}
+console.log('ok  frenzies: ' + seen.size + ' a week (' + byTier.slice(1, 4).join(' / ') + ' Uncommon / Rare / Epic)');
+
+// Breaches: the window and radius, then 200k casts on one of each tier.
+const found = breaches(-480, -1830, 3000, week, week + 6 * HOUR), first = [0, 1, 2, 3, 4].map((t) => found.find((b) => b.tier === t));
+for (const b of first.filter(Boolean)) {
+  assert.equal(breachAt(b.t + 5000, b.x + BREACH.r * 0.8, b.z)?.id, b.id, b.id + ' takes a cast within 10 s');
+  assert.notEqual(breachAt(b.t + BREACH.window + 1000, b.x, b.z)?.id, b.id, b.id + ' is stale after 10 s');
+  assert.notEqual(breachAt(b.t - 1000, b.x, b.z)?.id, b.id, b.id + ' does not count before it happens');
+  assert.notEqual(breachAt(b.t + 2000, b.x + BREACH.r + 1, b.z)?.id, b.id, b.id + ' ignores a cast outside its radius');
+  const z = ZONES[b.zone], tags = tagsOf(z, []), p = BREACH.boost[b.tier];
+  const base = tally(z, tags, seeded(seed++)).ids[b.item.id] || 0, boosted = tally(z, tags, seeded(seed++), { boost: { item: b.item, p } }).ids[b.item.id] || 0;
+  near(boosted, p + (1 - p) * (base / N), N, b.zone + ' ' + TIERS[b.tier] + ' breach (' + b.item.id + ') adds ' + p * 100 + '%');
+}
+assert.ok(first[0] && first[1] && first[2], 'breaches of Common to Rare fish in six hours');
+assert.deepEqual(BREACH.boost.map((p) => p >= 0.05 && p <= 0.3), [true, true, true, true, true], 'breach boosts are 5% to 30%');
+console.log('ok  breaches: ' + found.length + ' near Acadia in six hours');
 
 if (process.argv.includes('--table')) {
   const pct = (p) => (p * 100).toFixed(2) + '%';

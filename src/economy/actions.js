@@ -12,6 +12,7 @@ import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
+import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
 
@@ -61,7 +62,7 @@ const STASH = new Set(['produce', 'seed']);
 /** Fishing: the least time between casts, and from a cast to landing its catch, in ms. A line that isn't landed
  * has to be reeled in first: near/far are the cast range in m, reel the wind-in speed in m/s, slack the share of
  * that wind-in time the server holds a new cast back for. */
-export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 8, slack: 0.85 };
+export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 8, slack: 0.85, aim: 1.5, late: 1500 };
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 
 /** Fares for vehicles that charge to unlock, by vehicle kind (world/vehicles.js `fee`), in cents. */
@@ -74,6 +75,7 @@ const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, closet: freshCloset() });
 
 const int = (v) => (Number.isInteger(v) ? v : NaN);
+const point = (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n) && Math.abs(n) < 1e5) ? v : null);
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
 const kindOf = (e) => e.k + ':' + e.id;
 
@@ -157,7 +159,8 @@ function remove(bag, us) {
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
  * produce into a basket; { t: 'sell', shop, us, h, wet } items to a shop at hour h; { t: 'cast', zone, h, wx,
- * perfect } rolls the catch; { t: 'land', won, line } lands it; { t: 'forage', id, kg, rain } picks a mushroom;
+ * perfect, d, at, p } rolls the catch (`at` where it landed and `p` where it was thrown from, [x, z], which a live
+ * frenzy or a fresh breach checks); { t: 'land', won, line } lands it; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop;
  * { t: 'poker', op: 'in' | 'out', tb, c } a buy-in or cash-out at poker table tb. Cosmetics: { t: 'boxbuy', shop, id, u }
  * buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
@@ -298,18 +301,23 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       return { ok: true, c, n: list.length };
     }
     case 'cast': {
-      const zone = ZONES[a.zone];
-      if (!zone) return { ok: false, err: 'bad_zone' };
+      if (!ZONES[a.zone]) return { ok: false, err: 'bad_zone' };
+      const d = a.perfect ? LINE.far : num(a.d, LINE.near, LINE.far) ?? LINE.far;
       if (meter) {
         if (now - (meter.cast || 0) < Math.max(LINE.gap, meter.wind || 0)) return { ok: false, err: 'too_fast' };
         meter.cast = now;
-        meter.wind = ((a.perfect ? LINE.far : num(a.d, LINE.near, LINE.far) ?? LINE.far) / LINE.reel) * 1000 * LINE.slack;
+        meter.wind = (d / LINE.reel) * 1000 * LINE.slack;
       }
+      const at = point(a.at), from = point(a.p);
+      const thrown = at && from && Math.abs(Math.hypot(at[0] - from[0], at[1] - from[1]) - d) <= LINE.aim;
+      const fz = thrown && !ZONES[a.zone].fresh ? frenzyAt(now, ...at) : null;
+      const br = thrown && !fz ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
+      const zone = ZONES[fz ? fz.zone : a.zone];
       const wx = typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear';
       const tags = conditions(zone, num(a.h, 0, 24), wx);
       if (a.perfect) tags.add('perfect');
-      const c = roll(zone, tags, rand, { real: conditions(zone, null, wx) }), it = c.item;
-      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now };
+      const c = roll(zone, tags, rand, { real: conditions(zone, null, wx), force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] } }), it = c.item;
+      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
       if (meter) meter.line = line;
       return { ok: true, line };
     }
