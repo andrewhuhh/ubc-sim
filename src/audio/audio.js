@@ -372,6 +372,26 @@ export class Soundscape {
     });
   }
 
+  scribble() {
+    if (!this.live()) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 7; i++) this.grain(t + i * 0.07 + Math.random() * 0.03, { f: 2600 + Math.random() * 1800, sweep: 1800 + Math.random() * 900, q: 2.2, gain: 0.05, decay: 0.05 + Math.random() * 0.04, attack: 0.01 });
+  }
+
+  stamp() {
+    if (!this.live()) return;
+    const t = this.ctx.currentTime;
+    this.thump(t, 130, 0.35, 0.12);
+    this.grain(t, { f: 900, q: 0.8, gain: 0.12, decay: 0.08 });
+  }
+
+  shutter() {
+    if (!this.live()) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, { f: 3200, q: 1.4, gain: 0.16, decay: 0.025 });
+    this.grain(t + 0.07, { f: 2100, q: 1.2, gain: 0.12, decay: 0.04 });
+  }
+
   tick() {
     if (!this.live()) return;
     const ctx = this.ctx, t = ctx.currentTime;

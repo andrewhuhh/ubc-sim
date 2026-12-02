@@ -9,6 +9,8 @@ import { GunSfx } from './gunsfx.js';
 import { bindings as K } from '../core/bindings.js';
 import { npcRay } from '../npc/npcbody.js';
 import { packRest, unpackRest } from '../render/bodypaint.js';
+import { hitTargets } from '../core/targets.js';
+import { stat } from '../core/stats.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
 const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
@@ -42,7 +44,6 @@ export class Paintball {
     this.remoteArms = new Map();
     this.candidates = [];
     this.hostiles = [];
-    this.hitHooks = [];
     this.killcam = null;
     this.slot = 0;
     this.weapon = DEFAULT_WEAPON;
@@ -51,6 +52,7 @@ export class Paintball {
     this.reloading = 0;
     this.cooldown = 0;
     this.firing = false;
+    this.stowed = false;
     this.queued = null;
     this.charging = false;
     this.charge = 0;
@@ -78,14 +80,6 @@ export class Paintball {
   set mag(v) { this.stock[this.weapon.id].mag = v; }
   get reserve() { return this.stock[this.weapon.id].reserve; }
   set reserve(v) { this.stock[this.weapon.id].reserve = v; }
-
-  onHit(fn) {
-    this.hitHooks.push(fn);
-    return () => {
-      const i = this.hitHooks.indexOf(fn);
-      if (i >= 0) this.hitHooks.splice(i, 1);
-    };
-  }
 
   get list() {
     return this.loan?.weapons || WEAPONS;
@@ -178,7 +172,7 @@ export class Paintball {
   bindInput() {
     const canvas = this.ctx.canvas;
     addEventListener('keydown', (e) => {
-      if (isTyping(e) || this.ctx.state() !== 'play') return;
+      if (isTyping(e) || this.stowed || this.ctx.state() !== 'play') return;
       if (K.is(e, 'aim')) {
         if (!e.repeat && this.active) this.pressAds('key');
         return;
@@ -191,7 +185,7 @@ export class Paintball {
     });
     addEventListener('keyup', (e) => { if (K.is(e, 'aim')) this.releaseAds('key'); });
     canvas.addEventListener('mousedown', (e) => {
-      if (!this.active || this.ctx.state() !== 'play') return;
+      if (!this.active || this.stowed || this.ctx.state() !== 'play') return;
       if (e.button === 0) this.pressFire();
       if (e.button === 2) this.pressAds('mouse');
     });
@@ -200,7 +194,7 @@ export class Paintball {
       if (e.button === 2) this.releaseAds('mouse');
     });
     canvas.addEventListener('wheel', (e) => {
-      if (!this.active || this.ctx.state() !== 'play') return;
+      if (!this.active || this.stowed || this.ctx.state() !== 'play') return;
       e.preventDefault();
       const now = performance.now();
       if (now - this.wheelAt > 300) this.wheel = 0;
@@ -260,6 +254,7 @@ export class Paintball {
       this.lastYaw = this.ctx.cam.yaw;
       this.lastPitch = this.ctx.cam.pitch;
       if (this.loan) return;
+      stat('paintball.on');
       const aim = this.toggleAim ? 'right-click or ' + K.text('aim') + ' toggles aim' : 'hold right-click or ' + K.text('aim') + ' to aim';
       this.ctx.toast('Paintball: ' + this.weapon.name + '. Click to fire, ' + aim + ', ' + K.text('weapon1') + '-' + K.text('weapon' + WEAPONS.length) + ' or wheel to switch, ' + K.text('reload') + ' to reload, ' + K.text('paintball') + ' to leave.', 4600);
     } else {
@@ -411,6 +406,7 @@ export class Paintball {
     net.on('out', (d) => {
       if (!d || d.from === this.selfId || d.by !== this.selfId) return;
       this.score += SCORE.out;
+      stat('paintball.out');
       this.confirm(true);
       this.ctx.toast('You tagged ' + (d.name || 'a player') + ' out!', 2200);
     });
@@ -479,9 +475,9 @@ export class Paintball {
     list.length = 0;
     const p = this.ctx.player.pos;
     const R = Math.max(160, this.weapon.range);
-    for (const t of this.ctx.crowd?.targets?.() || []) {
+    hitTargets.each((t) => {
       if (Math.abs(t.position.x - p.x) < R && Math.abs(t.position.z - p.z) < R) list.push(t);
-    }
+    });
     for (const t of this.peerTargets.values()) list.push(t);
     list.push(this.self);
   }
@@ -504,7 +500,7 @@ export class Paintball {
     const L = dx * dx + dy * dy + dz * dz, s = L > 1e-12 ? Math.max(0, Math.min(1, -(fx * dx + fy * dy + fz * dz) / L)) : 0;
     if ((fx + dx * s) ** 2 + (fy + dy * s) ** 2 + (fz + dz * s) ** 2 > R * R) return null;
     const avatar = t === this.self ? this.ctx.avatar : t.remote ? this.players?.avatarOf?.(t.id) : null;
-    const h = t.npc ? npcRay(t, a, b) : avatar ? avatar.ray(a, b) : traceTarget(a, b, t);
+    const h = t.matrix ? npcRay(t, a, b) : avatar ? avatar.ray(a, b) : traceTarget(a, b, t);
     if (!h) return null;
     h.kind = 'target';
     h.target = t;
@@ -513,7 +509,7 @@ export class Paintball {
 
   paintBody(t, rest, color, size) {
     if (!rest) return;
-    if (t.npc) t.paint.add(rest, color, size);
+    if (t.paint) t.paint.add(rest, color, size);
     else (t === this.self ? this.ctx.avatar : this.players?.avatarOf?.(t.id))?.paint(rest, color, size);
   }
 
@@ -530,6 +526,7 @@ export class Paintball {
     const { point, normal, kind } = hit;
     const size = ball.size ?? 1;
     this.impactSound(point, (kind === 'water' ? 0.5 : 1) * (size < 1 ? 0.6 : 1));
+    if (kind !== 'target') hitTargets.near(point);
     if (kind === 'water') return;
     if (kind !== 'target') {
       this.splats.add(point, normal, ball.color, (0.6 + Math.random() * 0.5) * size, { along: ball.vel });
@@ -546,13 +543,13 @@ export class Paintball {
       return;
     }
     const info = { target: t, point: point.clone(), dir: ball.vel.clone().normalize(), color: ball.color, shooter: ball.shooter, damage: ball.damage ?? DAMAGE.player, local: !!ball.local, npc: !!ball.npc, shot: ball.shot };
-    let reaction = t.hit?.(info);
-    for (const fn of this.hitHooks) reaction = fn(info) ?? reaction;
+    const reaction = t.hit?.(info);
     if (!ball.local) return;
     this.credit(ball, t, SCORE.npc);
     if (reaction === 'fight') this.provoke(t);
     if (reaction === 'ko') {
       this.score += SCORE.ko;
+      if (!this.loan) stat('paintball.ko');
       this.confirm(true);
       this.ctx.toast('Knocked out ' + (t.name || 'them') + '!', 1800);
     }
@@ -676,7 +673,7 @@ export class Paintball {
     this.time += dt;
     const { camera, cam, player: P } = this.ctx;
     const state = this.ctx.state();
-    const playing = state === 'play' && !this.killcam?.active;
+    const playing = state === 'play' && !this.stowed && !this.killcam?.active;
     const w = this.weapon;
     ADS_ZOOM += (zoomFor(w.adsFov) - ADS_ZOOM) * (1 - Math.exp(-10 * dt));
     this.syncPeers();
@@ -721,8 +718,8 @@ export class Paintball {
         }
       }
       this.viewmodel.setLook(this.ctx.look());
-      this.viewmodel.root.visible = state !== 'character' && cam.fpView;
-      this.held.update(dt, !P.riding && !P.swimming && !P.climbing, state !== 'character' && !cam.fpView, cam.pitch);
+      this.viewmodel.root.visible = !this.stowed && cam.fpView;
+      this.held.update(dt, !this.stowed && !P.riding && !P.swimming && !P.climbing, !this.stowed && !cam.fpView, cam.pitch);
       const zoom = Math.tan((VM_FOV * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360);
       this.viewmodel.update(dt, camera, { ads, zoom, speed, grounded: P.grounded, sprint, dyaw, dpitch, charge: this.charge, reload: this.reloading > 0 ? 1 - this.reloading / w.reload : 0 });
       const px = Math.round(Math.max(3, Math.min(70, ((this.spreadAngle(false, this.charge) + (w.cone?.hip || 0)) * innerHeight) / 2 / Math.tan((camera.fov * Math.PI) / 360))));

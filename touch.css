@@ -89,12 +89,10 @@ body.touch #club-hud, body.touch #farm-hud { top: var(--st); width: min(260px, 6
 body.touch #players { top: calc(var(--st) + 56px); }
 body.touch #fps { top: auto; bottom: 4px; left: 50%; transform: translateX(-50%); }
 body.touch #labels .label.building { font-size: 11px; }
-body.touch.menu-open #minimap, body.touch.menu-open #speedo, body.touch.menu-open #funstat, body.touch.menu-open #online, body.touch.menu-open #pb-panel { transform: none; visibility: visible; }
 body.touch.map-open #speedo, body.touch.map-open #online, body.touch.map-open #pb-panel { transform: none; }
-body.touch.menu-open #toast, body.touch.menu-open #players, body.touch.menu-open #npc-card,
 body.touch.map-open #toast, body.touch.map-open #players, body.touch.map-open #npc-card, body.touch.map-open #prompt,
 body.touch.book-open #toast, body.touch.book-open #players, body.touch.book-open #npc-card, body.touch.book-open #prompt { left: 50%; }
-body.touch.menu-open #touch .t-top, body.touch.map-open #touch .t-top, body.touch.book-open #touch .t-top { visibility: hidden; }
+body.touch.held-open #touch .t-top, body.touch.map-open #touch .t-top, body.touch.book-open #touch .t-top { visibility: hidden; }
 @media (min-width: 601px) {
   body.touch.map-open #touch .t-pad { right: calc(var(--sr) + var(--ui-panel-wide) + 16px); }
   body.touch.book-open #touch .t-pad { right: calc(var(--sr) + var(--ui-panel-w) + 16px); }
@@ -120,35 +118,31 @@ body.touch.menu-open #touch .t-top, body.touch.map-open #touch .t-top, body.touc
 
 /* Map and dialogs */
 body.touch #map-canvas { cursor: default; }
-body.touch .intro h1 { font-size: 34px; }
 body.touch .ui-card { max-height: calc(100% - 24px); }
-body.touch #character { top: var(--st); bottom: var(--sb); right: var(--sr); max-width: calc(100vw - 24px); }
 
-/* Loading bar and lost graphics notice (all devices) */
-.load-bar { width: min(260px, 70vw); height: 6px; margin: 2px auto var(--ui-s2); }
-.load-bar > i { transition: width 0.3s ease; }
+/* Lost graphics notice (all devices) */
 #gl-lost { position: fixed; inset: 0; z-index: var(--ui-z-top); display: grid; place-items: center; background: rgba(0, 20, 45, 0.5); backdrop-filter: blur(3px); }
 #gl-lost .ui-card { max-width: min(360px, 90vw); text-align: center; }
 #gl-lost p { margin: 0 0 var(--ui-s3); }
 
-/* Settings and Map: bottom sheet on narrow screens, full-height side panel on short ones */
+/* Map: bottom sheet on narrow screens, full-height side panel on short ones */
 @media (max-width: 600px) {
-  #menu, #map, #fishbook { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(68vh, 560px); }
+  #map, #fishbook { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(68vh, 560px); }
   #map { height: min(74vh, 620px); }
   #fishbook { height: min(56vh, 480px); }
-  #menu .ui-panel, #map .ui-panel, #fishbook .ui-panel { border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); animation: sheet-in 0.2s ease-out; }
-  #menu .ui-panel::before, #map .ui-panel::before, #fishbook .ui-panel::before { content: ''; align-self: center; flex: none; width: 38px; height: 4px; margin-top: var(--ui-s2); border-radius: 2px; background: var(--ui-line-soft); }
-  #menu .ui-panel-head, #map .ui-panel-head, #fishbook .ui-panel-head { padding-top: var(--ui-s1); }
-  body.menu-open #minimap, body.menu-open #speedo, body.menu-open #online, body.menu-open #attribution, body.menu-open #pb-panel,
+  #map .ui-panel, #fishbook .ui-panel { border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); animation: sheet-in 0.2s ease-out; }
+  #map .ui-panel::before, #fishbook .ui-panel::before { content: ''; align-self: center; flex: none; width: 38px; height: 4px; margin-top: var(--ui-s2); border-radius: 2px; background: var(--ui-line-soft); }
+  #map .ui-panel-head, #fishbook .ui-panel-head { padding-top: var(--ui-s1); }
   body.map-open #speedo, body.map-open #online, body.map-open #attribution, body.map-open #pb-panel,
   body.book-open #minimap, body.book-open #speedo, body.book-open #online, body.book-open #attribution, body.book-open #pb-panel { transform: none; }
-  body.menu-open #toast, body.menu-open #players, body.menu-open #npc-card,
   body.map-open #toast, body.map-open #prompt, body.map-open #players, body.map-open #npc-card,
   body.book-open #toast, body.book-open #prompt, body.book-open #players, body.book-open #npc-card { left: 50%; }
+  .ph-device, body.intro .ph-device { right: 50%; translate: 50% 0; }
+  .ph-brand { display: none !important; }
 }
 @keyframes sheet-in { from { transform: translateY(40px); opacity: 0; } }
 @media (max-height: 500px) and (min-width: 601px) {
-  body.touch #menu, body.touch #map, body.touch #fishbook { top: var(--st); bottom: var(--sb); right: var(--sr); }
+  body.touch #map, body.touch #fishbook { top: var(--st); bottom: var(--sb); right: var(--sr); }
   body.touch #map .map-hint { display: none; }
 }
 .at-table .t-pad, .at-table .t-ctx, .at-table .t-stick { display: none; }

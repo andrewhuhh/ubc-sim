@@ -21,6 +21,7 @@ const ICONS = {
   handbook: svg('<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18M12 8h3M12 11h3"/>'),
   sling: svg('<path d="M5 20L17 8"/><circle cx="18.5" cy="6.5" r="2.2"/><path d="M15 4.5c-2 .4-3.5 2-3.8 4M20.5 9c-.4 2-2 3.5-4 3.8"/>'),
   trick: svg('<path d="M5.2 15.5A7.5 7.5 0 1 0 6 7.2"/><path d="M5 3.5v4h4"/>'),
+  camera: svg('<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.8l1.6-2.2h6.2L16.7 7h2.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="12.8" r="3.6"/>'),
   crouch: svg('<path d="M12 4v10M7 9l5 5 5-5M5 20h14"/>'),
 };
 
@@ -47,7 +48,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('paintball', 'Paintball mode'), btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('paintball', 'Paintball mode'), btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), btn('camera', 'Camera'), '</div>',
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
@@ -66,11 +67,11 @@ export class TouchControls {
     this.ctxEl = root.querySelector('.t-ctx');
     this.swapLabel = root.querySelector('.t-swap span');
     this.btns = Object.fromEntries([...root.querySelectorAll('[data-act]')].map((b) => [b.dataset.act, b]));
-    const keysHint = document.querySelector('.intro .keys-hint');
+    const keysHint = document.querySelector('.ph-lock .ph-keys');
     if (keysHint) {
       keysHint.textContent = 'Left thumb to move · drag right side to look · tap the minimap for the map';
       const hint = document.createElement('p');
-      hint.className = 'keys-hint t-rotate';
+      hint.className = 'ph-keys t-rotate';
       hint.textContent = 'Turn your phone sideways for the best view.';
       keysHint.after(hint);
     }
@@ -111,6 +112,11 @@ export class TouchControls {
     if (type !== 'keydown') dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true }));
   }
 
+  fullscreen() {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen && innerWidth < 1100) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  }
+
   playing() {
     return this.ctx.state() === 'play';
   }
@@ -126,16 +132,11 @@ export class TouchControls {
     addEventListener('blur', () => this.reset());
     document.addEventListener('visibilitychange', () => this.reset());
     $('minimap').addEventListener('click', () => { if (this.playing()) ctx.openMap(); });
-    $('play').addEventListener('click', () => {
-      const el = document.documentElement;
-      if (!document.fullscreenElement && el.requestFullscreen && innerWidth < 1100) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
-    });
-
     const zone = this.zone;
     zone.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       if (!this.playing()) return;
-      if (ctx.menuOpen()) return ctx.setMenu(false);
+      if (ctx.phoneOut()) return ctx.putAway();
       zone.setPointerCapture?.(e.pointerId);
       if (e.clientX < innerWidth * 0.5 && !this.stick) this.startStick(e);
       else this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -147,7 +148,7 @@ export class TouchControls {
     zone.addEventListener('lostpointercapture', end);
 
     const hold = { jump: 'jump', sling: 'swing', crouch: 'crouch' };
-    const tap = { view: 'view', bike: 'bike', reload: 'reload', trick: 'trick', book: 'book', handbook: 'handbook' };
+    const tap = { view: 'view', bike: 'bike', reload: 'reload', trick: 'trick', book: 'book', handbook: 'handbook', camera: 'camera' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
         b.addEventListener('click', () => { if (this.playing()) this.key(K.code('chat'), 'keydown'); });
