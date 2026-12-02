@@ -58,8 +58,10 @@ export const FINDS = {
 };
 const STASH = new Set(['produce', 'seed']);
 
-/** Fishing: the least time between casts, and from a cast to landing its catch, in ms. */
-export const LINE = { gap: 1500, land: 1000 };
+/** Fishing: the least time between casts, and from a cast to landing its catch, in ms. A line that isn't landed
+ * has to be reeled in first: near/far are the cast range in m, reel the wind-in speed in m/s, slack the share of
+ * that wind-in time the server holds a new cast back for. */
+export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 3.2, slack: 0.85 };
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 
 /** Fares for vehicles that charge to unlock, by vehicle kind (world/vehicles.js `fee`), in cents. */
@@ -311,8 +313,9 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       const zone = ZONES[a.zone];
       if (!zone) return { ok: false, err: 'bad_zone' };
       if (meter) {
-        if (now - (meter.cast || 0) < LINE.gap) return { ok: false, err: 'too_fast' };
+        if (now - (meter.cast || 0) < Math.max(LINE.gap, meter.wind || 0)) return { ok: false, err: 'too_fast' };
         meter.cast = now;
+        meter.wind = ((a.perfect ? LINE.far : num(a.d, LINE.near, LINE.far) ?? LINE.far) / LINE.reel) * 1000 * LINE.slack;
       }
       const tags = conditions(zone, num(a.h, 0, 24), typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear');
       if (a.perfect) tags.add('perfect');
@@ -327,6 +330,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       if (!line || !FISH[line.id] || !ZONES[line.zone]) return { ok: false, err: 'no_line' };
       if (meter && now - line.at < LINE.land) return { ok: false, err: 'too_fast' };
       if (!a.won) return { ok: true };
+      if (meter) meter.wind = 0;
       const tags = Array.isArray(line.tags) ? line.tags : [];
       const rec = recordCatch(s.fishbook, line, ZONES[line.zone].name, tags, now);
       const e = !FISH[line.id].release && bag.items.length < BAG_MAX && cleanItem({ k: 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m });
