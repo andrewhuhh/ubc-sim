@@ -5,7 +5,7 @@ import { OUTFITS } from '../../player/outfitdata.js';
 import { Avatar } from '../../player/avatar.js';
 import { pieceModel } from '../../player/garments.js';
 import { CATALOG, PIECE, SLOTS, BANDS, WEAR, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
-import { wearPiece, takeOff } from '../../economy/closet.js';
+import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { randomName } from '../../core/names.js';
@@ -23,8 +23,8 @@ const PAGE = 48;
 /** The part of the body each picker's thumbnail frames: y range in metres and whether it looks from behind. */
 const REGION = { outfit: [0, 1.96, false], top: [0.82, 1.62, false], hair: [1.4, 1.98, false], bag: [0.95, 1.62, true] };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-const entryOf = (x) => [x.id, x.c ?? null, x.w, x.s];
-const isWorn = (fit, slot, x) => fit?.[slot]?.[0] === x.id && (fit[slot][1] ?? null) === (x.c ?? null);
+const entryOf = (x) => [x.id, x.c ?? null, x.w, x.s, x.u];
+const isWorn = (fit, x) => fit?.[PIECE[x.id].slot]?.[4] === x.u;
 
 /** The worn piece covering a slot's free pickers: its own piece, or a legendary that fills it. */
 function cover(fit, slot) {
@@ -58,13 +58,18 @@ function avatarShot(L, region) {
 const put = (cv, key, make) => cv.dataset.thumb !== key && thumbs.want(cv, key, make);
 
 export function lookApp({ look, update, selfie, wardrobe, closet, tip }) {
-  let el = null, grid = null, preview = null, list = [], shown = 0, sig = null;
+  let el = null, grid = null, bar = null, preview = null, picking = null, list = [], shown = 0, sig = null;
   const f = { slot: 'all', band: 'all', box: 'all', sort: 'band', owned: null };
   const stage = new Stage({ tip });
   const owned = () => closet()?.pieces?.filter((x) => PIECE[x.id]) || [];
+  /** Owned pieces by item and variant: each shows as its worn copy, else its cleanest, with every copy in `copies`. */
+  const groups = () => {
+    const fit = look().fit || {};
+    return [...grouped(owned())].map(([key, copies]) => ({ ...(copies.find((x) => isWorn(fit, x)) || copies[0]), key, copies, at: Math.max(...copies.map((x) => x.at)) }));
+  };
 
   const items = () => {
-    const mine = owned(), have = new Set(mine.map((x) => x.id));
+    const mine = groups(), have = new Set(mine.map((x) => x.id));
     const all = f.owned ? mine : [...mine, ...CATALOG.filter((p) => !have.has(p.id)).map((p) => ({ id: p.id, c: p.chroma ? 0 : null, w: 0, s: 0, ghost: true }))];
     const out = all.filter((x) => {
       const p = PIECE[x.id];
@@ -74,20 +79,34 @@ export function lookApp({ look, update, selfie, wardrobe, closet, tip }) {
       band: (a, b) => PIECE[b.id].band - PIECE[a.id].band || PIECE[a.id].name.localeCompare(PIECE[b.id].name),
       name: (a, b) => PIECE[a.id].name.localeCompare(PIECE[b.id].name),
       wear: (a, b) => !!a.ghost - !!b.ghost || a.w - b.w,
-      new: (a, b) => !!a.ghost - !!b.ghost || (b.u ?? 0) - (a.u ?? 0),
+      new: (a, b) => !!a.ghost - !!b.ghost || (b.at ?? 0) - (a.at ?? 0),
     }[f.sort];
     return out.sort((a, b) => !!a.ghost - !!b.ghost || by(a, b));
   };
 
   const tile = (x, fit) => {
     const p = PIECE[x.id], name = esc(pieceName(p, x.c)), wb = wearBand(x.w);
-    const cls = 'lk-tile' + (x.ghost ? ' ghost' : '') + (!x.ghost && isWorn(fit, p.slot, x) ? ' on' : '') + (preview?.[0] === x.id ? ' peek' : '');
-    return '<button type="button" class="' + cls + '" ' + (x.ghost ? 'data-id="' + x.id + '"' : 'data-u="' + x.u + '"') + ' style="--band:' + BANDS[p.band].color + '" title="' + name + (x.ghost ? '' : ' · ' + WEAR[wb].name) + '">'
-      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i>') + '<span>' + name + '</span></button>';
+    const cls = 'lk-tile' + (x.ghost ? ' ghost' : '') + (!x.ghost && isWorn(fit, x) ? ' on' : '') + (preview?.[0] === x.id ? ' peek' : '');
+    return '<button type="button" class="' + cls + '" ' + (x.ghost ? 'data-id="' + x.id + '"' : 'data-g="' + esc(x.key) + '"') + ' style="--band:' + BANDS[p.band].color + '" title="' + name + (x.ghost ? '' : ' · ' + WEAR[wb].name) + '">'
+      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i>') + (x.copies?.length > 1 ? '<i class="lk-n" data-copies>×' + x.copies.length + '</i>' : '') + '<span>' + name + '</span></button>';
+  };
+
+  /** The copy picker for one group: each copy by wear, the worn one marked; picking one wears it. */
+  const copies = () => {
+    const g = picking && groups().find((x) => x.key === picking);
+    bar.hidden = !g;
+    if (!g) return;
+    const fit = look().fit || {}, p = PIECE[g.id];
+    bar.style.setProperty('--band', BANDS[p.band].color);
+    bar.innerHTML = '<b>' + esc(pieceName(p, g.c)) + '</b><button type="button" class="lk-x" aria-label="Close">✕</button><div>' + g.copies.map((x) => {
+      const wb = wearBand(x.w);
+      return '<button type="button" data-cu="' + x.u + '"' + (isWorn(fit, x) ? ' class="on"' : '') + '><i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i>' + x.w.toFixed(3) + '</button>';
+    }).join('') + '</div>';
   };
 
   const more = () => {
     const fit = look().fit || {}, next = list.slice(shown, shown + PAGE);
+    copies();
     grid.querySelector('.lk-more')?.remove();
     grid.insertAdjacentHTML('beforeend', next.map((x) => tile(x, fit)).join(''));
     const tiles = grid.querySelectorAll('.lk-tile');
@@ -124,17 +143,12 @@ export function lookApp({ look, update, selfie, wardrobe, closet, tip }) {
     if (!el) return;
     const L = look(), fit = L.fit || {};
     stageLook();
-    const s = owned().map((x) => x.u + ':' + x.w).join(',');
+    const s = owned().map((x) => x.u + ':' + x.w + (isWorn(fit, x) ? '*' : '')).join(',');
     if (s !== sig) {
       sig = s;
       fill();
     }
-    const mine = new Map(owned().map((x) => [x.u, x]));
-    for (const b of grid.querySelectorAll('.lk-tile')) {
-      const x = mine.get(Number(b.dataset.u));
-      b.classList.toggle('on', !!x && isWorn(fit, PIECE[x.id].slot, x));
-      b.classList.toggle('peek', !!b.dataset.id && preview?.[0] === b.dataset.id);
-    }
+    for (const b of grid.querySelectorAll('.lk-tile.ghost')) b.classList.toggle('peek', preview?.[0] === b.dataset.id);
     const base = { ...L, fit: null, outfit: 'none' };
     const tone = [L.build, L.skin, L.hairColor, L.hair, L.topColor, L.pantsColor, L.top, L.bag].join();
     el.querySelector('.outfits').innerHTML = OUTFITS.map((o) => {
@@ -174,6 +188,7 @@ export function lookApp({ look, update, selfie, wardrobe, closet, tip }) {
     render(root) {
       el = root;
       grid = el.querySelector('.lk-grid');
+      bar = el.querySelector('.lk-copies');
       stage.mount(el.querySelector('.lk-stage'));
       for (const [key, colors] of Object.entries(SWATCHES)) {
         el.querySelector('.swatches[data-key="' + key + '"]').innerHTML = colors.map((c) => '<button type="button" data-v="' + c + '" style="--c:' + c + '" aria-label="' + c + '"></button>').join('');
@@ -218,11 +233,27 @@ export function lookApp({ look, update, selfie, wardrobe, closet, tip }) {
           preview = preview?.[0] === p.id ? null : [p.id, p.chroma ? 0 : null, 0, 0];
           return sync();
         }
-        const piece = e.target.closest('[data-u]');
+        if (e.target.closest('.lk-x')) {
+          picking = null;
+          return copies();
+        }
+        const copy = e.target.closest('[data-cu]');
+        if (copy) {
+          const x = owned().find((y) => y.u === copy.dataset.cu);
+          if (x) update({ fit: isWorn(fit, x) ? takeOff(fit, PIECE[x.id].slot) : wearPiece(fit, entryOf(x)) });
+          return;
+        }
+        const piece = e.target.closest('[data-g]');
         if (piece) {
-          const x = owned().find((p) => p.u === Number(piece.dataset.u)), p = x && PIECE[x.id];
+          const g = groups().find((x) => x.key === piece.dataset.g);
           preview = null;
-          if (p) update({ fit: isWorn(fit, p.slot, x) ? takeOff(fit, p.slot) : wearPiece(fit, entryOf(x)) });
+          if (!g) return;
+          if (e.target.closest('[data-copies]')) {
+            picking = picking === g.key ? null : g.key;
+            return copies();
+          }
+          const on = g.copies.find((x) => isWorn(fit, x));
+          update({ fit: on ? takeOff(fit, PIECE[g.id].slot) : wearPiece(fit, entryOf(g.copies[0])) });
           return;
         }
         const b = e.target.closest('[data-key] button[data-v]');
