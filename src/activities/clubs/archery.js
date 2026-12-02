@@ -233,7 +233,7 @@ export class Archery {
     this.ctx.paintball.mag = A.arrows;
     this.ctx.paintball.reloading = 0;
     this.ui.hideCard();
-    this.ctx.toast('End 1: six arrows at the ' + A.lanes[0].d + ' m butt (' + laneSide(A.lanes[0]) + ' lane). Take your time.', 3600);
+    this.ctx.toast('End 1 · ' + A.lanes[0].d + ' m, ' + laneSide(A.lanes[0]) + ' lane', 2400);
   }
 
   collect() {
@@ -247,7 +247,7 @@ export class Archery {
     this.ctx.paintball.mag = A.arrows;
     this.wind.multiplyScalar(0.7 + Math.random() * 0.6).applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.8);
     const lane = A.lanes[r.end];
-    this.ctx.toast('End ' + (r.end + 1) + ': the ' + lane.d + ' m butt (' + laneSide(lane) + ' lane).', 3000);
+    this.ctx.toast('End ' + (r.end + 1) + ' · ' + lane.d + ' m, ' + laneSide(lane) + ' lane', 2400);
   }
 
   finish() {
@@ -300,7 +300,7 @@ export class Archery {
       if (this.atLine) {
         scored = true;
         r.shot++;
-      } else this.ctx.toast('Step up to the shooting line for that arrow to count', 1800);
+      } else this.ctx.toast('Shoot from the line', 1400);
     }
     if (!r) this.ctx.paintball.mag = A.arrows;
     this.arrows.push({ pos: muzzle.clone(), vel: d.multiplyScalar(v), flying: true, age: 0, scored, end: r?.end ?? -1, q: new THREE.Quaternion() });

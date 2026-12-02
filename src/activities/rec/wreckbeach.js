@@ -179,10 +179,10 @@ export class WreckBeach {
     clubSound.noise(0.5, 'bandpass', 900, 400, 0.08, 0.6);
     if (this.sunset) {
       this.warmAt = performance.now();
-      toast('Sunset by the bonfire. Start the climb within 2 minutes for a ' + BONUS + ' s sunset bonus.', 4200);
+      toast('Sunset · climb within 2 min for −' + BONUS + ' s', 3000);
       this.crew.say(this.crew.npcs[0], 'Now that is a sunset.');
     } else {
-      toast('Nice and toasty. Come back around sunset (' + this.sunsetText() + ') for the sunset bonus.', 3600);
+      toast('Sunset bonus at ' + this.sunsetText(), 2400);
     }
   }
 

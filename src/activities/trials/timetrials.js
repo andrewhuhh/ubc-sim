@@ -251,7 +251,7 @@ export class TimeTrials {
     this.dirty = true;
     const forced = this.run.want != null && this.run.want !== this.run.funWas;
     if (this.run.want != null) fun.force(this.run.want);
-    if (route.free) this.ctx.toast('Fountain hop! Touch all ' + route.seq.length + ' water features as fast as you can.', 3400);
+    if (route.free) this.ctx.toast('Touch all ' + route.seq.length + ' fountains', 2400);
     else this.ctx.toast(route.name + ' · ' + route.def.km + ' km, ' + route.seq.length + ' gates. ' + GO[route.def.vehicle || 'bike'] + ' through each gold gate in order.' + (forced ? ' ' + MODES[mode] + ' for this race.' : ''), 3400);
   }
 
@@ -270,14 +270,12 @@ export class TimeTrials {
   }
 
   pass(run) {
-    const { route } = run, best = this.best[route.id];
+    const { route } = run;
     run.splits.push(run.time);
     run.k++;
     this.dirty = true;
     if (run.k >= route.seq.length) return this.finish(run);
-    const ref = best?.splits?.[run.k - 1];
     this.ctx.sound?.chime?.([659, 784, 988]);
-    this.ctx.toast('Gate ' + run.k + '/' + route.seq.length + ' · ' + fmtTime(run.time) + (ref != null ? ' (' + fmtDelta(run.time - ref) + ')' : ''), 1800);
   }
 
   finish(run) {
@@ -372,13 +370,11 @@ export class TimeTrials {
       const n = Math.ceil(TRIAL.countdown - run.t);
       if (n !== run.beep && n > 0) {
         run.beep = n;
-        this.ctx.toast(String(n), 900);
         this.tone('sine', 660, 660, 0.16, 0.12);
       }
       if (run.t >= TRIAL.countdown) {
         run.phase = 'go';
         this.dirty = true;
-        this.ctx.toast('Go!', 900);
         this.tone('sine', 1320, 1320, 0.4, 0.14);
       }
       return;
@@ -402,7 +398,6 @@ export class TimeTrials {
       this.dirty = true;
       if (run.k >= targets.length) return this.finish(run);
       this.ctx.sound?.chime?.([659, 784, 988]);
-      this.ctx.toast(c.label + ' · ' + run.k + '/' + targets.length, 1800);
     });
   }
 

@@ -427,7 +427,7 @@ export class Traverse {
       const now = performance.now();
       if (now - this.hintAt > 3000) {
         this.hintAt = now;
-        this.say('Nothing to swing from. Look towards trees or rooftops.', false, 1600);
+        this.say('Nothing to swing from', false, 1400);
       }
       return;
     }
@@ -659,7 +659,6 @@ export class Traverse {
     this.reset();
     P.climbing = false;
     this.ctx.teleport(x, z);
-    this.say('Unstuck', false, 1200);
   }
 
   updateMeter() {
@@ -779,7 +778,6 @@ export class Traverse {
       ctx.avatar.land = 1;
       P.dipV += 2.5;
     }
-    this.say('Bail!', true, 1200);
     this.playBail();
   }
 
@@ -814,7 +812,7 @@ export class Traverse {
       if (v >= STAT.speed) F.speedHold = STAT.hold + STAT.settle;
     }
     if (F.dirty && !F.air && !F.speedHold) this.saveBests();
-    const air = !this.on ? 0 : F.air >= STAT.air ? F.air : F.hold > 0 ? F.last : 0, top = F.speedHold > 0 && F.speedHold <= STAT.hold;
+    const air = !this.on || !F.airBest ? 0 : F.air >= STAT.air ? F.air : F.hold > 0 ? F.last : 0, top = F.speedHold > 0 && F.speedHold <= STAT.hold;
     const shown = (air ? air.toFixed(1) + (F.airBest ? '+' : '') : '') + '|' + (top ? Math.round(B.speed * 3.6) : '');
     if (shown === F.shown) return;
     F.shown = shown;

@@ -286,7 +286,7 @@ export class Cairn {
       if (h.s > C.reach) {
         if (j.t - j.said > 3) {
           j.said = j.t;
-          this.ctx.toast('Too far: the paint mists out. Get within ' + C.reach + ' m of the Cairn.', 1800);
+          this.ctx.toast('Too far · get within ' + C.reach + ' m', 1400);
         }
         return;
       }

@@ -21,7 +21,7 @@ export class Multiplayer {
     this.look = look;
     this.chat = new Chat({ net: this.net, players: this.players, enabled: chat, name: () => this.look.name, onClose: onChatClose });
     this.count = -1;
-    const notice = (text) => (this.chat.enabled ? this.chat.system(text) : toast(text, 2200));
+    const notice = (text) => this.chat.enabled && this.chat.system(text);
     this.net.on('join', (p) => notice(p.name + ' joined'));
     this.net.on('leave', (p, why) => { if (why !== 'disconnected') notice(p.name + ' left'); });
     this.net.on('status', () => this.render());
