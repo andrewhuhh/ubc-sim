@@ -1054,8 +1054,10 @@ sewing = new Sewing({
     m?.children[0].scale.setScalar(Math.min(1, 0.55 / Math.max(...m.userData.size.toArray())));
     return m;
   },
-  tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s]),
+  tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s, got.u]),
   endTryOn,
+  fit: () => avatar.look.fit || {},
+  wear: (fit) => updateLook({ fit }),
 });
 held.props.kit = sewing.prop;
 held.register({ id: 'kit', key: 'sew', prop: 'kit', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: sewing.root, onKey: (e) => sewing.onKey(e), onOpen: () => sewing.show(true), onClose: () => sewing.show(false) });
@@ -1350,7 +1352,7 @@ function updateLook(patch) {
 }
 
 /**
- * Try-on hook for the sewing kit: wears a resolved fit entry [id, c, w, s] on the local avatar, seen by peers too,
+ * Try-on hook for the sewing kit: wears a resolved fit entry [id, c, w, s, u] on the local avatar, seen by peers too,
  * without saving it. endTryOn() puts the look back; endTryOn(true) keeps the piece on and saves the look.
  */
 function tryOn(entry) {

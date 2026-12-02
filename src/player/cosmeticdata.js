@@ -38,13 +38,13 @@ export const BANDS = [
   { id: 'legendary', name: 'Legendary', color: '#ffc21a', rate: 0.002 },
 ];
 
-/** Wear bands: the top of each range, the patchwork score of a cloth in it and its price multiplier. */
+/** Wear bands: the top of each range and its price multiplier. */
 export const WEAR = [
-  { name: 'Pristine', max: 0.07, score: 0.75, mult: 1.15 },
-  { name: 'Lightly worn', max: 0.15, score: 0.65, mult: 1 },
-  { name: 'Worn', max: 0.38, score: 0.5, mult: 0.85 },
-  { name: 'Well-worn', max: 0.45, score: 0.4, mult: 0.7 },
-  { name: 'Battle-scarred', max: 1, score: 0.25, mult: 0.55 },
+  { name: 'Pristine', max: 0.07, mult: 1.15 },
+  { name: 'Lightly worn', max: 0.15, mult: 1 },
+  { name: 'Worn', max: 0.38, mult: 0.85 },
+  { name: 'Well-worn', max: 0.45, mult: 0.7 },
+  { name: 'Battle-scarred', max: 1, mult: 0.55 },
 ];
 export const wearBand = (w) => WEAR.findIndex((b) => w <= b.max);
 
@@ -81,7 +81,6 @@ export const POOLS = Object.fromEntries(THEMES.map((t) => [t.id, BANDS.map((_, i
 /** Every box on sale: each theme in each tier. */
 export const BOXES = THEMES.flatMap((t) => TIERS.map((k) => ({ id: t.id + k.id, name: t.name + k.name, theme: t.id, tier: k.key, shop: t.shop, price: k.price, rates: k.rates, wearMax: t.wearMax, paper: t.paper, string: t.string })));
 export const BOX = Object.fromEntries(BOXES.map((b) => [b.id, b]));
-export const BY_BAND = BANDS.map((_, i) => CATALOG.filter((p) => p.band === i));
 
 /** A piece's name with its chromatic variant, when it has one. */
 export const pieceName = (p, c) => (p.chroma && Number.isInteger(c) ? p.name + ' · ' + p.chroma[c][0] : p.name);

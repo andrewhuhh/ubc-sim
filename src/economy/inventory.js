@@ -28,8 +28,8 @@ export const sell = (shop, uids) => act({ t: 'sell', shop, us: uids });
 /** Buys one of a seller's boxes into the backpack. Returns { ok, c, item } or { ok: false, err }. */
 export const buyBox = (shop, id) => act({ t: 'boxbuy', shop, id });
 
-/** Sells closet cloth (by uid) to a shop at the game's hour and weather. Returns { ok, c } with the cents paid. */
-export const sellCloth = (shop, us) => act({ t: 'clothsell', shop, us });
+/** Sells closet pieces (by instance id) to a shopkeeper; off takes worn ones off. Returns { ok, c } with the cents paid. */
+export const sellPieces = (shop, us, off) => act({ t: 'piecesell', shop, us, ...(off ? { off: true } : {}) });
 
 export function onBag(fn) {
   listeners.add(fn);
