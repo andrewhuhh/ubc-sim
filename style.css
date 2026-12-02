@@ -596,6 +596,7 @@ body.book-open #toast, body.book-open #prompt, body.book-open #players, body.boo
 .nb-polaroid small { display: block; margin-top: 2px; font-size: 14px; font-weight: 500; color: #8a8f9c; }
 .nb-polaroid.site { width: 72%; margin: 6px auto 10px; padding-bottom: 8px; }
 .nb-tape { position: absolute; top: -10px; left: 50%; width: 76px; height: 22px; margin-left: -38px; background: rgba(238, 224, 160, 0.82); transform: rotate(-3deg); }
+.nb-pageof { position: absolute; top: 18px; right: 52px; margin: 0; font-size: 18px; color: var(--nb-pencil); }
 .nb-slot { display: grid; place-items: center; min-height: 170px; padding: 12px; border: 2px dashed #c9ccd4; border-radius: 4px; text-align: center; font-size: 21px; line-height: 24px; color: var(--nb-pencil); }
 .nb-tabs { position: absolute; right: -86px; top: 50px; display: flex; flex-direction: column; gap: 6px; }
 .nb-tabs button { width: 118px; padding: 7px 6px 7px 36px; border: 0; border-radius: 0 8px 8px 0; background: var(--tab); box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3); font: 700 19px/1.1 'Caveat', cursive; text-align: left; color: var(--nb-ink); cursor: pointer; transition: transform 0.15s; }
@@ -726,7 +727,7 @@ body.touch #viewfinder .vf-btns { display: block; }
 .pr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 0 -8px; }
 .pr-thumb { position: relative; padding: 0; border: 0; border-radius: 0; aspect-ratio: 1; overflow: hidden; background: #222; box-shadow: none; }
 .pr-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.pr-thumb.pinned::after { content: ''; position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border: 2px solid #fff; border-radius: 50%; background: var(--ui-gold); }
+.pr-thumb.off img { opacity: 0.45; }
 .pr-full { padding-top: 10px; }
 .pr-full img { display: block; width: calc(100% + 16px); margin: 0 -8px; border-radius: 6px; background: #222; }
 .pr-cap { display: flex; flex-direction: column; gap: 2px; margin: 10px 4px; }
