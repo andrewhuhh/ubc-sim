@@ -964,7 +964,7 @@ held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: t
 let trying = null;
 sewing = new Sewing({
   scene, camera, avatar, sound, toast, tip, net, chat: mp.chat, players: mp.players,
-  market: () => (shops.near ? { shop: shops.near, h: shops.hour(), wet: shops.wet() } : null),
+  market: () => (shops.near && !shops.near.cart ? { shop: shops.near, h: shops.hour(), wet: shops.wet() } : null),
   pieceModel: (p, got) => {
     const m = pieceModel(p, got);
     m?.children[0].scale.setScalar(Math.min(1, 0.55 / Math.max(...m.userData.size.toArray())));

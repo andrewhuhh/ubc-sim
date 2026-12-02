@@ -7,6 +7,8 @@ import { buyBox } from '../../economy/inventory.js';
 import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
+import { makeParcel } from '../../ui/sewing/sewmodels.js';
+import { Thumbs } from '../../render/dressroom.js';
 
 // A seller's counter in the world: the boxes as parcels by tier with price tags, a We-buy tray where sold items
 // pile up, a till that prints a receipt, and an A-frame chalkboard with prices and rates. Local coordinates put the
@@ -22,8 +24,18 @@ const short = (c) => money(c).replace(/\.00$/, '');
 const tierName = (b) => (TIERS.find((t) => t.key === b.tier)?.name ?? b.name).trim().replace(' Stylebox', '');
 const ease = (t) => t * t * (3 - 2 * t);
 const _v = new THREE.Vector3();
-let shared = null;
+let shared = null, thumbs = null;
 const propMat = () => shared || (shared = propMaterial());
+
+/** A box's icon: its parcel rendered with its label, the same thumbnail the sewing kit's shelf shows. Cached. */
+function icon(b) {
+  thumbs ||= new Thumbs({ size: 128 });
+  return thumbs.cache.get('box:' + b.id) || thumbs.shoot({ key: 'box:' + b.id, make: () => {
+    const object = makeParcel(b.id).group;
+    object.userData.dispose = () => object.traverse((o) => o.geometry?.dispose());
+    return { object, view: { yaw: 0.55, elev: 0.45, pad: 1.02 } };
+  } });
+}
 
 /** A wrapped parcel as one vertex-coloured geometry, sitting on y = 0. */
 export function parcelGeo(b, w) {
@@ -37,7 +49,7 @@ export function parcelGeo(b, w) {
   return merge(parts);
 }
 
-function tag(g, w, h, { price, label, strike, accent = '#6b2f4a' }) {
+function tag(g, w, h, { price, label, strike, accent = '#6b2f4a', img }) {
   g.clearRect(0, 0, w, h);
   g.fillStyle = '#f3e9d2';
   g.beginPath(); g.moveTo(32, 0); g.lineTo(w, 0); g.lineTo(w, h); g.lineTo(32, h); g.lineTo(0, h - 32); g.lineTo(0, 32); g.closePath(); g.fill();
@@ -54,7 +66,8 @@ function tag(g, w, h, { price, label, strike, accent = '#6b2f4a' }) {
   g.font = '800 ' + (price.length > 6 ? 46 : 56) + 'px system-ui, sans-serif';
   g.fillText(price, x, strike ? 82 : 66);
   g.font = '600 26px system-ui, sans-serif'; g.fillStyle = '#5b5040';
-  g.fillText(label, x, strike ? 130 : 124, w - x - 8);
+  g.fillText(label, x, strike ? 130 : 124, w - x - (img ? 74 : 8));
+  if (img) g.drawImage(img, w - 76, h - 80, 72, 72);
 }
 
 function chalk(g, text, x, y, size, color = '#f4f1e8', align = 'left', max) {
@@ -184,6 +197,10 @@ export class Stall {
     const key = JSON.stringify(info) + '|' + (this.focus?.kind === 'line' ? this.focus.i : -1);
     if (key === this.info) return;
     this.info = key;
+    if (!this.iconed) {
+      this.iconed = true;
+      for (const t of this.targets) if (t.kind === 'box') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: short(t.box.price), label: tierName(t.box), accent: t.box.string, img: icon(t.box) }));
+    }
     if (this.trayTag) {
       const n = info.next;
       this.trayTag.userData.redraw((g, w, h) => tag(g, w, h, n ? { price: short(n.price), label: n.name, strike: n.was ? short(n.was) : null } : { price: 'We buy', label: info.buys }));
@@ -197,9 +214,8 @@ export class Stall {
       this.boxes.forEach((b, i) => {
         const y = LINE_Y(i);
         if (i === hl) { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, y, w / 2 - 26, 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
-        g.fillStyle = b.paper; g.fillRect(40, y - 17, 40, 32);
-        g.fillStyle = b.string; g.fillRect(57, y - 17, 6, 32); g.fillRect(40, y - 4, 40, 6);
-        chalk(g, tierName(b), 98, y, 38);
+        g.drawImage(icon(b), 26, y - 34, 68, 68);
+        chalk(g, tierName(b), 102, y, 38);
         chalk(g, short(b.price), w - 40, y, 44, '#ffd77a', 'right');
       });
       let y = 420;

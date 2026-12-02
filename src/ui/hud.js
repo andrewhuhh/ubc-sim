@@ -44,8 +44,7 @@ export class Hud {
   }
 
   syncTag() {
-    const s = this.settings;
-    this.avatar.tag.material.visible = this.uiOn && s.labels && s.labelPeople && !this.focus;
+    this.avatar.tag.material.visible = false;
   }
 
   setLabel(key, on) {

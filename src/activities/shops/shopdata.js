@@ -8,3 +8,8 @@ export const SHOPS = [
   { id: 'beach', name: 'Juno Halloran', role: 'Beachcomber', title: 'Tideline Trading', near: 'Wreck Beach', at: [-1231, -184], look: [73, '#c8783a', '#3d4a4f'], buys: { junk: 1.35, treasure: 1.3, fish: 1.05, shellfish: 1.1 }, mod: { evening: 1.2, wet: 0.85 }, lines: ['Bottles, rings, cans, kelp. If the tide coughed it up, I buy it.', 'Storms wash everything ashore, so I pay less in the rain.', 'Come by around the bonfire hour. Collectors are generous at sunset.', 'Fish too, but Marisol up at Acadia pays better for those.'] },
   { id: 'chef', name: 'Ana Ruiz', role: 'Cafeteria chef', title: 'Commons Kitchen', near: 'Koerner Library', at: [-740, -640], look: [64, '#f1ece2', '#1d1f23'], buys: { fish: 0.9, shellfish: 1, produce: 1, fungi: 1.05 }, mod: { lunch: 1.2, night: 0.8 }, lines: ['Lunch service needs everything, and fast.', 'I will take fish, veg or mushrooms. Not boots.', 'Bring it in before noon and I pay extra at lunch.'] },
 ];
+
+/** Sellers who only sell their boxes and buy nothing: the Bookstore's cart outside its doors while interiors are off. */
+export const CARTS = [
+  { id: 'bookstore', name: 'Hiro Sato', role: 'Bookstore cart', title: 'UBC Bookstore', near: 'the Bookstore', at: [-447, -531], look: [9, '#002145', '#1d1f23'], buys: {}, mod: {}, lines: ['Thunderbird boxes, fresh from the stockroom.', 'The Reserve box is where the gold is.', 'Go Birds!'] },
+];
