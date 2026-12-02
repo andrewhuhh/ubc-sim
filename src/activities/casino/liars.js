@@ -51,7 +51,7 @@ export class Liars {
       fest.props.add(m);
       return m;
     });
-    this.plaques = this.seatsAt.map((s) => new Plaque(fest.props, this.ring(s.a, 1.1, 1.05)));
+    this.plaques = this.seatsAt.map((s) => new Plaque(fest.props, this.ring(s.a, 1.1, 1.1, 0.3)));
     this.chips = new ChipStacks(fest.props, 120);
     this.q4 = new THREE.Quaternion();
     this.viewA = 0;
@@ -163,7 +163,7 @@ export class Liars {
       this.viewA = Math.atan2(x, t);
     }
     const a = this.angle;
-    return { eye: this.ring(a, 1.35, 2.2), at: this.ring(a, -0.05, 0.8) };
+    return { eye: this.ring(a, 1.6, 1.95), at: this.ring(a, -0.2, 0.8) };
   }
 
   /** The stake this table plays for, or the one being put together for an empty table. */
