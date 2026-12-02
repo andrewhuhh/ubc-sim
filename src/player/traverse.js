@@ -43,7 +43,7 @@ export const GAIT = {
 const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5, impact: 0.1 };
 const BUFFER = { before: 0.2, after: 0.1 };
 const DOOR_REACH = 2.6;
-const MANTLE = { base: 0.3, perMetre: 0.04 };
+const MANTLE = { base: 0.3, perMetre: 0.05, perReach: 0.1, clear: 0.08, lip: [0.1, 0.3, 0.5], land: [0.75, 1, 1.3, 1.6], drop: 1.3 };
 const TURN = Math.PI * 2;
 const SPIN = { roll: 10.5, bike: 11 };
 const CLEAN = 0.75;
@@ -529,6 +529,7 @@ export class Traverse {
     let vy = fwdIn > 0 ? CLIMB.up * fwdIn : CLIMB.down * fwdIn;
     if (L && vy > 0) vy = Math.max(0, Math.min(vy, (L.top - CLIMB.lip - P.pos.y) / dt));
     const side = L ? 0 : sideIn * CLIMB.side;
+    P.climbSide = side;
     P.vel.set(n.z * side - n.x * CLIMB.press, vy, -n.x * side - n.z * CLIMB.press);
     P.heading = Math.atan2(-n.x, -n.z);
     const rate = vy > 0.5 ? DRAIN.up : vy < -0.5 ? DRAIN.down : side ? DRAIN.side : DRAIN.hang;
@@ -592,18 +593,31 @@ export class Traverse {
   findLip(dx, dz) {
     const P = this.P;
     if (this.ctx.indoors()) return null;
-    const y = P.pos.y, r = 0.36;
-    const top = this.ledge(P.pos.x + dx * (r + 0.3), P.pos.z + dz * (r + 0.3), y + STEP + 0.05, y + LEDGE_REACH);
+    const y = P.pos.y, r = 0.36, nx = P.pos.x + dx * (r + MANTLE.lip[0]), nz = P.pos.z + dz * (r + MANTLE.lip[0]);
+    if (this.ctx.physics.groundAt(nx, nz, y + 50, heightAt(nx, nz)) > y + LEDGE_REACH) return null;
+    let top = null;
+    for (const d of MANTLE.lip) {
+      const t = this.ledge(P.pos.x + dx * (r + d), P.pos.z + dz * (r + d), y + STEP + 0.05, y + LEDGE_REACH);
+      if (t != null && (top == null || t > top)) top = t;
+    }
     if (top == null) return null;
-    const ex = P.pos.x + dx * (r + 0.65), ez = P.pos.z + dz * (r + 0.65);
-    const far = this.ledge(ex, ez, top - 0.3, top + 0.6);
-    if (far == null) return null;
-    return { top, x: P.pos.x + dx * (r + 0.05), z: P.pos.z + dz * (r + 0.05), x1: ex, y1: Math.max(top, far), z1: ez };
+    for (const d of MANTLE.land) {
+      const x = P.pos.x + dx * (r + d), z = P.pos.z + dz * (r + d), y1 = this.ledge(x, z, top - MANTLE.drop, top + 0.6);
+      if (y1 != null && this.clear(x, y1, z)) return { top, x: P.pos.x + dx * (r + 0.05), z: P.pos.z + dz * (r + 0.05), x1: x, y1, z1: z };
+    }
+    return null;
+  }
+
+  clear(x, y, z) {
+    _w.set(x, y + 0.02, z);
+    this.ctx.physics.resolve(_w, 0.36, STAND_H);
+    return Math.hypot(_w.x - x, _w.z - z) < 1e-3;
   }
 
   pullUp(L) {
     const P = this.P;
-    this.mantle = { t: 0, k: 0, dur: MANTLE.base + MANTLE.perMetre * Math.max(0, L.top - P.pos.y), x0: P.pos.x, y0: P.pos.y, z0: P.pos.z, x1: L.x1, y1: L.y1, z1: L.z1 };
+    const apex = Math.max(L.top, L.y1) + MANTLE.clear, reach = Math.hypot(L.x1 - P.pos.x, L.z1 - P.pos.z);
+    this.mantle = { t: 0, k: 0, dur: MANTLE.base + MANTLE.perMetre * Math.max(0, apex - P.pos.y) + MANTLE.perReach * Math.max(0, reach - 1), x0: P.pos.x, y0: P.pos.y, z0: P.pos.z, x1: L.x1, y1: L.y1, z1: L.z1, apex };
     P.climbing = false;
     this.wasClimbing = false;
     this.lip = null;
@@ -615,7 +629,7 @@ export class Traverse {
 
   hoist(x, y, z, dur) {
     const P = this.P;
-    this.mantle = { t: 0, k: 0, dur, x0: P.pos.x, y0: P.pos.y, z0: P.pos.z, x1: x, y1: y, z1: z };
+    this.mantle = { t: 0, k: 0, dur, x0: P.pos.x, y0: P.pos.y, z0: P.pos.z, x1: x, y1: y, z1: z, apex: Math.max(y, P.pos.y) + MANTLE.clear };
     P.climbing = false;
     P.heading = Math.atan2(x - P.pos.x, z - P.pos.z);
     this.reset();
@@ -631,16 +645,22 @@ export class Traverse {
     }
     m.t += dt;
     m.k = Math.min(1, m.t / m.dur);
-    const u = Math.min(1, m.k / 0.8), up = u * u * (3 - 2 * u), fwd = Math.min(1, Math.max(0, (m.k - 0.35) / 0.65)), f = fwd * fwd * (3 - 2 * fwd);
-    const x = m.x0 + (m.x1 - m.x0) * f, y = m.y0 + (m.y1 + 0.03 - m.y0) * up, z = m.z0 + (m.z1 - m.z0) * f;
-    P.vel.set((x - P.pos.x) / dt, (y - P.pos.y) / dt, (z - P.pos.z) / dt);
     P.grounded = false;
     P.climbing = false;
     P.air = 0.2;
     if (m.k >= 1) {
       this.mantle = null;
-      P.vel.set((m.x1 - m.x0) * 0.6, -1, (m.z1 - m.z0) * 0.6);
+      P.pos.set(m.x1, m.y1 + 0.02, m.z1);
+      P.vel.set(0, -1, 0);
+      return true;
     }
+    const ease = (a, b) => {
+      const s = Math.min(1, Math.max(0, (m.k - a) / (b - a)));
+      return s * s * (3 - 2 * s);
+    };
+    const up = ease(0, 0.6), f = ease(0.3, 0.85), dn = ease(0.7, 1);
+    const x = m.x0 + (m.x1 - m.x0) * f, y = m.y0 + (m.apex - m.y0) * up + (m.y1 + 0.02 - m.apex) * dn, z = m.z0 + (m.z1 - m.z0) * f;
+    P.vel.set((x - P.pos.x) / dt, (y - P.pos.y) / dt, (z - P.pos.z) / dt);
     return true;
   }
 
