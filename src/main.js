@@ -75,6 +75,7 @@ import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
+import { PAINTBALL_OPEN } from './core/flags.js';
 import { Transit } from './world/transit.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
@@ -1332,6 +1333,8 @@ $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.v
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
 $('opt-announce').addEventListener('change', (e) => setOption('announce', e.target.checked));
 $('opt-feed').addEventListener('change', (e) => setOption('feed', e.target.checked));
+for (const id of ['opt-aim', 'opt-killcam']) $(id).closest('label').hidden = !PAINTBALL_OPEN;
+if (!PAINTBALL_OPEN) $('opt-feed').previousElementSibling.textContent = 'Catch and win alerts';
 $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
 $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
 $('opt-speedfx').addEventListener('change', (e) => setOption('speedFx', e.target.value));

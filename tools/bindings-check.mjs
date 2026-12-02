@@ -45,6 +45,8 @@ for (const a of ACTIONS) for (const b of ACTIONS) {
   if (a.id < b.id && clash(a.id, b.id) && a.keys.some((k) => b.keys.includes(k))) assert.fail(a.id + ' and ' + b.id + ' clash by default');
 }
 assert.ok(!clash('jump', 'tableGo') && !clash('reload', 'rod') && clash('chat', 'tableGo') && clash('jump', 'reload'));
+const { PAINTBALL_OPEN } = await import('../src/core/flags.js');
+assert.equal(ACTIONS.some((a) => a.id === 'paintball'), PAINTBALL_OPEN);
 assert.deepEqual(K.users('Space', 'tableGo'), []);
 assert.deepEqual(K.users('Space', 'chat'), ['jump', 'tableGo']);
 
@@ -53,6 +55,7 @@ K.context(() => ctx);
 const down = (code) => ({ code, type: 'keydown' });
 assert.ok(K.is(down('Space'), 'jump') && !K.is(down('Space'), 'tableGo'));
 assert.ok(K.is(down('KeyR'), 'rod') && !K.is(down('KeyR'), 'reload'));
+assert.equal(K.is(down('KeyP'), 'paintball'), PAINTBALL_OPEN);
 ctx.paintball = true;
 assert.ok(K.is(down('KeyR'), 'reload') && !K.is(down('KeyR'), 'rod'));
 ctx.table = true;
@@ -79,5 +82,17 @@ assert.deepEqual(K.keys('chip4'), ['KeyW', null]);
 assert.deepEqual(K.keys('forward'), ['KeyW', 'ArrowUp']);
 assert.deepEqual(K.keys('jump'), ['KeyE', null]);
 assert.deepEqual(K.users('KeyW', 'chip4'), []);
+
+// A switched-off feature's actions keep their saved keys through other changes, so switching it back on restores them.
+if (!PAINTBALL_OPEN) {
+  mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), keys: { paintball: ['KeyO', null] } }));
+  K = await boot();
+  assert.deepEqual(K.keys('paintball'), []);
+  K.set('jump', 1, 'F2');
+  assert.deepEqual(saved().keys, { paintball: ['KeyO', null], jump: ['Space', 'F2'] });
+  assert.deepEqual(saved().base.paintball, ['KeyP']);
+  K = await boot();
+  assert.deepEqual(saved().keys.paintball, ['KeyO', null]);
+}
 
 console.log('bindings-check: ok');

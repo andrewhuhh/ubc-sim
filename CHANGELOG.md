@@ -79,6 +79,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Paintball is switched off for now (`PAINTBALL_OPEN` in `core/flags.js`): no paintball mode, key, settings, handbook entry, tag alerts or bounties. Archery, the gun club and the cairn still work, and saved paintball progress is kept.
 - Trees are rebuilt from species templates (Douglas fir and western redcedar with drooping tiers, bigleaf maple, red oak, ornamental street trees, and arbutus on the coast): branches leave the trunk at staggered heights and carry the leaf clumps, with vertex AO and backlit leaves, at no more triangles or draw calls than before. They sway at trunk, branch and leaf rates scaled by the wind, gustier in rain, all on the GPU.
 - Your avatar's limbs animate every frame instead of every physics step, so running, climbing and riding stay smooth above 60 Hz.
 - Physics runs on a fixed 1/60 s step with the avatar, bike, cars, paintballs and camera blended between steps, so movement, jumps, driving and shots play the same at 30, 60, 144 and 240 Hz and stay smooth. `node tools/fixedstep-check.mjs` checks it.

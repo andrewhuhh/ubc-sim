@@ -5,6 +5,7 @@ How the game is put together, where each piece lives, and where features meet. I
 ## Ground rules
 
 - A static site with no build step: `index.html` loads `src/main.js` as an ES module, and the import map in `index.html` provides `three` (vendored in `vendor/`) and `trystero` (esm.sh). Every other import is a relative path inside `src/`.
+- Paintball is switched off for a rework by `PAINTBALL_OPEN` in `core/flags.js`: the P toggle and its rebind entry, the paintball settings rows and buttons, the handbook entry, its multiplayer events (`RT.combat`, refused by the region), knockout news and both bounty payouts are off. The `Paintball` system is still built because the club weapons (archery, gun club, cairn) borrow its gun through `lend`, and its layer is labelled Club weapons meanwhile. Saved paintball stats and keys are left alone.
 - Two districts (UBC and downtown) share the code. Downtown is switched off for now by `DOWNTOWN_OPEN` in `core/district.js`, which then always picks UBC and leaves the bus stop suspended. `core/district.js` picks an open district from `?district=` or the last trip, and each loads its own `data/*.json` and terrain on a fresh page load. UBC-only systems are built only when `DISTRICT === 'ubc'`. Elsewhere `main.js` swaps in the inert stand-ins from `activities/absent.js`, so the rest of the code never has to check the district.
 - Deploys: Cloudflare Workers Builds runs `wrangler deploy`, which runs the custom build in `wrangler.jsonc` (`node tools/stamp-version.mjs`) to write `version.json` (gitignored) from `WORKERS_CI_COMMIT_SHA`. `core/version.js` reads it at boot and polls it to notice new deploys. `_headers` makes the page, `src/` and CSS revalidate on every load (`no-cache`, the same as Cloudflare's default) and `version.json` uncacheable, so a reload always gets one consistent build. A page load that overlaps a deploy can still mix modules (Cloudflare doesn't pin a page to one version), which shows up as an import error until the next reload.
 - Checks (also in AGENTS.md):
@@ -195,7 +196,7 @@ Every action belongs to one layer in `LAYERS`. A layer is live while its context
 | --- | --- | --- |
 | Always | always: E, chat, phone, Near me, map, phone camera, voice, quick cursor, UI and FPS toggles | — |
 | World | no casino table is open: on foot, riding, driving, swimming, climbing, held objects, seats and clubs | Always |
-| Paintball | the paintball gun is out (reload, aim) | World |
+| Paintball (Club weapons while paintball is off) | the paintball gun or a club weapon is out (reload, aim) | World |
 | Fishing | the gun is away (the rod key) | World |
 | Casino table | a casino table's focus view is up (chips and table buttons) | Always |
 | Studying | a study session runs (the read-only clock); it is `solo`, so every other layer is off meanwhile | — |
