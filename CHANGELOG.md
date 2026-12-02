@@ -8,11 +8,17 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Horse racing at the Wreck Beach night market: a sand oval with eight horses, a race every two minutes on the server's clock that everyone nearby watches, a tote booth for win, place and show bets at fixed odds set by form (roulette's house edge), an infield odds board and regulars who bet and cheer.
+- A game clock: a day is 20 real minutes, a season is 8 days, and the weather is a seeded schedule drawn from each season's odds, with thunderstorms, fog banks, heat waves, cold snaps and snowstorms.
+
+- Press E on a nearby player to open their profile on your phone (it never stops them): add them, message them, or challenge a friend to a coin flip for any wager both wallets cover. The server holds both stakes, flips, and pays the winner double with no house cut; a coin tosses between you, and wins over $20 show in the room's chat.
 - Camera mode flies a drone: movement keys (or the left thumb) fly it, jump and crouch lift and drop it, sprint speeds it up, with its own zoom and roll. It stays within 32 m of your body, slows near the edge and can't pass through buildings or terrain, while your avatar stands still and can hold a pose (Idle, Walk, Run, Hero, Wave) that other players see.
+- Livelier coast beaches: driftwood logs you can sit on, rocks, kelp and shells on the tideline and dune grass swaying in the wind; the wet sand and swash follow the tide, the surf is calm in fog and rough in rain, footprints fade in the sand and wet sand sounds different. Wreck Beach adds towels, umbrellas, a volleyball net, stair treads on Trail 6, a fire that burns at night with embers, logs to sit on by the fire, and South End Catch, a fish buyer by the fishing spot.
 - Thunderbird Stadium has its own look: a curved grandstand in UBC blue with THUNDERBIRDS in gold seats, a cantilevered roof on steel masts with a lit name fascia, and a marked Canadian football field with blue and gold end zones and goalposts. The stands are walkable.
 - Study mode from the phone's Study app: pick 25 or 50 minutes and your character sits cross-legged with a laptop or book (other players see it) while a countdown runs. Everything else is locked until it ends, reloading included. Finishing earns a random $150 Stylebox (75%) or $500 Reserve Stylebox (25%), up to 4 rewarded sessions a day; the server times each session and needs a heartbeat at least every 3 minutes.
 - Seven faculty legendaries, one per box theme: Red Jacket (Engineering, Thunderbird), Forester (Forestry, Understory), Agronomist (Land and Food Systems, Harvest), Lab Coat (Science, Kitchen), Arts Major (Arts, Curio), Kin Major (Kinesiology, Tideline) and Oceanographer (EOAS, Tidewater).
-- Fishing frenzies: one or two an hour, a school of one Uncommon to Epic fish leaps offshore for 2–15 minutes, marked on the map and minimap. A cast into it bites in under 2 s and always hooks that fish. Same schedule for every player, checked by the server.
+- Frenzy starts are announced in chat with the fish, its rarity and the beach (for example "Epic frenzy: Chinook salmon off Wreck Beach"), under the Catch, win and tag alerts setting.
+- Fishing frenzies: two to four an hour (at most two at once), a school of one Uncommon to Epic fish leaps offshore for 2–15 minutes, marked on the map and minimap. A cast into it bites in under 2 s and always hooks that fish. Same schedule for every player, checked by the server.
 - Single fish now breach near the shore and in the ponds. A cast where one jumped within 10 s has a better chance at that fish.
 - Blackjack is a shared table dealt by the server: up to four players per table (more tables open at the booth when it is full), a 4-deck shoe dealt in order and reshuffled at 75% (card counting works), a 10 s betting window, then turns in seat order with a 15 s timer. Everyone at the booth sees every hand; the dealer's hole card stays hidden until the dealer plays. A player who leaves mid-hand stands and is still paid.
 - Every fishing spot has hidden good conditions when rarer fish bite more often. They follow the server's clock, not the time setting.
@@ -76,6 +82,13 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The inventory (I) is one modal everywhere, on foot, seated, in a car or on a boat: the world blurs, the camera frames you holding your bag, and a ledger spread lists every item, clothing piece and tool by category with thumbnails, counts, search and sort, and a page per item with its value and Hold, Open, Wear, Sell (at a shopkeeper) and Drop. It replaces the 3D backpack and the plain list shown in vehicles.
+- Cloth and patchwork are gone: every box roll is its own piece with its own id, wear, seed and colourway, so duplicates stack. The sewing kit and the Closet group copies with a count and a copy picker (the cleanest is worn by default), and any shopkeeper buys clothing at one flat rate by rarity, wear and chromatic, from the kit's copy list. Leftover cloth is sold into your wallet once.
+- Time, weather and seasons no longer follow real life; fishing, shop prices, mushrooms, trees, the sky and the phone all read the game clock, and tides turn every hour.
+- The server takes the hour and weather from its own clock, so the Open-Meteo lookup and the client's weather claims on casts, sales and foraging are gone.
+- The Sky options (time and weather) are removed from the menu; `?time=` and `?weather=` on localhost still override the sky for development.
+- Paintball is switched off for now (`PAINTBALL_OPEN` in `core/flags.js`): no paintball mode, key, settings, handbook entry, tag alerts or bounties. Archery, the gun club and the cairn still work, and saved paintball progress is kept.
+- Trees are rebuilt from species templates (Douglas fir and western redcedar with drooping tiers, bigleaf maple, red oak, ornamental street trees, and arbutus on the coast): branches leave the trunk at staggered heights and carry the leaf clumps, with vertex AO and backlit leaves, at no more triangles or draw calls than before. They sway at trunk, branch and leaf rates scaled by the wind, gustier in rain, all on the GPU.
 - Your avatar's limbs animate every frame instead of every physics step, so running, climbing and riding stay smooth above 60 Hz.
 - Physics runs on a fixed 1/60 s step with the avatar, bike, cars, paintballs and camera blended between steps, so movement, jumps, driving and shots play the same at 30, 60, 144 and 240 Hz and stay smooth. `node tools/fixedstep-check.mjs` checks it.
 - Key bindings come in layers (Always, World, Paintball, Fishing, Casino table): a key only fires in its live layer, so table hotkeys, chips and movement no longer overlap, walking keys are off while a table is open, and Settings groups keys by layer and only warns about clashes that can really happen.
@@ -201,7 +214,6 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Fixed
 
 - Benches and generated props no longer land on paths, roads, water or buildings (#26).
-- The bicycle leans into a turn instead of away from it.
 - Overlapping building parts are separated (#18).
 
 ## 2026-11-30
@@ -233,4 +245,3 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Fixed
 
 - F5 camera and paintball fixes (#1).
-- The bicycle leans into a turn instead of away from it.

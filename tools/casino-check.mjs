@@ -3,6 +3,7 @@ import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf,
 import { cleanBets, rouletteSpot, diceFace, BJ, spendable, cardShown } from '../src/activities/casino/house.js';
 import { apply, fresh } from '../src/economy/actions.js';
 import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, inHand } from '../src/activities/casino/holdem.js';
+import { HORSES, RACE_EDGE, KINDS, chances, field, odds, raceOrder, raceReturn, raceSpot, script, progress } from '../src/activities/casino/racedata.js';
 
 const S = { s: 0, h: 1, d: 2, c: 3 };
 const R = { 2: 0, 3: 1, 4: 2, 5: 3, 6: 4, 7: 5, 8: 6, 9: 7, T: 8, J: 9, Q: 10, K: 11, A: 12 };
@@ -106,6 +107,53 @@ check('no table limits: any bet the wallet covers, nothing more', () => {
   assert.equal(cleanBets({ 1: big, 6: big }, diceFace).total, big * 2);
   assert.equal(cleanBets({ 7: 100 }, diceFace), null);
   assert.equal(apply(fresh(), { t: 'poker', op: 'in', tb: 'r/pk', c: big }, { now: 0 }).err, 'bad_action');
+});
+
+check('races: odds keep the house edge on every bet, and no closer than 1.5% beyond it', () => {
+  for (let r = 1e7; r < 1e7 + 2000; r++) {
+    const c = chances(field(r)), o = odds(r);
+    for (const k of Object.keys(KINDS)) {
+      assert.ok(Math.abs(c[k].reduce((a, v) => a + v, 0) - KINDS[k]) < 1e-9);
+      for (let i = 0; i < HORSES.length; i++) {
+        const ev = (c[k][i] * o[k][i]) / 100;
+        assert.ok(ev <= 1 - RACE_EDGE + 1e-12 && ev > 1 - RACE_EDGE - 0.015, r + ' ' + k + i + ' ' + ev);
+      }
+    }
+  }
+});
+
+check('races: the draw lands on the odds, and pays only the places each bet names', () => {
+  const r = 31337, c = chances(field(r)), N = 120000, got = { w: Array(8).fill(0), p: Array(8).fill(0), s: Array(8).fill(0) };
+  for (let n = 0; n < N; n++) {
+    const o = raceOrder(r);
+    assert.equal(new Set(o).size, 8);
+    for (const k of Object.keys(KINDS)) for (const i of o.slice(0, KINDS[k])) got[k][i]++;
+  }
+  for (const k of Object.keys(KINDS)) for (let i = 0; i < 8; i++) assert.ok(Math.abs(got[k][i] / N - c[k][i]) < 0.006, k + i);
+  const o = odds(r), order = [4, 1, 7, 0, 2, 3, 5, 6];
+  assert.equal(raceReturn({ w5: 100 }, order, r), o.w[4]);
+  assert.equal(raceReturn({ w2: 100, p2: 100, s2: 100 }, order, r), o.p[1] + o.s[1]);
+  assert.equal(raceReturn({ s8: 250 }, order, r), Math.floor((250 * o.s[7]) / 100));
+  assert.equal(raceReturn({ w1: 100, p1: 100, s1: 100 }, order, r), 0);
+  assert.ok(raceSpot('w1') && raceSpot('s8') && !raceSpot('w9') && !raceSpot('x1') && !raceSpot('w0'));
+  assert.equal(cleanBets({ w1: 2_500_000, s8: 1 }, raceSpot).total, 2_500_001);
+});
+
+check('races: every script crosses the line in the drawn order, never runs backwards and ends in the window', () => {
+  for (let r = 0; r < 600; r++) {
+    const order = raceOrder(r), sc = script(r, order);
+    for (let k = 1; k < 8; k++) assert.ok(sc.T[order[k]] > sc.T[order[k - 1]]);
+    for (let i = 0; i < 8; i++) {
+      let last = 0;
+      for (let t = 0; t < 40; t += 0.1) {
+        const u = progress(sc, i, t);
+        assert.ok(u >= last - 1e-9, r + ' ' + i + ' ' + t);
+        last = u;
+      }
+      assert.ok(Math.abs(progress(sc, i, sc.T[i]) - 1) < 1e-9);
+    }
+    assert.ok(sc.end < 34);
+  }
 });
 
 check('hand evaluator ranks', () => {

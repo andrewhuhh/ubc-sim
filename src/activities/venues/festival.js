@@ -11,6 +11,7 @@ import { Blackjack } from '../casino/blackjack.js';
 import { Roulette } from '../casino/roulette.js';
 import { Dice } from '../casino/dice.js';
 import { Poker } from '../casino/poker.js';
+import { Derby } from '../casino/derby.js';
 import { cardMaterial, padAt, glow, lit } from '../casino/kit.js';
 import { TableRail } from '../casino/rail.js';
 import { FEST } from './venuedata.js';
@@ -19,6 +20,7 @@ const BOOTHS = [
   { id: 'bj', x: -16, d: -2.75, game: Blackjack, fov: 48, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Four decks, four seats. Take one.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
   { id: 'rl', x: -7, d: -2.75, game: Roulette, fov: 50, sign: 'ROULETTE', sub: 'single zero', roof: ['#002145', '#f2a900'], felt: '#1f6b45', dealer: ['Sofia', 7, '#6b1d2a', '#1d2430', ['Single zero wheel, European style.', 'Place your bets, folks.', 'Thirty-five to one on a straight up number.']] },
   { id: 'dc', x: 2, d: -2.75, game: Dice, fov: 46, sign: 'CHUCK-A-LUCK', sub: 'three dice · up to 3:1', roof: ['#2e7d4f', '#fbf7ee'], felt: '#2a4a7a', dealer: ['Gus', 12, '#e86a33', '#3a3a40', ['Pick a face, any face.', 'Three dice, three chances.', 'Triples pay three to one!']] },
+  { id: 'hr', x: 60, d: -14, turn: 180, game: Derby, fov: 50, sign: 'TOTE', sub: 'win · place · show', roof: ['#c8102e', '#f2a900'], felt: '#1f6b45', dealer: ['Rosa', 31, '#002145', '#26304a', ['A race every two minutes. Odds are on the board.', 'Win is first, place is top two, show is top three.', 'The grey hates wet sand. Allegedly.']] },
 ];
 const STALLS = [
   { x: -17.5, d: 4.6, sign: 'MINI DONUTS', sub: 'cinnamon sugar', roof: ['#d4587b', '#fbf7ee'], felt: '#e8d2b0', vendor: ['Ava', 21, '#d4587b', '#26304a', ['Mini donuts, hot out of the fryer!', 'Cinnamon sugar is the only correct topping.']] },
@@ -57,7 +59,7 @@ export class Festival {
     this.hover.visible = false;
     this.props.add(this.hover);
     this.parts = [];
-    this.booths = BOOTHS.map((d) => this.stand(d, FEST.heading, true));
+    this.booths = BOOTHS.map((d) => this.stand(d, FEST.heading + (d.turn || 0), true));
     for (const s of STALLS) this.stand(s, FEST.heading + 180, false);
     this.booths.push(this.pavilion());
     this.dressing();
@@ -253,7 +255,7 @@ export class Festival {
       parts.push([new THREE.CircleGeometry(0.16, 3).rotateZ(-Math.PI / 2).rotateY(f.h + Math.PI / 2).translate(p.x, ay + 4.25, p.z), ['#c8102e', '#f2a900', '#0055b7', '#2e7d4f'][k % 4]]);
     }
     for (const flip of [0, Math.PI]) {
-      const s = this.sign(8.8, 1.3, [['WRECK BEACH NIGHT MARKET & GAMES', 104], ['Blackjack · Roulette · Chuck-a-luck · Hold\'em', 64, '#f2a900']], '#002145', '#fbf7ee', '#f2a900');
+      const s = this.sign(8.8, 1.3, [['WRECK BEACH NIGHT MARKET & GAMES', 104], ['Blackjack · Roulette · Chuck-a-luck · Hold\'em · Races', 60, '#f2a900']], '#002145', '#fbf7ee', '#f2a900');
       const p = f.pt(x + (flip ? 0.05 : -0.05), 0.6);
       s.position.set(p.x, ay + 3.55, p.z);
       s.rotation.y = f.h - Math.PI / 2 + flip;
@@ -305,8 +307,13 @@ export class Festival {
     return this.booths.find((b) => this.reach(b)) || null;
   }
 
+  /** Metres to the nearest booth. */
+  get near() {
+    return Math.min(...this.booths.map((b) => this.dist(b)));
+  }
+
   get prompt() {
-    if (this.active || this.dist(this.booths[0]) > 60) return '';
+    if (this.active || this.near > 60) return '';
     const b = this.booth;
     if (b) return K.hint('interact') + ' ' + b.game.prompt;
     const n = this.cast.nearest;
@@ -318,7 +325,7 @@ export class Festival {
       this.close();
       return true;
     }
-    if (this.dist(this.booths[0]) > 60) return false;
+    if (this.near > 60) return false;
     const b = this.booth;
     if (b) {
       this.open(b);
@@ -340,6 +347,7 @@ export class Festival {
     this.cast.talk(b.npc);
     this.rail.show(b.game);
     this.ctx.tip?.('casino', { anchor: this.rail.el });
+    if (b.game.tip) this.ctx.tip?.(b.game.tip, { anchor: this.rail.el });
     unlockPointer();
   }
 
@@ -447,7 +455,7 @@ export class Festival {
   update(dt) {
     this.time += dt;
     for (const b of this.booths) b.game.tick(dt);
-    const near = this.dist(this.booths[0]) < 140, play = this.ctx.state() === 'play', P = this.ctx.player.pos;
+    const near = this.near < 140, play = this.ctx.state() === 'play', P = this.ctx.player.pos;
     if (this.active && (!near || !play || Math.hypot(P.x - this.seatAt.x, P.z - this.seatAt.z) > WANDER || this.dist(this.active) > (this.active.id === 'pk' ? 5 : 4.5))) this.close();
     const v = this.view;
     if (this.active) this.frameTable(this.active);

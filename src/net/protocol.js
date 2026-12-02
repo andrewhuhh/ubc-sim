@@ -72,7 +72,7 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
 
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
- * @typedef {Object<string, [string, number | null, number, number]>} Fit  slot -> [piece id, chromatic variant, wear, seed]
+ * @typedef {Object<string, [string, number | null, number, number, string?]>} Fit  slot -> [piece id, chromatic variant, wear, seed, instance id]
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null }} Account
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
@@ -104,7 +104,7 @@ export function cleanEmail(v) {
 }
 
 /**
- * @returns {Fit | null} the worn cosmetic pieces, one [id, chromatic variant or null, wear, seed] per known slot. Only
+ * @returns {Fit | null} the worn cosmetic pieces, one [id, chromatic variant or null, wear, seed, instance id] per known slot (the id is left off entries from before ids). Only
  * the shape is checked here; the server rewrites each entry from the account's closet (economy/closet.js fitFromCloset).
  */
 export function cleanFit(v) {
@@ -114,6 +114,7 @@ export function cleanFit(v) {
     const e = v[k];
     if (!Array.isArray(e) || typeof e[0] !== 'string' || !/^[a-z0-9.-]{1,64}$/.test(e[0]) || !Number.isFinite(e[2]) || !Number.isFinite(e[3])) continue;
     out[k] = [e[0], Number.isInteger(e[1]) && e[1] >= 0 && e[1] < 16 ? e[1] : null, Math.round(clampNum(e[2], 0, 1) * 1e4) / 1e4, Math.round(clampNum(e[3], 0, 999))];
+    if (typeof e[4] === 'string' && /^[0-9a-z]{7,8}$/.test(e[4])) out[k].push(e[4]);
   }
   return Object.keys(out).length ? out : null;
 }
@@ -227,7 +228,8 @@ export function cleanSave(blob) {
 // [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny },
-// { k: 'win', game, c } (game's name, net cents) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js).
+// { k: 'win', game, c } (game's name, net cents) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js);
+// { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
 // The room's player list (Near me): a client sends [0, ['e', 'everyone', 1]] to subscribe and ['e', 'everyone', 0] to stop. The region answers
 // [0, ['e', 'everyone', { all: 1, add }]] with every other player, then sends deltas { add?, move?, gone? } at most every RT.census.every ms and only
 // when something changed: add rows are [tid, name, code, face, x, z, flags] (face: faceLook of their look, sent again only when their hello changes),
@@ -256,7 +258,7 @@ export const RT = {
 };
 
 /** Room news: casino wins above minWin net cents are announced, with the game's name (by econ act). */
-export const NEWS = { minWin: 2000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', poker: 'Poker' } };
+export const NEWS = { minWin: 2000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', poker: 'Poker', race: 'the races' } };
 
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study'];
@@ -357,6 +359,11 @@ export function cleanMessage(v) {
 // Server to client: ['f', [[code, room, x, z, away], ...]] friends that are online or moved (at most 1 Hz),
 // ['x', code] a friend went offline, ['r'] the friends list changed (refetch it), ['m', Message] a new message,
 // ['c', code, signal] a call signal from a friend.
+// Coin flip duels between friends (server/presence.js), client to server: ['d', 'ask', code, cents] challenges a friend,
+// ['d', 'yes', id] or ['d', 'no', id] answers. Server to client: ['d', { t: 'ask', id, from, name, c, until }] to the
+// friend, ['d', { t: 'sent', id, to, c, until }] to the challenger, ['d', { t: 'flip', id, a, b, c, win, side }] to both
+// (a challenged b, win is the winner's code, side 'heads' | 'tails'), and ['d', { t: 'off', id, to, why }] when a
+// challenge is refused or ends unflipped (why: DUEL_WHY). Money only moves on a flip.
 export const PRESENCE = {
   path: API + '/presence',
   /** Fan-out period. */
@@ -364,12 +371,18 @@ export const PRESENCE = {
   signalMax: 8192,
 };
 
+/** Coin flip duels: min wager in cents (no max but the wallets and the wallet cap), answer window, per-pair cooldown after a challenge ends. */
+export const DUEL = { min: 100, answer: 20000, cool: 10000 };
+/** Why a duel ended without a flip. */
+export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends', 'pending', 'cool', 'offline', 'bad', 'busy'];
+
 /**
  * The casino (server/casino.js): one Casino Durable Object per room deals every table there over its own WebSocket
  * (GET /api/casino?room=…), so the tables work with any multiplayer transport. Roulette and dice run shared rounds
  * on the server's clock: bets from 0 to `shut` of each `round` ms, then no more bets, the draw at `draw`, and the
- * next round. Client to server: ['sub', table, netId, atTable] (again whenever atTable changes), ['unsub', table], ['bet', table, round, { spot: cents }, seq],
- * ['clear', table, round, seq]. Server to client: ['hi', now, { round, shut, draw }], ['t', table, snapshot],
+ * next round. The races (table 'hr') run the same way on the longer `race` clock, the draw being the finishing order
+ * at the off. Client to server: ['sub', table, netId, atTable] (again whenever atTable changes), ['unsub', table], ['bet', table, round, { spot: cents }, seq],
+ * ['clear', table, round, seq]. Server to client: ['hi', now, { round, shut, draw, race: { round, shut, draw } }], ['t', table, snapshot],
  * ['felt', table, round, [[name, bets, mine]]], ['who', table, [netId]] (the players at the table), ['ok', table, seq, myBets], ['no', table, seq, err],
  * ['draw', table, round, outcome, { stake, pay }]. Poker (table 'pk', server/poker.js): ['sit', 'pk', buyIn, seq], ['act', 'pk', hand,
  * move, raiseTo, seq] and ['leave', 'pk', seq]; the table answers ['t', 'pk', view] after every change, 'ok'/'no' to a sit,
@@ -382,5 +395,7 @@ export const CASINO = {
   shut: 18000,
   draw: 20000,
   textMax: 2048,
+  /** The races: bets for 75 s, the gates at no more bets, the off at 80 s, about 30 s of racing, the result until the next race. */
+  race: { round: 120000, shut: 75000, draw: 80000 },
 };
 

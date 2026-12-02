@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { PRESENCE, cleanCode, cleanRoom } from '../src/net/protocol.js';
+import { Duels } from './duel.js';
 
 const CONNS_MAX = 5000;
 const TABS_MAX = 6;
@@ -11,7 +12,8 @@ const TOLD = new Set(['ok', 'no']);
 // Who is online, for friends only. Every tab holds one WebSocket here (hibernation API) whatever region it plays
 // in, reports where it is about once a second, and hears where its friends are at most once a second. The Worker
 // calls changed() when a friendship changes and deliver() when a message arrives; call signals pass only between
-// friends. There is one instance (named 'global'); positions are a few bytes a second per player.
+// friends. There is one instance (named 'global'); positions are a few bytes a second per player. Coin flip duels
+// between friends run here too (server/duel.js).
 export class Presence extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -19,6 +21,7 @@ export class Presence extends DurableObject {
     this.byWs = new WeakMap();
     this.timer = null;
     this.conns = 0;
+    this.duels = new Duels(this);
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
       if (a?.account) this.attach(ws, a);
@@ -113,7 +116,7 @@ export class Presence extends DurableObject {
     }
   }
 
-  webSocketMessage(ws, data) {
+  async webSocketMessage(ws, data) {
     const c = this.byWs.get(ws);
     if (!c || typeof data !== 'string' || data.length > PRESENCE.signalMax) return;
     const now = Date.now();
@@ -147,7 +150,14 @@ export class Presence extends DurableObject {
         if (TOLD.has(signal.t)) this.all(a, ['c', code, { t: 'taken', id: signal.id }], ws);
         return;
       }
+    } else if (m[0] === 'd') {
+      if (!a.friends) await this.load(a);
+      await this.duels.message(a, m);
     }
+  }
+
+  alarm() {
+    return this.duels.alarm();
   }
 
   drop(ws) {
@@ -156,6 +166,7 @@ export class Presence extends DurableObject {
     this.conns--;
     const a = c.a;
     if (a.conns.size) return;
+    this.duels.gone(a.id);
     this.accts.delete(a.id);
     for (const id of a.friends?.keys() || []) {
       const f = this.accts.get(id);

@@ -4,15 +4,17 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, clothPrice } from './prices.js';
-import { BOX } from '../player/cosmeticdata.js';
-import { freshCloset, cleanCloset, rollBox, receive, roomFor, patch } from './closet.js';
+import { price, category, itemOf, piecePrice } from './prices.js';
+import { PAINTBALL_OPEN } from '../core/flags.js';
+import { BOX, PIECE } from '../player/cosmeticdata.js';
+import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
-import { BY_ID as FISH, LOOT, LEARN, conditions, hourAt, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
-import { FUNGI } from '../activities/foraging/fungiloot.js';
+import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
+import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
 
 export const WALLET_MAX = 1_000_000_000;
@@ -28,6 +30,7 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
  * own acts instead (see apply). `paintball` is the bounty for knocking out a student, whose fight only the
  * client simulates, so its bucket sits just above an honest pace; `pvp` (`server`) is paid only by the Region Durable Object
  * (server/region.js) for a knockout it confirmed from its own record of the hits, never from POST /api/econ.
+ * Both are refused while paintball is switched off (PAINTBALL_OPEN).
  */
 export const PAYOUTS = {
   cairn: { max: 2800, burst: 8400, perMin: 2800 },
@@ -37,8 +40,8 @@ export const PAYOUTS = {
   trail6: { max: 2000, burst: 6000, perMin: 3000 },
   bluechip: { max: 6000, burst: 12000, perMin: 4000 },
   dance: { max: 4000, burst: 8000, perMin: 3000 },
-  paintball: { max: 300, burst: 6000, perMin: 2000 },
-  pvp: { max: 800, burst: 4000, perMin: 2400, server: true },
+  paintball: { max: 300, burst: 6000, perMin: 2000, paintball: true },
+  pvp: { max: 800, burst: 4000, perMin: 2400, server: true, paintball: true },
 };
 
 /**
@@ -77,7 +80,7 @@ const point = (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => Numbe
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
 const kindOf = (e) => e.k + ':' + e.id;
 
-/** The time and weather tags a shop's prices react to, from an hour (0 to 24, Vancouver time, hourAt) and the weather. */
+/** The time and weather tags a shop's prices react to, from an game hour (0 to 24, gametime.js hourAt) and the weather. */
 export function shopTags(hour, wet) {
   const out = new Set([wet ? 'wet' : 'dry']);
   for (const [t, [a, b]] of Object.entries(TIMES)) if (a !== b && (a < b ? hour >= a && hour < b : hour >= a || hour < b)) out.add(t);
@@ -150,30 +153,31 @@ function remove(bag, us) {
  * for rolls; `ctx.meter` (the server's bookkeeping: payout and find buckets and the fish on the line) turns on
  * the limits and makes the rolls binding, which only the server does. Without it, the action's own fields (the
  * catch, the mushroom's mass, the crop's size) stand in for the server's roll as a prediction. `ctx.server` lets the
- * server-only acts (box openings, patches) run; only the server passes it. `ctx.trusted`
+ * server-only act (box openings) run; only the server passes it. `ctx.worn` (server only) is the set of piece ids
+ * the account's look wears, which a piece sale refuses unless it says `off`. `ctx.trusted`
  * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
- * `ctx.weather` is the server's own reading of the weather kind; when set, it replaces the weather a cast, a
- * sale or a forage claims. `ctx.rained` (server only) says whether it rained in this mushroom spawn window, which
- * rain-only mushrooms need.
+ * The hour and weather come from `ctx.now` (core/gametime.js), so a cast, a sale or a forage can't claim its own;
+ * rain-only mushrooms need rain in their spawn window.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
- * produce into a basket; { t: 'sell', shop, us, wet } items to a shop, priced at the hour of `now`; { t: 'cast', zone,
+ * produce into a basket; { t: 'sell', shop, us } items to a shop, priced at the hour of `now`; { t: 'cast', zone,
  * perfect, d, at, p } rolls the catch and when it bites (`at` where it landed and `p` where it was thrown from, [x, z],
  * which a live frenzy or a fresh breach checks); { t: 'hook', r } hooks it `r` ms after the bite; { t: 'land', won,
  * line, q } lands it, graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
  * stretches, reel ms), where the server's own clock stands in for r and t; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop.
- * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
- * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us, wet } sells cloth.
+ * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
+ * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
+ * shopkeeper at piecePrice, taking off worn ones only with `off`.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, weather = null, rained = null }) {
-  const w = s.wallet, bag = s.backpack;
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null }) {
+  const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
       const def = PAYOUTS[a.src], want = int(a.c);
-      if (!def) return { ok: false, err: 'bad_source' };
+      if (!def || (def.paintball && !PAINTBALL_OPEN)) return { ok: false, err: 'bad_source' };
       if (def.server && !trusted) return { ok: false, err: 'server_only' };
       if (!(want > 0)) return { ok: false, err: 'bad_amount' };
       let c = want;
@@ -229,7 +233,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !shop.buys[category(e)] || !itemOf(e))) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(hourAt(now), weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      const m = shopMod(shop, shopTags(hourAt(now), weather === 'rain' || weather === 'snow')), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       for (const e of list) {
         const k = kindOf(e), n = satOf(s.shops, shop.id, k, now);
@@ -256,28 +260,16 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!it) return { ok: false, err: 'no_box' };
       if (!roomFor(s.closet)) return { ok: false, err: 'full' };
       remove(bag, [it.u]);
-      return { ok: true, out: { box: it.id, ...receive(s.closet, rollBox(BOX[it.id], rand), now) } };
+      return { ok: true, out: { box: it.id, ...receive(s.closet, rollBox(BOX[it.id], rand), now, rand) } };
     }
-    case 'patch': {
-      if (!server) return { ok: false, err: 'server_only' };
-      const r = patch(s.closet, a.us, rand, now);
-      return r.ok ? { ok: true, out: r } : r;
-    }
-    case 'clothsell': {
-      const shop = SHOP[a.shop], us = Array.isArray(a.us) ? a.us : [];
-      if (!shop) return { ok: false, err: 'bad_shop' };
-      const list = us.map((u) => s.closet.cloth.find((x) => x.u === u));
+    case 'piecesell': {
+      const us = Array.isArray(a.us) ? a.us : [];
+      if (!SHOP[a.shop]) return { ok: false, err: 'bad_shop' };
+      const list = us.map((u) => s.closet.pieces.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(hourAt(now), weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
-      let c = 0;
-      for (const x of list) {
-        const k = 'cloth:' + x.b, n = satOf(s.shops, shop.id, k, now);
-        c += Math.max(1, Math.round(clothPrice(x.b, x.w) * m * Math.max(GLUT.floor, 1 / (1 + GLUT.slope * n))));
-        sat[k] = [n + 1, now];
-      }
-      const set = new Set(us);
-      s.closet.cloth = s.closet.cloth.filter((x) => !set.has(x.u));
-      c = Math.min(c, WALLET_MAX - w.cents);
+      if (!a.off && worn && us.some((u) => worn.has(u))) return { ok: false, err: 'worn' };
+      const set = new Set(us), c = Math.min(list.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.w, x.c), 0), WALLET_MAX - w.cents);
+      s.closet.pieces = s.closet.pieces.filter((x) => !set.has(x.u));
       w.cents += c;
       return { ok: true, c, n: list.length };
     }
@@ -294,7 +286,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const fz = thrown && !ZONES[a.zone].fresh ? frenzyAt(now, ...at) : null;
       const br = thrown && !fz ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
       const zone = ZONES[fz ? fz.zone : a.zone];
-      const tags = conditions(zone, weather ?? 'clear', now), real = new Set(tags), sk = meter?.sk || 0;
+      const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0;
       if (a.perfect) tags.add('perfect');
       const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: sk * STREAK.step }), it = c.item;
       const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: bitePlan(it, tags, rand, !!fz), ...(sk ? { sk } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
@@ -340,10 +332,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'forage': {
       const spec = FUNGUS[a.id];
       if (!spec) return { ok: false, err: 'bad_item' };
-      if (spec.rainOnly && rained === false) return { ok: false, err: 'no_rain' };
+      if (spec.rainOnly && !rainedBetween(Math.floor(now / SPAWN_WINDOW) * SPAWN_WINDOW - 3600000, now)) return { ok: false, err: 'no_rain' };
       if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
       const [lo, hi] = spec.kg;
-      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * ((weather ? weather === 'rain' : a.rain) ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
+      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * (weather === 'rain' ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
       const kg = mass < 0.1 ? Math.round(mass * 1000) / 1000 : Math.round(mass * 10) / 10;
       const e = { k: 'fungi', id: spec.id, kg };
       if (meter) {

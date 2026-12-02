@@ -123,28 +123,6 @@
         </div>
       </section>
       <section data-pane="world" hidden>
-        <h3 class="ui-h">Sky</h3>
-        <div class="ui-group">
-          <label class="ui-row"><span>Time</span>
-            <select id="opt-time" class="ui-select">
-              <option value="live">Live (Vancouver)</option>
-              <option value="8.5">Morning</option>
-              <option value="12.5">Midday</option>
-              <option value="18.4">Golden hour</option>
-              <option value="22.5">Night</option>
-            </select>
-          </label>
-          <label class="ui-row"><span>Weather</span>
-            <select id="opt-weather" class="ui-select">
-              <option value="live">Live</option>
-              <option value="clear">Clear</option>
-              <option value="cloudy">Overcast</option>
-              <option value="rain">Rain</option>
-              <option value="snow">Snow</option>
-              <option value="fog">Fog</option>
-            </select>
-          </label>
-        </div>
         <h3 class="ui-h">Play</h3>
         <div class="ui-group">
           <label class="ui-row"><span>Fun mode <small>Web sling and double jump</small></span><input type="checkbox" class="ui-switch" id="opt-fun"></label>
@@ -183,6 +161,7 @@
       <div class="lk-pane" data-pane="closet">
         <div class="lk-slots"></div>
         <div class="lk-filters"><select class="ui-select" data-f="band" aria-label="Rarity"></select><select class="ui-select" data-f="box" aria-label="Box"></select><select class="ui-select" data-f="sort" aria-label="Sort"></select><button type="button" class="lk-owned">Owned</button></div>
+        <div class="lk-copies" hidden></div>
         <div class="lk-grid"></div>
         <p class="lk-empty" hidden>Nothing here</p>
       </div>

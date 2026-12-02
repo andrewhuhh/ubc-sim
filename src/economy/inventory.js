@@ -22,14 +22,14 @@ export const take = (uids) => (items().some((it) => uids.includes(it.u)) ? act({
 /** Packs farm produce into a UBC Farm basket. Returns the basket, or null. */
 export const pack = (uids) => act({ t: 'pack', us: uids }).item ?? null;
 
-/** Sells items to a shop in the weather (the server reads its own). Returns { ok, c } with the cents paid. */
-export const sell = (shop, uids, wet) => act({ t: 'sell', shop, us: uids, wet });
+/** Sells items to a shop at the game's hour and weather. Returns { ok, c } with the cents paid. */
+export const sell = (shop, uids) => act({ t: 'sell', shop, us: uids });
 
 /** Buys one of a seller's boxes into the backpack. Returns { ok, c, item } or { ok: false, err }. */
 export const buyBox = (shop, id) => act({ t: 'boxbuy', shop, id });
 
-/** Sells closet cloth (by uid) to a shop in the weather. Returns { ok, c } with the cents paid. */
-export const sellCloth = (shop, us, wet) => act({ t: 'clothsell', shop, us, wet });
+/** Sells closet pieces (by instance id) to a shopkeeper; off takes worn ones off. Returns { ok, c } with the cents paid. */
+export const sellPieces = (shop, us, off) => act({ t: 'piecesell', shop, us, ...(off ? { off: true } : {}) });
 
 export function onBag(fn) {
   listeners.add(fn);
