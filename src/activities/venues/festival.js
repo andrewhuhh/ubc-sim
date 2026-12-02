@@ -15,6 +15,7 @@ import { Derby } from '../casino/derby.js';
 import { cardMaterial, padAt, glow, lit } from '../casino/kit.js';
 import { TableRail } from '../casino/rail.js';
 import { FEST } from './venuedata.js';
+import { addEmitter, addRun } from '../../render/emitters.js';
 
 const BOOTHS = [
   { id: 'bj', x: -16, d: -2.75, game: Blackjack, fov: 48, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Four decks, four seats. Take one.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
@@ -59,6 +60,7 @@ export class Festival {
     this.hover.visible = false;
     this.props.add(this.hover);
     this.parts = [];
+    this.lamps = [];
     this.booths = BOOTHS.map((d) => this.stand(d, FEST.heading + (d.turn || 0), true));
     for (const s of STALLS) this.stand(s, FEST.heading + 180, false);
     this.booths.push(this.pavilion());
@@ -164,6 +166,11 @@ export class Festival {
     sg.rotation.y = f.h;
     sg.castShadow = true;
     this.scene.add(sg);
+    const lp = f.pt(0, -0.35);
+    lp.y = y0 + 2.45;
+    this.lamps.push(lp);
+    parts.push([new THREE.CylinderGeometry(0.012, 0.012, ridge - 0.3 - lp.y, 4).translate(lp.x, (lp.y + ridge - 0.3) / 2, lp.z), '#2a2d33']);
+    addEmitter({ x: lp.x, y: lp.y - 0.1, z: lp.z, color: '#ffd59a', power: 1.1, range: 8, floor: y0, pool: 3, halo: 0.9, rank: game ? 1.6 : 1.3 });
     const [name, seed, shirt, pants, lines] = d.dealer || d.vendor;
     const np = f.pt(0, -1.05);
     const npc = this.cast.add({ name: name + (game ? ' · ' + d.sign.toLowerCase() : ''), x: np.x, z: np.z, heading: f.h, look: castLook(seed, shirt, pants), lines });
@@ -187,14 +194,20 @@ export class Festival {
       parts.push([post(p.x, p.y - 0.2, y0 + 2.75, p.z, 0.06), '#e9e4d8']);
       solid(f, s, t, 0.14, 0.14, p.y - 0.2, y0 + 2.75, POST);
     }
-    parts.push([new THREE.ConeGeometry(4.5, 1.4, 4, 1).rotateY(Math.PI / 4 + f.h).translate(P.x, y0 + 3.45, P.z), gold]);
-    parts.push([new THREE.ConeGeometry(0.12, 0.5, 6).translate(P.x, y0 + 4.35, P.z), navy]);
+    const roof = new THREE.Mesh(merge([[new THREE.ConeGeometry(4.5, 1.4, 4, 1).rotateY(Math.PI / 4 + f.h).translate(P.x, y0 + 3.45, P.z), gold], [new THREE.ConeGeometry(0.12, 0.5, 6).translate(P.x, y0 + 4.35, P.z), navy]]), paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, side: THREE.DoubleSide })));
+    roof.castShadow = roof.receiveShadow = true;
+    this.scene.add(roof);
+    this.materials.push(roof.material);
     for (let side = 0; side < 4; side++) for (let k = 0; k < 15; k++) {
       const u = -3 + 0.2 + k * 0.4, [s, t] = [[u, -3.05], [3.05, u], [-u, 3.05], [-3.05, -u]][side];
       const p = f.pt(s, t);
       parts.push([new THREE.CircleGeometry(0.17, 3).rotateZ(-Math.PI / 2).rotateY(f.h + Math.PI - (side * Math.PI) / 2).translate(p.x, y0 + 2.62, p.z), k % 2 ? '#fbf7ee' : navy]);
     }
-    const b = { id: 'pk', label: 'POKER', f, y0, Game: Poker, fov: 54, x: 14, d: 1 };
+    const lp = new THREE.Vector3(P.x, y0 + 2.55, P.z);
+    this.lamps.push(lp);
+    parts.push([new THREE.CylinderGeometry(0.012, 0.012, 0.6, 4).translate(lp.x, lp.y + 0.3, lp.z), '#2a2d33']);
+    addEmitter({ x: lp.x, y: lp.y - 0.1, z: lp.z, color: '#ffd59a', power: 1.3, range: 9, floor: y0, pool: 3.6, halo: 1, rank: 1.6 });
+    const b = { id: 'pk', label: 'POKER', f, y0, Game: Poker, fov: 54, x: 14, d: 1, canopy: roof, eave: y0 + 2.7, mid: P };
     b.fit = [...Array(16).keys()].map((k) => this.at(b, Math.sin(k * Math.PI / 8) * 1.15, Math.cos(k * Math.PI / 8) * 1.15, 0.8));
     b.seats = [...Array(6).keys()].map((k) => {
       const a = Math.PI + 0.75 + (k * (Math.PI * 2 - 1.5)) / 5;
@@ -225,14 +238,20 @@ export class Festival {
     for (const [x0, d0, x1, d1, sag] of strands) {
       const len = Math.hypot(x1 - x0, d1 - d0), n = Math.round(len / 0.75), y0 = top(x0, d0), y1 = top(x1, d1);
       let prev = null;
+      const run = [], floor = [];
       for (let k = 0; k <= n; k++) {
         const u = k / n, p = f.pt(x0 + (x1 - x0) * u, d0 + (d1 - d0) * u);
+        floor.push(p.y);
         p.y = y0 + (y1 - y0) * u - Math.sin(u * Math.PI) * sag;
         if (prev) wire.push(prev.x, prev.y, prev.z, p.x, p.y, p.z);
         prev = p;
+        run.push([p.x, p.y - 0.1, p.z]);
         if (k && k < n) bulbs.push(p.clone().setY(p.y - 0.08));
       }
+      addRun(run, { color: '#ffd28a', power: 0.75, range: 10, floor: Math.min(...floor), pool: 2.8, rank: 0.9 }, 6);
     }
+    bulbs.forEach((p, i) => addEmitter({ x: p.x, y: p.y, z: p.z, color: BULBS[i % BULBS.length], power: 0, halo: 0.45 }));
+    bulbs.push(...this.lamps);
     const lg = new THREE.BufferGeometry();
     lg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
     this.scene.add(new THREE.LineSegments(lg, this.wireMat));
@@ -460,6 +479,8 @@ export class Festival {
     const v = this.view;
     if (this.active) this.frameTable(this.active);
     v.k = Math.max(0, Math.min(1, v.k + (this.active ? dt : -dt) / FOCUS_TIME));
+    const eye = this.ctx.camera?.position;
+    for (const b of this.booths) if (b.canopy) b.canopy.material.colorWrite = b.canopy.material.depthWrite = !(v.k > 0 && eye && eye.y > b.eave && Math.hypot(eye.x - b.mid.x, eye.z - b.mid.z) < 4.6);
     this.props.visible = !!this.active || Math.hypot(P.x - this.f.o.x, P.z - this.f.o.z) < DETAIL_R;
     if (near) {
       this.walk(dt);

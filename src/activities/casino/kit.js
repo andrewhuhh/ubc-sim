@@ -80,11 +80,18 @@ function cardTexture(c) {
   return t;
 }
 
-const mats = new Map();
+const mats = new Map(), heldMats = new Map();
 export function cardMaterial(c) {
   const k = c == null || c < 0 ? null : c;
-  if (!mats.has(k)) mats.set(k, lit(paintMaterial(new THREE.MeshStandardMaterial({ map: cardTexture(k), roughness: 0.6 })), 0.4, 0.8));
+  if (!mats.has(k)) mats.set(k, lit(paintMaterial(new THREE.MeshStandardMaterial({ map: cardTexture(k), roughness: 0.6, alphaTest: 0.5 })), 0.4, 0.8));
   return mats.get(k);
+}
+
+/** A card held up to the camera: drawn after the scene and over it, so the table, seats and labels never cut it. */
+export function heldCardMaterial(c) {
+  const k = c == null || c < 0 ? null : c;
+  if (!heldMats.has(k)) heldMats.set(k, lit(paintMaterial(new THREE.MeshStandardMaterial({ map: cardTexture(k), roughness: 0.6, alphaTest: 0.5, transparent: true, depthTest: false })), 0.4, 0.8));
+  return heldMats.get(k);
 }
 
 export const CARD_W = 0.115, CARD_H = 0.16;
