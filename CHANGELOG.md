@@ -127,6 +127,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Casino tables no longer count bets already on the felt against your UBCcard a second time, so a confirmed stake no longer blocks the next chip; the UBCcard plaque shows what you can still bet, and refusal messages clear when bets close.
 - Casino timers and fishing frenzies keep to the server's clock even when its first answer is read late (a long frame while a table loads): the game now pings the casino and keeps the most precise recent reading instead of trusting the first one.
 - Casino timer bars (roulette, dice, blackjack, poker) now run down smoothly on the server's clock instead of only moving when someone bets or acts.
 - The phone's Settings tab bar is opaque again, so rows no longer show through it while you scroll.

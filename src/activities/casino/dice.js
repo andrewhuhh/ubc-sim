@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rand } from './rules.js';
 import { DICE } from './house.js';
 import { FACES, ChipStacks, feltPad, padAt, lit } from './kit.js';
-import { balance, money } from '../../economy/wallet.js';
+import { money } from '../../economy/wallet.js';
 import { SharedRound } from './round.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
@@ -23,7 +23,7 @@ export class Dice {
     this.round = new SharedRound(this, 'dc');
     this.dice = [1, 2, 3];
     this.roll = null;
-    this.msg = '';
+    this.msg = this.note = '';
     this.hint = 'Tap a face to bet';
     this.cam = { at: [-0.1, 0.22, 1.03], eye: [-0.1, 1.3, 2.3] };
     const mats = ORDER.map((v) => lit(paintMaterial(new THREE.MeshStandardMaterial({ roughness: 0.45, map: canvasTex(64, 64, (g, w) => {
@@ -127,20 +127,29 @@ export class Dice {
     return this.round.staked;
   }
 
+  get spendable() {
+    return this.round.spendable;
+  }
+
   company() {
     return this.round.who;
   }
 
   opened() {
-    this.msg = '';
+    this.msg = this.note = '';
   }
 
   changed() {
     this.sync();
   }
 
+  phased() {
+    this.note = '';
+    this.sync();
+  }
+
   refused(err) {
-    this.msg = err === 'funds' ? 'Not enough on your UBCcard.' : err === 'closed' ? 'No more bets.' : err === 'min' ? 'Table minimum ' + money(MIN) + '.' : err === 'offline' || err === 'busy' ? "Can't reach the dealer." : 'The dealer refused that bet.';
+    this.note = err === 'funds' ? 'Not enough on your UBCcard.' : err === 'closed' ? 'No more bets.' : err === 'min' ? 'Table minimum ' + money(MIN) + '.' : err === 'offline' || err === 'busy' ? "Can't reach the dealer." : 'The dealer refused that bet.';
   }
 
   view() {
@@ -148,8 +157,8 @@ export class Dice {
     const players = this.round.felt.filter((f) => !f[2]).length;
     return {
       info: [['On the felt', money(s)], ...(players ? [['Players', String(players + (s ? 1 : 0))]] : [])],
-      live: shown.map((v) => '<span>' + FACES[v - 1] + '</span>').join(''), msg: this.msg || (this.round.online ? (open ? '' : 'No more bets') : "Can't reach the dealer."), hint: open ? this.hint : '',
-      rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: open ? balance() - s : 0 }, { a: 'clear', label: 'Clear', on: open && s > 0 }, { a: 'rebet', label: 'Rebet', on: open && !s && Object.keys(this.round.last).length > 0 }]],
+      live: shown.map((v) => '<span>' + FACES[v - 1] + '</span>').join(''), msg: (open && this.note) || this.msg || (this.round.online ? (open ? '' : 'No more bets') : "Can't reach the dealer."), hint: open ? this.hint : '',
+      rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: open ? this.spendable : 0 }, { a: 'clear', label: 'Clear', on: open && s > 0 }, { a: 'rebet', label: 'Rebet', on: open && !s && Object.keys(this.round.last).length > 0 }]],
     };
   }
 
@@ -158,11 +167,12 @@ export class Dice {
     else if (a === 'clear') this.round.clear();
     else if (a === 'rebet') {
       const t = Object.values(this.round.last).reduce((x, v) => x + v, 0);
-      if (t <= balance()) this.round.rebet();
-      else this.msg = 'Not enough on your UBCcard to rebet ' + money(t) + '.';
+      if (t <= this.spendable) this.round.rebet();
+      else this.note = 'Not enough on your UBCcard to rebet ' + money(t) + '.';
     } else if (a === 'bet') {
-      if (this.staked + this.chip > balance()) this.msg = 'Not enough on your UBCcard for another chip.';
+      if (this.chip > this.spendable) this.note = 'Not enough on your UBCcard for another chip.';
       else if (this.round.bet(d.f, this.chip)) {
+        this.note = '';
         this.msg = '';
         this.fest.tone('triangle', 1500, 1300, 0.04, 0.03);
       } else this.refused(this.round.online ? 'closed' : 'offline');
@@ -173,6 +183,7 @@ export class Dice {
   /** No more bets: the cage turns until the dealer's draw arrives. */
   go() {
     this.roll = { t: 0, wait: 0, out: null, r: this.round.r, flick: [1, 1, 1], next: 0, spin: this.meshes.map(() => [new THREE.Vector3(rand(100) - 50, rand(100) - 50, rand(100) - 50).normalize(), 14 + rand(10)]), from: this.meshes.map((_, i) => this.fest.at(this.b, 0.25 + i * 0.05, -0.15, 1.5)) };
+    this.msg = this.note = '';
     if (this.fest.active === this.b) this.fest.say(this.b.npc, 'No more bets!');
   }
 
