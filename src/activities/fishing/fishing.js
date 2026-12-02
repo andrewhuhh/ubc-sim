@@ -13,6 +13,7 @@ import { FrenzyView } from './frenzyview.js';
 import { BOAT_FISH, offshoreZone } from './offshore.js';
 import { request } from '../../net/ledger.js';
 import { serverNow } from '../../net/account.js';
+import { weatherAt } from '../../core/gametime.js';
 import { LINE, STREAK } from '../../economy/actions.js';
 import { store } from '../../core/store.js';
 import { price } from '../../economy/prices.js';
@@ -373,9 +374,10 @@ export class Fishing {
     return D?.it?.T.spec.boat ? D : null;
   }
 
-  /** The time and weather fishing reads, in one place: the server's clock and the sky the game shows. */
+  /** The time and weather fishing reads, in one place: the game clock and seeded weather at the server's time. */
   sky() {
-    return { weather: this.ctx.weather(), now: serverNow() };
+    const now = serverNow();
+    return { now, weather: weatherAt(now).kind };
   }
 
   findZone() {

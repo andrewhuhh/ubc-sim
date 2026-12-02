@@ -7,7 +7,9 @@ import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS } from './world/p
 import { groundQueries, pickSpawn } from './world/ground.js';
 import { Avatar, makeBike } from './player/avatar.js';
 import { randomLook } from './player/look.js';
-import { Sky, fetchWeather, WEATHER_LABELS } from './render/sky.js';
+import { Sky } from './render/sky.js';
+import { clockLabel, weatherAt } from './core/gametime.js';
+import { serverClock, gameNow } from './net/clock.js';
 import { drawMap, Minimap, FullMap } from './ui/map.js';
 import { loadTerrain, heightAt, slopeAt, GROUND, WATER_LEVEL } from './world/terrain.js';
 import { Surface, SURFACES } from './world/surface.js';
@@ -75,6 +77,7 @@ import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
+import { PAINTBALL_OPEN } from './core/flags.js';
 import { Transit } from './world/transit.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
@@ -111,7 +114,7 @@ import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...QUALITY.defaults, ...store.get('settings', {}) };
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
@@ -138,7 +141,6 @@ const setName = (name) => {
   startName = name;
   if (booted) updateLook({ name });
 };
-const clockFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', hour: 'numeric', minute: '2-digit' });
 const phone = new Phone({
   root: $('phone'),
   place: DISTRICT === 'ubc' ? 'UBC' : district.name,
@@ -161,7 +163,7 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
-phone.setClock(clockFmt.format(new Date()), { short: '', label: 'Checking the sky…' }, '');
+phone.setClock(clockLabel(gameNow().hour), { short: '', label: weatherAt(serverClock.now()).label }, '');
 $('phone').hidden = false;
 $('phone').classList.add('held-in');
 if (firstRun) phone.onboard();
@@ -337,7 +339,8 @@ let handbook = null, held = null, sewing = null;
 const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
-let weather = { label: 'Checking the sky…', kind: 'cloudy', temp: null };
+const devQuery = new URLSearchParams(['localhost', '127.0.0.1'].includes(location.hostname) ? location.search : '');
+const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather');
 let toastTimer = 0;
 
 function toast(text, ms = 2600) {
@@ -386,14 +389,14 @@ const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: he
 mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
-const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, weather: () => weather.kind, state: () => state, look: () => avatar.look });
-const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weather.kind, interact: () => K.hint('interact') });
-const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: () => weather.kind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
+const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, state: () => state, look: () => avatar.look });
+const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
+const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 K.context(() => ({ table: engaged.table(), paintball: !!paintball.active, study: study.active, camera: drone.on }));
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: () => weather.kind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing', 'study') }) : NO_SHOPS;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
@@ -1048,7 +1051,7 @@ held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: t
 let trying = null;
 sewing = new Sewing({
   scene, camera, avatar, sound, toast, tip, net, chat: mp.chat, players: mp.players,
-  market: () => (shops.near && !shops.near.cart ? { shop: shops.near, tags: shops.tags(), wet: shops.wet() } : null),
+  market: () => (shops.near && !shops.near.cart ? { shop: shops.near, tags: shops.tags() } : null),
   pieceModel: (p, got) => {
     const m = pieceModel(p, got);
     m?.children[0].scale.setScalar(Math.min(1, 0.55 / Math.max(...m.userData.size.toArray())));
@@ -1195,31 +1198,14 @@ function updatePrompt() {
 }
 
 function hourSetting() {
-  return settings.time === 'live' ? null : Number(settings.time);
+  return devHour ?? gameNow().hour;
 }
 function weatherKind() {
-  return settings.weather === 'live' ? weather.kind : settings.weather;
+  return devWeather || weatherAt(serverClock.now()).kind;
 }
 function updateClock() {
-  const h = hourSetting();
-  let time;
-  if (h == null) time = clockFmt.format(new Date());
-  else {
-    const hh = Math.floor(h), mm = Math.round((h - hh) * 60);
-    time = ((hh + 11) % 12) + 1 + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' AM' : ' PM');
-  }
-  const label = settings.weather === 'live' ? weather.label : WEATHER_LABELS[settings.weather];
-  const deg = settings.weather === 'live' && weather.temp != null ? Math.round(weather.temp) + '°C' : '';
-  phone.setClock(time, { short: deg || label, label: label + (deg ? ' · ' + deg : ''), temp: deg, kind: label }, mp.net.status === 'off' ? '' : mp.net.population);
-}
-
-async function refreshWeather() {
-  try {
-    weather = await fetchWeather();
-  } catch {
-    weather = { label: 'Probably raining', kind: 'rain', temp: null };
-  }
-  updateClock();
+  const w = weatherAt(serverClock.now()), deg = w.temp + '°C';
+  phone.setClock(clockLabel(hourSetting()), { short: deg, label: w.label + ' · ' + deg, temp: deg, kind: w.label }, mp.net.status === 'off' ? '' : mp.net.population);
 }
 
 const mapOpen = () => held?.active === 'phone' && phone.app === 'map';
@@ -1289,8 +1275,6 @@ function setOption(key, value) {
 }
 
 function syncMenu() {
-  $('opt-time').value = settings.time;
-  $('opt-weather').value = settings.weather;
   $('opt-fun').checked = settings.fun;
   $('opt-shadows').checked = settings.shadows;
   $('opt-look').value = settings.look;
@@ -1319,8 +1303,6 @@ function syncMenu() {
   $('opt-voice-mute').checked = settings.voiceMute;
   $('opt-voice-mode').value = settings.voiceMode;
 }
-$('opt-time').addEventListener('change', (e) => setOption('time', e.target.value));
-$('opt-weather').addEventListener('change', (e) => setOption('weather', e.target.value));
 $('opt-fun').addEventListener('change', (e) => setOption('fun', e.target.checked));
 $('opt-shadows').addEventListener('change', (e) => setOption('shadows', e.target.checked));
 $('opt-look').addEventListener('change', (e) => setOption('look', lookName(e.target.value)));
@@ -1335,6 +1317,8 @@ $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.v
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
 $('opt-announce').addEventListener('change', (e) => setOption('announce', e.target.checked));
 $('opt-feed').addEventListener('change', (e) => setOption('feed', e.target.checked));
+for (const id of ['opt-aim', 'opt-killcam']) $(id).closest('label').hidden = !PAINTBALL_OPEN;
+if (!PAINTBALL_OPEN) $('opt-feed').previousElementSibling.textContent = 'Catch and win alerts';
 $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
 $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
 $('opt-speedfx').addEventListener('change', (e) => setOption('speedFx', e.target.value));
@@ -1409,8 +1393,6 @@ sampleEvery(10000, () => {
   const r = (v) => Math.round(v * 10) / 10;
   return { fps: r(s.fps), p50: r(s.p50), p95: r(s.p95), max: r(s.max), hitches: s.hitches, draws: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs?.length, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, heap: heap(), peers: mp.net.peers.size, state, x: Math.round(P.pos.x), z: Math.round(P.pos.z) };
 });
-refreshWeather();
-setInterval(refreshWeather, 10 * 60 * 1000);
 setInterval(updateClock, 1000);
 updateClock();
 
@@ -1510,7 +1492,7 @@ function frame(now) {
   drive.syncRemote(mp.net.peers);
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   prof.lap('driving');
-  const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
+  const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow, lit.day);
   prof.lap('sky');
   paintball.update(dt, lit.day, alpha);
