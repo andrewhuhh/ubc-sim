@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Seasons on every plant, live with the game clock: fresh green and blossom in spring, deep green then dry grass in late summer, maples red and orange, oaks brown, birches yellow in fall with leaves thinning and litter under the trees, bare or sparse deciduous trees and browner grass in winter, and a light snow tint while it snows. Conifers stay green, and each tree turns on its own schedule.
 - `render/foliage.js`: live seasonal colour uniforms for plants (leaf colour per kind, canopy density, grass, snow and leaf litter), eased across the 8-day game seasons; `?season=` on localhost pins one.
 - Ambushes: very rarely, right as you land a fish of Epic or lower, a legendary that lives at the spot takes it and a second fight starts. Land the legendary to keep it (it shows in the room's chat as an ambush); lose it and both are gone. The server rolls it, and a first-time tip explains it. `?ambush` on localhost forces one on every offline catch.
 - A moon: a disc with a soft halo crosses the night sky with the game clock, and its cool light casts soft shadows; clouds and rain dim it.

@@ -28,12 +28,12 @@ export const FOLIAGE = {
 const BANDS = {
   fresh: [3.85, 0.7, 0.4],
   deep: [0.95, 1.95, 0.5],
-  dry: [1.45, 2.3, 0.35],
+  dry: [1.6, 2.3, 0.35],
   turn: [2.15, 3.85, 0.6],
   drop: [2.8, 0.05, 0.5],
   dormant: [2.85, 3.85, 0.5],
   bloom: [0.1, 0.55, 0.25],
-  litter: [2.45, 3.75, 0.6],
+  litter: [2.45, 3.4, 0.6],
 };
 const SPREAD = 0.3;
 
@@ -66,7 +66,7 @@ export function parseSeason(v) {
 export function foliageAt(y) {
   const out = { year: mod4(y) };
   for (const [k, b] of Object.entries(BANDS)) out[k] = band(y, b);
-  out.leaf = 1 - 0.9 * out.drop;
+  out.leaf = 1 - 0.92 * out.drop;
   return out;
 }
 
@@ -119,26 +119,26 @@ vec3 foliageLeaves( vec3 c, float kind, float tree, float card ) {
     return mix( c, mix( vec3( foliageLum( c ) ), c, 0.55 ) * 0.88, dormant * k * 0.8 );
   }
   vec3 fall = kind < 1.5 ? mix( ${v3('#b8302a')}, ${v3('#dc6a26')}, hue )
-    : kind < 2.5 ? mix( ${v3('#a2582a')}, ${v3('#7e4a28')}, hue )
+    : kind < 2.5 ? mix( ${v3('#8e5a2e')}, ${v3('#704a2a')}, hue )
     : kind < 3.5 ? mix( ${v3('#e2bc34')}, ${v3('#d29a2a')}, hue )
     : mix( ${v3('#c4402c')}, ${v3('#dc8a34')}, hue );
-  c = mix( c, foliageAs( fall, c ) * mix( 1.0, 0.75, dormant ), turn );
+  c = mix( c, foliageAs( fall, c ) * mix( 1.0, 0.6, dormant ), turn );
   if ( kind > 3.5 ) c = mix( c, mix( ${v3('#f2bfcd')}, ${v3('#f8e6ea')}, fract( tree * 3.7 ) ), foliageBand( y - card * 0.12, ${B('bloom')} ) * step( hue, 0.8 ) );
   return c;
 }
 float foliageDensity( float kind, float tree, float card ) {
   if ( kind < 0.5 || kind > 4.5 ) return 1.0;
   float y = uFoliageYear + ( tree - 0.5 ) * ${f(SPREAD)} + card * 0.12;
-  return 1.0 - ( kind > 1.5 && kind < 2.5 ? 0.7 : 0.9 ) * foliageBand( y, ${B('drop')} );
+  return 1.0 - ( kind > 1.5 && kind < 2.5 ? 0.82 : 0.92 ) * foliageBand( y, ${B('drop')} );
 }
 vec3 foliageGrass( vec3 c, float jitter ) {
   float y = uFoliageYear + ( jitter - 0.5 ) * 0.2;
   c *= mix( vec3( 1.0 ), vec3( 1.06, 1.12, 0.8 ), foliageBand( y, ${B('fresh')} ) * 0.8 );
   c = mix( c, foliageAs( ${v3('#c4b066')}, c ), foliageBand( y, ${B('dry')} ) * ( 0.35 + 0.35 * jitter ) );
-  return mix( c, foliageAs( ${v3('#8e8a58')}, c ), foliageBand( y, ${B('dormant')} ) * 0.5 );
+  return mix( c, foliageAs( ${v3('#8a7c50')}, c ), foliageBand( y, ${B('dormant')} ) * 0.7 );
 }
 vec3 foliageSnow( vec3 c, float up ) {
-  return mix( c, ${v3('#eef2f6')}, uFoliageSnow * smoothstep( 0.25, 0.85, up ) * 0.55 );
+  return mix( c, ${v3('#eef2f6')}, uFoliageSnow * smoothstep( 0.3, 0.9, up ) * 0.3 );
 }
 float foliageLitter( vec2 xz ) {
   if ( uLitterBox.z <= 0.0 ) return 0.0;

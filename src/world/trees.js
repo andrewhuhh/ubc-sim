@@ -368,7 +368,7 @@ function broadModel(form, seed, lod) {
     best.ends.push(p);
   }
 
-  let twigs = lod ? 0 : C.twigs;
+  let twigs = lod ? 0 : C.twigs, cards = 0;
   for (const l of leader ? [...limbs, leader] : limbs) {
     if (!l.ends.length) continue;
     const mean = l.ends.reduce((m, p) => m.add(p), V(0, 0, 0)).multiplyScalar(1 / l.ends.length);
@@ -391,7 +391,7 @@ function broadModel(form, seed, lod) {
         tmpA.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(tmpN).normalize().multiplyScalar(size / 2);
         tmpB.crossVectors(tmpN, tmpA).normalize().multiplyScalar(size / 2 * 0.85);
         const c = [p.x + (r() - 0.5) * size * 0.25, p.y + (r() - 0.5) * size * 0.2, p.z + (r() - 0.5) * size * 0.25];
-        card(G, c, tmpA.x, tmpA.y, tmpA.z, tmpB.x, tmpB.y, tmpB.z, LEAF_UV, crownC, crownE, 0.5, null, [0.95, phase + k * 0.3]);
+        card(G, c, tmpA.x, tmpA.y, tmpA.z, tmpB.x, tmpB.y, tmpB.z, LEAF_UV, crownC, crownE, 0.5, null, [0.95, phase + k * 0.3 + (cards++ % 23) * 0.0029]);
       }
     }
   }
@@ -553,7 +553,7 @@ export function leafMaterial(sway = true, tree = false) {
     '  float fKind = ' + (tree ? 'aKind' : 'fract( fAnchor.x * 0.37 + fAnchor.y * 0.61 ) < 0.5 ? 5.0 : 6.0') + ';',
     SEASON_PLANT,
     tree ? '  float fCard = fract( aBranch.y * 5.37 ) * 0.5 + ( 1.0 - aBranch.z ) * 0.5;' : '  float fCard = 0.5;',
-    tree ? '  if ( vLeaf > 0.5 && fract( aBranch.y * 13.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );' : '',
+    tree ? '  if ( vLeaf > 0.5 && fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );' : '',
     '  vColor.rgb = mix( vColor.rgb, foliageSnow( foliageLeaves( vColor.rgb, fKind, fTree, fCard ), inverseTransformDirection( transformedNormal, viewMatrix ).y ), vLeaf );',
     '}',
   ].join('\n');
@@ -604,7 +604,7 @@ export function addTrees(group, trees, renderer) {
         '  vec2 fAnchor = ( modelMatrix * instanceMatrix[ 3 ] ).xz;',
         '  float fKind = aKind;',
         SEASON_PLANT,
-        '  if ( 1.0 - step( 0.9, uv.x ) * step( 0.5, uv.y ) > 0.5 && fract( aBranch.y * 13.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );',
+        '  if ( 1.0 - step( 0.9, uv.x ) * step( 0.5, uv.y ) > 0.5 && fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );',
         '}',
       ].join('\n'));
   };
@@ -681,7 +681,8 @@ export function addTrees(group, trees, renderer) {
     for (const it of leafy) {
       const x = (it.x - x0) * LITTER, z = (it.z - z0) * LITTER, r = SPECIES[it.sp].R * 1.3 * it.s * LITTER;
       const grad = g.createRadialGradient(x, z, 0, x, z, r);
-      grad.addColorStop(0, 'rgba(160,0,0,1)');
+      grad.addColorStop(0, 'rgba(255,0,0,1)');
+      grad.addColorStop(0.6, 'rgba(200,0,0,1)');
       grad.addColorStop(1, 'rgba(0,0,0,1)');
       g.fillStyle = grad;
       g.beginPath();
