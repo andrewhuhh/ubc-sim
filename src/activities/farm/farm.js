@@ -3,7 +3,8 @@ import { dismissable, autoclose } from '../../ui/ui.js';
 import { heightAt } from '../../world/terrain.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { colliders, ARCH, POST, RIM } from '../../world/colliders.js';
+import { colliders, ARCH, POST, RIM, BRUSH } from '../../world/colliders.js';
+import { tag } from '../../world/props.js';
 import { bake } from '../../world/furniture.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { bindings as K } from '../../core/bindings.js';
@@ -704,11 +705,10 @@ export class Farm {
         }
         for (const [t0, t1] of spans) {
           const k = Math.max(1, Math.ceil((t1 - t0) / 3));
-          const mx = ax + ux * (t0 + t1) / 2, mz = az + uz * (t0 + t1) / 2, my = heightAt(mx, mz);
-          colliders.obb(mx, mz, ux, uz, (t1 - t0) / 2, 0.06, my - 0.5, my + 2.2, POST);
           for (let s = 0; s < k; s++) {
             const a = t0 + ((t1 - t0) * s) / k, b = t0 + ((t1 - t0) * (s + 1)) / k;
             const x0 = ax + ux * a, z0 = az + uz * a, x1 = ax + ux * b, z1 = az + uz * b, y0 = heightAt(x0, z0), y1 = heightAt(x1, z1);
+            this.fencePanel(wire, (x0 + x1) / 2, (z0 + z1) / 2, Math.min(y0, y1), ux, uz, (b - a) / 2);
             place(props, FENCE_POST(), x0, z0, 0, y0);
             if (s === k - 1) place(props, FENCE_POST(), x1, z1, 0, y1);
             const c = [[x0, y0 + 0.05, z0, run + a, 0.05], [x1, y1 + 0.05, z1, run + b, 0.05], [x1, y1 + 2.2, z1, run + b, 2.2], [x0, y0 + 2.2, z0, run + a, 2.2]];
@@ -732,6 +732,26 @@ export class Farm {
     }
   }
 
+  /** One fence panel between two posts: its own collider, knocked flat by a vehicle (world/propdata.js) and its wire quad hidden meanwhile. */
+  fencePanel(wire, x, z, y, ux, uz, hl) {
+    const v0 = wire.p.length / 3, m = new THREE.Matrix4().makeTranslation(x, y, z);
+    const shape = colliders.obb(x, z, ux, uz, hl, 0.06, y - 0.5, y + 2.2, POST);
+    const geo = () => {
+      const g = new THREE.BufferGeometry(), p = this.fenceSrc.slice(v0 * 3, v0 * 3 + 18);
+      for (let i = 0; i < 18; i += 3) { p[i] -= x; p[i + 1] -= y; p[i + 2] -= z; }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(wire.n.slice(v0 * 3, v0 * 3 + 18), 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(wire.u.slice(v0 * 2, v0 * 2 + 12), 2));
+      return g;
+    };
+    const set = (on) => {
+      const a = this.fenceGeo.attributes.position;
+      for (let i = 0; i < 6; i++) a.setXYZ(v0 + i, ...(on ? this.fenceSrc.slice((v0 + i) * 3, (v0 + i) * 3 + 3) : [x, y - 50, z]));
+      a.needsUpdate = true;
+    };
+    tag([shape], 'fence', { x, y, z, h: 2.2, m, axis: [ux, uz], rest: Math.PI / 2 - 0.04, model: 'fence:' + v0, make: () => new THREE.Mesh(geo(), this.fenceMat), hide: () => set(false), show: () => set(true) });
+  }
+
   inside(q, seed) {
     for (let k = 0; k < 30; k++) {
       const u = q.u0 + 1.5 + (q.u1 - q.u0 - 3) * hash(seed * 31 + k, 5), v = q.v0 + 1.5 + (q.v1 - q.v0 - 3) * hash(seed * 17 + k, 6);
@@ -752,7 +772,7 @@ export class Farm {
           const x = q.ux * u + q.vx * v, z = q.uz * u + q.vz * v, y = heightAt(x, z), k = Math.round(x * 7 + z * 13);
           if (!isClear(x, z, 0.5)) continue;
           place(props, trunk(), x, z, hash(k, 1) * 6.28, y);
-          colliders.cyl(x, z, 0.16, y - 0.3, y + 1.6, POST);
+          tag([colliders.cyl(x, z, 0.16, y - 0.3, y + 1.6, POST)], 'tree');
           const c = season('#4f7a37', mo, 'tree');
           const a = hash(k, 2) * 6.28;
           leaf(x, y + 2.15, z, 2.5 + hash(k, 3) * 0.5, 1.9, 2.5 + hash(k, 4) * 0.5, c, k, 1);
@@ -786,7 +806,7 @@ export class Farm {
         leaf(x + q.ux * 0.5, y + 2.0, z + q.uz * 0.5, 1.4, 1.5, 1.2, c, k + 1);
       }
       const ya = heightAt(q.ux * q.u0 + q.vx * v, q.uz * q.u0 + q.vz * v), yb = heightAt(q.ux * q.u1 + q.vx * v, q.uz * q.u1 + q.vz * v);
-      colliders.obb(q.cx, q.cz, q.ux, q.uz, q.hl, Math.max(q.hw, 0.6), Math.min(ya, yb) - 0.5, Math.max(ya, yb) + 2.4, POST);
+      tag([colliders.obb(q.cx, q.cz, q.ux, q.uz, q.hl, Math.max(q.hw, 0.6), Math.min(ya, yb) - 0.5, Math.max(ya, yb) + 2.4, BRUSH)], 'bush');
     }
     const hues = [C.hive1, C.hive2, C.hive3];
     for (const q of this.plan.hives) {
@@ -871,7 +891,10 @@ export class Farm {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(wire.n, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(wire.u, 2));
     g.computeBoundingSphere();
-    this.detail.push(add(g, paintMaterial(new THREE.MeshStandardMaterial({ map: wireTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4 })), 'farm-fence', false));
+    this.fenceGeo = g;
+    this.fenceSrc = new Float32Array(wire.p);
+    this.fenceMat = paintMaterial(new THREE.MeshStandardMaterial({ map: wireTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4 }));
+    this.detail.push(add(g, this.fenceMat, 'farm-fence', false));
     this.detail.push(add(signGeometry(signs), readable(paintMaterial(new THREE.MeshStandardMaterial({ map: this.atlas, roughness: 0.8 }))), 'farm-signs', false));
   }
 

@@ -5,6 +5,7 @@ import { PAINT } from '../render/paint.js';
 import { colliders, POST } from './colliders.js';
 import { QUALITY } from '../core/quality.js';
 import { isClear } from './clear.js';
+import { tag } from './props.js';
 import { addEmitter } from '../render/emitters.js';
 
 function glowTexture() {
@@ -105,18 +106,21 @@ export function addLamps(data, group, paint) {
   halo.visible = false;
   group.add(halo);
   const heads = spots.map(([x, z]) => heightAt(x, z) + 4.27);
-  spots.forEach(([x, z], i) => addEmitter({ x, y: heads[i] - 0.15, z, color: '#ffd0a0', power: 0.7, range: 13, rank: 0.7 }));
+  const glow = spots.map(([x, z], i) => addEmitter({ x, y: heads[i] - 0.15, z, color: '#ffd0a0', power: 0.7, range: 13, rank: 0.7 }));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
-  const cells = new Map();
+  const cells = new Map(), down = new Set();
+  const make = () => new THREE.Group().add(...near.map((m) => new THREE.Mesh(m.geometry, m.material)));
   const placed = spots.map(([x, z], i) => {
-    const y = heightAt(x, z);
-    colliders.cyl(x, z, 0.09, y - 0.2, y + 4.45, POST);
+    const y = heightAt(x, z), m = new THREE.Matrix4();
+    const hide = () => { down.add(i); glow[i].on = 0; halo.setMatrixAt(i, m4.makeScale(0, 0, 0)); halo.instanceMatrix.needsUpdate = true; cx = Infinity; };
+    const show = () => { down.delete(i); glow[i].on = 1; halo.setMatrixAt(i, m4.makeTranslation(x, heads[i], z)); halo.instanceMatrix.needsUpdate = true; cx = Infinity; };
+    tag([colliders.cyl(x, z, 0.09, y - 0.2, y + 4.45, POST)], 'lamp', { x, y, z, h: 4.6, m, model: 'lamp', make, hide, show });
     q.setFromAxisAngle(up, ((i * 2.399) % (Math.PI * 2)));
     halo.setMatrixAt(i, m4.makeTranslation(x, heads[i], z));
     const k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL);
     if (!cells.has(k)) cells.set(k, []);
     cells.get(k).push(i);
-    return m4.compose(pos.set(x, heads[i] - 4.42, z), q, one).clone();
+    return m.compose(pos.set(x, heads[i] - 4.42, z), q, one);
   });
   halo.computeBoundingSphere();
   let cx = Infinity, cz = Infinity;
@@ -169,7 +173,7 @@ export function addLamps(data, group, paint) {
         for (let j = -c; j <= c; j++) {
           for (const s of cells.get(ix + i + ',' + (iz + j)) || []) {
             const d = Math.hypot(spots[s][0] - cx, spots[s][1] - cz);
-            if (d >= QUALITY.lampFar) continue;
+            if (d >= QUALITY.lampFar || down.has(s)) continue;
             for (const m of d < QUALITY.lampNear ? near : mid) m.setMatrixAt(m.count++, placed[s]);
           }
         }
