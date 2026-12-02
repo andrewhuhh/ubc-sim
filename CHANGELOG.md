@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Seven faculty legendaries, one per box theme: Red Jacket (Engineering, Thunderbird), Forester (Forestry, Understory), Agronomist (Land and Food Systems, Harvest), Lab Coat (Science, Kitchen), Arts Major (Arts, Curio), Kin Major (Kinesiology, Tideline) and Oceanographer (EOAS, Tidewater).
 - Fishing frenzies: one or two an hour, a school of one Uncommon to Epic fish leaps offshore for 2–15 minutes, marked on the map and minimap. A cast into it bites in under 2 s and always hooks that fish. Same schedule for every player, checked by the server.
 - Single fish now breach near the shore and in the ponds. A cast where one jumped within 10 s has a better chance at that fish.
 - Blackjack is a shared table dealt by the server: up to four players per table (more tables open at the booth when it is full), a 4-deck shoe dealt in order and reshuffled at 75% (card counting works), a 10 s betting window, then turns in seat order with a 15 s timer. Everyone at the booth sees every hand; the dealer's hole card stays hidden until the dealer plays. A player who leaves mid-hand stands and is still paid.
