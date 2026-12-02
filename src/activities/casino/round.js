@@ -11,10 +11,15 @@ const sum = (b) => Object.values(b).reduce((a, v) => a + v, 0);
 const add = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = (a[k] || 0) + v; return a; };
 
 export class SharedRound {
-  /** The game hears drawn(out, { stake, pay }), refused(err), changed() and phased() when the phase moves on. */
-  constructor(game, id) {
+  /**
+   * The game hears drawn(out, { stake, pay }), refused(err), changed() and phased() when the phase moves on. race runs
+   * the round on the races' clock, and watch is how near (m) a player hears the table's rounds without sitting at it.
+   */
+  constructor(game, id, { race = false, watch = WATCH } = {}) {
     this.game = game;
     this.id = id;
+    this.race = race;
+    this.watch = watch;
     this.table = null;
     this.r = -1;
     this.mine = {};
@@ -30,20 +35,24 @@ export class SharedRound {
     this.ph = null;
   }
 
+  get clock() {
+    return this.race ? clock.race : clock;
+  }
+
   get round() {
-    return Math.floor(now() / clock.round);
+    return Math.floor(now() / this.clock.round);
   }
 
   /** 'bet' while bets are open, 'shut' from no more bets to the draw, 'draw' after it. */
   get phase() {
-    const t = now() % clock.round;
-    return t < clock.shut ? 'bet' : t < clock.draw ? 'shut' : 'draw';
+    const { round, shut, draw } = this.clock, t = now() % round;
+    return t < shut ? 'bet' : t < draw ? 'shut' : 'draw';
   }
 
   /** How much of the countdown is left, from 1 to 0: the betting window while bets are open, then the wait for the next round. */
   get left() {
-    const t = now() % clock.round;
-    return Math.max(0, t < clock.shut ? 1 - t / clock.shut : (clock.round - t) / (clock.round - clock.shut));
+    const { round, shut } = this.clock, t = now() % round;
+    return Math.max(0, t < shut ? 1 - t / shut : (round - t) / (round - shut));
   }
 
   get online() {
@@ -73,7 +82,7 @@ export class SharedRound {
 
   /** Called every frame with the player's distance from the table and whether they sit at it. */
   tick(dist, at) {
-    const watch = at || dist < WATCH;
+    const watch = at || dist < this.watch;
     if (watch && !this.table) this.table = join(this.game.fest.ctx.net?.room, this.id, this.game.fest.ctx.net?.selfId, (m) => this.on(m));
     else if (!watch && this.table) {
       this.table.leave();

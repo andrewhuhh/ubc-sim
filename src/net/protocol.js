@@ -258,7 +258,7 @@ export const RT = {
 };
 
 /** Room news: casino wins above minWin net cents are announced, with the game's name (by econ act). */
-export const NEWS = { minWin: 2000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', poker: 'Poker' } };
+export const NEWS = { minWin: 2000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', poker: 'Poker', race: 'the races' } };
 
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study'];
@@ -380,8 +380,9 @@ export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends
  * The casino (server/casino.js): one Casino Durable Object per room deals every table there over its own WebSocket
  * (GET /api/casino?room=…), so the tables work with any multiplayer transport. Roulette and dice run shared rounds
  * on the server's clock: bets from 0 to `shut` of each `round` ms, then no more bets, the draw at `draw`, and the
- * next round. Client to server: ['sub', table, netId, atTable] (again whenever atTable changes), ['unsub', table], ['bet', table, round, { spot: cents }, seq],
- * ['clear', table, round, seq]. Server to client: ['hi', now, { round, shut, draw }], ['t', table, snapshot],
+ * next round. The races (table 'hr') run the same way on the longer `race` clock, the draw being the finishing order
+ * at the off. Client to server: ['sub', table, netId, atTable] (again whenever atTable changes), ['unsub', table], ['bet', table, round, { spot: cents }, seq],
+ * ['clear', table, round, seq]. Server to client: ['hi', now, { round, shut, draw, race: { round, shut, draw } }], ['t', table, snapshot],
  * ['felt', table, round, [[name, bets, mine]]], ['who', table, [netId]] (the players at the table), ['ok', table, seq, myBets], ['no', table, seq, err],
  * ['draw', table, round, outcome, { stake, pay }]. Poker (table 'pk', server/poker.js): ['sit', 'pk', buyIn, seq], ['act', 'pk', hand,
  * move, raiseTo, seq] and ['leave', 'pk', seq]; the table answers ['t', 'pk', view] after every change, 'ok'/'no' to a sit,
@@ -394,5 +395,7 @@ export const CASINO = {
   shut: 18000,
   draw: 20000,
   textMax: 2048,
+  /** The races: bets for 75 s, the gates at no more bets, the off at 80 s, about 30 s of racing, the result until the next race. */
+  race: { round: 120000, shut: 75000, draw: 80000 },
 };
 
