@@ -4,7 +4,7 @@
 // hands that reach a showdown flip onto the felt.
 import * as THREE from 'three';
 import { table, legal, best, SEATS } from './holdem.js';
-import { step, esc, CardRow, ChipStacks, cardMaterial, lit, CARD_W, CARD_H } from './kit.js';
+import { step, esc, CardRow, ChipStacks, Plaque, cardMaterial, lit, CARD_W, CARD_H } from './kit.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { POKER, spendable } from './house.js';
@@ -81,19 +81,7 @@ export class Poker {
     this.button = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 18), dmat);
     this.button.visible = false;
     fest.props.add(this.button);
-    this.plaques = this.seatsAt.map((s) => {
-      const cv = document.createElement('canvas');
-      cv.width = 256;
-      cv.height = 96;
-      const map = new THREE.CanvasTexture(cv);
-      map.colorSpace = THREE.SRGBColorSpace;
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false }));
-      sp.scale.set(0.36, 0.135, 1);
-      sp.position.copy(this.ring(s.a, 1.12, 1.02));
-      sp.visible = false;
-      fest.props.add(sp);
-      return { sp, cv, key: '' };
-    });
+    this.plaques = this.seatsAt.map((s) => new Plaque(fest.props, this.ring(s.a, 1.12, 1.02)));
     this.viewA = 0;
     this.cam = new THREE.Vector3();
   }
@@ -173,7 +161,7 @@ export class Poker {
       this.held[i].visible = !!(live && x?.in && !x.f && !shown && d.ph !== 'done');
       const mats = i === d?.me && x?.c ? x.c.map(cardMaterial) : [cardMaterial(null), cardMaterial(null)];
       this.held[i].children.forEach((c, k) => { c.material = mats[k]; });
-      this.plaque(this.plaques[i], x && i !== d.me ? this.seatInfo(d, i) : null);
+      this.plaques[i].set(x && i !== d.me ? this.seatInfo(d, i) : null);
     });
     this.lay();
     this.fest.refresh(this);
@@ -231,36 +219,6 @@ export class Poker {
     const s = d.s[i];
     const status = s.g ? 'away' : s.f && s.in ? 'fold' : s.a ? 'all-in' : !s.in && d.ph !== 'idle' && d.ph !== 'done' ? 'next hand' : '';
     return { name: s.nm + (d.bt === i && d.ph !== 'idle' ? ' Ⓓ' : ''), stack: money(s.st), note: s.bt ? 'bet ' + money(s.bt) : status, on: d.tu === i, out: !!s.f || !!s.g, won: d.ph === 'done' && !!d.r?.pots.some((p) => p.winners.includes(i)) };
-  }
-
-  plaque(p, s) {
-    p.sp.visible = !!s;
-    const key = s ? JSON.stringify(s) : '';
-    if (!s || key === p.key) return;
-    p.key = key;
-    const g = p.cv.getContext('2d'), W = p.cv.width, H = p.cv.height;
-    g.clearRect(0, 0, W, H);
-    g.globalAlpha = s.out ? 0.6 : 1;
-    g.beginPath();
-    g.roundRect(4, 4, W - 8, H - 8, 18);
-    g.fillStyle = 'rgba(14, 20, 28, 0.85)';
-    g.fill();
-    g.lineWidth = 6;
-    g.strokeStyle = s.won ? '#7fe0a6' : s.on ? '#f2d27a' : 'rgba(242, 210, 122, 0.35)';
-    g.stroke();
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = '#fbf7ee';
-    g.font = '800 34px system-ui, sans-serif';
-    g.fillText(s.name, W / 2, 34, W - 28);
-    const note = s.note ? ' · ' + s.note : '';
-    g.font = '700 28px system-ui, sans-serif';
-    const a = g.measureText(s.stack).width, b = g.measureText(note).width, x = (W - a - b) / 2;
-    g.textAlign = 'left';
-    g.fillText(s.stack, x, 70);
-    g.fillStyle = '#f2d27a';
-    g.fillText(note, x + a, 70);
-    p.sp.material.map.needsUpdate = true;
   }
 
   focus(P) {

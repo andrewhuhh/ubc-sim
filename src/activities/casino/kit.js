@@ -236,3 +236,67 @@ export function padAt(pad, u, v, lift = 0.001) {
   pad.updateWorldMatrix(true, false);
   return pad.localToWorld(new THREE.Vector3((u - 0.5) * w, lift, (0.5 - v) * h));
 }
+
+/** Die faces: pip spots per value, the BoxGeometry face order of the values, and the turn that puts each value on top. */
+export const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+const DIE_ORDER = [2, 5, 1, 6, 3, 4];
+const AX = new THREE.Vector3(1, 0, 0), AZ = new THREE.Vector3(0, 0, 1);
+export const DIE_UP = { 1: [AX, 0], 6: [AX, Math.PI], 2: [AZ, Math.PI / 2], 5: [AZ, -Math.PI / 2], 3: [AX, -Math.PI / 2], 4: [AX, Math.PI / 2] };
+
+/** The six face materials of an ivory die with navy pips and a red one, in BoxGeometry order. */
+export function dieMaterials() {
+  return DIE_ORDER.map((v) => lit(paintMaterial(new THREE.MeshStandardMaterial({ roughness: 0.45, map: canvasTex(64, 64, (g, w) => {
+    g.fillStyle = '#fbf7ee';
+    g.fillRect(0, 0, w, w);
+    g.fillStyle = v === 1 ? '#c8102e' : '#1a2a44';
+    for (const [x, y] of PIPS[v]) { g.beginPath(); g.arc(w / 2 + x * 17, w / 2 + y * 17, v === 1 ? 9 : 6.5, 0, Math.PI * 2); g.fill(); }
+  }) })), 0, 0.75));
+}
+
+/** A name plaque floating over a seat: name, a value, a gold note, lit gold on its turn and green when it won. */
+export class Plaque {
+  constructor(parent, pos) {
+    this.cv = document.createElement('canvas');
+    this.cv.width = 256;
+    this.cv.height = 96;
+    const map = new THREE.CanvasTexture(this.cv);
+    map.colorSpace = THREE.SRGBColorSpace;
+    this.sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false }));
+    this.sp.scale.set(0.36, 0.135, 1);
+    this.sp.position.copy(pos);
+    this.sp.visible = false;
+    this.key = '';
+    parent.add(this.sp);
+  }
+
+  /** s is { name, stack, note, on, out, won }, or null to hide it. */
+  set(s) {
+    this.sp.visible = !!s;
+    const key = s ? JSON.stringify(s) : '';
+    if (!s || key === this.key) return;
+    this.key = key;
+    const g = this.cv.getContext('2d'), W = this.cv.width, H = this.cv.height;
+    g.clearRect(0, 0, W, H);
+    g.globalAlpha = s.out ? 0.6 : 1;
+    g.beginPath();
+    g.roundRect(4, 4, W - 8, H - 8, 18);
+    g.fillStyle = 'rgba(14, 20, 28, 0.85)';
+    g.fill();
+    g.lineWidth = 6;
+    g.strokeStyle = s.won ? '#7fe0a6' : s.on ? '#f2d27a' : 'rgba(242, 210, 122, 0.35)';
+    g.stroke();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#fbf7ee';
+    g.font = '800 34px system-ui, sans-serif';
+    g.fillText(s.name, W / 2, 34, W - 28);
+    const note = s.note ? ' · ' + s.note : '';
+    g.font = '700 28px system-ui, sans-serif';
+    const a = g.measureText(s.stack).width, b = g.measureText(note).width, x = (W - a - b) / 2;
+    g.textAlign = 'left';
+    g.fillText(s.stack, x, 70);
+    g.fillStyle = '#f2d27a';
+    g.fillText(note, x + a, 70);
+    this.sp.material.map.needsUpdate = true;
+  }
+}

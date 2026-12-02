@@ -11,6 +11,8 @@ export const BIG6 = { min: 50 };
 export const BJ = { min: 100, seats: 4, decks: 4, cut: 52, bet: 10000, rush: 2000, turn: 15000, rest: 4000, card: 350 };
 /** Hold'em at the Casino DO (server/poker.js): blinds, the smallest buy-in, the turn clock, the pause after a hand and before the first. */
 export const POKER = { sb: 25, bb: 50, buyMin: 500, turn: 20000, pause: 4500, start: 1500 };
+/** Liar's dice at the Casino DO (server/liars.js): the smallest stake, the turn clock, how long a reveal and a finished game show, and the wait before a game starts (cut to rush when all six seats fill). */
+export const LIARS = { min: 500, turn: 20000, reveal: 5000, pause: 6000, start: 8000, rush: 2000 };
 
 /**
  * What the player can still stake: the wallet the client sees less the stakes the server hasn't confirmed yet. The

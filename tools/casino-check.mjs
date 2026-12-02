@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf, rouletteReturn, rouletteOdds, chuckReturn, rand, shuffle, deck, BIG_SIX, BIG_SIX_ODDS, bigSixReturn } from '../src/activities/casino/rules.js';
 import { cleanBets, rouletteSpot, diceFace, bigSixSpot, BJ, spendable, cardShown } from '../src/activities/casino/house.js';
 import { apply, fresh } from '../src/economy/actions.js';
+import * as LD from '../src/activities/casino/liarsdice.js';
 import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, inHand } from '../src/activities/casino/holdem.js';
 
 const S = { s: 0, h: 1, d: 2, c: 3 };
@@ -286,6 +287,62 @@ check('random players play thousands of hands without leaking chips', () => {
       assert.ok(t.seats.every((s) => !s || s.stack >= 0));
       for (const s of t.seats) if (s && !s.stack) s.gone = true;
     }
+  }
+});
+
+check("liar's dice: ones wild, bid order and who loses the die", () => {
+  assert.equal(LD.count([1, 3, 3, 5, 1], 3), 4);
+  assert.equal(LD.count([2, 2, 6], 5), 0);
+  const t = LD.table();
+  LD.sit(t, 1, { id: 'a', name: 'A' });
+  LD.sit(t, 4, { id: 'b', name: 'B' });
+  const seq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  assert.ok(LD.start(t, () => seq.shift() ?? 0));
+  assert.equal(t.turn, 1);
+  assert.deepEqual(t.seats[1].dice, [1, 1, 1, 1, 1]);
+  assert.equal(LD.diceIn(t), 10);
+  assert.ok(!LD.liar(t, 1), 'no call without a bid');
+  assert.ok(!LD.bid(t, 4, 1, 2), 'out of turn');
+  assert.ok(!LD.legalBid(t, 1, 1) && !LD.legalBid(t, 11, 2) && !LD.legalBid(t, 0, 3));
+  assert.ok(LD.bid(t, 1, 3, 4));
+  assert.equal(t.turn, 4);
+  assert.ok(!LD.legalBid(t, 3, 4) && !LD.legalBid(t, 3, 2) && !LD.legalBid(t, 2, 6));
+  assert.ok(LD.legalBid(t, 3, 5) && LD.legalBid(t, 4, 2));
+  assert.equal(LD.minCount(t, 2), 4);
+  assert.equal(LD.minCount(t, 6), 3);
+  assert.ok(LD.liar(t, 4));
+  assert.equal(t.last.count, 10, 'every die is a one, so wild');
+  assert.equal(t.last.loser, 4, 'the bid stood, so the caller loses');
+  assert.equal(t.seats[4].n, 4);
+  assert.ok(LD.after(t, () => 2));
+  assert.equal(t.turn, 4, 'the loser opens the next round');
+  assert.deepEqual(t.seats[4].dice, [3, 3, 3, 3]);
+  assert.ok(LD.bid(t, 4, 5, 3));
+  assert.ok(LD.liar(t, 1));
+  assert.equal(t.last.count, 9);
+  assert.equal(t.last.loser, 1, 'nine threes cover five, so the caller loses');
+});
+
+check("liar's dice: random tables always end with one winner and no dice made up", () => {
+  for (let g = 0; g < 400; g++) {
+    const t = LD.table();
+    for (let i = 0; i < 6; i++) if (rand(3)) LD.sit(t, i, { id: 'p' + i, name: 'P' + i });
+    if (!LD.start(t)) continue;
+    const n = t.seats.filter(Boolean).length;
+    let guard = 0, calls = 0;
+    while (t.phase !== 'done' && guard++ < 2000) {
+      if (t.phase === 'reveal') { assert.ok(LD.after(t)); continue; }
+      if (!rand(60)) { const p = LD.players(t); LD.out(t, p[rand(p.length)]); continue; }
+      if (t.bid && (rand(3) === 0 || !LD.minCount(t, 6))) { assert.ok(LD.liar(t, t.turn)); calls++; continue; }
+      const f = 2 + rand(5), q = LD.minCount(t, f);
+      if (q) assert.ok(LD.bid(t, t.turn, q, f));
+      else assert.ok(LD.liar(t, t.turn));
+    }
+    assert.equal(t.phase, 'done');
+    assert.equal(LD.players(t).length, 1);
+    assert.equal(t.winner, LD.players(t)[0]);
+    assert.ok(t.seats.every((s) => !s || (s.n >= 0 && s.n <= LD.DICE)));
+    assert.ok(calls <= n * LD.DICE);
   }
 });
 

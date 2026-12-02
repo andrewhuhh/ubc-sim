@@ -6,20 +6,20 @@ import { cardShown } from './house.js';
 
 const cash = (v) => money(v).replace('.00', '');
 /** The table buttons' hotkeys (core/bindings.js), by button action. While a table is open they win over the keys they share. */
-export const TABLE_KEYS = { deal: 'tableGo', spin: 'tableGo', roll: 'tableGo', sit: 'tableGo', check: 'tableGo', call: 'tableGo', clear: 'tableClear', buy0: 'tableClear', rebet: 'tableRebet', hit: 'tableHit', stand: 'tableStand', double: 'tableDouble', split: 'tableSplit', fold: 'tableFold', raise: 'tableRaise', allin: 'tableAllIn' };
+export const TABLE_KEYS = { deal: 'tableGo', spin: 'tableGo', roll: 'tableGo', sit: 'tableGo', check: 'tableGo', call: 'tableGo', clear: 'tableClear', buy0: 'tableClear', rebet: 'tableRebet', hit: 'tableHit', stand: 'tableStand', double: 'tableDouble', split: 'tableSplit', fold: 'tableFold', raise: 'tableRaise', allin: 'tableAllIn', bid: 'tableGo', liar: 'tableLiar' };
 const cap = (id) => (id ? ' ' + K.hint(id) : '');
 
 function control(c) {
   if (c.step) {
     return '<div class="tr-step"><span>' + c.label + '</span><button type="button" class="tr-nub" data-a="' + c.step + '-"' + (c.lo ? '' : ' disabled') + '>−</button>'
-      + '<b class="tr-pile" style="--chip:' + chipColor(c.v) + '">' + cash(c.v) + '</b><button type="button" class="tr-nub" data-a="' + c.step + '+"' + (c.hi ? '' : ' disabled') + '>+</button></div>';
+      + '<b class="tr-pile" style="--chip:' + (c.show == null ? chipColor(c.v) : '#f2d27a') + '">' + (c.show ?? cash(c.v)) + '</b><button type="button" class="tr-nub" data-a="' + c.step + '+"' + (c.hi ? '' : ' disabled') + '>+</button></div>';
   }
   if (c.kind === 'tray') {
     return '<div class="tr-tray">' + CHIPS.map((v, i) => '<button type="button" class="tr-chip' + (v === c.sel ? ' on' : '') + '" style="--chip:' + chipColor(v) + ';--edge:' + chipEdge(v) + '" data-a="' + c.a + '" data-v="' + v + '" data-k="chip' + (i + 1) + '"'
       + (v > c.max ? ' disabled' : '') + '>' + chipLabel(v) + cap('chip' + (i + 1)) + '</button>').join('') + '</div>';
   }
-  const k = TABLE_KEYS[c.a];
-  return '<button type="button" class="tr-' + (c.kind || 'wood') + '" data-a="' + c.a + '"' + (k ? ' data-k="' + k + '"' : '') + (c.on === false ? ' disabled' : '') + '>' + c.label + cap(k) + '</button>';
+  const k = c.k || TABLE_KEYS[c.a];
+  return '<button type="button" class="tr-' + (c.kind || 'wood') + (c.sel ? ' on' : '') + '" data-a="' + c.a + '"' + (k ? ' data-k="' + k + '"' : '') + (c.on === false ? ' disabled' : '') + '>' + c.label + cap(k) + '</button>';
 }
 
 export class TableRail {
