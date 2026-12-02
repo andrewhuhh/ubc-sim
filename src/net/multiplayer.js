@@ -2,10 +2,12 @@ import { district } from '../core/district.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
+import { GAIT, HERO_BYTE } from '../player/posedata.js';
 import { Chat, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
 import { money } from '../economy/wallet.js';
-import { BY_ID as FISH, TIER_COLORS } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, TIERS, TIER_COLORS } from '../activities/fishing/fishloot.js';
+import { ZONES } from '../activities/fishing/fishzones.js';
 
 const STATUS = {
   off: 'Off',
@@ -97,9 +99,14 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win or a paintball tag. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag, a coin flip duel win or a frenzy. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
+    if (it.k === 'frenzy') {
+      const f = FISH[it.id], z = ZONES[it.zone];
+      if (f && z) this.chat.notice([TIERS[f.tier] + ' frenzy: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' off ' + z.name], 'roster');
+      return;
+    }
     const who = this.who(it.name, it.code);
     if (it.k === 'fish' && FISH[it.id]) {
       const f = FISH[it.id];
@@ -109,6 +116,8 @@ export class Multiplayer {
       this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game], 'roster');
     } else if (it.k === 'ko' && PAINTBALL_OPEN) {
       this.chat.notice([who, ' tagged ', this.who(it.who, it.wc)], 'roster');
+    } else if (it.k === 'flip' && Number.isSafeInteger(it.c)) {
+      this.chat.notice([who, ' won ' + money(it.c) + ' in a coin flip' + (it.who ? ' against ' : '')].concat(it.who ? [this.who(it.who, it.wc)] : []), 'roster');
     }
   }
 
@@ -145,8 +154,11 @@ export class Multiplayer {
 
   update(dt, camera, P, bikeSpeed, state, act, tilt) {
     const hs = Math.hypot(P.vel.x, P.vel.z);
-    const mode = P.study ? 'study' : P.driving ? 'drive' : P.seat ? 'sit' : P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
-    this.net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, heading: P.heading, mode, speed: P.driving ? Math.abs(P.driving.speed) : P.riding ? bikeSpeed : P.climbing ? Math.abs(P.climbSide) : hs, drive: P.driving ? P.driving.net : null, pose: P.study ? (P.study === 'book' ? 1 : 0) : P.slide > 0.5 ? 2 : P.crouch > 0.5 ? 1 : 0, act, tilt });
+    const G = P.posed && GAIT[P.posed];
+    const mode = G ? G[0] : P.study ? 'study' : P.driving ? 'drive' : P.seat ? 'sit' : P.riding ? 'ride' : P.climbing ? 'climb' : P.swimming ? 'swim' : !P.grounded ? 'air' : hs > 0.3 ? 'walk' : 'idle';
+    const speed = G ? G[1] : P.driving ? Math.abs(P.driving.speed) : P.riding ? bikeSpeed : P.climbing ? Math.abs(P.climbSide) : hs;
+    const pose = G?.[2] ? HERO_BYTE : P.study ? (P.study === 'book' ? 1 : 0) : P.slide > 0.5 ? 2 : P.crouch > 0.5 ? 1 : 0;
+    this.net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, heading: P.heading, mode, speed, drive: P.driving ? P.driving.net : null, pose, act, tilt });
     if (state !== 'play') this.chat.close();
     this.players.update(dt, camera, P.pos, state !== 'intro', P);
     if (this.net.peers.size + 1 !== this.count) this.render();

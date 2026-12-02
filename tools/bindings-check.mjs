@@ -68,6 +68,12 @@ ctx.study = true;
 assert.ok(K.is(down('KeyN'), 'studyClock') && !K.is(down('KeyN'), 'phone') && !K.is(down('KeyE'), 'interact') && !K.is(down('KeyT'), 'chat') && !K.held(new Set(['KeyW']), 'forward'));
 ctx.study = false;
 assert.ok(!K.is(down('KeyN'), 'studyClock') && K.is(down('KeyN'), 'phone'));
+ctx.camera = true;
+assert.ok(K.held(new Set(['KeyW']), 'forward') && K.is(down('Space'), 'jump') && K.is(down('KeyO'), 'camera') && K.is(down('KeyR'), 'pose') && K.is(down('Enter'), 'shutter'));
+assert.ok(!K.is(down('KeyE'), 'interact') && !K.is(down('Enter'), 'chat') && !K.is(down('KeyF'), 'view') && !K.is(down('KeyR'), 'rod') && !K.is(down('KeyN'), 'phone'));
+assert.ok(clash('jump', 'pose') && !clash('chat', 'shutter') && !clash('view', 'droneHome'));
+ctx.camera = false;
+assert.ok(!K.is(down('KeyR'), 'pose') && K.is(down('KeyR'), 'reload'));
 
 // A save from before layers keeps its custom keys, and a chip moved onto a world key stays there.
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), keys: { chip4: ['KeyW', null], jump: ['KeyE', null] } }));
