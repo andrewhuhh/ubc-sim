@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
-import { PAYOUTS, RIDES, LINE, POKER_HOUSE, apply, fresh } from '../../src/economy/actions.js';
+import { PAYOUTS, RIDES, LINE, POKER_HOUSE, WALLET_MAX, apply, fresh } from '../../src/economy/actions.js';
 import { rouletteReturn, chuckReturn, bjSettle, bjValue } from '../../src/activities/casino/rules.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
@@ -165,6 +165,16 @@ describe('casino tables on the server', () => {
     ]);
     expect(r.data.results.map((x) => x.err)).toEqual(['bad_bet', 'bad_bet', 'bad_bet', 'funds', 'funds', 'bad_bet', 'bad_bet', 'funds', 'funds', 'funds']);
     expect((await wallet(c)).cents).toBe(3000);
+  });
+
+  it('holds balances up to the $10,000,000 wallet cap', async () => {
+    expect(WALLET_MAX).toBe(1_000_000_000);
+    const c = await rich(50_000_000);
+    expect((await send(c, [{ t: 'earn', src: 'pong', c: 2000 }])).data.results[0].c).toBe(2000);
+    expect((await wallet(c)).cents).toBe(50_002_000);
+    const d = await rich(WALLET_MAX - 100);
+    expect((await send(d, [{ t: 'earn', src: 'pong', c: 2000 }])).data.results[0].c).toBe(100);
+    expect((await wallet(d)).cents).toBe(WALLET_MAX);
   });
 
   it('takes large bets with no table limit and logs a big win without blocking it', async () => {
@@ -356,6 +366,16 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect((await send(c, [{ t: 'land', won: false }])).data.results[0].ok).toBe(true);
     expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].ok).toBe(true);
   });
+
+  it('winds a full cast in within 4 s and allows the next cast once that time has passed', async () => {
+    expect(LINE.far / LINE.reel).toBe(4);
+    const c = await signedIn();
+    expect((await send(c, [{ t: 'cast', zone: 'tower', perfect: true }])).data.results[0].ok).toBe(true);
+    await new Promise((r) => setTimeout(r, LINE.gap + 100));
+    expect((await send(c, [{ t: 'cast', zone: 'tower' }])).data.results[0].err).toBe('too_fast');
+    await new Promise((r) => setTimeout(r, (LINE.far / LINE.reel) * 1000 * LINE.slack - LINE.gap));
+    expect((await send(c, [{ t: 'cast', zone: 'tower' }])).data.results[0].ok).toBe(true);
+  }, 10000);
 
   it('rolls mushroom sizes on the server and keeps the log there', async () => {
     const c = await signedIn();

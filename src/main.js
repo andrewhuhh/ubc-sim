@@ -12,6 +12,7 @@ import { drawMap, Minimap, FullMap } from './ui/map.js';
 import { loadTerrain, heightAt, slopeAt, GROUND, WATER_LEVEL } from './world/terrain.js';
 import { Surface, SURFACES } from './world/surface.js';
 import { Splash } from './render/splash.js';
+import { Wake } from './render/wake.js';
 import { PAINT, PaintPost } from './render/paint.js';
 import { SpeedFx } from './render/speedfx.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
@@ -28,6 +29,7 @@ import { CameraRig } from './player/camera.js';
 import { Held, BAG } from './player/held.js';
 import { Backpack } from './ui/backpack/backpack.js';
 import { Hud } from './ui/hud.js';
+import { Cash } from './ui/cash.js';
 import { FriendMarks } from './ui/friendmarks.js';
 import { Social } from './net/social.js';
 import { Fishing } from './activities/fishing/fishing.js';
@@ -187,11 +189,13 @@ const physics = new Physics(data);
 if (world.fountain) physics.extra.push(world.fountain);
 const surface = new Surface(data);
 const splash = new Splash(scene);
+const wake = new Wake(scene);
 const interiors = new Interiors(data, world, physics, scene);
 const sky = new Sky(scene);
 const mapImage = drawMap(data, 0.7);
 const minimap = new Minimap($('minimap'), mapImage);
 minimap.northUp = store.get('northUp', false);
+new Cash($('cash'));
 const [minX, minZ, maxX, maxZ] = data.bounds;
 
 const places = placeIndex();
@@ -360,7 +364,7 @@ const trials = UBC ? new TimeTrials({
 dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
 const drive = new Driving({
-  player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, open: (x, z) => !inWater(x, z),
+  player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing'),
   crowd: world.crowd,
   riders,
@@ -959,7 +963,7 @@ shops.attachNet?.(net);
 held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: true, view: new THREE.Vector3(0, 1.52, 0.98), root: backpack.root, onOpen: () => { backpack.show(true, held.flat); tip('backpack'); }, onClose: () => backpack.show(false) });
 let trying = null;
 sewing = new Sewing({
-  renderer, scene, camera, avatar, sound, toast, tip, net, chat: mp.chat, players: mp.players,
+  scene, camera, avatar, sound, toast, tip, net, chat: mp.chat, players: mp.players,
   market: () => (shops.near ? { shop: shops.near, h: shops.hour(), wet: shops.wet() } : null),
   pieceModel: (p, got) => {
     const m = pieceModel(p, got);
@@ -1208,6 +1212,7 @@ $('opt-voice-mode').addEventListener('change', (e) => { setOption('voiceMode', e
 $('btn-map').addEventListener('click', openMap);
 $('btn-unstuck').addEventListener('click', () => trav.unstuck());
 $('phone-btn').addEventListener('click', () => (held.active === 'phone' ? held.close() : openPhone()));
+$('kit-btn').addEventListener('click', () => (held.active === 'kit' ? held.close() : held.open('kit') && setState('play')));
 
 let creditsTimer = 0;
 function fadeCredits(ms) {

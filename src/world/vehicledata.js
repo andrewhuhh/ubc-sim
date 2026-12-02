@@ -2,6 +2,18 @@
 // Region Durable Object (server/region.js) reads the top speeds for its movement checks. Pure: imports nothing.
 // Mass in kg (curb weight), speeds in m/s, accelerations in m/s², steer in radians.
 
+/**
+ * Boat hulls, used through DRIVE.rowboat.boat and DRIVE.motorboat.boat (player/driving.js). The hull floats with its
+ * waterline `draft` m above the keel and runs aground where the bottom is shallower; `ground` is the grounding drag in
+ * m/s² (plus `groundV`·v), and land rising `beach` m above the water stops it. Water drag is `drag` = [lin, quad·v].
+ * A planing hull meets an extra `hump` m/s² of drag around `plane` m/s, lifting its bow by up to `rise` rad; `bank`
+ * leans it into turns. `bob` is the idle heave (m), pitch and roll (rad).
+ */
+const BOAT = {
+  rowboat: { draft: 0.2, ground: 5, groundV: 1.5, beach: 0.35, drag: [0.15, 0.05], plane: 0, hump: 0, rise: 0.02, bank: 0.1, turn: 0.35, bob: [0.035, 0.025, 0.04] },
+  motorboat: { draft: 0.32, ground: 6, groundV: 1.5, beach: 0.35, drag: [0.03, 0.003], plane: 6.5, hump: 1, rise: 0.13, bank: 0.35, turn: 0.15, bob: [0.04, 0.02, 0.03] },
+};
+
 export const DRIVE = {
   compact: { mass: 1250, top: 40, acc: 9.6, brake: 12.5, steer: 0.66, v0: 11.1, grip: 9.5, bounce: 0.25 },
   sedan: { mass: 1500, top: 44, acc: 9, brake: 12, steer: 0.6, v0: 10.4, grip: 9, bounce: 0.2 },
@@ -15,6 +27,8 @@ export const DRIVE = {
   articulated: { mass: 19000, top: 26, acc: 3.4, brake: 6, steer: 0.45, v0: 7.2, grip: 6.5, bounce: 0.03, ford: 0.8 },
   motorcycle: { mass: 230, top: 48, acc: 12.5, brake: 13, steer: 0.5, v0: 12, grip: 10.5, bounce: 0.3, rev: 2, engine: [62, 10], horn: [523], label: 'Ride', lean: 0.75, kickstand: 0.12, eject: 7, ford: 0.35 },
   scooter: { mass: 28, top: 6.5, acc: 3.2, brake: 6, steer: 0.7, v0: 5, grip: 10, bounce: 0.3, rev: 1.5, engine: [190, 22], geared: false, horn: [1320], label: 'Ride Lyme', lean: 0.3, kickstand: 0.1, fee: 100, ford: 0.2 },
+  rowboat: { mass: 140, top: 2.6, acc: 1.3, brake: 1.3, steer: 0.75, v0: 0.6, grip: 2.2, bounce: 0.2, rev: 1.4, revAcc: 0.9, geared: false, label: 'Row', boat: BOAT.rowboat },
+  motorboat: { mass: 520, top: 15, acc: 6, brake: 2.5, steer: 0.85, v0: 3.5, grip: 1.4, bounce: 0.25, rev: 2.5, revAcc: 1.8, engine: [70, 7], geared: false, horn: [349, 440], label: 'Drive boat', boat: BOAT.motorboat },
 };
 
 /**
@@ -23,6 +37,9 @@ export const DRIVE = {
  * `sink`·height below the surface. Left empty there for `respawn` s, it sinks over `sinkTime` s and returns to its
  * parking spot.
  */
+/** An empty boat left more than `range` m from its mooring for `idle` s returns there (player/driving.js). */
+export const DRIFT = { range: 30, idle: 60 };
+
 export const WADING = { ford: 0.4, lin: 0.5, quad: 0.03, stall: 1.2, stallQuad: 0.12, sink: 0.5, respawn: 30, sinkTime: 2.5 };
 
 /** The fastest any vehicle drives, in m/s. */

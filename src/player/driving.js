@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { heightAt } from '../world/terrain.js';
+import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 import { STEP } from '../world/physics.js';
 import { colliders, SOLID, BIKE_STEP } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { boxContact, impulse, nearest, PERSON } from './impact.js';
 import { ride, money } from '../economy/wallet.js';
-import { WADING } from '../world/vehicledata.js';
+import { WADING, DRIFT } from '../world/vehicledata.js';
 import { waterDrag, spray } from './wading.js';
 
 const MAX_MOVE = 0.25;
@@ -27,6 +27,8 @@ const NEAR = 100;
 const TRAFFIC = { range: 80, ahead: 3, lead: 0.3, side: 0.8, moving: 1.5 };
 const r2 = (v) => Math.round(v * 100) / 100;
 const tmp = new THREE.Vector3();
+const bell = (u) => u * u * Math.exp(2 * (1 - u));
+const hullDrag = (B, s) => 0.15 + B.drag[0] * s + B.drag[1] * s * s + (B.plane ? B.hump * bell(s / B.plane) : 0);
 
 export class Driving {
   constructor(ctx) {
@@ -63,6 +65,8 @@ export class Driving {
       T.wheels ??= T.axles;
       T.inertia = (T.mass * (T.L * T.L + T.W * T.W)) / 12;
     }
+    this.boats = ctx.vehicles.items.filter((it) => it.T.spec.boat);
+    this.turn = 0;
   }
 
   spec(it) {
@@ -79,10 +83,10 @@ export class Driving {
     this.cand = this.paxCand = null;
     this.candD = this.paxD = Infinity;
     this.candSeat = this.paxSeat = 0;
-    if (P.driving || P.riding || P.swimming || P.seat || !P.grounded || this.ctx.busy()) return;
+    if (P.driving || P.riding || P.seat || !(P.grounded || P.swimming) || this.ctx.busy()) return;
     let drv = null, dd = REACH, pax = null, pd = REACH, ps = 0;
     vehicles.near(P.pos.x, P.pos.z, (it) => {
-      if (Math.abs(it.y - P.pos.y) > 1.6) return;
+      if (Math.abs(it.y - P.pos.y) > 1.6 || (P.swimming && !it.T.spec.boat)) return;
       it.T.seats.forEach((seat, i) => {
         if (this.taken(it, i)) return;
         const p = this.local(it, seat.board[0], seat.board[1], tmp), d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
@@ -100,7 +104,7 @@ export class Driving {
 
   seatOf(d) {
     const T = this.ctx.vehicles.kinds[d?.[1]], seat = T?.seats[d[5] | 0];
-    return seat ? { pose: seat.pose ?? 'sit', tilt: !!T.spec.lean } : null;
+    return seat ? { pose: seat.pose ?? 'sit', tilt: !!T.spec.tilt } : null;
   }
 
   holder(it, i) {
@@ -280,10 +284,11 @@ export class Driving {
     onEnter?.();
     this.sit(it, idx);
     this.ctx.sound.land?.(0.3, 'indoor');
+    if (it.T.spec.boat) this.ctx.tip?.('boat');
   }
 
   exit(thrown = false) {
-    const { player: P, physics, vehicles, open } = this.ctx;
+    const { player: P, physics, vehicles, open, water } = this.ctx;
     const it = this.it;
     if (!it) return false;
     this.horn(false);
@@ -297,7 +302,8 @@ export class Driving {
     for (const [lx, lz] of spots) {
       const p = this.local(it, lx, lz, new THREE.Vector3());
       p.y = physics.groundAt(p.x, p.z, it.y + 0.6, heightAt(p.x, p.z));
-      if (!open(p.x, p.z)) continue;
+      const q = water(p.x, p.z);
+      if (!open(p.x, p.z) && (!q || p.y < q.level + 0.1)) continue;
       tmp.copy(p);
       physics.resolve(tmp, 0.4, 1.7);
       if (Math.abs(tmp.x - p.x) + Math.abs(tmp.z - p.z) < 1e-4) { pick = p; break; }
@@ -307,6 +313,7 @@ export class Driving {
       pick = this.local(it, T.door[0], T.door[1], new THREE.Vector3());
       physics.resolve(pick, 0.4, 1.7);
       pick.y = physics.groundAt(pick.x, pick.z, it.y + 0.6, heightAt(pick.x, pick.z));
+      if (T.spec.boat) pick.y = Math.max(pick.y, it.y);
     }
     P.pos.copy(pick);
     P.vel.set(fast ? vx * 0.6 : 0, 0, fast ? vz * 0.6 : 0);
@@ -373,6 +380,7 @@ export class Driving {
 
   integrate(dt, fwd, side, hand) {
     const it = this.it, S = this.S, T = it.T, { physics } = this.ctx;
+    if (S.boat) return this.sail(dt, fwd, side);
     const fx = Math.sin(it.a), fz = Math.cos(it.a), lx = Math.cos(it.a), lz = -Math.sin(it.a);
     this.wade(this, dt);
     if (this.stalled) this.ctx.tip?.('stall');
@@ -408,7 +416,65 @@ export class Driving {
     }
   }
 
+  sail(dt, fwd, side) {
+    const it = this.it, S = this.S, B = S.boat, fx = Math.sin(it.a), fz = Math.cos(it.a), lx = Math.cos(it.a), lz = -Math.sin(it.a);
+    const t = this.keel(this, dt), drive = Math.min(...t) < B.draft, held = 1 - this.aground;
+    let vl = this.vx * fx + this.vz * fz, vs = this.vx * lx + this.vz * lz;
+    if (drive && fwd > 0) vl += S.acc * fwd * Math.max(0, 1 - Math.max(0, vl / S.top) ** 3) * dt;
+    else if (drive && fwd < 0) vl += (vl > 0 ? S.brake : S.revAcc * Math.max(0, 1 - (vl / S.rev) ** 2)) * fwd * dt;
+    vl -= Math.sign(vl) * Math.min(Math.abs(vl), hullDrag(B, Math.abs(vl)) * dt);
+    vs *= Math.exp(-S.grip * dt);
+    this.steer += (side - this.steer) * (1 - Math.exp(-6 * dt));
+    this.turn = drive ? -this.steer * S.steer * (B.turn + (1 - B.turn) * Math.min(1, Math.abs(vl) / S.v0)) * (vl < -0.2 ? -1 : 1) * held : 0;
+    this.vx = fx * vl + lx * vs;
+    this.vz = fz * vl + lz * vs;
+    const px = it.x, pz = it.z, pa = it.a;
+    it.a += (this.turn + this.spin) * dt;
+    this.spin *= Math.exp(-1.5 * dt);
+    it.x += this.vx * dt;
+    it.z += this.vz * dt;
+    this.collide(this);
+    this.traffic(this);
+    if (!this.allowed() || this.beached(this)) {
+      if (Math.hypot(this.vx, this.vz) > 2) this.bump(Math.hypot(this.vx, this.vz));
+      [it.x, it.z, it.a] = [px, pz, pa];
+      this.vx = this.vz = this.spin = 0;
+    }
+  }
+
+  /** How far the sea floor rises above a floating keel at the bow, middle and stern, in m (negative where the hull floats clear). */
+  touch(it) {
+    const B = it.T.spec.boat, fx = Math.sin(it.a), fz = Math.cos(it.a), half = (it.T.z1 - it.T.z0) / 2 - 0.3;
+    return [half, 0, -half].map((o) => {
+      const x = it.x + fx * o, z = it.z + fz * o, q = this.ctx.water(x, z);
+      return heightAt(x, z) + B.draft - (q ? q.level : WATER_LEVEL);
+    });
+  }
+
+  /** Grounding drag on a boat's hull from the end leading its motion, light when it backs into deeper water; returns the touch at bow, middle and stern. */
+  keel(b, dt) {
+    const it = b.it, B = it.T.spec.boat, t = this.touch(it), vl = b.vx * Math.sin(it.a) + b.vz * Math.cos(it.a);
+    const [lead, tail] = vl >= 0 ? [t[0], t[2]] : [t[2], t[0]], f = Math.min(1, Math.max(0, lead / 0.15)) * (lead > tail ? 1 : 0.2), s = Math.hypot(b.vx, b.vz);
+    b.keelT = t;
+    b.aground = f;
+    b.stalled = false;
+    if (f > 0 && s > 0) {
+      const k = Math.max(0, s - f * (B.ground + B.groundV * s) * dt) / s;
+      b.vx *= k;
+      b.vz *= k;
+      b.spin *= Math.exp(-4 * f * dt);
+    }
+    return t;
+  }
+
+  /** True once a boat's move has pushed either end further up a beach that rises `beach` m out of the water. */
+  beached(b) {
+    const it = b.it, B = it.T.spec.boat, t = this.touch(it), was = b.keelT ?? t;
+    return [0, 2].some((i) => t[i] > B.draft + B.beach && t[i] > was[i] + 1e-4);
+  }
+
   wade(b, dt) {
+    if (b.it.T.spec.boat) return this.keel(b, dt);
     const it = b.it, T = it.T, mz = (T.z1 + T.z0) / 2, ford = T.spec.ford ?? WADING.ford;
     const w = this.ctx.water(it.x + Math.sin(it.a) * mz, it.z + Math.cos(it.a) * mz);
     b.water = w && it.y < w.level + 0.05 ? w : null;
@@ -590,7 +656,7 @@ export class Driving {
       }
       const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(b.vx, b.vz) * dt) / MAX_MOVE)));
       for (let i = 0; i < n; i++) {
-        const h = dt / n, s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - (b.coast ? coast(s) : PARKED_BRAKE) * h) / s : 0, px = it.x, pz = it.z, pa = it.a;
+        const h = dt / n, s = Math.hypot(b.vx, b.vz), dec = b.S.boat ? hullDrag(b.S.boat, s) : b.coast ? coast(s) : PARKED_BRAKE, k = s > 0 ? Math.max(0, s - dec * h) / s : 0, px = it.x, pz = it.z, pa = it.a;
         b.vx *= k;
         b.vz *= k;
         b.spin *= Math.exp(-5 * h);
@@ -600,7 +666,7 @@ export class Driving {
         it.a += b.spin * h;
         this.collide(b);
         this.traffic(b);
-        if (it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5) {
+        if (it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5 || (b.S.boat && this.beached(b))) {
           it.x = px;
           it.z = pz;
           it.a = pa;
@@ -655,9 +721,26 @@ export class Driving {
       vehicles.pose(it);
       if (s.mine) this.ctx.send('veh', [slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
     }
+    for (const it of this.boats) {
+      const rest = (it.rest ||= { it, vx: 0, vz: 0, vy: 0 });
+      if (it.driver || it.pax.some(Boolean) || this.loose.has(it.slot) || Math.hypot(it.x - it.home.x, it.z - it.home.z) < DRIFT.range) it.adrift = 0;
+      else if ((it.adrift = (it.adrift || 0) + dt) >= DRIFT.idle) {
+        it.adrift = 0;
+        [it.x, it.z, it.a] = [it.home.x, it.home.z, it.home.a];
+        it.vx = it.vz = 0;
+        this.float(rest, 1);
+        vehicles.pose(it);
+        this.ctx.send('veh', [it.slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
+      }
+      if (!it.on || it.driver || this.loose.has(it.slot)) continue;
+      this.float(rest, dt);
+      vehicles.pose(it);
+    }
+    this.ctx.wake?.update(dt);
   }
 
   sink(it, mine) {
+    if (it.T.spec.boat) return;
     this.loose.delete(it.slot);
     this.drowned.delete(it.slot);
     this.sinking.set(it.slot, { it, t: 0, bubble: 0, mine });
@@ -733,8 +816,37 @@ export class Driving {
     }
   }
 
+  float(b, dt) {
+    const it = b.it, T = it.T, B = T.spec.boat, t = this.touch(it), half = (T.z1 - T.z0) / 2 - 0.3, fx = Math.sin(it.a), fz = Math.cos(it.a);
+    const q = this.ctx.water(it.x, it.z), level = q ? q.level : WATER_LEVEL, bow = level + Math.max(0, t[0]), stern = level + Math.max(0, t[2]);
+    const free = 1 - Math.min(1, Math.max(0, ...t) / 0.1), now = performance.now() / 1000, ph = it.slot * 1.37, [hb, pb, rb] = B.bob;
+    const vl = b.vx * fx + b.vz * fz, speed = Math.hypot(b.vx, b.vz), w = b === this ? this.turn : b.spin || 0;
+    const rise = B.plane ? bell(Math.max(0, vl) / B.plane) : Math.max(0, vl) / T.spec.top;
+    const y = Math.max((bow + stern) / 2, level + Math.max(0, t[1])) + hb * free * Math.sin(now * 1.3 + ph);
+    const pitch = -B.rise * rise - Math.atan2(bow - stern, 2 * half) + pb * free * Math.sin(now * 0.9 + ph * 1.7);
+    const roll = B.bank * Math.atan2(-vl * w, 9.8) + rb * free * Math.sin(now * 0.75 + ph * 0.6);
+    const k = dt >= 1 ? 1 : 1 - Math.exp(-6 * dt), kr = dt >= 1 ? 1 : 1 - Math.exp(-3 * dt);
+    it.y += (y - it.y) * k;
+    it.pitch += (pitch - it.pitch) * kr;
+    it.roll += (roll - it.roll) * kr;
+    b.vy = 0;
+    b.air = false;
+    if (b === this) this.speed = vl;
+    if (dt >= 1 || !free) return;
+    this.wash(it, speed, level);
+    const { splash } = this.ctx;
+    b.sprayT = (b.sprayT || 0) - dt;
+    if (splash && speed > 3 && b.sprayT <= 0) b.sprayT = spray(splash, it.x + fx * half, level, it.z + fz * half, speed * 0.45, Math.min(1.2, T.W / 1.6));
+  }
+
+  wash(it, speed, level) {
+    const back = it.T.z0 + 0.2;
+    this.ctx.wake?.add(it.slot, it.x + Math.sin(it.a) * back, level + 0.1, it.z + Math.cos(it.a) * back, it.a, speed, it.T.W / 2);
+  }
+
   ground(b, dt) {
     const it = b.it, T = it.T, { physics } = this.ctx;
+    if (T.spec.boat) return this.float(b, dt);
     const c = Math.cos(it.a), s = Math.sin(it.a), hx = T.track / 2;
     let front = 0, rear = 0, left = 0, right = 0;
     for (let k = 0; k < 4; k++) {
@@ -783,7 +895,7 @@ export class Driving {
 
   sync(dt) {
     const it = this.it, T = it.T, { player: P, avatar } = this.ctx;
-    const seat = T.seats[this.idx], tilt = !!T.spec.lean;
+    const seat = T.seats[this.idx], tilt = !!T.spec.tilt;
     if (tilt) P.pos.copy(this.ctx.vehicles.seatAt(it, seat, tmp));
     else {
       const p = this.local(it, seat.x, seat.z, tmp);
@@ -811,7 +923,7 @@ export class Driving {
 
   audio(dt, throttle) {
     const { sound } = this.ctx;
-    if (!this.it || this.idx || this.stalled || !sound.live()) return this.engineOff();
+    if (!this.it || this.idx || this.stalled || !this.S.engine || !sound.live()) return this.engineOff();
     const ac = sound.ctx, t = ac.currentTime, [base, k] = this.S.engine;
     if (!this.engine) {
       const out = sound.out(0), g = ac.createGain(), f = ac.createBiquadFilter(), a = ac.createOscillator(), b = ac.createOscillator();
@@ -856,7 +968,7 @@ export class Driving {
       for (const o of h.o) o.stop(t + 0.2);
       setTimeout(() => h.out.disconnect(), 400);
     }
-    if (!on || !this.it || this.idx || !sound.live()) return;
+    if (!on || !this.it || this.idx || !this.S.horn || !sound.live()) return;
     const ac = sound.ctx, t = ac.currentTime, out = sound.out(0), g = ac.createGain(), f = ac.createBiquadFilter();
     f.type = 'bandpass';
     f.frequency.value = 900;
@@ -928,12 +1040,13 @@ export class Driving {
     it.pitch = Number(d[3]) || 0;
     it.roll = Number(d[4]) || 0;
     this.ctx.vehicles.pose(it);
+    if (it.T.spec.boat) this.wash(it, Math.hypot(it.vx, it.vz), this.ctx.water(it.x, it.z)?.level ?? WATER_LEVEL);
   }
 
   place(av, it, i) {
     if (!av) return;
     const seat = it.T.seats[i];
-    if (it.T.spec.lean) {
+    if (it.T.spec.tilt) {
       this.ctx.vehicles.seatAt(it, seat, av.root.position);
       av.root.rotation.set(it.pitch, it.a, it.roll, 'YXZ');
       return;
