@@ -155,7 +155,7 @@ export class DevPanel {
       ['Log', counts.hitch + ' hitches · ' + counts.error + ' errors · ' + counts.warn + ' warnings'],
       ['Net', net.status + ' · ' + net.peers.size + ' peer' + (net.peers.size === 1 ? '' : 's')],
       ['', 'in ' + Math.round(R.in) + '/s ' + kb(R.inB) + '/s · out ' + Math.round(R.out) + '/s ' + kb(R.outB) + '/s'],
-      ['World', w.district + ' · crowd ' + w.crowd + ' · wildlife ' + w.wildlife],
+      ['World', w.district + ' · crowd ' + w.crowd + ' · visitors ' + w.visitors + ' · dogs ' + w.dogs + ' · wildlife ' + w.wildlife],
       ['', 'vehicles ' + w.vehiclesShown + ' shown / ' + w.vehicles + ' · ' + w.driven + ' driven · ' + w.remote + ' remote'],
       ['', 'meshes ' + this.meshes[0] + ' visible / ' + this.meshes[1] + ' (no chunk streaming yet)'],
       ['Version', w.version],
