@@ -1,10 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, MODES, stateSizeAt } from '../src/net/protocol.js';
+import { RT, MODES, NEWS as ROOM_NEWS, stateSizeAt } from '../src/net/protocol.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
 import { logAnomaly, closetFit } from './save.js';
+import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 
 const GLOBAL = new Set(RT.global);
 const HELLO_MAX = 1500;
@@ -43,6 +44,9 @@ const COMBAT = new Set(RT.combat);
  * comes back in that time, so reloads and reconnects stay quiet.
  */
 const NEWS = { every: 2000, rejoin: 30000, names: 24 };
+/** Feed lines (catches, wins, tags): FEED.burst per player, then one per FEED.ms; one per player and kind in a batch, at most FEED.batch a batch. */
+const FEED = { burst: 3, ms: 20000, batch: 6 };
+const GAME_NAMES = new Set(Object.values(ROOM_NEWS.games));
 
 // One region of the world: every player in it holds a WebSocket here (hibernation API). Movement arrives as
 // binary states and goes out once per tick to the players who can see the sender (interest management);
@@ -60,6 +64,7 @@ export class Region extends DurableObject {
     this.paid = new Map();
     this.joins = [];
     this.gone = new Map();
+    this.feed = [];
     this.newsTimer = null;
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
@@ -114,7 +119,7 @@ export class Region extends DurableObject {
     if (first) {
       this.reviewSoon = true;
       this.schedule();
-      this.announce(c, true);
+      this.queueRoster(c, true);
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
   }
 
@@ -298,6 +303,7 @@ export class Region extends DurableObject {
     if (!s || s === c || !hp || hp.left > 0 || !(now - (hp.by.get(s.tid) ?? -Infinity) < OUT_MS)) return this.flag(c, 'out', { by: !!s });
     c.hp = null;
     this.vouch(c, s, [c.tid, ['e', 'out', { from: c.id, by: s.id, name: c.name, v: 1 }]]);
+    this.announce({ kind: 'ko', account: s.account, name: s.name, whoAccount: c.account, who: c.name });
     const key = s.account + '>' + c.account;
     if (!s.account || !c.account || s.account === c.account || now - (this.paid.get(key) ?? -Infinity) < PAINTBALL.bountyEvery * 1000) return;
     this.paid.set(key, now);
@@ -343,7 +349,7 @@ export class Region extends DurableObject {
   }
 
   /** Queues a join (or a delayed leave) for the next roster batch; a second tab of the same player is not announced. */
-  announce(c, join) {
+  queueRoster(c, join) {
     const key = c.account || c.id;
     if (!key) return;
     for (const o of this.conns.values()) if (o !== c && o.hello && (o.account || o.id) === key) return;
@@ -354,11 +360,53 @@ export class Region extends DurableObject {
       if (i >= 0) this.joins.splice(i, 1);
       else this.gone.set(key, { at: Date.now(), who: [c.name, c.code] });
     }
-    if (!this.newsTimer) this.newsTimer = setTimeout(() => this.news(), NEWS.every);
+    this.newsSoon();
   }
 
-  /** Sends one roster event with the queued joins and the leaves whose rejoin window has passed. */
-  news() {
+  newsSoon() {
+    if (!this.newsTimer) this.newsTimer = setTimeout(() => this.flush(), NEWS.every);
+  }
+
+  /**
+   * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
+   * can call it. { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game, net } or
+   * { kind: 'ko', account | name, whoAccount | who }; announced only while the player is connected here.
+   */
+  announce(e) {
+    if (!e || typeof e !== 'object') return;
+    const c = this.player(e.account, e.name);
+    if (!c) return;
+    let item = null;
+    if (e.kind === 'fish' && FISH[e.id]?.tier >= 1) item = { k: 'fish', id: e.id, shiny: !!e.shiny };
+    else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
+    else if (e.kind === 'ko') {
+      const t = this.player(e.whoAccount, e.who);
+      if (t && t !== c) item = { k: 'ko', who: t.name, wc: t.code };
+    }
+    if (item) this.post(c, item);
+  }
+
+  /** A connected player by account, or by name when no account is given. */
+  player(account, name) {
+    for (const o of this.conns.values()) if (o.hello && (account ? o.account === account : typeof name === 'string' && name && o.name === name)) return o;
+    return null;
+  }
+
+  /** Queues a feed line about c, within c's rate limit; a better line of the same kind replaces one already queued. */
+  post(c, item) {
+    const now = Date.now();
+    const same = this.feed.find((f) => f.tid === c.tid && f.item.k === item.k);
+    if (same) {
+      if (rank(item) > rank(same.item)) same.item = { ...same.item, ...item };
+      return;
+    }
+    if (this.feed.length >= FEED.batch || !draw((c.feedBucket ||= { at: now, left: FEED.burst }), FEED.burst, FEED.ms, now)) return;
+    this.feed.push({ tid: c.tid, item: { ...item, name: c.name, code: c.code } });
+    this.newsSoon();
+  }
+
+  /** Sends one roster event with the queued joins and the leaves whose rejoin window has passed, and one feed event. */
+  flush() {
     this.newsTimer = null;
     const now = Date.now();
     const left = [];
@@ -375,7 +423,12 @@ export class Region extends DurableObject {
       const fresh = new Set(joins.map((j) => j.tid));
       for (const o of this.conns.values()) if (o.hello && !fresh.has(o.tid)) this.send(o, out);
     }
-    if (this.gone.size) this.newsTimer = setTimeout(() => this.news(), NEWS.every);
+    if (this.feed.length) {
+      const out = JSON.stringify([0, ['e', 'feed', this.feed.map((f) => f.item)]]);
+      this.feed = [];
+      for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+    }
+    if (this.gone.size) this.newsSoon();
   }
 
   review() {
@@ -468,7 +521,7 @@ export class Region extends DurableObject {
       this.send(o, out);
     }
     for (const tid of c.view) this.conns.get(tid)?.seenBy.delete(c.tid);
-    if (c.hello) this.announce(c, false);
+    if (c.hello) this.queueRoster(c, false);
     this.schedule();
   }
 
@@ -481,6 +534,9 @@ export class Region extends DurableObject {
     this.drop(ws);
   }
 }
+
+/** How notable a feed line is, so a batch keeps a player's best catch or win. */
+const rank = (it) => (it.k === 'win' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : 0);
 
 /** Draws one token from a bucket of `burst` refilling one per `ms`. */
 function draw(b, burst, ms, now) {

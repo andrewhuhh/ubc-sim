@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Joins and leaves across your whole room show as dimmed chat lines, one per burst ("Sam and 9 others joined") with friends highlighted and reconnects within 30 s kept quiet (Settings → Multiplayer → Join and leave alerts). A toast pops up only when a friend joins.
+- Chat lines for the room when someone lands an Uncommon or better fish (name in its rarity colour, shiny marked), wins over $20 at Roulette, Dice, Blackjack or Poker, or tags another player in paintball. They come from the server, so they can't be faked, and are rate-limited per player (Settings → Multiplayer → Catch, win and tag alerts).
 - A UBC Bookstore cart outside the Bookstore sells the Thunderbird boxes while interiors are off. Shop price tags and chalkboards show each box's parcel icon.
 - Shopkeepers sell from their counters: parcels by tier with price tags you look at and press E to buy, a till that rings and prints a receipt, and the parcel handed into your arms. A We-buy tray takes your best item (or sell from the backpack, which now shows each price), and its tag drops as the shop gets glutted. An A-frame chalkboard by each stall shows box prices, what the shop buys, its time-of-day rate and "Too many today", readable from the path. Players nearby see handovers, the till and sold items. The shop panel is gone.
 - An empty boat left more than 30 m from its mooring for a minute returns there, for everyone nearby.
