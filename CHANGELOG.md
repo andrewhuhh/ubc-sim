@@ -10,6 +10,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 - Liar's dice at the Wreck Beach night market: a round table for 2 to 6 players run by the server. Everyone buys in at the table's stake, rolls five dice under a cup and bids how many of a face are under all the cups (ones wild), or calls liar; the loser of a call drops a die and the last player with dice takes the whole pot, with no house cut. You see only your own dice until a call lifts every cup, watchers see only cups, a 20 s turn clock moves for a player who stalls, and a player who drops is out when their turn comes. A first-time tip explains the bidding.
 - Big Six at the Wreck Beach night market: a big upright money wheel of 54 slots ($1, $2, $5, $10, $20, a joker and a UBC logo) spun by the server every 30 s for everyone nearby. Each symbol pays its number to one, the joker and logo 40 to 1, and big wins are announced in chat.
+- The Southwest beaches and the Fraser foreshore look like the real shore: the treed North Arm jetty with its green light offshore, driftwood lean-tos and casting boulders at Gay Beach, and log booms, pilings, sedge and cattail marsh and a boat launch on the North Arm. Each has a fish buyer by the water: Jetty Catch and Booming Grounds.
+- Horse racing at the Wreck Beach night market: a sand oval with eight horses, a race every two minutes on the server's clock that everyone nearby watches, a tote booth for win, place and show bets at fixed odds set by form (roulette's house edge), an infield odds board and regulars who bet and cheer.
 - A game clock: a day is 20 real minutes, a season is 8 days, and the weather is a seeded schedule drawn from each season's odds, with thunderstorms, fog banks, heat waves, cold snaps and snowstorms.
 
 - Press E on a nearby player to open their profile on your phone (it never stops them): add them, message them, or challenge a friend to a coin flip for any wager both wallets cover. The server holds both stakes, flips, and pays the winner double with no house cut; a coin tosses between you, and wins over $20 show in the room's chat.
@@ -83,6 +85,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The inventory (I) is one modal everywhere, on foot, seated, in a car or on a boat: the world blurs, the camera frames you holding your bag, and a ledger spread lists every item, clothing piece and tool by category with thumbnails, counts, search and sort, and a page per item with its value and Hold, Open, Wear, Sell (at a shopkeeper) and Drop. It replaces the 3D backpack and the plain list shown in vehicles.
+- Cloth and patchwork are gone: every box roll is its own piece with its own id, wear, seed and colourway, so duplicates stack. The sewing kit and the Closet group copies with a count and a copy picker (the cleanest is worn by default), and any shopkeeper buys clothing at one flat rate by rarity, wear and chromatic, from the kit's copy list. Leftover cloth is sold into your wallet once.
 - Time, weather and seasons no longer follow real life; fishing, shop prices, mushrooms, trees, the sky and the phone all read the game clock, and tides turn every hour.
 - The server takes the hour and weather from its own clock, so the Open-Meteo lookup and the client's weather claims on casts, sales and foraging are gone.
 - The Sky options (time and weather) are removed from the menu; `?time=` and `?weather=` on localhost still override the sky for development.

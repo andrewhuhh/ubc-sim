@@ -10,7 +10,7 @@ import { serverClock } from './clock.js';
 const BACKOFF_MAX = 15000, PING_EVERY = 30000, PING_SOON = [1000, 3000, 8000], MOVED = new Set(['ok', 'paid', 'draw']);
 const tables = new Map();
 let ws = null, room = null, up = false, backoff = 1000, retry = 0, ping = 0, seq = 0;
-export const clock = { round: CASINO.round, shut: CASINO.shut, draw: CASINO.draw };
+export const clock = { round: CASINO.round, shut: CASINO.shut, draw: CASINO.draw, race: { ...CASINO.race } };
 
 /** The server's time, in ms. */
 export const now = () => serverClock.now();

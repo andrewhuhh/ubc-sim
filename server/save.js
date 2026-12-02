@@ -1,6 +1,7 @@
 import { cleanSave, OWNED, SECTIONS, SECTION_OF, ownedKeys } from '../src/net/protocol.js';
-import { cleanState } from '../src/economy/actions.js';
+import { cleanState, WALLET_MAX } from '../src/economy/actions.js';
 import { fitFromCloset } from '../src/economy/closet.js';
+import { WEAR, wearBand } from '../src/player/cosmeticdata.js';
 import { HttpError, json, readJson } from './http.js';
 
 export async function saveVersion(env, accountId) {
@@ -8,11 +9,35 @@ export async function saveVersion(env, accountId) {
   return row?.version ?? 0;
 }
 
-/** The stored blob as shape 2 (a shape-1 import is sorted into sections on read). `econ` is the server's own bookkeeping. */
+/** The stored blob as shape 2 (a shape-1 import is sorted into sections on read), with retired cloth sold. `econ` is the server's own bookkeeping. */
 export const stored = (row) => {
   const data = JSON.parse(row.data);
-  return data?.v === 2 ? data : cleanSave(data).data;
+  return retireCloth(data?.v === 2 ? data : cleanSave(data).data);
 };
+
+/** Cloth's last price by rarity band, in dollars, times the wear band's multiplier. Cloth and patchwork were retired on Dec 2 2026. */
+const CLOTH_BAND = [0.3, 0.8, 2.5, 7, 20, 60];
+/** Saves whose cloth retireCloth sold on this read, for writeSave to log once the sale is stored. */
+const RETIRED = new WeakMap();
+
+/**
+ * Sells the cloth a closet still holds into the wallet at cloth's last price, held to WALLET_MAX (the rest is
+ * lost), and drops it. It comes out the same on every read until a write stores it, which writeSave logs. The
+ * closet's numeric piece ids become instance ids the same way, in cleanCloset.
+ */
+function retireCloth(data) {
+  const cl = data.sections?.closet?.keys?.closet;
+  if (!Array.isArray(cl?.cloth)) return data;
+  const cloth = cl.cloth.filter((x) => Number.isInteger(x?.b) && x.b >= 0 && x.b < CLOTH_BAND.length);
+  delete cl.cloth;
+  if (!cloth.length) return data;
+  const want = cloth.reduce((s, x) => s + Math.max(1, Math.round(CLOTH_BAND[x.b] * WEAR[wearBand(Math.min(1, Math.max(0, Number(x.w) || 0)))].mult * 100)), 0);
+  const name = SECTION_OF.wallet, keys = (data.sections[name] ||= { v: SECTIONS[name].v, keys: {} }).keys;
+  const have = Math.max(0, Math.min(WALLET_MAX, Math.round(Number(keys.wallet?.cents) || 0))), got = Math.min(want, WALLET_MAX - have);
+  keys.wallet = { ...keys.wallet, cents: have + got };
+  RETIRED.set(data, { n: cloth.length, want, got, ...(got < want ? { clipped: true } : {}) });
+  return data;
+}
 
 /** The save as clients see it: sections with only their `v` and `keys`, and no server bookkeeping. */
 const visible = ({ econ, ...data }) => ({
@@ -47,12 +72,17 @@ export async function closetFit(env, accountId, fit) {
   return fitFromCloset(fit, row ? economyOf(stored(row)).closet : null);
 }
 
-/** Writes the save if it is still at `expected`. Returns false when another write got there first. */
+/** Writes the save if it is still at `expected`. Returns false when another write got there first. Logs a cloth sale (retireCloth) it stores. */
 export async function writeSave(env, accountId, expected, data, now) {
   const text = JSON.stringify(data);
   const res = expected === 0
     ? await env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now).run()
     : await env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ? WHERE account_id = ? AND version = ?').bind(text, now, accountId, expected).run();
+  const retired = res.meta.changes && RETIRED.get(data);
+  if (retired) {
+    RETIRED.delete(data);
+    await logAnomaly(env, accountId, { kind: 'cloth_retired', detail: retired }, now);
+  }
   return !!res.meta.changes;
 }
 

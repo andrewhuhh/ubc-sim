@@ -4,6 +4,7 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT } from '../../src/net/protocol.js';
 import { CATALOG } from '../../src/player/cosmeticdata.js';
+import { legacyId } from '../../src/economy/closet.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const TOP = CATALOG.find((p) => p.slot === 'top' && p.band === 0);
@@ -44,9 +45,11 @@ describe('worn cosmetics', () => {
     const c = await dressed();
     const r = await c.call('PUT', '/api/profile', { body: { look: { top: 'tee', fit: FORGED() } } });
     expect(r.status).toBe(200);
-    expect(r.data.account.look).toEqual({ top: 'tee', fit: { top: [TOP.id, null, 0.3, 42] } });
+    expect(r.data.account.look).toEqual({ top: 'tee', fit: { top: [TOP.id, null, 0.3, 42, legacyId(1)] } });
     const ok = await c.call('PUT', '/api/profile', { body: { look: { fit: { outfit: [LEG.id, 4, 0.9, 0] } } } });
-    expect(ok.data.account.look.fit).toEqual({ outfit: [LEG.id, 4, 0.01, 7] });
+    expect(ok.data.account.look.fit).toEqual({ outfit: [LEG.id, 4, 0.01, 7, legacyId(2)] });
+    const gone = await c.call('PUT', '/api/profile', { body: { look: { fit: { top: [TOP.id, null, 0.3, 42, 'zzzzzzzz'] } } } });
+    expect(gone.data.account.look).toEqual({});
   });
 
   it('drops a forged fit entirely for an account without a closet', async () => {
@@ -74,7 +77,7 @@ describe('worn cosmetics', () => {
     await viewer.call('POST', '/api/session', { headers: { 'CF-Connecting-IP': '10.8.1.' + Math.floor(Math.random() * 255) } });
     const b = await join(viewer, 'Bo', { top: 'tee' });
     const seen = await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
-    expect(seen[2][3]).toEqual({ top: 'tee', fit: { top: [TOP.id, null, 0.3, 42] } });
+    expect(seen[2][3]).toEqual({ top: 'tee', fit: { top: [TOP.id, null, 0.3, 42, legacyId(1)] } });
     a.ws.close();
     b.ws.close();
   });

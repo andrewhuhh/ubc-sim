@@ -51,7 +51,7 @@ export const ALL_ACTIONS = [
   { id: 'dismiss', label: 'Close popups', layer: 'world', keys: ['KeyH'], shares: ['race', 'horn'] },
   { id: 'paintball', label: 'Paintball mode', layer: 'world', keys: ['KeyP'] },
   ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: (PAINTBALL_OPEN ? 'Weapon ' : 'Choice ') + n, layer: 'world', keys: ['Digit' + n, 'Numpad' + n] })),
-  { id: 'book', label: 'Backpack', layer: 'world', keys: ['KeyI'] },
+  { id: 'book', label: 'Inventory', layer: 'world', keys: ['KeyI'] },
   { id: 'sew', label: 'Sewing kit', layer: 'world', keys: ['KeyK'] },
   { id: 'handbook', label: 'Student handbook', layer: 'world', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', layer: 'world', keys: ['KeyV'] },

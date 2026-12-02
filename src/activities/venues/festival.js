@@ -13,6 +13,7 @@ import { Dice } from '../casino/dice.js';
 import { BigSix } from '../casino/bigsix.js';
 import { Poker } from '../casino/poker.js';
 import { Liars } from '../casino/liars.js';
+import { Derby } from '../casino/derby.js';
 import { cardMaterial, padAt, glow, lit } from '../casino/kit.js';
 import { TableRail } from '../casino/rail.js';
 import { FEST } from './venuedata.js';
@@ -21,7 +22,8 @@ const BOOTHS = [
   { id: 'bj', x: -16, d: -2.75, game: Blackjack, fov: 48, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Four decks, four seats. Take one.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
   { id: 'rl', x: -7, d: -2.75, game: Roulette, fov: 50, sign: 'ROULETTE', sub: 'single zero', roof: ['#002145', '#f2a900'], felt: '#1f6b45', dealer: ['Sofia', 7, '#6b1d2a', '#1d2430', ['Single zero wheel, European style.', 'Place your bets, folks.', 'Thirty-five to one on a straight up number.']] },
   { id: 'dc', x: 2, d: -2.75, game: Dice, fov: 46, sign: 'CHUCK-A-LUCK', sub: 'three dice · up to 3:1', roof: ['#2e7d4f', '#fbf7ee'], felt: '#2a4a7a', dealer: ['Gus', 12, '#e86a33', '#3a3a40', ['Pick a face, any face.', 'Three dice, three chances.', 'Triples pay three to one!']] },
-  { id: 'b6', x: 0.5, d: 4.6, turn: 180, open: true, game: BigSix, fov: 52, sign: 'BIG SIX', sub: 'joker pays 40:1', roof: ['#f2a900', '#002145'], felt: '#2a4a7a', dealer: ['Rosa', 31, '#c8102e', '#1d2430', ['Round and round she goes.', 'Joker and logo pay forty to one.', 'Pick a symbol, any symbol.']] },
+  { id: 'b6', x: 0.5, d: 4.6, turn: 180, open: true, game: BigSix, fov: 52, sign: 'BIG SIX', sub: 'joker pays 40:1', roof: ['#f2a900', '#002145'], felt: '#2a4a7a', dealer: ['Marisol', 36, '#c8102e', '#1d2430', ['Round and round she goes.', 'Joker and logo pay forty to one.', 'Pick a symbol, any symbol.']] },
+  { id: 'hr', x: 60, d: -14, turn: 180, game: Derby, fov: 50, sign: 'TOTE', sub: 'win · place · show', roof: ['#c8102e', '#f2a900'], felt: '#1f6b45', dealer: ['Rosa', 31, '#002145', '#26304a', ['A race every two minutes. Odds are on the board.', 'Win is first, place is top two, show is top three.', 'The grey hates wet sand. Allegedly.']] },
 ];
 const STALLS = [
   { x: -17.5, d: 4.6, sign: 'MINI DONUTS', sub: 'cinnamon sugar', roof: ['#d4587b', '#fbf7ee'], felt: '#e8d2b0', vendor: ['Ava', 21, '#d4587b', '#26304a', ['Mini donuts, hot out of the fryer!', 'Cinnamon sugar is the only correct topping.']] },
@@ -216,7 +218,7 @@ export class Festival {
 
   /** Liar's dice: a round driftwood table under a beach umbrella, six stools, a cup and five dice at each place. */
   liarsTable() {
-    const P = this.f.pt(22, 1), f = frame([P.x, P.z], FEST.heading), parts = this.parts;
+    const P = this.f.pt(20.5, 1), f = frame([P.x, P.z], FEST.heading), parts = this.parts;
     const y0 = Math.max(...[[-1.2, -1.2], [1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [0, 0]].map(([s, t]) => f.pt(s, t).y));
     const wood = '#8a6a48', dark = '#4a3424';
     const top = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.07, 28).translate(P.x, y0 + 0.765, P.z), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#2a4a3a', roughness: 0.9 })), 0.3, 0.7));
@@ -228,7 +230,7 @@ export class Festival {
     solid(f, 0, 0, 2.3, 2.3, y0 - 0.3, y0 + 0.8);
     parts.push([post(P.x, y0 + 0.8, y0 + 2.9, P.z, 0.03), '#e9e4d8']);
     for (let k = 0; k < 8; k++) parts.push([new THREE.ConeGeometry(2.2, 0.55, 8, 1, true, (k * Math.PI) / 4, Math.PI / 4).translate(P.x, y0 + 2.75, P.z), k % 2 ? '#fbf7ee' : '#2e7d4f']);
-    const b = { id: 'ld', label: "LIAR'S DICE", f, y0, Game: Liars, fov: 54, x: 22, d: 1 };
+    const b = { id: 'ld', label: "LIAR'S DICE", f, y0, Game: Liars, fov: 54, x: 20.5, d: 1 };
     b.fit = [...Array(16).keys()].map((k) => this.at(b, Math.sin(k * Math.PI / 8) * 1.05, Math.cos(k * Math.PI / 8) * 1.05, 0.8));
     b.seats = [...Array(6).keys()].map((k) => {
       const a = (k * Math.PI) / 3 + Math.PI / 6;
@@ -289,7 +291,7 @@ export class Festival {
       parts.push([new THREE.CircleGeometry(0.16, 3).rotateZ(-Math.PI / 2).rotateY(f.h + Math.PI / 2).translate(p.x, ay + 4.25, p.z), ['#c8102e', '#f2a900', '#0055b7', '#2e7d4f'][k % 4]]);
     }
     for (const flip of [0, Math.PI]) {
-      const s = this.sign(8.8, 1.3, [['WRECK BEACH NIGHT MARKET & GAMES', 104], ['Blackjack · Roulette · Chuck-a-luck · Big Six · Hold\'em · Liar\'s dice', 60, '#f2a900']], '#002145', '#fbf7ee', '#f2a900');
+      const s = this.sign(8.8, 1.3, [['WRECK BEACH NIGHT MARKET & GAMES', 104], ['Blackjack · Roulette · Chuck-a-luck · Big Six · Hold\'em · Liar\'s dice · Races', 50, '#f2a900']], '#002145', '#fbf7ee', '#f2a900');
       const p = f.pt(x + (flip ? 0.05 : -0.05), 0.6);
       s.position.set(p.x, ay + 3.55, p.z);
       s.rotation.y = f.h - Math.PI / 2 + flip;
@@ -341,8 +343,13 @@ export class Festival {
     return this.booths.find((b) => this.reach(b)) || null;
   }
 
+  /** Metres to the nearest booth. */
+  get near() {
+    return Math.min(...this.booths.map((b) => this.dist(b)));
+  }
+
   get prompt() {
-    if (this.active || this.dist(this.booths[0]) > 60) return '';
+    if (this.active || this.near > 60) return '';
     const b = this.booth;
     if (b) return K.hint('interact') + ' ' + b.game.prompt;
     const n = this.cast.nearest;
@@ -354,7 +361,7 @@ export class Festival {
       this.close();
       return true;
     }
-    if (this.dist(this.booths[0]) > 60) return false;
+    if (this.near > 60) return false;
     const b = this.booth;
     if (b) {
       this.open(b);
@@ -376,6 +383,7 @@ export class Festival {
     this.cast.talk(b.npc);
     this.rail.show(b.game);
     this.ctx.tip?.('casino', { anchor: this.rail.el });
+    if (b.game.tip) this.ctx.tip?.(b.game.tip, { anchor: this.rail.el });
     unlockPointer();
   }
 
@@ -483,7 +491,7 @@ export class Festival {
   update(dt) {
     this.time += dt;
     for (const b of this.booths) b.game.tick(dt);
-    const near = this.dist(this.booths[0]) < 140, play = this.ctx.state() === 'play', P = this.ctx.player.pos;
+    const near = this.near < 140, play = this.ctx.state() === 'play', P = this.ctx.player.pos;
     if (this.active && (!near || !play || Math.hypot(P.x - this.seatAt.x, P.z - this.seatAt.z) > WANDER || this.dist(this.active) > (this.active.seats ? 5 : 4.5))) this.close();
     const v = this.view;
     if (this.active) this.frameTable(this.active);
