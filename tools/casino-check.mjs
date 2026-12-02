@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf, rouletteReturn, rouletteOdds, chuckReturn, rand, shuffle, deck } from '../src/activities/casino/rules.js';
+import { spin, roll, blackjack, POKER } from '../src/activities/casino/house.js';
+import { apply, fresh } from '../src/economy/actions.js';
 import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, botMove, inHand } from '../src/activities/casino/holdem.js';
 
 const S = { s: 0, h: 1, d: 2, c: 3 };
@@ -87,6 +89,24 @@ check('chuck-a-luck payouts', () => {
   assert.equal(chuckReturn({ 4: 100 }, [4, 4, 4]), 400);
   assert.equal(chuckReturn({ 4: 100, 5: 50 }, [1, 2, 3]), 0);
   assert.equal(chuckReturn({ 1: 100, 2: 100 }, [1, 2, 2]), 500);
+});
+
+check('no table limits: any bet the wallet covers, nothing more', () => {
+  const big = 2_500_000;
+  assert.equal(spin({ n17: big, red: big }, big * 2, () => 0).stake, big * 2);
+  assert.equal(spin({ n17: big }, big - 1, () => 0).err, 'funds');
+  assert.equal(spin({ red: 10 }, big).err, 'bad_bet');
+  assert.equal(spin({ red: 1.5 }, big).err, 'bad_bet');
+  assert.equal(roll({ 1: big, 6: big }, big * 2, () => 0).stake, big * 2);
+  assert.equal(roll({ 1: big, 6: big }, big * 2 - 1).err, 'funds');
+  assert.equal(blackjack({}, { op: 'deal', bet: big }, big).stake, big);
+  assert.equal(blackjack({}, { op: 'deal', bet: big }, big - 1).err, 'funds');
+  assert.equal(blackjack({}, { op: 'deal', bet: 99 }, big).err, 'bad_bet');
+  const s = fresh();
+  s.wallet.cents = big;
+  assert.equal(apply(s, { t: 'poker', op: 'in', tb: 'r/pk', c: big }, { now: 0 }).c, big);
+  assert.equal(apply(s, { t: 'poker', op: 'in', tb: 'r/pk', c: POKER.buyMin }, { now: 0 }).err, 'funds');
+  assert.equal(apply(s, { t: 'poker', op: 'in', tb: 'r/pk', c: POKER.buyMin - 1 }, { now: 0 }).err, 'bad_amount');
 });
 
 check('hand evaluator ranks', () => {

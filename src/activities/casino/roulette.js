@@ -7,7 +7,7 @@ import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { stat } from '../../core/stats.js';
 
-const { min: MIN, spot: SPOT, table: TABLE } = ROULETTE;
+const { min: MIN } = ROULETTE;
 const SPIN = 5.2, WAIT = 0.55, TAU = Math.PI * 2, STEP = TAU / 37;
 const RED = '#c8102e', BLACK = '#1d2026', GREEN = '#1f7a4a';
 const fill = (n) => (n === 0 ? GREEN : colorOf(n) === 'red' ? RED : BLACK);
@@ -26,7 +26,7 @@ export class Roulette {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.rules = 'Single-zero European wheel · chips ' + money(MIN) + '–' + money(SPOT) + ' a spot, ' + money(TABLE) + ' a spin · straight 35:1, dozens and columns 2:1, evens 1:1';
+    this.rules = 'Single-zero wheel · no table limit · straight 35:1, dozens and columns 2:1, evens 1:1';
     this.chip = 100;
     this.bets = {};
     this.last = {};
@@ -102,7 +102,7 @@ export class Roulette {
   }
 
   get prompt() {
-    return 'Play roulette · ' + money(MIN) + '–' + money(SPOT) + ' a spot';
+    return 'Play roulette';
   }
 
   build() {
@@ -178,7 +178,7 @@ export class Roulette {
     return {
       info: [['Last spins', '<span class="tr-hist">' + (this.history.map((n) => '<i class="' + colorOf(n) + '">' + n + '</i>').join('') || '–') + '</span>'], ['On the felt', money(s)]],
       live, msg: this.msg, hint: this.hint,
-      rows: [[...[50, 100, 500].map((v) => ({ a: 'chip', kind: 'chip', v, sel: v === this.chip })), { a: 'spin', label: 'Spin', kind: 'go', on: !this.spin && s >= MIN && s <= balance() }, { a: 'clear', label: 'Clear', on: !this.spin && s > 0 }, { a: 'rebet', label: 'Rebet', on: !this.spin && !s && Object.keys(this.last).length > 0 }]],
+      rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: this.spin ? 0 : balance() - s }, { a: 'spin', label: 'Spin', kind: 'go', on: !this.spin && s >= MIN && s <= balance() }, { a: 'clear', label: 'Clear', on: !this.spin && s > 0 }, { a: 'rebet', label: 'Rebet', on: !this.spin && !s && Object.keys(this.last).length > 0 }]],
     };
   }
 
@@ -191,9 +191,8 @@ export class Roulette {
       if (t <= balance()) this.bets = { ...this.last };
       else this.msg = 'Not enough on your card to rebet ' + money(t) + '.';
     } else if (a === 'bet') {
-      const v = Math.min(this.chip, SPOT - (this.bets[d.b] || 0), TABLE - this.staked);
-      if (v <= 0) this.msg = 'Table limit: ' + money(SPOT) + ' a spot, ' + money(TABLE) + ' a spin.';
-      else if (this.staked + v > balance()) this.msg = 'Not enough on your UBCcard for another chip.';
+      const v = this.chip;
+      if (this.staked + v > balance()) this.msg = 'Not enough on your UBCcard for another chip.';
       else {
         this.bets[d.b] = (this.bets[d.b] || 0) + v;
         this.result = null;

@@ -203,13 +203,13 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       w.cents -= r.stake;
       const c = Math.min(r.pay, WALLET_MAX - w.cents);
       w.cents += c;
-      return { ok: true, c, out: r.out };
+      return { ok: true, c, out: r.out, ...(c < r.pay ? { clipped: true } : {}) };
     }
     case 'poker': {
       const c = int(a.c);
       if (typeof a.tb !== 'string' || !/^[\w/-]{1,48}$/.test(a.tb)) return { ok: false, err: 'bad_table' };
       if (a.op === 'in') {
-        if (!(c >= POKER.buyMin && c <= POKER.buyMax)) return { ok: false, err: 'bad_amount' };
+        if (!(c >= POKER.buyMin)) return { ok: false, err: 'bad_amount' };
         if (c > w.cents) return { ok: false, err: 'funds' };
         w.cents -= c;
         tables?.put(a.tb, c);

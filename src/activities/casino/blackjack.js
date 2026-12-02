@@ -1,18 +1,18 @@
 import { bjTotal, bjValue, isBlackjack } from './rules.js';
 import { BJ } from './house.js';
-import { step, CardRow, ChipStacks, feltPad, padAt } from './kit.js';
+import { CardRow, ChipStacks, feltPad, padAt } from './kit.js';
 import { balance, play, money } from '../../economy/wallet.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { stat } from '../../core/stats.js';
 
-const { min: MIN, max: MAX } = BJ;
+const { min: MIN } = BJ;
 const RESULT = { blackjack: 'Blackjack! Paid 3:2', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
 
 export class Blackjack {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.rules = 'Bets ' + money(MIN) + '–' + money(MAX) + ' · blackjack pays 3:2 · dealer stands on soft 17 · 6-deck shoe';
+    this.rules = 'No table limit · blackjack pays 3:2 · dealer stands on soft 17 · 6-deck shoe';
     this.shoe = 0;
     this.due = false;
     this.busy = false;
@@ -52,7 +52,7 @@ export class Blackjack {
   }
 
   get prompt() {
-    return 'Play blackjack · ' + money(MIN) + '–' + money(MAX);
+    return 'Play blackjack';
   }
 
   total(cs) {
@@ -73,7 +73,10 @@ export class Blackjack {
       const go = !this.busy;
       rows = [[{ a: 'hit', label: 'Hit', kind: 'go', on: go }, { a: 'stand', label: 'Stand', on: go }, { a: 'double', label: 'Double', on: go && two && cash }, { a: 'split', label: 'Split', on: go && pair && cash }]];
     } else if (this.phase === 'dealer') rows = [];
-    else rows = [[{ step: 'bet', label: 'Bet', v: this.bet, lo: this.bet > MIN, hi: this.bet < MAX }, { a: 'deal', label: 'Deal', kind: 'go', on: !this.busy && balance() >= this.bet }]];
+    else {
+      info.push(['Bet', money(this.bet)]);
+      rows = [[{ kind: 'tray', a: 'add', max: balance() - this.bet }, { a: 'deal', label: 'Deal', kind: 'go', on: !this.busy && this.bet >= MIN && balance() >= this.bet }, { a: 'clear', label: 'Clear', on: this.bet > 0 }]];
+    }
     return { info, msg: this.phase === 'dealer' ? 'Dealer plays… ' + this.msg : this.msg, rows, hint: this.shoe ? 'Shoe ' + this.shoe + ' cards' + (this.due ? ' · reshuffle next hand' : '') : '' };
   }
 
@@ -81,9 +84,9 @@ export class Blackjack {
     if (this.phase === 'bet' && !this.busy) this.send({ op: 'look' });
   }
 
-  act(a) {
-    if (a === 'bet-' || a === 'bet+') {
-      this.bet = step(this.bet, a === 'bet+' ? 1 : -1, MIN, MAX);
+  act(a, d) {
+    if ((a === 'add' || a === 'clear') && this.phase !== 'play' && this.phase !== 'dealer') {
+      this.bet = a === 'add' ? this.bet + Number(d.v) : 0;
       this.fest.tone('triangle', 1500, 1300, 0.04, 0.03);
       return this.sync();
     }
