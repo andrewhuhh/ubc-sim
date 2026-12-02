@@ -216,7 +216,7 @@ export class Festival {
     return b;
   }
 
-  /** Liar's dice: a round driftwood table under a beach umbrella, six stools, a cup and five dice at each place. */
+  /** Liar's dice: a round table under a cantilever beach umbrella (its mast off to the side, so the table's centre stays clear), six stools, a cup and five dice at each place. */
   liarsTable() {
     const P = this.f.pt(20.5, 1), f = frame([P.x, P.z], FEST.heading), parts = this.parts;
     const y0 = Math.max(...[[-1.2, -1.2], [1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [0, 0]].map(([s, t]) => f.pt(s, t).y));
@@ -228,8 +228,11 @@ export class Festival {
     parts.push([new THREE.TorusGeometry(1.17, 0.06, 6, 28).rotateX(Math.PI / 2).translate(P.x, y0 + 0.79, P.z), wood]);
     parts.push([new THREE.CylinderGeometry(0.14, 0.3, 0.76, 10).translate(P.x, y0 + 0.36, P.z), dark]);
     solid(f, 0, 0, 2.3, 2.3, y0 - 0.3, y0 + 0.8);
-    parts.push([post(P.x, y0 + 0.8, y0 + 2.9, P.z, 0.03), '#e9e4d8']);
-    for (let k = 0; k < 8; k++) parts.push([new THREE.ConeGeometry(2.2, 0.55, 8, 1, true, (k * Math.PI) / 4, Math.PI / 4).translate(P.x, y0 + 2.75, P.z), k % 2 ? '#fbf7ee' : '#2e7d4f']);
+    const mast = f.pt(0, -2.5);
+    parts.push([post(mast.x, mast.y - 0.2, y0 + 3.05, mast.z, 0.05), '#e9e4d8']);
+    solid(f, 0, -2.5, 0.12, 0.12, mast.y - 0.2, y0 + 3.05, POST);
+    parts.push([block(f, 0, -1.25, 0.06, 0.06, 2.5, y0 + 2.98), '#e9e4d8']);
+    for (let k = 0; k < 8; k++) parts.push([new THREE.ConeGeometry(2.2, 0.55, 8, 1, true, (k * Math.PI) / 4, Math.PI / 4).translate(P.x, y0 + 2.85, P.z), k % 2 ? '#fbf7ee' : '#2e7d4f']);
     const b = { id: 'ld', label: "LIAR'S DICE", f, y0, Game: Liars, fov: 54, x: 20.5, d: 1 };
     b.fit = [...Array(16).keys()].map((k) => this.at(b, Math.sin(k * Math.PI / 8) * 1.05, Math.cos(k * Math.PI / 8) * 1.05, 0.8));
     b.seats = [...Array(6).keys()].map((k) => {

@@ -400,3 +400,35 @@ export const CASINO = {
   race: { round: 120000, shut: 75000, draw: 80000 },
 };
 
+
+/**
+ * Races (server/race.js, activities/trials/racing.js): one Race Durable Object per room and route (`raceName`), over
+ * its own WebSocket (GET /api/race?room=…&route=…&pid=netId). Connecting joins the route's lobby, opening it if none is
+ * open: it starts `lobby` ms after it opened, or `rush` ms after every member is ready if that is sooner. At the start
+ * the lobby becomes the race: the go is `count` ms later on the server's clock. Racers stream positions at `hz`; the
+ * server relays them to the other racers, checks each step against `speed` and counts gates in order from them, so a
+ * skipped gate never counts and finish order is the server's. The race ends when every racer is in or out, `grace` ms
+ * after the first finish or `cap` ms after the go; the server then sends the results, closes the racers' sockets and
+ * clears its storage. Players who connect during a race wait for the next lobby.
+ * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs], ['quit'], ['ping', t].
+ * Server to client: ['hi', now, timing, myId], ['lobby', { ends, opened, members: [[id, name, ready, pid]] }],
+ * ['busy', racing], ['full'], ['go', { at, racers: [[id, name, pid]] }], ['p', id, x, y, z, heading, serverMs],
+ * ['g', id, gates, ms], ['f', id, place, ms], ['out', id], ['res', [[name, ms | null, pid, id]]], ['pong', t, now].
+ */
+export const RACE = {
+  path: API + '/race',
+  lobby: 90000,
+  rush: 10000,
+  count: 3000,
+  grace: 60000,
+  cap: 600000,
+  max: 8,
+  hz: 30,
+  delay: 100,
+  lag: 400,
+  speed: 150,
+  textMax: 256,
+};
+
+/** The Race Durable Object's name for a route in a room. */
+export const raceName = (room, route) => room + '/race/' + route;
