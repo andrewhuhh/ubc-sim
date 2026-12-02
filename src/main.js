@@ -899,7 +899,7 @@ function step(dt) {
 
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state, tip });
 handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => held.close(), name: () => avatar.look.name, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
-handbook.onCue = () => { if (held.open('notebook')) setState('play'); };
+handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, hour: hourSetting, lock: lockPointer });
 const killcam = new Killcam({
   scene, cam, player: P, avatar, paintball, trav, physics, net, players: mp.players, settings, baseFov: BASE_FOV,
@@ -1166,10 +1166,6 @@ $('opt-voice-mode').addEventListener('change', (e) => { setOption('voiceMode', e
 $('btn-map').addEventListener('click', openMap);
 $('btn-unstuck').addEventListener('click', () => trav.unstuck());
 $('phone-btn').addEventListener('click', () => (held.active === 'phone' ? held.close() : openPhone()));
-$('journal-btn').addEventListener('click', () => {
-  if (held.active === 'notebook') held.close();
-  else if (state === 'play' && held.open('notebook')) setState('play');
-});
 
 let creditsTimer = 0;
 function fadeCredits(ms) {
