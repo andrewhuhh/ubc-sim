@@ -66,23 +66,28 @@ export class BigSix {
         g.fillText(s === 'joker' ? '★' : s === 'logo' ? 'UBC' : '$' + s, c * 0.92, 2);
         g.restore();
       });
+    });
+    const hubTex = canvasTex(512, 512, (g, w) => {
+      const c = w / 2;
       g.beginPath();
-      g.arc(c, c, c * 0.5, 0, TAU);
+      g.arc(c, c, c - 6, 0, TAU);
       g.fillStyle = '#002145';
       g.fill();
-      g.lineWidth = 10;
+      g.lineWidth = 12;
       g.strokeStyle = '#f2a900';
       g.stroke();
       g.fillStyle = '#f2a900';
-      g.font = '900 104px system-ui, sans-serif';
+      g.font = '900 108px system-ui, sans-serif';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText('BIG SIX', c, c);
+      g.fillText('BIG', c, c * 0.62);
+      g.fillText('SIX', c, c * 1.4);
     });
     const face = lit(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 })), 0.2, 0.85);
     const wood = lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#5a3a22', roughness: 0.7 })), 0, 0.4);
     const brass = lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#d9b44a', metalness: 0.4, roughness: 0.35 })), 0, 0.6);
-    this.materials.push(face, wood, brass);
+    const cap = lit(paintMaterial(new THREE.MeshStandardMaterial({ map: hubTex, roughness: 0.6, transparent: true })), 0.2, 0.85);
+    this.materials.push(face, wood, brass, cap);
     const g = new THREE.Group();
     g.position.copy(this.centre);
     g.rotation.y = b.f.h;
@@ -105,7 +110,29 @@ export class BigSix {
     this.flap.position.set(0, R + 0.12, 0.09);
     const mast = new THREE.Mesh(new THREE.BoxGeometry(0.16, R + 0.35, 0.08), wood);
     mast.position.set(0, R / 2 + 0.05, -0.1);
-    g.add(wheel, hub, this.flap, mast);
+    const face0 = new THREE.Mesh(new THREE.CircleGeometry(R * 0.5, 40), cap);
+    face0.position.z = 0.055;
+    const h = STEP / 2, w = 0.024, r0 = R * 0.52, r1 = R * 0.97, top = Math.PI / 2;
+    const wedge = (a, b, ha, hb) => {
+      const sh = new THREE.Shape();
+      sh.moveTo(Math.cos(top - ha) * a, Math.sin(top - ha) * a);
+      sh.absarc(0, 0, b, top - hb, top + hb, false);
+      sh.lineTo(Math.cos(top + ha) * a, Math.sin(top + ha) * a);
+      sh.closePath();
+      return sh;
+    };
+    const ring = wedge(r0, r1, h, h), shade = new THREE.Shape().absarc(0, 0, R * 0.985, 0, TAU, false);
+    ring.holes.push(wedge(r0 + w, r1 - w, h - w / (r0 + w), h - w / (r1 - w)));
+    shade.holes.push(wedge(r0, r1, h, h));
+    const flat = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false });
+    this.frame = new THREE.Mesh(new THREE.ShapeGeometry(ring, 6), flat('#fbf7ee'));
+    this.shade = new THREE.Mesh(new THREE.ShapeGeometry(shade, 48), flat('#000000'));
+    this.frame.position.z = 0.003;
+    this.mark = new THREE.Group().add(this.shade, this.frame);
+    this.mark.position.z = 0.049;
+    this.mark.visible = false;
+    this.markT = 0;
+    g.add(wheel, face0, hub, this.flap, mast, this.mark);
     for (const s of [-1, 1]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.3, 0.1), wood);
       leg.position.set(s * 0.55, -1.05, -0.12);
@@ -193,7 +220,7 @@ export class BigSix {
     const live = this.spin ? chip(BIG_SIX[this.slot]) : this.result != null ? chip(BIG_SIX[this.result]) : open ? 'Place your bets' : 'No more bets';
     const players = this.round.felt.filter((f) => !f[2]).length;
     return {
-      info: [['Last spins', '<span class="tr-hist">' + (this.round.hist.map((o) => chip(BIG_SIX[o.i])).join('') || '–') + '</span>'], ['On the felt', money(s)], ...(players ? [['Players', String(players + (s ? 1 : 0))]] : [])],
+      info: [...(this.result != null && !this.spin ? [['Landed', '<span class="tr-hist">' + chip(BIG_SIX[this.result]) + '</span>']] : []), ['Last spins', '<span class="tr-hist">' + (this.round.hist.map((o) => chip(BIG_SIX[o.i])).join('') || '–') + '</span>'], ['On the felt', money(s)], ...(players ? [['Players', String(players + (s ? 1 : 0))]] : [])],
       live, msg: (open && this.note) || this.msg || (this.round.online ? '' : "Can't reach the dealer."), hint: open ? this.hint : '',
       rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: open ? this.spendable : 0 }, { a: 'clear', label: 'Clear', on: open && s > 0 }, { a: 'rebet', label: 'Rebet', on: open && !s && Object.keys(this.round.last).length > 0 }]],
     };
@@ -220,6 +247,7 @@ export class BigSix {
   go() {
     this.spin = { r: this.round.r, t: 0, v: 0, wait: 0, i: null };
     this.result = null;
+    this.mark.visible = false;
     this.msg = this.note = '';
     if (this.fest.active === this.b) this.fest.say(this.b.npc, 'No more bets!');
   }
@@ -238,6 +266,8 @@ export class BigSix {
     this.spin = null;
     this.angle = i * STEP;
     this.result = i;
+    this.mark.visible = true;
+    this.markT = 0;
     const sym = BIG_SIX[i], { stake: s, pay } = mine;
     this.round.landed();
     this.msg = name(sym) + '. ' + (s ? (pay ? 'You win ' + money(pay) + ' back on ' + money(s) + '.' : 'Not your symbol.') : '');
@@ -281,6 +311,11 @@ export class BigSix {
       if (s.t >= s.T) this.land();
     } else if (this.result != null) this.angle = this.result * STEP;
     this.wheel.rotation.z = this.angle;
+    if (this.mark.visible) {
+      this.markT += dt;
+      this.shade.material.opacity = 0.55 * Math.min(1, this.markT * 3);
+      this.frame.material.opacity = this.markT < 3 ? 0.6 + 0.4 * Math.cos(this.markT * 7) : 1;
+    }
     this.slot = ((Math.floor(this.angle / STEP + 0.5) % N) + N) % N;
     const frac = (((this.angle / STEP + 0.5) % 1) + 1) % 1;
     this.flap.rotation.z = speed > 0 ? -0.5 * Math.max(0, 1 - frac * 3) * Math.min(1, speed) : 0;

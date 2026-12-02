@@ -16,7 +16,7 @@ const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
 const GAMES = {
   rl: { game: 'roulette', name: 'Roulette', ok: rouletteSpot, min: ROULETTE.min, draw: () => ({ n: WHEEL[rand(37)] }), pay: (bets, o) => rouletteReturn(bets, o.n) },
   dc: { game: 'dice', name: 'Dice', ok: diceFace, min: DICE.min, draw: () => ({ dice: [rand(6) + 1, rand(6) + 1, rand(6) + 1] }), pay: (bets, o) => chuckReturn(bets, o.dice) },
-  b6: { game: 'bigsix', name: 'Big Six', ok: bigSixSpot, min: BIG6.min, draw: () => ({ i: rand(BIG_SIX.length) }), pay: (bets, o) => bigSixReturn(bets, o.i) },
+  b6: { game: 'bigsix', name: 'Big Six', ok: bigSixSpot, min: BIG6.min, reveal: BIG6.reveal, draw: () => ({ i: rand(BIG_SIX.length) }), pay: (bets, o) => bigSixReturn(bets, o.i) },
   hr: { game: 'race', name: NEWS.games.race, ok: raceSpot, min: RACE_MIN, race: true, draw: (r) => ({ order: raceOrder(r) }), pay: (bets, o, r) => raceReturn(bets, o.order, r) },
 };
 
@@ -196,7 +196,7 @@ export class Casino extends DurableObject {
       const pay = g.pay(p.bets, st.out, st.r);
       results[account] = { stake: p.staked, pay };
       if (pay) st.owe.push({ account, c: pay, key: id + ':' + st.r + ':' + account + ':pay', game: g.game, name: p.name });
-      this.settled(account, g.name, pay - p.staked);
+      this.settled(account, g.name, pay - p.staked, g.reveal);
     }
     await this.save(id);
     for (const c of this.conns()) if (c.subs.has(id) || results[c.account]) this.text(c, ['draw', id, st.r, st.out, results[c.account] || { stake: 0, pay: 0 }]);
@@ -218,11 +218,11 @@ export class Casino extends DurableObject {
   /**
    * The one hook every table calls when a round or hand settles: once per player with their net result in cents (payouts
    * less every stake that round, splits and doubles included) and the game's name from NEWS.games. Big wins and losses
-   * go to the room (roundEvent in server/news.js).
+   * go to the room (roundEvent in server/news.js), after ms later for a table whose result is still animating.
    */
-  settled(account, game, net) {
+  settled(account, game, net, after = 0) {
     const e = roundEvent(account, game, net);
-    if (e) this.ctx.waitUntil?.(announce(this.env, this.room, [e]));
+    if (e) this.ctx.waitUntil?.(after ? new Promise((r) => setTimeout(r, after)).then(() => announce(this.env, this.room, [e])) : announce(this.env, this.room, [e]));
   }
 
   felt(id) {

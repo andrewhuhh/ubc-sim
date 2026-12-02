@@ -30,6 +30,7 @@ export class SharedRound {
     this.hist = [];
     this.last = {};
     this.out = null;
+    this.next = null;
     this.release = null;
     this.timer = 0;
     this.ph = null;
@@ -93,6 +94,7 @@ export class SharedRound {
     const r = this.round;
     if (r !== this.r) {
       if (this.r >= 0 && Object.keys(this.bets).length) this.last = this.bets;
+      if (this.next) this.landed();
       this.r = r;
       this.mine = {};
       this.queued = {};
@@ -137,10 +139,12 @@ export class SharedRound {
     for (const [k, v] of Object.entries(this.last)) this.bet(k, v);
   }
 
-  /** The game's animation landed: the wallet may show the settled balance. */
+  /** The game's animation landed: the wallet may show the settled balance and the result joins the history. */
   landed() {
     this.release?.();
     this.release = null;
+    if (this.next) this.hist = [this.next, ...this.hist].slice(0, 12);
+    this.next = null;
   }
 
   on(m) {
@@ -152,6 +156,7 @@ export class SharedRound {
       if (s.r === this.r) {
         this.felt = s.felt;
         this.out = s.out;
+        this.next = s.out;
       }
     } else if (kind === 'felt') {
       if (m[2] === this.r) this.felt = m[3];
@@ -165,8 +170,7 @@ export class SharedRound {
       this.game.refused(m[3]);
     } else if (kind === 'draw') {
       if (m[2] !== this.r) return;
-      this.out = m[3];
-      this.hist = [m[3], ...this.hist].slice(0, 12);
+      this.out = this.next = m[3];
       this.game.drawn(m[3], m[4]);
     } else if (kind === 'down') {
       this.sent.clear();

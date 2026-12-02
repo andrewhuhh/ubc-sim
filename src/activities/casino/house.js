@@ -6,7 +6,7 @@ import { ROULETTE_BETS, BIG_SIX_ODDS } from './rules.js';
 
 export const ROULETTE = { min: 50 };
 export const DICE = { min: 50 };
-export const BIG6 = { min: 50 };
+export const BIG6 = { min: 50, reveal: 8000 };
 /** Blackjack (server/blackjack.js): 4 seats, a 4-deck shoe cut at 75%, and the round's timings in ms. */
 export const BJ = { min: 100, seats: 4, decks: 4, cut: 52, bet: 10000, rush: 2000, turn: 15000, rest: 4000, card: 350 };
 /** Hold'em at the Casino DO (server/poker.js): blinds, the smallest buy-in, the turn clock, the pause after a hand and before the first. */
