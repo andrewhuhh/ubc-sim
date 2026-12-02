@@ -96,7 +96,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win or a paintball tag. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag or a coin flip duel win. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     const who = this.who(it.name, it.code);
@@ -108,6 +108,8 @@ export class Multiplayer {
       this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game], 'roster');
     } else if (it.k === 'ko') {
       this.chat.notice([who, ' tagged ', this.who(it.who, it.wc)], 'roster');
+    } else if (it.k === 'flip' && Number.isSafeInteger(it.c)) {
+      this.chat.notice([who, ' won ' + money(it.c) + ' in a coin flip' + (it.who ? ' against ' : '')].concat(it.who ? [this.who(it.who, it.wc)] : []), 'roster');
     }
   }
 

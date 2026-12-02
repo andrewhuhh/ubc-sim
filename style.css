@@ -950,6 +950,24 @@ body.touch #viewfinder .vf-btns { display: block; }
 .cl-btn.go { background: #34c759; color: #fff; }
 .cl-btn.end { background: #ff3b30; color: #fff; }
 .cl-btn.on { background: var(--ph-ink); color: #fff; }
+.pf { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 0 6px; text-align: center; }
+.pf-name { font-size: 22px; font-weight: 750; }
+.pf-sub { font-size: 13px; color: var(--ph-ink-2); }
+.pf-btns { display: flex; gap: 8px; margin-top: 10px; }
+.pf-btns .ui-btn.on { background: #34c759; border-color: #34c759; color: #fff; opacity: 1; }
+.pf-duel { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.pf-chips { display: flex; gap: 6px; }
+.pf-chips .ui-btn { flex: 1; }
+.pf-chips .ui-btn.on { background: var(--ui-gold); border-color: var(--ui-gold); color: var(--ui-navy); }
+.pf-wager { display: flex; align-items: center; gap: 6px; }
+.pf-wager span { font-weight: 700; }
+.pf-wager .ui-input { flex: 1; min-width: 0; }
+.pf-note { font-size: 12px; color: var(--ph-ink-2); }
+.fl { padding-top: 32px; }
+.fl-amt { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.fl.done.won .fl-amt { color: #1f8a3c; }
+.fl-time { width: 70%; margin-top: 6px; }
+.fl .cl-btns { margin-top: 36px; }
 body.at-table .cl { padding-top: 12px; }
 body.at-table .cl-btns { margin-top: 20px; }
 
