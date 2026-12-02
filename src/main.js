@@ -4,7 +4,8 @@ import { buildWorld } from './world/world.js';
 import { Physics } from './world/physics.js';
 import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS } from './world/places.js';
 import { groundQueries, pickSpawn } from './world/ground.js';
-import { Avatar, makeBike, randomLook } from './player/avatar.js';
+import { Avatar, makeBike } from './player/avatar.js';
+import { randomLook } from './player/look.js';
 import { Sky, fetchWeather, WEATHER_LABELS } from './render/sky.js';
 import { drawMap, Minimap, FullMap } from './ui/map.js';
 import { loadTerrain, heightAt, slopeAt, GROUND, WATER_LEVEL } from './world/terrain.js';
@@ -798,7 +799,7 @@ function step(dt) {
   trav.spin(dt, wasGrounded);
 
   const mode = P.riding ? 'ride' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
-  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : hs, { crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
+  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : hs, { crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
@@ -1126,7 +1127,7 @@ function frame(now) {
   backpack.update(dt);
   trav.update(dt, camera);
   prof.lap('traverse');
-  mp.update(dt, camera, P, Math.abs(bike.speed), state);
+  mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act);
   prof.lap('multiplayer');
   voice.update(camera, P.pos);
   prof.lap('voice');

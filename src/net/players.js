@@ -181,7 +181,8 @@ export class RemotePlayers {
       const ease = 1 - Math.exp(-12 * dt);
       e.crouch = (e.crouch || 0) + ((s.pose ? 1 : 0) - (e.crouch || 0)) * ease;
       e.slide = (e.slide || 0) + ((s.pose === 2 ? 1 : 0) - (e.slide || 0)) * ease;
-      e.avatar.animate(dt, peer.away ? 'idle' : s.mode === 'drive' ? 'sit' : s.mode, s.pose === 2 ? 0 : s.speed, { vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide });
+      const fx = e.avatar.remote(dt, peer.away ? 0 : s.act);
+      e.avatar.animate(dt, peer.away ? 'idle' : s.mode === 'drive' ? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide });
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       const shadow = d < SHADOW_RANGE;
       if (shadow !== e.shadow) {
