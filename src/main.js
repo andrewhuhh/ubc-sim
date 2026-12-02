@@ -363,7 +363,7 @@ document.addEventListener('pointerlockchange', () => {
   if (state === 'play' && !held?.active && !mapOpen && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone();
 });
 addEventListener('mousedown', (e) => {
-  if (state !== 'play' || !held?.active || e.target !== canvas) return;
+  if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
   e.stopPropagation();
   held.close();
 }, true);
@@ -840,8 +840,8 @@ const backpack = new Backpack({
   canSell: () => !!shops.near,
   sell: () => { held.close(); shops.act(); },
 });
-held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', view: new THREE.Vector3(0, 1.52, 0.98), root: backpack.root, onOpen: () => backpack.show(true, held.flat), onClose: () => backpack.show(false) });
-held.open('phone');
+held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: true, view: new THREE.Vector3(0, 1.52, 0.98), root: backpack.root, onOpen: () => backpack.show(true, held.flat), onClose: () => backpack.show(false) });
+held.open("phone");
 const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; } });
 phone.addApp(settingsApp({ sync: syncMenu }));
 const photo = new PhoneCamera({

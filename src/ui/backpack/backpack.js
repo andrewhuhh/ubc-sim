@@ -171,6 +171,7 @@ export class Backpack {
   click(e) {
     if (!this.open || this.flat || !this.ctx.ready() || e.target.closest('.bp-tag')) return;
     const hit = this.hit(e);
+    if (!hit && !this.pick) return this.ctx.close();
     this.pick = hit && hit !== this.pick ? hit : null;
     if (hit) this.ctx.sound?.tick?.();
     this.tagSync();
@@ -209,6 +210,7 @@ export class Backpack {
     }
     const g = this.pick || this.hover;
     if (!g?.slot || this.tag.hidden) return;
+    this.ctx.camera.updateMatrixWorld();
     const p = g.slot.getWorldPosition(new THREE.Vector3()).project(this.ctx.camera), r = this.ctx.canvas.getBoundingClientRect();
     this.tag.style.left = (r.left + (p.x * 0.5 + 0.5) * r.width) + 'px';
     this.tag.style.top = (r.top + (-p.y * 0.5 + 0.5) * r.height) + 'px';
