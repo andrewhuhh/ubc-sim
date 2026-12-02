@@ -5,6 +5,7 @@ import { ground } from './clubkit.js';
 import { bindings as K } from '../../core/bindings.js';
 import { bystander, flinchPose } from '../../npc/bystander.js';
 import { hitTargets } from '../../core/targets.js';
+import { ambient } from '../../npc/chatter.js';
 
 const SHIRTS = ['#0055b7', '#002145', '#f2a900', '#c8102e', '#2e7d4f', '#6b4fa0', '#e86a33', '#f1ece2', '#3d4f63', '#9fb8d6', '#d4587b', '#1f1f24'];
 const PANTS = ['#26304a', '#3a3a40', '#6b5a45', '#1d2430', '#4a5a6a', '#8a7a62'];
@@ -131,10 +132,10 @@ export class Crew {
     const now = performance.now();
     if (show && now > this.chatAt) {
       const pool = this.npcs.filter((n) => n.lines.length && Math.hypot(P.x - n.x, P.z - n.z) < CHAT && now > n.until);
-      if (pool.length) {
+      this.chatAt = now + 12000 + Math.random() * 8000;
+      if (pool.length && ambient(SAY_MS, now)) {
         const n = pool[Math.floor(Math.random() * pool.length)];
         this.say(n, n.lines[n.line++ % n.lines.length]);
-        this.chatAt = now + 7000 + Math.random() * 6000;
       }
     }
     this.render(camera, show, now);

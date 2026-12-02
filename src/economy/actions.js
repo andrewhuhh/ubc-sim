@@ -305,9 +305,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         meter.cast = now;
         meter.wind = ((a.perfect ? LINE.far : num(a.d, LINE.near, LINE.far) ?? LINE.far) / LINE.reel) * 1000 * LINE.slack;
       }
-      const tags = conditions(zone, num(a.h, 0, 24), typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear');
+      const wx = typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear';
+      const tags = conditions(zone, num(a.h, 0, 24), wx);
       if (a.perfect) tags.add('perfect');
-      const c = roll(zone, tags, rand), it = c.item;
+      const c = roll(zone, tags, rand, { real: conditions(zone, null, wx) }), it = c.item;
       const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now };
       if (meter) meter.line = line;
       return { ok: true, line };

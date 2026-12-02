@@ -755,6 +755,9 @@ export function addVehicles(data, group, paint, parking = {}) {
       eye.fromArray(it.T.seats[seat].eye).applyMatrix4(matrix(it));
       return tilt.setFromEuler(_e.set(it.pitch, it.a, it.roll, 'YXZ')).multiply(_q.setFromAxisAngle(UP, -it.a));
     },
+    shape(it) {
+      return { geometry: it.g.geo, matrix: matrix(it) };
+    },
     seatAt(it, seat, out) {
       return out.set(seat.x, seat.y + 0.04, seat.z).applyMatrix4(matrix(it));
     },
