@@ -46,6 +46,19 @@ export class Clubs {
     return '';
   }
 
+  get target() {
+    if (this.ctx.yields?.()) return null;
+    for (const c of this.list) {
+      const prompt = c.prompt;
+      if (!prompt) continue;
+      const talk = c.cast?.nearest ?? c.crew?.near;
+      const who = c.booth?.npc ?? (talk?.name && prompt.includes(talk.name) ? talk : null);
+      const person = typeof who?.x === 'number' ? who : null;
+      return { key: person ?? c, prompt, act: () => c.press(), person };
+    }
+    return null;
+  }
+
   get table() {
     return this.festival.active;
   }
