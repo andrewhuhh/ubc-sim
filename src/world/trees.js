@@ -672,7 +672,7 @@ export function addTrees(group, trees, renderer) {
 
   const leafy = items.filter((it) => DECIDUOUS.has(it.sp));
   if (leafy.length) {
-    const LITTER = 1 / 3, x0 = Math.min(...leafy.map((it) => it.x)) - 20, z0 = Math.min(...leafy.map((it) => it.z)) - 20;
+    const LITTER = 1 / 4, x0 = Math.min(...leafy.map((it) => it.x)) - 20, z0 = Math.min(...leafy.map((it) => it.z)) - 20;
     const cv = document.createElement('canvas');
     cv.width = Math.ceil((Math.max(...leafy.map((it) => it.x)) + 20 - x0) * LITTER);
     cv.height = Math.ceil((Math.max(...leafy.map((it) => it.z)) + 20 - z0) * LITTER);
