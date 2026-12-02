@@ -3,11 +3,17 @@ import { heightAt } from '../world/terrain.js';
 import { colliders, SOLID, BIKE_STEP } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { boxContact, impulse, nearest } from './impact.js';
+import { ride, money } from '../economy/wallet.js';
 
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
 const GRAVITY = 22;
 const PARKED_BRAKE = 7;
+const coast = (s) => 1.5 + 0.012 * s * s;
+const CLAIM_MS = 2000;
+const RACE = 600;
+const CLASH = 3000;
+const NEAR = 100;
 const r2 = (v) => Math.round(v * 100) / 100;
 const tmp = new THREE.Vector3();
 
@@ -24,12 +30,17 @@ export class Driving {
     this.speed = 0;
     this.spin = 0;
     this.slip = 0;
+    this.lean = 0;
     this.loose = new Map();
     this.cand = null;
     this.candD = Infinity;
     this.checkedAt = 0;
     this.net = [0, 0, 0, 0, 0, 0];
     this.remote = new Map();
+    this.claims = new Map();
+    this.peers = null;
+    this.sat = 0;
+    this.clashAt = 0;
     this.engine = null;
     this.hornNode = null;
     for (const T of ctx.vehicles.kinds) {
@@ -74,8 +85,18 @@ export class Driving {
     this.candD = drv ? dd : pd;
   }
 
+  seatOf(d) {
+    const T = this.ctx.vehicles.kinds[d?.[1]], seat = T?.seats[d[5] | 0];
+    return seat ? { pose: seat.pose ?? 'sit', tilt: !!T.spec.lean } : null;
+  }
+
+  holder(it, i) {
+    const c = this.claims.get(it.slot + ':' + i);
+    return (i === 0 ? it.driver : it.pax[i]) || (c && performance.now() - c.at < CLAIM_MS ? c.id : null);
+  }
+
   taken(it, i) {
-    return i === 0 ? !!it.driver : !!it.pax[i];
+    return !!this.holder(it, i);
   }
 
   get dist() {
@@ -88,18 +109,49 @@ export class Driving {
   }
 
   get prompt() {
-    if (this.it) return K.hint('interact') + ' Get out · ' + K.hint('passenger') + ' Switch seat';
+    if (this.it) return K.hint('interact') + ' Get out' + (this.it.T.seats.length > 1 ? ' · ' + K.hint('passenger') + ' Switch seat' : '');
     if (this.dist === Infinity) return '';
+    if (this.candSeat && this.cand.driver) return K.hint('passenger') + ' Ride along';
     const ride = this.paxCand && this.candSeat === 0 ? ' · ' + K.hint('passenger') + ' Ride along' : '';
-    return K.hint('interact') + ' ' + (this.candSeat === 0 ? this.spec(this.cand).label : 'Take a seat') + ride;
+    const S = this.spec(this.cand), fee = S.fee ? ' · ' + money(S.fee) : '';
+    return K.hint('interact') + ' ' + (this.candSeat === 0 ? S.label + fee : 'Take a seat') + ride;
   }
 
   press() {
     if (this.it) return this.exit();
     this.checkedAt = 0;
     if (this.dist === Infinity) return false;
-    this.enter(this.cand, this.candSeat);
+    if (this.unlock(this.cand, this.candSeat)) this.enter(this.cand, this.candSeat);
     return true;
+  }
+
+  unlock(it, idx) {
+    const fee = it.T.spec.fee;
+    if (!fee || idx) return true;
+    if (!ride(it.T.kind)) {
+      this.ctx.toast('Not enough on your meal plan', 1600);
+      return false;
+    }
+    this.ctx.tip?.('scooter', { vars: { fee: money(fee) } });
+    return true;
+  }
+
+  dock(it) {
+    const { vehicles } = this.ctx;
+    let best = null, bd = 6;
+    for (const d of vehicles.docks) {
+      const dist = Math.hypot(d.x - it.x, d.z - it.z);
+      if (dist >= bd || vehicles.items.some((o) => o !== it && o.T === it.T && Math.hypot(o.x - d.x, o.z - d.z) < 0.45)) continue;
+      bd = dist;
+      best = d;
+    }
+    if (!best) return;
+    [it.x, it.z, it.a] = [best.x, best.z, best.a];
+    this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
+    it.roll = it.T.spec.kickstand;
+    this.vx = this.vz = this.spin = 0;
+    this.ctx.send('veh', [it.slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
+    this.ctx.toast('Docked', 1200);
   }
 
   ride() {
@@ -109,19 +161,62 @@ export class Driving {
     return true;
   }
 
-  swap() {
-    const it = this.it, n = it?.T.seats.length;
-    if (!it) return false;
+  free() {
+    const it = this.it, n = it.T.seats.length;
     for (let k = 1; k < n; k++) {
       const j = (this.idx + k) % n;
-      if (this.taken(it, j)) continue;
-      this.release();
-      this.sit(it, j);
-      this.ctx.sound.land?.(0.2, 'indoor');
-      return true;
+      if (!this.taken(it, j)) return j;
     }
-    this.ctx.toast('No free seats', 1200);
-    return false;
+    return -1;
+  }
+
+  swap() {
+    if (!this.it) return false;
+    const j = this.free();
+    if (j < 0) {
+      this.ctx.toast('No free seats', 1200);
+      return false;
+    }
+    this.release();
+    this.sit(this.it, j);
+    this.ctx.sound.land?.(0.2, 'indoor');
+    return true;
+  }
+
+  bounce() {
+    this.ctx.toast('Seat taken', 1200);
+    const j = this.free();
+    if (j < 0) return this.exit();
+    this.release();
+    this.sit(this.it, j);
+  }
+
+  tell(it, i, op) {
+    for (const [id, p] of this.peers || []) {
+      const s = p.state;
+      if (s && Math.hypot(s.x - it.x, s.z - it.z) < NEAR) this.ctx.send('seat', [it.slot, i, op], id);
+    }
+  }
+
+  claim(d, from) {
+    if (!Array.isArray(d)) return;
+    const [slot, i, op] = d, it = this.ctx.vehicles.items[slot];
+    if (!it || !Number.isInteger(i) || i < 0 || i >= it.T.seats.length) return;
+    const key = slot + ':' + i, now = performance.now(), mine = this.it === it && this.idx === i;
+    if (op === 0) {
+      if (this.claims.get(key)?.id === from) this.claims.delete(key);
+      return;
+    }
+    if (op < 0) {
+      if (mine) this.bounce();
+      return;
+    }
+    if (it.driver === 'self' || (mine && (!it.driver || it.driver === from))) {
+      const h = this.holder(it, i);
+      if (h && h !== from && (h !== 'self' || it.driver === 'self' || now - this.sat > RACE || this.ctx.selfId < from)) return this.ctx.send('seat', [slot, i, -1], from);
+      if (mine) this.bounce();
+    }
+    this.claims.set(key, { id: from, at: now });
   }
 
   release() {
@@ -129,12 +224,20 @@ export class Driving {
     if (this.idx === 0) {
       this.horn(false);
       it.driver = null;
+      this.roll(it, this.vx, this.vz, this.spin);
       this.vx = this.vz = 0;
     } else it.pax[this.idx] = null;
+    this.tell(it, this.idx, 0);
+  }
+
+  roll(it, vx, vz, spin = 0) {
+    it.vx = vx;
+    it.vz = vz;
+    if (Math.hypot(vx, vz) > 0.3) this.loose.set(it.slot, { it, vx, vz, vy: 0, spin, slip: 0, S: it.T.spec, sent: 0, coast: true });
   }
 
   sit(it, idx) {
-    const { avatar } = this.ctx;
+    const { avatar } = this.ctx, lb = idx ? null : this.loose.get(it.slot);
     this.it = it;
     this.idx = idx;
     this.S = this.spec(it);
@@ -142,10 +245,15 @@ export class Driving {
       it.driver = 'self';
       this.loose.delete(it.slot);
     } else it.pax[idx] = 'self';
-    this.vx = idx ? it.vx || 0 : 0;
-    this.vz = idx ? it.vz || 0 : 0;
+    this.claims.delete(it.slot + ':' + idx);
+    this.sat = performance.now();
+    this.tell(it, idx, 1);
+    this.vx = idx ? it.vx || 0 : lb?.vx || 0;
+    this.vz = idx ? it.vz || 0 : lb?.vz || 0;
+    this.pvx = this.vx;
+    this.pvz = this.vz;
     this.vy = 0;
-    this.steer = this.speed = this.spin = this.slip = 0;
+    this.steer = this.speed = this.spin = this.slip = this.lean = 0;
     this.net[0] = it.slot;
     this.net[1] = this.ctx.vehicles.kinds.indexOf(it.T);
     this.net[2] = it.paint;
@@ -164,13 +272,16 @@ export class Driving {
     this.ctx.sound.land?.(0.3, 'indoor');
   }
 
-  exit() {
+  exit(thrown = false) {
     const { player: P, physics, vehicles, open } = this.ctx;
     const it = this.it;
     if (!it) return false;
     this.horn(false);
     vehicles.solid(it, true);
+    if (!this.idx && it.T.spec.lean) it.roll = it.T.spec.kickstand;
+    if (!this.idx && it.T.spec.fee) this.dock(it);
     if (!this.idx || !it.driver) vehicles.pose(it);
+    const vx = this.idx ? it.vx || 0 : this.vx, vz = this.idx ? it.vz || 0 : this.vz, fast = Math.hypot(vx, vz) > 4;
     const T = it.T, [bx, bz] = T.seats[this.idx].board, spots = [[bx, bz], [-bx, bz], [0, T.z1 + 0.8], [0, T.z0 - 0.8], [bx + Math.sign(bx), bz]];
     let pick = null;
     for (const [lx, lz] of spots) {
@@ -188,11 +299,12 @@ export class Driving {
       pick.y = physics.groundAt(pick.x, pick.z, it.y + 0.6, heightAt(pick.x, pick.z));
     }
     P.pos.copy(pick);
-    P.vel.set(0, 0, 0);
+    P.vel.set(fast ? vx * 0.6 : 0, 0, fast ? vz * 0.6 : 0);
     P.heading = it.a;
     P.grounded = true;
     P.air = 0;
     P.driving = null;
+    this.ctx.avatar.root.rotation.order = 'XYZ';
     this.release();
     this.it = this.S = null;
     this.idx = 0;
@@ -200,7 +312,16 @@ export class Driving {
     this.speed = 0;
     this.checkedAt = 0;
     this.engineOff();
+    if (fast && !thrown) this.ctx.bail?.();
     return true;
+  }
+
+  eject(vx, vz) {
+    const { player: P } = this.ctx;
+    this.exit(true);
+    P.vel.set(vx * 0.35, 4, vz * 0.35);
+    P.grounded = false;
+    this.ctx.bail?.();
   }
 
   step(dt, fwd, side, hand) {
@@ -208,8 +329,11 @@ export class Driving {
     if (!it) return false;
     const { vehicles } = this.ctx;
     if (this.idx) {
+      const s = it.driver && it.driver !== 'self' ? this.peers?.get(it.driver)?.state : null;
+      if (s?.mode === 'drive' && s.drive?.[0] === it.slot && !(s.drive[5] | 0)) this.follow(it, s);
       this.vx = it.vx || 0;
       this.vz = it.vz || 0;
+      if (this.thrown()) return true;
       this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
       this.sync(dt);
       return true;
@@ -217,10 +341,23 @@ export class Driving {
     vehicles.solid(it, false);
     const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / MAX_MOVE)));
     for (let i = 0; i < n; i++) this.integrate(dt / n, fwd, side, hand);
+    if (this.thrown()) {
+      vehicles.solid(it, true);
+      return true;
+    }
     this.ground(this, dt);
     vehicles.solid(it, true);
     vehicles.pose(it);
     this.sync(dt);
+    return true;
+  }
+
+  thrown() {
+    const { pvx = this.vx, pvz = this.vz } = this, eject = this.it.T.spec.eject;
+    this.pvx = this.vx;
+    this.pvz = this.vz;
+    if (!eject || Math.hypot(this.vx - pvx, this.vz - pvz) < eject) return false;
+    this.eject(pvx, pvz);
     return true;
   }
 
@@ -240,6 +377,7 @@ export class Driving {
     const goal = (side * S.steer) / (1 + (vl / S.v0) ** 2);
     this.steer += (goal - this.steer) * (1 - Math.exp(-10 * dt));
     const wb = T.axles[0] - T.axles[1], w = grounded ? (-vl * Math.tan(this.steer) / wb) * (hand ? 1.4 : 1) : 0;
+    if (S.lean) this.lean += (Math.max(-S.lean, Math.min(S.lean, Math.atan2(-vl * w, 9.8))) - this.lean) * (1 - Math.exp(-6 * dt));
     this.vx = fx * vl + lx * vs;
     this.vz = fz * vl + lz * vs;
     const ra = T.axles[1], px = it.x, pz = it.z;
@@ -426,7 +564,7 @@ export class Driving {
       }
       const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(b.vx, b.vz) * dt) / MAX_MOVE)));
       for (let i = 0; i < n; i++) {
-        const h = dt / n, s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - PARKED_BRAKE * h) / s : 0, px = it.x, pz = it.z, pa = it.a;
+        const h = dt / n, s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - (b.coast ? coast(s) : PARKED_BRAKE) * h) / s : 0, px = it.x, pz = it.z, pa = it.a;
         b.vx *= k;
         b.vz *= k;
         b.spin *= Math.exp(-5 * h);
@@ -444,6 +582,8 @@ export class Driving {
       this.ground(b, dt);
       vehicles.pose(it);
       const rest = Math.hypot(b.vx, b.vz) < 0.05 && Math.abs(b.spin) < 0.02;
+      it.vx = rest ? 0 : b.vx;
+      it.vz = rest ? 0 : b.vz;
       if (rest || now - b.sent > 100) {
         b.sent = now;
         this.ctx.send('veh', [slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
@@ -457,6 +597,12 @@ export class Driving {
     const it = this.ctx.vehicles.items[d[0]];
     if (!it || it.driver) return;
     this.loose.delete(it.slot);
+    const now = performance.now(), dt = (now - (it.placedAt || 0)) / 1000;
+    if (dt > 0.05) {
+      it.vx = dt < 0.5 ? (d[1] - it.x) / dt : 0;
+      it.vz = dt < 0.5 ? (d[2] - it.z) / dt : 0;
+      it.placedAt = now;
+    }
     [, it.x, it.z, it.a] = d;
     this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
     this.ctx.vehicles.pose(it);
@@ -514,23 +660,28 @@ export class Driving {
     const k = 1 - Math.exp(-10 * dt);
     if (b.vy === 0) {
       it.pitch += (Math.atan2(rear - front, wb) - it.pitch) * k;
-      it.roll += (Math.atan2(left - right, T.track) - it.roll) * k;
+      it.roll += ((T.spec.lean ? (b === this ? this.lean : it.T.spec.kickstand) : Math.atan2(left - right, T.track)) - it.roll) * k;
     }
     if (b === this) this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
   }
 
   sync(dt) {
     const it = this.it, T = it.T, { player: P, avatar } = this.ctx;
-    const seat = T.seats[this.idx], p = this.local(it, seat.x, seat.z, tmp);
-    P.pos.set(p.x, it.y + seat.y, p.z);
+    const seat = T.seats[this.idx], tilt = !!T.spec.lean;
+    if (tilt) P.pos.copy(this.ctx.vehicles.seatAt(it, seat, tmp));
+    else {
+      const p = this.local(it, seat.x, seat.z, tmp);
+      P.pos.set(p.x, it.y + seat.y, p.z);
+    }
     P.vel.set(this.vx, this.vy, this.vz);
     P.heading = it.a;
     P.grounded = true;
     P.air = 0;
     P.climbing = P.swimming = false;
-    avatar.animate(dt, 'sit', 0, { vy: 0 });
+    avatar.animate(dt, seat.pose ?? 'sit', 0, { vy: 0 });
     avatar.root.position.copy(P.pos);
-    avatar.root.rotation.set(0, it.a, 0);
+    if (tilt) avatar.root.rotation.set(it.pitch, it.a, it.roll, 'YXZ');
+    else avatar.root.rotation.set(0, it.a, 0);
     this.net[3] = Math.round(it.pitch * 100) / 100;
     this.net[4] = Math.round(it.roll * 100) / 100;
   }
@@ -610,23 +761,27 @@ export class Driving {
   }
 
   syncRemote(peers) {
-    const { vehicles } = this.ctx;
+    const { vehicles, players, selfId } = this.ctx, now = performance.now();
+    this.peers = peers;
     for (const [id, [it, i]] of this.remoteSeat) if (it.pax[i] === id) it.pax[i] = null;
     this.remoteSeat.clear();
     for (const [id, it] of this.remote) {
       const s = peers.get(id)?.state;
-      if (s?.mode === 'drive' && s.drive?.[0] === it.slot) continue;
+      if (s?.mode === 'drive' && s.drive?.[0] === it.slot && !(s.drive[5] | 0)) continue;
       it.driver = null;
-      it.vx = it.vz = 0;
+      if (peers.has(id)) it.vx = it.vz = 0;
+      else this.roll(it, it.vx || 0, it.vz || 0);
       this.remote.delete(id);
     }
+    let clash = false;
     for (const [id, peer] of peers) {
       const s = peer.state, d = s?.drive;
       if (s?.mode !== 'drive' || !d) continue;
       const it = vehicles.items[d[0]], seat = d[5] | 0;
-      if (!it || vehicles.kinds[d[1]] !== it.T || it.paint !== d[2]) continue;
+      if (!it || vehicles.kinds[d[1]] !== it.T || it.paint !== d[2] || seat >= it.T.seats.length) continue;
+      if (this.it === it && this.idx === seat && selfId > id) clash = true;
       if (seat > 0) {
-        if (seat < it.pax.length && !it.pax[seat]) {
+        if (!it.pax[seat]) {
           it.pax[seat] = id;
           this.remoteSeat.set(id, [it, seat]);
         }
@@ -637,17 +792,37 @@ export class Driving {
         it.driver = id;
         this.remote.set(id, it);
       }
-      const c = Math.cos(s.heading), sn = Math.sin(s.heading), [sx, sz, sy] = it.T.seat;
-      it.a = s.heading;
-      it.vx = s.vx || 0;
-      it.vz = s.vz || 0;
-      this.loose.delete(it.slot);
-      it.x = s.x - sx * c - sz * sn;
-      it.z = s.z + sx * sn - sz * c;
-      it.y = s.y - sy;
-      it.pitch = Number(d[3]) || 0;
-      it.roll = Number(d[4]) || 0;
-      vehicles.pose(it);
+      if (it.driver === id && it !== this.it) this.follow(it, s);
     }
+    for (const [id, it] of this.remote) this.place(players?.avatarOf(id), it, 0);
+    for (const [id, [it, i]] of this.remoteSeat) this.place(players?.avatarOf(id), it, i);
+    this.clashAt = clash ? this.clashAt || now : 0;
+    if (clash && now - this.clashAt > CLASH) this.bounce();
+  }
+
+  follow(it, s) {
+    const d = s.drive, c = Math.cos(s.heading), sn = Math.sin(s.heading), [sx, sz, sy] = it.T.seat;
+    it.a = s.heading;
+    it.vx = s.vx || 0;
+    it.vz = s.vz || 0;
+    this.loose.delete(it.slot);
+    it.x = s.x - sx * c - sz * sn;
+    it.z = s.z + sx * sn - sz * c;
+    it.y = s.y - sy;
+    it.pitch = Number(d[3]) || 0;
+    it.roll = Number(d[4]) || 0;
+    this.ctx.vehicles.pose(it);
+  }
+
+  place(av, it, i) {
+    if (!av) return;
+    const seat = it.T.seats[i];
+    if (it.T.spec.lean) {
+      this.ctx.vehicles.seatAt(it, seat, av.root.position);
+      av.root.rotation.set(it.pitch, it.a, it.roll, 'YXZ');
+      return;
+    }
+    this.local(it, seat.x, seat.z, av.root.position).y += seat.y;
+    av.root.rotation.set(0, it.a, 0);
   }
 }

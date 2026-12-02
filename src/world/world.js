@@ -6,6 +6,7 @@ import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addVehicles } from './vehicles.js';
+import { PARKING } from './parkingdata.js';
 import { colliders, ARCH, POST } from './colliders.js';
 import { addCrowd, emptyCrowd } from '../npc/crowd.js';
 import { DISTRICT } from '../core/district.js';
@@ -389,7 +390,7 @@ export function buildWorld(data, renderer) {
   const grass = addGrass(data, group);
   const lamps = addLamps(data, group, paintMaterial);
   const furniture = addFurniture(data, group, paintMaterial);
-  const vehicles = addVehicles(data, group, paintMaterial);
+  const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
   const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
   poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
 
