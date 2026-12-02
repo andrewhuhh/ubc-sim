@@ -99,3 +99,13 @@ export function chuckReturn(bets, dice) {
   }
   return pay;
 }
+
+/** Big Six: what each symbol pays to one, and the 54 slots of the wheel clockwise from the joker (24 $1, 15 $2, 7 $5, 4 $10, 2 $20, a joker and a logo). */
+export const BIG_SIX_ODDS = { 1: 1, 2: 2, 5: 5, 10: 10, 20: 20, joker: 40, logo: 40 };
+export const BIG_SIX = ['joker', 1, 2, 1, 5, 1, 2, 1, 10, 1, 2, 1, 5, 1, 2, 1, 20, 1, 2, 1, 5, 1, 2, 5, 10, 1, 2, 'logo', 1, 2, 1, 5, 1, 2, 1, 10, 1, 2, 1, 5, 1, 2, 1, 20, 1, 2, 1, 5, 2, 1, 2, 10, 1, 2].map(String);
+
+/** What the wheel landing on slot i returns on { symbol: cents }: the stake back plus its odds on the winning symbol. */
+export function bigSixReturn(bets, i) {
+  const s = BIG_SIX[i], amt = bets[s];
+  return amt ? amt * (BIG_SIX_ODDS[s] + 1) : 0;
+}
