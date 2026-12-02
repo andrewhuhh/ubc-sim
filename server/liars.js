@@ -143,10 +143,8 @@ export class LiarsTable {
     if (t.phase === 'done' && this.st.settled !== t.game) {
       this.st.settled = t.game;
       const w = t.seats[t.winner];
-      if (w && t.pot) {
-        this.owe(w.id, t.pot, 'pot');
-        this.casino.announce(w.id, "Liar's dice", t.pot - w.paid);
-      }
+      if (w && t.pot) this.owe(w.id, t.pot, 'pot');
+      for (const s of t.seats) if (s?.paid) this.casino.settled(s.id, "Liar's dice", (s === w ? t.pot : 0) - s.paid);
       t.pot = 0;
       this.st.dl = now + this.ms.pause;
     } else if (t.phase === 'bid') this.st.dl = now + this.ms.turn;
