@@ -10,6 +10,7 @@ import { gameNow } from '../net/clock.js';
 import { makeFight, isCombat } from './npcfight.js';
 import { bindings as K } from '../core/bindings.js';
 import { hitTargets } from '../core/targets.js';
+import { makeVisitors } from './visitors.js';
 
 const POPULATION = 340;
 const RADIUS = 170;
@@ -144,7 +145,8 @@ export function addCrowd(data, group, paint, ground) {
   const campus = new Campus(data, nav);
   const roster = makeRoster(campus, POPULATION);
   const memory = loadMemory();
-  const bodies = makeBodies(paint, MAX_ACTIVE);
+  const bodies = makeBodies(paint, MAX_ACTIVE + QUALITY.visitors);
+  const visitors = makeVisitors({ nav, campus, group, paint, ground });
   group.add(bodies.people, bodies.umbrellas);
   let hud = null;
   const queue = [];
@@ -472,6 +474,7 @@ export function addCrowd(data, group, paint, ground) {
       stepping.length = 0;
       for (const c of active) stepping.push(c);
       for (const c of stepping) if (c.rt) stepActive(c, step, isWet);
+      visitors.update(step, focusPos, now / H, isWet, bodies, isWet);
       bodies.end();
       let best = GREET_RANGE;
       candidate = null;
@@ -485,16 +488,17 @@ export function addCrowd(data, group, paint, ground) {
     get count() {
       return active.length;
     },
-    /** fn(x, y, z, c, vx, vz, r) for every visible student: position, the student, knock-back velocity and body radius. */
+    visitors,
+    /** fn(x, y, z, c, vx, vz, r) for every visible student and visitor: position, the person, knock-back velocity and body radius. */
     each(fn) {
       for (const c of active) {
         const rt = c.rt;
         if (rt && rt.fade > 0.5 && rt.mode !== 'ko' && rt.mode !== 'gone') fn(rt.x, rt.y, rt.z, c, rt.kx || 0, rt.kz || 0, rt.target.radius);
       }
+      visitors.each(fn);
     },
-    dodge: (c, x, z, dx, dz) => fight.dodge(c, x, z, dx, dz),
-    knock: (c, vx, vz) => fight.knock(c, vx, vz),
-    shove: (c, dx, dz) => fight.shove(c, dx, dz),
+    knock: (c, vx, vz) => (c.visitor ? undefined : fight.knock(c, vx, vz)),
+    shove: (c, dx, dz) => (c.visitor ? visitors.shove(c, dx, dz) : fight.shove(c, dx, dz)),
     targets() {
       const out = [];
       for (const c of active) if (c.rt && c.rt.fade > 0.5 && fight.targetable(c)) out.push(c.rt.target);
@@ -525,6 +529,7 @@ export function addCrowd(data, group, paint, ground) {
         if (c === candidate) items.push({ x: rt.x, y: y + (bar ? 0.22 : 0), z: rt.z, html: K.hint('wave') + (memory[c.id]?.met ? escape(c.first) : 'Say hi'), kind: 'prompt' });
         else if (named && !bar) items.push({ x: rt.x, y, z: rt.z, html: escape(c.first), kind: 'name', opacity: Math.max(0.3, 1 - d / 14) });
       }
+      visitors.hud(items);
       hud.render(items, camera, show);
     },
   };
@@ -532,4 +537,4 @@ export function addCrowd(data, group, paint, ground) {
   return crowd;
 }
 
-export const emptyCrowd = () => ({ count: 0, update() {}, each() {}, dodge() {}, knock() {}, shove() {}, targets: () => [], greet() {}, attach() {}, hud() {} });
+export const emptyCrowd = () => ({ count: 0, visitors: { count: 0, dogs: 0, targets: () => [] }, update() {}, each() {}, knock() {}, shove() {}, targets: () => [], greet() {}, attach() {}, hud() {} });
