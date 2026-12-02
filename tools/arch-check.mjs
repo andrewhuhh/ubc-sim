@@ -152,7 +152,7 @@ for (const [type, e] of net) {
 }
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
-const { ACTIONS, LAYERS, clash } = await import(pathToFileURL(path.join(SRC, 'core', 'bindings.js')));
+const { ALL_ACTIONS: ACTIONS, LAYERS, clash } = await import(pathToFileURL(path.join(SRC, 'core', 'bindings.js')));
 const handlers = new Map();
 for (const m of mods.values()) {
   for (const k of m.src.matchAll(/\bK\.(?:is|held)\(\s*[\w.]+\s*,\s*['"](\w+)['"]\s*(\+)?/g)) {

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { BANDS, BOX, PIECE, WEAR, TIERS, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
 import { PATCH, patchOdds } from '../../economy/closet.js';
 import { clothPrice } from '../../economy/prices.js';
-import { shopTags, shopMod, satOf, GLUT } from '../../economy/actions.js';
+import { shopMod, satOf, GLUT } from '../../economy/actions.js';
 import { items, onBag, sellCloth } from '../../economy/inventory.js';
 import { economy, onEconomy, request } from '../../net/ledger.js';
 import { money } from '../../economy/wallet.js';
@@ -288,7 +288,7 @@ export class Sewing {
   quote(band, list) {
     const m = this.market();
     if (!m) return 0;
-    const mod = shopMod(m.shop, shopTags(m.h, m.wet));
+    const mod = shopMod(m.shop, m.tags);
     let n = satOf(economy().shops, m.shop.id, 'cloth:' + band, Date.now());
     return list.reduce((sum, x) => sum + Math.max(1, Math.round(clothPrice(band, x.w) * mod * Math.max(GLUT.floor, 1 / (1 + GLUT.slope * n++)))), 0);
   }
@@ -312,7 +312,7 @@ export class Sewing {
   sell(band, all) {
     const m = this.market(), list = [...this.cloth(band)].reverse().slice(0, all ? undefined : 1);
     if (!m || !list.length) return;
-    const r = sellCloth(m.shop.id, list.map((x) => x.u), m.h, m.wet);
+    const r = sellCloth(m.shop.id, list.map((x) => x.u));
     if (!r.ok) return;
     this.ctx.toast?.('Sold ' + (list.length > 1 ? list.length + ' × ' : '') + BANDS[band].name.toLowerCase() + ' cloth for ' + money(r.c), 2200);
     this.ctx.sound?.chime?.([660, 880, 1046]);

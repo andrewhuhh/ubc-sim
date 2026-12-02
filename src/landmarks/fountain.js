@@ -4,11 +4,11 @@ import { STEP } from '../world/physics.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { PAINT, readable } from '../render/paint.js';
 import { WATER as WATER_U, W_DECL } from '../render/water.js';
+import { gameNow } from '../net/clock.js';
 
 const R = 8.9, POOL = 7.98, SEAT = 0.46, LIP = 0.58, WATER = 0.5, FLOOR = 0.22;
 const DISC = { r: 5.9, phi: (150 * Math.PI) / 180, size: 1.35 };
 const DEG = Math.PI / 180;
-const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
 
 const NOISE = [
   'float fHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }',
@@ -490,11 +490,7 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
       },
     },
     update(dt, time, hour) {
-      let h = hour;
-      if (h == null) {
-        const parts = Object.fromEntries(fmt.formatToParts(new Date()).map((q) => [q.type, q.value]));
-        h = Number(parts.hour) + Number(parts.minute) / 60;
-      }
+      const h = hour ?? gameNow().hour;
       const min = (h % 1) * 60;
       const target = (min >= 50 ? 0.85 + 0.035 * (min - 50) : 0.85) * (h < 6 || h >= 23 ? 0.75 : 1);
       level += (target - level) * (1 - Math.exp(-Math.min(dt, 0.5) * 0.6));

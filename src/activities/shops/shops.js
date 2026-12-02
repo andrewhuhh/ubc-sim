@@ -4,11 +4,13 @@ import { frame, merge, block, post, solid, signTexture, mapIcon } from '../kit/c
 import { paintMaterial, readable } from '../../render/paint.js';
 import { slopeAt } from '../../world/terrain.js';
 import { isClear, nearestPath } from '../../world/clear.js';
-import { propMaterial, vancouverHour } from '../kit/socialkit.js';
+import { propMaterial } from '../kit/socialkit.js';
 import { SHOPS, CARTS, TIMES } from './shopdata.js';
 import { Stall, STALLS } from './stall.js';
-import { CATEGORIES, category, nameOf, itemOf } from '../../economy/prices.js';
+import { CATEGORIES, category, nameOf, itemOf, conditionOf } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, quote, GLUT } from '../../economy/actions.js';
+import { hourAt } from '../../core/gametime.js';
+import { serverNow } from '../../net/account.js';
 import { items, sell } from '../../economy/inventory.js';
 import { BOX } from '../../player/cosmeticdata.js';
 import { economy } from '../../net/ledger.js';
@@ -18,7 +20,7 @@ import { stat, best } from '../../core/stats.js';
 
 const TALK = 2.8, SHOW = 300, DRESS = 90, PEER_GAP = 300;
 const kind = (e) => e.k + ':' + e.id;
-const group = (e) => kind(e) + (e.shiny ? '*' : '');
+const group = (e) => kind(e) + (e.shiny ? '*' : '') + (e.q ? '~' + e.q : '');
 const pct = (m) => (m >= 1 ? '+' : '−') + Math.round(Math.abs(m - 1) * 100) + '%';
 const first = (s) => s.name.split(' ')[0];
 const _n = new THREE.Vector3();
@@ -98,17 +100,13 @@ export class Shops {
     return [ax, az];
   }
 
-  hour() {
-    return this.ctx.hour?.() ?? vancouverHour();
-  }
-
   wet() {
     const w = this.ctx.weather?.();
     return w === 'rain' || w === 'snow';
   }
 
   tags() {
-    return shopTags(this.hour(), this.wet());
+    return shopTags(hourAt(serverNow()), this.wet());
   }
 
   mod(shop, tags = this.tags()) {
@@ -131,7 +129,7 @@ export class Shops {
     const out = new Map();
     for (const e of items()) {
       if (shop && !shop.buys[category(e)]) continue;
-      const g = out.get(group(e)) || out.set(group(e), { key: group(e), name: nameOf(e) + (e.shiny ? ' ✦' : ''), cat: category(e), list: [] }).get(group(e));
+      const g = out.get(group(e)) || out.set(group(e), { key: group(e), name: nameOf(e) + (e.q ? ' · ' + conditionOf(e) : '') + (e.shiny ? ' ✦' : ''), cat: category(e), list: [] }).get(group(e));
       g.list.push(e);
     }
     for (const g of out.values()) g.list.sort((a, b) => this.quote(shop, b) - this.quote(shop, a));
@@ -157,7 +155,7 @@ export class Shops {
     const g = this.groups(shop).find((g) => g.key === key);
     if (!g) return false;
     const list = all ? g.list : g.list.slice(0, 1);
-    const r = sell(shop.id, list.map((e) => e.u), this.hour(), this.wet());
+    const r = sell(shop.id, list.map((e) => e.u));
     if (!r.ok) return false;
     stat('shop.sold', list.length);
     stat('shop.at.' + shop.id);

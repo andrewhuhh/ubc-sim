@@ -6,6 +6,7 @@ import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { QUALITY } from '../core/quality.js';
 import { isClear, clearNear } from './clear.js';
+import { gameNow } from '../net/clock.js';
 
 export const OAK = 0, MAPLE = 1, ORNAMENTAL = 2, FIR = 3, CEDAR = 4;
 export const SPECIES = [
@@ -239,19 +240,14 @@ function leafTexture() {
 }
 
 class Geo {
-  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.b = []; }
 
-  vert(p, n, c, uv) {
+  vert(p, n, c, uv, b = NO_SWAY) {
     this.p.push(p[0], p[1], p[2]);
     this.n.push(n[0], n[1], n[2]);
     this.c.push(c.r, c.g, c.b);
     this.u.push(uv[0], uv[1]);
-  }
-
-  mesh(geo, hex) {
-    const g = geo.index ? geo.toNonIndexed() : geo;
-    const c = new THREE.Color(hex), p = g.attributes.position.array, n = g.attributes.normal.array;
-    for (let i = 0; i < p.length; i += 3) this.vert([p[i], p[i + 1], p[i + 2]], [n[i], n[i + 1], n[i + 2]], c, BARK_UV);
+    this.b.push(b[0], b[1], b[2]);
   }
 
   geometry() {
@@ -260,15 +256,17 @@ class Geo {
     out.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     out.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     out.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
+    out.setAttribute('aBranch', new THREE.Float32BufferAttribute(this.b, 3));
     out.computeBoundingSphere();
     return out;
   }
 }
 
+const NO_SWAY = [0, 0, 1];
 const LIGHT = new THREE.Color('#fbfcf4'), DARK = new THREE.Color('#aebd9f');
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpN = new THREE.Vector3(), tmpC = new THREE.Color();
 
-function card(G, c, ux, uy, uz, vx, vy, vz, uvr, crownC, crownE, out = 0.45, tint = null) {
+function card(G, c, ux, uy, uz, vx, vy, vz, uvr, crownC, crownE, out = 0.45, tint = null, sway = null) {
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   const pts = corners.map(([a, b]) => [c[0] + ux * a + vx * b, c[1] + uy * a + vy * b, c[2] + uz * a + vz * b]);
   const uvs = corners.map(([a, b]) => [uvr[0] + (uvr[2] - uvr[0]) * (a + 1) / 2, uvr[1] + (uvr[3] - uvr[1]) * (b + 1) / 2]);
@@ -282,90 +280,182 @@ function card(G, c, ux, uy, uz, vx, vy, vz, uvr, crownC, crownE, out = 0.45, tin
     const t = THREE.MathUtils.clamp(0.5 + dy / (crownE[1] * 2.2), 0, 1) * (1 - out) + THREE.MathUtils.clamp(Math.hypot(dx, dz) / (crownE[0] * 1.2), 0, 1) * out;
     tmpC.copy(DARK).lerp(LIGHT, t);
     if (tint) tmpC.multiply(tint);
-    G.vert(p, [tmpN.x, tmpN.y, tmpN.z], tmpC, uvs[k]);
+    G.vert(p, [tmpN.x, tmpN.y, tmpN.z], tmpC, uvs[k], sway ? [sway[0], sway[1], 1 - t] : NO_SWAY);
   }
 }
 
-export function randomCard(G, r, c, size, uvr, crownC, crownE, tint = null) {
+export function randomCard(G, r, c, size, uvr, crownC, crownE, tint = null, sway = null) {
   tmpN.set(r() * 2 - 1, (r() * 2 - 1) * 0.7, r() * 2 - 1).normalize();
   tmpA.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(tmpN).normalize().multiplyScalar(size / 2);
   tmpB.crossVectors(tmpN, tmpA).normalize().multiplyScalar(size / 2);
-  card(G, c, tmpA.x, tmpA.y, tmpA.z, tmpB.x, tmpB.y, tmpB.z, uvr, crownC, crownE, 0.45, tint);
+  card(G, c, tmpA.x, tmpA.y, tmpA.z, tmpB.x, tmpB.y, tmpB.z, uvr, crownC, crownE, 0.45, tint, sway);
 }
 
-function limb(G, r0, r1, len, tilt, yaw, x, y, z, hex, seg = 5) {
-  G.mesh(new THREE.CylinderGeometry(r1, r0, len, seg, 1, true).translate(0, len / 2, 0).rotateZ(tilt).rotateY(yaw).translate(x, y, z), hex);
-}
-
-const BROAD = {
-  [OAK]: { trunk: [0.62, 0.4, 4.8, 7], limbs: [4, 0.3, 5.6, 0.78, 3.4], c: [0, 10.6, 0], e: [5.0, 3.6], n: 16, br: [2.3, 3.0], sy: 0.85, fill: 4.4 },
-  [MAPLE]: { trunk: [0.34, 0.22, 4.0, 6], limbs: [3, 0.16, 3.2, 0.6, 2.8], c: [0, 7.4, 0], e: [2.9, 2.4], n: 11, br: [1.7, 2.2], sy: 0.9, fill: 2.9 },
-  [ORNAMENTAL]: { trunk: [0.2, 0.14, 1.9, 5], limbs: [3, 0.12, 2.7, 0.72, 1.5], c: [0, 4.4, 0], e: [2.4, 1.2], n: 9, br: [1.35, 1.7], sy: 0.66, fill: 2.0 },
-};
-
-function broadModel(sp, seed, lod) {
-  const S = SPECIES[sp], C = BROAD[sp], r = rng(seed), G = new Geo();
-  const [t0, t1, th, ts] = C.trunk, [ln, l0, ll, lt, ly] = C.limbs;
-  limb(G, t0, t1, th, 0, 0, 0, 0, 0, S.bark, lod ? 5 : ts);
-  for (let i = 0; i < ln; i++) {
-    const tilt = lt + r() * 0.3, yaw = (i / ln) * Math.PI * 2 + r();
-    if (!lod) limb(G, l0, l0 * 0.35, ll, tilt, yaw, 0, ly, 0, S.bark, 4);
-  }
-  const ce = [C.e[0] + C.br[1] * 0.6, C.e[1] + C.br[1] * 0.5];
-  const per = lod ? 1 : 4, grow = lod ? 1.55 : 1;
-  for (let k = 0; k < (lod ? 2 : 6); k++) randomCard(G, r, [C.c[0] + (r() - 0.5) * C.fill, C.c[1] + (r() - 0.5) * C.fill * C.sy, C.c[2] + (r() - 0.5) * C.fill], C.fill * 1.9 * grow, LEAF_UV, C.c, ce);
-  for (let i = 0; i < C.n; i++) {
-    const y = 1 - ((i + 0.5) / C.n) * 1.75, rad = Math.sqrt(Math.max(0, 1 - y * y)), phi = i * 2.39996 + r() * 0.5;
-    const br = C.br[0] + r() * (C.br[1] - C.br[0]);
-    const bx = C.c[0] + Math.cos(phi) * rad * C.e[0], by = C.c[1] + y * C.e[1], bz = C.c[2] + Math.sin(phi) * rad * C.e[0];
-    for (let k = 0; k < per; k++) {
-      const j = lod ? 0 : br * 0.45;
-      randomCard(G, r, [bx + (r() - 0.5) * j * 2, by + (r() - 0.5) * j * 2 * C.sy, bz + (r() - 0.5) * j * 2], br * 2.1 * grow, LEAF_UV, C.c, ce);
+// A tapered bark tube through pts (Vector3s) with radii per point, darker low down and inside the crown (vertex AO),
+// and a sway weight running from w0 at its base to w1 at its tip.
+function tube(G, pts, radii, sides, bark, w0, w1, phase, crown) {
+  const t0 = pts[1].clone().sub(pts[0]).normalize();
+  const ref = Math.abs(t0.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const rings = pts.map((c, i) => {
+    const t = pts[Math.min(i + 1, pts.length - 1)].clone().sub(pts[Math.max(i - 1, 0)]).normalize();
+    const u = new THREE.Vector3().crossVectors(t, ref).normalize(), v = new THREE.Vector3().crossVectors(t, u);
+    const inner = Math.hypot(c.x / crown[2], (c.y - crown[1]) / crown[3], c.z / crown[2]);
+    const ao = THREE.MathUtils.clamp(0.7 + c.y * 0.12, 0.7, 1) * (inner < 1 ? 0.78 + inner * 0.2 : 1);
+    const col = new THREE.Color(bark).multiplyScalar(ao);
+    const w = w0 + (w1 - w0) * (i / (pts.length - 1));
+    return Array.from({ length: sides }, (_, k) => {
+      const a = (k / sides) * Math.PI * 2;
+      const n = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(v, Math.sin(a));
+      return { p: c.clone().addScaledVector(n, radii[i]), n, col, b: [w, phase, ao] };
+    });
+  });
+  for (let i = 0; i + 1 < rings.length; i++) {
+    for (let k = 0; k < sides; k++) {
+      const a = rings[i][k], b = rings[i][(k + 1) % sides], c = rings[i + 1][(k + 1) % sides], d = rings[i + 1][k];
+      for (const q of [a, b, c, a, c, d]) G.vert([q.p.x, q.p.y, q.p.z], [q.n.x, q.n.y, q.n.z], q.col, BARK_UV, q.b);
     }
   }
+}
+
+// Broadleaf templates. trunk: base radius, fork radius, faces; fork: where the trunk ends, as a share of the crown's
+// half height; limbs: scaffold limbs leaving the trunk at staggered heights, with faces sides; twigs: short branches
+// out to the farthest clumps; clumps: leaf clumps on branch ends;
+// card: clump size; lean and wind: trunk lean and wander; flat: squash of the crown's top.
+const ARBUTUS = 5;
+const BROAD = {
+  [OAK]: { trunk: [0.56, 0.24, 6], fork: 0.55, limbs: 4, faces: 3, twigs: 2, leader: true, clumps: 13, card: 4.8, lean: 0.25, wind: 0.2, flat: 0.9 },
+  [MAPLE]: { trunk: [0.31, 0.12, 4], fork: 0.4, limbs: 3, faces: 3, twigs: 0, leader: true, clumps: 10, card: 3.4, lean: 0.2, wind: 0.15, flat: 1 },
+  [ORNAMENTAL]: { trunk: [0.18, 0.1, 4], fork: 0.15, limbs: 3, faces: 3, twigs: 0, leader: false, clumps: 9, card: 2.8, lean: 0.12, wind: 0.1, flat: 0.75 },
+  [ARBUTUS]: { trunk: [0.3, 0.12, 5], fork: 0.5, limbs: 3, faces: 3, twigs: 1, leader: false, clumps: 10, card: 3.3, lean: 1.1, wind: 0.6, flat: 0.85, bark: '#8f3f24', young: '#b97a45' },
+};
+
+function broadModel(form, seed, lod) {
+  const S = SPECIES[form === ARBUTUS ? MAPLE : form], C = BROAD[form], r = rng(seed), G = new Geo();
+  const ex = S.R * 0.92, ey = (S.H - S.base) / 2, cy = S.base + ey;
+  const crownC = [0, cy, 0], crownE = [ex + C.card * 0.3, ey + C.card * 0.3], crown = [0, cy, ex, ey];
+  const bark = C.bark || S.bark, twigBark = C.young || bark;
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const leanA = r() * Math.PI * 2;
+  const forkY = S.base + ey * C.fork;
+  const lx = Math.cos(leanA) * C.lean, lz = Math.sin(leanA) * C.lean;
+  const trunkAt = (t) => V(lx * t + Math.sin(t * 5 + seed) * C.wind * t, forkY * t, lz * t + Math.cos(t * 4 + seed) * C.wind * t);
+
+  const n = lod ? Math.ceil(C.clumps * 0.45) : C.clumps;
+  const targets = [];
+  for (let i = 0; i < n; i++) {
+    const y = 1 - ((i + 0.5) / n) * 1.55, rad = Math.sqrt(Math.max(0, 1 - y * y)), phi = i * 2.39996 + r() * 0.5, k = 0.62 + r() * 0.3;
+    targets.push(V(Math.cos(phi) * rad * ex * k + lx * 0.6, cy + y * ey * k * (y > 0 ? C.flat : 1), Math.sin(phi) * rad * ex * k + lz * 0.6));
+  }
+
+  const [r0, r1, sides] = C.trunk;
+  if (lod) tube(G, [0, 1].map(trunkAt), [r0, r1 + 0.03], 4, bark, 0, 0.1, 0, crown);
+  else tube(G, [0, 0.5, 1].map(trunkAt), [r0, (r0 + r1) / 2 + 0.03, r1 + 0.03], sides, bark, 0, 0.1, 0, crown);
+
+  const limbs = [];
+  for (let j = 0; j < C.limbs; j++) {
+    const t = 0.62 + 0.38 * (j / (C.limbs - 1)) + (r() - 0.5) * 0.08;
+    limbs.push({ a: (j / C.limbs) * Math.PI * 2 + leanA + r() * 0.7, at: trunkAt(Math.min(1, t)), ends: [] });
+  }
+  const leader = C.leader ? { at: trunkAt(1), ends: [], top: true } : null;
+  for (const p of targets) {
+    if (leader && p.y > cy + ey * 0.45) { leader.ends.push(p); continue; }
+    const a = Math.atan2(p.z, p.x);
+    let best = limbs[0], bd = Infinity;
+    for (const l of limbs) {
+      const d = Math.abs(Math.atan2(Math.sin(a - l.a), Math.cos(a - l.a))) + l.ends.length * 0.35;
+      if (d < bd) { bd = d; best = l; }
+    }
+    best.ends.push(p);
+  }
+
+  let twigs = lod ? 0 : C.twigs;
+  for (const l of leader ? [...limbs, leader] : limbs) {
+    if (!l.ends.length) continue;
+    const mean = l.ends.reduce((m, p) => m.add(p), V(0, 0, 0)).multiplyScalar(1 / l.ends.length);
+    const end = l.at.clone().lerp(mean, l.top ? 0.85 : 0.78);
+    const mid = l.at.clone().lerp(end, 0.45);
+    if (!l.top) mid.y += l.at.distanceTo(end) * 0.12;
+    const lr = r1 * (l.top ? 0.9 : 0.85) + 0.02;
+    const phase = r();
+    if (!lod) tube(G, [l.at, mid, end], [lr, lr * 0.62, lr * 0.3], C.faces, twigBark, 0.1, 0.55, phase, crown);
+    for (const p of l.ends) {
+      const from = end.distanceTo(p) > mid.distanceTo(p) * 1.2 ? mid : end;
+      if (twigs > 0 && from.distanceTo(p) > 1.4) {
+        twigs--;
+        tube(G, [from, from.clone().lerp(p, 0.85)], [lr * 0.4, 0.03], 3, twigBark, 0.5, 0.9, phase, crown);
+      }
+      const o = p.clone().sub(V(0, cy, 0)).normalize();
+      for (let k = 0; k < (lod ? 2 : 3); k++) {
+        tmpN.set(r() * 2 - 1, r() * 1.4 - 0.5, r() * 2 - 1).normalize().addScaledVector(o, k ? 0.3 : 1.1).normalize();
+        const size = C.card * (0.95 + r() * 0.35) * (lod ? 1.35 : 1);
+        tmpA.set(r() - 0.5, r() - 0.5, r() - 0.5).cross(tmpN).normalize().multiplyScalar(size / 2);
+        tmpB.crossVectors(tmpN, tmpA).normalize().multiplyScalar(size / 2 * 0.85);
+        const c = [p.x + (r() - 0.5) * size * 0.25, p.y + (r() - 0.5) * size * 0.2, p.z + (r() - 0.5) * size * 0.25];
+        card(G, c, tmpA.x, tmpA.y, tmpA.z, tmpB.x, tmpB.y, tmpB.z, LEAF_UV, crownC, crownE, 0.5, null, [0.95, phase + k * 0.3]);
+      }
+    }
+  }
+  for (let k = 0; k < (lod ? 2 : 4); k++) randomCard(G, r, [lx * 0.6 + (r() - 0.5) * ex * 0.5, cy + (r() - 0.3) * ey * 0.5, lz * 0.6 + (r() - 0.5) * ex * 0.5], C.card * 1.9 * (lod ? 1.2 : 1), LEAF_UV, crownC, crownE, null, [0.6, r()]);
   return G.geometry();
+}
+
+// A bough card bent in two: out from the trunk, then drooping (fir) or dipping and lifting at the tip (cedar's J).
+function bough(G, y, a, L, w, bend, crownC, crownE, sway, split) {
+  const dx = Math.cos(a), dz = Math.sin(a);
+  const pts = [[0, 0], [L * 0.55, bend[0]], [L, bend[1]]].map(([d, h]) => [dx * d, y + h, dz * d]);
+  const ws = [w * 0.45, w, w * 0.8];
+  const us = [BOUGH_UV[0], BOUGH_UV[0] + (BOUGH_UV[2] - BOUGH_UV[0]) * 0.55, BOUGH_UV[2]];
+  for (const [i, j] of split ? [[0, 1], [1, 2]] : [[0, 2]]) {
+    const quad = [[i, -1], [j, -1], [j, 1], [i, 1]].map(([k, s]) => ({ p: [pts[k][0] - dz * ws[k] * s, pts[k][1], pts[k][2] + dx * ws[k] * s], uv: [us[k], (s + 1) / 2], k }));
+    for (const q of [0, 1, 2, 0, 2, 3].map((m) => quad[m])) {
+      const p = q.p, dy = p[1] - crownC[1], out = q.k / 2;
+      tmpN.set(p[0] / crownE[0], dy / crownE[1] + 0.3, p[2] / crownE[0]).normalize();
+      tmpN.y += 0.7;
+      tmpN.normalize();
+      const t = THREE.MathUtils.clamp(0.25 + out * 0.45 + (dy / crownE[1]) * 0.25, 0, 1);
+      tmpC.copy(DARK).multiplyScalar(0.92).lerp(LIGHT, t);
+      G.vert(p, [tmpN.x, tmpN.y, tmpN.z], tmpC, q.uv, [0.2 + out * sway, a * 0.16, 1 - t]);
+    }
+  }
 }
 
 function coniferModel(sp, seed, lod) {
   const S = SPECIES[sp], r = rng(seed), fir = sp === FIR, G = new Geo();
-  limb(G, fir ? 0.62 : 0.78, 0.12, S.H * 0.94, 0, 0, 0, 0, 0, S.bark, lod ? 4 : 6);
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const c = [0, (S.base + S.H) / 2, 0], e = [S.R, (S.H - S.base) / 2];
-  const coreR = S.R * (fir ? 0.32 : 0.55), coreH = S.H - S.base - 1;
-  const core = new THREE.ConeGeometry(coreR, coreH, lod ? 5 : 7, 1, true).translate(0, S.base + coreH / 2 + 0.6, 0);
+  const base = fir ? 0.56 : 0.7;
+  tube(G, [V(0, 0, 0), V(0, S.H * 0.35, 0), V(0, S.H * 0.95, 0)], [fir ? base : base * 1.45, base * 0.62, 0.08], lod ? 4 : fir ? 5 : 6, S.bark, 0, 0.15, 0, [0, c[1], S.R * 0.5, e[1]]);
+  const coreR = S.R * (fir ? 0.3 : 0.5), coreH = S.H - S.base - 1;
+  const core = new THREE.ConeGeometry(coreR, coreH, lod ? 5 : 6, 1, true).translate(0, S.base + coreH / 2 + 0.6, 0);
   const cg = core.toNonIndexed(), cp = cg.attributes.position.array;
   for (let i = 0; i < cp.length; i += 9) for (const k of [0, 3, 6]) {
     const p = [cp[i + k], cp[i + k + 1], cp[i + k + 2]];
     tmpN.set(p[0], 0.45, p[2]).normalize();
-    tmpC.copy(DARK).multiplyScalar(0.85).lerp(LIGHT, THREE.MathUtils.clamp((p[1] - S.base) / (S.H - S.base), 0, 1) * 0.4);
-    G.vert(p, [tmpN.x, tmpN.y, tmpN.z], tmpC, SOLID_UV);
+    const t = THREE.MathUtils.clamp((p[1] - S.base) / (S.H - S.base), 0, 1) * 0.4;
+    tmpC.copy(DARK).multiplyScalar(0.7).lerp(LIGHT, t);
+    G.vert(p, [tmpN.x, tmpN.y, tmpN.z], tmpC, SOLID_UV, [0.1, 0, 1 - t]);
   }
-  const gap = (fir ? 1.7 : 1.35) * (lod ? 1.5 : 1), per = lod ? 4 : fir ? 5 : 6;
+  const gap = (fir ? 2.1 : 1.6) * (lod ? 1.5 : 1);
   let k = 0;
-  for (let y = S.base + 0.4; y < S.H - 1.2; y += gap * (0.85 + r() * 0.3), k++) {
+  for (let y = S.base + 0.3; y < S.H - 1.4; y += gap * (0.85 + r() * 0.3), k++) {
     const t = (y - S.base) / (S.H - S.base);
-    const L = (S.R * Math.pow(1 - t, fir ? 0.85 : 1.05) + 0.7) * (fir ? 0.75 + r() * 0.45 : 0.95 + r() * 0.15) * (lod ? 1.1 : 1);
-    const droop = fir ? 0.2 + r() * 0.15 : 0.4 + r() * 0.15;
+    const per = lod || t >= 0.55 ? 3 : 4;
+    const L = (S.R * Math.pow(1 - t, fir ? 0.8 : 1.05) + 0.8) * (fir ? 0.8 + r() * 0.4 : 0.95 + r() * 0.15) * (lod ? 1.15 : 1);
+    const bend = fir ? [-L * (0.06 + r() * 0.06), -L * (0.3 + r() * 0.12)] : [-L * (0.32 + r() * 0.1), -L * (0.22 + r() * 0.08)];
     for (let i = 0; i < per; i++) {
-      const a = (i / per) * Math.PI * 2 + k * 1.3 + r() * 0.5;
-      const dx = Math.cos(a), dz = Math.sin(a);
-      tmpA.set(dx, -droop, dz).normalize();
-      tmpB.set(-dz, 0, dx);
-      const roll = (r() - 0.5) * 1.6;
-      tmpB.applyAxisAngle(tmpA, roll).multiplyScalar(L * (fir ? 0.36 : 0.42) * (lod ? 1.3 : 1));
-      const half = L / 2;
-      const cc = [tmpA.x * half * 0.95, y + tmpA.y * half, tmpA.z * half * 0.95];
-      card(G, cc, tmpA.x * half, tmpA.y * half, tmpA.z * half, tmpB.x, tmpB.y, tmpB.z, BOUGH_UV, c, e, 0.5);
+      bough(G, y, (i / per) * Math.PI * 2 + k * 1.3 + r() * 0.5, L, L * (fir ? 0.34 : 0.4) * (lod ? 1.3 : 1), bend, c, e, fir ? 0.6 : 0.8, !lod && t < 0.5);
     }
   }
+  const nod = fir ? 0 : 0.5;
   for (let i = 0; i < 2; i++) {
     const a = i * Math.PI / 2 + r();
-    card(G, [0, S.H - 1.3, 0], 0, 1.4, 0, Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55, [BOUGH_UV[0], BOUGH_UV[1], BOUGH_UV[2], BOUGH_UV[3]], c, e, 0.5);
+    card(G, [0, S.H - 1.3, nod * 0.3], 0, 1.4, nod, Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55, BOUGH_UV, c, e, 0.5, null, [0.7, r()]);
   }
   return G.geometry();
 }
 
-function treeModel(sp, lod = false) {
-  return SPECIES[sp].conifer ? coniferModel(sp, 31 + sp * 17, lod) : broadModel(sp, 11 + sp * 13, lod);
+function treeModel(form, lod = false) {
+  return form === FIR || form === CEDAR ? coniferModel(form, 31 + form * 17, lod) : broadModel(form, 11 + form * 13, lod);
 }
 
 const PALETTES = {
@@ -374,11 +464,12 @@ const PALETTES = {
   [ORNAMENTAL]: [['#7aa04a', '#8aa850', '#6f9a4c', '#7a3e48', '#6b3a45', '#a8322c'], ['#c84a2e', '#d27a36', '#a8322c', '#e0a43a'], ['#f0c2cf', '#e8a6b8', '#f6e2e6', '#e4b4c4']],
   [FIR]: [['#4a7d50', '#4f8455', '#45764b', '#588a55', '#4c7d4a']],
   [CEDAR]: [['#6d9a4a', '#77a04e', '#679447', '#7ca552', '#6f9c4c']],
+  [ARBUTUS]: [['#4f7f3c', '#5a8a40', '#4a7838', '#628f44']],
 };
 
 function seasonOf() {
   try {
-    const m = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', month: 'numeric' }).format(new Date())) - 1;
+    const m = gameNow().month;
     return { autumn: m === 9 || m === 10 ? 0.5 : m === 8 || m === 11 ? 0.22 : 0.06, bloom: m === 2 || m === 3 ? 0.65 : 0 };
   } catch {
     return { autumn: 0.15, bloom: 0 };
@@ -392,6 +483,9 @@ function tintOf(t, sp, season, out) {
   else if (P[1] && h < season.autumn * (sp === OAK ? 0.7 : 1)) pal = P[1];
   return out.set(pal[Math.floor(k * pal.length)]).multiplyScalar(0.88 + hash(t[0], t[1], 13) * 0.24);
 }
+
+const FORMS = [OAK, MAPLE, ORNAMENTAL, FIR, CEDAR, ARBUTUS];
+const dimsOf = (form) => SPECIES[form === ARBUTUS ? MAPLE : form];
 
 function impostorAtlas(renderer, models) {
   const N = models.length, CW = 128, CH = 256;
@@ -408,7 +502,7 @@ function impostorAtlas(renderer, models) {
   rt.scissorTest = true;
   const dims = [];
   models.forEach((geo, i) => {
-    const S = SPECIES[i], W = S.R * 2.3, H = S.H * 1.05;
+    const S = dimsOf(i), W = S.R * 2.3, H = S.H * 1.05;
     dims.push(new THREE.Vector2(W, H));
     const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H, 0, 0.1, 200);
     cam.position.set(0, 0, 80);
@@ -433,10 +527,25 @@ function impostorAtlas(renderer, models) {
 const SKY_LUM = 'dot( uSkyTint, vec3( 0.3, 0.5, 0.2 ) )';
 const LEAF_MATS = {};
 
-export function leafMaterial(sway = true) {
-  if (LEAF_MATS[sway]) return LEAF_MATS[sway];
+// Translucent leaves without another light: where the camera looks toward the sun through the canopy, the leaves
+// pass the sun's colour through, most on the thin outer cards (aBranch.z is 1 deep inside the crown, 0 on the rim).
+const BACKLIGHT = [
+  '#include <aomap_fragment>',
+  '#if NUM_DIR_LIGHTS > 0',
+  '{',
+  '  float back = max( dot( normalize( vViewPosition ), - directionalLights[ 0 ].direction ), 0.0 );',
+  '  back = back * back * back;',
+  '  reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[ 0 ].color * vLeaf * ( 1.0 - vDepth ) * ( 0.08 + 0.55 * back );',
+  '}',
+  '#endif',
+].join('\n');
+
+export function leafMaterial(sway = true, tree = false) {
+  const key = sway + (tree ? '-tree' : '');
+  if (LEAF_MATS[key]) return LEAF_MATS[key];
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { fade: true, sway });
   if (sway) mat.defines = { ...mat.defines, WIND_FLUTTER: '' };
+  if (tree) mat.defines = { ...mat.defines, WIND_BRANCH: '' };
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     base(shader, r);
@@ -450,18 +559,28 @@ export function leafMaterial(sway = true) {
       .replace('#include <alphatest_fragment>', '{\n  vec2 ts = vMapUv * vec2( 512.0, 256.0 );\n  float lod = 0.5 * log2( max( dot( dFdx( ts ), dFdx( ts ) ), dot( dFdy( ts ), dFdy( ts ) ) ) );\n  diffuseColor.a *= 1.0 + max( lod, 0.0 ) * 0.22;\n}\n#include <alphatest_fragment>')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 1.0 - vLeaf;');
   };
-  mat.customProgramCacheKey = () => 'paint-fade' + (sway ? '-sway' : '') + '-leaf';
-  LEAF_MATS[sway] = mat;
+  if (tree) {
+    const leaf = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader, r) => {
+      leaf(shader, r);
+      shader.vertexShader = shader.vertexShader.replace('varying float vLeaf;', 'varying float vLeaf;\nvarying float vDepth;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvDepth = aBranch.z;');
+      shader.fragmentShader = shader.fragmentShader.replace('varying float vLeaf;', 'varying float vLeaf;\nvarying float vDepth;').replace('#include <aomap_fragment>', BACKLIGHT);
+    };
+  }
+  mat.customProgramCacheKey = () => 'paint-fade' + (sway ? '-sway' : '') + '-leaf' + (tree ? '-tree' : '');
+  LEAF_MATS[key] = mat;
   return mat;
 }
 
 export function addTrees(group, trees, renderer) {
   const season = seasonOf();
-  const near = SPECIES.map((_, sp) => treeModel(sp));
-  const mid = SPECIES.map((_, sp) => treeModel(sp, true));
+  const near = FORMS.map((form) => treeModel(form));
+  const mid = FORMS.map((form) => treeModel(form, true));
   const atlas = impostorAtlas(renderer, near);
-  const mat = leafMaterial();
+  const mat = leafMaterial(true, true);
   const depth = windDepthMaterial(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }));
+  depth.defines = { ...depth.defines, WIND_BRANCH: '' };
+  depth.customProgramCacheKey = () => 'wind-depth-branch';
 
   const nearCut = { value: new THREE.Vector3(0, 0, -1) };
   const farMat = paintMaterial(new THREE.MeshStandardMaterial({ map: atlas.texture, alphaTest: 0.42, roughness: 0.9 }));
@@ -496,14 +615,20 @@ export function addTrees(group, trees, renderer) {
   };
   farMat.customProgramCacheKey = () => 'paint-far-impostor';
 
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Quaternion();
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), one = new THREE.Quaternion();
   const col = new THREE.Color();
+  const sea = (x, z) => heightAt(x, z) < WATER_LEVEL - 0.15;
+  const coastal = (x, z) => Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2).some((a) => sea(x + Math.cos(a) * 70, z + Math.sin(a) * 70));
   const items = trees.map((t) => {
     const spec = treeSpec(t);
+    const form = spec.sp === MAPLE && hash(t[0], t[1], 14) < 0.8 && coastal(t[0], t[1]) ? ARBUTUS : spec.sp;
+    const stretch = 0.92 + hash(t[0], t[1], 15) * 0.16;
     p.set(t[0], heightAt(t[0], t[1]) - 0.15, t[1]);
-    s.set(spec.s, spec.sy, spec.s);
-    q.setFromAxisAngle(up, spec.rot);
-    return { x: t[0], z: t[1], sp: spec.sp, matrix: m4.compose(p, q, s).clone(), flat: m4.compose(p, one, s).clone(), color: tintOf(t, spec.sp, season, col).clone() };
+    s.set(spec.s * stretch, spec.sy, spec.s / stretch);
+    const lean = (SPECIES[spec.sp].conifer ? 0.025 : 0.06) * hash(t[0], t[1], 16);
+    axis.set(Math.cos(spec.rot * 3.1), 0, Math.sin(spec.rot * 3.1));
+    q.setFromAxisAngle(up, spec.rot).premultiply(tilt.setFromAxisAngle(axis, lean));
+    return { x: t[0], z: t[1], sp: form, matrix: m4.compose(p, q, s).clone(), flat: m4.compose(p, one, s.set(spec.s, spec.sy, spec.s)).clone(), color: tintOf(t, form, season, col).clone() };
   });
 
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
@@ -554,6 +679,7 @@ export function addTrees(group, trees, renderer) {
         }
       }
       for (const m of [...nearMeshes, ...midMeshes]) {
+        m.visible = m.count > 0;
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }

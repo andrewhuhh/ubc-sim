@@ -227,7 +227,8 @@ export function cleanSave(blob) {
 // [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny },
-// { k: 'win', game, c } (game's name, net cents) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js).
+// { k: 'win', game, c } (game's name, net cents) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js);
+// { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
 // The room's player list (Near me): a client sends [0, ['e', 'everyone', 1]] to subscribe and ['e', 'everyone', 0] to stop. The region answers
 // [0, ['e', 'everyone', { all: 1, add }]] with every other player, then sends deltas { add?, move?, gone? } at most every RT.census.every ms and only
 // when something changed: add rows are [tid, name, code, face, x, z, flags] (face: faceLook of their look, sent again only when their hello changes),
@@ -357,12 +358,22 @@ export function cleanMessage(v) {
 // Server to client: ['f', [[code, room, x, z, away], ...]] friends that are online or moved (at most 1 Hz),
 // ['x', code] a friend went offline, ['r'] the friends list changed (refetch it), ['m', Message] a new message,
 // ['c', code, signal] a call signal from a friend.
+// Coin flip duels between friends (server/presence.js), client to server: ['d', 'ask', code, cents] challenges a friend,
+// ['d', 'yes', id] or ['d', 'no', id] answers. Server to client: ['d', { t: 'ask', id, from, name, c, until }] to the
+// friend, ['d', { t: 'sent', id, to, c, until }] to the challenger, ['d', { t: 'flip', id, a, b, c, win, side }] to both
+// (a challenged b, win is the winner's code, side 'heads' | 'tails'), and ['d', { t: 'off', id, to, why }] when a
+// challenge is refused or ends unflipped (why: DUEL_WHY). Money only moves on a flip.
 export const PRESENCE = {
   path: API + '/presence',
   /** Fan-out period. */
   tick: 1000,
   signalMax: 8192,
 };
+
+/** Coin flip duels: min wager in cents (no max but the wallets and the wallet cap), answer window, per-pair cooldown after a challenge ends. */
+export const DUEL = { min: 100, answer: 20000, cool: 10000 };
+/** Why a duel ended without a flip. */
+export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends', 'pending', 'cool', 'offline', 'bad', 'busy'];
 
 /**
  * The casino (server/casino.js): one Casino Durable Object per room deals every table there over its own WebSocket

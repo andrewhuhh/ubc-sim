@@ -192,6 +192,17 @@ export class CameraRig {
       this.ctx.vehicles.cockpit(null);
       return;
     }
+    const drone = this.ctx.drone?.();
+    if (drone?.on) {
+      drone.aim(camera);
+      this.mode = null;
+      cam.fpView = false;
+      this.ctx.vehicles.cockpit(null);
+      avatar.setVisible(true);
+      avatar.hide(0);
+      avatar.tag.visible = false;
+      return;
+    }
     const state = this.ctx.state();
     if (interiors.inside) this.insideAt = performance.now();
     const v = views[cam.view];
@@ -308,8 +319,6 @@ export class CameraRig {
     }
     fov += 7 * (P.slide || 0);
     fov = Math.max(fov, Math.min(fov + this.ctx.speedFov() * (1 - cam.ads), 120));
-    const zoom = this.ctx.photo?.().lens || 1;
-    if (zoom > 1.001) fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) / zoom));
     if (Math.abs(camera.fov - fov) > 0.001) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -320,7 +329,7 @@ export class CameraRig {
     const body = cam.fpView && !D, close = body && !(focus?.k > 0.4);
     avatar.setVisible(!(table?.k > 0.4) && (!cam.fpView || body || focus?.k > 0.4));
     avatar.hide(close ? (this.ctx.fpArms?.() ? 3 : 1) : 0);
-    if (this.ctx.photo?.().active || close) avatar.tag.visible = false;
+    if (close) avatar.tag.visible = false;
     this.ctx.vehicles.cockpit(D && cam.fpView ? D.it : null, D?.steer, D?.idx);
     const flip = mode === 'fp' && !D ? this.ctx.flip() : 0;
     if (flip && this.ctx.rolling()) {

@@ -1,35 +1,19 @@
 import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
 import { LOOK } from './looks.js';
-import { LAT, LON, WEATHER_URL, weatherOf } from '../core/weather.js';
+import { YEAR_DAYS } from '../core/gametime.js';
 
 const DEG = Math.PI / 180;
+const LAT = 49.2605;
 
-export function sunDirection(date, hourOverride) {
-  let decl;
-  let solar;
-  if (hourOverride == null) {
-    const doy = (date - Date.UTC(date.getUTCFullYear(), 0, 0)) / 86400000;
-    decl = -23.44 * Math.cos(((2 * Math.PI) / 365) * (doy + 10));
-    solar = date.getUTCHours() + date.getUTCMinutes() / 60 + date.getUTCSeconds() / 3600 + LON / 15;
-    solar = ((solar % 24) + 24) % 24;
-  } else {
-    decl = 12;
-    solar = hourOverride;
-  }
-  const H = (solar - 12) * 15 * DEG, phi = LAT * DEG, d = decl * DEG;
+/** The sun at game `hour` on game day-of-year `day` (fractional, 0 to YEAR_DAYS; spring starts in March). */
+export function sunDirection(hour, day) {
+  const decl = -23.44 * Math.cos(((2 * Math.PI) / 365) * (60 + (day / YEAR_DAYS) * 365 + 10));
+  const H = (hour - 12) * 15 * DEG, phi = LAT * DEG, d = decl * DEG;
   const sinE = Math.sin(phi) * Math.sin(d) + Math.cos(phi) * Math.cos(d) * Math.cos(H);
   const e = Math.asin(sinE);
   const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(d) * Math.cos(phi));
   return new THREE.Vector3(-Math.sin(az) * Math.cos(e), sinE, Math.cos(az) * Math.cos(e));
-}
-
-export const WEATHER_LABELS = { clear: 'Clear', cloudy: 'Overcast', fog: 'Fog', rain: 'Rain', snow: 'Snow' };
-
-export async function fetchWeather() {
-  const res = await fetch(WEATHER_URL);
-  if (!res.ok) throw new Error('weather ' + res.status);
-  return weatherOf(await res.json());
 }
 
 const smooth = (a, b, x) => {
@@ -257,7 +241,7 @@ export class Sky {
 
   update(dt, camera, focus, renderer, opts) {
     this.time += dt;
-    const dir = sunDirection(new Date(), opts.hour);
+    const dir = sunDirection(opts.hour, opts.day);
     const e = dir.y;
     const kind = opts.weather;
     const over = OVERCAST[kind] ?? 0;

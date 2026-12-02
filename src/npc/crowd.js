@@ -6,6 +6,7 @@ import { PaintMarks } from '../render/bodypaint.js';
 import { NpcHud } from './npcui.js';
 import { heightAt } from '../world/terrain.js';
 import { QUALITY } from '../core/quality.js';
+import { gameNow } from '../net/clock.js';
 import { makeFight, isCombat } from './npcfight.js';
 import { bindings as K } from '../core/bindings.js';
 import { hitTargets } from '../core/targets.js';
@@ -18,8 +19,6 @@ const H = 3600;
 const DAY = 24 * H;
 const SLICES = 20;
 const GREET_RANGE = 3.6;
-const DAYS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-const clock = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', weekday: 'short', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' });
 const YEARS = ['1st', '2nd', '3rd', '4th', '5th'];
 const HELLO = ['Hey, good to see you!', 'Oh hey!', 'Hi again!', 'Hey there!'];
 
@@ -35,8 +34,8 @@ const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function liveClock() {
-  const parts = Object.fromEntries(clock.formatToParts(new Date()).map((p) => [p.type, p.value]));
-  return { day: DAYS[parts.weekday] ?? 1, sec: (Number(parts.hour) % 24) * H + Number(parts.minute) * 60 + Number(parts.second) };
+  const g = gameNow();
+  return { day: g.weekday, sec: g.hour * H };
 }
 
 function buildRoute(nav, c, leg) {

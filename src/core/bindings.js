@@ -1,3 +1,5 @@
+import { PAINTBALL_OPEN } from './flags.js';
+
 const STORE = 'ubcsim.keys';
 const VERSION = 2;
 const SLOTS = 2;
@@ -5,17 +7,20 @@ const SLOTS = 2;
 // Every action lives in one layer. A layer is live while its context holds and its parent is live;
 // two actions clash only when one's layer is the other's or an ancestor of it. Siblings never
 // fire together, so they can reuse keys: the world and a casino table, paintball and fishing. A `solo` layer
-// suspends every layer outside it while its context holds: studying locks out everything else.
+// suspends every layer outside it while its context holds, except the actions it `keeps`: studying locks out
+// everything else, and the camera's drone keeps only the movement keys it flies on.
+// While paintball is off, the paintball layer only serves the club weapons that borrow its gun.
 export const LAYERS = [
   { id: 'always', label: 'Always' },
   { id: 'world', label: 'World', in: 'always', off: 'table' },
-  { id: 'paintball', label: 'Paintball', in: 'world', on: 'paintball' },
+  { id: 'paintball', label: PAINTBALL_OPEN ? 'Paintball' : 'Club weapons', in: 'world', on: 'paintball' },
   { id: 'fishing', label: 'Fishing', in: 'world', off: 'paintball' },
   { id: 'table', label: 'Casino table', in: 'always', on: 'table' },
   { id: 'study', label: 'Studying', on: 'study', solo: true },
+  { id: 'camera', label: 'Camera', on: 'camera', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'dismiss', 'camera', 'voice', 'quickCursor', 'hideUi', 'fps'] },
 ];
 
-export const ACTIONS = [
+export const ALL_ACTIONS = [
   { id: 'interact', label: 'Use: doors, bike, cars, seats, clubs', layer: 'always', keys: ['KeyE'] },
   { id: 'chat', label: 'Chat', layer: 'always', keys: ['KeyT', 'Enter'] },
   { id: 'phone', label: 'Phone', layer: 'always', keys: ['KeyN'] },
@@ -45,7 +50,7 @@ export const ACTIONS = [
   { id: 'race', label: 'Race or fountain hop (hold to give up)', layer: 'world', keys: ['KeyH'], shares: ['horn', 'dismiss'] },
   { id: 'dismiss', label: 'Close popups', layer: 'world', keys: ['KeyH'], shares: ['race', 'horn'] },
   { id: 'paintball', label: 'Paintball mode', layer: 'world', keys: ['KeyP'] },
-  ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: 'Weapon ' + n, layer: 'world', keys: ['Digit' + n, 'Numpad' + n] })),
+  ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: (PAINTBALL_OPEN ? 'Weapon ' : 'Choice ') + n, layer: 'world', keys: ['Digit' + n, 'Numpad' + n] })),
   { id: 'book', label: 'Backpack', layer: 'world', keys: ['KeyI'] },
   { id: 'sew', label: 'Sewing kit', layer: 'world', keys: ['KeyK'] },
   { id: 'handbook', label: 'Student handbook', layer: 'world', keys: ['KeyJ'] },
@@ -67,12 +72,24 @@ export const ACTIONS = [
   { id: 'tableRaise', label: 'Bet or raise', layer: 'table', keys: ['KeyG'] },
   { id: 'tableAllIn', label: 'All-in', layer: 'table', keys: ['KeyU'] },
   { id: 'studyClock', label: 'Clock', layer: 'study', keys: ['KeyN'] },
+  { id: 'shutter', label: 'Take photo', layer: 'camera', keys: ['Enter'] },
+  { id: 'zoomIn', label: 'Zoom in', layer: 'camera', keys: ['Equal', 'NumpadAdd'] },
+  { id: 'zoomOut', label: 'Zoom out', layer: 'camera', keys: ['Minus', 'NumpadSubtract'] },
+  { id: 'rollLeft', label: 'Roll left', layer: 'camera', keys: ['KeyZ'] },
+  { id: 'rollRight', label: 'Roll right', layer: 'camera', keys: ['KeyX'] },
+  { id: 'pose', label: 'Next pose', layer: 'camera', keys: ['KeyR'] },
+  { id: 'droneHome', label: 'Back to start', layer: 'camera', keys: ['KeyF'] },
 ];
+
+// Actions that exist only for a feature that is switched off. They leave the panel and never fire, but
+// their saved keys stay in the save so switching the feature back on restores them.
+const HIDDEN = new Set(PAINTBALL_OPEN ? [] : ['paintball']);
+export const ACTIONS = ALL_ACTIONS.filter((a) => !HIDDEN.has(a.id));
 
 export const FIXED = [
   ['Fire, cast, hook', 'LMB'],
   ['Aim, web sling (fun mode)', 'RMB'],
-  ['Switch weapon', 'Wheel'],
+  ...(PAINTBALL_OPEN ? [['Switch weapon', 'Wheel']] : []),
   ['Phone settings, cancel', 'Esc'],
 ];
 
@@ -88,7 +105,8 @@ const chain = (layer) => {
 export function clash(a, b) {
   const x = BY_ID.get(a), y = BY_ID.get(b);
   if (!x || !y || a === b || (x.shares || []).includes(b)) return false;
-  return chain(x.layer).includes(y.layer) || chain(y.layer).includes(x.layer);
+  const kept = (p, q) => chain(p.layer).some((l) => LAYER.get(l).keeps?.includes(q.id));
+  return chain(x.layer).includes(y.layer) || chain(y.layer).includes(x.layer) || kept(x, y) || kept(y, x);
 }
 
 let context = null;
@@ -97,7 +115,7 @@ const live = (id) => {
   const flags = context?.();
   if (!flags) return true;
   const layers = chain(BY_ID.get(id)?.layer);
-  return !SOLO.some((d) => flags[d.on] && !layers.includes(d.id)) && layers.every((l) => {
+  return !SOLO.some((d) => flags[d.on] && !layers.includes(d.id) && !d.keeps?.includes(id)) && layers.every((l) => {
     const d = LAYER.get(l);
     return (!d.on || !!flags[d.on]) && (!d.off || !flags[d.off]);
   });
@@ -123,7 +141,7 @@ const same = (a, b) => {
   return x.length === y.length && x.every((c) => y.includes(c));
 };
 const defaults = () => Object.fromEntries(ACTIONS.map((a) => [a.id, slots(a.keys)]));
-const BASE = Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys]));
+const BASE = Object.fromEntries(ALL_ACTIONS.map((a) => [a.id, a.keys]));
 const short = (id) => (BY_ID.get(id)?.label || id).replace(/ \(.*\)$/, '');
 
 // Version 1 saved every action's keys. These were its last defaults, so a v1 action whose keys
@@ -151,6 +169,7 @@ function v1Base(saved) {
 // or changed since the save and one of its keys is now custom-bound to another action, that key
 // stays off the new action and the player gets a one-time notice.
 export const notices = [];
+let kept = {};
 
 function load() {
   const map = defaults();
@@ -158,6 +177,7 @@ function load() {
   try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch {}
   if (!saved?.keys || (saved.v !== 1 && saved.v !== VERSION)) return map;
   const base = saved.v === 1 ? v1Base(saved) : saved.base || {};
+  kept = Object.fromEntries(Object.entries(saved.keys).filter(([id, list]) => HIDDEN.has(id) && Array.isArray(list) && !same(list, base[id])));
   const custom = Object.entries(saved.keys).filter(([id, list]) => map[id] && Array.isArray(list) && !(saved.v === 1 && same(list, base[id]))).map(([id]) => id);
   for (const id of custom) map[id] = slots(saved.keys[id]);
   for (const a of ACTIONS) {
@@ -175,7 +195,7 @@ function load() {
 
 function save(keys) {
   const diff = Object.fromEntries(ACTIONS.filter((a) => JSON.stringify(keys[a.id]) !== JSON.stringify(slots(a.keys))).map((a) => [a.id, keys[a.id]]));
-  try { localStorage.setItem(STORE, JSON.stringify({ v: VERSION, base: BASE, keys: diff })); } catch {}
+  try { localStorage.setItem(STORE, JSON.stringify({ v: VERSION, base: BASE, keys: { ...kept, ...diff } })); } catch {}
 }
 
 let map = load();
@@ -228,6 +248,7 @@ export const bindings = {
     this.set(id, slot, code);
   },
   reset() {
+    kept = {};
     map = defaults();
     changed();
   },
