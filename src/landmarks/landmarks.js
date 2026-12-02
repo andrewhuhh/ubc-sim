@@ -5,6 +5,7 @@ import { WIND, WIND_GLSL, WIND_PERIOD } from '../render/wind.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
+import { gameNow } from '../net/clock.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
@@ -425,13 +426,8 @@ export function addLandmarks({ data, group, paint }) {
       group.add(face);
       faces.push(hands);
     }
-    const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
     updaters.push((dt, time, hour) => {
-      let h = hour;
-      if (h == null) {
-        const parts = Object.fromEntries(fmt.formatToParts(new Date()).map((p) => [p.type, p.value]));
-        h = Number(parts.hour) + Number(parts.minute) / 60;
-      }
+      const h = hour ?? gameNow().hour;
       for (const [hh, mm] of faces) {
         hh.rotation.z = -((h % 12) / 12) * Math.PI * 2;
         mm.rotation.z = -(h % 1) * Math.PI * 2;

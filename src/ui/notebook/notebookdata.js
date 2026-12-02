@@ -85,7 +85,7 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'paintball', name: 'Paintball', sketch: 'paintball', where: 'Anywhere. Grab a marker and find a fight.',
+    id: 'paintball', paintball: true, name: 'Paintball', sketch: 'paintball', where: 'Anywhere. Grab a marker and find a fight.',
     rumour: 'People keep turning up covered in paint.',
     did: (S) => n(S, 'paintball.on') > 0,
     bests: (S) => [n(S, 'paintball.ko') && ['Knockouts', String(n(S, 'paintball.ko'))]],

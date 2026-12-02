@@ -158,7 +158,7 @@ export const WATER = {
   uRippleTex: { value: rippleTexture() },
 };
 
-// tide: -1 low to 1 high (world/tide.js). The surf grows with the wind (windOf): calm in fog, rough in rain.
+// tide: -1 low to 1 high (core/gametime.js). The surf grows with the wind (windOf): calm in fog, rough in rain.
 export function updateWater(dt, time, weather, tide = 0) {
   WATER.uWTime.value = time;
   const target = weather === 'rain' ? 1 : 0, r = WATER.uRain.value;

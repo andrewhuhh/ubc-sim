@@ -7,6 +7,7 @@ import { isClear } from '../../world/clear.js';
 import { FUNGI, SPAWN_WINDOW as WINDOW_MS } from './fungiloot.js';
 import { economy, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
+import { gameNow } from '../../net/clock.js';
 import { Studio } from '../../render/studio.js';
 
 const TIERS = ['Common', 'Uncommon', 'Rare', 'Legendary'];
@@ -47,13 +48,7 @@ function random(seed) {
   };
 }
 
-function season() {
-  const month = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', month: 'numeric' }).format(new Date()));
-  if (month >= 3 && month <= 5) return 'spring';
-  if (month >= 6 && month <= 8) return 'summer';
-  if (month >= 9 && month <= 11) return 'fall';
-  return 'winter';
-}
+const season = () => gameNow().season;
 
 function weighted(items, weight, rand) {
   let r = rand() * items.reduce((sum, item) => sum + weight(item), 0);

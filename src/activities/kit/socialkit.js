@@ -9,6 +9,7 @@ import { bindings as K } from '../../core/bindings.js';
 import { bystander, flinchPose } from '../../npc/bystander.js';
 import { hitTargets } from '../../core/targets.js';
 import { ambient, REST } from '../../npc/chatter.js';
+import { gameNow } from '../../net/clock.js';
 
 const SHIRTS = ['#2b4a7a', '#7a2b33', '#2f6b4f', '#d6b14a', '#e8e4dc', '#3b3f46', '#8a5a9e', '#c9663a', '#4f86b8', '#1f2a44', '#b83b5e', '#002145', '#f2a900', '#6b8f71'];
 const PANTS = ['#2d3340', '#24334f', '#3c4f6e', '#1d1f23', '#6f6a5c', '#8a7b62', '#4a4f58'];
@@ -25,10 +26,7 @@ export function npcLook(seed, o = {}) {
   return { shirt: c(SHIRTS, o.shirt), pants: c(PANTS, o.pants), skin: c(SKIN), hair: c(HAIR), umbrella: new THREE.Color('#1f2a44'), flags: o.flags ?? (r() < 0.5 ? 1 : 0) + (r() < 0.7 ? 2 : 0), hasUmbrella: false };
 }
 
-export function vancouverHour() {
-  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
-  return Number(p.find((x) => x.type === 'hour').value) + Number(p.find((x) => x.type === 'minute').value) / 60;
-}
+export const gameHour = () => gameNow().hour;
 
 export const keyChip = (id, label) => '<span class="vk-key" data-touch="' + K.code(id) + '" data-label="' + esc(label) + '">' + K.hint(id) + '<i>' + esc(label) + '</i></span>';
 

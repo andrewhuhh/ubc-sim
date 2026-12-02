@@ -1,3 +1,4 @@
+import { PAINTBALL_OPEN } from '../core/flags.js';
 import { bindings as K } from '../core/bindings.js';
 
 const $ = (id) => document.getElementById(id);
@@ -48,7 +49,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), btn('paintball', 'Paintball mode'), btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), btn('camera', 'Camera'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), PAINTBALL_OPEN ? btn('paintball', 'Paintball mode') : '', btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), btn('camera', 'Camera'), '</div>',
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
@@ -92,7 +93,7 @@ export class TouchControls {
       '<h3 class="ui-h">Touch</h3><ul class="ui-group">',
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
       row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
-      row('Map', 'Tap the minimap'), row('Paintball', 'Hold fire and drag to aim'),
+      row('Map', 'Tap the minimap'), PAINTBALL_OPEN ? row('Paintball', 'Hold fire and drag to aim') : '',
       row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
       '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
     ].join('');
@@ -308,7 +309,7 @@ export class TouchControls {
     this.root.classList.toggle('mv', free);
     this.root.classList.toggle('fun', free && !!this.ctx.fun?.());
     this.btns.aim.classList.toggle('on', pb.ads);
-    this.btns.paintball.classList.toggle('on', pb.active);
+    this.btns.paintball?.classList.toggle('on', pb.active);
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
     const items = this.contextual();
     const sig = items.map((i) => i.key + i.text).join('|');

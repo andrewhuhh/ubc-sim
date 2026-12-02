@@ -9,7 +9,7 @@ import { SHOPS, CARTS, TIMES } from './shopdata.js';
 import { Stall, STALLS } from './stall.js';
 import { CATEGORIES, category, nameOf, itemOf, conditionOf } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, quote, GLUT } from '../../economy/actions.js';
-import { hourAt } from '../fishing/fishloot.js';
+import { hourAt } from '../../core/gametime.js';
 import { serverNow } from '../../net/account.js';
 import { items, sell } from '../../economy/inventory.js';
 import { BOX } from '../../player/cosmeticdata.js';
@@ -155,7 +155,7 @@ export class Shops {
     const g = this.groups(shop).find((g) => g.key === key);
     if (!g) return false;
     const list = all ? g.list : g.list.slice(0, 1);
-    const r = sell(shop.id, list.map((e) => e.u), this.wet());
+    const r = sell(shop.id, list.map((e) => e.u));
     if (!r.ok) return false;
     stat('shop.sold', list.length);
     stat('shop.at.' + shop.id);
