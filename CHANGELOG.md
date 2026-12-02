@@ -50,6 +50,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- HUD layout: the notebook and phone buttons sit together at the top right with their current key on each, the minimap moves to the top left and the paintball weapon list to the bottom right.
 - Removed the popovers that only repeated a failed action you can already see: "Nothing to swing from", "Not while swimming", "Bikes do not swim", "Not while driving" and "No free seats".
 - Higher payouts outside fishing, at roughly $14–20 a minute of focused play: garden crops (slow, rare ones pay most), mushrooms, Cairn, Hack Night, Storm the Wall, Trail 6, ping-pong and paintball knockouts ($3 a student, $8 a player). The server's payout and find caps were raised to match.
 - Cosmetic boxes come in three tiers at every seller: an $80 Clothbox (Common to Rare), a $600 Stylebox (standard odds) and a $2,000 Reserve Stylebox (no Commons, better odds), all drawing from the seller's theme.
