@@ -66,6 +66,7 @@ import { waterDrag } from './player/wading.js';
 import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
+import { Props } from './world/props.js';
 import { Driving, authority } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
 import { dismissable, dismiss, dismissedAt, autoclose } from './ui/ui.js';
@@ -419,7 +420,9 @@ const trials = UBC ? new TimeTrials({
 K.context(() => ({ table: engaged.table(), paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!trials.lobby }));
 dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
+const props = new Props({ scene, camera, sound });
 const drive = new Driving({
+  props,
   player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'study'),
   rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
@@ -751,6 +754,12 @@ function knocks() {
 }
 
 const slopeN = new THREE.Vector3();
+/** On the bike, breakable props the rider is fast enough to snap get knocked over instead of stopping the bike. */
+const smash = (s) => {
+  if (!props.through(s, 'bike', P.pos.x, P.pos.z, P.vel)) return false;
+  bike.speed = Math.sign(bike.speed || 1) * Math.hypot(P.vel.x, P.vel.z);
+  return true;
+};
 function step(dt) {
   P.posed = null;
   if (study.active) {
@@ -781,6 +790,12 @@ function step(dt) {
   crouchPressed = false;
   if (seats.hold(fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
   if (drive.step(dt, fwdIn, sideIn, jumpHeld)) {
+    const car = drive.it;
+    if (car && !drive.idx) {
+      const keep = props.brush('car', car.x, car.y, car.z, car.T.W / 2, Math.hypot(drive.vx, drive.vz), dt);
+      drive.vx *= keep;
+      drive.vz *= keep;
+    }
     jumpPressed = false;
     splash.update(dt);
     return;
@@ -855,13 +870,24 @@ function step(dt) {
     P.pos.y += (P.vel.y * dt) / sub;
     P.pos.x = Math.max(minX + 5, Math.min(maxX - 5, P.pos.x));
     P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
-    if (!trav.mantle) hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height()) || hit;
+    if (!trav.mantle) hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height(), P.riding ? smash : null) || hit;
+  }
+  const brushed = props.brush(P.riding ? 'bike' : 'foot', P.pos.x, P.pos.y, P.pos.z, radius, Math.hypot(P.vel.x, P.vel.z), dt);
+  if (brushed < 1) {
+    P.vel.x *= brushed;
+    P.vel.z *= brushed;
+    if (P.riding) bike.speed *= brushed;
   }
   knocks();
   trav.contact(dt, hit, fwdIn);
   if (hit && P.riding) {
     const px = P.pos.x - prevX - P.vel.x * dt, pz = P.pos.z - prevZ - P.vel.z * dt, d = Math.hypot(px, pz), vn = d > 1e-6 ? (P.vel.x * px + P.vel.z * pz) / d : 0;
-    if (vn < 0) {
+    const prop = vn < 0 && hit.shape?.c && props.contact(hit.shape, 'bike', P.vel.x, P.vel.z, px / d, pz / d);
+    if (prop) {
+      P.vel.x = prop.vx;
+      P.vel.z = prop.vz;
+      bike.speed = P.vel.x * Math.sin(P.heading) + P.vel.z * Math.cos(P.heading);
+    } else if (vn < 0) {
       P.vel.x -= (vn * px) / d;
       P.vel.z -= (vn * pz) / d;
       const s = Math.hypot(P.vel.x, P.vel.z);
@@ -1554,6 +1580,7 @@ function frame(now) {
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
+  props.update(dt, P.pos);
   beaches.update(P.pos);
   shore.update(P.pos, camera);
   southShore?.update(P.pos, 1 - lit.day, now / 1000);
