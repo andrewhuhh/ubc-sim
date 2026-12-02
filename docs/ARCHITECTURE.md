@@ -114,7 +114,7 @@ Multiplayer runs through the server. Each room is a region, one `Region` Durable
 
 - `P` (in `main.js`) is the one player object every system reads: `pos`, `vel`, `heading`, `grounded`, `riding`, `driving`, `swimming`, `climbing`, `seat`, `crouch` and so on. Systems receive it as `player` in their options and may set the flags they own (`driving` belongs to `player/driving.js`, `seat` to `world/furniture.js`). `main.js`'s `step()` owns everything else.
 - `cam` holds yaw, pitch, the view index, shoulder and ADS. The camera rig, paintball, fishing, touch and the killcam read and write it.
-- `state` is `'intro' | 'play' | 'character'`. The phone, notebook and backpack are held objects (below); the full map is the phone's Map app (`FullMap` in `ui/map.js` draws into it while it is open). Farming's seed picker and the shop panel are modal on their own (`farming.open`, `shops.open`). Systems get `state: () => state` rather than the variable.
+- `state` is `'intro' | 'play' | 'character'`. The phone, notebook and backpack are held objects (below); the full map is the phone's Map app (`FullMap` in `ui/map.js` draws into it while it is open). Farming's seed picker is modal on its own (`farming.open`). Shops have no panel: each seller's counter (`activities/shops/stall.js`) carries its parcels, tray, till and chalkboard in the world, and the player buys or sells what they look at. Systems get `state: () => state` rather than the variable.
 - `settings` is persisted as `ubcsim.settings`. Systems read it live, and `setOption` writes it.
 
 ### The options-object (`ctx`) pattern

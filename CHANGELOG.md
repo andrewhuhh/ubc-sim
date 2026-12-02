@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Shopkeepers sell from their counters: parcels by tier with price tags you look at and press E to buy, a till that rings and prints a receipt, and the parcel handed into your arms. A We-buy tray takes your best item (or sell from the backpack, which now shows each price), and its tag drops as the shop gets glutted. An A-frame chalkboard by each stall shows box prices, what the shop buys, its time-of-day rate and "Too many today", readable from the path. Players nearby see handovers, the till and sold items. The shop panel is gone.
 - An empty boat left more than 30 m from its mooring for a minute returns there, for everyone nearby.
 - Boats: rowboats and motorboats at Spanish Banks, the Fraser foreshore and Wreck Beach, with piers at the first two. They float and bob, the motorboat climbs onto a plane and leaves a wake, they run aground in the shallows, and they carry passengers. Board from a pier, the beach or the water, and swim up to a pier to climb out.
 - Wallet under the minimap: the balance the server has confirmed, counting up or down with a +/− delta when it changes, and shown compactly once it is large ($123.4K, $1.25M). A sewing kit button with its K key sits in the top-right HUD row and works on touch.

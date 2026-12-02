@@ -148,16 +148,18 @@ export class Backpack {
   }
 
   buttons(g) {
-    const sell = this.ctx.canSell?.();
-    return '<span class="bp-acts">' + (this.ctx.hold ? '<button type="button" data-act="hold" data-key="' + g.key + '" title="Hold the best one in your hands">Hold</button>' : '')
-      + '<button type="button" data-act="sell" data-key="' + g.key + '"' + (sell ? '' : ' disabled title="Find a shopkeeper ($ on the map) to sell"') + '>Sell</button></span>';
+    const q = this.ctx.quote?.(g.list);
+    const sell = !q ? '<button type="button" disabled title="Find a shopkeeper ($ on the map) to sell">Sell</button>'
+      : q.who ? '<button type="button" disabled title="' + esc(q.who) + ' doesn\'t buy this">Sell</button>'
+        : '<button type="button" data-act="sell" data-key="' + g.key + '">Sell · ' + money(q.one) + '</button>' + (q.all ? '<button type="button" data-act="sellall" data-key="' + g.key + '">All · ' + money(q.all) + '</button>' : '');
+    return '<span class="bp-acts">' + (this.ctx.hold ? '<button type="button" data-act="hold" data-key="' + g.key + '" title="Hold the best one in your hands">Hold</button>' : '') + sell + '</span>';
   }
 
   act(what) {
     const g = this.pick;
     if (!g) return;
     if (what === 'hold') this.ctx.hold?.(g.list.reduce((a, b) => (price(b) > price(a) ? b : a)));
-    else if (what === 'sell') this.ctx.sell?.();
+    else if (what === 'sell' || what === 'sellall') this.ctx.sell?.(g.key, what === 'sellall');
   }
 
   point(e) {
