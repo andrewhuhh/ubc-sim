@@ -155,7 +155,7 @@ The order matters wherever one system reads what another wrote in the same frame
 3. Sky (returns `lit`: daylight, window glow, cloud cover), then world window glow.
 4. Gameplay systems: paintball, fishing, handbook, fungi, farming, clubs, farm, shops, transit, trials, wildlife.
 5. World animation (crowd, water, wind, vehicles), then interiors.
-6. Shared shader uniforms (`PAINT.*`), the soundscape, and post-process inputs (scope, speed lens).
+6. Shared shader uniforms (`PAINT.*`), the soundscape, and post-process inputs (scope, speed effects). `render/speedfx.js` turns the player's measured speed into one amount (relative to the walk, bike or car top speed, plus an absolute ramp for fun-mode extremes) that drives the FOV kick in `CameraRig` and the edge blur, chromatic aberration and speed lines in the paint post-process.
 7. Render, then the HUD outside the intro: minimap, labels, location, prompt, HUD, waypoints, touch, crowd name tags, the phone's Map app.
 
 The loop is bracketed by `prof.frame(now)` and `prof.end()` from `core/diag.js`, with a `prof.lap('name')` after each system. Laps are always recorded (a few dozen `performance.now()` calls a frame) so that a hitch over 50 ms logs which systems ran long; per-system averages are only accumulated while the full resource view is open. A new system in the loop gets its own `prof.lap` so its time isn't billed to the next one.
