@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RT, MODES, stateSizeAt } from '../src/net/protocol.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
-import { GAIT, SLIDE, SWIM, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
+import { GAIT, SLIDE, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
 import { logAnomaly } from './save.js';
@@ -16,8 +16,11 @@ const BURST = 80;
 const RATE = 40;
 
 const FOOT = Math.max(GAIT.fun.sprint, GAIT.fun.roll, SLIDE.cap);
-/** Top horizontal speed per movement mode, in m/s, from the movement and vehicle configs. Air keeps whatever speed the player left the ground with. */
-const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(SWIM.sprint, FOOT), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED };
+/**
+ * Top horizontal speed per movement mode, in m/s, from the movement and vehicle configs; the region can't tell fun mode
+ * from normal, so each takes the faster gait. Air keeps whatever speed the player left the ground with.
+ */
+const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED };
 TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 /**
  * Movement checks: a state may cover up to SLACK times its mode's top speed (TERMINAL vertically) over the time banked
