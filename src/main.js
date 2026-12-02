@@ -72,6 +72,7 @@ import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
 import { Tips } from './ui/tips.js';
 import { lookApp } from './ui/phone/look.js';
+import { Wardrobe } from './player/wardrobe.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
@@ -877,7 +878,10 @@ const backpack = new Backpack({
 });
 held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: true, view: new THREE.Vector3(0, 1.52, 0.98), root: backpack.root, onOpen: () => { backpack.show(true, held.flat); tip('backpack'); }, onClose: () => backpack.show(false) });
 held.open("phone");
-const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; } });
+const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
+const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe });
+saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
+if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'));
 const photo = new PhoneCamera({
@@ -1139,6 +1143,7 @@ function frame(now) {
   prof.lap('camera');
   backpack.update(dt);
   trav.update(dt, camera);
+  if (state === 'play') wardrobe.update(trav.bests);
   prof.lap('traverse');
   mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act, trav.tumble.pack());
   prof.lap('multiplayer');

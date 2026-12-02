@@ -154,6 +154,14 @@ describe('mergeSection rules', () => {
     expect(merged.trials).toEqual({ a: { t: 45 } });
   });
 
+  it('unions owned outfits and keeps the better unlock records', () => {
+    const base = { wardrobe: { v: 1, owned: [], best: { air: 10, speed: 20 } } };
+    const m = mergeSection('wardrobe', base, { wardrobe: { v: 1, owned: ['web'], best: { air: 130, speed: 30 } } }, { wardrobe: { v: 1, owned: ['bolt'], best: { air: 40, speed: 90 } } });
+    expect(m.wardrobe.owned.sort()).toEqual(['bolt', 'web']);
+    expect(m.wardrobe.best).toEqual({ air: 130, speed: 90 });
+  });
+
+
   it('without a base, keeps the larger counter instead of adding', () => {
     expect(mergeSection('fungi', null, { fungi: { count: 5, best: { a: 1 } } }, { fungi: { count: 3, best: { a: 2, b: 1 } } })).toEqual({ fungi: { count: 5, best: { a: 2, b: 1 } } });
   });
