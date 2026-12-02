@@ -9,6 +9,7 @@ import { paintMaterial } from '../../render/paint.js';
 import { bindings as K } from '../../core/bindings.js';
 import { PRODUCE } from './farmproduce.js';
 import { add as stash, take } from '../../economy/inventory.js';
+import { saves } from '../../net/saves.js';
 
 const NEAR = 22, NEAR_LOW = 1300, NEAR_TALL = 500, RIPE = 36, CHICKENS = 14, BASKET = 10, ACTIVE = 260, DETAIL = 1100;
 const UP = [0, 1, 0];
