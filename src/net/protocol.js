@@ -357,3 +357,22 @@ export const PRESENCE = {
   tick: 1000,
   signalMax: 8192,
 };
+
+/**
+ * The casino (server/casino.js): one Casino Durable Object per room deals every table there over its own WebSocket
+ * (GET /api/casino?room=…), so the tables work with any multiplayer transport. Roulette and dice run shared rounds
+ * on the server's clock: bets from 0 to `shut` of each `round` ms, then no more bets, the draw at `draw`, and the
+ * next round. Client to server: ['sub', table, netId, atTable] (again whenever atTable changes), ['unsub', table], ['bet', table, round, { spot: cents }, seq],
+ * ['clear', table, round, seq]. Server to client: ['hi', now, { round, shut, draw }], ['t', table, snapshot],
+ * ['felt', table, round, [[name, bets, mine]]], ['who', table, [netId]] (the players at the table), ['ok', table, seq, myBets], ['no', table, seq, err],
+ * ['draw', table, round, outcome, { stake, pay }]. Any message that moved this account's money is followed by
+ * a ledger sync on the client.
+ */
+export const CASINO = {
+  path: API + '/casino',
+  round: 30000,
+  shut: 18000,
+  draw: 20000,
+  textMax: 2048,
+};
+

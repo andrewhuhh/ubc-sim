@@ -1,0 +1,141 @@
+import { env } from 'cloudflare:test';
+import { describe, it, expect } from 'vitest';
+import worker from '../index.js';
+import { client } from './helpers.js';
+import { SESSION_COOKIE, CASINO } from '../../src/net/protocol.js';
+import { rouletteReturn } from '../../src/activities/casino/rules.js';
+
+const ORIGIN = 'https://ubcsim.test';
+const ROUND = Number(env.CASINO_ROUND_MS), SHUT = Math.round((CASINO.shut * ROUND) / CASINO.round);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (fn, ms = 4000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error('timed out');
+    await sleep(10);
+  }
+};
+const roundNow = () => Math.floor(Date.now() / ROUND);
+/** Waits for the start of a fresh betting window and returns its round. */
+const opening = async () => {
+  await until(() => Date.now() % ROUND < ROUND * 0.1, ROUND * 2);
+  return roundNow();
+};
+
+let seq = 0;
+async function player(room, cents) {
+  const c = client(ORIGIN);
+  const id = (await c.call('POST', '/api/session')).data.account.id;
+  if (cents != null) {
+    await c.call('POST', '/api/econ', { body: { cid: 'seed', acts: [{ n: 1, t: 'earn', src: 'bluechip', c: 100 }] } });
+    const data = JSON.parse(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(id).first('data'));
+    data.sections.wallet.keys.wallet.cents = cents;
+    await env.DB.prepare('UPDATE saves SET data = ? WHERE account_id = ?').bind(JSON.stringify(data), id).run();
+  }
+  const res = await worker.fetch(new Request(ORIGIN + CASINO.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env);
+  expect(res.status).toBe(101);
+  const ws = res.webSocket;
+  const p = { ws, c, id, msgs: [] };
+  ws.accept();
+  ws.addEventListener('message', (e) => p.msgs.push(JSON.parse(e.data)));
+  await until(() => p.msgs.find((m) => m[0] === 'hi'));
+  p.send = (m) => ws.send(JSON.stringify(m));
+  p.sub = async (table) => {
+    p.send(['sub', table, 'pid-' + id.slice(0, 6), true]);
+    await until(() => p.msgs.find((m) => m[0] === 't' && m[1] === table));
+  };
+  p.bet = async (table, r, bets, n = ++seq) => {
+    p.send(['bet', table, r, bets, n]);
+    return (await until(() => p.msgs.find((m) => (m[0] === 'ok' || m[0] === 'no') && m[2] === n)));
+  };
+  p.cents = async () => JSON.parse(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(id).first('data')).sections.wallet.keys.wallet.cents;
+  p.draw = (table, r) => until(() => p.msgs.find((m) => m[0] === 'draw' && m[1] === table && m[2] === r), ROUND * 3);
+  return p;
+}
+
+const room = () => 'casino-' + crypto.randomUUID().slice(0, 8);
+
+describe('casino tables', () => {
+  it('needs a session and a room', async () => {
+    expect((await worker.fetch(new Request(ORIGIN + CASINO.path + '?room=world', { headers: { Upgrade: 'websocket' } }), env)).status).toBe(401);
+    const c = client(ORIGIN);
+    await c.call('POST', '/api/session');
+    expect((await worker.fetch(new Request(ORIGIN + CASINO.path + '?room=../x', { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env)).status).toBe(400);
+  });
+
+  it('settles one shared roulette round for everyone at the table', async () => {
+    const rm = room();
+    const a = await player(rm, 10_000), b = await player(rm, 10_000), watcher = await player(rm);
+    for (const p of [a, b, watcher]) await p.sub('rl');
+    const r = await opening();
+    expect((await a.bet('rl', r, { red: 500, n17: 100 }))[0]).toBe('ok');
+    expect((await b.bet('rl', r, { black: 1000 }))[0]).toBe('ok');
+    expect(await a.cents()).toBe(10_000 - 600);
+    await until(() => watcher.msgs.some((m) => m[0] === 'felt' && m[3].length === 2));
+    const [da, db, dw] = await Promise.all([a.draw('rl', r), b.draw('rl', r), watcher.draw('rl', r)]);
+    expect(db[3]).toEqual(da[3]);
+    expect(dw[3]).toEqual(da[3]);
+    const n = da[3].n;
+    expect(da[4]).toEqual({ stake: 600, pay: rouletteReturn({ red: 500, n17: 100 }, n) });
+    expect(dw[4]).toEqual({ stake: 0, pay: 0 });
+    await until(async () => (await a.cents()) === 10_000 - 600 + da[4].pay && (await b.cents()) === 10_000 - 1000 + db[4].pay);
+  });
+
+  it('refuses a forged bet after no more bets, for another round, or one the wallet cannot cover', async () => {
+    const p = await player(room(), 2000);
+    await p.sub('dc');
+    const r = await opening();
+    expect(await p.bet('dc', r + 1, { 6: 100 })).toEqual(['no', 'dc', expect.any(Number), 'closed']);
+    expect(await p.bet('dc', r - 1, { 6: 100 })).toEqual(['no', 'dc', expect.any(Number), 'closed']);
+    expect((await p.bet('dc', r, { 6: 5000 }))[3]).toBe('funds');
+    expect((await p.bet('dc', r, { 7: 100 }))[3]).toBe('bad_bet');
+    expect((await p.bet('dc', r, { 6: 10 }))[3]).toBe('min');
+    await until(() => Date.now() % ROUND >= SHUT && roundNow() === r, ROUND);
+    expect((await p.bet('dc', r, { 6: 100 }))[3]).toBe('closed');
+    expect(await p.cents()).toBe(2000);
+    const late = await env.DB.prepare("SELECT detail FROM anomalies WHERE account_id = ? AND kind = 'casino_late'").bind(p.id).first('detail');
+    expect(JSON.parse(late).n).toBeGreaterThan(0);
+  });
+
+  it('takes a replayed bet once', async () => {
+    const p = await player(room(), 2000);
+    await p.sub('rl');
+    const r = await opening();
+    const n = ++seq;
+    expect((await p.bet('rl', r, { red: 100 }, n))[0]).toBe('ok');
+    p.send(['bet', 'rl', r, { red: 100 }, n]);
+    p.send(['bet', 'rl', r, { red: 100 }, n - 1]);
+    await sleep(100);
+    expect(p.msgs.filter((m) => m[0] === 'ok' || m[0] === 'no')).toHaveLength(1);
+    expect(await p.cents()).toBe(1900);
+  });
+
+  it('pays a player who disconnected mid-round, and logs a big win', async () => {
+    const p = await player(room(), 5_000_000);
+    await p.sub('dc');
+    const r = await opening();
+    const bets = { 1: 500_000, 2: 500_000, 3: 500_000, 4: 500_000, 5: 500_000, 6: 500_000 };
+    expect((await p.bet('dc', r, bets))[0]).toBe('ok');
+    p.ws.close();
+    await until(async () => (await p.cents()) > 2_000_000, ROUND * 4);
+    const pay = (await p.cents()) - 2_000_000;
+    expect(pay).toBeGreaterThanOrEqual(2_000_000);
+    const big = await env.DB.prepare("SELECT detail FROM anomalies WHERE account_id = ? AND kind = 'econ'").bind(p.id).all();
+    expect(big.results.some((x) => JSON.parse(x.detail).some((d) => d.t === 'dice' && d.big === pay))).toBe(true);
+  });
+
+  it('refunds bets cleared before no more bets', async () => {
+    const p = await player(room(), 2000);
+    await p.sub('rl');
+    const r = await opening();
+    expect((await p.bet('rl', r, { odd: 300 }))[0]).toBe('ok');
+    const n = ++seq;
+    p.send(['clear', 'rl', r, n]);
+    expect(await until(() => p.msgs.find((m) => m[0] === 'ok' && m[2] === n))).toEqual(['ok', 'rl', n, {}]);
+    expect(await p.cents()).toBe(2000);
+    const d = await p.draw('rl', r);
+    expect(d[4]).toEqual({ stake: 0, pay: 0 });
+  });
+});
