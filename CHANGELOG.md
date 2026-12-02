@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- The Southwest beaches and the Fraser foreshore look like the real shore: the treed North Arm jetty with its green light offshore, driftwood lean-tos and casting boulders at Gay Beach, and log booms, pilings, sedge and cattail marsh and a boat launch on the North Arm. Each has a fish buyer by the water: Jetty Catch and Booming Grounds.
+
 - A game clock: a day is 20 real minutes, a season is 8 days, and the weather is a seeded schedule drawn from each season's odds, with thunderstorms, fog banks, heat waves, cold snaps and snowstorms.
 
 - Press E on a nearby player to open their profile on your phone (it never stops them): add them, message them, or challenge a friend to a coin flip for any wager both wallets cover. The server holds both stakes, flips, and pays the winner double with no house cut; a coin tosses between you, and wins over $20 show in the room's chat.
