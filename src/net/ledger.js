@@ -24,7 +24,7 @@ let pending = Array.isArray(L.pending) ? L.pending : [];
 const cid = typeof L.cid === 'string' ? L.cid : Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
 let n = Number(L.n) || 0;
 let state = fold();
-let live = false, busy = false, timer = 0, fails = 0;
+let live = false, busy = false, stale = false, timer = 0, fails = 0;
 const listeners = new Set(), waiters = new Map();
 const OFFLINE = { ok: false, err: 'offline' };
 
@@ -122,6 +122,12 @@ function drop(k) {
   keep();
 }
 
+/** Fetches the server's copy now, after the server changed the economy on its own (a paintball bounty it credited). */
+export function sync() {
+  stale = true;
+  schedule(0);
+}
+
 function schedule(ms) {
   if (!live || timer || busy) return;
   timer = setTimeout(send, ms);
@@ -131,7 +137,7 @@ function schedule(ms) {
 async function send() {
   clearTimeout(timer);
   timer = 0;
-  if (!live || busy || !pending.length) return;
+  if (!live || busy || (!pending.length && !stale)) return;
   busy = true;
   const acts = pending.slice(0, ECON.actsMax).map(({ at, seed, ...a }) => a);
   let retry = 0;
@@ -139,6 +145,7 @@ async function send() {
     const r = await call('POST', ECON.path, { cid, acts });
     if (r.ok) {
       fails = 0;
+      stale = false;
       take(ownedKeys(r.data.sections), r.data.seen);
       savedVersion(r.data.from, r.data.version);
       settle(r.data.results);
@@ -158,7 +165,7 @@ async function send() {
   } finally {
     busy = false;
   }
-  if (pending.length) schedule(retry || (waiters.size ? 0 : DELAY));
+  if (pending.length || stale) schedule(retry || (waiters.size ? 0 : DELAY));
 }
 
 /** Takes the server's copy (OWNED keys): drops the actions it has seen and shows what is left on top of it. */

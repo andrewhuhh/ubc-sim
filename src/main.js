@@ -43,6 +43,7 @@ import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
+import { BIKE } from './player/movedata.js';
 import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
@@ -593,6 +594,7 @@ function teleport(x, z, outside) {
   P.pos.copy(pos);
   P.vel.set(0, 0, 0);
   if (P.riding) bike.speed = 0;
+  net.travel(pos.x, pos.z);
   setState('play');
 }
 
@@ -680,7 +682,7 @@ function step(dt) {
     P.sprinting = false;
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
     const grade = onTerrain ? (heightAt(P.pos.x + fx, P.pos.z + fz) - heightAt(P.pos.x - fx, P.pos.z - fz)) / 2 : 0;
-    const max = (sprint ? 21 : 13) * 1.35 * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, 1.5) * feel.bike;
+    const max = (sprint ? BIKE.sprint : BIKE.cruise) * BIKE.boost * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, BIKE.downhill) * feel.bike;
     if (P.grounded) {
       if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 7.5 * dt);
       else if (fwdIn < 0) bike.speed = Math.max(-3, bike.speed - 14 * dt);

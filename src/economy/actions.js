@@ -23,7 +23,9 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
 /**
  * Money that activities pay out, in cents. `max` caps one payout; the meter is a token bucket per source
  * (`burst` cents, refilling `perMin` a minute) that a payout draws from. Casino tables pay through their
- * own acts instead (see apply).
+ * own acts instead (see apply). `paintball` is the bounty for knocking out a student, whose fight only the
+ * client simulates, so it stays tight; `pvp` (`server`) is paid only by the Region Durable Object
+ * (server/region.js) for a knockout it confirmed from its own record of the hits, never from POST /api/econ.
  */
 export const PAYOUTS = {
   cairn: { max: 1000, burst: 3000, perMin: 1000 },
@@ -33,7 +35,8 @@ export const PAYOUTS = {
   trail6: { max: 600, burst: 1800, perMin: 600 },
   bluechip: { max: 6000, burst: 12000, perMin: 4000 },
   dance: { max: 4000, burst: 8000, perMin: 3000 },
-  paintball: { max: 200, burst: 2000, perMin: 600 },
+  paintball: { max: 100, burst: 300, perMin: 100 },
+  pvp: { max: 200, burst: 1000, perMin: 400, server: true },
 };
 
 /**
@@ -143,7 +146,8 @@ function remove(bag, us) {
  * the limits and makes the rolls binding, which only the server does. Without it, the action's own fields (the
  * catch, the mushroom's mass, the crop's size) stand in for the server's roll as a prediction. `ctx.house` (the
  * player's casino tables) lets the casino acts run and `ctx.tables` ({ take, put } over each poker table's
- * bank of bought-in chips) holds cash-outs to what was bought in; only the server passes them.
+ * bank of bought-in chips) holds cash-outs to what was bought in; only the server passes them. `ctx.trusted`
+ * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
@@ -154,12 +158,13 @@ function remove(bag, us) {
  * and { t: 'dice', bets } stake, draw and pay in one step; { t: 'bj', op, bet } a blackjack move (house.js);
  * { t: 'poker', op: 'in' | 'out', tb, c } a buy-in or cash-out at poker table tb.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, house = null, tables = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, house = null, tables = null, trusted = false }) {
   const w = s.wallet, bag = s.backpack;
   switch (a?.t) {
     case 'earn': {
       const def = PAYOUTS[a.src], want = int(a.c);
       if (!def) return { ok: false, err: 'bad_source' };
+      if (def.server && !trusted) return { ok: false, err: 'server_only' };
       if (!(want > 0)) return { ok: false, err: 'bad_amount' };
       let c = want;
       if (meter) c = draw((meter.pay ||= {}), a.src, def, Math.min(c, def.max), now);
