@@ -50,6 +50,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Vehicles in water: cars, motorcycles, scooters and the bike wade through shallow water with drag and spray instead of hitting an invisible wall at the shore. Deep water stalls them and they settle a little below the surface; get out to swim. One shared `waterAt` depth query (sea, ponds, pools, the fountain) in `world/ground.js` drives it.
 - Higher payouts outside fishing, at roughly $14–20 a minute of focused play: garden crops (slow, rare ones pay most), mushrooms, Cairn, Hack Night, Storm the Wall, Trail 6, ping-pong and paintball knockouts ($3 a student, $8 a player). The server's payout and find caps were raised to match.
 - Cosmetic boxes come in three tiers at every seller: an $80 Clothbox (Common to Rare), a $600 Stylebox (standard odds) and a $2,000 Reserve Stylebox (no Commons, better odds), all drawing from the seller's theme.
 - Fishing odds: legendaries are 0.6% of bites at every spot (perfect casts and night still raise them), and treasure is its own 1-in-1,000 roll per cast instead of competing inside the rare, epic and legendary tiers.

@@ -4,6 +4,8 @@ import { colliders, SOLID, BIKE_STEP } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { boxContact, impulse, nearest } from './impact.js';
 import { ride, money } from '../economy/wallet.js';
+import { WADING } from '../world/vehicledata.js';
+import { waterDrag, spray } from './wading.js';
 
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
@@ -364,8 +366,10 @@ export class Driving {
   integrate(dt, fwd, side, hand) {
     const it = this.it, S = this.S, T = it.T, { physics } = this.ctx;
     const fx = Math.sin(it.a), fz = Math.cos(it.a), lx = Math.cos(it.a), lz = -Math.sin(it.a);
+    this.wade(this, dt);
+    if (this.stalled) this.ctx.tip?.('stall');
     let vl = this.vx * fx + this.vz * fz, vs = this.vx * lx + this.vz * lz;
-    const grounded = this.vy === 0;
+    const grounded = this.vy === 0 && !this.stalled;
     if (grounded) {
       if (fwd > 0) vl = vl < -0.3 ? Math.min(0, vl + S.brake * fwd * dt) : Math.min(Math.max(vl, S.top * fwd), vl + S.acc * fwd * Math.max(0.25, 1 - vl / S.top) * dt);
       else if (fwd < 0) vl = vl > 0.3 ? Math.max(0, vl + S.brake * fwd * dt) : Math.max(Math.min(vl, S.rev * fwd), vl + S.revAcc * fwd * dt);
@@ -393,6 +397,18 @@ export class Driving {
       it.z = pz;
       this.vx = this.vz = 0;
     }
+  }
+
+  wade(b, dt) {
+    const it = b.it, T = it.T, mz = (T.z1 + T.z0) / 2, ford = T.spec.ford ?? WADING.ford;
+    const w = this.ctx.water(it.x + Math.sin(it.a) * mz, it.z + Math.cos(it.a) * mz);
+    b.water = w && it.y < w.level + 0.05 ? w : null;
+    b.stalled = !!b.water && b.water.depth >= ford;
+    if (!b.water) return;
+    const f = waterDrag(Math.hypot(b.vx, b.vz), b.water.depth, ford, dt);
+    b.vx *= f;
+    b.vz *= f;
+    b.spin *= f;
   }
 
   collide(b) {
@@ -555,7 +571,7 @@ export class Driving {
   }
 
   tick(dt) {
-    const { vehicles, wet, bounds } = this.ctx, now = performance.now(), [minX, minZ, maxX, maxZ] = bounds;
+    const { vehicles, bounds } = this.ctx, now = performance.now(), [minX, minZ, maxX, maxZ] = bounds;
     for (const [slot, b] of this.loose) {
       const it = b.it;
       if (it.driver) {
@@ -568,11 +584,12 @@ export class Driving {
         b.vx *= k;
         b.vz *= k;
         b.spin *= Math.exp(-5 * h);
+        this.wade(b, h);
         it.x += b.vx * h;
         it.z += b.vz * h;
         it.a += b.spin * h;
         this.collide(b);
-        if (wet(it.x, it.z) || it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5) {
+        if (it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5) {
           it.x = px;
           it.z = pz;
           it.a = pa;
@@ -609,11 +626,9 @@ export class Driving {
   }
 
   allowed(px, pz) {
-    const it = this.it, T = it.T, { bounds, wet, people } = this.ctx;
+    const it = this.it, T = it.T, { bounds, people } = this.ctx;
     const [minX, minZ, maxX, maxZ] = bounds;
     if (it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5) return false;
-    const fx = Math.sin(it.a), fz = Math.cos(it.a);
-    for (const oz of [T.z1 - 0.3, 0, T.z0 + 0.3]) if (wet(it.x + fx * oz, it.z + fz * oz)) return this.warn(), false;
     const c = Math.cos(it.a), s = Math.sin(it.a), hx = T.W / 2 + 0.35, hz = (T.z1 - T.z0) / 2 + 0.35, mz = (T.z1 + T.z0) / 2;
     const inside = (x, z, ox, oz) => {
       const dx = x - ox, dz = z - oz, lx = dx * c - dz * s, lz = dx * s + dz * c - mz;
@@ -630,12 +645,6 @@ export class Driving {
     return !hit;
   }
 
-  warn() {
-    const now = performance.now();
-    if (now - (this.warnAt || 0) < 2500) return;
-    this.warnAt = now;
-  }
-
   ground(b, dt) {
     const it = b.it, T = it.T, { physics } = this.ctx;
     const c = Math.cos(it.a), s = Math.sin(it.a), hx = T.track / 2;
@@ -647,21 +656,34 @@ export class Driving {
       if (k < 2) front += h / 2; else rear += h / 2;
       if (k & 1) right += h / 2; else left += h / 2;
     }
-    const target = (front + rear) / 2, wb = T.wheels[0] - T.wheels[1];
-    const speed = Math.hypot(b.vx, b.vz);
+    const mz = (T.z1 + T.z0) / 2, wx = it.x + s * mz, wz = it.z + c * mz, q = this.ctx.water(wx, wz);
+    const float = q ? q.level - T.H * WADING.sink : -Infinity, target = Math.max((front + rear) / 2, float), wb = T.wheels[0] - T.wheels[1];
+    const speed = Math.hypot(b.vx, b.vz), fall = b.vy;
     if (it.y <= target + 0.05 + speed * dt * 0.6) {
       it.y = target;
       b.vy = 0;
     } else {
       b.vy -= GRAVITY * dt;
+      if (q && it.y < q.level) b.vy *= Math.exp(-5 * dt);
       it.y = Math.max(target, it.y + b.vy * dt);
       if (it.y === target) b.vy = 0;
     }
-    const k = 1 - Math.exp(-10 * dt);
+    const k = 1 - Math.exp(-10 * dt), afloat = target === float;
     if (b.vy === 0) {
-      it.pitch += (Math.atan2(rear - front, wb) - it.pitch) * k;
-      it.roll += ((T.spec.lean ? (b === this ? this.lean : it.T.spec.kickstand) : Math.atan2(left - right, T.track)) - it.roll) * k;
+      it.pitch += ((afloat ? 0.06 : Math.atan2(rear - front, wb)) - it.pitch) * k;
+      it.roll += ((afloat ? 0 : T.spec.lean ? (b === this ? this.lean : it.T.spec.kickstand) : Math.atan2(left - right, T.track)) - it.roll) * k;
     }
+    const wet = !!q && it.y < q.level + 0.05, { splash, sound } = this.ctx;
+    if (wet && dt < 1 && splash) {
+      const size = Math.min(2, T.W / 1.6);
+      if (!b.wet && (speed > 3 || fall < -3)) {
+        splash.burst(wx, q.level, wz, Math.round(16 * size), Math.min(3, 0.8 + (speed - fall) * 0.06));
+        sound.land?.(Math.min(1, (speed - fall) / 14), 'water');
+      }
+      b.sprayT = (b.sprayT || 0) - dt;
+      if (b.sprayT <= 0) b.sprayT = spray(splash, wx, q.level, wz, speed, size);
+    }
+    b.wet = wet;
     if (b === this) this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
   }
 
@@ -695,7 +717,7 @@ export class Driving {
 
   audio(dt, throttle) {
     const { sound } = this.ctx;
-    if (!this.it || this.idx || !sound.live()) return this.engineOff();
+    if (!this.it || this.idx || this.stalled || !sound.live()) return this.engineOff();
     const ac = sound.ctx, t = ac.currentTime, [base, k] = this.S.engine;
     if (!this.engine) {
       const out = sound.out(0), g = ac.createGain(), f = ac.createBiquadFilter(), a = ac.createOscillator(), b = ac.createOscillator();
