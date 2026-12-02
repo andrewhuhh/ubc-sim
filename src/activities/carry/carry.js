@@ -1,6 +1,7 @@
 import { items, has, onBag } from '../../economy/inventory.js';
 import { itemOf } from '../../economy/prices.js';
 import { heldModel } from './carrymodels.js';
+import { saves } from '../../net/saves.js';
 
 const wire = (e) => ({ k: e.k, id: e.id, ...(Number.isFinite(e.kg) && { kg: e.kg }), ...(Number.isFinite(e.v) && { v: e.v }), ...(e.shiny && { shiny: 1 }), ...(Array.isArray(e.items) && { items: e.items.slice(0, 4).map(String) }) });
 const LIFT = 2.4;
@@ -12,7 +13,8 @@ export class Carry {
   constructor(ctx) {
     this.ctx = ctx;
     this.entry = null;
-    this.last = null;
+    this.last = saves.get('held')?.u ?? null;
+    saves.onReplace('held', (v) => { this.last = v?.u ?? null; });
     this.self = { m: null, prop: null, w: 0 };
     this.remote = new Map();
     onBag(() => { if (this.entry && !has(this.entry.u)) this.putAway(); });
@@ -33,6 +35,7 @@ export class Carry {
     }
     this.self.m = heldModel(e, this.ctx.models);
     this.entry = e;
+    if (this.last !== e.u) saves.set('held', { u: e.u });
     this.last = e.u;
     this.send();
     return true;

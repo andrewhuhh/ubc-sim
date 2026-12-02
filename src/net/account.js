@@ -1,9 +1,9 @@
 // The account client. Signs the browser in as a guest through the Worker API (server/), keeps the
-// name and look in sync with the account, and uploads local progress once when the server save is empty.
+// name and look in sync with the account. Game progress syncs through net/saves.js once connect() is online.
 // Every call fails soft: without the API (a static server, an outage) the game stays local-only.
 import { store } from '../core/store.js';
 import { note } from '../core/diag.js';
-import { API, PROTOCOL, SAVE_KEYS, SAVE_SHAPE, SIGNIN_PARAM, cleanName, cleanLook } from './protocol.js';
+import { API, PROTOCOL, SIGNIN_PARAM, cleanName, cleanLook } from './protocol.js';
 
 export const account = { online: false, id: null, email: null, signedIn: false };
 const listeners = new Set();
@@ -15,7 +15,8 @@ export function onAccount(fn) {
   return () => listeners.delete(fn);
 }
 
-async function call(method, path, body, headers = {}) {
+/** Calls the API. Resolves with { status, ok, data }; rejects only when the request can't be made. */
+export async function call(method, path, body, headers = {}) {
   const res = await fetch(API + path, {
     method,
     credentials: 'same-origin',
@@ -25,24 +26,6 @@ async function call(method, path, body, headers = {}) {
   });
   const data = /json/.test(res.headers.get('Content-Type') || '') ? await res.json().catch(() => null) : null;
   return { status: res.status, ok: res.ok && !!data, data };
-}
-
-/** The local game progress as a save blob, or null when there is none yet. */
-export function localSave() {
-  const keys = {};
-  for (const k of SAVE_KEYS) {
-    const v = store.get(k, undefined);
-    if (v !== undefined && v !== null) keys[k] = v;
-  }
-  return Object.keys(keys).length ? { v: SAVE_SHAPE, keys } : null;
-}
-
-async function importLocal() {
-  const blob = localSave();
-  if (!blob) return;
-  const r = await call('PUT', '/save', blob, { 'If-Match': '"0"' });
-  if (r.ok) note('info', 'account: imported local progress', { version: r.data.version, dropped: r.data.dropped });
-  else if (r.status !== 412) note('warn', 'account: import failed', { status: r.status });
 }
 
 let profileTimer = 0, profileBody = null;
@@ -101,10 +84,9 @@ export async function connect() {
     await consumeLink();
     const r = await call('POST', '/session');
     if (!r.ok) throw new Error('session ' + r.status);
-    const { account: acc, save } = r.data;
+    const { account: acc } = r.data;
     Object.assign(account, { online: true, id: acc.id, email: acc.email });
     changed();
-    if (!save.version) importLocal().catch(() => {});
     const local = store.get('look', null);
     if (store.get('profile', null)?.dirty || !acc.name || !acc.look) {
       if (local) saveProfile(local);

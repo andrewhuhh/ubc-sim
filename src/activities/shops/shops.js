@@ -8,13 +8,14 @@ import { propMaterial, vancouverHour } from '../kit/socialkit.js';
 import { SHOPS, TIMES } from './shopdata.js';
 import { CATEGORIES, category, nameOf, detailOf, price } from '../../economy/prices.js';
 import { items, take, onBag } from '../../economy/inventory.js';
+import { saves } from '../../net/saves.js';
 import { BY_ID } from '../fishing/fishloot.js';
 import { balance, earn, money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
 import { stat, best } from '../../core/stats.js';
 
-const STORE = 'ubcsim.shops', VERSION = 1, HALF = 20 * 60e3, GLUT = 0.15, FLOOR = 0.3, TALK = 2.8, SHOW = 300;
+const STORE = 'shops', VERSION = 1, HALF = 20 * 60e3, GLUT = 0.15, FLOOR = 0.3, TALK = 2.8, SHOW = 300;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const kind = (e) => e.k + ':' + e.id;
 const group = (e) => kind(e) + (e.shiny ? '*' : '');
@@ -22,10 +23,8 @@ const pct = (m) => (m >= 1 ? '+' : '−') + Math.round(Math.abs(m - 1) * 100) + 
 const _n = new THREE.Vector3();
 
 function load() {
-  try {
-    const v = JSON.parse(localStorage.getItem(STORE));
-    if (v?.v === VERSION && v.sat && typeof v.sat === 'object') return v;
-  } catch {}
+  const v = saves.get(STORE);
+  if (v?.v === VERSION && v.sat && typeof v.sat === 'object') return v;
   return { v: VERSION, sat: {} };
 }
 
@@ -33,6 +32,7 @@ export class Shops {
   constructor(ctx) {
     this.ctx = ctx;
     this.saved = load();
+    saves.onReplace(STORE, () => { this.saved = load(); });
     this.cast = new Cast(ctx, SHOPS.length);
     const parts = [];
     this.signMats = [];
@@ -142,7 +142,7 @@ export class Shops {
       bag[kind(e)] = [this.sat(shop, kind(e), now) + 1, now];
     }
     take(list.map((e) => e.u));
-    try { localStorage.setItem(STORE, JSON.stringify(this.saved)); } catch {}
+    saves.set(STORE, this.saved);
     earn(total / 100, 'shop');
     stat('shop.sold', list.length);
     stat('shop.at.' + shop.id);

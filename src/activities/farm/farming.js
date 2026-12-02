@@ -5,8 +5,9 @@ import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
 import { BY_ID, CROPS, STAGES, TIERS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
 import { add as stash, items, take } from '../../economy/inventory.js';
+import { saves } from '../../net/saves.js';
 
-const STORE_KEY = 'ubcsim.farming';
+const STORE_KEY = 'farming';
 const SEED_WINDOW_MS = 3 * 60 * 60 * 1000;
 const WINE_WINDOW_MS = 6 * 60 * 60 * 1000;
 const TEND_MS = 5 * 60 * 1000;
@@ -21,12 +22,12 @@ const esc = (value) => String(value).replace(/[&<>'"]/g, (c) => '&#' + c.charCod
 
 function loadState() {
   try {
-    const value = JSON.parse(localStorage.getItem(STORE_KEY));
+    const value = saves.get(STORE_KEY);
     if (value && typeof value === 'object') {
       if (value.inventory && typeof value.inventory === 'object') {
         for (const [id, packets] of Object.entries(value.inventory)) for (const packet of Array.isArray(packets) ? packets : []) for (let n = Math.min(1, Math.max(0, Number(packet?.count) || 0)); n > 0; n--) stash({ k: 'seed', id, s: String(packet.source || '') });
         delete value.inventory;
-        try { localStorage.setItem(STORE_KEY, JSON.stringify(value)); } catch {}
+        saves.set(STORE_KEY, value);
       }
       return {
         plants: Array.isArray(value.plants) ? value.plants : [],
@@ -155,7 +156,7 @@ export class Farming {
 
   save() {
     this.state.plants = this.plants.map(({ root, ...plant }) => plant);
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(this.state)); } catch {}
+    saves.set(STORE_KEY, this.state);
   }
 
   validGround(x, z, station = false, ignorePlant = null) {

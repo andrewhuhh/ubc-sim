@@ -6,14 +6,13 @@ import { OAK, MAPLE, FIR, CEDAR, treeSpec } from '../../world/trees.js';
 import { isClear } from '../../world/clear.js';
 import { FUNGI } from './fungiloot.js';
 import { add as stash } from '../../economy/inventory.js';
+import { saves } from '../../net/saves.js';
 import { Studio } from '../../render/studio.js';
 
 const TIERS = ['Common', 'Uncommon', 'Rare', 'Legendary'];
 const WINDOW_MS = 6 * 60 * 60 * 1000;
 const SAFE_RADIUS = 250;
-const STORE_KEY = 'ubcsim.fungi';
 const SPAWN_KEY = 'ubcsim.fungiSpawns';
-const CULTIVATED_KEY = 'ubcsim.cultivatedFungi';
 const tmpNormal = new THREE.Vector3();
 const MATERIALS = new Map();
 const NEST_PROFILE = [new THREE.Vector2(0.05, 0), new THREE.Vector2(0.38, 0.03), new THREE.Vector2(0.55, 0.2), new THREE.Vector2(0.6, 0.48), new THREE.Vector2(0.5, 0.58), new THREE.Vector2(0.34, 0.5)];
@@ -228,6 +227,8 @@ export class Fungi {
     this.rainEnriched = spawnState.rain || ctx.weather() === 'rain';
     this.harvested = spawnState.harvested;
     this.log = this.loadLog();
+    saves.onReplace('fungi', () => { this.log = this.loadLog(); });
+    saves.onReplace('cultivatedFungi', () => { this.cultivated = this.loadCultivated(); });
     this.cultivated = this.loadCultivated();
     this.spawns = [];
     this.near = null;
@@ -240,10 +241,8 @@ export class Fungi {
   }
 
   loadLog() {
-    try {
-      const v = JSON.parse(localStorage.getItem(STORE_KEY));
-      if (v && typeof v === 'object') return { count: Number(v.count) || 0, best: v.best && typeof v.best === 'object' ? v.best : {} };
-    } catch {}
+    const v = saves.get('fungi');
+    if (v && typeof v === 'object') return { count: Number(v.count) || 0, best: v.best && typeof v.best === 'object' ? v.best : {} };
     return { count: 0, best: {} };
   }
 
@@ -256,19 +255,17 @@ export class Fungi {
   }
 
   loadCultivated() {
-    try {
-      const value = JSON.parse(localStorage.getItem(CULTIVATED_KEY));
-      if (Array.isArray(value)) return value.filter((spawn) => spawn?.plantId && Number.isFinite(spawn.x) && Number.isFinite(spawn.z));
-    } catch {}
+    const value = saves.get('cultivatedFungi');
+    if (Array.isArray(value)) return value.filter((spawn) => spawn?.plantId && Number.isFinite(spawn.x) && Number.isFinite(spawn.z));
     return [];
   }
 
   save() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(this.log));
       localStorage.setItem(SPAWN_KEY, JSON.stringify({ window: this.window, rain: this.rainEnriched, harvested: [...this.harvested] }));
-      localStorage.setItem(CULTIVATED_KEY, JSON.stringify(this.cultivated));
     } catch {}
+    saves.set('fungi', this.log);
+    saves.set('cultivatedFungi', this.cultivated);
   }
 
   buildHud() {
