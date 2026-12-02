@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Cosmetic pieces on the body: all 44 garments with their trims and the legendary outfits, a wear shader (patterns, fading, scuffs, frayed hems, reflective, glow, iridescent and Prismatic effects), and a Closet in the Look app to wear and take off pieces. Other players see the wear and seed your closet holds.
+- Sewing kit reveals show the real garment with its wear and pattern seed, for you and players nearby. E tries the piece on and E again keeps it, worn the same way the Closet wears it.
 - Sewing kit in the world: K takes out the kit with your boxes and cloth spools. Opening a box unwraps the parcel in your hands, spins a roll that lands on the server's piece and raises it with a nameplate and effects and sounds that grow with rarity, up to a 60 m beam for Legendaries. Patchwork lays 20 cloth in a ring around you for a stitch at the shown odds. Players nearby see the same roll, and Epic and up post in chat. Shopkeepers sell their boxes in their panel and the Bookstore at its till, and any shopkeeper buys cloth from the kit. The backpack moves off K (I stays).
 - `node tools/fishodds-check.mjs` rolls 200k seeded casts per fishing spot and cast type and checks the treasure, junk and tier rates.
 - Cosmetics economy (server): a catalog of 1,785 clothing pieces in six rarity bands across seven themed boxes (one per shopkeeper plus the Bookstore), with wear and chromatic legendaries. Buying, opening, duplicates turning into cloth, cloth sales and 20-cloth patchwork trade-ups are `/api/econ` acts the server rolls, and the closet is a server-owned save section.

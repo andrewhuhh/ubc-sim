@@ -1,7 +1,7 @@
 import { PROTOCOL, cleanName, cleanLook } from '../src/net/protocol.js';
 import { HttpError, json, readJson } from './http.js';
 import { findSession, requireSession, issueSession, createGuest, loadAccount } from './session.js';
-import { saveVersion, getSave, putSave } from './save.js';
+import { saveVersion, getSave, putSave, closetFit } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
 import { realtime, ice, presenceSocket } from './rt.js';
 import { getFriends, postFriends, getMessages, postMessage, readMessages } from './social.js';
@@ -23,7 +23,7 @@ async function session(request, env) {
   return json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
 }
 
-/** PUT /api/profile: { name?, look? } */
+/** PUT /api/profile: { name?, look? }. The look's fit keeps only pieces the closet holds, with the closet's wear and seed. */
 async function profile(request, env) {
   const { accountId } = await requireSession(env, request);
   const body = await readJson(request);
@@ -37,6 +37,10 @@ async function profile(request, env) {
   if ('look' in body) {
     const look = cleanLook(body.look);
     if (!look) throw new HttpError(400, 'bad_look');
+    if (look.fit) {
+      look.fit = await closetFit(env, accountId, look.fit);
+      if (!Object.keys(look.fit).length) delete look.fit;
+    }
     sets.push('look = ?');
     args.push(JSON.stringify(look));
   }

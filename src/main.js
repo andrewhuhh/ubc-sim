@@ -79,6 +79,9 @@ import { Tips } from './ui/tips.js';
 import { Sewing } from './ui/sewing/sewing.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
+import { economy, onEconomy } from './net/ledger.js';
+import { fitFromCloset, wearPiece } from './economy/closet.js';
+import { pieceModel } from './player/garments.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
 import { messagesApp } from './ui/phone/messages.js';
@@ -940,16 +943,29 @@ const backpack = new Backpack({
   sell: () => { held.close(); shops.act(); },
 });
 held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: true, view: new THREE.Vector3(0, 1.52, 0.98), root: backpack.root, onOpen: () => { backpack.show(true, held.flat); tip('backpack'); }, onClose: () => backpack.show(false) });
+let trying = null;
 sewing = new Sewing({
   renderer, scene, camera, avatar, sound, toast, tip, net, chat: mp.chat, players: mp.players,
   market: () => (shops.near ? { shop: shops.near, h: shops.hour(), wet: shops.wet() } : null),
-  pieceModel: null, tryOn: null, endTryOn: null,
+  pieceModel: (p, got) => {
+    const m = pieceModel(p, got);
+    m?.children[0].scale.setScalar(Math.min(1, 0.55 / Math.max(...m.userData.size.toArray())));
+    return m;
+  },
+  tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s]),
+  endTryOn,
 });
 held.props.kit = sewing.prop;
 held.register({ id: 'kit', key: 'sew', prop: 'kit', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: sewing.root, onKey: (e) => sewing.onKey(e), onOpen: () => sewing.show(true), onClose: () => sewing.show(false) });
 held.open("phone");
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
-const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe });
+const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
+onEconomy((s) => {
+  if (trying) return;
+  const fit = fitFromCloset(avatar.look.fit, s.closet);
+  if (JSON.stringify(fit) !== JSON.stringify(avatar.look.fit || {})) updateLook({ fit });
+  else charLook.sync();
+});
 saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
@@ -1181,6 +1197,7 @@ function fadeCredits(ms) {
 for (const ev of ['keydown', 'pointerdown', 'wheel']) addEventListener(ev, (e) => { if (state === 'play' && !e.target.closest?.('#credits')) fadeCredits(0); }, { capture: true, passive: true });
 
 function updateLook(patch) {
+  trying = null;
   avatar.setLook({ ...avatar.look, ...patch });
   if (state !== 'intro') {
     store.set('look', avatar.look);
@@ -1188,6 +1205,23 @@ function updateLook(patch) {
   }
   mp.setLook(avatar.look);
   charLook.sync();
+}
+
+/**
+ * Try-on hook for the sewing kit: wears a resolved fit entry [id, c, w, s] on the local avatar, seen by peers too,
+ * without saving it. endTryOn() puts the look back; endTryOn(true) keeps the piece on and saves the look.
+ */
+function tryOn(entry) {
+  trying ??= avatar.look;
+  avatar.setLook({ ...trying, fit: wearPiece(trying.fit, entry) });
+  mp.setLook(avatar.look);
+}
+function endTryOn(keep = false) {
+  if (!trying) return;
+  if (keep) return updateLook({ fit: avatar.look.fit });
+  avatar.setLook(trying);
+  trying = null;
+  mp.setLook(avatar.look);
 }
 
 syncMenu();
