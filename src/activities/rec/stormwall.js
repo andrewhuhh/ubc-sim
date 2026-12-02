@@ -292,7 +292,7 @@ export class StormWall {
     const r = this.run;
     r.splits.push([LEGS.wall, r.t - r.legAt]);
     const total = r.t, prev = this.best.t, record = prev == null || total < prev;
-    earn(8, 'stormwall');
+    earn(18, 'stormwall');
     if (record) {
       this.best = { t: total, splits: r.splits };
       saveBest('ubcsim.stormwall', this.best);
