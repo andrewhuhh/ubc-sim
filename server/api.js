@@ -1,0 +1,65 @@
+import { PROTOCOL, cleanName, cleanLook } from '../src/net/protocol.js';
+import { HttpError, json, readJson } from './http.js';
+import { findSession, requireSession, issueSession, createGuest, loadAccount } from './session.js';
+import { saveVersion, getSave, putSave } from './save.js';
+
+/** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
+async function session(request, env) {
+  let s = await findSession(env, request);
+  let accountId = s?.accountId;
+  if (accountId && !(await loadAccount(env, accountId))) s = accountId = null;
+  const created = !accountId;
+  if (created) {
+    const ip = request.headers.get('CF-Connecting-IP') || 'local';
+    if (env.GUEST_LIMIT && !(await env.GUEST_LIMIT.limit({ key: ip })).success) throw new HttpError(429, 'rate_limited');
+    accountId = await createGuest(env);
+  }
+  const cookie = await issueSession(env, accountId, s?.hash ?? null);
+  const body = { account: await loadAccount(env, accountId), save: { version: await saveVersion(env, accountId) }, created };
+  return json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
+}
+
+/** PUT /api/profile: { name?, look? } */
+async function profile(request, env) {
+  const { accountId } = await requireSession(env, request);
+  const body = await readJson(request);
+  const sets = [], args = [];
+  if ('name' in body) {
+    const name = cleanName(body.name);
+    if (!name) throw new HttpError(400, 'bad_name');
+    sets.push('name = ?');
+    args.push(name);
+  }
+  if ('look' in body) {
+    const look = cleanLook(body.look);
+    if (!look) throw new HttpError(400, 'bad_look');
+    sets.push('look = ?');
+    args.push(JSON.stringify(look));
+  }
+  if (!sets.length) throw new HttpError(400, 'nothing_to_update');
+  await env.DB.prepare('UPDATE accounts SET ' + sets.join(', ') + ', updated_at = ? WHERE id = ?').bind(...args, Date.now(), accountId).run();
+  return json({ account: await loadAccount(env, accountId) });
+}
+
+const ROUTES = {
+  'GET /api/health': () => json({ ok: true, protocol: PROTOCOL }),
+  'POST /api/session': session,
+  'PUT /api/profile': profile,
+  'GET /api/save': async (request, env) => getSave(env, (await requireSession(env, request)).accountId),
+  'PUT /api/save': async (request, env) => putSave(env, (await requireSession(env, request)).accountId, request),
+};
+
+export async function handleApi(request, env) {
+  const { pathname } = new URL(request.url);
+  const route = ROUTES[request.method + ' ' + pathname.replace(/\/+$/, '')];
+  try {
+    if (!route) throw new HttpError(404, 'not_found');
+    const sent = request.headers.get('X-UBCSim-Protocol');
+    if (sent && Number(sent) !== PROTOCOL) throw new HttpError(426, 'protocol_mismatch');
+    return await route(request, env);
+  } catch (err) {
+    if (err instanceof HttpError) return json({ error: err.message, ...err.extra }, err.status);
+    console.error('api', request.method, pathname, err);
+    return json({ error: 'unavailable' }, 503);
+  }
+}

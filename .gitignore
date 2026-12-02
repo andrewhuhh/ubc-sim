@@ -5,3 +5,6 @@ tools/osm-shops.json
 tools/osm-vehicles.json
 tools/osm-downtown.json
 version.json
+node_modules/
+.wrangler/
+.dev.vars*

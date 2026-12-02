@@ -58,6 +58,7 @@ import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
 import { Transit } from './world/transit.js';
 import { store } from './core/store.js';
+import { connect, saveProfile } from './net/account.js';
 import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
@@ -90,6 +91,7 @@ sound.setVolumes(settings.music / 100, settings.sfx / 100);
 addEventListener('keydown', () => sound.start());
 addEventListener('pointerdown', () => sound.start());
 const savedLook = store.get('look', null);
+const remoteLook = connect();
 const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
 let startName = savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName();
 let booted = false, selfie = false;
@@ -222,7 +224,12 @@ const VIEWS = [
   { name: 'First person', fp: true },
 ];
 
-const avatar = new Avatar({ ...(savedLook || randomLook()), name: startName });
+const remote = await Promise.race([remoteLook, new Promise((r) => setTimeout(r, 2000, null))]);
+if (remote) {
+  store.set('look', remote);
+  startName = remote.name;
+}
+const avatar = new Avatar({ ...(remote || savedLook || randomLook()), name: startName });
 if (savedLook && avatar.look.name !== savedLook.name) store.set('look', avatar.look);
 booted = true;
 scene.add(avatar.root);
@@ -342,8 +349,9 @@ function openPhone() {
 
 function start() {
   if (state !== 'intro') return;
-  store.set('profile', { onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
+  store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
+  saveProfile(avatar.look);
   touch?.fullscreen();
   held.close();
   setState('play');
@@ -1029,7 +1037,10 @@ $('gear').addEventListener('click', togglePhone);
 
 function updateLook(patch) {
   avatar.setLook({ ...avatar.look, ...patch });
-  if (state !== 'intro') store.set('look', avatar.look);
+  if (state !== 'intro') {
+    store.set('look', avatar.look);
+    saveProfile(avatar.look);
+  }
   mp.setLook(avatar.look);
   charLook.sync();
 }
