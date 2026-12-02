@@ -1,4 +1,5 @@
 import { district } from '../core/district.js';
+import { PAINTBALL_OPEN } from '../core/flags.js';
 import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
 import { Chat, cleanText } from './chat.js';
@@ -106,7 +107,7 @@ export class Multiplayer {
       this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }], 'roster');
     } else if (it.k === 'win' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
       this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game], 'roster');
-    } else if (it.k === 'ko') {
+    } else if (it.k === 'ko' && PAINTBALL_OPEN) {
       this.chat.notice([who, ' tagged ', this.who(it.who, it.wc)], 'roster');
     }
   }

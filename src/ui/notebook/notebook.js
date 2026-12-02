@@ -8,6 +8,7 @@ import { stats, stat, best, onStat } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
 import { INTERIORS } from '../../interiors/interiors.js';
 import { districtOpen } from '../../core/district.js';
+import { PAINTBALL_OPEN } from '../../core/flags.js';
 import { saves } from '../../net/saves.js';
 
 const VERSION = 2;
@@ -24,7 +25,7 @@ const day = (t) => (t ? new Intl.DateTimeFormat('en-CA', { month: 'short', day: 
 const date = (t) => new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }).format(t);
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 const tilt = (id) => ((id.length * 37 + id.charCodeAt(0)) % 7) - 3;
-const acts = () => ACTIVITIES.filter((a) => (!a.interiors || INTERIORS) && (!a.downtown || districtOpen('downtown')));
+const acts = () => ACTIVITIES.filter((a) => (!a.interiors || INTERIORS) && (!a.downtown || districtOpen('downtown')) && (!a.paintball || PAINTBALL_OPEN));
 
 function load() {
   const v = saves.get('handbook', null), d = { v: VERSION, found: {}, stamps: {}, dex: {}, unread: [] };

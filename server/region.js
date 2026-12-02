@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RT, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook } from '../src/net/protocol.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
+import { PAINTBALL_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
@@ -191,7 +192,7 @@ export class Region extends DurableObject {
     } else if (kind === 'e' && msg[1] === 'roster') {
       return;
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
-      this.combat(c, msg[1], msg[2], Date.now());
+      if (PAINTBALL_OPEN) this.combat(c, msg[1], msg[2], Date.now());
     } else if (kind === 'a') {
       c.away = msg[1] ? 1 : 0;
       this.fanout(c, JSON.stringify([c.tid, ['a', msg[1] ? 1 : 0]]));
@@ -388,7 +389,7 @@ export class Region extends DurableObject {
     let item = null;
     if (e.kind === 'fish' && FISH[e.id]?.tier >= 1) item = { k: 'fish', id: e.id, shiny: !!e.shiny };
     else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
-    else if (e.kind === 'ko') {
+    else if (e.kind === 'ko' && PAINTBALL_OPEN) {
       const t = this.player(e.whoAccount, e.who);
       if (t && t !== c) item = { k: 'ko', who: t.name, wc: t.code };
     }
