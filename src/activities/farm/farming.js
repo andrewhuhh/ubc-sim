@@ -3,15 +3,14 @@ import { dismissable, autoclose } from '../../ui/ui.js';
 import { heightAt, slopeAt } from '../../world/terrain.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { BY_ID, CROPS, STAGES, TIERS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
-import { add as stash, items, take } from '../../economy/inventory.js';
+import { BY_ID, CROPS, STAGES, TIERS, TEND_MS, MAX_PLANTS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
+import { add as stash, items } from '../../economy/inventory.js';
+import { act, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
 
 const STORE_KEY = 'farming';
 const SEED_WINDOW_MS = 3 * 60 * 60 * 1000;
 const WINE_WINDOW_MS = 6 * 60 * 60 * 1000;
-const TEND_MS = 5 * 60 * 1000;
-const MAX_PLANTS = 6;
 const STATIONS = [
   { id: 'farm', name: 'UBC Farm', x: 332, z: 1021 },
   { id: 'garden', name: 'Botanical Garden', x: -519, z: 710 },
@@ -316,11 +315,6 @@ export class Farming {
     this.openStation(station);
   }
 
-  consume(id) {
-    const seed = items().filter((it) => it.k === 'seed' && it.id === id).sort((x, y) => x.at - y.at || x.s.localeCompare(y.s))[0];
-    return seed ? take([seed.u])[0] : null;
-  }
-
   plantingTarget() {
     if (this.ctx.busy?.() || this.ctx.interiors.inside || this.ctx.player.riding || this.ctx.player.swimming) return null;
     const x = this.ctx.player.pos.x + Math.sin(this.ctx.player.heading) * 1.5;
@@ -342,10 +336,10 @@ export class Farming {
   plant(id) {
     const crop = BY_ID[id];
     if (!crop || !this.target || !pointInRing(this.ctx.farmRing, this.target.x, this.target.z) || !this.validGround(this.target.x, this.target.z)) return this.ctx.toast('That planting spot is no longer clear.');
-    const packet = this.consume(id);
-    if (!packet) return;
-    const plantedAt = Date.now();
-    const plant = { id: plantedAt.toString(36) + '-' + hash(id + ':' + this.target.x + ':' + this.target.z).toString(36), crop: id, source: packet.s, x: this.target.x, z: this.target.z, stage: 0, tendedAt: plantedAt, wineWindows: [] };
+    const plantedAt = Date.now(), plantId = plantedAt.toString(36) + '-' + hash(id + ':' + this.target.x + ':' + this.target.z).toString(36);
+    const r = act({ t: 'plant', id: plantId, crop: id });
+    if (!r.ok) return;
+    const plant = { id: plantId, crop: id, source: r.seed.s, x: this.target.x, z: this.target.z, stage: 0, tendedAt: plantedAt, wineWindows: [] };
     plant.root = plantModel(crop, 0);
     plant.root.position.set(plant.x, heightAt(plant.x, plant.z), plant.z);
     this.plants.push(plant);
@@ -363,7 +357,9 @@ export class Farming {
       const seconds = Math.ceil((TEND_MS - (now - plant.tendedAt)) / 1000);
       return this.ctx.toast('Tend in ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));
     }
-    plant.stage++;
+    const r = act({ t: 'tend', id: plant.id });
+    if (!r.ok) return r.err === 'no_plot' ? this.wither(plant) : undefined;
+    plant.stage = r.stage;
     plant.tendedAt = now;
     this.rebuildPlant(plant);
     this.save();
@@ -371,9 +367,21 @@ export class Farming {
     this.ctx.toast('Growth ' + plant.stage + '/' + needed, 1600);
   }
 
-  harvest(plant) {
-    const crop = BY_ID[plant.crop], rand = random(hash(plant.id + ':harvest'));
-    const value = crop.range[0] + (crop.range[1] - crop.range[0]) * (0.15 + rand() * 0.85);
+  wither(plant) {
+    this.group.remove(plant.root);
+    this.plants.splice(this.plants.indexOf(plant), 1);
+    this.nearPlant = null;
+    this.save();
+    this.ctx.toast('This plant withered');
+  }
+
+  async harvest(plant) {
+    if (this.picking === plant.id) return;
+    this.picking = plant.id;
+    const r = await request({ t: 'harvest', id: plant.id });
+    this.picking = null;
+    if (!r.ok) return r.err === 'no_plot' ? this.wither(plant) : undefined;
+    const crop = BY_ID[plant.crop], value = r.v;
     const previous = this.state.records[crop.id];
     const record = previous == null || value > previous;
     if (record) this.state.records[crop.id] = value;
@@ -387,7 +395,6 @@ export class Farming {
     this.plants.splice(this.plants.indexOf(plant), 1);
     this.nearPlant = null;
     this.save();
-    stash({ k: 'garden', id: crop.id, v: Math.round(value * 100) / 100 });
     this.showCard(crop, value, first, record, previous);
     this.ctx.sound.chime(crop.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + crop.tier * 50, 659 + crop.tier * 60]);
     this.ctx.net?.send('farmharvest', { id: crop.id, value });
