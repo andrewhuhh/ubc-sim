@@ -8,7 +8,7 @@ const swatch = (c) => '<i class="ui-swatch"' + (/^#[0-9a-f]{6}$/i.test(c) ? ' st
 const btn = (act, code, text, cls = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '">' + text + '</button>';
 const ERRORS = { not_found: 'No player with that code.', self: "That's your code.", rate_limited: 'Too many requests. Try later.', friends_full: 'Your friends list is full.' };
 
-export function friendsApp({ social, where, marks, message, ping, toast, extra = () => '' }) {
+export function friendsApp({ social, where, marks, message, ping, call, toast }) {
   let el = null, timer = 0, html = '', open = null, note = '';
   const status = (code) => {
     const o = social.online.get(code);
@@ -31,7 +31,7 @@ export function friendsApp({ social, where, marks, message, ping, toast, extra =
     const friends = [...social.friends.values()].sort((a, b) => (social.online.has(b.code) - social.online.has(a.code)) || String(a.name).localeCompare(String(b.name)));
     const friendRow = (f) => {
       const on = social.online.has(f.code), here = near(f.code), pinned = marks.pinned(f.code);
-      const acts = extra(f.code) + btn('message', f.code, 'Message') + (here ? btn('pin', f.code, pinned ? 'Tracking' : 'Track', pinned ? ' on' : '') + btn('ping', f.code, 'Map') : '');
+      const acts = (on ? btn('call', f.code, 'Call') : '') + btn('message', f.code, 'Message') + (here ? btn('pin', f.code, pinned ? 'Tracking' : 'Track', pinned ? ' on' : '') + btn('ping', f.code, 'Map') : '');
       const row = '<li class="ui-row fr-friend' + (on ? ' on' : '') + '" data-code="' + esc(f.code) + '">' + swatch(f.look?.topColor) + '<span class="fr-name" data-act="more" data-code="' + esc(f.code) + '"><b>' + esc(f.name || 'Player') + '</b><small>' + status(f.code) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
       return row + (open === f.code ? '<li class="ui-row fr-more"><span class="fr-acts">' + btn('remove', f.code, 'Remove', ' ghost') + btn('block', f.code, 'Block', ' ghost') + '</span></li>' : '');
     };
@@ -73,6 +73,7 @@ export function friendsApp({ social, where, marks, message, ping, toast, extra =
           return redraw();
         }
         if (act === 'message') return message(code);
+        if (act === 'call') return call(code);
         if (act === 'pin') {
           marks.toggle(code);
           return redraw();

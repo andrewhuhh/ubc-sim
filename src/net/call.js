@@ -1,0 +1,227 @@
+// Phone calls between friends. The ring, answer and WebRTC signalling go through the Presence object
+// (net/social.js, server/presence.js); audio is peer-to-peer with ICE servers from /api/rt/ice. The friend's voice
+// plays without position, like a phone at your ear. Your side is the proximity-voice mic (net/voice.js), which stays
+// live for the whole call, so players near you hear your half of the conversation.
+//
+// Signals (['c', code, signal] on the presence socket): { t: 'ring', id } calls, { t: 'ok' | 'no' | 'busy' | 'end', id }
+// answers or hangs up, { t: 'sdp', id, d } and { t: 'ice', id, c } carry WebRTC, and the server adds { t: 'taken', id }
+// for the callee's other tabs once one of them answers.
+import { RT } from './protocol.js';
+
+const RING_FOR = 30000;
+const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+export class Calls {
+  /** ctx: { social, voice, sound, settings, toast, notify, changed } */
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.call = null;
+    this.ice = null;
+    this.tone = null;
+    this.queue = Promise.resolve();
+    ctx.social.listen('signal', (code, s) => { this.queue = this.queue.then(() => this.signal(code, s)).catch(() => {}); });
+    ctx.social.listen('friends', () => { if (this.call && !ctx.social.isFriend(this.call.code)) this.end('', true); });
+    addEventListener('pagehide', () => this.hangUp());
+  }
+
+  get busy() {
+    return !!this.call;
+  }
+
+  name(code) {
+    return this.ctx.social.name(code) || 'Friend';
+  }
+
+  servers() {
+    this.ice ??= fetch(RT.path + '/ice', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => (Array.isArray(d?.iceServers) ? d.iceServers : STUN)).catch(() => STUN);
+    return this.ice;
+  }
+
+  tell(t, extra = {}) {
+    if (this.call) this.ctx.social.signal(this.call.code, { t, id: this.call.id, ...extra });
+  }
+
+  set(phase) {
+    if (!this.call) return;
+    this.call.phase = phase;
+    if (phase === 'live') this.call.since = Date.now();
+    this.ring(phase === 'ringing' ? this.call.dir : null);
+    this.ctx.changed();
+  }
+
+  /** Calls a friend. */
+  async start(code) {
+    if (this.call) return this.ctx.toast('Already on a call', 1400);
+    if (!this.ctx.social.online.has(code)) return this.ctx.toast(this.name(code) + ' is offline', 1600);
+    if (!(await this.ctx.voice.ready())) return;
+    if (this.call) return;
+    this.call = { code, id: rid(), dir: 'out', phase: 'ringing', since: 0, muted: false, pc: null, play: null, timer: 0 };
+    if (!this.ctx.social.signal(code, { t: 'ring', id: this.call.id })) return this.end("Can't call right now");
+    this.call.timer = setTimeout(() => { this.tell('end'); this.end('No answer'); }, RING_FOR);
+    this.set('ringing');
+  }
+
+  async accept() {
+    const c = this.call;
+    if (!c || c.dir !== 'in' || c.phase !== 'ringing') return;
+    clearTimeout(c.timer);
+    this.set('connecting');
+    if (!(await this.ctx.voice.ready())) {
+      this.tell('no');
+      return this.end('');
+    }
+    if (this.call !== c) return;
+    this.tell('ok');
+    await this.connect(c);
+  }
+
+  decline() {
+    if (this.call?.dir !== 'in' || this.call.phase !== 'ringing') return;
+    this.tell('no');
+    this.end('');
+  }
+
+  hangUp() {
+    if (!this.call) return;
+    this.tell(this.call.dir === 'in' && this.call.phase === 'ringing' ? 'no' : 'end');
+    this.end('Call ended');
+  }
+
+  mute(on = !this.call?.muted) {
+    if (!this.call) return;
+    this.call.muted = on;
+    this.ctx.voice.hold(!on);
+    this.ctx.changed();
+  }
+
+  /** Sets up the call's peer connection once; the caller then sends the offer. */
+  connect(c) {
+    c.ready ??= this.link(c);
+    return c.ready;
+  }
+
+  async link(c) {
+    const pc = new RTCPeerConnection({ iceServers: await this.servers() });
+    if (this.call !== c) return pc.close();
+    c.pc = pc;
+    const { stream, track } = this.ctx.voice;
+    if (track) pc.addTrack(track, stream);
+    this.ctx.voice.hold(!c.muted);
+    pc.onicecandidate = ({ candidate }) => { if (candidate) this.tell('ice', { c: candidate.toJSON() }); };
+    pc.ontrack = ({ track, streams }) => this.hear(streams[0] || new MediaStream([track]));
+    pc.onconnectionstatechange = () => {
+      if (this.call !== c) return;
+      if (pc.connectionState === 'connected' && c.phase !== 'live') this.set('live');
+      else if (pc.connectionState === 'failed') {
+        this.tell('end');
+        this.end('Call failed');
+      }
+    };
+    if (c.dir === 'out') {
+      await pc.setLocalDescription();
+      this.tell('sdp', { d: pc.localDescription });
+    }
+  }
+
+  async signal(code, s) {
+    const c = this.call;
+    if (s.t === 'ring') {
+      if (!this.ctx.social.isFriend(code)) return;
+      if (c) return this.ctx.social.signal(code, { t: 'busy', id: s.id });
+      this.call = { code, id: String(s.id).slice(0, 32), dir: 'in', phase: 'ringing', since: 0, muted: false, pc: null, play: null, timer: 0 };
+      this.call.timer = setTimeout(() => this.end('Missed call from ' + this.name(code)), RING_FOR);
+      this.ctx.notify(this.name(code) + ' is calling');
+      return this.set('ringing');
+    }
+    if (!c || c.code !== code || c.id !== s.id) return;
+    if (s.t === 'ok' && c.dir === 'out' && c.phase === 'ringing') {
+      clearTimeout(c.timer);
+      this.set('connecting');
+      await this.connect(c);
+    } else if (s.t === 'no' || s.t === 'busy') {
+      if (c.dir === 'out') this.end(s.t === 'busy' ? this.name(code) + ' is busy' : 'Declined');
+    } else if (s.t === 'taken') {
+      if (c.dir === 'in' && c.phase === 'ringing') this.end('');
+    } else if (s.t === 'end') {
+      this.end(c.phase === 'ringing' && c.dir === 'in' ? 'Missed call from ' + this.name(code) : 'Call ended');
+    } else if (s.t === 'sdp' && s.d) {
+      try {
+        await this.connect(c);
+        if (!c.pc) return;
+        await c.pc.setRemoteDescription(s.d);
+        if (s.d.type === 'offer') {
+          await c.pc.setLocalDescription();
+          this.tell('sdp', { d: c.pc.localDescription });
+        }
+      } catch {
+        this.tell('end');
+        this.end('Call failed');
+      }
+    } else if (s.t === 'ice' && s.c) {
+      await this.connect(c);
+      await c.pc?.addIceCandidate(s.c).catch(() => {});
+    }
+  }
+
+  hear(stream) {
+    const c = this.call, ac = this.ctx.sound.ctx;
+    if (!c) return;
+    const el = new Audio();
+    el.srcObject = stream;
+    el.muted = !!ac;
+    el.play().catch(() => {});
+    c.play = { el, src: null, gain: null };
+    if (!ac) return;
+    c.play.src = ac.createMediaStreamSource(stream);
+    c.play.gain = ac.createGain();
+    c.play.src.connect(c.play.gain).connect(this.ctx.sound.master);
+    this.volume();
+  }
+
+  volume() {
+    const p = this.call?.play, ac = this.ctx.sound.ctx;
+    if (p?.gain) p.gain.gain.setTargetAtTime((this.ctx.settings.voice / 100) ** 2, ac.currentTime, 0.05);
+  }
+
+  end(text) {
+    const c = this.call;
+    if (!c) return;
+    this.call = null;
+    clearTimeout(c.timer);
+    this.ring(null);
+    c.pc?.close();
+    if (c.play) {
+      c.play.src?.disconnect();
+      c.play.gain?.disconnect();
+      c.play.el.srcObject = null;
+    }
+    this.ctx.voice.hold(false);
+    if (text) this.ctx.toast(text, 1800);
+    this.ctx.changed();
+  }
+
+  /** A ringtone for an incoming call, a quieter ringback while calling out, or silence. */
+  ring(kind) {
+    clearInterval(this.tone);
+    this.tone = null;
+    const ac = this.ctx.sound.ctx;
+    if (!kind || !ac) return;
+    const beep = () => {
+      const t = ac.currentTime;
+      const tones = kind === 'in' ? [[880, 0], [660, 0.18], [880, 0.5], [660, 0.68]] : [[440, 0]];
+      for (const [f, at] of tones) {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0, t + at);
+        g.gain.linearRampToValueAtTime(kind === 'in' ? 0.12 : 0.05, t + at + 0.02);
+        g.gain.linearRampToValueAtTime(0, t + at + (kind === 'in' ? 0.16 : 0.9));
+        o.connect(g).connect(this.ctx.sound.master);
+        o.start(t + at);
+        o.stop(t + at + 1);
+      }
+    };
+    beep();
+    this.tone = setInterval(beep, kind === 'in' ? 2000 : 3000);
+  }
+}
