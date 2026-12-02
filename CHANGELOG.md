@@ -82,6 +82,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Key rebinding works again: the keybind page in phone Settings gets the key you press (the phone had been swallowing it). Esc now closes the innermost open thing first: keybind capture, then a Messages thread or photo, then the phone app, then the phone; it also leaves a casino table and only unfocuses a text field.
 - Mantling now always ends standing on top: it vaults over roof parapets and ledges (they no longer push you back off), lands on the first clear spot up to 1.6 m past the edge, and needs no forward input. Hanging still on a wall holds a still hang pose instead of playing the climbing cycle.
 - The casino table rail no longer hides the table: the camera frames each table's felt above the rail at any window shape, the rail is slimmer (one controls row, no title or seat list), and Hold'em seat names, stacks and status sit on small plaques at each seat on the table.
 - No more multi-second freeze at dusk and dawn: the sun's shadows now fade out instead of switching off, so every material no longer swaps to a new shader at the same moment on every client.

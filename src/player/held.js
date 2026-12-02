@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bindings as K } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
+import { pushEsc, popEsc } from '../core/escape.js';
 
 const TIME = 0.45, TAP = 0.18;
 const FADE_AT = 0.6;
@@ -77,6 +78,7 @@ export class Held {
     this.tapT = TAP;
     this.props = makeProps();
     this.out = { eye: new THREE.Vector3(), at: new THREE.Vector3(), k: 0 };
+    this.esc = () => { if (!this.objs.get(this.goal)?.onEsc?.()) this.close(); };
   }
 
   register(obj) {
@@ -151,6 +153,8 @@ export class Held {
     obj.root.hidden = !on;
     obj.root.classList.remove('held-in');
     document.body.classList.toggle('held-open', on);
+    if (on) pushEsc(this.esc);
+    else popEsc(this.esc);
     if (on) obj.onOpen?.();
     else obj.onClose?.();
   }
@@ -158,7 +162,7 @@ export class Held {
   keydown(e) {
     const obj = this.objs.get(this.goal);
     if (!obj) return false;
-    if (e.code === 'Escape' || (obj.key && K.is(e, obj.key))) {
+    if (obj.key && K.is(e, obj.key)) {
       if (!e.repeat) this.close();
       return true;
     }
