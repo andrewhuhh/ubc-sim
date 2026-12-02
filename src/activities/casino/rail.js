@@ -1,7 +1,7 @@
 import { balance, money } from '../../economy/wallet.js';
 import { dismissable } from '../../ui/ui.js';
 import { bindings as K } from '../../core/bindings.js';
-import { chipColor } from './kit.js';
+import { CHIPS, chipColor, chipEdge, chipLabel } from './kit.js';
 
 const cash = (v) => money(v).replace('.00', '');
 
@@ -10,7 +10,10 @@ function control(c) {
     return '<div class="tr-step"><span>' + c.label + '</span><button type="button" class="tr-nub" data-a="' + c.step + '-"' + (c.lo ? '' : ' disabled') + '>−</button>'
       + '<b class="tr-pile" style="--chip:' + chipColor(c.v) + '">' + cash(c.v) + '</b><button type="button" class="tr-nub" data-a="' + c.step + '+"' + (c.hi ? '' : ' disabled') + '>+</button></div>';
   }
-  if (c.kind === 'chip') return '<button type="button" class="tr-chip' + (c.sel ? ' on' : '') + '" style="--chip:' + chipColor(c.v) + '" data-a="' + c.a + '" data-v="' + c.v + '">' + cash(c.v) + '</button>';
+  if (c.kind === 'tray') {
+    return '<div class="tr-tray">' + CHIPS.map((v) => '<button type="button" class="tr-chip' + (v === c.sel ? ' on' : '') + '" style="--chip:' + chipColor(v) + ';--edge:' + chipEdge(v) + '" data-a="' + c.a + '" data-v="' + v + '"'
+      + (v > c.max ? ' disabled' : '') + '>' + chipLabel(v) + '</button>').join('') + '</div>';
+  }
   return '<button type="button" class="tr-' + (c.kind || 'wood') + '" data-a="' + c.a + '"' + (c.on === false ? ' disabled' : '') + '>' + c.label + '</button>';
 }
 

@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Casino chips from $1 to $10K ($1, $5, $25, $100, $500, $1K, $5K, $10K) in classic colours with edge spots and value faces. Every table has the same compact tray, bet stacks on the felt break into those denominations, and blackjack bets and poker buy-ins are built by tapping chips.
 - Cosmetic pieces on the body: all 44 garments with their trims and the legendary outfits, a wear shader (patterns, fading, scuffs, frayed hems, reflective, glow, iridescent and Prismatic effects), and a Closet in the Look app to wear and take off pieces. Other players see the wear and seed your closet holds.
 - Sewing kit reveals show the real garment with its wear and pattern seed, for you and players nearby. E tries the piece on and E again keeps it, worn the same way the Closet wears it.
 - Sewing kit in the world: K takes out the kit with your boxes and cloth spools. Opening a box unwraps the parcel in your hands, spins a roll that lands on the server's piece and raises it with a nameplate and effects and sounds that grow with rarity, up to a 60 m beam for Legendaries. Patchwork lays 20 cloth in a ring around you for a stitch at the shown odds. Players nearby see the same roll, and Epic and up post in chat. Shopkeepers sell their boxes in their panel and the Bookstore at its till, and any shopkeeper buys cloth from the kit. The backpack moves off K (I stays).
@@ -52,6 +53,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- No table limits at roulette, dice, blackjack or poker: any bet or buy-in your UBCcard covers is accepted (the server still decides every outcome), and casino wins of $10,000 or more are logged for review without being blocked.
 - A vehicle left empty and stalled in deep water for 30 s sinks out of sight and returns to its parking spot, and other players see it go under.
 - Vehicles in water: cars, motorcycles, scooters and the bike wade through shallow water with drag and spray instead of hitting an invisible wall at the shore. Deep water stalls them and they settle a little below the surface; get out to swim. One shared `waterAt` depth query (sea, ponds, pools, the fountain) in `world/ground.js` drives it.
 - The phone no longer stops play: the camera stays put and you keep walking, driving, swimming and pressing E with it up. The cursor is free while it's out, so drag the world to look and click the world to put it away; keys only go to the phone while you're typing in it.

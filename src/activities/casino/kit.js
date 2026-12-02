@@ -8,9 +8,10 @@ export const FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 export const INK = '#1a2a44', RED_INK = '#c8102e';
 export const cardFace = (c) => (c == null || c < 0 ? null : { rank: RANKS[rankOf(c)], suit: SUITS[suitOf(c)], red: isRed(c) });
 
-const STEPS = [50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000];
+const STEPS = [];
+for (let m = 100; m <= 1e7; m *= 10) STEPS.push(m / 2, m, m * 2, m * 2.5);
 export function step(v, dir, min, max) {
-  const list = STEPS.filter((s) => s >= min && s <= max);
+  const list = [min, ...STEPS.filter((s) => s > min && s < max), max];
   return (dir > 0 ? list.find((s) => s > v) : list.findLast((s) => s < v)) ?? v;
 }
 
@@ -93,57 +94,106 @@ export class CardRow {
   }
 }
 
-export const DENOMS = [[10000, '#1d2026'], [2500, '#2e7d4f'], [500, '#c8102e'], [100, '#f5f2ea'], [25, '#0055b7']];
-export const chipColor = (v) => (DENOMS.find(([d]) => v >= d) || DENOMS[DENOMS.length - 1])[1];
+/** Chip denominations in cents, high to low: [value, body colour, edge-spot colour]. */
+export const DENOMS = [
+  [1000000, '#3b9fd1', '#fbf7ee'],
+  [500000, '#6b4226', '#f2d27a'],
+  [100000, '#f2b705', '#1d2026'],
+  [50000, '#5b2a86', '#f2d27a'],
+  [10000, '#1d2026', '#fbf7ee'],
+  [2500, '#2e7d4f', '#fbf7ee'],
+  [500, '#c8102e', '#fbf7ee'],
+  [100, '#f5f2ea', '#0055b7'],
+  [25, '#0055b7', '#fbf7ee'],
+];
+/** The chips in the table rail's tray, low to high. */
+export const CHIPS = DENOMS.map(([v]) => v).filter((v) => v >= 100).reverse();
+const denomOf = (v) => DENOMS.find(([d]) => v >= d) || DENOMS[DENOMS.length - 1];
+export const chipColor = (v) => denomOf(v)[1];
+export const chipEdge = (v) => denomOf(v)[2];
+export const chipLabel = (v) => (v >= 100000 ? '$' + v / 100000 + 'K' : v >= 100 ? '$' + v / 100 : v + '¢');
 
-const CHIP_H = 0.0065, CHIP_MAX = 14;
-const chipMat = paintMaterial(new THREE.MeshStandardMaterial({ roughness: 0.45, map: canvasTex(64, 64, (g, w) => {
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, w, w);
-  g.strokeStyle = '#b9b2a4';
-  g.lineWidth = 5;
-  g.setLineDash([7, 7]);
-  g.beginPath();
-  g.arc(w / 2, w / 2, w * 0.38, 0, Math.PI * 2);
-  g.stroke();
-}) }));
+const TAU = Math.PI * 2, CHIP_H = 0.0065, CHIP_R = 0.021, COL = 12, COLS = [0, 2.2, -2.2];
+const CHIP = new THREE.CylinderGeometry(CHIP_R, CHIP_R, CHIP_H, 24);
+const chipMats = new Map(DENOMS.map(([v, body, edge]) => {
+  const side = canvasTex(256, 16, (g, w, h) => {
+    g.fillStyle = body;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = edge;
+    for (let k = 0; k < 6; k++) g.fillRect(((k + 0.25) * w) / 6, 0, w / 12, h);
+  });
+  const face = canvasTex(128, 128, (g, w) => {
+    const c = w / 2, label = chipLabel(v);
+    g.fillStyle = body;
+    g.fillRect(0, 0, w, w);
+    g.fillStyle = edge;
+    for (let k = 0; k < 6; k++) {
+      g.beginPath();
+      g.arc(c, c, c, (k / 6) * TAU, (k / 6 + 1 / 12) * TAU);
+      g.arc(c, c, c * 0.8, (k / 6 + 1 / 12) * TAU, (k / 6) * TAU, true);
+      g.fill();
+    }
+    g.strokeStyle = edge;
+    g.lineWidth = 3;
+    g.setLineDash([6, 5]);
+    g.beginPath();
+    g.arc(c, c, c * 0.66, 0, TAU);
+    g.stroke();
+    g.fillStyle = '#fbf7ee';
+    g.beginPath();
+    g.arc(c, c, c * 0.56, 0, TAU);
+    g.fill();
+    g.fillStyle = v === 100 ? edge : body;
+    g.font = '900 ' + (label.length > 3 ? 25 : 34) + 'px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(label, c, c + 2);
+  });
+  const mat = (map) => paintMaterial(new THREE.MeshStandardMaterial({ map, roughness: 0.45 }));
+  const top = mat(face);
+  return [v, [mat(side), top, top]];
+}));
 
+/** 3D chip stacks: each amount breaks into denominations, high at the bottom, in up to three columns. */
 export class ChipStacks {
   constructor(parent, cap = 160) {
-    this.mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.021, 0.021, CHIP_H, 14), chipMat, cap);
-    this.mesh.count = 0;
-    this.mesh.castShadow = true;
-    this.mesh.frustumCulled = false;
     this.cap = cap;
     this.m = new THREE.Matrix4();
-    this.c = new THREE.Color();
-    parent.add(this.mesh);
+    this.meshes = new Map([...chipMats].map(([v, mats]) => {
+      const mesh = new THREE.InstancedMesh(CHIP, mats, cap);
+      mesh.count = 0;
+      mesh.visible = false;
+      mesh.castShadow = true;
+      mesh.frustumCulled = false;
+      parent.add(mesh);
+      return [v, mesh];
+    }));
   }
 
   get materials() {
-    return [chipMat];
+    return [...new Set([...chipMats.values()].flat())];
   }
 
   set(stacks) {
-    let n = 0;
+    for (const mesh of this.meshes.values()) mesh.count = 0;
+    const put = (d, x, y, z) => {
+      const mesh = this.meshes.get(d);
+      if (mesh.count < this.cap) mesh.setMatrixAt(mesh.count++, this.m.makeTranslation(x, y, z));
+    };
     for (const { p, v } of stacks) {
       let left = Math.round(v), k = 0;
-      for (const [d, col] of DENOMS) {
-        while (left >= d && k < CHIP_MAX && n < this.cap) {
+      for (const [d] of DENOMS) {
+        for (; left >= d && k < COL * COLS.length; k++) {
           left -= d;
-          this.mesh.setMatrixAt(n, this.m.makeTranslation(p.x + ((k * 7) % 3 - 1) * 0.0012, p.y + CHIP_H * (k + 0.5), p.z));
-          this.mesh.setColorAt(n++, this.c.set(col));
-          k++;
+          put(d, p.x + COLS[Math.floor(k / COL)] * CHIP_R + (((k * 7) % 3) - 1) * 0.0012, p.y + CHIP_H * ((k % COL) + 0.5), p.z);
         }
       }
-      if (left > 0 && k === 0 && n < this.cap) {
-        this.mesh.setMatrixAt(n, this.m.makeTranslation(p.x, p.y + CHIP_H / 2, p.z));
-        this.mesh.setColorAt(n++, this.c.set(DENOMS[DENOMS.length - 1][1]));
-      }
+      if (left > 0 && !k) put(DENOMS[DENOMS.length - 1][0], p.x, p.y + CHIP_H / 2, p.z);
     }
-    this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    for (const mesh of this.meshes.values()) {
+      mesh.visible = mesh.count > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 }
 
