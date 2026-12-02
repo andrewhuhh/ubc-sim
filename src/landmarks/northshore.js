@@ -5,6 +5,7 @@ import { isClear } from '../world/clear.js';
 import { Acc, PROTO, swayMaterial, place, rock } from '../world/beach.js';
 import { paintMaterial, readable } from '../render/paint.js';
 import { rng } from '../buildings/buildkit.js';
+import { obb } from './landmarks.js';
 
 // The north-shore fishing spots, shaped after photographs and aerial imagery of the real places:
 // - Spanish Banks: the West concession with its washrooms and showers, lifeguard stands, the rows of logs the Park
@@ -22,6 +23,14 @@ const SPOTS = {
   tip: { at: [-1440, -500], r: 220 },
 };
 // lift: heights are drawn 1.8 times their true angle so the towers read at game scale.
+/** Marks the OSM concession buildings at Spanish Banks so the generic building pass skips them for the modelled one. */
+export function prepareNorthShore(data) {
+  for (const b of data.buildings) {
+    const o = obb(b.p);
+    if (Math.hypot(o.x - SPOTS.spanish.concession[0], o.z - SPOTS.spanish.concession[1]) < 30) Object.assign(b, { skip: true, H: 4.2, shore: 'concession' });
+  }
+}
+
 const SKY = { R: 4800, from: 63.5, to: 78, count: 46, lift: 1.8 };
 
 const C = (h) => new THREE.Color(h);
@@ -63,9 +72,9 @@ function shoreFrom(x, z, [dx, dz]) {
   return [x, z];
 }
 
-// A local frame: +z faces the water, y0 is the lowest ground under a w by d footprint.
-function frameAt(x, z, w = 0, d = 0) {
-  const [dx, dz] = seaward(x, z), yaw = Math.atan2(dx, dz), c = Math.cos(yaw), s = Math.sin(yaw);
+// A local frame: +z faces the water (or yaw), lo and hi bound the ground under a w by d footprint.
+function frameAt(x, z, w = 0, d = 0, yaw = Math.atan2(...seaward(x, z))) {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
   const pt = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
   let lo = Infinity, hi = -Infinity;
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) {
@@ -222,16 +231,16 @@ function pebbles(S, r, x, z, rad, n) {
 // Cobble shingle draped over the foreshore wherever keep(x, z) holds, a hand's width above the ground.
 function shingle(S, x0, z0, x1, z1, keep) {
   const step = 1.6, pos = [], col = [];
-  const y = (x, z) => heightAt(x, z) + 0.06;
+  const y = (x, z) => heightAt(x, z) + 0.12;
   for (let x = x0; x < x1; x += step) {
     for (let z = z0; z < z1; z += step) {
       const c = [[x, z], [x + step, z], [x + step, z + step], [x, z + step]];
       if (!c.every(([cx, cz]) => keep(cx, cz))) continue;
       for (const i of [0, 2, 1, 0, 3, 2]) {
         const [cx, cz] = c[i], wet = Math.max(0, Math.min(1, 1 - elev(cx, cz) / 1.2));
-        const n = 0.5 + 0.25 * (Math.sin(cx * 0.37 + cz * 0.11) + Math.sin(cz * 0.29 - cx * 0.17)), k = (0.62 + 0.22 * n) * (1 - 0.3 * wet);
+        const n = 0.5 + 0.25 * (Math.sin(cx * 0.37 + cz * 0.11) + Math.sin(cz * 0.29 - cx * 0.17)), k = (0.4 + 0.14 * n) * (1 - 0.3 * wet);
         pos.push(cx, y(cx, cz), cz);
-        col.push(k, k * 0.98, k * 0.93);
+        col.push(k, k * 0.96, k * 0.9);
       }
     }
   }
@@ -270,20 +279,32 @@ function stairs(S, pts) {
 
 function spanish(S, data) {
   const r = rng(1581), D = S.def;
-  // The West concession: a low cedar building with serving windows under striped awnings, washrooms at the side.
-  const W = 12, Dp = 7, f = frameAt(...D.concession, W + 1, Dp + 1), y1 = f.hi + 0.15;
-  S.box(f, 0, 0, f.lo - 0.5, W + 0.8, y1 - f.lo + 0.5, Dp + 0.8, '#b8b2a6', 0.04);
-  S.box(f, 0, 0, y1, W, 2.9, Dp, '#9c7752', 0.1);
-  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) S.box(f, (a * W) / 2, (b * Dp) / 2, y1, 0.3, 2.9, 0.3, '#efe6d2', 0.02);
-  S.box(f, 0, 0, y1 + 2.75, W + 0.4, 0.4, Dp + 0.4, '#efe6d2', 0.02);
-  const [rx, rz] = f.pt(0, 0);
-  S.still.add(ROOF, place(rx, y1 + 3.15 + 0.8, rz, f.yaw, W + 1.4, 1.6, Dp + 1.4), C('#476654'), 0.05);
-  for (const lx of [-3.2, 1.2]) {
+  // The West concession on its OSM footprints: low cedar blocks under hip roofs, serving windows with striped awnings on
+  // the largest, the washrooms beside it.
+  const blocks = data.buildings.filter((b) => b.shore === 'concession').map((b) => {
+    const o = obb(b.p), [sx, sz] = seaward(o.x, o.z);
+    const axes = [0, 1, 2, 3].map((k) => o.a + (k * Math.PI) / 2);
+    const yaw = axes.reduce((best, y) => (Math.cos(y) * sx + Math.sin(y) * sz > Math.cos(best) * sx + Math.sin(best) * sz ? y : best));
+    const front = [Math.cos(yaw), Math.sin(yaw)], along = Math.abs(Math.cos(yaw - o.a)) > 0.5;
+    const w = along ? o.W : o.L, d = along ? o.L : o.W;
+    return { f: frameAt(o.x, o.z, w, d, Math.atan2(...front)), w, d, area: w * d };
+  }).sort((p, q) => q.area - p.area);
+  if (!blocks.length) blocks.push({ f: frameAt(...D.concession, 12, 7), w: 12, d: 7 });
+  const y1 = Math.max(...blocks.map((k) => k.f.hi)) + 0.15;
+  for (const { f, w, d } of blocks) {
+    S.box(f, 0, 0, f.lo - 0.5, w + 0.6, y1 - f.lo + 0.5, d + 0.6, '#b8b2a6', 0.04);
+    S.box(f, 0, 0, y1, w, 2.9, d, '#9c7752', 0.1);
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) S.box(f, (a * w) / 2, (b * d) / 2, y1, 0.3, 2.9, 0.3, '#efe6d2', 0.02);
+    S.box(f, 0, 0, y1 + 2.75, w + 0.4, 0.4, d + 0.4, '#efe6d2', 0.02);
+    const [rx, rz] = f.pt(0, 0);
+    S.still.add(ROOF, place(rx, y1 + 3.15 + 0.7, rz, f.yaw, w + 1.2, 1.4, d + 1.2), C('#476654'), 0.05);
+    colliders.obb(rx, rz, f.ux, f.uz, w / 2 + 0.3, d / 2 + 0.3, f.lo - 0.5, y1 + 3.15, ARCH);
+  }
+  const { f, w: W, d: Dp } = blocks[0];
+  for (const lx of [-W / 4 - 0.6, W / 4 - 1]) {
     S.box(f, lx, Dp / 2 + 0.25, y1 + 0.95, 2.6, 0.08, 0.55, '#d8d2c4', 0.02);
     for (let i = 0; i < 6; i++) S.box(f, lx - 1.25 + i * 0.5 + 0.25, Dp / 2 + 0.45, y1 + 2.35, 0.5, 0.06, 1.0, i % 2 ? '#f1ece2' : '#2f7f8f', 0.02, 0, -0.38);
   }
-  for (const lz of [-1.6, 1.4]) S.box(f, W / 2 + 0.02, lz, y1, 0.08, 2.1, 1.0, '#2f4f3f', 0.04);
-  colliders.obb(rx, rz, f.ux, f.uz, W / 2 + 0.4, Dp / 2 + 0.4, f.lo - 0.5, y1 + 3.95, ARCH);
   const glass = canvasTex(256, 128, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, 0, h);
     gr.addColorStop(0, '#f6d9a0');
@@ -296,10 +317,11 @@ function spanish(S, data) {
     g.fillRect(0, 0, w, 8);
     g.fillRect(w / 2 - 3, 0, 6, h);
   });
-  for (const lx of [-3.2, 1.2]) S.sign(f, glass, 2.4, 1.15, lx, Dp / 2 + 0.02, y1 + 1.6, 0, 0.9);
-  S.sign(f, boardTex([['SPANISH BANKS WEST', 64]], { bg: '#efe6d2', ink: '#2f4f3f', edge: '#d8cdb5', w: 1024, h: 128 }), 6, 0.36, 0, Dp / 2 + 0.22, y1 + 2.95);
-  S.sign(f, boardTex([['FISH & CHIPS', 34], ['BURGERS', 34], ['ICE CREAM', 34], ['COFFEE', 34]], { bg: '#22302a', ink: '#f4f1e8', edge: '#121a16', w: 256, h: 256 }), 1.1, 1.1, 4.0, Dp / 2 + 0.02, y1 + 1.55);
-  S.sign(f, boardTex([['WASHROOMS', 40]], { bg: '#2f4f3f', ink: '#f4f1e8', edge: '#1d3328', w: 384, h: 96 }), 1.4, 0.35, W / 2 + 0.06, 0, y1 + 2.35, Math.PI / 2);
+  for (const lx of [-W / 4 - 0.6, W / 4 - 1]) S.sign(f, glass, 2.4, 1.15, lx, Dp / 2 + 0.02, y1 + 1.6, 0, 0.9);
+  S.sign(f, boardTex([['SPANISH BANKS WEST', 64]], { bg: '#efe6d2', ink: '#2f4f3f', edge: '#d8cdb5', w: 1024, h: 128 }), 6, 0.36, 0, Dp / 2 + 0.21, y1 + 2.95);
+  S.sign(f, boardTex([['FISH & CHIPS', 34], ['BURGERS', 34], ['ICE CREAM', 34], ['COFFEE', 34]], { bg: '#22302a', ink: '#f4f1e8', edge: '#121a16', w: 256, h: 256 }), 1.1, 1.1, W / 2 - 1.2, Dp / 2 + 0.02, y1 + 1.55);
+  const wc = blocks[1] || blocks[0];
+  S.sign(wc.f, boardTex([['WASHROOMS', 40]], { bg: '#2f4f3f', ink: '#f4f1e8', edge: '#1d3328', w: 384, h: 96 }), 1.4, 0.35, 0, wc.d / 2 + 0.02, y1 + 2.2);
   // Outdoor showers, a bike rack and picnic tables on the grass in front.
   const [sx, sz] = f.pt(W / 2 + 2, Dp / 2 - 1), sy = heightAt(sx, sz) + GROUND;
   S.post(sx, sy - 0.2, sy + 2.3, sz, 0.07, '#a7adb3');
