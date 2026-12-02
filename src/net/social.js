@@ -90,7 +90,6 @@ export class Social {
     this.incoming = data.incoming;
     this.outgoing = data.outgoing;
     this.blocked = data.blocked;
-    for (const code of this.online.keys()) if (!this.friends.has(code)) this.online.delete(code);
     const fresh = this.loaded ? this.incoming.filter((f) => !was.has(f.code)) : [];
     this.loaded = true;
     this.emit('friends', fresh);
@@ -198,7 +197,6 @@ export class Social {
     if (m[0] === 'f') {
       const now = performance.now();
       for (const [code, room, x, z, away] of m[1] || []) {
-        if (!this.friends.has(code)) continue;
         const came = !this.online.has(code);
         this.online.set(code, { room, x, z, away: !!away, at: now });
         if (came) this.emit('online', code, true);
