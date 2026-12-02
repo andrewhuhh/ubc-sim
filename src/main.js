@@ -76,6 +76,8 @@ import { lookApp } from './ui/phone/look.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
 import { messagesApp } from './ui/phone/messages.js';
+import { callApp, callState } from './ui/phone/call.js';
+import { Calls } from './net/call.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
@@ -367,6 +369,7 @@ function lockIfFree() {
 
 function openPhone(app) {
   if (state !== 'play') return;
+  if (!app && calls.call) app = 'call';
   if (app) phone.openApp(app);
   else phone.home();
   if (held.open('phone')) phone.seen();
@@ -903,7 +906,25 @@ const openThread = (code) => {
   openPhone('messages');
   messages.open(code);
 };
-const friends = friendsApp({ social, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend });
+const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged });
+const callScreen = callApp({ calls, done: () => { if (phone.app === 'call') phone.home(); } });
+const callChip = $('call-chip');
+function callChanged() {
+  const c = calls.call;
+  callChip.hidden = !c;
+  callChip.classList.toggle('ringing', c?.phase === 'ringing');
+  if (c) {
+    callChip.children[1].textContent = calls.name(c.code);
+    callChip.lastChild.textContent = callState(c);
+  }
+  if (!c && held.active === 'phone' && phone.app === 'call') phone.home();
+  else if (c?.dir === 'in' && c.phase === 'ringing' && held.active === 'phone') phone.openApp('call');
+  callScreen.draw();
+}
+setInterval(() => { if (calls.call) callChanged(); }, 500);
+callChip.addEventListener('click', () => openPhone('call'));
+const friends = friendsApp({ social, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
+phone.addApp(callScreen);
 phone.addApp(nearApp({ mp, social, player: P, message: openThread, toast, tip: (el) => tip('near', { anchor: el }) }));
 phone.addApp(friends);
 phone.addApp(messages);
@@ -1024,6 +1045,7 @@ function setOption(key, value) {
   settings[key] = value;
   store.set('settings', settings);
   if (key === 'fps') devPanel.setMode(value);
+  if (key === 'voice') calls.volume();
   if (key === 'look') applyLook(value, renderer, post);
   if (key === 'resolution') quality.setMode(value);
   if (key === 'sound') sound.setEnabled(value);

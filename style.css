@@ -794,3 +794,15 @@ body.touch #viewfinder .vf-btns { display: block; }
 .acct-email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-sync { flex: none; font-size: var(--ui-t-sm); opacity: 0.7; }
 .acct-note { margin: 6px 4px 0; font-size: var(--ui-t-sm); opacity: 0.75; }
+#call-chip { top: 64px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; pointer-events: auto; cursor: pointer; color: #1f8a3c; }
+#call-chip i { width: 8px; height: 8px; border-radius: 50%; background: #34c759; }
+#call-chip.ringing i { animation: voice-pulse 0.8s ease-in-out infinite alternate; }
+#call-chip span { font-variant-numeric: tabular-nums; font-weight: 600; }
+.cl { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 48px 0 24px; }
+.cl-name { font-size: 26px; font-weight: 750; }
+.cl-state { font-size: 15px; color: var(--ph-ink-2); font-variant-numeric: tabular-nums; }
+.cl-btns { display: flex; gap: 28px; margin-top: 56px; }
+.cl-btn { width: 72px; height: 72px; border: 0; border-radius: 50%; background: var(--ph-card); box-shadow: 0 3px 10px rgba(0, 20, 50, 0.16); color: var(--ph-ink); font-size: 13px; font-weight: 700; }
+.cl-btn.go { background: #34c759; color: #fff; }
+.cl-btn.end { background: #ff3b30; color: #fff; }
+.cl-btn.on { background: var(--ph-ink); color: #fff; }
