@@ -95,7 +95,7 @@ import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...QUALITY.defaults, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
@@ -337,7 +337,7 @@ onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') phone.not
 
 await versionReady;
 await Promise.race([cloudSave, new Promise((r) => setTimeout(r, 3000))]);
-const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, notify: (t) => phone.notify(t), onChatClose: lockIfFree });
+const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, announce: settings.announce, notify: (t) => phone.notify(t), toast, onChatClose: lockIfFree });
 const net = mp.net;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 paintball.attachNet(net, mp.players);
@@ -1152,6 +1152,7 @@ function setOption(key, value) {
   if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   if (key === 'multiplayer') mp.setEnabled(value);
   if (key === 'chat') mp.setChat(value);
+  if (key === 'announce') mp.setAnnounce(value);
   syncMenu();
   updateClock();
 }
@@ -1169,6 +1170,7 @@ function syncMenu() {
   $('opt-fov').value = settings.fov;
   $('opt-fov-val').textContent = settings.fov + '°';
   $('opt-chat').checked = settings.chat;
+  $('opt-announce').checked = settings.announce;
   $('opt-aim').value = settings.aim;
   $('opt-killcam').checked = settings.killcam;
   $('opt-speedfx').value = settings.speedFx;
@@ -1199,6 +1201,7 @@ $('btn-copy-summary').addEventListener('click', () => devPanel.copySummary());
 $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', e.target.checked));
 $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.value)));
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
+$('opt-announce').addEventListener('change', (e) => setOption('announce', e.target.checked));
 $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
 $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
 $('opt-speedfx').addEventListener('change', (e) => setOption('speedFx', e.target.value));

@@ -37,6 +37,12 @@ const OUT_MS = 6000;
 const FLAG_MS = 30000;
 const WEAPON = new Map(WEAPONS.map((w) => [w.id, w]));
 const COMBAT = new Set(RT.combat);
+/**
+ * Join and leave announcements ('roster' events to the whole region): batched and sent at most once per NEWS.every ms,
+ * naming up to NEWS.names players per side. A leave waits NEWS.rejoin ms and is dropped, with the join, if the player
+ * comes back in that time, so reloads and reconnects stay quiet.
+ */
+const NEWS = { every: 2000, rejoin: 30000, names: 24 };
 
 // One region of the world: every player in it holds a WebSocket here (hibernation API). Movement arrives as
 // binary states and goes out once per tick to the players who can see the sender (interest management);
@@ -52,6 +58,9 @@ export class Region extends DurableObject {
     this.reviewSoon = false;
     this.population = 0;
     this.paid = new Map();
+    this.joins = [];
+    this.gone = new Map();
+    this.newsTimer = null;
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
       if (a?.tid) this.add(ws, a);
@@ -105,6 +114,7 @@ export class Region extends DurableObject {
     if (first) {
       this.reviewSoon = true;
       this.schedule();
+      this.announce(c, true);
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
   }
 
@@ -165,6 +175,8 @@ export class Region extends DurableObject {
       if (target) this.text(c, [to, target.hello]);
     } else if (kind === 't') {
       if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, Date.now())) c.travel = { x: msg[1], z: msg[2], at: Date.now() };
+    } else if (kind === 'e' && msg[1] === 'roster') {
+      return;
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
       this.combat(c, msg[1], msg[2], Date.now());
     } else if (kind === 'a') {
@@ -330,6 +342,42 @@ export class Region extends DurableObject {
     this.ctx.waitUntil?.(logAnomaly(this.env, c.account, { kind: 'rt_' + kind, detail: { ...detail, n } }, now));
   }
 
+  /** Queues a join (or a delayed leave) for the next roster batch; a second tab of the same player is not announced. */
+  announce(c, join) {
+    const key = c.account || c.id;
+    if (!key) return;
+    for (const o of this.conns.values()) if (o !== c && o.hello && (o.account || o.id) === key) return;
+    if (join) {
+      if (!this.gone.delete(key)) this.joins.push({ tid: c.tid, who: [c.name, c.code] });
+    } else {
+      const i = this.joins.findIndex((j) => j.tid === c.tid);
+      if (i >= 0) this.joins.splice(i, 1);
+      else this.gone.set(key, { at: Date.now(), who: [c.name, c.code] });
+    }
+    if (!this.newsTimer) this.newsTimer = setTimeout(() => this.news(), NEWS.every);
+  }
+
+  /** Sends one roster event with the queued joins and the leaves whose rejoin window has passed. */
+  news() {
+    this.newsTimer = null;
+    const now = Date.now();
+    const left = [];
+    for (const [key, g] of this.gone) {
+      if (now - g.at < NEWS.rejoin) continue;
+      this.gone.delete(key);
+      left.push(g.who);
+    }
+    const joins = this.joins;
+    this.joins = [];
+    if (joins.length || left.length) {
+      const side = (list) => (list.length ? { n: list.length, names: list.slice(0, NEWS.names) } : null);
+      const out = JSON.stringify([0, ['e', 'roster', { join: side(joins.map((j) => j.who)), leave: side(left) }]]);
+      const fresh = new Set(joins.map((j) => j.tid));
+      for (const o of this.conns.values()) if (o.hello && !fresh.has(o.tid)) this.send(o, out);
+    }
+    if (this.gone.size) this.newsTimer = setTimeout(() => this.news(), NEWS.every);
+  }
+
   review() {
     const count = [...this.conns.values()].filter((c) => c.hello).length;
     if (count !== this.population) {
@@ -420,6 +468,7 @@ export class Region extends DurableObject {
       this.send(o, out);
     }
     for (const tid of c.view) this.conns.get(tid)?.seenBy.delete(c.tid);
+    if (c.hello) this.announce(c, false);
     this.schedule();
   }
 

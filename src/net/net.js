@@ -209,6 +209,11 @@ export function createNet(opts = {}) {
       raw(hello(), tid);
       return;
     }
+    if (tid === 0 && kind === 'e') {
+      const type = String(msg[1]);
+      if (!SYSTEM.has(type)) emit(type, msg[2], null, null);
+      return;
+    }
     const id = byTid.get(tid);
     if (!id && kind === 'e' && Array.isArray(meta?.from)) {
       const type = String(msg[1]);
