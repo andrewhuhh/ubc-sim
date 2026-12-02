@@ -37,6 +37,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Wall climbing: you only grab a wall when you are already in the air (jump into it or run off something), so walking into a corner no longer starts a climb. On the wall, W climbs, S climbs down for free, A/D shuffles sideways, letting go of the keys keeps you hanging (stamina drains slowly), and crouch drops off. At a ledge you hang at the lip with a Space key hint, and Space mantles in about 0.4 s with a hand-plant, hip-up and step-through while movement is locked.
 - Speed effects start at 90 km/h and build linearly to full at 400 km/h in every mode, and speed lines stay in the outer ring of the screen.
 - Multiplayer now runs through the server: the game connects to its region over `/api/rt` instead of the WebRTC mesh, so players on the same network see each other. Only players within about 160 m are sent (players walking out of range aren't announced as leaving), the online count covers the whole region, and proximity voice is signalled through the server. `?net=p2p` switches back to the mesh.
 - Fewer pop-ups: failed flips, rod and reel chatter, trial countdowns and gate splits, view and minimap toggles, bike and water quips, waves and the welcome line no longer toast, airtime only shows on a new best, and the remaining toasts are a few words long.

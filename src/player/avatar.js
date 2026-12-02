@@ -91,6 +91,14 @@ export const BIKE = {
   grip: new THREE.Vector3(0.22, 1.06, 0.36),
 };
 
+const MANTLE_KEYS = [
+  [0, { hipY: 0, hipX: 0, spX: 0.1, hdX: -0.45, shX: -2.7, elX: -0.95, thX0: -0.3, kn0: 0.5, ft0: -0.2, thX1: -0.15, kn1: 0.4, ft1: -0.2 }],
+  [0.25, { hipY: 0, hipX: 0.15, spX: 0.45, hdX: -0.1, shX: -1.4, elX: -1.9, thX0: -0.6, kn0: 1.1, ft0: -0.1, thX1: -0.1, kn1: 0.6, ft1: -0.2 }],
+  [0.5, { hipY: -0.05, hipX: 0.35, spX: 0.75, hdX: 0.25, shX: 0.15, elX: -0.25, thX0: -1.75, kn0: 2.1, ft0: 0.3, thX1: 0.25, kn1: 0.5, ft1: 0.1 }],
+  [0.75, { hipY: -0.04, hipX: 0.15, spX: 0.4, hdX: 0.05, shX: -0.1, elX: -0.4, thX0: -0.9, kn0: 1.2, ft0: -0.1, thX1: -0.6, kn1: 1.3, ft1: 0.2 }],
+  [1, { hipY: 0, hipX: 0, spX: 0.08, hdX: 0, shX: 0, elX: -0.25, thX0: -0.1, kn0: 0.2, ft0: -0.1, thX1: -0.1, kn1: 0.2, ft1: -0.1 }],
+];
+
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -217,6 +225,9 @@ export class Avatar {
     this.acc = 0;
     this.lastSpeed = 0;
     this.groove = null;
+    this.lipW = 0;
+    this.mw = 0;
+    this.mk = 0;
     this.setLook(look);
   }
 
@@ -510,18 +521,21 @@ export class Avatar {
     }
   }
 
-  climb(s) {
-    const c = Math.sin(this.phase);
-    s.spX = 0.08;
-    s.hdX = -0.4;
+  climb(s, speed) {
+    const move = smooth(0.4, 2.5, Math.abs(this.vy) + speed), still = 1 - move, lip = this.lipW * still, c = Math.sin(this.phase), t = this.t;
+    s.spX = 0.08 + 0.04 * still - 0.06 * lip;
+    s.hdX = -0.4 - 0.15 * lip;
+    s.hipZ = -0.05 * lip;
+    s.hipRoll = 0.03 * Math.sin(t * 1.3) * still;
     for (let i = 0; i < 2; i++) {
-      const sx = i ? 1 : -1, g = i ? -c : c;
-      s['shX' + i] = -2.75 + 0.35 * g;
-      s['shZ' + i] = sx * 0.2;
-      s['elX' + i] = -(0.45 - 0.35 * g);
-      s['thX' + i] = -0.6 + 0.5 * g;
-      s['kn' + i] = 1.0 - 0.45 * g;
-      s['ft' + i] = -0.2;
+      const sx = i ? 1 : -1, g = (i ? -c : c) * move, sway = 0.05 * Math.sin(t * 1.6 + i * 0.9) * still;
+      s['shX' + i] = lerp(-2.75 + 0.35 * g + sway, -2.7, lip);
+      s['shZ' + i] = sx * lerp(0.2 + 0.06 * still, 0.3, lip);
+      s['elX' + i] = -lerp(lerp(0.45 - 0.35 * g, 0.3, still), 0.95, lip);
+      s['haX' + i] = -0.3 * lip;
+      s['thX' + i] = lerp(lerp(i ? -0.5 : -0.25, -0.6 + 0.5 * g, move), -0.15 + sway, lip);
+      s['kn' + i] = lerp(lerp(i ? 0.8 : 0.55, 1.0 - 0.45 * g, move), 0.35 + (i ? 0.1 : 0), lip);
+      s['ft' + i] = lerp(-0.2, 0.15, lip);
     }
   }
 
@@ -609,7 +623,7 @@ export class Avatar {
       this.dir = 1;
     }
     if (st === 'ground') this.phase += dt * Math.min(15, 1.8 + speed * 1.4) * this.dir * smooth(0.05, 0.4, speed);
-    else if (st === 'climb') this.phase += dt * 9;
+    else if (st === 'climb') this.phase += dt * (this.vy * 1.25 + speed * 2.5);
     else if (st === 'swim') this.phase += dt * (2.6 + speed * 0.9);
 
     if (o.bike) {
@@ -630,6 +644,7 @@ export class Avatar {
       }
     }
     this.lastSpeed = speed;
+    this.lipW += ((o.lip ? 1 : 0) - this.lipW) * (1 - Math.exp(-10 * dt));
 
     const k = 1 - Math.exp(-12 * dt);
     const p = this.p, s = this.s;
@@ -732,18 +747,21 @@ export class Avatar {
       }
     }
     const mt = o.mantle || 0;
-    if (mt > 0) {
-      const w = Math.min(1, mt * 8);
-      p.spX = lerp(p.spX, 0.45, w);
-      p.hdX = lerp(p.hdX, -0.15, w);
+    if (mt > 0) this.mk = mt;
+    this.mw += ((mt > 0 ? 1 : 0) - this.mw) * (1 - Math.exp(-(mt > 0 ? 40 : 12) * dt));
+    if (this.mw > 0.002) {
+      let j = 1;
+      while (j < MANTLE_KEYS.length - 1 && MANTLE_KEYS[j][0] < this.mk) j++;
+      const [k0, a] = MANTLE_KEYS[j - 1], [k1, b] = MANTLE_KEYS[j], u = smooth(0, 1, (this.mk - k0) / (k1 - k0)), w = this.mw;
+      const set = (key, v) => { p[key] = lerp(p[key], v, w); };
+      for (const key of ['hipY', 'hipX', 'spX', 'hdX', 'thX0', 'kn0', 'ft0', 'thX1', 'kn1', 'ft1']) set(key, lerp(a[key], b[key], u));
       for (let i = 0; i < 2; i++) {
-        p['shX' + i] = lerp(p['shX' + i], lerp(-2.8, -0.4, mt), w);
-        p['elX' + i] = lerp(p['elX' + i], lerp(-0.15, -1.3, mt), w);
+        set('shX' + i, lerp(a.shX, b.shX, u));
+        set('shY' + i, 0);
+        set('shZ' + i, (i ? 1 : -1) * 0.22);
+        set('elX' + i, lerp(a.elX, b.elX, u));
+        set('haX' + i, j === 2 ? 0.5 * Math.sin(Math.PI * u) : 0);
       }
-      p.thX0 = lerp(p.thX0, -0.3 - 1.5 * Math.sin(Math.PI * mt), w);
-      p.kn0 = lerp(p.kn0, 2, w);
-      p.thX1 = lerp(p.thX1, 0.3 * (1 - mt), w);
-      p.kn1 = lerp(p.kn1, 0.4 + 0.9 * mt, w);
     }
     const c = (o.crouch || 0) * (1 - (o.slide || 0)) * this.w.ground;
     if (c > 0.001) {
