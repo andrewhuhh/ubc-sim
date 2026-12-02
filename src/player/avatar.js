@@ -4,6 +4,7 @@ import { DEFAULT_LOOK, buildBody, nameSprite } from './look.js';
 import { BONE_GROUP, mergeParts } from './garments.js';
 import { avatarMaterial, tickWear } from '../render/wear.js';
 import { makeStudyProp } from './studyprop.js';
+import { HERO } from './posedata.js';
 
 const HM = new THREE.Matrix4();
 
@@ -769,6 +770,7 @@ export class Avatar {
       set('haX1', 0.6);
     }
     this.groove?.(p);
+    if (o.hero) Object.assign(p, HERO);
     const T = o.tumble;
     if (T) this.tumbling(p, T);
     const flip = o.flip || 0;

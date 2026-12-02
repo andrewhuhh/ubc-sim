@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Camera mode flies a drone: movement keys (or the left thumb) fly it, jump and crouch lift and drop it, sprint speeds it up, with its own zoom and roll. It stays within 32 m of your body, slows near the edge and can't pass through buildings or terrain, while your avatar stands still and can hold a pose (Idle, Walk, Run, Hero, Wave) that other players see.
 - Thunderbird Stadium has its own look: a curved grandstand in UBC blue with THUNDERBIRDS in gold seats, a cantilevered roof on steel masts with a lit name fascia, and a marked Canadian football field with blue and gold end zones and goalposts. The stands are walkable.
 - Study mode from the phone's Study app: pick 25 or 50 minutes and your character sits cross-legged with a laptop or book (other players see it) while a countdown runs. Everything else is locked until it ends, reloading included. Finishing earns a random $150 Stylebox (75%) or $500 Reserve Stylebox (25%), up to 4 rewarded sessions a day; the server times each session and needs a heartbeat at least every 3 minutes.
 - Seven faculty legendaries, one per box theme: Red Jacket (Engineering, Thunderbird), Forester (Forestry, Understory), Agronomist (Land and Food Systems, Harvest), Lab Coat (Science, Kitchen), Arts Major (Arts, Curio), Kin Major (Kinesiology, Tideline) and Oceanographer (EOAS, Tidewater).
