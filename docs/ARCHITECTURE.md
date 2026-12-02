@@ -122,12 +122,13 @@ Multiplayer runs through the server. Each room is a region, one `Region` Durable
 
 ## Boot sequence (`main.js`)
 
-1. Settings and the look load from `core/store.js`, `net/account.js` starts the session in the background, the renderer and paint post-process are created, and the district data and terrain are fetched.
+0. Before any module loads, an inline script in `index.html` picks one of the preset campus views in `assets/spots/` for `#backdrop` (a tiny inline placeholder from `style.css`, then the WebP). It covers the canvas until `start()` fades it out over the live scene at spawn.
+1. Settings and the look load from `core/store.js`, `net/account.js` starts the session in the background, the phone comes up with the onboarding (or the lock screen) and the Look app, which edit a draft look until the avatar exists, so a new player can pick a name and look during the load. Then the renderer and paint post-process are created, and the district data and terrain are fetched.
 2. `buildWorld` builds the static world. Then `Physics`, `Surface`, `Interiors`, `Sky` and the map image are created.
 3. The place index is built (`world/places.js`) from farm places, buildings, POIs, named areas, club, venue, trial, rec and festival places, and storefronts, in that order. The first entry with a name wins. Fountain-hop targets and spawn points are resolved from it by name.
 4. The spawn point is chosen: a transit arrival, then the saved spot, then a random open spot near one of `SPAWN_POINTS`.
 5. The player state `P`, camera state `cam`, avatar and bike are created (the avatar takes the account's look if the server has a newer one). Then every system is built in dependency order: paintball, multiplayer, HUD, waypoints, fishing, fungi, farming, seats, clubs, farm, shops, trials, driving, traversal, handbook, killcam, camera rig, touch controls, labels, location and wildlife.
-6. Shaders are warmed up, the frame loop starts, and the Play button unlocks.
+6. Shaders are warmed up, the frame loop starts, and play is ready; a start pressed earlier (`Phone.waiting`) runs now.
 
 ## Shared state
 

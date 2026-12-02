@@ -131,7 +131,15 @@ body.touch .ui-card { max-height: calc(100% - 24px); }
   #fishbook .ui-panel-head { padding-top: var(--ui-s1); }
   body.book-open #minimap, body.book-open #speedo { transform: none; }
   body.book-open #toast, body.book-open #prompt, body.book-open #players, body.book-open #npc-card { left: 50%; }
-  .ph-device, body.intro .ph-device { right: 50%; translate: 50% 0; }
+  .ph-device { right: 50%; translate: 50% 0; }
+  body.intro .ph-device { top: var(--vvt, 0px); right: 0; width: 100%; height: var(--vvh, 100dvh); aspect-ratio: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; translate: none; transform: translateY(100%); }
+  body.intro #phone.held-in .ph-device { transform: none; }
+  body.intro .ph-bar, body.intro #credits { display: none; }
+  body.intro .ph-screen { border-radius: 0; }
+  body.intro .ph-device[data-screen="onboard"] .ph-screen { background: none; }
+  body.intro .ph-hero { padding-top: calc(env(safe-area-inset-top) + 32px); }
+  body.intro .ph-form { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  body.intro .ph-lock { padding: calc(env(safe-area-inset-top) + 48px) 24px calc(env(safe-area-inset-bottom) + 32px); }
 }
 @keyframes sheet-in { from { transform: translateY(40px); opacity: 0; } }
 @media (max-height: 500px) and (min-width: 601px) {

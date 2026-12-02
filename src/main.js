@@ -145,20 +145,19 @@ const savedLook = store.get('look', null);
 const remoteLook = connect();
 const cloudSave = remoteLook.then(startSaves);
 const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
-let startName = savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName();
-let booted = false, selfie = false;
-const setName = (name) => {
-  startName = name;
-  if (booted) updateLook({ name });
-};
+let draft = { ...(savedLook || randomLook()), name: savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName() };
+let drafted = false, booted = false, selfie = false;
+const myLook = () => (booted ? avatar.look : draft);
+const tips = new Tips();
+const tip = (id, o) => tips.show(id, o);
 const phone = new Phone({
   root: $('phone'),
   place: DISTRICT === 'ubc' ? 'UBC' : district.name,
-  name: () => (booted ? avatar.look.name : startName),
-  rename: (v) => setName(v.trim().slice(0, 18) || randomName()),
+  name: () => myLook().name,
+  rename: (v) => updateLook({ name: v.trim().slice(0, 18) || randomName() }),
   roll: () => {
     const name = randomName();
-    setName(name);
+    updateLook({ name });
     return name;
   },
   play: () => start(),
@@ -174,12 +173,16 @@ const phone = new Phone({
   },
 });
 phone.setClock(clockLabel(gameNow().hour), { short: '', label: weatherAt(serverClock.now()).label }, '');
+const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
+const charLook = lookApp({ look: myLook, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, tip });
+phone.addApp(charLook);
 $('phone').hidden = false;
 $('phone').classList.add('held-in');
 if (firstRun) phone.onboard();
 else phone.lockscreen();
 new ControlsPanel($('keybinds'));
 const setStatus = (t) => phone.setStatus(t, false);
+await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 const canvas = $('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: QUALITY.antialias, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
@@ -310,13 +313,13 @@ const VIEWS = [
 const remote = await Promise.race([remoteLook, new Promise((r) => setTimeout(r, 2000, null))]);
 if (remote) {
   store.set('look', remote);
-  startName = remote.name;
+  if (!drafted) draft = remote;
   if (account.signedIn) {
     store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
     if (firstRun) phone.lockscreen();
   }
 }
-const avatar = new Avatar({ ...(remote || savedLook || randomLook()), name: startName });
+const avatar = new Avatar(draft);
 if (savedLook && avatar.look.name !== savedLook.name) store.set('look', avatar.look);
 booted = true;
 scene.add(avatar.root);
@@ -329,8 +332,6 @@ const lookDir = new THREE.Vector3();
 const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(right(spawnAt.heading), 1.6), heading: spawnAt.heading, speed: 0, lean: 0, pitch: 0 };
 bike.pos.y = heightAt(bike.pos.x, bike.pos.z) + GROUND;
 physics.resolve(bike.pos, 0.6, 1.2);
-const tips = new Tips();
-const tip = (id, o) => tips.show(id, o);
 const paintball = new Paintball({
   scene, camera, canvas, cam, player: P, avatar, physics, buildings: world.buildings, roads: data.roads, areas: data.areas, open: openGround, sound, toast, tip,
   look: () => avatar.look,
@@ -488,6 +489,8 @@ function start() {
   touch?.fullscreen();
   held.close();
   setState('play');
+  $('backdrop').classList.add('gone');
+  setTimeout(() => $('backdrop').remove(), 1200);
   fadeCredits(5000);
   const notes = keyNotices.splice(0);
   if (notes.length) toast(notes.join(' '), 6000);
@@ -1132,8 +1135,6 @@ const inventory = new Inventory({
 });
 held.register({ id: 'inventory', key: 'book', prop: 'bag', pose: 'bag', view: new THREE.Vector3(-0.3, 1.5, 2.8), at: new THREE.Vector3(-1.45, 1.1, 0), root: inventory.root, onKey: (e) => inventory.onKey(e), onEsc: () => inventory.onEsc(), onOpen: () => { inventory.show(true, held.flat); tip('inventory', { anchor: inventory.book }); }, onClose: () => inventory.show(false) });
 held.open("phone");
-const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
-const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, tip });
 onEconomy((s) => {
   if (trying) return;
   const fit = fitFromCloset(avatar.look.fit, s.closet);
@@ -1208,7 +1209,7 @@ social.listen('friends', (fresh) => {
   phone.badge('friends', social.incoming.length > 0);
   for (const f of fresh) phone.notify((f.name || 'Player') + ' sent a friend request');
 });
-phone.addApp(charLook);
+phone.grid.append(phone.apps.get('look').tile);
 phone.addApp(studyApp({ study, close: () => held.close() }));
 phone.addApp(aboutApp({ version: versionLabel }));
 const speedFx = new SpeedFx();
@@ -1415,6 +1416,11 @@ function fadeCredits(ms) {
 for (const ev of ['keydown', 'pointerdown', 'wheel']) addEventListener(ev, (e) => { if (state === 'play' && !e.target.closest?.('#credits')) fadeCredits(0); }, { capture: true, passive: true });
 
 function updateLook(patch) {
+  if (!booted) {
+    draft = { ...draft, ...patch };
+    drafted = true;
+    return charLook.sync();
+  }
   trying = null;
   avatar.setLook({ ...avatar.look, ...patch });
   if (state !== 'intro') {
