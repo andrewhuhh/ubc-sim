@@ -10,10 +10,11 @@ import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
-import { BY_ID as FISH, LOOT, LEARN, conditions, hourAt, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
-import { FUNGI } from '../activities/foraging/fungiloot.js';
+import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
+import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
 
 export const WALLET_MAX = 1_000_000_000;
@@ -79,7 +80,7 @@ const point = (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => Numbe
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
 const kindOf = (e) => e.k + ':' + e.id;
 
-/** The time and weather tags a shop's prices react to, from an hour (0 to 24, Vancouver time, hourAt) and the weather. */
+/** The time and weather tags a shop's prices react to, from an game hour (0 to 24, gametime.js hourAt) and the weather. */
 export function shopTags(hour, wet) {
   const out = new Set([wet ? 'wet' : 'dry']);
   for (const [t, [a, b]] of Object.entries(TIMES)) if (a !== b && (a < b ? hour >= a && hour < b : hour >= a || hour < b)) out.add(t);
@@ -155,14 +156,13 @@ function remove(bag, us) {
  * server-only act (box openings) run; only the server passes it. `ctx.worn` (server only) is the set of piece ids
  * the account's look wears, which a piece sale refuses unless it says `off`. `ctx.trusted`
  * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
- * `ctx.weather` is the server's own reading of the weather kind; when set, it replaces the weather a cast, a
- * sale or a forage claims. `ctx.rained` (server only) says whether it rained in this mushroom spawn window, which
- * rain-only mushrooms need.
+ * The hour and weather come from `ctx.now` (core/gametime.js), so a cast, a sale or a forage can't claim its own;
+ * rain-only mushrooms need rain in their spawn window.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
- * produce into a basket; { t: 'sell', shop, us, wet } items to a shop, priced at the hour of `now`; { t: 'cast', zone,
+ * produce into a basket; { t: 'sell', shop, us } items to a shop, priced at the hour of `now`; { t: 'cast', zone,
  * perfect, d, at, p } rolls the catch and when it bites (`at` where it landed and `p` where it was thrown from, [x, z],
  * which a live frenzy or a fresh breach checks); { t: 'hook', r } hooks it `r` ms after the bite; { t: 'land', won,
  * line, q } lands it, graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
@@ -172,8 +172,8 @@ function remove(bag, us) {
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, weather = null, rained = null, worn = null }) {
-  const w = s.wallet, bag = s.backpack;
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null }) {
+  const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
       const def = PAYOUTS[a.src], want = int(a.c);
@@ -233,7 +233,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !shop.buys[category(e)] || !itemOf(e))) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(hourAt(now), weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      const m = shopMod(shop, shopTags(hourAt(now), weather === 'rain' || weather === 'snow')), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       for (const e of list) {
         const k = kindOf(e), n = satOf(s.shops, shop.id, k, now);
@@ -286,7 +286,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const fz = thrown && !ZONES[a.zone].fresh ? frenzyAt(now, ...at) : null;
       const br = thrown && !fz ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
       const zone = ZONES[fz ? fz.zone : a.zone];
-      const tags = conditions(zone, weather ?? 'clear', now), real = new Set(tags), sk = meter?.sk || 0;
+      const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0;
       if (a.perfect) tags.add('perfect');
       const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: sk * STREAK.step }), it = c.item;
       const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: bitePlan(it, tags, rand, !!fz), ...(sk ? { sk } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
@@ -332,10 +332,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'forage': {
       const spec = FUNGUS[a.id];
       if (!spec) return { ok: false, err: 'bad_item' };
-      if (spec.rainOnly && rained === false) return { ok: false, err: 'no_rain' };
+      if (spec.rainOnly && !rainedBetween(Math.floor(now / SPAWN_WINDOW) * SPAWN_WINDOW - 3600000, now)) return { ok: false, err: 'no_rain' };
       if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
       const [lo, hi] = spec.kg;
-      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * ((weather ? weather === 'rain' : a.rain) ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
+      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * (weather === 'rain' ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
       const kg = mass < 0.1 ? Math.round(mass * 1000) / 1000 : Math.round(mass * 10) / 10;
       const e = { k: 'fungi', id: spec.id, kg };
       if (meter) {

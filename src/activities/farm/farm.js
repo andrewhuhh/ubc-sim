@@ -10,6 +10,7 @@ import { bindings as K } from '../../core/bindings.js';
 import { PRODUCE } from './farmproduce.js';
 import { add as stash, pack } from '../../economy/inventory.js';
 import { saves } from '../../net/saves.js';
+import { gameNow } from '../../net/clock.js';
 
 const NEAR = 22, NEAR_LOW = 1300, NEAR_TALL = 500, RIPE = 36, CHICKENS = 14, BASKET = 10, ACTIVE = 260, DETAIL = 1100;
 const UP = [0, 1, 0];
@@ -66,7 +67,7 @@ const mean = (p) => {
   for (let i = 0; i < p.length; i += 2) { x += p[i]; z += p[i + 1]; }
   return [x / (p.length / 2), z / (p.length / 2)];
 };
-const monthNow = () => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', month: 'numeric' }).format(new Date())) - 1;
+const monthNow = () => gameNow().month;
 
 function obb(p) {
   const n = p.length / 2;

@@ -3,14 +3,10 @@ import { apply, WALLET_MAX } from '../src/economy/actions.js';
 import { fitFromCloset } from '../src/economy/closet.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
-import { liveWeather } from './weather.js';
-import { SPAWN_WINDOW } from '../src/activities/foraging/fungiloot.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
 import { announce, catchEvent } from './news.js';
 
 const TRIES = 4, CIDS = 16;
-/** Acts whose outcome depends on the weather, which the server reads itself (weather.js) instead of taking the client's. */
-const WEATHERED = new Set(['cast', 'sell', 'forage']);
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand']);
 /** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
 const BIG_WIN = 1_000_000;
@@ -46,8 +42,6 @@ export async function econ(request, env, now = Date.now()) {
   const cid = typeof body?.cid === 'string' && new RegExp('^[\\w-]{1,' + ECON.cidMax + '}$').test(body.cid) ? body.cid : null;
   const acts = Array.isArray(body?.acts) ? body.acts : null;
   if (!cid || !acts || acts.length > ECON.actsMax || acts.some((a) => !a || typeof a !== 'object' || !Number.isSafeInteger(a.n))) throw new HttpError(400, 'bad_actions');
-  const sky = acts.some((a) => WEATHERED.has(a.t)) ? await liveWeather(now) : null, since = Math.floor(now / SPAWN_WINDOW) * SPAWN_WINDOW;
-  const weather = sky?.kind ?? 'clear', rained = !!sky && (sky.kind === 'rain' || sky.rain.some((t) => t + 3600000 > since));
   const look = acts.some((a) => a.t === 'piecesell') ? await lookOf(env, accountId) : null;
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
@@ -55,7 +49,7 @@ export async function econ(request, env, now = Date.now()) {
     const data = row ? stored(row) : { v: 2, sections: {} };
     const book = (data.econ ||= { meter: {}, seen: {} });
     delete book.house;
-    const ctx = { now, meter: book.meter, server: true, weather, rained };
+    const ctx = { now, meter: book.meter, server: true };
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;
