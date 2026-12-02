@@ -109,28 +109,6 @@ void main() {
 }
 `;
 
-// Cold-pressed paper tooth: pulp relief and laid fibres adapted from glsl-studies print/09 graphite
-// catching on paper tooth (MIT). Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-print-lib-09-graphite-catching-on-paper-tooth
-const PAPER = `
-void main() {
-  vec2 uv = vUv;
-  vec2 warp = vec2( nz( uv, 45. ), nz( uv, vec2( 43. ), vec2( 4. ) ) ) * .007;
-  float hills = 0., w = .53, f = 6.;
-  for ( int i = 0; i < 5; i++ ) { hills += w * nz( fract( uv + warp ), vec2( f ), vec2( float( i ) * 5.1 ) ); f *= 2.; w *= .48; }
-  float tooth = .49 * hills + .31 * nz( fract( uv + warp ), vec2( 148., 213. ), vec2( 0. ) ) + .20 * nz( uv, vec2( 326., 558. ), vec2( 0. ) );
-  vec2 q = uv * 112., cellId = floor( q );
-  float fiber = 0.;
-  for ( int y = -1; y <= 1; y++ ) for ( int x = -1; x <= 1; x++ ) {
-    vec2 id = mod( cellId + vec2( x, y ), 112. );
-    vec2 l = rot( 6.28 * hash( id + 53. ) ) * ( q - ( cellId + vec2( x, y ) ) - vec2( hash( id ), hash( id + 19. ) ) );
-    l.y += .16 * l.x * l.x;
-    float d = length( vec2( max( abs( l.x ) - .46, 0. ), l.y ) );
-    fiber = max( fiber, ( 1. - smoothstep( .018, .083, d ) ) * ( .2 + .8 * hash( id + 73. ) ) );
-  }
-  gl_FragColor = vec4( vec3( tooth + .048 * fiber ), 1. );
-}
-`;
-
 // Paving set on one 3 m tile, one material per channel: asphalt aggregate (r), broom-finished concrete
 // slabs with 1.5 m expansion joints (g), packed gravel (b) and running-bond pavers (a).
 const GROUND = `
@@ -207,7 +185,7 @@ function bake(renderer, body, w, h, tile, aniso = 8) {
 
 export function bakeTextures(renderer) {
   const out = {};
-  for (const [key, body, w, h, tile] of [['brick', BRICK, 512, 256, [2.52, 1.348]], ['cobble', COBBLE, 512, 512, [2.76, 3.24]], ['curtain', CURTAIN, 512, 512, [5.04, 4.2]], ['paper', PAPER, 256, 256, [1, 1]], ['ground', GROUND, 512, 512, [3, 3]], ['wear', WEAR, 512, 512, [24, 24]]]) {
+  for (const [key, body, w, h, tile] of [['brick', BRICK, 512, 256, [2.52, 1.348]], ['cobble', COBBLE, 512, 512, [2.76, 3.24]], ['curtain', CURTAIN, 512, 512, [5.04, 4.2]], ['ground', GROUND, 512, 512, [3, 3]], ['wear', WEAR, 512, 512, [24, 24]]]) {
     const size = new THREE.Vector2(...tile);
     out[key] = { tex: bake(renderer, body, w, h, size, key === 'ground' || key === 'wear' ? 2 : 8), tile: size };
   }
