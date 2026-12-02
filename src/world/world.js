@@ -422,8 +422,8 @@ export function buildWorld(data, renderer) {
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
-    update(dt, time, hour, focus, weather) {
-      updateWind(dt, weather);
+    update(dt, time, hour, focus, weather, look = weather) {
+      updateWind(dt, look);
       landmarks.update(dt, time, hour);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
@@ -433,7 +433,7 @@ export function buildWorld(data, renderer) {
       vehicles.update(focus);
       buildings.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
-      updateWater(dt, time, weather, tide.v);
+      updateWater(dt, time, look, tide.v);
     },
     setWindowGlow(v, day) {
       setReadableGlow(1 - day);

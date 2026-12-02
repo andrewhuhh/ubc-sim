@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
 import { LOOK } from './looks.js';
 import { YEAR_DAYS } from '../core/gametime.js';
+import { blend } from './weathermix.js';
 
 const DEG = Math.PI / 180;
 const LAT = 49.2605;
@@ -29,7 +30,11 @@ const PAL = {
   cloudDay: C('#eef0ef'), cloudDayDark: C('#77818c'), cloudDusk: C('#f5b48a'), cloudNight: C('#2b3449'), cloudNightDark: C('#0b0f18'),
 };
 const FOG = { clear: [220, 1900], cloudy: [160, 1300], fog: [15, 240], rain: [70, 700], snow: [50, 520] };
+const FOG_NEAR = Object.fromEntries(Object.entries(FOG).map(([k, v]) => [k, Math.log(v[0])]));
+const FOG_FAR = Object.fromEntries(Object.entries(FOG).map(([k, v]) => [k, Math.log(v[1])]));
+const HAZE = { fog: 1 };
 const OVERCAST = { clear: 0, cloudy: 0.75, fog: 0.85, rain: 0.9, snow: 0.85 };
+const RAIN = new THREE.Color('#b9c9d8');
 const COVER = { clear: 0.46, cloudy: 0.85, fog: 0.8, rain: 0.95, snow: 0.9 };
 const MOON_DIR = new THREE.Vector3(-0.35, 0.78, 0.5).normalize();
 const saturate = (c, k) => {
@@ -228,7 +233,7 @@ export class Sky {
     }
     const rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
-    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#b9c9d8', transparent: true, opacity: 0.2, depthWrite: false }));
+    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#b9c9d8', transparent: true, opacity: 0.13, depthWrite: false }));
     this.rain.frustumCulled = false;
     const sp = new Float32Array(this.drops * 3);
     const sgeo = new THREE.BufferGeometry();
@@ -243,8 +248,8 @@ export class Sky {
     this.time += dt;
     const dir = sunDirection(opts.hour, opts.day);
     const e = dir.y;
-    const kind = opts.weather;
-    const over = OVERCAST[kind] ?? 0;
+    const mix = opts.weather;
+    const over = blend(mix, OVERCAST);
     const day = smooth(-0.14, 0.22, e);
     const dusk = (1 - Math.min(1, Math.abs(e) / 0.2)) * (1 - over);
     const U = this.uniforms;
@@ -257,7 +262,7 @@ export class Sky {
     saturate(U.top.value, look.sat);
     saturate(U.horizon.value, look.sat);
     U.bottom.value.copy(U.horizon.value).multiplyScalar(0.55);
-    const cover = Math.min(1, (COVER[kind] ?? 0.46) + 0.08 * Math.sin(this.time * 0.01));
+    const cover = Math.min(1, blend(mix, COVER, 0.46) + 0.08 * Math.sin(this.time * 0.01));
     U.cover.value = cover;
     U.time.value = this.time;
     U.sunDir.value.copy(dir);
@@ -266,7 +271,8 @@ export class Sky {
     U.cloudLit.value.copy(PAL.cloudNight).lerp(tmp.copy(grey).multiplyScalar(0.9), over).lerp(tmp2.copy(PAL.cloudDay).lerp(tmp.copy(grey).multiplyScalar(1.25), over), day).lerp(PAL.cloudDusk, dusk * 0.8);
     U.cloudDark.value.copy(PAL.cloudNightDark).lerp(tmp2.copy(PAL.cloudDayDark).lerp(tmp.copy(grey).multiplyScalar(0.7), over), day).lerp(tmp.copy(PAL.sunset).multiplyScalar(0.45), dusk * 0.5);
     this.scene.fog.color.copy(U.horizon.value);
-    const [near, far] = FOG[kind] || FOG.clear;
+    this.rain.material.color.copy(RAIN).lerp(U.horizon.value, 0.4);
+    const near = Math.exp(blend(mix, FOG_NEAR, FOG_NEAR.clear)), far = Math.exp(blend(mix, FOG_FAR, FOG_FAR.clear));
     this.scene.fog.near = near * look.fog;
     this.scene.fog.far = far * look.fog;
 
@@ -297,18 +303,22 @@ export class Sky {
     this.ridges.position.set(camera.position.x, 0, camera.position.z);
     this.ridgeUniforms.uHorizon.value.copy(U.horizon.value);
     this.ridgeUniforms.uDay.value = day;
-    this.ridgeUniforms.uHaze.value = kind === 'fog' ? 1 : over * 0.9;
+    this.ridgeUniforms.uHaze.value = blend(mix, HAZE) + (1 - blend(mix, HAZE)) * over * 0.9;
     U.starVis.value = (1 - day) * (1 - over);
 
-    this.updatePrecip(dt, camera, kind);
+    this.updatePrecip(dt, camera, blend(mix, { rain: 1 }), blend(mix, { snow: 1 }));
     return { glow: Math.min(1, smooth(0.18, -0.04, e) + over * 0.3 * (1 - day) + 0.15 * over), day, cover: cover * smooth(-0.05, 0.1, e) };
   }
 
-  updatePrecip(dt, camera, kind) {
-    const raining = kind === 'rain', snowing = kind === 'snow';
+  /** Rain or snow, whichever is heavier, with drops in proportion to its amount (0 to 1), so a spell starts as drizzle. */
+  updatePrecip(dt, camera, rain, snow) {
+    const raining = rain >= snow && rain > 0.02, snowing = !raining && snow > 0.02, amount = raining ? rain : snow;
     this.rain.visible = raining;
     this.snow.visible = snowing;
     if (!raining && !snowing) return;
+    const n = Math.ceil(this.drops * amount);
+    (raining ? this.rain : this.snow).geometry.setDrawRange(0, raining ? n * 2 : n);
+    if (raining) this.rain.material.opacity = 0.13 * (0.6 + 0.4 * amount);
     const { w, h } = this.box;
     const s = this.dropState;
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
@@ -316,7 +326,7 @@ export class Sky {
     const wrap = (v, c) => c + ((((v - c + w / 2) % w) + w) % w) - w / 2;
     const target = raining ? this.rain.geometry.attributes.position : this.snow.geometry.attributes.position;
     const arr = target.array;
-    for (let i = 0; i < this.drops; i++) {
+    for (let i = 0; i < n; i++) {
       let x = s[i * 3], y = s[i * 3 + 1] - fall * dt, z = s[i * 3 + 2];
       if (snowing) {
         x += Math.sin(this.time * 0.8 + i) * 0.6 * dt;
@@ -330,7 +340,7 @@ export class Sky {
       z = wrap(z, cz);
       s[i * 3] = x; s[i * 3 + 1] = y; s[i * 3 + 2] = z;
       if (raining) {
-        arr.set([x, y, z, x - 0.06, y + 0.75, z], i * 6);
+        arr.set([x, y, z, x - 0.05, y + 0.55, z], i * 6);
       } else {
         arr.set([x, y, z], i * 3);
       }

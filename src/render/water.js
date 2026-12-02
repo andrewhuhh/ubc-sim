@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PAINT } from './paint.js';
 import { windOf } from './wind.js';
+import { blend } from './weathermix.js';
 import { detailExtent, heightAt, WATER_LEVEL } from '../world/terrain.js';
 
 const fract = (x) => x - Math.floor(x);
@@ -161,7 +162,7 @@ export const WATER = {
 // tide: -1 low to 1 high (core/gametime.js). The surf grows with the wind (windOf): calm in fog, rough in rain.
 export function updateWater(dt, time, weather, tide = 0) {
   WATER.uWTime.value = time;
-  const target = weather === 'rain' ? 1 : 0, r = WATER.uRain.value;
+  const target = blend(weather, { rain: 1 }), r = WATER.uRain.value;
   WATER.uRain.value = r + Math.sign(target - r) * Math.min(Math.abs(target - r), dt / 4);
   const k = 1 - Math.exp(-dt / 3);
   WATER.uTide.value += (tide * TIDE_RISE - WATER.uTide.value) * k;

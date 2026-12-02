@@ -7,6 +7,8 @@ import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS } from './world/p
 import { groundQueries, pickSpawn } from './world/ground.js';
 import { Avatar, makeBike } from './player/avatar.js';
 import { randomLook } from './player/look.js';
+import { Flashlight, Beam } from './player/flashlight.js';
+import { weatherMix, blend } from './render/weathermix.js';
 import { Sky } from './render/sky.js';
 import { clockLabel, weatherAt } from './core/gametime.js';
 import { serverClock, gameNow } from './net/clock.js';
@@ -312,6 +314,8 @@ scene.add(avatar.root);
 const bikeMesh = makeBike();
 scene.add(bikeMesh);
 bikeMesh.rotation.order = 'YXZ';
+const flashlight = new Flashlight(scene);
+const lookDir = new THREE.Vector3();
 const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(right(spawnAt.heading), 1.6), heading: spawnAt.heading, speed: 0, lean: 0, pitch: 0 };
 bike.pos.y = heightAt(bike.pos.x, bike.pos.z) + GROUND;
 physics.resolve(bike.pos, 0.6, 1.2);
@@ -395,7 +399,7 @@ const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surfac
 const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
-K.context(() => ({ table: engaged.table(), paintball: !!paintball.active, study: study.active, camera: drone.on }));
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on }));
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing', 'study')() });
@@ -608,6 +612,7 @@ addEventListener('keydown', (e) => {
     avatar.wave();
     net.send('emote', 'wave');
   }
+  if (K.is(e, 'flashlight')) flashlight.toggle();
   if (K.is(e, 'race') && trials.press()) return;
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
@@ -1220,6 +1225,9 @@ function hourSetting() {
 function weatherKind() {
   return devWeather || weatherAt(serverClock.now()).kind;
 }
+function weatherLook() {
+  return devWeather || weatherMix(serverClock.now());
+}
 function updateClock() {
   const w = weatherAt(serverClock.now()), deg = w.temp + '°C';
   phone.setClock(clockLabel(hourSetting()), { short: deg, label: w.label + ' · ' + deg, temp: deg, kind: w.label }, mp.net.status === 'off' ? '' : mp.net.population);
@@ -1501,16 +1509,21 @@ function frame(now) {
   const veil = focusView && !killcam.active;
   veilPaint(dt, veil);
   mp.players.veil = veil ? clubs.company : null;
-  mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act, trav.tumble.pack());
+  mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act, trav.tumble.pack(), flashlight.shining(P));
   prof.lap('multiplayer');
   voice.update(camera, P.pos);
   prof.lap('voice');
   drive.syncRemote(mp.net.peers);
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   prof.lap('driving');
-  const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherKind(), shadows: settings.shadows });
+  const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherLook(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow, lit.day);
   prof.lap('sky');
+  const car = P.driving?.it;
+  flashlight.update(P, drone.on || study.focus || held.focus || clubs.focus ? null : camera.getWorldDirection(lookDir), car ? { x: car.x, y: car.y, z: car.z, a: car.a, front: (car.T.axles?.[0] ?? 1.3) + 0.9 } : null, 1 - lit.day);
+  Beam.dark(Math.min(1, Math.max(0, (0.75 - lit.day) / 0.5)));
+  if (state === 'play' && lit.day < 0.25 && !P.driving && !flashlight.on && K.bound('flashlight').length) tip('flashlight');
+  prof.lap('flashlight');
   paintball.update(dt, lit.day, alpha);
   prof.lap('paintball');
   fishing.update(dt);
@@ -1542,7 +1555,7 @@ function frame(now) {
   prof.lap('trials');
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');
-  world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
+  world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind(), weatherLook());
   beaches.update(P.pos);
   prof.lap('world');
   interiors.update(dt, P.pos, lit.glow);
@@ -1562,7 +1575,7 @@ function frame(now) {
     listener: camera, pos: P.pos, clock: CLOCK, fountain: HOP[0], zone: locator.zone, tension: paintball.active,
   });
   prof.lap('sound');
-  const wetTarget = weatherKind() === 'rain' ? 1 : weatherKind() === 'snow' ? 0.4 : 0;
+  const wetTarget = blend(weatherLook(), { rain: 1, snow: 0.4 });
   PAINT.uWet.value = wetReady ? PAINT.uWet.value + (wetTarget - PAINT.uWet.value) * Math.min(1, dt * 0.25) : wetTarget;
   wetReady = true;
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
