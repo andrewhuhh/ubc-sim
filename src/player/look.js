@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeParts, resolveFit, dressFit } from './garments.js';
+import { mergeParts, resolveFit, dressFit, topSleeve } from './garments.js';
 
 export const DEFAULT_LOOK = {
   build: 'broad',
@@ -101,6 +101,25 @@ function bar(x0, y0, z0, x1, y1, z1, t) {
   return g.translate(x0 + _b.x / 2, y0 + _b.y / 2, z0 + _b.z / 2);
 }
 
+function dress(L, F) {
+  const O = F.outfit ? 'none' : L.outfit, suit = O === 'web' || O === 'bolt';
+  const top = suit ? SUIT_RED : O === 'varsity' ? '#002145' : O === 'rain' ? '#f2c230' : L.topColor;
+  return {
+    O, suit, top,
+    sleeve: O === 'varsity' ? '#efe6d2' : top,
+    glove: suit ? SUIT_RED : L.skin,
+    kind: suit ? 'suit' : O === 'track' || O === 'varsity' ? 'jacket' : O === 'rain' ? 'hoodie' : L.top,
+    dark: '#' + new THREE.Color(top).multiplyScalar(0.72).getHexString(),
+  };
+}
+
+/** What a look puts on the arms, for first-person hands: hand, skin, sleeve and cuff colours and sleeve length. */
+export function armLook(L) {
+  const F = resolveFit(L.fit), d = dress(L, F);
+  if (F.top) return { hand: d.glove, skin: L.skin, ...topSleeve(F.top) };
+  return { hand: d.glove, skin: L.skin, sleeve: d.sleeve, cuff: d.suit ? d.sleeve : d.O === 'varsity' ? '#002145' : d.dark, kind: d.kind === 'tee' ? 'short' : 'long' };
+}
+
 export function buildBody(av, L) {
   const D = av.dims;
   const parts = [], pack = [];
@@ -109,14 +128,9 @@ export function buildBody(av, L) {
   const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   const ball = (r, ws, hs, x, y, z) => new THREE.SphereGeometry(r, ws, hs).translate(x, y, z);
   const F = resolveFit(L.fit), T = !F.top, P = !F.bottom;
-  const O = F.outfit ? 'none' : L.outfit, suit = O === 'web' || O === 'bolt';
-  const top = suit ? SUIT_RED : O === 'varsity' ? '#002145' : O === 'rain' ? '#f2c230' : L.topColor;
+  const { O, suit, top, sleeve, glove, kind, dark } = dress(L, F);
   const pants = O === 'web' ? WEB_BLUE : O === 'bolt' ? SUIT_RED : O === 'track' ? top : L.pantsColor;
-  const sleeve = O === 'varsity' ? '#efe6d2' : top;
-  const glove = suit ? SUIT_RED : L.skin;
   const face = O === 'web' ? SUIT_RED : L.skin;
-  const kind = suit ? 'suit' : O === 'track' || O === 'varsity' ? 'jacket' : O === 'rain' ? 'hoodie' : L.top;
-  const dark = '#' + new THREE.Color(top).multiplyScalar(0.72).getHexString();
   const front = D.chest * 0.62;
   const hy = 1.68;
   const hair = suit ? 'none' : L.hair;

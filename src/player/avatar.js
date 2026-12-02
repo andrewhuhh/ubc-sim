@@ -209,7 +209,7 @@ export class Avatar {
     this.rig(L.build === 'slim');
     this.marks ??= new PaintMarks(6);
     this.marks.clear();
-    this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 } };
+    this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 }, uBodyHide: { value: 0 } };
     const built = buildBody(this, L);
     this.packGeo = built.pack;
     this.mesh = new THREE.SkinnedMesh(built.geo, avatarMaterial(this.paintUniforms));
@@ -244,6 +244,10 @@ export class Avatar {
   setVisible(v) {
     this.body.visible = v;
     this.tag.visible = v;
+  }
+
+  hide(mask) {
+    this.paintUniforms.uBodyHide.value = mask;
   }
 
   wearPack(on) {

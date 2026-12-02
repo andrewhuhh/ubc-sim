@@ -1,29 +1,28 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
 import { weaponParts, DEFAULT_WEAPON } from './weapons.js';
+import { armLook } from '../player/look.js';
 
 const SCALE = 0.62;
 const Z = new THREE.Vector3(0, 0, 1);
 const RIGHT_ELBOW = new THREE.Vector3(0.11, -0.36, 0.36);
 const LEFT_ELBOW = new THREE.Vector3(-0.3, -0.4, 0.16);
 const CUP_ELBOW = new THREE.Vector3(-0.26, -0.42, 0.3);
-const lookKey = (look) => (look ? [look.skin, look.topColor, look.top].join('|') : '');
 
 function arm(add, hand, elbow, look, layer, side) {
   const dir = elbow.clone().sub(hand).normalize();
   const q = new THREE.Quaternion().setFromUnitVectors(Z, dir);
   const piece = (w, h, d, along, hex, dx = 0, dy = 0) => add(new THREE.BoxGeometry(w, h, d).translate(dx, dy, along).applyQuaternion(q).translate(hand.x, hand.y, hand.z), hex, layer);
-  const skin = look.skin || '#e0b48f', top = look.topColor || '#002145';
-  const cuff = '#' + new THREE.Color(top).multiplyScalar(0.7).getHexString();
-  piece(0.066, 0.074, 0.078, 0.004, skin);
-  if (side > 0) piece(0.022, 0.022, 0.05, -0.02, skin, -0.03, 0.03);
-  if (look.top === 'tee') {
+  const { hand: glove, skin, sleeve, cuff, kind } = look;
+  piece(0.066, 0.074, 0.078, 0.004, glove);
+  if (side > 0) piece(0.022, 0.022, 0.05, -0.02, glove, -0.03, 0.03);
+  if (kind !== 'long') {
     piece(0.056, 0.06, 0.34, 0.2, skin);
-    piece(0.084, 0.088, 0.2, 0.44, top);
+    piece(0.084, 0.088, 0.2, 0.44, kind === 'short' ? sleeve : skin);
     return;
   }
   piece(0.076, 0.082, 0.05, 0.065, cuff);
-  piece(0.072, 0.078, 0.46, 0.31, top);
+  piece(0.072, 0.078, 0.46, 0.31, sleeve);
 }
 
 function merge(parts, layer) {
@@ -52,7 +51,7 @@ function build(spec, look, split) {
     const grip = new THREE.Vector3(...spec.grip), fore = new THREE.Vector3(...spec.fore), trig = new THREE.Vector3(...spec.trigger);
     arm(add, grip, grip.clone().add(RIGHT_ELBOW), look, 0, 1);
     arm(add, fore, fore.clone().add(spec.cup ? CUP_ELBOW : LEFT_ELBOW), look, spec.foreMoves ? 1 : 0, -1);
-    add(new THREE.BoxGeometry(0.016, 0.018, 0.05).translate(trig.x, trig.y + 0.004, trig.z + 0.016), look.skin || '#e0b48f', 0);
+    add(new THREE.BoxGeometry(0.016, 0.018, 0.05).translate(trig.x, trig.y + 0.004, trig.z + 0.016), look.hand, 0);
   }
   if (!split) return { main: merge(parts) };
   return { main: merge(parts, 0), moving: merge(parts, 1) };
@@ -175,9 +174,9 @@ export class Viewmodel {
   }
 
   setLook(look) {
-    const key = lookKey(look);
+    const arms = look ? armLook(look) : null, key = JSON.stringify(arms);
     if (key === this.lookKey) return;
-    this.look = look ? { skin: look.skin, topColor: look.topColor, top: look.top } : null;
+    this.look = arms;
     this.lookKey = key;
     this.rebuild();
   }

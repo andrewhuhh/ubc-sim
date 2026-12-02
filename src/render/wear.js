@@ -4,7 +4,7 @@
 // seed, hem flag, fx); everything else has zeros and skips the whole block, so free looks cost nothing extra.
 import * as THREE from 'three';
 import { paintMaterial } from './paint.js';
-import { bodyPaintMaterial } from './bodypaint.js';
+import { bodyPaintMaterial, hidePartsMaterial } from './bodypaint.js';
 /** Effect ids in aWear.w: exotic effects plus the Prismatic chromatic variant. */
 export const WEAR_FX = { reflect: 1, glow: 2, iris: 3, prism: 4 };
 
@@ -99,4 +99,4 @@ export const tickWear = () => {
 };
 
 /** The avatar's material: the paint look, body paint splats and the wear patch, over vertex colours. */
-export const avatarMaterial = (paintUniforms) => wearMaterial(bodyPaintMaterial(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), paintUniforms));
+export const avatarMaterial = (paintUniforms) => hidePartsMaterial(wearMaterial(bodyPaintMaterial(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), paintUniforms)), paintUniforms);
