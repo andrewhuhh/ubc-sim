@@ -6,6 +6,7 @@ import { bindings as K } from '../../core/bindings.js';
 import { bystander, flinchPose } from '../../npc/bystander.js';
 import { hitTargets } from '../../core/targets.js';
 import { ambient } from '../../npc/chatter.js';
+import { gameNow } from '../../net/clock.js';
 
 const SHIRTS = ['#0055b7', '#002145', '#f2a900', '#c8102e', '#2e7d4f', '#6b4fa0', '#e86a33', '#f1ece2', '#3d4f63', '#9fb8d6', '#d4587b', '#1f1f24'];
 const PANTS = ['#26304a', '#3a3a40', '#6b5a45', '#1d2430', '#4a5a6a', '#8a7a62'];
@@ -181,13 +182,11 @@ export class Crew {
 export function hourNow(ctx) {
   const set = ctx.hour?.();
   if (set != null) return set;
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date()).map((x) => [x.type, x.value]));
-  return Number(p.hour) + Number(p.minute) / 60;
+  return gameNow().hour;
 }
 
 export function sunsetHour() {
-  const m = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', month: 'numeric' }).format(new Date())) - 1;
-  return [16.6, 17.4, 19.1, 19.9, 20.6, 21.2, 21.2, 20.6, 19.6, 18.6, 16.7, 16.3][m];
+  return [16.6, 17.4, 19.1, 19.9, 20.6, 21.2, 21.2, 20.6, 19.6, 18.6, 16.7, 16.3][gameNow().month];
 }
 
 export const fmtClock = (s) => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');

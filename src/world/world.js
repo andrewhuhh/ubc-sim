@@ -20,7 +20,8 @@ import { initClearance } from './clear.js';
 import { polyPath } from '../ui/map.js';
 import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH, GROUND } from './terrain.js';
 import { stillWater, oceanMaterial, shoreGround, updateWater } from '../render/water.js';
-import { tideAt } from './tide.js';
+import { tideAt } from '../core/gametime.js';
+import { serverClock } from '../net/clock.js';
 
 export const AREA_STYLE = {
   farm: { color: '#b2bd85', y: 0.01 },
@@ -407,7 +408,7 @@ export function buildWorld(data, renderer) {
     })
     .sort((a, b) => a.size - b.size);
 
-  const tide = { at: -Infinity, hour: null, v: 0 };
+  const tide = { at: -Infinity, v: 0 };
   return {
     group,
     drape: terrain.drape,
@@ -431,7 +432,7 @@ export function buildWorld(data, renderer) {
       furniture.update(focus);
       vehicles.update(focus);
       buildings.update(focus);
-      if (time - tide.at > 2 || hour !== tide.hour) Object.assign(tide, { at: time, hour, v: tideAt(hour) });
+      if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
       updateWater(dt, time, weather, tide.v);
     },
     setWindowGlow(v, day) {
