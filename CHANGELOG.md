@@ -8,11 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
-<<<<<<< HEAD
 - Big Six at the Wreck Beach night market: a big upright money wheel of 54 slots ($1, $2, $5, $10, $20, a joker and a UBC logo) spun by the server every 30 s for everyone nearby. Each symbol pays its number to one, the joker and logo 40 to 1, and big wins are announced in chat.
-=======
 - Press E on a nearby player to open their profile on your phone (it never stops them): add them, message them, or challenge a friend to a coin flip for any wager both wallets cover. The server holds both stakes, flips, and pays the winner double with no house cut; a coin tosses between you, and wins over $20 show in the room's chat.
->>>>>>> origin/main
 - Camera mode flies a drone: movement keys (or the left thumb) fly it, jump and crouch lift and drop it, sprint speeds it up, with its own zoom and roll. It stays within 32 m of your body, slows near the edge and can't pass through buildings or terrain, while your avatar stands still and can hold a pose (Idle, Walk, Run, Hero, Wave) that other players see.
 - Livelier coast beaches: driftwood logs you can sit on, rocks, kelp and shells on the tideline and dune grass swaying in the wind; the wet sand and swash follow the tide, the surf is calm in fog and rough in rain, footprints fade in the sand and wet sand sounds different. Wreck Beach adds towels, umbrellas, a volleyball net, stair treads on Trail 6, a fire that burns at night with embers, logs to sit on by the fire, and South End Catch, a fish buyer by the fishing spot.
 - Thunderbird Stadium has its own look: a curved grandstand in UBC blue with THUNDERBIRDS in gold seats, a cantilevered roof on steel masts with a lit name fascia, and a marked Canadian football field with blue and gold end zones and goalposts. The stands are walkable.
