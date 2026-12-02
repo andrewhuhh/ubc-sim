@@ -2,57 +2,68 @@ const STORE = 'ubcsim.keys';
 const VERSION = 2;
 const SLOTS = 2;
 
+// Every action lives in one layer. A layer is live while its context holds and its parent is live;
+// two actions clash only when one's layer is the other's or an ancestor of it. Siblings never
+// fire together, so they can reuse keys: the world and a casino table, paintball and fishing.
+export const LAYERS = [
+  { id: 'always', label: 'Always' },
+  { id: 'world', label: 'World', in: 'always', off: 'table' },
+  { id: 'paintball', label: 'Paintball', in: 'world', on: 'paintball' },
+  { id: 'fishing', label: 'Fishing', in: 'world', off: 'paintball' },
+  { id: 'table', label: 'Casino table', in: 'always', on: 'table' },
+];
+
 export const ACTIONS = [
-  { id: 'forward', label: 'Forward', group: 'Move', keys: ['KeyW', 'ArrowUp'] },
-  { id: 'back', label: 'Back', group: 'Move', keys: ['KeyS', 'ArrowDown'] },
-  { id: 'left', label: 'Left', group: 'Move', keys: ['KeyA', 'ArrowLeft'] },
-  { id: 'right', label: 'Right', group: 'Move', keys: ['KeyD', 'ArrowRight'] },
-  { id: 'sprint', label: 'Sprint', group: 'Move', keys: ['Shift'] },
-  { id: 'jump', label: 'Jump / climb / cast', group: 'Move', keys: ['Space'], shares: ['tableGo'] },
-  { id: 'crouch', label: 'Crouch (slide when fast)', group: 'Move', keys: ['KeyC'], shares: ['tableClear'] },
-  { id: 'trick', label: 'Flip or roll', group: 'Move', keys: [] },
-  { id: 'swing', label: 'Web sling (fun mode, also right mouse)', group: 'Move', keys: [] },
-  { id: 'interact', label: 'Use: doors, bike, cars, seats, clubs', group: 'Move', keys: ['KeyE'] },
-  { id: 'unstuck', label: 'Unstuck', group: 'Move', keys: [] },
-  { id: 'bike', label: 'Call bike', group: 'Ride and drive', keys: ['KeyB'], shares: ['tableDouble'] },
-  { id: 'passenger', label: 'Ride along / switch seat', group: 'Ride and drive', keys: ['KeyU'], shares: ['tableAllIn'] },
-  { id: 'horn', label: 'Horn (driving)', group: 'Ride and drive', keys: ['KeyH'], shares: ['race', 'dismiss', 'tableHit'] },
-  { id: 'view', label: 'Next view', group: 'Camera', keys: ['KeyF'], shares: ['tableFold'] },
-  { id: 'shoulder', label: 'Swap shoulder', group: 'Camera', keys: ['KeyX'], shares: ['tableSplit'] },
-  { id: 'quickCursor', label: 'Quick cursor (hold, or tap to keep)', group: 'Camera', keys: ['Alt'] },
-  { id: 'map', label: 'Map', group: 'Camera', keys: ['KeyM'] },
-  { id: 'north', label: 'Minimap north-up', group: 'Camera', keys: ['KeyY'] },
-  { id: 'camera', label: 'Phone camera', group: 'Camera', keys: ['KeyO'] },
-  { id: 'paintball', label: 'Paintball mode', group: 'Paintball and clubs', keys: ['KeyP'] },
-  { id: 'reload', label: 'Reload', group: 'Paintball and clubs', keys: ['KeyR'], shares: ['rod', 'tableRebet'] },
-  { id: 'aim', label: 'Aim down sights', group: 'Paintball and clubs', keys: ['KeyZ'] },
-  ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: 'Weapon ' + n, group: 'Paintball and clubs', keys: ['Digit' + n, 'Numpad' + n], shares: ['chip' + n] })),
-  { id: 'race', label: 'Race or fountain hop (hold to give up)', group: 'Activities', keys: ['KeyH'], shares: ['horn', 'dismiss', 'tableHit'] },
-  { id: 'rod', label: 'Fishing rod (at a fishing spot)', group: 'Activities', keys: ['KeyR'], shares: ['reload', 'tableRebet'] },
-  { id: 'book', label: 'Backpack', group: 'Activities', keys: ['KeyI'] },
-  { id: 'sew', label: 'Sewing kit', group: 'Activities', keys: ['KeyK'] },
-  { id: 'handbook', label: 'Student handbook', group: 'Activities', keys: ['KeyJ'] },
-  { id: 'plant', label: 'Plant seeds', group: 'Activities', keys: ['KeyV'], shares: ['tableStand'] },
-  { id: 'hold', label: 'Hold last item / put it away', group: 'Activities', keys: ['KeyL'] },
-  { id: 'chat', label: 'Chat', group: 'Social', keys: ['KeyT', 'Enter'] },
-  { id: 'wave', label: 'Say hi to a student', group: 'Social', keys: ['KeyG'], shares: ['tableRaise'] },
-  { id: 'players', label: 'Near me', group: 'Social', keys: ['Tab'] },
-  { id: 'voice', label: 'Voice chat (hold, or toggle in Settings)', group: 'Social', keys: ['KeyQ'] },
-  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: 'chip' + n, label: 'Chip ' + n + ' (lowest to highest)', group: 'Casino tables', keys: ['Digit' + n, 'Numpad' + n], ...(n <= 3 ? { shares: ['weapon' + n] } : {}) })),
-  { id: 'tableGo', label: 'Deal, spin, sit, check or call', group: 'Casino tables', keys: ['Space'], shares: ['jump'] },
-  { id: 'tableClear', label: 'Clear bets', group: 'Casino tables', keys: ['KeyC'], shares: ['crouch'] },
-  { id: 'tableRebet', label: 'Rebet', group: 'Casino tables', keys: ['KeyR'], shares: ['reload', 'rod'] },
-  { id: 'tableHit', label: 'Hit', group: 'Casino tables', keys: ['KeyH'], shares: ['horn', 'race', 'dismiss'] },
-  { id: 'tableStand', label: 'Stand', group: 'Casino tables', keys: ['KeyV'], shares: ['plant'] },
-  { id: 'tableDouble', label: 'Double', group: 'Casino tables', keys: ['KeyB'], shares: ['bike'] },
-  { id: 'tableSplit', label: 'Split', group: 'Casino tables', keys: ['KeyX'], shares: ['shoulder'] },
-  { id: 'tableFold', label: 'Fold', group: 'Casino tables', keys: ['KeyF'], shares: ['view'] },
-  { id: 'tableRaise', label: 'Bet or raise', group: 'Casino tables', keys: ['KeyG'], shares: ['wave'] },
-  { id: 'tableAllIn', label: 'All-in', group: 'Casino tables', keys: ['KeyU'], shares: ['passenger'] },
-  { id: 'phone', label: 'Phone', group: 'Other', keys: ['KeyN'] },
-  { id: 'dismiss', label: 'Close popups', group: 'Other', keys: ['KeyH'], shares: ['race', 'horn', 'tableHit'] },
-  { id: 'hideUi', label: 'Hide UI', group: 'Other', keys: ['F1'] },
-  { id: 'fps', label: 'Show FPS', group: 'Other', keys: ['Backquote'] },
+  { id: 'interact', label: 'Use: doors, bike, cars, seats, clubs', layer: 'always', keys: ['KeyE'] },
+  { id: 'chat', label: 'Chat', layer: 'always', keys: ['KeyT', 'Enter'] },
+  { id: 'phone', label: 'Phone', layer: 'always', keys: ['KeyN'] },
+  { id: 'players', label: 'Near me', layer: 'always', keys: ['Tab'] },
+  { id: 'map', label: 'Map', layer: 'always', keys: ['KeyM'] },
+  { id: 'north', label: 'Minimap north-up', layer: 'always', keys: ['KeyY'] },
+  { id: 'camera', label: 'Phone camera', layer: 'always', keys: ['KeyO'] },
+  { id: 'voice', label: 'Voice chat (hold, or toggle in Settings)', layer: 'always', keys: ['KeyQ'] },
+  { id: 'quickCursor', label: 'Quick cursor (hold, or tap to keep)', layer: 'always', keys: ['Alt'] },
+  { id: 'hideUi', label: 'Hide UI', layer: 'always', keys: ['F1'] },
+  { id: 'fps', label: 'Show FPS', layer: 'always', keys: ['Backquote'] },
+  { id: 'forward', label: 'Forward', layer: 'world', keys: ['KeyW', 'ArrowUp'] },
+  { id: 'back', label: 'Back', layer: 'world', keys: ['KeyS', 'ArrowDown'] },
+  { id: 'left', label: 'Left', layer: 'world', keys: ['KeyA', 'ArrowLeft'] },
+  { id: 'right', label: 'Right', layer: 'world', keys: ['KeyD', 'ArrowRight'] },
+  { id: 'sprint', label: 'Sprint', layer: 'world', keys: ['Shift'] },
+  { id: 'jump', label: 'Jump / climb / cast', layer: 'world', keys: ['Space'] },
+  { id: 'crouch', label: 'Crouch (slide when fast)', layer: 'world', keys: ['KeyC'] },
+  { id: 'trick', label: 'Flip or roll', layer: 'world', keys: [] },
+  { id: 'swing', label: 'Web sling (fun mode, also right mouse)', layer: 'world', keys: [] },
+  { id: 'unstuck', label: 'Unstuck', layer: 'world', keys: [] },
+  { id: 'bike', label: 'Call bike', layer: 'world', keys: ['KeyB'] },
+  { id: 'passenger', label: 'Ride along / switch seat', layer: 'world', keys: ['KeyU'] },
+  { id: 'horn', label: 'Horn (driving)', layer: 'world', keys: ['KeyH'], shares: ['race', 'dismiss'] },
+  { id: 'view', label: 'Next view', layer: 'world', keys: ['KeyF'] },
+  { id: 'shoulder', label: 'Swap shoulder', layer: 'world', keys: ['KeyX'] },
+  { id: 'race', label: 'Race or fountain hop (hold to give up)', layer: 'world', keys: ['KeyH'], shares: ['horn', 'dismiss'] },
+  { id: 'dismiss', label: 'Close popups', layer: 'world', keys: ['KeyH'], shares: ['race', 'horn'] },
+  { id: 'paintball', label: 'Paintball mode', layer: 'world', keys: ['KeyP'] },
+  ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: 'Weapon ' + n, layer: 'world', keys: ['Digit' + n, 'Numpad' + n] })),
+  { id: 'book', label: 'Backpack', layer: 'world', keys: ['KeyI'] },
+  { id: 'sew', label: 'Sewing kit', layer: 'world', keys: ['KeyK'] },
+  { id: 'handbook', label: 'Student handbook', layer: 'world', keys: ['KeyJ'] },
+  { id: 'plant', label: 'Plant seeds', layer: 'world', keys: ['KeyV'] },
+  { id: 'hold', label: 'Hold last item / put it away', layer: 'world', keys: ['KeyL'] },
+  { id: 'wave', label: 'Say hi to a student', layer: 'world', keys: ['KeyG'] },
+  { id: 'reload', label: 'Reload', layer: 'paintball', keys: ['KeyR'] },
+  { id: 'aim', label: 'Aim down sights', layer: 'paintball', keys: ['KeyZ'] },
+  { id: 'rod', label: 'Fishing rod (at a fishing spot)', layer: 'fishing', keys: ['KeyR'] },
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: 'chip' + n, label: 'Chip ' + n + ' (lowest to highest)', layer: 'table', keys: ['Digit' + n, 'Numpad' + n] })),
+  { id: 'tableGo', label: 'Deal, spin, sit, check or call', layer: 'table', keys: ['Space'] },
+  { id: 'tableClear', label: 'Clear bets', layer: 'table', keys: ['KeyC'] },
+  { id: 'tableRebet', label: 'Rebet', layer: 'table', keys: ['KeyR'] },
+  { id: 'tableHit', label: 'Hit', layer: 'table', keys: ['KeyH'] },
+  { id: 'tableStand', label: 'Stand', layer: 'table', keys: ['KeyV'] },
+  { id: 'tableDouble', label: 'Double', layer: 'table', keys: ['KeyB'] },
+  { id: 'tableSplit', label: 'Split', layer: 'table', keys: ['KeyX'] },
+  { id: 'tableFold', label: 'Fold', layer: 'table', keys: ['KeyF'] },
+  { id: 'tableRaise', label: 'Bet or raise', layer: 'table', keys: ['KeyG'] },
+  { id: 'tableAllIn', label: 'All-in', layer: 'table', keys: ['KeyU'] },
 ];
 
 export const FIXED = [
@@ -63,6 +74,28 @@ export const FIXED = [
 ];
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
+const LAYER = new Map(LAYERS.map((l) => [l.id, l]));
+const chain = (layer) => {
+  const out = [];
+  for (let l = layer; l; l = LAYER.get(l)?.in) out.push(l);
+  return out;
+};
+
+/** Whether two actions can be live at once and bound to the same key without a declared share. */
+export function clash(a, b) {
+  const x = BY_ID.get(a), y = BY_ID.get(b);
+  if (!x || !y || a === b || (x.shares || []).includes(b)) return false;
+  return chain(x.layer).includes(y.layer) || chain(y.layer).includes(x.layer);
+}
+
+let context = null;
+const live = (id) => {
+  const flags = context?.();
+  return !flags || chain(BY_ID.get(id)?.layer).every((l) => {
+    const d = LAYER.get(l);
+    return (!d.on || !!flags[d.on]) && (!d.off || !flags[d.off]);
+  });
+};
 const GENERIC = { ShiftLeft: 'Shift', ShiftRight: 'Shift', AltLeft: 'Alt', AltRight: 'Alt', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', MetaLeft: 'Meta', MetaRight: 'Meta', NumpadEnter: 'Enter' };
 const SIDED = { Shift: 'ShiftLeft', Alt: 'AltLeft', Ctrl: 'ControlLeft', Meta: 'MetaLeft' };
 const NAMES = { Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', CapsLock: 'Caps', Backspace: 'Bksp', PageUp: 'PgUp', PageDown: 'PgDn' };
@@ -124,7 +157,7 @@ function load() {
   for (const a of ACTIONS) {
     if (custom.includes(a.id) || same(a.keys, base[a.id])) continue;
     for (const code of a.keys) {
-      const owner = custom.find((id) => id !== a.id && !(a.shares || []).includes(id) && map[id].includes(code));
+      const owner = custom.find((id) => clash(a.id, id) && map[id].includes(code));
       if (!owner) continue;
       map[a.id] = map[a.id].map((c) => (c === code ? null : c));
       notices.push(short(a.id) + (map[a.id].some(Boolean) ? ' is not on ' : ' is unbound because ') + keyName(code) + (map[a.id].some(Boolean) ? ' because it' : '') + ' is your ' + short(owner) + '; set it in Settings.');
@@ -152,8 +185,13 @@ function changed() {
 export const bindings = {
   keys: (id) => map[id] || [],
   bound: (id) => (map[id] || []).filter(Boolean),
-  is: (e, id) => !!e && (map[id] || []).includes(norm(e.code ?? e)),
-  held: (set, id) => (map[id] || []).some((c) => c && set.has(c)),
+  is: (e, id) => !!e && (map[id] || []).includes(norm(e.code ?? e)) && (e.type === 'keyup' || live(id)),
+  held: (set, id) => live(id) && (map[id] || []).some((c) => c && set.has(c)),
+  live,
+  /** Sets the context the layers read: a function returning flags such as { table, paintball }. */
+  context(fn) {
+    context = fn;
+  },
   code(id) {
     const c = this.bound(id)[0] || BY_ID.get(id)?.keys[0];
     return SIDED[c] || c;
@@ -166,8 +204,7 @@ export const bindings = {
     return c ? '<kbd data-k="' + esc(this.code(id)) + '">' + esc(keyName(c)) + '</kbd>' : '<kbd>?</kbd>';
   },
   users(code, id) {
-    const shares = BY_ID.get(id)?.shares || [];
-    return ACTIONS.filter((a) => a.id !== id && !shares.includes(a.id) && map[a.id].includes(code)).map((a) => a.id);
+    return ACTIONS.filter((a) => clash(id, a.id) && map[a.id].includes(code)).map((a) => a.id);
   },
   set(id, slot, code) {
     const list = map[id];

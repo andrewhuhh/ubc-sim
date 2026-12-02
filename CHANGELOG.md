@@ -73,6 +73,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Key bindings come in layers (Always, World, Paintball, Fishing, Casino table): a key only fires in its live layer, so table hotkeys, chips and movement no longer overlap, walking keys are off while a table is open, and Settings groups keys by layer and only warns about clashes that can really happen.
 - NPCs speak up on their own far less, about a quarter as often: at most two passive lines at a time, a few seconds between them, and each NPC rests for 45 s after one (night market, venues, rec and club crews). Talking to someone, reactions and activity lines are unchanged.
 - Chips still sitting at a poker table from before the server dealer are not returned.
 - Boats are faster: the motorboat tops out near 45 m/s (about 160 km/h) and the rowboat near 5 m/s, with quicker acceleration, a longer wake, a flatter running trim once on the plane and wider turns at speed so it carves instead of sliding out.

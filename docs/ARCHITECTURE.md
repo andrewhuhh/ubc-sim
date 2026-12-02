@@ -11,7 +11,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/arch-check.mjs`: every relative import resolves to a real export, there are no import cycles, every multiplayer message has a sender and a handler, no two actions share a default key unless they declare it, and `docs/MODULES.md` is current.
   - `node tools/prices-check.mjs`: every collectible has a price.
   - `node tools/casino-check.mjs`: casino rules.
-  - `node tools/bindings-check.mjs`: rebinding and the key-binding save survive a reload.
+  - `node tools/bindings-check.mjs`: rebinding and the key-binding save survive a reload, the default keys never clash within a layer, and only live layers fire.
   - `node tools/escape-check.mjs`: the Esc stack closes the newest UI first, Settings opens only when nothing else is open, the browser's pointer-lock release never opens it, and nothing outside `core/escape.js` reads Esc or releases the pointer.
   - `node tools/interact-check.mjs`: the E target pick prefers what the camera faces, doesn't flicker between near-equal candidates, and the prompt and E both use the resolved target.
   - `node tools/fishodds-check.mjs`: 200k seeded fishing rolls per spot and cast type land on the target odds (`--table` prints them).
@@ -180,9 +180,19 @@ The fallback chain in `main.js` handles E in this order: get in or out of a vehi
 
 Only one prompt shows: `target.prompt` from `resolveTarget()`, and none while the route board or a focused view is open. The first match wins: driving, riding, seated, fishing rod out, a club activity in progress, then the faced pick among the vehicle, the bike and a club NPC, then the bus stop (route board, then the 99 B-Line stand), interiors, shops, fungi, clubs, farm, fishing spot, seats, trials, farming. A new interactable needs a `prompt` getter, an entry with its `act` in `resolveTarget()`, and an `x`/`z` (plus a highlight) if it is a small thing among others.
 
-### Shared keys
+### Key layers (`core/bindings.js`)
 
-H means horn, then race, then close popups; R means reload in paintball and the rod at a fishing spot. Bindings declare these with `shares`, and `tools/arch-check.mjs` rejects any other default overlap.
+Every action belongs to one layer in `LAYERS`. A layer is live while its context holds and its parent is live; `main.js` supplies the context with `K.context(() => ({ table, paintball }))`. `K.is` and `K.held` answer false for an action whose layer isn't live (key releases always pass, so nothing sticks), so every module's handlers follow the layers without checking them. Two actions clash only when one's layer is the other's or its ancestor; sibling layers never run together and reuse keys freely. The rebind panel groups actions by layer and only warns about clashes, and `tools/arch-check.mjs` fails on any clashing default.
+
+| Layer | Live while | Inside |
+| --- | --- | --- |
+| Always | always: E, chat, phone, Near me, map, phone camera, voice, quick cursor, UI and FPS toggles | — |
+| World | no casino table is open: on foot, riding, driving, swimming, climbing, held objects, seats and clubs | Always |
+| Paintball | the paintball gun is out (reload, aim) | World |
+| Fishing | the gun is away (the rod key) | World |
+| Casino table | a casino table's focus view is up (chips and table buttons) | Always |
+
+Driving, riding, swimming and climbing aren't layers: they all read the world's movement, view and passenger keys. Held objects read world keys too (the notebook's left and right, the kit's E and Space) and already take every key while they are out. The one deliberate overlap is H inside World: close popups, then race, then horn, declared with `shares`, because a popup, a start line and driving can all be true at once.
 
 ### Paintball targets (`core/targets.js`)
 
