@@ -928,10 +928,12 @@ export class Driving {
     P.grounded = true;
     P.air = 0;
     P.climbing = P.swimming = false;
-    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0 });
+    const rod = this.ctx.rod?.();
+    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, hold: rod?.hold ?? 0 });
     avatar.root.position.copy(P.pos);
-    if (tilt) avatar.root.rotation.set(it.pitch, it.a, it.roll, 'YXZ');
-    else avatar.root.rotation.set(0, it.a, 0);
+    const yaw = rod ? rod.yaw : it.a;
+    if (tilt) avatar.root.rotation.set(it.pitch, yaw, it.roll, 'YXZ');
+    else avatar.root.rotation.set(0, yaw, 0);
     this.net[3] = Math.round(it.pitch * 100) / 100;
     this.net[4] = Math.round(it.roll * 100) / 100;
   }
@@ -945,7 +947,7 @@ export class Driving {
 
   audio(dt, throttle) {
     const { sound } = this.ctx;
-    if (!this.it || this.idx || this.stalled || !this.S.engine || !sound.live()) return this.engineOff();
+    if (!this.it || this.idx || this.stalled || !this.S.engine || this.ctx.rod?.() || !sound.live()) return this.engineOff();
     const ac = sound.ctx, t = ac.currentTime, [base, k] = this.S.engine;
     if (!this.engine) {
       const out = sound.out(0), g = ac.createGain(), f = ac.createBiquadFilter(), a = ac.createOscillator(), b = ac.createOscillator();
