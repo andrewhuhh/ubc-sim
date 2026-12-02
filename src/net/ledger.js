@@ -82,7 +82,7 @@ export function act(action) {
 /**
  * Like act(), for actions the server rolls (a cast, a mushroom, a harvest): sends at once and resolves with
  * the server's result, or with the local prediction when the server can't be reached. Actions only the server
- * can run (a casino game, refused locally with 'server_only') are sent with no prediction and resolve
+ * can run (opening a box, refused locally with 'server_only') are sent with no prediction and resolve
  * { ok: false, err: 'offline' } when the server can't be reached; they are then dropped, never sent later.
  */
 export function request(action) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf, rouletteReturn, rouletteOdds, chuckReturn, rand, shuffle, deck } from '../src/activities/casino/rules.js';
-import { cleanBets, rouletteSpot, diceFace, blackjack, POKER } from '../src/activities/casino/house.js';
+import { cleanBets, rouletteSpot, diceFace, BJ, POKER } from '../src/activities/casino/house.js';
 import { apply, fresh } from '../src/economy/actions.js';
 import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, botMove, inHand } from '../src/activities/casino/holdem.js';
 
@@ -53,6 +53,12 @@ check('six-deck shoe', () => {
   assert.ok(s.due);
 });
 
+check('blackjack: four-deck shoe cut at 75%', () => {
+  assert.equal(deck(BJ.decks).length, 208);
+  assert.equal(BJ.cut, deck(BJ.decks).length / 4);
+  assert.equal(BJ.seats, 4);
+});
+
 check('fair rng', () => {
   const hist = Array(6).fill(0);
   for (let i = 0; i < 60000; i++) hist[rand(6)]++;
@@ -99,9 +105,6 @@ check('no table limits: any bet the wallet covers, nothing more', () => {
   assert.equal(cleanBets({ red: -100, black: 300 }, rouletteSpot), null);
   assert.equal(cleanBets({ 1: big, 6: big }, diceFace).total, big * 2);
   assert.equal(cleanBets({ 7: 100 }, diceFace), null);
-  assert.equal(blackjack({}, { op: 'deal', bet: big }, big).stake, big);
-  assert.equal(blackjack({}, { op: 'deal', bet: big }, big - 1).err, 'funds');
-  assert.equal(blackjack({}, { op: 'deal', bet: 99 }, big).err, 'bad_bet');
   const s = fresh();
   s.wallet.cents = big;
   assert.equal(apply(s, { t: 'poker', op: 'in', tb: 'r/pk', c: big }, { now: 0 }).c, big);
