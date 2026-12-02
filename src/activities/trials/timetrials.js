@@ -444,7 +444,7 @@ export class TimeTrials {
     if (this.dirty) this.paint();
     const free = this.run?.route.free;
     this.hopBeacons.forEach((b, i) => { b.visible = !!free && !this.run.done.has(i); });
-    if (this.run && !free) {
+    if (this.run && !free && this.run.phase !== 'wait') {
       const g = this.run.route.gates[this.run.route.seq[this.run.k]].p;
       this.beacon.position.set(g.x, g.y + 45, g.z);
       this.beacon.visible = this.run.phase === 'go';

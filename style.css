@@ -51,6 +51,7 @@ body.touch .hud-key { display: none; }
 #run-list li::before { content: ''; width: 9px; height: 9px; flex: none; border: 1.5px solid var(--ui-line); border-radius: 50%; }
 #run-list li.done { color: var(--ui-ink-3); text-decoration: line-through; }
 #run-list li.done::before { background: var(--ui-gold); }
+#run:not([data-live]) .ui-meter, #run[data-lobby] .ui-meter, #run-foot:empty { display: none; }
 #run-list li.ready::before { background: var(--ui-green); border-color: var(--ui-green); }
 #run-list li.me { font-weight: 700; }
 #run-list li span { margin-left: auto; color: var(--ui-ink-3); font-size: var(--ui-t-xs); }
