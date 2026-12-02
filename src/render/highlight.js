@@ -1,0 +1,103 @@
+import * as THREE from 'three';
+
+const color = { value: new THREE.Color('#fff2cc') };
+const pulse = { value: 1 };
+
+const hullMat = new THREE.ShaderMaterial({
+  uniforms: { color, pulse },
+  vertexShader: `
+    void main() {
+      vec4 p = modelViewMatrix * vec4(position, 1.0);
+      p.xyz += normalize(normalMatrix * normal) * 0.022 * max(1.0, -p.z * 0.05);
+      gl_Position = projectionMatrix * p;
+    }`,
+  fragmentShader: `
+    uniform vec3 color;
+    uniform float pulse;
+    void main() { gl_FragColor = vec4(color, 0.5 * pulse); }`,
+  side: THREE.BackSide,
+  transparent: true,
+  depthWrite: false,
+});
+
+const rimMat = new THREE.ShaderMaterial({
+  uniforms: { color, pulse },
+  vertexShader: `
+    varying vec3 vN;
+    varying vec3 vV;
+    void main() {
+      vec4 p = modelViewMatrix * vec4(position, 1.0);
+      vN = normalize(normalMatrix * normal);
+      vV = normalize(-p.xyz);
+      gl_Position = projectionMatrix * p;
+    }`,
+  fragmentShader: `
+    uniform vec3 color;
+    uniform float pulse;
+    varying vec3 vN;
+    varying vec3 vV;
+    void main() {
+      float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
+      gl_FragColor = vec4(color, f * 0.6 * pulse);
+    }`,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+});
+
+export class Highlight {
+  constructor(scene) {
+    this.hulls = new WeakMap();
+    this.on = null;
+    this.rim = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 1.2, 4, 12), rimMat);
+    this.shape = new THREE.Mesh(new THREE.BufferGeometry(), hullMat);
+    for (const m of [this.rim, this.shape]) {
+      m.visible = false;
+      m.frustumCulled = false;
+      m.renderOrder = 3;
+      m.matrixAutoUpdate = false;
+      scene.add(m);
+    }
+    this.time = 0;
+  }
+
+  hullsOf(object) {
+    let list = this.hulls.get(object);
+    if (list) return list;
+    list = [];
+    object.traverse((m) => {
+      if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || m.isBatchedMesh || m.userData.hull || !m.geometry.attributes.normal) return;
+      list.push(m);
+    });
+    list = list.map((m) => {
+      const h = new THREE.Mesh(m.geometry, hullMat);
+      h.userData.hull = true;
+      h.renderOrder = 3;
+      h.visible = false;
+      m.add(h);
+      return h;
+    });
+    this.hulls.set(object, list);
+    return list;
+  }
+
+  show(spec, dt = 0) {
+    this.time += dt;
+    pulse.value = 0.8 + 0.2 * Math.sin(this.time * 3);
+    if (this.on && this.on !== spec?.object) for (const h of this.hullsOf(this.on)) h.visible = false;
+    this.on = spec?.object ?? null;
+    if (this.on) for (const h of this.hullsOf(this.on)) h.visible = true;
+    this.shape.visible = !!spec?.geometry;
+    if (spec?.geometry) {
+      this.shape.geometry = spec.geometry;
+      this.shape.matrix.copy(spec.matrix);
+      this.shape.matrixWorldNeedsUpdate = true;
+    }
+    this.rim.visible = !!spec?.person;
+    if (spec?.person) {
+      const n = spec.person, s = n.scale || 1, h = (n.height || 1.8) * s;
+      this.rim.matrix.makeScale(s * 1.05, h / 1.88, s * 1.05).setPosition(n.x, n.y + h / 2, n.z);
+      this.rim.matrixWorldNeedsUpdate = true;
+    }
+  }
+}

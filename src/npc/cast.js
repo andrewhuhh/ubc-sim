@@ -5,6 +5,7 @@ import { paintMaterial } from '../render/paint.js';
 import { ground, clamp } from '../activities/kit/clubkit.js';
 import { bystander, flinchPose } from './bystander.js';
 import { hitTargets } from '../core/targets.js';
+import { pick, facing } from '../core/interact.js';
 
 const SKIN = ['#f1d0b5', '#e0b08f', '#c98e69', '#a8714f', '#7d4f35', '#5a3825'];
 const HAIR = ['#1b1714', '#2e2119', '#4a3121', '#6b4a2b', '#a37b45', '#7a2f1d'];
@@ -60,14 +61,10 @@ export class Cast {
 
   get nearest() {
     const P = this.ctx.player;
-    if (P.riding || P.driving || P.swimming) return null;
-    let best = TALK, out = null;
-    for (const n of this.list) {
-      if (!n.shown || !n.lines?.length) continue;
-      const d = Math.hypot(n.x - P.pos.x, n.z - P.pos.z);
-      if (d < best && Math.abs(P.pos.y - n.y) < 2.5) { best = d; out = n; }
-    }
-    return out;
+    if (P.riding || P.driving || P.swimming) return (this.focus = null);
+    const near = this.list.filter((n) => n.shown && n.lines?.length && Math.hypot(n.x - P.pos.x, n.z - P.pos.z) < TALK && Math.abs(P.pos.y - n.y) < 2.5);
+    this.focus = near.length ? pick(near, P.pos, facing(this.ctx.camera), this.focus) : null;
+    return this.focus;
   }
 
   update(dt, on) {
