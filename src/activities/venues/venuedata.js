@@ -38,7 +38,10 @@ export const BOOKSTORE = {
 };
 
 export const FEST = { name: 'Wreck Beach Night Market & Games', at: [-1258, -112], heading: 270 };
-export const FESTIVAL_PLACES = [{ name: FEST.name + ' · blackjack, roulette, dice and poker', x: FEST.at[0], z: FEST.at[1], kind: 'club' }];
+export const FESTIVAL_PLACES = [
+  { name: FEST.name + ' · blackjack, roulette, dice and poker', x: FEST.at[0], z: FEST.at[1], kind: 'club' },
+  { name: 'Wreck Beach Derby · horse races', x: FEST.at[0] - 3, z: FEST.at[1] + 52, kind: 'club' },
+];
 
 const NEST_DOOR = { x: -366.6, z: -688.4 };
 
