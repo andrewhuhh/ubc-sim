@@ -568,7 +568,7 @@ function toggleBike() {
     physics.resolve(P.pos, 0.4, 1.7);
     return;
   }
-  if (P.swimming) return toast('Not while swimming');
+  if (P.swimming) return;
   if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) > 2.8 || Math.abs(bike.pos.y - P.pos.y) > 1.5) {
     return toast('Bike too far · ' + K.text('bike') + ' calls it');
   }
@@ -582,8 +582,7 @@ function toggleBike() {
 }
 
 function callBike() {
-  if (P.riding) return;
-  if (P.swimming) return toast('Bikes do not swim');
+  if (P.riding || P.swimming) return;
   bike.pos.copy(P.pos).addScaledVector(right(P.heading), 1.4);
   physics.resolve(bike.pos, 0.6, 1.2);
   bike.pos.y = physics.groundAt(bike.pos.x, bike.pos.z, P.pos.y + 0.5, heightAt(bike.pos.x, bike.pos.z) + GROUND);
