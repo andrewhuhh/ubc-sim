@@ -9,7 +9,7 @@ import { BOOKSTORE } from '../../src/activities/venues/venuedata.js';
 
 const signedIn = async () => {
   const c = client();
-  await c.call('POST', '/api/session');
+  await c.call('POST', '/api/session', { headers: { 'CF-Connecting-IP': '10.0.' + Math.floor(Math.random() * 255) + '.' + Math.floor(Math.random() * 255) } });
   return c;
 };
 let seq = 0;

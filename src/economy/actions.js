@@ -5,7 +5,7 @@
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
 import { price, category, itemOf } from './prices.js';
-import { spin, roll, blackjack, POKER } from '../activities/casino/house.js';
+import { spin, roll as chuck, blackjack, POKER } from '../activities/casino/house.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch } from '../activities/fishing/fishloot.js';
@@ -187,7 +187,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
     case 'dice':
     case 'bj': {
       if (!house) return { ok: false, err: 'server_only' };
-      const r = a.t === 'roulette' ? spin(a.bets, w.cents) : a.t === 'dice' ? roll(a.bets, w.cents) : blackjack((house.bj ||= {}), a, w.cents);
+      const r = a.t === 'roulette' ? spin(a.bets, w.cents) : a.t === 'dice' ? chuck(a.bets, w.cents) : blackjack((house.bj ||= {}), a, w.cents);
       if (r.err) return { ok: false, err: r.err, ...(r.out ? { out: r.out } : {}) };
       w.cents -= r.stake;
       const c = Math.min(r.pay, WALLET_MAX - w.cents);
