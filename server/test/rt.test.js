@@ -71,6 +71,7 @@ describe('realtime regions', () => {
     await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
     await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
     expect(a.text.find((m) => m[0] === '+' && m[1] === b.tid)[2][2]).toBe('Bo');
+    expect(a.text.find((m) => m[0] === '+' && m[1] === b.tid)[4]).toMatch(/^[2-9A-Z]{7}$/);
     expect(far.text.some((m) => m[0] === '+')).toBe(false);
     await until(() => far.text.find((m) => m[0] === 'n' && m[1] === 3));
 

@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Friends and messages (server): every account gets a short friend code; `/api/friends` sends, accepts, declines, cancels and removes friend requests and blocks players, `/api/messages` stores 1:1 messages with unread counts, a length cap, rate limits and a cap on messages to non-friends, and a Presence Durable Object (`/api/presence`) tells friends where each other are in any region at about 1 Hz, delivers messages live and relays call signals between friends. Region hellos now carry the player's friend code.
+
 - Realtime regions (server): `/api/rt` upgrades to a WebSocket on a per-region Durable Object that relays binary movement at 12.5 Hz to the 64 nearest players within 160 m, sends chat region-wide and other events by proximity, and passes voice signalling only between players within 60 m; `/api/rt/ice` serves ICE servers (STUN until TURN secrets are set). `node tools/rt-load.mjs` load-tests a region.
 - Cloud saves: your meal plan, backpack, fish and fungi logs, notebook, stats and bests, farm plots, shop prices, held item and waypoints now live on your account and follow you to every device. Changes sync every few seconds, conflicts between devices merge per system, offline play syncs when you reconnect, and the server caps how fast the wallet can grow. Phone Settings (Online) shows your account and when it last synced.
 - Speed effects: speed lines, a wider field of view and a light edge blur with colour fringing build with speed, scaled to walking, the bike, each car and fun-mode extremes. They replace the old fisheye warp, and phone Settings → Display → Speed effects sets them to Full, Low or Off.

@@ -34,7 +34,7 @@ export class Region extends DurableObject {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     if (this.conns.size >= RT.regionMax) return new Response('region full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', at: Date.now(), hello: null };
+    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', at: Date.now(), hello: null };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
@@ -52,7 +52,7 @@ export class Region extends DurableObject {
   }
 
   add(ws, a) {
-    const c = { ws, tid: a.tid, account: a.account, at: a.at, hello: null, id: '', name: '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: Date.now() };
+    const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, hello: null, id: '', name: '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: Date.now() };
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
     if (a.hello) this.setHello(c, a.hello);
@@ -103,7 +103,7 @@ export class Region extends DurableObject {
       if (to || data.length > HELLO_MAX) return;
       const first = !c.hello;
       this.setHello(c, msg);
-      try { ws.serializeAttachment({ tid: c.tid, account: c.account, at: c.at, hello: msg }); } catch {}
+      try { ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, at: c.at, hello: msg }); } catch {}
       if (first) {
         this.reviewSoon = true;
         this.schedule();
@@ -176,7 +176,7 @@ export class Region extends DurableObject {
       }
       for (const [, b] of near) {
         if (a.view.has(b.tid)) continue;
-        this.text(a, ['+', b.tid, b.hello, now - b.at < FRESH_MS ? 1 : 0]);
+        this.text(a, ['+', b.tid, b.hello, now - b.at < FRESH_MS ? 1 : 0, b.code]);
         b.seenBy.add(a.tid);
       }
       a.view = next;
