@@ -35,6 +35,7 @@ export const BOOKSTORE = {
     { id: 'hoodie', name: 'UBC crest hoodie', price: 3000, wear: { top: 'hoodie', topColor: '#002145', crest: 'ubc' }, off: { crest: 'none' }, at: [14.5, -15] },
   ],
   till: [17.5, -21],
+  boxes: [16.7, 17.5, 18.3],
 };
 
 export const FEST = { name: 'Wreck Beach Night Market & Games', at: [-1258, -112], heading: 270 };

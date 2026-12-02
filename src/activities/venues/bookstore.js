@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import { BOOKSTORE as B } from './venuedata.js';
 import { Site, Cast, box, cyl, propMaterial, signMaterial } from '../kit/socialkit.js';
 import { balance, buy, owns, money, onWallet } from '../../economy/wallet.js';
+import { buyBox } from '../../economy/inventory.js';
+import { BOXES } from '../../player/cosmeticdata.js';
 import { bindings as K } from '../../core/bindings.js';
+
+const SELLS = BOXES.filter((b) => b.shop === 'bookstore');
 
 const cap = (s, y, t, rot, hex) => [
   [new THREE.SphereGeometry(0.1, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2).rotateY(rot).translate(s, y, t), hex],
@@ -63,6 +67,7 @@ export class Bookstore {
       parts.push([box(0.08, 0.7, 0.5, s, 0.88, ht), k === 3 ? '#f2a900' : '#002145'], [box(0.09, 0.12, 0.12, s, 1.3, ht + 0.12), '#f2a900']);
     }
     const [ts, tt] = B.till;
+    SELLS.forEach((b, i) => parts.push([box(0.26, 0.16, 0.2, B.boxes[i], 1.05, tt + 0.15), b.paper], [box(0.27, 0.02, 0.03, B.boxes[i], 1.2, tt + 0.15), b.string], [box(0.03, 0.02, 0.21, B.boxes[i], 1.2, tt + 0.15), b.string]));
     parts.push([box(2.4, 1, 0.7, ts, 0, tt), '#e8e2d6'], [box(2.5, 0.05, 0.8, ts, 1, tt), '#002145'], [box(0.35, 0.25, 0.3, ts - 0.5, 1.05, tt), '#2a2e34'], [box(0.3, 0.18, 0.02, ts - 0.5, 1.15, tt + 0.12), '#7fc3ff']);
     S.mesh(parts, this.propMat);
     const sign = S.sign(5, 1.25, this.signMat);
@@ -77,6 +82,13 @@ export class Bookstore {
   worn(item) {
     const L = this.ctx.avatar.look;
     return Object.entries(item.wear).every(([k, v]) => L[k] === v);
+  }
+
+  get nearBox() {
+    if (!this.site.here) return null;
+    const [s, t] = this.site.local(this.ctx.player.pos);
+    const i = B.boxes.findIndex((bs) => Math.hypot(s - bs, t - (B.till[1] + 0.9)) < 0.45);
+    return SELLS[i] || null;
   }
 
   get near() {
@@ -97,6 +109,8 @@ export class Bookstore {
   get prompt() {
     const P = this.ctx.player;
     if (P.riding || P.driving || P.swimming) return '';
+    const bx = this.nearBox;
+    if (bx) return K.hint('interact') + ' Buy ' + bx.name + ' · ' + money(bx.price);
     const it = this.near;
     if (it) {
       if (!owns(it.id)) return K.hint('interact') + ' Buy ' + it.name + ' · ' + money(it.price);
@@ -108,7 +122,13 @@ export class Bookstore {
 
   press() {
     if (!this.prompt) return false;
-    const it = this.near, { toast, dress } = this.ctx;
+    const it = this.near, bx = this.nearBox, { toast, dress } = this.ctx;
+    if (bx) {
+      const r = buyBox('bookstore', bx.id);
+      toast(r.ok ? 'Bought ' + bx.name + ' · −' + money(bx.price) : r.err === 'full' ? 'Backpack full' : 'Not enough on your meal plan', 2200);
+      if (r.ok) this.ctx.sound?.chime?.([784, 988, 1175]);
+      return true;
+    }
     if (!it) {
       this.cast.chat(this.cast.nearest());
       return true;
@@ -140,7 +160,7 @@ export class Bookstore {
   menu() {
     const row = (it) => '<li><span>' + it.name + '</span><b>' + (owns(it.id) ? 'Owned' : money(it.price)) + '</b></li>';
     this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">Shop</span><b>' + B.name + ' · UBC merch</b></div>'
-      + '<ul class="ui-list">' + B.items.map(row).join('') + '</ul>'
+      + '<ul class="ui-list">' + B.items.map(row).join('') + SELLS.map((b) => '<li><span>' + b.name + '</span><b>' + money(b.price) + '</b></li>').join('') + '</ul>'
       + '<div class="cc-foot">Walk up to a display and press ' + K.hint('interact') + ' · your meal plan has ' + money(balance()) + '</div>', 9000);
   }
 
