@@ -2,6 +2,7 @@
 // "Save your progress", which attaches an email to the guest account with a magic link.
 import { account, onAccount, requestLink } from '../../net/account.js';
 import { sync, onSync } from '../../net/saves.js';
+import { formatDuration, MINUTE, HOUR } from '../../core/realtime.js';
 
 const NOTES = {
   sent: 'Check your email for the link.',
@@ -11,8 +12,8 @@ const NOTES = {
 };
 
 const ago = (t) => {
-  const m = Math.floor((Date.now() - t) / 60000);
-  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric' }).format(t);
+  const d = Date.now() - t;
+  return d < MINUTE ? 'just now' : d < 24 * HOUR ? formatDuration(d) + ' ago' : new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric' }).format(t);
 };
 
 const synced = () => {

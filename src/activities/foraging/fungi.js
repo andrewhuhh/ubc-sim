@@ -8,6 +8,7 @@ import { FUNGI, SPAWN_WINDOW as WINDOW_MS } from './fungiloot.js';
 import { economy, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
 import { gameNow } from '../../net/clock.js';
+import { now as realNow } from '../../core/realtime.js';
 import { Studio } from '../../render/studio.js';
 
 const TIERS = ['Common', 'Uncommon', 'Rare', 'Legendary'];
@@ -216,7 +217,7 @@ export class Fungi {
       if (!this.areaKinds.has(area.t)) this.areaKinds.set(area.t, []);
       this.areaKinds.get(area.t).push(area);
     }
-    this.window = Math.floor(Date.now() / WINDOW_MS);
+    this.window = Math.floor(realNow() / WINDOW_MS);
     const spawnState = this.loadSpawnState();
     this.rainEnriched = spawnState.rain || ctx.weather() === 'rain';
     this.harvested = spawnState.harvested;
@@ -433,7 +434,7 @@ export class Fungi {
   }
 
   update(now = performance.now()) {
-    const windowId = Math.floor(Date.now() / WINDOW_MS);
+    const windowId = Math.floor(realNow() / WINDOW_MS);
     if (windowId !== this.window) {
       this.window = windowId;
       const spawnState = this.loadSpawnState();

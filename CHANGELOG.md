@@ -91,6 +91,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Two explicit clocks: `core/gametime.js` is the decorative day/night clock, and `core/realtime.js` holds the server clock and the s/min/h display every real countdown uses (docs/TIME.md, checked by `node tools/time-check.mjs`). Seed restocks, crop tends and mushroom windows now count on the server's clock, and Wreck Beach shows sunset as a game-clock time.
 - Vehicles no longer hit or scare NPCs: cars pass through the crowd with no knockback, stop or dodge. Walking into people still nudges them aside.
 - Fishing: cast and reel with the left mouse button (or a Cast / reel key you bind in Controls); Space no longer casts. You can fish while wading, and each beach's casting area reaches a few metres further inland.
 - The inventory (I) is one modal everywhere, on foot, seated, in a car or on a boat: the world blurs, the camera frames you holding your bag, and a ledger spread lists every item, clothing piece and tool by category with thumbnails, counts, search and sort, and a page per item with its value and Hold, Open, Wear, Sell (at a shopkeeper) and Drop. It replaces the 3D backpack and the plain list shown in vehicles.

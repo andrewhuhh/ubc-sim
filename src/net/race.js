@@ -3,7 +3,7 @@
 // net/clock.js. Messages are listed with RACE in protocol.js.
 import { RACE } from './protocol.js';
 import { account } from './account.js';
-import { serverClock } from './clock.js';
+import { serverClock } from '../core/realtime.js';
 
 /** Whether races can go through the server; without it they run locally, solo. */
 export const raceOnline = () => account.online;
