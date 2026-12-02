@@ -829,7 +829,7 @@ held = new Held({
   stow: (on) => { paintball.stowed = fishing.stowed = on; },
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => { handbook.show(true); tip('notebook', { anchor: handbook.book }); }, onClose: () => handbook.show(false) });
-held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', anyState: true, root: $('phone'), onOpen: () => state === 'play' && tip('phone', { anchor: $('phone').querySelector('.ph-device') }), onKey: (e) => {
+held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, anyState: true, root: $('phone'), onOpen: () => state === 'play' && tip('phone', { anchor: $('phone').querySelector('.ph-device') }), onKey: (e) => {
   if (!K.is(e, 'map')) return phone.onKey(e);
   if (e.repeat) return true;
   if (phone.app === 'map') held.close();

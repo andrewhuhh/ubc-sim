@@ -74,7 +74,7 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 const CARRY = {
   read: { hands: [V3(-0.25, 1.2, 0.42), V3(0.01, 1.2, 0.42)], q: Q(-0.85, 0, 0), head: 0.35 },
-  phone: { hands: [V3(-0.1, 1.22, 0.34), null], q: Q(-1, 0, 0), head: 0.3 },
+  phone: { hands: [V3(-0.1, 1.22, 0.34), null], q: Q(-1, 0, 0), head: 0.3, tap: V3(-0.08, 1.283, 0.297), press: V3(0, -0.024, 0.038) },
   bag: { hands: [V3(-0.22, 1.02, 0.4), V3(0.22, 1.02, 0.4)], q: Q(0.45, 0, 0), head: 0.55 },
   phoneLand: { hands: [V3(-0.085, 1.5, 0.38), V3(0.085, 1.5, 0.38)], q: Q(-1.45, Math.PI / 2, 0), head: 0 },
   show: { hands: [V3(-0.14, 1.3, 0.4), null], q: Q(0, 0, 0), head: 0.15 },
@@ -98,7 +98,7 @@ const smooth = (a, b, x) => {
 const lerp = (a, b, t) => a + (b - a) * t;
 const blank = () => Object.fromEntries(KEYS.map((k) => [k, 0]));
 
-const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _tap = new THREE.Vector3(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const ONE = new THREE.Vector3(1, 1, 1);
 const chestM = new THREE.Matrix4(), chestQ = new THREE.Quaternion(), chestQi = new THREE.Quaternion();
 
@@ -439,7 +439,8 @@ export class Avatar {
     this.waveT = 0;
   }
 
-  attachToHands(prop, pose, w = 1) {
+  attachToHands(prop, pose, w = 1, tap) {
+    this.tap = tap;
     if (this.prop !== prop) {
       this.prop?.removeFromParent();
       this.prop = prop;
@@ -463,6 +464,7 @@ export class Avatar {
     this.prop = null;
     this.carryPose = null;
     this.carryW = 0;
+    this.tap = undefined;
   }
 
   ground(s, speed) {
@@ -688,6 +690,15 @@ export class Avatar {
         p['haZ' + i] = lerp(p['haZ' + i], 0, w);
       }
       this.cq.slerp(C.q, e);
+      const i = C.hands[0] ? 1 : 0;
+      if (C.tap && this.tap !== undefined && !C.hands[i]) {
+        const t = this.t;
+        _tap.copy(C.tap).add(_v.set(0.008 * Math.sin(t * 1.3), 0.005 * Math.sin(t * 1.9 + 1), 0.006 * Math.sin(t * 0.9 + 2))).addScaledVector(C.press, 0.25 + 0.15 * Math.sin(t * 2.3) + this.tap);
+        reachArm(s, i, _tap, this.dims.sh);
+        for (const key of ['shX', 'shY', 'shZ', 'up', 'elX', 'elZ']) p[key + i] = lerp(p[key + i], s[key + i], cw);
+        p['haX' + i] = lerp(p['haX' + i], 0.35 + 0.35 * this.tap, cw);
+        p['haZ' + i] = lerp(p['haZ' + i], 0, cw);
+      }
     }
 
     const wv = this.wv * (1 - cw);
