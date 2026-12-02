@@ -146,6 +146,7 @@ export class Balls {
     this.d = new THREE.Vector3();
     this.c = new THREE.Color();
     this.a = new THREE.Vector3();
+    this.b = new THREE.Vector3();
   }
 
   spawn(ball) {
@@ -172,6 +173,7 @@ export class Balls {
       if (ball.age > 6) return false;
       a.copy(ball.from || ball.pos);
       ball.from = null;
+      (ball.prev ??= new THREE.Vector3()).copy(ball.pos);
       d.copy(ball.vel);
       ball.vel.y -= GRAVITY * (ball.g ?? 1) * dt;
       ball.vel.multiplyScalar(Math.exp(-(ball.drag ?? 0.06) * dt));
@@ -181,19 +183,24 @@ export class Balls {
       onHit(ball, hit);
       return false;
     });
-    const Zf = new THREE.Vector3(0, 0, 1);
+  }
+
+  /** Writes the instances, each ball `alpha` of the way from where the last step found it to where it left it. */
+  draw(alpha = 1) {
+    const Zf = new THREE.Vector3(0, 0, 1), at = this.b;
     this.list.forEach((ball, i) => {
+      const pos = ball.prev ? at.lerpVectors(ball.prev, ball.pos, alpha) : ball.pos;
       const sp = ball.vel.length();
       this.qt.setFromUnitVectors(Zf, this.d.copy(ball.vel).divideScalar(sp || 1));
       const size = ball.size ?? 1;
       this.s.set(size, size, size * (1 + Math.min(2.2, sp * 0.02)));
-      this.m4.compose(ball.pos, this.qt, this.s);
+      this.m4.compose(pos, this.qt, this.s);
       this.mesh.setMatrixAt(i, this.m4);
       this.mesh.setColorAt(i, this.c.set(ball.color));
-      const len = Math.min(ball.pos.distanceTo(ball.start), sp * 0.04, 7);
+      const len = Math.min(pos.distanceTo(ball.start), sp * 0.04, 7);
       this.qt.setFromUnitVectors(Zf, this.d.negate());
       this.s.set(0.032 * size, 0.032 * size, Math.max(0.001, len));
-      this.m4.compose(ball.pos, this.qt, this.s);
+      this.m4.compose(pos, this.qt, this.s);
       this.trail.setMatrixAt(i, this.m4);
       this.trail.setColorAt(i, this.c);
     });

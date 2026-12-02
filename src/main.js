@@ -71,6 +71,7 @@ import { district, DISTRICT } from './core/district.js';
 import { Transit } from './world/transit.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
+import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
@@ -1320,14 +1321,66 @@ const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightM
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
+const clock = new FixedStep();
+const transform = (o) => new Track((v) => {
+  v.length = 0;
+  v.push(o.position.x, o.position.y, o.position.z, o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w);
+}, (v) => {
+  o.position.set(v[0], v[1], v[2]);
+  o.quaternion.set(v[3], v[4], v[5], v[6]);
+}, { quat: 3 });
+const carFields = (it) => new Track((v) => {
+  v.length = 0;
+  v.push(it.x, it.y, it.z, it.a, it.pitch, it.roll);
+}, (v) => {
+  [it.x, it.y, it.z, it.a, it.pitch, it.roll] = v;
+}, { angles: [3] });
+const shown = [transform(avatar.root), transform(bikeMesh)];
+const view = new Track((v) => {
+  v.length = 0;
+  v.push(P.pos.x, P.pos.y, P.pos.z, P.heading, P.vis, P.dip);
+}, (v) => {
+  P.pos.set(v[0], v[1], v[2]);
+  [, , , P.heading, P.vis, P.dip] = v;
+}, { angles: [3] });
+const cars = new Map();
+const moving = () => {
+  const list = [...drive.loose.values()].map((b) => b.it);
+  if (P.driving) list.push(P.driving.it);
+  return list;
+};
+function simulate(h) {
+  step(h);
+  drive.tick(h);
+  paintball.physics(h);
+}
 function frame(now) {
   prof.frame(now);
   quality.begin(now);
-  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+  const elapsed = (now - last) / 1000, dt = Math.max(0, Math.min(0.05, elapsed));
   last = now;
   renderer.info.reset();
-  const sub = dt > 0.025 ? 2 : 1;
-  for (let i = 0; i < sub; i++) step(dt / sub);
+  for (const t of shown) t.restore();
+  for (const it of cars.keys()) world.vehicles.place(it);
+  const n = clock.advance(elapsed);
+  for (let i = 0; i < n; i++) {
+    if (i === n - 1) {
+      for (const t of shown) t.begin();
+      view.begin();
+      const live = moving();
+      for (const it of cars.keys()) if (!live.includes(it)) cars.delete(it);
+      for (const it of live) (cars.get(it) || cars.set(it, carFields(it)).get(it)).begin();
+    }
+    simulate(TICK);
+  }
+  if (n) {
+    for (const t of shown) t.end();
+    view.end();
+    for (const t of cars.values()) t.end();
+  }
+  const alpha = clock.alpha;
+  for (const t of shown) t.show(alpha);
+  for (const [it, t] of cars) t.lend(alpha, () => world.vehicles.place(it));
   prof.lap('step');
   killcam.update(dt);
   prof.lap('killcam');
@@ -1337,7 +1390,8 @@ function frame(now) {
     on: state === 'play' && !killcam.active && !photo.active && !held.focus && !clubs.focus,
     level: settings.speedFx,
   });
-  rig.update(dt);
+  const ride = P.driving && cars.get(P.driving.it);
+  view.lend(alpha, () => (ride ? ride.lend(alpha, () => rig.update(dt)) : rig.update(dt)));
   prof.lap('camera');
   backpack.update(dt);
   trav.update(dt, camera);
@@ -1350,14 +1404,13 @@ function frame(now) {
   prof.lap('multiplayer');
   voice.update(camera, P.pos);
   prof.lap('voice');
-  drive.tick(dt);
   drive.syncRemote(mp.net.peers);
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   prof.lap('driving');
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow, lit.day);
   prof.lap('sky');
-  paintball.update(dt, lit.day);
+  paintball.update(dt, lit.day, alpha);
   prof.lap('paintball');
   fishing.update(dt);
   prof.lap('fishing');
