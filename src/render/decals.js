@@ -99,6 +99,7 @@ export class Splats {
     this.m4 = new THREE.Matrix4();
     this.c = new THREE.Color();
     this.v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    this.stuck = new Map();
   }
 
   write(slot, pos, n, x, y, sx, sy) {
@@ -108,7 +109,8 @@ export class Splats {
     this.mesh.setMatrixAt(slot, this.m4);
   }
 
-  add(point, normal, color, size, { along = Z, bias = 0.03 } = {}) {
+  /** `frame`, when given, returns the current world matrix of the thing that was hit, and the splat moves with it. */
+  add(point, normal, color, size, { along = Z, bias = 0.03, frame = null } = {}) {
     const slot = this.head % this.cap;
     const [x, y, p, n] = this.v;
     n.copy(normal).normalize();
@@ -121,6 +123,8 @@ export class Splats {
     const sx = size * stretch, sy = size;
     p.copy(point).addScaledVector(n, 0.015);
     this.write(slot, p, n, x, y, sx, sy);
+    this.stuck.delete(slot);
+    if (frame) this.stuck.set(slot, { frame, local: frame().clone().invert().multiply(this.m4) });
     this.c.set(color);
     this.color.setXYZ(slot, this.c.r, this.c.g, this.c.b);
     this.info.setXYZ(slot, Math.random(), this.head, bias);
@@ -132,6 +136,7 @@ export class Splats {
   }
 
   clear() {
+    this.stuck.clear();
     this.head = 0;
     this.mesh.count = 0;
     this.uniforms.uHead.value = 0;
@@ -139,5 +144,7 @@ export class Splats {
 
   update(light) {
     this.uniforms.uLight.value = light;
+    for (const [slot, s] of this.stuck) this.mesh.setMatrixAt(slot, this.m4.multiplyMatrices(s.frame(), s.local));
+    if (this.stuck.size) this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

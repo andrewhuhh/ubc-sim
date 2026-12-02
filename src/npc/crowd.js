@@ -486,9 +486,16 @@ export function addCrowd(data, group, paint, ground) {
     get count() {
       return active.length;
     },
+    /** fn(x, y, z, c, vx, vz, r) for every visible student: position, the student, knock-back velocity and body radius. */
     each(fn) {
-      for (const c of active) if (c.rt && c.rt.fade > 0.5) fn(c.rt.x, c.rt.y, c.rt.z);
+      for (const c of active) {
+        const rt = c.rt;
+        if (rt && rt.fade > 0.5 && rt.mode !== 'ko' && rt.mode !== 'gone') fn(rt.x, rt.y, rt.z, c, rt.kx || 0, rt.kz || 0, rt.target.radius);
+      }
     },
+    dodge: (c, x, z, dx, dz) => fight.dodge(c, x, z, dx, dz),
+    knock: (c, vx, vz) => fight.knock(c, vx, vz),
+    shove: (c, dx, dz) => fight.shove(c, dx, dz),
     targets() {
       const out = [];
       for (const c of active) if (c.rt && c.rt.fade > 0.5 && fight.targetable(c)) out.push(c.rt.target);
@@ -526,4 +533,4 @@ export function addCrowd(data, group, paint, ground) {
   return crowd;
 }
 
-export const emptyCrowd = () => ({ count: 0, update() {}, each() {}, targets: () => [], greet() {}, attach() {}, hud() {} });
+export const emptyCrowd = () => ({ count: 0, update() {}, each() {}, dodge() {}, knock() {}, shove() {}, targets: () => [], greet() {}, attach() {}, hud() {} });

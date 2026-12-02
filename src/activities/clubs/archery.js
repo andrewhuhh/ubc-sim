@@ -292,7 +292,7 @@ export class Archery {
     const D = this.aimDistance(eye, dir);
     const aim = eye.clone().addScaledVector(dir, D);
     const d = aim.sub(muzzle).normalize();
-    d.y += (0.5 * A.gravity * D) / (V_FULL * V_FULL);
+    d.y += (0.5 * A.gravity * D) / (v * v);
     d.normalize();
     const r = this.round;
     let scored = false;

@@ -533,7 +533,7 @@ export class Paintball {
     if (kind !== 'target') hitTargets.near(point);
     if (kind === 'water') return;
     if (kind !== 'target') {
-      this.splats.add(point, normal, ball.color, (0.6 + Math.random() * 0.5) * size, { along: ball.vel });
+      this.splats.add(point, normal, ball.color, (0.6 + Math.random() * 0.5) * size, { along: ball.vel, frame: hit.shape?.d?.frame });
       return;
     }
     const t = hit.target;

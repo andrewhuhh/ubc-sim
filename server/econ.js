@@ -6,6 +6,8 @@ import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from '.
 
 const TRIES = 4, CIDS = 16, TABLES = 4;
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand']);
+/** A casino payout or poker cash-out of at least this many cents is logged to anomalies for review. It is never refused. */
+const BIG_WIN = 1_000_000, CASINO = new Set(['roulette', 'dice', 'bj', 'poker']);
 
 /**
  * The poker tables' banks (D1 casino_tables): the chips bought in at each table and not yet cashed out.
@@ -99,6 +101,7 @@ export async function econ(request, env, now = Date.now()) {
       const { items, seed, ...r } = apply(s, a, { ...ctx, rand });
       results.push({ n: a.n, ...r });
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
+      else if (r.ok && CASINO.has(a.t) && r.c >= BIG_WIN) odd.push({ t: a.t, src: a.op, big: r.c });
     }
     book.seen[cid] = { n: seen, at: now };
     const cids = Object.entries(book.seen).sort((x, y) => y[1].at - x[1].at);

@@ -360,7 +360,7 @@ dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run
 const drive = new Driving({
   player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, open: (x, z) => !inWater(x, z),
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing'),
-  people: (fn) => world.crowd.each(fn),
+  crowd: world.crowd,
   riders,
   players: mp.players,
   selfId: net.selfId,
@@ -617,6 +617,8 @@ function riders(fn) {
 }
 
 const struck = new Set();
+/** Running into a student faster than this (m/s) knocks them back; slower, you just push past each other. */
+const BUMP_KNOCK = 4;
 function knocks() {
   if (P.driving || P.seat) return;
   const body = P.riding ? RIDER : PERSON, me = { m: body.mass, vx: P.vel.x, vz: P.vel.z };
@@ -639,6 +641,18 @@ function knocks() {
     P.pos.x += nx * depth * share;
     P.pos.z += nz * depth * share;
     impulse(me, { m, vx, vz }, nx, nz, 0.1);
+  });
+  world.crowd.each((x, y, z, c, kx, kz, r) => {
+    const dx = P.pos.x - x, dz = P.pos.z - z, d = Math.hypot(dx, dz), depth = body.r + r - d;
+    if (depth <= 0 || d < 1e-4 || Math.abs(P.pos.y - y) > 1.6) return;
+    const nx = dx / d, nz = dz / d;
+    P.pos.x += nx * depth * 0.5;
+    P.pos.z += nz * depth * 0.5;
+    world.crowd.shove(c, -nx * depth * 0.5, -nz * depth * 0.5);
+    if ((me.vx - kx) * nx + (me.vz - kz) * nz > -BUMP_KNOCK) return;
+    const npc = { m: PERSON.mass, vx: kx, vz: kz };
+    impulse(me, npc, nx, nz, 0.1);
+    world.crowd.knock(c, npc.vx, npc.vz);
   });
   const dx = me.vx - P.vel.x, dz = me.vz - P.vel.z, dv = Math.hypot(dx, dz);
   if (dv < 0.05) return;

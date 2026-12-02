@@ -77,7 +77,7 @@ export class CameraRig {
     const n = Math.min(160, Math.ceil((a.distanceTo(b) * end) / CAST_STEP));
     let lo = 0;
     for (let i = 1; i <= n; i++) {
-      const hi = (end * i) / n;
+      let hi = (end * i) / n;
       if (!this.solid(a, b, hi)) {
         lo = hi;
         continue;

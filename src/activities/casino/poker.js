@@ -8,7 +8,7 @@ import { POKER } from './house.js';
 import { balance, chips, money } from '../../economy/wallet.js';
 import { stat } from '../../core/stats.js';
 
-const { sb: SB, bb: BB, buyMin: BUY_MIN, buyMax: BUY_MAX } = POKER, TURN = 25000, PAUSE = 4500, KEY = 'ubcsim.pokerseat';
+const { sb: SB, bb: BB, buyMin: BUY_MIN } = POKER, TURN = 25000, PAUSE = 4500, KEY = 'ubcsim.pokerseat';
 const BOTS = ['Bea', 'Raj', 'Theo', 'Mei', 'Kofi', 'Ines'];
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const save = (v) => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch {} };
@@ -31,7 +31,7 @@ export class Poker {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.rules = 'Up to 6 players · blinds ' + money(SB) + '/' + money(BB) + ' · buy in ' + money(BUY_MIN) + '–' + money(BUY_MAX) + ' from your meal plan';
+    this.rules = 'Up to 6 players · blinds ' + money(SB) + '/' + money(BB) + ' · buy in from ' + money(BUY_MIN) + ', no maximum';
     this.net = fest.ctx.net;
     this.host = null;
     this.pub = null;
@@ -298,7 +298,8 @@ export class Poker {
       if (L.raise) rows.push([{ step: 'raise', label: d.bet ? 'Raise to' : 'Bet', v: this.raiseTo, lo: this.raiseTo > L.minTo, hi: this.raiseTo < L.maxTo }, { a: 'raise', label: d.bet ? 'Raise' : 'Bet' }, { a: 'allin', label: 'All-in ' + money(L.maxTo - (m.s.bt || 0)) }]);
     } else if (!m) {
       const full = d && d.s.every(Boolean) && !d.s.some((s) => s.bot);
-      rows.push([{ step: 'buy', label: 'Buy in', v: this.buy, lo: this.buy > BUY_MIN, hi: this.buy < BUY_MAX }, { a: 'sit', label: this.pending ? 'Sitting…' : 'Sit down', kind: 'go', on: !this.pending && !full && balance() >= this.buy }]);
+      info.push(['Buy in', money(this.buy)]);
+      rows.push([{ kind: 'tray', a: 'buy', max: balance() - this.buy }, { a: 'sit', label: this.pending ? 'Sitting…' : 'Sit down', kind: 'go', on: !this.pending && !full && this.buy >= BUY_MIN && balance() >= this.buy }, { a: 'buy0', label: 'Clear', on: !this.pending && this.buy > 0 }]);
     }
     if (m) {
       const free = d.s.some((s) => !s), r = [];
@@ -327,12 +328,12 @@ export class Poker {
     return d?.dl ? Math.max(0, d.dl - (performance.now() - d.at)) : 0;
   }
 
-  act(a) {
+  act(a, v) {
     const d = this.pub, m = this.mine;
-    if (a === 'buy-' || a === 'buy+') this.buy = step(this.buy, a === 'buy+' ? 1 : -1, BUY_MIN, BUY_MAX);
+    if (a === 'buy' || a === 'buy0') this.buy = a === 'buy' ? this.buy + Number(v.v) : 0;
     else if (a === 'raise-' || a === 'raise+') {
       const L = this.legal();
-      if (L) this.raiseTo = Math.max(L.minTo, Math.min(L.maxTo, this.raiseTo + (a === 'raise+' ? BB : -BB)));
+      if (L) this.raiseTo = step(this.raiseTo, a === 'raise+' ? 1 : -1, L.minTo, L.maxTo);
     } else if (a === 'sit') this.sit();
     else if (a === 'leave') this.leave();
     else if (a === 'bots') this.amHost ? this.bots() : this.net?.send('pkbots', 1, this.host);
@@ -380,7 +381,7 @@ export class Poker {
 
   seat(id, name, buy) {
     const t = this.t;
-    if (!(buy >= BUY_MIN && buy <= BUY_MAX) || t.seats.some((s) => s?.id === id)) return;
+    if (!(Number.isSafeInteger(buy) && buy >= BUY_MIN) || t.seats.some((s) => s?.id === id)) return;
     let i = t.seats.findIndex((s) => !s);
     if (i < 0 && (t.phase === 'idle' || t.phase === 'done')) {
       i = t.seats.findIndex((s) => s?.bot);
