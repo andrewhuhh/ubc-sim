@@ -6,6 +6,7 @@ import { tableMove } from './econ.js';
 import { logAnomaly } from './save.js';
 import { announce } from './news.js';
 import { BlackjackTables } from './blackjack.js';
+import { PokerTable, POKER_TABLE } from './poker.js';
 
 const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
 
@@ -28,11 +29,13 @@ export class Casino extends DurableObject {
     this.byWs = new WeakMap();
     this.rounds = {};
     this.bj = new BlackjackTables(this);
+    this.poker = new PokerTable(this, this.timing.round / CASINO.round);
     for (const ws of ctx.getWebSockets()) this.add(ws, ws.deserializeAttachment() || {});
     ctx.blockConcurrencyWhile(async () => {
       for (const id of Object.keys(GAMES)) this.rounds[id] = (await ctx.storage.get('round:' + id)) || { r: 0, bets: {}, hist: [], owe: [] };
       this.room = (await ctx.storage.get('room')) || '';
       await this.bj.load();
+      await this.poker.load();
     });
   }
 
@@ -85,7 +88,7 @@ export class Casino extends DurableObject {
       await this.bj.message(c, m);
       return this.arm();
     }
-    if (!Array.isArray(m) || !Object.hasOwn(GAMES, m[1])) return;
+    if (!Array.isArray(m) || !(Object.hasOwn(GAMES, m[1]) || m[1] === POKER_TABLE)) return;
     const [kind, id] = m;
     if (kind === 'sub') {
       const fresh = !c.subs.has(id), at = !!m[3];
@@ -95,7 +98,7 @@ export class Casino extends DurableObject {
       if (at) c.at.add(id);
       else c.at.delete(id);
       this.remember(c);
-      if (fresh) this.text(c, ['t', id, this.snapshot(id, c, Date.now())]);
+      if (fresh) this.text(c, ['t', id, id === POKER_TABLE ? await this.poker.sub(c) : this.snapshot(id, c, Date.now())]);
       if (moved) this.who(id);
       await this.arm();
     } else if (kind === 'unsub') {
@@ -103,6 +106,9 @@ export class Casino extends DurableObject {
       const moved = c.at.delete(id);
       this.remember(c);
       if (moved) this.who(id);
+    } else if (id === POKER_TABLE) {
+      await this.poker.on(c, m);
+      await this.arm();
     } else if (kind === 'bet' || kind === 'clear') {
       const seq = kind === 'bet' ? m[4] : m[3];
       if (!Number.isSafeInteger(seq) || seq <= c.seq) return this.flag(c, 'replay', { seq });
@@ -231,7 +237,7 @@ export class Casino extends DurableObject {
   async arm() {
     const now = Date.now(), { round, draw } = this.timing, rounds = Object.values(this.rounds);
     const owed = rounds.some((st) => st.owe.length);
-    let at = this.bj.next(now) ?? Infinity;
+    let at = Math.min(this.bj.next(now) ?? Infinity, this.poker.due(now) ?? Infinity);
     if (owed || rounds.some((st) => !st.out && Object.keys(st.bets).length) || this.conns().some((c) => c.subs.size)) {
       let next = Math.floor(now / round) * round + draw;
       if (next <= now) next += round;
@@ -250,6 +256,7 @@ export class Casino extends DurableObject {
       if (now % this.timing.round >= this.timing.draw && !st.out) await this.draw(id);
     }
     await this.bj.alarm();
+    await this.poker.alarm(now);
     await this.arm();
   }
 
@@ -266,21 +273,21 @@ export class Casino extends DurableObject {
   }
 
   async webSocketClose(ws, code) {
-    const c = this.byWs.get(ws);
-    this.byWs.delete(ws);
-    for (const id of c?.at || []) this.who(id);
     try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch {}
-    if (!c?.bj) return;
-    await this.bj.gone(c);
-    await this.arm();
+    await this.dropped(ws);
   }
 
-  async webSocketError(ws) {
+  webSocketError(ws) {
+    return this.dropped(ws);
+  }
+
+  async dropped(ws) {
     const c = this.byWs.get(ws);
     this.byWs.delete(ws);
-    for (const id of c?.at || []) this.who(id);
-    if (!c?.bj) return;
-    await this.bj.gone(c);
+    if (!c) return;
+    for (const id of c.at) this.who(id);
+    if (c.bj) await this.bj.gone(c);
+    await this.poker.gone(c);
     await this.arm();
   }
 }

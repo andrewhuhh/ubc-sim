@@ -5,7 +5,7 @@ const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, ride: -1 };
 let shown = economy().wallet.cents;
 
 onEconomy((s, a, r) => {
-  const sign = a?.t === 'poker' ? (a.op === 'out' ? 1 : -1) : GAIN[a?.t] || 0;
+  const sign = GAIN[a?.t] || 0;
   const cents = s.wallet.cents, gain = a ? sign * (r.c || 0) : 0;
   if (!a && cents === shown) return;
   shown = cents;
@@ -39,8 +39,6 @@ export const ride = (kind) => act({ t: 'ride', kind }).ok;
 /** Picks up money the server paid on its own (a paintball knockout it confirmed). */
 export const collect = () => sync();
 
-/** Buys chips at poker table `tb` ('in') or cashes them out ('out'). Returns false when the balance is short. */
-export const chips = (op, tb, cents) => act({ t: 'poker', op, tb, c: Math.round(cents) }).ok;
 
 const holds = new Set(), holdFns = new Set();
 let heldCents = 0;

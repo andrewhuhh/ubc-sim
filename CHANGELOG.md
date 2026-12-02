@@ -13,6 +13,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Blackjack is a shared table dealt by the server: up to four players per table (more tables open at the booth when it is full), a 4-deck shoe dealt in order and reshuffled at 75% (card counting works), a 10 s betting window, then turns in seat order with a 15 s timer. Everyone at the booth sees every hand; the dealer's hole card stays hidden until the dealer plays. A player who leaves mid-hand stands and is still paid.
 - Every fishing spot has hidden good conditions when rarer fish bite more often. They follow the server's clock, not the time setting.
 - Zoomed-in views fade out paint splats and other players (keeping the ones at your casino table), and each casino table eases to its own fixed field of view that frames the whole table.
+- Texas Hold'em is dealt by the server: it holds the deck and decides every pot, so no player's game can misreport a winner. Your hole cards are held up in front of you and other players see only their backs until a showdown flips them onto the felt, and the table view is framed higher so the board reads. Buy-ins and cash-outs go straight between your wallet and your stack, a dropped player folds on their turn and is cashed out after the hand, and the house bots and house float are gone.
 - Roulette and chuck-a-luck are shared tables dealt by the server: a round every 30 s by the clock, everyone at or watching the table sees the same spin or roll and the other players' chips, and your wallet changes when the ball or dice land rather than before.
 - Casino table hotkeys: 1–8 pick chips, and every table button shows its key (Space deals, spins, sits, checks or calls; C clears; R rebets; H hit; V stand; B double; X split; F fold; G raise; U all-in). They are rebindable in Settings, win over the keys they share while you sit at a table, and are off on touch.
 - The casino tables light themselves at night: the roulette wheel, felt, chips, cards and dice glow softly after dusk instead of going dark.
@@ -72,6 +73,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - NPCs speak up on their own far less, about a quarter as often: at most two passive lines at a time, a few seconds between them, and each NPC rests for 45 s after one (night market, venues, rec and club crews). Talking to someone, reactions and activity lines are unchanged.
+- Chips still sitting at a poker table from before the server dealer are not returned.
 - Boats are faster: the motorboat tops out near 45 m/s (about 160 km/h) and the rowboat near 5 m/s, with quicker acceleration, a longer wake, a flatter running trim once on the plane and wider turns at speed so it carves instead of sliding out.
 - Your own name tag is no longer drawn over your avatar; other players still see it.
 - Fishing: winding a cast back in is 2.5x faster (8 m/s), so a full 32 m cast takes at most 4 s instead of about 10 s; the server's hold on the next cast shrinks to match.
