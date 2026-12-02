@@ -709,7 +709,7 @@ export class Paintball {
     el.root.classList.toggle('ads', this.ads);
   }
 
-  update(dt, light = 1) {
+  update(dt, light = 1, alpha = 1) {
     this.time += dt;
     const { camera, cam, player: P } = this.ctx;
     const state = this.ctx.state();
@@ -775,7 +775,12 @@ export class Paintball {
     this.updateCues(dt);
     this.updateHostiles();
     this.gather();
-    if (!this.killcam?.active) this.balls.step(dt, (ball, a, b) => this.traceBall(ball, a, b), (ball, hit) => this.impact(ball, hit));
+    if (!this.killcam?.active) this.balls.draw(alpha);
     this.splats.update(0.35 + 0.65 * light);
+  }
+
+  /** One fixed physics step for the balls in flight; the killcam replays its own. */
+  physics(dt) {
+    if (!this.killcam?.active) this.balls.step(dt, (ball, a, b) => this.traceBall(ball, a, b), (ball, hit) => this.impact(ball, hit));
   }
 }

@@ -266,6 +266,7 @@ export class Killcam {
     this.drive(this.mine, this.me, r, dr, true);
     if (this.kill) this.drive(this.kill, this.killer.ring, r, dr, false);
     this.ctx.paintball.balls.step(dr, (b, a, c) => this.trace(b, a, c), (b, h) => this.impact(b, h));
+    this.ctx.paintball.balls.draw();
     this.frame(w, dt);
     setMeter(this.el.bar, w / LEN);
     if (this.el.skip.hidden && w >= SKIP) this.el.skip.hidden = false;

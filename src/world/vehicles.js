@@ -777,6 +777,10 @@ export function addVehicles(data, group, paint, parking = {}) {
       if (!it.on) show(it, true);
       solidify(it);
     },
+    /** Draws a vehicle where its fields say without moving its colliders (render interpolation). */
+    place(it) {
+      put(it);
+    },
     near(x, z, fn) {
       colliders.query(x - 4, z - 4, x + 4, z + 4, (s) => { if (s.d?.veh) fn(s.d.veh); }, ARCH);
     },
