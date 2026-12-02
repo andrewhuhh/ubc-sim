@@ -1063,13 +1063,11 @@ export class Driving {
   attach() {
     const { vehicles, players, avatar } = this.ctx;
     if (this.it) vehicles.sitIn(this.it, this.idx, avatar.root);
-    for (const [id, it] of this.remote) {
-      const av = players?.avatarOf(id);
-      if (av) vehicles.sitIn(it, 0, av.root);
-    }
-    for (const [id, [it, i]] of this.remoteSeat) {
-      const av = players?.avatarOf(id);
-      if (av) vehicles.sitIn(it, i, av.root);
-    }
+    const seat = (id, it, i) => {
+      const s = this.peers?.get(id)?.state, av = players?.avatarOf(id);
+      if (av && s?.mode === 'drive' && s.drive?.[0] === it.slot && (s.drive[5] | 0) === i) vehicles.sitIn(it, i, av.root);
+    };
+    for (const [id, it] of this.remote) seat(id, it, 0);
+    for (const [id, [it, i]] of this.remoteSeat) seat(id, it, i);
   }
 }

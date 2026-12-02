@@ -157,6 +157,15 @@ for (const [label, slot] of [['car', CAR], ['motorcycle', MOTO]]) {
   });
 }
 
+check('a remote driver who got off this frame is left where their own stream put them, not pulled back to the seat', () => {
+  const { B } = ride(CAR, fixed(60).slice(0, 60)), av = B.others.get('a').root;
+  assert.ok(B.drive.remote.has('a'), 'B still has the driver seated from the last sync');
+  B.peers.set('a', { state: { ...B.peers.get('a').state, mode: 'ride', drive: null } });
+  av.position.set(1, 2, 3);
+  B.drive.attach();
+  assert.deepEqual(av.position.toArray(), [1, 2, 3]);
+});
+
 const posed = (seat) => {
   const av = new Avatar();
   for (let i = 0; i < 240; i++) av.animate(1 / 60, seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean });

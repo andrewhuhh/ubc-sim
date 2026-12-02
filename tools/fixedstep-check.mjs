@@ -194,4 +194,38 @@ check('tracks blend, wrap angles, snap on teleports and put the real state back'
   assert.equal(tr.at(0.1)[0], 50, 'teleport snaps');
 });
 
+check('a frame with no step never blends stale state over a mount: the avatar stays on the bike', () => {
+  const scene = new THREE.Group(), bike = new THREE.Group(), root = new THREE.Object3D();
+  scene.add(bike, root);
+  bike.position.set(120, 4, -80);
+  const tr = new Track((v) => {
+    v.length = 0;
+    v.push(root.position.x, root.position.y, root.position.z, root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w);
+  }, (v) => {
+    root.position.set(v[0], v[1], v[2]);
+    root.quaternion.set(v[3], v[4], v[5], v[6]);
+  }, { quat: 3 });
+  const clock = new FixedStep();
+  let walk = 0;
+  const frame = (dt) => {
+    tr.restore();
+    const n = clock.advance(dt);
+    for (let i = 0; i < n; i++) {
+      if (i === n - 1) tr.begin();
+      if (root.parent === scene) root.position.set(119 + (walk += 0.02), 4, -80);
+    }
+    if (n) tr.end();
+    tr.show(clock.alpha);
+  };
+  for (let i = 0; i < 30; i++) frame(1 / 144);
+  bike.add(root);
+  root.position.set(0, 0.11, -0.2);
+  root.rotation.set(0, 0, 0);
+  for (let i = 0; i < 30; i++) {
+    frame(1 / 144);
+    const w = root.getWorldPosition(new THREE.Vector3());
+    assert.ok(w.distanceTo(bike.position) < 0.3, 'avatar ' + w.distanceTo(bike.position).toFixed(1) + ' m from the bike on frame ' + i);
+  }
+});
+
 console.log(checks + ' fixed-step checks passed');

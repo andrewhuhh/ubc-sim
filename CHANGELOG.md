@@ -145,6 +145,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 - Seated players stay inside vehicles: their hips rest on the seat and their feet on the floor in every car, bus, truck, boat and motorcycle (legs stretch forward and the back reclines where a car is low), and drivers and passengers move rigidly with the body they ride, for you and for other players at any frame rate, on slopes and through turns.
 - The bicycle leans into a turn instead of away from it.
+- Getting on the bike right after loading no longer hides the rider, and a player who leaves a car for the bike no longer vanishes for others.
 - The casino rail's UBCcard never shows a negative amount: a poker watcher with an empty wallet sees $0.00, and a buy-in it can't cover shows in red.
 - Phone calls can be answered at a casino table: N, the call chip and Accept or Decline work there, the phone sits above the table rail so the table buttons stay usable, and answering never leaves the seat or touches a bet.
 - Roulette and chuck-a-luck timer bars keep moving through the whole round: after no more bets they run down, dimmed, to the next round. A spin or roll interrupted by switching tabs lands as soon as you're back instead of running on into the next round's betting.
