@@ -8,8 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
-- A casino round, blackjack hand, poker hand or coin flip lost by more than $100 net shows in the room's chat ("Sam lost $240 at roulette"), with the amount in muted red, under the Catch, win and tag alerts setting.
-
+- A roulette, dice or race round, blackjack hand, poker hand or coin flip lost by more than $100 net shows in the room's chat ("Sam lost $240 at roulette"), with the amount in muted red, under the Catch, win and tag alerts setting.
+- Horse racing at the Wreck Beach night market: a sand oval with eight horses, a race every two minutes on the server's clock that everyone nearby watches, a tote booth for win, place and show bets at fixed odds set by form (roulette's house edge), an infield odds board and regulars who bet and cheer.
 - A game clock: a day is 20 real minutes, a season is 8 days, and the weather is a seeded schedule drawn from each season's odds, with thunderstorms, fog banks, heat waves, cold snaps and snowstorms.
 
 - Press E on a nearby player to open their profile on your phone (it never stops them): add them, message them, or challenge a friend to a coin flip for any wager both wallets cover. The server holds both stakes, flips, and pays the winner double with no house cut; a coin tosses between you, and wins over $20 show in the room's chat.
@@ -83,6 +83,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The inventory (I) is one modal everywhere, on foot, seated, in a car or on a boat: the world blurs, the camera frames you holding your bag, and a ledger spread lists every item, clothing piece and tool by category with thumbnails, counts, search and sort, and a page per item with its value and Hold, Open, Wear, Sell (at a shopkeeper) and Drop. It replaces the 3D backpack and the plain list shown in vehicles.
 - Cloth and patchwork are gone: every box roll is its own piece with its own id, wear, seed and colourway, so duplicates stack. The sewing kit and the Closet group copies with a count and a copy picker (the cleanest is worn by default), and any shopkeeper buys clothing at one flat rate by rarity, wear and chromatic, from the kit's copy list. Leftover cloth is sold into your wallet once.
 - Time, weather and seasons no longer follow real life; fishing, shop prices, mushrooms, trees, the sky and the phone all read the game clock, and tides turn every hour.
 - The server takes the hour and weather from its own clock, so the Open-Meteo lookup and the client's weather claims on casts, sales and foraging are gone.

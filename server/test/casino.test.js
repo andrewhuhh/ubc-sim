@@ -4,6 +4,7 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, CASINO, RT, NEWS, regionName } from '../../src/net/protocol.js';
 import { rouletteReturn } from '../../src/activities/casino/rules.js';
+import { raceReturn, odds } from '../../src/activities/casino/racedata.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const ROUND = Number(env.CASINO_ROUND_MS), SHUT = Math.round((CASINO.shut * ROUND) / CASINO.round);
@@ -18,6 +19,7 @@ const until = async (fn, ms = 4000) => {
   }
 };
 const roundNow = () => Math.floor(Date.now() / ROUND);
+const RACE_ROUND = Math.round((CASINO.race.round * ROUND) / CASINO.round), RACE_SHUT = Math.round((CASINO.race.shut * ROUND) / CASINO.round);
 /** Waits for the start of a fresh betting window and returns its round. */
 const opening = async () => {
   await until(() => Date.now() % ROUND < ROUND * 0.1, ROUND * 2);
@@ -170,6 +172,37 @@ describe('casino tables', () => {
     const big = await env.DB.prepare("SELECT detail FROM anomalies WHERE account_id = ? AND kind = 'econ'").bind(p.id).all();
     expect(big.results.some((x) => JSON.parse(x.detail).some((d) => d.t === 'dice' && d.big === pay))).toBe(true);
   });
+
+  it('runs one race for everyone on its own clock, pays win, place and show at the posted odds and conserves money', async () => {
+    const rm = room();
+    const a = await player(rm, 50_000), b = await player(rm, 50_000), watcher = await player(rm);
+    for (const p of [a, b, watcher]) await p.sub('hr');
+    await until(() => Date.now() % RACE_ROUND < RACE_ROUND * 0.1, RACE_ROUND * 2);
+    const r = Math.floor(Date.now() / RACE_ROUND);
+    const betsA = { w1: 1000, p4: 500, s8: 300 }, betsB = { w2: 2000, w3: 2000, s5: 700 };
+    expect((await a.bet('hr', r, betsA))[0]).toBe('ok');
+    expect((await b.bet('hr', r, betsB))[0]).toBe('ok');
+    expect((await a.bet('hr', r, { w9: 100 }))[3]).toBe('bad_bet');
+    expect((await a.bet('hr', r, { w1: 10 }))[0]).toBe('ok');
+    const staked = 1800 + 10 + 4700;
+    expect((await a.cents()) + (await b.cents())).toBe(100_000 - staked);
+    const draw = (p) => until(() => p.msgs.find((m) => m[0] === 'draw' && m[1] === 'hr' && m[2] === r), RACE_ROUND * 2);
+    const [da, db, dw] = await Promise.all([draw(a), draw(b), draw(watcher)]);
+    const order = da[3].order;
+    expect([...order].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(db[3]).toEqual(da[3]);
+    expect(dw[3]).toEqual(da[3]);
+    const payA = raceReturn({ ...betsA, w1: 1010 }, order, r), payB = raceReturn(betsB, order, r);
+    expect(da[4]).toEqual({ stake: 1810, pay: payA });
+    expect(db[4]).toEqual({ stake: 4700, pay: payB });
+    const o = odds(r);
+    if (order[0] === 1) expect(payB).toBeGreaterThanOrEqual(Math.floor((2000 * o.w[1]) / 100));
+    await until(async () => (await a.cents()) === 50_000 - 1810 + payA && (await b.cents()) === 50_000 - 4700 + payB, RACE_ROUND);
+    expect((await a.cents()) + (await b.cents()) + (staked - payA - payB)).toBe(100_000);
+    expect(dw[4]).toEqual({ stake: 0, pay: 0 });
+    await until(() => Date.now() % RACE_ROUND >= RACE_SHUT && Math.floor(Date.now() / RACE_ROUND) === r + 1, RACE_ROUND * 2);
+    expect((await a.bet('hr', r + 1, { w1: 100 }))[3]).toBe('closed');
+  }, RACE_ROUND * 5);
 
   it('refunds bets cleared before no more bets', async () => {
     const p = await player(room(), 2000);
