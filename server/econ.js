@@ -8,7 +8,7 @@ import { announce, catchEvent, casinoEvent } from './news.js';
 const TRIES = 4, CIDS = 16, TABLES = 4;
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand']);
 /** A casino payout or poker cash-out of at least this many cents is logged to anomalies for review. It is never refused. */
-const BIG_WIN = 1_000_000, CASINO = new Set(['bj', 'poker']);
+const BIG_WIN = 1_000_000, CASINO = new Set(['poker']);
 
 /**
  * The poker tables' banks (D1 casino_tables): the chips bought in at each table and not yet cashed out.
@@ -79,13 +79,8 @@ export async function grant(env, accountId, src, c, now = Date.now()) {
  * resent batch never applies twice. A refused act (not enough money, an unknown item) is skipped too.
  * Casino acts carry their outcome back in the result's out.
  */
-/**
- * A settled casino act's net win in cents, for the room news (server/news.js): a roulette or dice round's wallet change, a
- * blackjack round's payout less every hand's bet once it settles, and a poker cash-out less the buy-ins at that table since the last one.
- */
-function winOf(a, r, delta, book) {
-  if (a.t === 'roulette' || a.t === 'dice') return delta;
-  if (a.t === 'bj') return r.c > 0 && r.out?.phase === 'done' ? r.c - (book.house.bj?.hands || []).reduce((n, h) => n + h.bet, 0) : 0;
+/** A poker act's net win in cents, for the room news (server/news.js): a cash-out less the buy-ins at that table since the last one. */
+function winOf(a, r, book) {
   const bought = (book.buyin ||= {});
   if (a.op === 'in') {
     bought[a.tb] = (bought[a.tb] || 0) + r.c;
@@ -107,8 +102,9 @@ export async function econ(request, env, now = Date.now()) {
     const from = row?.version ?? 0;
     const data = row ? stored(row) : { v: 2, sections: {} };
     const book = (data.econ ||= { meter: {}, seen: {} });
+    delete book.house;
     const bank = await banks(env, acts);
-    const ctx = { now, meter: book.meter, house: (book.house ||= {}), tables: bank.tables };
+    const ctx = { now, meter: book.meter, server: true, tables: bank.tables };
     const s = economyOf(data);
     let seen = book.seen[cid]?.n ?? 0;
     const results = [], odd = [], news = [];
@@ -116,10 +112,9 @@ export async function econ(request, env, now = Date.now()) {
     for (const a of acts) {
       if (a.n <= seen) { results.push({ n: a.n, dup: true }); continue; }
       seen = a.n;
-      const before = s.wallet.cents;
       const { items, seed, ...r } = apply(s, a, { ...ctx, rand });
       if (r.ok) {
-        const it = a.t === 'land' ? catchEvent(accountId, r.line) : CASINO.has(a.t) ? casinoEvent(accountId, a.t, winOf(a, r, s.wallet.cents - before, book)) : null;
+        const it = a.t === 'land' ? catchEvent(accountId, r.line) : CASINO.has(a.t) ? casinoEvent(accountId, a.t, winOf(a, r, book)) : null;
         if (it) news.push(it);
       }
       results.push({ n: a.n, ...r });

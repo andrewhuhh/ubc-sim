@@ -1,4 +1,4 @@
-import { economy, confirmed, act, request, sync, onEconomy } from '../net/ledger.js';
+import { economy, confirmed, act, sync, onEconomy } from '../net/ledger.js';
 
 const listeners = new Set();
 const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, ride: -1 };
@@ -38,9 +38,6 @@ export const ride = (kind) => act({ t: 'ride', kind }).ok;
 
 /** Picks up money the server paid on its own (a paintball knockout it confirmed). */
 export const collect = () => sync();
-
-/** Plays a casino move ({ t: 'roulette' | 'dice' | 'bj', ... }) on the server. Resolves with its result and outcome. */
-export const play = (action) => request(action);
 
 /** Buys chips at poker table `tb` ('in') or cashes them out ('out'). Returns false when the balance is short. */
 export const chips = (op, tb, cents) => act({ t: 'poker', op, tb, c: Math.round(cents) }).ok;
