@@ -2,6 +2,9 @@ import { district } from '../core/district.js';
 import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
 import { Chat, cleanText } from './chat.js';
+import { NEWS } from './protocol.js';
+import { money } from '../economy/wallet.js';
+import { BY_ID as FISH, TIER_COLORS } from '../activities/fishing/fishloot.js';
 
 const STATUS = {
   off: 'Off',
@@ -28,7 +31,7 @@ function phrase(shown, n, verb) {
 const names = (list, n, verb) => phrase(list.slice(0, n > 3 ? 2 : 3), n, verb).join('');
 
 export class Multiplayer {
-  constructor({ scene, look, enabled, chat, announce, notify, toast, onChatClose, build }) {
+  constructor({ scene, look, enabled, chat, announce, feed, notify, toast, onChatClose, build }) {
     this.code = roomFromUrl();
     this.net = createNet({ room: this.code ? 'room-' + this.code : 'world' + district.room, look, enabled, build });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
@@ -46,6 +49,11 @@ export class Multiplayer {
       if (!this.announce) return;
       this.roster(joined, news.join?.n, 'joined');
       this.roster(this.people(news.leave), news.leave?.n, 'left');
+    });
+    this.feedOn = feed;
+    this.net.on('feed', (items, id) => {
+      if (id || !this.feedOn || !Array.isArray(items)) return;
+      for (const it of items.slice(0, 8)) this.feedLine(it);
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
@@ -76,6 +84,31 @@ export class Multiplayer {
 
   setAnnounce(on) {
     this.announce = on;
+  }
+
+  setFeed(on) {
+    this.feedOn = on;
+  }
+
+  /** A player's name as a chat part: highlighted when they are a friend. */
+  who(name, code) {
+    const n = cleanText(name).slice(0, 18) || 'Player';
+    return this.players.isFriend(code) ? { friend: n } : n;
+  }
+
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win or a paintball tag. */
+  feedLine(it) {
+    if (!it || typeof it !== 'object') return;
+    const who = this.who(it.name, it.code);
+    if (it.k === 'fish' && FISH[it.id]) {
+      const f = FISH[it.id];
+      const a = it.shiny ? ' caught a shiny ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
+      this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }], 'roster');
+    } else if (it.k === 'win' && NEWS.games[it.game] && Number.isSafeInteger(it.c)) {
+      this.chat.notice([who, ' won ' + money(it.c) + ' at ' + NEWS.games[it.game]], 'roster');
+    } else if (it.k === 'ko') {
+      this.chat.notice([who, ' tagged ', this.who(it.who, it.wc)], 'roster');
+    }
   }
 
   /** The players on one roster side ({ n, names: [[name, code], ...] }), marked when they are friends. */

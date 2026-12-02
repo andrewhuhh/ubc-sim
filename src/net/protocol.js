@@ -206,6 +206,8 @@ export function cleanSave(blob) {
 // [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view), and
 // [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
+// [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny },
+// { k: 'win', game, c } (net cents) or { k: 'ko', who, wc } (they tagged who). Fish and wins come from the Worker (server/news.js).
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
 export const RT = {
   path: API + '/rt',
@@ -225,6 +227,9 @@ export const RT = {
   /** Events the region checks and rewrites before relaying (server/region.js); clients may not send 'paid'. */
   combat: ['shot', 'hit', 'out', 'paid'],
 };
+
+/** Room news: casino wins above minWin net cents are announced, with the game's name. */
+export const NEWS = { minWin: 2000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', poker: 'Poker' } };
 
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
