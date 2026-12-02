@@ -20,11 +20,7 @@
   <div id="labels"></div>
 
   <div id="hud" hidden>
-    <div id="brand" class="ui-hudtext">UBC<span>Simulator</span></div>
-    <button id="gear" class="ui-btn icon" type="button" title="Phone (Esc)" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1.08-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1.08 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-    <button id="clock" class="ui-chip" type="button"><b id="clock-time">--:--</b><span id="clock-weather">Checking the sky…</span></button>
-    <button id="wallet" class="ui-chip" type="button" title="Inventory (K)"><span>Meal plan</span><b>$0.00</b><small hidden></small><i></i></button>
-    <div id="online" class="ui-chip sm" hidden><i class="ui-dot"></i><span id="online-count">1 online</span></div>
+    <div id="hud-btns"><button id="phone-btn" class="hud-btn" type="button" title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><i class="hud-dot" hidden></i></button><button id="journal-btn" class="hud-btn" type="button" title="Journal" aria-label="Journal"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/></svg></button></div>
     <div id="voice-me" class="ui-chip sm" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="voice-bars"><i></i><i></i><i></i></span><span>Talking</span></div>
     <div id="run" class="ui-card" hidden>
       <div class="run-head"><span id="run-name">Fountain hop</span><b id="run-time">0:00.0</b></div>
@@ -41,8 +37,9 @@
     <div id="players" class="ui-card" hidden></div>
     <div id="fps" class="ui-hudtext" hidden></div>
     <div id="update" class="ui-card" role="status" hidden><span><b>A new version is out.</b> Reload to update, and you'll carry on from here.<small id="update-note" hidden>Players on the new version may see you glitch until you do.</small></span><button id="update-reload" class="ui-btn sm primary" type="button">Reload</button><button id="update-later" class="ui-btn sm ghost" type="button" title="Not now" aria-label="Not now">&times;</button></div>
-    <div id="attribution" class="ui-hudtext">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Elevation: <a href="https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995" target="_blank" rel="noopener">NRCan HRDEM</a>, <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">OGL-Canada</a></div>
   </div>
+
+  <div id="credits">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Elevation: <a href="https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995" target="_blank" rel="noopener">NRCan HRDEM</a>, <a href="https://open.canada.ca/en/open-government-licence-canada" target="_blank" rel="noopener">OGL-Canada</a></div>
 
   <div id="phone" hidden>
     <div data-app="settings">
@@ -59,13 +56,13 @@
         <h3 class="ui-h">Graphics</h3>
         <div class="ui-group">
           <label class="ui-row stack"><span class="ui-row-top"><span>Field of view <small>First person</small></span><b id="opt-fov-val">65°</b></span><input type="range" class="ui-slider" id="opt-fov" min="60" max="110" step="1"></label>
-          <label class="ui-row"><span>Paintball aim <small>Hold, or click once to toggle</small></span>
+          <label class="ui-row"><span>Paintball aim</span>
             <select id="opt-aim" class="ui-select">
               <option value="hold">Hold to aim</option>
               <option value="toggle">Toggle</option>
             </select>
           </label>
-          <label class="ui-row"><span>Killcam <small>Replay how you were splatted in paintball</small></span><input type="checkbox" class="ui-switch" id="opt-killcam"></label>
+          <label class="ui-row"><span>Killcam</span><input type="checkbox" class="ui-switch" id="opt-killcam"></label>
           <label class="ui-row"><span>Look</span>
             <select id="opt-look" class="ui-select">
               <option value="grounded">Grounded</option>
@@ -73,7 +70,7 @@
               <option value="clean">Clean stylized</option>
             </select>
           </label>
-          <label class="ui-row"><span>Resolution <small>Auto lowers it when frames run long</small></span>
+          <label class="ui-row"><span>Resolution</span>
             <select id="opt-resolution" class="ui-select">
               <option value="auto">Auto</option>
               <option value="100">100%</option>
@@ -82,22 +79,22 @@
             </select>
           </label>
           <label class="ui-row"><span>Shadows</span><input type="checkbox" class="ui-switch" id="opt-shadows"></label>
-          <label class="ui-row"><span>Resource view <small>FPS counter or the full dev panel; the FPS key cycles it</small></span>
+          <label class="ui-row"><span>Resource view</span>
             <select id="opt-fps" class="ui-select">
               <option value="0">Off</option>
               <option value="1">FPS</option>
               <option value="2">Full</option>
             </select>
           </label>
-          <div class="ui-row"><span>Diagnostics <small>Performance and error log for bug reports</small></span><span class="diag-btns"><button id="btn-export-log" class="ui-btn sm" type="button">Export log</button><button id="btn-copy-summary" class="ui-btn sm" type="button">Copy summary</button></span></div>
+          <div class="ui-row"><span>Diagnostics</span><span class="diag-btns"><button id="btn-export-log" class="ui-btn sm" type="button">Export log</button><button id="btn-copy-summary" class="ui-btn sm" type="button">Copy summary</button></span></div>
         </div>
         <h3 class="ui-h">Labels</h3>
         <div class="ui-group">
-          <label class="ui-row"><span>Labels <small>Names floating over the world</small></span><input type="checkbox" class="ui-switch" id="opt-labels"></label>
+          <label class="ui-row"><span>Labels</span><input type="checkbox" class="ui-switch" id="opt-labels"></label>
           <div id="opt-label-kinds" class="ui-sub">
             <label class="ui-row"><span>Buildings</span><input type="checkbox" class="ui-switch" id="opt-label-buildings"></label>
-            <label class="ui-row"><span>Landmarks <small>Fountains, art and monuments</small></span><input type="checkbox" class="ui-switch" id="opt-label-places"></label>
-            <label class="ui-row"><span>People <small>Players and students you have met</small></span><input type="checkbox" class="ui-switch" id="opt-label-people"></label>
+            <label class="ui-row"><span>Landmarks</span><input type="checkbox" class="ui-switch" id="opt-label-places"></label>
+            <label class="ui-row"><span>People</span><input type="checkbox" class="ui-switch" id="opt-label-people"></label>
           </div>
         </div>
         <h3 class="ui-h">Audio</h3>
@@ -105,9 +102,9 @@
           <label class="ui-row"><span>Sound</span><input type="checkbox" class="ui-switch" id="opt-sound"></label>
           <label class="ui-row stack"><span class="ui-row-top"><span>Music</span><b id="opt-music-val">40%</b></span><input type="range" class="ui-slider" id="opt-music" min="0" max="100" step="1"></label>
           <label class="ui-row stack"><span class="ui-row-top"><span>Effects</span><b id="opt-sfx-val">100%</b></span><input type="range" class="ui-slider" id="opt-sfx" min="0" max="100" step="1"></label>
-          <label class="ui-row stack"><span class="ui-row-top"><span>Voice chat <small>Players within 40 m</small></span><b id="opt-voice-val">100%</b></span><input type="range" class="ui-slider" id="opt-voice" min="0" max="100" step="1"></label>
+          <label class="ui-row stack"><span class="ui-row-top"><span>Voice chat <small>Within 40 m</small></span><b id="opt-voice-val">100%</b></span><input type="range" class="ui-slider" id="opt-voice" min="0" max="100" step="1"></label>
           <label class="ui-row"><span>Mute other players</span><input type="checkbox" class="ui-switch" id="opt-voice-mute"></label>
-          <label class="ui-row"><span>Push to talk <small><kbd data-act="voice">Q</kbd> asks for the mic the first time</small></span>
+          <label class="ui-row"><span>Push to talk</span>
             <select id="opt-voice-mode" class="ui-select">
               <option value="hold">Hold to talk</option>
               <option value="toggle">Toggle</option>
@@ -140,7 +137,7 @@
         </div>
         <h3 class="ui-h">Play</h3>
         <div class="ui-group">
-          <label class="ui-row"><span>Fun mode <small>Adds web slinging (hold right mouse) and a double jump that flips when you move forward</small></span><input type="checkbox" class="ui-switch" id="opt-fun"></label>
+          <label class="ui-row"><span>Fun mode <small>Web sling and double jump</small></span><input type="checkbox" class="ui-switch" id="opt-fun"></label>
         </div>
         <div class="ui-btns">
           <button id="btn-map" class="ui-btn" type="button">Map</button>
@@ -153,11 +150,20 @@
         <h3 class="ui-h">Multiplayer</h3>
         <div class="ui-group">
           <label class="ui-row"><span>Multiplayer <small id="mp-status">Off</small></span><input type="checkbox" class="ui-switch" id="opt-multiplayer"></label>
-          <label class="ui-row"><span>Chat <small>T or Enter to talk to everyone in the room</small></span><input type="checkbox" class="ui-switch" id="opt-chat"></label>
+          <label class="ui-row"><span>Chat</span><input type="checkbox" class="ui-switch" id="opt-chat"></label>
           <div class="ui-row"><span>Room</span><b id="mp-room">World</b></div>
         </div>
         <div class="ui-btns"><button id="btn-invite" class="ui-btn" type="button">Copy invite link</button></div>
       </section>
+    </div>
+    <div data-app="map" id="map">
+      <div class="map-view">
+        <canvas id="map-canvas"></canvas>
+        <div id="map-tip" class="ui-tip" hidden></div>
+        <p class="map-guide" hidden>Click to drop a waypoint</p>
+        <div class="map-ctl"><button type="button" data-zoom="1.6" aria-label="Zoom in">+</button><button type="button" data-zoom="0.625" aria-label="Zoom out">&minus;</button><button type="button" class="map-locate" aria-label="Locate me"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 21 3l-8 18-2-8z"/></svg></button></div>
+        <p class="map-attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
+      </div>
     </div>
     <div data-app="look">
       <div class="ui-group">
@@ -176,20 +182,6 @@
       </div>
       <div class="ui-btns"><button id="char-random" class="ui-btn" type="button">Randomize</button><button id="char-reset" class="ui-btn" type="button">Reset</button></div>
     </div>
-  </div>
-
-  <div id="map" hidden>
-    <aside class="ui-panel map-panel" aria-label="Map">
-      <header class="ui-panel-head">
-        <h2>Map</h2>
-        <button id="map-close" class="ui-btn icon ghost" type="button" title="Close (M)" aria-label="Close map">&times;</button>
-      </header>
-      <div class="map-view">
-        <canvas id="map-canvas"></canvas>
-        <div id="map-tip" class="ui-tip" hidden></div>
-      </div>
-      <p class="map-hint">Click to add or remove a waypoint · scroll to zoom · drag to pan</p>
-    </aside>
   </div>
 
   <script type="module" src="src/main.js"></script>

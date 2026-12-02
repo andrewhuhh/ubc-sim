@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bindings as K } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 
-const TIME = 0.45;
+const TIME = 0.45, TAP = 0.18;
 const FADE_AT = 0.6;
 const BACK = 0.7, RIGHT = 0.55, EYE_Y = 2.1;
 
@@ -74,6 +74,7 @@ export class Held {
     this.flat = false;
     this.t = 0;
     this.stowed = false;
+    this.tapT = TAP;
     this.props = makeProps();
     this.out = { eye: new THREE.Vector3(), at: new THREE.Vector3(), k: 0 };
   }
@@ -82,6 +83,7 @@ export class Held {
     this.objs.set(obj.id, obj);
     obj.root.hidden = true;
     obj.root.classList.add('held-obj');
+    if (obj.taps) obj.root.addEventListener('pointerdown', () => this.tap());
   }
 
   get active() {
@@ -136,6 +138,10 @@ export class Held {
     return true;
   }
 
+  tap() {
+    if (this.objs.get(this.goal)?.taps) this.tapT = this.tapT < TAP ? Math.min(this.tapT, TAP - this.tapT) : 0;
+  }
+
   setPose(pose) {
     const obj = this.objs.get(this.goal);
     if (obj) obj.pose = pose;
@@ -156,11 +162,13 @@ export class Held {
       if (!e.repeat) this.close();
       return true;
     }
+    if (!e.repeat) this.tap();
     return !!obj.onKey?.(e);
   }
 
   update(dt) {
     const { avatar } = this.ctx;
+    this.tapT += dt;
     if (this.goal && this.ctx.blocked(this.objs.get(this.goal))) this.close();
     if (this.cur !== this.goal) {
       this.t = this.flat ? 0 : Math.max(0, this.t - dt / TIME);
@@ -172,7 +180,7 @@ export class Held {
     avatar.wearPack?.(!(obj?.prop === 'bag' && this.t > 0.2));
     if (!obj) return Object.values(this.props).includes(avatar.prop) && avatar.detachFromHands();
     if (!this.goal && avatar.prop && avatar.prop !== this.props[obj.prop]) return avatar.wearPack?.(true);
-    avatar.attachToHands(this.props[obj.prop], obj.pose, this.flat ? 0 : this.t);
+    avatar.attachToHands(this.props[obj.prop], obj.pose, this.flat ? 0 : this.t, obj.taps ? Math.sin(Math.PI * Math.min(1, this.tapT / TAP)) : undefined);
     if (this.cur === this.goal) obj.root.classList.toggle('held-in', this.t > FADE_AT);
   }
 }
