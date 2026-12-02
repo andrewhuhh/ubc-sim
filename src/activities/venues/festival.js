@@ -153,11 +153,11 @@ export class Festival {
     sg.rotation.y = f.h;
     sg.castShadow = true;
     this.scene.add(sg);
-    const lp = f.pt(0, d.open ? -1.75 : -0.35), hang = d.open ? y0 + 3.24 : ridge - 0.3;
-    lp.y = d.open ? y0 + 3.08 : y0 + 2.45;
+    const lp = f.pt(d.open ? -1.15 : 0, d.open ? -1.75 : -0.35), hang = d.open ? y0 + 3.24 : ridge - 0.3;
+    lp.y = d.open ? y0 + 2.9 : y0 + 2.45;
     this.lamps.push(lp);
     parts.push([new THREE.CylinderGeometry(0.012, 0.012, hang - lp.y, 4).translate(lp.x, (lp.y + hang) / 2, lp.z), '#2a2d33']);
-    addEmitter({ x: lp.x, y: lp.y - 0.1, z: lp.z, color: '#ffd59a', power: 1.1, range: 8, floor: y0, pool: 3, halo: 0.9, rank: game ? 1.6 : 1.3 });
+    addEmitter({ x: lp.x, y: lp.y - 0.1, z: lp.z, color: '#ffd59a', power: 1.1, range: 8, floor: y0, pool: 3, halo: d.open ? 0.4 : 0.9, rank: game ? 1.6 : 1.3 });
     const [name, seed, shirt, pants, lines] = d.dealer || d.vendor;
     const np = f.pt(d.open ? 1.25 : 0, -1.05);
     const npc = this.cast.add({ name: name + (game ? ' · ' + d.sign.toLowerCase() : ''), x: np.x, z: np.z, heading: f.h, look: castLook(seed, shirt, pants), lines });
