@@ -329,7 +329,7 @@ const TYPES = [
   { kind: 'articulated', cls: 'bus', weight: 17.5, paints: ['white'], build: bus, m: { L: 18.3, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [7.1, 0.9], wheels: [7.1, -7.3], tyres: [7.1, 0.9, -7.3], secs: [[11.4, 3.45, 1, 0, [8.3, -0.9]], [6.3, -6.0, 0, 1, [-4.1]]] },
     drive: { mass: 19000, top: 26, acc: 3.4, brake: 6, steer: 0.45, v0: 7.2, grip: 6.5, bounce: 0.03 } },
   { kind: 'motorcycle', cls: 'moto', weight: 0, paints: ['black', 'rosso', 'blue', 'silver', 'yellow'], build: motorcycle, m: { L: 2.15, W: 0.8, H: 1.25, r: 0.32, wz: 0.72, seatY: 0.78, seatZ: -0.2 },
-    drive: { mass: 230, top: 48, acc: 12.5, brake: 13, steer: 0.5, v0: 12, grip: 10.5, bounce: 0.3, rev: 2, engine: [62, 10], horn: [523], label: 'Ride', lean: 0.75, kickstand: 0.12 } },
+    drive: { mass: 230, top: 48, acc: 12.5, brake: 13, steer: 0.5, v0: 12, grip: 10.5, bounce: 0.3, rev: 2, engine: [62, 10], horn: [523], label: 'Ride', lean: 0.75, kickstand: 0.12, eject: 7 } },
 ].map((t) => {
   const d = t.m;
   if (t.cls === 'moto') {
