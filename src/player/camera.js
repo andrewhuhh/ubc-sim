@@ -162,6 +162,7 @@ export class CameraRig {
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
     fov += 7 * (P.slide || 0);
+    fov = Math.max(fov, Math.min(fov + this.ctx.speedFov() * (1 - cam.ads), 120));
     const zoom = this.ctx.photo?.().lens || 1;
     if (zoom > 1.001) fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) / zoom));
     if (Math.abs(camera.fov - fov) > 0.001) {

@@ -1,24 +1,27 @@
-const KEY = 'ubcsim.backpack';
+import { saves } from '../net/saves.js';
+
 const VERSION = 1;
 const listeners = new Set();
 
-function load() {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY));
-    if (v?.v === VERSION && Array.isArray(v.items)) {
-      const items = v.items.filter((it) => it && typeof it.k === 'string' && typeof it.id === 'string' && Number.isFinite(it.u));
-      return { v: VERSION, next: Math.max(Number(v.next) || 1, ...items.map((it) => it.u + 1)), items };
-    }
-  } catch {}
+function load(v) {
+  if (v?.v === VERSION && Array.isArray(v.items)) {
+    const items = v.items.filter((it) => it && typeof it.k === 'string' && typeof it.id === 'string' && Number.isFinite(it.u));
+    return { v: VERSION, next: Math.max(Number(v.next) || 1, ...items.map((it) => it.u + 1)), items };
+  }
   return { v: VERSION, next: 1, items: [] };
 }
 
-const state = load();
+let state = load(saves.get('backpack'));
 
 function save(added = null) {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+  saves.set('backpack', state);
   for (const fn of listeners) fn(state.items, added);
 }
+
+saves.onReplace('backpack', (v) => {
+  state = load(v);
+  for (const fn of listeners) fn(state.items, null);
+});
 
 export const items = () => state.items;
 

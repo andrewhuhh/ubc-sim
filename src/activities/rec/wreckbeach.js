@@ -23,7 +23,7 @@ export class WreckBeach {
     this.ctx = ctx;
     this.ui = ui;
     this.loaned = false;
-    this.best = loadBest('ubcsim.trail6');
+    this.best = loadBest('ubcsim.trail6', (v) => { this.best = v; });
     this.best.times ??= [];
     this.run = null;
     this.warmAt = -Infinity;

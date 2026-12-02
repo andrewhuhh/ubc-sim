@@ -18,6 +18,12 @@
       "migrations_dir": "server/migrations"
     }
   ],
+  "durable_objects": {
+    "bindings": [{ "name": "REGION", "class_name": "Region" }]
+  },
+  "exports": {
+    "Region": { "type": "durable-object", "storage": "sqlite" }
+  },
   "ratelimits": [
     {
       "name": "GUEST_LIMIT",
