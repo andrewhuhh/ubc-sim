@@ -7,10 +7,11 @@ import { isClear, nearestPath } from './clear.js';
 import { bindings as K } from '../core/bindings.js';
 import { pushEsc, popEsc, unlockPointer } from '../core/escape.js';
 
-const REACH = 3.2, FOUND = 14, RIDE = 2400;
+const REACH = 3.2, FOUND = 14, RIDE = 2400, WAIT = 90;
 const _n = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmtDist = (d) => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km');
+const fmtWait = (s) => (s < 60 ? Math.ceil(s) + ' s' : Math.ceil(s / 60) + ' min');
 
 // Every real bus stop on campus (data.stops, from OSM) is a fast-travel point. Walking past a stop adds it to
 // the route board; pressing E at any stop opens the board, and picking a stop rides there. Rides are free: the
@@ -62,6 +63,8 @@ export class BusStops {
     this.open = false;
     this.esc = () => this.close();
     this.riding = false;
+    this.waiting = null;
+    this.stopWaiting = () => this.unwait();
     this.buildUi();
     ctx.onReplace?.((v) => { this.found = new Set(v || []); if (this.open) this.render(); });
     addEventListener('keydown', (e) => {
@@ -111,7 +114,7 @@ export class BusStops {
   render() {
     const here = this.near, p = this.panel;
     p.querySelector('.sb-title b').textContent = here.name;
-    p.querySelector('.sb-title span').textContent = here.ref ? 'Stop ' + here.ref : '';
+    p.querySelector('.sb-title span').textContent = this.subtitle(here);
     const rows = [];
     const extra = here.hub && this.ctx.hubRide?.();
     if (extra) rows.push('<li><button type="button" data-go="hub"><i class="sb-line">' + esc(extra.line) + '</i><b>' + esc(extra.dest) + '</b></button></li>');
@@ -119,6 +122,16 @@ export class BusStops {
     for (const { s, d } of known) rows.push('<li><button type="button" data-go="' + this.list.indexOf(s) + '"><b>' + esc(s.name) + '</b><em>' + fmtDist(d) + '</em></button></li>');
     p.querySelector('.sb-list').innerHTML = rows.join('') || '<li class="sb-empty">No other stops yet</li>';
     p.querySelector('.sb-foot').textContent = this.found.size + ' of ' + this.list.length + ' stops found · U-Pass';
+  }
+
+  /** The next scheduled bus at a stop (world/traffic.js), or null where no running line stops. */
+  bus(stop) {
+    return stop ? this.ctx.next?.(stop.x, stop.z) ?? null : null;
+  }
+
+  subtitle(stop) {
+    const b = this.bus(stop);
+    return [stop.ref ? 'Stop ' + stop.ref : '', b ? b.line + (b.wait ? ' in ' + fmtWait(b.wait) : ' here') : ''].filter(Boolean).join(' · ');
   }
 
   show() {
@@ -149,11 +162,29 @@ export class BusStops {
     }
     const to = this.list[Number(id)];
     if (!to || !this.found.has(to.name)) return;
+    const bus = this.bus(this.near);
     this.close(true);
+    if (bus?.wait > 0 && bus.wait <= WAIT) {
+      this.waiting = { to, from: this.near };
+      pushEsc(this.stopWaiting);
+      this.ctx.tip?.('busWait');
+      return;
+    }
+    this.ride(to, bus && !bus.wait ? bus.line : '');
+  }
+
+  unwait() {
+    if (!this.waiting) return false;
+    this.waiting = null;
+    popEsc(this.stopWaiting);
+    return true;
+  }
+
+  ride(to, line) {
     this.riding = true;
     const { sound, veil } = this.ctx;
     sound.chime?.([392, 523, 659]);
-    veil.innerHTML = '<div>' + esc(to.name) + '</div>';
+    veil.innerHTML = '<div>' + (line ? esc(line) + ' · ' : '') + esc(to.name) + '</div>';
     veil.hidden = false;
     requestAnimationFrame(() => { veil.style.opacity = '1'; });
     setTimeout(() => {
@@ -179,11 +210,17 @@ export class BusStops {
   }
 
   get prompt() {
+    if (this.waiting) {
+      const b = this.bus(this.waiting.from);
+      return b ? 'Waiting for the ' + b.line + ' · ' + fmtWait(b.wait) : '';
+    }
     if (!this.near || this.riding || this.open || this.ctx.busy()) return '';
-    return K.hint('interact') + ' Bus stop';
+    const b = this.bus(this.near);
+    return K.hint('interact') + (b && !b.wait ? ' Board the ' + b.line : ' Bus stop');
   }
 
   act() {
+    if (this.waiting) return this.unwait();
     if (!this.near || this.riding || this.open || this.ctx.busy()) return false;
     this.show();
     return true;
@@ -204,5 +241,16 @@ export class BusStops {
     }
     this.near = near;
     if (this.open && !near) this.close(true);
+    if (this.open) {
+      const sub = this.panel.querySelector('.sb-title span'), text = this.subtitle(near);
+      if (sub.textContent !== text) sub.textContent = text;
+    }
+    const w = this.waiting;
+    if (w && near !== w.from) this.unwait();
+    else if (w && !this.bus(w.from)?.wait) {
+      const b = this.bus(w.from);
+      this.unwait();
+      this.ride(w.to, b?.line ?? '');
+    }
   }
 }

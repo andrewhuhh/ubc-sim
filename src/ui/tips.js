@@ -18,6 +18,7 @@ const TIPS = {
   reel: () => 'Hold to reel in. Let go when the fish runs, or the line snaps.',
   grade: () => 'Clean catches earn a grade and a better price. Great or better in a row lights the dots and brings rarer fish.',
   busStops: () => 'Stops you walk past join this board. Pick one to ride there.',
+  busWait: () => 'Your bus is on its way. Walk off or press Esc to stop waiting.',
   casino: () => 'Bet from the rail or by clicking the felt. ' + K.hint('interact') + ' or Esc leaves the table.',
   race: () => 'Win pays if your horse is first, place if it is top two, show if top three. The odds you bet at are the odds you get.',
   paintball: ({ aim, last }) => 'Click fires, ' + aim + ' aims, ' + K.hint('weapon1') + '–' + K.hint(last) + ' or the wheel switch weapons, ' + K.hint('reload') + ' reloads. ' + K.hint('paintball') + ' leaves.',
