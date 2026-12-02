@@ -351,12 +351,12 @@ export class PaintPost {
       '    d = mix( d, uInk, ink * uInkAmt );\n' +
       '  }\n' +
       '  d *= 1.0 - uVignette * smoothstep( 0.35, 0.95, length( vUv - 0.5 ) );\n' +
-      '  float ln = smoothstep( 0.15, 1.0, uSpeed );\n' +
+      '  float ln = uSpeed;\n' +
       '  if ( ln > 0.0 ) { float s = ( atan( sp.y, sp.x ) / 6.2831853 + 0.5 ) * 180.0, id = floor( s ), h = hash1( id ), h2 = hash1( id + 37.0 );\n' +
       '    float q = sr * 1.4 - uTime * ( 1.6 + 2.0 * h ) + h2, cy = mod( floor( q ), 61.0 ); q = fract( q );\n' +
       '    float on = step( hash1( id * 1.7 + cy * 13.0 ), 0.15 + 0.45 * ln ), w = 0.06 + 0.08 * h2;\n' +
       '    float line = on * ( 1.0 - smoothstep( w * 0.5, w, abs( fract( s ) - 0.5 ) ) ) * smoothstep( 0.0, 0.5, q ) * ( 1.0 - smoothstep( 0.55, 0.7, q ) );\n' +
-      '    d = mix( d, vec3( 1.0 ), line * smoothstep( 0.42 - 0.12 * ln, 0.85, sr ) * 0.4 * ln ); }\n' +
+      '    d = mix( d, vec3( 1.0 ), line * smoothstep( 0.58, 0.85, sr / ( 0.5 * sqrt( uAspect * uAspect + 1.0 ) ) ) * 0.4 * ln ); }\n' +
       '  if ( uScope > 0.0 ) { float r = length( ( vUv - 0.5 ) * vec2( uAspect, 1.0 ) ) / 0.46;\n' +
       '    d *= mix( 1.0, ( 1.0 - smoothstep( 0.97, 1.0, r ) ) * ( 1.0 - 0.4 * smoothstep( 0.7, 1.0, r ) ), uScope ); }\n' +
       '  gl_FragColor = vec4( d, 1.0 );\n' +
