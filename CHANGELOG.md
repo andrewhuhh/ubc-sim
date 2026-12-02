@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Player portraits (head and shoulders in their look) beside names in Near me, Friends, Messages and the call screen, and yours beside your friend code. Near me now lists everyone in your room: Friends, Nearby and Everyone else, with rough distances for players out of view.
 - Joins and leaves across your whole room show as dimmed chat lines, one per burst ("Sam and 9 others joined") with friends highlighted and reconnects within 30 s kept quiet (Settings → Multiplayer → Join and leave alerts). A toast pops up only when a friend joins.
 - Chat lines for the room when someone lands an Uncommon or better fish (name in its rarity colour, shiny marked), wins over $20 at Roulette, Dice, Blackjack or Poker, or tags another player in paintball. They come from the server, so they can't be faked, and are rate-limited per player (Settings → Multiplayer → Catch, win and tag alerts).
 - A UBC Bookstore cart outside the Bookstore sells the Thunderbird boxes while interiors are off. Shop price tags and chalkboards show each box's parcel icon.
