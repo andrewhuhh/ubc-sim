@@ -933,7 +933,7 @@ function updateClock() {
   }
   const label = settings.weather === 'live' ? weather.label : WEATHER_LABELS[settings.weather];
   const deg = settings.weather === 'live' && weather.temp != null ? Math.round(weather.temp) + '°C' : '';
-  phone.setClock(time, { short: deg || label, label: label + (deg ? ' · ' + deg : ''), temp: deg, kind: label }, mp.net.status === 'off' ? '' : mp.net.peers.size + 1);
+  phone.setClock(time, { short: deg || label, label: label + (deg ? ' · ' + deg : ''), temp: deg, kind: label }, mp.net.status === 'off' ? '' : mp.net.population);
 }
 
 async function refreshWeather() {
