@@ -53,6 +53,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Cars, buses, motorcycles and scooters keep the paint that hits them: splats now ride on the vehicle instead of hanging in the air where it was parked. Students step out of the way of a vehicle coming at them, and one that gets hit staggers and is knocked back while the vehicle loses a little speed, instead of the car stopping dead. You push past students instead of walking through them, and running or riding into one knocks them back.
 - No table limits at roulette, dice, blackjack or poker: any bet or buy-in your UBCcard covers is accepted (the server still decides every outcome), and casino wins of $10,000 or more are logged for review without being blocked.
 - A vehicle left empty and stalled in deep water for 30 s sinks out of sight and returns to its parking spot, and other players see it go under.
 - Vehicles in water: cars, motorcycles, scooters and the bike wade through shallow water with drag and spray instead of hitting an invisible wall at the shore. Deep water stalls them and they settle a little below the surface; get out to swim. One shared `waterAt` depth query (sea, ponds, pools, the fountain) in `world/ground.js` drives it.
@@ -96,6 +97,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Third-person camera: the frame loop no longer throws whenever a wall or prop blocks the camera (a `const` was reassigned in the occlusion search).
 - Projectiles: paintball arcs match across frame rates, a half-drawn arrow is aimed for its real speed instead of landing low, the shared paintball limit no longer deletes your own shots in flight, and line-of-sight checks sample long lines every 0.5 m (up to 64 samples) so thin walls and crests block them.
 - Esc closes whatever is open (shops, the bus-stop board, the farm picker, the fishing rod, the phone camera, the killcam, popups, a casino table, the phone, notebook, backpack and sewing kit) and opens Settings only when nothing is; the Esc that frees a locked cursor no longer opens Settings.
 - Car and bike contact: cars no longer clip into 0.45–0.65 m ledges (the step a car climbs and the height that counts as a wall are now one constant, 0.45 m). Cars follow the ground's grade and leave it only when it falls away faster than gravity allows, so crests behave the same at any frame rate. A bike hitting a wall keeps its speed along the wall and turns to follow it, instead of halving its speed every physics step.
