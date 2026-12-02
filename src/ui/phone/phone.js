@@ -145,6 +145,12 @@ export class Phone {
     return !!this.apps.get(this.app)?.onKey?.(e);
   }
 
+  back() {
+    if (this.screen !== 'app') return false;
+    if (!this.apps.get(this.app)?.back?.()) this.home();
+    return true;
+  }
+
   onClose() {
     this.leave();
     this.notes.length = 0;

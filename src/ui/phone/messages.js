@@ -38,6 +38,12 @@ export function messagesApp({ social, isOpen, toast }) {
     social.markRead(c);
     view.querySelector('input').focus();
   };
+  const back = () => {
+    if (!code) return false;
+    code = null;
+    drawList();
+    return true;
+  };
   return {
     id: 'messages',
     name: 'Messages',
@@ -54,10 +60,7 @@ export function messagesApp({ social, isOpen, toast }) {
         const row = e.target.closest('[data-code]');
         if (row) openThread(row.dataset.code);
       });
-      view.querySelector('.ms-back').addEventListener('click', () => {
-        code = null;
-        drawList();
-      });
+      view.querySelector('.ms-back').addEventListener('click', back);
       view.querySelector('form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const input = e.target.elements.body, body = input.value.trim(), to = code;
@@ -90,5 +93,6 @@ export function messagesApp({ social, isOpen, toast }) {
       drawList();
     },
     onLeave() {},
+    back,
   };
 }

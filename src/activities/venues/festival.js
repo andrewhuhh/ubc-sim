@@ -6,6 +6,7 @@ import { Cast, castLook } from '../../npc/cast.js';
 import { hourNow, sunsetHour } from '../kit/venuekit.js';
 import { onWallet } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
+import { pushEsc, popEsc } from '../../core/escape.js';
 import { Blackjack } from '../casino/blackjack.js';
 import { Roulette } from '../casino/roulette.js';
 import { Dice } from '../casino/dice.js';
@@ -35,6 +36,7 @@ export class Festival {
     this.f = frame(FEST.at, FEST.heading);
     this.time = 0;
     this.active = null;
+    this.leave = () => this.close();
     this.dirty = false;
     this.released = false;
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, side: THREE.DoubleSide }));
@@ -329,6 +331,7 @@ export class Festival {
 
   open(b) {
     this.active = b;
+    pushEsc(this.leave);
     this.seatAt.copy(this.ctx.player.pos);
     this.railH = 0;
     b.game.opened?.();
@@ -344,6 +347,7 @@ export class Festival {
   close() {
     if (!this.active) return;
     this.active = null;
+    popEsc(this.leave);
     this.hover.visible = false;
     this.rail.hide();
     if (this.ctx.state() === 'play') this.ctx.lock?.();

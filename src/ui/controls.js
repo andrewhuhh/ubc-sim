@@ -1,4 +1,5 @@
 import { ACTIONS, FIXED, bindings as K, keyName, norm } from '../core/bindings.js';
+import { pushEsc, popEsc } from '../core/escape.js';
 
 const BLOCKED = new Set(['Ctrl', 'Meta']);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -7,11 +8,15 @@ export class ControlsPanel {
   constructor(root) {
     this.root = root;
     this.listen = null;
+    this.cancel = () => {
+      this.listen = this.pending = null;
+      this.render();
+    };
     this.render();
     K.on(() => this.render());
     root.addEventListener('click', (e) => this.click(e));
     addEventListener('keydown', (e) => this.key(e), true);
-    addEventListener('pointerdown', (e) => { if (this.listen && !this.root.contains(e.target)) this.stop(); }, true);
+    addEventListener('pointerdown', (e) => { if (this.listen && !this.root.contains(e.target)) this.cancel(); }, true);
   }
 
   render() {
@@ -28,6 +33,8 @@ export class ControlsPanel {
       '<div class="ui-btns kb-foot"><button type="button" class="ui-btn" data-reset>Reset to defaults</button></div>',
     ].join('');
     this.warn = this.root.querySelector('.kb-warn');
+    if (this.listen || this.pending) pushEsc(this.cancel);
+    else popEsc(this.cancel);
   }
 
   click(e) {
@@ -45,19 +52,10 @@ export class ControlsPanel {
       else K.set(p.id, p.slot, p.code);
       return;
     }
-    if (b.dataset.cancel != null) {
-      this.pending = null;
-      this.warn.hidden = true;
-      return;
-    }
+    if (b.dataset.cancel != null) return this.cancel();
     if (!b.dataset.id) return;
     this.listen = { id: b.dataset.id, slot: Number(b.dataset.slot) };
     this.pending = null;
-    this.render();
-  }
-
-  stop() {
-    this.listen = null;
     this.render();
   }
 
@@ -67,7 +65,6 @@ export class ControlsPanel {
     e.stopImmediatePropagation();
     if (e.repeat) return;
     const { id, slot } = this.listen;
-    if (e.code === 'Escape') return this.stop();
     if (e.code === 'Backspace') {
       this.listen = null;
       return K.set(id, slot, null);
