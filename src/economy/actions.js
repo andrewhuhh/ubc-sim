@@ -26,19 +26,19 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
  * Money that activities pay out, in cents. `max` caps one payout; the meter is a token bucket per source
  * (`burst` cents, refilling `perMin` a minute) that a payout draws from. Casino tables pay through their
  * own acts instead (see apply). `paintball` is the bounty for knocking out a student, whose fight only the
- * client simulates, so it stays tight; `pvp` (`server`) is paid only by the Region Durable Object
+ * client simulates, so its bucket sits just above an honest pace; `pvp` (`server`) is paid only by the Region Durable Object
  * (server/region.js) for a knockout it confirmed from its own record of the hits, never from POST /api/econ.
  */
 export const PAYOUTS = {
-  cairn: { max: 1000, burst: 3000, perMin: 1000 },
-  hack: { max: 1000, burst: 3000, perMin: 1000 },
-  stormwall: { max: 800, burst: 2400, perMin: 800 },
-  pong: { max: 600, burst: 1800, perMin: 600 },
-  trail6: { max: 600, burst: 1800, perMin: 600 },
+  cairn: { max: 2800, burst: 8400, perMin: 2800 },
+  hack: { max: 2800, burst: 8400, perMin: 2800 },
+  stormwall: { max: 1800, burst: 5400, perMin: 2700 },
+  pong: { max: 2000, burst: 6000, perMin: 3000 },
+  trail6: { max: 2000, burst: 6000, perMin: 3000 },
   bluechip: { max: 6000, burst: 12000, perMin: 4000 },
   dance: { max: 4000, burst: 8000, perMin: 3000 },
-  paintball: { max: 100, burst: 300, perMin: 100 },
-  pvp: { max: 200, burst: 1000, perMin: 400, server: true },
+  paintball: { max: 300, burst: 6000, perMin: 2000 },
+  pvp: { max: 800, burst: 4000, perMin: 2400, server: true },
 };
 
 /**
@@ -52,7 +52,7 @@ export const POKER_HOUSE = { burst: 5000, perMin: 500 };
  * stashed as is; mushrooms are rolled by forage. Fish and grown crops come only from cast/land and harvest.
  */
 export const FINDS = {
-  fungi: { burst: 20000, perMin: 3000 },
+  fungi: { burst: 60000, perMin: 7000 },
   produce: { burst: 5000, perMin: 1500 },
   seed: { burst: 2000, perMin: 400 },
 };

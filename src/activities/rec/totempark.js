@@ -251,7 +251,7 @@ export class TotemPark {
   over() {
     const g = this.game;
     const won = g.you > g.them, margin = g.you - g.them;
-    earn(won ? 6 : 2, 'pong');
+    earn(won ? 20 : 6, 'pong');
     const b = this.best;
     b.played = (b.played || 0) + 1;
     if (won) b.wins = (b.wins || 0) + 1;

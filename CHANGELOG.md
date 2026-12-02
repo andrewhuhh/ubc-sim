@@ -48,6 +48,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Higher payouts outside fishing, at roughly $14–20 a minute of focused play: garden crops (slow, rare ones pay most), mushrooms, Cairn, Hack Night, Storm the Wall, Trail 6, ping-pong and paintball knockouts ($3 a student, $8 a player). The server's payout and find caps were raised to match.
 - Cosmetic boxes come in three tiers at every seller: an $80 Clothbox (Common to Rare), a $600 Stylebox (standard odds) and a $2,000 Reserve Stylebox (no Commons, better odds), all drawing from the seller's theme.
 - Paintball and movement are checked by the server: the region relays only shots within the weapon's fire rate and hits in range on players in view (with damage capped), pays player knockout bounties itself from the hits it saw, keeps student-knockout bounties to $1 a minute, and stops relaying movement faster than the mode's top speed or jumps the game didn't announce (logged as anomalies, nobody is kicked).
 - Swimming: faster strokes (scaled to the walk and fun-mode gaits), a Shift sprint stroke that spends stamina, a plunge and splash when you hit the water at speed that carries your momentum for about a second, a hop at the surface, and climbing out onto docks, walls and edges up to about 4 m above the water with the climbing mantle. Swim top speeds live in `GAIT` in `player/traverse.js`.

@@ -52,7 +52,7 @@ const BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 export const weaponById = (id) => BY_ID.get(id) || DEFAULT_WEAPON;
 
 /** Body hits: health, the head multiplier, regeneration (per second, from this many seconds after the last hit) and bounties in cents. */
-export const PAINTBALL = { health: 150, headshot: 2, regen: 25, regenAfter: 4, bounty: { npc: 100, player: 200 }, bountyEvery: 60 };
+export const PAINTBALL = { health: 150, headshot: 2, regen: 25, regenAfter: 4, bounty: { npc: 300, player: 800 }, bountyEvery: 60 };
 
 /** The most damage one ball of a weapon can do at a charge (0 to 1), on the head. */
 export const damageCap = (w, charge = 1) => Math.round((w.damageMax ? w.damage + (w.damageMax - w.damage) * Math.max(0, Math.min(1, charge)) : w.damage) * PAINTBALL.headshot);
