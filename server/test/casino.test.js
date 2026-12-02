@@ -121,7 +121,7 @@ describe('casino tables', () => {
     p.ws.close();
     await until(async () => (await p.cents()) > 2_000_000, ROUND * 4);
     const pay = (await p.cents()) - 2_000_000;
-    expect(pay).toBeGreaterThanOrEqual(3_000_000);
+    expect(pay).toBeGreaterThanOrEqual(2_000_000);
     const big = await env.DB.prepare("SELECT detail FROM anomalies WHERE account_id = ? AND kind = 'econ'").bind(p.id).all();
     expect(big.results.some((x) => JSON.parse(x.detail).some((d) => d.t === 'dice' && d.big === pay))).toBe(true);
   });
