@@ -1,0 +1,463 @@
+// The inventory (I): one modal for everything you carry, opened the same way on foot, seated, in a vehicle or on a
+// boat. The world blurs behind a satchel-ledger spread: tabs by category, search and sort, a virtualised grid of
+// item cards with thumbnails from the shared thumbnailer, and a detail page with the item's value and actions.
+// Bag items come from economy/inventory.js and clothing pieces from the closet (grouped by item and variant).
+// On foot the held object also brings the bag prop to the hands and the camera frames the player (main.js).
+import { items, onBag, take, sellPieces } from '../../economy/inventory.js';
+import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice } from '../../economy/prices.js';
+import { grouped, wearPiece, takeOff } from '../../economy/closet.js';
+import { economy, onEconomy } from '../../net/ledger.js';
+import { PIECE, BANDS, WEAR, wearBand, pieceName } from '../../player/cosmeticdata.js';
+import { money } from '../../economy/wallet.js';
+import { bindings as K } from '../../core/bindings.js';
+import { store } from '../../core/store.js';
+import { TOUCH } from '../../core/quality.js';
+import { Thumbs } from '../../render/dressroom.js';
+
+const TABS = [
+  ['all', 'All'],
+  ['fish', 'Fish', ['fish', 'shellfish']],
+  ['forage', 'Forage', ['fungi']],
+  ['crops', 'Crops', ['produce', 'flowers', 'basket', 'seeds']],
+  ['finds', 'Finds', ['junk', 'treasure']],
+  ['boxes', 'Boxes', ['boxes']],
+  ['clothing', 'Clothing', ['clothing']],
+  ['tools', 'Tools', ['tools']],
+];
+const TAB_OF = Object.fromEntries(TABS.flatMap(([id, , cats]) => (cats || []).map((c) => [c, id])));
+const SORTS = [['value', 'Value'], ['name', 'Name'], ['new', 'Newest'], ['count', 'Count']];
+const SLOT_NAME = { top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Hat', eyes: 'Eyewear', bag: 'Bag', acc: 'Accessory', outfit: 'Outfit' };
+const CAT_NAME = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm basket', fungi: 'Mushroom', seeds: 'Seeds', boxes: 'Box', clothing: 'Clothing', tools: 'Tool' };
+const ARM_MS = 2500, ROW = 44;
+const NARROW = matchMedia('(max-width: 760px), (max-height: 480px)');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const wearName = (w) => WEAR[wearBand(w)].name;
+
+/**
+ * A virtualised list or grid: only the rows in view (plus one either side) exist in the DOM, and their elements are
+ * reused as it scrolls. size(width) returns { cols, cw, h } and draw(el, item, i) fills a reused element.
+ */
+class Virtual {
+  constructor(scroller, { size, make, draw }) {
+    Object.assign(this, { scroller, size, make, draw, list: [], pool: new Map(), spare: [], cols: 1, cw: 0, h: 40, w: 0 });
+    this.spacer = document.createElement('div');
+    this.spacer.className = 'inv-spacer';
+    scroller.append(this.spacer);
+    scroller.addEventListener('scroll', () => this.paint(), { passive: true });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => this.layout()).observe(scroller);
+  }
+
+  set(list) {
+    this.list = list;
+    this.layout(true);
+  }
+
+  layout(force) {
+    const w = this.scroller.clientWidth;
+    if (!w) return;
+    const s = this.size(w);
+    if (!force && w === this.w && s.cols === this.cols && s.h === this.h) return;
+    Object.assign(this, { w, cols: s.cols, cw: s.cw, h: s.h });
+    this.spacer.style.height = Math.ceil(this.list.length / this.cols) * this.h + 'px';
+    this.paint(true);
+  }
+
+  paint(force) {
+    if (!this.w) return;
+    const top = this.scroller.scrollTop, H = this.scroller.clientHeight || 400;
+    const r0 = Math.max(0, Math.floor(top / this.h) - 1), r1 = Math.ceil((top + H) / this.h) + 1;
+    const lo = r0 * this.cols, hi = Math.min(this.list.length, r1 * this.cols);
+    const gap = this.cols > 1 ? (this.w - this.cw * this.cols) / (this.cols - 1) : 0;
+    for (const [i, el] of this.pool) {
+      if (i >= lo && i < hi) continue;
+      this.pool.delete(i);
+      el.hidden = true;
+      this.spare.push(el);
+    }
+    for (let i = lo; i < hi; i++) {
+      let el = this.pool.get(i);
+      const fresh = !el;
+      if (fresh) {
+        el = this.spare.pop() || this.spacer.appendChild(this.make());
+        el.hidden = false;
+        this.pool.set(i, el);
+      }
+      el.style.transform = 'translate(' + (i % this.cols) * (this.cw + gap) + 'px,' + Math.floor(i / this.cols) * this.h + 'px)';
+      el.style.width = this.cw + 'px';
+      el.style.height = this.h - (this.cols > 1 ? 8 : 0) + 'px';
+      if (fresh || force) this.draw(el, this.list[i], i);
+    }
+  }
+
+  /** Scrolls so item i is in view. */
+  reveal(i) {
+    const y = Math.floor(i / this.cols) * this.h, s = this.scroller;
+    if (y < s.scrollTop) s.scrollTop = y;
+    else if (y + this.h > s.scrollTop + s.clientHeight) s.scrollTop = y + this.h - s.clientHeight;
+  }
+}
+
+export class Inventory {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.open = false;
+    this.pref = { tab: 'all', sort: 'value', ...store.get('inv', {}) };
+    this.query = '';
+    this.groups = [];
+    this.shown = [];
+    this.sel = null;
+    this.armed = null;
+    this.thumbs = new Thumbs({ size: 128, cap: 600 });
+    this.big = new Thumbs({ size: 288, cap: 40 });
+    this.build();
+    const refresh = () => { if (this.open) this.fill(); };
+    onBag(refresh);
+    let closet = economy().closet;
+    onEconomy((s) => {
+      if (s.closet === closet) return;
+      closet = s.closet;
+      refresh();
+    });
+  }
+
+  build() {
+    const root = (this.root = document.createElement('div'));
+    root.id = 'inventory';
+    root.hidden = true;
+    root.innerHTML = '<div class="inv-veil"></div><section class="inv-book" role="dialog" aria-label="Inventory">'
+      + '<div class="inv-page inv-left"><header class="inv-head"><h1>Inventory</h1><span class="inv-sum"></span><button type="button" class="inv-x" aria-label="Close">&times;</button></header>'
+      + '<nav class="inv-tabs">' + TABS.map(([id, label]) => '<button type="button" data-tab="' + id + '">' + label + '<i></i></button>').join('') + '</nav>'
+      + '<div class="inv-tools"><input type="search" class="inv-q" placeholder="Search" aria-label="Search" enterkeyhint="search"><select class="inv-sort" aria-label="Sort">' + SORTS.map(([id, l]) => '<option value="' + id + '">' + l + '</option>').join('') + '</select></div>'
+      + '<div class="inv-grid"></div><p class="inv-empty" hidden></p></div>'
+      + '<div class="inv-page inv-right"><button type="button" class="inv-back">&lsaquo; Back</button><div class="inv-detail"></div></div></section>';
+    document.body.append(root);
+    const $ = (s) => root.querySelector(s);
+    Object.assign(this, { book: $('.inv-book'), sum: $('.inv-sum'), tabs: $('.inv-tabs'), q: $('.inv-q'), sortEl: $('.inv-sort'), empty: $('.inv-empty'), detail: $('.inv-detail') });
+    $('.inv-x').addEventListener('click', () => this.ctx.close());
+    $('.inv-back').addEventListener('click', () => this.unpick());
+    this.tabs.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tab]');
+      if (b) this.setTab(b.dataset.tab);
+    });
+    this.q.addEventListener('input', () => { this.query = this.q.value.trim().toLowerCase(); this.filter(); });
+    this.q.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== 'ArrowDown') return;
+      this.q.blur();
+      if (this.shown[0]) this.pick(this.shown[0]);
+    });
+    this.sortEl.addEventListener('change', () => { this.pref.sort = this.sortEl.value; this.savePref(); this.filter(); });
+    this.grid = new Virtual($('.inv-grid'), {
+      size: (w) => {
+        const min = w < 420 ? 96 : 112, cols = Math.max(2, Math.floor((w + 8) / (min + 8))), cw = (w - 8 * (cols - 1)) / cols;
+        return { cols, cw, h: Math.round(cw * 0.72 + 54) };
+      },
+      make: () => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'inv-card';
+        el.innerHTML = '<span class="inv-thumb"><canvas width="128" height="128"></canvas><em></em></span><b></b><span class="inv-n"></span><small></small>';
+        return el;
+      },
+      draw: (el, g) => {
+        el.dataset.key = g.key;
+        el.classList.toggle('on', g === this.sel);
+        el.classList.toggle('shiny', !!g.shiny);
+        el.classList.toggle('worn', !!g.worn);
+        el.style.setProperty('--band', g.band || 'transparent');
+        el.querySelector('b').textContent = g.name;
+        el.querySelector('.inv-n').textContent = g.n > 1 ? '×' + g.n : '';
+        el.querySelector('small').textContent = g.each ? money(g.each) : '';
+        this.thumb(this.thumbs, el.querySelector('canvas'), el.querySelector('em'), g);
+      },
+    });
+    $('.inv-grid').addEventListener('click', (e) => {
+      const c = e.target.closest('.inv-card');
+      const g = c && this.groups.find((x) => x.key === c.dataset.key);
+      if (g) this.pick(g);
+    });
+    this.detail.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b && !b.disabled) this.act(b.dataset.act, b.dataset.u);
+    });
+  }
+
+  /** Phone-sized: the detail page slides over the grid instead of sitting beside it. */
+  get narrow() {
+    return NARROW.matches;
+  }
+
+  /** A card's or the detail page's picture: a 3D thumbnail, or an icon for things without a model. */
+  thumb(thumbs, cv, em, g) {
+    em.innerHTML = g.icon || '';
+    cv.hidden = !g.shot;
+    if (g.shot && cv.dataset.thumb !== g.key) thumbs.want(cv, g.key, g.shot);
+  }
+
+  show(on, flat) {
+    this.open = on;
+    this.root.classList.toggle('flat', !!flat || TOUCH);
+    this.armed = null;
+    if (!on) {
+      this.q.blur();
+      return;
+    }
+    this.sortEl.value = this.pref.sort;
+    this.root.classList.remove('picked');
+    if (this.narrow) this.sel = null;
+    this.fill();
+    requestAnimationFrame(() => this.grid.layout(true));
+  }
+
+  savePref() {
+    store.set('inv', { tab: this.pref.tab, sort: this.pref.sort });
+  }
+
+  setTab(id) {
+    if (!TABS.some((t) => t[0] === id)) return;
+    this.pref.tab = id;
+    this.savePref();
+    this.grid.scroller.scrollTop = 0;
+    this.filter();
+  }
+
+  /** Every stack you carry: bag items by kind (and shine), pieces by item and variant, and the tools. */
+  collect() {
+    const out = new Map();
+    for (const e of items()) {
+      if (!itemOf(e)) continue;
+      const key = e.k + ':' + e.id + (e.shiny ? '*' : '') + (e.q ? '~' + e.q : '');
+      let g = out.get(key);
+      if (!g) {
+        const cat = category(e);
+        out.set(key, g = { key, kind: e.k === 'box' ? 'box' : 'bag', cat, tab: TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + (e.shiny ? ' ✦' : ''), shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e) });
+      }
+      g.list.push(e);
+      g.at = Math.max(g.at, e.at || 0);
+    }
+    for (const g of out.values()) {
+      g.list.sort((a, b) => price(b) - price(a));
+      g.n = g.list.length;
+      g.each = price(g.list[0]);
+      g.total = g.list.reduce((s, e) => s + price(e), 0);
+    }
+    const fit = this.ctx.fit?.() || {};
+    for (const [k, copies] of grouped(economy().closet?.pieces || [])) {
+      const p = PIECE[copies[0].id], best = copies.find((x) => this.worn(fit, x)) || copies[0];
+      out.set('pc:' + k, {
+        key: 'pc:' + k, kind: 'piece', cat: 'clothing', tab: 'clothing', name: pieceName(p, best.c), p, list: copies, n: copies.length, band: BANDS[p.band].color,
+        each: piecePrice(p, best.w, best.c), total: copies.reduce((s, x) => s + piecePrice(p, x.w, x.c), 0), at: Math.max(...copies.map((x) => x.at || 0)),
+        worn: copies.some((x) => this.worn(fit, x)), shot: () => this.ctx.pieceShot?.(p.id, best.c ?? null, best.w, best.s),
+      });
+    }
+    for (const t of this.ctx.tools?.() || []) out.set('tool:' + t.id, { key: 'tool:' + t.id, kind: 'tool', cat: 'tools', tab: 'tools', name: t.name, icon: t.icon, tool: t, n: 1, each: 0, total: 0, at: 0, list: [] });
+    return [...out.values()];
+  }
+
+  shotFor(e) {
+    return () => {
+      const object = this.ctx.model?.(e);
+      return object && { object, view: { yaw: 0.6, elev: 0.5, pad: 1.05 } };
+    };
+  }
+
+  worn(fit, x) {
+    return Object.values(fit).some((f) => Array.isArray(f) && f[4] === x.u);
+  }
+
+  fill() {
+    this.groups = this.collect();
+    const things = this.groups.filter((g) => g.kind !== 'tool');
+    const n = things.reduce((s, g) => s + g.n, 0), worth = things.reduce((s, g) => s + g.total, 0);
+    this.sum.textContent = n ? n + ' · ' + money(worth) : '';
+    for (const b of this.tabs.children) {
+      const id = b.dataset.tab, c = id === 'all' ? things.length : this.groups.filter((g) => g.tab === id).length;
+      b.querySelector('i').textContent = c && id !== 'tools' ? c : '';
+      b.disabled = id !== 'all' && !c;
+    }
+    if (this.pref.tab !== 'all' && !this.groups.some((g) => g.tab === this.pref.tab)) this.pref.tab = 'all';
+    if (this.sel) this.sel = this.groups.find((g) => g.key === this.sel.key) || null;
+    this.filter();
+  }
+
+  filter() {
+    const { tab, sort } = this.pref, q = this.query;
+    for (const b of this.tabs.children) b.classList.toggle('on', b.dataset.tab === tab);
+    const by = {
+      value: (a, b) => b.each - a.each,
+      name: (a, b) => a.name.localeCompare(b.name),
+      new: (a, b) => b.at - a.at,
+      count: (a, b) => b.n - a.n,
+    }[sort] || (() => 0);
+    this.shown = this.groups
+      .filter((g) => (tab === 'all' ? g.kind !== 'tool' : g.tab === tab) && (!q || g.name.toLowerCase().includes(q) || CAT_NAME[g.cat]?.toLowerCase().includes(q)))
+      .sort((a, b) => by(a, b) || a.name.localeCompare(b.name));
+    this.empty.hidden = !!this.shown.length;
+    this.empty.textContent = q ? 'Nothing matches.' : 'Nothing here yet.';
+    if (this.sel && !this.shown.includes(this.sel) && !this.narrow) this.sel = null;
+    if (!this.sel && !this.narrow) this.sel = this.shown[0] || null;
+    this.grid.set(this.shown);
+    this.render();
+  }
+
+  pick(g) {
+    this.sel = g;
+    this.armed = null;
+    this.root.classList.toggle('picked', !!g);
+    this.grid.paint(true);
+    if (g) {
+      const i = this.shown.indexOf(g);
+      if (i >= 0) this.grid.reveal(i);
+      this.ctx.sound?.tick?.();
+    }
+    this.render();
+  }
+
+  unpick() {
+    this.root.classList.remove('picked');
+    if (this.narrow) this.sel = null;
+    this.grid.paint(true);
+  }
+
+  render() {
+    const g = this.sel;
+    if (!g) {
+      this.detail.innerHTML = '';
+      return;
+    }
+    const head = '<figure class="inv-hero"><canvas width="288" height="288"></canvas><em></em></figure>'
+      + '<h2' + (g.band ? ' style="--band:' + g.band + '"' : '') + '>' + esc(g.name) + '</h2>';
+    const body = g.kind === 'piece' ? this.pieceBody(g) : g.kind === 'tool' ? this.toolBody(g) : this.bagBody(g);
+    this.detail.innerHTML = head + body;
+    this.thumb(this.big, this.detail.querySelector('canvas'), this.detail.querySelector('em'), g);
+    const list = this.detail.querySelector('.inv-copies');
+    if (list) this.copies(list, g);
+  }
+
+  facts(g, label) {
+    return '<dl class="inv-facts"><div><dt>Have</dt><dd>' + g.n + '</dd></div><div><dt>' + label + '</dt><dd>' + money(g.each) + '</dd></div>'
+      + (g.n > 1 ? '<div><dt>All</dt><dd>' + money(g.total) + '</dd></div>' : '') + '</dl>';
+  }
+
+  bagBody(g) {
+    const e = g.list[0], it = itemOf(e), detail = detailOf(e);
+    const sub = CAT_NAME[g.cat] + (detail && (g.n === 1 || g.kind === 'box') ? ' · ' + esc(detail) : '');
+    const acts = [];
+    if (g.kind === 'box') {
+      const why = this.ctx.canOpen?.();
+      acts.push('<button type="button" class="main" data-act="open"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Open</button>');
+    } else {
+      const why = this.ctx.canHold?.();
+      acts.push('<button type="button" class="main" data-act="hold"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Hold</button>');
+      const q = this.ctx.quote?.(g.list);
+      if (q?.who) acts.push('<span class="inv-no">' + esc(q.who) + ' doesn\'t buy this</span>');
+      else if (q) acts.push('<button type="button" data-act="sell">Sell · ' + money(q.one) + '</button>' + (q.all ? '<button type="button" data-act="sellall">All · ' + money(q.all) + '</button>' : ''));
+    }
+    acts.push('<button type="button" class="ghost' + (this.armed === 'drop' ? ' armed' : '') + '" data-act="drop">' + (this.armed === 'drop' ? 'Drop one?' : 'Drop') + '</button>');
+    const msgs = it?.msgs ? '<div class="inv-msgs">' + g.list.slice(0, 6).map((x) => '<q>' + esc(it.msgs[x.m] ?? it.msgs[0]) + '</q>').join('') + '</div>' : '';
+    const sizes = g.n > 1 && detail && g.kind !== 'box' ? '<ul class="inv-sizes">' + g.list.slice(0, 60).map((x) => '<li><span>' + esc(detailOf(x)) + '</span><span>' + money(price(x)) + '</span></li>').join('') + '</ul>' : '';
+    return '<p class="inv-sub">' + sub + '</p>' + this.facts(g, g.n > 1 ? 'Best' : 'Value') + '<div class="inv-acts">' + acts.join('') + '</div>' + msgs + sizes;
+  }
+
+  pieceBody(g) {
+    const p = g.p, m = this.ctx.market?.();
+    const spares = m && g.n > 1 ? '<div class="inv-acts"><button type="button" data-act="spares">Sell spares · ' + money(this.spares(g).reduce((s, x) => s + piecePrice(p, x.w, x.c), 0)) + '</button></div>' : '';
+    return '<p class="inv-sub"><span style="color:' + BANDS[p.band].color + '">' + BANDS[p.band].name + '</span> · ' + (SLOT_NAME[p.slot] || p.slot) + '</p>'
+      + this.facts(g, 'Value') + spares + '<div class="inv-copies"></div>';
+  }
+
+  toolBody(g) {
+    const why = g.tool.why?.();
+    return '<div class="inv-acts"><button type="button" class="main" data-act="use"' + (why ? ' disabled' : '') + '>' + esc(g.tool.verb || 'Use') + '</button>' + (why ? '<span class="inv-no">' + esc(why) + '</span>' : '') + '</div>';
+  }
+
+  /** Each copy of a piece: its wear, value and Wear or Take off, with Sell at a shopkeeper. Virtualised, since copies can run to hundreds. */
+  copies(el, g) {
+    const p = g.p, m = this.ctx.market?.(), fit = this.ctx.fit?.() || {};
+    el.style.height = Math.min(g.n, 6) * ROW + 'px';
+    new Virtual(el, {
+      size: (w) => ({ cols: 1, cw: w, h: ROW }),
+      make: () => Object.assign(document.createElement('div'), { className: 'inv-copy' }),
+      draw: (row, x) => {
+        const on = this.worn(fit, x), wb = wearBand(x.w);
+        row.classList.toggle('on', on);
+        row.innerHTML = '<i data-w="' + wb + '">' + wearName(x.w) + '</i><small>' + x.w.toFixed(3) + '</small>'
+          + '<button type="button" data-act="wear" data-u="' + x.u + '">' + (on ? 'Take off' : 'Wear') + '</button>'
+          + (m ? '<button type="button" data-act="sellpc" data-u="' + x.u + '">Sell · ' + money(piecePrice(p, x.w, x.c)) + '</button>' : '<span>' + money(piecePrice(p, x.w, x.c)) + '</span>');
+      },
+    }).set(g.list);
+  }
+
+  /** Copies you'd sell as spares: all but the one you wear, else all but the cleanest. */
+  spares(g) {
+    const fit = this.ctx.fit?.() || {}, keep = g.list.find((x) => this.worn(fit, x)) || g.list[0];
+    return g.list.filter((x) => x !== keep);
+  }
+
+  act(what, u) {
+    const g = this.sel, ctx = this.ctx;
+    if (!g) return;
+    if (what !== 'drop') this.armed = null;
+    if (what === 'hold') return ctx.hold?.(g.list[0]);
+    if (what === 'open') return ctx.openBox?.(g.list[0].id);
+    if (what === 'use') return g.tool.use();
+    if (what === 'sell' || what === 'sellall') {
+      ctx.sell?.(g.key, what === 'sellall');
+      return this.render();
+    }
+    if (what === 'drop') {
+      clearTimeout(this.armT);
+      if (this.armed !== 'drop') {
+        this.armed = 'drop';
+        this.armT = setTimeout(() => { if (this.armed === 'drop') { this.armed = null; this.render(); } }, ARM_MS);
+        return this.render();
+      }
+      this.armed = null;
+      take([g.list[g.list.length - 1].u]);
+      return this.render();
+    }
+    if (what === 'wear') {
+      const fit = ctx.fit?.() || {}, x = g.list.find((c) => c.u === u);
+      if (!x) return;
+      ctx.wear?.(this.worn(fit, x) ? takeOff(fit, g.p.slot) : wearPiece(fit, [x.id, x.c ?? null, x.w, x.s, x.u]));
+      return this.fill();
+    }
+    if (what === 'sellpc' || what === 'spares') {
+      const m = ctx.market?.(), list = what === 'spares' ? this.spares(g) : g.list.filter((c) => c.u === u);
+      if (!m || !list.length) return;
+      const fit = ctx.fit?.() || {}, r = sellPieces(m.shop.id, list.map((x) => x.u), list.some((x) => this.worn(fit, x)));
+      if (!r.ok) return;
+      const name = pieceName(g.p, list[0].c);
+      m.shop.stall?.ring(r.c, (list.length > 1 ? list.length + ' × ' : '') + name);
+      ctx.toast?.('Sold ' + (list.length > 1 ? list.length + ' × ' : '') + name + ' for ' + money(r.c), 2200);
+      ctx.sound?.chime?.([660, 880, 1046]);
+    }
+  }
+
+  /** Arrow keys (or the movement keys) move through the grid, number keys pick a tab, / searches. */
+  onKey(e) {
+    if (e.key === '/') {
+      e.preventDefault();
+      this.q.focus();
+      return true;
+    }
+    const n = Number(e.key);
+    if (n >= 1 && n <= TABS.length) {
+      if (!this.tabs.children[n - 1].disabled) this.setTab(TABS[n - 1][0]);
+      return true;
+    }
+    const cols = this.grid.cols;
+    const step = e.code === 'ArrowRight' || K.is(e, 'right') ? 1 : e.code === 'ArrowLeft' || K.is(e, 'left') ? -1
+      : e.code === 'ArrowDown' || K.is(e, 'back') ? cols : e.code === 'ArrowUp' || K.is(e, 'forward') ? -cols : 0;
+    if (!step || !this.shown.length) return false;
+    const i = this.shown.indexOf(this.sel);
+    this.pick(this.shown[Math.max(0, Math.min(this.shown.length - 1, i < 0 ? 0 : i + step))]);
+    return true;
+  }
+
+  /** Esc on a phone-sized screen goes back from the detail page to the grid before it closes. */
+  onEsc() {
+    if (!this.narrow || !this.root.classList.contains('picked')) return false;
+    this.unpick();
+    return true;
+  }
+}
