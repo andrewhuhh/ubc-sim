@@ -7,6 +7,7 @@ import { NpcHud } from './npcui.js';
 import { heightAt } from '../world/terrain.js';
 import { QUALITY } from '../core/quality.js';
 import { gameNow } from '../net/clock.js';
+import { DAY_MS } from '../core/gametime.js';
 import { makeFight, isCombat } from './npcfight.js';
 import { bindings as K } from '../core/bindings.js';
 import { hitTargets } from '../core/targets.js';
@@ -18,6 +19,10 @@ const ROUTE_RADIUS = 330;
 const MAX_ACTIVE = QUALITY.crowd;
 const H = 3600;
 const DAY = 24 * H;
+const RATE = DAY / (DAY_MS / 1000);
+const EDGE = 25;
+const WALK = 2 * H;
+const RETARGETS = 3;
 const SLICES = 20;
 const GREET_RANGE = 3.6;
 const YEARS = ['1st', '2nd', '3rd', '4th', '5th'];
@@ -151,7 +156,7 @@ export function addCrowd(data, group, paint, ground) {
   let hud = null;
   const queue = [];
   const active = [];
-  let slice = 0, wet = null, day = -1, anchor = null, now = 0, nowDay = 1, clockAt = -1e9, live = null, time = 0;
+  let slice = 0, wet = null, day = -1, anchor = null, now = 0, nowDay = 1, clockAt = -1e9, live = null, time = 0, rate = RATE;
   let candidate = null;
   const focusPos = new THREE.Vector3();
   const lastFocus = new THREE.Vector3(1e9, 0, 0);
@@ -165,28 +170,39 @@ export function addCrowd(data, group, paint, ground) {
 
   const planFor = (c) => {
     if (!c.plan || c.plan.day !== day || c.plan.wet !== wet) {
+      const yesterday = (day + 6) % 7;
+      c.prev = c.plan?.day === yesterday && c.plan.wet === wet ? c.plan : planDay(campus, c, yesterday, wet);
       c.plan = planDay(campus, c, day, wet);
-      c.prev = planDay(campus, c, (day + 6) % 7, wet);
     }
   };
 
   const status = (c) => {
     planFor(c);
-    const w = whereAt(c.plan, c.prev, now);
-    const rt = c.rt;
-    if (rt && rt.leg && !w.leg && w.plan === c.plan) {
-      const tau = now - rt.leg.depart - rt.lag;
-      if (rt.leg.route && tau >= 0 && tau < rt.leg.route.duration) return { ...w, leg: rt.leg, t: now, item: null };
-    }
-    return w;
+    return whereAt(c.plan, c.prev, now);
   };
 
-  const activate = (c) => {
+  const lastLeg = (c) => {
+    const legs = c.plan.legs;
+    let k = -1;
+    for (let j = 0; j < legs.length && legs[j].depart <= now; j++) k = j;
+    if (k >= 0) return [legs[k], now - legs[k].depart];
+    const y = c.prev.legs[c.prev.legs.length - 1];
+    return y ? [y, now + DAY - y.depart] : [null, 0];
+  };
+
+  const view = { on: false, x: 0, z: 0, fx: 0, fz: 1, cos: 0 };
+  const inView = (x, z) => {
+    if (!view.on) return true;
+    const dx = x - view.x, dz = z - view.z, d = Math.hypot(dx, dz);
+    return d < 4 || (dx * view.fx + dz * view.fz) / d > view.cos;
+  };
+
+  const activate = (c, dest, route, tau, go) => {
     if (c.rt) return;
     const look = { ...c.look, shirt: c.look.shirt.clone() };
     const rt = {
-      x: 0, y: 0, z: 0, heading: hash(c.id, 3) * 6.28, lag: 0, off: 0, phase: hash(c.id, 4) * 6.28, speed: 0, sit: 0, wave: 0, headYaw: 0,
-      mode: 'rail', modeT: 0, fade: 0, leg: null, bubble: null, bubbleUntil: 0, waved: 0, look, fresh: true,
+      x: 0, y: 0, z: 0, heading: hash(c.id, 3) * 6.28, off: 0, phase: hash(c.id, 4) * 6.28, speed: 0, sit: 0, wave: 0, headYaw: 0,
+      mode: 'rail', modeT: 0, fade: 0, dest, route, tau, go, rejoin: false, bubble: null, bubbleUntil: 0, waved: 0, look, fresh: true,
       fx: 0, fz: 0, shooter: null, startle: 0, tipX: 0, tipZ: 0, kneel: 0, cover: 0, thr: 0,
     };
     rt.target = {
@@ -245,33 +261,53 @@ export function addCrowd(data, group, paint, ground) {
     hud?.showCard(
       '<b>' + escape(c.name) + '</b>' +
       '<span>' + YEARS[c.year - 1] + '-year ' + escape(c.major.name) + ' · ' + escape(home) + '</span>' +
-      '<em>' + escape(w.leg ? w.leg.go : w.item?.text || 'Hanging around') + '</em>',
+      '<em>' + escape((rt.route && rt.tau < rt.route.duration ? rt.go : w.item?.text) || 'Hanging around') + '</em>',
       6500,
     );
     return true;
   }
 
-  const coarse = (c) => {
+  const coarse = (c, full) => {
+    if (c.rt) return;
     const w = status(c);
-    let x, z, ready = true;
-    if (w.leg) {
-      if (w.leg.route) {
-        railAt(w.leg.route, w.t - w.leg.depart, rail);
-        x = rail.x; z = rail.z;
-      } else {
-        const f = clamp((w.t - w.leg.depart) / w.leg.est, 0, 1);
-        x = w.leg.from.x + (w.leg.to.x - w.leg.from.x) * f;
-        z = w.leg.from.z + (w.leg.to.z - w.leg.from.z) * f;
-        ready = false;
-        if (Math.hypot(x - focusPos.x, z - focusPos.z) < ROUTE_RADIUS && !w.leg.queued) {
-          w.leg.queued = true;
-          queue.push([c, w.leg]);
-        }
+    if (!w.leg && w.place.kind === 's' && !w.place.vanish) {
+      const d = Math.hypot(w.place.x - focusPos.x, w.place.z - focusPos.z);
+      if (d < RADIUS && (full || d > RADIUS - EDGE || !inView(w.place.x, w.place.z)) && active.length < MAX_ACTIVE && !fight.away(c)) activate(c, w.place, null, 0, null);
+      return;
+    }
+    const [leg, ago] = lastLeg(c);
+    if (!leg || ago > WALK) return;
+    const tau = ago / rate;
+    if (!leg.route) {
+      const est = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z) * 1.45 / c.speed + 10;
+      if (tau >= est) return;
+      const f = tau / est;
+      const x = leg.from.x + (leg.to.x - leg.from.x) * f, z = leg.from.z + (leg.to.z - leg.from.z) * f;
+      if (Math.hypot(x - focusPos.x, z - focusPos.z) < ROUTE_RADIUS && !leg.queued) {
+        leg.queued = true;
+        queue.push([c, leg]);
       }
-    } else if (w.place.kind === 's' && !w.place.vanish) {
-      x = w.place.x; z = w.place.z;
-    } else return;
-    if (ready && !c.rt && active.length < MAX_ACTIVE && Math.hypot(x - focusPos.x, z - focusPos.z) < RADIUS && !fight.away(c)) activate(c);
+      return;
+    }
+    if (tau >= leg.route.duration) return;
+    railAt(leg.route, tau, rail);
+    const d = Math.hypot(rail.x - focusPos.x, rail.z - focusPos.z);
+    const door = leg.route.fadeStart && rail.s < 1.6;
+    if (d < RADIUS && (full || door || d > RADIUS - EDGE || !inView(rail.x, rail.z)) && active.length < MAX_ACTIVE && !fight.away(c)) activate(c, leg.to, leg.route, tau, leg.go);
+  };
+
+  let retargets = 0;
+  const retarget = (c, w) => {
+    const rt = c.rt, dest = w.leg ? w.leg.to : w.place;
+    const go = (w.leg || lastLeg(c)[0])?.go;
+    const still = !rt.route || rt.tau >= rt.route.duration;
+    if (w.leg && still && Math.hypot(rt.x - w.leg.from.x, rt.z - w.leg.from.z) < 3) {
+      w.leg.route ??= buildRoute(nav, c, w.leg);
+      Object.assign(rt, { dest, route: w.leg.route, tau: 0, go });
+      return;
+    }
+    const from = { kind: 's', x: rt.x, z: rt.z, node: nav.nearest(rt.x, rt.z, 80) };
+    Object.assign(rt, { dest, route: buildRoute(nav, c, { from, to: dest, depart: now }), tau: 0, go });
   };
 
   const probeAt = { tx: 0, tz: 0, dirx: 0, dirz: 0, rx: 0, rz: 0, off: 0, push: 0, blocked: false };
@@ -288,33 +324,31 @@ export function addCrowd(data, group, paint, ground) {
 
   const stepActive = (c, dt, rain) => {
     const rt = c.rt;
+    if (rt.mode === 'rejoin' && !rt.rejoin) { rt.rejoin = true; rt.dest = null; }
+    else if (rt.mode === 'rail') rt.rejoin = false;
     const w = status(c);
+    if (rt.dest !== (w.leg ? w.leg.to : w.place) && retargets > 0 && (!isCombat(rt.mode) || rt.mode === 'rejoin')) {
+      retargets--;
+      retarget(c, w);
+    }
     let tx, tz, moving = false, fade = 1, dirx = Math.sin(rt.heading), dirz = Math.cos(rt.heading), sitTarget = 0, place = null;
-    if (w.leg) {
-      if (!w.leg.route) w.leg.route = buildRoute(nav, c, w.leg);
-      if (rt.leg !== w.leg) {
-        if (rt.leg && !rt.fresh) rt.lag = 0;
-        rt.leg = w.leg;
-      }
-      const route = w.leg.route;
-      const tau = Math.max(0, w.t - w.leg.depart - rt.lag);
-      railAt(route, tau, rail);
+    const route = rt.route;
+    if (route && rt.tau < route.duration) {
+      railAt(route, rt.tau, rail);
       tx = rail.x; tz = rail.z; moving = rail.moving; dirx = rail.dx; dirz = rail.dz;
       if (route.fadeStart) fade = Math.min(fade, rail.s / 1.6);
       if (route.fadeEnd) fade = Math.min(fade, (route.length - rail.s) / 1.6);
-      if (rt.fresh && fade < 0.05 && tau >= route.duration - 0.1) return deactivate(c);
+    } else if (rt.dest && rt.dest.kind === 's' && !rt.dest.vanish) {
+      place = rt.dest;
+      tx = place.x; tz = place.z;
+      sitTarget = place.sit ? 1 : 0;
+    } else if (!rt.dest) {
+      tx = rt.x; tz = rt.z;
     } else {
-      rt.leg = null;
-      rt.lag = 0;
-      place = w.place;
-      if (place.kind !== 's' || place.vanish) {
-        if (rt.mode === 'rail' || rt.fade < 0.05) return deactivate(c);
-        tx = rt.x; tz = rt.z; fade = 0;
-      } else {
-        tx = place.x; tz = place.z;
-        sitTarget = place.sit ? 1 : 0;
-      }
+      if (rt.mode === 'rail' || rt.fade < 0.05) return deactivate(c);
+      tx = rt.x; tz = rt.z; fade = 0;
     }
+    let pace = 1;
     const d = Math.hypot(tx - focusPos.x, tz - focusPos.z);
     if (d > RADIUS + 15) return deactivate(c);
     if (isCombat(rt.mode)) fade = rt.mode === 'rejoin' ? Math.max(fade, clamp(Math.hypot(rt.fx - tx, rt.fz - tz) / 3 - 0.3, 0, 1)) : 1;
@@ -328,10 +362,11 @@ export function addCrowd(data, group, paint, ground) {
     }
     const rx = -dirz, rz = dirx;
     const px = focusPos.x - rt.x, pz = focusPos.z - rt.z, pd = Math.hypot(px, pz);
+    if (rt.mode === 'rail' && route && rt.tau < route.duration && pd > 40 && !inView(rt.x, rt.z) && lastLeg(c)[1] > WALK) return deactivate(c);
     rt.modeT += dt;
     let faceX = null, faceZ = null;
     if (rt.mode === 'rail') {
-      if (rt.startle > 0.45) rt.lag += dt;
+      if (rt.startle > 0.45) pace = 0;
       if (moving) {
         const S = probeAt;
         S.tx = tx; S.tz = tz; S.dirx = dirx; S.dirz = dirz; S.rx = rx; S.rz = rz; S.off = rt.off; S.push = 0; S.blocked = false;
@@ -339,7 +374,7 @@ export function addCrowd(data, group, paint, ground) {
         if (pd < 4) probe(focusPos.x, focusPos.z, 0.8);
         const { push, blocked } = probeAt;
         rt.off += (clamp(push, -1.6, 1.6) - rt.off) * (1 - Math.exp(-2.5 * dt));
-        rt.lag = blocked ? rt.lag + dt * 0.85 : Math.max(0, rt.lag - dt * (rt.lag > 20 ? 0.4 : 0.18));
+        if (blocked) pace = Math.min(pace, 0.15);
         tx += rx * rt.off; tz += rz * rt.off;
       } else {
         rt.off *= Math.exp(-2 * dt);
@@ -351,14 +386,13 @@ export function addCrowd(data, group, paint, ground) {
         rt.modeT = 0;
       }
     } else {
-      rt.lag += dt;
+      if (rt.mode !== 'wave') pace = 0;
       if (rt.mode === 'greet') {
         faceX = focusPos.x; faceZ = focusPos.z;
         tx = rt.x; tz = rt.z;
         if (rt.modeT > 4) rt.mode = 'rail';
       } else if (rt.mode === 'wave') {
         if (rt.modeT > 1.4) rt.mode = 'rail';
-        rt.lag -= dt;
       } else {
         fight.step(c, dt, tx, tz, combat);
         tx = rt.fx; tz = rt.fz;
@@ -366,6 +400,7 @@ export function addCrowd(data, group, paint, ground) {
         fade = Math.min(fade, combat.fade);
       }
     }
+    if (route) rt.tau += dt * pace;
     const free = isCombat(rt.mode);
     const k = free ? 1 : 1 - Math.exp(-10 * dt);
     const ox = rt.x, oz = rt.z;
@@ -432,32 +467,32 @@ export function addCrowd(data, group, paint, ground) {
       const t0 = performance.now();
       if (t0 - clockAt > 1000 || !live) { live = liveClock(); clockAt = t0; }
       const before = now;
-      const liveSec = live.sec + (t0 - clockAt) / 1000;
+      const liveSec = live.sec + ((t0 - clockAt) / 1000) * RATE;
       nowDay = live.day;
+      rate = RATE;
       if (hour == null) {
         anchor = null;
         now = liveSec;
       } else {
         if (!anchor || anchor.hour !== hour) anchor = { hour, at: t0 };
         now = hour * H + (t0 - anchor.at) / 1000;
+        if (t0 - anchor.at > 250) rate = 1;
       }
       if (now >= DAY) { now -= DAY; nowDay = (nowDay + 1) % 7; }
       const isWet = weather === 'rain' || weather === 'snow';
       let full = Math.abs(focus.x - lastFocus.x) + Math.abs(focus.z - lastFocus.z) > 60;
       if (full) fight.calmAll();
       lastFocus.copy(focus);
-      if (isWet !== wet || nowDay !== day || Math.abs(now - before) > 60) {
-        if (isWet !== wet || nowDay !== day) {
-          queue.length = 0;
-          for (const c of roster) c.plan = null;
-        }
-        wet = isWet;
-        day = nowDay;
+      if (Math.abs(now - before) > 30 * 60 && Math.abs(now - before) < DAY - 30 * 60) {
         for (const c of [...active]) deactivate(c);
         full = true;
       }
+      if (wet == null) full = true;
+      wet = isWet;
+      day = nowDay;
+      retargets = RETARGETS;
       const per = full ? roster.length : Math.ceil(roster.length / SLICES);
-      for (let i = 0; i < per; i++) coarse(roster[(slice + i) % roster.length]);
+      for (let i = 0; i < per; i++) coarse(roster[(slice + i) % roster.length], full);
       slice = (slice + per) % roster.length;
       const t1 = performance.now();
       while (queue.length && (full || performance.now() - t1 < 2)) {
@@ -465,9 +500,9 @@ export function addCrowd(data, group, paint, ground) {
         leg.queued = false;
         if (leg.route || !(c.plan?.legs.includes(leg) || c.prev?.legs.includes(leg))) continue;
         leg.route = buildRoute(nav, c, leg);
-        coarse(c);
+        coarse(c, full);
       }
-      const step = clamp(now - before, 0.001, 0.25);
+      const step = clamp(dt, 0.001, 0.1);
       time += step;
       fight.tick(step);
       bodies.begin(time);
@@ -508,6 +543,9 @@ export function addCrowd(data, group, paint, ground) {
     attach: (o) => fight.attach(o),
     hud(camera, show) {
       hud ??= new NpcHud();
+      camera.getWorldDirection(aimDir);
+      const flat = Math.hypot(aimDir.x, aimDir.z) || 1;
+      Object.assign(view, { on: true, x: camera.position.x, z: camera.position.z, fx: aimDir.x / flat, fz: aimDir.z / flat, cos: Math.cos(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect) + 0.25) });
       const items = [];
       const t = performance.now();
       const aim = fight.armed ? camera.getWorldDirection(aimDir) : null, eye = camera.position;

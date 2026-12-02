@@ -33,7 +33,7 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | --- | --- | --- | --- |
 | Student schedules (classes, lunch, home), crowd density by hour and weekday | `npc/students.js`, `npc/crowd.js` | game hours | G |
 | Visitor density and lawn play by hour | `npc/visitors.js` | game hours | G |
-| NPC walking along routes, visitor movement, NPC fight steps | `npc/crowd.js` | real walking speed | R, see Open |
+| NPC walking along routes, visitor movement, NPC fight steps | `npc/crowd.js` | real walking speed (1.15–1.5 m/s students) | R (local frame time) |
 | NPC speech bubbles, waves, greetings | `npc/cast.js`, `npc/crowd.js`, `kit/socialkit.js`, `kit/venuekit.js` | 3.6 s, 60 s | R (local) |
 | NPC knockout respawn | `npc/npcfight.js` | 10–20 s | R (local) |
 | Buses and cars on the timetable, "next bus in 3 min" | `world/traffic.js`, `world/trafficplan.js`, `world/busstops.js` | server clock; waits via `formatDuration` | R |
@@ -82,6 +82,6 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Server clock sampling window | `core/realtime.js` | 5 min | R |
 | New-deploy poll | `core/version.js` | 5 min | R |
 
-## Open
+## NPC walking
 
-- NPC locomotion (UBCS-115). Since the game clock landed, `crowd.update` gets the game hour every frame, so the crowd's timeline runs at game speed (72× real): students on routes are placed by `tau` in game seconds, and the per-frame step that moves visitors and NPC fights is the game-time delta clamped to 0.25 s. Schedules stay on the game clock; walking, visitors and fights should step in real seconds.
+The game clock picks where each student is heading and when they set off; the walk itself is in real seconds. Someone who left at game time `d` has walked `(now - d) / 72` real seconds along that leg's route (72 game seconds pass per real second), so every client places an unwatched student at the same spot, and new students fade in only at a door, at the edge of the crowd radius or out of the camera's view. Once on screen a student walks locally and, when the schedule moves on before they arrive, re-routes from where they stand, so positions drift apart between clients after a re-route or a bump. Lawn and plaza sitters stay where the schedule puts them.
