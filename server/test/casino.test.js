@@ -1,8 +1,8 @@
-import { env } from 'cloudflare:test';
+import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
-import { SESSION_COOKIE, CASINO } from '../../src/net/protocol.js';
+import { SESSION_COOKIE, CASINO, RT, NEWS, regionName } from '../../src/net/protocol.js';
 import { rouletteReturn, bigSixReturn, BIG_SIX } from '../../src/activities/casino/rules.js';
 import { raceReturn, odds } from '../../src/activities/casino/racedata.js';
 
@@ -58,6 +58,23 @@ async function player(room, cents) {
 }
 
 const room = () => 'casino-' + crypto.randomUUID().slice(0, 8);
+
+/** Puts a casino player in the room's Region too and collects the room's feed lines. */
+async function listen(rm, p, name) {
+  const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + rm, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + p.c.jar.token } }), env);
+  expect(res.status).toBe(101);
+  const ws = res.webSocket, feed = [];
+  ws.accept();
+  ws.addEventListener('message', (e) => {
+    if (typeof e.data !== 'string') return;
+    const m = JSON.parse(e.data);
+    if (m[0] === 0 && m[1]?.[1] === 'feed') feed.push(...m[1][2]);
+  });
+  ws.send(JSON.stringify([0, ['h', 'id-' + name, name, { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null]]));
+  const region = env.REGION.get(env.REGION.idFromName(regionName(rm)));
+  await until(() => runInDurableObject(region, (r) => [...r.conns.values()].some((o) => o.hello && o.account === p.id)));
+  return { ws, feed };
+}
 
 describe('casino tables', () => {
   it('needs a session and a room', async () => {
@@ -115,6 +132,24 @@ describe('casino tables', () => {
     expect(db[4]).toEqual({ stake: 500, pay: bigSixReturn({ 20: 500 }, i) });
     await until(async () => (await a.cents()) === 10_000 - 600 + da[4].pay && (await b.cents()) === 10_000 - 500 + db[4].pay);
   });
+
+  it('announces a round lost by more than NEWS.minLoss net, however much its losing bets came to', async () => {
+    const rm = room();
+    const even = await player(rm, 400_000), over = await player(rm, 400_000);
+    const { feed } = await listen(rm, even, 'Even');
+    await listen(rm, over, 'Over');
+    const every = (c) => Object.fromEntries(Array.from({ length: 37 }, (_, n) => ['n' + n, c]));
+    for (const p of [even, over]) await p.sub('rl');
+    const r = await opening();
+    expect((await even.bet('rl', r, every(NEWS.minLoss)))[0]).toBe('ok');
+    expect((await over.bet('rl', r, every(NEWS.minLoss + 1)))[0]).toBe('ok');
+    const [de, dov] = await Promise.all([even.draw('rl', r), over.draw('rl', r)]);
+    expect(de[4]).toEqual({ stake: 37 * NEWS.minLoss, pay: 36 * NEWS.minLoss });
+    expect(dov[4]).toEqual({ stake: 37 * (NEWS.minLoss + 1), pay: 36 * (NEWS.minLoss + 1) });
+    await until(() => feed.length, 5000);
+    await sleep(2500);
+    expect(feed).toEqual([{ k: 'loss', game: 'Roulette', c: NEWS.minLoss + 1, name: 'Over', code: expect.any(String) }]);
+  }, 20000);
 
   it('refuses a forged bet after no more bets, for another round, or one the wallet cannot cover', async () => {
     const p = await player(room(), 2000);

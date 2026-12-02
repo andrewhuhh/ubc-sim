@@ -4,7 +4,7 @@ import { WHEEL, BIG_SIX, rand, rouletteReturn, chuckReturn, bigSixReturn } from 
 import { cleanBets, rouletteSpot, diceFace, bigSixSpot, ROULETTE, DICE, BIG6 } from '../src/activities/casino/house.js';
 import { tableMove } from './econ.js';
 import { logAnomaly } from './save.js';
-import { announce } from './news.js';
+import { announce, roundEvent } from './news.js';
 import { BlackjackTables } from './blackjack.js';
 import { PokerTable, POKER_TABLE } from './poker.js';
 import { RACE_MIN, raceSpot, raceOrder, raceReturn } from '../src/activities/casino/racedata.js';
@@ -191,7 +191,8 @@ export class Casino extends DurableObject {
     for (const [account, p] of Object.entries(st.bets)) {
       const pay = g.pay(p.bets, st.out, st.r);
       results[account] = { stake: p.staked, pay };
-      if (pay) st.owe.push({ account, c: pay, key: id + ':' + st.r + ':' + account + ':pay', game: g.game, name: p.name, net: pay - p.staked });
+      if (pay) st.owe.push({ account, c: pay, key: id + ':' + st.r + ':' + account + ':pay', game: g.game, name: p.name });
+      this.settled(account, g.name, pay - p.staked);
     }
     await this.save(id);
     for (const c of this.conns()) if (c.subs.has(id) || results[c.account]) this.text(c, ['draw', id, st.r, st.out, results[c.account] || { stake: 0, pay: 0 }]);
@@ -207,13 +208,17 @@ export class Casino extends DurableObject {
       await this.save(id);
       if (!m.ok || m.dup) continue;
       for (const c of this.conns()) if (c.account === o.account) this.text(c, ['paid', id, m.c]);
-      this.announce(o.account, GAMES[id].name, o.net);
     }
   }
 
-  /** Tells the room (server/news.js) about an account's net win of more than NEWS.minWin; every table calls this one hook. */
-  announce(account, game, net) {
-    if (net > NEWS.minWin) this.ctx.waitUntil?.(announce(this.env, this.room, [{ kind: 'casino', account, game, net }]));
+  /**
+   * The one hook every table calls when a round or hand settles: once per player with their net result in cents (payouts
+   * less every stake that round, splits and doubles included) and the game's name from NEWS.games. Big wins and losses
+   * go to the room (roundEvent in server/news.js).
+   */
+  settled(account, game, net) {
+    const e = roundEvent(account, game, net);
+    if (e) this.ctx.waitUntil?.(announce(this.env, this.room, [e]));
   }
 
   felt(id) {

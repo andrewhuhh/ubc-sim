@@ -285,7 +285,8 @@ export class BlackjackTables {
         staked += h.bet;
       }
       seat.pay = pay;
-      if (pay) t.owe.push({ account: seat.account, c: pay, key: 'bj:' + t.uid + ':' + t.n + ':' + seat.cid + ':pay', net: pay - staked });
+      if (pay) t.owe.push({ account: seat.account, c: pay, key: 'bj:' + t.uid + ':' + t.n + ':' + seat.cid + ':pay' });
+      this.casino.settled(seat.account, 'Blackjack', pay - staked);
     }
     Object.assign(t, { phase: 'done', turn: null, until: now + pause + this.ms.rest, span: this.ms.rest });
   }
@@ -298,7 +299,6 @@ export class BlackjackTables {
       await this.casino.ctx.storage.put('bj:' + t.id, t);
       if (!m.ok || m.dup) continue;
       for (const c of this.casino.conns()) if (c.account === o.account) this.casino.text(c, ['paid', 'bj', m.c]);
-      this.casino.announce(o.account, 'Blackjack', o.net);
     }
   }
 
