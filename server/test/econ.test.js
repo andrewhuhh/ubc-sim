@@ -17,7 +17,7 @@ const gameMs = (hour, day = 5) => Date.UTC(2026, 0, 1) + (day + hour / 24) * DAY
 
 const signedIn = async () => {
   const c = client();
-  await c.call('POST', '/api/session', { headers: { 'CF-Connecting-IP': '10.0.' + Math.floor(Math.random() * 255) + '.' + Math.floor(Math.random() * 255) } });
+  await c.call('POST', '/api/session');
   return c;
 };
 let seq = 0;
