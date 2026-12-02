@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Look app redesign: a character stage you drag to turn, with Idle, Walk, Run, Sit, Hero and Wave poses and Day, Night, Studio and Golden light plus a light angle. Every piece, outfit and picker option has a rendered thumbnail with its colourway, pattern and wear, a rarity edge and a wear chip, loaded as you scroll. The Closet filters by slot, rarity and box, sorts, and can show the whole catalog to preview unowned pieces on the stage. Sewing kit try-on opens the same stage and holds the reveal until you keep the piece or put it back.
 - Casino chips from $1 to $10K ($1, $5, $25, $100, $500, $1K, $5K, $10K) in classic colours with edge spots and value faces. Every table has the same compact tray, bet stacks on the felt break into those denominations, and blackjack bets and poker buy-ins are built by tapping chips.
 - Cosmetic pieces on the body: all 44 garments with their trims and the legendary outfits, a wear shader (patterns, fading, scuffs, frayed hems, reflective, glow, iridescent and Prismatic effects), and a Closet in the Look app to wear and take off pieces. Other players see the wear and seed your closet holds.
 - Sewing kit reveals show the real garment with its wear and pattern seed, for you and players nearby. E tries the piece on and E again keeps it, worn the same way the Closet wears it.
