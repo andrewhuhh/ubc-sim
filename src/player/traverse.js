@@ -586,7 +586,8 @@ export class Traverse {
   findLip(dx, dz) {
     const P = this.P;
     if (this.ctx.indoors()) return null;
-    const y = P.pos.y, r = 0.36;
+    const y = P.pos.y, r = 0.36, nx = P.pos.x + dx * (r + MANTLE.lip[0]), nz = P.pos.z + dz * (r + MANTLE.lip[0]);
+    if (this.ctx.physics.groundAt(nx, nz, y + 50, heightAt(nx, nz)) > y + LEDGE_REACH) return null;
     let top = null;
     for (const d of MANTLE.lip) {
       const t = this.ledge(P.pos.x + dx * (r + d), P.pos.z + dz * (r + d), y + STEP + 0.05, y + LEDGE_REACH);
