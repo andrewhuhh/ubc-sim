@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Bus stops: every real bus stop on campus (from OSM) is a fast-travel point. Walk past a stop to add it, press E at any stop for a TransLink-style route board of the stops you have found, and ride there (free with the U-Pass). The Map app shows found and unfound stops, and a waypoint dropped near one snaps to it. `build_campus_data.py --stops` rebuilds the stop list.
 - Cloud saves: your meal plan, backpack, fish and fungi logs, notebook, stats and bests, farm plots, shop prices, held item and waypoints now live on your account and follow you to every device. Changes sync every few seconds, conflicts between devices merge per system, offline play syncs when you reconnect, and the server caps how fast the wallet can grow. Phone Settings (Online) shows your account and when it last synced.
 - Save your progress: the phone's Settings (Online) takes an email and sends a one-time sign-in link; opening it attaches the email to your account, and the same link on another device signs into the same account with your name and look.
 - Guest accounts: a Worker API (`server/`, `/api/*`) with D1 gives every browser a guest account on its first visit, keeps your name and look on it, and uploads your local progress once to a versioned server save. The game keeps working offline or without the API. `npm test` runs the API tests.
