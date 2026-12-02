@@ -1,0 +1,250 @@
+import { DurableObject } from 'cloudflare:workers';
+import { RACE } from '../src/net/protocol.js';
+import { lobbyEnd, course, crossing } from '../src/activities/trials/racerules.js';
+import { announce } from './news.js';
+
+const BURST = 90, RATE = 45;
+const r1 = (v) => Math.round(v * 10) / 10;
+const r2 = (v) => Math.round(v * 100) / 100;
+const fresh = (room, route) => ({ room, route, phase: 'idle', members: {}, racers: {} });
+
+/** The race timings, scaled down in tests by RACE_LOBBY_MS (the lobby's length; the rest keep their ratio to it). */
+export function raceTiming(env) {
+  const k = Number(env?.RACE_LOBBY_MS) > 0 ? Number(env.RACE_LOBBY_MS) / RACE.lobby : 1;
+  const T = Object.fromEntries(['lobby', 'rush', 'count', 'grace', 'cap'].map((n) => [n, Math.round(RACE[n] * k)]));
+  T.speed = RACE.speed / k;
+  return T;
+}
+
+/**
+ * One route's races in one room, a temporary instance: the lobby, then the race, then the results, after which it
+ * closes the racers' sockets and deletes its storage and alarm. Players hold one WebSocket each (hibernation API)
+ * from joining the lobby until the results. During the race the racers stream positions at RACE.hz and the object
+ * relays them to the other racers, so they see each other at that rate (the world room still carries everyone at
+ * its own tick for spectators). The object counts each racer's gates in order from the positions it accepts, so
+ * the times and the finish order are its own.
+ */
+export class Race extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.T = raceTiming(env);
+    this.byWs = new WeakMap();
+    this.last = new Map();
+    this.s = null;
+    for (const ws of ctx.getWebSockets()) this.add(ws, ws.deserializeAttachment() || {});
+    ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('s')) || null; });
+  }
+
+  async fetch(request) {
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
+    const h = request.headers;
+    this.s ||= fresh(h.get('X-Room') || '', h.get('X-Route') || '');
+    const [client, server] = Object.values(new WebSocketPair());
+    const att = { id: crypto.randomUUID().slice(0, 8), account: h.get('X-Account') || '', name: decodeURIComponent(h.get('X-Name') || 'Player').slice(0, 18), pid: h.get('X-Pid') || '' };
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment(att);
+    const c = this.add(server, att);
+    this.text(c, ['hi', Date.now(), this.T, c.id]);
+    await this.enter(c);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  add(ws, a) {
+    const c = { ws, id: a.id, account: a.account || '', name: a.name || 'Player', pid: a.pid || '', tokens: BURST, filled: Date.now() };
+    this.byWs.set(ws, c);
+    return c;
+  }
+
+  conns() {
+    return this.ctx.getWebSockets().map((ws) => this.byWs.get(ws)).filter(Boolean);
+  }
+
+  text(c, m) {
+    try { c.ws.send(JSON.stringify(m)); } catch {}
+  }
+
+  /** Sends m to every lobby member or racer. */
+  cast(m) {
+    const msg = JSON.stringify(m), s = this.s;
+    for (const c of this.conns()) if (s.members[c.id] || s.racers[c.id]) try { c.ws.send(msg); } catch {}
+  }
+
+  take(c) {
+    const now = Date.now();
+    c.tokens = Math.min(BURST, c.tokens + ((now - c.filled) / 1000) * RATE);
+    c.filled = now;
+    if (c.tokens < 1) return false;
+    c.tokens -= 1;
+    return true;
+  }
+
+  /** Puts c in the lobby, opening one if none is open; during a race c waits for the next lobby. */
+  async enter(c) {
+    const s = this.s;
+    if (s.phase === 'race') return this.text(c, ['busy', Object.keys(s.racers).length]);
+    if (Object.keys(s.members).length >= RACE.max) {
+      this.text(c, ['full']);
+      try { c.ws.close(1000, 'full'); } catch {}
+      return;
+    }
+    if (s.phase === 'idle') Object.assign(s, { phase: 'lobby', opened: Date.now(), allReady: null, members: {}, racers: {} });
+    s.members[c.id] = { name: c.name, account: c.account, pid: c.pid, ready: false };
+    await this.lobby();
+  }
+
+  /** After any lobby change: works out the start, starts now if it is due, and tells the members. */
+  async lobby() {
+    const s = this.s, now = Date.now(), list = Object.entries(s.members);
+    if (!list.length) return this.clear();
+    s.allReady = list.every(([, m]) => m.ready) ? (s.allReady ?? now) : null;
+    s.ends = lobbyEnd(s.opened, s.allReady, this.T);
+    if (s.ends <= now) return this.start();
+    await this.ctx.storage.put('s', s);
+    await this.ctx.storage.setAlarm(s.ends);
+    this.cast(['lobby', { ends: s.ends, opened: s.opened, members: list.map(([id, m]) => [id, m.name, m.ready, m.pid]) }]);
+  }
+
+  async start() {
+    const s = this.s;
+    s.phase = 'race';
+    s.go = Date.now() + this.T.count;
+    s.first = null;
+    s.racers = Object.fromEntries(Object.entries(s.members).map(([id, m]) => [id, { name: m.name, account: m.account, pid: m.pid, k: 0, ms: null, out: false }]));
+    s.members = {};
+    this.last.clear();
+    await this.save();
+    const racers = Object.entries(s.racers).map(([id, r]) => [id, r.name, r.pid]);
+    for (const c of this.conns()) this.text(c, s.racers[c.id] ? ['go', { at: s.go, racers }] : ['busy', racers.length]);
+  }
+
+  /** The race's end: the cap after the go, or the grace after the first finish if sooner. */
+  deadline() {
+    const s = this.s;
+    return Math.min(s.go + this.T.cap, s.first != null ? s.first + this.T.grace : Infinity);
+  }
+
+  async save() {
+    await this.ctx.storage.put('s', this.s);
+    await this.ctx.storage.setAlarm(this.deadline());
+  }
+
+  done() {
+    return Object.values(this.s.racers).every((r) => r.out || r.ms != null);
+  }
+
+  /** A racer's position: relayed to the other racers if the step is possible, then checked against the next gate. */
+  async move(c, [, x, y, z, h, t]) {
+    const s = this.s, r = s.racers[c.id], now = Date.now();
+    if (!r || r.out || r.ms != null || ![x, y, z, h, t].every(Number.isFinite)) return;
+    const last = this.last.get(c.id);
+    t = Math.max(last ? last.t + 1 : 0, Math.min(now, Math.max(now - RACE.lag, t)));
+    if (last && Math.hypot(x - last.x, z - last.z) > (this.T.speed * (Math.min(2000, t - last.t) + RACE.lag)) / 1000) return;
+    const p = { x, z, t };
+    this.last.set(c.id, p);
+    const msg = JSON.stringify(['p', c.id, r1(x), r1(y), r1(z), r2(h), t]);
+    for (const o of this.conns()) if (o !== c && s.racers[o.id]) try { o.ws.send(msg); } catch {}
+    if (!last || t <= s.go) return;
+    const { seq } = course(s.route);
+    let a = last, passed = false;
+    while (r.k < seq.length) {
+      const u = crossing(a, p, seq[r.k]);
+      if (u < 0) break;
+      const at = a.t + (t - a.t) * u, ms = Math.max(0, Math.round(at - s.go));
+      r.k++;
+      passed = true;
+      this.cast(['g', c.id, r.k, ms]);
+      if (r.k === seq.length) {
+        r.ms = ms;
+        s.first ??= now;
+        this.cast(['f', c.id, Object.values(s.racers).filter((o) => o.ms != null && o.ms <= ms).length, ms]);
+      }
+      a = { x: a.x + (p.x - a.x) * u, z: a.z + (p.z - a.z) * u, t: at };
+    }
+    if (!passed) return;
+    if (this.done()) return this.end();
+    await this.save();
+  }
+
+  /** c left: out of the lobby, or out of the race (DNF). */
+  async leave(c, close) {
+    const s = this.s;
+    if (close) try { c.ws.close(1000, 'bye'); } catch {}
+    if (!s) return;
+    if (s.phase === 'lobby' && s.members[c.id]) {
+      delete s.members[c.id];
+      return this.lobby();
+    }
+    const r = s.phase === 'race' && s.racers[c.id];
+    if (!r || r.out || r.ms != null) return;
+    r.out = true;
+    this.cast(['out', c.id]);
+    if (this.done()) return this.end();
+    await this.save();
+  }
+
+  /** Sends the results, posts a multi-racer win to the room's chat, cleans up and opens a lobby for anyone waiting. */
+  async end() {
+    const s = this.s;
+    const list = Object.entries(s.racers).map(([id, r]) => ({ id, ...r })).sort((a, b) => (a.ms ?? Infinity) - (b.ms ?? Infinity));
+    const res = ['res', list.map((r) => [r.name, r.ms, r.pid, r.id])];
+    const waiting = [];
+    for (const c of this.conns()) {
+      if (!s.racers[c.id]) waiting.push(c);
+      else {
+        this.text(c, res);
+        try { c.ws.close(1000, 'done'); } catch {}
+      }
+    }
+    const win = list[0];
+    if (list.length >= 2 && win?.ms != null) await announce(this.env, s.room, [{ kind: 'race', account: win.account, name: win.name, route: s.route, ms: win.ms, n: list.length }]);
+    await this.clear();
+    for (const c of waiting) await this.enter(c);
+  }
+
+  /** Back to idle: no state, no storage, no alarm. */
+  async clear() {
+    this.s = fresh(this.s.room, this.s.route);
+    this.last.clear();
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  async alarm() {
+    const s = this.s, now = Date.now();
+    if (!s) return;
+    if (s.phase === 'lobby') {
+      if (now >= s.ends) await this.start();
+      else await this.ctx.storage.setAlarm(s.ends);
+    } else if (s.phase === 'race') {
+      if (now >= this.deadline()) await this.end();
+      else await this.ctx.storage.setAlarm(this.deadline());
+    }
+  }
+
+  async webSocketMessage(ws, data) {
+    const c = this.byWs.get(ws);
+    if (!c || !this.s || typeof data !== 'string' || data.length > RACE.textMax || !this.take(c)) return;
+    let m;
+    try { m = JSON.parse(data); } catch { return; }
+    if (!Array.isArray(m)) return;
+    const s = this.s;
+    if (m[0] === 'ping') return this.text(c, ['pong', Number(m[1]) || 0, Date.now()]);
+    if (m[0] === 'ready' && s.phase === 'lobby' && s.members[c.id]) {
+      s.members[c.id].ready = !!m[1];
+      return this.lobby();
+    }
+    if (m[0] === 'p' && s.phase === 'race') return this.move(c, m);
+    if (m[0] === 'quit') return this.leave(c, true);
+  }
+
+  async webSocketClose(ws, code) {
+    const c = this.byWs.get(ws);
+    if (c) await this.leave(c);
+    try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch {}
+  }
+
+  async webSocketError(ws) {
+    const c = this.byWs.get(ws);
+    if (c) await this.leave(c);
+  }
+}
