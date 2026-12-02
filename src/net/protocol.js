@@ -2,7 +2,7 @@
 // Pure: it imports nothing, so the Worker, the tests and the client all load the same file.
 
 /** Bumped when a request or response shape changes incompatibly. Sent as the X-UBCSim-Protocol header. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const API = '/api';
 export const SESSION_COOKIE = 'ubcsim_session';
 
@@ -45,11 +45,13 @@ export const SAVE_KEYS = Object.values(SECTIONS).flatMap((s) => s.keys);
 export const SECTION_OF = Object.fromEntries(Object.entries(SECTIONS).flatMap(([name, s]) => s.keys.map((k) => [k, name])));
 
 /**
- * The server's cap on wallet gains between writes, in cents: a token bucket that holds up to `burst` and
- * refills at `perMinute`. A write that gains more than the bucket holds is clamped and logged as an anomaly.
- * Spending is never capped. The first write of a wallet (the import) is only held to WALLET_MAX_CENTS.
+ * Sections the server owns. PUT /api/save never writes them; they change only through POST /api/econ
+ * (src/economy/actions.js). A new account starts with an empty economy.
  */
-export const WALLET_GAIN = { burst: 1_000_000, perMinute: 100_000 };
+export const OWNED = ['wallet', 'backpack', 'shops'];
+
+/** POST /api/econ: { cid, acts } where cid names the device's action queue and each act is { n, ...action }. */
+export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };
 
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string }} Look
@@ -58,7 +60,10 @@ export const WALLET_GAIN = { burst: 1_000_000, perMinute: 100_000 };
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
  * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null }} SaveState  GET /api/save
  * @typedef {{ version: number, updatedAt: number, dropped: string[], adjusted?: Record<string, SaveSection> }} SaveWritten
- *   PUT /api/save: the sections sent replace the stored ones and the rest are kept; `adjusted` holds any section the server changed (a clamped wallet)
+ *   PUT /api/save: the sections sent replace the stored ones and the rest are kept; `adjusted` holds the server's copy of any OWNED section it didn't take
+ * @typedef {{ cid: string, acts: Array<{ n: number, t: string }> }} EconRequest  POST /api/econ
+ * @typedef {{ version: number, from: number, seen: number, sections: Record<string, SaveSection>, results: Array<{ n: number, ok?: boolean, err?: string, dup?: boolean }> }} EconResponse
+ *   `from` is the save version the actions were applied to and `seen` the last act number taken from this cid
  * @typedef {{ account: Account, save: { version: number }, created: boolean }} SessionResponse  POST /api/session
  * @typedef {{ name?: string, look?: Look }} ProfileRequest  PUT /api/profile
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }

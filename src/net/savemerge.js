@@ -32,30 +32,11 @@ const keyed = (id) => (l, s, b) => {
   return [...s.filter((x) => L.has(x?.[id]) || !B.has(x?.[id])), ...l.filter((x) => !B.has(x?.[id]) && !S.has(x?.[id]))];
 };
 
-/** The backpack: items are keyed by their uid `u`; an item added on both sides with the same uid is renumbered. */
-function bag(l, s, b) {
-  const items = (v) => (Array.isArray(v?.items) ? v.items : []);
-  const L = new Set(items(l).map((it) => it.u)), B = new Set(items(b).map((it) => it.u));
-  const server = new Map(items(s).map((it) => [it.u, it]));
-  const out = items(s).filter((it) => L.has(it.u) || !B.has(it.u));
-  let next = Math.max(Number(l?.next) || 1, Number(s?.next) || 1, Number(b?.next) || 1, ...out.map((it) => it.u + 1));
-  for (const it of items(l)) {
-    if (B.has(it.u)) continue;
-    if (!server.has(it.u)) out.push(it);
-    else if (!same(server.get(it.u), it)) out.push({ ...it, u: next++ });
-  }
-  next = Math.max(next, ...out.map((it) => it.u + 1));
-  return { ...s, ...l, next, items: out };
-}
-
 /**
  * Per-key rules. Each maps a path inside the key's value to how a value both sides changed is merged:
  * 'sum' (counters), 'max'/'min' (bests), 'union' (discoveries), 'local' or 'server', or a function (l, s, b).
  */
 export const RULES = {
-  // The server wins the balance; anything owned on either side stays owned.
-  wallet: top((l, s, b) => ({ cents: b ? s.cents : Math.max(l.cents || 0, s.cents || 0), owned: union(l.owned || [], s.owned || []) })),
-  backpack: top(bag),
   stats: (p) => (p.length !== 1 ? 'local' : /\.top$|^shop\.sale$|^photo\.site\./.test(p[0]) ? 'max' : 'sum'),
   fishbook: (p) => (p[0] === 'total' ? 'sum' : p[0] === 'species' && p.length === 3 ? { n: 'sum', s: 'sum', p: 'sum', kg: 'max', cm: 'max', first: 'min', w: 'union', c: 'union' }[p[2]] || 'local' : 'local'),
   fungi: (p) => (p[0] === 'count' ? 'sum' : p[0] === 'best' ? 'max' : 'local'),

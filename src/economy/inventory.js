@@ -1,46 +1,29 @@
-import { saves } from '../net/saves.js';
+import { economy, act, onEconomy } from '../net/ledger.js';
 
-const VERSION = 1;
 const listeners = new Set();
+let shown = economy().backpack.items;
 
-function load(v) {
-  if (v?.v === VERSION && Array.isArray(v.items)) {
-    const items = v.items.filter((it) => it && typeof it.k === 'string' && typeof it.id === 'string' && Number.isFinite(it.u));
-    return { v: VERSION, next: Math.max(Number(v.next) || 1, ...items.map((it) => it.u + 1)), items };
-  }
-  return { v: VERSION, next: 1, items: [] };
-}
-
-let state = load(saves.get('backpack'));
-
-function save(added = null) {
-  saves.set('backpack', state);
-  for (const fn of listeners) fn(state.items, added);
-}
-
-saves.onReplace('backpack', (v) => {
-  state = load(v);
-  for (const fn of listeners) fn(state.items, null);
+onEconomy((s, a, r) => {
+  if (s.backpack.items === shown || JSON.stringify(s.backpack.items) === JSON.stringify(shown)) return;
+  shown = s.backpack.items;
+  for (const fn of listeners) fn(shown, r?.item ?? null);
 });
 
-export const items = () => state.items;
+export const items = () => economy().backpack.items;
 
-export const has = (u) => state.items.some((it) => it.u === u);
+export const has = (u) => items().some((it) => it.u === u);
 
-export function add(it) {
-  const e = { ...it, u: state.next++, at: Date.now() };
-  state.items.push(e);
-  save(e);
-  return e;
-}
+/** Puts a found or grown item in the backpack. Returns the stored item (with its uid `u`), or null if refused. */
+export const add = (it) => act({ t: 'stash', it }).item ?? null;
 
-export function take(uids) {
-  const set = new Set(uids), out = state.items.filter((it) => set.has(it.u));
-  if (!out.length) return out;
-  state.items = state.items.filter((it) => !set.has(it.u));
-  save();
-  return out;
-}
+/** Uses up items. Returns the ones that were there. */
+export const take = (uids) => (items().some((it) => uids.includes(it.u)) ? act({ t: 'take', us: uids }).items : []);
+
+/** Packs farm produce into a UBC Farm basket. Returns the basket, or null. */
+export const pack = (uids) => act({ t: 'pack', us: uids }).item ?? null;
+
+/** Sells items to a shop at an hour (0 to 24) and weather. Returns { ok, c } with the cents paid. */
+export const sell = (shop, uids, hour, wet) => act({ t: 'sell', shop, us: uids, h: hour, wet });
 
 export function onBag(fn) {
   listeners.add(fn);
