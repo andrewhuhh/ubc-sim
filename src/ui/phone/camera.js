@@ -4,13 +4,13 @@ import { gameNow } from '../../net/clock.js';
 import { stats, stat, best } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
+import { POSES } from '../../player/posedata.js';
+import { FOV, REACH } from '../../player/drone.js';
 
 const MAX_W = 1600;
 const THUMB_W = 240;
-const MAX_ZOOM = 4;
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const ORDER = Object.keys(POSES).filter((k) => k !== 'sit');
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
-const ZOOM_KEYS = { Equal: 1.25, NumpadAdd: 1.25, Minus: 0.8, NumpadSubtract: 0.8 };
 
 function scaled(src, w) {
   const c = document.createElement('canvas');
@@ -20,12 +20,12 @@ function scaled(src, w) {
   return c;
 }
 
+/** Camera mode: the phone's viewfinder over the drone (player/drone.js), a pose for the avatar, and the shutter. */
 export class PhoneCamera {
   constructor(ctx) {
     this.ctx = ctx;
     this.active = false;
-    this.zoom = 1;
-    this.lens = 1;
+    this.pose = 'idle';
     this.pending = false;
     this.esc = () => this.close();
     this.saveable = true;
@@ -35,29 +35,44 @@ export class PhoneCamera {
     const root = (this.root = document.createElement('div'));
     root.id = 'viewfinder';
     root.hidden = true;
-    root.innerHTML = '<i class="vf-flash"></i><div class="vf-frame"><i class="vf-c vf-tl"></i><i class="vf-c vf-tr"></i><i class="vf-c vf-bl"></i><i class="vf-c vf-br"></i><i class="vf-dot"></i></div>'
-      + '<div class="vf-zoom"><i><b></b></i><span>1.0×</span></div><p class="vf-msg" hidden></p>'
+    root.innerHTML = '<i class="vf-edge"></i><i class="vf-flash"></i><div class="vf-frame"><i class="vf-c vf-tl"></i><i class="vf-c vf-tr"></i><i class="vf-c vf-bl"></i><i class="vf-c vf-br"></i><i class="vf-dot"></i></div>'
+      + '<div class="vf-zoom" data-tip-clear><i><b></b></i><span></span></div><p class="vf-range" hidden></p><p class="vf-msg" hidden></p>'
+      + '<div class="vf-poses" data-tip-clear>' + ORDER.map((k) => '<button type="button" data-pose="' + k + '">' + POSES[k] + '</button>').join('') + '</div>'
       + '<div class="vf-read ui-hudtext"><p><i class="vf-rec"></i><b class="vf-where"></b><span class="vf-time"></span><span class="vf-count"></span></p><p class="vf-keys"></p></div>'
-      + '<div class="vf-btns"><button type="button" class="ui-btn vf-close" aria-label="Put camera away">&times;</button><button type="button" class="vf-shoot" aria-label="Take photo"></button></div>';
+      + '<div class="vf-btns"><button type="button" class="ui-btn vf-close" aria-label="Put camera away">&times;</button><button type="button" class="vf-shoot" aria-label="Take photo" data-tip-clear></button></div>';
     document.body.append(root);
     const q = (s) => root.querySelector(s);
-    this.el = { flash: q('.vf-flash'), zoomBar: q('.vf-zoom b'), zoomText: q('.vf-zoom span'), msg: q('.vf-msg'), where: q('.vf-where'), time: q('.vf-time'), count: q('.vf-count'), keys: q('.vf-keys') };
+    this.el = { edge: q('.vf-edge'), flash: q('.vf-flash'), zoom: q('.vf-zoom'), zoomBar: q('.vf-zoom b'), zoomText: q('.vf-zoom span'), range: q('.vf-range'), msg: q('.vf-msg'), where: q('.vf-where'), time: q('.vf-time'), count: q('.vf-count'), keys: q('.vf-keys'), poses: q('.vf-poses') };
     q('.vf-shoot').addEventListener('click', () => this.shutter());
     q('.vf-close').addEventListener('click', () => this.close());
+    this.el.poses.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pose]');
+      if (b) this.setPose(b.dataset.pose);
+    });
+    const drag = (e) => {
+      const r = this.el.zoom.getBoundingClientRect(), t = Math.max(0, Math.min(1, (r.bottom - e.clientY) / r.height));
+      ctx.drone.fov = FOV.max * Math.pow(FOV.min / FOV.max, t);
+    };
+    this.el.zoom.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.el.zoom.setPointerCapture(e.pointerId);
+      drag(e);
+    });
+    this.el.zoom.addEventListener('pointermove', (e) => { if (this.el.zoom.hasPointerCapture(e.pointerId)) drag(e); });
     available().then((ok) => { this.saveable = ok; this.sync(); });
     subscribe(() => this.sync());
     this.sync();
     addEventListener('keydown', (e) => this.keydown(e), true);
     addEventListener('mousedown', (e) => {
-      if (!this.active || e.button !== 0 || e.target !== ctx.canvas) return;
+      if (!this.active || e.target !== ctx.canvas) return;
       e.stopImmediatePropagation();
-      this.shutter();
+      if (e.button === 0) this.shutter();
     }, true);
     addEventListener('wheel', (e) => {
       if (!this.active) return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      this.setZoom(this.zoom * Math.exp(-(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY) * 0.0015));
+      ctx.drone.zoom(Math.exp((e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY) * 0.0015));
     }, { capture: true, passive: false });
   }
 
@@ -82,12 +97,15 @@ export class PhoneCamera {
     if (K.is(e, 'camera')) {
       take();
       if (!e.repeat) this.close();
-    } else if (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
+    } else if (K.is(e, 'shutter')) {
       take();
       if (!e.repeat) this.shutter();
-    } else if (ZOOM_KEYS[e.code]) {
+    } else if (K.is(e, 'pose')) {
       take();
-      this.setZoom(this.zoom * ZOOM_KEYS[e.code]);
+      if (!e.repeat) this.setPose(ORDER[(ORDER.indexOf(this.pose) + 1) % ORDER.length]);
+    } else if (K.is(e, 'droneHome')) {
+      take();
+      if (!e.repeat) this.ctx.drone.reset();
     }
   }
 
@@ -96,14 +114,15 @@ export class PhoneCamera {
     if (this.ctx.busy()) return false;
     this.active = true;
     pushEsc(this.esc);
-    this.zoom = this.lens = 1;
     this.ctx.held.close();
+    this.ctx.drone.start(this.ctx.camera);
+    this.setPose('idle');
     this.root.hidden = false;
     document.body.classList.add('camera-mode');
-    this.el.keys.innerHTML = '<kbd>Click</kbd> shutter <kbd>Wheel</kbd> zoom ' + K.hint('camera') + '<kbd>Esc</kbd> put camera away';
+    this.el.keys.innerHTML = '<kbd>Click</kbd> shutter <kbd>Wheel</kbd> zoom ' + K.hint('rollLeft') + K.hint('rollRight') + ' roll ' + K.hint('pose') + ' pose ' + K.hint('droneHome') + ' reset <kbd>Esc</kbd> put away';
     this.readAt = 0;
-    this.setZoom(1);
     this.ctx.lock();
+    this.ctx.tip('drone', { anchor: this.el.zoom });
     return true;
   }
 
@@ -112,7 +131,7 @@ export class PhoneCamera {
     this.active = false;
     popEsc(this.esc);
     this.pending = false;
-    this.zoom = this.lens = 1;
+    this.ctx.drone.stop();
     this.root.hidden = true;
     document.body.classList.remove('camera-mode');
   }
@@ -122,16 +141,21 @@ export class PhoneCamera {
     else this.open();
   }
 
-  setZoom(z) {
-    this.zoom = Math.max(1, Math.min(MAX_ZOOM, z));
-    this.el.zoomBar.style.bottom = ((this.zoom - 1) / (MAX_ZOOM - 1)) * 100 + '%';
-    this.el.zoomText.textContent = this.zoom.toFixed(1) + '×';
+  setPose(k) {
+    this.pose = k;
+    for (const b of this.el.poses.children) b.classList.toggle('on', b.dataset.pose === k);
   }
 
   update(dt) {
     if (!this.active) return;
     if (this.ctx.busy()) return this.close();
-    this.lens += (this.zoom - this.lens) * (1 - Math.exp(-12 * dt));
+    const D = this.ctx.drone, t = Math.log(D.fov / FOV.max) / Math.log(FOV.min / FOV.max);
+    this.el.zoomBar.style.bottom = t * 100 + '%';
+    this.el.zoomText.textContent = Math.round(D.fov) + '°' + (Math.abs(D.roll) > 0.01 ? ' ' + Math.round((-D.roll * 180) / Math.PI) + '° roll' : '');
+    this.el.edge.style.opacity = D.edge.toFixed(2);
+    this.el.range.hidden = D.edge <= 0;
+    this.el.range.classList.toggle('max', D.edge > 0.97);
+    if (!this.el.range.hidden) this.el.range.textContent = Math.min(REACH, Math.round(D.dist)) + ' / ' + REACH + ' m';
     this.readAt -= dt;
     if (this.readAt > 0) return;
     this.readAt = 1;
