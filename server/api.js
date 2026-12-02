@@ -3,7 +3,8 @@ import { HttpError, json, readJson } from './http.js';
 import { findSession, requireSession, issueSession, createGuest, loadAccount } from './session.js';
 import { saveVersion, getSave, putSave } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
-import { realtime, ice } from './rt.js';
+import { realtime, ice, presenceSocket } from './rt.js';
+import { getFriends, postFriends, getMessages, postMessage, readMessages } from './social.js';
 import { econ } from './econ.js';
 
 /** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
@@ -55,6 +56,12 @@ const ROUTES = {
   'POST /api/econ': econ,
   'GET /api/rt': realtime,
   'GET /api/rt/ice': ice,
+  'GET /api/presence': presenceSocket,
+  'GET /api/friends': getFriends,
+  'POST /api/friends': postFriends,
+  'GET /api/messages': getMessages,
+  'POST /api/messages': postMessage,
+  'POST /api/messages/read': readMessages,
 };
 
 export async function handleApi(request, env) {

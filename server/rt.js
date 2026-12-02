@@ -1,21 +1,36 @@
-import { RT, cleanRoom, regionName } from '../src/net/protocol.js';
+import { RT, PRESENCE, cleanRoom, regionName } from '../src/net/protocol.js';
 import { HttpError, json } from './http.js';
 import { requireSession } from './session.js';
+import { ensureCode, presence } from './social.js';
+
+function upgrade(request) {
+  if (request.headers.get('Upgrade') !== 'websocket') throw new HttpError(426, 'websocket_required');
+  const url = new URL(request.url);
+  const origin = request.headers.get('Origin');
+  if (origin && new URL(origin).host !== url.host) throw new HttpError(403, 'bad_origin');
+  return url;
+}
 
 const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const ICE_TTL = 24 * 3600;
 
 /** GET /api/rt?room=world: upgrades to a WebSocket held by the room's Region Durable Object (server/region.js). */
 export async function realtime(request, env) {
-  if (request.headers.get('Upgrade') !== 'websocket') throw new HttpError(426, 'websocket_required');
-  const url = new URL(request.url);
-  const origin = request.headers.get('Origin');
-  if (origin && new URL(origin).host !== url.host) throw new HttpError(403, 'bad_origin');
+  const url = upgrade(request);
   const room = cleanRoom(url.searchParams.get('room'));
   if (!room) throw new HttpError(400, 'bad_room');
   const { accountId } = await requireSession(env, request);
+  const code = await ensureCode(env, accountId);
   const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
-  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId } }));
+  return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code } }));
+}
+
+/** GET /api/presence: upgrades to a WebSocket held by the Presence Durable Object (server/presence.js). */
+export async function presenceSocket(request, env) {
+  const url = upgrade(request);
+  const { accountId } = await requireSession(env, request);
+  const code = await ensureCode(env, accountId);
+  return presence(env).fetch(new Request(url.origin + PRESENCE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code } }));
 }
 
 /**

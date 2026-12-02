@@ -19,10 +19,14 @@
     }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "REGION", "class_name": "Region" }]
+    "bindings": [
+      { "name": "REGION", "class_name": "Region" },
+      { "name": "PRESENCE", "class_name": "Presence" }
+    ]
   },
   "exports": {
-    "Region": { "type": "durable-object", "storage": "sqlite" }
+    "Region": { "type": "durable-object", "storage": "sqlite" },
+    "Presence": { "type": "durable-object", "storage": "sqlite" }
   },
   "ratelimits": [
     {

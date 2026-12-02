@@ -1,0 +1,202 @@
+import { SOCIAL, cleanCode, cleanMessage } from '../src/net/protocol.js';
+import { HttpError, json, readJson } from './http.js';
+import { requireSession } from './session.js';
+
+const HOUR = 3600 * 1000;
+const MINUTE = 60 * 1000;
+
+/** The one Presence Durable Object (server/presence.js). */
+export const presence = (env) => env.PRESENCE.get(env.PRESENCE.idFromName('global'));
+
+/** Tells the Presence object, without failing the request, that these accounts' friends changed. */
+async function changed(env, ids) {
+  try { await presence(env).changed(ids); } catch (err) { console.error('presence changed', err); }
+}
+
+function newCode() {
+  const a = SOCIAL.codeAlphabet;
+  return Array.from(crypto.getRandomValues(new Uint8Array(SOCIAL.codeLength)), (b) => a[b % a.length]).join('');
+}
+
+/** The account's friend code, giving it one on first use. */
+export async function ensureCode(env, id) {
+  const row = await env.DB.prepare('SELECT code FROM accounts WHERE id = ?').bind(id).first();
+  if (!row) throw new HttpError(401, 'no_session');
+  if (row.code) return row.code;
+  for (let i = 0; i < 5; i++) {
+    try {
+      await env.DB.prepare('UPDATE accounts SET code = ? WHERE id = ? AND code IS NULL').bind(newCode(), id).run();
+    } catch {
+      continue;
+    }
+    const after = await env.DB.prepare('SELECT code FROM accounts WHERE id = ?').bind(id).first();
+    if (after?.code) return after.code;
+  }
+  throw new Error('no free friend code');
+}
+
+async function byCode(env, raw) {
+  const code = cleanCode(raw);
+  const row = code && (await env.DB.prepare('SELECT id, code, name FROM accounts WHERE code = ?').bind(code).first());
+  if (!row) throw new HttpError(404, 'not_found');
+  return row;
+}
+
+const blockedEither = (env, a, b) =>
+  env.DB.prepare('SELECT 1 FROM blocks WHERE (account_id = ? AND blocked_id = ?) OR (account_id = ? AND blocked_id = ?)').bind(a, b, b, a).first();
+
+const areFriends = (env, a, b) => env.DB.prepare('SELECT 1 FROM friends WHERE account_id = ? AND friend_id = ?').bind(a, b).first();
+
+const person = (r) => ({ code: r.code, name: r.name, look: r.look ? JSON.parse(r.look) : null, since: r.created_at });
+
+/** @returns {Promise<import('../src/net/protocol.js').FriendsResponse>} */
+async function listing(env, me) {
+  const [friends, incoming, outgoing, blocked] = await env.DB.batch([
+    env.DB.prepare('SELECT a.code, a.name, a.look, f.created_at FROM friends f JOIN accounts a ON a.id = f.friend_id WHERE f.account_id = ? ORDER BY a.name COLLATE NOCASE').bind(me),
+    env.DB.prepare('SELECT a.code, a.name, a.look, r.created_at FROM friend_requests r JOIN accounts a ON a.id = r.from_id WHERE r.to_id = ? ORDER BY r.created_at DESC').bind(me),
+    env.DB.prepare('SELECT a.code, a.name, a.look, r.created_at FROM friend_requests r JOIN accounts a ON a.id = r.to_id WHERE r.from_id = ? ORDER BY r.created_at DESC').bind(me),
+    env.DB.prepare('SELECT a.code, a.name FROM blocks b JOIN accounts a ON a.id = b.blocked_id WHERE b.account_id = ? ORDER BY b.created_at DESC').bind(me),
+  ]);
+  return {
+    code: await ensureCode(env, me),
+    friends: friends.results.map(person),
+    incoming: incoming.results.map(person),
+    outgoing: outgoing.results.map(person),
+    blocked: blocked.results.map((r) => ({ code: r.code, name: r.name })),
+  };
+}
+
+function befriend(env, a, b, now) {
+  return [
+    env.DB.prepare('INSERT OR IGNORE INTO friends (account_id, friend_id, created_at) VALUES (?, ?, ?)').bind(a, b, now),
+    env.DB.prepare('INSERT OR IGNORE INTO friends (account_id, friend_id, created_at) VALUES (?, ?, ?)').bind(b, a, now),
+    env.DB.prepare('DELETE FROM friend_requests WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)').bind(a, b, b, a),
+  ];
+}
+
+const count = (env, sql, ...args) => env.DB.prepare(sql).bind(...args).first('n');
+const requested = (env, from, to) => env.DB.prepare('SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ?').bind(from, to).first();
+
+// Each action returns whether it changed anything either player's Presence connection should hear about.
+const ACTIONS = {
+  async add(env, me, them, now) {
+    if (await blockedEither(env, me, them.id)) throw new HttpError(404, 'not_found');
+    if (await areFriends(env, me, them.id)) return false;
+    if ((await count(env, 'SELECT COUNT(*) AS n FROM friends WHERE account_id = ?', me)) >= SOCIAL.friendsMax) throw new HttpError(409, 'friends_full');
+    if (await requested(env, them.id, me)) {
+      await env.DB.batch(befriend(env, me, them.id, now));
+      return true;
+    }
+    if (await requested(env, me, them.id)) return false;
+    if ((await count(env, 'SELECT COUNT(*) AS n FROM friend_requests WHERE from_id = ?', me)) >= SOCIAL.pendingMax) throw new HttpError(429, 'rate_limited');
+    if ((await count(env, 'SELECT COUNT(*) AS n FROM friend_requests WHERE from_id = ? AND created_at > ?', me, now - HOUR)) >= SOCIAL.requestsPerHour) throw new HttpError(429, 'rate_limited');
+    await env.DB.prepare('INSERT INTO friend_requests (from_id, to_id, created_at) VALUES (?, ?, ?)').bind(me, them.id, now).run();
+    return true;
+  },
+  async accept(env, me, them, now) {
+    if (!(await requested(env, them.id, me))) throw new HttpError(404, 'no_request');
+    await env.DB.batch(befriend(env, me, them.id, now));
+    return true;
+  },
+  async decline(env, me, them) {
+    return (await env.DB.prepare('DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?').bind(them.id, me).run()).meta.changes > 0;
+  },
+  async cancel(env, me, them) {
+    return (await env.DB.prepare('DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?').bind(me, them.id).run()).meta.changes > 0;
+  },
+  async remove(env, me, them) {
+    return (await env.DB.prepare('DELETE FROM friends WHERE (account_id = ? AND friend_id = ?) OR (account_id = ? AND friend_id = ?)').bind(me, them.id, them.id, me).run()).meta.changes > 0;
+  },
+  async block(env, me, them, now) {
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR IGNORE INTO blocks (account_id, blocked_id, created_at) VALUES (?, ?, ?)').bind(me, them.id, now),
+      env.DB.prepare('DELETE FROM friends WHERE (account_id = ? AND friend_id = ?) OR (account_id = ? AND friend_id = ?)').bind(me, them.id, them.id, me),
+      env.DB.prepare('DELETE FROM friend_requests WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)').bind(me, them.id, them.id, me),
+    ]);
+    return true;
+  },
+  async unblock(env, me, them) {
+    await env.DB.prepare('DELETE FROM blocks WHERE account_id = ? AND blocked_id = ?').bind(me, them.id).run();
+    return false;
+  },
+};
+
+/** GET /api/friends */
+export async function getFriends(request, env) {
+  const { accountId } = await requireSession(env, request);
+  return json(await listing(env, accountId));
+}
+
+/** POST /api/friends: { action, code }. Answers with the new listing. */
+export async function postFriends(request, env) {
+  const { accountId } = await requireSession(env, request);
+  const body = await readJson(request);
+  const act = Object.hasOwn(ACTIONS, body?.action) ? ACTIONS[body.action] : null;
+  if (!act) throw new HttpError(400, 'bad_action');
+  await ensureCode(env, accountId);
+  const them = await byCode(env, body.code);
+  if (them.id === accountId) throw new HttpError(400, 'self');
+  if (await act(env, accountId, them, Date.now())) await changed(env, [accountId, them.id]);
+  return json(await listing(env, accountId));
+}
+
+const message = (r, codes) => ({ id: r.id, from: codes[r.from_id], to: codes[r.to_id], body: r.body, at: r.created_at, read: r.read_at != null });
+
+const THREADS = [
+  'SELECT m.*, a.id AS other_id, a.code AS other_code, a.name AS other_name,',
+  '  (SELECT COUNT(*) FROM messages u WHERE u.to_id = ?1 AND u.from_id = a.id AND u.read_at IS NULL) AS unread',
+  'FROM (SELECT CASE WHEN from_id = ?1 THEN to_id ELSE from_id END AS other, MAX(id) AS last FROM messages WHERE from_id = ?1 OR to_id = ?1 GROUP BY other) t',
+  'JOIN messages m ON m.id = t.last JOIN accounts a ON a.id = t.other',
+  'WHERE NOT EXISTS (SELECT 1 FROM blocks b WHERE b.account_id = ?1 AND b.blocked_id = a.id)',
+  'ORDER BY t.last DESC LIMIT ?2',
+].join(' ');
+
+/** GET /api/messages: the newest conversations. GET /api/messages?with=CODE[&before=id]: one conversation, newest first. */
+export async function getMessages(request, env) {
+  const { accountId: me } = await requireSession(env, request);
+  const myCode = await ensureCode(env, me);
+  const url = new URL(request.url);
+  if (url.searchParams.has('with')) {
+    const them = await byCode(env, url.searchParams.get('with'));
+    const before = Math.floor(Number(url.searchParams.get('before'))) || Number.MAX_SAFE_INTEGER;
+    const rows = await env.DB.prepare('SELECT * FROM messages WHERE ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)) AND id < ? ORDER BY id DESC LIMIT ?')
+      .bind(me, them.id, them.id, me, before, SOCIAL.page).all();
+    const codes = { [me]: myCode, [them.id]: them.code };
+    return json({ with: { code: them.code, name: them.name }, messages: rows.results.map((r) => message(r, codes)) });
+  }
+  const rows = await env.DB.prepare(THREADS).bind(me, SOCIAL.page).all();
+  const threads = rows.results.map((r) => ({ code: r.other_code, name: r.other_name, unread: r.unread, last: message(r, { [me]: myCode, [r.other_id]: r.other_code }) }));
+  return json({ code: myCode, threads });
+}
+
+/** POST /api/messages: { to, body }. Stores it and hands it to the Presence object for live delivery. */
+export async function postMessage(request, env) {
+  const { accountId: me } = await requireSession(env, request);
+  const body = await readJson(request);
+  const text = cleanMessage(body?.body);
+  if (!text) throw new HttpError(400, 'bad_message');
+  const myCode = await ensureCode(env, me);
+  const them = await byCode(env, body.to);
+  if (them.id === me) throw new HttpError(400, 'self');
+  if (await blockedEither(env, me, them.id)) throw new HttpError(404, 'not_found');
+  const now = Date.now();
+  if ((await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND created_at > ?', me, now - MINUTE)) >= SOCIAL.messagesPerMinute) throw new HttpError(429, 'rate_limited');
+  if (!(await areFriends(env, me, them.id))) {
+    const unanswered = await count(env, 'SELECT COUNT(*) AS n FROM messages WHERE from_id = ? AND to_id = ? AND id > COALESCE((SELECT MAX(id) FROM messages WHERE from_id = ? AND to_id = ?), 0)', me, them.id, them.id, me);
+    if (unanswered >= SOCIAL.strangerMax) throw new HttpError(403, 'wait_reply');
+  }
+  const row = await env.DB.prepare('INSERT INTO messages (from_id, to_id, body, created_at) VALUES (?, ?, ?, ?) RETURNING *').bind(me, them.id, text, now).first();
+  const out = message(row, { [me]: myCode, [them.id]: them.code });
+  const name = await env.DB.prepare('SELECT name FROM accounts WHERE id = ?').bind(me).first('name');
+  try { await presence(env).deliver(them.id, { ...out, name }); } catch (err) { console.error('presence deliver', err); }
+  return json({ message: out }, 201);
+}
+
+/** POST /api/messages/read: { with } marks that conversation read. */
+export async function readMessages(request, env) {
+  const { accountId: me } = await requireSession(env, request);
+  const body = await readJson(request);
+  const them = await byCode(env, body?.with);
+  await env.DB.prepare('UPDATE messages SET read_at = ? WHERE to_id = ? AND from_id = ? AND read_at IS NULL').bind(Date.now(), me, them.id).run();
+  return json({ ok: true });
+}

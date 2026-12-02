@@ -181,7 +181,7 @@ export function cleanSave(blob) {
 // announce a jump the game is about to make (respawn, waypoint, fast travel), which the movement checks then allow.
 // The region checks the paintball events 'shot', 'hit' and 'out' and relays only those it vouches for, marked v: 1 (see RT.combat);
 // it credits confirmed knockouts itself and tells the shooter with a 'paid' event from the knocked-out player.
-// Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh] a player came into view, ['-', tid, gone] one left it,
+// Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh, code] a player came into view (code: their friend code), ['-', tid, gone] one left it,
 // and [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view).
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
 export const RT = {
@@ -256,3 +256,55 @@ export function readState(dv, o) {
   return a;
 }
 
+
+// Friends, messages and presence (server/social.js, server/presence.js). Players are addressed by a short public
+// friend code; account ids never leave the server.
+export const SOCIAL = {
+  codeLength: 7,
+  /** Friend codes use this alphabet (no 0/O, 1/I/L). */
+  codeAlphabet: '23456789ABCDEFGHJKMNPQRSTUVWXYZ',
+  friendsMax: 200,
+  /** Outgoing requests still waiting, and new requests per hour. */
+  pendingMax: 50,
+  requestsPerHour: 30,
+  messageMax: 500,
+  messagesPerMinute: 20,
+  /** Messages a player can send someone who isn't a friend before that player answers. */
+  strangerMax: 5,
+  page: 50,
+};
+
+/** @returns {string | null} an upper-cased friend code, or null when it can't be one */
+export function cleanCode(v) {
+  if (typeof v !== 'string') return null;
+  const s = v.replace(/[\s-]/g, '').toUpperCase();
+  return s.length === SOCIAL.codeLength && [...s].every((c) => SOCIAL.codeAlphabet.includes(c)) ? s : null;
+}
+
+/** @returns {string | null} a message body without control characters, capped at SOCIAL.messageMax, or null when empty */
+export function cleanMessage(v) {
+  if (typeof v !== 'string') return null;
+  const s = v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, SOCIAL.messageMax).trim();
+  return s || null;
+}
+
+/**
+ * @typedef {{ code: string, name: string | null, look: Look | null, since: number }} Friend
+ * @typedef {{ code: string, friends: Friend[], incoming: Friend[], outgoing: Friend[], blocked: { code: string, name: string | null }[] }} FriendsResponse
+ *   GET /api/friends, and every POST /api/friends ({ action: 'add' | 'accept' | 'decline' | 'cancel' | 'remove' | 'block' | 'unblock', code })
+ * @typedef {{ id: number, from: string, to: string, body: string, at: number, read: boolean }} Message  from and to are friend codes
+ * @typedef {{ code: string, name: string | null, last: Message, unread: number }} Thread  GET /api/messages
+ */
+
+// Presence (/api/presence): one WebSocket per tab to the global Presence Durable Object, for friends only.
+// Client to server: ['p', room, x, z, away] where it is (room null when multiplayer is off), at about 1 Hz;
+// ['c', code, signal] a call signal for a friend.
+// Server to client: ['f', [[code, room, x, z, away], ...]] friends that are online or moved (at most 1 Hz),
+// ['x', code] a friend went offline, ['r'] the friends list changed (refetch it), ['m', Message] a new message,
+// ['c', code, signal] a call signal from a friend.
+export const PRESENCE = {
+  path: API + '/presence',
+  /** Fan-out period. */
+  tick: 1000,
+  signalMax: 8192,
+};
