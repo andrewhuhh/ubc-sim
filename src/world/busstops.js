@@ -7,12 +7,12 @@ import { slopeAt } from './terrain.js';
 import { isClear, nearestPath } from './clear.js';
 import { bindings as K } from '../core/bindings.js';
 import { pushEsc, popEsc, unlockPointer } from '../core/escape.js';
+import { formatDuration } from '../core/realtime.js';
 
 const REACH = 3.2, FOUND = 14, RIDE = 2400, WAIT = 90;
 const _n = new THREE.Vector3();
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmtDist = (d) => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km');
-const fmtWait = (s) => (s < 60 ? Math.ceil(s) + ' s' : Math.ceil(s / 60) + ' min');
 
 // Every real bus stop on campus (data.stops, from OSM) is a fast-travel point. Walking past a stop adds it to
 // the route board; pressing E at any stop opens the board, and picking a stop rides there. Rides are free: the
@@ -134,7 +134,7 @@ export class BusStops {
 
   subtitle(stop) {
     const b = this.bus(stop);
-    return [stop.ref ? 'Stop ' + stop.ref : '', b ? b.line + (b.wait ? ' in ' + fmtWait(b.wait) : ' here') : ''].filter(Boolean).join(' · ');
+    return [stop.ref ? 'Stop ' + stop.ref : '', b ? b.line + (b.wait ? ' in ' + formatDuration(b.wait * 1000, Math.ceil) : ' here') : ''].filter(Boolean).join(' · ');
   }
 
   show() {
@@ -215,7 +215,7 @@ export class BusStops {
   get prompt() {
     if (this.waiting) {
       const b = this.bus(this.waiting.from);
-      return b ? 'Waiting for the ' + b.line + ' · ' + fmtWait(b.wait) : '';
+      return b ? 'Waiting for the ' + b.line + ' · ' + formatDuration(b.wait * 1000, Math.ceil) : '';
     }
     if (!this.near || this.riding || this.open || this.ctx.busy()) return '';
     const b = this.bus(this.near);

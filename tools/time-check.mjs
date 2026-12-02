@@ -14,6 +14,8 @@ const REAL = [
   'src/activities/foraging/fungiloot.js',
   'src/activities/fishing/frenzy.js',
   'src/activities/fishing/frenzyview.js',
+  'src/world/traffic.js',
+  'src/world/trafficplan.js',
   'src/net/casino.js',
   'src/net/race.js',
   'src/net/ledger.js',

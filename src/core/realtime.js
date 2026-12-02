@@ -43,11 +43,11 @@ export function clock(ms, round = Math.ceil) {
   return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60);
 }
 
-/** A real duration in words: 45 s, 12 min, 2 h 5 min, 3 d. Rounds down. */
-export function formatDuration(ms) {
-  const s = Math.max(0, Math.floor(ms / SECOND));
+/** A real duration in words: 45 s, 12 min, 2 h 5 min, 3 d. Rounds down by default; pass Math.ceil for a wait. */
+export function formatDuration(ms, round = Math.floor) {
+  const s = Math.max(0, round(ms / SECOND));
   if (s < 60) return s + ' s';
-  const m = Math.floor(s / 60);
+  const m = round(s / 60);
   if (m < 60) return m + ' min';
   const h = Math.floor(m / 60);
   if (h < 24) return h + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');

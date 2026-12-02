@@ -20,7 +20,7 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Day/night cycle, sun and moon | `core/gametime.js` `DAY_MS`, `render/sky.js` | 20 min a day | G |
 | Seasons and months (sky, tree colour, UBC Farm field look, sunset table, mushroom seasons) | `gametime.js` `gameAt`, `world/trees.js`, `farm/farm.js`, `kit/venuekit.js` `sunsetHour`, `foraging/fungi.js` | 8 game days a season | G |
 | Weather schedule (spells, events, temperature) | `gametime.js` `weatherAt` | 1–3 spells per 40 real min | G (a decorative schedule cut in fixed real blocks) |
-| Weather easing between spells | `render/sky.js` (UBCS-108) | 60–120 s blend | R |
+| Weather easing between spells | `EASE_MS` in `render/weathermix.js` | 90 s blend centred on each switch | R |
 | Tide | `gametime.js` `tideAt`, `world/world.js`, `render/water.js` | 1 h cycle | G (a decorative cycle) |
 | Night lighting, landmark and fountain lights, audio ambience | `landmarks/*.js`, `audio/audio.js` | by game hour | G |
 | Phone clock and date, camera viewfinder time | `main.js` `updateClock`, `ui/phone/phone.js`, `ui/phone/camera.js` | time of day | G |
@@ -36,13 +36,15 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | NPC walking along routes, visitor movement, NPC fight steps | `npc/crowd.js` | real walking speed | R, see Open |
 | NPC speech bubbles, waves, greetings | `npc/cast.js`, `npc/crowd.js`, `kit/socialkit.js`, `kit/venuekit.js` | 3.6 s, 60 s | R (local) |
 | NPC knockout respawn | `npc/npcfight.js` | 10–20 s | R (local) |
+| Buses and cars on the timetable, "next bus in 3 min" | `world/traffic.js`, `world/trafficplan.js`, `world/busstops.js` | server clock; waits via `formatDuration` | R |
 | Venue hours (Blue Chip lunch rush, festival night, Totem Park quiet hours, Wreck Beach sunset) | `venues/*.js`, `rec/*.js` | game hours | G |
 
 ### Waits, rounds and cooldowns
 
 | What | Where | Length | Clock |
 | --- | --- | --- | --- |
-| Roulette and dice rounds | `CASINO` in `net/protocol.js`, `server/casino.js`, `casino/round.js` | 30 s round, bets 18 s, draw 20 s | R |
+| Roulette, dice and Big Six rounds | `CASINO` in `net/protocol.js`, `server/casino.js`, `casino/round.js`, `casino/bigsix.js` | 30 s round, bets 18 s, draw 20 s | R |
+| Liar's dice turn, reveal and start clocks | `LIARS` in `casino/house.js`, `server/liars.js` | 20 s turn, 5 s reveal, 8 s start | R |
 | Horse races and the "Off in" countdown | `CASINO.race`, `casino/derby.js` | 2 min, bets 75 s, off 80 s | R |
 | Poker turn clock | `server/poker.js` | 20 s | R |
 | Coin flip answer window and cooldown | `DUEL`, `server/duel.js` | 20 s, 10 s | R |
