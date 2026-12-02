@@ -16,7 +16,8 @@ export const SHORE = {
   southwest: { at: [-823, 503], sea: [-0.71, 0.71] },
   fraser: { at: [420, 1650], sea: [-0.5, 0.87] },
 };
-const CHUNK = 128, NEAR = [320, 190], FAR = [1400, 700];
+// Chunk size and show distances (still, swaying) per tier; marsh clumps use small chunks that drop out past ~70 m.
+const NEAR = { id: 0, size: 128, show: 320, sway: 190 }, FAR = { id: 1, size: 128, show: 1400, sway: 700 }, MARSH = { id: 2, size: 32, show: 70, sway: 70 };
 const C = (c) => new THREE.Color(c);
 const BARK = ['#6b5a46', '#5e4f3d', '#7a6852', '#544536', '#9d8a6e'].map(C);
 const SEDGE = ['#8f9a4a', '#a3a457', '#7f8c42', '#b0aa5e', '#9c9150'].map(C);
@@ -71,9 +72,9 @@ function glowTexture() {
 // keep: [x, z, r] circles to leave bare (the fish buyers' stalls).
 export function addSouthShore(group, keep = []) {
   const chunks = new Map(), lights = [];
-  const chunk = (x, z, [show, showSway] = NEAR) => {
-    const k = Math.floor(x / CHUNK) * 4096 + Math.floor(z / CHUNK) + (show === NEAR[0] ? 0 : 0.5);
-    if (!chunks.has(k)) chunks.set(k, { still: new Acc(), sway: new Acc(), x: (Math.floor(x / CHUNK) + 0.5) * CHUNK, z: (Math.floor(z / CHUNK) + 0.5) * CHUNK, show, showSway });
+  const chunk = (x, z, { id, size, show, sway } = NEAR) => {
+    const i = Math.floor(x / size), j = Math.floor(z / size), k = id + ':' + i + ':' + j;
+    if (!chunks.has(k)) chunks.set(k, { still: new Acc(), sway: new Acc(), x: (i + 0.5) * size, z: (j + 0.5) * size, show: show + size * 0.71, showSway: sway + size * 0.71 });
     return chunks.get(k);
   };
   const taken = (x, z, r) => {
@@ -240,18 +241,17 @@ export function addSouthShore(group, keep = []) {
         if (clear.some(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) < kr)) continue;
         const c = chunk(x, z);
         if (e > -0.35 && e < 1.9) {
+          const m = chunk(x, z, MARSH);
           const marsh = e < 1.2, tall = !marsh && roll < 0.12 * cl;
           if (roll > (marsh ? 0.5 + 0.5 * cl : 0.12 * cl + 0.35) || !free(x, z, tall ? 0.5 : 0.3)) continue;
           if (tall) {
             const s = 0.9 + r() * 0.4;
-            c.sway.add(LEAVES, place(x, y - 0.02, z, r() * 6.28, s, s, s), SEDGE[2], 0.2, { x, z, amp: 0.4, tip: true });
-            c.sway.add(pick(r, TAILS), place(x, y - 0.02, z, r() * 6.28, s, s, s), CATTAIL, 0.2, { x, z, amp: 0.35, tip: false });
+            m.sway.add(LEAVES, place(x, y - 0.02, z, r() * 6.28, s, s, s), SEDGE[2], 0.2, { x, z, amp: 0.4, tip: true });
+            m.sway.add(pick(r, TAILS), place(x, y - 0.02, z, r() * 6.28, s, s, s), CATTAIL, 0.2, { x, z, amp: 0.35, tip: false });
             continue;
           }
-          for (let k = 0; k < (marsh ? 2 : 1); k++) {
-            const s = (marsh ? 1.05 : 0.8) + r() * 0.45, kx = x + (r() - 0.5) * 1.2, kz = z + (r() - 0.5) * 1.2;
-            c.sway.add(pick(r, REED), place(kx, heightAt(kx, kz) - 0.02, kz, r() * 6.28, s * 1.3, s, s * 1.3), pick(r, SEDGE), 0.2, { x: kx, z: kz, amp: 0.32, tip: true });
-          }
+          const s = (marsh ? 1.15 : 0.8) + r() * 0.45;
+          m.sway.add(pick(r, REED), place(x, y - 0.02, z, r() * 6.28, s * 1.4, s, s * 1.4), pick(r, SEDGE), 0.2, { x, z, amp: 0.32, tip: true });
           continue;
         }
         if (e < 3.2 && roll < 0.035) {
@@ -301,7 +301,7 @@ export function addSouthShore(group, keep = []) {
     // night: 0 by day to 1 after dark; time: seconds.
     update(focus, night, time) {
       if (!focus) return;
-      for (const m of meshes) m.mesh.visible = Math.hypot(m.x - focus.x, m.z - focus.z) < m.show + CHUNK * 0.71;
+      for (const m of meshes) m.mesh.visible = Math.hypot(m.x - focus.x, m.z - focus.z) < m.show;
       for (const b of beacons) {
         const on = time % b.period < b.on;
         b.halo.visible = night > 0.15 && on;
