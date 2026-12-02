@@ -21,13 +21,15 @@ const until = async (fn, ms = 2000) => {
     await new Promise((r) => setTimeout(r, 10));
   }
 };
+/** A player's feed batches without frenzy lines, which the region alarm posts to every room whenever a frenzy starts. */
+const feed = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').map((m) => m[1][2].filter((it) => it.k !== 'frenzy')).filter((b) => b.length);
 const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
 /** Waits until the room's Region has taken every player's hello, so room news reaches them. */
 const greeted = (room, ...ps) => until(() => runInDurableObject(region(room), (r) => ps.every((p) => [...r.conns.values()].some((o) => o.tid === p.tid && o.hello))));
 
 async function player(room, x, z, name) {
   const c = client(ORIGIN);
-  const account = (await c.call('POST', '/api/session', { headers: { 'CF-Connecting-IP': '10.5.' + Math.floor(Math.random() * 255) + '.' + Math.floor(Math.random() * 255) } })).data.account.id;
+  const account = (await c.call('POST', '/api/session')).data.account.id;
   const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env);
   expect(res.status).toBe(101);
   const ws = res.webSocket;
@@ -165,7 +167,6 @@ describe('realtime regions', () => {
     expect(casinoEvent('x', 'bj', 2001)).toEqual({ kind: 'casino', account: 'x', game: 'Blackjack', net: 2001 });
 
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
-    const feed = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').map((m) => m[1][2]);
     const a = await player(room, 0, 0, 'Ann');
     const b = await player(room, 1000, 0, 'Bo');
     await until(() => b.text.find((m) => m[0] === 'n' && m[1] === 2));
@@ -202,7 +203,6 @@ describe('realtime regions', () => {
     expect(roundEvent('x', 'Poker', NEWS.minWin + 1)).toEqual({ kind: 'casino', account: 'x', game: 'Poker', net: NEWS.minWin + 1 });
 
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
-    const feed = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').map((m) => m[1][2]);
     const a = await player(room, 0, 0, 'Ann');
     const b = await player(room, 1000, 0, 'Bo');
     await greeted(room, a, b);
@@ -227,7 +227,7 @@ describe('realtime regions', () => {
   }, 20000);
 
   it('announces each frenzy once when it starts, from the region alarm', async () => {
-    const f = starting(Date.now() + 60000, Date.now() + 3 * 3600000)[0];
+    const f = starting(Date.now() + 60000, Date.now() + 3 * 3600000).find((x) => starting(x.start - 120000, x.start + 60000).length === 1);
     vi.useFakeTimers({ toFake: ['Date'], now: f.start - 30000 });
     try {
       const room = 'test-' + crypto.randomUUID().slice(0, 8);
@@ -467,8 +467,8 @@ describe('realtime regions', () => {
     expect(ev(a, 'out')).toEqual([{ from: 'id-Bo', by: 'id-Ann', name: 'Bo', v: 1 }]);
     expect(ev(a, 'paid')).toEqual([{ c: PAYOUTS.pvp.max, v: 1 }]);
     expect(await cents(a)).toBe(PAYOUTS.pvp.max);
-    const tag = await until(() => b.text.find((m) => m[0] === 0 && m[1]?.[1] === 'feed'), 4000);
-    expect(tag[1][2]).toEqual([{ k: 'ko', who: 'Bo', wc: expect.any(String), name: 'Ann', code: expect.any(String) }]);
+    const tag = await until(() => feed(b)[0], 4000);
+    expect(tag).toEqual([{ k: 'ko', who: 'Bo', wc: expect.any(String), name: 'Ann', code: expect.any(String) }]);
 
     b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
     await new Promise((r) => setTimeout(r, 200));
