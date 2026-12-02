@@ -72,6 +72,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Mantling now always ends standing on top: it vaults over roof parapets and ledges (they no longer push you back off), lands on the first clear spot up to 1.6 m past the edge, and needs no forward input. Hanging still on a wall holds a still hang pose instead of playing the climbing cycle.
 - The casino table rail no longer hides the table: the camera frames each table's felt above the rail at any window shape, the rail is slimmer (one controls row, no title or seat list), and Hold'em seat names, stacks and status sit on small plaques at each seat on the table.
 - No more multi-second freeze at dusk and dawn: the sun's shadows now fade out instead of switching off, so every material no longer swaps to a new shader at the same moment on every client.
 - Hold'em hole cards on the table rail show cream faces with red or dark ink again; red cards had been painted solid red by the roulette pocket colour rule, hiding their rank and suit.

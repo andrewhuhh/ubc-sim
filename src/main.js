@@ -233,6 +233,7 @@ const P = {
   slide: 0,
   riding: false,
   climbing: false,
+  climbSide: 0,
   swimming: false,
   air: 0,
   groundY: 0,
@@ -724,7 +725,7 @@ function step(dt) {
     P.pos.y += (P.vel.y * dt) / sub;
     P.pos.x = Math.max(minX + 5, Math.min(maxX - 5, P.pos.x));
     P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
-    hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height()) || hit;
+    if (!trav.mantle) hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height()) || hit;
   }
   knocks();
   trav.contact(dt, hit, fwdIn);
@@ -820,7 +821,7 @@ function step(dt) {
   trav.spin(dt, wasGrounded);
 
   const mode = P.riding ? 'ride' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
-  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : hs, { crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
+  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.climbing ? Math.abs(P.climbSide) : hs, { crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
