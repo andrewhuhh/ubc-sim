@@ -890,7 +890,8 @@ export class Driving {
       b.gap = it.y - target;
       if (it.y <= target) {
         it.y = target;
-        b.vy = b.airT = b.gap = 0;
+        b.vy = afloat ? 0 : Math.min(0, ((b.vx * s + b.vz * c) * (front - rear)) / wb);
+        b.airT = b.gap = 0;
         b.air = false;
       }
     }
