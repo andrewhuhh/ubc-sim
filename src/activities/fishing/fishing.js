@@ -671,7 +671,7 @@ export class Fishing {
     this.ring(this.land, 1.2);
     this.tone('sawtooth', 110, 45, 0.5, 0.1);
     this.noise(0.3, 'highpass', 2600, 4200, 0.06, 0.6);
-    this.ctx.toast('Something took your catch!', AMBUSH.beat);
+    this.ctx.toast('Something took your catch!', AMBUSH.beat + 600);
     this.shade.rotation.y = this.ctx.cam.yaw;
     this.setState('ambush');
   }
@@ -869,8 +869,8 @@ export class Fishing {
         rate = 22;
         this.shade.visible = true;
         this.shade.position.set(this.land.x + Math.cos(this.ctx.cam.yaw) * side, this.land.y + 0.02, this.land.z - Math.sin(this.ctx.cam.yaw) * side);
-        this.shade.scale.setScalar(1.6 + u * 1.4);
-        this.shade.material.opacity = 0.6 * Math.min(1, t / 0.2) * (1 - Math.max(0, u - 0.75) / 0.25);
+        this.shade.scale.setScalar(2.6 + u * 1.6);
+        this.shade.material.opacity = 0.75 * Math.min(1, t / 0.2) * (1 - Math.max(0, u - 0.75) / 0.25);
         if (u >= 1 && this.taken?.line) this.ambushFight();
         break;
       }
