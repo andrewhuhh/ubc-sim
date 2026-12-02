@@ -187,6 +187,7 @@ export function createNet(opts = {}) {
         if (stream) emit('stream', stream, id);
       } else {
         const track = tracks.get(id);
+        if (meta?.code) peer.code = meta.code;
         track.tid = tid;
         track.seen = now;
         byTid.set(tid, id);
