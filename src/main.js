@@ -374,14 +374,14 @@ const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: he
 mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
-const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
-const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
-const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: () => weatherKind(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
+const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, weather: () => weather.kind, state: () => state, look: () => avatar.look });
+const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weather.kind, interact: () => K.hint('interact') });
+const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: () => weather.kind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 K.context(() => ({ table: engaged.table(), paintball: !!paintball.active, study: study.active }));
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing', 'study') }) : NO_SHOPS;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: () => weather.kind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
@@ -1013,7 +1013,7 @@ held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: t
 let trying = null;
 sewing = new Sewing({
   scene, camera, avatar, sound, toast, tip, net, chat: mp.chat, players: mp.players,
-  market: () => (shops.near && !shops.near.cart ? { shop: shops.near, h: shops.hour(), wet: shops.wet() } : null),
+  market: () => (shops.near && !shops.near.cart ? { shop: shops.near, tags: shops.tags(), wet: shops.wet() } : null),
   pieceModel: (p, got) => {
     const m = pieceModel(p, got);
     m?.children[0].scale.setScalar(Math.min(1, 0.55 / Math.max(...m.userData.size.toArray())));

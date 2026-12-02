@@ -433,6 +433,9 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 #fish-power i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #7fc8a9, var(--ui-gold) 70%, #e8743b); }
 #fish-power div::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 5%; background: rgba(255, 255, 255, 0.75); box-shadow: -1px 0 0 var(--ui-navy); }
 #fish-power.hot { color: #c46a12; }
+#fish-power .fp-streak { display: flex; gap: 3px; }
+#fish-power .fp-streak em { width: 7px; height: 7px; border-radius: 50%; background: rgba(0, 33, 69, 0.15); }
+#fish-power .fp-streak em.on { background: var(--ui-gold); box-shadow: 0 0 4px rgba(242, 169, 0, 0.8); }
 #fish-power.hot i { background: #e8743b; }
 #fish-bite { left: 0; top: 0; }
 #fish-bite b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ui-gold); color: var(--ui-navy); border: 3px solid #fff; font-size: 22px; font-weight: 900; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); animation: fish-bite 0.32s ease-in-out infinite alternate; }
@@ -475,22 +478,33 @@ body.touch .fr-alert { font-size: 20px; }
 .fr-keys { font-size: 11px; color: #5b6570; white-space: nowrap; }
 #fish-card { left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; min-width: 300px; max-width: min(460px, 90vw); border-radius: 14px; background: var(--ui-paper-a); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); color: var(--ui-ink); }
 #fish-card.pop { animation: fish-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.fc-grade { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ui-ink-2); }
+.fc-grade:empty { display: none; }
+.fc-grade b { font-size: 15px; letter-spacing: 0.02em; color: var(--ui-navy); }
+.fc-grade.g2 b { color: #2f6fb5; }
+.fc-grade.g3 b, .fc-grade i { color: #b07800; font-style: normal; }
+.fc-grade.pop { animation: fc-grade 0.4s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes fc-grade { from { transform: scale(0.6); opacity: 0; } }
+.fc-price { flex: none; margin-left: auto; align-self: center; font-size: 17px; font-weight: 800; color: var(--ui-navy); font-variant-numeric: tabular-nums; }
+.fc-price:empty { display: none; }
 @keyframes fish-pop { from { transform: translateX(-50%) scale(0.8); opacity: 0; } }
 #fish-card img { flex: none; width: 96px; height: 72px; border-radius: 10px; background: radial-gradient(circle, #ffffff, #e6eef3); object-fit: contain; }
 .fc-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .fc-tier { align-self: flex-start; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; color: #fff; background: #7a8290; }
-#fish-card.tier1 .fc-tier { background: #2e7d4f; }
-#fish-card.tier2 .fc-tier { background: #2f6fb5; }
-#fish-card.tier3 .fc-tier { background: #7b3fa0; }
+#fish-card .fc-name { color: #6b7380; }
+#fish-card.tier1 .fc-name { color: #2e7d4f; }
+#fish-card.tier2 .fc-name { color: #2f6fb5; }
+#fish-card.tier3 .fc-name { color: #7b3fa0; }
+#fish-card.tier4 .fc-name { color: #b07800; }
 #fish-card.tier3 { box-shadow: 0 0 0 3px #7b3fa0, 0 6px 28px rgba(123, 63, 160, 0.45); }
-#fish-card.tier4 .fc-tier { background: var(--ui-gold); color: var(--ui-navy); }
 #fish-card.tier4 { box-shadow: 0 0 0 3px var(--ui-gold), 0 6px 28px rgba(242, 169, 0, 0.55); }
 #fish-card.shiny { box-shadow: 0 0 0 3px #fff, 0 0 0 6px #b98cff, 0 6px 30px rgba(170, 120, 255, 0.6); }
-#fish-card.shiny .fc-tier { background: linear-gradient(90deg, #ff8ad8, #ffd36a, #7ee8c8, #8ab4ff, #ff8ad8) 0 0 / 200% 100%; color: var(--ui-navy); animation: fc-shine 1.6s linear infinite; }
+#fish-card.shiny .fc-name { background: linear-gradient(90deg, #d24fb0, #c99a1e, #2fa78a, #4f7fd8, #d24fb0) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: fc-shine 1.6s linear infinite; }
 #fish-card.shiny img { background: radial-gradient(circle, #fffbe8, #e9dcff); }
 @keyframes fc-shine { to { background-position: 200% 0; } }
-#fish-card.junk .fc-tier { background: #9a6c3c; }
-#fish-card.lost .fc-tier { background: #c8102e; }
+#fish-card.junk .fc-name { color: #9a6c3c; }
+#fish-card.lost .fc-name { color: var(--ui-ink-2); }
+#fish-card.lost .fc-size { color: #c8102e; }
 #fish-card.lost img { opacity: 0.7; }
 #fungi-card { left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; min-width: 300px; max-width: min(460px, 90vw); border-radius: 14px; background: var(--ui-paper-a); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); color: var(--ui-ink); }
 #fungi-card.pop { animation: fish-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); }
@@ -607,7 +621,7 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .club-pop { position: absolute; left: 0; top: 0; font-size: 17px; font-weight: 800; white-space: nowrap; will-change: transform; }
 .club-pop.gold { font-size: 21px; color: #ffd36b; }
 #pb.loan #pb-vitals, #pb.loan #pb-loadout { display: none; }
-.fc-text b { font-size: 17px; color: var(--ui-navy); line-height: 1.2; }
+.fc-name { font-size: 17px; color: var(--ui-navy); line-height: 1.2; }
 .fc-size { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .fc-note { font-size: 12px; color: #5b6570; font-style: italic; }
 .fc-note:empty { display: none; }
@@ -690,6 +704,11 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .nb-rar { font-weight: 700; color: var(--tier); }
 .nb-flag { font-style: normal; font-weight: 700; color: var(--nb-red); }
 .nb-flag.shiny { color: #9b5de5; }
+.nb-flag.star { color: #c89400; letter-spacing: -0.05em; }
+.nb-cond { font-weight: 700; }
+.nb-cond.c3 { color: #b07800; }
+.nb-finish { margin-top: 2px; padding: 1px 9px; border: 1.5px solid currentColor; border-radius: 999px; background: none; color: var(--nb-red); font: inherit; font-size: 0.85em; font-weight: 700; cursor: pointer; }
+.nb-finish.on { background: var(--nb-red); color: #fff; }
 .nb-hint-l { font-size: 17px; color: #8a8f9c; }
 .nb-polaroid.dex { width: 84%; margin: 12px auto 0; padding: 6px 6px 9px; }
 .nb-polaroid.dex .nb-tape { width: 58px; margin-left: -29px; }
