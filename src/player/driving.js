@@ -3,6 +3,7 @@ import { heightAt } from '../world/terrain.js';
 import { colliders, SOLID, BIKE_STEP } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { boxContact, impulse, nearest } from './impact.js';
+import { spend, money } from '../economy/wallet.js';
 
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
@@ -108,19 +109,49 @@ export class Driving {
   }
 
   get prompt() {
-    if (this.it) return K.hint('interact') + ' Get out · ' + K.hint('passenger') + ' Switch seat';
+    if (this.it) return K.hint('interact') + ' Get out' + (this.it.T.seats.length > 1 ? ' · ' + K.hint('passenger') + ' Switch seat' : '');
     if (this.dist === Infinity) return '';
     if (this.candSeat && this.cand.driver) return K.hint('passenger') + ' Ride along';
     const ride = this.paxCand && this.candSeat === 0 ? ' · ' + K.hint('passenger') + ' Ride along' : '';
-    return K.hint('interact') + ' ' + (this.candSeat === 0 ? this.spec(this.cand).label : 'Take a seat') + ride;
+    const S = this.spec(this.cand), fee = S.fee ? ' · ' + money(S.fee) : '';
+    return K.hint('interact') + ' ' + (this.candSeat === 0 ? S.label + fee : 'Take a seat') + ride;
   }
 
   press() {
     if (this.it) return this.exit();
     this.checkedAt = 0;
     if (this.dist === Infinity) return false;
-    this.enter(this.cand, this.candSeat);
+    if (this.unlock(this.cand, this.candSeat)) this.enter(this.cand, this.candSeat);
     return true;
+  }
+
+  unlock(it, idx) {
+    const fee = it.T.spec.fee;
+    if (!fee || idx) return true;
+    if (!spend(fee)) {
+      this.ctx.toast('Not enough on your meal plan', 1600);
+      return false;
+    }
+    this.ctx.tip?.('scooter', { vars: { fee: money(fee) } });
+    return true;
+  }
+
+  dock(it) {
+    const { vehicles } = this.ctx;
+    let best = null, bd = 6;
+    for (const d of vehicles.docks) {
+      const dist = Math.hypot(d.x - it.x, d.z - it.z);
+      if (dist >= bd || vehicles.items.some((o) => o !== it && o.T === it.T && Math.hypot(o.x - d.x, o.z - d.z) < 0.45)) continue;
+      bd = dist;
+      best = d;
+    }
+    if (!best) return;
+    [it.x, it.z, it.a] = [best.x, best.z, best.a];
+    this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
+    it.roll = it.T.spec.kickstand;
+    this.vx = this.vz = this.spin = 0;
+    this.ctx.send('veh', [it.slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
+    this.ctx.toast('Docked', 1200);
   }
 
   ride() {
@@ -248,6 +279,7 @@ export class Driving {
     this.horn(false);
     vehicles.solid(it, true);
     if (!this.idx && it.T.spec.lean) it.roll = it.T.spec.kickstand;
+    if (!this.idx && it.T.spec.fee) this.dock(it);
     if (!this.idx || !it.driver) vehicles.pose(it);
     const vx = this.idx ? it.vx || 0 : this.vx, vz = this.idx ? it.vz || 0 : this.vz, fast = Math.hypot(vx, vz) > 4;
     const T = it.T, [bx, bz] = T.seats[this.idx].board, spots = [[bx, bz], [-bx, bz], [0, T.z1 + 0.8], [0, T.z0 - 0.8], [bx + Math.sign(bx), bz]];
