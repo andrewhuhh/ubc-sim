@@ -39,4 +39,34 @@ assert.deepEqual(saved().keys, {});
 K = await boot();
 assert.deepEqual(K.keys('interact'), ['KeyE', null]);
 
+// Layers: defaults never clash, and only live layers fire.
+const { ACTIONS, clash } = await import('../src/core/bindings.js?' + ++n);
+for (const a of ACTIONS) for (const b of ACTIONS) {
+  if (a.id < b.id && clash(a.id, b.id) && a.keys.some((k) => b.keys.includes(k))) assert.fail(a.id + ' and ' + b.id + ' clash by default');
+}
+assert.ok(!clash('jump', 'tableGo') && !clash('reload', 'rod') && clash('chat', 'tableGo') && clash('jump', 'reload'));
+assert.deepEqual(K.users('Space', 'tableGo'), []);
+assert.deepEqual(K.users('Space', 'chat'), ['jump', 'tableGo']);
+
+const ctx = { table: false, paintball: false };
+K.context(() => ctx);
+const down = (code) => ({ code, type: 'keydown' });
+assert.ok(K.is(down('Space'), 'jump') && !K.is(down('Space'), 'tableGo'));
+assert.ok(K.is(down('KeyR'), 'rod') && !K.is(down('KeyR'), 'reload'));
+ctx.paintball = true;
+assert.ok(K.is(down('KeyR'), 'reload') && !K.is(down('KeyR'), 'rod'));
+ctx.table = true;
+assert.ok(K.is(down('Space'), 'tableGo') && !K.is(down('Space'), 'jump') && !K.is(down('KeyR'), 'reload'));
+assert.ok(K.is(down('KeyT'), 'chat') && K.is(down('KeyE'), 'interact'));
+assert.ok(!K.held(new Set(['KeyW']), 'forward'));
+assert.ok(K.is({ code: 'Space', type: 'keyup' }, 'jump'));
+
+// A save from before layers keeps its custom keys, and a chip moved onto a world key stays there.
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), keys: { chip4: ['KeyW', null], jump: ['KeyE', null] } }));
+K = await boot();
+assert.deepEqual(K.keys('chip4'), ['KeyW', null]);
+assert.deepEqual(K.keys('forward'), ['KeyW', 'ArrowUp']);
+assert.deepEqual(K.keys('jump'), ['KeyE', null]);
+assert.deepEqual(K.users('KeyW', 'chip4'), []);
+
 console.log('bindings-check: ok');

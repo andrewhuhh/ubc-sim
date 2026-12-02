@@ -152,7 +152,7 @@ for (const [type, e] of net) {
 }
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
-const { ACTIONS } = await import(pathToFileURL(path.join(SRC, 'core', 'bindings.js')));
+const { ACTIONS, LAYERS, clash } = await import(pathToFileURL(path.join(SRC, 'core', 'bindings.js')));
 const handlers = new Map();
 for (const m of mods.values()) {
   for (const k of m.src.matchAll(/\bK\.(?:is|held)\(\s*[\w.]+\s*,\s*['"](\w+)['"]\s*(\+)?/g)) {
@@ -164,10 +164,11 @@ for (const m of mods.values()) {
 for (const id of handlers.keys()) if (!ACTIONS.some((a) => a.id === id)) fail(`'${id}' is checked with K.is/K.held in ${[...handlers.get(id)].join(', ')} but is not an action in core/bindings.js`);
 const byKey = new Map();
 for (const a of ACTIONS) for (const k of a.keys) bucket(byKey, k, () => []).push(a);
+for (const a of ACTIONS) if (!LAYERS.some((l) => l.id === a.layer)) fail(`action '${a.id}' has no layer in core/bindings.js LAYERS`);
 for (const [k, list] of byKey) {
   for (const a of list) for (const b of list) {
-    if (a.id >= b.id) continue;
-    if (!(a.shares || []).includes(b.id) || !(b.shares || []).includes(a.id)) fail(`key ${k} is the default for both '${a.id}' and '${b.id}'; list each in the other's shares if that is deliberate`);
+    if (a.id >= b.id || (!clash(a.id, b.id) && !clash(b.id, a.id))) continue;
+    if (!(a.shares || []).includes(b.id) || !(b.shares || []).includes(a.id)) fail(`key ${k} is the default for both '${a.id}' and '${b.id}' in overlapping layers; move one to a layer that never runs with the other, or list each in the other's shares if that is deliberate`);
   }
 }
 
@@ -233,11 +234,11 @@ for (const [t, e] of [...net].sort()) out(`| \`${t}\` | ${[...e.send].sort().joi
 out();
 out('## Key bindings');
 out();
-out('From `ACTIONS` in `src/core/bindings.js`; players can rebind every action in Settings. "Handled in" lists the modules that react to the action through `K.is` or `K.held`, so an action handled in several modules is one where their contexts must not overlap (ids built at runtime, like the dance club lanes reading forward/back/left/right, are not detected). A key bound by default to several actions is only allowed when each lists the others in `shares` (H honks while driving, starts a race at a start line and otherwise closes popups); the check fails on any other overlap.');
+out('From `ACTIONS` in `src/core/bindings.js`; players can rebind every action in Settings. "Handled in" lists the modules that react to the action through `K.is` or `K.held`, so an action handled in several modules is one where their contexts must not overlap (ids built at runtime, like the dance club lanes reading forward/back/left/right, are not detected). Each action belongs to a layer (`LAYERS`), and two actions may share a default key when their layers never run together (one is not the other or its ancestor), like the world and a casino table. Within overlapping layers a shared default is only allowed when each lists the others in `shares` (H honks while driving, starts a race at a start line and otherwise closes popups); the check fails on any other overlap.');
 out();
-out('| Action | Default keys | Handled in |');
-out('| --- | --- | --- |');
-for (const a of ACTIONS) out(`| ${a.id} | ${a.keys.join(', ') || '—'}${a.shares ? ' (shared with ' + a.shares.join(', ') + ')' : ''} | ${[...(handlers.get(a.id) || [])].sort().join(', ') || '—'} |`);
+out('| Action | Layer | Default keys | Handled in |');
+out('| --- | --- | --- | --- |');
+for (const a of ACTIONS) out(`| ${a.id} | ${a.layer} | ${a.keys.join(', ') || '—'}${a.shares ? ' (shared with ' + a.shares.join(', ') + ')' : ''} | ${[...(handlers.get(a.id) || [])].sort().join(', ') || '—'} |`);
 out();
 const text = doc.join('\n');
 
