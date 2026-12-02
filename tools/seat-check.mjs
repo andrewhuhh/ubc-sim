@@ -54,7 +54,7 @@ function client(id) {
     open: () => true, busy: () => false, paintball: { active: false }, sound: {}, tip() {}, toast() {}, send() {}, bail() {},
     players: { avatarOf: (pid) => others.get(pid) },
   });
-  Object.assign(drive, { collide() {}, traffic() {}, allowed: () => true });
+  Object.assign(drive, { collide() {}, allowed: () => true });
   for (const it of vehicles.items) {
     it.y = ground(it.x, it.z);
     vehicles.pose(it);
