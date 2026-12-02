@@ -19,7 +19,18 @@ const FLOOR_R = 0.6;
 const LIFT = 0.35;
 const PIVOT_RATE = 14;
 const PIVOT_LAG = 0.5;
+const EYE = new THREE.Vector3(0, 0.11, 0.08);
+const NECK = 0.12;
+const LEAN_BACK = 0.25;
+const FOLLOW_RATE = 3;
+const FOLLOW_MAX = 0.6;
+const TUMBLE_MAX = 0.35;
+const SWAY = 0.04;
+const LEAN = 0.08;
+const JOLT = 4;
 const UP = new THREE.Vector3(0, 1, 0);
+const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+const clamp = (x, m) => Math.max(-m, Math.min(m, x));
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2);
 const easeOut = (t) => 1 - (1 - t) ** 3;
 const turn = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
@@ -52,6 +63,18 @@ export class CameraRig {
     this.side = new THREE.Vector3();
     this.probe = new THREE.Vector3();
     this.last = new THREE.Vector3();
+    this.d = new THREE.Vector3();
+    this.at = null;
+    this.lp = [new THREE.Vector3(), new THREE.Vector3()];
+    this.rp = [new THREE.Vector3(), new THREE.Vector3()];
+    this.r = new THREE.Vector3();
+    this.sway = new THREE.Vector3();
+    this.he = new THREE.Euler(0, 0, 0, 'YXZ');
+    this.hq = new THREE.Quaternion();
+    this.hw = new THREE.Quaternion();
+    this.vel = null;
+    this.trauma = 0;
+    this.clock = 0;
     this.shoulder = { from: ctx.cam.shoulder, to: ctx.cam.shoulder, t: 1, dur: SHOULDER_TIME, at: ctx.cam.shoulder };
   }
 
@@ -99,6 +122,67 @@ export class CameraRig {
     return Math.max(g, WATER_LEVEL);
   }
 
+  follow(dt, y, k) {
+    const { player: P, avatar, cam } = this.ctx;
+    const ref = this.eye.set(P.pos.x, y, P.pos.z);
+    const T = this.ctx.tumble?.();
+    const spin = T ? Math.min(1, (Math.abs(T.pitch) + Math.abs(T.roll)) / 0.5) : 0;
+    const rolled = this.ctx.rolling() && this.ctx.flip();
+    const w = 1 + (k - 1) * avatar.w.ground;
+    const a = 1 - Math.exp(-FOLLOW_RATE * dt);
+    const head = avatar.head;
+    head.updateWorldMatrix(true, false);
+    const d = this.d.copy(EYE).applyMatrix4(head.matrixWorld).sub(ref).applyAxisAngle(UP, -P.heading);
+    this.hq.setFromAxisAngle(UP, -P.heading).multiply(head.getWorldQuaternion(this.hw));
+    this.he.setFromQuaternion(this.hq, 'YXZ');
+    const r = this.r.set(this.he.x, this.he.y, this.he.z);
+    const [l0, l1] = this.lp, [r0, r1] = this.rp;
+    if (!this.at || this.at.distanceToSquared(P.pos) > 16) {
+      this.at = P.pos.clone();
+      for (const v of this.lp) v.copy(d);
+      for (const v of this.rp) v.copy(r);
+    }
+    this.at.copy(P.pos);
+    l0.lerp(d, a);
+    l1.lerp(l0, a);
+    if (spin < 1) {
+      r0.lerp(r, a);
+      r1.lerp(r0, a);
+    }
+    const fade = 1 - spin, rw = k * 0.5;
+    this.sway.set(clamp((r.x - r1.x) * rw, SWAY) * fade, clamp((r.y - r1.y) * rw, SWAY) * fade, clamp(r1.z * 0.4 + (r.z - r1.z) * rw, LEAN) * fade);
+    d.sub(l1).multiplyScalar(w).add(l1);
+    const bow = Math.max(0, Math.sin(cam.pitch));
+    d.z += NECK * bow - LEAN_BACK * (avatar.w.climb + 0.6 * avatar.w.ride);
+    d.y -= 0.05 * bow;
+    const max = rolled ? 0 : spin > 0 ? TUMBLE_MAX : FOLLOW_MAX;
+    if (d.length() > max) d.setLength(max);
+    this.probe.copy(d.applyAxisAngle(UP, P.heading)).add(ref);
+    const b = this.blocked(ref, this.probe);
+    if (b < 1) this.probe.lerpVectors(ref, this.probe, Math.max(0, b - 0.15));
+    if (P.swimming) this.probe.y = Math.max(this.probe.y, Math.min(ref.y, WATER_LEVEL + 0.25));
+    this.eye.copy(this.probe);
+  }
+
+  shake(dt, k, fp) {
+    const { player: P, camera, avatar } = this.ctx;
+    this.vel ??= P.vel.clone();
+    const v = this.vel, dx = P.vel.x - v.x, dy = P.vel.y - v.y, dz = P.vel.z - v.z, s = v.length();
+    const hit = s < 1 ? Math.hypot(dx, dz) : Math.max(0, -(dx * v.x + dy * v.y + dz * v.z) / s);
+    v.copy(P.vel);
+    if (hit > JOLT) this.trauma = Math.min(1, this.trauma + (hit - JOLT) / 10);
+    this.trauma = Math.max(0, this.trauma - dt * 1.6);
+    this.clock = (this.clock + dt) % 1000;
+    if (!k) return;
+    const fast = Math.max(this.ctx.speed?.() || 0, ramp(12, 40, P.vel.length()));
+    const amp = k * (0.03 * this.trauma * this.trauma + 0.005 * fast);
+    const nod = fp ? 0.05 * k * avatar.land * avatar.w.ground : 0;
+    const t = this.clock, n = (f, o) => Math.sin(t * f + o) * 0.6 + Math.sin(t * f * 2.3 + o * 1.7) * 0.4;
+    camera.rotateY(amp * n(31, 0));
+    camera.rotateX(amp * n(37, 1.3) - nod);
+    camera.rotateZ(amp * 0.7 * n(23, 2.1));
+  }
+
   update(dt) {
     const { camera, cam, views, player: P, bike, avatar, interiors, paintball, settings, baseFov, killcam } = this.ctx;
     if (killcam.active) {
@@ -119,8 +203,9 @@ export class CameraRig {
     }
     const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (D ? 1 : P.riding ? 1.75 : P.swimming ? 1.5 : 1.55 - 0.62 * (P.crouch || 0) - 0.18 * (P.slide || 0));
     const q = -cam.pitch;
+    const shake = settings.shake ? settings.shakeAmt / 100 : 0;
     if (D) this.ctx.vehicles.view(D.it, this.eye, this.tilt, D.idx);
-    else this.eye.set(P.pos.x, headY + 0.12, P.pos.z);
+    else this.follow(dt, headY + 0.12, shake);
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
     const aiming = paintball.aiming;
@@ -232,8 +317,10 @@ export class CameraRig {
     cam.fpView = (mode === 'fp' || this.t < 1) && camera.position.distanceToSquared(this.eye) < HIDE_R * HIDE_R;
     const table = this.ctx.focus?.();
     const focus = table || (this.ctx.selfie?.() ? null : this.ctx.held?.());
-    avatar.setVisible(table ? !cam.fpView && !(table.k > 0.4) : !cam.fpView || focus?.k > 0.4);
-    if (this.ctx.photo?.().active) avatar.tag.visible = false;
+    const body = cam.fpView && !D, close = body && !(focus?.k > 0.4);
+    avatar.setVisible(!(table?.k > 0.4) && (!cam.fpView || body || focus?.k > 0.4));
+    avatar.hide(close ? (this.ctx.fpArms?.() ? 3 : 1) : 0);
+    if (this.ctx.photo?.().active || close) avatar.tag.visible = false;
     this.ctx.vehicles.cockpit(D && cam.fpView ? D.it : null, D?.steer, D?.idx);
     const flip = mode === 'fp' && !D ? this.ctx.flip() : 0;
     if (flip && this.ctx.rolling()) {
@@ -245,6 +332,12 @@ export class CameraRig {
     camera.lookAt(this.dir.add(camera.position));
     if (D && mode === 'fp') camera.quaternion.premultiply(this.tilt);
     if (flip) camera.rotateX(-flip);
+    if (mode === 'fp' && !D) {
+      camera.rotateY(this.sway.y);
+      camera.rotateX(-this.sway.x);
+      camera.rotateZ(-this.sway.z);
+    }
+    this.shake(dt, shake, mode === 'fp' && !D);
     if (!focus) return;
     const e = easeInOut(focus.k);
     this.q.copy(camera.quaternion);

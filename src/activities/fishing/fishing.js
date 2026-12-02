@@ -13,6 +13,7 @@ import { act, request } from '../../net/ledger.js';
 import { LINE } from '../../economy/actions.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
+import { armLook } from '../../player/look.js';
 
 const ROD_LEN = 2.4;
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
@@ -726,6 +727,7 @@ export class Fishing {
     r.rod.visible = !fp && !this.stowed;
     this.fp.visible = fp && !this.stowed;
     if (fp) {
+      this.dressFp();
       this.fp.position.copy(FP_GRIP).applyQuaternion(camera.quaternion).add(camera.position);
       this.fp.quaternion.copy(camera.quaternion);
       this.fpRod.rotation.set(-this.tilt, 0.08 + roll, -0.12);
@@ -736,6 +738,15 @@ export class Fishing {
     }
     this.placeBobber(dt, r, P);
     this.placeCatch();
+  }
+
+  dressFp() {
+    const look = this.ctx.look();
+    if (look === this.fpLook) return;
+    this.fpLook = look;
+    const arm = armLook(look);
+    this.handMat.color.set(arm.hand);
+    this.sleeveMat.color.set(arm.kind === 'long' ? arm.sleeve : arm.skin);
   }
 
   placeCatch() {
