@@ -1,15 +1,12 @@
 // The call screen: who you're calling or who is calling, the call time, and answer, decline, mute and end.
 import { ICONS } from './icons.js';
 import { face, paintFaces } from '../face.js';
+import { clock } from '../../core/realtime.js';
 
-const clock = (ms) => {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-};
 const STATES = { connecting: 'Connecting…' };
 
 /** The words for the call's state: Calling…, Incoming call, Connecting… or the time on the call. */
-export const callState = (c) => (c.phase === 'live' ? clock(Date.now() - c.since) : c.phase === 'ringing' ? (c.dir === 'in' ? 'Incoming call' : 'Calling…') : STATES[c.phase]);
+export const callState = (c) => (c.phase === 'live' ? clock(Date.now() - c.since, Math.floor) : c.phase === 'ringing' ? (c.dir === 'in' ? 'Incoming call' : 'Calling…') : STATES[c.phase]);
 
 export function callApp({ calls, look, done }) {
   let el = null, timer = 0, html = '';

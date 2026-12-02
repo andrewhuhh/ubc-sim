@@ -8,6 +8,7 @@ import { POST } from '../../world/colliders.js';
 import { earn } from '../../economy/wallet.js';
 import { Crew, hourNow, sunsetHour, fmtClock } from '../kit/venuekit.js';
 import { bindings as K } from '../../core/bindings.js';
+import { clockLabel } from '../../core/gametime.js';
 
 const START_R = 3.5, OFF_TRAIL = 7, WARM_R = 5, BONUS = 3, BONUS_MS = 120000, EMBERS = 28;
 // Beach life: towels and umbrellas [x, z, yaw°, colours], and the volleyball court (centre, net yaw°).
@@ -205,8 +206,7 @@ export class WreckBeach {
   }
 
   sunsetText() {
-    const s = sunsetHour(), h = Math.floor(s), m = Math.round((s - h) * 60);
-    return (h > 12 ? h - 12 : h) + ':' + String(m).padStart(2, '0') + ' pm';
+    return clockLabel(sunsetHour()).toLowerCase();
   }
 
   get sunset() {

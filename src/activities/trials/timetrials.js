@@ -6,16 +6,13 @@ import { bindings as K } from '../../core/bindings.js';
 import { saves } from '../../net/saves.js';
 import { crossing } from './racerules.js';
 import { Racing } from './racing.js';
+import { clock } from '../../core/realtime.js';
 
 const $ = (id) => document.getElementById(id);
 const ground = (x, z) => heightAt(x, z) + GROUND;
 const fmtTime = (ms) => {
   const s = ms / 1000, m = Math.floor(s / 60);
   return m + ':' + (s - m * 60).toFixed(1).padStart(4, '0');
-};
-const fmtClock = (ms) => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 };
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const ORD = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
@@ -581,7 +578,7 @@ export class TimeTrials {
     el.toggleAttribute('data-live', true);
     el.dataset.lobby = lob.busy ? 'busy' : ready ? 'ready' : 'wait';
     $('run-name').textContent = lob.route.name;
-    $('run-time').textContent = lob.wait || lob.busy ? '' : fmtClock(lob.ends - this.racing.now());
+    $('run-time').textContent = lob.wait || lob.busy ? '' : clock(lob.ends - this.racing.now());
     const rows = lob.wait ? '<li>Connecting</li>' : lob.busy ? '<li>Race on · ' + lob.busy + ' racing</li><li>Next lobby opens after</li>' : lob.members.map((m) => '<li class="' + (m.ready ? 'ready' : '') + (m.me ? ' me' : '') + '">' + esc(m.name) + '<span>' + (m.ready ? 'Ready' : '') + '</span></li>').join('');
     if ($('run-list').innerHTML !== rows) $('run-list').innerHTML = rows;
     $('run-foot').textContent = lob.wait || lob.busy ? '' : ready ? K.text('ready') + ' to cancel ready' : K.text('ready') + ' to ready up';

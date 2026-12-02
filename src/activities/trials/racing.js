@@ -5,7 +5,7 @@
 // and the panel; it hears the go, its own finish and the results through the callbacks.
 import { RACE } from '../../net/protocol.js';
 import { raceSocket, raceOnline } from '../../net/race.js';
-import { serverClock } from '../../net/clock.js';
+import { serverClock } from '../../core/realtime.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const STALE = 1000, AHEAD = 100;
