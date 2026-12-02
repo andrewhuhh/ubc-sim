@@ -266,6 +266,13 @@ export class Roulette {
   }
 
   tick(dt) {
+    if (this.spin && this.spin.r !== this.round.round) {
+      if (this.spin.n != null) this.land();
+      else {
+        this.spin = null;
+        this.round.landed();
+      }
+    }
     this.round.tick(this.fest.dist(this.b), this.fest.active === this.b);
     if (!this.spin && this.round.phase !== 'bet' && this.round.table && !this.round.out) this.go();
     if (this.spin && this.spin.n == null && (this.spin.wait += dt) > LATE) {
@@ -292,7 +299,11 @@ export class Roulette {
   }
 
   timer() {
-    return this.round.phase === 'bet' ? this.round.left : null;
+    return this.round.left;
+  }
+
+  waiting() {
+    return this.round.phase !== 'bet';
   }
 
   live(root) {

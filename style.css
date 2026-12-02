@@ -181,6 +181,8 @@ body.killcam #pb, body.killcam #prompt, body.killcam #touch { visibility: hidden
 body.intro #phone { z-index: var(--ui-z-top); }
 .ph-device { position: absolute; top: 50%; right: max(24px, 14vw); display: flex; flex-direction: column; height: min(780px, calc(100dvh - 48px)); aspect-ratio: 380 / 780; padding: 12px; border-radius: 54px; background: #14171f; box-shadow: inset 0 0 0 2px #3a3f4b, 0 24px 60px rgba(0, 8, 24, 0.55); pointer-events: auto; transform: translateY(-50%) translateY(70%) rotate(4deg); opacity: 0; transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.25, 1), opacity 0.25s ease; font-family: var(--ui-font); color: var(--ph-ink); }
 #phone.held-in .ph-device { transform: translateY(-50%); opacity: 1; }
+body.at-table .ph-device { top: 24px; height: min(780px, calc(100dvh - var(--rail-h, 0px) - 52px)); transform: translateY(70%) rotate(4deg); }
+body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-bar { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 2; display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 6px 30px 0; font-size: 15px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .ph-bar span { font-size: 13px; font-weight: 650; }
 .ph-stat { display: flex; align-items: center; gap: 8px; }
@@ -559,6 +561,7 @@ body.ui-off .venue-tags { display: none !important; }
 .tr-live i.green, .tr-hist i.green { background: #1f7a4a; }
 .tr-timer { height: 4px; margin: 5px 0 0; overflow: hidden; border-radius: 3px; background: rgba(0, 0, 0, 0.35); }
 .tr-timer i { display: block; height: 100%; background: #f2d27a; transform-origin: left; }
+.tr-timer.wait i { background: rgba(251, 247, 238, 0.4); }
 .tr-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; margin: 6px 0 2px; }
 .tr button { cursor: pointer; font-family: Georgia, serif; }
 .tr button:disabled { opacity: 0.4; cursor: default; }
@@ -947,6 +950,8 @@ body.touch #viewfinder .vf-btns { display: block; }
 .cl-btn.go { background: #34c759; color: #fff; }
 .cl-btn.end { background: #ff3b30; color: #fff; }
 .cl-btn.on { background: var(--ph-ink); color: #fff; }
+body.at-table .cl { padding-top: 12px; }
+body.at-table .cl-btns { margin-top: 20px; }
 
 /* Study mode (activities/study/study.js): the countdown is the only UI. */
 body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tags, body.studying .venue-tags, body.studying #social-tags, body.studying #pins, body.studying #waypoints, body.studying #touch, body.studying #credits { display: none !important; }

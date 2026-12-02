@@ -427,7 +427,7 @@ function setState(next) {
 }
 
 function lockIfFree() {
-  if (state === 'play' && !farming.open && !busStops.open && !held?.active) lockPointer();
+  if (state === 'play' && !farming.open && !busStops.open && !held?.active && !engaged.table()) lockPointer();
 }
 
 function openPhone(app) {
@@ -985,7 +985,7 @@ held = new Held({
   avatar, player: P, cam,
   lock: lockIfFree,
   release: (obj) => { if (!obj.free) keys.clear(); unlockPointer(); },
-  blocked: (obj) => engaged.table() || study.active || killcam.active || (state !== 'play' && !obj.anyState),
+  blocked: (obj) => (engaged.table() && !obj.free) || study.active || killcam.active || (state !== 'play' && !obj.anyState),
   stow: (on) => { paintball.stowed = fishing.stowed = on; },
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => { handbook.show(true); tip('notebook', { anchor: handbook.book }); }, onClose: () => handbook.show(false) });
