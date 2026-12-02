@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { CASINO } from '../src/net/protocol.js';
+import { CASINO, regionName } from '../src/net/protocol.js';
 import { WHEEL, rand, rouletteReturn, chuckReturn } from '../src/activities/casino/rules.js';
 import { cleanBets, rouletteSpot, diceFace, ROULETTE, DICE } from '../src/activities/casino/house.js';
 import { tableMove } from './econ.js';
@@ -9,8 +9,8 @@ const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
 
 /** The shared-round games: which spots take bets, the minimum each player stakes per round, the draw and the payout. */
 const GAMES = {
-  rl: { game: 'roulette', ok: rouletteSpot, min: ROULETTE.min, draw: () => ({ n: WHEEL[rand(37)] }), pay: (bets, o) => rouletteReturn(bets, o.n) },
-  dc: { game: 'dice', ok: diceFace, min: DICE.min, draw: () => ({ dice: [rand(6) + 1, rand(6) + 1, rand(6) + 1] }), pay: (bets, o) => chuckReturn(bets, o.dice) },
+  rl: { game: 'roulette', name: 'Roulette', ok: rouletteSpot, min: ROULETTE.min, draw: () => ({ n: WHEEL[rand(37)] }), pay: (bets, o) => rouletteReturn(bets, o.n) },
+  dc: { game: 'dice', name: 'Dice', ok: diceFace, min: DICE.min, draw: () => ({ dice: [rand(6) + 1, rand(6) + 1, rand(6) + 1] }), pay: (bets, o) => chuckReturn(bets, o.dice) },
 };
 
 /**
@@ -28,11 +28,14 @@ export class Casino extends DurableObject {
     for (const ws of ctx.getWebSockets()) this.add(ws, ws.deserializeAttachment() || {});
     ctx.blockConcurrencyWhile(async () => {
       for (const id of Object.keys(GAMES)) this.rounds[id] = (await ctx.storage.get('round:' + id)) || { r: 0, bets: {}, hist: [], owe: [] };
+      this.room = (await ctx.storage.get('room')) || '';
     });
   }
 
   async fetch(request) {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
+    const room = request.headers.get('X-Room') || '';
+    if (room && room !== this.room) await this.ctx.storage.put('room', (this.room = room));
     const [client, server] = Object.values(new WebSocketPair());
     const att = { account: request.headers.get('X-Account') || '', name: decodeURIComponent(request.headers.get('X-Name') || 'Player'), subs: [] };
     this.ctx.acceptWebSocket(server);
@@ -178,8 +181,20 @@ export class Casino extends DurableObject {
       if (!m.ok && m.err === 'busy') continue;
       st.owe = st.owe.filter((x) => x !== o);
       await this.save(id);
-      if (m.ok && !m.dup) for (const c of this.conns()) if (c.account === o.account) this.text(c, ['paid', id, m.c]);
+      if (!m.ok || m.dup) continue;
+      for (const c of this.conns()) if (c.account === o.account) this.text(c, ['paid', id, m.c]);
+      if (o.net > CASINO.announce) this.announce(o.name, GAMES[id].name, o.net);
     }
+  }
+
+  /**
+   * A win of more than CASINO.announce net, told to the room: the room's Region DO announces it in chat. Every
+   * table calls this one hook; a region without the announce method (or an error) never affects the payout.
+   */
+  announce(name, game, net) {
+    if (!this.room) return;
+    const region = this.env.REGION.get(this.env.REGION.idFromName(regionName(this.room)));
+    this.ctx.waitUntil?.(Promise.resolve().then(() => region.announce?.({ kind: 'casino', name, game, net })).catch(() => {}));
   }
 
   felt(id) {

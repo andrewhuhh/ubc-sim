@@ -33,7 +33,7 @@ export async function casinoSocket(request, env) {
   const { accountId } = await requireSession(env, request);
   const name = (await loadAccount(env, accountId))?.name || 'Player';
   const stub = env.CASINO.get(env.CASINO.idFromName(room));
-  return stub.fetch(new Request(url.origin + CASINO.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name) } }));
+  return stub.fetch(new Request(url.origin + CASINO.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name), 'X-Room': room } }));
 }
 
 /** GET /api/presence: upgrades to a WebSocket held by the Presence Durable Object (server/presence.js). */
