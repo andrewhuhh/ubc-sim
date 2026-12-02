@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- The north-shore fishing spots look like the real places: Spanish Banks gets its West concession, lifeguard stands, rows of logs and the downtown skyline across the bay (lit at night); Acadia Beach its guidepost, park kiosk, trail steps and driftwood jams; Tower Beach the two graffitied WWII searchlight towers, the Trail 3 and 4 stairs and its boulders; Point Grey a boulder spit, sandstone shelves and slumped trees under the cliffs. New fish buyers at Spanish Banks (Low Tide Fish Co.), Tower Beach (Searchlight Seafood) and Point Grey (Land's End Fish), and Marisol's Catch moves down to Acadia Beach.
 - A game clock: a day is 20 real minutes, a season is 8 days, and the weather is a seeded schedule drawn from each season's odds, with thunderstorms, fog banks, heat waves, cold snaps and snowstorms.
 
 - Press E on a nearby player to open their profile on your phone (it never stops them): add them, message them, or challenge a friend to a coin flip for any wager both wallets cover. The server holds both stakes, flips, and pays the winner double with no house cut; a coin tosses between you, and wins over $20 show in the room's chat.

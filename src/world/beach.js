@@ -32,7 +32,7 @@ const vnoise = (x, z) => {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 };
 
-function rock(seed) {
+export function rock(seed) {
   const g = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.78 + 0.4 * hash(x * 3.1 + seed, z * 2.7 + y * 5.3 + seed);
@@ -80,7 +80,7 @@ function kelpStrand(seed) {
   return g;
 }
 
-const PROTO = {
+export const PROTO = {
   log: new THREE.CylinderGeometry(1, 1.08, 1, 7, 1).rotateZ(Math.PI / 2).toNonIndexed(),
   root: new THREE.DodecahedronGeometry(1, 0).toNonIndexed(),
   rocks: [rock(1), rock(7), rock(13)],
@@ -90,7 +90,7 @@ const PROTO = {
   shrub: new THREE.IcosahedronGeometry(1, 0).toNonIndexed(),
 };
 
-class Acc {
+export class Acc {
   constructor() {
     this.pos = [];
     this.nor = [];
@@ -139,7 +139,7 @@ const SWAY_VERTEX = [
   '}',
 ].join('\n');
 
-function swayMaterial() {
+export function swayMaterial() {
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
   const paint = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -155,7 +155,7 @@ function swayMaterial() {
 }
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
-const place = (x, y, z, yaw, sx, sy, sz, rx = 0, rz = 0) => M.compose(V.set(x, y, z), Q.setFromEuler(E.set(rx, yaw, rz, 'YXZ')), S.set(sx, sy, sz));
+export const place = (x, y, z, yaw, sx, sy, sz, rx = 0, rz = 0) => M.compose(V.set(x, y, z), Q.setFromEuler(E.set(rx, yaw, rz, 'YXZ')), S.set(sx, sy, sz));
 
 // keep: [x, z, r] circles to leave bare (fishing spots, stalls, the festival, trailheads).
 export function addBeaches(data, group, keep = []) {
