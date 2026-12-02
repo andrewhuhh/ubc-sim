@@ -164,13 +164,10 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
-<<<<<<< HEAD
 - Seated players stay inside vehicles: their hips rest on the seat and their feet on the floor in every car, bus, truck, boat and motorcycle (legs stretch forward and the back reclines where a car is low), and drivers and passengers move rigidly with the body they ride, for you and for other players at any frame rate, on slopes and through turns.
 - The bicycle leans into a turn instead of away from it.
 - Getting on the bike right after loading no longer hides the rider, and a player who leaves a car for the bike no longer vanishes for others.
-=======
 - Big Six at night: the booth lamp hangs beside the wheel instead of at the pointer, the landed segment is outlined with the rest of the wheel dimmed, the HUD shows the landed value, the hub reads BIG SIX upright, and the history strip, payout and chat news wait until the wheel stops (roulette and chuck-a-luck history too).
->>>>>>> origin/main
 - Inventory cards, casino rail chips and your held poker cards no longer clip: the grid and chip tray keep room for selection rings and badges, hole cards draw over the table, its labels and the pavilion roof at any screen shape, and card corners are no longer black.
 - Casts into a frenzy or onto a breach now count: the game was sending them to the server without the spot the line landed on.
 - The API tests no longer fail when the game weather is rain (the mushroom size test now allows the rain size boost) or under load (the frenzy alarm test waits for both players' hellos instead of racing them).
