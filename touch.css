@@ -66,7 +66,7 @@ body.touch [data-pane='controls'] > :not(.t-guide) { display: none; }
 @media (orientation: portrait) { html.touch .t-rotate { display: block; color: var(--ui-gold-ink); font-weight: 650; } }
 
 /* HUD placement on touch screens: the bottom corners belong to the thumbs */
-body.touch #brand, body.touch #prompt, body.touch .npc-tag.prompt, body.touch .pb-keys, body.touch .pb-weapons, body.touch #attribution, body.touch .fr-keys { display: none; }
+body.touch #brand, body.touch #prompt, body.touch .npc-tag.prompt, body.touch #attribution, body.touch .fr-keys { display: none; }
 body.touch #gear { top: var(--st); right: var(--sr); width: 44px; height: 44px; }
 body.touch #clock { top: calc(var(--st) + 5px); right: calc(var(--sr) + 54px); }
 body.touch #location { top: var(--st); left: var(--sl); bottom: auto; max-width: 52vw; }
@@ -80,8 +80,7 @@ body.touch #chat-input { font-size: 16px; }
 body.touch #minimap { pointer-events: auto; top: calc(var(--st) + 52px); right: calc(var(--sr) + 56px); bottom: auto; width: 104px; height: 104px; border-width: 3px; }
 body.touch #speedo { top: calc(var(--st) + 164px); right: calc(var(--sr) + 58px); bottom: auto; }
 body.touch #funstat { top: calc(var(--st) + 216px); right: calc(var(--sr) + 58px); bottom: auto; }
-body.touch #pb-panel { top: calc(var(--st) + 164px); right: calc(var(--sr) + 56px); bottom: auto; width: 128px; padding: 7px 10px; }
-body.touch .pb-ammo b { font-size: 22px; }
+body.touch #pb-loadout { top: calc(var(--st) + 164px); right: calc(var(--sr) + 56px); bottom: auto; }
 body.touch #toast { top: 30%; max-width: min(80vw, 460px); font-size: var(--ui-t-sm); }
 body.touch #npc-card { bottom: auto; top: calc(30% + 64px); }
 body.touch #run { top: calc(var(--st) + 112px); left: var(--sl); width: 210px; }
@@ -89,7 +88,7 @@ body.touch #club-hud, body.touch #farm-hud { top: var(--st); width: min(260px, 6
 body.touch #players { top: calc(var(--st) + 56px); }
 body.touch #fps { top: auto; bottom: 4px; left: 50%; transform: translateX(-50%); }
 body.touch #labels .label.building { font-size: 11px; }
-body.touch.map-open #speedo, body.touch.map-open #online, body.touch.map-open #pb-panel { transform: none; }
+body.touch.map-open #speedo, body.touch.map-open #online { transform: none; }
 body.touch.map-open #toast, body.touch.map-open #players, body.touch.map-open #npc-card, body.touch.map-open #prompt,
 body.touch.book-open #toast, body.touch.book-open #players, body.touch.book-open #npc-card, body.touch.book-open #prompt { left: 50%; }
 body.touch.held-open #touch .t-top, body.touch.map-open #touch .t-top, body.touch.book-open #touch .t-top { visibility: hidden; }
@@ -111,7 +110,7 @@ body.touch.held-open #touch .t-top, body.touch.map-open #touch .t-top, body.touc
   body.touch #minimap { top: calc(var(--st) + 54px); right: var(--sr); width: 88px; height: 88px; }
   body.touch #speedo { top: calc(var(--st) + 148px); right: var(--sr); }
   body.touch #funstat { top: calc(var(--st) + 200px); right: var(--sr); }
-  body.touch #pb-panel { top: calc(var(--st) + 54px); right: calc(var(--sr) + 100px); }
+  body.touch #pb-loadout { top: calc(var(--st) + 54px); right: calc(var(--sr) + 100px); }
   body.touch #toast { top: calc(var(--st) + 56px); max-width: min(46vw, 420px); }
   body.touch #npc-card { top: calc(var(--st) + 120px); }
 }
@@ -133,8 +132,8 @@ body.touch .ui-card { max-height: calc(100% - 24px); }
   #map .ui-panel, #fishbook .ui-panel { border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom); animation: sheet-in 0.2s ease-out; }
   #map .ui-panel::before, #fishbook .ui-panel::before { content: ''; align-self: center; flex: none; width: 38px; height: 4px; margin-top: var(--ui-s2); border-radius: 2px; background: var(--ui-line-soft); }
   #map .ui-panel-head, #fishbook .ui-panel-head { padding-top: var(--ui-s1); }
-  body.map-open #speedo, body.map-open #online, body.map-open #attribution, body.map-open #pb-panel,
-  body.book-open #minimap, body.book-open #speedo, body.book-open #online, body.book-open #attribution, body.book-open #pb-panel { transform: none; }
+  body.map-open #speedo, body.map-open #online, body.map-open #attribution,
+  body.book-open #minimap, body.book-open #speedo, body.book-open #online, body.book-open #attribution { transform: none; }
   body.map-open #toast, body.map-open #prompt, body.map-open #players, body.map-open #npc-card,
   body.book-open #toast, body.book-open #prompt, body.book-open #players, body.book-open #npc-card { left: 50%; }
   .ph-device, body.intro .ph-device { right: 50%; translate: 50% 0; }

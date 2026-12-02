@@ -1,6 +1,9 @@
 {
   "name": "ubc-sim",
   "compatibility_date": "2026-11-27",
+  "build": {
+    "command": "node tools/stamp-version.mjs"
+  },
   "assets": {
     "directory": "."
   },

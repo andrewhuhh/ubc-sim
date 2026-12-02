@@ -125,7 +125,7 @@ export class Held {
     const stow = !!(this.goal || this.cur);
     if (stow !== this.stowed) this.ctx.stow?.(this.stowed = stow);
     const obj = this.objs.get(this.cur);
-    if (!obj) return avatar.detachFromHands();
+    if (!obj) return Object.values(this.props).includes(avatar.prop) && avatar.detachFromHands();
     avatar.attachToHands(this.props[obj.prop], obj.pose, this.flat ? 0 : this.t);
     if (this.cur === this.goal) obj.root.classList.toggle('held-in', this.t > FADE_AT);
   }

@@ -315,7 +315,8 @@ export class PaintPost {
       'vec2 lensUv( vec2 p0 ){ if ( uLens <= 0.0 ) return p0; vec2 a = vec2( uAspect, 1.0 ), p = ( p0 - 0.5 ) * a; float k = 0.32 * uLens, rc = 0.25 * ( uAspect * uAspect + 1.0 );\n' +
       '  return 0.5 + p * ( 1.0 + k * dot( p, p ) ) / ( 1.0 + k * rc ) / a; }\n' +
       'vec2 scopeUv( vec2 p0 ){ p0 = lensUv( p0 ); if ( uScope <= 0.0 ) return p0; vec2 p = ( p0 - 0.5 ) * vec2( uAspect, 1.0 ); float r = length( p ) / 0.46;\n' +
-      '  return 0.5 + p * mix( 1.0, 0.62 + 0.38 * r * r, uScope * step( r, 1.0 ) ) / vec2( uAspect, 1.0 ); }\n' +
+      '  float k = 0.86 + 0.14 * smoothstep( 0.6, 1.0, r );\n' +
+      '  return 0.5 + p * mix( 1.0, k, uScope * step( r, 1.0 ) ) / vec2( uAspect, 1.0 ); }\n' +
       'float viewW( vec2 uv ){ return exp2( texture2D( tDepth, uv ).r * uLogFar ) - 1.0; }\n' +
       'void main(){\n' +
       '  vec2 uv = scopeUv( vUv );\n' +

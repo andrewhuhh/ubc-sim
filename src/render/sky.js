@@ -313,7 +313,9 @@ export class Sky {
     }
     this.light.color.copy(color).lerp(PAL.sunLow, look.warm * (e >= 0 ? 1 : 0));
     this.light.intensity = intensity * look.sun;
-    this.light.castShadow = opts.shadows && intensity > 0.05;
+    this.light.castShadow = opts.shadows;
+    this.light.shadow.intensity = Math.min(1, intensity / 0.05);
+    renderer.shadowMap.autoUpdate = intensity > 0.005;
     this.light.position.copy(focus).addScaledVector(lightDir, 300);
     this.light.target.position.copy(focus);
     this.hemi.color.copy(PAL.hemiNight).lerp(PAL.hemiDay, day);
