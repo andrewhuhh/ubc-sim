@@ -7,6 +7,7 @@ const STEPS = {
   grass: { lp: 480, body: 80, gain: 0.016, decay: 0.1, swish: 0.003 },
   dirt: { lp: 650, body: 85, gain: 0.02, decay: 0.08, grit: 0.002 },
   sand: { lp: 400, body: 70, gain: 0.015, decay: 0.13, swish: 0.002 },
+  wetsand: { lp: 560, body: 60, gain: 0.017, decay: 0.08, splash: 0.004 },
   water: { lp: 700, body: 0, gain: 0.012, decay: 0.16, splash: 0.012 },
 };
 const TYRES = {
@@ -15,6 +16,7 @@ const TYRES = {
   grass: { hum: 0.7, surf: 0.012, f: 1100, swish: true },
   dirt: { hum: 0.9, surf: 0.006, f: 900, crunch: 0.012 },
   sand: { hum: 0.5, surf: 0.012, f: 700 },
+  wetsand: { hum: 0.6, surf: 0.01, f: 900, splash: 0.006 },
   water: { hum: 0.4, surf: 0.016, f: 800, splash: 0.02 },
 };
 

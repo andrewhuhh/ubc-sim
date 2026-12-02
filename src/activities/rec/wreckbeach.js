@@ -2,12 +2,17 @@ import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { TRAIL6 as T } from './recdata.js';
 import { colliders } from '../../world/colliders.js';
-import { merge, post, frame, signTexture, canvasTex, mapIcon, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { merge, post, beam, frame, signTexture, canvasTex, mapIcon, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { POST } from '../../world/colliders.js';
 import { earn } from '../../economy/wallet.js';
 import { Crew, hourNow, sunsetHour, fmtClock } from '../kit/venuekit.js';
 import { bindings as K } from '../../core/bindings.js';
 
-const START_R = 3.5, OFF_TRAIL = 7, WARM_R = 5, BONUS = 3, BONUS_MS = 120000;
+const START_R = 3.5, OFF_TRAIL = 7, WARM_R = 5, BONUS = 3, BONUS_MS = 120000, EMBERS = 28;
+// Beach life: towels and umbrellas [x, z, yaw°, colours], and the volleyball court (centre, net yaw°).
+const TOWELS = [[-1290, -46, 20, ['#e8573c', '#f4efe2']], [-1287.5, -42, 35, ['#2f7fb6', '#f2d24a']], [-1293, -23, -10, ['#7a4fa0', '#f4efe2']], [-1296, -27, 5, ['#2fa38a', '#f7b733']], [-1284, -33, 60, ['#d9435e', '#f4efe2']]];
+const UMBRELLAS = [[-1289.5, -43.5, ['#e8573c', '#f4efe2']], [-1294.5, -25, ['#2f7fb6', '#f4efe2']]];
+const COURT = [-1270, -250, 0];
 
 const glowTexture = () => canvasTex(64, 64, (g, w, h) => {
   const r = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
@@ -62,12 +67,17 @@ export class WreckBeach {
       parts.push([new THREE.CylinderGeometry(0.06, 0.07, 0.9, 5).rotateZ(1.1).rotateY(a).translate(p.x, p.y + 0.22, p.z), char]);
     }
     this.logs = [[0, 3.1, 0], [-2.9, 0.4, 1.35], [2.8, -0.9, 1.9], [0.4, -3, 0.15]];
-    for (const [x, d, yaw] of this.logs) {
+    this.logs.forEach(([x, d, yaw], i) => {
       const p = f.pt(x, d), len = 2.6;
       parts.push([new THREE.CylinderGeometry(0.24, 0.28, len, 8).rotateZ(Math.PI / 2).rotateY(f.h + yaw).translate(p.x, p.y + 0.2, p.z), yaw > 1 ? drift2 : drift]);
       const c = Math.cos(f.h + yaw), s = -Math.sin(f.h + yaw);
-      colliders.obb(p.x, p.z, c, s, len / 2, 0.26, p.y - 0.2, p.y + 0.44);
-    }
+      const shape = colliders.obb(p.x, p.z, c, s, len / 2, 0.26, p.y - 0.2, p.y + 0.44);
+      if (i < 2) return;
+      const side = -s * (this.fire.x - p.x) + c * (this.fire.z - p.z) > 0 ? 1 : -1;
+      shape.d = { seat: { x: p.x, z: p.z, ux: c, uz: s, half: 0.9, h: Math.atan2(-s * side, c * side), y: p.y + 0.46, ground: p.y } };
+    });
+    this.beachLife(parts);
+    this.stairs(parts);
     const signAt = (a, b, mat, side) => {
       const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz), nx = -dz / l * side, nz = dx / l * side;
       const x = a.x + nx * 2.4, z = a.z + nz * 2.4, y = ground(x, z);
@@ -99,6 +109,15 @@ export class WreckBeach {
     this.glow.position.set(this.fire.x, this.fire.y + 0.7, this.fire.z);
     this.glow.scale.setScalar(3.2);
     scene.add(this.glow);
+    this.pool = new THREE.Mesh(new THREE.PlaneGeometry(9, 9).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: this.glowMat.map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    this.pool.position.set(this.fire.x, this.fire.y + 0.03, this.fire.z);
+    scene.add(this.pool);
+    this.embers = new Float32Array(EMBERS * 4).map(() => Math.random());
+    const emberGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(EMBERS * 3), 3));
+    this.sparks = new THREE.Points(emberGeo, new THREE.PointsMaterial({ color: '#ffb347', size: 0.06, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.sparks.frustumCulled = false;
+    scene.add(this.sparks);
+    this.materials.push(this.pool.material, this.sparks.material);
     this.disc = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.025, 12), this.discMat);
     scene.add(this.disc);
     mapIcon(this.ctx.mapImage, start.x, start.z, (g, x, y) => {
@@ -108,6 +127,65 @@ export class WreckBeach {
       g.moveTo(x - 5, y + 4); g.lineTo(x - 5, y + 1); g.lineTo(x - 1, y + 1); g.lineTo(x - 1, y - 2); g.lineTo(x + 3, y - 2); g.lineTo(x + 3, y - 5); g.lineTo(x + 6, y - 5);
       g.stroke();
     });
+  }
+
+  beachLife(parts) {
+    const stand = (x, z) => new THREE.Vector3(x, ground(x, z), z);
+    for (const [x, z, deg, [a, b]] of TOWELS) {
+      const y = ground(x, z) - 0.1, yaw = deg * Math.PI / 180;
+      for (let i = 0; i < 5; i++) parts.push([new THREE.BoxGeometry(0.9, 0.02, 0.36).translate(0, 0, (i - 2) * 0.36).rotateY(yaw).translate(x, y + 0.01, z), i % 2 ? b : a]);
+    }
+    for (const [x, z, [a, b]] of UMBRELLAS) {
+      const y = ground(x, z) - 0.1;
+      parts.push([post(x, y - 0.3, y + 2.2, z, 0.025), '#e6e1d6']);
+      for (let i = 0; i < 8; i++) parts.push([new THREE.ConeGeometry(1.15, 0.45, 2, 1, false, (i / 8) * Math.PI * 2, Math.PI / 4).translate(x, y + 2.25, z), i % 2 ? b : a]);
+      colliders.cyl(x, z, 0.08, y - 0.3, y + 2.2, POST);
+    }
+    const cooler = stand(-1291.5, -40.5);
+    parts.push([new THREE.BoxGeometry(0.55, 0.36, 0.36).rotateY(0.4).translate(cooler.x, cooler.y + 0.08, cooler.z), '#2f7fb6']);
+    parts.push([new THREE.BoxGeometry(0.58, 0.06, 0.39).rotateY(0.4).translate(cooler.x, cooler.y + 0.29, cooler.z), '#f4efe2']);
+    const [cx, cz, deg] = COURT, h = deg * Math.PI / 180, ax = Math.cos(h), az = -Math.sin(h), half = 4.3;
+    const ends = [-1, 1].map((k) => stand(cx + ax * half * k, cz + az * half * k));
+    const y0 = Math.min(...ends.map((e) => e.y)) - 0.1;
+    for (const e of ends) {
+      parts.push([post(e.x, e.y - 0.4, y0 + 2.55, e.z, 0.05), '#d8d2c4']);
+      colliders.cyl(e.x, e.z, 0.08, e.y - 0.4, y0 + 2.55, POST);
+    }
+    const at = (k, y) => new THREE.Vector3(cx + ax * half * k, y, cz + az * half * k);
+    parts.push([beam(at(-1, y0 + 2.43), at(1, y0 + 2.43), 0.03, 0.07), '#f4efe2']);
+    for (let i = 0; i < 4; i++) parts.push([beam(at(-1, y0 + 1.6 + i * 0.25), at(1, y0 + 1.6 + i * 0.25), 0.01, 0.01), '#2a2a2a']);
+    for (let k = -0.95; k <= 0.95; k += 0.1) parts.push([beam(at(k, y0 + 1.58), at(k, y0 + 2.4), 0.01, 0.01), '#2a2a2a']);
+    for (const s of [-1, 1]) for (const k of [-1, 1]) {
+      const a = stand(cx + ax * 4 * k + az * 8 * s, cz + az * 4 * k - ax * 8 * s), b = stand(cx + ax * 4 * k, cz + az * 4 * k);
+      parts.push([beam(a.setY(a.y - 0.1), b.setY(b.y - 0.1), 0.05, 0.015), '#3b7fc2']);
+    }
+    for (const s of [-1, 1]) {
+      const a = stand(cx - ax * 4 + az * 8 * s, cz - az * 4 - ax * 8 * s), b = stand(cx + ax * 4 + az * 8 * s, cz + az * 4 - ax * 8 * s);
+      parts.push([beam(a.setY(a.y - 0.1), b.setY(b.y - 0.1), 0.05, 0.015), '#3b7fc2']);
+    }
+    const ball = stand(cx + az * 3 + ax, cz - ax * 3 + az);
+    parts.push([new THREE.IcosahedronGeometry(0.11, 1).translate(ball.x, ball.y + 0.0, ball.z), '#f2d24a']);
+  }
+
+  // Wooden treads and a handrail where Trail 6 climbs the cliff (visual: the path's own surface still carries the player).
+  stairs(parts) {
+    let last = -Infinity, k = 0;
+    for (let i = 1; i < this.pts.length; i++) {
+      const a = this.pts[i - 1], b = this.pts[i], len = Math.hypot(b.x - a.x, b.z - a.z), yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      for (let t = 0; t < len; t += 0.3) {
+        const x = a.x + (b.x - a.x) * t / len, z = a.z + (b.z - a.z) * t / len, y = ground(x, z);
+        if (Math.abs(y - last) < 0.17) continue;
+        last = y;
+        parts.push([new THREE.BoxGeometry(1.5, 0.07, 0.32).rotateY(yaw).translate(x, y + 0.05, z), k++ % 2 ? '#7a5a3a' : '#6e5034']);
+        if (k % 14 === 0) {
+          const px = x + rx * 0.9, pz = z + rz * 0.9, py = ground(px, pz);
+          parts.push([post(px, py - 0.2, py + 1.0, pz, 0.045), '#5c4430']);
+          if (this.rail) parts.push([beam(this.rail, new THREE.Vector3(px, py + 0.95, pz), 0.05, 0.05), '#6b4b2e']);
+          this.rail = new THREE.Vector3(px, py + 0.95, pz);
+        }
+      }
+    }
   }
 
   people() {
@@ -262,14 +340,28 @@ export class WreckBeach {
   animate(dt) {
     const h = hourNow(this.ctx), s = sunsetHour();
     const dark = clamp((h - (s - 1.5)) / 1.5, 0, 1) * (h > 7 ? 1 : 0) + (h < 6.5 ? 1 : 0);
-    const k = 0.55 + 0.45 * clamp(dark, 0, 1);
+    const night = clamp(dark, 0, 1), k = night > 0.02 ? 0.55 + 0.45 * night : 0.28;
     this.flames.forEach((m, i) => {
       const w = 1 + 0.18 * Math.sin(this.time * (9 + i * 3.1)) + 0.1 * Math.sin(this.time * 23 + i);
       m.scale.set(w * k, (1.1 - 0.22 * Math.sin(this.time * (7 + i * 2.3))) * k, w * k);
       m.rotation.y = this.time * (0.6 + i * 0.4);
     });
     this.flameMat.color.setHSL(0.07 + 0.02 * Math.sin(this.time * 5), 1, 0.55);
-    this.glow.material.opacity = 0.35 + 0.55 * clamp(dark, 0, 1) + 0.08 * Math.sin(this.time * 11);
+    const flick = 0.85 + 0.1 * Math.sin(this.time * 11) + 0.05 * Math.sin(this.time * 27.3);
+    this.glow.material.opacity = (0.08 + 0.8 * night) * flick;
+    this.pool.material.opacity = 0.55 * night * flick;
+    this.pool.visible = night > 0.02;
+    this.sparks.visible = night > 0.1;
+    if (this.sparks.visible) {
+      const pos = this.sparks.geometry.attributes.position, e = this.embers;
+      for (let i = 0; i < EMBERS; i++) {
+        e[i * 4] = (e[i * 4] + dt * (0.25 + 0.3 * e[i * 4 + 1])) % 1;
+        const t = e[i * 4], a = e[i * 4 + 2] * 6.28 + this.time * (0.5 + e[i * 4 + 3]), r = 0.15 + t * 0.5;
+        pos.setXYZ(i, this.fire.x + Math.cos(a) * r, this.fire.y + 0.4 + t * 3.2, this.fire.z + Math.sin(a) * r);
+      }
+      pos.needsUpdate = true;
+      this.sparks.material.opacity = 0.9 * night;
+    }
     if (this.near(this.fire, 10) && Math.random() < dt * 3) this.ctx.clubSound.noise(0.05 + Math.random() * 0.08, 'highpass', 2500, 1800, 0.03, 0.7, 0, this.fire);
     const [tess, ollie] = [this.crew.npcs[2], this.crew.npcs[3]];
     const cyc = (this.time % 4.8) / 2.4, fwd = cyc < 1, k2 = fwd ? cyc : cyc - 1;

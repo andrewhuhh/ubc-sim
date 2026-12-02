@@ -4,6 +4,7 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
+import { PAINTBALL_OPEN } from '../../src/core/flags.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
 import { announce, casinoEvent, catchEvent } from '../news.js';
 import { regionName } from '../../src/net/protocol.js';
@@ -340,7 +341,7 @@ describe('realtime regions', () => {
     for (const p of [a, b]) p.ws.close(1000);
   });
 
-  it('vouches only for hits in range, at the weapon fire rate, on players in view', async () => {
+  it.skipIf(!PAINTBALL_OPEN)('vouches only for hits in range, at the weapon fire rate, on players in view', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 0, 0, 'Ann');
     const b = await player(room, 120, 0, 'Bo');
@@ -384,7 +385,26 @@ describe('realtime regions', () => {
     for (const p of [a, b, far]) p.ws.close(1000);
   });
 
-  it('pays a knockout only when its own record of the hits confirms it', async () => {
+  it.skipIf(PAINTBALL_OPEN)('relays no paintball events while paintball is switched off', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 30, 0, 'Bo');
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
+    await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
+    const combat = (p) => p.text.filter((m) => m[1]?.[0] === 'e' && RT.combat.includes(m[1][1]));
+    a.send(0, ['e', 'shot', { id: 'ann:1', o: [0, 1, 0], v: [1, 0, 0], w: 'longshot', k: 1 }]);
+    a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:1', damage: 300 }]);
+    a.send(b.tid, ['e', 'shot', { id: 'ann:2', o: [0, 1, 0], v: [1, 0, 0], w: 'marker' }]);
+    b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
+    b.send(a.tid, ['e', 'paid', { c: 200, v: 1 }]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(combat(a)).toEqual([]);
+    expect(combat(b)).toEqual([]);
+    expect((await a.c.call('GET', '/api/save')).data.data?.sections.wallet?.keys.wallet.cents ?? 0).toBe(0);
+    for (const p of [a, b]) p.ws.close(1000);
+  });
+
+  it.skipIf(!PAINTBALL_OPEN)('pays a knockout only when its own record of the hits confirms it', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 0, 0, 'Ann');
     const b = await player(room, 30, 0, 'Bo');

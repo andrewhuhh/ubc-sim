@@ -1,4 +1,5 @@
 import { district } from '../core/district.js';
+import { PAINTBALL_OPEN } from '../core/flags.js';
 import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
 import { GAIT, HERO_BYTE } from '../player/posedata.js';
@@ -98,7 +99,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag or a frenzy. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag, a coin flip duel win or a frenzy. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'frenzy') {
@@ -113,8 +114,10 @@ export class Multiplayer {
       this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }], 'roster');
     } else if (it.k === 'win' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
       this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game], 'roster');
-    } else if (it.k === 'ko') {
+    } else if (it.k === 'ko' && PAINTBALL_OPEN) {
       this.chat.notice([who, ' tagged ', this.who(it.who, it.wc)], 'roster');
+    } else if (it.k === 'flip' && Number.isSafeInteger(it.c)) {
+      this.chat.notice([who, ' won ' + money(it.c) + ' in a coin flip' + (it.who ? ' against ' : '')].concat(it.who ? [this.who(it.who, it.wc)] : []), 'roster');
     }
   }
 

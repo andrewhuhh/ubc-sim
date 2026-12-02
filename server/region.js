@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RT, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook } from '../src/net/protocol.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
+import { PAINTBALL_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
@@ -199,7 +200,7 @@ export class Region extends DurableObject {
     } else if (kind === 'e' && msg[1] === 'roster') {
       return;
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
-      this.combat(c, msg[1], msg[2], Date.now());
+      if (PAINTBALL_OPEN) this.combat(c, msg[1], msg[2], Date.now());
     } else if (kind === 'a') {
       c.away = msg[1] ? 1 : 0;
       this.fanout(c, JSON.stringify([c.tid, ['a', msg[1] ? 1 : 0]]));
@@ -387,7 +388,8 @@ export class Region extends DurableObject {
   /**
    * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
    * can call it. { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game, net } or
-   * { kind: 'ko', account | name, whoAccount | who }, announced only while the player is connected here, and
+   * { kind: 'ko', account | name, whoAccount | who } or { kind: 'flip', account, whoAccount, net } (a coin flip duel won
+   * from whoAccount), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once.
    */
   announce(e) {
@@ -404,9 +406,12 @@ export class Region extends DurableObject {
     let item = null;
     if (e.kind === 'fish' && FISH[e.id]?.tier >= 1) item = { k: 'fish', id: e.id, shiny: !!e.shiny };
     else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
-    else if (e.kind === 'ko') {
+    else if (e.kind === 'ko' && PAINTBALL_OPEN) {
       const t = this.player(e.whoAccount, e.who);
       if (t && t !== c) item = { k: 'ko', who: t.name, wc: t.code };
+    } else if (e.kind === 'flip' && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) {
+      const t = e.whoAccount ? this.player(e.whoAccount) : null;
+      item = { k: 'flip', who: t?.name ?? null, wc: t?.code ?? null, c: e.net };
     }
     if (item) this.post(c, item);
   }
@@ -634,7 +639,7 @@ export class Region extends DurableObject {
 }
 
 /** How notable a feed line is, so a batch keeps a player's best catch or win. */
-const rank = (it) => (it.k === 'win' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : 0);
+const rank = (it) => (it.k === 'win' || it.k === 'flip' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : 0);
 
 /** Draws one token from a bucket of `burst` refilling one per `ms`. */
 function draw(b, burst, ms, now) {
