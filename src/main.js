@@ -40,7 +40,7 @@ import { REC_PLACES } from './activities/rec/recdata.js';
 import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
-import { Traverse, CROUCH_SPEED } from './player/traverse.js';
+import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
@@ -219,7 +219,6 @@ const busStops = UBC ? new BusStops({
 transit.ctx.board = UBC;
 for (const p of busStops.places) places.add(p);
 places.sort();
-const SWIM_Y = WATER_LEVEL - 1.1;
 const MAX_MOVE = 0.3;
 const savedAt = store.get(district.spot, null);
 const resumeAt = takeResume() || (savedAt && [savedAt.x, savedAt.z, savedAt.heading].every(Number.isFinite) ? savedAt : null);
@@ -578,7 +577,7 @@ function teleport(x, z, outside) {
   if (outside) {
     for (let i = 0; i < 4; i++) physics.resolve(pos, 2.5, 1.7);
   }
-  const floor = Math.max(heightAt(pos.x, pos.z) + GROUND, SWIM_Y);
+  const floor = Math.max(heightAt(pos.x, pos.z) + GROUND, SWIM.y);
   pos.y = physics.groundAt(pos.x, pos.z, outside ? floor : 1e4, floor);
   P.pos.copy(pos);
   P.vel.set(0, 0, 0);
@@ -690,10 +689,10 @@ function step(dt) {
     if (len > 0) { wx /= len; wz /= len; }
     const grade = onTerrain && len > 0 ? (heightAt(P.pos.x + wx, P.pos.z + wz) - heightAt(P.pos.x - wx, P.pos.z - wz)) / 2 : 0;
     const slope = grade > 1.2 ? 0 : grade > 0 ? 1 / (1 + grade * 1.6) : 1 + Math.min(0.15, -grade * 0.4);
-    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
+    const speed = (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
     let tx = wx * speed * push, tz = wz * speed * push;
     P.sprinting = sprint && len > 0 && !P.swimming && !trav.crouched;
-    const a = P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
+    const a = P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
     if (steep && !P.swimming && !trav.slide) {
       const hl = Math.hypot(slopeN.x, slopeN.z), dx = slopeN.x / hl, dz = slopeN.z / hl;
       const up = Math.min(0, tx * dx + tz * dz), pull = 22 * (hl - 0.3 * slopeN.y) * slopeN.y * dt;
@@ -702,7 +701,8 @@ function step(dt) {
       P.vel.x += dx * pull;
       P.vel.z += dz * pull;
     }
-    if (trav.slide && (P.grounded || P.air < 0.12)) trav.slideStep(dt, wx, wz, len > 0, onTerrain ? slopeN : null);
+    if (P.swimming) trav.swimStep(dt, wx, wz, push, sprint);
+    else if (trav.slide && (P.grounded || P.air < 0.12)) trav.slideStep(dt, wx, wz, len > 0, onTerrain ? slopeN : null);
     else if (trav.rolling && P.grounded && !P.swimming && !P.riding) trav.rollStep(dt);
     else if (!P.grounded && !P.swimming && !P.climbing) trav.steer(dt, tx, tz, len > 0);
     else {
@@ -741,7 +741,7 @@ function step(dt) {
   const wasGrounded = P.grounded;
   const terrain = ground === heightAt(P.pos.x, P.pos.z);
   let landed = 0;
-  if (ground > SWIM_Y) {
+  if (ground > SWIM.y) {
     P.swimming = false;
     const gap = P.pos.y - ground;
     if (gap <= 0 || (wasGrounded && gap < 0.03 && P.vel.y < 1)) {
@@ -769,9 +769,26 @@ function step(dt) {
     }
   } else {
     P.grounded = false;
-    if (P.pos.y <= SWIM_Y) {
-      P.pos.y = SWIM_Y;
-      P.vel.y = Math.max(0, P.vel.y);
+    if (!P.swimming && P.pos.y <= SWIM.y) {
+      const v = P.vel.length();
+      P.vel.y = Math.max(P.vel.y, -SWIM.plunge);
+      P.dipV += Math.min(3, v * 0.12);
+      if (P.splashClock <= 0 || v > 4) {
+        P.splashClock = 0.4;
+        sound.land(Math.min(1, v / 14), 'water');
+        splash.burst(P.pos.x, WATER_LEVEL, P.pos.z, Math.round(10 + Math.min(30, v * 1.5)), Math.min(2.5, 0.6 + v * 0.08));
+      }
+      tip('swim');
+    }
+    if (P.pos.y <= SWIM.y || (P.swimming && !trav.mantle && P.vel.y < SWIM.hop * 0.5)) {
+      if (P.pos.y > SWIM.y) {
+        P.pos.y = SWIM.y;
+        P.vel.y = 0;
+      }
+      if (P.pos.y < ground) {
+        P.pos.y = ground;
+        P.vel.y = Math.max(0, P.vel.y);
+      }
       P.swimming = true;
     } else {
       P.swimming = false;
