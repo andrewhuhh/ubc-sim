@@ -1,9 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
-import { CASINO, regionName } from '../src/net/protocol.js';
+import { CASINO, NEWS } from '../src/net/protocol.js';
 import { WHEEL, rand, rouletteReturn, chuckReturn } from '../src/activities/casino/rules.js';
 import { cleanBets, rouletteSpot, diceFace, ROULETTE, DICE } from '../src/activities/casino/house.js';
 import { tableMove } from './econ.js';
 import { logAnomaly } from './save.js';
+import { announce } from './news.js';
 
 const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
 
@@ -183,18 +184,13 @@ export class Casino extends DurableObject {
       await this.save(id);
       if (!m.ok || m.dup) continue;
       for (const c of this.conns()) if (c.account === o.account) this.text(c, ['paid', id, m.c]);
-      if (o.net > CASINO.announce) this.announce(o.name, GAMES[id].name, o.net);
+      this.announce(o.account, GAMES[id].name, o.net);
     }
   }
 
-  /**
-   * A win of more than CASINO.announce net, told to the room: the room's Region DO announces it in chat. Every
-   * table calls this one hook; a region without the announce method (or an error) never affects the payout.
-   */
-  announce(name, game, net) {
-    if (!this.room) return;
-    const region = this.env.REGION.get(this.env.REGION.idFromName(regionName(this.room)));
-    this.ctx.waitUntil?.(Promise.resolve().then(() => region.announce?.({ kind: 'casino', name, game, net })).catch(() => {}));
+  /** Tells the room (server/news.js) about an account's net win of more than NEWS.minWin; every table calls this one hook. */
+  announce(account, game, net) {
+    if (net > NEWS.minWin) this.ctx.waitUntil?.(announce(this.env, this.room, [{ kind: 'casino', account, game, net }]));
   }
 
   felt(id) {

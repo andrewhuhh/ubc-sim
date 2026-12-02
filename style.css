@@ -120,6 +120,8 @@ body.touch .hud-key { display: none; }
 #chat-log li b { font-weight: 750; }
 #chat-log li.self b { color: var(--ui-gold); }
 #chat-log li.system { font-style: italic; background: rgba(12, 22, 42, 0.55); color: rgba(251, 247, 238, 0.85); }
+#chat-log li.roster { padding: 1px 8px; border-color: transparent; background: rgba(12, 22, 42, 0.4); color: rgba(251, 247, 238, 0.62); font-size: 12px; }
+#chat-log li b.friend { color: #7dff9b; font-weight: 700; }
 #chat-log li.old { opacity: 0; }
 #chat-input { display: none; pointer-events: auto; width: 100%; box-shadow: 0 0 0 3px var(--ui-gold-soft), var(--ui-shadow-sm); border-color: var(--ui-gold-ink); }
 #chat.open #chat-input { display: block; }

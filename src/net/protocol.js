@@ -203,7 +203,11 @@ export function cleanSave(blob) {
 // The region checks the paintball events 'shot', 'hit' and 'out' and relays only those it vouches for, marked v: 1 (see RT.combat);
 // it credits confirmed knockouts itself and tells the shooter with a 'paid' event from the knocked-out player.
 // Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh, code] a player came into view (code: their friend code), ['-', tid, gone] one left it,
-// and [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view).
+// [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view), and
+// [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
+// Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
+// [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny },
+// { k: 'win', game, c } (game's name, net cents) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js).
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
 export const RT = {
   path: API + '/rt',
@@ -223,6 +227,9 @@ export const RT = {
   /** Events the region checks and rewrites before relaying (server/region.js); clients may not send 'paid'. */
   combat: ['shot', 'hit', 'out', 'paid'],
 };
+
+/** Room news: casino wins above minWin net cents are announced, with the game's name (by econ act). */
+export const NEWS = { minWin: 2000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', poker: 'Poker' } };
 
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
@@ -346,7 +353,5 @@ export const CASINO = {
   shut: 18000,
   draw: 20000,
   textMax: 2048,
-  /** Net winnings above this many cents are announced to the room. */
-  announce: 2000,
 };
 
