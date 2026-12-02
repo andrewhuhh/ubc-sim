@@ -65,6 +65,12 @@ export function ownedKeys(sections) {
 export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };
 
 /**
+ * Study sessions (GET and POST /api/study, server/study.js): the focus lengths in minutes, how often the client sends a
+ * heartbeat (ms), the longest heartbeat gap that keeps the reward (ms), and rewarded sessions per account per Vancouver day.
+ */
+export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000, cap: 4 };
+
+/**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
  * @typedef {Object<string, [string, number | null, number, number, string?]>} Fit  slot -> [piece id, chromatic variant, wear, seed, instance id]
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null }} Account
@@ -254,7 +260,7 @@ export const RT = {
 export const NEWS = { minWin: 2000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', poker: 'Poker' } };
 
 /** Movement modes, by the index a packed state carries. */
-export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
+export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study'];
 
 /** @returns {string | null} a room code (net.js room names) safe for a Durable Object name */
 export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.test(v) ? v : null);

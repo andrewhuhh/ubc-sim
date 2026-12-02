@@ -60,6 +60,11 @@ assert.ok(K.is(down('Space'), 'tableGo') && !K.is(down('Space'), 'jump') && !K.i
 assert.ok(K.is(down('KeyT'), 'chat') && K.is(down('KeyE'), 'interact'));
 assert.ok(!K.held(new Set(['KeyW']), 'forward'));
 assert.ok(K.is({ code: 'Space', type: 'keyup' }, 'jump'));
+ctx.table = false;
+ctx.study = true;
+assert.ok(K.is(down('KeyN'), 'studyClock') && !K.is(down('KeyN'), 'phone') && !K.is(down('KeyE'), 'interact') && !K.is(down('KeyT'), 'chat') && !K.held(new Set(['KeyW']), 'forward'));
+ctx.study = false;
+assert.ok(!K.is(down('KeyN'), 'studyClock') && K.is(down('KeyN'), 'phone'));
 
 // A save from before layers keeps its custom keys, and a chip moved onto a world key stays there.
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), keys: { chip4: ['KeyW', null], jump: ['KeyE', null] } }));

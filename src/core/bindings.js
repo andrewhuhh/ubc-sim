@@ -4,13 +4,15 @@ const SLOTS = 2;
 
 // Every action lives in one layer. A layer is live while its context holds and its parent is live;
 // two actions clash only when one's layer is the other's or an ancestor of it. Siblings never
-// fire together, so they can reuse keys: the world and a casino table, paintball and fishing.
+// fire together, so they can reuse keys: the world and a casino table, paintball and fishing. A `solo` layer
+// suspends every layer outside it while its context holds: studying locks out everything else.
 export const LAYERS = [
   { id: 'always', label: 'Always' },
   { id: 'world', label: 'World', in: 'always', off: 'table' },
   { id: 'paintball', label: 'Paintball', in: 'world', on: 'paintball' },
   { id: 'fishing', label: 'Fishing', in: 'world', off: 'paintball' },
   { id: 'table', label: 'Casino table', in: 'always', on: 'table' },
+  { id: 'study', label: 'Studying', on: 'study', solo: true },
 ];
 
 export const ACTIONS = [
@@ -64,6 +66,7 @@ export const ACTIONS = [
   { id: 'tableFold', label: 'Fold', layer: 'table', keys: ['KeyF'] },
   { id: 'tableRaise', label: 'Bet or raise', layer: 'table', keys: ['KeyG'] },
   { id: 'tableAllIn', label: 'All-in', layer: 'table', keys: ['KeyU'] },
+  { id: 'studyClock', label: 'Clock', layer: 'study', keys: ['KeyN'] },
 ];
 
 export const FIXED = [
@@ -89,9 +92,12 @@ export function clash(a, b) {
 }
 
 let context = null;
+const SOLO = LAYERS.filter((l) => l.solo);
 const live = (id) => {
   const flags = context?.();
-  return !flags || chain(BY_ID.get(id)?.layer).every((l) => {
+  if (!flags) return true;
+  const layers = chain(BY_ID.get(id)?.layer);
+  return !SOLO.some((d) => flags[d.on] && !layers.includes(d.id)) && layers.every((l) => {
     const d = LAYER.get(l);
     return (!d.on || !!flags[d.on]) && (!d.off || !flags[d.off]);
   });

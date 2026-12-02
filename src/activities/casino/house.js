@@ -18,6 +18,9 @@ export const POKER = { sb: 25, bb: 50, buyMin: 500, turn: 20000, pause: 4500, st
  */
 export const spendable = (cents, unconfirmed = []) => unconfirmed.reduce((left, b) => left - (typeof b === 'number' ? b : Object.values(b).reduce((a, v) => a + v, 0)), cents);
 
+/** What the rail's UBCcard shows: spendable, held back to the wallet's held balance, and never below $0. Affordability checks keep the unclamped spendable. */
+export const cardShown = (held, left) => Math.max(0, Math.min(held ?? Infinity, left));
+
 export const rouletteSpot = (k) => /^n([0-9]|[12][0-9]|3[0-6])$/.test(k) || Object.hasOwn(ROULETTE_BETS, k);
 export const diceFace = (k) => /^[1-6]$/.test(k);
 
