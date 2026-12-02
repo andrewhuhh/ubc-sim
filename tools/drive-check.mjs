@@ -45,7 +45,7 @@ const ledge = (x, z) => (z > 10 ? -8 : 0);
 
 function car(kind, ground) {
   const T = { ...BODY[kind], spec: DRIVE[kind], seats: [{ x: 0, y: 0.5, z: 0 }] };
-  const d = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {} }, physics: { groundAt: (x, z) => ground(x, z) }, water: () => null, tip() {}, sound: {} });
+  const d = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {}, seatAt: (it, s, out) => out.set(it.x, it.y, it.z) }, physics: { groundAt: (x, z) => ground(x, z) }, water: () => null, tip() {}, sound: {} });
   Object.assign(d, { it: { T, x: 0, y: ground(0, 0), z: 0, a: 0, pitch: 0, roll: 0 }, S: T.spec, idx: 0, air: false, collide() {}, traffic() {}, allowed: () => true, sync() {} });
   return d;
 }

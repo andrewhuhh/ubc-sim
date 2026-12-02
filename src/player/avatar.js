@@ -9,7 +9,7 @@ import { HERO } from './posedata.js';
 const HM = new THREE.Matrix4();
 
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
-const THIGH = 0.42, SHIN = 0.39, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
+const THIGH = 0.42, SHIN = 0.39, ANKLE = 0.07, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
 const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'stand', 'study'];
 const SIDE = ['thX', 'thY', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
@@ -389,11 +389,16 @@ export class Avatar {
     }
   }
 
-  sit(s) {
+  /**
+   * Sitting. In a vehicle, `o.floor` (m above the root) puts the feet on its floor, the legs stretching forward the
+   * closer it is to the seat, and `o.lean` (rad) reclines the back under a low roof.
+   */
+  sit(s, speed, o) {
+    const lean = o?.lean || 0;
     s.hipY = -0.47;
     s.hipZ = -0.04;
-    s.spX = -0.06;
-    s.hdX = 0.06;
+    s.spX = -0.06 - lean;
+    s.hdX = 0.06 + lean * 0.8;
     s.hdY = Math.sin(this.t * 0.31) * Math.sin(this.t * 0.17) * 0.45;
     for (let i = 0; i < 2; i++) {
       const sx = i ? 1 : -1;
@@ -405,6 +410,14 @@ export class Avatar {
       s['shZ' + i] = sx * 0.14;
       s['elX' + i] = -0.75;
       s['haX' + i] = 0.1;
+    }
+    if (o?.floor == null) return;
+    const dy = Math.max(0.05, HIP_Y + s.hipY - 0.06 - o.floor - ANKLE), reach = Math.sqrt(Math.max(0.0025, (0.58 + (0.45 - dy) * 0.4) ** 2 - dy * dy));
+    const [inner, bend] = twoBone(Math.hypot(dy, reach), THIGH, SHIN);
+    for (let i = 0; i < 2; i++) {
+      s['thX' + i] = -(Math.atan2(reach, dy) + inner);
+      s['kn' + i] = bend;
+      s['ft' + i] = -(s['thX' + i] + bend);
     }
   }
 

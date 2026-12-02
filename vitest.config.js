@@ -5,7 +5,7 @@ export default defineConfig(async () => ({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
-      miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations('server/migrations'), CASINO_ROUND_MS: '1500', DUEL_ANSWER_MS: '800', RACE_LOBBY_MS: '1800' } },
+      miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations('server/migrations'), CASINO_ROUND_MS: '1500', DUEL_ANSWER_MS: '800', DUEL_REVEAL_MS: '100', RACE_LOBBY_MS: '1800' } },
     }),
   ],
   test: {

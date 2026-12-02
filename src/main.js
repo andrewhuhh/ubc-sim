@@ -841,7 +841,7 @@ function step(dt) {
     P.heading -= sideIn * turn * dt;
     P.vel.x = Math.sin(P.heading) * bike.speed;
     P.vel.z = Math.cos(P.heading) * bike.speed;
-    bike.lean += (-sideIn * Math.min(1, Math.abs(bike.speed) / 8) * 0.32 - bike.lean) * (1 - Math.exp(-6 * dt));
+    bike.lean += (sideIn * Math.min(1, Math.abs(bike.speed) / 8) * 0.32 - bike.lean) * (1 - Math.exp(-6 * dt));
   } else {
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     let wx = -sy * fwdIn + cy * sideIn, wz = -cy * fwdIn - sy * sideIn;
@@ -1518,6 +1518,7 @@ function frame(now) {
   for (const it of cars.keys()) world.vehicles.place(it);
   traffic.update(serverClock.now(), P.pos);
   prof.lap('traffic');
+  drive.syncRemote(mp.net.peers);
   const n = clock.advance(elapsed), posed = avatar.queued;
   for (let i = 0; i < n; i++) {
     if (i === n - 1) {
@@ -1563,7 +1564,7 @@ function frame(now) {
   prof.lap('multiplayer');
   voice.update(camera, P.pos);
   prof.lap('voice');
-  drive.syncRemote(mp.net.peers);
+  drive.attach();
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   prof.lap('driving');
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherLook(), shadows: settings.shadows });

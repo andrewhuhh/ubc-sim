@@ -20,6 +20,7 @@ export class Duels {
     this.list = new Map();
     this.cool = new Map();
     this.answer = Number(host.env.DUEL_ANSWER_MS) || DUEL.answer;
+    this.reveal = Number(host.env.DUEL_REVEAL_MS) || DUEL.reveal;
     host.ctx.blockConcurrencyWhile(async () => {
       for (const d of (await host.ctx.storage.list({ prefix: 'duel:' })).values()) this.list.set(d.id, d);
     });
@@ -114,9 +115,9 @@ export class Duels {
       await this.drop(d);
       this.tell(d.a, flip);
       this.tell(d.b, flip);
-      if (d.c > NEWS.minWin) await announce(env, this.host.accts.get(d.win)?.room, [{ kind: 'flip', account: d.win, whoAccount: lose, net: d.c }]);
-      const loss = roundEvent(lose, NEWS.games.flip, -d.c);
-      if (loss) await announce(env, this.host.accts.get(lose)?.room, [loss]);
+      const win = d.c > NEWS.minWin && { kind: 'flip', account: d.win, whoAccount: lose, net: d.c }, loss = roundEvent(lose, NEWS.games.flip, -d.c);
+      const news = [[this.host.accts.get(d.win)?.room, win], [this.host.accts.get(lose)?.room, loss]].filter(([, e]) => e);
+      if (news.length) this.host.ctx.waitUntil?.(new Promise((r) => setTimeout(r, this.reveal)).then(() => Promise.all(news.map(([room, e]) => announce(env, room, [e])))));
     } finally {
       d.busy = false;
     }

@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { DUEL } from '../../net/protocol.js';
 import { sync } from '../../net/ledger.js';
-import { balance, holdWallet, money } from '../../economy/wallet.js';
+import { balance, money } from '../../economy/wallet.js';
+import { Reveal } from '../../economy/reveal.js';
 
 const TOSS = 2.2, REST = 1.6, RISE = 1.9, SPINS = 7, R = 0.22;
 const WHY = { declined: 'Declined', timeout: 'No answer', gone: 'They left', funds: 'Not enough money', cap: 'Over the wallet cap', friends: 'Friends only', pending: 'Already pending', cool: 'Wait a moment', offline: 'Offline', bad: 'Not a valid wager', busy: 'Busy, try again' };
@@ -110,13 +111,13 @@ export class CoinFlip {
     } else if (m.t === 'flip' && d && d.id === m.id) {
       const me = this.ctx.social.code;
       Object.assign(d, { phase: 'flip', side: m.side, won: m.win === me });
-      const release = holdWallet(TOSS * 1000 + 2000);
-      sync();
-      this.start(m.a === me ? m.b : m.a, m.side, () => {
-        release();
+      const gate = new Reveal().open(DUEL.reveal, true);
+      gate.after(() => {
         if (this.cur === d) d.phase = 'done';
         this.ctx.changed();
       });
+      sync();
+      this.start(m.a === me ? m.b : m.a, m.side, () => gate.settle());
       this.ctx.show();
     } else return;
     this.ctx.changed();

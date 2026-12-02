@@ -94,9 +94,9 @@ export class Track {
     return same(this.now, values);
   }
 
-  /** Shows the blend until `restore`. */
+  /** Shows the blend until `restore`. Skipped when something moved the thing after the step (a bike mount reparents the avatar), so a stale blend never lands on it. */
   show(alpha) {
-    if (this.ready) this.write(this.at(alpha));
+    if (this.ready && this.holds(this.curr)) this.write(this.at(alpha));
   }
 
   /** Puts back the last step's state unless something else has moved the thing since `show`. */

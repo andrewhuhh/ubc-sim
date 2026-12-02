@@ -16,7 +16,7 @@ const live = (t) => t.phase !== 'idle' && t.phase !== 'done';
 export class PokerTable {
   constructor(casino, k = 1) {
     this.casino = casino;
-    this.ms = { turn: Math.round(POKER.turn * k), pause: Math.round(POKER.pause * k), start: Math.round(POKER.start * k) };
+    this.ms = { turn: Math.round(POKER.turn * k), pause: Math.round(POKER.pause * k), start: Math.round(POKER.start * k), reveal: Math.round(POKER.reveal * k) };
     this.st = { t: table(POKER.sb, POKER.bb), dl: 0, owe: [], settled: 0 };
     this.buying = new Set();
   }
@@ -145,7 +145,7 @@ export class PokerTable {
       this.st.settled = t.hand;
       for (const s of t.seats) {
         if (!s || s.gone) continue;
-        this.casino.settled(s.id, 'Poker', s.stack - s.start);
+        this.casino.settled(s.id, 'Poker', s.stack - s.start, this.ms.reveal);
         if (s.away) {
           if (s.stack > 0) this.owe(s, s.stack, 'out');
           Object.assign(s, { stack: 0, gone: true });
