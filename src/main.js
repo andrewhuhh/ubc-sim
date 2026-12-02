@@ -142,6 +142,7 @@ $('phone').hidden = false;
 $('phone').classList.add('held-in');
 if (firstRun) phone.onboard();
 else phone.lockscreen();
+new ControlsPanel($('keybinds'));
 const setStatus = (t) => phone.setStatus(t, false);
 
 const canvas = $('scene');
@@ -912,7 +913,7 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   if (phone.app === app) held.close();
   else phone.openApp(app);
   return true;
-}, onClose: () => phone.onClose() });
+}, onEsc: () => phone.back(), onClose: () => phone.onClose() });
 const backpack = new Backpack({
   bag: held.props.bag, dims: BAG, camera, canvas, sound,
   model: (e) => (e.k === 'fungi' && fungi.model(e.id)) || heldModel(e, fishing.models).object,
@@ -978,7 +979,6 @@ phone.addApp(charLook);
 phone.addApp(aboutApp({ version: versionLabel }));
 const speedFx = new SpeedFx();
 const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
-new ControlsPanel($('keybinds'));
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, tip, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
