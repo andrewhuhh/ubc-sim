@@ -4,7 +4,7 @@ import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, conditions, catchOf, fmtKg, lengthOf, seeded, newFight, stepFight, starsOf } from './fishloot.js';
+import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, AMBUSH, conditions, catchOf, fmtKg, lengthOf, seeded, newFight, stepFight, starsOf } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { FishBook } from './fishbook.js';
 import { Coast } from './coast.js';
@@ -29,7 +29,7 @@ const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
 const PERFECT = 0.95;
 const LINE_IN = 2;
-const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'retrieve']);
+const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'retrieve']);
 const HINTS = ['Something nibbled', "Something's on", 'Something strong!', 'Something big!', 'It is glowing?!'];
 const PHRASE = { ubccard: 'a lost UBCcard', textbook: 'a soggy MATH 100 textbook', cookie: 'a Blue Chip cookie', compass: 'a Compass card', lock: 'a bike lock', boot: 'an old boot', cone: 'a traffic cone', can: 'a pop can', kelp: 'a tangle of bull kelp' };
 const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '' };
@@ -188,6 +188,9 @@ export class Fishing {
       ctx.scene.add(m);
       return m;
     });
+    this.shade = new THREE.Mesh(new THREE.CircleGeometry(1, 24).scale(1, 0.4, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#04101a', transparent: true, opacity: 0, depthWrite: false }));
+    this.shade.visible = false;
+    ctx.scene.add(this.shade);
     this.placeSpots();
     this.buildHud();
     this.bindInput();
@@ -421,6 +424,8 @@ export class Fishing {
     this.catch = null;
     this.mg = null;
     this.leap = null;
+    this.taken = null;
+    this.shade.visible = false;
     this.view.hide();
     for (const k of ['power', 'bite', 'reel']) this.el[k].hidden = true;
     const r = this.rig;
@@ -466,7 +471,7 @@ export class Fishing {
     }
     const cast = (this.bait = { line: null }), boat = !!this.boat();
     const xz = (x, z) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
-    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(boat ? { boat: 1 } : {}) }).then((r) => {
+    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(boat ? { boat: 1 } : {}), ...(this.ctx.ambush ? { amb: 1 } : {}) }).then((r) => {
       if (this.bait !== cast) return;
       if (!r.ok) {
         this.bait = null;
@@ -517,9 +522,15 @@ export class Fishing {
   }
 
   hook() {
-    const c = this.catch, r = Math.round(Math.max(0, serverNow() - this.biteAt)), m = (this.mg = newFight(c, this.rand));
-    this.q = { r, in: 0, run: 0, s: 0, l: 0, out: 0, hi: false };
+    const c = this.catch, r = Math.round(Math.max(0, serverNow() - this.biteAt));
     request({ t: 'hook', r }).then((res) => { if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off'); });
+    this.fight(c, r);
+  }
+
+  /** Starts the fight for the hooked catch `c`, hooked `r` ms after its bite. */
+  fight(c, r) {
+    const m = (this.mg = newFight(c, this.rand));
+    this.q = { r, in: 0, run: 0, s: 0, l: 0, out: 0, hi: false };
     this.el.hint.textContent = HINTS[c.item.kind === 'junk' ? 0 : c.item.tier];
     this.el.reel.className = 'tier' + m.tier + (m.F.runs ? ' fight' : '') + (m.phase ? ' legend' : '');
     this.el.keys.innerHTML = document.body.classList.contains('touch') ? 'Hold the rod button' : 'Hold ' + castKeys();
@@ -613,6 +624,7 @@ export class Fishing {
     this.myLine.color.copy(this.lineMat.color);
     const prev = this.book.data.species[it.id];
     const fight = { r: q.r, f: Math.round((q.in / Math.max(0.01, m.t - q.run)) * 100) / 100, s: q.s, l: q.l, t: Math.round(m.t * 1000) };
+    if (ok && c.line.am) return this.ambush(c, fight);
     request({ t: 'land', won: ok, line: c.line, ...(ok ? { q: fight } : {}) }).then((r) => this.graded(r, it, prev?.x || 0));
     if (ok) {
       if (it.msgs) c.msg = c.line.m ?? Math.floor(Math.random() * it.msgs.length);
@@ -645,12 +657,43 @@ export class Fishing {
     }
   }
 
+  /** A Legendary takes the fish just won: the jerk and the shadow, then a second fight once the server puts it on the line. */
+  ambush(c, q) {
+    const take = (this.taken = { line: null });
+    request({ t: 'land', won: true, line: c.line, q }).then((r) => {
+      if (this.taken !== take) return;
+      if (r?.ok && r.ambush) take.line = r.ambush;
+      else this.spat('It got off');
+    });
+    this.catch = null;
+    this.splash(4);
+    this.ring(this.land, 2.4);
+    this.ring(this.land, 1.2);
+    this.tone('sawtooth', 110, 45, 0.5, 0.1);
+    this.noise(0.3, 'highpass', 2600, 4200, 0.06, 0.6);
+    this.ctx.toast('Something took your catch!', AMBUSH.beat + 600);
+    this.shade.rotation.y = this.ctx.cam.yaw;
+    this.setState('ambush');
+  }
+
+  ambushFight() {
+    const line = this.taken.line;
+    this.taken = null;
+    this.shade.visible = false;
+    this.catch = catchOf(line.id, line.kg, line.shiny);
+    this.catch.line = line;
+    this.fight(this.catch, 0);
+    this.ctx.tip?.('ambush', { anchor: this.el.reel });
+  }
+
   /** The server turned down the hook: the fish is gone. */
   spat(text) {
     this.el.reel.hidden = true;
     this.mg = null;
     this.catch = null;
     this.leap = null;
+    this.taken = null;
+    this.shade.visible = false;
     this.view.hide();
     this.myLine.color.copy(this.lineMat.color);
     this.ctx.toast(text, 1400);
@@ -820,6 +863,17 @@ export class Fishing {
         if (this.mg) tilt = 0.7 - (hold ? 0.2 : 0) + Math.sin(this.time * 23) * 0.03 * (0.3 + this.mg.d);
         rate = 12;
         break;
+      case 'ambush': {
+        const u = Math.min(1, t / (AMBUSH.beat / 1000)), k = Math.min(1, t / 0.3), side = 3.5 * (1 - k) * (1 - k);
+        tilt = t < 0.45 ? 1.5 + Math.sin(this.time * 40) * 0.12 : 1.15 + Math.sin(this.time * 17) * 0.05;
+        rate = 22;
+        this.shade.visible = true;
+        this.shade.position.set(this.land.x + Math.cos(this.ctx.cam.yaw) * side, this.land.y + 0.02, this.land.z - Math.sin(this.ctx.cam.yaw) * side);
+        this.shade.scale.setScalar(2.6 + u * 1.6);
+        this.shade.material.opacity = 0.75 * Math.min(1, t / 0.2) * (1 - Math.max(0, u - 0.75) / 0.25);
+        if (u >= 1 && this.taken?.line) this.ambushFight();
+        break;
+      }
       case 'retrieve':
         tilt = this.view.item ? 0.6 : 0.8;
         this.clickClock -= run;
@@ -917,6 +971,10 @@ export class Fishing {
       const z = this.land.z + (P.pos.z - this.land.z) * k - Math.sin(this.ctx.cam.yaw) * side;
       this.bob.set(x, this.land.y - 0.04 + Math.sin(this.time * 11) * 0.02, z);
       sag = 0.01;
+    } else if (s === 'ambush') {
+      const k = Math.min(1, this.t / 0.2), shake = 0.14 * (1 - Math.min(1, this.t / 1.2));
+      this.bob.set(this.land.x + Math.sin(this.time * 31) * shake, this.land.y - 0.4 * k, this.land.z + Math.cos(this.time * 27) * shake);
+      sag = 0;
     } else if (s === 'retrieve') {
       const u = Math.min(1, this.t / 0.6);
       this.bob.lerp(this.tmp.set(tip.x, tip.y - HANG, tip.z), 1 - Math.exp(-dt * 6 / Math.max(0.05, 1 - u)));
@@ -995,7 +1053,7 @@ export class Fishing {
   }
 
   sendRod(to) {
-    const wet = this.equipped && ['wait', 'bite', 'reel'].includes(this.state);
+    const wet = this.equipped && ['wait', 'bite', 'reel', 'ambush'].includes(this.state);
     const f = this.equipped && this.myFinish();
     this.ctx.net?.send('fishrod', { on: this.equipped ? 1 : 0, b: wet ? [+this.land.x.toFixed(2), +this.land.y.toFixed(2), +this.land.z.toFixed(2)] : null, ...(f ? { f } : {}) }, to);
   }

@@ -3,7 +3,8 @@ import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
 import { PAINTBALL_OPEN } from '../../src/core/flags.js';
 import { PAYOUTS, RIDES, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
-import { BY_ID as FISH, catchOf, parOf, seeded } from '../../src/activities/fishing/fishloot.js';
+import { BY_ID as FISH, AMBUSH, catchOf, parOf, seeded } from '../../src/activities/fishing/fishloot.js';
+import { catchEvent } from '../news.js';
 import { CONDITION, price } from '../../src/economy/prices.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
@@ -370,6 +371,35 @@ describe('server rolls: fishing, foraging and the farm', () => {
     }
     throw new Error('no gradable catch in 12 casts');
   }, 20000);
+
+  it('rolls a rare ambush on the server: a won fight puts a Legendary on the line, and the first catch is gone', () => {
+    const veteran = () => { const s = fresh(); s.fishbook.total = AMBUSH.after; return s; };
+    const cast = (s, meter, rand, a = {}) => apply(s, { t: 'cast', zone: 'tower', d: 4, ...a }, { now: T0, meter, rand, server: true }).line;
+    expect(cast(fresh(), {}, () => 0).am).toBe(undefined);
+    expect(cast(fresh(), {}, seeded(1), { amb: 1 }).am).toBe(undefined);
+    let s, meter, line;
+    for (let seed = 1; seed < 5000 && !line?.am; seed++) { s = veteran(); meter = {}; line = cast(s, meter, seeded(seed)); }
+    expect(FISH[line.am.id].tier).toBe(4);
+    expect(FISH[line.id].tier).toBeLessThan(4);
+    let now = T0 + line.b.at;
+    expect(apply(s, { t: 'hook', r: 0 }, { now, meter, server: true }).ok).toBe(true);
+    now += parOf(catchOf(line.id, line.kg)) * 1000 + 20;
+    const took = apply(s, { t: 'land', won: true, q: clean(line) }, { now, meter, server: true });
+    expect(took).toMatchObject({ ok: true, ambush: { id: line.am.id, kg: line.am.kg, amb: line.id, hk: now + AMBUSH.beat } });
+    expect(s.fishbook.total).toBe(AMBUSH.after);
+    expect(meter.line.id).toBe(line.am.id);
+    expect(apply(s, { t: 'hook', r: 0 }, { now, meter, server: true }).err).toBe('no_line');
+    const legend = meter.line;
+    now += AMBUSH.beat + parOf(catchOf(legend.id, legend.kg)) * 1000 + 20;
+    const landed = apply(s, { t: 'land', won: true, q: clean(legend) }, { now, meter, server: true });
+    expect(landed.ok && landed.g).toBe(3);
+    expect(Object.keys(s.fishbook.species)).toEqual([legend.id]);
+    expect(catchEvent('x', landed.line)).toEqual({ kind: 'fish', account: 'x', id: legend.id, shiny: legend.shiny, amb: 1 });
+    const s2 = veteran(), m2 = {};
+    m2.line = { ...took.ambush };
+    expect(apply(s2, { t: 'land', won: false }, { now, meter: m2, server: true })).toEqual({ ok: true, sk: 0 });
+    expect(s2.fishbook.total).toBe(AMBUSH.after);
+  });
 
   it('builds a streak from Great or better catches, caps its luck and resets it on a sloppy catch or a lost fish', () => {
     const s = fresh(), meter = {}, rand = seeded(5);

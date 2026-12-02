@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { TIERS, TREASURE_ODDS, SHINY_ODDS, LOOT, TEMPERS, pool, tierWeights, roll, seeded, bitePlan, temperOf } from '../src/activities/fishing/fishloot.js';
+import { TIERS, TREASURE_ODDS, SHINY_ODDS, LOOT, TEMPERS, AMBUSH, pool, tierWeights, roll, seeded, bitePlan, temperOf, ambushOf, ambushers } from '../src/activities/fishing/fishloot.js';
 import { STREAK } from '../src/economy/actions.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { FRENZY, BREACH, frenzies, starting, frenzyAt, breaches, breachAt } from '../src/activities/fishing/frenzy.js';
@@ -164,6 +164,40 @@ for (const z of Object.values(ZONES)) {
   assert.ok(b > a && b / a < 1.25 + 1e-9, z.id + ' a full streak raises Rare-and-up bites by at most 25%: ×' + (b / a).toFixed(3));
 }
 console.log('ok  streak: Rare-and-up bites ×' + Math.max(...Object.values(ZONES).map((z) => { const w0 = tw(z, 0), w1 = tw(z, luckMax); return ((w1[2] + w1[3] + w1[4]) / w1.reduce((a, b) => a + b, 0)) / ((w0[2] + w0[3] + w0[4]) / w0.reduce((a, b) => a + b, 0)); })).toFixed(3) + ' at most on a full streak');
+
+// Ambush: about 1% of won Epic-or-lower fights at every spot, from the Legendaries that can bite there now, never on a
+// Legendary, in a player's first catches or where no Legendary can bite.
+assert.ok(AMBUSH.p >= 0.005 && AMBUSH.p <= 0.02 && AMBUSH.after >= 5, 'an ambush is rare and waits for the first catches');
+for (const z of Object.values(ZONES)) for (const [name, extra] of [['day', []], ['night', ['night']], ['night rain', ['night', 'rain']]]) {
+  const tags = tagsOf(z, extra), list = ambushers(z, tags), rand = seeded(seed++), ids = new Set(list.map(([it]) => it.id));
+  assert.ok(list.length && list.every(([it]) => it.tier === 4 && (!it.where || it.where.includes(z.id)) && (!it.req || it.req.every((t) => tags.has(t)))), z.id + ' ' + name + ' ambushers live there');
+  for (const t of [0, 1, 2, 3]) {
+    const it = pool(z, tags).find(([x, w]) => x.tier === t && x.kind !== 'junk' && x.kind !== 'treasure' && w > 0)?.[0];
+    if (!it) continue;
+    let n = 0;
+    for (let i = 0; i < N / 4; i++) {
+      const am = ambushOf(z, tags, it, AMBUSH.after, rand);
+      if (!am) continue;
+      assert.ok(ids.has(am.id), z.id + ' ambusher ' + am.id + ' lives there');
+      n++;
+    }
+    near(n, AMBUSH.p, N / 4, z.id + ' ' + name + ' ' + TIERS[t] + ' ambush odds');
+  }
+  const leg = list[0][0];
+  assert.ok(Array.from({ length: 5000 }, () => ambushOf(z, tags, leg, 999, rand)).every((x) => x === null), z.id + ' never ambushes a Legendary');
+}
+{
+  const z = ZONES.tower, tags = tagsOf(z, []), it = LOOT.find((x) => x.id === 'herring'), rand = seeded(seed++);
+  assert.ok(Array.from({ length: 20000 }, () => ambushOf(z, tags, it, AMBUSH.after - 1, rand)).every((x) => x === null), 'no ambush in the first catches');
+  const lone = { ...ZONES.garden, id: 'nowhere' }, carp = LOOT.find((x) => x.id === 'pumpkinseed');
+  assert.equal(ambushers(lone, tagsOf(lone, [])).length, 0, 'a spot with no Legendary has no ambushers');
+  assert.equal(ambushOf(lone, tagsOf(lone, []), carp, 999, rand, true), null, 'no ambush where no Legendary can bite, even forced');
+  for (const x of LOOT.filter((x) => x.kind === 'junk' || x.kind === 'treasure')) assert.equal(ambushOf(z, tags, x, 999, rand, true), null, 'junk and treasure are never ambushed: ' + x.id);
+  const night = tagsOf(ZONES.tip, ['night']), seen = {}, list = ambushers(ZONES.tip, night), sum = list.reduce((s, [, w]) => s + w, 0);
+  for (let i = 0; i < N; i++) { const am = ambushOf(ZONES.tip, night, it, 999, rand, true); seen[am.id] = (seen[am.id] || 0) + 1; }
+  for (const [x, w] of list) near(seen[x.id] || 0, w / sum, N, 'tip night ambusher ' + x.id + ' by its weight');
+}
+console.log('ok  ambush: ' + (AMBUSH.p * 100).toFixed(1) + '% of won Epic-or-lower fights after ' + AMBUSH.after + ' catches');
 
 if (process.argv.includes('--table')) {
   const pct = (p) => (p * 100).toFixed(2) + '%';

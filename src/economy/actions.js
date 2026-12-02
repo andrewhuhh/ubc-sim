@@ -10,7 +10,7 @@ import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
-import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf, temperOf, ambushOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone } from '../activities/fishing/offshore.js';
@@ -168,9 +168,12 @@ function remove(bag, us) {
  * produce into a basket; { t: 'sell', shop, us } items to a shop, priced at the hour of `now`; { t: 'cast', zone,
  * perfect, d, at, p } rolls the catch and when it bites (`at` where it landed and `p` where it was thrown from, [x, z],
  * which a live frenzy or a fresh breach checks; `boat` marks a cast from a boat, which must be thrown from the sea in its
- * nearest coast zone, offshore.js); { t: 'hook', r } hooks it `r` ms after the bite; { t: 'land', won,
+ * nearest coast zone, offshore.js; `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook);
+ * { t: 'hook', r } hooks it `r` ms after the bite; { t: 'land', won,
  * line, q } lands it, graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
- * stretches, reel ms), where the server's own clock stands in for r and t; { t: 'forage', id, kg, rain } picks a mushroom;
+ * stretches, reel ms), where the server's own clock stands in for r and t; a cast's line may carry `am`, a Legendary
+ * rolled to ambush it (fishloot.js ambushOf), and landing that line won puts the Legendary on the line, already hooked
+ * `AMBUSH.beat` ms from now, and returns it as `ambush` instead of the first catch, which is gone; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop.
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
@@ -297,6 +300,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (a.perfect) tags.add('perfect');
       const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: sk * STREAK.step }), it = c.item;
       const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: bitePlan(it, tags, rand, !!fz), ...(sk ? { sk } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
+      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && !!a.amb);
+      if (am) line.am = am;
       if (meter) meter.line = line;
       return { ok: true, line };
     }
@@ -326,6 +331,12 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const c = catchOf(line.id, line.kg), q = a.q && typeof a.q === 'object' ? a.q : {};
       const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000;
       if (meter && line.hk && reel < parOf(c) * LINE.par) return { ok: false, err: 'too_fast' };
+      if (line.am && FISH[line.am.id]?.tier === 4) {
+        const k = temperOf(FISH[line.am.id]);
+        const next = { id: line.am.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id };
+        if (meter) meter.line = next;
+        return { ok: true, ambush: next };
+      }
       const g = gradeOf(c, { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: num(q.s, 0, 99) ?? 99, slack: num(q.l, 0, 99) ?? 99, reel });
       if (meter) {
         meter.wind = 0;
