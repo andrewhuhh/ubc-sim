@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heightAt, GROUND } from '../world/terrain.js';
 
 const SLOTS = 14;
+const MINOR = new Set(['flagpole', 'plaque']);
 
 export class Labels {
   constructor({ container, world, data, camera, cam, player }) {
@@ -17,8 +18,9 @@ export class Labels {
     this.picks = [];
     this.lastPick = 0;
     this.proj = new THREE.Vector3();
+    this.placed = [];
     this.buildings = world.labels.map((l) => ({ ...l, range: 150, kind: 'building' }));
-    this.pois = data.pois.filter((p) => p.n).map((p) => ({ name: p.n, x: p.x, y: heightAt(p.x, p.z) + GROUND + 4, z: p.z, range: 80, kind: 'poi' }));
+    this.pois = data.pois.filter((p) => p.n).map((p) => ({ name: p.n, x: p.x, y: heightAt(p.x, p.z) + GROUND + 4, z: p.z, range: MINOR.has(p.t) ? 25 : 80, kind: 'poi', minor: MINOR.has(p.t) }));
     this.dist = new Float64Array(this.buildings.length + this.pois.length);
     this.nearLabels = [];
     this.nearPois = [];
@@ -41,7 +43,7 @@ export class Labels {
       if (dist[n + i] < p.range) nearPois.push(i);
     }
     nearLabels.sort((a, b) => dist[a] - dist[b]);
-    nearPois.sort((a, b) => dist[n + a] - dist[n + b]);
+    nearPois.sort((a, b) => pois[a].minor - pois[b].minor || dist[n + a] - dist[n + b]);
     if (nearPois.length > 4) nearPois.length = 4;
     for (let i = 0; i < nearLabels.length && i < this.els.length - nearPois.length; i++) picks.push(buildings[nearLabels[i]]);
     for (const i of nearPois) picks.push(pois[i]);
@@ -53,7 +55,8 @@ export class Labels {
       this.pick();
     }
     const P = this.player, proj = this.proj;
-    const W = innerWidth, H = innerHeight;
+    const W = innerWidth, H = innerHeight, placed = this.placed;
+    placed.length = 0;
     for (let i = 0; i < this.els.length; i++) {
       const el = this.els[i], l = this.picks[i];
       const fade = l ? Math.min(1, (l.range - Math.hypot(l.x - P.pos.x, l.z - P.pos.z)) / (l.range * 0.35)) : 0;
@@ -62,6 +65,8 @@ export class Labels {
         proj.set(l.x, l.y, l.z).project(this.camera);
         show = !(proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1);
       }
+      const x = show ? Math.round((proj.x + 1) / 2 * W) : 0, y = show ? Math.round((1 - proj.y) / 2 * H) : 0;
+      if (show && l.minor && el.name === l.name && placed.some((r) => Math.abs(r.x - x) * 2 < r.w + el.w && Math.abs(r.y - r.h / 2 - y + el.h / 2) * 2 < r.h + el.h)) show = false;
       if (el.shown !== show) {
         el.shown = show;
         el.style.display = show ? 'block' : 'none';
@@ -70,12 +75,19 @@ export class Labels {
       if (el.name !== l.name) {
         el.name = l.name;
         el.textContent = l.name;
+        el.w = 0;
       }
       if (el.kind !== l.kind) {
         el.kind = l.kind;
         el.className = 'label ' + l.kind;
+        el.w = 0;
       }
-      const x = Math.round((proj.x + 1) / 2 * W), y = Math.round((1 - proj.y) / 2 * H), o = Math.round(fade * 50) / 50;
+      if (!el.w) {
+        el.w = el.offsetWidth;
+        el.h = el.offsetHeight;
+      }
+      if (!l.minor) placed.push({ x, y, w: el.w, h: el.h });
+      const o = Math.round(fade * 50) / 50;
       if (x !== el.px || y !== el.py) {
         el.px = x;
         el.py = y;

@@ -23,7 +23,7 @@ function makeProps() {
   return { book, phone, bag };
 }
 
-export const BAG = { w: 0.44, d: 0.3, h: 0.24, fill: -0.075 };
+const BAG = { w: 0.44, d: 0.3, h: 0.24, fill: -0.075 };
 
 function makeBag() {
   const bag = new THREE.Group();
@@ -59,10 +59,6 @@ function makeBag() {
   }
   add(pocket, w - 0.12, h * 0.55, 0.05, 0, -h * 0.6, d / 2 + 0.03);
   flap.name = 'flap';
-  const slots = new THREE.Group();
-  slots.name = 'slots';
-  bag.add(slots);
-  bag.userData.slots = slots;
   return bag;
 }
 
@@ -104,7 +100,7 @@ export class Held {
     if (!this.cur || this.flat || this.t <= 0 || this.objs.get(this.cur).free) return null;
     const { avatar } = this.ctx, o = this.out, view = this.objs.get(this.cur).view;
     avatar.body.localToWorld(view ? o.eye.copy(view) : o.eye.set(-RIGHT, EYE_Y, -BACK));
-    avatar.body.localToWorld(o.at.copy(avatar.carryAt));
+    avatar.body.localToWorld(o.at.copy(this.objs.get(this.cur).at || avatar.carryAt));
     o.k = this.t;
     return o;
   }

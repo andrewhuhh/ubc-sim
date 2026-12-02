@@ -33,8 +33,8 @@ import { randomName } from './core/names.js';
 import { CameraRig } from './player/camera.js';
 import { Drone } from './player/drone.js';
 import { GAIT } from './player/posedata.js';
-import { Held, BAG } from './player/held.js';
-import { Backpack } from './ui/backpack/backpack.js';
+import { Held } from './player/held.js';
+import { Inventory } from './ui/inventory/inventory.js';
 import { Hud } from './ui/hud.js';
 import { Cash } from './ui/cash.js';
 import { FriendMarks } from './ui/friendmarks.js';
@@ -44,7 +44,7 @@ import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
 import { Clubs } from './activities/clubs/clubs.js';
 import { CLUB_PLACES, inArcheryLanes } from './activities/clubs/clubdata.js';
-import { VENUE_PLACES, FESTIVAL_PLACES, FEST } from './activities/venues/venuedata.js';
+import { VENUE_PLACES, FESTIVAL_PLACES, FEST, DERBY_KEEP } from './activities/venues/venuedata.js';
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { TimeTrials } from './activities/trials/timetrials.js';
 import { TRIAL_PLACES, HOP_FOUNTAINS } from './activities/trials/trialroutes.js';
@@ -53,6 +53,7 @@ import { ZONES } from './activities/fishing/fishzones.js';
 import { SHOPS, CARTS } from './activities/shops/shopdata.js';
 import { addBeaches } from './world/beach.js';
 import { addNorthShore } from './landmarks/northshore.js';
+import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
 import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
@@ -100,6 +101,7 @@ import { Wardrobe } from './player/wardrobe.js';
 import { economy, onEconomy, setRoom } from './net/ledger.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
+import { PIECE } from './player/cosmeticdata.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
 import { messagesApp } from './ui/phone/messages.js';
@@ -153,7 +155,7 @@ const phone = new Phone({
     return name;
   },
   play: () => start(),
-  openBag: () => held.open('backpack'),
+  openBag: () => held.open('inventory'),
   isOut: () => held?.active === 'phone',
   buzz: (n) => {
     const b = $('phone-btn');
@@ -396,22 +398,23 @@ const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surfac
 const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
-K.context(() => ({ table: engaged.table(), paintball: !!paintball.active, study: study.active, camera: drone.on }));
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
 const beaches = addBeaches(data, scene, [
-  ...Object.values(ZONES).filter((z) => z.at).map((z) => [...z.at, 10]), ...[...SHOPS, ...CARTS].map((s) => [...s.at, 9]), [...FEST.at, 36],
+  ...Object.values(ZONES).filter((z) => z.at).map((z) => [...z.at, 10]), ...[...SHOPS, ...CARTS].map((s) => [...s.at, 9]), [...FEST.at, 36], ...DERBY_KEEP,
   [...TRAIL6.fire, 12], [...TRAIL6.path[0], 16], ...TRAIL6.path.map((p) => [...p, 3]),
 ]);
+const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
 const trials = UBC ? new TimeTrials({
-  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !engaged.held(), hop: HOP, hopBest: saves.get('hopBest', null),
+  scene, player: P, bike, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !engaged.held(), hop: HOP, hopBest: saves.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
   fun: { get: () => settings.fun, force: (on) => { settings.fun = on; syncMenu(); }, restore: (on) => setOption('fun', on) },
 }) : NO_TRIALS;
+K.context(() => ({ table: engaged.table(), paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!trials.lobby }));
 dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
 const drive = new Driving({
@@ -591,7 +594,7 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
   if (K.is(e, 'voice')) voice.press();
   if (K.is(e, 'map')) openMap();
-  if (K.is(e, 'book') && held.open('backpack')) setState('play');
+  if (K.is(e, 'book') && held.open('inventory')) setState('play');
   if (K.is(e, 'sew') && held.open('kit')) setState('play');
   if (K.is(e, 'handbook') && held.open('notebook')) setState('play');
   if (K.is(e, 'north')) {
@@ -609,6 +612,7 @@ addEventListener('keydown', (e) => {
     avatar.wave();
     net.send('emote', 'wave');
   }
+  if (K.is(e, 'ready') && trials.toggleReady()) return;
   if (K.is(e, 'race') && trials.press()) return;
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
@@ -1034,19 +1038,9 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   else phone.openApp(app);
   return true;
 }, onEsc: () => phone.back(), onClose: () => phone.onClose() });
-const backpack = new Backpack({
-  bag: held.props.bag, dims: BAG, camera, canvas, sound,
-  model: (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && sewing.parcelModel(e.id)) || heldModel(e, fishing.models).object,
-  icon: (e) => (e.k === 'catch' && fishing.models.loot[e.id] ? fishing.models.icon(fishing.models.loot[e.id], { shiny: e.shiny }) : null),
-  ready: () => held.active === 'backpack' && held.k > 0.7,
-  close: () => held.close(),
-  hold: (e) => { held.close(); carry.hold(e); },
-  quote: (list) => shops.bagQuote?.(list) ?? null,
-  sell: (key, all) => shops.sellFromBag?.(key, all),
-});
-Object.assign(shops.ctx, { avatar, canvas, net, tip, players: mp.players, model: backpack.ctx.model });
+const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && sewing.parcelModel(e.id)) || heldModel(e, fishing.models).object;
+Object.assign(shops.ctx, { avatar, canvas, net, tip, players: mp.players, model: itemModel });
 shops.attachNet?.(net);
-held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: true, view: new THREE.Vector3(0, 1.52, 0.98), root: backpack.root, onOpen: () => { backpack.show(true, held.flat); tip('backpack'); }, onClose: () => backpack.show(false) });
 let trying = null;
 sewing = new Sewing({
   scene, camera, avatar, sound, toast, tip, net, chat: mp.chat, players: mp.players,
@@ -1056,11 +1050,40 @@ sewing = new Sewing({
     m?.children[0].scale.setScalar(Math.min(1, 0.55 / Math.max(...m.userData.size.toArray())));
     return m;
   },
-  tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s]),
+  tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s, got.u]),
   endTryOn,
+  fit: () => avatar.look.fit || {},
+  wear: (fit) => updateLook({ fit }),
 });
 held.props.kit = sewing.prop;
 held.register({ id: 'kit', key: 'sew', prop: 'kit', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: sewing.root, onKey: (e) => sewing.onKey(e), onOpen: () => sewing.show(true), onClose: () => sewing.show(false) });
+const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
+const toolIcon = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+const inventory = new Inventory({
+  sound, toast,
+  model: itemModel,
+  pieceShot: (id, c, w, s) => {
+    const m = pieceModel(PIECE[id], { c, w, s });
+    return m && { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: PIECE[id].slot === 'bag' } };
+  },
+  close: () => held.close(),
+  fit: () => avatar.look.fit || {},
+  wear: (fit) => updateLook({ fit }),
+  canHold: handsBusy,
+  hold: (e) => { held.close(); carry.hold(e); },
+  canOpen: () => handsBusy() || (sewing.busy ? 'Already opening one' : null),
+  openBox: (id) => { if (held.swap('kit')) sewing.openBox(id); },
+  quote: (list) => shops.bagQuote?.(list) ?? null,
+  sell: (key, all) => shops.sellFromBag?.(key, all),
+  market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
+  tools: () => [
+    { id: 'rod', name: 'Fishing rod', verb: 'Equip', icon: toolIcon('<path d="M4 20L18 4M18 4v11"/><circle cx="18" cy="17" r="2"/>'), why: () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null), use: () => { held.close(); fishing.toggle(true); } },
+    { id: 'marker', name: 'Paintball marker', verb: 'Equip', icon: toolIcon('<path d="M3 10h13l3-2h2v5h-6l-2 5H9l1-5H3z"/><circle cx="12" cy="6" r="2"/>'), why: () => (P.driving ? 'Not while driving' : null), use: () => { held.close(); paintball.toggle(true); } },
+    { id: 'kit', name: 'Sewing kit', verb: 'Open', icon: toolIcon('<rect x="3" y="8" width="18" height="11" rx="2"/><path d="M8 8V6a4 4 0 0 1 8 0v2M12 12v3"/>'), use: () => held.swap('kit') },
+    { id: 'notebook', name: 'Notebook', verb: 'Open', icon: toolIcon('<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18M12 8h3M12 11h3"/>'), use: () => held.swap('notebook') },
+  ],
+});
+held.register({ id: 'inventory', key: 'book', prop: 'bag', pose: 'bag', view: new THREE.Vector3(-0.3, 1.5, 2.8), at: new THREE.Vector3(-1.45, 1.1, 0), root: inventory.root, onKey: (e) => inventory.onKey(e), onEsc: () => inventory.onEsc(), onOpen: () => { inventory.show(true, held.flat); tip('inventory', { anchor: inventory.book }); }, onClose: () => inventory.show(false) });
 held.open("phone");
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
 const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, tip });
@@ -1352,7 +1375,7 @@ function updateLook(patch) {
 }
 
 /**
- * Try-on hook for the sewing kit: wears a resolved fit entry [id, c, w, s] on the local avatar, seen by peers too,
+ * Try-on hook for the sewing kit: wears a resolved fit entry [id, c, w, s, u] on the local avatar, seen by peers too,
  * without saving it. endTryOn() puts the look back; endTryOn(true) keeps the piece on and saves the look.
  */
 function tryOn(entry) {
@@ -1477,7 +1500,6 @@ function frame(now) {
   drone.fly(dt, droneInput());
   view.lend(alpha, () => (ride ? ride.lend(alpha, () => rig.update(dt)) : rig.update(dt)));
   prof.lap('camera');
-  backpack.update(dt);
   trav.update(dt, camera);
   if (state === 'play') wardrobe.update(trav.bests);
   prof.lap('traverse');
@@ -1528,6 +1550,7 @@ function frame(now) {
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
   beaches.update(P.pos);
   shore.update(P.pos, camera);
+  southShore?.update(P.pos, 1 - lit.day, now / 1000);
   prof.lap('world');
   interiors.update(dt, P.pos, lit.glow);
   prof.lap('interiors');
@@ -1585,6 +1608,8 @@ function frame(now) {
   prof.end(renderer.info.programs?.length ?? 0);
   requestAnimationFrame(frame);
 }
+
+
 requestAnimationFrame(frame);
 
 setStatus('Preparing shaders…');

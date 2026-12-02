@@ -8,6 +8,7 @@ import { NEWS } from './protocol.js';
 import { money } from '../economy/wallet.js';
 import { BY_ID as FISH, TIERS, TIER_COLORS } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
+import { TRIALS } from '../activities/trials/trialroutes.js';
 
 const STATUS = {
   off: 'Off',
@@ -18,6 +19,7 @@ const STATUS = {
 };
 
 const $ = (id) => document.getElementById(id);
+const LOSS = '#e08a7e';
 
 /** "A joined", "A and B joined", "A, B and 3 others joined", as parts (names are strings or { friend }). */
 function phrase(shown, n, verb) {
@@ -99,7 +101,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag, a coin flip duel win or a frenzy. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag, a coin flip duel win, a frenzy or a race win. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     if (it.k === 'frenzy') {
@@ -113,9 +115,16 @@ export class Multiplayer {
       const a = it.shiny ? ' caught a shiny ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
       this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }], 'roster');
     } else if (it.k === 'win' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
-      this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game], 'roster');
+      this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game.toLowerCase()], 'roster');
+    } else if (it.k === 'loss' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
+      this.chat.notice([who, ' lost ', { text: money(it.c), color: LOSS }, it.game === NEWS.games.flip ? ' in a coin flip' : ' at ' + it.game.toLowerCase()], 'roster');
     } else if (it.k === 'ko' && PAINTBALL_OPEN) {
       this.chat.notice([who, ' tagged ', this.who(it.who, it.wc)], 'roster');
+    } else if (it.k === 'race' && Number.isSafeInteger(it.ms) && Number.isSafeInteger(it.n)) {
+      const route = TRIALS.find((t) => t.id === it.r);
+      if (!route) return;
+      const s = it.ms / 1000, m = Math.floor(s / 60);
+      this.chat.notice([who, ' won the ' + route.name + ' in ' + m + ':' + (s - m * 60).toFixed(1).padStart(4, '0') + ' · ' + it.n + ' racers'], 'roster');
     } else if (it.k === 'flip' && Number.isSafeInteger(it.c)) {
       this.chat.notice([who, ' won ' + money(it.c) + ' in a coin flip' + (it.who ? ' against ' : '')].concat(it.who ? [this.who(it.who, it.wc)] : []), 'roster');
     }

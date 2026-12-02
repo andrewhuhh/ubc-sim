@@ -4,16 +4,18 @@ import { WHEEL, rand, rouletteReturn, chuckReturn } from '../src/activities/casi
 import { cleanBets, rouletteSpot, diceFace, ROULETTE, DICE } from '../src/activities/casino/house.js';
 import { tableMove } from './econ.js';
 import { logAnomaly } from './save.js';
-import { announce } from './news.js';
+import { announce, roundEvent } from './news.js';
 import { BlackjackTables } from './blackjack.js';
 import { PokerTable, POKER_TABLE } from './poker.js';
+import { RACE_MIN, raceSpot, raceOrder, raceReturn } from '../src/activities/casino/racedata.js';
 
 const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
 
-/** The shared-round games: which spots take bets, the minimum each player stakes per round, the draw and the payout. */
+/** The shared-round games: which spots take bets, the minimum each player stakes per round, the draw and the payout, and the clock they run on. */
 const GAMES = {
   rl: { game: 'roulette', name: 'Roulette', ok: rouletteSpot, min: ROULETTE.min, draw: () => ({ n: WHEEL[rand(37)] }), pay: (bets, o) => rouletteReturn(bets, o.n) },
   dc: { game: 'dice', name: 'Dice', ok: diceFace, min: DICE.min, draw: () => ({ dice: [rand(6) + 1, rand(6) + 1, rand(6) + 1] }), pay: (bets, o) => chuckReturn(bets, o.dice) },
+  hr: { game: 'race', name: NEWS.games.race, ok: raceSpot, min: RACE_MIN, race: true, draw: (r) => ({ order: raceOrder(r) }), pay: (bets, o, r) => raceReturn(bets, o.order, r) },
 };
 
 /**
@@ -122,22 +124,28 @@ export class Casino extends DurableObject {
 
   /** The round a table is on at now, drawing an older one first if its alarm never came. */
   async current(id, now) {
-    const r = Math.floor(now / this.timing.round);
+    const r = Math.floor(now / this.clock(id).round);
     const st = this.rounds[id];
     if (st.r === r) return st;
     if (!st.out && Object.keys(st.bets).length) await this.draw(id);
     return (this.rounds[id] = { r, bets: {}, hist: st.hist, owe: st.owe });
   }
 
-  open(r, now) {
-    return r === Math.floor(now / this.timing.round) && now % this.timing.round < this.timing.shut;
+  /** The round clock a table runs on: the races have their own. */
+  clock(id) {
+    return GAMES[id]?.race ? this.timing.race : this.timing;
+  }
+
+  open(id, r, now) {
+    const { round, shut } = this.clock(id);
+    return r === Math.floor(now / round) && now % round < shut;
   }
 
   async bet(c, id, r, bets, seq) {
     const g = GAMES[id], now = Date.now();
     if (!c.account) return this.text(c, ['no', id, seq, 'offline']);
-    if (!this.open(r, now)) {
-      this.flag(c, 'late', { t: g.game, r, at: now % this.timing.round });
+    if (!this.open(id, r, now)) {
+      this.flag(c, 'late', { t: g.game, r, at: now % this.clock(id).round });
       return this.text(c, ['no', id, seq, 'closed']);
     }
     const b = cleanBets(bets, g.ok);
@@ -147,7 +155,7 @@ export class Casino extends DurableObject {
     const key = id + ':' + r + ':' + c.account + ':' + crypto.randomUUID();
     const m = await tableMove(this.env, c.account, key, -b.total, g.game, now);
     if (!m.ok) return this.text(c, ['no', id, seq, m.err]);
-    if (st.out || this.rounds[id] !== st || !this.open(r, Date.now())) {
+    if (st.out || this.rounds[id] !== st || !this.open(id, r, Date.now())) {
       await tableMove(this.env, c.account, key + ':back', b.total, g.game);
       return this.text(c, ['no', id, seq, 'closed']);
     }
@@ -161,7 +169,7 @@ export class Casino extends DurableObject {
 
   async clear(c, id, r, seq) {
     const g = GAMES[id], now = Date.now();
-    if (!this.open(r, now)) return this.text(c, ['no', id, seq, 'closed']);
+    if (!this.open(id, r, now)) return this.text(c, ['no', id, seq, 'closed']);
     const st = await this.current(id, now);
     const mine = st.bets[c.account];
     if (!mine) return this.text(c, ['ok', id, seq, {}]);
@@ -176,13 +184,14 @@ export class Casino extends DurableObject {
   async draw(id) {
     const g = GAMES[id], st = this.rounds[id];
     if (st.out) return;
-    st.out = g.draw();
+    st.out = g.draw(st.r);
     st.hist = [st.out, ...st.hist].slice(0, HIST);
     const results = {};
     for (const [account, p] of Object.entries(st.bets)) {
-      const pay = g.pay(p.bets, st.out);
+      const pay = g.pay(p.bets, st.out, st.r);
       results[account] = { stake: p.staked, pay };
-      if (pay) st.owe.push({ account, c: pay, key: id + ':' + st.r + ':' + account + ':pay', game: g.game, name: p.name, net: pay - p.staked });
+      if (pay) st.owe.push({ account, c: pay, key: id + ':' + st.r + ':' + account + ':pay', game: g.game, name: p.name });
+      this.settled(account, g.name, pay - p.staked);
     }
     await this.save(id);
     for (const c of this.conns()) if (c.subs.has(id) || results[c.account]) this.text(c, ['draw', id, st.r, st.out, results[c.account] || { stake: 0, pay: 0 }]);
@@ -198,13 +207,17 @@ export class Casino extends DurableObject {
       await this.save(id);
       if (!m.ok || m.dup) continue;
       for (const c of this.conns()) if (c.account === o.account) this.text(c, ['paid', id, m.c]);
-      this.announce(o.account, GAMES[id].name, o.net);
     }
   }
 
-  /** Tells the room (server/news.js) about an account's net win of more than NEWS.minWin; every table calls this one hook. */
-  announce(account, game, net) {
-    if (net > NEWS.minWin) this.ctx.waitUntil?.(announce(this.env, this.room, [{ kind: 'casino', account, game, net }]));
+  /**
+   * The one hook every table calls when a round or hand settles: once per player with their net result in cents (payouts
+   * less every stake that round, splits and doubles included) and the game's name from NEWS.games. Big wins and losses
+   * go to the room (roundEvent in server/news.js).
+   */
+  settled(account, game, net) {
+    const e = roundEvent(account, game, net);
+    if (e) this.ctx.waitUntil?.(announce(this.env, this.room, [e]));
   }
 
   felt(id) {
@@ -226,7 +239,7 @@ export class Casino extends DurableObject {
   }
 
   snapshot(id, c, now) {
-    const st = this.rounds[id], r = Math.floor(now / this.timing.round), live = st.r === r;
+    const st = this.rounds[id], r = Math.floor(now / this.clock(id).round), live = st.r === r;
     return { now, r, out: live ? st.out || null : null, hist: st.hist.slice(live && st.out ? 1 : 0), felt: live ? this.feltFor(id, c) : [], who: this.at(id) };
   }
 
@@ -236,13 +249,17 @@ export class Casino extends DurableObject {
 
   /** Wakes at the next draw while anyone watches a table, has bets down or is owed money. */
   async arm() {
-    const now = Date.now(), { round, draw } = this.timing, rounds = Object.values(this.rounds);
+    const now = Date.now(), rounds = Object.values(this.rounds);
     const owed = rounds.some((st) => st.owe.length);
     let at = Math.min(this.bj.next(now) ?? Infinity, this.poker.due(now) ?? Infinity);
-    if (owed || rounds.some((st) => !st.out && Object.keys(st.bets).length) || this.conns().some((c) => c.subs.size)) {
+    if (owed) at = Math.min(at, now + RETRY_MS);
+    for (const id of Object.keys(GAMES)) {
+      const st = this.rounds[id];
+      if (!st.owe.length && (st.out || !Object.keys(st.bets).length) && !this.conns().some((c) => c.subs.has(id))) continue;
+      const { round, draw } = this.clock(id);
       let next = Math.floor(now / round) * round + draw;
       if (next <= now) next += round;
-      at = Math.min(at, owed ? Math.min(next, now + RETRY_MS) : next);
+      at = Math.min(at, next);
     }
     if (at === Infinity) return;
     const cur = await this.ctx.storage.getAlarm();
@@ -253,8 +270,8 @@ export class Casino extends DurableObject {
     const now = Date.now();
     for (const id of Object.keys(GAMES)) {
       if (this.rounds[id].owe.length) await this.payOwed(id);
-      const st = await this.current(id, now);
-      if (now % this.timing.round >= this.timing.draw && !st.out) await this.draw(id);
+      const st = await this.current(id, now), { round, draw } = this.clock(id);
+      if (now % round >= draw && !st.out) await this.draw(id);
     }
     await this.bj.alarm();
     await this.poker.alarm(now);
@@ -293,8 +310,8 @@ export class Casino extends DurableObject {
   }
 }
 
-/** The round clock from CASINO in protocol.js, scaled to CASINO_ROUND_MS where that is set (the tests). */
+/** The round clocks from CASINO in protocol.js, scaled to CASINO_ROUND_MS where that is set (the tests). */
 function timing(env) {
-  const round = Number(env.CASINO_ROUND_MS) || CASINO.round, k = round / CASINO.round;
-  return { round, shut: Math.round(CASINO.shut * k), draw: Math.round(CASINO.draw * k) };
+  const round = Number(env.CASINO_ROUND_MS) || CASINO.round, k = round / CASINO.round, R = CASINO.race;
+  return { round, shut: Math.round(CASINO.shut * k), draw: Math.round(CASINO.draw * k), race: { round: Math.round(R.round * k), shut: Math.round(R.shut * k), draw: Math.round(R.draw * k) } };
 }

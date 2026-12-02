@@ -14,19 +14,19 @@ import { rng } from '../buildings/buildkit.js';
 // treeline. Everything is merged into two meshes per 128 m chunk (one still, one swaying in the wind), so a beach costs a
 // handful of draw calls and no lights.
 const CHUNK = 128, STEP = 1.6, SHOW = 320, SHOW_SWAY = 190, EDGE = [[9, 0], [-9, 0], [0, 9], [0, -9]];
-const DRIFT = ['#bcb1a1', '#a99c89', '#c9bfae', '#9b8d7b', '#b3a690'].map((c) => new THREE.Color(c));
-const STONE = ['#77726a', '#6a655e', '#837d73', '#5f5b55'].map((c) => new THREE.Color(c));
+export const DRIFT = ['#bcb1a1', '#a99c89', '#c9bfae', '#9b8d7b', '#b3a690'].map((c) => new THREE.Color(c));
+export const STONE = ['#77726a', '#6a655e', '#837d73', '#5f5b55'].map((c) => new THREE.Color(c));
 const SHELL = ['#efe6da', '#e8d3c4', '#d9c7b0', '#f3efe6', '#c9a991'].map((c) => new THREE.Color(c));
 const KELP = ['#5d4c22', '#6b5b2b', '#4f5426', '#75602c'].map((c) => new THREE.Color(c));
 const DUNE = ['#9aa36e', '#a9ad78', '#8d9a66', '#b3b07e'].map((c) => new THREE.Color(c));
 const STRAW = new THREE.Color('#d2c58e');
-const SHRUB = ['#4f6a3c', '#5a7444', '#46613a'].map((c) => new THREE.Color(c));
+export const SHRUB = ['#4f6a3c', '#5a7444', '#46613a'].map((c) => new THREE.Color(c));
 
-const hash = (x, z) => {
+export const hash = (x, z) => {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
-const vnoise = (x, z) => {
+export const vnoise = (x, z) => {
   const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
   const a = hash(ix, iz), b = hash(ix + 1, iz), c = hash(ix, iz + 1), d = hash(ix + 1, iz + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
@@ -42,7 +42,7 @@ export function rock(seed) {
   return g;
 }
 
-function grassClump(seed, blades, h0) {
+export function grassClump(seed, blades, h0) {
   const r = rng(seed), pos = [];
   for (let k = 0; k < blades; k++) {
     const a = r() * Math.PI * 2, w = 0.02 + r() * 0.015, h = h0 * (0.6 + r() * 0.5), lean = 0.15 + r() * 0.3;
