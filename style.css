@@ -797,6 +797,7 @@ body.intro #phone:has(.ph-onboard[data-step="1"]) { background: linear-gradient(
 body.held-open #pb-cross, body.phone-up #pb-cross { visibility: hidden; }
 
 /* Phone camera: viewfinder and camera roll */
+body.focus-view #labels, body.focus-view #npc-tags, body.focus-view .venue-tags, body.focus-view #social-tags, body.focus-view #pins, body.focus-view #waypoints { display: none !important; }
 body.camera-mode #hud > :not(#toast), body.camera-mode #labels, body.camera-mode #npc-tags, body.camera-mode .venue-tags, body.camera-mode #touch .t-top, body.camera-mode #touch .t-pad, body.camera-mode #touch .t-ctx { display: none !important; }
 #viewfinder { position: fixed; inset: 0; z-index: var(--ui-z-top); pointer-events: none; color: #fff; }
 #viewfinder .vf-frame { position: absolute; inset: 6.5% 4.5%; background:

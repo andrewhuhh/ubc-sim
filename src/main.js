@@ -219,6 +219,8 @@ const engaged = {
   sewing: () => !!sewing?.busy,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
+const focused = () => engaged.table() || engaged.held() || engaged.sewing() || farming.open || shops.open || busStops.open || killcam.active || fishing.state === 'reel';
+let focusView = false;
 
 const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing') });
 places.add(transit.place);
@@ -1371,6 +1373,7 @@ function frame(now) {
   prof.lap('render');
   photo.capture();
   prof.lap('photo capture');
+  if (focused() !== focusView) document.body.classList.toggle('focus-view', (hud.focus = focusView = !focusView));
   if (state !== 'intro') {
     minimap.draw(markers(), cam.yaw);
     labels.update(now, state === 'intro' || interiors.inside);
