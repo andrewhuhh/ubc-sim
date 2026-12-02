@@ -7,7 +7,7 @@ import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { stat } from '../../core/stats.js';
 
-const { min: MIN, spot: SPOT } = DICE, ROLL = 1.9;
+const { min: MIN } = DICE, ROLL = 1.9;
 const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
 const ORDER = [2, 5, 1, 6, 3, 4];
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -17,7 +17,7 @@ export class Dice {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.rules = 'Three dice · ' + money(MIN) + '–' + money(SPOT) + ' a face · one match pays 1:1, two 2:1, three 3:1';
+    this.rules = 'Three dice · no table limit · one match pays 1:1, two 2:1, three 3:1';
     this.chip = 100;
     this.bets = {};
     this.last = {};
@@ -115,7 +115,7 @@ export class Dice {
   }
 
   get prompt() {
-    return 'Play chuck-a-luck · ' + money(MIN) + '–' + money(SPOT) + ' a face';
+    return 'Play chuck-a-luck';
   }
 
   face(m, v, k) {
@@ -132,7 +132,7 @@ export class Dice {
     return {
       info: [['On the felt', money(s)]],
       live: shown.map((v) => '<span>' + FACES[v - 1] + '</span>').join(''), msg: this.msg, hint: this.hint,
-      rows: [[...[50, 100, 500].map((v) => ({ a: 'chip', kind: 'chip', v, sel: v === this.chip })), { a: 'roll', label: 'Roll', kind: 'go', on: !this.roll && s >= MIN && s <= balance() }, { a: 'clear', label: 'Clear', on: !this.roll && s > 0 }, { a: 'rebet', label: 'Rebet', on: !this.roll && !s && Object.keys(this.last).length > 0 }]],
+      rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: this.roll ? 0 : balance() - s }, { a: 'roll', label: 'Roll', kind: 'go', on: !this.roll && s >= MIN && s <= balance() }, { a: 'clear', label: 'Clear', on: !this.roll && s > 0 }, { a: 'rebet', label: 'Rebet', on: !this.roll && !s && Object.keys(this.last).length > 0 }]],
     };
   }
 
@@ -144,9 +144,8 @@ export class Dice {
       const t = Object.values(this.last).reduce((x, v) => x + v, 0);
       if (t <= balance()) this.bets = { ...this.last };
     } else if (a === 'bet') {
-      const v = Math.min(this.chip, SPOT - (this.bets[d.f] || 0));
-      if (v <= 0) this.msg = 'Limit is ' + money(SPOT) + ' a face.';
-      else if (this.staked + v > balance()) this.msg = 'Not enough on your UBCcard for another chip.';
+      const v = this.chip;
+      if (this.staked + v > balance()) this.msg = 'Not enough on your UBCcard for another chip.';
       else {
         this.bets[d.f] = (this.bets[d.f] || 0) + v;
         this.paid = null;

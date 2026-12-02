@@ -133,6 +133,7 @@ const side = (D, i) => [i ? 1 : -1, (i ? 1 : -1) * D.sh, (i ? 1 : -1) * D.hip];
 
 function sleeves(k, kind, col) {
   const { D, B, add, flesh } = k;
+  k.sleeve = { kind, col };
   for (let i = 0; i < 2; i++) {
     const [, ax] = side(D, i), o = col ? { col, plain: true } : {};
     if (kind === 'none') flesh(ball(0.064, 7, 5, ax, 1.42, 0), B.arms[i]);
@@ -553,6 +554,14 @@ function drawSlot(av, slot, st, list, skin) {
     for (let i = 0; i < 2; i++) SHOES[st.base](k, side(av.dims, i)[2], i);
   } else BUILDS[slot]?.[st.base]?.(k);
   trims(k, slot);
+}
+
+/** A worn top's sleeves for first-person hands (look.js armLook): sleeve and cuff colours and sleeve length. */
+export function topSleeve(st) {
+  const k = kit(DISPLAY, st, [], null);
+  TOPS[st.base]?.(k);
+  const col = k.sleeve?.col;
+  return { kind: k.sleeve?.kind ?? 'none', sleeve: col ?? st.c1, cuff: col ?? (st.trim === 'hem' ? st.c2 : SHADE(st.c1, 0.72)) };
 }
 
 /** Adds every worn piece of a resolved fit (resolveFit) to the body's parts; bags go to the pack mesh. */

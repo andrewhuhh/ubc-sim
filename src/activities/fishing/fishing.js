@@ -12,6 +12,8 @@ import { PONDS } from './fishzones.js';
 import { act, request } from '../../net/ledger.js';
 import { LINE } from '../../economy/actions.js';
 import { bindings as K } from '../../core/bindings.js';
+import { pushEsc, popEsc } from '../../core/escape.js';
+import { armLook } from '../../player/look.js';
 
 const ROD_LEN = 2.4;
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
@@ -123,7 +125,7 @@ export class Fishing {
     this.mouseHeld = false;
     this.spaceHeld = false;
     this.pressed = false;
-    this.escAt = -1e9;
+    this.esc = () => this.toggle(false);
     this.cardUntil = 0;
     this.catch = null;
     this.mg = null;
@@ -311,12 +313,7 @@ export class Fishing {
       }
       if (!this.equipped) return;
       if (this.ctx.paintball?.active) this.toggle(false);
-      if (e.code === 'Escape') {
-        if (document.body.matches('.held-open')) return;
-        e.stopImmediatePropagation();
-        this.escAt = performance.now();
-        this.toggle(false);
-      } else if (K.is(e, 'jump')) {
+      if (K.is(e, 'jump')) {
         e.preventDefault();
         e.stopImmediatePropagation();
         if (!e.repeat) this.pressed = true;
@@ -353,14 +350,6 @@ export class Fishing {
     }
   }
 
-  release() {
-    if (this.equipped && document.hasFocus()) {
-      this.toggle(false);
-      return true;
-    }
-    return performance.now() - this.escAt < 600;
-  }
-
   findZone() {
     const { player: P, interiors } = this.ctx;
     if (P.riding || P.driving || P.swimming || interiors?.inside) return null;
@@ -379,6 +368,7 @@ export class Fishing {
       if (paintball?.active) paintball.toggle(false);
       this.zone = zone;
       this.equipped = true;
+      pushEsc(this.esc);
       this.setState('idle');
       const L = look();
       this.handMat.color.set(L.skin);
@@ -392,6 +382,7 @@ export class Fishing {
       return;
     }
     this.equipped = false;
+    popEsc(this.esc);
     this.setState('off');
     this.catch = null;
     this.mg = null;
@@ -736,6 +727,7 @@ export class Fishing {
     r.rod.visible = !fp && !this.stowed;
     this.fp.visible = fp && !this.stowed;
     if (fp) {
+      this.dressFp();
       this.fp.position.copy(FP_GRIP).applyQuaternion(camera.quaternion).add(camera.position);
       this.fp.quaternion.copy(camera.quaternion);
       this.fpRod.rotation.set(-this.tilt, 0.08 + roll, -0.12);
@@ -746,6 +738,15 @@ export class Fishing {
     }
     this.placeBobber(dt, r, P);
     this.placeCatch();
+  }
+
+  dressFp() {
+    const look = this.ctx.look();
+    if (look === this.fpLook) return;
+    this.fpLook = look;
+    const arm = armLook(look);
+    this.handMat.color.set(arm.hand);
+    this.sleeveMat.color.set(arm.kind === 'long' ? arm.sleeve : arm.skin);
   }
 
   placeCatch() {

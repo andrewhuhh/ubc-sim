@@ -138,6 +138,27 @@ export function rayParts(parts, matOf, groupOf, a, b, best = 1) {
   return hit;
 }
 
+/**
+ * Skips an avatar's head and neck (uBodyHide bit 1) or arms (bit 2) in the colour pass, for the first-person body.
+ * The shadow pass uses its own depth material, so the shadow stays whole. Bone indices follow Avatar.rig.
+ */
+export function hidePartsMaterial(mat, uniforms) {
+  const base = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    base?.(shader, renderer);
+    shader.uniforms.uBodyHide = uniforms.uBodyHide ??= { value: 0 };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform int uBodyHide;\nflat varying int vBodyHidden;')
+      .replace('#include <skinning_vertex>', 'vBodyHidden = 0;\n#ifdef USE_SKINNING\nint hb = int( skinIndex.x + 0.5 );\nvBodyHidden = ( ( uBodyHide & 1 ) != 0 && ( hb == 3 || hb == 4 ) ) || ( ( uBodyHide & 2 ) != 0 && ( ( hb >= 8 && hb <= 11 ) || hb >= 15 ) ) ? 1 : 0;\n#endif\n#include <skinning_vertex>');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nflat varying int vBodyHidden;')
+      .replace('#include <clipping_planes_fragment>', 'if ( vBodyHidden == 1 ) discard;\n#include <clipping_planes_fragment>');
+  };
+  const key = mat.customProgramCacheKey.call(mat);
+  mat.customProgramCacheKey = () => key + '-hide';
+  return mat;
+}
+
 export function bodyPaintMaterial(mat, uniforms) {
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {

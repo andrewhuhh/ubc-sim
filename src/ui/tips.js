@@ -30,6 +30,7 @@ const TIPS = {
   sewing: () => 'Open it in your sewing kit, ' + K.hint('sew') + '.',
   cloth: () => 'Pieces you already have turn into cloth. Sell it, or stitch 20 into something rarer.',
   patchwork: () => 'Cleaner cloth, better odds.',
+  stage: () => 'Drag to turn. Try a pose or a light.',
   dance: ({ keys }) => 'Hit ' + keys + ' as each step reaches the line. ' + K.hint('interact') + ' stops.',
 };
 

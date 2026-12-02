@@ -7,6 +7,7 @@ import { BY_ID, CROPS, STAGES, TIERS, TEND_MS, MAX_PLANTS, displayName, formatMe
 import { add as stash, items } from '../../economy/inventory.js';
 import { act, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
+import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
 
 const STORE_KEY = 'farming';
 const SEED_WINDOW_MS = 3 * 60 * 60 * 1000;
@@ -141,6 +142,7 @@ export class Farming {
     this.nearStation = null;
     this.nearPlant = null;
     this.open = false;
+    this.esc = () => this.close();
     this.checkAt = 0;
     this.cardUntil = 0;
     this.countdownAt = 0;
@@ -286,13 +288,15 @@ export class Farming {
     this.open = true;
     this.panel.hidden = false;
     document.body.classList.add('seed-open');
-    if (document.pointerLockElement) document.exitPointerLock();
+    pushEsc(this.esc);
+    unlockPointer();
   }
 
   close() {
     this.open = false;
     this.panel.hidden = true;
     document.body.classList.remove('seed-open');
+    popEsc(this.esc);
     this.ctx.resume();
   }
 

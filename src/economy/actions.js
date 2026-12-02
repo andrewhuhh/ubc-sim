@@ -15,7 +15,7 @@ import { ZONES } from '../activities/fishing/fishzones.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
 
-export const WALLET_MAX = 10_000_000;
+export const WALLET_MAX = 1_000_000_000;
 export const BAG_MAX = 500;
 const UID_MAX = 2 ** 31 - 1;
 
@@ -61,7 +61,7 @@ const STASH = new Set(['produce', 'seed']);
 /** Fishing: the least time between casts, and from a cast to landing its catch, in ms. A line that isn't landed
  * has to be reeled in first: near/far are the cast range in m, reel the wind-in speed in m/s, slack the share of
  * that wind-in time the server holds a new cast back for. */
-export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 3.2, slack: 0.85 };
+export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 8, slack: 0.85 };
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 
 /** Fares for vehicles that charge to unlock, by vehicle kind (world/vehicles.js `fee`), in cents. */
@@ -203,13 +203,13 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       w.cents -= r.stake;
       const c = Math.min(r.pay, WALLET_MAX - w.cents);
       w.cents += c;
-      return { ok: true, c, out: r.out };
+      return { ok: true, c, out: r.out, ...(c < r.pay ? { clipped: true } : {}) };
     }
     case 'poker': {
       const c = int(a.c);
       if (typeof a.tb !== 'string' || !/^[\w/-]{1,48}$/.test(a.tb)) return { ok: false, err: 'bad_table' };
       if (a.op === 'in') {
-        if (!(c >= POKER.buyMin && c <= POKER.buyMax)) return { ok: false, err: 'bad_amount' };
+        if (!(c >= POKER.buyMin)) return { ok: false, err: 'bad_amount' };
         if (c > w.cents) return { ok: false, err: 'funds' };
         w.cents -= c;
         tables?.put(a.tb, c);

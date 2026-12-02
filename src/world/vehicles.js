@@ -655,7 +655,7 @@ export function addVehicles(data, group, paint, parking = {}) {
     const it = { slot: list.length, T, paint, g, x, z, y, a, pitch: Math.max(-0.12, Math.min(0.12, pitch)), roll: 0, shapes: [], id: 0, gid: -1, on: false, driver: null, pax: Array(T.seats.length).fill(null), home: { x, z, a } };
     for (const [ox, oz, hx, hz] of T.solids) {
       const shape = colliders.obb(x + ox * c + oz * s, z - ox * s + oz * c, c, -s, hx, hz, 0, 0, ARCH);
-      shape.d = { veh: it };
+      shape.d = { veh: it, frame: () => matrix(it) };
       it.shapes.push(shape);
     }
     list.push(it);

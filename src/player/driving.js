@@ -3,7 +3,7 @@ import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 import { STEP } from '../world/physics.js';
 import { colliders, SOLID, BIKE_STEP } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
-import { boxContact, impulse, nearest } from './impact.js';
+import { boxContact, impulse, nearest, PERSON } from './impact.js';
 import { ride, money } from '../economy/wallet.js';
 import { WADING } from '../world/vehicledata.js';
 import { waterDrag, spray } from './wading.js';
@@ -19,6 +19,12 @@ const CLAIM_MS = 2000;
 const RACE = 600;
 const CLASH = 3000;
 const NEAR = 100;
+/**
+ * Students and vehicles, only within TRAFFIC.range metres of the player: a student up to TRAFFIC.ahead metres (plus
+ * TRAFFIC.lead seconds of travel) in front of a vehicle moving faster than TRAFFIC.moving m/s steps aside, and one it
+ * touches takes an impulse as a PERSON-mass body and is knocked back.
+ */
+const TRAFFIC = { range: 80, ahead: 3, lead: 0.3, side: 0.8, moving: 1.5 };
 const r2 = (v) => Math.round(v * 100) / 100;
 const tmp = new THREE.Vector3();
 const bell = (u) => u * u * Math.exp(2 * (1 - u));
@@ -402,7 +408,8 @@ export class Driving {
     it.x = rx - Math.sin(it.a) * ra;
     it.z = rz - Math.cos(it.a) * ra;
     this.collide(this);
-    if (!this.allowed(px, pz)) {
+    this.traffic(this);
+    if (!this.allowed()) {
       it.x = px;
       it.z = pz;
       this.vx = this.vz = 0;
@@ -427,7 +434,8 @@ export class Driving {
     it.x += this.vx * dt;
     it.z += this.vz * dt;
     this.collide(this);
-    if (!this.allowed(px, pz) || this.beached(this)) {
+    this.traffic(this);
+    if (!this.allowed() || this.beached(this)) {
       if (Math.hypot(this.vx, this.vz) > 2) this.bump(Math.hypot(this.vx, this.vz));
       [it.x, it.z, it.a] = [px, pz, pa];
       this.vx = this.vz = this.spin = 0;
@@ -639,6 +647,7 @@ export class Driving {
 
   tick(dt) {
     const { vehicles, bounds } = this.ctx, now = performance.now(), [minX, minZ, maxX, maxZ] = bounds;
+    this.dodges();
     for (const [slot, b] of this.loose) {
       const it = b.it;
       if (it.driver) {
@@ -656,6 +665,7 @@ export class Driving {
         it.z += b.vz * h;
         it.a += b.spin * h;
         this.collide(b);
+        this.traffic(b);
         if (it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5 || (b.S.boat && this.beached(b))) {
           it.x = px;
           it.z = pz;
@@ -747,24 +757,53 @@ export class Driving {
     this.ctx.vehicles.pose(it);
   }
 
-  allowed(px, pz) {
-    const it = this.it, T = it.T, { bounds, people } = this.ctx;
-    const [minX, minZ, maxX, maxZ] = bounds;
-    if (it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5) return false;
-    const c = Math.cos(it.a), s = Math.sin(it.a), hx = T.W / 2 + 0.35, hz = (T.z1 - T.z0) / 2 + 0.35, mz = (T.z1 + T.z0) / 2;
-    const inside = (x, z, ox, oz) => {
-      const dx = x - ox, dz = z - oz, lx = dx * c - dz * s, lz = dx * s + dz * c - mz;
-      return Math.abs(lx) < hx && Math.abs(lz) < hz ? lx * lx + lz * lz : -1;
-    };
-    let hit = false;
-    people((x, y, z) => {
-      if (hit || Math.abs(y - it.y) > 2.5) return;
-      const now = inside(x, z, it.x, it.z);
-      if (now < 0) return;
-      const before = inside(x, z, px, pz);
-      hit = before < 0 || now < before;
+  allowed() {
+    const it = this.it, [minX, minZ, maxX, maxZ] = this.ctx.bounds;
+    return !(it.x < minX + 5 || it.x > maxX - 5 || it.z < minZ + 5 || it.z > maxZ - 5);
+  }
+
+  near(it) {
+    const P = this.ctx.player.pos;
+    return Math.abs(it.x - P.x) < TRAFFIC.range && Math.abs(it.z - P.z) < TRAFFIC.range;
+  }
+
+  /** Students the body b touches: an impulse against a PERSON-mass body, which knocks them back and costs the vehicle a little speed. */
+  traffic(b) {
+    const it = b.it, T = it.T, { crowd } = this.ctx;
+    if (!this.near(it)) return;
+    crowd.each((x, y, z, c, kx, kz, r) => {
+      if (y < it.y - 1 || y > it.y + T.H) return;
+      const hit = boxContact(it, x, z, r);
+      if (!hit) return;
+      const A = { m: T.mass, I: T.inertia, vx: b.vx, vz: b.vz, w: b.spin, rx: hit.cx - it.x, rz: hit.cz - it.z }, B = { m: PERSON.mass, vx: kx, vz: kz };
+      impulse(A, B, -hit.nx, -hit.nz, 0.2);
+      b.vx = A.vx;
+      b.vz = A.vz;
+      b.spin = A.w;
+      crowd.knock(c, B.vx, B.vz);
+      crowd.shove(c, hit.nx * hit.depth, hit.nz * hit.depth);
     });
-    return !hit;
+  }
+
+  /** Students in front of any moving vehicle near the player step out of its way. */
+  dodges() {
+    const { crowd, vehicles } = this.ctx;
+    for (const it of vehicles.items) {
+      if (!it.on || !this.near(it)) continue;
+      const b = it === this.it && !this.idx ? this : this.loose.get(it.slot);
+      const vx = b ? b.vx : it.driver ? it.vx || 0 : 0, vz = b ? b.vz : it.driver ? it.vz || 0 : 0, s = Math.hypot(vx, vz);
+      if (s < TRAFFIC.moving) continue;
+      if (!b) this.traffic({ it, vx, vz, spin: 0 });
+      const T = it.T, dx = vx / s, dz = vz / s, mz = (T.z1 + T.z0) / 2;
+      const cx = it.x + Math.sin(it.a) * mz, cz = it.z + Math.cos(it.a) * mz;
+      const front = Math.abs((T.z1 - T.z0) / 2 * (dx * Math.sin(it.a) + dz * Math.cos(it.a))) + Math.abs(T.W / 2 * (dx * Math.cos(it.a) - dz * Math.sin(it.a)));
+      const reach = front + TRAFFIC.ahead + s * TRAFFIC.lead, wide = T.W / 2 + TRAFFIC.side;
+      crowd.each((x, y, z, c) => {
+        if (y < it.y - 1 || y > it.y + T.H) return;
+        const along = (x - cx) * dx + (z - cz) * dz;
+        if (along > 0 && along < reach && Math.abs((x - cx) * dz - (z - cz) * dx) < wide) crowd.dodge(c, cx, cz, dx, dz);
+      });
+    }
   }
 
   float(b, dt) {

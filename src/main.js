@@ -1,4 +1,5 @@
 import { note, prof, sampleEvery, gpuName, heap } from './core/diag.js';
+import { setEscBase, unlockPointer } from './core/escape.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
 import { Physics } from './world/physics.js';
@@ -93,7 +94,7 @@ import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', ...QUALITY.defaults, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
@@ -220,6 +221,8 @@ const engaged = {
   sewing: () => !!sewing?.busy,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
+const focused = () => engaged.table() || engaged.held() || engaged.sewing() || farming.open || shops.open || busStops.open || killcam.active || fishing.state === 'reel';
+let focusView = false;
 
 const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing') });
 places.add(transit.place);
@@ -361,7 +364,7 @@ dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run
 const drive = new Driving({
   player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing'),
-  people: (fn) => world.crowd.each(fn),
+  crowd: world.crowd,
   riders,
   players: mp.players,
   selfId: net.selfId,
@@ -389,7 +392,7 @@ function setState(next) {
   $('hud').hidden = next === 'intro';
   document.body.classList.toggle('intro', next === 'intro');
   if (next === 'play' && !farming.open && !shops.open && !busStops.open && !held?.active) lockPointer();
-  else if (document.pointerLockElement) document.exitPointerLock();
+  else unlockPointer();
 }
 
 function lockIfFree() {
@@ -426,14 +429,9 @@ function lockPointer() {
 }
 
 document.addEventListener('pointerlockchange', () => {
-  if (document.pointerLockElement) {
-    if (held?.active) held.close();
-    return;
-  }
-  if (killcam.active) return killcam.skip();
-  if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
-  if (state === 'play' && !held?.active && !farming.open && !shops.open && !busStops.open && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
+  if (document.pointerLockElement && held?.active) held.close();
 });
+setEscBase(() => { if (state === 'play') openPhone('settings'); });
 let worldDown = null;
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
@@ -485,21 +483,12 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || farming.open || shops.open || busStops.open || killcam.active) return;
+  if (!K.is(e, 'dismiss') || isTyping(e) || state !== 'play' || held.active || farming.open || shops.open || busStops.open || killcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (isTyping(e)) {
-    if (e.code === 'Escape') e.target.blur();
-    return;
-  }
-  if (state !== 'play') return;
-  if (farming.open) {
-    if (e.code === 'Escape') farming.close();
-    return;
-  }
-  if (shops.open || busStops.open) return;
+  if (isTyping(e) || state !== 'play' || farming.open || shops.open || busStops.open) return;
   if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
     e.preventDefault();
     keys.clear();
@@ -508,7 +497,6 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft', 'AltRight'].includes(e.code) || e.altKey) e.preventDefault();
   keys.add(norm(e.code));
   if (e.repeat) return;
-  if (e.code === 'Escape') return openPhone('settings');
   if (K.is(e, 'phone')) return openPhone();
   if (K.is(e, 'players')) {
     e.preventDefault();
@@ -633,6 +621,8 @@ function riders(fn) {
 }
 
 const struck = new Set();
+/** Running into a student faster than this (m/s) knocks them back; slower, you just push past each other. */
+const BUMP_KNOCK = 4;
 function knocks() {
   if (P.driving || P.seat) return;
   const body = P.riding ? RIDER : PERSON, me = { m: body.mass, vx: P.vel.x, vz: P.vel.z };
@@ -655,6 +645,18 @@ function knocks() {
     P.pos.x += nx * depth * share;
     P.pos.z += nz * depth * share;
     impulse(me, { m, vx, vz }, nx, nz, 0.1);
+  });
+  world.crowd.each((x, y, z, c, kx, kz, r) => {
+    const dx = P.pos.x - x, dz = P.pos.z - z, d = Math.hypot(dx, dz), depth = body.r + r - d;
+    if (depth <= 0 || d < 1e-4 || Math.abs(P.pos.y - y) > 1.6) return;
+    const nx = dx / d, nz = dz / d;
+    P.pos.x += nx * depth * 0.5;
+    P.pos.z += nz * depth * 0.5;
+    world.crowd.shove(c, -nx * depth * 0.5, -nz * depth * 0.5);
+    if ((me.vx - kx) * nx + (me.vz - kz) * nz > -BUMP_KNOCK) return;
+    const npc = { m: PERSON.mass, vx: kx, vz: kz };
+    impulse(me, npc, nx, nz, 0.1);
+    world.crowd.knock(c, npc.vx, npc.vz);
   });
   const dx = me.vx - P.vel.x, dz = me.vz - P.vel.z, dv = Math.hypot(dx, dz);
   if (dv < 0.05) return;
@@ -747,7 +749,7 @@ function step(dt) {
       P.vel.x += (tx - P.vel.x) * a;
       P.vel.z += (tz - P.vel.z) * a;
     }
-    if ((paintball.active || fishing.equipped) && !trav.mantle) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
+    if ((paintball.active || fishing.equipped || (rig.firstPerson && !P.climbing && !trav.slide && !trav.rolling)) && !trav.mantle) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
     else if (len > 0 && !trav.slide && !trav.mantle) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
   }
 
@@ -931,7 +933,7 @@ paintball.killcam = killcam;
 held = new Held({
   avatar, player: P, cam,
   lock: lockIfFree,
-  release: (obj) => { if (!obj.free) keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); },
+  release: (obj) => { if (!obj.free) keys.clear(); unlockPointer(); },
   blocked: (obj) => engaged.table() || killcam.active || (state !== 'play' && !obj.anyState),
   stow: (on) => { paintball.stowed = fishing.stowed = on; },
 });
@@ -971,7 +973,7 @@ held.props.kit = sewing.prop;
 held.register({ id: 'kit', key: 'sew', prop: 'kit', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: sewing.root, onKey: (e) => sewing.onKey(e), onOpen: () => sewing.show(true), onClose: () => sewing.show(false) });
 held.open("phone");
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
-const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
+const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, tip });
 onEconomy((s) => {
   if (trying) return;
   const fit = fitFromCloset(avatar.look.fit, s.closet);
@@ -1028,7 +1030,7 @@ social.listen('friends', (fresh) => {
 phone.addApp(charLook);
 phone.addApp(aboutApp({ version: versionLabel }));
 const speedFx = new SpeedFx();
-const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
+const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, tip, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
@@ -1166,6 +1168,10 @@ function syncMenu() {
   $('opt-aim').value = settings.aim;
   $('opt-killcam').checked = settings.killcam;
   $('opt-speedfx').value = settings.speedFx;
+  $('opt-shake').checked = settings.shake;
+  $('opt-shake-amt').value = settings.shakeAmt;
+  $('opt-shake-val').textContent = settings.shakeAmt + '%';
+  $('opt-shake-row').hidden = !settings.shake;
   $('opt-music').value = settings.music;
   $('opt-music-val').textContent = settings.music + '%';
   $('opt-sfx').value = settings.sfx;
@@ -1192,6 +1198,8 @@ $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.check
 $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
 $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
 $('opt-speedfx').addEventListener('change', (e) => setOption('speedFx', e.target.value));
+$('opt-shake').addEventListener('change', (e) => setOption('shake', e.target.checked));
+$('opt-shake-amt').addEventListener('input', (e) => setOption('shakeAmt', Number(e.target.value)));
 $('opt-music').addEventListener('input', (e) => setOption('music', Number(e.target.value)));
 $('opt-sfx').addEventListener('input', (e) => setOption('sfx', Number(e.target.value)));
 $('opt-voice').addEventListener('input', (e) => setOption('voice', Number(e.target.value)));
@@ -1367,6 +1375,7 @@ function frame(now) {
   prof.lap('render');
   photo.capture();
   prof.lap('photo capture');
+  if (focused() !== focusView) document.body.classList.toggle('focus-view', (hud.focus = focusView = !focusView));
   if (state !== 'intro') {
     minimap.draw(markers(), cam.yaw);
     labels.update(now, state === 'intro' || interiors.inside);

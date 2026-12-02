@@ -1,3 +1,5 @@
+import { unlockPointer } from '../core/escape.js';
+
 const MAX_LEN = 140;
 const LINES = 40;
 const FADE = 8000;
@@ -76,19 +78,10 @@ export class Chat {
     if (!this.enabled || this.isOpen) return false;
     this.isOpen = true;
     this.root.classList.add('open');
-    if (document.pointerLockElement) {
-      this.released = true;
-      document.exitPointerLock();
-    }
+    unlockPointer();
     this.input.focus();
     this.log.scrollTop = this.log.scrollHeight;
     return true;
-  }
-
-  releasedPointer() {
-    const was = this.released;
-    this.released = false;
-    return was || this.isOpen;
   }
 
   close() {

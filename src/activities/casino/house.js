@@ -1,22 +1,23 @@
-// The house side of the casino tables: limits, bet checks, the draw and the payout. Only the server runs the
+// The house side of the casino tables: minimums, bet checks, the draw and the payout. Only the server runs the
 // games (economy/actions.js hands it the roulette, dice and bj acts), so the browser never decides an outcome;
-// the tables import the limits from here to show them. Pure apart from crypto randomness.
+// the tables import the minimums from here. There are no table maximums: a bet only has to be covered by the wallet.
+// Pure apart from crypto randomness.
 import { WHEEL, ROULETTE_BETS, rouletteReturn, chuckReturn, bjTotal, bjValue, isBlackjack, dealerHits, bjSettle, rankOf, deck, shuffle, rand } from './rules.js';
 
-export const ROULETTE = { min: 50, spot: 1000, table: 4000 };
-export const DICE = { min: 50, spot: 1000 };
-export const BJ = { min: 100, max: 2500, decks: 6, cut: 78 };
-export const POKER = { sb: 25, bb: 50, buyMin: 500, buyMax: 2500 };
+export const ROULETTE = { min: 50 };
+export const DICE = { min: 50 };
+export const BJ = { min: 100, decks: 6, cut: 78 };
+export const POKER = { sb: 25, bb: 50, buyMin: 500 };
 
 const rouletteSpot = (k) => /^n([0-9]|[12][0-9]|3[0-6])$/.test(k) || Object.hasOwn(ROULETTE_BETS, k);
 const diceFace = (k) => /^[1-6]$/.test(k);
 
-function cleanBets(bets, ok, spot) {
+function cleanBets(bets, ok) {
   if (!bets || typeof bets !== 'object' || Array.isArray(bets)) return null;
   const out = {};
   let total = 0;
   for (const [k, v] of Object.entries(bets)) {
-    if (!ok(k) || !Number.isInteger(v) || v < 1 || v > spot) return null;
+    if (!ok(k) || !Number.isSafeInteger(v) || v < 1) return null;
     out[k] = v;
     total += v;
   }
@@ -25,8 +26,8 @@ function cleanBets(bets, ok, spot) {
 
 /** One roulette spin: stakes the bets and draws the pocket. Returns { stake, pay, out: { n, pay } } or { err }. */
 export function spin(bets, cents, r = rand) {
-  const b = cleanBets(bets, rouletteSpot, ROULETTE.spot);
-  if (!b || b.total < ROULETTE.min || b.total > ROULETTE.table) return { err: 'bad_bet' };
+  const b = cleanBets(bets, rouletteSpot);
+  if (!b || b.total < ROULETTE.min) return { err: 'bad_bet' };
   if (b.total > cents) return { err: 'funds' };
   const n = WHEEL[r(37)];
   const pay = rouletteReturn(b.bets, n);
@@ -35,7 +36,7 @@ export function spin(bets, cents, r = rand) {
 
 /** One chuck-a-luck roll: stakes the bets on faces and throws three dice. */
 export function roll(bets, cents, r = rand) {
-  const b = cleanBets(bets, diceFace, DICE.spot);
+  const b = cleanBets(bets, diceFace);
   if (!b || b.total < DICE.min) return { err: 'bad_bet' };
   if (b.total > cents) return { err: 'funds' };
   const dice = [r(6) + 1, r(6) + 1, r(6) + 1];
@@ -70,7 +71,7 @@ export function blackjack(st, a, cents, r = rand) {
   if (a.op === 'deal') {
     if (st.phase === 'play') return { err: 'in_hand', out: view() };
     const bet = a.bet;
-    if (!Number.isInteger(bet) || bet < BJ.min || bet > BJ.max) return { err: 'bad_bet' };
+    if (!Number.isSafeInteger(bet) || bet < BJ.min) return { err: 'bad_bet' };
     if (bet > cents) return { err: 'funds' };
     const shuffled = !st.shoe || st.shoe.length < BJ.cut;
     if (shuffled) st.shoe = shuffle(deck(BJ.decks), r);
