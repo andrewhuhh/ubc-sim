@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Named OSM sites: colleges, residences, research fields and construction sites get a label, a dashed outline on the map, a Map search entry and the location readout. Saint John's College shows as the Lower Mall Precinct construction site (hoarding, crane, trailers) and Totem Field as research plots with the climate station; UBC Farm's research plots get signs, and emergency phones light up blue at night.
+- `data/campus.json` carries more OSM: a `sites` list, addresses, operators, websites, descriptions, artists, inscriptions and UBC building numbers, building entrances and path surfaces. `tools/osm-coverage.py` audits what OSM has against it; the table and schema are in `docs/OSM-COVERAGE.md`.
 - Backyard pools are real pools: tiled walls and floor with a dark waterline band, a shallow and deep end, caustics in the sun and underwater lights at night, under clear water that tints with depth, set in a stone coping and a wood, concrete or paver deck with a ladder, and often loungers and an umbrella. Shapes follow the OSM footprints.
 - `render/foliage.js`: live seasonal colour uniforms for plants (leaf colour per kind, canopy density, grass, snow and leaf litter), eased across the 8-day game seasons; `?season=` on localhost pins one.
 - Ambushes: very rarely, right as you land a fish of Epic or lower, a legendary that lives at the spot takes it and a second fight starts. Land the legendary to keep it (it shows in the room's chat as an ambush); lose it and both are gone. The server rolls it, and a first-time tip explains it. `?ambush` on localhost forces one on every offline catch.
