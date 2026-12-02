@@ -80,7 +80,7 @@ const coneGeo = (() => {
 const coneMat = new THREE.ShaderMaterial({
   uniforms: { uOpacity: { value: 0 }, uColor: { value: new THREE.Color('#ffe8c8') } },
   vertexShader: '#include <common>\n#include <logdepthbuf_pars_vertex>\nvarying vec3 vN; varying vec3 vV; varying float vK;\nvoid main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz; vN = normalMatrix * normal; vK = position.z / ' + BEAM.toFixed(1) + '; gl_Position = projectionMatrix * mv;\n#include <logdepthbuf_vertex>\n}',
-  fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform float uOpacity; uniform vec3 uColor; varying vec3 vN; varying vec3 vV; varying float vK;\nvoid main() {\n#include <logdepthbuf_fragment>\nfloat k = clamp(vK, 0.0, 1.0); float a = uOpacity * pow(1.0 - k, 1.6) * smoothstep(0.0, 0.1, k) * pow(abs(dot(normalize(vN), normalize(vV))), 1.2); gl_FragColor = vec4(uColor * a, 1.0); }',
+  fragmentShader: '#include <common>\n#include <logdepthbuf_pars_fragment>\nuniform float uOpacity; uniform vec3 uColor; varying vec3 vN; varying vec3 vV; varying float vK;\nvoid main() {\n#include <logdepthbuf_fragment>\nfloat k = clamp(vK, 0.0, 1.0); float a = uOpacity * pow(1.0 - k, 1.6) * smoothstep(0.0, 0.1, k) * pow(abs(dot(normalize(vN), normalize(vV))), 2.5); gl_FragColor = vec4(uColor * a, 1.0); }',
   transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
 });
 const spotGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -98,7 +98,7 @@ export class Beam {
 
   /** Sets the shared strength of every remote beam: brighter the darker it is. */
   static dark(v) {
-    coneMat.uniforms.uOpacity.value = v * 0.9;
+    coneMat.uniforms.uOpacity.value = v * 0.22;
     spotMat.opacity = v * 0.55;
   }
 
