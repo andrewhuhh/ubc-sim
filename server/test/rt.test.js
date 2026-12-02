@@ -1,4 +1,4 @@
-import { env, runDurableObjectAlarm } from 'cloudflare:test';
+import { env, runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect, vi } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
@@ -6,20 +6,23 @@ import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } fr
 import { PAYOUTS } from '../../src/economy/actions.js';
 import { PAINTBALL_OPEN } from '../../src/core/flags.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
-import { announce, casinoEvent, catchEvent } from '../news.js';
-import { regionName } from '../../src/net/protocol.js';
+import { announce, casinoEvent, catchEvent, roundEvent } from '../news.js';
+import { regionName, NEWS } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
 
 const ORIGIN = 'https://ubcsim.test';
+/** Polls fn every 10 ms until it is truthy, for at least ms; counts its own waits, so a faked Date can't stall it. */
 const until = async (fn, ms = 2000) => {
-  const end = Date.now() + ms;
-  for (;;) {
+  for (let waited = 0; ; waited += 10) {
     const v = await fn();
     if (v) return v;
-    if (Date.now() > end) throw new Error('timed out');
+    if (waited >= ms) throw new Error('timed out');
     await new Promise((r) => setTimeout(r, 10));
   }
 };
+const region = (room) => env.REGION.get(env.REGION.idFromName(regionName(room)));
+/** Waits until the room's Region has taken every player's hello, so room news reaches them. */
+const greeted = (room, ...ps) => until(() => runInDurableObject(region(room), (r) => ps.every((p) => [...r.conns.values()].some((o) => o.tid === p.tid && o.hello))));
 
 async function player(room, x, z, name) {
   const c = client(ORIGIN);
@@ -189,6 +192,39 @@ describe('realtime regions', () => {
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 
+  it('announces a casino round lost by more than NEWS.minLoss, as a loss line under the same rate limit', async () => {
+    expect(roundEvent('x', 'Roulette', -NEWS.minLoss)).toBe(null);
+    expect(roundEvent('x', 'Roulette', -NEWS.minLoss - 1)).toEqual({ kind: 'loss', account: 'x', game: 'Roulette', net: -NEWS.minLoss - 1 });
+    expect(roundEvent('x', 'Coin flip', -50000)).toEqual({ kind: 'loss', account: 'x', game: 'Coin flip', net: -50000 });
+    expect(roundEvent('x', 'Slots', -50000)).toBe(null);
+    expect(roundEvent('x', 'Poker', -500)).toBe(null);
+    expect(roundEvent('x', 'Poker', NEWS.minWin + 1)).toEqual({ kind: 'casino', account: 'x', game: 'Poker', net: NEWS.minWin + 1 });
+
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const feed = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').map((m) => m[1][2]);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 1000, 0, 'Bo');
+    await greeted(room, a, b);
+    const acc = a.account;
+    await announce(env, room, [
+      { kind: 'loss', account: acc, game: 'Roulette', net: -NEWS.minLoss }, { kind: 'loss', account: acc, game: 'Dice', net: 50000 },
+      { kind: 'loss', account: acc, game: 'Slots', net: -50000 }, { kind: 'loss', account: acc, game: 'Blackjack', net: -24000 },
+      { kind: 'casino', account: acc, game: 'Roulette', net: 2500 },
+    ]);
+    const first = await until(() => feed(b)[0], 4000);
+    expect(first).toEqual([
+      { k: 'loss', game: 'Blackjack', c: 24000, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) },
+      { k: 'win', game: 'Roulette', c: 2500, name: 'Ann', code: expect.any(String) },
+    ]);
+    await announce(env, room, [{ kind: 'loss', account: acc, game: 'Coin flip', net: -30000 }]);
+    await until(() => feed(b)[1], 4000);
+    await announce(env, room, [{ kind: 'loss', account: acc, game: 'Poker', net: -90000 }]);
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(feed(b)).toHaveLength(2);
+    expect(feed(b)[1]).toEqual([{ k: 'loss', game: 'Coin flip', c: 30000, name: 'Ann', code: expect.any(String) }]);
+    for (const p of [a, b]) p.ws.close(1000);
+  }, 20000);
+
   it('announces each frenzy once when it starts, from the region alarm', async () => {
     const f = starting(Date.now() + 60000, Date.now() + 3 * 3600000)[0];
     vi.useFakeTimers({ toFake: ['Date'], now: f.start - 30000 });
@@ -196,12 +232,14 @@ describe('realtime regions', () => {
       const room = 'test-' + crypto.randomUUID().slice(0, 8);
       const frenzy = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').flatMap((m) => m[1][2]).filter((it) => it.k === 'frenzy');
       const a = await player(room, 0, 0, 'Ann');
-      const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
+      const stub = region(room);
+      await greeted(room, a);
       expect(await runDurableObjectAlarm(stub)).toBe(true);
       expect(frenzy(a)).toEqual([]);
       vi.setSystemTime(f.start + 1000);
       await announce(env, room, [{ kind: 'frenzy', id: f.id, start: f.start + 1 }, { kind: 'frenzy', id: 'x', start: f.start }]);
       const b = await player(room, 1000, 0, 'Bo');
+      await greeted(room, b);
       expect(await runDurableObjectAlarm(stub)).toBe(true);
       expect(await until(() => frenzy(a)[0])).toEqual({ k: 'frenzy', id: f.item.id, zone: f.zone });
       await until(() => frenzy(b)[0]);

@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- A roulette, dice or race round, blackjack hand, poker hand or coin flip lost by more than $100 net shows in the room's chat ("Sam lost $240 at roulette"), with the amount in muted red, under the Catch, win and tag alerts setting.
 - Multiplayer races: a 90 s lobby at each start line that drops to 10 s once everyone is ready, then a dedicated race instance with 30 Hz racer positions, server-timed starts, gate checks and finish order; multi-racer wins post to chat.
 - The Southwest beaches and the Fraser foreshore look like the real shore: the treed North Arm jetty with its green light offshore, driftwood lean-tos and casting boulders at Gay Beach, and log booms, pilings, sedge and cattail marsh and a boat launch on the North Arm. Each has a fish buyer by the water: Jetty Catch and Booming Grounds.
 - Horse racing at the Wreck Beach night market: a sand oval with eight horses, a race every two minutes on the server's clock that everyone nearby watches, a tote booth for win, place and show bets at fixed odds set by form (roulette's house edge), an infield odds board and regulars who bet and cheer.
@@ -146,6 +147,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- The API tests no longer fail when the game weather is rain (the mushroom size test now allows the rain size boost) or under load (the frenzy alarm test waits for both players' hellos instead of racing them).
 - The casino rail's UBCcard never shows a negative amount: a poker watcher with an empty wallet sees $0.00, and a buy-in it can't cover shows in red.
 - Phone calls can be answered at a casino table: N, the call chip and Accept or Decline work there, the phone sits above the table rail so the table buttons stay usable, and answering never leaves the seat or touches a bet.
 - Roulette and chuck-a-luck timer bars keep moving through the whole round: after no more bets they run down, dimmed, to the next round. A spin or roll interrupted by switching tabs lands as soon as you're back instead of running on into the next round's betting.

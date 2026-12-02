@@ -388,7 +388,7 @@ export class Region extends DurableObject {
 
   /**
    * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
-   * can call it. { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game, net } or
+   * can call it. { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game, net }, { kind: 'loss', account | name, game, net } or
    * { kind: 'ko', account | name, whoAccount | who } or { kind: 'flip', account, whoAccount, net } (a coin flip duel won
    * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once.
@@ -407,6 +407,7 @@ export class Region extends DurableObject {
     let item = null;
     if (e.kind === 'fish' && FISH[e.id]?.tier >= 1) item = { k: 'fish', id: e.id, shiny: !!e.shiny };
     else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
+    else if (e.kind === 'loss' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net < -ROOM_NEWS.minLoss) item = { k: 'loss', game: e.game, c: -e.net };
     else if (e.kind === 'ko' && PAINTBALL_OPEN) {
       const t = this.player(e.whoAccount, e.who);
       if (t && t !== c) item = { k: 'ko', who: t.name, wc: t.code };
@@ -642,7 +643,7 @@ export class Region extends DurableObject {
 }
 
 /** How notable a feed line is, so a batch keeps a player's best catch or win. */
-const rank = (it) => (it.k === 'win' || it.k === 'flip' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : 0);
+const rank = (it) => (it.k === 'win' || it.k === 'flip' || it.k === 'loss' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : 0);
 
 /** Draws one token from a bucket of `burst` refilling one per `ms`. */
 function draw(b, burst, ms, now) {
