@@ -393,7 +393,7 @@ const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: he
 mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
-const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, weather: weatherKind, state: () => state, look: () => avatar.look });
+const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
 const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
@@ -420,6 +420,7 @@ dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run
 const drive = new Driving({
   player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'study'),
+  rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
   crowd: world.crowd,
   riders,
   players: mp.players,
@@ -571,7 +572,7 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     return openPhone('near');
   }
-  if (K.is(e, 'jump')) jumpPressed = true;
+  if (K.is(e, 'jump') && !fishing.busy) jumpPressed = true;
   if (K.is(e, 'crouch')) crouchPressed = true;
   if (K.is(e, 'interact')) {
     if (P.driving || vehicleFirst()) drive.press();
@@ -760,12 +761,14 @@ function step(dt) {
     avatar.root.rotation.set(0, P.heading, 0);
     return;
   }
+  if (fishing.equipped && P.driving && !P.driving.idx && state === 'play' && !engaged.held() && (K.held(keys, 'forward') || K.held(keys, 'back') || Math.abs(touch?.move.y || 0) > 0.3)) fishing.toggle(false);
   const playing = state === 'play' && !engaged.held() && !fishing.busy && !farming.open && !busStops.open && !killcam.active && !drone.on;
+  const steering = playing && !(P.driving && fishing.equipped);
   if (drone.on) jumpPressed = crouchPressed = false;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
-  const fwdIn = playing ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
-  const sideIn = playing ? THREE.MathUtils.clamp((K.held(k, 'right') ? 1 : 0) - (K.held(k, 'left') ? 1 : 0) + stick.x, -1, 1) : 0;
+  const fwdIn = steering ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
+  const sideIn = steering ? THREE.MathUtils.clamp((K.held(k, 'right') ? 1 : 0) - (K.held(k, 'left') ? 1 : 0) + stick.x, -1, 1) : 0;
   const sprint = playing && (K.held(k, 'sprint') || stick.sprint);
   const jumpHeld = playing && K.held(k, 'jump');
   const crouchHeld = playing && K.held(k, 'crouch');
@@ -1180,7 +1183,7 @@ let target = null;
 function resolveTarget() {
   if (state !== 'play' || busStops.open || focused() || study.active || drone.on) return null;
   const hint = K.hint('interact');
-  if (P.driving) return { prompt: trials.prompt || drive.prompt, act: () => drive.press() };
+  if (P.driving) return { prompt: trials.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
   if (P.riding) return { prompt: trials.prompt || hint + ' Get off', act: toggleBike };
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
   if (fishing.equipped) return { prompt: fishing.prompt };
