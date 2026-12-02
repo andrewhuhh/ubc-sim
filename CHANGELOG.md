@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Motorcycles: rideable bikes that lean into turns, with a pillion seat, a first-person dash and their own engine note, parked in rows at the Walter Gage Road motorcycle shed and beside six parkades. Top speed sits between a sedan and the coupe, with quicker acceleration than any car.
 - Save your progress: the phone's Settings (Online) takes an email and sends a one-time sign-in link; opening it attaches the email to your account, and the same link on another device signs into the same account with your name and look.
 - Guest accounts: a Worker API (`server/`, `/api/*`) with D1 gives every browser a guest account on its first visit, keeps your name and look on it, and uploads your local progress once to a versioned server save. The game keeps working offline or without the API. `npm test` runs the API tests.
 - The full map is now the phone's Map app: M (or the minimap on touch) pulls the phone out straight to a full-screen map with pan, zoom buttons, locate, waypoints and the OSM credit in its corner; M again puts it away, and the first open shows a one-time waypoint tip.

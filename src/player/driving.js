@@ -24,6 +24,7 @@ export class Driving {
     this.speed = 0;
     this.spin = 0;
     this.slip = 0;
+    this.lean = 0;
     this.loose = new Map();
     this.cand = null;
     this.candD = Infinity;
@@ -72,6 +73,11 @@ export class Driving {
     this.cand = drv ?? pax;
     this.candSeat = drv ? 0 : ps;
     this.candD = drv ? dd : pd;
+  }
+
+  seatOf(d) {
+    const T = this.ctx.vehicles.kinds[d?.[1]], seat = T?.seats[d[5] | 0];
+    return seat ? { pose: seat.pose ?? 'sit', tilt: !!T.spec.lean } : null;
   }
 
   taken(it, i) {
@@ -145,7 +151,7 @@ export class Driving {
     this.vx = idx ? it.vx || 0 : 0;
     this.vz = idx ? it.vz || 0 : 0;
     this.vy = 0;
-    this.steer = this.speed = this.spin = this.slip = 0;
+    this.steer = this.speed = this.spin = this.slip = this.lean = 0;
     this.net[0] = it.slot;
     this.net[1] = this.ctx.vehicles.kinds.indexOf(it.T);
     this.net[2] = it.paint;
@@ -170,6 +176,7 @@ export class Driving {
     if (!it) return false;
     this.horn(false);
     vehicles.solid(it, true);
+    if (!this.idx && it.T.spec.lean) it.roll = it.T.spec.kickstand;
     if (!this.idx || !it.driver) vehicles.pose(it);
     const T = it.T, [bx, bz] = T.seats[this.idx].board, spots = [[bx, bz], [-bx, bz], [0, T.z1 + 0.8], [0, T.z0 - 0.8], [bx + Math.sign(bx), bz]];
     let pick = null;
@@ -193,6 +200,7 @@ export class Driving {
     P.grounded = true;
     P.air = 0;
     P.driving = null;
+    this.ctx.avatar.root.rotation.order = 'XYZ';
     this.release();
     this.it = this.S = null;
     this.idx = 0;
@@ -240,6 +248,7 @@ export class Driving {
     const goal = (side * S.steer) / (1 + (vl / S.v0) ** 2);
     this.steer += (goal - this.steer) * (1 - Math.exp(-10 * dt));
     const wb = T.axles[0] - T.axles[1], w = grounded ? (-vl * Math.tan(this.steer) / wb) * (hand ? 1.4 : 1) : 0;
+    if (S.lean) this.lean += (Math.max(-S.lean, Math.min(S.lean, Math.atan2(-vl * w, 9.8))) - this.lean) * (1 - Math.exp(-6 * dt));
     this.vx = fx * vl + lx * vs;
     this.vz = fz * vl + lz * vs;
     const ra = T.axles[1], px = it.x, pz = it.z;
@@ -514,23 +523,28 @@ export class Driving {
     const k = 1 - Math.exp(-10 * dt);
     if (b.vy === 0) {
       it.pitch += (Math.atan2(rear - front, wb) - it.pitch) * k;
-      it.roll += (Math.atan2(left - right, T.track) - it.roll) * k;
+      it.roll += ((T.spec.lean ? (b === this ? this.lean : it.T.spec.kickstand) : Math.atan2(left - right, T.track)) - it.roll) * k;
     }
     if (b === this) this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
   }
 
   sync(dt) {
     const it = this.it, T = it.T, { player: P, avatar } = this.ctx;
-    const seat = T.seats[this.idx], p = this.local(it, seat.x, seat.z, tmp);
-    P.pos.set(p.x, it.y + seat.y, p.z);
+    const seat = T.seats[this.idx], tilt = !!T.spec.lean;
+    if (tilt) P.pos.copy(this.ctx.vehicles.seatAt(it, seat, tmp));
+    else {
+      const p = this.local(it, seat.x, seat.z, tmp);
+      P.pos.set(p.x, it.y + seat.y, p.z);
+    }
     P.vel.set(this.vx, this.vy, this.vz);
     P.heading = it.a;
     P.grounded = true;
     P.air = 0;
     P.climbing = P.swimming = false;
-    avatar.animate(dt, 'sit', 0, { vy: 0 });
+    avatar.animate(dt, seat.pose ?? 'sit', 0, { vy: 0 });
     avatar.root.position.copy(P.pos);
-    avatar.root.rotation.set(0, it.a, 0);
+    if (tilt) avatar.root.rotation.set(it.pitch, it.a, it.roll, 'YXZ');
+    else avatar.root.rotation.set(0, it.a, 0);
     this.net[3] = Math.round(it.pitch * 100) / 100;
     this.net[4] = Math.round(it.roll * 100) / 100;
   }

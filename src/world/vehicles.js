@@ -189,6 +189,44 @@ function busSection(parts, len, z, front, rear, w, h, y, stripe, doors) {
   }
 }
 
+const motorcycle = ({ r, wz, seatY, seatZ }) => (paint) => {
+  const fork = [0, seatY + 0.12, wz - 0.2], parts = [
+    [hull([[seatZ + 0.32, seatY - 0.02, 0.12], [seatZ + 0.42, seatY + 0.14, 0.15], [wz - 0.36, seatY + 0.17, 0.12], [wz - 0.26, seatY + 0.02, 0.09], [seatZ + 0.5, seatY - 0.12, 0.1]]), I, paint],
+    [hull([[seatZ - 0.42, seatY - 0.04, 0.13], [seatZ + 0.36, seatY - 0.04, 0.14], [seatZ + 0.32, seatY + 0.06, 0.12], [seatZ - 0.38, seatY + 0.08, 0.11]]), I, C.trim],
+    [hull([[seatZ - 0.42, seatY - 0.05, 0.1], [seatZ - 0.72, seatY + 0.04, 0.06], [seatZ - 0.76, seatY - 0.06, 0.05], [seatZ - 0.2, seatY - 0.24, 0.12]]), I, paint],
+    [box(0.3, 0.3, 0.46), at(0, r + 0.16, 0.02), C.dash],
+    [box(0.22, 0.16, 0.3), at(0, r + 0.38, -0.12), C.rim],
+    [box(0.16, 0.1, 0.08), at(0, seatY + 0.06, wz - 0.12), C.lamp],
+    [box(0.12, 0.06, 0.03), at(0, seatY - 0.02, seatZ - 0.78), C.tail],
+    [box(0.18, 0.11, 0.015), at(0, seatY - 0.14, seatZ - 0.76, 0, -0.5), C.plate],
+    [new THREE.CylinderGeometry(r + 0.04, r + 0.04, 0.14, 8, 1, true, -0.4, 1.9), at(0, r, wz, 0, 0, Math.PI / 2), paint],
+    [...bar([-0.34, seatY + 0.26, wz - 0.3], [0.34, seatY + 0.26, wz - 0.3], 0.035), C.trim],
+    [box(0.24, 0.14, 0.16), at(0, seatY + 0.32, wz - 0.18, 0, -0.4), C.dash],
+    [box(0.28, 0.2, 0.012), at(0, seatY + 0.47, wz - 0.12, 0, -0.35), C.glass],
+    [...bar([0.17, r + 0.2, -0.05], [0.19, r + 0.16, -0.95], 0.08), C.rim],
+    [...bar([0, r, -wz], [0, seatY - 0.12, seatZ - 0.1], 0.07, 0.05), C.trim],
+  ];
+  for (const s of [-1, 1]) {
+    parts.push([...bar([s * 0.09, r, wz], [s * 0.09, fork[1], fork[2]], 0.045), C.rim]);
+    parts.push([box(0.16, 0.025, 0.07), at(s * 0.2, r + 0.08, -0.05), C.trim]);
+  }
+  for (const z of [wz, -wz]) {
+    parts.push([new THREE.CylinderGeometry(r, r, 0.13, 10), at(0, r, z, 0, 0, Math.PI / 2), C.tyre]);
+    parts.push([new THREE.CylinderGeometry(r * 0.62, r * 0.62, 0.15, 8), at(0, r, z, 0, 0, Math.PI / 2), C.rim]);
+  }
+  return parts;
+};
+
+function motoCockpit({ seatY, wz }) {
+  const y = seatY + 0.4, z = wz - 0.26, parts = [
+    [new THREE.CylinderGeometry(0.065, 0.065, 0.004, 12), at(-0.05, y, z, 0, -0.75), C.white],
+    [box(0.006, 0.004, 0.05), at(-0.05, y + 0.006, z - 0.004, -0.6, -0.75), C.tail],
+    [box(0.07, 0.035, 0.004), at(0.06, y - 0.01, z - 0.01, 0, -0.75), C.winBus],
+  ];
+  for (const s of [-1, 1]) parts.push([...bar([s * 0.28, y - 0.13, z - 0.04], [s * 0.32, y + 0.06, z], 0.015), C.trim], [box(0.11, 0.07, 0.015), at(s * 0.33, y + 0.1, z + 0.01), C.glass]);
+  return { parts };
+}
+
 const bus = ({ L, W, H, y, r, axles, tyres, secs }) => () => {
   const parts = [];
   for (const [len, z, f, b, doors] of secs) busSection(parts, len, z, f, b, W, H - y - 0.28, y, L < 8 ? C.sign : C.navy, doors);
@@ -290,8 +328,23 @@ const TYPES = [
     drive: { mass: 13000, top: 30, acc: 4.5, brake: 7, steer: 0.55, v0: 7.8, grip: 7, bounce: 0.05 } },
   { kind: 'articulated', cls: 'bus', weight: 17.5, paints: ['white'], build: bus, m: { L: 18.3, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [7.1, 0.9], wheels: [7.1, -7.3], tyres: [7.1, 0.9, -7.3], secs: [[11.4, 3.45, 1, 0, [8.3, -0.9]], [6.3, -6.0, 0, 1, [-4.1]]] },
     drive: { mass: 19000, top: 26, acc: 3.4, brake: 6, steer: 0.45, v0: 7.2, grip: 6.5, bounce: 0.03 } },
+  { kind: 'motorcycle', cls: 'moto', weight: 0, paints: ['black', 'rosso', 'blue', 'silver', 'yellow'], build: motorcycle, m: { L: 2.15, W: 0.8, H: 1.25, r: 0.32, wz: 0.72, seatY: 0.78, seatZ: -0.2 },
+    drive: { mass: 230, top: 48, acc: 12.5, brake: 13, steer: 0.5, v0: 12, grip: 10.5, bounce: 0.3, rev: 2, engine: [62, 10], horn: [523], label: 'Ride', lean: 0.75, kickstand: 0.12 } },
 ].map((t) => {
-  const d = t.m, bus = t.cls === 'bus', L = d.L, W = d.W;
+  const d = t.m;
+  if (t.cls === 'moto') {
+    const seat = [0, d.seatZ + 0.05, -0.05], make = t.build(d);
+    const seats = [
+      { x: 0, z: seat[1], y: seat[2], pose: 'ride', eye: [0, 1.52, d.seatZ + 0.22], board: [0.85, d.seatZ] },
+      { x: 0, z: d.seatZ - 0.42, y: d.seatY - 0.4, pose: 'sit', eye: [0, 1.78, d.seatZ - 0.36], board: [-0.85, d.seatZ - 0.42] },
+    ];
+    return {
+      kind: t.kind, cls: t.cls, weight: t.weight, mass: t.drive.mass, paints: t.paints.map((p) => PAL[p]), make, seats, L: d.L, W: d.W, H: d.H, z0: -d.L / 2, z1: d.L / 2, axles: [d.wz, -d.wz], track: 0.2, seat, eye: seats[0].eye,
+      solids: [[0, 0, d.W / 2 - 0.08, d.L / 2, d.H - 0.25]], cockpit: () => motoCockpit(d),
+      spec: { revAcc: t.drive.acc * 0.5, camDist: 4 + d.L * 0.6, camH: 0.9 + d.H * 0.6 + d.L * 0.1, geared: true, ...t.drive },
+    };
+  }
+  const bus = t.cls === 'bus', L = d.L, W = d.W;
   const H = d.H ?? (t.build === boxTruck ? d.y0 + 0.2 + d.boxH : d.y0 + d.body + d.cab);
   const axles = d.axles ?? [d.wz, -(d.wr ?? d.wz)];
   const solids = t.kind === 'articulated' ? [[0, 3.45, 1.28, 5.7, 3.05], [0, -5.35, 1.28, 6.95, 3.05]]
@@ -385,7 +438,7 @@ function overlap(a, b) {
   return true;
 }
 
-export function addVehicles(data, group, paint) {
+export function addVehicles(data, group, paint, parking = {}) {
   const V = data.vehicles || { car: [], bus: [] };
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
   const glassMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.38, depthWrite: false }));
@@ -394,20 +447,31 @@ export function addVehicles(data, group, paint) {
   let cab = null;
   const cabin = (T) => {
     if (cabins.has(T)) return cabins.get(T);
-    const { parts, wheel: [x, y, z, tilt, R] } = T.cockpit(), root = new THREE.Group(), pivot = new THREE.Group(), body = new THREE.Mesh(bake(parts), cabMat), wheel = new THREE.Mesh(bake(steering(R)), cabMat);
-    pivot.position.set(x, y, z);
-    pivot.rotation.x = tilt;
-    pivot.add(wheel);
-    root.add(body, pivot);
+    const { parts, wheel: spec } = T.cockpit(), root = new THREE.Group(), body = new THREE.Mesh(bake(parts), cabMat);
+    let wheel = null;
+    if (spec) {
+      const [x, y, z, tilt, R] = spec, pivot = new THREE.Group();
+      wheel = new THREE.Mesh(bake(steering(R)), cabMat);
+      pivot.position.set(x, y, z);
+      pivot.rotation.x = tilt;
+      pivot.add(wheel);
+      root.add(pivot);
+      wheel.receiveShadow = true;
+    }
+    root.add(body);
     root.matrixAutoUpdate = false;
     root.visible = false;
-    body.receiveShadow = wheel.receiveShadow = true;
+    body.receiveShadow = true;
     group.add(root);
     const c = { root, wheel };
     cabins.set(T, c);
     return c;
   };
-  const geos = [], count = (V.car.length + V.bus.length) / 3;
+  const MOTO = TYPES.find((T) => T.kind === 'motorcycle'), motos = (parking.moto || []).flatMap(({ x, z, a, n }) => {
+    const r = (a * Math.PI) / 180, ux = Math.cos(r), uz = -Math.sin(r);
+    return Array.from({ length: n }, (_, i) => [x + ux * (i - (n - 1) / 2) * 1.2, z + uz * (i - (n - 1) / 2) * 1.2, r]);
+  });
+  const geos = [], count = (V.car.length + V.bus.length) / 3 + motos.length;
   let verts = 0, gverts = 0;
   const geo = (key, make) => {
     let g = geos.find((e) => e.key === key);
@@ -482,6 +546,11 @@ export function addVehicles(data, group, paint) {
     const paintIx = Math.floor(hash(sl.n * 2 + 2) * T.paints.length);
     place(geo(T.kind + paintIx, () => T.make(T.paints[paintIx])), T, paintIx, b.x, b.z, sl.a);
   }
+  motos.forEach(([x, z, a], i) => {
+    const paintIx = Math.floor(hash(i * 7 + 3) * MOTO.paints.length);
+    place(geo(MOTO.kind + paintIx, () => MOTO.make(MOTO.paints[paintIx])), MOTO, paintIx, x, z, a);
+    list[list.length - 1].roll = MOTO.spec.kickstand;
+  });
   const mesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, verts), 0, mat), gmesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, gverts), 0, glassMat);
   gmesh.frustumCulled = false;
   gmesh.name = 'vehicle-glass';
@@ -522,6 +591,9 @@ export function addVehicles(data, group, paint) {
       eye.fromArray(it.T.seats[seat].eye).applyMatrix4(matrix(it));
       return tilt.setFromEuler(_e.set(it.pitch, it.a, it.roll, 'YXZ')).multiply(_q.setFromAxisAngle(UP, -it.a));
     },
+    seatAt(it, seat, out) {
+      return out.set(seat.x, seat.y + 0.04, seat.z).applyMatrix4(matrix(it));
+    },
     cockpit(it, steer = 0, seat = 0) {
       const c = it ? cabin(it.T) : null;
       if (cab && cab !== c) cab.root.visible = false;
@@ -529,6 +601,7 @@ export function addVehicles(data, group, paint) {
       c.root.visible = true;
       c.root.matrix.copy(matrix(it));
       c.root.matrixWorldNeedsUpdate = true;
+      if (!c.wheel) return;
       c.wheel.rotation.z = steer * 3.2;
       c.wheel.parent.visible = seat === 0;
     },
