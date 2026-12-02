@@ -12,6 +12,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/prices-check.mjs`: every collectible has a price.
   - `node tools/casino-check.mjs`: casino rules.
   - `node tools/bindings-check.mjs`: rebinding and the key-binding save survive a reload.
+  - `node tools/fishodds-check.mjs`: 200k seeded fishing rolls per spot and cast type land on the target odds (`--table` prints them).
   - `find src -name '*.js' -print0 | xargs -0 -n1 node --check`: syntax.
 
 ## Layout
