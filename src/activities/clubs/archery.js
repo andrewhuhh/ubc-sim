@@ -36,7 +36,7 @@ export class Archery {
     this.ctx = ctx;
     this.ui = ui;
     this.f = frame(A.at, A.heading);
-    this.best = loadBest('ubcsim.archery');
+    this.best = loadBest('ubcsim.archery', (v) => { this.best = v; });
     this.round = null;
     this.loaned = false;
     this.arrows = [];

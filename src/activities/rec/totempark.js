@@ -17,7 +17,7 @@ export class TotemPark {
     this.ui = ui;
     this.loaned = false;
     this.f = frame(T.at, T.heading);
-    this.best = loadBest('ubcsim.totempong');
+    this.best = loadBest('ubcsim.totempong', (v) => { this.best = v; });
     this.game = null;
     this.time = 0;
     this.ball = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), t: 0, dur: 1, arc: 0.3, by: '', pos: new THREE.Vector3(), vel: new THREE.Vector3(), live: false, loose: false };

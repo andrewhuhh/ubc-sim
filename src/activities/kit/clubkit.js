@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { dismissable, autoclose } from '../../ui/ui.js';
 import { heightAt, GROUND } from '../../world/terrain.js';
 import { colliders, ARCH } from '../../world/colliders.js';
+import { saves } from '../../net/saves.js';
 
 const Z = new THREE.Vector3(0, 0, 1);
 export const ground = (x, z) => heightAt(x, z) + GROUND;
@@ -246,15 +247,15 @@ export class ClubUI {
   }
 }
 
-export function loadBest(key) {
-  try {
-    const v = JSON.parse(localStorage.getItem(key));
-    return v && typeof v === 'object' ? v : {};
-  } catch {
-    return {};
-  }
+const bestOf = (v) => (v && typeof v === 'object' ? v : {});
+
+/** A saved best-score record; reload(v) runs when the account's copy replaces it. */
+export function loadBest(key, reload) {
+  const k = key.replace(/^ubcsim\./, '');
+  if (reload) saves.onReplace(k, (v) => reload(bestOf(v)));
+  return bestOf(saves.get(k));
 }
 
 export function saveBest(key, v) {
-  try { localStorage.setItem(key, JSON.stringify(v)); } catch {}
+  saves.set(key.replace(/^ubcsim\./, ''), v);
 }

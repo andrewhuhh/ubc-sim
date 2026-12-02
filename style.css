@@ -776,5 +776,7 @@ body.touch #viewfinder .vf-btns { display: block; }
 .acct-form { gap: 8px; }
 .acct-form .ui-input { flex: 1; min-width: 0; }
 .acct-form .ui-btn { white-space: nowrap; }
-.acct-email { overflow: hidden; text-overflow: ellipsis; }
+.acct-on { gap: 8px; }
+.acct-email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-sync { flex: none; font-size: var(--ui-t-sm); opacity: 0.7; }
 .acct-note { margin: 6px 4px 0; font-size: var(--ui-t-sm); opacity: 0.75; }

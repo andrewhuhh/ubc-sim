@@ -10,6 +10,7 @@ import { FishBook } from './fishbook.js';
 import { Coast } from './coast.js';
 import { bindings as K } from '../../core/bindings.js';
 import { add as stash } from '../../economy/inventory.js';
+import { saves } from '../../net/saves.js';
 
 const ROD_LEN = 2.4;
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
@@ -573,12 +574,12 @@ export class Fishing {
   }
 
   moveCatches() {
-    if (localStorage.getItem('ubcsim.fishstashed')) return;
+    if (saves.get('fishstashed')) return;
     for (const [id, e] of Object.entries(this.book.data.species)) {
       if (!BY_ID[id] || BY_ID[id].release) continue;
       for (let i = 0; i < (e.n || 0); i++) stash(i < (e.s || 0) ? { k: 'catch', id, kg: e.kg, shiny: true } : { k: 'catch', id, kg: e.kg });
     }
-    try { localStorage.setItem('ubcsim.fishstashed', '1'); } catch {}
+    saves.set('fishstashed', 1);
   }
 
   showCard(c, ok, best, snap = false) {
