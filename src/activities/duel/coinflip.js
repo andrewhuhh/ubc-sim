@@ -54,7 +54,7 @@ export class CoinFlip {
   }
 
   name(code) {
-    return this.ctx.name(code) || 'Friend';
+    return this.ctx.name(code) || (this.cur?.code === code && this.cur.name) || 'Friend';
   }
 
   /** Why a challenge to code for cents can't be sent from here, or null. */
@@ -100,7 +100,7 @@ export class CoinFlip {
     const d = this.cur;
     if (m.t === 'ask') {
       if (this.busy) return this.ctx.social.duel('no', m.id);
-      this.cur = { id: m.id, dir: 'in', code: m.from, c: m.c, phase: 'ask', until: performance.now() + Math.max(0, m.until - Date.now()) };
+      this.cur = { id: m.id, dir: 'in', code: m.from, name: typeof m.name === 'string' ? m.name.slice(0, 24) : null, c: m.c, phase: 'ask', until: performance.now() + Math.max(0, m.until - Date.now()) };
       this.ctx.notify(this.name(m.from) + ' wants to flip for ' + money(m.c));
       this.ctx.show();
     } else if (m.t === 'sent' && d?.dir === 'out' && d.phase === 'send' && d.code === m.to) {

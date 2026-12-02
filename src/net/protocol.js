@@ -359,7 +359,7 @@ export function cleanMessage(v) {
 // ['x', code] a friend went offline, ['r'] the friends list changed (refetch it), ['m', Message] a new message,
 // ['c', code, signal] a call signal from a friend.
 // Coin flip duels between friends (server/presence.js), client to server: ['d', 'ask', code, cents] challenges a friend,
-// ['d', 'yes', id] or ['d', 'no', id] answers. Server to client: ['d', { t: 'ask', id, from, c, until }] to the
+// ['d', 'yes', id] or ['d', 'no', id] answers. Server to client: ['d', { t: 'ask', id, from, name, c, until }] to the
 // friend, ['d', { t: 'sent', id, to, c, until }] to the challenger, ['d', { t: 'flip', id, a, b, c, win, side }] to both
 // (a challenged b, win is the winner's code, side 'heads' | 'tails'), and ['d', { t: 'off', id, to, why }] when a
 // challenge is refused or ends unflipped (why: DUEL_WHY). Money only moves on a flip.

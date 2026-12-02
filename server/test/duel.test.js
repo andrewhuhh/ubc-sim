@@ -63,7 +63,7 @@ describe('coin flip duels', () => {
     const { a, b, pa, pb } = await pair(10_000, 5_000);
     pa.send(['d', 'ask', b.code, 3_000]);
     const ask = await pb.duel('ask');
-    expect(ask).toMatchObject({ from: a.code, c: 3_000 });
+    expect(ask).toMatchObject({ from: a.code, name: 'Ann', c: 3_000 });
     expect((await pa.duel('sent')).id).toBe(ask.id);
     pb.send(['d', 'yes', ask.id]);
     const fa = await pa.duel('flip'), fb = await pb.duel('flip');

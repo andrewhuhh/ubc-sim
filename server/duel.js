@@ -77,7 +77,8 @@ export class Duels {
     await this.save(d);
     await this.wake(d.until);
     this.tell(d.a, { t: 'sent', id: d.id, to: d.bc, c, until: d.until });
-    this.tell(d.b, { t: 'ask', id: d.id, from: d.ac, c, until: d.until });
+    const name = (await this.host.env.DB.prepare('SELECT name FROM accounts WHERE id = ?').bind(d.a).first('name').catch(() => null)) || null;
+    this.tell(d.b, { t: 'ask', id: d.id, from: d.ac, name, c, until: d.until });
   }
 
   /** The challenged friend's answer. A second answer, a replay or anyone else's answer finds no open challenge and is ignored. */
