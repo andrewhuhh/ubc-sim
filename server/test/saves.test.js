@@ -3,6 +3,7 @@ import { env } from 'cloudflare:test';
 import worker from '../index.js';
 import { SESSION_COOKIE } from '../../src/net/protocol.js';
 import { mergeSection } from '../../src/net/savemerge.js';
+import { PAYOUTS } from '../../src/economy/actions.js';
 
 // The client save module (src/net/saves.js) runs here against the real Worker. Each "device" has its own
 // localStorage and module instance; they share an account by sharing the session cookie.
@@ -227,7 +228,7 @@ describe('ledger: the economy on a device', () => {
       expect(economy().wallet.cents).toBe(100000);
     });
     await vi.advanceTimersByTimeAsync(1000);
-    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(1000));
+    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(PAYOUTS.hack.max));
   });
 
   it('plays a casino move on the server with the queue, and changes nothing without it', async () => {
