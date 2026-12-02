@@ -51,6 +51,25 @@ async function banks(env, acts) {
 }
 
 /**
+ * Credits a server-only payout (PAYOUTS with `server`, such as a paintball knockout the Region confirmed) to an
+ * account, through the same rules and meters as POST /api/econ. Returns the cents paid (0 when the meter or
+ * the wallet cap took it all).
+ */
+export async function grant(env, accountId, src, c, now = Date.now()) {
+  for (let i = 0; i < TRIES; i++) {
+    const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
+    const data = row ? stored(row) : { v: 2, sections: {} };
+    const book = (data.econ ||= { meter: {}, seen: {} });
+    const s = economyOf(data);
+    const r = apply(s, { t: 'earn', src, c }, { now, meter: book.meter, trusted: true });
+    if (!r.ok) return 0;
+    putEconomy(data, s);
+    if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return r.c;
+  }
+  return 0;
+}
+
+/**
  * POST /api/econ: applies a device's queued economy actions in order with the server's clock and meters,
  * and answers with the resulting OWNED keys, in their sections. Each act carries an increasing number `n` per `cid`;
  * an act at or below the last number taken from that cid is a replay and is skipped, so a retried or

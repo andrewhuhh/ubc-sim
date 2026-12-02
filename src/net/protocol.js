@@ -177,7 +177,10 @@ export function cleanSave(blob) {
 
 // Realtime (/api/rt): one WebSocket per player to a Region Durable Object (server/region.js).
 // Text frames are JSON. Client to server: [to, msg], where to is a connection id (tid) or 0 for "everyone who should hear it"
-// and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello) or ['v', signal] for voice.
+// and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello), ['v', signal] for voice or ['t', x, z] to
+// announce a jump the game is about to make (respawn, waypoint, fast travel), which the movement checks then allow.
+// The region checks the paintball events 'shot', 'hit' and 'out' and relays only those it vouches for, marked v: 1 (see RT.combat);
+// it credits confirmed knockouts itself and tells the shooter with a 'paid' event from the knocked-out player.
 // Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh, code] a player came into view (code: their friend code), ['-', tid, gone] one left it,
 // and [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view).
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
@@ -196,7 +199,12 @@ export const RT = {
   textMax: 4096,
   /** Events every player in the region hears; the rest go to the players who can see the sender. */
   global: ['chat'],
+  /** Events the region checks and rewrites before relaying (server/region.js); clients may not send 'paid'. */
+  combat: ['shot', 'hit', 'out', 'paid'],
 };
+
+/** Movement modes, by the index a packed state carries. */
+export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
 
 /** @returns {string | null} a room code (net.js room names) safe for a Durable Object name */
 export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.test(v) ? v : null);
