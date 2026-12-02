@@ -23,6 +23,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Every photo you take now goes straight into the notebook's Photos pages (newest first, four to a page with a page count), existing photos are added once, the notebook updates while it is open, and Photos has Remove from notebook / Add to notebook instead of Pin.
 - The fish dex moved into the notebook (J): Specimens is now one entry per species for fish, shellfish, beach finds and fungi, with a polaroid taped in for each one you've caught (a studio render of its model in front of its habitat) and a pencil silhouette with a hint for the rest. Each entry keeps your own record (count, best weight and size, first catch date and place, shiny and perfect-cast marks) and only the spots and conditions you've caught it in. The I panel keeps the inventory and loses its Catches and Dex tabs.
 - Every paintball target (students, scripted NPCs, wildlife) registers in `core/targets.js` and reacts through its own `hit`, replacing `Paintball.onHit`.
 - Taking out the phone or notebook puts the paintball marker and fishing rod away until you put it back, and clicks and keys no longer fire, reload or cast while it is out.

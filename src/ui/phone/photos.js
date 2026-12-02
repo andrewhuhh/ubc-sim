@@ -7,8 +7,16 @@ function open() {
   if (db) return db;
   db = new Promise((resolve) => {
     try {
-      const req = indexedDB.open('ubcsim', 1);
-      req.onupgradeneeded = () => req.result.createObjectStore('photos', { keyPath: 'id', autoIncrement: true });
+      const req = indexedDB.open('ubcsim', 2);
+      req.onupgradeneeded = (e) => {
+        if (e.oldVersion < 1) return req.result.createObjectStore('photos', { keyPath: 'id', autoIncrement: true });
+        req.transaction.objectStore('photos').openCursor().onsuccess = (c) => {
+          const cur = c.target.result;
+          if (!cur) return;
+          if (!cur.value.pinned) cur.update({ ...cur.value, pinned: true });
+          cur.continue();
+        };
+      };
       req.onsuccess = () => resolve(req.result);
       req.onerror = req.onblocked = () => resolve(null);
     } catch {
@@ -47,7 +55,7 @@ export async function list() {
 
 export async function add(rec) {
   if (!(await available()) || (await count()) >= PHOTO_CAP) return null;
-  const id = await run('readwrite', (s) => s.add({ pinned: false, ...rec }), null);
+  const id = await run('readwrite', (s) => s.add({ pinned: true, ...rec }), null);
   if (id == null) return null;
   changed();
   return { ...rec, id };

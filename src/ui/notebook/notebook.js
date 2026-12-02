@@ -16,6 +16,7 @@ const FLIP_MS = 420;
 const PER_DEX_PAGE = 4;
 const PER_PLANT_PAGE = 16;
 const PER_FEAT_PAGE = 20;
+const PER_PHOTO_PAGE = 4;
 const V1_MOVES = { 'Ride the bike': 'bike', Drive: 'drive', Swim: 'swim' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const read = (key) => { try { return JSON.parse(localStorage.getItem(key)) ?? null; } catch { return null; } };
@@ -213,7 +214,7 @@ export class Notebook {
     for (let i = 0; i < CROPS.length; i += PER_PLANT_PAGE) pages.push({ key: 'plants' + i, sec: 'specimens', html: this.plants(CROPS.slice(i, i + PER_PLANT_PAGE), i === 0, S) });
     pad();
     const shots = this.photos;
-    for (let i = 0; i < Math.max(1, shots.length); i += 4) pages.push({ key: 'photos' + i, sec: 'photos', html: this.photoPage(shots.slice(i, i + 4), i === 0) });
+    for (let i = 0; i < Math.max(1, shots.length); i += PER_PHOTO_PAGE) pages.push({ key: 'photos' + i, sec: 'photos', html: this.photoPage(shots.slice(i, i + PER_PHOTO_PAGE), i, shots.length) });
     pad();
     this.pages = pages;
   }
@@ -315,19 +316,17 @@ export class Notebook {
     }
   }
 
-  photoPage(shots, first) {
-    return (first ? '<h1>Photos</h1>' : '') + '<div class="nb-photos">' + shots.map((p, i) => '<figure class="nb-polaroid" style="--r:' + ((i * 47) % 9 - 4) + 'deg"><i class="nb-tape"></i><img src="' + p.thumbUrl + '" alt=""><figcaption>' + esc(p.where || 'Somewhere on campus') + '<small>' + day(p.at) + '</small></figcaption></figure>').join('')
-      + (shots.length < 4 ? '<div class="nb-slot">' + (this.photosHint || 'Photos you keep end up here.') + '</div>' : '') + '</div>';
+  photoPage(shots, from, total) {
+    const pages = Math.ceil(total / PER_PHOTO_PAGE);
+    return (from ? '' : '<h1>Photos</h1>' + (total ? '<p class="nb-where">' + total + (total === 1 ? ' photo' : ' photos') + ', newest first.</p>' : ''))
+      + (pages > 1 ? '<p class="nb-pageof">' + (from / PER_PHOTO_PAGE + 1) + ' of ' + pages + '</p>' : '') + '<div class="nb-photos">' + shots.map((p, i) => '<figure class="nb-polaroid" style="--r:' + ((i * 47) % 9 - 4) + 'deg"><i class="nb-tape"></i><img src="' + p.thumbUrl + '" alt=""><figcaption>' + esc(p.where || 'Somewhere on campus') + '<small>' + day(p.at) + '</small></figcaption></figure>').join('')
+      + (total < PER_PHOTO_PAGE ? '<div class="nb-slot">' + (this.photosHint || 'Photos you keep end up here.') + '</div>' : '') + '</div>';
   }
 
-  setPhotos(list) {
+  setPhotos(list, siteShots) {
     this.photos = list;
-    if (this.open) this.render();
-  }
-
-  setSiteShots(map) {
-    this.siteShots = map;
-    if (this.open) this.render();
+    this.siteShots = siteShots;
+    if (this.open && !this.turning) this.render();
   }
 
   render() {
