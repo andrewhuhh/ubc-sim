@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Thunderbird Stadium has its own look: a curved grandstand in UBC blue with THUNDERBIRDS in gold seats, a cantilevered roof on steel masts with a lit name fascia, and a marked Canadian football field with blue and gold end zones and goalposts. The stands are walkable.
 - Seven faculty legendaries, one per box theme: Red Jacket (Engineering, Thunderbird), Forester (Forestry, Understory), Agronomist (Land and Food Systems, Harvest), Lab Coat (Science, Kitchen), Arts Major (Arts, Curio), Kin Major (Kinesiology, Tideline) and Oceanographer (EOAS, Tidewater).
 - Fishing frenzies: one or two an hour, a school of one Uncommon to Epic fish leaps offshore for 2–15 minutes, marked on the map and minimap. A cast into it bites in under 2 s and always hooks that fish. Same schedule for every player, checked by the server.
 - Single fish now breach near the shore and in the ponds. A cast where one jumped within 10 s has a better chance at that fish.
@@ -129,6 +130,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 - Phone calls can be answered at a casino table: N, the call chip and Accept or Decline work there, the phone sits above the table rail so the table buttons stay usable, and answering never leaves the seat or touches a bet.
 - Roulette and chuck-a-luck timer bars keep moving through the whole round: after no more bets they run down, dimmed, to the next round. A spin or roll interrupted by switching tabs lands as soon as you're back instead of running on into the next round's betting.
+- Cars, motorcycles, scooters and bikes keep steering and traction over bumps, crests and campus hills: control holds for a quarter second after the wheels leave the ground and while they are within 0.35 m of it, then eases to modest air steering on real jumps. Cars also stay planted going down hills instead of skipping off every terrain kink. `node tools/drive-check.mjs` checks it.
 - Casino tables no longer count bets already on the felt against your UBCcard a second time, so a confirmed stake no longer blocks the next chip; the UBCcard plaque shows what you can still bet, and refusal messages clear when bets close.
 - Casino timers and fishing frenzies keep to the server's clock even when its first answer is read late (a long frame while a table loads): the game now pings the casino and keeps the most precise recent reading instead of trusting the first one.
 - Casino timer bars (roulette, dice, blackjack, poker) now run down smoothly on the server's clock instead of only moving when someone bets or acts.

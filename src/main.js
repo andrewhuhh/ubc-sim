@@ -54,7 +54,7 @@ import { waterDrag } from './player/wading.js';
 import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
-import { Driving } from './player/driving.js';
+import { Driving, authority } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
 import { dismissable, dismiss, dismissedAt, autoclose } from './ui/ui.js';
 import { ControlsPanel } from './ui/controls.js';
@@ -722,16 +722,19 @@ function step(dt) {
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
     const grade = onTerrain ? (heightAt(P.pos.x + fx, P.pos.z + fz) - heightAt(P.pos.x - fx, P.pos.z - fz)) / 2 : 0;
     const max = (sprint ? BIKE.sprint : BIKE.cruise) * BIKE.boost * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, BIKE.downhill) * feel.bike;
-    if (P.grounded && !stalled) {
+    const gap = P.grounded ? 0 : P.pos.y - physics.groundAt(P.pos.x, P.pos.z, P.pos.y, heightAt(P.pos.x, P.pos.z));
+    const hold = stalled ? 0 : P.grounded ? 1 : authority(P.air, gap, 0), was = bike.speed;
+    if (hold > 0) {
       if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 7.5 * dt);
       else if (fwdIn < 0) bike.speed = Math.max(-3, bike.speed - 14 * dt);
       else bike.speed *= Math.exp(-feel.roll * dt);
       bike.speed -= 7.8 * (grade / Math.hypot(1, grade)) * dt;
       if (bike.speed > max) bike.speed = Math.max(max, bike.speed - 6 * dt);
+      bike.speed = was + (bike.speed - was) * hold;
     }
     if (wade) bike.speed *= waterDrag(Math.abs(bike.speed), wade.depth, BIKE.ford, dt);
     if (stalled) tip('stall');
-    const turn = 1.9 * Math.min(1, 0.35 + Math.abs(bike.speed) / 6) * (bike.speed < -0.1 ? -1 : 1) * (P.grounded ? 1 : 0.3);
+    const turn = 1.9 * Math.min(1, 0.35 + Math.abs(bike.speed) / 6) * (bike.speed < -0.1 ? -1 : 1) * (P.grounded ? 1 : authority(P.air, gap, 0.3));
     P.heading -= sideIn * turn * dt;
     P.vel.x = Math.sin(P.heading) * bike.speed;
     P.vel.z = Math.cos(P.heading) * bike.speed;
