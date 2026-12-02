@@ -44,7 +44,7 @@ import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
 import { Clubs } from './activities/clubs/clubs.js';
 import { CLUB_PLACES, inArcheryLanes } from './activities/clubs/clubdata.js';
-import { VENUE_PLACES, FESTIVAL_PLACES, FEST } from './activities/venues/venuedata.js';
+import { VENUE_PLACES, FESTIVAL_PLACES, FEST, DERBY_KEEP } from './activities/venues/venuedata.js';
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { TimeTrials } from './activities/trials/timetrials.js';
 import { TRIAL_PLACES, HOP_FOUNTAINS } from './activities/trials/trialroutes.js';
@@ -401,7 +401,7 @@ const carry = new Carry({ avatar, models: fishing.models, net, players: mp.playe
 for (const p of shops.places) places.add(p);
 places.sort();
 const beaches = addBeaches(data, scene, [
-  ...Object.values(ZONES).filter((z) => z.at).map((z) => [...z.at, 10]), ...[...SHOPS, ...CARTS].map((s) => [...s.at, 9]), [...FEST.at, 36],
+  ...Object.values(ZONES).filter((z) => z.at).map((z) => [...z.at, 10]), ...[...SHOPS, ...CARTS].map((s) => [...s.at, 9]), [...FEST.at, 36], ...DERBY_KEEP,
   [...TRAIL6.fire, 12], [...TRAIL6.path[0], 16], ...TRAIL6.path.map((p) => [...p, 3]),
 ]);
 const prints = new Footprints(scene);
