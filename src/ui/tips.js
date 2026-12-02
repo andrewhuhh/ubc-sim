@@ -8,8 +8,8 @@ const GAP = 12, CLEAR = 16, EDGE = 8, CAP = 10;
 const TIPS = {
   phone: () => 'Map, friends, your look and settings live here. Esc puts the phone away.',
   notebook: () => 'Catches, finds and activities fill these pages. <kbd>←</kbd> <kbd>→</kbd> turn them, number keys jump to a section.',
-  backpack: () => 'Click an item to hold or sell it. Selling works next to a shopkeeper; ' + K.hint('hold') + ' holds your last item.',
-  shop: () => 'Look at a parcel and press ' + K.hint('interact') + ' to buy it. Look at the tray to sell, or sell from your backpack (' + K.hint('book') + ').',
+  inventory: () => 'Pick an item for its value and actions. Sell when you\'re at a shopkeeper; ' + K.hint('hold') + ' holds your last item.',
+  shop: () => 'Look at a parcel and press ' + K.hint('interact') + ' to buy it. Look at the tray to sell, or sell from your inventory (' + K.hint('book') + ').',
   near: () => 'Friends show up in green anywhere you are. Track one in Friends for an arrow to them.',
   swim: () => 'Hold ' + K.hint('sprint') + ' for a sprint stroke; it uses stamina. Swim into an edge to climb out.',
   tumble: () => 'Hold ' + K.hint('crouch') + ' in the air to tuck and spin faster. ' + K.hint('forward') + K.hint('left') + K.hint('back') + K.hint('right') + ' steer the spin.',
