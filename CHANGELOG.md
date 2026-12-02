@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Paintball hits get a reaction from animals and working NPCs: birds scatter or take off and squirrels bolt up a tree (near misses spook them too), and shopkeepers, festival staff and club, venue and race crews flinch, wear the paint and snap at you without leaving their posts.
 - The phone has a camera: O (or the Camera app) raises it with a viewfinder, zoom up to 4× and the place and time, and click or Space takes a shot; the new Photos app keeps up to 120 photos in the browser with save, delete and pin to notebook, pinned photos fill the notebook's Photos pages, the first photo at an activity's site is taped onto its page, and a Photography page stamps 10 different sites.
 - A phone replaces the start screen and the Settings panel: Esc takes it out, with Settings (Controls, Display, World, Online), Map, Friends (wave or find players online) and Look (name and character, with a selfie camera) apps; new players get a name, look and go onboarding on it, and returning players a lock screen with the time, weather and who is online.
 - Juno Halloran's Tideline Trading, a beachcomber stall at the bottom of the Wreck Beach Trail 6 stairs that buys fish, shellfish and beach finds (junk and treasure, bottles included), and every shopkeeper stall is now listed under Shops in the handbook.
@@ -23,6 +24,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - The fish dex moved into the notebook (J): Specimens is now one entry per species for fish, shellfish, beach finds and fungi, with a polaroid taped in for each one you've caught (a studio render of its model in front of its habitat) and a pencil silhouette with a hint for the rest. Each entry keeps your own record (count, best weight and size, first catch date and place, shiny and perfect-cast marks) and only the spots and conditions you've caught it in. The I panel keeps the inventory and loses its Catches and Dex tabs.
+- Every paintball target (students, scripted NPCs, wildlife) registers in `core/targets.js` and reacts through its own `hit`, replacing `Paintball.onHit`.
 - Taking out the phone or notebook puts the paintball marker and fishing rod away until you put it back, and clicks and keys no longer fire, reload or cast while it is out.
 - The student handbook (J) is now a notebook: one hand-drawn page per activity that fills in when you find it, stamps for feats instead of counters, fish and fungi sketched as specimens, and a ribbon on the notebook icon instead of a toast for each discovery. Per-place and per-move tracking is gone; existing saves keep the activities they found.
 - Swap shoulder moves to X and the camera glides to the other shoulder instead of snapping; web sling (fun mode) stays on right mouse with no key by default, which frees Q.
@@ -35,6 +37,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- No more multi-second freeze at dusk and dawn: the sun's shadows now fade out instead of switching off, so every material no longer swaps to a new shader at the same moment on every client.
 - Hold'em hole cards on the table rail show cream faces with red or dark ink again; red cards had been painted solid red by the roulette pocket colour rule, hiding their rank and suit.
 - Car, truck and bus engines are about 14 dB quieter at speed and swell gently with speed instead of jumping to full volume, so top speed sits under the fountain and level with rain instead of drowning out the world, and the horn is softer to match.
 - Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).
