@@ -327,7 +327,7 @@ const trials = UBC ? new TimeTrials({
 dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
 const drive = new Driving({
-  player: P, avatar, physics, paintball, sound, toast, vehicles: world.vehicles, bounds: data.bounds, wet: inWater, open: (x, z) => !inWater(x, z),
+  player: P, avatar, physics, paintball, sound, toast, tip, vehicles: world.vehicles, bounds: data.bounds, wet: inWater, open: (x, z) => !inWater(x, z),
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held'),
   people: (fn) => world.crowd.each(fn),
   riders,
