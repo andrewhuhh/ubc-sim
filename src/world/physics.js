@@ -2,6 +2,8 @@ import { heightAt, baseOf, PLINTH } from './terrain.js';
 import { colliders, RAY } from './colliders.js';
 
 export const STEP = 0.6;
+/** segmentBlocked samples every SEGMENT.step metres, at least SEGMENT.min and at most SEGMENT.cap times (NPC fights call it every frame). */
+const SEGMENT = { step: 0.5, min: 14, cap: 64 };
 
 export function pointInRing(r, x, z) {
   let inside = false;
@@ -159,7 +161,7 @@ export class Physics {
   }
 
   segmentBlocked(a, b, mask = RAY) {
-    const steps = 14, near = mask ? colliders.ray(a, b, mask) : 1;
+    const steps = Math.min(SEGMENT.cap, Math.max(SEGMENT.min, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / SEGMENT.step))), near = mask ? colliders.ray(a, b, mask) : 1;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       if (t > near) return near;

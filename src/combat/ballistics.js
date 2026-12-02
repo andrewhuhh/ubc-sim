@@ -149,7 +149,11 @@ export class Balls {
   }
 
   spawn(ball) {
-    if (this.list.length >= this.cap) this.list.shift();
+    if (this.list.length >= this.cap) {
+      const i = this.list.findIndex((b) => !b.local);
+      if (i < 0 && !ball.local) return null;
+      this.list.splice(Math.max(0, i), 1);
+    }
     ball.age = 0;
     ball.from ??= ball.pos.clone();
     ball.start ??= ball.pos.clone();
@@ -162,15 +166,16 @@ export class Balls {
   }
 
   step(dt, trace, onHit) {
-    const { a } = this;
+    const { a, d } = this;
     this.list = this.list.filter((ball) => {
       ball.age += dt;
       if (ball.age > 6) return false;
       a.copy(ball.from || ball.pos);
       ball.from = null;
+      d.copy(ball.vel);
       ball.vel.y -= GRAVITY * (ball.g ?? 1) * dt;
       ball.vel.multiplyScalar(Math.exp(-(ball.drag ?? 0.06) * dt));
-      ball.pos.addScaledVector(ball.vel, dt);
+      ball.pos.addScaledVector(d.add(ball.vel), dt / 2);
       const hit = trace(ball, a, ball.pos);
       if (!hit) return true;
       onHit(ball, hit);
