@@ -50,6 +50,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- HUD layout: the notebook and phone buttons sit together at the top right with their current key on each, the minimap moves to the top left and the paintball weapon list to the bottom right.
 - Removed the popovers that only repeated a failed action you can already see: "Nothing to swing from", "Not while swimming", "Bikes do not swim", "Not while driving" and "No free seats".
 - Higher payouts outside fishing, at roughly $14–20 a minute of focused play: garden crops (slow, rare ones pay most), mushrooms, Cairn, Hack Night, Storm the Wall, Trail 6, ping-pong and paintball knockouts ($3 a student, $8 a player). The server's payout and find caps were raised to match.
 - Fishing: reeling a cast back is no longer instant. Hold the cast button to wind the line in (up to about 10 s for a full 32 m cast, quicker for short ones), let go to leave the bobber where it is, and fish can still bite on the way in. You can only cast again once the line is in, and the server refuses a new cast until the last line could have been reeled in.
