@@ -96,6 +96,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Projectiles: paintball arcs match across frame rates, a half-drawn arrow is aimed for its real speed instead of landing low, the shared paintball limit no longer deletes your own shots in flight, and line-of-sight checks sample long lines every 0.5 m (up to 64 samples) so thin walls and crests block them.
 - Esc closes whatever is open (shops, the bus-stop board, the farm picker, the fishing rod, the phone camera, the killcam, popups, a casino table, the phone, notebook, backpack and sewing kit) and opens Settings only when nothing is; the Esc that frees a locked cursor no longer opens Settings.
 - Car and bike contact: cars no longer clip into 0.45–0.65 m ledges (the step a car climbs and the height that counts as a wall are now one constant, 0.45 m). Cars follow the ground's grade and leave it only when it falls away faster than gravity allows, so crests behave the same at any frame rate. A bike hitting a wall keeps its speed along the wall and turns to follow it, instead of halving its speed every physics step.
 - Third-person camera: it eases over steps, slopes and curbs instead of snapping to the ground height, glides back out after a wall pushes it in, and keeps clear of building walls, arches, landmarks and other solid structures it used to sit inside.
