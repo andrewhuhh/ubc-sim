@@ -75,6 +75,7 @@ const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y,
 const CARRY = {
   read: { hands: [V3(-0.25, 1.2, 0.42), V3(0.01, 1.2, 0.42)], q: Q(-0.85, 0, 0), head: 0.35 },
   phone: { hands: [V3(-0.1, 1.22, 0.34), null], q: Q(-1, 0, 0), head: 0.3 },
+  bag: { hands: [V3(-0.22, 1.02, 0.4), V3(0.22, 1.02, 0.4)], q: Q(0.45, 0, 0), head: 0.55 },
   phoneLand: { hands: [V3(-0.085, 1.5, 0.38), V3(0.085, 1.5, 0.38)], q: Q(-1.45, Math.PI / 2, 0), head: 0 },
   show: { hands: [V3(-0.14, 1.3, 0.4), null], q: Q(0, 0, 0), head: 0.15 },
   showTwo: { hands: [V3(-0.22, 1.26, 0.38), V3(0.22, 1.26, 0.38)], q: Q(0, 0, 0), head: 0.15 },
@@ -279,8 +280,8 @@ export class Avatar {
 
   geometry(L) {
     const D = this.dims;
-    const parts = [];
-    const add = (g, b, hex) => parts.push([g, this.bones.indexOf(b), hex]);
+    const parts = [], pack = [];
+    const add = (g, b, hex, list = parts) => list.push([g, this.bones.indexOf(b), hex]);
     const cyl = (rt, rb, h, seg, x, y, z, sz = 1, open = false) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open).scale(1, 1, sz).translate(x, y, z);
     const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
     const ball = (r, ws, hs, x, y, z) => new THREE.SphereGeometry(r, ws, hs).translate(x, y, z);
@@ -374,14 +375,15 @@ export class Avatar {
     }
 
     if (L.bag === 'backpack') {
-      add(box(0.27, 0.34, 0.13, 0, 1.25, -0.2), this.chest, '#3d4654');
-      add(cyl(0.065, 0.065, 0.27, 8, 0, 0, 0).rotateZ(Math.PI / 2).translate(0, 1.42, -0.2), this.chest, '#3d4654');
-      add(box(0.2, 0.13, 0.04, 0, 1.15, -0.285), this.chest, '#56627a');
+      add(box(0.27, 0.34, 0.13, 0, 1.25, -0.2), this.chest, '#3d4654', pack);
+      add(cyl(0.065, 0.065, 0.27, 8, 0, 0, 0).rotateZ(Math.PI / 2).translate(0, 1.42, -0.2), this.chest, '#3d4654', pack);
+      add(box(0.2, 0.13, 0.04, 0, 1.15, -0.285), this.chest, '#56627a', pack);
       for (const sx of [-1, 1]) {
-        add(box(0.035, 0.3, 0.02, sx * 0.09, 1.33, front), this.chest, '#262b33');
-        add(box(0.035, 0.02, 0.3, sx * 0.09, 1.49, -0.05), this.chest, '#262b33');
+        add(box(0.035, 0.3, 0.02, sx * 0.09, 1.33, front), this.chest, '#262b33', pack);
+        add(box(0.035, 0.02, 0.3, sx * 0.09, 1.49, -0.05), this.chest, '#262b33', pack);
       }
     }
+    this.packGeo = pack.length ? mergeParts(pack) : null;
     return mergeParts(parts);
   }
 
@@ -389,6 +391,7 @@ export class Avatar {
     this.look = { ...DEFAULT_LOOK, ...look };
     const L = this.look;
     this.mesh?.geometry.dispose();
+    this.pack?.geometry.dispose();
     this.mesh?.material.dispose();
     this.body.clear();
     this.rig(L.build === 'slim');
@@ -404,6 +407,14 @@ export class Avatar {
     this.mesh.frustumCulled = false;
     this.mesh.bind(this.skeleton, new THREE.Matrix4());
     this.body.add(this.mesh);
+    this.pack = null;
+    if (this.packGeo) {
+      this.pack = new THREE.SkinnedMesh(this.packGeo, this.mesh.material);
+      this.pack.castShadow = true;
+      this.pack.frustumCulled = false;
+      this.pack.bind(this.skeleton, new THREE.Matrix4());
+      this.body.add(this.pack);
+    }
     this.pose();
 
     if (this.tag) {
@@ -418,6 +429,10 @@ export class Avatar {
   setVisible(v) {
     this.body.visible = v;
     this.tag.visible = v;
+  }
+
+  wearPack(on) {
+    if (this.pack) this.pack.visible = on;
   }
 
   wave() {

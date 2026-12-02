@@ -29,7 +29,7 @@ export const ACTIONS = [
   ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: 'Weapon ' + n, group: 'Paintball and clubs', keys: ['Digit' + n, 'Numpad' + n] })),
   { id: 'race', label: 'Race or fountain hop (hold to give up)', group: 'Activities', keys: ['KeyH'], shares: ['horn', 'dismiss'] },
   { id: 'rod', label: 'Fishing rod (at a fishing spot)', group: 'Activities', keys: ['KeyR'], shares: ['reload'] },
-  { id: 'book', label: 'Inventory and fish book', group: 'Activities', keys: ['KeyI', 'KeyK'] },
+  { id: 'book', label: 'Backpack', group: 'Activities', keys: ['KeyI', 'KeyK'] },
   { id: 'handbook', label: 'Student handbook', group: 'Activities', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', group: 'Activities', keys: ['KeyV'] },
   { id: 'hold', label: 'Hold last item / put it away', group: 'Activities', keys: ['KeyL'] },
