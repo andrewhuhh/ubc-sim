@@ -5,6 +5,7 @@
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
 import { price, category, itemOf, piecePrice } from './prices.js';
+import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
@@ -28,6 +29,7 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
  * own acts instead (see apply). `paintball` is the bounty for knocking out a student, whose fight only the
  * client simulates, so its bucket sits just above an honest pace; `pvp` (`server`) is paid only by the Region Durable Object
  * (server/region.js) for a knockout it confirmed from its own record of the hits, never from POST /api/econ.
+ * Both are refused while paintball is switched off (PAINTBALL_OPEN).
  */
 export const PAYOUTS = {
   cairn: { max: 2800, burst: 8400, perMin: 2800 },
@@ -37,8 +39,8 @@ export const PAYOUTS = {
   trail6: { max: 2000, burst: 6000, perMin: 3000 },
   bluechip: { max: 6000, burst: 12000, perMin: 4000 },
   dance: { max: 4000, burst: 8000, perMin: 3000 },
-  paintball: { max: 300, burst: 6000, perMin: 2000 },
-  pvp: { max: 800, burst: 4000, perMin: 2400, server: true },
+  paintball: { max: 300, burst: 6000, perMin: 2000, paintball: true },
+  pvp: { max: 800, burst: 4000, perMin: 2400, server: true, paintball: true },
 };
 
 /**
@@ -175,7 +177,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
   switch (a?.t) {
     case 'earn': {
       const def = PAYOUTS[a.src], want = int(a.c);
-      if (!def) return { ok: false, err: 'bad_source' };
+      if (!def || (def.paintball && !PAINTBALL_OPEN)) return { ok: false, err: 'bad_source' };
       if (def.server && !trusted) return { ok: false, err: 'server_only' };
       if (!(want > 0)) return { ok: false, err: 'bad_amount' };
       let c = want;

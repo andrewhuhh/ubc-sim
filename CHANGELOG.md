@@ -80,6 +80,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - Cloth and patchwork are gone: every box roll is its own piece with its own id, wear, seed and colourway, so duplicates stack. The sewing kit and the Closet group copies with a count and a copy picker (the cleanest is worn by default), and any shopkeeper buys clothing at one flat rate by rarity, wear and chromatic, from the kit's copy list. Leftover cloth is sold into your wallet once.
+- Paintball is switched off for now (`PAINTBALL_OPEN` in `core/flags.js`): no paintball mode, key, settings, handbook entry, tag alerts or bounties. Archery, the gun club and the cairn still work, and saved paintball progress is kept.
 - Trees are rebuilt from species templates (Douglas fir and western redcedar with drooping tiers, bigleaf maple, red oak, ornamental street trees, and arbutus on the coast): branches leave the trunk at staggered heights and carry the leaf clumps, with vertex AO and backlit leaves, at no more triangles or draw calls than before. They sway at trunk, branch and leaf rates scaled by the wind, gustier in rain, all on the GPU.
 - Your avatar's limbs animate every frame instead of every physics step, so running, climbing and riding stay smooth above 60 Hz.
 - Physics runs on a fixed 1/60 s step with the avatar, bike, cars, paintballs and camera blended between steps, so movement, jumps, driving and shots play the same at 30, 60, 144 and 240 Hz and stay smooth. `node tools/fixedstep-check.mjs` checks it.
