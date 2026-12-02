@@ -1,5 +1,6 @@
 import { heightAt, terrainExtent, WATER_LEVEL } from '../world/terrain.js';
 import { SHOP_COLORS } from '../buildings/storefronts.js';
+import { store } from '../core/store.js';
 
 const WATER = '#9cc5dc', LAND = '#e3e8d6', WILD = '#b5cba4';
 const MAP_AREA = {
@@ -287,7 +288,7 @@ export class Minimap {
 }
 
 export class FullMap {
-  constructor(root, img, { physics, places, onPick, markers }) {
+  constructor(root, img, { physics, places, onPick, markers, locate }) {
     this.root = root;
     this.cv = root.querySelector('canvas');
     this.g = this.cv.getContext('2d');
@@ -297,6 +298,7 @@ export class FullMap {
     this.onPick = onPick;
     this.markers = markers;
     this.tip = root.querySelector('#map-tip');
+    this.guide = root.querySelector('.map-guide');
     this.view = { x: 0, z: 0, k: 1 };
     this.pin = null;
     let drag = null, pinch = null;
@@ -357,6 +359,10 @@ export class FullMap {
       if (e.type === 'pointerup' && drag && !drag.moved) {
         const [x, z] = this.toWorld(...local(e));
         this.onPick(x, z, 12 / this.view.k);
+        if (!this.guide.hidden) {
+          this.guide.hidden = true;
+          store.set('mapGuide', true);
+        }
       }
       drag = null;
     };
@@ -372,10 +378,23 @@ export class FullMap {
       this.view.z = wz - (sy - this.cv.clientHeight / 2) / k;
       this.draw();
     }, { passive: false });
+    root.querySelector('.map-ctl').addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.zoom) return this.zoom(Number(b.dataset.zoom));
+      const p = locate();
+      this.center(p.x, p.z);
+    });
   }
 
   open(center) {
     this.view = { x: center.x, z: center.z, k: 1.1 };
+    this.guide.hidden = store.get('mapGuide', false);
+    this.draw();
+  }
+
+  zoom(f) {
+    this.view.k = Math.max(0.06, Math.min(6, this.view.k * f));
     this.draw();
   }
 

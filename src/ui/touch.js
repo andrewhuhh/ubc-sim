@@ -78,8 +78,8 @@ export class TouchControls {
     this.buildGuide();
     $('chat-input')?.setAttribute('enterkeyhint', 'send');
     $('chat-input')?.setAttribute('placeholder', 'Say something to everyone here');
-    const mapHint = document.querySelector('.map-hint');
-    if (mapHint) mapHint.textContent = 'Tap to add or remove a waypoint · pinch to zoom · drag to pan';
+    const guide = document.querySelector('.map-guide');
+    if (guide) guide.textContent = 'Tap to drop a waypoint';
   }
 
   buildGuide() {
