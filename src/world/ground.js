@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { pointInRing } from './physics.js';
 import { heightAt, GROUND, WATER_LEVEL } from './terrain.js';
+import { WADE } from './surface.js';
 
 export function groundQueries(data, physics) {
   const wetAreas = data.areas.filter((a) => a.t === 'water' || a.t === 'pool').map((a) => {
@@ -13,15 +14,26 @@ export function groundQueries(data, physics) {
   });
   const probe = new THREE.Vector3();
 
-  function inWater(x, z) {
-    if (heightAt(x, z) < WATER_LEVEL + 0.1 || physics.waterAt(x, z) != null) return true;
+  /**
+   * The water at (x, z): its surface `level`, its `depth` from the surface to the floor and its `kind` ('sea', 'pool'
+   * for physics extras such as the fountain basin, 'pond' for water and pool areas), or null on dry ground.
+   */
+  function waterAt(x, z) {
+    const h = heightAt(x, z);
+    if (h < WATER_LEVEL) return { level: WATER_LEVEL, depth: WATER_LEVEL - h, kind: 'sea' };
+    const pool = physics.waterAt(x, z);
+    if (pool != null) return { level: pool, depth: Math.max(0, pool - physics.groundAt(x, z, pool, h)), kind: 'pool' };
     for (const a of wetAreas) {
       if (x < a.minx || x > a.maxx || z < a.minz || z > a.maxz) continue;
       let ins = false;
       for (const ring of a.rings) if (pointInRing(ring, x, z)) ins = !ins;
-      if (ins) return true;
+      if (ins) return { level: h, depth: WADE, kind: 'pond' };
     }
-    return false;
+    return null;
+  }
+
+  function inWater(x, z) {
+    return heightAt(x, z) < WATER_LEVEL + 0.1 || waterAt(x, z) != null;
   }
 
   function openGround(x, z, r = 1) {
@@ -32,7 +44,7 @@ export function groundQueries(data, physics) {
     return Math.abs(probe.x - x) + Math.abs(probe.z - z) < 1e-4;
   }
 
-  return { inWater, openGround };
+  return { waterAt, inWater, openGround };
 }
 
 export function pickSpawn(spawns, fallback, physics, openGround) {

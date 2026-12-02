@@ -44,6 +44,7 @@ import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { BIKE } from './player/movedata.js';
+import { waterDrag } from './player/wading.js';
 import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
@@ -200,7 +201,7 @@ addShopPlaces(places, world, physics);
 places.sort();
 const HOP = places.resolve(HOP_FOUNTAINS);
 const SPAWNS = places.resolve(SPAWN_POINTS);
-const { inWater, openGround } = groundQueries(data, physics);
+const { waterAt, inWater, openGround } = groundQueries(data, physics);
 const spawnPoint = () => pickSpawn(SPAWNS, { x: transit.at[0], z: transit.at[1], label: transit.stop.name }, physics, openGround);
 const engaged = {
   indoors: () => !!interiors.inside,
@@ -356,7 +357,7 @@ const trials = UBC ? new TimeTrials({
 dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
 const drive = new Driving({
-  player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, wet: inWater, open: (x, z) => !inWater(x, z),
+  player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, open: (x, z) => !inWater(x, z),
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing'),
   people: (fn) => world.crowd.each(fn),
   riders,
@@ -691,21 +692,26 @@ function step(dt) {
   if (seats.hold(dt, fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
   if (drive.step(dt, fwdIn, sideIn, jumpHeld)) {
     jumpPressed = false;
+    splash.update(dt);
     return;
   }
 
+  const bikeWater = P.riding ? waterAt(P.pos.x, P.pos.z) : null, wade = bikeWater && P.pos.y < bikeWater.level + 0.05 ? bikeWater : null;
+  const stalled = !!wade && wade.depth >= BIKE.ford;
   if (P.riding) {
     P.sprinting = false;
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
     const grade = onTerrain ? (heightAt(P.pos.x + fx, P.pos.z + fz) - heightAt(P.pos.x - fx, P.pos.z - fz)) / 2 : 0;
     const max = (sprint ? BIKE.sprint : BIKE.cruise) * BIKE.boost * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, BIKE.downhill) * feel.bike;
-    if (P.grounded) {
+    if (P.grounded && !stalled) {
       if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 7.5 * dt);
       else if (fwdIn < 0) bike.speed = Math.max(-3, bike.speed - 14 * dt);
       else bike.speed *= Math.exp(-feel.roll * dt);
       bike.speed -= 7.8 * (grade / Math.hypot(1, grade)) * dt;
       if (bike.speed > max) bike.speed = Math.max(max, bike.speed - 6 * dt);
     }
+    if (wade) bike.speed *= waterDrag(Math.abs(bike.speed), wade.depth, BIKE.ford, dt);
+    if (stalled) tip('stall');
     const turn = 1.9 * Math.min(1, 0.35 + Math.abs(bike.speed) / 6) * (bike.speed < -0.1 ? -1 : 1) * (P.grounded ? 1 : 0.3);
     P.heading -= sideIn * turn * dt;
     P.vel.x = Math.sin(P.heading) * bike.speed;
@@ -761,12 +767,8 @@ function step(dt) {
   if (hit && P.riding) bike.speed *= 0.5;
 
   let ground = physics.groundAt(P.pos.x, P.pos.z, Math.max(P.pos.y, prevY), heightAt(P.pos.x, P.pos.z));
-  if (P.riding && ground < WATER_LEVEL - 0.35) {
-    P.pos.x = prevX;
-    P.pos.z = prevZ;
-    bike.speed = 0;
-    ground = physics.groundAt(P.pos.x, P.pos.z, P.pos.y, heightAt(P.pos.x, P.pos.z));
-  }
+  const bikeFloat = P.riding ? waterAt(P.pos.x, P.pos.z) : null;
+  if (bikeFloat) ground = Math.max(ground, bikeFloat.level - BIKE.draft);
   const wasGrounded = P.grounded;
   const terrain = ground === heightAt(P.pos.x, P.pos.z);
   let landed = 0;
@@ -801,6 +803,7 @@ function step(dt) {
     if (!P.swimming && P.pos.y <= SWIM.y) {
       const v = P.vel.length();
       P.vel.y = Math.max(P.vel.y, -SWIM.plunge);
+      P.pos.y = Math.max(P.pos.y, SWIM.y - 1);
       P.dipV += Math.min(3, v * 0.12);
       if (P.splashClock <= 0 || v > 4) {
         P.splashClock = 0.4;
@@ -838,6 +841,9 @@ function step(dt) {
     if (P.swimming) {
       P.kind = 'water';
       P.water = WATER_LEVEL;
+    } else if (bikeFloat && P.pos.y < bikeFloat.level + 0.05) {
+      P.kind = 'water';
+      P.water = bikeFloat.level;
     } else if (interiors.inside) P.kind = 'indoor';
     else if (pool != null && P.pos.y < pool) {
       P.kind = 'water';
