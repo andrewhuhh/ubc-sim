@@ -1,28 +1,26 @@
 import * as THREE from 'three';
 import { Cast, castLook } from '../../npc/cast.js';
-import { frame, merge, block, post, solid, signTexture, mapIcon, isTyping } from '../kit/clubkit.js';
+import { frame, merge, block, post, solid, signTexture, mapIcon } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { slopeAt } from '../../world/terrain.js';
 import { isClear, nearestPath } from '../../world/clear.js';
 import { propMaterial, vancouverHour } from '../kit/socialkit.js';
 import { SHOPS, TIMES } from './shopdata.js';
-import { CATEGORIES, category, nameOf, detailOf, price } from '../../economy/prices.js';
+import { Stall, STALLS } from './stall.js';
+import { CATEGORIES, category, nameOf, itemOf } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, quote, GLUT } from '../../economy/actions.js';
-import { items, sell, onBag, buyBox } from '../../economy/inventory.js';
-import { BOXES } from '../../player/cosmeticdata.js';
+import { items, sell } from '../../economy/inventory.js';
+import { BOX } from '../../player/cosmeticdata.js';
 import { economy } from '../../net/ledger.js';
-import { BY_ID } from '../fishing/fishloot.js';
-import { balance, money } from '../../economy/wallet.js';
+import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
-import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
-import { TOUCH } from '../../core/quality.js';
 import { stat, best } from '../../core/stats.js';
 
-const TALK = 2.8, SHOW = 300;
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const TALK = 2.8, SHOW = 300, DRESS = 90, PEER_GAP = 300;
 const kind = (e) => e.k + ':' + e.id;
 const group = (e) => kind(e) + (e.shiny ? '*' : '');
 const pct = (m) => (m >= 1 ? '+' : '−') + Math.round(Math.abs(m - 1) * 100) + '%';
+const first = (s) => s.name.split(' ')[0];
 const _n = new THREE.Vector3();
 
 export class Shops {
@@ -31,6 +29,7 @@ export class Shops {
     this.cast = new Cast(ctx, SHOPS.length);
     const parts = [];
     this.signMats = [];
+    this.stallMats = [];
     this.list = SHOPS.map((s) => {
       const [x, z] = this.spot(s.at);
       const path = nearestPath(x, z, 60);
@@ -42,7 +41,8 @@ export class Shops {
         ...[0, 1, 2, 3, 4].map((i) => [block(f, -0.88 + i * 0.44, 0.87, 0.44, 0.07, 1.25, y + 2.33), i % 2 ? '#f1ece2' : s.look[1]]),
       );
       solid(f, 0, 0.95, 2, 0.8, y - 0.3, y + 0.9);
-      const mat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#fbf7ee', '#002145', s.look[1], [[s.title, 30], [s.role, 24, '#5b6478'], ['Sells for cash', 22, '#8a5d00']]), roughness: 0.8 }));
+      solid(f, 1.62, 1.22, 1.0, 0.45, y - 0.3, y + 1.8);
+      const mat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#fbf7ee', '#002145', s.look[1], [[s.title, 30], [s.role, 24, '#5b6478']]), roughness: 0.8 }));
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.81), mat);
       const sp = f.pt(0, 1.45);
       sign.position.set(sp.x, y + 2.78, sp.z);
@@ -57,26 +57,33 @@ export class Shops {
         g.fillText('$', ix, iy + 0.5);
       });
       const npc = this.cast.add({ name: s.name + ' · ' + s.role, x, z, heading, look: castLook(s.look[0], s.look[1], s.look[2]), lines: s.lines });
-      return { ...s, x, z, npc };
+      const base = new THREE.Group();
+      base.position.set(x, y, z);
+      base.rotation.y = heading;
+      ctx.scene.add(base);
+      const stall = new Stall({ id: s.id, parent: base, top: 0.88, width: 2, tray: true, till: 0.62, board: { x: 1.65, z: 1.22, yaw: -0.35 }, say: (t) => this.cast.say(npc, t, 3000), env: () => this.ctx });
+      this.stallMats.push(...stall.materials);
+      return { ...s, x, z, npc, stall };
     });
     this.places = this.list.map((s) => ({ name: s.title + ' · ' + s.role, x: s.x, z: s.z, kind: 'shop', cat: 'bank' }));
     this.stalls = new THREE.Mesh(merge(parts), propMaterial());
     this.stalls.castShadow = this.stalls.receiveShadow = true;
     ctx.scene.add(this.stalls);
-    this.materials = [this.stalls.material, ...this.signMats, ...this.cast.materials];
+    this.materials = [this.stalls.material, ...this.signMats, ...this.stallMats, ...this.cast.materials];
     this.near = null;
-    this.shop = null;
-    this.open = false;
-    this.esc = () => this.close();
-    this.note = '';
-    this.buildUi();
-    addEventListener('keydown', (e) => {
-      if (isTyping(e) || e.repeat || this.ctx.state() !== 'play') return;
-      if (this.open && (K.is(e, 'book') || K.is(e, 'interact'))) {
-        e.stopImmediatePropagation();
-        this.close();
-      }
-    }, true);
+    this.clock = 0;
+    this.ray = new THREE.Raycaster();
+    this.pointer = null;
+    this.peers = new Map();
+    addEventListener('pointermove', (e) => { this.pointer = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    addEventListener('click', (e) => {
+      if (document.pointerLockElement || e.target.id !== 'scene' || !this.near || this.ctx.busy?.()) return;
+      this.pointer = { x: e.clientX, y: e.clientY, t: performance.now() };
+      const t = this.near.stall.pick(this.aim(true));
+      if (!t) return;
+      this.near.stall.setFocus(t);
+      this.act();
+    });
   }
 
   spot([ax, az]) {
@@ -127,111 +134,132 @@ export class Shops {
       const g = out.get(group(e)) || out.set(group(e), { key: group(e), name: nameOf(e) + (e.shiny ? ' ✦' : ''), cat: category(e), list: [] }).get(group(e));
       g.list.push(e);
     }
-    for (const g of out.values()) g.list.sort((a, b) => price(b) - price(a));
-    return [...out.values()].sort((a, b) => a.cat.localeCompare(b.cat) || a.name.localeCompare(b.name));
+    for (const g of out.values()) g.list.sort((a, b) => this.quote(shop, b) - this.quote(shop, a));
+    return [...out.values()];
+  }
+
+  allQuote(shop, list, m) {
+    const s0 = this.sat(shop, kind(list[0]));
+    return list.reduce((sum, e, i) => sum + quote(shop, e, m, s0 + i), 0);
+  }
+
+  /** The group the tray would take next: the one worth the most here. */
+  bestGroup(shop) {
+    let top = null, tq = 0;
+    for (const g of this.groups(shop)) {
+      const q = this.quote(shop, g.list[0]);
+      if (q > tq) { tq = q; top = g; }
+    }
+    return top && { g: top, q: tq };
   }
 
   sell(shop, key, all) {
     const g = this.groups(shop).find((g) => g.key === key);
-    if (!g) return;
+    if (!g) return false;
     const list = all ? g.list : g.list.slice(0, 1);
     const r = sell(shop.id, list.map((e) => e.u), this.hour(), this.wet());
-    if (!r.ok) return;
-    const total = r.c;
+    if (!r.ok) return false;
     stat('shop.sold', list.length);
     stat('shop.at.' + shop.id);
-    best('shop.sale', total);
-    this.note = 'Sold ' + (list.length > 1 ? list.length + ' × ' : '') + g.name + ' for ' + money(total);
+    best('shop.sale', r.c);
+    shop.stall.ring(r.c, (list.length > 1 ? list.length + ' × ' : '') + g.name);
+    shop.stall.place(this.ctx.model?.(list[0]));
     this.ctx.sound?.chime?.([660, 880, 1046]);
-    this.render();
+    this.ctx.net?.send('shopact', { s: shop.id, k: 'sell', it: { k: list[0].k, id: list[0].id, ...(list[0].kg ? { kg: list[0].kg } : {}) }, c: r.c });
+    return true;
   }
 
-  buyBox(id) {
-    const box = BOXES.find((b) => b.id === id), r = buyBox(this.shop.id, id);
-    this.note = r.ok ? 'Bought ' + box.name : r.err === 'funds' ? 'Not enough on your meal plan' : r.err === 'full' ? 'Backpack full' : '';
-    if (r.ok) this.ctx.sound?.chime?.([784, 988, 1175]);
-    this.render();
+  /** What the shop you're at pays for a backpack group, for the backpack's Sell buttons. */
+  bagQuote(list) {
+    const shop = this.near;
+    if (!shop) return null;
+    if (!shop.buys[category(list[0])]) return { who: first(shop) };
+    const m = this.mod(shop);
+    return { one: this.quote(shop, list[0], m), all: list.length > 1 ? this.allQuote(shop, list, m) : 0 };
   }
 
-  buildUi() {
-    const panel = document.createElement('div');
-    panel.id = 'shop-panel';
-    panel.className = 'ui-panel';
-    panel.hidden = true;
-    panel.innerHTML = '<div class="seed-head"><div><span class="seed-kicker"></span><h2></h2></div><button type="button" class="seed-close" aria-label="Close">×</button></div><div class="shop-hint"></div><div class="shop-boxes"></div><div class="shop-body"></div><div class="shop-foot"></div>';
-    document.body.append(panel);
-    panel.querySelector('.seed-close').addEventListener('click', () => this.close());
-    panel.addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-sell]');
-      if (b && this.shop) this.sell(this.shop, b.dataset.sell, b.hasAttribute('data-all'));
-      const x = e.target.closest('button[data-box]');
-      if (x && this.shop) this.buyBox(x.dataset.box);
-    });
-    this.panel = panel;
-    onBag(() => { if (this.open) this.render(); });
+  sellFromBag(key, all) {
+    return !!this.near && this.sell(this.near, key, all);
   }
 
-  show(shop) {
-    this.shop = shop;
-    this.note = '';
-    this.open = true;
-    this.panel.hidden = false;
-    document.body.classList.add('shop-open');
-    pushEsc(this.esc);
-    unlockPointer();
-    this.render();
-  }
-
-  close() {
-    if (!this.open) return;
-    this.open = false;
-    this.panel.hidden = true;
-    document.body.classList.remove('shop-open');
-    popEsc(this.esc);
-    this.ctx.resume?.();
-  }
-
-  render() {
-    const shop = this.shop, p = this.panel, groups = this.groups(shop);
-    const buyers = (cat) => SHOPS.filter((s) => s.buys[cat]).map((s) => s.name.split(' ')[0]).join(', ');
-    let hint, rows;
-    if (shop) {
-      const tags = this.tags(), m = this.mod(shop);
-      const best = Object.entries(shop.buys).sort((a, b) => b[1] - a[1])[0];
-      const times = Object.entries(shop.mod).filter(([t]) => tags.has(t)).map(([t, v]) => TIMES[t][2] + ' ' + pct(v));
-      const glut = Object.keys(economy().shops.sat[shop.id] || {}).map((k) => [k, this.glut(shop, k)]).filter(([, g]) => g < 0.9).sort((a, b) => a[1] - b[1])[0];
-      const [gk, gi] = glut?.[0].split(':') || [];
-      hint = ['Pays more for ' + CATEGORIES[best[0]].toLowerCase(), ...times, glut ? 'Glutted on ' + nameOf({ k: gk, id: gi }).toLowerCase() + ' ' + pct(glut[1]) : ''].filter(Boolean).join(' · ');
-      p.querySelector('.seed-kicker').textContent = shop.role + ' · ' + shop.near;
-      p.querySelector('h2').textContent = shop.title;
-      rows = groups.map((g) => {
-        const q = g.list.map((e) => this.quote(shop, e, m)), all = this.allQuote(shop, g.list, m);
-        return '<div class="shop-row"><span><b>' + esc(g.name) + '</b><small>' + CATEGORIES[g.cat] + ' · ×' + g.list.length + ' · ' + esc(detailOf(g.list[0])) + '</small></span><strong>' + money(q[0]) + '</strong><button type="button" class="ui-btn sm" data-sell="' + g.key + '">Sell 1</button>'
-          + (g.list.length > 1 ? '<button type="button" class="ui-btn sm" data-sell="' + g.key + '" data-all>Sell all · ' + money(all) + '</button>' : '<span></span>') + '</div>';
-      });
-      if (!rows.length) rows = ['<div class="seed-empty"><b>Nothing ' + esc(shop.name.split(' ')[0]) + ' wants in your inventory.</b><span>Buys ' + Object.keys(shop.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ') + '.</span></div>'];
+  board(shop) {
+    const tags = this.tags(), m = this.mod(shop);
+    const time = Object.entries(shop.mod).filter(([t]) => tags.has(t)).map(([t, v]) => TIMES[t][2] + ' ' + pct(v)).join(' · ');
+    const worst = Object.keys(economy().shops.sat[shop.id] || {}).map((k) => [k, this.glut(shop, k)]).filter(([, g]) => g < 0.9).sort((a, b) => a[1] - b[1])[0];
+    let glut = null;
+    if (worst) {
+      const [k, id] = worst[0].split(':'), e = { k, id };
+      if (itemOf(e)) glut = { name: nameOf(e), was: quote(shop, e, m, 0), price: this.quote(shop, e, m) };
     }
-    p.querySelector('.shop-hint').textContent = hint;
-    p.querySelector('.shop-boxes').innerHTML = shop ? BOXES.filter((b) => b.shop === shop.id).map((b) => '<div class="shop-row box"><span><b>' + esc(b.name) + '</b></span><strong>' + money(b.price) + '</strong><button type="button" class="ui-btn sm" data-box="' + b.id + '"' + (b.price > balance() ? ' disabled' : '') + '>Buy</button><span></span></div>').join('') : '';
-    p.querySelector('.shop-body').innerHTML = rows.join('');
-    p.querySelector('.shop-foot').innerHTML = '<span>Meal plan <b>' + money(balance()) + '</b></span><span>' + esc(this.note) + '</span>';
+    const top = this.bestGroup(shop);
+    const next = top && { name: top.g.name, price: top.q, was: (() => { const w = quote(shop, top.g.list[0], m, 0); return w > top.q ? w : 0; })() };
+    return { title: shop.title, buys: Object.keys(shop.buys).map((c) => CATEGORIES[c]).join(', '), time, glut, next };
   }
 
-  allQuote(shop, list, m) {
-    const key = kind(list[0]), s0 = this.sat(shop, key);
-    return list.reduce((sum, e, i) => {
-      return sum + quote(shop, e, m, s0 + i);
-    }, 0);
+  /** The ray the player aims with: the screen centre, or a free cursor that moved in the last few seconds. */
+  aim(cursor = false) {
+    const cam = this.ctx.camera, p = this.pointer;
+    if ((cursor || (!document.pointerLockElement && p && performance.now() - p.t < 4000)) && p) {
+      const r = this.ctx.canvas?.getBoundingClientRect() ?? { left: 0, top: 0, width: innerWidth, height: innerHeight };
+      this.ray.setFromCamera(new THREE.Vector2(((p.x - r.left) / r.width) * 2 - 1, -((p.y - r.top) / r.height) * 2 + 1), cam);
+    } else {
+      cam.updateMatrixWorld();
+      this.ray.ray.origin.setFromMatrixPosition(cam.matrixWorld);
+      cam.getWorldDirection(this.ray.ray.direction);
+    }
+    return this.ray.ray;
   }
 
   get prompt() {
-    return this.near && !this.open ? K.hint('interact') + ' Sell to ' + this.near.name.split(' ')[0] + ' · ' + this.near.title : '';
+    const s = this.near;
+    if (!s || this.ctx.busy?.()) return '';
+    const t = s.stall.focus;
+    if (t?.box) return s.stall.prompt;
+    if (t?.kind === 'tray') {
+      const top = this.bestGroup(s);
+      return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) : first(s) + ' buys ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ');
+    }
+    return K.hint('interact') + ' Chat with ' + first(s);
   }
 
   act() {
-    if (!this.near || this.ctx.busy?.()) return false;
-    this.show(this.near);
+    const s = this.near;
+    if (!s || this.ctx.busy?.()) return false;
+    const t = s.stall.focus;
+    if (t?.box) return s.stall.buy();
+    if (t?.kind === 'tray') {
+      const top = this.bestGroup(s);
+      if (top) this.sell(s, top.g.key, false);
+      else this.cast.say(s.npc, 'Nothing I buy in there. Try ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ') + '.', 3000);
+      return true;
+    }
+    this.cast.talk(s.npc);
     return true;
+  }
+
+  attachNet(net) {
+    if (!net) return;
+    net.on('leave', (peer) => this.peers.delete(peer.id));
+    net.on('shopact', (d, id) => {
+      const stall = STALLS.get(d?.s);
+      if (!stall || (d.k !== 'buy' && d.k !== 'sell')) return;
+      const now = performance.now();
+      if (now - (this.peers.get(id) || 0) < PEER_GAP) return;
+      this.peers.set(id, now);
+      const av = this.ctx.players?.entries?.get(id)?.avatar;
+      if (d.k === 'buy') {
+        const b = BOX[d.id];
+        if (!b || b.shop !== d.s) return;
+        stall.ring(-b.price, b.name);
+        if (av?.root?.visible) stall.handover(av, b);
+        return;
+      }
+      const it = d.it && typeof d.it === 'object' ? { k: String(d.it.k), id: String(d.it.id), ...(Number.isFinite(d.it.kg) ? { kg: Math.min(50, Math.max(0, d.it.kg)) } : {}) } : null;
+      const c = Number.isInteger(d.c) ? Math.min(10_000_00, Math.max(0, d.c)) : 0;
+      if (!it || !itemOf(it)) return;
+      stall.ring(c, nameOf(it));
+      stall.place(this.ctx.model?.(it));
+    });
   }
 
   update(dt) {
@@ -241,10 +269,21 @@ export class Shops {
       const d = Math.hypot(s.x - P.pos.x, s.z - P.pos.z);
       s.npc.shown = d < SHOW;
       any ||= s.npc.shown;
+      s.stall.root.visible = d < DRESS;
       if (d < best && Math.abs(P.pos.y - s.npc.y) < 2.5 && !P.riding && !P.driving && !P.swimming) { best = d; near = s; }
     }
+    if (near !== this.near) this.near?.stall.setFocus(null);
     this.near = near;
-    if (this.open && this.shop && this.shop !== near) this.close();
+    if (near && this.ctx.state() === 'play') this.ctx.tip?.('shop');
+    if (near) near.stall.setFocus(this.ctx.busy?.() || this.ctx.state() !== 'play' ? null : near.stall.pick(this.aim()));
+    this.clock -= dt;
+    const refresh = this.clock <= 0;
+    if (refresh) this.clock = 1;
+    for (const s of this.list) {
+      if (!s.stall.root.visible) continue;
+      if (refresh || s === near || !s.stall.info) s.stall.refresh(this.board(s));
+      s.stall.update(dt);
+    }
     this.cast.update(dt, any);
     this.cast.hud(any && this.ctx.state() === 'play');
   }

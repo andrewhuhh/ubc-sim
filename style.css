@@ -731,19 +731,6 @@ body.ui-off .venue-tags { display: none !important; }
 #seed-panel { position: fixed; z-index: var(--ui-z-overlay); left: 50%; top: 50%; width: min(680px, calc(100vw - 32px)); max-height: min(760px, calc(100vh - 40px)); transform: translate(-50%, -50%); padding: 18px; background: rgba(250, 249, 244, 0.98); color: var(--ui-ink); box-shadow: 0 18px 60px rgba(0, 33, 69, 0.32); }
 .seed-body { flex: 1; min-height: 0; overflow-y: auto; }
 #seed-panel[hidden] { display: none; }
-#shop-panel { position: fixed; z-index: var(--ui-z-overlay); left: 50%; top: 50%; width: min(620px, calc(100vw - 32px)); max-height: min(700px, calc(100vh - 40px)); transform: translate(-50%, -50%); display: flex; flex-direction: column; padding: 18px; background: rgba(250, 249, 244, 0.98); color: var(--ui-ink); }
-.shop-hint { margin-bottom: 12px; padding: 8px 11px; border-radius: 8px; background: #f4e5b9; color: var(--ui-navy); font-size: 12px; font-weight: 700; }
-.shop-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; }
-.shop-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid rgba(0, 33, 69, 0.17); border-radius: 10px; background: #fff; }
-.shop-row.bag { grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.6fr); }
-.shop-row > span:first-child { display: flex; flex-direction: column; min-width: 0; }
-.shop-row b { overflow: hidden; color: var(--ui-navy); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.shop-row small { margin-top: 2px; color: #66717c; font-size: 11px; }
-.shop-row strong { color: #856200; font-size: 13px; font-variant-numeric: tabular-nums; }
-.shop-msg { grid-column: 1 / -1; display: block; margin: 2px 0 0; padding: 6px 8px; border-left: 3px solid #856200; background: #fbf6e6; color: var(--ui-ink-2); font-size: 12px; font-style: italic; quotes: '\201c' '\201d'; }
-.shop-row em { color: var(--ui-ink-2); font-size: 11px; font-style: normal; text-align: right; }
-.shop-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 12px; color: var(--ui-ink-2); }
-.shop-foot b { color: var(--ui-navy); }
 #stop-board { position: fixed; z-index: var(--ui-z-overlay); left: 50%; top: 50%; width: min(380px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 40px)); transform: translate(-50%, -50%); overflow: hidden; background: #fff; color: var(--ui-ink); }
 .sb-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px; background: #0b6bb5; color: #fff; }
 .sb-mark { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid #fff; border-radius: 6px; font-size: 14px; font-weight: 900; letter-spacing: 0.04em; }
@@ -761,7 +748,6 @@ body.ui-off .venue-tags { display: none !important; }
 .sb-empty { padding: 14px; color: var(--ui-ink-3); font-size: 13px; }
 .sb-foot { padding: 9px 14px; border-top: 1px solid var(--ui-line-soft); color: var(--ui-ink-3); font-size: 11px; font-weight: 700; }
 body.board-open::before { position: fixed; z-index: calc(var(--ui-z-overlay) - 1); inset: 0; background: rgba(0, 20, 40, 0.3); content: ''; }
-body.shop-open::before { position: fixed; z-index: calc(var(--ui-z-overlay) - 1); inset: 0; background: rgba(0, 20, 40, 0.42); content: ''; }
 .seed-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .seed-head h2 { margin: 2px 0 12px; color: var(--ui-navy); font-size: 25px; }
 .seed-kicker { color: #846100; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -787,9 +773,6 @@ body.seed-open::before { position: fixed; z-index: calc(var(--ui-z-overlay) - 1)
 @media (max-width: 600px) {
   #seed-panel { top: auto; bottom: 0; width: 100%; max-height: 78vh; transform: translateX(-50%); border-radius: 18px 18px 0 0; }
   .seed-grid { grid-template-columns: 1fr; }
-  #shop-panel { top: auto; bottom: 0; width: 100%; max-height: 78vh; transform: translateX(-50%); border-radius: 18px 18px 0 0; }
-  .shop-row { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .shop-row > button[data-all], .shop-row > span:last-child:empty { grid-column: 2 / -1; }
 }
 
 .at-table #minimap, .at-table #prompt { visibility: hidden; }

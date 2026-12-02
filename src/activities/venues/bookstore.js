@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BOOKSTORE as B } from './venuedata.js';
 import { Site, Cast, box, cyl, propMaterial, signMaterial } from '../kit/socialkit.js';
 import { balance, buy, owns, money, onWallet } from '../../economy/wallet.js';
-import { buyBox } from '../../economy/inventory.js';
+import { Stall } from '../shops/stall.js';
 import { BOXES } from '../../player/cosmeticdata.js';
 import { bindings as K } from '../../core/bindings.js';
 
@@ -44,7 +44,7 @@ export class Bookstore {
       { s: 14.5, t: -13.7, yaw: Math.PI, seed: 52 },
       { name: 'Ravi', role: 'Looking for a textbook', s: -6, t: 2.2, yaw: 0, seed: 53, lines: ['This MATH 100 textbook costs how much?!', 'I should have bought it used.'] },
     ]);
-    this.materials = [this.propMat, this.signMat, ...this.cast.materials];
+    this.materials = [this.propMat, this.signMat, ...this.stall.materials, ...this.cast.materials];
     onWallet((cents, gain) => { if (gain > 0 && this.site.here) this.ui.flash('+' + money(gain)); });
   }
 
@@ -67,9 +67,12 @@ export class Bookstore {
       parts.push([box(0.08, 0.7, 0.5, s, 0.88, ht), k === 3 ? '#f2a900' : '#002145'], [box(0.09, 0.12, 0.12, s, 1.3, ht + 0.12), '#f2a900']);
     }
     const [ts, tt] = B.till;
-    SELLS.forEach((b, i) => parts.push([box(0.26, 0.16, 0.2, B.boxes[i], 1.05, tt + 0.15), b.paper], [box(0.27, 0.02, 0.03, B.boxes[i], 1.2, tt + 0.15), b.string], [box(0.03, 0.02, 0.21, B.boxes[i], 1.2, tt + 0.15), b.string]));
-    parts.push([box(2.4, 1, 0.7, ts, 0, tt), '#e8e2d6'], [box(2.5, 0.05, 0.8, ts, 1, tt), '#002145'], [box(0.35, 0.25, 0.3, ts - 0.5, 1.05, tt), '#2a2e34'], [box(0.3, 0.18, 0.02, ts - 0.5, 1.15, tt + 0.12), '#7fc3ff']);
+    parts.push([box(2.4, 1, 0.7, ts, 0, tt), '#e8e2d6'], [box(2.5, 0.05, 0.8, ts, 1, tt), '#002145']);
     S.mesh(parts, this.propMat);
+    const base = new THREE.Group();
+    base.position.set(ts, 0, tt - 0.98);
+    S.group.add(base);
+    this.stall = new Stall({ id: 'bookstore', parent: base, top: 1.05, width: 2.4, tray: false, till: -0.5, board: { x: 1.75, z: 1.3, yaw: -0.3 }, say: (t) => this.cast.speak(this.cast.people[0], t, 3000), env: () => this.ctx.shops?.ctx ?? this.ctx });
     const sign = S.sign(5, 1.25, this.signMat);
     sign.position.set(9, 3.6, -10);
     sign.rotation.y = Math.PI;
@@ -82,13 +85,6 @@ export class Bookstore {
   worn(item) {
     const L = this.ctx.avatar.look;
     return Object.entries(item.wear).every(([k, v]) => L[k] === v);
-  }
-
-  get nearBox() {
-    if (!this.site.here) return null;
-    const [s, t] = this.site.local(this.ctx.player.pos);
-    const i = B.boxes.findIndex((bs) => Math.hypot(s - bs, t - (B.till[1] + 0.9)) < 0.45);
-    return SELLS[i] || null;
   }
 
   get near() {
@@ -109,8 +105,7 @@ export class Bookstore {
   get prompt() {
     const P = this.ctx.player;
     if (P.riding || P.driving || P.swimming) return '';
-    const bx = this.nearBox;
-    if (bx) return K.hint('interact') + ' Buy ' + bx.name + ' · ' + money(bx.price);
+    if (this.stall.focus) return this.stall.prompt;
     const it = this.near;
     if (it) {
       if (!owns(it.id)) return K.hint('interact') + ' Buy ' + it.name + ' · ' + money(it.price);
@@ -122,13 +117,8 @@ export class Bookstore {
 
   press() {
     if (!this.prompt) return false;
-    const it = this.near, bx = this.nearBox, { toast, dress } = this.ctx;
-    if (bx) {
-      const r = buyBox('bookstore', bx.id);
-      toast(r.ok ? 'Bought ' + bx.name + ' · −' + money(bx.price) : r.err === 'full' ? 'Backpack full' : 'Not enough on your meal plan', 2200);
-      if (r.ok) this.ctx.sound?.chime?.([784, 988, 1175]);
-      return true;
-    }
+    if (this.stall.focus) return this.stall.buy();
+    const it = this.near, { toast, dress } = this.ctx;
     if (!it) {
       this.cast.chat(this.cast.nearest());
       return true;
@@ -171,6 +161,9 @@ export class Bookstore {
     this.greeted = here;
     this.cast.tags(this.ctx.camera, here && this.ctx.state() === 'play');
     if (!here) return;
+    this.stall.setFocus(this.ctx.state() === 'play' && this.ctx.shops?.aim ? this.stall.pick(this.ctx.shops.aim()) : null);
+    this.stall.refresh({ title: B.name });
+    this.stall.update(dt);
     this.cast.people[0].pose[5] = Math.sin(this.time * 0.5) * 0.4;
     this.cast.people[1].pose[2] = 0.3 + Math.max(0, Math.sin(this.time * 0.8)) * 0.4;
     this.cast.people[2].pose[5] = Math.sin(this.time * 0.6 + 1) * 0.5;

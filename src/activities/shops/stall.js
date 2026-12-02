@@ -1,0 +1,350 @@
+import * as THREE from 'three';
+import { BOXES, TIERS } from '../../player/cosmeticdata.js';
+import { merge, canvasTex } from '../kit/clubkit.js';
+import { box, cyl, propMaterial } from '../kit/socialkit.js';
+import { paintMaterial } from '../../render/paint.js';
+import { buyBox } from '../../economy/inventory.js';
+import { money } from '../../economy/wallet.js';
+import { bindings as K } from '../../core/bindings.js';
+import { stat } from '../../core/stats.js';
+
+// A seller's counter in the world: the boxes as parcels by tier with price tags, a We-buy tray where sold items
+// pile up, a till that prints a receipt, and an A-frame chalkboard with prices and rates. Local coordinates put the
+// seller at the origin facing +z, so x runs along the counter and the customer stands at about z = 2.
+
+/** Every stall by seller id, so a peer's 'shopact' finds the counter it happened at. */
+export const STALLS = new Map();
+
+const SIZE = { cloth: 0.2, style: 0.27, reserve: 0.34 };
+const TAG_W = 0.16, TAG_H = 0.1, AIM = 0.3, TRAY = 6;
+const LINE_Y = (i) => 196 + i * 74;
+const short = (c) => money(c).replace(/\.00$/, '');
+const tierName = (b) => (TIERS.find((t) => t.key === b.tier)?.name ?? b.name).trim().replace(' Stylebox', '');
+const ease = (t) => t * t * (3 - 2 * t);
+const _v = new THREE.Vector3();
+let shared = null;
+const propMat = () => shared || (shared = propMaterial());
+
+/** A wrapped parcel as one vertex-coloured geometry, sitting on y = 0. */
+export function parcelGeo(b, w) {
+  const h = w * 0.58, d = w * 0.74, c = Math.max(0.01, w * 0.045), parts = [
+    [box(w, h, d, 0, 0, 0), b.paper],
+    [box(c, h + 0.004, d + 0.006, 0, -0.002, 0), b.string],
+    [box(w + 0.006, h + 0.004, c, 0, -0.002, 0), b.string],
+  ];
+  if (b.tier !== 'cloth') for (const s of [-1, 1]) parts.push([new THREE.TorusGeometry(w * 0.09, c * 0.45, 5, 10).rotateX(Math.PI / 2).rotateY(s * 0.5).translate(s * w * 0.09, h + c * 0.6, 0), b.string]);
+  if (b.tier === 'reserve') parts.push([new THREE.CylinderGeometry(w * 0.1, w * 0.1, 0.01, 14).rotateX(Math.PI / 2).translate(0, h * 0.55, d / 2 + 0.006), '#f2a900']);
+  return merge(parts);
+}
+
+function tag(g, w, h, { price, label, strike, accent = '#6b2f4a' }) {
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = '#f3e9d2';
+  g.beginPath(); g.moveTo(32, 0); g.lineTo(w, 0); g.lineTo(w, h); g.lineTo(32, h); g.lineTo(0, h - 32); g.lineTo(0, 32); g.closePath(); g.fill();
+  g.fillStyle = '#c9bc9e'; g.beginPath(); g.arc(22, h / 2, 8, 0, 7); g.fill();
+  g.fillStyle = accent; g.fillRect(44, 0, 7, h);
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  const x = 64;
+  if (strike) {
+    g.font = '600 30px system-ui, sans-serif'; g.fillStyle = '#8a8a8a'; g.fillText(strike, x, 32);
+    const sw = g.measureText(strike).width;
+    g.strokeStyle = '#c8102e'; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 2, 36); g.lineTo(x + sw + 2, 28); g.stroke();
+  }
+  g.fillStyle = strike ? '#c8102e' : '#1d1d1f';
+  g.font = '800 ' + (price.length > 6 ? 46 : 56) + 'px system-ui, sans-serif';
+  g.fillText(price, x, strike ? 82 : 66);
+  g.font = '600 26px system-ui, sans-serif'; g.fillStyle = '#5b5040';
+  g.fillText(label, x, strike ? 130 : 124, w - x - 8);
+}
+
+function chalk(g, text, x, y, size, color = '#f4f1e8', align = 'left', max) {
+  g.font = '700 ' + size + 'px system-ui, sans-serif'; g.textAlign = align; g.textBaseline = 'middle';
+  g.fillStyle = color; g.globalAlpha = 0.92; g.fillText(text, x, y, max);
+  g.globalAlpha = 0.22; g.fillText(text, x + 1.5, y + 1, max); g.globalAlpha = 1;
+}
+
+function wrap(g, text, max) {
+  const out = [];
+  let line = '';
+  for (const w of text.split(' ')) {
+    const next = line ? line + ' ' + w : w;
+    if (line && g.measureText(next).width > max) { out.push(line); line = w; } else line = next;
+  }
+  return line ? [...out, line] : out;
+}
+
+export class Stall {
+  /**
+   * o: { id, parent, top, width, tray, till (x), board ({ x, z, yaw } or null), say(text), env() } where env()
+   * returns the shared context: camera, avatar, sound, net and tip.
+   */
+  constructor(o) {
+    this.o = o;
+    this.id = o.id;
+    this.boxes = BOXES.filter((b) => b.shop === o.id);
+    this.root = new THREE.Group();
+    o.parent.add(this.root);
+    this.targets = [];
+    this.focus = null;
+    this.hands = [];
+    this.pile = [];
+    this.receiptT = -1;
+    this.materials = [];
+    this.info = '';
+    this.build();
+    STALLS.set(o.id, this);
+  }
+
+  paper(w, h, cw, ch, draw) {
+    const tex = canvasTex(cw, ch, draw);
+    const mat = paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, transparent: true, alphaTest: 0.5 }));
+    this.materials.push(mat);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    mesh.userData.redraw = (fn) => { fn(tex.image.getContext('2d'), cw, ch); tex.needsUpdate = true; };
+    return mesh;
+  }
+
+  build() {
+    const { top: T, width: W } = this.o, parts = [];
+    let x = -W / 2 + 0.12;
+    this.boxes.forEach((b, i) => {
+      const w = SIZE[b.tier] ?? 0.27, cx = x + w / 2, z = 0.98 + (i % 2) * 0.04;
+      const mesh = new THREE.Mesh(parcelGeo(b, w), propMat());
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.position.set(cx, T, z);
+      mesh.rotation.y = (i - 1) * 0.12;
+      const label = tierName(b);
+      const t = this.paper(TAG_W, TAG_H, 256, 160, (g, cw, ch) => tag(g, cw, ch, { price: short(b.price), label, accent: b.string }));
+      t.position.set(cx, T + 0.07, 1.31);
+      t.rotation.x = -0.35;
+      parts.push([box(0.008, 0.03, 0.008, cx, T, 1.3), '#3a2b1f']);
+      this.root.add(mesh, t);
+      this.targets.push({ kind: 'box', box: b, mesh, tag: t, at: new THREE.Vector3(cx, T + w * 0.3, z), y: T, ty: T + 0.07, lift: 0 });
+      x += w + 0.07;
+    });
+    if (this.o.tray) {
+      const tx = W / 2 - 0.36, tz = 1.08;
+      parts.push([box(0.44, 0.02, 0.28, tx, T, tz), '#6e4b2e']);
+      for (const [dx, dz, w, d] of [[0, -0.13, 0.44, 0.02], [0, 0.13, 0.44, 0.02], [-0.21, 0, 0.02, 0.28], [0.21, 0, 0.02, 0.28]]) parts.push([box(w, 0.045, d, tx + dx, T, tz + dz), '#5a3a22']);
+      parts.push([box(0.01, 0.14, 0.01, tx - 0.15, T, tz - 0.12), '#3a2b1f']);
+      this.trayTag = this.paper(TAG_W, TAG_H, 256, 160, () => {});
+      this.trayTag.position.set(tx - 0.15, T + 0.19, tz - 0.11);
+      this.trayTag.rotation.x = -0.2;
+      this.root.add(this.trayTag);
+      this.tray = { x: tx, z: tz, y: T + 0.02 };
+      this.targets.push({ kind: 'tray', tag: this.trayTag, at: new THREE.Vector3(tx, T + 0.05, tz), ty: T + 0.19, lift: 0 });
+    }
+    const kx = this.o.till ?? W / 2 - 0.3, kz = this.o.tray ? 0.72 : 0.9;
+    parts.push([box(0.28, 0.13, 0.22, kx, T, kz), '#2a2e34'], [box(0.26, 0.035, 0.11, kx, T + 0.13, kz + 0.04, 0), '#c9c2b0'], [box(0.24, 0.1, 0.03, kx, T + 0.13, kz - 0.08), '#2a2e34']);
+    this.display = this.paper(0.2, 0.06, 256, 77, (g, w, h) => { g.fillStyle = '#0d1a12'; g.fillRect(0, 0, w, h); });
+    this.display.position.set(kx, T + 0.205, kz - 0.064);
+    this.receipt = this.paper(0.09, 0.13, 180, 260, () => {});
+    this.receipt.geometry.translate(0, -0.065, 0);
+    this.slip = new THREE.Group();
+    this.slip.position.set(kx - 0.04, T + 0.13, kz + 0.11);
+    this.slip.rotation.x = -1.1;
+    this.slip.add(this.receipt);
+    this.slip.visible = false;
+    this.root.add(this.display, this.slip);
+    if (this.o.board) {
+      const { x: bx, z: bz, yaw } = this.o.board, BW = 0.92, BH = 1.3, lean = 0.17;
+      const frame = new THREE.Group();
+      frame.position.set(bx, 0, bz);
+      frame.rotation.y = yaw;
+      const legs = [];
+      for (const s of [-1, 1]) {
+        legs.push([new THREE.BoxGeometry(0.045, 2.0, 0.045).translate(0, 1.0, 0).rotateX(-lean).translate(s * (BW / 2 + 0.03), 0, 0.12), '#6e4b2e']);
+        legs.push([new THREE.BoxGeometry(0.04, 1.94, 0.04).translate(0, 0.97, 0).rotateX(lean).translate(s * (BW / 2 + 0.03), 0, -0.2), '#6e4b2e']);
+      }
+      legs.push([new THREE.BoxGeometry(BW + 0.08, 0.04, 0.03).translate(0, 0.58, 0).rotateX(-lean).translate(0, 0, 0.13), '#6e4b2e']);
+      const lm = new THREE.Mesh(merge(legs), propMat());
+      lm.castShadow = true;
+      this.face = this.paper(BW, BH, 512, 720, () => {});
+      this.face.material.transparent = false;
+      this.face.material.alphaTest = 0;
+      this.face.position.set(0, 0.62 + BH / 2, 0.14 - Math.sin(lean) * (0.62 + BH / 2) + 0.03);
+      this.face.rotation.x = -lean;
+      frame.add(lm, this.face);
+      this.root.add(frame);
+      frame.updateMatrix();
+      this.face.updateMatrix();
+      this.boxes.forEach((b, i) => {
+        const at = new THREE.Vector3(0, (0.5 - LINE_Y(i) / 720) * BH, 0.01).applyMatrix4(this.face.matrix).applyMatrix4(frame.matrix);
+        this.targets.push({ kind: 'line', box: b, i, at, lift: 0 });
+      });
+    }
+    const mesh = new THREE.Mesh(merge(parts), propMat());
+    mesh.castShadow = mesh.receiveShadow = true;
+    this.root.add(mesh);
+    this.ring(0, '');
+  }
+
+  /** Redraws the board and the tray tag when what they show changes. info: { title, buys, time, glut, next }. */
+  refresh(info) {
+    const key = JSON.stringify(info) + '|' + (this.focus?.kind === 'line' ? this.focus.i : -1);
+    if (key === this.info) return;
+    this.info = key;
+    if (this.trayTag) {
+      const n = info.next;
+      this.trayTag.userData.redraw((g, w, h) => tag(g, w, h, n ? { price: short(n.price), label: n.name, strike: n.was ? short(n.was) : null } : { price: 'We buy', label: info.buys }));
+    }
+    if (!this.face) return;
+    const hl = this.focus?.kind === 'line' ? this.focus.i : -1;
+    this.face.userData.redraw((g, w, h) => {
+      g.fillStyle = '#23302a'; g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#8a6440'; g.lineWidth = 22; g.strokeRect(0, 0, w, h);
+      chalk(g, info.title.toUpperCase(), w / 2, 62, 44, '#f4f1e8', 'center', w - 50);
+      this.boxes.forEach((b, i) => {
+        const y = LINE_Y(i);
+        if (i === hl) { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, y, w / 2 - 26, 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
+        g.fillStyle = b.paper; g.fillRect(40, y - 17, 40, 32);
+        g.fillStyle = b.string; g.fillRect(57, y - 17, 6, 32); g.fillRect(40, y - 4, 40, 6);
+        chalk(g, tierName(b), 98, y, 38);
+        chalk(g, short(b.price), w - 40, y, 44, '#ffd77a', 'right');
+      });
+      let y = 420;
+      if (info.buys) {
+        chalk(g, 'We buy', 40, y, 34, '#ffd77a');
+        g.font = '700 30px system-ui, sans-serif';
+        for (const l of wrap(g, info.buys, w - 80)) { y += 40; chalk(g, l, 40, y, 30); }
+      }
+      if (info.time) { y += 46; chalk(g, info.time, 40, y, 30, '#9fe0b0', 'left', w - 80); }
+      if (info.glut) {
+        y += 56;
+        chalk(g, info.glut.name, 40, y, 30, '#f4f1e8', 'left', w - 220);
+        chalk(g, short(info.glut.price) + ' ↓', w - 40, y, 36, '#ff8a8a', 'right');
+        y += 42;
+        const was = short(info.glut.was);
+        chalk(g, was, 40, y, 28, '#c9c9c0');
+        const sw = g.measureText(was).width;
+        g.strokeStyle = '#ff8a8a'; g.lineWidth = 4; g.beginPath(); g.moveTo(36, y + 6); g.lineTo(44 + sw, y - 8); g.stroke();
+        chalk(g, 'Too many today', w - 40, y, 28, '#ff8a8a', 'right');
+      }
+    });
+  }
+
+  /** The target a ray points at: the one nearest the ray within about 17°, or null. */
+  pick(ray) {
+    this.root.updateWorldMatrix(true, false);
+    let best = null, ba = Math.tan(AIM);
+    for (const t of this.targets) {
+      const v = _v.copy(t.at).applyMatrix4(this.root.matrixWorld).sub(ray.origin), along = v.dot(ray.direction);
+      if (along < 0.3) continue;
+      const a = Math.sqrt(Math.max(0, v.lengthSq() - along * along)) / along;
+      if (a < ba) { ba = a; best = t; }
+    }
+    return best;
+  }
+
+  setFocus(t) {
+    if (t === this.focus) return;
+    this.focus = t;
+    this.info = this.info + '*';
+  }
+
+  get prompt() {
+    const t = this.focus;
+    return t?.box ? K.hint('interact') + ' Buy ' + t.box.name + ' · ' + short(t.box.price) : '';
+  }
+
+  /** Buys the focused box. Returns false if a box isn't focused. */
+  buy() {
+    const b = this.focus?.box;
+    if (!b) return false;
+    const r = buyBox(this.id, b.id), env = this.o.env();
+    if (!r.ok) {
+      this.o.say?.(r.err === 'full' ? 'Your backpack is full.' : 'That one is ' + short(b.price) + '. Not enough on your meal plan.');
+      return true;
+    }
+    stat('shop.boxes');
+    this.ring(-b.price, b.name);
+    this.handover(env.avatar, b);
+    env.sound?.chime?.([784, 988, 1175]);
+    env.net?.send('shopact', { s: this.id, k: 'buy', id: b.id });
+    return true;
+  }
+
+  /** The till's display and a receipt. c in cents, negative for a purchase. */
+  ring(c, label) {
+    this.display.userData.redraw((g, w, h) => {
+      g.fillStyle = '#0d1a12'; g.fillRect(0, 0, w, h);
+      if (!label) return;
+      g.fillStyle = '#7dffa0'; g.font = '800 50px ui-monospace, monospace'; g.textAlign = 'right'; g.textBaseline = 'middle';
+      g.fillText((c < 0 ? '' : '+') + money(Math.abs(c)), w - 14, h / 2 + 2);
+    });
+    if (!label) return;
+    this.receipt.userData.redraw((g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = '#fbfaf5'; g.fillRect(0, 0, w, h - 10);
+      for (let x = 0; x < w; x += 15) { g.beginPath(); g.moveTo(x, h - 10); g.lineTo(x + 7.5, h); g.lineTo(x + 15, h - 10); g.fill(); }
+      g.fillStyle = '#1d1d1f'; g.textBaseline = 'middle'; g.textAlign = 'center';
+      g.font = '700 20px ui-monospace, monospace'; g.fillText(c < 0 ? 'SOLD TO YOU' : 'PAID OUT', w / 2, 30, w - 16);
+      g.fillRect(14, 52, w - 28, 2);
+      g.textAlign = 'left'; g.font = '600 18px ui-monospace, monospace';
+      wrap(g, label, w - 28).slice(0, 3).forEach((l, i) => g.fillText(l, 14, 84 + i * 26));
+      g.textAlign = 'right'; g.font = '800 30px ui-monospace, monospace'; g.fillText(money(Math.abs(c)), w - 14, 200);
+    });
+    this.receiptT = 0;
+    this.slip.visible = true;
+  }
+
+  /** The seller passes a parcel over: it sits in the avatar's hands for a moment. */
+  handover(av, b) {
+    if (!av || av.prop) return;
+    const w = 0.3, geo = parcelGeo(b, w).translate(0, -w * 0.29, 0.04);
+    const prop = new THREE.Mesh(geo, propMat());
+    prop.castShadow = true;
+    this.hands.push({ av, prop, t: 0 });
+  }
+
+  /** A sold item lands on the tray. model is the item's mesh, which the tray scales down. */
+  place(model) {
+    if (!this.tray || !model) return;
+    const b = new THREE.Box3().setFromObject(model), s = b.getSize(_v), k = 0.1 / Math.max(s.x, s.y, s.z, 1e-3);
+    const wrapG = new THREE.Group();
+    wrapG.add(model);
+    model.position.y -= b.min.y;
+    wrapG.scale.setScalar(Math.min(1.2, k));
+    const i = this.pile.length;
+    wrapG.position.set(this.tray.x - 0.14 + (i % 3) * 0.14, this.tray.y, this.tray.z - 0.06 + Math.floor(i / 3) % 2 * 0.12);
+    wrapG.rotation.y = i * 1.7;
+    this.root.add(wrapG);
+    this.pile.push({ obj: wrapG, t: 0 });
+    if (this.pile.length > TRAY) this.pile.shift().obj.removeFromParent();
+    this.pile.forEach((p, j) => p.obj.position.set(this.tray.x - 0.14 + (j % 3) * 0.14, this.tray.y, this.tray.z - 0.06 + Math.floor(j / 3) * 0.12));
+  }
+
+  update(dt) {
+    const e = 1 - Math.exp(-12 * dt);
+    for (const t of this.targets) {
+      t.lift += ((t === this.focus ? 1 : 0) - t.lift) * e;
+      if (t.mesh) t.mesh.position.y = t.y + t.lift * 0.05;
+      if (t.tag) {
+        t.tag.scale.setScalar(1 + t.lift * 0.5);
+        t.tag.position.y = t.ty + t.lift * 0.06;
+      }
+    }
+    if (this.receiptT >= 0) {
+      this.receiptT += dt;
+      this.receipt.scale.y = Math.max(0.01, ease(Math.min(1, this.receiptT / 0.7)));
+      if (this.receiptT > 5) {
+        this.receiptT = -1;
+        this.slip.visible = false;
+        this.ring(0, '');
+      }
+    }
+    for (const p of this.pile) p.t += dt;
+    while (this.pile.length && this.pile[0].t > 180) this.pile.shift().obj.removeFromParent();
+    for (const h of this.hands) {
+      h.t += dt;
+      const w = h.t < 0.3 ? h.t / 0.3 : h.t < 1.6 ? 1 : Math.max(0, 1 - (h.t - 1.6) / 0.3);
+      if (h.av.prop && h.av.prop !== h.prop) h.t = 9;
+      else if (h.t < 1.9) h.av.attachToHands(h.prop, 'showTwo', w);
+    }
+    for (const h of this.hands.filter((h) => h.t >= 1.9)) {
+      if (h.av.prop === h.prop) h.av.detachFromHands();
+      h.prop.geometry.dispose();
+    }
+    this.hands = this.hands.filter((h) => h.t < 1.9);
+  }
+}
