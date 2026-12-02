@@ -58,7 +58,8 @@ import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
 import { Transit } from './world/transit.js';
 import { store } from './core/store.js';
-import { connect, saveProfile } from './net/account.js';
+import { connect, saveProfile, account } from './net/account.js';
+import { mountAccount } from './ui/phone/account.js';
 import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
@@ -228,6 +229,10 @@ const remote = await Promise.race([remoteLook, new Promise((r) => setTimeout(r, 
 if (remote) {
   store.set('look', remote);
   startName = remote.name;
+  if (account.signedIn) {
+    store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
+    if (firstRun) phone.lockscreen();
+  }
 }
 const avatar = new Avatar({ ...(remote || savedLook || randomLook()), name: startName });
 if (savedLook && avatar.look.name !== savedLook.name) store.set('look', avatar.look);
@@ -277,6 +282,9 @@ function toast(text, ms = 2600) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
+
+if (account.signedIn) toast(account.email ? 'Signed in as ' + account.email : 'Signed in', 4000);
+else if (account.linkError) toast('That sign-in link has expired or was already used.', 4000);
 
 onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') toast('+' + money(gain) + ' meal plan', 1800); });
 
@@ -854,6 +862,7 @@ held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: t
 held.open("phone");
 const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; } });
 phone.addApp(settingsApp({ sync: syncMenu }));
+mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'));
 const photo = new PhoneCamera({
   canvas, held, sound, toast, lock: lockPointer,
   busy: () => state !== 'play' || mapOpen || farming.open || shops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),

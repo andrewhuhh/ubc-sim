@@ -205,7 +205,7 @@ npm run dev                # wrangler dev: the game and /api on http://localhost
 npm test                   # API tests (vitest in the Workers runtime via Miniflare)
 ```
 
-The plain static server above still works for everything except accounts. Schema changes go in a new numbered file in `server/migrations/`, applied to production with `npm run db:migrate:remote` before the code that needs it deploys.
+Put `EMAIL_DEV_LOG=1` in `.dev.vars` (gitignored) to have `wrangler dev` print magic sign-in links to the terminal instead of emailing them. The plain static server above still works for everything except accounts. Schema changes go in a new numbered file in `server/migrations/`, applied to production with `npm run db:migrate:remote` before the code that needs it deploys.
 
 ## Credits
 

@@ -5,7 +5,7 @@ export default defineConfig(async () => ({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
-      miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations('server/migrations') } },
+      miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations('server/migrations'), RESEND_API_KEY: 'test-key' } },
     }),
   ],
   test: {

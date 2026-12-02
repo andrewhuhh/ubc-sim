@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Save your progress: the phone's Settings (Online) takes an email and sends a one-time sign-in link; opening it attaches the email to your account, and the same link on another device signs into the same account with your name and look.
 - Guest accounts: a Worker API (`server/`, `/api/*`) with D1 gives every browser a guest account on its first visit, keeps your name and look on it, and uploads your local progress once to a versioned server save. The game keeps working offline or without the API. `npm test` runs the API tests.
 - First-time tips: the first time you meet fishing, a casino table, paintball, the phone, the notebook, the backpack, seed planting, the quick cursor or a club or venue activity, a short tip appears next to it until you press H, Esc or click it. Activity intro toasts moved into these tips, and Reset tips in the phone's Settings (World) shows them again.
 - Out-of-date client notice: every deploy stamps `version.json` (commit SHA and build time) through a wrangler custom build, the game checks it every five minutes and when the tab regains focus, and a newer build shows a "new version is out" card whose Reload saves your spot and puts you back where you were. Multiplayer hellos carry the build, so a peer on a newer build triggers an immediate check, and the resource view and exported log show the running version.
