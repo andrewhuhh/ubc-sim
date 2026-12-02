@@ -101,6 +101,8 @@ button, select, input { font: inherit; }
 .pin-arrow i::before { content: ''; display: block; width: 100%; height: 100%; background: var(--c, var(--ui-gold)); clip-path: polygon(8% 12%, 96% 50%, 8% 88%, 34% 50%); }
 .pin-arrow span { font-weight: 600; font-variant-numeric: tabular-nums; }
 #fps { top: 44px; left: 18px; font: 600 11px ui-monospace, monospace; }
+#update { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--ui-s2); max-width: min(520px, 92vw); padding: 8px 10px 8px 14px; font-size: var(--ui-t-sm); pointer-events: auto; }
+#update small { display: block; color: var(--ui-ink-2); font-size: var(--ui-t-xs); }
 #devpanel { position: absolute; top: 92px; left: 18px; width: 316px; padding: 8px; border-radius: var(--ui-r-sm); background: rgba(8, 16, 32, 0.82); color: #e9eef6; font: 500 10.5px/1.4 ui-monospace, monospace; pointer-events: auto; z-index: var(--ui-z-hud); }
 #devpanel canvas { display: block; width: 300px; height: 70px; border-radius: 4px; }
 #devpanel .dp-legend { margin: 3px 0 6px; color: #b9c3d3; }
