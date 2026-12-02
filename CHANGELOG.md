@@ -8,6 +8,9 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Named OSM sites: colleges, residences, research fields and construction sites get a label, a dashed outline on the map, a Map search entry and the location readout. Saint John's College shows as the Lower Mall Precinct construction site (hoarding, crane, trailers) and Totem Field as research plots with the climate station; UBC Farm's research plots get signs, and emergency phones light up blue at night.
+- `data/campus.json` carries more OSM: a `sites` list, addresses, operators, websites, descriptions, artists, inscriptions and UBC building numbers, building entrances and path surfaces. `tools/osm-coverage.py` audits what OSM has against it; the table and schema are in `docs/OSM-COVERAGE.md`.
+
 - Ambushes: very rarely, right as you land a fish of Epic or lower, a legendary that lives at the spot takes it and a second fight starts. Land the legendary to keep it (it shows in the room's chat as an ambush); lose it and both are gone. The server rolls it, and a first-time tip explains it. `?ambush` on localhost forces one on every offline catch.
 - A moon: a disc with a soft halo crosses the night sky with the game clock, and its cool light casts soft shadows; clouds and rain dim it.
 - A flashlight: a real light from your chest that lights where you look, on C. Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.

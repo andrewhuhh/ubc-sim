@@ -1,0 +1,120 @@
+# OSM coverage
+
+What OpenStreetMap has inside the playable bbox (49.2405, -123.273 to 49.2825, -123.218) and what `data/campus.json` keeps. Regenerate the table with `python3 tools/osm-coverage.py --fetch --before <old campus.json>` after a data rebuild ("Rebuild campus data", which runs `tools/build_campus_data.py --fetch`).
+
+Counts are OSM features with the tag (nodes, ways and relations, the whole bbox including Pacific Spirit and the water). "Kept before" is campus.json before the named-sites pass (Dec 2, 2026), "Kept now" after it. Gaps owned by another thread are marked with its code.
+
+| Family | OSM tags | In OSM | Kept before | Kept now | Where it lands, or who owns the gap |
+| --- | --- | --- | --- | --- | --- |
+| Named sites | amenity=university / college | 6 | 0 | 4 | sites (boundary, label, place); colleges that are buildings stay buildings |
+| Named sites | amenity=research_institute | 15 | 0 | 13 | sites (areas) and pois t=research (field plots); ones inside buildings are skipped |
+| Named sites | amenity=school / kindergarten / childcare | 16 | 0 | 5 | sites t=school when mapped as an area |
+| Named sites | landuse=residential (named) | 25 | 0 | 25 | sites t=residence |
+| Named sites | landuse=construction | 11 | 0 | 4 | ground as areas t=dirt before and now; named ones also sites t=construction with a generated layout |
+| Named sites | landuse=farmland / allotments / farmyard | 52 | 52 | 52 | areas t=farm; named ones also sites t=farm or research |
+| Named sites | landuse=commercial / retail / industrial / civic / religious | 12 | 0 | 7 | sites (named only); unnamed ones carry no game meaning |
+| Named sites | leisure=nature_reserve, boundary=protected_area | 5 | 0 | 2 | sites t=reserve |
+| Landuse and leisure areas | landuse=grass / meadow / recreation_ground | 435 | 437 | 437 | areas t=grass (includes natural=grassland and the golf course) |
+| Landuse and leisure areas | leisure=park / garden | 69 | 69 | 69 | areas |
+| Landuse and leisure areas | leisure=pitch / stadium / track | 111 | 93 | 93 | areas t=pitch/track; sport=* is not kept (court markings: UBCS-124) |
+| Landuse and leisure areas | leisure=swimming_pool | 80 | 80 | 80 | areas t=pool |
+| Landuse and leisure areas | leisure=playground | 22 | 0 | 0 | ground only (as plaza); equipment is a campus prop (UBCS-124) |
+| Landuse and leisure areas | leisure=sports_centre / fitness_station / pitch_area | 31 | 0 | 18 | named ones as sites t=sports |
+| Art and history | tourism=artwork, historic=* | 59 | 52 | 55 | pois (artworks, named monuments and memorials, ruins, inscribed plaques; rendered by landmarks/) |
+| Art and history | artist_name / inscription | 32 | 0 | 31 | ar / ins on pois |
+| Art and history | tourism=information (boards, maps) | 88 | 31 | 38 | furniture.board (outdoor boards and maps); named ones also pois t=board |
+| Art and history | tourism=viewpoint / museum / attraction | 21 | 18 | 18 | pois |
+| Street furniture | amenity=fountain | 24 | 24 | 24 | pois t=fountain |
+| Street furniture | amenity=bench, leisure/amenity=picnic_table | 433 | 419 | 419 | furniture (indoor and upper-level ones skipped) |
+| Street furniture | amenity=bicycle_parking | 332 | 283 | 283 | furniture.rack (sheds, lockers and areas skipped) |
+| Street furniture | amenity=waste_basket / recycling / waste_disposal | 125 | 123 | 123 | furniture |
+| Street furniture | emergency=phone | 53 | 48 | 48 | furniture.sos, blue light from landmarks/sites.js |
+| Street furniture | amenity=drinking_water | 7 | 7 | 7 | furniture.water |
+| Street furniture | amenity=post_box / vending_machine / telephone / bicycle_repair_station | 37 | 36 | 36 | furniture |
+| Street furniture | amenity=toilets / bicycle_rental / car_sharing / parking_entrance | 84 | 0 | 0 | not kept (Mobi docks and toilets are campus props: UBCS-124) |
+| Street furniture | emergency=fire_hydrant / defibrillator / fire_service_inlet | 98 | 0 | 0 | not kept (campus props: UBCS-124) |
+| Street furniture | highway=street_lamp | 236 | 0 | 0 | not kept; lamps are generated along paths (world/lamps.js) |
+| man_made | man_made=flagpole | 6 | 6 | 6 | pois |
+| man_made | man_made=tower (observation, cooling, test) | 4 | 0 | 3 | pois t=tower (named nodes; the searchlight towers are modelled in landmarks/northshore.js) |
+| man_made | man_made=mast / surveillance / street_cabinet / manhole | 120 | 0 | 0 | not kept (small props: UBCS-124) |
+| man_made | man_made=monitoring_station / chimney / water_works / other | 32 | 0 | 0 | not kept; monitoring stations stop the generated Totem Field station |
+| Buildings | building / building:part | 1508 | 1493 | 1493 | buildings (parts split, underground skipped) |
+| Buildings | named buildings | 489 | 478 | 478 | buildings n |
+| Buildings | building:levels | 244 | 236 | 236 | buildings l (and H) |
+| Buildings | height | 367 | 1493 | 1493 | buildings H (from height, else levels, else size) |
+| Buildings | roof:shape / colour / material | 59 | 59 | 59 | buildings rs, rc, rm |
+| Buildings | ubc:building_num | 364 | 0 | 362 | buildings no |
+| Metadata | addresses (addr:street) | 1024 | 0 | 381 | ad on buildings, pois, sites (shops keep none) |
+| Metadata | operator | 520 | 0 | 37 | op (most operators sit on furniture, parking and transit, not kept) |
+| Metadata | website | 213 | 0 | 89 | w |
+| Metadata | description | 48 | 0 | 13 | d |
+| Metadata | alt_name / short_name / loc_name / official_name | 109 | 0 | 31 | alt |
+| Metadata | start_date | 41 | 0 | 36 | sd |
+| Entrances | entrance=* | 337 | 0 | 337 | entrances {kind: [x, z, ...]} |
+| Paths | highway=footway / path / cycleway / pedestrian / steps / track | 3530 | 3446 | 3447 | roads t=path/steps (split at the coast, tunnels and indoor corridors skipped) |
+| Paths | surface (non-plain) | 750 | 0 | 730 | roads s (asphalt and concrete left implicit) |
+| Paths | highway=crossing / lit / tactile_paving / incline | 2095 | 0 | 0 | not kept (crossings feed parked-car gaps only) |
+| Barriers | barrier=bollard | 138 | 135 | 135 | furniture.bollard |
+| Barriers | barrier=fence / wall / gate / retaining_wall / chain | 282 | 0 | 0 | not kept (fences and gates: UBCS-122) |
+| Barriers | barrier=hedge | 101 | 0 | 0 | not kept (vegetation: UBCS-121) |
+| Barriers | barrier=kerb | 627 | 0 | 0 | not kept (kerb nodes on crossings) |
+| Vegetation | natural=tree | 933 | 25904 | 25904 | trees (OSM trees plus scattered wood and park trees; species: UBCS-121) |
+| Vegetation | natural=tree_row / shrubbery / scrub / wetland | 54 | 21 | 21 | areas t=scrub; tree rows not kept (UBCS-121) |
+| Other | power=* | 125 | 0 | 0 | not kept |
+
+## Named places without footprints
+
+- **Saint John's College** is `landuse=construction` in OSM with no buildings: the college was decommissioned and demolished for UBC's Lower Mall Precinct student housing, with construction from fall 2026 ([SHCS](https://shcs.ubc.ca/news-updates/st-johns-college-decomissioning-and-demolition/), [BC Gov](https://news.gov.bc.ca/releases/2024PSFS0036-001343)). So it is a construction site in the game, not invented college buildings: hoarding along the boundary with gaps where paths cross, a tower crane, site trailers, a container and a gravel pile.
+- **Totem Field Research Station** is `landuse=farmland` with only Totem Field Studios inside. It is open research plots with the UBC Climate Station, so it gets a climate station (mast, Stevenson screen, fenced enclosure), a tool shed and corner stakes for up to ten trial plots.
+- Every named site gets its boundary on the map (dashed outline for colleges, residences, campuses, schools, research and construction sites), a place entry (Map search and hover), the location readout ("Saint John's College · Construction site") and an in-world label.
+
+Generated layouts are rebuilt on every data build and only for named construction and research sites of at least 2,500 m² where OSM buildings cover under 5% of the site and no water lies inside. Every piece is placed clear of OSM buildings and paths, so a footprint added to OSM later replaces the generated content on the next rebuild. Generated sites carry `g: 1`.
+
+## Schema
+
+Additions to `data/campus.json`. Every key is optional unless noted, and coordinates are metres in the world frame like the rest of the file.
+
+### Metadata keys (buildings, pois, sites)
+
+| Key | OSM tag |
+| --- | --- |
+| `ad` | `addr:housenumber` + `addr:street` ("2111 Lower Mall") |
+| `op` | `operator` |
+| `alt` | `alt_name`, else `short_name`, `loc_name`, `official_name` |
+| `d` | `description` (160 characters at most) |
+| `w` | `website` / `contact:website` |
+| `sd` | `start_date` |
+| `ar` | `artist_name` / `artist` |
+| `ins` | `inscription` (160 characters at most) |
+| `ma` | `material` |
+| `no` | `ubc:building_num` |
+
+Buildings already carried `n` name, `H` height, `m` min height, `k` kind, `l` levels, `rl` roof levels, `rh` roof height, `rs` roof shape, `mt` material, `c` colour, `rc` roof colour, `rm` roof material, `a` amenity.
+
+### `sites`: named areas
+
+`[{ n, t, k, x, z, r, p, h?, ...meta, g?, gen? }]`, largest first.
+
+- `n` name, `k` the OSM tag that made it a site (`landuse=construction`).
+- `t` kind: `campus`, `college`, `research`, `school`, `health`, `worship`, `construction`, `residence`, `commercial`, `industrial`, `civic`, `farm`, `reserve`, `park`, `sports`, `historic`.
+- `x`, `z` label point (inside the outline), `r` half the bounding-box diagonal in metres.
+- `p` outline `[x, z, ...]`, `h` holes, as in `areas`.
+- `g: 1` when the site has generated content, in `gen`:
+  - `hoard`: hoarding polylines `[[x, z, ...], ...]`.
+  - `items`: `[[kind, x, z, yaw], ...]` with kind `crane`, `trailer`, `container`, `pile`, `station`, `shed` or `stake`.
+
+### `pois`: new kinds
+
+Besides the metadata keys, `pois` gains `research` (named research plots outside buildings, with `op` and `w`), `board` (named information boards), `ruins`, `tower` and `plaque` (unnamed plaques with an `ins`). Boards are drawn by the street furniture and plaques by `landmarks/artworks.js`; research plots get a sign post.
+
+### `entrances`
+
+`{ kind: [x, z, ...] }`, kind being OSM's `entrance` value (`main`, `yes`, `service`, `exit`, `staircase`, ...).
+
+### Road surfaces
+
+`roads[].s`: the OSM `surface` when it isn't plain paving (`paving_stones`, `dirt`, `wood`, `gravel`, `fine_gravel`, `compacted`, `ground`, `grass`, `sett`, ...). Missing means asphalt or concrete.
+
+## Size
+
+`data/campus.json` went from 1,604,450 to 1,688,933 bytes (+84 KB, +5.3%): sites 44 KB, building metadata 18 KB, path surfaces 12 KB, POIs 7 KB, entrances 5 KB.

@@ -45,6 +45,8 @@ function drawTerrain(step) {
   return { canvas: cv, minx: x0, minz: z0, w: w * step, h: h * step };
 }
 
+const SITE_OUTLINE = new Set(['college', 'residence', 'construction', 'research', 'school', 'campus']);
+
 export function drawMap(data, scale) {
   const ext = [...data.bounds];
   const grow = (p) => {
@@ -81,6 +83,15 @@ export function drawMap(data, scale) {
     polyPath(g, a, tx, tz);
     g.fill('evenodd');
   }
+  g.setLineDash([4, 3]);
+  g.strokeStyle = 'rgba(96, 84, 72, 0.6)';
+  g.lineWidth = 1.2;
+  for (const s of data.sites || []) {
+    if (!SITE_OUTLINE.has(s.t) || s.r >= 600) continue;
+    polyPath(g, s, tx, tz);
+    g.stroke();
+  }
+  g.setLineDash([]);
   g.lineCap = g.lineJoin = 'round';
   const stroke = (road, color, extra) => {
     g.strokeStyle = color;

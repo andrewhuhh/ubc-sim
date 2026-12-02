@@ -215,7 +215,7 @@ addLandmarks.prepare = (data) => {
   };
 };
 
-class Merge {
+export class Merge {
   constructor() { this.list = []; }
 
   add(geo, m) {
@@ -241,7 +241,7 @@ class Merge {
 }
 
 const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
-function T(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+export function T(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   return new THREE.Matrix4().compose(tmpP.set(x, y, z), tmpQ.setFromEuler(tmpE.set(rx, ry, rz)), tmpS.set(sx, sy, sz));
 }
 const FLAG_WIND = [
