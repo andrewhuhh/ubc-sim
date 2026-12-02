@@ -969,7 +969,7 @@ held.props.kit = sewing.prop;
 held.register({ id: 'kit', key: 'sew', prop: 'kit', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: sewing.root, onKey: (e) => sewing.onKey(e), onOpen: () => sewing.show(true), onClose: () => sewing.show(false) });
 held.open("phone");
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
-const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
+const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet, tip });
 onEconomy((s) => {
   if (trying) return;
   const fit = fitFromCloset(avatar.look.fit, s.closet);

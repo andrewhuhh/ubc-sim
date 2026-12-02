@@ -175,23 +175,32 @@
       </div>
     </div>
     <div data-app="look">
-      <div class="outfits" data-key="outfit"></div>
-      <div class="closet" hidden><h3 class="ui-h">Closet</h3><div class="ui-group"></div></div>
-      <div class="ui-group">
-        <div class="ui-row"><label for="char-name">Name</label><span class="name-field"><input id="char-name" class="ui-input" maxlength="18" autocomplete="off" spellcheck="false"><button id="char-roll" class="ui-btn icon" type="button" title="Random name" aria-label="Random name">&#x1F3B2;</button></span></div>
-        <div class="ui-row"><span>Build</span><div class="ui-seg" data-key="build"><button type="button" data-v="broad">Broad</button><button type="button" data-v="slim">Slim</button></div></div>
-        <div class="ui-row" data-covers="top"><span>Top</span><div class="ui-seg" data-key="top"><button type="button" data-v="hoodie">Hoodie</button><button type="button" data-v="tee">T-shirt</button><button type="button" data-v="jacket">Jacket</button></div></div>
-        <div class="ui-row"><span>Hair</span><div class="ui-seg" data-key="hair"><button type="button" data-v="short">Short</button><button type="button" data-v="long">Long</button><button type="button" data-v="bun">Bun</button><button type="button" data-v="curly">Curly</button><button type="button" data-v="ponytail">Ponytail</button><button type="button" data-v="buzz">Buzz</button><button type="button" data-v="none">None</button></div></div>
-        <div class="ui-row" data-covers="bag"><span>Bag</span><div class="ui-seg" data-key="bag"><button type="button" data-v="none">None</button><button type="button" data-v="backpack">Backpack</button></div></div>
+      <div class="lk-stage"></div>
+      <div class="ui-tabs lk-tabs"><button type="button" data-tab="closet">Closet</button><button type="button" data-tab="basics">Basics</button></div>
+      <div class="lk-pane" data-pane="closet">
+        <div class="lk-slots"></div>
+        <div class="lk-filters"><select class="ui-select" data-f="band" aria-label="Rarity"></select><select class="ui-select" data-f="box" aria-label="Box"></select><select class="ui-select" data-f="sort" aria-label="Sort"></select><button type="button" class="lk-owned">Owned</button></div>
+        <div class="lk-grid"></div>
+        <p class="lk-empty" hidden>Nothing here</p>
       </div>
-      <h3 class="ui-h">Colours</h3>
-      <div class="ui-group">
-        <div class="ui-row stack" data-covers="top"><span>Top</span><div class="swatches" data-key="topColor"></div></div>
-        <div class="ui-row stack" data-covers="bottom"><span>Pants</span><div class="swatches" data-key="pantsColor"></div></div>
-        <div class="ui-row stack"><span>Skin</span><div class="swatches" data-key="skin"></div></div>
-        <div class="ui-row stack"><span>Hair</span><div class="swatches" data-key="hairColor"></div></div>
+      <div class="lk-pane" data-pane="basics" hidden>
+        <div class="ui-row stack lk-outfits" data-covers="outfit"><span>Outfit</span><div class="outfits lk-opts" data-key="outfit"></div></div>
+        <div class="ui-group">
+          <div class="ui-row"><label for="char-name">Name</label><span class="name-field"><input id="char-name" class="ui-input" maxlength="18" autocomplete="off" spellcheck="false"><button id="char-roll" class="ui-btn icon" type="button" title="Random name" aria-label="Random name">&#x1F3B2;</button></span></div>
+          <div class="ui-row"><span>Build</span><div class="ui-seg" data-key="build"><button type="button" data-v="broad">Broad</button><button type="button" data-v="slim">Slim</button></div></div>
+          <div class="ui-row stack" data-covers="top"><span>Top</span><div class="lk-opts" data-key="top"></div></div>
+          <div class="ui-row stack"><span>Hair</span><div class="lk-opts" data-key="hair"></div></div>
+          <div class="ui-row stack" data-covers="bag"><span>Bag</span><div class="lk-opts" data-key="bag"></div></div>
+        </div>
+        <h3 class="ui-h">Colours</h3>
+        <div class="ui-group">
+          <div class="ui-row stack" data-covers="top"><span>Top</span><div class="swatches" data-key="topColor"></div></div>
+          <div class="ui-row stack" data-covers="bottom"><span>Pants</span><div class="swatches" data-key="pantsColor"></div></div>
+          <div class="ui-row stack"><span>Skin</span><div class="swatches" data-key="skin"></div></div>
+          <div class="ui-row stack"><span>Hair</span><div class="swatches" data-key="hairColor"></div></div>
+        </div>
+        <div class="ui-btns"><button id="char-random" class="ui-btn" type="button">Randomize</button><button id="char-reset" class="ui-btn" type="button">Reset</button></div>
       </div>
-      <div class="ui-btns"><button id="char-random" class="ui-btn" type="button">Randomize</button><button id="char-reset" class="ui-btn" type="button">Reset</button></div>
     </div>
   </div>
 
