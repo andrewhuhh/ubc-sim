@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { chuckReturn, rand } from './rules.js';
+import { rand } from './rules.js';
+import { DICE } from './house.js';
 import { FACES, ChipStacks, feltPad, padAt } from './kit.js';
-import { balance, spend, earn, money } from '../../economy/wallet.js';
+import { balance, play, money } from '../../economy/wallet.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { stat } from '../../core/stats.js';
 
-const MIN = 50, SPOT = 1000, ROLL = 1.9;
+const { min: MIN, spot: SPOT } = DICE, ROLL = 1.9;
 const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
 const ORDER = [2, 5, 1, 6, 3, 4];
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -157,20 +158,41 @@ export class Dice {
 
   go() {
     const s = this.staked;
-    if (s < MIN || !spend(s, 'dice')) {
+    if (s < MIN || s > balance()) {
       this.msg = 'Not enough on your UBCcard for ' + money(s) + '.';
       return;
     }
     this.last = { ...this.bets };
-    const out = [rand(6) + 1, rand(6) + 1, rand(6) + 1];
-    this.roll = { t: 0, out, flick: [1, 1, 1], next: 0, spin: this.meshes.map(() => [new THREE.Vector3(rand(100) - 50, rand(100) - 50, rand(100) - 50).normalize(), 14 + rand(10)]), from: this.meshes.map((_, i) => this.fest.at(this.b, 0.25 + i * 0.05, -0.15, 1.5)) };
+    const roll = (this.roll = { t: 0, wait: 0, out: null, flick: [1, 1, 1], next: 0, spin: this.meshes.map(() => [new THREE.Vector3(rand(100) - 50, rand(100) - 50, rand(100) - 50).normalize(), 14 + rand(10)]), from: this.meshes.map((_, i) => this.fest.at(this.b, 0.25 + i * 0.05, -0.15, 1.5)) });
     this.msg = 'Rolling…';
     this.fest.say(this.b.npc, 'Dice are flying!');
+    play({ t: 'dice', bets: this.bets }).then((r) => {
+      if (this.roll !== roll) return;
+      if (r.ok) {
+        roll.out = r.out.dice;
+        roll.pay = r.out.pay;
+        this.flips = (this.flips || 0) + roll.wait * 2;
+        return;
+      }
+      this.roll = null;
+      this.msg = r.err === 'funds' ? 'Not enough on your UBCcard for ' + money(s) + '.' : r.err === 'offline' || r.err === 'busy' ? "Can't reach the dealer. Your bets are still yours." : 'The dealer refused those bets.';
+      this.sync();
+    });
   }
 
   tick(dt) {
     const r = this.roll;
     if (!r) return;
+    if (!r.out) {
+      r.wait += dt;
+      this.cage.rotation.set(0, this.b.f.h, 0);
+      this.cage.rotateX(Math.PI * ((this.flips || 0) + r.wait * 2));
+      if ((r.next -= dt) <= 0) {
+        r.next = 0.08;
+        r.flick = r.flick.map(() => rand(6) + 1);
+      }
+      return;
+    }
     r.t += dt;
     const k = Math.min(1, r.t / ROLL), e = (1 - k) ** 2;
     this.cage.rotation.set(0, this.b.f.h, 0);
@@ -195,14 +217,13 @@ export class Dice {
   }
 
   land() {
-    const { out } = this.roll;
+    const { out, pay } = this.roll;
     this.roll = null;
     this.dice = out;
-    const pay = chuckReturn(this.bets, out), s = this.staked;
+    const s = this.staked;
     this.paid = { ...this.bets };
     const best = Math.max(...Object.keys(this.bets).map((f) => out.filter((d) => d === Number(f)).length));
     this.msg = out.join(' · ') + '. ' + (pay ? (best === 3 ? 'Triple! ' : best === 2 ? 'Double! ' : '') + 'You get ' + money(pay) + ' back on ' + money(s) + '.' : 'No match this time.');
-    if (pay) earn(pay / 100, 'dice');
     stat('dice.hand');
     if (pay > s) stat('dice.win');
     if (best === 3) stat('dice.triple');

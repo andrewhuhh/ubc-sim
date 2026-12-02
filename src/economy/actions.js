@@ -1,8 +1,11 @@
 // The economy's rules: what each action does to the wallet, the backpack, the shops' memory of what they
 // bought, the fish and mushroom notebooks and the plants in the ground. The Worker (server/econ.js) runs them as the authority, with its own clock, its own meters and
 // its own prices; the browser (net/ledger.js) runs the same rules to predict the result before the server
-// answers. Pure: it imports only registries, so Node, the Worker and the browser all load it as is.
+// answers. Casino games (roulette, dice, bj) and the poker table bank only run on the server: the browser
+// never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
+// browser all load it as is.
 import { price, category, itemOf } from './prices.js';
+import { spin, roll as chuck, blackjack, POKER } from '../activities/casino/house.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch } from '../activities/fishing/fishloot.js';
@@ -19,8 +22,8 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
 
 /**
  * Money that activities pay out, in cents. `max` caps one payout; the meter is a token bucket per source
- * (`burst` cents, refilling `perMin` a minute) that a payout draws from. Casino games pay from what was
- * staked at them instead (`stake`: the most a payout may return per cent staked since the last payout).
+ * (`burst` cents, refilling `perMin` a minute) that a payout draws from. Casino tables pay through their
+ * own acts instead (see apply).
  */
 export const PAYOUTS = {
   cairn: { max: 1000, burst: 3000, perMin: 1000 },
@@ -31,11 +34,13 @@ export const PAYOUTS = {
   bluechip: { max: 6000, burst: 12000, perMin: 4000 },
   dance: { max: 4000, burst: 8000, perMin: 3000 },
   paintball: { max: 200, burst: 2000, perMin: 600 },
-  blackjack: { stake: 2.5 },
-  dice: { stake: 4 },
-  roulette: { stake: 36 },
-  poker: { stake: 6 },
 };
+
+/**
+ * The house's float at the poker tables, a token bucket per account: a cash-out beyond the chips bought in at
+ * that table (its bank) is paid from it, which covers winnings from the house's bots.
+ */
+export const POKER_HOUSE = { burst: 5000, perMin: 500 };
 
 /**
  * Value of what may be found, in cents, per item kind: a token bucket like PAYOUTS. Produce and seeds are
@@ -134,18 +139,22 @@ function remove(bag, us) {
 
 /**
  * Applies one action to an economy state, in place. `ctx.now` is the clock and `ctx.rand` the random source
- * for rolls; `ctx.meter` (the server's bookkeeping: payout and find buckets, casino stakes and the fish on the
- * line) turns on the limits and makes the rolls binding, which only the server does. Without it, the action's
- * own fields (the catch, the mushroom's mass, the crop's size) stand in for the server's roll as a prediction.
+ * for rolls; `ctx.meter` (the server's bookkeeping: payout and find buckets and the fish on the line) turns on
+ * the limits and makes the rolls binding, which only the server does. Without it, the action's own fields (the
+ * catch, the mushroom's mass, the crop's size) stand in for the server's roll as a prediction. `ctx.house` (the
+ * player's casino tables) lets the casino acts run and `ctx.tables` ({ take, put } over each poker table's
+ * bank of bought-in chips) holds cash-outs to what was bought in; only the server passes them.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
  * produce into a basket; { t: 'sell', shop, us, h, wet } items to a shop at hour h; { t: 'cast', zone, h, wx,
  * perfect } rolls the catch; { t: 'land', won, line } lands it; { t: 'forage', id, kg, rain } picks a mushroom;
- * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop.
+ * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'roulette', bets }
+ * and { t: 'dice', bets } stake, draw and pay in one step; { t: 'bj', op, bet } a blackjack move (house.js);
+ * { t: 'poker', op: 'in' | 'out', tb, c } a buy-in or cash-out at poker table tb.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, house = null, tables = null }) {
   const w = s.wallet, bag = s.backpack;
   switch (a?.t) {
     case 'earn': {
@@ -153,11 +162,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random }) {
       if (!def) return { ok: false, err: 'bad_source' };
       if (!(want > 0)) return { ok: false, err: 'bad_amount' };
       let c = want;
-      if (meter && def.stake) {
-        const st = (meter.stake ||= {});
-        c = Math.min(c, Math.floor((st[a.src] || 0) * def.stake));
-        st[a.src] = 0;
-      } else if (meter) c = draw((meter.pay ||= {}), a.src, def, Math.min(c, def.max), now);
+      if (meter) c = draw((meter.pay ||= {}), a.src, def, Math.min(c, def.max), now);
       c = Math.min(c, WALLET_MAX - w.cents);
       w.cents += c;
       return { ok: true, c, clipped: c < want };
@@ -167,7 +172,6 @@ export function apply(s, a, { now, meter = null, rand = Math.random }) {
       if (!(c > 0)) return { ok: false, err: 'bad_amount' };
       if (c > w.cents) return { ok: false, err: 'funds' };
       w.cents -= c;
-      if (meter && PAYOUTS[a.src]?.stake) (meter.stake ||= {})[a.src] = ((meter.stake || {})[a.src] || 0) + c;
       return { ok: true, c };
     }
     case 'buy': {
@@ -178,6 +182,38 @@ export function apply(s, a, { now, meter = null, rand = Math.random }) {
       w.cents -= it.price;
       w.owned.push(it.id);
       return { ok: true, c: it.price };
+    }
+    case 'roulette':
+    case 'dice':
+    case 'bj': {
+      if (!house) return { ok: false, err: 'server_only' };
+      const r = a.t === 'roulette' ? spin(a.bets, w.cents) : a.t === 'dice' ? chuck(a.bets, w.cents) : blackjack((house.bj ||= {}), a, w.cents);
+      if (r.err) return { ok: false, err: r.err, ...(r.out ? { out: r.out } : {}) };
+      w.cents -= r.stake;
+      const c = Math.min(r.pay, WALLET_MAX - w.cents);
+      w.cents += c;
+      return { ok: true, c, out: r.out };
+    }
+    case 'poker': {
+      const c = int(a.c);
+      if (typeof a.tb !== 'string' || !/^[\w/-]{1,48}$/.test(a.tb)) return { ok: false, err: 'bad_table' };
+      if (a.op === 'in') {
+        if (!(c >= POKER.buyMin && c <= POKER.buyMax)) return { ok: false, err: 'bad_amount' };
+        if (c > w.cents) return { ok: false, err: 'funds' };
+        w.cents -= c;
+        tables?.put(a.tb, c);
+        return { ok: true, c };
+      }
+      if (a.op !== 'out') return { ok: false, err: 'bad_action' };
+      if (!(c > 0 && c <= WALLET_MAX)) return { ok: false, err: 'bad_amount' };
+      let got = c;
+      if (tables) {
+        got = tables.take(a.tb, c);
+        if (got < c && meter) got += draw((meter.pay ||= {}), 'poker', POKER_HOUSE, c - got, now);
+      }
+      got = Math.min(got, WALLET_MAX - w.cents);
+      w.cents += got;
+      return { ok: true, c: got, clipped: got < c };
     }
     case 'ride': {
       const c = RIDES[a.kind];

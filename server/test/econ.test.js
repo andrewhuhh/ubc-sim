@@ -1,14 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
-import { PAYOUTS, RIDES, LINE, apply, fresh } from '../../src/economy/actions.js';
+import { PAYOUTS, RIDES, LINE, POKER_HOUSE, apply, fresh } from '../../src/economy/actions.js';
+import { rouletteReturn, chuckReturn, bjSettle, bjValue } from '../../src/activities/casino/rules.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
 import { BOOKSTORE } from '../../src/activities/venues/venuedata.js';
 
 const signedIn = async () => {
   const c = client();
-  await c.call('POST', '/api/session');
+  await c.call('POST', '/api/session', { headers: { 'CF-Connecting-IP': '10.0.' + Math.floor(Math.random() * 255) + '.' + Math.floor(Math.random() * 255) } });
   return c;
 };
 let seq = 0;
@@ -77,14 +78,6 @@ describe('POST /api/econ', () => {
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM anomalies WHERE kind = 'econ' AND account_id = ?").bind(accountId).first('n')).toBeGreaterThan(0);
   });
 
-  it('pays casino games only from what was staked there', async () => {
-    const c = await signedIn();
-    await send(c, [{ t: 'earn', src: 'cairn', c: 1000 }]);
-    const r = await send(c, [{ t: 'earn', src: 'roulette', c: 5000 }, { t: 'spend', src: 'roulette', c: 100 }, { t: 'earn', src: 'roulette', c: 5000 }, { t: 'earn', src: 'roulette', c: 3600 }]);
-    expect(r.data.results.map((x) => x.c)).toEqual([0, 100, 3600, 0]);
-    expect((await wallet(c)).cents).toBe(1000 - 100 + 3600);
-  });
-
   it('buys Bookstore items at the listed price, once, and never on credit', async () => {
     const c = await signedIn();
     const cap = BOOKSTORE.items.find((it) => it.id === 'cap');
@@ -98,6 +91,136 @@ describe('POST /api/econ', () => {
     expect((await c.call('POST', '/api/econ', { body: { cid: 'a b', acts: [] } })).status).toBe(400);
     expect((await c.call('POST', '/api/econ', { body: { cid: 'a', acts: [{ t: 'earn' }] } })).status).toBe(400);
     expect((await client().call('POST', '/api/econ', { body: { cid: 'a', acts: [] } })).status).toBe(401);
+  });
+});
+
+const funded = async (cents = 12000) => {
+  const c = await signedIn();
+  await send(c, [{ t: 'earn', src: 'bluechip', c: 6000 }, { t: 'earn', src: 'bluechip', c: 6000 }].slice(0, Math.ceil(cents / 6000)));
+  return c;
+};
+
+describe('casino tables on the server', () => {
+  it('refuses forged payout claims', async () => {
+    const c = await funded(6000);
+    const r = await send(c, ['roulette', 'dice', 'blackjack', 'poker'].map((src) => ({ t: 'earn', src, c: 5000 })));
+    expect(r.data.results.map((x) => x.err)).toEqual(['bad_source', 'bad_source', 'bad_source', 'bad_source']);
+    expect((await wallet(c)).cents).toBe(6000);
+  });
+
+  it('never runs a game in the browser', () => {
+    const s = fresh();
+    s.wallet.cents = 1000;
+    expect(apply(s, { t: 'roulette', bets: { red: 100 } }, { now: 0 })).toEqual({ ok: false, err: 'server_only' });
+    expect(apply(s, { t: 'bj', op: 'deal', bet: 100 }, { now: 0 }).err).toBe('server_only');
+    expect(s.wallet.cents).toBe(1000);
+  });
+
+  it('draws the outcome itself and pays from the rules, whatever the client claims', async () => {
+    const c = await funded(6000);
+    const r = await send(c, [
+      { t: 'roulette', bets: { n17: 100, red: 50 }, out: { n: 17 }, pay: 999999, c: 999999 },
+      { t: 'dice', bets: { 6: 100 }, out: { dice: [6, 6, 6] }, dice: [6, 6, 6], c: 999999 },
+    ]);
+    const [spin, roll] = r.data.results;
+    expect(spin.ok && roll.ok).toBe(true);
+    expect(spin.c).toBe(rouletteReturn({ n17: 100, red: 50 }, spin.out.n));
+    expect(roll.c).toBe(chuckReturn({ 6: 100 }, roll.out.dice));
+    expect((await wallet(c)).cents).toBe(6000 - 150 - 100 + spin.c + roll.c);
+  });
+
+  it('holds bets to the table limits and the balance', async () => {
+    const c = await funded(6000);
+    await send(c, [{ t: 'spend', c: 3000 }]);
+    const r = await send(c, [
+      { t: 'roulette', bets: { n37: 100 } },
+      { t: 'roulette', bets: { red: -100, black: 300 } },
+      { t: 'roulette', bets: { red: 1001 } },
+      { t: 'roulette', bets: { n1: 1000, n2: 1000, n3: 1000, n4: 1000, n5: 1000 } },
+      { t: 'roulette', bets: { red: 10 } },
+      { t: 'dice', bets: { 7: 100 } },
+      { t: 'dice', bets: { 1: 0.5, 2: 100 } },
+      { t: 'dice', bets: { 1: 1000, 2: 1000, 3: 1000, 4: 1000, 5: 1000, 6: 1000 } },
+    ]);
+    expect(r.data.results.map((x) => x.err)).toEqual(['bad_bet', 'bad_bet', 'bad_bet', 'bad_bet', 'bad_bet', 'bad_bet', 'bad_bet', 'funds']);
+    expect((await wallet(c)).cents).toBe(3000);
+  });
+
+  it('takes a replayed bet once', async () => {
+    const c = await funded(6000);
+    const acts = [{ n: 1, t: 'roulette', bets: { black: 100 } }];
+    const first = await c.call('POST', '/api/econ', { body: { cid: 'spin', acts } });
+    const again = await c.call('POST', '/api/econ', { body: { cid: 'spin', acts } });
+    expect(again.data.results).toEqual([{ n: 1, dup: true }]);
+    expect((await wallet(c)).cents).toBe(6000 - 100 + first.data.results[0].c);
+  });
+
+  it('keeps blackjack moves in turn and settles with bjSettle', async () => {
+    const c = await funded(12000);
+    expect((await send(c, [{ t: 'bj', op: 'hit' }, { t: 'bj', op: 'stand' }, { t: 'bj', op: 'deal', bet: 50 }, { t: 'bj', op: 'deal', bet: 99999 }])).data.results.map((x) => x.err)).toEqual(['no_hand', 'no_hand', 'bad_bet', 'bad_bet']);
+    let spent = 0, paid = 0, deal;
+    for (let k = 0; k < 20; k++) {
+      deal = (await send(c, [{ t: 'bj', op: 'deal', bet: 200 }])).data.results[0];
+      spent += 200;
+      paid += deal.c;
+      if (deal.out.phase === 'play') break;
+    }
+    expect(deal.out.phase).toBe('play');
+    const again = (await send(c, [{ t: 'bj', op: 'deal', bet: 200 }])).data.results[0];
+    expect(again).toMatchObject({ ok: false, err: 'in_hand' });
+    expect(again.out.hands).toEqual(deal.out.hands);
+    let out = deal.out;
+    for (let k = 0; out.phase === 'play' && k < 12; k++) {
+      const r = (await send(c, [{ t: 'bj', op: k ? 'stand' : 'hit' }])).data.results[0];
+      expect(r.ok).toBe(true);
+      paid += r.c;
+      out = r.out;
+    }
+    expect(out.phase).toBe('done');
+    expect(out.dealer.length).toBeGreaterThanOrEqual(2);
+    const settled = out.hands.reduce((a, h) => a + Math.floor(bjSettle(h, out.dealer).pay), 0);
+    expect(settled).toBe(out.hands.reduce((a, h) => a + ({ blackjack: h.bet * 2.5, win: h.bet * 2, push: h.bet }[h.res] || 0), 0));
+    expect((await send(c, [{ t: 'bj', op: 'hit' }, { t: 'bj', op: 'double' }])).data.results.map((x) => x.err)).toEqual(['no_hand', 'no_hand']);
+    expect((await wallet(c)).cents).toBe(12000 - spent + paid);
+  });
+
+  it('never shows the hole card before the dealer plays', async () => {
+    const c = await funded(12000);
+    let r;
+    for (let k = 0; k < 20; k++) {
+      r = await send(c, [{ t: 'bj', op: 'deal', bet: 100 }]);
+      if (r.data.results[0].out.phase === 'play') break;
+    }
+    const out = r.data.results[0].out;
+    expect(out.phase).toBe('play');
+    expect(out.dealer).toHaveLength(1);
+    const { data } = await c.call('POST', '/api/session');
+    const stored = JSON.parse(await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(data.account.id).first('data'));
+    expect(stored.econ.house.bj.dealer[0]).toBe(out.dealer[0]);
+    expect(Number.isInteger(stored.econ.house.bj.dealer[1])).toBe(true);
+    const save = await c.call('GET', '/api/save');
+    expect(save.data.data.econ).toBeUndefined();
+    expect(JSON.stringify(save.data)).not.toContain('"dealer"');
+    expect(JSON.stringify(r.data)).not.toContain('"shoe":[');
+    const look = (await send(c, [{ t: 'bj', op: 'look' }])).data.results[0];
+    expect(look.out.dealer).toEqual(out.dealer);
+    if (bjValue(out.dealer[0]) < 10) expect(out.peek).toBe(false);
+  });
+
+  it('cashes out of a poker table no more than was bought in there, plus the house float', async () => {
+    const tb = 'room-' + crypto.randomUUID().slice(0, 8) + '/pk';
+    const a = await funded(6000), b = await funded(6000);
+    const bought = await send(a, [{ t: 'poker', op: 'in', tb, c: 1000 }, { t: 'poker', op: 'in', tb, c: 100 }, { t: 'poker', op: 'in', tb, c: 99999 }]);
+    expect(bought.data.results.map((x) => x.err ?? 'ok')).toEqual(['ok', 'bad_amount', 'bad_amount']);
+    const minted = await send(a, [{ t: 'poker', op: 'out', tb, c: 1e6 }, { t: 'poker', op: 'out', tb, c: 1e6 }, { t: 'poker', op: 'out', tb: 'elsewhere/pk', c: 1e6 }]);
+    expect(minted.data.results.map((x) => x.c)).toEqual([1000 + POKER_HOUSE.burst, 0, 0]);
+    expect(await env.DB.prepare('SELECT chips FROM casino_tables WHERE id = ?').bind(tb).first('chips')).toBe(0);
+    await send(b, [{ t: 'poker', op: 'in', tb, c: 2000 }]);
+    const won = await send(a, [{ t: 'poker', op: 'out', tb, c: 2500 }]);
+    expect(won.data.results[0].c).toBe(2000);
+    expect((await wallet(a)).cents).toBe(6000 + POKER_HOUSE.burst + 2000);
+    expect((await wallet(b)).cents).toBe(4000);
+    expect(await env.DB.prepare('SELECT chips FROM casino_tables WHERE id = ?').bind(tb).first('chips')).toBe(0);
   });
 });
 
