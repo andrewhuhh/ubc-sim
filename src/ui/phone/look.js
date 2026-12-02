@@ -1,12 +1,19 @@
 import { ICONS } from './icons.js';
-import { SWATCHES, DEFAULT_LOOK, randomLook } from '../../player/avatar.js';
+import { SWATCHES, DEFAULT_LOOK, randomLook } from '../../player/look.js';
+import { OUTFITS } from '../../player/outfitdata.js';
 import { randomName } from '../../core/names.js';
 
-export function lookApp({ look, update, selfie }) {
+const LOCK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+
+export function lookApp({ look, update, selfie, wardrobe }) {
   let el = null;
   const sync = () => {
     if (!el) return;
     const L = look();
+    el.querySelector('.outfits').innerHTML = OUTFITS.map((o) => {
+      if (wardrobe.owns(o.id)) return '<button type="button" data-v="' + o.id + '">' + o.name + '</button>';
+      return '<button type="button" class="locked" disabled data-v="' + o.id + '" style="--p:' + wardrobe.progress(o).toFixed(3) + '">' + LOCK + ' ' + o.name + '<small>' + o.unlock.label + '</small></button>';
+    }).join('');
     const name = el.querySelector('#char-name');
     if (document.activeElement !== name) name.value = L.name;
     for (const group of el.querySelectorAll('[data-key]')) {
@@ -31,7 +38,7 @@ export function lookApp({ look, update, selfie }) {
       el.querySelector('#char-name').addEventListener('input', (e) => update({ name: e.target.value.trim().slice(0, 18) || randomName() }));
       el.querySelector('#char-roll').addEventListener('click', () => update({ name: randomName() }));
       el.querySelector('#char-reset').addEventListener('click', () => update({ ...DEFAULT_LOOK, name: look().name }));
-      el.querySelector('#char-random').addEventListener('click', () => update({ ...randomLook(), name: look().name }));
+      el.querySelector('#char-random').addEventListener('click', () => update({ ...randomLook(), outfit: 'none', name: look().name }));
       sync();
     },
     onOpen() {

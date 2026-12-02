@@ -1,0 +1,39 @@
+// Street-level parking for parked two-wheelers, in world metres (x east, z south) and headings in degrees.
+// Motorcycles: UBC Parking allows motorcycles in the parkades' designated areas and runs a motorcycle and scooter shed on Walter Gage Road
+// (parking.ubc.ca/motorcycle-and-scooter-parking, planning.ubc.ca/transportation/driving/parking). OSM has no amenity=motorcycle_parking on campus,
+// so each row sits on the kerb nearest the shed or a parkade (OSM ways named below), clear of buildings and parked cars.
+export const PARKING = {
+  ubc: {
+    moto: [
+      { name: 'Walter Gage Road shed', x: -409.3, z: -1054.3, a: 207, n: 4 },
+      { name: 'North Parkade', x: -438.8, z: -913.9, a: 299, n: 3 },
+      { name: 'West Parkade', x: -798.7, z: -222.7, a: 299, n: 3 },
+      { name: 'Thunderbird Parkade', x: 131.2, z: -89.9, a: 28, n: 3 },
+      { name: 'Health Sciences Parkade', x: -275.2, z: -298.5, a: 298, n: 3 },
+      { name: 'Rose Garden Parkade', x: -858.3, z: -952.7, a: 298, n: 3 },
+      { name: 'Fraser River Parkade', x: -961.8, z: -591.7, a: 208, n: 3 },
+    ],
+    // Lyme scooter racks. Lime runs no service at UBC (its Vancouver GBFS feed, data.lime.bike/api/partners/v2/gbfs/vancouver_bc,
+    // has no station west of -123.165), so the racks stand at UBC's real shared-micromobility docks: the 17 campus Mobi stations
+    // in OSM (amenity=bicycle_rental, network=Mobi; planning.ubc.ca/bikeshare), each within a few metres of the dock beside its path.
+    scooter: [
+      { name: 'Orchard Commons', x: -483.1, z: 57.8, a: 28, n: 4 },
+      { name: 'IK Barber Learning Centre', x: -563.5, z: -775.6, a: 119, n: 4 },
+      { name: 'Strangway Building', x: -85.5, z: -620.2, a: 298, n: 4 },
+      { name: 'War Memorial Gym', x: -275.1, z: -679.1, a: 300, n: 4 },
+      { name: 'UBC Bookstore', x: -420.9, z: -513.8, a: 119, n: 4 },
+      { name: 'Orca House', x: -409.5, z: -911.3, a: 296, n: 4 },
+      { name: 'Pharmaceutical Sciences', x: 99.6, z: -232.7, a: 209, n: 4 },
+      { name: 'Place Vanier', x: -1031.2, z: -516.5, a: 208, n: 4 },
+      { name: 'Agronomy & East Mall', x: -138.6, z: -130, a: 27, n: 4 },
+      { name: 'Acadia Park', x: 537.1, z: -252.2, a: 297, n: 4 },
+      { name: 'Thunderbird Parkade', x: 184.7, z: -124.3, a: 166, n: 4 },
+      { name: 'Thunderbird & Thunderbird', x: -247.3, z: 80.8, a: 299, n: 4 },
+      { name: 'Binning & Wesbrook', x: 889.3, z: 1088.7, a: 189, n: 4 },
+      { name: 'Brock Commons', x: -600.7, z: -963.6, a: 208, n: 4 },
+      { name: 'West Mall Swing Space', x: -719.5, z: -287.1, a: 298, n: 4 },
+      { name: 'Wesbrook Village', x: 604, z: 617.9, a: 31, n: 4 },
+      { name: 'Totem Park', x: -552.1, z: 220.9, a: 117, n: 4 },
+    ],
+  },
+};

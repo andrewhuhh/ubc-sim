@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { WHEEL, colorOf, ROULETTE_BETS, rouletteReturn, rouletteWins, rand } from './rules.js';
+import { WHEEL, colorOf } from './rules.js';
+import { ROULETTE } from './house.js';
 import { ChipStacks, feltPad, padAt } from './kit.js';
-import { balance, spend, earn, money } from '../../economy/wallet.js';
+import { balance, play, money } from '../../economy/wallet.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { stat } from '../../core/stats.js';
 
-const MIN = 50, SPOT = 1000, TABLE = 4000, SPIN = 5.2, TAU = Math.PI * 2, STEP = TAU / 37;
+const { min: MIN, spot: SPOT, table: TABLE } = ROULETTE;
+const SPIN = 5.2, WAIT = 0.55, TAU = Math.PI * 2, STEP = TAU / 37;
 const RED = '#c8102e', BLACK = '#1d2026', GREEN = '#1f7a4a';
 const fill = (n) => (n === 0 ? GREEN : colorOf(n) === 'red' ? RED : BLACK);
 const OUTSIDE = [['low', '1–18'], ['even', 'EVEN'], ['red', ''], ['black', ''], ['odd', 'ODD'], ['high', '19–36']];
@@ -204,29 +206,41 @@ export class Roulette {
 
   go() {
     const s = this.staked;
-    if (s < MIN || !spend(s)) {
+    if (s < MIN || s > balance()) {
       this.msg = 'Not enough on your UBCcard for ' + money(s) + '.';
       return;
     }
-    const n = WHEEL[rand(37)];
     this.last = { ...this.bets };
-    this.spin = { t: 0, n, a0: this.ballAt.a, w: 1.6 + rand(100) / 100 };
+    const spin = (this.spin = { t: 0, n: null, shift: 0, e1: 1, w: 1.6 + Math.random() });
     this.result = null;
     this.msg = 'The ball is rolling…';
     this.fest.say(this.b.npc, 'No more bets!');
     this.fest.noise(SPIN * 0.8, 'bandpass', 2400, 900, 0.03, 2, 0, this.base);
+    play({ t: 'roulette', bets: this.bets }).then((r) => {
+      if (this.spin !== spin) return;
+      if (!r.ok) {
+        this.spin = null;
+        this.msg = r.err === 'funds' ? 'Not enough on your UBCcard for ' + money(s) + '.' : r.err === 'offline' || r.err === 'busy' ? "Can't reach the dealer. Your bets are still yours." : 'The dealer refused those bets.';
+        this.sync();
+        return;
+      }
+      const i = WHEEL.indexOf(r.out.n);
+      spin.n = r.out.n;
+      spin.pay = r.out.pay;
+      spin.e1 = (1 - Math.min(1, spin.t / SPIN)) ** 2;
+      spin.shift = i ? i * STEP - TAU : 0;
+    });
   }
 
   land() {
-    const { n } = this.spin;
+    const { n, pay } = this.spin;
     this.spin = null;
     this.result = n;
-    const pay = rouletteReturn(this.bets, n), s = this.staked;
+    const s = this.staked;
     this.paid = { ...this.bets };
     this.history = [n, ...this.history].slice(0, 9);
     const name = n + (n ? ' ' + (colorOf(n) === 'red' ? 'red' : 'black') : '');
     this.msg = n + ' ' + (n ? colorOf(n) : 'green') + '. ' + (pay ? 'You win ' + money(pay) + ' back on ' + money(s) + '.' : 'No winners on your spots.');
-    if (pay) earn(pay / 100, 'roulette');
     stat('roulette.hand');
     if (pay > s) stat('roulette.win');
     this.fest.say(this.b.npc, name + (pay > s ? '! Winner on the layout.' : n === 0 ? '. Zero, house collects.' : '.'));
@@ -243,9 +257,9 @@ export class Roulette {
       this.place();
       return;
     }
-    s.t += dt;
+    if (s.n != null || s.t < SPIN * WAIT) s.t += dt;
     const k = Math.min(1, s.t / SPIN), e = (1 - k) ** 2;
-    this.ballAt.a = this.pocketAngle(s.n) - e * TAU * (4 + s.w);
+    this.ballAt.a = this.pocketAngle(s.n ?? 0) - e * TAU * (4 + s.w) + (s.shift * e) / s.e1;
     const drop = Math.max(0, (k - 0.62) / 0.38);
     this.ballAt.r = this.R * (1.12 - 0.29 * Math.min(1, drop * 1.4));
     this.ballAt.y = 0.09 + (drop > 0 && drop < 0.8 ? Math.abs(Math.sin(drop * 14)) * 0.03 * (1 - drop) : 0);

@@ -4,10 +4,11 @@ import { rand } from './rules.js';
 import { step, esc, CardRow, ChipStacks } from './kit.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
-import { balance, spend, earn, money } from '../../economy/wallet.js';
+import { POKER } from './house.js';
+import { balance, chips, money } from '../../economy/wallet.js';
 import { stat } from '../../core/stats.js';
 
-const SB = 25, BB = 50, BUY_MIN = 500, BUY_MAX = 2500, TURN = 25000, PAUSE = 4500, KEY = 'ubcsim.pokerseat';
+const { sb: SB, bb: BB, buyMin: BUY_MIN, buyMax: BUY_MAX } = POKER, TURN = 25000, PAUSE = 4500, KEY = 'ubcsim.pokerseat';
 const BOTS = ['Bea', 'Raj', 'Theo', 'Mei', 'Kofi', 'Ines'];
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 const save = (v) => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch {} };
@@ -76,7 +77,7 @@ export class Poker {
     this.viewA = 0;
     const rec = load();
     if (rec?.stack > 0) {
-      earn(rec.stack / 100, 'poker');
+      chips('out', typeof rec.tb === 'string' ? rec.tb : this.tb, rec.stack);
       setTimeout(() => fest.ctx.toast?.('Cashed out ' + money(rec.stack) + ' from poker', 2400), 1500);
     }
     save(null);
@@ -93,6 +94,10 @@ export class Poker {
     net.on('leave', (peer) => this.gone(peer.id));
     net.on('join', (peer) => { if (this.amHost) this.send(peer.id); });
     net.send('pkask', 1);
+  }
+
+  get tb() {
+    return (this.net?.room || 'solo') + '/' + this.b.id;
   }
 
   get me() {
@@ -168,12 +173,12 @@ export class Poker {
     this.pub = d;
     const m = this.mine, rec = load();
     if (m) {
-      save({ stack: m.s.st });
+      save({ stack: m.s.st, tb: this.tb });
       if (this.pending) { this.pending = null; this.msg = 'You sat down with ' + money(m.s.st) + '.'; }
     } else if (rec) {
       const amt = d.o?.[this.me] ?? rec.stack;
       save(null);
-      if (amt > 0) earn(amt / 100, 'poker');
+      if (amt > 0) chips('out', rec.tb || this.tb, amt);
       this.msg = amt > 0 ? 'You left the table with ' + money(amt) + '.' : 'You are out of chips. Buy in again any time.';
       this.hole = null;
     }
@@ -346,7 +351,7 @@ export class Poker {
   }
 
   sit() {
-    if (this.pending || this.mine || !spend(this.buy)) return;
+    if (this.pending || this.mine || !chips('in', this.tb, this.buy)) return;
     const name = this.fest.ctx.avatar?.look?.name || 'Player';
     this.pending = { buy: this.buy, at: performance.now() };
     this.msg = 'Buying in for ' + money(this.buy) + '…';
@@ -360,7 +365,7 @@ export class Poker {
 
   refund(why) {
     if (!this.pending) return;
-    earn(this.pending.buy / 100, 'poker');
+    chips('out', this.tb, this.pending.buy);
     this.pending = null;
     this.msg = why;
     this.fest.refresh(this);

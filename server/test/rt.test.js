@@ -63,6 +63,19 @@ describe('realtime regions', () => {
     expect(readState(dv, 0)).toEqual([99, 1.5, 2.25, -3.5, 1.2345, 4, 5.5, 7, [1, 2, 3, 4, 5], 2]);
   });
 
+  it('carries the body tilt as an optional tail', () => {
+    for (const [a, out] of [
+      [[5, 0, 0, 0, 0, 2, 9, 1, null, 0, 0xc0ff], [5, 0, 0, 0, 0, 2, 9, 1, null, 0, 0xc0ff]],
+      [[5, 0, 0, 0, 0, 2, 9, 1, [1, 2], 3, 513], [5, 0, 0, 0, 0, 2, 9, 1, [1, 2], 3, 513]],
+      [[5, 0, 0, 0, 0, 2, 9, 1, null, 3], [5, 0, 0, 0, 0, 2, 9, 1, null, 3]],
+    ]) {
+      const dv = new DataView(new ArrayBuffer(stateBytes(a) + 4));
+      expect(writeState(dv, 0, a)).toBe(stateBytes(a));
+      expect(stateSizeAt(dv, 0)).toBe(stateBytes(a));
+      expect(readState(dv, 0)).toEqual(out);
+    }
+  });
+
   it('shows nearby players, relays their movement and scopes events', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 0, 0, 'Ann');
