@@ -146,6 +146,9 @@ function remove(bag, us) {
  * catch, the mushroom's mass, the crop's size) stand in for the server's roll as a prediction. `ctx.server` lets the
  * server-only acts (box openings, patches) run; only the server passes it. `ctx.trusted`
  * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
+ * `ctx.weather` is the server's own reading of the weather kind; when set, it replaces the weather a cast, a
+ * sale or a forage claims. `ctx.rained` (server only) says whether it rained in this mushroom spawn window, which
+ * rain-only mushrooms need.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
@@ -157,7 +160,7 @@ function remove(bag, us) {
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
  * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us, h, wet } sells cloth.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, weather = null, rained = null }) {
   const w = s.wallet, bag = s.backpack;
   switch (a?.t) {
     case 'earn': {
@@ -218,7 +221,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !shop.buys[category(e)] || !itemOf(e))) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       for (const e of list) {
         const k = kindOf(e), n = satOf(s.shops, shop.id, k, now);
@@ -257,7 +260,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => s.closet.cloth.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       for (const x of list) {
         const k = 'cloth:' + x.b, n = satOf(s.shops, shop.id, k, now);
@@ -283,7 +286,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const fz = thrown && !ZONES[a.zone].fresh ? frenzyAt(now, ...at) : null;
       const br = thrown && !fz ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
       const zone = ZONES[fz ? fz.zone : a.zone];
-      const wx = typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear';
+      const wx = weather ?? (typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear');
       const tags = conditions(zone, num(a.h, 0, 24), wx);
       if (a.perfect) tags.add('perfect');
       const c = roll(zone, tags, rand, { real: conditions(zone, null, wx), force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] } }), it = c.item;
@@ -306,9 +309,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'forage': {
       const spec = FUNGUS[a.id];
       if (!spec) return { ok: false, err: 'bad_item' };
+      if (spec.rainOnly && rained === false) return { ok: false, err: 'no_rain' };
       if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
       const [lo, hi] = spec.kg;
-      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * (a.rain ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
+      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * ((weather ? weather === 'rain' : a.rain) ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
       const kg = mass < 0.1 ? Math.round(mass * 1000) / 1000 : Math.round(mass * 10) / 10;
       const e = { k: 'fungi', id: spec.id, kg };
       if (meter) {
