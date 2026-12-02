@@ -13,6 +13,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/casino-check.mjs`: casino rules.
   - `node tools/bindings-check.mjs`: rebinding and the key-binding save survive a reload.
   - `node tools/escape-check.mjs`: the Esc stack closes the newest UI first, Settings opens only when nothing else is open, the browser's pointer-lock release never opens it, and nothing outside `core/escape.js` reads Esc or releases the pointer.
+  - `node tools/interact-check.mjs`: the E target pick prefers what the camera faces, doesn't flicker between near-equal candidates, and the prompt and E both use the resolved target.
   - `node tools/fishodds-check.mjs`: 200k seeded fishing rolls per spot and cast type land on the target odds (`--table` prints them).
   - `find src -name '*.js' -print0 | xargs -0 -n1 node --check`: syntax.
 
@@ -29,7 +30,7 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 | `buildings/` | Building meshes: footprint extrusion, facades, houses, storefronts, and the supports under raised walkways. `buildkit.js` holds the geometry helpers and the seeded `rng`. |
 | `landmarks/` | Hand-modelled landmarks and public art (clock tower, fountains, artworks). |
 | `interiors/` | Walkable interiors (currently switched off with `INTERIORS`): floor plans, props and room data. |
-| `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, `cast.js` (scripted NPCs used by clubs and shops) and `bystander.js` (how scripted NPCs flinch at paintball hits). |
+| `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, `chatter.js` (the global gate on passive NPC lines: at most two at once, spaced out, one in three chances), `cast.js` (scripted NPCs used by clubs and shops) and `bystander.js` (how scripted NPCs flinch at paintball hits). |
 | `player/` | The local player: avatar and bike meshes, the camera rig, traversal (climbing, vaulting, tricks, web sling, and the body's pitch and roll in the air in `tumble.js`), driving, and collision impulses. |
 | `combat/` | Paintball: weapons, ballistics, the first-person viewmodel, gun sounds and the killcam. |
 | `net/` | Multiplayer: the transport (`net.js`, with the server relay in `relay.js`), remote players, chat, proximity voice (`voice.js`), and `multiplayer.js`, which ties them together. Also the account client (`account.js`), the cloud save (`saves.js`, with its conflict rules in `savemerge.js`) `social.js` (friends, messages and the presence socket, see Social below), and `protocol.js`, the API contract shared with the Worker (see Backend). |
@@ -171,11 +172,13 @@ The phone is registered `free`: it never blocks play. It has no camera focus, se
 
 ### The interact key (E)
 
-`main.js` handles E first, in this order: get in or out of a vehicle, then the bus stop (the route board first, then the 99 B-Line stand, which in UBC only rides from the board), then the bike, then interiors, shops, the bus stop again, fungi and farming, falling back to the bike. While the sewing kit is out, E goes to it through the held keydown (skip the roll, stitch, try on) and never reaches this chain. Clubs, the farm, shops, seats and the killcam also listen for E themselves (see "Handled in" in MODULES.md) and rely on their `busy`/prompt state to stay out of each other's way. All of these run with the phone up; the other held objects swallow E.
+One resolver, `resolveTarget()` in `main.js`, picks the interaction target once a frame, before render, and both the prompt line and E use that result: a capture-phase listener runs `target.act()` and stops the event, so no system listener can act on an E whose prompt belonged to something else. Small targets you stand among (a vehicle, the bike, a club or venue NPC through `Clubs.target`) compete in `core/interact.js`: the one the camera faces wins over a closer one behind, with a hold margin so near-equal candidates don't flicker (`node tools/interact-check.mjs`). The winner gets a highlight from `render/highlight.js`: an inverted-hull shell on the bike or a bike-sized vehicle, a fresnel capsule on a person; cars and large targets get none. A modal state (driving, riding, seated, rod out, a club activity) is the only candidate while it lasts. The chain below only runs when the resolved target has no E action (no prompt, or a prompt for another key).
+
+The fallback chain in `main.js` handles E in this order: get in or out of a vehicle, then the bus stop (the route board first, then the 99 B-Line stand, which in UBC only rides from the board), then the bike, then interiors, shops, the bus stop again, fungi and farming, falling back to the bike. While the sewing kit is out, E goes to it through the held keydown (skip the roll, stitch, try on) and never reaches this chain. Clubs, the farm, shops, seats and the killcam also listen for E themselves (see "Handled in" in MODULES.md) and rely on their `busy`/prompt state to stay out of each other's way. All of these run with the phone up; the other held objects swallow E.
 
 ### The prompt line (`updatePrompt`)
 
-Only one prompt shows, and none while the route board is open. The first match wins: driving, riding, seated, fishing rod out, a vehicle is closer than the bike, the bus stop (route board, then the 99 B-Line stand), the bike, interiors, shops, fungi, clubs, farm, fishing spot, seats, trials, farming. A new interactable needs a `prompt` getter and a place in this list.
+Only one prompt shows: `target.prompt` from `resolveTarget()`, and none while the route board or a focused view is open. The first match wins: driving, riding, seated, fishing rod out, a club activity in progress, then the faced pick among the vehicle, the bike and a club NPC, then the bus stop (route board, then the 99 B-Line stand), interiors, shops, fungi, clubs, farm, fishing spot, seats, trials, farming. A new interactable needs a `prompt` getter, an entry with its `act` in `resolveTarget()`, and an `x`/`z` (plus a highlight) if it is a small thing among others.
 
 ### Shared keys
 
