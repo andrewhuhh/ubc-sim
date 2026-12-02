@@ -15,6 +15,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/escape-check.mjs`: the Esc stack closes the newest UI first, Settings opens only when nothing else is open, the browser's pointer-lock release never opens it, and nothing outside `core/escape.js` reads Esc or releases the pointer.
   - `node tools/interact-check.mjs`: the E target pick prefers what the camera faces, doesn't flicker between near-equal candidates, and the prompt and E both use the resolved target.
   - `node tools/fishodds-check.mjs`: 200k seeded fishing rolls per spot and cast type land on the target odds (`--table` prints them).
+  - `node tools/drive-check.mjs`: a car, motorcycle and scooter (real `Driving`) holding full steer over small bumps and a rolling hill turn within 15% of their flat-ground rate without sinking or tipping, and off a big drop their steering eases to a modest share and returns on landing.
   - `node tools/fixedstep-check.mjs`: the player (real `Traverse` jump and air control), a car (real `Driving`) and a paintball (real `Balls`) end in the same place from identical input at 30, 60, 144 Hz and a jittery 70–160 Hz, jumps are never lost or doubled, and a long hitch is capped.
   - `find src -name '*.js' -print0 | xargs -0 -n1 node --check`: syntax.
 
