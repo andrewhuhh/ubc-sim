@@ -5,7 +5,7 @@ import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
 import { colliders, ARCH, POST, RIM } from '../../world/colliders.js';
 import { bake } from '../../world/furniture.js';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { bindings as K } from '../../core/bindings.js';
 import { PRODUCE } from './farmproduce.js';
 import { add as stash, pack } from '../../economy/inventory.js';
@@ -871,7 +871,7 @@ export class Farm {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(wire.u, 2));
     g.computeBoundingSphere();
     this.detail.push(add(g, paintMaterial(new THREE.MeshStandardMaterial({ map: wireTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.4 })), 'farm-fence', false));
-    this.detail.push(add(signGeometry(signs), paintMaterial(new THREE.MeshStandardMaterial({ map: this.atlas, roughness: 0.8 })), 'farm-signs', false));
+    this.detail.push(add(signGeometry(signs), readable(paintMaterial(new THREE.MeshStandardMaterial({ map: this.atlas, roughness: 0.8 }))), 'farm-signs', false));
   }
 
   buildDynamic() {

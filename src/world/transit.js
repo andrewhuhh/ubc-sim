@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { frame, merge, block, post, solid, signTexture, mapIcon } from '../activities/kit/clubkit.js';
-import { paintMaterial } from '../render/paint.js';
+import { paintMaterial, readable } from '../render/paint.js';
 import { slopeAt } from './terrain.js';
 import { isClear, nearestPath } from './clear.js';
 import { propMaterial } from '../activities/kit/socialkit.js';
@@ -44,7 +44,7 @@ export class Transit {
     mesh.castShadow = mesh.receiveShadow = true;
     ctx.scene.add(mesh);
     const dest = DISTRICTS[this.stop.to].name;
-    const mat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#0b6bb5', '#ffffff', '#ffffff', [[this.stop.line, 44], this.running ? ['to ' + dest, 24] : ['Service suspended', 24], ['Bus stop', 22, '#cfe6f6']]), roughness: 0.8 }));
+    const mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#0b6bb5', '#ffffff', '#ffffff', [[this.stop.line, 44], this.running ? ['to ' + dest, 24] : ['Service suspended', 24], ['Bus stop', 22, '#cfe6f6']]), roughness: 0.8 })));
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.875), mat);
     const sp = f.pt(0, 0.06), bp = f.pt(0, -0.06);
     sign.position.set(sp.x, y + 3.55, sp.z);

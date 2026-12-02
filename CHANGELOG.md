@@ -110,6 +110,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Signs, boards and labels stay readable at night: shop chalkboards and price tags, bus-stop and B-Line signs, venue, club, rec, farm, fishing and time-trial signs, festival booth signs, the fountain lettering and sewing-kit parcel labels light themselves after dusk, with no new lights and no change by day.
 - Things floating just above the sea no longer drop out of sight behind it at low camera angles: the ocean plane is tessellated, so its depth stays accurate near the camera.
 - World labels, name tags and chat bubbles no longer flicker behind casino tables, the sewing kit, the notebook, the backpack, shop and bus-stop panels, the killcam or the reel-in: every focused view hides them and brings them back on exit.
 - Third-person camera: the frame loop no longer throws whenever a wall or prop blocks the camera (a `const` was reassigned in the occlusion search).

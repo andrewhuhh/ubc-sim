@@ -282,6 +282,34 @@ export function paintMaterial(material, { fade = false, sway = false, ground = f
   return material;
 }
 
+const READABLE = new Set();
+let readGlow = 0;
+
+/**
+ * Lets a sign, board, label or price tag light itself at night so it stays readable without a light of its own:
+ * its map (or colour) becomes its emissive, scaled by the night level from `setReadableGlow`. Zero by day.
+ */
+export function readable(material, k = 0.55) {
+  if (material.map) {
+    material.emissive = new THREE.Color('#ffffff');
+    material.emissiveMap = material.map;
+  } else material.emissive = material.color.clone();
+  material.userData.readable = k;
+  material.emissiveIntensity = readGlow * k;
+  READABLE.add(material);
+  material.addEventListener('dispose', () => READABLE.delete(material));
+  return material;
+}
+
+/** Sets every readable surface's night level (0 by day, 1 at night) and returns the previous one. */
+export function setReadableGlow(v) {
+  const was = readGlow;
+  if (v === readGlow) return was;
+  readGlow = v;
+  for (const m of READABLE) m.emissiveIntensity = v * m.userData.readable;
+  return was;
+}
+
 const QUAD_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
 
 export class PaintPost {

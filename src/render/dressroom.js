@@ -3,7 +3,7 @@
 // and copies that corner into a 2D canvas. Thumbs is the thumbnail queue: tiles ask for a key, the ones on screen are
 // rendered a few per frame inside a time budget, and finished images stay in an LRU cache.
 import * as THREE from 'three';
-import { PAINT } from './paint.js';
+import { PAINT, setReadableGlow } from './paint.js';
 
 /** Lighting presets: page background, hemisphere sky and ground, key light (colour, strength, elevation), rim and floor. */
 export const LIGHTS = {
@@ -26,7 +26,7 @@ function room() {
 }
 
 /** The world's weather and lamp uniforms are shared with these materials, so each draw sets its own and puts them back. */
-const SAVED = { cloud: 0, wet: 0, rim: 0, lamp: new THREE.Color(), sky: new THREE.Color(), shade: new THREE.Color() };
+const SAVED = { cloud: 0, wet: 0, rim: 0, read: 0, lamp: new THREE.Color(), sky: new THREE.Color(), shade: new THREE.Color() };
 function swapPaint(L) {
   SAVED.cloud = PAINT.uCloud.value;
   SAVED.wet = PAINT.uWet.value;
@@ -34,6 +34,7 @@ function swapPaint(L) {
   SAVED.lamp.copy(PAINT.uLampColor.value);
   SAVED.sky.copy(PAINT.uSkyTint.value);
   SAVED.shade.copy(PAINT.uShadeTint.value);
+  SAVED.read = setReadableGlow(0);
   PAINT.uCloud.value = 0;
   PAINT.uWet.value = 0;
   PAINT.uRim.value = 0.35;
@@ -48,6 +49,7 @@ function restorePaint() {
   PAINT.uLampColor.value.copy(SAVED.lamp);
   PAINT.uSkyTint.value.copy(SAVED.sky);
   PAINT.uShadeTint.value.copy(SAVED.shade);
+  setReadableGlow(SAVED.read);
 }
 
 /** Renders scene through cam into the 2D canvas out (at its pixel size), lit with preset L. */

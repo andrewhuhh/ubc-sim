@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { CLUB_WEAPONS } from '../../combat/weapons.js';
 import { GUNCLUB as G } from './clubdata.js';
 import { frame, merge, post, beam, block, prism, solid, canvasTex, signTexture, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
@@ -52,10 +52,10 @@ export class GunClub {
     this.cardMat = paintMaterial(new THREE.MeshStandardMaterial({ map: cardTexture(false), transparent: false, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }));
     this.noMat = paintMaterial(new THREE.MeshStandardMaterial({ map: cardTexture(true), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }));
     this.holeMat = new THREE.MeshBasicMaterial({ color: '#15120e', polygonOffset: true, polygonOffsetFactor: -2 });
-    this.signMat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#2b2f36', '#f3ead8', '#ff7a00', [['UBC SPORT', 30], ['SHOOTING CLUB', 30], ['Practical range', 20, '#ffb15a'], [G.stage, 20, '#c9d3df']], (g, x, y) => {
+    this.signMat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#2b2f36', '#f3ead8', '#ff7a00', [['UBC SPORT', 30], ['SHOOTING CLUB', 30], ['Practical range', 20, '#ffb15a'], [G.stage, 20, '#c9d3df']], (g, x, y) => {
       g.strokeStyle = '#ff7a00'; g.lineWidth = 6; g.beginPath(); g.arc(x, y, 30, 0, Math.PI * 2); g.stroke();
       g.beginPath(); g.moveTo(x - 42, y); g.lineTo(x + 42, y); g.moveTo(x, y - 42); g.lineTo(x, y + 42); g.stroke();
-    }), roughness: 0.8 }));
+    }), roughness: 0.8 })));
     this.materials = [this.propMat, this.cardMat, this.noMat, this.holeMat, this.signMat];
     this.build();
   }

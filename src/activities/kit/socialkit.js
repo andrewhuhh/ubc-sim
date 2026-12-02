@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { makeBodies } from '../../npc/npcbody.js';
 import { GROUND } from '../../world/terrain.js';
 import { at } from '../../landmarks/landmarks.js';
@@ -102,7 +102,7 @@ export class Site {
 export const box = (w, h, d, s, y, t, rot = 0) => new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0).rotateY(rot).translate(s, y, t);
 export const cyl = (r0, r1, h, s, y, t, n = 10) => new THREE.CylinderGeometry(r0, r1, h, n).translate(s, y + h / 2, t);
 export const propMaterial = () => paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, flatShading: true }));
-export const signMaterial = (w, h, draw) => paintMaterial(new THREE.MeshStandardMaterial({ map: canvasTex(w, h, draw), roughness: 0.8 }));
+export const signMaterial = (w, h, draw) => readable(paintMaterial(new THREE.MeshStandardMaterial({ map: canvasTex(w, h, draw), roughness: 0.8 })));
 
 export class Cast {
   constructor(site, people) {

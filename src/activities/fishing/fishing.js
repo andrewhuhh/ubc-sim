@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { dismissable, autoclose } from '../../ui/ui.js';
 import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
 import { TIERS, PHASES, BY_ID, LEARN, conditions, biteDelay, roll, catchOf, fmtKg, lengthOf, seeded, newFight, stepFight } from './fishloot.js';
@@ -252,7 +252,7 @@ export class Fishing {
       boards.push([new THREE.BoxGeometry(0.64, 0.42, 0.04).translate(0, 1.12, 0.03).applyMatrix4(m), '#ffffff']);
     }
     const post = new THREE.Mesh(merge(posts), this.mat);
-    const board = new THREE.Mesh(merge(boards), paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.8 })));
+    const board = new THREE.Mesh(merge(boards), readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.8 }))));
     for (const o of [post, board]) {
       o.castShadow = true;
       this.ctx.scene.add(o);

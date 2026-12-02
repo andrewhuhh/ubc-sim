@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { heightAt, GROUND } from '../../world/terrain.js';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { TRIALS, TRIAL, VEHICLES, MODES, presets } from './trialroutes.js';
 import { bindings as K } from '../../core/bindings.js';
 import { saves } from '../../net/saves.js';
@@ -139,7 +139,7 @@ export class TimeTrials {
         this.posts.setMatrixAt(pi, m);
         this.posts.setColorAt(pi++, new THREE.Color(COLORS.wood));
       }
-      r.mat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture(r.def, r.seq.length - (r.def.loop ? 1 : 0)), roughness: 0.8 }));
+      r.mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture(r.def, r.seq.length - (r.def.loop ? 1 : 0)), roughness: 0.8 })));
       r.sign = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 0.08), r.mat);
       r.sign.position.set(sx, sy + 1.95, sz);
       r.sign.quaternion.copy(q);
