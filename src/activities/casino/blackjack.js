@@ -11,7 +11,6 @@ export class Blackjack {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.title = 'Blackjack';
     this.rules = 'Bets ' + money(MIN) + '–' + money(MAX) + ' · blackjack pays 3:2 · dealer stands on soft 17 · 6-deck shoe';
     this.shoe = new Shoe(6);
     this.bet = 200;

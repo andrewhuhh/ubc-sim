@@ -30,7 +30,6 @@ export class Poker {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.title = 'Texas Hold\'em';
     this.rules = 'Up to 6 players · blinds ' + money(SB) + '/' + money(BB) + ' · buy in ' + money(BUY_MIN) + '–' + money(BUY_MAX) + ' from your meal plan';
     this.net = fest.ctx.net;
     this.host = null;
@@ -61,6 +60,19 @@ export class Poker {
     this.button = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 18), dmat);
     this.button.visible = false;
     fest.props.add(this.button);
+    this.plaques = this.seatsAt.map((s) => {
+      const cv = document.createElement('canvas');
+      cv.width = 256;
+      cv.height = 96;
+      const map = new THREE.CanvasTexture(cv);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false }));
+      sp.scale.set(0.36, 0.135, 1);
+      sp.position.copy(this.ring(s.a, 1.12, 0.9));
+      sp.visible = false;
+      fest.props.add(sp);
+      return { sp, cv, key: '' };
+    });
     this.viewA = 0;
     const rec = load();
     if (rec?.stack > 0) {
@@ -188,6 +200,7 @@ export class Poker {
       if (x?.bot) s.npc.name = x.nm;
       const inHand = x && x.in && !x.f && d.ph !== 'idle';
       this.holes[i].set(inHand ? (x.c || (x.id === this.me && this.hole ? this.hole.c : [null, null])) : []);
+      this.plaque(this.plaques[i], x && x.id !== this.me ? this.seatInfo(d, i) : null);
     });
     this.lay();
     this.fest.refresh(this);
@@ -216,6 +229,42 @@ export class Poker {
     if (this.button.visible) this.button.position.copy(this.ring(this.seatsAt[d.bt].a, 0.92, 0.806, -0.16));
   }
 
+  seatInfo(d, i) {
+    const s = d.s[i];
+    const status = s.g ? 'left' : s.f && s.in ? 'fold' : s.a ? 'all-in' : !s.in && d.ph !== 'idle' && d.ph !== 'done' ? 'next hand' : '';
+    return { name: s.nm + (d.bt === i && d.ph !== 'idle' ? ' Ⓓ' : ''), stack: money(s.st), note: s.bt ? 'bet ' + money(s.bt) : status, on: d.tu === i, out: !!s.f || !!s.g, won: d.ph === 'done' && !!d.r?.pots.some((p) => p.winners.includes(i)) };
+  }
+
+  plaque(p, s) {
+    p.sp.visible = !!s;
+    const key = s ? JSON.stringify(s) : '';
+    if (!s || key === p.key) return;
+    p.key = key;
+    const g = p.cv.getContext('2d'), W = p.cv.width, H = p.cv.height;
+    g.clearRect(0, 0, W, H);
+    g.globalAlpha = s.out ? 0.6 : 1;
+    g.beginPath();
+    g.roundRect(4, 4, W - 8, H - 8, 18);
+    g.fillStyle = 'rgba(14, 20, 28, 0.85)';
+    g.fill();
+    g.lineWidth = 6;
+    g.strokeStyle = s.won ? '#7fe0a6' : s.on ? '#f2d27a' : 'rgba(242, 210, 122, 0.35)';
+    g.stroke();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#fbf7ee';
+    g.font = '800 34px system-ui, sans-serif';
+    g.fillText(s.name, W / 2, 34, W - 28);
+    const note = s.note ? ' · ' + s.note : '';
+    g.font = '700 28px system-ui, sans-serif';
+    const a = g.measureText(s.stack).width, b = g.measureText(note).width, x = (W - a - b) / 2;
+    g.textAlign = 'left';
+    g.fillText(s.stack, x, 70);
+    g.fillStyle = '#f2d27a';
+    g.fillText(note, x + a, 70);
+    p.sp.material.map.needsUpdate = true;
+  }
+
   focus(P) {
     const m = this.mine;
     if (!m) {
@@ -235,14 +284,6 @@ export class Poker {
   view() {
     const d = this.pub, m = this.mine;
     const pot = d ? d.s.reduce((a, s) => a + (s?.tt || 0), 0) : 0;
-    const seats = [];
-    for (let i = 0; i < SEATS; i++) {
-      const s = d?.s[i];
-      if (!s) { seats.push({ name: 'Seat ' + (i + 1), stack: 'open', cls: 'empty' }); continue; }
-      const status = s.g ? 'left' : s.f && s.in ? 'fold' : s.a ? 'all-in' : !s.in && d.ph !== 'idle' && d.ph !== 'done' ? 'next hand' : '';
-      const won = d.ph === 'done' && d.r?.pots.some((p) => p.winners.includes(i));
-      seats.push({ name: s.nm + (s.bot ? ' · bot' : '') + (d.bt === i && d.ph !== 'idle' ? ' Ⓓ' : ''), stack: money(s.st), note: s.bt ? 'bet ' + money(s.bt) : status, cls: (d.tu === i ? 'on ' : '') + (s.id === this.me ? 'me ' : '') + (s.f ? 'out ' : '') + (won ? 'won' : '') });
-    }
     const info = [['Pot', money(pot)]];
     const hand = m && this.hole && m.s.in ? this.hole.c : null;
     if (hand && d.b.length) info.push(['You have', best([...hand, ...d.b]).name.toLowerCase()]);
@@ -260,7 +301,7 @@ export class Poker {
       r.push({ a: 'leave', label: 'Cash out ' + money(m.s.st) });
       rows.push(r);
     }
-    return { info, seats, hand, msg: this.status(d, m), timer: L ? this.timeLeft() / TURN : null, rows };
+    return { info, msg: this.status(d, m), timer: L ? this.timeLeft() / TURN : null, rows, rules: m ? '' : this.rules };
   }
 
   status(d, m) {

@@ -1,7 +1,7 @@
 import { balance, money } from '../../economy/wallet.js';
 import { dismissable } from '../../ui/ui.js';
 import { bindings as K } from '../../core/bindings.js';
-import { esc, chipColor, cardFace } from './kit.js';
+import { chipColor } from './kit.js';
 
 const cash = (v) => money(v).replace('.00', '');
 
@@ -13,11 +13,6 @@ function control(c) {
   if (c.kind === 'chip') return '<button type="button" class="tr-chip' + (c.sel ? ' on' : '') + '" style="--chip:' + chipColor(c.v) + '" data-a="' + c.a + '" data-v="' + c.v + '">' + cash(c.v) + '</button>';
   return '<button type="button" class="tr-' + (c.kind || 'wood') + '" data-a="' + c.a + '"' + (c.on === false ? ' disabled' : '') + '>' + c.label + '</button>';
 }
-
-const card = (c) => {
-  const f = cardFace(c);
-  return f ? '<i class="tr-card' + (f.red ? ' red' : '') + '"><b>' + f.rank + '</b>' + f.suit + '</i>' : '<i class="tr-card back"></i>';
-};
 
 export class TableRail {
   constructor(onAct, onLeave) {
@@ -58,15 +53,14 @@ export class TableRail {
     const g = this.game;
     if (!g) return;
     const v = g.view();
-    let html = '<div class="tr-head"><b class="tr-title">' + g.title + '</b>'
-      + (v.info || []).map(([k, val, cls]) => '<span class="tr-plaque ' + (cls || '') + '"><small>' + k + '</small>' + val + '</span>').join('')
+    const rules = 'rules' in v ? v.rules : g.rules, controls = (v.rows || []).flat();
+    let html = '<div class="tr-head">' + (v.info || []).map(([k, val, cls]) => '<span class="tr-plaque ' + (cls || '') + '"><small>' + k + '</small>' + val + '</span>').join('')
+      + (v.live != null ? '<span class="tr-live">' + v.live + '</span>' : '') + '<div class="tr-msg">' + v.msg + '</div>'
       + '<span class="tr-plaque card"><small>UBCcard</small>' + money(balance()) + '</span>'
       + '<button type="button" class="tr-wood tr-leave" data-a="leave-table">Leave ' + K.hint('interact') + '</button></div>';
-    if (v.seats) html += '<ul class="tr-seats">' + v.seats.map((s) => '<li class="' + (s.cls || '') + '"><b>' + esc(s.name) + '</b><span>' + s.stack + '</span><em>' + (s.note || '') + '</em></li>').join('') + '</ul>';
-    html += '<div class="tr-mid">' + (v.hand ? '<span class="tr-hand">' + v.hand.map(card).join('') + '</span>' : '') + (v.live != null ? '<span class="tr-live">' + v.live + '</span>' : '') + '<div class="tr-msg">' + v.msg + '</div></div>';
     if (v.timer != null) html += '<div class="tr-timer"><i style="width:' + Math.round(v.timer * 100) + '%"></i></div>';
-    html += (v.rows || []).filter((r) => r.length).map((r) => '<div class="tr-row">' + r.map(control).join('') + '</div>').join('');
-    html += '<div class="tr-foot">' + (v.hint ? '<b>' + v.hint + '</b> · ' : '') + g.rules + '</div>';
+    if (controls.length) html += '<div class="tr-row">' + controls.map(control).join('') + '</div>';
+    if (rules || v.hint) html += '<div class="tr-foot">' + (v.hint ? '<b>' + v.hint + '</b>' + (rules ? ' · ' : '') : '') + (rules || '') + '</div>';
     this.body.innerHTML = html;
   }
 }
