@@ -32,6 +32,7 @@ export const THEMES = [
     legendary: [
       LEG('deckhand', 'Deckhand', { top: ['zip', 'solid', '#2f6f8f', '#f1ece2', 'reflect'], bottom: ['cargo', 'solid', '#1d1d1f', '#2f6f8f'], shoes: ['gumboots', 'solid', '#f2c230', '#1d1d1f'], head: ['beanie', 'ringer', '#c8102e', '#f4f2ec'], acc: ['gloves', 'solid', '#e2572b', '#1d1d1f'], extra: ['rope'] }),
       LEG('souwester', "Sou'wester", { top: ['windbreaker', 'solid', '#1f6f8a', '#f1ece2', 'reflect'], bottom: ['cargo', 'solid', '#1d1d1f', '#1f6f8a'], shoes: ['gumboots', 'solid', '#f2c230', '#1d1d1f'], head: ['sunhat', 'solid', '#f2c230', '#1d1d1f'], extra: ['rope', 'lifering'] }, [['Storm', '#f2c230', '#1f6f8a'], ['Ember', '#e2572b', '#2b1d14'], ['Frost', '#dff4ff', '#7fb8c8'], ['Midnight', '#1f2f4a', '#9aa3ad'], ['Prismatic', '#ffffff', '#ffffff']]),
+      LEG('oceanographer', 'Oceanographer', { top: ['windbreaker', 'solid', '#e2572b', '#1f2f4a', 'reflect'], bottom: ['cargo', 'solid', '#1f2f4a', '#e2572b'], shoes: ['gumboots', 'solid', '#1f2f4a', '#e2572b'], head: ['beanie', 'solid', '#1f2f4a', '#e2572b'], eyes: ['roundglasses', 'solid', '#1d1d1f', '#e2572b'], bag: ['sling', 'solid', '#f2c230', '#1f2f4a'] }),
     ],
   },
   {
@@ -44,6 +45,7 @@ export const THEMES = [
     legendary: [
       LEG('farmhand', 'Farmhand', { top: ['flannel', 'plaid', '#a8322a', '#1d1d1f'], bottom: ['overalls', 'solid', '#3a5a80', '#d9b46c', 'patch'], shoes: ['gumboots', 'solid', '#3c5a40', '#1d1d1f'], head: ['sunhat', 'solid', '#e8d08a', '#a8322a'], acc: ['bandana', 'solid', '#a8322a', '#f4f2ec'] }),
       LEG('scarecrow', 'Scarecrow', { top: ['flannel', 'plaid', '#d9b46c', '#5b4a3a', 'patch'], bottom: ['jeans', 'solid', '#5b4a3a', '#d9b46c', 'patch'], shoes: ['boots', 'solid', '#5b4a3a', '#2b1d14'], head: ['sunhat', 'solid', '#d9b46c', '#5b4a3a'], extra: ['straw'] }, [['Straw', '#d9b46c', '#5b4a3a'], ['Pumpkin', '#e89a2a', '#2f3a2a'], ['Crow', '#1d1d1f', '#6b4fa0'], ['Moss', '#5d7d4a', '#c9b99a'], ['Prismatic', '#ffffff', '#ffffff']]),
+      LEG('agronomist', 'Agronomist', { top: ['polo', 'solid', '#3c7a4a', '#f2e8c8', 'logo'], bottom: ['cargo', 'solid', '#c9b99a', '#3c7a4a'], shoes: ['gumboots', 'solid', '#3c5a40', '#1d1d1f'], head: ['bucket', 'solid', '#e8dcc0', '#3c7a4a'], bag: ['tote', 'solid', '#e8dcc0', '#3c7a4a', 'logo'], acc: ['gloves', 'solid', '#7fb048', '#2f3a2a'] }),
     ],
   },
   {
@@ -56,6 +58,7 @@ export const THEMES = [
     legendary: [
       LEG('ranger', 'Ranger', { top: ['zip', 'solid', '#5d7d4a', '#d9b46c', 'patch'], bottom: ['cargo', 'solid', '#5b4a3a', '#5d7d4a'], shoes: ['boots', 'solid', '#4a3a2a', '#c9b99a'], head: ['sunhat', 'solid', '#7a6a50', '#3c5a40'], bag: ['backpack', 'solid', '#3c5a40', '#d9b46c'] }),
       LEG('mycelium', 'Mycelium', { top: ['hoodie', 'tiedye', '#e8e0d0', '#7a4a2a'], bottom: ['joggers', 'solid', '#4a3a2a', '#e8e0d0'], shoes: ['hightops', 'solid', '#e8e0d0', '#7a4a2a'], head: ['bucket', 'dots', '#c8202a', '#f4f2ec'], extra: ['spores'] }, [['Amanita', '#c8202a', '#f4f2ec'], ['Chanterelle', '#e8a040', '#4a3a2a'], ['Inkcap', '#2f2f36', '#c8d0c8'], ['Morel', '#a8906a', '#3a3328'], ['Prismatic', '#ffffff', '#ffffff']]),
+      LEG('forester', 'Forester', { acc: ['gloves', 'solid', '#4a3a2a', '#f2c230'], top: ['flannel', 'plaid', '#2f4a3a', '#1d1d1f', 'reflect'], bottom: ['cargo', 'solid', '#5b4a3a', '#2f4a3a'], shoes: ['boots', 'solid', '#4a3a2a', '#c9b99a'], extra: ['hardhat'] }),
     ],
   },
   {
@@ -68,6 +71,7 @@ export const THEMES = [
     legendary: [
       LEG('pawnbroker', 'Pawnbroker', { top: ['zip', 'pinstripe', '#24334f', '#c8a02a', 'piping'], bottom: ['chinos', 'pinstripe', '#24334f', '#c8a02a'], shoes: ['clogs', 'solid', '#5a3a22', '#1d1d1f'], eyes: ['roundglasses', 'solid', '#b08a3a', '#1d1d1f'], acc: ['chain', 'solid', '#c8a02a', '#5a3a22'] }),
       LEG('dapper', 'Dapper', { top: ['zip', 'pinstripe', '#1d1d1f', '#e9e4da', 'piping'], bottom: ['chinos', 'pinstripe', '#1d1d1f', '#e9e4da'], shoes: ['clogs', 'solid', '#1d1d1f', '#5a3a22'], head: ['beret', 'solid', '#1d1d1f', '#c8a02a'], acc: ['chain', 'solid', '#c8a02a', '#1d1d1f'], extra: ['bowtie'] }, [['Tuxedo', '#1d1d1f', '#e9e4da'], ['Velvet', '#6b2f4a', '#c8a02a'], ['Ivory', '#ece2c8', '#24334f'], ['Emerald', '#24604a', '#c8a02a'], ['Prismatic', '#ffffff', '#ffffff']]),
+      LEG('artsmajor', 'Arts Major', { top: ['crewneck', 'solid', '#1d1d1f', '#c8a02a'], bottom: ['chinos', 'solid', '#a85a2a', '#1d1d1f'], shoes: ['sneakers', 'solid', '#ece2c8', '#1d1d1f'], head: ['beret', 'solid', '#6b2f4a', '#c8a02a'], eyes: ['roundglasses', 'solid', '#1d1d1f', '#c8a02a'], bag: ['tote', 'solid', '#ece2c8', '#6b2f4a', 'logo'] }),
     ],
   },
   {
@@ -80,6 +84,7 @@ export const THEMES = [
     legendary: [
       LEG('lifeguard', 'Lifeguard', { top: ['tank', 'solid', '#c8102e', '#f4f2ec', 'logo'], bottom: ['shorts', 'solid', '#c8102e', '#f4f2ec'], shoes: ['sandals', 'solid', '#f4f2ec', '#c8102e'], head: ['visor', 'solid', '#c8102e', '#f4f2ec'], eyes: ['sunglasses', 'solid', '#1d1d1f', '#c8102e'], extra: ['whistle'] }),
       LEG('wetsuit', 'Wetsuit', { top: ['longsleeve', 'block', '#1d1d1f', '#2ab0c0'], bottom: ['joggers', 'block', '#1d1d1f', '#2ab0c0'], shoes: ['sandals', 'solid', '#1d1d1f', '#2ab0c0'], eyes: ['goggles', 'solid', '#2ab0c0', '#1d1d1f'], extra: ['fins'] }, [['Lagoon', '#1d1d1f', '#2ab0c0'], ['Sunset', '#1d1d1f', '#ff7a4a'], ['Reef', '#2a3a8a', '#ffd06a'], ['Orca', '#1d1d1f', '#f4f2ec'], ['Prismatic', '#ffffff', '#ffffff']]),
+      LEG('kinmajor', 'Kin Major', { top: ['zip', 'block', '#002145', '#f2a900', 'piping'], bottom: ['joggers', 'solid', '#002145', '#f2a900', 'piping'], shoes: ['sneakers', 'solid', '#f4f2ec', '#0055b7'], head: ['headband', 'solid', '#f2a900', '#002145'], acc: ['watch', 'solid', '#1d1d1f', '#f2a900'] }),
     ],
   },
   {
@@ -92,6 +97,7 @@ export const THEMES = [
     legendary: [
       LEG('linecook', 'Line Cook', { top: ['longsleeve', 'solid', '#f1ece2', '#1d1f23', 'piping'], bottom: ['chinos', 'gingham', '#1d1f23', '#f1ece2'], shoes: ['clogs', 'solid', '#1d1f23', '#f1ece2'], acc: ['bandana', 'solid', '#d8302a', '#f1ece2'], extra: ['apron'] }),
       LEG('headchef', 'Head Chef', { top: ['longsleeve', 'solid', '#f1ece2', '#1d1f23', 'piping'], bottom: ['chinos', 'pinstripe', '#1d1f23', '#f1ece2'], shoes: ['clogs', 'solid', '#f1ece2', '#1d1f23'], acc: ['scarf', 'solid', '#d8302a', '#f1ece2'], extra: ['toque', 'apron'] }, [['Classic', '#f1ece2', '#d8302a'], ['Noir', '#1d1f23', '#e8b02a'], ['Saffron', '#e8b02a', '#3a2a22'], ['Basil', '#3c6a3a', '#f1ece2'], ['Prismatic', '#ffffff', '#ffffff']]),
+      LEG('labcoat', 'Lab Coat', { top: ['longsleeve', 'solid', '#f6f4ee', '#0055b7'], bottom: ['chinos', 'solid', '#2b3a55', '#f6f4ee'], shoes: ['sneakers', 'solid', '#2b2f36', '#f6f4ee'], eyes: ['goggles', 'solid', '#cfe8f0', '#2b2f36'], extra: ['labcoat'] }),
     ],
   },
   {
@@ -104,6 +110,7 @@ export const THEMES = [
     legendary: [
       LEG('mascot', 'Mascot', { top: ['hoodie', 'block', '#002145', '#f2a900', 'logo'], bottom: ['joggers', 'stripe', '#002145', '#f2a900'], shoes: ['hightops', 'solid', '#f2a900', '#002145'], head: ['beanie', 'stripe', '#0055b7', '#f2a900'], extra: ['wings'] }),
       LEG('letterman', 'Thunderbird Letterman', { top: ['zip', 'block', '#002145', '#f4f2ec', 'logo'], bottom: ['chinos', 'solid', '#2b2f36', '#f2a900'], shoes: ['sneakers', 'solid', '#f4f2ec', '#002145'], head: ['cap', 'solid', '#002145', '#f2a900'], extra: ['letter'] }, [['Blue and Gold', '#002145', '#f2a900'], ['Totem', '#a8322a', '#f2a900'], ['Thunder', '#2b2f36', '#f2e64a'], ['Rose', '#d87a9a', '#f4f2ec'], ['Prismatic', '#ffffff', '#ffffff']]),
+      LEG('redjacket', 'Red Jacket', { top: ['zip', 'solid', '#c8102e', '#f4f2ec'], bottom: ['jeans', 'solid', '#2b3a55', '#c8102e'], shoes: ['boots', 'solid', '#3a2a1a', '#c9b99a'], extra: ['hardhat', 'patches'] }),
     ],
   },
 ];

@@ -538,6 +538,28 @@ const EXTRAS = {
       }
     }
   },
+  hardhat: ({ add, B, hy }) => {
+    add(new THREE.SphereGeometry(0.172, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 0.92, 1.08).translate(0, hy + 0.045, -0.005), B.head, { col: 'c2' });
+    add(cyl(0.2, 0.205, 0.016, 16, 0, hy + 0.05, 0.01, 1.12), B.head, { col: 'c2' });
+    add(box(0.035, 0.03, 0.3, 0, hy + 0.2, -0.005), B.head, { col: 'c2' });
+  },
+  patches: ({ add, B, D, front }) => {
+    const spots = [[0.07, 1.4, '#f2a900'], [0.1, 1.3, '#0055b7'], [-0.1, 1.3, '#1d1d1f'], [0.04, 1.22, '#f4f2ec'], [-0.06, 1.18, '#2e5a3a']];
+    for (const [x, y, col] of spots) add(box(0.055, 0.05, 0.014, x, y, front + 0.006), B.chest, { col });
+    add(box(0.24, 0.07, 0.014, 0, 1.36, -D.chest * 0.62 - 0.006), B.chest, { col: '#f4f2ec' });
+    add(box(0.2, 0.04, 0.014, 0, 1.27, -D.chest * 0.62 - 0.006), B.chest, { col: '#f4f2ec' });
+  },
+  labcoat: ({ add, B, D, front }) => {
+    const coat = '#f6f4ee', z = D.waist * 0.74 + 0.03;
+    for (const sx of [-1, 1]) {
+      add(box(0.15, 0.4, 0.012, sx * 0.085, 0.84, z), B.hips, { col: coat });
+      add(box(0.012, 0.4, 0.3, sx * (D.waist + 0.03), 0.84, 0), B.hips, { col: coat });
+      add(bar(sx * 0.03, 1.5, front + 0.012, sx * 0.09, 1.3, front + 0.012, 0.02), B.chest, { col: 'c2' });
+      add(box(0.07, 0.06, 0.014, sx * 0.09, 0.9, z + 0.006), B.hips, { col: coat });
+    }
+    add(box(0.32, 0.4, 0.012, 0, 0.84, -z), B.hips, { col: coat });
+    add(cyl(0.008, 0.008, 0.06, 5, 0.09, 1.33, front + 0.016), B.chest, { col: '#0055b7' });
+  },
   letter: ({ add, B, front }) => {
     add(box(0.11, 0.025, 0.014, -0.09, 1.42, front + 0.006), B.chest, { col: 'c2' });
     add(box(0.028, 0.11, 0.014, -0.09, 1.36, front + 0.006), B.chest, { col: 'c2' });
