@@ -465,5 +465,6 @@ export class Festival {
     if (!this.active) return;
     if (this.dirty) this.render();
     this.active.game.live?.(this.rail.body);
+    this.rail.tick();
   }
 }

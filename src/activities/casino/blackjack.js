@@ -133,12 +133,13 @@ export class Blackjack {
       rows = [[{ a: 'quit', label: 'Leave seat' }]];
       status = v.phase === 'play' ? (v.seats[v.turn?.[0]]?.name || '') + ' to play' : '';
     }
-    const timed = v.phase === 'bet' || (v.phase === 'play' && !this.queue.length);
-    return { info, msg: this.msg || status, rows, timer: timed ? this.left() : null, hint: 'Shoe ' + v.shoe };
+    return { info, msg: this.msg || status, rows, hint: 'Shoe ' + v.shoe };
   }
 
-  left() {
+  /** The bet or turn clock, from 1 to 0 on the server's time, or null while nothing is timed. */
+  timer() {
     const v = this.t;
+    if (!v || !(v.phase === 'bet' || (v.phase === 'play' && !this.queue.length))) return null;
     return Math.max(0, Math.min(1, (v.until - now()) / v.span));
   }
 
@@ -295,10 +296,5 @@ export class Blackjack {
       this.settled();
       this.sync();
     }
-  }
-
-  live(root) {
-    const bar = root.querySelector('.tr-timer > i');
-    if (bar && this.t) bar.style.width = Math.round(this.left() * 100) + '%';
   }
 }

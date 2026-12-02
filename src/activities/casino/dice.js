@@ -148,7 +148,7 @@ export class Dice {
     const players = this.round.felt.filter((f) => !f[2]).length;
     return {
       info: [['On the felt', money(s)], ...(players ? [['Players', String(players + (s ? 1 : 0))]] : [])],
-      live: shown.map((v) => '<span>' + FACES[v - 1] + '</span>').join(''), msg: this.msg || (this.round.online ? (open ? '' : 'No more bets') : "Can't reach the dealer."), hint: open ? this.hint : '', timer: this.round.phase === 'bet' ? this.round.left : null,
+      live: shown.map((v) => '<span>' + FACES[v - 1] + '</span>').join(''), msg: this.msg || (this.round.online ? (open ? '' : 'No more bets') : "Can't reach the dealer."), hint: open ? this.hint : '',
       rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: open ? balance() - s : 0 }, { a: 'clear', label: 'Clear', on: open && s > 0 }, { a: 'rebet', label: 'Rebet', on: open && !s && Object.keys(this.round.last).length > 0 }]],
     };
   }
@@ -243,6 +243,10 @@ export class Dice {
     }
     if (this.fest.active === this.b) this.fest.say(this.b.npc, best === 3 ? 'Three of a kind! Pays 3 to 1!' : pay > s ? 'Winner!' : pay ? 'Some back.' : s ? 'Not your faces.' : out.join(', ') + '.');
     this.sync();
+  }
+
+  timer() {
+    return this.round.phase === 'bet' ? this.round.left : null;
   }
 
   live(root) {

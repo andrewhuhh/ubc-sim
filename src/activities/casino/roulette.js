@@ -197,7 +197,7 @@ export class Roulette {
     const players = this.round.felt.filter((f) => !f[2]).length;
     return {
       info: [['Last spins', '<span class="tr-hist">' + (this.round.hist.map((o) => '<i class="' + colorOf(o.n) + '">' + o.n + '</i>').join('') || '–') + '</span>'], ['On the felt', money(s)], ...(players ? [['Players', String(players + (s ? 1 : 0))]] : [])],
-      live, msg: this.msg || (this.round.online ? '' : "Can't reach the dealer."), hint: open ? this.hint : '', timer: ph === 'bet' ? this.round.left : null,
+      live, msg: this.msg || (this.round.online ? '' : "Can't reach the dealer."), hint: open ? this.hint : '',
       rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: open ? balance() - s : 0 }, { a: 'clear', label: 'Clear', on: open && s > 0 }, { a: 'rebet', label: 'Rebet', on: open && !s && Object.keys(this.round.last).length > 0 }]],
     };
   }
@@ -278,6 +278,10 @@ export class Roulette {
     this.ballAt.y = 0.09 + (drop > 0 && drop < 0.8 ? Math.abs(Math.sin(drop * 14)) * 0.03 * (1 - drop) : 0);
     this.place();
     if (s.t >= SPIN) this.land();
+  }
+
+  timer() {
+    return this.round.phase === 'bet' ? this.round.left : null;
   }
 
   live(root) {
