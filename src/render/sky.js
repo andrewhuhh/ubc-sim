@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
 import { LOOK } from './looks.js';
+import { LAT, LON, WEATHER_URL, weatherOf } from '../core/weather.js';
 
-const LAT = 49.2605;
-const LON = -123.2445;
 const DEG = Math.PI / 180;
 
 export function sunDirection(date, hourOverride) {
@@ -25,25 +24,12 @@ export function sunDirection(date, hourOverride) {
   return new THREE.Vector3(-Math.sin(az) * Math.cos(e), sinE, Math.cos(az) * Math.cos(e));
 }
 
-const WMO = {
-  0: ['Clear', 'clear'], 1: ['Mainly clear', 'clear'], 2: ['Partly cloudy', 'clear'], 3: ['Overcast', 'cloudy'],
-  45: ['Fog', 'fog'], 48: ['Freezing fog', 'fog'],
-  51: ['Light drizzle', 'rain'], 53: ['Drizzle', 'rain'], 55: ['Heavy drizzle', 'rain'], 56: ['Freezing drizzle', 'rain'], 57: ['Freezing drizzle', 'rain'],
-  61: ['Light rain', 'rain'], 63: ['Rain', 'rain'], 65: ['Heavy rain', 'rain'], 66: ['Freezing rain', 'rain'], 67: ['Freezing rain', 'rain'],
-  71: ['Light snow', 'snow'], 73: ['Snow', 'snow'], 75: ['Heavy snow', 'snow'], 77: ['Snow grains', 'snow'],
-  80: ['Rain showers', 'rain'], 81: ['Rain showers', 'rain'], 82: ['Downpour', 'rain'], 85: ['Snow showers', 'snow'], 86: ['Snow showers', 'snow'],
-  95: ['Thunderstorm', 'rain'], 96: ['Thunderstorm', 'rain'], 99: ['Thunderstorm', 'rain'],
-};
-
 export const WEATHER_LABELS = { clear: 'Clear', cloudy: 'Overcast', fog: 'Fog', rain: 'Rain', snow: 'Snow' };
 
 export async function fetchWeather() {
-  const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + LAT + '&longitude=' + LON + '&current=temperature_2m,weather_code&timezone=America%2FVancouver';
-  const res = await fetch(url);
+  const res = await fetch(WEATHER_URL);
   if (!res.ok) throw new Error('weather ' + res.status);
-  const j = await res.json();
-  const [label, kind] = WMO[j.current.weather_code] || ['Cloudy', 'cloudy'];
-  return { label, kind, temp: j.current.temperature_2m };
+  return weatherOf(await res.json());
 }
 
 const smooth = (a, b, x) => {

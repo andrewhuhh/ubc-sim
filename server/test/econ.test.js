@@ -460,3 +460,31 @@ describe('frenzies and breaches on POST /api/econ', () => {
     expect((await cast([b.x, b.z], [b.x - 32, b.z])).br).toBeUndefined();
   });
 });
+
+describe('weather on POST /api/econ', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const sky = (code) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => (code == null ? new Response('down', { status: 503 }) : Response.json({ current: { weather_code: code, temperature_2m: 8 } })));
+  const castIn = async (t, wx) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: t });
+    const r = await send(await signedIn(), [{ t: 'cast', zone: 'tower', wx, d: 4 }]);
+    vi.useRealTimers();
+    return r.data.results[0].line.tags;
+  };
+  const day = Date.UTC(2027, 2, 10, 20);
+
+  it('rolls casts in the weather the server reads, not the weather the client claims', async () => {
+    sky(45);
+    expect(await castIn(day, 'clear')).toContain('fog');
+    sky(0);
+    const tags = await castIn(day + 3 * 3600000, 'fog');
+    expect(tags).not.toContain('fog');
+    expect(tags).not.toContain('rain');
+  });
+
+  it('treats an unknown sky as clear rather than trusting the claim', async () => {
+    sky(null);
+    const tags = await castIn(day + 30 * 3600000, 'rain');
+    expect(tags).not.toContain('rain');
+    expect(tags).not.toContain('fog');
+  });
+});

@@ -154,6 +154,8 @@ function remove(bag, us) {
  * player's casino tables) lets the casino acts run and `ctx.tables` ({ take, put } over each poker table's
  * bank of bought-in chips) holds cash-outs to what was bought in; only the server passes them. `ctx.trusted`
  * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
+ * `ctx.weather` is the server's own reading of the weather kind; when set, it replaces the weather a cast or a
+ * sale claims.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
@@ -166,7 +168,7 @@ function remove(bag, us) {
  * buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
  * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us, h, wet } sells cloth.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, house = null, tables = null, trusted = false }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, house = null, tables = null, trusted = false, weather = null }) {
   const w = s.wallet, bag = s.backpack;
   switch (a?.t) {
     case 'earn': {
@@ -257,7 +259,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !shop.buys[category(e)] || !itemOf(e))) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       for (const e of list) {
         const k = kindOf(e), n = satOf(s.shops, shop.id, k, now);
@@ -296,7 +298,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => s.closet.cloth.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       for (const x of list) {
         const k = 'cloth:' + x.b, n = satOf(s.shops, shop.id, k, now);
@@ -322,7 +324,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       const fz = thrown && !ZONES[a.zone].fresh ? frenzyAt(now, ...at) : null;
       const br = thrown && !fz ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
       const zone = ZONES[fz ? fz.zone : a.zone];
-      const wx = typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear';
+      const wx = weather ?? (typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear');
       const tags = conditions(zone, num(a.h, 0, 24), wx);
       if (a.perfect) tags.add('perfect');
       const c = roll(zone, tags, rand, { real: conditions(zone, null, wx), force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] } }), it = c.item;
