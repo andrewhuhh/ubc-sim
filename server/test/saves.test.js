@@ -35,6 +35,7 @@ async function boot(dev, { online = true } = {}) {
   return use(dev, async () => {
     dev.mod = await import('../../src/net/saves.js');
     dev.acct = await import('../../src/net/account.js');
+    dev.ledger = await import('../../src/net/ledger.js');
     if (online) {
       const r = await dev.acct.call('POST', '/session');
       Object.assign(dev.acct.account, { online: true, id: r.data.account.id });
@@ -66,17 +67,17 @@ describe('saves: offline queue', () => {
     apiDown.on = true;
     await boot(a, { online: false });
     await use(a, ({ saves }) => {
-      saves.set('wallet', { cents: 500, owned: ['rod'] });
+      saves.set('waypoints', [[1, 2]]);
       saves.set('stats', { 'fish.caught': 3 });
       saves.set('settings', { fov: 90 });
     });
-    expect(JSON.parse(a.ls.getItem('ubcsim.cloud')).dirty).toEqual({ wallet: 1, notebook: 1 });
+    expect(JSON.parse(a.ls.getItem('ubcsim.cloud')).dirty).toEqual({ waypoints: 1, notebook: 1 });
 
     apiDown.on = false;
     await boot(a);
     const got = await server(a);
     expect(got.version).toBe(1);
-    expect(got.data.sections.wallet.keys.wallet).toEqual({ cents: 500, owned: ['rod'] });
+    expect(got.data.sections.waypoints.keys.waypoints).toEqual([[1, 2]]);
     expect(got.data.sections.notebook.keys.stats).toEqual({ 'fish.caught': 3 });
     expect(JSON.parse(a.ls.getItem('ubcsim.cloud')).dirty).toEqual({});
     await use(a, ({ sync }) => expect(sync.pending).toBe(0));
@@ -99,7 +100,6 @@ describe('saves: two devices on one account', () => {
     const a = await boot(device());
     await use(a, async ({ saves, flush }) => {
       saves.set('stats', { 'fish.caught': 1, 'bike.top': 5 });
-      saves.set('wallet', { cents: 1000, owned: [] });
       saves.set('fishbook', { v: 1, total: 1, species: { salmon: { n: 1, kg: 2 } } });
       await flush();
     });
@@ -108,27 +108,21 @@ describe('saves: two devices on one account', () => {
 
     await use(a, async ({ saves, flush }) => {
       saves.set('stats', { 'fish.caught': 3, 'bike.top': 5 });
-      saves.set('wallet', { cents: 1200, owned: ['rod'] });
       await flush();
     });
     const replaced = [];
     await use(b, async ({ saves, flush }) => {
       saves.onReplace('stats', (v) => replaced.push(v));
       saves.set('stats', { 'fish.caught': 2, 'bike.top': 9 });
-      saves.set('wallet', { cents: 1500, owned: ['hat'] });
       saves.set('fishbook', { v: 1, total: 2, species: { salmon: { n: 1, kg: 2 }, cod: { n: 1, kg: 1 } } });
       await flush();
     });
 
     const keys = Object.fromEntries(Object.values((await server(b)).data.sections).flatMap((s) => Object.entries(s.keys)));
     expect(keys.stats).toEqual({ 'fish.caught': 4, 'bike.top': 9 });
-    expect(keys.wallet).toEqual({ cents: 1200, owned: ['hat', 'rod'] });
     expect(keys.fishbook.species).toEqual({ salmon: { n: 1, kg: 2 }, cod: { n: 1, kg: 1 } });
     expect(replaced.at(-1)).toEqual({ 'fish.caught': 4, 'bike.top': 9 });
-    await use(b, ({ saves, sync }) => {
-      expect(saves.get('wallet').cents).toBe(1200);
-      expect(sync.pending).toBe(0);
-    });
+    await use(b, ({ sync }) => expect(sync.pending).toBe(0));
   });
 
   it('a new device adopts the account copy instead of its own empty one', async () => {
@@ -144,8 +138,6 @@ describe('saves: two devices on one account', () => {
 });
 
 describe('mergeSection rules', () => {
-  const bag = (next, ...items) => ({ backpack: { v: 1, next, items: items.map(([u, id]) => ({ u, k: 'catch', id })) } });
-
   it('adds counters, keeps bests and unions discoveries', () => {
     const base = { stats: { sold: 2, 'shop.sale': 50 }, handbook: { found: { farm: 10 }, unread: ['farm'] } };
     const local = { stats: { sold: 5, 'shop.sale': 90 }, handbook: { found: { farm: 10, dance: 30 }, unread: ['farm', 'dance'] } };
@@ -162,20 +154,8 @@ describe('mergeSection rules', () => {
     expect(merged.trials).toEqual({ a: { t: 45 } });
   });
 
-  it('lets the server win the balance', () => {
-    const m = mergeSection('wallet', { wallet: { cents: 100, owned: [] } }, { wallet: { cents: 900, owned: ['a'] } }, { wallet: { cents: 50, owned: [] } });
-    expect(m.wallet).toEqual({ cents: 50, owned: ['a'] });
-  });
-
-  it('merges the backpack by item and renumbers uid collisions', () => {
-    const m = mergeSection('backpack', bag(3, [1, 'a'], [2, 'b']), bag(4, [1, 'a'], [3, 'c']), bag(4, [1, 'a'], [2, 'b'], [3, 'd']));
-    expect(m.backpack.items.map((it) => [it.u, it.id])).toEqual([[1, 'a'], [3, 'd'], [4, 'c']]);
-    expect(m.backpack.next).toBe(5);
-  });
-
   it('without a base, keeps the larger counter instead of adding', () => {
     expect(mergeSection('fungi', null, { fungi: { count: 5, best: { a: 1 } } }, { fungi: { count: 3, best: { a: 2, b: 1 } } })).toEqual({ fungi: { count: 5, best: { a: 2, b: 1 } } });
-    expect(mergeSection('wallet', null, { wallet: { cents: 900, owned: [] } }, { wallet: { cents: 50, owned: [] } }).wallet.cents).toBe(900);
   });
 
   it('merges cultivated fungi by plant', () => {
@@ -183,3 +163,65 @@ describe('mergeSection rules', () => {
     expect(mergeSection('fungi', { cultivatedFungi: [p('a'), p('b')] }, { cultivatedFungi: [p('a'), p('c')] }, { cultivatedFungi: [p('b'), p('d')] }).cultivatedFungi).toEqual([p('d'), p('c')]);
   });
 });
+
+describe('ledger: the economy on a device', () => {
+  const led = (dev, fn) => use(dev, () => fn(dev.ledger));
+
+  it('replays what a device did offline through the server checks, then shows the server result', async () => {
+    const a = device();
+    apiDown.on = true;
+    await boot(a, { online: false });
+    await led(a, ({ act, economy }) => {
+      expect(act({ t: 'earn', src: 'cairn', c: 500 }).ok).toBe(true);
+      expect(act({ t: 'stash', it: { k: 'catch', id: 'herring', kg: 0.2 } }).item.u).toBe(1);
+      expect(economy().wallet.cents).toBe(500);
+    });
+    apiDown.on = false;
+    await boot(a);
+    await vi.advanceTimersByTimeAsync(1000);
+    let got = await server(a);
+    expect(got.data.sections.wallet.keys.wallet.cents).toBe(500);
+    expect(got.data.sections.backpack.keys.backpack.items.map((e) => e.u)).toEqual([1]);
+
+    const sold = await led(a, ({ act }) => act({ t: 'sell', shop: 'fish', us: [1], h: 12 }));
+    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(500 + sold.c));
+    await vi.advanceTimersByTimeAsync(1000);
+    got = await server(a);
+    expect(got.data.sections.wallet.keys.wallet.cents).toBe(500 + sold.c);
+    expect(JSON.parse(a.ls.getItem('ubcsim.ledger')).pending).toEqual([]);
+    expect(JSON.parse(a.ls.getItem('ubcsim.cloud')).version).toBe(got.version);
+  });
+
+  it('replaces a balance edited in localStorage with the server copy', async () => {
+    const a = await boot(device());
+    await led(a, ({ act }) => act({ t: 'earn', src: 'pong', c: 200 }));
+    await vi.advanceTimersByTimeAsync(1000);
+    const ledger = JSON.parse(a.ls.getItem('ubcsim.ledger'));
+    ledger.base.wallet.cents = 9_000_000;
+    a.ls.setItem('ubcsim.ledger', JSON.stringify(ledger));
+    a.ls.setItem('ubcsim.wallet', JSON.stringify({ cents: 9_000_000, owned: [] }));
+    await boot(a);
+    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(200));
+    expect(JSON.parse(a.ls.getItem('ubcsim.wallet')).cents).toBe(200);
+  });
+
+  it('starts a new account at the empty economy whatever the device held', async () => {
+    const a = device();
+    a.ls.setItem('ubcsim.wallet', JSON.stringify({ cents: 400000, owned: ['cap'] }));
+    await boot(a);
+    await vi.advanceTimersByTimeAsync(1000);
+    await led(a, ({ economy }) => expect(economy().wallet).toEqual({ cents: 0, owned: [] }));
+    expect((await server(a)).data?.sections?.wallet).toBeUndefined();
+  });
+
+  it('drops what the server refuses', async () => {
+    const a = await boot(device());
+    await led(a, ({ act, economy }) => {
+      act({ t: 'earn', src: 'roulette', c: 100000 });
+      expect(economy().wallet.cents).toBe(100000);
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(0));
+  });
+});
+

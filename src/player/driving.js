@@ -3,7 +3,7 @@ import { heightAt } from '../world/terrain.js';
 import { colliders, SOLID, BIKE_STEP } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { boxContact, impulse, nearest } from './impact.js';
-import { spend, money } from '../economy/wallet.js';
+import { ride, money } from '../economy/wallet.js';
 
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
@@ -128,7 +128,7 @@ export class Driving {
   unlock(it, idx) {
     const fee = it.T.spec.fee;
     if (!fee || idx) return true;
-    if (!spend(fee)) {
+    if (!ride(it.T.kind)) {
       this.ctx.toast('Not enough on your meal plan', 1600);
       return false;
     }

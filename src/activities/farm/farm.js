@@ -8,7 +8,7 @@ import { bake } from '../../world/furniture.js';
 import { paintMaterial } from '../../render/paint.js';
 import { bindings as K } from '../../core/bindings.js';
 import { PRODUCE } from './farmproduce.js';
-import { add as stash, take } from '../../economy/inventory.js';
+import { add as stash, pack } from '../../economy/inventory.js';
 import { saves } from '../../net/saves.js';
 
 const NEAR = 22, NEAR_LOW = 1300, NEAR_TALL = 500, RIPE = 36, CHICKENS = 14, BASKET = 10, ACTIVE = 260, DETAIL = 1100;
@@ -1043,7 +1043,7 @@ export class Farm {
     const it = this.shown[this.target];
     const item = this.pickOf(it.k);
     this.picked.add(it.k);
-    this.basket.push([...item, stash({ k: 'produce', id: item[0] }).u]);
+    this.basket.push([...item, stash({ k: 'produce', id: item[0] })?.u]);
     this.pickSound(it.x, it.z, item[3]);
     if (this.basket.length >= BASKET) {
       this.ctx.sound?.chime?.([523, 659, 784]);
@@ -1063,8 +1063,7 @@ export class Farm {
       this.saved.best = this.total;
       saves.set('farm', this.saved);
     }
-    const packed = take(this.basket.map((b) => b[4]));
-    if (packed.length) stash({ k: 'basket', id: 'farm', items: packed.map((e) => e.id) });
+    const packed = pack(this.basket.map((b) => b[4]))?.items ?? [];
     this.basket = [];
     this.ctx.sound?.chime?.([523, 659, 784, 1047]);
     this.ctx.toast((packed.length ? 'Packed ' + packed.length + ' item' + (packed.length === 1 ? '' : 's') + ' into a UBC Farm basket' : 'Basket tallied') + ' · ' + v + ' points' + (best ? ' · new farm best!' : '') + (packed.length ? ' · sell it at the produce stall' : ''), 3600);
