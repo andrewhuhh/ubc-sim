@@ -32,8 +32,8 @@ export const vnoise = (x, z) => {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 };
 
-function rock(seed) {
-  const g = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), p = g.attributes.position;
+export function rock(seed) {
+  const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.78 + 0.4 * hash(x * 3.1 + seed, z * 2.7 + y * 5.3 + seed);
     p.setXYZ(i, x * k, Math.max(-0.35, y) * k, z * k);
@@ -82,7 +82,7 @@ function kelpStrand(seed) {
 
 export const PROTO = {
   log: new THREE.CylinderGeometry(1, 1.08, 1, 7, 1).rotateZ(Math.PI / 2).toNonIndexed(),
-  root: new THREE.DodecahedronGeometry(1, 0).toNonIndexed(),
+  root: new THREE.DodecahedronGeometry(1, 0),
   rocks: [rock(1), rock(7), rock(13)],
   shell: new THREE.SphereGeometry(1, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed(),
   kelp: [kelpStrand(3), kelpStrand(9), kelpStrand(21)],

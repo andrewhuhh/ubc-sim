@@ -11,7 +11,7 @@ Every solid prop in the world is a shape in `world/colliders.js` (a vertical cyl
 
 Knocked props tip over around their base (fences around their bottom rail) with a dust puff, slide a little, and lie there. The hidden original comes back after a seeded 60–120 s once it is out of the camera's view or more than 45 m away. At most 32 are down at once; the oldest comes back first. Falling models come from per-model pools, and nothing has a physics body: a knocked prop is one scripted pose a frame until it settles.
 
-Knocks are client-local: each player sees only the props they knocked over, and a peer's car still collides with props that are down on your screen. Lamp ground glow is baked into the lamp texture, so a knocked lamp still lights the path.
+Knocks are client-local: each player sees only the props they knocked over, and a peer's car still collides with props that are down on your screen. A knocked lamp's light goes out, but the faint ground glow baked into the lamp texture stays.
 
 ## Audit
 

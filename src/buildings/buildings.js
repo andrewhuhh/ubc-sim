@@ -10,6 +10,7 @@ import { TriBVH } from '../render/raymesh.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from '../world/terrain.js';
+import { addEmitter } from '../render/emitters.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
 
 const TILE_U = 3.4 * 8;
@@ -605,6 +606,8 @@ function campus(rec, out, ctx) {
       const u = n > 0 ? (Math.floor(n / 2) + 0.5) * (e.len / n) : e.len / 2;
       entrance(T, p, e, u, style, pout, rec.near);
       doors.push({ i: c.i, u });
+      const d = pout + 0.75, y = baseOf(b);
+      addEmitter({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
     }
   }
   const nearDoor = (i, u, gap) => doors.some((d) => d.i === i && Math.abs(d.u - u) < gap);

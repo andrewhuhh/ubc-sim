@@ -6,6 +6,7 @@ import { colliders, POST } from './colliders.js';
 import { QUALITY } from '../core/quality.js';
 import { isClear } from './clear.js';
 import { tag } from './props.js';
+import { addEmitter } from '../render/emitters.js';
 
 function glowTexture() {
   const cv = document.createElement('canvas');
@@ -105,13 +106,14 @@ export function addLamps(data, group, paint) {
   halo.visible = false;
   group.add(halo);
   const heads = spots.map(([x, z]) => heightAt(x, z) + 4.27);
+  const glow = spots.map(([x, z], i) => addEmitter({ x, y: heads[i] - 0.15, z, color: '#ffd0a0', power: 0.7, range: 13, rank: 0.7 }));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
   const cells = new Map(), down = new Set();
   const make = () => new THREE.Group().add(...near.map((m) => new THREE.Mesh(m.geometry, m.material)));
   const placed = spots.map(([x, z], i) => {
     const y = heightAt(x, z), m = new THREE.Matrix4();
-    const hide = () => { down.add(i); halo.setMatrixAt(i, m4.makeScale(0, 0, 0)); halo.instanceMatrix.needsUpdate = true; cx = Infinity; };
-    const show = () => { down.delete(i); halo.setMatrixAt(i, m4.makeTranslation(x, heads[i], z)); halo.instanceMatrix.needsUpdate = true; cx = Infinity; };
+    const hide = () => { down.add(i); glow[i].on = 0; halo.setMatrixAt(i, m4.makeScale(0, 0, 0)); halo.instanceMatrix.needsUpdate = true; cx = Infinity; };
+    const show = () => { down.delete(i); glow[i].on = 1; halo.setMatrixAt(i, m4.makeTranslation(x, heads[i], z)); halo.instanceMatrix.needsUpdate = true; cx = Infinity; };
     tag([colliders.cyl(x, z, 0.09, y - 0.2, y + 4.45, POST)], 'lamp', { x, y, z, h: 4.6, m, model: 'lamp', make, hide, show });
     q.setFromAxisAngle(up, ((i * 2.399) % (Math.PI * 2)));
     halo.setMatrixAt(i, m4.makeTranslation(x, heads[i], z));

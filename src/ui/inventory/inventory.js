@@ -53,7 +53,7 @@ class Virtual {
   }
 
   layout(force) {
-    const w = this.scroller.clientWidth;
+    const w = this.spacer.clientWidth;
     if (!w) return;
     const s = this.size(w);
     if (!force && w === this.w && s.cols === this.cols && s.h === this.h) return;
@@ -64,7 +64,7 @@ class Virtual {
 
   paint(force) {
     if (!this.w) return;
-    const top = this.scroller.scrollTop, H = this.scroller.clientHeight || 400;
+    const top = this.scroller.scrollTop - this.spacer.offsetTop, H = this.scroller.clientHeight || 400;
     const r0 = Math.max(0, Math.floor(top / this.h) - 1), r1 = Math.ceil((top + H) / this.h) + 1;
     const lo = r0 * this.cols, hi = Math.min(this.list.length, r1 * this.cols);
     const gap = this.cols > 1 ? (this.w - this.cw * this.cols) / (this.cols - 1) : 0;
@@ -91,9 +91,9 @@ class Virtual {
 
   /** Scrolls so item i is in view. */
   reveal(i) {
-    const y = Math.floor(i / this.cols) * this.h, s = this.scroller;
+    const s = this.scroller, pad = this.spacer.offsetTop, y = Math.floor(i / this.cols) * this.h;
     if (y < s.scrollTop) s.scrollTop = y;
-    else if (y + this.h > s.scrollTop + s.clientHeight) s.scrollTop = y + this.h - s.clientHeight;
+    else if (y + this.h + pad > s.scrollTop + s.clientHeight) s.scrollTop = y + this.h + pad - s.clientHeight;
   }
 }
 

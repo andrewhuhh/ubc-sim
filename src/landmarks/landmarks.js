@@ -5,6 +5,8 @@ import { WIND, WIND_GLSL, WIND_PERIOD } from '../render/wind.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
+import { prepareNitobe, addNitobe } from './nitobe.js';
+import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
 import { gameNow } from '../net/clock.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
@@ -202,6 +204,9 @@ addLandmarks.prepare = (data) => {
     plan.rose = obb(rose.p);
     plan.rose.y = heightAt(plan.rose.x, plan.rose.z);
   }
+
+  prepareNitobe(data);
+  prepareAsianGarden(data);
 
   return {
     style: (b) => b.st || null,
@@ -729,9 +734,13 @@ export function addLandmarks({ data, group, paint }) {
   }
 
   for (const [mat, m] of merges) mesh(m.geometry(), mat);
+  const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
 
   return {
-    update(dt, time, hour) { for (const u of updaters) u(dt, time, hour); },
+    update(dt, time, hour, focus) {
+      for (const u of updaters) u(dt, time, hour);
+      for (const g of gardens) g.update(focus);
+    },
     setGlow(v) {
       clockFace.emissiveIntensity = v * 1.4;
       if (fountain) fountain.setGlow(v);

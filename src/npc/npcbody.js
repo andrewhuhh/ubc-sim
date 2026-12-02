@@ -8,6 +8,7 @@ const VERT_DECL = [
   'attribute vec3 aHair;',
   'attribute vec4 aPose;',
   'attribute vec4 aPose2;',
+  'attribute vec3 aBuild;',
   'uniform float uNpcTime;',
   'varying float vNpcFade;',
   'mat3 npcR;',
@@ -44,7 +45,10 @@ const VERT_DECL = [
   '    npcAbout( npcRx( th ), hip );',
   '    return;',
   '  }',
-  '  if ( limb == 2 ) npcAbout( npcRy( aPose2.y ), vec3( 0.0, 1.5, 0.0 ) );',
+  '  if ( limb == 2 ) {',
+  '    npcAbout( mat3( 1.0 + aBuild.x ), vec3( 0.0, 1.5, 0.0 ) );',
+  '    npcAbout( npcRy( aPose2.y ) * npcRx( -aBuild.y * 0.8 ), vec3( 0.0, 1.5, 0.0 ) );',
+  '  }',
   '  if ( limb >= 7 ) {',
   '    float s = limb == 7 || limb == 9 ? 1.0 : -1.0;',
   '    float sh = -s * sin( ph ) * arm;',
@@ -56,6 +60,9 @@ const VERT_DECL = [
   '    az = mix( az, rest ? 0.0 : s * 0.3, sit );',
   '    eb = mix( eb, rest ? 0.9 : 0.05, sit );',
   '    if ( umb && s < 0.0 ) { sh = -0.3; az = 0.35; eb = 1.7; }',
+  '    int hold = int( aBuild.z + 0.5 );',
+  '    if ( hold == 3 ) { sh = -0.95; az = s * 0.04; eb = 0.55; }',
+  '    else if ( ( hold == 1 || hold == 4 ) == ( s > 0.0 ) && hold > 0 ) { sh = hold < 3 ? -0.12 : -0.5; az = s * ( hold < 3 ? 0.3 : 0.1 ); eb = hold < 3 ? 0.12 : 0.4; }',
   '    if ( s == ( umb ? 1.0 : -1.0 ) ) {',
   '      sh = mix( sh, -0.35, wave );',
   '      az = mix( az, s * 1.7, wave );',
@@ -72,7 +79,7 @@ const VERT_DECL = [
   '    if ( limb >= 9 ) npcAbout( npcRz( ez ) * npcRx( -eb ), vec3( sho.x, 1.15, 0.0 ) );',
   '    npcAbout( npcRz( az ) * npcRx( sh ), sho );',
   '  }',
-  '  npcAbout( npcRx( umb ? 0.0 : run * 0.2 - sit * 0.1 + kneel * ( 0.2 + 0.4 * cover ) - min( thr, 1.0 ) * 0.15 + max( thr - 1.0, 0.0 ) * 0.3 ), vec3( 0.0, 0.9, 0.0 ) );',
+  '  npcAbout( npcRx( aBuild.y + ( umb ? 0.0 : run * 0.2 - sit * 0.1 + kneel * ( 0.2 + 0.4 * cover ) - min( thr, 1.0 ) * 0.15 + max( thr - 1.0, 0.0 ) * 0.3 ) ), vec3( 0.0, 0.9, 0.0 ) );',
   '}',
 ].join('\n');
 
@@ -132,7 +139,8 @@ function patch(shader, colors, paintTex) {
   }
 }
 
-function merge(parts) {
+/** Merge [geometry, colour slot, limb, hex, show] parts into one geometry with the aRig attribute the NPC shaders read. */
+export function rigGeometry(parts) {
   const pos = [], nor = [], col = [], rig = [];
   const c = new THREE.Color();
   for (const [g0, p, l, hex = '#ffffff', s = 0] of parts) {
@@ -185,7 +193,7 @@ function bodyGeometry() {
       [box(0.11, 0.08, 0.25, 0.09 * s, 0.04, 0.04), 4, s > 0 ? 5 : 6, '#2a2b30'],
     );
   }
-  return merge(parts);
+  return rigGeometry(parts);
 }
 
 const LIMB_GROUP = [0, 0, 1, 4, 5, 4, 5, 2, 3, 2, 3];
@@ -263,7 +271,7 @@ function umbrellaGeometry() {
   const pole = new THREE.CylinderGeometry(0.013, 0.013, d.length(), 4)
     .applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()))
     .translate(a.x + d.x / 2, a.y + d.y / 2, a.z + d.z / 2);
-  return merge([
+  return rigGeometry([
     [new THREE.ConeGeometry(0.62, 0.3, 8, 1, true).translate(b.x, b.y + 0.05, b.z), 0, 0],
     [pole, 0, 0],
     [new THREE.TorusGeometry(0.035, 0.012, 3, 6, Math.PI).rotateY(Math.PI / 2).translate(a.x, a.y, a.z - 0.035), 0, 0],
@@ -285,7 +293,7 @@ function styleOf(look) {
 export function makeBodies(paint, max) {
   const geo = bodyGeometry();
   const attrs = {};
-  for (const [name, size] of [['aPants', 3], ['aSkin', 3], ['aHair', 3], ['aPose', 4], ['aPose2', 4]]) {
+  for (const [name, size] of [['aPants', 3], ['aSkin', 3], ['aHair', 3], ['aPose', 4], ['aPose2', 4], ['aBuild', 3]]) {
     const a = new THREE.InstancedBufferAttribute(new Float32Array(max * size), size);
     a.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute(name, a);
@@ -328,7 +336,8 @@ export function makeBodies(paint, max) {
       n = 0;
       u = 0;
     },
-    add(matrix, look, pose, umbrella, paint = null) {
+    /** build: [head scale - 1, stoop, arm hold] where hold is 1/2 a hand held out on the +x/-x side, 3 both hands on a stroller, 4/5 a leash on the +x/-x side. */
+    add(matrix, look, pose, umbrella, paint = null, build = null) {
       if (n >= max) return;
       const wet = !!paint?.live;
       if (wet) {
@@ -343,6 +352,8 @@ export function makeBodies(paint, max) {
       attrs.aHair.setXYZ(n, look.hair.r, look.hair.g, look.hair.b);
       attrs.aPose.setXYZW(n, pose[0], pose[1], pose[2], pose[3]);
       attrs.aPose2.setXYZW(n, pose[4], pose[5], pose[6], look.style | (umbrella ? 32 : 0) | (wet ? 128 : 0));
+      if (build) attrs.aBuild.setXYZ(n, build[0], build[1], build[2]);
+      else attrs.aBuild.setXYZ(n, 0, 0, 0);
       n++;
       if (umbrella) {
         umbrellas.setMatrixAt(u, m4.copy(matrix));

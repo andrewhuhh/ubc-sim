@@ -17,6 +17,7 @@ const STATIONS = [
   { id: 'garden', name: 'Botanical Garden', x: -519, z: 710 },
   { id: 'woodward', name: 'Woodward Library', x: -225, z: -456 },
 ];
+const TAG_RANGE = 12;
 const normal = new THREE.Vector3();
 const esc = (value) => String(value).replace(/[&<>'"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
@@ -182,7 +183,9 @@ export class Farming {
     const station = { ...spec, ...(found || { x: spec.x, z: spec.z }) };
     station.root = cabinet();
     station.root.position.set(station.x, heightAt(station.x, station.z), station.z);
-    station.root.add(label(station.name + ' Seeds'));
+    station.tag = label(station.name + ' Seeds');
+    station.tag.visible = false;
+    station.root.add(station.tag);
     this.group.add(station.root);
     return station;
   }
@@ -272,7 +275,7 @@ export class Farming {
     this.panel.querySelector('.seed-pity').textContent = 'The oldest packet is planted first.';
     this.panel.querySelector('.seed-pity').hidden = false;
     const available = CROPS.filter((crop) => this.seedCount(crop.id) > 0);
-    if (!available.length) this.panel.querySelector('.seed-body').innerHTML = '<div class="seed-empty"><b>Your seed pouch is empty.</b><span>Visit a gold seed station and claim a packet.</span></div>';
+    if (!available.length) this.panel.querySelector('.seed-body').innerHTML = '<div class="seed-empty"><b>Your seed pouch is empty.</b><span>Claim a packet at a gold seed cabinet: ' + STATIONS.map((station) => station.name).join(', ') + '.</span></div>';
     else {
       const groups = ['Vegetables', 'Flowers', 'Unknown'];
       this.panel.querySelector('.seed-body').innerHTML = groups.map((group) => {
@@ -456,7 +459,6 @@ export class Farming {
 
   markers() {
     return {
-      stations: this.stations.map(({ x, z, name }) => ({ x, z, name })),
       plants: this.plants.map(({ x, z }) => ({ x, z })),
     };
   }
@@ -489,6 +491,7 @@ export class Farming {
     for (const item of this.stations) {
       const distance = Math.hypot(item.x - this.ctx.player.pos.x, item.z - this.ctx.player.pos.z);
       item.root.visible = distance < 500;
+      item.tag.visible = distance < TAG_RANGE;
       if (distance < stationDistance) { station = item; stationDistance = distance; }
     }
     let plant = null, plantDistance = 2.2;
