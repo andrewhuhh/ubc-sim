@@ -1,20 +1,12 @@
 import { heightAt, terrainExtent, WATER_LEVEL } from '../../world/terrain.js';
 import { isClear } from '../../world/clear.js';
+import { SECTIONS } from './fishzones.js';
 
 const STEP = 6;
 const REACH = 14;
 const SIGN_GAP = 220;
 const DIRS = Array.from({ length: 12 }, (_, i) => [Math.sin((i / 12) * Math.PI * 2), Math.cos((i / 12) * Math.PI * 2)]);
 
-export const SECTIONS = [
-  { id: 'spanish', name: 'Spanish Banks', area: 'Spanish Banks Beach', at: [1330, -1934], kind: 'sand', tiers: [58, 27, 10, 4, 1], junk: 0.15 },
-  { id: 'acadia', name: 'Acadia Beach', area: ['Acadia Beach', 'Acada Beach'], at: [-480, -1830], kind: 'sand', tiers: [56, 27, 11, 4.8, 1.2], junk: 0.14 },
-  { id: 'tower', name: 'Tower Beach', area: 'Tower Beach', at: [-1337, -821], kind: 'rock', tiers: [46, 29, 16, 7, 2], junk: 0.1 },
-  { id: 'tip', name: 'Point Grey', tip: true, kind: 'rock', tiers: [48, 29, 15, 6.5, 1.5], junk: 0.1 },
-  { id: 'wreck', name: 'Wreck Beach', area: 'Wreck Beach', at: [-1236, 20], kind: 'sand', tiers: [52, 28, 13, 5.5, 1.5], junk: 0.12 },
-  { id: 'southwest', name: 'Southwest beaches', area: 'Gay Beach', at: [-848, 452], kind: 'sand', tiers: [54, 28, 12, 5, 1.2], junk: 0.12 },
-  { id: 'fraser', name: 'Fraser foreshore', at: [420, 1650], kind: 'sand', tiers: [54, 28, 12, 5, 1.2], junk: 0.13 },
-];
 
 export const isSea = (x, z) => heightAt(x, z) < WATER_LEVEL - 0.15;
 

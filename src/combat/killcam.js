@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Avatar, DEFAULT_LOOK } from '../player/avatar.js';
+import { Avatar } from '../player/avatar.js';
+import { DEFAULT_LOOK } from '../player/look.js';
 import { HeldMarker } from './viewmodel.js';
 import { weaponById } from './weapons.js';
 import { bindings as K } from '../core/bindings.js';
@@ -10,7 +11,7 @@ import { heightAt, GROUND, WATER_LEVEL } from '../world/terrain.js';
 const HZ = 25, KEEP = 6, N = HZ * KEEP + 8, RANGE = 120, SHOTS = 48, PELLETS = 12;
 const LEN = 5, SKIP = 2, SLOW = 0.6, RATE = 0.6, LINGER = 1, PRE = LEN - LINGER - SLOW / RATE;
 const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
-const ME = 16, ACTOR = 8;
+const ME = 21, ACTOR = 8;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -40,6 +41,7 @@ function sample(r, t, out) {
   for (let j = 1; j < w; j++) out[j] = buf[a + j] + (buf[b + j] - buf[a + j]) * k;
   out[4] = buf[a + 4] + wrap(buf[b + 4] - buf[a + 4]) * k;
   out[5] = buf[k < 0.5 ? a + 5 : b + 5];
+  if (w === ME) for (const j of [16, 17]) out[j] = buf[a + j] + wrap(buf[b + j] - buf[a + j]) * k;
   return true;
 }
 
@@ -118,6 +120,8 @@ export class Killcam {
     b[o] = t; b[o + 1] = P.pos.x; b[o + 2] = P.pos.y + (P.vis || 0); b[o + 3] = P.pos.z; b[o + 4] = P.heading; b[o + 5] = mode; b[o + 6] = trav.slide ? 0 : hs;
     b[o + 7] = P.crouch || 0; b[o + 8] = P.slide || 0; b[o + 9] = trav.bodyFlip || 0; b[o + 10] = trav.tuck || 0;
     b[o + 11] = P.vel.x; b[o + 12] = P.vel.y; b[o + 13] = P.vel.z; b[o + 14] = pb.held.hold; b[o + 15] = cam.pitch;
+    const T = trav.tumble;
+    b[o + 16] = T.pitch; b[o + 17] = T.roll; b[o + 18] = T.tuck; b[o + 19] = T.dive; b[o + 20] = T.spread;
     const px = P.pos.x, pz = P.pos.z;
     for (const [id, peer] of net.peers) {
       const s = peer.state;
@@ -282,7 +286,7 @@ export class Killcam {
     const mode = MODES[s[5]] || 'idle';
     if (mine) {
       c.vel.set(s[11], s[12], s[13]);
-      A.animate(dr, mode, s[6], { crouch: s[7], slide: s[8], flip: s[9], tuck: s[10], vy: s[12], vel: c.vel, hold: c.held.hold });
+      A.animate(dr, mode, s[6], { crouch: s[7], slide: s[8], flip: s[9], tuck: s[10], tumble: { pitch: s[16], roll: s[17], tuck: s[18], dive: s[19], spread: s[20] }, vy: s[12], vel: c.vel, hold: c.held.hold });
       c.held.update(dr, s[14] > 0.5, true, s[15]);
       return;
     }

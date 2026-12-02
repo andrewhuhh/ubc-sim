@@ -1,4 +1,5 @@
 import { relayTransport } from './relay.js';
+import { OUTFIT_IDS } from '../player/outfitdata.js';
 
 const APP_ID = 'andrewhuhh/ubc-simulator';
 const SEND_HZ = 12;
@@ -11,7 +12,7 @@ const MAX_PEERS = 64;
 const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
 const driveOf = (d) => (Array.isArray(d) && d.length >= 5 && d.slice(0, 5).every(Number.isFinite) ? d.slice(0, Number.isFinite(d[5]) ? 6 : 5) : null);
 const SYSTEM = new Set(['join', 'leave', 'profile', 'status', 'stream']);
-const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee', 'jacket'], hair: ['short', 'long', 'bun', 'curly', 'none'], bag: ['none', 'backpack'] };
+const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee', 'jacket'], hair: ['short', 'long', 'bun', 'curly', 'ponytail', 'buzz', 'none'], bag: ['none', 'backpack'], outfit: OUTFIT_IDS };
 const COLORS = ['topColor', 'pantsColor', 'skin', 'hairColor'];
 
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('');
@@ -37,14 +38,16 @@ function cleanLook(look) {
 
 function packState(s, t, tp) {
   const a = [Math.round(t), r2(s.x), r2(s.y), r2(s.z), r2(wrap(s.heading)), Math.max(0, MODES.indexOf(s.mode)), Math.round((s.speed || 0) * 10) / 10, tp];
-  if (s.drive || s.pose) a.push(s.drive || null);
-  if (s.pose) a.push(s.pose);
+  const pose = (s.pose & 3) | ((s.act & 63) << 2), tilt = s.tilt & 65535;
+  if (s.drive || pose || tilt) a.push(s.drive || null);
+  if (pose || tilt) a.push(pose);
+  if (tilt) a.push(tilt);
   return a;
 }
 
 function unpackState(a) {
   if (!Array.isArray(a) || a.length < 8 || !a.slice(0, 5).every(Number.isFinite)) return null;
-  return { t: a[0], x: a[1], y: a[2], z: a[3], heading: a[4], mode: MODES[a[5]] || 'idle', speed: Number(a[6]) || 0, tp: a[7] | 0, drive: driveOf(a[8]), pose: a[9] | 0 };
+  return { t: a[0], x: a[1], y: a[2], z: a[3], heading: a[4], mode: MODES[a[5]] || 'idle', speed: Number(a[6]) || 0, tp: a[7] | 0, drive: driveOf(a[8]), pose: a[9] & 3, act: (a[9] >> 2) & 63, tilt: a[10] & 65535 };
 }
 
 async function trysteroTransport(roomId, h) {
@@ -175,7 +178,7 @@ export function createNet(opts = {}) {
       if (!peer) {
         if (peers.size >= MAX_PEERS) return;
         const s = unpackState(msg[4]);
-        peer = { id, name: look.name, look, build: b, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose } : null, away: !!msg[5] };
+        peer = { id, name: look.name, look, build: b, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose, act: s.act, tilt: s.tilt } : null, away: !!msg[5] };
         peers.set(id, peer);
         tracks.set(id, { tid, buf: s ? [s] : [], off: s ? now - s.t : null, seen: now, snap: true });
         byTid.set(tid, id);
@@ -298,7 +301,7 @@ export function createNet(opts = {}) {
       a = buf[i];
     }
     while (buf.length > 2 && buf[1].t < rt - 500) buf.shift();
-    const s = peer.state || (peer.state = { x: a.x, y: a.y, z: a.z, heading: a.heading, mode: a.mode, speed: a.speed, drive: a.drive, pose: a.pose });
+    const s = peer.state || (peer.state = { x: a.x, y: a.y, z: a.z, heading: a.heading, mode: a.mode, speed: a.speed, drive: a.drive, pose: a.pose, act: a.act, tilt: a.tilt });
     if (b && rt >= a.t) {
       const k = (rt - a.t) / Math.max(1, b.t - a.t);
       s.x = a.x + (b.x - a.x) * k;
@@ -311,6 +314,8 @@ export function createNet(opts = {}) {
       s.mode = k < 0.5 ? a.mode : b.mode;
       s.drive = k < 0.5 ? a.drive : b.drive;
       s.pose = k < 0.5 ? a.pose : b.pose;
+      s.act = k < 0.5 ? a.act : b.act;
+      s.tilt = k < 0.5 ? a.tilt : b.tilt;
     } else {
       const p = buf[buf.length - 2], q = b ? a : buf[buf.length - 1];
       const ahead = Math.min(250, Math.max(0, rt - q.t));
@@ -325,6 +330,8 @@ export function createNet(opts = {}) {
       s.mode = q.mode;
       s.drive = q.drive;
       s.pose = q.pose;
+      s.act = q.act;
+      s.tilt = q.tilt;
     }
     s.snapped = track.snap;
     track.snap = false;
@@ -339,13 +346,13 @@ export function createNet(opts = {}) {
   function update(dt, localState) {
     const now = performance.now();
     if (localState) {
-      last = { x: localState.x, y: localState.y, z: localState.z, heading: localState.heading || 0, mode: localState.mode || 'idle', speed: localState.speed || 0, drive: localState.drive ? [...localState.drive] : null, pose: localState.pose || 0 };
+      last = { x: localState.x, y: localState.y, z: localState.z, heading: localState.heading || 0, mode: localState.mode || 'idle', speed: localState.speed || 0, drive: localState.drive ? [...localState.drive] : null, pose: localState.pose || 0, act: localState.act || 0, tilt: localState.tilt || 0 };
       if (!Number.isFinite(last.x + last.y + last.z)) last = null;
     }
     for (const [id, peer] of peers) sample(peer, tracks.get(id), now);
     sweep(now);
     if (!transport || !last) return;
-    const moved = !lastSent || Math.hypot(last.x - lastSent.x, last.y - lastSent.y, last.z - lastSent.z) > 0.02 || Math.abs(wrap(last.heading - lastSent.heading)) > 0.02 || last.mode !== lastSent.mode || last.pose !== lastSent.pose;
+    const moved = !lastSent || Math.hypot(last.x - lastSent.x, last.y - lastSent.y, last.z - lastSent.z) > 0.02 || Math.abs(wrap(last.heading - lastSent.heading)) > 0.02 || last.mode !== lastSent.mode || last.pose !== lastSent.pose || last.act !== lastSent.act || last.tilt !== lastSent.tilt;
     if (now - sentAt < 1000 / (moved ? SEND_HZ : IDLE_HZ)) return;
     if (lastSent && Math.hypot(last.x - lastSent.x, last.y - lastSent.y, last.z - lastSent.z) > TELEPORT) tp = (tp + 1) % 1000;
     else if (moved && !sentMoving && lastSent) raw(['s', packState(lastSent, now - 1000 / SEND_HZ, tp)]);
