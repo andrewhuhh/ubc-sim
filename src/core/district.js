@@ -1,3 +1,4 @@
+import { allowLeave } from './keyguard.js';
 const KEY = 'ubcsim.district';
 const ARRIVE = 'ubcsim.arrive';
 
@@ -31,6 +32,7 @@ export function travel(to, stop) {
   const url = new URL(location.href);
   url.searchParams.delete('district');
   url.searchParams.delete('arrive');
+  allowLeave();
   location.replace(url);
 }
 

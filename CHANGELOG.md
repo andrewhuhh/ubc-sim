@@ -8,7 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
-- A flashlight: a real light from your chest that lights where you look, rebindable in Settings (no default key yet). Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.
+- A flashlight: a real light from your chest that lights where you look, on C. Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.
 - More people on campus paths and lawns: dog walkers (leashed dogs that trot, sniff and sit), parents holding kids' hands, families with strollers, elders, teens and kids playing tag or ball on the grass, each age with its own build, pace and clothes. Press E to talk to adults, say hi to kids or pet a dog. They run locally, draw as instanced batches with low-detail stand-ins far away, and scale with the quality preset.
 - Night lighting: market stalls, casino booths, merchant stands, string lights, the beach fire, street lamps, bus stops, storefronts and building entrances now light the ground and people around them after dark, fading in with the sky (a fixed pool of real lights near you plus glow and light pools beyond it).
 - The north-shore fishing spots look like the real places: Spanish Banks gets its West concession, lifeguard stands, rows of logs and the downtown skyline across the bay (lit at night); Acadia Beach its guidepost, park kiosk, trail steps and driftwood jams; Tower Beach the two graffitied WWII searchlight towers, the Trail 3 and 4 stairs and its boulders; Point Grey a boulder spit, sandstone shelves and slumped trees under the cliffs. New fish buyers at Spanish Banks (Low Tide Fish Co.), Tower Beach (Searchlight Seafood) and Point Grey (Land's End Fish), and Marisol's Catch moves down to Acadia Beach.
@@ -91,6 +91,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Crouch, slide and drone down move from C to Ctrl on every platform. Saves that never changed crouch follow, custom keys are kept, leaving the game in the world asks first (so a crouched W can't close the tab), and fullscreen locks the keyboard where the browser allows so Ctrl combos reach the game.
 - Rain streaks are shorter, fainter and tinted toward the sky, and weather now eases from one spell to the next over about 90 seconds (drizzle to full rain, fog rolling in, wind and wet ground following) instead of switching at once.
 - Vehicles no longer hit or scare NPCs: cars pass through the crowd with no knockback, stop or dodge. Walking into people still nudges them aside.
 - Fishing: cast and reel with the left mouse button (or a Cast / reel key you bind in Controls); Space no longer casts. You can fish while wading, and each beach's casting area reaches a few metres further inland.
