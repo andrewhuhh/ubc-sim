@@ -10,6 +10,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 - Fishing frenzies: one or two an hour, a school of one Uncommon to Epic fish leaps offshore for 2–15 minutes, marked on the map and minimap. A cast into it bites in under 2 s and always hooks that fish. Same schedule for every player, checked by the server.
 - Single fish now breach near the shore and in the ponds. A cast where one jumped within 10 s has a better chance at that fish.
+- Blackjack is a shared table dealt by the server: up to four players per table (more tables open at the booth when it is full), a 4-deck shoe dealt in order and reshuffled at 75% (card counting works), a 10 s betting window, then turns in seat order with a 15 s timer. Everyone at the booth sees every hand; the dealer's hole card stays hidden until the dealer plays. A player who leaves mid-hand stands and is still paid.
 - Every fishing spot has hidden good conditions when rarer fish bite more often. They follow the server's clock, not the time setting.
 - Zoomed-in views fade out paint splats and other players (keeping the ones at your casino table), and each casino table eases to its own fixed field of view that frames the whole table.
 - Roulette and chuck-a-luck are shared tables dealt by the server: a round every 30 s by the clock, everyone at or watching the table sees the same spin or roll and the other players' chips, and your wallet changes when the ball or dice land rather than before.
