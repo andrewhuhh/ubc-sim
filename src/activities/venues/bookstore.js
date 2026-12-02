@@ -120,13 +120,13 @@ export class Bookstore {
     }
     if (!spend(it.price)) {
       this.cast.speak(till, 'That\'s ' + money(it.price) + ' and your card has ' + money(balance()) + '. Blue Chip is hiring!', 3600);
-      toast('Not enough on your meal plan. Sell fish, harvests or finds to the shopkeepers to top it up.', 3600);
+      toast('Not enough on your meal plan', 2000);
       return true;
     }
     own(it.id);
     dress(it.wear);
     this.cast.speak(till, 'Nice pick! Go Birds!', 2600);
-    toast('Bought the ' + it.name + ' for ' + money(it.price) + '. You\'re wearing it now.', 3200);
+    toast('Bought ' + it.name + ' · −' + money(it.price), 2200);
     this.ctx.sound?.chime?.([784, 988, 1175]);
     return true;
   }

@@ -1037,7 +1037,7 @@ export class Farm {
     }
     if (this.target < 0) return false;
     if (this.basket.length >= BASKET) {
-      this.ctx.toast('Your basket is full. Pack it at the farm market stand.', 2200);
+      this.ctx.toast('Basket full · pack it at the market stand', 2000);
       return true;
     }
     const it = this.shown[this.target];
@@ -1047,7 +1047,7 @@ export class Farm {
     this.pickSound(it.x, it.z, item[3]);
     if (this.basket.length >= BASKET) {
       this.ctx.sound?.chime?.([523, 659, 784]);
-      this.ctx.toast('Basket full. Take it to the farm market stand to pack it.', 3000);
+      this.ctx.toast('Basket full · pack it at the market stand', 2400);
     }
     this.refreshProduce(this.ctx.player.pos.x, this.ctx.player.pos.z);
     this.target = -1;

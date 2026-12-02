@@ -30,7 +30,7 @@ export class Roulette {
     this.last = {};
     this.history = [];
     this.spin = null;
-    this.msg = 'Pick a chip, click the layout, then spin.';
+    this.msg = 'Place bets, then spin';
     this.hint = 'Click or tap the felt to place chips';
     this.cam = { at: [0.3, 0.22, 1.03], eye: [0.3, 1.35, 2.4] };
     this.build();

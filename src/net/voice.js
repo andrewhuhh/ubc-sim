@@ -87,7 +87,7 @@ export class Voice {
     const now = performance.now();
     if (now - this.hintAt < HINT_EVERY) return;
     this.hintAt = now;
-    this.ctx.toast('Voice chat needs your microphone. Allow it in the browser\'s site settings to talk.', 3200);
+    this.ctx.toast('Mic blocked · allow it in site settings', 2600);
   }
 
   apply() {

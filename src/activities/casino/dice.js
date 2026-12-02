@@ -22,7 +22,7 @@ export class Dice {
     this.last = {};
     this.dice = [1, 2, 3];
     this.roll = null;
-    this.msg = 'Bet on one or more faces, then roll the three dice.';
+    this.msg = 'Place bets, then roll';
     this.hint = 'Click or tap a face on the felt to bet on it';
     this.cam = { at: [-0.1, 0.22, 1.03], eye: [-0.1, 1.3, 2.3] };
     const mats = ORDER.map((v) => paintMaterial(new THREE.MeshStandardMaterial({ roughness: 0.45, map: canvasTex(64, 64, (g, w) => {

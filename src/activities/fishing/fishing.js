@@ -375,7 +375,7 @@ export class Fishing {
     if (on) {
       const zone = this.findZone();
       if (!zone) {
-        toast(this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No fishing here. Walk down to the shore anywhere along the coast, or try the Nitobe Garden or Botanical Garden pond.', 3200);
+        toast(this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No water to fish here', 1800);
         return;
       }
       if (paintball?.active) paintball.toggle(false);
@@ -388,7 +388,7 @@ export class Fishing {
       this.tilt = 0.9;
       this.bob.copy(this.ctx.player.pos);
       const tags = zone.fresh ? null : conditions(zone, this.ctx.hour(), this.ctx.weather());
-      toast('Fishing at ' + zone.name + (tags?.has('lowTide') ? ' (low tide)' : tags?.has('highTide') ? ' (high tide)' : '') + '. Hold click or ' + K.text('jump') + ' to cast, ' + K.text('rod') + ' to put the rod away.', 3600);
+      if (tags?.has('lowTide') || tags?.has('highTide')) toast(tags.has('lowTide') ? 'Low tide' : 'High tide', 1600);
       this.sendRod();
       return;
     }
@@ -427,7 +427,7 @@ export class Fishing {
   landed() {
     if (!this.wet) {
       this.plop(0.4);
-      this.ctx.toast('Plunk. Cast toward the water.', 1600);
+      this.ctx.toast('Cast toward the water', 1400);
       this.setState('retrieve');
       return;
     }
@@ -441,7 +441,6 @@ export class Fishing {
       this.ring(this.land, 1.4);
       this.tone('triangle', 1318.5, 1318.5, 0.3, 0.07, 0);
       this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);
-      this.ctx.toast('Perfect cast! Rarer fish bite sooner out here.', 1800);
     }
     this.nibbles = Array.from({ length: Math.floor(Math.random() * 3) }, () => 0.8 + Math.random() * Math.max(0.2, this.biteAt - 1.6)).sort((a, b) => a - b);
     this.setState('wait');
@@ -611,12 +610,9 @@ export class Fishing {
     const zone = this.findZone();
     if (zone && zone !== this.zone && !zone.fresh && !this.zone.fresh && !BUSY.has(this.state)) {
       this.zone = zone;
-      this.ctx.toast('Fishing at ' + zone.name, 1600);
     }
     if (!zone || zone !== this.zone || this.ctx.paintball?.active) {
-      const why = P.riding || P.driving ? null : this.ctx.paintball?.active ? null : 'Rod packed away';
       this.toggle(false);
-      if (why) this.ctx.toast(why, 1400);
       return;
     }
     const hold = playing && !this.stowed && (this.mouseHeld || this.spaceHeld);
@@ -656,7 +652,6 @@ export class Fishing {
           this.ring(this.land, 0.25);
         }
         if (pressed) {
-          this.ctx.toast('Reeled in', 1000);
           this.setState('retrieve');
           this.sendRod();
         } else if (t > this.biteAt) this.bite();
@@ -666,7 +661,7 @@ export class Fishing {
         this.dip = Math.max(this.dip, 0.8);
         if (pressed) this.hook();
         else if (t > this.window) {
-          this.ctx.toast('Too slow, it stole the bait', 1600);
+          this.ctx.toast('Bait stolen', 1200);
           this.catch = null;
           this.setState('retrieve');
           this.sendRod();

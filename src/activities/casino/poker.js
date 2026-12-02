@@ -77,7 +77,7 @@ export class Poker {
     const rec = load();
     if (rec?.stack > 0) {
       earn(rec.stack / 100, 'poker');
-      setTimeout(() => fest.ctx.toast?.('Cashed out ' + money(rec.stack) + ' from your last seat at the Wreck Beach poker table', 3600), 1500);
+      setTimeout(() => fest.ctx.toast?.('Cashed out ' + money(rec.stack) + ' from poker', 2400), 1500);
     }
     save(null);
     const net = this.net;
@@ -306,7 +306,7 @@ export class Poker {
 
   status(d, m) {
     if (d?.ph === 'done' && d.r) return this.result(d);
-    if (!d || d.s.every((s) => !s)) return this.msg || 'Nobody is seated. Buy in to open the table, then add bots or wait for players.';
+    if (!d || d.s.every((s) => !s)) return this.msg || 'Buy in to open the table';
     if (d.ph === 'idle') return (this.msg ? this.msg + ' ' : '') + (d.s.filter((s) => s && s.st > 0).length < 2 ? 'Waiting for another player.' + (m && this.humans.length < 2 ? ' Fill seats with bots to play solo.' : '') : 'Next hand is coming up.');
     const t = d.s[d.tu];
     if (m && d.tu === m.i) return 'Your turn' + (d.bet > (m.s.bt || 0) ? ': ' + money(d.bet - m.s.bt) + ' to call.' : '.');
