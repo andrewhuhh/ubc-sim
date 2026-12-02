@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Road markings across the map: zebra crosswalks where footpaths cross roads, stop bars on the side streets at junctions, dashed yellow centre lines (double on the big roads), and rows of bollards where pedestrian malls like Main Mall meet a road.
 - Ambushes: very rarely, right as you land a fish of Epic or lower, a legendary that lives at the spot takes it and a second fight starts. Land the legendary to keep it (it shows in the room's chat as an ambush); lose it and both are gone. The server rolls it, and a first-time tip explains it. `?ambush` on localhost forces one on every offline catch.
 - A moon: a disc with a soft halo crosses the night sky with the game clock, and its cool light casts soft shadows; clouds and rain dim it.
 - A flashlight: a real light from your chest that lights where you look, on C. Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.
