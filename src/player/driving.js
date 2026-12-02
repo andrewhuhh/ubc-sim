@@ -931,8 +931,9 @@ export class Driving {
     const rod = this.ctx.rod?.();
     avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, hold: rod?.hold ?? 0 });
     avatar.root.position.copy(P.pos);
-    if (tilt) avatar.root.rotation.set(it.pitch, it.a, it.roll, 'YXZ');
-    else avatar.root.rotation.set(0, rod ? rod.yaw : it.a, 0);
+    const yaw = rod ? rod.yaw : it.a;
+    if (tilt) avatar.root.rotation.set(it.pitch, yaw, it.roll, 'YXZ');
+    else avatar.root.rotation.set(0, yaw, 0);
     this.net[3] = Math.round(it.pitch * 100) / 100;
     this.net[4] = Math.round(it.roll * 100) / 100;
   }
