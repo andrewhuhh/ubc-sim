@@ -36,7 +36,7 @@ export const SECTIONS = {
   farm: { v: 1, keys: ['farm', 'farming', 'plots'] },
   shops: { v: 1, keys: ['shops'] },
   held: { v: 1, keys: ['held'] },
-  waypoints: { v: 1, keys: ['waypoints'] },
+  waypoints: { v: 1, keys: ['waypoints', 'busstops'] },
   wardrobe: { v: 1, keys: ['wardrobe'] },
 };
 

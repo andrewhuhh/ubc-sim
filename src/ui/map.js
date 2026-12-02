@@ -173,6 +173,25 @@ function dot(g, x, y, r, fill, ring = '#ffffff') {
   g.stroke();
 }
 
+function busIcon(g, x, y, found) {
+  const fg = found ? '#ffffff' : '#8b8f9a', bg = found ? '#0b6bb5' : '#ffffff';
+  g.globalAlpha = found ? 1 : 0.85;
+  g.beginPath();
+  g.roundRect(x - 8, y - 8, 16, 16, 4);
+  g.fillStyle = bg;
+  g.fill();
+  g.lineWidth = 1.5;
+  g.strokeStyle = found ? '#ffffff' : '#8b8f9a';
+  g.stroke();
+  g.fillStyle = fg;
+  g.fillRect(x - 4.5, y - 5, 9, 8);
+  g.fillRect(x - 4.5, y + 3, 2, 2);
+  g.fillRect(x + 2.5, y + 3, 2, 2);
+  g.fillStyle = bg;
+  g.fillRect(x - 3.5, y - 4, 7, 3);
+  g.globalAlpha = 1;
+}
+
 function waypointDot(g, x, y, r) {
   g.beginPath();
   g.moveTo(x, y - r);
@@ -493,6 +512,10 @@ export class FullMap {
       }
     }
     const m = this.markers();
+    for (const s of m.stops || []) {
+      const [x, y] = this.toScreen(s.x, s.z);
+      if (x > -10 && y > -10 && x < W + 10 && y < H + 10) busIcon(g, x, y, s.found);
+    }
     for (const cp of m.checkpoints) {
       const [x, y] = this.toScreen(cp.x, cp.z);
       dot(g, x, y, 6, cp.done ? '#7a8a99' : '#f2a900');
