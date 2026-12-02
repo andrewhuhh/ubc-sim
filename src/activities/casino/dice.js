@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { rand } from './rules.js';
 import { DICE } from './house.js';
-import { FACES, ChipStacks, feltPad, padAt } from './kit.js';
-import { balance, play, money } from '../../economy/wallet.js';
+import { FACES, ChipStacks, feltPad, padAt, lit } from './kit.js';
+import { balance, money } from '../../economy/wallet.js';
+import { SharedRound } from './round.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { stat } from '../../core/stats.js';
 
-const { min: MIN } = DICE, ROLL = 1.9;
+const { min: MIN } = DICE, ROLL = 1.9, LATE = 8;
 const PIPS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
 const ORDER = [2, 5, 1, 6, 3, 4];
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -17,21 +18,20 @@ export class Dice {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.rules = 'Three dice · no table limit · one match pays 1:1, two 2:1, three 3:1';
+    this.rules = 'Three dice · a roll every 30 s · one match pays 1:1, two 2:1, three 3:1';
     this.chip = 100;
-    this.bets = {};
-    this.last = {};
+    this.round = new SharedRound(this, 'dc');
     this.dice = [1, 2, 3];
     this.roll = null;
-    this.msg = 'Place bets, then roll';
-    this.hint = 'Click or tap a face on the felt to bet on it';
+    this.msg = '';
+    this.hint = 'Tap a face to bet';
     this.cam = { at: [-0.1, 0.22, 1.03], eye: [-0.1, 1.3, 2.3] };
-    const mats = ORDER.map((v) => paintMaterial(new THREE.MeshStandardMaterial({ roughness: 0.45, map: canvasTex(64, 64, (g, w) => {
+    const mats = ORDER.map((v) => lit(paintMaterial(new THREE.MeshStandardMaterial({ roughness: 0.45, map: canvasTex(64, 64, (g, w) => {
       g.fillStyle = '#fbf7ee';
       g.fillRect(0, 0, w, w);
       g.fillStyle = v === 1 ? '#c8102e' : '#1a2a44';
       for (const [x, y] of PIPS[v]) { g.beginPath(); g.arc(w / 2 + x * 17, w / 2 + y * 17, v === 1 ? 9 : 6.5, 0, Math.PI * 2); g.fill(); }
-    }) })));
+    }) })), 0, 0.75));
     this.materials = mats;
     const geo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
     this.home = [-0.18, 0, 0.18].map((s, i) => fest.at(b, s + 0.6, (i - 1) * 0.05, 1.085));
@@ -74,7 +74,7 @@ export class Dice {
 
   buildCage() {
     const { fest, b } = this;
-    const brass = new THREE.LineBasicMaterial({ color: '#ffe08a' }), wood = paintMaterial(new THREE.MeshStandardMaterial({ color: '#c9a227', metalness: 0.3, roughness: 0.45 }));
+    const brass = new THREE.LineBasicMaterial({ color: '#ffe08a' }), wood = lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#c9a227', metalness: 0.3, roughness: 0.45 })), 0, 0.45);
     this.materials.push(wood);
     const cone = new THREE.EdgesGeometry(new THREE.CylinderGeometry(0.17, 0.035, 0.2, 8, 1, true), 1);
     const cage = new THREE.Group();
@@ -104,13 +104,13 @@ export class Dice {
   }
 
   pick(u, v) {
-    if (this.roll || v > 0.8) return null;
+    if (this.round.phase !== 'bet' || v > 0.8) return null;
     const k = Math.min(5, Math.floor(u * 6));
     return { a: 'bet', d: { f: String(k + 1) }, rect: [k / 6, 0, (k + 1) / 6, 0.8] };
   }
 
   sync() {
-    this.chips.set(Object.entries(this.bets).map(([f, v]) => ({ p: padAt(this.pad, (Number(f) - 0.5) / 6, 0.13), v })));
+    this.chips.set(this.round.stacks.flatMap(([bets, mine], k) => Object.entries(bets).map(([f, v]) => ({ p: padAt(this.pad, (Number(f) - 0.5) / 6 + (mine ? 0 : ((k % 3) - 1) * 0.04), mine ? 0.13 : 0.3), v }))));
     this.fest.refresh(this);
   }
 
@@ -124,66 +124,78 @@ export class Dice {
   }
 
   get staked() {
-    return Object.values(this.bets).reduce((a, v) => a + v, 0);
+    return this.round.staked;
+  }
+
+  company() {
+    return this.round.who;
+  }
+
+  opened() {
+    this.msg = '';
+  }
+
+  changed() {
+    this.sync();
+  }
+
+  refused(err) {
+    this.msg = err === 'funds' ? 'Not enough on your UBCcard.' : err === 'closed' ? 'No more bets.' : err === 'min' ? 'Table minimum ' + money(MIN) + '.' : err === 'offline' || err === 'busy' ? "Can't reach the dealer." : 'The dealer refused that bet.';
   }
 
   view() {
-    const s = this.staked, shown = this.roll ? this.roll.flick : this.dice;
+    const s = this.staked, shown = this.roll ? this.roll.flick : this.dice, open = this.round.phase === 'bet' && this.round.online;
+    const players = this.round.felt.filter((f) => !f[2]).length;
     return {
-      info: [['On the felt', money(s)]],
-      live: shown.map((v) => '<span>' + FACES[v - 1] + '</span>').join(''), msg: this.msg, hint: this.hint,
-      rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: this.roll ? 0 : balance() - s }, { a: 'roll', label: 'Roll', kind: 'go', on: !this.roll && s >= MIN && s <= balance() }, { a: 'clear', label: 'Clear', on: !this.roll && s > 0 }, { a: 'rebet', label: 'Rebet', on: !this.roll && !s && Object.keys(this.last).length > 0 }]],
+      info: [['On the felt', money(s)], ...(players ? [['Players', String(players + (s ? 1 : 0))]] : [])],
+      live: shown.map((v) => '<span>' + FACES[v - 1] + '</span>').join(''), msg: this.msg || (this.round.online ? (open ? '' : 'No more bets') : "Can't reach the dealer."), hint: open ? this.hint : '', timer: this.round.phase === 'bet' ? this.round.left : null,
+      rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: open ? balance() - s : 0 }, { a: 'clear', label: 'Clear', on: open && s > 0 }, { a: 'rebet', label: 'Rebet', on: open && !s && Object.keys(this.round.last).length > 0 }]],
     };
   }
 
   act(a, d) {
-    if (this.roll) return;
     if (a === 'chip') this.chip = Number(d.v);
-    else if (a === 'clear') this.bets = {};
+    else if (a === 'clear') this.round.clear();
     else if (a === 'rebet') {
-      const t = Object.values(this.last).reduce((x, v) => x + v, 0);
-      if (t <= balance()) this.bets = { ...this.last };
+      const t = Object.values(this.round.last).reduce((x, v) => x + v, 0);
+      if (t <= balance()) this.round.rebet();
+      else this.msg = 'Not enough on your UBCcard to rebet ' + money(t) + '.';
     } else if (a === 'bet') {
-      const v = this.chip;
-      if (this.staked + v > balance()) this.msg = 'Not enough on your UBCcard for another chip.';
-      else {
-        this.bets[d.f] = (this.bets[d.f] || 0) + v;
-        this.paid = null;
+      if (this.staked + this.chip > balance()) this.msg = 'Not enough on your UBCcard for another chip.';
+      else if (this.round.bet(d.f, this.chip)) {
+        this.msg = '';
         this.fest.tone('triangle', 1500, 1300, 0.04, 0.03);
-      }
-    } else if (a === 'roll') this.go();
+      } else this.refused(this.round.online ? 'closed' : 'offline');
+    }
     this.sync();
   }
 
+  /** No more bets: the cage turns until the dealer's draw arrives. */
   go() {
-    const s = this.staked;
-    if (s < MIN || s > balance()) {
-      this.msg = 'Not enough on your UBCcard for ' + money(s) + '.';
-      return;
-    }
-    this.last = { ...this.bets };
-    const roll = (this.roll = { t: 0, wait: 0, out: null, flick: [1, 1, 1], next: 0, spin: this.meshes.map(() => [new THREE.Vector3(rand(100) - 50, rand(100) - 50, rand(100) - 50).normalize(), 14 + rand(10)]), from: this.meshes.map((_, i) => this.fest.at(this.b, 0.25 + i * 0.05, -0.15, 1.5)) });
-    this.msg = 'Rolling…';
-    this.fest.say(this.b.npc, 'Dice are flying!');
-    play({ t: 'dice', bets: this.bets }).then((r) => {
-      if (this.roll !== roll) return;
-      if (r.ok) {
-        roll.out = r.out.dice;
-        roll.pay = r.out.pay;
-        this.flips = (this.flips || 0) + roll.wait * 2;
-        return;
-      }
-      this.roll = null;
-      this.msg = r.err === 'funds' ? 'Not enough on your UBCcard for ' + money(s) + '.' : r.err === 'offline' || r.err === 'busy' ? "Can't reach the dealer. Your bets are still yours." : 'The dealer refused those bets.';
-      this.sync();
-    });
+    this.roll = { t: 0, wait: 0, out: null, r: this.round.r, flick: [1, 1, 1], next: 0, spin: this.meshes.map(() => [new THREE.Vector3(rand(100) - 50, rand(100) - 50, rand(100) - 50).normalize(), 14 + rand(10)]), from: this.meshes.map((_, i) => this.fest.at(this.b, 0.25 + i * 0.05, -0.15, 1.5)) };
+    if (this.fest.active === this.b) this.fest.say(this.b.npc, 'No more bets!');
+  }
+
+  drawn(out, mine) {
+    if (!this.roll || this.roll.r !== this.round.r) this.go();
+    this.roll.out = out.dice;
+    this.roll.mine = mine;
+    this.roll.wait = 0;
   }
 
   tick(dt) {
+    this.round.tick(this.fest.dist(this.b), this.fest.active === this.b);
+    if (!this.roll && this.round.phase !== 'bet' && this.round.table && !this.round.out) this.go();
     const r = this.roll;
     if (!r) return;
     if (!r.out) {
-      r.wait += dt;
+      if ((r.wait += dt) > LATE) {
+        this.roll = null;
+        this.round.landed();
+        this.msg = "Can't reach the dealer.";
+        this.sync();
+        return;
+      }
       this.cage.rotation.set(0, this.b.f.h, 0);
       this.cage.rotateX(Math.PI * ((this.flips || 0) + r.wait * 2));
       if ((r.next -= dt) <= 0) {
@@ -216,19 +228,20 @@ export class Dice {
   }
 
   land() {
-    const { out, pay } = this.roll;
+    const { out, mine } = this.roll;
     this.roll = null;
     this.dice = out;
-    const s = this.staked;
-    this.paid = { ...this.bets };
-    const best = Math.max(...Object.keys(this.bets).map((f) => out.filter((d) => d === Number(f)).length));
-    this.msg = out.join(' · ') + '. ' + (pay ? (best === 3 ? 'Triple! ' : best === 2 ? 'Double! ' : '') + 'You get ' + money(pay) + ' back on ' + money(s) + '.' : 'No match this time.');
-    stat('dice.hand');
-    if (pay > s) stat('dice.win');
-    if (best === 3) stat('dice.triple');
-    this.fest.say(this.b.npc, best === 3 ? 'Three of a kind! Pays 3 to 1!' : pay > s ? 'Winner!' : pay ? 'Some back.' : 'Not your faces.');
-    this.fest.tone('sine', pay > s ? 660 : 400, pay > s ? 990 : 320, 0.3, 0.05);
-    this.bets = {};
+    const { stake: s, pay } = mine, bets = this.round.bets;
+    this.round.landed();
+    const best = Math.max(0, ...Object.keys(bets).map((f) => out.filter((d) => d === Number(f)).length));
+    this.msg = out.join(' · ') + '. ' + (s ? (pay ? (best === 3 ? 'Triple! ' : best === 2 ? 'Double! ' : '') + 'You get ' + money(pay) + ' back on ' + money(s) + '.' : 'No match this time.') : '');
+    if (s) {
+      stat('dice.hand');
+      if (pay > s) stat('dice.win');
+      if (best === 3) stat('dice.triple');
+      this.fest.tone('sine', pay > s ? 660 : 400, pay > s ? 990 : 320, 0.3, 0.05);
+    }
+    if (this.fest.active === this.b) this.fest.say(this.b.npc, best === 3 ? 'Three of a kind! Pays 3 to 1!' : pay > s ? 'Winner!' : pay ? 'Some back.' : s ? 'Not your faces.' : out.join(', ') + '.');
     this.sync();
   }
 

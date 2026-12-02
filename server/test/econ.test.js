@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
 import { PAYOUTS, RIDES, LINE, POKER_HOUSE, WALLET_MAX, apply, fresh } from '../../src/economy/actions.js';
-import { rouletteReturn, chuckReturn, bjSettle, bjValue } from '../../src/activities/casino/rules.js';
+import { bjSettle, bjValue } from '../../src/activities/casino/rules.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
 import { BOOKSTORE } from '../../src/activities/venues/venuedata.js';
@@ -131,40 +131,18 @@ describe('casino tables on the server', () => {
   it('never runs a game in the browser', () => {
     const s = fresh();
     s.wallet.cents = 1000;
-    expect(apply(s, { t: 'roulette', bets: { red: 100 } }, { now: 0 })).toEqual({ ok: false, err: 'server_only' });
     expect(apply(s, { t: 'bj', op: 'deal', bet: 100 }, { now: 0 }).err).toBe('server_only');
     expect(s.wallet.cents).toBe(1000);
-  });
-
-  it('draws the outcome itself and pays from the rules, whatever the client claims', async () => {
-    const c = await funded(6000);
-    const r = await send(c, [
-      { t: 'roulette', bets: { n17: 100, red: 50 }, out: { n: 17 }, pay: 999999, c: 999999 },
-      { t: 'dice', bets: { 6: 100 }, out: { dice: [6, 6, 6] }, dice: [6, 6, 6], c: 999999 },
-    ]);
-    const [spin, roll] = r.data.results;
-    expect(spin.ok && roll.ok).toBe(true);
-    expect(spin.c).toBe(rouletteReturn({ n17: 100, red: 50 }, spin.out.n));
-    expect(roll.c).toBe(chuckReturn({ 6: 100 }, roll.out.dice));
-    expect((await wallet(c)).cents).toBe(6000 - 150 - 100 + spin.c + roll.c);
   });
 
   it('refuses malformed bets and bets the wallet does not cover', async () => {
     const c = await funded(6000);
     await send(c, [{ t: 'spend', c: 3000 }]);
     const r = await send(c, [
-      { t: 'roulette', bets: { n37: 100 } },
-      { t: 'roulette', bets: { red: -100, black: 300 } },
-      { t: 'roulette', bets: { red: 10 } },
-      { t: 'roulette', bets: { red: 3001 } },
-      { t: 'roulette', bets: { n1: 1000, n2: 1000, n3: 1001 } },
-      { t: 'dice', bets: { 7: 100 } },
-      { t: 'dice', bets: { 1: 0.5, 2: 100 } },
-      { t: 'dice', bets: { 1: 1000, 2: 1000, 3: 1000, 4: 1000, 5: 1000, 6: 1000 } },
       { t: 'bj', op: 'deal', bet: 3001 },
       { t: 'poker', op: 'in', tb: 'room-x/pk', c: 3001 },
     ]);
-    expect(r.data.results.map((x) => x.err)).toEqual(['bad_bet', 'bad_bet', 'bad_bet', 'funds', 'funds', 'bad_bet', 'bad_bet', 'funds', 'funds', 'funds']);
+    expect(r.data.results.map((x) => x.err)).toEqual(['funds', 'funds']);
     expect((await wallet(c)).cents).toBe(3000);
   });
 
@@ -178,19 +156,7 @@ describe('casino tables on the server', () => {
     expect((await wallet(d)).cents).toBe(WALLET_MAX);
   });
 
-  it('takes large bets with no table limit and logs a big win without blocking it', async () => {
-    const c = await rich(5_000_000);
-    const r = await send(c, [
-      { t: 'roulette', bets: { red: 1_000_000, black: 1_000_000 } },
-      { t: 'dice', bets: { 1: 500_000, 2: 500_000, 3: 500_000, 4: 500_000, 5: 500_000, 6: 500_000 } },
-    ]);
-    const [spin, roll] = r.data.results;
-    expect(spin.ok && roll.ok).toBe(true);
-    expect(spin.c).toBe(rouletteReturn({ red: 1_000_000, black: 1_000_000 }, spin.out.n));
-    expect(roll.c).toBe(chuckReturn({ 1: 500_000, 2: 500_000, 3: 500_000, 4: 500_000, 5: 500_000, 6: 500_000 }, roll.out.dice));
-    expect((await wallet(c)).cents).toBe(5_000_000 - 2_000_000 - 3_000_000 + spin.c + roll.c);
-    const big = await env.DB.prepare("SELECT detail FROM anomalies WHERE kind = 'econ' AND detail LIKE '%\"big\"%'").all();
-    expect(big.results.some((x) => JSON.parse(x.detail).some((d) => d.big === roll.c))).toBe(true);
+  it('takes large blackjack and poker stakes with no table limit', async () => {
     const d = await rich(2_000_000);
     const deal = (await send(d, [{ t: 'bj', op: 'deal', bet: 1_000_000 }])).data.results[0];
     expect(deal.ok).toBe(true);
@@ -203,9 +169,9 @@ describe('casino tables on the server', () => {
 
   it('takes a replayed bet once', async () => {
     const c = await funded(6000);
-    const acts = [{ n: 1, t: 'roulette', bets: { black: 100 } }];
-    const first = await c.call('POST', '/api/econ', { body: { cid: 'spin', acts } });
-    const again = await c.call('POST', '/api/econ', { body: { cid: 'spin', acts } });
+    const acts = [{ n: 1, t: 'bj', op: 'deal', bet: 100 }];
+    const first = await c.call('POST', '/api/econ', { body: { cid: 'deal', acts } });
+    const again = await c.call('POST', '/api/econ', { body: { cid: 'deal', acts } });
     expect(again.data.results).toEqual([{ n: 1, dup: true }]);
     expect((await wallet(c)).cents).toBe(6000 - 100 + first.data.results[0].c);
   });

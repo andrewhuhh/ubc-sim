@@ -1,5 +1,5 @@
 import { ECON } from '../src/net/protocol.js';
-import { apply } from '../src/economy/actions.js';
+import { apply, WALLET_MAX } from '../src/economy/actions.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
@@ -8,7 +8,7 @@ import { announce, catchEvent, casinoEvent } from './news.js';
 const TRIES = 4, CIDS = 16, TABLES = 4;
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand']);
 /** A casino payout or poker cash-out of at least this many cents is logged to anomalies for review. It is never refused. */
-const BIG_WIN = 1_000_000, CASINO = new Set(['roulette', 'dice', 'bj', 'poker']);
+const BIG_WIN = 1_000_000, CASINO = new Set(['bj', 'poker']);
 
 /**
  * The poker tables' banks (D1 casino_tables): the chips bought in at each table and not yet cashed out.
@@ -143,3 +143,33 @@ export async function econ(request, env, now = Date.now()) {
   }
   throw new HttpError(409, 'busy');
 }
+
+const MOVES_KEPT = 128;
+/**
+ * Moves money between an account's wallet and a table the Casino DO deals (server/casino.js): c < 0 stakes a bet
+ * and is refused when the wallet can't cover it, c > 0 pays back. Each move carries a unique key; a key already
+ * applied is skipped, so a retried move never applies twice. Payouts of BIG_WIN or more are logged to anomalies.
+ * Returns { ok, c } with the cents moved, { ok, c: 0, dup } for a replay, or { ok: false, err }.
+ */
+export async function tableMove(env, accountId, key, c, game, now = Date.now()) {
+  if (!accountId || !Number.isSafeInteger(c) || !c) return { ok: false, err: 'bad_amount' };
+  for (let i = 0; i < TRIES; i++) {
+    const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
+    const data = row ? stored(row) : { v: 2, sections: {} };
+    const book = (data.econ ||= { meter: {}, seen: {} });
+    const done = (book.moves ||= []);
+    if (done.includes(key)) return { ok: true, c: 0, dup: true };
+    const s = economyOf(data);
+    if (-c > s.wallet.cents) return { ok: false, err: 'funds' };
+    const got = c < 0 ? c : Math.min(c, WALLET_MAX - s.wallet.cents);
+    s.wallet.cents += got;
+    done.push(key);
+    if (done.length > MOVES_KEPT) done.splice(0, done.length - MOVES_KEPT);
+    putEconomy(data, s);
+    if (!(await writeSave(env, accountId, row?.version ?? 0, data, now))) continue;
+    if (c >= BIG_WIN || got < c) await logAnomaly(env, accountId, { kind: 'econ', detail: [{ t: game, src: 'table', ...(got < c ? { clipped: true, want: c, got } : { big: c }) }] }, now);
+    return { ok: true, c: got };
+  }
+  return { ok: false, err: 'busy' };
+}
+

@@ -1,13 +1,13 @@
 // The economy's rules: what each action does to the wallet, the backpack, the shops' memory of what they
 // bought, the fish and mushroom notebooks and the plants in the ground. The Worker (server/econ.js) runs them as the authority, with its own clock, its own meters and
 // its own prices; the browser (net/ledger.js) runs the same rules to predict the result before the server
-// answers. Casino games (roulette, dice, bj) and the poker table bank only run on the server: the browser
+// answers. Blackjack (bj) and the poker table bank only run on the server (roulette and dice are dealt by server/casino.js): the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
 import { price, category, itemOf, clothPrice } from './prices.js';
 import { BOX } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor, patch } from './closet.js';
-import { spin, roll as chuck, blackjack, POKER } from '../activities/casino/house.js';
+import { blackjack, POKER } from '../activities/casino/house.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch } from '../activities/fishing/fishloot.js';
@@ -161,8 +161,7 @@ function remove(bag, us) {
  * produce into a basket; { t: 'sell', shop, us, h, wet } items to a shop at hour h; { t: 'cast', zone, h, wx,
  * perfect, d, at, p } rolls the catch (`at` where it landed and `p` where it was thrown from, [x, z], which a live
  * frenzy or a fresh breach checks); { t: 'land', won, line } lands it; { t: 'forage', id, kg, rain } picks a mushroom;
- * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'roulette', bets }
- * and { t: 'dice', bets } stake, draw and pay in one step; { t: 'bj', op, bet } a blackjack move (house.js);
+ * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'bj', op, bet } a blackjack move (house.js);
  * { t: 'poker', op: 'in' | 'out', tb, c } a buy-in or cash-out at poker table tb. Cosmetics: { t: 'boxbuy', shop, id, u }
  * buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
  * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us, h, wet } sells cloth.
@@ -197,11 +196,9 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
       w.owned.push(it.id);
       return { ok: true, c: it.price };
     }
-    case 'roulette':
-    case 'dice':
     case 'bj': {
       if (!house) return { ok: false, err: 'server_only' };
-      const r = a.t === 'roulette' ? spin(a.bets, w.cents) : a.t === 'dice' ? chuck(a.bets, w.cents) : blackjack((house.bj ||= {}), a, w.cents);
+      const r = blackjack((house.bj ||= {}), a, w.cents);
       if (r.err) return { ok: false, err: r.err, ...(r.out ? { out: r.out } : {}) };
       w.cents -= r.stake;
       const c = Math.min(r.pay, WALLET_MAX - w.cents);

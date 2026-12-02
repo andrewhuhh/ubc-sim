@@ -13,6 +13,7 @@ import { loadTerrain, heightAt, slopeAt, GROUND, WATER_LEVEL } from './world/ter
 import { Surface, SURFACES } from './world/surface.js';
 import { Splash } from './render/splash.js';
 import { Wake } from './render/wake.js';
+import { veilPaint } from './render/decals.js';
 import { PAINT, PaintPost } from './render/paint.js';
 import { SpeedFx } from './render/speedfx.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
@@ -1315,6 +1316,9 @@ function frame(now) {
   trav.update(dt, camera);
   if (state === 'play') wardrobe.update(trav.bests);
   prof.lap('traverse');
+  const veil = focusView && !killcam.active;
+  veilPaint(dt, veil);
+  mp.players.veil = veil ? clubs.company : null;
   mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act, trav.tumble.pack());
   prof.lap('multiplayer');
   voice.update(camera, P.pos);

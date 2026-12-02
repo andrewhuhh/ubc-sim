@@ -8,6 +8,29 @@ export const FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 export const INK = '#1a2a44', RED_INK = '#c8102e';
 export const cardFace = (c) => (c == null || c < 0 ? null : { rank: RANKS[rankOf(c)], suit: SUITS[suitOf(c)], red: isRed(c) });
 
+const GLOW = new Set();
+
+/**
+ * Lets a table material light itself (the felt, wheel, chips, cards and dice), so the tables read at night without a
+ * real light, which would recompile every shader. It glows with its own map or colour at day strength by day and
+ * night strength at night; glow() sets where between the two the festival's hour is.
+ */
+export function lit(mat, day, night) {
+  if (mat.map) {
+    mat.emissive.set('#ffffff');
+    mat.emissiveMap = mat.map;
+  } else mat.emissive.copy(mat.color);
+  mat.userData.glow = [day, night];
+  mat.emissiveIntensity = day;
+  GLOW.add(mat);
+  return mat;
+}
+
+/** Sets every table material's glow between day (0) and night (1). */
+export function glow(k) {
+  for (const m of GLOW) m.emissiveIntensity = m.userData.glow[0] + (m.userData.glow[1] - m.userData.glow[0]) * k;
+}
+
 const STEPS = [];
 for (let m = 100; m <= 1e7; m *= 10) STEPS.push(m / 2, m, m * 2, m * 2.5);
 export function step(v, dir, min, max) {
@@ -60,7 +83,7 @@ function cardTexture(c) {
 const mats = new Map();
 export function cardMaterial(c) {
   const k = c == null || c < 0 ? null : c;
-  if (!mats.has(k)) mats.set(k, paintMaterial(new THREE.MeshStandardMaterial({ map: cardTexture(k), emissive: '#ffffff', emissiveMap: cardTexture(k), emissiveIntensity: 0.4, roughness: 0.6 })));
+  if (!mats.has(k)) mats.set(k, lit(paintMaterial(new THREE.MeshStandardMaterial({ map: cardTexture(k), roughness: 0.6 })), 0.4, 0.8));
   return mats.get(k);
 }
 
@@ -149,7 +172,7 @@ const chipMats = new Map(DENOMS.map(([v, body, edge]) => {
     g.textBaseline = 'middle';
     g.fillText(label, c, c + 2);
   });
-  const mat = (map) => paintMaterial(new THREE.MeshStandardMaterial({ map, roughness: 0.45 }));
+  const mat = (map) => lit(paintMaterial(new THREE.MeshStandardMaterial({ map, roughness: 0.45 })), 0, 0.6);
   const top = mat(face);
   return [v, [mat(side), top, top]];
 }));
@@ -198,7 +221,7 @@ export class ChipStacks {
 }
 
 export function feltPad(parent, fest, b, s, t, w, h, tex) {
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.3, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 }));
+  const mat = lit(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 })), 0.3, 0.7);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), mat);
   m.position.copy(fest.at(b, s, t, 1.0315));
   m.rotation.y = b.f.h;

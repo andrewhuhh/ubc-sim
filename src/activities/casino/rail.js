@@ -1,9 +1,12 @@
-import { balance, money } from '../../economy/wallet.js';
+import { balance, heldBalance, money } from '../../economy/wallet.js';
 import { dismissable } from '../../ui/ui.js';
 import { bindings as K } from '../../core/bindings.js';
 import { CHIPS, chipColor, chipEdge, chipLabel } from './kit.js';
 
 const cash = (v) => money(v).replace('.00', '');
+/** The table buttons' hotkeys (core/bindings.js), by button action. While a table is open they win over the keys they share. */
+export const TABLE_KEYS = { deal: 'tableGo', spin: 'tableGo', roll: 'tableGo', sit: 'tableGo', check: 'tableGo', call: 'tableGo', clear: 'tableClear', buy0: 'tableClear', rebet: 'tableRebet', hit: 'tableHit', stand: 'tableStand', double: 'tableDouble', split: 'tableSplit', fold: 'tableFold', raise: 'tableRaise', allin: 'tableAllIn' };
+const cap = (id) => (id ? ' ' + K.hint(id) : '');
 
 function control(c) {
   if (c.step) {
@@ -11,10 +14,11 @@ function control(c) {
       + '<b class="tr-pile" style="--chip:' + chipColor(c.v) + '">' + cash(c.v) + '</b><button type="button" class="tr-nub" data-a="' + c.step + '+"' + (c.hi ? '' : ' disabled') + '>+</button></div>';
   }
   if (c.kind === 'tray') {
-    return '<div class="tr-tray">' + CHIPS.map((v) => '<button type="button" class="tr-chip' + (v === c.sel ? ' on' : '') + '" style="--chip:' + chipColor(v) + ';--edge:' + chipEdge(v) + '" data-a="' + c.a + '" data-v="' + v + '"'
-      + (v > c.max ? ' disabled' : '') + '>' + chipLabel(v) + '</button>').join('') + '</div>';
+    return '<div class="tr-tray">' + CHIPS.map((v, i) => '<button type="button" class="tr-chip' + (v === c.sel ? ' on' : '') + '" style="--chip:' + chipColor(v) + ';--edge:' + chipEdge(v) + '" data-a="' + c.a + '" data-v="' + v + '" data-k="chip' + (i + 1) + '"'
+      + (v > c.max ? ' disabled' : '') + '>' + chipLabel(v) + cap('chip' + (i + 1)) + '</button>').join('') + '</div>';
   }
-  return '<button type="button" class="tr-' + (c.kind || 'wood') + '" data-a="' + c.a + '"' + (c.on === false ? ' disabled' : '') + '>' + c.label + '</button>';
+  const k = TABLE_KEYS[c.a];
+  return '<button type="button" class="tr-' + (c.kind || 'wood') + '" data-a="' + c.a + '"' + (k ? ' data-k="' + k + '"' : '') + (c.on === false ? ' disabled' : '') + '>' + c.label + cap(k) + '</button>';
 }
 
 export class TableRail {
@@ -36,6 +40,19 @@ export class TableRail {
       onAct(el.dataset.a, el.dataset);
     });
     this.game = null;
+    addEventListener('keydown', (e) => this.key(e), true);
+  }
+
+  /** A table hotkey presses the button that shows it, and stops the key there so its other actions stay quiet. */
+  key(e) {
+    if (!this.game || e.repeat || document.body.classList.contains('touch') || e.target?.closest?.('input, textarea, [contenteditable]')) return;
+    for (const el of this.body.querySelectorAll('[data-k]')) {
+      if (!K.is(e, el.dataset.k)) continue;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      el.click();
+      return;
+    }
   }
 
   show(game) {
@@ -59,7 +76,7 @@ export class TableRail {
     const rules = 'rules' in v ? v.rules : g.rules, controls = (v.rows || []).flat();
     let html = '<div class="tr-head">' + (v.info || []).map(([k, val, cls]) => '<span class="tr-plaque ' + (cls || '') + '"><small>' + k + '</small>' + val + '</span>').join('')
       + (v.live != null ? '<span class="tr-live">' + v.live + '</span>' : '') + '<div class="tr-msg">' + v.msg + '</div>'
-      + '<span class="tr-plaque card"><small>UBCcard</small>' + money(balance()) + '</span>'
+      + '<span class="tr-plaque card"><small>UBCcard</small>' + money(heldBalance() ?? balance()) + '</span>'
       + '<button type="button" class="tr-wood tr-leave" data-a="leave-table">Leave ' + K.hint('interact') + '</button></div>';
     if (v.timer != null) html += '<div class="tr-timer"><i style="width:' + Math.round(v.timer * 100) + '%"></i></div>';
     if (controls.length) html += '<div class="tr-row">' + controls.map(control).join('') + '</div>';
