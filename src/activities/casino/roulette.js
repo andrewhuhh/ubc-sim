@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { WHEEL, colorOf } from './rules.js';
 import { ROULETTE } from './house.js';
-import { ChipStacks, feltPad, padAt } from './kit.js';
+import { ChipStacks, feltPad, padAt, lit } from './kit.js';
 import { balance, money } from '../../economy/wallet.js';
 import { SharedRound } from './round.js';
 import { canvasTex } from '../kit/clubkit.js';
@@ -143,7 +143,7 @@ export class Roulette {
       g.fillStyle = '#d9b44a';
       g.fill();
     });
-    this.mats = [paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 })), paintMaterial(new THREE.MeshStandardMaterial({ color: '#4a2f1c', roughness: 0.7 })), paintMaterial(new THREE.MeshStandardMaterial({ color: '#f5f2ea', roughness: 0.25 }))];
+    this.mats = [lit(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 })), 0, 0.75), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#4a2f1c', roughness: 0.7 })), 0, 0.45), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#f5f2ea', roughness: 0.25 })), 0, 0.8)];
     const R = 0.36, base = fest.at(b, -0.85, 0, 1.03);
     this.bowl = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.07, R + 0.1, 0.12, 32, 1, true), this.mats[1]);
     this.bowl.position.copy(base).y += 0.06;

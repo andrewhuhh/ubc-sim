@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rand } from './rules.js';
 import { DICE } from './house.js';
-import { FACES, ChipStacks, feltPad, padAt } from './kit.js';
+import { FACES, ChipStacks, feltPad, padAt, lit } from './kit.js';
 import { balance, money } from '../../economy/wallet.js';
 import { SharedRound } from './round.js';
 import { canvasTex } from '../kit/clubkit.js';
@@ -26,12 +26,12 @@ export class Dice {
     this.msg = '';
     this.hint = 'Tap a face to bet';
     this.cam = { at: [-0.1, 0.22, 1.03], eye: [-0.1, 1.3, 2.3] };
-    const mats = ORDER.map((v) => paintMaterial(new THREE.MeshStandardMaterial({ roughness: 0.45, map: canvasTex(64, 64, (g, w) => {
+    const mats = ORDER.map((v) => lit(paintMaterial(new THREE.MeshStandardMaterial({ roughness: 0.45, map: canvasTex(64, 64, (g, w) => {
       g.fillStyle = '#fbf7ee';
       g.fillRect(0, 0, w, w);
       g.fillStyle = v === 1 ? '#c8102e' : '#1a2a44';
       for (const [x, y] of PIPS[v]) { g.beginPath(); g.arc(w / 2 + x * 17, w / 2 + y * 17, v === 1 ? 9 : 6.5, 0, Math.PI * 2); g.fill(); }
-    }) })));
+    }) })), 0, 0.75));
     this.materials = mats;
     const geo = new THREE.BoxGeometry(0.11, 0.11, 0.11);
     this.home = [-0.18, 0, 0.18].map((s, i) => fest.at(b, s + 0.6, (i - 1) * 0.05, 1.085));
@@ -74,7 +74,7 @@ export class Dice {
 
   buildCage() {
     const { fest, b } = this;
-    const brass = new THREE.LineBasicMaterial({ color: '#ffe08a' }), wood = paintMaterial(new THREE.MeshStandardMaterial({ color: '#c9a227', metalness: 0.3, roughness: 0.45 }));
+    const brass = new THREE.LineBasicMaterial({ color: '#ffe08a' }), wood = lit(paintMaterial(new THREE.MeshStandardMaterial({ color: '#c9a227', metalness: 0.3, roughness: 0.45 })), 0, 0.45);
     this.materials.push(wood);
     const cone = new THREE.EdgesGeometry(new THREE.CylinderGeometry(0.17, 0.035, 0.2, 8, 1, true), 1);
     const cage = new THREE.Group();

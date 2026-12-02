@@ -11,7 +11,7 @@ import { Blackjack } from '../casino/blackjack.js';
 import { Roulette } from '../casino/roulette.js';
 import { Dice } from '../casino/dice.js';
 import { Poker } from '../casino/poker.js';
-import { cardMaterial, padAt } from '../casino/kit.js';
+import { cardMaterial, padAt, glow } from '../casino/kit.js';
 import { TableRail } from '../casino/rail.js';
 import { FEST } from './venuedata.js';
 
@@ -456,6 +456,8 @@ export class Festival {
       this.walk(dt);
       const h = hourNow(this.ctx), night = h >= sunsetHour() - 0.5 || h < 3;
       this.bulbMat.color.set(night ? '#ffffff' : '#9a8f78');
+      this.lit = Math.max(0, Math.min(1, (this.lit || 0) + (night ? dt : -dt) / 4));
+      glow(this.lit);
     }
     this.cast.update(dt, near);
     this.cast.hud(near && play);

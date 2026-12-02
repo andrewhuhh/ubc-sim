@@ -566,6 +566,10 @@ body.ui-off .venue-tags { display: none !important; }
 .tr .tr-go:hover { background: linear-gradient(#ffe794, #e2b030); }
 .tr .tr-chip:hover { background: radial-gradient(circle, #fbf7ee 0 52%, var(--chip) 54%); }
 .tr-chip.on { transform: translateY(-5px); box-shadow: 0 0 0 2px var(--chip), 0 0 0 4px #f2d27a, 0 8px 10px rgba(0, 0, 0, 0.45); }
+.tr-wood kbd, .tr-go kbd { height: 18px; min-width: 18px; margin-left: 4px; padding: 0 4px; font-size: 11px; vertical-align: 1px; }
+.tr-chip { position: relative; }
+.tr-chip kbd { position: absolute; right: -6px; bottom: -6px; height: 16px; min-width: 16px; padding: 0 3px; font-size: 10px; }
+body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .tr-step { display: inline-flex; align-items: center; gap: 6px; }
 .tr-step > span { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #f2d27a; }
 .tr-nub { width: 34px; height: 34px; padding: 0; border: 1px solid #2a1a10; border-radius: 50%; background: linear-gradient(#a8743f, #6b4526); color: #fbf7ee; font-size: 20px; font-weight: 900; box-shadow: 0 2px 0 #2a1a10; }
