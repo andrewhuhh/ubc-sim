@@ -1416,6 +1416,7 @@ function frame(now) {
   renderer.info.reset();
   for (const t of shown) t.restore();
   for (const it of cars.keys()) world.vehicles.place(it);
+  drive.syncRemote(mp.net.peers);
   const n = clock.advance(elapsed), posed = avatar.queued;
   for (let i = 0; i < n; i++) {
     if (i === n - 1) {
@@ -1462,7 +1463,7 @@ function frame(now) {
   prof.lap('multiplayer');
   voice.update(camera, P.pos);
   prof.lap('voice');
-  drive.syncRemote(mp.net.peers);
+  drive.attach();
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   prof.lap('driving');
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });

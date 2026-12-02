@@ -12,6 +12,20 @@ const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), I = new THREE.Matrix4();
 const at = (x, y, z, ry = 0, rx = 0, rz = 0) => new THREE.Matrix4().compose(_v.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s);
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+/** How far a seated avatar's root sits below the seat surface (its hips rest on it), as on street furniture. */
+const SIT = 0.45;
+/** A seated avatar's head top above its hips, plus the roof's thickness; and the hips-to-head length it reclines about. */
+const HEAD = 0.93, TORSO = 0.8;
+const _p = new THREE.Vector3(), _r = new THREE.Quaternion(), _t = new THREE.Euler();
+
+/** The matrix a vehicle is drawn with, from its position, heading, pitch and roll. */
+export const carMatrix = (it, out) => out.compose(_p.set(it.x, it.y - 0.04, it.z), _r.setFromEuler(_t.set(it.pitch, it.a, it.roll, 'YXZ')), _s);
+
+/** Puts a seated avatar's root in `seat` of a vehicle drawn with matrix `m`: rigidly, position and orientation both. */
+export function seatOn(m, seat, root) {
+  root.position.set(seat.x, seat.y + 0.04, seat.z).applyMatrix4(m);
+  root.quaternion.setFromRotationMatrix(m);
+}
 const pane = (w, h) => new THREE.PlaneGeometry(w, h);
 
 function hull(pts) {
@@ -434,7 +448,7 @@ function busCockpit(d, [ex, ey, ez]) {
 }
 
 // One row per vehicle type: model, roll weight (per pool), paints, and handling. Mass in kg (curb weight), speeds in m/s, accelerations in m/s², steer in radians.
-const TYPES = [
+export const TYPES = [
   { kind: 'compact', cls: 'car', weight: 20, paints: ['white', 'silver', 'red', 'blue', 'teal'], build: car, m: { L: 4.0, W: 1.78, y0: 0.24, body: 0.62, cab: 0.54, cabLen: 2.4, cabZ: -0.5, front: 0.75, back: 0.18, r: 0.31, wz: 1.26 },
     pax: [[-0.4, 0], [-0.42, -0.8], [0.42, -0.8]],
     drive: DRIVE.compact },
@@ -465,18 +479,18 @@ const TYPES = [
   { kind: 'motorcycle', cls: 'moto', weight: 0, paints: ['black', 'rosso', 'blue', 'silver', 'yellow'], build: motorcycle, cockpit: motoCockpit, m: { L: 2.15, W: 0.8, H: 1.25, r: 0.32, wz: 0.72, seatY: 0.78, seatZ: -0.2 },
     seats: (d) => [
       { x: 0, z: d.seatZ + 0.05, y: -0.05, pose: 'ride', eye: [0, 1.52, d.seatZ + 0.22], board: [0.85, d.seatZ] },
-      { x: 0, z: d.seatZ - 0.42, y: d.seatY - 0.4, pose: 'sit', eye: [0, 1.78, d.seatZ - 0.36], board: [-0.85, d.seatZ - 0.42] },
+      { x: 0, z: d.seatZ - 0.42, y: d.seatY + 0.08 - SIT, floor: 0.35 - (d.seatY + 0.08 - SIT), pose: 'sit', eye: [0, 1.78, d.seatZ - 0.36], board: [-0.85, d.seatZ - 0.42] },
     ],
     drive: DRIVE.motorcycle },
   { kind: 'scooter', cls: 'scooter', weight: 0, paints: ['lyme'], build: scooter, cockpit: scooterCockpit, m: { L: 1.12, W: 0.5, H: 1.15, r: 0.11, wz: 0.42 },
     seats: (d) => [{ x: 0, z: -0.05, y: d.r + 0.09, pose: 'stand', eye: [0, 1.82, 0.05], board: [0.7, 0] }],
     drive: DRIVE.scooter },
   { kind: 'rowboat', cls: 'boat', weight: 0, paints: ['white', 'teal', 'red', 'forest', 'navy'], build: rowboat, cockpit: rowCockpit, m: { L: 3.6, W: 1.4, H: 0.62, wz: 1.2 },
-    seats: () => [0.15, -1.3, 1.2].map((z) => ({ x: 0, z, y: -0.1, pose: 'sit', eye: [0, 1.02, z + 0.1], board: [1.25, z] })),
+    seats: () => [0.15, -1.3, 1.2].map((z) => ({ x: 0, z, y: 0.385 - SIT, floor: 0.14 - (0.385 - SIT), pose: 'sit', eye: [0, 1.02, z + 0.1], board: [1.25, z] })),
     solids: () => [[0, 0, 0.66, 1.78, 0.62]],
     drive: DRIVE.rowboat },
   { kind: 'motorboat', cls: 'boat', weight: 0, paints: ['navy', 'red', 'teal', 'black'], build: motorboat, cockpit: motorCockpit, m: { L: 4.8, W: 1.95, H: 0.82, wz: 1.6 },
-    seats: () => [[0.42, -0.15], [-0.42, -0.15], [0.42, -1.65], [-0.42, -1.65]].map(([x, z]) => ({ x, z, y: 0.09, pose: 'sit', eye: [x, 1.2, z + 0.1], board: [1.55, z + (x < 0 ? 0.5 : 0)] })),
+    seats: () => [[0.42, -0.15], [-0.42, -0.15], [0.42, -1.65], [-0.42, -1.65]].map(([x, z]) => ({ x, z, y: 0.555 - SIT, floor: 0.225 - (0.555 - SIT), pose: 'sit', eye: [x, 1.2, z + 0.1], board: [1.55, z + (x < 0 ? 0.5 : 0)] })),
     solids: () => [[0, -0.05, 0.94, 2.38, 0.8]],
     drive: DRIVE.motorboat },
 ].map((t) => {
@@ -496,16 +510,20 @@ const TYPES = [
     : bus ? [[0, 0, W / 2, L / 2, H - 0.25]]
     : t.build === boxTruck ? [[0, L / 2 - d.cabLen / 2, W / 2 - 0.06, d.cabLen / 2, d.y0 + 0.75 + d.cabH], [0, -L / 2 + d.boxLen / 2, W / 2, d.boxLen / 2, H]]
     : [[0, 0, W / 2, L / 2, d.y0 + d.body + (t.build === pickup ? 0.3 : 0)], [0, d.cabZ, W / 2 - 0.1, d.cabLen / 2 - 0.2, H]];
-  const seat = bus ? [W / 2 - 0.58, L / 2 - 1.25, L < 8 ? 0.45 : 0.55] : t.build === boxTruck ? [0.45, L / 2 - 1.05, 0.15] : [0.4, d.cabZ + 0.05, d.y0 - 0.34];
+  const seat = bus ? [W / 2 - 0.58, L / 2 - 1.25] : t.build === boxTruck ? [0.45, L / 2 - 1.05] : [0.4, d.cabZ + 0.05];
   const eye = bus ? [W / 2 - 0.6, d.y + 0.3 + (H - d.y - 0.28) * 0.45, d.secs[0][1] + d.secs[0][0] / 2 - 1.3] : [seat[0], t.build === boxTruck ? frame(d).yr - 0.3 : Math.min(frame(d).yr - 0.22, frame(d).yb + 0.45), seat[1] - 0.15];
-  const hw = W / 2, cy0 = bus ? d.y + 0.72 : eye[1] - 0.72, ceil = bus ? H - 0.36 : 0, F = bus ? d.y + 0.3 : 0;
+  const f = bus ? null : frame(d), hip = bus ? d.y + 0.8 : Math.max(d.y0 + 0.18, Math.min(eye[1] - 0.64, f.yr - HEAD));
+  const over = bus ? 0 : hip + HEAD - f.yr, lean = over > 0 ? Math.min(0.8, Math.acos(1 - over / TORSO)) : 0;
+  const hw = W / 2, cy0 = hip - 0.08, ceil = bus ? H - 0.36 : 0, F = bus ? d.y + 0.3 : 0;
+  seat.push(hip - 0.02 - SIT);
+  const floor = (bus ? F : Math.min(f.truck ? f.yb : d.y0 + 0.14, hip - 0.18)) - seat[2];
   const doors = bus ? d.secs.flatMap((sc) => sc[4]) : [];
   const near = (z) => doors.reduce((a, b) => (Math.abs(b - z) < Math.abs(a - z) ? b : a));
-  const seats = [{ x: seat[0], z: seat[1], cy: cy0, y: seat[2], kind: bus ? 'chair' : 'car', eye, board: [hw + 0.55, seat[1]] }];
-  for (const [x, dz] of t.pax ?? []) seats.push({ x, z: seat[1] + dz, cy: cy0, y: seat[2], kind: 'car', eye: [x, eye[1], seat[1] + dz - 0.15], board: [(x > 0 ? 1 : -1) * (hw + 0.55), seat[1] + dz] });
+  const seats = [{ x: seat[0], z: seat[1], cy: cy0, y: seat[2], floor, lean, kind: bus ? 'chair' : 'car', eye, board: [hw + 0.55, seat[1]] }];
+  for (const [x, dz] of t.pax ?? []) seats.push({ x, z: seat[1] + dz, cy: cy0, y: seat[2], floor, lean, kind: 'car', eye: [x, eye[1], seat[1] + dz - 0.15], board: [(x > 0 ? 1 : -1) * (hw + 0.55), seat[1] + dz] });
   if (t.bed) {
-    const top = d.y0 + d.body;
-    for (const [x, z] of t.bed) seats.push({ x, z, cy: top + 0.5, y: top - 0.08, kind: 'bed', eye: [x, top + 1.4, z - 0.15], board: [0, -L / 2 - 0.8] });
+    const bed = d.y0 + d.body;
+    for (const [x, z] of t.bed) seats.push({ x, z, cy: bed + 0.5, y: bed + 0.53 - SIT, floor: SIT - 0.53, kind: 'bed', eye: [x, bed + 1.4, z - 0.15], board: [0, -L / 2 - 0.8] });
   }
   if (bus) {
     for (const [len, z, front, , sd] of d.secs) {
@@ -515,7 +533,7 @@ const TYPES = [
         for (let zz = front ? Z - 2.4 : Z - 0.9; zz > B + 0.5; zz -= 0.85) {
           if (s < 0 && sd.some((dz) => Math.abs(dz - zz) < 0.95)) continue;
           const x = s * (hw - 0.52), pole = row++ % 2 ? [s * (hw - 1.0), ceil - F, (ceil + F) / 2, zz + 0.3] : null;
-          seats.push({ x, z: zz, cy: cy0, y: seat[2], kind: 'bench', pole, eye: [x, eye[1], zz - 0.05], board: [-(hw + 0.55), near(zz)] });
+          seats.push({ x, z: zz, cy: cy0, y: seat[2], floor, kind: 'bench', pole, eye: [x, eye[1], zz - 0.05], board: [-(hw + 0.55), near(zz)] });
         }
       }
     }
@@ -652,7 +670,7 @@ export function addVehicles(data, group, paint, parking = {}) {
   const place = (g, T, paint, x, z, a) => {
     const c = Math.cos(a), s = Math.sin(a), boat = T.spec.boat, y = boat ? Math.max(WATER_LEVEL, heightAt(x, z) + boat.draft) : heightAt(x, z), L = T.L;
     const pitch = boat ? 0 : Math.atan2(heightAt(x - s * L * 0.45, z - c * L * 0.45) - heightAt(x + s * L * 0.45, z + c * L * 0.45), L * 0.9);
-    const it = { slot: list.length, T, paint, g, x, z, y, a, pitch: Math.max(-0.12, Math.min(0.12, pitch)), roll: 0, shapes: [], id: 0, gid: -1, on: false, driver: null, pax: Array(T.seats.length).fill(null), home: { x, z, a } };
+    const it = { slot: list.length, T, paint, g, x, z, y, a, pitch: Math.max(-0.12, Math.min(0.12, pitch)), roll: 0, shapes: [], id: 0, gid: -1, on: false, driver: null, pax: Array(T.seats.length).fill(null), home: { x, z, a }, drawn: new THREE.Matrix4() };
     for (const [ox, oz, hx, hz] of T.solids) {
       const shape = colliders.obb(x + ox * c + oz * s, z - ox * s + oz * c, c, -s, hx, hz, 0, 0, ARCH);
       shape.d = { veh: it, frame: () => matrix(it) };
@@ -668,7 +686,7 @@ export function addVehicles(data, group, paint, parking = {}) {
       colliders.move(shape, it.x + ox * c + oz * s, it.z - ox * s + oz * c, c, -s, it.y - 0.2, it.y + top);
     });
   };
-  const matrix = (it) => m4.compose(p.set(it.x, it.y - 0.04, it.z), q.setFromEuler(_e.set(it.pitch, it.a, it.roll, 'YXZ')), one);
+  const matrix = (it) => carMatrix(it, m4);
   const inBuilding = footprints(data.buildings || []);
   const slots = [];
   for (const cls of ['car', 'bus']) for (let i = 0; i + 2 < V[cls].length; i += 3) slots.push({ cls, n: slots.length, x: V[cls][i], z: V[cls][i + 1], a: (V[cls][i + 2] * Math.PI) / 180 });
@@ -725,6 +743,7 @@ export function addVehicles(data, group, paint, parking = {}) {
   };
   const put = (it) => {
     const m = matrix(it);
+    it.drawn.copy(m);
     mesh.setMatrixAt(it.id, m);
     if (it.gid >= 0) gmesh.setMatrixAt(it.gid, m);
   };
@@ -760,6 +779,10 @@ export function addVehicles(data, group, paint, parking = {}) {
     },
     seatAt(it, seat, out) {
       return out.set(seat.x, seat.y + 0.04, seat.z).applyMatrix4(matrix(it));
+    },
+    /** Puts an avatar's root in seat `i` of a vehicle where it was last drawn, so it moves rigidly with the body. */
+    sitIn(it, i, root) {
+      seatOn(it.drawn, it.T.seats[i], root);
     },
     cockpit(it, steer = 0, seat = 0) {
       const c = it ? cabin(it.T) : null;

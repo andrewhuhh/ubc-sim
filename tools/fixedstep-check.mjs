@@ -55,7 +55,7 @@ function world() {
     cut: false, wallAt: 9, slingWas: false, crouched: false, slide: null, lip: null, rope: null, mantle: null, kind: null, tumble: { kickT: 9 },
   });
   const T = { spec: DRIVE.sedan, axles: [1.4, -1.3], wheels: [1.4, -1.3], track: 1.6, z0: -2.3, z1: 2.3, W: 1.8, H: 1.5, L: 4.6, seats: [{ x: -0.4, y: 0.5, z: 0 }] };
-  const car = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {} }, physics: { groundAt: (x, z, y, h) => h }, water: () => null, tip() {}, sound: {} });
+  const car = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {}, seatAt: (it, s, out) => out.set(it.x, it.y, it.z) }, physics: { groundAt: (x, z, y, h) => h }, water: () => null, tip() {}, sound: {} });
   Object.assign(car, { it: { T, x: 0, y: 0, z: 0, a: 0, pitch: 0, roll: 0 }, S: T.spec, idx: 0, air: false, collide() {}, traffic() {}, allowed: () => true, sync() {} });
   const balls = new Balls({ add() {} }, (m) => m);
   balls.spawn({ pos: new THREE.Vector3(0, 1.5, 0), vel: new THREE.Vector3(22, 14, 3), color: '#f00' });
