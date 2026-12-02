@@ -31,6 +31,7 @@ const TIPS = {
   stall: () => 'Too deep to drive. ' + K.hint('interact') + ' gets you out to swim.',
   boat: () => 'Boats drift, so ease off early. In the shallows you run aground; back off with ' + K.hint('back') + '.',
   scooter: ({ fee }) => 'Each unlock costs ' + fee + '. Get off next to any Lyme rack to dock it.',
+  race: () => 'Others can join until the timer runs out. ' + K.hint('ready') + ' readies you; once everyone is ready it drops to 10 s. Leave the start to quit.',
   study: () => 'Everything else stays locked until the timer ends. See it through for a box.',
   sewing: () => 'Open it in your sewing kit' + (TOUCH ? '.' : ', ' + K.hint('sew') + '.'),
   copies: () => 'Copies stack in your kit. Any shopkeeper buys spares.',
