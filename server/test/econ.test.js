@@ -78,6 +78,16 @@ describe('POST /api/econ', () => {
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM anomalies WHERE kind = 'econ' AND account_id = ?").bind(accountId).first('n')).toBeGreaterThan(0);
   });
 
+  it('refuses a forged paintball bounty: player knockouts are server-only and student ones are capped', async () => {
+    const c = await signedIn();
+    const r = await send(c, [{ t: 'earn', src: 'pvp', c: PAYOUTS.pvp.max }, { t: 'earn', src: 'paintball', c: 5000 }]);
+    expect(r.data.results[0]).toMatchObject({ ok: false, err: 'server_only' });
+    expect(r.data.results[1]).toMatchObject({ ok: true, c: PAYOUTS.paintball.max, clipped: true });
+    expect(await wallet(c)).toEqual({ cents: PAYOUTS.paintball.max, owned: [] });
+    const odd = await env.DB.prepare("SELECT detail FROM anomalies WHERE kind = 'econ' AND detail LIKE '%server_only%'").all();
+    expect(odd.results.length).toBeGreaterThan(0);
+  });
+
   it('buys Bookstore items at the listed price, once, and never on credit', async () => {
     const c = await signedIn();
     const cap = BOOKSTORE.items.find((it) => it.id === 'cap');

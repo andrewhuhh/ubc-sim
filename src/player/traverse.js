@@ -8,8 +8,8 @@ import { SOLID } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { saves } from '../net/saves.js';
 import { Tumble } from './tumble.js';
+import { GRAVITY, BOOST, DRAG, GAIT, SLIDE } from './movedata.js';
 
-const GRAVITY = 30;
 const BIKE_JUMP = 11.5;
 const DOUBLE = 13.5;
 const FLIP_SPEED = 2.5;
@@ -26,8 +26,6 @@ const PULL_MAX = 24;
 const ROPE_SHORT = 0.6;
 const ROPE_MIN = 7;
 const SWING_TURN = { bottom: 7, side: 3 };
-const BOOST = { full: 25, zero: 40 };
-const DRAG = { from: 30, k: 0.011 };
 const taper = (v) => Math.max(0, Math.min(1, (BOOST.zero - v) / (BOOST.zero - BOOST.full)));
 const FLING = 1.15;
 const FLING_FWD = 3;
@@ -36,11 +34,6 @@ const LEDGE_REACH = 2;
 export const STAND_H = 1.7;
 export const CROUCH_H = 1.05;
 export const CROUCH_SPEED = 2.5;
-export const GAIT = {
-  fun: { walk: 5.5, sprint: 14, jump: 15, roll: 11, rollEnd: 7, slide: 40 / 3.6 },
-  normal: { walk: 3, sprint: 6.5, jump: 9, roll: 5, rollEnd: 3.5, slide: 5 },
-};
-const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5, impact: 0.1 };
 const BUFFER = { before: 0.2, after: 0.1 };
 const DOOR_REACH = 2.6;
 const MANTLE = { base: 0.3, perMetre: 0.05, perReach: 0.1, clear: 0.08, lip: [0.1, 0.3, 0.5], land: [0.75, 1, 1.3, 1.6], drop: 1.3 };

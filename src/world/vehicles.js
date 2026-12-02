@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, ARCH } from './colliders.js';
 import { bake } from './furniture.js';
+import { DRIVE } from './vehicledata.js';
 
 const RANGE = 220;
 const C = Object.fromEntries(Object.entries({ glass: '#26313b', tyre: '#1c1d1f', rim: '#8d9398', lamp: '#ece8d6', tail: '#a8221e', trim: '#2b2e31', white: '#eef1f3', navy: '#1f3d78', roof: '#c4c9cc', sign: '#f0b43a', bellows: '#3a3d40', plate: '#e4e6e0', dash: '#4a4e55', seat: '#565b63', liner: '#c9c5bb', floor: '#5c5f63', pole: '#d9b430', bseat: '#2f4a7a', winCar: '#3c5a6c', winBus: '#5f8aa3', winBox: '#4b5f6a', crate: '#3d4147' }).map(([k, v]) => [k, new THREE.Color(v)]));
@@ -338,40 +339,40 @@ function busCockpit(d, [ex, ey, ez]) {
 const TYPES = [
   { kind: 'compact', cls: 'car', weight: 20, paints: ['white', 'silver', 'red', 'blue', 'teal'], build: car, m: { L: 4.0, W: 1.78, y0: 0.24, body: 0.62, cab: 0.54, cabLen: 2.4, cabZ: -0.5, front: 0.75, back: 0.18, r: 0.31, wz: 1.26 },
     pax: [[-0.4, 0], [-0.42, -0.8], [0.42, -0.8]],
-    drive: { mass: 1250, top: 40, acc: 9.6, brake: 12.5, steer: 0.66, v0: 11.1, grip: 9.5, bounce: 0.25 } },
+    drive: DRIVE.compact },
   { kind: 'sedan', cls: 'car', weight: 30, paints: ['white', 'silver', 'black', 'navy', 'red', 'slate', 'beige'], build: car, m: { L: 4.6, W: 1.84, y0: 0.24, body: 0.62, cab: 0.5, cabLen: 2.5, cabZ: -0.25, front: 0.7, back: 0.45, r: 0.32, wz: 1.42 },
     pax: [[-0.4, 0], [0.42, -0.85], [0, -0.85], [-0.42, -0.85]],
-    drive: { mass: 1500, top: 44, acc: 9, brake: 12, steer: 0.6, v0: 10.4, grip: 9, bounce: 0.2 } },
+    drive: DRIVE.sedan },
   { kind: 'suv', cls: 'car', weight: 17, paints: ['black', 'silver', 'navy', 'white', 'forest'], build: car, m: { L: 4.75, W: 1.92, y0: 0.32, body: 0.74, cab: 0.6, cabLen: 3.0, cabZ: -0.45, front: 0.6, back: 0.16, r: 0.38, wz: 1.48 },
     pax: [[-0.4, 0], [0.45, -0.9], [0, -0.9], [-0.45, -0.9], [0.45, -1.65], [-0.45, -1.65]],
-    drive: { mass: 2050, top: 42, acc: 7.9, brake: 11, steer: 0.56, v0: 9.8, grip: 8.5, bounce: 0.15 } },
+    drive: DRIVE.suv },
   { kind: 'pickup', cls: 'car', weight: 10, paints: ['white', 'red', 'black', 'beige', 'navy'], build: pickup, m: { L: 5.35, W: 2.0, y0: 0.38, body: 0.72, cab: 0.64, cabLen: 2.3, cabZ: 0.62, front: 0.55, back: 0.08, r: 0.4, wz: 1.75, wr: 1.65 },
     pax: [[-0.4, 0]], bed: [[0.6, -1.6], [-0.6, -1.6]],
-    drive: { mass: 2300, top: 40, acc: 7.5, brake: 10.5, steer: 0.5, v0: 9.1, grip: 8, bounce: 0.12, engine: [36, 6.5] } },
+    drive: DRIVE.pickup },
   { kind: 'minivan', cls: 'car', weight: 11, paints: ['silver', 'white', 'navy', 'beige', 'slate'], build: car, m: { L: 5.1, W: 1.98, y0: 0.28, body: 0.72, cab: 0.82, cabLen: 3.95, cabZ: -0.42, front: 0.95, back: 0.1, r: 0.34, wz: 1.55, pillars: [0, 0.38, 0.7, 1] },
     pax: [[-0.45, 0], [0.45, -0.85], [-0.45, -0.85], [0.5, -1.75], [0, -1.75], [-0.5, -1.75]],
-    drive: { mass: 2000, top: 36, acc: 6.3, brake: 10, steer: 0.55, v0: 9.1, grip: 8.5, bounce: 0.14 } },
+    drive: DRIVE.minivan },
   { kind: 'coupe', cls: 'car', weight: 4, paints: ['rosso', 'yellow', 'blue', 'black', 'white'], build: coupe, m: { L: 4.4, W: 1.88, y0: 0.18, body: 0.52, cab: 0.4, cabLen: 2.0, cabZ: -0.35, front: 0.75, back: 0.6, r: 0.33, wz: 1.36, pillars: [0, 1] },
     pax: [[-0.4, 0]],
-    drive: { mass: 1450, top: 60, acc: 14.2, brake: 15, steer: 0.62, v0: 13.7, grip: 11, bounce: 0.3, engine: [55, 9], horn: [440, 554] } },
+    drive: DRIVE.coupe },
   { kind: 'boxtruck', cls: 'car', weight: 5, paints: ['white', 'yellow', 'navy'], build: boxTruck, m: { L: 6.4, W: 2.2, y0: 0.35, cabLen: 1.9, cabH: 1.05, boxLen: 4.3, boxH: 2.45, r: 0.42, wz: 2.15, wr: 1.75 },
     pax: [[-0.45, 0]],
-    drive: { mass: 7500, top: 30, acc: 4.7, brake: 8, steer: 0.5, v0: 7.8, grip: 7.5, bounce: 0.06, engine: [32, 5.5], horn: [311, 392], label: 'Drive truck' } },
+    drive: DRIVE.boxtruck },
   { kind: 'minibus', cls: 'bus', weight: 17.5, paints: ['white'], build: bus, m: { L: 6.8, W: 2.2, H: 2.75, y: 0.4, r: 0.38, axles: [2.25, -1.75], secs: [[6.8, 0, 1, 1, [1.05]]] },
-    drive: { mass: 4500, top: 34, acc: 6.3, brake: 9, steer: 0.62, v0: 9.1, grip: 8, bounce: 0.08, engine: [34, 6], label: 'Drive shuttle' } },
+    drive: DRIVE.minibus },
   { kind: 'bus', cls: 'bus', weight: 65, paints: ['white'], build: bus, m: { L: 12.2, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [3.75, -2.75], secs: [[12.2, 0, 1, 1, [5.25, 0.1]]] },
-    drive: { mass: 13000, top: 30, acc: 4.5, brake: 7, steer: 0.55, v0: 7.8, grip: 7, bounce: 0.05 } },
+    drive: DRIVE.bus },
   { kind: 'articulated', cls: 'bus', weight: 17.5, paints: ['white'], build: bus, m: { L: 18.3, W: 2.56, H: 3.3, y: 0.32, r: 0.5, axles: [7.1, 0.9], wheels: [7.1, -7.3], tyres: [7.1, 0.9, -7.3], secs: [[11.4, 3.45, 1, 0, [8.3, -0.9]], [6.3, -6.0, 0, 1, [-4.1]]] },
-    drive: { mass: 19000, top: 26, acc: 3.4, brake: 6, steer: 0.45, v0: 7.2, grip: 6.5, bounce: 0.03 } },
+    drive: DRIVE.articulated },
   { kind: 'motorcycle', cls: 'moto', weight: 0, paints: ['black', 'rosso', 'blue', 'silver', 'yellow'], build: motorcycle, cockpit: motoCockpit, m: { L: 2.15, W: 0.8, H: 1.25, r: 0.32, wz: 0.72, seatY: 0.78, seatZ: -0.2 },
     seats: (d) => [
       { x: 0, z: d.seatZ + 0.05, y: -0.05, pose: 'ride', eye: [0, 1.52, d.seatZ + 0.22], board: [0.85, d.seatZ] },
       { x: 0, z: d.seatZ - 0.42, y: d.seatY - 0.4, pose: 'sit', eye: [0, 1.78, d.seatZ - 0.36], board: [-0.85, d.seatZ - 0.42] },
     ],
-    drive: { mass: 230, top: 48, acc: 12.5, brake: 13, steer: 0.5, v0: 12, grip: 10.5, bounce: 0.3, rev: 2, engine: [62, 10], horn: [523], label: 'Ride', lean: 0.75, kickstand: 0.12, eject: 7 } },
+    drive: DRIVE.motorcycle },
   { kind: 'scooter', cls: 'scooter', weight: 0, paints: ['lyme'], build: scooter, cockpit: scooterCockpit, m: { L: 1.12, W: 0.5, H: 1.15, r: 0.11, wz: 0.42 },
     seats: (d) => [{ x: 0, z: -0.05, y: d.r + 0.09, pose: 'stand', eye: [0, 1.82, 0.05], board: [0.7, 0] }],
-    drive: { mass: 28, top: 6.5, acc: 3.2, brake: 6, steer: 0.7, v0: 5, grip: 10, bounce: 0.3, rev: 1.5, engine: [190, 22], geared: false, horn: [1320], label: 'Ride Lyme', lean: 0.3, kickstand: 0.1, fee: 100 } },
+    drive: DRIVE.scooter },
 ].map((t) => {
   const d = t.m;
   if (t.seats) {

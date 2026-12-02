@@ -41,6 +41,7 @@ import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED } from './player/traverse.js';
+import { SWIM, BIKE } from './player/movedata.js';
 import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
@@ -571,6 +572,7 @@ function teleport(x, z, outside) {
   P.pos.copy(pos);
   P.vel.set(0, 0, 0);
   if (P.riding) bike.speed = 0;
+  net.travel(pos.x, pos.z);
   setState('play');
 }
 
@@ -658,7 +660,7 @@ function step(dt) {
     P.sprinting = false;
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
     const grade = onTerrain ? (heightAt(P.pos.x + fx, P.pos.z + fz) - heightAt(P.pos.x - fx, P.pos.z - fz)) / 2 : 0;
-    const max = (sprint ? 21 : 13) * 1.35 * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, 1.5) * feel.bike;
+    const max = (sprint ? BIKE.sprint : BIKE.cruise) * BIKE.boost * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, BIKE.downhill) * feel.bike;
     if (P.grounded) {
       if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 7.5 * dt);
       else if (fwdIn < 0) bike.speed = Math.max(-3, bike.speed - 14 * dt);
@@ -678,7 +680,7 @@ function step(dt) {
     if (len > 0) { wx /= len; wz /= len; }
     const grade = onTerrain && len > 0 ? (heightAt(P.pos.x + wx, P.pos.z + wz) - heightAt(P.pos.x - wx, P.pos.z - wz)) / 2 : 0;
     const slope = grade > 1.2 ? 0 : grade > 0 ? 1 / (1 + grade * 1.6) : 1 + Math.min(0.15, -grade * 0.4);
-    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
+    const speed = P.swimming ? (sprint ? SWIM.sprint : SWIM.swim) : (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
     let tx = wx * speed * push, tz = wz * speed * push;
     P.sprinting = sprint && len > 0 && !P.swimming && !trav.crouched;
     const a = P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
