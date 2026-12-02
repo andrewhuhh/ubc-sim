@@ -657,7 +657,26 @@ export function addTrees(group, trees, renderer) {
     cells.get(key).push(it);
   }
   let cx = Infinity, cz = Infinity;
+  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const shown = (i, on) => {
+    items[i].down = !on;
+    far.setMatrixAt(i, on ? items[i].flat : zero);
+    far.instanceMatrix.needsUpdate = true;
+    cx = Infinity;
+  };
   return {
+    matrix: (i) => items[i].matrix,
+    hide: (i) => shown(i, false),
+    show: (i) => shown(i, true),
+    /** A lone near-detail copy of tree `i` drawn from its base, for a knocked-over sapling. */
+    make(i) {
+      const it = items[i], m = new THREE.InstancedMesh(near[it.sp], mat, 1);
+      m.setMatrixAt(0, new THREE.Matrix4());
+      m.setColorAt(0, it.color);
+      m.customDepthMaterial = depth;
+      m.frustumCulled = false;
+      return m;
+    },
     update(focus) {
       if (!focus || Math.hypot(focus.x - cx, focus.z - cz) < 10) return;
       cx = focus.x;
@@ -670,7 +689,7 @@ export function addTrees(group, trees, renderer) {
         for (let j = -c; j <= c; j++) {
           for (const it of cells.get(ix + i + ',' + (iz + j)) || []) {
             const d = Math.hypot(it.x - cx, it.z - cz);
-            if (d >= FAR) continue;
+            if (d >= FAR || it.down) continue;
             const m = (d < NEAR ? nearMeshes : midMeshes)[it.sp];
             m.setMatrixAt(m.count, it.matrix);
             m.setColorAt(m.count, it.color);

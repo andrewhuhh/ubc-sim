@@ -66,6 +66,7 @@ import { waterDrag } from './player/wading.js';
 import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
+import { Props } from './world/props.js';
 import { Driving, authority } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
 import { dismissable, dismiss, dismissedAt, autoclose } from './ui/ui.js';
@@ -82,13 +83,14 @@ import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
 import { PAINTBALL_OPEN } from './core/flags.js';
 import { Transit } from './world/transit.js';
+import { Traffic } from './world/traffic.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS, NO_STOPS } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS, NO_STOPS, NO_TRAFFIC } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
@@ -419,7 +421,9 @@ const trials = UBC ? new TimeTrials({
 K.context(() => ({ table: engaged.table(), paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!trials.lobby }));
 dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
+const props = new Props({ scene, camera, sound });
 const drive = new Driving({
+  props,
   player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'study'),
   rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
@@ -428,6 +432,9 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
+const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles }) : NO_TRAFFIC;
+drive.ctx.kinematic = () => traffic.moving();
+busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
 net.on('sunk', (d) => drive.sunk(d));
 mp.players.seatOf = (d) => drive.seatOf(d);
@@ -699,6 +706,11 @@ function knocks() {
   if (P.driving || P.seat) return;
   const body = P.riding ? RIDER : PERSON, me = { m: body.mass, vx: P.vel.x, vz: P.vel.z };
   struck.clear();
+  traffic.near(P.pos.x, P.pos.z, 2, (it) => {
+    if (P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
+    const c = boxContact(it, P.pos.x, P.pos.z, body.r + 0.08);
+    if (c) impulse(me, { m: 1e9, vx: it.vx, vz: it.vz }, c.nx, c.nz, 0.3);
+  });
   world.vehicles.near(P.pos.x, P.pos.z, (it) => {
     if (struck.has(it) || P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
     struck.add(it);
@@ -751,6 +763,12 @@ function knocks() {
 }
 
 const slopeN = new THREE.Vector3();
+/** On the bike, breakable props the rider is fast enough to snap get knocked over instead of stopping the bike. */
+const smash = (s) => {
+  if (!props.through(s, 'bike', P.pos.x, P.pos.z, P.vel)) return false;
+  bike.speed = Math.sign(bike.speed || 1) * Math.hypot(P.vel.x, P.vel.z);
+  return true;
+};
 function step(dt) {
   P.posed = null;
   if (study.active) {
@@ -781,6 +799,12 @@ function step(dt) {
   crouchPressed = false;
   if (seats.hold(fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
   if (drive.step(dt, fwdIn, sideIn, jumpHeld)) {
+    const car = drive.it;
+    if (car && !drive.idx) {
+      const keep = props.brush('car', car.x, car.y, car.z, car.T.W / 2, Math.hypot(drive.vx, drive.vz), dt);
+      drive.vx *= keep;
+      drive.vz *= keep;
+    }
     jumpPressed = false;
     splash.update(dt);
     return;
@@ -855,13 +879,24 @@ function step(dt) {
     P.pos.y += (P.vel.y * dt) / sub;
     P.pos.x = Math.max(minX + 5, Math.min(maxX - 5, P.pos.x));
     P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
-    if (!trav.mantle) hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height()) || hit;
+    if (!trav.mantle) hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height(), P.riding ? smash : null) || hit;
+  }
+  const brushed = props.brush(P.riding ? 'bike' : 'foot', P.pos.x, P.pos.y, P.pos.z, radius, Math.hypot(P.vel.x, P.vel.z), dt);
+  if (brushed < 1) {
+    P.vel.x *= brushed;
+    P.vel.z *= brushed;
+    if (P.riding) bike.speed *= brushed;
   }
   knocks();
   trav.contact(dt, hit, fwdIn);
   if (hit && P.riding) {
     const px = P.pos.x - prevX - P.vel.x * dt, pz = P.pos.z - prevZ - P.vel.z * dt, d = Math.hypot(px, pz), vn = d > 1e-6 ? (P.vel.x * px + P.vel.z * pz) / d : 0;
-    if (vn < 0) {
+    const prop = vn < 0 && hit.shape?.c && props.contact(hit.shape, 'bike', P.vel.x, P.vel.z, px / d, pz / d);
+    if (prop) {
+      P.vel.x = prop.vx;
+      P.vel.z = prop.vz;
+      bike.speed = P.vel.x * Math.sin(P.heading) + P.vel.z * Math.cos(P.heading);
+    } else if (vn < 0) {
       P.vel.x -= (vn * px) / d;
       P.vel.z -= (vn * pz) / d;
       const s = Math.hypot(P.vel.x, P.vel.z);
@@ -1425,7 +1460,7 @@ updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound });
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...fishing.materials, ...sewing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...sewing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
@@ -1470,6 +1505,8 @@ function frame(now) {
   renderer.info.reset();
   for (const t of shown) t.restore();
   for (const it of cars.keys()) world.vehicles.place(it);
+  traffic.update(serverClock.now(), P.pos);
+  prof.lap('traffic');
   const n = clock.advance(elapsed), posed = avatar.queued;
   for (let i = 0; i < n; i++) {
     if (i === n - 1) {
@@ -1520,6 +1557,7 @@ function frame(now) {
   prof.lap('driving');
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow, lit.day);
+  traffic.light(lit.day);
   lightPool.update(dt, lit.glow, P.pos, camera);
   prof.lap('sky');
   paintball.update(dt, lit.day, alpha);
@@ -1554,6 +1592,7 @@ function frame(now) {
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
+  props.update(dt, P.pos);
   beaches.update(P.pos);
   shore.update(P.pos, camera);
   southShore?.update(P.pos, 1 - lit.day, now / 1000);
