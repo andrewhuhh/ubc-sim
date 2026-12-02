@@ -25,6 +25,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - Paintball loadout is down to three markers (Marker 1, Scatter 2, Longshot 3): the Pistol is gone, magazines reload from unlimited paint and the ammo crates are removed, players have 150 health, the Marker does less damage from a 30-ball hopper, the Scatter fires nine harder-hitting pellets and chokes tight while aiming, and the Longshot scope keeps its middle undistorted with the lens bend only in the outer ring.
+- Every photo you take now goes straight into the notebook's Photos pages (newest first, four to a page with a page count), existing photos are added once, the notebook updates while it is open, and Photos has Remove from notebook / Add to notebook instead of Pin.
+- The fish dex moved into the notebook (J): Specimens is now one entry per species for fish, shellfish, beach finds and fungi, with a polaroid taped in for each one you've caught (a studio render of its model in front of its habitat) and a pencil silhouette with a hint for the rest. Each entry keeps your own record (count, best weight and size, first catch date and place, shiny and perfect-cast marks) and only the spots and conditions you've caught it in. The I panel keeps the inventory and loses its Catches and Dex tabs.
 - Every paintball target (students, scripted NPCs, wildlife) registers in `core/targets.js` and reacts through its own `hit`, replacing `Paintball.onHit`.
 - Taking out the phone or notebook puts the paintball marker and fishing rod away until you put it back, and clicks and keys no longer fire, reload or cast while it is out.
 - The student handbook (J) is now a notebook: one hand-drawn page per activity that fills in when you find it, stamps for feats instead of counters, fish and fungi sketched as specimens, and a ribbon on the notebook icon instead of a toast for each discovery. Per-place and per-move tracking is gone; existing saves keep the activities they found.
@@ -38,6 +40,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- No more multi-second freeze at dusk and dawn: the sun's shadows now fade out instead of switching off, so every material no longer swaps to a new shader at the same moment on every client.
 - Hold'em hole cards on the table rail show cream faces with red or dark ink again; red cards had been painted solid red by the roulette pocket colour rule, hiding their rank and suit.
 - Car, truck and bus engines are about 14 dB quieter at speed and swell gently with speed instead of jumping to full volume, so top speed sits under the fountain and level with rain instead of drowning out the world, and the horn is softer to match.
 - Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).

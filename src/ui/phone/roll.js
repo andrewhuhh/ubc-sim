@@ -15,7 +15,7 @@ export function photosApp() {
     drop();
     open = null;
     el.innerHTML = '<h3 class="ui-h">' + shots.length + ' / ' + PHOTO_CAP + '</h3>'
-      + (shots.length ? '<div class="pr-grid">' + shots.map((p) => '<button type="button" class="pr-thumb' + (p.pinned ? ' pinned' : '') + '" data-id="' + p.id + '" aria-label="' + esc(p.where || 'Photo') + '"><img src="' + p.thumb + '" alt=""></button>').join('') + '</div>'
+      + (shots.length ? '<div class="pr-grid">' + shots.map((p) => '<button type="button" class="pr-thumb' + (p.pinned ? '' : ' off') + '" data-id="' + p.id + '" aria-label="' + esc(p.where || 'Photo') + '"><img src="' + p.thumb + '" alt=""></button>').join('') + '</div>'
         : '<p class="ph-empty">No photos yet. Press ' + K.hint('camera') + ' or open Camera to take one.</p>');
   };
 
@@ -29,7 +29,7 @@ export function photosApp() {
     url = URL.createObjectURL(rec.blob);
     el.innerHTML = '<div class="pr-full"><img src="' + url + '" alt=""><div class="pr-cap"><b>' + esc(rec.where || 'Somewhere') + '</b><small>' + when.format(rec.at) + '</small></div>'
       + '<div class="pr-nav"><button type="button" class="ui-btn sm" data-act="grid">All</button><button type="button" class="ui-btn sm" data-act="prev"' + (i > 0 ? '' : ' disabled') + '>&lsaquo;</button><button type="button" class="ui-btn sm" data-act="next"' + (i < shots.length - 1 ? '' : ' disabled') + '>&rsaquo;</button></div>'
-      + '<div class="pr-acts"><button type="button" class="ui-btn sm' + (rec.pinned ? ' primary' : '') + '" data-act="pin">' + (rec.pinned ? 'Pinned to notebook' : 'Pin to notebook') + '</button><a class="ui-btn sm" data-act="save" href="' + url + '" download="' + fileName(rec.at) + '">Save</a><button type="button" class="ui-btn sm pr-del" data-act="del">Delete</button></div></div>';
+      + '<div class="pr-acts"><button type="button" class="ui-btn sm" data-act="pin">' + (rec.pinned ? 'Remove from notebook' : 'Add to notebook') + '</button><a class="ui-btn sm" data-act="save" href="' + url + '" download="' + fileName(rec.at) + '">Save</a><button type="button" class="ui-btn sm pr-del" data-act="del">Delete</button></div></div>';
   };
 
   const step = (d) => {
@@ -102,11 +102,13 @@ export function photosApp() {
 }
 
 export function linkNotebook(nb) {
-  nb.photosHint = 'press ' + K.hint('camera') + ' to take a photo, then pin it in Photos';
+  nb.photosHint = 'Press ' + K.hint('camera') + ' to take a photo. Every shot is taped in here.';
   const sync = async () => {
     const all = await list();
-    nb.setPhotos(all.filter((p) => p.pinned).map((p) => ({ id: p.id, thumbUrl: p.thumb, where: p.where, at: p.at })));
-    nb.setSiteShots(Object.fromEntries(all.filter((p) => p.site).map((p) => [p.site, p.thumb])));
+    nb.setPhotos(
+      all.filter((p) => p.pinned).map((p) => ({ id: p.id, thumbUrl: p.thumb, where: p.where, at: p.at })),
+      Object.fromEntries(all.filter((p) => p.site).map((p) => [p.site, p.thumb])),
+    );
   };
   subscribe(sync);
   sync();
