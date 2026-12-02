@@ -13,7 +13,7 @@ import { OWNED, ECON, ownedKeys } from './protocol.js';
 import { account, call } from './account.js';
 import { saves, owner, savedVersion } from './saves.js';
 
-const MAKES = new Set(['stash', 'pack', 'land', 'forage', 'harvest']);
+const MAKES = new Set(['stash', 'pack', 'land', 'forage', 'harvest', 'boxbuy']);
 const DELAY = 400, RETRY = [3000, 10000, 30000, 60000], PENDING_MAX = 500;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

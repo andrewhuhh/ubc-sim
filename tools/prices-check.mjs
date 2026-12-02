@@ -2,7 +2,8 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, REGISTRY, OVERRIDES, SPECIES, price, category } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, price, category, clothPrice, piecePrice } from '../src/economy/prices.js';
+import { BANDS, BOXES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
 import { SHOPS, TIMES } from '../src/activities/shops/shopdata.js';
 
 const bad = [];
@@ -25,7 +26,17 @@ for (const key of [...Object.keys(OVERRIDES), ...Object.keys(SPECIES)]) {
   if (!REGISTRY[k]?.list.some((it) => it.id === id)) bad.push('price entry ' + key + ' matches nothing');
 }
 const bought = new Set(SHOPS.flatMap((s) => Object.keys(s.buys)));
-for (const cat of Object.keys(CATEGORIES)) if (!bought.has(cat)) bad.push('no shop buys ' + cat);
+for (const cat of Object.keys(CATEGORIES)) if (!bought.has(cat) && !KEPT.has(cat)) bad.push('no shop buys ' + cat);
+const sellers = new Set([...SHOPS.map((s) => s.id), 'bookstore']);
+for (const b of BOXES) {
+  ok({ k: 'box', id: b.id });
+  if (!sellers.has(b.shop)) bad.push('box ' + b.id + ' has unknown seller ' + b.shop);
+  POOLS[b.id].forEach((pool, i) => { if (!pool.length) bad.push('box ' + b.id + ' has no ' + BANDS[i].name + ' pieces'); });
+}
+if (Math.abs(BANDS.reduce((s, b) => s + b.rate, 0) - 1) > 1e-9) bad.push('band rates do not add up to 1');
+if (new Set(CATALOG.map((p) => p.id)).size !== CATALOG.length) bad.push('duplicate cosmetic ids');
+for (const p of CATALOG) for (const w of [0, 0.5, 1]) for (const c of p.chroma ? p.chroma.map((_, i) => i) : [undefined]) if (!(piecePrice(p, w, c) > 0)) bad.push(p.id + ' has no worth');
+for (let b = 0; b < BANDS.length; b++) for (const { max } of WEAR) if (!(clothPrice(b, max) > 0)) bad.push('cloth ' + b + ' has no price');
 for (const s of SHOPS) {
   for (const cat of Object.keys(s.buys)) if (!CATEGORIES[cat]) bad.push(s.id + ' buys unknown category ' + cat);
   for (const t of Object.keys(s.mod)) if (!TIMES[t]) bad.push(s.id + ' has unknown modifier ' + t);
@@ -34,4 +45,4 @@ if (bad.length) {
   console.error(bad.join('\n'));
   process.exit(1);
 }
-console.log('prices OK: ' + Object.values(REGISTRY).reduce((n, r) => n + r.list.length, 0) + ' sellable types, ' + SHOPS.length + ' shops');
+console.log('prices OK: ' + Object.values(REGISTRY).reduce((n, r) => n + r.list.length, 0) + ' sellable types, ' + SHOPS.length + ' shops, ' + CATALOG.length + ' cosmetics');
