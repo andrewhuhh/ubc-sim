@@ -37,6 +37,11 @@ export function takeResume() {
   }
 }
 
+export function reloadAt(where) {
+  try { sessionStorage.setItem(RESUME_KEY, JSON.stringify(where)); } catch {}
+  location.reload();
+}
+
 export function guardContext(canvas, where) {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
@@ -44,10 +49,7 @@ export function guardContext(canvas, where) {
     const el = document.createElement('div');
     el.id = 'gl-lost';
     el.innerHTML = '<div class="ui-card"><p><b>The 3D view was paused.</b></p><p>The browser reclaimed graphics memory, which phones do when a game is in the background or gets too big. Reload to carry on from where you were.</p><button type="button" class="ui-btn primary">Reload</button></div>';
-    el.querySelector('button').addEventListener('click', () => {
-      try { sessionStorage.setItem(RESUME_KEY, JSON.stringify(where())); } catch {}
-      location.reload();
-    });
+    el.querySelector('button').addEventListener('click', () => reloadAt(where()));
     document.body.append(el);
   });
 }

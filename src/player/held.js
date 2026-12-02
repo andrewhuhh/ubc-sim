@@ -170,7 +170,8 @@ export class Held {
     if (stow !== this.stowed) this.ctx.stow?.(this.stowed = stow);
     const obj = this.objs.get(this.cur);
     avatar.wearPack?.(!(obj?.prop === 'bag' && this.t > 0.2));
-    if (!obj) return avatar.detachFromHands();
+    if (!obj) return Object.values(this.props).includes(avatar.prop) && avatar.detachFromHands();
+    if (!this.goal && avatar.prop && avatar.prop !== this.props[obj.prop]) return avatar.wearPack?.(true);
     avatar.attachToHands(this.props[obj.prop], obj.pose, this.flat ? 0 : this.t);
     if (this.cur === this.goal) obj.root.classList.toggle('held-in', this.t > FADE_AT);
   }

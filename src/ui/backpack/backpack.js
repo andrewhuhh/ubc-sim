@@ -5,9 +5,7 @@ import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 
 const CAT_ICON = { fish: '🐟', shellfish: '🦀', junk: '🥾', treasure: '💎', produce: '🥕', flowers: '🌼', basket: '🧺', fungi: '🍄', seeds: '🌱' };
-const VEG = ['#d8392b', '#e0592a', '#2f5d3a', '#8fb36b', '#e8a33a', '#7a3b6e', '#d9e3c0', '#c94a6a'];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const tint = (id) => VEG[[...id].reduce((h, c) => h * 31 + c.charCodeAt(0), 7) % VEG.length];
 
 function pocketOf(e, cat) {
   if (cat === 'fish' || cat === 'shellfish') return 'cooler';
@@ -21,43 +19,6 @@ function cells(bag) {
   for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) out.main.push([-0.01 + c * 0.063, y, -d / 2 + 0.05 + r * 0.062, 0.07]);
   for (let c = 0; c < 4; c++) out.pocket.push([-0.015 + c * 0.05, y + 0.04, d / 2 - 0.04, 0.045]);
   return out;
-}
-
-function simpleModel(e, cat) {
-  const g = new THREE.Group(), it = itemOf(e), mat = (color, rough = 0.8) => new THREE.MeshStandardMaterial({ color, roughness: rough, flatShading: true });
-  const color = it?.color || tint(e.id);
-  if (cat === 'seeds') {
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.004, 0.085), mat('#efe3c4'));
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.005, 0.03), mat(color));
-    band.position.z = -0.01;
-    g.add(pack, band);
-  } else if (cat === 'basket') {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.035, 10, 1, true), mat('#b98a4a'));
-    b.material.side = THREE.DoubleSide;
-    g.add(b);
-    for (let i = 0; i < 5; i++) {
-      const v = new THREE.Mesh(new THREE.IcosahedronGeometry(0.015, 0), mat(VEG[i % VEG.length]));
-      v.position.set(Math.cos(i * 1.3) * 0.022, 0.012, Math.sin(i * 1.3) * 0.022);
-      g.add(v);
-    }
-  } else if (cat === 'flowers') {
-    for (let i = 0; i < 3; i++) {
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.08, 4), mat('#3f7a3a'));
-      stem.rotation.z = Math.PI / 2;
-      stem.position.set(0, 0, (i - 1) * 0.012);
-      const bloom = new THREE.Mesh(new THREE.IcosahedronGeometry(0.014, 0), mat(color));
-      bloom.position.set(0.042, 0.006, (i - 1) * 0.016);
-      g.add(stem, bloom);
-    }
-  } else {
-    const veg = new THREE.Mesh(new THREE.IcosahedronGeometry(0.024, 1), mat(color, 0.6));
-    veg.scale.set(1, 0.8, 1.15);
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.01, 0.03, 5), mat('#4d7a3a'));
-    leaf.position.set(0, 0.022, -0.02);
-    leaf.rotation.x = -0.8;
-    g.add(veg, leaf);
-  }
-  return g;
 }
 
 export class Backpack {
@@ -138,7 +99,7 @@ export class Backpack {
     for (const g of this.groups) {
       const want = pocketOf(g.e, g.cat), cell = free[want].shift() || free.main.shift();
       if (!cell) { this.extra++; g.slot = null; continue; }
-      const model = this.ctx.model(g.e) || simpleModel(g.e, g.cat);
+      const model = this.ctx.model(g.e);
       const slot = new THREE.Group();
       slot.add(this.lay(model, cell[3]));
       slot.position.set(cell[0], cell[1], cell[2]);
@@ -188,14 +149,14 @@ export class Backpack {
 
   buttons(g) {
     const sell = this.ctx.canSell?.();
-    return '<span class="bp-acts">' + (this.ctx.hold ? '<button type="button" data-act="hold" data-key="' + g.key + '">Hold</button>' : '')
+    return '<span class="bp-acts">' + (this.ctx.hold ? '<button type="button" data-act="hold" data-key="' + g.key + '" title="Hold the best one in your hands">Hold</button>' : '')
       + '<button type="button" data-act="sell" data-key="' + g.key + '"' + (sell ? '' : ' disabled title="Find a shopkeeper ($ on the map) to sell"') + '>Sell</button></span>';
   }
 
   act(what) {
     const g = this.pick;
     if (!g) return;
-    if (what === 'hold') this.ctx.hold?.(g.list[0]);
+    if (what === 'hold') this.ctx.hold?.(g.list.reduce((a, b) => (price(b) > price(a) ? b : a)));
     else if (what === 'sell') this.ctx.sell?.();
   }
 

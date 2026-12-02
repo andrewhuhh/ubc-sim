@@ -168,7 +168,7 @@ export class PhoneCamera {
     const first = !stats()['photo.n'];
     stat('photo.n');
     if (site) best('photo.site.' + site, 1);
-    if (first) this.ctx.toast('Saved to Photos. Pin your favourites to the notebook.', 4000);
+    if (first) this.ctx.toast('Saved to your notebook and Photos', 4000);
     this.ctx.onShot?.(saved);
   }
 }

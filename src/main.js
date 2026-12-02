@@ -1,3 +1,4 @@
+import { note, prof, sampleEvery, gpuName, heap } from './core/diag.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
 import { Physics } from './world/physics.js';
@@ -38,7 +39,8 @@ import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED } from './player/traverse.js';
-import { setProgress, fetchJSON, takeResume, guardContext } from './core/loading.js';
+import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
+import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
 import { Driving } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
@@ -48,6 +50,8 @@ import { Wildlife } from './world/wildlife.js';
 import { onWallet, money } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
+import { Carry } from './activities/carry/carry.js';
+import { heldModel } from './activities/carry/carrymodels.js';
 import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
@@ -57,6 +61,7 @@ import { store } from './core/store.js';
 import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
+import { DevPanel } from './ui/devpanel.js';
 import { Phone } from './ui/phone/phone.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
@@ -69,6 +74,8 @@ const $ = (id) => document.getElementById(id);
 const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
+settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
+const versionReady = loadVersion();
 settings.resolution ??= 'auto';
 settings.look = lookName(settings.look ?? (settings.paint === false ? 'clean' : 'ink'));
 const sound = new Soundscape();
@@ -258,7 +265,8 @@ function toast(text, ms = 2600) {
 
 onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') toast('+' + money(gain) + ' on your meal plan · ' + money(cents) + ' total', 2200); });
 
-const mp = new Multiplayer({ scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: lockIfFree });
+await versionReady;
+const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: lockIfFree });
 const net = mp.net;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 paintball.attachNet(net, mp.players);
@@ -271,6 +279,7 @@ const seats = new Seats({ player: P, avatar, physics, interiors, paintball, soun
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ openBag: () => !shops.open && state === 'play' && held.open('backpack'), scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held') }) : NO_SHOPS;
+const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, hint: () => K.text('hold'), busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held')() });
 for (const p of shops.places) places.add(p);
 places.sort();
 const trials = UBC ? new TimeTrials({
@@ -456,8 +465,12 @@ addEventListener('keydown', (e) => {
     store.set('northUp', minimap.northUp);
     toast(minimap.northUp ? 'Minimap: north up' : 'Minimap: heading up', 1200);
   }
-  if (K.is(e, 'fps')) setOption('fps', !settings.fps);
+  if (K.is(e, 'fps')) {
+    setOption('fps', (settings.fps + 1) % 3);
+    toast('Resource view: ' + devPanel.name, 1000);
+  }
   if (K.is(e, 'unstuck')) trav.unstuck();
+  if (K.is(e, 'hold')) carry.toggle();
   if (K.is(e, 'wave')) {
     world.crowd.greet();
     avatar.wave();
@@ -819,10 +832,11 @@ held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', roo
 held.register({ id: 'phone', prop: 'phone', pose: 'phone', anyState: true, root: $('phone'), onKey: (e) => phone.onKey(e), onClose: () => phone.onClose() });
 const backpack = new Backpack({
   bag: held.props.bag, dims: BAG, camera, canvas, sound,
-  model: (e) => (e.k === 'catch' ? fishing.models.mesh(e.id, e.shiny) : e.k === 'fungi' ? fungi.model(e.id) : null),
+  model: (e) => (e.k === 'fungi' && fungi.model(e.id)) || heldModel(e, fishing.models).object,
   icon: (e) => (e.k === 'catch' && fishing.models.loot[e.id] ? fishing.models.icon(fishing.models.loot[e.id], { shiny: e.shiny }) : null),
   ready: () => held.active === 'backpack' && held.k > 0.7,
   close: () => held.close(),
+  hold: (e) => { held.close(); carry.hold(e); },
   canSell: () => !!shops.near,
   sell: () => { held.close(); shops.act(); },
 });
@@ -948,7 +962,7 @@ addEventListener('resize', () => {
 function setOption(key, value) {
   settings[key] = value;
   store.set('settings', settings);
-  if (key === 'fps') $('fps').hidden = !value;
+  if (key === 'fps') devPanel.setMode(value);
   if (key === 'look') applyLook(value, renderer, post);
   if (key === 'resolution') quality.setMode(value);
   if (key === 'sound') sound.setEnabled(value);
@@ -968,7 +982,7 @@ function syncMenu() {
   $('opt-look').value = settings.look;
   $('opt-resolution').value = settings.resolution;
   $('opt-sound').checked = settings.sound;
-  $('opt-fps').checked = settings.fps;
+  $('opt-fps').value = String(settings.fps);
   $('opt-multiplayer').checked = settings.multiplayer;
   $('opt-fov').value = settings.fov;
   $('opt-fov-val').textContent = settings.fov + '°';
@@ -991,7 +1005,9 @@ $('opt-shadows').addEventListener('change', (e) => setOption('shadows', e.target
 $('opt-look').addEventListener('change', (e) => setOption('look', lookName(e.target.value)));
 $('opt-resolution').addEventListener('change', (e) => setOption('resolution', e.target.value));
 $('opt-sound').addEventListener('change', (e) => setOption('sound', e.target.checked));
-$('opt-fps').addEventListener('change', (e) => setOption('fps', e.target.checked));
+$('opt-fps').addEventListener('change', (e) => setOption('fps', Number(e.target.value)));
+$('btn-export-log').addEventListener('click', () => devPanel.exportLog());
+$('btn-copy-summary').addEventListener('click', () => devPanel.copySummary());
 $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', e.target.checked));
 $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.value)));
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
@@ -1016,7 +1032,29 @@ function updateLook(patch) {
 }
 
 syncMenu();
-$('fps').hidden = !settings.fps;
+const systemInfo = () => ({
+  version: versionLabel(), sha: build.sha,
+  browser: navigator.userAgent,
+  gpu: gpuName(renderer.getContext()),
+  screen: screen.width + 'x' + screen.height + ' @' + devicePixelRatio + 'x, window ' + innerWidth + 'x' + innerHeight,
+  cores: navigator.hardwareConcurrency, deviceMemory: navigator.deviceMemory, touch: TOUCH,
+  district: DISTRICT, room: mp.net.room, quality: { mode: quality.mode, scale: quality.scale, hz: quality.hz },
+  settings,
+});
+const worldInfo = () => {
+  let vehiclesShown = 0, driven = 0;
+  for (const it of world.vehicles.items) { if (it.on) vehiclesShown++; if (it.driver) driven++; }
+  return { district: district.name, crowd: world.crowd.count, wildlife: wildlife.agents.filter((a) => a.on).length, vehicles: world.vehicles.items.length, vehiclesShown, driven, remote: drive.remote.size, version: versionLabel() };
+};
+const devPanel = new DevPanel({ renderer, scene, net: mp.net, quality, world: worldInfo, system: systemInfo, toast });
+devPanel.setMode(settings.fps);
+canvas.addEventListener('webglcontextlost', () => note('error', 'WebGL context lost'));
+canvas.addEventListener('webglcontextrestored', () => note('page', 'WebGL context restored'));
+sampleEvery(10000, () => {
+  const s = prof.stats(10000);
+  const r = (v) => Math.round(v * 10) / 10;
+  return { fps: r(s.fps), p50: r(s.p50), p95: r(s.p95), max: r(s.max), hitches: s.hitches, draws: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs?.length, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, heap: heap(), peers: mp.net.peers.size, state, x: Math.round(P.pos.x), z: Math.round(P.pos.z) };
+});
 refreshWeather();
 setInterval(refreshWeather, 10 * 60 * 1000);
 setInterval(updateClock, 1000);
@@ -1027,43 +1065,68 @@ renderer.setRenderTarget(post.scene);
 const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...fishing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
-let frames = 0, fpsAt = last;
 let wetReady = false;
 const lensAt = new THREE.Vector3();
 let lensInit = false, lensSpeed = 0, lensAmt = 0;
 function frame(now) {
+  prof.frame(now);
   quality.begin(now);
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   renderer.info.reset();
   const sub = dt > 0.025 ? 2 : 1;
   for (let i = 0; i < sub; i++) step(dt / sub);
+  prof.lap('step');
   killcam.update(dt);
+  prof.lap('killcam');
   held.update(dt);
+  prof.lap('held');
   rig.update(dt);
+  prof.lap('camera');
   backpack.update(dt);
   trav.update(dt, camera);
+  prof.lap('traverse');
   mp.update(dt, camera, P, Math.abs(bike.speed), state);
+  prof.lap('multiplayer');
   voice.update(camera, P.pos);
+  prof.lap('voice');
   drive.tick(dt);
   drive.syncRemote(mp.net.peers);
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
+  prof.lap('driving');
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
   world.setWindowGlow(lit.glow);
+  prof.lap('sky');
   paintball.update(dt, lit.day);
+  prof.lap('paintball');
   fishing.update(dt);
+  prof.lap('fishing');
+  carry.update(dt);
+  prof.lap('carry');
   handbook.update(dt, state === 'play');
+  prof.lap('handbook');
   photo.update(dt);
+  prof.lap('photo');
   fungi.update(now);
+  prof.lap('fungi');
   farming.update(now);
+  prof.lap('farming');
   clubs.update(dt);
+  prof.lap('clubs');
   farm.update(dt);
+  prof.lap('farm');
   shops.update(dt);
+  prof.lap('shops');
   transit.update();
+  prof.lap('transit');
   trials.update(dt);
+  prof.lap('trials');
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
+  prof.lap('wildlife');
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind());
+  prof.lap('world');
   interiors.update(dt, P.pos, lit.glow);
+  prof.lap('interiors');
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
   PAINT.uTime.value = now / 1000;
   PAINT.uCloud.value = lit.cover;
@@ -1075,6 +1138,7 @@ function frame(now) {
     pedal: state === 'play' && P.riding && K.held(keys, 'forward'), rush: P.riding ? Math.abs(bike.speed) : P.grounded ? 0 : Math.hypot(P.vel.x, P.vel.y, P.vel.z),
     listener: camera, pos: P.pos, clock: CLOCK, fountain: HOP[0], zone: locator.zone, tension: paintball.active,
   });
+  prof.lap('sound');
   const wetTarget = weatherKind() === 'rain' ? 1 : weatherKind() === 'snow' ? 0.4 : 0;
   PAINT.uWet.value = wetReady ? PAINT.uWet.value + (wetTarget - PAINT.uWet.value) * Math.min(1, dt * 0.25) : wetTarget;
   wetReady = true;
@@ -1092,8 +1156,11 @@ function frame(now) {
   post.final.uniforms.uLens.value = lensAmt < 0.002 ? 0 : lensAmt;
   if (scope > 0.5) paintball.viewmodel.root.visible = false;
   quality.beforeRender();
+  prof.lap('uniforms');
   post.render(scene, camera);
+  prof.lap('render');
   photo.capture();
+  prof.lap('photo capture');
   if (state !== 'intro') {
     minimap.draw(markers(), cam.yaw);
     labels.update(now, state === 'intro' || interiors.inside);
@@ -1105,14 +1172,11 @@ function frame(now) {
     world.crowd.hud(camera, state === 'play');
     if (mapOpen) fullMap.draw();
   }
+  prof.lap('hud');
   quality.end();
-  frames++;
-  if (now - fpsAt > 500) {
-    const { calls, triangles } = renderer.info.render;
-    $('fps').textContent = Math.round((frames * 1000) / (now - fpsAt)) + ' fps · ' + Math.round(quality.scale * 100) + '%' + (quality.mode === 'auto' ? ' auto' : '') + (quality.hz ? ' · ' + quality.hz + ' Hz' : '') + ' · ' + calls + ' draws · ' + (triangles / 1000).toFixed(0) + 'k tris';
-    frames = 0;
-    fpsAt = now;
-  }
+  devPanel.update(now);
+  prof.lap('devpanel');
+  prof.end(renderer.info.programs?.length ?? 0);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -1122,4 +1186,21 @@ setProgress(0.9);
 await warming;
 phone.setStatus('', true);
 setProgress(1);
-guardContext(canvas, () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' }));
+const here = () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' });
+guardContext(canvas, here);
+const showUpdate = () => {
+  $('update').hidden = false;
+  $('update-note').hidden = ![...mp.net.peers.values()].some((p) => p.build && p.build.sha !== build.sha);
+};
+const checkVersion = watchVersion(showUpdate);
+$('update-reload').addEventListener('click', () => {
+  saveSpot();
+  reloadAt(here());
+});
+$('update-later').addEventListener('click', () => { $('update').hidden = true; });
+net.on('join', (p) => {
+  if (!p.build || !build.sha || p.build.sha === build.sha) return;
+  note('net', p.name + ' is on build ' + p.build.sha.slice(0, 7) + ' (' + p.build.built + '), this tab runs ' + build.short + '; messages may not match');
+  if (p.build.built > (build.built || '')) checkVersion();
+  else if (!$('update').hidden) showUpdate();
+});

@@ -77,6 +77,10 @@ const CARRY = {
   phone: { hands: [V3(-0.1, 1.22, 0.34), null], q: Q(-1, 0, 0), head: 0.3 },
   bag: { hands: [V3(-0.22, 1.02, 0.4), V3(0.22, 1.02, 0.4)], q: Q(0.45, 0, 0), head: 0.55 },
   phoneLand: { hands: [V3(-0.085, 1.5, 0.38), V3(0.085, 1.5, 0.38)], q: Q(-1.45, Math.PI / 2, 0), head: 0 },
+  show: { hands: [V3(-0.14, 1.3, 0.4), null], q: Q(0, 0, 0), head: 0.15 },
+  showTwo: { hands: [V3(-0.22, 1.26, 0.38), V3(0.22, 1.26, 0.38)], q: Q(0, 0, 0), head: 0.15 },
+  lift: { hands: [V3(-0.3, 1.92, 0.16), null], q: Q(0, 0, 0), head: -0.3 },
+  liftTwo: { hands: [V3(-0.24, 1.9, 0.16), V3(0.24, 1.9, 0.16)], q: Q(0, 0, 0), head: -0.3 },
 };
 
 export const BIKE = {

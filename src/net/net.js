@@ -98,6 +98,7 @@ export function createNet(opts = {}) {
   const handlers = new Map();
   const pending = new Map();
   let profile = { name: cleanName(opts.name ?? opts.look?.name), look: cleanLook({ ...opts.look, name: opts.name ?? opts.look?.name }) };
+  const build = opts.build || null;
   let transport = null;
   let leaving = null;
   let session = 0;
@@ -110,6 +111,7 @@ export function createNet(opts = {}) {
   let tp = 0;
   let away = document.hidden;
   let profileTimer = 0;
+  const stats = { in: 0, out: 0, inB: 0, outB: 0, bytes: false };
 
   const emit = (type, ...args) => {
     for (const cb of handlers.get(type) || []) {
@@ -124,9 +126,11 @@ export function createNet(opts = {}) {
   const raw = (m, tid) => {
     if (!transport) return;
     if (!tid) sentAt = performance.now();
+    stats.out++;
+    if (stats.bytes) stats.outB += JSON.stringify(m).length;
     transport.send(m, tid);
   };
-  const hello = () => ['h', selfId, profile.name, profile.look, last ? packState(last, performance.now(), tp) : null, away ? 1 : 0];
+  const hello = () => ['h', selfId, profile.name, profile.look, last ? packState(last, performance.now(), tp) : null, away ? 1 : 0, build];
 
   function drop(tid, why) {
     const id = byTid.get(tid);
@@ -154,6 +158,8 @@ export function createNet(opts = {}) {
 
   function receive(msg, tid) {
     if (!Array.isArray(msg)) return;
+    stats.in++;
+    if (stats.bytes) stats.inB += JSON.stringify(msg).length;
     const now = performance.now();
     const kind = msg[0];
     if (kind === 'h') {
@@ -163,10 +169,11 @@ export function createNet(opts = {}) {
       if (prevId && prevId !== id) drop(tid, 'replaced');
       let peer = peers.get(id);
       const look = cleanLook({ ...msg[3], name: msg[2] });
+      const b = Array.isArray(msg[6]) && typeof msg[6][0] === 'string' ? { sha: msg[6][0].slice(0, 40), built: String(msg[6][1] || '').slice(0, 32) } : null;
       if (!peer) {
         if (peers.size >= MAX_PEERS) return;
         const s = unpackState(msg[4]);
-        peer = { id, name: look.name, look, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose } : null, away: !!msg[5] };
+        peer = { id, name: look.name, look, build: b, state: s ? { x: s.x, y: s.y, z: s.z, heading: s.heading, mode: s.mode, speed: s.speed, drive: s.drive, pose: s.pose } : null, away: !!msg[5] };
         peers.set(id, peer);
         tracks.set(id, { tid, buf: s ? [s] : [], off: s ? now - s.t : null, seen: now, snap: true });
         byTid.set(tid, id);
@@ -351,6 +358,7 @@ export function createNet(opts = {}) {
     selfId,
     peers,
     room,
+    stats,
     get status() { return status; },
     send(type, data, to) {
       if (SYSTEM.has(type)) return;

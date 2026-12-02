@@ -4,36 +4,28 @@ const GOLD = '#f2a900', NAVY = '#1f2a44', METAL = '#3a404c', STEEL = '#6b7482', 
 
 export const WEAPONS = [
   {
-    id: 'marker', name: 'Marker', mode: 'auto', rate: 0.11, mag: 40, pods: 5, reload: 1.6,
+    id: 'marker', name: 'Marker', mode: 'auto', rate: 0.11, mag: 30, reload: 1.6,
     speed: 150, gravity: 1, drag: 0.06, size: 1, range: 170, adsFov: 38, kick: 0.55,
     spread: { hip: 0.01, ads: 0.0025, move: 0.0022, air: 0.014, bloom: 0.0013 },
-    damage: 26, value: 1,
+    damage: 20,
     muzzle: [0, -0.045, -0.555], sight: 0.03, grip: [0, -0.13, 0.02], fore: [0, -0.12, -0.245], trigger: [0, -0.104, -0.026],
-    hip: [0.1, -0.085, -0.24], adsZ: -0.335,
+    hip: [0.1, -0.085, -0.24], adsZ: -0.335, screen: { at: [-0.0285, -0.044, -0.03], size: [0.07, 0.04] },
   },
   {
-    id: 'pistol', name: 'Pistol', mode: 'semi', rate: 0.2, mag: 12, pods: 6, reload: 1.05,
-    speed: 125, gravity: 1, drag: 0.06, size: 0.9, range: 130, adsFov: 50, kick: 0.45,
-    spread: { hip: 0.008, ads: 0.003, move: 0.0014, air: 0.01, bloom: 0.0024 },
-    damage: 34, value: 0.8, cycle: { delay: 0, dur: 0.07, dist: 0.035 },
-    muzzle: [0, -0.03, -0.215], sight: 0.006, grip: [0, -0.105, 0.012], fore: [-0.024, -0.13, 0.0], trigger: [0, -0.072, -0.042], cup: true,
-    hip: [0.08, -0.07, -0.31], adsZ: -0.34,
-  },
-  {
-    id: 'scatter', name: 'Scatter', mode: 'semi', rate: 0.85, mag: 6, pods: 5, reload: 1.9,
+    id: 'scatter', name: 'Scatter', mode: 'semi', rate: 0.85, mag: 6, reload: 1.9,
     speed: 95, gravity: 1, drag: 0.25, size: 0.72, range: 80, adsFov: 52, kick: 1.1,
     spread: { hip: 0.004, ads: 0.003, move: 0.0016, air: 0.01, bloom: 0.002 },
-    pellets: 7, cone: { hip: 0.05, ads: 0.036 }, damage: 12, value: 0.4, cycle: { delay: 0.2, dur: 0.32, dist: 0.075 }, foreMoves: true,
+    pellets: 9, cone: { hip: 0.05, ads: 0.014 }, damage: 16, cycle: { delay: 0.2, dur: 0.32, dist: 0.075 }, foreMoves: true,
     muzzle: [0, -0.038, -0.53], sight: 0.018, grip: [0, -0.125, 0.045], fore: [0, -0.098, -0.27], trigger: [0, -0.1, 0.0],
-    hip: [0.1, -0.09, -0.22], adsZ: -0.32,
+    hip: [0.1, -0.09, -0.22], adsZ: -0.32, screen: { at: [-0.0305, -0.04, -0.01], size: [0.07, 0.04] },
   },
   {
-    id: 'longshot', name: 'Longshot', mode: 'charge', rate: 1.1, mag: 5, pods: 6, reload: 2.1, charge: 0.75,
-    speed: 150, speedMax: 320, gravity: 0.7, drag: 0.03, size: 1, range: 320, adsFov: 9, kick: 0.9,
+    id: 'longshot', name: 'Longshot', mode: 'charge', rate: 1.1, mag: 5, reload: 2.1, charge: 0.75,
+    speed: 150, speedMax: 320, gravity: 0.7, drag: 0.03, size: 1, range: 320, adsFov: 7, kick: 0.9,
     spread: { hip: 0.014, ads: 0.0008, move: 0.003, air: 0.02, bloom: 0.002 },
-    damage: 30, damageMax: 100, value: 1.2, valueMax: 3, cycle: { dist: 0.05 },
+    damage: 30, damageMax: 150, cycle: { dist: 0.05 },
     muzzle: [0, -0.045, -0.74], sight: 0.03, grip: [0, -0.128, 0.05], fore: [0, -0.104, -0.23], trigger: [0, -0.1, 0.004],
-    hip: [0.1, -0.088, -0.22], adsZ: -0.3,
+    hip: [0.1, -0.088, -0.22], adsZ: -0.3, screen: { at: [-0.0255, -0.064, 0.0], size: [0.05, 0.028] },
   },
 ];
 
@@ -114,20 +106,6 @@ const MODELS = {
     k.ball(0.063, 0.09, -0.012, -0.07, NAVY, { w: 10, h: 3, sx: 0.98, sy: 0.18, sz: 1.37, rz: -0.55 });
     k.post(0.04, 0.042, 0.016, 0.117, 0.034, -0.07, NAVY, { rz: -0.55, n: 10 });
     for (const [x, y, z] of [[0.072, 0.024, -0.03], [0.1, 0.004, -0.115], [0.064, -0.024, -0.125], [0.11, 0.016, -0.03]]) k.ball(0.017, x, y, z, PINK, { w: 6, h: 4 });
-  },
-  pistol(k) {
-    k.box(0.044, 0.034, 0.215, 0, -0.022, -0.078, NAVY, { layer: 1 });
-    for (let i = 0; i < 4; i++) k.box(0.046, 0.026, 0.005, 0, -0.022, 0.01 - i * 0.011, METAL, { layer: 1 });
-    for (const x of [-0.009, 0.009]) k.box(0.006, 0.01, 0.01, x, -0.001, 0.018, BLACK, { layer: 1 });
-    k.box(0.005, 0.012, 0.008, 0, 0.0, -0.176, GOLD, { layer: 1 });
-    k.box(0.04, 0.03, 0.19, 0, -0.054, -0.075, TEAL);
-    k.box(0.03, 0.01, 0.07, 0, -0.073, -0.13, NAVY);
-    k.tube(0.012, 0.012, 0.04, 0, -0.03, -0.195, METAL);
-    k.tube(0.014, 0.014, 0.008, 0, -0.03, -0.211, GOLD);
-    k.box(0.038, 0.115, 0.052, 0, -0.11, 0.014, NAVY, { rx: -0.22 });
-    k.box(0.042, 0.075, 0.036, 0, -0.107, 0.012, GRIP, { rx: -0.22 });
-    k.box(0.044, 0.014, 0.058, 0, -0.171, 0.028, PINK, { rx: -0.22 });
-    trigger(k, -0.042, -0.066, 0.025);
   },
   scatter(k) {
     k.box(0.06, 0.075, 0.22, 0, -0.05, -0.03, ORANGE);
