@@ -37,6 +37,7 @@ export const ACTIONS = [
   { id: 'wave', label: 'Say hi to a student', group: 'Social', keys: ['KeyG'] },
   { id: 'players', label: 'Players online', group: 'Social', keys: ['Tab'] },
   { id: 'voice', label: 'Voice chat (hold, or toggle in Settings)', group: 'Social', keys: ['KeyQ'] },
+  { id: 'phone', label: 'Phone', group: 'Other', keys: ['KeyN'] },
   { id: 'dismiss', label: 'Close popups', group: 'Other', keys: ['KeyH'], shares: ['race', 'horn'] },
   { id: 'hideUi', label: 'Hide UI', group: 'Other', keys: ['F1'] },
   { id: 'fps', label: 'Show FPS', group: 'Other', keys: ['Backquote'] },
@@ -46,7 +47,7 @@ export const FIXED = [
   ['Fire, cast, hook', 'LMB'],
   ['Aim, web sling (fun mode)', 'RMB'],
   ['Switch weapon', 'Wheel'],
-  ['Phone, cancel', 'Esc'],
+  ['Phone settings, cancel', 'Esc'],
 ];
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
