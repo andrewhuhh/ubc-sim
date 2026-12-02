@@ -331,9 +331,13 @@ const drive = new Driving({
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held'),
   people: (fn) => world.crowd.each(fn),
   riders,
-  send: (type, data) => net.send(type, data),
+  players: mp.players,
+  selfId: net.selfId,
+  send: (type, data, to) => net.send(type, data, to),
 });
 net.on('veh', (d) => drive.placed(d));
+mp.players.seatOf = (d) => drive.seatOf(d);
+net.on('seat', (d, from) => drive.claim(d, from));
 let spot = null;
 const saveSpot = () => { if (spot) store.set(district.spot, spot); };
 setInterval(() => {

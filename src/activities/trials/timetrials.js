@@ -15,8 +15,8 @@ const fmtDelta = (ms) => (ms < 0 ? '−' : '+') + (Math.abs(ms) / 1000).toFixed(
 const COLORS = { idle: '#002145', next: '#f2a900', later: '#fbf7ee', finish: '#c8102e', wood: '#6b4a2f' };
 const ICON = { bike: '#002145', foot: '#1f7a3d', car: '#c8102e', bus: '#c8102e', any: '#002145' };
 const GO = { hop: 'Hop', bike: 'Ride', foot: 'Run', car: 'Drive', bus: 'Drive', any: 'Go' };
-const THE = { bike: 'the bike', car: 'the car', bus: 'the bus' };
-const MANY = { bike: 'Bikes', car: 'Cars', bus: 'Buses' };
+const THE = { bike: 'the bike', car: 'the car', bus: 'the bus', moto: 'the motorcycle' };
+const MANY = { bike: 'Bikes', car: 'Cars', bus: 'Buses', moto: 'Motorcycles' };
 
 function canvasTex(w, h, draw) {
   const cv = document.createElement('canvas');
