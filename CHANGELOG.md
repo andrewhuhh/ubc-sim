@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Out-of-date client notice: every deploy stamps `version.json` (commit SHA and build time) through a wrangler custom build, the game checks it every five minutes and when the tab regains focus, and a newer build shows a "new version is out" card whose Reload saves your spot and puts you back where you were. Multiplayer hellos carry the build, so a peer on a newer build triggers an immediate check, and the resource view and exported log show the running version.
 - Resource view: the FPS key (`) now cycles off, an FPS line and a full dev panel with a 10 s frame-time graph (p50/p95/max, hitches over 50 ms), renderer counts and shader compiles, JS heap, per-system frame timings, long tasks, network traffic and world counts. An always-on diagnostics log (warnings, errors, hitches with the systems that ran long, shader compiles, long tasks and perf samples) can be exported as JSON or copied as a summary from the panel or Settings → Display.
 - Juno Halloran's Tideline Trading, a beachcomber stall at the bottom of the Wreck Beach Trail 6 stairs that buys fish, shellfish and beach finds (junk and treasure, bottles included), and every shopkeeper stall is now listed under Shops in the handbook.
 - `CHANGELOG.md`, backfilled from git history, and a rule in `AGENTS.md` that every PR updates it.

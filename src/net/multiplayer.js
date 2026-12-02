@@ -14,9 +14,9 @@ const STATUS = {
 const $ = (id) => document.getElementById(id);
 
 export class Multiplayer {
-  constructor({ scene, look, enabled, chat, toast, onChatClose }) {
+  constructor({ scene, look, enabled, chat, toast, onChatClose, build }) {
     this.code = roomFromUrl();
-    this.net = createNet({ room: this.code ? 'room-' + this.code : 'world' + district.room, look, enabled });
+    this.net = createNet({ room: this.code ? 'room-' + this.code : 'world' + district.room, look, enabled, build });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
     this.look = look;
     this.chat = new Chat({ net: this.net, players: this.players, enabled: chat, name: () => this.look.name, onClose: onChatClose });
