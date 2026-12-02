@@ -6,7 +6,7 @@ import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { QUALITY } from '../core/quality.js';
 import { isClear, clearNear } from './clear.js';
-import { gameNow } from '../net/clock.js';
+import { FOLIAGE, FOLIAGE_GLSL, KIND, setLitter } from '../render/foliage.js';
 
 export const OAK = 0, MAPLE = 1, ORNAMENTAL = 2, FIR = 3, CEDAR = 4;
 export const SPECIES = [
@@ -455,32 +455,31 @@ function coniferModel(sp, seed, lod) {
 }
 
 function treeModel(form, lod = false) {
-  return form === FIR || form === CEDAR ? coniferModel(form, 31 + form * 17, lod) : broadModel(form, 11 + form * 13, lod);
+  const geo = form === FIR || form === CEDAR ? coniferModel(form, 31 + form * 17, lod) : broadModel(form, 11 + form * 13, lod);
+  geo.setAttribute('aKind', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(KIND_OF[form] ?? KIND.evergreen), 1));
+  return geo;
 }
 
+// Summer leaf colours; render/foliage.js turns them with the season on the GPU.
 const PALETTES = {
-  [OAK]: [['#679846', '#72a04a', '#6a9a4c', '#7aa64e', '#629444'], ['#9e4a2c', '#b0602f', '#8a4a2c', '#a8723a']],
-  [MAPLE]: [['#6b9a44', '#7aa04a', '#86a64e', '#6e9450', '#5f8f45'], ['#d6a943', '#c9872e', '#e0b43c', '#c26b2c', '#b8562f']],
-  [ORNAMENTAL]: [['#7aa04a', '#8aa850', '#6f9a4c', '#7a3e48', '#6b3a45', '#a8322c'], ['#c84a2e', '#d27a36', '#a8322c', '#e0a43a'], ['#f0c2cf', '#e8a6b8', '#f6e2e6', '#e4b4c4']],
-  [FIR]: [['#4a7d50', '#4f8455', '#45764b', '#588a55', '#4c7d4a']],
-  [CEDAR]: [['#6d9a4a', '#77a04e', '#679447', '#7ca552', '#6f9c4c']],
-  [ARBUTUS]: [['#4f7f3c', '#5a8a40', '#4a7838', '#628f44']],
+  [OAK]: ['#679846', '#72a04a', '#6a9a4c', '#7aa64e', '#629444'],
+  [MAPLE]: ['#6b9a44', '#7aa04a', '#86a64e', '#6e9450', '#5f8f45'],
+  [ORNAMENTAL]: ['#7aa04a', '#8aa850', '#6f9a4c', '#7a3e48', '#6b3a45', '#a8322c'],
+  [FIR]: ['#4a7d50', '#4f8455', '#45764b', '#588a55', '#4c7d4a'],
+  [CEDAR]: ['#6d9a4a', '#77a04e', '#679447', '#7ca552', '#6f9c4c'],
+  [ARBUTUS]: ['#4f7f3c', '#5a8a40', '#4a7838', '#628f44'],
 };
+const KIND_OF = { [OAK]: KIND.oak, [MAPLE]: KIND.maple, [ORNAMENTAL]: KIND.ornamental };
+const DECIDUOUS = new Set([OAK, MAPLE, ORNAMENTAL]);
 
-function seasonOf() {
-  try {
-    const m = gameNow().month;
-    return { autumn: m === 9 || m === 10 ? 0.5 : m === 8 || m === 11 ? 0.22 : 0.06, bloom: m === 2 || m === 3 ? 0.65 : 0 };
-  } catch {
-    return { autumn: 0.15, bloom: 0 };
-  }
-}
+// Per plant: a 0 to 1 hash of its anchor (fTree) and its foliage kind, with a share of maples drawn as birches.
+const SEASON_PLANT = [
+  'float fTree = fract( sin( dot( fAnchor, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );',
+  'if ( fKind > 0.5 && fKind < 1.5 && fract( fTree * 5.71 ) < 0.35 ) fKind = 3.0;',
+].join('\n');
 
-function tintOf(t, sp, season, out) {
-  const P = PALETTES[sp], h = hash(t[0], t[1], 11), k = hash(t[0], t[1], 12);
-  let pal = P[0];
-  if (sp === ORNAMENTAL && h < season.bloom) pal = P[2];
-  else if (P[1] && h < season.autumn * (sp === OAK ? 0.7 : 1)) pal = P[1];
+function tintOf(t, sp, out) {
+  const pal = PALETTES[sp], k = hash(t[0], t[1], 12);
   return out.set(pal[Math.floor(k * pal.length)]).multiplyScalar(0.88 + hash(t[0], t[1], 13) * 0.24);
 }
 
@@ -546,11 +545,25 @@ export function leafMaterial(sway = true, tree = false) {
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { fade: true, sway });
   if (sway) mat.defines = { ...mat.defines, WIND_FLUTTER: '' };
   if (tree) mat.defines = { ...mat.defines, WIND_BRANCH: '' };
+  const anchor = tree ? '( modelMatrix * instanceMatrix[ 3 ] ).xz' : sway ? 'aWind.yz' : 'floor( vPaintPos.xz / 2.5 )';
+  const season = [
+    'vPaintPos = ( modelMatrix * paintWorld ).xyz;',
+    '{',
+    '  vec2 fAnchor = ' + anchor + ';',
+    '  float fKind = ' + (tree ? 'aKind' : 'fract( fAnchor.x * 0.37 + fAnchor.y * 0.61 ) < 0.5 ? 5.0 : 6.0') + ';',
+    SEASON_PLANT,
+    tree ? '  float fCard = fract( aBranch.y * 5.37 ) * 0.5 + ( 1.0 - aBranch.z ) * 0.5;' : '  float fCard = 0.5;',
+    tree ? '  if ( vLeaf > 0.5 && fract( aBranch.y * 13.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );' : '',
+    '  vColor.rgb = mix( vColor.rgb, foliageSnow( foliageLeaves( vColor.rgb, fKind, fTree, fCard ), inverseTransformDirection( transformedNormal, viewMatrix ).y ), vLeaf );',
+    '}',
+  ].join('\n');
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     base(shader, r);
+    Object.assign(shader.uniforms, FOLIAGE);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying float vLeaf;')
+      .replace('#include <common>', '#include <common>\nvarying float vLeaf;\n' + (tree ? 'attribute float aKind;\n' : '') + FOLIAGE_GLSL)
+      .replace('vPaintPos = ( modelMatrix * paintWorld ).xyz;', season)
       .replace('#include <color_vertex>', THREE.ShaderChunk.color_vertex.replace('vColor.rgb *= instanceColor.rgb;', 'vLeaf = 1.0 - step( 0.9, uv.x ) * step( 0.5, uv.y );\nvColor.rgb *= mix( vec3( 1.0 ), instanceColor.rgb, vLeaf );').replace('#if defined( USE_COLOR_ALPHA )', 'vLeaf = 1.0 - step( 0.9, uv.x ) * step( 0.5, uv.y );\n#if defined( USE_COLOR_ALPHA )'));
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vLeaf;')
@@ -573,13 +586,28 @@ export function leafMaterial(sway = true, tree = false) {
 }
 
 export function addTrees(group, trees, renderer) {
-  const season = seasonOf();
   const near = FORMS.map((form) => treeModel(form));
   const mid = FORMS.map((form) => treeModel(form, true));
   const atlas = impostorAtlas(renderer, near);
   const mat = leafMaterial(true, true);
   const depth = windDepthMaterial(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }));
   depth.defines = { ...depth.defines, WIND_BRANCH: '' };
+  const depthCompile = depth.onBeforeCompile;
+  depth.onBeforeCompile = (shader, r) => {
+    depthCompile(shader, r);
+    Object.assign(shader.uniforms, FOLIAGE);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aKind;\n' + FOLIAGE_GLSL)
+      .replace('#include <project_vertex>', [
+        '#include <project_vertex>',
+        '{',
+        '  vec2 fAnchor = ( modelMatrix * instanceMatrix[ 3 ] ).xz;',
+        '  float fKind = aKind;',
+        SEASON_PLANT,
+        '  if ( 1.0 - step( 0.9, uv.x ) * step( 0.5, uv.y ) > 0.5 && fract( aBranch.y * 13.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );',
+        '}',
+      ].join('\n'));
+  };
   depth.customProgramCacheKey = () => 'wind-depth-branch';
 
   const nearCut = { value: new THREE.Vector3(0, 0, -1) };
@@ -589,9 +617,19 @@ export function addTrees(group, trees, renderer) {
     farCompile(shader, r);
     shader.uniforms.uNearCut = nearCut;
     shader.uniforms.uDims = { value: atlas.dims };
-    Object.assign(shader.uniforms, WIND);
+    Object.assign(shader.uniforms, WIND, FOLIAGE);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uNearCut;\nuniform vec2 uDims[ ' + atlas.N + ' ];\nattribute float aSp;\nvec3 bbSide;\n' + WIND_GLSL)
+      .replace('#include <common>', '#include <common>\nuniform vec3 uNearCut;\nuniform vec2 uDims[ ' + atlas.N + ' ];\nattribute float aSp;\nvarying vec2 vFoliage;\nvec3 bbSide;\n' + WIND_GLSL + FOLIAGE_GLSL)
+      .replace('#include <fog_vertex>', [
+        '#include <fog_vertex>',
+        '{',
+        '  vec2 fAnchor = ( modelMatrix * instanceMatrix[ 3 ] ).xz;',
+        '  float fKind = aSp < 0.5 ? ' + KIND.oak.toFixed(1) + ' : aSp < 1.5 ? ' + KIND.maple.toFixed(1) + ' : aSp < 2.5 ? ' + KIND.ornamental.toFixed(1) + ' : ' + KIND.evergreen.toFixed(1) + ';',
+        SEASON_PLANT,
+        '  vColor.rgb = foliageSnow( foliageLeaves( vColor.rgb, fKind, fTree, 0.5 ), 0.7 );',
+        '  vFoliage = vec2( foliageDensity( fKind, fTree, 0.5 ), fTree );',
+        '}',
+      ].join('\n'))
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv.x = ( aSp + vMapUv.x ) / ' + atlas.N.toFixed(1) + ';')
       .replace('#include <beginnormal_vertex>', [
         'vec2 bbDir = instanceMatrix[ 3 ].xz - cameraPosition.xz;',
@@ -609,7 +647,8 @@ export function addTrees(group, trees, renderer) {
         'if ( distance( instanceMatrix[ 3 ].xz, uNearCut.xy ) < uNearCut.z ) transformed = vec3( 0.0 );',
       ].join('\n'));
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <color_fragment>', 'float leaf = step( 0.14, diffuseColor.g );\n#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\ndiffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb, leaf );\n#endif')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vFoliage;')
+      .replace('#include <color_fragment>', 'float leaf = step( 0.14, diffuseColor.g );\nif ( leaf > 0.5 && fract( sin( dot( floor( vMapUv * vec2( ' + (atlas.N * 40).toFixed(1) + ', 80.0 ) ), vec2( 12.9898, 78.233 ) ) + vFoliage.y * 91.0 ) * 43758.5453 ) > vFoliage.x ) discard;\n#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )\ndiffuseColor.rgb *= mix( vec3( 1.0 ), vColor.rgb, leaf );\n#endif')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * leaf * 0.45 * ' + SKY_LUM + ';')
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 1.0 - leaf;');
   };
@@ -628,8 +667,33 @@ export function addTrees(group, trees, renderer) {
     const lean = (SPECIES[spec.sp].conifer ? 0.025 : 0.06) * hash(t[0], t[1], 16);
     axis.set(Math.cos(spec.rot * 3.1), 0, Math.sin(spec.rot * 3.1));
     q.setFromAxisAngle(up, spec.rot).premultiply(tilt.setFromAxisAngle(axis, lean));
-    return { x: t[0], z: t[1], sp: form, matrix: m4.compose(p, q, s).clone(), flat: m4.compose(p, one, s.set(spec.s, spec.sy, spec.s)).clone(), color: tintOf(t, form, season, col).clone() };
+    return { x: t[0], z: t[1], s: spec.s, sp: form, matrix: m4.compose(p, q, s).clone(), flat: m4.compose(p, one, s.set(spec.s, spec.sy, spec.s)).clone(), color: tintOf(t, form, col).clone() };
   });
+
+  const leafy = items.filter((it) => DECIDUOUS.has(it.sp));
+  if (leafy.length) {
+    const LITTER = 1 / 3, x0 = Math.min(...leafy.map((it) => it.x)) - 20, z0 = Math.min(...leafy.map((it) => it.z)) - 20;
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil((Math.max(...leafy.map((it) => it.x)) + 20 - x0) * LITTER);
+    cv.height = Math.ceil((Math.max(...leafy.map((it) => it.z)) + 20 - z0) * LITTER);
+    const g = cv.getContext('2d');
+    g.globalCompositeOperation = 'lighter';
+    for (const it of leafy) {
+      const x = (it.x - x0) * LITTER, z = (it.z - z0) * LITTER, r = SPECIES[it.sp].R * 1.3 * it.s * LITTER;
+      const grad = g.createRadialGradient(x, z, 0, x, z, r);
+      grad.addColorStop(0, 'rgba(160,0,0,1)');
+      grad.addColorStop(1, 'rgba(0,0,0,1)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(x, z, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.flipY = false;
+    tex.generateMipmaps = false;
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    setLitter(tex, new THREE.Vector4(x0, z0, 1 / (cv.width / LITTER), 1 / (cv.height / LITTER)));
+  }
 
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   quad.setAttribute('aSp', new THREE.InstancedBufferAttribute(new Float32Array(items.map((it) => it.sp)), 1));
