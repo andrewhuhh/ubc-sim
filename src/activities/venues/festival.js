@@ -6,7 +6,7 @@ import { Cast, castLook } from '../../npc/cast.js';
 import { hourNow, sunsetHour } from '../kit/venuekit.js';
 import { onWallet } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
-import { pushEsc, popEsc } from '../../core/escape.js';
+import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
 import { Blackjack } from '../casino/blackjack.js';
 import { Roulette } from '../casino/roulette.js';
 import { Dice } from '../casino/dice.js';
@@ -38,7 +38,6 @@ export class Festival {
     this.active = null;
     this.leave = () => this.close();
     this.dirty = false;
-    this.released = false;
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, side: THREE.DoubleSide }));
     this.bulbMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     this.wireMat = new THREE.LineBasicMaterial({ color: '#2a2d33' });
@@ -338,10 +337,7 @@ export class Festival {
     this.cast.talk(b.npc);
     this.rail.show(b.game);
     this.ctx.tip?.('casino', { anchor: this.rail.el });
-    if (document.pointerLockElement) {
-      this.released = true;
-      document.exitPointerLock();
-    }
+    unlockPointer();
   }
 
   close() {
@@ -413,12 +409,6 @@ export class Festival {
     const hit = this.ray.intersectObjects(g.pads, false)[0];
     const r = hit?.uv && g.pick(hit.uv.x, hit.uv.y);
     return r ? { ...r, pad: hit.object } : null;
-  }
-
-  releasedPointer() {
-    const r = this.released;
-    this.released = false;
-    return r;
   }
 
   render() {

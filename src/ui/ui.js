@@ -1,4 +1,5 @@
 import { bindings as K } from '../core/bindings.js';
+import { pushEsc, popEsc } from '../core/escape.js';
 
 export const key = (k) => '<kbd class="ui-key">' + k + '</kbd>';
 
@@ -22,6 +23,7 @@ export function setMeter(el, v) {
 
 const pops = [];
 let popAt = -1e9;
+const escPops = () => dismiss();
 const X = '<button type="button" class="ui-x" aria-label="Close" title="Close (Esc)">×</button>';
 const H = '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (Esc)"><kbd data-act="dismiss">' + K.text('dismiss') + '</kbd></button>';
 
@@ -38,11 +40,18 @@ export function dismissable(el, close = () => { el.hidden = true; }, esc = true,
   new MutationObserver((list) => {
     if (list.some((m) => m.type === 'childList')) add();
     if (el.hidden) el.removeAttribute('data-timed');
+    if (esc) watchEsc(el);
   }).observe(el, { childList: true, attributes: true, attributeFilter: ['hidden'] });
   el.dataset.pop = '';
   el.addEventListener('click', () => { if (!el.hasAttribute('data-live')) close(); });
   pops.push({ el, close, esc, first });
+  if (esc) watchEsc(el);
   return el;
+}
+
+function watchEsc(el) {
+  if (!el.hidden) pushEsc(escPops);
+  else if (!pops.some((p) => p.esc && !p.el.hidden)) popEsc(escPops);
 }
 
 export function dismiss() {

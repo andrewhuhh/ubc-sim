@@ -46,10 +46,6 @@ export class Clubs {
     return '';
   }
 
-  releasedPointer() {
-    return this.festival.releasedPointer();
-  }
-
   get table() {
     return this.festival.active;
   }
