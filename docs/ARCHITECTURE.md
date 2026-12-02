@@ -61,6 +61,18 @@ A Worker script deployed with the static assets. `wrangler.jsonc` sets `assets.r
 - Client (`net/account.js`): `connect()` runs at boot without blocking it. It starts the session, uploads the local progress once when the server save is empty (`If-Match: 0`), and returns the account's look when the server copy should replace the local one (a new device). `saveProfile` is called wherever `main.js` saves the look. The game still reads and writes progress in localStorage; the server save is not read back yet. Every failure is logged to the diagnostics log and the game carries on local-only.
 - Tests: `npm test` runs `server/test/` in the Workers runtime (`@cloudflare/vitest-plugin`), with the migrations applied to a fresh D1.
 
+### Realtime (`server/region.js`)
+
+The server side of multiplayer; the game still uses the Trystero mesh until the client relay transport lands. Each room is a region, one `Region` Durable Object (the `REGION` binding, declared in `wrangler.jsonc` `exports`) named by `regionName(room)` in `protocol.js`; the cell slot in the name is where chunk groups go later. Rooms are `world` (UBC), `world` plus the district suffix, and `room-<code>` for private invites.
+
+- Connecting: `GET /api/rt?room=…` must be a WebSocket upgrade with the session cookie (401 without, 403 from another origin). The Worker hands it to the region, which accepts it with the hibernation API, gives the socket a 16-bit connection id (`tid`) and answers `['w', tid]`. A region holds at most `RT.regionMax` sockets. `ping` gets `pong` from the runtime without waking the object.
+- Wire format (`RT` and the codec in `protocol.js`): JSON text frames carry net.js's own messages (`h` hello, `a` away, `e` events, `q`) as `[to, msg]`. Movement is binary: a 25-byte state (time, position, heading, mode, speed, teleport count, pose, optional vehicle pose) goes up, and once per tick (`RT.tick`, 80 ms) each client gets one frame with every changed state it can see, each prefixed by the sender's `tid`.
+- Interest: every fourth tick the region works out each player's view, the nearest `RT.viewMax` (64) players within `RT.view` (160 m), kept until they pass `RT.viewLeave` (200 m). A player coming into view arrives as `['+', tid, hello, fresh]` and one leaving as `['-', tid, gone]`. `['n', count]` carries the region's population.
+- Events: `chat` (`RT.global`) goes to the whole region, tagged with the sender's id and name so players out of view can show it. Every other broadcast event goes only to the players who can see the sender, and targeted events go to their one target. Each socket has a message budget (80 burst, 40/s); extra messages are dropped.
+- Voice: the relay carries WebRTC signalling (`['v', …]`) only between players the region places within `RT.voice` (60 m). Audio stays peer-to-peer. `GET /api/rt/ice` returns Cloudflare TURN credentials when the `TURN_KEY_ID` and `TURN_KEY_TOKEN` secrets are set, and STUN only otherwise (the current state, so players behind symmetric NATs may not hear each other).
+- Failure: only `/api/*` runs the Worker, so a region error never stops the game from loading.
+- Load test: `node tools/rt-load.mjs --url http://localhost:8787 --bots 100 --seconds 60` (against the "API dev server") holds headless players in one region and reports server message rates, client bandwidth, view sizes, relay latency and, with `--pid`, the workerd CPU.
+
 ## Boot sequence (`main.js`)
 
 1. Settings and the look load from `core/store.js`, `net/account.js` starts the session in the background, the renderer and paint post-process are created, and the district data and terrain are fetched.
