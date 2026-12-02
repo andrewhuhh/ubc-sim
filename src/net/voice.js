@@ -18,6 +18,8 @@ export class Voice {
     this.stream = null;
     this.track = null;
     this.want = false;
+    this.calling = false;
+    this.asking = null;
     this.talking = false;
     this.sent = new Set();
     this.voices = new Map();
@@ -55,7 +57,30 @@ export class Voice {
     this.apply();
   }
 
-  async ask() {
+  /** Makes sure the mic is on, asking for it if needed. Resolves with whether it is. */
+  async ready() {
+    if (this.mic === 'off') await this.ask();
+    else if (this.mic === 'asking') await this.asking;
+    else if (this.mic === 'denied') {
+      const p = await navigator.permissions?.query({ name: 'microphone' }).catch(() => null);
+      if (p?.state === 'granted') await this.ask();
+      else this.hint();
+    }
+    return this.mic === 'on';
+  }
+
+  /** Keeps the mic open while on a phone call, so the call and players nearby both hear you. */
+  hold(on) {
+    this.calling = on;
+    this.apply();
+  }
+
+  ask() {
+    this.asking = this.open().finally(() => { this.asking = null; });
+    return this.asking;
+  }
+
+  async open() {
     this.mic = 'asking';
     try {
       const stream = await navigator.mediaDevices.getUserMedia(MIC);
@@ -91,7 +116,7 @@ export class Voice {
   }
 
   apply() {
-    const on = this.want && this.mic === 'on';
+    const on = (this.want || this.calling) && this.mic === 'on';
     if (this.track) this.track.enabled = on;
     if (on === this.talking) return;
     this.talking = on;
