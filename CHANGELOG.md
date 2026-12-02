@@ -152,6 +152,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Inventory cards, casino rail chips and your held poker cards no longer clip: the grid and chip tray keep room for selection rings and badges, hole cards draw over the table, its labels and the pavilion roof at any screen shape, and card corners are no longer black.
 - Casts into a frenzy or onto a breach now count: the game was sending them to the server without the spot the line landed on.
 - The API tests no longer fail when the game weather is rain (the mushroom size test now allows the rain size boost) or under load (the frenzy alarm test waits for both players' hellos instead of racing them).
 - The casino rail's UBCcard never shows a negative amount: a poker watcher with an empty wallet sees $0.00, and a buy-in it can't cover shows in red.
