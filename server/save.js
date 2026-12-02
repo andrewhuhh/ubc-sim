@@ -1,5 +1,6 @@
 import { cleanSave, OWNED, SECTIONS, SECTION_OF, ownedKeys } from '../src/net/protocol.js';
 import { cleanState } from '../src/economy/actions.js';
+import { fitFromCloset } from '../src/economy/closet.js';
 import { HttpError, json, readJson } from './http.js';
 
 export async function saveVersion(env, accountId) {
@@ -39,6 +40,12 @@ export const ownedOf = (data) => {
   }
   return out;
 };
+
+/** A look's fit rewritten from the account's closet: pieces it doesn't hold are dropped, the rest take its wear and seed. */
+export async function closetFit(env, accountId, fit) {
+  const row = accountId ? await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(accountId).first() : null;
+  return fitFromCloset(fit, row ? economyOf(stored(row)).closet : null);
+}
 
 /** Writes the save if it is still at `expected`. Returns false when another write got there first. */
 export async function writeSave(env, accountId, expected, data, now) {

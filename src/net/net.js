@@ -1,5 +1,5 @@
 import { relayTransport } from './relay.js';
-import { MODES } from './protocol.js';
+import { MODES, cleanFit } from './protocol.js';
 import { OUTFIT_IDS } from '../player/outfitdata.js';
 
 const APP_ID = 'andrewhuhh/ubc-simulator';
@@ -33,6 +33,8 @@ function cleanLook(look) {
   const out = { name: cleanName(L.name) };
   for (const [k, vals] of Object.entries(ENUMS)) if (vals.includes(L[k])) out[k] = L[k];
   for (const k of COLORS) if (/^#[0-9a-f]{6}$/i.test(L[k])) out[k] = L[k];
+  const fit = cleanFit(L.fit);
+  if (fit) out.fit = fit;
   return out;
 }
 
