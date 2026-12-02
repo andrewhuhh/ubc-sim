@@ -1,7 +1,13 @@
 .git
 .gitignore
 .assetsignore
+.dev.vars*
+.wrangler
 wrangler.jsonc
 README.md
 tools
 node_modules
+server
+package.json
+package-lock.json
+vitest.config.js

@@ -29,7 +29,7 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 | `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, `cast.js` (scripted NPCs used by clubs and shops) and `bystander.js` (how scripted NPCs flinch at paintball hits). |
 | `player/` | The local player: avatar and bike meshes, the camera rig, traversal (climbing, vaulting, tricks, web sling), driving, and collision impulses. |
 | `combat/` | Paintball: weapons, ballistics, the first-person viewmodel, gun sounds and the killcam. |
-| `net/` | Multiplayer: the transport (`net.js`), remote players, chat, proximity voice (`voice.js`), and `multiplayer.js`, which ties them together. |
+| `net/` | Multiplayer: the transport (`net.js`), remote players, chat, proximity voice (`voice.js`), and `multiplayer.js`, which ties them together. Also the account client (`account.js`) and `protocol.js`, the API contract shared with the Worker (see Backend). |
 | `audio/` | The ambient soundscape and music. `Soundscape` owns the one `AudioContext` and its master gain; other systems (voice included) take `sound` through their options and hang their own buses off `sound.master`, so the Sound switch mutes everything. |
 | `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, the backpack (`backpack/`: the I bag, items laid out in 3D inside the held bag prop), the notebook (`notebook/`: the J handbook and its pure `notebookdata.js` activity registry), waypoints, touch controls, the quick cursor (`quickcursor.js`), the resource view (`devpanel.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
 | `activities/` | Gameplay features, one folder each: `fishing/`, `farm/` (UBC Farm and planting), `foraging/` (fungi), `clubs/` (archery, gun club, cairn, hackathon, plus the `Clubs` hub that owns every club and venue), `venues/` (dance club, Blue Chip, bookstore, the Wreck Beach night market), `rec/` (Totem Park, Storm the Wall, Wreck Beach), `casino/` (game rules plus the table presentation: 3D cards, chips and felt layouts in `kit.js`, the table rail overlay in `rail.js`), `shops/` (selling), `trials/` (time trials and the fountain hop). `kit/` holds the building blocks they share: `clubkit.js` (ground snapping, signs, map icons, panels, best scores), `socialkit.js` and `venuekit.js` (venue props and NPC crews). |
@@ -47,13 +47,26 @@ These are the places where the layering above doesn't hold. Before adding anothe
 - `ui/notebook/` reads registries from `activities/` (fish, fungi, clubs, rec, trials, venues, shops) and the saved bests of every activity (see the shared keys in MODULES.md). Counters that no activity saves on its own (casino hands, sales, bus rides, paintball knockouts, distances) go through `core/stats.js`, which activities bump and the notebook reads.
 - `render/looks.js` imports facade materials from `buildings/`.
 
+## Backend (`server/`)
+
+A Worker script deployed with the static assets. `wrangler.jsonc` sets `assets.run_worker_first` to `/api/*`, so only API requests run the script and every other path is served from the assets as before; an API outage can't take the game down.
+
+- `server/index.js` hands `/api/*` to `server/api.js`, a method-and-path route table. Errors become JSON (`{ error }`): 4xx for bad requests, 503 for anything unexpected (D1 down). Requests may send `X-UBCSim-Protocol`; a different `PROTOCOL` gets 426.
+- `src/net/protocol.js` is the contract: paths, limits, JSDoc types for each request and response, and the `cleanName`, `cleanLook` and `cleanSave` sanitizers. It imports nothing, so the browser loads it as is (no build step) and the Worker imports it from `../src/net/protocol.js`.
+- D1 (`DB`) holds `accounts`, `sessions` and `saves`. Migrations live in `server/migrations/` and run with `wrangler d1 migrations apply`.
+- Sessions (`server/session.js`): `POST /api/session` creates a guest account on the first visit and rotates the cookie on every call. The cookie (`ubcsim_session`) is a random 256-bit token, HttpOnly, Secure, SameSite=Lax, scoped to `/api`, for 400 days; D1 stores only its SHA-256. A rotated token keeps working for 60 s so two tabs loading at once stay on one account. New guests are rate-limited per IP (`GUEST_LIMIT`).
+- Profile: `PUT /api/profile` writes the name and look.
+- Saves (`server/save.js`): one versioned JSON blob per account. `GET /api/save` returns it with an `ETag` of its version; `PUT /api/save` needs `If-Match` with the version the client last saw (`0` for none) and answers 412 with the current version on a mismatch. Every write goes through `cleanSave`: only `SAVE_KEYS` are kept, each key and the whole blob are size-capped, and the wallet, backpack and other numbers are clamped.
+- Client (`net/account.js`): `connect()` runs at boot without blocking it. It starts the session, uploads the local progress once when the server save is empty (`If-Match: 0`), and returns the account's look when the server copy should replace the local one (a new device). `saveProfile` is called wherever `main.js` saves the look. The game still reads and writes progress in localStorage; the server save is not read back yet. Every failure is logged to the diagnostics log and the game carries on local-only.
+- Tests: `npm test` runs `server/test/` in the Workers runtime (`@cloudflare/vitest-plugin`), with the migrations applied to a fresh D1.
+
 ## Boot sequence (`main.js`)
 
-1. Settings and the look load from `core/store.js`, the renderer and paint post-process are created, and the district data and terrain are fetched.
+1. Settings and the look load from `core/store.js`, `net/account.js` starts the session in the background, the renderer and paint post-process are created, and the district data and terrain are fetched.
 2. `buildWorld` builds the static world. Then `Physics`, `Surface`, `Interiors`, `Sky` and the map image are created.
 3. The place index is built (`world/places.js`) from farm places, buildings, POIs, named areas, club, venue, trial, rec and festival places, and storefronts, in that order. The first entry with a name wins. Fountain-hop targets and spawn points are resolved from it by name.
 4. The spawn point is chosen: a transit arrival, then the saved spot, then a random open spot near one of `SPAWN_POINTS`.
-5. The player state `P`, camera state `cam`, avatar and bike are created. Then every system is built in dependency order: paintball, multiplayer, HUD, waypoints, fishing, fungi, farming, seats, clubs, farm, shops, trials, driving, traversal, handbook, killcam, camera rig, touch controls, labels, location and wildlife.
+5. The player state `P`, camera state `cam`, avatar and bike are created (the avatar takes the account's look if the server has a newer one). Then every system is built in dependency order: paintball, multiplayer, HUD, waypoints, fishing, fungi, farming, seats, clubs, farm, shops, trials, driving, traversal, handbook, killcam, camera rig, touch controls, labels, location and wildlife.
 6. Shaders are warmed up, the frame loop starts, and the Play button unlocks.
 
 ## Shared state

@@ -194,7 +194,18 @@ It samples the bare-earth DTM onto the game's local metre grid: a 1025 x 1025 gr
 
 ## Deploying
 
-The site deploys to Cloudflare Workers as static assets on every push (Workers Builds). `wrangler.jsonc` serves the repo root, and `.assetsignore` leaves out the tools, README and git files. `npx wrangler deploy --dry-run` checks the config locally.
+The site deploys to Cloudflare Workers on every push (Workers Builds). `wrangler.jsonc` serves the repo root as static assets, and `.assetsignore` leaves out the tools, server code, `node_modules`, README and git files. A small Worker script (`server/`) answers `/api/*` only, with a D1 database for guest accounts and saves; every other path is served straight from the assets, so the game keeps working if the API is down (it falls back to saving in the browser). `npx wrangler deploy --dry-run` checks the config locally.
+
+### Backend (local dev)
+
+```sh
+npm install
+npm run db:migrate:local   # applies server/migrations to the local D1 in .wrangler/
+npm run dev                # wrangler dev: the game and /api on http://localhost:8787
+npm test                   # API tests (vitest in the Workers runtime via Miniflare)
+```
+
+The plain static server above still works for everything except accounts. Schema changes go in a new numbered file in `server/migrations/`, applied to production with `npm run db:migrate:remote` before the code that needs it deploys.
 
 ## Credits
 

@@ -1,11 +1,30 @@
 {
   "name": "ubc-sim",
+  "main": "server/index.js",
   "compatibility_date": "2026-11-27",
   "build": {
     "command": "node tools/stamp-version.mjs"
   },
   "assets": {
-    "directory": "."
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ubc-sim",
+      "database_id": "2bd4983d-0109-48a9-8243-025dfa9b74f0",
+      "migrations_dir": "server/migrations"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "GUEST_LIMIT",
+      "namespace_id": "1001",
+      "simple": { "limit": 20, "period": 60 }
+    }
+  ],
+  "observability": { "enabled": true },
   "previews": {}
 }
