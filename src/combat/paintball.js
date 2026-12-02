@@ -563,6 +563,7 @@ export class Paintball {
     const el = document.createElement('div');
     el.className = 'pb-cash';
     el.textContent = '+$' + dollars;
+    el.style.opacity = '0';
     this.el.screen.append(el);
     this.cues.push({ el, at: new THREE.Vector3(pos.x, pos.y + height + 0.3, pos.z), t: 0 });
   }
