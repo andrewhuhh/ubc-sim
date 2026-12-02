@@ -35,6 +35,8 @@ const TIPS = {
   cloth: () => 'Pieces you already have turn into cloth. Sell it, or stitch 20 into something rarer.',
   patchwork: () => 'Cleaner cloth, better odds.',
   stage: () => 'Drag to turn. Try a pose or a light.',
+  coinflip: () => 'Pick a wager and challenge. If they accept, the winner takes both stakes.',
+  coinflipAsk: () => 'Accept and both stakes go in. The winner takes both.',
   drone: () => (TOUCH ? 'Left thumb flies the camera, the arrows lift and drop it.' : K.hint('forward') + K.hint('left') + K.hint('back') + K.hint('right') + ' fly the camera, ' + K.hint('jump') + ' ' + K.hint('crouch') + ' lift and drop it, ' + K.hint('sprint') + ' speeds up.') + ' It stays within 32 m of you.',
   dance: ({ keys }) => 'Hit ' + keys + ' as each step reaches the line. ' + K.hint('interact') + ' stops.',
 };

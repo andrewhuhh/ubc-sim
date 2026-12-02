@@ -1,6 +1,6 @@
 // Friends, messages and presence for the client. Talks to /api/friends and /api/messages, and holds one WebSocket
 // to the Presence Durable Object (server/presence.js), which says where online friends are in any region and
-// delivers messages and call signals. Every failure is quiet: without the API the social apps show their empty state.
+// delivers messages, call signals and coin flip duels. Every failure is quiet: without the API the social apps show their empty state.
 import { PRESENCE } from './protocol.js';
 import { account, onAccount, call } from './account.js';
 import { note } from '../core/diag.js';
@@ -165,6 +165,12 @@ export class Social {
     return this.up;
   }
 
+  /** Sends a coin flip duel message ('ask', code, cents or 'yes' | 'no', id) through the Presence object. */
+  duel(...m) {
+    if (this.up && this.ws.readyState === 1) this.ws.send(JSON.stringify(['d', ...m]));
+    return this.up;
+  }
+
   open() {
     const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + PRESENCE.path;
     const ws = (this.ws = new WebSocket(url));
@@ -214,6 +220,8 @@ export class Social {
       this.emit('message', msg);
     } else if (m[0] === 'c' && m[2] && typeof m[2] === 'object') {
       this.emit('signal', m[1], m[2]);
+    } else if (m[0] === 'd' && m[1] && typeof m[1] === 'object') {
+      this.emit('duel', m[1]);
     }
   }
 
