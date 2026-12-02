@@ -111,7 +111,7 @@ export class Driving {
 
   seatOf(d) {
     const T = this.ctx.vehicles.kinds[d?.[1]], seat = T?.seats[d[5] | 0];
-    return seat ? { pose: seat.pose ?? 'sit', tilt: !!T.spec.tilt } : null;
+    return seat ? { pose: seat.pose ?? 'sit', tilt: !!T.spec.tilt, floor: seat.floor, lean: seat.lean } : null;
   }
 
   holder(it, i) {
@@ -280,7 +280,6 @@ export class Driving {
     this.net[2] = it.paint;
     this.net[5] = idx;
     this.sync();
-    avatar.root.rotation.set(0, it.a, 0);
   }
 
   enter(it, idx = 0) {
@@ -877,23 +876,17 @@ export class Driving {
 
   sync() {
     const it = this.it, T = it.T, { player: P, avatar } = this.ctx;
-    const seat = T.seats[this.idx], tilt = !!T.spec.tilt;
-    if (tilt) P.pos.copy(this.ctx.vehicles.seatAt(it, seat, tmp));
-    else {
-      const p = this.local(it, seat.x, seat.z, tmp);
-      P.pos.set(p.x, it.y + seat.y, p.z);
-    }
+    const seat = T.seats[this.idx];
+    this.ctx.vehicles.seatAt(it, seat, P.pos);
     P.vel.set(this.vx, this.vy, this.vz);
     P.heading = it.a;
     P.grounded = true;
     P.air = 0;
     P.climbing = P.swimming = false;
     const rod = this.ctx.rod?.();
-    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, hold: rod?.hold ?? 0 });
+    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean, hold: rod?.hold ?? 0 });
     avatar.root.position.copy(P.pos);
-    const yaw = rod ? rod.yaw : it.a;
-    if (tilt) avatar.root.rotation.set(it.pitch, yaw, it.roll, 'YXZ');
-    else avatar.root.rotation.set(0, yaw, 0);
+    avatar.root.rotation.set(it.pitch, rod ? rod.yaw : it.a, it.roll, 'YXZ');
     this.net[3] = Math.round(it.pitch * 100) / 100;
     this.net[4] = Math.round(it.roll * 100) / 100;
   }
@@ -973,7 +966,7 @@ export class Driving {
   }
 
   syncRemote(peers) {
-    const { vehicles, players, selfId } = this.ctx, now = performance.now();
+    const { vehicles, selfId } = this.ctx, now = performance.now();
     this.peers = peers;
     for (const [id, [it, i]] of this.remoteSeat) if (it.pax[i] === id) it.pax[i] = null;
     this.remoteSeat.clear();
@@ -1004,38 +997,39 @@ export class Driving {
         it.driver = id;
         this.remote.set(id, it);
       }
-      if (it.driver === id && it !== this.it) this.follow(it, s);
+      if (it.driver === id) this.follow(it, s);
     }
-    for (const [id, it] of this.remote) this.place(players?.avatarOf(id), it, 0);
-    for (const [id, [it, i]] of this.remoteSeat) this.place(players?.avatarOf(id), it, i);
     this.clashAt = clash ? this.clashAt || now : 0;
     if (clash && now - this.clashAt > CLASH) this.bounce();
   }
 
   follow(it, s) {
-    const d = s.drive, c = Math.cos(s.heading), sn = Math.sin(s.heading), [sx, sz, sy] = it.T.seat;
+    const d = s.drive;
     it.a = s.heading;
     it.vx = s.vx || 0;
     it.vz = s.vz || 0;
     this.loose.delete(it.slot);
-    it.x = s.x - sx * c - sz * sn;
-    it.z = s.z + sx * sn - sz * c;
-    it.y = s.y - sy;
     it.pitch = Number(d[3]) || 0;
     it.roll = Number(d[4]) || 0;
+    it.x = it.y = it.z = 0;
+    this.ctx.vehicles.seatAt(it, it.T.seats[0], tmp);
+    it.x = s.x - tmp.x;
+    it.y = s.y - tmp.y;
+    it.z = s.z - tmp.z;
     this.ctx.vehicles.pose(it);
     if (it.T.spec.boat) this.wash(it, Math.hypot(it.vx, it.vz), this.ctx.water(it.x, it.z)?.level ?? WATER_LEVEL);
   }
 
-  place(av, it, i) {
-    if (!av) return;
-    const seat = it.T.seats[i];
-    if (it.T.spec.tilt) {
-      this.ctx.vehicles.seatAt(it, seat, av.root.position);
-      av.root.rotation.set(it.pitch, it.a, it.roll, 'YXZ');
-      return;
-    }
-    this.local(it, seat.x, seat.z, av.root.position).y += seat.y;
-    av.root.rotation.set(0, it.a, 0);
+  /** Seats the player and every remote rider on their vehicle as it is drawn this frame (after render interpolation and remote cars move), so nobody leads or lags the body. */
+  attach() {
+    const { vehicles, players, avatar } = this.ctx;
+    const rod = this.ctx.rod?.();
+    if (this.it) vehicles.sitIn(this.it, this.idx, avatar.root, rod ? rod.yaw - this.it.a : 0);
+    const seat = (id, it, i) => {
+      const s = this.peers?.get(id)?.state, av = players?.avatarOf(id);
+      if (av && s?.mode === 'drive' && s.drive?.[0] === it.slot && (s.drive[5] | 0) === i) vehicles.sitIn(it, i, av.root);
+    };
+    for (const [id, it] of this.remote) seat(id, it, 0);
+    for (const [id, [it, i]] of this.remoteSeat) seat(id, it, i);
   }
 }

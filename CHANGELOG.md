@@ -164,6 +164,9 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Seated players stay inside vehicles: their hips rest on the seat and their feet on the floor in every car, bus, truck, boat and motorcycle (legs stretch forward and the back reclines where a car is low), and drivers and passengers move rigidly with the body they ride, for you and for other players at any frame rate, on slopes and through turns.
+- The bicycle leans into a turn instead of away from it.
+- Getting on the bike right after loading no longer hides the rider, and a player who leaves a car for the bike no longer vanishes for others.
 - Big Six at night: the booth lamp hangs beside the wheel instead of at the pointer, the landed segment is outlined with the rest of the wheel dimmed, the HUD shows the landed value, the hub reads BIG SIX upright, and the history strip, payout and chat news wait until the wheel stops (roulette and chuck-a-luck history too).
 - No game gives its result away before its animation lands: roulette, dice, Big Six and race histories, poker's winner, stacks and win sound, the wallet, and room news for every table and coin flip wait for the spin, roll, race, pot or toss to settle, including after a reconnect, and nearby players' box-opening lines wait for their reel.
 - Inventory cards, casino rail chips and your held poker cards no longer clip: the grid and chip tray keep room for selection rings and badges, hole cards draw over the table, its labels and the pavilion roof at any screen shape, and card corners are no longer black.
