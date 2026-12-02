@@ -1,4 +1,4 @@
-import { balance, heldBalance, money } from '../../economy/wallet.js';
+import { heldBalance, money } from '../../economy/wallet.js';
 import { dismissable } from '../../ui/ui.js';
 import { bindings as K } from '../../core/bindings.js';
 import { CHIPS, chipColor, chipEdge, chipLabel } from './kit.js';
@@ -77,7 +77,7 @@ export class TableRail {
     const rules = 'rules' in v ? v.rules : g.rules, controls = (v.rows || []).flat();
     let html = '<div class="tr-head">' + (v.info || []).map(([k, val, cls]) => '<span class="tr-plaque ' + (cls || '') + '"><small>' + k + '</small>' + val + '</span>').join('')
       + (v.live != null ? '<span class="tr-live">' + v.live + '</span>' : '') + '<div class="tr-msg">' + v.msg + '</div>'
-      + '<span class="tr-plaque card"><small>UBCcard</small>' + money(heldBalance() ?? balance()) + '</span>'
+      + '<span class="tr-plaque card"><small>UBCcard</small>' + money(Math.min(heldBalance() ?? Infinity, g.spendable)) + '</span>'
       + '<button type="button" class="tr-wood tr-leave" data-a="leave-table">Leave ' + K.hint('interact') + '</button></div>';
     const t = g.timer?.()?.toFixed(3);
     if (t != null) html += '<div class="tr-timer"><i style="transform:scaleX(' + t + ')"></i></div>';

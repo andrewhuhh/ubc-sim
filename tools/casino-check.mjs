@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf, rouletteReturn, rouletteOdds, chuckReturn, rand, shuffle, deck } from '../src/activities/casino/rules.js';
-import { cleanBets, rouletteSpot, diceFace, BJ } from '../src/activities/casino/house.js';
+import { cleanBets, rouletteSpot, diceFace, BJ, spendable } from '../src/activities/casino/house.js';
 import { apply, fresh } from '../src/economy/actions.js';
 import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, inHand } from '../src/activities/casino/holdem.js';
 
@@ -269,6 +269,17 @@ check('random players play thousands of hands without leaking chips', () => {
       for (const s of t.seats) if (s && !s.stack) s.gone = true;
     }
   }
+});
+
+check('spendable counts only stakes the server has not taken yet', () => {
+  const left = (wallet, sent, queued) => spendable(wallet, [...sent.values(), queued]);
+  assert.equal(left(1513, new Map(), {}), 1513, '$15 confirmed from $30.13: the server already took it');
+  assert.equal(left(3013, new Map([[4, { red: 1500 }]]), {}), 1513, '$15 in flight');
+  assert.equal(left(3013, new Map(), { red: 1000, n7: 500 }), 1513, '$15 queued');
+  assert.equal(left(1513, new Map([[5, { black: 500 }], [6, { n0: 100 }]]), { odd: 300 }), 613, 'confirmed, in flight and queued');
+  assert.equal(spendable(3013), 3013);
+  assert.equal(spendable(3013, [1000]), 2013);
+  assert.ok(spendable(400, [500]) < 0);
 });
 
 console.log(n + ' checks passed');

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WHEEL, colorOf } from './rules.js';
 import { ROULETTE } from './house.js';
 import { ChipStacks, feltPad, padAt, lit } from './kit.js';
-import { balance, money } from '../../economy/wallet.js';
+import { money } from '../../economy/wallet.js';
 import { SharedRound } from './round.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
@@ -31,7 +31,7 @@ export class Roulette {
     this.chip = 100;
     this.round = new SharedRound(this, 'rl');
     this.spin = null;
-    this.msg = '';
+    this.msg = this.note = '';
     this.hint = 'Tap the felt to bet';
     this.cam = { at: [0.3, 0.22, 1.03], eye: [0.3, 1.35, 2.4] };
     this.build();
@@ -175,20 +175,29 @@ export class Roulette {
     return this.round.staked;
   }
 
+  get spendable() {
+    return this.round.spendable;
+  }
+
   company() {
     return this.round.who;
   }
 
   opened() {
-    this.msg = '';
+    this.msg = this.note = '';
   }
 
   changed() {
     this.sync();
   }
 
+  phased() {
+    this.note = '';
+    this.sync();
+  }
+
   refused(err) {
-    this.msg = err === 'funds' ? 'Not enough on your UBCcard.' : err === 'closed' ? 'No more bets.' : err === 'min' ? 'Table minimum ' + money(MIN) + '.' : err === 'offline' || err === 'busy' ? "Can't reach the dealer." : 'The dealer refused that bet.';
+    this.note = err === 'funds' ? 'Not enough on your UBCcard.' : err === 'closed' ? 'No more bets.' : err === 'min' ? 'Table minimum ' + money(MIN) + '.' : err === 'offline' || err === 'busy' ? "Can't reach the dealer." : 'The dealer refused that bet.';
   }
 
   view() {
@@ -197,8 +206,8 @@ export class Roulette {
     const players = this.round.felt.filter((f) => !f[2]).length;
     return {
       info: [['Last spins', '<span class="tr-hist">' + (this.round.hist.map((o) => '<i class="' + colorOf(o.n) + '">' + o.n + '</i>').join('') || '–') + '</span>'], ['On the felt', money(s)], ...(players ? [['Players', String(players + (s ? 1 : 0))]] : [])],
-      live, msg: this.msg || (this.round.online ? '' : "Can't reach the dealer."), hint: open ? this.hint : '',
-      rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: open ? balance() - s : 0 }, { a: 'clear', label: 'Clear', on: open && s > 0 }, { a: 'rebet', label: 'Rebet', on: open && !s && Object.keys(this.round.last).length > 0 }]],
+      live, msg: (open && this.note) || this.msg || (this.round.online ? '' : "Can't reach the dealer."), hint: open ? this.hint : '',
+      rows: [[{ kind: 'tray', a: 'chip', sel: this.chip, max: open ? this.spendable : 0 }, { a: 'clear', label: 'Clear', on: open && s > 0 }, { a: 'rebet', label: 'Rebet', on: open && !s && Object.keys(this.round.last).length > 0 }]],
     };
   }
 
@@ -207,11 +216,12 @@ export class Roulette {
     else if (a === 'clear') this.round.clear();
     else if (a === 'rebet') {
       const t = Object.values(this.round.last).reduce((x, v) => x + v, 0);
-      if (t <= balance()) this.round.rebet();
-      else this.msg = 'Not enough on your UBCcard to rebet ' + money(t) + '.';
+      if (t <= this.spendable) this.round.rebet();
+      else this.note = 'Not enough on your UBCcard to rebet ' + money(t) + '.';
     } else if (a === 'bet') {
-      if (this.staked + this.chip > balance()) this.msg = 'Not enough on your UBCcard for another chip.';
+      if (this.chip > this.spendable) this.note = 'Not enough on your UBCcard for another chip.';
       else if (this.round.bet(d.b, this.chip)) {
+        this.note = '';
         this.result = null;
         this.msg = '';
         this.fest.tone('triangle', 1500, 1300, 0.04, 0.03);
@@ -224,6 +234,7 @@ export class Roulette {
   go() {
     this.spin = { t: 0, n: null, shift: 0, e1: 1, w: 1.6 + Math.random(), r: this.round.r, wait: 0 };
     this.result = null;
+    this.msg = this.note = '';
     if (this.fest.active === this.b) this.fest.say(this.b.npc, 'No more bets!');
     this.fest.noise(SPIN * 0.8, 'bandpass', 2400, 900, 0.03, 2, 0, this.base);
   }
