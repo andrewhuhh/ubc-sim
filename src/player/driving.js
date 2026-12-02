@@ -573,8 +573,18 @@ export class Driving {
         px = bx * best;
         pz = bz * best;
       }
+      const pd = Math.hypot(px, pz) || 1, prop = s.c && !s.d?.veh && this.ctx.props?.contact(s, 'car', b.vx, b.vz, px / pd, pz / pd);
       if (s.d?.veh) {
         if (this.crash(b, s.d.veh, px * 1.001, pz * 1.001)) moved = true;
+      } else if (prop) {
+        b.vx = prop.vx;
+        b.vz = prop.vz;
+        if (prop.push) {
+          it.x += px * 1.001;
+          it.z += pz * 1.001;
+          this.hit = s;
+          moved = true;
+        }
       } else if (this.push(b, px * 1.001, pz * 1.001)) {
         this.hit = s;
         moved = true;

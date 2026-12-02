@@ -131,7 +131,7 @@ export class Physics {
     return best;
   }
 
-  resolve(pos, r, height) {
+  resolve(pos, r, height, pass = null) {
     let hit = null;
     for (let it = 0; it < 3; it++) {
       let moved = false;
@@ -153,7 +153,7 @@ export class Physics {
         const h = e.resolve(pos, r, height);
         if (h) { hit = h; moved = true; }
       }
-      const c = colliders.resolve(pos, r, height);
+      const c = colliders.resolve(pos, r, height, pass);
       if (c) { hit ||= c; moved = true; }
       if (!moved) break;
     }

@@ -1,0 +1,47 @@
+# Collision classes
+
+Every solid prop in the world is a shape in `world/colliders.js` (a vertical cylinder or an oriented box with a height band and flags). Buildings also collide through their footprints in `world/physics.js`. A shape answers a collision according to the kind a source tags it with (`tag()` in `world/props.js`); untagged shapes are hard. The kinds and their numbers live in `world/propdata.js`, and `node tools/collide-check.mjs` checks each class against a car, a bike and a walker at several speeds, partly with the real `Driving` and colliders.
+
+| Class | Car or motorbike | Bike | On foot |
+| --- | --- | --- | --- |
+| Hard | Pushed out and bounced by its own `bounce` (unchanged) | Pushed out; speed scraped along the wall (unchanged) | Pushed out |
+| Sturdy | Rebounds: restitution 0.45 at a nudge falling to 0.08 at 18 m/s, and up to 40% of sliding speed lost on a head-on hit. A thud and the camera jolt | The same rebound; the bike rolls back along its heading | Pushed out |
+| Breakable | Below its snap speed, rebounds like sturdy. Above it, knocks the prop over and keeps `keep` of the closing speed | The same, with higher snap speeds | Pushed out |
+| Soft | No solid collider: slowed by `drag` per second while inside, with a rustle and a leaf puff | Same, more drag | Same |
+
+Knocked props tip over around their base (fences around their bottom rail) with a dust puff, slide a little, and lie there. The hidden original comes back after a seeded 60–120 s once it is out of the camera's view or more than 45 m away. At most 32 are down at once; the oldest comes back first. Falling models come from per-model pools, and nothing has a physics body: a knocked prop is one scripted pose a frame until it settles.
+
+Knocks are client-local: each player sees only the props they knocked over, and a peer's car still collides with props that are down on your screen. A knocked lamp's light goes out, but the faint ground glow baked into the lamp texture stays.
+
+## Audit
+
+Response columns list car / bike / foot. "Stops" means the hard response above.
+
+| Collider | Where | Shape | Class | Snap (car / bike, m/s) |
+| --- | --- | --- | --- | --- |
+| Building footprints | `world/physics.js` | Polygon walls, roof top | Hard | – |
+| Building walls, roofs, stairs, railings | `buildings/buildings.js` (`solidRing`, `roofParts`) | OBBs, sloped roof boxes | Hard | – |
+| Terrain steps | `world/terrain.js` heights | None: step-up of 0.6 m on foot, 0.3 m on the bike, 0.45 m for cars | – | – |
+| Columns under walkways, canopies, pilotis | `buildings/supports.js` | OBB | Sturdy (pillar) | – |
+| Totem pole, upside-down tree | `world/world.js` | OBB, cylinder | Sturdy (pillar) | – |
+| Fountains, statues, plinths, artworks, clock tower, masts | `world/world.js`, `landmarks/` | Cylinders, OBBs | Hard | – |
+| Big trees (all conifers; deciduous trunks ≥ 0.28 m) | `world/furniture.js` `addTreeColliders` | Cylinder, trunk radius by species | Sturdy (tree) | – |
+| Saplings (deciduous trunks < 0.28 m) | same | Cylinder | Breakable | 5 / 8 |
+| Farm orchard trees | `activities/farm/farm.js` | Cylinder r 0.16 | Sturdy (tree) | – |
+| Lamp posts | `world/lamps.js` | Cylinder r 0.09, 4.6 m | Breakable | 7 / 11 |
+| Bollards | `world/furniture.js` | Cylinder r 0.11 | Breakable | 6 / 10 |
+| Notice boards, SOS posts, payphones, bike repair stands | `world/furniture.js` | OBBs, cylinder | Breakable (sign) | 4 / 6 |
+| Bins | `world/furniture.js` | Cylinder r 0.29 | Breakable | 3 / 5 |
+| Benches, seats, picnic tables | `world/furniture.js` | OBBs (seat tops are walkable) | Hard | – |
+| Bike racks, recycling stations, dumpsters, vending machines, water fountains, mailboxes | `world/furniture.js` | OBBs, cylinders | Hard | – |
+| Farm fences | `activities/farm/farm.js` | One thin OBB per panel between posts | Breakable (fence) | 4 / 6.5 |
+| Farm hedges | `activities/farm/farm.js` | OBB, soft | Soft (bush) | – |
+| Shrubs and hedges by buildings | `buildings/buildings.js` | Cylinder, soft | Soft (bush) | – |
+| Farm barn, coop, market, compost, hives, tractor, crates, signs | `activities/farm/farm.js` | OBBs, cylinders | Hard | – |
+| Beach rocks and boulders (big ones only) | `world/beach.js`, `world/southshore.js` | Cylinder | Hard | – |
+| Driftwood logs (#165) and lean-tos | `world/beach.js`, `world/southshore.js`, `activities/rec/wreckbeach.js` | OBB (seats on some) | Hard | – |
+| Jetty, log booms, pilings, dolphins | `world/southshore.js` | OBBs, cylinders | Hard | – |
+| Stalls, booths, umbrellas, net posts, gates | `activities/rec/`, `activities/shops/`, `activities/kit/` | OBBs, cylinders | Hard | – |
+| Casino and venue tables, bars, counters | `activities/venues/`, `activities/casino/derby.js` | OBBs | Hard | – |
+| Parked and loose vehicles | `world/vehicles.js` | OBBs tied to the vehicle | Vehicle impulse (`Driving.crash`) | – |
+| Grass, beach dune grass and shrubs, berry rows | `world/grass.js`, `world/beach.js` | None (visual); grass slows through `SURFACES` | – | – |
