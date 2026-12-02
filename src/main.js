@@ -77,7 +77,12 @@ settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
 const versionReady = loadVersion();
 settings.resolution ??= 'auto';
-settings.look = lookName(settings.look ?? (settings.paint === false ? 'clean' : 'ink'));
+if (!settings.lookGrounded) {
+  if (settings.look === 'ink' || settings.look === 'painterly') settings.look = 'grounded';
+  settings.lookGrounded = true;
+  if (store.get('settings', null)) store.set('settings', settings);
+}
+settings.look = lookName(settings.look ?? (settings.paint === false ? 'clean' : 'grounded'));
 const sound = new Soundscape();
 sound.enabled = settings.sound;
 sound.setVolumes(settings.music / 100, settings.sfx / 100);
@@ -125,7 +130,7 @@ const resizePost = () => {
 };
 const quality = new Quality(renderer, resizePost, settings.resolution);
 resizePost();
-setTextures(bakeTextures(renderer), post);
+setTextures(bakeTextures(renderer));
 applyLook(settings.look, renderer, post);
 const scene = new THREE.Scene();
 const BASE_FOV = 65;
