@@ -4,10 +4,8 @@
 import * as THREE from 'three';
 import { Avatar } from '../player/avatar.js';
 import { LIGHTS, LightRig, draw } from '../render/dressroom.js';
+import { POSES, GAIT } from '../player/posedata.js';
 
-const POSES = { idle: 'Idle', walk: 'Walk', run: 'Run', sit: 'Sit', hero: 'Hero', wave: 'Wave' };
-/** Pose keys laid over the idle animation: fists on hips, feet apart, chin up. */
-const HERO = { spX: -0.06, chX: -0.08, hdX: -0.12, hdY: 0.15, thX0: 0.02, thX1: 0.02, thZ0: -0.16, thZ1: 0.16, kn0: 0.04, kn1: 0.04, ft0: -0.06, ft1: -0.06, shX0: 0, shX1: 0, shY0: 0, shY1: 0, shZ0: -0.75, shZ1: 0.75, elX0: 0, elX1: 0, elZ0: 1.6, elZ1: -1.6, haX0: 0, haX1: 0 };
 const ICON = {
   day: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   night: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
@@ -158,12 +156,9 @@ export class Stage {
     this.yaw += this.spin * dt;
     this.spin *= Math.exp(-3 * dt);
     av.root.rotation.y = this.yaw;
-    av.animate(dt, P === 'sit' ? 'sit' : 'idle', P === 'walk' ? 1.4 : P === 'run' ? 5.5 : 0, { vy: 0 });
+    const [mode, speed, hero] = GAIT[P];
+    av.animate(dt, mode, speed, { vy: 0, hero });
     if (P === 'wave' && av.waveT > 2.6) av.wave();
-    if (P === 'hero') {
-      Object.assign(av.p, HERO);
-      av.pose();
-    }
     const sit = P === 'sit';
     this.cam.aspect = w / h;
     this.cam.fov = 26;

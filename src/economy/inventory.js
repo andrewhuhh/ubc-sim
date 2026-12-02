@@ -22,8 +22,8 @@ export const take = (uids) => (items().some((it) => uids.includes(it.u)) ? act({
 /** Packs farm produce into a UBC Farm basket. Returns the basket, or null. */
 export const pack = (uids) => act({ t: 'pack', us: uids }).item ?? null;
 
-/** Sells items to a shop at an hour (0 to 24) and weather. Returns { ok, c } with the cents paid. */
-export const sell = (shop, uids, hour, wet) => act({ t: 'sell', shop, us: uids, h: hour, wet });
+/** Sells items to a shop in the weather (the server reads its own). Returns { ok, c } with the cents paid. */
+export const sell = (shop, uids, wet) => act({ t: 'sell', shop, us: uids, wet });
 
 /** Buys one of a seller's boxes into the backpack. Returns { ok, c, item } or { ok: false, err }. */
 export const buyBox = (shop, id) => act({ t: 'boxbuy', shop, id });
