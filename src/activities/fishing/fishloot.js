@@ -1,5 +1,6 @@
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
 export const SHINY_ODDS = 1 / 128;
+export const TREASURE_ODDS = 1 / 1000;
 const TIDE_HOURS = 12.42;
 
 const item = (kind, id, name, tier, kg, cm, w, diff, model, opts = {}) => ({ id, name, kind, tier, kg, cm, w, diff, model, mod: {}, note: '', water: 'sea', where: null, shiny: null, ...opts });
@@ -224,12 +225,15 @@ const pick = (list, rand) => {
 
 export function roll(zone, tags, rand = Math.random) {
   const all = pool(zone, tags);
+  const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
-  if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1)) list = all.filter(([it]) => it.kind === 'junk');
+  if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
+  else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
     const tw = tierWeights(zone, tags);
-    const tier = pick(tw.map((w, t) => [t, all.some(([it, iw]) => it.kind !== 'junk' && it.tier === t && iw > 0) ? w : 0]), rand);
-    list = all.filter(([it]) => it.kind !== 'junk' && it.tier === tier);
+    const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
+    const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
+    list = bites.filter(([it]) => it.tier === tier);
   }
   const it = pick(list, rand);
   const [lo, hi] = it.kg;
