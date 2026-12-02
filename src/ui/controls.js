@@ -7,7 +7,10 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 export class ControlsPanel {
   constructor(root) {
     this.root = root;
-    this.listen = null;
+    this.listen = this.pending = null;
+    this.pop = document.createElement('div');
+    this.pop.className = 'kb-dim';
+    this.pop.hidden = true;
     this.cancel = () => {
       this.listen = this.pending = null;
       this.render();
@@ -15,32 +18,56 @@ export class ControlsPanel {
     this.render();
     K.on(() => this.render());
     root.addEventListener('click', (e) => this.click(e));
+    this.pop.addEventListener('click', (e) => (e.target === this.pop ? this.cancel() : this.click(e)));
     addEventListener('keydown', (e) => this.key(e), true);
     addEventListener('pointerdown', (e) => { if (this.listen && !this.root.contains(e.target)) this.cancel(); }, true);
   }
 
   render() {
     const slot = (a, i) => {
-      const code = K.keys(a.id)[i], on = this.listen?.id === a.id && this.listen.slot === i;
-      return '<button type="button" class="ui-btn sm kb-slot' + (on ? ' on' : '') + (code ? '' : ' empty') + '" data-id="' + a.id + '" data-slot="' + i + '" title="Click, then press a key. Esc cancels, Backspace clears.">' + (on ? 'Press a key' : code ? esc(keyName(code)) : 'None') + '</button>';
+      const at = (p) => p?.id === a.id && p.slot === i;
+      const code = at(this.pending) ? this.pending.code : K.keys(a.id)[i], on = at(this.listen) || at(this.pending);
+      return '<button type="button" class="ui-btn sm kb-slot' + (on ? ' on' : '') + (code ? '' : ' empty') + '" data-id="' + a.id + '" data-slot="' + i + '" title="Click, then press a key. Esc cancels, Backspace clears.">' + (at(this.listen) ? 'Press a key' : code ? esc(keyName(code)) : 'None') + '</button>';
     };
     this.root.innerHTML = [
       '<p class="kb-help">Click a slot, then press a key. <kbd>Esc</kbd> cancels, <kbd>Bksp</kbd> clears.</p>',
-      '<div class="kb-warn ui-card" hidden></div>',
       ...LAYERS.map((l) => '<h3 class="ui-h" data-layer="' + l.id + '">' + l.label + '</h3><ul class="ui-group keys">' + ACTIONS.filter((a) => a.layer === l.id).map((a) => '<li class="ui-row"><span>' + esc(a.label) + '</span><span class="kb-slots">' + slot(a, 0) + slot(a, 1) + '</span></li>').join('') + '</ul>'),
       '<h3 class="ui-h">Fixed</h3><ul class="ui-group keys">' + FIXED.map(([l, k]) => '<li class="ui-row"><span>' + l + '</span><span><kbd>' + k + '</kbd></span></li>').join('') + '</ul>',
       '<div class="ui-btns kb-foot"><button type="button" class="ui-btn" data-reset>Reset to defaults</button></div>',
     ].join('');
-    this.warn = this.root.querySelector('.kb-warn');
     if (this.listen || this.pending) pushEsc(this.cancel);
     else popEsc(this.cancel);
+    this.place();
+  }
+
+  place() {
+    const host = this.root.closest('.ph-screen') || document.body, p = this.pending;
+    if (this.pop.parentNode !== host) host.append(this.pop);
+    this.pop.hidden = !p;
+    if (!p) return;
+    const layer = ACTIONS.find((a) => a.id === p.id)?.layer;
+    const name = (u) => {
+      const a = ACTIONS.find((x) => x.id === u);
+      return '<b>' + esc(K.label(u).replace(/ \(.*\)$/, '')) + '</b>' + (a.layer === layer ? '' : ' <small>' + esc(LAYERS.find((l) => l.id === a.layer).label) + '</small>');
+    };
+    const key = '<kbd>' + esc(keyName(p.code)) + '</kbd>';
+    this.pop.innerHTML = '<div class="kb-pop" role="dialog">' + (p.users
+      ? '<p>' + key + ' is used by ' + p.users.map(name).join(', ') + '</p><div class="ui-btns"><button type="button" class="ui-btn sm primary" data-swap>Swap</button><button type="button" class="ui-btn sm" data-both>Use both</button><button type="button" class="ui-btn sm ghost" data-cancel>Cancel</button></div>'
+      : '<p>' + key + ' can\'t be bound.</p><div class="ui-btns"><button type="button" class="ui-btn sm primary" data-cancel>OK</button></div>') + '</div>';
+    const card = this.pop.firstChild, slot = this.root.querySelector('.kb-slot[data-id="' + p.id + '"][data-slot="' + p.slot + '"]');
+    slot.scrollIntoView({ block: 'nearest' });
+    const h = host.getBoundingClientRect(), k = h.width / host.offsetWidth || 1, r = slot.getBoundingClientRect();
+    const below = (r.bottom - h.top) / k + 10 + card.offsetHeight < host.clientHeight - 12;
+    card.classList.toggle('up', !below);
+    card.style.top = (below ? (r.bottom - h.top) / k + 10 : (r.top - h.top) / k - 10 - card.offsetHeight) + 'px';
+    card.style.setProperty('--x', (r.left + r.width / 2 - h.left) / k - card.offsetLeft + 'px');
   }
 
   click(e) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.reset != null) {
-      this.listen = null;
+      this.listen = this.pending = null;
       K.reset();
       return;
     }
@@ -53,6 +80,7 @@ export class ControlsPanel {
     }
     if (b.dataset.cancel != null) return this.cancel();
     if (!b.dataset.id) return;
+    if (this.pending) return;
     this.listen = { id: b.dataset.id, slot: Number(b.dataset.slot) };
     this.pending = null;
     this.render();
@@ -71,19 +99,9 @@ export class ControlsPanel {
     const code = norm(e.code);
     if (!code || code === 'Unidentified') return;
     this.listen = null;
-    if (BLOCKED.has(code)) {
-      this.render();
-      return this.say('Ctrl and Cmd can\'t be bound.');
-    }
-    const users = K.users(code, id);
-    if (!users.length) return K.set(id, slot, code);
-    this.pending = { id, slot, code };
+    const users = BLOCKED.has(code) ? null : K.users(code, id);
+    if (users && !users.length) return K.set(id, slot, code);
+    this.pending = { id, slot, code, users };
     this.render();
-    this.say('<kbd>' + esc(keyName(code)) + '</kbd> is already used by ' + users.map((u) => '<b>' + esc(K.label(u)) + '</b>').join(', ') + '.', true);
-  }
-
-  say(html, choice) {
-    this.warn.innerHTML = '<p>' + html + '</p>' + (choice ? '<div class="ui-btns"><button type="button" class="ui-btn sm primary" data-swap>Swap</button><button type="button" class="ui-btn sm" data-both>Use for both</button><button type="button" class="ui-btn sm ghost" data-cancel>Cancel</button></div>' : '');
-    this.warn.hidden = false;
   }
 }
