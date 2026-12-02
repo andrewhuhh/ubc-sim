@@ -60,6 +60,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Boats are faster: the motorboat tops out near 45 m/s (about 160 km/h) and the rowboat near 5 m/s, with quicker acceleration, a longer wake, a flatter running trim once on the plane and wider turns at speed so it carves instead of sliding out.
 - Your own name tag is no longer drawn over your avatar; other players still see it.
 - Fishing: winding a cast back in is 2.5x faster (8 m/s), so a full 32 m cast takes at most 4 s instead of about 10 s; the server's hold on the next cast shrinks to match.
 - Sewing kit: boxes cost a quarter as much ($20 Clothbox, $150 Stylebox, $500 Reserve Stylebox). The roll spins real garment models on rarity cards, the revealed piece floats in front of you at chest height facing the camera (players nearby see the same), and Open another (Space or tap) opens the next box of the same kind straight into the roll. Boxes sit on a shelf grouped by tier with counts and an Open button, each with its own parcel icon: the seller's paper, string and mark, with twine, ribbon or gold trim by tier.
