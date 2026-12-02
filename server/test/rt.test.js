@@ -183,12 +183,6 @@ describe('realtime regions', () => {
     expect(feed(b)).toHaveLength(2);
     expect(feed(b)[1]).toEqual([{ k: 'win', game: 'Blackjack', c: 3000, name: 'Ann', code: expect.any(String) }]);
 
-    const econ = (acts) => b.c.call('POST', '/api/econ', { body: { cid: 'rt', room, acts: acts.map((x, i) => ({ n: Date.now() + i, ...x })) } });
-    const tb = room + '/pk';
-    expect((await econ([{ t: 'earn', src: 'bluechip', c: 6000 }, { t: 'poker', op: 'in', tb, c: 2000 }])).data.results.map((r) => r.ok)).toEqual([true, true]);
-    await econ([{ t: 'poker', op: 'out', tb, c: 2000 + 5000 }]);
-    const won = await until(() => feed(a).find((f) => f[0].name === 'Bo'), 4000);
-    expect(won).toEqual([{ k: 'win', game: 'Poker', c: 5000, name: 'Bo', code: expect.any(String) }]);
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 

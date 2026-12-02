@@ -43,7 +43,7 @@ export function table(sb = 25, bb = 50) {
 }
 
 export function sit(t, i, p) {
-  t.seats[i] = { id: p.id, name: p.name, bot: !!p.bot, stack: p.stack, start: p.stack, bet: 0, total: 0, cards: [], folded: false, allin: false, acted: false, show: false, gone: false };
+  t.seats[i] = { id: p.id, name: p.name, stack: p.stack, start: p.stack, bet: 0, total: 0, cards: [], folded: false, allin: false, acted: false, show: false, gone: false };
   return t.seats[i];
 }
 
@@ -202,22 +202,4 @@ export function fold(t, i) {
   s.folded = true;
   if (t.seats.filter(inHand).length === 1) finish(t);
   else if (!t.seats.some((o) => canAct(o) && (!o.acted || o.bet < t.bet))) street(t);
-}
-
-function preflop([a, b]) {
-  const hi = Math.max(rankOf(a), rankOf(b)), lo = Math.min(rankOf(a), rankOf(b));
-  if (hi === lo) return 0.55 + hi / 28;
-  return ((hi + lo) / 24) * 0.55 + (suitOf(a) === suitOf(b) ? 0.06 : 0) + (hi - lo <= 2 ? 0.05 : 0) + (hi === 12 ? 0.08 : 0);
-}
-
-export function botMove(t, i, r = rand) {
-  const L = legal(t, i), s = t.seats[i];
-  if (!L) return null;
-  const v = (t.board.length ? [0.25, 0.55, 0.7, 0.8, 0.86, 0.88, 0.95, 0.99, 1][best([...s.cards, ...t.board]).cat] : preflop(s.cards)) + r(100) / 400 - 0.12;
-  const pot = potTotal(t), price = L.call / Math.max(1, pot + L.call);
-  const size = Math.round((t.bet + Math.max(t.min, pot * (0.5 + r(3) * 0.25))) / 25) * 25;
-  if (L.raise && (v > 0.82 || (v > 0.6 && r(5) === 0))) return ['raise', size];
-  if (L.check) return ['check'];
-  if (v > price + 0.25 || (L.call <= t.bb && v > 0.3)) return ['call'];
-  return ['fold'];
 }

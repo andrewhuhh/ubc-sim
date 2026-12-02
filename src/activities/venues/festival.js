@@ -11,7 +11,7 @@ import { Blackjack } from '../casino/blackjack.js';
 import { Roulette } from '../casino/roulette.js';
 import { Dice } from '../casino/dice.js';
 import { Poker } from '../casino/poker.js';
-import { cardMaterial, padAt, glow } from '../casino/kit.js';
+import { cardMaterial, padAt, glow, lit } from '../casino/kit.js';
 import { TableRail } from '../casino/rail.js';
 import { FEST } from './venuedata.js';
 
@@ -173,7 +173,10 @@ export class Festival {
     const P = this.f.pt(14, 1), f = frame([P.x, P.z], FEST.heading), parts = this.parts;
     const y0 = Math.max(...[[-1.3, -1.3], [1.3, 1.3], [-1.3, 1.3], [1.3, -1.3], [0, 0]].map(([s, t]) => f.pt(s, t).y));
     const felt = '#1f6b45', wood = '#5a3a22', gold = '#f2a900', navy = '#002145';
-    parts.push([new THREE.CylinderGeometry(1.25, 1.25, 0.06, 28).translate(P.x, y0 + 0.77, P.z), felt]);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 0.06, 28).translate(P.x, y0 + 0.77, P.z), lit(paintMaterial(new THREE.MeshStandardMaterial({ color: felt, roughness: 0.9 })), 0.3, 0.7));
+    top.castShadow = top.receiveShadow = true;
+    this.scene.add(top);
+    this.materials.push(top.material);
     parts.push([new THREE.TorusGeometry(1.27, 0.06, 6, 28).rotateX(Math.PI / 2).translate(P.x, y0 + 0.79, P.z), wood]);
     parts.push([new THREE.CylinderGeometry(0.16, 0.32, 0.8, 10).translate(P.x, y0 + 0.34, P.z), wood]);
     solid(f, 0, 0, 2.5, 2.5, y0 - 0.3, y0 + 0.8);
@@ -190,14 +193,12 @@ export class Festival {
       parts.push([new THREE.CircleGeometry(0.17, 3).rotateZ(-Math.PI / 2).rotateY(f.h + Math.PI - (side * Math.PI) / 2).translate(p.x, y0 + 2.62, p.z), k % 2 ? '#fbf7ee' : navy]);
     }
     const b = { id: 'pk', label: 'POKER', f, y0, Game: Poker, fov: 54, x: 14, d: 1 };
-    b.fit = [...Array(16).keys()].map((k) => this.at(b, Math.sin(k * Math.PI / 8) * 1.3, Math.cos(k * Math.PI / 8) * 1.3, 0.8));
+    b.fit = [...Array(16).keys()].map((k) => this.at(b, Math.sin(k * Math.PI / 8) * 1.15, Math.cos(k * Math.PI / 8) * 1.15, 0.8));
     b.seats = [...Array(6).keys()].map((k) => {
       const a = Math.PI + 0.75 + (k * (Math.PI * 2 - 1.5)) / 5;
-      const st = f.pt(Math.sin(a) * 1.85, Math.cos(a) * 1.85), cd = this.at(b, Math.sin(a) * 0.85, Math.cos(a) * 0.85, 0.802);
+      const st = f.pt(Math.sin(a) * 1.85, Math.cos(a) * 1.85);
       parts.push([new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12).translate(st.x, y0 + 0.47, st.z), '#c8102e'], [new THREE.CylinderGeometry(0.035, 0.05, 0.47, 6).translate(st.x, y0 + 0.235, st.z), '#2a2d33']);
-      const heading = Math.atan2(P.x - st.x, P.z - st.z);
-      const npc = this.cast.add({ name: 'Bot', x: st.x, z: st.z, heading, act: 'type', seat: y0 + 0.5 - st.y, look: castLook(30 + k * 7, ['#0055b7', '#f2a900', '#2e7d4f', '#9fb8d6', '#d4587b', '#3d4f63'][k], '#26304a'), shown: false, lines: ['Nice hand.', 'I fold. I always fold.', 'Blinds are going up next orbit. Kidding.'] });
-      return { npc, a, card: cd, side: f.R.clone().multiplyScalar(Math.cos(a)).addScaledVector(f.F, -Math.sin(a)), yaw: f.h + a };
+      return { a };
     });
     const dp = f.pt(0, -1.7);
     b.npc = this.cast.add({ name: 'Lena · poker dealer', x: dp.x, z: dp.z, heading: f.h, look: castLook(5, '#1f1f24', '#1d2024'), lines: ['Texas Hold\'em, blinds a quarter and fifty cents.', 'Sit down, buy in, and I will deal you in next hand.', 'No phones at the table. Okay, phones at the table.'] });
@@ -270,7 +271,7 @@ export class Festival {
     at(2.9, -0.8, Math.PI, { name: 'Lucas', act: 'stand', look: castLook(44, '#9fb8d6', '#26304a'), lines: ['Fours. I only bet fours.', 'Chuck-a-luck is older than the university, apparently.'] });
     at(-17.5, 2.9, 0, { name: 'Mia', act: 'stand', look: castLook(45, '#d4587b', '#26304a'), lines: ['The donut line is worth it.', 'Market nights down at Wreck are the best part of term.'] });
     at(-9, 2.7, 0, { name: 'Ethan', act: 'cheer', look: castLook(46, '#6b4fa0', '#3a3a40'), lines: ['Taro or brown sugar? Both. The answer is both.'] });
-    at(17.8, 3.6, -2.2, { name: 'Priya', act: 'stand', look: castLook(47, '#e86a33', '#1d2430'), lines: ['Poker table fills up fast on market nights.', 'Bea the bot bluffs way too much.'] });
+    at(17.8, 3.6, -2.2, { name: 'Priya', act: 'stand', look: castLook(47, '#e86a33', '#1d2430'), lines: ['Poker table fills up fast on market nights.', 'Lena deals a fast game.'] });
     this.walkers = [0, 1, 2].map((k) => ({ n: at(0, 0, 0, { name: ['Sam', 'Noor', 'Theo'][k], act: 'walk', speed: 1.2, look: castLook(50 + k, ['#3d4f63', '#c8102e', '#f1ece2'][k], '#26304a'), lines: ['Have you tried the bubble tea?', 'Heading to the poker table later.', 'These string lights are a whole mood.'] }), u: k / 3 }));
   }
 

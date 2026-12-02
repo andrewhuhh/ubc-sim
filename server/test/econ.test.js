@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
-import { PAYOUTS, RIDES, LINE, POKER_HOUSE, WALLET_MAX, apply, fresh } from '../../src/economy/actions.js';
+import { PAYOUTS, RIDES, LINE, WALLET_MAX, apply, fresh } from '../../src/economy/actions.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
 import { BOOKSTORE } from '../../src/activities/venues/venuedata.js';
@@ -133,13 +133,13 @@ describe('casino tables on the server', () => {
     expect((await wallet(c)).cents).toBe(6000);
   });
 
-  it('refuses malformed bets and bets the wallet does not cover', async () => {
+  it('refuses the retired poker bank act', async () => {
     const c = await funded(6000);
     await send(c, [{ t: 'spend', c: 3000 }]);
     const r = await send(c, [
       { t: 'poker', op: 'in', tb: 'room-x/pk', c: 3001 },
     ]);
-    expect(r.data.results.map((x) => x.err)).toEqual(['funds']);
+    expect(r.data.results.map((x) => x.err)).toEqual(['bad_action']);
     expect((await wallet(c)).cents).toBe(3000);
   });
 
@@ -153,29 +153,6 @@ describe('casino tables on the server', () => {
     expect((await wallet(d)).cents).toBe(WALLET_MAX);
   });
 
-  it('takes large poker stakes with no table limit', async () => {
-    const d = await rich(2_000_000);
-    const tb = 'room-' + crypto.randomUUID().slice(0, 8) + '/pk';
-    const buy = (await send(d, [{ t: 'poker', op: 'in', tb, c: 1_000_000 }])).data.results[0];
-    expect(buy).toMatchObject({ ok: true, c: 1_000_000 });
-    expect(await env.DB.prepare('SELECT chips FROM casino_tables WHERE id = ?').bind(tb).first('chips')).toBe(1_000_000);
-  });
-
-  it('cashes out of a poker table no more than was bought in there, plus the house float', async () => {
-    const tb = 'room-' + crypto.randomUUID().slice(0, 8) + '/pk';
-    const a = await funded(6000), b = await funded(6000);
-    const bought = await send(a, [{ t: 'poker', op: 'in', tb, c: 1000 }, { t: 'poker', op: 'in', tb, c: 100 }, { t: 'poker', op: 'in', tb, c: 99999 }]);
-    expect(bought.data.results.map((x) => x.err ?? 'ok')).toEqual(['ok', 'bad_amount', 'funds']);
-    const minted = await send(a, [{ t: 'poker', op: 'out', tb, c: 1e6 }, { t: 'poker', op: 'out', tb, c: 1e6 }, { t: 'poker', op: 'out', tb: 'elsewhere/pk', c: 1e6 }]);
-    expect(minted.data.results.map((x) => x.c)).toEqual([1000 + POKER_HOUSE.burst, 0, 0]);
-    expect(await env.DB.prepare('SELECT chips FROM casino_tables WHERE id = ?').bind(tb).first('chips')).toBe(0);
-    await send(b, [{ t: 'poker', op: 'in', tb, c: 2000 }]);
-    const won = await send(a, [{ t: 'poker', op: 'out', tb, c: 2500 }]);
-    expect(won.data.results[0].c).toBe(2000);
-    expect((await wallet(a)).cents).toBe(6000 + POKER_HOUSE.burst + 2000);
-    expect((await wallet(b)).cents).toBe(4000);
-    expect(await env.DB.prepare('SELECT chips FROM casino_tables WHERE id = ?').bind(tb).first('chips')).toBe(0);
-  });
 });
 
 describe('PUT /api/save and the economy', () => {

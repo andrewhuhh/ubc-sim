@@ -1,13 +1,12 @@
 // The economy's rules: what each action does to the wallet, the backpack, the shops' memory of what they
 // bought, the fish and mushroom notebooks and the plants in the ground. The Worker (server/econ.js) runs them as the authority, with its own clock, its own meters and
 // its own prices; the browser (net/ledger.js) runs the same rules to predict the result before the server
-// answers. The poker table bank only runs on the server (roulette, dice and blackjack are dealt by server/casino.js): the browser
-// never predicts it. Pure: it imports only registries and the house rules, so Node, the Worker and the
+// answers. The casino tables are dealt by server/casino.js, so the browser
+// never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
 import { price, category, itemOf, clothPrice } from './prices.js';
 import { BOX } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor, patch } from './closet.js';
-import { POKER } from '../activities/casino/house.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch } from '../activities/fishing/fishloot.js';
@@ -40,12 +39,6 @@ export const PAYOUTS = {
   paintball: { max: 300, burst: 6000, perMin: 2000 },
   pvp: { max: 800, burst: 4000, perMin: 2400, server: true },
 };
-
-/**
- * The house's float at the poker tables, a token bucket per account: a cash-out beyond the chips bought in at
- * that table (its bank) is paid from it, which covers winnings from the house's bots.
- */
-export const POKER_HOUSE = { burst: 5000, perMin: 500 };
 
 /**
  * Value of what may be found, in cents, per item kind: a token bucket like PAYOUTS. Produce and seeds are
@@ -149,8 +142,7 @@ function remove(bag, us) {
  * for rolls; `ctx.meter` (the server's bookkeeping: payout and find buckets and the fish on the line) turns on
  * the limits and makes the rolls binding, which only the server does. Without it, the action's own fields (the
  * catch, the mushroom's mass, the crop's size) stand in for the server's roll as a prediction. `ctx.server` lets the
- * server-only acts (box openings, patches) run and `ctx.tables` ({ take, put } over each poker table's
- * bank of bought-in chips) holds cash-outs to what was bought in; only the server passes them. `ctx.trusted`
+ * server-only acts (box openings, patches) run; only the server passes it. `ctx.trusted`
  * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
@@ -158,12 +150,11 @@ function remove(bag, us) {
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
  * produce into a basket; { t: 'sell', shop, us, h, wet } items to a shop at hour h; { t: 'cast', zone, h, wx,
  * perfect } rolls the catch; { t: 'land', won, line } lands it; { t: 'forage', id, kg, rain } picks a mushroom;
- * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop;
- * { t: 'poker', op: 'in' | 'out', tb, c } a buy-in or cash-out at poker table tb. Cosmetics: { t: 'boxbuy', shop, id, u }
- * buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
+ * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop.
+ * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
  * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us, h, wet } sells cloth.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, tables = null, trusted = false }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false }) {
   const w = s.wallet, bag = s.backpack;
   switch (a?.t) {
     case 'earn': {
@@ -192,27 +183,6 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       w.cents -= it.price;
       w.owned.push(it.id);
       return { ok: true, c: it.price };
-    }
-    case 'poker': {
-      const c = int(a.c);
-      if (typeof a.tb !== 'string' || !/^[\w/-]{1,48}$/.test(a.tb)) return { ok: false, err: 'bad_table' };
-      if (a.op === 'in') {
-        if (!(c >= POKER.buyMin)) return { ok: false, err: 'bad_amount' };
-        if (c > w.cents) return { ok: false, err: 'funds' };
-        w.cents -= c;
-        tables?.put(a.tb, c);
-        return { ok: true, c };
-      }
-      if (a.op !== 'out') return { ok: false, err: 'bad_action' };
-      if (!(c > 0 && c <= WALLET_MAX)) return { ok: false, err: 'bad_amount' };
-      let got = c;
-      if (tables) {
-        got = tables.take(a.tb, c);
-        if (got < c && meter) got += draw((meter.pay ||= {}), 'poker', POKER_HOUSE, c - got, now);
-      }
-      got = Math.min(got, WALLET_MAX - w.cents);
-      w.cents += got;
-      return { ok: true, c: got, clipped: got < c };
     }
     case 'ride': {
       const c = RIDES[a.kind];

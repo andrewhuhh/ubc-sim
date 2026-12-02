@@ -365,7 +365,9 @@ export const PRESENCE = {
  * next round. Client to server: ['sub', table, netId, atTable] (again whenever atTable changes), ['unsub', table], ['bet', table, round, { spot: cents }, seq],
  * ['clear', table, round, seq]. Server to client: ['hi', now, { round, shut, draw }], ['t', table, snapshot],
  * ['felt', table, round, [[name, bets, mine]]], ['who', table, [netId]] (the players at the table), ['ok', table, seq, myBets], ['no', table, seq, err],
- * ['draw', table, round, outcome, { stake, pay }]. Any message that moved this account's money is followed by
+ * ['draw', table, round, outcome, { stake, pay }]. Poker (table 'pk', server/poker.js): ['sit', 'pk', buyIn, seq], ['act', 'pk', hand,
+ * move, raiseTo, seq] and ['leave', 'pk', seq]; the table answers ['t', 'pk', view] after every change, 'ok'/'no' to a sit,
+ * 'no' to a refused move and ['paid', 'pk', cents] on a cash-out. Any message that moved this account's money is followed by
  * a ledger sync on the client.
  */
 export const CASINO = {
