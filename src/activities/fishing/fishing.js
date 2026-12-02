@@ -10,6 +10,7 @@ import { FishBook } from './fishbook.js';
 import { Coast } from './coast.js';
 import { PONDS } from './fishzones.js';
 import { act, request } from '../../net/ledger.js';
+import { LINE } from '../../economy/actions.js';
 import { bindings as K } from '../../core/bindings.js';
 
 const ROD_LEN = 2.4;
@@ -18,6 +19,7 @@ const FP_GRIP = new THREE.Vector3(0.24, -0.3, -0.42);
 const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
 const PERFECT = 0.95;
+const LINE_IN = 2;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'retrieve']);
 const HINTS = ['Something nibbled', "Something's on", 'Something strong!', 'Something big!', 'It is glowing?!'];
 const PHRASE = { ubccard: 'a lost UBCcard', textbook: 'a soggy MATH 100 textbook', cookie: 'a Blue Chip cookie', compass: 'a Compass card', lock: 'a bike lock', boot: 'an old boot', cone: 'a traffic cone', can: 'a pop can', kelp: 'a tangle of bull kelp' };
@@ -344,7 +346,7 @@ export class Fishing {
     switch (this.state) {
       case 'idle': return 'Hold <kbd>LMB</kbd> or ' + K.hint('jump') + ' to cast · ' + K.hint('rod') + ' Put the rod away';
       case 'charge': return 'Release to cast';
-      case 'wait': return 'Waiting for a bite… · <kbd>LMB</kbd> Reel in';
+      case 'wait': return (this.bait ? 'Waiting for a bite… · ' : '') + 'Hold <kbd>LMB</kbd> or ' + K.hint('jump') + ' to reel in';
       case 'bite': return '<kbd>LMB</kbd> or ' + K.hint('jump') + ' Hook it!';
       case 'reel': return 'Hold to lift the bar and keep the fish inside it' + (this.mg?.F.runs ? ' · let go when it runs' : '');
       default: return '';
@@ -410,7 +412,7 @@ export class Fishing {
   cast() {
     const { cam, player: P } = this.ctx;
     this.perfect = this.power >= PERFECT;
-    const d = this.perfect ? 32 : 4 + this.power * 24;
+    const d = (this.d = this.perfect ? LINE.far : LINE.near + this.power * 24);
     this.land.set(P.pos.x - Math.sin(cam.yaw) * d, 0, P.pos.z - Math.cos(cam.yaw) * d);
     this.from.copy(this.tip);
     this.wet = this.isWater(this.zone, this.land.x, this.land.z);
@@ -422,10 +424,12 @@ export class Fishing {
   }
 
   landed() {
+    this.windUntil = performance.now() + (this.d / LINE.reel) * 1000 * LINE.slack;
+    this.soak = 0;
     if (!this.wet) {
       this.plop(0.4);
       this.ctx.toast('Cast toward the water', 1400);
-      this.setState('retrieve');
+      this.lineOut();
       return;
     }
     this.plop(1);
@@ -440,7 +444,7 @@ export class Fishing {
       this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);
     }
     const cast = (this.bait = { line: null });
-    request({ t: 'cast', zone: this.zone.id, h: this.ctx.hour(), wx: this.ctx.weather(), perfect: this.perfect }).then((r) => { if (r.ok) cast.line = r.line; });
+    request({ t: 'cast', zone: this.zone.id, h: this.ctx.hour(), wx: this.ctx.weather(), perfect: this.perfect, d: Math.round(this.d * 10) / 10 }).then((r) => { if (r.ok) cast.line = r.line; });
     this.nibbles = Array.from({ length: Math.floor(Math.random() * 3) }, () => 0.8 + Math.random() * Math.max(0.2, this.biteAt - 1.6)).sort((a, b) => a - b);
     this.setState('wait');
     this.sendRod();
@@ -567,8 +571,47 @@ export class Fishing {
       this.tone('triangle', 349, 349, 0.4, 0.06, snap ? 0.34 : 0.14);
     }
     this.catch = null;
-    this.setState('retrieve');
+    if (ok) {
+      this.windUntil = 0;
+      this.setState('retrieve');
+      this.sendRod();
+    } else {
+      this.land.copy(this.bob);
+      this.lineOut();
+    }
+  }
+
+  lineOut() {
+    this.bait = null;
+    this.wet = this.isWater(this.zone, this.land.x, this.land.z);
+    this.land.y = this.wet ? this.surface(this.zone, this.land.x, this.land.z) : heightAt(this.land.x, this.land.z) + 0.05;
+    this.setState('wait');
     this.sendRod();
+  }
+
+  wind(dt) {
+    const P = this.ctx.player.pos, dx = P.x - this.land.x, dz = P.z - this.land.z, dist = Math.hypot(dx, dz);
+    const step = Math.min(dist, LINE.reel * dt);
+    if (dist - step <= LINE_IN) {
+      this.bait = null;
+      this.setState('retrieve');
+      this.sendRod();
+      return;
+    }
+    this.land.x += (dx / dist) * step;
+    this.land.z += (dz / dist) * step;
+    this.wet = this.isWater(this.zone, this.land.x, this.land.z);
+    this.land.y = this.wet ? this.surface(this.zone, this.land.x, this.land.z) : heightAt(this.land.x, this.land.z) + 0.05;
+    this.clickClock -= dt;
+    if (this.clickClock <= 0) {
+      this.clickClock = 0.06;
+      this.click();
+    }
+    this.sendClock = (this.sendClock || 0) - dt;
+    if (this.sendClock <= 0) {
+      this.sendClock = 0.25;
+      this.sendRod();
+    }
   }
 
 
@@ -619,7 +662,8 @@ export class Fishing {
     switch (this.state) {
       case 'idle':
         if (this.view.item) tilt = 0.55;
-        if (pressed) this.setState('charge');
+        if (pressed && performance.now() < (this.windUntil || 0)) this.ctx.toast('Line still coming in', 1000);
+        else if (pressed) this.setState('charge');
         break;
       case 'charge':
         this.power = 1 - Math.abs(((t / 0.9) % 2) - 1);
@@ -638,16 +682,22 @@ export class Fishing {
       }
       case 'wait':
         tilt = 1.1 + Math.sin(this.time * 0.8) * 0.03;
-        if (this.nibbles.length && t > this.nibbles[0]) {
+        this.winding = hold && run > 0;
+        if (this.winding) {
+          tilt = 0.95;
+          rate = 12;
+          this.wind(run);
+          if (this.state !== 'wait') break;
+        }
+        if (!this.bait || !this.wet) break;
+        this.soak += run;
+        if (this.nibbles.length && this.soak > this.nibbles[0]) {
           this.nibbles.shift();
           this.dip = 0.35;
           this.plop(0.25);
           this.ring(this.land, 0.25);
         }
-        if (pressed) {
-          this.setState('retrieve');
-          this.sendRod();
-        } else if (t > this.biteAt) this.bite();
+        if (this.soak > this.biteAt) this.bite();
         break;
       case 'bite':
         tilt = 1.2 + Math.sin(this.time * 30) * 0.04;
@@ -656,8 +706,7 @@ export class Fishing {
         else if (t > this.window) {
           this.ctx.toast('Bait stolen', 1200);
           this.catch = null;
-          this.setState('retrieve');
-          this.sendRod();
+          this.lineOut();
         }
         break;
       case 'reel':
@@ -672,7 +721,7 @@ export class Fishing {
           this.clickClock = 0.07;
           this.click();
         }
-        if (t > 0.6) this.setState('idle');
+        if (t > 0.6 && performance.now() >= (this.windUntil || 0)) this.setState('idle');
         break;
     }
     this.tilt += (tilt - this.tilt) * (1 - Math.exp(-rate * dt));
@@ -683,7 +732,7 @@ export class Fishing {
 
   updateRig(dt, cam, avatar, camera, P) {
     const r = this.rig, fp = cam.fpView;
-    const roll = this.state === 'reel' && this.mg ? Math.sin(this.time * 9) * 0.06 * (0.4 + this.mg.d) : 0;
+    const roll = this.state === 'reel' && this.mg ? Math.sin(this.time * 9) * 0.06 * (0.4 + this.mg.d) : this.state === 'wait' && this.winding ? Math.sin(this.time * 14) * 0.05 : 0;
     r.rod.visible = !fp && !this.stowed;
     this.fp.visible = fp && !this.stowed;
     if (fp) {
@@ -867,7 +916,7 @@ export class Fishing {
     this.remote.delete(id);
   }
 
-  updateRemote() {
+  updateRemote(dt) {
     if (!this.remote.size) return;
     const entries = this.ctx.players?.entries;
     for (const [id, e] of this.remote) {
@@ -880,8 +929,10 @@ export class Fishing {
       if (!show) continue;
       const tip = this.poseRod(r.rod, p.avatar, e.b ? 1.1 : 0.9, 0);
       if (e.b) {
-        r.bobber.position.set(e.b.x, e.b.y + 0.02 + Math.sin(this.time * 2.1 + id.length) * 0.015, e.b.z);
+        e.p = e.p ? e.p.lerp(e.b, 1 - Math.exp(-dt * 6)) : e.b.clone();
+        r.bobber.position.set(e.p.x, e.p.y + 0.02 + Math.sin(this.time * 2.1 + id.length) * 0.015, e.p.z);
       } else {
+        e.p = null;
         r.bobber.position.set(tip.x, tip.y - HANG, tip.z);
       }
       this.drawLine(r, tip, r.bobber.position, e.b ? 0.12 : 0.05);
