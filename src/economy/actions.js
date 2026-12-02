@@ -1,10 +1,14 @@
-// The economy's rules: what each action does to the wallet, the backpack and the shops' memory of what they
-// bought. The Worker (server/econ.js) runs them as the authority, with its own clock, its own meters and
+// The economy's rules: what each action does to the wallet, the backpack, the shops' memory of what they
+// bought, the fish and mushroom notebooks and the plants in the ground. The Worker (server/econ.js) runs them as the authority, with its own clock, its own meters and
 // its own prices; the browser (net/ledger.js) runs the same rules to predict the result before the server
 // answers. Pure: it imports only registries, so Node, the Worker and the browser all load it as is.
 import { price, category, itemOf } from './prices.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
+import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch } from '../activities/fishing/fishloot.js';
+import { ZONES } from '../activities/fishing/fishzones.js';
+import { FUNGI } from '../activities/foraging/fungiloot.js';
+import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
 
 export const WALLET_MAX = 10_000_000;
 export const BAG_MAX = 500;
@@ -33,14 +37,20 @@ export const PAYOUTS = {
   poker: { stake: 6 },
 };
 
-/** Value of items that may be added to the backpack, in cents, per item kind: a token bucket like PAYOUTS. */
+/**
+ * Value of what may be found, in cents, per item kind: a token bucket like PAYOUTS. Produce and seeds are
+ * stashed as is; mushrooms are rolled by forage. Fish and grown crops come only from cast/land and harvest.
+ */
 export const FINDS = {
-  catch: { burst: 80000, perMin: 6000 },
   fungi: { burst: 20000, perMin: 3000 },
   produce: { burst: 5000, perMin: 1500 },
-  garden: { burst: 20000, perMin: 3000 },
   seed: { burst: 2000, perMin: 400 },
 };
+const STASH = new Set(['produce', 'seed']);
+
+/** Fishing: the least time between casts, and from a cast to landing its catch, in ms. */
+export const LINE = { gap: 1500, land: 1000 };
+const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 
 /** Fares for vehicles that charge to unlock, by vehicle kind (world/vehicles.js `fee`), in cents. */
 export const RIDES = { scooter: 100 };
@@ -49,7 +59,7 @@ const BOOK = Object.fromEntries(BOOKSTORE.items.map((it) => [it.id, it]));
 const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 
 /** An empty economy. */
-export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} } });
+export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {} });
 
 const int = (v) => (Number.isInteger(v) ? v : NaN);
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
@@ -89,7 +99,7 @@ export function cleanItem(it) {
     const kg = def.kg && num(it.kg, def.kg[0], def.kg[1] * (it.k === 'fungi' ? 1.25 : 1));
     if (kg !== undefined) e.kg = Math.round(kg * 1000) / 1000;
     if (it.shiny && def.shiny) e.shiny = true;
-    if (typeof it.m === 'string' && def.msgs) e.m = it.m.slice(0, 200);
+    if (def.msgs && Number.isInteger(it.m) && it.m >= 0 && it.m < def.msgs.length) e.m = it.m;
   }
   if (it.k === 'garden') {
     const v = def.range && num(it.v, def.range[0], def.range[1]);
@@ -123,15 +133,19 @@ function remove(bag, us) {
 }
 
 /**
- * Applies one action to an economy state, in place. `ctx.now` is the clock; `ctx.meter` (the server's
- * bookkeeping: payout and find buckets and casino stakes) turns on the limits, which only the server applies.
+ * Applies one action to an economy state, in place. `ctx.now` is the clock and `ctx.rand` the random source
+ * for rolls; `ctx.meter` (the server's bookkeeping: payout and find buckets, casino stakes and the fish on the
+ * line) turns on the limits and makes the rolls binding, which only the server does. Without it, the action's
+ * own fields (the catch, the mushroom's mass, the crop's size) stand in for the server's roll as a prediction.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
- * produce into a basket; { t: 'sell', shop, us, h, wet } items to a shop at hour h.
+ * produce into a basket; { t: 'sell', shop, us, h, wet } items to a shop at hour h; { t: 'cast', zone, h, wx,
+ * perfect } rolls the catch; { t: 'land', won, line } lands it; { t: 'forage', id, kg, rain } picks a mushroom;
+ * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop.
  */
-export function apply(s, a, { now, meter = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random }) {
   const w = s.wallet, bag = s.backpack;
   switch (a?.t) {
     case 'earn': {
@@ -174,7 +188,7 @@ export function apply(s, a, { now, meter = null }) {
     }
     case 'stash': {
       const e = cleanItem(a.it);
-      if (!e) return { ok: false, err: 'bad_item' };
+      if (!e || !STASH.has(e.k)) return { ok: false, err: 'bad_item' };
       if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
       if (meter) {
         const v = price(e);
@@ -208,6 +222,77 @@ export function apply(s, a, { now, meter = null }) {
       w.cents += c;
       return { ok: true, c, n: list.length };
     }
+    case 'cast': {
+      const zone = ZONES[a.zone];
+      if (!zone) return { ok: false, err: 'bad_zone' };
+      if (meter) {
+        if (now - (meter.cast || 0) < LINE.gap) return { ok: false, err: 'too_fast' };
+        meter.cast = now;
+      }
+      const tags = conditions(zone, num(a.h, 0, 24), typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear');
+      if (a.perfect) tags.add('perfect');
+      const c = roll(zone, tags, rand), it = c.item;
+      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now };
+      if (meter) meter.line = line;
+      return { ok: true, line };
+    }
+    case 'land': {
+      const line = meter ? meter.line : a.line;
+      if (meter) delete meter.line;
+      if (!line || !FISH[line.id] || !ZONES[line.zone]) return { ok: false, err: 'no_line' };
+      if (meter && now - line.at < LINE.land) return { ok: false, err: 'too_fast' };
+      if (!a.won) return { ok: true };
+      const tags = Array.isArray(line.tags) ? line.tags : [];
+      const rec = recordCatch(s.fishbook, line, ZONES[line.zone].name, tags, now);
+      const e = !FISH[line.id].release && bag.items.length < BAG_MAX && cleanItem({ k: 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m });
+      return { ok: true, line, ...rec, ...(e ? { item: place(bag, e, a.u, now) } : {}) };
+    }
+    case 'forage': {
+      const spec = FUNGUS[a.id];
+      if (!spec) return { ok: false, err: 'bad_item' };
+      if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
+      const [lo, hi] = spec.kg;
+      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * (a.rain ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
+      const kg = mass < 0.1 ? Math.round(mass * 1000) / 1000 : Math.round(mass * 10) / 10;
+      const e = { k: 'fungi', id: spec.id, kg };
+      if (meter) {
+        const v = price(e);
+        if (draw((meter.find ||= {}), 'fungi', FINDS.fungi, v, now) < v) return { ok: false, err: 'too_fast' };
+      }
+      const prev = s.fungi.best[spec.id] ?? null;
+      s.fungi.count++;
+      if (prev == null || kg > prev) s.fungi.best[spec.id] = kg;
+      return { ok: true, kg, prev, item: place(bag, e, a.u, now) };
+    }
+    case 'plant': {
+      const crop = CROP[a.crop], id = typeof a.id === 'string' && /^[\w-]{1,40}$/.test(a.id) ? a.id : null;
+      if (!crop || !id || s.plots[id]) return { ok: false, err: 'bad_item' };
+      if (Object.keys(s.plots).length >= MAX_PLANTS) return { ok: false, err: 'full' };
+      const seed = bag.items.filter((x) => x.k === 'seed' && x.id === crop.id).sort((x, y) => x.at - y.at || String(x.s).localeCompare(String(y.s)))[0];
+      if (!seed) return { ok: false, err: 'no_seed' };
+      remove(bag, [seed.u]);
+      s.plots[id] = { crop: crop.id, stage: 0, at: now };
+      return { ok: true, seed };
+    }
+    case 'tend': {
+      const p = s.plots[a.id];
+      if (!p) return { ok: false, err: 'no_plot' };
+      if (p.stage >= STAGES[CROP[p.crop].tier]) return { ok: false, err: 'ripe' };
+      if (meter && now - p.at < TEND_MS - 5000) return { ok: false, err: 'too_soon' };
+      p.stage++;
+      p.at = now;
+      return { ok: true, stage: p.stage };
+    }
+    case 'harvest': {
+      const p = s.plots[a.id], crop = p && CROP[p.crop];
+      if (!p) return { ok: false, err: 'no_plot' };
+      if (p.stage < STAGES[crop.tier]) return { ok: false, err: 'not_ripe' };
+      if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
+      const [lo, hi] = crop.range;
+      const v = meter || !Number.isFinite(a.v) ? lo + (hi - lo) * (0.15 + rand() * 0.85) : num(a.v, lo, hi);
+      delete s.plots[a.id];
+      return { ok: true, v, item: place(bag, { k: 'garden', id: crop.id, v: Math.round(v * 100) / 100 }, a.u, now) };
+    }
   }
   return { ok: false, err: 'bad_action' };
 }
@@ -236,6 +321,17 @@ export function cleanState(src, cap = WALLET_MAX) {
       if (!SHOP[id] || !sat[id] || typeof sat[id] !== 'object') continue;
       for (const [k, v] of Object.entries(sat[id])) if (Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1])) (s.shops.sat[id] ||= {})[k.slice(0, 64)] = [Math.max(0, Math.min(1e4, v[0])), v[1]];
     }
+  }
+  const fb = src?.fishbook;
+  if (fb?.species && typeof fb.species === 'object') {
+    for (const [id, e] of Object.entries(fb.species)) if (FISH[id] && e && typeof e === 'object' && Number.isFinite(e.n)) s.fishbook.species[id] = e;
+    s.fishbook.total = Math.max(0, Math.round(Number(fb.total) || 0));
+  }
+  const fg = src?.fungi;
+  s.fungi.count = Math.max(0, Math.round(Number(fg?.count) || 0));
+  if (fg?.best && typeof fg.best === 'object') for (const [id, kg] of Object.entries(fg.best)) if (FUNGUS[id] && Number.isFinite(kg)) s.fungi.best[id] = kg;
+  if (src?.plots && typeof src.plots === 'object') {
+    for (const [id, p] of Object.entries(src.plots).slice(0, MAX_PLANTS)) if (CROP[p?.crop] && Number.isInteger(p.stage) && Number.isFinite(p.at)) s.plots[id.slice(0, 40)] = { crop: p.crop, stage: Math.max(0, Math.min(STAGES[CROP[p.crop].tier], p.stage)), at: p.at };
   }
   return s;
 }
