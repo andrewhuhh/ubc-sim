@@ -56,7 +56,7 @@ export const ACTIONS = [
   { id: 'wave', label: 'Say hi to a student', layer: 'world', keys: ['KeyG'] },
   { id: 'reload', label: 'Reload', layer: 'paintball', keys: ['KeyR'] },
   { id: 'aim', label: 'Aim down sights', layer: 'paintball', keys: ['KeyZ'] },
-  { id: 'rod', label: 'Fishing rod (at a fishing spot)', layer: 'fishing', keys: ['KeyR'] },
+  { id: 'rod', label: 'Fishing rod (at a fishing spot or in a stopped boat)', layer: 'fishing', keys: ['KeyR'] },
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: 'chip' + n, label: 'Chip ' + n, layer: 'table', keys: ['Digit' + n, 'Numpad' + n] })),
   { id: 'tableGo', label: 'Deal, spin, sit, check or call', layer: 'table', keys: ['Space'] },
   { id: 'tableClear', label: 'Clear bets', layer: 'table', keys: ['KeyC'] },

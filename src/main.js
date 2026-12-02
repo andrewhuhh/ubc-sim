@@ -412,6 +412,7 @@ dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run
 const drive = new Driving({
   player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'study'),
+  rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
   crowd: world.crowd,
   riders,
   players: mp.players,
@@ -751,12 +752,14 @@ function step(dt) {
     avatar.root.rotation.set(0, P.heading, 0);
     return;
   }
+  if (fishing.equipped && P.driving && !P.driving.idx && state === 'play' && !engaged.held() && (K.held(keys, 'forward') || K.held(keys, 'back') || Math.abs(touch?.move.y || 0) > 0.3)) fishing.toggle(false);
   const playing = state === 'play' && !engaged.held() && !fishing.busy && !farming.open && !busStops.open && !killcam.active && !drone.on;
+  const steering = playing && !(P.driving && fishing.equipped);
   if (drone.on) jumpPressed = crouchPressed = false;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
-  const fwdIn = playing ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
-  const sideIn = playing ? THREE.MathUtils.clamp((K.held(k, 'right') ? 1 : 0) - (K.held(k, 'left') ? 1 : 0) + stick.x, -1, 1) : 0;
+  const fwdIn = steering ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
+  const sideIn = steering ? THREE.MathUtils.clamp((K.held(k, 'right') ? 1 : 0) - (K.held(k, 'left') ? 1 : 0) + stick.x, -1, 1) : 0;
   const sprint = playing && (K.held(k, 'sprint') || stick.sprint);
   const jumpHeld = playing && K.held(k, 'jump');
   const crouchHeld = playing && K.held(k, 'crouch');
@@ -1152,7 +1155,7 @@ let target = null;
 function resolveTarget() {
   if (state !== 'play' || busStops.open || focused() || study.active || drone.on) return null;
   const hint = K.hint('interact');
-  if (P.driving) return { prompt: trials.prompt || drive.prompt, act: () => drive.press() };
+  if (P.driving) return { prompt: trials.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
   if (P.riding) return { prompt: trials.prompt || hint + ' Get off', act: toggleBike };
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
   if (fishing.equipped) return { prompt: fishing.prompt };

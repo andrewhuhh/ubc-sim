@@ -15,6 +15,7 @@ const TIPS = {
   tumble: () => 'Hold ' + K.hint('crouch') + ' in the air to tuck and spin faster. ' + K.hint('forward') + K.hint('left') + K.hint('back') + K.hint('right') + ' steer the spin.',
   quickCursor: () => 'Hold ' + K.hint('quickCursor') + ' for a cursor, or tap it to keep one. Click the world to look around again.',
   cast: () => 'Hold to charge, let go to cast. Let go at full power for a perfect cast: rarer fish bite sooner. Hold again to reel the line in.',
+  boatFish: () => 'The motor stays off while you fish. ' + K.hint('forward') + ' puts the rod away and moves off.',
   reel: () => 'Hold to reel in. Let go when the fish runs, or the line snaps.',
   grade: () => 'Clean catches earn a grade and a better price. Great or better in a row lights the dots and brings rarer fish.',
   busStops: () => 'Stops you walk past join this board. Pick one to ride there.',

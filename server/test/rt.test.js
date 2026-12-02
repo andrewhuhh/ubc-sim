@@ -8,6 +8,7 @@ import { DRIVE } from '../../src/world/vehicledata.js';
 import { announce, casinoEvent, catchEvent } from '../news.js';
 import { regionName } from '../../src/net/protocol.js';
 import { starting } from '../../src/activities/fishing/frenzy.js';
+import { FRENZY_AT } from '../../src/activities/fishing/fishwater.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 2000) => {
@@ -424,5 +425,39 @@ describe('realtime regions', () => {
     expect(r.status).toBe(200);
     expect(r.data.turn).toBe(false);
     expect(r.data.iceServers[0].urls[0]).toMatch(/^stun:/);
+  });
+});
+
+describe('casts from a boat', () => {
+  const room = 'boatfish';
+  const [x, z] = FRENZY_AT.tower[1];
+  const econ = (p, acts) => p.c.call('POST', '/api/econ', { body: { cid: 'boat', room, acts: acts.map((a, i) => ({ n: Date.now() + i, ...a })) } });
+  const placed = (p) => until(() => env.REGION.get(env.REGION.idFromName(regionName(room))).where(p.account).then((w) => w?.mode === 'drive' && w));
+
+  it('takes a cast from the boat the region placed the player in, and refuses one forged far off', async () => {
+    const p = await player(room, x, z, 'Skipper');
+    p.move(x, z, 0, 7);
+    await placed(p);
+    const far = FRENZY_AT.tower[5];
+    const forged = await econ(p, [{ t: 'cast', zone: 'tower', boat: 1, d: 10, p: far, at: [far[0] - 10, far[1]] }, { t: 'cast', zone: 'tower', d: 10, p: far, at: [far[0] - 10, far[1]] }]);
+    expect(forged.data.results.map((r) => r.err)).toEqual(['bad_spot', 'bad_spot']);
+    const ok = (await econ(p, [{ t: 'cast', zone: 'tower', boat: 1, d: 10, p: [x, z], at: [x - 10, z] }])).data.results[0];
+    expect(ok.ok).toBe(true);
+    expect(ok.line.zone).toBe('tower');
+    p.ws.close(1000);
+  });
+
+  it('refuses a boat cast on land, in the wrong zone, or with no position from the region', async () => {
+    const p = await player(room, x, z, 'Deckhand');
+    p.move(x, z, 0, 7);
+    await placed(p);
+    const [r1, r2] = (await econ(p, [{ t: 'cast', zone: 'tower', boat: 1, d: 10, p: [0, 0], at: [-10, 0] }, { t: 'cast', zone: 'spanish', boat: 1, d: 10, p: [x, z], at: [x - 10, z] }])).data.results;
+    expect(r1.err).toBe('bad_spot');
+    expect(r2.err).toBe('bad_spot');
+    p.ws.close(1000);
+    const c = client(ORIGIN);
+    await c.call('POST', '/api/session');
+    const off = await c.call('POST', '/api/econ', { body: { cid: 'boat', acts: [{ n: 1, t: 'cast', zone: 'tower', boat: 1, d: 10, p: [x, z], at: [x - 10, z] }] } });
+    expect(off.data.results[0].err).toBe('no_fix');
   });
 });

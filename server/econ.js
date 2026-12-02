@@ -5,12 +5,12 @@ import { requireSession } from './session.js';
 import { liveWeather } from './weather.js';
 import { SPAWN_WINDOW } from '../src/activities/foraging/fungiloot.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
-import { announce, catchEvent } from './news.js';
+import { announce, catchEvent, whereIs } from './news.js';
 
 const TRIES = 4, CIDS = 16;
 /** Acts whose outcome depends on the weather, which the server reads itself (weather.js) instead of taking the client's. */
 const WEATHERED = new Set(['cast', 'sell', 'clothsell', 'forage']);
-const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand']);
+const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix']);
 /** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
 const BIG_WIN = 1_000_000;
 
@@ -47,13 +47,14 @@ export async function econ(request, env, now = Date.now()) {
   if (!cid || !acts || acts.length > ECON.actsMax || acts.some((a) => !a || typeof a !== 'object' || !Number.isSafeInteger(a.n))) throw new HttpError(400, 'bad_actions');
   const sky = acts.some((a) => WEATHERED.has(a.t)) ? await liveWeather(now) : null, since = Math.floor(now / SPAWN_WINDOW) * SPAWN_WINDOW;
   const weather = sky?.kind ?? 'clear', rained = !!sky && (sky.kind === 'rain' || sky.rain.some((t) => t + 3600000 > since));
+  const fix = acts.some((a) => a.t === 'cast') ? await whereIs(env, body.room, accountId) : null;
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const from = row?.version ?? 0;
     const data = row ? stored(row) : { v: 2, sections: {} };
     const book = (data.econ ||= { meter: {}, seen: {} });
     delete book.house;
-    const ctx = { now, meter: book.meter, server: true, weather, rained };
+    const ctx = { now, meter: book.meter, server: true, weather, rained, fix };
     const s = economyOf(data);
     let seen = book.seen[cid]?.n ?? 0;
     const results = [], odd = [], news = [];

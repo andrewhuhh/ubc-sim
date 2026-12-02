@@ -10,6 +10,7 @@ import { FishBook } from './fishbook.js';
 import { Coast } from './coast.js';
 import { PONDS } from './fishzones.js';
 import { FrenzyView } from './frenzyview.js';
+import { BOAT_FISH, offshoreZone } from './offshore.js';
 import { request } from '../../net/ledger.js';
 import { serverNow } from '../../net/account.js';
 import { LINE, STREAK } from '../../economy/actions.js';
@@ -366,8 +367,21 @@ export class Fishing {
     }
   }
 
+  /** The boat the player is in, as its driver or a passenger, or null. */
+  boat() {
+    const D = this.ctx.player.driving;
+    return D?.it?.T.spec.boat ? D : null;
+  }
+
+  /** The time and weather fishing reads, in one place: the server's clock and the sky the game shows. */
+  sky() {
+    return { weather: this.ctx.weather(), now: serverNow() };
+  }
+
   findZone() {
     const { player: P, interiors } = this.ctx;
+    const boat = this.boat();
+    if (boat) return Math.abs(boat.speed) <= BOAT_FISH.drift ? this.coast?.sections.find((s) => s.id === offshoreZone(P.pos.x, P.pos.z)) ?? null : null;
     if (P.riding || P.driving || P.swimming || interiors?.inside) return null;
     return PONDS.find((z) => segDist(P.pos.x, P.pos.z, z.a, z.b) <= z.r) || this.coast?.at(P.pos.x, P.pos.z) || null;
   }
@@ -378,7 +392,7 @@ export class Fishing {
     if (on) {
       const zone = this.findZone();
       if (!zone) {
-        toast(this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No water to fish here', 1800);
+        toast(this.boat() ? 'Slow down to fish' : this.ctx.player.driving ? 'Get out of the vehicle to fish' : this.ctx.player.riding ? 'Get off the bike to fish' : 'No water to fish here', 1800);
         return;
       }
       if (paintball?.active) paintball.toggle(false);
@@ -391,9 +405,9 @@ export class Fishing {
       this.sleeveMat.color.set(L.topColor);
       this.tilt = 0.9;
       this.bob.copy(this.ctx.player.pos);
-      const tags = zone.fresh ? null : conditions(zone, this.ctx.weather(), serverNow());
+      const sky = this.sky(), tags = zone.fresh ? null : conditions(zone, sky.weather, sky.now);
       this.rig.rod.geometry = this.fpRod.geometry = this.finishGeo(this.myFinish());
-      this.ctx.tip?.('cast', { anchor: this.el.power });
+      this.ctx.tip?.(this.boat() ? 'boatFish' : 'cast', { anchor: this.el.power });
       if (tags?.has('lowTide') || tags?.has('highTide')) toast(tags.has('lowTide') ? 'Low tide' : 'High tide', 1600);
       this.sendRod();
       return;
@@ -447,12 +461,14 @@ export class Fishing {
       this.tone('triangle', 1318.5, 1318.5, 0.3, 0.07, 0);
       this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);
     }
-    const cast = (this.bait = { line: null });
+    const cast = (this.bait = { line: null }), boat = !!this.boat();
     const xz = (x, z) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
-    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom) }).then((r) => {
+    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(boat ? { boat: 1 } : {}) }).then((r) => {
       if (this.bait !== cast) return;
-      if (!r.ok) this.bait = null;
-      else {
+      if (!r.ok) {
+        this.bait = null;
+        if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
+      } else {
         cast.line = r.line;
         this.setStreak(r.line.sk || 0);
       }
