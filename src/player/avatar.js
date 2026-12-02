@@ -250,6 +250,15 @@ export class Avatar {
     this.paintUniforms.uBodyHide.value = mask;
   }
 
+  fade(a) {
+    const m = this.mesh.material;
+    this.body.visible = a > 0;
+    m.opacity = a;
+    if (m.transparent === a < 1) return;
+    m.transparent = a < 1;
+    m.needsUpdate = true;
+  }
+
   wearPack(on) {
     if (this.pack) this.pack.visible = on;
   }

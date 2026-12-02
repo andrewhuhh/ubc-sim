@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BODY_PAINT_FRAG, BODY_PAINT_APPLY, BODY_WET, splitParts, rayParts } from '../render/bodypaint.js';
+import { BODY_PAINT_FRAG, BODY_PAINT_APPLY, BODY_WET, PAINT_SHOW, splitParts, rayParts } from '../render/bodypaint.js';
 
 const VERT_DECL = [
   'attribute vec3 aRig;',
@@ -111,6 +111,7 @@ function patch(shader, colors, paintTex) {
   let v = shader.vertexShader.replace('#include <common>', '#include <common>\n' + VERT_DECL);
   if (colors) {
     shader.uniforms.uNpcPaint = paintTex;
+    shader.uniforms.uPaintShow = PAINT_SHOW;
     v = v
       .replace('#include <common>', '#include <common>\n' + PAINT_DECL)
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nnpcSetup();\nobjectNormal = npcR * objectNormal;')

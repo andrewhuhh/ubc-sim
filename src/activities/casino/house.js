@@ -2,17 +2,18 @@
 // games (economy/actions.js hands it the roulette, dice and bj acts), so the browser never decides an outcome;
 // the tables import the minimums from here. There are no table maximums: a bet only has to be covered by the wallet.
 // Pure apart from crypto randomness.
-import { WHEEL, ROULETTE_BETS, rouletteReturn, chuckReturn, bjTotal, bjValue, isBlackjack, dealerHits, bjSettle, rankOf, deck, shuffle, rand } from './rules.js';
+import { ROULETTE_BETS, bjTotal, bjValue, isBlackjack, dealerHits, bjSettle, rankOf, deck, shuffle, rand } from './rules.js';
 
 export const ROULETTE = { min: 50 };
 export const DICE = { min: 50 };
 export const BJ = { min: 100, decks: 6, cut: 78 };
 export const POKER = { sb: 25, bb: 50, buyMin: 500 };
 
-const rouletteSpot = (k) => /^n([0-9]|[12][0-9]|3[0-6])$/.test(k) || Object.hasOwn(ROULETTE_BETS, k);
-const diceFace = (k) => /^[1-6]$/.test(k);
+export const rouletteSpot = (k) => /^n([0-9]|[12][0-9]|3[0-6])$/.test(k) || Object.hasOwn(ROULETTE_BETS, k);
+export const diceFace = (k) => /^[1-6]$/.test(k);
 
-function cleanBets(bets, ok) {
+/** Bets as { spot: cents } on spots ok() accepts, in whole positive cents, with their total; null when any is bad. */
+export function cleanBets(bets, ok) {
   if (!bets || typeof bets !== 'object' || Array.isArray(bets)) return null;
   const out = {};
   let total = 0;
@@ -22,26 +23,6 @@ function cleanBets(bets, ok) {
     total += v;
   }
   return { bets: out, total };
-}
-
-/** One roulette spin: stakes the bets and draws the pocket. Returns { stake, pay, out: { n, pay } } or { err }. */
-export function spin(bets, cents, r = rand) {
-  const b = cleanBets(bets, rouletteSpot);
-  if (!b || b.total < ROULETTE.min) return { err: 'bad_bet' };
-  if (b.total > cents) return { err: 'funds' };
-  const n = WHEEL[r(37)];
-  const pay = rouletteReturn(b.bets, n);
-  return { stake: b.total, pay, out: { n, pay } };
-}
-
-/** One chuck-a-luck roll: stakes the bets on faces and throws three dice. */
-export function roll(bets, cents, r = rand) {
-  const b = cleanBets(bets, diceFace);
-  if (!b || b.total < DICE.min) return { err: 'bad_bet' };
-  if (b.total > cents) return { err: 'funds' };
-  const dice = [r(6) + 1, r(6) + 1, r(6) + 1];
-  const pay = chuckReturn(b.bets, dice);
-  return { stake: b.total, pay, out: { dice, pay } };
 }
 
 /** What the player may see of a blackjack table: the dealer's hole card stays hidden while the hand is in play. */
