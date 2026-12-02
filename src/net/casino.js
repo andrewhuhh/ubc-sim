@@ -1,17 +1,19 @@
 // The casino socket: one WebSocket per room to its Casino Durable Object (server/casino.js), the dealer at every
 // table there. Tables join while the player is at or watching them and hear the server's rounds; money the
-// server moved is picked up with a ledger sync. The server's clock decides the rounds, so now() is that clock.
+// server moved is picked up with a ledger sync. The server's clock decides the rounds, so now() is that clock, kept
+// in step by the hello and a ping now and then (net/clock.js).
 import { CASINO, cleanRoom } from './protocol.js';
 import { account, onAccount } from './account.js';
 import { sync } from './ledger.js';
+import { serverClock } from './clock.js';
 
-const BACKOFF_MAX = 15000, PING_EVERY = 30000, PING = 'ping', MOVED = new Set(['ok', 'paid', 'draw']);
+const BACKOFF_MAX = 15000, PING_EVERY = 30000, PING_SOON = [1000, 3000, 8000], MOVED = new Set(['ok', 'paid', 'draw']);
 const tables = new Map();
-let ws = null, room = null, up = false, backoff = 1000, retry = 0, ping = 0, offset = 0, seq = 0;
+let ws = null, room = null, up = false, backoff = 1000, retry = 0, ping = 0, seq = 0;
 export const clock = { round: CASINO.round, shut: CASINO.shut, draw: CASINO.draw };
 
 /** The server's time, in ms. */
-export const now = () => Date.now() + offset;
+export const now = () => serverClock.now();
 
 /** Whether the dealer can be reached. */
 export const online = () => up;
@@ -25,12 +27,15 @@ function send(m) {
 function connect() {
   clearTimeout(retry);
   if (ws || !room || !tables.size || !account.online) return;
+  const opened = Date.now();
   const sock = (ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + CASINO.path + '?room=' + room));
   sock.onmessage = (e) => {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
+    if (m[0] === 'pong') return serverClock.sample(m[1], m[2], Date.now());
     if (m[0] === 'hi') {
-      offset = m[1] - Date.now();
+      serverClock.sample(opened, m[1], Date.now());
+      for (const ms of PING_SOON) setTimeout(clockPing, ms);
       Object.assign(clock, m[2]);
       up = true;
       backoff = 1000;
@@ -48,8 +53,10 @@ function connect() {
     if (tables.size) retry = setTimeout(connect, (backoff = Math.min(BACKOFF_MAX, backoff * 2)));
   };
   sock.onerror = () => sock.close();
-  ping ||= setInterval(() => { if (up) ws.send(PING); }, PING_EVERY);
+  ping ||= setInterval(clockPing, PING_EVERY);
 }
+
+const clockPing = () => send(['ping', Date.now()]);
 
 onAccount(() => connect());
 

@@ -126,6 +126,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Casino timers and fishing frenzies keep to the server's clock even when its first answer is read late (a long frame while a table loads): the game now pings the casino and keeps the most precise recent reading instead of trusting the first one.
 - Casino timer bars (roulette, dice, blackjack, poker) now run down smoothly on the server's clock instead of only moving when someone bets or acts.
 - The phone's Settings tab bar is opaque again, so rows no longer show through it while you scroll.
 - Box reveals: your avatar turns to face the camera (and back afterwards) when the camera is behind it and the nameplate sits above the head, so neither your body nor the plate hides the piece or your face. Guided tips keep a clear gap from the kit bar, the roll and the touch buttons at any screen size, and the kit and its tips show no keycaps on touch.

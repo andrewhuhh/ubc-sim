@@ -84,6 +84,7 @@ export class Casino extends DurableObject {
     if (!c || typeof data !== 'string' || data.length > CASINO.textMax || !this.take(c)) return;
     let m;
     try { m = JSON.parse(data); } catch { return; }
+    if (Array.isArray(m) && m[0] === 'ping') return this.text(c, ['pong', Number.isFinite(m[1]) ? m[1] : 0, Date.now()]);
     if (Array.isArray(m) && m[1] === 'bj') {
       await this.bj.message(c, m);
       return this.arm();
