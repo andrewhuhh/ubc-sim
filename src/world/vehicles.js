@@ -368,7 +368,7 @@ const TYPES = [
       { x: 0, z: d.seatZ + 0.05, y: -0.05, pose: 'ride', eye: [0, 1.52, d.seatZ + 0.22], board: [0.85, d.seatZ] },
       { x: 0, z: d.seatZ - 0.42, y: d.seatY - 0.4, pose: 'sit', eye: [0, 1.78, d.seatZ - 0.36], board: [-0.85, d.seatZ - 0.42] },
     ],
-    drive: { mass: 230, top: 48, acc: 12.5, brake: 13, steer: 0.5, v0: 12, grip: 10.5, bounce: 0.3, rev: 2, engine: [62, 10], horn: [523], label: 'Ride', lean: 0.75, kickstand: 0.12 } },
+    drive: { mass: 230, top: 48, acc: 12.5, brake: 13, steer: 0.5, v0: 12, grip: 10.5, bounce: 0.3, rev: 2, engine: [62, 10], horn: [523], label: 'Ride', lean: 0.75, kickstand: 0.12, eject: 7 } },
   { kind: 'scooter', cls: 'scooter', weight: 0, paints: ['lyme'], build: scooter, cockpit: scooterCockpit, m: { L: 1.12, W: 0.5, H: 1.15, r: 0.11, wz: 0.42 },
     seats: (d) => [{ x: 0, z: -0.05, y: d.r + 0.09, pose: 'stand', eye: [0, 1.82, 0.05], board: [0.7, 0] }],
     drive: { mass: 28, top: 6.5, acc: 3.2, brake: 6, steer: 0.7, v0: 5, grip: 10, bounce: 0.3, rev: 1.5, engine: [190, 22], geared: false, horn: [1320], label: 'Ride Lyme', lean: 0.3, kickstand: 0.1, fee: 100 } },

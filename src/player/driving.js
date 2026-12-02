@@ -9,6 +9,7 @@ const MAX_MOVE = 0.25;
 const REACH = 1.7;
 const GRAVITY = 22;
 const PARKED_BRAKE = 7;
+const coast = (s) => 1.5 + 0.012 * s * s;
 const CLAIM_MS = 2000;
 const RACE = 600;
 const CLASH = 3000;
@@ -148,6 +149,7 @@ export class Driving {
     [it.x, it.z, it.a] = [best.x, best.z, best.a];
     this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
     it.roll = it.T.spec.kickstand;
+    this.vx = this.vz = this.spin = 0;
     this.ctx.send('veh', [it.slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
     this.ctx.toast('Docked', 1200);
   }
@@ -222,13 +224,20 @@ export class Driving {
     if (this.idx === 0) {
       this.horn(false);
       it.driver = null;
+      this.roll(it, this.vx, this.vz, this.spin);
       this.vx = this.vz = 0;
     } else it.pax[this.idx] = null;
     this.tell(it, this.idx, 0);
   }
 
+  roll(it, vx, vz, spin = 0) {
+    it.vx = vx;
+    it.vz = vz;
+    if (Math.hypot(vx, vz) > 0.3) this.loose.set(it.slot, { it, vx, vz, vy: 0, spin, slip: 0, S: it.T.spec, sent: 0, coast: true });
+  }
+
   sit(it, idx) {
-    const { avatar } = this.ctx;
+    const { avatar } = this.ctx, lb = idx ? null : this.loose.get(it.slot);
     this.it = it;
     this.idx = idx;
     this.S = this.spec(it);
@@ -239,8 +248,10 @@ export class Driving {
     this.claims.delete(it.slot + ':' + idx);
     this.sat = performance.now();
     this.tell(it, idx, 1);
-    this.vx = idx ? it.vx || 0 : 0;
-    this.vz = idx ? it.vz || 0 : 0;
+    this.vx = idx ? it.vx || 0 : lb?.vx || 0;
+    this.vz = idx ? it.vz || 0 : lb?.vz || 0;
+    this.pvx = this.vx;
+    this.pvz = this.vz;
     this.vy = 0;
     this.steer = this.speed = this.spin = this.slip = this.lean = 0;
     this.net[0] = it.slot;
@@ -261,7 +272,7 @@ export class Driving {
     this.ctx.sound.land?.(0.3, 'indoor');
   }
 
-  exit() {
+  exit(thrown = false) {
     const { player: P, physics, vehicles, open } = this.ctx;
     const it = this.it;
     if (!it) return false;
@@ -270,6 +281,7 @@ export class Driving {
     if (!this.idx && it.T.spec.lean) it.roll = it.T.spec.kickstand;
     if (!this.idx && it.T.spec.fee) this.dock(it);
     if (!this.idx || !it.driver) vehicles.pose(it);
+    const vx = this.idx ? it.vx || 0 : this.vx, vz = this.idx ? it.vz || 0 : this.vz, fast = Math.hypot(vx, vz) > 4;
     const T = it.T, [bx, bz] = T.seats[this.idx].board, spots = [[bx, bz], [-bx, bz], [0, T.z1 + 0.8], [0, T.z0 - 0.8], [bx + Math.sign(bx), bz]];
     let pick = null;
     for (const [lx, lz] of spots) {
@@ -287,7 +299,7 @@ export class Driving {
       pick.y = physics.groundAt(pick.x, pick.z, it.y + 0.6, heightAt(pick.x, pick.z));
     }
     P.pos.copy(pick);
-    P.vel.set(0, 0, 0);
+    P.vel.set(fast ? vx * 0.6 : 0, 0, fast ? vz * 0.6 : 0);
     P.heading = it.a;
     P.grounded = true;
     P.air = 0;
@@ -300,7 +312,16 @@ export class Driving {
     this.speed = 0;
     this.checkedAt = 0;
     this.engineOff();
+    if (fast && !thrown) this.ctx.bail?.();
     return true;
+  }
+
+  eject(vx, vz) {
+    const { player: P } = this.ctx;
+    this.exit(true);
+    P.vel.set(vx * 0.35, 4, vz * 0.35);
+    P.grounded = false;
+    this.ctx.bail?.();
   }
 
   step(dt, fwd, side, hand) {
@@ -312,6 +333,7 @@ export class Driving {
       if (s?.mode === 'drive' && s.drive?.[0] === it.slot && !(s.drive[5] | 0)) this.follow(it, s);
       this.vx = it.vx || 0;
       this.vz = it.vz || 0;
+      if (this.thrown()) return true;
       this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
       this.sync(dt);
       return true;
@@ -319,10 +341,23 @@ export class Driving {
     vehicles.solid(it, false);
     const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / MAX_MOVE)));
     for (let i = 0; i < n; i++) this.integrate(dt / n, fwd, side, hand);
+    if (this.thrown()) {
+      vehicles.solid(it, true);
+      return true;
+    }
     this.ground(this, dt);
     vehicles.solid(it, true);
     vehicles.pose(it);
     this.sync(dt);
+    return true;
+  }
+
+  thrown() {
+    const { pvx = this.vx, pvz = this.vz } = this, eject = this.it.T.spec.eject;
+    this.pvx = this.vx;
+    this.pvz = this.vz;
+    if (!eject || Math.hypot(this.vx - pvx, this.vz - pvz) < eject) return false;
+    this.eject(pvx, pvz);
     return true;
   }
 
@@ -529,7 +564,7 @@ export class Driving {
       }
       const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(b.vx, b.vz) * dt) / MAX_MOVE)));
       for (let i = 0; i < n; i++) {
-        const h = dt / n, s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - PARKED_BRAKE * h) / s : 0, px = it.x, pz = it.z, pa = it.a;
+        const h = dt / n, s = Math.hypot(b.vx, b.vz), k = s > 0 ? Math.max(0, s - (b.coast ? coast(s) : PARKED_BRAKE) * h) / s : 0, px = it.x, pz = it.z, pa = it.a;
         b.vx *= k;
         b.vz *= k;
         b.spin *= Math.exp(-5 * h);
@@ -547,6 +582,8 @@ export class Driving {
       this.ground(b, dt);
       vehicles.pose(it);
       const rest = Math.hypot(b.vx, b.vz) < 0.05 && Math.abs(b.spin) < 0.02;
+      it.vx = rest ? 0 : b.vx;
+      it.vz = rest ? 0 : b.vz;
       if (rest || now - b.sent > 100) {
         b.sent = now;
         this.ctx.send('veh', [slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
@@ -560,6 +597,12 @@ export class Driving {
     const it = this.ctx.vehicles.items[d[0]];
     if (!it || it.driver) return;
     this.loose.delete(it.slot);
+    const now = performance.now(), dt = (now - (it.placedAt || 0)) / 1000;
+    if (dt > 0.05) {
+      it.vx = dt < 0.5 ? (d[1] - it.x) / dt : 0;
+      it.vz = dt < 0.5 ? (d[2] - it.z) / dt : 0;
+      it.placedAt = now;
+    }
     [, it.x, it.z, it.a] = d;
     this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
     this.ctx.vehicles.pose(it);
@@ -726,7 +769,8 @@ export class Driving {
       const s = peers.get(id)?.state;
       if (s?.mode === 'drive' && s.drive?.[0] === it.slot && !(s.drive[5] | 0)) continue;
       it.driver = null;
-      it.vx = it.vz = 0;
+      if (peers.has(id)) it.vx = it.vz = 0;
+      else this.roll(it, it.vx || 0, it.vz || 0);
       this.remote.delete(id);
     }
     let clash = false;
