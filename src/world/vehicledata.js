@@ -20,9 +20,10 @@ export const DRIVE = {
 /**
  * Vehicles in water (player/wading.js). Water shallower than a kind's `ford` (m, default here) slows it with drag
  * `lin + quad·v` per second, scaled by depth / ford; deeper water stalls it (`stall + stallQuad·v`) and it settles
- * `sink`·height below the surface.
+ * `sink`·height below the surface. Left empty there for `respawn` s, it sinks over `sinkTime` s and returns to its
+ * parking spot.
  */
-export const WADING = { ford: 0.4, lin: 0.5, quad: 0.03, stall: 1.2, stallQuad: 0.12, sink: 0.5 };
+export const WADING = { ford: 0.4, lin: 0.5, quad: 0.03, stall: 1.2, stallQuad: 0.12, sink: 0.5, respawn: 30, sinkTime: 2.5 };
 
 /** The fastest any vehicle drives, in m/s. */
 export const TOP_SPEED = Math.max(...Object.values(DRIVE).map((d) => d.top));

@@ -366,6 +366,7 @@ const drive = new Driving({
   send: (type, data, to) => net.send(type, data, to),
 });
 net.on('veh', (d) => drive.placed(d));
+net.on('sunk', (d) => drive.sunk(d));
 mp.players.seatOf = (d) => drive.seatOf(d);
 net.on('seat', (d, from) => drive.claim(d, from));
 let spot = null;

@@ -37,6 +37,8 @@ export class Driving {
     this.slip = 0;
     this.lean = 0;
     this.loose = new Map();
+    this.drowned = new Map();
+    this.sinking = new Map();
     this.cand = null;
     this.candD = Infinity;
     this.checkedAt = 0;
@@ -607,6 +609,54 @@ export class Driving {
       }
       if (rest) this.loose.delete(slot);
     }
+    for (const [slot, d] of this.drowned) {
+      const it = d.it, q = this.ctx.water(it.x, it.z);
+      if (!q || q.depth < (it.T.spec.ford ?? WADING.ford) || it.y > q.level) {
+        this.drowned.delete(slot);
+        continue;
+      }
+      if (it.driver || it.pax.some(Boolean)) d.t = 0;
+      else if ((d.t += dt) >= WADING.respawn) {
+        this.ctx.send('sunk', [slot]);
+        this.sink(it, true);
+      }
+    }
+    for (const [slot, s] of this.sinking) {
+      const it = s.it;
+      if (it.driver) {
+        this.sinking.delete(slot);
+        continue;
+      }
+      s.t += dt;
+      it.y -= 1.2 * s.t * dt;
+      it.pitch += (0.5 - it.pitch) * (1 - Math.exp(-dt));
+      s.bubble -= dt;
+      if (s.bubble <= 0 && this.ctx.splash) {
+        s.bubble = 0.3;
+        const q = this.ctx.water(it.x, it.z);
+        if (q) this.ctx.splash.burst(it.x, q.level, it.z, 6, 0.5);
+      }
+      vehicles.pose(it);
+      if (s.t < WADING.sinkTime) continue;
+      this.sinking.delete(slot);
+      [it.x, it.z, it.a] = [it.home.x, it.home.z, it.home.a];
+      it.vx = it.vz = 0;
+      it.roll = it.T.spec.kickstand ?? 0;
+      this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
+      vehicles.pose(it);
+      if (s.mine) this.ctx.send('veh', [slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
+    }
+  }
+
+  sink(it, mine) {
+    this.loose.delete(it.slot);
+    this.drowned.delete(it.slot);
+    this.sinking.set(it.slot, { it, t: 0, bubble: 0, mine });
+  }
+
+  sunk(d) {
+    const it = Array.isArray(d) ? this.ctx.vehicles.items[d[0]] : null;
+    if (it && !it.driver && !this.sinking.has(it.slot)) this.sink(it, false);
   }
 
   placed(d) {
@@ -689,6 +739,7 @@ export class Driving {
       if (b.sprayT <= 0) b.sprayT = spray(splash, wx, q.level, wz, speed, size);
     }
     b.wet = wet;
+    if (afloat && dt < 1 && !this.drowned.has(it.slot) && !this.sinking.has(it.slot)) this.drowned.set(it.slot, { it, t: 0 });
     if (b === this) this.speed = this.vx * Math.sin(it.a) + this.vz * Math.cos(it.a);
   }
 
