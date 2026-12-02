@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt } from '../world/terrain.js';
+import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 import { SPECIES, treeSpec } from '../world/trees.js';
 import { Splash } from '../render/splash.js';
 import { meter, setMeter, dismissable, autoclose } from '../ui/ui.js';
@@ -36,9 +36,10 @@ export const STAND_H = 1.7;
 export const CROUCH_H = 1.05;
 export const CROUCH_SPEED = 2.5;
 export const GAIT = {
-  fun: { walk: 5.5, sprint: 14, jump: 15, roll: 11, rollEnd: 7, slide: 40 / 3.6 },
-  normal: { walk: 3, sprint: 6.5, jump: 9, roll: 5, rollEnd: 3.5, slide: 5 },
+  fun: { walk: 5.5, sprint: 14, jump: 15, roll: 11, rollEnd: 7, slide: 40 / 3.6, swim: 4, stroke: 8 },
+  normal: { walk: 3, sprint: 6.5, jump: 9, roll: 5, rollEnd: 3.5, slide: 5, swim: 2.5, stroke: 4.5 },
 };
+export const SWIM = { y: WATER_LEVEL - 1.1, accel: 4, drag: 2.5, spring: 3, plunge: 8, hop: 6, drain: 1 / 6, regen: 0.5, rested: 0.35, reach: 5.2, climb: 0.4, climbPerMetre: 0.12 };
 const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5, impact: 0.1 };
 const BUFFER = { before: 0.2, after: 0.1 };
 const DOOR_REACH = 2.6;
@@ -70,6 +71,7 @@ export class Traverse {
     this.hang = HANG;
     this.cut = false;
     this.stamina = 1;
+    this.winded = false;
     this.mantle = null;
     this.lip = null;
     this.regrab = 0;
@@ -260,7 +262,7 @@ export class Traverse {
       this.jumps = 1;
       this.free = false;
       this.hang = HANG;
-      if (!P.climbing) this.stamina = Math.min(1, this.stamina + dt * 1.5);
+      if (!P.climbing && !P.swimming) this.stamina = Math.min(1, this.stamina + dt * 1.5);
     }
 
     const sling = this.on && this.slingHeld(playing);
@@ -273,7 +275,9 @@ export class Traverse {
       this.pullUp(this.lip);
       return;
     }
-    if (jumpPressed && !P.swimming) {
+    if (jumpPressed && P.swimming) {
+      if (P.pos.y > SWIM.y - 0.25 && !this.mantle) P.vel.y = SWIM.hop;
+    } else if (jumpPressed) {
       if (this.rope) this.release(true);
       if (this.slide) this.endSlide();
       this.crouched = false;
@@ -302,6 +306,9 @@ export class Traverse {
 
     if (P.climbing) {
       this.climbStep(dt, fwdIn, sideIn);
+    } else if (P.swimming && P.pos.y <= SWIM.y) {
+      const w = SWIM.spring;
+      P.vel.y += (-w * w * (P.pos.y - SWIM.y) - 2 * w * P.vel.y) * dt;
     } else if (this.hanging()) {
       this.hang -= dt;
       P.vel.y = Math.max(0, P.vel.y * Math.exp(-HANG_DAMP * dt));
@@ -528,6 +535,31 @@ export class Traverse {
     this.stamina = Math.max(0, this.stamina - rate * dt);
   }
 
+  swimStep(dt, wx, wz, push, sprint) {
+    const P = this.P;
+    if (this.mantle) return;
+    if (push > 0 && P.pos.y > SWIM.y - 0.4) {
+      const L = this.findLip(wx, wz, SWIM.reach, true);
+      if (L) {
+        this.pullUp(L);
+        this.mantle.dur = SWIM.climb + SWIM.climbPerMetre * (L.top - P.pos.y);
+        return;
+      }
+    }
+    const stroke = sprint && push > 0 && !this.winded;
+    if (stroke) {
+      this.stamina = Math.max(0, this.stamina - SWIM.drain * dt);
+      if (!this.stamina) this.winded = true;
+    } else {
+      this.stamina = Math.min(1, this.stamina + SWIM.regen * dt);
+      if (this.stamina >= SWIM.rested) this.winded = false;
+    }
+    const top = stroke ? this.gait.stroke : this.gait.swim, tx = wx * top * push, tz = wz * top * push;
+    const a = 1 - Math.exp(-(Math.hypot(P.vel.x, P.vel.z) > top ? SWIM.drag : SWIM.accel) * dt);
+    P.vel.x += (tx - P.vel.x) * a;
+    P.vel.z += (tz - P.vel.z) * a;
+  }
+
   letGo() {
     const P = this.P, n = this.wallN;
     P.climbing = false;
@@ -567,10 +599,10 @@ export class Traverse {
     this.updateMeter();
   }
 
-  ledge(x, z, lo, hi) {
+  ledge(x, z, lo, hi, terrain) {
     const physics = this.ctx.physics, base = heightAt(x, z);
     const top = physics.groundAt(x, z, hi - STEP, base);
-    if (top === base || top < lo || top > hi) return null;
+    if ((top === base && !terrain) || top < lo || top > hi) return null;
     let blocked = false;
     physics.query(x, z, x, z, (b) => {
       if (!blocked && b.top > top + STEP && b.m < top + 1.7 && physics.contains(b, x, z)) blocked = true;
@@ -582,14 +614,14 @@ export class Traverse {
     return blocked ? null : top;
   }
 
-  findLip(dx, dz) {
+  findLip(dx, dz, reach = LEDGE_REACH, terrain = false) {
     const P = this.P;
     if (this.ctx.indoors()) return null;
     const y = P.pos.y, r = 0.36;
-    const top = this.ledge(P.pos.x + dx * (r + 0.3), P.pos.z + dz * (r + 0.3), y + STEP + 0.05, y + LEDGE_REACH);
+    const top = this.ledge(P.pos.x + dx * (r + 0.3), P.pos.z + dz * (r + 0.3), y + STEP + 0.05, y + reach, terrain);
     if (top == null) return null;
     const ex = P.pos.x + dx * (r + 0.65), ez = P.pos.z + dz * (r + 0.65);
-    const far = this.ledge(ex, ez, top - 0.3, top + 0.6);
+    const far = this.ledge(ex, ez, top - 0.3, top + 0.6, terrain);
     if (far == null) return null;
     return { top, x: P.pos.x + dx * (r + 0.05), z: P.pos.z + dz * (r + 0.05), x1: ex, y1: Math.max(top, far), z1: ez };
   }

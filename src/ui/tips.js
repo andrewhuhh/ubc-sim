@@ -8,6 +8,7 @@ const TIPS = {
   phone: () => 'Map, friends, your look and settings live here. Esc puts the phone away.',
   notebook: () => 'Catches, finds and activities fill these pages. <kbd>←</kbd> <kbd>→</kbd> turn them, number keys jump to a section.',
   backpack: () => 'Click an item to hold or sell it. Selling works next to a shopkeeper; ' + K.hint('hold') + ' holds your last item.',
+  swim: () => 'Hold ' + K.hint('sprint') + ' for a sprint stroke; it uses stamina. Swim into an edge to climb out.',
   quickCursor: () => 'Hold ' + K.hint('quickCursor') + ' for a cursor, or tap it to keep one. Click the world to look around again.',
   cast: () => 'Hold to charge, let go to cast. Let go at full power for a perfect cast: rarer fish bite sooner.',
   reel: () => 'Hold to reel in. Let go when the fish runs, or the line snaps.',
