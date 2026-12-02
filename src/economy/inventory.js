@@ -25,6 +25,12 @@ export const pack = (uids) => act({ t: 'pack', us: uids }).item ?? null;
 /** Sells items to a shop at an hour (0 to 24) and weather. Returns { ok, c } with the cents paid. */
 export const sell = (shop, uids, hour, wet) => act({ t: 'sell', shop, us: uids, h: hour, wet });
 
+/** Buys one of a seller's boxes into the backpack. Returns { ok, c, item } or { ok: false, err }. */
+export const buyBox = (shop, id) => act({ t: 'boxbuy', shop, id });
+
+/** Sells closet cloth (by uid) to a shop at an hour and weather. Returns { ok, c } with the cents paid. */
+export const sellCloth = (shop, us, hour, wet) => act({ t: 'clothsell', shop, us, h: hour, wet });
+
 export function onBag(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
