@@ -4,7 +4,7 @@
 // hands that reach a showdown flip onto the felt.
 import * as THREE from 'three';
 import { table, legal, best, SEATS } from './holdem.js';
-import { step, esc, CardRow, ChipStacks, cardMaterial, lit, CARD_W, CARD_H } from './kit.js';
+import { step, esc, CardRow, ChipStacks, cardMaterial, heldCardMaterial, lit, CARD_W, CARD_H } from './kit.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { POKER, spendable } from './house.js';
@@ -13,7 +13,7 @@ import { join, now, online } from '../../net/casino.js';
 import { stat } from '../../core/stats.js';
 
 const { sb: SB, bb: BB, buyMin: BUY_MIN } = POKER, WATCH = 30, AWARD = 1.4, FLIP = 0.3;
-const HELD = new THREE.PlaneGeometry(CARD_W, CARD_H);
+const HELD = new THREE.PlaneGeometry(CARD_W, CARD_H), HELD_W = CARD_W * 0.9, HELD_H = CARD_H * 0.55;
 const ERRS = { funds: 'Not enough on your UBCcard.', full: 'The table is full.', seated: 'You already have a seat.', bad_amount: 'Buy in from ' + money(BUY_MIN) + '.', turn: 'Not your turn.', illegal: "You can't do that now.", offline: "Can't reach the dealer.", busy: "Can't reach the dealer." };
 
 /** The engine's table rebuilt from a view, for legal(). */
@@ -61,6 +61,7 @@ export class Poker {
       [-1, 1].forEach((k) => {
         const m = new THREE.Mesh(HELD, cardMaterial(null));
         m.position.set(k * CARD_W * 0.32, 0, k * 0.002);
+        m.renderOrder = 10 + k;
         m.rotation.z = -k * 0.12;
         g.add(m);
       });
@@ -195,6 +196,7 @@ export class Poker {
     this.seatsAt.forEach((seat, i) => {
       this.faceUp[i].place([-1, 1].map((k) => [this.ring(seat.a, 0.78, 0.804, k * 0.065), h + seat.a]));
       const g = this.held[i];
+      g.scale.setScalar(1);
       g.position.copy(this.ring(seat.a, 1.08, 1.0));
       g.lookAt(this.ring(seat.a, 0, 1.25));
     });
@@ -216,13 +218,27 @@ export class Poker {
     this.holdUp();
   }
 
-  /** Your hole cards, held up low in front of the camera while the table view is up. */
+  /** Your hole cards, held up in the lower right in front of the camera while the table view is up: scaled to fit
+   * narrow screens and kept above the rail. */
   holdUp() {
     const m = this.mine, g = m && this.held[m.i], cam = this.fest.ctx.camera;
-    if (!g?.visible || !cam || this.fest.active !== this.b || !(this.fest.view.k > 0.6)) return;
-    const d = 0.65, ty = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), tx = ty * cam.aspect;
+    if (!g) return;
+    const up = !!(g.visible && cam && this.fest.active === this.b && this.fest.view.k > 0.6), c = m.s.c;
+    if (c) g.children.forEach((x, k) => { x.material = up ? heldCardMaterial(c[k]) : cardMaterial(c[k]); });
+    if (!up) {
+      if (this.up) {
+        this.up = false;
+        this.lay();
+      }
+      return;
+    }
+    this.up = true;
+    const d = 0.65, w = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * d, hw = w * cam.aspect;
+    const rail = -1 + (2 * Math.min(this.fest.railH, innerHeight * 0.6)) / innerHeight;
+    const s = Math.min(1, (0.46 * hw) / HELD_W, (0.32 * w) / HELD_H);
+    g.scale.setScalar(s);
     cam.updateMatrixWorld();
-    g.position.copy(this.cam.set(tx * d * 0.72, -ty * d * 0.1, -d).applyMatrix4(cam.matrixWorld));
+    g.position.copy(this.cam.set(hw * 0.95 - HELD_W * s, Math.min(-0.1 * w, (rail + 0.05) * w + HELD_H * s), -d).applyMatrix4(cam.matrixWorld));
     g.quaternion.copy(cam.quaternion);
     g.rotateX(-0.25);
   }

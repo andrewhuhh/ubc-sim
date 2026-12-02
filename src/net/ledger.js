@@ -30,7 +30,7 @@ const OFFLINE = { ok: false, err: 'offline' };
 
 function fold() {
   const s = clone(base);
-  for (const a of pending) apply(s, a, { now: a.at, rand: seeded(a.seed) });
+  for (const a of pending) apply(s, a, { now: a.ts, rand: seeded(a.seed) });
   return s;
 }
 
@@ -102,9 +102,9 @@ export function request(action) {
 }
 
 function run(action, unpredicted = false) {
-  const a = { ...action, n: ++n, at: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) };
+  const a = { ...action, n: ++n, ts: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) };
   if (MAKES.has(a.t) && a.u == null) a.u = state.backpack.next;
-  const next = clone(state), r = apply(next, a, { now: a.at, rand: seeded(a.seed) });
+  const next = clone(state), r = apply(next, a, { now: a.ts, rand: seeded(a.seed) });
   if (unpredicted && r.err === 'server_only') {
     pending.push(a);
     keep();
@@ -117,7 +117,7 @@ function run(action, unpredicted = false) {
   pending.push(a);
   while (pending.length > PENDING_MAX) {
     const old = pending.shift();
-    apply(base, old, { now: old.at, rand: seeded(old.seed) });
+    apply(base, old, { now: old.ts, rand: seeded(old.seed) });
   }
   show(next, a, r);
   schedule(DELAY);
@@ -156,7 +156,7 @@ async function send() {
   timer = 0;
   if (!live || busy || (!pending.length && !stale)) return;
   busy = true;
-  const acts = pending.slice(0, ECON.actsMax).map(({ at, seed, ...a }) => a);
+  const acts = pending.slice(0, ECON.actsMax).map(({ ts, seed, ...a }) => a);
   let retry = 0;
   try {
     const r = await call('POST', ECON.path, { cid, acts, room });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
+import { addEmitter } from '../render/emitters.js';
 import { pointInRing } from '../world/physics.js';
 import { heightAt, baseOf } from '../world/terrain.js';
 import { Acc, box, geometryFrom, TRIM_ATTRS } from './buildkit.js';
@@ -177,6 +178,7 @@ export function addStorefronts({ data, group }) {
     const P = (u, d, y) => [f.x + ux * u + nx * d, g + y, f.z + uz * u + nz * d];
     const N = [nx, 0, nz];
     const at = (u, d) => [f.x + ux * u + nx * d, f.z + uz * u + nz * d];
+    addEmitter({ x: f.x + nx * 1.1, y: g + 2.4, z: f.z + nz * 1.1, color: '#ffd9a8', power: 0.7, range: 7, floor: g, pool: Math.min(3, w * 0.35), rank: 0.9 });
     const iv = INSIDE[f.shop.t] || 0, gv0 = 1 - (iv + 1) / 3, gv1 = 1 - iv / 3, gu = w / 4.4;
     glass.quad(P(-w / 2, 0.1, 0.35), P(w / 2, 0.1, 0.35), P(w / 2, 0.1, 2.85), P(-w / 2, 0.1, 2.85), N, glassCol, [0, gv0], [gu, gv0], [gu, gv1], [0, gv1]);
     let [x, z] = at(0, 0.12);

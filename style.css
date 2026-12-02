@@ -51,6 +51,14 @@ body.touch .hud-key { display: none; }
 #run-list li::before { content: ''; width: 9px; height: 9px; flex: none; border: 1.5px solid var(--ui-line); border-radius: 50%; }
 #run-list li.done { color: var(--ui-ink-3); text-decoration: line-through; }
 #run-list li.done::before { background: var(--ui-gold); }
+#run:not([data-live]) .ui-meter, #run[data-lobby] .ui-meter, #run-foot:empty { display: none; }
+#run-list li.ready::before { background: var(--ui-green); border-color: var(--ui-green); }
+#run-list li.me { font-weight: 700; }
+#run-list li span { margin-left: auto; color: var(--ui-ink-3); font-size: var(--ui-t-xs); }
+#run-list li.place::before { display: none; }
+#run-list li.place b { width: 14px; flex: none; }
+#run-list li.field::before { display: none; }
+#run-list li.field { color: var(--ui-ink-3); }
 #run-foot { font-size: var(--ui-t-xs); color: var(--ui-ink-2); margin-bottom: 6px; }
 #location { left: 18px; bottom: 18px; display: flex; flex-direction: column; max-width: 46vw; }
 #location b { font-size: 16px; font-weight: 700; }
@@ -594,7 +602,7 @@ body.ui-off .venue-tags { display: none !important; }
 .tr-wood:not(:disabled):active, .tr-go:not(:disabled):active, .tr-chip:not(:disabled):active { transform: translateY(2px); box-shadow: 0 1px 0 #2a1a10; }
 .tr-leave { padding: 6px 12px; font-size: 13px; }
 .tr-leave .ui-key { margin-left: 4px; }
-.tr-tray { display: flex; flex: 0 1 auto; gap: 5px; max-width: 100%; padding: 8px 3px 5px; overflow-x: auto; scrollbar-width: none; }
+.tr-tray { display: flex; flex: 0 1 auto; gap: 5px; max-width: calc(100% + 8px); margin: -2px -4px -7px; padding: 10px 7px 12px; overflow-x: auto; scrollbar-width: none; }
 .tr-tray::-webkit-scrollbar { display: none; }
 .tr-chip { flex: none; width: 44px; height: 44px; padding: 0; border: 4px dashed var(--edge, #fbf7ee); border-radius: 50%; background: radial-gradient(circle, #fbf7ee 0 52%, var(--chip) 54%); color: #1a2a44; font-size: 12px; font-weight: 900; letter-spacing: -0.02em; box-shadow: 0 0 0 2px var(--chip), 0 0 0 3px rgba(0, 0, 0, 0.4), 0 4px 0 rgba(0, 0, 0, 0.35); transition: transform 0.12s, opacity 0.12s; }
 .tr-chip:disabled { opacity: 0.35; }
@@ -1028,7 +1036,7 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .inv-tools { display: flex; gap: 8px; margin-bottom: 10px; }
 .inv-q, .inv-sort { padding: 6px 10px; border: 1px solid #cdbf9c; border-radius: 6px; background: var(--inv-card); color: var(--inv-ink); font: 14px inherit; }
 .inv-q { flex: 1; min-width: 0; }
-.inv-grid { position: relative; flex: 1; min-height: 0; margin-right: -8px; padding-right: 8px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.inv-grid { position: relative; flex: 1; min-height: 0; margin: -6px -14px 0 -6px; padding: 6px 6px 8px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .inv-spacer { position: relative; }
 .inv-card { position: absolute; left: 0; top: 0; box-sizing: border-box; display: flex; flex-direction: column; padding: 6px; border: 0; border-radius: 8px; background: var(--inv-card); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(120, 100, 60, 0.16); color: inherit; font: inherit; text-align: left; cursor: pointer; contain: layout paint; }
 .inv-card::before { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 3px; border-radius: 2px; background: var(--band); }
@@ -1073,6 +1081,7 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
   .inv-book, #inventory.flat .inv-book { left: 0; top: 0; width: 100vw; height: 100dvh; grid-template-columns: 1fr; padding: 8px; border-radius: 0; transform: none; animation: inv-up 0.3s ease-out both; }
   .inv-left { padding: 10px 10px 0 12px; border-radius: 8px; }
   .inv-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .inv-grid { margin-right: -10px; }
   .inv-right { position: absolute; inset: 8px; z-index: 2; padding: 12px 16px; border-radius: 8px; box-shadow: -6px 0 20px rgba(0, 0, 0, 0.25); transform: translateX(calc(100% + 16px)); transition: transform 0.25s ease; }
   #inventory.picked .inv-right { transform: none; }
   .inv-back { display: inline-block; align-self: flex-start; margin-bottom: 6px; padding: 6px 0; border: 0; background: none; color: var(--inv-blue); font: 700 15px inherit; cursor: pointer; }

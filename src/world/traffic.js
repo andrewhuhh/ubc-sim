@@ -4,6 +4,7 @@ import { colliders, POST } from './colliders.js';
 import { vehicleGeometry } from './vehicles.js';
 import { bake } from './furniture.js';
 import { paintMaterial, readable } from '../render/paint.js';
+import { addEmitter } from '../render/emitters.js';
 import { FLEET } from './trafficdata.js';
 import { planTraffic, poseNow, stopsOf } from './trafficplan.js';
 
@@ -31,19 +32,6 @@ function signTexture(text) {
   return t;
 }
 
-function poolTexture() {
-  const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 128;
-  const g = c.getContext('2d'), grad = g.createRadialGradient(32, 120, 4, 32, 70, 70);
-  grad.addColorStop(0, 'rgba(255,240,200,0.9)');
-  grad.addColorStop(0.5, 'rgba(255,236,190,0.35)');
-  grad.addColorStop(1, 'rgba(255,236,190,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 128);
-  return new THREE.CanvasTexture(c);
-}
-
 /**
  * Buses and cars on a timetable (world/trafficplan.js): every client poses them from the server's clock, so they
  * agree with nothing sent. They are kinematic: solid colliders other things bump into, never pushed themselves.
@@ -57,7 +45,6 @@ export class Traffic {
     const [mat, glassMat] = ctx.vehicles.materials;
     const head = readable(paintMaterial(new THREE.MeshStandardMaterial({ color: '#f6f2de', roughness: 0.3 })), 3);
     this.amber = paintMaterial(new THREE.MeshStandardMaterial({ color: '#ffa424', emissive: '#ff9a1a', emissiveIntensity: 2.2 }));
-    this.pool = new THREE.MeshBasicMaterial({ map: poolTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2 });
     this.materials = [head, this.amber];
     const geos = new Map(), signs = new Map();
     const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
@@ -83,9 +70,6 @@ export class Traffic {
       this.materials.push(tail);
       const left = new THREE.Mesh(L.left, this.amber), right = new THREE.Mesh(L.right, this.amber);
       root.add(new THREE.Mesh(L.head, head), new THREE.Mesh(L.tail, tail), left, right);
-      const pool = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 11).rotateX(-Math.PI / 2).translate(0, 0.12, f + 5.2), this.pool);
-      pool.renderOrder = 3;
-      root.add(pool);
       let sign = null, side = null;
       if (V.bus) {
         for (const dir of ['out', 'in']) {
@@ -106,7 +90,8 @@ export class Traffic {
       root.visible = false;
       root.matrixAutoUpdate = true;
       ctx.scene.add(root);
-      const it = { T, V, root, left, right, tail, pool, sign, side, signs: V.bus && { out: signs.get(V.line + 'out'), in: signs.get(V.line + 'in') }, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, on: false, kinematic: true, shapes: [], stops: V.bus ? stopsOf(V) : [] };
+      const beam = addEmitter({ x: 0, y: -1000, z: 0, color: '#fff1d6', power: V.bus ? 1.2 : 0.8, range: 16, floor: -1000, pool: V.bus ? 4.5 : 3.5, on: 0 });
+      const it = { T, V, root, left, right, tail, beam, sign, side, signs: V.bus && { out: signs.get(V.line + 'out'), in: signs.get(V.line + 'in') }, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, on: false, kinematic: true, shapes: [], stops: V.bus ? stopsOf(V) : [] };
       for (const [, , hx, hz] of T.solids) {
         const s = colliders.obb(0, 0, 1, 0, hx, hz, -1000, -999, POST);
         s.d = { veh: it };
@@ -127,7 +112,7 @@ export class Traffic {
         it.on = on;
         it.root.visible = on;
         for (const s of it.shapes) s.f = on ? POST : 0;
-        if (!on) it.vx = it.vz = 0;
+        if (!on) it.vx = it.vz = it.beam.on = 0;
       }
       if (!on) continue;
       const T = it.T, a = Math.atan2(p.dx, p.dz), y = heightAt(p.x, p.z), h = T.L * 0.42;
@@ -140,6 +125,8 @@ export class Traffic {
         const [ox, oz, , , top] = T.solids[i];
         colliders.move(shape, p.x + ox * c + oz * s, p.z - ox * s + oz * c, c, -s, y - 0.2, y + top);
       });
+      const ahead = T.z1 + 5, lx = p.x + p.dx * ahead, lz = p.z + p.dz * ahead;
+      Object.assign(it.beam, { x: lx, y: y + 1.2, z: lz, floor: heightAt(lx, lz), on: 1 });
       it.left.visible = p.signal < 0 && blink;
       it.right.visible = p.signal > 0 && blink;
       it.tail.emissiveIntensity = this.night * 0.7 + (p.braking ? 1.6 : 0);
@@ -147,11 +134,9 @@ export class Traffic {
     }
   }
 
-  /** Night level from the sky (0 by day, 1 at night): the headlight pools on the road. */
+  /** Night level from the sky (0 by day, 1 at night), for the tail lights. Headlights light the road through render/emitters.js. */
   light(day) {
     this.night = Math.max(0, Math.min(1, 1 - day * 1.4));
-    this.pool.opacity = this.night * 0.55;
-    this.pool.visible = this.night > 0.02;
   }
 
   /** Vehicles on the map near the player, for what bumps into them. */

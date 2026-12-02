@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { frame, merge, post, block, solid, signTexture, isTyping } from '../activities/kit/clubkit.js';
 import { paintMaterial, readable } from '../render/paint.js';
+import { addEmitter } from '../render/emitters.js';
 import { propMaterial } from '../activities/kit/socialkit.js';
 import { slopeAt } from './terrain.js';
 import { isClear, nearestPath } from './clear.js';
@@ -36,6 +37,8 @@ export class BusStops {
       solid(f, 0, 0, 0.2, 0.2, y - 0.2, y + 2.9);
       const at = f.pt(0.36, 0);
       signs.push(new THREE.PlaneGeometry(0.62, 0.78).rotateY(heading).translate(at.x, y + 2.45, at.z));
+      const glow = f.pt(0.36, 0.5);
+      addEmitter({ x: glow.x, y: y + 2.5, z: glow.z, color: '#dfeaff', power: 0.6, range: 6, floor: y, pool: 1.8, halo: 0.5, rank: 1.1 });
       const a = f.pt(0, 1.6);
       this.list.push({ name: s.n, ref: s.ref || '', x, z, y, arrive: { x: a.x, z: a.z, heading: heading + Math.PI } });
     }

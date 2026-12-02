@@ -5,6 +5,7 @@ import { PAINT } from '../render/paint.js';
 import { colliders, POST } from './colliders.js';
 import { QUALITY } from '../core/quality.js';
 import { isClear } from './clear.js';
+import { addEmitter } from '../render/emitters.js';
 
 function glowTexture() {
   const cv = document.createElement('canvas');
@@ -104,6 +105,7 @@ export function addLamps(data, group, paint) {
   halo.visible = false;
   group.add(halo);
   const heads = spots.map(([x, z]) => heightAt(x, z) + 4.27);
+  spots.forEach(([x, z], i) => addEmitter({ x, y: heads[i] - 0.15, z, color: '#ffd0a0', power: 0.7, range: 13, rank: 0.7 }));
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3();
   const cells = new Map();
   const placed = spots.map(([x, z], i) => {
