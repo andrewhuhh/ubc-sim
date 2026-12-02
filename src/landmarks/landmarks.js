@@ -4,6 +4,7 @@ import { addFountain } from './fountain.js';
 import { WIND, WIND_GLSL, WIND_PERIOD } from '../render/wind.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { addArtworks, artPoi } from './artworks.js';
+import { readable } from '../render/paint.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
@@ -12,6 +13,8 @@ const POND = [-1137, -1020];
 const MOA_HALL = [-1132, -985];
 const CHAN_HALL = { x: -767, z: -1023, r: 21, h: 22 };
 const NEST = [-392, -677];
+const STAND = { x: -128.4, z: 699.7, r0: 124.3, a0: -0.81, a1: -0.18 };
+const SEAT_ROWS = 24, ROW_D = 0.9, ROW_H = 0.42, WALK_H = 1.3, BACK_D = 31.5, BOX_H = 14.5, ROOF_D = 4, ROOF_Y = 18.2;
 
 let plan = null;
 
@@ -176,6 +179,21 @@ addLandmarks.prepare = (data) => {
     Object.assign(parts[0], { n: 'AMS Student Nest', lh: parts[0].H + 4 });
     for (const b of parts) b.st = 'glass';
     plan.nest = parts.map((b) => ({ b, y: baseOf(b) }));
+  }
+
+  const bowl = data.areas.find((a) => a.n === 'Thunderbird Stadium');
+  if (bowl) {
+    const { x, z, r0, a0, a1 } = STAND;
+    const inStand = (b) => {
+      const [bx, bz] = mean(b.p), r = Math.hypot(bx - x, bz - z), a = Math.atan2(bz - z, bx - x);
+      return !b.n && r > r0 && r < r0 + BACK_D + 2 && a > a0 && a < a1;
+    };
+    data.buildings = data.buildings.filter((b) => !inStand(b));
+    const arc = (r, from, to) => Array.from({ length: 13 }, (_, i) => { const a = from + ((to - from) * i) / 12; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; }).flat();
+    const y = baseOf({ p: [...arc(r0, a0, a1), ...arc(r0 + BACK_D, a1, a0)] });
+    add([...arc(r0 + ROOF_D, a0, a1), ...arc(r0 + BACK_D + 0.5, a1, a0)], ROOF_Y + 0.6, { m: ROOF_Y, skip: true, y });
+    const field = data.areas.find((a) => a !== bowl && a.t === 'pitch' && inside(bowl.p, ...mean(a.p)));
+    plan.stadium = { ...STAND, y, field: field && obb(field.p) };
   }
 
   const rose = data.areas.find((a) => a.n === 'Rose Garden');
@@ -581,6 +599,8 @@ export function addLandmarks({ data, group, paint }) {
     solid(o, s0 - 13.6, t0 + ((N - 1) * step) / 2, 14.1, ((N - 1) * step + 1.1) / 2, o.y, o.y + 1.0);
   }
 
+  if (plan.stadium) addStadium(plan.stadium, { M, mats, merge, mesh, box, paint });
+
   if (plan.rose) {
     const o = plan.rose, F = frameM(o);
     const { L, W } = o;
@@ -722,4 +742,186 @@ export function addLandmarks({ data, group, paint }) {
     },
     fountain: fountain && fountain.physics,
   };
+}
+
+function addStadium(S, { M, mats, merge, mesh, box, paint }) {
+  const N = 24, { y } = S;
+  const navy = M('#002145', { roughness: 0.7 }), gold = M('#f2a900', { roughness: 0.45, metalness: 0.3 });
+  const er = (a) => new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+  const P = (r, a, h) => new THREE.Vector3(S.x + Math.cos(a) * r, y + h, S.z + Math.sin(a) * r);
+  const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
+  const face = { up: () => UP, down: () => DOWN, in: (a) => er(a).negate(), out: (a) => er(a) };
+  const tri = (pos, uv, pts, uvs, want) => {
+    const n = new THREE.Vector3().subVectors(pts[1], pts[0]).cross(new THREE.Vector3().subVectors(pts[2], pts[0]));
+    for (const i of n.dot(want) < 0 ? [0, 2, 1] : [0, 1, 2]) { pos.push(pts[i].x, pts[i].y, pts[i].z); uv.push(...uvs[i]); }
+  };
+  const strip = (r0, h0, r1, h1, dir, v0 = 0, v1 = 1, out = { pos: [], uv: [] }) => {
+    for (let i = 0; i < N; i++) {
+      const a = S.a0 + ((S.a1 - S.a0) * i) / N, b = S.a0 + ((S.a1 - S.a0) * (i + 1)) / N, want = face[dir]((a + b) / 2);
+      const q = [P(r0, a, h0), P(r0, b, h0), P(r1, b, h1), P(r1, a, h1)], t = [[i / N, v0], [(i + 1) / N, v0], [(i + 1) / N, v1], [i / N, v1]];
+      tri(out.pos, out.uv, [q[0], q[1], q[2]], [t[0], t[1], t[2]], want);
+      tri(out.pos, out.uv, [q[0], q[2], q[3]], [t[0], t[2], t[3]], want);
+    }
+    return out;
+  };
+  const geo = ({ pos, uv }) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return g;
+  };
+  const r0 = S.r0, rowR = (k) => r0 + 1.6 + k * ROW_D, rowH = (k) => WALK_H + k * ROW_H, top = rowH(SEAT_ROWS), rb = r0 + BACK_D;
+
+  const seats = { pos: [], uv: [] };
+  for (let k = 0; k < SEAT_ROWS; k++) {
+    strip(rowR(k), rowH(k), rowR(k), rowH(k + 1), 'in', k / SEAT_ROWS, (k + 1) / SEAT_ROWS, seats);
+    strip(rowR(k), rowH(k + 1), rowR(k + 1), rowH(k + 1), 'up', (k + 1) / SEAT_ROWS, (k + 1) / SEAT_ROWS, seats);
+  }
+  const seatTex = canvasTex(2048, 256, (g, w, h) => {
+    g.fillStyle = '#0b3d7a';
+    g.fillRect(0, 0, w, h);
+    const row = h / SEAT_ROWS;
+    g.fillStyle = '#062a57';
+    for (let k = 0; k < SEAT_ROWS; k++) g.fillRect(0, k * row + row * 0.7, w, row * 0.3);
+    g.fillStyle = '#f2a900';
+    g.font = 'bold ' + Math.round(h * 0.5) + 'px Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('THUNDERBIRDS', w / 2, h * 0.42);
+    g.fillStyle = '#8f949a';
+    for (let i = 1; i < 8; i++) if (i !== 4) g.fillRect((i / 8) * w - 10, 0, 20, h);
+  });
+  mesh(geo(seats), paint(new THREE.MeshStandardMaterial({ map: seatTex, roughness: 0.75 })));
+
+  const C = merge(mats.concrete);
+  const add = (m, part) => merge(m).add(geo(part));
+  add(mats.concrete, strip(r0, -1.5, r0, WALK_H, 'in'));
+  add(mats.concrete, strip(r0, WALK_H, rowR(0), WALK_H, 'up'));
+  add(navy, strip(r0 - 0.02, WALK_H - 0.5, r0 - 0.02, WALK_H, 'in'));
+  add(mats.concrete, strip(rowR(SEAT_ROWS), top, rowR(SEAT_ROWS), BOX_H, 'in'));
+  add(mats.darkGlass, strip(rowR(SEAT_ROWS) - 0.05, top + 0.6, rowR(SEAT_ROWS) - 0.05, BOX_H - 0.5, 'in'));
+  add(mats.concrete, strip(rowR(SEAT_ROWS), BOX_H, rb, BOX_H, 'up'));
+  add(mats.concrete, strip(rb, -1.5, rb, BOX_H, 'out'));
+  add(navy, strip(rb + 0.03, BOX_H - 2.2, rb + 0.03, BOX_H - 0.6, 'out'));
+  add(gold, strip(rb + 0.04, BOX_H - 2.6, rb + 0.04, BOX_H - 2.2, 'out'));
+
+  const prof = [[0, -1.5], [0, WALK_H], [1.6, WALK_H]];
+  for (let k = 0; k < SEAT_ROWS; k++) prof.push([1.6 + k * ROW_D, rowH(k + 1)], [1.6 + (k + 1) * ROW_D, rowH(k + 1)]);
+  prof.push([BACK_D - 8.3, BOX_H], [BACK_D, BOX_H], [BACK_D, -1.5]);
+  const shape = prof.map(([d, h]) => new THREE.Vector2(d, h));
+  const caps = { pos: [], uv: [] };
+  for (const [a, sgn] of [[S.a0, -1], [S.a1, 1]]) {
+    const want = new THREE.Vector3(-Math.sin(a) * sgn, 0, Math.cos(a) * sgn);
+    for (const t of THREE.ShapeUtils.triangulateShape(shape, [])) tri(caps.pos, caps.uv, t.map((i) => P(r0 + shape[i].x, a, shape[i].y)), [[0, 0], [0, 0], [0, 0]], want);
+  }
+  C.add(geo(caps));
+
+  const ry = ROOF_Y, rf = r0 + ROOF_D, rbk = rb + 0.5;
+  add(mats.zinc, strip(rf, ry + 0.6, rbk, ry + 0.6, 'up'));
+  add(mats.white, strip(rf, ry, rbk, ry, 'down'));
+  add(mats.zinc, strip(rbk, ry, rbk, ry + 0.6, 'out'));
+  const fasciaTex = canvasTex(2048, 48, (g, w, h) => {
+    g.fillStyle = '#002145';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f2a900';
+    g.fillRect(0, h - 6, w, 6);
+    g.fillRect(0, 0, w, 3);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = 'bold 30px Arial, sans-serif';
+    g.fillStyle = '#ffffff';
+    g.fillText('THUNDERBIRD STADIUM', w / 2, h / 2 - 1);
+    g.fillStyle = '#f2a900';
+    for (const u of [0.18, 0.82]) g.fillText('UBC', w * u, h / 2 - 1);
+  });
+  mesh(geo(strip(rf - 0.05, ry - 1.0, rf - 0.05, ry + 0.8, 'in')), readable(paint(new THREE.MeshStandardMaterial({ map: fasciaTex, roughness: 0.6 }))), null, { cast: false });
+  add(mats.white, strip(rf - 0.05, ry - 1.0, rf, ry - 1.0, 'down'));
+
+  const Dm = merge(mats.darkMetal);
+  const beam = (p, q, w) => {
+    const m = new THREE.Matrix4().lookAt(p, q, UP).setPosition(p.clone().add(q).multiplyScalar(0.5));
+    Dm.add(box(w, w, p.distanceTo(q)), m);
+  };
+  const MAST = 25;
+  for (let i = 0; i <= 8; i++) {
+    const a = S.a0 + 0.012 + ((S.a1 - S.a0 - 0.024) * i) / 8, c = P(rb - 1.2, a, 0);
+    Dm.add(box(0.6, ry - BOX_H, 0.6), T(c.x, y + (BOX_H + ry) / 2, c.z));
+    Dm.add(box(0.5, MAST - ry, 0.5), T(c.x, y + (ry + MAST) / 2, c.z));
+    colliders.cyl(c.x, c.z, 0.4, y + BOX_H, y + MAST, POST);
+    const mt = P(rb - 1.2, a, MAST);
+    for (const d of [ROOF_D + 1.5, 16, BACK_D + 0.5]) beam(mt, P(r0 + d, a, ry + 0.6), 0.18);
+  }
+
+  const NC = 12, half = (S.a1 - S.a0) / NC / 2;
+  for (let i = 0; i < NC; i++) {
+    const am = S.a0 + (2 * i + 1) * half, ux = -Math.sin(am), uz = Math.cos(am);
+    const slab = (d0, d1, h) => {
+      const rm = r0 + (d0 + d1) / 2;
+      colliders.obb(S.x + Math.cos(am) * rm, S.z + Math.sin(am) * rm, ux, uz, Math.tan(half) * (r0 + d1) + 0.05, (d1 - d0) / 2, y - 1.5, y + h, ARCH);
+    };
+    slab(0, 1.6, WALK_H);
+    for (let k = 0; k < SEAT_ROWS; k++) slab(1.6 + k * ROW_D, 1.6 + (k + 1) * ROW_D, rowH(k + 1));
+    slab(1.6 + SEAT_ROWS * ROW_D, BACK_D, BOX_H);
+  }
+
+  if (!S.field) return;
+  const o = { ...S.field, y: heightAt(S.field.x, S.field.z) }, F = frameM(o);
+  const { L, W } = o, YD = 0.9144;
+  const fieldTex = canvasTex(2048, 1024, (g, w, h) => {
+    const px = w / L, fl = 150 * YD * px, fw = 65 * YD * px, x0 = (w - fl) / 2, z0 = (h - fw) / 2, yd = YD * px;
+    g.fillStyle = '#3c8a3f';
+    g.fillRect(0, 0, w, h);
+    for (let k = 0; k < 22; k++) {
+      g.fillStyle = k % 2 ? '#3f9243' : '#378139';
+      g.fillRect(x0 + (20 + k * 5) * yd, z0, 5 * yd, fw);
+    }
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const side of [0, 1]) {
+      const ex = side ? x0 + 130 * yd : x0;
+      g.fillStyle = '#002145';
+      g.fillRect(ex, z0, 20 * yd, fw);
+      g.save();
+      g.translate(ex + 10 * yd, h / 2);
+      g.rotate(side ? Math.PI / 2 : -Math.PI / 2);
+      g.fillStyle = '#f2a900';
+      g.font = 'bold ' + Math.round(10 * yd) + 'px Arial, sans-serif';
+      g.fillText('THUNDERBIRDS', 0, 0, fw * 0.9);
+      g.restore();
+    }
+    g.strokeStyle = g.fillStyle = '#f4f4ee';
+    g.lineWidth = Math.max(3, 0.25 * px);
+    g.strokeRect(x0, z0, fl, fw);
+    g.font = 'bold ' + Math.round(3.2 * yd) + 'px Arial, sans-serif';
+    for (let k = 0; k <= 22; k++) {
+      const lx = x0 + (20 + k * 5) * yd, yard = Math.min(k, 22 - k) * 5;
+      g.lineWidth = Math.max(3, (k === 0 || k === 22 ? 0.4 : 0.2) * px);
+      g.beginPath(); g.moveTo(lx, z0); g.lineTo(lx, z0 + fw); g.stroke();
+      if (yard && yard % 10 === 0) for (const t of [z0 + 10 * yd, z0 + fw - 10 * yd]) g.fillText(String(yard), lx, t);
+      if (k < 22) for (let j = 1; j < 5; j++) for (const t of [z0 + 24 * yd, z0 + fw - 24 * yd]) g.fillRect(lx + j * yd - 1.5, t - yd / 2, 3, yd);
+    }
+    g.fillStyle = '#f2a900';
+    g.beginPath(); g.arc(w / 2, h / 2, 6 * yd, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#002145';
+    g.font = 'bold ' + Math.round(5 * yd) + 'px Georgia, serif';
+    g.fillText('UBC', w / 2, h / 2 + 2);
+  });
+  fieldTex.anisotropy = 8;
+  const rel = (s, t) => heightAt(...at(o, s, t)) - o.y;
+  const turf = new THREE.PlaneGeometry(L, W, Math.ceil(L / 3), Math.ceil(W / 3)).rotateX(-Math.PI / 2);
+  const tp = turf.attributes.position;
+  for (let i = 0; i < tp.count; i++) tp.setY(i, rel(tp.getX(i), tp.getZ(i)) + 0.09);
+  turf.computeVertexNormals();
+  mesh(turf, paint(new THREE.MeshStandardMaterial({ map: fieldTex, roughness: 0.95 })), F, { cast: false });
+
+  const G = merge(gold);
+  for (const side of [-1, 1]) {
+    const s = side * 55 * YD, base = rel(s, 0), Fm = F.clone().multiply(T(s, base, 0));
+    G.add(new THREE.CylinderGeometry(0.15, 0.18, 3.05, 8), Fm.clone().multiply(T(side * 1.2, 1.52, 0)));
+    G.add(box(1.3, 0.18, 0.18), Fm.clone().multiply(T(side * 0.6, 2.96, 0)));
+    G.add(box(0.14, 0.14, 5.64), Fm.clone().multiply(T(0, 3.05, 0)));
+    for (const t of [-2.82, 2.82]) G.add(new THREE.CylinderGeometry(0.06, 0.06, 9, 6), Fm.clone().multiply(T(0, 7.55, t)));
+    colliders.cyl(...at(o, s + side * 1.2, 0), 0.2, o.y + base, o.y + base + 3.05, POST);
+  }
 }
