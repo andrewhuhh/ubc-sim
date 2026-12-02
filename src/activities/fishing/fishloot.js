@@ -1,5 +1,6 @@
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
 export const SHINY_ODDS = 1 / 128;
+export const TREASURE_ODDS = 1 / 1000;
 const TIDE_HOURS = 12.42;
 
 const item = (kind, id, name, tier, kg, cm, w, diff, model, opts = {}) => ({ id, name, kind, tier, kg, cm, w, diff, model, mod: {}, note: '', water: 'sea', where: null, shiny: null, ...opts });
@@ -224,12 +225,15 @@ const pick = (list, rand) => {
 
 export function roll(zone, tags, rand = Math.random) {
   const all = pool(zone, tags);
+  const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
-  if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1)) list = all.filter(([it]) => it.kind === 'junk');
+  if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
+  else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
     const tw = tierWeights(zone, tags);
-    const tier = pick(tw.map((w, t) => [t, all.some(([it, iw]) => it.kind !== 'junk' && it.tier === t && iw > 0) ? w : 0]), rand);
-    list = all.filter(([it]) => it.kind !== 'junk' && it.tier === tier);
+    const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
+    const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
+    list = bites.filter(([it]) => it.tier === tier);
   }
   const it = pick(list, rand);
   const [lo, hi] = it.kg;
@@ -238,6 +242,35 @@ export function roll(zone, tags, rand = Math.random) {
   const kg = raw < 0.1 ? Math.round(raw * 1000) / 1000 : Math.round(raw * 10) / 10;
   const shiny = !!it.shiny && rand() < SHINY_ODDS;
   return { item: it, kg, cm: lengthOf(it, kg), size, shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
+}
+
+/** A catch rolled elsewhere (the server's roll) in the shape roll() returns. */
+export function catchOf(id, kg, shiny = false) {
+  const it = BY_ID[id];
+  if (!it) return null;
+  const [lo, hi] = it.kg, size = hi > lo ? Math.max(0, Math.min(1, (kg - lo) / (hi - lo))) : 0.5;
+  return { item: it, kg, cm: lengthOf(it, kg), size, shiny: !!shiny && !!it.shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
+}
+
+/** Conditions a notebook entry learns about a species. */
+export const LEARN = ['day', 'night', 'twilight', 'rain', 'fog', 'snow', 'lowTide', 'highTide', 'spring', 'summer', 'fall', 'winter', 'sand', 'rock', 'perfect'];
+
+/** Adds a catch to a fish notebook ({ v, total, species }) in place. Returns whether it was a first or a record. */
+export function recordCatch(book, c, at, tags, now) {
+  const prev = book.species[c.id];
+  const e = prev || { n: 0, s: 0, kg: 0, cm: null, first: now, at };
+  const prevKg = prev ? e.kg : null;
+  e.n++;
+  if (c.shiny) e.s++;
+  if (tags.includes('perfect')) e.p = (e.p || 0) + 1;
+  e.w = [...new Set([...(e.w || (e.at ? [e.at] : [])), at])].slice(0, 40);
+  e.c = [...new Set([...(e.c || []), ...LEARN.filter((t) => tags.includes(t))])];
+  if (c.kg > e.kg) e.kg = c.kg;
+  const cm = lengthOf(BY_ID[c.id], c.kg);
+  if (cm && cm > (e.cm || 0)) e.cm = cm;
+  book.species[c.id] = e;
+  book.total++;
+  return { first: !prev, record: !!prev && c.kg > prevKg, prevKg };
 }
 
 export function lengthOf(it, kg) {

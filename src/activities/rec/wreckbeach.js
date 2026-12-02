@@ -202,7 +202,7 @@ export class WreckBeach {
   finish() {
     const r = this.run;
     const total = Math.max(0, r.t - (r.bonus ? BONUS : 0));
-    earn(6, 'trail6');
+    earn(20, 'trail6');
     const prev = this.best.times[0]?.t;
     this.best.times = [...this.best.times, { t: total, sunset: r.bonus }].sort((a, b) => a.t - b.t).slice(0, 5);
     saveBest('ubcsim.trail6', this.best);

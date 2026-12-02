@@ -1,0 +1,98 @@
+// The Messages app: 1:1 conversations with unread counts, and one conversation at a time with a reply box.
+import { ICONS } from './icons.js';
+import { SOCIAL } from '../../net/protocol.js';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const ERRORS = { rate_limited: 'Slow down a little.', wait_reply: 'Wait for a reply first.', not_found: "Can't message this player.", bad_message: '' };
+const timeFmt = new Intl.DateTimeFormat('en-CA', { hour: 'numeric', minute: '2-digit' });
+const dayFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric' });
+const when = (t) => (Date.now() - t < 20 * 3600 * 1000 ? timeFmt.format(t) : dayFmt.format(t));
+
+export function messagesApp({ social, isOpen, toast }) {
+  let el = null, list = null, view = null, code = null, messages = [], name = '', loading = 0;
+  const drawList = () => {
+    view.hidden = true;
+    list.hidden = false;
+    list.innerHTML = !social.ready ? '<p class="ph-empty">Messages need a connection.</p>' : social.threads.length
+      ? '<ul class="ui-group ms-threads">' + social.threads.map((t) => '<li class="ui-row' + (t.unread ? ' unread' : '') + '" data-code="' + esc(t.code) + '"><span class="fr-name"><b>' + esc(t.name || 'Player') + '</b><small>' + (t.last.from === social.code ? 'You: ' : '') + esc(t.last.body) + '</small></span><small class="ms-when">' + when(t.last.at) + '</small></li>').join('') + '</ul>'
+      : '<p class="ph-empty">No messages yet.</p>';
+  };
+  const drawThread = (scroll) => {
+    const log = view.querySelector('.ms-log');
+    view.querySelector('.ms-with').textContent = name;
+    log.innerHTML = messages.map((m) => '<li class="' + (m.from === social.code ? 'me' : 'them') + '">' + esc(m.body) + '</li>').join('') || '<li class="ms-none">Say hi.</li>';
+    if (scroll) log.scrollTop = log.scrollHeight;
+  };
+  const openThread = async (c) => {
+    code = c;
+    name = social.name(c) || 'Player';
+    messages = [];
+    list.hidden = true;
+    view.hidden = false;
+    drawThread(true);
+    const mine = ++loading;
+    const got = await social.conversation(c);
+    if (mine !== loading || code !== c) return;
+    messages = got || [];
+    drawThread(true);
+    social.markRead(c);
+    view.querySelector('input').focus();
+  };
+  const back = () => {
+    if (!code) return false;
+    code = null;
+    drawList();
+    return true;
+  };
+  return {
+    id: 'messages',
+    name: 'Messages',
+    icon: ICONS.messages,
+    color: '#30b0c7',
+    open: openThread,
+    render(root) {
+      el = root;
+      el.innerHTML = '<div class="ms-list"></div><div class="ms-thread" hidden><div class="ms-head"><button type="button" class="ph-back ms-back">&lsaquo; Messages</button><b class="ms-with"></b></div><ul class="ms-log"></ul>' +
+        '<form class="ms-form"><input class="ui-input" name="body" maxlength="' + SOCIAL.messageMax + '" placeholder="Message" autocomplete="off" aria-label="Message"><button class="ui-btn sm" type="submit">Send</button></form></div>';
+      list = el.querySelector('.ms-list');
+      view = el.querySelector('.ms-thread');
+      list.addEventListener('click', (e) => {
+        const row = e.target.closest('[data-code]');
+        if (row) openThread(row.dataset.code);
+      });
+      view.querySelector('.ms-back').addEventListener('click', back);
+      view.querySelector('form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = e.target.elements.body, body = input.value.trim(), to = code;
+        if (!body || !to) return;
+        input.value = '';
+        const r = await social.send(to, body);
+        if (r.error) {
+          if (!input.value) input.value = body;
+          if (ERRORS[r.error] !== '') toast(ERRORS[r.error] || "Couldn't send. Try again.", 1800);
+          return;
+        }
+        if (code !== to) return;
+        messages.push(r.message);
+        drawThread(true);
+      });
+      social.listen('message', (m) => {
+        if (m.from !== code || !isOpen()) return;
+        messages.push(m);
+        drawThread(true);
+        social.markRead(code);
+      });
+      social.listen('threads', () => { if (!el.hidden && !code) drawList(); });
+    },
+    viewing: (c) => isOpen() && code === c,
+    onOpen() {
+      if (code) {
+        social.markRead(code);
+        return openThread(code);
+      }
+      drawList();
+    },
+    onLeave() {},
+    back,
+  };
+}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Avatar, makeBike } from '../player/avatar.js';
+import { unpackTumble, wrap } from '../player/tumble.js';
 import { heightAt, GROUND } from '../world/terrain.js';
 
 const MAX_RENDERED = 8;
@@ -37,6 +38,7 @@ export class RemotePlayers {
     this.pickAt = 0;
     this.said = new Map();
     this.hidden = null;
+    this.isFriend = () => false;
     this.seatOf = null;
     net.on('leave', (peer) => this.remove(peer.id));
     net.on('emote', (data, from) => {
@@ -184,7 +186,11 @@ export class RemotePlayers {
       e.crouch = (e.crouch || 0) + ((s.pose ? 1 : 0) - (e.crouch || 0)) * ease;
       e.slide = (e.slide || 0) + ((s.pose === 2 ? 1 : 0) - (e.slide || 0)) * ease;
       const fx = e.avatar.remote(dt, peer.away ? 0 : s.act);
-      e.avatar.animate(dt, peer.away ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide });
+      const tilt = unpackTumble(peer.away ? 0 : s.tilt || 0), T = (e.tumble ||= { pitch: 0, roll: 0, tuck: 0, dive: 0, spread: 0 }), spin = 1 - Math.exp(-14 * dt), blend = 1 - Math.exp(-8 * dt);
+      T.pitch += wrap(tilt.pitch - T.pitch) * spin;
+      T.roll += wrap(tilt.roll - T.roll) * spin;
+      for (const k of ['tuck', 'dive', 'spread']) T[k] += (tilt[k] - T[k]) * blend;
+      e.avatar.animate(dt, peer.away ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide });
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       const shadow = d < SHADOW_RANGE;
       if (shadow !== e.shadow) {
@@ -199,6 +205,8 @@ export class RemotePlayers {
       }
       const text = peer.away ? peer.name + ' (away)' : peer.name;
       if (e.tag.textContent !== text) e.tag.textContent = text;
+      const friend = this.isFriend(peer.code);
+      if (e.tag.classList.contains('friend') !== friend) e.tag.classList.toggle('friend', friend);
       e.tag.style.display = 'block';
       e.tag.style.transform = 'translate(' + ((proj.x + 1) / 2 * W).toFixed(1) + 'px,' + ((1 - proj.y) / 2 * H).toFixed(1) + 'px) translate(-50%,-100%)';
       e.tag.style.opacity = String(Math.max(0.35, 1 - d / TAG_RANGE));

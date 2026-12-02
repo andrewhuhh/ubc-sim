@@ -2,7 +2,7 @@
 // Pure: it imports nothing, so the Worker, the tests and the client all load the same file.
 
 /** Bumped when a request or response shape changes incompatibly. Sent as the X-UBCSim-Protocol header. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const API = '/api';
 export const SESSION_COOKIE = 'ubcsim_session';
 
@@ -10,7 +10,7 @@ export const SESSION_COOKIE = 'ubcsim_session';
 export const SIGNIN_PARAM = 'signin';
 
 export const NAME_MAX = 18;
-export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor'];
+export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor', 'outfit'];
 
 /** Save blob shape version (`v` in the blob). 1 was a flat `keys` map; 2 groups the keys into `sections`. */
 export const SAVE_SHAPE = 2;
@@ -33,10 +33,12 @@ export const SECTIONS = {
   fishing: { v: 1, keys: ['fishbook', 'fishing', 'fishstashed'] },
   fungi: { v: 1, keys: ['fungi', 'cultivatedFungi'] },
   notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'hopBest', 'funbest'] },
-  farm: { v: 1, keys: ['farm', 'farming'] },
+  farm: { v: 1, keys: ['farm', 'farming', 'plots'] },
   shops: { v: 1, keys: ['shops'] },
   held: { v: 1, keys: ['held'] },
-  waypoints: { v: 1, keys: ['waypoints'] },
+  waypoints: { v: 1, keys: ['waypoints', 'busstops'] },
+  wardrobe: { v: 1, keys: ['wardrobe'] },
+  closet: { v: 1, keys: ['closet'] },
 };
 
 /** Every saved key, and the section each one belongs to. */
@@ -44,20 +46,33 @@ export const SAVE_KEYS = Object.values(SECTIONS).flatMap((s) => s.keys);
 export const SECTION_OF = Object.fromEntries(Object.entries(SECTIONS).flatMap(([name, s]) => s.keys.map((k) => [k, name])));
 
 /**
- * The server's cap on wallet gains between writes, in cents: a token bucket that holds up to `burst` and
- * refills at `perMinute`. A write that gains more than the bucket holds is clamped and logged as an anomaly.
- * Spending is never capped. The first write of a wallet (the import) is only held to WALLET_MAX_CENTS.
+ * Keys the server owns: the economy and the collections that come from it. PUT /api/save never writes them
+ * (the other keys of their sections stay the client's); they change only through POST /api/econ
+ * (src/economy/actions.js). A new account starts with an empty economy.
  */
-export const WALLET_GAIN = { burst: 1_000_000, perMinute: 100_000 };
+export const OWNED = ['wallet', 'backpack', 'shops', 'fishbook', 'fungi', 'plots', 'closet'];
+
+/** The OWNED keys found in a set of sections, as { key: value }. */
+export function ownedKeys(sections) {
+  const out = {};
+  for (const sec of Object.values(sections || {})) for (const k of OWNED) if (sec?.keys && k in sec.keys) out[k] = sec.keys[k];
+  return out;
+}
+
+/** POST /api/econ: { cid, acts } where cid names the device's action queue and each act is { n, ...action }. */
+export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };
 
 /**
- * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string }} Look
+ * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string }} Look
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null }} Account
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
  * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null }} SaveState  GET /api/save
  * @typedef {{ version: number, updatedAt: number, dropped: string[], adjusted?: Record<string, SaveSection> }} SaveWritten
- *   PUT /api/save: the sections sent replace the stored ones and the rest are kept; `adjusted` holds any section the server changed (a clamped wallet)
+ *   PUT /api/save: the sections sent replace the stored ones and the rest are kept; `adjusted` holds the server's copy of any OWNED section it didn't take
+ * @typedef {{ cid: string, acts: Array<{ n: number, t: string }> }} EconRequest  POST /api/econ
+ * @typedef {{ version: number, from: number, seen: number, sections: Record<string, SaveSection>, results: Array<{ n: number, ok?: boolean, err?: string, dup?: boolean }> }} EconResponse
+ *   `from` is the save version the actions were applied to and `seen` the last act number taken from this cid
  * @typedef {{ account: Account, save: { version: number }, created: boolean }} SessionResponse  POST /api/session
  * @typedef {{ name?: string, look?: Look }} ProfileRequest  PUT /api/profile
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
@@ -163,8 +178,11 @@ export function cleanSave(blob) {
 
 // Realtime (/api/rt): one WebSocket per player to a Region Durable Object (server/region.js).
 // Text frames are JSON. Client to server: [to, msg], where to is a connection id (tid) or 0 for "everyone who should hear it"
-// and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello) or ['v', signal] for voice.
-// Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh] a player came into view, ['-', tid, gone] one left it,
+// and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello), ['v', signal] for voice or ['t', x, z] to
+// announce a jump the game is about to make (respawn, waypoint, fast travel), which the movement checks then allow.
+// The region checks the paintball events 'shot', 'hit' and 'out' and relays only those it vouches for, marked v: 1 (see RT.combat);
+// it credits confirmed knockouts itself and tells the shooter with a 'paid' event from the knocked-out player.
+// Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh, code] a player came into view (code: their friend code), ['-', tid, gone] one left it,
 // and [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view).
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
 export const RT = {
@@ -182,7 +200,12 @@ export const RT = {
   textMax: 4096,
   /** Events every player in the region hears; the rest go to the players who can see the sender. */
   global: ['chat'],
+  /** Events the region checks and rewrites before relaying (server/region.js); clients may not send 'paid'. */
+  combat: ['shot', 'hit', 'out', 'paid'],
 };
+
+/** Movement modes, by the index a packed state carries. */
+export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
 
 /** @returns {string | null} a room code (net.js room names) safe for a Durable Object name */
 export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.test(v) ? v : null);
@@ -190,10 +213,10 @@ export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.t
 /** The Region Durable Object name for a room. Every room is one region for now; the cell slot is where chunk groups go. */
 export const regionName = (room, cell = 0) => room + '/' + cell;
 
-const STATE_BASE = 25, DRIVE_MAX = 6;
+const STATE_BASE = 25, DRIVE_MAX = 6, TILT = 128;
 
-/** Byte size of a packed movement state ([t, x, y, z, heading, mode, speed, tp, drive?, pose?] from net.js). */
-export const stateBytes = (a) => STATE_BASE + 4 * Math.min(DRIVE_MAX, Array.isArray(a[8]) ? a[8].length : 0);
+/** Byte size of a packed movement state ([t, x, y, z, heading, mode, speed, tp, drive?, pose?, tilt?] from net.js). The body tilt (pitch and roll in 16 bits) is a 2-byte tail flagged in the drive-count byte. */
+export const stateBytes = (a) => STATE_BASE + 4 * Math.min(DRIVE_MAX, Array.isArray(a[8]) ? a[8].length : 0) + (a[10] & 65535 ? 2 : 0);
 
 /** Writes a packed state at byte offset o of a DataView and returns the offset after it. */
 export function writeState(dv, o, a) {
@@ -207,26 +230,82 @@ export function writeState(dv, o, a) {
   dv.setUint16(o + 19, Math.round(clampNum(Number(a[6]) || 0, 0, 6553) * 10), true);
   dv.setUint16(o + 21, a[7] & 65535, true);
   dv.setUint8(o + 23, (a[9] | 0) & 255);
-  dv.setUint8(o + 24, drive.length);
+  const tilt = a[10] & 65535, end = o + STATE_BASE + drive.length * 4;
+  dv.setUint8(o + 24, drive.length | (tilt ? TILT : 0));
   drive.forEach((v, i) => dv.setFloat32(o + STATE_BASE + i * 4, v, true));
-  return o + STATE_BASE + drive.length * 4;
+  if (!tilt) return end;
+  dv.setUint16(end, tilt, true);
+  return end + 2;
 }
 
 /** Size of the state at byte offset o, or 0 when the bytes left can't hold it. */
 export function stateSizeAt(dv, o) {
   if (dv.byteLength - o < STATE_BASE) return 0;
-  const n = dv.getUint8(o + 24);
-  const size = STATE_BASE + 4 * n;
+  const b = dv.getUint8(o + 24), n = b & ~TILT;
+  const size = STATE_BASE + 4 * n + (b & TILT ? 2 : 0);
   return n <= DRIVE_MAX && dv.byteLength - o >= size ? size : 0;
 }
 
 /** Reads the state at byte offset o back into net.js's packed array. */
 export function readState(dv, o) {
-  const n = dv.getUint8(o + 24);
+  const b = dv.getUint8(o + 24), n = b & ~TILT;
   const a = [dv.getUint32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true), dv.getFloat32(o + 12, true), dv.getInt16(o + 16, true) / 10000, dv.getUint8(o + 18), dv.getUint16(o + 19, true) / 10, dv.getUint16(o + 21, true)];
-  const pose = dv.getUint8(o + 23);
-  if (n || pose) a.push(n ? Array.from({ length: n }, (_, i) => dv.getFloat32(o + STATE_BASE + i * 4, true)) : null);
-  if (pose) a.push(pose);
+  const pose = dv.getUint8(o + 23), tilt = b & TILT ? dv.getUint16(o + STATE_BASE + 4 * n, true) : 0;
+  if (n || pose || tilt) a.push(n ? Array.from({ length: n }, (_, i) => dv.getFloat32(o + STATE_BASE + i * 4, true)) : null);
+  if (pose || tilt) a.push(pose);
+  if (tilt) a.push(tilt);
   return a;
 }
 
+
+// Friends, messages and presence (server/social.js, server/presence.js). Players are addressed by a short public
+// friend code; account ids never leave the server.
+export const SOCIAL = {
+  codeLength: 7,
+  /** Friend codes use this alphabet (no 0/O, 1/I/L). */
+  codeAlphabet: '23456789ABCDEFGHJKMNPQRSTUVWXYZ',
+  friendsMax: 200,
+  /** Outgoing requests still waiting, and new requests per hour. */
+  pendingMax: 50,
+  requestsPerHour: 30,
+  messageMax: 500,
+  messagesPerMinute: 20,
+  /** Messages a player can send someone who isn't a friend before that player answers. */
+  strangerMax: 5,
+  page: 50,
+};
+
+/** @returns {string | null} an upper-cased friend code, or null when it can't be one */
+export function cleanCode(v) {
+  if (typeof v !== 'string') return null;
+  const s = v.replace(/[\s-]/g, '').toUpperCase();
+  return s.length === SOCIAL.codeLength && [...s].every((c) => SOCIAL.codeAlphabet.includes(c)) ? s : null;
+}
+
+/** @returns {string | null} a message body without control characters, capped at SOCIAL.messageMax, or null when empty */
+export function cleanMessage(v) {
+  if (typeof v !== 'string') return null;
+  const s = v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, SOCIAL.messageMax).trim();
+  return s || null;
+}
+
+/**
+ * @typedef {{ code: string, name: string | null, look: Look | null, since: number }} Friend
+ * @typedef {{ code: string, friends: Friend[], incoming: Friend[], outgoing: Friend[], blocked: { code: string, name: string | null }[] }} FriendsResponse
+ *   GET /api/friends, and every POST /api/friends ({ action: 'add' | 'accept' | 'decline' | 'cancel' | 'remove' | 'block' | 'unblock', code })
+ * @typedef {{ id: number, from: string, to: string, body: string, at: number, read: boolean }} Message  from and to are friend codes
+ * @typedef {{ code: string, name: string | null, last: Message, unread: number }} Thread  GET /api/messages
+ */
+
+// Presence (/api/presence): one WebSocket per tab to the global Presence Durable Object, for friends only.
+// Client to server: ['p', room, x, z, away] where it is (room null when multiplayer is off), at about 1 Hz;
+// ['c', code, signal] a call signal for a friend.
+// Server to client: ['f', [[code, room, x, z, away], ...]] friends that are online or moved (at most 1 Hz),
+// ['x', code] a friend went offline, ['r'] the friends list changed (refetch it), ['m', Message] a new message,
+// ['c', code, signal] a call signal from a friend.
+export const PRESENCE = {
+  path: API + '/presence',
+  /** Fan-out period. */
+  tick: 1000,
+  signalMax: 8192,
+};

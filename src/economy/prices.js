@@ -2,12 +2,16 @@ import { LOOT } from '../activities/fishing/fishloot.js';
 import { CROPS, TIERS as TIERS_LABEL } from '../activities/farm/farmloot.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
+import { BOXES, WEAR, wearBand } from '../player/cosmeticdata.js';
 
-export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm baskets', fungi: 'Mushrooms', seeds: 'Seeds' };
+export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm baskets', fungi: 'Mushrooms', seeds: 'Seeds', boxes: 'Boxes' };
+
+/** Categories no shop buys back on purpose: boxes are only opened. */
+export const KEPT = new Set(['boxes']);
 
 const FISH_TIER = [1.5, 4, 10, 25, 80];
-const GARDEN_TIER = [2, 5, 12, 50];
-const FUNGI_TIER = [1.5, 4, 12, 90];
+const GARDEN_TIER = [22, 44, 75, 125];
+const FUNGI_TIER = [3.5, 9.5, 28, 210];
 const SEED_TIER = [0.1, 0.25, 1, 4];
 const POINT = 0.08, SHINY = 10, DEEP = 1.4, BASKET = 1.2;
 
@@ -35,6 +39,7 @@ export const REGISTRY = {
   basket: { list: [{ id: 'farm', name: 'UBC Farm basket' }], cat: () => 'basket', base: () => 1, size: (it, e) => BASKET * (1 + 0.04 * (new Set(e.items).size - 1)) * (e.items || []).reduce((s, id) => s + (FARM[id] ? price({ k: 'produce', id }) : 0), 0) / 100, detail: (it, e) => (e.items?.length || 0) + ' items' },
   garden: { list: CROPS, cat: (it) => (it.category === 'Flowers' ? 'flowers' : 'produce'), base: (it) => GARDEN_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.v, it.range), detail: (it, e) => (Number.isFinite(e.v) ? (it.unit === 'cm' ? e.v.toFixed(1) + ' cm' : fmtKg(e.v)) : '') },
   seed: { list: CROPS.map((it) => ({ ...it, name: it.name + ' seed' })), cat: () => 'seeds', base: (it) => SEED_TIER[it.tier], size: () => 1, detail: (it) => TIERS_LABEL[it.tier] + ' packet' },
+  box: { list: BOXES, cat: () => 'boxes', base: (it) => it.price / 100, size: () => 1, detail: () => 'Open in your sewing kit' },
   fungi: { list: FUNGI, cat: () => 'fungi', base: (it) => FUNGI_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.kg, it.kg, 1.25), detail: (it, e) => (e.kg ? fmtKg(e.kg) : '') },
 };
 const BY = Object.fromEntries(Object.entries(REGISTRY).map(([k, r]) => [k, by(r.list)]));
@@ -51,3 +56,11 @@ export function price(e) {
   if (!it) return 0;
   return Math.max(1, Math.round(baseOf(e.k, e.id) * REGISTRY[e.k].size(it, e) * 100));
 }
+
+/** Cloth (economy/closet.js) by rarity band, in dollars, times its wear band's multiplier. Every shop buys it. */
+export const CLOTH_BAND = [0.3, 0.8, 2.5, 7, 20, 60];
+export const clothPrice = (b, w) => Math.max(1, Math.round(CLOTH_BAND[b] * WEAR[wearBand(w)].mult * 100));
+
+/** What a cosmetic piece is worth (shown in the kit; pieces aren't sold): by band, wear, and chromatic. */
+export const PIECE_BAND = [1, 3, 10, 35, 120, 500];
+export const piecePrice = (p, w, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * WEAR[wearBand(w)].mult * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));

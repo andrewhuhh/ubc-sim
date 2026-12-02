@@ -21,6 +21,7 @@
 
   <div id="hud" hidden>
     <div id="hud-btns"><button id="phone-btn" class="hud-btn" type="button" title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><i class="hud-dot" hidden></i></button><button id="journal-btn" class="hud-btn" type="button" title="Journal" aria-label="Journal"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9 7h6"/></svg></button></div>
+    <button id="call-chip" class="ui-chip sm" type="button" hidden><i></i><b></b><span></span></button>
     <div id="voice-me" class="ui-chip sm" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="voice-bars"><i></i><i></i><i></i></span><span>Talking</span></div>
     <div id="run" class="ui-card" hidden>
       <div class="run-head"><span id="run-name">Fountain hop</span><b id="run-time">0:00.0</b></div>
@@ -34,7 +35,6 @@
     <div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false" placeholder="Say something to everyone here · Enter to send, Esc to cancel"></div>
     <canvas id="minimap"></canvas>
     <div id="speedo" class="ui-hudtext"><b>0</b><span>km/h</span></div>
-    <div id="players" class="ui-card" hidden></div>
     <div id="fps" class="ui-hudtext" hidden></div>
     <div id="update" class="ui-card" role="status" hidden><span><b>A new version is out.</b> Reload to update, and you'll carry on from here.<small id="update-note" hidden>Players on the new version may see you glitch until you do.</small></span><button id="update-reload" class="ui-btn sm primary" type="button">Reload</button><button id="update-later" class="ui-btn sm ghost" type="button" title="Not now" aria-label="Not now">&times;</button></div>
   </div>
@@ -173,11 +173,12 @@
       </div>
     </div>
     <div data-app="look">
+      <div class="outfits" data-key="outfit"></div>
       <div class="ui-group">
         <div class="ui-row"><label for="char-name">Name</label><span class="name-field"><input id="char-name" class="ui-input" maxlength="18" autocomplete="off" spellcheck="false"><button id="char-roll" class="ui-btn icon" type="button" title="Random name" aria-label="Random name">&#x1F3B2;</button></span></div>
         <div class="ui-row"><span>Build</span><div class="ui-seg" data-key="build"><button type="button" data-v="broad">Broad</button><button type="button" data-v="slim">Slim</button></div></div>
         <div class="ui-row"><span>Top</span><div class="ui-seg" data-key="top"><button type="button" data-v="hoodie">Hoodie</button><button type="button" data-v="tee">T-shirt</button><button type="button" data-v="jacket">Jacket</button></div></div>
-        <div class="ui-row"><span>Hair</span><div class="ui-seg" data-key="hair"><button type="button" data-v="short">Short</button><button type="button" data-v="long">Long</button><button type="button" data-v="bun">Bun</button><button type="button" data-v="curly">Curly</button><button type="button" data-v="none">None</button></div></div>
+        <div class="ui-row"><span>Hair</span><div class="ui-seg" data-key="hair"><button type="button" data-v="short">Short</button><button type="button" data-v="long">Long</button><button type="button" data-v="bun">Bun</button><button type="button" data-v="curly">Curly</button><button type="button" data-v="ponytail">Ponytail</button><button type="button" data-v="buzz">Buzz</button><button type="button" data-v="none">None</button></div></div>
         <div class="ui-row"><span>Bag</span><div class="ui-seg" data-key="bag"><button type="button" data-v="none">None</button><button type="button" data-v="backpack">Backpack</button></div></div>
       </div>
       <h3 class="ui-h">Colours</h3>

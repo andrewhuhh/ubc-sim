@@ -2,9 +2,11 @@
 // systems read and write, mirrors it to localStorage, and syncs it with the account's server save: writes are
 // debounced (DEBOUNCE) and flushed on pagehide or when the tab is hidden, a version conflict (412) is merged
 // per section (net/savemerge.js) and retried, and while the API is unreachable the changed sections wait in a
-// queue kept in localStorage (ubcsim.cloud) that syncs on the next connection.
+// queue kept in localStorage (ubcsim.cloud) that syncs on the next connection. The OWNED keys (the economy
+// and its collections) are the server's: this module never writes them, and hands what it reads of them to
+// net/ledger.js through `owner`.
 import { note } from '../core/diag.js';
-import { SECTIONS, SECTION_OF, SAVE_KEYS, SAVE_SHAPE } from './protocol.js';
+import { SECTIONS, SECTION_OF, SAVE_KEYS, SAVE_SHAPE, OWNED, ownedKeys } from './protocol.js';
 import { mergeSection } from './savemerge.js';
 import { account, call } from './account.js';
 
@@ -42,8 +44,11 @@ const status = (patch) => {
 };
 const keep = () => write('cloud', meta);
 
-const sectionKeys = (name) => Object.fromEntries(SECTIONS[name].keys.filter((k) => mem[k] !== undefined && mem[k] !== null).map((k) => [k, mem[k]]));
-const hasData = (name) => SECTIONS[name].keys.some((k) => mem[k] !== undefined && mem[k] !== null);
+const synced = (name) => SECTIONS[name].keys.filter((k) => !OWNED.includes(k));
+const FULL = Object.keys(SECTIONS).filter((name) => !synced(name).length);
+const sectionKeys = (name) => Object.fromEntries(synced(name).filter((k) => mem[k] !== undefined && mem[k] !== null).map((k) => [k, mem[k]]));
+const hasData = (name) => synced(name).some((k) => mem[k] !== undefined && mem[k] !== null);
+const unowned = (keys) => keys && Object.fromEntries(Object.entries(keys).filter(([k]) => !OWNED.includes(k)));
 
 function schedule(ms = DEBOUNCE) {
   if (!live || timer) return;
@@ -65,21 +70,42 @@ function apply(k, v) {
   }
 }
 
+/** The hooks net/ledger.js fills in. */
+export const owner = { receive() {}, reset() {}, start() {}, stop() {} };
+
+/** Moves to the server's new version when an economy action was the only write since the one this device saw. */
+export function savedVersion(from, version) {
+  if (meta.version !== from) return;
+  meta.version = version;
+  keep();
+}
+
+/** Hands the server's OWNED keys to the ledger; none means the account's economy is still empty. */
+function receiveOwned(sections) {
+  for (const name of FULL) delete meta.dirty[name];
+  owner.receive(ownedKeys(sections));
+}
+
 export const saves = {
   /** The key's value, or `d` when there is none. Systems may keep and mutate it, then pass it back to set. */
   get(k, d) {
     const v = mem[k];
     return v === undefined || v === null ? d : v;
   },
-  /** Stores the key's new value locally and queues it for the server. */
+  /** Stores the key's new value locally and queues it for the server (OWNED keys only go through net/ledger.js). */
   set(k, v) {
     mem[k] = v;
     write(k, v);
     const name = SECTION_OF[k];
-    if (!name) return;
+    if (!name || OWNED.includes(k)) return;
     if (!meta.dirty[name]) mark(name);
     else meta.dirty[name]++;
     schedule();
+  },
+  /** Stores the key on this device only: the ledger's copy of the economy. */
+  local(k, v) {
+    mem[k] = v;
+    write(k, v);
   },
   /** Calls fn(value) when the key is replaced by the account's copy (on sign-in or after a merge). */
   onReplace(k, fn) {
@@ -96,16 +122,17 @@ export function onSync(fn) {
 
 /** Takes in the server's sections: merges each one with local changes, or adopts it when there are none. */
 function receive(version, sections) {
+  receiveOwned(sections);
   for (const name of Object.keys(SECTIONS)) {
-    const server = sections[name]?.keys;
-    if (!server) continue;
+    const server = unowned(sections[name]?.keys);
+    if (!server || FULL.includes(name)) continue;
     const local = sectionKeys(name);
     const dirty = !!meta.dirty[name];
     const merged = dirty ? mergeSection(name, base ? base[name] ?? null : null, local, server) : server;
-    for (const k of SECTIONS[name].keys) if (!same(merged[k], mem[k])) apply(k, clone(merged[k]));
+    for (const k of synced(name)) if (!same(merged[k], mem[k])) apply(k, clone(merged[k]));
     if (dirty && same(merged, server)) delete meta.dirty[name];
   }
-  base = Object.fromEntries(Object.entries(sections).map(([name, s]) => [name, s.keys]));
+  base = Object.fromEntries(Object.entries(sections).map(([name, s]) => [name, unowned(s.keys)]));
   meta.version = version;
   write('cloud.base', base);
   keep();
@@ -122,6 +149,7 @@ export async function flush() {
   clearTimeout(timer);
   timer = 0;
   if (!live || busy) return;
+  for (const name of FULL) delete meta.dirty[name];
   const sent = { ...meta.dirty };
   if (!Object.keys(sent).length) return;
   busy = true;
@@ -133,12 +161,6 @@ export async function flush() {
       meta.version = r.data.version;
       base = { ...base };
       for (const [name, s] of Object.entries(sections)) base[name] = s.keys;
-      for (const [name, s] of Object.entries(r.data.adjusted || {})) {
-        if (!SECTIONS[name]) continue;
-        base[name] = s.keys;
-        for (const [k, v] of Object.entries(s.keys)) apply(k, v);
-        note('warn', 'saves: server adjusted ' + name);
-      }
       for (const [name, gen] of Object.entries(sent)) if (meta.dirty[name] === gen) delete meta.dirty[name];
       meta.at = Date.now();
       write('cloud.base', base);
@@ -150,6 +172,7 @@ export async function flush() {
       again = true;
     } else if (r.status === 401) {
       live = false;
+      owner.stop();
       status({ error: true });
     } else {
       throw new Error('save ' + r.status);
@@ -180,6 +203,7 @@ export async function startSaves() {
       write('saveBackup', { account: meta.account, at: Date.now(), keys: mem });
       base = null;
       meta.dirty = {};
+      owner.reset();
       if (r.data.version) for (const k of SAVE_KEYS) if (!sections[SECTION_OF[k]]?.keys?.[k] && mem[k] !== undefined) apply(k, undefined);
     }
     if (!base) for (const name of Object.keys(SECTIONS)) if (hasData(name) && !meta.dirty[name]) meta.dirty[name] = 1;
@@ -188,6 +212,7 @@ export async function startSaves() {
     live = true;
     status({ at: meta.at || (r.data.version ? Date.now() : 0), error: false });
     await flush();
+    owner.start();
   } catch (err) {
     note('warn', 'saves: offline, progress stays on this device', { error: String(err?.message || err) });
     status({ error: true });

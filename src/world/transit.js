@@ -82,19 +82,27 @@ export class Transit {
     return [ax, az];
   }
 
-  arrival() {
-    if (takeArrival() !== STOPS[DISTRICT].id) return null;
+  get front() {
     const f = this.stand, p = f.pt(-2.1, 2.6);
     return { x: p.x, z: p.z, heading: f.h + Math.PI };
   }
 
+  arrival() {
+    return takeArrival() === STOPS[DISTRICT].id ? this.front : null;
+  }
+
   get prompt() {
-    if (!this.near || this.riding) return '';
+    if (!this.near || this.riding || this.ctx.board) return '';
     return this.running ? K.hint('interact') + ' Take the ' + this.stop.line + ' to ' + this.stop.dest : 'The ' + this.stop.line + ' to ' + this.stop.dest + ' is suspended for now';
   }
 
   act() {
-    if (!this.running || !this.near || this.riding || this.ctx.busy?.()) return false;
+    if (this.ctx.board || !this.near || this.ctx.busy?.()) return false;
+    return this.ride();
+  }
+
+  ride() {
+    if (!this.running || this.riding) return false;
     this.riding = true;
     stat('bus.ride');
     this.ctx.sound.chime?.([523, 659, 784]);

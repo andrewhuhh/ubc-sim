@@ -27,6 +27,8 @@ import { CameraRig } from './player/camera.js';
 import { Held, BAG } from './player/held.js';
 import { Backpack } from './ui/backpack/backpack.js';
 import { Hud } from './ui/hud.js';
+import { FriendMarks } from './ui/friendmarks.js';
+import { Social } from './net/social.js';
 import { Fishing } from './activities/fishing/fishing.js';
 import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
@@ -40,7 +42,8 @@ import { REC_PLACES } from './activities/rec/recdata.js';
 import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
-import { Traverse, CROUCH_SPEED } from './player/traverse.js';
+import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
+import { BIKE } from './player/movedata.js';
 import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
@@ -59,11 +62,12 @@ import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
 import { Transit } from './world/transit.js';
+import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { connect, saveProfile, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS, NO_STOPS } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
@@ -71,8 +75,14 @@ import { Phone } from './ui/phone/phone.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
 import { Tips } from './ui/tips.js';
+import { Sewing } from './ui/sewing/sewing.js';
 import { lookApp } from './ui/phone/look.js';
+import { Wardrobe } from './player/wardrobe.js';
 import { friendsApp } from './ui/phone/friends.js';
+import { nearApp } from './ui/phone/near.js';
+import { messagesApp } from './ui/phone/messages.js';
+import { callApp, callState } from './ui/phone/call.js';
+import { Calls } from './net/call.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
@@ -133,6 +143,7 @@ $('phone').hidden = false;
 $('phone').classList.add('held-in');
 if (firstRun) phone.onboard();
 else phone.lockscreen();
+new ControlsPanel($('keybinds'));
 const setStatus = (t) => phone.setStatus(t, false);
 
 const canvas = $('scene');
@@ -200,13 +211,24 @@ const engaged = {
   farmStand: () => !!farming.open,
   table: () => !!clubs.table,
   held: () => !!held?.active,
+  sewing: () => !!sewing?.busy,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
 
-const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held') });
+const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing') });
 places.add(transit.place);
+const busStops = UBC ? new BusStops({
+  scene, player: null, sound, toast, veil: transit.veil, open: openGround, stops: data.stops,
+  hub: { name: 'UBC Exchange', at: transit.at, arrive: transit.front },
+  hubRide: () => (transit.running ? { line: transit.stop.line, dest: transit.stop.dest, go: () => transit.ride() } : null),
+  load: saves.get('busstops', []), save: (list) => saves.set('busstops', list), onReplace: (fn) => saves.onReplace('busstops', fn),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'paintball', 'driving'),
+  tip: (id, o) => tip(id, o), resume: () => lockPointer(),
+  arrive: (at) => { teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
+}) : NO_STOPS;
+transit.ctx.board = UBC;
+for (const p of busStops.places) places.add(p);
 places.sort();
-const SWIM_Y = WATER_LEVEL - 1.1;
 const MAX_MOVE = 0.3;
 const savedAt = store.get(district.spot, null);
 const resumeAt = takeResume() || (savedAt && [savedAt.x, savedAt.z, savedAt.heading].every(Number.isFinite) ? savedAt : null);
@@ -220,6 +242,7 @@ const P = {
   slide: 0,
   riding: false,
   climbing: false,
+  climbSide: 0,
   swimming: false,
   air: 0,
   groundY: 0,
@@ -231,7 +254,7 @@ const P = {
   dipV: 0,
   splashClock: 0,
 };
-transit.ctx.player = P;
+transit.ctx.player = busStops.ctx.player = P;
 const cam = { yaw: spawnAt.heading + Math.PI, pitch: 0.28, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const VIEWS = [
   { name: 'Close', dist: 4.2, side: 0.55 },
@@ -280,7 +303,7 @@ world.crowd.attach({ paintball, physics, sound });
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 let state = 'intro';
-let handbook = null, held = null;
+let handbook = null, held = null, sewing = null;
 const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
@@ -307,16 +330,19 @@ const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null,
 const net = mp.net;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 paintball.attachNet(net, mp.players);
-const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, mark: markPeer, lock: lockIfFree });
+const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer });
+const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden }) });
+const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: heightAt, layer: $('labels'), hud: $('hud'), state: () => state });
+mp.players.isFriend = (code) => social.isFriend(code);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
-const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
-const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: () => weatherKind(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
+const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
+const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: () => weatherKind(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
-const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held') }) : NO_SHOPS;
-const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held')() });
+const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing') }) : NO_SHOPS;
+const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing')() });
 for (const p of shops.places) places.add(p);
 places.sort();
 const trials = UBC ? new TimeTrials({
@@ -327,8 +353,8 @@ const trials = UBC ? new TimeTrials({
 dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
 const drive = new Driving({
-  player: P, avatar, physics, paintball, sound, toast, vehicles: world.vehicles, bounds: data.bounds, wet: inWater, open: (x, z) => !inWater(x, z),
-  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held'),
+  player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, wet: inWater, open: (x, z) => !inWater(x, z),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing'),
   people: (fn) => world.crowd.each(fn),
   riders,
   players: mp.players,
@@ -355,16 +381,17 @@ function setState(next) {
   if (next !== 'play') held?.close();
   $('hud').hidden = next === 'intro';
   document.body.classList.toggle('intro', next === 'intro');
-  if (next === 'play' && !farming.open && !shops.open && !held?.active) lockPointer();
+  if (next === 'play' && !farming.open && !shops.open && !busStops.open && !held?.active) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
 }
 
 function lockIfFree() {
-  if (state === 'play' && !farming.open && !shops.open && !held?.active) lockPointer();
+  if (state === 'play' && !farming.open && !shops.open && !busStops.open && !held?.active) lockPointer();
 }
 
 function openPhone(app) {
   if (state !== 'play') return;
+  if (!app && calls.call) app = 'call';
   if (app) phone.openApp(app);
   else phone.home();
   if (held.open('phone')) phone.seen();
@@ -398,7 +425,7 @@ document.addEventListener('pointerlockchange', () => {
   }
   if (killcam.active) return killcam.skip();
   if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
-  if (state === 'play' && !held?.active && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
+  if (state === 'play' && !held?.active && !farming.open && !shops.open && !busStops.open && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
 });
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
@@ -406,10 +433,10 @@ addEventListener('mousedown', (e) => {
   held.close();
 }, true);
 
-const quick = new QuickCursor({ tip, lock: lockPointer, canLock: () => state === 'play' && !held?.active && !farming.open && !shops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
+const quick = new QuickCursor({ tip, lock: lockPointer, canLock: () => state === 'play' && !held?.active && !farming.open && !shops.open && !busStops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
 
 canvas.addEventListener('click', () => {
-  if (state === 'play' && !farming.open && !shops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
+  if (state === 'play' && !farming.open && !shops.open && !busStops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
 });
 
 let dragLook = null;
@@ -444,7 +471,7 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || farming.open || shops.open || killcam.active) return;
+  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || farming.open || shops.open || busStops.open || killcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
 }, true);
 
@@ -458,7 +485,7 @@ addEventListener('keydown', (e) => {
     if (e.code === 'Escape') farming.close();
     return;
   }
-  if (shops.open) return;
+  if (shops.open || busStops.open) return;
   if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
     e.preventDefault();
     keys.clear();
@@ -469,11 +496,15 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'Escape') return openPhone('settings');
   if (K.is(e, 'phone')) return openPhone();
+  if (K.is(e, 'players')) {
+    e.preventDefault();
+    return openPhone('near');
+  }
   if (K.is(e, 'jump')) jumpPressed = true;
   if (K.is(e, 'crouch')) crouchPressed = true;
   if (K.is(e, 'interact')) {
     if (P.driving || vehicleFirst()) drive.press();
-    else if (!P.riding && transit.act()) return;
+    else if (!P.riding && (busStops.act() || transit.act())) return;
     else if (P.riding || bikeDist() < 2.8) toggleBike();
     else if (!interiors.act(P, cam, toast) && !shops.act() && !transit.act() && !fungi.act() && !farming.act()) toggleBike();
   }
@@ -493,6 +524,7 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'voice')) voice.press();
   if (K.is(e, 'map')) openMap();
   if (K.is(e, 'book') && held.open('backpack')) setState('play');
+  if (K.is(e, 'sew') && held.open('kit')) setState('play');
   if (K.is(e, 'handbook') && held.open('notebook')) setState('play');
   if (K.is(e, 'north')) {
     minimap.northUp = !minimap.northUp;
@@ -563,11 +595,12 @@ function teleport(x, z, outside) {
   if (outside) {
     for (let i = 0; i < 4; i++) physics.resolve(pos, 2.5, 1.7);
   }
-  const floor = Math.max(heightAt(pos.x, pos.z) + GROUND, SWIM_Y);
+  const floor = Math.max(heightAt(pos.x, pos.z) + GROUND, SWIM.y);
   pos.y = physics.groundAt(pos.x, pos.z, outside ? floor : 1e4, floor);
   P.pos.copy(pos);
   P.vel.set(0, 0, 0);
   if (P.riding) bike.speed = 0;
+  net.travel(pos.x, pos.z);
   setState('play');
 }
 
@@ -631,7 +664,7 @@ function knocks() {
 
 const slopeN = new THREE.Vector3();
 function step(dt) {
-  const playing = state === 'play' && !held?.active && !fishing.busy && !farming.open && !shops.open && !killcam.active;
+  const playing = state === 'play' && !held?.active && !fishing.busy && !farming.open && !shops.open && !busStops.open && !killcam.active;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
   const fwdIn = playing ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
@@ -655,7 +688,7 @@ function step(dt) {
     P.sprinting = false;
     const fx = Math.sin(P.heading), fz = Math.cos(P.heading);
     const grade = onTerrain ? (heightAt(P.pos.x + fx, P.pos.z + fz) - heightAt(P.pos.x - fx, P.pos.z - fz)) / 2 : 0;
-    const max = (sprint ? 21 : 13) * 1.35 * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, 1.5) * feel.bike;
+    const max = (sprint ? BIKE.sprint : BIKE.cruise) * BIKE.boost * THREE.MathUtils.clamp(1 - grade * 2.5, steep && grade > 0 ? 0 : 0.3, BIKE.downhill) * feel.bike;
     if (P.grounded) {
       if (fwdIn > 0) bike.speed = Math.min(Math.max(bike.speed, max), bike.speed + 7.5 * dt);
       else if (fwdIn < 0) bike.speed = Math.max(-3, bike.speed - 14 * dt);
@@ -675,10 +708,10 @@ function step(dt) {
     if (len > 0) { wx /= len; wz /= len; }
     const grade = onTerrain && len > 0 ? (heightAt(P.pos.x + wx, P.pos.z + wz) - heightAt(P.pos.x - wx, P.pos.z - wz)) / 2 : 0;
     const slope = grade > 1.2 ? 0 : grade > 0 ? 1 / (1 + grade * 1.6) : 1 + Math.min(0.15, -grade * 0.4);
-    const speed = P.swimming ? (sprint ? 3.6 : 2.2) : (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
+    const speed = (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
     let tx = wx * speed * push, tz = wz * speed * push;
     P.sprinting = sprint && len > 0 && !P.swimming && !trav.crouched;
-    const a = P.swimming || P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
+    const a = P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
     if (steep && !P.swimming && !trav.slide) {
       const hl = Math.hypot(slopeN.x, slopeN.z), dx = slopeN.x / hl, dz = slopeN.z / hl;
       const up = Math.min(0, tx * dx + tz * dz), pull = 22 * (hl - 0.3 * slopeN.y) * slopeN.y * dt;
@@ -687,7 +720,8 @@ function step(dt) {
       P.vel.x += dx * pull;
       P.vel.z += dz * pull;
     }
-    if (trav.slide && (P.grounded || P.air < 0.12)) trav.slideStep(dt, wx, wz, len > 0, onTerrain ? slopeN : null);
+    if (P.swimming) trav.swimStep(dt, wx, wz, push, sprint);
+    else if (trav.slide && (P.grounded || P.air < 0.12)) trav.slideStep(dt, wx, wz, len > 0, onTerrain ? slopeN : null);
     else if (trav.rolling && P.grounded && !P.swimming && !P.riding) trav.rollStep(dt);
     else if (!P.grounded && !P.swimming && !P.climbing) trav.steer(dt, tx, tz, len > 0);
     else {
@@ -710,7 +744,7 @@ function step(dt) {
     P.pos.y += (P.vel.y * dt) / sub;
     P.pos.x = Math.max(minX + 5, Math.min(maxX - 5, P.pos.x));
     P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
-    hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height()) || hit;
+    if (!trav.mantle) hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height()) || hit;
   }
   knocks();
   trav.contact(dt, hit, fwdIn);
@@ -726,7 +760,7 @@ function step(dt) {
   const wasGrounded = P.grounded;
   const terrain = ground === heightAt(P.pos.x, P.pos.z);
   let landed = 0;
-  if (ground > SWIM_Y) {
+  if (ground > SWIM.y) {
     P.swimming = false;
     const gap = P.pos.y - ground;
     if (gap <= 0 || (wasGrounded && gap < 0.03 && P.vel.y < 1)) {
@@ -754,9 +788,26 @@ function step(dt) {
     }
   } else {
     P.grounded = false;
-    if (P.pos.y <= SWIM_Y) {
-      P.pos.y = SWIM_Y;
-      P.vel.y = Math.max(0, P.vel.y);
+    if (!P.swimming && P.pos.y <= SWIM.y) {
+      const v = P.vel.length();
+      P.vel.y = Math.max(P.vel.y, -SWIM.plunge);
+      P.dipV += Math.min(3, v * 0.12);
+      if (P.splashClock <= 0 || v > 4) {
+        P.splashClock = 0.4;
+        sound.land(Math.min(1, v / 14), 'water');
+        splash.burst(P.pos.x, WATER_LEVEL, P.pos.z, Math.round(10 + Math.min(30, v * 1.5)), Math.min(2.5, 0.6 + v * 0.08));
+      }
+      tip('swim');
+    }
+    if (P.pos.y <= SWIM.y || (P.swimming && !trav.mantle && P.vel.y < SWIM.hop * 0.5)) {
+      if (P.pos.y > SWIM.y) {
+        P.pos.y = SWIM.y;
+        P.vel.y = 0;
+      }
+      if (P.pos.y < ground) {
+        P.pos.y = ground;
+        P.vel.y = Math.max(0, P.vel.y);
+      }
       P.swimming = true;
     } else {
       P.swimming = false;
@@ -806,7 +857,7 @@ function step(dt) {
   trav.spin(dt, wasGrounded);
 
   const mode = P.riding ? 'ride' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
-  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : hs, { crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
+  avatar.animate(dt, mode, P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.climbing ? Math.abs(P.climbSide) : hs, { crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
@@ -839,7 +890,7 @@ function step(dt) {
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
-const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
+const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state, tip });
 handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => held.close(), name: () => avatar.look.name, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, hour: hourSetting, lock: lockPointer });
@@ -858,15 +909,16 @@ held = new Held({
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => { handbook.show(true); tip('notebook', { anchor: handbook.book }); }, onClose: () => handbook.show(false) });
 held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, anyState: true, root: $('phone'), onOpen: () => state === 'play' && tip('phone', { anchor: $('phone').querySelector('.ph-device') }), onKey: (e) => {
-  if (!K.is(e, 'map')) return phone.onKey(e);
+  const app = K.is(e, 'map') ? 'map' : K.is(e, 'players') ? 'near' : null;
+  if (!app) return phone.onKey(e);
   if (e.repeat) return true;
-  if (phone.app === 'map') held.close();
-  else phone.openApp('map');
+  if (phone.app === app) held.close();
+  else phone.openApp(app);
   return true;
-}, onClose: () => phone.onClose() });
+}, onEsc: () => phone.back(), onClose: () => phone.onClose() });
 const backpack = new Backpack({
   bag: held.props.bag, dims: BAG, camera, canvas, sound,
-  model: (e) => (e.k === 'fungi' && fungi.model(e.id)) || heldModel(e, fishing.models).object,
+  model: (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && sewing.parcelModel(e.id)) || heldModel(e, fishing.models).object,
   icon: (e) => (e.k === 'catch' && fishing.models.loot[e.id] ? fishing.models.icon(fishing.models.loot[e.id], { shiny: e.shiny }) : null),
   ready: () => held.active === 'backpack' && held.k > 0.7,
   close: () => held.close(),
@@ -875,13 +927,23 @@ const backpack = new Backpack({
   sell: () => { held.close(); shops.act(); },
 });
 held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: true, view: new THREE.Vector3(0, 1.52, 0.98), root: backpack.root, onOpen: () => { backpack.show(true, held.flat); tip('backpack'); }, onClose: () => backpack.show(false) });
+sewing = new Sewing({
+  renderer, scene, camera, avatar, sound, toast, tip, net, chat: mp.chat, players: mp.players,
+  market: () => (shops.near ? { shop: shops.near, h: shops.hour(), wet: shops.wet() } : null),
+  pieceModel: null, tryOn: null, endTryOn: null,
+});
+held.props.kit = sewing.prop;
+held.register({ id: 'kit', key: 'sew', prop: 'kit', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: sewing.root, onKey: (e) => sewing.onKey(e), onOpen: () => sewing.show(true), onClose: () => sewing.show(false) });
 held.open("phone");
-const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; } });
+const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
+const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe });
+saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
+if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'));
 const photo = new PhoneCamera({
   canvas, held, sound, toast, lock: lockPointer,
-  busy: () => state !== 'play' || farming.open || shops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
+  busy: () => state !== 'play' || farming.open || shops.open || busStops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
   where: () => ({ name: $('location-name').textContent, x: P.pos.x, z: P.pos.z, district: DISTRICT }),
   site: () => handbook.near(),
 });
@@ -889,12 +951,43 @@ phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, color: '#48484a
 phone.addApp(photosApp());
 linkNotebook(handbook);
 phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: () => fullMap.open(P.pos) });
-phone.addApp(friendsApp({ mp, player: P, wave: (peer) => { avatar.wave(); net.send('emote', 'wave'); }, locate: locatePeer }));
+const messages = messagesApp({ social, toast, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
+const openThread = (code) => {
+  openPhone('messages');
+  messages.open(code);
+};
+const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged });
+const callScreen = callApp({ calls, done: () => { if (phone.app === 'call') phone.home(); } });
+const callChip = $('call-chip');
+function callChanged() {
+  const c = calls.call;
+  callChip.hidden = !c;
+  callChip.classList.toggle('ringing', c?.phase === 'ringing');
+  if (c) {
+    callChip.children[1].textContent = calls.name(c.code);
+    callChip.lastChild.textContent = callState(c);
+  }
+  if (!c && held.active === 'phone' && phone.app === 'call') phone.home();
+  else if (c?.dir === 'in' && c.phase === 'ringing' && held.active === 'phone') phone.openApp('call');
+  callScreen.draw();
+}
+setInterval(() => { if (calls.call) callChanged(); }, 500);
+callChip.addEventListener('click', () => openPhone('call'));
+const friends = friendsApp({ social, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
+phone.addApp(callScreen);
+phone.addApp(nearApp({ mp, social, player: P, message: openThread, toast, tip: (el) => tip('near', { anchor: el }) }));
+phone.addApp(friends);
+phone.addApp(messages);
+social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + m.body); });
+social.listen('threads', () => phone.badge('messages', social.unread > 0));
+social.listen('friends', (fresh) => {
+  phone.badge('friends', social.incoming.length > 0);
+  for (const f of fresh) phone.notify((f.name || 'Player') + ' sent a friend request');
+});
 phone.addApp(charLook);
 phone.addApp(aboutApp({ version: versionLabel }));
 const speedFx = new SpeedFx();
 const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
-new ControlsPanel($('keybinds'));
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, tip, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
@@ -903,13 +996,13 @@ const locator = new Locator({ player: P, physics, interiors, surface, world, dis
 function updatePrompt() {
   const el = $('prompt');
   let html = '';
-  if (state === 'play') {
+  if (state === 'play' && !busStops.open) {
     if (P.driving) html = trials.prompt || drive.prompt;
     else if (P.riding) html = trials.prompt || K.hint('interact') + ' Get off';
     else if (seats.sitting) html = seats.prompt;
     else if (fishing.equipped) html = fishing.prompt;
     else if (vehicleFirst()) html = drive.prompt;
-    else if (transit.prompt) html = transit.prompt;
+    else if (busStops.prompt || transit.prompt) html = busStops.prompt || transit.prompt;
     else if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) html = K.hint('interact') + ' Ride bike';
     else if (interiors.prompt) html = interiors.prompt;
     else if (shops.prompt) html = shops.prompt;
@@ -959,10 +1052,12 @@ function openMap() {
   openPhone('map');
 }
 
-function locatePeer(peer) {
-  if (!peer.state || state !== 'play') return;
+function pingFriend(code) {
+  const f = friendMarks.find(code);
+  if (!f || state !== 'play') return;
   if (!mapOpen()) openMap();
-  fullMap.center(peer.state.x, peer.state.z);
+  fullMap.center(f.x, f.z);
+  fullMap.ping(f.x, f.z, f.color);
 }
 
 function markPeer(peer) {
@@ -972,7 +1067,7 @@ function markPeer(peer) {
 
 const markers = () => ({
   player: { x: P.pos.x, z: P.pos.z, heading: P.heading },
-  players: [...mp.net.peers.values()].filter((p) => p.state).map((p) => ({ x: p.state.x, z: p.state.z, name: p.name, color: p.look?.topColor, pinned: hud.pinned.has(p.id) })),
+  players: [...mp.net.peers.values()].filter((p) => p.state).map((p) => ({ x: p.state.x, z: p.state.z, name: p.name, color: p.look?.topColor, friend: social.isFriend(p.code), pinned: friendMarks.pinned(p.code) })).concat(friendMarks.markers()),
   bike: P.riding ? null : { x: bike.pos.x, z: bike.pos.z },
   checkpoints: trials.checkpoints() || [],
   ...farming.markers(),
@@ -982,8 +1077,11 @@ const markers = () => ({
 const fullMap = new FullMap($('map'), mapImage, {
   physics,
   places: places.list,
-  markers: () => ({ ...markers(), checkpoints: trials.checkpoints() || trials.hopPoints() }),
-  onPick: (x, z, reach) => waypoints.toggle(x, z, reach),
+  markers: () => ({ ...markers(), checkpoints: trials.checkpoints() || trials.hopPoints(), stops: busStops.markers() }),
+  onPick: (x, z, reach) => {
+    const stop = busStops.snap(x, z, reach * 1.5);
+    waypoints.toggle(stop ? stop.x : x, stop ? stop.z : z, reach);
+  },
   locate: () => P.pos,
 });
 addEventListener('resize', () => {
@@ -999,6 +1097,7 @@ function setOption(key, value) {
   settings[key] = value;
   store.set('settings', settings);
   if (key === 'fps') devPanel.setMode(value);
+  if (key === 'voice') calls.volume();
   if (key === 'look') applyLook(value, renderer, post);
   if (key === 'resolution') quality.setMode(value);
   if (key === 'sound') sound.setEnabled(value);
@@ -1113,7 +1212,7 @@ updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound });
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...fishing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...fishing.materials, ...sewing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
@@ -1138,8 +1237,9 @@ function frame(now) {
   prof.lap('camera');
   backpack.update(dt);
   trav.update(dt, camera);
+  if (state === 'play') wardrobe.update(trav.bests);
   prof.lap('traverse');
-  mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act);
+  mp.update(dt, camera, P, Math.abs(bike.speed), state, avatar.act, trav.tumble.pack());
   prof.lap('multiplayer');
   voice.update(camera, P.pos);
   prof.lap('voice');
@@ -1156,6 +1256,8 @@ function frame(now) {
   prof.lap('fishing');
   carry.update(dt);
   prof.lap('carry');
+  sewing.update(dt);
+  prof.lap('sewing');
   handbook.update(dt, state === 'play');
   prof.lap('handbook');
   photo.update(dt);
@@ -1171,6 +1273,7 @@ function frame(now) {
   shops.update(dt);
   prof.lap('shops');
   transit.update();
+  busStops.update();
   prof.lap('transit');
   trials.update(dt);
   prof.lap('trials');
@@ -1215,6 +1318,7 @@ function frame(now) {
     locator.update(now);
     updatePrompt();
     hud.update(dt);
+    friendMarks.update(state !== 'intro' && !interiors.inside);
     waypoints.update(state === 'play');
     touch?.update();
     world.crowd.hud(camera, state === 'play');

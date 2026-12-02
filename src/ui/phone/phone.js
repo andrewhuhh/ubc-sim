@@ -83,6 +83,7 @@ export class Phone {
     this.body.append(el);
     const tile = document.createElement('button');
     tile.type = 'button';
+    tile.hidden = !!app.hidden;
     tile.className = 'ph-tile';
     tile.dataset.open = app.id;
     tile.innerHTML = '<i style="--c:' + app.color + '">' + app.icon + '</i><span>' + esc(app.name) + '</span>';
@@ -142,6 +143,12 @@ export class Phone {
 
   onKey(e) {
     return !!this.apps.get(this.app)?.onKey?.(e);
+  }
+
+  back() {
+    if (this.screen !== 'app') return false;
+    if (!this.apps.get(this.app)?.back?.()) this.home();
+    return true;
   }
 
   onClose() {

@@ -7,32 +7,26 @@ import { isClear, nearestPath } from '../../world/clear.js';
 import { propMaterial, vancouverHour } from '../kit/socialkit.js';
 import { SHOPS, TIMES } from './shopdata.js';
 import { CATEGORIES, category, nameOf, detailOf, price } from '../../economy/prices.js';
-import { items, take, onBag } from '../../economy/inventory.js';
-import { saves } from '../../net/saves.js';
+import { shopTags, shopMod, satOf, quote, GLUT } from '../../economy/actions.js';
+import { items, sell, onBag, buyBox } from '../../economy/inventory.js';
+import { BOXES } from '../../player/cosmeticdata.js';
+import { economy } from '../../net/ledger.js';
 import { BY_ID } from '../fishing/fishloot.js';
-import { balance, earn, money } from '../../economy/wallet.js';
+import { balance, money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
 import { stat, best } from '../../core/stats.js';
 
-const STORE = 'shops', VERSION = 1, HALF = 20 * 60e3, GLUT = 0.15, FLOOR = 0.3, TALK = 2.8, SHOW = 300;
+const TALK = 2.8, SHOW = 300;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const kind = (e) => e.k + ':' + e.id;
 const group = (e) => kind(e) + (e.shiny ? '*' : '');
 const pct = (m) => (m >= 1 ? '+' : '−') + Math.round(Math.abs(m - 1) * 100) + '%';
 const _n = new THREE.Vector3();
 
-function load() {
-  const v = saves.get(STORE);
-  if (v?.v === VERSION && v.sat && typeof v.sat === 'object') return v;
-  return { v: VERSION, sat: {} };
-}
-
 export class Shops {
   constructor(ctx) {
     this.ctx = ctx;
-    this.saved = load();
-    saves.onReplace(STORE, () => { this.saved = load(); });
     this.cast = new Cast(ctx, SHOPS.length);
     const parts = [];
     this.signMats = [];
@@ -95,29 +89,33 @@ export class Shops {
     return [ax, az];
   }
 
+  hour() {
+    return this.ctx.hour?.() ?? vancouverHour();
+  }
+
+  wet() {
+    const w = this.ctx.weather?.();
+    return w === 'rain' || w === 'snow';
+  }
+
   tags() {
-    const h = this.ctx.hour?.() ?? vancouverHour(), w = this.ctx.weather?.();
-    const out = new Set([w === 'rain' || w === 'snow' ? 'wet' : 'dry']);
-    for (const [t, [a, b]] of Object.entries(TIMES)) if (a !== b && (a < b ? h >= a && h < b : h >= a || h < b)) out.add(t);
-    return out;
+    return shopTags(this.hour(), this.wet());
   }
 
   mod(shop, tags = this.tags()) {
-    return Object.entries(shop.mod).reduce((m, [t, v]) => (tags.has(t) ? m * v : m), 1);
+    return shopMod(shop, tags);
   }
 
-  sat(shop, key, now = Date.now()) {
-    const s = this.saved.sat[shop.id]?.[key];
-    return s ? s[0] * Math.pow(0.5, (now - s[1]) / HALF) : 0;
+  sat(shop, key) {
+    return satOf(economy().shops, shop.id, key, Date.now());
   }
 
   glut(shop, key) {
-    return Math.max(FLOOR, 1 / (1 + GLUT * this.sat(shop, key)));
+    return Math.max(GLUT.floor, 1 / (1 + GLUT.slope * this.sat(shop, key)));
   }
 
   quote(shop, e, m = this.mod(shop)) {
-    const mult = shop.buys[category(e)];
-    return mult ? Math.max(1, Math.round(price(e) * mult * m * this.glut(shop, kind(e)))) : 0;
+    return quote(shop, e, m, this.sat(shop, kind(e)));
   }
 
   groups(shop) {
@@ -134,16 +132,10 @@ export class Shops {
   sell(shop, key, all) {
     const g = this.groups(shop).find((g) => g.key === key);
     if (!g) return;
-    const list = all ? g.list : g.list.slice(0, 1), m = this.mod(shop), now = Date.now();
-    let total = 0;
-    for (const e of list) {
-      total += this.quote(shop, e, m);
-      const bag = (this.saved.sat[shop.id] ||= {});
-      bag[kind(e)] = [this.sat(shop, kind(e), now) + 1, now];
-    }
-    take(list.map((e) => e.u));
-    saves.set(STORE, this.saved);
-    earn(total / 100, 'shop');
+    const list = all ? g.list : g.list.slice(0, 1);
+    const r = sell(shop.id, list.map((e) => e.u), this.hour(), this.wet());
+    if (!r.ok) return;
+    const total = r.c;
     stat('shop.sold', list.length);
     stat('shop.at.' + shop.id);
     best('shop.sale', total);
@@ -152,17 +144,26 @@ export class Shops {
     this.render();
   }
 
+  buyBox(id) {
+    const box = BOXES.find((b) => b.id === id), r = buyBox(this.shop.id, id);
+    this.note = r.ok ? 'Bought ' + box.name : r.err === 'funds' ? 'Not enough on your meal plan' : r.err === 'full' ? 'Backpack full' : '';
+    if (r.ok) this.ctx.sound?.chime?.([784, 988, 1175]);
+    this.render();
+  }
+
   buildUi() {
     const panel = document.createElement('div');
     panel.id = 'shop-panel';
     panel.className = 'ui-panel';
     panel.hidden = true;
-    panel.innerHTML = '<div class="seed-head"><div><span class="seed-kicker"></span><h2></h2></div><button type="button" class="seed-close" aria-label="Close">×</button></div><div class="shop-hint"></div><div class="shop-body"></div><div class="shop-foot"></div>';
+    panel.innerHTML = '<div class="seed-head"><div><span class="seed-kicker"></span><h2></h2></div><button type="button" class="seed-close" aria-label="Close">×</button></div><div class="shop-hint"></div><div class="shop-boxes"></div><div class="shop-body"></div><div class="shop-foot"></div>';
     document.body.append(panel);
     panel.querySelector('.seed-close').addEventListener('click', () => this.close());
     panel.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-sell]');
       if (b && this.shop) this.sell(this.shop, b.dataset.sell, b.hasAttribute('data-all'));
+      const x = e.target.closest('button[data-box]');
+      if (x && this.shop) this.buyBox(x.dataset.box);
     });
     this.panel = panel;
     onBag(() => { if (this.open) this.render(); });
@@ -194,7 +195,7 @@ export class Shops {
       const tags = this.tags(), m = this.mod(shop);
       const best = Object.entries(shop.buys).sort((a, b) => b[1] - a[1])[0];
       const times = Object.entries(shop.mod).filter(([t]) => tags.has(t)).map(([t, v]) => TIMES[t][2] + ' ' + pct(v));
-      const glut = Object.keys(this.saved.sat[shop.id] || {}).map((k) => [k, this.glut(shop, k)]).filter(([, g]) => g < 0.9).sort((a, b) => a[1] - b[1])[0];
+      const glut = Object.keys(economy().shops.sat[shop.id] || {}).map((k) => [k, this.glut(shop, k)]).filter(([, g]) => g < 0.9).sort((a, b) => a[1] - b[1])[0];
       const [gk, gi] = glut?.[0].split(':') || [];
       hint = ['Pays more for ' + CATEGORIES[best[0]].toLowerCase(), ...times, glut ? 'Glutted on ' + nameOf({ k: gk, id: gi }).toLowerCase() + ' ' + pct(glut[1]) : ''].filter(Boolean).join(' · ');
       p.querySelector('.seed-kicker').textContent = shop.role + ' · ' + shop.near;
@@ -207,6 +208,7 @@ export class Shops {
       if (!rows.length) rows = ['<div class="seed-empty"><b>Nothing ' + esc(shop.name.split(' ')[0]) + ' wants in your inventory.</b><span>Buys ' + Object.keys(shop.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ') + '.</span></div>'];
     }
     p.querySelector('.shop-hint').textContent = hint;
+    p.querySelector('.shop-boxes').innerHTML = shop ? BOXES.filter((b) => b.shop === shop.id).map((b) => '<div class="shop-row box"><span><b>' + esc(b.name) + '</b></span><strong>' + money(b.price) + '</strong><button type="button" class="ui-btn sm" data-box="' + b.id + '"' + (b.price > balance() ? ' disabled' : '') + '>Buy</button><span></span></div>').join('') : '';
     p.querySelector('.shop-body').innerHTML = rows.join('');
     p.querySelector('.shop-foot').innerHTML = '<span>Meal plan <b>' + money(balance()) + '</b></span><span>' + esc(this.note) + '</span>';
   }
@@ -214,8 +216,7 @@ export class Shops {
   allQuote(shop, list, m) {
     const key = kind(list[0]), s0 = this.sat(shop, key);
     return list.reduce((sum, e, i) => {
-      const mult = shop.buys[category(e)] * m * Math.max(FLOOR, 1 / (1 + GLUT * (s0 + i)));
-      return sum + Math.max(1, Math.round(price(e) * mult));
+      return sum + quote(shop, e, m, s0 + i);
     }, 0);
   }
 

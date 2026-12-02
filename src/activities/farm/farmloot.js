@@ -1,5 +1,8 @@
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Legendary'];
 export const STAGES = [2, 4, 6, 10];
+/** Time between tends, and the most plants a player can have in the ground. */
+export const TEND_MS = 5 * 60 * 1000;
+export const MAX_PLANTS = 6;
 
 export const CROPS = [
   { id: 'radish', name: 'French breakfast radish', icon: '🥕', category: 'Vegetables', tier: 0, measure: 'kg', range: [0.08, 0.22], color: '#d54b58', note: 'A crisp, quick-growing red-and-white radish.' },
