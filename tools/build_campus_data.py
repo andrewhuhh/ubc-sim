@@ -5,12 +5,14 @@ Usage (from the ubc-simulator directory):
     uv run --with shapely tools/build_campus_data.py --input path/to/export.json
     uv run --with shapely tools/build_campus_data.py --furniture --fetch
     uv run --with shapely tools/build_campus_data.py --vehicles --fetch
+    uv run --with shapely tools/build_campus_data.py --stops
     uv run --with shapely tools/build_campus_data.py --overlaps
 
 --furniture only refreshes the street furniture list (benches, bins, bike racks...)
 in an existing data/campus.json from tools/osm-furniture.json, leaving the rest as is.
 --vehicles does the same for parked cars (OSM parking lots and tagged parking lanes)
 and buses (UBC Exchange bays and bus stops) from tools/osm-vehicles.json.
+--stops does the same for the bus stops (fast-travel points), from the same tools/osm-vehicles.json.
 --overlaps only resolves overlapping building parts (see separate_parts) in an existing data/campus.json.
 """
 
@@ -349,6 +351,70 @@ def refresh_vehicles(args):
     data["vehicles"] = vehicles(json.loads(src.read_text())["elements"], data)
     data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
+
+STOP_FIXES = [(r"\s*\((?:NB|SB|EB|WB)\)", ""), (r"\bAvenue\b", "Ave"), (r"\bBoulevard\b", "Blvd"), (r"\bParkway\b", "Pkwy"), (r"\bMalll\b", "Mall"),
+              (r"\bWestbrook\b", "Wesbrook"), (r"\bWestern Pkwy\b", "Western Pkwy"), (r"\bBlvd Eagles\b", "Blvd at Eagles")]
+
+
+def bus_stops(elements):
+    """Bus stops as [{n, x, z, ref}]: OSM bus_stop nodes clustered into one stop per stop pair (both sides of
+    the road) and one for all of UBC Exchange's bays. Each stop sits on its pole nearest the cluster's middle."""
+    poles = []
+    for e in elements:
+        tags = e.get("tags", {})
+        if e["type"] != "node" or tags.get("highway") != "bus_stop":
+            continue
+        x, z = project(e["lat"], e["lon"])
+        if not WORLD.contains(Point(x, z)):
+            continue
+        name = tags.get("name", "")
+        for pat, rep in STOP_FIXES:
+            name = re.sub(pat, rep, name)
+        if name.startswith("UBC Exchange"):
+            name = "UBC Exchange"
+        poles.append({"n": name.strip(), "x": x, "z": z, "ref": tags.get("ref", "")})
+    parent = list(range(len(poles)))
+    key = lambda n: frozenset(n.split(" at "))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(poles):
+        for j in range(i):
+            b = poles[j]
+            d = math.hypot(a["x"] - b["x"], a["z"] - b["z"])
+            if (a["n"] and key(a["n"]) == key(b["n"]) and d < 260) or d < (240 if "UBC Exchange" in (a["n"], b["n"]) else 45):
+                parent[root(i)] = root(j)
+    groups = {}
+    for i, p in enumerate(poles):
+        groups.setdefault(root(i), []).append(p)
+    stops = []
+    for g in groups.values():
+        names = sorted({p["n"] for p in g if p["n"]}, key=lambda n: (n != "UBC Exchange", len(n), n))
+        if not names:
+            continue
+        cx, cz = sum(p["x"] for p in g) / len(g), sum(p["z"] for p in g) / len(g)
+        pole = min(g, key=lambda p: math.hypot(p["x"] - cx, p["z"] - cz))
+        refs = sorted(p["ref"] for p in g if p["ref"])
+        stops.append({"n": names[0], "x": round(pole["x"], 1), "z": round(pole["z"], 1), **({"ref": refs[0]} if refs else {})})
+    stops.sort(key=lambda s: s["n"])
+    print(f"{len(poles)} bus stop poles -> {len(stops)} stops")
+    return stops
+
+
+def refresh_stops(args):
+    src = ROOT / "tools" / "osm-vehicles.json"
+    if args.fetch:
+        overpass("vehicles.overpassql", src, args.endpoint)
+    data_path = Path(args.output)
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    data["stops"] = bus_stops(json.loads(src.read_text())["elements"])
+    data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+
 def num(v):
     if v is None:
         return None
@@ -668,6 +734,7 @@ def main():
     ap.add_argument("--shops-only", action="store_true", help="refresh only the storefront list in an existing campus.json")
     ap.add_argument("--endpoint", default="https://overpass-api.de/api/interpreter")
     ap.add_argument("--vehicles", action="store_true", help="only refresh the parked cars and buses in an existing campus.json")
+    ap.add_argument("--stops", action="store_true", help="only refresh the bus stops in an existing campus.json")
     ap.add_argument("--overlaps", action="store_true", help="only resolve overlapping building parts in an existing campus.json")
     args = ap.parse_args()
     if args.overlaps:
@@ -676,6 +743,8 @@ def main():
         return refresh_furniture(args)
     if args.vehicles:
         return refresh_vehicles(args)
+    if args.stops:
+        return refresh_stops(args)
 
     if args.shops_only:
         src = ROOT / "tools" / "osm-shops.json"
