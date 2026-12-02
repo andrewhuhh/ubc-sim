@@ -304,11 +304,6 @@ export class SewFx {
     this.tone(o, 'square', 2200 - k * 600, 1700 - k * 500, 0.03, 0.025);
   }
 
-  stitch(at) {
-    const o = this.out(at, 25);
-    this.noise(o, 0.06, 'bandpass', 3200, 2400, 0.05, 2);
-  }
-
   reveal(at, band, chroma) {
     const o = this.out(at, band >= 5 ? 240 : band >= 3 ? 90 : 45);
     if (!o) return;
@@ -337,12 +332,5 @@ export class SewFx {
       [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone(o, 'triangle', f, f, 0.5, 0.07, 1.6 + i * 0.11));
       if (chroma) this.tone(o, 'sine', 400, 2400, 1.3, 0.05, 1.7);
     }
-  }
-
-  fail(at) {
-    const o = this.out(at, 45);
-    this.noise(o, 0.5, 'bandpass', 1400, 260, 0.12, 0.9);
-    this.tone(o, 'triangle', 440, 440, 0.3, 0.07, 0.25);
-    this.tone(o, 'triangle', 349, 330, 0.45, 0.07, 0.42);
   }
 }

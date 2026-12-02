@@ -1,5 +1,5 @@
 // Models for the sewing kit: the wrapped parcel a box comes in (its paper flaps unfold and its string snaps),
-// the red sewing tin, thread spools, the cards on the roll, cloth swatches and the floating stand-in a piece
+// the red sewing tin, the cards on the roll and the floating stand-in a piece
 // shows as until the garment builder is wired in. Colours come from the box lineup and the catalog.
 import * as THREE from 'three';
 import { readable } from '../../render/paint.js';
@@ -212,19 +212,6 @@ export function makeTin() {
   return g;
 }
 
-/** A thread spool in a rarity band's colour. */
-export function makeSpool(band) {
-  const g = new THREE.Group(), wood = mat('#c49a62'), thread = mat(BANDS[band].color, { roughness: 0.6, emissive: BANDS[band].color, emissiveIntensity: band >= 4 ? 0.25 : 0.05 });
-  for (const y of [-0.06, 0.06]) {
-    const f = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.016, 18), wood);
-    f.position.y = y;
-    g.add(f);
-  }
-  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.104, 18), thread));
-  g.rotation.z = 0.25;
-  return g;
-}
-
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 
 function drawPattern(g, x, y, w, h, c1, c2, pattern, hue = null) {
@@ -310,20 +297,4 @@ export function standInModel(p, { c } = {}) {
   o.add(m);
   o.userData.dispose = () => { tex.dispose(); geo.dispose(); m.material.dispose(); };
   return o;
-}
-
-/** A canvas texture with ragged edges, for cloth swatches (alpha test against it to fray them by wear). */
-export function frayTexture() {
-  const cv = canvas(64, 64), g = cv.getContext('2d'), img = g.createImageData(64, 64);
-  let s = 7;
-  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-    const e = Math.min(x, y, 63 - x, 63 - y) / 12, v = Math.min(1, e * (0.6 + r() * 0.8)) * 255, o = (y * 64 + x) * 4;
-    img.data[o] = img.data[o + 1] = img.data[o + 2] = (x + y) % 4 < 2 ? 235 : 205;
-    img.data[o + 3] = v;
-  }
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
 }
