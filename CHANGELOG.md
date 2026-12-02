@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Body rotation in the air: the body leans and pitches with the web-sling swing, keeps its spin after you let go (fast releases flip on their own), lines up with the fall into a dive, nosedive or spread skydive, and always rights itself before landing (a bad angle turns into a roll or a short stumble). Hold crouch in the air to tuck and spin faster, with the movement keys steering the spin; the flip/roll action and double-jump flips use the same physics, and other players see the rotation.
 - Ride along with other players: walk up to a car, bus or motorcycle someone is driving (or a parked one) and press U to take a free seat. The driver's client settles seat claims (in a parked vehicle the first claim wins, then the lower player id), and passengers sit in the vehicle on every screen and follow it smoothly in third person and the cockpit view.
 - Lyme e-scooters: green stand-up scooters in racks at UBC's 17 real shared-micromobility docks. A ride costs $1.00 from your meal plan to unlock, tops out at about 23 km/h, and getting off next to any rack docks the scooter.
 - Motorcycles: rideable bikes that lean into turns, with a pillion seat, a first-person dash and their own engine note, parked in rows at the Walter Gage Road motorcycle shed and beside six parkades. Top speed sits between a sedan and the coupe, with quicker acceleration than any car.

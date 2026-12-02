@@ -196,10 +196,10 @@ export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.t
 /** The Region Durable Object name for a room. Every room is one region for now; the cell slot is where chunk groups go. */
 export const regionName = (room, cell = 0) => room + '/' + cell;
 
-const STATE_BASE = 25, DRIVE_MAX = 6;
+const STATE_BASE = 25, DRIVE_MAX = 6, TILT = 128;
 
-/** Byte size of a packed movement state ([t, x, y, z, heading, mode, speed, tp, drive?, pose?] from net.js). */
-export const stateBytes = (a) => STATE_BASE + 4 * Math.min(DRIVE_MAX, Array.isArray(a[8]) ? a[8].length : 0);
+/** Byte size of a packed movement state ([t, x, y, z, heading, mode, speed, tp, drive?, pose?, tilt?] from net.js). The body tilt (pitch and roll in 16 bits) is a 2-byte tail flagged in the drive-count byte. */
+export const stateBytes = (a) => STATE_BASE + 4 * Math.min(DRIVE_MAX, Array.isArray(a[8]) ? a[8].length : 0) + (a[10] & 65535 ? 2 : 0);
 
 /** Writes a packed state at byte offset o of a DataView and returns the offset after it. */
 export function writeState(dv, o, a) {
@@ -213,26 +213,30 @@ export function writeState(dv, o, a) {
   dv.setUint16(o + 19, Math.round(clampNum(Number(a[6]) || 0, 0, 6553) * 10), true);
   dv.setUint16(o + 21, a[7] & 65535, true);
   dv.setUint8(o + 23, (a[9] | 0) & 255);
-  dv.setUint8(o + 24, drive.length);
+  const tilt = a[10] & 65535, end = o + STATE_BASE + drive.length * 4;
+  dv.setUint8(o + 24, drive.length | (tilt ? TILT : 0));
   drive.forEach((v, i) => dv.setFloat32(o + STATE_BASE + i * 4, v, true));
-  return o + STATE_BASE + drive.length * 4;
+  if (!tilt) return end;
+  dv.setUint16(end, tilt, true);
+  return end + 2;
 }
 
 /** Size of the state at byte offset o, or 0 when the bytes left can't hold it. */
 export function stateSizeAt(dv, o) {
   if (dv.byteLength - o < STATE_BASE) return 0;
-  const n = dv.getUint8(o + 24);
-  const size = STATE_BASE + 4 * n;
+  const b = dv.getUint8(o + 24), n = b & ~TILT;
+  const size = STATE_BASE + 4 * n + (b & TILT ? 2 : 0);
   return n <= DRIVE_MAX && dv.byteLength - o >= size ? size : 0;
 }
 
 /** Reads the state at byte offset o back into net.js's packed array. */
 export function readState(dv, o) {
-  const n = dv.getUint8(o + 24);
+  const b = dv.getUint8(o + 24), n = b & ~TILT;
   const a = [dv.getUint32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true), dv.getFloat32(o + 12, true), dv.getInt16(o + 16, true) / 10000, dv.getUint8(o + 18), dv.getUint16(o + 19, true) / 10, dv.getUint16(o + 21, true)];
-  const pose = dv.getUint8(o + 23);
-  if (n || pose) a.push(n ? Array.from({ length: n }, (_, i) => dv.getFloat32(o + STATE_BASE + i * 4, true)) : null);
-  if (pose) a.push(pose);
+  const pose = dv.getUint8(o + 23), tilt = b & TILT ? dv.getUint16(o + STATE_BASE + 4 * n, true) : 0;
+  if (n || pose || tilt) a.push(n ? Array.from({ length: n }, (_, i) => dv.getFloat32(o + STATE_BASE + i * 4, true)) : null);
+  if (pose || tilt) a.push(pose);
+  if (tilt) a.push(tilt);
   return a;
 }
 
