@@ -2,10 +2,7 @@ import { allowLeave } from './keyguard.js';
 const RESUME_KEY = 'ubcsim.resume';
 
 export function setProgress(p) {
-  const bar = document.getElementById('load-bar');
-  if (!bar) return;
-  bar.firstElementChild.style.width = (Math.min(1, p) * 100).toFixed(1) + '%';
-  bar.hidden = p >= 1;
+  document.documentElement.style.setProperty('--load', Math.min(1, p).toFixed(3));
 }
 
 export async function fetchJSON(url, from, to) {

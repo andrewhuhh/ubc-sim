@@ -137,7 +137,7 @@ export class Stage {
     this.raf = 0;
     if (!on) return;
     this.last = performance.now();
-    this.tip?.('stage');
+    this.tip?.('stage', { anchor: this.cv });
     const loop = (now) => {
       this.raf = requestAnimationFrame(loop);
       this.render(Math.min(0.1, (now - this.last) / 1000));
