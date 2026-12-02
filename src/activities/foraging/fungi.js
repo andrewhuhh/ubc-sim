@@ -384,6 +384,11 @@ export class Fungi {
     return this.near ? (this.ctx.interact?.() || '<kbd>E</kbd>') + ' Harvest ' + this.near.spec.name : '';
   }
 
+  model(id) {
+    const spec = BY_ID[id];
+    return spec ? makeCluster(spec, 0.35, random(hashString(id + ':bag'))) : null;
+  }
+
   photo(spec) {
     if (!this.ctx.renderer) return null;
     this.photos ??= new Map();

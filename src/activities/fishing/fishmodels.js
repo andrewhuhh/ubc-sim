@@ -459,6 +459,14 @@ export class LootModels {
     return d;
   }
 
+  mesh(id, shiny = false) {
+    const item = this.loot[id];
+    if (!item) return null;
+    const d = this.get(item), m = new THREE.Mesh(d.geo, this.material(item, shiny));
+    m.rotation.copy(d.rot);
+    return m;
+  }
+
   material(item, shiny) {
     if (item.model.t === 'thunderbird') return this.gold;
     return shiny ? (item.shiny === 'gold' ? this.gold : this.opal) : this.mat;

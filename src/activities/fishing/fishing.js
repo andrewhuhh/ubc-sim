@@ -144,7 +144,7 @@ export class Fishing {
     this.coast = ctx.coast ? new Coast(ctx.coast, ctx.areas || []) : null;
     this.models = new LootModels(ctx.renderer, BY_ID);
     this.view = new CatchView(this.models, ctx.scene);
-    this.book = new FishBook({ models: this.models, close: () => ctx.panel(false) });
+    this.book = new FishBook();
     this.moveCatches();
     this.showUntil = 0;
     this.leap = null;
@@ -314,7 +314,7 @@ export class Fishing {
       if (!this.equipped) return;
       if (this.ctx.paintball?.active) this.toggle(false);
       if (e.code === 'Escape') {
-        if (document.body.matches('.held-open, .map-open, .book-open')) return;
+        if (document.body.matches('.held-open, .map-open')) return;
         e.stopImmediatePropagation();
         this.escAt = performance.now();
         this.toggle(false);
@@ -603,7 +603,6 @@ export class Fishing {
     this.time += dt;
     this.updateRings(dt);
     this.updateRemote(dt);
-    this.book.update();
     if (!this.el.card.hidden && performance.now() > this.cardUntil) this.el.card.hidden = true;
     if (!this.equipped) {
       this.zone = playing ? this.findZone() : null;

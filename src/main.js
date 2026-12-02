@@ -21,7 +21,8 @@ import { Voice } from './net/voice.js';
 import { Interiors, INTERIORS } from './interiors/interiors.js';
 import { randomName } from './core/names.js';
 import { CameraRig } from './player/camera.js';
-import { Held } from './player/held.js';
+import { Held, BAG } from './player/held.js';
+import { Backpack } from './ui/backpack/backpack.js';
 import { Hud } from './ui/hud.js';
 import { Fishing } from './activities/fishing/fishing.js';
 import { Fungi } from './activities/foraging/fungi.js';
@@ -237,7 +238,7 @@ world.crowd.attach({ paintball, physics, sound });
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 let state = 'intro';
-let mapOpen = false, bookOpen = false;
+let mapOpen = false;
 let handbook = null, held = null;
 let stateAt = 0;
 const keys = new Set();
@@ -263,13 +264,13 @@ const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: 
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, camera, locate: locatePeer, mark: markPeer, lock: lockIfFree });
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: store.get('waypoints', []), save: (list) => store.set('waypoints', list) });
-const fishing = new Fishing({ renderer, panel: (open) => setState('play', open ? 'book' : ''), scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
+const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
 const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, net, chat: mp.chat, weather: () => weatherKind(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ openBag: () => !shops.open && state === 'play' && setState('play', 'book'), scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held') }) : NO_SHOPS;
+const shops = UBC ? new Shops({ openBag: () => !shops.open && state === 'play' && held.open('backpack'), scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held') }) : NO_SHOPS;
 for (const p of shops.places) places.add(p);
 places.sort();
 const trials = UBC ? new TimeTrials({
@@ -303,20 +304,17 @@ function setState(next, panel = '') {
   state = next;
   stateAt = performance.now();
   mapOpen = next === 'play' && panel === 'map';
-  bookOpen = next === 'play' && panel === 'book';
   $('map').hidden = !mapOpen;
   document.body.classList.toggle('map-open', mapOpen);
-  fishing.book.show(bookOpen);
-  document.body.classList.toggle('book-open', bookOpen);
   if (panel || next !== 'play') held?.close();
   $('hud').hidden = next === 'intro';
   document.body.classList.toggle('intro', next === 'intro');
-  if (next === 'play' && !mapOpen && !bookOpen && !farming.open && !shops.open && !held?.active) lockPointer();
+  if (next === 'play' && !mapOpen && !farming.open && !shops.open && !held?.active) lockPointer();
   else if (document.pointerLockElement) document.exitPointerLock();
 }
 
 function lockIfFree() {
-  if (state === 'play' && !mapOpen && !bookOpen && !farming.open && !shops.open && !held?.active) lockPointer();
+  if (state === 'play' && !mapOpen && !farming.open && !shops.open && !held?.active) lockPointer();
 }
 
 function openPhone() {
@@ -352,8 +350,8 @@ document.addEventListener('pointerlockchange', () => {
   }
   if (killcam.active) return killcam.skip();
   if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
-  if (mapOpen || bookOpen) stateAt = performance.now();
-  if (state === 'play' && !held?.active && !mapOpen && !bookOpen && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone();
+  if (mapOpen) stateAt = performance.now();
+  if (state === 'play' && !held?.active && !mapOpen && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone();
 });
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas) return;
@@ -361,7 +359,7 @@ addEventListener('mousedown', (e) => {
   held.close();
 }, true);
 
-const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !held?.active && !mapOpen && !bookOpen && !farming.open && !shops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
+const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !held?.active && !mapOpen && !farming.open && !shops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
 
 canvas.addEventListener('click', () => {
   if (state === 'play' && !farming.open && !shops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
@@ -399,7 +397,7 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || mapOpen || bookOpen || farming.open || shops.open || killcam.active) return;
+  if (!(e.code === 'Escape' || K.is(e, 'dismiss')) || isTyping(e) || state !== 'play' || held.active || mapOpen || farming.open || shops.open || killcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
 }, true);
 
@@ -416,10 +414,6 @@ addEventListener('keydown', (e) => {
   if (shops.open) return;
   if (mapOpen && (K.is(e, 'map') || e.code === 'Escape')) {
     if (!e.repeat && (K.is(e, 'map') || performance.now() - stateAt > 400)) setState('play');
-    return;
-  }
-  if (bookOpen && (K.is(e, 'book') || e.code === 'Escape')) {
-    if (!e.repeat && (K.is(e, 'book') || performance.now() - stateAt > 400)) setState('play');
     return;
   }
   if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
@@ -439,7 +433,7 @@ addEventListener('keydown', (e) => {
     else if (P.riding || bikeDist() < 2.8) toggleBike();
     else if (!interiors.act(P, cam, toast) && !shops.act() && !transit.act() && !fungi.act() && !farming.act()) toggleBike();
   }
-  if (K.is(e, 'plant') && !mapOpen && !bookOpen && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !paintball.active) farming.openPicker();
+  if (K.is(e, 'plant') && !mapOpen && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !paintball.active) farming.openPicker();
   if (K.is(e, 'passenger')) {
     if (P.driving) drive.swap();
     else if (!P.riding && state === 'play') drive.ride();
@@ -455,7 +449,7 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
   if (K.is(e, 'voice')) voice.press();
   if (K.is(e, 'map')) openMap();
-  if (K.is(e, 'book')) setState('play', 'book');
+  if (K.is(e, 'book') && held.open('backpack')) setState('play');
   if (K.is(e, 'handbook') && held.open('notebook')) setState('play');
   if (K.is(e, 'north')) {
     minimap.northUp = !minimap.northUp;
@@ -823,12 +817,22 @@ held = new Held({
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => handbook.show(true), onClose: () => handbook.show(false) });
 held.register({ id: 'phone', prop: 'phone', pose: 'phone', anyState: true, root: $('phone'), onKey: (e) => phone.onKey(e), onClose: () => phone.onClose() });
+const backpack = new Backpack({
+  bag: held.props.bag, dims: BAG, camera, canvas, sound,
+  model: (e) => (e.k === 'catch' ? fishing.models.mesh(e.id, e.shiny) : e.k === 'fungi' ? fungi.model(e.id) : null),
+  icon: (e) => (e.k === 'catch' && fishing.models.loot[e.id] ? fishing.models.icon(fishing.models.loot[e.id], { shiny: e.shiny }) : null),
+  ready: () => held.active === 'backpack' && held.k > 0.7,
+  close: () => held.close(),
+  canSell: () => !!shops.near,
+  sell: () => { held.close(); shops.act(); },
+});
+held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', view: new THREE.Vector3(0, 1.52, 0.98), root: backpack.root, onOpen: () => backpack.show(true, held.flat), onClose: () => backpack.show(false) });
 held.open('phone');
 const charLook = lookApp({ look: () => avatar.look, update: updateLook, selfie: (on) => { selfie = on; } });
 phone.addApp(settingsApp({ sync: syncMenu }));
 const photo = new PhoneCamera({
   canvas, held, sound, toast, lock: lockPointer,
-  busy: () => state !== 'play' || mapOpen || bookOpen || farming.open || shops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
+  busy: () => state !== 'play' || mapOpen || farming.open || shops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
   where: () => ({ name: $('location-name').textContent, x: P.pos.x, z: P.pos.z, district: DISTRICT }),
   site: () => handbook.near(),
 });
@@ -1037,6 +1041,7 @@ function frame(now) {
   killcam.update(dt);
   held.update(dt);
   rig.update(dt);
+  backpack.update(dt);
   trav.update(dt, camera);
   mp.update(dt, camera, P, Math.abs(bike.speed), state);
   voice.update(camera, P.pos);
