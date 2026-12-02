@@ -294,7 +294,7 @@ export class Poker {
       rows.push([{ kind: 'tray', a: 'buy', max: balance() - this.buy }, { a: 'sit', label: this.pending ? 'Sitting…' : 'Sit down', kind: 'go', on: up && !this.pending && !full && this.buy >= BUY_MIN && balance() >= this.buy }, { a: 'buy0', label: 'Clear', on: !this.pending && this.buy > 0 }]);
     }
     if (m) rows.push([{ a: 'leave', label: 'Cash out ' + money(m.s.st) }]);
-    return { info, msg: this.status(d, m), timer: L ? this.timeLeft() : null, rows, rules: m ? '' : this.rules };
+    return { info, msg: this.status(d, m), rows, rules: m ? '' : this.rules };
   }
 
   status(d, m) {
@@ -311,10 +311,11 @@ export class Poker {
     return d.r.pots.map((p, k) => (d.r.pots.length > 1 ? (k ? 'Side pot ' : 'Main pot ') : '') + p.winners.map((i) => esc(d.s[i]?.nm || 'Seat ' + (i + 1))).join(' and ') + (p.winners.length > 1 ? ' split ' : ' wins ') + money(p.amount) + (p.hand ? ' · ' + p.hand : '')).join('<br>');
   }
 
-  /** The turn clock, from 1 to 0, on the server's time. */
-  timeLeft() {
+  /** My turn clock, from 1 to 0 on the server's time, or null when it isn't my turn. */
+  timer() {
     const d = this.d;
-    return d?.dl ? Math.max(0, Math.min(1, (d.dl - now()) / d.tl)) : 0;
+    if (!this.legal()) return null;
+    return d.dl ? Math.max(0, Math.min(1, (d.dl - now()) / d.tl)) : 0;
   }
 
   act(a, v) {
@@ -367,10 +368,5 @@ export class Poker {
       for (const c of row.meshes) c.scale.x = Math.max(0.02, this.flips[i] / FLIP);
     });
     this.holdUp();
-  }
-
-  live(root) {
-    const bar = root.querySelector('.tr-timer > i');
-    if (bar) bar.style.width = Math.round(this.timeLeft() * 100) + '%';
   }
 }
