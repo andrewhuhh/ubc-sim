@@ -1,9 +1,10 @@
+import { gameAt, tideAt } from '../../core/gametime.js';
+
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
 /** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS). */
 export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a'];
 export const SHINY_ODDS = 1 / 128;
 export const TREASURE_ODDS = 1 / 1000;
-const TIDE_HOURS = 12.42;
 
 const item = (kind, id, name, tier, kg, cm, w, diff, model, opts = {}) => ({ id, name, kind, tier, kg, cm, w, diff, model, mod: {}, note: '', water: 'sea', where: null, shiny: null, ...opts });
 const fish = (...a) => item('fish', ...a);
@@ -174,32 +175,55 @@ export const LOOT = [
 
 export const BY_ID = Object.fromEntries(LOOT.map((it) => [it.id, it]));
 
-const vanFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
-
-export function conditions(zone, hourOverride, weather) {
-  const p = Object.fromEntries(vanFmt.formatToParts(new Date()).map((x) => [x.type, x.value]));
-  const hour = hourOverride ?? Number(p.hour) + Number(p.minute) / 60;
-  const month = Number(p.month), year = Number(p.year);
-  const tags = new Set([zone.id, zone.kind, weather]);
+/** The conditions at a spot at game time `at` (ms on the server's clock, see core/gametime.js) in the given weather. */
+export function conditions(zone, weather, at = Date.now()) {
+  const { hour, season, year } = gameAt(at);
+  const tags = new Set([zone.id, zone.kind, weather, season]);
   tags.add(zone.fresh ? 'fresh' : 'sea');
   if (hour < 5.5 || hour >= 21) tags.add('night');
   else tags.add('day');
   if (hour >= 5 && hour < 8) tags.add('twilight').add('dawn');
   if (hour >= 17 && hour < 20.5) tags.add('twilight').add('dusk');
-  if (month >= 2 && month <= 4) tags.add('spring');
-  if (month >= 6 && month <= 9) tags.add('summer');
-  if (month === 12 || month <= 2) tags.add('winter');
-  if (month >= 9 && month <= 11) tags.add('fall');
   tags.add(year % 2 ? 'oddYear' : 'evenYear');
-  const tide = Math.cos((2 * Math.PI * (Date.UTC(year, month - 1, Number(p.day)) / 3600000 + hour)) / TIDE_HOURS);
+  const tide = tideAt(at);
   if (tide > 0.4) tags.add('highTide');
   if (tide < -0.4) tags.add('lowTide');
   return tags;
 }
 
-export function biteDelay(tags) {
-  const k = (tags.has('rain') ? 0.85 : 1) * (tags.has('twilight') ? 0.8 : 1);
-  return (2.5 + Math.random() * 6.5) * k;
+/**
+ * How a species takes the bait. `wait` is the median (s) and log spread of the bite wait, held to `clamp`; `nib` the
+ * range of test nibbles before it commits; `win` the hook window (s); `tell` how far the bobber goes under on a
+ * nibble and on the bite; `drag` pulls the bobber sideways on the bite instead of under.
+ */
+export const TEMPERS = {
+  striker: { wait: [3.6, 0.45], clamp: [1.2, 12], nib: [0, 1], win: 0.6, tell: [0.3, 1.6] },
+  nibbler: { wait: [5.4, 0.4], clamp: [2, 16], nib: [2, 4], win: 0.85, tell: [0.45, 1] },
+  runner: { wait: [5.2, 0.45], clamp: [2, 18], nib: [0, 2], win: 0.9, tell: [0.3, 0.4], drag: true },
+  cautious: { wait: [8.5, 0.65], clamp: [2.5, 32], nib: [1, 3], win: 0.95, tell: [0.14, 0.5] },
+};
+const TEMPER = Object.fromEntries(Object.entries({
+  striker: 'sculpin tidepoolsculpin cabezon redirishlord rockfish blackrockfish brownrockfish pugetrockfish quillback bocaccio yellowtail canary tiger vermilion lingcod bluelingcod ironjaw wolfeel dogfish pacificcod hake midshipman bass snapper salmonshark',
+  runner: 'pink coho chum sockeye chinook blackmouth tyee steelhead cutthroat rainbow blueback kingofsalmon sturgeon greensturgeon sevengill soupfin grasscarp carp',
+  nibbler: 'ratfish hagfish lamprey catfish petrale dover arrowtooth showa ogon tancho kumonryu butterfly midnightkoi snowkoi',
+}).flatMap(([k, ids]) => ids.split(' ').map((id) => [id, k])));
+/** A species' temperament: its own, or Nibbler below Rare and Cautious from Rare up. */
+export const temperOf = (it) => TEMPER[it.id] || (it.tier >= 2 ? 'cautious' : 'nibbler');
+/** Frenzy fish bite within this many s; nibbles stop NIB_GAP s before the bite, so a hook on one is clearly early. */
+const FRENZY_BITE = [0.4, 1.6], NIB_GAP = 0.8;
+
+/**
+ * Rolls when a catch bites, from its temperament: `at` ms after the cast, test nibbles `nib` (ms after the cast) and
+ * the hook window `win` (ms). Rain, dawn and dusk, and a perfect cast shorten the wait; a frenzy fish strikes at once.
+ */
+export function bitePlan(it, tags, rand = Math.random, frenzy = false) {
+  const k = frenzy ? 'striker' : temperOf(it), T = TEMPERS[k], ms = (s) => Math.round(s * 1000);
+  if (frenzy) return { k, at: ms(FRENZY_BITE[0] + rand() * (FRENZY_BITE[1] - FRENZY_BITE[0])), nib: [], win: ms(T.win) };
+  const z = Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+  const wait = clamp(T.wait[0] * Math.exp(T.wait[1] * z), ...T.clamp) * (tags.has('rain') ? 0.85 : 1) * (tags.has('twilight') ? 0.8 : 1) * (tags.has('perfect') ? 0.6 : 1);
+  const n = T.nib[0] + Math.floor(rand() * (T.nib[1] - T.nib[0] + 1)), room = wait - NIB_GAP - 0.6, nib = [];
+  for (const t of Array.from({ length: room > 0 ? n : 0 }, () => 0.6 + rand() * room).sort((a, b) => a - b)) if (!nib.length || t - nib.at(-1) > 0.4) nib.push(t);
+  return { k, at: ms(wait), nib: nib.map(ms), win: ms(T.win) };
 }
 
 export function pool(zone, tags) {
@@ -212,8 +236,9 @@ export function pool(zone, tags) {
 }
 
 /** Tier weights for a bite. `real` holds the conditions a spot's `hidden` windows are checked against: the server passes its own clock's. */
-export function tierWeights(zone, tags, real = tags) {
+export function tierWeights(zone, tags, real = tags, luck = 0) {
   const tw = zone.tiers.slice();
+  for (let t = 2; t < 5; t++) tw[t] *= 1 + luck;
   for (const [when, k] of zone.hidden || []) if (when.every((t) => real.has(t))) k.forEach((m, i) => (tw[i] *= m));
   if (tags.has('night')) { tw[3] *= 1.25; tw[4] *= 1.5; }
   if (tags.has('twilight')) { tw[2] *= 1.25; tw[3] *= 1.25; }
@@ -230,9 +255,10 @@ const pick = (list, rand) => {
 
 /**
  * Rolls a catch. `real` holds the conditions hidden windows are checked against; `force` (a frenzy's fish) is
- * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll.
+ * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll. `luck` (a
+ * streak, STREAK) raises the weight of Rare and rarer bites.
  */
-export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null } = {}) {
+export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0 } = {}) {
   const all = pool(zone, tags);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
@@ -241,7 +267,7 @@ export function roll(zone, tags, rand = Math.random, { real = tags, force = null
   else if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
   else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
-    const tw = tierWeights(zone, tags, real);
+    const tw = tierWeights(zone, tags, real, luck);
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);
@@ -266,14 +292,24 @@ export function catchOf(id, kg, shiny = false) {
 /** Conditions a notebook entry learns about a species. */
 export const LEARN = ['day', 'night', 'twilight', 'rain', 'fog', 'snow', 'lowTide', 'highTide', 'spring', 'summer', 'fall', 'winter', 'sand', 'rock', 'perfect'];
 
-/** Adds a catch to a fish notebook ({ v, total, species }) in place. Returns whether it was a first or a record. */
-export function recordCatch(book, c, at, tags, now) {
+/** Excellent catches of one species that master it (the second star), which unlocks its rod finish. */
+export const MASTERY = 5;
+/** A notebook entry's mastery stars: one for the first Excellent catch, two at MASTERY. */
+export const starsOf = (e) => (e?.x >= MASTERY ? 2 : e?.x ? 1 : 0);
+
+/**
+ * Adds a catch to a fish notebook ({ v, total, species }) in place, with its grade `g` (gradeOf). Returns whether it
+ * was a first or a record.
+ */
+export function recordCatch(book, c, at, tags, now, g = 0) {
   const prev = book.species[c.id];
   const e = prev || { n: 0, s: 0, kg: 0, cm: null, first: now, at };
   const prevKg = prev ? e.kg : null;
   e.n++;
   if (c.shiny) e.s++;
   if (tags.includes('perfect')) e.p = (e.p || 0) + 1;
+  if (g > (e.g || 0)) e.g = g;
+  if (g === 3) e.x = (e.x || 0) + 1;
   e.w = [...new Set([...(e.w || (e.at ? [e.at] : [])), at])].slice(0, 40);
   e.c = [...new Set([...(e.c || []), ...LEARN.filter((t) => tags.includes(t))])];
   if (c.kg > e.kg) e.kg = c.kg;
@@ -316,6 +352,8 @@ const FIGHT = [
 export const PHASES = ['', 'Hooked', 'Breaching', 'Final pull'];
 const WARN = 0.7;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+const gainOf = (F, d, stamina, final) => F.gain * (1 - d * 0.3) * (F.stamina ? 1 - F.stamina * 0.45 * stamina : 1) * (final ? 1.2 : 1);
 
 export function newFight(c, rand = Math.random) {
   const it = c.item, tier = it.kind === 'junk' ? 0 : it.tier, F = FIGHT[tier];
@@ -380,7 +418,7 @@ export function stepFight(m, dt, hold, rand = Math.random) {
   m.inside = m.fish >= m.zone && m.fish <= m.zone + m.zoneH;
   if (F.stamina) m.stamina = clamp(m.stamina + (m.inside ? -0.2 : 0.04) * dt, 0, 1);
   const final = m.phase === 3;
-  const gain = F.gain * (1 - m.d * 0.3) * (F.stamina ? 1 - F.stamina * 0.45 * m.stamina : 1) * (final ? 1.2 : 1);
+  const gain = gainOf(F, m.d, m.stamina, final);
   const loss = (F.loss + m.d * 0.06) * (final ? 1.15 : 1);
   if (m.run <= 0) m.prog = clamp(m.prog + (m.inside ? gain : -loss) * dt, 0, 1);
   if (m.prog <= 0) {
@@ -402,4 +440,49 @@ export function stepFight(m, dt, hold, rand = Math.random) {
     ev.push('phase');
   }
   return ev;
+}
+
+/** The time an expert takes to land a catch, in s: the bar filled with the fish inside it the whole way, before runs. */
+export function parOf(c) {
+  const it = c.item, tier = it.kind === 'junk' ? 0 : it.tier, F = FIGHT[tier], d = tier >= 3 ? c.diff * 0.75 : c.diff, dt = 1 / 30;
+  let t = 0, prog = tier >= 3 ? 0.4 : 0.33, stamina = 1, phase = F.phases ? 1 : 0;
+  for (; t < 120; t += dt) {
+    prog += gainOf(F, d, stamina, phase === 3) * dt;
+    if (F.stamina) stamina = Math.max(0, stamina - 0.2 * dt);
+    if (prog < 1) continue;
+    if (!F.phases || phase >= F.phases) break;
+    phase++;
+    prog = 0.55;
+    stamina = phase === 3 ? 0.5 : 0.85;
+  }
+  return t;
+}
+
+export const GRADES = ['', 'Nice', 'Great', 'Excellent'];
+/** What each grade stamps on the catch; economy/prices.js prices it. */
+export const CONDITIONS = ['', 'Fine', 'Prime', 'Pristine'];
+
+/**
+ * How catches are graded, by tier: `hook` the reaction (s) that still scores full marks, `fight` the share of the
+ * fight inside the bar that does (rarer fight harder, so this drops less than they do), `par` the reel time over par
+ * that does (Epic and Legendary fish run and breach, which par leaves out) and `slow` the reel time over par that
+ * scores nothing. `at` is the [score, lowest part] each grade needs.
+ */
+export const GRADE = { hook: [0.2, 0.18, 0.16, 0.14, 0.12], fight: [0.98, 0.97, 0.96, 0.94, 0.86], par: [1.08, 1.06, 1.05, 1.2, 1.45], slow: 2, snap: 0.15, slack: 0.1, at: [[0.65, 0.3], [0.89, 0.78], [0.96, 0.9]] };
+
+/**
+ * Grades a landed catch: 0 (none), Nice, Great or Excellent. `hook` is the time from the bite to the hook (s) in a
+ * window `win` (s), `fight` the share of the fight (runs aside) the fish spent inside the bar, `snaps` the times the
+ * line nearly snapped, `slack` the long stretches the fish spent outside the bar, `reel` the time from the hook
+ * to landing (s). Junk and treasure aren't graded.
+ */
+export function gradeOf(c, { hook, win, fight, snaps = 0, slack = 0, reel }) {
+  const it = c.item;
+  if (it.kind === 'junk' || it.kind === 'treasure' || !(win > 0)) return 0;
+  const t = it.tier, G = GRADE;
+  const h = clamp((win - hook) / Math.max(0.05, win - G.hook[t]), 0, 1);
+  const f = clamp(fight / G.fight[t] - G.snap * snaps - G.slack * slack, 0, 1);
+  const r = clamp((G.slow - reel / parOf(c)) / (G.slow - G.par[t]), 0, 1);
+  const s = 0.3 * h + 0.4 * f + 0.3 * r, lo = Math.min(h, f, r);
+  return G.at.findLastIndex(([need, floor]) => s >= need && lo >= floor) + 1;
 }

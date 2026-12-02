@@ -1,4 +1,4 @@
-import { LOOT } from '../activities/fishing/fishloot.js';
+import { LOOT, CONDITIONS } from '../activities/fishing/fishloot.js';
 import { CROPS, TIERS as TIERS_LABEL } from '../activities/farm/farmloot.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
@@ -14,6 +14,8 @@ const GARDEN_TIER = [22, 44, 75, 125];
 const FUNGI_TIER = [3.5, 9.5, 28, 210];
 const SEED_TIER = [0.1, 0.25, 1, 4];
 const POINT = 0.08, SHINY = 10, DEEP = 1.4, BASKET = 1.2;
+/** A graded catch's condition (fishloot.js CONDITIONS: Fine, Prime, Pristine) multiplies its value. */
+export const CONDITION = [1, 1.05, 1.15, 1.3];
 
 export const OVERRIDES = {
   'catch:ubccard': 0.5, 'catch:textbook': 2, 'catch:cookie': 0.25, 'catch:compass': 3.15, 'catch:lock': 4, 'catch:boot': 0.3, 'catch:cone': 1, 'catch:can': 0.1, 'catch:kelp': 0.6,
@@ -34,7 +36,7 @@ const span = (v, [lo, hi], cap = 1) => (hi > lo && Number.isFinite(v) ? Math.max
 const fmtKg = (kg) => (kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg.toFixed(1) + ' kg');
 
 export const REGISTRY = {
-  catch: { list: LOOT.filter((it) => !it.release), cat: (it) => ({ fish: 'fish', junk: 'junk', treasure: 'treasure' })[it.kind] || 'shellfish', base: (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)), size: (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? 0.7 + 0.8 * span(e.kg, it.kg) : 1) * (e.shiny ? SHINY : 1), detail: (it, e) => (e.kg ? fmtKg(e.kg) : '') + (e.shiny ? ' · ✦ shiny' : '') },
+  catch: { list: LOOT.filter((it) => !it.release), cat: (it) => ({ fish: 'fish', junk: 'junk', treasure: 'treasure' })[it.kind] || 'shellfish', base: (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)), size: (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? 0.7 + 0.8 * span(e.kg, it.kg) : 1) * (e.shiny ? SHINY : 1) * (CONDITION[e.q] ?? 1), detail: (it, e) => [e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q], e.shiny ? '✦ shiny' : ''].filter(Boolean).join(' · ') },
   produce: { list: Object.values(FARM), cat: (it) => (it.kind === 'flowers' ? 'flowers' : 'produce'), base: (it) => it.pts * POINT, size: () => 1, detail: () => 'UBC Farm' },
   basket: { list: [{ id: 'farm', name: 'UBC Farm basket' }], cat: () => 'basket', base: () => 1, size: (it, e) => BASKET * (1 + 0.04 * (new Set(e.items).size - 1)) * (e.items || []).reduce((s, id) => s + (FARM[id] ? price({ k: 'produce', id }) : 0), 0) / 100, detail: (it, e) => (e.items?.length || 0) + ' items' },
   garden: { list: CROPS, cat: (it) => (it.category === 'Flowers' ? 'flowers' : 'produce'), base: (it) => GARDEN_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.v, it.range), detail: (it, e) => (Number.isFinite(e.v) ? (it.unit === 'cm' ? e.v.toFixed(1) + ' cm' : fmtKg(e.v)) : '') },
@@ -49,6 +51,8 @@ export const sellable = (e) => !!itemOf(e);
 export const category = (e) => REGISTRY[e.k].cat(itemOf(e));
 export const nameOf = (e) => itemOf(e)?.name || e.id;
 export const detailOf = (e) => REGISTRY[e.k].detail(itemOf(e), e);
+/** A graded catch's condition name (Fine, Prime, Pristine), or ''. */
+export const conditionOf = (e) => (e.k === 'catch' && CONDITIONS[e.q]) || '';
 export const baseOf = (k, id) => (OVERRIDES[k + ':' + id] ?? REGISTRY[k].base(BY[k][id])) * (SPECIES[k + ':' + id] ?? 1);
 
 export function price(e) {
@@ -57,10 +61,9 @@ export function price(e) {
   return Math.max(1, Math.round(baseOf(e.k, e.id) * REGISTRY[e.k].size(it, e) * 100));
 }
 
-/** Cloth (economy/closet.js) by rarity band, in dollars, times its wear band's multiplier. Every shop buys it. */
-export const CLOTH_BAND = [0.3, 0.8, 2.5, 7, 20, 60];
-export const clothPrice = (b, w) => Math.max(1, Math.round(CLOTH_BAND[b] * WEAR[wearBand(w)].mult * 100));
-
-/** What a cosmetic piece is worth (shown in the kit; pieces aren't sold): by band, wear, and chromatic. */
+/**
+ * What every shopkeeper pays for a cosmetic piece (economy/closet.js), in cents: by band, wear, and chromatic. One
+ * rate everywhere, with no shop, time, weather or glut modifier. A box's expected resale stays far below its price.
+ */
 export const PIECE_BAND = [1, 3, 10, 35, 120, 500];
 export const piecePrice = (p, w, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * WEAR[wearBand(w)].mult * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));

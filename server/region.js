@@ -1,12 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RT, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook } from '../src/net/protocol.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
+import { PAINTBALL_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
 import { logAnomaly, closetFit } from './save.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 import { TRIALS } from '../src/activities/trials/trialroutes.js';
+import { starting } from '../src/activities/fishing/frenzy.js';
 
 const GLOBAL = new Set(RT.global);
 const HELLO_MAX = 1500;
@@ -48,6 +50,12 @@ const NEWS = { every: 2000, rejoin: 30000, names: 24 };
 /** Feed lines (catches, wins, tags): FEED.burst per player, then one per FEED.ms; one per player and kind in a batch, at most FEED.batch a batch. */
 const FEED = { burst: 3, ms: 20000, batch: 6 };
 const GAME_NAMES = new Set(Object.values(ROOM_NEWS.games));
+/**
+ * Frenzy news: the region's alarm wakes at each frenzy start (frenzy.js) while anyone is connected and announces the
+ * frenzies that started since the one stored as `frenzyAt`, up to FRENZY_LATE ms ago, so each goes out once per room.
+ */
+const FRENZY_LATE = 60000;
+const FRENZY_AHEAD = 7200000;
 /** Movement modes that mark a player busy in the room's player list. */
 const BUSY = new Set(['ride', 'sit', 'drive', 'study']);
 
@@ -86,6 +94,7 @@ export class Region extends DurableObject {
     server.serializeAttachment(att);
     this.add(server, att);
     server.send(JSON.stringify(['w', att.tid]));
+    await this.armFrenzy();
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -192,7 +201,7 @@ export class Region extends DurableObject {
     } else if (kind === 'e' && msg[1] === 'roster') {
       return;
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
-      this.combat(c, msg[1], msg[2], Date.now());
+      if (PAINTBALL_OPEN) this.combat(c, msg[1], msg[2], Date.now());
     } else if (kind === 'a') {
       c.away = msg[1] ? 1 : 0;
       this.fanout(c, JSON.stringify([c.tid, ['a', msg[1] ? 1 : 0]]));
@@ -380,23 +389,52 @@ export class Region extends DurableObject {
   /**
    * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
    * can call it. { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game, net } or
-   * { kind: 'ko', account | name, whoAccount | who } or { kind: 'race', account | name, route, ms, n } (a race won against
-   * n - 1 others); announced only while the player is connected here.
+   * { kind: 'ko', account | name, whoAccount | who } or { kind: 'flip', account, whoAccount, net } (a coin flip duel won
+   * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others), announced only while the player is connected here, and
+   * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once.
    */
   announce(e) {
     if (!e || typeof e !== 'object') return;
+    if (e.kind === 'frenzy') {
+      const f = Number.isSafeInteger(e.start) ? starting(e.start - 1, e.start).find((x) => x.id === e.id) : null;
+      if (!f) return;
+      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'frenzy', id: f.item.id, zone: f.zone }]]]);
+      for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+      return;
+    }
     const c = this.player(e.account, e.name);
     if (!c) return;
     let item = null;
     if (e.kind === 'fish' && FISH[e.id]?.tier >= 1) item = { k: 'fish', id: e.id, shiny: !!e.shiny };
     else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
-    else if (e.kind === 'ko') {
+    else if (e.kind === 'ko' && PAINTBALL_OPEN) {
       const t = this.player(e.whoAccount, e.who);
       if (t && t !== c) item = { k: 'ko', who: t.name, wc: t.code };
     } else if (e.kind === 'race' && TRIALS.some((t) => t.id === e.route) && Number.isSafeInteger(e.ms) && e.ms > 0 && Number.isSafeInteger(e.n) && e.n >= 2) {
       item = { k: 'race', r: e.route, ms: e.ms, n: e.n };
+    } else if (e.kind === 'flip' && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) {
+      const t = e.whoAccount ? this.player(e.whoAccount) : null;
+      item = { k: 'flip', who: t?.name ?? null, wc: t?.code ?? null, c: e.net };
     }
     if (item) this.post(c, item);
+  }
+
+  /** Sets the alarm for the next frenzy start while anyone is connected; an empty region lets it lapse. */
+  async armFrenzy() {
+    if (!this.conns.size) return;
+    const now = Date.now();
+    const at = starting(now, now + FRENZY_AHEAD)[0]?.start ?? now + FRENZY_AHEAD;
+    const cur = await this.ctx.storage.getAlarm();
+    if (cur == null || cur > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  async alarm() {
+    const now = Date.now();
+    const last = Math.max((await this.ctx.storage.get('frenzyAt')) ?? 0, now - FRENZY_LATE);
+    const due = starting(last, now);
+    if (due.length) await this.ctx.storage.put('frenzyAt', due.at(-1).start);
+    for (const f of due) this.announce({ kind: 'frenzy', id: f.id, start: f.start });
+    await this.armFrenzy();
   }
 
   /** A connected player by account, or by name when no account is given. */
@@ -604,7 +642,7 @@ export class Region extends DurableObject {
 }
 
 /** How notable a feed line is, so a batch keeps a player's best catch or win. */
-const rank = (it) => (it.k === 'win' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : 0);
+const rank = (it) => (it.k === 'win' || it.k === 'flip' ? it.c : it.k === 'fish' ? (FISH[it.id]?.tier ?? 0) * 2 + (it.shiny ? 1 : 0) : 0);
 
 /** Draws one token from a bucket of `burst` refilling one per `ms`. */
 function draw(b, burst, ms, now) {

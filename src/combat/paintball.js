@@ -13,6 +13,7 @@ import { packRest, unpackRest } from '../render/bodypaint.js';
 import { hitTargets } from '../core/targets.js';
 import { stat } from '../core/stats.js';
 import { earn, collect } from '../economy/wallet.js';
+import { PAINTBALL_OPEN } from '../core/flags.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
 const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
@@ -128,6 +129,7 @@ export class Paintball {
     this.loadout = new Loadout(root);
     const $ = (id) => document.getElementById(id);
     this.el = { root, screen, cross: $('pb-cross'), charge: $('pb-charge'), hit: $('pb-hit'), hp: $('pb-hp'), health: $('pb-health'), button: $('btn-paintball') };
+    if (this.el.button) this.el.button.hidden = !PAINTBALL_OPEN;
   }
 
   get aiming() {
@@ -239,7 +241,7 @@ export class Paintball {
 
   toggle(on = !this.active) {
     if (on === this.active) return;
-    if (on && this.ctx.player.driving) return;
+    if (on && (this.ctx.player.driving || (!this.loan && !PAINTBALL_OPEN))) return;
     if (!on && this.loan) return this.loan.leave();
     this.active = on;
     this.el.root.hidden = !on;
@@ -373,6 +375,7 @@ export class Paintball {
     this.net = net;
     this.players = players;
     this.selfId = net.selfId;
+    if (!PAINTBALL_OPEN) return this;
     net.on('shot', (d) => {
       if (!d || d.from === this.selfId || !finite(d.o) || !finite(d.v)) return;
       const w = weaponById(d.w);

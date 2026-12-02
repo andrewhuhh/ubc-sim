@@ -52,7 +52,7 @@ export class Carry {
     if (this.entry) return this.putAway();
     const e = items().find((it) => it.u === this.last);
     if (e) this.hold(e);
-    else this.ctx.toast('Pick something in your backpack first', 1600);
+    else this.ctx.toast('Pick something in your inventory first', 1600);
   }
 
   send(to) {

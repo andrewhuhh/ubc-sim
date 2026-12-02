@@ -2,8 +2,8 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, price, category, clothPrice, piecePrice } from '../src/economy/prices.js';
-import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, price, category, piecePrice } from '../src/economy/prices.js';
+import { BANDS, BOXES, THEMES, CATALOG, POOLS } from '../src/player/cosmeticdata.js';
 import { SHOPS, TIMES } from '../src/activities/shops/shopdata.js';
 
 const bad = [];
@@ -16,6 +16,10 @@ const ok = (e) => {
 const produce = Object.values(PRODUCE).flat().map(([id]) => id);
 const sizes = (k, it, field, [lo, hi]) => [{ k, id: it.id, [field]: lo }, { k, id: it.id, [field]: hi }, { k, id: it.id }];
 for (const it of LOOT.filter((it) => !it.release)) for (const e of sizes('catch', it, 'kg', it.kg)) { ok(e); if (it.shiny) ok({ ...e, shiny: true }); }
+for (const it of LOOT.filter((it) => !it.release && it.kind !== 'junk' && it.kind !== 'treasure')) {
+  const e = { k: 'catch', id: it.id, kg: it.kg[1] }, base = ok(e);
+  for (let q = 1; q < CONDITION.length; q++) if (Math.abs(ok({ ...e, q }) - base * CONDITION[q]) > 1 + base * 0.005) bad.push('catch:' + it.id + ' in condition ' + q + ' is not worth ' + CONDITION[q] + '×');
+}
 for (const it of CROPS) for (const e of sizes('garden', it, 'v', it.range)) ok(e);
 for (const it of FUNGI) for (const e of sizes('fungi', it, 'kg', it.kg)) ok(e);
 for (const id of produce) ok({ k: 'produce', id });
@@ -38,8 +42,12 @@ if (new Set(BOXES.map((b) => b.id)).size !== BOXES.length) bad.push('duplicate b
 for (const t of THEMES) if (!BOXES.some((b) => b.theme === t.id)) bad.push('theme ' + t.id + ' is not sold');
 if (Math.abs(BANDS.reduce((s, b) => s + b.rate, 0) - 1) > 1e-9) bad.push('band rates do not add up to 1');
 if (new Set(CATALOG.map((p) => p.id)).size !== CATALOG.length) bad.push('duplicate cosmetic ids');
+for (const b of BOXES) {
+  const sum = b.rates.reduce((x, y) => x + y, 0);
+  const top = b.rates.reduce((s, r, i) => s + (r / sum) * POOLS[b.theme][i].reduce((m, p) => Math.max(m, piecePrice(p, 0, p.chroma ? 0 : undefined)), 0), 0);
+  if (!(top < b.price / 2)) bad.push('box ' + b.id + ' can resell for ' + top + ' cents on average, not well under its price');
+}
 for (const p of CATALOG) for (const w of [0, 0.5, 1]) for (const c of p.chroma ? p.chroma.map((_, i) => i) : [undefined]) if (!(piecePrice(p, w, c) > 0)) bad.push(p.id + ' has no worth');
-for (let b = 0; b < BANDS.length; b++) for (const { max } of WEAR) if (!(clothPrice(b, max) > 0)) bad.push('cloth ' + b + ' has no price');
 for (const s of SHOPS) {
   for (const cat of Object.keys(s.buys)) if (!CATEGORIES[cat]) bad.push(s.id + ' buys unknown category ' + cat);
   for (const t of Object.keys(s.mod)) if (!TIMES[t]) bad.push(s.id + ' has unknown modifier ' + t);

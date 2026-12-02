@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PAINT } from './paint.js';
+import { windOf } from './wind.js';
 import { detailExtent, heightAt, WATER_LEVEL } from '../world/terrain.js';
 
 const fract = (x) => x - Math.floor(x);
@@ -145,22 +146,38 @@ function rippleTexture() {
   return dataTexture(data, S);
 }
 
+// Metres the swash line rises at high tide and drops at low tide (the water plane itself stays at WATER_LEVEL).
+export const TIDE_RISE = 0.3;
+
 export const WATER = {
   uWTime: { value: 0 },
   uRain: { value: 0 },
+  uTide: { value: 0 },
+  uSwell: { value: 1 },
   uFoamTex: { value: laceTexture() },
   uRippleTex: { value: rippleTexture() },
 };
 
-export function updateWater(dt, time, weather) {
+// tide: -1 low to 1 high (core/gametime.js). The surf grows with the wind (windOf): calm in fog, rough in rain.
+export function updateWater(dt, time, weather, tide = 0) {
   WATER.uWTime.value = time;
   const target = weather === 'rain' ? 1 : 0, r = WATER.uRain.value;
   WATER.uRain.value = r + Math.sign(target - r) * Math.min(Math.abs(target - r), dt / 4);
+  const k = 1 - Math.exp(-dt / 3);
+  WATER.uTide.value += (tide * TIDE_RISE - WATER.uTide.value) * k;
+  WATER.uSwell.value += (Math.min(1.6, 0.4 + windOf(weather).speed / 15) - WATER.uSwell.value) * k;
+}
+
+// Height up to which the sand is wet right now: the tide plus the highest swash.
+export function wetLine() {
+  return WATER_LEVEL + WATER.uTide.value + 0.5 * WATER.uSwell.value + 0.1;
 }
 
 export const W_DECL = [
   'uniform float uWTime;',
   'uniform float uRain;',
+  'uniform float uTide;',
+  'uniform float uSwell;',
   'uniform sampler2D uFoamTex;',
   'uniform sampler2D uRippleTex;',
   'float wSq( float x ) { return x * x; }',
@@ -200,7 +217,7 @@ export const W_DECL = [
   '  return uWTime / 9.0 + n * 0.6;',
   '}',
   'float surfRunup( vec2 xz ) {',
-  '  return 0.42 + 0.1 * sin( xz.y * 0.043 + xz.x * 0.029 ) + 0.06 * sin( xz.x * 0.11 - xz.y * 0.07 );',
+  '  return ( 0.42 + 0.1 * sin( xz.y * 0.043 + xz.x * 0.029 ) + 0.06 * sin( xz.x * 0.11 - xz.y * 0.07 ) ) * uSwell;',
   '}',
 ].join('\n');
 
@@ -296,7 +313,7 @@ const OCEAN_COLOR = [
   '  float inBox = step( 0.0, suv.x ) * step( suv.x, 1.0 ) * step( 0.0, suv.y ) * step( suv.y, 1.0 );',
   '  oDepth = mix( 9.0, texture2D( uShoreTex, suv ).r * 10.0 - 2.0, inBox );',
   '  oRip = wRipple( vWPos.xz * 0.045 + uWTime * vec2( 0.011, 0.006 ) ) + wRipple( vWPos.xz * 0.11 - uWTime * vec2( 0.004, 0.013 ) );',
-  '  float zone = 1.0 - smoothstep( 1.0, 1.6, oDepth );',
+  '  float zone = 1.0 - smoothstep( 1.0, 1.0 + 0.6 * uSwell, oDepth );',
   '  if ( zone > 0.0 ) {',
   '    float raw = surfRaw( vWPos.xz ), ph = fract( raw );',
   '    float pd = 0.55 * ( 1.0 - saturate( oDepth / 1.15 ) );',
@@ -305,7 +322,7 @@ const OCEAN_COLOR = [
   '    float spread = saturate( age / 0.5 );',
   '    vec4 lt = texture2D( uFoamTex, vWPos.xz * 0.11 + vec2( wHash( vec2( idx, 3.1 ) ), wHash( vec2( idx, 7.7 ) ) ) + drift + oRip * 0.04 );',
   '    float patches = 0.5 + 0.3 * sin( vWPos.x * 0.21 + vWPos.z * 0.17 + idx * 2.3 ) + 0.2 * sin( vWPos.z * 0.37 - vWPos.x * 0.29 - idx * 1.7 );',
-  '    float thr = mix( 0.26, 1.0, spread ) + 0.25 * ( 1.0 - patches );',
+  '    float thr = mix( 0.26, 1.0, spread ) + 0.25 * ( 1.0 - patches ) + 0.3 * ( 1.0 - uSwell );',
   '    float lace = smoothstep( thr, thr + 0.3, lt.r * mix( 1.0, lt.g, spread ) * ( 0.75 + 0.5 * lt.b ) ) * ( 0.6 - 0.35 * spread );',
   '    float roller = exp( -age * 40.0 ) * smoothstep( 0.15, 0.55, lt.r + 0.5 * lt.b - 0.15 ) * smoothstep( 1.6, 0.9, oDepth );',
   '    float swash = smoothstep( 0.45, 0.0, oDepth ) * smoothstep( 0.5, 0.6, ph ) * ( 1.0 - smoothstep( 0.72, 0.95, ph ) );',
@@ -323,7 +340,8 @@ const OCEAN_NORMAL = [
   VIEW_TANGENTS,
   '  float dist = length( vViewPosition );',
   '  vec2 s = swellSlope( vWPos.xz ) * smoothstep( 0.2, 3.0, oDepth ) * ( 1.0 - smoothstep( 700.0, 2600.0, dist ) );',
-  '  s += oRip * 0.09 * ( 1.0 - smoothstep( 30.0, 280.0, dist ) );',
+  '  s *= 0.45 + 0.55 * uSwell;',
+  '  s += oRip * 0.09 * ( 0.6 + 0.4 * uSwell ) * ( 1.0 - smoothstep( 30.0, 280.0, dist ) );',
   '  s *= 1.0 - 0.8 * oFoam;',
   '  normal = normalize( normal - s.x * wTx - s.y * wTz );',
   '}',
@@ -361,14 +379,18 @@ const SHORE_WET = [
   '#include <roughnessmap_fragment>',
   'float shoreSheen = 0.0;',
   '{',
-  '  float wh = vPaintPos.y - ( ' + WATER_LEVEL.toFixed(3) + ' );',
-  '  if ( wh > -0.4 && wh < 1.3 ) {',
+  '  float wh = vPaintPos.y - ( ' + WATER_LEVEL.toFixed(3) + ' + uTide );',
+  '  if ( wh > -0.4 && wh < 1.6 ) {',
   '    vec2 xz = vPaintPos.xz;',
+  '    vec4 nz = texture2D( uFoamTex, xz * 0.085 );',
+  '    float rip = sin( dot( xz, vec2( 0.83, 0.56 ) ) * 6.5 + nz.b * 7.0 + sin( xz.y * 0.7 - xz.x * 0.4 ) * 1.2 );',
+  '    diffuseColor.rgb *= 1.0 + 0.045 * rip * smoothstep( -0.3, 0.05, wh ) * ( 1.0 - smoothstep( 0.5, 1.4, wh ) );',
+  '    float mark = vPaintPos.y - ( ' + (WATER_LEVEL + TIDE_RISE + 0.5).toFixed(3) + ' ) + ( nz.b - 0.5 ) * 0.12;',
+  '    diffuseColor.rgb *= 1.0 - 0.16 * exp( -wSq( mark / 0.05 ) ) * smoothstep( 0.35, 0.75, nz.g + 0.3 * nz.r );',
   '    float ph = fract( surfRaw( xz ) ), rmax = surfRunup( xz );',
   '    float run = rmax * sin( PI * sqrt( saturate( ( ph - 0.55 ) / 0.45 ) ) );',
   '    float back = 0.55 + 0.45 * wSq( 1.0 - asin( saturate( wh / rmax ) ) / PI );',
   '    float since = fract( ph - back );',
-  '    vec4 nz = texture2D( uFoamTex, xz * 0.085 );',
   '    float cap = ( nz.b - 0.5 ) * 0.2;',
   '    float top = rmax + 0.03 + cap * 0.25;',
   '    float sat = 1.0 - smoothstep( top - 0.05, top + 0.02, wh );',
