@@ -70,6 +70,11 @@ export class Tips {
     this.raf = 0;
     if (!this.cur) return;
     const a = this.cur.anchor, r = a?.isConnected && a.getClientRects().length ? a.getBoundingClientRect() : null;
+    if (a && !r && this.cur.placed) {
+      this.el.hidden = true;
+      return this.next();
+    }
+    if (r) this.cur.placed = true;
     const w = this.el.offsetWidth, h = this.el.offsetHeight, W = innerWidth, H = innerHeight;
     let x = (W - w) / 2, y = H - h - 120;
     if (r) {
