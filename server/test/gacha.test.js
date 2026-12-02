@@ -34,13 +34,13 @@ describe('cosmetics on POST /api/econ', () => {
       { t: 'boxbuy', shop: 'fish', id: 'tidewater-cloth', u: 3 },
       { t: 'boxbuy', shop: 'farm', id: 'tidewater-cloth' },
       { t: 'boxbuy', shop: 'fish', id: 'gold-box' },
-      { t: 'boxbuy', shop: 'fish', id: 'tidewater' },
+      { t: 'boxbuy', shop: 'fish', id: 'tidewater-reserve' },
       { t: 'stash', it: { k: 'box', id: 'tidewater-cloth' } },
     ]);
-    expect(r.data.results.map((x) => x.err ?? x.c)).toEqual([8000, 'bad_shop', 'bad_item', 'funds', 'bad_item']);
+    expect(r.data.results.map((x) => x.err ?? x.c)).toEqual([BOX['tidewater-cloth'].price, 'bad_shop', 'bad_item', 'funds', 'bad_item']);
     expect(r.data.results[0].item).toMatchObject({ k: 'box', id: 'tidewater-cloth', u: 3 });
     const s = await save(c);
-    expect(s.wallet.keys.wallet.cents).toBe(12000);
+    expect(s.wallet.keys.wallet.cents).toBe(20000 - BOX['tidewater-cloth'].price);
     expect(s.backpack.keys.backpack.items.map((x) => x.k)).toEqual(['box']);
   });
 

@@ -4,8 +4,9 @@
 // cloth of one band in a ring around you, a needle stitches round it, and the server decides. Each result is sent
 // to players nearby as 'sewopen', who replay the same roll on your avatar. The garment builder and try-on come in
 // through ctx (pieceModel, tryOn, endTryOn); without them a piece shows as a swatch card and try-on is off.
+// After a reveal, "Open another" (jump key or tap) opens the next box of that kind with the parcel already open.
 import * as THREE from 'three';
-import { BANDS, BOX, PIECE, WEAR, wearBand, pieceName } from '../../player/cosmeticdata.js';
+import { BANDS, BOX, PIECE, WEAR, TIERS, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
 import { PATCH, patchOdds } from '../../economy/closet.js';
 import { clothPrice } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, GLUT } from '../../economy/actions.js';
@@ -14,14 +15,15 @@ import { economy, onEconomy, request } from '../../net/ledger.js';
 import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { store } from '../../core/store.js';
-import { Studio } from '../../render/studio.js';
+import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { SewFx } from './sewfx.js';
 import { Reel, mulberry } from './reel.js';
 import { makeParcel, makeTin, makeSpool, standInModel, frayTexture } from './sewmodels.js';
 
 const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, FILL = 1, STITCH = 2.6, PULL = 0.6, BLOW = 1.6, THROTTLE = 4000, SKIP_AFTER = 3;
-const HANDS = new THREE.Vector3(0, 1.26, 0.38), HANG = new THREE.Vector3(0, 1.92, 0.5), RING_R = 0.9, CHEST = 1.35;
+const HANDS = new THREE.Vector3(0, 1.26, 0.38), FRONT = new THREE.Vector3(0, 1.35, 0.85), RING_R = 0.9, CHEST = 1.35, MODELS = 64;
+const TIER_ORDER = ['reserve', 'style', 'cloth'], THEME_ORDER = THEMES.map((t) => t.id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const smooth = THREE.MathUtils.smoothstep;
 const wearName = (w) => WEAR[wearBand(w)].name;
@@ -91,7 +93,8 @@ export class Sewing {
     this.local = null;
     this.remote = new Map();
     this.from = new Map();
-    this.thumbs = new Map();
+    this.shots = new Thumbs({ size: 144 });
+    this.models = new Map();
     this.time = 0;
     this.seen = store.get('sew', { opens: 0 });
     this.fray = frayTexture();
@@ -130,8 +133,29 @@ export class Sewing {
   }
 
   reel() {
-    const free = this.reels.find((r) => !r.root.visible && !r.taken) || (this.reels.push(new Reel(this.ctx.scene, this.fx)), this.reels[this.reels.length - 1]);
+    const free = this.reels.find((r) => !r.root.visible && !r.taken) || (this.reels.push(new Reel(this.ctx.scene, this.fx, (p, c) => this.pieceMesh(p, c))), this.reels[this.reels.length - 1]);
     return free;
+  }
+
+  /** A piece's garment for the roll, shared by every slot that shows it: built once per piece and variant, least recently used dropped. */
+  pieceMesh(p, c) {
+    if (!this.ctx.pieceModel) return null;
+    const key = p.id + ':' + (c ?? '');
+    if (this.models.has(key)) {
+      const hit = this.models.get(key);
+      this.models.delete(key);
+      this.models.set(key, hit);
+      return hit;
+    }
+    const g = this.ctx.pieceModel(p, { c }), mesh = g?.children[0];
+    const entry = mesh ? { geo: mesh.geometry, mat: mesh.material, before: mesh.onBeforeRender, size: g.userData.size, dispose: g.userData.dispose } : null;
+    this.models.set(key, entry);
+    if (this.models.size > MODELS) {
+      const [old, e] = this.models.entries().next().value;
+      this.models.delete(old);
+      e?.dispose?.();
+    }
+    return entry;
   }
 
   swatches() {
@@ -154,7 +178,7 @@ export class Sewing {
   build() {
     const root = (this.root = document.createElement('div'));
     root.id = 'sew-kit';
-    root.innerHTML = '<div class="sew-stage" hidden><div class="sew-try"><button type="button" data-try="keep">Keep</button><button type="button" data-try="back">Put back</button></div></div><div class="sew-tag" hidden></div><div class="sew-bar"><b>Sewing kit</b><div class="sew-items"></div><span class="sew-keys"></span></div>';
+    root.innerHTML = '<div class="sew-stage" hidden><div class="sew-try"><button type="button" data-try="keep">Keep</button><button type="button" data-try="back">Put back</button></div></div><div class="sew-tag" hidden></div><div class="sew-bar"><div class="sew-shelf"><b>Sewing kit</b><div class="sew-boxes"></div><div class="sew-spools"></div></div><div class="sew-keys"></div></div>';
     document.body.append(root);
     this.tag = root.querySelector('.sew-tag');
     this.stageEl = root.querySelector('.sew-stage');
@@ -165,9 +189,11 @@ export class Sewing {
       else r.dropped = true;
       this.tryStage(false);
     });
-    this.list = root.querySelector('.sew-items');
+    this.bar = root.querySelector('.sew-bar');
+    this.boxes = root.querySelector('.sew-boxes');
+    this.spools = root.querySelector('.sew-spools');
     this.keys = root.querySelector('.sew-keys');
-    this.list.addEventListener('click', (e) => {
+    root.querySelector('.sew-shelf').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b || this.local) return;
       if (b.dataset.box) this.openBox(b.dataset.box);
@@ -181,7 +207,11 @@ export class Sewing {
       if (b.dataset.act === 'stitch') this.fill(band);
       else this.sell(band, b.dataset.act === 'all');
     });
-    this.keys.addEventListener('click', (e) => { if (e.target.closest('button[data-act="stitch"]')) this.press(); });
+    this.keys.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-act]');
+      if (b?.dataset.act === 'again') this.again();
+      else if (b) this.press();
+    });
   }
 
   show(on) {
@@ -193,18 +223,23 @@ export class Sewing {
     if (this.local?.phase === 'ready') this.cancel();
   }
 
-  thumb(key, make) {
-    if (this.thumbs.has(key)) return this.thumbs.get(key);
-    let url = '';
-    if (this.ctx.renderer) {
-      this.studio ||= new Studio(this.ctx.renderer);
-      const obj = make(), cv = this.studio.shoot(obj, { elev: 0.5 }), out = Object.assign(document.createElement('canvas'), { width: 96, height: 72 });
-      out.getContext('2d').drawImage(cv, 0, 0, 96, 72);
-      url = out.toDataURL();
-      obj.traverse((o) => o.geometry?.dispose());
+  /** Fills the shelf's canvases from the thumbnailer: each box as its parcel, each band as its spool. */
+  shoot() {
+    const shot = (object, view) => {
+      object.userData.dispose = () => object.traverse((o) => {
+        o.geometry?.dispose();
+        o.material?.dispose();
+      });
+      return { object, view };
+    };
+    for (const cv of this.root.querySelectorAll('canvas[data-shot]')) {
+      const [kind, id] = cv.dataset.shot.split(':');
+      this.shots.want(cv, cv.dataset.shot, () => (kind === 'box' ? shot(makeParcel(id).group, { yaw: 0.55, elev: 0.45, pad: 1.02 }) : shot(makeSpool(+id), { yaw: 0.3, elev: 0.25 })));
     }
-    this.thumbs.set(key, url);
-    return url;
+  }
+
+  count(id) {
+    return items().filter((e) => e.k === 'box' && e.id === id).length;
   }
 
   cloth(band) {
@@ -214,23 +249,34 @@ export class Sewing {
   render() {
     const boxes = new Map();
     for (const e of items()) if (e.k === 'box' && BOX[e.id]) boxes.set(e.id, (boxes.get(e.id) || 0) + 1);
-    const html = [...boxes].map(([id, n]) => '<button type="button" class="sew-it" data-box="' + esc(id) + '" title="' + esc(BOX[id].name) + '"><img alt="" src="' + this.thumb('box:' + id, () => makeParcel(id).group) + '"><i>' + (n > 1 ? '×' + n : '') + '</i></button>');
+    const order = (id) => TIER_ORDER.indexOf(BOX[id].tier) * 100 + THEME_ORDER.indexOf(BOX[id].theme);
+    const html = [...boxes].sort((a, b) => order(a[0]) - order(b[0])).map(([id, n]) => {
+      const box = BOX[id], tier = TIERS.find((k) => k.key === box.tier)?.name.trim() || '', theme = box.name.slice(0, box.name.length - tier.length).trim();
+      return '<button type="button" class="sew-box" data-tier="' + esc(box.tier) + '" data-box="' + esc(id) + '" title="' + esc(box.name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas>' + (n > 1 ? '<i>×' + n + '</i>' : '') + '<span><b>' + esc(theme) + '</b><small>' + esc(tier) + '</small></span><em>Open</em></button>';
+    });
+    this.boxes.innerHTML = html.join('') || '<span class="sew-empty">No boxes</span>';
+    const spools = [];
     for (let b = 0; b < BANDS.length; b++) {
       const n = this.cloth(b).length;
-      if (n) html.push('<button type="button" class="sew-it spool" data-band="' + b + '" title="' + BANDS[b].name + ' cloth"><img alt="" src="' + this.thumb('spool:' + b, () => makeSpool(b)) + '"><i style="color:' + BANDS[b].color + '">' + n + '</i></button>');
+      if (n) spools.push('<button type="button" class="sew-spool" data-band="' + b + '" title="' + BANDS[b].name + ' cloth"><canvas width="144" height="144" data-shot="spool:' + b + '"></canvas><i style="color:' + BANDS[b].color + '">' + n + '</i></button>');
     }
-    this.list.innerHTML = html.join('') || '<span class="sew-empty">Empty</span>';
+    this.spools.innerHTML = spools.join('');
+    this.spools.hidden = !spools.length;
+    this.shoot();
     this.root.classList.toggle('busy', !!this.local);
     this.hint();
   }
 
   hint() {
-    const r = this.local;
+    const r = this.local, btn = (act, keys, text) => '<button type="button" data-act="' + act + '">' + keys + ' ' + text + '</button>';
+    const more = this.lastBox && (!r || (r.kind === 'open' && r.phase === 'reveal')) ? this.count(this.lastBox) : 0;
     let h = '';
-    if (r?.phase === 'roll' && this.seen.opens >= SKIP_AFTER) h = K.hint('interact') + ' Skip';
-    else if (r?.phase === 'ready') h = '<button type="button" class="ui-btn sm" data-act="stitch">' + K.hint('interact') + ' Stitch</button>';
-    else if (r?.phase === 'reveal' && this.ctx.tryOn && r.got && !r.cloth) h = K.hint('interact') + (r.tried ? ' Keep' : ' Try on');
+    if (r?.phase === 'roll' && this.seen.opens >= SKIP_AFTER) h = btn('press', K.hint('interact'), 'Skip');
+    else if (r?.phase === 'ready') h = btn('press', K.hint('interact'), 'Stitch');
+    else if (r?.phase === 'reveal' && this.ctx.tryOn && r.got && !r.cloth) h = btn('press', K.hint('interact'), r.tried ? 'Keep' : 'Try on');
+    if (more) h += btn('again', K.hint('jump'), 'Open another <i>×' + more + '</i>');
     if (this.keys.innerHTML !== h) this.keys.innerHTML = h;
+    this.bar.hidden = !!r && !h;
   }
 
   market() {
@@ -301,8 +347,22 @@ export class Sewing {
   }
 
   onKey(e) {
-    if (e.repeat || !K.is(e, 'interact')) return false;
+    if (e.repeat) return false;
+    if (K.is(e, 'jump')) return this.again();
+    if (!K.is(e, 'interact')) return false;
     this.press();
+    return true;
+  }
+
+  /** Opens the next box like the last one opened, cutting the current reveal short. */
+  again() {
+    const id = this.lastBox, run = this.local;
+    if (!id || !this.count(id) || (run && (run.kind !== 'open' || run.phase !== 'reveal'))) return false;
+    if (run) {
+      if (run.tried && !run.keep) run.dropped = true;
+      this.end(run);
+    }
+    this.openBox(id, true);
     return true;
   }
 
@@ -316,10 +376,11 @@ export class Sewing {
     return av.root.position.y;
   }
 
-  openBox(id) {
+  openBox(id, quick = false) {
     const it = items().find((e) => e.k === 'box' && e.id === id);
     if (!it || this.local) return;
-    const run = this.start({ kind: 'open', av: this.ctx.avatar, local: true, box: id, seed: Math.floor(Math.random() * 2 ** 31) });
+    this.lastBox = id;
+    const run = this.start({ kind: 'open', av: this.ctx.avatar, local: true, box: id, quick, seed: Math.floor(Math.random() * 2 ** 31) });
     this.render();
     request({ t: 'open', u: it.u }).then((r) => {
       if (this.local !== run) return;
@@ -327,7 +388,7 @@ export class Sewing {
       const { piece, cloth, swapped } = r.out;
       run.cloth = !!cloth && !swapped;
       run.got = { id: piece.id, c: piece.c, w: run.cloth ? cloth.w : piece.w, s: piece.s, u: piece.u };
-      this.ctx.net?.send('sewopen', { k: 'open', box: id, id: piece.id, c: piece.c, w: run.got.w, s: piece.s, won: true, roll: run.seed });
+      this.ctx.net?.send('sewopen', { k: 'open', box: id, id: piece.id, c: piece.c, w: run.got.w, s: piece.s, won: true, roll: run.seed, ...(quick ? { q: true } : {}) });
     });
   }
 
@@ -376,7 +437,10 @@ export class Sewing {
         this.prop.remove(this.tin);
         this.prop.add(run.parcel.group);
       }
-      this.fx.unwrap(this.bodyAt(run.av, HANDS));
+      if (run.quick) {
+        run.t = UNWRAP;
+        run.parcel.set(1, 1);
+      } else this.fx.unwrap(this.bodyAt(run.av, HANDS));
     } else {
       run.set = this.swatches();
       const tint = new THREE.Color(), grey = new THREE.Color('#b9b4aa'), rand = mulberry(run.seed);
@@ -421,7 +485,7 @@ export class Sewing {
     run.plate = nameplate(p, run.got, run.cloth);
     run.plate.material.opacity = 0;
     this.ctx.scene.add(run.model, run.plate);
-    const at = this.bodyAt(run.av, HANG), chroma = !!p.chroma && Number.isInteger(run.got.c);
+    const at = this.bodyAt(run.av, FRONT), chroma = !!p.chroma && Number.isInteger(run.got.c);
     run.burst = this.fx.burst(at, this.ground(run.av), p.band, { chroma, local: run.local });
     this.fx.reveal(at, p.band, chroma);
     if (run.local) {
@@ -478,13 +542,12 @@ export class Sewing {
       run.reel.update(dt, this.bodyAt(av, HANDS).add(_v.set(0, 0.72, 0)), this.ctx.camera);
       if (run.reel.done) this.phase(run, 'reveal');
     } else if (run.phase === 'reveal') {
-      const from = (run.parcel ? this.bodyAt(av, HANDS) : this.bodyAt(av, _v.set(0, CHEST, 0))).clone(), to = this.bodyAt(av, HANG).clone(), k = smooth(t, 0, RISE);
+      const from = (run.parcel ? this.bodyAt(av, HANDS) : this.bodyAt(av, _v.set(0, CHEST, 0))).clone(), to = this.bodyAt(av, FRONT).clone(), k = smooth(t, 0, RISE), cam = this.ctx.camera.position;
       run.model.position.copy(from.lerp(to, k));
       run.model.position.y += Math.sin(t * 1.6) * 0.03 * k;
-      av.body.getWorldQuaternion(run.model.quaternion);
-      run.model.rotateY(Math.sin(t * 0.9) * 0.5 + (1 - k) * Math.PI * 2);
+      run.model.rotation.set(0, Math.atan2(cam.x - to.x, cam.z - to.z) + Math.sin(t * 0.9) * 0.5 + (1 - k) * Math.PI * 2, 0);
       run.model.scale.setScalar(0.3 + 0.7 * k);
-      run.plate.position.copy(to).y += 0.36;
+      run.plate.position.copy(to).y += 0.42;
       run.plate.material.opacity = smooth(t, 0.5, 0.9) * (1 - smooth(t, REVEAL - 0.5, REVEAL));
       this.fx.follow(run.burst, to, this.ground(av));
       if (t >= REVEAL) this.end(run);
@@ -574,7 +637,7 @@ export class Sewing {
       const old = this.remote.get(id);
       if (old && !old.done) this.end(old);
       const run = d.k === 'open'
-        ? this.start({ kind: 'open', av, box: d.box, seed: got.roll, got: got.piece })
+        ? this.start({ kind: 'open', av, box: d.box, seed: got.roll, got: got.piece, quick: d.q === true })
         : this.start({ kind: 'patch', av, band: d.b, seed: got.roll, won: !!d.won, got: got.piece });
       this.remote.set(id, run);
     });

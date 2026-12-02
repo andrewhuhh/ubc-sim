@@ -49,22 +49,31 @@ export function makeParcel(boxId) {
   flap(w / 2 + 0.004, d, w / 2, 0, 'z', -1, 0.002);
   flap(w, d / 2 + 0.004, 0, -d / 2, 'x', 1, 0.009);
   flap(w, d / 2 + 0.004, 0, d / 2, 'x', -1, 0.011);
-  const string = new THREE.Group(), s = 0.014, top = h / 2 + 0.02;
-  add(string, cord, w + 0.02, s, s, 0, top, 0);
-  add(string, cord, s, s, d + 0.02, 0, top, 0);
-  for (const sx of [-1, 1]) add(string, cord, s, h + 0.03, s, sx * (w / 2 + 0.008), 0, 0);
-  for (const sz of [-1, 1]) add(string, cord, s, h + 0.03, s, 0, 0, sz * (d / 2 + 0.008));
-  for (const sx of box.tier === 'cloth' ? [] : [-1, 1]) {
-    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.008, 5, 12), cord);
-    loop.position.set(sx * 0.035, top + 0.018, 0);
-    loop.rotation.set(Math.PI / 2, sx * 0.5, 0);
+  const reserve = box.tier === 'reserve', twine = box.tier === 'cloth' || !box.tier, gold = mat('#d4a52a', { roughness: 0.3, metalness: 0.8 });
+  const tie = reserve ? gold : cord, string = new THREE.Group(), s = twine ? 0.014 : 0.01, rw = twine ? s : 0.042, top = h / 2 + 0.012;
+  add(string, tie, w + 0.02, s, rw, 0, top, 0);
+  add(string, tie, rw, s, d + 0.02, 0, top, 0);
+  for (const sx of [-1, 1]) add(string, tie, s, h + 0.03, rw, sx * (w / 2 + 0.008), 0, 0);
+  for (const sz of [-1, 1]) add(string, tie, rw, h + 0.03, s, 0, 0, sz * (d / 2 + 0.008));
+  for (const sx of twine ? [] : [-1, 1]) {
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.011, 5, 14), tie);
+    loop.scale.set(1, 0.55, 1);
+    loop.position.set(sx * 0.045, top + 0.03, 0);
+    loop.rotation.set(Math.PI / 2 - 0.5, 0, sx * 0.25);
     string.add(loop);
   }
-  if (box.tier === 'reserve') {
-    const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 16), mat('#d4a52a', { roughness: 0.3, metalness: 0.8 }));
+  if (reserve) {
+    const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 16), mat('#a8322a', { roughness: 0.5 }));
     seal.position.set(0, top + 0.012, 0);
     string.add(seal);
+    for (const y of [-h / 2, h / 2 - 0.006]) {
+      for (const sz of [-1, 1]) add(g, gold, w + 0.012, 0.012, 0.012, 0, y, sz * (d / 2 + 0.002));
+      for (const sx of [-1, 1]) add(g, gold, 0.012, 0.012, d + 0.012, sx * (w / 2 + 0.002), y, 0);
+    }
   }
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.11), new THREE.MeshStandardMaterial({ map: labelTexture(box), transparent: true, roughness: 0.8 }));
+  label.position.set(w / 4 + 0.01, -0.01, d / 2 + t / 2 + 0.003);
+  g.add(label);
   string.children.forEach((o) => { o.userData.home = o.position.clone(); });
   g.add(string);
   g.userData.parcel = true;
@@ -82,7 +91,108 @@ export function makeParcel(boxId) {
     }
   };
   set(0, 0);
-  return { group: g, set, top: h / 2, materials: [paper, inner, cord] };
+  return { group: g, set, top: h / 2, materials: [paper, inner, cord, gold, label.material] };
+}
+
+const GLYPHS = {
+  tidewater: (g) => {
+    for (const y of [-22, 0, 22]) {
+      g.beginPath();
+      for (let x = -36; x <= 36; x += 2) g.lineTo(x, y + Math.sin(x / 7) * 7);
+      g.stroke();
+    }
+  },
+  harvest: (g) => {
+    g.beginPath();
+    g.moveTo(0, 40);
+    g.lineTo(0, -38);
+    g.stroke();
+    for (let i = 0; i < 4; i++) for (const sx of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(sx * 10, -26 + i * 15, 7, 13, sx * 0.6, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+  understory: (g) => {
+    g.beginPath();
+    g.arc(0, 4, 36, Math.PI, 0);
+    g.closePath();
+    g.fill();
+    g.fillRect(-9, 4, 18, 34);
+  },
+  curio: (g) => {
+    g.beginPath();
+    g.arc(-20, 0, 15, 0, Math.PI * 2);
+    g.moveTo(-5, 0);
+    g.lineTo(38, 0);
+    g.moveTo(26, 0);
+    g.lineTo(26, 14);
+    g.moveTo(36, 0);
+    g.lineTo(36, 11);
+    g.stroke();
+  },
+  tideline: (g) => {
+    g.beginPath();
+    g.arc(0, 12, 22, Math.PI, 0);
+    g.fill();
+    for (let i = 0; i < 7; i++) {
+      const a = Math.PI + (i / 6) * Math.PI;
+      g.beginPath();
+      g.moveTo(Math.cos(a) * 30, 12 + Math.sin(a) * 30);
+      g.lineTo(Math.cos(a) * 40, 12 + Math.sin(a) * 40);
+      g.stroke();
+    }
+    g.fillRect(-42, 18, 84, 7);
+  },
+  kitchen: (g) => {
+    g.beginPath();
+    g.moveTo(0, -6);
+    g.lineTo(0, 40);
+    for (const x of [-14, 0, 14]) {
+      g.moveTo(x, -38);
+      g.lineTo(x, -14);
+    }
+    g.moveTo(-14, -14);
+    g.quadraticCurveTo(0, 0, 14, -14);
+    g.stroke();
+  },
+  thunderbird: (g) => {
+    g.beginPath();
+    for (const [x, y] of [[8, -42], [-22, 6], [-2, 6], [-10, 42], [22, -8], [2, -8], [8, -42]]) g.lineTo(x, y);
+    g.fill();
+  },
+};
+
+const labels = new Map();
+
+/** The label on a parcel's front: its theme's mark in its string colour, ringed in gold on a Reserve box. Cached. */
+export function labelTexture(box) {
+  const key = (box.theme || '') + ':' + box.tier;
+  if (labels.has(key)) return labels.get(key);
+  const cv = canvas(128, 128), g = cv.getContext('2d'), ink = box.string || '#5a3a22';
+  g.translate(64, 64);
+  g.fillStyle = '#f6f0e2';
+  g.strokeStyle = box.tier === 'reserve' ? '#d4a52a' : ink;
+  g.lineWidth = box.tier === 'reserve' ? 10 : 5;
+  g.beginPath();
+  g.arc(0, 0, 58, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.fillStyle = g.strokeStyle = ink;
+  g.lineWidth = 7;
+  g.lineCap = g.lineJoin = 'round';
+  const draw = GLYPHS[box.theme];
+  if (draw) draw(g);
+  else {
+    g.font = '800 64px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText((box.name || '?')[0], 0, 4);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  labels.set(key, tex);
+  return tex;
 }
 
 /** The red sewing tin the kit shows when no parcel is in hand. */

@@ -77,9 +77,11 @@ body.touch #chat { top: calc(var(--st) + 52px); left: var(--sl); bottom: auto; w
 body.touch #chat-log { max-height: 22vh; }
 body.touch #chat-input { font-size: 16px; }
 body.touch #minimap { pointer-events: auto; top: calc(var(--st) + 52px); right: calc(var(--sr) + 56px); left: auto; width: 104px; height: 104px; border-width: 3px; }
-body.touch #speedo { top: calc(var(--st) + 164px); right: calc(var(--sr) + 58px); bottom: auto; }
-body.touch #funstat { top: calc(var(--st) + 216px); right: calc(var(--sr) + 58px); bottom: auto; }
-body.touch #pb-loadout { top: calc(var(--st) + 164px); right: calc(var(--sr) + 56px); bottom: auto; }
+body.touch #cash { top: calc(var(--st) + 162px); right: calc(var(--sr) + 56px); left: auto; width: 104px; }
+body.touch #cash b { font-size: 14px; }
+body.touch #speedo { top: calc(var(--st) + 186px); right: calc(var(--sr) + 58px); bottom: auto; }
+body.touch #funstat { top: calc(var(--st) + 238px); right: calc(var(--sr) + 58px); bottom: auto; }
+body.touch #pb-loadout { top: calc(var(--st) + 186px); right: calc(var(--sr) + 56px); bottom: auto; }
 body.touch #call-chip { top: calc(var(--st) + 52px); right: auto; left: 50%; transform: translateX(-50%); }
 body.touch #toast { top: 30%; max-width: min(80vw, 460px); font-size: var(--ui-t-sm); }
 body.touch #npc-card { bottom: auto; top: calc(30% + 64px); }
@@ -102,8 +104,9 @@ body.touch.held-open #touch .t-top, body.touch.phone-up #touch .t-top, body.touc
   body.touch #location { max-width: 34vw; }
   body.touch #chat-log { max-height: 26vh; }
   body.touch #minimap { top: calc(var(--st) + 54px); right: var(--sr); width: 88px; height: 88px; }
-  body.touch #speedo { top: calc(var(--st) + 148px); right: var(--sr); }
-  body.touch #funstat { top: calc(var(--st) + 200px); right: var(--sr); }
+  body.touch #cash { top: calc(var(--st) + 148px); right: var(--sr); width: 88px; }
+  body.touch #speedo { top: calc(var(--st) + 170px); right: var(--sr); }
+  body.touch #funstat { top: calc(var(--st) + 222px); right: var(--sr); }
   body.touch #pb-loadout { top: calc(var(--st) + 54px); right: calc(var(--sr) + 100px); }
   body.touch #toast { top: calc(var(--st) + 56px); max-width: min(46vw, 420px); }
   body.touch #npc-card { top: calc(var(--st) + 120px); }

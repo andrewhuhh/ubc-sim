@@ -25,7 +25,7 @@ const cid = typeof L.cid === 'string' ? L.cid : Math.random().toString(36).slice
 let n = Number(L.n) || 0;
 let state = fold();
 let live = false, busy = false, stale = false, timer = 0, fails = 0;
-const listeners = new Set(), waiters = new Map();
+const listeners = new Set(), waiters = new Map(), confirms = new Set();
 const OFFLINE = { ok: false, err: 'offline' };
 
 function fold() {
@@ -37,6 +37,11 @@ function fold() {
 function keep() {
   store.set('ledger', { cid, n, base, pending });
   for (const k of OWNED) saves.local(k, state[k]);
+  confirm();
+}
+
+function confirm() {
+  for (const fn of confirms) fn(confirmed());
 }
 
 function show(next, a = null, r = null) {
@@ -52,6 +57,15 @@ export const economy = () => state;
 export function onEconomy(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+/** The economy as the server last confirmed it, without the predictions it hasn't answered yet; the shown economy while there is no server to confirm it. */
+export const confirmed = () => (live ? base : state);
+
+/** Calls fn(confirmed()) whenever the confirmed economy may have changed. */
+export function onConfirmed(fn) {
+  confirms.add(fn);
+  return () => confirms.delete(fn);
 }
 
 /**
@@ -190,9 +204,11 @@ owner.reset = () => {
 owner.start = () => {
   if (!account.online) return;
   live = true;
+  confirm();
   schedule(0);
 };
 owner.stop = () => {
   live = false;
   settle(null);
+  confirm();
 };

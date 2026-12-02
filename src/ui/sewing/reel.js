@@ -1,9 +1,32 @@
 // The roll: a carousel of random pieces from a box's pool that spins above the parcel, CS-case style, slows with
-// ticks and lands on the server's piece. The strip is built from a seed, so players nearby replay the same roll
-// from the seed and the result alone. Its length and speed are the same for every band.
+// ticks and lands on the server's piece. Each slot shows the piece's garment model on a card edged in its band
+// colour (models come from the kit's shared cache, so only the visible window is ever built). The strip is built
+// from a seed, so players nearby replay the same roll from the seed and the result alone. Its length and speed
+// are the same for every band.
 import * as THREE from 'three';
 import { BANDS, BOX, PIECE, POOLS } from '../../player/cosmeticdata.js';
 import { cardTexture } from './sewmodels.js';
+
+const frames = [];
+
+/** A card's backing: dark, edged and footed in a band's colour. */
+function frameTexture(band) {
+  if (frames[band]) return frames[band];
+  const cv = Object.assign(document.createElement('canvas'), { width: 96, height: 128 }), g = cv.getContext('2d'), c = BANDS[band].color;
+  const glow = g.createRadialGradient(48, 56, 4, 48, 56, 60);
+  glow.addColorStop(0, c + '66');
+  glow.addColorStop(1, '#1b1f27');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, 96, 128);
+  g.fillStyle = c;
+  g.fillRect(0, 112, 96, 16);
+  g.lineWidth = 6;
+  g.strokeStyle = c;
+  g.strokeRect(3, 3, 90, 122);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return (frames[band] = t);
+}
 
 export const ROLL = 5, LAND = 42;
 const STEP = 0.34, R = 0.62, HALF = 6, SETTLE = 0.3;
@@ -46,13 +69,18 @@ export function strip(boxId, seed, got) {
 }
 
 export class Reel {
-  constructor(scene, fx) {
+  /** model(piece, variant) returns a cached { geo, mat, before, size } for the piece's garment, or null for a swatch card. */
+  constructor(scene, fx, model = () => null) {
     this.fx = fx;
+    this.model = model;
     this.root = new THREE.Group();
     this.root.visible = false;
     const geo = new THREE.PlaneGeometry(0.21, 0.28);
     this.cards = Array.from({ length: HALF * 2 + 1 }, () => {
       const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      m.userData.piece = new THREE.Mesh();
+      m.userData.piece.visible = false;
+      m.add(m.userData.piece);
       this.root.add(m);
       return m;
     });
@@ -107,10 +135,19 @@ export class Reel {
       const i = base + j, it = this.items[i], a = (i - this.o) * STEP;
       m.visible = !!it && Math.abs(a) < 1.9;
       if (!m.visible) return;
-      const p = PIECE[it.id];
-      const tex = cardTexture(p, it.c);
+      const p = PIECE[it.id], g = this.model(p, it.c), piece = m.userData.piece;
+      const tex = g ? frameTexture(p.band) : cardTexture(p, it.c);
       if (!m.material.map) m.material.needsUpdate = true;
       m.material.map = tex;
+      piece.visible = !!g;
+      if (g) {
+        piece.geometry = g.geo;
+        piece.material = g.mat;
+        piece.onBeforeRender = g.before;
+        piece.scale.setScalar(0.17 / Math.max(g.size.x, g.size.y, g.size.z));
+        piece.position.set(0, 0.012, 0.05);
+        piece.rotation.set(0.15, Math.sin(this.t * 1.3 + i) * 0.5, 0);
+      }
       m.position.set(Math.sin(a) * R, 0, Math.cos(a) * R);
       m.rotation.set(0, a, 0);
       const front = Math.max(0, 1 - Math.abs(a) / 0.3);

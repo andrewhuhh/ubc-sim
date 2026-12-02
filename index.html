@@ -20,7 +20,7 @@
   <div id="labels"></div>
 
   <div id="hud" hidden>
-    <div id="hud-btns"><button id="phone-btn" class="hud-btn" type="button" title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><i class="hud-dot" hidden></i><kbd class="hud-key" data-act="phone">N</kbd></button></div>
+    <div id="hud-btns"><button id="kit-btn" class="hud-btn" type="button" title="Sewing kit" aria-label="Sewing kit"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h10M4 19.5h10"/><rect x="5.5" y="7" width="7" height="10" rx="1"/><path d="M7.5 10l3 1.5M7.5 13.5l3 1.5"/><path d="M18.5 7.5V21"/><ellipse cx="18.5" cy="5" rx="1" ry="2"/></svg><kbd class="hud-key" data-act="sew">K</kbd></button><button id="phone-btn" class="hud-btn" type="button" title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><i class="hud-dot" hidden></i><kbd class="hud-key" data-act="phone">N</kbd></button></div>
     <button id="call-chip" class="ui-chip sm" type="button" hidden><i></i><b></b><span></span></button>
     <div id="voice-me" class="ui-chip sm" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="voice-bars"><i></i><i></i><i></i></span><span>Talking</span></div>
     <div id="run" class="ui-card" hidden>
@@ -34,6 +34,7 @@
     <div id="toast" class="ui-toast" hidden></div>
     <div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false" placeholder="Say something to everyone here · Enter to send, Esc to cancel"></div>
     <canvas id="minimap"></canvas>
+    <div id="cash" class="ui-hudtext" role="status" aria-label="Wallet"></div>
     <div id="speedo" class="ui-hudtext"><b>0</b><span>km/h</span></div>
     <div id="fps" class="ui-hudtext" hidden></div>
     <div id="update" class="ui-card" role="status" hidden><span><b>A new version is out.</b> Reload to update, and you'll carry on from here.<small id="update-note" hidden>Players on the new version may see you glitch until you do.</small></span><button id="update-reload" class="ui-btn sm primary" type="button">Reload</button><button id="update-later" class="ui-btn sm ghost" type="button" title="Not now" aria-label="Not now">&times;</button></div>

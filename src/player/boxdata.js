@@ -11,9 +11,9 @@ const LEG = (slug, name, parts, chroma) => ({ slug, name, parts, chroma });
  * weights per rarity band (Common to Legendary), so a 0 leaves a band out. id and name are added to the theme's.
  */
 export const TIERS = [
-  { key: 'cloth', id: '-cloth', name: ' Clothbox', price: 8000, rates: [62, 25, 9, 0, 0, 0] },
-  { key: 'style', id: '', name: ' Stylebox', price: 60000, rates: [62, 25, 9, 3, 0.8, 0.2] },
-  { key: 'reserve', id: '-reserve', name: ' Reserve Stylebox', price: 200000, rates: [0, 50, 30, 14, 4.5, 1.5] },
+  { key: 'cloth', id: '-cloth', name: ' Clothbox', price: 2000, rates: [62, 25, 9, 0, 0, 0] },
+  { key: 'style', id: '', name: ' Stylebox', price: 15000, rates: [62, 25, 9, 3, 0.8, 0.2] },
+  { key: 'reserve', id: '-reserve', name: ' Reserve Stylebox', price: 50000, rates: [0, 50, 30, 14, 4.5, 1.5] },
 ];
 
 /**
