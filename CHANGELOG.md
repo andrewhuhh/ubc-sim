@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- A moon: a disc with a soft halo crosses the night sky with the game clock, and its cool light casts soft shadows; clouds and rain dim it.
 - A flashlight: a real light from your chest that lights where you look, on C. Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.
 - Liar's dice at the Wreck Beach night market: a round table for 2 to 6 players run by the server. Everyone buys in at the table's stake, rolls five dice under a cup and bids how many of a face are under all the cups (ones wild), or calls liar; the loser of a call drops a die and the last player with dice takes the whole pot, with no house cut. You see only your own dice until a call lifts every cup, watchers see only cups, a 20 s turn clock moves for a player who stalls, and a player who drops is out when their turn comes. A first-time tip explains the bidding.
 - Big Six at the Wreck Beach night market: a big upright money wheel of 54 slots ($1, $2, $5, $10, $20, a joker and a UBC logo) spun by the server every 30 s for everyone nearby. Each symbol pays its number to one, the joker and logo 40 to 1, and big wins are announced in chat.
@@ -95,6 +96,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Nights are much brighter (moonlight plus a stronger blue-grey ambient fill), so paths, trees and buildings read without the flashlight. Rain and snow are now a light hint: faint, sparse streaks and flakes with none right at the camera, almost no extra fog, and at most about 15% less sunlight.
 - Two explicit clocks: `core/gametime.js` is the decorative day/night clock, and `core/realtime.js` holds the server clock and the s/min/h display every real countdown uses (docs/TIME.md, checked by `node tools/time-check.mjs`). Seed restocks, crop tends and mushroom windows now count on the server's clock, and Wreck Beach shows sunset as a game-clock time.
 - Crouch, slide and drone down move from C to Ctrl on every platform. Saves that never changed crouch follow, custom keys are kept, leaving the game in the world asks first (so a crouched W can't close the tab), and fullscreen locks the keyboard where the browser allows so Ctrl combos reach the game.
 - Rain streaks are shorter, fainter and tinted toward the sky, and weather now eases from one spell to the next over about 90 seconds (drizzle to full rain, fog rolling in, wind and wet ground following) instead of switching at once.
@@ -162,9 +164,13 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+<<<<<<< HEAD
 - Seated players stay inside vehicles: their hips rest on the seat and their feet on the floor in every car, bus, truck, boat and motorcycle (legs stretch forward and the back reclines where a car is low), and drivers and passengers move rigidly with the body they ride, for you and for other players at any frame rate, on slopes and through turns.
 - The bicycle leans into a turn instead of away from it.
 - Getting on the bike right after loading no longer hides the rider, and a player who leaves a car for the bike no longer vanishes for others.
+=======
+- Big Six at night: the booth lamp hangs beside the wheel instead of at the pointer, the landed segment is outlined with the rest of the wheel dimmed, the HUD shows the landed value, the hub reads BIG SIX upright, and the history strip, payout and chat news wait until the wheel stops (roulette and chuck-a-luck history too).
+>>>>>>> origin/main
 - Inventory cards, casino rail chips and your held poker cards no longer clip: the grid and chip tray keep room for selection rings and badges, hole cards draw over the table, its labels and the pavilion roof at any screen shape, and card corners are no longer black.
 - Casts into a frenzy or onto a breach now count: the game was sending them to the server without the spot the line landed on.
 - The API tests no longer fail when the game weather is rain (the mushroom size test now allows the rain size boost) or under load (the frenzy alarm test waits for both players' hellos instead of racing them).

@@ -23,20 +23,21 @@ const smooth = (a, b, x) => {
 };
 const C = (h) => new THREE.Color(h);
 const PAL = {
-  dayTop: C('#3a6a9c'), dayHor: C('#b4c3cd'), nightTop: C('#050916'), nightHor: C('#141d33'),
-  sunset: C('#e8875a'), greyDay: C('#7f8992'), greyNight: C('#11151c'),
-  sunLow: C('#ff9d5c'), sunHigh: C('#fff0dc'), moon: C('#a9bfff'),
-  hemiDay: C('#c3d3e2'), hemiNight: C('#2c3d66'), groundDay: C('#59654a'), groundNight: C('#161c14'),
-  cloudDay: C('#eef0ef'), cloudDayDark: C('#77818c'), cloudDusk: C('#f5b48a'), cloudNight: C('#2b3449'), cloudNightDark: C('#0b0f18'),
+  dayTop: C('#3a6a9c'), dayHor: C('#b4c3cd'), nightTop: C('#0b1430'), nightHor: C('#243352'),
+  sunset: C('#e8875a'), greyDay: C('#9aa3ab'), greyNight: C('#1f2633'),
+  sunLow: C('#ff9d5c'), sunHigh: C('#fff0dc'), moon: C('#b4c6ec'), moonDisc: C('#e8edf7'),
+  hemiDay: C('#c3d3e2'), hemiNight: C('#52668f'), groundDay: C('#59654a'), groundNight: C('#2b3328'),
+  cloudDay: C('#eef0ef'), cloudDayDark: C('#77818c'), cloudDusk: C('#f5b48a'), cloudNight: C('#3d4862'), cloudNightDark: C('#161c29'),
 };
-const FOG = { clear: [220, 1900], cloudy: [160, 1300], fog: [15, 240], rain: [70, 700], snow: [50, 520] };
+const FOG = { clear: [220, 1900], cloudy: [190, 1600], fog: [15, 240], rain: [190, 1650], snow: [180, 1550] };
 const FOG_NEAR = Object.fromEntries(Object.entries(FOG).map(([k, v]) => [k, Math.log(v[0])]));
 const FOG_FAR = Object.fromEntries(Object.entries(FOG).map(([k, v]) => [k, Math.log(v[1])]));
 const HAZE = { fog: 1 };
-const OVERCAST = { clear: 0, cloudy: 0.75, fog: 0.85, rain: 0.9, snow: 0.85 };
+const OVERCAST = { clear: 0, cloudy: 0.6, fog: 0.85, rain: 0.45, snow: 0.45 };
+const DIM = { clear: 0, cloudy: 0.35, fog: 0.5, rain: 0.15, snow: 0.15 };
 const RAIN = new THREE.Color('#b9c9d8');
-const COVER = { clear: 0.46, cloudy: 0.85, fog: 0.8, rain: 0.95, snow: 0.9 };
-const MOON_DIR = new THREE.Vector3(-0.35, 0.78, 0.5).normalize();
+const SPARSE = 0.45, CLEAR = 2;
+const COVER = { clear: 0.46, cloudy: 0.85, fog: 0.8, rain: 0.85, snow: 0.82 };
 const saturate = (c, k) => {
   const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
   return c.setRGB(Math.max(0, l + (c.r - l) * k), Math.max(0, l + (c.g - l) * k), Math.max(0, l + (c.b - l) * k));
@@ -44,7 +45,7 @@ const saturate = (c, k) => {
 
 const SKY_FRAG = [
   'uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 cloudLit; uniform vec3 cloudDark;',
-  'uniform float time; uniform float cover; uniform float sunVis; uniform float starVis;',
+  'uniform float time; uniform float cover; uniform float sunVis; uniform float starVis; uniform vec3 moonDir; uniform vec3 moonCol; uniform float moonVis;',
   'varying vec3 vDir;',
   'float hash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }',
   'float hash3( vec3 p ) { return fract( sin( dot( p, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }',
@@ -63,6 +64,9 @@ const SKY_FRAG = [
   '    float star = step( 0.992, r ) * smoothstep( 0.42, 0.05, length( fract( sp ) - 0.5 ) ) * ( 0.5 + 0.5 * fract( r * 913.7 ) );',
   '    c += vec3( star ) * 1.6 * starVis * smoothstep( 0.02, 0.2, h );',
   '  }',
+  '  float md = max( dot( d, moonDir ), 0.0 );',
+  '  float disc = smoothstep( 0.99955, 0.99975, md ) * ( 0.82 + 0.18 * noise( ( d.xz - moonDir.xz ) * 900.0 ) );',
+  '  c += moonCol * ( disc * 1.5 + pow( md, 600.0 ) * 0.35 + pow( md, 40.0 ) * 0.08 ) * moonVis * smoothstep( -0.02, 0.06, h );',
   '  if ( h > 0.0 ) {',
   '    vec2 uv = d.xz / ( h + 0.14 ) * 1.25 + vec2( time * 0.0045, time * 0.0015 );',
   '    float n = fbm( uv );',
@@ -172,6 +176,7 @@ function ridgeGeometry() {
   return g;
 }
 
+const SCRATCH_V = new THREE.Vector3();
 const SCRATCH = [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()];
 
 export class Sky {
@@ -181,6 +186,7 @@ export class Sky {
       top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, bottom: { value: new THREE.Color('#3a464e') },
       sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() }, sunVis: { value: 1 },
       cloudLit: { value: new THREE.Color() }, cloudDark: { value: new THREE.Color() }, time: { value: 0 }, cover: { value: 0.4 }, starVis: { value: 0 },
+      moonDir: { value: new THREE.Vector3(0, 1, 0) }, moonCol: { value: PAL.moonDisc.clone() }, moonVis: { value: 0 },
     };
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(3000, 32, 16),
@@ -233,12 +239,12 @@ export class Sky {
     }
     const rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
-    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#b9c9d8', transparent: true, opacity: 0.13, depthWrite: false }));
+    this.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#b9c9d8', transparent: true, opacity: 0.045, depthWrite: false }));
     this.rain.frustumCulled = false;
     const sp = new Float32Array(this.drops * 3);
     const sgeo = new THREE.BufferGeometry();
     sgeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-    this.snow = new THREE.Points(sgeo, new THREE.PointsMaterial({ color: '#ffffff', size: 0.12, transparent: true, opacity: 0.9, depthWrite: false }));
+    this.snow = new THREE.Points(sgeo, new THREE.PointsMaterial({ color: '#ffffff', size: 0.07, transparent: true, opacity: 0.3, depthWrite: false }));
     this.snow.frustumCulled = false;
     scene.add(this.rain, this.snow);
     this.time = 0;
@@ -246,7 +252,7 @@ export class Sky {
 
   update(dt, camera, focus, renderer, opts) {
     this.time += dt;
-    const dir = sunDirection(opts.hour, opts.day);
+    const dir = sunDirection(opts.hour, opts.day), moon = sunDirection((opts.hour + 12) % 24, opts.day);
     const e = dir.y;
     const mix = opts.weather;
     const over = blend(mix, OVERCAST);
@@ -280,23 +286,23 @@ export class Sky {
     let lightDir, intensity, color;
     if (e >= 0) {
       lightDir = dir;
-      intensity = 2.4 * sunUp * (1 - over * 0.78);
+      intensity = 2.4 * sunUp * (1 - blend(mix, DIM));
       color = SCRATCH[3].copy(PAL.sunLow).lerp(PAL.sunHigh, smooth(0.02, 0.4, e));
     } else {
-      lightDir = MOON_DIR;
-      intensity = 0.55 * smooth(0, -0.15, e) * (1 - over * 0.6);
+      lightDir = SCRATCH_V.copy(moon).setY(Math.max(moon.y, 0.4)).normalize();
+      intensity = 1.15 * smooth(0, -0.15, e) * smooth(-0.05, 0.15, moon.y) * (1 - over * 0.45);
       color = PAL.moon;
     }
     this.light.color.copy(color).lerp(PAL.sunLow, look.warm * (e >= 0 ? 1 : 0));
     this.light.intensity = intensity * look.sun;
     this.light.castShadow = opts.shadows;
-    this.light.shadow.intensity = Math.min(1, intensity / 0.05);
+    this.light.shadow.intensity = e >= 0 ? Math.min(1, intensity / 0.05) : 0.5;
     renderer.shadowMap.autoUpdate = intensity > 0.005;
     this.light.position.copy(focus).addScaledVector(lightDir, 300);
     this.light.target.position.copy(focus);
     this.hemi.color.copy(PAL.hemiNight).lerp(PAL.hemiDay, day);
     this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, day);
-    this.hemi.intensity = (0.6 + 0.45 * day + over * 0.25 * day) * look.hemi;
+    this.hemi.intensity = (0.95 + 0.1 * day + over * 0.25 * day) * look.hemi;
     renderer.toneMappingExposure = (0.9 + (1 - day) * 0.4) * look.exposure;
 
     this.dome.position.copy(camera.position);
@@ -305,6 +311,8 @@ export class Sky {
     this.ridgeUniforms.uDay.value = day;
     this.ridgeUniforms.uHaze.value = blend(mix, HAZE) + (1 - blend(mix, HAZE)) * over * 0.9;
     U.starVis.value = (1 - day) * (1 - over);
+    U.moonDir.value.copy(moon);
+    U.moonVis.value = (1 - day) * (1 - over * 0.6);
 
     this.updatePrecip(dt, camera, blend(mix, { rain: 1 }), blend(mix, { snow: 1 }));
     return { glow: Math.min(1, smooth(0.18, -0.04, e) + over * 0.3 * (1 - day) + 0.15 * over), day, cover: cover * smooth(-0.05, 0.1, e) };
@@ -316,9 +324,9 @@ export class Sky {
     this.rain.visible = raining;
     this.snow.visible = snowing;
     if (!raining && !snowing) return;
-    const n = Math.ceil(this.drops * amount);
+    const n = Math.ceil(this.drops * SPARSE * amount);
     (raining ? this.rain : this.snow).geometry.setDrawRange(0, raining ? n * 2 : n);
-    if (raining) this.rain.material.opacity = 0.13 * (0.6 + 0.4 * amount);
+    if (raining) this.rain.material.opacity = 0.045 * (0.6 + 0.4 * amount);
     const { w, h } = this.box;
     const s = this.dropState;
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
@@ -339,10 +347,11 @@ export class Sky {
       x = wrap(x, cx);
       z = wrap(z, cz);
       s[i * 3] = x; s[i * 3 + 1] = y; s[i * 3 + 2] = z;
+      const near = (x - cx) ** 2 + (z - cz) ** 2 < CLEAR * CLEAR && Math.abs(y - cy) < 3;
       if (raining) {
-        arr.set([x, y, z, x - 0.05, y + 0.55, z], i * 6);
+        arr.set(near ? [x, y, z, x, y, z] : [x, y, z, x - 0.03, y + 0.4, z], i * 6);
       } else {
-        arr.set([x, y, z], i * 3);
+        arr.set([x, near ? cy - h : y, z], i * 3);
       }
     }
     target.needsUpdate = true;
