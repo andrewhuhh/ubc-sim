@@ -24,7 +24,7 @@ export class BigSix {
     this.b = b;
     this.rules = 'A spin every 30 s · pays its number to 1 · Joker and UBC 40:1';
     this.chip = 100;
-    this.round = new SharedRound(this, 'b6');
+    this.round = new SharedRound(this, 'b6', { reveal: BIG6.reveal });
     this.spin = null;
     this.angle = 0;
     this.slot = 0;

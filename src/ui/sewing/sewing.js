@@ -12,16 +12,17 @@ import { piecePrice } from '../../economy/prices.js';
 import { items, onBag, sellPieces } from '../../economy/inventory.js';
 import { economy, onEconomy, request } from '../../net/ledger.js';
 import { money } from '../../economy/wallet.js';
+import { Reveal } from '../../economy/reveal.js';
 import { bindings as K } from '../../core/bindings.js';
 import { store } from '../../core/store.js';
 import { TOUCH } from '../../core/quality.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { SewFx } from './sewfx.js';
-import { Reel } from './reel.js';
+import { Reel, ROLL } from './reel.js';
 import { makeParcel, makeTin, standInModel } from './sewmodels.js';
 
-const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, THROTTLE = 4000, SKIP_AFTER = 3;
+const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, THROTTLE = 4000, SKIP_AFTER = 3, LANDS = (UNWRAP + ROLL + 1) * 1000;
 const HANDS = new THREE.Vector3(0, 1.26, 0.38), FRONT = new THREE.Vector3(0, 1.35, 0.85), MODELS = 64;
 const TIER_ORDER = ['reserve', 'style', 'cloth'], THEME_ORDER = THEMES.map((t) => t.id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -451,6 +452,7 @@ export class Sewing {
     const at = this.bodyAt(run.av, FRONT), chroma = !!p.chroma && Number.isInteger(run.got.c);
     run.burst = this.fx.burst(at, this.ground(run.av), p.band, { chroma, local: run.local });
     this.fx.reveal(at, p.band, chroma);
+    run.gate?.settle();
     if (run.local) {
       this.seen.opens++;
       store.set('sew', this.seen);
@@ -461,6 +463,7 @@ export class Sewing {
 
   end(run) {
     run.done = true;
+    run.gate?.settle();
     run.reel?.stop();
     if (run.reel) run.reel.taken = false;
     for (const o of [run.model, run.plate]) {
@@ -526,13 +529,13 @@ export class Sewing {
       const now = performance.now();
       if (now - (this.from.get(id) || 0) < THROTTLE) return;
       this.from.set(id, now);
-      const p = got.id && PIECE[got.id];
-      if (p.band >= 3) this.ctx.chat?.system((peer.name || 'Player') + ' unwrapped ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, got.c) + '!');
+      const p = got.id && PIECE[got.id], gate = new Reveal().open(LANDS);
+      if (p.band >= 3) gate.after(() => this.ctx.chat?.system((peer.name || 'Player') + ' unwrapped ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, got.c) + '!'));
       const av = this.ctx.players?.entries?.get(id)?.avatar;
       if (!av?.root?.visible) return;
       const old = this.remote.get(id);
       if (old && !old.done) this.end(old);
-      this.remote.set(id, this.start({ av, box: d.box, seed: got.roll, got: got.piece, quick: d.q === true }));
+      this.remote.set(id, this.start({ av, box: d.box, seed: got.roll, got: got.piece, quick: d.q === true, gate }));
     });
   }
 

@@ -286,7 +286,7 @@ export class BlackjackTables {
       }
       seat.pay = pay;
       if (pay) t.owe.push({ account: seat.account, c: pay, key: 'bj:' + t.uid + ':' + t.n + ':' + seat.cid + ':pay' });
-      this.casino.settled(seat.account, 'Blackjack', pay - staked);
+      this.casino.settled(seat.account, 'Blackjack', pay - staked, pause + this.ms.card);
     }
     Object.assign(t, { phase: 'done', turn: null, until: now + pause + this.ms.rest, span: this.ms.rest });
   }

@@ -371,8 +371,8 @@ export const PRESENCE = {
   signalMax: 8192,
 };
 
-/** Coin flip duels: min wager in cents (no max but the wallets and the wallet cap), answer window, per-pair cooldown after a challenge ends. */
-export const DUEL = { min: 100, answer: 20000, cool: 10000 };
+/** Coin flip duels: min wager in cents (no max but the wallets and the wallet cap), answer window, per-pair cooldown after a challenge ends, and how long the toss animates (the room news waits for it). */
+export const DUEL = { min: 100, answer: 20000, cool: 10000, reveal: 2500 };
 /** Why a duel ended without a flip. */
 export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends', 'pending', 'cool', 'offline', 'bad', 'busy'];
 

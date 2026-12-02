@@ -3,7 +3,7 @@
 // regulars who bet and cheer. The server draws the finishing order at the off; every client plays the same seeded
 // script for it (racedata.js), so everyone nearby watches the same race on the server's clock.
 import * as THREE from 'three';
-import { HORSES, KINDS, KIND_NAMES, RACE, RACE_MIN, odds, form, script, progress, seeded, chances, field } from './racedata.js';
+import { HORSES, KINDS, KIND_NAMES, RACE, RACE_MIN, RACE_REVEAL, odds, form, script, progress, seeded, chances, field } from './racedata.js';
 import { ChipStacks, feltPad, padAt, lit } from './kit.js';
 import { money } from '../../economy/wallet.js';
 import { SharedRound } from './round.js';
@@ -112,7 +112,7 @@ export class Derby {
     this.rules = 'Win: 1st · Place: top 2 · Show: top 3 · odds are fixed when you bet';
     this.tip = 'race';
     this.chip = 100;
-    this.round = new SharedRound(this, 'hr', { race: true, watch: WATCH });
+    this.round = new SharedRound(this, 'hr', { race: true, watch: WATCH, reveal: RACE_REVEAL });
     this.msg = this.note = '';
     this.hint = 'Tap W, P or S beside a horse';
     this.cam = { at: [0, -0.05, 1.03], eye: [0, 1.2, 2.3] };
@@ -254,10 +254,9 @@ export class Derby {
     return (now() - (this.round.r * c.round + c.draw)) / 1000;
   }
 
-  /** The past finishing orders, newest first, leaving out a race still being run. */
+  /** The past finishing orders, newest first; a race still being run joins them when it finishes. */
   get past() {
-    const h = this.round.hist, live = h[0] && h[0] === this.round.out && !this.done;
-    return (live ? h.slice(1) : h).map((o) => o?.order).filter(Array.isArray);
+    return this.round.hist.map((o) => o?.order).filter(Array.isArray);
   }
 
   /** The regulars' bets this round: one each, at a seeded moment in the betting window, mostly on the fancied horses. */

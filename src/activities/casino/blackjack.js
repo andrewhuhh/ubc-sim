@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { bjTotal, bjValue } from './rules.js';
 import { BJ, spendable } from './house.js';
 import { CardRow, ChipStacks, feltPad, padAt, lit } from './kit.js';
-import { balance, money, holdWallet } from '../../economy/wallet.js';
+import { balance, money } from '../../economy/wallet.js';
+import { Reveal } from '../../economy/reveal.js';
 import { join, now, online } from '../../net/casino.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
@@ -38,7 +39,7 @@ export class Blackjack {
     this.bet = 200;
     this.msg = '';
     this.done = -1;
-    this.release = null;
+    this.gate = new Reveal();
     this.was = false;
     this.cam = { at: [0, 0.2, 1.03], eye: [0, 1.1, 2.05] };
     this.pad = feltPad(fest.props, fest, b, 0, 0, 3.0, 0.84, canvasTex(1200, 336, (g, w, h) => {
@@ -222,7 +223,7 @@ export class Blackjack {
         v.seats.forEach((s, i) => s?.hands.length && push(i + ':0'));
         push('d');
       }
-      if (this.me?.seat.hands.length && !this.release) this.release = holdWallet(HOLD);
+      if (this.me?.seat.hands.length && !this.gate.on) this.gate.open(HOLD, true);
     }
     v.seats.forEach((s, i) => {
       if (s?.hands.length !== 2 || this.known[i + ':1'] != null) return;
@@ -252,8 +253,7 @@ export class Blackjack {
   }
 
   land() {
-    this.release?.();
-    this.release = null;
+    this.gate.settle();
   }
 
   sync() {
