@@ -157,7 +157,7 @@ export class Dice {
 
   go() {
     const s = this.staked;
-    if (s < MIN || !spend(s)) {
+    if (s < MIN || !spend(s, 'dice')) {
       this.msg = 'Not enough on your UBCcard for ' + money(s) + '.';
       return;
     }
