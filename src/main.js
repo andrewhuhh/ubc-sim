@@ -1128,7 +1128,6 @@ function frame(now) {
   held.update(dt);
   prof.lap('held');
   speedFx.update(dt, P.pos, {
-    ref: P.driving ? P.driving.S.top * 0.5 : P.riding ? 20 : trav.gait.sprint,
     on: state === 'play' && !killcam.active && !photo.active && !held.focus && !clubs.focus,
     level: settings.speedFx,
   });
