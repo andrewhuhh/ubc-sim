@@ -1,47 +1,49 @@
-import { saves } from '../net/saves.js';
+import { economy, act, request, sync, onEconomy } from '../net/ledger.js';
 
 const listeners = new Set();
+const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, ride: -1 };
+let shown = economy().wallet.cents;
 
-const load = (v) => ({ cents: Math.max(0, Math.round(Number(v?.cents) || 0)), owned: Array.isArray(v?.owned) ? v.owned.filter((x) => typeof x === 'string') : [] });
-
-let state = load(saves.get('wallet'));
-
-function save(gain = 0, source = '') {
-  saves.set('wallet', state);
-  for (const fn of listeners) fn(state.cents, gain, source);
-}
-
-saves.onReplace('wallet', (v) => {
-  state = load(v);
-  for (const fn of listeners) fn(state.cents, 0, 'sync');
+onEconomy((s, a, r) => {
+  const sign = a?.t === 'poker' ? (a.op === 'out' ? 1 : -1) : GAIN[a?.t] || 0;
+  const cents = s.wallet.cents, gain = a ? sign * (r.c || 0) : 0;
+  if (!a && cents === shown) return;
+  shown = cents;
+  if (a && !gain) return;
+  const source = !a ? 'sync' : a.t === 'sell' ? 'shop' : a.src || '';
+  for (const fn of listeners) fn(cents, gain, source);
 });
 
 export const money = (cents) => '$' + (cents / 100).toFixed(2);
 
-export const balance = () => state.cents;
+export const balance = () => economy().wallet.cents;
 
+/** Pays out from an activity (a source in PAYOUTS, economy/actions.js). */
 export function earn(dollars, source = '') {
-  const cents = Math.round(Number(dollars) * 100);
-  if (!(cents > 0)) return state.cents;
-  state.cents += cents;
-  save(cents, source);
-  return state.cents;
+  const c = Math.round(Number(dollars) * 100);
+  if (c > 0) act({ t: 'earn', src: source, c });
+  return balance();
 }
 
-export function spend(cents) {
-  if (cents > state.cents) return false;
-  state.cents -= cents;
-  save(-cents);
-  return true;
-}
+/** Spends cents at `source`. Returns false when the balance is short. */
+export const spend = (cents, source = '') => act({ t: 'spend', src: source, c: Math.round(cents) }).ok;
 
-export const owns = (id) => state.owned.includes(id);
+export const owns = (id) => economy().wallet.owned.includes(id);
 
-export function own(id) {
-  if (owns(id)) return;
-  state.owned.push(id);
-  save();
-}
+/** Buys a Bookstore item at its listed price. Returns false when it's owned or the balance is short. */
+export const buy = (id) => act({ t: 'buy', id }).ok;
+
+/** Pays the fare to unlock a vehicle of this kind (RIDES). Returns false when the balance is short. */
+export const ride = (kind) => act({ t: 'ride', kind }).ok;
+
+/** Picks up money the server paid on its own (a paintball knockout it confirmed). */
+export const collect = () => sync();
+
+/** Plays a casino move ({ t: 'roulette' | 'dice' | 'bj', ... }) on the server. Resolves with its result and outcome. */
+export const play = (action) => request(action);
+
+/** Buys chips at poker table `tb` ('in') or cashes them out ('out'). Returns false when the balance is short. */
+export const chips = (op, tb, cents) => act({ t: 'poker', op, tb, c: Math.round(cents) }).ok;
 
 export function onWallet(fn) {
   listeners.add(fn);

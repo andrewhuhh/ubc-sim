@@ -5,20 +5,21 @@ import { Balls, WorldTrace, traceTarget, GRAVITY } from './ballistics.js';
 import { Viewmodel, HeldMarker } from './viewmodel.js';
 import { Loadout } from './loadout.js';
 import { WEAPONS, DEFAULT_WEAPON, weaponById } from './weapons.js';
+import { PAINTBALL } from './weapondata.js';
 import { GunSfx } from './gunsfx.js';
 import { bindings as K } from '../core/bindings.js';
 import { npcRay } from '../npc/npcbody.js';
 import { packRest, unpackRest } from '../render/bodypaint.js';
 import { hitTargets } from '../core/targets.js';
 import { stat } from '../core/stats.js';
-import { earn } from '../economy/wallet.js';
+import { earn, collect } from '../economy/wallet.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
 const zoomFor = (fov) => Math.tan((fov * Math.PI) / 360) / Math.tan((VM_FOV * Math.PI) / 360);
 export let ADS_ZOOM = zoomFor(DEFAULT_WEAPON.adsFov);
 const DAMAGE = { player: 34, npc: 20 };
-const MAX_HEALTH = 150, HEADSHOT = 2, HEAD = 1;
-const BOUNTY = { npc: 1, player: 2 }, BOUNTY_EVERY = 60, CUE_FOR = 1.6;
+const MAX_HEALTH = PAINTBALL.health, HEADSHOT = PAINTBALL.headshot, HEAD = 1;
+const BOUNTY_EVERY = PAINTBALL.bountyEvery, CUE_FOR = 1.6;
 const UP = new THREE.Vector3(0, 1, 0);
 const pick = () => SPLAT_COLORS[Math.floor(Math.random() * SPLAT_COLORS.length)];
 const vec = (p) => (Array.isArray(p) ? new THREE.Vector3(p[0], p[1], p[2]) : new THREE.Vector3(p.x, p.y, p.z));
@@ -384,7 +385,7 @@ export class Paintball {
       this.remoteShot(d.from, w, o, Number.isFinite(d.k) ? d.k : 1);
     });
     net.on('hit', (d) => {
-      if (!d || d.from === this.selfId) return;
+      if (!d || d.from === this.selfId || !this.vouched(d)) return;
       this.balls.remove((b) => b.id === d.shot);
       const self = d.target === this.selfId;
       const avatar = self ? this.ctx.avatar : this.players?.avatarOf?.(d.target);
@@ -397,14 +398,23 @@ export class Paintball {
       if (self) this.hurt(d.damage ?? DAMAGE.player, d.color, d.from, d.shot);
     });
     net.on('out', (d) => {
-      if (!d || d.from === this.selfId || d.by !== this.selfId) return;
+      if (!d || d.from === this.selfId || d.by !== this.selfId || !this.vouched(d)) return;
       stat('paintball.out');
       this.confirm(true);
       this.ctx.toast('Tagged ' + (d.name || 'a player'), 1600);
-      const t = this.peerTargets.get(d.from);
-      this.bounty(d.from, BOUNTY.player, t?.position, t?.height);
+    });
+    net.on('paid', (d, from) => {
+      if (!d?.v || !(d.c > 0) || this.net?.kind !== 'relay') return;
+      collect();
+      const t = this.peerTargets.get(from);
+      this.cue(d.c / 100, t?.position, t?.height);
     });
     return this;
+  }
+
+  /** On the server relay only hits and knockouts the region checked count (it marks them v). */
+  vouched(d) {
+    return this.net?.kind !== 'relay' || d.v === 1;
   }
 
   remoteShot(id, w, o, charge) {
@@ -548,15 +558,21 @@ export class Paintball {
       this.ctx.toast('Knocked out ' + (t.name || 'them'), 1600);
       if (this.loan) return;
       stat('paintball.ko');
-      this.bounty(t.id, BOUNTY.npc, t.position, t.height);
+      this.bounty(t.id, t.position, t.height);
     }
   }
 
-  bounty(victim, dollars, pos, height = 1.8) {
+  /** A student knocked out: the client simulates the fight, so this is a small earn the server caps (PAYOUTS.paintball). Player knockouts are paid by the server. */
+  bounty(victim, pos, height) {
     if (victim == null || this.time - (this.paid.get(victim) ?? -Infinity) < BOUNTY_EVERY) return;
     this.paid.set(victim, this.time);
     if (this.paid.size > 64) for (const [id, at] of this.paid) if (this.time - at >= BOUNTY_EVERY) this.paid.delete(id);
+    const dollars = PAINTBALL.bounty.npc / 100;
     earn(dollars, 'paintball');
+    this.cue(dollars, pos, height);
+  }
+
+  cue(dollars, pos, height = 1.8) {
     if (!pos) return;
     const el = document.createElement('div');
     el.className = 'pb-cash';

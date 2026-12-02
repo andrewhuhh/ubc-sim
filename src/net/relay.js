@@ -101,7 +101,7 @@ export function relayTransport(room, h) {
       population = m[1] | 0;
     } else if (tag === '+') {
       known.add(m[1]);
-      h.message(m[2], m[1], { why: m[3] ? 'joined' : 'near' });
+      h.message(m[2], m[1], { why: m[3] ? 'joined' : 'near', code: typeof m[4] === 'string' ? m[4] : null });
     } else if (tag === '-') {
       known.delete(m[1]);
       hangUp(m[1]);

@@ -7,7 +7,7 @@ const HM = new THREE.Matrix4();
 
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
-const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit'];
+const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'stand'];
 const SIDE = ['thX', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
 const HOLD = [new THREE.Vector3(-0.21, 1.3, 0.3), new THREE.Vector3(-0.19, 1.32, 0.54)];
@@ -389,6 +389,25 @@ export class Avatar {
     }
   }
 
+  stand(s) {
+    s.hipY = -0.03;
+    s.spX = 0.12;
+    s.hdX = -0.12;
+    s.hdY = Math.sin(this.t * 0.31) * Math.sin(this.t * 0.17) * 0.25;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1;
+      s['thX' + i] = i ? 0.12 : -0.22;
+      s['thZ' + i] = sx * 0.05;
+      s['kn' + i] = i ? 0.22 : 0.12;
+      s['ft' + i] = i ? -0.3 : 0.1;
+    }
+    chestFrame(s);
+    for (let i = 0; i < 2; i++) {
+      reachArm(s, i, _v.set((i ? 1 : -1) * 0.24, 0.88, 0.37), this.dims.sh);
+      s['haX' + i] = 0.25;
+    }
+  }
+
   ride(s, speed, o) {
     const off = o.bike && this.root.parent === o.bike ? this.root.position : RIDER;
     const lean = o.lean || 0;
@@ -683,9 +702,15 @@ export class Avatar {
       set('haX1', 0.6);
     }
     this.groove?.(p);
+    const T = o.tumble;
+    if (T) this.tumbling(p, T);
     const flip = o.flip || 0;
     p.hipX += !roll && style === 4 ? -flip : flip;
     if (!roll && style === 3) p.hipYaw += flip;
+    if (T) {
+      p.hipX += T.pitch;
+      p.hipRoll += T.roll;
+    }
     this.pose();
     if (cw > 0.001 && this.prop) this.place(cw);
     const code = mt > 0 ? 3 : o.lip ? 4 : o.rope ? 7 : (o.kick || 0) > 0.3 ? 5 : (o.dbl || 0) > 0.3 ? 6 : this.trick === 'roll' ? 2 : this.trick ? 1 : 0;
@@ -721,6 +746,19 @@ export class Avatar {
       dbl: code === 6 ? Math.max(0, 1 - F.t / 0.45) : 0,
       climb: code === 3 || code === 4,
     };
+  }
+
+  // Free-fall shapes from player/tumble.js: a tuck while spinning, a head-first dive, a spread skydive.
+  tumbling(p, T) {
+    const pose = (w, P) => {
+      if (w < 0.002) return;
+      for (const k in P) p[k] = lerp(p[k], P[k], w);
+    };
+    const both = (k, v) => ({ [k + '0']: v, [k + '1']: v });
+    const side = (k, v) => ({ [k + '0']: -v, [k + '1']: v });
+    pose(T.dive, { spX: 0, chX: 0, hdX: -0.35, ...both('thX', 0.05), ...side('thZ', 0.04), ...both('kn', 0.05), ...both('ft', 0.7), ...both('shX', -2.9), ...side('shZ', 0.25), ...both('elX', -0.1) });
+    pose(T.spread, { spX: -0.3, chX: -0.1, hdX: -0.7, ...both('thX', 0.35), ...side('thZ', 0.35), ...both('kn', 1.0), ...both('ft', 0.5), ...both('shX', -0.6), ...side('shZ', 1.35), ...both('elX', -1.4) });
+    pose(T.tuck, { hipY: -0.25, spX: 0.55, chX: 0.3, hdX: 0.35, ...both('thX', -1.9), ...both('kn', 2.2), ...both('ft', 0.3), ...both('shX', -0.8), ...both('elX', -1.3) });
   }
 
   aerial(dt, p, o, speed) {

@@ -1,10 +1,11 @@
-import { Shoe, bjTotal, bjValue, isBlackjack, dealerHits, bjSettle, rankOf } from './rules.js';
+import { bjTotal, bjValue, isBlackjack } from './rules.js';
+import { BJ } from './house.js';
 import { step, CardRow, ChipStacks, feltPad, padAt } from './kit.js';
-import { balance, spend, earn, money } from '../../economy/wallet.js';
+import { balance, play, money } from '../../economy/wallet.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { stat } from '../../core/stats.js';
 
-const MIN = 100, MAX = 2500;
+const { min: MIN, max: MAX } = BJ;
 const RESULT = { blackjack: 'Blackjack! Paid 3:2', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
 
 export class Blackjack {
@@ -12,7 +13,10 @@ export class Blackjack {
     this.fest = fest;
     this.b = b;
     this.rules = 'Bets ' + money(MIN) + '–' + money(MAX) + ' · blackjack pays 3:2 · dealer stands on soft 17 · 6-deck shoe';
-    this.shoe = new Shoe(6);
+    this.shoe = 0;
+    this.due = false;
+    this.busy = false;
+    this.reveal = [];
     this.bet = 200;
     this.phase = 'bet';
     this.hands = [];
@@ -51,10 +55,6 @@ export class Blackjack {
     return 'Play blackjack · ' + money(MIN) + '–' + money(MAX);
   }
 
-  draw() {
-    return this.shoe.draw();
-  }
-
   total(cs) {
     const t = bjTotal(cs);
     return (t.soft && t.total < 21 ? 'soft ' : '') + t.total;
@@ -70,68 +70,63 @@ export class Blackjack {
       const h = this.hands[this.cur];
       const two = h.cards.length === 2, cash = balance() >= h.bet;
       const pair = two && this.hands.length === 1 && bjValue(h.cards[0]) === bjValue(h.cards[1]);
-      rows = [[{ a: 'hit', label: 'Hit', kind: 'go' }, { a: 'stand', label: 'Stand' }, { a: 'double', label: 'Double', on: two && cash }, { a: 'split', label: 'Split', on: pair && cash }]];
+      const go = !this.busy;
+      rows = [[{ a: 'hit', label: 'Hit', kind: 'go', on: go }, { a: 'stand', label: 'Stand', on: go }, { a: 'double', label: 'Double', on: go && two && cash }, { a: 'split', label: 'Split', on: go && pair && cash }]];
     } else if (this.phase === 'dealer') rows = [];
-    else rows = [[{ step: 'bet', label: 'Bet', v: this.bet, lo: this.bet > MIN, hi: this.bet < MAX }, { a: 'deal', label: 'Deal', kind: 'go', on: balance() >= this.bet }]];
-    return { info, msg: this.phase === 'dealer' ? 'Dealer plays… ' + this.msg : this.msg, rows, hint: 'Shoe ' + this.shoe.cards.length + ' cards' + (this.shoe.due ? ' · reshuffle next hand' : '') };
+    else rows = [[{ step: 'bet', label: 'Bet', v: this.bet, lo: this.bet > MIN, hi: this.bet < MAX }, { a: 'deal', label: 'Deal', kind: 'go', on: !this.busy && balance() >= this.bet }]];
+    return { info, msg: this.phase === 'dealer' ? 'Dealer plays… ' + this.msg : this.msg, rows, hint: this.shoe ? 'Shoe ' + this.shoe + ' cards' + (this.due ? ' · reshuffle next hand' : '') : '' };
+  }
+
+  opened() {
+    if (this.phase === 'bet' && !this.busy) this.send({ op: 'look' });
   }
 
   act(a) {
-    if (a === 'bet-' || a === 'bet+') this.bet = step(this.bet, a === 'bet+' ? 1 : -1, MIN, MAX);
-    if (a === 'bet-' || a === 'bet+') this.fest.tone('triangle', 1500, 1300, 0.04, 0.03);
-    else if (a === 'deal' && this.phase !== 'play' && this.phase !== 'dealer') this.deal();
-    else if (this.phase !== 'play') return;
-    const h = this.hands[this.cur];
-    if (a === 'hit') {
-      h.cards.push(this.draw());
-      if (bjTotal(h.cards).total >= 21) this.next();
-    } else if (a === 'stand') this.next();
-    else if (a === 'double' && h.cards.length === 2 && spend(h.bet)) {
-      h.bet *= 2;
-      h.cards.push(this.draw());
-      this.next();
-    } else if (a === 'split' && this.hands.length === 1 && h.cards.length === 2 && bjValue(h.cards[0]) === bjValue(h.cards[1]) && spend(h.bet)) {
-      const aces = rankOf(h.cards[0]) === 12;
-      this.hands = h.cards.map((c) => ({ cards: [c, this.draw()], bet: h.bet, split: true, done: aces }));
-      this.cur = 0;
-      this.fest.say(this.b.npc, aces ? 'Split aces get one card each.' : 'Two hands. Play the first.');
-      if (aces || bjTotal(this.hands[0].cards).total === 21) this.next();
+    if (a === 'bet-' || a === 'bet+') {
+      this.bet = step(this.bet, a === 'bet+' ? 1 : -1, MIN, MAX);
+      this.fest.tone('triangle', 1500, 1300, 0.04, 0.03);
+      return this.sync();
     }
+    if (this.busy) return;
+    if (a === 'deal' && this.phase !== 'play' && this.phase !== 'dealer') {
+      if (balance() < this.bet) {
+        this.msg = 'Not enough on your UBCcard for ' + money(this.bet) + '.';
+        return this.sync();
+      }
+      this.send({ op: 'deal', bet: this.bet });
+    } else if (this.phase === 'play' && ['hit', 'stand', 'double', 'split'].includes(a)) this.send({ op: a });
+  }
+
+  async send(move) {
+    this.busy = true;
+    this.sync();
+    const r = await play({ t: 'bj', ...move });
+    this.busy = false;
+    if (r.out) this.take(r.out, move.op);
+    if (!r.ok) this.msg = r.err === 'funds' ? 'Not enough on your UBCcard.' : r.err === 'offline' || r.err === 'busy' ? "Can't reach the dealer." : r.err === 'in_hand' ? 'Finish this hand first.' : this.msg;
     this.sync();
   }
 
-  deal() {
-    if (!spend(this.bet)) {
-      this.msg = 'Not enough on your UBCcard for ' + money(this.bet) + '.';
+  take(v, op) {
+    this.shoe = v.shoe;
+    this.due = v.due;
+    if (v.phase === 'bet' || (op === 'look' && v.phase === 'done')) return;
+    this.hands = v.hands;
+    this.cur = v.cur;
+    if (op === 'deal') {
+      if (v.shuffled) this.fest.say(this.b.npc, 'Fresh six-deck shoe. Shuffling up.');
+      this.fest.tone('triangle', 900, 700, 0.06, 0.05);
+    }
+    if (op === 'split') this.fest.say(this.b.npc, v.hands.length === 2 && bjValue(v.hands[0].cards[0]) === 11 ? 'Split aces get one card each.' : 'Two hands. Play the first.');
+    if (v.phase === 'play') {
+      this.phase = 'play';
+      this.dealer = v.dealer;
+      this.msg = (op === 'deal' && v.peek ? 'Dealer checked for blackjack. ' : '') + 'Hit, stand, double or split.';
       return;
     }
-    if (this.shoe.due) {
-      this.shoe.fill();
-      this.fest.say(this.b.npc, 'Fresh six-deck shoe. Shuffling up.');
-    }
-    this.hands = [{ cards: [], bet: this.bet, done: false }];
-    this.dealer = [];
-    for (let k = 0; k < 2; k++) { this.hands[0].cards.push(this.draw()); this.dealer.push(this.draw()); }
-    this.cur = 0;
-    this.phase = 'play';
-    this.msg = 'Hit, stand, double or split.';
-    this.fest.tone('triangle', 900, 700, 0.06, 0.05);
-    const peek = bjValue(this.dealer[0]) >= 10;
-    if (isBlackjack(this.hands[0].cards) || (peek && isBlackjack(this.dealer))) return this.settle();
-    if (peek) this.msg = 'Dealer checked for blackjack. ' + this.msg;
-    this.sync();
-  }
-
-  next() {
-    const h = this.hands[this.cur];
-    if (h) h.done = true;
-    this.cur = this.hands.findIndex((x) => !x.done);
-    if (this.cur >= 0) {
-      if (this.hands[this.cur].cards.length === 1) this.hands[this.cur].cards.push(this.draw());
-      return;
-    }
-    this.cur = 0;
-    if (this.hands.every((x) => bjTotal(x.cards).total > 21)) return this.settle();
+    this.dealer = v.dealer.slice(0, 2);
+    this.reveal = v.dealer.slice(2);
+    if (op === 'deal' || !this.reveal.length) return this.settle();
     this.phase = 'dealer';
     this.wait = 0.7;
     this.msg = 'Dealer shows ' + this.total(this.dealer) + '.';
@@ -140,15 +135,13 @@ export class Blackjack {
   settle() {
     let pay = 0, bet = 0;
     for (const h of this.hands) {
-      const r = bjSettle(h, this.dealer);
-      h.res = r.result;
-      pay += r.pay;
+      pay += { blackjack: h.bet * 2.5, win: h.bet * 2, push: h.bet }[h.res] || 0;
       bet += h.bet;
     }
+    pay = Math.floor(pay);
     this.phase = 'done';
     const d = bjTotal(this.dealer).total;
     this.msg = (isBlackjack(this.dealer) ? 'Dealer has blackjack. ' : d > 21 ? 'Dealer busts with ' + d + '. ' : 'Dealer stands on ' + d + '. ') + (pay > bet ? 'You win ' + money(pay - bet) + '.' : pay === bet ? 'Your bet comes back.' : 'You lose ' + money(bet - pay) + '.');
-    if (pay > 0) earn(pay / 100, 'blackjack');
     stat('blackjack.hand');
     if (pay > bet) stat('blackjack.win');
     this.fest.say(this.b.npc, pay > bet ? ['Nicely played.', 'Winner winner.', 'The shoe likes you tonight.'][this.hands.length % 3] : pay === bet ? 'Push. Go again?' : ['House takes this one.', 'Tough beat.', 'Next one is yours.'][d % 3]);
@@ -157,7 +150,7 @@ export class Blackjack {
   }
 
   sync() {
-    this.rows[0].set(this.dealer, this.phase === 'play' ? 1 : 99);
+    this.rows[0].set(this.phase === 'play' ? [this.dealer[0], null] : this.dealer, this.phase === 'play' ? 1 : 99);
     this.rows[1].set(this.hands.flatMap((h) => h.cards).slice(0, 7));
     const n = this.hands.length;
     this.chips.set(n && (this.phase === 'play' || this.phase === 'dealer') ? this.hands.map((h, i) => ({ p: padAt(this.pad, 0.5 + (i - (n - 1) / 2) * 0.03, 0.143), v: h.bet })) : [{ p: padAt(this.pad, 0.5, 0.143), v: this.bet }]);
@@ -167,11 +160,10 @@ export class Blackjack {
   tick(dt) {
     if (this.phase !== 'dealer' || (this.wait -= dt) > 0) return;
     this.wait = 0.7;
-    if (dealerHits(this.dealer)) {
-      this.dealer.push(this.draw());
-      this.msg = 'Dealer draws to ' + this.total(this.dealer) + '.';
-      this.fest.tone('triangle', 900, 700, 0.05, 0.04);
-      this.sync();
-    } else this.settle();
+    if (!this.reveal.length) return this.settle();
+    this.dealer = [...this.dealer, this.reveal.shift()];
+    this.msg = 'Dealer draws to ' + this.total(this.dealer) + '.';
+    this.fest.tone('triangle', 900, 700, 0.05, 0.04);
+    this.sync();
   }
 }
