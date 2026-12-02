@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
 
 const CHEST = 1.35, SWIM_CHEST = 0.35, AHEAD = 0.3, BEAM = 9, REACH = 6.5, PITCH = 0.2;
-const TORCH = { color: '#fff1dc', intensity: 12, distance: 40, angle: 0.42, penumbra: 0.7 };
+const TORCH = { color: '#fff1dc', intensity: 12, distance: 40, angle: 0.5, penumbra: 0.85 };
 const HEAD = { color: '#fff6e6', intensity: 90, distance: 55, angle: 0.62, penumbra: 0.5 };
 const ahead = new THREE.Vector3(), aim = new THREE.Vector3();
 
@@ -22,19 +22,16 @@ function spotTexture() {
 }
 
 /**
- * The local player's flashlight: one spot light with a soft cone and a small point light spilling around the player,
- * both added once and switched by intensity so toggling never recompiles a shader. While driving, the same spot
- * becomes the vehicle's headlights after dark and the flashlight itself stays off. lights lists both, always in the
- * scene, for anything that budgets the scene's real lights.
+ * The local player's flashlight: one spot light with a soft, wide cone, the slot render/lightpool.js reserves
+ * (FLASHLIGHT_SLOTS). It is added once and stays visible, switched by intensity only, so toggling never recompiles a
+ * shader. While driving, the same spot becomes the vehicle's headlights after dark and the flashlight stays off.
  */
 export class Flashlight {
   constructor(scene) {
     this.on = false;
     this.spot = new THREE.SpotLight(TORCH.color, 0, TORCH.distance, TORCH.angle, TORCH.penumbra, 1);
-    this.spill = new THREE.PointLight('#ffe4c4', 0, 6, 2);
-    this.spot.castShadow = this.spill.castShadow = false;
-    scene.add(this.spot, this.spot.target, this.spill);
-    this.lights = [this.spot, this.spill];
+    this.spot.castShadow = false;
+    scene.add(this.spot, this.spot.target);
   }
 
   toggle() {
@@ -52,19 +49,17 @@ export class Flashlight {
    * use the heading); car is the driven vehicle ({ x, y, z, a, front }) or null; dark is 0 by day and 1 at night.
    */
   update(P, dir, car, dark) {
-    const { spot, spill } = this;
+    const { spot } = this;
     if (car) {
       const fx = Math.sin(car.a), fz = Math.cos(car.a);
       spot.position.set(car.x + fx * car.front, car.y + 0.9, car.z + fz * car.front);
       spot.target.position.set(spot.position.x + fx * 20, car.y - 0.5, spot.position.z + fz * 20);
       Object.assign(spot, { angle: HEAD.angle, penumbra: HEAD.penumbra, distance: HEAD.distance, intensity: dark > 0.35 ? HEAD.intensity : 0 });
       spot.color.set(HEAD.color);
-      spill.intensity = 0;
       return;
     }
     const lit = this.shining(P);
     spot.intensity = lit ? TORCH.intensity : 0;
-    spill.intensity = lit ? 0.5 : 0;
     if (!lit) return;
     Object.assign(spot, { angle: TORCH.angle, penumbra: TORCH.penumbra, distance: TORCH.distance });
     spot.color.set(TORCH.color);
@@ -76,7 +71,6 @@ export class Flashlight {
     ahead.set(aim.x / flat, 0, aim.z / flat);
     spot.position.set(P.pos.x + ahead.x * AHEAD, P.pos.y + (P.swimming ? SWIM_CHEST : CHEST), P.pos.z + ahead.z * AHEAD);
     spot.target.position.copy(spot.position).addScaledVector(aim, 10);
-    spill.position.set(P.pos.x + ahead.x * 0.8, P.pos.y + 1.1, P.pos.z + ahead.z * 0.8);
   }
 }
 

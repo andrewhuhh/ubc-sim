@@ -145,8 +145,7 @@ export class PokerTable {
       this.st.settled = t.hand;
       for (const s of t.seats) {
         if (!s || s.gone) continue;
-        const net = s.stack - s.start;
-        if (net > 0) this.casino.announce(s.id, 'Poker', net);
+        this.casino.settled(s.id, 'Poker', s.stack - s.start);
         if (s.away) {
           if (s.stack > 0) this.owe(s, s.stack, 'out');
           Object.assign(s, { stack: 0, gone: true });
