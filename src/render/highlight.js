@@ -1,20 +1,30 @@
 import * as THREE from 'three';
 
-const color = { value: new THREE.Color('#fff2cc') };
+const color = { value: new THREE.Color('#ffd86b') };
 const pulse = { value: 1 };
+const px = { value: 0.006 };
 
 const hullMat = new THREE.ShaderMaterial({
-  uniforms: { color, pulse },
+  uniforms: { color, pulse, px },
   vertexShader: `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    uniform float px;
     void main() {
-      vec4 p = modelViewMatrix * vec4(position, 1.0);
-      p.xyz += normalize(normalMatrix * normal) * 0.022 * max(1.0, -p.z * 0.05);
-      gl_Position = projectionMatrix * p;
+      vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      vec2 n = (projectionMatrix * vec4(normalMatrix * normal, 0.0)).xy;
+      if (dot(n, n) > 1e-8) p.xy += normalize(n) * px * p.w;
+      gl_Position = p;
+      #include <logdepthbuf_vertex>
     }`,
   fragmentShader: `
+    #include <logdepthbuf_pars_fragment>
     uniform vec3 color;
     uniform float pulse;
-    void main() { gl_FragColor = vec4(color, 0.5 * pulse); }`,
+    void main() {
+      #include <logdepthbuf_fragment>
+      gl_FragColor = vec4(color, 0.5 * pulse);
+    }`,
   side: THREE.BackSide,
   transparent: true,
   depthWrite: false,
@@ -23,6 +33,8 @@ const hullMat = new THREE.ShaderMaterial({
 const rimMat = new THREE.ShaderMaterial({
   uniforms: { color, pulse },
   vertexShader: `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
     varying vec3 vN;
     varying vec3 vV;
     void main() {
@@ -30,15 +42,18 @@ const rimMat = new THREE.ShaderMaterial({
       vN = normalize(normalMatrix * normal);
       vV = normalize(-p.xyz);
       gl_Position = projectionMatrix * p;
+      #include <logdepthbuf_vertex>
     }`,
   fragmentShader: `
+    #include <logdepthbuf_pars_fragment>
     uniform vec3 color;
     uniform float pulse;
     varying vec3 vN;
     varying vec3 vV;
     void main() {
+      #include <logdepthbuf_fragment>
       float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
-      gl_FragColor = vec4(color, f * 0.6 * pulse);
+      gl_FragColor = vec4(color, f * 0.7 * pulse);
     }`,
   transparent: true,
   depthWrite: false,
@@ -84,6 +99,7 @@ export class Highlight {
   show(spec, dt = 0) {
     this.time += dt;
     pulse.value = 0.8 + 0.2 * Math.sin(this.time * 3);
+    px.value = 3 / Math.max(1, innerHeight);
     if (this.on && this.on !== spec?.object) for (const h of this.hullsOf(this.on)) h.visible = false;
     this.on = spec?.object ?? null;
     if (this.on) for (const h of this.hullsOf(this.on)) h.visible = true;
