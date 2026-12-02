@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- An empty boat left more than 30 m from its mooring for a minute returns there, for everyone nearby.
 - Boats: rowboats and motorboats at Spanish Banks, the Fraser foreshore and Wreck Beach, with piers at the first two. They float and bob, the motorboat climbs onto a plane and leaves a wake, they run aground in the shallows, and they carry passengers. Board from a pier, the beach or the water, and swim up to a pier to climb out.
 - Wallet under the minimap: the balance the server has confirmed, counting up or down with a +/− delta when it changes, and shown compactly once it is large ($123.4K, $1.25M). A sewing kit button with its K key sits in the top-right HUD row and works on touch.
 - Look app redesign: a character stage you drag to turn, with Idle, Walk, Run, Sit, Hero and Wave poses and Day, Night, Studio and Golden light plus a light angle. Every piece, outfit and picker option has a rendered thumbnail with its colourway, pattern and wear, a rarity edge and a wear chip, loaded as you scroll. The Closet filters by slot, rarity and box, sorts, and can show the whole catalog to preview unowned pieces on the stage. Sewing kit try-on opens the same stage and holds the reveal until you keep the piece or put it back.

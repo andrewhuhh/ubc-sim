@@ -5,7 +5,7 @@ import { colliders, SOLID, BIKE_STEP } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { boxContact, impulse, nearest, PERSON } from './impact.js';
 import { ride, money } from '../economy/wallet.js';
-import { WADING } from '../world/vehicledata.js';
+import { WADING, DRIFT } from '../world/vehicledata.js';
 import { waterDrag, spray } from './wading.js';
 
 const MAX_MOVE = 0.25;
@@ -722,8 +722,18 @@ export class Driving {
       if (s.mine) this.ctx.send('veh', [slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
     }
     for (const it of this.boats) {
+      const rest = (it.rest ||= { it, vx: 0, vz: 0, vy: 0 });
+      if (it.driver || it.pax.some(Boolean) || this.loose.has(it.slot) || Math.hypot(it.x - it.home.x, it.z - it.home.z) < DRIFT.range) it.adrift = 0;
+      else if ((it.adrift = (it.adrift || 0) + dt) >= DRIFT.idle) {
+        it.adrift = 0;
+        [it.x, it.z, it.a] = [it.home.x, it.home.z, it.home.a];
+        it.vx = it.vz = 0;
+        this.float(rest, 1);
+        vehicles.pose(it);
+        this.ctx.send('veh', [it.slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
+      }
       if (!it.on || it.driver || this.loose.has(it.slot)) continue;
-      this.float((it.rest ||= { it, vx: 0, vz: 0, vy: 0 }), dt);
+      this.float(rest, dt);
       vehicles.pose(it);
     }
     this.ctx.wake?.update(dt);

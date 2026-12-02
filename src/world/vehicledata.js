@@ -37,6 +37,9 @@ export const DRIVE = {
  * `sink`·height below the surface. Left empty there for `respawn` s, it sinks over `sinkTime` s and returns to its
  * parking spot.
  */
+/** An empty boat left more than `range` m from its mooring for `idle` s returns there (player/driving.js). */
+export const DRIFT = { range: 30, idle: 60 };
+
 export const WADING = { ford: 0.4, lin: 0.5, quad: 0.03, stall: 1.2, stallQuad: 0.12, sink: 0.5, respawn: 30, sinkTime: 2.5 };
 
 /** The fastest any vehicle drives, in m/s. */
