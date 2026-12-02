@@ -54,8 +54,8 @@ export class Multiplayer {
     });
     this.feedOn = feed;
     this.net.on('feed', (items, id) => {
-      if (id || !Array.isArray(items)) return;
-      for (const it of items.slice(0, 8)) if (it?.k === 'frenzy' ? this.announce : this.feedOn) this.feedLine(it);
+      if (id || !this.feedOn || !Array.isArray(items)) return;
+      for (const it of items.slice(0, 8)) this.feedLine(it);
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
