@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt } from '../world/terrain.js';
+import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 import { SPECIES, treeSpec } from '../world/trees.js';
 import { Splash } from '../render/splash.js';
 import { meter, setMeter, dismissable, autoclose } from '../ui/ui.js';
@@ -7,6 +7,7 @@ import { STEP } from '../world/physics.js';
 import { SOLID } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { saves } from '../net/saves.js';
+import { Tumble } from './tumble.js';
 
 const GRAVITY = 30;
 const BIKE_JUMP = 11.5;
@@ -44,7 +45,7 @@ const BUFFER = { before: 0.2, after: 0.1 };
 const DOOR_REACH = 2.6;
 const MANTLE = { base: 0.3, perMetre: 0.05, perReach: 0.1, clear: 0.08, lip: [0.1, 0.3, 0.5], land: [0.75, 1, 1.3, 1.6], drop: 1.3 };
 const TURN = Math.PI * 2;
-const SPIN = { flip: 12.5, roll: 10.5, bike: 11 };
+const SPIN = { roll: 10.5, bike: 11 };
 const CLEAN = 0.75;
 const REACH = 48;
 const CELL = 32;
@@ -96,6 +97,9 @@ export class Traverse {
     this.kind = null;
     this.done = false;
     this.tuck = 0;
+    this.tumble = new Tumble();
+    this.fwdIn = 0;
+    this.sideIn = 0;
     this.stun = 0;
     this.groundT = 0;
     this.bests = loadBests();
@@ -249,6 +253,8 @@ export class Traverse {
     const P = this.P;
     this.kickT += dt;
     this.dblT += dt;
+    this.fwdIn = fwdIn;
+    this.sideIn = sideIn;
     if (this.stun > 0) {
       this.stun -= dt;
       const d = Math.exp(-7 * dt);
@@ -296,7 +302,7 @@ export class Traverse {
         this.puff.burst(P.pos.x, P.pos.y, P.pos.z, 16, 0.75);
         this.dblT = 0;
         this.playDouble();
-        if (!P.riding && fwdIn > 0 && Math.hypot(P.vel.x, P.vel.z) > FLIP_SPEED && (!this.kind || this.done || this.kind === 'roll')) this.queue('flip');
+        if (!P.riding && fwdIn > 0 && Math.hypot(P.vel.x, P.vel.z) > FLIP_SPEED && !this.kind) this.tumble.kick(1, 0);
       }
     }
 
@@ -433,7 +439,7 @@ export class Traverse {
   }
 
   hanging() {
-    return this.hang > 0 && !this.P.grounded && (this.kind === 'flip' || this.kind === 'bike') && !this.done && this.flip < this.goal;
+    return this.hang > 0 && !this.P.grounded && ((this.kind === 'bike' && !this.done && this.flip < this.goal) || (!this.P.riding && this.tumble.kickT < 0.4));
   }
 
   attach() {
@@ -476,6 +482,7 @@ export class Traverse {
       this.cut = false;
       this.playFling();
     }
+    if (!P.grounded) this.tumble.release(P.vel.length());
     this.jumps = 1;
     this.free = true;
     this.rope = null;
@@ -745,8 +752,8 @@ export class Traverse {
       this.queue('roll');
       this.rollFrom = Math.min(Math.hypot(P.vel.x, P.vel.z), this.gait.sprint);
       this.rollStep(0);
-    } else {
-      this.queue('flip');
+    } else if (this.tumble.kickT > 0.35) {
+      this.tumble.kick(this.fwdIn, this.sideIn);
     }
   }
 
@@ -762,8 +769,7 @@ export class Traverse {
   }
 
   queue(kind) {
-    if (this.kind === 'roll' && kind === 'flip') this.kind = 'flip';
-    else if (!this.kind || this.done) {
+    if (!this.kind || this.done) {
       this.kind = kind;
       this.flip = 0;
       this.goal = 0;
@@ -780,7 +786,10 @@ export class Traverse {
       this.trick();
     }
     if (this.kind) {
-      if (this.kind === 'roll' && !P.grounded && P.air > 0.15) this.kind = 'flip';
+      if (this.kind === 'roll' && !P.grounded && P.air > 0.15) {
+        this.tumble.carry(this.flip, SPIN.roll);
+        this.reset();
+      }
       if (this.kind === 'bike' && !P.riding) this.reset();
     }
     if (this.kind && !this.done) {
@@ -809,6 +818,43 @@ export class Traverse {
     const want = this.kind && !this.done ? Math.min(1, (this.goal - this.flip) / 0.8) : 0;
     this.tuck += (want - this.tuck) * (1 - Math.exp(-14 * dt));
     if (this.tuck < 0.002) this.tuck = 0;
+    this.orient(dt, P.grounded && !wasGrounded);
+  }
+
+  orient(dt, landed) {
+    const P = this.P, T = this.tumble;
+    if (P.riding || P.driving || P.seat || P.swimming || P.climbing || this.mantle) T.settle(dt);
+    else if (this.rope) T.rope(dt, P, this.rope);
+    else if (!P.grounded) T.air(dt, { vel: P.vel, tuck: this.held, fwdIn: this.fwdIn, sideIn: this.sideIn, impact: this.impact() });
+    else {
+      if (landed) this.landing(T.land(Math.hypot(P.vel.x, P.vel.z)));
+      T.settle(dt);
+    }
+    if (!P.grounded && Math.abs(T.wp) + Math.abs(T.wr) > 3 && this.ctx.state() === 'play') this.ctx.tip?.('tumble');
+  }
+
+  impact() {
+    const P = this.P, a = GRAVITY * 1.2, vy = P.vel.y;
+    const fall = (x, z) => {
+      const d = P.pos.y - Math.max(this.ctx.physics.groundAt(x, z, P.pos.y, heightAt(x, z)), WATER_LEVEL);
+      return d <= 0 ? 0 : (vy + Math.sqrt(vy * vy + 2 * a * d)) / a;
+    };
+    const t = fall(P.pos.x, P.pos.z), k = Math.min(t, 1);
+    return Math.min(t, fall(P.pos.x + P.vel.x * k, P.pos.z + P.vel.z * k));
+  }
+
+  landing(how) {
+    const P = this.P;
+    if (how === 'trick') this.playClean();
+    if (how === 'clean' || how === 'trick' || this.slide || this.soft > 0) return;
+    if (how === 'roll' && !this.kind) {
+      this.queue('roll');
+      this.rollFrom = Math.min(Math.hypot(P.vel.x, P.vel.z), this.gait.sprint);
+      return;
+    }
+    this.ctx.avatar.land = 1;
+    P.dipV += 1.5;
+    this.stun = Math.max(this.stun, 0.3);
   }
 
   reset() {

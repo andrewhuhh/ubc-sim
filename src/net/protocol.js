@@ -2,7 +2,7 @@
 // Pure: it imports nothing, so the Worker, the tests and the client all load the same file.
 
 /** Bumped when a request or response shape changes incompatibly. Sent as the X-UBCSim-Protocol header. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const API = '/api';
 export const SESSION_COOKIE = 'ubcsim_session';
 
@@ -10,7 +10,7 @@ export const SESSION_COOKIE = 'ubcsim_session';
 export const SIGNIN_PARAM = 'signin';
 
 export const NAME_MAX = 18;
-export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor'];
+export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor', 'outfit'];
 
 /** Save blob shape version (`v` in the blob). 1 was a flat `keys` map; 2 groups the keys into `sections`. */
 export const SAVE_SHAPE = 2;
@@ -37,6 +37,7 @@ export const SECTIONS = {
   shops: { v: 1, keys: ['shops'] },
   held: { v: 1, keys: ['held'] },
   waypoints: { v: 1, keys: ['waypoints'] },
+  wardrobe: { v: 1, keys: ['wardrobe'] },
 };
 
 /** Every saved key, and the section each one belongs to. */
@@ -44,20 +45,25 @@ export const SAVE_KEYS = Object.values(SECTIONS).flatMap((s) => s.keys);
 export const SECTION_OF = Object.fromEntries(Object.entries(SECTIONS).flatMap(([name, s]) => s.keys.map((k) => [k, name])));
 
 /**
- * The server's cap on wallet gains between writes, in cents: a token bucket that holds up to `burst` and
- * refills at `perMinute`. A write that gains more than the bucket holds is clamped and logged as an anomaly.
- * Spending is never capped. The first write of a wallet (the import) is only held to WALLET_MAX_CENTS.
+ * Sections the server owns. PUT /api/save never writes them; they change only through POST /api/econ
+ * (src/economy/actions.js). A new account starts with an empty economy.
  */
-export const WALLET_GAIN = { burst: 1_000_000, perMinute: 100_000 };
+export const OWNED = ['wallet', 'backpack', 'shops'];
+
+/** POST /api/econ: { cid, acts } where cid names the device's action queue and each act is { n, ...action }. */
+export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };
 
 /**
- * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string }} Look
+ * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string }} Look
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null }} Account
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
  * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null }} SaveState  GET /api/save
  * @typedef {{ version: number, updatedAt: number, dropped: string[], adjusted?: Record<string, SaveSection> }} SaveWritten
- *   PUT /api/save: the sections sent replace the stored ones and the rest are kept; `adjusted` holds any section the server changed (a clamped wallet)
+ *   PUT /api/save: the sections sent replace the stored ones and the rest are kept; `adjusted` holds the server's copy of any OWNED section it didn't take
+ * @typedef {{ cid: string, acts: Array<{ n: number, t: string }> }} EconRequest  POST /api/econ
+ * @typedef {{ version: number, from: number, seen: number, sections: Record<string, SaveSection>, results: Array<{ n: number, ok?: boolean, err?: string, dup?: boolean }> }} EconResponse
+ *   `from` is the save version the actions were applied to and `seen` the last act number taken from this cid
  * @typedef {{ account: Account, save: { version: number }, created: boolean }} SessionResponse  POST /api/session
  * @typedef {{ name?: string, look?: Look }} ProfileRequest  PUT /api/profile
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
@@ -190,10 +196,10 @@ export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.t
 /** The Region Durable Object name for a room. Every room is one region for now; the cell slot is where chunk groups go. */
 export const regionName = (room, cell = 0) => room + '/' + cell;
 
-const STATE_BASE = 25, DRIVE_MAX = 6;
+const STATE_BASE = 25, DRIVE_MAX = 6, TILT = 128;
 
-/** Byte size of a packed movement state ([t, x, y, z, heading, mode, speed, tp, drive?, pose?] from net.js). */
-export const stateBytes = (a) => STATE_BASE + 4 * Math.min(DRIVE_MAX, Array.isArray(a[8]) ? a[8].length : 0);
+/** Byte size of a packed movement state ([t, x, y, z, heading, mode, speed, tp, drive?, pose?, tilt?] from net.js). The body tilt (pitch and roll in 16 bits) is a 2-byte tail flagged in the drive-count byte. */
+export const stateBytes = (a) => STATE_BASE + 4 * Math.min(DRIVE_MAX, Array.isArray(a[8]) ? a[8].length : 0) + (a[10] & 65535 ? 2 : 0);
 
 /** Writes a packed state at byte offset o of a DataView and returns the offset after it. */
 export function writeState(dv, o, a) {
@@ -207,26 +213,30 @@ export function writeState(dv, o, a) {
   dv.setUint16(o + 19, Math.round(clampNum(Number(a[6]) || 0, 0, 6553) * 10), true);
   dv.setUint16(o + 21, a[7] & 65535, true);
   dv.setUint8(o + 23, (a[9] | 0) & 255);
-  dv.setUint8(o + 24, drive.length);
+  const tilt = a[10] & 65535, end = o + STATE_BASE + drive.length * 4;
+  dv.setUint8(o + 24, drive.length | (tilt ? TILT : 0));
   drive.forEach((v, i) => dv.setFloat32(o + STATE_BASE + i * 4, v, true));
-  return o + STATE_BASE + drive.length * 4;
+  if (!tilt) return end;
+  dv.setUint16(end, tilt, true);
+  return end + 2;
 }
 
 /** Size of the state at byte offset o, or 0 when the bytes left can't hold it. */
 export function stateSizeAt(dv, o) {
   if (dv.byteLength - o < STATE_BASE) return 0;
-  const n = dv.getUint8(o + 24);
-  const size = STATE_BASE + 4 * n;
+  const b = dv.getUint8(o + 24), n = b & ~TILT;
+  const size = STATE_BASE + 4 * n + (b & TILT ? 2 : 0);
   return n <= DRIVE_MAX && dv.byteLength - o >= size ? size : 0;
 }
 
 /** Reads the state at byte offset o back into net.js's packed array. */
 export function readState(dv, o) {
-  const n = dv.getUint8(o + 24);
+  const b = dv.getUint8(o + 24), n = b & ~TILT;
   const a = [dv.getUint32(o, true), dv.getFloat32(o + 4, true), dv.getFloat32(o + 8, true), dv.getFloat32(o + 12, true), dv.getInt16(o + 16, true) / 10000, dv.getUint8(o + 18), dv.getUint16(o + 19, true) / 10, dv.getUint16(o + 21, true)];
-  const pose = dv.getUint8(o + 23);
-  if (n || pose) a.push(n ? Array.from({ length: n }, (_, i) => dv.getFloat32(o + STATE_BASE + i * 4, true)) : null);
-  if (pose) a.push(pose);
+  const pose = dv.getUint8(o + 23), tilt = b & TILT ? dv.getUint16(o + STATE_BASE + 4 * n, true) : 0;
+  if (n || pose || tilt) a.push(n ? Array.from({ length: n }, (_, i) => dv.getFloat32(o + STATE_BASE + i * 4, true)) : null);
+  if (pose || tilt) a.push(pose);
+  if (tilt) a.push(tilt);
   return a;
 }
 

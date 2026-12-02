@@ -86,11 +86,11 @@ export class Blackjack {
       h.cards.push(this.draw());
       if (bjTotal(h.cards).total >= 21) this.next();
     } else if (a === 'stand') this.next();
-    else if (a === 'double' && h.cards.length === 2 && spend(h.bet)) {
+    else if (a === 'double' && h.cards.length === 2 && spend(h.bet, 'blackjack')) {
       h.bet *= 2;
       h.cards.push(this.draw());
       this.next();
-    } else if (a === 'split' && this.hands.length === 1 && h.cards.length === 2 && bjValue(h.cards[0]) === bjValue(h.cards[1]) && spend(h.bet)) {
+    } else if (a === 'split' && this.hands.length === 1 && h.cards.length === 2 && bjValue(h.cards[0]) === bjValue(h.cards[1]) && spend(h.bet, 'blackjack')) {
       const aces = rankOf(h.cards[0]) === 12;
       this.hands = h.cards.map((c) => ({ cards: [c, this.draw()], bet: h.bet, split: true, done: aces }));
       this.cur = 0;
@@ -101,7 +101,7 @@ export class Blackjack {
   }
 
   deal() {
-    if (!spend(this.bet)) {
+    if (!spend(this.bet, 'blackjack')) {
       this.msg = 'Not enough on your UBCcard for ' + money(this.bet) + '.';
       return;
     }
