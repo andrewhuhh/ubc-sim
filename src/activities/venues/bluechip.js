@@ -17,7 +17,7 @@ export class BlueChip {
     this.ctx = ctx;
     this.ui = ui;
     this.site = new Site(ctx, (it) => it.spec?.title === B.nest, B.floor);
-    this.best = loadBest('ubcsim.bluechip');
+    this.best = loadBest('ubcsim.bluechip', (v) => { this.best = v; });
     this.shift = null;
     this.queue = [];
     this.spawnIn = 2;

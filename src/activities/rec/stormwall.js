@@ -49,7 +49,7 @@ export class StormWall {
     this.ui = ui;
     this.loaned = false;
     this.f = frame(W.at, W.heading);
-    this.best = loadBest('ubcsim.stormwall');
+    this.best = loadBest('ubcsim.stormwall', (v) => { this.best = v; });
     this.run = null;
     this.time = 0;
     this.top = this.f.o.y + W.height;

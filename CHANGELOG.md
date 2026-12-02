@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Cloud saves: your meal plan, backpack, fish and fungi logs, notebook, stats and bests, farm plots, shop prices, held item and waypoints now live on your account and follow you to every device. Changes sync every few seconds, conflicts between devices merge per system, offline play syncs when you reconnect, and the server caps how fast the wallet can grow. Phone Settings (Online) shows your account and when it last synced.
 - Save your progress: the phone's Settings (Online) takes an email and sends a one-time sign-in link; opening it attaches the email to your account, and the same link on another device signs into the same account with your name and look.
 - Guest accounts: a Worker API (`server/`, `/api/*`) with D1 gives every browser a guest account on its first visit, keeps your name and look on it, and uploads your local progress once to a versioned server save. The game keeps working offline or without the API. `npm test` runs the API tests.
 - The full map is now the phone's Map app: M (or the minimap on touch) pulls the phone out straight to a full-screen map with pan, zoom buttons, locate, waypoints and the OSM credit in its corner; M again puts it away, and the first open shows a one-time waypoint tip.
