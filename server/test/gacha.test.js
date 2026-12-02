@@ -16,7 +16,7 @@ let seq = 0;
 const send = (c, acts, cid = 'kit') => c.call('POST', '/api/econ', { body: { cid, acts: acts.map((a) => ({ n: ++seq, ...a })) } });
 const save = async (c) => (await c.call('GET', '/api/save')).data.data.sections;
 const closet = async (c) => (await save(c)).closet.keys.closet;
-const funds = (c, n) => send(c, Array.from({ length: n }, () => ({ t: 'earn', src: 'cairn', c: 1000 })));
+const funds = (c, n) => send(c, Array.from({ length: n }, () => ({ t: 'earn', src: 'bluechip', c: 6000 })));
 const cloth = (u, b, w) => ({ u, b, w, at: 1 });
 async function plant(c, cl) {
   const row = await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(c.id).first();
@@ -30,28 +30,29 @@ describe('cosmetics on POST /api/econ', () => {
     const c = await signedIn();
     await funds(c, 1);
     const r = await send(c, [
-      { t: 'boxbuy', shop: 'fish', id: 'tidewater', u: 3 },
-      { t: 'boxbuy', shop: 'farm', id: 'tidewater' },
+      { t: 'boxbuy', shop: 'fish', id: 'tidewater-cloth', u: 3 },
+      { t: 'boxbuy', shop: 'farm', id: 'tidewater-cloth' },
       { t: 'boxbuy', shop: 'fish', id: 'gold-box' },
       { t: 'boxbuy', shop: 'fish', id: 'tidewater' },
-      { t: 'stash', it: { k: 'box', id: 'tidewater' } },
+      { t: 'stash', it: { k: 'box', id: 'tidewater-cloth' } },
     ]);
-    expect(r.data.results.map((x) => x.err ?? x.c)).toEqual([800, 'bad_shop', 'bad_item', 'funds', 'bad_item']);
-    expect(r.data.results[0].item).toMatchObject({ k: 'box', id: 'tidewater', u: 3 });
+    expect(r.data.results.map((x) => x.err ?? x.c)).toEqual([2000, 'bad_shop', 'bad_item', 'funds', 'bad_item']);
+    expect(r.data.results[0].item).toMatchObject({ k: 'box', id: 'tidewater-cloth', u: 3 });
     const s = await save(c);
-    expect(s.wallet.keys.wallet.cents).toBe(200);
+    expect(s.wallet.keys.wallet.cents).toBe(4000);
     expect(s.backpack.keys.backpack.items.map((x) => x.k)).toEqual(['box']);
   });
 
   it('rolls the opening on the server and ignores a forged roll', async () => {
     const c = await signedIn();
     await funds(c, 1);
-    await send(c, [{ t: 'boxbuy', shop: 'fish', id: 'tidewater', u: 5 }]);
+    await send(c, [{ t: 'boxbuy', shop: 'fish', id: 'tidewater-cloth', u: 5 }]);
     const r = await send(c, [{ t: 'open', u: 5, id: 'tidewater.l.souwester', c: 4, w: 0, s: 7, band: 5, out: { piece: { id: 'curio.l.dapper' } } }, { t: 'open', u: 5 }, { t: 'open', u: 99 }]);
     expect(r.data.results.map((x) => x.err ?? 'ok')).toEqual(['ok', 'no_box', 'no_box']);
     const { out } = r.data.results[0];
-    expect(out.box).toBe('tidewater');
+    expect(out.box).toBe('tidewater-cloth');
     expect(PIECE[out.piece.id].box).toBe('tidewater');
+    expect(PIECE[out.piece.id].band).toBeLessThanOrEqual(2);
     expect(out.piece.w).toBeLessThanOrEqual(1);
     const cl = await closet(c);
     expect(cl.pieces).toEqual([out.piece]);
@@ -61,7 +62,7 @@ describe('cosmetics on POST /api/econ', () => {
   it('applies a replayed open once', async () => {
     const c = await signedIn();
     await funds(c, 2);
-    await send(c, [{ t: 'boxbuy', shop: 'beach', id: 'tideline', u: 1 }, { t: 'boxbuy', shop: 'beach', id: 'tideline', u: 2 }]);
+    await send(c, [{ t: 'boxbuy', shop: 'beach', id: 'tideline-cloth', u: 1 }, { t: 'boxbuy', shop: 'beach', id: 'tideline-cloth', u: 2 }]);
     const batch = { cid: 'replay', acts: [{ n: 1, t: 'open', u: 1 }] };
     const a = await c.call('POST', '/api/econ', { body: batch });
     const b = await c.call('POST', '/api/econ', { body: batch });
@@ -123,7 +124,7 @@ describe('cosmetics on POST /api/econ', () => {
     const r = await send(c, [{ t: 'clothsell', shop: 'chef', us: [1, 2, 2], h: 15 }, { t: 'clothsell', shop: 'chef', us: [1, 2], h: 15 }]);
     expect(r.data.results[0].err).toBe('bad_item');
     expect(r.data.results[1]).toMatchObject({ ok: true, c: want, n: 2 });
-    expect((await save(c)).wallet.keys.wallet.cents).toBe(1000 + want);
+    expect((await save(c)).wallet.keys.wallet.cents).toBe(6000 + want);
     expect((await closet(c)).cloth).toEqual([]);
   });
 
@@ -157,6 +158,19 @@ describe('closet rules', () => {
     }
     BANDS.forEach((b, i) => expect(Math.abs(count[i] / n - b.rate)).toBeLessThan(Math.max(0.004, b.rate * 0.2)));
     expect(top).toBeLessThanOrEqual(BOX.thunderbird.wearMax);
+  });
+
+  it('caps clothboxes at Rare and leaves Commons out of Reserve styleboxes', () => {
+    const rand = seeded(7), n = 50000, cloth = BANDS.map(() => 0), reserve = BANDS.map(() => 0);
+    for (let i = 0; i < n; i++) {
+      cloth[PIECE[rollBox(BOX['kitchen-cloth'], rand).id].band]++;
+      reserve[PIECE[rollBox(BOX['kitchen-reserve'], rand).id].band]++;
+    }
+    expect(cloth.slice(3)).toEqual([0, 0, 0]);
+    expect(Math.abs(cloth[2] / n - 9 / 96)).toBeLessThan(0.006);
+    expect(reserve[0]).toBe(0);
+    expect(Math.abs(reserve[5] / n - 0.015)).toBeLessThan(0.003);
+    expect(Math.abs(reserve[3] / n - 0.14)).toBeLessThan(0.01);
   });
 
   it('turns duplicates into cloth and keeps the better copy', () => {
