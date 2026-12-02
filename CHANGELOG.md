@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Fish have temperaments: strikers bite fast and hard, nibblers test the bait first (hooking a nibble loses it), cautious fish wait long and bite faintly, and runners drag the bobber sideways. The server rolls the bite with the catch. Clean catches earn Nice, Great or Excellent, which stamp a Fine, Prime or Pristine condition worth more when sold; Great or better in a row raises rare odds on the next cast; Excellent catches earn mastery stars in the notebook, and a mastered species unlocks its rod finish.
+
 - Seven faculty legendaries, one per box theme: Red Jacket (Engineering, Thunderbird), Forester (Forestry, Understory), Agronomist (Land and Food Systems, Harvest), Lab Coat (Science, Kitchen), Arts Major (Arts, Curio), Kin Major (Kinesiology, Tideline) and Oceanographer (EOAS, Tidewater).
 - Fishing frenzies: one or two an hour, a school of one Uncommon to Epic fish leaps offshore for 2–15 minutes, marked on the map and minimap. A cast into it bites in under 2 s and always hooks that fish. Same schedule for every player, checked by the server.
 - Single fish now breach near the shore and in the ponds. A cast where one jumped within 10 s has a better chance at that fish.
@@ -127,6 +129,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Fishing odds, bite times and shop prices follow the real Vancouver time on the server's clock. The Time and Weather settings now only change the sky.
+- The catch card shows only the fish (in its rarity colour), its weight and length, its grade and condition, and its base price.
 - Casino timers and fishing frenzies keep to the server's clock even when its first answer is read late (a long frame while a table loads): the game now pings the casino and keeps the most precise recent reading instead of trusting the first one.
 - Casino timer bars (roulette, dice, blackjack, poker) now run down smoothly on the server's clock instead of only moving when someone bets or acts.
 - The phone's Settings tab bar is opaque again, so rows no longer show through it while you scroll.
