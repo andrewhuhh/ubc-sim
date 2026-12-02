@@ -70,6 +70,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- NPCs speak up on their own far less, about a quarter as often: at most two passive lines at a time, a few seconds between them, and each NPC rests for 45 s after one (night market, venues, rec and club crews). Talking to someone, reactions and activity lines are unchanged.
 - Boats are faster: the motorboat tops out near 45 m/s (about 160 km/h) and the rowboat near 5 m/s, with quicker acceleration, a longer wake, a flatter running trim once on the plane and wider turns at speed so it carves instead of sliding out.
 - Your own name tag is no longer drawn over your avatar; other players still see it.
 - Fishing: winding a cast back in is 2.5x faster (8 m/s), so a full 32 m cast takes at most 4 s instead of about 10 s; the server's hold on the next cast shrinks to match.
@@ -119,6 +120,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- E always does what the prompt says. In crowded spots (the night market, a bike parked by a vendor) the prompt could say "Ride bike" while E talked to an NPC instead; now one target is picked each frame, preferring what you face, and the bike, a scooter or the person you'll interact with gets a soft glow.
 - Things floating just above the sea no longer drop out of sight behind it at low camera angles: the ocean plane is tessellated, so its depth stays accurate near the camera.
 - World labels, name tags and chat bubbles no longer flicker behind casino tables, the sewing kit, the notebook, the backpack, shop and bus-stop panels, the killcam or the reel-in: every focused view hides them and brings them back on exit.
 - Third-person camera: the frame loop no longer throws whenever a wall or prop blocks the camera (a `const` was reassigned in the occlusion search).
