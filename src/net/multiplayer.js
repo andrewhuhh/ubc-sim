@@ -5,7 +5,8 @@ import { GAIT, HERO_BYTE } from '../player/posedata.js';
 import { Chat, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
 import { money } from '../economy/wallet.js';
-import { BY_ID as FISH, TIER_COLORS } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, TIERS, TIER_COLORS } from '../activities/fishing/fishloot.js';
+import { ZONES } from '../activities/fishing/fishzones.js';
 
 const STATUS = {
   off: 'Off',
@@ -97,9 +98,14 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win or a paintball tag. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag or a frenzy. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
+    if (it.k === 'frenzy') {
+      const f = FISH[it.id], z = ZONES[it.zone];
+      if (f && z) this.chat.notice([TIERS[f.tier] + ' frenzy: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' off ' + z.name], 'roster');
+      return;
+    }
     const who = this.who(it.name, it.code);
     if (it.k === 'fish' && FISH[it.id]) {
       const f = FISH[it.id];

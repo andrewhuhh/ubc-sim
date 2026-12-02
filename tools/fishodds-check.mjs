@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { TIERS, TREASURE_ODDS, SHINY_ODDS, LOOT, TEMPERS, pool, tierWeights, roll, seeded, bitePlan, temperOf } from '../src/activities/fishing/fishloot.js';
 import { STREAK } from '../src/economy/actions.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
-import { FRENZY, BREACH, frenzies, frenzyAt, breaches, breachAt } from '../src/activities/fishing/frenzy.js';
+import { FRENZY, BREACH, frenzies, starting, frenzyAt, breaches, breachAt } from '../src/activities/fishing/frenzy.js';
 
 const N = 200000;
 const LEGENDARY = 0.006;
@@ -80,11 +80,17 @@ for (const z of Object.values(ZONES)) {
 const HOUR = 3600000, week = Date.UTC(2026, 0, 5), seen = new Map();
 for (let h = 0; h < 168; h++) {
   const hour = new Map();
-  for (let t = week + h * HOUR; t < week + (h + 1) * HOUR; t += 30000) for (const f of frenzies(t)) hour.set(f.id, f);
-  assert.ok(hour.size <= 2, 'at most two frenzies an hour');
+  for (let t = week + h * HOUR; t < week + (h + 1) * HOUR; t += 30000) {
+    const live = frenzies(t);
+    assert.ok(live.length <= FRENZY.live, 'at most ' + FRENZY.live + ' frenzies at once');
+    assert.equal(new Set(live.map((f) => f.x + ',' + f.z)).size, live.length, 'live frenzies sit on different points');
+    for (const f of live) hour.set(f.id, f);
+  }
+  assert.ok(hour.size >= FRENZY.count[0] && hour.size <= FRENZY.count[1], hour.size + ' frenzies in hour ' + h);
+  assert.deepEqual(starting(week + h * HOUR - 1, week + (h + 1) * HOUR - 1).map((f) => f.id), [...hour.values()].sort((a, b) => a.start - b.start).map((f) => f.id), 'starting lists hour ' + h);
   for (const f of hour.values()) seen.set(f.id, f);
 }
-assert.ok(seen.size >= 168 && seen.size <= 336, 'one or two frenzies an hour: ' + seen.size + ' a week');
+assert.ok(seen.size >= 2.7 * 168 && seen.size <= 3.3 * 168, 'about three frenzies an hour: ' + seen.size + ' a week');
 const byTier = [0, 0, 0, 0, 0];
 for (const f of seen.values()) {
   const min = (f.end - f.start) / 60000;
