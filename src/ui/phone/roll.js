@@ -92,6 +92,11 @@ export function photosApp() {
       drop();
       open = null;
     },
+    back() {
+      if (open == null) return false;
+      grid();
+      return true;
+    },
     onKey(e) {
       if (open == null) return false;
       if (e.code === 'ArrowLeft' || K.is(e, 'left')) { step(-1); return true; }

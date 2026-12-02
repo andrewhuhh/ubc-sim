@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Cosmetics economy (server): a catalog of 1,785 clothing pieces in six rarity bands across seven themed boxes (one per shopkeeper plus the Bookstore), with wear and chromatic legendaries. Buying, opening, duplicates turning into cloth, cloth sales and 20-cloth patchwork trade-ups are `/api/econ` acts the server rolls, and the closet is a server-owned save section.
 - Phone calls: Call an online friend from the Friends app, wherever they are. They hear a ring and can accept or decline, and the call plays like a phone at your ear with mute and end on the call screen and the name and timer at the top of the HUD. Your mic stays open on the call, so players near you hear your side of it through proximity voice.
 
 - Friends on the phone: Tab opens a Near me app listing players around you by distance with Add and Message, the Friends app holds requests, your friend code, add-by-code, each friend's status and Remove/Block, and a Messages app keeps 1:1 conversations with unread dots and quiet notifications. Online friends' names show in green anywhere in the world with their distance; Track gives a friend an edge-of-screen arrow and Map pings them on the map. The Tab players list and its star pins are gone.
@@ -48,6 +49,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - The phone no longer stops play: the camera stays put and you keep walking, driving, swimming and pressing E with it up. The cursor is free while it's out, so drag the world to look and click the world to put it away; keys only go to the phone while you're typing in it.
+- Cosmetic boxes come in three tiers at every seller: an $80 Clothbox (Common to Rare), a $600 Stylebox (standard odds) and a $2,000 Reserve Stylebox (no Commons, better odds), all drawing from the seller's theme.
 - Paintball and movement are checked by the server: the region relays only shots within the weapon's fire rate and hits in range on players in view (with damage capped), pays player knockout bounties itself from the hits it saw, keeps student-knockout bounties to $1 a minute, and stops relaying movement faster than the mode's top speed or jumps the game didn't announce (logged as anomalies, nobody is kicked).
 - Swimming: faster strokes (scaled to the walk and fun-mode gaits), a Shift sprint stroke that spends stamina, a plunge and splash when you hit the water at speed that carries your momentum for about a second, a hop at the surface, and climbing out onto docks, walls and edges up to about 4 m above the water with the climbing mantle. Swim top speeds live in `GAIT` in `player/traverse.js`.
 - Casino tables are dealt by the server: roulette spins, dice rolls and blackjack hands are drawn and paid on the server (the dealer's hole card stays there until it's turned), and poker cash-outs are held to the chips bought in at that table. Without a connection the tables say they can't reach the dealer and your bets stay yours.
@@ -81,6 +83,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Key rebinding works again: the keybind page in phone Settings gets the key you press (the phone had been swallowing it). Esc now closes the innermost open thing first: keybind capture, then a Messages thread or photo, then the phone app, then the phone; it also leaves a casino table and only unfocuses a text field.
 - Mantling now always ends standing on top: it vaults over roof parapets and ledges (they no longer push you back off), lands on the first clear spot up to 1.6 m past the edge, and needs no forward input. Hanging still on a wall holds a still hang pose instead of playing the climbing cycle.
 - The casino table rail no longer hides the table: the camera frames each table's felt above the rail at any window shape, the rail is slimmer (one controls row, no title or seat list), and Hold'em seat names, stacks and status sit on small plaques at each seat on the table.
 - No more multi-second freeze at dusk and dawn: the sun's shadows now fade out instead of switching off, so every material no longer swaps to a new shader at the same moment on every client.
