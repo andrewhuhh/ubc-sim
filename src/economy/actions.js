@@ -15,7 +15,7 @@ import { ZONES } from '../activities/fishing/fishzones.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
 
-export const WALLET_MAX = 10_000_000;
+export const WALLET_MAX = 1_000_000_000;
 export const BAG_MAX = 500;
 const UID_MAX = 2 ** 31 - 1;
 

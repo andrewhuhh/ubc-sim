@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
-import { PAYOUTS, RIDES, LINE, POKER_HOUSE, apply, fresh } from '../../src/economy/actions.js';
+import { PAYOUTS, RIDES, LINE, POKER_HOUSE, WALLET_MAX, apply, fresh } from '../../src/economy/actions.js';
 import { rouletteReturn, chuckReturn, bjSettle, bjValue } from '../../src/activities/casino/rules.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
@@ -165,6 +165,16 @@ describe('casino tables on the server', () => {
     ]);
     expect(r.data.results.map((x) => x.err)).toEqual(['bad_bet', 'bad_bet', 'bad_bet', 'funds', 'funds', 'bad_bet', 'bad_bet', 'funds', 'funds', 'funds']);
     expect((await wallet(c)).cents).toBe(3000);
+  });
+
+  it('holds balances up to the $10,000,000 wallet cap', async () => {
+    expect(WALLET_MAX).toBe(1_000_000_000);
+    const c = await rich(50_000_000);
+    expect((await send(c, [{ t: 'earn', src: 'pong', c: 2000 }])).data.results[0].c).toBe(2000);
+    expect((await wallet(c)).cents).toBe(50_002_000);
+    const d = await rich(WALLET_MAX - 100);
+    expect((await send(d, [{ t: 'earn', src: 'pong', c: 2000 }])).data.results[0].c).toBe(100);
+    expect((await wallet(d)).cents).toBe(WALLET_MAX);
   });
 
   it('takes large bets with no table limit and logs a big win without blocking it', async () => {
