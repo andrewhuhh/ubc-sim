@@ -235,19 +235,19 @@ describe('ledger: the economy on a device', () => {
     const a = await boot(device());
     await led(a, ({ act, request }) => {
       act({ t: 'earn', src: 'bluechip', c: 5000 });
-      expect(act({ t: 'roulette', bets: { red: 100 } }).err).toBe('server_only');
+      expect(act({ t: 'bj', op: 'deal', bet: 100 }).err).toBe('server_only');
       return request;
     });
-    const spin = led(a, ({ request }) => request({ t: 'roulette', bets: { red: 100 } }));
+    const spin = led(a, ({ request }) => request({ t: 'bj', op: 'deal', bet: 100 }));
     await vi.advanceTimersByTimeAsync(100);
     const r = await spin;
     expect(r.ok).toBe(true);
-    expect(Number.isInteger(r.out.n)).toBe(true);
+    expect(r.out.hands[0].bet).toBe(100);
     await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(5000 - 100 + r.c));
     expect((await server(a)).data.sections.wallet.keys.wallet.cents).toBe(5000 - 100 + r.c);
     expect(JSON.parse(a.ls.getItem('ubcsim.ledger')).pending).toEqual([]);
     apiDown.on = true;
-    const roll = led(a, ({ request }) => request({ t: 'dice', bets: { 1: 100 } }));
+    const roll = led(a, ({ request }) => request({ t: 'bj', op: 'look' }));
     await vi.advanceTimersByTimeAsync(100);
     expect(await roll).toEqual({ ok: false, err: 'offline' });
     await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(5000 - 100 + r.c));

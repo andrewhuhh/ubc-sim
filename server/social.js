@@ -143,7 +143,7 @@ export async function postFriends(request, env) {
 const message = (r, codes) => ({ id: r.id, from: codes[r.from_id], to: codes[r.to_id], body: r.body, at: r.created_at, read: r.read_at != null });
 
 const THREADS = [
-  'SELECT m.*, a.id AS other_id, a.code AS other_code, a.name AS other_name,',
+  'SELECT m.*, a.id AS other_id, a.code AS other_code, a.name AS other_name, a.look AS other_look,',
   '  (SELECT COUNT(*) FROM messages u WHERE u.to_id = ?1 AND u.from_id = a.id AND u.read_at IS NULL) AS unread',
   'FROM (SELECT CASE WHEN from_id = ?1 THEN to_id ELSE from_id END AS other, MAX(id) AS last FROM messages WHERE from_id = ?1 OR to_id = ?1 GROUP BY other) t',
   'JOIN messages m ON m.id = t.last JOIN accounts a ON a.id = t.other',
@@ -165,7 +165,7 @@ export async function getMessages(request, env) {
     return json({ with: { code: them.code, name: them.name }, messages: rows.results.map((r) => message(r, codes)) });
   }
   const rows = await env.DB.prepare(THREADS).bind(me, SOCIAL.page).all();
-  const threads = rows.results.map((r) => ({ code: r.other_code, name: r.other_name, unread: r.unread, last: message(r, { [me]: myCode, [r.other_id]: r.other_code }) }));
+  const threads = rows.results.map((r) => ({ code: r.other_code, name: r.other_name, look: r.other_look ? JSON.parse(r.other_look) : null, unread: r.unread, last: message(r, { [me]: myCode, [r.other_id]: r.other_code }) }));
   return json({ code: myCode, threads });
 }
 

@@ -7,6 +7,7 @@ const MAX_RENDERED = 8;
 const RANGE = 220;
 const SHADOW_RANGE = 45;
 const TAG_RANGE = 160;
+const VEIL_TIME = 0.4;
 
 const proj = new THREE.Vector3();
 const moved = new THREE.Vector3();
@@ -38,6 +39,7 @@ export class RemotePlayers {
     this.pickAt = 0;
     this.said = new Map();
     this.hidden = null;
+    this.veil = null;
     this.isFriend = () => false;
     this.seatOf = null;
     net.on('leave', (peer) => this.remove(peer.id));
@@ -161,8 +163,10 @@ export class RemotePlayers {
           this.scene.add(e.avatar.root);
         }
       }
+      e.fade = Math.max(0, Math.min(1, (e.fade ?? 1) + (this.veil && !this.veil.has(id) ? -dt : dt) / VEIL_TIME));
+      e.avatar.fade(e.fade);
       e.avatar.root.visible = true;
-      if (e.bike) e.bike.visible = riding;
+      if (e.bike) e.bike.visible = riding && e.fade > 0;
       if (riding) {
         const target = dt > 0 ? Math.max(-0.32, Math.min(0.32, (-turn / dt) * Math.min(1, s.speed / 8) * 0.17)) : e.lean;
         e.lean += (target - e.lean) * (1 - Math.exp(-6 * dt));
