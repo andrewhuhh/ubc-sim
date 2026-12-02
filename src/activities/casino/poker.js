@@ -346,7 +346,7 @@ export class Poker {
   }
 
   sit() {
-    if (this.pending || this.mine || !spend(this.buy)) return;
+    if (this.pending || this.mine || !spend(this.buy, 'poker')) return;
     const name = this.fest.ctx.avatar?.look?.name || 'Player';
     this.pending = { buy: this.buy, at: performance.now() };
     this.msg = 'Buying in for ' + money(this.buy) + '…';

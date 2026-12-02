@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BOOKSTORE as B } from './venuedata.js';
 import { Site, Cast, box, cyl, propMaterial, signMaterial } from '../kit/socialkit.js';
-import { balance, spend, owns, own, money, onWallet } from '../../economy/wallet.js';
+import { balance, buy, owns, money, onWallet } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 
 const cap = (s, y, t, rot, hex) => [
@@ -118,12 +118,11 @@ export class Bookstore {
       dress(this.worn(it) ? it.off : it.wear);
       return true;
     }
-    if (!spend(it.price)) {
+    if (!buy(it.id)) {
       this.cast.speak(till, 'That\'s ' + money(it.price) + ' and your card has ' + money(balance()) + '. Blue Chip is hiring!', 3600);
       toast('Not enough on your meal plan', 2000);
       return true;
     }
-    own(it.id);
     dress(it.wear);
     this.cast.speak(till, 'Nice pick! Go Birds!', 2600);
     toast('Bought ' + it.name + ' · −' + money(it.price), 2200);

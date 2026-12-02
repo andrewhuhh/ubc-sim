@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Avatar, makeBike } from '../player/avatar.js';
+import { unpackTumble, wrap } from '../player/tumble.js';
 import { heightAt, GROUND } from '../world/terrain.js';
 
 const MAX_RENDERED = 8;
@@ -37,6 +38,7 @@ export class RemotePlayers {
     this.pickAt = 0;
     this.said = new Map();
     this.hidden = null;
+    this.seatOf = null;
     net.on('leave', (peer) => this.remove(peer.id));
     net.on('emote', (data, from) => {
       if (data === 'wave') this.entries.get(from)?.avatar.wave();
@@ -139,7 +141,7 @@ export class RemotePlayers {
       if (!peer?.state || id === this.hidden) continue;
       const s = peer.state;
       const e = this.entry(peer);
-      const riding = s.mode === 'ride';
+      const riding = s.mode === 'ride', seat = s.mode === 'drive' ? this.seatOf?.(s.drive) : null;
       const turn = Math.atan2(Math.sin(s.heading - e.heading), Math.cos(s.heading - e.heading));
       e.heading = s.heading;
       if (riding && !e.bike) {
@@ -170,7 +172,8 @@ export class RemotePlayers {
         for (const w of e.bike.userData.wheels) w.rotation.x += s.speed * dt / 0.34;
       } else {
         e.avatar.root.position.set(s.x, s.y, s.z);
-        e.avatar.root.rotation.set(0, s.heading, 0);
+        if (seat?.tilt) e.avatar.root.rotation.set(Number(s.drive[3]) || 0, s.heading, Number(s.drive[4]) || 0, 'YXZ');
+        else e.avatar.root.rotation.set(0, s.heading, 0);
       }
       if (e.last && !s.snapped && dt > 0) {
         e.vel.lerp(moved.set(s.x - e.last.x, s.y - e.last.y, s.z - e.last.z).divideScalar(dt), 1 - Math.exp(-10 * dt));
@@ -181,7 +184,12 @@ export class RemotePlayers {
       const ease = 1 - Math.exp(-12 * dt);
       e.crouch = (e.crouch || 0) + ((s.pose ? 1 : 0) - (e.crouch || 0)) * ease;
       e.slide = (e.slide || 0) + ((s.pose === 2 ? 1 : 0) - (e.slide || 0)) * ease;
-      e.avatar.animate(dt, peer.away ? 'idle' : s.mode === 'drive' ? 'sit' : s.mode, s.pose === 2 ? 0 : s.speed, { vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide });
+      const fx = e.avatar.remote(dt, peer.away ? 0 : s.act);
+      const tilt = unpackTumble(peer.away ? 0 : s.tilt || 0), T = (e.tumble ||= { pitch: 0, roll: 0, tuck: 0, dive: 0, spread: 0 }), spin = 1 - Math.exp(-14 * dt), blend = 1 - Math.exp(-8 * dt);
+      T.pitch += wrap(tilt.pitch - T.pitch) * spin;
+      T.roll += wrap(tilt.roll - T.roll) * spin;
+      for (const k of ['tuck', 'dive', 'spread']) T[k] += (tilt[k] - T[k]) * blend;
+      e.avatar.animate(dt, peer.away ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide });
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       const shadow = d < SHADOW_RANGE;
       if (shadow !== e.shadow) {

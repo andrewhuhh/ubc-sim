@@ -8,6 +8,7 @@ const TIPS = {
   phone: () => 'Map, friends, your look and settings live here. Esc puts the phone away.',
   notebook: () => 'Catches, finds and activities fill these pages. <kbd>←</kbd> <kbd>→</kbd> turn them, number keys jump to a section.',
   backpack: () => 'Click an item to hold or sell it. Selling works next to a shopkeeper; ' + K.hint('hold') + ' holds your last item.',
+  tumble: () => 'Hold ' + K.hint('crouch') + ' in the air to tuck and spin faster. ' + K.hint('forward') + K.hint('left') + K.hint('back') + K.hint('right') + ' steer the spin.',
   quickCursor: () => 'Hold ' + K.hint('quickCursor') + ' for a cursor, or tap it to keep one. Click the world to look around again.',
   cast: () => 'Hold to charge, let go to cast. Let go at full power for a perfect cast: rarer fish bite sooner.',
   reel: () => 'Hold to reel in. Let go when the fish runs, or the line snaps.',
@@ -21,6 +22,7 @@ const TIPS = {
   cairn: ({ reach }) => 'Coat every face red before Security arrives. Get within ' + reach + ' m and hold fire.',
   hackathon: () => 'Run to the station each failing job names and press ' + K.hint('interact') + ' before it sets prod on fire.',
   bluechip: ({ menu }) => 'Serve each customer: ' + menu + '. Faster service, bigger tips.',
+  scooter: ({ fee }) => 'Each unlock costs ' + fee + '. Get off next to any Lyme rack to dock it.',
   dance: ({ keys }) => 'Hit ' + keys + ' as each step reaches the line. ' + K.hint('interact') + ' stops.',
 };
 

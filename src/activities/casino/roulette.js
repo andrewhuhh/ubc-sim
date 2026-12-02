@@ -204,7 +204,7 @@ export class Roulette {
 
   go() {
     const s = this.staked;
-    if (s < MIN || !spend(s)) {
+    if (s < MIN || !spend(s, 'roulette')) {
       this.msg = 'Not enough on your UBCcard for ' + money(s) + '.';
       return;
     }
