@@ -418,11 +418,7 @@ document.addEventListener('pointerlockchange', () => {
   }
   if (killcam.active) return killcam.skip();
   if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
-<<<<<<< HEAD
-  if (state === 'play' && !held?.active && !farming.open && !shops.open && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
-=======
-  if (state === 'play' && !held?.active && !farming.open && !shops.open && !busStops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
->>>>>>> capy/friends-api
+  if (state === 'play' && !held?.active && !farming.open && !shops.open && !busStops.open && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
 });
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
