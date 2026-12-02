@@ -82,7 +82,14 @@
             </select>
           </label>
           <label class="ui-row"><span>Shadows</span><input type="checkbox" class="ui-switch" id="opt-shadows"></label>
-          <label class="ui-row"><span>Show FPS</span><input type="checkbox" class="ui-switch" id="opt-fps"></label>
+          <label class="ui-row"><span>Resource view <small>FPS counter or the full dev panel; the FPS key cycles it</small></span>
+            <select id="opt-fps" class="ui-select">
+              <option value="0">Off</option>
+              <option value="1">FPS</option>
+              <option value="2">Full</option>
+            </select>
+          </label>
+          <div class="ui-row"><span>Diagnostics <small>Performance and error log for bug reports</small></span><span class="diag-btns"><button id="btn-export-log" class="ui-btn sm" type="button">Export log</button><button id="btn-copy-summary" class="ui-btn sm" type="button">Copy summary</button></span></div>
         </div>
         <h3 class="ui-h">Labels</h3>
         <div class="ui-group">

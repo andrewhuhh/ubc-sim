@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Resource view: the FPS key (`) now cycles off, an FPS line and a full dev panel with a 10 s frame-time graph (p50/p95/max, hitches over 50 ms), renderer counts and shader compiles, JS heap, per-system frame timings, long tasks, network traffic and world counts. An always-on diagnostics log (warnings, errors, hitches with the systems that ran long, shader compiles, long tasks and perf samples) can be exported as JSON or copied as a summary from the panel or the phone's Settings app (Display tab).
 - Paintball knockouts pay into your meal plan: $1 for a student, $2 for another player (once per victim per minute), with a floating +$ cue over them. The ammo count now shows on a glowing readout on the side of the marker, and a CS-style weapon strip (silhouettes, names, the current one in gold) shows for a moment when you switch.
 - Paintball headshots: a ball to the head does double damage and shows a gold hit marker.
 - Paintball hits get a reaction from animals and working NPCs: birds scatter or take off and squirrels bolt up a tree (near misses spook them too), and shopkeepers, festival staff and club, venue and race crews flinch, wear the paint and snap at you without leaving their posts.
