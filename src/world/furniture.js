@@ -404,7 +404,7 @@ export class Seats {
     this.cand = null;
   }
 
-  hold(dt, leave) {
+  hold(leave) {
     if (!this.seat) return false;
     if (leave) {
       this.stand();
@@ -421,7 +421,7 @@ export class Seats {
     P.grounded = true;
     P.air = 0;
     P.heading = st.h;
-    avatar.animate(dt, 'sit', 0, { vy: 0 });
+    avatar.queue('sit', 0, { vy: 0 });
     avatar.root.position.copy(P.pos);
     avatar.root.rotation.set(0, st.h, 0);
     return true;
