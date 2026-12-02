@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Props answer collisions by class: cars and bikes rebound off big trees and pillars instead of stopping dead, knock over lamp posts, bollards, signs, bins, saplings and farm fence panels above a speed (they respawn out of view after a minute or two), and push through bushes and hedges with a slowdown. Buildings, walls and big rocks stay hard. Knocks are only on your screen for now.
 - The Southwest beaches and the Fraser foreshore look like the real shore: the treed North Arm jetty with its green light offshore, driftwood lean-tos and casting boulders at Gay Beach, and log booms, pilings, sedge and cattail marsh and a boat launch on the North Arm. Each has a fish buyer by the water: Jetty Catch and Booming Grounds.
 - Horse racing at the Wreck Beach night market: a sand oval with eight horses, a race every two minutes on the server's clock that everyone nearby watches, a tote booth for win, place and show bets at fixed odds set by form (roulette's house edge), an infield odds board and regulars who bet and cheer.
 - A game clock: a day is 20 real minutes, a season is 8 days, and the weather is a seeded schedule drawn from each season's odds, with thunderstorms, fog banks, heat waves, cold snaps and snowstorms.

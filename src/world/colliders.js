@@ -1,4 +1,4 @@
-export const SOLID = 1, TOP = 2, RAY = 4, WALL = 8, MESH = 16;
+export const SOLID = 1, TOP = 2, RAY = 4, WALL = 8, MESH = 16, BRUSH = 32;
 export const ARCH = SOLID | TOP | RAY, POST = SOLID | RAY, RIM = TOP | RAY;
 export const STEP_UP = 0.6, BIKE_STEP = 0.3;
 
@@ -123,6 +123,14 @@ export class Colliders {
     }
   }
 
+  knock(s) {
+    if (s.f) [s.off, s.f] = [s.f, 0];
+  }
+
+  restore(s) {
+    if (!s.f && s.off) [s.f, s.off] = [s.off, 0];
+  }
+
   remove(group) {
     const list = this.groups.get(group);
     if (!list) return;
@@ -184,7 +192,7 @@ export class Colliders {
     return h;
   }
 
-  resolve(pos, r, height) {
+  resolve(pos, r, height, pass = null) {
     const n = this.gather(pos.x - r, pos.z - r, pos.x + r, pos.z + r, SOLID), buf = this.buf;
     const step = r >= 0.45 ? BIKE_STEP : STEP_UP;
     let hit = null;
@@ -195,7 +203,7 @@ export class Colliders {
       let nx, nz;
       if (s.k === 1) {
         const R = s.r + r, d2 = dx * dx + dz * dz;
-        if (d2 >= R * R) continue;
+        if (d2 >= R * R || (pass && s.c && pass(s))) continue;
         const d = Math.sqrt(d2);
         if (d < 1e-6) { nx = 1; nz = 0; } else { nx = dx / d; nz = dz / d; }
         pos.x = s.x + nx * R;
@@ -223,6 +231,7 @@ export class Colliders {
           az = lz < 0 ? -1 : 1;
           lz = az * (s.hz + r);
         }
+        if (pass && s.c && pass(s)) continue;
         pos.x = s.x + lx * s.ux - lz * s.uz;
         pos.z = s.z + lx * s.uz + lz * s.ux;
         nx = ax * s.ux - az * s.uz;

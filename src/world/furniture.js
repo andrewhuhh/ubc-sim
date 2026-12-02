@@ -5,6 +5,7 @@ import { isClear, clearNear, nearestPath } from './clear.js';
 import { treeSpec, SPECIES } from './trees.js';
 import { colliders, ARCH, POST, WALL } from './colliders.js';
 import { bindings as K } from '../core/bindings.js';
+import { tag } from './props.js';
 
 const RANGE = 150;
 const COLORS = {
@@ -132,6 +133,9 @@ const MODELS = {
     return { parts, solids: [[0, 0, 0.08, 0, 1.4, POST, 'cyl']] };
   },
 };
+
+/** Furniture that a vehicle can knock over (world/propdata.js); the rest is hard. */
+const BREAKS = { bollard: 'bollard', bin: 'bin', board: 'sign', sos: 'sign', fixit: 'sign', phone: 'sign' };
 
 const CLEAR = { bench: 0.9, seat: 0.9, bollard: 0.15, picnic: 1.3, rack: 0.9, bin: 0.45, recycle: 0.6, dumpster: 1.0, water: 0.4, post: 0.4, sos: 0.35, phone: 0.35, vending: 0.6, board: 0.75, fixit: 0.5 };
 
@@ -261,7 +265,9 @@ export function addFurniture(data, group, paint) {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
   const place = (T, x, z, h, y) => {
     q.setFromAxisAngle(up, h);
-    T.items.push({ x, z, m: m4.compose(p.set(x, y, z), q, one).clone() });
+    const it = { x, z, m: m4.compose(p.set(x, y, z), q, one).clone() };
+    T.items.push(it);
+    return it;
   };
   let total = 0;
   for (const it of list) {
@@ -270,12 +276,13 @@ export function addFurniture(data, group, paint) {
     const staples = it.k === 'rack' ? Math.max(2, Math.min(8, Math.round((it.n || 6) / 2))) : 1;
     for (let k = 0; k < staples; k++) {
       const [x, z] = W((k - (staples - 1) / 2) * 0.95, 0);
-      place(T, x, z, it.h, y);
+      const item = place(T, x, z, it.h, y), shapes = [];
       for (const sd of T.solids) {
         const [cx, cz] = W(sd[0] + (k - (staples - 1) / 2) * 0.95, sd[1]);
-        if (sd[7] === 'cyl') colliders.cyl(cx, cz, sd[2], y + sd[4], y + sd[5], sd[6]);
+        if (sd[7] === 'cyl') shapes.push(colliders.cyl(cx, cz, sd[2], y + sd[4], y + sd[5], sd[6]));
         else {
           const shape = colliders.obb(cx, cz, c, -s, sd[2], sd[3], y + sd[4], y + sd[5], sd[6]);
+          shapes.push(shape);
           const seats = T.seat ? [T.seat] : T.seats;
           const seat = seats?.find((st) => Math.abs(st.z - sd[1]) < 0.1);
           if (seat) {
@@ -284,6 +291,15 @@ export function addFurniture(data, group, paint) {
             shape.d = { seat: { x: sx, z: sz, ux: c, uz: -s, half: seat.half, h: hh, y: y + seat.y, ground: y } };
           }
         }
+      }
+      if (BREAKS[it.k]) {
+        const h = Math.max(...T.solids.map((sd) => sd[5]));
+        tag(shapes, BREAKS[it.k], {
+          x, y, z, h, m: item.m, model: 'furniture:' + it.k, rest: Math.PI / 2 - Math.atan2(T.solids[0][2], h),
+          make: () => new THREE.Mesh(T.geo, mat),
+          hide: () => { item.down = true; mesh.setVisibleAt(item.id, (item.on = false)); },
+          show: () => { item.down = false; fx = Infinity; },
+        });
       }
       total++;
     }
@@ -320,20 +336,24 @@ export function addFurniture(data, group, paint) {
       fx = focus.x;
       fz = focus.z;
       for (const it of items) {
-        const on = Math.abs(it.x - fx) < RANGE && Math.abs(it.z - fz) < RANGE;
+        const on = !it.down && Math.abs(it.x - fx) < RANGE && Math.abs(it.z - fz) < RANGE;
         if (on !== it.on) mesh.setVisibleAt(it.id, (it.on = on));
       }
     },
   };
 }
 
-export function addTreeColliders(trees) {
+/** Trunks: deciduous ones thinner than SAPLING m snap under a vehicle, the rest rebound it (world/propdata.js). */
+const SAPLING = 0.28;
+export function addTreeColliders(trees, forest) {
   const TRUNK = [0.56, 0.31, 0.18, 0.56, 0.7];
-  for (const t of trees) {
+  trees.forEach((t, i) => {
     const { sp, s, sy } = treeSpec(t);
-    const g = heightAt(t[0], t[1]);
-    colliders.cyl(t[0], t[1], TRUNK[sp] * s, g - 0.3, g + Math.max(2.4, SPECIES[sp].H * sy * 0.6), POST);
-  }
+    const g = heightAt(t[0], t[1]), r = TRUNK[sp] * s, h = SPECIES[sp].H * sy;
+    const shape = colliders.cyl(t[0], t[1], r, g - 0.3, g + Math.max(2.4, h * 0.6), POST);
+    if (SPECIES[sp].conifer || r >= SAPLING) return tag([shape], 'tree');
+    tag([shape], 'sapling', { x: t[0], y: g, z: t[1], h, m: forest.matrix(i), model: 'tree:' + i, make: () => forest.make(i), hide: () => forest.hide(i), show: () => forest.show(i) });
+  });
 }
 
 export class Seats {
