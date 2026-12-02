@@ -77,7 +77,7 @@ export class Backpack {
   fill() {
     const groups = new Map();
     for (const e of items()) {
-      const key = e.k + ':' + e.id + (e.shiny ? '*' : '');
+      const key = e.k + ':' + e.id + (e.shiny ? '*' : '') + (e.q ? '~' + e.q : '');
       const g = groups.get(key) || groups.set(key, { key, e, cat: category(e), list: [] }).get(key);
       g.list.push(e);
     }
