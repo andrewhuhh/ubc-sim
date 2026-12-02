@@ -424,15 +424,9 @@ export function buildWorld(data, renderer) {
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
-<<<<<<< HEAD
     update(dt, time, hour, focus, weather, look = weather) {
       updateWind(dt, look);
-      landmarks.update(dt, time, hour);
-=======
-    update(dt, time, hour, focus, weather) {
-      updateWind(dt, weather);
       landmarks.update(dt, time, hour, focus);
->>>>>>> origin/main
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
       forest.update(focus);
