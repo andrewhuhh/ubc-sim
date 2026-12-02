@@ -6,6 +6,7 @@ import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
 import { logAnomaly, closetFit } from './save.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
+import { TRIALS } from '../src/activities/trials/trialroutes.js';
 
 const GLOBAL = new Set(RT.global);
 const HELLO_MAX = 1500;
@@ -379,7 +380,8 @@ export class Region extends DurableObject {
   /**
    * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
    * can call it. { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game, net } or
-   * { kind: 'ko', account | name, whoAccount | who }; announced only while the player is connected here.
+   * { kind: 'ko', account | name, whoAccount | who } or { kind: 'race', account | name, route, ms, n } (a race won against
+   * n - 1 others); announced only while the player is connected here.
    */
   announce(e) {
     if (!e || typeof e !== 'object') return;
@@ -391,6 +393,8 @@ export class Region extends DurableObject {
     else if (e.kind === 'ko') {
       const t = this.player(e.whoAccount, e.who);
       if (t && t !== c) item = { k: 'ko', who: t.name, wc: t.code };
+    } else if (e.kind === 'race' && TRIALS.some((t) => t.id === e.route) && Number.isSafeInteger(e.ms) && e.ms > 0 && Number.isSafeInteger(e.n) && e.n >= 2) {
+      item = { k: 'race', r: e.route, ms: e.ms, n: e.n };
     }
     if (item) this.post(c, item);
   }

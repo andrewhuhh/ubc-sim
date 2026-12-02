@@ -5,6 +5,7 @@ import { Chat, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
 import { money } from '../economy/wallet.js';
 import { BY_ID as FISH, TIER_COLORS } from '../activities/fishing/fishloot.js';
+import { TRIALS } from '../activities/trials/trialroutes.js';
 
 const STATUS = {
   off: 'Off',
@@ -96,7 +97,7 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win or a paintball tag. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag or a race win. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
     const who = this.who(it.name, it.code);
@@ -108,6 +109,11 @@ export class Multiplayer {
       this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game], 'roster');
     } else if (it.k === 'ko') {
       this.chat.notice([who, ' tagged ', this.who(it.who, it.wc)], 'roster');
+    } else if (it.k === 'race' && Number.isSafeInteger(it.ms) && Number.isSafeInteger(it.n)) {
+      const route = TRIALS.find((t) => t.id === it.r);
+      if (!route) return;
+      const s = it.ms / 1000, m = Math.floor(s / 60);
+      this.chat.notice([who, ' won the ' + route.name + ' in ' + m + ':' + (s - m * 60).toFixed(1).padStart(4, '0') + ' · ' + it.n + ' racers'], 'roster');
     }
   }
 

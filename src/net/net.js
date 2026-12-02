@@ -358,7 +358,11 @@ export function createNet(opts = {}) {
       last = { x: localState.x, y: localState.y, z: localState.z, heading: localState.heading || 0, mode: localState.mode || 'idle', speed: localState.speed || 0, drive: localState.drive ? [...localState.drive] : null, pose: localState.pose || 0, act: localState.act || 0, tilt: localState.tilt || 0 };
       if (!Number.isFinite(last.x + last.y + last.z)) last = null;
     }
-    for (const [id, peer] of peers) sample(peer, tracks.get(id), now);
+    for (const [id, peer] of peers) {
+      sample(peer, tracks.get(id), now);
+      const fresher = peer.state && steers.get(id)?.();
+      if (fresher) Object.assign(peer.state, fresher);
+    }
     sweep(now);
     if (!transport || !last) return;
     const moved = !lastSent || Math.hypot(last.x - lastSent.x, last.y - lastSent.y, last.z - lastSent.z) > 0.02 || Math.abs(wrap(last.heading - lastSent.heading)) > 0.02 || last.mode !== lastSent.mode || last.pose !== lastSent.pose || last.act !== lastSent.act || last.tilt !== lastSent.tilt;
@@ -382,6 +386,7 @@ export function createNet(opts = {}) {
   });
   addEventListener('pagehide', () => raw(['b']));
 
+  const steers = new Map();
   const net = {
     selfId,
     peers,
@@ -412,6 +417,11 @@ export function createNet(opts = {}) {
       if (tid) transport?.removeStream?.(stream, tid);
     },
     update,
+    /** Lets fn() override a peer's interpolated x, y, z and heading with fresher ones (a race instance's), or stops with null. */
+    steer(id, fn) {
+      if (fn) steers.set(id, fn);
+      else steers.delete(id);
+    },
     /** Announces a jump to x, z before the game makes it, so the relay's movement checks allow it. */
     travel(x, z) {
       if (transport?.kind === 'relay' && Number.isFinite(x + z)) raw(['t', r2(x), r2(z)]);
