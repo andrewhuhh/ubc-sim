@@ -52,6 +52,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Cars, buses, motorcycles and scooters keep the paint that hits them: splats now ride on the vehicle instead of hanging in the air where it was parked. Students step out of the way of a vehicle coming at them, and one that gets hit staggers and is knocked back while the vehicle loses a little speed, instead of the car stopping dead. You push past students instead of walking through them, and running or riding into one knocks them back.
 - A vehicle left empty and stalled in deep water for 30 s sinks out of sight and returns to its parking spot, and other players see it go under.
 - Vehicles in water: cars, motorcycles, scooters and the bike wade through shallow water with drag and spray instead of hitting an invisible wall at the shore. Deep water stalls them and they settle a little below the surface; get out to swim. One shared `waterAt` depth query (sea, ponds, pools, the fountain) in `world/ground.js` drives it.
 - The phone no longer stops play: the camera stays put and you keep walking, driving, swimming and pressing E with it up. The cursor is free while it's out, so drag the world to look and click the world to put it away; keys only go to the phone while you're typing in it.
