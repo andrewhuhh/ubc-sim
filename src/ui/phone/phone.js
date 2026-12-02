@@ -83,6 +83,7 @@ export class Phone {
     this.body.append(el);
     const tile = document.createElement('button');
     tile.type = 'button';
+    tile.hidden = !!app.hidden;
     tile.className = 'ph-tile';
     tile.dataset.open = app.id;
     tile.innerHTML = '<i style="--c:' + app.color + '">' + app.icon + '</i><span>' + esc(app.name) + '</span>';
