@@ -5,6 +5,7 @@ import { paintMaterial } from '../render/paint.js';
 import { ground, clamp } from '../activities/kit/clubkit.js';
 import { bystander, flinchPose } from './bystander.js';
 import { hitTargets } from '../core/targets.js';
+import { ambient, REST } from './chatter.js';
 
 const SKIN = ['#f1d0b5', '#e0b08f', '#c98e69', '#a8714f', '#7d4f35', '#5a3825'];
 const HAIR = ['#1b1714', '#2e2119', '#4a3121', '#6b4a2b', '#a37b45', '#7a2f1d'];
@@ -87,7 +88,11 @@ export class Cast {
       if (!n.shown) continue;
       const dx = P.x - n.x, dz = P.z - n.z, d = Math.hypot(dx, dz);
       const near = d < BARK;
-      if (near && !n.near && performance.now() > n.until + 4000) this.talk(n);
+      const now = performance.now();
+      if (near && !n.near && now > n.until + 4000 && now > (n.rest || 0) && ambient(3600, now)) {
+        this.talk(n);
+        n.rest = now + REST;
+      }
       n.near = near;
       let amp = 0, arm = 0, sit = 0, wave = 0, look = 0;
       if (n.act === 'walk') {
