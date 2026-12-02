@@ -1,3 +1,6 @@
+/** Mushrooms respawn in windows of this many ms (from the epoch); a window that saw rain grows the rain set. */
+export const SPAWN_WINDOW = 6 * 60 * 60 * 1000;
+
 export const FUNGI = [
   { id: 'shaggy', name: 'Shaggy mane', tier: 0, habitat: 'lawn', kg: [0.15, 1.8], weight: 7, rain: 1.8, seasons: { fall: 2.2, spring: 1.3 }, family: 'cap', cap: '#ebe7d8', stem: '#ded9c8', note: 'A quick-lived ink cap of lawns and disturbed ground.' },
   { id: 'turkey', name: 'Turkey tail', tier: 0, habitat: 'tree', kg: [0.08, 1.2], weight: 6, rain: 1.3, seasons: { fall: 1.6, winter: 1.3 }, family: 'shelf', cap: '#8d5c43', accent: '#d8b87a', note: 'Layered fans recycle fallen and aging wood.' },

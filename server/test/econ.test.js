@@ -415,9 +415,23 @@ describe('weather on POST /api/econ', () => {
     expect(tags).not.toContain('rain');
   });
 
+  it('lets rain-only mushrooms be picked only in a spawn window that saw rain', async () => {
+    const pick = async (t, rainAt) => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ current: { weather_code: 3 }, hourly: { time: [rainAt / 1000, t / 1000 - 3600], weather_code: [63, 3] } }));
+      vi.useFakeTimers({ toFake: ['Date'], now: t });
+      const r = await send(await signedIn(), [{ t: 'forage', id: 'thunderbird', rain: true }]);
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      return r.data.results[0];
+    };
+    const start = Math.ceil((day + 60 * 3600000) / 21600000) * 21600000;
+    expect((await pick(start + 4 * 3600000, start + 3600000)).ok).toBe(true);
+    expect((await pick(start + 30 * 3600000, start + 23 * 3600000)).err).toBe('no_rain');
+  });
+
   it('treats an unknown sky as clear rather than trusting the claim', async () => {
     sky(null);
-    const tags = await castIn(day + 30 * 3600000, 'rain');
+    const tags = await castIn(day + 200 * 3600000, 'rain');
     expect(tags).not.toContain('rain');
     expect(tags).not.toContain('fog');
   });

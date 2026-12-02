@@ -154,8 +154,9 @@ function remove(bag, us) {
  * server-only acts (box openings, patches) run and `ctx.tables` ({ take, put } over each poker table's
  * bank of bought-in chips) holds cash-outs to what was bought in; only the server passes them. `ctx.trusted`
  * lets an `earn` from a server-only source (PAYOUTS `server`) through; only the server's own credits set it.
- * `ctx.weather` is the server's own reading of the weather kind; when set, it replaces the weather a cast or a
- * sale claims.
+ * `ctx.weather` is the server's own reading of the weather kind; when set, it replaces the weather a cast, a
+ * sale or a forage claims. `ctx.rained` (server only) says whether it rained in this mushroom spawn window, which
+ * rain-only mushrooms need.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
@@ -168,7 +169,7 @@ function remove(bag, us) {
  * buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
  * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us, h, wet } sells cloth.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, tables = null, trusted = false, weather = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, tables = null, trusted = false, weather = null, rained = null }) {
   const w = s.wallet, bag = s.backpack;
   switch (a?.t) {
     case 'earn': {
@@ -338,9 +339,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'forage': {
       const spec = FUNGUS[a.id];
       if (!spec) return { ok: false, err: 'bad_item' };
+      if (spec.rainOnly && rained === false) return { ok: false, err: 'no_rain' };
       if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
       const [lo, hi] = spec.kg;
-      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * (a.rain ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
+      const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * ((weather ? weather === 'rain' : a.rain) ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
       const kg = mass < 0.1 ? Math.round(mass * 1000) / 1000 : Math.round(mass * 10) / 10;
       const e = { k: 'fungi', id: spec.id, kg };
       if (meter) {

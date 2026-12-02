@@ -4,13 +4,12 @@ import { pointInRing } from '../../world/physics.js';
 import { heightAt, slopeAt, WATER_LEVEL } from '../../world/terrain.js';
 import { OAK, MAPLE, FIR, CEDAR, treeSpec } from '../../world/trees.js';
 import { isClear } from '../../world/clear.js';
-import { FUNGI } from './fungiloot.js';
+import { FUNGI, SPAWN_WINDOW as WINDOW_MS } from './fungiloot.js';
 import { economy, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
 import { Studio } from '../../render/studio.js';
 
 const TIERS = ['Common', 'Uncommon', 'Rare', 'Legendary'];
-const WINDOW_MS = 6 * 60 * 60 * 1000;
 const SAFE_RADIUS = 250;
 const SPAWN_KEY = 'ubcsim.fungiSpawns';
 const tmpNormal = new THREE.Vector3();
