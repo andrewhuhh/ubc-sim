@@ -76,6 +76,18 @@ export class FishBook {
     this.statsEl = root.querySelector('.fb-stats');
     this.list = root.querySelector('.fb-list');
     root.querySelector('.ui-panel-head button').addEventListener('click', () => this.close());
+    this.list.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-hold]');
+      if (!b || !this.carry) return;
+      const u = Number(b.dataset.hold);
+      if (this.carry.entry?.u === u) {
+        this.carry.putAway();
+        this.render();
+        return;
+      }
+      const e = items().find((it) => it.u === u);
+      if (e && this.carry.hold(e)) this.close();
+    });
   }
 
   show(on) {
@@ -112,7 +124,9 @@ export class FishBook {
       ? '<p class="fb-empty">' + items().length + ' items · worth about ' + money(worth) + ' at base prices. Shopkeepers pay more or less.</p>' + rows.map(({ e, cat, list }) => {
         const it = itemOf(e), icon = e.k === 'catch' && BY_ID[e.id] ? this.img(BY_ID[e.id], { shiny: e.shiny }) : '<span class="fb-emoji">' + (it?.icon || CAT_ICON[cat] || '📦') + '</span>';
         const msg = e.k === 'catch' && BY_ID[e.id]?.msgs ? list.map((x) => '<q>' + esc(BY_ID[e.id].msgs[x.m] ?? BY_ID[e.id].msgs[0]) + '</q>').join('') : '';
-        return '<div class="fb-row' + (e.k === 'catch' && BY_ID[e.id] ? ' t' + BY_ID[e.id].tier : '') + '">' + icon + '<div class="fb-main"><b>' + esc(nameOf(e)) + (e.shiny ? ' ✦' : '') + '</b><span>' + CATEGORIES[cat] + (detailOf(e) ? ' · ' + esc(detailOf(e)) : '') + '</span>' + msg + '</div><div class="fb-side"><span class="fb-n">×' + list.length + '</span><span class="fb-n">' + money(price(e)) + '</span></div></div>';
+        const held = list.find((x) => x.u === this.carry?.entry?.u), best = held || list.reduce((a, b) => (price(b) > price(a) ? b : a));
+        const hold = this.carry ? '<button class="ui-btn sm' + (held ? ' primary' : '') + '" type="button" data-hold="' + best.u + '" title="' + (held ? 'Put it back in your bag' : 'Hold the best one in your hands') + '">' + (held ? 'Put away' : 'Hold') + '</button>' : '';
+        return '<div class="fb-row' + (e.k === 'catch' && BY_ID[e.id] ? ' t' + BY_ID[e.id].tier : '') + '">' + icon + '<div class="fb-main"><b>' + esc(nameOf(e)) + (e.shiny ? ' ✦' : '') + '</b><span>' + CATEGORIES[cat] + (detailOf(e) ? ' · ' + esc(detailOf(e)) : '') + '</span>' + msg + '</div><div class="fb-side"><span class="fb-n">×' + list.length + '</span><span class="fb-n">' + money(price(e)) + '</span>' + hold + '</div></div>';
       }).join('')
       : '<p class="fb-empty">Your inventory is empty. Catch, pick, harvest or forage something, then sell it to a shopkeeper ($ on the map).</p>';
   }

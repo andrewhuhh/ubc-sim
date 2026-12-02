@@ -32,6 +32,7 @@ export const ACTIONS = [
   { id: 'book', label: 'Inventory and fish book', group: 'Activities', keys: ['KeyI', 'KeyK'] },
   { id: 'handbook', label: 'Student handbook', group: 'Activities', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', group: 'Activities', keys: ['KeyV'] },
+  { id: 'hold', label: 'Hold last item / put it away', group: 'Activities', keys: ['KeyL'] },
   { id: 'chat', label: 'Chat', group: 'Social', keys: ['KeyT', 'Enter'] },
   { id: 'wave', label: 'Say hi to a student', group: 'Social', keys: ['KeyG'] },
   { id: 'players', label: 'Players online', group: 'Social', keys: ['Tab'] },
