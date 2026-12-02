@@ -35,6 +35,8 @@ const PHRASE = { ubccard: 'a lost UBCcard', textbook: 'a soggy MATH 100 textbook
 const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '' };
 /** A hook this soon after a nibble (ms) strikes at the nibble and loses the bait. */
 const NIB_TELL = 450;
+/** The mouse button, plus the Cast / reel key when one is bound. */
+const castKeys = () => '<kbd>LMB</kbd>' + (K.bound('cast')[0] ? ' or ' + K.hint('cast') : '');
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -132,7 +134,7 @@ export class Fishing {
     this.tilt = 0.9;
     this.dip = 0;
     this.mouseHeld = false;
-    this.spaceHeld = false;
+    this.keyHeld = false;
     this.pressed = false;
     this.esc = () => this.toggle(false);
     this.cardUntil = 0;
@@ -326,21 +328,20 @@ export class Fishing {
       }
       if (!this.equipped) return;
       if (this.ctx.paintball?.active) this.toggle(false);
-      if (K.is(e, 'jump')) {
+      if (K.is(e, 'cast')) {
         e.preventDefault();
-        e.stopImmediatePropagation();
         if (!e.repeat) this.pressed = true;
-        this.spaceHeld = true;
+        this.keyHeld = true;
       }
     });
-    addEventListener('keyup', (e) => { if (K.is(e, 'jump')) this.spaceHeld = false; });
+    addEventListener('keyup', (e) => { if (K.is(e, 'cast')) this.keyHeld = false; });
     this.ctx.canvas.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || !this.equipped || this.stowed || !playing()) return;
       this.pressed = true;
       this.mouseHeld = true;
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseHeld = false; });
-    addEventListener('blur', () => { this.mouseHeld = this.spaceHeld = false; });
+    addEventListener('blur', () => { this.mouseHeld = this.keyHeld = false; });
   }
 
   get hold() {
@@ -359,10 +360,10 @@ export class Fishing {
   get prompt() {
     if (!this.equipped) return this.zone ? K.hint('rod') + ' Fish at ' + this.zone.name : '';
     switch (this.state) {
-      case 'idle': return 'Hold <kbd>LMB</kbd> or ' + K.hint('jump') + ' to cast · ' + K.hint('rod') + ' Put the rod away';
+      case 'idle': return 'Hold ' + castKeys() + ' to cast · ' + K.hint('rod') + ' Put the rod away';
       case 'charge': return 'Release to cast';
-      case 'wait': return (this.bait ? 'Waiting for a bite… · ' : '') + 'Hold <kbd>LMB</kbd> or ' + K.hint('jump') + ' to reel in';
-      case 'bite': return '<kbd>LMB</kbd> or ' + K.hint('jump') + ' Hook it!';
+      case 'wait': return (this.bait ? 'Waiting for a bite… · ' : '') + 'Hold ' + castKeys() + ' to reel in';
+      case 'bite': return castKeys() + ' Hook it!';
       case 'reel': return 'Hold to lift the bar and keep the fish inside it' + (this.mg?.F.runs ? ' · let go when it runs' : '');
       default: return '';
     }
@@ -521,7 +522,7 @@ export class Fishing {
     request({ t: 'hook', r }).then((res) => { if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off'); });
     this.el.hint.textContent = HINTS[c.item.kind === 'junk' ? 0 : c.item.tier];
     this.el.reel.className = 'tier' + m.tier + (m.F.runs ? ' fight' : '') + (m.phase ? ' legend' : '');
-    this.el.keys.innerHTML = document.body.classList.contains('touch') ? 'Hold the rod button' : 'Hold <kbd>LMB</kbd> or ' + K.hint('jump');
+    this.el.keys.innerHTML = document.body.classList.contains('touch') ? 'Hold the rod button' : 'Hold ' + castKeys();
     this.el.alert.textContent = '';
     this.el.reel.hidden = false;
     this.ctx.tip?.('reel', { anchor: this.el.reel });
@@ -763,7 +764,7 @@ export class Fishing {
       this.toggle(false);
       return;
     }
-    const hold = playing && !this.stowed && (this.mouseHeld || this.spaceHeld);
+    const hold = playing && !this.stowed && (this.mouseHeld || this.keyHeld);
     const pressed = playing && !this.stowed && this.pressed;
     this.pressed = false;
     if (pressed && !this.el.card.hidden && this.state === 'idle' && performance.now() > this.cardUntil - 4400) this.el.card.hidden = true;
