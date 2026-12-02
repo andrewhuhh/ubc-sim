@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, CASINO, RT, NEWS, regionName } from '../../src/net/protocol.js';
+import { ROULETTE } from '../../src/activities/casino/house.js';
 import { rouletteReturn, bigSixReturn, BIG_SIX } from '../../src/activities/casino/rules.js';
 import { raceReturn, odds } from '../../src/activities/casino/racedata.js';
 
@@ -144,9 +145,11 @@ describe('casino tables', () => {
     expect((await even.bet('rl', r, every(NEWS.minLoss)))[0]).toBe('ok');
     expect((await over.bet('rl', r, every(NEWS.minLoss + 1)))[0]).toBe('ok');
     const [de, dov] = await Promise.all([even.draw('rl', r), over.draw('rl', r)]);
+    const drawn = Date.now();
     expect(de[4]).toEqual({ stake: 37 * NEWS.minLoss, pay: 36 * NEWS.minLoss });
     expect(dov[4]).toEqual({ stake: 37 * (NEWS.minLoss + 1), pay: 36 * (NEWS.minLoss + 1) });
     await until(() => feed.length, 5000);
+    expect(Date.now() - drawn).toBeGreaterThanOrEqual((ROULETTE.reveal * ROUND) / CASINO.round - 20);
     await sleep(2500);
     expect(feed).toEqual([{ k: 'loss', game: 'Roulette', c: NEWS.minLoss + 1, name: 'Over', code: expect.any(String) }]);
   }, 20000);

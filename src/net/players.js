@@ -200,7 +200,7 @@ export class RemotePlayers {
       T.pitch += wrap(tilt.pitch - T.pitch) * spin;
       T.roll += wrap(tilt.roll - T.roll) * spin;
       for (const k of ['tuck', 'dive', 'spread']) T[k] += (tilt[k] - T[k]) * blend;
-      e.avatar.animate(dt, peer.away && !study ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide, hero: s.pose === HERO_BYTE && !study });
+      e.avatar.animate(dt, peer.away && !study ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide, hero: s.pose === HERO_BYTE && !study, floor: seat?.floor, lean: seat?.lean });
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       const shadow = d < SHADOW_RANGE;
       if (shadow !== e.shadow) {

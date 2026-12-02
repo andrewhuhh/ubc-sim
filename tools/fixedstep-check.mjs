@@ -55,7 +55,7 @@ function world() {
     cut: false, wallAt: 9, slingWas: false, crouched: false, slide: null, lip: null, rope: null, mantle: null, kind: null, tumble: { kickT: 9 },
   });
   const T = { spec: DRIVE.sedan, axles: [1.4, -1.3], wheels: [1.4, -1.3], track: 1.6, z0: -2.3, z1: 2.3, W: 1.8, H: 1.5, L: 4.6, seats: [{ x: -0.4, y: 0.5, z: 0 }] };
-  const car = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {} }, physics: { groundAt: (x, z, y, h) => h }, water: () => null, tip() {}, sound: {} });
+  const car = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {}, seatAt: (it, s, out) => out.set(it.x, it.y, it.z) }, physics: { groundAt: (x, z, y, h) => h }, water: () => null, tip() {}, sound: {} });
   Object.assign(car, { it: { T, x: 0, y: 0, z: 0, a: 0, pitch: 0, roll: 0 }, S: T.spec, idx: 0, air: false, collide() {}, traffic() {}, allowed: () => true, sync() {} });
   const balls = new Balls({ add() {} }, (m) => m);
   balls.spawn({ pos: new THREE.Vector3(0, 1.5, 0), vel: new THREE.Vector3(22, 14, 3), color: '#f00' });
@@ -192,6 +192,40 @@ check('tracks blend, wrap angles, snap on teleports and put the real state back'
   o.x = 50;
   tr.end();
   assert.equal(tr.at(0.1)[0], 50, 'teleport snaps');
+});
+
+check('a frame with no step never blends stale state over a mount: the avatar stays on the bike', () => {
+  const scene = new THREE.Group(), bike = new THREE.Group(), root = new THREE.Object3D();
+  scene.add(bike, root);
+  bike.position.set(120, 4, -80);
+  const tr = new Track((v) => {
+    v.length = 0;
+    v.push(root.position.x, root.position.y, root.position.z, root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w);
+  }, (v) => {
+    root.position.set(v[0], v[1], v[2]);
+    root.quaternion.set(v[3], v[4], v[5], v[6]);
+  }, { quat: 3 });
+  const clock = new FixedStep();
+  let walk = 0;
+  const frame = (dt) => {
+    tr.restore();
+    const n = clock.advance(dt);
+    for (let i = 0; i < n; i++) {
+      if (i === n - 1) tr.begin();
+      if (root.parent === scene) root.position.set(119 + (walk += 0.02), 4, -80);
+    }
+    if (n) tr.end();
+    tr.show(clock.alpha);
+  };
+  for (let i = 0; i < 30; i++) frame(1 / 144);
+  bike.add(root);
+  root.position.set(0, 0.11, -0.2);
+  root.rotation.set(0, 0, 0);
+  for (let i = 0; i < 30; i++) {
+    frame(1 / 144);
+    const w = root.getWorldPosition(new THREE.Vector3());
+    assert.ok(w.distanceTo(bike.position) < 0.3, 'avatar ' + w.distanceTo(bike.position).toFixed(1) + ' m from the bike on frame ' + i);
+  }
 });
 
 console.log(checks + ' fixed-step checks passed');

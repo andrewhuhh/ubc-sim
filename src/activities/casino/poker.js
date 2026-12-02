@@ -8,7 +8,8 @@ import { step, esc, CardRow, ChipStacks, Plaque, cardMaterial, heldCardMaterial,
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
 import { POKER, spendable } from './house.js';
-import { balance, money, holdWallet } from '../../economy/wallet.js';
+import { balance, money } from '../../economy/wallet.js';
+import { Reveal } from '../../economy/reveal.js';
 import { join, now, online } from '../../net/casino.js';
 import { stat } from '../../core/stats.js';
 
@@ -48,7 +49,7 @@ export class Poker {
     this.leaving = 0;
     this.msg = '';
     this.award = null;
-    this.release = null;
+    this.gate = new Reveal();
     this.shownAt = -1;
     this.seatsAt = b.seats;
     this.board = new CardRow(fest.props, [0, 1, 2, 3, 4].map(() => [new THREE.Vector3(), 0]));
@@ -115,10 +116,7 @@ export class Poker {
       if (m[2] === this.pending) this.pending = 0;
       this.msg = ERRS[m[3]] || 'The dealer refused that.';
     } else if (kind === 'paid') this.msg = 'Cashed out ' + money(m[2]) + '.';
-    else if (kind === 'down') {
-      this.pending = 0;
-      this.landed();
-    }
+    else if (kind === 'down') this.pending = 0;
     this.sync();
   }
 
@@ -127,29 +125,37 @@ export class Poker {
     if (d.n !== this.d?.n) {
       this.flips.fill(0);
       this.award = null;
+      this.landed();
     }
     this.d = d;
     const m = this.mine, L = this.legal();
     if (L?.raise && (this.raiseTo < L.minTo || this.raiseTo > L.maxTo)) this.raiseTo = L.minTo;
     if (d.ph === 'done' && d.r && this.shownAt !== d.n) {
       this.shownAt = d.n;
-      const won = winnings(d), w = d.r.pots[0]?.winners[0];
-      if (m?.s.in) {
-        stat('holdem.hand');
-        if (won[m.i]) stat('holdem.win');
-        this.release?.();
-        this.release = holdWallet();
-      }
+      const won = winnings(d), w = d.r.pots[0]?.winners[0], me = m?.s.in ? m.i : -1;
+      this.landed();
+      this.gate.open(POKER.reveal, me >= 0);
       this.award = { t: 0, won };
-      if (d.s[w]) this.fest.say(this.b.npc, d.s[w].nm + ' wins ' + money(won[w]) + (d.r.pots[0].hand ? ' with ' + d.r.pots[0].hand.toLowerCase() : '') + '.', 4000);
-      this.fest.tone('sine', 660, 990, 0.25, 0.04);
+      this.gate.after(() => {
+        if (me >= 0) {
+          stat('holdem.hand');
+          if (won[me]) stat('holdem.win');
+        }
+        if (d.s[w]) this.fest.say(this.b.npc, d.s[w].nm + ' wins ' + money(won[w]) + (d.r.pots[0].hand ? ' with ' + d.r.pots[0].hand.toLowerCase() : '') + '.', 4000);
+        this.fest.tone('sine', 660, 990, 0.25, 0.04);
+        this.sync();
+      });
     }
   }
 
-  /** The pot-award animation landed: the wallet may show what the hand settled. */
+  /** The pot-award animation landed: the winner, their stack and the wallet show what the hand settled. */
   landed() {
-    this.release?.();
-    this.release = null;
+    this.gate.settle();
+  }
+
+  /** A seat's stack as the table shows it: a pot still sliding over isn't in it yet. */
+  stack(d, i) {
+    return d.s[i].st - (this.gate.on && this.award ? this.award.won[i] : 0);
   }
 
   sync() {
@@ -234,7 +240,7 @@ export class Poker {
   seatInfo(d, i) {
     const s = d.s[i];
     const status = s.g ? 'away' : s.f && s.in ? 'fold' : s.a ? 'all-in' : !s.in && d.ph !== 'idle' && d.ph !== 'done' ? 'next hand' : '';
-    return { name: s.nm + (d.bt === i && d.ph !== 'idle' ? ' Ⓓ' : ''), stack: money(s.st), note: s.bt ? 'bet ' + money(s.bt) : status, on: d.tu === i, out: !!s.f || !!s.g, won: d.ph === 'done' && !!d.r?.pots.some((p) => p.winners.includes(i)) };
+    return { name: s.nm + (d.bt === i && d.ph !== 'idle' ? ' Ⓓ' : ''), stack: money(this.stack(d, i)), note: s.bt ? 'bet ' + money(s.bt) : status, on: d.tu === i, out: !!s.f || !!s.g, won: d.ph === 'done' && !this.gate.on && !!d.r?.pots.some((p) => p.winners.includes(i)) };
   }
 
   focus(P) {
@@ -272,13 +278,13 @@ export class Poker {
       info.push(['Buy in', money(this.buy), this.spendable < 0 ? 'lose' : '']);
       rows.push([{ kind: 'tray', a: 'buy', max: this.spendable }, { a: 'sit', label: this.pending ? 'Sitting…' : 'Sit down', kind: 'go', on: up && !this.pending && !full && this.buy >= BUY_MIN && this.spendable >= 0 }, { a: 'buy0', label: 'Clear', on: !this.pending && this.buy > 0 }]);
     }
-    if (m) rows.push([{ a: 'leave', label: 'Cash out ' + money(m.s.st) }]);
+    if (m) rows.push([{ a: 'leave', label: 'Cash out ' + money(this.stack(d, m.i)) }]);
     return { info, msg: this.status(d, m), rows, rules: m ? '' : this.rules };
   }
 
   status(d, m) {
     if (!online() && this.table) return "Can't reach the dealer.";
-    if (d?.ph === 'done' && d.r) return this.result(d);
+    if (d?.ph === 'done' && d.r) return this.gate.on ? 'Showdown' : this.result(d);
     if (!d || d.s.every((s) => !s)) return this.msg || 'Buy in to open the table';
     if (d.ph === 'idle') return this.msg || (d.s.filter((s) => s && s.st > 0).length < 2 ? 'Waiting for another player.' : 'Next hand is coming up.');
     const t = d.s[d.tu];

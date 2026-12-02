@@ -8,16 +8,16 @@ import { announce, roundEvent } from './news.js';
 import { BlackjackTables } from './blackjack.js';
 import { PokerTable, POKER_TABLE } from './poker.js';
 import { LiarsTable, LIARS_TABLE } from './liars.js';
-import { RACE_MIN, raceSpot, raceOrder, raceReturn } from '../src/activities/casino/racedata.js';
+import { RACE_MIN, RACE_REVEAL, raceSpot, raceOrder, raceReturn } from '../src/activities/casino/racedata.js';
 
 const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
 
-/** The shared-round games: which spots take bets, the minimum each player stakes per round, the draw and the payout, and the clock they run on. */
+/** The shared-round games: which spots take bets, the minimum each player stakes per round, how long the draw animates on the clients, the draw and the payout, and the clock they run on. */
 const GAMES = {
-  rl: { game: 'roulette', name: 'Roulette', ok: rouletteSpot, min: ROULETTE.min, draw: () => ({ n: WHEEL[rand(37)] }), pay: (bets, o) => rouletteReturn(bets, o.n) },
-  dc: { game: 'dice', name: 'Dice', ok: diceFace, min: DICE.min, draw: () => ({ dice: [rand(6) + 1, rand(6) + 1, rand(6) + 1] }), pay: (bets, o) => chuckReturn(bets, o.dice) },
-  b6: { game: 'bigsix', name: 'Big Six', ok: bigSixSpot, min: BIG6.min, draw: () => ({ i: rand(BIG_SIX.length) }), pay: (bets, o) => bigSixReturn(bets, o.i) },
-  hr: { game: 'race', name: NEWS.games.race, ok: raceSpot, min: RACE_MIN, race: true, draw: (r) => ({ order: raceOrder(r) }), pay: (bets, o, r) => raceReturn(bets, o.order, r) },
+  rl: { game: 'roulette', name: 'Roulette', ok: rouletteSpot, min: ROULETTE.min, reveal: ROULETTE.reveal, draw: () => ({ n: WHEEL[rand(37)] }), pay: (bets, o) => rouletteReturn(bets, o.n) },
+  dc: { game: 'dice', name: 'Dice', ok: diceFace, min: DICE.min, reveal: DICE.reveal, draw: () => ({ dice: [rand(6) + 1, rand(6) + 1, rand(6) + 1] }), pay: (bets, o) => chuckReturn(bets, o.dice) },
+  b6: { game: 'bigsix', name: 'Big Six', ok: bigSixSpot, min: BIG6.min, reveal: BIG6.reveal, draw: () => ({ i: rand(BIG_SIX.length) }), pay: (bets, o) => bigSixReturn(bets, o.i) },
+  hr: { game: 'race', name: NEWS.games.race, ok: raceSpot, min: RACE_MIN, reveal: RACE_REVEAL, race: true, draw: (r) => ({ order: raceOrder(r) }), pay: (bets, o, r) => raceReturn(bets, o.order, r) },
 };
 
 /**
@@ -30,11 +30,12 @@ export class Casino extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.timing = timing(env);
+    this.k = this.timing.round / CASINO.round;
     this.byWs = new WeakMap();
     this.rounds = {};
     this.bj = new BlackjackTables(this);
-    this.poker = new PokerTable(this, this.timing.round / CASINO.round);
-    this.liars = new LiarsTable(this, this.timing.round / CASINO.round);
+    this.poker = new PokerTable(this, this.k);
+    this.liars = new LiarsTable(this, this.k);
     this.seated = { [POKER_TABLE]: this.poker, [LIARS_TABLE]: this.liars };
     for (const ws of ctx.getWebSockets()) this.add(ws, ws.deserializeAttachment() || {});
     ctx.blockConcurrencyWhile(async () => {
@@ -196,7 +197,7 @@ export class Casino extends DurableObject {
       const pay = g.pay(p.bets, st.out, st.r);
       results[account] = { stake: p.staked, pay };
       if (pay) st.owe.push({ account, c: pay, key: id + ':' + st.r + ':' + account + ':pay', game: g.game, name: p.name });
-      this.settled(account, g.name, pay - p.staked);
+      this.settled(account, g.name, pay - p.staked, Math.round(g.reveal * this.k));
     }
     await this.save(id);
     for (const c of this.conns()) if (c.subs.has(id) || results[c.account]) this.text(c, ['draw', id, st.r, st.out, results[c.account] || { stake: 0, pay: 0 }]);
@@ -218,11 +219,11 @@ export class Casino extends DurableObject {
   /**
    * The one hook every table calls when a round or hand settles: once per player with their net result in cents (payouts
    * less every stake that round, splits and doubles included) and the game's name from NEWS.games. Big wins and losses
-   * go to the room (roundEvent in server/news.js).
+   * go to the room (roundEvent in server/news.js) after ms, once the clients' animation of the result has landed.
    */
-  settled(account, game, net) {
+  settled(account, game, net, after = 0) {
     const e = roundEvent(account, game, net);
-    if (e) this.ctx.waitUntil?.(announce(this.env, this.room, [e]));
+    if (e) this.ctx.waitUntil?.(after ? new Promise((r) => setTimeout(r, after)).then(() => announce(this.env, this.room, [e])) : announce(this.env, this.room, [e]));
   }
 
   felt(id) {
