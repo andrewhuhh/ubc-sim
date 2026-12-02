@@ -43,7 +43,7 @@ export class GunClub {
     this.ctx = ctx;
     this.ui = ui;
     this.f = frame(G.at, G.heading);
-    this.best = loadBest('ubcsim.gunclub');
+    this.best = loadBest('ubcsim.gunclub', (v) => { this.best = v; });
     this.loaned = false;
     this.stage = null;
     this.time = 0;

@@ -3,6 +3,7 @@ import { heightAt, GROUND } from '../../world/terrain.js';
 import { paintMaterial } from '../../render/paint.js';
 import { TRIALS, TRIAL, VEHICLES, MODES, presets } from './trialroutes.js';
 import { bindings as K } from '../../core/bindings.js';
+import { saves } from '../../net/saves.js';
 
 const $ = (id) => document.getElementById(id);
 const ground = (x, z) => heightAt(x, z) + GROUND;
@@ -92,6 +93,7 @@ export class TimeTrials {
     this.holdStart = null;
     this.last = new THREE.Vector3();
     this.best = this.load();
+    saves.onReplace('trials', () => { this.best = this.load(); });
     this.heard = new Map();
     this.dirty = true;
     this.postMat = paintMaterial(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7, flatShading: true }));
@@ -478,14 +480,11 @@ export class TimeTrials {
   }
 
   load() {
-    try {
-      const v = JSON.parse(localStorage.getItem('ubcsim.trials'));
-      if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([, b]) => Number.isFinite(b?.t)));
-    } catch {}
-    return {};
+    const v = saves.get('trials');
+    return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, b]) => Number.isFinite(b?.t))) : {};
   }
 
   save() {
-    try { localStorage.setItem('ubcsim.trials', JSON.stringify(this.best)); } catch {}
+    saves.set('trials', this.best);
   }
 }

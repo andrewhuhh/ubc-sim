@@ -16,7 +16,7 @@ export class DanceClub {
     this.ctx = ctx;
     this.ui = ui;
     this.site = new Site(ctx, (it) => it.spec?.title === D.nest, D.floor);
-    this.best = loadBest('ubcsim.dance');
+    this.best = loadBest('ubcsim.dance', (v) => { this.best = v; });
     this.groove = new Groove(ctx.sound, D.bpm);
     this.bar = this.groove.beat * 4;
     this.run = null;

@@ -137,7 +137,7 @@ const storage = new Map();
 const net = new Map();
 for (const m of mods.values()) {
   for (const k of m.src.matchAll(/['"](ubcsim\.[\w.-]+)['"]/g)) bucket(storage, k[1], () => new Set()).add(mod(m.file));
-  for (const k of m.src.matchAll(/\bstore\.(?:get|set)\(\s*['"]([\w.-]+)['"]/g)) bucket(storage, 'ubcsim.' + k[1], () => new Set()).add(mod(m.file));
+  for (const k of m.src.matchAll(/\b(?:store|saves)\.(?:get|set|onReplace)\(\s*['"]([\w.-]+)['"]/g)) bucket(storage, 'ubcsim.' + k[1], () => new Set()).add(mod(m.file));
   for (const k of m.src.matchAll(/\.(send|on)\(\s*['"]([\w-]+)['"]/g)) bucket(net, k[2], () => ({ send: new Set(), on: new Set() }))[k[1]].add(mod(m.file));
 }
 const system = /const SYSTEM = new Set\((\[[^\]]*\])\)/.exec(mods.get(path.join(SRC, 'net', 'net.js'))?.src || '');

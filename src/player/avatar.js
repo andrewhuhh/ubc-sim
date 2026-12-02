@@ -1,67 +1,9 @@
 import * as THREE from 'three';
 import { PaintMarks, bodyPaintMaterial, splitParts, rayParts } from '../render/bodypaint.js';
 import { paintMaterial } from '../render/paint.js';
+import { DEFAULT_LOOK, BONE_GROUP, mergeParts, buildBody, nameSprite } from './look.js';
 
-export const DEFAULT_LOOK = {
-  build: 'broad',
-  top: 'hoodie',
-  hair: 'short',
-  bag: 'none',
-  topColor: '#002145',
-  pantsColor: '#2f3a4a',
-  skin: '#e0b48f',
-  hairColor: '#2b1d14',
-};
-
-export const SWATCHES = {
-  topColor: ['#002145', '#0055b7', '#f2a900', '#c8102e', '#2e7d4f', '#6b4fa0', '#e9e4da', '#1d1d1f'],
-  pantsColor: ['#2f3a4a', '#1d1d1f', '#5b4a3a', '#7a8a99', '#3c5a40', '#c9b99a'],
-  skin: ['#f3d2b8', '#e0b48f', '#c48d64', '#9c6a45', '#6e4a2f', '#4a3121'],
-  hairColor: ['#1b1410', '#2b1d14', '#5a3a22', '#a0703f', '#d9b46c', '#b5452a', '#9aa3ad', '#e8e1d4'],
-};
-
-const OUTFITS = {
-  '#002145': ['#c9b99a', '#7a8a99', '#1d1d1f', '#5b4a3a'],
-  '#0055b7': ['#c9b99a', '#1d1d1f', '#2f3a4a', '#7a8a99'],
-  '#f2a900': ['#2f3a4a', '#1d1d1f', '#5b4a3a'],
-  '#c8102e': ['#1d1d1f', '#2f3a4a', '#c9b99a'],
-  '#2e7d4f': ['#c9b99a', '#1d1d1f', '#5b4a3a', '#2f3a4a'],
-  '#6b4fa0': ['#1d1d1f', '#2f3a4a', '#7a8a99'],
-  '#e9e4da': ['#2f3a4a', '#3c5a40', '#5b4a3a', '#1d1d1f', '#7a8a99'],
-  '#1d1d1f': ['#7a8a99', '#c9b99a', '#2f3a4a', '#3c5a40'],
-};
-const HAIR_BY_SKIN = [
-  [3, 4, 4, 3, 3, 2, 0.4, 0.4],
-  [4, 5, 4, 2, 1.5, 1, 0.4, 0.3],
-  [5, 5, 3, 1, 0.5, 0.4, 0.3, 0.2],
-  [6, 4, 2, 0.6, 0.2, 0.2, 0.3, 0.2],
-  [7, 3, 1, 0.3, 0.1, 0.1, 0.3, 0.2],
-  [7, 3, 1, 0.3, 0.1, 0.1, 0.3, 0.2],
-];
-
-const weighted = (rng, items, weights) => {
-  let r = rng() * weights.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < items.length; i++) if ((r -= weights[i]) < 0) return items[i];
-  return items[items.length - 1];
-};
-
-export function randomLook(rng = Math.random) {
-  const skinIndex = Math.floor(rng() * SWATCHES.skin.length);
-  const hairColor = weighted(rng, SWATCHES.hairColor, HAIR_BY_SKIN[skinIndex]);
-  const tops = Object.keys(OUTFITS).filter((c) => !(hairColor === '#b5452a' && c === '#c8102e'));
-  const topColor = tops[Math.floor(rng() * tops.length)];
-  const pants = OUTFITS[topColor];
-  return {
-    build: rng() < 0.5 ? 'broad' : 'slim',
-    top: weighted(rng, ['hoodie', 'tee', 'jacket'], [4, 4, 3]),
-    hair: weighted(rng, ['short', 'long', 'bun', 'curly', 'none'], [4, 3, 2, 2, 0.6]),
-    bag: rng() < 0.55 ? 'backpack' : 'none',
-    topColor,
-    pantsColor: pants[Math.floor(rng() * pants.length)],
-    skin: SWATCHES.skin[skinIndex],
-    hairColor,
-  };
-}
+const HM = new THREE.Matrix4();
 
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
@@ -90,6 +32,19 @@ export const BIKE = {
   pedalX: 0.13,
   grip: new THREE.Vector3(0.22, 1.06, 0.36),
 };
+
+const MANTLE_KEYS = [
+  [0, { hipY: 0, hipX: 0, spX: 0.1, hdX: -0.45, shX: -2.7, elX: -0.95, thX0: -0.3, kn0: 0.5, ft0: -0.2, thX1: -0.15, kn1: 0.4, ft1: -0.2 }],
+  [0.25, { hipY: 0, hipX: 0.15, spX: 0.45, hdX: -0.1, shX: -1.4, elX: -1.9, thX0: -0.6, kn0: 1.1, ft0: -0.1, thX1: -0.1, kn1: 0.6, ft1: -0.2 }],
+  [0.5, { hipY: -0.05, hipX: 0.35, spX: 0.75, hdX: 0.25, shX: 0.15, elX: -0.25, thX0: -1.75, kn0: 2.1, ft0: 0.3, thX1: 0.25, kn1: 0.5, ft1: 0.1 }],
+  [0.75, { hipY: -0.04, hipX: 0.15, spX: 0.4, hdX: 0.05, shX: -0.1, elX: -0.4, thX0: -0.9, kn0: 1.2, ft0: -0.1, thX1: -0.6, kn1: 1.3, ft1: 0.2 }],
+  [1, { hipY: 0, hipX: 0, spX: 0.08, hdX: 0, shX: 0, elX: -0.25, thX0: -0.1, kn0: 0.2, ft0: -0.1, thX1: -0.1, kn1: 0.2, ft1: -0.1 }],
+];
+
+const TURN = Math.PI * 2;
+const SPIN = { flip: 12.5, roll: 10.5 };
+const FLIPS = [3, 2, 1.5, 1.5];
+const FIDGETS = ['shift', 'look', 'stretch', 'watch', 'tap'];
 
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -134,61 +89,6 @@ function reachArm(p, i, target, sh) {
   p['elZ' + i] = 0;
 }
 
-function nameSprite(text) {
-  const cv = document.createElement('canvas');
-  const g = cv.getContext('2d');
-  const font = '600 34px system-ui, -apple-system, Segoe UI, sans-serif';
-  g.font = font;
-  const w = Math.ceil(g.measureText(text).width) + 40;
-  cv.width = w;
-  cv.height = 56;
-  g.font = font;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.lineJoin = 'round';
-  g.shadowColor = 'rgba(0, 14, 36, 0.6)';
-  g.shadowBlur = 10;
-  g.lineWidth = 6;
-  g.strokeStyle = 'rgba(0, 14, 36, 0.9)';
-  g.strokeText(text, w / 2, 29);
-  g.shadowBlur = 0;
-  g.fillStyle = '#fbf7ee';
-  g.fillText(text, w / 2, 29);
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-  s.scale.set((w / 56) * 0.22, 0.22, 1);
-  return s;
-}
-
-const BONE_GROUP = [0, 0, 0, 0, 1, 4, 4, 4, 2, 2, 2, 2, 5, 5, 5, 3, 3, 3, 3];
-const HM = new THREE.Matrix4();
-
-function mergeParts(parts) {
-  const pos = [], nor = [], col = [], idx = [], wgt = [], part = [];
-  const c = new THREE.Color();
-  for (const [g0, bone, hex] of parts) {
-    const g = g0.index ? g0.toNonIndexed() : g0;
-    c.set(hex);
-    pos.push(...g.attributes.position.array);
-    nor.push(...g.attributes.normal.array);
-    for (let i = 0; i < g.attributes.position.count; i++) {
-      col.push(c.r, c.g, c.b);
-      idx.push(bone, 0, 0, 0);
-      wgt.push(1, 0, 0, 0);
-      part.push(BONE_GROUP[bone]);
-    }
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
-  out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wgt, 4));
-  out.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
-  return out;
-}
-
 export class Avatar {
   constructor(look) {
     this.root = new THREE.Group();
@@ -217,6 +117,26 @@ export class Avatar {
     this.acc = 0;
     this.lastSpeed = 0;
     this.groove = null;
+    this.lipW = 0;
+    this.mw = 0;
+    this.mk = 0;
+    this.yaw = null;
+    this.turn = 0;
+    this.lean = 0;
+    this.go = 0;
+    this.brake = 0;
+    this.airT = 0;
+    this.lead = 0;
+    this.hop = 0;
+    this.hopW = 0;
+    this.takeoff = 0;
+    this.heavy = 0;
+    this.idle = { t: 0, next: 4 + Math.random() * 4, kind: null, k: 0, dur: 0, side: 1 };
+    this.trick = null;
+    this.style = 0;
+    this.ropeW = 0;
+    this.act = 0;
+    this.fx = { act: 0, t: 9, flip: 0, tuck: 0, mk: 0, trick: null };
     this.setLook(look);
   }
 
@@ -278,115 +198,6 @@ export class Avatar {
     this.skeleton = new THREE.Skeleton(bones, rest);
   }
 
-  geometry(L) {
-    const D = this.dims;
-    const parts = [], pack = [];
-    const add = (g, b, hex, list = parts) => list.push([g, this.bones.indexOf(b), hex]);
-    const cyl = (rt, rb, h, seg, x, y, z, sz = 1, open = false) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open).scale(1, 1, sz).translate(x, y, z);
-    const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-    const ball = (r, ws, hs, x, y, z) => new THREE.SphereGeometry(r, ws, hs).translate(x, y, z);
-    const top = L.topColor;
-    const dark = '#' + new THREE.Color(top).multiplyScalar(0.72).getHexString();
-    const front = D.chest * 0.62;
-    const hy = 1.68;
-
-    add(cyl(D.waist, D.waist + 0.006, 0.19, 8, 0, 0.905, 0, 0.74), this.hips, L.pantsColor);
-    add(cyl(D.waist + 0.012, D.waist + 0.002, 0.25, 8, 0, 1.1, 0, 0.72), this.spine, top);
-    add(cyl(D.chest, D.waist + 0.012, 0.28, 8, 0, 1.35, 0, 0.66), this.chest, top);
-    add(cyl(0.05, 0.056, 0.13, 6, 0, 1.52, 0, 1, true), this.neck, L.skin);
-    add(new THREE.SphereGeometry(0.142, 10, 7).scale(1, 1.08, 1.02).translate(0, hy, 0.005), this.head, L.skin);
-    for (const sx of [-1, 1]) {
-      add(box(0.032, 0.048, 0.03, sx * 0.05, hy + 0.012, 0.134), this.head, '#18181c');
-      add(box(0.032, 0.062, 0.045, sx * 0.142, hy - 0.005, 0), this.head, L.skin);
-    }
-    add(box(0.03, 0.042, 0.03, 0, hy - 0.022, 0.145), this.head, L.skin);
-
-    if (L.hair === 'short' || L.hair === 'long' || L.hair === 'bun') {
-      add(new THREE.SphereGeometry(0.151, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.08, 1.05).rotateX(-0.55).translate(0, hy, 0), this.head, L.hairColor);
-    }
-    if (L.hair === 'long') {
-      add(box(0.29, 0.38, 0.07, 0, hy - 0.12, -0.11), this.head, L.hairColor);
-      for (const sx of [-1, 1]) add(box(0.04, 0.27, 0.16, sx * 0.146, hy - 0.06, -0.025), this.head, L.hairColor);
-    }
-    if (L.hair === 'bun') add(ball(0.085, 8, 6, 0, hy + 0.16, -0.09), this.head, L.hairColor);
-    if (L.hair === 'curly') {
-      for (let k = 0; k < 14; k++) {
-        const el = k < 8 ? 0.35 : k < 13 ? 0.95 : 1.5;
-        const az = k < 8 ? 0.9 + (k / 7) * (Math.PI * 2 - 1.8) : k < 13 ? ((k - 8) / 5) * Math.PI * 2 + 0.3 : 0;
-        const r = k < 8 ? 0.072 : 0.078;
-        add(new THREE.IcosahedronGeometry(r, 0).translate(Math.sin(az) * Math.cos(el) * 0.137, hy + Math.sin(el) * 0.15, Math.cos(az) * Math.cos(el) * 0.137 - 0.01), this.head, L.hairColor);
-      }
-    }
-
-    if (L.top === 'hoodie') {
-      add(new THREE.TorusGeometry(0.105, 0.045, 5, 9, Math.PI).rotateX(-Math.PI / 2).scale(1.05, 1, 0.95).translate(0, 1.475, -0.035), this.chest, dark);
-      add(box(D.waist * 1.25, 0.1, 0.03, 0, 1.06, D.waist * 0.72), this.spine, dark);
-      for (const sx of [-1, 1]) add(box(0.014, 0.12, 0.014, sx * 0.035, 1.39, front + 0.004), this.chest, '#f1f0ec');
-    } else if (L.top === 'jacket') {
-      add(cyl(0.088, 0.072, 0.08, 8, 0, 1.5, 0, 0.95, true), this.chest, dark);
-      add(box(0.022, 0.27, 0.02, 0, 1.35, front), this.chest, '#d9d6cf');
-      add(box(0.022, 0.25, 0.02, 0, 1.1, D.waist * 0.72 + 0.006), this.spine, '#d9d6cf');
-      for (const sx of [-1, 1]) add(box(0.06, 0.05, 0.02, sx * 0.08, 1.04, D.waist * 0.72), this.spine, dark);
-    } else {
-      add(box(0.12, 0.05, 0.02, 0, 1.38, front), this.chest, '#f2a900');
-    }
-    if (L.top !== 'tee') add(cyl(D.waist + 0.016, D.waist + 0.016, 0.05, 8, 0, 1.0, 0, 0.74, true), this.spine, dark);
-
-    for (let i = 0; i < 2; i++) {
-      const sx = i ? 1 : -1, ax = sx * D.sh, lx = sx * D.hip;
-      add(ball(0.066, 7, 5, ax, 1.42, 0), this.arms[i], top);
-      if (L.top !== 'tee') {
-        add(cyl(0.058, 0.05, 0.28, 7, ax, 1.28, 0), this.uppers[i], top);
-        add(ball(0.05, 6, 4, ax, 1.14, 0), this.elbows[i], top);
-        add(cyl(0.05, 0.043, 0.25, 7, ax, 1.015, 0), this.elbows[i], top);
-        add(cyl(0.047, 0.047, 0.035, 7, ax, 0.905, 0, 1, true), this.elbows[i], dark);
-      } else {
-        add(cyl(0.064, 0.06, 0.14, 7, ax, 1.35, 0), this.uppers[i], top);
-        add(cyl(0.047, 0.044, 0.16, 7, ax, 1.21, 0), this.uppers[i], L.skin);
-        add(ball(0.044, 6, 4, ax, 1.14, 0), this.elbows[i], L.skin);
-        add(cyl(0.044, 0.038, 0.25, 7, ax, 1.015, 0), this.elbows[i], L.skin);
-      }
-      add(box(0.042, 0.085, 0.075, ax, 0.845, 0.004), this.hands[i], L.skin);
-      add(box(0.024, 0.05, 0.026, ax - sx * 0.012, 0.87, 0.046), this.hands[i], L.skin);
-      add(cyl(0.088, 0.07, 0.44, 8, lx, 0.67, 0), this.legs[i], L.pantsColor);
-      add(ball(0.068, 6, 4, lx, 0.46, 0), this.shins[i], L.pantsColor);
-      add(cyl(0.067, 0.054, 0.38, 8, lx, 0.27, 0), this.shins[i], L.pantsColor);
-      add(box(0.115, 0.08, 0.25, lx, 0.05, 0.045), this.feet[i], '#f1f0ec');
-      add(box(0.12, 0.028, 0.262, lx, 0.014, 0.045), this.feet[i], '#3a3a42');
-    }
-
-    if (L.hat === 'cap') {
-      add(new THREE.SphereGeometry(0.158, 10, 4, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 0.9, 1.06).translate(0, hy + 0.03, -0.005), this.head, '#002145');
-      add(box(0.2, 0.016, 0.13, 0, hy + 0.035, 0.19), this.head, '#002145');
-      add(box(0.09, 0.07, 0.02, 0, hy + 0.09, 0.14), this.head, '#f2a900');
-      add(ball(0.018, 5, 3, 0, hy + 0.175, 0), this.head, '#f2a900');
-    } else if (L.hat === 'toque') {
-      add(new THREE.SphereGeometry(0.162, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5).scale(1, 1.25, 1.06).translate(0, hy + 0.02, -0.005), this.head, '#0055b7');
-      add(cyl(0.166, 0.166, 0.06, 10, 0, hy + 0.04, -0.005, 1.06, true), this.head, '#f2a900');
-      add(ball(0.05, 7, 5, 0, hy + 0.23, -0.01), this.head, '#f2a900');
-    }
-    if (L.scarf === 'ubc') {
-      add(new THREE.TorusGeometry(0.085, 0.038, 5, 10).rotateX(Math.PI / 2).translate(0, 1.49, 0.005), this.chest, '#0055b7');
-      for (let k = 0; k < 4; k++) add(box(0.075, 0.065, 0.03, 0.07, 1.39 - k * 0.065, front + 0.03), this.chest, k % 2 ? '#f2a900' : '#0055b7');
-    }
-    if (L.crest === 'ubc' && L.top !== 'tee') {
-      add(box(0.085, 0.1, 0.02, -0.095, 1.38, front - 0.006), this.chest, '#f2a900');
-      add(box(0.05, 0.055, 0.022, -0.095, 1.385, front - 0.005), this.chest, '#fbf7ee');
-    }
-
-    if (L.bag === 'backpack') {
-      add(box(0.27, 0.34, 0.13, 0, 1.25, -0.2), this.chest, '#3d4654', pack);
-      add(cyl(0.065, 0.065, 0.27, 8, 0, 0, 0).rotateZ(Math.PI / 2).translate(0, 1.42, -0.2), this.chest, '#3d4654', pack);
-      add(box(0.2, 0.13, 0.04, 0, 1.15, -0.285), this.chest, '#56627a', pack);
-      for (const sx of [-1, 1]) {
-        add(box(0.035, 0.3, 0.02, sx * 0.09, 1.33, front), this.chest, '#262b33', pack);
-        add(box(0.035, 0.02, 0.3, sx * 0.09, 1.49, -0.05), this.chest, '#262b33', pack);
-      }
-    }
-    this.packGeo = pack.length ? mergeParts(pack) : null;
-    return mergeParts(parts);
-  }
-
   setLook(look) {
     this.look = { ...DEFAULT_LOOK, ...look };
     const L = this.look;
@@ -398,7 +209,9 @@ export class Avatar {
     this.marks ??= new PaintMarks(6);
     this.marks.clear();
     this.paintUniforms ??= { uBodyPaint: { value: new Float32Array(96) }, uBodyPaintN: { value: 0 } };
-    this.mesh = new THREE.SkinnedMesh(this.geometry(L), bodyPaintMaterial(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), this.paintUniforms));
+    const built = buildBody(this, L);
+    this.packGeo = built.pack;
+    this.mesh = new THREE.SkinnedMesh(built.geo, bodyPaintMaterial(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), this.paintUniforms));
     this.mesh.onBeforeRender = () => {
       const u = this.paintUniforms;
       u.uBodyPaintN.value = this.marks.list.length ? this.marks.pack(u.uBodyPaint.value, 0, 6) : 0;
@@ -468,60 +281,72 @@ export class Avatar {
   }
 
   ground(s, speed) {
-    const a = smooth(0.15, 2.2, speed), r = smooth(4.8, 7.5, speed), still = 1 - a, t = this.t, ph = this.phase;
-    s.hipY = a * (Math.abs(Math.cos(ph)) - 0.63) * (0.05 + 0.04 * r) - 0.05 * r;
-    s.hipYaw = Math.sin(ph) * (0.1 + 0.05 * r) * a;
-    s.hipRoll = still * Math.sin(t * 0.45) * 0.03;
-    s.spX = 0.04 * a + 0.2 * r;
-    s.spY = -Math.sin(ph) * (0.15 + 0.08 * r) * a;
-    s.chX = still * Math.sin(t * 1.7) * 0.025;
+    const a = smooth(0.15, 1.6, speed), j = smooth(2.2, 4.2, speed), r = smooth(6, 10, speed), still = 1 - a, t = this.t, ph = this.phase;
+    const gait = (w, jog, sprint) => lerp(lerp(w, jog, j), sprint, r);
+    const amp = gait(0.5, 0.62, 0.85), knee = gait(0.75, 1.35, 1.75), bob = gait(0.045, 0.07, 0.085), arm = gait(0.45, 0.6, 0.9), elb = gait(0.3, 1.15, 1.5);
+    const wave = Math.abs(Math.cos(ph)) - 0.63;
+    s.hipY = a * bob * lerp(wave, -wave, j) - 0.03 * j - 0.03 * r;
+    s.hipYaw = Math.sin(ph) * gait(0.1, 0.12, 0.15) * a;
+    s.hipRoll = still * Math.sin(t * 0.45) * 0.03 + a * (1 - j) * 0.04 * Math.cos(ph);
+    s.spX = gait(0.04, 0.12, 0.26) * a;
+    s.spY = -Math.sin(ph) * gait(0.15, 0.18, 0.23) * a;
+    s.chX = Math.sin(t * (1.7 + 1.5 * j)) * (0.02 + 0.015 * j);
     s.hdX = -s.spX * 0.7;
     s.hdY = still * Math.sin(t * 0.29) * Math.sin(t * 0.13) * 0.5;
     for (let i = 0; i < 2; i++) {
       const q = ph + i * Math.PI, sw = Math.sin(q), sx = i ? 1 : -1;
-      const th = -sw * (0.45 + 0.4 * r) * a - 0.1 * r;
-      const kn = a * (0.1 + 0.2 * r + (0.8 + 0.9 * r) * Math.pow(Math.max(0, this.dir * Math.cos(q)), 1.5)) + still * 0.05;
+      const swing = Math.pow(Math.max(0, this.dir * Math.cos(q)), 1.5);
+      const th = -sw * amp * a - 0.1 * r;
+      const kn = a * (0.08 + 0.2 * j + knee * swing) + still * 0.05;
       s['thX' + i] = th;
       s['thZ' + i] = sx * 0.03 * still;
       s['kn' + i] = kn;
-      s['ft' + i] = -(th + kn) * 0.8;
-      s['shX' + i] = sw * (0.5 + 0.3 * r) * a;
-      s['shZ' + i] = sx * (0.07 + 0.1 * r + 0.02 * still * Math.sin(t * 1.7));
-      s['elX' + i] = -(0.15 + 0.15 * a + 1.25 * r + 0.3 * a * Math.max(0, -sw));
+      s['ft' + i] = -(th + kn) * 0.8 - 0.22 * a * sw * (1 - swing);
+      s['shX' + i] = sw * arm * a;
+      s['shZ' + i] = sx * (0.07 + 0.08 * j + 0.04 * r + 0.02 * still * Math.sin(t * 1.7));
+      s['elX' + i] = -(0.15 + elb * a + 0.3 * a * Math.max(0, -sw));
       s['haX' + i] = -0.1;
     }
   }
 
   air(s) {
-    const up = smooth(-4, 1.5, this.vy), t = this.t;
-    s.spX = lerp(-0.05, 0.12, up);
+    const up = smooth(-4, 1.5, this.vy), t = this.t, hop = this.hopW, fall = smooth(-10, -20, this.vy) * smooth(0.6, 1.2, this.airT);
+    s.spX = lerp(lerp(-0.05, 0.12, up), 0.2 * up, hop);
     s.hdX = lerp(0.12, -0.05, up);
     for (let i = 0; i < 2; i++) {
-      const sx = i ? 1 : -1, lead = i === 0;
-      const th = lerp(lead ? -0.35 : 0.12, lead ? -1.0 : 0.2, up);
-      const kn = lerp(lead ? 0.45 : 0.25, lead ? 1.45 : 0.55, up);
-      s['thX' + i] = th;
+      const sx = i ? 1 : -1, lead = i === this.lead, o = i * Math.PI;
+      const th = lerp(lerp(lead ? -0.35 : 0.12, lead ? -1.0 : 0.2, up), lerp(-0.25, -1.1, up), hop);
+      const kn = lerp(lerp(lead ? 0.45 : 0.25, lead ? 1.45 : 0.55, up), lerp(0.4, 1.6, up), hop);
+      s['thX' + i] = lerp(th, -0.55 + 0.45 * Math.sin(t * 6 + o), fall);
       s['thZ' + i] = sx * 0.06;
-      s['kn' + i] = kn;
-      s['ft' + i] = -(th + kn) * 0.5;
-      s['shX' + i] = lerp(-0.25 + 0.2 * Math.sin(t * 8 + i * Math.PI), -0.7, up);
-      s['shZ' + i] = sx * lerp(1.2, 0.3, up);
+      s['kn' + i] = lerp(kn, 0.9 + 0.4 * Math.cos(t * 6 + o), fall);
+      s['ft' + i] = -(s['thX' + i] + s['kn' + i]) * 0.5;
+      s['shX' + i] = lerp(lerp(-0.25 + 0.2 * Math.sin(t * 8 + o), -0.7, up), lerp(-0.4, -2.2, up), hop);
+      s['shZ' + i] = sx * lerp(lerp(1.2, 0.3, up), lerp(0.5, 0.25, up), hop);
       s['elX' + i] = lerp(-0.35, -0.8, up);
+      s['shX' + i] = lerp(s['shX' + i], -1.6 + 1.1 * Math.sin(t * 7 + o), fall);
+      s['shZ' + i] = lerp(s['shZ' + i], sx * (1.1 + 0.3 * Math.sin(t * 5 + i)), fall);
+      s['elX' + i] = lerp(s['elX' + i], -0.5, fall);
     }
+    s.spX = lerp(s.spX, -0.1, fall);
+    s.hdX = lerp(s.hdX, 0.25, fall);
   }
 
-  climb(s) {
-    const c = Math.sin(this.phase);
-    s.spX = 0.08;
-    s.hdX = -0.4;
+  climb(s, speed) {
+    const move = smooth(0.4, 2.5, Math.abs(this.vy) + speed), still = 1 - move, lip = this.lipW * still, c = Math.sin(this.phase), t = this.t;
+    s.spX = 0.08 + 0.04 * still - 0.06 * lip;
+    s.hdX = -0.4 - 0.15 * lip;
+    s.hipZ = -0.05 * lip;
+    s.hipRoll = 0.03 * Math.sin(t * 1.3) * still;
     for (let i = 0; i < 2; i++) {
-      const sx = i ? 1 : -1, g = i ? -c : c;
-      s['shX' + i] = -2.75 + 0.35 * g;
-      s['shZ' + i] = sx * 0.2;
-      s['elX' + i] = -(0.45 - 0.35 * g);
-      s['thX' + i] = -0.6 + 0.5 * g;
-      s['kn' + i] = 1.0 - 0.45 * g;
-      s['ft' + i] = -0.2;
+      const sx = i ? 1 : -1, g = (i ? -c : c) * move, sway = 0.05 * Math.sin(t * 1.6 + i * 0.9) * still;
+      s['shX' + i] = lerp(-2.75 + 0.35 * g + sway, -2.7, lip);
+      s['shZ' + i] = sx * lerp(0.2 + 0.06 * still, 0.3, lip);
+      s['elX' + i] = -lerp(lerp(0.45 - 0.35 * g, 0.3, still), 0.95, lip);
+      s['haX' + i] = -0.3 * lip;
+      s['thX' + i] = lerp(lerp(i ? -0.5 : -0.25, -0.6 + 0.5 * g, move), -0.15 + sway, lip);
+      s['kn' + i] = lerp(lerp(i ? 0.8 : 0.55, 1.0 - 0.45 * g, move), 0.35 + (i ? 0.1 : 0), lip);
+      s['ft' + i] = lerp(-0.2, 0.15, lip);
     }
   }
 
@@ -595,10 +420,21 @@ export class Avatar {
   animate(dt, mode, speed = 0, o = {}) {
     this.t += dt;
     const st = mode === 'idle' || mode === 'walk' ? 'ground' : STATES.includes(mode) ? mode : 'ground';
-    if (this.prev === 'air' && st === 'ground' && this.vy < -3.5) this.land = Math.min(1, (-this.vy - 2.5) / 9);
+    if (this.prev === 'air' && st === 'ground' && this.vy < -3.5) {
+      this.land = Math.min(1, (-this.vy - 2.5) / 9);
+      this.heavy = smooth(13, 20, -this.vy);
+    }
+    if (this.prev === 'ground' && st === 'air' && (o.vy ?? 0) > 2) {
+      this.takeoff = 1;
+      this.lead = Math.sin(this.phase) > 0 ? 1 : 0;
+      this.hop = speed < 1.5 ? 1 : 0;
+    }
+    this.airT = st === 'air' ? this.airT + dt : 0;
     this.prev = st;
     this.vy = o.vy ?? 0;
-    this.land *= Math.exp(-6 * dt);
+    this.land *= Math.exp(-(6 - 3 * this.heavy) * dt);
+    this.takeoff *= Math.exp(-9 * dt);
+    this.hopW += ((this.hop || 0) - this.hopW) * (1 - Math.exp(-10 * dt));
     this.waveT += dt;
     this.wv += ((this.waveT < 1.8 ? 1 : 0) - this.wv) * (1 - Math.exp(-12 * dt));
 
@@ -608,13 +444,26 @@ export class Avatar {
     } else if (st !== 'ground') {
       this.dir = 1;
     }
-    if (st === 'ground') this.phase += dt * Math.min(15, 1.8 + speed * 1.4) * this.dir * smooth(0.05, 0.4, speed);
-    else if (st === 'climb') this.phase += dt * 9;
+    if (st === 'ground') {
+      const j = smooth(2.2, 4.2, speed), r = smooth(6, 10, speed), stride = 1.62 * Math.sin(lerp(lerp(0.5, 0.62, j), 0.85, r)) * (1 + 0.8 * j + 0.6 * r);
+      this.phase += dt * Math.min(15, Math.max(1.8, (Math.PI * speed) / stride)) * this.dir * smooth(0.05, 0.4, speed);
+    }
+    else if (st === 'climb') this.phase += dt * (this.vy * 1.25 + speed * 2.5);
     else if (st === 'swim') this.phase += dt * (2.6 + speed * 0.9);
 
+    this.acc += ((speed - this.lastSpeed) / Math.max(dt, 1e-3) - this.acc) * (1 - Math.exp(-(o.bike ? 4 : 10) * dt));
+    if (st === 'ground' && !o.bike) {
+      if (this.acc < -9 && speed > 0.5) this.brake = Math.max(this.brake, Math.min(1, -this.acc / 25) * smooth(2.5, 6, this.lastSpeed));
+      this.go += (Math.min(1, Math.max(0, this.acc / 14)) * smooth(0.2, 1, speed) - this.go) * (1 - Math.exp(-8 * dt));
+    } else this.go = 0;
+    this.brake *= Math.exp(-4 * dt);
+    const yaw = this.root.rotation.y, dyaw = this.yaw == null ? 0 : Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw));
+    this.yaw = yaw;
+    this.turn += ((dt > 0 ? dyaw / dt : 0) - this.turn) * (1 - Math.exp(-8 * dt));
+    const lean = st === 'ground' && !o.slide ? Math.max(-0.3, Math.min(0.3, this.turn * speed * 0.035)) : 0;
+    this.lean += (lean - this.lean) * (1 - Math.exp(-8 * dt));
+    this.body.rotation.z = -this.lean;
     if (o.bike) {
-      const acc = (speed - this.lastSpeed) / Math.max(dt, 1e-3);
-      this.acc += (acc - this.acc) * (1 - Math.exp(-4 * dt));
       const pedal = o.pedal ?? (speed > 0.5 && this.acc > -1.2);
       this.pw += ((pedal ? 1 : 0) - this.pw) * (1 - Math.exp(-5 * dt));
       if (pedal) {
@@ -630,6 +479,7 @@ export class Avatar {
       }
     }
     this.lastSpeed = speed;
+    this.lipW += ((o.lip ? 1 : 0) - this.lipW) * (1 - Math.exp(-10 * dt));
 
     const k = 1 - Math.exp(-12 * dt);
     const p = this.p, s = this.s;
@@ -658,7 +508,40 @@ export class Avatar {
         p['shX' + i] -= 0.3 * L;
         p['elX' + i] -= 0.4 * L;
       }
+      const H = L * this.heavy;
+      if (H > 0.001) {
+        p.hipY -= 0.22 * H;
+        p.spX += 0.25 * H;
+        p.hdX -= 0.35 * H;
+        for (let i = 0; i < 2; i++) {
+          p['thX' + i] -= 0.4 * H;
+          p['kn' + i] += 0.8 * H;
+          p['ft' + i] -= 0.4 * H;
+        }
+        p.shX1 = lerp(p.shX1, -0.9, H);
+        p.shZ1 = lerp(p.shZ1, 0.25, H);
+        p.elX1 = lerp(p.elX1, -0.15, H);
+        p.shX0 = lerp(p.shX0, 0.6, H);
+        p.shZ0 = lerp(p.shZ0, -0.6, H);
+      }
     }
+    const gw = this.w.ground;
+    if (this.go * gw > 0.001) {
+      p.spX += 0.2 * this.go * gw;
+      p.hdX -= 0.1 * this.go * gw;
+    }
+    const B = this.brake * gw;
+    if (B > 0.001) {
+      p.spX -= 0.3 * B;
+      p.hipY -= 0.08 * B;
+      for (let i = 0; i < 2; i++) {
+        p['kn' + i] += 0.4 * B;
+        p['shX' + i] = lerp(p['shX' + i], -0.6, B);
+        p['elX' + i] = lerp(p['elX' + i], -0.6, B);
+      }
+      p.thX0 -= 0.3 * B;
+    }
+    this.fidget(dt, p, gw * (1 - smooth(0.05, 0.4, speed)) * (1 - (o.crouch || 0)) * (o.hold || this.carryW > 0.01 || this.wv > 0.01 ? 0 : 1));
 
     const hold = o.hold || 0;
     if (hold > 0.001) {
@@ -717,33 +600,46 @@ export class Avatar {
       }
     }
 
-    const tuck = o.tuck || 0;
+    this.aerial(dt, p, o, speed);
+    const tuck = o.tuck || 0, roll = this.trick === 'roll', style = roll ? 0 : this.style;
     if (tuck > 0.001) {
+      const pose = [
+        { spX: 0.55, hd: 0.35, th: -1.9, kn: 2.2, sh: -0.8, shZ: null, el: -1.3 },
+        { spX: 0.7, hd: 0.3, th: -1.9, kn: 0.15, sh: -1.3, shZ: null, el: -0.2 },
+        { spX: -0.15, hd: -0.2, th: 0.1, kn: 0.1, sh: -0.3, shZ: 1.3, el: -0.2 },
+        { spX: 0, hd: 0, th: 0, kn: 0.1, sh: -0.6, shZ: 0.15, el: -2.2 },
+        { spX: 0.55, hd: 0.35, th: -1.9, kn: 2.2, sh: -0.8, shZ: null, el: -1.3 },
+      ][style];
       p.hipY -= 0.25 * tuck;
-      p.spX = lerp(p.spX, 0.55, tuck);
-      p.chX = lerp(p.chX, 0.3, tuck);
-      p.hdX = lerp(p.hdX, 0.35, tuck);
+      p.spX = lerp(p.spX, pose.spX, tuck);
+      p.chX = lerp(p.chX, 0.3 * Math.sign(pose.spX), tuck);
+      p.hdX = lerp(p.hdX, pose.hd, tuck);
       for (let i = 0; i < 2; i++) {
-        p['thX' + i] = lerp(p['thX' + i], -1.9, tuck);
-        p['kn' + i] = lerp(p['kn' + i], 2.2, tuck);
-        p['ft' + i] = lerp(p['ft' + i], 0.3, tuck);
-        p['shX' + i] = lerp(p['shX' + i], -0.8, tuck);
-        p['elX' + i] = lerp(p['elX' + i], -1.3, tuck);
+        p['thX' + i] = lerp(p['thX' + i], pose.th, tuck);
+        p['kn' + i] = lerp(p['kn' + i], pose.kn, tuck);
+        p['ft' + i] = lerp(p['ft' + i], 0.3 + (pose.kn < 1 ? 0.4 : 0), tuck);
+        p['shX' + i] = lerp(p['shX' + i], pose.sh, tuck);
+        if (pose.shZ != null) p['shZ' + i] = lerp(p['shZ' + i], (i ? 1 : -1) * pose.shZ, tuck);
+        p['elX' + i] = lerp(p['elX' + i], pose.el, tuck);
       }
+      if (roll && this.style) p.hipRoll += 0.45 * tuck;
     }
     const mt = o.mantle || 0;
-    if (mt > 0) {
-      const w = Math.min(1, mt * 8);
-      p.spX = lerp(p.spX, 0.45, w);
-      p.hdX = lerp(p.hdX, -0.15, w);
+    if (mt > 0) this.mk = mt;
+    this.mw += ((mt > 0 ? 1 : 0) - this.mw) * (1 - Math.exp(-(mt > 0 ? 40 : 12) * dt));
+    if (this.mw > 0.002) {
+      let j = 1;
+      while (j < MANTLE_KEYS.length - 1 && MANTLE_KEYS[j][0] < this.mk) j++;
+      const [k0, a] = MANTLE_KEYS[j - 1], [k1, b] = MANTLE_KEYS[j], u = smooth(0, 1, (this.mk - k0) / (k1 - k0)), w = this.mw;
+      const set = (key, v) => { p[key] = lerp(p[key], v, w); };
+      for (const key of ['hipY', 'hipX', 'spX', 'hdX', 'thX0', 'kn0', 'ft0', 'thX1', 'kn1', 'ft1']) set(key, lerp(a[key], b[key], u));
       for (let i = 0; i < 2; i++) {
-        p['shX' + i] = lerp(p['shX' + i], lerp(-2.8, -0.4, mt), w);
-        p['elX' + i] = lerp(p['elX' + i], lerp(-0.15, -1.3, mt), w);
+        set('shX' + i, lerp(a.shX, b.shX, u));
+        set('shY' + i, 0);
+        set('shZ' + i, (i ? 1 : -1) * 0.22);
+        set('elX' + i, lerp(a.elX, b.elX, u));
+        set('haX' + i, j === 2 ? 0.5 * Math.sin(Math.PI * u) : 0);
       }
-      p.thX0 = lerp(p.thX0, -0.3 - 1.5 * Math.sin(Math.PI * mt), w);
-      p.kn0 = lerp(p.kn0, 2, w);
-      p.thX1 = lerp(p.thX1, 0.3 * (1 - mt), w);
-      p.kn1 = lerp(p.kn1, 0.4 + 0.9 * mt, w);
     }
     const c = (o.crouch || 0) * (1 - (o.slide || 0)) * this.w.ground;
     if (c > 0.001) {
@@ -787,9 +683,161 @@ export class Avatar {
       set('haX1', 0.6);
     }
     this.groove?.(p);
-    p.hipX += o.flip || 0;
+    const flip = o.flip || 0;
+    p.hipX += !roll && style === 4 ? -flip : flip;
+    if (!roll && style === 3) p.hipYaw += flip;
     this.pose();
     if (cw > 0.001 && this.prop) this.place(cw);
+    const code = mt > 0 ? 3 : o.lip ? 4 : o.rope ? 7 : (o.kick || 0) > 0.3 ? 5 : (o.dbl || 0) > 0.3 ? 6 : this.trick === 'roll' ? 2 : this.trick ? 1 : 0;
+    this.act = code + (code === 1 || code === 2 ? this.style * 8 : 0);
+  }
+
+  remote(dt, act = 0) {
+    const F = this.fx, code = act & 7, spin = code === 1 || code === 2;
+    if (code !== F.act) {
+      F.t = 0;
+      if (code === 3) F.mk = 0;
+      if (spin) F.trick = code === 1 ? 'flip' : 'roll';
+    }
+    F.act = code;
+    F.t += dt;
+    if (spin) F.flip += dt * SPIN[F.trick];
+    else if (F.flip) {
+      const goal = Math.ceil(F.flip / TURN) * TURN;
+      F.flip = Math.min(goal, F.flip + 22 * dt);
+      if (F.flip >= goal) F.flip = 0;
+    }
+    F.tuck += ((spin ? 1 : 0) - F.tuck) * (1 - Math.exp(-14 * dt));
+    if (code === 3) F.mk = Math.min(1, F.mk + dt / 0.37);
+    return {
+      flip: F.flip,
+      trick: F.flip ? F.trick : null,
+      style: spin ? act >> 3 : this.style,
+      tuck: F.tuck < 0.002 ? 0 : F.tuck,
+      mantle: code === 3 ? Math.max(0.01, F.mk) : 0,
+      lip: code === 4,
+      rope: code === 7,
+      kick: code === 5 ? Math.max(0, 1 - F.t / 0.5) : 0,
+      dbl: code === 6 ? Math.max(0, 1 - F.t / 0.45) : 0,
+      climb: code === 3 || code === 4,
+    };
+  }
+
+  aerial(dt, p, o, speed) {
+    const trick = o.flip ? o.trick || 'flip' : null;
+    if (trick && trick !== this.trick) {
+      if (o.style != null) this.style = o.style;
+      else if (trick === 'roll') this.style = Math.random() < 0.5 ? 0 : 1;
+      else if (speed < 1.5) this.style = 4;
+      else {
+        let r = Math.random() * FLIPS.reduce((a, b) => a + b, 0);
+        this.style = FLIPS.findIndex((w) => (r -= w) < 0);
+      }
+    }
+    this.trick = trick;
+    const aw = this.w.air, T = this.takeoff * aw;
+    if (T > 0.001) {
+      const i = 1 - this.lead;
+      p['thX' + i] = lerp(p['thX' + i], 0.3, T * (1 - this.hopW));
+      p['kn' + i] = lerp(p['kn' + i], 0.15, T);
+      p['ft' + i] = lerp(p['ft' + i], 0.6, T);
+      for (let a = 0; a < 2; a++) p['shX' + a] = lerp(p['shX' + a], -1.6, T * 0.6);
+    }
+    const K = (o.kick || 0) * aw;
+    if (K > 0.001) {
+      const w = Math.min(1, K * 2);
+      p.spX = lerp(p.spX, -0.2, w);
+      p.hdX = lerp(p.hdX, -0.2, w);
+      p.thX0 = lerp(p.thX0, 0.5, w);
+      p.kn0 = lerp(p.kn0, 0.3, w);
+      p.thX1 = lerp(p.thX1, -1.0, w);
+      p.kn1 = lerp(p.kn1, 1.4, w);
+      for (let i = 0; i < 2; i++) {
+        p['shX' + i] = lerp(p['shX' + i], -2.0, w);
+        p['shZ' + i] = lerp(p['shZ' + i], (i ? 1 : -1) * 0.9, w);
+        p['elX' + i] = lerp(p['elX' + i], -0.3, w);
+      }
+    }
+    const D = (o.dbl || 0) * aw * (o.flip ? 0 : 1);
+    if (D > 0.001) {
+      const w = Math.min(1, D * 3), c = Math.cos(Math.PI * (1 - o.dbl));
+      p.thX0 = lerp(p.thX0, -0.9 * c - 0.2, w);
+      p.thX1 = lerp(p.thX1, 0.9 * c - 0.2, w);
+      for (let i = 0; i < 2; i++) {
+        p['kn' + i] = lerp(p['kn' + i], 0.5, w);
+        p['shX' + i] = lerp(p['shX' + i], -2.3, w);
+        p['shZ' + i] = lerp(p['shZ' + i], (i ? 1 : -1) * 0.5, w);
+      }
+    }
+    this.ropeW += ((o.rope ? 1 : 0) - this.ropeW) * (1 - Math.exp(-10 * dt));
+    const R = this.ropeW;
+    if (R > 0.001) {
+      const sway = 0.12 * Math.sin(this.t * 2.2);
+      p.spX = lerp(p.spX, 0.05, R);
+      p.hdX = lerp(p.hdX, -0.3, R);
+      p.shX1 = lerp(p.shX1, -3.0, R);
+      p.shZ1 = lerp(p.shZ1, 0.15, R);
+      p.elX1 = lerp(p.elX1, -0.05, R);
+      p.shX0 = lerp(p.shX0, -0.6, R);
+      p.shZ0 = lerp(p.shZ0, -0.7, R);
+      p.elX0 = lerp(p.elX0, -0.6, R);
+      for (let i = 0; i < 2; i++) {
+        p['thX' + i] = lerp(p['thX' + i], -0.35 + sway + (i ? 0.15 : 0), R);
+        p['kn' + i] = lerp(p['kn' + i], 0.5 + (i ? 0.2 : 0), R);
+        p['ft' + i] = lerp(p['ft' + i], 0.4, R);
+      }
+    }
+  }
+
+  fidget(dt, p, calm) {
+    const I = this.idle;
+    if (!I.kind) {
+      I.t = calm > 0.9 ? I.t + dt : 0;
+      if (I.t <= I.next) return;
+      I.kind = FIDGETS[Math.floor(Math.random() * FIDGETS.length)];
+      I.k = 0;
+      I.dur = I.kind === 'tap' ? 1.6 : I.kind === 'look' ? 2.6 : 2.2;
+      I.side = Math.random() < 0.5 ? -1 : 1;
+    }
+    I.k += dt;
+    if (I.k >= I.dur || calm < 0.05) {
+      I.kind = null;
+      I.t = 0;
+      I.next = 5 + Math.random() * 6;
+      return;
+    }
+    const w = calm * smooth(0, 0.45, I.k) * (1 - smooth(I.dur - 0.5, I.dur, I.k)), sd = I.side, i = sd > 0 ? 1 : 0, o = 1 - i;
+    if (w < 0.001) return;
+    if (I.kind === 'shift') {
+      p.hipRoll += 0.07 * sd * w;
+      p.spZ -= 0.05 * sd * w;
+      p['kn' + o] += 0.3 * w;
+      p['thX' + o] -= 0.15 * w;
+      p['ft' + o] -= 0.1 * w;
+    } else if (I.kind === 'look') {
+      p.hdY = lerp(p.hdY, sd * 0.9, w);
+      p.spY += 0.15 * sd * w;
+    } else if (I.kind === 'stretch') {
+      p.spX = lerp(p.spX, -0.18, w);
+      p.hdX = lerp(p.hdX, -0.3, w);
+      for (let a = 0; a < 2; a++) {
+        p['shX' + a] = lerp(p['shX' + a], -2.9, w);
+        p['shZ' + a] = lerp(p['shZ' + a], (a ? 1 : -1) * 0.3, w);
+        p['elX' + a] = lerp(p['elX' + a], -0.4, w);
+        p['haX' + a] = lerp(p['haX' + a], 0.3, w);
+      }
+    } else if (I.kind === 'watch') {
+      p.shX1 = lerp(p.shX1, -0.75, w);
+      p.shY1 = lerp(p.shY1, 0, w);
+      p.shZ1 = lerp(p.shZ1, 0.1, w);
+      p.elX1 = lerp(p.elX1, -1.9, w);
+      p.elZ1 = lerp(p.elZ1, -0.5, w);
+      p.hdX = lerp(p.hdX, 0.45, w);
+      p.hdY = lerp(p.hdY, 0.3, w);
+    } else {
+      p['ft' + i] -= 0.35 * Math.max(0, Math.sin(I.k * 13)) * w;
+      p['kn' + i] += 0.08 * w;
+    }
   }
 
   place(cw) {

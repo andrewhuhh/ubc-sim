@@ -310,10 +310,9 @@ export class PaintPost {
       { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
     );
     this.final = pass(
-      'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uScope, uAspect, uLens; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
-      'vec2 lensUv( vec2 p0 ){ if ( uLens <= 0.0 ) return p0; vec2 a = vec2( uAspect, 1.0 ), p = ( p0 - 0.5 ) * a; float k = 0.32 * uLens, rc = 0.25 * ( uAspect * uAspect + 1.0 );\n' +
-      '  return 0.5 + p * ( 1.0 + k * dot( p, p ) ) / ( 1.0 + k * rc ) / a; }\n' +
-      'vec2 scopeUv( vec2 p0 ){ p0 = lensUv( p0 ); if ( uScope <= 0.0 ) return p0; vec2 p = ( p0 - 0.5 ) * vec2( uAspect, 1.0 ); float r = length( p ) / 0.46;\n' +
+      'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uScope, uAspect, uSpeed, uTime; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
+      'float hash1( float n ){ return fract( sin( n * 127.1 ) * 43758.5453 ); }\n' +
+      'vec2 scopeUv( vec2 p0 ){ if ( uScope <= 0.0 ) return p0; vec2 p = ( p0 - 0.5 ) * vec2( uAspect, 1.0 ); float r = length( p ) / 0.46;\n' +
       '  float k = 0.86 + 0.14 * smoothstep( 0.6, 1.0, r );\n' +
       '  return 0.5 + p * mix( 1.0, k, uScope * step( r, 1.0 ) ) / vec2( uAspect, 1.0 ); }\n' +
       'float viewW( vec2 uv ){ return exp2( texture2D( tDepth, uv ).r * uLogFar ) - 1.0; }\n' +
@@ -321,6 +320,10 @@ export class PaintPost {
       '  vec2 uv = scopeUv( vUv );\n' +
       '  vec4 sc = texture2D( tScene, uv ), gb = texture2D( tGlow, uv );\n' +
       '  vec3 c = sc.rgb, g = gb.rgb;\n' +
+      '  vec2 sp = ( vUv - 0.5 ) * vec2( uAspect, 1.0 ); float sr = length( sp );\n' +
+      '  if ( uSpeed > 0.0 ) { vec2 dv = uv - 0.5; float e = smoothstep( 0.2, 0.85, sr ) * uSpeed;\n' +
+      '    if ( e > 0.01 ) { vec3 acc = c; for ( int i = 1; i < 6; i++ ) acc += texture2D( tScene, uv - dv * ( 0.01 * e * float( i ) ) ).rgb; c = acc / 6.0;\n' +
+      '      c.r += texture2D( tScene, uv + dv * 0.012 * e ).r - sc.r; c.b += texture2D( tScene, uv - dv * 0.012 * e ).b - sc.b; c = max( c, 0.0 ); } }\n' +
       '  if ( uAO > 0.0 ) {\n' +
       '    float dz = texture2D( tDepth, uv ).r, occ = 0.0;\n' +
       '    for ( int i = 0; i < 8; i++ ) {\n' +
@@ -348,6 +351,12 @@ export class PaintPost {
       '    d = mix( d, uInk, ink * uInkAmt );\n' +
       '  }\n' +
       '  d *= 1.0 - uVignette * smoothstep( 0.35, 0.95, length( vUv - 0.5 ) );\n' +
+      '  float ln = uSpeed;\n' +
+      '  if ( ln > 0.0 ) { float s = ( atan( sp.y, sp.x ) / 6.2831853 + 0.5 ) * 180.0, id = floor( s ), h = hash1( id ), h2 = hash1( id + 37.0 );\n' +
+      '    float q = sr * 1.4 - uTime * ( 1.6 + 2.0 * h ) + h2, cy = mod( floor( q ), 61.0 ); q = fract( q );\n' +
+      '    float on = step( hash1( id * 1.7 + cy * 13.0 ), 0.15 + 0.45 * ln ), w = 0.06 + 0.08 * h2;\n' +
+      '    float line = on * ( 1.0 - smoothstep( w * 0.5, w, abs( fract( s ) - 0.5 ) ) ) * smoothstep( 0.0, 0.5, q ) * ( 1.0 - smoothstep( 0.55, 0.7, q ) );\n' +
+      '    d = mix( d, vec3( 1.0 ), line * smoothstep( 0.58, 0.85, sr / ( 0.5 * sqrt( uAspect * uAspect + 1.0 ) ) ) * 0.4 * ln ); }\n' +
       '  if ( uScope > 0.0 ) { float r = length( ( vUv - 0.5 ) * vec2( uAspect, 1.0 ) ) / 0.46;\n' +
       '    d *= mix( 1.0, ( 1.0 - smoothstep( 0.97, 1.0, r ) ) * ( 1.0 - 0.4 * smoothstep( 0.7, 1.0, r ) ), uScope ); }\n' +
       '  gl_FragColor = vec4( d, 1.0 );\n' +
@@ -359,7 +368,7 @@ export class PaintPost {
         uSat: { value: 1.06 }, uVignette: { value: 0.42 }, uContrast: { value: 0.32 },
         tDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uLogFar: { value: 1 }, uInk: { value: new THREE.Color(0.1, 0.11, 0.18) }, uInkAmt: { value: 0.7 }, uInkEdge: { value: 0.006 }, uInkPx: { value: 1.5 },
         uLift: { value: new THREE.Vector3(-0.01, 0.0, 0.03) }, uGain: { value: new THREE.Vector3(0.02, 0.008, -0.022) },
-        uAO: { value: 0 }, uScope: { value: 0 }, uAspect: { value: 1 }, uLens: { value: 0 },
+        uAO: { value: 0 }, uScope: { value: 0 }, uAspect: { value: 1 }, uSpeed: { value: 0 }, uTime: { value: 0 },
       },
       { toneMapped: true },
     );

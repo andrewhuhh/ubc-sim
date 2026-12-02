@@ -8,8 +8,8 @@ import { stats, stat, best, onStat } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
 import { INTERIORS } from '../../interiors/interiors.js';
 import { districtOpen } from '../../core/district.js';
+import { saves } from '../../net/saves.js';
 
-const KEY = 'ubcsim.handbook';
 const VERSION = 2;
 const SITE_R = 30;
 const FLIP_MS = 420;
@@ -19,7 +19,7 @@ const PER_FEAT_PAGE = 20;
 const PER_PHOTO_PAGE = 4;
 const V1_MOVES = { 'Ride the bike': 'bike', Drive: 'drive', Swim: 'swim' };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const read = (key) => { try { return JSON.parse(localStorage.getItem(key)) ?? null; } catch { return null; } };
+const read = (key) => saves.get(key.replace(/^ubcsim\./, ''), null);
 const day = (t) => (t ? new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric' }).format(t) : '');
 const date = (t) => new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }).format(t);
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
@@ -27,7 +27,7 @@ const tilt = (id) => ((id.length * 37 + id.charCodeAt(0)) % 7) - 3;
 const acts = () => ACTIVITIES.filter((a) => (!a.interiors || INTERIORS) && (!a.downtown || districtOpen('downtown')));
 
 function load() {
-  const v = read(KEY), d = { v: VERSION, found: {}, stamps: {}, dex: {}, unread: [] };
+  const v = saves.get('handbook', null), d = { v: VERSION, found: {}, stamps: {}, dex: {}, unread: [] };
   if (v?.v === VERSION) return { ...d, found: v.found || {}, stamps: v.stamps || {}, dex: v.dex || {}, unread: Array.isArray(v.unread) ? v.unread : [] };
   if (v?.v !== 1) return d;
   const seen = Object.keys(v.seen || {}), at = (n) => v.seen[n];
@@ -68,12 +68,13 @@ export class Notebook {
     this.evaluate(true);
     this.save();
     onStat(() => { this.dirty = true; });
+    saves.onReplace('handbook', () => { this.data = load(); this.dirty = true; });
     onBag(() => { this.dirty = true; });
     addEventListener('pagehide', () => this.save());
   }
 
   save() {
-    try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch {}
+    saves.set('handbook', this.data);
   }
 
   snapshot() {

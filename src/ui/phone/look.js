@@ -1,5 +1,5 @@
 import { ICONS } from './icons.js';
-import { SWATCHES, DEFAULT_LOOK, randomLook } from '../../player/avatar.js';
+import { SWATCHES, DEFAULT_LOOK, randomLook } from '../../player/look.js';
 import { randomName } from '../../core/names.js';
 
 export function lookApp({ look, update, selfie }) {
