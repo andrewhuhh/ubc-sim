@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { TOTEM as T } from './recdata.js';
 import { POST } from '../../world/colliders.js';
 import { frame, merge, post, block, solid, signTexture, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
@@ -25,7 +25,7 @@ export class TotemPark {
     this.ballMat = paintMaterial(new THREE.MeshStandardMaterial({ color: '#ff8c1a', roughness: 0.4 }));
     this.paddleMat = paintMaterial(new THREE.MeshStandardMaterial({ color: '#c8102e', roughness: 0.6 }));
     this.bulbMat = new THREE.MeshBasicMaterial({ color: '#ffd58a' });
-    this.signMat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#002145', '#f3ead8', '#f2a900', [['TOTEM PARK', 32], ['Coquihalla Commons', 22, '#ffd27a'], ['Feast · Magda\'s', 20], ['Ping-pong on the lawn', 18, '#c9d3df']]), roughness: 0.8 }));
+    this.signMat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#002145', '#f3ead8', '#f2a900', [['TOTEM PARK', 32], ['Coquihalla Commons', 22, '#ffd27a'], ['Feast · Magda\'s', 20], ['Ping-pong on the lawn', 18, '#c9d3df']]), roughness: 0.8 })));
     this.materials = [this.propMat, this.ballMat, this.paddleMat, this.bulbMat, this.signMat];
     this.build();
     this.crew = new Crew(ctx, this.people());

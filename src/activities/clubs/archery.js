@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { CLUB_WEAPONS } from '../../combat/weapons.js';
 import { POST } from '../../world/colliders.js';
 import { ARCHERY as A } from './clubdata.js';
@@ -45,9 +45,9 @@ export class Archery {
     this.rollWind();
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true }));
     this.faceMat = paintMaterial(new THREE.MeshStandardMaterial({ map: faceTexture(), roughness: 0.85 }));
-    this.signMat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#002145', '#fbf7ee', '#f2a900', [['UBC', 30, '#f2a900'], ['ARCHERY', 34], ['CLUB', 34], ['18 · 30 · 50 m', 20, '#c9d3df']], (g, x, y) => {
+    this.signMat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#002145', '#fbf7ee', '#f2a900', [['UBC', 30, '#f2a900'], ['ARCHERY', 34], ['CLUB', 34], ['18 · 30 · 50 m', 20, '#c9d3df']], (g, x, y) => {
       for (const [c, r] of [['#fbf7ee', 40], ['#1b1d22', 33], ['#2a6fdb', 25], ['#d8282f', 17], ['#f6c400', 9]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
-    }), roughness: 0.8 }));
+    }), roughness: 0.8 })));
     this.materials = [this.propMat, this.faceMat, this.signMat];
     this.build();
   }

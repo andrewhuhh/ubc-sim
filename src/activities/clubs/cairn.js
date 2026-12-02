@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { WEAPONS } from '../../combat/weapons.js';
 import { Splats } from '../../render/decals.js';
 import { heightAt, baseOf } from '../../world/terrain.js';
@@ -66,7 +66,7 @@ export class Cairn {
     this.cells = new Uint8Array(FACES.length * ROWS * COLS);
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, flatShading: true }));
     this.coatMat = paintMaterial(new THREE.MeshStandardMaterial({ map: scienceTexture(), roughness: 0.6, flatShading: true }));
-    this.signMat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#c8102e', '#fbf7ee', '#1b1d22', [['EUS', 34, '#ffd36b'], ['ENGINEERING', 28], ['E-WEEK', 28], ['Cairn crew HQ', 20, '#ffe3e6']], gear), roughness: 0.8 }));
+    this.signMat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#c8102e', '#fbf7ee', '#1b1d22', [['EUS', 34, '#ffd36b'], ['ENGINEERING', 28], ['E-WEEK', 28], ['Cairn crew HQ', 20, '#ffe3e6']], gear), roughness: 0.8 })));
     this.beamMat = new THREE.MeshBasicMaterial({ color: '#fff3c4', transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     this.splats = new Splats(ctx.scene, 320);
     this.cast = new Cast(ctx, 9);

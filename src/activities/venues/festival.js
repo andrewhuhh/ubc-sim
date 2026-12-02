@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { POST } from '../../world/colliders.js';
 import { frame, merge, post, block, solid, canvasTex, mapIcon } from '../kit/clubkit.js';
 import { Cast, castLook } from '../../npc/cast.js';
@@ -128,7 +128,7 @@ export class Festival {
         g.fillText(text, W / 2, H * (lines.length === 1 ? 0.5 : 0.36 + i * 0.36));
       });
     });
-    const mat = paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 }));
+    const mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })));
     this.materials.push(mat);
     return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
   }

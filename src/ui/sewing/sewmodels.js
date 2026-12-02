@@ -2,6 +2,7 @@
 // the red sewing tin, thread spools, the cards on the roll, cloth swatches and the floating stand-in a piece
 // shows as until the garment builder is wired in. Colours come from the box lineup and the catalog.
 import * as THREE from 'three';
+import { readable } from '../../render/paint.js';
 import { BANDS, BOX } from '../../player/cosmeticdata.js';
 
 const P = { w: 0.4, h: 0.24, d: 0.3 };
@@ -71,7 +72,7 @@ export function makeParcel(boxId) {
       for (const sx of [-1, 1]) add(g, gold, 0.012, 0.012, d + 0.012, sx * (w / 2 + 0.002), y, 0);
     }
   }
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.11), new THREE.MeshStandardMaterial({ map: labelTexture(box), transparent: true, roughness: 0.8 }));
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.11), readable(new THREE.MeshStandardMaterial({ map: labelTexture(box), transparent: true, roughness: 0.8 })));
   label.position.set(w / 4 + 0.01, -0.01, d / 2 + t / 2 + 0.003);
   g.add(label);
   string.children.forEach((o) => { o.userData.home = o.position.clone(); });

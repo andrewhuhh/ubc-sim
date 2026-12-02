@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Cast, castLook } from '../../npc/cast.js';
 import { frame, merge, block, post, solid, signTexture, mapIcon } from '../kit/clubkit.js';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { slopeAt } from '../../world/terrain.js';
 import { isClear, nearestPath } from '../../world/clear.js';
 import { propMaterial, vancouverHour } from '../kit/socialkit.js';
@@ -42,7 +42,7 @@ export class Shops {
       );
       solid(f, 0, 0.95, 2, 0.8, y - 0.3, y + 0.9);
       solid(f, 1.62, 1.22, 1.0, 0.45, y - 0.3, y + 1.8);
-      const mat = paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#fbf7ee', '#002145', s.look[1], [[s.title, 30], [s.role, 24, '#5b6478']]), roughness: 0.8 }));
+      const mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#fbf7ee', '#002145', s.look[1], [[s.title, 30], [s.role, 24, '#5b6478']]), roughness: 0.8 })));
       const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.81), mat);
       const sp = f.pt(0, 1.45);
       sign.position.set(sp.x, y + 2.78, sp.z);

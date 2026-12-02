@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { frame, merge, post, block, solid, signTexture, isTyping } from '../activities/kit/clubkit.js';
-import { paintMaterial } from '../render/paint.js';
+import { paintMaterial, readable } from '../render/paint.js';
 import { propMaterial } from '../activities/kit/socialkit.js';
 import { slopeAt } from './terrain.js';
 import { isClear, nearestPath } from './clear.js';
@@ -53,7 +53,7 @@ export class BusStops {
         g.fillStyle = '#ffffff';
         g.fill();
       });
-      const sign = new THREE.Mesh(merge(signs.map((g) => [g, '#ffffff'])), paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, side: THREE.DoubleSide })));
+      const sign = new THREE.Mesh(merge(signs.map((g) => [g, '#ffffff'])), readable(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, side: THREE.DoubleSide }))));
       ctx.scene.add(poles, sign);
       this.materials.push(poles.material, sign.material);
     }

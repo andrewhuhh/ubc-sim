@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { TRAIL6 as T } from './recdata.js';
 import { colliders } from '../../world/colliders.js';
 import { merge, post, frame, signTexture, canvasTex, mapIcon, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
@@ -38,7 +38,7 @@ export class WreckBeach {
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }));
     this.flameMat = new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
     this.glowMat = new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    const sign = (lines) => paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#4a3a2a', '#f3ead8', '#c9a36b', lines), roughness: 0.85 }));
+    const sign = (lines) => readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture('#4a3a2a', '#f3ead8', '#c9a36b', lines), roughness: 0.85 })));
     this.bottomMat = sign([['TRAIL 6', 34], ['Wreck Beach', 24, '#ffd9a0'], [T.steps + ' steps up', 20], [K.text('interact') + ' to start the climb', 18, '#c9d3df']]);
     this.topMat = sign([['TRAIL 6', 34], ['to Wreck Beach', 24, '#ffd9a0'], ['SW Marine Drive', 20], ['Steep stairs', 18, '#c9d3df']]);
     this.discMat = paintMaterial(new THREE.MeshStandardMaterial({ color: '#f05a3a', roughness: 0.5 }));

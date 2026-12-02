@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from '../render/paint.js';
+import { paintMaterial, setReadableGlow } from '../render/paint.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
@@ -431,7 +431,8 @@ export function buildWorld(data, renderer) {
       buildings.update(focus);
       updateWater(dt, time, weather);
     },
-    setWindowGlow(v) {
+    setWindowGlow(v, day) {
+      setReadableGlow(1 - day);
       buildings.setGlow(v);
       landmarks.setGlow(v);
       lamps.setGlow(v);

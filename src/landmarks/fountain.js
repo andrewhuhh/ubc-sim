@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GROUND } from '../world/terrain.js';
 import { STEP } from '../world/physics.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
-import { PAINT } from '../render/paint.js';
+import { PAINT, readable } from '../render/paint.js';
 import { WATER as WATER_U, W_DECL } from '../render/water.js';
 
 const R = 8.9, POOL = 7.98, SEAT = 0.46, LIP = 0.58, WATER = 0.5, FLOOR = 0.22;
@@ -362,7 +362,7 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (300 / 2048), 1 - 1000 / 1024 + uv.getY(i) * (600 / 1024));
     signs.push([geo, polar(POLE, phi).multiply(T(0, 5.3, 0.38, Math.PI / 2))]);
   }
-  add(bake(signs), paint(new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.25 })), { cast: false });
+  add(bake(signs), readable(paint(new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.25 })), 0.35), { cast: false });
 
   const ring = plaza
     ? Array.from({ length: plaza.length / 2 }, (_, i) => new THREE.Vector2(...toLocal(plaza[i * 2], plaza[i * 2 + 1])))

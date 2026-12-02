@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { paintMaterial } from '../../render/paint.js';
+import { paintMaterial, readable } from '../../render/paint.js';
 import { WALL as W } from './recdata.js';
 import { colliders, POST } from '../../world/colliders.js';
 import { frame, merge, post, beam, block, solid, canvasTex, mapIcon, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
@@ -62,7 +62,7 @@ export class StormWall {
     });
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
     this.faceMat = paintMaterial(new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.9 }));
-    this.bannerMat = paintMaterial(new THREE.MeshStandardMaterial({ map: bannerTexture(), roughness: 0.8, side: THREE.DoubleSide }));
+    this.bannerMat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: bannerTexture(), roughness: 0.8, side: THREE.DoubleSide })));
     this.beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
     this.materials = [this.propMat, this.faceMat, this.bannerMat, this.beaconMat];
     this.build();

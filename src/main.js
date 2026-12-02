@@ -1352,7 +1352,7 @@ function frame(now) {
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   prof.lap('driving');
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), weather: weatherKind(), shadows: settings.shadows });
-  world.setWindowGlow(lit.glow);
+  world.setWindowGlow(lit.glow, lit.day);
   prof.lap('sky');
   paintball.update(dt, lit.day);
   prof.lap('paintball');
