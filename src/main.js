@@ -97,6 +97,8 @@ import { Calls } from './net/call.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
+import { studyApp } from './ui/phone/study.js';
+import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...QUALITY.defaults, ...store.get('settings', {}) };
@@ -225,19 +227,20 @@ const engaged = {
   table: () => !!clubs.table,
   held: () => !!held?.active && !held.free,
   sewing: () => !!sewing?.busy,
+  study: () => !!study.active,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
 const focused = () => engaged.table() || engaged.held() || engaged.sewing() || farming.open || busStops.open || killcam.active || fishing.state === 'reel';
 let focusView = false;
 
-const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing') });
+const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'study') });
 places.add(transit.place);
 const busStops = UBC ? new BusStops({
   scene, player: null, sound, toast, veil: transit.veil, open: openGround, stops: data.stops,
   hub: { name: 'UBC Exchange', at: transit.at, arrive: transit.front },
   hubRide: () => (transit.running ? { line: transit.stop.line, dest: transit.stop.dest, go: () => transit.ride() } : null),
   load: saves.get('busstops', []), save: (list) => saves.set('busstops', list), onReplace: (fn) => saves.onReplace('busstops', fn),
-  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'paintball', 'driving'),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'paintball', 'driving', 'study'),
   tip: (id, o) => tip(id, o), resume: () => lockPointer(),
   arrive: (at) => { teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
 }) : NO_STOPS;
@@ -334,6 +337,26 @@ function toast(text, ms = 2600) {
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
+const study = new Study({
+  player: P, avatar, toast,
+  tip: (anchor) => tip('study', { anchor }),
+  clock: () => phone.el.clock.textContent,
+  refuse: () => state !== 'play' ? 'Not now'
+    : P.driving || P.riding ? 'Get off first'
+    : P.swimming || P.water != null || inWater(P.pos.x, P.pos.z) ? 'Not in the water'
+    : P.seat || seats.sitting ? 'Stand up first'
+    : !P.grounded || P.climbing ? 'Find solid ground'
+    : !P.onTerrain && !interiors.inside ? 'Sit on the ground'
+    : clubs.table || clubs.busy || fishing.equipped || paintball.active || sewing?.busy || farming.open || busStops.open ? 'Finish what you are doing first' : null,
+  begin: (resumed) => {
+    held.close();
+    keys.clear();
+    if (resumed && state === 'intro') start();
+  },
+  end: () => lockIfFree(),
+  reward: () => tip('sewing'),
+});
+
 if (account.signedIn) phone.notify(account.email ? 'Signed in as ' + account.email : 'Signed in');
 else if (account.linkError) phone.notify('That sign-in link has expired or was already used.');
 
@@ -353,13 +376,13 @@ setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tip, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, hour: () => hourSetting(), weather: () => weatherKind(), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: () => weatherKind(), interact: () => K.hint('interact') });
-const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: () => weatherKind(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
+const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: () => weatherKind(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
-K.context(() => ({ table: engaged.table(), paintball: !!paintball.active }));
-const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing') }) : NO_SHOPS;
-const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing')() });
+K.context(() => ({ table: engaged.table(), paintball: !!paintball.active, study: study.active }));
+const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing', 'study') }) : NO_SHOPS;
+const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
 const trials = UBC ? new TimeTrials({
@@ -371,7 +394,7 @@ dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (trials.result) trials.result.until = 0; $('run').hidden = true; });
 const drive = new Driving({
   player: P, avatar, physics, paintball, sound, toast, tip, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
-  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing'),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'study'),
   crowd: world.crowd,
   riders,
   players: mp.players,
@@ -429,7 +452,7 @@ function start() {
 }
 
 function lockPointer() {
-  if (TOUCH) return;
+  if (TOUCH || study.active) return;
   try {
     const r = canvas.requestPointerLock?.();
     r?.catch?.(() => {});
@@ -452,14 +475,14 @@ addEventListener('mouseup', (e) => {
   worldDown = null;
 });
 
-const quick = new QuickCursor({ tip, lock: lockPointer, canLock: () => state === 'play' && !held?.active && !farming.open && !busStops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
+const quick = new QuickCursor({ tip, lock: lockPointer, canLock: () => state === 'play' && !study.active && !held?.active && !farming.open && !busStops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
 
 canvas.addEventListener('click', () => {
   if (state === 'play' && !farming.open && !busStops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
 });
 
 let dragLook = null;
-canvas.addEventListener('pointerdown', (e) => { if (state === 'play' && !document.pointerLockElement && !engaged.table() && (!held.active || held.free)) dragLook = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerdown', (e) => { if (state === 'play' && !study.active && !document.pointerLockElement && !engaged.table() && (!held.active || held.free)) dragLook = { x: e.clientX, y: e.clientY }; });
 addEventListener('pointerup', () => { dragLook = null; });
 addEventListener('mousemove', (e) => {
   if (state !== 'play') return;
@@ -694,6 +717,15 @@ function knocks() {
 
 const slopeN = new THREE.Vector3();
 function step(dt) {
+  if (study.active) {
+    P.vel.set(0, 0, 0);
+    jumpPressed = crouchPressed = false;
+    avatar.queue('study');
+    avatar.root.position.copy(P.pos);
+    avatar.root.position.y += P.vis;
+    avatar.root.rotation.set(0, P.heading, 0);
+    return;
+  }
   const playing = state === 'play' && !engaged.held() && !fishing.busy && !farming.open && !busStops.open && !killcam.active;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
@@ -953,7 +985,7 @@ held = new Held({
   avatar, player: P, cam,
   lock: lockIfFree,
   release: (obj) => { if (!obj.free) keys.clear(); unlockPointer(); },
-  blocked: (obj) => engaged.table() || killcam.active || (state !== 'play' && !obj.anyState),
+  blocked: (obj) => engaged.table() || study.active || killcam.active || (state !== 'play' && !obj.anyState),
   stow: (on) => { paintball.stowed = fishing.stowed = on; },
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => { handbook.show(true); tip('notebook', { anchor: handbook.book }); }, onClose: () => handbook.show(false) });
@@ -1049,9 +1081,10 @@ social.listen('friends', (fresh) => {
   for (const f of fresh) phone.notify((f.name || 'Player') + ' sent a friend request');
 });
 phone.addApp(charLook);
+phone.addApp(studyApp({ study, close: () => held.close() }));
 phone.addApp(aboutApp({ version: versionLabel }));
 const speedFx = new SpeedFx();
-const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
+const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => study.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, tip, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
@@ -1062,7 +1095,7 @@ const aim = { x: 0, z: -1 };
 let target = null;
 
 function resolveTarget() {
-  if (state !== 'play' || busStops.open || focused()) return null;
+  if (state !== 'play' || busStops.open || focused() || study.active) return null;
   const hint = K.hint('interact');
   if (P.driving) return { prompt: trials.prompt || drive.prompt, act: () => drive.press() };
   if (P.riding) return { prompt: trials.prompt || hint + ' Get off', act: toggleBike };
@@ -1390,6 +1423,7 @@ function frame(now) {
   killcam.update(dt);
   prof.lap('killcam');
   held.update(dt);
+  study.update(dt);
   prof.lap('held');
   speedFx.update(dt, P.pos, {
     on: state === 'play' && !killcam.active && !photo.active && !held.focus && !clubs.focus,
@@ -1505,6 +1539,7 @@ setStatus('Preparing shaders…');
 setProgress(0.9);
 await warming;
 phone.setStatus('', true);
+remoteLook.then(() => { if (account.online) study.load(); });
 setProgress(1);
 const here = () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' });
 guardContext(canvas, here);
