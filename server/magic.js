@@ -7,21 +7,14 @@ export const LINK_TTL = 15 * 60 * 1000;
 const PER_ACCOUNT = { n: 3, ms: 15 * 60 * 1000 };
 const PER_EMAIL = { n: 5, ms: 60 * 60 * 1000 };
 
-/** Sends through Resend (RESEND_API_KEY). With no key and EMAIL_DEV_LOG set (local dev), logs the link instead. */
+/** Sends through Cloudflare Email Service (the EMAIL send_email binding) from EMAIL_FROM. */
 async function sendEmail(env, to, link) {
+  if (!env.EMAIL || !env.EMAIL_FROM) throw new HttpError(503, 'email_unavailable');
   const text = 'Open this link to sign in to UBC Simulator:\n\n' + link + '\n\nIt works once and expires in 15 minutes. If you didn\'t ask for it, ignore this email.';
-  if (!env.RESEND_API_KEY) {
-    if (!env.EMAIL_DEV_LOG) throw new HttpError(503, 'email_unavailable');
-    console.log('[magic link] ' + to + ' ' + link);
-    return;
-  }
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env.EMAIL_FROM || 'UBC Simulator <onboarding@resend.dev>', to: [to], subject: 'Your UBC Simulator sign-in link', text }),
-  });
-  if (!res.ok) {
-    console.error('resend', res.status, await res.text().catch(() => ''));
+  try {
+    await env.EMAIL.send({ to, from: { email: env.EMAIL_FROM, name: 'UBC Simulator' }, subject: 'Your UBC Simulator sign-in link', text });
+  } catch (err) {
+    console.error('email', err?.code, err?.message);
     throw new HttpError(502, 'email_failed');
   }
 }

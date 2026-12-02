@@ -1,16 +1,13 @@
 import { env } from 'cloudflare:test';
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { client } from './helpers.js';
+import { describe, it, expect, afterEach } from 'vitest';
+import { client as baseClient } from './helpers.js';
+
+const client = () => baseClient(undefined, { EMAIL });
 import { sha256 } from '../http.js';
 import { LINK_TTL } from '../magic.js';
 
 const sent = [];
-const realFetch = globalThis.fetch;
-vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
-  if (String(url) !== 'https://api.resend.com/emails') return realFetch(url, init);
-  sent.push({ auth: init.headers.Authorization, ...JSON.parse(init.body) });
-  return new Response(JSON.stringify({ id: 'x' }), { status: 200 });
-});
+const EMAIL = { async send(msg) { sent.push(msg); return { messageId: 'm' + sent.length }; } };
 afterEach(() => { sent.length = 0; });
 
 const guest = async () => {
@@ -23,8 +20,8 @@ async function linkFor(c, email) {
   const r = await c.call('POST', '/api/auth/email', { body: { email } });
   expect(r.status).toBe(202);
   const mail = sent.at(-1);
-  expect(mail.to).toEqual([email.trim().toLowerCase()]);
-  expect(mail.auth).toBe('Bearer test-key');
+  expect(mail.to).toBe(email.trim().toLowerCase());
+  expect(mail.from).toEqual({ email: 'signin@ubcsim.ca', name: 'UBC Simulator' });
   return new URL(/https?:\/\/\S+/.exec(mail.text)[0]).searchParams.get('signin');
 }
 
@@ -90,5 +87,11 @@ describe('magic link', () => {
     for (let i = 0; i < 3; i++) await linkFor(c, 'spam@example.com');
     expect((await c.call('POST', '/api/auth/email', { body: { email: 'spam@example.com' } })).status).toBe(429);
     expect(sent).toHaveLength(3);
+  });
+
+  it('answers 502 when the email service refuses', async () => {
+    const c = baseClient(undefined, { EMAIL: { send: async () => { throw Object.assign(new Error('no'), { code: 'E_SENDER_DOMAIN_NOT_AVAILABLE' }); } } });
+    await c.call('POST', '/api/session');
+    expect((await c.call('POST', '/api/auth/email', { body: { email: 'a@example.com' } })).status).toBe(502);
   });
 });

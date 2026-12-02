@@ -25,6 +25,10 @@
       "simple": { "limit": 20, "period": 60 }
     }
   ],
+  "send_email": [
+    { "name": "EMAIL", "allowed_sender_addresses": ["signin@ubcsim.ca"] }
+  ],
+  "vars": { "EMAIL_FROM": "signin@ubcsim.ca" },
   "observability": { "enabled": true },
   "previews": {}
 }
