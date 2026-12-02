@@ -18,7 +18,7 @@ export const FIT_KEYS = ['top', 'bottom', 'shoes', 'head', 'eyes', 'bag', 'acc',
 export const SAVE_SHAPE = 2;
 export const SAVE_MAX_BYTES = 256 * 1024;
 export const SAVE_KEY_MAX_BYTES = 64 * 1024;
-export const WALLET_MAX_CENTS = 10_000_000;
+export const WALLET_MAX_CENTS = 1_000_000_000;
 export const OWNED_MAX = 200;
 export const BACKPACK_MAX_ITEMS = 500;
 const NUMBER_MAX = 1e9, STRING_MAX = 2000, ARRAY_MAX = 2000, DEPTH_MAX = 8;
