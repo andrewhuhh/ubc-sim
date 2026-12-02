@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { TIERS, TREASURE_ODDS, SHINY_ODDS, pool, tierWeights, roll, seeded } from '../src/activities/fishing/fishloot.js';
+import { TIERS, TREASURE_ODDS, SHINY_ODDS, LOOT, TEMPERS, pool, tierWeights, roll, seeded, bitePlan, temperOf } from '../src/activities/fishing/fishloot.js';
+import { STREAK } from '../src/economy/actions.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { FRENZY, BREACH, frenzies, starting, frenzyAt, breaches, breachAt } from '../src/activities/fishing/frenzy.js';
 
@@ -131,6 +132,38 @@ for (const b of first.filter(Boolean)) {
 assert.ok(first[0] && first[1] && first[2], 'breaches of Common to Rare fish in six hours');
 assert.deepEqual(BREACH.boost.map((p) => p >= 0.05 && p <= 0.3), [true, true, true, true, true], 'breach boosts are 5% to 30%');
 console.log('ok  breaches: ' + found.length + ' near Acadia in six hours');
+
+// Bites: each temperament's wait, its nibbles and its window, then the common mix against the old flat 2.5–9 s.
+const plain = new Set(['day', 'clear']), waitsOf = (it, tags, n = 40000, rand = seeded(seed++)) => Array.from({ length: n }, () => bitePlan(it, tags, rand));
+const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+for (const [k, T] of Object.entries(TEMPERS)) {
+  const it = LOOT.find((x) => temperOf(x) === k), plans = waitsOf(it, plain), w = plans.map((b) => b.at / 1000).sort((a, b) => a - b);
+  assert.ok(w[0] >= T.clamp[0] - 1e-3 && w.at(-1) <= T.clamp[1] + 1e-3, k + ' waits stay within ' + T.clamp);
+  assert.ok(Math.abs(w[w.length >> 1] - T.wait[0]) < 0.15, k + ' median wait ' + w[w.length >> 1].toFixed(2) + ' s');
+  assert.ok(plans.every((b) => b.win === T.win * 1000 && b.k === k), k + ' window');
+  assert.ok(plans.every((b) => b.nib.length <= T.nib[1] && b.nib.every((t, i) => t >= 600 && t <= b.at - 799 && (!i || t - b.nib[i - 1] >= 400))), k + ' nibbles come at least 0.8 s before the bite and apart');
+  console.log('ok  ' + k + ': median ' + w[w.length >> 1].toFixed(1) + ' s, mean ' + mean(w).toFixed(1) + ' s, 95th ' + w[Math.floor(w.length * 0.95)].toFixed(1) + ' s, ' + mean(plans.map((b) => b.nib.length)).toFixed(1) + ' nibbles');
+}
+const commons = LOOT.filter((it) => it.tier === 0 && it.kind !== 'junk'), cw = mean(commons.flatMap((it) => waitsOf(it, plain, 4000).map((b) => b.at / 1000)));
+assert.ok(cw > 4.5 && cw < 6.5, 'commons wait about as long as the old flat 2.5–9 s (5.75 s): ' + cw.toFixed(2) + ' s');
+const slow = waitsOf(LOOT.find((x) => temperOf(x) === 'cautious'), plain).filter((b) => b.at > 20000).length / 40000;
+assert.ok(slow > 0.02 && slow < 0.12, 'a cautious fish sometimes takes over 20 s: ' + (slow * 100).toFixed(1) + '%');
+const herring = LOOT.find((x) => x.id === 'herring'), base = mean(waitsOf(herring, plain).map((b) => b.at));
+for (const [tag, k] of [['rain', 0.85], ['twilight', 0.8], ['perfect', 0.6]]) {
+  const got = mean(waitsOf(herring, new Set([...plain, tag])).map((b) => b.at)) / base;
+  assert.ok(Math.abs(got - k) < 0.03, tag + ' shortens the wait ×' + k + ': ×' + got.toFixed(3));
+}
+assert.ok(waitsOf(herring, plain, 2000).every((b) => b.at > 0) && Array.from({ length: 2000 }, () => bitePlan(herring, plain, Math.random, true)).every((b) => b.at >= 400 && b.at <= 1600 && !b.nib.length), 'frenzy fish bite within 0.4–1.6 s');
+console.log('ok  bites: commons wait ' + cw.toFixed(2) + ' s on average, ' + (slow * 100).toFixed(1) + '% of cautious bites take over 20 s');
+
+// Streaks: the luck at a full streak, and the share of Rare and rarer bites it gives.
+const tw = (z, luck) => tierWeights(z, tagsOf(z, []), undefined, luck), luckMax = STREAK.max * STREAK.step;
+assert.ok(Math.abs(luckMax - 0.25) < 1e-9, 'a full streak is +25% on Rare and rarer weights');
+for (const z of Object.values(ZONES)) {
+  const share = (w) => (w[2] + w[3] + w[4]) / w.reduce((a, b) => a + b, 0), a = share(tw(z, 0)), b = share(tw(z, luckMax));
+  assert.ok(b > a && b / a < 1.25 + 1e-9, z.id + ' a full streak raises Rare-and-up bites by at most 25%: ×' + (b / a).toFixed(3));
+}
+console.log('ok  streak: Rare-and-up bites ×' + Math.max(...Object.values(ZONES).map((z) => { const w0 = tw(z, 0), w1 = tw(z, luckMax); return ((w1[2] + w1[3] + w1[4]) / w1.reduce((a, b) => a + b, 0)) / ((w0[2] + w0[3] + w0[4]) / w0.reduce((a, b) => a + b, 0)); })).toFixed(3) + ' at most on a full streak');
 
 if (process.argv.includes('--table')) {
   const pct = (p) => (p * 100).toFixed(2) + '%';

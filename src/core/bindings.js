@@ -4,13 +4,17 @@ const SLOTS = 2;
 
 // Every action lives in one layer. A layer is live while its context holds and its parent is live;
 // two actions clash only when one's layer is the other's or an ancestor of it. Siblings never
-// fire together, so they can reuse keys: the world and a casino table, paintball and fishing.
+// fire together, so they can reuse keys: the world and a casino table, paintball and fishing. A `solo` layer
+// suspends every layer outside it while its context holds, except the actions it `keeps`: studying locks out
+// everything else, and the camera's drone keeps only the movement keys it flies on.
 export const LAYERS = [
   { id: 'always', label: 'Always' },
   { id: 'world', label: 'World', in: 'always', off: 'table' },
   { id: 'paintball', label: 'Paintball', in: 'world', on: 'paintball' },
   { id: 'fishing', label: 'Fishing', in: 'world', off: 'paintball' },
   { id: 'table', label: 'Casino table', in: 'always', on: 'table' },
+  { id: 'study', label: 'Studying', on: 'study', solo: true },
+  { id: 'camera', label: 'Camera', on: 'camera', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'dismiss', 'camera', 'voice', 'quickCursor', 'hideUi', 'fps'] },
 ];
 
 export const ACTIONS = [
@@ -64,6 +68,14 @@ export const ACTIONS = [
   { id: 'tableFold', label: 'Fold', layer: 'table', keys: ['KeyF'] },
   { id: 'tableRaise', label: 'Bet or raise', layer: 'table', keys: ['KeyG'] },
   { id: 'tableAllIn', label: 'All-in', layer: 'table', keys: ['KeyU'] },
+  { id: 'studyClock', label: 'Clock', layer: 'study', keys: ['KeyN'] },
+  { id: 'shutter', label: 'Take photo', layer: 'camera', keys: ['Enter'] },
+  { id: 'zoomIn', label: 'Zoom in', layer: 'camera', keys: ['Equal', 'NumpadAdd'] },
+  { id: 'zoomOut', label: 'Zoom out', layer: 'camera', keys: ['Minus', 'NumpadSubtract'] },
+  { id: 'rollLeft', label: 'Roll left', layer: 'camera', keys: ['KeyZ'] },
+  { id: 'rollRight', label: 'Roll right', layer: 'camera', keys: ['KeyX'] },
+  { id: 'pose', label: 'Next pose', layer: 'camera', keys: ['KeyR'] },
+  { id: 'droneHome', label: 'Back to start', layer: 'camera', keys: ['KeyF'] },
 ];
 
 export const FIXED = [
@@ -85,13 +97,17 @@ const chain = (layer) => {
 export function clash(a, b) {
   const x = BY_ID.get(a), y = BY_ID.get(b);
   if (!x || !y || a === b || (x.shares || []).includes(b)) return false;
-  return chain(x.layer).includes(y.layer) || chain(y.layer).includes(x.layer);
+  const kept = (p, q) => chain(p.layer).some((l) => LAYER.get(l).keeps?.includes(q.id));
+  return chain(x.layer).includes(y.layer) || chain(y.layer).includes(x.layer) || kept(x, y) || kept(y, x);
 }
 
 let context = null;
+const SOLO = LAYERS.filter((l) => l.solo);
 const live = (id) => {
   const flags = context?.();
-  return !flags || chain(BY_ID.get(id)?.layer).every((l) => {
+  if (!flags) return true;
+  const layers = chain(BY_ID.get(id)?.layer);
+  return !SOLO.some((d) => flags[d.on] && !layers.includes(d.id) && !d.keeps?.includes(id)) && layers.every((l) => {
     const d = LAYER.get(l);
     return (!d.on || !!flags[d.on]) && (!d.off || !flags[d.off]);
   });

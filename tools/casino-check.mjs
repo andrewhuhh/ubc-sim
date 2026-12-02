@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf, rouletteReturn, rouletteOdds, chuckReturn, rand, shuffle, deck } from '../src/activities/casino/rules.js';
-import { cleanBets, rouletteSpot, diceFace, BJ, spendable } from '../src/activities/casino/house.js';
+import { cleanBets, rouletteSpot, diceFace, BJ, spendable, cardShown } from '../src/activities/casino/house.js';
 import { apply, fresh } from '../src/economy/actions.js';
 import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, inHand } from '../src/activities/casino/holdem.js';
 
@@ -280,6 +280,15 @@ check('spendable counts only stakes the server has not taken yet', () => {
   assert.equal(spendable(3013), 3013);
   assert.equal(spendable(3013, [1000]), 2013);
   assert.ok(spendable(400, [500]) < 0);
+});
+
+check('the UBCcard never shows a negative amount', () => {
+  const watcher = spendable(0, [1000]);
+  assert.ok(watcher < 0, 'a $0 wallet with a $10 buy-in being built still reads as unaffordable');
+  assert.equal(cardShown(null, watcher), 0, 'and shows $0.00, not -$10.00');
+  assert.equal(cardShown(0, watcher), 0);
+  assert.equal(cardShown(null, 3000), 3000);
+  assert.equal(cardShown(2000, 3000), 2000, 'a hold still keeps back winnings');
 });
 
 console.log(n + ' checks passed');

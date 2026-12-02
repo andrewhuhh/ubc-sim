@@ -295,7 +295,7 @@ export class Poker {
       if (L.raise) rows.push([{ step: 'raise', label: d.bet ? 'Raise to' : 'Bet', v: this.raiseTo, lo: this.raiseTo > L.minTo, hi: this.raiseTo < L.maxTo }, { a: 'raise', label: d.bet ? 'Raise' : 'Bet' }, { a: 'allin', label: 'All-in ' + money(L.maxTo - (m.s.bt || 0)) }]);
     } else if (!m) {
       const full = d && d.s.every(Boolean), up = online();
-      info.push(['Buy in', money(this.buy)]);
+      info.push(['Buy in', money(this.buy), this.spendable < 0 ? 'lose' : '']);
       rows.push([{ kind: 'tray', a: 'buy', max: this.spendable }, { a: 'sit', label: this.pending ? 'Sitting…' : 'Sit down', kind: 'go', on: up && !this.pending && !full && this.buy >= BUY_MIN && this.spendable >= 0 }, { a: 'buy0', label: 'Clear', on: !this.pending && this.buy > 0 }]);
     }
     if (m) rows.push([{ a: 'leave', label: 'Cash out ' + money(m.s.st) }]);

@@ -16,6 +16,7 @@ const TIPS = {
   quickCursor: () => 'Hold ' + K.hint('quickCursor') + ' for a cursor, or tap it to keep one. Click the world to look around again.',
   cast: () => 'Hold to charge, let go to cast. Let go at full power for a perfect cast: rarer fish bite sooner. Hold again to reel the line in.',
   reel: () => 'Hold to reel in. Let go when the fish runs, or the line snaps.',
+  grade: () => 'Clean catches earn a grade and a better price. Great or better in a row lights the dots and brings rarer fish.',
   busStops: () => 'Stops you walk past join this board. Pick one to ride there.',
   casino: () => 'Bet from the rail or by clicking the felt. ' + K.hint('interact') + ' or Esc leaves the table.',
   paintball: ({ aim, last }) => 'Click fires, ' + aim + ' aims, ' + K.hint('weapon1') + '–' + K.hint(last) + ' or the wheel switch weapons, ' + K.hint('reload') + ' reloads. ' + K.hint('paintball') + ' leaves.',
@@ -29,10 +30,12 @@ const TIPS = {
   stall: () => 'Too deep to drive. ' + K.hint('interact') + ' gets you out to swim.',
   boat: () => 'Boats drift, so ease off early. In the shallows you run aground; back off with ' + K.hint('back') + '.',
   scooter: ({ fee }) => 'Each unlock costs ' + fee + '. Get off next to any Lyme rack to dock it.',
+  study: () => 'Everything else stays locked until the timer ends. See it through for a box.',
   sewing: () => 'Open it in your sewing kit' + (TOUCH ? '.' : ', ' + K.hint('sew') + '.'),
   cloth: () => 'Pieces you already have turn into cloth. Sell it, or stitch 20 into something rarer.',
   patchwork: () => 'Cleaner cloth, better odds.',
   stage: () => 'Drag to turn. Try a pose or a light.',
+  drone: () => (TOUCH ? 'Left thumb flies the camera, the arrows lift and drop it.' : K.hint('forward') + K.hint('left') + K.hint('back') + K.hint('right') + ' fly the camera, ' + K.hint('jump') + ' ' + K.hint('crouch') + ' lift and drop it, ' + K.hint('sprint') + ' speeds up.') + ' It stays within 32 m of you.',
   dance: ({ keys }) => 'Hit ' + keys + ' as each step reaches the line. ' + K.hint('interact') + ' stops.',
 };
 

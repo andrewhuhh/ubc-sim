@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Avatar, makeBike } from '../player/avatar.js';
 import { unpackTumble, wrap } from '../player/tumble.js';
+import { HERO_BYTE } from '../player/posedata.js';
 import { heightAt, GROUND } from '../world/terrain.js';
 
 const MAX_RENDERED = 8;
@@ -144,7 +145,7 @@ export class RemotePlayers {
       if (!peer?.state || id === this.hidden) continue;
       const s = peer.state;
       const e = this.entry(peer);
-      const riding = s.mode === 'ride', seat = s.mode === 'drive' ? this.seatOf?.(s.drive) : null;
+      const riding = s.mode === 'ride', study = s.mode === 'study', seat = s.mode === 'drive' ? this.seatOf?.(s.drive) : null;
       const turn = Math.atan2(Math.sin(s.heading - e.heading), Math.cos(s.heading - e.heading));
       e.heading = s.heading;
       if (riding && !e.bike) {
@@ -187,14 +188,15 @@ export class RemotePlayers {
       }
       e.last = (e.last || new THREE.Vector3()).set(s.x, s.y, s.z);
       const ease = 1 - Math.exp(-12 * dt);
-      e.crouch = (e.crouch || 0) + ((s.pose ? 1 : 0) - (e.crouch || 0)) * ease;
-      e.slide = (e.slide || 0) + ((s.pose === 2 ? 1 : 0) - (e.slide || 0)) * ease;
+      e.crouch = (e.crouch || 0) + (((s.pose === 1 || s.pose === 2) && !study ? 1 : 0) - (e.crouch || 0)) * ease;
+      e.slide = (e.slide || 0) + ((s.pose === 2 && !study ? 1 : 0) - (e.slide || 0)) * ease;
+      e.avatar.studyProp(study ? (s.pose ? 'book' : 'laptop') : null);
       const fx = e.avatar.remote(dt, peer.away ? 0 : s.act);
       const tilt = unpackTumble(peer.away ? 0 : s.tilt || 0), T = (e.tumble ||= { pitch: 0, roll: 0, tuck: 0, dive: 0, spread: 0 }), spin = 1 - Math.exp(-14 * dt), blend = 1 - Math.exp(-8 * dt);
       T.pitch += wrap(tilt.pitch - T.pitch) * spin;
       T.roll += wrap(tilt.roll - T.roll) * spin;
       for (const k of ['tuck', 'dive', 'spread']) T[k] += (tilt[k] - T[k]) * blend;
-      e.avatar.animate(dt, peer.away ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide });
+      e.avatar.animate(dt, peer.away && !study ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide, hero: s.pose === HERO_BYTE && !study });
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       const shadow = d < SHADOW_RANGE;
       if (shadow !== e.shadow) {

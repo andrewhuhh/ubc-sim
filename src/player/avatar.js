@@ -3,14 +3,18 @@ import { PaintMarks, splitParts, rayParts } from '../render/bodypaint.js';
 import { DEFAULT_LOOK, buildBody, nameSprite } from './look.js';
 import { BONE_GROUP, mergeParts } from './garments.js';
 import { avatarMaterial, tickWear } from '../render/wear.js';
+import { makeStudyProp } from './studyprop.js';
+import { HERO } from './posedata.js';
 
 const HM = new THREE.Matrix4();
 
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
-const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'stand'];
-const SIDE = ['thX', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
+const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'stand', 'study'];
+const SIDE = ['thX', 'thY', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
+/** Sitting cross-legged to study (player/studyprop.js sits in front): hip drop, thigh angles, and where the hands rest for the laptop keys or the book. */
+export const STUDY_POSE = { hipY: -0.78, hipZ: -0.05, spX: 0.3, chX: 0.1, hdX: 0.42, thX: -2.85, thY: 0.95, thZ: 1.55, kn: 2.2, ft: 1.6, keys: [0.1, 0.24, 0.36], book: [0.13, 0.4, 0.36] };
 const HOLD = [new THREE.Vector3(-0.21, 1.3, 0.3), new THREE.Vector3(-0.19, 1.32, 0.54)];
 const RIDER = new THREE.Vector3(0, 0.11, -0.2);
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -404,6 +408,40 @@ export class Avatar {
     }
   }
 
+  study(s) {
+    const book = this.studyKind === 'book';
+    s.hipY = STUDY_POSE.hipY;
+    s.hipZ = STUDY_POSE.hipZ;
+    s.spX = STUDY_POSE.spX + Math.sin(this.t * 0.4) * 0.015;
+    s.chX = STUDY_POSE.chX;
+    s.hdX = STUDY_POSE.hdX + Math.sin(this.t * 0.23) * Math.sin(this.t * 0.11) * 0.06;
+    s.hdY = Math.sin(this.t * 0.19) * Math.sin(this.t * 0.07) * 0.12;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1;
+      s['thX' + i] = STUDY_POSE.thX;
+      s['thY' + i] = sx * STUDY_POSE.thY;
+      s['thZ' + i] = sx * STUDY_POSE.thZ;
+      s['kn' + i] = STUDY_POSE.kn + (i ? 0.08 : 0);
+      s['ft' + i] = STUDY_POSE.ft;
+    }
+    chestFrame(s);
+    const tap = book ? 0 : Math.max(0, Math.sin(this.t * 9)) * 0.012;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1, H = book ? STUDY_POSE.book : STUDY_POSE.keys;
+      reachArm(s, i, _v.set(sx * H[0], H[1] + (i ? tap : Math.max(0, Math.sin(this.t * 9 + 2)) * 0.012 * (book ? 0 : 1)), H[2]), this.dims.sh);
+      s['haX' + i] = book ? -0.4 : 0.2;
+    }
+  }
+
+  /** Shows a laptop or a book in front of the crossed legs while studying, or hides it (null). */
+  studyProp(kind) {
+    if (this.studyKind === kind) return;
+    this.studyKind = kind;
+    this.studyMesh?.removeFromParent();
+    this.studyMesh = kind ? makeStudyProp(kind) : null;
+    if (this.studyMesh) this.root.add(this.studyMesh);
+  }
+
   stand(s) {
     s.hipY = -0.03;
     s.spX = 0.12;
@@ -732,6 +770,7 @@ export class Avatar {
       set('haX1', 0.6);
     }
     this.groove?.(p);
+    if (o.hero) Object.assign(p, HERO);
     const T = o.tumble;
     if (T) this.tumbling(p, T);
     const flip = o.flip || 0;
@@ -926,7 +965,7 @@ export class Avatar {
     this.head.rotation.set(p.hdX, p.hdY, p.hdZ);
     chestFrame(p);
     for (let i = 0; i < 2; i++) {
-      this.legs[i].rotation.set(p['thX' + i], 0, p['thZ' + i]);
+      this.legs[i].rotation.set(p['thX' + i], p['thY' + i], p['thZ' + i]);
       this.shins[i].rotation.set(p['kn' + i], 0, 0);
       this.feet[i].rotation.set(p['ft' + i], 0, 0);
       this.arms[i].position.set((i ? 1 : -1) * this.dims.sh, SOCKET, 0).applyMatrix4(chestM);

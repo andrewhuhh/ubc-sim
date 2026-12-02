@@ -22,7 +22,7 @@ const FOOT = Math.max(GAIT.fun.sprint, GAIT.fun.roll, SLIDE.cap);
  * Top horizontal speed per movement mode, in m/s, from the movement and vehicle configs; the region can't tell fun mode
  * from normal, so each takes the faster gait. Air keeps whatever speed the player left the ground with.
  */
-const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED };
+const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT };
 TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 /**
  * Movement checks: a state may cover up to SLACK times its mode's top speed (TERMINAL vertically) over the time banked
@@ -55,7 +55,7 @@ const GAME_NAMES = new Set(Object.values(ROOM_NEWS.games));
 const FRENZY_LATE = 60000;
 const FRENZY_AHEAD = 7200000;
 /** Movement modes that mark a player busy in the room's player list. */
-const BUSY = new Set(['ride', 'sit', 'drive']);
+const BUSY = new Set(['ride', 'sit', 'drive', 'study']);
 
 // One region of the world: every player in it holds a WebSocket here (hibernation API). Movement arrives as
 // binary states and goes out once per tick to the players who can see the sender (interest management);
