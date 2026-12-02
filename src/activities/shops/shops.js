@@ -9,7 +9,7 @@ import { SHOPS, TIMES } from './shopdata.js';
 import { CATEGORIES, category, nameOf, detailOf, price } from '../../economy/prices.js';
 import { items, take, onBag } from '../../economy/inventory.js';
 import { BY_ID } from '../fishing/fishloot.js';
-import { balance, earn, money, onWallet } from '../../economy/wallet.js';
+import { balance, earn, money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
 import { stat, best } from '../../core/stats.js';
@@ -165,29 +165,7 @@ export class Shops {
       if (b && this.shop) this.sell(this.shop, b.dataset.sell, b.hasAttribute('data-all'));
     });
     this.panel = panel;
-    const chip = document.getElementById('wallet');
-    this.ui = { chip, bal: chip.querySelector('b'), bag: chip.querySelector('small'), delta: chip.querySelector('i') };
-    chip.addEventListener('click', () => (this.open ? this.close() : this.ctx.openBag()));
-    const sync = () => {
-      this.ui.bal.textContent = money(balance());
-      const n = items().length;
-      this.ui.bag.textContent = n ? n + (n === 1 ? ' item' : ' items') : '';
-      this.ui.bag.hidden = !n;
-    };
-    onWallet((cents, gain) => {
-      sync();
-      if (!gain) return;
-      const d = this.ui.delta;
-      d.textContent = (gain > 0 ? '+' : '−') + money(Math.abs(gain));
-      d.className = gain > 0 ? 'up' : 'down';
-      void d.offsetWidth;
-      d.classList.add('on');
-      this.ui.chip.classList.remove('flash-up', 'flash-down');
-      void this.ui.chip.offsetWidth;
-      this.ui.chip.classList.add(gain > 0 ? 'flash-up' : 'flash-down');
-    });
-    onBag(() => { sync(); if (this.open) this.render(); });
-    sync();
+    onBag(() => { if (this.open) this.render(); });
   }
 
   show(shop) {

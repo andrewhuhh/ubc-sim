@@ -183,7 +183,7 @@ export class Hud {
     for (const id of this.pinned) if (!this.mp.net.peers.has(id)) this.pinned.delete(id);
     this.updatePins(playing);
     const near = this.nearId && this.mp.net.peers.get(this.nearId);
-    if (near?.state && playing && !document.body.matches('.held-open, .map-open')) {
+    if (near?.state && playing && !document.body.matches('.held-open')) {
       this.nearId = null;
       this.ctx.mark(near);
     }

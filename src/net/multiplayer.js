@@ -14,16 +14,15 @@ const STATUS = {
 const $ = (id) => document.getElementById(id);
 
 export class Multiplayer {
-  constructor({ scene, look, enabled, chat, toast, onChatClose, build }) {
+  constructor({ scene, look, enabled, chat, notify, onChatClose, build }) {
     this.code = roomFromUrl();
     this.net = createNet({ room: this.code ? 'room-' + this.code : 'world' + district.room, look, enabled, build });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
     this.look = look;
     this.chat = new Chat({ net: this.net, players: this.players, enabled: chat, name: () => this.look.name, onClose: onChatClose });
     this.count = -1;
-    const notice = (text) => this.chat.enabled && this.chat.system(text);
-    this.net.on('join', (p) => notice(p.name + ' joined'));
-    this.net.on('leave', (p, why) => { if (why !== 'disconnected') notice(p.name + ' left'); });
+    this.net.on('join', (p) => notify(p.name + ' joined'));
+    this.net.on('leave', (p, why) => { if (why !== 'disconnected') notify(p.name + ' left'); });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
     $('btn-invite').addEventListener('click', async () => {
@@ -63,10 +62,6 @@ export class Multiplayer {
     const status = this.net.status;
     const n = this.net.peers.size + 1;
     $('mp-status').textContent = STATUS[status] || status;
-    $('online').hidden = status === 'off';
-    $('online').classList.toggle('alone', status !== 'online' && status !== 'local');
-    $('online').title = STATUS[status] || status;
-    $('online-count').textContent = n + ' online' + (this.code ? ' · ' + this.code : '');
     this.count = n;
   }
 
