@@ -85,13 +85,13 @@ describe('saves: offline queue', () => {
 
   it('keeps the queue when a write fails mid-session', async () => {
     const a = await boot(device());
-    await use(a, ({ saves }) => saves.set('fungi', { count: 2, best: { chanterelle: 1.1 } }));
+    await use(a, ({ saves }) => saves.set('trials', { loop: { t: 61.2 } }));
     apiDown.on = true;
     await use(a, ({ flush }) => flush());
     await use(a, ({ sync }) => expect(sync).toMatchObject({ pending: 1, error: true }));
     apiDown.on = false;
     await use(a, ({ flush }) => flush());
-    expect((await server(a)).data.sections.fungi.keys.fungi).toEqual({ count: 2, best: { chanterelle: 1.1 } });
+    expect((await server(a)).data.sections.notebook.keys.trials).toEqual({ loop: { t: 61.2 } });
   });
 });
 
@@ -100,7 +100,6 @@ describe('saves: two devices on one account', () => {
     const a = await boot(device());
     await use(a, async ({ saves, flush }) => {
       saves.set('stats', { 'fish.caught': 1, 'bike.top': 5 });
-      saves.set('fishbook', { v: 1, total: 1, species: { salmon: { n: 1, kg: 2 } } });
       await flush();
     });
     const b = await boot(device(a.token));
@@ -114,13 +113,11 @@ describe('saves: two devices on one account', () => {
     await use(b, async ({ saves, flush }) => {
       saves.onReplace('stats', (v) => replaced.push(v));
       saves.set('stats', { 'fish.caught': 2, 'bike.top': 9 });
-      saves.set('fishbook', { v: 1, total: 2, species: { salmon: { n: 1, kg: 2 }, cod: { n: 1, kg: 1 } } });
       await flush();
     });
 
     const keys = Object.fromEntries(Object.values((await server(b)).data.sections).flatMap((s) => Object.entries(s.keys)));
     expect(keys.stats).toEqual({ 'fish.caught': 4, 'bike.top': 9 });
-    expect(keys.fishbook.species).toEqual({ salmon: { n: 1, kg: 2 }, cod: { n: 1, kg: 1 } });
     expect(replaced.at(-1)).toEqual({ 'fish.caught': 4, 'bike.top': 9 });
     await use(b, ({ sync }) => expect(sync.pending).toBe(0));
   });
@@ -163,7 +160,7 @@ describe('mergeSection rules', () => {
 
 
   it('without a base, keeps the larger counter instead of adding', () => {
-    expect(mergeSection('fungi', null, { fungi: { count: 5, best: { a: 1 } } }, { fungi: { count: 3, best: { a: 2, b: 1 } } })).toEqual({ fungi: { count: 5, best: { a: 2, b: 1 } } });
+    expect(mergeSection('notebook', null, { stats: { sold: 5 } }, { stats: { sold: 3, bus: 1 } })).toEqual({ stats: { sold: 5, bus: 1 } });
   });
 
   it('merges cultivated fungi by plant', () => {
@@ -181,7 +178,7 @@ describe('ledger: the economy on a device', () => {
     await boot(a, { online: false });
     await led(a, ({ act, economy }) => {
       expect(act({ t: 'earn', src: 'cairn', c: 500 }).ok).toBe(true);
-      expect(act({ t: 'stash', it: { k: 'catch', id: 'herring', kg: 0.2 } }).item.u).toBe(1);
+      expect(act({ t: 'stash', it: { k: 'produce', id: 'garlic' } }).item.u).toBe(1);
       expect(economy().wallet.cents).toBe(500);
     });
     apiDown.on = false;
@@ -191,7 +188,7 @@ describe('ledger: the economy on a device', () => {
     expect(got.data.sections.wallet.keys.wallet.cents).toBe(500);
     expect(got.data.sections.backpack.keys.backpack.items.map((e) => e.u)).toEqual([1]);
 
-    const sold = await led(a, ({ act }) => act({ t: 'sell', shop: 'fish', us: [1], h: 12 }));
+    const sold = await led(a, ({ act }) => act({ t: 'sell', shop: 'farm', us: [1], h: 12 }));
     await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(500 + sold.c));
     await vi.advanceTimersByTimeAsync(1000);
     got = await server(a);
@@ -230,6 +227,23 @@ describe('ledger: the economy on a device', () => {
     });
     await vi.advanceTimersByTimeAsync(1000);
     await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(0));
+  });
+});
+
+
+describe('ledger: server rolls', () => {
+  it('resolves a request with the server roll and shows it', async () => {
+    const a = await boot(device());
+    const pending = use(a, () => a.ledger.request({ t: 'forage', id: 'chanterelle', kg: 50 }));
+    await vi.advanceTimersByTimeAsync(100);
+    const r = await pending;
+    expect(r.ok).toBe(true);
+    expect(r.kg).toBeLessThan(50);
+    await use(a, () => {
+      const s = a.ledger.economy();
+      expect(s.fungi).toEqual({ count: 1, best: { chanterelle: r.kg } });
+      expect(s.backpack.items.map((e) => e.kg)).toEqual([r.kg]);
+    });
   });
 });
 

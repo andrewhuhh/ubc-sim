@@ -16,7 +16,7 @@ describe('GET/PUT /api/save', () => {
     expect(empty.data).toEqual({ version: 0, updatedAt: null, data: null });
     expect(empty.headers.get('ETag')).toBe('"0"');
 
-    const blob = { v: 1, keys: { wallet: { cents: 1250, owned: ['rod'] }, stats: { sales: 3 }, fishbook: { salmon: { n: 2, best: 4.5 } } } };
+    const blob = { v: 1, keys: { wallet: { cents: 1250, owned: ['rod'] }, stats: { sales: 3 }, fishstashed: 1 } };
     const put = await c.call('PUT', '/api/save', { body: blob, headers: { 'If-Match': '"0"' } });
     expect(put.status).toBe(200);
     expect(put.data.version).toBe(1);
@@ -27,7 +27,7 @@ describe('GET/PUT /api/save', () => {
       v: 2,
       sections: {
         notebook: { v: 1, keys: { stats: { sales: 3 } } },
-        fishing: { v: 1, keys: { fishbook: { salmon: { n: 2, best: 4.5 } } } },
+        fishing: { v: 1, keys: { fishstashed: 1 } },
       },
     });
 
@@ -86,7 +86,7 @@ describe('import caps', () => {
     expect(r.data.adjusted.wallet.keys.wallet).toEqual({ cents: 0, owned: [] });
     expect(r.data.adjusted.backpack.keys.backpack.items).toEqual([]);
     const log = await env.DB.prepare("SELECT detail FROM anomalies WHERE kind = 'owned_put' ORDER BY id DESC").first();
-    expect(JSON.parse(log.detail)).toEqual({ sections: ['wallet', 'backpack'] });
+    expect(JSON.parse(log.detail)).toEqual({ keys: ['wallet', 'backpack'] });
     expect(keys.stats).toEqual({ sales: 'x'.repeat(2000), wins: -1e9, ok: 4 });
   });
 
@@ -107,11 +107,11 @@ const put = (c, version, sections) => c.call('PUT', '/api/save', { body: { v: 2,
 describe('save sections', () => {
   it('replaces only the sections sent and keeps their versions', async () => {
     const c = await signedIn();
-    await put(c, 0, { ...section('fishing', { fishbook: { v: 1, total: 1, species: {} } }), ...section('shops', { shops: { v: 1, sat: {} } }) });
+    await put(c, 0, { ...section('fishing', { fishstashed: 1, fishbook: { v: 1, total: 9, species: {} } }), ...section('shops', { shops: { v: 1, sat: {} } }) });
     const r = await put(c, 1, { ...section('casino', { chips: 1 }), ...section('held', { held: { u: 4 }, wallet: { cents: 5 } }) });
     expect(r.data.dropped.sort()).toEqual(['casino', 'wallet']);
     const { sections } = (await c.call('GET', '/api/save')).data.data;
-    expect(sections.fishing.keys.fishbook.total).toBe(1);
+    expect(sections.fishing.keys).toEqual({ fishstashed: 1 });
     expect(sections.shops).toBeUndefined();
     expect(sections.held).toEqual({ v: 1, keys: { held: { u: 4 } } });
     expect(sections.wallet).toBeUndefined();
