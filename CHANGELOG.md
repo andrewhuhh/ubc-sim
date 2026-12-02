@@ -34,6 +34,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Wall climbing: you only grab a wall when you are already in the air (jump into it or run off something), so walking into a corner no longer starts a climb. On the wall, W climbs, S climbs down for free, A/D shuffles sideways, letting go of the keys keeps you hanging (stamina drains slowly), and crouch drops off. At a ledge you hang at the lip with a Space key hint, and Space mantles in about 0.4 s with a hand-plant, hip-up and step-through while movement is locked.
 - Fewer pop-ups: failed flips, rod and reel chatter, trial countdowns and gate splits, view and minimap toggles, bike and water quips, waves and the welcome line no longer toast, airtime only shows on a new best, and the remaining toasts are a few words long.
 - The I key takes the backpack off: your student swings it round and opens it while the camera looks down into the bag. Catches lie on ice in the cooler pocket, seeds sit in the front pocket and everything else is in the main compartment as small 3D models. Hover an item for its name and value, and click it for a canvas tag with Hold and Sell (Sell works next to a shopkeeper). Riding, driving, swimming and touch get a flat canvas list instead. The inventory and its saves are unchanged.
 - Grounded is now the default look and listed first in Settings → Look. The Painterly look is gone (with its watercolour post terms and paper texture); saved Painterly and the old Ink default move to Grounded once, and picking Ink again afterwards sticks.

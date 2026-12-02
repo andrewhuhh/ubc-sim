@@ -13,8 +13,8 @@ const DOUBLE = 13.5;
 const FLIP_SPEED = 2.5;
 const HANG = 0.75;
 const HANG_DAMP = 4;
-const CLIMB = 7;
-const CLIMB_TIME = 2.5;
+const CLIMB = { up: 7, down: 4.5, side: 2.2, press: 2, lip: 1.75 };
+const DRAIN = { up: 1 / 2.5, side: 1 / 4, hang: 1 / 10, down: 0 };
 const WALL_KICK = 8;
 const WALL_UP = 12.5;
 const ZIP = 14;
@@ -41,7 +41,7 @@ export const GAIT = {
 const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5, impact: 0.1 };
 const BUFFER = { before: 0.2, after: 0.1 };
 const DOOR_REACH = 2.6;
-const MANTLE = { base: 0.34, perMetre: 0.06 };
+const MANTLE = { base: 0.3, perMetre: 0.04 };
 const TURN = Math.PI * 2;
 const SPIN = { flip: 12.5, roll: 10.5, bike: 11 };
 const CLEAN = 0.75;
@@ -72,6 +72,8 @@ export class Traverse {
     this.cut = false;
     this.stamina = 1;
     this.mantle = null;
+    this.lip = null;
+    this.regrab = 0;
     this.indoor = false;
     this.safe = null;
     this.wallAt = 9;
@@ -187,7 +189,10 @@ export class Traverse {
     this.statEl.id = 'funstat';
     this.statEl.className = 'ui-hudtext';
     this.statEl.innerHTML = '<p><b></b><span></span></p><p class="best"><b></b><span>new top speed</span></p>';
-    hud.append(dismissable(this.toastEl, undefined, false), this.meterEl, this.statEl);
+    this.lipEl = document.createElement('div');
+    this.lipEl.id = 'ledge-hint';
+    this.lipEl.hidden = true;
+    hud.append(dismissable(this.toastEl, undefined, false), this.meterEl, this.statEl, this.lipEl);
     addEventListener('pagehide', () => this.saveBests());
   }
 
@@ -238,7 +243,7 @@ export class Traverse {
     }
   }
 
-  move(dt, jumpPressed, jumpHeld, playing, fwdIn) {
+  move(dt, jumpPressed, jumpHeld, playing, fwdIn, sideIn) {
     const P = this.P;
     if (this.stun > 0) {
       this.stun -= dt;
@@ -260,6 +265,10 @@ export class Traverse {
     this.slingWas = sling;
 
     if (jumpPressed && this.crouched && !this.slide && !this.canStand()) jumpPressed = false;
+    if (jumpPressed && P.climbing && this.lip) {
+      this.pullUp(this.lip);
+      return;
+    }
     if (jumpPressed && !P.swimming) {
       if (this.rope) this.release(true);
       if (this.slide) this.endSlide();
@@ -287,7 +296,7 @@ export class Traverse {
     }
 
     if (P.climbing) {
-      P.vel.y = CLIMB;
+      this.climbStep(dt, fwdIn, sideIn);
     } else if (this.hanging()) {
       this.hang -= dt;
       P.vel.y = Math.max(0, P.vel.y * Math.exp(-HANG_DAMP * dt));
@@ -322,6 +331,7 @@ export class Traverse {
     this.buffer = Math.max(0, this.buffer - dt);
     this.soft = Math.max(0, this.soft - dt);
     this.held = held;
+    if (pressed && P.climbing) this.letGo();
     const free = !P.riding && !P.driving && !P.seat && !P.swimming && !P.climbing && !this.mantle && !this.rope;
     if (!free) this.buffer = 0;
     else if (pressed && !P.grounded && P.air >= 0.12) this.buffer = BUFFER.before;
@@ -501,13 +511,35 @@ export class Traverse {
     this.playKick();
   }
 
+  climbStep(dt, fwdIn, sideIn) {
+    const P = this.P, n = this.wallN, L = this.lip;
+    let vy = fwdIn > 0 ? CLIMB.up * fwdIn : CLIMB.down * fwdIn;
+    if (L && vy > 0) vy = Math.max(0, Math.min(vy, (L.top - CLIMB.lip - P.pos.y) / dt));
+    const side = L ? 0 : sideIn * CLIMB.side;
+    P.vel.set(n.z * side - n.x * CLIMB.press, vy, -n.x * side - n.z * CLIMB.press);
+    P.heading = Math.atan2(-n.x, -n.z);
+    const rate = vy > 0.5 ? DRAIN.up : vy < -0.5 ? DRAIN.down : side ? DRAIN.side : DRAIN.hang;
+    this.stamina = Math.max(0, this.stamina - rate * dt);
+  }
+
+  letGo() {
+    const P = this.P, n = this.wallN;
+    P.climbing = false;
+    this.wasClimbing = false;
+    this.lip = null;
+    this.regrab = 0.4;
+    P.vel.set(n.x * 1.5, Math.min(0, P.vel.y), n.z * 1.5);
+  }
+
   contact(dt, hit, fwdIn) {
     const P = this.P;
     const was = this.wasClimbing;
     P.climbing = false;
+    this.lip = null;
     this.wallAt += dt;
+    this.regrab = Math.max(0, this.regrab - dt);
     const wall = hit && (hit.b || (hit.shape && hit.shape.k !== 1 && hit.shape.y1 - hit.shape.y0 > 2.5));
-    if (P.riding || P.swimming || this.rope || this.mantle || !wall) {
+    if (P.riding || P.swimming || this.rope || this.mantle || !wall || (was && P.grounded)) {
       if (was && !hit && fwdIn > 0) P.vel.y = Math.max(P.vel.y, 4);
       this.wasClimbing = false;
       this.updateMeter();
@@ -518,9 +550,10 @@ export class Traverse {
     this.wallN.z = nz;
     this.wallAt = 0;
     const into = -(P.vel.x * nx + P.vel.z * nz), along = P.vel.x * tx + P.vel.z * tz;
-    if (fwdIn > 0 && into > 1.2 && Math.abs(along) < into * 1.3 && this.stamina > 0) {
+    const grab = !P.grounded && !this.regrab && fwdIn > 0 && into > 1.2 && Math.abs(along) < into * 1.3;
+    if (this.stamina > 0 && (was || grab)) {
       P.climbing = true;
-      this.stamina = Math.max(0, this.stamina - dt / CLIMB_TIME);
+      this.lip = this.findLip(-nx, -nz);
     } else if (!P.grounded && into > 0.5 && P.vel.y < -5) {
       P.vel.y = -5;
     }
@@ -543,29 +576,26 @@ export class Traverse {
     return blocked ? null : top;
   }
 
-  reach(hit, fwdIn, sideIn) {
+  findLip(dx, dz) {
     const P = this.P;
-    if (this.mantle || P.riding || P.swimming || this.rope || (P.grounded && !P.climbing) || (!fwdIn && !sideIn) || this.ctx.indoors()) return;
-    let dx, dz;
-    if (hit && hit.nx != null) {
-      dx = -hit.nx;
-      dz = -hit.nz;
-    } else {
-      const hs = Math.hypot(P.vel.x, P.vel.z);
-      if (hs < 1) return;
-      dx = P.vel.x / hs;
-      dz = P.vel.z / hs;
-    }
-    if (!P.climbing && P.vel.x * dx + P.vel.z * dz < 0.5) return;
+    if (this.ctx.indoors()) return null;
     const y = P.pos.y, r = 0.36;
     const top = this.ledge(P.pos.x + dx * (r + 0.3), P.pos.z + dz * (r + 0.3), y + STEP + 0.05, y + LEDGE_REACH);
-    if (top == null) return;
+    if (top == null) return null;
     const ex = P.pos.x + dx * (r + 0.65), ez = P.pos.z + dz * (r + 0.65);
     const far = this.ledge(ex, ez, top - 0.3, top + 0.6);
-    if (far == null) return;
-    this.mantle = { t: 0, k: 0, dur: MANTLE.base + MANTLE.perMetre * (top - y), x0: P.pos.x, y0: y, z0: P.pos.z, x1: ex, y1: Math.max(top, far), z1: ez };
+    if (far == null) return null;
+    return { top, x: P.pos.x + dx * (r + 0.05), z: P.pos.z + dz * (r + 0.05), x1: ex, y1: Math.max(top, far), z1: ez };
+  }
+
+  pullUp(L) {
+    const P = this.P;
+    this.mantle = { t: 0, k: 0, dur: MANTLE.base + MANTLE.perMetre * Math.max(0, L.top - P.pos.y), x0: P.pos.x, y0: P.pos.y, z0: P.pos.z, x1: L.x1, y1: L.y1, z1: L.z1 };
     P.climbing = false;
-    P.heading = Math.atan2(dx, dz);
+    this.wasClimbing = false;
+    this.lip = null;
+    P.vel.set(0, 0, 0);
+    P.heading = Math.atan2(L.x1 - P.pos.x, L.z1 - P.pos.z);
     this.reset();
     this.playMantle();
   }
@@ -588,7 +618,7 @@ export class Traverse {
     }
     m.t += dt;
     m.k = Math.min(1, m.t / m.dur);
-    const up = 1 - (1 - Math.min(1, m.k / 0.6)) ** 2, fwd = Math.max(0, (m.k - 0.45) / 0.55), f = fwd * fwd * (3 - 2 * fwd);
+    const u = Math.min(1, m.k / 0.8), up = u * u * (3 - 2 * u), fwd = Math.min(1, Math.max(0, (m.k - 0.35) / 0.65)), f = fwd * fwd * (3 - 2 * fwd);
     const x = m.x0 + (m.x1 - m.x0) * f, y = m.y0 + (m.y1 + 0.03 - m.y0) * up, z = m.z0 + (m.z1 - m.z0) * f;
     P.vel.set((x - P.pos.x) / dt, (y - P.pos.y) / dt, (z - P.pos.z) / dt);
     P.grounded = false;
@@ -895,6 +925,7 @@ export class Traverse {
     }
     this.puff.update(dt);
     this.stats(dt);
+    this.lipHint(camera);
     const a = this.anchors, i = this.rope ? this.rope.i : this.target;
     this.ring.visible = i >= 0 && this.on;
     if (this.ring.visible) {
@@ -912,6 +943,20 @@ export class Traverse {
       pos.setXYZ(1, this.rope.x, this.rope.y, this.rope.z);
       pos.needsUpdate = true;
     }
+  }
+
+  lipHint(camera) {
+    const L = this.lip, el = this.lipEl;
+    let show = !!L && this.P.climbing && this.ctx.state() === 'play';
+    if (show) {
+      _v.set(L.x, L.top + 0.12, L.z).project(camera);
+      show = _v.z < 1 && Math.abs(_v.x) < 1 && Math.abs(_v.y) < 1;
+    }
+    if (el.hidden === show) el.hidden = !show;
+    if (!show) return;
+    const key = K.hint('jump');
+    if (el.key !== key) el.innerHTML = el.key = key;
+    el.style.transform = 'translate(' + Math.round(((_v.x + 1) / 2) * innerWidth) + 'px,' + Math.round(((1 - _v.y) / 2) * innerHeight) + 'px) translate(-50%, -100%)';
   }
 
   pivot(mesh) {

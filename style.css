@@ -56,6 +56,9 @@ button, select, input { font: inherit; }
 #trick.pop { animation: trick-pop 0.22s ease-out; }
 @keyframes trick-pop { from { transform: translateX(-50%) scale(1.25); } to { transform: translateX(-50%) scale(1); } }
 #stamina { left: 50%; bottom: 118px; width: 120px; transform: translateX(-50%); }
+#ledge-hint { left: 0; top: 0; will-change: transform; }
+#ledge-hint kbd { min-width: 52px; height: 26px; box-shadow: 0 2px 8px rgba(0, 14, 36, 0.35); animation: ledge-hint 0.9s ease-in-out infinite alternate; }
+@keyframes ledge-hint { to { transform: translateY(-4px); } }
 #toast { top: 64px; left: 50%; transform: translateX(-50%); max-width: 80vw; z-index: 1; }
 #minimap { right: 18px; bottom: 30px; width: 168px; height: 168px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.55); box-shadow: 0 4px 18px rgba(0, 14, 36, 0.28); opacity: 0.94; }
 #speedo { right: 214px; bottom: 34px; display: flex; flex-direction: column; align-items: flex-end; line-height: 1; opacity: 0; transition: opacity 0.4s, transform 0.22s ease; }
