@@ -97,8 +97,17 @@ export class Tips {
         y = r.top + r.height / 2 - h / 2;
       } else if (y < EDGE) y = r.bottom + GAP;
     }
-    this.el.style.left = Math.round(Math.min(Math.max(EDGE, x), W - w - EDGE)) + 'px';
-    this.el.style.top = Math.round(Math.min(Math.max(EDGE, y), H - h - EDGE)) + 'px';
+    const clamp = ([cx, cy]) => [Math.min(Math.max(EDGE, cx), W - w - EDGE), Math.min(Math.max(EDGE, cy), H - h - EDGE)];
+    const avoid = [...document.querySelectorAll('[data-tip-clear]')].filter((e) => e !== a).map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height);
+    const hits = ([cx, cy]) => avoid.some((b) => cx < b.right + GAP && cx + w > b.left - GAP && cy < b.bottom + GAP && cy + h > b.top - GAP);
+    let at = clamp([x, y]);
+    if (hits(at)) {
+      const ys = [...avoid.flatMap((b) => [b.top - h - GAP, b.bottom + GAP]), EDGE, H - h - EDGE], xs = [x, EDGE, W - w - EDGE];
+      const dist = ([cx, cy]) => Math.hypot(cx - at[0], cy - at[1]);
+      at = xs.flatMap((cx) => ys.map((cy) => clamp([cx, cy]))).filter((c) => !hits(c)).sort((p, q) => dist(p) - dist(q))[0] || at;
+    }
+    this.el.style.left = Math.round(at[0]) + 'px';
+    this.el.style.top = Math.round(at[1]) + 'px';
     this.raf = requestAnimationFrame(() => this.place());
   }
 }

@@ -761,8 +761,10 @@ function step(dt) {
       P.vel.x += (tx - P.vel.x) * a;
       P.vel.z += (tz - P.vel.z) * a;
     }
+    const face = sewing?.face(P.heading, !held.focus && !rig.firstPerson, len > 0);
     if ((paintball.active || fishing.equipped || (rig.firstPerson && !P.climbing && !trav.slide && !trav.rolling)) && !trav.mantle) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
     else if (len > 0 && !trav.slide && !trav.mantle) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
+    else if (face != null) P.heading = lerpAngle(P.heading, face, 1 - Math.exp(-10 * dt));
   }
 
   if (trav.mantleStep(dt)) jumpPressed = false;

@@ -28,7 +28,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 const smooth = THREE.MathUtils.smoothstep;
 const wearName = (w) => WEAR[wearBand(w)].name;
 const article = (band) => (band === 5 ? 'a ✦ ' : 'an ');
-const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _box = new THREE.Box3();
 
 function sprite(w, h, draw, scale) {
   const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -178,7 +178,7 @@ export class Sewing {
   build() {
     const root = (this.root = document.createElement('div'));
     root.id = 'sew-kit';
-    root.innerHTML = '<div class="sew-stage" hidden><div class="sew-try"><button type="button" data-try="keep">Keep</button><button type="button" data-try="back">Put back</button></div></div><div class="sew-tag" hidden></div><div class="sew-bar"><div class="sew-shelf"><b>Sewing kit</b><div class="sew-boxes"></div><div class="sew-spools"></div></div><div class="sew-keys"></div></div>';
+    root.innerHTML = '<div class="sew-stage" hidden><div class="sew-try"><button type="button" data-try="keep">Keep</button><button type="button" data-try="back">Put back</button></div></div><div class="sew-tag" hidden></div><div class="sew-clear" data-tip-clear hidden></div><div class="sew-bar" data-tip-clear><div class="sew-shelf"><b>Sewing kit</b><div class="sew-boxes"></div><div class="sew-spools"></div></div><div class="sew-keys"></div></div>';
     document.body.append(root);
     this.tag = root.querySelector('.sew-tag');
     this.stageEl = root.querySelector('.sew-stage');
@@ -190,6 +190,7 @@ export class Sewing {
       this.tryStage(false);
     });
     this.bar = root.querySelector('.sew-bar');
+    this.clear = root.querySelector('.sew-clear');
     this.boxes = root.querySelector('.sew-boxes');
     this.spools = root.querySelector('.sew-spools');
     this.keys = root.querySelector('.sew-keys');
@@ -364,6 +365,38 @@ export class Sewing {
     }
     this.openBox(id, true);
     return true;
+  }
+
+  /** The heading the local avatar turns to: toward a free camera while a reveal is up, then back to where it faced. */
+  face(heading, free, moving) {
+    if (moving) return (this.back = null);
+    if (free && this.local?.phase === 'reveal') {
+      this.back ??= heading;
+      const at = this.ctx.avatar.root.position, cam = this.ctx.camera.position;
+      return Math.atan2(cam.x - at.x, cam.z - at.z);
+    }
+    if (this.back != null && Math.abs(Math.atan2(Math.sin(heading - this.back), Math.cos(heading - this.back))) < 0.01) this.back = null;
+    return this.back;
+  }
+
+  /** Keeps the roll's or the revealed piece's screen box in the kit's clear area, so guided tips stay off it. */
+  clearArea(run) {
+    const objs = run?.phase === 'roll' ? [run.reel.root] : run?.phase === 'reveal' ? [run.model, run.plate] : [];
+    _box.makeEmpty();
+    for (const o of objs) _box.expandByObject(o);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    if (!_box.isEmpty()) for (let i = 0; i < 8; i++) {
+      _v.set(i & 1 ? _box.max.x : _box.min.x, i & 2 ? _box.max.y : _box.min.y, i & 4 ? _box.max.z : _box.min.z).project(this.ctx.camera);
+      if (_v.z > 1) continue;
+      x0 = Math.min(x0, _v.x), x1 = Math.max(x1, _v.x), y0 = Math.min(y0, _v.y), y1 = Math.max(y1, _v.y);
+    }
+    this.clear.hidden = !(x1 > x0);
+    if (this.clear.hidden) return;
+    const W = innerWidth, H = innerHeight, s = this.clear.style;
+    s.left = ((x0 + 1) / 2) * W + 'px';
+    s.top = ((1 - y1) / 2) * H + 'px';
+    s.width = ((x1 - x0) / 2) * W + 'px';
+    s.height = ((y1 - y0) / 2) * H + 'px';
   }
 
   // Runs: one local, and one per remote player replaying a 'sewopen'
@@ -673,5 +706,6 @@ export class Sewing {
     this.fx.update(dt, this.ctx.camera, this.time);
     this.fx.applyShake(this.ctx.camera);
     if (this.local && this.open) this.hint();
+    this.clearArea(this.local);
   }
 }
