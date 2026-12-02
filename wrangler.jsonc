@@ -15,7 +15,6 @@
       "binding": "DB",
       "database_name": "ubc-sim",
       "database_id": "2bd4983d-0109-48a9-8243-025dfa9b74f0",
-      "database_id": "2bd4983d-0109-48a9-8243-025dfa9b74f0",
       "migrations_dir": "server/migrations"
     }
   ],
