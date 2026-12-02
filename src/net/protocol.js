@@ -10,7 +10,7 @@ export const SESSION_COOKIE = 'ubcsim_session';
 export const SIGNIN_PARAM = 'signin';
 
 export const NAME_MAX = 18;
-export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor'];
+export const LOOK_KEYS = ['build', 'top', 'hair', 'bag', 'topColor', 'pantsColor', 'skin', 'hairColor', 'outfit'];
 
 /** Save blob shape version (`v` in the blob). 1 was a flat `keys` map; 2 groups the keys into `sections`. */
 export const SAVE_SHAPE = 2;
@@ -37,6 +37,7 @@ export const SECTIONS = {
   shops: { v: 1, keys: ['shops'] },
   held: { v: 1, keys: ['held'] },
   waypoints: { v: 1, keys: ['waypoints'] },
+  wardrobe: { v: 1, keys: ['wardrobe'] },
 };
 
 /** Every saved key, and the section each one belongs to. */
@@ -51,7 +52,7 @@ export const SECTION_OF = Object.fromEntries(Object.entries(SECTIONS).flatMap(([
 export const WALLET_GAIN = { burst: 1_000_000, perMinute: 100_000 };
 
 /**
- * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string }} Look
+ * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string }} Look
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null }} Account
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted

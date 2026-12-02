@@ -162,6 +162,13 @@ describe('mergeSection rules', () => {
     expect(merged.trials).toEqual({ a: { t: 45 } });
   });
 
+  it('unions owned outfits and keeps the better unlock records', () => {
+    const base = { wardrobe: { v: 1, owned: [], best: { air: 10, speed: 20 } } };
+    const m = mergeSection('wardrobe', base, { wardrobe: { v: 1, owned: ['web'], best: { air: 130, speed: 30 } } }, { wardrobe: { v: 1, owned: ['bolt'], best: { air: 40, speed: 90 } } });
+    expect(m.wardrobe.owned.sort()).toEqual(['bolt', 'web']);
+    expect(m.wardrobe.best).toEqual({ air: 130, speed: 90 });
+  });
+
   it('lets the server win the balance', () => {
     const m = mergeSection('wallet', { wallet: { cents: 100, owned: [] } }, { wallet: { cents: 900, owned: ['a'] } }, { wallet: { cents: 50, owned: [] } });
     expect(m.wallet).toEqual({ cents: 50, owned: ['a'] });
