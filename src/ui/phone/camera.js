@@ -1,4 +1,6 @@
 import { add, available, count, list, subscribe, PHOTO_CAP } from './photos.js';
+import { clockLabel } from '../../core/gametime.js';
+import { gameNow } from '../../net/clock.js';
 import { stats, stat, best } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
@@ -7,7 +9,6 @@ const MAX_W = 1600;
 const THUMB_W = 240;
 const MAX_ZOOM = 4;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', hour: 'numeric', minute: '2-digit' });
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 const ZOOM_KEYS = { Equal: 1.25, NumpadAdd: 1.25, Minus: 0.8, NumpadSubtract: 0.8 };
 
@@ -135,7 +136,7 @@ export class PhoneCamera {
     if (this.readAt > 0) return;
     this.readAt = 1;
     this.el.where.textContent = this.ctx.where().name;
-    this.el.time.textContent = timeFmt.format(new Date()).toLowerCase();
+    this.el.time.textContent = clockLabel(gameNow().hour).toLowerCase();
   }
 
   shutter() {

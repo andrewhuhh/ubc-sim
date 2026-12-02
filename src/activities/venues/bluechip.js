@@ -1,5 +1,5 @@
 import { BLUECHIP as B } from './venuedata.js';
-import { Site, Cast, box, cyl, propMaterial, signMaterial, keyChip, npcLook, pick, vancouverHour } from '../kit/socialkit.js';
+import { Site, Cast, box, cyl, propMaterial, signMaterial, keyChip, npcLook, pick, gameHour } from '../kit/socialkit.js';
 import { isTyping, clamp, loadBest, saveBest } from '../kit/clubkit.js';
 import { earn, money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
@@ -88,7 +88,7 @@ export class BlueChip {
   }
 
   get rush() {
-    const h = this.ctx.hour?.() ?? vancouverHour();
+    const h = this.ctx.hour?.() ?? gameHour();
     return h >= B.lunch[0] && h < B.lunch[1];
   }
 

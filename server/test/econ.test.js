@@ -8,6 +8,10 @@ import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
 import { BOOKSTORE } from '../../src/activities/venues/venuedata.js';
 import { frenzies, breaches, BREACH } from '../../src/activities/fishing/frenzy.js';
+import { DAY_MS, weatherAt, rainedBetween } from '../../src/core/gametime.js';
+
+/** A server time (ms) at game hour `hour` on game day `day`. */
+const gameMs = (hour, day = 5) => Date.UTC(2026, 0, 1) + (day + hour / 24) * DAY_MS;
 
 const signedIn = async () => {
   const c = client();
@@ -213,7 +217,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
   const owned = async (c) => (await c.call('GET', '/api/save')).data.data.sections;
 
   afterEach(() => vi.useRealTimers());
-  const T0 = Date.UTC(2026, 0, 12, 20);
+  const T0 = gameMs(12);
   const at = (t) => vi.useFakeTimers({ toFake: ['Date'], now: t });
   const clean = (line, extra = {}) => ({ r: 0, f: 1, s: 0, l: 0, t: Math.round(parOf(catchOf(line.id, line.kg)) * 1000), ...extra });
   /** Casts at t, hooks on the bite and lands the catch at par with a clean fight. Returns [cast, hook, land] results. */
@@ -282,13 +286,13 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect(line.tags).toContain('day');
     expect(line.tags).not.toContain('night');
     const c2 = await signedIn();
-    at(T0 + 9 * 3600000);
+    at(gameMs(23));
     const night = (await send(c2, [{ t: 'cast', zone: 'tower', h: 12, d: 4 }])).data.results[0].line;
     expect(night.tags).toContain('night');
   });
 
   it('prices sales at the server hour, not the hour the client claims', async () => {
-    const lateNight = Date.UTC(2026, 0, 12, 11), afternoon = Date.UTC(2026, 0, 12, 22);
+    const lateNight = gameMs(3), afternoon = gameMs(14);
     const sale = (now) => {
       const s = fresh();
       apply(s, { t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 7 }, { now });
@@ -454,9 +458,9 @@ describe('server rolls: fishing, foraging and the farm', () => {
 });
 
 describe('payout caps at an honest pace', () => {
-  const run = (minutes, every, act, opts = {}) => {
+  const run = (minutes, every, act, { from = 0, ...opts } = {}) => {
     const s = fresh(), meter = {}, out = [];
-    for (let t = 0; t <= minutes * 60e3; t += every * 1000) out.push(apply(s, act(t), { now: t, meter, ...opts }));
+    for (let t = from; t <= from + minutes * 60e3; t += every * 1000) out.push(apply(s, act(t), { now: t, meter, ...opts }));
     return out;
   };
 
@@ -477,9 +481,11 @@ describe('payout caps at an honest pace', () => {
 
   it('accepts a lucky foraging run, every species in turn every 30 s, and the largest find there is', () => {
     const wild = FUNGI.filter((f) => !f.cultivated);
-    const finds = run(18, 30, (t) => ({ t: 'forage', id: wild[(t / 30e3) % wild.length].id }), { rand: () => 0.5 });
+    let from = 6 * 3600000;
+    while (!rainedBetween(from - 3600000, from)) from += 6 * 3600000;
+    const finds = run(18, 30, (t) => ({ t: 'forage', id: wild[((t - from) / 30e3) % wild.length].id }), { rand: () => 0.5, from });
     expect(finds.every((r) => r.ok)).toBe(true);
-    expect(run(0, 1, () => ({ t: 'forage', id: 'thunderbird' }), { rand: () => 1 })[0].ok).toBe(true);
+    expect(run(0, 1, () => ({ t: 'forage', id: 'thunderbird' }), { rand: () => 1, from })[0].ok).toBe(true);
   });
 });
 
@@ -526,43 +532,37 @@ describe('frenzies and breaches on POST /api/econ', () => {
 });
 
 describe('weather on POST /api/econ', () => {
-  afterEach(() => vi.restoreAllMocks());
-  const sky = (code) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => (code == null ? new Response('down', { status: 503 }) : Response.json({ current: { weather_code: code, temperature_2m: 8 } })));
+  afterEach(() => vi.useRealTimers());
   const castIn = async (t, wx) => {
     vi.useFakeTimers({ toFake: ['Date'], now: t });
     const r = await send(await signedIn(), [{ t: 'cast', zone: 'tower', wx, d: 4 }]);
     vi.useRealTimers();
     return r.data.results[0].line.tags;
   };
-  const day = Date.UTC(2027, 2, 10, 20);
+  const when = (kind) => {
+    for (let t = gameMs(12, 40); ; t += 600000) if (weatherAt(t).kind === kind) return t;
+  };
 
-  it('rolls casts in the weather the server reads, not the weather the client claims', async () => {
-    sky(45);
-    expect(await castIn(day, 'clear')).toContain('fog');
-    sky(0);
-    const tags = await castIn(day + 3 * 3600000, 'fog');
-    expect(tags).not.toContain('fog');
-    expect(tags).not.toContain('rain');
+  it('rolls casts in the weather the game schedules, not the weather the client claims', async () => {
+    const fog = await castIn(when('fog'), 'clear');
+    expect(fog).toContain('fog');
+    const clear = await castIn(when('clear'), 'fog');
+    expect(clear).not.toContain('fog');
+    expect(clear).not.toContain('rain');
   });
 
   it('lets rain-only mushrooms be picked only in a spawn window that saw rain', async () => {
-    const pick = async (t, rainAt) => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ current: { weather_code: 3 }, hourly: { time: [rainAt / 1000, t / 1000 - 3600], weather_code: [63, 3] } }));
+    const WINDOW = 21600000;
+    const pick = async (t) => {
       vi.useFakeTimers({ toFake: ['Date'], now: t });
       const r = await send(await signedIn(), [{ t: 'forage', id: 'thunderbird', rain: true }]);
       vi.useRealTimers();
-      vi.restoreAllMocks();
       return r.data.results[0];
     };
-    const start = Math.ceil((day + 60 * 3600000) / 21600000) * 21600000;
-    expect((await pick(start + 4 * 3600000, start + 3600000)).ok).toBe(true);
-    expect((await pick(start + 30 * 3600000, start + 23 * 3600000)).err).toBe('no_rain');
-  });
-
-  it('treats an unknown sky as clear rather than trusting the claim', async () => {
-    sky(null);
-    const tags = await castIn(day + 200 * 3600000, 'rain');
-    expect(tags).not.toContain('rain');
-    expect(tags).not.toContain('fog');
+    let wet = Math.ceil(gameMs(12, 40) / WINDOW) * WINDOW, dry = wet;
+    while (!rainedBetween(wet - 3600000, wet + 3600000)) wet += WINDOW;
+    while (rainedBetween(dry - 3600000, dry + WINDOW)) dry += WINDOW;
+    expect((await pick(wet + 3600000)).ok).toBe(true);
+    expect((await pick(dry + 4 * 3600000)).err).toBe('no_rain');
   });
 });
