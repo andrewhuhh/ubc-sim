@@ -38,6 +38,7 @@ export const SECTIONS = {
   held: { v: 1, keys: ['held'] },
   waypoints: { v: 1, keys: ['waypoints', 'busstops'] },
   wardrobe: { v: 1, keys: ['wardrobe'] },
+  closet: { v: 1, keys: ['closet'] },
 };
 
 /** Every saved key, and the section each one belongs to. */
@@ -49,7 +50,7 @@ export const SECTION_OF = Object.fromEntries(Object.entries(SECTIONS).flatMap(([
  * (the other keys of their sections stay the client's); they change only through POST /api/econ
  * (src/economy/actions.js). A new account starts with an empty economy.
  */
-export const OWNED = ['wallet', 'backpack', 'shops', 'fishbook', 'fungi', 'plots'];
+export const OWNED = ['wallet', 'backpack', 'shops', 'fishbook', 'fungi', 'plots', 'closet'];
 
 /** The OWNED keys found in a set of sections, as { key: value }. */
 export function ownedKeys(sections) {

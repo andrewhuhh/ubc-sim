@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Cosmetics economy (server): a catalog of 1,785 clothing pieces in six rarity bands across seven themed boxes (one per shopkeeper plus the Bookstore), with wear and chromatic legendaries. Buying, opening, duplicates turning into cloth, cloth sales and 20-cloth patchwork trade-ups are `/api/econ` acts the server rolls, and the closet is a server-owned save section.
 - Phone calls: Call an online friend from the Friends app, wherever they are. They hear a ring and can accept or decline, and the call plays like a phone at your ear with mute and end on the call screen and the name and timer at the top of the HUD. Your mic stays open on the call, so players near you hear your side of it through proximity voice.
 
 - Friends on the phone: Tab opens a Near me app listing players around you by distance with Add and Message, the Friends app holds requests, your friend code, add-by-code, each friend's status and Remove/Block, and a Messages app keeps 1:1 conversations with unread dots and quiet notifications. Online friends' names show in green anywhere in the world with their distance; Track gives a friend an edge-of-screen arrow and Map pings them on the map. The Tab players list and its star pins are gone.
