@@ -258,6 +258,104 @@ export function stillWater(params) {
   return mat;
 }
 
+// Residential pools: the water surface ray-traces the basin below it (the terrain is a heightmap and can't be holed), so
+// the tiled walls and floor, the waterline band, caustics and the depth tint all come from one flat polygon per pool.
+// uPoolTex holds one row per pool: texel 0 (vertex count, floor depth term, floor slope x, z), texels 1..n the rim,
+// texel 30 the underwater light (x, y, z, on) and texel 31 the floor tile colour.
+export const POOL_TEX_W = 32;
+
+const POOL_DECL = [
+  'varying vec3 vWPos;',
+  'varying float vPool;',
+  'uniform vec3 uSkyTint;',
+  'uniform sampler2D uPoolTex;',
+  'uniform float uPoolNight;',
+  'vec2 pSlope = vec2( 0.0 );',
+  'float pRing = 0.0;',
+  'vec3 pGlow = vec3( 0.0 );',
+].join('\n');
+
+const POOL_COLOR = [
+  '#include <color_fragment>',
+  '{',
+  '  vec2 rings = rainRings( vWPos.xz );',
+  '  pRing = length( rings );',
+  '  pSlope = rings + ( wRipple( vWPos.xz * 0.43 + uWTime * vec2( 0.006, 0.004 ) ) + 0.6 * wRipple( vWPos.xz * 0.91 - uWTime * vec2( 0.005, 0.009 ) ) ) * ( 0.03 + 0.05 * uRain );',
+  '  int row = int( vPool + 0.5 );',
+  '  vec4 head = texelFetch( uPoolTex, ivec2( 0, row ), 0 );',
+  '  int n = int( head.x + 0.5 );',
+  '  vec3 V = normalize( vWPos - cameraPosition );',
+  '  vec3 R = refract( V, normalize( vec3( -pSlope.x, 1.0, -pSlope.y ) ), 0.75 );',
+  '  R.y = min( R.y, -0.04 );',
+  '  R = normalize( R );',
+  '  float tF = ( head.y + dot( head.zw, vWPos.xz ) ) / max( -R.y - dot( head.zw, R.xz ), 1e-3 );',
+  '  float tW = 1e5;',
+  '  vec2 eDir = vec2( 1.0, 0.0 );',
+  '  for ( int i = 0; i < 29; i ++ ) {',
+  '    if ( i >= n ) break;',
+  '    vec2 a = texelFetch( uPoolTex, ivec2( i + 1, row ), 0 ).xy;',
+  '    vec2 e = texelFetch( uPoolTex, ivec2( i + 1 == n ? 1 : i + 2, row ), 0 ).xy - a;',
+  '    float den = R.x * e.y - R.z * e.x;',
+  '    if ( abs( den ) < 1e-7 ) continue;',
+  '    vec2 ao = a - vWPos.xz;',
+  '    float t = ( ao.x * e.y - ao.y * e.x ) / den;',
+  '    float s = ( ao.x * R.z - ao.y * R.x ) / den;',
+  '    if ( t > 1e-4 && t < tW && s >= -1e-3 && s <= 1.001 ) { tW = t; eDir = normalize( e ); }',
+  '  }',
+  '  float t = min( tF, tW );',
+  '  vec3 H = vWPos + R * t;',
+  '  float wall = step( tW, tF );',
+  '  float hy = vWPos.y - H.y;',
+  '  float band = wall * ( 1.0 - step( 0.17, hy ) );',
+  '  vec2 tuv = mix( H.xz, vec2( dot( H.xz, eDir ), hy ), wall ) / mix( mix( 0.3, 0.2, wall ), 0.05, band );',
+  '  vec2 f = abs( fract( tuv ) - 0.5 );',
+  '  float aa = length( fwidth( tuv ) );',
+  '  float grout = smoothstep( 0.43 - aa, 0.47, max( f.x, f.y ) ) * ( 1.0 - smoothstep( 0.2, 0.6, aa ) );',
+  '  float jit = wHash( floor( tuv ) + vPool * 7.3 ) - 0.5;',
+  '  vec3 floorCol = texelFetch( uPoolTex, ivec2( 31, row ), 0 ).rgb;',
+  '  vec3 tile = mix( floorCol, vec3( 0.8, 0.9, 0.93 ), wall * 0.6 );',
+  '  tile = mix( tile, vec3( 0.13, 0.36, 0.56 ) * ( 1.0 + 0.9 * jit ), band );',
+  '  tile *= 1.0 + 0.08 * jit * ( 1.0 - band );',
+  '  tile = mix( tile, tile * 0.72, grout );',
+  '  vec2 cp = H.xz + eDir * hy * wall;',
+  '  float c1 = texture2D( uFoamTex, cp * 0.085 + uWTime * vec2( 0.006, 0.004 ) ).r;',
+  '  float c2 = texture2D( uFoamTex, cp.yx * 0.11 - uWTime * vec2( 0.004, 0.006 ) + 0.37 ).r;',
+  '  float day = smoothstep( 0.05, 0.35, dot( uSkyTint, vec3( 0.3, 0.5, 0.2 ) ) );',
+  '  float caus = smoothstep( 0.75, 1.35, c1 + c2 ) * day * ( 1.0 - 0.6 * wall ) * ( 1.0 - smoothstep( 25.0, 90.0, length( vViewPosition ) ) );',
+  '  tile *= 0.85 + 0.55 * caus;',
+  '  vec3 trans = exp( -t * vec3( 0.5, 0.14, 0.1 ) );',
+  '  diffuseColor.rgb = tile * trans + vec3( 0.08, 0.42, 0.52 ) * ( 1.0 - trans.g );',
+  '  vec4 lamp = texelFetch( uPoolTex, ivec2( 30, row ), 0 );',
+  '  pGlow = uPoolNight * lamp.w * vec3( 0.25, 0.75, 0.95 ) * ( 0.12 + 0.9 * exp( -0.45 * distance( H, lamp.xyz ) ) ) * ( tile + 0.15 ) * trans;',
+  '}',
+].join('\n');
+
+export function poolWater(tex) {
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0 });
+  const uniforms = { uPoolTex: { value: tex }, uPoolNight: { value: 0 } };
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, WATER, uniforms, { uSkyTint: PAINT.uSkyTint });
+    worldPosVertex(shader);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aPool;\nvarying float vPool;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPool = aPool;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + W_DECL + '\n' + POOL_DECL)
+      .replace('#include <color_fragment>', POOL_COLOR)
+      .replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{',
+        VIEW_TANGENTS,
+        '  normal = normalize( normal - pSlope.x * wTx - pSlope.y * wTz );',
+        '  roughnessFactor = mix( roughnessFactor, 0.2, uRain );',
+        '}',
+      ].join('\n'))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += pGlow + uSkyTint * ( pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 4.0 ) * 0.6 + saturate( pRing ) * 0.3 );');
+  };
+  mat.customProgramCacheKey = () => 'pool-water';
+  return { mat, night: uniforms.uPoolNight };
+}
+
 // Signed depth below WATER_LEVEL on a 3.8 m grid over the detailed terrain (-2 m .. 8 m in one byte).
 function shoreTexture() {
   const STEP = 3.8;
