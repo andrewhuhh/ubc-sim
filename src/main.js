@@ -356,6 +356,7 @@ const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surfac
 const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tip, net, chat: mp.chat, weather: () => weatherKind(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
+K.context(() => ({ table: engaged.table(), paintball: !!paintball.active }));
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing')() });
@@ -762,8 +763,10 @@ function step(dt) {
       P.vel.x += (tx - P.vel.x) * a;
       P.vel.z += (tz - P.vel.z) * a;
     }
+    const face = sewing?.face(P.heading, !held.focus && !rig.firstPerson, len > 0);
     if ((paintball.active || fishing.equipped || (rig.firstPerson && !P.climbing && !trav.slide && !trav.rolling)) && !trav.mantle) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
     else if (len > 0 && !trav.slide && !trav.mantle) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
+    else if (face != null) P.heading = lerpAngle(P.heading, face, 1 - Math.exp(-10 * dt));
   }
 
   if (trav.mantleStep(dt)) jumpPressed = false;

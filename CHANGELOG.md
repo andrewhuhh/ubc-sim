@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Seven faculty legendaries, one per box theme: Red Jacket (Engineering, Thunderbird), Forester (Forestry, Understory), Agronomist (Land and Food Systems, Harvest), Lab Coat (Science, Kitchen), Arts Major (Arts, Curio), Kin Major (Kinesiology, Tideline) and Oceanographer (EOAS, Tidewater).
 - Fishing frenzies: one or two an hour, a school of one Uncommon to Epic fish leaps offshore for 2–15 minutes, marked on the map and minimap. A cast into it bites in under 2 s and always hooks that fish. Same schedule for every player, checked by the server.
 - Single fish now breach near the shore and in the ponds. A cast where one jumped within 10 s has a better chance at that fish.
 - Blackjack is a shared table dealt by the server: up to four players per table (more tables open at the booth when it is full), a 4-deck shoe dealt in order and reshuffled at 75% (card counting works), a 10 s betting window, then turns in seat order with a 15 s timer. Everyone at the booth sees every hand; the dealer's hole card stays hidden until the dealer plays. A player who leaves mid-hand stands and is still paid.
@@ -72,7 +73,11 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+<<<<<<< HEAD
 - Physics runs on a fixed 1/60 s step with the avatar, bike, cars, paintballs and camera blended between steps, so movement, jumps, driving and shots play the same at 30, 60, 144 and 240 Hz and stay smooth. `node tools/fixedstep-check.mjs` checks it.
+=======
+- Key bindings come in layers (Always, World, Paintball, Fishing, Casino table): a key only fires in its live layer, so table hotkeys, chips and movement no longer overlap, walking keys are off while a table is open, and Settings groups keys by layer and only warns about clashes that can really happen.
+>>>>>>> origin/main
 - NPCs speak up on their own far less, about a quarter as often: at most two passive lines at a time, a few seconds between them, and each NPC rests for 45 s after one (night market, venues, rec and club crews). Talking to someone, reactions and activity lines are unchanged.
 - Chips still sitting at a poker table from before the server dealer are not returned.
 - Boats are faster: the motorboat tops out near 45 m/s (about 160 km/h) and the rowboat near 5 m/s, with quicker acceleration, a longer wake, a flatter running trim once on the plane and wider turns at speed so it carves instead of sliding out.
@@ -124,6 +129,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- The phone's Settings tab bar is opaque again, so rows no longer show through it while you scroll.
+- Box reveals: your avatar turns to face the camera (and back afterwards) when the camera is behind it and the nameplate sits above the head, so neither your body nor the plate hides the piece or your face. Guided tips keep a clear gap from the kit bar, the roll and the touch buttons at any screen size, and the kit and its tips show no keycaps on touch.
 - Signs, boards and labels stay readable at night: shop chalkboards and price tags, bus-stop and B-Line signs, venue, club, rec, farm, fishing and time-trial signs, festival booth signs, the fountain lettering and sewing-kit parcel labels light themselves after dusk, with no new lights and no change by day.
 - Fishing casts, shop sales and mushroom picks use the weather the server reads from Open-Meteo, not the weather the client reports, so a forged client can't claim rain or fog. Rain-only mushrooms need rain in their spawn window.
 - E always does what the prompt says. In crowded spots (the night market, a bike parked by a vendor) the prompt could say "Ride bike" while E talked to an NPC instead; now one target is picked each frame, preferring what you face, and the bike, a scooter or the person you'll interact with gets a soft glow.

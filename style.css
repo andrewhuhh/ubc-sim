@@ -284,7 +284,7 @@ body.intro #phone { z-index: var(--ui-z-top); }
 .ph-device .ui-tabs, .ph-device .ui-seg { border: 0; border-radius: 10px; background: rgba(118, 118, 128, 0.14); }
 .ph-device .ui-seg button, .ph-device .ui-tabs button { color: var(--ph-ink); font-weight: 600; }
 .ph-device .ui-seg button.on, .ph-device .ui-tabs button.on { border-color: transparent; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
-.ph-seg { position: sticky; top: 0; z-index: 1; margin: 4px 0 2px; box-shadow: 0 0 0 6px var(--ph-bg); background: #e6e3dd; }
+.ph-seg, .ph-device .ph-seg { position: sticky; top: 0; z-index: 1; margin: 4px 0 2px; box-shadow: 0 0 0 6px var(--ph-bg); background: #e6e3dd; }
 .ph-device .ui-seg { flex-wrap: wrap; justify-content: flex-end; }
 .ph-device .ui-seg button { flex: none; padding: 5px 8px; }
 .ph-device .kb-slots { gap: 4px; }
@@ -880,6 +880,7 @@ body.touch #viewfinder .vf-btns { display: block; }
 #sew-kit { position: fixed; inset: 0; z-index: var(--ui-z-panel); pointer-events: none; font-family: var(--ui-font, system-ui, sans-serif); }
 .sew-bar { position: absolute; left: 50%; bottom: 22px; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: min(720px, calc(100vw - 32px)); padding: 10px 14px; border-radius: 14px; background: #8e1f26; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 0 0 4px #8e1f26, inset 0 0 0 5.5px #e0b84a; color: #fbeee0; transform: translateX(-50%); pointer-events: auto; }
 .sew-bar[hidden] { display: none; }
+.sew-clear { position: absolute; pointer-events: none; }
 .sew-shelf { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; }
 .sew-shelf > b { color: #e0b84a; font-size: 12px; letter-spacing: 0.08em; text-align: center; text-transform: uppercase; }
 .sew-boxes { display: grid; grid-template-columns: repeat(auto-fill, 100px); justify-content: center; gap: 8px; width: min(652px, calc(100vw - 60px)); max-height: 296px; overflow-y: auto; }
