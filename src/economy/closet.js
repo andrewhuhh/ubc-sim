@@ -22,10 +22,10 @@ const same = (a, id, c) => a.id === id && (a.c ?? null) === (c ?? null);
 /** The chance a patchwork of these cloth succeeds: the mean of their wear bands' scores. */
 export const patchOdds = (cloth) => cloth.reduce((s, x) => s + WEAR[wearBand(x.w)].score, 0) / cloth.length;
 
-/** Rolls one piece from a box: band, piece, chromatic variant, wear and pattern seed. */
+/** Rolls one piece from a box: band (by the box's tier rates), piece from its theme, chromatic variant, wear and pattern seed. */
 export function rollBox(box, rand) {
-  const band = pick(BANDS.map((_, i) => i), BANDS.map((b) => b.rate), rand);
-  const pool = POOLS[box.id][band], p = pool[Math.floor(rand() * pool.length)];
+  const band = pick(BANDS.map((_, i) => i), box.rates, rand);
+  const pool = POOLS[box.theme][band], p = pool[Math.floor(rand() * pool.length)];
   const c = variant(p, rand);
   return { id: p.id, ...(c !== undefined ? { c } : {}), w: round(rand() * box.wearMax), s: Math.floor(rand() * 1000) };
 }

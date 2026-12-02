@@ -3,7 +3,7 @@ import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
 import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, price, category, clothPrice, piecePrice } from '../src/economy/prices.js';
-import { BANDS, BOXES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
+import { BANDS, BOXES, THEMES, CATALOG, POOLS, WEAR } from '../src/player/cosmeticdata.js';
 import { SHOPS, TIMES } from '../src/activities/shops/shopdata.js';
 
 const bad = [];
@@ -31,8 +31,11 @@ const sellers = new Set([...SHOPS.map((s) => s.id), 'bookstore']);
 for (const b of BOXES) {
   ok({ k: 'box', id: b.id });
   if (!sellers.has(b.shop)) bad.push('box ' + b.id + ' has unknown seller ' + b.shop);
-  POOLS[b.id].forEach((pool, i) => { if (!pool.length) bad.push('box ' + b.id + ' has no ' + BANDS[i].name + ' pieces'); });
+  if (b.rates.length !== BANDS.length || !(b.rates.reduce((x, y) => x + y, 0) > 0) || b.rates.some((r) => !(r >= 0))) bad.push('box ' + b.id + ' has bad rates');
+  b.rates.forEach((r, i) => { if (r > 0 && !POOLS[b.theme][i].length) bad.push('box ' + b.id + ' has no ' + BANDS[i].name + ' pieces'); });
 }
+if (new Set(BOXES.map((b) => b.id)).size !== BOXES.length) bad.push('duplicate box ids');
+for (const t of THEMES) if (!BOXES.some((b) => b.theme === t.id)) bad.push('theme ' + t.id + ' is not sold');
 if (Math.abs(BANDS.reduce((s, b) => s + b.rate, 0) - 1) > 1e-9) bad.push('band rates do not add up to 1');
 if (new Set(CATALOG.map((p) => p.id)).size !== CATALOG.length) bad.push('duplicate cosmetic ids');
 for (const p of CATALOG) for (const w of [0, 0.5, 1]) for (const c of p.chroma ? p.chroma.map((_, i) => i) : [undefined]) if (!(piecePrice(p, w, c) > 0)) bad.push(p.id + ' has no worth');
