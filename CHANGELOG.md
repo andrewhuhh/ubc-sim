@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Houses: the University Endowment Lands' unlabelled homes inside residential landuse are now houses (gable, hip, cross-gable and front-gable roofs, porches, chimneys), small outbuildings become garages with roll-up doors, some houses get an attached garage or paired windows, and OSM `roof:shape` picks the roof. Apartments get stacked balconies, and shops and commercial buildings get a sign band and awnings. Residential zones and lots come from `data/lots.json` (`tools/build_lots.py`).
+
 - Ambushes: very rarely, right as you land a fish of Epic or lower, a legendary that lives at the spot takes it and a second fight starts. Land the legendary to keep it (it shows in the room's chat as an ambush); lose it and both are gone. The server rolls it, and a first-time tip explains it. `?ambush` on localhost forces one on every offline catch.
 - A moon: a disc with a soft halo crosses the night sky with the game clock, and its cool light casts soft shadows; clouds and rain dim it.
 - A flashlight: a real light from your chest that lights where you look, on C. Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.

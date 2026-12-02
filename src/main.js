@@ -206,7 +206,8 @@ const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0
 
 setStatus('Loading campus…');
 setProgress(0.03);
-const [data] = await Promise.all([fetchJSON(district.data, 0.03, 0.7), loadTerrain(district.terrain)]);
+const [data, lots] = await Promise.all([fetchJSON(district.data, 0.03, 0.7), district.lots && fetch(district.lots).then((r) => r.json()).catch(() => null), loadTerrain(district.terrain)]);
+data.lots = lots;
 setStatus('Building campus…');
 setProgress(0.75);
 await new Promise((r) => setTimeout(r, 30));
