@@ -1,4 +1,5 @@
 import { bindings as K } from '../core/bindings.js';
+import { unlockPointer } from '../core/escape.js';
 
 // Holding the quick-cursor key frees the mouse and letting go locks it again. The cursor stays
 // free after release when the press was a tap (under TAP_MS) or the mouse travelled more than
@@ -18,7 +19,6 @@ export class QuickCursor {
     this.ctx = ctx;
     this.held = null;
     this.free = false;
-    this.freedAt = 0;
     this.timer = 0;
     addEventListener('keydown', (e) => this.down(e));
     addEventListener('keyup', (e) => this.up(e));
@@ -40,8 +40,7 @@ export class QuickCursor {
     }
     this.held = { at: performance.now(), dist: 0, x: null, y: null };
     if (!document.pointerLockElement) return;
-    this.freedAt = performance.now();
-    document.exitPointerLock();
+    unlockPointer();
     this.ctx.tip?.('quickCursor');
   }
 
@@ -68,11 +67,5 @@ export class QuickCursor {
     if (this.held || this.free || document.pointerLockElement || !this.ctx.canLock()) return;
     this.ctx.lock();
     if (tries > 0) this.timer = setTimeout(() => this.relock(tries - 1), RETRY_MS);
-  }
-
-  releasedPointer() {
-    const was = performance.now() - this.freedAt < 500;
-    this.freedAt = 0;
-    return was;
   }
 }
