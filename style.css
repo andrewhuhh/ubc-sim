@@ -731,7 +731,7 @@ body.seed-open::before { position: fixed; z-index: calc(var(--ui-z-overlay) - 1)
 
 .at-table #minimap, .at-table #prompt { visibility: hidden; }
 body.intro #phone:has(.ph-onboard[data-step="1"]) { background: linear-gradient(90deg, transparent 40%, rgba(0, 20, 45, 0.3)); backdrop-filter: none; }
-body.held-open #pb-cross { visibility: hidden; }
+body.held-open #pb-cross, body.phone-up #pb-cross { visibility: hidden; }
 
 /* Phone camera: viewfinder and camera roll */
 body.camera-mode #hud > :not(#toast), body.camera-mode #labels, body.camera-mode #npc-tags, body.camera-mode .venue-tags, body.camera-mode #touch .t-top, body.camera-mode #touch .t-pad, body.camera-mode #touch .t-ctx { display: none !important; }

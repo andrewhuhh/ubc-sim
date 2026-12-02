@@ -45,6 +45,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The phone no longer stops play: the camera stays put and you keep walking, driving, swimming and pressing E with it up. The cursor is free while it's out, so drag the world to look and click the world to put it away; keys only go to the phone while you're typing in it.
 - Paintball and movement are checked by the server: the region relays only shots within the weapon's fire rate and hits in range on players in view (with damage capped), pays player knockout bounties itself from the hits it saw, keeps student-knockout bounties to $1 a minute, and stops relaying movement faster than the mode's top speed or jumps the game didn't announce (logged as anomalies, nobody is kicked).
 - Swimming: faster strokes (scaled to the walk and fun-mode gaits), a Shift sprint stroke that spends stamina, a plunge and splash when you hit the water at speed that carries your momentum for about a second, a hop at the surface, and climbing out onto docks, walls and edges up to about 4 m above the water with the climbing mantle. Swim top speeds live in `GAIT` in `player/traverse.js`.
 - Casino tables are dealt by the server: roulette spins, dice rolls and blackjack hands are drawn and paid on the server (the dealer's hole card stays there until it's turned), and poker cash-outs are held to the chips bought in at that table. Without a connection the tables say they can't reach the dealer and your bets stay yours.

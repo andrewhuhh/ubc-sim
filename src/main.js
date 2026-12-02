@@ -206,7 +206,7 @@ const engaged = {
   vehicleNear: () => vehicleFirst(),
   farmStand: () => !!farming.open,
   table: () => !!clubs.table,
-  held: () => !!held?.active,
+  held: () => !!held?.active && !held.free,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
 
@@ -421,11 +421,17 @@ document.addEventListener('pointerlockchange', () => {
   if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
   if (state === 'play' && !held?.active && !farming.open && !shops.open && !busStops.open && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
 });
+let worldDown = null;
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
   e.stopPropagation();
-  held.close();
+  if (held.free) worldDown = { x: e.clientX, y: e.clientY };
+  else held.close();
 }, true);
+addEventListener('mouseup', (e) => {
+  if (worldDown && held.free && Math.hypot(e.clientX - worldDown.x, e.clientY - worldDown.y) < 5) held.close();
+  worldDown = null;
+});
 
 const quick = new QuickCursor({ tip, lock: lockPointer, canLock: () => state === 'play' && !held?.active && !farming.open && !shops.open && !busStops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
 
@@ -434,7 +440,7 @@ canvas.addEventListener('click', () => {
 });
 
 let dragLook = null;
-canvas.addEventListener('pointerdown', (e) => { if (state === 'play' && !document.pointerLockElement && !engaged.table() && !held.active) dragLook = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerdown', (e) => { if (state === 'play' && !document.pointerLockElement && !engaged.table() && (!held.active || held.free)) dragLook = { x: e.clientX, y: e.clientY }; });
 addEventListener('pointerup', () => { dragLook = null; });
 addEventListener('mousemove', (e) => {
   if (state !== 'play') return;
@@ -460,8 +466,9 @@ const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagNa
 
 addEventListener('keydown', (e) => {
   if (isTyping(e) || !held.active || state !== 'play') return;
-  if (held.keydown(e) || e.code === 'Tab') e.preventDefault();
-  e.stopImmediatePropagation();
+  const used = held.keydown(e);
+  if (used || e.code === 'Tab') e.preventDefault();
+  if (used || !held.free) e.stopImmediatePropagation();
 }, true);
 
 addEventListener('keydown', (e) => {
@@ -897,12 +904,12 @@ paintball.killcam = killcam;
 held = new Held({
   avatar, player: P, cam,
   lock: lockIfFree,
-  release: () => { keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); },
+  release: (obj) => { if (!obj.free) keys.clear(); if (document.pointerLockElement) document.exitPointerLock(); },
   blocked: (obj) => engaged.table() || killcam.active || (state !== 'play' && !obj.anyState),
   stow: (on) => { paintball.stowed = fishing.stowed = on; },
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => { handbook.show(true); tip('notebook', { anchor: handbook.book }); }, onClose: () => handbook.show(false) });
-held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, anyState: true, root: $('phone'), onOpen: () => state === 'play' && tip('phone', { anchor: $('phone').querySelector('.ph-device') }), onKey: (e) => {
+held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: true, free: true, anyState: true, root: $('phone'), onOpen: () => state === 'play' && tip('phone', { anchor: $('phone').querySelector('.ph-device') }), onKey: (e) => {
   const app = K.is(e, 'map') ? 'map' : K.is(e, 'players') ? 'near' : null;
   if (!app) return phone.onKey(e);
   if (e.repeat) return true;

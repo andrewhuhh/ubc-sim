@@ -94,8 +94,12 @@ export class Held {
     return this.t;
   }
 
+  get free() {
+    return !!this.objs.get(this.goal)?.free;
+  }
+
   get focus() {
-    if (!this.cur || this.flat || this.t <= 0) return null;
+    if (!this.cur || this.flat || this.t <= 0 || this.objs.get(this.cur).free) return null;
     const { avatar } = this.ctx, o = this.out, view = this.objs.get(this.cur).view;
     avatar.body.localToWorld(view ? o.eye.copy(view) : o.eye.set(-RIGHT, EYE_Y, -BACK));
     avatar.body.localToWorld(o.at.copy(avatar.carryAt));
@@ -112,7 +116,7 @@ export class Held {
     this.flat = TOUCH || !!(P.driving || P.riding || P.swimming);
     this.goal = id;
     this.show(obj, true);
-    this.ctx.release();
+    this.ctx.release(obj);
     return true;
   }
 
@@ -135,6 +139,7 @@ export class Held {
     this.show(this.objs.get(this.goal), false);
     this.goal = id;
     this.show(obj, true);
+    this.ctx.release(obj);
     return true;
   }
 
@@ -150,7 +155,7 @@ export class Held {
   show(obj, on) {
     obj.root.hidden = !on;
     obj.root.classList.remove('held-in');
-    document.body.classList.toggle('held-open', on);
+    document.body.classList.toggle(obj.free ? 'phone-up' : 'held-open', on);
     if (on) obj.onOpen?.();
     else obj.onClose?.();
   }
@@ -162,8 +167,9 @@ export class Held {
       if (!e.repeat) this.close();
       return true;
     }
-    if (!e.repeat) this.tap();
-    return !!obj.onKey?.(e);
+    const used = !!obj.onKey?.(e);
+    if (!e.repeat && (used || !obj.free)) this.tap();
+    return used;
   }
 
   update(dt) {
