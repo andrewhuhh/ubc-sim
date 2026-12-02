@@ -70,6 +70,7 @@ import { lookApp } from './ui/phone/look.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
+import { aboutApp } from './ui/phone/about.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', ...QUALITY.defaults, ...store.get('settings', {}) };
@@ -109,6 +110,16 @@ const phone = new Phone({
     return name;
   },
   play: () => start(),
+  openBag: () => held.open('backpack'),
+  isOut: () => held?.active === 'phone',
+  buzz: (n) => {
+    const b = $('phone-btn');
+    b.querySelector('.hud-dot').hidden = !n;
+    if (!n) return;
+    b.classList.remove('buzz');
+    void b.offsetWidth;
+    b.classList.add('buzz');
+  },
 });
 phone.setClock(clockFmt.format(new Date()), { short: '', label: 'Checking the sky…' }, '');
 $('phone').hidden = false;
@@ -271,10 +282,10 @@ function toast(text, ms = 2600) {
   toastTimer = setTimeout(() => { el.hidden = true; }, ms);
 }
 
-onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') toast('+' + money(gain) + ' meal plan', 1800); });
+onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') phone.notify('+' + money(gain) + ' meal plan'); });
 
 await versionReady;
-const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, toast, onChatClose: lockIfFree });
+const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, notify: (t) => phone.notify(t), onChatClose: lockIfFree });
 const net = mp.net;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 paintball.attachNet(net, mp.players);
@@ -286,7 +297,7 @@ const farming = new Farming({ scene, player: P, interiors, physics, surface, tre
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tip, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ openBag: () => !shops.open && state === 'play' && held.open('backpack'), scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held') }) : NO_SHOPS;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held')() });
 for (const p of shops.places) places.add(p);
 places.sort();
@@ -334,10 +345,11 @@ function lockIfFree() {
   if (state === 'play' && !mapOpen && !farming.open && !shops.open && !held?.active) lockPointer();
 }
 
-function openPhone() {
+function openPhone(app) {
   if (state !== 'play') return;
-  phone.home();
-  held.open('phone');
+  if (app) phone.openApp(app);
+  else phone.home();
+  if (held.open('phone')) phone.seen();
 }
 
 function start() {
@@ -347,6 +359,7 @@ function start() {
   touch?.fullscreen();
   held.close();
   setState('play');
+  fadeCredits(5000);
   const notes = keyNotices.splice(0);
   if (notes.length) toast(notes.join(' '), 6000);
 }
@@ -367,7 +380,7 @@ document.addEventListener('pointerlockchange', () => {
   if (killcam.active) return killcam.skip();
   if (photo.active || performance.now() - photo.closedAt < 400) return photo.close();
   if (mapOpen) stateAt = performance.now();
-  if (state === 'play' && !held?.active && !mapOpen && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone();
+  if (state === 'play' && !held?.active && !mapOpen && !farming.open && !shops.open && !hud.releasedPointer() && !quick.releasedPointer() && !mp.chat.releasedPointer() && !clubs.releasedPointer() && performance.now() - dismissedAt() > 400 && !(document.hasFocus() && dismiss()) && !fishing.release()) openPhone('settings');
 });
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
@@ -440,7 +453,8 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft', 'AltRight'].includes(e.code) || e.altKey) e.preventDefault();
   keys.add(norm(e.code));
   if (e.repeat) return;
-  if (e.code === 'Escape') return openPhone();
+  if (e.code === 'Escape') return openPhone('settings');
+  if (K.is(e, 'phone')) return openPhone();
   if (K.is(e, 'jump')) jumpPressed = true;
   if (K.is(e, 'crouch')) crouchPressed = true;
   if (K.is(e, 'interact')) {
@@ -831,7 +845,7 @@ held = new Held({
   stow: (on) => { paintball.stowed = fishing.stowed = on; },
 });
 held.register({ id: 'notebook', key: 'handbook', prop: 'book', pose: 'read', root: handbook.root, onKey: (e) => !e.repeat && handbook.onKey(e), onOpen: () => { handbook.show(true); tip('notebook', { anchor: handbook.book }); }, onClose: () => handbook.show(false) });
-held.register({ id: 'phone', prop: 'phone', pose: 'phone', anyState: true, root: $('phone'), onOpen: () => state === 'play' && tip('phone', { anchor: $('phone').querySelector('.ph-device') }), onKey: (e) => phone.onKey(e), onClose: () => phone.onClose() });
+held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', anyState: true, root: $('phone'), onOpen: () => state === 'play' && tip('phone', { anchor: $('phone').querySelector('.ph-device') }), onKey: (e) => phone.onKey(e), onClose: () => phone.onClose() });
 const backpack = new Backpack({
   bag: held.props.bag, dims: BAG, camera, canvas, sound,
   model: (e) => (e.k === 'fungi' && fungi.model(e.id)) || heldModel(e, fishing.models).object,
@@ -858,6 +872,7 @@ linkNotebook(handbook);
 phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: openMap });
 phone.addApp(friendsApp({ mp, player: P, wave: (peer) => { avatar.wave(); net.send('emote', 'wave'); }, locate: locatePeer }));
 phone.addApp(charLook);
+phone.addApp(aboutApp({ version: versionLabel }));
 const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
 new ControlsPanel($('keybinds'));
 refreshKeys();
@@ -904,11 +919,9 @@ function updateClock() {
     const hh = Math.floor(h), mm = Math.round((h - hh) * 60);
     time = ((hh + 11) % 12) + 1 + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' AM' : ' PM');
   }
-  $('clock-time').textContent = time;
   const label = settings.weather === 'live' ? weather.label : WEATHER_LABELS[settings.weather];
-  const temp = settings.weather === 'live' && weather.temp != null ? ' · ' + Math.round(weather.temp) + '°C' : '';
-  $('clock-weather').textContent = label + temp;
-  phone.setClock(time, { short: temp ? Math.round(weather.temp) + '°C' : label, label: label + temp }, mp.net.status === 'off' ? 'Multiplayer off' : mp.net.peers.size + 1 + ' online');
+  const deg = settings.weather === 'live' && weather.temp != null ? Math.round(weather.temp) + '°C' : '';
+  phone.setClock(time, { short: deg || label, label: label + (deg ? ' · ' + deg : ''), temp: deg, kind: label }, mp.net.status === 'off' ? '' : mp.net.peers.size + 1);
 }
 
 async function refreshWeather() {
@@ -1023,9 +1036,18 @@ $('opt-voice-mute').addEventListener('change', (e) => setOption('voiceMute', e.t
 $('opt-voice-mode').addEventListener('change', (e) => { setOption('voiceMode', e.target.value); voice.release(true); });
 $('btn-map').addEventListener('click', openMap);
 $('btn-unstuck').addEventListener('click', () => trav.unstuck());
-const togglePhone = () => (held.active === 'phone' ? held.close() : openPhone());
-$('clock').addEventListener('click', togglePhone);
-$('gear').addEventListener('click', togglePhone);
+$('phone-btn').addEventListener('click', () => (held.active === 'phone' ? held.close() : openPhone()));
+$('journal-btn').addEventListener('click', () => {
+  if (held.active === 'notebook') held.close();
+  else if (state === 'play' && held.open('notebook')) setState('play');
+});
+
+let creditsTimer = 0;
+function fadeCredits(ms) {
+  clearTimeout(creditsTimer);
+  creditsTimer = setTimeout(() => $('credits').classList.add('gone'), ms);
+}
+for (const ev of ['keydown', 'pointerdown', 'wheel']) addEventListener(ev, (e) => { if (state === 'play' && !e.target.closest?.('#credits')) fadeCredits(0); }, { capture: true, passive: true });
 
 function updateLook(patch) {
   avatar.setLook({ ...avatar.look, ...patch });
