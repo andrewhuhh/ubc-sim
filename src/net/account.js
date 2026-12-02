@@ -4,6 +4,7 @@
 import { store } from '../core/store.js';
 import { note } from '../core/diag.js';
 import { API, PROTOCOL, SIGNIN_PARAM, cleanName, cleanLook } from './protocol.js';
+import { serverClock } from './clock.js';
 
 export const account = { online: false, id: null, email: null, signedIn: false };
 const listeners = new Set();
@@ -15,13 +16,12 @@ export function onAccount(fn) {
   return () => listeners.delete(fn);
 }
 
+/** The server's clock in ms (frenzies and breaches run on it), fed by API answers' Date headers and the casino socket. */
+export const serverNow = () => serverClock.now();
+
 /** Calls the API. Resolves with { status, ok, data }; rejects only when the request can't be made. */
-let skew = 0;
-
-/** The server's clock in ms, from the Date header of the last API answer (frenzies and breaches run on it). */
-export const serverNow = () => Date.now() + skew;
-
 export async function call(method, path, body, headers = {}) {
+  const sent = Date.now();
   const res = await fetch(API + path, {
     method,
     credentials: 'same-origin',
@@ -30,7 +30,7 @@ export async function call(method, path, body, headers = {}) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const date = Date.parse(res.headers.get('Date') || '');
-  if (date) skew = date + 500 - Date.now();
+  if (date) serverClock.sample(sent, date + 500, Date.now(), 500);
   const data = /json/.test(res.headers.get('Content-Type') || '') ? await res.json().catch(() => null) : null;
   return { status: res.status, ok: res.ok && !!data, data };
 }

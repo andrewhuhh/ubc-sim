@@ -65,6 +65,16 @@ describe('casino tables', () => {
     expect((await worker.fetch(new Request(ORIGIN + CASINO.path + '?room=../x', { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env)).status).toBe(400);
   });
 
+  it('answers a ping with the time it was answered, so the client clock can bracket it', async () => {
+    const p = await player(room());
+    const sent = Date.now();
+    p.send(['ping', sent]);
+    const pong = await until(() => p.msgs.find((m) => m[0] === 'pong'));
+    expect(pong[1]).toBe(sent);
+    expect(pong[2]).toBeGreaterThanOrEqual(sent);
+    expect(pong[2]).toBeLessThanOrEqual(Date.now());
+  });
+
   it('settles one shared roulette round for everyone at the table', async () => {
     const rm = room();
     const a = await player(rm, 10_000), b = await player(rm, 10_000), watcher = await player(rm);
