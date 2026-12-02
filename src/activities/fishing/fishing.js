@@ -4,13 +4,13 @@ import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { TIERS, PHASES, BY_ID, conditions, biteDelay, roll, fmtKg, lengthOf, seeded, newFight, stepFight } from './fishloot.js';
+import { TIERS, PHASES, BY_ID, LEARN, conditions, biteDelay, roll, catchOf, fmtKg, lengthOf, seeded, newFight, stepFight } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { FishBook } from './fishbook.js';
 import { Coast } from './coast.js';
+import { PONDS } from './fishzones.js';
+import { act, request } from '../../net/ledger.js';
 import { bindings as K } from '../../core/bindings.js';
-import { add as stash } from '../../economy/inventory.js';
-import { saves } from '../../net/saves.js';
 
 const ROD_LEN = 2.4;
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
@@ -19,10 +19,6 @@ const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
 const PERFECT = 0.95;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'retrieve']);
-const PONDS = [
-  { id: 'nitobe', name: 'Nitobe Garden pond', kind: 'pond', fresh: true, a: [-1102, -664], b: [-1102, -592], r: 34, tiers: [40, 34, 17, 7, 2], junk: 0.06 },
-  { id: 'garden', name: 'Botanical Garden pond', kind: 'pond', fresh: true, a: [-452, 736], b: [-428, 736], r: 30, tiers: [55, 28, 12, 4.4, 0.6], junk: 0.14 },
-];
 const HINTS = ['Something nibbled', "Something's on", 'Something strong!', 'Something big!', 'It is glowing?!'];
 const PHRASE = { ubccard: 'a lost UBCcard', textbook: 'a soggy MATH 100 textbook', cookie: 'a Blue Chip cookie', compass: 'a Compass card', lock: 'a bike lock', boot: 'an old boot', cone: 'a traffic cone', can: 'a pop can', kelp: 'a tangle of bull kelp' };
 const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '' };
@@ -146,7 +142,6 @@ export class Fishing {
     this.models = new LootModels(ctx.renderer, BY_ID);
     this.view = new CatchView(this.models, ctx.scene);
     this.book = new FishBook();
-    this.moveCatches();
     this.showUntil = 0;
     this.leap = null;
     this.rodGeo = rodGeometry();
@@ -444,13 +439,17 @@ export class Fishing {
       this.tone('triangle', 1318.5, 1318.5, 0.3, 0.07, 0);
       this.tone('triangle', 1975.5, 1975.5, 0.4, 0.06, 0.08);
     }
+    const cast = (this.bait = { line: null });
+    request({ t: 'cast', zone: this.zone.id, h: this.ctx.hour(), wx: this.ctx.weather(), perfect: this.perfect }).then((r) => { if (r.ok) cast.line = r.line; });
     this.nibbles = Array.from({ length: Math.floor(Math.random() * 3) }, () => 0.8 + Math.random() * Math.max(0.2, this.biteAt - 1.6)).sort((a, b) => a - b);
     this.setState('wait');
     this.sendRod();
   }
 
   bite() {
-    this.catch = roll(this.zone, this.tags, this.rand);
+    const line = this.bait?.line;
+    this.catch = (line && catchOf(line.id, line.kg, line.shiny)) || roll(this.zone, this.tags, this.rand);
+    this.catch.line = line || { id: this.catch.item.id, kg: this.catch.kg, shiny: this.catch.shiny, zone: this.zone.id, tags: LEARN.filter((t) => this.tags.has(t)) };
     this.window = this.catch.item.tier >= 2 ? 0.75 : 0.95;
     this.dip = 1;
     this.splash(this.catch.item.tier);
@@ -546,10 +545,9 @@ export class Fishing {
     this.leap = null;
     this.view.hide();
     this.myLine.color.copy(this.lineMat.color);
+    const r = act({ t: 'land', won: ok, line: c.line });
     if (ok) {
-      const r = this.book.record(c, this.zone.name, this.tags);
-      if (it.msgs) c.msg = Math.floor(Math.random() * it.msgs.length);
-      if (!it.release) stash({ k: 'catch', id: it.id, kg: c.kg, ...(c.shiny && { shiny: true }), ...(it.msgs && { m: c.msg }) });
+      if (it.msgs) c.msg = c.line.m ?? Math.floor(Math.random() * it.msgs.length);
       this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in your notebook' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your inventory'));
       if (c.shiny) {
         this.sting();
@@ -573,14 +571,6 @@ export class Fishing {
     this.sendRod();
   }
 
-  moveCatches() {
-    if (saves.get('fishstashed')) return;
-    for (const [id, e] of Object.entries(this.book.data.species)) {
-      if (!BY_ID[id] || BY_ID[id].release) continue;
-      for (let i = 0; i < (e.n || 0); i++) stash(i < (e.s || 0) ? { k: 'catch', id, kg: e.kg, shiny: true } : { k: 'catch', id, kg: e.kg });
-    }
-    saves.set('fishstashed', 1);
-  }
 
   showCard(c, ok, best, snap = false) {
     const it = c.item, el = this.el.card, shiny = ok && c.shiny;
