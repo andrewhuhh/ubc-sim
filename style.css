@@ -615,6 +615,7 @@ body.ui-off .venue-tags { display: none !important; }
 .tr-chip kbd { position: absolute; right: -6px; bottom: -6px; height: 16px; min-width: 16px; padding: 0 3px; font-size: 10px; }
 body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .tr-step { display: inline-flex; align-items: center; gap: 6px; }
+.tr-wood.on { box-shadow: 0 0 0 3px #f2d27a; }
 .tr-step > span { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #f2d27a; }
 .tr-nub { width: 34px; height: 34px; padding: 0; border: 1px solid #2a1a10; border-radius: 50%; background: linear-gradient(#a8743f, #6b4526); color: #fbf7ee; font-size: 20px; font-weight: 900; box-shadow: 0 2px 0 #2a1a10; }
 .tr-pile { min-width: 76px; padding: 6px 10px; border: 4px solid var(--chip); border-radius: 999px; background: #fbf7ee; color: #1a2a44; font-size: 16px; font-weight: 900; text-align: center; font-variant-numeric: tabular-nums; }

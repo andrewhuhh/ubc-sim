@@ -258,7 +258,7 @@ export const RT = {
 };
 
 /** Room news: a player's net result on one casino round or hand is announced, with the game's name (by econ act), as a win above minWin net cents or a loss of more than minLoss. */
-export const NEWS = { minWin: 2000, minLoss: 10000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip' } };
+export const NEWS = { minWin: 2000, minLoss: 10000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
 
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study'];
@@ -386,7 +386,8 @@ export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends
  * ['felt', table, round, [[name, bets, mine]]], ['who', table, [netId]] (the players at the table), ['ok', table, seq, myBets], ['no', table, seq, err],
  * ['draw', table, round, outcome, { stake, pay }]. Poker (table 'pk', server/poker.js): ['sit', 'pk', buyIn, seq], ['act', 'pk', hand,
  * move, raiseTo, seq] and ['leave', 'pk', seq]; the table answers ['t', 'pk', view] after every change, 'ok'/'no' to a sit,
- * 'no' to a refused move and ['paid', 'pk', cents] on a cash-out. Any message that moved this account's money is followed by
+ * 'no' to a refused move and ['paid', 'pk', cents] on a cash-out. Liar's dice (table 'ld', server/liars.js): ['sit', 'ld', stake, seq],
+ * ['bid', 'ld', game, round, count, face, seq], ['liar', 'ld', game, round, seq] and ['leave', 'ld', seq], answered the same way. Any message that moved this account's money is followed by
  * a ledger sync on the client.
  */
 export const CASINO = {

@@ -21,6 +21,7 @@ const TIPS = {
   busStops: () => 'Stops you walk past join this board. Pick one to ride there.',
   busWait: () => 'Your bus is on its way. Walk off or press Esc to stop waiting.',
   casino: () => 'Bet from the rail or by clicking the felt. ' + K.hint('interact') + ' or Esc leaves the table.',
+  liars: () => 'Bid how many of one face are under all the cups, yours included. Ones count as any face. Raise the count or the face, or call ' + (TOUCH ? 'Liar' : K.hint('tableLiar')) + ' on the last bid: whoever was wrong loses a die.',
   race: () => 'Win pays if your horse is first, place if it is top two, show if top three. The odds you bet at are the odds you get.',
   paintball: ({ aim, last }) => 'Click fires, ' + aim + ' aims, ' + K.hint('weapon1') + '–' + K.hint(last) + ' or the wheel switch weapons, ' + K.hint('reload') + ' reloads. ' + K.hint('paintball') + ' leaves.',
   paintballTouch: () => 'Hold fire and drag to aim. Tap the scope to zoom; the arrows switch markers.',
