@@ -1,28 +1,51 @@
-// The Near me app (Tab): players the region says are near you, nearest first, with add-friend and message.
+// The Near me app (Tab): everyone in your room, in three groups: friends, strangers in view (nearest first) and
+// everyone else from the region's player list (net/everyone.js), with add-friend and message.
 import { ICONS } from './icons.js';
+import { face, paintFaces } from '../face.js';
+import { roomList } from '../../net/everyone.js';
+import { RT } from '../../net/protocol.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
-const swatch = (c) => '<i class="ui-swatch"' + (/^#[0-9a-f]{6}$/i.test(c) ? ' style="--c:' + c + '"' : '') + '></i>';
 const btn = (act, code, text, extra = '') => '<button type="button" class="ui-btn sm" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
+const BUSY = new Set(['ride', 'sit', 'drive']);
+const byDist = (a, b) => a.d - b.d || a.name.localeCompare(b.name);
 
 export function nearApp({ mp, social, player, message, toast, tip }) {
   let el = null, timer = 0, html = '';
+  const list = roomList(mp.net);
   const draw = () => {
     const net = mp.net, me = player.pos;
-    const rows = [...net.peers.values()].map((p) => ({ p, d: p.state ? Math.hypot(p.state.x - me.x, p.state.z - me.z) : Infinity })).sort((a, b) => a.d - b.d);
-    const row = ({ p, d }) => {
+    const dist = (x, z) => (Number.isFinite(x) && Number.isFinite(z) ? Math.hypot(x - me.x, z - me.z) : Infinity);
+    const seen = new Set(), people = [];
+    const add = (key, p) => {
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (!p.code || (p.code !== social.code && social.relation(p.code) !== 'blocked')) people.push(p);
+    };
+    for (const p of net.peers.values()) add(p.code || p.id, { code: p.code, name: p.name, look: p.look, d: p.state ? dist(p.state.x, p.state.z) : Infinity, away: p.away, busy: BUSY.has(p.state?.mode) });
+    for (const r of list.rows.values()) add(r.code || 'tid' + r.tid, { ...r, d: dist(r.x, r.z), far: true });
+    if (net.status !== 'off') {
+      for (const [code, o] of social.online) if (o.room === net.room) add(code, { code, name: social.name(code) || 'Player', look: social.friends.get(code)?.look, d: dist(o.x, o.z), away: o.away, far: true });
+    }
+    const friend = (p) => social.relation(p.code) === 'friend';
+    const friends = people.filter(friend).sort(byDist);
+    const nearby = people.filter((p) => !friend(p) && p.d <= RT.view).sort(byDist);
+    const rest = people.filter((p) => !friend(p) && !(p.d <= RT.view)).sort(byDist);
+    const row = (p) => {
       const rel = social.relation(p.code);
-      const acts = !p.code || !social.ready || rel === 'blocked' ? '' :
+      const acts = !p.code || !social.ready ? '' :
         (rel === 'friend' ? '' : rel === 'outgoing' ? btn('add', p.code, 'Requested', ' disabled') : btn(rel === 'incoming' ? 'accept' : 'add', p.code, rel === 'incoming' ? 'Accept' : 'Add')) +
         btn('message', p.code, 'Message');
-      const info = [d < Infinity ? fmtDist(d) : '…', rel === 'friend' ? 'friend' : '', p.away ? 'away' : ''].filter(Boolean).join(' · ');
-      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + '">' + swatch(p.look?.topColor) + '<span class="fr-name"><b>' + esc(p.name) + '</b><small>' + info + '</small></span><span class="fr-acts">' + acts + '</span></li>';
+      const info = [p.d < Infinity ? (p.far ? '~' : '') + fmtDist(p.d) : '', p.busy ? 'busy' : '', p.away ? 'away' : ''].filter(Boolean).join(' · ');
+      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + '">' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + '</b><small>' + info + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
-    const empty = net.status === 'off' ? 'Multiplayer is off.' : 'Nobody nearby.';
-    const next = '<h3 class="ui-h">' + rows.length + ' nearby · ' + esc(mp.code ? 'Private room ' + mp.code : 'World') + '</h3>' +
-      (rows.length ? '<ul class="ui-group fr-list">' + rows.map(row).join('') + '</ul>' : '<p class="ph-empty">' + empty + '</p>');
-    if (next !== html) el.innerHTML = html = next;
+    const group = (title, rows) => (rows.length ? '<h3 class="ui-h">' + title + ' · ' + rows.length + '</h3><ul class="ui-group fr-list">' + rows.map(row).join('') + '</ul>' : '');
+    const next = (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
+      (people.length ? group('Friends', friends) + group('Nearby', nearby) + group('Everyone else', rest) : '<p class="ph-empty">' + (net.status === 'off' ? 'Multiplayer is off.' : 'Nobody here.') + '</p>');
+    if (next === html) return;
+    el.innerHTML = html = next;
+    paintFaces(el);
   };
   return {
     id: 'near',
@@ -45,12 +68,16 @@ export function nearApp({ mp, social, player, message, toast, tip }) {
       social.listen('friends', () => { if (!el.hidden) { html = ''; draw(); } });
     },
     onOpen() {
+      list.open();
       html = '';
       draw();
       tip(el);
       clearInterval(timer);
       timer = setInterval(draw, 1000);
     },
-    onLeave: () => clearInterval(timer),
+    onLeave: () => {
+      clearInterval(timer);
+      list.close();
+    },
   };
 }

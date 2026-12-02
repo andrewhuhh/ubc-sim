@@ -11,6 +11,9 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Fishing frenzies: one or two an hour, a school of one Uncommon to Epic fish leaps offshore for 2–15 minutes, marked on the map and minimap. A cast into it bites in under 2 s and always hooks that fish. Same schedule for every player, checked by the server.
 - Single fish now breach near the shore and in the ponds. A cast where one jumped within 10 s has a better chance at that fish.
 - Every fishing spot has hidden good conditions when rarer fish bite more often. They follow the server's clock, not the time setting.
+- Player portraits (head and shoulders in their look) beside names in Near me, Friends, Messages and the call screen, and yours beside your friend code. Near me now lists everyone in your room: Friends, Nearby and Everyone else, with rough distances for players out of view.
+- Joins and leaves across your whole room show as dimmed chat lines, one per burst ("Sam and 9 others joined") with friends highlighted and reconnects within 30 s kept quiet (Settings → Multiplayer → Join and leave alerts). A toast pops up only when a friend joins.
+- Chat lines for the room when someone lands an Uncommon or better fish (name in its rarity colour, shiny marked), wins over $20 at Roulette, Dice, Blackjack or Poker, or tags another player in paintball. They come from the server, so they can't be faked, and are rate-limited per player (Settings → Multiplayer → Catch, win and tag alerts).
 - A UBC Bookstore cart outside the Bookstore sells the Thunderbird boxes while interiors are off. Shop price tags and chalkboards show each box's parcel icon.
 - Shopkeepers sell from their counters: parcels by tier with price tags you look at and press E to buy, a till that rings and prints a receipt, and the parcel handed into your arms. A We-buy tray takes your best item (or sell from the backpack, which now shows each price), and its tag drops as the shop gets glutted. An A-frame chalkboard by each stall shows box prices, what the shop buys, its time-of-day rate and "Too many today", readable from the path. Players nearby see handovers, the till and sold items. The shop panel is gone.
 - An empty boat left more than 30 m from its mooring for a minute returns there, for everyone nearby.
@@ -63,6 +66,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Boats are faster: the motorboat tops out near 45 m/s (about 160 km/h) and the rowboat near 5 m/s, with quicker acceleration, a longer wake, a flatter running trim once on the plane and wider turns at speed so it carves instead of sliding out.
 - Your own name tag is no longer drawn over your avatar; other players still see it.
 - Fishing: winding a cast back in is 2.5x faster (8 m/s), so a full 32 m cast takes at most 4 s instead of about 10 s; the server's hold on the next cast shrinks to match.
 - Sewing kit: boxes cost a quarter as much ($20 Clothbox, $150 Stylebox, $500 Reserve Stylebox). The roll spins real garment models on rarity cards, the revealed piece floats in front of you at chest height facing the camera (players nearby see the same), and Open another (Space or tap) opens the next box of the same kind straight into the roll. Boxes sit on a shelf grouped by tier with counts and an Open button, each with its own parcel icon: the seller's paper, string and mark, with twine, ribbon or gold trim by tier.

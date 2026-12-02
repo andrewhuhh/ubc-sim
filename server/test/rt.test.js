@@ -4,6 +4,8 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
+import { DRIVE } from '../../src/world/vehicledata.js';
+import { announce, casinoEvent, catchEvent } from '../news.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 2000) => {
@@ -114,6 +116,129 @@ describe('realtime regions', () => {
     for (const p of [a, far]) p.ws.close(1000);
   });
 
+  it('announces joins and leaves to the whole region in batches, and keeps reconnects quiet', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const roster = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'roster').map((m) => m[1][2]);
+    const a = await player(room, 0, 0, 'Ann');
+    await new Promise((r) => setTimeout(r, 2200));
+    a.text.length = 0;
+    const others = [await player(room, 1000, 0, 'Bo'), await player(room, 2000, 0, 'Cy'), await player(room, -1000, 0, 'Di')];
+    const news = await until(() => roster(a)[0], 4000);
+    expect(news.leave).toBe(null);
+    expect(news.join.n).toBe(3);
+    expect(news.join.names.map((w) => w[0])).toEqual(['Bo', 'Cy', 'Di']);
+    expect(news.join.names[0][1]).toMatch(/^[2-9A-Z]{7}$/);
+    expect(roster(others[0])).toEqual([]);
+
+    others[0].send(0, ['e', 'roster', { join: { n: 1, names: [['Fake', '']] } }]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(roster(a)).toHaveLength(1);
+
+    const di = others[2];
+    di.ws.close(1000);
+    await new Promise((r) => setTimeout(r, 100));
+    const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + di.c.jar.token } }), env);
+    res.webSocket.accept();
+    res.webSocket.send(JSON.stringify([0, ['h', 'id-Di', 'Di', { top: 'tee' }, [0, -1000, 1, 0, 0, 0, 0, 0], 0, null]]));
+    others[1].ws.close(1000);
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(roster(a)).toHaveLength(1);
+
+    const left = await until(() => roster(a)[1], 35000);
+    expect(left.join).toBe(null);
+    expect(left.leave).toEqual({ n: 1, names: [['Cy', expect.stringMatching(/^[2-9A-Z]{7}$/)]] });
+    for (const ws of [a.ws, others[0].ws, res.webSocket]) ws.close(1000);
+  }, 45000);
+
+  it('announces catches and casino wins the Worker settled, only in the room the account is in, within a rate limit', async () => {
+    expect(catchEvent('x', { id: 'herring' })).toBe(null);
+    expect(catchEvent('x', { id: 'rockfish', shiny: 1 })).toEqual({ kind: 'fish', account: 'x', id: 'rockfish', shiny: true });
+    expect(casinoEvent('x', 'dice', 2000)).toBe(null);
+    expect(casinoEvent('x', 'slots', 9000)).toBe(null);
+    expect(casinoEvent('x', 'bj', 2001)).toEqual({ kind: 'casino', account: 'x', game: 'Blackjack', net: 2001 });
+
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const feed = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'feed').map((m) => m[1][2]);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 1000, 0, 'Bo');
+    await until(() => b.text.find((m) => m[0] === 'n' && m[1] === 2));
+    const acc = a.account;
+    await announce(env, 'test-elsewhere', [{ kind: 'casino', account: acc, game: 'Roulette', net: 5000 }]);
+    await announce(env, room, [
+      { kind: 'fish', account: acc, id: 'herring' }, { kind: 'fish', account: acc, id: 'rockfish' }, { kind: 'fish', account: acc, id: 'rockfish', shiny: true },
+      { kind: 'casino', account: acc, game: 'Dice', net: 1500 }, { kind: 'casino', account: acc, game: 'roulette', net: 9000 }, { kind: 'casino', name: 'Ann', game: 'Roulette', net: 2500 },
+      { kind: 'casino', name: 'Nobody', game: 'Poker', net: 9000 }, { kind: 'ko', account: acc, who: 'Ann' },
+    ]);
+    const first = await until(() => feed(b)[0], 4000);
+    expect(first).toEqual([
+      { k: 'fish', id: 'rockfish', shiny: true, name: 'Ann', code: expect.stringMatching(/^[2-9A-Z]{7}$/) },
+      { k: 'win', game: 'Roulette', c: 2500, name: 'Ann', code: expect.any(String) },
+    ]);
+    expect(feed(a)).toEqual([first]);
+
+    await announce(env, room, [{ kind: 'casino', account: acc, game: 'Blackjack', net: 3000 }]);
+    await until(() => feed(b)[1], 4000);
+    await announce(env, room, [{ kind: 'casino', account: acc, game: 'Poker', net: 9000 }]);
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(feed(b)).toHaveLength(2);
+    expect(feed(b)[1]).toEqual([{ k: 'win', game: 'Blackjack', c: 3000, name: 'Ann', code: expect.any(String) }]);
+
+    const econ = (acts) => b.c.call('POST', '/api/econ', { body: { cid: 'rt', room, acts: acts.map((x, i) => ({ n: Date.now() + i, ...x })) } });
+    const tb = room + '/pk';
+    expect((await econ([{ t: 'earn', src: 'bluechip', c: 6000 }, { t: 'poker', op: 'in', tb, c: 2000 }])).data.results.map((r) => r.ok)).toEqual([true, true]);
+    await econ([{ t: 'poker', op: 'out', tb, c: 2000 + 5000 }]);
+    const won = await until(() => feed(a).find((f) => f[0].name === 'Bo'), 4000);
+    expect(won).toEqual([{ k: 'win', game: 'Poker', c: 5000, name: 'Bo', code: expect.any(String) }]);
+    for (const p of [a, b]) p.ws.close(1000);
+  }, 20000);
+
+  it('lists everyone in the room for subscribers, with throttled deltas', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const list = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'everyone').map((m) => m[1][2]);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 20, 0, 'Bo');
+    const c = await player(room, 1004, 0, 'Cy');
+    await new Promise((r) => setTimeout(r, 100));
+    a.send(0, ['e', 'everyone', 1]);
+    const all = await until(() => list(a)[0]);
+    expect(all.all).toBe(1);
+    expect(all.add.map((r) => r[1]).sort()).toEqual(['Bo', 'Cy']);
+    const cy = all.add.find((r) => r[1] === 'Cy');
+    expect(cy[0]).toBe(c.tid);
+    expect(cy[2]).toMatch(/^[2-9A-Z]{7}$/);
+    expect(cy[3]).toEqual({ top: 'tee' });
+    expect([cy[4], cy[5], cy[6]]).toEqual([1000, 0, 0]);
+    expect(list(b)).toEqual([]);
+    a.send(b.tid, ['q']);
+    expect((await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid && m[3] === 0)))[4]).toBe(all.add.find((r) => r[1] === 'Bo')[2]);
+
+    b.send(a.tid, ['e', 'everyone', { all: 1, add: [[9, 'Fake', '', null, 0, 0, 0]] }]);
+    b.send(0, ['e', 'everyone', { add: [[9, 'Fake', '', null, 0, 0, 0]] }]);
+    const d = await player(room, -3000, 0, 'Di');
+    for (let i = 1; i <= 20; i++) c.move(1004 + i, 0);
+    await new Promise((r) => setTimeout(r, RT.census.every + 600));
+    expect(a.text.some((m) => m[0] === b.tid && m[1]?.[1] === 'everyone')).toBe(false);
+    const deltas = list(a).slice(1);
+    expect(deltas).toHaveLength(1);
+    expect(deltas[0].add.map((r) => r[1])).toEqual(['Di']);
+    expect(deltas[0].move).toEqual([[c.tid, 1020, 0, 0]]);
+    expect(list(b).every((x) => !x.add?.some((r) => r[0] === b.tid))).toBe(true);
+
+    d.ws.close(1000);
+    await until(() => list(a).some((x) => x.gone?.includes(d.tid)), RT.census.every + 1000);
+
+    a.send(0, ['e', 'everyone', 0]);
+    const n = list(a).length;
+    c.move(1060, 0);
+    await new Promise((r) => setTimeout(r, RT.census.every + 600));
+    expect(list(a)).toHaveLength(n);
+
+    for (let i = 0; i < 6; i++) a.send(0, ['e', 'everyone', 1]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(list(a).filter((x) => x.all).length).toBeLessThanOrEqual(RT.census.asks + 1);
+    for (const p of [a, b, c]) p.ws.close(1000);
+  }, 20000);
+
   it('drops players from view when they walk away', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 0, 0, 'Ann');
@@ -121,6 +246,32 @@ describe('realtime regions', () => {
     await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
     b.move(RT.viewLeave + 50, 0);
     await until(() => a.text.find((m) => m[0] === '-' && m[1] === b.tid && m[2] === 0), 3000);
+    for (const p of [a, b]) p.ws.close(1000);
+  });
+
+  it('relays a boat driven at its top speed without flagging it', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 10, 0, 'Bo');
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
+    const seen = () => a.bin.flatMap((buf) => {
+      const dv = new DataView(buf), out = [];
+      for (let o = 1; o < dv.byteLength; o += 2 + stateSizeAt(dv, o + 2)) out.push(readState(dv, o + 2)[1]);
+      return out;
+    });
+    const drive = 7, top = Math.max(DRIVE.motorboat.top, DRIVE.rowboat.top);
+    b.move(10, 0, 0, drive);
+    await until(() => seen().includes(10));
+    let x = 10, at = Date.now();
+    for (let i = 0; i < 6; i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      x = Math.round(x + (top * (Date.now() - at)) / 1000);
+      at = Date.now();
+      b.move(x, 0, 0, drive);
+    }
+    await until(() => seen().includes(x));
+    const r = await env.DB.prepare('SELECT kind FROM anomalies WHERE account_id = ?').bind(b.account).all();
+    expect(r.results).toEqual([]);
     for (const p of [a, b]) p.ws.close(1000);
   });
 
@@ -236,6 +387,8 @@ describe('realtime regions', () => {
     expect(ev(a, 'out')).toEqual([{ from: 'id-Bo', by: 'id-Ann', name: 'Bo', v: 1 }]);
     expect(ev(a, 'paid')).toEqual([{ c: PAYOUTS.pvp.max, v: 1 }]);
     expect(await cents(a)).toBe(PAYOUTS.pvp.max);
+    const tag = await until(() => b.text.find((m) => m[0] === 0 && m[1]?.[1] === 'feed'), 4000);
+    expect(tag[1][2]).toEqual([{ k: 'ko', who: 'Bo', wc: expect.any(String), name: 'Ann', code: expect.any(String) }]);
 
     b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
     await new Promise((r) => setTimeout(r, 200));

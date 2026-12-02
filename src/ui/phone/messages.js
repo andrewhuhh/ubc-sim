@@ -1,6 +1,7 @@
 // The Messages app: 1:1 conversations with unread counts, and one conversation at a time with a reply box.
 import { ICONS } from './icons.js';
 import { SOCIAL } from '../../net/protocol.js';
+import { face, paintFaces } from '../face.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const ERRORS = { rate_limited: 'Slow down a little.', wait_reply: 'Wait for a reply first.', not_found: "Can't message this player.", bad_message: '' };
@@ -14,12 +15,16 @@ export function messagesApp({ social, isOpen, toast }) {
     view.hidden = true;
     list.hidden = false;
     list.innerHTML = !social.ready ? '<p class="ph-empty">Messages need a connection.</p>' : social.threads.length
-      ? '<ul class="ui-group ms-threads">' + social.threads.map((t) => '<li class="ui-row' + (t.unread ? ' unread' : '') + '" data-code="' + esc(t.code) + '"><span class="fr-name"><b>' + esc(t.name || 'Player') + '</b><small>' + (t.last.from === social.code ? 'You: ' : '') + esc(t.last.body) + '</small></span><small class="ms-when">' + when(t.last.at) + '</small></li>').join('') + '</ul>'
+      ? '<ul class="ui-group ms-threads">' + social.threads.map((t) => '<li class="ui-row' + (t.unread ? ' unread' : '') + '" data-code="' + esc(t.code) + '">' + face(t.look || social.friends.get(t.code)?.look, t.name) + '<span class="fr-name"><b>' + esc(t.name || 'Player') + '</b><small>' + (t.last.from === social.code ? 'You: ' : '') + esc(t.last.body) + '</small></span><small class="ms-when">' + when(t.last.at) + '</small></li>').join('') + '</ul>'
       : '<p class="ph-empty">No messages yet.</p>';
+    paintFaces(list);
   };
   const drawThread = (scroll) => {
     const log = view.querySelector('.ms-log');
-    view.querySelector('.ms-with').textContent = name;
+    const who = view.querySelector('.ms-with');
+    who.innerHTML = face(social.friends.get(code)?.look || social.threads.find((t) => t.code === code)?.look, name, ' sm') + '<span></span>';
+    who.lastChild.textContent = name;
+    paintFaces(who);
     log.innerHTML = messages.map((m) => '<li class="' + (m.from === social.code ? 'me' : 'them') + '">' + esc(m.body) + '</li>').join('') || '<li class="ms-none">Say hi.</li>';
     if (scroll) log.scrollTop = log.scrollHeight;
   };
