@@ -164,6 +164,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Students, townsfolk and dogs walk at real speed (about 1.3 m/s) instead of racing along at game-clock speed. The game clock still decides where students head and how many are out; they re-route when their plans change and appear at doors or out of view.
 - Seated players stay inside vehicles: their hips rest on the seat and their feet on the floor in every car, bus, truck, boat and motorcycle (legs stretch forward and the back reclines where a car is low), and drivers and passengers move rigidly with the body they ride, for you and for other players at any frame rate, on slopes and through turns.
 - The bicycle leans into a turn instead of away from it.
 - Getting on the bike right after loading no longer hides the rider, and a player who leaves a car for the bike no longer vanishes for others.
