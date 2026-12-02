@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { heightAt, WATER_LEVEL } from '../world/terrain.js';
+import { colliders, TOP } from '../world/colliders.js';
 import { ADS_ZOOM } from '../combat/paintball.js';
 
 const VIEW_TIME = 0.32;
@@ -9,7 +10,15 @@ const HIDE_R = 0.9;
 const ROLL_R = 0.3;
 const ROLL_DIP = 0.5;
 const INDOOR_HOLD = 250;
-const SHELL_STEPS = 14;
+const CAM_R = 0.28;
+const CAST_STEP = 0.25;
+const ARM_OUT = 4;
+const FLOOR_UP = 22;
+const FLOOR_DOWN = 5;
+const FLOOR_R = 0.6;
+const LIFT = 0.35;
+const PIVOT_RATE = 14;
+const PIVOT_LAG = 0.5;
 const UP = new THREE.Vector3(0, 1, 0);
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2);
 const easeOut = (t) => 1 - (1 - t) ** 3;
@@ -37,6 +46,12 @@ export class CameraRig {
     this.qt = new THREE.Quaternion();
     this.tilt = new THREE.Quaternion();
     this.heading = null;
+    this.arm = null;
+    this.floor = null;
+    this.ty = null;
+    this.side = new THREE.Vector3();
+    this.probe = new THREE.Vector3();
+    this.last = new THREE.Vector3();
     this.shoulder = { from: ctx.cam.shoulder, to: ctx.cam.shoulder, t: 1, dur: SHOULDER_TIME, at: ctx.cam.shoulder };
   }
 
@@ -48,15 +63,40 @@ export class CameraRig {
     return this.mode === 'fp';
   }
 
-  blocked(a, b) {
+  solid(a, b, t) {
     const { physics, interiors } = this.ctx;
-    const hit = physics.segmentBlocked(a, b, 0);
-    if (interiors.inside) return hit;
-    for (let i = 1; i <= SHELL_STEPS && i / SHELL_STEPS <= hit; i++) {
-      const t = i / SHELL_STEPS, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
-      for (const rec of interiors.open.keys()) if (y < rec.H + 0.3 && y > rec.m - 0.3 && physics.contains(rec, x, z)) return (i - 1) / SHELL_STEPS;
+    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
+    if (physics.solidAt(x, y, z)) return true;
+    if (interiors.inside) return false;
+    for (const rec of interiors.open.keys()) if (y < rec.H + 0.3 && y > rec.m - 0.3 && physics.contains(rec, x, z)) return true;
+    return false;
+  }
+
+  blocked(a, b) {
+    const end = colliders.ray(a, b, TOP);
+    const n = Math.min(160, Math.ceil((a.distanceTo(b) * end) / CAST_STEP));
+    let lo = 0;
+    for (let i = 1; i <= n; i++) {
+      const hi = (end * i) / n;
+      if (!this.solid(a, b, hi)) {
+        lo = hi;
+        continue;
+      }
+      for (let k = 0; k < 6; k++) {
+        const m = (lo + hi) / 2;
+        if (this.solid(a, b, m)) hi = m;
+        else lo = m;
+      }
+      return lo;
     }
-    return hit;
+    return end;
+  }
+
+  ground(x, z, y) {
+    const { physics } = this.ctx;
+    let g = -Infinity;
+    for (const [dx, dz] of [[0, 0], [FLOOR_R, 0], [-FLOOR_R, 0], [0, FLOOR_R], [0, -FLOOR_R]]) g = Math.max(g, physics.groundAt(x + dx, z + dz, y, heightAt(x + dx, z + dz)));
+    return Math.max(g, WATER_LEVEL);
   }
 
   update(dt) {
@@ -98,6 +138,7 @@ export class CameraRig {
       }
       if (mode !== 'fp' && mode !== 'char' && !paintball.active) cam.pitch = Math.max(-0.45, cam.pitch);
       this.mode = mode;
+      this.arm = this.floor = this.ty = null;
     }
     this.aiming = aiming;
 
@@ -131,7 +172,15 @@ export class CameraRig {
         dist = cam.view === 0 ? D.S.camDist : Math.max(v.dist, D.S.camDist * 1.6);
         side = 0;
       }
-      const target = D ? this.target.set(D.it.x, D.it.y + D.S.camH, D.it.z) : this.target.set(P.pos.x, headY - (mode === 'char' ? 0.5 : 0), P.pos.z);
+      const pivotY = headY - (mode === 'char' ? 0.5 : 0);
+      if (this.last.distanceToSquared(P.pos) > 16) this.arm = this.floor = this.ty = null;
+      this.last.copy(P.pos);
+      if (D || this.ty === null) this.ty = pivotY;
+      else {
+        this.ty += (pivotY - this.ty) * (1 - Math.exp(-(P.grounded ? PIVOT_RATE : 4 * PIVOT_RATE) * dt));
+        this.ty = Math.min(pivotY + PIVOT_LAG, Math.max(pivotY - PIVOT_LAG, this.ty));
+      }
+      const target = D ? this.target.set(D.it.x, D.it.y + D.S.camH, D.it.z) : this.target.set(P.pos.x, this.ty, P.pos.z);
       if (side) {
         this.pivot.copy(target);
         target.x += Math.cos(yaw) * side;
@@ -140,9 +189,20 @@ export class CameraRig {
         if (s < 1) target.lerpVectors(this.pivot, target, Math.max(0, s - 0.1));
       }
       const desired = this.goal.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
-      const t = this.blocked(target, desired);
-      if (t < 1) desired.lerpVectors(target, desired, Math.max(0.08, t - 0.04));
-      desired.y = Math.max(desired.y, Math.max(heightAt(desired.x, desired.z), WATER_LEVEL) + 0.35);
+      const floor = this.ground(desired.x, desired.z, desired.y);
+      if (this.floor === null) this.floor = floor;
+      else this.floor += (floor - this.floor) * (1 - Math.exp(-(floor > this.floor ? FLOOR_UP : FLOOR_DOWN) * dt));
+      desired.y = Math.max(desired.y, this.floor + LIFT);
+      const len = target.distanceTo(desired);
+      this.side.set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(CAM_R);
+      let clear = this.blocked(target, desired);
+      for (const s of [1, -1]) clear = Math.min(clear, this.blocked(target, this.probe.copy(desired).addScaledVector(this.side, s)));
+      clear = Math.min(clear, this.blocked(target, this.probe.copy(desired).setY(desired.y + CAM_R)));
+      const room = Math.max(0.3, clear * len - CAM_R);
+      if (this.arm === null || room < this.arm) this.arm = room;
+      else this.arm += (room - this.arm) * (1 - Math.exp(-ARM_OUT * dt));
+      desired.lerpVectors(target, desired, Math.min(1, this.arm / len));
+      desired.y = Math.max(desired.y, heightAt(desired.x, desired.z) + 0.15, WATER_LEVEL + 0.15);
       this.goalDir.subVectors(target, desired).normalize();
     }
 

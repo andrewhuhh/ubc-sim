@@ -10,8 +10,8 @@ export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', 
 export const KEPT = new Set(['boxes']);
 
 const FISH_TIER = [1.5, 4, 10, 25, 80];
-const GARDEN_TIER = [2, 5, 12, 50];
-const FUNGI_TIER = [1.5, 4, 12, 90];
+const GARDEN_TIER = [22, 44, 75, 125];
+const FUNGI_TIER = [3.5, 9.5, 28, 210];
 const SEED_TIER = [0.1, 0.25, 1, 4];
 const POINT = 0.08, SHINY = 10, DEEP = 1.4, BASKET = 1.2;
 

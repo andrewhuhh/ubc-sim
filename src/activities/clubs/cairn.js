@@ -360,7 +360,7 @@ export class Cairn {
     const cov = this.coverage, full = cov >= 0.95;
     const raw = Math.round(cov * 1000) + (caught ? 0 : 250) + (full ? 250 : 0);
     const score = caught ? Math.round(raw / 2) : raw;
-    earn(Math.min(10, score / 150), 'cairn');
+    earn(Math.min(28, score / 50), 'cairn');
     const prev = this.best.score || 0, record = score > prev;
     if (record) {
       this.best = { score, cov };

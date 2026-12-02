@@ -809,6 +809,25 @@ body.touch #viewfinder .vf-btns { display: block; }
 .bp-row img, .bp-emoji { flex: none; width: 56px; height: 42px; object-fit: contain; display: grid; place-items: center; font-size: 24px; }
 .bp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12px; color: #6b5a42; }
 .bp-main b { font-size: 14px; color: var(--bp-ink); }
+#sew-kit { position: fixed; inset: 0; z-index: var(--ui-z-panel); pointer-events: none; font-family: var(--ui-font, system-ui, sans-serif); }
+.sew-bar { position: absolute; left: 50%; bottom: 22px; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: 12px; background: #8e1f26; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 0 0 4px #8e1f26, inset 0 0 0 5.5px #e0b84a; color: #fbeee0; transform: translateX(-50%); pointer-events: auto; }
+.sew-bar > b { color: #e0b84a; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
+.sew-items { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; }
+.sew-it { position: relative; flex: none; width: 72px; height: 56px; padding: 0; border: 1px dashed rgba(224, 184, 74, 0.6); border-radius: 8px; background: rgba(0, 0, 0, 0.18); cursor: pointer; }
+.sew-it:hover { background: rgba(255, 255, 255, 0.12); }
+.sew-it img { width: 100%; height: 100%; object-fit: contain; }
+.sew-it i { position: absolute; right: 5px; bottom: 3px; color: #fff; font: 800 12px/1 system-ui, sans-serif; font-style: normal; text-shadow: 0 1px 2px #000; }
+#sew-kit.busy .sew-items { opacity: 0.45; pointer-events: none; }
+.sew-empty { color: #f1d9c4; font-size: 13px; }
+.sew-keys { color: #f6e7d6; font-size: 13px; white-space: nowrap; }
+.sew-keys:empty { display: none; }
+.sew-keys kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.16); color: #fff; font: 700 12px/18px system-ui, sans-serif; text-align: center; }
+.sew-tag { position: fixed; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-radius: 8px; background: #f1e4c2; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3); color: #3a2c1c; font-size: 13px; transform: translate(-50%, calc(-100% - 10px)); pointer-events: auto; }
+.sew-tag[hidden] { display: none; }
+.sew-acts { display: flex; gap: 6px; margin-top: 6px; }
+.sew-acts button { padding: 4px 10px; border: 1px dashed #e0b84a; border-radius: 6px; background: #8e1f26; color: #fbeee0; font: 700 12px/18px system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+.sew-acts button:disabled { opacity: 0.45; cursor: default; }
+#sew-flash { position: fixed; inset: 0; z-index: var(--ui-z-top); background: #fff; opacity: 0; pointer-events: none; }
 .bp-main q { font-style: italic; quotes: none; }
 .bp-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-weight: 700; font-size: 13px; }
 .bp-side .bp-acts { margin-top: 4px; }

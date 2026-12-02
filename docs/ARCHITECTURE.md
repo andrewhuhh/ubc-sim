@@ -12,6 +12,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/prices-check.mjs`: every collectible has a price.
   - `node tools/casino-check.mjs`: casino rules.
   - `node tools/bindings-check.mjs`: rebinding and the key-binding save survive a reload.
+  - `node tools/fishodds-check.mjs`: 200k seeded fishing rolls per spot and cast type land on the target odds (`--table` prints them).
   - `find src -name '*.js' -print0 | xargs -0 -n1 node --check`: syntax.
 
 ## Layout
@@ -125,16 +126,19 @@ These are the conflict points. Each new feature that takes input, shows a prompt
 
 ### Who is busy (`engaged` in `main.js`)
 
-`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `paintball`, `driving`, `vehicleNear`, `farmStand`, `table`, `held`). `held` means the notebook or the backpack is out; the phone never counts. Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
+`main.js` names every activity that can occupy the player in one `engaged` table (`indoors`, `fishing`, `club`, `seated`, `seatNear`, `paintball`, `driving`, `vehicleNear`, `farmStand`, `table`, `held`, `sewing`). `held` means a held object other than the phone is out; the phone never counts. Each system's `busy` option is built from it with `busyWith(...)`. The current rules:
 
 | System | Blocked while |
 | --- | --- |
-| Transit (bus stop) | indoors, fishing, club, seated, table, held |
-| Bus stops (route board) | indoors, fishing, club, seated, table, held, paintball, driving (riding the bike or swimming also hides it) |
-| Driving (enter a car) | indoors, fishing, club, seated, table, held |
-| Farming (planting) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table, held |
-| Farm (stalls and chores) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table, held |
-| Shops (selling) | club, fishing, paintball, seated, farmStand, driving, table, held |
+| Transit (bus stop) | indoors, fishing, club, seated, table, held, sewing |
+| Bus stops (route board) | indoors, fishing, club, seated, table, held, sewing, paintball, driving (riding the bike or swimming also hides it) |
+| Driving (enter a car) | indoors, fishing, club, seated, table, held, sewing |
+| Farming (planting) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table, held, sewing |
+| Farm (stalls and chores) | club, fishing, paintball, seated, seatNear, driving, vehicleNear, table, held, sewing |
+| Shops (selling) | club, fishing, paintball, seated, farmStand, driving, table, held, sewing |
+| Carry (holding an item) | driving, paintball, table, fishing, club, held, sewing (riding or swimming also puts it away) |
+
+`sewing` is set while the local player is opening a box or on the patchwork mat (`ui/sewing/`), which can outlast the kit itself.
 
 The killcam (`allowed`) and the plant key in the keydown handler have their own inline conditions, and both also stay out while `table` is set.
 
@@ -144,7 +148,7 @@ The killcam (`allowed`) and the plant key in the keydown handler have their own 
 
 ### Held objects (`held`)
 
-The notebook, the phone and the backpack are held objects run by `player/held.js`: one at a time, registered with `{ id, key, prop, pose, view, clicks, free, root, onKey, onOpen, onClose, anyState }`. A click on the world puts the object away unless it sets `clicks` (the backpack takes clicks on its items). `view` is an optional camera eye in the avatar's local space (the backpack looks down into the open bag); without it the camera eases over the shoulder. The backpack also takes the worn bag off the avatar (`avatar.wearPack`) while it is out, and lets go of the hands when `Carry` (`activities/carry/`) takes them for a Hold. Opening one releases the pointer, shows its DOM `root`, blends an arm pose and a prop into the avatar (`avatar.attachToHands`) and exposes `held.focus` (`eye`, `at`, `k`) over 0.45 s. `CameraRig` takes the table focus first, then the held focus (unless the selfie view is on), and keeps the avatar visible for it. While one is out, a capture-phase keydown listener in `main.js` sends every key to `held.keydown` (the object's key closes it, else its `onKey`) and stops it there, movement input is ignored, and the quick cursor and canvas click don't re-lock. Driving, riding, swimming and touch get a plain overlay with no pose or camera.
+The notebook, the phone, the backpack and the sewing kit (`ui/sewing/`, K) are held objects run by `player/held.js`: one at a time, registered with `{ id, key, prop, pose, view, clicks, free, root, onKey, onOpen, onClose, anyState }`. A click on the world puts the object away unless it sets `clicks` (the backpack takes clicks on its items). `view` is an optional camera eye in the avatar's local space (the backpack looks down into the open bag); without it the camera eases over the shoulder. The backpack also takes the worn bag off the avatar (`avatar.wearPack`) while it is out, and lets go of the hands when `Carry` (`activities/carry/`) takes them for a Hold. Opening one releases the pointer, shows its DOM `root`, blends an arm pose and a prop into the avatar (`avatar.attachToHands`) and exposes `held.focus` (`eye`, `at`, `k`) over 0.45 s. `CameraRig` takes the table focus first, then the held focus (unless the selfie view is on), and keeps the avatar visible for it. While one is out, a capture-phase keydown listener in `main.js` sends every key to `held.keydown` (the object's key closes it, else its `onKey`) and stops it there, movement input is ignored, and the quick cursor and canvas click don't re-lock. Driving, riding, swimming and touch get a plain overlay with no pose or camera.
 
 ### Esc (`core/escape.js`)
 
@@ -154,7 +158,7 @@ The phone is registered `free`: it never blocks play. It has no camera focus, se
 
 ### The interact key (E)
 
-`main.js` handles E first, in this order: get in or out of a vehicle, then the bus stop (the route board first, then the 99 B-Line stand, which in UBC only rides from the board), then the bike, then interiors, shops, the bus stop again, fungi and farming, falling back to the bike. Clubs, the farm, shops, seats and the killcam also listen for E themselves (see "Handled in" in MODULES.md) and rely on their `busy`/prompt state to stay out of each other's way. All of these run with the phone up; the notebook and backpack swallow E.
+`main.js` handles E first, in this order: get in or out of a vehicle, then the bus stop (the route board first, then the 99 B-Line stand, which in UBC only rides from the board), then the bike, then interiors, shops, the bus stop again, fungi and farming, falling back to the bike. While the sewing kit is out, E goes to it through the held keydown (skip the roll, stitch, try on) and never reaches this chain. Clubs, the farm, shops, seats and the killcam also listen for E themselves (see "Handled in" in MODULES.md) and rely on their `busy`/prompt state to stay out of each other's way. All of these run with the phone up; the other held objects swallow E.
 
 ### The prompt line (`updatePrompt`)
 

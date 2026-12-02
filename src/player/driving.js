@@ -173,10 +173,7 @@ export class Driving {
   swap() {
     if (!this.it) return false;
     const j = this.free();
-    if (j < 0) {
-      this.ctx.toast('No free seats', 1200);
-      return false;
-    }
+    if (j < 0) return false;
     this.release();
     this.sit(this.it, j);
     this.ctx.sound.land?.(0.2, 'indoor');
