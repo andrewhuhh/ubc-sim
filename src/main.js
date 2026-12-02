@@ -11,6 +11,7 @@ import { loadTerrain, heightAt, slopeAt, GROUND, WATER_LEVEL } from './world/ter
 import { Surface, SURFACES } from './world/surface.js';
 import { Splash } from './render/splash.js';
 import { PAINT, PaintPost } from './render/paint.js';
+import { SpeedFx } from './render/speedfx.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
 import { Quality, warmUp } from './core/perf.js';
@@ -76,7 +77,7 @@ import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', ...QUALITY.defaults, ...store.get('settings', {}) };
+const settings = { time: 'live', weather: 'live', fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', ...QUALITY.defaults, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
@@ -888,7 +889,8 @@ phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen
 phone.addApp(friendsApp({ mp, player: P, wave: (peer) => { avatar.wave(); net.send('emote', 'wave'); }, locate: locatePeer }));
 phone.addApp(charLook);
 phone.addApp(aboutApp({ version: versionLabel }));
-const rig = new CameraRig({ camera, cam, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
+const speedFx = new SpeedFx();
+const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, photo: () => photo, focus: () => clubs.focus, held: () => held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll' });
 new ControlsPanel($('keybinds'));
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, paintball, fishing, sound, toast, tip, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
@@ -1020,6 +1022,7 @@ function syncMenu() {
   $('opt-chat').checked = settings.chat;
   $('opt-aim').value = settings.aim;
   $('opt-killcam').checked = settings.killcam;
+  $('opt-speedfx').value = settings.speedFx;
   $('opt-music').value = settings.music;
   $('opt-music-val').textContent = settings.music + '%';
   $('opt-sfx').value = settings.sfx;
@@ -1045,6 +1048,7 @@ $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.v
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
 $('opt-aim').addEventListener('change', (e) => setOption('aim', e.target.value));
 $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target.checked));
+$('opt-speedfx').addEventListener('change', (e) => setOption('speedFx', e.target.value));
 $('opt-music').addEventListener('input', (e) => setOption('music', Number(e.target.value)));
 $('opt-sfx').addEventListener('input', (e) => setOption('sfx', Number(e.target.value)));
 $('opt-voice').addEventListener('input', (e) => setOption('voice', Number(e.target.value)));
@@ -1110,8 +1114,6 @@ const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightM
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
-const lensAt = new THREE.Vector3();
-let lensInit = false, lensSpeed = 0, lensAmt = 0;
 function frame(now) {
   prof.frame(now);
   quality.begin(now);
@@ -1125,6 +1127,11 @@ function frame(now) {
   prof.lap('killcam');
   held.update(dt);
   prof.lap('held');
+  speedFx.update(dt, P.pos, {
+    ref: P.driving ? P.driving.S.top * 0.5 : P.riding ? 20 : trav.gait.sprint,
+    on: state === 'play' && !killcam.active && !photo.active && !held.focus && !clubs.focus,
+    level: settings.speedFx,
+  });
   rig.update(dt);
   prof.lap('camera');
   backpack.update(dt);
@@ -1191,13 +1198,8 @@ function frame(now) {
   renderer.shadowMap.enabled = settings.shadows;
   const scope = paintball.active && paintball.weapon.id === 'longshot' && rig.firstPerson ? Math.max(0, (cam.ads - 0.4) / 0.6) : 0;
   post.final.uniforms.uScope.value = scope;
-  const moved = lensInit ? lensAt.distanceTo(P.pos) / Math.max(dt, 1e-3) : 0;
-  lensAt.copy(P.pos);
-  lensInit = true;
-  if (moved < 150) lensSpeed += (moved - lensSpeed) * (1 - Math.exp(-3 * dt));
-  const lensWant = state === 'play' ? THREE.MathUtils.smoothstep(lensSpeed * 3.6, 100, 300) : 0;
-  lensAmt += (lensWant - lensAmt) * (1 - Math.exp(-1.2 * dt));
-  post.final.uniforms.uLens.value = lensAmt < 0.002 ? 0 : lensAmt;
+  post.final.uniforms.uSpeed.value = speedFx.amt * (1 - scope);
+  post.final.uniforms.uTime.value = (now / 1000) % 1000;
   if (scope > 0.5) paintball.viewmodel.root.visible = false;
   quality.beforeRender();
   prof.lap('uniforms');
