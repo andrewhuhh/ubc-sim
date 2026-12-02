@@ -46,6 +46,7 @@ import { Wildlife } from './world/wildlife.js';
 import { onWallet, money } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
+import { Carry } from './activities/carry/carry.js';
 import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
@@ -236,6 +237,8 @@ const seats = new Seats({ player: P, avatar, physics, interiors, paintball, soun
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving || vehicleFirst(), avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ openBag: () => !shops.open && state === 'play' && setState('play', 'book'), scene, camera, player: P, open: openGround, mapImage, sound, hour: hourSetting, weather: () => weatherKind(), state: () => state, resume: () => lockPointer(), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held') }) : NO_SHOPS;
+const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, hint: () => K.text('hold'), busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held')() });
+fishing.book.carry = carry;
 for (const p of shops.places) places.add(p);
 places.sort();
 const trials = UBC ? new TimeTrials({
@@ -421,6 +424,7 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'fps')) setOption('fps', !settings.fps);
   if (K.is(e, 'unstuck')) trav.unstuck();
+  if (K.is(e, 'hold')) carry.toggle();
   if (K.is(e, 'wave')) {
     world.crowd.greet();
     avatar.wave();
@@ -1004,6 +1008,7 @@ function frame(now) {
   world.setWindowGlow(lit.glow);
   paintball.update(dt, lit.day);
   fishing.update(dt);
+  carry.update(dt);
   handbook.update(dt, state === 'play');
   fungi.update(now);
   farming.update(now);
