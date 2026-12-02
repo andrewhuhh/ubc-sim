@@ -55,6 +55,7 @@ export const RULES = {
   hopBest: () => 'min',
   funbest: (p) => (p[0] === 'speed' || p[0] === 'air' ? 'max' : 'local'),
   farm: (p) => (p[0] === 'best' ? 'max' : 'local'),
+  wardrobe: (p) => (p[0] === 'owned' ? 'union' : p[0] === 'best' ? 'max' : 'local'),
 };
 
 const LOCAL = () => 'local';
