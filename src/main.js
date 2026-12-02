@@ -343,7 +343,7 @@ const carry = new Carry({ avatar, models: fishing.models, net, players: mp.playe
 for (const p of shops.places) places.add(p);
 places.sort();
 const trials = UBC ? new TimeTrials({
-  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !held?.active, hop: HOP, hopBest: saves.get('hopBest', null),
+  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !engaged.held(), hop: HOP, hopBest: saves.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
   fun: { get: () => settings.fun, force: (on) => { settings.fun = on; syncMenu(); }, restore: (on) => setOption('fun', on) },
 }) : NO_TRIALS;
@@ -668,7 +668,7 @@ function knocks() {
 
 const slopeN = new THREE.Vector3();
 function step(dt) {
-  const playing = state === 'play' && !held?.active && !fishing.busy && !farming.open && !shops.open && !busStops.open && !killcam.active;
+  const playing = state === 'play' && !engaged.held() && !fishing.busy && !farming.open && !shops.open && !busStops.open && !killcam.active;
   const k = keys;
   const stick = playing && touch ? touch.move : { x: 0, y: 0, sprint: false };
   const fwdIn = playing ? THREE.MathUtils.clamp((K.held(k, 'forward') ? 1 : 0) - (K.held(k, 'back') ? 1 : 0) + stick.y, -1, 1) : 0;
