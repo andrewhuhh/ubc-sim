@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { CASINO, NEWS } from '../src/net/protocol.js';
-import { WHEEL, rand, rouletteReturn, chuckReturn } from '../src/activities/casino/rules.js';
-import { cleanBets, rouletteSpot, diceFace, ROULETTE, DICE } from '../src/activities/casino/house.js';
+import { WHEEL, BIG_SIX, rand, rouletteReturn, chuckReturn, bigSixReturn } from '../src/activities/casino/rules.js';
+import { cleanBets, rouletteSpot, diceFace, bigSixSpot, ROULETTE, DICE, BIG6 } from '../src/activities/casino/house.js';
 import { tableMove } from './econ.js';
 import { logAnomaly } from './save.js';
 import { announce } from './news.js';
@@ -14,6 +14,7 @@ const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
 const GAMES = {
   rl: { game: 'roulette', name: 'Roulette', ok: rouletteSpot, min: ROULETTE.min, draw: () => ({ n: WHEEL[rand(37)] }), pay: (bets, o) => rouletteReturn(bets, o.n) },
   dc: { game: 'dice', name: 'Dice', ok: diceFace, min: DICE.min, draw: () => ({ dice: [rand(6) + 1, rand(6) + 1, rand(6) + 1] }), pay: (bets, o) => chuckReturn(bets, o.dice) },
+  b6: { game: 'bigsix', name: 'Big Six', ok: bigSixSpot, min: BIG6.min, draw: () => ({ i: rand(BIG_SIX.length) }), pay: (bets, o) => bigSixReturn(bets, o.i) },
 };
 
 /**

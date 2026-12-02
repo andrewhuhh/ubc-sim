@@ -188,14 +188,15 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'market', name: 'Night market', sketch: 'cards', at: FEST.at, r: 40, where: 'Wreck Beach after dark: blackjack, roulette, chuck-a-luck and hold\'em.',
+    id: 'market', name: 'Night market', sketch: 'cards', at: FEST.at, r: 40, where: 'Wreck Beach after dark: blackjack, roulette, chuck-a-luck, Big Six and hold\'em.',
     rumour: 'Heard there are card tables down at Wreck Beach after dark.',
-    did: (S) => ['blackjack', 'roulette', 'dice', 'holdem'].some((g) => n(S, g + '.hand') > 0),
+    did: (S) => ['blackjack', 'roulette', 'dice', 'bigsix', 'holdem'].some((g) => n(S, g + '.hand') > 0),
     bests: (S) => [n(S, 'blackjack.win') && ['Blackjack wins', String(n(S, 'blackjack.win'))], n(S, 'holdem.win') && ['Hold\'em pots', String(n(S, 'holdem.win'))]],
     stamps: [
       { id: 'bj', label: 'Beat the dealer', got: (S) => n(S, 'blackjack.win') >= 1 },
       { id: 'rl', label: 'Hit at roulette', got: (S) => n(S, 'roulette.win') >= 1 },
       { id: 'dc', label: 'Triple dice', got: (S) => n(S, 'dice.triple') >= 1 },
+      { id: 'b6', label: 'Hit 40:1 on Big Six', got: (S) => n(S, 'bigsix.top') >= 1 },
       { id: 'he', label: 'Take a pot', got: (S) => n(S, 'holdem.win') >= 1 },
     ],
   },

@@ -257,7 +257,7 @@ export const RT = {
 };
 
 /** Room news: casino wins above minWin net cents are announced, with the game's name (by econ act). */
-export const NEWS = { minWin: 2000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', poker: 'Poker' } };
+export const NEWS = { minWin: 2000, games: { roulette: 'Roulette', dice: 'Dice', bigsix: 'Big Six', bj: 'Blackjack', poker: 'Poker' } };
 
 /** Movement modes, by the index a packed state carries. */
 export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study'];
@@ -367,7 +367,7 @@ export const PRESENCE = {
 
 /**
  * The casino (server/casino.js): one Casino Durable Object per room deals every table there over its own WebSocket
- * (GET /api/casino?room=…), so the tables work with any multiplayer transport. Roulette and dice run shared rounds
+ * (GET /api/casino?room=…), so the tables work with any multiplayer transport. Roulette, dice and Big Six run shared rounds
  * on the server's clock: bets from 0 to `shut` of each `round` ms, then no more bets, the draw at `draw`, and the
  * next round. Client to server: ['sub', table, netId, atTable] (again whenever atTable changes), ['unsub', table], ['bet', table, round, { spot: cents }, seq],
  * ['clear', table, round, seq]. Server to client: ['hi', now, { round, shut, draw }], ['t', table, snapshot],

@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, CASINO } from '../../src/net/protocol.js';
-import { rouletteReturn } from '../../src/activities/casino/rules.js';
+import { rouletteReturn, bigSixReturn, BIG_SIX } from '../../src/activities/casino/rules.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const ROUND = Number(env.CASINO_ROUND_MS), SHUT = Math.round((CASINO.shut * ROUND) / CASINO.round);
@@ -91,6 +91,27 @@ describe('casino tables', () => {
     expect(da[4]).toEqual({ stake: 600, pay: rouletteReturn({ red: 500, n17: 100 }, n) });
     expect(dw[4]).toEqual({ stake: 0, pay: 0 });
     await until(async () => (await a.cents()) === 10_000 - 600 + da[4].pay && (await b.cents()) === 10_000 - 1000 + db[4].pay);
+  });
+
+  it('spins one Big Six wheel for everyone and pays the symbol it lands on', async () => {
+    const rm = room();
+    const a = await player(rm, 10_000), b = await player(rm, 10_000), watcher = await player(rm);
+    for (const p of [a, b, watcher]) await p.sub('b6');
+    const r = await opening();
+    const mine = { 1: 300, 2: 200, joker: 100 };
+    expect((await a.bet('b6', r, mine))[0]).toBe('ok');
+    expect((await b.bet('b6', r, { logo: 10 }))[3]).toBe('min');
+    expect((await b.bet('b6', r, { 3: 500 }))[3]).toBe('bad_bet');
+    expect((await b.bet('b6', r, { 20: 500 }))[0]).toBe('ok');
+    await until(() => watcher.msgs.some((m) => m[0] === 'felt' && m[1] === 'b6' && m[3].length === 2));
+    const [da, db, dw] = await Promise.all([a.draw('b6', r), b.draw('b6', r), watcher.draw('b6', r)]);
+    expect(db[3]).toEqual(da[3]);
+    expect(dw[3]).toEqual(da[3]);
+    const i = da[3].i;
+    expect(Number.isInteger(i) && i >= 0 && i < BIG_SIX.length).toBe(true);
+    expect(da[4]).toEqual({ stake: 600, pay: bigSixReturn(mine, i) });
+    expect(db[4]).toEqual({ stake: 500, pay: bigSixReturn({ 20: 500 }, i) });
+    await until(async () => (await a.cents()) === 10_000 - 600 + da[4].pay && (await b.cents()) === 10_000 - 500 + db[4].pay);
   });
 
   it('refuses a forged bet after no more bets, for another round, or one the wallet cannot cover', async () => {

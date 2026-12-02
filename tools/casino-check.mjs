@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf, rouletteReturn, rouletteOdds, chuckReturn, rand, shuffle, deck } from '../src/activities/casino/rules.js';
-import { cleanBets, rouletteSpot, diceFace, BJ, spendable, cardShown } from '../src/activities/casino/house.js';
+import { card, bjTotal, isBlackjack, dealerHits, bjSettle, Shoe, WHEEL, colorOf, rouletteReturn, rouletteOdds, chuckReturn, rand, shuffle, deck, BIG_SIX, BIG_SIX_ODDS, bigSixReturn } from '../src/activities/casino/rules.js';
+import { cleanBets, rouletteSpot, diceFace, bigSixSpot, BJ, spendable, cardShown } from '../src/activities/casino/house.js';
 import { apply, fresh } from '../src/economy/actions.js';
 import { best, eval5, table, sit, deal, act, legal, sidePots, potTotal, fold, inHand } from '../src/activities/casino/holdem.js';
 
@@ -97,6 +97,22 @@ check('chuck-a-luck payouts', () => {
   assert.equal(chuckReturn({ 1: 100, 2: 100 }, [1, 2, 2]), 500);
 });
 
+check('big six wheel, payouts and house edge', () => {
+  assert.equal(BIG_SIX.length, 54);
+  const count = (s) => BIG_SIX.filter((x) => x === s).length;
+  assert.deepEqual(Object.keys(BIG_SIX_ODDS).map(count), [24, 15, 7, 4, 2, 1, 1]);
+  for (let i = 0; i < 54; i++) assert.notEqual(BIG_SIX[i], BIG_SIX[(i + 1) % 54], 'neighbouring slots differ');
+  const at = (s) => BIG_SIX.indexOf(s);
+  assert.equal(bigSixReturn({ 1: 100 }, at('1')), 200);
+  assert.equal(bigSixReturn({ 5: 100 }, at('5')), 600);
+  assert.equal(bigSixReturn({ 20: 100 }, at('20')), 2100);
+  assert.equal(bigSixReturn({ joker: 100, logo: 100 }, at('joker')), 4100);
+  assert.equal(bigSixReturn({ 1: 100, 2: 100 }, at('10')), 0);
+  const edge = Object.fromEntries(Object.keys(BIG_SIX_ODDS).map((s) => [s, 1 - BIG_SIX.reduce((a, _, i) => a + bigSixReturn({ [s]: 100 }, i), 0) / 5400]));
+  assert.deepEqual(Object.values(edge).map((e) => Math.round(e * 1000)), [111, 167, 222, 185, 222, 241, 241], 'the standard Big Six edges');
+  assert.ok(bigSixSpot('joker') && bigSixSpot('20') && !bigSixSpot('3') && !bigSixSpot('constructor'));
+});
+
 check('no table limits: any bet the wallet covers, nothing more', () => {
   const big = 2_500_000;
   assert.equal(cleanBets({ n17: big, red: big }, rouletteSpot).total, big * 2);
@@ -105,6 +121,8 @@ check('no table limits: any bet the wallet covers, nothing more', () => {
   assert.equal(cleanBets({ red: -100, black: 300 }, rouletteSpot), null);
   assert.equal(cleanBets({ 1: big, 6: big }, diceFace).total, big * 2);
   assert.equal(cleanBets({ 7: 100 }, diceFace), null);
+  assert.equal(cleanBets({ joker: big, 1: big }, bigSixSpot).total, big * 2);
+  assert.equal(cleanBets({ 3: 100 }, bigSixSpot), null);
   assert.equal(apply(fresh(), { t: 'poker', op: 'in', tb: 'r/pk', c: big }, { now: 0 }).err, 'bad_action');
 });
 

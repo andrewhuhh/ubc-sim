@@ -10,6 +10,7 @@ import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
 import { Blackjack } from '../casino/blackjack.js';
 import { Roulette } from '../casino/roulette.js';
 import { Dice } from '../casino/dice.js';
+import { BigSix } from '../casino/bigsix.js';
 import { Poker } from '../casino/poker.js';
 import { cardMaterial, padAt, glow, lit } from '../casino/kit.js';
 import { TableRail } from '../casino/rail.js';
@@ -19,6 +20,7 @@ const BOOTHS = [
   { id: 'bj', x: -16, d: -2.75, game: Blackjack, fov: 48, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Four decks, four seats. Take one.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
   { id: 'rl', x: -7, d: -2.75, game: Roulette, fov: 50, sign: 'ROULETTE', sub: 'single zero', roof: ['#002145', '#f2a900'], felt: '#1f6b45', dealer: ['Sofia', 7, '#6b1d2a', '#1d2430', ['Single zero wheel, European style.', 'Place your bets, folks.', 'Thirty-five to one on a straight up number.']] },
   { id: 'dc', x: 2, d: -2.75, game: Dice, fov: 46, sign: 'CHUCK-A-LUCK', sub: 'three dice · up to 3:1', roof: ['#2e7d4f', '#fbf7ee'], felt: '#2a4a7a', dealer: ['Gus', 12, '#e86a33', '#3a3a40', ['Pick a face, any face.', 'Three dice, three chances.', 'Triples pay three to one!']] },
+  { id: 'b6', x: 0.5, d: 4.6, turn: 180, open: true, game: BigSix, fov: 52, sign: 'BIG SIX', sub: 'joker pays 40:1', roof: ['#f2a900', '#002145'], felt: '#2a4a7a', dealer: ['Rosa', 31, '#c8102e', '#1d2430', ['Round and round she goes.', 'Joker and logo pay forty to one.', 'Pick a symbol, any symbol.']] },
 ];
 const STALLS = [
   { x: -17.5, d: 4.6, sign: 'MINI DONUTS', sub: 'cinnamon sugar', roof: ['#d4587b', '#fbf7ee'], felt: '#e8d2b0', vendor: ['Ava', 21, '#d4587b', '#26304a', ['Mini donuts, hot out of the fryer!', 'Cinnamon sugar is the only correct topping.']] },
@@ -57,7 +59,7 @@ export class Festival {
     this.hover.visible = false;
     this.props.add(this.hover);
     this.parts = [];
-    this.booths = BOOTHS.map((d) => this.stand(d, FEST.heading, true));
+    this.booths = BOOTHS.map((d) => this.stand(d, FEST.heading + (d.turn || 0), true));
     for (const s of STALLS) this.stand(s, FEST.heading + 180, false);
     this.booths.push(this.pavilion());
     this.dressing();
@@ -135,15 +137,33 @@ export class Festival {
 
   stand(d, heading, game) {
     const P = this.f.pt(d.x, d.d), f = frame([P.x, P.z], heading), y0 = Math.max(f.pt(-1.8, -2.3).y, f.pt(1.8, -2.3).y, f.pt(0, 0.3).y);
-    const parts = this.parts, [c1, c2] = d.roof, wood = '#7a5a3a', canvas = '#efe6d2';
+    const parts = this.parts, c1 = d.roof[0], wood = '#7a5a3a';
     parts.push([block(f, 0, 0, 3.3, 1.13, 0.8, y0 - 0.15), wood], [block(f, 0, 0, 3.4, 0.05, 0.95, y0 + 0.98), d.felt]);
     if (game) parts.push([block(f, 0, 0.49, 3.5, 0.08, 0.09, y0 + 0.98), '#3a2418'], [block(f, 0, -0.49, 3.5, 0.04, 0.05, y0 + 0.98), '#3a2418']);
+    const ridge = y0 + 3.15, sp = f.pt(0, d.open ? -1.9 : 0.55);
+    if (!d.open) this.canopy(f, y0, ridge, d.roof);
+    solid(f, 0, -0.95, 3.6, 2.9, y0 - 0.3, y0 + 2.6);
+    const sg = this.sign(2.6, 0.62, [[d.sign, 52], [d.sub, 30, '#f2a900']], '#002145', '#fbf7ee', c1);
+    sg.position.set(sp.x, d.open ? y0 + 3.55 : ridge - 0.25, sp.z);
+    sg.rotation.y = f.h;
+    sg.castShadow = true;
+    this.scene.add(sg);
+    const [name, seed, shirt, pants, lines] = d.dealer || d.vendor;
+    const np = f.pt(d.open ? 1.25 : 0, -1.05);
+    const npc = this.cast.add({ name: name + (game ? ' · ' + d.sign.toLowerCase() : ''), x: np.x, z: np.z, heading: f.h, look: castLook(seed, shirt, pants), lines });
+    const fit = game ? [-1.58, 0, 1.58].flatMap((s) => [-0.48, 0.48].map((t) => this.at({ f, y0 }, s, t, 1.03))) : null;
+    return { ...d, f, y0, npc, Game: d.game, label: d.sign, fit };
+  }
+
+  /** A booth's canvas back and sides and its striped roof. */
+  canopy(f, y0, ridge, [c1, c2]) {
+    const parts = this.parts, wood = '#7a5a3a', canvas = '#efe6d2';
     parts.push([block(f, 0, -2.3, 3.5, 2.35, 0.08, y0 - 0.15), canvas]);
     for (const s of [-1, 1]) {
       parts.push([block(f, s * 1.75, -1.15, 0.06, 1.15, 2.3, y0 - 0.15), canvas]);
       for (const t of [-2.3, 0.3]) parts.push([block(f, s * 1.75, t, 0.1, 2.65, 0.1, y0 - 0.15), wood]);
     }
-    const ridge = y0 + 3.15, half = 1.45, a = Math.atan2(0.65, half), L = Math.hypot(0.65, half) + 0.2, mid = -1;
+    const half = 1.45, a = Math.atan2(0.65, half), L = Math.hypot(0.65, half) + 0.2, mid = -1;
     for (let k = 0; k < 6; k++) {
       const s = -1.8 + 0.3 + k * 0.6;
       for (const side of [-1, 1]) {
@@ -155,18 +175,6 @@ export class Festival {
       const p = f.pt(-1.8 + 0.2 + k * 0.4, 0.5);
       parts.push([new THREE.CircleGeometry(0.17, 3).rotateZ(-Math.PI / 2).rotateY(f.h).translate(p.x, ridge - 0.78, p.z), k % 2 ? c2 : c1]);
     }
-    solid(f, 0, -0.95, 3.6, 2.9, y0 - 0.3, y0 + 2.6);
-    const sg = this.sign(2.6, 0.62, [[d.sign, 52], [d.sub, 30, '#f2a900']], '#002145', '#fbf7ee', c1);
-    const sp = f.pt(0, 0.55);
-    sg.position.set(sp.x, ridge - 0.25, sp.z);
-    sg.rotation.y = f.h;
-    sg.castShadow = true;
-    this.scene.add(sg);
-    const [name, seed, shirt, pants, lines] = d.dealer || d.vendor;
-    const np = f.pt(0, -1.05);
-    const npc = this.cast.add({ name: name + (game ? ' · ' + d.sign.toLowerCase() : ''), x: np.x, z: np.z, heading: f.h, look: castLook(seed, shirt, pants), lines });
-    const fit = game ? [-1.58, 0, 1.58].flatMap((s) => [-0.48, 0.48].map((t) => this.at({ f, y0 }, s, t, 1.03))) : null;
-    return { ...d, f, y0, npc, Game: d.game, label: d.sign, fit };
   }
 
   pavilion() {
@@ -253,7 +261,7 @@ export class Festival {
       parts.push([new THREE.CircleGeometry(0.16, 3).rotateZ(-Math.PI / 2).rotateY(f.h + Math.PI / 2).translate(p.x, ay + 4.25, p.z), ['#c8102e', '#f2a900', '#0055b7', '#2e7d4f'][k % 4]]);
     }
     for (const flip of [0, Math.PI]) {
-      const s = this.sign(8.8, 1.3, [['WRECK BEACH NIGHT MARKET & GAMES', 104], ['Blackjack · Roulette · Chuck-a-luck · Hold\'em', 64, '#f2a900']], '#002145', '#fbf7ee', '#f2a900');
+      const s = this.sign(8.8, 1.3, [['WRECK BEACH NIGHT MARKET & GAMES', 104], ['Blackjack · Roulette · Chuck-a-luck · Big Six · Hold\'em', 64, '#f2a900']], '#002145', '#fbf7ee', '#f2a900');
       const p = f.pt(x + (flip ? 0.05 : -0.05), 0.6);
       s.position.set(p.x, ay + 3.55, p.z);
       s.rotation.y = f.h - Math.PI / 2 + flip;

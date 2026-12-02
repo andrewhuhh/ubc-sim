@@ -1,11 +1,12 @@
 // The house side of the casino tables: minimums, bet checks, the draw and the payout. Only the server runs the
-// games (server/casino.js deals roulette, dice and blackjack), so the browser never decides an outcome;
+// games (server/casino.js deals roulette, dice, Big Six and blackjack), so the browser never decides an outcome;
 // the tables import the minimums from here. There are no table maximums: a bet only has to be covered by the wallet.
 // Pure apart from crypto randomness.
-import { ROULETTE_BETS } from './rules.js';
+import { ROULETTE_BETS, BIG_SIX_ODDS } from './rules.js';
 
 export const ROULETTE = { min: 50 };
 export const DICE = { min: 50 };
+export const BIG6 = { min: 50 };
 /** Blackjack (server/blackjack.js): 4 seats, a 4-deck shoe cut at 75%, and the round's timings in ms. */
 export const BJ = { min: 100, seats: 4, decks: 4, cut: 52, bet: 10000, rush: 2000, turn: 15000, rest: 4000, card: 350 };
 /** Hold'em at the Casino DO (server/poker.js): blinds, the smallest buy-in, the turn clock, the pause after a hand and before the first. */
@@ -23,6 +24,7 @@ export const cardShown = (held, left) => Math.max(0, Math.min(held ?? Infinity, 
 
 export const rouletteSpot = (k) => /^n([0-9]|[12][0-9]|3[0-6])$/.test(k) || Object.hasOwn(ROULETTE_BETS, k);
 export const diceFace = (k) => /^[1-6]$/.test(k);
+export const bigSixSpot = (k) => Object.hasOwn(BIG_SIX_ODDS, k);
 
 /** Bets as { spot: cents } on spots ok() accepts, in whole positive cents, with their total; null when any is bad. */
 export function cleanBets(bets, ok) {

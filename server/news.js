@@ -2,7 +2,7 @@
 // paintball tags (server/region.js) all reach the room through one entry point, Region.announce(event), an RPC method
 // only Worker code holding the Region's stub can call; no client message reaches it. Events name the player by
 // account (or by name), and the Region announces them only while that player is connected there:
-// { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game: 'Roulette' | 'Dice' | 'Blackjack' | 'Poker', net }
+// { kind: 'fish', account, id, shiny }, { kind: 'casino', account | name, game: 'Roulette' | 'Dice' | 'Big Six' | 'Blackjack' | 'Poker', net }
 // (net cents, over NEWS.minWin) and { kind: 'ko', account | name, whoAccount | who }. Frenzy starts ({ kind: 'frenzy', id, start })
 // come from the Region's own alarm on the frenzy schedule and go to everyone in the room.
 import { NEWS, cleanRoom, regionName } from '../src/net/protocol.js';
