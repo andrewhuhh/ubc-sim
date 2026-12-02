@@ -26,6 +26,7 @@ let n = Number(L.n) || 0;
 let state = fold();
 let live = false, busy = false, timer = 0, fails = 0;
 const listeners = new Set(), waiters = new Map();
+const OFFLINE = { ok: false, err: 'offline' };
 
 function fold() {
   const s = clone(base);
@@ -63,23 +64,35 @@ export function act(action) {
 
 /**
  * Like act(), for actions the server rolls (a cast, a mushroom, a harvest): sends at once and resolves with
- * the server's result, or with the local prediction when the server can't be reached.
+ * the server's result, or with the local prediction when the server can't be reached. Actions only the server
+ * can run (a casino game, refused locally with 'server_only') are sent with no prediction and resolve
+ * { ok: false, err: 'offline' } when the server can't be reached; they are then dropped, never sent later.
  */
 export function request(action) {
-  const { a, r } = run(action);
-  if (!r.ok || !live) return Promise.resolve(r);
+  const { a, r } = run(action, true);
+  const only = r.err === 'server_only';
+  if (!r.ok && !only) return Promise.resolve(r);
+  if (!live) {
+    if (only) drop(a.n);
+    return Promise.resolve(only ? OFFLINE : r);
+  }
   return new Promise((resolve) => {
-    waiters.set(a.n, { resolve, r });
+    waiters.set(a.n, { resolve, r: only ? OFFLINE : r, only });
     clearTimeout(timer);
     timer = 0;
     schedule(0);
   });
 }
 
-function run(action) {
+function run(action, unpredicted = false) {
   const a = { ...action, n: ++n, at: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) };
   if (MAKES.has(a.t) && a.u == null) a.u = state.backpack.next;
   const next = clone(state), r = apply(next, a, { now: a.at, rand: seeded(a.seed) });
+  if (unpredicted && r.err === 'server_only') {
+    pending.push(a);
+    keep();
+    return { a, r };
+  }
   if (!r.ok) {
     n--;
     return { a, r };
@@ -99,8 +112,14 @@ function settle(results) {
     const x = results?.find((x) => x.n === k);
     if (results && !x) continue;
     waiters.delete(k);
+    if (!x && w.only) drop(k);
     w.resolve(x && !x.dup ? x : w.r);
   }
+}
+
+function drop(k) {
+  pending = pending.filter((a) => a.n !== k);
+  keep();
 }
 
 function schedule(ms) {
@@ -130,6 +149,7 @@ async function send() {
       keep();
     } else if (r.status === 401) {
       live = false;
+      settle(null);
     } else throw new Error('econ ' + r.status);
   } catch (err) {
     retry = RETRY[Math.min(fails++, RETRY.length - 1)];
