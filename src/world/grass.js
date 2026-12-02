@@ -4,6 +4,7 @@ import { paintMaterial } from '../render/paint.js';
 import { heightAt } from './terrain.js';
 import { QUALITY } from '../core/quality.js';
 import { WIND, WIND_GLSL } from '../render/wind.js';
+import { FOLIAGE, FOLIAGE_GLSL } from '../render/foliage.js';
 
 const TILE = 96;
 const STEP = QUALITY.grassStep;
@@ -101,7 +102,7 @@ const GRASS_VERTEX = [
   '  vec4 m = texture2D( uGrassMask, ( wxz - uGrassBounds.xy ) * uGrassBounds.zw );',
   '  float keep = step( aTuft.z, m.r ) * ( 1.0 - smoothstep( ' + (TILE * 0.3).toFixed(1) + ', ' + (TILE * 0.47).toFixed(1) + ', length( rel ) ) );',
   '  float fade = smoothstep( ' + (TILE * 0.1).toFixed(1) + ', ' + (TILE * 0.38).toFixed(1) + ', length( rel ) );',
-  '  vColor.rgb = mix( vColor.rgb, uLawn, fade * 0.85 );',
+  '  vColor.rgb = foliageSnow( foliageGrass( mix( vColor.rgb, uLawn, fade * 0.85 ), fract( aTuft.z * 3.7 ) ), 1.0 );',
   '  float hgt = ( 0.08 + 0.24 * m.g ) * ( 0.6 + 0.8 * fract( aTuft.z * 7.13 ) ) * keep * ( 1.0 - fade * 0.45 );',
   '  transformed.xz *= keep;',
   '  transformed.y *= hgt;',
@@ -132,9 +133,9 @@ export function addGrass(data, group) {
   const paintCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paintCompile(shader, renderer);
-    Object.assign(shader.uniforms, uniforms, WIND);
+    Object.assign(shader.uniforms, uniforms, WIND, FOLIAGE);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;\nuniform vec3 uLawn;\n' + WIND_GLSL)
+      .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;\nuniform vec3 uLawn;\n' + WIND_GLSL + FOLIAGE_GLSL)
       .replace('#include <begin_vertex>', GRASS_VERTEX);
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };

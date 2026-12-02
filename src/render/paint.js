@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
 import { WIND, WIND_GLSL, WIND_TREE, WIND_SHRUB } from './wind.js';
+import { FOLIAGE, FOLIAGE_GLSL } from './foliage.js';
 
 function brushTexture() {
   const S = 256;
@@ -128,6 +129,7 @@ const FRAG_DECL = [
   'uniform float uSurf;',
   'uniform vec3 uSurfCol[ 8 ];',
   'float paintIs( vec3 c, int i ) { vec3 d = c - uSurfCol[ i ]; return step( dot( d, d ), 0.0016 ); }',
+  FOLIAGE_GLSL,
   '#endif',
   'uniform vec4 uBand;',
   'uniform float uRim;',
@@ -199,7 +201,10 @@ const FRAG_PREP = [
   '  vec3 g = diffuseColor.rgb * ( 0.78 + 0.4 * smoothstep( 0.25, 0.75, n1 ) ) * ( 0.92 + 0.16 * n3 );',
   '  g = mix( g, g * vec3( 1.16, 1.05, 0.62 ), smoothstep( 0.5, 0.7, n2 ) * 0.75 );',
   '  g = mix( g, g * vec3( 0.8, 0.94, 0.88 ), smoothstep( 0.45, 0.28, n2 ) * 0.55 );',
-  '  diffuseColor.rgb = mix( diffuseColor.rgb, g, green );',
+  '  g = foliageGrass( g, n1 );',
+  '  float litter = foliageLitter( vPaintPos.xz ) * smoothstep( 0.3, 0.75, n3 + ( n2 - 0.5 ) * 0.8 );',
+  '  diffuseColor.rgb = mix( diffuseColor.rgb, foliageSnow( g, 0.8 ), green );',
+  '  diffuseColor.rgb = mix( diffuseColor.rgb, foliageAs( mix( vec3( 0.32, 0.12, 0.04 ), vec3( 0.42, 0.24, 0.06 ), n1 ), diffuseColor.rgb ) * ( 1.0 - 0.25 * uWet ), litter * mix( 0.25, 0.6, green ) );',
   '  float paved = ( 1.0 - green ) * uWet;',
   '  float puddle = smoothstep( 0.58, 0.68, n2 + n3 * 0.15 - paintSurfV * 0.25 ) * paved;',
   '  paintPuddle = puddle;',
@@ -255,6 +260,7 @@ export function paintMaterial(material, { fade = false, sway = false, ground = f
   if (ground) material.defines = { ...material.defines, PAINT_GROUND: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, PAINT);
+    if (ground) Object.assign(shader.uniforms, FOLIAGE);
     let vert = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace('#include <project_vertex>', VERT_BODY);

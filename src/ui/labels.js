@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { heightAt, GROUND } from '../world/terrain.js';
 
 const SLOTS = 14;
-const MINOR = new Set(['flagpole', 'plaque']);
+const MINOR = new Set(['flagpole', 'plaque', 'research', 'board']);
+const SITE_LABELS = new Set(['college', 'residence', 'construction', 'research', 'school', 'campus', 'reserve', 'commercial', 'industrial', 'civic', 'worship', 'health', 'historic']);
 
 export class Labels {
   constructor({ container, world, data, camera, cam, player }) {
@@ -21,6 +22,7 @@ export class Labels {
     this.placed = [];
     this.buildings = world.labels.map((l) => ({ ...l, range: 150, kind: 'building' }));
     this.pois = data.pois.filter((p) => p.n).map((p) => ({ name: p.n, x: p.x, y: heightAt(p.x, p.z) + GROUND + 4, z: p.z, range: MINOR.has(p.t) ? 25 : 80, kind: 'poi', minor: MINOR.has(p.t) }));
+    this.sites = (data.sites || []).filter((s) => SITE_LABELS.has(s.t) && s.r < 600).map((s) => ({ name: s.n, x: s.x, y: heightAt(s.x, s.z) + GROUND + 7, z: s.z, range: Math.min(260, Math.max(90, s.r * 1.4)), kind: 'site' }));
     this.dist = new Float64Array(this.buildings.length + this.pois.length);
     this.nearLabels = [];
     this.nearPois = [];
@@ -47,6 +49,12 @@ export class Labels {
     if (nearPois.length > 4) nearPois.length = 4;
     for (let i = 0; i < nearLabels.length && i < this.els.length - nearPois.length; i++) picks.push(buildings[nearLabels[i]]);
     for (const i of nearPois) picks.push(pois[i]);
+    let site = null, best = Infinity;
+    for (const s of this.sites) {
+      const d = Math.hypot(s.x - P.pos.x, s.z - P.pos.z);
+      if (d < s.range && d < best && !picks.some((p) => p.name === s.name)) { best = d; site = s; }
+    }
+    if (site && picks.length < this.els.length) picks.push(site);
   }
 
   update(now, hidden) {

@@ -22,6 +22,7 @@ import { Splash } from './render/splash.js';
 import { Wake } from './render/wake.js';
 import { veilPaint } from './render/decals.js';
 import { PAINT, PaintPost } from './render/paint.js';
+import { updateFoliage, parseSeason } from './render/foliage.js';
 import { SpeedFx } from './render/speedfx.js';
 import { Highlight } from './render/highlight.js';
 import { pick, facing } from './core/interact.js';
@@ -219,6 +220,7 @@ const world = buildWorld(data, renderer);
 scene.add(world.group);
 const physics = new Physics(data);
 if (world.fountain) physics.extra.push(world.fountain);
+physics.extra.push(world.pools);
 const surface = new Surface(data);
 const splash = new Splash(scene);
 const wake = new Wake(scene);
@@ -357,7 +359,7 @@ const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
 const devQuery = new URLSearchParams(['localhost', '127.0.0.1'].includes(location.hostname) ? location.search : '');
-const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather');
+const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather'), devSeason = parseSeason(devQuery.get('season'));
 let toastTimer = 0;
 
 function toast(text, ms = 2600) {
@@ -1478,7 +1480,7 @@ updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound });
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...sewing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...sewing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
@@ -1641,6 +1643,7 @@ function frame(now) {
   const wetTarget = blend(weatherLook(), { rain: 1, snow: 0.4 });
   PAINT.uWet.value = wetReady ? PAINT.uWet.value + (wetTarget - PAINT.uWet.value) * Math.min(1, dt * 0.25) : wetTarget;
   wetReady = true;
+  updateFoliage(dt, serverClock.now(), weatherLook(), devSeason);
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = settings.shadows;

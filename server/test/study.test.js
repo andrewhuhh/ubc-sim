@@ -10,7 +10,7 @@ import { seeded } from '../../src/activities/fishing/fishloot.js';
 const MIN = 60000;
 const signedIn = async () => {
   const c = client();
-  const r = await c.call('POST', '/api/session', { headers: { 'CF-Connecting-IP': '10.9.' + Math.floor(Math.random() * 255) + '.' + Math.floor(Math.random() * 255) } });
+  const r = await c.call('POST', '/api/session');
   c.id = r.data.account.id;
   return c;
 };
