@@ -682,9 +682,14 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .kb-slot { min-width: 58px; justify-content: center; font-weight: 700; }
 .kb-slot.empty { color: var(--ui-ink-3); font-weight: 500; }
 .kb-slot.on { background: var(--ui-gold); border-color: var(--ui-gold-ink); color: var(--ui-navy); }
-.kb-warn { margin-top: var(--ui-s3); padding: var(--ui-s2) var(--ui-s3); font-size: var(--ui-t-sm); }
-.kb-warn p { margin: 0; }
-.kb-warn .ui-btns { margin-bottom: 0; }
+.kb-dim { position: absolute; inset: 0; z-index: 4; background: rgba(0, 8, 24, 0.32); animation: kb-in 0.15s ease; }
+.kb-pop { position: absolute; left: 12px; right: 12px; padding: 12px 14px; border-radius: 16px; background: var(--ph-card, #fff); color: var(--ph-ink, #1c1c1e); font-size: 14px; line-height: 1.5; box-shadow: 0 10px 30px rgba(0, 8, 24, 0.35); }
+.kb-pop::before { content: ''; position: absolute; top: -6px; left: calc(var(--x, 50%) - 7px); width: 14px; height: 14px; border-radius: 2px; background: inherit; transform: rotate(45deg); }
+.kb-pop.up::before { top: auto; bottom: -6px; }
+.kb-pop p { position: relative; margin: 0; }
+.kb-pop small { color: var(--ph-ink-2, #6e6e73); font-size: 12px; }
+.ph-device .kb-pop .ui-btns { position: relative; margin: 10px 0 0; }
+@keyframes kb-in { from { opacity: 0; } }
 .kb-foot { margin-top: var(--ui-s4); }
 .held-obj { opacity: 0; transform: translateY(14px); pointer-events: none; transition: opacity 0.22s ease, transform 0.22s ease; }
 .held-obj.held-in { opacity: 1; transform: none; pointer-events: auto; }

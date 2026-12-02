@@ -46,7 +46,6 @@ export const ALL_ACTIONS = [
   { id: 'unstuck', label: 'Unstuck', layer: 'world', keys: [] },
   { id: 'bike', label: 'Call bike', layer: 'world', keys: ['KeyB'] },
   { id: 'passenger', label: 'Ride along / switch seat', layer: 'world', keys: ['KeyU'] },
-  { id: 'horn', label: 'Horn (driving)', layer: 'world', keys: ['KeyH'], shares: ['race', 'dismiss'] },
   { id: 'flashlight', label: 'Flashlight', layer: 'foot', keys: ['KeyC'] },
   { id: 'horn', label: 'Horn (driving)', layer: 'world', keys: ['KeyH'], shares: ['race', 'dismiss', 'ready'] },
   { id: 'view', label: 'Next view', layer: 'world', keys: ['KeyF'] },
