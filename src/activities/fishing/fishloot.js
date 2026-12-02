@@ -1,9 +1,10 @@
+import { gameAt, tideAt } from '../../core/gametime.js';
+
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
 /** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS). */
 export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a'];
 export const SHINY_ODDS = 1 / 128;
 export const TREASURE_ODDS = 1 / 1000;
-const TIDE_HOURS = 12.42;
 
 const item = (kind, id, name, tier, kg, cm, w, diff, model, opts = {}) => ({ id, name, kind, tier, kg, cm, w, diff, model, mod: {}, note: '', water: 'sea', where: null, shiny: null, ...opts });
 const fish = (...a) => item('fish', ...a);
@@ -174,32 +175,17 @@ export const LOOT = [
 
 export const BY_ID = Object.fromEntries(LOOT.map((it) => [it.id, it]));
 
-const vanFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
-const vanParts = (at) => Object.fromEntries(vanFmt.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
-
-/** The hour (0 to 24) in Vancouver at time `at` (ms). */
-export function hourAt(at) {
-  const p = vanParts(at);
-  return Number(p.hour) + Number(p.minute) / 60;
-}
-
-/** The conditions at a spot at time `at` (ms, Vancouver's clock) in the given weather. */
+/** The conditions at a spot at game time `at` (ms on the server's clock, see core/gametime.js) in the given weather. */
 export function conditions(zone, weather, at = Date.now()) {
-  const p = vanParts(at);
-  const hour = Number(p.hour) + Number(p.minute) / 60;
-  const month = Number(p.month), year = Number(p.year);
-  const tags = new Set([zone.id, zone.kind, weather]);
+  const { hour, season, year } = gameAt(at);
+  const tags = new Set([zone.id, zone.kind, weather, season]);
   tags.add(zone.fresh ? 'fresh' : 'sea');
   if (hour < 5.5 || hour >= 21) tags.add('night');
   else tags.add('day');
   if (hour >= 5 && hour < 8) tags.add('twilight').add('dawn');
   if (hour >= 17 && hour < 20.5) tags.add('twilight').add('dusk');
-  if (month >= 2 && month <= 4) tags.add('spring');
-  if (month >= 6 && month <= 9) tags.add('summer');
-  if (month === 12 || month <= 2) tags.add('winter');
-  if (month >= 9 && month <= 11) tags.add('fall');
   tags.add(year % 2 ? 'oddYear' : 'evenYear');
-  const tide = Math.cos((2 * Math.PI * (Date.UTC(year, month - 1, Number(p.day)) / 3600000 + hour)) / TIDE_HOURS);
+  const tide = tideAt(at);
   if (tide > 0.4) tags.add('highTide');
   if (tide < -0.4) tags.add('lowTide');
   return tags;

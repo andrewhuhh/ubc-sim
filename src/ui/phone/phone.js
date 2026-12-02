@@ -1,9 +1,10 @@
 import { refresh as refreshKeys } from '../../core/bindings.js';
+import { dateLabel } from '../../core/gametime.js';
+import { serverClock } from '../../net/clock.js';
 import { balance, money, onWallet } from '../../economy/wallet.js';
 import { items, onBag } from '../../economy/inventory.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const dateFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Vancouver', weekday: 'long', month: 'long', day: 'numeric' });
 const STEPS = 3;
 const NOTES = 4;
 
@@ -172,7 +173,7 @@ export class Phone {
     this.el.time.textContent = short;
     this.el.sky.textContent = sky.short;
     this.el.clock.textContent = short;
-    this.el.date.textContent = dateFmt.format(new Date());
+    this.el.date.textContent = dateLabel(serverClock.now());
     this.el.weather.textContent = sky.label;
     this.el.online.textContent = online ? online + ' online' : '';
     this.el.net.hidden = !online;

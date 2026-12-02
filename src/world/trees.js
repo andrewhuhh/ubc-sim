@@ -6,6 +6,7 @@ import { pointInRing } from './physics.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { QUALITY } from '../core/quality.js';
 import { isClear, clearNear } from './clear.js';
+import { gameNow } from '../net/clock.js';
 
 export const OAK = 0, MAPLE = 1, ORNAMENTAL = 2, FIR = 3, CEDAR = 4;
 export const SPECIES = [
@@ -468,7 +469,7 @@ const PALETTES = {
 
 function seasonOf() {
   try {
-    const m = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Vancouver', month: 'numeric' }).format(new Date())) - 1;
+    const m = gameNow().month;
     return { autumn: m === 9 || m === 10 ? 0.5 : m === 8 || m === 11 ? 0.22 : 0.06, bloom: m === 2 || m === 3 ? 0.65 : 0 };
   } catch {
     return { autumn: 0.15, bloom: 0 };

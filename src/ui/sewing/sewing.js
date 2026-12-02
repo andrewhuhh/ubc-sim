@@ -312,7 +312,7 @@ export class Sewing {
   sell(band, all) {
     const m = this.market(), list = [...this.cloth(band)].reverse().slice(0, all ? undefined : 1);
     if (!m || !list.length) return;
-    const r = sellCloth(m.shop.id, list.map((x) => x.u), m.wet);
+    const r = sellCloth(m.shop.id, list.map((x) => x.u));
     if (!r.ok) return;
     this.ctx.toast?.('Sold ' + (list.length > 1 ? list.length + ' × ' : '') + BANDS[band].name.toLowerCase() + ' cloth for ' + money(r.c), 2200);
     this.ctx.sound?.chime?.([660, 880, 1046]);
