@@ -24,7 +24,6 @@ export class Roulette {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.title = 'Roulette';
     this.rules = 'Single-zero European wheel · chips ' + money(MIN) + '–' + money(SPOT) + ' a spot, ' + money(TABLE) + ' a spin · straight 35:1, dozens and columns 2:1, evens 1:1';
     this.chip = 100;
     this.bets = {};

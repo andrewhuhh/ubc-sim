@@ -36,6 +36,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- The casino table rail no longer hides the table: the camera frames each table's felt above the rail at any window shape, the rail is slimmer (one controls row, no title or seat list), and Hold'em seat names, stacks and status sit on small plaques at each seat on the table.
 - Hold'em hole cards on the table rail show cream faces with red or dark ink again; red cards had been painted solid red by the roulette pocket colour rule, hiding their rank and suit.
 - Car, truck and bus engines are about 14 dB quieter at speed and swell gently with speed instead of jumping to full volume, so top speed sits under the fountain and level with rain instead of drowning out the world, and the horn is softer to match.
 - Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).

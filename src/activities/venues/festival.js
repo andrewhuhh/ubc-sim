@@ -48,6 +48,9 @@ export class Festival {
     this.view = { eye: new THREE.Vector3(), at: new THREE.Vector3(), k: 0 };
     this.seatAt = new THREE.Vector3();
     this.ray = new THREE.Raycaster();
+    this.railH = 0;
+    [this.fwd, this.right, this.camUp, this.tmp] = [0, 0, 0, 0].map(() => new THREE.Vector3());
+    this.up = new THREE.Vector3(0, 1, 0);
     this.hover = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#f2d27a', transparent: true, opacity: 0.35, depthWrite: false }));
     this.hover.visible = false;
     this.props.add(this.hover);
@@ -160,7 +163,8 @@ export class Festival {
     const [name, seed, shirt, pants, lines] = d.dealer || d.vendor;
     const np = f.pt(0, -1.05);
     const npc = this.cast.add({ name: name + (game ? ' · ' + d.sign.toLowerCase() : ''), x: np.x, z: np.z, heading: f.h, look: castLook(seed, shirt, pants), lines });
-    return { ...d, f, y0, npc, Game: d.game, label: d.sign };
+    const fit = game ? [-1.58, 0, 1.58].flatMap((s) => [-0.48, 0.48].map((t) => this.at({ f, y0 }, s, t, 1.03))) : null;
+    return { ...d, f, y0, npc, Game: d.game, label: d.sign, fit };
   }
 
   pavilion() {
@@ -184,6 +188,7 @@ export class Festival {
       parts.push([new THREE.CircleGeometry(0.17, 3).rotateZ(-Math.PI / 2).rotateY(f.h + Math.PI - (side * Math.PI) / 2).translate(p.x, y0 + 2.62, p.z), k % 2 ? '#fbf7ee' : navy]);
     }
     const b = { id: 'pk', label: 'POKER', f, y0, Game: Poker, x: 14, d: 1 };
+    b.fit = [...Array(16).keys()].map((k) => this.at(b, Math.sin(k * Math.PI / 8) * 1.3, Math.cos(k * Math.PI / 8) * 1.3, 0.8));
     b.seats = [...Array(6).keys()].map((k) => {
       const a = Math.PI + 0.75 + (k * (Math.PI * 2 - 1.5)) / 5;
       const st = f.pt(Math.sin(a) * 1.85, Math.cos(a) * 1.85), cd = this.at(b, Math.sin(a) * 0.85, Math.cos(a) * 0.85, 0.802);
@@ -325,6 +330,7 @@ export class Festival {
   open(b) {
     this.active = b;
     this.seatAt.copy(this.ctx.player.pos);
+    this.railH = 0;
     b.game.opened?.();
     this.cast.talk(b.npc);
     this.rail.show(b.game);
@@ -357,8 +363,38 @@ export class Festival {
       v.at.copy(this.at(b, ...at));
       v.eye.copy(this.at(b, ...eye));
     }
-    const aspect = this.ctx.camera?.aspect || 1.6, pull = Math.max(1, Math.min(2.2, 1.5 / aspect));
-    if (pull > 1) v.eye.sub(v.at).multiplyScalar(pull).add(v.at);
+    const cam = this.ctx.camera, rail = this.rail.el.offsetHeight;
+    if (!cam || !b.fit) return;
+    this.railH = Math.max(this.railH, rail ? rail + 24 : 0);
+    const fwd = this.fwd.subVectors(v.at, v.eye).normalize(), right = this.right.crossVectors(fwd, this.up).normalize(), up = this.camUp.crossVectors(right, fwd);
+    const ty = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2), tx = (ty * innerWidth) / innerHeight, lo = -1 + (2 * this.railH) / innerHeight, hi = 0.86, side = 0.94;
+    const pts = b.fit.map((p) => { const d = this.tmp.subVectors(p, v.eye); return [d.dot(right), d.dot(up), d.dot(fwd)]; });
+    const shift = (back) => {
+      let xl = -Infinity, xh = Infinity, yl = -Infinity, yh = Infinity;
+      for (const [x, y, z] of pts) {
+        const d = z + back;
+        if (d < 0.1) return null;
+        xl = Math.max(xl, x - side * tx * d);
+        xh = Math.min(xh, x + side * tx * d);
+        yl = Math.max(yl, y - hi * ty * d);
+        yh = Math.min(yh, y - lo * ty * d);
+      }
+      return xl <= xh && yl <= yh ? [(xl + xh) / 2, (yl + yh) / 2] : null;
+    };
+    let a = 0, z = 12, fit = shift(0);
+    if (!fit) {
+      if (!shift(z)) return;
+      for (let k = 0; k < 24; k++) {
+        const m = (a + z) / 2;
+        if (shift(m)) z = m;
+        else a = m;
+      }
+      fit = shift(z);
+      a = z;
+    }
+    this.tmp.copy(right).multiplyScalar(fit[0]).addScaledVector(up, fit[1]);
+    v.at.add(this.tmp);
+    v.eye.add(this.tmp).addScaledVector(fwd, -a);
   }
 
   onFelt(e) {

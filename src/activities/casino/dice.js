@@ -16,7 +16,6 @@ export class Dice {
   constructor(fest, b) {
     this.fest = fest;
     this.b = b;
-    this.title = 'Chuck-a-luck';
     this.rules = 'Three dice · ' + money(MIN) + '–' + money(SPOT) + ' a face · one match pays 1:1, two 2:1, three 3:1';
     this.chip = 100;
     this.bets = {};
