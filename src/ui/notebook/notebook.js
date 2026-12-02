@@ -1,6 +1,6 @@
 import { ACTIVITIES, SECTIONS, DEX, DEX_NO, dexHint, dexLearned, FUNGI_HABITAT } from './notebookdata.js';
 import { SKETCH, fishSketch, fungusSketch } from './sketches.js';
-import { BY_ID, TIERS, fmtKg } from '../../activities/fishing/fishloot.js';
+import { BY_ID, TIERS, CONDITIONS, fmtKg, starsOf } from '../../activities/fishing/fishloot.js';
 import { FUNGI } from '../../activities/foraging/fungiloot.js';
 import { CROPS, TIERS as GROWN_TIERS, formatMeasure } from '../../activities/farm/farmloot.js';
 import { onBag } from '../../economy/inventory.js';
@@ -9,6 +9,7 @@ import { bindings as K } from '../../core/bindings.js';
 import { INTERIORS } from '../../interiors/interiors.js';
 import { districtOpen } from '../../core/district.js';
 import { saves } from '../../net/saves.js';
+import { store } from '../../core/store.js';
 
 const VERSION = 2;
 const SITE_R = 30;
@@ -177,6 +178,11 @@ export class Notebook {
     root.addEventListener('click', (e) => {
       const g = e.target.closest('[data-go]');
       if (g) this.goPage(this.pages.findIndex((p) => p.key === g.dataset.go));
+      const f = e.target.closest('[data-finish]');
+      if (f) {
+        store.set('rodFinish', store.get('rodFinish', null) === f.dataset.finish ? null : f.dataset.finish);
+        this.render();
+      }
     });
     let sx = null;
     root.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
@@ -275,12 +281,14 @@ export class Notebook {
       const e = sp[it.id], key = 'fish:' + it.id, no = '#' + DEX_NO.get(it.id);
       if (!e) return this.entry({ key, no, sketch: fishSketch(it), hint: dexHint(it) });
       const learned = dexLearned(it, e), tier = it.kind === 'junk' ? 'Junk' : TIERS[it.tier];
-      const flags = (e.s ? ' <i class="nb-flag shiny" title="Shiny">✦' + (e.s > 1 ? e.s : '') + '</i>' : '') + (e.p ? ' <i class="nb-flag perfect" title="Caught on a perfect cast">◎' + (e.p > 1 ? e.p : '') + '</i>' : '');
+      const stars = starsOf(e), rod = store.get('rodFinish', null) === it.id;
+      const flags = (e.s ? ' <i class="nb-flag shiny" title="Shiny">✦' + (e.s > 1 ? e.s : '') + '</i>' : '') + (e.p ? ' <i class="nb-flag perfect" title="Caught on a perfect cast">◎' + (e.p > 1 ? e.p : '') + '</i>' : '') + (stars ? ' <i class="nb-flag star" title="Mastery">' + '★★☆'.slice(2 - stars, 4 - stars) + '</i>' : '');
       return this.entry({
         key, no, name: it.name, wet: this.wet.has(key), snap: this.snap('fish', it), sketch: fishSketch(it), cls: 't' + it.tier,
         lines: [
           '<span class="nb-rar">' + tier + '</span>' + flags,
-          (it.kind === 'fish' || it.kind === 'crab' ? 'Caught' : 'Found') + ' <b>×' + e.n + '</b>' + (e.kg ? ' · best <b>' + fmtKg(e.kg) + '</b>' + (e.cm ? ', ' + e.cm + ' cm' : '') : ''),
+          (it.kind === 'fish' || it.kind === 'crab' ? 'Caught' : 'Found') + ' <b>×' + e.n + '</b>' + (e.kg ? ' · best <b>' + fmtKg(e.kg) + '</b>' + (e.cm ? ', ' + e.cm + ' cm' : '') : '') + (e.g ? ' · <span class="nb-cond c' + e.g + '">' + CONDITIONS[e.g] + '</span>' : ''),
+          stars === 2 ? '<button type="button" class="nb-finish' + (rod ? ' on' : '') + '" data-finish="' + it.id + '">' + (rod ? 'On your rod' : 'Rod finish') + '</button>' : null,
           e.first ? 'First ' + date(e.first) + (e.at ? ', ' + esc(e.at) : '') : null,
           learned.where || learned.when ? 'Bites ' + [learned.where && 'at ' + esc(learned.where), learned.when && esc(learned.when)].filter(Boolean).join(', ') : null,
         ],

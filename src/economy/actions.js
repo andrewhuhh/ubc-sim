@@ -9,7 +9,7 @@ import { BOX } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor, patch } from './closet.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
-import { BY_ID as FISH, LOOT, LEARN, conditions, roll, recordCatch } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, LOOT, LEARN, conditions, hourAt, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
@@ -54,8 +54,13 @@ const STASH = new Set(['produce', 'seed']);
 
 /** Fishing: the least time between casts, and from a cast to landing its catch, in ms. A line that isn't landed
  * has to be reeled in first: near/far are the cast range in m, reel the wind-in speed in m/s, slack the share of
- * that wind-in time the server holds a new cast back for. */
-export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 8, slack: 0.85, aim: 1.5, late: 1500 };
+ * that wind-in time the server holds a new cast back for. A hook may come `lag` ms before the bite the server rolled
+ * (clock and network error) and up to `slow` ms after its window; a catch can't be landed in under `par` of its par
+ * (fishloot.js parOf). */
+export const LINE = { gap: 1500, land: 1000, near: 4, far: 32, reel: 8, slack: 0.85, aim: 1.5, late: 1500, lag: 250, slow: 2500, par: 0.6 };
+
+/** Great or better catches in a row raise the odds of Rare and rarer bites on the next cast by `step` each, up to `max` in a row. */
+export const STREAK = { step: 0.05, max: 5 };
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 
 /** Fares for vehicles that charge to unlock, by vehicle kind (world/vehicles.js `fee`), in cents. */
@@ -72,7 +77,7 @@ const point = (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => Numbe
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
 const kindOf = (e) => e.k + ':' + e.id;
 
-/** The time and weather tags a shop's prices react to, from an hour (0 to 24, Vancouver time) and the weather. */
+/** The time and weather tags a shop's prices react to, from an hour (0 to 24, Vancouver time, hourAt) and the weather. */
 export function shopTags(hour, wet) {
   const out = new Set([wet ? 'wet' : 'dry']);
   for (const [t, [a, b]] of Object.entries(TIMES)) if (a !== b && (a < b ? hour >= a && hour < b : hour >= a || hour < b)) out.add(t);
@@ -107,6 +112,7 @@ export function cleanItem(it) {
     if (kg !== undefined) e.kg = Math.round(kg * 1000) / 1000;
     if (it.shiny && def.shiny) e.shiny = true;
     if (def.msgs && Number.isInteger(it.m) && it.m >= 0 && it.m < def.msgs.length) e.m = it.m;
+    if (it.k === 'catch' && Number.isInteger(it.q) && it.q >= 1 && it.q <= 3) e.q = it.q;
   }
   if (it.k === 'garden') {
     const v = def.range && num(it.v, def.range[0], def.range[1]);
@@ -153,12 +159,14 @@ function remove(bag, us) {
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
- * produce into a basket; { t: 'sell', shop, us, h, wet } items to a shop at hour h; { t: 'cast', zone, h, wx,
- * perfect, d, at, p } rolls the catch (`at` where it landed and `p` where it was thrown from, [x, z], which a live
- * frenzy or a fresh breach checks); { t: 'land', won, line } lands it; { t: 'forage', id, kg, rain } picks a mushroom;
+ * produce into a basket; { t: 'sell', shop, us, wet } items to a shop, priced at the hour of `now`; { t: 'cast', zone,
+ * perfect, d, at, p } rolls the catch and when it bites (`at` where it landed and `p` where it was thrown from, [x, z],
+ * which a live frenzy or a fresh breach checks); { t: 'hook', r } hooks it `r` ms after the bite; { t: 'land', won,
+ * line, q } lands it, graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
+ * stretches, reel ms), where the server's own clock stands in for r and t; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop.
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
- * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us, h, wet } sells cloth.
+ * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us, wet } sells cloth.
  */
 export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, weather = null, rained = null }) {
   const w = s.wallet, bag = s.backpack;
@@ -221,7 +229,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !shop.buys[category(e)] || !itemOf(e))) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      const m = shopMod(shop, shopTags(hourAt(now), weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       for (const e of list) {
         const k = kindOf(e), n = satOf(s.shops, shop.id, k, now);
@@ -260,7 +268,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => s.closet.cloth.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
-      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      const m = shopMod(shop, shopTags(hourAt(now), weather ? weather === 'rain' || weather === 'snow' : !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       for (const x of list) {
         const k = 'cloth:' + x.b, n = satOf(s.shops, shop.id, k, now);
@@ -286,25 +294,48 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const fz = thrown && !ZONES[a.zone].fresh ? frenzyAt(now, ...at) : null;
       const br = thrown && !fz ? breachAt(now, ...at, meter ? LINE.late : 0) : null;
       const zone = ZONES[fz ? fz.zone : a.zone];
-      const wx = weather ?? (typeof a.wx === 'string' && /^[a-z]{1,12}$/.test(a.wx) ? a.wx : 'clear');
-      const tags = conditions(zone, num(a.h, 0, 24), wx);
+      const tags = conditions(zone, weather ?? 'clear', now), real = new Set(tags), sk = meter?.sk || 0;
       if (a.perfect) tags.add('perfect');
-      const c = roll(zone, tags, rand, { real: conditions(zone, null, wx), force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] } }), it = c.item;
-      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
+      const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: sk * STREAK.step }), it = c.item;
+      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: bitePlan(it, tags, rand, !!fz), ...(sk ? { sk } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
       if (meter) meter.line = line;
       return { ok: true, line };
+    }
+    case 'hook': {
+      if (!meter) return { ok: true };
+      const line = meter.line;
+      if (!line?.b || line.hk) return { ok: false, err: 'no_line' };
+      const t = now - line.at - line.b.at;
+      if (t < -LINE.lag || t > line.b.win + LINE.slow) {
+        delete meter.line;
+        return { ok: false, err: t < 0 ? 'early' : 'late' };
+      }
+      line.hk = now;
+      line.hr = Math.max(num(a.r, 0, LINE.slow) ?? 0, t - LINE.lag);
+      return { ok: true };
     }
     case 'land': {
       const line = meter ? meter.line : a.line;
       if (meter) delete meter.line;
       if (!line || !FISH[line.id] || !ZONES[line.zone]) return { ok: false, err: 'no_line' };
       if (meter && now - line.at < LINE.land) return { ok: false, err: 'too_fast' };
-      if (!a.won) return { ok: true };
-      if (meter) meter.wind = 0;
+      if (!a.won) {
+        if (meter) meter.sk = 0;
+        return { ok: true, sk: 0 };
+      }
+      if (meter && line.b && !line.hk) return { ok: false, err: 'no_hook' };
+      const c = catchOf(line.id, line.kg), q = a.q && typeof a.q === 'object' ? a.q : {};
+      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000;
+      if (meter && line.hk && reel < parOf(c) * LINE.par) return { ok: false, err: 'too_fast' };
+      const g = gradeOf(c, { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: num(q.s, 0, 99) ?? 99, slack: num(q.l, 0, 99) ?? 99, reel });
+      if (meter) {
+        meter.wind = 0;
+        if (c.item.kind !== 'junk' && c.item.kind !== 'treasure') meter.sk = g >= 2 ? Math.min(STREAK.max, (meter.sk || 0) + 1) : 0;
+      }
       const tags = Array.isArray(line.tags) ? line.tags : [];
-      const rec = recordCatch(s.fishbook, line, ZONES[line.zone].name, tags, now);
-      const e = !FISH[line.id].release && bag.items.length < BAG_MAX && cleanItem({ k: 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m });
-      return { ok: true, line, ...rec, ...(e ? { item: place(bag, e, a.u, now) } : {}) };
+      const rec = recordCatch(s.fishbook, line, ZONES[line.zone].name, tags, now, g);
+      const e = !FISH[line.id].release && bag.items.length < BAG_MAX && cleanItem({ k: 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m, q: g || undefined });
+      return { ok: true, line, g, ...(meter ? { sk: meter.sk || 0 } : {}), ...rec, ...(e ? { item: place(bag, e, a.u, now) } : {}) };
     }
     case 'forage': {
       const spec = FUNGUS[a.id];
