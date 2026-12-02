@@ -20,6 +20,7 @@ const TIPS = {
   cairn: ({ reach }) => 'Coat every face red before Security arrives. Get within ' + reach + ' m and hold fire.',
   hackathon: () => 'Run to the station each failing job names and press ' + K.hint('interact') + ' before it sets prod on fire.',
   bluechip: ({ menu }) => 'Serve each customer: ' + menu + '. Faster service, bigger tips.',
+  scooter: ({ fee }) => 'Each unlock costs ' + fee + '. Get off next to any Lyme rack to dock it.',
   dance: ({ keys }) => 'Hit ' + keys + ' as each step reaches the line. ' + K.hint('interact') + ' stops.',
 };
 
