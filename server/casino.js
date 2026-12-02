@@ -5,6 +5,7 @@ import { cleanBets, rouletteSpot, diceFace, ROULETTE, DICE } from '../src/activi
 import { tableMove } from './econ.js';
 import { logAnomaly } from './save.js';
 import { announce } from './news.js';
+import { BlackjackTables } from './blackjack.js';
 
 const BURST = 30, RATE = 10, HIST = 12, RETRY_MS = 5000, FLAG_MS = 30000;
 
@@ -26,10 +27,12 @@ export class Casino extends DurableObject {
     this.timing = timing(env);
     this.byWs = new WeakMap();
     this.rounds = {};
+    this.bj = new BlackjackTables(this);
     for (const ws of ctx.getWebSockets()) this.add(ws, ws.deserializeAttachment() || {});
     ctx.blockConcurrencyWhile(async () => {
       for (const id of Object.keys(GAMES)) this.rounds[id] = (await ctx.storage.get('round:' + id)) || { r: 0, bets: {}, hist: [], owe: [] };
       this.room = (await ctx.storage.get('room')) || '';
+      await this.bj.load();
     });
   }
 
@@ -47,7 +50,7 @@ export class Casino extends DurableObject {
   }
 
   add(ws, a) {
-    const c = { ws, account: a.account || '', name: String(a.name || 'Player').slice(0, 18), subs: new Set(a.subs || []), at: new Set(a.at || []), pid: a.pid || '', seq: 0, tokens: BURST, filled: Date.now(), flags: {} };
+    const c = { ws, account: a.account || '', name: String(a.name || 'Player').slice(0, 18), subs: new Set(a.subs || []), at: new Set(a.at || []), pid: a.pid || '', bj: a.bj || null, seq: 0, tokens: BURST, filled: Date.now(), flags: {} };
     this.byWs.set(ws, c);
     return c;
   }
@@ -61,7 +64,7 @@ export class Casino extends DurableObject {
   }
 
   remember(c) {
-    try { c.ws.serializeAttachment({ account: c.account, name: c.name, subs: [...c.subs], at: [...c.at], pid: c.pid }); } catch {}
+    try { c.ws.serializeAttachment({ account: c.account, name: c.name, subs: [...c.subs], at: [...c.at], pid: c.pid, bj: c.bj }); } catch {}
   }
 
   take(c) {
@@ -78,6 +81,10 @@ export class Casino extends DurableObject {
     if (!c || typeof data !== 'string' || data.length > CASINO.textMax || !this.take(c)) return;
     let m;
     try { m = JSON.parse(data); } catch { return; }
+    if (Array.isArray(m) && m[1] === 'bj') {
+      await this.bj.message(c, m);
+      return this.arm();
+    }
     if (!Array.isArray(m) || !Object.hasOwn(GAMES, m[1])) return;
     const [kind, id] = m;
     if (kind === 'sub') {
@@ -224,10 +231,13 @@ export class Casino extends DurableObject {
   async arm() {
     const now = Date.now(), { round, draw } = this.timing, rounds = Object.values(this.rounds);
     const owed = rounds.some((st) => st.owe.length);
-    if (!owed && !rounds.some((st) => !st.out && Object.keys(st.bets).length) && !this.conns().some((c) => c.subs.size)) return;
-    let at = Math.floor(now / round) * round + draw;
-    if (at <= now) at += round;
-    if (owed) at = Math.min(at, now + RETRY_MS);
+    let at = this.bj.next(now) ?? Infinity;
+    if (owed || rounds.some((st) => !st.out && Object.keys(st.bets).length) || this.conns().some((c) => c.subs.size)) {
+      let next = Math.floor(now / round) * round + draw;
+      if (next <= now) next += round;
+      at = Math.min(at, owed ? Math.min(next, now + RETRY_MS) : next);
+    }
+    if (at === Infinity) return;
     const cur = await this.ctx.storage.getAlarm();
     if (cur == null || cur > at || cur < now) await this.ctx.storage.setAlarm(at);
   }
@@ -239,6 +249,7 @@ export class Casino extends DurableObject {
       const st = await this.current(id, now);
       if (now % this.timing.round >= this.timing.draw && !st.out) await this.draw(id);
     }
+    await this.bj.alarm();
     await this.arm();
   }
 
@@ -254,17 +265,23 @@ export class Casino extends DurableObject {
     this.ctx.waitUntil?.(logAnomaly(this.env, c.account, { kind: 'casino_' + kind, detail: { ...detail, n } }, now));
   }
 
-  webSocketClose(ws, code) {
+  async webSocketClose(ws, code) {
     const c = this.byWs.get(ws);
     this.byWs.delete(ws);
     for (const id of c?.at || []) this.who(id);
     try { ws.close(code === 1005 || code === 1006 ? 1000 : code, 'bye'); } catch {}
+    if (!c?.bj) return;
+    await this.bj.gone(c);
+    await this.arm();
   }
 
-  webSocketError(ws) {
+  async webSocketError(ws) {
     const c = this.byWs.get(ws);
     this.byWs.delete(ws);
     for (const id of c?.at || []) this.who(id);
+    if (!c?.bj) return;
+    await this.bj.gone(c);
+    await this.arm();
   }
 }
 

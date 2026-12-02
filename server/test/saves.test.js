@@ -4,6 +4,7 @@ import worker from '../index.js';
 import { SESSION_COOKIE } from '../../src/net/protocol.js';
 import { mergeSection } from '../../src/net/savemerge.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
+import { BOX } from '../../src/player/cosmeticdata.js';
 
 // The client save module (src/net/saves.js) runs here against the real Worker. Each "device" has its own
 // localStorage and module instance; they share an account by sharing the session cookie.
@@ -231,26 +232,30 @@ describe('ledger: the economy on a device', () => {
     await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(PAYOUTS.hack.max));
   });
 
-  it('plays a casino move on the server with the queue, and changes nothing without it', async () => {
+  it('plays a server-only move with the queue, and changes nothing without it', async () => {
     const a = await boot(device());
-    await led(a, ({ act, request }) => {
+    const box = BOX['tidewater-cloth'];
+    await led(a, ({ act }) => {
       act({ t: 'earn', src: 'bluechip', c: 5000 });
-      expect(act({ t: 'bj', op: 'deal', bet: 100 }).err).toBe('server_only');
-      return request;
+      expect(act({ t: 'boxbuy', shop: box.shop, id: box.id, u: 5 }).ok).toBe(true);
+      expect(act({ t: 'open', u: 5 }).err).toBe('server_only');
     });
-    const spin = led(a, ({ request }) => request({ t: 'bj', op: 'deal', bet: 100 }));
+    const open = led(a, ({ request }) => request({ t: 'open', u: 5 }));
     await vi.advanceTimersByTimeAsync(100);
-    const r = await spin;
+    const r = await open;
     expect(r.ok).toBe(true);
-    expect(r.out.hands[0].bet).toBe(100);
-    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(5000 - 100 + r.c));
-    expect((await server(a)).data.sections.wallet.keys.wallet.cents).toBe(5000 - 100 + r.c);
+    expect(r.out.box).toBe(box.id);
+    await led(a, ({ economy }) => {
+      expect(economy().wallet.cents).toBe(5000 - box.price);
+      expect(economy().backpack.items).toEqual([]);
+    });
+    expect((await server(a)).data.sections.wallet.keys.wallet.cents).toBe(5000 - box.price);
     expect(JSON.parse(a.ls.getItem('ubcsim.ledger')).pending).toEqual([]);
     apiDown.on = true;
-    const roll = led(a, ({ request }) => request({ t: 'bj', op: 'look' }));
+    const again = led(a, ({ request }) => request({ t: 'open', u: 5 }));
     await vi.advanceTimersByTimeAsync(100);
-    expect(await roll).toEqual({ ok: false, err: 'offline' });
-    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(5000 - 100 + r.c));
+    expect(await again).toEqual({ ok: false, err: 'offline' });
+    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(5000 - box.price));
     expect(JSON.parse(a.ls.getItem('ubcsim.ledger')).pending).toEqual([]);
   });
 });

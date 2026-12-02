@@ -16,7 +16,7 @@ import { TableRail } from '../casino/rail.js';
 import { FEST } from './venuedata.js';
 
 const BOOTHS = [
-  { id: 'bj', x: -16, d: -2.75, game: Blackjack, fov: 48, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Six decks, fresh shoe. Take a seat.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
+  { id: 'bj', x: -16, d: -2.75, game: Blackjack, fov: 48, sign: 'BLACKJACK', sub: '3:2 · soft 17 stands', roof: ['#c8102e', '#fbf7ee'], felt: '#1f6b45', dealer: ['Marcus', 4, '#1f1f24', '#26304a', ['Four decks, four seats. Take one.', 'Dealer stands on all seventeens.', 'Blackjack pays three to two at this table.']] },
   { id: 'rl', x: -7, d: -2.75, game: Roulette, fov: 50, sign: 'ROULETTE', sub: 'single zero', roof: ['#002145', '#f2a900'], felt: '#1f6b45', dealer: ['Sofia', 7, '#6b1d2a', '#1d2430', ['Single zero wheel, European style.', 'Place your bets, folks.', 'Thirty-five to one on a straight up number.']] },
   { id: 'dc', x: 2, d: -2.75, game: Dice, fov: 46, sign: 'CHUCK-A-LUCK', sub: 'three dice · up to 3:1', roof: ['#2e7d4f', '#fbf7ee'], felt: '#2a4a7a', dealer: ['Gus', 12, '#e86a33', '#3a3a40', ['Pick a face, any face.', 'Three dice, three chances.', 'Triples pay three to one!']] },
 ];
