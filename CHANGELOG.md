@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Every fishing spot has hidden good conditions when rarer fish bite more often. They follow the server's clock, not the time setting.
 - Zoomed-in views fade out paint splats and other players (keeping the ones at your casino table), and each casino table eases to its own fixed field of view that frames the whole table.
 - Roulette and chuck-a-luck are shared tables dealt by the server: a round every 30 s by the clock, everyone at or watching the table sees the same spin or roll and the other players' chips, and your wallet changes when the ball or dice land rather than before.
 - Casino table hotkeys: 1–8 pick chips, and every table button shows its key (Space deals, spins, sits, checks or calls; C clears; R rebets; H hit; V stand; B double; X split; F fold; G raise; U all-in). They are rebindable in Settings, win over the keys they share while you sit at a table, and are off on touch.
