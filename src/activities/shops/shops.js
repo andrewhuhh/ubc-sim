@@ -8,7 +8,8 @@ import { propMaterial, vancouverHour } from '../kit/socialkit.js';
 import { SHOPS, TIMES } from './shopdata.js';
 import { CATEGORIES, category, nameOf, detailOf, price } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, quote, GLUT } from '../../economy/actions.js';
-import { items, sell, onBag } from '../../economy/inventory.js';
+import { items, sell, onBag, buyBox } from '../../economy/inventory.js';
+import { BOXES } from '../../player/cosmeticdata.js';
 import { economy } from '../../net/ledger.js';
 import { BY_ID } from '../fishing/fishloot.js';
 import { balance, money } from '../../economy/wallet.js';
@@ -143,17 +144,26 @@ export class Shops {
     this.render();
   }
 
+  buyBox(id) {
+    const box = BOXES.find((b) => b.id === id), r = buyBox(this.shop.id, id);
+    this.note = r.ok ? 'Bought ' + box.name : r.err === 'funds' ? 'Not enough on your meal plan' : r.err === 'full' ? 'Backpack full' : '';
+    if (r.ok) this.ctx.sound?.chime?.([784, 988, 1175]);
+    this.render();
+  }
+
   buildUi() {
     const panel = document.createElement('div');
     panel.id = 'shop-panel';
     panel.className = 'ui-panel';
     panel.hidden = true;
-    panel.innerHTML = '<div class="seed-head"><div><span class="seed-kicker"></span><h2></h2></div><button type="button" class="seed-close" aria-label="Close">×</button></div><div class="shop-hint"></div><div class="shop-body"></div><div class="shop-foot"></div>';
+    panel.innerHTML = '<div class="seed-head"><div><span class="seed-kicker"></span><h2></h2></div><button type="button" class="seed-close" aria-label="Close">×</button></div><div class="shop-hint"></div><div class="shop-boxes"></div><div class="shop-body"></div><div class="shop-foot"></div>';
     document.body.append(panel);
     panel.querySelector('.seed-close').addEventListener('click', () => this.close());
     panel.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-sell]');
       if (b && this.shop) this.sell(this.shop, b.dataset.sell, b.hasAttribute('data-all'));
+      const x = e.target.closest('button[data-box]');
+      if (x && this.shop) this.buyBox(x.dataset.box);
     });
     this.panel = panel;
     onBag(() => { if (this.open) this.render(); });
@@ -198,6 +208,7 @@ export class Shops {
       if (!rows.length) rows = ['<div class="seed-empty"><b>Nothing ' + esc(shop.name.split(' ')[0]) + ' wants in your inventory.</b><span>Buys ' + Object.keys(shop.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ') + '.</span></div>'];
     }
     p.querySelector('.shop-hint').textContent = hint;
+    p.querySelector('.shop-boxes').innerHTML = shop ? BOXES.filter((b) => b.shop === shop.id).map((b) => '<div class="shop-row box"><span><b>' + esc(b.name) + '</b></span><strong>' + money(b.price) + '</strong><button type="button" class="ui-btn sm" data-box="' + b.id + '"' + (b.price > balance() ? ' disabled' : '') + '>Buy</button><span></span></div>').join('') : '';
     p.querySelector('.shop-body').innerHTML = rows.join('');
     p.querySelector('.shop-foot').innerHTML = '<span>Meal plan <b>' + money(balance()) + '</b></span><span>' + esc(this.note) + '</span>';
   }
