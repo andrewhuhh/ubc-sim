@@ -192,6 +192,53 @@ describe('realtime regions', () => {
     for (const p of [a, b]) p.ws.close(1000);
   }, 20000);
 
+  it('lists everyone in the room for subscribers, with throttled deltas', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const list = (p) => p.text.filter((m) => m[0] === 0 && m[1]?.[1] === 'everyone').map((m) => m[1][2]);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 20, 0, 'Bo');
+    const c = await player(room, 1004, 0, 'Cy');
+    await new Promise((r) => setTimeout(r, 100));
+    a.send(0, ['e', 'everyone', 1]);
+    const all = await until(() => list(a)[0]);
+    expect(all.all).toBe(1);
+    expect(all.add.map((r) => r[1]).sort()).toEqual(['Bo', 'Cy']);
+    const cy = all.add.find((r) => r[1] === 'Cy');
+    expect(cy[0]).toBe(c.tid);
+    expect(cy[2]).toMatch(/^[2-9A-Z]{7}$/);
+    expect(cy[3]).toEqual({ top: 'tee' });
+    expect([cy[4], cy[5], cy[6]]).toEqual([1000, 0, 0]);
+    expect(list(b)).toEqual([]);
+    a.send(b.tid, ['q']);
+    expect((await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid && m[3] === 0)))[4]).toBe(all.add.find((r) => r[1] === 'Bo')[2]);
+
+    b.send(a.tid, ['e', 'everyone', { all: 1, add: [[9, 'Fake', '', null, 0, 0, 0]] }]);
+    b.send(0, ['e', 'everyone', { add: [[9, 'Fake', '', null, 0, 0, 0]] }]);
+    const d = await player(room, -3000, 0, 'Di');
+    for (let i = 1; i <= 20; i++) c.move(1004 + i, 0);
+    await new Promise((r) => setTimeout(r, RT.census.every + 600));
+    expect(a.text.some((m) => m[0] === b.tid && m[1]?.[1] === 'everyone')).toBe(false);
+    const deltas = list(a).slice(1);
+    expect(deltas).toHaveLength(1);
+    expect(deltas[0].add.map((r) => r[1])).toEqual(['Di']);
+    expect(deltas[0].move).toEqual([[c.tid, 1020, 0, 0]]);
+    expect(list(b).every((x) => !x.add?.some((r) => r[0] === b.tid))).toBe(true);
+
+    d.ws.close(1000);
+    await until(() => list(a).some((x) => x.gone?.includes(d.tid)), RT.census.every + 1000);
+
+    a.send(0, ['e', 'everyone', 0]);
+    const n = list(a).length;
+    c.move(1060, 0);
+    await new Promise((r) => setTimeout(r, RT.census.every + 600));
+    expect(list(a)).toHaveLength(n);
+
+    for (let i = 0; i < 6; i++) a.send(0, ['e', 'everyone', 1]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(list(a).filter((x) => x.all).length).toBeLessThanOrEqual(RT.census.asks + 1);
+    for (const p of [a, b, c]) p.ws.close(1000);
+  }, 20000);
+
   it('drops players from view when they walk away', async () => {
     const room = 'test-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 0, 0, 'Ann');

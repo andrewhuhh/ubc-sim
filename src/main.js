@@ -1006,7 +1006,7 @@ const openThread = (code) => {
   messages.open(code);
 };
 const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged });
-const callScreen = callApp({ calls, done: () => { if (phone.app === 'call') phone.home(); } });
+const callScreen = callApp({ calls, look: (code) => social.friends.get(code)?.look, done: () => { if (phone.app === 'call') phone.home(); } });
 const callChip = $('call-chip');
 function callChanged() {
   const c = calls.call;
@@ -1022,7 +1022,7 @@ function callChanged() {
 }
 setInterval(() => { if (calls.call) callChanged(); }, 500);
 callChip.addEventListener('click', () => openPhone('call'));
-const friends = friendsApp({ social, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
+const friends = friendsApp({ social, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
 phone.addApp(callScreen);
 phone.addApp(nearApp({ mp, social, player: P, message: openThread, toast, tip: (el) => tip('near', { anchor: el }) }));
 phone.addApp(friends);

@@ -122,6 +122,20 @@ export function cleanLook(v) {
   return Object.keys(out).length ? out : null;
 }
 
+/** The look keys and fit slots a head-and-shoulders portrait shows (ui/face.js); faceLook keeps only these. */
+const FACE_KEYS = ['build', 'top', 'hair', 'topColor', 'skin', 'hairColor', 'outfit'];
+const FACE_FIT = ['top', 'head', 'eyes', 'acc', 'outfit'];
+
+/** @returns {Look | null} the parts of a cleaned look that show in a portrait, in a fixed key order so its JSON is a stable cache key */
+export function faceLook(look) {
+  if (!look) return null;
+  const out = {}, fit = {};
+  for (const k of FACE_KEYS) if (look[k]) out[k] = look[k];
+  for (const k of FACE_FIT) if (look.fit?.[k]) fit[k] = look.fit[k];
+  if (Object.keys(fit).length) out.fit = fit;
+  return Object.keys(out).length ? out : null;
+}
+
 const clampNum = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
 function clampDeep(v, depth) {
@@ -198,7 +212,7 @@ export function cleanSave(blob) {
 
 // Realtime (/api/rt): one WebSocket per player to a Region Durable Object (server/region.js).
 // Text frames are JSON. Client to server: [to, msg], where to is a connection id (tid) or 0 for "everyone who should hear it"
-// and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello), ['v', signal] for voice or ['t', x, z] to
+// and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello, answered with a '+'), ['v', signal] for voice or ['t', x, z] to
 // announce a jump the game is about to make (respawn, waypoint, fast travel), which the movement checks then allow.
 // The region checks the paintball events 'shot', 'hit' and 'out' and relays only those it vouches for, marked v: 1 (see RT.combat);
 // it credits confirmed knockouts itself and tells the shooter with a 'paid' event from the knocked-out player.
@@ -208,6 +222,11 @@ export function cleanSave(blob) {
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny },
 // { k: 'win', game, c } (game's name, net cents) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js).
+// The room's player list (Near me): a client sends [0, ['e', 'everyone', 1]] to subscribe and ['e', 'everyone', 0] to stop. The region answers
+// [0, ['e', 'everyone', { all: 1, add }]] with every other player, then sends deltas { add?, move?, gone? } at most every RT.census.every ms and only
+// when something changed: add rows are [tid, name, code, face, x, z, flags] (face: faceLook of their look, sent again only when their hello changes),
+// move rows [tid, x, z, flags] (x and z rounded to RT.census.grid metres, null before the first state; flags 1 in a vehicle or seat, 2 away), gone [tid, ...].
+// Clients may not send 'everyone' to anyone else; the region keeps it.
 // Binary frames carry movement: client to server [1][state], server to client [1]([u16 tid][state])*, little-endian.
 export const RT = {
   path: API + '/rt',
@@ -226,6 +245,8 @@ export const RT = {
   global: ['chat'],
   /** Events the region checks and rewrites before relaying (server/region.js); clients may not send 'paid'. */
   combat: ['shot', 'hit', 'out', 'paid'],
+  /** The room's player list ('everyone' events): deltas at most every `every` ms, positions rounded to `grid` metres, a full list at most `asks` times per `asksMs`. */
+  census: { every: 3000, grid: 10, asks: 3, asksMs: 6000 },
 };
 
 /** Room news: casino wins above minWin net cents are announced, with the game's name (by econ act). */
@@ -321,7 +342,7 @@ export function cleanMessage(v) {
  * @typedef {{ code: string, friends: Friend[], incoming: Friend[], outgoing: Friend[], blocked: { code: string, name: string | null }[] }} FriendsResponse
  *   GET /api/friends, and every POST /api/friends ({ action: 'add' | 'accept' | 'decline' | 'cancel' | 'remove' | 'block' | 'unblock', code })
  * @typedef {{ id: number, from: string, to: string, body: string, at: number, read: boolean }} Message  from and to are friend codes
- * @typedef {{ code: string, name: string | null, last: Message, unread: number }} Thread  GET /api/messages
+ * @typedef {{ code: string, name: string | null, look: Look | null, last: Message, unread: number }} Thread  GET /api/messages
  */
 
 // Presence (/api/presence): one WebSocket per tab to the global Presence Durable Object, for friends only.

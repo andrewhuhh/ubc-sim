@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, MODES, NEWS as ROOM_NEWS, stateSizeAt } from '../src/net/protocol.js';
+import { RT, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook } from '../src/net/protocol.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
@@ -47,6 +47,8 @@ const NEWS = { every: 2000, rejoin: 30000, names: 24 };
 /** Feed lines (catches, wins, tags): FEED.burst per player, then one per FEED.ms; one per player and kind in a batch, at most FEED.batch a batch. */
 const FEED = { burst: 3, ms: 20000, batch: 6 };
 const GAME_NAMES = new Set(Object.values(ROOM_NEWS.games));
+/** Movement modes that mark a player busy in the room's player list. */
+const BUSY = new Set(['ride', 'sit', 'drive']);
 
 // One region of the world: every player in it holds a WebSocket here (hibernation API). Movement arrives as
 // binary states and goes out once per tick to the players who can see the sender (interest management);
@@ -66,6 +68,7 @@ export class Region extends DurableObject {
     this.gone = new Map();
     this.feed = [];
     this.newsTimer = null;
+    this.census = null;
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
       if (a?.tid) this.add(ws, a);
@@ -97,7 +100,8 @@ export class Region extends DurableObject {
   add(ws, a) {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, hello: null, id: '', name: '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
-      mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, fire: {}, shots: new Map(), hp: null, flags: {} };
+      mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, fire: {}, shots: new Map(), hp: null, flags: {},
+      away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
     if (a.hello) this.setHello(c, a.hello);
@@ -173,11 +177,15 @@ export class Region extends DurableObject {
       else this.hello(c, msg);
       return;
     }
+    if (kind === 'e' && msg[1] === 'everyone') {
+      if (!to) this.everyone(c, !!msg[2]);
+      return;
+    }
     if (!c.hello) return;
     const target = to ? this.conns.get(to) : null;
     if (to && !target?.hello) return;
     if (kind === 'q') {
-      if (target) this.text(c, [to, target.hello]);
+      if (target) this.text(c, ['+', to, target.hello, 0, target.code]);
     } else if (kind === 't') {
       if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, Date.now())) c.travel = { x: msg[1], z: msg[2], at: Date.now() };
     } else if (kind === 'e' && msg[1] === 'roster') {
@@ -185,6 +193,7 @@ export class Region extends DurableObject {
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
       this.combat(c, msg[1], msg[2], Date.now());
     } else if (kind === 'a') {
+      c.away = msg[1] ? 1 : 0;
       this.fanout(c, JSON.stringify([c.tid, ['a', msg[1] ? 1 : 0]]));
     } else if (kind === 'e') {
       if (target) this.text(target, [c.tid, msg]);
@@ -429,6 +438,61 @@ export class Region extends DurableObject {
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
     }
     if (this.gone.size) this.newsSoon();
+  }
+
+  /** Where a player is for the room's player list: position on the RT.census grid (null before any) and flags (1 busy, 2 away). */
+  spot(c) {
+    const g = RT.census.grid, at = (v) => (c.pos ? Math.round(v / g) * g : null);
+    return { x: at(c.pos?.x), z: at(c.pos?.z), f: (BUSY.has(MODES[c.mv?.mode]) ? 1 : 0) | (c.away ? 2 : 0), hello: c.hello };
+  }
+
+  /** Subscribes (or unsubscribes) a connection to the room's player list: a full list now, then deltas from census(). */
+  everyone(c, on) {
+    c.listing = on;
+    if (!on || !draw(c.asks, RT.census.asks, RT.census.asksMs, Date.now())) return;
+    const add = [];
+    for (const o of this.conns.values()) if (o !== c && o.hello) add.push(this.row(o, this.spot(o)));
+    this.text(c, [0, ['e', 'everyone', { all: 1, add }]]);
+    if (this.census) return;
+    this.census = new Map();
+    for (const o of this.conns.values()) if (o.hello) this.census.set(o.tid, this.spot(o));
+    setTimeout(() => this.recount(), RT.census.every);
+  }
+
+  row(c, s) {
+    return [c.tid, cleanName(c.name) || '', c.code, faceLook(cleanLook(c.hello[3])), s.x, s.z, s.f];
+  }
+
+  /** Sends the subscribers what changed in the room's player list since the last count, then counts again later while anyone listens. */
+  recount() {
+    const subs = [...this.conns.values()].filter((o) => o.listing);
+    if (!subs.length) {
+      this.census = null;
+      return;
+    }
+    const next = new Map(), add = [], move = [], gone = [];
+    for (const o of this.conns.values()) {
+      if (!o.hello) continue;
+      const s = this.spot(o), was = this.census.get(o.tid);
+      next.set(o.tid, s);
+      if (!was || was.hello !== s.hello) add.push(this.row(o, s));
+      else if (was.x !== s.x || was.z !== s.z || was.f !== s.f) move.push([o.tid, s.x, s.z, s.f]);
+    }
+    for (const tid of this.census.keys()) if (!next.has(tid)) gone.push(tid);
+    this.census = next;
+    const delta = (tid) => {
+      const d = {}, a = add.filter((r) => r[0] !== tid), m = move.filter((r) => r[0] !== tid);
+      if (a.length) d.add = a;
+      if (m.length) d.move = m;
+      if (gone.length) d.gone = gone;
+      return Object.keys(d).length ? JSON.stringify([0, ['e', 'everyone', d]]) : null;
+    };
+    const all = delta(0);
+    for (const o of subs) {
+      const out = add.some((r) => r[0] === o.tid) || move.some((r) => r[0] === o.tid) ? delta(o.tid) : all;
+      if (out) this.send(o, out);
+    }
+    setTimeout(() => this.recount(), RT.census.every);
   }
 
   review() {
