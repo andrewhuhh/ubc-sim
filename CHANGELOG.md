@@ -10,6 +10,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 - Liar's dice at the Wreck Beach night market: a round table for 2 to 6 players run by the server. Everyone buys in at the table's stake, rolls five dice under a cup and bids how many of a face are under all the cups (ones wild), or calls liar; the loser of a call drops a die and the last player with dice takes the whole pot, with no house cut. You see only your own dice until a call lifts every cup, watchers see only cups, a 20 s turn clock moves for a player who stalls, and a player who drops is out when their turn comes. A first-time tip explains the bidding.
 - Big Six at the Wreck Beach night market: a big upright money wheel of 54 slots ($1, $2, $5, $10, $20, a joker and a UBC logo) spun by the server every 30 s for everyone nearby. Each symbol pays its number to one, the joker and logo 40 to 1, and big wins are announced in chat.
+- Fish from a rowboat or motorboat: stop or drift slowly and press R. The motor stays off while the rod is out, and driving off puts it away. Casts count for the nearest beach, frenzies and breaches included, and the server checks the boat is on the water where the room last saw you; passengers can fish too.
 - A roulette, dice or race round, blackjack hand, poker hand or coin flip lost by more than $100 net shows in the room's chat ("Sam lost $240 at roulette"), with the amount in muted red, under the Catch, win and tag alerts setting.
 - Multiplayer races: a 90 s lobby at each start line that drops to 10 s once everyone is ready, then a dedicated race instance with 30 Hz racer positions, server-timed starts, gate checks and finish order; multi-racer wins post to chat.
 - The Southwest beaches and the Fraser foreshore look like the real shore: the treed North Arm jetty with its green light offshore, driftwood lean-tos and casting boulders at Gay Beach, and log booms, pilings, sedge and cattail marsh and a boat launch on the North Arm. Each has a fish buyer by the water: Jetty Catch and Booming Grounds.
@@ -87,6 +88,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Fishing: cast and reel with the left mouse button (or a Cast / reel key you bind in Controls); Space no longer casts. You can fish while wading, and each beach's casting area reaches a few metres further inland.
 - The inventory (I) is one modal everywhere, on foot, seated, in a car or on a boat: the world blurs, the camera frames you holding your bag, and a ledger spread lists every item, clothing piece and tool by category with thumbnails, counts, search and sort, and a page per item with its value and Hold, Open, Wear, Sell (at a shopkeeper) and Drop. It replaces the 3D backpack and the plain list shown in vehicles.
 - Cloth and patchwork are gone: every box roll is its own piece with its own id, wear, seed and colourway, so duplicates stack. The sewing kit and the Closet group copies with a count and a copy picker (the cleanest is worn by default), and any shopkeeper buys clothing at one flat rate by rarity, wear and chromatic, from the kit's copy list. Leftover cloth is sold into your wallet once.
 - A less cluttered map: seed cabinets no longer show on the minimap or full map, their floating sign only appears within about 12 m, and plaque and flagpole names only show up close and give way to building and landmark names where they overlap.
@@ -149,6 +151,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Casts into a frenzy or onto a breach now count: the game was sending them to the server without the spot the line landed on.
 - The API tests no longer fail when the game weather is rain (the mushroom size test now allows the rain size boost) or under load (the frenzy alarm test waits for both players' hellos instead of racing them).
 - The casino rail's UBCcard never shows a negative amount: a poker watcher with an empty wallet sees $0.00, and a buy-in it can't cover shows in red.
 - Phone calls can be answered at a casino table: N, the call chip and Accept or Decline work there, the phone sits above the table rail so the table buttons stay usable, and answering never leaves the seat or touches a bet.

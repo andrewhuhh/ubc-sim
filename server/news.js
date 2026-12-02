@@ -15,6 +15,18 @@ export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= 1 ? { kind
 /** A casino act's net win worth announcing (over NEWS.minWin cents), or null; t is the econ act ('roulette', 'dice', 'bj', 'poker'). */
 export const casinoEvent = (account, t, net) => (NEWS.games[t] && Number.isSafeInteger(net) && net > NEWS.minWin ? { kind: 'casino', account, game: NEWS.games[t], net } : null);
 
+/** Where the room's Region last placed an account's player (Region.where), or null. Never throws. */
+export async function whereIs(env, room, account) {
+  const name = cleanRoom(room);
+  if (!name) return null;
+  try {
+    return await env.REGION.get(env.REGION.idFromName(regionName(name))).where(account);
+  } catch (err) {
+    console.error('where', err);
+    return null;
+  }
+}
+
 /**
  * The room news for one player's net result (cents) on one casino round or hand of game (a name in NEWS.games): a win over
  * NEWS.minWin or a loss of more than NEWS.minLoss, else null. Every table calls it once per player per round, never per bet.
