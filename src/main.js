@@ -1253,3 +1253,4 @@ net.on('join', (p) => {
   if (p.build.built > (build.built || '')) checkVersion();
   else if (!$('update').hidden) showUpdate();
 });
+
