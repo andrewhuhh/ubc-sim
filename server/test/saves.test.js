@@ -217,11 +217,30 @@ describe('ledger: the economy on a device', () => {
   it('drops what the server refuses', async () => {
     const a = await boot(device());
     await led(a, ({ act, economy }) => {
-      act({ t: 'earn', src: 'roulette', c: 100000 });
+      act({ t: 'earn', src: 'hack', c: 100000 });
+      expect(act({ t: 'earn', src: 'roulette', c: 100000 }).err).toBe('bad_source');
       expect(economy().wallet.cents).toBe(100000);
     });
     await vi.advanceTimersByTimeAsync(1000);
-    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(0));
+    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(1000));
+  });
+
+  it('plays a casino move on the server with the queue, and changes nothing without it', async () => {
+    const a = await boot(device());
+    await led(a, ({ act, request }) => {
+      act({ t: 'earn', src: 'bluechip', c: 5000 });
+      expect(act({ t: 'roulette', bets: { red: 100 } }).err).toBe('server_only');
+      return request;
+    });
+    const r = await led(a, ({ request }) => request({ t: 'roulette', bets: { red: 100 } }));
+    expect(r.ok).toBe(true);
+    expect(Number.isInteger(r.out.n)).toBe(true);
+    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(5000 - 100 + r.c));
+    expect((await server(a)).data.sections.wallet.keys.wallet.cents).toBe(5000 - 100 + r.c);
+    expect(JSON.parse(a.ls.getItem('ubcsim.ledger')).pending).toEqual([]);
+    apiDown.on = true;
+    expect(await led(a, ({ request }) => request({ t: 'dice', bets: { 1: 100 } }))).toEqual({ ok: false, err: 'offline' });
+    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(5000 - 100 + r.c));
   });
 });
 

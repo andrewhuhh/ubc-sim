@@ -7,7 +7,6 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ## Unreleased
 
 ### Added
-
 - Ride along with other players: walk up to a car, bus or motorcycle someone is driving (or a parked one) and press U to take a free seat. The driver's client settles seat claims (in a parked vehicle the first claim wins, then the lower player id), and passengers sit in the vehicle on every screen and follow it smoothly in third person and the cockpit view.
 - Lyme e-scooters: green stand-up scooters in racks at UBC's 17 real shared-micromobility docks. A ride costs $1.00 from your meal plan to unlock, tops out at about 23 km/h, and getting off next to any rack docks the scooter.
 - Motorcycles: rideable bikes that lean into turns, with a pillion seat, a first-person dash and their own engine note, parked in rows at the Walter Gage Road motorcycle shed and beside six parkades. Top speed sits between a sedan and the coupe, with quicker acceleration than any car.
@@ -40,6 +39,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Casino tables are dealt by the server: roulette spins, dice rolls and blackjack hands are drawn and paid on the server (the dealer's hole card stays there until it's turned), and poker cash-outs are held to the chips bought in at that table. Without a connection the tables say they can't reach the dealer and your bets stay yours.
 - The server owns the economy: the wallet, backpack and shop prices change only through `POST /api/econ` actions it checks and prices itself (`economy/actions.js`), with capped payouts and finds, and replay protection. A save upload can no longer set them and local progress isn't imported, so new accounts start empty, and the game predicts each action so sales and payouts still show at once.
 
 - Avatar animation: walking, jogging and sprinting blend by speed with stride-matched footfalls, the body leans into turns, into a sprint start and back on a hard stop, and standing still mixes in idle fidgets (weight shifts, look-arounds, stretches, a watch check, a foot tap). In the air, standing and running jumps take off differently, long falls flail, landings scale with the drop (a hard one ends in a hand-down crouch), and fun mode adds backflips, pike and layout-twist flips, shoulder rolls, a wall-kick pose, a double-jump scissor kick and a web-swing pose. Other players see the same tricks, mantles and ledge hangs through one small number added to the multiplayer state. The look and mesh code moved to `src/player/look.js`, so `avatar.js` holds only the rig and animation.

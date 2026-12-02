@@ -71,6 +71,40 @@ export function act(action) {
   return r;
 }
 
+/**
+ * Sends an action the server alone can run (a casino game: the outcome is drawn there) together with the
+ * queue, and resolves with the server's result for it ({ ok, c, out } or { ok: false, err }). Nothing is
+ * predicted: without the server it resolves { ok: false, err: 'offline' } and the economy is untouched.
+ */
+export async function request(action) {
+  while (busy) await new Promise((r) => setTimeout(r, 50));
+  if (!live) return { ok: false, err: 'offline' };
+  if (pending.length >= ECON.actsMax) {
+    schedule(0);
+    return { ok: false, err: 'busy' };
+  }
+  clearTimeout(timer);
+  timer = 0;
+  busy = true;
+  const a = { ...action, n: ++n };
+  keep();
+  try {
+    const r = await call('POST', ECON.path, { cid, acts: [...pending.map(({ at, ...x }) => x), a] });
+    if (!r.ok) {
+      if (r.status === 401) live = false;
+      return { ok: false, err: 'offline' };
+    }
+    take(r.data.sections, r.data.seen);
+    savedVersion(r.data.from, r.data.version);
+    return r.data.results.find((x) => x.n === a.n) || { ok: false, err: 'offline' };
+  } catch {
+    return { ok: false, err: 'offline' };
+  } finally {
+    busy = false;
+    if (pending.length) schedule(DELAY);
+  }
+}
+
 function schedule(ms) {
   if (!live || timer || busy) return;
   timer = setTimeout(send, ms);
