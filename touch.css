@@ -69,7 +69,6 @@ body.touch [data-pane='controls'] > :not(.t-guide) { display: none; }
 body.touch #prompt, body.touch .npc-tag.prompt, body.touch .fr-keys { display: none; }
 body.touch #hud-btns { top: var(--st); right: var(--sr); }
 body.touch .hud-btn { width: 44px; height: 44px; }
-body.touch #journal-btn { display: none; }
 body.touch #credits { right: var(--sr); bottom: 4px; }
 body.touch #location { top: var(--st); left: var(--sl); bottom: auto; max-width: 52vw; }
 body.touch #location b { font-size: 15px; }
@@ -77,11 +76,10 @@ body.touch #location span { font-size: var(--ui-t-xs); }
 body.touch #chat { top: calc(var(--st) + 52px); left: var(--sl); bottom: auto; width: min(340px, 54vw); flex-direction: column-reverse; }
 body.touch #chat-log { max-height: 22vh; }
 body.touch #chat-input { font-size: 16px; }
-body.touch #minimap { pointer-events: auto; top: calc(var(--st) + 52px); right: calc(var(--sr) + 56px); bottom: auto; width: 104px; height: 104px; border-width: 3px; }
+body.touch #minimap { pointer-events: auto; top: calc(var(--st) + 52px); right: calc(var(--sr) + 56px); left: auto; width: 104px; height: 104px; border-width: 3px; }
 body.touch #speedo { top: calc(var(--st) + 164px); right: calc(var(--sr) + 58px); bottom: auto; }
 body.touch #funstat { top: calc(var(--st) + 216px); right: calc(var(--sr) + 58px); bottom: auto; }
-body.touch #pb-loadout { top: calc(var(--st) + 164px); right: calc(var(--sr) + 56px); left: auto; transform: none; align-items: flex-end; }
-body.touch .pb-lw { flex-direction: row; }
+body.touch #pb-loadout { top: calc(var(--st) + 164px); right: calc(var(--sr) + 56px); bottom: auto; }
 body.touch #toast { top: 30%; max-width: min(80vw, 460px); font-size: var(--ui-t-sm); }
 body.touch #npc-card { bottom: auto; top: calc(30% + 64px); }
 body.touch #run { top: calc(var(--st) + 52px); left: var(--sl); width: 210px; }
@@ -99,7 +97,7 @@ body.touch.held-open #touch .t-top, body.touch.book-open #touch .t-top { visibil
   #touch.pb .t-ctx { bottom: calc(var(--sb) + 184px); }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .t-top { flex-direction: row; top: var(--st); right: calc(var(--sr) + 54px); }
+  .t-top { flex-direction: row; top: var(--st); right: calc(var(--sr) + 106px); }
   body.touch #location { max-width: 34vw; }
   body.touch #chat-log { max-height: 26vh; }
   body.touch #minimap { top: calc(var(--st) + 54px); right: var(--sr); width: 88px; height: 88px; }

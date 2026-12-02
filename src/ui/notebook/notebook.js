@@ -184,11 +184,11 @@ export class Notebook {
     const cue = (this.cue = document.createElement('button'));
     cue.id = 'nb-cue';
     cue.type = 'button';
-    cue.className = 'ui-btn icon';
+    cue.className = 'hud-btn';
     cue.setAttribute('aria-label', 'Notebook');
-    cue.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18"/></svg><i></i>';
+    cue.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18"/></svg><i></i><kbd class="hud-key" data-act="handbook"></kbd>';
     cue.addEventListener('click', () => this.onCue?.());
-    (document.getElementById('hud') || document.body).append(cue);
+    (document.getElementById('hud-btns') || document.body).append(cue);
     this.cueSync();
   }
 
