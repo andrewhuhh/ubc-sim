@@ -1,4 +1,4 @@
-import { cleanSave, OWNED } from '../src/net/protocol.js';
+import { cleanSave, OWNED, SECTIONS, SECTION_OF, ownedKeys } from '../src/net/protocol.js';
 import { cleanState } from '../src/economy/actions.js';
 import { HttpError, json, readJson } from './http.js';
 
@@ -19,18 +19,25 @@ const visible = ({ econ, ...data }) => ({
   sections: Object.fromEntries(Object.entries(data.sections).map(([name, { v, keys }]) => [name, { v, keys }])),
 });
 
-/** The economy kept in the OWNED sections, as actions.js runs it. */
-export const economyOf = (data) => cleanState({ wallet: data.sections.wallet?.keys.wallet, backpack: data.sections.backpack?.keys.backpack, shops: data.sections.shops?.keys.shops });
+/** The economy kept in the OWNED keys, as actions.js runs it. */
+export const economyOf = (data) => cleanState(ownedKeys(data.sections));
 
-/** Writes an economy back into the OWNED sections. */
+/** Writes an economy back into the OWNED keys of their sections. */
 export function putEconomy(data, s) {
-  for (const name of OWNED) data.sections[name] = { v: data.sections[name]?.v ?? 1, keys: { [name]: s[name] } };
+  for (const k of OWNED) {
+    const name = SECTION_OF[k];
+    (data.sections[name] ||= { v: SECTIONS[name].v, keys: {} }).keys[k] = s[k];
+  }
 }
 
-/** The OWNED sections as clients see them; an account without an economy yet gets the empty one. */
+/** The OWNED keys as clients see them, in their sections; an account without an economy yet gets the empty one. */
 export const ownedOf = (data) => {
-  const s = economyOf(data);
-  return Object.fromEntries(OWNED.map((n) => [n, { v: data.sections[n]?.v ?? 1, keys: { [n]: s[n] } }]));
+  const s = economyOf(data), out = {};
+  for (const k of OWNED) {
+    const name = SECTION_OF[k];
+    (out[name] ||= { v: data.sections[name]?.v ?? SECTIONS[name].v, keys: {} }).keys[k] = s[k];
+  }
+  return out;
 };
 
 /** Writes the save if it is still at `expected`. Returns false when another write got there first. */
@@ -52,8 +59,8 @@ export async function getSave(env, accountId) {
 /**
  * PUT /api/save. Needs If-Match with the version the client last saw ("0" when the server save is empty,
  * which is how the first-sign-in import writes). A stale version gets 412 with the current one.
- * The body may carry only the sections that changed; the others are kept. OWNED sections are never taken:
- * a PUT that carries them is logged, and the response's `adjusted` carries the server's copy.
+ * The body may carry only the sections that changed; the others are kept. OWNED keys are never taken (a
+ * section keeps the server's copy of them): a PUT that carries them is logged, and `adjusted` carries the server's copy.
  */
 export async function putSave(env, accountId, request, now = Date.now()) {
   const match = /^(?:W\/)?"?(\d+)"?$/.exec((request.headers.get('If-Match') || '').trim());
@@ -63,9 +70,13 @@ export async function putSave(env, accountId, request, now = Date.now()) {
   const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
   if ((row?.version ?? 0) !== expected) throw new HttpError(412, 'version_conflict', { version: row?.version ?? 0 });
   const data = row ? stored(row) : { v: incoming.v, sections: {} };
-  const sent = OWNED.filter((n) => incoming.sections[n]);
-  for (const [name, section] of Object.entries(incoming.sections)) if (!OWNED.includes(name)) data.sections[name] = section;
-  const anomaly = sent.length ? { kind: 'owned_put', detail: { sections: sent } } : null;
+  const sent = Object.keys(ownedKeys(incoming.sections));
+  for (const [name, section] of Object.entries(incoming.sections)) {
+    const keys = Object.fromEntries(Object.entries(section.keys).filter(([k]) => !OWNED.includes(k)));
+    const kept = Object.fromEntries(Object.entries(data.sections[name]?.keys || {}).filter(([k]) => OWNED.includes(k)));
+    if (Object.keys(keys).length || Object.keys(kept).length) data.sections[name] = { v: section.v, keys: { ...keys, ...kept } };
+  }
+  const anomaly = sent.length ? { kind: 'owned_put', detail: { keys: sent } } : null;
   if (!(await writeSave(env, accountId, expected, data, now))) throw new HttpError(412, 'version_conflict', { version: await saveVersion(env, accountId) });
   if (anomaly) await logAnomaly(env, accountId, anomaly, now);
   const version = expected + 1;

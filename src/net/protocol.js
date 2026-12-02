@@ -33,7 +33,7 @@ export const SECTIONS = {
   fishing: { v: 1, keys: ['fishbook', 'fishing', 'fishstashed'] },
   fungi: { v: 1, keys: ['fungi', 'cultivatedFungi'] },
   notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'hopBest', 'funbest'] },
-  farm: { v: 1, keys: ['farm', 'farming'] },
+  farm: { v: 1, keys: ['farm', 'farming', 'plots'] },
   shops: { v: 1, keys: ['shops'] },
   held: { v: 1, keys: ['held'] },
   waypoints: { v: 1, keys: ['waypoints'] },
@@ -44,10 +44,18 @@ export const SAVE_KEYS = Object.values(SECTIONS).flatMap((s) => s.keys);
 export const SECTION_OF = Object.fromEntries(Object.entries(SECTIONS).flatMap(([name, s]) => s.keys.map((k) => [k, name])));
 
 /**
- * Sections the server owns. PUT /api/save never writes them; they change only through POST /api/econ
+ * Keys the server owns: the economy and the collections that come from it. PUT /api/save never writes them
+ * (the other keys of their sections stay the client's); they change only through POST /api/econ
  * (src/economy/actions.js). A new account starts with an empty economy.
  */
-export const OWNED = ['wallet', 'backpack', 'shops'];
+export const OWNED = ['wallet', 'backpack', 'shops', 'fishbook', 'fungi', 'plots'];
+
+/** The OWNED keys found in a set of sections, as { key: value }. */
+export function ownedKeys(sections) {
+  const out = {};
+  for (const sec of Object.values(sections || {})) for (const k of OWNED) if (sec?.keys && k in sec.keys) out[k] = sec.keys[k];
+  return out;
+}
 
 /** POST /api/econ: { cid, acts } where cid names the device's action queue and each act is { n, ...action }. */
 export const ECON = { path: '/econ', actsMax: 64, cidMax: 40 };

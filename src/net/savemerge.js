@@ -38,8 +38,6 @@ const keyed = (id) => (l, s, b) => {
  */
 export const RULES = {
   stats: (p) => (p.length !== 1 ? 'local' : /\.top$|^shop\.sale$|^photo\.site\./.test(p[0]) ? 'max' : 'sum'),
-  fishbook: (p) => (p[0] === 'total' ? 'sum' : p[0] === 'species' && p.length === 3 ? { n: 'sum', s: 'sum', p: 'sum', kg: 'max', cm: 'max', first: 'min', w: 'union', c: 'union' }[p[2]] || 'local' : 'local'),
-  fungi: (p) => (p[0] === 'count' ? 'sum' : p[0] === 'best' ? 'max' : 'local'),
   cultivatedFungi: top(keyed('plantId')),
   handbook: (p) => (p.length === 2 && ['found', 'stamps', 'dex'].includes(p[0]) ? 'min' : p[0] === 'unread' ? 'union' : 'local'),
   archery: top(record('total')),
