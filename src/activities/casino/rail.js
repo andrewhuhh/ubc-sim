@@ -30,6 +30,7 @@ export class TableRail {
     this.body.className = 'tr';
     this.el.append(this.body);
     document.getElementById('hud').append(this.el);
+    new ResizeObserver(() => document.body.style.setProperty('--rail-h', this.el.offsetHeight + 'px')).observe(this.el);
     dismissable(this.el, onLeave);
     this.body.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -80,20 +81,22 @@ export class TableRail {
       + '<span class="tr-plaque card"><small>UBCcard</small>' + money(Math.min(heldBalance() ?? Infinity, g.spendable)) + '</span>'
       + '<button type="button" class="tr-wood tr-leave" data-a="leave-table">Leave ' + K.hint('interact') + '</button></div>';
     const t = g.timer?.()?.toFixed(3);
-    if (t != null) html += '<div class="tr-timer"><i style="transform:scaleX(' + t + ')"></i></div>';
+    const wait = !!g.waiting?.();
+    if (t != null) html += '<div class="tr-timer' + (wait ? ' wait' : '') + '"><i style="transform:scaleX(' + t + ')"></i></div>';
     if (controls.length) html += '<div class="tr-row">' + controls.map(control).join('') + '</div>';
     if (rules || v.hint) html += '<div class="tr-foot">' + (v.hint ? '<b>' + v.hint + '</b>' + (rules ? ' · ' : '') : '') + (rules || '') + '</div>';
     this.body.innerHTML = html;
     this.bar = this.body.querySelector('.tr-timer > i');
     this.shown = t;
+    this.wait = wait;
   }
 
-  /** Every frame at the table: runs the timer bar down on the server's clock, and re-renders when it appears or goes. */
+  /** Every frame at the table: runs the timer bar down on the server's clock, and re-renders when it appears, goes or switches to the wait for the next round. */
   tick() {
     const g = this.game;
     if (!g) return;
     const t = g.timer?.()?.toFixed(3);
-    if ((t == null) !== !this.bar) return this.render();
+    if ((t == null) !== !this.bar || !!g.waiting?.() !== this.wait) return this.render();
     if (t == null || t === this.shown) return;
     this.shown = t;
     this.bar.style.transform = 'scaleX(' + t + ')';

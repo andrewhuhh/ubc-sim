@@ -195,6 +195,13 @@ export class Dice {
   }
 
   tick(dt) {
+    if (this.roll && this.roll.r !== this.round.round) {
+      if (this.roll.out) this.land();
+      else {
+        this.roll = null;
+        this.round.landed();
+      }
+    }
     this.round.tick(this.fest.dist(this.b), this.fest.active === this.b);
     if (!this.roll && this.round.phase !== 'bet' && this.round.table && !this.round.out) this.go();
     const r = this.roll;
@@ -257,7 +264,11 @@ export class Dice {
   }
 
   timer() {
-    return this.round.phase === 'bet' ? this.round.left : null;
+    return this.round.left;
+  }
+
+  waiting() {
+    return this.round.phase !== 'bet';
   }
 
   live(root) {

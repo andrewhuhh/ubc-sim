@@ -40,9 +40,10 @@ export class SharedRound {
     return t < clock.shut ? 'bet' : t < clock.draw ? 'shut' : 'draw';
   }
 
-  /** How much of the betting window is left, from 1 to 0. */
+  /** How much of the countdown is left, from 1 to 0: the betting window while bets are open, then the wait for the next round. */
   get left() {
-    return Math.max(0, 1 - (now() % clock.round) / clock.shut);
+    const t = now() % clock.round;
+    return Math.max(0, t < clock.shut ? 1 - t / clock.shut : (clock.round - t) / (clock.round - clock.shut));
   }
 
   get online() {
