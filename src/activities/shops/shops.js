@@ -5,7 +5,7 @@ import { paintMaterial } from '../../render/paint.js';
 import { slopeAt } from '../../world/terrain.js';
 import { isClear, nearestPath } from '../../world/clear.js';
 import { propMaterial, vancouverHour } from '../kit/socialkit.js';
-import { SHOPS, TIMES } from './shopdata.js';
+import { SHOPS, CARTS, TIMES } from './shopdata.js';
 import { Stall, STALLS } from './stall.js';
 import { CATEGORIES, category, nameOf, itemOf } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, quote, GLUT } from '../../economy/actions.js';
@@ -26,11 +26,11 @@ const _n = new THREE.Vector3();
 export class Shops {
   constructor(ctx) {
     this.ctx = ctx;
-    this.cast = new Cast(ctx, SHOPS.length);
+    this.cast = new Cast(ctx, SHOPS.length + CARTS.length);
     const parts = [];
     this.signMats = [];
     this.stallMats = [];
-    this.list = SHOPS.map((s) => {
+    this.list = [...SHOPS, ...CARTS.map((c) => ({ ...c, cart: true }))].map((s) => {
       const [x, z] = this.spot(s.at);
       const path = nearestPath(x, z, 60);
       const heading = path ? Math.atan2(path.px - x, path.pz - z) : 0;
@@ -61,7 +61,7 @@ export class Shops {
       base.position.set(x, y, z);
       base.rotation.y = heading;
       ctx.scene.add(base);
-      const stall = new Stall({ id: s.id, parent: base, top: 0.88, width: 2, tray: true, till: 0.62, board: { x: 1.65, z: 1.22, yaw: -0.35 }, say: (t) => this.cast.say(npc, t, 3000), env: () => this.ctx });
+      const stall = new Stall({ id: s.id, parent: base, top: 0.88, width: 2, tray: !s.cart, till: 0.62, board: { x: 1.65, z: 1.22, yaw: -0.35 }, say: (t) => this.cast.say(npc, t, 3000), env: () => this.ctx });
       this.stallMats.push(...stall.materials);
       return { ...s, x, z, npc, stall };
     });
