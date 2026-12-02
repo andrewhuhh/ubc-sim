@@ -1,3 +1,5 @@
+import { relayTransport } from './relay.js';
+
 const APP_ID = 'andrewhuhh/ubc-simulator';
 const SEND_HZ = 12;
 const IDLE_HZ = 2;
@@ -156,7 +158,7 @@ export function createNet(opts = {}) {
     if (track.buf.length > 40) track.buf.splice(0, track.buf.length - 40);
   }
 
-  function receive(msg, tid) {
+  function receive(msg, tid, meta) {
     if (!Array.isArray(msg)) return;
     stats.in++;
     if (stats.bytes) stats.inB += JSON.stringify(msg).length;
@@ -178,8 +180,8 @@ export function createNet(opts = {}) {
         tracks.set(id, { tid, buf: s ? [s] : [], off: s ? now - s.t : null, seen: now, snap: true });
         byTid.set(tid, id);
         if (status === 'offline') setStatus('online');
-        emit('join', peer);
-        raw(hello(), tid);
+        emit('join', peer, meta?.why);
+        if (transport?.kind !== 'relay') raw(hello(), tid);
         const stream = pending.get(tid);
         pending.delete(tid);
         if (stream) emit('stream', stream, id);
@@ -202,6 +204,12 @@ export function createNet(opts = {}) {
       return;
     }
     const id = byTid.get(tid);
+    if (!id && kind === 'e' && Array.isArray(meta?.from)) {
+      const type = String(msg[1]);
+      const from = String(meta.from[0] || '').slice(0, 24);
+      if (from && from !== selfId && !SYSTEM.has(type)) emit(type, msg[2], from, { id: from, name: cleanName(meta.from[1]), far: true });
+      return;
+    }
     if (!id) {
       if (now - (asked.get(tid) || -1e9) > 2000) {
         asked.set(tid, now);
@@ -227,9 +235,13 @@ export function createNet(opts = {}) {
   }
 
   const link = {
-    message: (m, tid) => receive(m, tid),
+    message: (m, tid, meta) => receive(m, tid, meta),
     join: (tid) => raw(hello(), tid),
-    leave: (tid) => drop(tid, 'left'),
+    leave: (tid, why) => drop(tid, why || 'left'),
+    up: () => {
+      raw(hello());
+      setStatus('online');
+    },
     stream: (stream, tid) => {
       const id = byTid.get(tid);
       if (id) emit('stream', stream, id);
@@ -247,13 +259,13 @@ export function createNet(opts = {}) {
     setStatus('connecting');
     let t = null;
     await leaving;
-    if (forced !== 'local') {
+    if (forced === 'p2p') {
       try {
         t = await trysteroTransport(room, link);
       } catch (e) {
         console.warn('Multiplayer: peer-to-peer unavailable, using this browser only', e?.message || e);
       }
-    }
+    } else if (forced !== 'local') t = relayTransport(room, link);
     if (!t && typeof BroadcastChannel === 'function') {
       try { t = localTransport(room, link); } catch {}
     }
@@ -262,7 +274,7 @@ export function createNet(opts = {}) {
       return;
     }
     transport = t;
-    setStatus(t ? (t.kind === 'local' ? 'local' : 'online') : 'offline');
+    setStatus(!t ? 'offline' : t.kind === 'local' ? 'local' : t.kind === 'relay' && !t.up ? 'connecting' : 'online');
   }
 
   function disconnect() {
@@ -360,6 +372,8 @@ export function createNet(opts = {}) {
     room,
     stats,
     get status() { return status; },
+    get kind() { return transport?.kind || null; },
+    get population() { return transport?.population || peers.size + 1; },
     send(type, data, to) {
       if (SYSTEM.has(type)) return;
       const tid = to ? tracks.get(to)?.tid : undefined;

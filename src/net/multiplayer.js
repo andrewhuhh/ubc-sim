@@ -6,7 +6,7 @@ import { Chat } from './chat.js';
 const STATUS = {
   off: 'Off',
   connecting: 'Connecting…',
-  online: 'Online, peer-to-peer',
+  online: 'Online',
   local: 'Only tabs in this browser',
   offline: 'Cannot reach other players, retrying',
 };
@@ -21,8 +21,8 @@ export class Multiplayer {
     this.look = look;
     this.chat = new Chat({ net: this.net, players: this.players, enabled: chat, name: () => this.look.name, onClose: onChatClose });
     this.count = -1;
-    this.net.on('join', (p) => notify(p.name + ' joined'));
-    this.net.on('leave', (p, why) => { if (why !== 'disconnected') notify(p.name + ' left'); });
+    this.net.on('join', (p, why) => { if (why !== 'near') notify(p.name + ' joined'); });
+    this.net.on('leave', (p, why) => { if (why !== 'disconnected' && why !== 'far') notify(p.name + ' left'); });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
     $('btn-invite').addEventListener('click', async () => {
@@ -61,7 +61,7 @@ export class Multiplayer {
   render() {
     const status = this.net.status;
     const n = this.net.peers.size + 1;
-    $('mp-status').textContent = STATUS[status] || status;
+    $('mp-status').textContent = status === 'online' && this.net.kind === 'p2p' ? 'Online, peer-to-peer' : STATUS[status] || status;
     this.count = n;
   }
 
