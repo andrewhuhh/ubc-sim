@@ -92,6 +92,7 @@ body.touch #fps { top: auto; bottom: 4px; left: 50%; transform: translateX(-50%)
 body.touch #labels .label.building { font-size: 11px; }
 body.touch.book-open #toast, body.touch.book-open #players, body.touch.book-open #npc-card, body.touch.book-open #prompt { left: 50%; }
 body.touch.held-open #touch .t-top, body.touch.phone-up #touch .t-top, body.touch.book-open #touch .t-top { visibility: hidden; }
+body.touch:has(#sew-kit.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visibility: hidden; }
 @media (min-width: 601px) {
   body.touch.book-open #touch .t-pad { right: calc(var(--sr) + var(--ui-panel-w) + 16px); }
 }

@@ -156,7 +156,7 @@ The killcam (`allowed`) and the plant key in the keydown handler have their own 
 
 While any focused view is up (a table, a held object other than the phone, the sewing kit, the seed, shop and route-board panels, the killcam, or reeling in a fish), `focused()` in `main.js` puts `focus-view` on the body, which hides every world label layer (`#labels`, `#npc-tags`, `.venue-tags`, `#social-tags`, friend and waypoint arrows) and the local name tag. A new focused view adds its condition to `focused()`; a new world label layer adds itself to the `focus-view` rule in `style.css`. The same flag (outside the killcam) fades paint out over 0.4 s and then hides it (`veilPaint` in `render/decals.js` drives `PAINT_SHOW`, which every `Splats` and body paint shader multiplies by) and fades other players' avatars out (`RemotePlayers.veil`), except the ids the active table's optional `company()` returns. NPCs stay.
 
-Guided tips (`ui/tips.js`) stay clear of every visible element marked `data-tip-clear`, moving above, below or beside it. The sewing kit marks its bar and an invisible box it keeps over the roll or the revealed piece on screen. A new panel or 3D moment a tip must not cover adds the attribute.
+Guided tips (`ui/tips.js`) stay clear of every visible element marked `data-tip-clear`, moving above, below or beside it. The sewing kit marks its bar and an invisible box it keeps over the roll or the revealed piece on screen, and the touch controls mark their buttons. A new panel or 3D moment a tip must not cover adds the attribute.
 
 ### First-person body (`player/camera.js`)
 

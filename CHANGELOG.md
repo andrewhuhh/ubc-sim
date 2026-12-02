@@ -124,7 +124,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
-- Box reveals: your avatar turns to face the camera (and back afterwards) when the camera is behind it, so your body no longer hides the piece, and guided tips move clear of the kit bar and the roll at any screen size.
+- Box reveals: your avatar turns to face the camera (and back afterwards) when the camera is behind it and the nameplate sits above the head, so neither your body nor the plate hides the piece or your face. Guided tips keep a clear gap from the kit bar, the roll and the touch buttons at any screen size, and the kit and its tips show no keycaps on touch.
 - Signs, boards and labels stay readable at night: shop chalkboards and price tags, bus-stop and B-Line signs, venue, club, rec, farm, fishing and time-trial signs, festival booth signs, the fountain lettering and sewing-kit parcel labels light themselves after dusk, with no new lights and no change by day.
 - Fishing casts, shop sales and mushroom picks use the weather the server reads from Open-Meteo, not the weather the client reports, so a forged client can't claim rain or fog. Rain-only mushrooms need rain in their spawn window.
 - E always does what the prompt says. In crowded spots (the night market, a bike parked by a vendor) the prompt could say "Ride bike" while E talked to an NPC instead; now one target is picked each frame, preferring what you face, and the bike, a scooter or the person you'll interact with gets a soft glow.

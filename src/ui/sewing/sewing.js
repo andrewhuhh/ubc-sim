@@ -15,6 +15,7 @@ import { economy, onEconomy, request } from '../../net/ledger.js';
 import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { store } from '../../core/store.js';
+import { TOUCH } from '../../core/quality.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { SewFx } from './sewfx.js';
@@ -269,7 +270,7 @@ export class Sewing {
   }
 
   hint() {
-    const r = this.local, btn = (act, keys, text) => '<button type="button" data-act="' + act + '">' + keys + ' ' + text + '</button>';
+    const r = this.local, btn = (act, keys, text) => '<button type="button" data-act="' + act + '">' + (TOUCH ? '' : keys + ' ') + text + '</button>';
     const more = this.lastBox && (!r || (r.kind === 'open' && r.phase === 'reveal')) ? this.count(this.lastBox) : 0;
     let h = '';
     if (r?.phase === 'roll' && this.seen.opens >= SKIP_AFTER) h = btn('press', K.hint('interact'), 'Skip');
@@ -580,7 +581,7 @@ export class Sewing {
       run.model.position.y += Math.sin(t * 1.6) * 0.03 * k;
       run.model.rotation.set(0, Math.atan2(cam.x - to.x, cam.z - to.z) + Math.sin(t * 0.9) * 0.5 + (1 - k) * Math.PI * 2, 0);
       run.model.scale.setScalar(0.3 + 0.7 * k);
-      run.plate.position.copy(to).y += 0.42;
+      run.plate.position.copy(to).y += 0.9;
       run.plate.material.opacity = smooth(t, 0.5, 0.9) * (1 - smooth(t, REVEAL - 0.5, REVEAL));
       this.fx.follow(run.burst, to, this.ground(av));
       if (t >= REVEAL) this.end(run);
