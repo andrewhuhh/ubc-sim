@@ -4,7 +4,9 @@
 // answers. Casino games (roulette, dice, bj) and the poker table bank only run on the server: the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf } from './prices.js';
+import { price, category, itemOf, clothPrice } from './prices.js';
+import { BOX } from '../player/cosmeticdata.js';
+import { freshCloset, cleanCloset, rollBox, receive, roomFor, patch } from './closet.js';
 import { spin, roll as chuck, blackjack, POKER } from '../activities/casino/house.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
@@ -24,19 +26,19 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
  * Money that activities pay out, in cents. `max` caps one payout; the meter is a token bucket per source
  * (`burst` cents, refilling `perMin` a minute) that a payout draws from. Casino tables pay through their
  * own acts instead (see apply). `paintball` is the bounty for knocking out a student, whose fight only the
- * client simulates, so it stays tight; `pvp` (`server`) is paid only by the Region Durable Object
+ * client simulates, so its bucket sits just above an honest pace; `pvp` (`server`) is paid only by the Region Durable Object
  * (server/region.js) for a knockout it confirmed from its own record of the hits, never from POST /api/econ.
  */
 export const PAYOUTS = {
-  cairn: { max: 1000, burst: 3000, perMin: 1000 },
-  hack: { max: 1000, burst: 3000, perMin: 1000 },
-  stormwall: { max: 800, burst: 2400, perMin: 800 },
-  pong: { max: 600, burst: 1800, perMin: 600 },
-  trail6: { max: 600, burst: 1800, perMin: 600 },
+  cairn: { max: 2800, burst: 8400, perMin: 2800 },
+  hack: { max: 2800, burst: 8400, perMin: 2800 },
+  stormwall: { max: 1800, burst: 5400, perMin: 2700 },
+  pong: { max: 2000, burst: 6000, perMin: 3000 },
+  trail6: { max: 2000, burst: 6000, perMin: 3000 },
   bluechip: { max: 6000, burst: 12000, perMin: 4000 },
   dance: { max: 4000, burst: 8000, perMin: 3000 },
-  paintball: { max: 100, burst: 300, perMin: 100 },
-  pvp: { max: 200, burst: 1000, perMin: 400, server: true },
+  paintball: { max: 300, burst: 6000, perMin: 2000 },
+  pvp: { max: 800, burst: 4000, perMin: 2400, server: true },
 };
 
 /**
@@ -50,7 +52,7 @@ export const POKER_HOUSE = { burst: 5000, perMin: 500 };
  * stashed as is; mushrooms are rolled by forage. Fish and grown crops come only from cast/land and harvest.
  */
 export const FINDS = {
-  fungi: { burst: 20000, perMin: 3000 },
+  fungi: { burst: 60000, perMin: 7000 },
   produce: { burst: 5000, perMin: 1500 },
   seed: { burst: 2000, perMin: 400 },
 };
@@ -67,7 +69,7 @@ const BOOK = Object.fromEntries(BOOKSTORE.items.map((it) => [it.id, it]));
 const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 
 /** An empty economy. */
-export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {} });
+export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, closet: freshCloset() });
 
 const int = (v) => (Number.isInteger(v) ? v : NaN);
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined);
@@ -156,7 +158,9 @@ function remove(bag, us) {
  * perfect } rolls the catch; { t: 'land', won, line } lands it; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'roulette', bets }
  * and { t: 'dice', bets } stake, draw and pay in one step; { t: 'bj', op, bet } a blackjack move (house.js);
- * { t: 'poker', op: 'in' | 'out', tb, c } a buy-in or cash-out at poker table tb.
+ * { t: 'poker', op: 'in' | 'out', tb, c } a buy-in or cash-out at poker table tb. Cosmetics: { t: 'boxbuy', shop, id, u }
+ * buys a box from its seller into the backpack; { t: 'open', u } opens one and { t: 'patch', us } stitches 20
+ * cloth (both server only, rolled in economy/closet.js); { t: 'clothsell', shop, us, h, wet } sells cloth.
  */
 export function apply(s, a, { now, meter = null, rand = Math.random, house = null, tables = null, trusted = false }) {
   const w = s.wallet, bag = s.backpack;
@@ -259,6 +263,46 @@ export function apply(s, a, { now, meter = null, rand = Math.random, house = nul
         sat[k] = [n + 1, now];
       }
       remove(bag, us);
+      c = Math.min(c, WALLET_MAX - w.cents);
+      w.cents += c;
+      return { ok: true, c, n: list.length };
+    }
+    case 'boxbuy': {
+      const box = BOX[a.id];
+      if (!box) return { ok: false, err: 'bad_item' };
+      if (a.shop !== box.shop) return { ok: false, err: 'bad_shop' };
+      if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
+      if (box.price > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= box.price;
+      return { ok: true, c: box.price, item: place(bag, { k: 'box', id: box.id }, a.u, now) };
+    }
+    case 'open': {
+      if (!house) return { ok: false, err: 'server_only' };
+      const it = bag.items.find((x) => x.u === a.u && x.k === 'box' && BOX[x.id]);
+      if (!it) return { ok: false, err: 'no_box' };
+      if (!roomFor(s.closet)) return { ok: false, err: 'full' };
+      remove(bag, [it.u]);
+      return { ok: true, out: { box: it.id, ...receive(s.closet, rollBox(BOX[it.id], rand), now) } };
+    }
+    case 'patch': {
+      if (!house) return { ok: false, err: 'server_only' };
+      const r = patch(s.closet, a.us, rand, now);
+      return r.ok ? { ok: true, out: r } : r;
+    }
+    case 'clothsell': {
+      const shop = SHOP[a.shop], us = Array.isArray(a.us) ? a.us : [];
+      if (!shop) return { ok: false, err: 'bad_shop' };
+      const list = us.map((u) => s.closet.cloth.find((x) => x.u === u));
+      if (!list.length || new Set(us).size < us.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
+      const m = shopMod(shop, shopTags(num(a.h, 0, 24) ?? 12, !!a.wet)), sat = (s.shops.sat[shop.id] ||= {});
+      let c = 0;
+      for (const x of list) {
+        const k = 'cloth:' + x.b, n = satOf(s.shops, shop.id, k, now);
+        c += Math.max(1, Math.round(clothPrice(x.b, x.w) * m * Math.max(GLUT.floor, 1 / (1 + GLUT.slope * n))));
+        sat[k] = [n + 1, now];
+      }
+      const set = new Set(us);
+      s.closet.cloth = s.closet.cloth.filter((x) => !set.has(x.u));
       c = Math.min(c, WALLET_MAX - w.cents);
       w.cents += c;
       return { ok: true, c, n: list.length };
@@ -374,5 +418,6 @@ export function cleanState(src, cap = WALLET_MAX) {
   if (src?.plots && typeof src.plots === 'object') {
     for (const [id, p] of Object.entries(src.plots).slice(0, MAX_PLANTS)) if (CROP[p?.crop] && Number.isInteger(p.stage) && Number.isFinite(p.at)) s.plots[id.slice(0, 40)] = { crop: p.crop, stage: Math.max(0, Math.min(STAGES[CROP[p.crop].tier], p.stage)), at: p.at };
   }
+  s.closet = cleanCloset(src?.closet);
   return s;
 }

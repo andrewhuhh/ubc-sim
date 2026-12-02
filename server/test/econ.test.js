@@ -356,3 +356,32 @@ describe('server rolls: fishing, foraging and the farm', () => {
   });
 });
 
+describe('payout caps at an honest pace', () => {
+  const run = (minutes, every, act, opts = {}) => {
+    const s = fresh(), meter = {}, out = [];
+    for (let t = 0; t <= minutes * 60e3; t += every * 1000) out.push(apply(s, act(t), { now: t, meter, ...opts }));
+    return out;
+  };
+
+  it('pays every run in full at the fastest honest pace for each activity', () => {
+    for (const [src, every] of [['cairn', 75], ['hack', 80], ['stormwall', 45], ['trail6', 42], ['pong', 42], ['paintball', 10]]) {
+      const paid = run(30, every, () => ({ t: 'earn', src, c: PAYOUTS[src].max }));
+      expect(paid.every((r) => r.ok && !r.clipped), src).toBe(true);
+    }
+    const pvp = run(30, 30, () => ({ t: 'earn', src: 'pvp', c: PAYOUTS.pvp.max }), { trusted: true });
+    expect(pvp.every((r) => r.ok && !r.clipped)).toBe(true);
+  });
+
+  it('still clips a forged student-knockout pace to the bucket', () => {
+    const paid = run(10, 2, () => ({ t: 'earn', src: 'paintball', c: PAYOUTS.paintball.max }));
+    expect(paid.some((r) => r.clipped)).toBe(true);
+    expect(paid.reduce((a, r) => a + r.c, 0)).toBeLessThanOrEqual(PAYOUTS.paintball.burst + PAYOUTS.paintball.perMin * 10);
+  });
+
+  it('accepts a lucky foraging run, every species in turn every 30 s, and the largest find there is', () => {
+    const wild = FUNGI.filter((f) => !f.cultivated);
+    const finds = run(18, 30, (t) => ({ t: 'forage', id: wild[(t / 30e3) % wild.length].id }), { rand: () => 0.5 });
+    expect(finds.every((r) => r.ok)).toBe(true);
+    expect(run(0, 1, () => ({ t: 'forage', id: 'thunderbird' }), { rand: () => 1 })[0].ok).toBe(true);
+  });
+});
