@@ -55,6 +55,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Fishing: winding a cast back in is 2.5x faster (8 m/s), so a full 32 m cast takes at most 4 s instead of about 10 s; the server's hold on the next cast shrinks to match.
 - Cars, buses, motorcycles and scooters keep the paint that hits them: splats now ride on the vehicle instead of hanging in the air where it was parked. Students step out of the way of a vehicle coming at them, and one that gets hit staggers and is knocked back while the vehicle loses a little speed, instead of the car stopping dead. You push past students instead of walking through them, and running or riding into one knocks them back.
 - No table limits at roulette, dice, blackjack or poker: any bet or buy-in your UBCcard covers is accepted (the server still decides every outcome), and casino wins of $10,000 or more are logged for review without being blocked.
 - A vehicle left empty and stalled in deep water for 30 s sinks out of sight and returns to its parking spot, and other players see it go under.

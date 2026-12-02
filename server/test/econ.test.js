@@ -357,6 +357,16 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect((await send(c, [{ t: 'cast', zone: 'tower', d: 4 }])).data.results[0].ok).toBe(true);
   });
 
+  it('winds a full cast in within 4 s and allows the next cast once that time has passed', async () => {
+    expect(LINE.far / LINE.reel).toBe(4);
+    const c = await signedIn();
+    expect((await send(c, [{ t: 'cast', zone: 'tower', perfect: true }])).data.results[0].ok).toBe(true);
+    await new Promise((r) => setTimeout(r, LINE.gap + 100));
+    expect((await send(c, [{ t: 'cast', zone: 'tower' }])).data.results[0].err).toBe('too_fast');
+    await new Promise((r) => setTimeout(r, (LINE.far / LINE.reel) * 1000 * LINE.slack - LINE.gap));
+    expect((await send(c, [{ t: 'cast', zone: 'tower' }])).data.results[0].ok).toBe(true);
+  }, 10000);
+
   it('rolls mushroom sizes on the server and keeps the log there', async () => {
     const c = await signedIn();
     const r = await send(c, [{ t: 'forage', id: 'chanterelle', kg: 99 }, { t: 'forage', id: 'gold' }]);
