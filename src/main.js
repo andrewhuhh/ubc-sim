@@ -29,6 +29,7 @@ import { CameraRig } from './player/camera.js';
 import { Held, BAG } from './player/held.js';
 import { Backpack } from './ui/backpack/backpack.js';
 import { Hud } from './ui/hud.js';
+import { Cash } from './ui/cash.js';
 import { FriendMarks } from './ui/friendmarks.js';
 import { Social } from './net/social.js';
 import { Fishing } from './activities/fishing/fishing.js';
@@ -194,6 +195,7 @@ const sky = new Sky(scene);
 const mapImage = drawMap(data, 0.7);
 const minimap = new Minimap($('minimap'), mapImage);
 minimap.northUp = store.get('northUp', false);
+new Cash($('cash'));
 const [minX, minZ, maxX, maxZ] = data.bounds;
 
 const places = placeIndex();
@@ -959,7 +961,7 @@ const backpack = new Backpack({
 held.register({ id: 'backpack', key: 'book', prop: 'bag', pose: 'bag', clicks: true, view: new THREE.Vector3(0, 1.52, 0.98), root: backpack.root, onOpen: () => { backpack.show(true, held.flat); tip('backpack'); }, onClose: () => backpack.show(false) });
 let trying = null;
 sewing = new Sewing({
-  renderer, scene, camera, avatar, sound, toast, tip, net, chat: mp.chat, players: mp.players,
+  scene, camera, avatar, sound, toast, tip, net, chat: mp.chat, players: mp.players,
   market: () => (shops.near ? { shop: shops.near, h: shops.hour(), wet: shops.wet() } : null),
   pieceModel: (p, got) => {
     const m = pieceModel(p, got);
@@ -1208,6 +1210,7 @@ $('opt-voice-mode').addEventListener('change', (e) => { setOption('voiceMode', e
 $('btn-map').addEventListener('click', openMap);
 $('btn-unstuck').addEventListener('click', () => trav.unstuck());
 $('phone-btn').addEventListener('click', () => (held.active === 'phone' ? held.close() : openPhone()));
+$('kit-btn').addEventListener('click', () => (held.active === 'kit' ? held.close() : held.open('kit') && setState('play')));
 
 let creditsTimer = 0;
 function fadeCredits(ms) {
