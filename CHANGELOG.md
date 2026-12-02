@@ -143,6 +143,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Inventory cards, casino rail chips and your held poker cards no longer clip: the grid and chip tray keep room for selection rings and badges, hole cards draw over the table, its labels and the pavilion roof at any screen shape, and card corners are no longer black.
 - The casino rail's UBCcard never shows a negative amount: a poker watcher with an empty wallet sees $0.00, and a buy-in it can't cover shows in red.
 - Phone calls can be answered at a casino table: N, the call chip and Accept or Decline work there, the phone sits above the table rail so the table buttons stay usable, and answering never leaves the seat or touches a bet.
 - Roulette and chuck-a-luck timer bars keep moving through the whole round: after no more bets they run down, dimmed, to the next round. A spin or roll interrupted by switching tabs lands as soon as you're back instead of running on into the next round's betting.
