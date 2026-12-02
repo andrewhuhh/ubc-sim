@@ -42,6 +42,7 @@ export class QuickCursor {
     if (!document.pointerLockElement) return;
     this.freedAt = performance.now();
     document.exitPointerLock();
+    this.ctx.tip?.('quickCursor');
   }
 
   up(e) {

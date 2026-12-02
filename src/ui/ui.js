@@ -32,7 +32,7 @@ export function autoclose(el, ms) {
   el.setAttribute('data-timed', '');
 }
 
-export function dismissable(el, close = () => { el.hidden = true; }, esc = true) {
+export function dismissable(el, close = () => { el.hidden = true; }, esc = true, first = false) {
   const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', esc ? H : X);
   add();
   new MutationObserver((list) => {
@@ -41,12 +41,13 @@ export function dismissable(el, close = () => { el.hidden = true; }, esc = true)
   }).observe(el, { childList: true, attributes: true, attributeFilter: ['hidden'] });
   el.dataset.pop = '';
   el.addEventListener('click', () => { if (!el.hasAttribute('data-live')) close(); });
-  pops.push({ el, close, esc });
+  pops.push({ el, close, esc, first });
   return el;
 }
 
 export function dismiss() {
-  const open = pops.filter((p) => p.esc && !p.el.hidden && !p.el.hasAttribute('data-live') && p.el.getClientRects().length);
+  let open = pops.filter((p) => p.esc && !p.el.hidden && !p.el.hasAttribute('data-live') && p.el.getClientRects().length);
+  if (open.some((p) => p.first)) open = open.filter((p) => p.first);
   for (const p of open) p.close();
   if (open.length) popAt = performance.now();
   return open.length > 0;
