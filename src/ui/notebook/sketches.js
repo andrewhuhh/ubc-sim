@@ -23,6 +23,7 @@ export const SKETCH = {
   bus: svg(ground + '<path d="M24 94V36h180l12 20v38z"/><path d="M36 48h28v18H36zM74 48h28v18H74zM112 48h28v18h-28zM150 48h28v18h-28zM186 48h18l8 18h-26z"/><circle cx="62" cy="96" r="10"/><circle cx="172" cy="96" r="10"/><path d="M110 40h40" opacity=".5"/>'),
   swim: svg(wave(70) + wave(86, 0, 240, 2) + '<circle cx="110" cy="58" r="8"/><path d="M118 62q20-20 40-4M102 64q-14 8-26 2"/><path d="M190 30a14 14 0 1 1 .1 0" opacity=".5"/>'),
   dance: svg(ground + '<circle cx="90" cy="40" r="7"/><path d="M90 47l-2 26-10 30M88 73l12 30M90 54l-18-16M90 54l20 6"/><circle cx="160" cy="44" r="7"/><path d="M160 51v24l-12 28M160 75l8 28M160 58l18-14M160 58l-16 8"/><path d="M30 30l6 6M210 26l-6 6M30 70h8M204 64h8" opacity=".6"/>'),
+  camera: svg(ground + '<path d="M70 40h100a6 6 0 0 1 6 6v44a6 6 0 0 1-6 6H70a6 6 0 0 1-6-6V46a6 6 0 0 1 6-6zM96 40l8-12h32l8 12"/><circle cx="120" cy="68" r="18"/><circle cx="120" cy="68" r="9"/><path d="M156 50h8M30 30l10 10M210 30l-10 10M24 60h12M204 60h12" opacity=".6"/>'),
   cookie: svg('<circle cx="100" cy="64" r="34"/><circle cx="88" cy="52" r="4"/><circle cx="110" cy="58" r="4"/><circle cx="96" cy="76" r="4"/><circle cx="116" cy="80" r="3"/><path d="M160 98V44h40v54M160 56h40"/><path d="M150 98h60"/>'),
 };
 

@@ -3,6 +3,8 @@ import { makeBodies } from './npcbody.js';
 import { NpcHud } from './npcui.js';
 import { paintMaterial } from '../render/paint.js';
 import { ground, clamp } from '../activities/kit/clubkit.js';
+import { bystander, flinchPose } from './bystander.js';
+import { hitTargets } from '../core/targets.js';
 
 const SKIN = ['#f1d0b5', '#e0b08f', '#c98e69', '#a8714f', '#7d4f35', '#5a3825'];
 const HAIR = ['#1b1714', '#2e2119', '#4a3121', '#6b4a2b', '#a37b45', '#7a2f1d'];
@@ -27,11 +29,14 @@ export class Cast {
     this.s = new THREE.Vector3();
     this.up = new THREE.Vector3(0, 1, 0);
     this.pose = [0, 0, 0, 0, 0, 0, 1];
+    hitTargets.add({ targets: () => (this.live ? this.list.filter((n) => n.shown).map((n) => n.target) : []) });
   }
 
   add(o) {
     const n = { act: 'stand', heading: 0, scale: 1, line: 0, bubble: '', until: 0, near: false, shown: true, seat: 0, ...o };
     n.phase = this.list.length * 1.7;
+    n.target = bystander((text) => this.say(n, text, 2600));
+    n.target.name = n.name;
     n.y = ground(n.x, n.z);
     this.list.push(n);
     return n;
@@ -102,7 +107,8 @@ export class Cast {
       pose[0] = n.phase; pose[1] = amp; pose[2] = arm; pose[3] = sit; pose[4] = wave; pose[5] = look;
       this.p.set(n.x, n.y + (sit ? n.seat - 0.86 * n.scale : Math.abs(Math.sin(n.phase)) * amp * 0.06), n.z);
       this.q.setFromAxisAngle(this.up, n.heading);
-      this.bodies.add(this.m4.compose(this.p, this.q, this.s.setScalar(n.scale)), n.look, pose, false);
+      this.m4.compose(this.p, this.q, this.s.setScalar(n.scale));
+      this.bodies.add(this.m4, n.look, flinchPose(n.target, this.m4, pose, n.look, n.heading, n.scale, dt), false, n.target.paint);
     }
     this.bodies.end();
   }

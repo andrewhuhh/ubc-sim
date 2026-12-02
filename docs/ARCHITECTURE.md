@@ -18,19 +18,19 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 
 | Folder | Owns |
 | --- | --- |
-| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), activity counters (`stats.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the loading screen (`loading.js`), the district switch (`district.js`), random player names. |
+| `core/` | Game-agnostic services: key bindings (`bindings.js`), localStorage access (`store.js`), activity counters (`stats.js`), quality presets and adaptive resolution (`quality.js`, `perf.js`), the diagnostics log and frame profiler (`diag.js`, imported first by `main.js` so it sees errors from every other module), the loading screen (`loading.js`), the district switch (`district.js`), random player names, and `targets.js`, the registry of everything a paintball can hit. |
 | `economy/` | Money and the backpack: `wallet.js` (meal-plan balance), `inventory.js` (the backpack), and `prices.js`, the one price table every sellable item derives from. |
-| `render/` | Shaders and the look: the paint post-process and shared materials (`paint.js`), baked textures, looks, sky and weather, wind, water materials, paint splats and body paint, splashes, and a triangle BVH for ray tests. |
+| `render/` | Shaders and the look: the paint post-process and shared materials (`paint.js`), baked textures, looks, sky and weather, wind, water materials, paint splats and body paint, splashes, a triangle BVH for ray tests, and , which renders a model offscreen into an icon or a backdropped photo (the notebook dex photos). |
 | `world/` | The physical world: `world.js` builds the district from the OSM data. Around it sit terrain heights (`terrain.js`, which also owns `GROUND` and `WATER_LEVEL`), collision (`physics.js`, `colliders.js`), path clearance (`clear.js`), ground surfaces (`surface.js`), trees, grass, lamps, street furniture and seats, parked vehicles, wildlife and the 99 B-Line stop (`transit.js`). Also `places.js` (the searchable place index and spawn points) and `ground.js` (water and open-ground queries and spawn picking). |
 | `buildings/` | Building meshes: footprint extrusion, facades, houses, storefronts, and the supports under raised walkways. `buildkit.js` holds the geometry helpers and the seeded `rng`. |
 | `landmarks/` | Hand-modelled landmarks and public art (clock tower, fountains, artworks). |
 | `interiors/` | Walkable interiors (currently switched off with `INTERIORS`): floor plans, props and room data. |
-| `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, and `cast.js` (scripted NPCs used by clubs and shops). |
+| `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, `cast.js` (scripted NPCs used by clubs and shops) and `bystander.js` (how scripted NPCs flinch at paintball hits). |
 | `player/` | The local player: avatar and bike meshes, the camera rig, traversal (climbing, vaulting, tricks, web sling), driving, and collision impulses. |
-| `combat/` | Paintball: weapons, ballistics, ammo pickups, the first-person viewmodel, gun sounds and the killcam. |
-| `net/` | Multiplayer: the transport (`net.js`), remote players, chat, and `multiplayer.js`, which ties them together. |
-| `audio/` | The ambient soundscape and music. |
-| `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, the notebook (`notebook/`: the J handbook and its pure `notebookdata.js` activity registry), waypoints, touch controls, the quick cursor (`quickcursor.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
+| `combat/` | Paintball: weapons, ballistics, the first-person viewmodel, gun sounds and the killcam. |
+| `net/` | Multiplayer: the transport (`net.js`), remote players, chat, proximity voice (`voice.js`), and `multiplayer.js`, which ties them together. |
+| `audio/` | The ambient soundscape and music. `Soundscape` owns the one `AudioContext` and its master gain; other systems (voice included) take `sound` through their options and hang their own buses off `sound.master`, so the Sound switch mutes everything. |
+| `ui/` | HUD and panels: `ui.js` (the shared UI kit helpers), the HUD and player list, minimap and full map, the controls panel, the notebook (`notebook/`: the J handbook and its pure `notebookdata.js` activity registry), waypoints, touch controls, the quick cursor (`quickcursor.js`), the resource view (`devpanel.js`), floating labels (`labels.js`) and the location readout (`location.js`). |
 | `activities/` | Gameplay features, one folder each: `fishing/`, `farm/` (UBC Farm and planting), `foraging/` (fungi), `clubs/` (archery, gun club, cairn, hackathon, plus the `Clubs` hub that owns every club and venue), `venues/` (dance club, Blue Chip, bookstore, the Wreck Beach night market), `rec/` (Totem Park, Storm the Wall, Wreck Beach), `casino/` (game rules plus the table presentation: 3D cards, chips and felt layouts in `kit.js`, the table rail overlay in `rail.js`), `shops/` (selling), `trials/` (time trials and the fountain hop). `kit/` holds the building blocks they share: `clubkit.js` (ground snapping, signs, map icons, panels, best scores), `socialkit.js` and `venuekit.js` (venue props and NPC crews). |
 | `main.js` | The composition root. It builds every system, owns the game state and the input and frame loops, and wires the systems together through callbacks. |
 
@@ -104,6 +104,27 @@ Only one prompt shows. The first match wins: driving, riding, seated, fishing ro
 
 H means horn, then race, then close popups; R means reload in paintball and the rod at a fishing spot. Bindings declare these with `shares`, and `tools/arch-check.mjs` rejects any other default overlap.
 
+### Paintball targets (`core/targets.js`)
+
+Everything other than players that a paintball can hit registers a source with `hitTargets.add(source)`. `source.targets()` returns its live targets every frame, and the optional `source.near(point)` hears about balls that land close by without hitting anything. `Paintball.gather` collects the targets near the player, traces each ball against them and calls `target.hit(info)` with the point, direction, colour and shooter. This is the one hit path for every NPC type and animal:
+
+| Source | Targets | Reaction |
+| --- | --- | --- |
+| The crowd (`npc/crowd.js`) | Students | `npc/npcfight.js`: health, flinch, flee, hide, fight back or knockout |
+| `npc/cast.js`, `activities/kit/socialkit.js` (`Cast`), `activities/kit/venuekit.js` (`Crew`) | Shopkeepers, festival dealers and stall keepers, club, venue and rec crews | `npc/bystander.js`: a short flinch, body paint, a glare and an annoyed line; they never leave their post or stop the activity they run |
+| Wildlife (`world/wildlife.js`) | Birds and squirrels | Paint tints the animal; it scatters, takes off, flits or bolts up its tree, and near misses startle it too |
+
+A target with a `matrix`, `pose` and `st` (the shared NPC body) is ray-tested against the body's limbs and keeps body paint in `target.paint`; any other target is a cylinder of `radius` and `height`. Remote players' balls are simulated locally and hit the same targets, so everyone sees NPCs and animals react to every shot. A new shootable thing registers a source; it should not patch `Paintball`.
+
+### Proximity voice (`net/voice.js`)
+
+Push-to-talk on the `voice` action (Q). `main.js` builds `Voice` with `net`, `mp.players`, `sound`, `settings`, `toast` and the HUD chip, calls `press`/`release` from its key handlers and `update(camera, P.pos)` right after the multiplayer update.
+
+- Mic: `getUserMedia` runs on the first press only, with echo cancellation, noise suppression and auto gain. A denial sets `mic = 'denied'`: later presses show the hint at most every 10 s and only ask again if the Permissions API says the mic is now granted. Talking flips `track.enabled` instead of adding or removing the track, so a press never renegotiates, and a `talk` message (1 or 0) tells peers to show the indicator.
+- Transport: `net.addStream(stream, id)` and `net.removeStream(stream, id)` map a player id to its Trystero peer and call `room.addStream`/`room.removeStream` with that one target. Every 0.5 s the stream is added for peers within 40 m and removed past 48 m (hysteresis), so the mesh only carries voices between players who can hear each other. Incoming streams arrive as the `stream` system event; one that arrives before the peer's hello is held until it. The BroadcastChannel transport has no media, so there only the `talk` indicators work.
+- Playback (audio): each remote stream goes through a muted `<audio>` element (Chrome needs one for WebRTC audio to reach WebAudio), a `MediaStreamSource` and an HRTF `PannerNode` (linear distance model, silent at 40 m) placed at the speaker's interpolated position, into one voice bus (`settings.voice`, zero with `settings.voiceMute`) on `sound.master`, so the master volume and Sound switch apply. The rig camera drives the `AudioListener`.
+- Cleanup: a peer's `leave` (every peer leaves when multiplayer is switched off) drops its playback, indicator and outgoing stream. `pagehide`, which a district change triggers, stops the mic.
+
 ### Saved state and messages
 
 The localStorage keys and multiplayer message types are listed with their modules in MODULES.md. A key used by more than one module (the notebook reads every activity's best score) is a contract between them.
@@ -119,6 +140,8 @@ The order matters wherever one system reads what another wrote in the same frame
 5. World animation (crowd, water, wind, vehicles), then interiors.
 6. Shared shader uniforms (`PAINT.*`), the soundscape, and post-process inputs (scope, speed lens).
 7. Render, then the HUD outside the intro: minimap, labels, location, prompt, HUD, waypoints, touch, crowd name tags, full map.
+
+The loop is bracketed by `prof.frame(now)` and `prof.end()` from `core/diag.js`, with a `prof.lap('name')` after each system. Laps are always recorded (a few dozen `performance.now()` calls a frame) so that a hitch over 50 ms logs which systems ran long; per-system averages are only accumulated while the full resource view is open. A new system in the loop gets its own `prof.lap` so its time isn't billed to the next one.
 
 ## Adding a feature
 

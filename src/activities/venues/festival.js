@@ -362,7 +362,7 @@ export class Festival {
   }
 
   onFelt(e) {
-    return !!this.active?.game.pads && !document.pointerLockElement && this.ctx.state() === 'play' && !e.target?.closest?.('#table-rail, button, .ui-card, #menu, .t-stick, .t-pad, .t-top');
+    return !!this.active?.game.pads && !document.pointerLockElement && this.ctx.state() === 'play' && !e.target?.closest?.('#table-rail, button, .ui-card, #phone, .t-stick, .t-pad, .t-top');
   }
 
   pick(e) {

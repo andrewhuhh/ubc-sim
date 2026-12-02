@@ -8,7 +8,7 @@ const TELEPORT = 15;
 const MAX_PEERS = 64;
 const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
 const driveOf = (d) => (Array.isArray(d) && d.length >= 5 && d.slice(0, 5).every(Number.isFinite) ? d.slice(0, Number.isFinite(d[5]) ? 6 : 5) : null);
-const SYSTEM = new Set(['join', 'leave', 'profile', 'status']);
+const SYSTEM = new Set(['join', 'leave', 'profile', 'status', 'stream']);
 const ENUMS = { build: ['broad', 'slim'], top: ['hoodie', 'tee', 'jacket'], hair: ['short', 'long', 'bun', 'curly', 'none'], bag: ['none', 'backpack'] };
 const COLORS = ['topColor', 'pantsColor', 'skin', 'hairColor'];
 
@@ -53,9 +53,12 @@ async function trysteroTransport(roomId, h) {
   room.onPeerJoin((ctx) => h.join(ctx.peerId));
   room.onPeerLeave((ctx) => h.leave(ctx.peerId));
   room.onError((e) => h.error(e?.code || 'error'));
+  room.onPeerStream((stream, ctx) => h.stream(stream, ctx.peerId));
   return {
     kind: 'p2p',
     send: (m, to) => { action.send(m, to ? { target: to } : undefined).catch(() => {}); },
+    addStream: (s, to) => { room.addStream(s, { target: to }).catch(() => {}); },
+    removeStream: (s, to) => { try { room.removeStream(s, { target: to }); } catch {} },
     stop: () => room.leave().catch(() => {}),
   };
 }
@@ -93,6 +96,7 @@ export function createNet(opts = {}) {
   const tracks = new Map();
   const byTid = new Map();
   const handlers = new Map();
+  const pending = new Map();
   let profile = { name: cleanName(opts.name ?? opts.look?.name), look: cleanLook({ ...opts.look, name: opts.name ?? opts.look?.name }) };
   let transport = null;
   let leaving = null;
@@ -106,6 +110,7 @@ export function createNet(opts = {}) {
   let tp = 0;
   let away = document.hidden;
   let profileTimer = 0;
+  const stats = { in: 0, out: 0, inB: 0, outB: 0, bytes: false };
 
   const emit = (type, ...args) => {
     for (const cb of handlers.get(type) || []) {
@@ -120,6 +125,8 @@ export function createNet(opts = {}) {
   const raw = (m, tid) => {
     if (!transport) return;
     if (!tid) sentAt = performance.now();
+    stats.out++;
+    if (stats.bytes) stats.outB += JSON.stringify(m).length;
     transport.send(m, tid);
   };
   const hello = () => ['h', selfId, profile.name, profile.look, last ? packState(last, performance.now(), tp) : null, away ? 1 : 0];
@@ -127,6 +134,7 @@ export function createNet(opts = {}) {
   function drop(tid, why) {
     const id = byTid.get(tid);
     byTid.delete(tid);
+    pending.delete(tid);
     if (!id) return;
     const peer = peers.get(id);
     peers.delete(id);
@@ -149,6 +157,8 @@ export function createNet(opts = {}) {
 
   function receive(msg, tid) {
     if (!Array.isArray(msg)) return;
+    stats.in++;
+    if (stats.bytes) stats.inB += JSON.stringify(msg).length;
     const now = performance.now();
     const kind = msg[0];
     if (kind === 'h') {
@@ -168,6 +178,9 @@ export function createNet(opts = {}) {
         if (status === 'offline') setStatus('online');
         emit('join', peer);
         raw(hello(), tid);
+        const stream = pending.get(tid);
+        pending.delete(tid);
+        if (stream) emit('stream', stream, id);
       } else {
         const track = tracks.get(id);
         track.tid = tid;
@@ -215,6 +228,11 @@ export function createNet(opts = {}) {
     message: (m, tid) => receive(m, tid),
     join: (tid) => raw(hello(), tid),
     leave: (tid) => drop(tid, 'left'),
+    stream: (stream, tid) => {
+      const id = byTid.get(tid);
+      if (id) emit('stream', stream, id);
+      else pending.set(tid, stream);
+    },
     error: (code) => { if (code === 'relay-failed' && !peers.size) setStatus('offline'); },
   };
 
@@ -338,6 +356,7 @@ export function createNet(opts = {}) {
     selfId,
     peers,
     room,
+    stats,
     get status() { return status; },
     send(type, data, to) {
       if (SYSTEM.has(type)) return;
@@ -349,6 +368,16 @@ export function createNet(opts = {}) {
       if (!handlers.has(type)) handlers.set(type, new Set());
       handlers.get(type).add(cb);
       return () => handlers.get(type).delete(cb);
+    },
+    addStream(stream, to) {
+      const tid = tracks.get(to)?.tid;
+      if (!tid || !transport?.addStream) return false;
+      transport.addStream(stream, tid);
+      return true;
+    },
+    removeStream(stream, to) {
+      const tid = tracks.get(to)?.tid;
+      if (tid) transport?.removeStream?.(stream, tid);
     },
     update,
     setProfile(look) {

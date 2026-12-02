@@ -113,6 +113,7 @@ export class Fishing {
   constructor(ctx) {
     this.ctx = ctx;
     this.equipped = false;
+    this.stowed = false;
     this.state = 'off';
     this.zone = null;
     this.t = 0;
@@ -304,7 +305,7 @@ export class Fishing {
   bindInput() {
     const playing = () => this.ctx.state() === 'play';
     addEventListener('keydown', (e) => {
-      if (isTyping(e) || !playing()) return;
+      if (isTyping(e) || this.stowed || !playing()) return;
       if (K.is(e, 'rod') && (this.equipped || !this.ctx.paintball?.active)) {
         e.stopImmediatePropagation();
         if (!e.repeat) this.toggle();
@@ -313,7 +314,7 @@ export class Fishing {
       if (!this.equipped) return;
       if (this.ctx.paintball?.active) this.toggle(false);
       if (e.code === 'Escape') {
-        if (document.body.matches('.menu-open, .map-open, .book-open')) return;
+        if (document.body.matches('.held-open, .map-open, .book-open')) return;
         e.stopImmediatePropagation();
         this.escAt = performance.now();
         this.toggle(false);
@@ -326,7 +327,7 @@ export class Fishing {
     });
     addEventListener('keyup', (e) => { if (K.is(e, 'jump')) this.spaceHeld = false; });
     this.ctx.canvas.addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !this.equipped || !playing()) return;
+      if (e.button !== 0 || !this.equipped || this.stowed || !playing()) return;
       this.pressed = true;
       this.mouseHeld = true;
     });
@@ -335,7 +336,7 @@ export class Fishing {
   }
 
   get hold() {
-    return this.equipped && !this.ctx.cam.fpView ? 1 : 0;
+    return this.equipped && !this.stowed && !this.ctx.cam.fpView ? 1 : 0;
   }
 
   get busy() {
@@ -544,10 +545,10 @@ export class Fishing {
     this.view.hide();
     this.myLine.color.copy(this.lineMat.color);
     if (ok) {
-      const r = this.book.record(c, this.zone.name);
+      const r = this.book.record(c, this.zone.name, this.tags);
       if (it.msgs) c.msg = Math.floor(Math.random() * it.msgs.length);
       if (!it.release) stash({ k: 'catch', id: it.id, kg: c.kg, ...(c.shiny && { shiny: true }), ...(it.msgs && { m: c.msg }) });
-      this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in the dex' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your inventory'));
+      this.showCard(c, true, (r.first ? 'First ' + (it.kind === 'junk' ? 'find' : 'catch') + '! New in your notebook' : r.record ? 'New personal best!' : 'Personal best: ' + fmtKg(r.prevKg)) + (it.release ? '' : ' · in your inventory'));
       if (c.shiny) {
         this.sting();
         this.ctx.chat?.system('✦ You caught a shiny ' + it.name + '!');
@@ -619,8 +620,8 @@ export class Fishing {
       if (why) this.ctx.toast(why, 1400);
       return;
     }
-    const hold = playing && (this.mouseHeld || this.spaceHeld);
-    const pressed = playing && this.pressed;
+    const hold = playing && !this.stowed && (this.mouseHeld || this.spaceHeld);
+    const pressed = playing && !this.stowed && this.pressed;
     this.pressed = false;
     if (pressed && !this.el.card.hidden && this.state === 'idle' && performance.now() > this.cardUntil - 4400) this.el.card.hidden = true;
     const run = playing ? dt : 0;
@@ -696,8 +697,8 @@ export class Fishing {
   updateRig(dt, cam, avatar, camera, P) {
     const r = this.rig, fp = cam.fpView;
     const roll = this.state === 'reel' && this.mg ? Math.sin(this.time * 9) * 0.06 * (0.4 + this.mg.d) : 0;
-    r.rod.visible = !fp;
-    this.fp.visible = fp;
+    r.rod.visible = !fp && !this.stowed;
+    this.fp.visible = fp && !this.stowed;
     if (fp) {
       this.fp.position.copy(FP_GRIP).applyQuaternion(camera.quaternion).add(camera.position);
       this.fp.quaternion.copy(camera.quaternion);

@@ -8,6 +8,7 @@ import { heightAt } from '../world/terrain.js';
 import { QUALITY } from '../core/quality.js';
 import { makeFight, isCombat } from './npcfight.js';
 import { bindings as K } from '../core/bindings.js';
+import { hitTargets } from '../core/targets.js';
 
 const POPULATION = 340;
 const RADIUS = 170;
@@ -199,6 +200,7 @@ export function addCrowd(data, group, paint, ground) {
       pose: new Float32Array(7),
       st: 0,
       paint: new PaintMarks(),
+      hit: (info) => (c.rt === rt ? fight.hit(c, info) : undefined),
     };
     c.rt = rt;
     c.fight = null;
@@ -422,7 +424,7 @@ export function addCrowd(data, group, paint, ground) {
     rt.target.st = rt.look.style | (umbrella ? 32 : 0);
   };
 
-  return {
+  const crowd = {
     update(dt, focus, weather, hour) {
       if (!focus) return;
       focusPos.copy(focus);
@@ -481,6 +483,9 @@ export function addCrowd(data, group, paint, ground) {
         if (d < best && Math.abs(focusPos.y - rt.y) < 2.5) { best = d; candidate = c; }
       }
     },
+    get count() {
+      return active.length;
+    },
     each(fn) {
       for (const c of active) if (c.rt && c.rt.fade > 0.5) fn(c.rt.x, c.rt.y, c.rt.z);
     },
@@ -517,6 +522,8 @@ export function addCrowd(data, group, paint, ground) {
       hud.render(items, camera, show);
     },
   };
+  hitTargets.add(crowd);
+  return crowd;
 }
 
-export const emptyCrowd = () => ({ update() {}, each() {}, targets: () => [], greet() {}, attach() {}, hud() {} });
+export const emptyCrowd = () => ({ count: 0, update() {}, each() {}, targets: () => [], greet() {}, attach() {}, hud() {} });

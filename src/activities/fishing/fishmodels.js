@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../../render/paint.js';
+import { Studio } from '../../render/studio.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const col = (hex) => new THREE.Color(hex);
@@ -442,6 +443,7 @@ export class LootModels {
     this.sparkleGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
     this.materials = [this.mat, this.gold, this.opal, this.sparkleMat];
     this.icons = new Map();
+    this.photos = new Map();
   }
 
   get(item) {
@@ -470,17 +472,23 @@ export class LootModels {
     return url;
   }
 
-  renderIcon(item, shiny, sil) {
-    const W = 256, H = 192, r = this.renderer;
-    if (!this.iconScene) {
-      const s = (this.iconScene = new THREE.Scene());
-      s.add(new THREE.HemisphereLight('#ffffff', '#9aa6b4', 2.2));
-      const sun = new THREE.DirectionalLight('#ffffff', 2.4);
-      sun.position.set(1.5, 3, -2);
-      s.add(sun);
-      this.iconCam = new THREE.PerspectiveCamera(26, W / H, 0.01, 100);
+  photo(item, { shiny = false } = {}) {
+    const key = item.id + (shiny ? '*' : '');
+    if (this.photos.has(key)) return this.photos.get(key);
+    let url = '';
+    if (this.renderer) {
+      const { mesh, elev } = this.subject(item, shiny, false);
+      const backdrop = item.kind === 'junk' || item.kind === 'treasure' ? 'shore' : item.water === 'fresh' ? 'fresh' : 'sea';
+      url = this.studio.photo(mesh, { elev, backdrop, seed: item.id });
+    }
+    this.photos.set(key, url);
+    return url;
+  }
+
+  subject(item, shiny, sil) {
+    if (!this.studio) {
+      this.studio = new Studio(this.renderer);
       this.iconMesh = new THREE.Mesh();
-      s.add(this.iconMesh);
       const flat = { flatShading: true, side: THREE.DoubleSide };
       this.iconMats = {
         mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, ...flat }),
@@ -488,51 +496,26 @@ export class LootModels {
         opal: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.35, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 820, emissive: '#2a2440', envMap: this.env, ...flat }),
         sil: new THREE.MeshBasicMaterial({ color: '#4a5560', side: THREE.DoubleSide }),
       };
-      this.rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.FloatType });
-      this.px = new Float32Array(W * H * 4);
-      this.cv = document.createElement('canvas');
-      this.cv.width = W;
-      this.cv.height = H;
-      this.out = document.createElement('canvas');
-      this.out.width = W / 2;
-      this.out.height = H / 2;
     }
-    const d = this.get(item), m = this.iconMesh, cam = this.iconCam;
-    const mat = this.material(item, shiny);
+    const d = this.get(item), m = this.iconMesh, mat = this.material(item, shiny);
     m.geometry = d.geo;
     m.material = sil ? this.iconMats.sil : mat === this.gold ? this.iconMats.gold : mat === this.opal ? this.iconMats.opal : this.iconMats.mat;
     const top = ['crab', 'turtle'].includes(d.t), side = d.t === 'fish';
     m.rotation.set(0, side ? 0 : top ? 0.5 : 0.6, 0);
-    m.updateMatrixWorld();
-    const box = d.geo.boundingBox.clone().applyMatrix4(m.matrixWorld), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
-    const elev = side ? 0.14 : top ? 0.75 : 0.35, fov = (cam.fov * Math.PI) / 180;
-    const fit = Math.max(size.y / 2 / Math.tan(fov / 2), size.x / 2 / Math.tan(fov / 2) / cam.aspect, size.z / 2 / Math.tan(fov / 2) / cam.aspect) * 1.18 + Math.max(size.x, size.z) / 2;
-    cam.position.set(c.x, c.y + Math.sin(elev) * fit, c.z - Math.cos(elev) * fit);
-    cam.lookAt(c);
-    const prev = r.getRenderTarget(), clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
-    r.setRenderTarget(this.rt);
-    r.setClearColor(0x000000, 0);
-    r.clear();
-    r.render(this.iconScene, cam);
-    r.readRenderTargetPixels(this.rt, 0, 0, W, H, this.px);
-    r.setRenderTarget(prev);
-    r.setClearColor(clear, alpha);
-    const g = this.cv.getContext('2d'), img = g.createImageData(W, H), px = this.px;
-    const enc = (v) => Math.round(255 * Math.min(1, v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const i = ((H - 1 - y) * W + x) * 4, o = (y * W + x) * 4, a = Math.min(1, px[i + 3]);
-        const un = a > 0 ? 1 / a : 0;
-        img.data[o] = enc(px[i] * un);
-        img.data[o + 1] = enc(px[i + 1] * un);
-        img.data[o + 2] = enc(px[i + 2] * un);
-        img.data[o + 3] = Math.round(a * 255);
-      }
+    return { mesh: m, elev: side ? 0.14 : top ? 0.75 : 0.35 };
+  }
+
+  renderIcon(item, shiny, sil) {
+    const { mesh, elev } = this.subject(item, shiny, sil);
+    const cv = this.studio.shoot(mesh, { elev });
+    if (!this.out) {
+      this.out = document.createElement('canvas');
+      this.out.width = cv.width / 2;
+      this.out.height = cv.height / 2;
     }
-    g.putImageData(img, 0, 0);
     const og = this.out.getContext('2d');
-    og.clearRect(0, 0, W / 2, H / 2);
-    og.drawImage(this.cv, 0, 0, W / 2, H / 2);
+    og.clearRect(0, 0, this.out.width, this.out.height);
+    og.drawImage(cv, 0, 0, this.out.width, this.out.height);
     return this.out.toDataURL();
   }
 }

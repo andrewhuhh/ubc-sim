@@ -29,6 +29,7 @@ export class Held {
     this.cur = null;
     this.flat = false;
     this.t = 0;
+    this.stowed = false;
     this.props = makeProps();
     this.out = { eye: new THREE.Vector3(), at: new THREE.Vector3(), k: 0 };
   }
@@ -121,6 +122,8 @@ export class Held {
       this.t = this.flat ? 0 : Math.max(0, this.t - dt / TIME);
       if (this.t <= 0) this.cur = this.goal;
     } else if (this.cur) this.t = this.flat ? 1 : Math.min(1, this.t + dt / TIME);
+    const stow = !!(this.goal || this.cur);
+    if (stow !== this.stowed) this.ctx.stow?.(this.stowed = stow);
     const obj = this.objs.get(this.cur);
     if (!obj) return Object.values(this.props).includes(avatar.prop) && avatar.detachFromHands();
     avatar.attachToHands(this.props[obj.prop], obj.pose, this.flat ? 0 : this.t);

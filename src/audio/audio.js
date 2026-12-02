@@ -385,6 +385,13 @@ export class Soundscape {
     this.grain(t, { f: 900, q: 0.8, gain: 0.12, decay: 0.08 });
   }
 
+  shutter() {
+    if (!this.live()) return;
+    const t = this.ctx.currentTime;
+    this.grain(t, { f: 3200, q: 1.4, gain: 0.16, decay: 0.025 });
+    this.grain(t + 0.07, { f: 2100, q: 1.2, gain: 0.12, decay: 0.04 });
+  }
+
   tick() {
     if (!this.live()) return;
     const ctx = this.ctx, t = ctx.currentTime;

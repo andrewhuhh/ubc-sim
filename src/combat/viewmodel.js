@@ -73,6 +73,67 @@ const paintVm = (vmScale) => {
   return mat;
 };
 
+export class AmmoReadout {
+  constructor() {
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = 160;
+    this.canvas.height = 96;
+    this.g = this.canvas.getContext('2d');
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.key = '';
+  }
+
+  draw(mag, max, reload) {
+    const key = mag + '|' + max + '|' + Math.round(reload * 12);
+    if (key === this.key) return;
+    this.key = key;
+    const g = this.g, W = 160, H = 96;
+    const color = reload >= 0 ? '#f2a900' : mag === 0 ? '#ff4d6d' : mag <= max * 0.25 ? '#ffb020' : '#5ff3ff';
+    g.fillStyle = '#060c18';
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#1d2a44';
+    g.lineWidth = 4;
+    g.strokeRect(2, 2, W - 4, H - 4);
+    g.fillStyle = color;
+    g.shadowColor = color;
+    g.shadowBlur = 10;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = 'bold 60px ui-monospace, Menlo, Consolas, monospace';
+    g.fillText(reload >= 0 ? '--' : String(mag).padStart(2, '0'), W / 2, 42);
+    g.shadowBlur = 0;
+    const k = reload >= 0 ? reload : max ? mag / max : 0;
+    g.globalAlpha = 0.25;
+    g.fillRect(14, 78, W - 28, 8);
+    g.globalAlpha = 1;
+    g.fillRect(14, 78, (W - 28) * Math.max(0, Math.min(1, k)), 8);
+    this.tex.needsUpdate = true;
+  }
+}
+
+const screenVm = (vmScale, map) => {
+  const mat = new THREE.MeshBasicMaterial({ map, toneMapped: false });
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uVmScale = vmScale;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uVmScale;')
+      .replace('#include <logdepthbuf_vertex>', 'gl_Position.xy *= uVmScale;\n#include <logdepthbuf_vertex>');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <logdepthbuf_fragment>', '#include <logdepthbuf_fragment>\n#if defined( USE_LOGARITHMIC_DEPTH_BUFFER )\n\tgl_FragDepth *= 0.05;\n#endif');
+  };
+  mat.customProgramCacheKey = () => 'paint-viewmodel-screen';
+  return mat;
+};
+
+function placeScreen(mesh, spec) {
+  const sc = spec.screen;
+  mesh.visible = !!sc;
+  if (!sc) return;
+  mesh.position.fromArray(sc.at).multiplyScalar(SCALE);
+  mesh.rotation.set(0, -Math.PI / 2, 0);
+  mesh.scale.set(sc.size[0] * SCALE, sc.size[1] * SCALE, 1);
+}
+
 export class Viewmodel {
   constructor(scene) {
     this.fov = { value: 1 };
@@ -83,8 +144,12 @@ export class Viewmodel {
       m.frustumCulled = false;
       m.renderOrder = 10;
     }
+    this.readout = new AmmoReadout();
+    this.screen = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), screenVm(this.fov, this.readout.tex));
+    this.screen.frustumCulled = false;
+    this.screen.renderOrder = 11;
     this.root = new THREE.Group();
-    this.root.add(this.mesh, this.slider);
+    this.root.add(this.mesh, this.slider, this.screen);
     this.root.visible = false;
     scene.add(this.root);
     this.spec = null;
@@ -127,6 +192,7 @@ export class Viewmodel {
     this.muzzle.fromArray(spec.muzzle).multiplyScalar(SCALE);
     this.cycleT = 1e9;
     this.slide = 0;
+    placeScreen(this.screen, spec);
     if (!first) this.swap = 1;
     this.rebuild();
   }
@@ -222,8 +288,15 @@ export class HeldMarker {
     this.mesh.geometry = heldGeo.get(spec.id);
     const S = SCALE * HELD;
     this.mesh.position.copy(GRIP).add(new THREE.Vector3(spec.grip[0] * S, -spec.grip[1] * S, spec.grip[2] * S));
+    if (this.screen) placeScreen(this.screen, spec);
     this.fore.set(-spec.fore[0] * S, spec.fore[1] * S, -spec.fore[2] * S).add(this.mesh.position);
     this.muzzle.fromArray(spec.muzzle).multiplyScalar(SCALE);
+  }
+
+  showReadout(readout) {
+    this.screen = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: readout.tex, toneMapped: false }));
+    this.mesh.add(this.screen);
+    placeScreen(this.screen, this.spec);
   }
 
   muzzleWorld(out) {
