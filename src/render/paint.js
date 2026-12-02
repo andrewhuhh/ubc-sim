@@ -309,9 +309,8 @@ export class PaintPost {
       '  gl_FragColor = s / w; }',
       { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
     );
-    // Pigment pooling and wash adapted from glsl-studies print/07 and print/08 (MIT); see THIRD_PARTY_NOTICES.md.
     this.final = pass(
-      'uniform sampler2D tScene, tGlow, tDepth, tPaper; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uPigment, uPaper, uWash, uScope, uAspect, uLens; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
+      'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uScope, uAspect, uLens; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
       'vec2 lensUv( vec2 p0 ){ if ( uLens <= 0.0 ) return p0; vec2 a = vec2( uAspect, 1.0 ), p = ( p0 - 0.5 ) * a; float k = 0.32 * uLens, rc = 0.25 * ( uAspect * uAspect + 1.0 );\n' +
       '  return 0.5 + p * ( 1.0 + k * dot( p, p ) ) / ( 1.0 + k * rc ) / a; }\n' +
       'vec2 scopeUv( vec2 p0 ){ p0 = lensUv( p0 ); if ( uScope <= 0.0 ) return p0; vec2 p = ( p0 - 0.5 ) * vec2( uAspect, 1.0 ); float r = length( p ) / 0.46;\n' +
@@ -331,12 +330,6 @@ export class PaintPost {
       '    }\n' +
       '    c *= max( 0.3, 1.0 - uAO * 0.5 * occ * 0.125 * step( dz, 0.9999 ) );\n' +
       '  }\n' +
-      '  if ( uPigment > 0.0 ) {\n' +
-      '    float le = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ), lg = dot( g, vec3( 0.2126, 0.7152, 0.0722 ) ), k = ( lg - le ) / ( lg + le + 0.02 );\n' +
-      '    c *= 1.0 - uPigment * 0.3 * smoothstep( 0.02, 0.3, k ) + uPigment * 0.06 * smoothstep( 0.02, 0.3, -k );\n' +
-      '    c = mix( c, g * ( le / max( lg, 1e-3 ) ), uWash * ( 1.0 - smoothstep( 0.04, 0.2, abs( k ) ) ) );\n' +
-      '    c *= 1.0 + uWash * ( texture2D( tPaper, gl_FragCoord.xy / 1400.0 ).r - 0.5 ) * 0.5;\n' +
-      '  }\n' +
       '  c += max( g - uThreshold, 0.0 ) * uBloom;\n' +
       '  vec3 screen = 1.0 - ( 1.0 - clamp( c, 0.0, 1.0 ) ) * ( 1.0 - clamp( g, 0.0, 1.0 ) * 0.85 );\n' +
       '  c = mix( c, max( c, screen ), uDiffusion );\n' +
@@ -354,7 +347,6 @@ export class PaintPost {
       '    if ( ink > 0.0 ) ink *= min( sc.a, min( min( texture2D( tScene, uv - vec2( o.x, 0.0 ) ).a, texture2D( tScene, uv + vec2( o.x, 0.0 ) ).a ), min( texture2D( tScene, uv - vec2( 0.0, o.y ) ).a, texture2D( tScene, uv + vec2( 0.0, o.y ) ).a ) ) );\n' +
       '    d = mix( d, uInk, ink * uInkAmt );\n' +
       '  }\n' +
-      '  if ( uPaper > 0.0 ) d *= 1.0 + uPaper * ( texture2D( tPaper, gl_FragCoord.xy / 256.0 ).r - 0.5 ) * 0.2 * ( 0.4 + 0.6 * ( 1.0 - l ) );\n' +
       '  d *= 1.0 - uVignette * smoothstep( 0.35, 0.95, length( vUv - 0.5 ) );\n' +
       '  if ( uScope > 0.0 ) { float r = length( ( vUv - 0.5 ) * vec2( uAspect, 1.0 ) ) / 0.46;\n' +
       '    d *= mix( 1.0, ( 1.0 - smoothstep( 0.97, 1.0, r ) ) * ( 1.0 - 0.4 * smoothstep( 0.7, 1.0, r ) ), uScope ); }\n' +
@@ -362,12 +354,12 @@ export class PaintPost {
       '  #include <colorspace_fragment>\n' +
       '}',
       {
-        tScene: { value: null }, tGlow: { value: null }, tPaper: { value: null },
+        tScene: { value: null }, tGlow: { value: null },
         uDiffusion: { value: 0.1 }, uBloom: { value: 0.55 }, uThreshold: { value: 0.75 },
         uSat: { value: 1.06 }, uVignette: { value: 0.42 }, uContrast: { value: 0.32 },
         tDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uLogFar: { value: 1 }, uInk: { value: new THREE.Color(0.1, 0.11, 0.18) }, uInkAmt: { value: 0.7 }, uInkEdge: { value: 0.006 }, uInkPx: { value: 1.5 },
         uLift: { value: new THREE.Vector3(-0.01, 0.0, 0.03) }, uGain: { value: new THREE.Vector3(0.02, 0.008, -0.022) },
-        uAO: { value: 0 }, uPigment: { value: 0 }, uPaper: { value: 0 }, uWash: { value: 0 }, uScope: { value: 0 }, uAspect: { value: 1 }, uLens: { value: 0 },
+        uAO: { value: 0 }, uScope: { value: 0 }, uAspect: { value: 1 }, uLens: { value: 0 },
       },
       { toneMapped: true },
     );

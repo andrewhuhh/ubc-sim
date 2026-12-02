@@ -1,6 +1,6 @@
 # Third-party notices
 
-The Look presets (Settings → Look), wind, water and beach shading adapt small pieces of [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan. Nothing from it runs as a per-pixel ray-marcher here: the masonry, glazing and paper patterns are baked once into tiling textures at load (`src/render/bake.js`), and the watercolour terms are a few lines in the post pass (`src/render/paint.js`), and the wind, water and sand terms live in `src/render/wind.js` and `src/render/water.js`. Each adapted file carries a comment naming its source.
+The Look presets (Settings → Look), wind, water and beach shading adapt small pieces of [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan. Nothing from it runs as a per-pixel ray-marcher here: the masonry and glazing patterns are baked once into tiling textures at load (`src/render/bake.js`), and the wind, water and sand terms live in `src/render/wind.js` and `src/render/water.js`. Each adapted file carries a comment naming its source.
 
 ## Adapted glsl-studies shaders
 
@@ -9,9 +9,6 @@ The Look presets (Settings → Look), wind, water and beach shading adapt small 
 | Brick facade texture (Grounded) | construction/08 Flemish brick bond | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-08-flemish-brick-bond) |
 | Plaza cobblestone texture (Grounded) | construction/14 cobblestones | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-14-cobblestones) |
 | Glass curtain-wall texture (Grounded) | construction/15 glass curtain wall | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-15-glass-curtain-wall) |
-| Pigment pooling at shadow edges (Painterly) | print/07 watercolor pigment gathering at a drying edge | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-print-lib-07-watercolor-pigment-gathering-at-a-drying-edge) |
-| Soft wash and backrun bloom (Painterly) | print/08 watercolor backrun bloom | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-print-lib-08-watercolor-backrun-bloom) |
-| Paper tooth texture (Painterly) | print/09 graphite catching on paper tooth | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-print-lib-09-graphite-catching-on-paper-tooth) |
 | Wind on trees, impostors, grass, shrubs and flags | common/wind.glsl | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-common-wind) |
 | Rain rings on ponds and fountains | liquids/14 rain rings on a pond | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-liquids-lib-14-rain-rings-on-a-pond) |
 | Ocean swell and chop | liquids/12 deep water swell | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-liquids-lib-12-deep-water-swell) |
