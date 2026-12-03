@@ -235,6 +235,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Coastal cutthroat trout can be caught at the Southwest beaches again.
 - Picking produce and taking seeds with a full backpack no longer counts as picked or claimed.
 - Tree trunks and limbs near the camera, or between the camera and the player, now fade out as a whole tree in one short dissolve instead of holding a stippled band along the trunk.
 - Bronze statues and metal artworks no longer render almost black (there is no environment map for metals to reflect).
