@@ -1,5 +1,6 @@
 // UI token ratchet: counts raw values that belong in src/ui/kit/tokens.css (font sizes, durations,
-// easing curves, z-index layers) in every stylesheet and fails when a file gains any.
+// easing curves, z-index layers, spacing in padding/margin/gap, and colour literals) in every stylesheet
+// and fails when a file gains any. A 0 or 1 px spacing value (hairlines) is allowed.
 // node tools/ui-check.mjs          check against tools/ui-baseline.json
 // node tools/ui-check.mjs --write  rewrite the baseline (commit it; counts should only go down)
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
@@ -15,6 +16,8 @@ const RULES = {
   duration: /(?:transition|animation)(?:-duration|-delay)?\s*:[^;{}]*?(?<![\w-])\d*\.?\d+m?s\b/g,
   easing: /cubic-bezier\(/g,
   'z-index': /z-index\s*:\s*-?(?:[4-9]|\d{2,})\b/g,
+  spacing: /(?<![\w-])(?:padding|margin|gap|row-gap|column-gap)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?\s*:[^;{}]*?(?<![\w.-])(?:[2-9]|\d{2,}|\d*\.\d+)px\b/g,
+  colour: /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g,
 };
 
 function sheets(dir, out = []) {
