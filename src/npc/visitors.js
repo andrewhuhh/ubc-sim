@@ -6,7 +6,6 @@ import { QUALITY } from '../core/quality.js';
 import { ambient, REST } from './chatter.js';
 
 const RADIUS = 130;
-const NEAR = QUALITY.npcNear;
 const BUDGET = QUALITY.visitors;
 const DOG_MAX = Math.ceil(BUDGET / 3);
 const STROLLER_MAX = Math.ceil(BUDGET / 8);
@@ -351,7 +350,7 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
 
   const budget = () => {
     const h = hourNow, f = h >= 8 && h < 19 ? 1 : h >= 6 && h < 22 ? 0.6 : 0.15;
-    return Math.round(BUDGET * f * (wetNow ? 0.5 : 1));
+    return Math.round(Math.min(BUDGET, QUALITY.visitors) * f * (wetNow ? 0.5 : 1));
   };
 
   const say = (o, text, ms = 3200) => {
@@ -514,7 +513,7 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
       if (Math.abs(a) < 1.9) yaw = clamp(a, -1.1, 1.1);
     }
     m.headYaw += (yaw - m.headYaw) * (1 - Math.exp(-5 * dt));
-    m.far = m.far ? d > NEAR - 4 : d > NEAR;
+    m.far = m.far ? d > QUALITY.npcNear - 4 : d > QUALITY.npcNear;
     const bob = Math.abs(Math.sin(m.phase)) * Math.min(A.bob, m.speed * 0.035);
     q.setFromAxisAngle(up, m.heading);
     if (m.far) {
@@ -535,7 +534,7 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
     dg.wag += ((dg.petT > 0 ? 1 : d < 6 ? 0.6 : 0.2) - dg.wag) * (1 - Math.exp(-3 * dt));
     if (dg.speed < 0.2 && d < 6) dg.heading += angleDiff(dg.heading, Math.atan2(focus.x - dg.x, focus.z - dg.z)) * (1 - Math.exp(-1.5 * dt));
     dg.phase += dg.speed * dt * 7 / dg.size;
-    dg.far = dg.far ? d > NEAR - 4 : d > NEAR;
+    dg.far = dg.far ? d > QUALITY.npcNear - 4 : d > QUALITY.npcNear;
     q.setFromAxisAngle(up, dg.heading);
     p.set(dg.x, dg.y + Math.abs(Math.sin(dg.phase)) * Math.min(0.03, dg.speed * 0.02) * dg.size, dg.z);
     m4.compose(p, q, sc.setScalar(dg.size * (dg.far ? fade : 1)));

@@ -451,6 +451,18 @@ export class PaintPost {
     const r = this.renderer;
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
+    const U = this.final.uniforms, lite = !QUALITY.post && [U.uBloom.value, U.uDiffusion.value, U.uAO.value];
+    if (lite) U.uBloom.value = U.uDiffusion.value = U.uAO.value = 0;
+    else this.glow();
+    U.tScene.value = this.scene.texture;
+    U.tGlow.value = this.a.texture;
+    U.tDepth.value = this.scene.depthTexture;
+    U.uLogFar.value = Math.log2(camera.far + 1);
+    this.run(this.final, null);
+    if (lite) [U.uBloom.value, U.uDiffusion.value, U.uAO.value] = lite;
+  }
+
+  glow() {
     this.down.uniforms.tSrc.value = this.scene.texture;
     this.down.uniforms.tDepth.value = this.scene.depthTexture;
     this.run(this.down, this.a);
@@ -461,10 +473,5 @@ export class PaintPost {
     this.blur.uniforms.tSrc.value = this.b.texture;
     this.blur.uniforms.uDir.value.set(0, this.scale / qh);
     this.run(this.blur, this.a);
-    this.final.uniforms.tScene.value = this.scene.texture;
-    this.final.uniforms.tGlow.value = this.a.texture;
-    this.final.uniforms.tDepth.value = this.scene.depthTexture;
-    this.final.uniforms.uLogFar.value = Math.log2(camera.far + 1);
-    this.run(this.final, null);
   }
 }
