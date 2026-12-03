@@ -39,8 +39,11 @@ function retireCloth(data) {
   return data;
 }
 
+/** How many unacknowledged writers a save keeps in `writes`; only past this is the oldest dropped, raising `writesFloor`. */
+const WRITERS_MAX = 512, ACKS_MAX = 64;
+
 /** The save as clients see it: sections with only their `v` and `keys`, and no server bookkeeping. */
-const visible = ({ econ, ...data }) => ({
+const visible = ({ econ, writes, writesFloor, ...data }) => ({
   ...data,
   sections: Object.fromEntries(Object.entries(data.sections).map(([name, { v, keys }]) => [name, { v, keys }])),
 });
@@ -72,12 +75,16 @@ export async function closetFit(env, accountId, fit) {
   return fitFromCloset(fit, row ? economyOf(stored(row)).closet : null);
 }
 
-/** Writes the save if it is still at `expected`. Returns false when another write got there first. Logs a cloth sale (retireCloth) it stores. */
-export async function writeSave(env, accountId, expected, data, now) {
+/**
+ * Writes the save if it is still at `expected`. Returns false when another write got there first. Logs a cloth sale (retireCloth) it stores.
+ * Statements in `also` run in the same transaction right after the write, where changes() is 1 only if the write took.
+ */
+export async function writeSave(env, accountId, expected, data, now, also = []) {
   const text = JSON.stringify(data);
-  const res = expected === 0
-    ? await env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now).run()
-    : await env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ? WHERE account_id = ? AND version = ?').bind(text, now, accountId, expected).run();
+  const write = expected === 0
+    ? env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now)
+    : env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ? WHERE account_id = ? AND version = ?').bind(text, now, accountId, expected);
+  const res = also.length ? (await env.DB.batch([write, ...also]))[0] : await write.run();
   const retired = res.meta.changes && RETIRED.get(data);
   if (retired) {
     RETIRED.delete(data);
@@ -89,7 +96,8 @@ export async function writeSave(env, accountId, expected, data, now) {
 /** GET /api/save */
 export async function getSave(env, accountId) {
   const row = await env.DB.prepare('SELECT version, data, updated_at FROM saves WHERE account_id = ?').bind(accountId).first();
-  const body = row ? { version: row.version, updatedAt: row.updated_at, data: visible(stored(row)) } : { version: 0, updatedAt: null, data: null };
+  const data = row && stored(row);
+  const body = row ? { version: row.version, updatedAt: row.updated_at, data: visible(data), ...(data.writes ? { writes: data.writes, writesFloor: data.writesFloor || 0 } : {}) } : { version: 0, updatedAt: null, data: null };
   return json(body, 200, { ETag: '"' + body.version + '"' });
 }
 
@@ -98,6 +106,11 @@ export async function getSave(env, accountId) {
  * which is how the first-sign-in import writes). A stale version gets 412 with the current one.
  * The body may carry only the sections that changed; the others are kept. OWNED keys are never taken (a
  * section keeps the server's copy of them): a PUT that carries them is logged, and `adjusted` carries the server's copy.
+ * A Save-Write header (`<writer>:<write>`) names the write: the save keeps each writer's last landed write and
+ * the version it made until the writer acknowledges it, and GET returns them as `writes`, so a device whose
+ * answer was lost can tell whether its write landed. Save-Ack lists writers whose outcome the device has seen;
+ * a write that lands retires them. Only past WRITERS_MAX unacknowledged writers is the oldest dropped, raising
+ * `writesFloor` to its version, which tells a device that can no longer tell.
  */
 export async function putSave(env, accountId, request, now = Date.now()) {
   const match = /^(?:W\/)?"?(\d+)"?$/.exec((request.headers.get('If-Match') || '').trim());
@@ -112,6 +125,17 @@ export async function putSave(env, accountId, request, now = Date.now()) {
     const keys = Object.fromEntries(Object.entries(section.keys).filter(([k]) => !OWNED.includes(k)));
     const kept = Object.fromEntries(Object.entries(data.sections[name]?.keys || {}).filter(([k]) => OWNED.includes(k)));
     if (Object.keys(keys).length || Object.keys(kept).length) data.sections[name] = { v: section.v, keys: { ...keys, ...kept } };
+  }
+  const write = /^([\w-]{1,32}):([\w-]{1,32})$/.exec(request.headers.get('Save-Write') || '');
+  if (write) {
+    const writes = { ...data.writes };
+    for (const acked of (request.headers.get('Save-Ack') || '').split(',').slice(0, ACKS_MAX)) if (acked !== write[1]) delete writes[acked];
+    writes[write[1]] = [write[2], expected + 1];
+    for (const [old, [, v]] of Object.entries(writes).sort((a, b) => a[1][1] - b[1][1]).slice(0, -WRITERS_MAX)) {
+      delete writes[old];
+      data.writesFloor = Math.max(data.writesFloor || 0, v);
+    }
+    data.writes = writes;
   }
   const anomaly = sent.length ? { kind: 'owned_put', detail: { keys: sent } } : null;
   if (!(await writeSave(env, accountId, expected, data, now))) throw new HttpError(412, 'version_conflict', { version: await saveVersion(env, accountId) });

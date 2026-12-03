@@ -27,17 +27,17 @@ const short = (c) => money(c).replace(/\.00$/, '');
 const tierName = (b) => (TIERS.find((t) => t.key === b.tier)?.name ?? b.name).trim().replace(' Stylebox', '');
 const ease = (t) => t * t * (3 - 2 * t);
 const _v = new THREE.Vector3();
+const drop = (p) => {
+  p.obj.removeFromParent();
+  p.obj.children[0]?.userData.dispose?.();
+};
 let shared = null, thumbs = null;
 const propMat = () => shared || (shared = propMaterial());
 
 /** A box's icon: its parcel rendered with its label, the same thumbnail the Parcels shelf shows. Cached. */
 function icon(b) {
   thumbs ||= new Thumbs({ size: 128 });
-  return thumbs.cache.get('box:' + b.id) || thumbs.shoot({ key: 'box:' + b.id, make: () => {
-    const object = makeParcel(b.id).group;
-    object.userData.dispose = () => object.traverse((o) => o.geometry?.dispose());
-    return { object, view: { yaw: 0.55, elev: 0.45, pad: 1.02 } };
-  } });
+  return thumbs.cache.get('box:' + b.id) || thumbs.shoot({ key: 'box:' + b.id, make: () => ({ object: makeParcel(b.id).group, view: { yaw: 0.55, elev: 0.45, pad: 1.02 } }) });
 }
 
 /** A wrapped parcel as one vertex-coloured geometry, sitting on y = 0. */
@@ -372,7 +372,7 @@ export class Stall {
     wrapG.rotation.y = i * 1.7;
     this.root.add(wrapG);
     this.pile.push({ obj: wrapG, t: 0 });
-    if (this.pile.length > TRAY) this.pile.shift().obj.removeFromParent();
+    if (this.pile.length > TRAY) drop(this.pile.shift());
     this.pile.forEach((p, j) => p.obj.position.set(this.tray.x - 0.14 + (j % 3) * 0.14, this.tray.y, this.tray.z - 0.06 + Math.floor(j / 3) * 0.12));
   }
 
@@ -396,7 +396,7 @@ export class Stall {
       }
     }
     for (const p of this.pile) p.t += dt;
-    while (this.pile.length && this.pile[0].t > 180) this.pile.shift().obj.removeFromParent();
+    while (this.pile.length && this.pile[0].t > 180) drop(this.pile.shift());
     for (const h of this.hands) {
       h.t += dt;
       const w = h.t < 0.3 ? h.t / 0.3 : h.t < 1.6 ? 1 : Math.max(0, 1 - (h.t - 1.6) / 0.3);

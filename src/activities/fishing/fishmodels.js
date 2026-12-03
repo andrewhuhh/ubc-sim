@@ -472,17 +472,17 @@ export class LootModels {
     return url;
   }
 
-  photo(item, { shiny = false } = {}) {
-    const key = item.id + (shiny ? '*' : '');
+  photo(item, { shiny = false, canvas = false } = {}) {
+    const key = item.id + (shiny ? '*' : '') + (canvas ? '#' : '');
     if (this.photos.has(key)) return this.photos.get(key);
-    let url = '';
+    let out = canvas ? null : '';
     if (this.renderer) {
       const { mesh, elev } = this.subject(item, shiny, false);
       const backdrop = item.kind === 'junk' || item.kind === 'treasure' ? 'shore' : item.water === 'fresh' ? 'fresh' : 'sea';
-      url = this.studio.photo(mesh, { elev, backdrop, seed: item.id });
+      out = this.studio.photo(mesh, { elev, backdrop, seed: item.id, canvas });
     }
-    this.photos.set(key, url);
-    return url;
+    this.photos.set(key, out);
+    return out;
   }
 
   subject(item, shiny, sil) {
@@ -507,16 +507,7 @@ export class LootModels {
 
   renderIcon(item, shiny, sil) {
     const { mesh, elev } = this.subject(item, shiny, sil);
-    const cv = this.studio.shoot(mesh, { elev });
-    if (!this.out) {
-      this.out = document.createElement('canvas');
-      this.out.width = cv.width / 2;
-      this.out.height = cv.height / 2;
-    }
-    const og = this.out.getContext('2d');
-    og.clearRect(0, 0, this.out.width, this.out.height);
-    og.drawImage(cv, 0, 0, this.out.width, this.out.height);
-    return this.out.toDataURL();
+    return this.studio.icon(mesh, { elev });
   }
 }
 

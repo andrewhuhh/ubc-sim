@@ -3,7 +3,8 @@ import { paintMaterial, readable } from '../../render/paint.js';
 import { CLUB_WEAPONS } from '../../combat/weapons.js';
 import { POST } from '../../world/colliders.js';
 import { ARCHERY as A } from './clubdata.js';
-import { frame, merge, post, beam, block, solid, canvasTex, signTexture, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { frame, merge, post, beam, block, solid, canvasTex, signTexture, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { mapIcon } from '../../ui/maptiles.js';
 import { bindings as K } from '../../core/bindings.js';
 
 const POOL = 24, FACE_Y = 1.3, BOSS = 1.3, V_FULL = CLUB_WEAPONS.bow.speedMax;
@@ -162,7 +163,7 @@ export class Archery {
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     for (let i = 0; i < POOL; i++) this.arrowMesh.setMatrixAt(i, zero);
     scene.add(this.arrowMesh);
-    mapIcon(this.ctx.mapImage, A.at[0], A.at[1], (g, x, y) => {
+    mapIcon(this.ctx.mapTiles, A.at[0], A.at[1], (g, x, y) => {
       for (const [c, r] of [['#2a6fdb', 6], ['#d8282f', 4], ['#f6c400', 2]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = c; g.fill(); }
     });
   }

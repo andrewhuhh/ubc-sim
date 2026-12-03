@@ -1,12 +1,33 @@
 import { ECON } from '../src/net/protocol.js';
-import { apply, WALLET_MAX } from '../src/economy/actions.js';
+import { apply, retarget, named, WALLET_MAX } from '../src/economy/actions.js';
 import { fitFromCloset } from '../src/economy/closet.js';
+import { gearOf } from '../src/economy/gear.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
 import { announce, catchEvent, whereIs } from './news.js';
 
-const TRIES = 4, CIDS = 16;
+const TRIES = 4;
+/**
+ * Per client id (cid), the last act number taken and, for its latest RECEIPTS item-making acts, the uid each got:
+ * in the econ_cids table (migration 0009), written with the save and kept as long as the account. Until that table
+ * exists, in the save's econ book (`seen`), as before: there only the BOOK_CIDS ids used last are kept.
+ */
+const RECEIPTS = 256, BOOK_CIDS = 16;
+const REF = /^([\w-]{1,40}):(\d{1,15})$/;
+
+/** The econ_cids rows of `cids` as a Map; null while the table doesn't exist yet. */
+async function cidRows(env, accountId, cids) {
+  try {
+    const { results } = await env.DB.prepare('SELECT cid, n, made FROM econ_cids WHERE account_id = ? AND cid IN (' + cids.map(() => '?').join(', ') + ')').bind(accountId, ...cids).all();
+    return new Map(results.map((r) => [r.cid, { n: r.n, made: JSON.parse(r.made) }]));
+  } catch (e) {
+    if (/no such table: econ_cids/i.test(String(e?.message))) return null;
+    throw e;
+  }
+}
+/** Acts the worn clothing changes (economy/gear.js); a batch with one reads the saved look. */
+const GEARED = new Set(['earn', 'sell', 'order', 'ride', 'cast', 'land', 'forage', 'harvest']);
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix']);
 /** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
 const BIG_WIN = 1_000_000;
@@ -35,6 +56,11 @@ export async function grant(env, accountId, src, c, now = Date.now()) {
  * and answers with the resulting OWNED keys, in their sections. Each act carries an increasing number `n` per `cid`;
  * an act at or below the last number taken from that cid is a replay and is skipped, so a retried or
  * resent batch never applies twice. A refused act (not enough money, an unknown item) is skipped too.
+ * An item an act makes lands on the uid `u` it asks for when that is free and new, else on the next uid. With
+ * `refs`, acts name an item made by an act the client hasn't seen confirmed as '<cid>:<n>', resolved from the
+ * receipts kept per cid (an act that names one no receipt holds is refused with stale_ref), and a uid always
+ * means the item the server holds there. Without it (clients before receipts), later acts from the same cid that
+ * use a uid an item asked for and didn't get are pointed at the uid it got. A replayed act answers with its uid.
  */
 export async function econ(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
@@ -43,7 +69,7 @@ export async function econ(request, env, now = Date.now()) {
   const acts = Array.isArray(body?.acts) ? body.acts : null;
   if (!cid || !acts || acts.length > ECON.actsMax || acts.some((a) => !a || typeof a !== 'object' || !Number.isSafeInteger(a.n))) throw new HttpError(400, 'bad_actions');
   const fix = acts.some((a) => a.t === 'cast') ? await whereIs(env, body.room, accountId) : null;
-  const look = acts.some((a) => a.t === 'piecesell') ? await lookOf(env, accountId) : null;
+  const look = acts.some((a) => a.t === 'piecesell' || GEARED.has(a.t)) ? await lookOf(env, accountId) : null;
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const from = row?.version ?? 0;
@@ -54,24 +80,57 @@ export async function econ(request, env, now = Date.now()) {
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;
-    let seen = book.seen[cid]?.n ?? 0;
+    const gear = look ? gearOf(wornFit) : null;
+    const refCids = acts.flatMap((x) => (Array.isArray(x.us) ? x.us : [x.u])).map((u) => typeof u === 'string' && REF.exec(u)?.[1]).filter(Boolean);
+    const table = await cidRows(env, accountId, [...new Set([cid, ...refCids])]);
+    const entry = (c) => table?.get(c) ?? book.seen[c];
+    const was = entry(cid);
+    let seen = was?.n ?? 0;
+    const made = Array.isArray(was?.made) ? [...was.made] : [], moved = new Map();
+    const receipt = (ref) => {
+      const m = REF.exec(ref);
+      if (!m) return ref;
+      const n = Number(m[2]), list = m[1] === cid ? made : entry(m[1])?.made;
+      return (Array.isArray(list) ? list.find((x) => x[0] === n)?.[1] : undefined) ?? ref;
+    };
     const results = [], odd = [], news = [];
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
-    for (const a of acts) {
-      if (a.n <= seen) { results.push({ n: a.n, dup: true }); continue; }
-      seen = a.n;
-      const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn });
+    for (const sent of acts) {
+      if (sent.n <= seen) {
+        const m = made.find((x) => x[0] === sent.n);
+        if (Number.isInteger(m?.[2]) && m[2] !== m[1]) moved.set(m[2], m[1]);
+        results.push({ n: sent.n, dup: true, ...(m ? { u: m[1] } : {}) });
+        continue;
+      }
+      seen = sent.n;
+      const a = body.refs ? retarget(sent, (u) => (typeof u === 'string' ? receipt(u) : u)) : retarget(sent, (u) => moved.get(u) ?? u);
+      if (named(a)) {
+        results.push({ n: a.n, ok: false, err: 'stale_ref' });
+        odd.push({ t: a.t, err: 'stale_ref' });
+        continue;
+      }
+      const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn, gear });
+      if (r.ok && r.item) {
+        made.push([a.n, r.item.u, a.u ?? null]);
+        if (Number.isInteger(a.u) && r.item.u !== a.u) moved.set(a.u, r.item.u);
+      }
       if (r.ok && a.t === 'piecesell') for (const u of a.us) if (worn.has(u)) off.add(u);
       const it = r.ok && a.t === 'land' && catchEvent(accountId, r.line);
       if (it) news.push(it);
       results.push({ n: a.n, ...r });
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
     }
-    book.seen[cid] = { n: seen, at: now };
-    const cids = Object.entries(book.seen).sort((x, y) => y[1].at - x[1].at);
-    if (cids.length > CIDS) book.seen = Object.fromEntries(cids.slice(0, CIDS));
+    const kept = made.slice(-RECEIPTS), also = [];
+    if (table) {
+      delete book.seen[cid];
+      also.push(env.DB.prepare('INSERT INTO econ_cids (account_id, cid, n, made, at) SELECT ?, ?, ?, ?, ? WHERE changes() = 1 ON CONFLICT (account_id, cid) DO UPDATE SET n = excluded.n, made = excluded.made, at = excluded.at').bind(accountId, cid, seen, JSON.stringify(kept), now));
+    } else {
+      book.seen[cid] = { n: seen, at: now, ...(kept.length ? { made: kept } : {}) };
+      const cids = Object.entries(book.seen).sort((x, y) => y[1].at - x[1].at);
+      if (cids.length > BOOK_CIDS) book.seen = Object.fromEntries(cids.slice(0, BOOK_CIDS));
+    }
     putEconomy(data, s);
-    if (!(await writeSave(env, accountId, from, data, now))) continue;
+    if (!(await writeSave(env, accountId, from, data, now, also))) continue;
     if (off.size) await takeOff(env, accountId, look, Object.keys(wornFit).filter((slot) => off.has(wornFit[slot][4])));
     if (odd.length) await logAnomaly(env, accountId, { kind: 'econ', detail: odd.slice(0, 20) }, now);
     if (news.length) await announce(env, body.room, news);
@@ -107,13 +166,18 @@ export async function walletOf(env, accountId) {
 const MOVES_KEPT = 128;
 /**
  * Moves money between an account's wallet and a table the Casino DO deals (server/casino.js): c < 0 stakes a bet
- * and is refused when the wallet can't cover it, c > 0 pays back. Each move carries a unique key; a key already
- * applied is skipped, so a retried move never applies twice. Payouts of BIG_WIN or more are logged to anomalies.
- * Returns { ok, c } with the cents moved, { ok, c: 0, dup } for a replay, or { ok: false, err }.
+ * and is refused when the wallet can't cover it, c > 0 pays back. Each move carries a unique key, recorded in
+ * table_moves in the same transaction as the wallet and kept as long as the account, so a retried move never applies
+ * twice however late it comes; a key in the save's list of its last moves (econ.moves) counts as applied too. Until
+ * migration 0008 has made table_moves, that list alone keeps moves from applying twice, as before. Payouts of BIG_WIN
+ * or more are logged to anomalies. Returns { ok, c } with the cents moved, { ok, c: 0, dup } for a replay or a voided
+ * move, or { ok: false, err }.
  */
 export async function tableMove(env, accountId, key, c, game, now = Date.now()) {
   if (!accountId || !Number.isSafeInteger(c) || !c) return { ok: false, err: 'bad_amount' };
   for (let i = 0; i < TRIES; i++) {
+    const r = await receipt(env, accountId, key);
+    if (r) return { ok: true, c: 0, dup: true };
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const data = row ? stored(row) : { v: 2, sections: {} };
     const book = (data.econ ||= { meter: {}, seen: {} });
@@ -126,10 +190,51 @@ export async function tableMove(env, accountId, key, c, game, now = Date.now()) 
     done.push(key);
     if (done.length > MOVES_KEPT) done.splice(0, done.length - MOVES_KEPT);
     putEconomy(data, s);
-    if (!(await writeSave(env, accountId, row?.version ?? 0, data, now))) continue;
+    const also = r === undefined ? [] : [env.DB.prepare('INSERT INTO table_moves (account_id, key, c, at) SELECT ?, ?, ?, ? WHERE changes() = 1').bind(accountId, key, got, now)];
+    try {
+      if (!(await writeSave(env, accountId, row?.version ?? 0, data, now, also))) continue;
+    } catch (e) {
+      if (/UNIQUE|constraint/i.test(String(e?.message))) continue;
+      throw e;
+    }
     if (c >= BIG_WIN || got < c) await logAnomaly(env, accountId, { kind: 'econ', detail: [{ t: game, src: 'table', ...(got < c ? { clipped: true, want: c, got } : { big: c }) }] }, now);
     return { ok: true, c: got };
   }
   return { ok: false, err: 'busy' };
 }
 
+/**
+ * Takes back table move `key` of c cents when it is not known whether it applied (a table crashed or gave up after
+ * asking for it): if it applied, the cents it moved go back under the key `key:back`; if it never did, it is voided
+ * (a receipt of 0 cents, or the key in econ.moves before table_moves exists), so a late copy of it can't apply.
+ * Returns what tableMove returns for the move back, or { ok, c: 0, void } for a void.
+ */
+export async function tableUndo(env, accountId, key, c, game, now = Date.now()) {
+  for (let i = 0; i < TRIES; i++) {
+    const r = await receipt(env, accountId, key);
+    if (r) return r.c ? tableMove(env, accountId, key + ':back', -r.c, game, now) : { ok: true, c: 0, dup: true };
+    const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
+    const data = row ? stored(row) : { v: 2, sections: {} };
+    const done = ((data.econ ||= { meter: {}, seen: {} }).moves ||= []);
+    if (done.includes(key)) return tableMove(env, accountId, key + ':back', -c, game, now);
+    if (r === undefined) {
+      done.push(key);
+      if (done.length > MOVES_KEPT) done.splice(0, done.length - MOVES_KEPT);
+      if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return { ok: true, c: 0, void: true };
+      continue;
+    }
+    const v = await env.DB.prepare('INSERT INTO table_moves (account_id, key, c, at) VALUES (?, ?, 0, ?) ON CONFLICT DO NOTHING').bind(accountId, key, now).run();
+    if (v.meta.changes) return { ok: true, c: 0, void: true };
+  }
+  return { ok: false, err: 'busy' };
+}
+
+/** The receipt of a table move, { c }; null when the key never applied; undefined while table_moves doesn't exist yet. */
+async function receipt(env, accountId, key) {
+  try {
+    return await env.DB.prepare('SELECT c FROM table_moves WHERE account_id = ? AND key = ?').bind(accountId, key).first();
+  } catch (e) {
+    if (/no such table: table_moves/i.test(String(e?.message))) return undefined;
+    throw e;
+  }
+}

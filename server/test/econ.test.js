@@ -80,6 +80,65 @@ describe('POST /api/econ', () => {
     expect((await wallet(c)).cents).toBe(800);
   });
 
+  it('without refs, points later acts of a cid at the uid its item got when another device held the one it asked for', async () => {
+    const c = await signedIn();
+    await send(c, [{ t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }], 'phone');
+    const acts = [{ n: 1, t: 'stash', it: { k: 'produce', id: 'leek' }, u: 1 }, { n: 2, t: 'take', us: [1] }];
+    const r = await c.call('POST', '/api/econ', { body: { cid: 'laptop', acts } });
+    expect(r.data.results[0].item.u).toBe(2);
+    expect(r.data.results[1].ok).toBe(true);
+    expect((await bag(c)).map((e) => e.id)).toEqual(['garlic']);
+  });
+
+  it('with refs, resolves items named by the act that made them and takes a uid as the item there', async () => {
+    const c = await signedIn();
+    await send(c, [{ t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }], 'phone');
+    const post = (acts) => c.call('POST', '/api/econ', { body: { cid: 'tab1', refs: 1, acts } });
+    const r = await post([{ n: 1, t: 'stash', it: { k: 'produce', id: 'leek' }, u: 1 }]);
+    expect(r.data.results[0].item.u).toBe(2);
+    const again = await post([{ n: 1, t: 'stash', it: { k: 'produce', id: 'leek' }, u: 1 }, { n: 2, t: 'sell', shop: 'farm', us: [1] }, { n: 3, t: 'take', us: ['tab1:1'] }, { n: 4, t: 'take', us: ['tab1:9'] }, { n: 5, t: 'sell', shop: 'farm', us: ['gone:1'] }]);
+    expect(again.data.results[0]).toEqual({ n: 1, dup: true, u: 2 });
+    expect(again.data.results.slice(1).map((x) => x.ok || x.err)).toEqual([true, true, 'stale_ref', 'stale_ref']);
+    expect(await bag(c)).toEqual([]);
+    expect((await wallet(c)).cents).toBeGreaterThan(0);
+  });
+
+  it('never gives a new item a uid an earlier item had', async () => {
+    const c = await signedIn();
+    await send(c, [{ t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }, { t: 'stash', it: { k: 'produce', id: 'leek' }, u: 2 }, { t: 'take', us: [1] }]);
+    const r = await send(c, [{ t: 'stash', it: { k: 'produce', id: 'pumpkin' }, u: 1 }]);
+    expect(r.data.results[0].item.u).toBe(3);
+  });
+
+  it('applies a cid once however late it comes back, after any number of other cids', async () => {
+    const c = await signedIn();
+    const post = (cid, acts) => c.call('POST', '/api/econ', { body: { cid, acts } });
+    await post('first', [{ n: 1, t: 'earn', src: 'cairn', c: 300 }, { n: 2, t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }]);
+    for (let i = 0; i < 70; i++) await post('tab' + i, [{ n: 1, t: 'earn', src: 'pong', c: 1 }]);
+    const again = await post('first', [{ n: 1, t: 'earn', src: 'cairn', c: 300 }, { n: 2, t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }, { n: 3, t: 'earn', src: 'cairn', c: 5 }]);
+    expect(again.data.results.map((x) => x.dup || x.ok)).toEqual([true, true, true]);
+    expect(again.data.results[1].u).toBe(1);
+    expect((await wallet(c)).cents).toBe(375);
+    expect((await bag(c)).map((e) => e.id)).toEqual(['garlic']);
+    const rows = await env.DB.prepare('SELECT COUNT(*) AS n FROM econ_cids').first('n');
+    expect(rows).toBeGreaterThanOrEqual(71);
+  });
+  it('falls back to the save book for replays until migration 0009 has made econ_cids', async () => {
+    const c = await signedIn();
+    const post = (acts) => c.call('POST', '/api/econ', { body: { cid: 'pre', acts } });
+    await env.DB.prepare('DROP TABLE econ_cids').run();
+    try {
+      await post([{ n: 1, t: 'earn', src: 'cairn', c: 300 }]);
+      expect((await post([{ n: 1, t: 'earn', src: 'cairn', c: 300 }])).data.results).toEqual([{ n: 1, dup: true }]);
+    } finally {
+      await env.DB.prepare('CREATE TABLE econ_cids (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, cid TEXT NOT NULL, n INTEGER NOT NULL, made TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, cid))').run();
+    }
+    const moved = await post([{ n: 1, t: 'earn', src: 'cairn', c: 300 }, { n: 2, t: 'earn', src: 'pong', c: 50 }]);
+    expect(moved.data.results.map((x) => x.dup || x.ok)).toEqual([true, true]);
+    expect((await wallet(c)).cents).toBe(350);
+    expect(await env.DB.prepare("SELECT n FROM econ_cids WHERE cid = 'pre'").first('n')).toBe(2);
+  });
+
   it('caps payouts per claim and per minute, and logs it', async () => {
     const c = await signedIn();
     const r = await send(c, Array.from({ length: 10 }, () => ({ t: 'earn', src: 'hack', c: 1e6 })));

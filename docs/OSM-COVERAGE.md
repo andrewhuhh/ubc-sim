@@ -16,7 +16,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Named sites | leisure=nature_reserve, boundary=protected_area | 5 | 0 | 2 | sites t=reserve |
 | Landuse and leisure areas | landuse=grass / meadow / recreation_ground | 435 | 437 | 437 | areas t=grass (includes natural=grassland and the golf course) |
 | Landuse and leisure areas | leisure=park / garden | 69 | 69 | 69 | areas |
-| Landuse and leisure areas | leisure=pitch / stadium / track | 111 | 93 | 93 | areas t=pitch/track; sport=* is not kept (court markings: UBCS-124) |
+| Landuse and leisure areas | leisure=pitch / stadium / track | 111 | 93 | 93 | areas t=pitch/track with `sp` (sport) and `s` (surface); markings, goals, hoops and nets from world/sports.js (soccer, rugby, field hockey, basketball, tennis, pickleball, volleyball, baseball/softball, table tennis, running track); golf and skateboard keep the tag only |
 | Landuse and leisure areas | leisure=swimming_pool | 80 | 80 | 80 | areas t=pool |
 | Landuse and leisure areas | leisure=playground | 22 | 0 | 17 | ground as plaza; furniture.playground (centre and size), play equipment from world/amenities.js |
 | Landuse and leisure areas | leisure=sports_centre / fitness_station / pitch_area | 31 | 0 | 18 | named ones as sites t=sports |
@@ -53,7 +53,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Entrances | entrance=* | 337 | 0 | 337 | entrances {kind: [x, z, ...]} |
 | Paths | highway=footway / path / cycleway / pedestrian / steps / track | 3530 | 3446 | 3447 | roads t=path/steps (split at the coast, tunnels and indoor corridors skipped) |
 | Paths | surface (non-plain) | 750 | 0 | 730 | roads s (asphalt and concrete left implicit) |
-| Paths | highway=crossing / lit / tactile_paving / incline | 2095 | 0 | 0 | not kept (crossings feed parked-car gaps only) |
+| Paths | lit / tactile_paving / incline | 1835 | 0 | 0 | not kept |
 | Barriers | barrier=bollard | 138 | 135 | 135 | furniture.bollard |
 | Barriers | barrier=fence / wall / gate / retaining_wall / chain | 282 | 0 | 0 | not kept (fences and gates: UBCS-122) |
 | Barriers | barrier=hedge | 101 | 0 | 0 | not kept (vegetation: UBCS-121) |
@@ -61,6 +61,20 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Vegetation | natural=tree | 933 | 25904 | 25904 | trees (OSM trees plus scattered wood and park trees; species: UBCS-121) |
 | Vegetation | natural=tree_row / shrubbery / scrub / wetland | 54 | 21 | 21 | areas t=scrub; tree rows not kept (UBCS-121) |
 | Other | power=* | 125 | 0 | 0 | not kept |
+| Road control and road attributes | highway=traffic_signals | 39 | 0 | 13 | ctl.sig: signal nodes grouped into junctions (kept counts junctions) with their legs; HAWK and mid-block signals go to ctl.ped |
+| Road control and road attributes | crossing=traffic_signals / pedestrian_signals | 99 | 0 | 59 | ctl.ped (pedestrian signal heads) |
+| Road control and road attributes | highway=stop | 220 | 0 | 213 | ctl.stop, headed by direction (all-way flag from stop=all) |
+| Road control and road attributes | highway=give_way | 17 | 0 | 16 | ctl.give, headed by direction |
+| Road control and road attributes | highway=crossing, crossing=*, crossing:markings | 1218 | 0 | 737 | ctl.walk with the marking style (crossings on footways only are not kept) |
+| Road control and road attributes | oneway / junction=roundabout | 499 | 0 | 423 | roads o (1 along the line, -1 against) |
+| Road control and road attributes | lanes | 465 | 0 | 466 | roads l |
+| Road control and road attributes | maxspeed | 334 | 0 | 328 | roads v (km/h) |
+| Road control and road attributes | turn:lanes / bus:lanes | 113 | 0 | 0 | not kept |
+| Road control and road attributes | parking:both / left / right | 188 | 0 | 0 | not kept here (tagged parking lanes feed parked cars, --vehicles) |
+| Road control and road attributes | cycleway / cycleway:left / right / both | 411 | 0 | 0 | not kept |
+| Road control and road attributes | traffic_calming=* | 153 | 0 | 87 | ctl.calm: humps, bumps, cushions and tables on road nodes (ones tagged on footway ways are not kept) |
+| Road control and road attributes | highway=turning_circle / mini_roundabout | 15 | 0 | 0 | not kept |
+| Road control and road attributes | highway=speed_camera, railway=level_crossing / crossing | 0 | 0 | 0 | none in the bbox |
 
 ## Named places without footprints
 
@@ -111,9 +125,30 @@ Besides the metadata keys, `pois` gains `research` (named research plots outside
 
 `{ kind: [x, z, ...] }`, kind being OSM's `entrance` value (`main`, `yes`, `service`, `exit`, `staircase`, ...).
 
+### Pitch sports
+
+`areas[].sp`: the OSM `sport` on `pitch` and `track` areas (`tennis`, `soccer;rugby`, ...), and `areas[].s` their `surface`. Thunderbird Stadium's field is drawn by `landmarks/landmarks.js`, every other pitch by `world/sports.js`.
+
 ### Road surfaces
 
 `roads[].s`: the OSM `surface` when it isn't plain paving (`paving_stones`, `dirt`, `wood`, `gravel`, `fine_gravel`, `compacted`, `ground`, `grass`, `sett`, ...). Missing means asphalt or concrete.
+
+### Road attributes
+
+`roads[].o` one-way (1 along the line, -1 against it; also set by `junction=roundabout`), `l` lanes, `v` maxspeed in km/h. Only on `t: 'road'`. The traffic plan (`world/trafficplan.js`) routes against a one-way only as a last resort, keeps the right lane of a one-way and the inner lane of a multi-lane half, and caps its speed at the limit.
+
+### `ctl`: road control
+
+Every node in `ctl` sits on a drivable road. A heading `hx, hz` is the unit direction of the traffic the node controls (from `direction` / `traffic_signals:direction`, else towards the nearer junction); a road direction `ux, uz` is the road's tangent at the node; `w` is that road's width.
+
+- `sig`: `[{ x, z, id, legs }]`, one per signalled junction. OSM maps one signal node per approach a little before the junction, so each node is followed along its heading to the next junction within 60 m, and junctions within 30 m (divided carriageways) are grouped. `x, z` the group's centre, `id` from the lowest junction node id (seeds the phase), `legs` `[[ax, az, ux, uz, w, in], ...]`: every road leaving the group from junction node `ax, az` in direction `ux, uz`, with `in` 1 when traffic comes into the junction on it (0 for the outgoing side of a one-way).
+- `ped`: `[x, z, ux, uz, w, ...]` pedestrian signal crossings (`crossing=traffic_signals` / `pedestrian_signals`, HAWK beacons and signal nodes with no junction ahead).
+- `stop`: `[x, z, hx, hz, all, ...]`, `all` 1 for `stop=all`. A stop on a junction node with no direction becomes one stop per incoming leg, 6 m out.
+- `give`: `[x, z, hx, hz, ...]`, the same for `give_way`.
+- `walk`: `[x, z, ux, uz, w, m, ...]` crossings on roads, `m` the marking from `crossing:markings` (else `crossing`): 0 none, 1 zebra, 2 two lines, 3 ladder, 4 coloured surface, 5 dashed lines.
+- `calm`: `[x, z, ux, uz, w, k, ...]` traffic calming on road nodes, `(ux, uz)` along the road, `k` 1 hump, bump or cushion, 2 table (a raised crosswalk).
+
+A full rebuild (`--fetch`) fetches every tag the furniture refresh does, so one run produces the whole file. `node tools/data-check.mjs` fails when a rebuilt `campus.json` loses a top-level key or furniture kind that `origin/main` has, or keeps under 80% of one.
 
 ## Size
 

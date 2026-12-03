@@ -5,8 +5,9 @@ const VERSION = 2;
 const SLOTS = 2;
 
 // Every action lives in one layer. A layer is live while its context holds and its parent is live;
-// two actions clash only when one's layer is the other's or an ancestor of it. Siblings never
-// fire together, so they can reuse keys: the world and a casino table, paintball and fishing. A `solo` layer
+// two actions clash when some context makes both live at once, checked over every combination of the
+// context flags the layers read. Layers whose contexts exclude each other can reuse keys: the world and a
+// casino table, paintball and fishing. Siblings that can hold together, like fishing and on foot, cannot. A `solo` layer
 // suspends every layer outside it while its context holds, except the actions it `keeps`: studying locks out
 // everything else, and the camera's drone keeps only the movement keys it flies on.
 // While paintball is off, the paintball layer only serves the club weapons that borrow its gun.
@@ -60,7 +61,7 @@ export const ALL_ACTIONS = [
   { id: 'handbook', label: 'Student handbook', layer: 'world', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', layer: 'world', keys: ['KeyV'] },
   { id: 'hold', label: 'Hold last item / put it away', layer: 'world', keys: ['KeyL'] },
-  { id: 'wave', label: 'Say hi to a student', layer: 'world', keys: ['KeyG'] },
+  { id: 'wave', label: 'Wave', layer: 'world', keys: ['KeyG'] },
   { id: 'reload', label: 'Reload', layer: 'paintball', keys: ['KeyR'] },
   { id: 'aim', label: 'Aim down sights', layer: 'paintball', keys: ['KeyZ'] },
   { id: 'ready', label: 'Ready up', layer: 'lobby', keys: ['KeyH'], shares: ['race', 'horn', 'dismiss', 'flashlight'] },
@@ -108,24 +109,27 @@ const chain = (layer) => {
   return out;
 };
 
-/** Whether two actions can be live at once and bound to the same key without a declared share. */
-export function clash(a, b) {
-  const x = BY_ID.get(a), y = BY_ID.get(b);
-  if (!x || !y || a === b || (x.shares || []).includes(b)) return false;
-  const kept = (p, q) => chain(p.layer).some((l) => LAYER.get(l).keeps?.includes(q.id));
-  return chain(x.layer).includes(y.layer) || chain(y.layer).includes(x.layer) || kept(x, y) || kept(y, x);
-}
-
-let context = null;
 const SOLO = LAYERS.filter((l) => l.solo);
-const live = (id) => {
-  const flags = context?.();
-  if (!flags) return true;
+const liveIn = (flags, id) => {
   const layers = chain(BY_ID.get(id)?.layer);
   return !SOLO.some((d) => flags[d.on] && !layers.includes(d.id) && !d.keeps?.includes(id)) && layers.every((l) => {
     const d = LAYER.get(l);
     return (!d.on || !!flags[d.on]) && (!d.off || !flags[d.off]);
   });
+};
+const FLAGS = [...new Set(LAYERS.flatMap((l) => [l.on, l.off]).filter(Boolean))];
+const CONTEXTS = Array.from({ length: 1 << FLAGS.length }, (_, n) => Object.fromEntries(FLAGS.map((f, i) => [f, !!((n >> i) & 1)])));
+
+/** Whether two actions can be live at once and bound to the same key without a declared share. */
+export function clash(a, b) {
+  if (!BY_ID.has(a) || !BY_ID.has(b) || a === b || (BY_ID.get(a).shares || []).includes(b)) return false;
+  return CONTEXTS.some((flags) => liveIn(flags, a) && liveIn(flags, b));
+}
+
+let context = null;
+const live = (id) => {
+  const flags = context?.();
+  return !flags || liveIn(flags, id);
 };
 const GENERIC = { ShiftLeft: 'Shift', ShiftRight: 'Shift', AltLeft: 'Alt', AltRight: 'Alt', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', MetaLeft: 'Meta', MetaRight: 'Meta', NumpadEnter: 'Enter' };
 const SIDED = { Shift: 'ShiftLeft', Alt: 'AltLeft', Ctrl: 'ControlLeft', Meta: 'MetaLeft' };

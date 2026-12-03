@@ -72,7 +72,16 @@ export class Studio {
     return this.cv;
   }
 
-  photo(object, { backdrop = 'sea', elev = 0.3, seed = '' } = {}) {
+  icon(object, opts) {
+    const cv = this.shoot(object, opts);
+    this.half ??= Object.assign(document.createElement('canvas'), { width: W / 2, height: H / 2 });
+    const g = this.half.getContext('2d');
+    g.clearRect(0, 0, W / 2, H / 2);
+    g.drawImage(cv, 0, 0, W / 2, H / 2);
+    return this.half.toDataURL();
+  }
+
+  photo(object, { backdrop = 'sea', elev = 0.3, seed = '', canvas = false } = {}) {
     const subject = this.shoot(object, { elev, rim: 2.2 });
     const b = BACKDROPS[backdrop] || BACKDROPS.sea, rand = seeded(seed + backdrop);
     const cv = document.createElement('canvas');
@@ -148,6 +157,6 @@ export class Studio {
     g.fillRect(0, 0, PHOTO_W, PHOTO_H);
     g.fillStyle = 'rgba(255, 214, 160, 0.08)';
     g.fillRect(0, 0, PHOTO_W, PHOTO_H);
-    return cv.toDataURL('image/jpeg', 0.85);
+    return canvas ? cv : cv.toDataURL('image/jpeg', 0.85);
   }
 }

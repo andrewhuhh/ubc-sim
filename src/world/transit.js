@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { frame, merge, block, post, solid, signTexture, mapIcon } from '../activities/kit/clubkit.js';
+import { frame, merge, block, post, solid, signTexture } from '../activities/kit/clubkit.js';
+import { mapIcon } from '../ui/maptiles.js';
 import { paintMaterial, readable } from '../render/paint.js';
 import { addEmitter } from '../render/emitters.js';
 import { slopeAt } from './terrain.js';
@@ -58,7 +59,7 @@ export class Transit {
     back.rotation.y = heading + Math.PI;
     ctx.scene.add(back);
     this.materials = [mesh.material, mat];
-    mapIcon(ctx.mapImage, x, z, (g, ix, iy) => {
+    mapIcon(ctx.mapTiles, x, z, (g, ix, iy) => {
       g.fillStyle = '#0b6bb5';
       g.font = '800 11px system-ui, sans-serif';
       g.textAlign = 'center';
