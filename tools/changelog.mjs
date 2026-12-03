@@ -80,16 +80,18 @@ if (/^## Unreleased\b/im.test(log)) errors.push('CHANGELOG.md has an "## Unrelea
 if (args.includes('--check')) {
   // Which files this change touches, and whether it is a pull request that must carry a fragment.
   let changed = null;
+  let base = null;
   let labels = [];
   if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
     const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
     labels = (event.pull_request?.labels || []).map((l) => l.name);
-    const out = git('diff', '--name-status', '--no-renames', 'HEAD^1', 'HEAD');
+    base = 'HEAD^1';
+    const out = git('diff', '--name-status', '--no-renames', base, 'HEAD');
     if (out === null) errors.push('cannot diff the pull request against its base (HEAD^1); check out with fetch-depth: 2');
     else changed = out;
-  } else if (!process.env.CI) {
+  } else if (!process.env.GITHUB_ACTIONS) {
     const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
-    const base = git('merge-base', 'origin/main', 'HEAD');
+    base = git('merge-base', 'origin/main', 'HEAD');
     if (branch && branch !== 'main' && branch !== 'HEAD' && base) {
       const untracked = (git('ls-files', '--others', '--exclude-standard') || '').split('\n').filter(Boolean).map((f) => 'A\t' + f);
       changed = [git('diff', '--name-status', '--no-renames', base) || '', ...untracked].join('\n');
@@ -99,7 +101,8 @@ if (args.includes('--check')) {
     const rows = changed.split('\n').filter(Boolean).map((l) => l.split('\t'));
     const isFragment = (f) => f.startsWith('changes/') && f !== 'changes/README.md';
     const added = rows.some(([s, f]) => s !== 'D' && isFragment(f));
-    const folded = rows.some(([s, f]) => s === 'D' && isFragment(f));
+    const migrated = /^## Unreleased\b/im.test(git('show', base + ':CHANGELOG.md') || '');
+    const folded = migrated || rows.some(([s, f]) => s === 'D' && isFragment(f));
     const editsLog = rows.some(([, f]) => f === 'CHANGELOG.md');
     const skip = labels.includes(SKIP_LABEL);
     if (!added && !folded && !skip && rows.length) errors.push('no changelog fragment: add one with node tools/changelog.mjs --new added|changed|fixed "<line>", or label the PR ' + SKIP_LABEL);
