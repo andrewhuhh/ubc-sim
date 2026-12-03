@@ -6,7 +6,8 @@ import { PAINT } from './paint.js';
 // Paint materials built with `far: true` dither out over the last FADE share of QUALITY.farDraw, so a tile or landmark
 // is already gone by the time it is culled and nothing pops.
 
-export const TILE = 1024;
+// Render batches, not data buckets: big enough that the far shell and landmark merges stay within main's draw count.
+export const TILE = 2048;
 const FADE = 0.2;
 const HIDDEN = 31;
 

@@ -119,7 +119,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
-- The far building shell and the landmarks are drawn in 1 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
+- The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
 - HUD, world labels, chat and the shared UI controls use the design tokens: HUD corners sit on one 16 px inset that respects safe areas, text snaps to the type scale, and the close button on dismissable cards (race, NPC, catch, farm and club cards) sits inside the card instead of on its corner.
 - The Parcels panel keeps one height in every state (no parcels, nothing selected, a preview) and drops the owned-clothing grid and its copy popover; wear and sell copies from the inventory.
 - Graphics quality is now four presets (Low, Medium, High, Ultra) in `core/quality.js`: phones keep their old settings as Medium and desktops as High. `QUALITY` gains `tier`, `level`, `ao`, `atmosphere`, `decals`, `decor` and `traffic` for effects to scale with, and `?quality=<tier>` pins one for profiling.
