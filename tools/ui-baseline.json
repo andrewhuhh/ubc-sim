@@ -9,11 +9,11 @@
     "colour": 58
   },
   "style.css": {
-    "font-size": 44,
+    "font-size": 43,
     "duration": 22,
     "z-index": 3,
-    "spacing": 345,
-    "colour": 477
+    "spacing": 332,
+    "colour": 464
   },
   "touch.css": {
     "spacing": 7,

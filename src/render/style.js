@@ -29,4 +29,23 @@ export const STYLE = {
    * looking dirty.
    */
   vary: { broad: 23, fine: 4.7, value: 0.06, hue: 0.025, rough: 0.08 },
+  /**
+   * Atmosphere: aerial perspective (e-folding distance in metres, how far it pulls toward the air colour, and how much
+   * saturation it takes away), the sun-side glow of the air, low mist (top height in world metres, how fast it thins
+   * above that, its distance scale, and its amount at dawn, at night, in fog and in rain), golden-hour light shafts
+   * and the night bloom boost on lamps and lit windows.
+   */
+  atmosphere: {
+    aerial: 900, aerialMix: 0.45, desat: 0.3, sunGlow: 0.5,
+    mistTop: 8, mistFogTop: 90, mistFall: 6, mistDist: 180, mist: { dawn: 0.35, night: 0.15, fog: 0.55, rain: 0.12 },
+    shafts: 0.5, nightBloom: 0.5,
+  },
+  /**
+   * Colour grading after tone mapping: a channel gain and a saturation for each time of day and season. Gains are
+   * normalised to keep luminance, so grading shifts hue and never darkens nights.
+   */
+  grade: {
+    day: [[1, 1, 1], 1], golden: [[1.06, 1.0, 0.9], 1.08], night: [[0.93, 0.98, 1.08], 0.88],
+    spring: [[0.99, 1.02, 0.99], 1.03], summer: [[1.03, 1.01, 0.96], 1.04], fall: [[1.04, 0.99, 0.93], 1.03], winter: [[0.97, 0.99, 1.05], 0.92],
+  },
 };
