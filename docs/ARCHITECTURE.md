@@ -23,6 +23,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/fixedstep-check.mjs`: the player (real `Traverse` jump and air control), a car (real `Driving`) and a paintball (real `Balls`) end in the same place from identical input at 30, 60, 144 Hz and a jittery 70–160 Hz, jumps are never lost or doubled, and a long hitch is capped.
   - `node tools/collide-check.mjs`: each prop class (hard, sturdy, breakable, soft; see [COLLISION.md](COLLISION.md)) answers a car, a bike and a walker as `world/propdata.js` says at several speeds, including a real `Driving` car and the colliders, and knocked props respawn with their collider.
   - `node tools/seat-check.mjs`: two clients (real `Driving`, real vehicles, the frame loop's order) share a car and a motorcycle on a slope, one driving a turn and one riding along; at 30, 60, 144 Hz and a jittery rate every seated avatar, local or remote, driver or passenger, sits exactly where its vehicle was drawn times its seat offset. Every seat of every kind puts the posed avatar's hips on the seat, its soles on the floor and its head under car and bus roofs.
+  - `node tools/emitter-check.mjs`: walking loops through campus leaves the same light emitters registered, so rebuilt building cells replace their door lights instead of piling them up.
   - `find src -name '*.js' -print0 | xargs -0 -n1 node --check`: syntax.
 
 ## Layout
@@ -131,7 +132,7 @@ Multiplayer runs through the server. Each room is a region, one `Region` Durable
 3. The place index is built (`world/places.js`) from farm places, buildings, POIs, named areas, club, venue, trial, rec and festival places, and storefronts, in that order. The first entry with a name wins. Fountain-hop targets and spawn points are resolved from it by name.
 4. The spawn point is chosen: a transit arrival, then the saved spot, then a random open spot near one of `SPAWN_POINTS`.
 5. The player state `P`, camera state `cam`, avatar and bike are created (the avatar takes the account's look if the server has a newer one). Then every system is built in dependency order: paintball, multiplayer, HUD, waypoints, fishing, fungi, farming, seats, clubs, farm, shops, trials, driving, traversal, handbook, killcam, camera rig, touch controls, labels, location and wildlife.
-6. Shaders are warmed up, the frame loop starts, and play is ready; a start pressed earlier (`Phone.waiting`) runs now.
+6. Shaders are warmed up in stages (`core/perf.js`): `precompile` starts the world's programs right after the lights exist, so the driver compiles them while the systems are built; `warmUp` then compiles the rest of the scene and the activity materials in the preset's shadow state and forces one draw; the frame loop starts and play is ready, and a start pressed earlier (`Phone.waiting`) runs now. `warmRest` compiles the instance-tint and other-shadow variants in the background afterwards where the browser compiles in parallel.
 
 ## Shared state
 
