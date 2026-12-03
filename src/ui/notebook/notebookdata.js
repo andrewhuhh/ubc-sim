@@ -76,12 +76,13 @@ export const ACTIVITIES = [
   {
     id: 'farm', name: 'UBC Farm', sketch: 'farm', at: SHOPS.find((s) => s.id === 'farm')?.at, r: 60, where: 'South Campus. Plant, harvest and pack a basket.',
     rumour: 'There is a working farm somewhere past South Campus.',
-    did: (S) => (S.farming.harvests || 0) > 0 || (S.farm.best || 0) > 0,
+    did: (S) => (S.farming.harvests || 0) > 0 || (S.farm.best || 0) > 0 || n(S, 'farm.orders') > 0,
     bests: (S) => [S.farm.best && ['Best basket', S.farm.best + ' points'], S.farming.harvests && ['Harvests', String(S.farming.harvests)]],
     stamps: [
       { id: 'farm1', label: 'First harvest', got: (S) => (S.farming.harvests || 0) >= 1 },
       { id: 'farm25', label: '25 harvests', got: (S) => (S.farming.harvests || 0) >= 25 },
       { id: 'farmbasket', label: 'Pack a basket', got: (S) => (S.farm.best || 0) > 0 },
+      { id: 'farmorder', label: 'Fill an order', got: (S) => n(S, 'farm.orders') >= 1 },
     ],
   },
   {

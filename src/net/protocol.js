@@ -35,7 +35,7 @@ export const SECTIONS = {
   fishing: { v: 1, keys: ['fishbook', 'fishing', 'fishstashed'] },
   fungi: { v: 1, keys: ['fungi', 'cultivatedFungi'] },
   notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'hopBest', 'funbest'] },
-  farm: { v: 1, keys: ['farm', 'farming', 'plots'] },
+  farm: { v: 1, keys: ['farm', 'farming', 'plots', 'orders'] },
   shops: { v: 1, keys: ['shops'] },
   held: { v: 1, keys: ['held'] },
   waypoints: { v: 1, keys: ['waypoints', 'busstops'] },
@@ -52,7 +52,7 @@ export const SECTION_OF = Object.fromEntries(Object.entries(SECTIONS).flatMap(([
  * (the other keys of their sections stay the client's); they change only through POST /api/econ
  * (src/economy/actions.js). A new account starts with an empty economy.
  */
-export const OWNED = ['wallet', 'backpack', 'shops', 'fishbook', 'fungi', 'plots', 'closet'];
+export const OWNED = ['wallet', 'backpack', 'shops', 'fishbook', 'fungi', 'plots', 'orders', 'closet'];
 
 /** The OWNED keys found in a set of sections, as { key: value }. */
 export function ownedKeys(sections) {
