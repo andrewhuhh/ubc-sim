@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Farm order board: the market has a chalkboard with four standing orders (picked produce, a packed basket, a grown crop and a rare crop) on their own timers. Aim at a slip and press E to fill it for 2.2 to 3.5 times the shop price, and aim at the basket to pack your picks. Filling orders is checked and paid by the server, with its own payout cap.
 - Property gating: back yards in the residential streets are fenced (picket, wood privacy, wrought iron or low stone, picked per lot) or hedged, with an open walk-through gate beside the house; front yards stay open. OSM fences and walls are drawn too. Wood fences snap under a car, iron and stone stop it, hedges are soft.
 - Apartment balconies are slim slabs with an open railing, stacked on the window grid, and never hang over a road or sidewalk.
 - `docs/UI-AUDIT.md`: an inventory of every UI surface with counts of the distinct font sizes, spacings, radii, borders, shadows, layers, colours and motion values, contrast checks, and the targets for the design tokens.
@@ -121,6 +122,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The market's season card is now the order board's Picking now line, which lists only what can be picked this month.
+- Seed cabinets are real drawers: aim at a drawer to take its seed, with the offers and restock time on the cabinet. Planting uses the packet you hold (or your last seed), and the seed picker is gone. Cabinets restock every hour instead of every three.
 - The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
 - `node tools/ui-check.mjs` also stops new raw spacing (padding, margin and gap over 1 px) and colour literals outside the tokens file, with a baseline of what's left to migrate.
 - Phone empty states (Near me, Friends, Messages, Photos, Look), the keybind conflict popover and the small key badges (HUD buttons, Settings, phone keys, casino rail) use the kit's `.ui-empty`, `.ui-pop` and `.ui-key` sizes instead of their own one-off styles.
@@ -207,6 +210,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Picking produce and taking seeds with a full backpack no longer counts as picked or claimed.
 - Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.

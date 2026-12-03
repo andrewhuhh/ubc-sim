@@ -143,7 +143,7 @@ assert.deepEqual(presses, [true, false, true, false]);
 assert.deepEqual(keys, [], 'the touch web button is independent of keyboard bindings');
 
 tips.show('planting', host);
-Farming.prototype.close.call({ ctx, panel: {} });
+Farming.prototype.leave.call({ ctx });
 assert.equal(tips.active, null, 'closing the cabinet retires its nudge');
 tips.show('liars', host);
 Festival.prototype.close.call({ ctx, active: {}, hover: {}, rail: { hide() {} } });
