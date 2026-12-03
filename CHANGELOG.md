@@ -114,6 +114,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Faster load: shader warm-up compiles only the programs the graphics preset draws with (176 instead of 404 on High), starts them while the rest of the game is still being built, and compiles the rest in the background after Play where the browser allows it.
 - Graphics quality is now four presets (Low, Medium, High, Ultra) in `core/quality.js`: phones keep their old settings as Medium and desktops as High. `QUALITY` gains `tier`, `level`, `ao`, `atmosphere`, `decals`, `decor` and `traffic` for effects to scale with, and `?quality=<tier>` pins one for profiling.
 - Hold X or right mouse to web-sling in Fun mode. Yellow targets show your controls until your third successful grapple; Swap shoulder is still available to bind in Settings.
 - Player stamina is gone: climbing, wall kicks and sprint swimming are unlimited, and the stamina meter by the avatar no longer shows. Fish stamina while reeling is unchanged.

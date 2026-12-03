@@ -159,35 +159,59 @@ export class Quality {
   }
 }
 
-export function warmUp(renderer, scene, camera, materials = [], screen = null, sceneTarget = null) {
-  const stand = new THREE.BufferGeometry();
-  for (const name of ['position', 'normal', 'color']) stand.setAttribute(name, new THREE.Float32BufferAttribute(9, 3));
-  const extra = new THREE.Group();
+const STAND = () => {
+  const g = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'color']) g.setAttribute(name, new THREE.Float32BufferAttribute(9, 3));
+  return g;
+};
+
+/**
+ * Start compiling every program the scene needs in one lighting state without drawing: lights cast shadows when
+ * `shadows` is set, and `tint` gives every uncolored InstancedMesh an instance color, the variant it switches to on
+ * its first setColorAt. With KHR_parallel_shader_compile the driver compiles on its own threads and the returned
+ * promise settles when they are linked; without it the compile blocks here instead of at the first draw. `target` is
+ * the render target the scene is drawn into, which picks the output color space and tone mapping.
+ */
+export function precompile(renderer, scene, camera, { shadows, target, tint = false, materials = [] }) {
+  const stand = STAND(), extra = new THREE.Group(), lights = [], swapped = [], uncolored = [];
+  const colors = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
   for (const m of materials) {
-    const tinted = new THREE.InstancedMesh(stand, m, 1);
-    tinted.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
-    extra.add(new THREE.Mesh(stand, m), new THREE.InstancedMesh(stand, m, 1), tinted);
+    const one = new THREE.InstancedMesh(stand, m, 1);
+    if (tint) one.instanceColor = colors;
+    extra.add(one);
+    if (!tint) extra.add(new THREE.Mesh(stand, m));
   }
   scene.add(extra);
-  const lights = [], swapped = [], uncolored = [];
   scene.traverse((o) => {
     if (o.isDirectionalLight) lights.push([o, o.castShadow]);
     if (o.isMesh && !o.geometry.attributes.position) {
       swapped.push([o, o.geometry]);
       o.geometry = stand;
     }
-    if (o.isInstancedMesh && !o.instanceColor) uncolored.push(o);
+    if (tint && o.isInstancedMesh && !o.instanceColor) uncolored.push(o);
   });
-  const shadows = renderer.shadowMap.enabled, colors = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
-  const jobs = [];
-  renderer.shadowMap.enabled = true;
-  for (const tint of [false, true]) {
-    for (const o of uncolored) o.instanceColor = tint ? colors : null;
-    for (const cast of [true, false]) {
-      for (const [light] of lights) light.castShadow = cast;
-      jobs.push(renderer.compileAsync(scene, camera));
-    }
-  }
+  const enabled = renderer.shadowMap.enabled, was = renderer.getRenderTarget();
+  renderer.setRenderTarget(target);
+  renderer.shadowMap.enabled = shadows;
+  for (const [light] of lights) light.castShadow = shadows;
+  for (const o of uncolored) o.instanceColor = colors;
+  const job = renderer.compileAsync(scene, camera);
+  for (const o of uncolored) o.instanceColor = null;
+  for (const [light, cast] of lights) light.castShadow = cast;
+  for (const [o, g] of swapped) o.geometry = g;
+  renderer.shadowMap.enabled = enabled;
+  renderer.setRenderTarget(was);
+  scene.remove(extra);
+  return job.then(() => stand.dispose());
+}
+
+/**
+ * The blocking warm-up before Play: the programs the scene draws with right now (the preset's shadow state, no
+ * instance tints), the activity `materials` that are added later, the screen pass for every look's tone mapping, then
+ * one forced draw of everything so buffers and textures are uploaded. `warmRest` compiles the other variants later.
+ */
+export function warmUp(renderer, scene, camera, { shadows, materials = [], screen = null, sceneTarget = null }) {
+  const jobs = [precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials })];
   if (screen) {
     const target = renderer.getRenderTarget(), tone = renderer.toneMapping;
     renderer.setRenderTarget(null);
@@ -198,14 +222,10 @@ export function warmUp(renderer, scene, camera, materials = [], screen = null, s
     renderer.toneMapping = tone;
     renderer.setRenderTarget(target);
   }
-  for (const o of uncolored) o.instanceColor = null;
-  for (const [light, cast] of lights) light.castShadow = cast;
-  for (const [o, g] of swapped) o.geometry = g;
-  renderer.shadowMap.enabled = shadows;
-  scene.remove(extra);
   return Promise.all(jobs).then(() => {
-    const hidden = [], culled = [], empty = [];
+    const stand = STAND(), hidden = [], culled = [], empty = [], lights = [];
     scene.traverse((o) => {
+      if (o.isDirectionalLight) lights.push([o, o.castShadow]);
       if (!o.visible) hidden.push(o);
       if (o.frustumCulled) culled.push(o);
       if (o.isMesh && !o.geometry.attributes.position) {
@@ -215,7 +235,7 @@ export function warmUp(renderer, scene, camera, materials = [], screen = null, s
       o.visible = true;
       o.frustumCulled = false;
     });
-    for (const [light] of lights) light.castShadow = true;
+    for (const [light] of lights) light.castShadow = shadows;
     const prev = renderer.getRenderTarget(), shadowsWere = renderer.shadowMap.enabled;
     const scissor = sceneTarget ? sceneTarget.scissor.clone() : renderer.getScissor(new THREE.Vector4()), test = sceneTarget ? sceneTarget.scissorTest : renderer.getScissorTest();
     const setClip = (v, on) => {
@@ -227,7 +247,7 @@ export function warmUp(renderer, scene, camera, materials = [], screen = null, s
         renderer.setScissorTest(on);
       }
     };
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = shadows;
     setClip(new THREE.Vector4(0, 0, 1, 1), true);
     renderer.setRenderTarget(sceneTarget);
     renderer.render(scene, camera);
@@ -240,4 +260,16 @@ export function warmUp(renderer, scene, camera, materials = [], screen = null, s
     for (const [o, g] of empty) o.geometry = g;
     stand.dispose();
   });
+}
+
+/**
+ * After Play, compile the variants the warm-up skipped (instance tints, and the other shadow state for the Shadows
+ * setting) one at a time in the background. Only with KHR_parallel_shader_compile, where it costs the main thread
+ * little; without it they compile when first drawn, as before.
+ */
+export async function warmRest(renderer, scene, camera, { shadows, target, materials = [] }) {
+  if (!renderer.extensions.has('KHR_parallel_shader_compile')) return;
+  await precompile(renderer, scene, camera, { shadows, target, tint: true, materials });
+  await precompile(renderer, scene, camera, { shadows: !shadows, target, materials });
+  await precompile(renderer, scene, camera, { shadows: !shadows, target, tint: true, materials });
 }
