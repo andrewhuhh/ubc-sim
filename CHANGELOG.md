@@ -114,7 +114,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
-- The far building shell and the landmarks are split into 512 m tiles and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
+- The far building shell and the landmarks are drawn in 1 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
 - Graphics quality is now four presets (Low, Medium, High, Ultra) in `core/quality.js`: phones keep their old settings as Medium and desktops as High. `QUALITY` gains `tier`, `level`, `ao`, `atmosphere`, `decals`, `decor` and `traffic` for effects to scale with, and `?quality=<tier>` pins one for profiling.
 - Hold X or right mouse to web-sling in Fun mode. Yellow targets show your controls until your third successful grapple; Swap shoulder is still available to bind in Settings.
 - Player stamina is gone: climbing, wall kicks and sprint swimming are unlimited, and the stamina meter by the avatar no longer shows. Fish stamina while reeling is unchanged.
