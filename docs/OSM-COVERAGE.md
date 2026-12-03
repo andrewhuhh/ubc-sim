@@ -36,7 +36,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Street furniture | highway=street_lamp | 236 | 0 | 225 | furniture.lamp, placed by world/lamps.js; generated road lamps and residential street lights (world/streetlights.js) skip spots within 15 m (`REAL_GAP`) of a real one |
 | man_made | man_made=flagpole | 6 | 6 | 6 | pois |
 | man_made | man_made=tower (observation, cooling, test) | 4 | 0 | 3 | pois t=tower (named nodes; the searchlight towers are modelled in landmarks/northshore.js) |
-| man_made | man_made=mast / surveillance / street_cabinet / manhole | 120 | 0 | 41 | furniture.mast (lighting and communication masts with height), world/amenities.js; the rest not kept |
+| man_made | man_made=mast / surveillance / street_cabinet / manhole | 120 | 0 | 66 | furniture.mast (lighting and communication masts with height), world/amenities.js; furniture.cabinet (5) and furniture.manhole (20), world/utilities.js; surveillance not kept |
 | man_made | man_made=monitoring_station / chimney / water_works / other | 32 | 0 | 0 | not kept; monitoring stations stop the generated Totem Field station |
 | Buildings | building / building:part | 1508 | 1493 | 1493 | buildings (parts split, underground skipped) |
 | Buildings | named buildings | 489 | 478 | 478 | buildings n |
@@ -60,7 +60,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Barriers | barrier=kerb | 627 | 0 | 626 | furniture.kerb (size: 0 flush, 1 lowered, 2 raised, 3 rolled, +10 with tactile paving), drawn at the nearest road edge by world/kerbs.js; suburban kerb runs (world/streets.js) already break at crossings |
 | Vegetation | natural=tree | 933 | 25904 | 25904 | trees (OSM trees plus scattered wood and park trees; species: UBCS-121) |
 | Vegetation | natural=tree_row / shrubbery / scrub / wetland | 54 | 21 | 21 | areas t=scrub; tree rows not kept (UBCS-121) |
-| Other | power=* | 125 | 0 | 0 | not kept |
+| Other | power=* | 125 | 0 | 105 | power.l (17 line and minor_line ways), power.s (4 substations), furniture.pole (78) and furniture.transformer (6); drawn by world/utilities.js as poles, wires, substations and transformers |
 | Road control and road attributes | highway=traffic_signals | 39 | 0 | 13 | ctl.sig: signal nodes grouped into junctions (kept counts junctions) with their legs; HAWK and mid-block signals go to ctl.ped |
 | Road control and road attributes | crossing=traffic_signals / pedestrian_signals | 99 | 0 | 59 | ctl.ped (pedestrian signal heads) |
 | Road control and road attributes | highway=stop | 220 | 0 | 213 | ctl.stop, headed by direction (all-way flag from stop=all) |

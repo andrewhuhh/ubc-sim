@@ -36,6 +36,8 @@
   node["highway"~"^(traffic_signals|stop|give_way|crossing|turning_circle|mini_roundabout)$"]({{bbox}});
   node["crossing"]({{bbox}});
   node["traffic_calming"]({{bbox}});
+  way["power"~"^(line|minor_line)$"]({{bbox}});
+  nwr["power"="substation"]({{bbox}});
   node["traffic_sign"]({{bbox}});
 );
 out geom;
