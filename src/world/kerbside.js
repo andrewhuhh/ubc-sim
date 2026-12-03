@@ -67,14 +67,15 @@ function mailbox(acc, x, z, ux, uz, y) {
  * The kerbside of residential lots (data/lots.json via world/lotdata.js): cars in driveways and along the kerb, added to
  * data.vehicles before addVehicles so they are ordinary parked cars; a garbage, green and blue cart beside each detached
  * house's driveway that go out to the kerb on their street's collection weekday (seeded per street name); and Canada
- * Post community mailboxes for townhouse and apartment lots. Kerb parking skips streets the traffic plan drives on. Car
+ * Post community mailboxes for townhouse and apartment lots. Kerb parking skips streets the traffic plan drives on, and driveways it parks in. Car
  * density is fixed, not scaled by QUALITY, because peers match driven cars by slot index. Cart and mailbox meshes and
  * collider groups are per 512 m tile; the cars stay in data.vehicles until the vehicles builder is tiled.
  * Call before addVehicles.
  */
 export function addKerbside({ data, lots, group }) {
   const busy = new Set(), key = (x, z) => Math.floor(x / 8) + ',' + Math.floor(z / 8);
-  for (const V of planTraffic(data).fleet) for (const L of V.legs) for (let i = 0; i < L.x.length; i++) busy.add(key(L.x[i], L.z[i]));
+  const plan = planTraffic(data);
+  for (const V of plan.fleet) for (const L of V.legs) for (let i = 0; i < L.x.length; i++) busy.add(key(L.x[i], L.z[i]));
   const nearTraffic = (x, z) => {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (busy.has(Math.floor(x / 8) + i + ',' + (Math.floor(z / 8) + j))) return true;
     return false;
@@ -84,7 +85,7 @@ export function addKerbside({ data, lots, group }) {
 
   for (const lot of lots.list) {
     const d = lot.drive, seed = lot.ring[0] * 3.1 + lot.ring[1];
-    if (d && d.p.length >= 4 && lot.zone !== 'apartment') {
+    if (d && d.p.length >= 4 && lot.zone !== 'apartment' && !plan.parks.some(([x, z]) => segNear(d.p, x, z).d < 3)) {
       const n = d.p.length, ex = d.p[n - 2], ez = d.p[n - 1], kx = d.p[0], kz = d.p[1];
       const L = Math.hypot(ex - kx, ez - kz), fx = (ex - kx) / (L || 1), fz = (ez - kz) / (L || 1);
       const last = L - CAR.len / 2 - 0.3;

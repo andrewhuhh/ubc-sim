@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Fabled catches, a tier above Legendary: the Cadborosaurus, the English Bay Kraken and Old Jaws of the Strait. Only on the Predator Rig, one can take a won Legendary 1% of the time for a five-stage fight with a heading mechanic (sweep against the pull with the strafe keys or touch stick) and a signature stage each. The whole room gets a chat line when one is hooked, landed or lost, nearby players see the fight, and a landed Fabled is released for a cash bounty and a trophy mount. Server-checked; `tools/fabled-check.mjs` covers the rules, and `?fabled` forces it where no server runs.
+- Cars end some trips at home: a few cars turn into a driveway on University Hill or in Wesbrook, park with their lights off and nobody inside for a few minutes, then back out into the road and drive off. That driveway no longer gets a parked car of its own. `tools/traffic-check.mjs` checks they sit in their stall and back out without spinning.
 - Speed limit signs at the 16 posted limits from OpenStreetMap, facing the traffic they apply to.
 - Backpack upgrades at the Bookstore cart: each adds 50 slots to the 500 you start with, from $50 and $50 more each time, up to 2,000. The backpack shows how full it is, and a full backpack points you to the Bookstore.
 - Bus lanes and turn arrows from OpenStreetMap painted on campus roads: red bus lanes with BUS lettering, and an arrow in each turn lane before the junction.
