@@ -12,6 +12,8 @@ export const FLEET = {
   car: { speed: 13, acc: 2.2, lat: 2.2 },
   layover: 20,
   giveWay: [1.2, 3.5],
+  stopSign: 2,
+  calm: [4.2, 5.5],
   signal: 3,
 };
 

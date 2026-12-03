@@ -1,7 +1,8 @@
 import { heightAt, terrainExtent, WATER_LEVEL } from '../world/terrain.js';
 import { SHOP_COLORS } from '../buildings/storefronts.js';
 
-const WATER = '#9cc5dc', LAND = '#e3e8d6', WILD = '#b5cba4';
+export const MAP_WATER = '#9cc5dc';
+const WATER = MAP_WATER, LAND = '#e3e8d6', WILD = '#b5cba4';
 const MAP_AREA = {
   farm: '#d8deb2', grass: '#c3daa4', park: '#b9d59a', garden: '#b0d292', scrub: '#a9c38e', wood: '#97b882',
   dirt: '#dccfb7', sand: '#f1e6c4', pitch: '#a9d78f', track: '#dc9e8a', parking: '#d6d6d4', plaza: '#eee9df',
@@ -112,12 +113,6 @@ export function drawMap(data, scale) {
     g.stroke();
   }
   return { canvas: cv, scale, minx, minz, maxx, maxz, bounds: data.bounds, far: drawTerrain(6) };
-}
-
-function paintMap(g, img) {
-  const f = img.far;
-  if (f) g.drawImage(f.canvas, f.minx, f.minz, f.w, f.h);
-  g.drawImage(img.canvas, img.minx, img.minz, img.canvas.width / img.scale, img.canvas.height / img.scale);
 }
 
 function playArea(g, img, toScreen, W, H) {
@@ -286,7 +281,8 @@ export class Minimap {
     g.rotate(rot);
     g.scale(this.k, this.k);
     g.translate(-m.player.x, -m.player.z);
-    paintMap(g, img);
+    const r = c / this.k;
+    img.paint(g, m.player.x - r, m.player.z - r, m.player.x + r, m.player.z + r, this.k * dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     playArea(g, img, toScreen, size, size);
     g.restore();
@@ -497,7 +493,7 @@ export class FullMap {
     g.scale(v.k, v.k);
     g.translate(-v.x, -v.z);
     g.imageSmoothingQuality = 'high';
-    paintMap(g, img);
+    img.paint(g, ...this.toWorld(0, 0), ...this.toWorld(W, H), v.k * dpr);
     g.restore();
     playArea(g, img, (x, z) => this.toScreen(x, z), W, H);
     if (v.k >= 1.4) {

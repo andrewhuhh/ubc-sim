@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { CLUB_WEAPONS } from '../../combat/weapons.js';
 import { GUNCLUB as G } from './clubdata.js';
-import { frame, merge, post, beam, block, prism, solid, canvasTex, signTexture, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { frame, merge, post, beam, block, prism, solid, canvasTex, signTexture, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { mapIcon } from '../../ui/maptiles.js';
 import { bindings as K } from '../../core/bindings.js';
 
 const CARD = { w: 0.5, h: 0.8 }, PLATE = 0.2, HOLES = 48;
@@ -144,7 +145,7 @@ export class GunClub {
       o.castShadow = o !== this.holeMesh;
       scene.add(o);
     }
-    mapIcon(this.ctx.mapImage, G.at[0], G.at[1], (g, x, y) => {
+    mapIcon(this.ctx.mapTiles, G.at[0], G.at[1], (g, x, y) => {
       g.strokeStyle = '#ff7a00';
       g.lineWidth = 1.6;
       g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.moveTo(x - 6.5, y); g.lineTo(x + 6.5, y); g.moveTo(x, y - 6.5); g.lineTo(x, y + 6.5); g.stroke();

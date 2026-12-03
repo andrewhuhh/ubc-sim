@@ -24,6 +24,7 @@ import { money, owns } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
 import { armLook } from '../../player/look.js';
+import { mapIcon } from '../../ui/maptiles.js';
 
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
 const FP_GRIP = new THREE.Vector3(0.24, -0.3, -0.42);
@@ -262,11 +263,7 @@ export class Fishing {
       this.ctx.scene.add(o);
     }
     this.signs = [post, board];
-    const img = this.ctx.mapImage;
-    if (!img) return;
-    const g = img.canvas.getContext('2d');
-    for (const sign of signs) {
-      const x = (sign.x - img.minx) * img.scale, y = (sign.z - img.minz) * img.scale;
+    for (const sign of signs) mapIcon(this.ctx.mapTiles, sign.x, sign.z, (g, x, y) => {
       g.beginPath();
       g.arc(x, y, 7, 0, Math.PI * 2);
       g.fillStyle = '#ffffff';
@@ -283,7 +280,7 @@ export class Fishing {
       g.lineTo(x + 5, y - 2.4);
       g.lineTo(x + 5, y + 2.4);
       g.fill();
-    }
+    }, { badge: false });
   }
 
   buildHud() {

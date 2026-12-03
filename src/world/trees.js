@@ -174,7 +174,7 @@ export function plantCampus(data) {
 const BARK_UV = [0.97, 0.88];
 export const LEAF_UV = [0, 0, 0.5, 1];
 export const SOLID_UV = [0.97, 0.12];
-const BOUGH_UV = [0.5, 0, 0.875, 1];
+const NEEDLE_UV = [0.504, 0.516, 0.883, 0.984], CEDAR_UV = [0.504, 0.016, 0.883, 0.484];
 let LEAF_TEX = null;
 
 export function leafTexture() {
@@ -199,38 +199,65 @@ export function leafTexture() {
     g.restore();
   }
   g.lineCap = 'round';
-  g.fillStyle = grey(168);
-  g.beginPath();
-  g.moveTo(262, 120);
-  g.quadraticCurveTo(360, 84, 440, 116);
-  g.quadraticCurveTo(452, 128, 440, 140);
-  g.quadraticCurveTo(360, 172, 262, 136);
-  g.closePath();
-  g.fill();
-  const bough = (x0, y0, ang, len, w, depth) => {
-    const x1 = x0 + Math.cos(ang) * len, y1 = y0 + Math.sin(ang) * len;
-    g.strokeStyle = grey(190);
+  const stroke = (v, w, x0, y0, x1, y1) => {
+    g.strokeStyle = grey(Math.round(v));
     g.lineWidth = w;
     g.beginPath();
     g.moveTo(x0, y0);
     g.lineTo(x1, y1);
     g.stroke();
-    const n = Math.round(len / 3);
-    for (let k = 1; k <= n; k++) {
-      const t = k / n, px = x0 + (x1 - x0) * t, py = y0 + (y1 - y0) * t, nl = (1 - t * 0.45) * [11, 15, 20][depth] * (0.7 + r() * 0.5);
+  };
+  // Fir and hemlock spray (top right, NEEDLE_UV): a pinnate branchlet seen from above, dark at its heart and paler at
+  // the new-growth tips, with a ragged outline. The axis runs left (base) to right (tip).
+  const env = (t) => Math.sin(Math.PI * Math.min(1, t * 1.15)) * (0.55 + 0.45 * (1 - t));
+  for (let k = 0; k < 14; k++) {
+    const t = 0.08 + (k / 13) * 0.8;
+    g.fillStyle = grey(150 + r() * 12);
+    g.beginPath();
+    g.ellipse(262 + t * 186, 64 + (r() - 0.5) * 8, 14, 50 * env(t) * (0.7 + r() * 0.25), 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  const needles = (x0, y0, ang, len, nl, lit) => {
+    const n = Math.round(len / 2.4);
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, px = x0 + Math.cos(ang) * len * t, py = y0 + Math.sin(ang) * len * t;
       for (const sgn of [-1, 1]) {
-        const na = ang + sgn * (0.85 + r() * 0.4);
-        g.strokeStyle = grey(Math.round(198 + r() * 52));
-        g.lineWidth = 2.4 + r() * 1.6;
-        g.beginPath();
-        g.moveTo(px, py);
-        g.lineTo(px + Math.cos(na) * nl, py + Math.sin(na) * nl);
-        g.stroke();
+        const na = ang + sgn * (0.8 + r() * 0.5), l = nl * (0.7 + r() * 0.5) * (1 - t * 0.3);
+        stroke(165 + lit * 55 * t + r() * 35, 2.4 + r() * 1.4, px, py, px + Math.cos(na) * l, py + Math.sin(na) * l);
       }
-      if (depth && k % 2 === 1 && t > 0.08 && t < 0.85) bough(px, py, ang + (k % 4 === 1 ? -1 : 1) * (0.45 + r() * 0.3), len * (0.5 - t * 0.3), w * 0.6, depth - 1);
     }
   };
-  bough(262, 128, 0, 180, 5, 2);
+  stroke(150, 4, 262, 64, 450, 64);
+  for (let k = 0, x = 270; x < 440; k++, x += 9 + r() * 5) {
+    const t = (x - 262) / 186, side = k % 2 ? 1 : -1, len = 60 * env(t) * (0.8 + r() * 0.35);
+    const ang = side * (0.7 + r() * 0.35);
+    stroke(160, 2.6, x, 64, x + Math.cos(ang) * len, 64 + Math.sin(ang) * len);
+    needles(x, 64, ang, len, 9, 1);
+  }
+  needles(262, 64, 0, 190, 7, 0.6);
+  // Cedar spray (bottom right, CEDAR_UV): flat, lacy fronds of scale-leaf cords, branching twice, drooping toward the
+  // edges. The axis runs left (base) to right (tip).
+  const cord = (x0, y0, ang, len, w, v, depth) => {
+    const x1 = x0 + Math.cos(ang) * len, y1 = y0 + Math.sin(ang) * len;
+    stroke(v, w, x0, y0, x1, y1);
+    if (!depth) return;
+    for (let k = 1, d = 5 + r() * 3; d < len - 2; k++, d += 5 + r() * 3) {
+      const t = d / len, side = k % 2 ? 1 : -1;
+      cord(x0 + Math.cos(ang) * d, y0 + Math.sin(ang) * d, ang + side * (0.55 + r() * 0.3), len * (depth > 1 ? 0.42 : 0.5) * (1 - t * 0.55) * (0.8 + r() * 0.4), w * 0.72, v + 14 + r() * 18, depth - 1);
+    }
+  };
+  for (let k = 0; k < 14; k++) {
+    const t = 0.08 + (k / 13) * 0.8;
+    g.fillStyle = grey(158 + r() * 10);
+    g.beginPath();
+    g.ellipse(262 + t * 186, 192 + (r() - 0.5) * 6, 14, 50 * env(t) * (0.7 + r() * 0.25), 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  for (let k = 0, x = 266; x < 432; k++, x += 13 + r() * 5) {
+    const t = (x - 262) / 186, side = k % 2 ? 1 : -1;
+    cord(x, 192, side * (0.62 + r() * 0.3), 62 * env(t) * (0.85 + r() * 0.3), 5.4, 168 + r() * 20, 2);
+  }
+  stroke(168, 5, 262, 192, 452, 192);
   g.fillStyle = '#ffffff';
   g.fillRect(480, 4, 32, 56);
   g.fillRect(480, 196, 32, 56);
@@ -401,64 +428,102 @@ function broadModel(form, seed, lod) {
   return G.geometry();
 }
 
-// A bough card bent in two: out from the trunk, then drooping (fir) or dipping and lifting at the tip (cedar's J).
-function bough(G, y, a, L, w, bend, crownC, crownE, sway, split) {
-  const dx = Math.cos(a), dz = Math.sin(a);
-  const pts = [[0, 0], [L * 0.55, bend[0]], [L, bend[1]]].map(([d, h]) => [dx * d, y + h, dz * d]);
-  const ws = [w * 0.45, w, w * 0.8];
-  const us = [BOUGH_UV[0], BOUGH_UV[0] + (BOUGH_UV[2] - BOUGH_UV[0]) * 0.55, BOUGH_UV[2]];
-  for (const [i, j] of split ? [[0, 1], [1, 2]] : [[0, 2]]) {
-    const quad = [[i, -1], [j, -1], [j, 1], [i, 1]].map(([k, s]) => ({ p: [pts[k][0] - dz * ws[k] * s, pts[k][1], pts[k][2] + dx * ws[k] * s], uv: [us[k], (s + 1) / 2], k }));
-    for (const q of [0, 1, 2, 0, 2, 3].map((m) => quad[m])) {
-      const p = q.p, dy = p[1] - crownC[1], out = q.k / 2;
-      tmpN.set(p[0] / crownE[0], dy / crownE[1] + 0.3, p[2] / crownE[0]).normalize();
-      tmpN.y += 0.7;
-      tmpN.normalize();
-      const t = THREE.MathUtils.clamp(0.25 + out * 0.45 + (dy / crownE[1]) * 0.25, 0, 1);
-      tmpC.copy(DARK).multiplyScalar(0.92).lerp(LIGHT, t);
-      G.vert(p, [tmpN.x, tmpN.y, tmpN.z], tmpC, q.uv, [0.2 + out * sway, a * 0.16, 1 - t]);
-    }
+// Conifers: whorls of branches, each carrying a needle-spray card that runs out along it, rolled about the branch so
+// a crown reads as layered from the side as well as from above. Western hemlock is drawn for a share of the firs.
+// Per form: tier gap and branches per whorl; reach and power shape the outline (branch length is R * (1 - t) ^ power at
+// crown height t); mid and tip set where a branch's middle and tip sit, in branch lengths above its base, low (t = 0)
+// and high (t = 1) in the crown; width is the spray card's width in branch lengths; bare is how far up the crown the
+// bark branches show; hang adds hanging sprays below each branch (cedar); trunk gives base and top radii and base flare;
+// nod bends the leader over; stubs are dead branches on the bare trunk below the crown. Conifers have no mid LOD:
+// past 0.9 of the near range they are drawn as impostors, which suits their round outline.
+const HEMLOCK = 6;
+const HEMLOCK_DIMS = { name: 'western hemlock', H: 30, R: 4.3, base: 3.4, conifer: true };
+const CONIFER = {
+  [FIR]: { gap: 2.1, per: 5, thin: [0.4, 0.7], curve: 0.5, reach: 1.25, power: 0.85, mid: [0.02, 0.14], tip: [-0.24, 0.1], width: 0.85, bare: 0.25, hang: 0, trunk: [0.6, 0.07, 1.2], nod: 0, stubs: 2, bark: '#4d3e35', uv: 'needle' },
+  [HEMLOCK]: { gap: 2.2, per: 5, thin: [0.6, 0.85], curve: 1, reach: 1.2, power: 0.95, mid: [-0.1, -0.02], tip: [-0.46, -0.3], width: 0.9, bare: 0.22, hang: 0, trunk: [0.5, 0.06, 1.25], nod: 1.1, stubs: 0, bark: '#574a42', uv: 'needle' },
+  [CEDAR]: { gap: 2.2, per: 5, thin: [0.6, 0.85], curve: 1, reach: 1.2, power: 0.85, mid: [-0.3, -0.18], tip: [-0.12, -0.02], width: 1.05, bare: 0.25, hang: 1, trunk: [0.62, 0.07, 1.8], nod: 0.6, stubs: 0, bark: '#6b4a3a', uv: 'cedar' },
+};
+const CONES = new Set([FIR, CEDAR, HEMLOCK]);
+// aKind for conifers: still evergreen to render/foliage.js (below 0.5), but apart from the broadleaf evergreens, so
+// branch gaps (CONE_GAPS) only thin conifers: Douglas fir most, hemlock and cedar a little. Branch phases stay below
+// 0.8; the core sprays and the leader sit above it and are never dropped.
+const CONE_KIND = { [FIR]: 0.1, [HEMLOCK]: 0.2, [CEDAR]: 0.3 };
+const CONE_GAPS = '( fKind > 0.05 && fKind < 0.5 && aBranch.y < 0.8 && fract( aBranch.y * 57.31 + fTree * 7.73 ) < ( fKind < 0.15 ? 0.1 : 0.035 ) )';
+const UP = new THREE.Vector3(0, 1, 0);
+
+// A spray card along pts (Vector3s): its width runs across side, rolled by roll about the local axis; narrow at the
+// base, full in the middle. Normals lean out from the trunk and up; colour darkens toward the trunk and low down.
+function spray(G, pts, side, w, roll, uvr, shade, S, sway) {
+  const n = pts.length, dir = new THREE.Vector3(), s = new THREE.Vector3(), q = new THREE.Vector3();
+  const rows = pts.map((p, i) => {
+    dir.copy(pts[Math.min(i + 1, n - 1)]).sub(pts[Math.max(i - 1, 0)]).normalize();
+    s.copy(side).applyAxisAngle(dir, roll).multiplyScalar(w * (i === 0 ? 0.45 : i === n - 1 ? 0.75 : 1) / 2);
+    const u = uvr[0] + (uvr[2] - uvr[0]) * (i / (n - 1));
+    return [-1, 1].map((k) => {
+      const v = p.clone().addScaledVector(s, k);
+      const rad = Math.hypot(v.x, v.z);
+      q.set(v.x / Math.max(rad, 0.4), 0.8, v.z / Math.max(rad, 0.4)).normalize();
+      const t = THREE.MathUtils.clamp((v.y - S.base) / (S.H - S.base), 0, 1);
+      const lit = THREE.MathUtils.clamp(0.18 + Math.min(1, rad / (S.R * 0.9)) * 0.42 + t * 0.25 + shade, 0, 1);
+      tmpC.copy(DARK).multiplyScalar(0.9).lerp(LIGHT, lit);
+      return { p: [v.x, v.y, v.z], n: [q.x, q.y, q.z], c: tmpC.clone(), uv: [u, k < 0 ? uvr[1] : uvr[3]], b: [sway[0] + (i / (n - 1)) * sway[1], sway[2], 1 - lit] };
+    });
+  });
+  for (let i = 0; i + 1 < n; i++) {
+    const quad = [rows[i][0], rows[i + 1][0], rows[i + 1][1], rows[i][1]];
+    for (const m of [0, 1, 2, 0, 2, 3]) G.vert(quad[m].p, quad[m].n, quad[m].c, quad[m].uv, quad[m].b);
   }
 }
 
-function coniferModel(sp, seed, lod) {
-  const S = SPECIES[sp], r = rng(seed), fir = sp === FIR, G = new Geo();
+function coniferModel(form, seed) {
+  const S = dimsOf(form), C = CONIFER[form], r = rng(seed), G = new Geo();
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const c = [0, (S.base + S.H) / 2, 0], e = [S.R, (S.H - S.base) / 2];
-  const base = fir ? 0.56 : 0.7;
-  tube(G, [V(0, 0, 0), V(0, S.H * 0.35, 0), V(0, S.H * 0.95, 0)], [fir ? base : base * 1.45, base * 0.62, 0.08], lod ? 4 : fir ? 5 : 6, S.bark, 0, 0.15, 0, [0, c[1], S.R * 0.5, e[1]]);
-  const coreR = S.R * (fir ? 0.3 : 0.5), coreH = S.H - S.base - 1;
-  const core = new THREE.ConeGeometry(coreR, coreH, lod ? 5 : 6, 1, true).translate(0, S.base + coreH / 2 + 0.6, 0);
-  const cg = core.toNonIndexed(), cp = cg.attributes.position.array;
-  for (let i = 0; i < cp.length; i += 9) for (const k of [0, 3, 6]) {
-    const p = [cp[i + k], cp[i + k + 1], cp[i + k + 2]];
-    tmpN.set(p[0], 0.45, p[2]).normalize();
-    const t = THREE.MathUtils.clamp((p[1] - S.base) / (S.H - S.base), 0, 1) * 0.4;
-    tmpC.copy(DARK).multiplyScalar(0.7).lerp(LIGHT, t);
-    G.vert(p, [tmpN.x, tmpN.y, tmpN.z], tmpC, SOLID_UV, [0.1, 0, 1 - t]);
+  const uv = C.uv === 'cedar' ? CEDAR_UV : NEEDLE_UV;
+  const crownP = [0, (S.base + S.H) / 2, S.R * 0.5, (S.H - S.base) / 2];
+  const [r0, r1, flare] = C.trunk;
+  tube(G, [V(0, 0, 0), V(0, 1.2, 0), V(0, S.H * 0.4, 0), V(0, S.H * 0.92, 0)], [r0 * flare, r0, r0 * 0.38, r1], 5, C.bark, 0, 0.15, 0, crownP);
+  for (let i = 0; i < C.stubs; i++) {
+    const y = S.base * (0.35 + r() * 0.6), a = r() * Math.PI * 2, l = 0.5 + r() * 0.9;
+    tube(G, [V(0, y, 0), V(Math.cos(a) * l, y - l * 0.25, Math.sin(a) * l)], [0.06, 0.02], 3, C.bark, 0, 0.05, 0, crownP);
   }
-  const gap = (fir ? 2.1 : 1.6) * (lod ? 1.5 : 1);
+  const lerp2 = ([a, b], t) => a + (b - a) * t;
   let k = 0;
-  for (let y = S.base + 0.3; y < S.H - 1.4; y += gap * (0.85 + r() * 0.3), k++) {
+  for (let y = S.base + r() * 0.4; y < S.H - 2.2; y += C.gap * (0.8 + r() * 0.4) * (1 - ((y - S.base) / (S.H - S.base)) * 0.35), k++) {
     const t = (y - S.base) / (S.H - S.base);
-    const per = lod || t >= 0.55 ? 3 : 4;
-    const L = (S.R * Math.pow(1 - t, fir ? 0.8 : 1.05) + 0.8) * (fir ? 0.8 + r() * 0.4 : 0.95 + r() * 0.15) * (lod ? 1.15 : 1);
-    const bend = fir ? [-L * (0.06 + r() * 0.06), -L * (0.3 + r() * 0.12)] : [-L * (0.32 + r() * 0.1), -L * (0.22 + r() * 0.08)];
-    for (let i = 0; i < per; i++) {
-      bough(G, y, (i / per) * Math.PI * 2 + k * 1.3 + r() * 0.5, L, L * (fir ? 0.34 : 0.4) * (lod ? 1.3 : 1), bend, c, e, fir ? 0.6 : 0.8, !lod && t < 0.5);
+    const n = C.per - (t > C.thin[0] ? 1 : 0) - (t > C.thin[1] ? 1 : 0) - (r() < 0.25 ? 1 : 0);
+    const off = k * 2.4 + r();
+    for (let i = 0; i < n; i++) {
+      const a = off + (i / n) * Math.PI * 2 + (r() - 0.5) * 0.9;
+      const L = (S.R * C.reach * Math.pow(1 - t, C.power) + 0.6) * (0.72 + r() * 0.5);
+      const dir = V(Math.cos(a), 0, Math.sin(a)), side = V(-dir.z, 0, dir.x);
+      const p0 = dir.clone().multiplyScalar(0.1).setY(y);
+      const p1 = dir.clone().multiplyScalar(L * 0.52).setY(y + L * lerp2(C.mid, t));
+      const p2 = dir.clone().multiplyScalar(L).setY(y + L * lerp2(C.tip, t) - L * (r() - 0.5) * 0.12);
+      const phase = r() * 0.8;
+      if (t < C.bare && L > 1.4) tube(G, [p0, p1.clone().lerp(p2, 0.5)], [0.05 + 0.07 * (1 - t), 0.025], 3, C.bark, 0.05, 0.45, phase, crownP);
+      const tip = p2.clone().addScaledVector(dir, L * 0.12), bend = p1.clone().lerp(p2, 0.3);
+      spray(G, t < C.curve ? [p0.clone().lerp(p1, 0.12), bend, tip] : [p0.clone().lerp(p1, 0.12), tip], side, L * C.width, (r() - 0.5) * 1.1, uv, 0, S, [0.15, 0.6, phase]);
+      if (t < 0.45 && L > 1.6) spray(G, [p0.clone().lerp(p1, 0.6), p1.clone().lerp(p2, 0.75)], side, L * C.width * 0.6, (r() < 0.5 ? -1 : 1) * (0.9 + r() * 0.4), uv, -0.1, S, [0.2, 0.5, phase]);
+      if (C.hang && L > 1.3) {
+        const at = bend.clone().lerp(tip, 0.2 + r() * 0.4), drop = L * (0.4 + r() * 0.2);
+        spray(G, [at, at.clone().addScaledVector(dir, drop * 0.3).setY(at.y - drop)], side, L * 0.55, (r() - 0.5) * 0.6, uv, 0.05, S, [0.3, 0.6, phase]);
+      }
     }
   }
-  const nod = fir ? 0 : 0.5;
-  for (let i = 0; i < 2; i++) {
-    const a = i * Math.PI / 2 + r();
-    card(G, [0, S.H - 1.3, nod * 0.3], 0, 1.4, nod, Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55, BOUGH_UV, c, e, 0.5, null, [0.7, r()]);
+  for (let i = 0; i < 4; i++) {
+    const a = i * Math.PI / 2 + r() * 0.6, y0 = S.base + (S.H - S.base) * (0.2 + i * 0.12), w = S.R * (0.9 - i * 0.12);
+    spray(G, [V(0, y0, 0), V(0, S.H - 2, 0)], V(Math.cos(a), 0, Math.sin(a)), w, 0, uv, -0.2, S, [0.05, 0.1, 0.8 + r() * 0.2]);
   }
+  const lead = [V(0, S.H - 3.8, 0)];
+  for (const bend of [0.1, 0.45, 1, 1.6]) lead.push(lead[lead.length - 1].clone().add(V(Math.sin(bend * C.nod), Math.cos(bend * C.nod), 0).multiplyScalar(1.05 - bend * 0.2)));
+  for (const [sx, sz] of [[0, 1], [0.7, 0.7]]) spray(G, lead, V(sx, 0, sz).normalize(), 1.5, 0, uv, 0.15, S, [0.3, 0.6, 0.8 + r() * 0.2]);
   return G.geometry();
 }
 
 function treeModel(form, lod = false) {
-  const geo = form === FIR || form === CEDAR ? coniferModel(form, 31 + form * 17, lod) : broadModel(form, 11 + form * 13, lod);
-  geo.setAttribute('aKind', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(KIND_OF[form] ?? KIND.evergreen), 1));
+  if (CONES.has(form) && lod) return null;
+  const geo = CONES.has(form) ? coniferModel(form, 31 + form * 17) : broadModel(form, 11 + form * 13, lod);
+  geo.setAttribute('aKind', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(KIND_OF[form] ?? CONE_KIND[form] ?? KIND.evergreen), 1));
   return geo;
 }
 
@@ -467,8 +532,9 @@ const PALETTES = {
   [OAK]: ['#679846', '#72a04a', '#6a9a4c', '#7aa64e', '#629444'],
   [MAPLE]: ['#6b9a44', '#7aa04a', '#86a64e', '#6e9450', '#5f8f45'],
   [ORNAMENTAL]: ['#7aa04a', '#8aa850', '#6f9a4c', '#7a3e48', '#6b3a45', '#a8322c'],
-  [FIR]: ['#4a7d50', '#4f8455', '#45764b', '#588a55', '#4c7d4a'],
-  [CEDAR]: ['#6d9a4a', '#77a04e', '#679447', '#7ca552', '#6f9c4c'],
+  [FIR]: ['#33604a', '#386650', '#2f5945', '#3d6b4f', '#335c43'],
+  [CEDAR]: ['#4f7440', '#567a44', '#4a6e3c', '#5c7f47', '#507542'],
+  [HEMLOCK]: ['#3f6646', '#446c48', '#3b6042', '#48704a', '#3e6343'],
   [ARBUTUS]: ['#4f7f3c', '#5a8a40', '#4a7838', '#628f44'],
 };
 const KIND_OF = { [OAK]: KIND.oak, [MAPLE]: KIND.maple, [ORNAMENTAL]: KIND.ornamental };
@@ -485,11 +551,11 @@ function tintOf(t, sp, out) {
   return out.set(pal[Math.floor(k * pal.length)]).multiplyScalar(0.88 + hash(t[0], t[1], 13) * 0.24);
 }
 
-const FORMS = [OAK, MAPLE, ORNAMENTAL, FIR, CEDAR, ARBUTUS];
-const dimsOf = (form) => SPECIES[form === ARBUTUS ? MAPLE : form];
+const FORMS = [OAK, MAPLE, ORNAMENTAL, FIR, CEDAR, ARBUTUS, HEMLOCK];
+const dimsOf = (form) => (form === HEMLOCK ? HEMLOCK_DIMS : SPECIES[form === ARBUTUS ? MAPLE : form]);
 
 function impostorAtlas(renderer, models) {
-  const N = models.length, CW = 128, CH = 256;
+  const N = models.length, CW = 256, CH = 512;
   const rt = new THREE.WebGLRenderTarget(N * CW, CH, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
   const scene = new THREE.Scene();
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
@@ -565,7 +631,7 @@ export function leafMaterial(sway = true, tree = false) {
     '  float fKind = ' + (tree ? 'aKind' : 'fract( fAnchor.x * 0.37 + fAnchor.y * 0.61 ) < 0.5 ? 5.0 : 6.0') + ';',
     SEASON_PLANT,
     tree ? '  float fCard = fract( aBranch.y * 5.37 ) * 0.5 + ( 1.0 - aBranch.z ) * 0.5;' : '  float fCard = 0.5;',
-    tree ? '  if ( vLeaf > 0.5 && fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );' : '',
+    tree ? '  if ( ( vLeaf > 0.5 && fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) || ' + CONE_GAPS + ' ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );' : '',
     '  float fUp = inverseTransformDirection( transformedNormal, viewMatrix ).y;',
     '  vColor.rgb = mix( mix( vColor.rgb, foliageSnow( vColor.rgb, fUp ), 0.55 ), foliageSnow( foliageLeaves( vColor.rgb, fKind, fTree, fCard ), fUp ), vLeaf );',
     '}',
@@ -617,13 +683,13 @@ export function addTrees(group, trees, renderer) {
         '  vec2 fAnchor = ( modelMatrix * instanceMatrix[ 3 ] ).xz;',
         '  float fKind = aKind;',
         SEASON_PLANT,
-        '  if ( 1.0 - step( 0.9, uv.x ) * step( 0.5, uv.y ) > 0.5 && fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );',
+        '  if ( ( 1.0 - step( 0.9, uv.x ) * step( 0.5, uv.y ) > 0.5 && fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) || ' + CONE_GAPS + ' ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );',
         '}',
       ].join('\n'));
   };
   depth.customProgramCacheKey = () => 'wind-depth-branch';
 
-  const nearCut = { value: new THREE.Vector3(0, 0, -1) };
+  const nearCut = { value: new THREE.Vector4(0, 0, -1, -1) };
   const farMat = paintMaterial(new THREE.MeshStandardMaterial({ map: atlas.texture, alphaTest: 0.42, roughness: 0.9 }));
   const farCompile = farMat.onBeforeCompile;
   farMat.onBeforeCompile = (shader, r) => {
@@ -632,7 +698,7 @@ export function addTrees(group, trees, renderer) {
     shader.uniforms.uDims = { value: atlas.dims };
     Object.assign(shader.uniforms, WIND, FOLIAGE);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uNearCut;\nuniform vec2 uDims[ ' + atlas.N + ' ];\nattribute float aSp;\nvarying vec2 vFoliage;\nvec3 bbSide;\n' + WIND_GLSL + FOLIAGE_GLSL)
+      .replace('#include <common>', '#include <common>\nuniform vec4 uNearCut;\nuniform vec2 uDims[ ' + atlas.N + ' ];\nattribute float aSp;\nvarying vec2 vFoliage;\nvec3 bbSide;\n' + WIND_GLSL + FOLIAGE_GLSL)
       .replace('#include <fog_vertex>', [
         '#include <fog_vertex>',
         '{',
@@ -657,7 +723,7 @@ export function addTrees(group, trees, renderer) {
         'vec2 bbDim = uDims[ int( aSp + 0.5 ) ];',
         'vec3 transformed = bbSide * position.x * bbDim.x + vec3( 0.0, position.y * bbDim.y, 0.0 );',
         WIND_TREE,
-        'if ( distance( instanceMatrix[ 3 ].xz, uNearCut.xy ) < uNearCut.z ) transformed = vec3( 0.0 );',
+        'if ( distance( instanceMatrix[ 3 ].xz, uNearCut.xy ) < ( aSp > 2.5 && abs( aSp - 5.0 ) > 0.5 ? uNearCut.w : uNearCut.z ) ) transformed = vec3( 0.0 );',
       ].join('\n'));
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vFoliage;')
@@ -673,7 +739,7 @@ export function addTrees(group, trees, renderer) {
   const coastal = (x, z) => Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2).some((a) => sea(x + Math.cos(a) * 70, z + Math.sin(a) * 70));
   const items = trees.map((t) => {
     const spec = treeSpec(t);
-    const form = spec.sp === MAPLE && hash(t[0], t[1], 14) < 0.8 && coastal(t[0], t[1]) ? ARBUTUS : spec.sp;
+    const form = spec.sp === MAPLE && hash(t[0], t[1], 14) < 0.8 && coastal(t[0], t[1]) ? ARBUTUS : spec.sp === FIR && hash(t[0], t[1], 17) < 0.4 ? HEMLOCK : spec.sp;
     const stretch = 0.92 + hash(t[0], t[1], 15) * 0.16;
     p.set(t[0], heightAt(t[0], t[1]) - 0.15, t[1]);
     s.set(spec.s * stretch, spec.sy, spec.s / stretch);
@@ -718,6 +784,7 @@ export function addTrees(group, trees, renderer) {
   group.add(far);
 
   const lodMeshes = (geos, shadow) => geos.map((geo, sp) => {
+    if (!geo) return null;
     const mesh = new THREE.InstancedMesh(geo, mat, Math.max(1, items.filter((it) => it.sp === sp).length));
     mesh.count = 0;
     mesh.castShadow = shadow;
@@ -727,7 +794,7 @@ export function addTrees(group, trees, renderer) {
     group.add(mesh);
     return mesh;
   });
-  const nearMeshes = lodMeshes(near, true), midMeshes = lodMeshes(mid, false);
+  const nearMeshes = lodMeshes(near, true), midMeshes = lodMeshes(mid, false), meshes = [...nearMeshes, ...midMeshes].filter(Boolean);
   const cells = new Map();
   for (const it of items) {
     const key = Math.floor(it.x / CELL) + ',' + Math.floor(it.z / CELL);
@@ -760,29 +827,28 @@ export function addTrees(group, trees, renderer) {
       cx = focus.x;
       cz = focus.z;
       rev = QUALITY.rev;
-      const NEAR = QUALITY.treeNear, FAR = QUALITY.treeFar;
-      for (const m of nearMeshes) m.count = 0;
-      for (const m of midMeshes) m.count = 0;
+      const NEAR = QUALITY.treeNear, FAR = QUALITY.treeFar, CONE = NEAR * 0.9;
+      for (const m of meshes) m.count = 0;
       const c = Math.ceil(FAR / CELL);
       const ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
       for (let i = -c; i <= c; i++) {
         for (let j = -c; j <= c; j++) {
           for (const it of cells.get(ix + i + ',' + (iz + j)) || []) {
             const d = Math.hypot(it.x - cx, it.z - cz);
-            if (d >= FAR || it.down) continue;
-            const m = (d < NEAR ? nearMeshes : midMeshes)[it.sp];
+            if (d >= (CONES.has(it.sp) ? CONE : FAR) || it.down) continue;
+            const m = (d < NEAR || CONES.has(it.sp) ? nearMeshes : midMeshes)[it.sp];
             m.setMatrixAt(m.count, it.matrix);
             m.setColorAt(m.count, it.color);
             m.count++;
           }
         }
       }
-      for (const m of [...nearMeshes, ...midMeshes]) {
+      for (const m of meshes) {
         m.visible = m.count > 0;
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }
-      nearCut.value.set(cx, cz, FAR);
+      nearCut.value.set(cx, cz, FAR, CONE);
     },
   };
 }
