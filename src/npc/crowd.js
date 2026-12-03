@@ -12,6 +12,8 @@ import { makeFight, isCombat } from './npcfight.js';
 import { bindings as K } from '../core/bindings.js';
 import { hitTargets } from '../core/targets.js';
 import { makeVisitors } from './visitors.js';
+import { serverClock } from '../core/realtime.js';
+import { controllers, controllerAt, axisOf, untilWalk } from '../world/signals.js';
 
 const POPULATION = 340;
 const RADIUS = 170;
@@ -45,7 +47,8 @@ function liveClock() {
   return { day: g.weekday, sec: g.hour * H };
 }
 
-function buildRoute(nav, c, leg) {
+/** A walker's rail along `leg`, setting off at server time `start` (s): signalled crossings wait for the walk light. */
+function buildRoute(nav, c, leg, signals, start) {
   const end = (place) => {
     if (place.kind === 'b') {
       const d = place.doors[Math.floor(hash(c.id, place.bi) * place.doors.length)];
@@ -101,9 +104,14 @@ function buildRoute(nav, c, leg) {
     const at = Math.max(s, cum[i] - Math.min(road / 2 + 1, (cum[i] - cum[i - 1]) * 0.8));
     t += (at - s) / c.speed;
     s = at;
-    const ph = hash(node, 7);
+    const ph = hash(node, 7), J = controllerAt(signals, nav.x[node], nav.z[node], 12);
     let wait;
-    if (nav.crossing[node] === 2) {
+    if (J) {
+      let rx = 0, rz = 1;
+      for (let e = nav.start[node]; e < nav.start[node + 1]; e++) if (nav.type[e] === 2) { rx = nav.x[nav.adj[e]] - nav.x[node]; rz = nav.z[nav.adj[e]] - nav.z[node]; break; }
+      const l = Math.hypot(rx, rz) || 1;
+      wait = untilWalk(J, axisOf(J, rx / l, rz / l), start + t);
+    } else if (nav.crossing[node] === 2) {
       const cyc = (leg.depart + t + ph * 50) % 50;
       wait = cyc < 18 ? 0 : 50 - cyc;
     } else wait = 0.6 + hash(node, c.id) * 2.4;
@@ -148,6 +156,8 @@ function railAt(route, tau, out) {
 
 export function addCrowd(data, group, paint, ground) {
   const nav = new NavGraph(data);
+  const signals = controllers(data.ctl);
+  const realNow = () => serverClock.now() / 1000;
   const campus = new Campus(data, nav);
   const roster = makeRoster(campus, POPULATION);
   const memory = loadMemory();
@@ -303,12 +313,12 @@ export function addCrowd(data, group, paint, ground) {
     const go = (w.leg || lastLeg(c)[0])?.go;
     const still = !rt.route || rt.tau >= rt.route.duration;
     if (w.leg && still && Math.hypot(rt.x - w.leg.from.x, rt.z - w.leg.from.z) < 3) {
-      w.leg.route ??= buildRoute(nav, c, w.leg);
+      w.leg.route ??= buildRoute(nav, c, w.leg, signals, realNow());
       Object.assign(rt, { dest, route: w.leg.route, tau: 0, go });
       return;
     }
     const from = { kind: 's', x: rt.x, z: rt.z, node: nav.nearest(rt.x, rt.z, 80) };
-    Object.assign(rt, { dest, route: buildRoute(nav, c, { from, to: dest, depart: now }), tau: 0, go });
+    Object.assign(rt, { dest, route: buildRoute(nav, c, { from, to: dest, depart: now }, signals, realNow()), tau: 0, go });
   };
 
   const probeAt = { tx: 0, tz: 0, dirx: 0, dirz: 0, rx: 0, rz: 0, off: 0, push: 0, blocked: false };
@@ -500,7 +510,7 @@ export function addCrowd(data, group, paint, ground) {
         const [c, leg] = queue.shift();
         leg.queued = false;
         if (leg.route || !(c.plan?.legs.includes(leg) || c.prev?.legs.includes(leg))) continue;
-        leg.route = buildRoute(nav, c, leg);
+        leg.route = buildRoute(nav, c, leg, signals, realNow() - (((now - leg.depart) % DAY) + DAY) % DAY / rate);
         coarse(c, full);
       }
       const step = clamp(dt, 0.001, 0.1);

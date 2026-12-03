@@ -1038,6 +1038,10 @@ def main():
                     enc["t"] = kind
                     if tags.get("name"):
                         enc["n"] = tags["name"]
+                    if kind in ("pitch", "track") and tags.get("sport"):
+                        enc["sp"] = tags["sport"]
+                        if tags.get("surface"):
+                            enc["s"] = tags["surface"]
                     areas.append(enc)
                     if kind == "wood":
                         areas[-1]["_poly"] = poly
@@ -1075,12 +1079,22 @@ def main():
             poi.update(meta(tags))
             pois.append(poi)
 
+    furniture_src = ROOT / "tools" / "osm-furniture.json"
+    if args.fetch and DISTRICT == "ubc":
+        overpass("furniture.overpassql", furniture_src, args.endpoint)
+    furniture_elements = json.loads(furniture_src.read_text())["elements"] if DISTRICT == "ubc" and furniture_src.exists() else elements
+
     blocked = unary_union(building_shapes + road_lines)
+    fields = prep(unary_union([Polygon(list(zip(a["p"][0::2], a["p"][1::2]))).buffer(0) for a in areas if a["t"] in ("pitch", "track")]))
     wood = unary_union([a.pop("_poly") for a in areas if "_poly" in a])
     for x, z in scatter(wood.difference(blocked), 1 / 170, rng, 24000):
+        if fields.contains(Point(x, z)):
+            continue
         trees.append([round(x, 1), round(z, 1), round(rng.uniform(0.85, 1.6), 2), 1 if rng.random() < 0.8 else 0])
     parks = unary_union([Polygon(list(zip(a["p"][0::2], a["p"][1::2]))).buffer(0) for a in areas if a["t"] in ("park", "garden", "grass")])
     for x, z in scatter(parks.difference(blocked).difference(wood), 1 / 1400, rng, 2500):
+        if fields.contains(Point(x, z)):
+            continue
         trees.append([round(x, 1), round(z, 1), round(rng.uniform(0.7, 1.2), 2), 1 if rng.random() < 0.5 else 0])
 
     order = ["farm", "grass", "park", "garden", "scrub", "wood", "dirt", "sand", "pitch", "track", "parking", "plaza", "pool", "water"]
@@ -1097,7 +1111,7 @@ def main():
         "roads": roads,
         "trees": trees,
         "pois": pois + extra_pois(elements, project, WORLD, buildings),
-        "furniture": furniture(elements, unary_union(building_shapes)),
+        "furniture": furniture(furniture_elements, unary_union(building_shapes)),
         "shops": shop_list(elements),
         "sites": sites(elements, polygons, encode, project, buildings, areas, road_lines),
         "entrances": entrances(elements, project, WORLD),
