@@ -9,6 +9,10 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - The University Boulevard stormwater terraces: the flat blue strip is now seven stepped pools spilling over granite weirs, planted with river grass, with curbs, seat walls along both sides and a soft glow at night.
+- Property gating: back yards in the residential streets are fenced (picket, wood privacy, wrought iron or low stone, picked per lot) or hedged, with an open walk-through gate beside the house; front yards stay open. OSM fences and walls are drawn too. Wood fences snap under a car, iron and stone stop it, hedges are soft.
+- Apartment balconies are slim slabs with an open railing, stacked on the window grid, and never hang over a road or sidewalk.
+- `docs/UI-AUDIT.md`: an inventory of every UI surface with counts of the distinct font sizes, spacings, radii, borders, shadows, layers, colours and motion values, contrast checks, and the targets for the design tokens.
+- Graphics presets in Settings → Display: Quality picks Low, Medium, High or Ultra, or Auto (the default), which runs a few seconds' benchmark the first time the world loads and can rerun it. Advanced sets render scale, anti-aliasing, shadows (off to ultra), painterly effects, lights, view distance, grass, crowds, traffic and decoration one by one; most apply at once, and the rest show a Reload button. Low also builds fewer trees, shrubs and ferns, so it boots faster and uses less memory. Resolution and Shadows moved into Advanced.
 - UI component kit (`src/ui/kit/kit.css`, `motion.js`, `overlay.js`): link, large, danger and small icon buttons, small keys, badges, close-inside cards, popovers with an arrow, sheets, dialogs with a scrim, list rows, fields, stats, empty states, layout templates (phone app screen, side panel, full-screen overlay, HUD corner stack, table rail) and shared enter/exit motion. `ui-kit.html` shows every token and component, with a phone width and a reduced-motion toggle.
 - Design tokens in `src/ui/kit/tokens.css`: spacing, type, radii with a concentric inner radius, borders, elevation, scrims, layers, contrast-checked colour pairs, motion that respects reduced motion, safe area and touch targets. Scrollbars everywhere are now a slim translucent thumb on a transparent track. `node tools/ui-check.mjs` stops new raw font sizes, durations, easings and layers.
 - Parcels (K) replaces the sewing kit: a cardboard-and-tape panel with your parcels on one shelf. Selecting a parcel previews what it can hold by rarity with each tier's odds, Legendaries hidden behind a gold ★ card; Open (or E) puts the closed parcel in your hands and a click, tap or swipe opens it, with a Skip animation option after a few openings. A Legendary lands on the ★ card, which glows up before the outfit shows. Your saved K binding carries over.
@@ -118,6 +122,14 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
+- `node tools/ui-check.mjs` also stops new raw spacing (padding, margin and gap over 1 px) and colour literals outside the tokens file, with a baseline of what's left to migrate.
+- Phone empty states (Near me, Friends, Messages, Photos, Look), the keybind conflict popover and the small key badges (HUD buttons, Settings, phone keys, casino rail) use the kit's `.ui-empty`, `.ui-pop` and `.ui-key` sizes instead of their own one-off styles.
+- Toasts and trick lines put their close button inside the toast, centred on its right edge, instead of on its corner.
+- Faster load: shader warm-up compiles only the programs the graphics preset draws with (176 instead of 404 on High), starts them while the rest of the game is still being built, and compiles the rest in the background after Play where the browser allows it.
+- The rest of the UI (fishing, farm, fungi, clubs, casino rail, map, camera, inventory, notebook, Parcels, study, touch controls and the Tips guide) takes its text sizes, timings and pop curves from the design tokens, so animations respect reduced motion and text sits on one type scale.
+- The phone and its apps use the design tokens: the same paper, ink and blue as the rest of the UI, the shared switch and tab styles (gold, not iOS green), the type scale and shared motion. In landscape on a short screen the phone is a full-height 380 px panel instead of a 166 px sliver, so Settings tabs no longer clip, and the Graphics rows keep their controls at full size through the shared row rule.
+- HUD, world labels, chat and the shared UI controls use the design tokens: HUD corners sit on one 16 px inset that respects safe areas, text snaps to the type scale, and the close button on dismissable cards (race, NPC, catch, farm and club cards) sits inside the card instead of on its corner.
 - The Parcels panel keeps one height in every state (no parcels, nothing selected, a preview) and drops the owned-clothing grid and its copy popover; wear and sell copies from the inventory.
 - Graphics quality is now four presets (Low, Medium, High, Ultra) in `core/quality.js`: phones keep their old settings as Medium and desktops as High. `QUALITY` gains `tier`, `level`, `ao`, `atmosphere`, `decals`, `decor` and `traffic` for effects to scale with, and `?quality=<tier>` pins one for profiling.
 - Hold X or right mouse to web-sling in Fun mode. Yellow targets show your controls until your third successful grapple; Swap shoulder is still available to bind in Settings.
@@ -196,6 +208,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.
 

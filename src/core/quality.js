@@ -13,39 +13,61 @@ export const TIERS = ['low', 'medium', 'high', 'ultra'];
  * in TIERS. Effects scale with `ao`, `atmosphere` and `decals` (0 off, 1 to 3 rising cost) rather than guessing from
  * the device. `decor` scales build-time dressing (canopy-map trees, shrubs, understory, yard clutter) and `traffic` the
  * scheduled cars, both as fractions of High. `shadows` 0 turns the sun's shadow off; `post` 0 skips the paint
- * post-process's bloom and AO passes. `lights`, `msaa` and `antialias` are baked in at boot.
+ * post-process's bloom and AO passes. `farDraw` is the distance in metres past which the far building shell and the
+ * landmarks fade out and stop drawing. `lights`, `msaa` and `antialias` are baked in at boot.
  */
 export const PRESETS = {
   low: {
     antialias: false, msaa: 0, maxPixelRatio: 1, pixelBudget: 0.8e6, shadows: 0, shadowMap: 1024, post: 0, lights: 4,
-    treeNear: 35, treeFar: 100, lampNear: 45, lampFar: 180, markRange: 140, fernFar: 20,
+    treeNear: 35, treeFar: 100, lampNear: 45, lampFar: 180, yardCells: 1, markRange: 140, fernFar: 20,
     grassStep: 1.4, grassBlades: 3, grassNearBlades: 2, crowd: 24, visitors: 12, npcNear: 22, traffic: 0.5, decor: 0.4,
-    terrainError: 0.7, ao: 0, atmosphere: 0, decals: 0,
+    farDraw: 700, terrainError: 0.7, scale: 'auto', ao: 0, atmosphere: 0, decals: 0,
   },
   medium: {
     antialias: false, msaa: 0, maxPixelRatio: 1.5, pixelBudget: 1.1e6, shadows: 0, shadowMap: 1024, post: 1, lights: 6,
-    treeNear: 45, treeFar: 130, lampNear: 60, lampFar: 250, markRange: 170, fernFar: 28,
+    treeNear: 45, treeFar: 130, lampNear: 60, lampFar: 250, yardCells: 1, markRange: 170, fernFar: 28,
     grassStep: 1, grassBlades: 4, grassNearBlades: 3, crowd: 40, visitors: 22, npcNear: 30, traffic: 0.7, decor: 0.6,
-    terrainError: 0.45, ao: 1, atmosphere: 1, decals: 1,
+    farDraw: 1000, terrainError: 0.45, scale: 'auto', ao: 1, atmosphere: 1, decals: 1,
   },
   high: {
     antialias: true, msaa: 4, maxPixelRatio: 2, pixelBudget: Infinity, shadows: 1, shadowMap: 2048, post: 1, lights: 12,
-    treeNear: 70, treeFar: 180, lampNear: 90, lampFar: 400, markRange: 280, fernFar: 46,
+    treeNear: 70, treeFar: 180, lampNear: 90, lampFar: 400, yardCells: 2, markRange: 280, fernFar: 46,
     grassStep: 0.5, grassBlades: 5, grassNearBlades: 5, crowd: 90, visitors: 56, npcNear: 50, traffic: 1, decor: 1,
-    terrainError: 0.2, ao: 2, atmosphere: 2, decals: 2,
+    farDraw: 1400, terrainError: 0.2, scale: 'auto', ao: 2, atmosphere: 2, decals: 2,
   },
   ultra: {
     antialias: true, msaa: 4, maxPixelRatio: 2, pixelBudget: Infinity, shadows: 1, shadowMap: 4096, post: 1, lights: 16,
-    treeNear: 100, treeFar: 260, lampNear: 120, lampFar: 550, markRange: 380, fernFar: 64,
-    grassStep: 0.4, grassBlades: 6, grassNearBlades: 6, crowd: 120, visitors: 72, npcNear: 70, traffic: 1.5, decor: 1.25,
-    terrainError: 0.12, ao: 3, atmosphere: 3, decals: 3,
+    treeNear: 100, treeFar: 260, lampNear: 120, lampFar: 550, yardCells: 3, markRange: 380, fernFar: 64,
+    grassStep: 0.4, grassBlades: 6, grassNearBlades: 6, crowd: 120, visitors: 72, npcNear: 70, traffic: 1, decor: 1.25,
+    farDraw: 2000, terrainError: 0.12, scale: 'auto', ao: 3, atmosphere: 3, decals: 3,
   },
 };
 
 /** The preset Auto uses until the device has a benchmark result. */
 export const FALLBACK = TOUCH ? 'medium' : 'high';
 
-/** The per-device save: { preset: 'auto' or a tier, over: { field: value }, bench: { tier, ms, at } }. */
+const tierOf = (fields) => (q) => TIERS.find((t) => fields.every((k) => PRESETS[t][k] === q[k])) || q.tier;
+const tierItem = (fields) => ({ options: TIERS, value: tierOf(fields), fields: (t) => Object.fromEntries(fields.map((k) => [k, PRESETS[t][k]])) });
+const SHADOW_MAPS = { low: 1024, high: 2048, ultra: 4096 };
+
+/**
+ * The Advanced items: each sets a group of QUALITY fields. A save's `over` maps an item to an option, and choosing a
+ * preset clears them. `reload` items are baked in at boot.
+ */
+export const ITEMS = {
+  scale: { options: ['auto', '100', '75', '50'], value: (q) => q.scale, fields: (v) => ({ scale: v }) },
+  aa: { reload: true, options: ['off', 'on'], value: (q) => (q.msaa ? 'on' : 'off'), fields: (v) => ({ antialias: v === 'on', msaa: v === 'on' ? 4 : 0 }) },
+  shadows: { options: ['off', 'low', 'high', 'ultra'], value: (q) => (q.shadows ? Object.keys(SHADOW_MAPS).find((k) => SHADOW_MAPS[k] === q.shadowMap) || 'high' : 'off'), fields: (v) => (v === 'off' ? { shadows: 0 } : { shadows: 1, shadowMap: SHADOW_MAPS[v] }) },
+  post: { options: ['off', 'on'], value: (q) => (q.post ? 'on' : 'off'), fields: (v) => ({ post: v === 'on' ? 1 : 0 }) },
+  lights: { reload: true, options: ['4', '6', '12', '16'], value: (q) => String(q.lights), fields: (v) => ({ lights: Number(v) }) },
+  view: tierItem(['treeNear', 'treeFar', 'lampNear', 'lampFar', 'fernFar', 'markRange', 'farDraw']),
+  grass: { reload: true, ...tierItem(['grassStep', 'grassBlades', 'grassNearBlades']) },
+  crowd: tierItem(['crowd', 'visitors', 'npcNear']),
+  traffic: tierItem(['traffic']),
+  decor: { reload: true, ...tierItem(['decor']) },
+};
+
+/** The per-device save: { preset: 'auto' or a tier, over: { item: option } (see ITEMS), bench: { tier, ms, at } }. */
 export function graphicsSave() {
   const g = store.get('graphics', null) || {};
   return {
@@ -56,18 +78,18 @@ export function graphicsSave() {
 }
 
 /** ?quality=<tier> pins a preset with no overrides, for profiling. */
-const pinned = TIERS.includes(query.get('quality')) ? query.get('quality') : null;
+export const PINNED = TIERS.includes(query.get('quality')) ? query.get('quality') : null;
 
 /** The tier a save resolves to: the chosen preset, else Auto's benchmark result, else the device fallback. */
 export function resolvedTier(g = graphicsSave()) {
-  return pinned || (g.preset !== 'auto' ? g.preset : g.bench?.tier || FALLBACK);
+  return PINNED || (g.preset !== 'auto' ? g.preset : g.bench?.tier || FALLBACK);
 }
 
 /** The QUALITY a save resolves to: its tier's preset with the save's overrides on top. */
 export function resolveQuality(g = graphicsSave()) {
   const tier = resolvedTier(g);
-  const q = { ...PRESETS[tier], tier, level: TIERS.indexOf(tier) };
-  if (!pinned) for (const [k, v] of Object.entries(g.over)) if (k in PRESETS.high && typeof v === typeof q[k]) q[k] = v;
+  const q = { ...PRESETS[tier], tier, level: TIERS.indexOf(tier), rev: 0 };
+  if (!PINNED) for (const [k, v] of Object.entries(g.over)) if (ITEMS[k]?.options.includes(v)) Object.assign(q, ITEMS[k].fields(v));
   return q;
 }
 
@@ -77,4 +99,26 @@ export const QUALITY = resolveQuality();
 export function pixelRatio() {
   const budget = Math.sqrt(QUALITY.pixelBudget / Math.max(1, innerWidth * innerHeight));
   return Math.min(devicePixelRatio || 1, QUALITY.maxPixelRatio, Math.max(1, budget));
+}
+
+/** The values QUALITY booted with. Fields the renderer or the world bakes in at boot only change on a reload. */
+export const BOOT = { ...QUALITY };
+const BAKED = ['antialias', 'msaa', 'lights', 'grassStep', 'grassBlades', 'grassNearBlades', 'decor', 'terrainError'];
+const POOLED = ['crowd', 'visitors'];
+
+export function saveGraphics(g) {
+  store.set('graphics', g);
+}
+
+/** Puts a save into QUALITY in place, bumping `rev` so distance-based systems refill. Baked fields keep their boot value. */
+export function applyGraphics(g = graphicsSave()) {
+  const next = resolveQuality(g);
+  for (const k of BAKED) next[k] = BOOT[k];
+  Object.assign(QUALITY, next, { rev: QUALITY.rev + 1 });
+}
+
+/** Whether the save differs from what this page booted with in anything that only a reload applies. */
+export function needsReload(g = graphicsSave()) {
+  const next = resolveQuality(g);
+  return BAKED.some((k) => next[k] !== BOOT[k]) || POOLED.some((k) => next[k] > BOOT[k]);
 }

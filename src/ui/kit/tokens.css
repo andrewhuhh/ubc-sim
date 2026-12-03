@@ -90,11 +90,21 @@
   --ui-on-shade: #fbf7ee;
   --ui-on-shade-2: rgba(251, 247, 238, 0.72);
   --ui-line-on-shade: rgba(251, 247, 238, 0.18);
+  --ui-paper-hi: #fffdf8;
+  --ui-gold-hi: #ffd36b;
+  --ui-friend: #7dff9b;
+  --ui-up-hi: #8ef09a;
+  --ui-down-hi: #ff9a8f;
+  --ui-alert: #ff3b30;
+  --ui-glass: rgba(10, 22, 42, 0.26);
+  --ui-glass-hover: rgba(10, 22, 42, 0.45);
+  --ui-glass-line: rgba(255, 255, 255, 0.28);
   /*
     Text pairs (contrast on the surface, WCAG AA needs 4.5):
       ink on paper 13.5, navy on paper 15.1, ink-2 on paper 5.6, ink-2 on paper-2 4.95,
       gold-ink on paper 5.4, red on paper 5.5, green-ink on paper 5.7, navy on gold 8.0,
       paper on navy 15.1, on-shade on shade about 11.
+    Over the world, always with --ui-hud-shadow: paper, gold-hi, friend, up-hi and down-hi.
     Not for text: ink-3 (3.0, disabled and decorative only), gold (1.9, fills only), green (3.8, fills and meters).
   */
 
@@ -104,6 +114,7 @@
   --ui-shadow: 0 3px 0 rgba(0, 33, 69, 0.22), 0 10px 28px rgba(6, 14, 30, 0.24);
   --ui-shadow-lg: 0 4px 0 rgba(0, 33, 69, 0.2), 0 24px 60px rgba(0, 8, 24, 0.45);
   --ui-ring: 0 0 0 3px var(--ui-gold-soft);
+  --ui-hud-shadow: 0 0 2px rgba(0, 14, 36, 0.95), 0 1px 3px rgba(0, 14, 36, 0.85), 0 0 10px rgba(0, 14, 36, 0.45);
   --ui-focus: 2px solid var(--ui-gold);
 
   --ui-scrim-1: rgba(6, 14, 30, 0.18);
