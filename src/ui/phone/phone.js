@@ -1,5 +1,5 @@
 import { refresh as refreshKeys } from '../../core/bindings.js';
-import { dateLabel } from '../../core/gametime.js';
+import { dateLabel, gameAt, weatherAt, DAY_MS } from '../../core/gametime.js';
 import { serverClock } from '../../core/realtime.js';
 import { balance, money, onWallet } from '../../economy/wallet.js';
 import { items, onBag } from '../../economy/inventory.js';
@@ -10,6 +10,10 @@ import { icon } from '../kit/icons.js';
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const STEPS = 3;
 const NOTES = 4;
+const TREND = 12;
+const COLS = 4;
+const DOCK = ['camera', 'settings', 'map', 'friends'];
+const SKY = { clear: 'sun', cloudy: 'cloud', rain: 'cloud-rain', storm: 'cloud-lightning', snow: 'cloud-snow', fog: 'cloud-fog' };
 const PAYS = {
   bluechip: ['coffee', 'Shift pay'],
   dance: ['zap', 'Dance pay'],
@@ -32,43 +36,57 @@ export class Phone {
     this.ctx = ctx;
     this.root = ctx.root;
     this.apps = new Map();
+    this.order = [];
     this.screen = null;
     this.app = null;
     this.step = 0;
     this.ready = false;
     this.status = 'Loading…';
     this.waiting = false;
+    this.page = 0;
+    this.trayOn = false;
     const views = [...this.root.querySelectorAll(':scope > [data-app]')];
+    const fade = '<div class="ph-fade" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
     this.root.innerHTML = [
       '<div class="ph-device" role="dialog" aria-label="Phone">',
-      '<div class="ph-bar"><b class="ph-time">--:--</b><i class="ph-island"></i><span class="ph-net" hidden aria-label="Players online">' + icon('users', 'sm') + '<span></span></span></div>',
+      '<div class="ph-bar"><b class="ph-time">--:--</b><i class="ph-island"></i><span class="ph-stat"><button type="button" class="ph-inbox" aria-label="Notifications">' + icon('inbox', 'sm') + '</button><span class="ph-net" hidden aria-label="Players online">' + icon('users', 'sm') + '<span></span></span></span></div>',
       '<div class="ph-banner" hidden></div>',
-      '<div class="ph-screen"><div class="ph-fade" aria-hidden="true"><i></i><i></i><i></i><i></i></div>',
+      '<div class="ph-screen">' + fade,
       '<section class="ph-lock" data-screen="lock"><div class="ph-lock-top"><small class="ph-date"></small><b class="ph-clock">--:--</b><span class="ph-weather"></span><span class="ph-online"><i class="ui-dot"></i><span></span></span><p class="ph-note-card"><b>' + esc(ctx.place) + '</b><span>Welcome back.</span></p></div>',
       '<div class="ph-lock-foot"><button type="button" class="ph-go" data-go="play"></button><div class="ph-wait"><i></i></div><p class="ph-keys"><kbd data-act="forward">W</kbd><kbd data-act="left">A</kbd><kbd data-act="back">S</kbd><kbd data-act="right">D</kbd> move · <kbd data-act="map">M</kbd> map · <kbd data-act="phone">N</kbd> phone</p></div></section>',
       '<section class="ph-onboard" data-screen="onboard"></section>',
-      '<section class="ph-home" data-screen="home"><div class="ph-widgets"><button type="button" class="ph-wid ph-bal"><small>' + icon('wallet', 'sm') + 'Meal plan</small><b></b><span></span><i></i></button><div class="ph-wid ph-wx"><small>' + esc(ctx.place) + '</small><b class="ph-wx-temp"></b><span class="ph-wx-label"></span></div></div>',
-      '<div class="ph-recent" hidden><h3 class="ui-h">Recent activity</h3><ol class="ph-notes ui-group"></ol></div><div class="ph-grid"></div></section>',
-      '<section class="ph-app" data-screen="app"><header class="ph-app-head"><button type="button" class="ph-back">' + icon('chevron-left') + 'Home</button><h2 class="ph-title"></h2></header><div class="ph-edge"><div class="ph-fade" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div><div class="ph-app-body"></div></section>',
+      '<section class="ph-home" data-screen="home"><div class="ph-pages"></div><div class="ph-pagedots" aria-hidden="true"></div><div class="ph-dock"></div></section>',
+      '<section class="ph-app" data-screen="app"><header class="ph-app-head"><h2 class="ph-title"></h2></header><div class="ph-edge">' + fade + '</div><div class="ph-app-body"></div><button type="button" class="ph-homebar" aria-label="Home"><i></i></button></section>',
+      '<div class="ph-tray" aria-label="Notifications"><div class="ph-tray-body"><h3 class="ui-h">Recent activity</h3><ol class="ph-notes ui-group"></ol><p class="ph-empty">Nothing new</p></div><button type="button" class="ph-grip" aria-label="Close notifications"><i></i></button></div>',
       '</div>',
       '</div>',
     ].join('');
     const q = (s) => this.root.querySelector(s);
     this.device = q('.ph-device');
-    this.grid = q('.ph-grid');
+    this.pager = q('.ph-pages');
+    this.dock = q('.ph-dock');
+    this.dots = q('.ph-pagedots');
+    this.tray = q('.ph-tray');
     this.body = q('.ph-app-body');
     this.title = q('.ph-app-head .ph-title');
     this.onboardEl = q('.ph-onboard');
-    this.el = { time: q('.ph-time'), net: q('.ph-net'), date: q('.ph-date'), clock: q('.ph-clock'), weather: q('.ph-weather'), online: q('.ph-online span'), play: q('.ph-lock .ph-go'), temp: q('.ph-wx-temp'), sky2: q('.ph-wx-label'), bal: q('.ph-bal'), recent: q('.ph-recent'), notes: q('.ph-notes'), banner: q('.ph-banner'), home: q('.ph-home') };
+    this.widgets = document.createElement('div');
+    this.widgets.className = 'ph-widgets';
+    this.widgets.innerHTML = '<button type="button" class="ph-wid ph-bal"><small>' + icon('wallet', 'sm') + 'Meal plan</small><b></b><svg class="ph-spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg><span></span><i></i></button>'
+      + '<div class="ph-wid ph-wx"><small>' + esc(ctx.place) + '</small><span class="ph-wx-icon"></span><b class="ph-wx-temp"></b><span class="ph-wx-label"></span><span class="ph-wx-range"></span></div>';
+    this.el = { time: q('.ph-time'), net: q('.ph-net'), inbox: q('.ph-inbox'), date: q('.ph-date'), clock: q('.ph-clock'), weather: q('.ph-weather'), online: q('.ph-online span'), play: q('.ph-lock .ph-go'), wx: this.widgets.querySelector('.ph-wx'), bal: this.widgets.querySelector('.ph-bal'), notes: q('.ph-notes'), empty: q('.ph-empty'), banner: q('.ph-banner') };
     this.notes = [];
     this.unread = 0;
+    this.trend = [balance()];
     this.el.bal.addEventListener('click', () => ctx.openBag?.());
     const sync = () => {
       this.el.bal.querySelector('b').textContent = money(balance());
       const n = items().length;
       this.el.bal.querySelector('span').textContent = n ? n.toLocaleString('en-US') + (n === 1 ? ' item' : ' items') : 'No items';
+      this.spark();
     };
     onWallet((cents, gain) => {
+      if (cents !== this.trend[this.trend.length - 1]) this.trend = [...this.trend, cents].slice(-TREND);
       sync();
       if (!gain) return;
       const d = this.el.bal.querySelector('i');
@@ -80,11 +98,18 @@ export class Phone {
     onBag(sync);
     sync();
     for (const v of views) this.body.append(v);
-    q('.ph-back').addEventListener('click', () => this.home());
-    this.grid.addEventListener('click', (e) => {
+    q('.ph-homebar').addEventListener('click', () => this.home());
+    this.el.inbox.addEventListener('click', () => this.drag.moved || this.openTray(!this.trayOn));
+    q('.ph-grip').addEventListener('click', () => this.drag.moved || this.openTray(false));
+    this.drag = {};
+    for (const el of [q('.ph-bar'), this.tray]) el.addEventListener('pointerdown', (e) => this.pull(e));
+    q('.ph-home').addEventListener('click', (e) => {
       const b = e.target.closest('[data-open]');
-      if (b) this.openApp(b.dataset.open);
+      if (b && !this.swiped) this.openApp(b.dataset.open);
     });
+    this.pager.addEventListener('scroll', () => this.dotsAt());
+    this.pager.addEventListener('pointerdown', (e) => this.swipe(e));
+    new ResizeObserver(() => this.screen === 'home' && this.layout()).observe(this.pager);
     this.device.addEventListener('click', (e) => {
       e.target.closest('button')?.blur();
       const b = e.target.closest('[data-go]');
@@ -95,6 +120,7 @@ export class Phone {
     this.device.addEventListener('change', (e) => { if (['SELECT'].includes(e.target.tagName) || ['checkbox', 'range'].includes(e.target.type)) e.target.blur(); });
     refreshKeys(this.root);
     this.setStatus(this.status, false);
+    this.renderNotes();
     const vv = window.visualViewport;
     const fit = () => {
       this.root.style.setProperty('--vvh', vv.height + 'px');
@@ -116,23 +142,153 @@ export class Phone {
     tile.hidden = !!app.hidden;
     tile.className = 'ph-tile';
     tile.dataset.open = app.id;
+    tile.title = app.name;
     tile.innerHTML = '<i style="--c:' + app.color + '">' + app.icon + '</i><span>' + esc(app.name) + '</span>';
-    this.grid.append(tile);
+    this.order.push(app.id);
     this.apps.set(app.id, { ...app, el, tile });
     app.render?.(el, this);
+    if (this.screen === 'home') this.layout();
+  }
+
+  /** Moves an app's tile to the end of the home screen order. */
+  moveApp(id) {
+    this.order = [...this.order.filter((x) => x !== id), id];
+    if (this.screen === 'home') this.layout();
+  }
+
+  /** Lays the home screen out: dock apps in the dock, the rest 4 to a row over as many pages as they need (the first page under the widgets). */
+  layout() {
+    for (const id of DOCK) {
+      const t = this.apps.get(id)?.tile;
+      if (t) this.dock.append(t);
+    }
+    const tiles = this.order.filter((id) => !DOCK.includes(id)).map((id) => this.apps.get(id).tile).filter((t) => !t.hidden);
+    const page = (first) => {
+      const p = document.createElement('div');
+      p.className = 'ph-page';
+      if (first) p.append(this.widgets);
+      const g = document.createElement('div');
+      g.className = 'ph-grid';
+      p.append(g);
+      this.pager.append(p);
+      return g;
+    };
+    const keep = this.page;
+    this.pager.replaceChildren();
+    let grid = page(true);
+    const fits = (g, tile) => {
+      const h = this.pager.clientHeight;
+      if (!h) return g.parentNode.firstChild === this.widgets ? 8 : 20;
+      g.append(tile);
+      const gap = parseFloat(getComputedStyle(g).rowGap) || 0, row = tile.offsetHeight;
+      return COLS * Math.max(1, Math.floor((h - g.offsetTop + gap) / (row + gap)));
+    };
+    let room = tiles.length ? fits(grid, tiles[0]) : 0;
+    for (const t of tiles) {
+      if (!room) {
+        grid = page(false);
+        room = fits(grid, t);
+      }
+      grid.append(t);
+      room--;
+    }
+    const n = this.pager.children.length;
+    this.dots.innerHTML = n > 1 ? '<i></i>'.repeat(n) : '';
+    this.turn(Math.min(keep, n - 1), true);
+  }
+
+  /** Shows home page i. */
+  turn(i, instant) {
+    const n = this.pager.children.length;
+    this.page = Math.max(0, Math.min(n - 1, i));
+    this.pager.scrollTo({ left: this.page * this.pager.clientWidth, behavior: instant ? 'instant' : 'smooth' });
+    this.dotsAt(this.page);
+  }
+
+  dotsAt(i = Math.round(this.pager.scrollLeft / (this.pager.clientWidth || 1))) {
+    if (this.swiping) return;
+    this.page = i;
+    [...this.dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
+  }
+
+  /** Mouse drag between home pages (touch swipes natively, with scroll snap). */
+  swipe(e) {
+    if (e.pointerType !== 'mouse' || e.button || this.pager.children.length < 2) return;
+    const x0 = e.clientX, left = this.pager.scrollLeft, w = this.pager.clientWidth;
+    let dx = 0;
+    this.swiped = false;
+    const move = (ev) => {
+      dx = ev.clientX - x0;
+      if (!this.swiping && Math.abs(dx) < 6) return;
+      this.swiping = this.swiped = true;
+      this.pager.classList.add('drag');
+      this.pager.scrollLeft = left - dx;
+    };
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      if (!this.swiping) return;
+      this.swiping = false;
+      this.pager.classList.remove('drag');
+      this.turn(Math.round(left / w) + (Math.abs(dx) > w / 5 ? -Math.sign(dx) : 0));
+      setTimeout(() => { this.swiped = false; });
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+  }
+
+  /** Drags the notification tray down from the status bar, or back up. */
+  pull(e) {
+    if (!['home', 'app'].includes(this.screen) || e.button) return;
+    const h = this.tray.offsetHeight || 1, y0 = e.clientY, base = this.trayOn ? h : 0;
+    let y = base;
+    this.drag = { moved: false };
+    const move = (ev) => {
+      const dy = ev.clientY - y0;
+      if (!this.drag.moved && Math.abs(dy) < 6) return;
+      this.drag.moved = true;
+      y = Math.max(0, Math.min(h, base + dy));
+      this.tray.classList.add('drag');
+      this.tray.style.transform = 'translateY(' + (y - h) + 'px)';
+    };
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      if (!this.drag.moved) return;
+      this.tray.classList.remove('drag');
+      this.tray.style.transform = '';
+      this.openTray(this.trayOn ? y > h * 0.75 : y > h * 0.25);
+      setTimeout(() => { this.drag = {}; });
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+  }
+
+  /** Opens or closes the notification tray; opening it reads everything in it. */
+  openTray(on) {
+    this.trayOn = on;
+    this.tray.classList.toggle('open', on);
+    this.device.classList.toggle('tray', on);
+    if (!on) return;
+    this.fresh = false;
+    this.el.inbox.classList.remove('unread');
+    this.renderNotes();
+    this.seen();
   }
 
   show(screen) {
     this.screen = screen;
     this.device.dataset.screen = screen;
     for (const s of this.device.querySelectorAll('[data-screen]')) s.hidden = s.dataset.screen !== screen;
-    if (screen === 'home') this.renderNotes();
+    if (screen === 'home') this.layout();
     this.scrolled();
   }
 
   /** Shows the top blur while the current screen's content is scrolled under the status bar or app header. */
   scrolled() {
-    const s = { home: this.el.home, onboard: this.onboardEl, app: this.body }[this.screen];
+    const s = { onboard: this.onboardEl, app: this.body }[this.screen];
     this.device.classList.toggle('scrolled', !!s && s.scrollTop > 0);
   }
 
@@ -151,6 +307,7 @@ export class Phone {
   }
 
   leave() {
+    if (this.trayOn) this.openTray(false);
     if (this.screen === 'onboard') this.lend(false);
     const app = this.apps.get(this.app);
     this.app = null;
@@ -181,10 +338,18 @@ export class Phone {
   }
 
   onKey(e) {
+    if (this.screen === 'home' && !this.trayOn && ['ArrowLeft', 'ArrowRight'].includes(e.code) && this.pager.children.length > 1) {
+      this.turn(this.page + (e.code === 'ArrowRight' ? 1 : -1));
+      return true;
+    }
     return !!this.apps.get(this.app)?.onKey?.(e);
   }
 
   back() {
+    if (this.trayOn) {
+      this.openTray(false);
+      return true;
+    }
     if (this.screen !== 'app') return false;
     if (!this.apps.get(this.app)?.back?.()) this.home();
     return true;
@@ -206,27 +371,48 @@ export class Phone {
     this.ctx.play();
   }
 
-  setClock(time, sky, online) {
-    const short = time.replace(/\s?[AP]M$/i, '');
+  /** time: the clock label; w: weatherAt() now; online: players online or ''; hour: the game hour shown. */
+  setClock(time, w, online, hour) {
+    const short = time.replace(/\s?[AP]M$/i, ''), now = serverClock.now();
     this.el.time.textContent = short;
     this.el.clock.textContent = short;
-    this.el.date.textContent = dateLabel(serverClock.now());
-    this.el.weather.textContent = sky.label;
+    this.el.date.textContent = dateLabel(now);
+    this.el.weather.textContent = w.label + ' · ' + w.temp + '°C';
     this.el.online.textContent = online ? online + ' online' : '';
     this.el.net.hidden = !online;
     this.el.net.lastChild.textContent = online ? Number(online).toLocaleString('en-US') : '';
-    this.el.temp.textContent = sky.temp || '';
-    this.el.sky2.textContent = sky.kind || sky.label;
-    if (this.screen === 'home') this.renderNotes();
+    const night = hour < 6 || hour >= 20, sky = night && ['clear', 'cloudy'].includes(w.kind) ? 'night' : w.event === 'storm' ? 'storm' : w.kind;
+    const wx = this.el.wx, key = sky + '|' + w.temp + '|' + w.label + '|' + gameAt(now).day;
+    if (this.wxKey !== key) {
+      this.wxKey = key;
+      const start = now - (gameAt(now).hour / 24) * DAY_MS, temps = Array.from({ length: 24 }, (_, h) => weatherAt(start + (h * DAY_MS) / 24).temp);
+      wx.dataset.sky = sky;
+      wx.querySelector('.ph-wx-icon').innerHTML = icon(sky === 'night' ? (w.kind === 'clear' ? 'moon-star' : 'cloud-moon') : SKY[sky] || 'cloud', 'xxl');
+      wx.querySelector('.ph-wx-temp').textContent = w.temp + '°';
+      wx.querySelector('.ph-wx-label').textContent = w.label;
+      wx.querySelector('.ph-wx-range').textContent = 'H:' + Math.max(...temps) + '° L:' + Math.min(...temps) + '°';
+    }
+    if (this.trayOn) this.renderNotes();
   }
 
-  /** Adds a line to Recent activity and buzzes (or bounces a banner while the phone is away). note is text or { icon, label, gain }. */
+  /** Draws the wallet widget's sparkline of the balance over its last few changes. */
+  spark() {
+    const v = this.trend.length > 1 ? this.trend : [this.trend[0], this.trend[0]];
+    const lo = Math.min(...v), span = Math.max(...v) - lo;
+    const pts = v.map((c, i) => ((i / (v.length - 1)) * 100).toFixed(1) + ' ' + (span ? 30 - ((c - lo) / span) * 26 : 18).toFixed(1));
+    const svg = this.el.bal.querySelector('.ph-spark');
+    svg.querySelector('.line').setAttribute('d', 'M' + pts.join('L'));
+    svg.querySelector('.area').setAttribute('d', 'M' + pts.join('L') + 'L100 32L0 32Z');
+  }
+
+  /** Adds a line to the notification tray and buzzes (or bounces a banner while the phone is away). note is text or { icon, label, gain }. */
   notify(note, buzz = true) {
     const n = typeof note === 'string' ? { icon: 'bell', label: note } : note;
     this.notes.unshift({ ...n, at: Date.now() });
     this.notes.length = Math.min(this.notes.length, NOTES);
     this.renderNotes();
-    if (!buzz) return;
+    if (!buzz || this.trayOn) return;
+    this.el.inbox.classList.add('unread');
     if (this.ctx.isOut()) return this.flash(n);
     this.unread++;
     this.ctx.buzz(this.unread);
@@ -256,7 +442,8 @@ export class Phone {
 
   renderNotes() {
     const now = Date.now();
-    this.el.recent.hidden = !this.notes.length;
+    this.el.empty.hidden = this.notes.length > 0;
+    this.el.notes.hidden = !this.notes.length;
     this.el.notes.innerHTML = this.notes.map((n) => '<li class="ui-row"><span class="ui-item-icon">' + icon(n.icon) + '</span><span><b>' + esc(n.label) + '</b><small>' + ago(now - n.at) + '</small></span>' + (n.gain ? '<em>+' + money(n.gain) + '</em>' : '') + '</li>').join('');
   }
 

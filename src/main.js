@@ -184,7 +184,7 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
-phone.setClock(clockLabel(gameNow().hour), { short: '', label: weatherAt(serverClock.now()).label }, '');
+phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
 const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
 phone.addApp(charLook);
@@ -1265,7 +1265,7 @@ social.listen('friends', (fresh) => {
   phone.badge('friends', social.incoming.length > 0);
   for (const f of fresh) phone.notify((f.name || 'Player') + ' sent a friend request');
 });
-phone.grid.append(phone.apps.get('look').tile);
+phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
 phone.addApp(aboutApp({ version: versionLabel }));
 let loadedGuide;
@@ -1349,8 +1349,7 @@ function weatherLook() {
   return devWeather || weatherMix(serverClock.now());
 }
 function updateClock() {
-  const w = weatherAt(serverClock.now()), deg = w.temp + '°C';
-  phone.setClock(clockLabel(hourSetting()), { short: deg, label: w.label + ' · ' + deg, temp: deg, kind: w.label }, mp.net.status === 'off' ? '' : mp.net.population);
+  phone.setClock(clockLabel(hourSetting()), weatherAt(serverClock.now()), mp.net.status === 'off' ? '' : mp.net.population, hourSetting());
 }
 
 const mapOpen = () => held?.active === 'phone' && phone.app === 'map';
