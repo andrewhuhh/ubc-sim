@@ -1,15 +1,20 @@
 import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { WALL as W } from './recdata.js';
+import { LEGS, LEG_NAME, TEAM_NAMES, teamOf, teamsOf, legGates, passes, Swim } from './stormrules.js';
 import { colliders, POST } from '../../world/colliders.js';
 import { frame, merge, post, beam, block, solid, canvasTex, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
 import { mapIcon } from '../../ui/maptiles.js';
 import { Crew, fmtClock } from '../kit/venuekit.js';
 import { earn } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
+import { Racing } from '../races/racing.js';
+import { icon } from '../../ui/kit/icons.js';
 
-const LEGS = { sprint: 'Sprint', swim: 'Swim', bike: 'Bike', wall: 'The Wall' };
-const GATE_R = 4.5, START_R = 2.6, HAUL = 1.1;
+const ROUTES = { team: { id: 'stormwall', name: 'Storm the Wall' }, iron: { id: 'stormiron', name: 'Storm the Wall, Iron Person' } };
+const SIGN_R = 2.4, POOL_R = 3.5, STATION_R = 8, HAUL = { team: 1.1, iron: 1.6 };
+const HIVIS = '#c9e83a';
+const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 
 const wallTexture = () => canvasTex(512, 320, (g, w, h) => {
   g.fillStyle = '#c9a36b';
@@ -50,27 +55,33 @@ export class StormWall {
     this.ui = ui;
     this.loaned = false;
     this.f = frame(W.at, W.heading);
-    this.best = loadBest('ubcsim.stormwall', (v) => { this.best = v; });
+    this.best = { iron: loadBest('ubcsim.stormiron', (v) => { this.best.iron = v; }), team: loadBest('ubcsim.stormteam', (v) => { this.best.team = v; }) };
     this.run = null;
+    this.mode = null;
     this.time = 0;
     this.top = this.f.o.y + W.height;
-    this.start = new THREE.Vector3(W.start[0], ground(...W.start), W.start[1]);
-    this.mid = new THREE.Vector3((W.start[0] + W.at[0]) / 2, 0, (W.start[1] + W.at[1]) / 2);
-    this.gates = W.gates.map((g, i) => {
-      const prev = i ? W.gates[i - 1].at : W.start;
-      const dx = g.at[0] - prev[0], dz = g.at[1] - prev[1], l = Math.hypot(dx, dz);
-      return { ...g, p: new THREE.Vector3(g.at[0], ground(...g.at), g.at[1]), dir: new THREE.Vector3(dx / l, 0, dz / l) };
-    });
+    this.tent = frame(W.tent, W.heading);
+    this.signs = { team: this.tent.pt(-1.1, -1.3), iron: this.tent.pt(1.1, -1.3) };
+    this.pool = new THREE.Vector3(W.pool.stand[0], ground(...W.pool.stand), W.pool.stand[1]);
+    this.tz = new THREE.Vector3(W.tz[0], ground(...W.tz), W.tz[1]);
+    this.anchors = [W.at, W.pool.stand, W.tz, [-310, -700], W.gates.run[2]];
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
     this.faceMat = paintMaterial(new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.9 }));
     this.bannerMat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: bannerTexture(), roughness: 0.8, side: THREE.DoubleSide })));
-    this.beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
-    this.materials = [this.propMat, this.faceMat, this.bannerMat, this.beaconMat];
+    this.materials = [this.propMat, this.faceMat, this.bannerMat];
     this.build();
     this.crew = new Crew(ctx, this.people());
     this.materials.push(...this.crew.materials);
     const n = this.crew.npcs;
-    this.team = { base: n[7], pull: [n[8], n[9]] };
+    this.team = { base: n.find((c) => c.name === 'Gabe'), pull: n.filter((c) => c.name === 'Tariq' || c.name === 'Bea') };
+    this.racing = new Racing({
+      net: ctx.net,
+      onGo: (route, at) => this.go(route, at),
+      onFinish: (ms) => this.finish(ms / 1000),
+      onResults: (route, list) => this.results(list),
+      onDrop: (route, why) => this.dropped(why),
+    });
+    ctx.net?.on('stormleg', (d, id) => this.heard(d, id));
   }
 
   build() {
@@ -78,7 +89,7 @@ export class StormWall {
     const { scene } = this.ctx;
     const parts = [];
     const y0 = f.o.y, H = W.height, hw = W.width / 2;
-    const ply = '#b48c5a', frameC = '#6b4b2e', steel = '#4a515c', chalk = '#f3f1ea', blue = '#2a7fc9', navy = '#002145', gold = '#f2a900';
+    const frameC = '#6b4b2e', ply = '#b48c5a', steel = '#4a515c', chalk = '#f3f1ea', navy = '#002145', gold = '#f2a900', cone = '#ec6b1e', grey = '#9aa1a8';
     parts.push([block(f, 0, 0, W.width, H, 0.3, y0 - 0.2), ply]);
     solid(f, 0, 0, W.width, 0.3, y0 - 0.2, this.top);
     parts.push([block(f, 0, 0.15 + W.deck / 2, W.width, 0.2, W.deck, this.top - 0.2), frameC]);
@@ -101,71 +112,84 @@ export class StormWall {
       solid(f, sx, d, 1.4, run, top - 0.1, top + rise);
     }
     for (const s of [-1, 1]) {
-      for (let d = -24; d < -0.6; d += 2) {
-        const a = f.pt(s * hw, d), b = f.pt(s * hw, d + 1.2);
+      for (let d = -22; d < -0.6; d += 2) {
+        const a = f.pt(s * (hw - 0.2), d), b = f.pt(s * (hw - 0.2), d + 1.2);
         a.y += 0.03;
         b.y += 0.03;
         parts.push([beam(a, b, 0.08, 0.02), chalk]);
       }
     }
     for (let x = -hw; x < hw; x += 0.6) {
-      const a = f.pt(x, -24), b = f.pt(x + 0.3, -24);
+      const a = f.pt(x, -22), b = f.pt(x + 0.3, -22);
       a.y += 0.03;
       b.y += 0.03;
       parts.push([beam(a, b, 0.12, 0.02), gold]);
     }
-    const sq = this.start;
-    for (const [ax, az, bx, bz] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) {
-      const a = sq.clone().add(new THREE.Vector3(ax * 1.6, 0.03, az * 1.6)), b = sq.clone().add(new THREE.Vector3(bx * 1.6, 0.03, bz * 1.6));
-      a.y = ground(a.x, a.z) + 0.03;
-      b.y = ground(b.x, b.z) + 0.03;
-      parts.push([beam(a, b, 0.1, 0.02), chalk]);
-    }
-    const [la, lb] = W.lane.map(([x, z]) => new THREE.Vector3(x, 0, z));
-    const ld = lb.clone().sub(la), len = ld.length();
-    ld.normalize();
-    const side = new THREE.Vector3(-ld.z, 0, ld.x);
-    for (let s = 0; s < len; s += 1.2) {
-      const p = la.clone().addScaledVector(ld, s);
-      const q = la.clone().addScaledVector(ld, Math.min(len, s + 1.2));
-      p.y = ground(p.x, p.z) + 0.025;
-      q.y = ground(q.x, q.z) + 0.025;
-      parts.push([beam(p, q, 2.4, 0.015), blue]);
-      for (const o of [-1.25, 1.25]) {
-        const r = p.clone().addScaledVector(side, o);
-        r.y = ground(r.x, r.z) + 0.04;
-        parts.push([new THREE.SphereGeometry(0.09, 6, 4).scale(1, 0.5, 1).translate(r.x, r.y, r.z), (s / 1.2) % 2 ? '#d8282f' : '#f3f1ea']);
-      }
-    }
     this.banners = [];
-    for (const g of this.gates) {
-      const n = new THREE.Vector3(-g.dir.z, 0, g.dir.x);
-      const ends = [-1, 1].map((s) => g.p.clone().addScaledVector(n, (s * g.w) / 2));
-      for (const e of ends) {
-        e.y = ground(e.x, e.z);
-        parts.push([post(e.x, e.y, e.y + 3.3, e.z, 0.07), navy]);
-        colliders.box(e.x, e.z, 0.08, 0.08, e.y - 0.2, e.y + 3.3, POST);
+    const barrier = (a, b, banner) => {
+      const ga = new THREE.Vector3(a.x, ground(a.x, a.z), a.z), gb = new THREE.Vector3(b.x, ground(b.x, b.z), b.z);
+      for (const e of [ga, gb]) {
+        parts.push([post(e.x, e.y, e.y + 1.05, e.z, 0.025), grey]);
+        parts.push([beam(e.clone().add(new THREE.Vector3(0, 0.02, 0)), e.clone().add(new THREE.Vector3(0, 0.02, 0)).lerp(ga.clone().add(gb).multiplyScalar(0.5), 0.3), 0.05, 0.04), grey]);
       }
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(g.w, 0.7), this.bannerMat);
-      m.position.set(g.p.x, Math.max(ends[0].y, ends[1].y) + 2.95, g.p.z);
-      m.rotation.y = Math.atan2(g.dir.x, g.dir.z);
+      for (const h of [0.15, 1.05]) parts.push([beam(ga.clone().setY(ga.y + h), gb.clone().setY(gb.y + h), 0.04, 0.04), grey]);
+      for (let k = 0.1; k < 1; k += 0.1) { const p = ga.clone().lerp(gb, k); parts.push([post(p.x, p.y + 0.15, p.y + 1.05, p.z, 0.012, 4), grey]); }
+      const l = Math.hypot(gb.x - ga.x, gb.z - ga.z);
+      colliders.obb((ga.x + gb.x) / 2, (ga.z + gb.z) / 2, (gb.x - ga.x) / l, (gb.z - ga.z) / l, l / 2, 0.06, Math.min(ga.y, gb.y) - 0.2, Math.max(ga.y, gb.y) + 1.05, POST);
+      if (!banner) return;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(l - 0.1, 0.5), this.bannerMat);
+      m.position.set((ga.x + gb.x) / 2, (ga.y + gb.y) / 2 + 0.72, (ga.z + gb.z) / 2);
+      m.rotation.y = Math.atan2(gb.x - ga.x, gb.z - ga.z) + Math.PI / 2;
       scene.add(m);
       this.banners.push(m);
-    }
-    const rack = new THREE.Vector3(W.rack[0], ground(...W.rack), W.rack[1]);
-    const rd = this.gates[2].p.clone().sub(this.gates[1].p).setY(0).normalize();
+    };
+    for (const s of [-1, 1]) for (let d = -20; d < -1; d += 2.4) barrier(f.pt(s * 4.5, d), f.pt(s * 4.5, Math.min(-1, d + 2.3)), true);
+    const tzF = frame(W.tz, W.heading);
+    barrier(tzF.pt(-2.6, -2.2), tzF.pt(-2.6, 2.2), true);
+    barrier(tzF.pt(2.6, -2.2), tzF.pt(2.6, 0.2), false);
     for (let i = -1; i <= 1; i++) {
-      const c = rack.clone().addScaledVector(rd, i * 0.8);
-      const ny = new THREE.Vector3(-rd.z, 0, rd.x);
+      const c = tzF.pt(-1.6, i * 1.1);
       for (const s of [-0.35, 0.35]) {
-        const p = c.clone().addScaledVector(ny, s);
-        parts.push([post(p.x, rack.y, rack.y + 0.8, p.z, 0.03), steel]);
-        colliders.box(p.x, p.z, 0.04, 0.04, rack.y - 0.2, rack.y + 0.8, POST);
+        const p = tzF.pt(-1.6 + s, i * 1.1);
+        parts.push([post(p.x, c.y, c.y + 0.8, p.z, 0.03), steel]);
+        colliders.box(p.x, p.z, 0.04, 0.04, c.y - 0.2, c.y + 0.8, POST);
       }
-      const a = c.clone().addScaledVector(ny, -0.35), b = c.clone().addScaledVector(ny, 0.35);
-      a.y = b.y = rack.y + 0.8;
+      const a = tzF.pt(-1.95, i * 1.1), b = tzF.pt(-1.25, i * 1.1);
+      a.y = b.y = c.y + 0.8;
       parts.push([beam(a, b, 0.06, 0.06), steel]);
     }
+    const T = this.tent, ty = T.o.y;
+    for (const [x, d] of [[-2, -1.5], [2, -1.5], [-2, 1.5], [2, 1.5]]) {
+      const p = T.pt(x, d);
+      parts.push([post(p.x, ty, ty + 2.4, p.z, 0.035), steel]);
+      colliders.box(p.x, p.z, 0.05, 0.05, ty - 0.2, ty + 2.4, POST);
+    }
+    parts.push([block(T, 0, 0, 4.2, 0.12, 3.2, ty + 2.4), navy]);
+    parts.push([block(T, 0, -1.6, 4.2, 0.3, 0.04, ty + 2.1), gold]);
+    parts.push([block(T, 0, -0.6, 3, 0.05, 0.8, ty + 0.74), '#f1ece2']);
+    for (const x of [-1.3, 1.3]) parts.push([block(T, x, -0.6, 0.06, 0.74, 0.7, ty), steel]);
+    for (const x of [-1.1, 1.1]) parts.push([block(T, x, -0.75, 0.3, 0.01, 0.4, ty + 0.79), '#ffffff']);
+    solid(T, 0, -0.6, 3, 0.8, ty - 0.2, ty + 0.79);
+    const tb = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.6), this.bannerMat);
+    const tp = T.pt(0, -1.64);
+    tb.position.set(tp.x, ty + 2.2, tp.z);
+    tb.rotation.y = T.h + Math.PI;
+    scene.add(tb);
+    const coneAt = (x, z) => {
+      const y = ground(x, z);
+      parts.push([new THREE.ConeGeometry(0.17, 0.5, 8).translate(x, y + 0.27, z), cone]);
+      parts.push([new THREE.BoxGeometry(0.36, 0.03, 0.36).translate(x, y + 0.015, z), cone]);
+      parts.push([new THREE.CylinderGeometry(0.1, 0.12, 0.08, 8).translate(x, y + 0.3, z), chalk]);
+    };
+    for (const [mx, mz, gx, gz] of W.marshals) {
+      const dx = gx - mx, dz = gz - mz, l = Math.hypot(dx, dz);
+      for (const k of [0.45, 0.7]) coneAt(mx + (dx / l) * l * k, mz + (dz / l) * l * k);
+    }
+    const sp = this.pool;
+    const pf = frame(W.pool.stand, Math.atan2(W.pool.door[0] - sp.x, W.pool.door[1] - sp.z) * (180 / Math.PI));
+    parts.push([block(pf, -2.4, 0.2, 1.2, 0.05, 0.6, sp.y + 0.74), '#f1ece2']);
+    for (const x of [-2.9, -1.9]) parts.push([block(pf, x, 0.2, 0.05, 0.74, 0.5, sp.y), steel]);
+    solid(pf, -2.4, 0.2, 1.2, 0.6, sp.y - 0.2, sp.y + 0.79);
     this.mesh = new THREE.Mesh(merge(parts), this.propMat);
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     scene.add(this.mesh);
@@ -174,9 +198,6 @@ export class StormWall {
     face.position.set(fp.x, y0 + H / 2 - 0.15, fp.z);
     face.rotation.y = f.h + Math.PI;
     scene.add(face);
-    this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 6, 20, 1, true), this.beaconMat);
-    this.beacon.visible = false;
-    scene.add(this.beacon);
     mapIcon(this.ctx.mapTiles, W.at[0], W.at[1], (g, x, y) => {
       g.fillStyle = '#002145';
       g.fillRect(x - 5, y - 4, 10, 8);
@@ -188,30 +209,39 @@ export class StormWall {
   people() {
     const { f } = this;
     const at = (x, d) => { const p = f.pt(x, d); return [p.x, p.z]; };
-    const g0 = this.gates[0].at, g1 = this.gates[1].at, wallFront = at(0, -8);
-    const off = (p, dx, dz) => [p[0] + dx, p[1] + dz];
+    const T = (x, d) => { const p = this.tent.pt(x, d); return [p.x, p.z]; };
+    const tentFront = T(0, -4);
+    const marshalLines = [
+      ['Keep right, bikes are on the loop.', 'Nice pace!'],
+      ['Left here!', 'Stay on the path, the field is for spectators.'],
+      ['This way!', 'Water at the transition zone.'],
+      ['Turn at the cone and head back!', 'Halfway. Back the way you came.'],
+    ];
+    const marshals = W.marshals.map(([x, z, gx, gz], i) => ({ name: 'Marshal', act: 'stand', at: [x, z], face: [gx, gz], shirt: HIVIS, lines: marshalLines[i === W.marshals.length - 1 ? 3 : i % 3] }));
     return [
-      { name: 'Coach Rita', act: 'stand', at: off(W.start, 3, 1), face: W.start, shirt: '#f2a900', lines: ['Storm the Wall has been a UBC Rec tradition since 1979!', 'Sprint, swim, bike, then the wall. Your team is waiting at the SRC.', 'Step into the chalk box and press ' + K.text('interact') + ' when you are ready.'] },
-      { name: 'Dev', act: 'cheer', at: off(g0, 4.8, -1), face: g0, lines: ['Tag! Swim leg, go go go!', 'Swimmers usually do this leg in the Aquatic Centre. Today it is a dry lane.'] },
-      { name: 'Mina', act: 'cheer', at: off(g1, -3.5, 4.5), face: g1, lines: ['Your bike is on the rack. Ride it!', 'Helmet on, eyes up, and do not take out a spectator.'] },
-      { name: 'Jas', act: 'cheer', at: at(-6, -20), face: at(0, -20), lines: ['Go go go!', 'My team did this last year. My arms still remember.'] },
-      { name: 'Omar', act: 'cheer', at: at(-6.4, -12), face: at(0, -12), lines: ['Hit that wall!', 'There is a costume category. Somebody came as a banana.'] },
-      { name: 'Lena', act: 'cheer', at: at(5.2, -14), face: at(0, -14), lines: ['You got this!', 'Eight thousand students do intramurals here every year.'] },
-      { name: 'Felix', act: 'cheer', at: at(5.6, -6), face: wallFront, lines: ['Up and over!', 'The record teams take this wall in seconds.'] },
-      { name: 'Gabe', act: 'kneel', at: at(0.9, -0.9), face: at(0.9, -6), lines: ['Step on my hands and go!', 'Run at the wall and press ' + K.text('interact') + '. We will haul you up.'] },
-      { name: 'Tariq', act: 'kneel', lift: W.height, at: at(-1.1, 0.75), face: at(-1.1, -4), lines: ['Grab my hands! We will haul you up!', 'Twelve feet of plywood. You have got this.'] },
-      { name: 'Bea', act: 'kneel', lift: W.height, at: at(1.3, 0.75), face: at(1.3, -4), lines: ['Our team name is Wall-E and the Climbers. Do not ask.', 'The Ironman division does the whole relay solo. Absolute legends.'] },
+      { name: 'Coach Rita', act: 'stand', at: T(-1.1, 0.3), face: tentFront, shirt: '#f2a900', lines: ['Storm the Wall has been a UBC Rec tradition since 1979!', 'Teams of five: swim, sprint, bike, run, then everyone over the wall.', 'Sign the team sheet and we will put you in the next heat.'] },
+      { name: 'Sam', act: 'stand', at: T(1.1, 0.3), face: tentFront, shirt: '#0055b7', lines: ['Iron Person does every leg alone. One spotter at the wall, that is it.', 'Sign the Iron Person sheet if you want the whole course.'] },
+      { name: 'Dev', act: 'cheer', at: [this.pool.x - 2.6, this.pool.z + 1.6], face: W.pool.door, shirt: HIVIS, lines: ['Seven lengths, twenty-five metres each.', 'Time your strokes. Flailing does not count.'] },
+      { name: 'Mina', act: 'stand', at: [W.tz[0] - 1.5, W.tz[1] - 3.4], face: W.tz, shirt: HIVIS, lines: ['Transition zone. Tag your teammate in here.', 'Bikes rack on the left. Helmets on.'] },
+      ...marshals,
+      { name: 'Jas', act: 'cheer', at: at(-6, -18), face: at(0, -18), lines: ['Go go go!', 'My team did this last year. My arms still remember.'] },
+      { name: 'Omar', act: 'cheer', at: at(-6.2, -10), face: at(0, -10), lines: ['Hit that wall!', 'There is a costume category. Somebody came as a banana.'] },
+      { name: 'Lena', act: 'cheer', at: at(6, -14), face: at(0, -14), lines: ['You got this!', 'Eight thousand students do intramurals here every year.'] },
+      { name: 'Felix', act: 'cheer', at: at(6.2, -5), face: at(0, -4), lines: ['Up and over!', 'The record teams take this wall in seconds.'] },
+      { name: 'Gabe', act: 'kneel', at: at(0.9, -0.9), face: at(0.9, -6), lines: ['Step on my hands and go!', 'Run at the wall and press ' + K.text('interact') + '. We will get you up.'] },
+      { name: 'Tariq', act: 'kneel', lift: W.height, at: at(-1.1, 0.75), face: at(-1.1, -4), lines: ['Grab my hands!', 'Twelve feet of plywood. You have got this.'] },
+      { name: 'Bea', act: 'kneel', lift: W.height, at: at(1.3, 0.75), face: at(1.3, -4), lines: ['Our team name is Wall-E and the Climbers. Do not ask.', 'Iron People get one spotter. Absolute legends.'] },
     ];
   }
 
   get dist() {
     const P = this.ctx.player.pos;
-    return Math.hypot(P.x - this.mid.x, P.z - this.mid.z);
+    return Math.min(...this.anchors.map(([x, z]) => Math.hypot(P.x - x, P.z - z)));
   }
 
-  get atStart() {
+  near(v, r) {
     const P = this.ctx.player.pos;
-    return Math.hypot(P.x - this.start.x, P.z - this.start.z) < START_R;
+    return Math.hypot(P.x - v.x, P.z - v.z) < r && Math.abs(P.y - v.y) < 2;
   }
 
   get atWall() {
@@ -224,23 +254,54 @@ export class StormWall {
     return Math.abs(x) < W.width / 2 + 0.2 && d > -0.2 && d < 0.4 + W.deck && this.ctx.player.pos.y > this.top - 0.4;
   }
 
+  get atStation() {
+    return [this.tent.o, this.pool, this.tz, this.f.o].some((v) => this.near(v, STATION_R));
+  }
+
+  get swimming() {
+    const r = this.run;
+    return !!r && r.leg === 'swim' && r.live && this.near(this.pool, POOL_R);
+  }
+
   get prompt() {
     const P = this.ctx.player;
-    if (P.driving || P.swimming || P.riding || this.dist > W.area) return '';
-    const r = this.run;
-    if (r?.phase === 'count') return '';
-    if (this.atWall && !this.ctx.trav?.mantle) return K.hint('interact') + ' Get hauled over by your team';
-    if (r?.phase === 'live') return '';
-    if (this.atStart) return K.hint('interact') + ' Start the Storm the Wall relay' + (this.best.t ? ' · best ' + fmtClock(this.best.t) : '');
+    if (P.driving || this.dist > W.area) return '';
+    const r = this.run, lob = this.racing.lobby;
+    if (r && !r.over) {
+      if (this.swimming) return '';
+      if (this.atWall && r.wall && !r.over && !this.ctx.trav?.mantle) return K.hint('interact') + ' Get over the wall';
+      return this.crew.prompt;
+    }
+    if (lob) {
+      if (lob.wait || lob.busy || !this.atStation) return this.crew.prompt;
+      return K.hint('interact') + (this.racing.ready ? ' Not ready' : ' Ready');
+    }
+    if (P.riding || P.swimming) return '';
+    if (this.near(this.signs.team, SIGN_R)) return K.hint('interact') + ' Sign up a team' + (this.best.team.t ? ' · best ' + fmtClock(this.best.team.t) : '');
+    if (this.near(this.signs.iron, SIGN_R)) return K.hint('interact') + ' Sign up as Iron Person' + (this.best.iron.t ? ' · best ' + fmtClock(this.best.iron.t) : '');
     return this.crew.prompt;
   }
 
   press() {
-    if (!this.prompt) return false;
-    if (this.atWall) this.haul();
-    else if (this.atStart && this.run?.phase !== 'live') this.begin();
+    if (this.swimming) {
+      this.stroke();
+      return true;
+    }
+    const p = this.prompt;
+    if (!p) return false;
+    if (this.run && this.atWall && this.run.wall) this.haul();
+    else if (this.racing.lobby && this.atStation && !this.racing.lobby.wait && !this.racing.lobby.busy) this.racing.toggleReady();
+    else if (!this.run && !this.racing.lobby && this.near(this.signs.team, SIGN_R)) this.join('team');
+    else if (!this.run && !this.racing.lobby && this.near(this.signs.iron, SIGN_R)) this.join('iron');
     else this.crew.talk();
     return true;
+  }
+
+  join(mode) {
+    this.ui.hideCard();
+    this.mode = mode;
+    this.racing.join(ROUTES[mode]);
+    this.ctx.clubSound.tone('sine', 520, 660, 0.12, 0.03);
   }
 
   haul() {
@@ -248,140 +309,273 @@ export class StormWall {
     if (!trav) return;
     const [x] = this.f.local(this.ctx.player.pos);
     const p = this.f.pt(clamp(x, -W.width / 2 + 0.6, W.width / 2 - 0.6), 0.15 + W.deck * 0.45);
-    trav.hoist(p.x, this.top, p.z, HAUL);
+    trav.hoist(p.x, this.top, p.z, HAUL[this.run.mode]);
     this.team.base.thr = 2;
-    for (const n of this.team.pull) n.thr = 2;
-    this.crew.say(this.team.pull[0], 'Heave!', 1400);
+    if (this.run.mode === 'team') for (const n of this.team.pull) n.thr = 2;
+    this.crew.say(this.run.mode === 'team' ? this.team.pull[0] : this.team.base, 'Heave!', 1400);
     this.ctx.clubSound.noise(0.25, 'lowpass', 700, 300, 0.08, 0.7);
   }
 
-  begin() {
+  /** The heat started: works out this player's team and legs from the server's racer order. */
+  go(route, at) {
+    const mode = route.id === ROUTES.iron.id ? 'iron' : 'team';
+    const racers = this.racing.race?.racers || new Map();
+    const me = this.racing.me, ids = [...racers.keys()];
+    const team = mode === 'team' ? teamOf(ids, me) : null;
+    this.mode = mode;
+    this.run = {
+      mode, at, racers, me, team, done: new Set(), splits: [], legAt: 0, last: 4, leg: null, gates: [], gi: 0, prev: null, live: false,
+      mine: team ? [...(team.legs.get(me) || [])] : ['swim', 'sprint', 'bike', 'run'],
+      swim: new Swim(), wall: false, over: false, t: 0,
+    };
     this.ui.hideCard();
-    this.run = { phase: 'count', t: 0, last: 3, gate: 0, leg: 'sprint', splits: [], legAt: 0 };
-    this.ui.flash('3', 900);
-    this.ctx.clubSound.beep(880, 0.15);
-    this.crew.say(this.crew.npcs[0], 'Runners ready...');
   }
 
-  stop(text) {
-    this.run = null;
-    this.beacon.visible = false;
-    this.ctx.toast(text, 2400);
-  }
-
-  split(next) {
+  /** A teammate finished a leg. */
+  heard(d, id) {
     const r = this.run;
-    r.splits.push([LEGS[r.leg], r.t - r.legAt]);
+    if (!r?.team || d?.at !== r.at || !LEGS.includes(d.leg)) return;
+    const from = [...r.racers].find(([, v]) => v.pid === id);
+    if (!from || !r.team.ids.includes(from[0])) return;
+    r.done.add(d.leg);
+  }
+
+  /** Takes over the legs of teammates who left, if this player is next in line. */
+  cover() {
+    const r = this.run;
+    if (!r.team) return;
+    const live = r.team.ids.filter((id) => !r.racers.get(id)?.out);
+    if (!live.includes(r.me)) return;
+    for (const id of r.team.ids) {
+      if (!r.racers.get(id)?.out) continue;
+      const i = r.team.ids.indexOf(id), heir = [...r.team.ids.slice(i + 1), ...r.team.ids.slice(0, i)].find((x) => live.includes(x));
+      if (heir !== r.me) continue;
+      for (const leg of r.team.legs.get(id) || []) if (!r.done.has(leg) && !r.mine.includes(leg)) {
+        r.mine.push(leg);
+        r.mine.sort((a, b) => LEGS.indexOf(a) - LEGS.indexOf(b));
+        this.ctx.toast((r.racers.get(id)?.name || 'A teammate') + ' left · ' + LEG_NAME[leg] + ' is yours', 2600);
+      }
+    }
+  }
+
+  legDone(leg) {
+    const r = this.run;
+    r.done.add(leg);
+    r.splits.push([LEG_NAME[leg], r.t - r.legAt]);
     r.legAt = r.t;
-    r.leg = next;
-    this.ui.flash(LEGS[next] + '!', 900);
+    r.leg = null;
+    for (const id of r.team?.ids || []) {
+      const pid = r.racers.get(id)?.pid;
+      if (id !== r.me && pid) this.ctx.net?.send('stormleg', { at: r.at, leg }, pid);
+    }
     this.ctx.clubSound.tone('square', 1320, 1320, 0.12, 0.05);
+  }
+
+  stroke() {
+    const r = this.run, q = r.swim.stroke();
+    this.ctx.clubSound.noise(0.18, 'bandpass', 900 + q * 700, 500, 0.05 + q * 0.04, 0.4);
+  }
+
+  /** Advances this player's legs: waits for the tag, then the swim or the checkpoints. */
+  step(dt) {
+    const r = this.run;
+    if (!r || r.over) return;
+    const P = this.ctx.player;
+    const now = this.racing.now();
+    r.t = Math.max(0, (now - r.at) / 1000);
+    if (now < r.at) {
+      const left = Math.ceil((r.at - now) / 1000);
+      if (left !== r.last && left > 0 && left <= 3) { r.last = left; this.ui.flash(String(left), 900); this.ctx.clubSound.beep(880, 0.15); }
+      return;
+    }
+    if (!r.started) {
+      r.started = true;
+      this.ui.flash('Go!', 700);
+      this.ctx.clubSound.tone('square', 2600, 2400, 0.4, 0.06);
+    }
+    this.cover();
+    if (!r.leg) {
+      const next = r.mine.find((l) => !r.done.has(l));
+      const prev = next && LEGS[LEGS.indexOf(next) - 1];
+      if (next === 'wall') r.done.add('wall');
+      else if (next && (!prev || r.done.has(prev))) {
+        r.leg = next;
+        r.legAt = r.t;
+        r.gates = legGates(next);
+        r.gi = 0;
+        r.prev = null;
+        r.live = true;
+        if (r.mine[0] !== next || r.team) this.ui.flash(LEG_NAME[next] + '!', 900);
+        if (next === 'bike') this.rack();
+      }
+    }
+    r.wall = r.done.has('run');
+    this.loaned = this.swimming;
+    if (r.leg === 'swim') {
+      if (!this.near(this.pool, POOL_R)) return;
+      const k = r.swim.step(dt);
+      if (k === 'turn') this.ctx.clubSound.tone('sine', 660, 880, 0.08, 0.04);
+      else if (k === 'open') this.ctx.clubSound.tone('sine', 440, 330, 0.12, 0.04);
+      else if (k === 'done') this.legDone('swim');
+      return;
+    }
+    if (!r.leg) return;
+    const pos = { x: P.pos.x, z: P.pos.z };
+    const ok = !P.driving && (r.leg === 'bike' ? P.riding : !P.riding);
+    if (r.prev && ok) {
+      while (r.gi < r.gates.length && passes(r.prev, pos, r.gates[r.gi])) {
+        r.gi++;
+        if (r.gi < r.gates.length) this.ctx.clubSound.tone('square', 990, 990, 0.06, 0.03);
+      }
+    } else if (r.prev && !ok && Math.hypot(pos.x - r.prev.x, pos.z - r.prev.z) > 0.05) this.warn(r.leg === 'bike' ? 'Ride the bike leg · ' + K.text('bike') + ' at the rack' : 'On foot for the ' + LEG_NAME[r.leg].toLowerCase());
+    r.prev = pos;
+    if (r.gi >= r.gates.length) this.legDone(r.leg);
   }
 
   rack() {
     const { bike } = this.ctx;
-    if (!bike) return;
-    const rd = this.gates[2].p.clone().sub(this.gates[1].p).setY(0).normalize();
-    bike.pos.set(W.rack[0] + rd.z * 1.2, 0, W.rack[1] - rd.x * 1.2);
-    bike.pos.y = ground(bike.pos.x, bike.pos.z);
-    bike.heading = Math.atan2(rd.x, rd.z);
+    if (!bike || this.ctx.player.riding) return;
+    const tzF = frame(W.tz, W.heading), p = tzF.pt(-0.6, 0);
+    bike.out = true;
+    bike.pos.set(p.x, ground(p.x, p.z), p.z);
+    bike.heading = tzF.h + Math.PI;
     bike.speed = 0;
-    this.ctx.toast('Bike leg · ' + K.text('interact') + ' to ride', 2000);
-  }
-
-  finish() {
-    const r = this.run;
-    r.splits.push([LEGS.wall, r.t - r.legAt]);
-    const total = r.t, prev = this.best.t, record = prev == null || total < prev;
-    earn(18, 'stormwall');
-    if (record) {
-      this.best = { t: total, splits: r.splits };
-      saveBest('ubcsim.stormwall', this.best);
-    }
-    r.phase = 'done';
-    r.done = this.time;
-    this.beacon.visible = false;
-    this.ctx.sound.chime?.([523, 659, 784, 1047]);
-    this.crew.say(this.team.pull[1], record ? 'Team record! Somebody ring the bell!' : 'Over the wall! Great run!', 3200);
-    const row = (k, v, on) => '<li class="ui-row' + (on ? ' on' : '') + '"><span>' + k + '</span><b>' + v + '</b></li>';
-    const board = [...W.rivals.map(([name, t]) => ({ name, t })), { name: 'Your team', t: total, you: true }].sort((a, b) => a.t - b.t);
-    this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">UBC Rec</span><b>Storm the Wall</b></div>'
-      + '<div class="cc-total"><b>' + fmtClock(total) + '</b><span>place ' + (board.findIndex((b) => b.you) + 1) + ' of ' + board.length + '</span></div>'
-      + '<ul class="ui-list">' + r.splits.map(([k, v]) => row(k, fmtClock(v))).join('') + '</ul>'
-      + '<ul class="ui-list">' + board.map((b, i) => row((i + 1) + '. ' + b.name, fmtClock(b.t), b.you)).join('') + '</ul>'
-      + '<div class="cc-best' + (record ? ' new' : '') + '">' + (record ? (prev != null ? 'New best! Previous ' + fmtClock(prev) : 'First wall stormed!') : 'Best ' + fmtClock(prev)) + '</div>'
-      + '<div class="cc-foot">Run it again from the chalk box on Athletes Walk</div>', 20000);
-  }
-
-  step(dt) {
-    const r = this.run;
-    if (!r || r.phase === 'done') return;
-    const P = this.ctx.player;
-    if (r.phase === 'count') {
-      r.t += dt;
-      if (!this.atStart) return this.stop('False start. Wait for the whistle in the chalk box.');
-      const left = 3 - Math.floor(r.t);
-      if (left !== r.last && left > 0) { r.last = left; this.ui.flash(String(left), 900); this.ctx.clubSound.beep(880, 0.15); }
-      if (r.t >= 3) {
-        Object.assign(r, { phase: 'live', t: 0 });
-        this.ui.flash('Go!', 700);
-        this.ctx.clubSound.tone('square', 2600, 2400, 0.4, 0.06);
-      }
-      return;
-    }
-    r.t += dt;
-    if (P.driving || this.dist > W.area) return this.stop('Relay abandoned. Your team is very understanding.');
-    if (r.t > 300) return this.stop('Five minutes? Your team went for bubble tea.');
-    if (r.leg === 'wall') {
-      if (this.onDeck) this.finish();
-      return;
-    }
-    const g = this.gates[r.gate];
-    if (Math.hypot(P.pos.x - g.p.x, P.pos.z - g.p.z) < GATE_R && Math.abs(P.pos.y - g.p.y) < 3) {
-      if (g.leg === 'bike' && !P.riding) return this.warn('Ride through the bike gates');
-      if (g.leg !== 'bike' && P.riding) return this.warn('No bikes until the bike leg');
-      r.gate++;
-      if (g.leg === 'sprint') this.split('swim');
-      else if (g.leg === 'swim') { this.split('bike'); this.rack(); }
-      else if (r.gate >= this.gates.length) this.split('wall');
-      else this.ctx.clubSound.tone('square', 990, 990, 0.08, 0.04);
-    }
   }
 
   warn(text) {
-    if (this.time - (this.warned || 0) < 2) return;
+    if (this.time - (this.warned || 0) < 3) return;
     this.warned = this.time;
-    this.ctx.toast(text, 1400);
+    this.ctx.toast(text, 1600);
+  }
+
+  /** This player is over the wall (the server's time when racing online). */
+  finish(t) {
+    const r = this.run;
+    if (!r || r.mine.some((l) => !r.done.has(l)) || r.fin != null) return;
+    r.fin = t;
+    r.splits.push([LEG_NAME.wall, t - r.legAt]);
+    this.ctx.sound.chime?.([523, 659, 784, 1047]);
+    this.crew.say(this.team.pull[1], r.mode === 'iron' ? 'Iron Person over the wall!' : 'Over! Who is still down there?', 3200);
+  }
+
+  teamTime(ids) {
+    const r = this.run, ms = ids.map((id) => r.racers.get(id)?.ms);
+    return ms.every((v) => v != null) ? Math.max(...ms) / 1000 : null;
+  }
+
+  results(list) {
+    const r = this.run;
+    if (!r) return;
+    r.over = true;
+    this.loaned = false;
+    const row = (k, v, on) => '<li class="ui-row' + (on ? ' on' : '') + '"><span>' + esc(k) + '</span><b>' + v + '</b></li>';
+    let mine, board;
+    if (r.mode === 'team') {
+      const teams = teamsOf([...r.racers.keys()]);
+      board = [...W.rivals.map(([name, t]) => ({ name, t })), ...teams.map((ids, i) => ({ name: TEAM_NAMES[i % TEAM_NAMES.length], t: this.teamTime(ids), you: i === r.team?.index }))];
+      mine = r.team ? this.teamTime(r.team.ids) : null;
+    } else {
+      board = [...W.irons.map(([name, t]) => ({ name, t })), ...list.map((x) => ({ name: x.name, t: x.ms != null ? x.ms / 1000 : null, you: x.me }))];
+      mine = list.find((x) => x.me)?.ms;
+      mine = mine != null ? mine / 1000 : null;
+    }
+    board.sort((a, b) => (a.t ?? Infinity) - (b.t ?? Infinity));
+    const key = r.mode === 'iron' ? 'iron' : 'team', prev = this.best[key].t, record = mine != null && (prev == null || mine < prev);
+    if (mine != null) earn(18, 'stormwall');
+    if (record) {
+      this.best[key] = { t: mine, splits: r.splits };
+      saveBest(key === 'iron' ? 'ubcsim.stormiron' : 'ubcsim.stormteam', this.best[key]);
+    }
+    const place = board.findIndex((b) => b.you) + 1;
+    this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">UBC Rec</span><b>' + (r.mode === 'iron' ? 'Iron Person' : esc(r.team?.name || 'Storm the Wall')) + '</b></div>'
+      + '<div class="cc-total"><b>' + (mine != null ? fmtClock(mine) : 'DNF') + '</b><span>' + (mine != null ? 'place ' + place + ' of ' + board.length : 'not everyone made it over') + '</span></div>'
+      + '<ul class="ui-list">' + r.splits.map(([k, v]) => row(k, fmtClock(v))).join('') + '</ul>'
+      + '<ul class="ui-list">' + board.map((b, i) => row((i + 1) + '. ' + b.name, b.t != null ? fmtClock(b.t) : 'DNF', b.you)).join('') + '</ul>'
+      + (mine != null ? '<div class="cc-best' + (record ? ' new' : '') + '">' + (record ? (prev != null ? 'New best! Previous ' + fmtClock(prev) : 'First wall stormed!') : 'Best ' + fmtClock(prev)) + '</div>' : ''), 20000);
+    this.run = null;
+    this.mode = null;
+  }
+
+  dropped(why) {
+    const r = this.run;
+    this.run = null;
+    this.mode = null;
+    this.loaned = false;
+    this.ctx.toast(why === 'full' ? 'That heat is full' : r ? 'Lost the race connection' : 'Left the heat', 2200);
+  }
+
+  quit(text) {
+    this.racing.leave();
+    this.run = null;
+    this.mode = null;
+    this.loaned = false;
+    this.ctx.toast(text, 2400);
+  }
+
+  next() {
+    const r = this.run;
+    if (!r?.leg || r.leg === 'swim') return r?.leg === 'swim' ? this.pool : null;
+    const g = r.gates[r.gi];
+    return g ? { x: g.x, z: g.z } : null;
+  }
+
+  arrow(t) {
+    if (!t) return '';
+    const P = this.ctx.player.pos, v = this.ctx.camera.getWorldDirection(new THREE.Vector3());
+    const a = Math.atan2(t.x - P.x, t.z - P.z) - Math.atan2(v.x, v.z);
+    return '<span style="display:inline-block;transform:rotate(' + Math.round((-a * 180) / Math.PI) + 'deg)">' + icon('arrow-up') + '</span> ' + Math.round(Math.hypot(t.x - P.x, t.z - P.z)) + ' m';
   }
 
   hud() {
-    const r = this.run;
-    if (!r || (r.phase === 'done' && this.time - r.done > 8)) return '';
-    const P = this.ctx.player.pos, next = r.leg === 'wall' ? null : this.gates[r.gate];
-    const target = next ? next.p : this.f.o;
-    const far = Math.round(Math.hypot(P.x - target.x, P.z - target.z));
-    const legs = ['sprint', 'swim', 'bike', 'wall'], idx = legs.indexOf(r.leg);
-    return '<div class="ch-head"><span>Storm the Wall · ' + (r.phase === 'done' ? 'finished' : LEGS[r.leg]) + '</span><b class="ch-time">' + fmtClock(r.phase === 'count' ? 0 : r.t) + '</b></div>'
-      + '<div class="ch-sub">' + (r.phase === 'count' ? 'On the whistle…' : r.phase === 'done' ? 'Over the wall!' : next ? 'Next: ' + next.label + ' · ' + far + ' m' : 'Run at the wall · ' + K.hint('interact') + ' for a team haul') + '</div>'
-      + '<div class="ui-meter"><i style="width:' + Math.round(((r.phase === 'done' ? 4 : idx) / 4) * 100) + '%"></i></div>'
-      + '<div class="ch-stats"><span>Leg <b>' + Math.min(4, idx + 1) + '</b> / 4</span><span>Best <b>' + (this.best.t ? fmtClock(this.best.t) : '—') + '</b></span></div>';
+    const lob = this.racing.lobby, r = this.run;
+    const title = (this.mode === 'iron' ? 'Iron Person' : 'Storm the Wall');
+    if (lob) {
+      if (lob.wait) return '<div class="ch-head"><span>' + title + '</span></div><div class="ch-sub">Signing in…</div>';
+      if (lob.busy) return '<div class="ch-head"><span>' + title + '</span></div><div class="ch-sub">Heat on the course · ' + lob.busy + ' racing</div>';
+      const left = Math.max(0, Math.ceil((lob.ends - this.racing.now()) / 1000));
+      const ids = lob.members.map((m) => m.id), me = lob.members.find((m) => m.me)?.id;
+      const team = this.mode === 'team' ? teamOf(ids, me) : null;
+      const legs = team ? team.legs.get(me) || [] : ['swim', 'sprint', 'bike', 'run'];
+      const where = legs[0] === 'swim' ? 'pool door' : legs[0] === 'wall' ? 'the wall' : 'transition zone';
+      const list = (team ? team.ids.map((id) => lob.members.find((m) => m.id === id)) : lob.members).filter(Boolean);
+      return '<div class="ch-head"><span>' + (team ? esc(team.name) : title) + '</span><b class="ch-time">' + fmtClock(left).replace(/\.\d$/, '') + '</b></div>'
+        + '<div class="ch-sub">' + legs.map((l) => LEG_NAME[l]).join(' · ') + ' · wait at the ' + where + '</div>'
+        + '<ul class="ui-list">' + list.map((m) => '<li class="ui-row' + (m.me ? ' on' : '') + '"><span>' + esc(m.name) + (team ? ' · ' + (team.legs.get(m.id) || []).map((l) => LEG_NAME[l]).join(', ') : '') + '</span><b>' + (m.ready ? 'Ready' : '') + '</b></li>').join('') + '</ul>';
+    }
+    if (!r) return '';
+    const legs = r.mine, idx = legs.filter((l) => r.done.has(l)).length;
+    let sub;
+    if (this.racing.now() < r.at) sub = 'On the whistle…';
+    else if (r.leg === 'swim') sub = this.near(this.pool, POOL_R) ? 'Length ' + Math.min(W.pool.lengths, r.swim.length + 1) + ' / ' + W.pool.lengths + ' · ' + K.hint('interact') + ' in the green' : 'Pool door · ' + this.arrow(this.pool);
+    else if (r.leg === 'bike') sub = 'Lap ' + Math.min(W.laps, Math.floor(r.gi / W.gates.lap.length) + 1) + ' / ' + W.laps + ' · ' + this.arrow(this.next());
+    else if (r.leg) sub = this.arrow(this.next());
+    else if (r.fin != null) sub = 'Over the wall';
+    else if (r.wall) sub = 'The wall · ' + this.arrow(this.f.pt(0, -2));
+    else {
+      const waitFor = LEGS[LEGS.indexOf(legs.find((l) => !r.done.has(l)) || 'wall') - 1];
+      sub = 'Waiting for the ' + LEG_NAME[waitFor].toLowerCase();
+    }
+    const swim = r.leg === 'swim' && this.near(this.pool, POOL_R);
+    const meter = swim ? '<div class="ui-meter' + (r.swim.inCatch ? ' good' : '') + '"><i style="width:' + Math.round(r.swim.ph * 100) + '%"></i></div>'
+      : '<div class="ui-meter"><i style="width:' + Math.round((idx / legs.length) * 100) + '%"></i></div>';
+    const over = r.team ? r.team.ids.filter((id) => r.racers.get(id)?.ms != null).length : r.fin != null ? 1 : 0;
+    return '<div class="ch-head"><span>' + (r.leg ? LEG_NAME[r.leg] : r.team ? esc(r.team.name) : title) + '</span><b class="ch-time">' + fmtClock(r.t) + '</b></div>'
+      + '<div class="ch-sub">' + sub + '</div>' + meter
+      + '<div class="ch-stats"><span>' + (r.team ? 'Over <b>' + over + '</b> / ' + r.team.ids.length : 'Leg <b>' + Math.min(legs.length, idx + 1) + '</b> / ' + legs.length) + '</span><span>Best <b>' + (this.best[r.mode].t ? fmtClock(this.best[r.mode].t) : '—') + '</b></span></div>';
   }
 
   update(dt) {
     this.time += dt;
     this.step(dt);
-    if (this.dist > W.area) {
+    const r = this.run, P = this.ctx.player;
+    if (r && r.fin == null && this.onDeck && r.wall && !this.racing.online) this.finish(r.t);
+    if (this.racing.lobby && !this.racing.race && this.dist > W.area) this.quit('Left the heat');
+    this.racing.update(P);
+    if (this.dist > W.area && !r) {
       if (this.shown) { this.crew.hide(); this.shown = false; }
       return;
     }
     this.shown = true;
-    const r = this.run;
-    if (r?.phase === 'live') {
-      const t = r.leg === 'wall' ? this.f.pt(0, -1.5) : this.gates[r.gate].p;
-      this.beacon.visible = true;
-      this.beacon.position.set(t.x, t.y + 3, t.z);
-      this.beaconMat.opacity = 0.22 + 0.12 * Math.sin(this.time * 4);
-    }
     for (const n of [this.team.base, ...this.team.pull]) n.thr = Math.max(0, n.thr - dt * 1.6);
     this.crew.update(dt, this.ctx.camera, this.ctx.state() === 'play');
   }
