@@ -346,7 +346,7 @@ export class Inventory {
     this.thumb(this.big, this.detail.querySelector('canvas'), this.detail.querySelector('em'), g);
     const list = this.detail.querySelector('.inv-copies');
     if (list) this.copies(list, g);
-    if (g.kind === 'piece') this.ctx.tips?.show('gear', this.detail.parentElement);
+    if (g.kind === 'piece') requestAnimationFrame(() => { if (this.open && this.sel?.kind === 'piece') this.ctx.tips?.show('gear', this.detail.parentElement); });
   }
 
   facts(g, label) {
