@@ -41,6 +41,7 @@ export const RULES = {
   cultivatedFungi: top(keyed('plantId')),
   handbook: (p) => (p.length === 2 && ['found', 'stamps', 'dex'].includes(p[0]) ? 'min' : p[0] === 'unread' ? 'union' : 'local'),
   archery: top(record('total')),
+  archers: top(record('total')),
   bluechip: top(record('tips')),
   cairn: top(record('score')),
   dance: top(record('score')),
