@@ -3,23 +3,27 @@ import { dismissable, autoclose } from '../../ui/ui.js';
 import { heightAt, slopeAt } from '../../world/terrain.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { BY_ID, CROPS, STAGES, TIERS, TEND_MS, MAX_PLANTS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
-import { add as stash, items } from '../../economy/inventory.js';
+import { BY_ID, STAGES, TIERS, TEND_MS, MAX_PLANTS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
+import { add as stash, items, has } from '../../economy/inventory.js';
 import { act, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
-import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
+import { canvasTex } from '../kit/clubkit.js';
+import { Aim } from '../kit/aim.js';
+import { bindings as K } from '../../core/bindings.js';
+import { readable, paintMaterial } from '../../render/paint.js';
 import { now as realNow, clock, HOUR } from '../../core/realtime.js';
 
 const STORE_KEY = 'farming';
-const SEED_WINDOW_MS = 3 * HOUR;
+const SEED_WINDOW_MS = HOUR;
 const WINE_WINDOW_MS = 6 * HOUR;
 const STATIONS = [
   { id: 'farm', name: 'UBC Farm', x: 332, z: 1021 },
   { id: 'garden', name: 'Botanical Garden', x: -519, z: 710 },
   { id: 'woodward', name: 'Woodward Library', x: -225, z: -456 },
 ];
-const TAG_RANGE = 12;
+const TAG_RANGE = 12, AIM = 0.3, TIER_COLOR = ['#7a8290', '#2e7d4f', '#002145', '#f2a900'];
 const normal = new THREE.Vector3();
+const _v = new THREE.Vector3();
 const esc = (value) => String(value).replace(/[&<>'"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
 function loadState() {
@@ -58,30 +62,64 @@ function cabinet() {
   const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.7), gold);
   top.position.y = 1.88;
   root.add(top);
-  for (let i = 0; i < 3; i++) {
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
     const drawer = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.34, 0.05), gold);
-    drawer.position.set(0, 0.55 + i * 0.45, -0.3);
+    drawer.position.set(0, 0.55 + i * 0.45, side * 0.3);
     root.add(drawer);
   }
   return root;
 }
 
+function paper(w, h, cw, ch) {
+  const tex = canvasTex(cw, ch, () => {});
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), readable(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }))));
+  mesh.userData.redraw = (fn) => { fn(tex.image.getContext('2d'), cw, ch); tex.needsUpdate = true; };
+  return mesh;
+}
+
+function drawerTag(g, w, h, { crop, hidden, claimed, focus, name }) {
+  g.fillStyle = claimed ? '#d8d1bd' : '#f3e9d2';
+  g.fillRect(0, 0, w, h);
+  g.fillStyle = claimed ? '#9a9482' : TIER_COLOR[crop.tier];
+  g.fillRect(0, 0, 14, h);
+  g.textBaseline = 'middle';
+  g.textAlign = 'left';
+  g.font = '44px system-ui, sans-serif';
+  g.fillText(hidden ? '❔' : crop.icon, 28, h / 2);
+  g.fillStyle = claimed ? '#7d7868' : '#1d1d1f';
+  g.font = '800 26px system-ui, sans-serif';
+  g.fillText(name, 92, 40, w - 104);
+  g.fillStyle = '#5b5040';
+  g.font = '600 22px system-ui, sans-serif';
+  g.fillText(claimed ? 'Taken' : TIERS[crop.tier] + ' · ' + crop.category.slice(0, -1), 92, 84, w - 104);
+  if (focus) { g.strokeStyle = '#2e7d4f'; g.lineWidth = 8; g.strokeRect(4, 4, w - 8, h - 8); }
+}
+
 function label(text) {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
-  canvas.height = 96;
+  canvas.height = 128;
   const g = canvas.getContext('2d');
-  g.font = '800 34px system-ui, sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.lineWidth = 8;
-  g.strokeStyle = '#002145';
-  g.strokeText(text, 256, 48);
-  g.fillStyle = '#f2a900';
-  g.fillText(text, 256, 48);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthTest: false }));
-  sprite.scale.set(5.2, 0.98, 1);
-  sprite.position.y = 2.8;
+  sprite.scale.set(5.2, 1.3, 1);
+  sprite.position.y = 3;
+  sprite.userData.draw = (title, sub) => {
+    g.clearRect(0, 0, 512, 128);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineWidth = 8;
+    g.strokeStyle = '#002145';
+    g.fillStyle = '#f2a900';
+    g.font = '800 34px system-ui, sans-serif';
+    g.strokeText(title, 256, 40);
+    g.fillText(title, 256, 40);
+    g.font = '700 28px system-ui, sans-serif';
+    g.fillStyle = '#ffffff';
+    g.strokeText(sub, 256, 90);
+    g.fillText(sub, 256, 90);
+    sprite.material.map.needsUpdate = true;
+  };
+  sprite.userData.draw(text, '');
   return sprite;
 }
 
@@ -137,8 +175,8 @@ export class Farming {
     this.window = Math.floor(realNow() / SEED_WINDOW_MS);
     this.nearStation = null;
     this.nearPlant = null;
-    this.open = false;
-    this.esc = () => this.close();
+    this.focus = null;
+    this.aim = new Aim(ctx);
     this.checkAt = 0;
     this.cardUntil = 0;
     this.countdownAt = 0;
@@ -149,6 +187,11 @@ export class Farming {
     this.renderPlants();
     this.buildHud();
     this.attachNet();
+    addEventListener('click', (e) => {
+      if (!this.nearStation || this.ctx.busy?.() || !this.aim.click(e)) return;
+      this.focus = this.pickDrawer(this.nearStation, this.aim.ray(true));
+      this.act();
+    });
   }
 
   save() {
@@ -181,6 +224,16 @@ export class Farming {
     station.tag = label(station.name + ' Seeds');
     station.tag.visible = false;
     station.root.add(station.tag);
+    station.targets = [];
+    for (let i = 0; i < 3; i++) for (const side of [-1, 1]) {
+      const y = 0.55 + i * 0.45, tag = paper(0.66, 0.3, 256, 116);
+      tag.position.set(0, y, side * 0.33);
+      tag.rotation.y = side < 0 ? Math.PI : 0;
+      const packet = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.02), new THREE.MeshStandardMaterial({ roughness: 0.8 }));
+      packet.position.set(0.3, y + 0.24, side * 0.3);
+      station.root.add(tag, packet);
+      station.targets.push({ i, side, tag, packet, at: new THREE.Vector3(0, y, side * 0.33), normal: new THREE.Vector3(0, 0, side), lift: 0 });
+    }
     this.group.add(station.root);
     return station;
   }
@@ -201,20 +254,6 @@ export class Farming {
   }
 
   buildHud() {
-    const panel = document.createElement('div');
-    panel.id = 'seed-panel';
-    panel.className = 'ui-panel';
-    panel.hidden = true;
-    panel.innerHTML = '<div class="seed-head"><div><span class="seed-kicker"></span><h2></h2></div><button type="button" class="seed-close" aria-label="Close">×</button></div><div class="seed-pity"></div><div class="seed-body"></div>';
-    document.body.append(panel);
-    panel.querySelector('.seed-close').addEventListener('click', () => this.close());
-    panel.addEventListener('click', (event) => {
-      const button = event.target.closest('[data-seed]');
-      if (!button || button.disabled) return;
-      if (panel.dataset.mode === 'station') this.claim(button.dataset.seed);
-      else this.plant(button.dataset.seed);
-    });
-    this.panel = panel;
     const card = document.createElement('div');
     card.id = 'garden-card';
     card.hidden = true;
@@ -242,80 +281,52 @@ export class Farming {
     return { key, claimed: this.state.claims[key], pity, offers: this.state.offers[key].map((id) => BY_ID[id]).filter(Boolean) };
   }
 
-  openStation(station) {
-    const state = this.stationState(station);
-    this.currentStation = station;
-    this.panel.dataset.mode = 'station';
-    this.panel.querySelector('.seed-kicker').textContent = 'Restocks in ' + restockCountdown();
-    this.panel.querySelector('h2').textContent = station.name;
-    this.panel.querySelector('.seed-pity').hidden = true;
-    this.panel.querySelector('.seed-body').innerHTML = '<div class="seed-grid">' + state.offers.map((crop) => {
-      const hidden = crop.tier >= 2 && !this.state.discovered[crop.id];
-      const claimed = state.claimed.includes(crop.id);
-      return '<button type="button" class="seed-tile tier' + crop.tier + '" data-seed="' + crop.id + '"' + (claimed ? ' disabled' : '') + '><span class="seed-icon">' + (hidden ? '❔' : crop.icon) + '</span><span><b>' + esc(displayName(crop, this.state.discovered)) + '</b><small>' + TIERS[crop.tier] + ' · ' + crop.category.slice(0, -1) + '</small></span><strong>' + (claimed ? 'Claimed' : '+1') + '</strong></button>';
-    }).join('') + '</div>';
-    this.showPanel();
-    this.ctx.tips.show('planting', this.panel);
+  drawerState(station, target) {
+    const state = this.stationState(station), crop = state.offers[target.i];
+    return { crop, claimed: !crop || state.claimed.includes(crop.id) };
   }
 
-  openPicker() {
-    if (this.plants.length >= MAX_PLANTS) return this.ctx.toast('Six plants at most');
-    if (!pointInRing(this.ctx.farmRing, this.ctx.player.pos.x, this.ctx.player.pos.z)) return this.ctx.toast('Plant at UBC Farm');
-    const target = this.plantingTarget();
-    if (!target) return this.ctx.toast('Needs open grass or dirt');
-    this.target = target;
-    this.panel.dataset.mode = 'picker';
-    this.panel.querySelector('.seed-kicker').textContent = this.plants.length + '/' + MAX_PLANTS + ' active plants';
-    this.panel.querySelector('h2').textContent = 'Choose a seed';
-    this.panel.querySelector('.seed-pity').textContent = 'The oldest packet is planted first.';
-    this.panel.querySelector('.seed-pity').hidden = false;
-    const available = CROPS.filter((crop) => this.seedCount(crop.id) > 0);
-    if (!available.length) this.panel.querySelector('.seed-body').innerHTML = '<div class="seed-empty"><b>Your seed pouch is empty.</b><span>Claim a packet at a gold seed cabinet: ' + STATIONS.map((station) => station.name).join(', ') + '.</span></div>';
-    else {
-      const groups = ['Vegetables', 'Flowers', 'Unknown'];
-      this.panel.querySelector('.seed-body').innerHTML = groups.map((group) => {
-        const crops = available.filter((crop) => crop.tier >= 2 && !this.state.discovered[crop.id] ? group === 'Unknown' : crop.category === group).sort((a, b) => (b.id === this.state.lastSeed) - (a.id === this.state.lastSeed));
-        if (!crops.length) return '';
-        return '<section class="seed-group"><h3>' + group + '</h3><div class="seed-grid">' + crops.map((crop) => '<button type="button" class="seed-tile tier' + crop.tier + '" data-seed="' + crop.id + '"><span class="seed-icon">' + (group === 'Unknown' ? '❔' : crop.icon) + '</span><span><b>' + esc(displayName(crop, this.state.discovered)) + '</b><small>' + TIERS[crop.tier] + ' · ' + crop.category.slice(0, -1) + '</small></span><strong>×' + this.seedCount(crop.id) + '</strong></button>').join('') + '</div></section>';
-      }).join('');
+  refreshStation(station) {
+    const key = [this.window, station.targets.includes(this.focus) ? this.focus.i + ':' + this.focus.side : '', JSON.stringify(this.state.claims[station.id + ':' + this.window]), JSON.stringify(this.state.discovered)].join('|');
+    if (key === station.info) return;
+    station.info = key;
+    for (const target of station.targets) {
+      const { crop, claimed } = this.drawerState(station, target), focus = this.focus === target;
+      if (!crop) continue;
+      const hidden = crop.tier >= 2 && !this.state.discovered[crop.id], name = displayName(crop, this.state.discovered);
+      target.tag.userData.redraw((g, w, h) => drawerTag(g, w, h, { crop, hidden, claimed, focus, name }));
+      target.packet.visible = !claimed;
+      target.packet.material.color.set(hidden ? '#555d66' : crop.color);
     }
-    this.showPanel();
   }
 
-  showPanel() {
-    this.open = true;
-    this.panel.hidden = false;
-    document.body.classList.add('seed-open');
-    pushEsc(this.esc);
-    unlockPointer();
-  }
-
-  close(quiet = false) {
-    this.ctx.tips.hide('planting');
-    this.open = false;
-    this.panel.hidden = true;
-    document.body.classList.remove('seed-open');
-    popEsc(this.esc);
-    if (!quiet) this.ctx.resume();
+  pickDrawer(station, ray) {
+    let best = null, ba = Math.tan(AIM);
+    for (const target of station.targets) {
+      const at = _v.copy(target.at).add(station.root.position), v = at.clone().sub(ray.origin), along = v.dot(ray.direction);
+      if (along < 0.3 || at.clone().sub(ray.origin).dot(target.normal) > 0) continue;
+      const a = Math.sqrt(Math.max(0, v.lengthSq() - along * along)) / along;
+      if (a < ba) { ba = a; best = target; }
+    }
+    return best;
   }
 
   seedCount(id) {
     return items().filter((it) => it.k === 'seed' && it.id === id).length;
   }
 
-  claim(id) {
-    const crop = BY_ID[id], station = this.currentStation;
-    if (!crop || !station) return;
+  claim(station, target) {
+    const { crop, claimed } = this.drawerState(station, target);
+    if (!crop || claimed) return;
     const state = this.stationState(station);
-    if (!state.offers.includes(crop) || state.claimed.includes(id)) return;
-    stash({ k: 'seed', id, s: station.id });
-    state.claimed.push(id);
+    if (!stash({ k: 'seed', id: crop.id, s: station.id })) return this.ctx.toast('Backpack full', 1600);
+    state.claimed.push(crop.id);
     if (crop.tier === 2) state.pity.rare = 0;
     if (crop.tier === 3) state.pity.legendary = 0;
     this.save();
+    station.info = '';
     this.ctx.sound.chime([523, 659, 784]);
-    this.ctx.toast('+1 ' + displayName(crop, this.state.discovered) + ' seed');
-    this.openStation(station);
+    this.ctx.toast('+1 ' + displayName(crop, this.state.discovered) + ' seed', 1600);
   }
 
   plantingTarget() {
@@ -336,12 +347,32 @@ export class Farming {
     return null;
   }
 
+  leave() {
+    this.ctx.tips.hide('planting');
+  }
+
+  seedToPlant() {
+    const held = this.ctx.held?.(), seeds = items().filter((it) => it.k === 'seed');
+    return (held?.k === 'seed' && has(held.u) ? held : seeds.find((it) => it.id === this.state.lastSeed) || seeds[0])?.id ?? null;
+  }
+
+  plantSeed() {
+    if (this.ctx.busy?.()) return;
+    if (this.plants.length >= MAX_PLANTS) return this.ctx.toast('Six plants at most');
+    if (!pointInRing(this.ctx.farmRing, this.ctx.player.pos.x, this.ctx.player.pos.z)) return this.ctx.toast('Plant at UBC Farm');
+    this.target = this.plantingTarget();
+    if (!this.target) return this.ctx.toast('Needs open grass or dirt');
+    const id = this.seedToPlant();
+    if (!id) return this.ctx.toast('Take a seed packet from a cabinet');
+    this.plant(id);
+  }
+
   plant(id) {
     const crop = BY_ID[id];
     if (!crop || !this.target || !pointInRing(this.ctx.farmRing, this.target.x, this.target.z) || !this.validGround(this.target.x, this.target.z)) return this.ctx.toast('That planting spot is no longer clear.');
     const plantedAt = realNow(), plantId = plantedAt.toString(36) + '-' + hash(id + ':' + this.target.x + ':' + this.target.z).toString(36);
     const r = act({ t: 'plant', id: plantId, crop: id });
-    if (!r.ok) return;
+    if (!r.ok) return this.ctx.toast('Cannot plant that', 1600);
     const plant = { id: plantId, crop: id, source: r.seed.s, x: this.target.x, z: this.target.z, stage: 0, tendedAt: plantedAt, wineWindows: [] };
     plant.root = plantModel(crop, 0);
     plant.root.position.set(plant.x, heightAt(plant.x, plant.z), plant.z);
@@ -349,7 +380,7 @@ export class Farming {
     this.state.lastSeed = id;
     this.group.add(plant.root);
     this.save();
-    this.close();
+    this.ctx.toast('Planted ' + displayName(crop, this.state.discovered), 1600);
   }
 
   tend(plant) {
@@ -427,7 +458,11 @@ export class Farming {
 
   act() {
     if (this.ctx.busy?.()) return false;
-    if (this.nearStation) { this.openStation(this.nearStation); return true; }
+    if (this.nearStation) {
+      if (!this.focus) return false;
+      this.claim(this.nearStation, this.focus);
+      return true;
+    }
     if (this.nearPlant) { this.tend(this.nearPlant); return true; }
     return false;
   }
@@ -435,7 +470,11 @@ export class Farming {
   get prompt() {
     if (this.ctx.busy?.()) return '';
     const interact = this.ctx.interactHint?.() || '<kbd>E</kbd>';
-    if (this.nearStation) return interact + ' Browse ' + this.nearStation.name + ' seeds';
+    if (this.nearStation) {
+      if (!this.focus) return 'Seed cabinet · aim at a drawer';
+      const { crop, claimed } = this.drawerState(this.nearStation, this.focus);
+      return claimed ? 'Taken · restocks in ' + restockCountdown() : interact + ' Take ' + displayName(crop, this.state.discovered) + ' seed';
+    }
     if (this.nearPlant) {
       const crop = BY_ID[this.nearPlant.crop], ready = this.nearPlant.stage >= STAGES[crop.tier];
       if (ready) return interact + ' Harvest ' + displayName(crop, this.state.discovered);
@@ -443,7 +482,8 @@ export class Farming {
       if (remaining > 0) return 'Ready to tend in ' + clock(remaining);
       return interact + ' ' + (this.ctx.weather() === 'rain' ? 'Tend plant' : 'Water &amp; tend');
     }
-    if (this.plants.length < MAX_PLANTS && this.plantingTarget()) return (this.ctx.plantHint?.() || '<kbd>V</kbd>') + ' Plant seeds';
+    const seed = this.seedToPlant();
+    if (seed && this.plants.length < MAX_PLANTS && this.plantingTarget()) return (this.ctx.plantHint?.() || '<kbd>V</kbd>') + ' Plant ' + displayName(BY_ID[seed], this.state.discovered);
     return '';
   }
 
@@ -458,11 +498,6 @@ export class Farming {
     if (windowId !== this.window) {
       this.window = windowId;
       this.initializeWindow();
-      if (this.open && this.panel.dataset.mode === 'station' && this.currentStation) this.openStation(this.currentStation);
-    }
-    if (this.open && this.panel.dataset.mode === 'station' && now >= this.countdownAt) {
-      this.countdownAt = now + 250;
-      this.panel.querySelector('.seed-kicker').textContent = 'Restocks in ' + restockCountdown();
     }
     if (this.cardUntil && now > this.cardUntil) { this.card.hidden = true; this.cardUntil = 0; }
     const wineWindowId = Math.floor(realNow() / WINE_WINDOW_MS);
@@ -475,6 +510,9 @@ export class Farming {
       }
       this.save();
     }
+    const focus = this.nearStation && !this.ctx.busy?.() ? this.pickDrawer(this.nearStation, this.aim.ray()) : null;
+    if (focus !== this.focus) this.focus = focus;
+    if (this.nearStation) this.refreshStation(this.nearStation);
     if (now < this.checkAt) return;
     this.checkAt = now + 180;
     let station = null, stationDistance = 2.8;
@@ -482,6 +520,8 @@ export class Farming {
       const distance = Math.hypot(item.x - this.ctx.player.pos.x, item.z - this.ctx.player.pos.z);
       item.root.visible = distance < 500;
       item.tag.visible = distance < TAG_RANGE;
+      if (item.tag.visible && now >= this.countdownAt) item.tag.userData.draw(item.name + ' Seeds', 'Restocks in ' + restockCountdown());
+      if (distance < 30) this.refreshStation(item);
       if (distance < stationDistance) { station = item; stationDistance = distance; }
     }
     let plant = null, plantDistance = 2.2;
@@ -490,6 +530,9 @@ export class Farming {
       item.root.visible = distance < 220;
       if (distance < plantDistance) { plant = item; plantDistance = distance; }
     }
+    if (station && !this.nearStation) this.ctx.tips.show('planting');
+    if (!station && this.nearStation) this.leave();
+    if (now >= this.countdownAt) this.countdownAt = now + 1000;
     this.nearStation = station;
     this.nearPlant = station ? null : plant;
   }
