@@ -1,7 +1,8 @@
 """The road-control layer of build_campus_data.py: one-way, lanes and speed limits on roads, and the control nodes
 (traffic signals, stop and give-way signs, crossings) as `ctl` in campus.json. The schema is in docs/OSM-COVERAGE.md.
 
-- road_attrs(tags): o (1 one-way along the line, -1 against it), l lanes, v maxspeed in km/h.
+- road_attrs(tags): o (1 one-way along the line, -1 against it), l lanes, v maxspeed in km/h, c cycle lanes [left, right]
+  of the line (1 painted lane, 2 shared lane).
 - road_control(elements, project, inside, widths): signal junctions with their legs, pedestrian signals, stops,
   give-ways and crossings, in world metres and headed by the direction of the traffic they control.
 """
@@ -13,6 +14,7 @@ from collections import defaultdict
 SIGNAL_REACH = 60
 CLUSTER = 30
 LEG_OUT = 12
+CYCLE = {"lane": 1, "shared_lane": 2}
 CALMING = {"hump": 1, "bump": 1, "cushion": 1, "table": 2}
 MARKINGS = {"no": 0, "zebra": 1, "lines": 2, "yes": 2, "ladder": 3, "ladder:skewed": 3, "surface": 4}
 
@@ -33,6 +35,11 @@ def road_attrs(tags):
     m = re.match(r"^\s*(\d+)\s*(mph)?", tags.get("maxspeed") or "")
     if m:
         out["v"] = round(int(m.group(1)) * (1.609 if m.group(2) else 1))
+    plain = CYCLE.get(tags.get("cycleway"), 0)
+    left = CYCLE.get(tags.get("cycleway:left") or tags.get("cycleway:both"), 0 if out.get("o", 0) > 0 else plain)
+    right = CYCLE.get(tags.get("cycleway:right") or tags.get("cycleway:both"), 0 if out.get("o", 0) < 0 else plain)
+    if left or right:
+        out["c"] = [left, right]
     return out
 
 
