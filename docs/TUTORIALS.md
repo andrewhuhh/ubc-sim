@@ -8,7 +8,7 @@ Only four situations now interrupt play. Each asks for a decision that a new pla
 | --- | --- | --- |
 | Phone and menus | — | Phone, notebook, inventory, nearby friends, quick cursor, turning the character preview, drone camera, placing a map waypoint |
 | Moving around | The first wall-run | Wall-running, swimming, aerial tumbles, flashlight, stalled vehicles, handling boats, docking rental scooters, discovering bus stops and waiting for the bus |
-| Fishing | Charging and releasing the first cast | Fishing from a boat, reeling and line tension, legendary ambushes, catch grades and streaks |
+| Fishing | Charging and releasing the first cast | Fishing from a boat, reeling and line tension, legendary ambushes, catch grades |
 | Farming, shopping and rewards | Taking a packet from a seed cabinet and planting it at the farm | Buying and selling at a stall, study rewards, opening parcels, selling spare copies |
 | Tables and wagers | Bidding or calling in Liar’s Dice | Table controls, horse bet types, challenging a friend and accepting a coin flip |
 | Clubs, venues and races | — | Archery, gun club, painting the cairn, hackathon jobs, café orders, dance timing, and readying up for a time trial |

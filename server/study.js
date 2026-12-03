@@ -1,6 +1,6 @@
 import { STUDY } from '../src/net/protocol.js';
 import { BAG_MAX } from '../src/economy/actions.js';
-import { rewardBox } from '../src/activities/study/studydata.js';
+import { rewardBoxes } from '../src/activities/study/studydata.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, writeSave } from './save.js';
@@ -16,18 +16,18 @@ const left = (row, now) => Math.max(0, STUDY.cap - (row?.day === studyDay(now) ?
 const lapsed = (row, now) => !!row.missed || Math.min(now, endOf(row)) - row.beat_at > STUDY.gap;
 const view = (row, now) => ({ now, left: left(row, now), session: row?.active ? { start: row.started_at, end: endOf(row), missed: lapsed(row, now) } : null });
 
-/** Puts an unopened box in the backpack, as boxbuy does. Returns the item, or null when the backpack is full. */
-async function giveBox(env, accountId, id, now) {
+/** Puts unopened boxes in the backpack in one write, as boxbuy does. Returns the items, or null when they don't all fit. */
+async function giveBoxes(env, accountId, ids, now) {
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const data = row ? stored(row) : { v: 2, sections: {} };
     const s = economyOf(data), bag = s.backpack;
-    if (bag.items.length >= BAG_MAX) return null;
-    const item = { k: 'box', id, u: bag.next, at: now };
-    bag.items.push(item);
-    bag.next = item.u + 1;
+    if (bag.items.length + ids.length > BAG_MAX) return null;
+    const items = ids.map((id, i) => ({ k: 'box', id, u: bag.next + i, at: now }));
+    bag.items.push(...items);
+    bag.next += items.length;
     putEconomy(data, s);
-    if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return item;
+    if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return items;
   }
   throw new HttpError(409, 'busy');
 }
@@ -42,8 +42,8 @@ export async function getStudy(request, env, now = Date.now()) {
  * POST /api/study { action, mins }. start: begins a session of STUDY.mins minutes on the server's clock (one per account;
  * an earlier one that has run out is replaced). beat: the heartbeat the client sends every STUDY.beat ms; a gap over
  * STUDY.gap before the end forfeits the reward but the session runs on. finish: at or after the end, closes the session
- * and, unless it was forfeited or the day's STUDY.cap rewarded sessions are used, grants a box (studydata.js) into the
- * backpack. Answers with the view, plus { reward, why } on finish.
+ * and, unless it was forfeited or the day's STUDY.cap rewarded sessions are used, grants the boxes for its length (studydata.js)
+ * into the backpack, all or none. Answers with the view, plus { reward, why } on finish.
  */
 export async function postStudy(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
@@ -76,9 +76,9 @@ export async function postStudy(request, env, now = Date.now()) {
       if (!res.meta.changes) throw new HttpError(409, 'none');
       let reward = null, full = false;
       if (!why) {
-        const box = rewardBox(() => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
-        const item = await giveBox(env, accountId, box, now);
-        if (item) reward = { box, item };
+        const boxes = rewardBoxes(live.dur / 60000, () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
+        const items = await giveBoxes(env, accountId, boxes, now);
+        if (items) reward = { boxes, items };
         else {
           full = true;
           await env.DB.prepare('UPDATE study SET rewards = rewards - 1 WHERE account_id = ? AND day = ?').bind(accountId, today).run();
