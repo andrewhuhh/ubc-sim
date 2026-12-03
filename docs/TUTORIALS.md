@@ -16,7 +16,7 @@ Only three situations now interrupt play. Each asks for a decision that a new pl
 
 **Boundary.** An interaction prompt answers “what can I do here *now*?” Its key label, a reel’s tension gauge, a race countdown, notebook unread dot, and a failed-action toast still need to reflect the current state every time. They are not tutorial popups. The skippable name/look flow and the control listings in Settings stay separate from Tips.
 
-**Lifecycle.** Save a remaining nudge as seen when it appears, not when the player acknowledges it. The mechanic that opened it also retires it; nothing queues behind it. Returning to the same mechanic or reloading on this browser does not replay it. Settings → Reset tips is the explicit exception. Looking up a topic never rearms a nudge.
+**Lifecycle.** Save a remaining nudge as seen when it appears, not when the player acknowledges it. It closes when its eight-second gold countdown ends, or immediately if the player dismisses it, opens the guide or leaves the activity. Nothing queues behind it. Returning to the same mechanic or reloading on this browser does not replay it. Settings → Reset tips is the explicit exception. Looking up a topic never rearms a nudge.
 
 **Startup budget.** Keep the guide’s articles, illustrations and stylesheet off the startup request path. Model examples inside the phone without a second game renderer, image downloads or continuously running preview loops. Build the Look app’s stage and wardrobe thumbnails only when someone actually visits Look, including during setup.
 
