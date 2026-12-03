@@ -12,7 +12,7 @@
   <style>
     html, body { height: auto; overflow: visible; }
     body { margin: 0; background: var(--ui-deep); color: var(--ui-text); font: var(--ui-w-regular) var(--ui-t-md) / var(--ui-lh-body) var(--ui-font); }
-    :root { --sc-bg: url(ui-kit/bg-day-d.jpg); --sc-grid: rgba(255, 64, 160, 0.22); --sc-grid-4: rgba(255, 64, 160, 0.5); }
+    :root { --sc-bg: var(--ui-hud-ink); --sc-grid: rgba(255, 64, 160, 0.22); --sc-grid-4: rgba(255, 64, 160, 0.5); }
     .sc-bar { position: sticky; top: 0; z-index: var(--ui-z-panel); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap) var(--ui-section); padding: var(--ui-inset-sm) var(--ui-inset-lg); border-bottom: var(--ui-border); background: var(--ui-surface); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm); backdrop-filter: blur(var(--ui-blur-lg)); }
     .sc-bar h1 { margin: 0 auto 0 0; color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; }
     .sc-ctl { display: flex; align-items: center; gap: var(--ui-gap-sm); color: var(--ui-text-2); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-transform: uppercase; }
@@ -32,10 +32,8 @@
     .sc-id { flex: none; white-space: nowrap; min-height: 0; padding: var(--ui-s0) var(--ui-inset-sm); border: 0; border-radius: var(--ui-r-sm); background: var(--ui-gold); box-shadow: none; color: var(--ui-on-gold); font: var(--ui-w-heavy) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.02em; text-transform: none; cursor: copy; }
     .sc-id.copied { background: var(--ui-green-ink); }
     .sc-body { position: relative; flex: 1; padding: var(--ui-inset-lg); }
-    .sc-body.scene { background: var(--sc-bg) center / cover; border-radius: 0 0 var(--ui-r-lg) var(--ui-r-lg); }
-    .sc-body.scene.left { background-position: 20% 60%; }
-    .sc-body.scene.right { background-position: 80% 40%; }
-    body.grid .sc-body::after { position: absolute; inset: 0; z-index: var(--ui-z-world); pointer-events: none; background: linear-gradient(var(--sc-grid-4) 1px, transparent 1px) 0 0 / 100% 16px, linear-gradient(90deg, var(--sc-grid-4) 1px, transparent 1px) 0 0 / 16px 100%, linear-gradient(var(--sc-grid) 1px, transparent 1px) 0 0 / 100% 4px, linear-gradient(90deg, var(--sc-grid) 1px, transparent 1px) 0 0 / 4px 100%; content: ''; }
+    .sc-body.scene { background: var(--sc-bg); border-radius: 0 0 var(--ui-r-lg) var(--ui-r-lg); }
+            body.grid .sc-body::after { position: absolute; inset: 0; z-index: var(--ui-z-world); pointer-events: none; background: linear-gradient(var(--sc-grid-4) 1px, transparent 1px) 0 0 / 100% 16px, linear-gradient(90deg, var(--sc-grid-4) 1px, transparent 1px) 0 0 / 16px 100%, linear-gradient(var(--sc-grid) 1px, transparent 1px) 0 0 / 100% 4px, linear-gradient(90deg, var(--sc-grid) 1px, transparent 1px) 0 0 / 4px 100%; content: ''; }
     .sc-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-sm); }
     .sc-stack { display: flex; flex-direction: column; gap: var(--ui-gap); }
     .sc-cap { color: var(--ui-text-3); font-size: var(--ui-t-2xs); font-variant-numeric: tabular-nums; }
@@ -57,7 +55,7 @@
     .sc-motion { display: block; width: 56px; height: 36px; border-radius: var(--ui-r); background: var(--ui-gold); }
     .sc-dur { display: block; height: var(--ui-s2); border-radius: var(--ui-r-xs); background: var(--ui-gold); transform-origin: left; }
     .sc-anchor { position: relative; display: grid; place-items: center; height: 220px; }
-    .sc-stage { position: relative; height: 260px; overflow: hidden; border-radius: var(--ui-r); background: var(--sc-bg) center / cover; }
+    .sc-stage { position: relative; height: 260px; overflow: hidden; border-radius: var(--ui-r); background: var(--sc-bg); }
     .sc-stage > .ui-corner, .sc-stage > .ui-rail, .sc-stage > .ui-side, .sc-stage > .ui-overlay { position: absolute; }
     .sc-frame { position: relative; overflow: hidden; border-radius: 0 0 var(--ui-r-lg) var(--ui-r-lg); background: var(--ui-deep); }
     .sc-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; }
@@ -344,7 +342,7 @@
     const inline = JSON.parse($('sc-inline').textContent || 'null');
     const cache = {};
     const look = { bg: 'day', night: false, dev: 'd', grid: false };
-    const bgUrl = (dev) => inline?.bg?.[look.bg + '-' + dev] ?? 'ui-kit/bg-' + look.bg + '-' + dev + '.jpg';
+    const bgVar = () => look.bg === 'night' ? '--ui-deep' : '--ui-hud-ink';
     const snapOf = (dev, k) => inline ? Promise.resolve(inline.snaps[dev][k]) : (cache[dev + k] ??= fetch('ui-kit/snaps/' + dev + '/' + k + '.json').then((r) => r.json()));
     const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
     const frameDoc = (s) => '<!doctype html><html class="' + esc(s.root) + '" style="' + esc(s.rootStyle) + '"><head><base href="' + esc(document.baseURI) + '">'
@@ -354,7 +352,7 @@
     const applyLook = (f) => {
       const d = f.contentDocument; const st = d?.getElementById('sc-look'); if (!st) return;
       d.documentElement.classList.toggle('ui-night', look.night);
-      st.textContent = 'html, body { background: ' + css('--ui-deep') + ' url(' + bgUrl(f.dataset.dev) + ') center / cover no-repeat !important; }' + (look.grid ? gridCss() : '');
+      st.textContent = 'html, body { background: ' + css(bgVar()) + ' !important; }' + (look.grid ? gridCss() : '');
     };
     const fit = () => document.querySelectorAll('.sc-frame').forEach((box) => {
       const f = box.querySelector('iframe'); if (!f) return;
@@ -377,7 +375,7 @@
     };
     new ResizeObserver(fit).observe($('l-frames'));
     const refresh = () => {
-      root.style.setProperty('--sc-bg', 'url(' + bgUrl('d') + ')');
+      root.style.setProperty('--sc-bg', 'var(' + bgVar() + ')');
       root.classList.toggle('ui-night', look.night);
       document.querySelectorAll('.sc-frame iframe').forEach(applyLook);
       drawPairs();
