@@ -2,9 +2,9 @@
 
 All notable changes to UBC Simulator are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no versions or tags yet, so entries are grouped by the date they landed on `main`.
 
-Every pull request adds a line under **Unreleased**, in the matching Added / Changed / Fixed subheading.
+Pull requests don't edit this file. Each adds a fragment in [changes/](changes/README.md), and `node tools/changelog.mjs` folds them in under the date of the fold.
 
-## Unreleased
+## 2026-12-03
 
 ### Added
 
