@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- `docs/UI-AUDIT.md`: an inventory of every UI surface with counts of the distinct font sizes, spacings, radii, borders, shadows, layers, colours and motion values, contrast checks, and the targets for the design tokens.
 - `?perf=boot` adds a boot breakdown to the `?perf` trace (time per world builder and boot step, first paint, first 3D frame, time to interactive, JS heap, uploaded GPU memory, geometry per builder), and `?perf=bench` also measures CPU and GPU frame time and draws by category at four fixed vantages. Baseline numbers are in `docs/PERF.md`, and the chunk-streaming design is in `docs/STREAMING.md`.
 - Wall-running: jump or fall at a wall side-on and hold forward to run across it toward wherever you look, keeping 75% of your speed and building to 16 m/s. Running up bleeds speed until you slip off, and a jump kicks you off with the run speed plus 4 m/s, so facing walls chain. Other players see the pose, and the first run shows a one-line tip.
 - Houses: the University Endowment Lands' unlabelled detached homes are now houses (gable, hip, cross-gable and front-gable roofs, porches, chimneys), small outbuildings become garages with roll-up doors, houses with a driveway get an attached garage at its end, some get paired windows, and OSM `roof:shape` picks the roof. Apartments get stacked balconies, and shops and commercial buildings get a sign band and awnings.
