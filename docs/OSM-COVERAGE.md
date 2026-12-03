@@ -16,7 +16,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Named sites | leisure=nature_reserve, boundary=protected_area | 5 | 0 | 2 | sites t=reserve |
 | Landuse and leisure areas | landuse=grass / meadow / recreation_ground | 435 | 437 | 437 | areas t=grass (includes natural=grassland and the golf course) |
 | Landuse and leisure areas | leisure=park / garden | 69 | 69 | 69 | areas |
-| Landuse and leisure areas | leisure=pitch / stadium / track | 111 | 93 | 93 | areas t=pitch/track; sport=* is not kept (court markings: UBCS-124) |
+| Landuse and leisure areas | leisure=pitch / stadium / track | 111 | 93 | 93 | areas t=pitch/track with `sp` (sport) and `s` (surface); markings, goals, hoops and nets from world/sports.js (soccer, rugby, field hockey, basketball, tennis, pickleball, volleyball, baseball/softball, table tennis, running track); golf and skateboard keep the tag only |
 | Landuse and leisure areas | leisure=swimming_pool | 80 | 80 | 80 | areas t=pool |
 | Landuse and leisure areas | leisure=playground | 22 | 0 | 17 | ground as plaza; furniture.playground (centre and size), play equipment from world/amenities.js |
 | Landuse and leisure areas | leisure=sports_centre / fitness_station / pitch_area | 31 | 0 | 18 | named ones as sites t=sports |
@@ -124,6 +124,10 @@ Besides the metadata keys, `pois` gains `research` (named research plots outside
 ### `entrances`
 
 `{ kind: [x, z, ...] }`, kind being OSM's `entrance` value (`main`, `yes`, `service`, `exit`, `staircase`, ...).
+
+### Pitch sports
+
+`areas[].sp`: the OSM `sport` on `pitch` and `track` areas (`tennis`, `soccer;rugby`, ...), and `areas[].s` their `surface`. Thunderbird Stadium's field is drawn by `landmarks/landmarks.js`, every other pitch by `world/sports.js`.
 
 ### Road surfaces
 
