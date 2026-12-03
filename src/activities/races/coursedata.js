@@ -11,7 +11,11 @@
 // meetdress.js), runners warming up there (`group`: [x, z, heading] each), the checkpoint marker style (`posts`, a key of
 // meetdress.js POSTS) and the meetup area ([x, z, radius]) a lobby member has to stay in (`lot`). A car meet's loan
 // coupes are parked as world data (world/parkingdata.js `loan`).
-// Checkpoints come from the approved course design (handoffs/course-design/checkpoints.csv).
+// Checkpoints come from the approved course design (handoffs/course-design/checkpoints.csv); Storm the Wall's from
+// rec/stormrules.js.
+import { WALL } from '../rec/recdata.js';
+import { stormCourses } from '../rec/stormrules.js';
+
 export const COURSES = [
   {
     id: 'grandloop', name: 'Marine Drive Grand Loop', kind: 'car', club: 'Point Grey Coupe Club', par: 390000, laps: 2, loop: true, r: 12,
@@ -43,6 +47,7 @@ export const COURSES = [
     meet: [-860.5, -981, -70], dress: [['flag', [-855.5, -987, -70]], ['table', [-856.5, -983, -70]]], group: [[-861, -976.5, -110], [-857, -977.5, -150], [-863.5, -984.5, -40], [-853.5, -980.5, -80]], lot: [-861, -980, 26], color: '#a6192e', posts: 'stake',
     lines: ['Saturday stairs. Down Trail 4, along the sand, up Trail 6.', 'Save something for the top flights.', 'Volunteers at the top and bottom of both staircases.'],
   },
+  ...stormCourses(WALL.top),
 ];
 
 /** The meetups in the place index, so search and the map find them. */
