@@ -8,6 +8,7 @@ const READ_MS = 8000;
 const nudges = {
   cast: () => 'Hold ' + (TOUCH ? 'the rod button' : 'the left mouse button') + ' to charge. Release at full power for a perfect cast.',
   planting: () => 'Claim a seed packet here, then ' + (TOUCH ? 'tap Plant seeds' : 'press ' + K.hint('plant')) + ' on open ground at UBC Farm.',
+  wallrun: () => 'Look where you want to run. ' + (TOUCH ? 'Jump' : K.hint('jump')) + ' kicks off with a boost.',
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
 };
 
