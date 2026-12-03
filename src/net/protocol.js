@@ -261,7 +261,7 @@ export const RT = {
 export const NEWS = { minWin: 2000, minLoss: 10000, games: { roulette: 'Roulette', dice: 'Dice', bj: 'Blackjack', bigsix: 'Big Six', poker: 'Poker', race: 'the races', flip: 'Coin flip', liars: "Liar's dice" } };
 
 /** Movement modes, by the index a packed state carries. */
-export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study'];
+export const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive', 'study', 'wallrun'];
 
 /** @returns {string | null} a room code (net.js room names) safe for a Durable Object name */
 export const cleanRoom = (v) => (typeof v === 'string' && /^[a-z0-9_-]{1,40}$/.test(v) ? v : null);

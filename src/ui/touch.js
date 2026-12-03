@@ -146,7 +146,7 @@ export class TouchControls {
     zone.addEventListener('pointercancel', end);
     zone.addEventListener('lostpointercapture', end);
 
-    const hold = { jump: 'jump', sling: 'swing', crouch: 'crouch' };
+    const hold = { jump: 'jump', crouch: 'crouch' };
     const tap = { view: 'view', bike: 'bike', reload: 'reload', trick: 'trick', book: 'book', handbook: 'handbook', camera: 'camera' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
@@ -162,7 +162,8 @@ export class TouchControls {
         if (act === 'jump' && this.root.classList.contains('fish')) {
           this.rodPointer = e.pointerId;
           ctx.fishing.touchRod(true);
-        } else if (hold[act]) this.key(K.code(hold[act]), 'keydown');
+        } else if (act === 'sling') ctx.sling(true);
+        else if (hold[act]) this.key(K.code(hold[act]), 'keydown');
         else if (tap[act]) this.key(K.code(tap[act]));
         else if (act === 'paintball') this.key(K.code('paintball'));
         else if (act === 'fire') this.fire(e);
@@ -176,7 +177,8 @@ export class TouchControls {
         if (act === 'jump' && this.rodPointer != null) {
           this.rodPointer = null;
           ctx.fishing.touchRod(false, e.type !== 'pointerup');
-        } else if (hold[act]) this.key(K.code(hold[act]), 'keyup');
+        } else if (act === 'sling') ctx.sling(false);
+        else if (hold[act]) this.key(K.code(hold[act]), 'keyup');
         if (act === 'fire') {
           this.looks.delete(e.pointerId);
           ctx.paintball.releaseFire();
@@ -250,6 +252,7 @@ export class TouchControls {
   }
 
   reset() {
+    if (this.btns.sling?.classList.contains('down')) this.ctx.sling(false);
     if (this.stick) this.pointerEnd({ pointerId: this.stick.id });
     this.looks.clear();
     for (const b of Object.values(this.btns)) b.classList.remove('down');
@@ -303,7 +306,7 @@ export class TouchControls {
     const playing = this.playing();
     this.root.hidden = !playing;
     if (!playing) {
-      if (this.stick || this.looks.size || this.rodPointer != null) this.reset();
+      if (this.stick || this.looks.size || this.rodPointer != null || this.btns.sling.classList.contains('down')) this.reset();
       return;
     }
     const pb = this.ctx.paintball;

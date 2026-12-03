@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { RT, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook } from '../src/net/protocol.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { PAINTBALL_OPEN } from '../src/core/flags.js';
-import { GAIT, SLIDE, BIKE, BOOST, TERMINAL } from '../src/player/movedata.js';
+import { GAIT, SLIDE, BIKE, BOOST, TERMINAL, WALLRUN } from '../src/player/movedata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
 import { logAnomaly, closetFit } from './save.js';
@@ -24,7 +24,7 @@ const FOOT = Math.max(GAIT.fun.sprint, GAIT.fun.roll, SLIDE.cap);
  * Top horizontal speed per movement mode, in m/s, from the movement and vehicle configs; the region can't tell fun mode
  * from normal, so each takes the faster gait. Air keeps whatever speed the player left the ground with.
  */
-const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT };
+const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
 TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
 /**
  * Movement checks: a state may cover up to SLACK times its mode's top speed (TERMINAL vertically) over the time banked

@@ -16,8 +16,6 @@ export const SPECIES = [
   { name: 'Douglas fir', H: 30, R: 4.8, base: 8.5, bark: '#5a4434', conifer: true },
   { name: 'western redcedar', H: 21, R: 4.9, base: 1.2, bark: '#6e4a35', conifer: true },
 ];
-const NEAR = QUALITY.treeNear;
-const FAR = QUALITY.treeFar;
 const CELL = 60;
 
 function hash(x, z, k) {
@@ -120,6 +118,10 @@ export function plantCampus(data) {
     const spot = clearNear(t[0], t[1], 0.4, 3);
     if (spot) [t[0], t[1]] = spot;
     const h = hash(t[0], t[1], 9);
+    if (t[4] != null) {
+      put(t);
+      continue;
+    }
     if (areaAt(t[0], t[1], (k) => k === 'wood')) t[4] = t[3] === 1 ? (h < 0.6 ? FIR : CEDAR) : MAPLE;
     else t[4] = t[3] === 1 ? (h < 0.62 ? CEDAR : FIR) : h < 0.45 ? MAPLE : h < 0.8 ? ORNAMENTAL : OAK;
     put(t);
@@ -175,7 +177,7 @@ export const SOLID_UV = [0.97, 0.12];
 const BOUGH_UV = [0.5, 0, 0.875, 1];
 let LEAF_TEX = null;
 
-function leafTexture() {
+export function leafTexture() {
   if (LEAF_TEX) return LEAF_TEX;
   const cv = document.createElement('canvas');
   cv.width = 512;
@@ -722,7 +724,7 @@ export function addTrees(group, trees, renderer) {
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(it);
   }
-  let cx = Infinity, cz = Infinity;
+  let cx = Infinity, cz = Infinity, rev = -1;
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const shown = (i, on) => {
     items[i].down = !on;
@@ -744,9 +746,11 @@ export function addTrees(group, trees, renderer) {
       return m;
     },
     update(focus) {
-      if (!focus || Math.hypot(focus.x - cx, focus.z - cz) < 10) return;
+      if (!focus || (Math.hypot(focus.x - cx, focus.z - cz) < 10 && rev === QUALITY.rev)) return;
       cx = focus.x;
       cz = focus.z;
+      rev = QUALITY.rev;
+      const NEAR = QUALITY.treeNear, FAR = QUALITY.treeFar;
       for (const m of nearMeshes) m.count = 0;
       for (const m of midMeshes) m.count = 0;
       const c = Math.ceil(FAR / CELL);

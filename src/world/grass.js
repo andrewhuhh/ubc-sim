@@ -5,13 +5,14 @@ import { heightAt } from './terrain.js';
 import { QUALITY } from '../core/quality.js';
 import { WIND, WIND_GLSL } from '../render/wind.js';
 import { FOLIAGE, FOLIAGE_GLSL } from '../render/foliage.js';
+import { PUSH } from './vegetation.js';
 
 const TILE = 96;
 const STEP = QUALITY.grassStep;
 const BLADES = QUALITY.grassBlades;
 const SCALE = 0.5;
 const BLOCKS = 6;
-const SPAN = TILE / BLOCKS;
+const NEAR_TILE = 24;
 const ORDER = ['farm', 'grass', 'park', 'garden', 'scrub', 'wood', 'dirt', 'sand', 'pitch', 'track', 'parking', 'plaza', 'pool', 'water'];
 const HN = 64;
 const HSTEP = (TILE + 12) / (HN - 1);
@@ -65,17 +66,17 @@ function grassMask(data) {
   return { tex, bounds: new THREE.Vector4(minx, minz, 1 / (maxx - minx), 1 / (maxz - minz)) };
 }
 
-function tuftGeometry() {
-  const n = Math.round(TILE / STEP / BLOCKS);
+function tuftGeometry({ tile, step, blades, blocks }) {
+  const n = Math.round(tile / step / blocks);
   const pos = [], col = [], nor = [], tuft = [];
-  let s = 12345;
+  let s = 12345 + Math.round(tile);
   const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const root = new THREE.Color('#5b8440'), tip = new THREE.Color(), tips = ['#9dc46a', '#a6c874', '#93bd62', '#b2c97a', '#a0c06c'].map((c) => new THREE.Color(c));
-  for (let b = 0; b < BLOCKS * BLOCKS; b++) for (let i = (b % BLOCKS) * n; i < (b % BLOCKS + 1) * n; i++) {
-    for (let j = Math.floor(b / BLOCKS) * n; j < (Math.floor(b / BLOCKS) + 1) * n; j++) {
-      const ox = (i + rand()) * STEP, oz = (j + rand()) * STEP, seed = rand();
+  for (let b = 0; b < blocks * blocks; b++) for (let i = (b % blocks) * n; i < (b % blocks + 1) * n; i++) {
+    for (let j = Math.floor(b / blocks) * n; j < (Math.floor(b / blocks) + 1) * n; j++) {
+      const ox = (i + rand()) * step, oz = (j + rand()) * step, seed = rand();
       tip.copy(tips[Math.floor(rand() * tips.length)]);
-      for (let k = 0; k < BLADES; k++) {
+      for (let k = 0; k < blades; k++) {
         const a = rand() * Math.PI * 2, w = 0.011 + rand() * 0.01, lean = (rand() - 0.5) * 0.5, h = 0.65 + rand() * 0.35;
         const cx = Math.cos(a) * w, cz = Math.sin(a) * w, dx = (rand() - 0.5) * 0.3, dz = (rand() - 0.5) * 0.3;
         const lx = Math.cos(a + Math.PI / 2) * lean, lz = Math.sin(a + Math.PI / 2) * lean;
@@ -94,21 +95,24 @@ function tuftGeometry() {
   return g;
 }
 
-const GRASS_VERTEX = [
+const grassVertex = (tile) => [
   '#include <begin_vertex>',
   '{',
-  '  vec2 rel = mod( aTuft.xy - uGrassOrigin + ' + (TILE / 2).toFixed(1) + ', ' + TILE.toFixed(1) + ' ) - ' + (TILE / 2).toFixed(1) + ';',
+  '  vec2 rel = mod( aTuft.xy - uGrassOrigin + ' + (tile / 2).toFixed(1) + ', ' + tile.toFixed(1) + ' ) - ' + (tile / 2).toFixed(1) + ';',
   '  vec2 wxz = uGrassOrigin + rel;',
   '  vec4 m = texture2D( uGrassMask, ( wxz - uGrassBounds.xy ) * uGrassBounds.zw );',
-  '  float keep = step( aTuft.z, m.r ) * ( 1.0 - smoothstep( ' + (TILE * 0.3).toFixed(1) + ', ' + (TILE * 0.47).toFixed(1) + ', length( rel ) ) );',
+  '  float keep = step( aTuft.z, m.r ) * ( 1.0 - smoothstep( ' + (tile * 0.3).toFixed(1) + ', ' + (tile * 0.47).toFixed(1) + ', length( rel ) ) );',
   '  float fade = smoothstep( ' + (TILE * 0.1).toFixed(1) + ', ' + (TILE * 0.38).toFixed(1) + ', length( rel ) );',
-  '  vColor.rgb = foliageSnow( foliageGrass( mix( vColor.rgb, uLawn, fade * 0.85 ), fract( aTuft.z * 3.7 ) ), 1.0 );',
+  '  vColor.rgb = foliageSnow( foliageGrass( mix( vColor.rgb, uLawn, fade * 0.85 ), fract( aTuft.z * 3.71 ) ), 1.0 );',
   '  float hgt = ( 0.08 + 0.24 * m.g ) * ( 0.6 + 0.8 * fract( aTuft.z * 7.13 ) ) * keep * ( 1.0 - fade * 0.45 ) * ( 1.0 - 0.7 * uFoliageSnow );',
   '  transformed.xz *= keep;',
   '  transformed.y *= hgt;',
   '  if ( transformed.y > 0.0 ) {',
   '    vec3 g = windInstanceSample( vec3( wxz.x, 0.0, wxz.y ), uint( aTuft.z * 16777215.0 ) );',
   '    vec2 lean = ( uWindDir.xz * ( 0.85 * g.x + 0.12 * g.z ) + vec2( -uWindDir.z, uWindDir.x ) * 0.35 * g.y ) * transformed.y;',
+  '    vec2 pOff = wxz - uPush.xy;',
+  '    float pd = length( pOff );',
+  '    lean += pOff / max( pd, 0.05 ) * uPush.w * ( 1.0 - smoothstep( uPush.z * 0.3, uPush.z * 1.2, pd ) ) * transformed.y * 1.6;',
   '    transformed.y *= inversesqrt( 1.0 + dot( lean, lean ) / ( transformed.y * transformed.y ) );',
   '    transformed.xz += lean;',
   '  }',
@@ -123,45 +127,53 @@ const GRASS_VERTEX = [
   '}',
 ].join('\n');
 
+// Two rings around the focus: the wide lawn ring, and a small dense ring of extra tufts right around the player.
+const LAYERS = [
+  { tile: TILE, step: STEP, blades: BLADES, blocks: BLOCKS },
+  { tile: NEAR_TILE, step: STEP / 2, blades: QUALITY.grassNearBlades, blocks: 2 },
+];
+
 export function addGrass(data, group) {
   const { tex, bounds } = grassMask(data);
   const heights = new Float32Array(HN * HN);
   const ground = new THREE.DataTexture(heights, HN, HN, THREE.RedFormat, THREE.FloatType);
   ground.minFilter = ground.magFilter = THREE.NearestFilter;
   const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() }, uGrassHeight: { value: ground }, uGrassGround: { value: new THREE.Vector2(Infinity, Infinity) }, uLawn: { value: new THREE.Color('#86ab62') } };
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), { snow: false });
-  const paintCompile = mat.onBeforeCompile;
-  mat.onBeforeCompile = (shader, renderer) => {
-    paintCompile(shader, renderer);
-    Object.assign(shader.uniforms, uniforms, WIND, FOLIAGE);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;\nuniform vec3 uLawn;\n' + WIND_GLSL + FOLIAGE_GLSL)
-      .replace('#include <begin_vertex>', GRASS_VERTEX);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
-  };
-  mat.customProgramCacheKey = () => 'paint-grass';
-  mat.depthWrite = false;
-  const geo = tuftGeometry(), per = geo.attributes.position.count / (BLOCKS * BLOCKS);
-  const blocks = Array.from({ length: BLOCKS * BLOCKS }, (_, b) => {
-    const part = new THREE.BufferGeometry();
-    for (const [k, a] of Object.entries(geo.attributes)) part.setAttribute(k, a);
-    part.setDrawRange(b * per, per);
-    part.boundingSphere = new THREE.Sphere(new THREE.Vector3(), SPAN * 0.75 + 4);
-    const mesh = new THREE.Mesh(part, mat);
-    mesh.renderOrder = 1;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-    return { mesh, x: (b % BLOCKS + 0.5) * SPAN, z: (Math.floor(b / BLOCKS) + 0.5) * SPAN };
+  const blocks = LAYERS.flatMap((layer) => {
+    const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), { snow: false });
+    const paintCompile = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader, renderer) => {
+      paintCompile(shader, renderer);
+      Object.assign(shader.uniforms, uniforms, WIND, FOLIAGE, PUSH);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;\nuniform vec3 uLawn;\nuniform vec4 uPush;\n' + WIND_GLSL + FOLIAGE_GLSL)
+        .replace('#include <begin_vertex>', grassVertex(layer.tile));
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+    };
+    mat.customProgramCacheKey = () => 'paint-grass-' + layer.tile;
+    mat.depthWrite = false;
+    const geo = tuftGeometry(layer), n = layer.blocks, span = layer.tile / n, per = geo.attributes.position.count / (n * n);
+    return Array.from({ length: n * n }, (_, b) => {
+      const part = new THREE.BufferGeometry();
+      for (const [k, a] of Object.entries(geo.attributes)) part.setAttribute(k, a);
+      part.setDrawRange(b * per, per);
+      part.boundingSphere = new THREE.Sphere(new THREE.Vector3(), span * 0.75 + 4);
+      const mesh = new THREE.Mesh(part, mat);
+      mesh.renderOrder = 1;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return { mesh, tile: layer.tile, span, x: (b % n + 0.5) * span, z: (Math.floor(b / n) + 0.5) * span };
+    });
   });
-  const wrap = (v) => ((v % TILE) + TILE * 1.5) % TILE - TILE / 2;
+  const wrap = (v, tile) => ((v % tile) + tile * 1.5) % tile - tile / 2;
   return {
     update(focus) {
       if (!focus) return;
       uniforms.uGrassOrigin.value.set(focus.x, focus.z);
       for (const b of blocks) {
-        const rx = wrap(b.x - focus.x), rz = wrap(b.z - focus.z), ex = Math.max(0, Math.abs(rx) - SPAN / 2), ez = Math.max(0, Math.abs(rz) - SPAN / 2);
-        b.mesh.frustumCulled = Math.max(Math.abs(rx), Math.abs(rz)) < TILE / 2 - SPAN / 2;
-        b.mesh.visible = Math.hypot(ex, ez) < TILE * 0.47;
+        const rx = wrap(b.x - focus.x, b.tile), rz = wrap(b.z - focus.z, b.tile), ex = Math.max(0, Math.abs(rx) - b.span / 2), ez = Math.max(0, Math.abs(rz) - b.span / 2);
+        b.mesh.frustumCulled = Math.max(Math.abs(rx), Math.abs(rz)) < b.tile / 2 - b.span / 2;
+        b.mesh.visible = Math.hypot(ex, ez) < b.tile * 0.47;
         b.mesh.geometry.boundingSphere.center.set(focus.x + rx, heightAt(focus.x + rx, focus.z + rz), focus.z + rz);
       }
       const g = uniforms.uGrassGround.value;

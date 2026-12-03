@@ -2,19 +2,21 @@
 
 The old tip registry contained 39 messages under 38 unique IDs. The horse-betting and time-trial messages both used `race`, so the latter overwrote the former. Outside the registry, the full map had its own waypoint banner (closing the map without placing a waypoint armed it again), and the camera showed a first-shot toast explaining where photos go. Both lessons belong in the guide.
 
-Only three situations now interrupt play. Each asks for a decision that a new player cannot easily infer from the control itself. The rest are available in the phone’s **Tips** app.
+Only four situations now interrupt play. Each asks for a decision that a new player cannot easily infer from the control itself. The rest are available in the phone’s **Tips** app.
 
 | Situation | Show once in play | Read on demand instead |
 | --- | --- | --- |
 | Phone and menus | — | Phone, notebook, inventory, nearby friends, quick cursor, turning the character preview, drone camera, placing a map waypoint |
-| Moving around | — | Swimming, aerial tumbles, flashlight, stalled vehicles, handling boats, docking rental scooters, discovering bus stops and waiting for the bus |
+| Moving around | The first wall-run | Wall-running, swimming, aerial tumbles, flashlight, stalled vehicles, handling boats, docking rental scooters, discovering bus stops and waiting for the bus |
 | Fishing | Charging and releasing the first cast | Fishing from a boat, reeling and line tension, legendary ambushes, catch grades and streaks |
-| Farming, shopping and rewards | Taking a packet from a seed cabinet and planting it at the farm | Buying and selling at a stall, study rewards, opening boxes in the sewing kit, selling spare copies |
+| Farming, shopping and rewards | Taking a packet from a seed cabinet and planting it at the farm | Buying and selling at a stall, study rewards, opening parcels, selling spare copies |
 | Tables and wagers | Bidding or calling in Liar’s Dice | Table controls, horse bet types, challenging a friend and accepting a coin flip |
 | Clubs, venues and races | — | Archery, gun club, painting the cairn, hackathon jobs, café orders, dance timing, and readying up for a time trial |
 | Paintball | — | Desktop and touch marker controls; standalone paintball is currently disabled, so it should not be advertised as available |
 
 **Boundary.** An interaction prompt answers “what can I do here *now*?” Its key label, a reel’s tension gauge, a race countdown, notebook unread dot, and a failed-action toast still need to reflect the current state every time. They are not tutorial popups. The skippable name/look flow and the control listings in Settings stay separate from Tips.
+
+Fun mode’s yellow web-sling target carries an inline control label until the player has attached three times on this browser. Looking at a target, changing targets or missing does not use up a hint.
 
 **Lifecycle.** Save a remaining nudge as seen when it appears, not when the player acknowledges it. It closes when its eight-second gold countdown ends, or immediately if the player dismisses it, opens the guide or leaves the activity. Nothing queues behind it. Returning to the same mechanic or reloading on this browser does not replay it. Settings → Reset tips is the explicit exception. Looking up a topic never rearms a nudge.
 

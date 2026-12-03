@@ -41,29 +41,29 @@ export const ALL_ACTIONS = [
   { id: 'right', label: 'Right', layer: 'world', keys: ['KeyD', 'ArrowRight'] },
   { id: 'sprint', label: 'Sprint', layer: 'world', keys: ['Shift'] },
   { id: 'jump', label: 'Jump / climb', layer: 'world', keys: ['Space'] },
-  { id: 'crouch', label: 'Crouch (slide when fast)', layer: 'world', keys: ['Ctrl'] },
+  { id: 'crouch', label: 'Crouch (slide when fast)', layer: 'world', keys: ['Ctrl', 'KeyC'] },
   { id: 'trick', label: 'Flip or roll', layer: 'world', keys: [] },
-  { id: 'swing', label: 'Web sling (fun mode, also right mouse)', layer: 'world', keys: [] },
+  { id: 'swing', label: 'Web sling (fun mode, also right mouse)', layer: 'world', keys: ['KeyX'] },
   { id: 'unstuck', label: 'Unstuck', layer: 'world', keys: [] },
   { id: 'bike', label: 'Call bike', layer: 'world', keys: ['KeyB'] },
   { id: 'passenger', label: 'Ride along / switch seat', layer: 'world', keys: ['KeyU'] },
-  { id: 'flashlight', label: 'Flashlight', layer: 'foot', keys: ['KeyC'] },
-  { id: 'horn', label: 'Horn (driving)', layer: 'world', keys: ['KeyH'], shares: ['race', 'dismiss', 'ready'] },
+  { id: 'flashlight', label: 'Flashlight', layer: 'foot', keys: ['KeyH'], shares: ['horn', 'race', 'dismiss', 'ready'] },
+  { id: 'horn', label: 'Horn (driving)', layer: 'world', keys: ['KeyH'], shares: ['race', 'dismiss', 'ready', 'flashlight'] },
   { id: 'view', label: 'Next view', layer: 'world', keys: ['KeyF'] },
-  { id: 'shoulder', label: 'Swap shoulder', layer: 'world', keys: ['KeyX'] },
-  { id: 'race', label: 'Race or fountain hop (hold to give up)', layer: 'world', keys: ['KeyH'], shares: ['horn', 'dismiss', 'ready'] },
-  { id: 'dismiss', label: 'Close popups', layer: 'world', keys: ['KeyH'], shares: ['race', 'horn', 'ready'] },
+  { id: 'shoulder', label: 'Swap shoulder', layer: 'world', keys: [] },
+  { id: 'race', label: 'Race or fountain hop (hold to give up)', layer: 'world', keys: ['KeyH'], shares: ['horn', 'dismiss', 'ready', 'flashlight'] },
+  { id: 'dismiss', label: 'Close popups', layer: 'world', keys: ['KeyH'], shares: ['race', 'horn', 'ready', 'flashlight'] },
   { id: 'paintball', label: 'Paintball mode', layer: 'world', keys: ['KeyP'] },
   ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: (PAINTBALL_OPEN ? 'Weapon ' : 'Choice ') + n, layer: 'world', keys: ['Digit' + n, 'Numpad' + n] })),
   { id: 'book', label: 'Inventory', layer: 'world', keys: ['KeyI'] },
-  { id: 'sew', label: 'Sewing kit', layer: 'world', keys: ['KeyK'] },
+  { id: 'parcels', label: 'Parcels', layer: 'world', keys: ['KeyK'] },
   { id: 'handbook', label: 'Student handbook', layer: 'world', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', layer: 'world', keys: ['KeyV'] },
   { id: 'hold', label: 'Hold last item / put it away', layer: 'world', keys: ['KeyL'] },
   { id: 'wave', label: 'Say hi to a student', layer: 'world', keys: ['KeyG'] },
   { id: 'reload', label: 'Reload', layer: 'paintball', keys: ['KeyR'] },
   { id: 'aim', label: 'Aim down sights', layer: 'paintball', keys: ['KeyZ'] },
-  { id: 'ready', label: 'Ready up', layer: 'lobby', keys: ['KeyH'], shares: ['race', 'horn', 'dismiss'] },
+  { id: 'ready', label: 'Ready up', layer: 'lobby', keys: ['KeyH'], shares: ['race', 'horn', 'dismiss', 'flashlight'] },
   { id: 'rod', label: 'Fishing rod (at a fishing spot or in a stopped boat)', layer: 'fishing', keys: ['KeyR'] },
   { id: 'cast', label: 'Cast / reel (also left mouse)', layer: 'fishing', keys: [] },
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: 'chip' + n, label: 'Chip ' + n, layer: 'table', keys: ['Digit' + n, 'Numpad' + n] })),
@@ -164,6 +164,9 @@ const V1 = {
   hideUi: ['F1'], fps: ['Backquote'],
 };
 
+/** Actions renamed since a save was written: old id to new id. */
+const RENAMED = { sew: 'parcels' };
+
 function v1Base(saved) {
   const base = Object.fromEntries(Object.keys(saved.keys).map((id) => [id, V1[id]]));
   if (saved.h !== 1) base.dismiss = ['KeyN'];
@@ -183,6 +186,13 @@ function load() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch {}
   if (!saved?.keys || (saved.v !== 1 && saved.v !== VERSION)) return map;
+  for (const [from, to] of Object.entries(RENAMED)) {
+    for (const o of [saved.keys, saved.base]) {
+      if (!o || !(from in o) || to in o) continue;
+      o[to] = o[from];
+      delete o[from];
+    }
+  }
   const base = saved.v === 1 ? v1Base(saved) : saved.base || {};
   kept = Object.fromEntries(Object.entries(saved.keys).filter(([id, list]) => HIDDEN.has(id) && Array.isArray(list) && !same(list, base[id])));
   const custom = Object.entries(saved.keys).filter(([id, list]) => map[id] && Array.isArray(list) && !(saved.v === 1 && same(list, base[id]))).map(([id]) => id);

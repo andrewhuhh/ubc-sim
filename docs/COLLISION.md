@@ -37,6 +37,7 @@ Response columns list car / bike / foot. "Stops" means the hard response above.
 | Farm fences | `activities/farm/farm.js` | One thin OBB per panel between posts | Breakable (fence) | 4 / 6.5 |
 | Farm hedges | `activities/farm/farm.js` | OBB, soft | Soft (bush) | – |
 | Shrubs and hedges by buildings | `buildings/buildings.js` | Cylinder, soft | Soft (bush) | – |
+| Real-data shrubs and hedges, and anything placed with `addShrub`/`addHedge`/`scatterShrubs` | `world/vegetation.js` | Cylinder (shrub), OBB per hedge piece, soft | Soft (bush) | – |
 | Farm barn, coop, market, compost, hives, tractor, crates, signs | `activities/farm/farm.js` | OBBs, cylinders | Hard | – |
 | Beach rocks and boulders (big ones only) | `world/beach.js`, `world/southshore.js` | Cylinder | Hard | – |
 | Driftwood logs (#165) and lean-tos | `world/beach.js`, `world/southshore.js`, `activities/rec/wreckbeach.js` | OBB (seats on some) | Hard | – |
@@ -44,4 +45,4 @@ Response columns list car / bike / foot. "Stops" means the hard response above.
 | Stalls, booths, umbrellas, net posts, gates | `activities/rec/`, `activities/shops/`, `activities/kit/` | OBBs, cylinders | Hard | – |
 | Casino and venue tables, bars, counters | `activities/venues/`, `activities/casino/derby.js` | OBBs | Hard | – |
 | Parked and loose vehicles | `world/vehicles.js` | OBBs tied to the vehicle | Vehicle impulse (`Driving.crash`) | – |
-| Grass, beach dune grass and shrubs, berry rows | `world/grass.js`, `world/beach.js` | None (visual); grass slows through `SURFACES` | – | – |
+| Grass, ferns and salal under the woods, beach dune grass and shrubs, berry rows | `world/grass.js`, `world/vegetation.js`, `world/beach.js` | None (visual); grass slows through `SURFACES` | – | – |
