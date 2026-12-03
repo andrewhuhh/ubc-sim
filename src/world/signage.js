@@ -15,8 +15,8 @@ const PYLONS = 23;
 const ID_W = 512, ID_H = 128, IDS = 64;
 const TILE = 512;
 const GROUP = 'signage';
-const BANNER_RANGE = TOUCH ? 140 : 260;
-const PYLON_RANGE = TOUCH ? 120 : 220;
+const BANNER_RANGE = TOUCH ? 110 : 260;
+const PYLON_RANGE = TOUCH ? 80 : 220;
 
 const segDist = (x, z, ax, az, bx, bz) => {
   const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
@@ -483,6 +483,7 @@ function pylonTile(data, group, paint, spots, ids, own) {
   mesh.name = 'wayfinding';
   mesh.visible = false;
   mesh.receiveShadow = true;
+  mesh.userData.at = [...spots, ...ids].map((s) => [s.x, s.z]);
   group.add(mesh);
   own.objects.push(mesh);
   own.pylons.push(mesh);
@@ -502,8 +503,7 @@ export function addSignage({ data, group, paint, lamps }) {
       fx = focus.x;
       fz = focus.z;
       for (const m of own.pylons) {
-        const c = m.geometry.boundingSphere.center;
-        m.visible = Math.hypot(c.x - fx, c.z - fz) < PYLON_RANGE + m.geometry.boundingSphere.radius;
+        m.visible = m.userData.at.some(([x, z]) => Math.hypot(x - fx, z - fz) < PYLON_RANGE);
       }
     },
   };
