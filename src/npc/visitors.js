@@ -3,14 +3,15 @@ import { makeDogs, DOG_COATS } from './dogs.js';
 import { rigGeometry } from './npcbody.js';
 import { heightAt } from '../world/terrain.js';
 import { QUALITY } from '../core/quality.js';
+import { REACH } from '../core/interact.js';
 import { ambient, REST } from './chatter.js';
+import { VISITOR_ROLES, DOG_HELLOS, walkingKind, walkingParty } from './visitordata.js';
 
 const RADIUS = 130;
 const BUDGET = QUALITY.visitors;
 const DOG_MAX = Math.ceil(BUDGET / 3);
 const STROLLER_MAX = Math.ceil(BUDGET / 8);
 const PLAY_MAX = Math.max(1, Math.round(BUDGET / 28));
-const TALK = 3;
 
 const SKIN = ['#f1d0b5', '#e0b08f', '#c98e69', '#a8714f', '#7d4f35', '#5a3825'];
 const HAIR = ['#1b1714', '#2e2119', '#4a3121', '#6b4a2b', '#a37b45', '#d8c08a', '#7a2f1d'];
@@ -32,24 +33,6 @@ const AGES = {
     shirts: ['#8c6d4f', '#5d4037', '#2e3a59', '#7b2d3b', '#c8b89a', '#56705c', '#9a8f86', '#b4a7c9'], pants: ['#6f6a5c', '#8a8577', '#3e3b36', '#5c6470', '#c2b59b'] },
 };
 
-const LINES = {
-  walker: ['This is {dog}. Say hi!', '{dog} wants every stick on campus.', 'We do this loop twice a day.', 'Careful, {dog} licks.'],
-  stroller: ['Shh, the baby just fell asleep.', 'Best nap route on campus.', 'Fresh air knocks them right out.'],
-  parent: ['Off to the playground.', 'Somebody wanted to see the fountain.', 'Snack break soon, I promise.'],
-  watcher: ['They could do this all day.', 'Ten more minutes, kids!', 'Wish I had their energy.'],
-  elder: ['I used to teach here, you know.', 'Lovely day for a stroll.', 'This campus keeps growing.', 'Mind the steps, dear.'],
-  teen: ['Touring campus with my parents.', 'Is the Nest food any good?', 'Thinking of applying here.'],
-  adult: ['Nice day for it.', 'Just stretching my legs.', 'Have you seen the Rose Garden?'],
-  kid: ['I\'m five and a half!', 'I can run super fast!', 'I lost a tooth!', 'Do you have a dog?'],
-  dog: ['Woof!', '*happy wag*', 'Arf!'],
-};
-const PASSIVE = {
-  walker: ['Easy, {dog}!', 'Leave it, {dog}.', 'Good dog, {dog}!'],
-  parent: ['Hold my hand, sweetie.', 'Stay where I can see you.', 'Are we there yet? Nearly.'],
-  elder: ['Slow and steady.', 'Ah, the rhododendrons are out.'],
-  tag: ['Tag, you\'re it!', 'Can\'t catch me!', 'No tag-backs!'],
-  ball: ['Over here!', 'My turn!', 'Nice kick!'],
-};
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angleDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -155,7 +138,8 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
 
   const yAt = (x, z) => heightAt(x, z) + ground;
 
-  const person = (age, role) => {
+  const person = (role) => {
+    const profile = VISITOR_ROLES[role], age = pick(profile.ages);
     const A = AGES[age];
     const bald = age === 'elder' && Math.random() < 0.3;
     const skin = col(pick(SKIN));
@@ -163,13 +147,13 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
     const look = {
       shirt: col(pick(A.shirts)), pants: col(pick(A.pants)), skin, hair: bald ? skin.clone() : col(pick(age === 'elder' ? GREY : HAIR)),
       umbrella: col(pick(UMBRELLAS)), hasUmbrella: age !== 'kid' && Math.random() < 0.75,
-      style: hairStyle | (pick(A.tops) << 2) | (Math.random() < A.pack ? 16 : 0) | (Math.random() < 0.5 ? 64 : 0),
+      style: hairStyle | (pick(profile.tops || A.tops) << 2) | (Math.random() < (profile.pack ?? A.pack) ? 16 : 0) | (Math.random() < 0.5 ? 64 : 0),
     };
     const scale = span(A.scale);
     return {
       id: nextId++, visitor: true, age, role, A, look, scale, width: A.width * (0.96 + Math.random() * 0.08), pref: span(A.speed),
       build: [A.head, span(A.stoop), 0], x: 0, z: 0, y: 0, heading: 0, speed: 0, phase: Math.random() * 6.28, headYaw: 0, wave: 0,
-      along: 0, lat: 0, px: 0, pz: 0, fresh: true, far: true, r: 0.3 * scale * A.width, line: Math.floor(Math.random() * 4),
+      along: 0, lat: 0, px: 0, pz: 0, fresh: true, far: true, r: 0.3 * scale * A.width, line: Math.floor(Math.random() * profile.talk.length),
       bubble: '', until: 0, rest: 0, near: false, faceT: 0,
     };
   };
@@ -228,71 +212,8 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
     return out;
   };
 
-  const kinds = () => {
-    const day = hourNow >= 8 && hourNow < 20, dusk = hourNow >= 6 && hourNow < 22;
-    if (!dusk) return [['dog', 4], ['solo', 3], ['elders', 0.3]];
-    const kidW = day && !wetNow ? 1 : 0.2;
-    return [['dog', 3], ['solo', 3], ['parentKid', 2 * kidW], ['family', 2 * kidW], ['stroller', 1 * kidW], ['elders', 1], ['teens', 1.2]];
-  };
-
-  const soloAge = () => { const r = Math.random(); return r < 0.25 ? 'teen' : r < 0.75 ? 'adult' : 'elder'; };
-
-  const makeWalkers = (kind) => {
-    const members = [], dogsOf = [], prams = [];
-    if (kind === 'dog') {
-      const w = person(soloAge(), 'walker');
-      members.push(w);
-      dogsOf.push(dog(w, 0.75));
-      if (Math.random() < 0.2) dogsOf.push(dog(w, -0.75));
-      w.build[2] = 4;
-    } else if (kind === 'solo') {
-      const m = person(soloAge(), 'solo');
-      m.lat = (Math.random() - 0.5) * 0.6;
-      members.push(m);
-    } else if (kind === 'parentKid') {
-      const a = person(Math.random() < 0.15 ? 'elder' : 'adult', 'parent'), k = person('kid', 'kid');
-      a.lat = -0.22; k.lat = 0.28; a.build[2] = 1; k.build[2] = 2;
-      members.push(a, k);
-    } else if (kind === 'family' || kind === 'stroller') {
-      const a = person('adult', kind === 'stroller' ? 'stroller' : 'parent');
-      members.push(a);
-      if (kind === 'stroller' || Math.random() < 0.4) {
-        a.build[2] = 3;
-        a.role = 'stroller';
-        prams.push({ pusher: a, color: col(pick(STROLLERS)), x: 0, z: 0, heading: 0 });
-      }
-      if (kind === 'family') {
-        const b = person('adult', 'parent'), k = person('kid', 'kid');
-        a.lat = -0.4; b.lat = 0.35; k.lat = 0.82; b.build[2] = 1; k.build[2] = 2;
-        members.push(b, k);
-        if (Math.random() < 0.6) {
-          const k2 = person('kid', 'kid');
-          k2.along = -1.1; k2.lat = 0; k2.trail = true;
-          members.push(k2);
-        }
-      }
-    } else if (kind === 'elders') {
-      const a = person('elder', 'elder'), b = person('elder', 'elder');
-      a.lat = -0.33; b.lat = 0.33;
-      members.push(a, b);
-    } else {
-      const n = 2 + (Math.random() < 0.4 ? 1 : 0);
-      for (let i = 0; i < n; i++) {
-        const m = person('teen', 'teen');
-        m.lat = (i - (n - 1) / 2) * 0.62;
-        m.along = (Math.random() - 0.5) * 0.5;
-        members.push(m);
-      }
-    }
-    return { members, dogsOf, prams };
-  };
-
   const spawnWalkers = (first) => {
-    const list = kinds();
-    let total = 0;
-    for (const [, w] of list) total += w;
-    let roll = Math.random() * total, kind = list[0][0];
-    for (const [k, w] of list) if ((roll -= w) <= 0) { kind = k; break; }
+    const kind = walkingKind(hourNow, wetNow);
     for (let tries = 0; tries < 6; tries++) {
       const ang = Math.random() * Math.PI * 2, dist = first ? 12 + Math.random() ** 2 * (RADIUS - 25) : RADIUS * (0.5 + Math.random() * 0.42);
       const node = nav.nearest(focus.x + Math.cos(ang) * dist, focus.z + Math.sin(ang) * dist, 25);
@@ -301,12 +222,24 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
       for (let e = nav.start[node]; e < nav.start[node + 1]; e++) if (nav.type[e] === 0) foot = true;
       if (!foot) continue;
       if (groups.some((g) => g.members[0] && Math.hypot(g.members[0].x - nav.x[node], g.members[0].z - nav.z[node]) < 8)) continue;
-      const { members, dogsOf, prams } = makeWalkers(kind);
+      const members = [], dogsOf = [], prams = [];
+      for (const slot of walkingParty(kind)) {
+        const m = person(slot.role);
+        m.lat = slot.lat; m.along = slot.along; m.build[2] = slot.pose;
+        m.trail = slot.role === 'familyKid' && slot.along < 0;
+        members.push(m);
+        if (slot.role === 'stroller') prams.push({ pusher: m, color: col(pick(STROLLERS)), x: 0, z: 0, heading: 0 });
+        if (slot.role === 'walker') {
+          dogsOf.push(dog(m, 0.75));
+          if (Math.random() < 0.2) dogsOf.push(dog(m, -0.75));
+        }
+      }
       if (people + members.length > budget() || dogCount + dogsOf.length > DOG_MAX || prams.length + groups.reduce((s, g) => s + g.prams.length, 0) > STROLLER_MAX) return;
+      const walksContinuously = (members.length === 1 && !dogsOf.length && !prams.length) || kind === 'teens';
       const g = {
         kind, members, dogs: dogsOf, prams, wheels: prams.length > 0, side: Math.random() < 0.5 ? 1 : -1,
         path: { x: [nav.x[node]], z: [nav.z[node]], off: [0], cum: [0] }, node, prev: -1, s: 3, v: 0,
-        speed: Math.min(...members.map((m) => m.pref)) * (prams.length ? 0.9 : 1), pause: 0, nextPause: kind === 'dog' ? 6 + Math.random() * 10 : kind === 'solo' || kind === 'teens' ? Infinity : 20 + Math.random() * 30,
+        speed: Math.min(...members.map((m) => m.pref)) * (prams.length ? 0.9 : 1), pause: 0, nextPause: kind === 'dog' ? 6 + Math.random() * 10 : walksContinuously ? Infinity : 20 + Math.random() * 30,
         talk: 0, fade: 0, play: null,
       };
       if (!extend(g)) return;
@@ -334,12 +267,12 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
     const members = [];
     const play = { cx: s.x, cz: s.z, R: 5, game: Math.random() < 0.5 ? 'tag' : 'ball', chaser: 0, freeze: 0, holder: 0, hold: 0, ball: null, color: col(pick(BALLS)) };
     for (let i = 0; i < n; i++) {
-      const k = person('kid', 'kid');
+      const k = person(play.game);
       const a = (i / n) * Math.PI * 2;
       k.x = s.x + Math.cos(a) * 3; k.z = s.z + Math.sin(a) * 3; k.gx = k.x; k.gz = k.z; k.vx = 0; k.vz = 0;
       members.push(k);
     }
-    const w = person(Math.random() < 0.3 ? 'elder' : 'adult', 'watcher');
+    const w = person('watcher');
     const wa = Math.random() * Math.PI * 2;
     w.x = s.x + Math.cos(wa) * (play.R + 2); w.z = s.z + Math.sin(wa) * (play.R + 2);
     members.push(w);
@@ -400,7 +333,7 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
       if (tgt && best < 0.6 && P.freeze <= 0) {
         P.chaser = kids.indexOf(tgt);
         P.freeze = 1.3;
-        if (Math.hypot(tgt.x - focus.x, tgt.z - focus.z) < 25 && ambient(2200)) say(ch, pick(PASSIVE.tag), 2200);
+        if (Math.hypot(tgt.x - focus.x, tgt.z - focus.z) < 25 && ambient(2200)) say(ch, pick(VISITOR_ROLES.tag.ambient), 2200);
       }
       for (const k of kids) {
         if (k === kids[P.chaser]) {
@@ -554,7 +487,7 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
   const chatter = (m, g, now) => {
     const d = Math.hypot(m.x - focus.x, m.z - focus.z), near = d < 5;
     if (near && !m.near && now > m.rest && now > m.until + 3000) {
-      const set = m.role === 'walker' ? PASSIVE.walker : m.role === 'parent' || m.role === 'stroller' ? PASSIVE.parent : m.age === 'elder' ? PASSIVE.elder : g.play && m.role === 'kid' ? PASSIVE[g.play.game] : null;
+      const set = VISITOR_ROLES[m.role].ambient;
       if (set && ambient(3000, now)) {
         say(m, fill(pick(set), g));
         m.rest = now + REST;
@@ -681,11 +614,11 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
       for (const g of groups) {
         if (g.fade < 0.9) continue;
         for (const m of g.members) {
-          if (Math.hypot(m.x - pos.x, m.z - pos.z) > TALK || Math.abs(m.y - pos.y) > 2) continue;
+          if (Math.hypot(m.x - pos.x, m.z - pos.z) > REACH || Math.abs(m.y - pos.y) > 2) continue;
           out.push({ key: 'v:' + m.id, x: m.x, z: m.z, label: m.age === 'kid' ? 'Say hi' : 'Talk', act: () => this.talk(m, g), hl: { person: { x: m.x, y: m.y, z: m.z, scale: m.scale } } });
         }
         for (const dg of g.dogs) {
-          if (Math.hypot(dg.x - pos.x, dg.z - pos.z) > TALK || Math.abs(dg.y - pos.y) > 2) continue;
+          if (Math.hypot(dg.x - pos.x, dg.z - pos.z) > REACH || Math.abs(dg.y - pos.y) > 2) continue;
           out.push({ key: 'v:' + dg.id, x: dg.x, z: dg.z, label: 'Pet ' + escape(dg.name), act: () => this.talk(dg, g), hl: { person: { x: dg.x, y: dg.y, z: dg.z, scale: 0.55 * dg.size, height: 1.4 } } });
         }
       }
@@ -695,15 +628,12 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
       if (!g.play) g.talk = 4;
       if (o.dog) {
         o.petT = 3;
-        return say(o, pick(LINES.dog), 2200);
+        return say(o, pick(DOG_HELLOS), 2200);
       }
       o.faceT = 4;
-      if (o.age === 'kid') {
-        o.wave = 1.4;
-        return say(o, LINES.kid[o.line++ % LINES.kid.length]);
-      }
-      const set = LINES[o.role] || LINES[o.age] || LINES.adult;
-      say(o, fill(set[o.line++ % set.length], g), 3800);
+      if (o.age === 'kid') o.wave = 1.4;
+      const lines = VISITOR_ROLES[o.role].talk;
+      say(o, fill(lines[o.line++ % lines.length], g), o.age === 'kid' ? 3200 : 3800);
     },
     hud(items) {
       const now = performance.now();

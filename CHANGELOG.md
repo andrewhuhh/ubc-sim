@@ -8,8 +8,16 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+<<<<<<< HEAD
 - Traffic yields to players: cars and buses brake for a player or a player's car in their lane, queue behind each other, honk after a few seconds, nudge instead of shove, and catch up with their timetable afterwards (at most 20 s behind). `tools/yield-check.mjs` checks the queue clears with no overlaps or red lights.
+=======
+<<<<<<< HEAD
+>>>>>>> andrew/traffic-ambience-occupants
 - Busier roads: about twenty cars on the campus, suburb and University Hill roads, more at rush hour and few at night, with 1, 2 or 4 people seated in each car and riders on the buses, rideshare cars with a lit roof sign, and electric fastbacks that also turn up among the parked cars you can drive. `tools/traffic-check.mjs` fails on overlapping traffic or a car passing a red light.
+=======
+- Release photos: a fish you must release leaves a photo card (species, size, condition, shiny) in your backpack. Fish buyers and the curio shop pay 60–80% of the fish's value for it, more for rarer species, and wandering researchers who visit fishing spots for a while pay up to 150% for Epic and Legendary photos.
+- Speed humps and raised crosswalks at the 87 traffic-calming points on campus roads from OpenStreetMap, with white ramp triangles. Cars and buses slow to about 15 km/h over humps and 20 km/h over raised crosswalks.
+>>>>>>> origin/main
 - Clothing stats and set bonuses: every worn piece rolls stats from its set and slot (cleaner copies roll higher), two Uncommon+ pieces of one set add a bonus and four Rare+ pieces add a perk, and a legendary outfit worn alone adds its signature. The server applies them, capped at +20% income per payment; timed runs and paintball stay stat-free. The inventory shows each copy's stats and the active bonuses.
 - Stop and yield signs at the 213 stop and 16 give-way points from OpenStreetMap, facing the traffic they control, with an ALL WAY tab on all-way stops. Cars and buses stop at stop signs and give way at yield signs.
 - Traffic lights at the 13 signalled junctions and the standalone pedestrian signals from OpenStreetMap: poles and mast arms over each incoming leg, vehicle heads facing the traffic and walk/don't-walk heads facing across the road, glowing at night. Every player sees the same phase from the server clock, cars and buses stop on red, and students wait for the walk light at signalled crossings.
@@ -152,6 +160,10 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Fishing: Legendary bites are a little more common in the Nitobe and Botanical Garden ponds (0.6% to 0.9%), and you can't cast with a full backpack, so a catch is never lost to it.
+- Face a student, visitor or activity host and press E to interact; G still waves. Conversations now draw on the speaker’s role, routine and actual companions.
+- Bench sitting now plants the feet and rests the hands on the thighs between reading, crossing a leg, checking a phone and sipping coffee. Standing idles can now adjust a collar and no longer repeat the same fidget twice in a row.
+
 - Conifers redrawn as Douglas fir, western redcedar and western hemlock: tiered whorls of drooping needle-spray branches, a visible trunk and lower branches, per-tree gaps for ragged outlines, a darker blue-green, cedar's hanging sprays and the hemlock's nodding leader. Past the near range conifers switch straight to sharper impostors, so tree triangles and draw calls stay at or below before.
 - Road paint follows OpenStreetMap: crosswalks take their `crossing:markings` style (zebra, two lines, ladder, coloured surface, dashes or none), OSM crossings with no mapped footpath are painted too, and stop lines sit at stop signs and signal stop lines, with give-way triangles at yields, instead of on every minor approach.
 - Mushroom clusters draw as one instanced mesh per shape for everything within 220 m instead of a mesh per cap, stem and spot, cutting up to 75 draw calls over the forest.
@@ -260,6 +272,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Deploys no longer mix two builds' modules in one tab: each page loads everything from its own release under `r/<sha>/` (`tools/pin-release.mjs`, checked by `tools/pin-check.mjs`). A file of a replaced release answers 410 instead of another build's bytes, a load that overlaps a deploy reloads into the new build, and a tab left open across a deploy gets the update card instead of a broken import.
 - Cloud saves: a device that hits more than three save conflicts in a row backs off and syncs once the other writes stop, instead of failing until reload, and a save whose answer was lost no longer counts its stats twice when the next one merges (the server keeps each device's last landed write).
 - Yard fence panels: a knocked panel in the first loaded 64 m cell now disappears, a panel still down when its cell unloads and reloads stays down with no invisible collider, and knocked panels free their model when they respawn instead of keeping one per panel forever. `tools/collide-check.mjs` drives the real fence builder through it.
 - Key settings now warn when a key is bound to two actions that can fire together, such as the flashlight and the fishing rod on foot; clashes follow the contexts that can hold at once instead of the layer tree, and `tools/bindings-check.mjs` covers shared and mutually exclusive contexts.

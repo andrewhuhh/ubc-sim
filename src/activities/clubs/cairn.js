@@ -172,6 +172,8 @@ export class Cairn {
       'Is that fresh paint? Never mind. I did not see anything.',
     ] });
     const [hx, hz] = C.hangout;
+    this.lookout.context = () => this.job && (this.guard.shown ? 'I can see Security from here. Don’t count on a long shift.' : 'Main Mall is clear. I’ll keep an eye on it.');
+    this.bucket.context = () => this.job && (this.ctx.paintball.mag < PAINT.mag ? 'Fresh can by my feet if you need it.' : 'Full can? Take a step back and check which faces are still blue.');
     const lines = [
       ['E-Week is the best week. Change my mind.', 'This jacket has more patches than my code has comments.'],
       ['The Beetle on the roof? Never seen it before in my life.', 'We hung a Beetle off a bridge once. Allegedly.'],

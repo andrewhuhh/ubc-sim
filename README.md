@@ -41,7 +41,7 @@ DISTRICT=downtown uv run --with shapely --with rasterio --with scipy tools/build
 - A procedural sky with drifting, sun-lit clouds whose cover follows the weather, shader stars, and cloud shadows that roll across campus.
 - The North Shore mountains, Howe Sound and a downtown skyline on the horizon, and an ocean with moving waves and sun glints.
 - A persistent student body: about 340 seeded characters, each with a name, look, major, year, home residence (or a bus commute) and a weekly class timetable in real campus buildings. Whoever's schedule puts them outdoors right now is where you'll find them: walking to class, lunch at the Nest or another food spot, the library, the gym, sitting on a lawn, chatting in small groups, or heading home at night. Campus is busiest between classes, nearly empty late at night and quieter in the rain, when people stay in and the rest walk under umbrellas.
-- Students follow the real path and road network (A* over a graph built from the map), keep to the right, wait at road crossings, step around each other and you, come and go through building doors, and turn their heads to look at you. They come in a mix of hairstyles (short, long, bun, ponytail), T-shirts, hoodies and jackets, some with backpacks, and in the rain they hold their umbrellas by the handle. Their knees and elbows bend as they walk and run, and on lawns some sit with a knee up. Press G near someone to say hi and see their name, major, home and what they're doing right now. People you've met keep their name tag, and how they feel about you (including being hit with paint) is saved between sessions.
+- Students follow the real path and road network (A* over a graph built from the map), keep to the right, wait at road crossings, step around each other and you, come and go through building doors, and turn their heads to look at you. They come in a mix of hairstyles (short, long, bun, ponytail), T-shirts, hoodies and jackets, some with backpacks, and in the rain they hold their umbrellas by the handle. Their knees and elbows bend as they walk and run, and on lawns some sit with a knee up. Face a student and press E to say hi and see their name, major, home and what they're doing right now. People you've met keep their name tag, and how they feel about you (including being hit with paint) is saved between sessions.
 - Street lamps that light warm pools at night. Lamp posts within about 400 m of you are drawn (full detail and shadows within about 90 m, a lighter post beyond), while their night glow shows across the whole campus.
 - Ambient wildlife: gulls circle over Wreck Beach, Tower Beach and Acadia Beach and land on the sand or the Wreck Beach trail stair posts, pigeons and crows peck and hop around plazas and Main Mall and scatter into the air when you get within a few metres (settling again once you move on), small songbirds hop and flit between tree crowns, and squirrels dart across lawns and run up trunks. They are tiny low-poly birds and squirrels with wing flaps, legs and tails animated in the vertex shader, drawn as two instanced meshes (2 draw calls, at most about 12k triangles) and spawned within about 100 m of you, with soft procedural gull cries, pigeon coos and wing flutters.
 - Pitched shingle roofs on houses and small buildings, and rooftop units on larger flat roofs.
@@ -132,7 +132,8 @@ Every key below is a default. Settings → Controls lists each action with two k
 | Map / minimap north-up | M / Y |
 | Fountain hop | H (hold to give up) |
 | Race | H at a start gate (hold to give up) |
-| Wave / say hi to a student | G |
+| Talk to a student, visitor or activity host | E (face the person) |
+| Wave | G |
 | Chat | T or Enter (Enter sends, Esc cancels) |
 | Voice chat with players nearby | Hold Q (or toggle, set in Settings → Display → Audio) |
 | Paintball mode | P |
@@ -194,7 +195,7 @@ It samples the bare-earth DTM onto the game's local metre grid: a 1025 x 1025 gr
 
 ## Deploying
 
-The site deploys to Cloudflare Workers on every push (Workers Builds). `wrangler.jsonc` serves the repo root as static assets, and `.assetsignore` leaves out the tools, server code, `node_modules`, README and git files. A small Worker script (`server/`) answers `/api/*` only, with a D1 database for guest accounts and saves; every other path is served straight from the assets, so the game keeps working if the API is down (it falls back to saving in the browser). `npx wrangler deploy --dry-run` checks the config locally.
+The site deploys to Cloudflare Workers on every push (Workers Builds). `wrangler.jsonc` serves the repo root as static assets, and `.assetsignore` leaves out the tools, server code, `node_modules`, README and git files. A small Worker script (`server/`) answers `/api/*` only, with a D1 database for guest accounts and saves; every other path is served straight from the assets, so the game keeps working if the API is down (it falls back to saving in the browser). The deploy build pins each page to its own release under `r/<sha>/` (`tools/pin-release.mjs`), so a deploy never mixes modules from two builds; local builds skip it. `npx wrangler deploy --dry-run` checks the config locally.
 
 ### Backend (local dev)
 
