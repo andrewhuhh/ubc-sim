@@ -1,0 +1,20 @@
+{
+  "src/ui/phone/tipsguide.css": {
+    "font-size": 16,
+    "duration": 3
+  },
+  "style.css": {
+    "font-size": 210,
+    "duration": 56,
+    "easing": 13,
+    "z-index": 6
+  },
+  "touch.css": {
+    "font-size": 5,
+    "duration": 2
+  },
+  "ui.css": {
+    "font-size": 1,
+    "duration": 1
+  }
+}

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial, PAINT } from '../render/paint.js';
 
 export const FACADE_STYLES = { standard: 0, modern: 1, glass: 2, gothic: 3, timber: 4, house: 5 };
-export const FLAG = { storefront: 1, alt: 2, shutters: 4 };
+export const FLAG = { storefront: 1, alt: 2, shutters: 4, pairs: 8 };
 
 const VERT_DECL = [
   'attribute vec2 aWall;',
@@ -226,6 +226,7 @@ const FRAG_DECL = [
   '    #elif FAC == 5',
   '    float ww = 0.9 + 0.5 * fract( seed * 3.1 );',
   '    if ( h2 > 0.78 && ground < 0.5 ) return;',
+  '    if ( fBit( flag, 8.0 ) > 0.5 && bay > ww * 2.3 ) { ww *= 0.8; q.x = abs( q.x ) - ww * 0.58; }',
   '    lo = vec2( -ww * 0.5, 0.9 ); hi = vec2( ww * 0.5, min( fH - 0.45, 2.45 ) );',
   '    rv = 0.06; trimW = 0.11;',
   '    frame = vec3( 0.95, 0.94, 0.9 );',

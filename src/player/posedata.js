@@ -18,3 +18,6 @@ export const HERO = { spX: -0.06, chX: -0.08, hdX: -0.12, hdY: 0.15, thX0: 0.02,
 
 /** The movement state's pose byte for the hero keys (0 to 2 are standing, crouched and sliding). */
 export const HERO_BYTE = 3;
+
+/** The pose bytes for a wall-run with the wall on the right and on the left. */
+export const WALL_BYTE = { right: 4, left: 5 };

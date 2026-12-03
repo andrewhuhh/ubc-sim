@@ -56,7 +56,7 @@ export const ALL_ACTIONS = [
   { id: 'paintball', label: 'Paintball mode', layer: 'world', keys: ['KeyP'] },
   ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: (PAINTBALL_OPEN ? 'Weapon ' : 'Choice ') + n, layer: 'world', keys: ['Digit' + n, 'Numpad' + n] })),
   { id: 'book', label: 'Inventory', layer: 'world', keys: ['KeyI'] },
-  { id: 'sew', label: 'Sewing kit', layer: 'world', keys: ['KeyK'] },
+  { id: 'parcels', label: 'Parcels', layer: 'world', keys: ['KeyK'] },
   { id: 'handbook', label: 'Student handbook', layer: 'world', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', layer: 'world', keys: ['KeyV'] },
   { id: 'hold', label: 'Hold last item / put it away', layer: 'world', keys: ['KeyL'] },
@@ -164,6 +164,9 @@ const V1 = {
   hideUi: ['F1'], fps: ['Backquote'],
 };
 
+/** Actions renamed since a save was written: old id to new id. */
+const RENAMED = { sew: 'parcels' };
+
 function v1Base(saved) {
   const base = Object.fromEntries(Object.keys(saved.keys).map((id) => [id, V1[id]]));
   if (saved.h !== 1) base.dismiss = ['KeyN'];
@@ -183,6 +186,13 @@ function load() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch {}
   if (!saved?.keys || (saved.v !== 1 && saved.v !== VERSION)) return map;
+  for (const [from, to] of Object.entries(RENAMED)) {
+    for (const o of [saved.keys, saved.base]) {
+      if (!o || !(from in o) || to in o) continue;
+      o[to] = o[from];
+      delete o[from];
+    }
+  }
   const base = saved.v === 1 ? v1Base(saved) : saved.base || {};
   kept = Object.fromEntries(Object.entries(saved.keys).filter(([id, list]) => HIDDEN.has(id) && Array.isArray(list) && !same(list, base[id])));
   const custom = Object.entries(saved.keys).filter(([id, list]) => map[id] && Array.isArray(list) && !(saved.v === 1 && same(list, base[id]))).map(([id]) => id);
