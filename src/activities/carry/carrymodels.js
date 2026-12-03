@@ -50,7 +50,7 @@ const SHAPES = {
   basket: (colors) => merge([
     [rod(0.5, 0.42, 0.45, 0, 0.225, 0), WICKER], [rod(0.44, 0.44, 0.02, 0, 0.01, 0), '#7a5a35'],
     [new THREE.TorusGeometry(0.46, 0.03, 5, 12, Math.PI).translate(0, 0.42, 0), '#7a5a35'],
-    ...colors.slice(0, 4).map((h, i) => [ball(0.16, Math.cos(i * 1.7) * 0.22, 0.42, Math.sin(i * 1.7) * 0.22), h]),
+    ...colors.slice(0, 10).map((h, i) => [ball(0.15, Math.cos(i * 1.7) * (i < 6 ? 0.24 : 0.1), 0.42 + (i >= 6) * 0.12 + (i >= 9) * 0.1, Math.sin(i * 1.7) * (i < 6 ? 0.24 : 0.1)), h]),
   ]),
   trinket: (color) => merge([[box(0.8, 0.6, 0.5, 0, 0.3, 0), color]]),
   cap: (f) => merge([[rod(0.1, 0.13, 0.55, 0, 0.275, 0), f.stem || '#e9dfc7'], [ball(0.42, 0, 0.55, 0, 0.55), f.cap], ...(f.spots ? [0, 1, 2, 3, 4].map((i) => [ball(0.05, Math.cos(i * 1.3) * 0.25, 0.75, Math.sin(i * 1.3) * 0.25), '#f4efe2']) : [])]),
@@ -68,7 +68,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function shapeOf(e) {
   if (e.k === 'seed') return { key: 'seed:' + e.id, make: () => SHAPES.packet(CROPS[e.id]?.color || '#6a9a3a'), size: 0.13 };
-  if (e.k === 'basket') return { key: 'basket:' + (e.items || []).slice(0, 4).join(','), make: () => SHAPES.basket((e.items || []).map((id) => FARM[id]?.color || '#d8392b')), size: 0.42 };
+  if (e.k === 'basket') return { key: 'basket:' + (e.items || []).slice(0, 10).join(','), make: () => SHAPES.basket((e.items || []).map((id) => FARM[id]?.color || '#d8392b')), size: 0.42 };
   if (e.k === 'fungi') {
     const f = FUNGUS[e.id];
     return f && { key: 'fungi:' + f.id, make: () => SHAPES[FAMILY[f.family] || 'cap'](f), size: clamp(0.13 * Math.cbrt((e.kg || 0.3) / 0.3), 0.05, 0.5) };

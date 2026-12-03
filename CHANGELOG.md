@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Streaming: with `?tiles=1` the grass mask covers only the 3×3 tiles around the player instead of the whole map, and after a teleport the near ground cover and grass mask paint at once instead of over several frames.
+- `docs/UI-SYSTEM.md`, the UI primitives: spacing roles (inset, gap, section) on the 4 px scale, type roles, radii by component size, surfaces and gold rules, icon and hit sizes, motion by role, and component anatomy. `tools/ui-check.mjs` now also ratchets raw offsets, sizes, radii and font families, and fails on an undefined `--ui-*` token.
 - Streaming: with `?tiles=1` the ground-cover texture is full resolution only for the 3×3 tiles around the player (`world/nearcover.js`) and quarter resolution beyond, instead of full resolution over the whole map.
 - Workers preview deployments are deleted when their PR closes, and a daily sweep removes any whose branch has no open PR (`.github/workflows/preview-cleanup.yml`), so previews no longer use up the account's Durable Object namespace limit.
 - Farm order board: the market has a chalkboard with four standing orders (picked produce, a packed basket, a grown crop and a rare crop) on their own timers. Aim at a slip and press E to fill it for 2.2 to 3.5 times the shop price, and aim at the basket to pack your picks. Filling orders is checked and paid by the server, with its own payout cap.
@@ -141,6 +142,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The farm basket is carried in your hands and fills with what you pick. The Harvest basket card, the basket points and the basket-full toasts are gone, and the notebook counts baskets packed instead of a best score.
+
 - The market's season card is now the order board's Picking now line, which lists only what can be picked this month.
 - Seed cabinets are real drawers: aim at a drawer to take its seed, with the offers and restock time on the cabinet. Planting uses the packet you hold (or your last seed), and the seed picker is gone. Cabinets restock every hour instead of every three.
 - High and Ultra draw at most about 3.7 million pixels (2560×1440) at 100% render scale, so a 4K or high-DPI screen no longer shades 8 million pixels a frame; screens at or below 1440p are unchanged.
@@ -237,6 +240,9 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Coastal cutthroat trout can be caught at the Southwest beaches again.
+- Switching camera views in a vehicle no longer flashes through first person: the view blend now checks for walls from the vehicle pivot instead of the cockpit seat, so the camera moves straight to the next distance.
+- Students and townsfolk walk on sidewalks and paths instead of down the middle of roads, and cross roads only at crossings and corners.
 - Picking produce and taking seeds with a full backpack no longer counts as picked or claimed.
 - Tree trunks and limbs near the camera, or between the camera and the player, now fade out as a whole tree in one short dissolve instead of holding a stippled band along the trunk.
 - Bronze statues and metal artworks no longer render almost black (there is no environment map for metals to reflect).
