@@ -71,7 +71,7 @@ body.touch .hud-key { display: none; }
 #funstat { right: calc(var(--ui-edge) + var(--ui-safe-r)); bottom: calc(var(--ui-edge) + var(--ui-safe-b) + var(--ui-s7) + var(--ui-s2)); display: flex; flex-direction: column; align-items: flex-end; gap: var(--ui-s2); line-height: 1; opacity: 0; transition: opacity var(--ui-dur-4), transform var(--ui-dur-3) var(--ui-ease-in-out); }
 #funstat.on { opacity: 1; }
 #tip-stack { right: calc(var(--ui-edge) + var(--ui-safe-r)); bottom: calc(var(--ui-edge) + var(--ui-safe-b) + var(--ui-s7) * 2); z-index: var(--ui-z-hud-over); display: flex; flex-direction: column; align-items: flex-end; gap: var(--ui-s2); pointer-events: none; }
-.tip-toast { position: relative; display: flex; align-items: center; gap: var(--ui-s3); max-width: var(--ui-toast-w); padding: var(--ui-s2) var(--ui-s4) var(--ui-s3) var(--ui-s3); text-align: left; cursor: pointer; pointer-events: auto; }
+.tip-toast { position: relative; display: flex; align-items: center; gap: var(--ui-s3); max-width: var(--ui-tip-w); padding: var(--ui-s2) var(--ui-s4) var(--ui-s3) var(--ui-s3); text-align: left; cursor: pointer; pointer-events: auto; }
 .tip-toast p { margin: 0; }
 .tip-toast kbd { margin-inline: var(--ui-s0); }
 .tip-art { flex: none; width: var(--ui-s6); height: var(--ui-s6); }
