@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { BALLS, KIT, SURFACE, KICK, DRIBBLE, HEADER, RESET, NET, NUDGE } from './sportsdata.js';
-import { makeBall, launch, stepBall, kickVelocity } from './sportball.js';
+import { BALLS, KIT, SURFACE, KICK, DRIBBLE, HEADER, RESET, NET, NUDGE, SHOOT, HOLD } from './sportsdata.js';
+import { makeBall, launch, stepBall, kickVelocity, throwVelocity } from './sportball.js';
 import { colliders, STEP_UP } from '../../world/colliders.js';
 import { heightAt, GROUND } from '../../world/terrain.js';
 import { pointInRing } from '../../world/physics.js';
@@ -11,7 +11,7 @@ import { TOUCH } from '../../core/quality.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
-const HOME = 1;
+const HOME = 1, HELD = 2;
 const turn = new THREE.Quaternion();
 
 /** Walkable height under a point: the terrain, or a top a ball at y could rest on. */
@@ -54,9 +54,27 @@ function soccerTexture() {
   return t;
 }
 
+function basketballTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#c8642c';
+  g.fillRect(0, 0, 128, 64);
+  g.strokeStyle = '#2a1d16';
+  g.lineWidth = 2;
+  for (const x of [0, 32, 64, 96, 128]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 64); g.stroke(); }
+  g.beginPath(); g.moveTo(0, 32); g.lineTo(128, 32); g.stroke();
+  for (const x of [16, 80]) { g.beginPath(); g.ellipse(x + 16, 32, 10, 30, 0, 0, Math.PI * 2); g.stroke(); }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /**
  * Pickup balls on the real pitches (KIT in sportsdata.js). Run into a ball to dribble, left mouse (or the Kick
- * action) to kick, jump into it for a header. Each ball is simulated by every client; the last player to touch it
+ * action) to kick, jump into it for a header. Basketballs are picked up and put down with E and thrown with left mouse,
+ * with assist toward the rim. Each ball is simulated by every client; the last player to touch it
  * owns it, decides goals and resets, and broadcasts its state ('sportball') while it moves.
  */
 export class Sports {
@@ -67,26 +85,32 @@ export class Sports {
     this.time = 0;
     this.charging = null;
     this.headed = 0;
-    const geo = new THREE.SphereGeometry(1, 16, 12), skins = { soccer: soccerTexture() };
+    this.held = null;
+    this.hands = new THREE.Object3D();
+    const geo = new THREE.SphereGeometry(1, 16, 12), skins = { soccer: soccerTexture(), basketball: basketballTexture() };
     for (const [i, kit] of KIT.entries()) {
       const v = kit.venue ? ctx.venues.find((o) => o.name === kit.venue) : ctx.venues.reduce((best, o) => (Math.hypot(o.x - kit.at[0], o.z - kit.at[1]) < Math.hypot((best?.x ?? Infinity) - kit.at[0], (best?.z ?? Infinity) - kit.at[1]) ? o : best), null);
       if (!v || (kit.at && Math.hypot(v.x - kit.at[0], v.z - kit.at[1]) > 15)) continue;
       const K = BALLS[kit.kind];
-      const b = makeBall(K, v.x, floor(v.x, v.z, Infinity) + K.r, v.z);
+      const [hx, hz] = v.spot || [v.x, v.z];
+      const b = makeBall(K, hx, floor(hx, hz, Infinity) + K.r, hz);
       const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: skins[kit.kind], roughness: 0.55, transparent: true }));
       mesh.scale.setScalar(K.r);
       mesh.castShadow = true;
       mesh.visible = false;
       ctx.scene.add(mesh);
-      Object.assign(b, { id: i, venue: v, surface: SURFACE[v.surface] || 'grass', home: { x: b.x, y: b.y, z: b.z }, mesh, owner: null, epoch: 0, stamp: 0, last: 0, goalT: 0, fade: 0, fadeIn: 0, outT: 0, idleT: 0, off: new THREE.Vector3(), sx: b.x, sy: b.y, sz: b.z, axis: new THREE.Vector3(1, 0, 0), drawn: 0, moving: false });
+      Object.assign(b, { id: i, venue: v, surface: SURFACE[v.surface] || 'grass', home: { x: b.x, y: b.y, z: b.z }, mesh, owner: null, epoch: 0, stamp: 0, last: 0, goalT: 0, fade: 0, fadeIn: 0, outT: 0, idleT: 0, off: new THREE.Vector3(), sx: b.x, sy: b.y, sz: b.z, axis: new THREE.Vector3(1, 0, 0), drawn: 0, moving: false, holder: null, thrown: -Infinity });
       this.balls.push(b);
     }
     const { net } = ctx;
     net.on('sportball', (d, id) => this.placed(d, id));
     net.on('sportgoal', (d) => this.goalSeen(d));
-    net.on('join', (peer) => { for (const b of this.balls) if (b.owner === 'self' && (!b.asleep || this.away(b))) this.send(b, 0, peer.id); });
+    net.on('join', (peer) => { for (const b of this.balls) if (b.owner === 'self' && (!b.asleep || this.away(b))) this.send(b, b.holder === 'self' ? HELD : 0, peer.id); });
     net.on('leave', (peer) => {
-      for (const b of this.balls) if (b.owner === peer.id) b.owner = Math.hypot(b.x - ctx.player.pos.x, b.z - ctx.player.pos.z) < NET.adopt ? 'self' : null;
+      for (const b of this.balls) {
+        if (b.holder === peer.id) Object.assign(b, { holder: null, asleep: false, rolling: false });
+        if (b.owner === peer.id) b.owner = Math.hypot(b.x - ctx.player.pos.x, b.z - ctx.player.pos.z) < NET.adopt ? 'self' : null;
+      }
     });
     const canvas = ctx.canvas;
     canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement) this.press(); });
@@ -110,7 +134,7 @@ export class Sports {
     const P = this.ctx.player;
     let best = null, bd = reach;
     for (const b of this.balls) {
-      if (b.fade || b.goalT) continue;
+      if (b.fade || b.goalT || b.holder || b.K.hold) continue;
       const d = Math.hypot(b.x - P.pos.x, b.z - P.pos.z);
       if (d < bd && b.y - floor(b.x, b.z, b.y) < KICK.high + b.K.r) { bd = d; best = b; }
     }
@@ -118,7 +142,7 @@ export class Sports {
   }
 
   press() {
-    if (this.charging || !this.free() || !this.atFeet(KICK.reach + 1)) return;
+    if (this.charging || !this.free() || (!this.held && !this.atFeet(KICK.reach + 1))) return;
     this.charging = { at: performance.now() };
   }
 
@@ -126,6 +150,7 @@ export class Sports {
     const c = this.charging;
     this.charging = null;
     if (!c || !this.free()) return;
+    if (this.held) return this.shoot((performance.now() - c.at) / 1000);
     const b = this.atFeet(KICK.reach + 0.4);
     if (!b) return;
     const { player: P, camera } = this.ctx, dir = facing(camera, { x: 0, z: -1 }), look = camera.getWorldDirection(new THREE.Vector3());
@@ -138,14 +163,92 @@ export class Sports {
     this.ctx.tips?.hide('kick');
   }
 
+/** The E target: put down the held ball, or the nearest loose basketball within reach to pick up. */
+  target(hint) {
+    if (this.held) return { prompt: hint + ' Put down', act: () => this.putDown() };
+    if (!this.free()) return null;
+    const P = this.ctx.player.pos;
+    let best = null, bd = HOLD.reach;
+    for (const b of this.balls) {
+      const d = Math.hypot(b.x - P.x, b.z - P.z);
+      if (!b.K.hold || b.holder || b.fade || this.time - b.thrown < HOLD.regrab || d >= bd || Math.abs(b.y - P.y) > 2.2) continue;
+      bd = d;
+      best = b;
+    }
+    return best && { key: best, x: best.x, z: best.z, prompt: hint + ' Pick up', act: () => this.pickUp(best) };
+  }
+
+  pickUp(b) {
+    if (b.holder || this.held) return;
+    this.ctx.clearHands?.();
+    Object.assign(b, { holder: 'self', vx: 0, vy: 0, vz: 0, asleep: true, goalT: 0 });
+    this.held = b;
+    this.claim(b, HELD);
+    this.ctx.sound.pickup?.();
+    this.ctx.tips?.show('shoot');
+  }
+
+  /** Lets go of the held ball at the player's feet, or drops it where it is when `drop`. */
+  putDown(drop = false) {
+    const b = this.held;
+    if (!b) return;
+    this.charging = null;
+    this.held = null;
+    this.ctx.avatar.prop === this.hands && this.ctx.avatar.detachFromHands();
+    const P = this.ctx.player, f = facing(this.ctx.camera, { x: 0, z: -1 });
+    if (!drop) Object.assign(b, { x: P.pos.x + f.x * 0.5, z: P.pos.z + f.z * 0.5 });
+    b.y = drop ? b.y : floor(b.x, b.z, P.pos.y + 1) + b.K.r;
+    Object.assign(b, { holder: null, sx: b.x, sy: b.y, sz: b.z, px: b.x, py: b.y, pz: b.z, thrown: this.time });
+    launch(b, 0, drop ? -0.5 : 0, 0);
+    b.rolling = !drop;
+    this.claim(b);
+    this.ctx.tips?.hide('shoot');
+  }
+
+  shoot(held) {
+    const b = this.held, P = this.ctx.player, look = this.ctx.camera.getWorldDirection(new THREE.Vector3());
+    const v = throwVelocity({ x: b.x, y: b.y, z: b.z }, facing(this.ctx.camera, { x: 0, z: -1 }), Math.asin(Math.max(-1, Math.min(1, look.y))), held, b.venue.hoops, b.K);
+    this.held = null;
+    this.ctx.avatar.prop === this.hands && this.ctx.avatar.detachFromHands();
+    Object.assign(b, { holder: null, sx: b.x, sy: b.y, sz: b.z, px: b.x, py: b.y, pz: b.z, thrown: this.time });
+    launch(b, v.x + P.vel.x * 0.3, v.y, v.z + P.vel.z * 0.3);
+    b.rolling = false;
+    this.claim(b);
+    this.ctx.avatar.wave?.();
+    this.ctx.tips?.hide('shoot');
+  }
+
+  /** Puts the held ball in the hands each frame; a busy player or one past the leash lets go. */
+  carry(dt) {
+    const b = this.held, av = this.ctx.avatar;
+    if (!b) return;
+    if (!this.free() || outside(b.venue, b.x, b.z) > RESET.leash) return this.putDown(true);
+    av.attachToHands(this.hands, 'showTwo', 1);
+    this.hands.updateWorldMatrix(true, false);
+    const at = this.hands.getWorldPosition(new THREE.Vector3()), f = facing(this.ctx.camera, { x: 0, z: -1 });
+    Object.assign(b, { x: at.x + f.x * b.K.r, y: at.y, z: at.z + f.z * b.K.r });
+    Object.assign(b, { sx: b.x, sy: b.y, sz: b.z });
+    b.off.set(0, 0, 0);
+  }
+
+  /** A ball another player holds rides in front of their chest. */
+  ride(b) {
+    const av = this.ctx.avatarOf?.(b.holder);
+    if (!av) return;
+    const r = av.root, a = r.rotation.y;
+    Object.assign(b, { x: r.position.x + Math.sin(a) * 0.4, y: r.position.y + 1.26, z: r.position.z + Math.cos(a) * 0.4 });
+    Object.assign(b, { sx: b.x, sy: b.y, sz: b.z });
+    b.off.set(0, 0, 0);
+  }
+
   /** Takes ownership of a ball after touching it and tells the players who can see it. */
-  claim(b) {
+  claim(b, st = 0) {
     if (b.owner !== 'self') {
       b.owner = 'self';
       b.epoch++;
     }
     b.stamp = serverClock.now();
-    this.send(b);
+    this.send(b, st);
   }
 
   send(b, st = 0, to) {
@@ -165,8 +268,12 @@ export class Sports {
     const jump = Math.hypot(x - b.x, y - b.y, z - b.z);
     if (st === HOME) b.fadeIn = RESET.fade;
     else if (jump < NET.snap) b.off.set(b.x - x + b.off.x, b.y - y + b.off.y, b.z - z + b.off.z);
-    Object.assign(b, { owner: id, epoch, stamp, x, y, z, sx: x, sy: y, sz: z, px: x, py: y, pz: z, goalT: 0, fade: 0 });
-    if (st === HOME || jump >= NET.snap) b.off.set(0, 0, 0);
+    if (this.held === b) {
+      this.held = null;
+      this.ctx.avatar.prop === this.hands && this.ctx.avatar.detachFromHands();
+    }
+    Object.assign(b, { owner: id, epoch, stamp, x, y, z, sx: x, sy: y, sz: z, px: x, py: y, pz: z, goalT: 0, fade: 0, holder: st === HELD ? id : null });
+    if (st === HOME || st === HELD || jump >= NET.snap) b.off.set(0, 0, 0);
     launch(b, vx, vy, vz);
     b.rolling = vy === 0 && y - floor(x, z, y) < b.K.r + 0.05;
     b.asleep = !vx && !vy && !vz;
@@ -174,17 +281,17 @@ export class Sports {
 
   goalSeen(d) {
     const b = Array.isArray(d) ? this.balls.find((o) => o.id === d[0]) : null;
-    if (b) this.nudge(b);
+    if (b) this.nudge(b, d[1] ? NUDGE.basket : NUDGE.goal);
   }
 
-  nudge(b) {
+  nudge(b, text) {
     const P = this.ctx.player.pos;
-    if (Math.hypot(b.x - P.x, b.z - P.z) < NET.near) this.ctx.toast(NUDGE.goal, NUDGE.ms);
+    if (Math.hypot(b.x - P.x, b.z - P.z) < NET.near) this.ctx.toast(text, NUDGE.ms);
   }
 
   /** Player contact on one fixed step: run into a low ball to dribble it, meet a high one in the air to head it. */
   touch(b, dt) {
-    if (!this.free() || b.fade || b.goalT) return;
+    if (!this.free() || b.fade || b.goalT || b.holder) return;
     const P = this.ctx.player, r = b.K.r, dx = b.x - P.pos.x, dz = b.z - P.pos.z, d = Math.hypot(dx, dz), up = b.y - P.pos.y;
     this.headed = Math.max(0, this.headed - dt);
     if (!P.grounded && !this.headed && Math.hypot(dx, up - HEADER.head, dz) < HEADER.reach) {
@@ -219,25 +326,27 @@ export class Sports {
     const P = this.ctx.player.pos;
     for (const b of this.balls) {
       b.sx = b.x; b.sy = b.y; b.sz = b.z;
-      if (Math.hypot(b.x - P.x, b.z - P.z) > NET.range) continue;
+      if (b.holder || Math.hypot(b.x - P.x, b.z - P.z) > NET.range) continue;
       this.touch(b, dt);
       const out = outside(b.venue, b.x, b.z);
-      const goal = stepBall(b, dt, { floor, ray, surface: out > 2 ? 'grass' : b.surface }, b.venue.goals);
+      const goal = stepBall(b, dt, { floor, ray, surface: out > 2 ? 'grass' : b.surface }, b.venue.goals, b.venue.hoops);
       if (b.thud > 2 && Math.hypot(b.x - P.x, b.z - P.z) < 30) this.ctx.sound.land?.(Math.min(0.3, b.thud / 40), 'grass');
       const runs = b.owner === 'self' || b.owner === null;
       if (goal && runs && !b.goalT) {
-        b.goalT = RESET.goal;
-        this.nudge(b);
-        if (b.owner === 'self') this.ctx.net.send('sportgoal', [b.id]);
+        const hoop = !!goal.board;
+        if (!hoop) b.goalT = RESET.goal;
+        this.nudge(b, hoop ? NUDGE.basket : NUDGE.goal);
+        if (b.owner === 'self') this.ctx.net.send('sportgoal', [b.id, hoop ? 1 : 0]);
       }
       if (runs) this.referee(b, dt, out);
-      if (b.owner === 'self' && !b.fade && (b.asleep ? b.moving : this.time - b.last >= 1 / NET.rate)) this.send(b);
+      if (b.owner === 'self' && !b.holder && !b.fade && (b.asleep ? b.moving : this.time - b.last >= 1 / NET.rate)) this.send(b);
       b.moving = !b.asleep;
     }
   }
 
   /** The owner's reset rules: after a goal, out of play, left alone, lost, or taken too far from the pitch. */
   referee(b, dt, out) {
+    if (b.holder) return;
     if (b.goalT && (b.goalT -= dt) <= 0) {
       b.goalT = 0;
       b.fade = RESET.fade;
@@ -281,7 +390,9 @@ export class Sports {
   update(dt, alpha) {
     const P = this.ctx.player.pos, ease = Math.exp(-dt / NET.blend);
     let close = false;
+    this.carry(dt);
     for (const b of this.balls) {
+      if (b.holder && b.holder !== 'self') this.ride(b);
       const m = b.mesh, d = Math.hypot(b.x - P.x, b.z - P.z);
       m.visible = d < NET.range;
       if (!m.visible) continue;
@@ -295,7 +406,7 @@ export class Sports {
       if (b.fadeIn) b.fadeIn = Math.max(0, b.fadeIn - dt);
       m.material.opacity = b.fade ? b.fade / RESET.fade : 1 - b.fadeIn / RESET.fade;
       m.material.depthWrite = m.material.opacity > 0.99;
-      if (d < KICK.reach + 1 && !b.fade) close = true;
+      if (d < KICK.reach + 1 && !b.fade && !b.K.hold) close = true;
     }
     if (close && !TOUCH && this.free()) this.ctx.tips?.show('kick');
   }

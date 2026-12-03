@@ -4,6 +4,7 @@
 /** Per-kind feel. `roll` is the rolling deceleration (m/s²) by surface; `drag` is air drag per second. */
 export const BALLS = {
   soccer: { r: 0.11, grav: 1, drag: 0.08, bounce: 0.7, roll: { turf: 1.2, grass: 1.8, court: 0.8, sand: 5 } },
+  basketball: { r: 0.12, grav: 1, drag: 0.05, bounce: 0.78, roll: { turf: 2, grass: 2, court: 0.9, sand: 5 }, hold: true },
 };
 
 /** Where kit lies: a pitch by OSM name, or the pitch whose centre is nearest `at` (within 15 m) when it has none. */
@@ -11,6 +12,8 @@ export const KIT = [
   { kind: 'soccer', venue: 'MacInnes Family Field' },
   { kind: 'soccer', at: [-454.4, 264.9] },
   { kind: 'soccer', venue: 'Wolfson Field' },
+  { kind: 'basketball', venue: 'Nest Outdoor Basketball Court' },
+  { kind: 'basketball', at: [-508.7, 292.7] },
 ];
 
 /** OSM surface tags to the roll table; anything else rolls like grass. */
@@ -52,6 +55,40 @@ export const KICK = {
   range: 35,
   inset: 0.5,
 };
+
+export const SHOOT = {
+  /** Assist: a throw within `cone` degrees of a hoop within `range` m solves an arc into the rim, entering at `entry` degrees. */
+  range: 9,
+  cone: 15,
+  entry: 50,
+  /** Releasing between these hold times (s) is clean; outside them the shot lands up to `miss` m short or long, more from further out, fully off after `ramp` s. */
+  sweet: [0.35, 0.45],
+  miss: 0.4,
+  ramp: 0.25,
+  /** A throw with no hoop in the cone: speed from a tap to a full hold, and loft from the camera elevation plus `loftAt`. */
+  throw: 6,
+  full: 14,
+  charge: 0.6,
+  loftAt: 30,
+  loftMin: 10,
+  loftMax: 70,
+  /** Where the ball leaves the hands, above the feet. */
+  release: 1.9,
+};
+
+export const HOOP = {
+  /** Rim tube radius and the bounce off it and the backboard. */
+  tube: 0.015,
+  rim: 0.5,
+  board: 0.6,
+  /** A falling ball within the rim radius plus `reach` and `above` m over it is pulled this share of the way toward the rim's centre per step. */
+  reach: 0.1,
+  above: 0.5,
+  funnel: 0.12,
+};
+
+/** Holding a ball (E): where it sits in front of the chest, and how soon after a throw the same player can pick it up. */
+export const HOLD = { reach: 2, regrab: 0.6 };
 
 export const DRIBBLE = {
   /** Player body radius for ball contact, and the height of the legs a rolling ball meets. */
@@ -107,4 +144,4 @@ export const NET = {
   range: 220,
 };
 
-export const NUDGE = { goal: 'Goal!', ms: 1200 };
+export const NUDGE = { goal: 'Goal!', basket: 'Bucket!', ms: 1200 };
