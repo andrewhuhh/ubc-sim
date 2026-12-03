@@ -35,6 +35,13 @@ export const PARKING = {
       { name: 'Wesbrook Village', x: 604, z: 617.9, a: 31, n: 4 },
       { name: 'Totem Park', x: -552.1, z: 220.9, a: 117, n: 4 },
     ],
+    // Loan coupes for the car meets (activities/races/coursedata.js): eight club coupes per meetup lot. The Rose Garden lot is an
+    // unstriped asphalt strip beside its access road, so they stand nose-out in a row on its inland side; at Spanish Banks they
+    // take bays 1 to 8 of the north stall row (data.stalls), nose-in facing the water. Parked cars on those spots stand aside.
+    loan: [
+      ...[[-1011.8, -971.3], [-1009.4, -973.2], [-1007.1, -975.1], [-1004.7, -977], [-1002.4, -978.9], [-1000.1, -980.7], [-997.7, -982.6], [-995.4, -984.5]].map(([x, z]) => ({ name: 'Rose Garden lot', kind: 'coupe', x, z, a: 38.8 })),
+      ...[[1534.8, -1885.3], [1532.1, -1885.7], [1529.4, -1886.1], [1526.7, -1886.5], [1524.1, -1886.8], [1521.4, -1887.2], [1518.7, -1887.6], [1516, -1888]].map(([x, z]) => ({ name: 'Spanish Banks Central Parking Lot', kind: 'coupe', x, z, a: 172 })),
+    ],
     // Boat launches. OSM has no marina, slipway or pier on campus, so these are placed by hand on the terrain's shoreline:
     // Spanish Banks below the Central Parking Lot, the Fraser foreshore and Wreck Beach. Piers run from x, z (where the
     // sand is 0.4 m above the water) out along heading a for len m. Rowboats on the beach rest with their stern on the sand.

@@ -7,14 +7,18 @@ const ED = (slug, name, base, pattern, c1, c2, trim) => ({ slug, name, base, pat
 const LEG = (slug, name, parts, chroma) => ({ slug, name, parts, chroma });
 
 /**
- * What every seller sells: a box per tier, all drawing from the seller's theme pool. price in cents; rates are
- * weights per rarity band (Common to Legendary), so a 0 leaves a band out. id and name are added to the theme's.
+ * What every seller sells: a box per tier, all drawing from the seller's theme pool. price in cents, and intro the
+ * price of an account's first INTRO boxes of the tier, counted across every seller; rates are weights per rarity
+ * band (Common to Legendary), so a 0 leaves a band out. pity is counted per tier across every theme: after epic - 1
+ * opens without an Epic or better the next is at least Epic, and past soft opens without a Legendary its odds climb
+ * each open until the hard-th is certain (economy/closet.js pityRates). id and name are added to the theme's.
  */
 export const TIERS = [
-  { key: 'cloth', id: '-cloth', name: ' Clothbox', price: 2000, rates: [62, 25, 9, 0, 0, 0] },
-  { key: 'style', id: '', name: ' Stylebox', price: 4900, rates: [62, 25, 9, 3, 0.8, 0.2] },
-  { key: 'reserve', id: '-reserve', name: ' Reserve Stylebox', price: 20000, rates: [0, 50, 30, 14, 4.5, 1.5] },
+  { key: 'cloth', id: '-cloth', name: ' Clothbox', price: 899, intro: 499, rates: [62, 25, 9, 0, 0, 0] },
+  { key: 'style', id: '', name: ' Stylebox', price: 3499, intro: 1499, rates: [62, 25, 9, 3, 0.8, 0.2], pity: { epic: 15, soft: 100, hard: 150 } },
+  { key: 'reserve', id: '-reserve', name: ' Reserve Stylebox', price: 7999, intro: 2499, rates: [0, 50, 30, 14, 4.5, 1.5], pity: { epic: 10, soft: 40, hard: 60 } },
 ];
+export const INTRO = 10;
 
 /**
  * Themes, one per shopkeeper (shop ids from activities/shops/shopdata.js; 'bookstore' is the UBC Bookstore),
