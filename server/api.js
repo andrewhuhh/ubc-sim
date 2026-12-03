@@ -8,6 +8,7 @@ import { realtime, ice, presenceSocket, casinoSocket, raceSocket } from './rt.js
 import { getFriends, postFriends, getMessages, postMessage, readMessages } from './social.js';
 import { econ } from './econ.js';
 import { getStudy, postStudy } from './study.js';
+import { raceBoard } from './raceboard.js';
 
 /** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
 async function session(request, env) {
@@ -67,6 +68,7 @@ const ROUTES = {
   'GET /api/presence': presenceSocket,
   'GET /api/casino': casinoSocket,
   'GET /api/race': raceSocket,
+  'GET /api/race/board': raceBoard,
   'GET /api/friends': getFriends,
   'POST /api/friends': postFriends,
   'GET /api/messages': getMessages,

@@ -2,8 +2,10 @@
 // lobby timer, the go, the gates and the finish order; this side holds the socket, streams the player's position at
 // RACE.hz while racing and shows the other racers from the instance's stream, interpolated RACE.delay ms behind the
 // server's clock (net.steer overrides their world-room positions until the results). The minigame that owns a
-// course runs it and its panel; it hears the go, its own finish and the results through the callbacks.
+// course runs it and its panel; it hears the go, its own finish and the results through the callbacks. Offline (no
+// account session) the same lobby runs here, solo, on the same timings, and the minigame times its own finish.
 import { RACE } from '../../net/protocol.js';
+import { lobbyEnd } from './racerules.js';
 import { raceSocket, raceOnline } from '../../net/race.js';
 import { serverClock } from '../../core/realtime.js';
 
@@ -11,8 +13,10 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const STALE = 1000, AHEAD = 100;
 
 export class Racing {
-  constructor({ net, onGo, onFinish, onResults, onDrop }) {
+  constructor({ net, name, onGo, onFinish, onResults, onDrop }) {
     this.net = net;
+    this.name = name;
+    this.local = false;
     this.cb = { onGo, onFinish, onResults, onDrop };
     this.sock = null;
     this.me = null;
@@ -34,6 +38,13 @@ export class Racing {
   /** Joins route's lobby (opening it if none is open). */
   join(route) {
     this.leave();
+    if (!this.online) {
+      const now = this.now();
+      this.local = true;
+      this.me = 'me';
+      this.lobby = { route, opened: now, ends: now + RACE.lobby, members: [{ id: 'me', name: this.name?.() || 'You', ready: false, me: true }], busy: 0, wait: false };
+      return;
+    }
     this.lobby = { route, ends: 0, members: [], busy: 0, wait: true };
     const sock = (this.sock = raceSocket(this.net?.room || 'world', route.id, this.net?.selfId || '', (m) => {
       if (this.sock === sock) this.on(m);
@@ -45,6 +56,7 @@ export class Racing {
     this.sock?.close();
     this.sock = null;
     this.lobby = null;
+    this.local = false;
     this.end();
   }
 
@@ -54,6 +66,12 @@ export class Racing {
 
   toggleReady() {
     if (!this.lobby || this.lobby.wait || this.lobby.busy) return false;
+    if (this.local) {
+      const l = this.lobby, m = l.members[0];
+      m.ready = !m.ready;
+      l.ends = lobbyEnd(l.opened, m.ready ? this.now() : null, RACE);
+      return true;
+    }
     this.sock?.send(['ready', !this.ready]);
     return true;
   }
@@ -140,8 +158,9 @@ export class Racing {
     return { x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k, z: a.z + (c.z - a.z) * k, heading: wrap(a.h + wrap(c.h - a.h) * k), vx: (c.x - a.x) / dt, vz: (c.z - a.z) / dt };
   }
 
-  /** Streams the player's position to the instance at RACE.hz while racing. */
+  /** Starts a solo lobby when its time is up, and streams the player's position to the instance at RACE.hz while racing. */
   update(P) {
+    if (this.local && this.lobby && this.now() >= this.lobby.ends) this.go({ at: this.now() + RACE.count, racers: [['me', this.lobby.members[0].name, '']] });
     if (!this.race || !this.sock) return;
     const now = performance.now();
     if (now - this.sentAt < 1000 / RACE.hz - 2) return;

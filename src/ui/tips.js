@@ -27,6 +27,7 @@ const nudges = {
   gear: () => 'Worn clothing adds its stats. Two pieces of one set from Uncommon add a bonus, four from Rare add a perk. An outfit works only when worn alone.',
   kick: () => 'Run into the ball to dribble. ' + (K.bound('kick').length ? 'Press ' + K.hint('kick') + ' or click' : 'Click') + ' to kick, and hold to kick harder.',
   shoot: () => (K.bound('kick').length ? 'Press ' + K.hint('kick') + ' or click' : 'Click') + ' to shoot. Hold a moment before letting go for a clean shot.',
+  carmeet: () => 'Take a club coupe and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. The race starts once everyone is ready, or when the clock runs out. Marshals with orange flags mark the checkpoints.',
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
 };
 
