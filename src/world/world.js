@@ -16,6 +16,7 @@ import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addMarkings } from './markings.js';
 import { addParking } from './parking.js';
+import { addSports } from './sports.js';
 import { addPlazas } from './plazas.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
@@ -477,6 +478,7 @@ export function buildWorld(data, renderer) {
   bootMark('amenities', group);
   const markings = addMarkings(data, group, terrain.drape);
   const parking = DISTRICT === 'ubc' ? addParking({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
+  const sports = DISTRICT === 'ubc' ? addSports({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
   const furniture = addFurniture(data, group, paintMaterial, markings.props);
   bootMark('props', group);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
@@ -535,6 +537,7 @@ export function buildWorld(data, renderer) {
       furniture.update(focus);
       markings.update(focus);
       parking.update(focus);
+      sports.update(focus);
       vehicles.update(focus);
       kerbside.update(time, focus);
       buildings.update(focus);

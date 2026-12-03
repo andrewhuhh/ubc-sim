@@ -26,7 +26,7 @@ export class PokerTable {
   }
 
   save() {
-    return this.casino.ctx.storage.put('poker', this.st);
+    return this.casino.store('poker', this.st);
   }
 
   seatOf(account) {
@@ -81,14 +81,14 @@ export class PokerTable {
     if (t.seats.every(Boolean)) return no('full');
     this.buying.add(c.account);
     const key = POKER_TABLE + ':in:' + c.account + ':' + crypto.randomUUID();
-    const m = await tableMove(this.casino.env, c.account, key, -buy, 'poker');
-    this.buying.delete(c.account);
+    const m = await this.casino.stake(POKER_TABLE, c.account, key, buy, 'poker').finally(() => this.buying.delete(c.account));
     if (!m.ok) return no(m.err);
     const i = t.seats.findIndex((s) => !s);
     if (i < 0 || this.seatOf(c.account) >= 0) {
-      await tableMove(this.casino.env, c.account, key + ':back', buy, 'poker');
+      await this.casino.unstake();
       return no('full');
     }
+    this.casino.drop(key);
     Object.assign(sit(t, i, { id: c.account, name: c.name, stack: buy }), { pid: c.pid, away: false });
     if (!live(t) && !this.st.dl && t.seats.filter((s) => s && !s.gone && s.stack > 0).length >= 2) this.st.dl = Date.now() + this.ms.start;
     await this.save();
