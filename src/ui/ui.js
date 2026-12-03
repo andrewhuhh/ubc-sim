@@ -1,6 +1,7 @@
 import { bindings as K } from '../core/bindings.js';
 import { pushEsc, popEsc } from '../core/escape.js';
 import { TOUCH } from '../core/quality.js';
+import { icon } from './kit/icons.js';
 
 export const key = (k) => '<kbd class="ui-key">' + k + '</kbd>';
 
@@ -25,7 +26,7 @@ export function setMeter(el, v) {
 const pops = [];
 let popAt = -1e9;
 const escPops = () => dismiss();
-const X = '<button type="button" class="ui-x" aria-label="Close" title="Close (Esc)">×</button>';
+const X = '<button type="button" class="ui-x" aria-label="Close" title="Close (Esc)">' + icon('x') + '</button>';
 const H = '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (Esc)"><kbd data-act="dismiss">' + K.text('dismiss') + '</kbd></button>';
 
 export function autoclose(el, ms) {

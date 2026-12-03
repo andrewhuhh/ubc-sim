@@ -2,6 +2,7 @@ import { bindings as K } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { autoclose } from './ui.js';
+import { icon } from './kit/icons.js';
 
 const READ_MS = 8000;
 
@@ -30,7 +31,7 @@ export class Tips {
     const el = document.createElement('aside');
     el.className = 'ui-guide';
     el.innerHTML = '<p role="status">' + nudges[id]() + '</p><button type="button" class="guide-link"><span>Tips guidebook</span>'
-      + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button><button type="button" class="ui-x" aria-label="Dismiss tip">×</button>';
+      + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button><button type="button" class="ui-x" aria-label="Dismiss tip">' + icon('x') + '</button>';
     el.addEventListener('click', (event) => {
       event.stopPropagation();
       if (event.target.closest('.guide-link')) this.openGuide(id);

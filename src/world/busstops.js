@@ -5,6 +5,7 @@ import { addEmitter } from '../render/emitters.js';
 import { propMaterial } from '../activities/kit/socialkit.js';
 import { slopeAt } from './terrain.js';
 import { isClear, nearestPath } from './clear.js';
+import { icon } from '../ui/kit/icons.js';
 import { bindings as K } from '../core/bindings.js';
 import { pushEsc, popEsc, unlockPointer } from '../core/escape.js';
 import { formatDuration } from '../core/realtime.js';
@@ -104,9 +105,9 @@ export class BusStops {
     panel.id = 'stop-board';
     panel.className = 'ui-panel ui-print';
     panel.hidden = true;
-    panel.innerHTML = '<div class="sb-head"><div class="sb-mark">BUS</div><div class="sb-title"><b></b><span></span></div><button type="button" class="sb-close" aria-label="Close">×</button></div><ol class="sb-list"></ol><div class="sb-foot"></div>';
+    panel.innerHTML = '<div class="sb-head"><div class="sb-mark">BUS</div><div class="sb-title"><b></b><span></span></div><button type="button" class="ui-x" aria-label="Close">' + icon('x') + '</button></div><ol class="sb-list"></ol><div class="sb-foot"></div>';
     document.body.append(panel);
-    panel.querySelector('.sb-close').addEventListener('click', () => this.close());
+    panel.querySelector('.ui-x').addEventListener('click', () => this.close());
     panel.addEventListener('click', (e) => {
       const b = e.target.closest('[data-go]');
       if (b) this.go(b.dataset.go);

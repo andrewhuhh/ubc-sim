@@ -1,6 +1,6 @@
 {
   "src/ui/kit/kit.css": {
-    "spacing": 2,
+    "spacing": 1,
     "offset": 4,
     "size": 13,
     "radius": 1
@@ -15,15 +15,15 @@
     "colour": 57
   },
   "style.css": {
-    "font-size": 39,
+    "font-size": 38,
     "duration": 22,
     "z-index": 3,
-    "spacing": 295,
+    "spacing": 294,
     "offset": 105,
     "size": 201,
     "radius": 70,
     "font-family": 3,
-    "colour": 390
+    "colour": 389
   },
   "touch.css": {
     "spacing": 7,
@@ -33,11 +33,10 @@
     "colour": 2
   },
   "ui.css": {
-    "font-size": 1,
     "duration": 1,
-    "spacing": 8,
-    "offset": 6,
-    "size": 14,
+    "spacing": 5,
+    "offset": 4,
+    "size": 9,
     "radius": 2,
     "colour": 1
   }
