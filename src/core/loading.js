@@ -6,6 +6,15 @@ export function setProgress(p) {
   document.documentElement.style.setProperty('--load', Math.min(1, p).toFixed(3));
 }
 
+export function setStage(text) {
+  const el = document.querySelector('#backdrop .bd-stage');
+  if (el) el.textContent = text;
+}
+
+export function loaded() {
+  document.getElementById('backdrop').classList.add('ready');
+}
+
 export async function fetchRelease(url) {
   const res = await fetch(url);
   if (res.status !== 410) return res;
