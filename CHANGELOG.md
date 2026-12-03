@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Every surface gets a subtle world-space variation in tone, warmth and roughness at two scales, so lawns, paving, walls and roofs no longer read as flat tiles (off on Low). `docs/LOOK.md` is the style guide, `render/style.js` holds the shared look constants (sky palette, fog, occlusion, variation) and `render/noise.js` the matching GLSL and JS noise.
 - Baked contact shadows: wall bases, inner corners, eaves and undersides, tree trunks, canopies, furniture and parked cars now darken the ground and walls around them, on every preset from Medium up and with no extra draw calls (`world/contact.js` bakes 512 m tiles around you with `render/occlusion.js`; `QUALITY.ao` 0 turns it off and 2 and up add the screen-space pass on top).
 - Campus signage: blue and gold pole banners in a few alternating patterns on the lamps of Main Mall, University Boulevard and the main campus streets, flapping in the wind; dark blue wayfinding pylons with a you-are-here map and nearby buildings at the mall crossings and big plazas; and name plates in front of building entrances.
 - The University Boulevard stormwater terraces: the flat blue strip is now seven stepped pools spilling over granite weirs, planted with river grass, with curbs, seat walls along both sides and a soft glow at night.
@@ -212,6 +213,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Bronze statues and metal artworks no longer render almost black (there is no environment map for metals to reflect).
 - Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.

@@ -3,6 +3,7 @@ import { QUALITY } from '../core/quality.js';
 import { LOOK } from './looks.js';
 import { YEAR_DAYS } from '../core/gametime.js';
 import { blend } from './weathermix.js';
+import { STYLE } from './style.js';
 
 const DEG = Math.PI / 180;
 const LAT = 49.2605;
@@ -21,15 +22,8 @@ const smooth = (a, b, x) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-const C = (h) => new THREE.Color(h);
-const PAL = {
-  dayTop: C('#3a6a9c'), dayHor: C('#b4c3cd'), nightTop: C('#0b1430'), nightHor: C('#243352'),
-  sunset: C('#e8875a'), greyDay: C('#9aa3ab'), greyNight: C('#1f2633'),
-  sunLow: C('#ff9d5c'), sunHigh: C('#fff0dc'), moon: C('#b4c6ec'), moonDisc: C('#e8edf7'),
-  hemiDay: C('#c3d3e2'), hemiNight: C('#52668f'), groundDay: C('#59654a'), groundNight: C('#2b3328'),
-  cloudDay: C('#eef0ef'), cloudDayDark: C('#77818c'), cloudDusk: C('#f5b48a'), cloudNight: C('#3d4862'), cloudNightDark: C('#161c29'),
-};
-const FOG = { clear: [220, 1900], cloudy: [190, 1600], fog: [15, 240], rain: [190, 1650], snow: [180, 1550] };
+const PAL = STYLE.palette;
+const FOG = STYLE.fog;
 const FOG_NEAR = Object.fromEntries(Object.entries(FOG).map(([k, v]) => [k, Math.log(v[0])]));
 const FOG_FAR = Object.fromEntries(Object.entries(FOG).map(([k, v]) => [k, Math.log(v[1])]));
 const HAZE = { fog: 1 };
