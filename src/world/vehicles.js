@@ -683,7 +683,9 @@ export function addVehicles(data, group, paint, parking = {}) {
     const r = (a * Math.PI) / 180, ux = Math.cos(r), uz = -Math.sin(r);
     return Array.from({ length: n }, (_, i) => ({ x: x + ux * (i - (n - 1) / 2) * gap, z: z + uz * (i - (n - 1) / 2) * gap, a: r, i }));
   });
+  const loans = (parking.loan || []).map(({ kind, x, z, a }) => [TYPES.find((T) => T.kind === kind), { x, z, a: (a * Math.PI) / 180, loan: true }]);
   const docks = row(parking.scooter || [], 0.9), extra = [
+    ...loans,
     ...row(parking.moto || [], 1.2).map((s) => [TYPES.find((T) => T.kind === 'motorcycle'), s]),
     ...docks.filter((s, k) => k % 4 !== 3).map((s) => [TYPES.find((T) => T.kind === 'scooter'), s]),
     ...(parking.boat || []).map(({ kind, x, z, a }) => [TYPES.find((T) => T.kind === kind), { x, z, a: (a * Math.PI) / 180 }]),
@@ -743,6 +745,8 @@ export function addVehicles(data, group, paint, parking = {}) {
     const shift = sl.cls === 'bus' ? BASE.bus.L / 2 - T.L / 2 : 0;
     return { x: sl.x + Math.sin(sl.a) * shift, z: sl.z + Math.cos(sl.a) * shift, a: sl.a, hx: T.W / 2 + 0.08, hz: T.L / 2 + 0.08 };
   };
+  const held = loans.map(([T, s]) => ({ x: s.x, z: s.z, a: s.a, hx: T.W / 2 + 0.3, hz: T.L / 2 + 0.3 }));
+  for (let i = slots.length - 1; i >= 0; i--) if (held.some((b) => overlap(box2(slots[i], BASE[slots[i].cls]), b))) slots.splice(i, 1);
   for (const sl of slots) {
     sl.box = box2(sl, BASE[sl.cls]);
     const k = cell(sl.x, sl.z);
@@ -775,10 +779,11 @@ export function addVehicles(data, group, paint, parking = {}) {
     const paintIx = Math.floor(hash(sl.n * 2 + 2) * T.paints.length);
     place(geo(T.kind + paintIx, T, T.paints[paintIx]), T, paintIx, b.x, b.z, sl.a);
   }
-  extra.forEach(([T, { x, z, a }], i) => {
+  extra.forEach(([T, { x, z, a, loan }], i) => {
     const paintIx = Math.floor(hash(i * 7 + 3) * T.paints.length);
     place(geo(T.kind + paintIx, T, T.paints[paintIx]), T, paintIx, x, z, a);
     list[list.length - 1].roll = T.spec.kickstand ?? 0;
+    if (loan) list[list.length - 1].loan = true;
   });
   const mesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, verts), 0, mat), gmesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, gverts), 0, glassMat);
   gmesh.frustumCulled = false;

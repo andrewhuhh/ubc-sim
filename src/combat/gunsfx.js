@@ -62,11 +62,6 @@ export class GunSfx {
         this.noise(out, t + 0.24, { f: 2600, q: 2, gain: 0.11 * v, dur: 0.03 });
         this.noise(out, t + 0.37, { f: 1900, q: 2, gain: 0.13 * v, dur: 0.035 });
       }
-    } else if (id === 'club') {
-      this.noise(out, t, { type: 'highpass', f: 1800 * j, gain: 0.34 * v, dur: 0.03 });
-      this.tone(out, t, { type: 'square', f: 140 * j, f1: 45, gain: 0.24 * v, dur: 0.09 });
-      this.noise(out, t + 0.005, { type: 'lowpass', f: 2600, f1: 220, gain: 0.32 * v, dur: 0.28, rate: 0.8 });
-      this.noise(out, t + 0.11, { type: 'lowpass', f: 900, f1: 160, gain: 0.08 * v, dur: 0.5, rate: 0.6 });
     } else if (id === 'bow') {
       this.tone(out, t, { type: 'triangle', f: 118 * j, f1: 92, gain: 0.3 * v * (0.5 + 0.5 * charge), dur: 0.16 });
       this.tone(out, t, { f: 236 * j, f1: 180, gain: 0.08 * v, dur: 0.1 });

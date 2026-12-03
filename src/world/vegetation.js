@@ -107,8 +107,8 @@ function decode(b64, minx, minz, each) {
   }
 }
 
-/** Adds the canopy-map trees in data.veg to data.trees as [x, z, scale, conifer, species], the species by height, except on pitches and tracks (floodlights and goals read as crowns). Call before anything filters the trees. */
-export function plantRealTrees(data) {
+/** Adds the canopy-map trees in data.veg to data.trees as [x, z, scale, conifer, species], the species by height, except on pitches and tracks (floodlights and goals read as crowns). QUALITY.decor thins them, except where keep(x, z) holds (the parkour lines, whose swing anchors must match on every preset). Call before anything filters the trees. */
+export function plantRealTrees(data, keep = null) {
   if (!data.veg?.trees) return 0;
   const before = data.trees.length;
   const fields = new Map();
@@ -119,7 +119,7 @@ export function plantRealTrees(data) {
   }
   const onField = (x, z) => (fields.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)) || []).some((a) => pointInRing(a.p, x, z) && !(a.h || []).some((h) => pointInRing(h, x, z)));
   decode(data.veg.trees, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
-    if (hash(x, z, 9) > QUALITY.decor || onField(x, z)) return;
+    if ((hash(x, z, 9) > QUALITY.decor && !keep?.(x, z)) || onField(x, z)) return;
     const h = v / 5, sp = h >= 27 ? FIR : h >= 22 ? CEDAR : h >= 15 ? OAK : h >= 9.5 || hash(x, z, 10) < 0.55 ? MAPLE : ORNAMENTAL;
     const t = [Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(Math.min(1.4, Math.max(0.7, h / SPECIES[sp].H)) * 100) / 100, SPECIES[sp].conifer ? 1 : 0, sp];
     REAL.add(t);

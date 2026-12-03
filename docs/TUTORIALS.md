@@ -11,7 +11,7 @@ Only four situations now interrupt play. Each asks for a decision that a new pla
 | Fishing | Charging and releasing the first cast | Fishing from a boat, reeling and line tension, legendary ambushes, catch grades |
 | Farming, shopping and rewards | Taking a packet from a seed cabinet and planting it at the farm | Buying and selling at a stall, study rewards, opening parcels, selling spare copies |
 | Tables and wagers | Bidding or calling in Liar’s Dice | Table controls, horse bet types, challenging a friend and accepting a coin flip |
-| Clubs, venues and races | — | Archery, gun club, painting the cairn, hackathon jobs, café orders, and dance timing |
+| Clubs, venues and races | — | Archery, painting the cairn, café orders, and dance timing |
 | Paintball | — | Desktop and touch marker controls; standalone paintball is currently disabled, so it should not be advertised as available |
 
 **Boundary.** An interaction prompt answers “what can I do here *now*?” Its key label, a reel’s tension gauge, a race countdown, notebook unread dot, and a failed-action toast still need to reflect the current state every time. They are not tutorial popups. The skippable name/look flow and the control listings in Settings stay separate from Tips.

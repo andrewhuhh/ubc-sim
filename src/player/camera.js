@@ -32,7 +32,7 @@ const TUMBLE_MAX = 0.35;
 const SWAY = 0.04;
 const LEAN = 0.08;
 const JOLT = 4;
-const DOLLY = { widen: 9, narrow: 6, accel: 8, rate: 7, step: 0.012, reach: 0.1 };
+const DOLLY = { widen: 9, narrow: 6, accel: 8, rate: 4, calm: 2, ease: 4, step: 0.012, reach: 0.1 };
 const UP = new THREE.Vector3(0, 1, 0);
 const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 const clamp = (x, m) => Math.max(-m, Math.min(m, x));
@@ -74,6 +74,7 @@ export class CameraRig {
     this.rp = [new THREE.Vector3(), new THREE.Vector3()];
     this.r = new THREE.Vector3();
     this.sway = new THREE.Vector3();
+    this.felt = 0;
     this.he = new THREE.Euler(0, 0, 0, 'YXZ');
     this.hq = new THREE.Quaternion();
     this.hw = new THREE.Quaternion();
@@ -256,7 +257,9 @@ export class CameraRig {
     this.aiming = aiming;
     const table = this.ctx.focus?.();
     const focus = table || (this.ctx.selfie?.() ? null : this.ctx.held?.());
-    const surge = !D && !P.riding && mode !== 'char' && !focus ? (LEVEL[settings.speedFx] ?? 1) * Math.tanh((this.ctx.surge?.() || 0) / DOLLY.accel) : 0;
+    const raw = !D && !P.riding && mode !== 'char' && !focus ? this.ctx.surge?.() || 0 : 0;
+    this.felt += (raw - this.felt) * (1 - Math.exp(-DOLLY.ease * dt));
+    const surge = (LEVEL[settings.speedFx] ?? 1) * Math.tanh(Math.sign(this.felt) * Math.max(0, Math.abs(this.felt) - DOLLY.calm) / DOLLY.accel);
     this.kick += ((surge > 0 ? DOLLY.widen : DOLLY.narrow) * surge - this.kick) * (1 - Math.exp(-DOLLY.rate * dt));
 
     const sh = this.shoulder;

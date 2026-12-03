@@ -38,6 +38,12 @@ const groups = [
       ['flashlight', 'Light the path', 'beam', 'On foot', 'Flashlight',
         'Your flashlight points where you look while you’re on foot.',
         TOUCH ? 'With a connected keyboard, use {flashlight} to switch it on or off.' : 'Press {flashlight} to switch it on or off.'],
+      ['kick', 'Kick a ball around', 'ball', 'Pickup soccer', 'Tap · Hold',
+        'Balls lie on the centre spots at MacInnes Field, South Turf and the Totem Park pitch. Run into one to dribble it.',
+        TOUCH ? 'Tap the ball button to kick where you look, and hold it to kick harder. Jump into a high ball to head it.' : 'Use {kick} to kick where you look, and hold it to kick harder. Jump into a high ball to head it.'],
+      ['shoot', 'Shoot a basket', 'ball', 'Pickup basketball', 'Hold · Release',
+        'Basketballs lie on the free-throw lines at the Nest court and the Totem Park court. Use {interact} to pick one up or put it down.',
+        TOUCH ? 'Face the hoop and tap the ball button to shoot. Hold it a moment before letting go for a clean shot.' : 'Face the hoop and use {kick} to shoot. Hold it a moment before letting go for a clean shot.'],
     ],
   },
   {
@@ -58,6 +64,12 @@ const groups = [
       ['scooter', 'Rent and dock a scooter', 'scooter', 'Lyme rack', 'Unlock > Ride > Dock',
         'Check the unlock fee at a Lyme rack before taking a scooter.',
         'Get off beside any Lyme rack to dock it.'],
+      ['carmeet', 'Race at a car meet', 'car', 'Club coupe', 'Ready · 0:10',
+        'Talk to the marshal at the meet, then take a club coupe. Use {ready} from the driver’s seat.',
+        'Once everyone is ready the countdown drops to ten seconds. Marshals with orange flags mark each checkpoint.'],
+      ['clubrace', 'Race with a club', 'bike', 'Club meetup', 'Ready · 0:10',
+        'Talk to the club at its meetup. Rides need your own bike, runs are on foot. Use {ready} when set.',
+        'Club races are first person in Standard mode. Your view and mode come back after.'],
       ['swim', 'Swim to shore', 'swim', 'Sprint stroke', 'Faster',
         TOUCH ? 'Push the stick past its ring to swim faster.' : 'Hold {sprint} to swim faster.',
         'Swim into the edge to climb out.'],
@@ -128,9 +140,6 @@ const groups = [
       ['planting', 'Tend the farm', 'farm', 'Farm plot', 'Seed > Tend > Harvest',
         'Aim at a cabinet drawer to take a seed. Hold a packet, find open ground at the farm and use {plant}.',
         'Tend and harvest with {interact}, then fill the market board\u2019s orders for a bonus.'],
-      ['hackathon', 'Fix a failing build', 'hackathon', 'ICICS Hack Night', 'Merge conflict > Whiteboard',
-        'Read the station named next to the failing job and run there.',
-        'Use {interact} before its countdown expires to fix the job.'],
       ['bluechip', 'Work a café shift', 'cookie', 'Blue Chip Cookies', 'Order · Choc chip',
         'Read the customer’s order at the Blue Chip counter.',
         TOUCH ? 'Tap the matching menu item before the customer leaves. Faster service earns bigger tips.' : 'Use the item’s key on the menu, such as {weapon1} for Choc chip. Faster service earns bigger tips.'],
@@ -142,12 +151,9 @@ const groups = [
       ['dance', 'Follow the beat', 'dance', 'Cha-cha', 'Step on the line',
         TOUCH ? 'Watch the arrows travel along the four tracks. Tap the matching step as it reaches the line.' : 'As each arrow reaches the line, hit its movement key: {forward} {back} {left} {right}.',
         'Time each step to build a combo. Use {interact} to stop.'],
-      ['archery', 'Draw and loose an arrow', 'archery', 'Archery range', 'Draw',
+      ['archery', 'Draw and loose an arrow', 'archery', 'UBC Archers', 'Draw',
         TOUCH ? 'Tap the scope to aim. Hold the fire button to draw.' : 'Use {aim} to aim. Hold the left mouse button to draw.',
         'Release to loose the arrow. A full draw flies flatter than a short one.'],
-      ['gunclub', 'Start the three-box drill', 'gunclub', 'Three Box Drill', 'Stand by > Beep',
-        'Stand inside the red box and use {interact} to make ready.',
-        'Wait for the beep before hitting the targets. Use {reload} to reload.'],
       ['cairn', 'Repaint the cairn', 'cairn', 'Engineering Cairn', 'Paint coverage',
         'Move close enough for your paint to reach the face you’re looking at.',
         'Hold fire and move around the cairn. Cover every face in red before Security arrives.'],
@@ -205,7 +211,7 @@ const touchActions = { interact: 'the action prompt', ready: 'Ready', rod: 'the 
 function controls(text) {
   return text.replace(/\{(\w+)\}/g, (_, id) => {
     if (TOUCH && touchActions[id]) return '<b>' + touchActions[id] + '</b>';
-    if (id === 'cast') return 'the left mouse button' + (K.bound(id).length ? ' or ' + K.hint(id) : '');
+    if (id === 'cast' || id === 'kick') return 'the left mouse button' + (K.bound(id).length ? ' or ' + K.hint(id) : '');
     return K.bound(id).length ? K.hint(id) : '<b>' + K.label(id) + ' (unbound)</b>';
   });
 }
@@ -214,6 +220,7 @@ const indexable = ([id]) => PAINTBALL_OPEN || !id.startsWith('paintball');
 const number = (n) => String(n + 1).padStart(2, '0');
 const svg = (body, view = '0 0 240 120') => '<svg viewBox="' + view + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
 const figures = {
+  ball: '<circle cx="120" cy="60" r="40"/><path d="m120 42 17 12-6 20h-22l-6-20zM120 20v22M137 54l25-8M131 74l14 20M109 74l-14 20M103 54l-25-8"/>',
   phone: '<rect x="95" y="9" width="50" height="100" rx="8"/><path d="M110 15h20M111 101h18"/><rect x="103" y="35" width="12" height="12" rx="3"/><rect x="125" y="35" width="12" height="12" rx="3"/><rect x="103" y="56" width="12" height="12" rx="3"/><rect x="125" y="56" width="12" height="12" rx="3"/>',
   book: '<path d="M40 28q36-10 80 10 40-20 80-10v66q-40-9-80 10-40-19-80-10zM120 38v66M54 43q26-5 51 7M54 57q26-5 51 7M54 72q20-4 37 2M137 50q18-9 42-8M137 65q18-9 42-8"/>',
   pack: '<rect x="82" y="30" width="76" height="73" rx="15"/><path d="M104 29v-7q0-17 16-17t16 17v7M88 59h63M91 72h57v20H91zM138 61v7"/>',
