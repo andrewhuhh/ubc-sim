@@ -207,14 +207,16 @@ export function addMarkings(data, group, drape) {
   }
 
   let fx = Infinity, fz = Infinity;
-  const reach = QUALITY.markRange + TILE / 2;
+  let rev = -1;
   return {
     props,
     crosswalks: walks.length,
     update(focus) {
-      if (!focus || Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 10) return;
+      if (!focus || (Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 10 && rev === QUALITY.rev)) return;
       fx = focus.x;
       fz = focus.z;
+      rev = QUALITY.rev;
+      const reach = QUALITY.markRange + TILE / 2;
       for (const t of meshes) t.m.visible = Math.abs(t.x - fx) < reach && Math.abs(t.z - fz) < reach;
     },
   };

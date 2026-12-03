@@ -14,9 +14,9 @@ export function messagesApp({ social, isOpen, toast }) {
   const drawList = () => {
     view.hidden = true;
     list.hidden = false;
-    list.innerHTML = !social.ready ? '<p class="ph-empty">Messages need a connection.</p>' : social.threads.length
+    list.innerHTML = !social.ready ? '<p class="ui-empty">Messages need a connection.</p>' : social.threads.length
       ? '<ul class="ui-group ms-threads">' + social.threads.map((t) => '<li class="ui-row' + (t.unread ? ' unread' : '') + '" data-code="' + esc(t.code) + '">' + face(t.look || social.friends.get(t.code)?.look, t.name) + '<span class="fr-name"><b>' + esc(t.name || 'Player') + '</b><small>' + (t.last.from === social.code ? 'You: ' : '') + esc(t.last.body) + '</small></span><small class="ms-when">' + when(t.last.at) + '</small></li>').join('') + '</ul>'
-      : '<p class="ph-empty">No messages yet.</p>';
+      : '<p class="ui-empty">No messages yet.</p>';
     paintFaces(list);
   };
   const drawThread = (scroll) => {

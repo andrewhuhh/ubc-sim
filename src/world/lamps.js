@@ -123,7 +123,7 @@ export function addLamps(data, group, paint) {
     return m.compose(pos.set(x, heads[i] - 4.42, z), q, one);
   });
   halo.computeBoundingSphere();
-  let cx = Infinity, cz = Infinity;
+  let cx = Infinity, cz = Infinity, rev = -1;
   const T = 2, R = 11;
   const x0 = Math.min(...spots.map((s) => s[0])) - R - T, z0 = Math.min(...spots.map((s) => s[1])) - R - T;
   const nx = Math.ceil((Math.max(...spots.map((s) => s[0])) + R + T - x0) / T), nz = Math.ceil((Math.max(...spots.map((s) => s[1])) + R + T - z0) / T);
@@ -164,9 +164,10 @@ export function addLamps(data, group, paint) {
   return {
     count: spots.length,
     update(focus) {
-      if (!focus || Math.hypot(focus.x - cx, focus.z - cz) < 10) return;
+      if (!focus || (Math.hypot(focus.x - cx, focus.z - cz) < 10 && rev === QUALITY.rev)) return;
       cx = focus.x;
       cz = focus.z;
+      rev = QUALITY.rev;
       for (const m of [...near, ...mid]) m.count = 0;
       const c = Math.ceil(QUALITY.lampFar / CELL), ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
       for (let i = -c; i <= c; i++) {

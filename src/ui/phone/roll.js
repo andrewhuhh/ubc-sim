@@ -16,7 +16,7 @@ export function photosApp() {
     open = null;
     el.innerHTML = '<h3 class="ui-h">' + shots.length + ' / ' + PHOTO_CAP + '</h3>'
       + (shots.length ? '<div class="pr-grid">' + shots.map((p) => '<button type="button" class="pr-thumb' + (p.pinned ? '' : ' off') + '" data-id="' + p.id + '" aria-label="' + esc(p.where || 'Photo') + '"><img src="' + p.thumb + '" alt=""></button>').join('') + '</div>'
-        : '<p class="ph-empty">No photos yet. Press ' + K.hint('camera') + ' or open Camera to take one.</p>');
+        : '<p class="ui-empty">No photos yet. Press ' + K.hint('camera') + ' or open Camera to take one.</p>');
   };
 
   const view = async (id) => {

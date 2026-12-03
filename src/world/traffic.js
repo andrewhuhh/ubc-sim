@@ -6,6 +6,7 @@ import { bake } from './furniture.js';
 import { paintMaterial, readable } from '../render/paint.js';
 import { addEmitter } from '../render/emitters.js';
 import { FLEET } from './trafficdata.js';
+import { QUALITY } from '../core/quality.js';
 import { planTraffic, poseNow, stopsOf } from './trafficplan.js';
 
 const AT_STOP = 30;
@@ -105,9 +106,9 @@ export class Traffic {
 
   /** Poses every vehicle within FLEET.range of `focus` at server time `ms` and moves its colliders. */
   update(ms, focus) {
-    const blink = ms % 760 < 380, R = FLEET.range;
+    const blink = ms % 760 < 380, R = FLEET.range, cars = Math.round(FLEET.cars * QUALITY.traffic);
     for (const it of this.items) {
-      const p = poseNow(it.V, ms, pose), on = !!p && Math.abs(p.x - focus.x) < R && Math.abs(p.z - focus.z) < R;
+      const p = poseNow(it.V, ms, pose), on = !!p && (it.V.bus || it.V.paint < cars) && Math.abs(p.x - focus.x) < R && Math.abs(p.z - focus.z) < R;
       if (on !== it.on) {
         it.on = on;
         it.root.visible = on;

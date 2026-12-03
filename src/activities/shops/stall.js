@@ -7,7 +7,7 @@ import { buyBox } from '../../economy/inventory.js';
 import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
-import { makeParcel } from '../../ui/sewing/sewmodels.js';
+import { makeParcel } from '../../ui/parcels/parcelmodels.js';
 import { Thumbs } from '../../render/dressroom.js';
 
 // A seller's counter in the world: the boxes as parcels by tier with price tags, a We-buy tray where sold items
@@ -27,7 +27,7 @@ const _v = new THREE.Vector3();
 let shared = null, thumbs = null;
 const propMat = () => shared || (shared = propMaterial());
 
-/** A box's icon: its parcel rendered with its label, the same thumbnail the sewing kit's shelf shows. Cached. */
+/** A box's icon: its parcel rendered with its label, the same thumbnail the Parcels shelf shows. Cached. */
 function icon(b) {
   thumbs ||= new Thumbs({ size: 128 });
   return thumbs.cache.get('box:' + b.id) || thumbs.shoot({ key: 'box:' + b.id, make: () => {
