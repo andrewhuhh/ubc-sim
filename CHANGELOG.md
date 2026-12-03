@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Change your name from Settings → Online as well as the Look app: it saves on Save, Enter or leaving the field, at most once an hour (a new player's first name and one fix in their first 10 minutes are free), and names with swear words or slurs are refused, in any spelling. Other players, chat, news, races and tables always show the name the server stored.
+
 - Seasons on every plant, live with the game clock: fresh green and blossom in spring, deep green then dry grass in late summer, maples red and orange, oaks brown, birches yellow in fall with leaves thinning and litter under the trees, bare or sparse deciduous trees and browner grass in winter, and a light snow tint while it snows. Conifers stay green, and each tree turns on its own schedule.
 - Named OSM sites: colleges, residences, research fields and construction sites get a label, a dashed outline on the map, a Map search entry and the location readout. Saint John's College shows as the Lower Mall Precinct construction site (hoarding, crane, trailers) and Totem Field as research plots with the climate station; UBC Farm's research plots get signs, and emergency phones light up blue at night.
 - `data/campus.json` carries more OSM: a `sites` list, addresses, operators, websites, descriptions, artists, inscriptions and UBC building numbers, building entrances and path surfaces. `tools/osm-coverage.py` audits what OSM has against it; the table and schema are in `docs/OSM-COVERAGE.md`.
