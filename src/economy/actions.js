@@ -8,6 +8,8 @@ import { price, category, itemOf, piecePrice } from './prices.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
+import { earnPct, sellPct, incomePct, tuneBite } from './gear.js';
+import { HOUR } from '../core/realtime.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf, temperOf, ambushOf } from '../activities/fishing/fishloot.js';
@@ -100,9 +102,9 @@ export function shopTags(hour, wet) {
 export const shopMod = (shop, tags) => Object.entries(shop.mod).reduce((m, [t, v]) => (tags.has(t) ? m * v : m), 1);
 
 /** How much of a kind the shop has bought lately, decayed by GLUT.half. */
-export function satOf(shops, shopId, key, now) {
+export function satOf(shops, shopId, key, now, half = GLUT.half) {
   const s = shops.sat[shopId]?.[key];
-  return s ? s[0] * Math.pow(0.5, (now - s[1]) / GLUT.half) : 0;
+  return s ? s[0] * Math.pow(0.5, (now - s[1]) / half) : 0;
 }
 
 /** The price a shop pays for one item when it has bought `sat` of its kind lately, in cents (0 when it doesn't buy it). */
@@ -144,13 +146,36 @@ function draw(meter, key, { burst, perMin }, want, now) {
   return got;
 }
 
-function place(bag, e, u, at) {
-  const uid = Number.isInteger(u) && u > 0 && u <= UID_MAX && !bag.items.some((x) => x.u === u) ? u : bag.next;
+/** Puts an item in the bag on uid `u` when it is free and, for a new item (not `old`), not below `bag.next`, so a uid is never used twice. */
+function place(bag, e, u, at, old = false) {
+  const uid = Number.isInteger(u) && u > 0 && u <= UID_MAX && (old || u >= bag.next) && !bag.items.some((x) => x.u === u) ? u : bag.next;
   const item = { ...e, u: uid, at };
   bag.items.push(item);
   bag.next = Math.max(bag.next, uid + 1);
   return item;
 }
+
+const USES = new Set(['take', 'pack', 'sell', 'order']);
+
+/**
+ * The action with each backpack item it uses (`us` of take, pack, sell and order, `u` of open) passed through
+ * `to`. An item is named by its uid, or, while the act that makes it hasn't been confirmed, by that act as
+ * `'<cid>:<n>'` (net/ledger.js). Returns the action itself when nothing changes.
+ */
+export function retarget(a, to) {
+  if (USES.has(a?.t) && Array.isArray(a.us)) {
+    const us = a.us.map(to);
+    return us.some((u, i) => u !== a.us[i]) ? { ...a, us } : a;
+  }
+  if (a?.t === 'open' && a.u != null) {
+    const u = to(a.u);
+    return u !== a.u ? { ...a, u } : a;
+  }
+  return a;
+}
+
+/** Whether the action still names an item by the act that makes it instead of by its uid. */
+export const named = (a) => (USES.has(a?.t) && Array.isArray(a.us) ? a.us.some((u) => typeof u === 'string') : a?.t === 'open' && typeof a.u === 'string');
 
 function remove(bag, us) {
   const set = new Set(Array.isArray(us) ? us : []), out = bag.items.filter((x) => set.has(x.u));
@@ -170,6 +195,9 @@ function remove(bag, us) {
  * rain-only mushrooms need rain in their spawn window.
  * `ctx.fix` (server only) is where the region last placed the player, { x, z, mode, at }, or null when it
  * hasn't; a cast checks its thrower against it.
+ * `ctx.gear` is what the worn clothing adds up to (economy/gear.js gearOf): the server passes the saved look's, the
+ * browser its own as a prediction. It raises payouts, sales and order pay (held to INCOME_CAP per payment), times
+ * bites and the hook window, and runs the set modifiers; it never touches boxes, paintball or timed runs.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
@@ -190,7 +218,7 @@ function remove(bag, us) {
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
  */
-export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null }) {
+export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
     case 'earn': {
@@ -200,9 +228,11 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!(want > 0)) return { ok: false, err: 'bad_amount' };
       let c = want;
       if (meter) c = draw((meter.pay ||= {}), a.src, def, Math.min(c, def.max), now);
+      const clipped = c < want;
+      if (gear) c += Math.floor((c * earnPct(gear, a.src)) / 100);
       c = Math.min(c, WALLET_MAX - w.cents);
       w.cents += c;
-      return { ok: true, c, clipped: c < want };
+      return { ok: true, c, clipped };
     }
     case 'spend': {
       const c = int(a.c);
@@ -221,8 +251,13 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       return { ok: true, c: it.price };
     }
     case 'ride': {
-      const c = RIDES[a.kind];
+      let c = RIDES[a.kind];
       if (!c) return { ok: false, err: 'bad_item' };
+      const pass = gear?.mods?.ride;
+      if (pass === 'all' || (pass === 'hour' && meter && now - (meter.ride ?? -Infinity) >= HOUR)) {
+        if (pass === 'hour') meter.ride = now;
+        return { ok: true, c: 0, free: true };
+      }
       if (c > w.cents) return { ok: false, err: 'funds' };
       w.cents -= c;
       return { ok: true, c };
@@ -253,9 +288,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !shop.buys[category(e)] || !itemOf(e))) return { ok: false, err: 'bad_item' };
       const m = shopMod(shop, shopTags(hourAt(now), weather === 'rain' || weather === 'snow')), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
+      const half = GLUT.half * (gear?.mods?.glut ?? 1);
       for (const e of list) {
-        const k = kindOf(e), n = satOf(s.shops, shop.id, k, now);
-        c += quote(shop, e, m, n);
+        const k = kindOf(e), n = satOf(s.shops, shop.id, k, now, half), q = quote(shop, e, m, n);
+        c += gear ? Math.round(q * (1 + sellPct(gear, shop.id, e, now) / 100)) : q;
         sat[k] = [n + 1, now];
       }
       remove(bag, us);
@@ -313,7 +349,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (meter) {
         if (now - (meter.cast || 0) < Math.max(LINE.gap, meter.wind || 0)) return { ok: false, err: 'too_fast' };
         meter.cast = now;
-        meter.wind = (d / (LINE.reel * (!a.perfect && rod?.cast ? rod.cast.miss : 1))) * 1000 * LINE.slack;
+        meter.wind = gear?.mods?.reel ? 0 : (d / (LINE.reel * (!a.perfect && rod?.cast ? rod.cast.miss : 1))) * 1000 * LINE.slack;
       }
       const thrown = at && from && Math.abs(Math.hypot(at[0] - from[0], at[1] - from[1]) - d) <= LINE.aim;
       const fz = thrown && !ZONES[a.zone].fresh ? frenzyAt(now, ...at) : null;
@@ -322,7 +358,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const tags = conditions(zone, weather, now), real = new Set(tags), sk = meter?.sk || 0, S = rod?.streak ?? STREAK;
       if (a.perfect) tags.add('perfect');
       const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, shiny: shinyOdds(rod, sk) }), it = c.item;
-      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: bitePlan(it, tags, rand, !!fz, rod), ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
+      const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: tuneBite(bitePlan(it, tags, rand, !!fz, rod), gear), ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
       const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && !!a.amb, rod?.ambush?.p);
       if (am) line.am = am;
       if (meter) meter.line = line;
@@ -371,7 +407,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         if (meter) meter.line = next;
         return { ok: true, ambush: next };
       }
-      const g = gradeOf(c, { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: rod?.fight?.red ? 0 : num(q.s, 0, 99) ?? 99, slack: num(q.l, 0, 99) ?? 99, reel });
+      const g = gradeOf(c, { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: rod?.fight?.red ? 0 : Math.max(0, (num(q.s, 0, 99) ?? 99) - (gear?.mods?.snaps || 0)), slack: num(q.l, 0, 99) ?? 99, reel });
       if (meter) {
         meter.wind = 0;
         if (c.item.kind !== 'junk' && c.item.kind !== 'treasure') meter.sk = g >= 2 ? Math.min((rod?.streak ?? STREAK).max, (meter.sk || 0) + 1) : 0;
@@ -384,7 +420,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'forage': {
       const spec = FUNGUS[a.id];
       if (!spec) return { ok: false, err: 'bad_item' };
-      if (spec.rainOnly && !rainedBetween(Math.floor(now / SPAWN_WINDOW) * SPAWN_WINDOW - 3600000, now)) return { ok: false, err: 'no_rain' };
+      if (spec.rainOnly && !rainedBetween(Math.floor(now / SPAWN_WINDOW) * SPAWN_WINDOW - HOUR * (1 + (gear?.mods?.rain || 0)), now)) return { ok: false, err: 'no_rain' };
       if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
       const [lo, hi] = spec.kg;
       const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * (weather === 'rain' ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
@@ -418,10 +454,11 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const c = payOf(orderAt(a.slot, win), list);
       if (meter && draw((meter.pay ||= {}), 'order', ORDER_PAY, c, now) < c) return { ok: false, err: 'too_fast' };
       remove(bag, us);
+      const paid = c + (gear ? Math.floor((c * incomePct(gear, 'orderPay')) / 100) : 0);
       for (const k of Object.keys(s.orders.done)) if (Number(k.split(':')[1]) < windowOf(Number(k[0]), now)) delete s.orders.done[k];
       s.orders.done[key] = 1;
-      w.cents += Math.min(c, WALLET_MAX - w.cents);
-      return { ok: true, c, n: list.length, slot: a.slot };
+      w.cents += Math.min(paid, WALLET_MAX - w.cents);
+      return { ok: true, c: paid, n: list.length, slot: a.slot };
     }
     case 'tend': {
       const p = s.plots[a.id];
@@ -440,7 +477,9 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const [lo, hi] = crop.range;
       const v = meter || !Number.isFinite(a.v) ? lo + (hi - lo) * (0.15 + rand() * 0.85) : num(a.v, lo, hi);
       delete s.plots[a.id];
-      return { ok: true, v, item: place(bag, { k: 'garden', id: crop.id, v: Math.round(v * 100) / 100 }, a.u, now) };
+      const item = place(bag, { k: 'garden', id: crop.id, v: Math.round(v * 100) / 100 }, a.u, now);
+      const back = meter && gear?.mods?.seed && bag.items.length < BAG_MAX && rand() < gear.mods.seed ? place(bag, { k: 'seed', id: crop.id }, null, now) : null;
+      return { ok: true, v, item, ...(back ? { back } : {}) };
     }
   }
   return { ok: false, err: 'bad_action' };
@@ -461,7 +500,7 @@ export function cleanState(src, cap = WALLET_MAX) {
     const e = it?.k === 'basket' && it.id === 'farm' && Array.isArray(it.items)
       ? { k: 'basket', id: 'farm', items: it.items.filter((id) => itemOf({ k: 'produce', id })).slice(0, 40) }
       : cleanItem(it);
-    if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0);
+    if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0, true);
   }
   s.backpack.next = Math.max(s.backpack.next, Math.min(UID_MAX, Math.round(Number(src?.backpack?.next) || 1)));
   const sat = src?.shops?.sat;

@@ -13,6 +13,7 @@ export const FLEET = {
   layover: 20,
   giveWay: [1.2, 3.5],
   stopSign: 2,
+  calm: [4.2, 5.5],
   signal: 3,
 };
 

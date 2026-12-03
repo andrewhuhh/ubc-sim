@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
+import { fetchRelease } from '../core/loading.js';
 
 export const WATER_LEVEL = -1.1;
 export const GROUND = 0.12;
@@ -14,7 +15,7 @@ const DRY = WATER_LEVEL - 0.6;
 let levels = [];
 
 export async function loadTerrain(url = 'data/terrain.bin') {
-  let buf = await (await fetch(url)).arrayBuffer();
+  let buf = await (await fetchRelease(url)).arrayBuffer();
   const magic = new Uint8Array(buf, 0, 2);
   if (magic[0] === 0x1f && magic[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const view = new DataView(buf);

@@ -4,7 +4,8 @@ import { POST } from '../../world/colliders.js';
 import { HACKATHON as C } from './clubdata.js';
 import { Cast, castLook } from '../../npc/cast.js';
 import { earn } from '../../economy/wallet.js';
-import { frame, merge, post, block, solid, canvasTex, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { frame, merge, post, block, solid, canvasTex, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { mapIcon } from '../../ui/maptiles.js';
 import { bindings as K } from '../../core/bindings.js';
 import { clock } from '../../core/realtime.js';
 
@@ -159,7 +160,7 @@ export class Hackathon {
     KEYS.forEach((_, i) => { this.marks.setMatrixAt(i, zero); this.marks.setColorAt(i, c.set('#f2a900')); });
     for (const o of [this.screen, this.board]) o.castShadow = true;
     scene.add(this.screen, this.board, this.marks);
-    mapIcon(this.ctx.mapImage, C.at[0], C.at[1], (g, x, y) => {
+    mapIcon(this.ctx.mapTiles, C.at[0], C.at[1], (g, x, y) => {
       g.fillStyle = '#002145';
       g.font = '800 9px system-ui, sans-serif';
       g.textAlign = 'center';
