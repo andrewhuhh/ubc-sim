@@ -461,16 +461,16 @@ describe('ledger: the economy on a device', () => {
     expect(r.ok).toBe(true);
     expect(r.out.box).toBe(box.id);
     await led(a, ({ economy }) => {
-      expect(economy().wallet.cents).toBe(5000 - box.price);
+      expect(economy().wallet.cents).toBe(5000 - box.intro);
       expect(economy().backpack.items).toEqual([]);
     });
-    expect((await server(a)).data.sections.wallet.keys.wallet.cents).toBe(5000 - box.price);
+    expect((await server(a)).data.sections.wallet.keys.wallet.cents).toBe(5000 - box.intro);
     expect(queued(a)).toEqual([]);
     apiDown.on = true;
     const again = led(a, ({ request }) => request({ t: 'open', u: 5 }));
     await vi.advanceTimersByTimeAsync(100);
     expect(await again).toEqual({ ok: false, err: 'offline' });
-    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(5000 - box.price));
+    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(5000 - box.intro));
     expect(queued(a)).toEqual([]);
   });
 });

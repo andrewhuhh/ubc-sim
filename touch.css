@@ -85,6 +85,7 @@ body.touch #pb-loadout { top: calc(var(--st) + 186px); right: calc(var(--sr) + v
 body.touch #call-chip { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); right: auto; left: 50%; transform: translateX(-50%); }
 body.touch #toast { top: 30%; max-width: min(80vw, 460px); font-size: var(--ui-t-sm); }
 body.touch #npc-card { bottom: auto; top: calc(30% + var(--ui-s7) + var(--ui-s4)); }
+body.touch #run { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1)); left: var(--sl); width: calc(var(--ui-s7) * 4 + var(--ui-s4)); }
 body.touch #club-hud { top: var(--st); width: min(260px, 60vw); }
 body.touch #players { top: calc(var(--st) + var(--ui-s7) + var(--ui-s2)); }
 body.touch #fps { top: auto; bottom: var(--ui-s1); left: 50%; transform: translateX(-50%); }
@@ -133,10 +134,11 @@ body.touch .ui-card { max-height: calc(100% - var(--ui-s5)); }
   .ph-device { right: 50%; translate: 50% 0; }
   body.intro .ph-device { top: var(--vvt, 0px); right: 0; width: 100%; height: var(--vvh, 100dvh); aspect-ratio: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; translate: none; transform: translateY(100%); }
   body.intro #phone.held-in .ph-device { transform: none; }
-  body.intro .ph-bar, body.intro #credits { display: none; }
+  body.intro #phone:not(.risen) .ph-device { transform: translateY(100%); }
+  body.intro .ph-bar, body.intro #credits, body.intro .ph-hand { display: none; }
   body.intro .ph-screen { border-radius: 0; }
   body.intro .ph-device[data-screen="onboard"] .ph-screen { background: none; }
-  body.intro .ph-hero { padding-top: calc(env(safe-area-inset-top) + var(--ui-s6)); }
+  body.intro .ph-hero { padding-top: calc(env(safe-area-inset-top) + var(--ui-s7) + var(--ui-s4)); }
   body.intro .ph-form { padding-bottom: calc(calc(var(--ui-s3) + var(--ui-s0)) + env(safe-area-inset-bottom)); }
   body.intro .ph-lock { padding: calc(env(safe-area-inset-top) + var(--ui-s7)) var(--ui-s5) calc(env(safe-area-inset-bottom) + var(--ui-s6)); }
 }

@@ -1217,7 +1217,7 @@ export class Wildlife {
   }
 
   gullCry(x, z, vol) {
-    const ctx = this.sound.ctx, out = this.sound.out(this.sound.panTo(x, z)), t0 = ctx.currentTime + 0.03;
+    const ctx = this.sound.ctx, out = this.sound.out(this.sound.panTo(x, z), true), t0 = ctx.currentTime + 0.03;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 2600;
@@ -1246,7 +1246,7 @@ export class Wildlife {
   quack(x, z, vol) {
     if (!this.sound.live()) return;
     this.quackAt = this.time + 1.5;
-    const ctx = this.sound.ctx, out = this.sound.out(this.sound.panTo(x, z)), t0 = ctx.currentTime + 0.03, n = 2 + Math.floor(rand() * 3), f = range(380, 460);
+    const ctx = this.sound.ctx, out = this.sound.out(this.sound.panTo(x, z), true), t0 = ctx.currentTime + 0.03, n = 2 + Math.floor(rand() * 3), f = range(380, 460);
     for (let i = 0; i < n; i++) {
       const s = t0 + i * range(0.2, 0.26), o = ctx.createOscillator(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), v = 0.045 * vol * (1 - i / (n + 1));
       o.type = 'sawtooth';
@@ -1265,7 +1265,7 @@ export class Wildlife {
   }
 
   coo(x, z, vol) {
-    const ctx = this.sound.ctx, out = this.sound.out(this.sound.panTo(x, z)), t0 = ctx.currentTime + 0.03;
+    const ctx = this.sound.ctx, out = this.sound.out(this.sound.panTo(x, z), true), t0 = ctx.currentTime + 0.03;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 800;
@@ -1300,7 +1300,7 @@ export class Wildlife {
     if (!this.sound.live() || !this.last) return;
     const d = Math.hypot(x - this.last.x, z - this.last.z);
     if (d > 35) return;
-    const ctx = this.sound.ctx, out = this.sound.out(this.sound.panTo(x, z)), t = ctx.currentTime + 0.02, vol = (1 - d / 40) * Math.min(1, 0.4 + n * 0.12);
+    const ctx = this.sound.ctx, out = this.sound.out(this.sound.panTo(x, z), true), t = ctx.currentTime + 0.02, vol = (1 - d / 40) * Math.min(1, 0.4 + n * 0.12);
     for (let i = 0; i < 9; i++) this.sound.grain(t + i * range(0.05, 0.08), { buffer: this.sound.pink, f: range(700, 1100), q: 0.8, gain: 0.035 * vol * (1 - i / 11), attack: 0.004, decay: 0.045 }, out);
   }
 }

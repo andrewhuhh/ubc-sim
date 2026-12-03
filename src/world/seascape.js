@@ -547,7 +547,7 @@ export class Seascape {
     const d = Math.hypot(x - px, z - pz);
     if (d > 320 || !this.sound.live()) return;
     const s = this.sound, at = s.ctx.currentTime + 0.02 + d / 343, v = (1 - d / 320) ** 2 * size;
-    s.grain(at, { buffer: s.pink, f: 900, sweep: 420, q: 0.5, gain: 0.06 * v, attack: 0.07, decay: 1.1 }, s.out(s.panTo(x, z)));
+    s.grain(at, { buffer: s.pink, f: 900, sweep: 420, q: 0.5, gain: 0.06 * v, attack: 0.07, decay: 1.1 }, s.out(s.panTo(x, z), true));
   }
 
   splash(x, z, count, up, size, px, pz, vol) {
@@ -555,7 +555,7 @@ export class Seascape {
     this.ring(x, z, size * 2.5);
     const d = Math.hypot(x - px, z - pz);
     if (d > 900 || !this.sound.live()) return;
-    const s = this.sound, at = s.ctx.currentTime + 0.02 + d / 343, v = (1 - d / 900) ** 2 * vol, out = s.out(s.panTo(x, z));
+    const s = this.sound, at = s.ctx.currentTime + 0.02 + d / 343, v = (1 - d / 900) ** 2 * vol, out = s.out(s.panTo(x, z), true);
     s.thump(at, 55, 0.18 * v, 0.9, out);
     s.grain(at, { buffer: s.pink, type: 'lowpass', f: 1400, sweep: 300, q: 0.5, gain: 0.12 * v, attack: 0.04, decay: 2 }, out);
   }
@@ -682,7 +682,7 @@ export class Seascape {
       this.bedPan = ctx.createStereoPanner();
       this.bed = ctx.createGain();
       this.bed.gain.value = 0;
-      src.connect(f).connect(this.bed).connect(this.bedPan).connect(s.sfx);
+      src.connect(f).connect(this.bed).connect(this.bedPan).connect(s.env);
       src.start(0, rand() * 2);
     }
     const near = this.shore[0], k = near && !inside ? Math.max(0, 1 - near.d / SURF.hear) ** 2 : 0;
@@ -697,7 +697,7 @@ export class Seascape {
   }
 
   wave(x, z, vol) {
-    const s = this.sound, ctx = s.ctx, t = ctx.currentTime + 0.02, out = s.out(s.panTo(x, z));
+    const s = this.sound, ctx = s.ctx, t = ctx.currentTime + 0.02, out = s.out(s.panTo(x, z), true);
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = s.pink;
     src.loop = true;
@@ -707,11 +707,11 @@ export class Seascape {
     f.frequency.linearRampToValueAtTime(1300 + rand() * 400, t + 0.6);
     f.frequency.exponentialRampToValueAtTime(380, t + 3.6);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.08 * vol + 0.0002, t + 0.65);
+    g.gain.exponentialRampToValueAtTime(s.cap.wave * vol + 0.0002, t + 0.65);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 3.8);
     src.connect(f).connect(g).connect(out);
     src.start(t, rand() * 2);
     src.stop(t + 3.9);
-    s.grain(t + 1.3, { buffer: s.pink, f: 2600, sweep: 1100, q: 0.5, gain: 0.016 * vol, attack: 0.5, decay: 1.6 }, out);
+    s.grain(t + 1.3, { buffer: s.pink, f: 2600, sweep: 1100, q: 0.5, gain: 0.2 * s.cap.wave * vol, attack: 0.5, decay: 1.6 }, out);
   }
 }
