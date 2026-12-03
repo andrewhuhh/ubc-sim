@@ -6,6 +6,7 @@
   node["barrier"~"^(bollard|kerb)$"]({{bbox}});
   node["tourism"="information"]["information"~"^(board|map)$"]({{bbox}});
   node["man_made"="mast"]({{bbox}});
+  node["highway"="street_lamp"]({{bbox}});
   way["leisure"="playground"]({{bbox}});
 );
 out geom;
