@@ -16,7 +16,7 @@ Opening `index.html` straight from disk will not work, because the game loads ES
 
 ## Code layout
 
-`src/` is grouped by domain (`core`, `world`, `player`, `combat`, `npc`, `net`, `ui`, `activities/<feature>`, and so on), with `src/main.js` as the composition root. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains what each folder owns, the boot sequence, the frame loop and where features meet. [docs/MODULES.md](docs/MODULES.md) is the generated map of every module, saved-state key, multiplayer message and key binding; `node tools/arch-check.mjs` checks it and `--write` regenerates it.
+`src/` is grouped by domain (`core`, `world`, `player`, `combat`, `npc`, `net`, `ui`, `activities/<feature>`, and so on), with `src/main.js` as the composition root. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains what each folder owns, the boot sequence, the frame loop and where features meet. `docs/MODULES.md` is the generated map of every module, saved-state key, multiplayer message and key binding; it is not committed, so run `node tools/arch-check.mjs --write` to write it (CI also uploads it as the `module-map` artifact).
 
 ## Downtown Vancouver and the 99 B-Line
 
