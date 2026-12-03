@@ -66,7 +66,7 @@ function near(x, z, reach, fn) {
 export function isClear(x, z, r = 0, skip = null) {
   if (heightAt(x, z) < WATER_LEVEL + 0.3 || fountains.some(([fx, fz, fr]) => Math.hypot(x - fx, z - fz) < fr + r)) return false;
   return !near(x, z, r, (v) => {
-    if (v.owner === skip) return false;
+    if (v.owner === skip || (skip instanceof Set && skip.has(v.owner))) return false;
     if (!v.rings) return segDist(x, z, v.ax, v.az, v.bx, v.bz) < v.hw + r;
     if (x < v.minx - r || x > v.maxx + r || z < v.minz - r || z > v.maxz + r) return false;
     if (v.rings.reduce((ins, ring) => (pointInRing(ring, x, z) ? !ins : ins), false)) return true;

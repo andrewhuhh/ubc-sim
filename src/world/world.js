@@ -14,6 +14,7 @@ import { addPools } from './pools.js';
 import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addMarkings } from './markings.js';
+import { addPlazas } from './plazas.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
 import { colliders, ARCH, POST } from './colliders.js';
@@ -27,6 +28,7 @@ import { addStorefronts } from '../buildings/storefronts.js';
 import { indexLots } from './lotdata.js';
 import { addYards } from './yards.js';
 import { addKerbside } from './kerbside.js';
+import { addBackyards } from './backyards.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -374,9 +376,11 @@ export function buildWorld(data, renderer) {
     kept.push(l);
   }
 
+  if (DISTRICT === 'ubc') addPlazas({ data, group, paint: paintMaterial });
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);
+  const backyards = DISTRICT === 'ubc' ? addBackyards({ data, lots, group }) : { update() {} };
   bootMark('trees', group);
   const grass = addGrass(data, group);
   bootMark('grass', group);
@@ -444,6 +448,7 @@ export function buildWorld(data, renderer) {
       kerbside.update(time, focus);
       buildings.update(focus);
       yards.update(focus);
+      backyards.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
       updateWater(dt, time, look, tide.v);
     },
