@@ -12,6 +12,7 @@ import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { store } from '../../core/store.js';
 import { TOUCH } from '../../core/quality.js';
+import { icon } from '../kit/icons.js';
 import { Thumbs } from '../../render/dressroom.js';
 
 const TABS = [
@@ -126,11 +127,11 @@ export class Inventory {
     root.className = 'ui-print';
     root.hidden = true;
     root.innerHTML = '<div class="inv-veil"></div><section class="inv-book" role="dialog" aria-label="Inventory">'
-      + '<div class="inv-page inv-left"><header class="inv-head"><h1>Inventory</h1><span class="inv-sum"></span><button type="button" class="inv-x" aria-label="Close">&times;</button></header>'
+      + '<div class="inv-page inv-left"><header class="inv-head"><h1>Inventory</h1><span class="inv-sum"></span><button type="button" class="inv-x" aria-label="Close">' + icon('x', 'lg') + '</button></header>'
       + '<nav class="inv-tabs">' + TABS.map(([id, label]) => '<button type="button" data-tab="' + id + '">' + label + '<i></i></button>').join('') + '</nav>'
       + '<div class="inv-tools"><input type="search" class="inv-q" placeholder="Search" aria-label="Search" enterkeyhint="search"><select class="inv-sort" aria-label="Sort">' + SORTS.map(([id, l]) => '<option value="' + id + '">' + l + '</option>').join('') + '</select></div>'
       + '<div class="inv-grid"></div><p class="inv-empty" hidden></p></div>'
-      + '<div class="inv-page inv-right"><button type="button" class="inv-back">&lsaquo; Back</button><div class="inv-detail"></div></div></section>';
+      + '<div class="inv-page inv-right"><button type="button" class="inv-back">' + icon('chevron-left', 'sm') + 'Back</button><div class="inv-detail"></div></div></section>';
     document.body.append(root);
     const $ = (s) => root.querySelector(s);
     Object.assign(this, { book: $('.inv-book'), sum: $('.inv-sum'), tabs: $('.inv-tabs'), q: $('.inv-q'), sortEl: $('.inv-sort'), empty: $('.inv-empty'), detail: $('.inv-detail') });
