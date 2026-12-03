@@ -75,6 +75,19 @@
       <section data-pane="display" hidden>
         <h3 class="ui-h">Graphics</h3>
         <div class="ui-group">
+          <label class="ui-row"><span>Quality</span>
+            <select id="opt-graphics" class="ui-select">
+              <option value="auto">Auto</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="ultra">Ultra</option>
+            </select>
+          </label>
+          <div class="ui-row"><span>Benchmark<small id="opt-bench-val"></small></span><button id="btn-bench" class="ui-btn sm" type="button">Run</button></div>
+          <label class="ui-row"><span>Advanced</span><input type="checkbox" class="ui-switch" id="opt-advanced-on"></label>
+          <div id="opt-advanced" class="ui-sub" hidden></div>
+          <div class="ui-row" id="opt-reload-row" hidden><span>Some changes apply on reload</span><button id="btn-gfx-reload" class="ui-btn sm primary" type="button">Reload</button></div>
           <label class="ui-row stack"><span class="ui-row-top"><span>Field of view <small>First person</small></span><b id="opt-fov-val">65°</b></span><input type="range" class="ui-slider" id="opt-fov" min="60" max="110" step="1"></label>
           <label class="ui-row"><span>Paintball aim</span>
             <select id="opt-aim" class="ui-select">
@@ -99,15 +112,6 @@
               <option value="clean">Clean stylized</option>
             </select>
           </label>
-          <label class="ui-row"><span>Resolution</span>
-            <select id="opt-resolution" class="ui-select">
-              <option value="auto">Auto</option>
-              <option value="100">100%</option>
-              <option value="75">75%</option>
-              <option value="50">50%</option>
-            </select>
-          </label>
-          <label class="ui-row"><span>Shadows</span><input type="checkbox" class="ui-switch" id="opt-shadows"></label>
           <label class="ui-row"><span>Resource view</span>
             <select id="opt-fps" class="ui-select">
               <option value="0">Off</option>
