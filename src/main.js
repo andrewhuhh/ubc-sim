@@ -1545,12 +1545,11 @@ updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound });
 bootMark('systems');
-bootFrame('first frame');
 const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials].filter(Boolean);
 const warming = warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene });
 let last = performance.now();
 let wetReady = false;
-let warmed = false;
+let warmed = false, drawn = null;
 let benching = false, graphicsPanel = null;
 
 function setGraphics(g) {
@@ -1759,10 +1758,13 @@ function frame(now) {
   highlight.show(target?.hl, dt);
   if (warmed) world.far.update(camera.position);
   prof.lap('uniforms');
-  post.render(scene, camera);
-  prof.lap('render');
-  photo.capture();
-  prof.lap('photo capture');
+  if (warmed) {
+    post.render(scene, camera);
+    prof.lap('render');
+    photo.capture();
+    prof.lap('photo capture');
+    drawn?.();
+  }
   if (focused() !== focusView) document.body.classList.toggle('focus-view', (hud.focus = focusView = !focusView));
   if (state !== 'intro') {
     minimap.draw(markers(), cam.yaw);
@@ -1791,6 +1793,9 @@ setStatus('Preparing shaders…');
 setProgress(0.9);
 await warming;
 warmed = true;
+bootFrame('first frame');
+await Promise.race([new Promise((r) => { drawn = r; }), new Promise((r) => setTimeout(r, 1000))]);
+drawn = null;
 bootMark('shaders');
 if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
   setStatus('Tuning graphics…');
