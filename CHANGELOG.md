@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- `ui-kit.html` is now the Varsity showcase for design review: every primitive, component state and composition has a reference ID (P-, C-, L-), the compositions are live DOM captured from the game (`ui-kit/`) over real day and night scenes, and toggles switch the scene, the night look, desktop or phone frames and a 4 px grid.
 - Streaming: with `?tiles=1` the grass mask covers only the 3×3 tiles around the player instead of the whole map, and after a teleport the near ground cover and grass mask paint at once instead of over several frames.
 - `docs/UI-SYSTEM.md`, the UI primitives: spacing roles (inset, gap, section) on the 4 px scale, type roles, radii by component size, surfaces and gold rules, icon and hit sizes, motion by role, and component anatomy. `tools/ui-check.mjs` now also ratchets raw offsets, sizes, radii and font families, and fails on an undefined `--ui-*` token.
 - Streaming: with `?tiles=1` the ground-cover texture is full resolution only for the 3×3 tiles around the player (`world/nearcover.js`) and quarter resolution beyond, instead of full resolution over the whole map.
