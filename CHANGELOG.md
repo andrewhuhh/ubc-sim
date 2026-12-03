@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Clothing stats and set bonuses: every worn piece rolls stats from its set and slot (cleaner copies roll higher), two Uncommon+ pieces of one set add a bonus and four Rare+ pieces add a perk, and a legendary outfit worn alone adds its signature. The server applies them, capped at +20% income per payment; timed runs and paintball stay stat-free. The inventory shows each copy's stats and the active bonuses.
+- Stop and yield signs at the 213 stop and 16 give-way points from OpenStreetMap, facing the traffic they control, with an ALL WAY tab on all-way stops. Cars and buses stop at stop signs and give way at yield signs.
 - Traffic lights at the 13 signalled junctions and the standalone pedestrian signals from OpenStreetMap: poles and mast arms over each incoming leg, vehicle heads facing the traffic and walk/don't-walk heads facing across the road, glowing at night. Every player sees the same phase from the server clock, cars and buses stop on red, and students wait for the walk light at signalled crossings.
 - CI: `.github/workflows/ci.yml` runs `node tools/verify.mjs` (syntax, every `tools/*-check.mjs` and the API tests) as the `verify` check on every pull request and merge-queue run; `docs/ARCHITECTURE.md` documents it and the review boundaries for `main.js` and `world/world.js`.
 - Road control from OpenStreetMap in `campus.json`: one-way, lanes and speed limits on roads, and `ctl` with the 13 signalled junctions, pedestrian signals, 213 stop and 16 give-way signs and 737 crossings with their marking style. Cars and buses keep to one-ways, keep their lane on multi-lane roads and drive at the posted limit. A plain `--fetch` rebuild now includes every furniture kind, and `node tools/data-check.mjs` fails if a rebuild drops one main has.
@@ -147,6 +149,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Conifers redrawn as Douglas fir, western redcedar and western hemlock: tiered whorls of drooping needle-spray branches, a visible trunk and lower branches, per-tree gaps for ragged outlines, a darker blue-green, cedar's hanging sprays and the hemlock's nodding leader. Past the near range conifers switch straight to sharper impostors, so tree triangles and draw calls stay at or below before.
+- Road paint follows OpenStreetMap: crosswalks take their `crossing:markings` style (zebra, two lines, ladder, coloured surface, dashes or none), OSM crossings with no mapped footpath are painted too, and stop lines sit at stop signs and signal stop lines, with give-way triangles at yields, instead of on every minor approach.
 - Mushroom clusters draw as one instanced mesh per shape for everything within 220 m instead of a mesh per cap, stem and spot, cutting up to 75 draw calls over the forest.
 - Mushroom and garden harvest cards now match the fishing card: a 3D render of the find, its weight or size, a short First find / Heaviest yet / Biggest yet / Toxic line and the sell price, instead of a flat drawing or emoji and long descriptions.
 - Packing a farm basket puts it in your hands; the produce stall quotes it first and the order board takes it from you.

@@ -42,6 +42,7 @@ const learned = new Map(Object.entries(store.get('ledger.uids', null) || {}));
 /** Other tabs' cids this tab holds the lock of, with the function that releases it. */
 const claimed = new Map();
 const refOf = new Map(), uidOf = new Map();
+let gear = () => null;
 let state = fold();
 let live = false, busy = false, stale = false, timer = 0, fails = 0, room = null;
 const listeners = new Set(), waiters = new Map(), confirms = new Set();
@@ -86,7 +87,7 @@ function fold() {
     for (const a of q.pending) {
       const b = shown(a);
       if (named(b)) continue;
-      const r = apply(s, b, { now: a.ts, rand: seeded(a.seed) });
+      const r = apply(s, b, { now: a.ts, rand: seeded(a.seed), gear: gear() });
       if (r.ok && r.item) made(q.cid + ':' + a.n, r.item.u);
     }
   }
@@ -158,6 +159,9 @@ function letGo(cid) {
   claimed.delete(cid);
 }
 
+/** What the worn clothing adds up to (economy/gear.js), so predictions match the server. The server applies its own. */
+export const setGear = (fn) => { gear = fn; };
+
 /** The multiplayer room this device is in, sent with each batch so the server can announce catches and wins there. */
 export const setRoom = (r) => { room = r; };
 
@@ -214,7 +218,7 @@ function run(action, unpredicted = false) {
   if (recs.size >= PENDING_MAX) return { a: action, r: { ok: false, err: 'queue_full' } };
   const a = retarget({ ...action, n: mine.n + 1, ts: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) }, (u) => refOf.get(u) ?? u);
   if (MAKES.has(a.t) && a.u == null) a.u = state.backpack.next;
-  const next = clone(state), r = apply(next, shown(a), { now: a.ts, rand: seeded(a.seed) });
+  const next = clone(state), r = apply(next, shown(a), { now: a.ts, rand: seeded(a.seed), gear: gear() });
   if (!r.ok && !(unpredicted && r.err === 'server_only')) return { a, r };
   mine.n++;
   recs.set(keyOf(mine.cid, a.n), { cid: mine.cid, a });
