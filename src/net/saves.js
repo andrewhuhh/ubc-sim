@@ -2,17 +2,17 @@
 // systems read and write, mirrors it to localStorage, and syncs it with the account's server save: writes are
 // debounced (DEBOUNCE) and flushed on pagehide or when the tab is hidden, a version conflict (412) is merged
 // per section (net/savemerge.js) and retried (after CONFLICTS in a row, with a backoff), a write whose answer
-// was lost is recognised by its Save-Write id in the server's `writes`, and while the API is unreachable the
-// changed sections wait in a queue kept in localStorage (ubcsim.cloud) that syncs on the next connection. The OWNED keys (the economy
-// and its collections) are the server's: this module never writes them, and hands what it reads of them to
-// net/ledger.js through `owner`.
+// was lost is recognised by this device's entry in the server's `writes`, and while the API is unreachable the
+// changed sections wait in a queue kept in localStorage (ubcsim.cloud) that syncs on the next connection. The
+// OWNED keys (the economy and its collections) are the server's: this module never writes them, and hands what
+// it reads of them to net/ledger.js through `owner`.
 import { note } from '../core/diag.js';
 import { SECTIONS, SECTION_OF, SAVE_KEYS, SAVE_SHAPE, OWNED, ownedKeys } from './protocol.js';
 import { mergeSection } from './savemerge.js';
 import { account, call } from './account.js';
 
 const PREFIX = 'ubcsim.';
-const DEBOUNCE = 2000, RETRY = [5000, 15000, 60000, 120000], CONFLICTS = 3, STALE = 30000, OUT_MAX = 4;
+const DEBOUNCE = 2000, RETRY = [5000, 15000, 60000, 120000], CONFLICTS = 3, STALE = 30000;
 
 const read = (k) => {
   try {
@@ -30,9 +30,12 @@ const write = (k, v) => {
 };
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const rid = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+/** This page's writer id for Save-Write: per page, so two tabs never overwrite each other's entry in `writes`. */
+const WRITER = rid();
 
 const mem = Object.fromEntries(SAVE_KEYS.map((k) => [k, read(k)]));
-const meta = { account: null, version: 0, dirty: {}, at: 0, out: [], ...read('cloud') };
+const meta = { account: null, version: 0, dirty: {}, at: 0, out: null, ...read('cloud') };
 let base = read('cloud.base') ?? null;
 let live = false, busy = false, timer = 0, fails = 0, conflicts = 0, hiddenAt = 0;
 const listeners = new Map(), watchers = new Set();
@@ -123,13 +126,16 @@ export function onSync(fn) {
 
 /**
  * Takes in the server's sections: merges each one with local changes, or adopts it when there are none.
- * `writes` are the ids of the server's latest save writes: a write of ours whose answer never arrived but is
- * among them landed, so what it sent becomes the base, and its changes aren't counted a second time.
+ * `writes` holds each writer's last landed write. When this device's one unanswered write (`meta.out`) is its
+ * writer's entry, what it sent becomes the base, so its changes aren't counted again; when it isn't, the write never
+ * landed, unless `floor` shows the entry may have been dropped: then its sections merge without a base, which
+ * never adds a counter twice.
  */
-function receive(version, sections, writes = []) {
-  const landed = meta.out.filter((w) => writes.includes(w.id));
-  if (landed.length) base = Object.assign({ ...base }, ...landed.map((w) => w.sections));
-  meta.out = [];
+function receive(version, sections, writes = {}, floor = 0) {
+  const w = meta.out;
+  if (w && writes[w.writer]?.[0] === w.id) base = { ...base, ...w.sections };
+  else if (w && floor > w.from) base = { ...base, ...Object.fromEntries(Object.keys(w.sections).map((name) => [name, null])) };
+  meta.out = null;
   receiveOwned(sections);
   for (const name of Object.keys(SECTIONS)) {
     const server = unowned(sections[name]?.keys);
@@ -149,26 +155,30 @@ function receive(version, sections, writes = []) {
 async function pull() {
   const r = await call('GET', '/save');
   if (!r.ok) throw new Error('save ' + r.status);
-  receive(r.data.version, r.data.data?.sections || {}, r.data.writes);
+  receive(r.data.version, r.data.data?.sections || {}, r.data.writes, r.data.writesFloor);
 }
 
-/** Sends the changed sections now. The game calls it through the debounce, pagehide and visibility. */
+/**
+ * Sends the changed sections now. The game calls it through the debounce, pagehide and visibility. A write whose
+ * answer never came is settled first (pull), so there is never more than one write this device can't account for.
+ */
 export async function flush() {
   clearTimeout(timer);
   timer = 0;
   if (!live || busy) return;
   for (const name of FULL) delete meta.dirty[name];
-  const sent = { ...meta.dirty };
-  if (!Object.keys(sent).length) return;
+  if (!Object.keys(meta.dirty).length) return;
   busy = true;
-  const sections = Object.fromEntries(Object.keys(sent).map((name) => [name, { v: SECTIONS[name].v, keys: clone(sectionKeys(name)) }]));
-  const id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
-  meta.out = [...meta.out, { id, sections: Object.fromEntries(Object.entries(sections).map(([name, s]) => [name, s.keys])) }].slice(-OUT_MAX);
-  keep();
   let retry = 0, again = false;
   try {
-    const r = await call('PUT', '/save', { v: SAVE_SHAPE, sections }, { 'If-Match': '"' + meta.version + '"', 'Save-Write': id });
-    meta.out = r.ok ? [] : meta.out.filter((w) => w.id !== id);
+    if (meta.out) await pull();
+    const sent = { ...meta.dirty };
+    if (!Object.keys(sent).length) return;
+    const sections = Object.fromEntries(Object.keys(sent).map((name) => [name, { v: SECTIONS[name].v, keys: clone(sectionKeys(name)) }]));
+    meta.out = { writer: WRITER, id: rid(), from: meta.version, sections: Object.fromEntries(Object.entries(sections).map(([name, s]) => [name, s.keys])) };
+    keep();
+    const r = await call('PUT', '/save', { v: SAVE_SHAPE, sections }, { 'If-Match': '"' + meta.version + '"', 'Save-Write': WRITER + ':' + meta.out.id });
+    if (r.status < 500) meta.out = null;
     if (r.ok) {
       meta.version = r.data.version;
       base = { ...base };
@@ -219,13 +229,13 @@ export async function startSaves() {
       write('saveBackup', { account: meta.account, at: Date.now(), keys: mem });
       base = null;
       meta.dirty = {};
-      meta.out = [];
+      meta.out = null;
       owner.reset();
       if (r.data.version) for (const k of SAVE_KEYS) if (!sections[SECTION_OF[k]]?.keys?.[k] && mem[k] !== undefined) apply(k, undefined);
     }
     if (!base) for (const name of Object.keys(SECTIONS)) if (hasData(name) && !meta.dirty[name]) meta.dirty[name] = 1;
     meta.account = account.id;
-    receive(r.data.version, sections, r.data.writes);
+    receive(r.data.version, sections, r.data.writes, r.data.writesFloor);
     live = true;
     status({ at: meta.at || (r.data.version ? Date.now() : 0), error: false });
     await flush();

@@ -76,7 +76,8 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
  * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number }} Account  renameAt: when the name may next change (server ms), 0 for now
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
- * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null, writes?: string[] }} SaveState  GET /api/save; `writes` are the latest Save-Write ids
+ * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null, writes?: Record<string, [string, number]>, writesFloor?: number }} SaveState
+ *   GET /api/save; `writes` maps each device to its last landed Save-Write id and the version it made, `writesFloor` is the newest version dropped from it
  * @typedef {{ version: number, updatedAt: number, dropped: string[], adjusted?: Record<string, SaveSection> }} SaveWritten
  *   PUT /api/save: the sections sent replace the stored ones and the rest are kept; `adjusted` holds the server's copy of any OWNED section it didn't take
  * @typedef {{ cid: string, acts: Array<{ n: number, t: string }> }} EconRequest  POST /api/econ

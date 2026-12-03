@@ -117,19 +117,33 @@ describe('save sections', () => {
     expect(sections.wallet).toBeUndefined();
   });
 
-  it('remembers the last 16 Save-Write ids, through old clients and economy writes', async () => {
+  it("keeps each device's last landed write through old clients and economy writes", async () => {
     const c = await signedIn();
-    const named = (version, id) => c.call('PUT', '/api/save', { body: { v: 2, sections: section('held', { held: { u: version } }) }, headers: { 'If-Match': '"' + version + '"', 'Save-Write': id } });
-    for (let i = 0; i < 17; i++) expect((await named(i, 'w' + i)).status).toBe(200);
-    expect((await put(c, 17, section('held', { held: { u: 1 } }))).status).toBe(200);
-    expect((await named(18, 'bad id!')).status).toBe(200);
+    const named = (version, write) => c.call('PUT', '/api/save', { body: { v: 2, sections: section('held', { held: { u: version } }) }, headers: { 'If-Match': '"' + version + '"', 'Save-Write': write } });
+    expect((await named(0, 'a:1')).status).toBe(200);
+    expect((await named(1, 'b:1')).status).toBe(200);
+    expect((await named(2, 'a:2')).status).toBe(200);
+    for (let i = 3; i < 23; i++) expect((await named(i, 'b:x' + i)).status).toBe(200);
+    expect((await put(c, 23, section('held', { held: { u: 1 } }))).status).toBe(200);
+    expect((await named(24, 'bad id!')).status).toBe(200);
     expect((await c.call('POST', '/api/econ', { body: { cid: 'abc', acts: [{ n: 1, t: 'earn', src: 'cairn', c: 100 }] } })).status).toBe(200);
     const got = (await c.call('GET', '/api/save')).data;
-    expect(got.version).toBe(20);
-    expect(got.writes).toEqual(Array.from({ length: 16 }, (_, i) => 'w' + (i + 1)));
+    expect(got.version).toBe(26);
+    expect(got.writes).toEqual({ a: ['2', 3], b: ['x22', 23] });
+    expect(got.writesFloor).toBe(0);
     expect(got.data.writes).toBeUndefined();
-    const stale = await named(3, 'w99');
-    expect(stale.data).toEqual({ error: 'version_conflict', version: 20 });
+    expect((await named(3, 'a:9')).data).toEqual({ error: 'version_conflict', version: 26 });
+    expect((await c.call('GET', '/api/save')).data.writes.a).toEqual(['2', 3]);
+  });
+
+  it('drops the oldest device past 64 and raises the floor to its version', async () => {
+    const c = await signedIn();
+    for (let i = 0; i < 66; i++) expect((await c.call('PUT', '/api/save', { body: { v: 2, sections: section('held', { held: { u: i } }) }, headers: { 'If-Match': '"' + i + '"', 'Save-Write': 'd' + i + ':w' } })).status).toBe(200);
+    const got = (await c.call('GET', '/api/save')).data;
+    expect(Object.keys(got.writes)).toHaveLength(64);
+    expect(got.writes.d0 ?? got.writes.d1).toBeUndefined();
+    expect(got.writes.d2).toEqual(['w', 3]);
+    expect(got.writesFloor).toBe(2);
   });
 
   it('reads a shape-1 save as sections', async () => {

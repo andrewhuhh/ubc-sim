@@ -181,6 +181,69 @@ describe('saves: lost answers and repeated conflicts', () => {
     expect(await caught(a)).toBe(3);
   });
 
+  /** Another device's writes straight to the Worker: `n` PUTs, each from its own writer id unless `writer` names one. */
+  const others = async (token, n, writer) => {
+    const req = (method, headers = {}, body) => worker.fetch(new Request('https://ubcsim.test/api/save', { method, headers: { Cookie: SESSION_COOKIE + '=' + token, ...headers }, body }), env);
+    for (let i = 0; i < n; i++) {
+      const { version } = await (await req('GET')).json();
+      const put = await req('PUT', { 'If-Match': '"' + version + '"', 'Content-Type': 'application/json', 'Save-Write': (writer || 'other' + i) + ':w' + i }, JSON.stringify({ v: 2, sections: { waypoints: { v: 1, keys: { waypoints: [[i, 0]] } } } }));
+      expect(put.status).toBe(200);
+    }
+  };
+
+  it('counts a lost write once after a delay, a reload and 20 writes from other devices', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1 });
+      await flush();
+    });
+    await bump(a);
+    net.drop = 1;
+    await use(a, ({ flush }) => flush());
+    await bump(a);
+    await others(a.token, 10, 'phone');
+    await others(a.token, 10);
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    await boot(a);
+    expect(await caught(a)).toBe(3);
+    await use(a, ({ sync }) => expect(sync.pending).toBe(0));
+  });
+
+  it('settles a lost write before sending again, even after failing offline', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1 });
+      await flush();
+    });
+    await bump(a);
+    net.drop = 1;
+    await use(a, ({ flush }) => flush());
+    apiDown.on = true;
+    for (let i = 0; i < 6; i++) {
+      await bump(a);
+      await vi.advanceTimersByTimeAsync(130000);
+    }
+    await others(a.token, 3);
+    apiDown.on = false;
+    await vi.advanceTimersByTimeAsync(130000);
+    expect(await caught(a)).toBe(8);
+  });
+
+  it('never adds a lost write twice when the server dropped its record', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1 });
+      await flush();
+    });
+    await bump(a);
+    net.drop = 1;
+    await use(a, ({ flush }) => flush());
+    await bump(a);
+    await others(a.token, 70);
+    await boot(a);
+    expect(await caught(a)).toBe(3);
+  });
+
   it('converges after four conflicts in a row once an old client stops writing', async () => {
     const a = await boot(device());
     await use(a, async ({ saves, flush }) => {
