@@ -149,6 +149,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - Conifers redrawn as Douglas fir, western redcedar and western hemlock: tiered whorls of drooping needle-spray branches, a visible trunk and lower branches, per-tree gaps for ragged outlines, a darker blue-green, cedar's hanging sprays and the hemlock's nodding leader. Past the near range conifers switch straight to sharper impostors, so tree triangles and draw calls stay at or below before.
+- Road paint follows OpenStreetMap: crosswalks take their `crossing:markings` style (zebra, two lines, ladder, coloured surface, dashes or none), OSM crossings with no mapped footpath are painted too, and stop lines sit at stop signs and signal stop lines, with give-way triangles at yields, instead of on every minor approach.
 - Mushroom clusters draw as one instanced mesh per shape for everything within 220 m instead of a mesh per cap, stem and spot, cutting up to 75 draw calls over the forest.
 - Mushroom and garden harvest cards now match the fishing card: a 3D render of the find, its weight or size, a short First find / Heaviest yet / Biggest yet / Toxic line and the sell price, instead of a flat drawing or emoji and long descriptions.
 - Packing a farm basket puts it in your hands; the produce stall quotes it first and the order board takes it from you.
