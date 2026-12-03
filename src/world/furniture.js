@@ -237,7 +237,7 @@ function handPlaced(data, ctx, list) {
   for (const [k, n] of want) for (let j = 0; j < n && i < cands.length; j++, i++) list.push({ k, x: cands[i].x, z: cands[i].z, h: Math.atan2(nx - cands[i].x, nz - cands[i].z), n: k === 'rack' ? 10 : 0, hand: 'nest' });
 }
 
-export function addFurniture(data, group, paint) {
+export function addFurniture(data, group, paint, extra = []) {
   const ctx = context(data);
   const list = [];
   for (const [k, arr] of Object.entries(data.furniture || {})) {
@@ -258,6 +258,7 @@ export function addFurniture(data, group, paint) {
     }
   }
   handPlaced(data, ctx, list);
+  for (const it of extra) if (!ctx.inside(it.x, it.z, 0.3)) list.push(it);
 
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.12 }));
   const types = {};

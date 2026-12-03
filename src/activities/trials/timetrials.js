@@ -254,7 +254,6 @@ export class TimeTrials {
     }
     if (!this.near.free && this.racing.online) {
       this.racing.join(this.near);
-      this.ctx.tip?.('race');
     } else this.start(this.near);
     return true;
   }

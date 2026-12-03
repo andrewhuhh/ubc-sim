@@ -22,6 +22,7 @@ const PIVOT_LAG = 0.5;
 const EYE = new THREE.Vector3(0, 0.11, 0.08);
 const NECK = 0.12;
 const LEAN_BACK = 0.25;
+const WALL_CAM = 0.6;
 const FOLLOW_RATE = 3;
 const FOLLOW_MAX = 0.6;
 const TUMBLE_MAX = 0.35;
@@ -283,6 +284,12 @@ export class CameraRig {
         target.z -= Math.sin(yaw) * side;
         const s = this.blocked(this.pivot, target);
         if (s < 1) target.lerpVectors(this.pivot, target, Math.max(0, s - 0.1));
+      }
+      const wr = D ? 0 : avatar.w.wallrun;
+      this.wallSide = P.wallrun || this.wallSide || 1;
+      if (wr > 0.01) {
+        target.x += Math.cos(P.heading) * WALL_CAM * wr * this.wallSide;
+        target.z -= Math.sin(P.heading) * WALL_CAM * wr * this.wallSide;
       }
       const desired = this.goal.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(dist).add(target);
       const floor = this.ground(desired.x, desired.z, desired.y);

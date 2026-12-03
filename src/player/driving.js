@@ -156,7 +156,6 @@ export class Driving {
       this.ctx.toast('Not enough on your meal plan', 1600);
       return false;
     }
-    this.ctx.tip?.('scooter', { vars: { fee: money(fee) } });
     return true;
   }
 
@@ -290,7 +289,6 @@ export class Driving {
     onEnter?.();
     this.sit(it, idx);
     this.ctx.sound.land?.(0.3, 'indoor');
-    if (it.T.spec.boat) this.ctx.tip?.('boat');
   }
 
   exit(thrown = false) {
@@ -389,7 +387,6 @@ export class Driving {
     if (S.boat) return this.sail(dt, fwd, side);
     const fx = Math.sin(it.a), fz = Math.cos(it.a), lx = Math.cos(it.a), lz = -Math.sin(it.a);
     this.wade(this, dt);
-    if (this.stalled) this.ctx.tip?.('stall');
     let vl = this.vx * fx + this.vz * fz, vs = this.vx * lx + this.vz * lz;
     const t = this.air ? this.airT || 0 : 0, gap = this.air ? this.gap || 0 : 0;
     const hold = this.stalled ? 0 : authority(t, gap, 0), yaw = this.stalled ? 0 : authority(t, gap, AIR_STEER);
@@ -883,6 +880,7 @@ export class Driving {
     P.grounded = true;
     P.air = 0;
     P.climbing = P.swimming = false;
+    P.wallrun = 0;
     const rod = this.ctx.rod?.();
     avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean, hold: rod?.hold ?? 0 });
     avatar.root.position.copy(P.pos);

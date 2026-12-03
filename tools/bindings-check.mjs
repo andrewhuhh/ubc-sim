@@ -38,6 +38,8 @@ K.reset();
 assert.deepEqual(saved().keys, {});
 K = await boot();
 assert.deepEqual(K.keys('interact'), ['KeyE', null]);
+assert.deepEqual(K.bound('swing'), ['KeyX']);
+assert.deepEqual(K.bound('shoulder'), []);
 
 // Layers: defaults never clash, and only live layers fire.
 const { ACTIONS, clash } = await import('../src/core/bindings.js?' + ++n);
@@ -96,21 +98,41 @@ if (!PAINTBALL_OPEN) {
 }
 
 
-// Crouch moved from C to Ctrl and the flashlight took C: untouched saves follow, custom binds are kept.
-const OLD = { ...Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), crouch: ['KeyC'], flashlight: [] };
+// Crouch gained C beside Ctrl and the flashlight moved from C to H: untouched saves follow, custom binds are kept.
+const OLD = { ...Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), crouch: ['Ctrl'], flashlight: ['KeyC'] };
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: {} }));
 K = await boot();
-assert.deepEqual(K.keys('crouch'), ['Ctrl', null]);
-assert.deepEqual(K.keys('flashlight'), ['KeyC', null]);
-assert.ok(K.is({ code: 'ControlRight' }, 'crouch'));
-mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { crouch: ['KeyC', 'KeyZ'] } }));
+assert.deepEqual(K.keys('crouch'), ['Ctrl', 'KeyC']);
+assert.deepEqual(K.keys('flashlight'), ['KeyH', null]);
+assert.ok(K.is({ code: 'ControlRight' }, 'crouch') && K.is({ code: 'KeyC' }, 'crouch'));
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { crouch: ['Ctrl', 'KeyZ'] } }));
 K = await boot();
-assert.deepEqual(K.keys('crouch'), ['KeyC', 'KeyZ']);
-assert.deepEqual(K.keys('flashlight'), [null, null]);
+assert.deepEqual(K.keys('crouch'), ['Ctrl', 'KeyZ']);
+assert.deepEqual(K.keys('flashlight'), ['KeyH', null]);
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { flashlight: ['KeyG', null] } }));
 K = await boot();
 assert.deepEqual(K.keys('flashlight'), ['KeyG', null]);
-assert.deepEqual(K.keys('crouch'), ['Ctrl', null]);
+assert.deepEqual(K.keys('crouch'), ['Ctrl', 'KeyC']);
 assert.ok(!clash('flashlight', 'tableClear') && clash('flashlight', 'crouch'));
+
+// A key reports only the actions that can be live with the one being bound: an Always key also fires at the table.
+assert.equal(new Set(ACTIONS.map((a) => a.id)).size, ACTIONS.length);
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { crouch: ['KeyC', null] } }));
+K = await boot();
+assert.deepEqual(K.users('KeyC', 'wave'), ['crouch']);
+assert.deepEqual(K.users('KeyC', 'tableGo'), ['tableClear']);
+assert.deepEqual(K.users('KeyC', 'fps'), ['crouch', 'tableClear']);
+
+const beforeSling = { ...saved().base, swing: [], shoulder: ['KeyX'] };
+for (const [keys, swing, shoulder] of [
+  [{}, ['KeyX'], []],
+  [{ shoulder: ['KeyX', 'F2'] }, [], ['KeyX', 'F2']],
+  [{ swing: ['KeyP', 'KeyZ'], shoulder: ['F2', null] }, ['KeyP', 'KeyZ'], ['F2']],
+]) {
+  mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: beforeSling, keys }));
+  K = await boot();
+  assert.deepEqual(K.bound('swing'), swing);
+  assert.deepEqual(K.bound('shoulder'), shoulder);
+}
 
 console.log('bindings-check: ok');

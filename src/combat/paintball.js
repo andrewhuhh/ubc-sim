@@ -256,7 +256,6 @@ export class Paintball {
       if (this.loan) return;
       this.showLoadout();
       stat('paintball.on');
-      this.ctx.tip?.('paintball', { vars: { aim: '<kbd>RMB</kbd> or ' + K.hint('aim'), last: 'weapon' + WEAPONS.length } });
     } else {
       this.loadout.hide();
       this.viewmodel.root.visible = false;
@@ -451,7 +450,7 @@ export class Paintball {
       r.held ??= new HeldMarker(avatar);
       r.held.setWeapon(r.w);
       const mode = peer?.state?.mode;
-      r.held.update(dt, live && mode !== 'ride' && mode !== 'swim' && mode !== 'climb', true, 0);
+      r.held.update(dt, live && mode !== 'ride' && mode !== 'swim' && mode !== 'climb' && mode !== 'wallrun', true, 0);
       if (!live && r.held.hold === 0) {
         r.held.detach();
         this.remoteArms.delete(id);
@@ -762,7 +761,7 @@ export class Paintball {
       }
       this.viewmodel.setLook(this.ctx.look());
       this.viewmodel.root.visible = !this.stowed && cam.fpView;
-      this.held.update(dt, !this.stowed && !P.riding && !P.swimming && !P.climbing, !this.stowed && !cam.fpView, cam.pitch);
+      this.held.update(dt, !this.stowed && !P.riding && !P.swimming && !P.climbing && !P.wallrun, !this.stowed && !cam.fpView, cam.pitch);
       const zoom = Math.tan((VM_FOV * Math.PI) / 360) / Math.tan((camera.fov * Math.PI) / 360);
       this.viewmodel.update(dt, camera, { ads, zoom, speed, grounded: P.grounded, sprint, dyaw, dpitch, charge: this.charge, reload: this.reloading > 0 ? 1 - this.reloading / w.reload : 0 });
       const px = Math.round(Math.max(3, Math.min(70, ((this.spreadAngle(false, this.charge) + (w.cone?.hip || 0)) * innerHeight) / 2 / Math.tan((camera.fov * Math.PI) / 360))));

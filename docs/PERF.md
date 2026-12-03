@@ -1,0 +1,147 @@
+# Performance profile
+
+Measured 2026-12-03 on main at e51e367 (graphics presets, #213) with the `?perf=boot` / `?perf=bench` hook from `src/core/bootperf.js`. This is the baseline for the chunk-streaming work in [STREAMING.md](STREAMING.md).
+
+## How to measure
+
+- `?perf=boot` adds a boot breakdown to the existing `?perf` trace. After the shaders are warm it prints a table over the page (and to the console as `[perf] boot {json}`), stores the report on `window.ubcPerf.boot` and fires a `ubc-perf` window event with it.
+- `?perf=bench` does the same, then presses Play, pins the resolution to 100% and visits four fixed vantages (UBC only). At each it waits 2.5 s, samples 5 s of frames and then tallies one frame's draws by category.
+- Add `?quality=low|medium|high|ultra` to pin a preset (UBCS-132) and `?touch=1` to get the phone build on a desktop.
+- What each number is:
+  - **First paint**: the browser's `first-contentful-paint` (the loading screen).
+  - **First 3D frame**: the first animation frame after every system is built (the world is drawn behind the loading card while shaders compile).
+  - **Interactive**: when shader warm-up finishes and the Play button works.
+  - **Boot steps**: wall time between `bootMark` calls. World builders are marked inside `buildWorld`, the rest in `main.js`. Each world step also gets the meshes, triangles and geometry megabytes of the objects it added to the world group.
+  - **Heap**: `performance.memory` (Chromium only; it is read without a forced GC, so treat per-step deltas as rough).
+  - **GPU memory**: every `bufferData`, `texImage*`, `texStorage*` and `renderbufferStorage*` call is tallied by the WebGL object it targets and removed on delete, so it is what the game actually uploaded rather than an estimate. Texture sizes assume 4 bytes per texel unless the format says otherwise and add a third for mipmaps.
+  - **CPU frame**: `Quality.begin` to `Quality.end`, the whole main-loop update plus render submission.
+  - **GPU frame**: `EXT_disjoint_timer_query_webgl2` around the same span, where the browser has it (desktop Chromium does, Safari doesn't).
+  - **Draws by category**: `onBeforeRender` / `onBeforeShadow` counters on every object for one frame. World objects are bucketed by the builder that added them; everything else by its top-level scene object's name (`scene: Mesh` is unnamed top-level meshes: avatars, drone, held items, activity props).
+
+## Devices
+
+| Run | Device | GPU | Preset | Viewport |
+|---|---|---|---|---|
+| Desktop GPU | Andrew-PC, Ryzen 9 5900X, Windows 11, headless Chrome 158 | NVIDIA RTX 2070 SUPER (ANGLE D3D11) | high | 1584×805 @1x |
+| Cloud, high | 4 vCPU Linux VM, headless Chromium 158 | SwiftShader (CPU) | high | 1280×577 @1x |
+| Cloud, phone build | same VM, `?touch=1` | SwiftShader | medium / low | 500×772 @1x |
+| Phones | Pixel 7, iPhone 16 (Capy cloud phones) | — | — | Pending: the Revyl connection is waiting for an org admin's approval, see [Phones](#phones) |
+
+The desktop run loaded from the cloud VM over a preview tunnel, so its startup and fetch times include tunnel latency for 258 modules and are slower than Cloudflare. SwiftShader frame times are meaningless (seconds per frame); its CPU-side build times and every count and byte figure are real.
+
+## Boot
+
+Times in ms from navigation start.
+
+| | Desktop GPU (high) | Cloud (high) | Cloud phone (medium) | Cloud phone (low) |
+|---|---:|---:|---:|---:|
+| First paint (loading screen) | 1,108 | 680 | 672 | 704 |
+| First 3D frame | 10,125 | 10,786 | 11,364 | 12,346 |
+| Interactive (Play works) | **17,269** | 51,279 | 47,861 | 49,367 |
+
+Where the time goes, in ms per step:
+
+| Step | Desktop GPU (high) | Cloud (high) | Cloud phone (medium) | What runs |
+|---|---:|---:|---:|---|
+| startup | 2,833 | 2,212 | 1,643 | Module graph, renderer, baked textures, avatar, phone UI |
+| fetch+parse | 560 | 53 | 78 | campus.json 1.9 MB, lots.json 0.4 MB, terrain.bin 0.6 MB |
+| prepare data | 40 | 41 | 47 | Real trees, archery filter, farm plan |
+| **terrain** | 465 | 592 | 527 | RTIN mesh, cover canvas, ocean |
+| **roads/areas** | 523 | 743 | 571 | Pools, streets/kerbs, area and road ribbons draped on terrain |
+| **buildings** | 269 | 446 | 312 | Landmark prepare, clearance, supports, lots index, far shells |
+| **lots/yards** | 6 | 7 | 8 | Driveways |
+| **storefronts** | 161 | 139 | 132 | Fronts, sign atlas, labels |
+| **landmarks** | 524 | 924 | 1,156 | Fountain, clock tower, gardens, artworks |
+| **sites** | 19 | 9 | 12 | OSM sites |
+| **trees** | 375 | 500 | 543 | plantCampus, impostor atlas, instancing, colliders |
+| **grass** | 115 | 256 | 82 | Mask canvas and blade tiles |
+| **vegetation** | 60 | 136 | 124 | Shrubs, hedges, understory |
+| **lamps** | 84 | 118 | 169 | Lamps and the lamp-light texture |
+| **props** | 200 | 269 | 296 | Markings and furniture |
+| **parked cars** | 78 | 118 | 144 | Parked vehicles |
+| **crowd** | 105 | 181 | 117 | Navgraph, roster, bodies |
+| **pois** | 3 | 2 | 3 | Small POI meshes |
+| *buildWorld total* | *2,987* | *4,440* | *4,196* | |
+| physics | 7 | 20 | 9 | Building grid |
+| interiors | 10 | 14 | 27 | Surface, splash, wake, interiors |
+| sky/shore | 158 | 247 | 272 | Sky, light pool, North Shore |
+| map image | 83 | 115 | 94 | Whole-map canvas |
+| systems | 985 | 2,055 | 3,157 | Every activity and UI system up to warm-up |
+| **shaders** | **9,607** | 42,083 | 38,341 | `warmUp`: 392–404 programs compiled and one forced draw |
+
+Findings:
+
+- On a real GPU, **shader warm-up is 56% of time to interactive** (9.6 of 17.3 s) and the world build is 17% (3.0 s). Streaming shortens the build; it does nothing for warm-up, which is driven by the program count (404 on high). Fewer material variants is a separate, larger boot win.
+- The world build is one synchronous 3–4.5 s main-thread block. The heaviest builders are landmarks, roads/areas, terrain and trees, which together are 63% of it.
+- Data download is not the bottleneck: 2.9 MB raw, 1.4 MB gzipped (campus.json 734 KB, lots.json 96 KB, terrain.bin 613 KB, already compressed).
+
+## Memory after boot
+
+| | Desktop GPU (high) | Cloud (high) | Cloud phone (medium) | Cloud phone (low) |
+|---|---:|---:|---:|---:|
+| JS heap used | 760 MB | 915 MB | 639 MB | 630 MB |
+| GPU buffers | 211 MB | 208 MB | 168 MB | 160 MB |
+| GPU textures | 328 MB | 321 MB | 291 MB | 292 MB |
+| Render targets | 59 MB | 35 MB | 1 MB | 1 MB |
+| **GPU total** | **598 MB** | 564 MB | 461 MB | 453 MB |
+| Scene meshes / instances | 3,339 / 48k | 2,708 / 48k | 2,833 / 41k | 2,652 / 38k |
+| Triangles resident | 2.01 M | 2.06 M | 1.63 M | 1.51 M |
+| Programs | 404 | 392 | 397 | 397 |
+
+The phone build saves only 18% of GPU memory, because most of it doesn't scale with the preset:
+
+- **Whole-map textures, 116 MB**: the terrain cover canvas (2997×3484 with mips, 53 MB), the map image (2048×3168 with mips, 33 MB), the grass mask (1998×2323, 18 MB) and a 1548×2150 canvas (13 MB). Each is sized from `data.bounds`, so each grows with the map's area.
+- **Atlases**: two 2048² storefront maps (32 MB), two 2048×1024 atlases with mips (21 MB) and a run of 1024² textures.
+- **Geometry by builder** (CPU-side bytes, which three.js also keeps in the JS heap):
+
+| Builder | Geometry MB (high) | Triangles (high) | Geometry MB (medium) |
+|---|---:|---:|---:|
+| landmarks | 36.0 | 378k | 35.8 |
+| roads/areas | 32.2 | 313k | 24.5 |
+| grass | 31.6 | 230k | 6.0 |
+| buildings | 27.3 | 190k | 24.1 |
+| trees | 9.9 | 95k | 8.1 |
+| props | 7.8 | 76k | 7.1 |
+| terrain | 5.5 | 191k | 2.1 |
+| parked cars | 4.1 | 40k | 4.1 |
+| storefronts, lots, lamps, sites, pois, vegetation, crowd | 4.7 | 55k | 4.6 |
+
+On a phone, Chrome and Safari start evicting a tab at roughly 1–1.5 GB combined, so 640 MB of heap plus 460 MB of GPU memory is already close. Adding a district of the same density would double both.
+
+## Steady state
+
+Desktop GPU, high preset, 100% resolution. Frame times are p50/p95 in ms. Headless Chrome on Windows ran unsynced at about 144 Hz.
+
+| Vantage | FPS | Frame | CPU | GPU | Draw calls | Triangles (incl. shadow) |
+|---|---:|---|---|---|---:|---:|
+| Main Mall (street level, looking up the mall) | 141 | 7.0 / 7.1 | 5.0 / 7.1 | 6.6 / 8.5 | 371 | 1.23 M |
+| Aerial, 320 m over campus | 111 | 7.0 / 14.0 | 7.9 / 12.3 | 6.7 / 12.1 | 527 | 1.46 M |
+| Pacific Spirit (forest floor) | 144 | 6.9 / 7.1 | 4.7 / 5.5 | 6.6 / 7.9 | 204 | 1.04 M |
+| Wesbrook (residential street) | 136 | 7.0 / 13.8 | 7.0 / 8.3 | 6.9 / 8.0 | 508 | 1.37 M |
+
+The cloud phone build (medium, SwiftShader) gives exact counts at a phone tier: Main Mall 225 calls / 660k triangles, aerial 378 / 766k, forest 127 / 481k, Wesbrook 221 / 567k.
+
+Draw calls (main pass) and main-pass triangles by category on the desktop, high preset:
+
+| Category | Main Mall | Aerial | Forest | Wesbrook |
+|---|---|---|---|---|
+| landmarks | 118 / 140k | 122 / 141k | 4 / 97k | 131 / 146k |
+| buildings | 13 / 166k | 13 / 176k | 11 / 156k | 13 / 188k |
+| grass | 28 / 169k | 38 / 220k | 29 / 174k | 29 / 174k |
+| roads/areas | 33 / 95k | 75 / 190k | 38 / 40k | 57 / 181k |
+| trees | 10 / 104k | 9 / 103k | 10 / 122k | 9 / 99k |
+| terrain | 7 / 59k | 15 / 118k | 26 / 63k | 12 / 89k |
+| parked cars | 4 / 40k | 4 / 40k | 4 / 36k | 4 / 37k |
+| scene: Mesh (avatars, activity props) | 41 / 92k | 83 / 54k | 31 / 18k | 95 / 52k |
+| shadow-pass draws, all categories | 76 | 72 | 59 | 80 |
+
+Findings:
+
+- The desktop GPU is nowhere near its limit; streaming is about memory and boot, not frame rate, on desktop.
+- **The far building shell (about 165k triangles in 13 draws) and the landmarks (100–140k) are drawn from every vantage**, including 1.5 km away in the forest, because each is one merged mesh covering the whole map. Per-tile far LOD fixes both.
+- Landmarks cost 118–131 draws from anywhere on campus: one mesh per part, not merged.
+- Shadow casters are the same large merged meshes (11 building shadow draws everywhere).
+
+## Phones
+
+Not measured yet. The Pixel 7 (mid-range Android) and iPhone 16 are attached to the profiling thread, but Capy's phone provider (Revyl) is waiting for an org admin to approve the connection in Settings → Integrations → Revyl. Once approved, the plan is the same `?perf=bench` run at the default preset, plus `?quality=low`, recorded here. iOS has no `performance.memory` or GPU timer, so its heap and GPU-time cells will be blank; the GPU-memory tally still works.

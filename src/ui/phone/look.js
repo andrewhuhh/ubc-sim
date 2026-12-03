@@ -9,6 +9,7 @@ import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { randomName } from '../../core/names.js';
+import { nameField } from './namefield.js';
 
 const LOCK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
@@ -32,8 +33,6 @@ function cover(fit, slot) {
   return e && PIECE[e[0]] ? { slot: fit[slot] ? slot : 'outfit', name: pieceName(PIECE[e[0]], e[1]) } : null;
 }
 
-const thumbs = new Thumbs({ size: 144 });
-
 function pieceShot(id, c, w, s) {
   const m = pieceModel(id, { c, w, s });
   return m && { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: PIECE[id].slot === 'bag' } };
@@ -54,13 +53,11 @@ function avatarShot(L, region) {
   return { object: av.root, box: new THREE.Box3(new THREE.Vector3(-0.34, y0, -0.24), new THREE.Vector3(0.34, y1, 0.24)), view: { yaw: back ? 0.55 : 0.4, elev: 0.1, pad: 1.04, back } };
 }
 
-/** Fills a thumbnail canvas unless it already shows key. */
-const put = (cv, key, make) => cv.dataset.thumb !== key && thumbs.want(cv, key, make);
-
-export function lookApp({ look, update, selfie, wardrobe, closet, tip }) {
-  let el = null, grid = null, bar = null, preview = null, picking = null, list = [], shown = 0, sig = null;
+export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
+  let el = null, grid = null, bar = null, preview = null, picking = null, list = [], shown = 0, sig = null, syncName = null;
   const f = { slot: 'all', band: 'all', box: 'all', sort: 'band', owned: null };
-  const stage = new Stage({ tip });
+  let stage = null, thumbs = null;
+  const put = (cv, key, make) => cv.dataset.thumb !== key && thumbs.want(cv, key, make);
   const owned = () => closet()?.pieces?.filter((x) => PIECE[x.id]) || [];
   /** Owned pieces by item and variant: each shows as its worn copy, else its cleanest, with every copy in `copies`. */
   const groups = () => {
@@ -140,7 +137,7 @@ export function lookApp({ look, update, selfie, wardrobe, closet, tip }) {
   };
 
   const sync = () => {
-    if (!el) return;
+    if (!stage || el.hidden) return;
     const L = look(), fit = L.fit || {};
     stageLook();
     const s = owned().map((x) => x.u + ':' + x.w + (isWorn(fit, x) ? '*' : '')).join(',');
@@ -166,8 +163,7 @@ export function lookApp({ look, update, selfie, wardrobe, closet, tip }) {
       chip.textContent = c ? c.name + ' ✕' : '';
       chip.dataset.off = c?.slot || '';
     }
-    const name = el.querySelector('#char-name');
-    if (document.activeElement !== name) name.value = L.name;
+    syncName?.();
     for (const group of el.querySelectorAll('[data-key]')) {
       for (const b of group.querySelectorAll('button[data-v]')) b.classList.toggle('on', b.dataset.v === L[group.dataset.key] && !(group.dataset.key === 'outfit' && fit.outfit));
     }
@@ -178,97 +174,103 @@ export function lookApp({ look, update, selfie, wardrobe, closet, tip }) {
     for (const p of el.querySelectorAll('.lk-pane')) p.hidden = p.dataset.pane !== t;
   };
 
+  const mount = () => {
+    stage = new Stage();
+    thumbs = new Thumbs({ size: 144 });
+    grid = el.querySelector('.lk-grid');
+    bar = el.querySelector('.lk-copies');
+    stage.mount(el.querySelector('.lk-stage'));
+    for (const [key, colors] of Object.entries(SWATCHES)) {
+      el.querySelector('.swatches[data-key="' + key + '"]').innerHTML = colors.map((c) => '<button type="button" data-v="' + c + '" style="--c:' + c + '" aria-label="' + c + '"></button>').join('');
+    }
+    for (const [key, opts] of Object.entries(OPTIONS)) {
+      el.querySelector('.lk-opts[data-key="' + key + '"]').innerHTML = opts.map(([v, n]) => '<button type="button" data-v="' + v + '"><canvas width="144" height="144"></canvas><span>' + n + '</span></button>').join('');
+    }
+    el.querySelector('.lk-slots').innerHTML = ['all', 'outfit', ...SLOTS].map((s) => '<button type="button" data-slot="' + s + '">' + (SLOT_NAMES[s] || 'All') + '</button>').join('');
+    const opts = (pairs, all) => (all ? '<option value="all">' + all + '</option>' : '') + pairs.map(([v, n]) => '<option value="' + v + '">' + n + '</option>').join('');
+    el.querySelector('[data-f="band"]').innerHTML = opts(BANDS.map((b, i) => [i, b.name]), 'Rarity');
+    el.querySelector('[data-f="box"]').innerHTML = opts(THEMES.map((t) => [t.id, t.name]), 'Box');
+    el.querySelector('[data-f="sort"]').innerHTML = opts(Object.entries(SORTS));
+    for (const row of el.querySelectorAll('[data-covers]')) row.firstElementChild.insertAdjacentHTML('beforeend', '<button type="button" class="cover" hidden></button>');
+    el.addEventListener('change', (e) => {
+      const k = e.target.dataset?.f;
+      if (!k) return;
+      f[k] = e.target.value;
+      fill();
+    });
+    el.addEventListener('click', (e) => {
+      const fit = look().fit || {};
+      const t = e.target.closest('.lk-tabs button');
+      if (t) return tab(t.dataset.tab);
+      const slot = e.target.closest('.lk-slots button');
+      if (slot) {
+        f.slot = slot.dataset.slot;
+        return fill();
+      }
+      if (e.target.closest('.lk-owned')) {
+        f.owned = !f.owned;
+        return fill();
+      }
+      if (e.target.closest('.stage-tag')) {
+        preview = null;
+        return sync();
+      }
+      const off = e.target.closest('.cover');
+      if (off) return update({ fit: takeOff(fit, off.dataset.off) });
+      const ghost = e.target.closest('.lk-tile[data-id]');
+      if (ghost) {
+        const p = PIECE[ghost.dataset.id];
+        preview = preview?.[0] === p.id ? null : [p.id, p.chroma ? 0 : null, 0, 0];
+        return sync();
+      }
+      if (e.target.closest('.lk-x')) {
+        picking = null;
+        return copies();
+      }
+      const copy = e.target.closest('[data-cu]');
+      if (copy) {
+        const x = owned().find((y) => y.u === copy.dataset.cu);
+        if (x) update({ fit: isWorn(fit, x) ? takeOff(fit, PIECE[x.id].slot) : wearPiece(fit, entryOf(x)) });
+        return;
+      }
+      const piece = e.target.closest('[data-g]');
+      if (piece) {
+        const g = groups().find((x) => x.key === piece.dataset.g);
+        preview = null;
+        if (!g) return;
+        if (e.target.closest('[data-copies]')) {
+          picking = picking === g.key ? null : g.key;
+          return copies();
+        }
+        const on = g.copies.find((x) => isWorn(fit, x));
+        update({ fit: on ? takeOff(fit, PIECE[g.id].slot) : wearPiece(fit, entryOf(g.copies[0])) });
+        return;
+      }
+      const b = e.target.closest('[data-key] button[data-v]');
+      if (!b) return;
+      const key = b.closest('[data-key]').dataset.key;
+      update(key === 'outfit' && fit.outfit ? { outfit: b.dataset.v, fit: takeOff(fit, 'outfit') } : { [key]: b.dataset.v });
+    });
+    const nameInput = el.querySelector('#char-name');
+    syncName = nameField(nameInput, el.querySelector('#char-save'), el.querySelector('#char-name-note'), { name: () => look().name, rename });
+    el.querySelector('#char-roll').addEventListener('click', () => {
+      nameInput.value = randomName();
+      syncName();
+    });
+    el.querySelector('#char-reset').addEventListener('click', () => update({ ...DEFAULT_LOOK, name: look().name }));
+    el.querySelector('#char-random').addEventListener('click', () => update({ ...randomLook(), outfit: 'none', name: look().name }));
+    tab(owned().length ? 'closet' : 'basics');
+  };
+
   return {
     id: 'look',
     name: 'Look',
     icon: ICONS.look,
     color: '#ff9f0a',
     sync,
-    stage,
-    render(root) {
-      el = root;
-      grid = el.querySelector('.lk-grid');
-      bar = el.querySelector('.lk-copies');
-      stage.mount(el.querySelector('.lk-stage'));
-      for (const [key, colors] of Object.entries(SWATCHES)) {
-        el.querySelector('.swatches[data-key="' + key + '"]').innerHTML = colors.map((c) => '<button type="button" data-v="' + c + '" style="--c:' + c + '" aria-label="' + c + '"></button>').join('');
-      }
-      for (const [key, opts] of Object.entries(OPTIONS)) {
-        el.querySelector('.lk-opts[data-key="' + key + '"]').innerHTML = opts.map(([v, n]) => '<button type="button" data-v="' + v + '"><canvas width="144" height="144"></canvas><span>' + n + '</span></button>').join('');
-      }
-      el.querySelector('.lk-slots').innerHTML = ['all', 'outfit', ...SLOTS].map((s) => '<button type="button" data-slot="' + s + '">' + (SLOT_NAMES[s] || 'All') + '</button>').join('');
-      const opts = (pairs, all) => (all ? '<option value="all">' + all + '</option>' : '') + pairs.map(([v, n]) => '<option value="' + v + '">' + n + '</option>').join('');
-      el.querySelector('[data-f="band"]').innerHTML = opts(BANDS.map((b, i) => [i, b.name]), 'Rarity');
-      el.querySelector('[data-f="box"]').innerHTML = opts(THEMES.map((t) => [t.id, t.name]), 'Box');
-      el.querySelector('[data-f="sort"]').innerHTML = opts(Object.entries(SORTS));
-      for (const row of el.querySelectorAll('[data-covers]')) row.firstElementChild.insertAdjacentHTML('beforeend', '<button type="button" class="cover" hidden></button>');
-      el.addEventListener('change', (e) => {
-        const k = e.target.dataset?.f;
-        if (!k) return;
-        f[k] = e.target.value;
-        fill();
-      });
-      el.addEventListener('click', (e) => {
-        const fit = look().fit || {};
-        const t = e.target.closest('.lk-tabs button');
-        if (t) return tab(t.dataset.tab);
-        const slot = e.target.closest('.lk-slots button');
-        if (slot) {
-          f.slot = slot.dataset.slot;
-          return fill();
-        }
-        if (e.target.closest('.lk-owned')) {
-          f.owned = !f.owned;
-          return fill();
-        }
-        if (e.target.closest('.stage-tag')) {
-          preview = null;
-          return sync();
-        }
-        const off = e.target.closest('.cover');
-        if (off) return update({ fit: takeOff(fit, off.dataset.off) });
-        const ghost = e.target.closest('.lk-tile[data-id]');
-        if (ghost) {
-          const p = PIECE[ghost.dataset.id];
-          preview = preview?.[0] === p.id ? null : [p.id, p.chroma ? 0 : null, 0, 0];
-          return sync();
-        }
-        if (e.target.closest('.lk-x')) {
-          picking = null;
-          return copies();
-        }
-        const copy = e.target.closest('[data-cu]');
-        if (copy) {
-          const x = owned().find((y) => y.u === copy.dataset.cu);
-          if (x) update({ fit: isWorn(fit, x) ? takeOff(fit, PIECE[x.id].slot) : wearPiece(fit, entryOf(x)) });
-          return;
-        }
-        const piece = e.target.closest('[data-g]');
-        if (piece) {
-          const g = groups().find((x) => x.key === piece.dataset.g);
-          preview = null;
-          if (!g) return;
-          if (e.target.closest('[data-copies]')) {
-            picking = picking === g.key ? null : g.key;
-            return copies();
-          }
-          const on = g.copies.find((x) => isWorn(fit, x));
-          update({ fit: on ? takeOff(fit, PIECE[g.id].slot) : wearPiece(fit, entryOf(g.copies[0])) });
-          return;
-        }
-        const b = e.target.closest('[data-key] button[data-v]');
-        if (!b) return;
-        const key = b.closest('[data-key]').dataset.key;
-        update(key === 'outfit' && fit.outfit ? { outfit: b.dataset.v, fit: takeOff(fit, 'outfit') } : { [key]: b.dataset.v });
-      });
-      el.querySelector('#char-name').addEventListener('input', (e) => update({ name: e.target.value.trim().slice(0, 18) || randomName() }));
-      el.querySelector('#char-roll').addEventListener('click', () => update({ name: randomName() }));
-      el.querySelector('#char-reset').addEventListener('click', () => update({ ...DEFAULT_LOOK, name: look().name }));
-      el.querySelector('#char-random').addEventListener('click', () => update({ ...randomLook(), outfit: 'none', name: look().name }));
-      tab(owned().length ? 'closet' : 'basics');
-      sync();
-    },
+    render(root) { el = root; },
     onOpen() {
+      if (!stage) mount();
       sync();
       stage.show(true);
       selfie(true);

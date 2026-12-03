@@ -1,6 +1,6 @@
 // The character stage: a large preview of a look on its own avatar, drawn by the dressing room (render/dressroom.js).
 // Drag or swipe turns the character; pose and light presets and the light angle show how pieces, wear and chromatic
-// effects read in different light. Used by the Look app and the sewing kit's try-on.
+// effects read in different light. Used by the Look app and the Parcels try-on.
 import * as THREE from 'three';
 import { Avatar } from '../player/avatar.js';
 import { LIGHTS, LightRig, draw } from '../render/dressroom.js';
@@ -25,8 +25,7 @@ function blob() {
 }
 
 export class Stage {
-  constructor({ tip = null } = {}) {
-    this.tip = tip;
+  constructor() {
     this.pose = 'idle';
     this.light = 'day';
     this.yaw = 0.35;
@@ -137,7 +136,6 @@ export class Stage {
     this.raf = 0;
     if (!on) return;
     this.last = performance.now();
-    this.tip?.('stage', { anchor: this.cv });
     const loop = (now) => {
       this.raf = requestAnimationFrame(loop);
       this.render(Math.min(0.1, (now - this.last) / 1000));

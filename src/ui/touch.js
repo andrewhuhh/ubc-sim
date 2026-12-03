@@ -44,7 +44,7 @@ export class TouchControls {
     const root = (this.root = document.createElement('div'));
     root.id = 'touch';
     root.hidden = true;
-    const btn = (act, label, cls = '') => '<button type="button" class="t-btn ' + cls + '" data-act="' + act + '" data-tip-clear aria-label="' + label + '">' + ICONS[act] + '</button>';
+    const btn = (act, label, cls = '') => '<button type="button" class="t-btn ' + cls + '" data-act="' + act + '" aria-label="' + label + '">' + ICONS[act] + '</button>';
     root.innerHTML = [
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
@@ -58,7 +58,7 @@ export class TouchControls {
       btn('fire', 'Fire', 't-big t-fire t-pb'),
       btn('aim', 'Aim', 't-aim t-pb'),
       btn('reload', 'Reload', 't-reload t-pb'),
-      '<button type="button" class="t-btn t-swap t-pb" data-act="swap" data-tip-clear aria-label="Next marker">' + ICONS.swap + '<span></span></button>',
+      '<button type="button" class="t-btn t-swap t-pb" data-act="swap" aria-label="Next marker">' + ICONS.swap + '<span></span></button>',
       '</div>',
     ].join('');
     document.body.insertBefore(root, $('hud'));
@@ -79,8 +79,6 @@ export class TouchControls {
     this.buildGuide();
     $('chat-input')?.setAttribute('enterkeyhint', 'send');
     $('chat-input')?.setAttribute('placeholder', 'Say something to everyone here');
-    const guide = document.querySelector('.map-guide');
-    if (guide) guide.textContent = 'Tap to drop a waypoint';
   }
 
   buildGuide() {
@@ -148,7 +146,7 @@ export class TouchControls {
     zone.addEventListener('pointercancel', end);
     zone.addEventListener('lostpointercapture', end);
 
-    const hold = { jump: 'jump', sling: 'swing', crouch: 'crouch' };
+    const hold = { jump: 'jump', crouch: 'crouch' };
     const tap = { view: 'view', bike: 'bike', reload: 'reload', trick: 'trick', book: 'book', handbook: 'handbook', camera: 'camera' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
@@ -158,20 +156,29 @@ export class TouchControls {
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (!this.playing()) return;
+        if (!this.playing() || b.classList.contains('down')) return;
         b.classList.add('down');
         b.setPointerCapture?.(e.pointerId);
-        if (hold[act]) this.key(K.code(hold[act]), 'keydown');
+        if (act === 'jump' && this.root.classList.contains('fish')) {
+          this.rodPointer = e.pointerId;
+          ctx.fishing.touchRod(true);
+        } else if (act === 'sling') ctx.sling(true);
+        else if (hold[act]) this.key(K.code(hold[act]), 'keydown');
         else if (tap[act]) this.key(K.code(tap[act]));
-        else if (act === 'paintball') this.togglePaintball();
+        else if (act === 'paintball') this.key(K.code('paintball'));
         else if (act === 'fire') this.fire(e);
         else if (act === 'aim') this.aim();
         else if (act === 'swap') ctx.paintball.select(ctx.paintball.slot + 1);
       });
       const up = (e) => {
         if (!b.classList.contains('down')) return;
+        if (act === 'jump' && this.rodPointer != null && e.pointerId !== this.rodPointer) return;
         b.classList.remove('down');
-        if (hold[act]) this.key(K.code(hold[act]), 'keyup');
+        if (act === 'jump' && this.rodPointer != null) {
+          this.rodPointer = null;
+          ctx.fishing.touchRod(false, e.type !== 'pointerup');
+        } else if (act === 'sling') ctx.sling(false);
+        else if (hold[act]) this.key(K.code(hold[act]), 'keyup');
         if (act === 'fire') {
           this.looks.delete(e.pointerId);
           ctx.paintball.releaseFire();
@@ -245,20 +252,18 @@ export class TouchControls {
   }
 
   reset() {
+    if (this.btns.sling?.classList.contains('down')) this.ctx.sling(false);
     if (this.stick) this.pointerEnd({ pointerId: this.stick.id });
     this.looks.clear();
     for (const b of Object.values(this.btns)) b.classList.remove('down');
-    this.key(K.code('jump'), 'keyup');
+    if (this.rodPointer != null) {
+      this.rodPointer = null;
+      this.ctx.fishing.touchRod(false, true);
+    } else this.key(K.code('jump'), 'keyup');
     this.key(K.code('crouch'), 'keyup');
     if (this.held) this.key(this.held, 'keyup');
     this.held = null;
     this.ctx.paintball.releaseFire();
-  }
-
-  togglePaintball() {
-    const pb = this.ctx.paintball;
-    this.key(K.code('paintball'));
-    if (pb.active) this.ctx.tip?.('paintballTouch');
   }
 
   fire(e) {
@@ -301,12 +306,16 @@ export class TouchControls {
     const playing = this.playing();
     this.root.hidden = !playing;
     if (!playing) {
-      if (this.stick || this.looks.size) this.reset();
+      if (this.stick || this.looks.size || this.rodPointer != null || this.btns.sling.classList.contains('down')) this.reset();
       return;
     }
     const pb = this.ctx.paintball;
     this.root.classList.toggle('pb', pb.active);
-    this.root.classList.toggle('fish', !pb.active && !!this.ctx.fishing?.equipped);
+    const rod = !pb.active && !!this.ctx.fishing?.equipped;
+    if (this.root.classList.contains('fish') !== rod) {
+      this.root.classList.toggle('fish', rod);
+      this.btns.jump.setAttribute('aria-label', rod ? 'Cast or reel' : 'Jump or climb');
+    }
     const free = !pb.active && !this.ctx.fishing?.equipped;
     this.root.classList.toggle('mv', free);
     this.root.classList.toggle('fun', free && !!this.ctx.fun?.());

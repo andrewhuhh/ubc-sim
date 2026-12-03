@@ -3,10 +3,15 @@ import { paintMaterial, setReadableGlow } from '../render/paint.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
 import { addTerraces } from '../landmarks/terraces.js';
+import { addSites } from '../landmarks/sites.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
+import { addVegetation, pruneRealTrees } from './vegetation.js';
 import { addLamps } from './lamps.js';
+import { addPools } from './pools.js';
+import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
+import { addMarkings } from './markings.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
 import { colliders, ARCH, POST } from './colliders.js';
@@ -16,6 +21,8 @@ import { DISTRICT } from '../core/district.js';
 import { addBuildings } from '../buildings/buildings.js';
 import { planSupports } from '../buildings/supports.js';
 import { addStorefronts } from '../buildings/storefronts.js';
+import { indexLots } from './lotdata.js';
+import { addYards } from './yards.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -25,6 +32,7 @@ import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH, GROUND } from './t
 import { stillWater, oceanMaterial, shoreGround, updateWater } from '../render/water.js';
 import { tideAt } from '../core/gametime.js';
 import { serverClock } from '../core/realtime.js';
+import { bootMark } from '../core/bootperf.js';
 
 export const AREA_STYLE = {
   farm: { color: '#b2bd85', y: 0.01 },
@@ -346,13 +354,17 @@ export function buildWorld(data, renderer) {
   ocean.position.y = WATER_LEVEL;
   ocean.receiveShadow = true;
   group.add(ocean);
+  bootMark('terrain', group);
 
   const G = new Builder();
   const D = terrain.drape(G);
   const areaColors = Object.fromEntries(Object.entries(AREA_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
   const W = new Builder();
   const DW = terrain.drape(W);
-  for (const a of data.areas) if (!COVER.includes(a.t)) fillPolygon(STILL.includes(a.t) ? DW : D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
+  const pools = addPools(data, group);
+  for (const m of planStreets(data).meshes) group.add(m);
+  pruneRealTrees(data);
+  for (const a of data.areas) if (!COVER.includes(a.t) && !pools.handled.has(a)) fillPolygon(STILL.includes(a.t) ? DW : D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
   const roadColors = Object.fromEntries(Object.entries(ROAD_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
   const woods = data.areas.filter((a) => a.t === 'wood' || a.t === 'scrub').map((a) => {
     const xs = a.p.filter((_, i) => i % 2 === 0), zs = a.p.filter((_, i) => i % 2 === 1);
@@ -368,12 +380,17 @@ export function buildWorld(data, renderer) {
   const ponds = new THREE.Mesh(W.geometry(), stillWater({ vertexColors: true, roughness: 0.12, metalness: 0 }));
   ponds.receiveShadow = true;
   group.add(ponds);
+  bootMark('roads/areas', group);
 
   const special = DISTRICT === 'ubc' ? addLandmarks.prepare(data) : { style: () => null, skip: () => false, labelHeight: (b) => b.H };
   if (DISTRICT === 'ubc') prepareNorthShore(data);
   initClearance(data);
   const supports = planSupports(data);
-  const buildings = addBuildings({ data, group, renderer, special });
+  const lots = indexLots(data.lots, data.buildings);
+  const buildings = addBuildings({ data, group, renderer, special, lots });
+  bootMark('buildings', group);
+  addYards({ lots, group });
+  bootMark('lots/yards', group);
   const storefronts = addStorefronts({ data, group });
   const labels = [];
   for (const b of data.buildings) {
@@ -381,7 +398,11 @@ export function buildWorld(data, renderer) {
     const [x, z] = centroid(b.p);
     labels.push({ name: b.n, x, y: baseOf(b) + special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
   }
+  bootMark('storefronts', group);
   const landmarks = DISTRICT === 'ubc' ? addLandmarks({ data, group, paint: paintMaterial }) : { fountain: null, update() {}, setGlow() {} };
+  bootMark('landmarks', group);
+  if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
+  bootMark('sites', group);
   if (DISTRICT === 'ubc') addTerraces({ data, group, paint: paintMaterial });
 
   labels.sort((a, b) => b.size - a.size);
@@ -394,14 +415,24 @@ export function buildWorld(data, renderer) {
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);
+  bootMark('trees', group);
   const grass = addGrass(data, group);
+  bootMark('grass', group);
+  const plants = addVegetation(data, group);
+  bootMark('vegetation', group);
   const lamps = addLamps(data, group, paintMaterial);
-  const furniture = addFurniture(data, group, paintMaterial);
+  bootMark('lamps', group);
+  const markings = addMarkings(data, group, terrain.drape);
+  const furniture = addFurniture(data, group, paintMaterial, markings.props);
+  bootMark('props', group);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
+  bootMark('parked cars', group);
   const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
+  bootMark('crowd', group);
   poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
+  bootMark('pois', group);
 
-  const namedAreas = data.areas
+  const namedAreas = [...(data.sites || []).filter((s) => s.r < 600), ...data.areas]
     .filter((a) => a.n)
     .map((a) => {
       let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
@@ -421,7 +452,10 @@ export function buildWorld(data, renderer) {
     furniture,
     vehicles,
     buildings,
+    lots,
     fountain: landmarks.fountain,
+    pools: pools.physics,
+    poolMaterials: pools.materials,
     supports,
     storefronts,
     labels: kept,
@@ -432,9 +466,11 @@ export function buildWorld(data, renderer) {
       landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
+      plants.update(focus);
       forest.update(focus);
       lamps.update(focus);
       furniture.update(focus);
+      markings.update(focus);
       vehicles.update(focus);
       buildings.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
@@ -445,6 +481,7 @@ export function buildWorld(data, renderer) {
       buildings.setGlow(v);
       landmarks.setGlow(v);
       lamps.setGlow(v);
+      pools.setGlow(v);
       storefronts.setGlow(v);
     },
   };

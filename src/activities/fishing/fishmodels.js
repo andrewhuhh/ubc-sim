@@ -430,9 +430,9 @@ export class LootModels {
     this.cache = new Map();
     this.env = renderer ? shinyEnv(renderer) : null;
     const flat = { flatShading: true, side: THREE.DoubleSide };
-    this.mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, ...flat }));
-    this.gold = paintMaterial(new THREE.MeshStandardMaterial({ color: '#ffcf4a', roughness: 0.3, metalness: 0.8, emissive: '#4a2e00', envMap: this.env, envMapIntensity: 1.2, ...flat }));
-    this.opal = paintMaterial(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.35, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 820, emissive: '#2a2440', envMap: this.env, envMapIntensity: 1.1, ...flat }));
+    this.mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, ...flat }), { snow: false });
+    this.gold = paintMaterial(new THREE.MeshStandardMaterial({ color: '#ffcf4a', roughness: 0.3, metalness: 0.8, emissive: '#4a2e00', envMap: this.env, envMapIntensity: 1.2, ...flat }), { snow: false });
+    this.opal = paintMaterial(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.35, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 820, emissive: '#2a2440', envMap: this.env, envMapIntensity: 1.1, ...flat }), { snow: false });
     this.sparkleMat = new THREE.PointsMaterial({ map: starTexture(), size: 0.2, color: '#fff2c4', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     const sp = [];
     for (let i = 0; i < 18; i++) {

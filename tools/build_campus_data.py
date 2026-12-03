@@ -14,6 +14,9 @@ in an existing data/campus.json from tools/osm-furniture.json, leaving the rest 
 and buses (UBC Exchange bays and bus stops) from tools/osm-vehicles.json.
 --stops does the same for the bus stops (fast-travel points), from the same tools/osm-vehicles.json.
 --overlaps only resolves overlapping building parts (see separate_parts) in an existing data/campus.json.
+--vegetation only refreshes the "veg" key (real tree crowns, shrubs, hedges) from tools/osm-vegetation.json and a window of
+Meta/WRI's 1 m canopy height map cut into tools/canopy-ubc.tif; run it with --with rasterio --with scipy as well.
+A full rebuild keeps the existing "veg" key.
 """
 
 import argparse
@@ -33,6 +36,8 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import linemerge, polygonize, unary_union
 from shapely.prepared import prep
 from shapely.strtree import STRtree
+
+from osm_sites import entrances, extra_pois, meta, sites, surface
 
 ROOT = Path(__file__).resolve().parent.parent
 DISTRICTS = {
@@ -415,6 +420,168 @@ def refresh_stops(args):
     data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
 
+CHM_URL = "https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/021212222.tif"
+VEG_BLOCKED = ("water", "pool", "pitch", "track", "parking", "plaza", "sand", "farm")
+
+
+def canopy_window(path):
+    """Cut the UBC window out of Meta/WRI's 1 m global canopy height map (CC-BY 4.0) once and keep it in tools/."""
+    import rasterio
+    from rasterio.warp import transform_bounds
+    from rasterio.windows import from_bounds
+    if path.exists():
+        return
+    os.environ.setdefault("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
+    with rasterio.open("/vsicurl/" + CHM_URL) as src:
+        w = from_bounds(*transform_bounds("EPSG:4326", src.crs, WEST - 0.001, SOUTH - 0.001, EAST + 0.001, NORTH + 0.001), src.transform)
+        w = w.round_offsets().round_lengths()
+        a = src.read(1, window=w)
+        prof = src.profile
+        prof.update(width=a.shape[1], height=a.shape[0], transform=src.window_transform(w), compress="deflate")
+        with rasterio.open(path, "w", **prof) as out:
+            out.write(a, 1)
+
+
+def canopy_grid(path, minx, minz, nx, nz):
+    """The canopy heights in metres resampled onto a 1 m grid in game coordinates (row = z, column = x)."""
+    import numpy as np
+    import rasterio
+    with rasterio.open(path) as src:
+        a = src.read(1)
+        inv = ~src.transform
+    xs = minx + 0.5 + np.arange(nx)
+    zs = minz + 0.5 + np.arange(nz)
+    lon = LON0 + xs / KX
+    lat = LAT0 - zs / KZ
+    mx = np.radians(lon) * 6378137.0
+    my = np.log(np.tan(np.pi / 4 + np.radians(lat) / 2)) * 6378137.0
+    col = np.floor(inv.a * mx + inv.c).astype(int)
+    row = np.floor(inv.e * my + inv.f).astype(int)
+    col = np.clip(col, 0, a.shape[1] - 1)
+    row = np.clip(row, 0, a.shape[0] - 1)
+    return a[row[:, None], col[None, :]]
+
+
+def vegetation(data, elements, chm_path):
+    """Trees and shrubs from the canopy height map, hedges and tree rows from OSM, for the 'veg' key.
+
+    Points are packed as base64 of uint16 x, uint16 z (decimetres from the floored bounds min) and a uint8 height.
+    trees: canopy-map crowns of 4.5 m and up, tallest first, spaced by height (5-12 m) from each other and from the
+    trees already in the data, outside the woods (which world.js already fills);
+    height in 0.2 m steps (world/vegetation.js picks the species and scale from it).
+    shrubs: height in decimetres per bush,
+    a 2.5 m sample of 0.8-4 m vegetation outside the woods, buildings, roads and hard ground.
+    hedges: [{p: polyline, h: height}] from barrier=hedge.
+    """
+    import base64
+    import numpy as np
+    from rasterio import features
+    from rasterio.transform import Affine
+    from scipy import ndimage
+    minx, minz, maxx, maxz = data["bounds"]
+    minx, minz = math.floor(minx), math.floor(minz)
+    nx, nz = int(math.ceil(maxx - minx)), int(math.ceil(maxz - minz))
+    h = canopy_grid(chm_path, minx, minz, nx, nz).astype(np.float32)
+    grid = Affine(1, 0, minx, 0, 1, minz)
+    pairs = lambda f: list(zip(f[0::2], f[1::2]))
+    shape = lambda a: Polygon(pairs(a["p"]), [pairs(r) for r in a.get("h", [])]).buffer(0)
+    burn = lambda geoms: features.rasterize(((g, 1) for g in geoms if not g.is_empty), out_shape=(nz, nx), transform=grid, dtype="uint8").astype(bool) if geoms else np.zeros((nz, nx), bool)
+    land = burn([shape(data["land"])])
+    blds = burn([shape(b).buffer(1.2) for b in data["buildings"] if b.get("m", 0) < 2])
+    roads = burn([LineString(pairs(r["p"])).buffer(r["w"] / 2 + 0.6) for r in data["roads"] if len(r["p"]) >= 4])
+    hard = burn([shape(a) for a in data["areas"] if a["t"] in VEG_BLOCKED])
+    wood = burn([shape(a) for a in data["areas"] if a["t"] == "wood"])
+    open_ground = land & ~blds & ~roads & ~hard
+
+    trees = []
+    have = [(t[0], t[1]) for t in data["trees"]]
+    taken = STRtree([Point(p) for p in have]) if have else None
+    sm = ndimage.gaussian_filter(h, 1.5)
+    cand = (sm >= 4.5) & open_ground & ~wood
+    cand[1::2, :] = False
+    cand[:, 1::2] = False
+    zz, xx = np.nonzero(cand)
+    order = np.argsort(-(sm[zz, xx] + np.random.default_rng(125).uniform(0, 1.5, len(zz))))
+    near = {}
+    for z, x in zip(zz[order], xx[order]):
+        hm = float(sm[z, x])
+        gx, gz = minx + x + 0.5, minz + z + 0.5
+        gap = min(12.0, max(5.0, hm * 0.7))
+        if taken is not None and len(taken.query(Point(gx, gz).buffer(gap * 0.8))):
+            continue
+        cx, cz = int(gx // 12), int(gz // 12)
+        if any(math.hypot(tx - gx, tz - gz) < gap for i in (-1, 0, 1) for j in (-1, 0, 1) for tx, tz in near.get((cx + i, cz + j), ())):
+            continue
+        near.setdefault((cx, cz), []).append((gx, gz))
+        trees.append((gx, gz, float(h[max(0, z - 2):z + 3, max(0, x - 2):x + 3].max())))
+
+    for el in elements:
+        tags = el.get("tags", {})
+        if tags.get("natural") != "tree_row" or not el.get("geometry"):
+            continue
+        line = LineString(ring(el["geometry"]))
+        for d in np.arange(3.5, line.length, 7.0):
+            p = line.interpolate(d)
+            x, z = int(p.x - minx), int(p.y - minz)
+            if not (0 <= x < nx and 0 <= z < nz) or not open_ground[z, x]:
+                continue
+            if any(math.hypot(t[0] - p.x, t[1] - p.y) < 4 for t in trees[-40:]):
+                continue
+            trees.append((p.x, p.y, 10.0))
+
+    low = ((h >= 0.8) & (h < 4) & open_ground & ~wood).astype(np.float32)
+    S = 5
+    cz, cx = nz // S, nx // S
+    frac = low[: cz * S, : cx * S].reshape(cz, S, cx, S).mean(axis=(1, 3))
+    hgt = np.where(low > 0, h, 0)[: cz * S, : cx * S].reshape(cz, S, cx, S).max(axis=(1, 3))
+    rng = np.random.default_rng(121)
+    packed = bytearray()
+    count = 0
+    for z, x in zip(*np.nonzero(frac >= 0.35)):
+        for k in range(2 if frac[z, x] > 0.75 else 1):
+            gx = minx + (x + rng.uniform(0.1, 0.9)) * S
+            gz = minz + (z + rng.uniform(0.1, 0.9)) * S
+            ix, iz = int(gx - minx), int(gz - minz)
+            if not open_ground[iz, ix]:
+                continue
+            dx, dz = int(round((gx - minx) * 10)), int(round((gz - minz) * 10))
+            ht = int(min(255, round(max(0.8, min(3.2, hgt[z, x] * rng.uniform(0.7, 1.0))) * 10)))
+            packed += dx.to_bytes(2, "little") + dz.to_bytes(2, "little") + bytes([ht])
+            count += 1
+
+    hedges = []
+    for el in elements:
+        tags = el.get("tags", {})
+        if tags.get("barrier") != "hedge" or not el.get("geometry"):
+            continue
+        line = LineString(ring(el["geometry"])).intersection(CLIP)
+        for part in ([line] if isinstance(line, LineString) else [g for g in getattr(line, "geoms", []) if isinstance(g, LineString)]):
+            part = part.simplify(0.3)
+            if part.is_empty or part.length < 2:
+                continue
+            ys = [h[int(p.y - minz), int(p.x - minx)] for p in (part.interpolate(d) for d in np.arange(0, part.length, 2.0)) if 0 <= int(p.x - minx) < nx and 0 <= int(p.y - minz) < nz]
+            seen = float(np.median(ys)) if ys else 0
+            height = num(tags.get("height")) or (min(3.0, max(1.1, seen)) if seen >= 0.8 else 1.5)
+            hedges.append({"p": flat(part.coords), "h": round(height, 1)})
+    crowns = bytearray()
+    for x, z, hm in trees:
+        crowns += int(round((x - minx) * 10)).to_bytes(2, "little") + int(round((z - minz) * 10)).to_bytes(2, "little") + bytes([int(min(255, round(hm * 5)))])
+    print(f"vegetation: {len(trees)} trees, {count} shrubs, {len(hedges)} hedges")
+    return {"trees": base64.b64encode(bytes(crowns)).decode(), "shrubs": base64.b64encode(bytes(packed)).decode(), "hedges": hedges}
+
+
+def refresh_vegetation(args):
+    src = ROOT / "tools" / "osm-vegetation.json"
+    chm = ROOT / "tools" / "canopy-ubc.tif"
+    if args.fetch or not src.exists():
+        overpass("vegetation.overpassql", src, args.endpoint)
+    canopy_window(chm)
+    data_path = Path(args.output)
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    data["veg"] = vegetation(data, json.loads(src.read_text())["elements"], chm)
+    data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+
 def num(v):
     if v is None:
         return None
@@ -736,7 +903,10 @@ def main():
     ap.add_argument("--vehicles", action="store_true", help="only refresh the parked cars and buses in an existing campus.json")
     ap.add_argument("--stops", action="store_true", help="only refresh the bus stops in an existing campus.json")
     ap.add_argument("--overlaps", action="store_true", help="only resolve overlapping building parts in an existing campus.json")
+    ap.add_argument("--vegetation", action="store_true", help="only refresh the canopy-map trees, shrubs and hedges in an existing campus.json (needs rasterio and scipy)")
     args = ap.parse_args()
+    if args.vegetation:
+        return refresh_vegetation(args)
     if args.overlaps:
         return refresh_overlaps(args)
     if args.furniture:
@@ -794,6 +964,7 @@ def main():
                 if kind not in ("yes", "university"):
                     enc["k"] = kind
                 enc.update(building_details(tags))
+                enc.update(meta(tags))
                 buildings.append(enc)
                 if mh < 2:
                     building_shapes.append(poly)
@@ -824,6 +995,8 @@ def main():
                 road = {"t": "road" if hw in ROADS else "steps" if hw == "steps" else "path", "w": width, "p": flat(part.coords)}
                 if tags.get("name"):
                     road["n"] = tags["name"]
+                if surface(tags):
+                    road["s"] = surface(tags)
                 roads.append(road)
                 road_lines.append(part.buffer(width / 2 + 0.5))
             continue
@@ -878,6 +1051,7 @@ def main():
             name = tags.get("name") or (tags.get("flag:name") if kind == "flagpole" else None)
             if name:
                 poi["n"] = name
+            poi.update(meta(tags))
             pois.append(poi)
 
     blocked = unary_union(building_shapes + road_lines)
@@ -891,19 +1065,28 @@ def main():
     order = ["farm", "grass", "park", "garden", "scrub", "wood", "dirt", "sand", "pitch", "track", "parking", "plaza", "pool", "water"]
     areas.sort(key=lambda a: order.index(a["t"]))
 
+    buildings = separate_parts(buildings)
+    previous = json.loads(Path(args.output).read_text()) if Path(args.output).exists() else {}
     out = {
         "origin": {"lat": LAT0, "lon": LON0, "kx": KX, "kz": KZ},
         "bounds": [round(v, 1) for v in WORLD.bounds],
         "land": encode(land, 1.5),
-        "buildings": separate_parts(buildings),
+        "buildings": buildings,
         "areas": areas,
         "roads": roads,
         "trees": trees,
-        "pois": pois,
+        "pois": pois + extra_pois(elements, project, WORLD, buildings),
         "furniture": furniture(elements, unary_union(building_shapes)),
         "shops": shop_list(elements),
+        "sites": sites(elements, polygons, encode, project, buildings, areas, road_lines),
+        "entrances": entrances(elements, project, WORLD),
+        **{k: previous[k] for k in ("vehicles", "stops") if k in previous},
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
+    if Path(args.output).exists():
+        old = json.loads(Path(args.output).read_text()).get("veg")
+        if old:
+            out["veg"] = old
     Path(args.output).write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False))
     print(f"{len(buildings)} buildings, {len(areas)} areas, {len(roads)} roads, {len(trees)} trees, {len(pois)} pois -> {args.output}")
 

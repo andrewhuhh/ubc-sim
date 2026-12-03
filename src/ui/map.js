@@ -1,6 +1,5 @@
 import { heightAt, terrainExtent, WATER_LEVEL } from '../world/terrain.js';
 import { SHOP_COLORS } from '../buildings/storefronts.js';
-import { store } from '../core/store.js';
 
 const WATER = '#9cc5dc', LAND = '#e3e8d6', WILD = '#b5cba4';
 const MAP_AREA = {
@@ -45,6 +44,8 @@ function drawTerrain(step) {
   return { canvas: cv, minx: x0, minz: z0, w: w * step, h: h * step };
 }
 
+const SITE_OUTLINE = new Set(['college', 'residence', 'construction', 'research', 'school', 'campus']);
+
 export function drawMap(data, scale) {
   const ext = [...data.bounds];
   const grow = (p) => {
@@ -81,6 +82,15 @@ export function drawMap(data, scale) {
     polyPath(g, a, tx, tz);
     g.fill('evenodd');
   }
+  g.setLineDash([4, 3]);
+  g.strokeStyle = 'rgba(96, 84, 72, 0.6)';
+  g.lineWidth = 1.2;
+  for (const s of data.sites || []) {
+    if (!SITE_OUTLINE.has(s.t) || s.r >= 600) continue;
+    polyPath(g, s, tx, tz);
+    g.stroke();
+  }
+  g.setLineDash([]);
   g.lineCap = g.lineJoin = 'round';
   const stroke = (road, color, extra) => {
     g.strokeStyle = color;
@@ -332,7 +342,6 @@ export class FullMap {
     this.onPick = onPick;
     this.markers = markers;
     this.tip = root.querySelector('#map-tip');
-    this.guide = root.querySelector('.map-guide');
     this.view = { x: 0, z: 0, k: 1 };
     this.pin = null;
     this.pinged = null;
@@ -394,10 +403,6 @@ export class FullMap {
       if (e.type === 'pointerup' && drag && !drag.moved) {
         const [x, z] = this.toWorld(...local(e));
         this.onPick(x, z, 12 / this.view.k);
-        if (!this.guide.hidden) {
-          this.guide.hidden = true;
-          store.set('mapGuide', true);
-        }
       }
       drag = null;
     };
@@ -424,7 +429,6 @@ export class FullMap {
 
   open(center) {
     this.view = { x: center.x, z: center.z, k: 1.1 };
-    this.guide.hidden = store.get('mapGuide', false);
     this.draw();
   }
 

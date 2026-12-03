@@ -10,7 +10,7 @@ const HM = new THREE.Matrix4();
 
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, ANKLE = 0.07, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
-const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'stand', 'study'];
+const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'stand', 'study', 'wallrun'];
 const SIDE = ['thX', 'thY', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
 /** Sitting cross-legged to study (player/studyprop.js sits in front): hip drop, thigh angles, and where the hands rest for the laptop keys or the book. */
@@ -369,6 +369,36 @@ export class Avatar {
     }
   }
 
+  /** Running along a wall: `o.wall` is 1 with the wall on the right, -1 on the left; `o.wallUp` how steeply the run climbs. */
+  wallrun(s, speed, o) {
+    const side = o.wall < 0 ? -1 : 1, hand = side > 0 ? 0 : 1, run = smooth(1, 6, speed), ph = this.phase, up = o.wallUp || 0;
+    s.hipY = -0.05 + 0.04 * Math.abs(Math.cos(ph)) * run;
+    s.hipX = 0.1 - 0.35 * up;
+    s.hipRoll = -side * 0.28;
+    s.spX = 0.16;
+    s.spZ = side * 0.16;
+    s.hdY = -side * 0.2;
+    s.hdZ = side * 0.12;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1, q = ph + i * Math.PI, sw = Math.sin(q), swing = Math.pow(Math.max(0, Math.cos(q)), 1.5);
+      const th = -sw * 0.8 * run - 0.2, kn = 0.3 + 1.5 * swing * run;
+      s['thX' + i] = th;
+      s['thZ' + i] = -side * 0.3;
+      s['kn' + i] = kn;
+      s['ft' + i] = -(th + kn) * 0.8;
+      if (i === hand) {
+        s['shX' + i] = -0.55 + 0.08 * Math.sin(ph * 0.5);
+        s['shZ' + i] = sx * 1.45;
+        s['elX' + i] = -0.25;
+        s['haX' + i] = -0.4;
+      } else {
+        s['shX' + i] = sw * 0.9 * run;
+        s['shZ' + i] = sx * 0.25;
+        s['elX' + i] = -1.3;
+      }
+    }
+  }
+
   swim(s, speed) {
     const a = smooth(0.2, 1.6, speed), b = 1 - a, t = this.t, ph = this.phase;
     s.hipY = lerp(-0.35, -0.04, a);
@@ -550,6 +580,7 @@ export class Avatar {
     }
     else if (st === 'climb') this.phase += dt * (this.vy * 1.25 + speed * 2.5);
     else if (st === 'swim') this.phase += dt * (2.6 + speed * 0.9);
+    else if (st === 'wallrun') this.phase += dt * Math.min(15, 2 + speed * 0.9);
 
     this.acc += ((speed - this.lastSpeed) / Math.max(dt, 1e-3) - this.acc) * (1 - Math.exp(-(o.bike ? 4 : 10) * dt));
     if (st === 'ground' && !o.bike) {

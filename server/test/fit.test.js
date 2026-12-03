@@ -23,7 +23,7 @@ const until = async (fn, ms = 2000) => {
 /** A signed-in account whose closet holds TOP (wear 0.3, seed 42) and LEG in its Prismatic variant. */
 async function dressed() {
   const c = client(ORIGIN);
-  c.id = (await c.call('POST', '/api/session', { headers: { 'CF-Connecting-IP': '10.9.' + Math.floor(Math.random() * 255) + '.' + Math.floor(Math.random() * 255) } })).data.account.id;
+  c.id = (await c.call('POST', '/api/session')).data.account.id;
   await c.call('POST', '/api/econ', { body: { cid: 'fit', acts: [{ n: 1, t: 'earn', src: 'cairn', c: 100 }] } });
   const row = await env.DB.prepare('SELECT data FROM saves WHERE account_id = ?').bind(c.id).first();
   const data = JSON.parse(row.data);
@@ -54,7 +54,7 @@ describe('worn cosmetics', () => {
 
   it('drops a forged fit entirely for an account without a closet', async () => {
     const c = client(ORIGIN);
-    await c.call('POST', '/api/session', { headers: { 'CF-Connecting-IP': '10.8.0.' + Math.floor(Math.random() * 255) } });
+    await c.call('POST', '/api/session');
     const r = await c.call('PUT', '/api/profile', { body: { look: { hair: 'bun', fit: FORGED() } } });
     expect(r.data.account.look).toEqual({ hair: 'bun' });
   });
@@ -74,7 +74,7 @@ describe('worn cosmetics', () => {
     };
     const a = await join(await dressed(), 'Ann', { top: 'tee', fit: FORGED() });
     const viewer = client(ORIGIN);
-    await viewer.call('POST', '/api/session', { headers: { 'CF-Connecting-IP': '10.8.1.' + Math.floor(Math.random() * 255) } });
+    await viewer.call('POST', '/api/session');
     const b = await join(viewer, 'Bo', { top: 'tee' });
     const seen = await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
     expect(seen[2][3]).toEqual({ top: 'tee', fit: { top: [TOP.id, null, 0.3, 42, legacyId(1)] } });

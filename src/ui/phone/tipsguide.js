@@ -1,0 +1,260 @@
+import { bindings as K } from '../../core/bindings.js';
+import { TOUCH } from '../../core/quality.js';
+import { PAINTBALL_OPEN } from '../../core/flags.js';
+import { SKETCH } from '../notebook/sketches.js';
+import { ICONS } from './icons.js';
+
+const styles = document.createElement('link');
+styles.rel = 'stylesheet';
+styles.href = new URL('./tipsguide.css', import.meta.url).href;
+document.head.append(styles);
+
+const groups = [
+  {
+    title: 'Campus essentials', sample: 'Phone, backpack & friends', icon: 'map', color: 'sage',
+    topics: [
+      ['phone', 'Use your phone', 'phone', 'Home screen', 'Map · Friends · Settings',
+        TOUCH ? 'Open the phone from the HUD.' : 'Open your phone with {phone}.',
+        TOUCH ? 'Pick an app. Tap outside the phone to put it away.' : 'Pick an app. Press Esc to back out.'],
+      ['map', 'Place a waypoint', 'map', 'Map', 'Drop a waypoint',
+        TOUCH ? 'Tap the minimap or open Map on the phone.' : 'Open Map on the phone or press {map}.',
+        TOUCH ? 'Tap your destination on the map to drop a waypoint.' : 'Click your destination on the map to drop a waypoint.'],
+      ['notebook', 'Read the student handbook', 'book', 'Handbook', 'Activities · Specimens',
+        'Open the handbook to see the catches, finds and activities you’ve discovered.',
+        TOUCH ? 'Swipe across the pages to turn them.' : 'Use the left and right arrows to turn pages, or a number key to jump to a section.'],
+      ['inventory', 'Inspect your backpack', 'pack', 'Backpack', 'Hold · Sell',
+        TOUCH ? 'Tap Inventory, then pick an item to see its value and actions.' : 'Open your backpack with {book} and pick an item to see its value and actions.',
+        TOUCH ? 'Choose Hold to carry an item. Sell appears when a nearby shopkeeper buys it.' : 'Use {hold} to carry your last item. Sell from the backpack near a shopkeeper who buys it.'],
+      ['shop', 'Buy and sell at a stall', 'stall', 'Shop counter', 'Parcel → Buy   /   Tray → Sell',
+        'Face the parcel you want and use {interact} to buy it.',
+        'Face the tray to sell, or pick a specific item in your backpack.'],
+      ['near', 'Find a friend', 'map', 'Near me', '● Friend   →   Track',
+        'Open Near me on the phone. Friends appear in green, even beyond sight.',
+        'Choose a friend to track in Friends and follow their arrow.'],
+      ['quickCursor', 'Use the quick cursor', 'cursor', 'Quick cursor', 'Point → Select',
+        TOUCH ? 'Tap a HUD control directly; you don’t need a cursor.' : 'Hold {quickCursor} to point at the HUD without looking around.',
+        TOUCH ? 'Drag on the right side of the world to look around.' : 'Tap {quickCursor} to leave the cursor free. Click the world to look around again.'],
+      ['flashlight', 'Light the path', 'beam', 'On foot', 'Flashlight',
+        'Your flashlight points where you look while you’re on foot.',
+        TOUCH ? 'With a connected keyboard, use {flashlight} to switch it on or off.' : 'Press {flashlight} to switch it on or off.'],
+    ],
+  },
+  {
+    title: 'Getting around', sample: 'Transit, scooters & movement', icon: 'bus', color: 'clay',
+    topics: [
+      ['busStops', 'Choose a bus stop', 'bus', 'Route board', 'U-Pass · Pick a stop',
+        'Walk past a stop to add it to your route board.',
+        'Use {interact} at a stop and pick a discovered destination. Your U-Pass covers the ride.'],
+      ['busWait', 'Wait for the bus', 'bus', 'Bus stop', 'Bus on its way',
+        'Stay near the stop after choosing your destination.',
+        TOUCH ? 'Walk away if you change your mind.' : 'Walk away or press Esc to stop waiting.'],
+      ['scooter', 'Rent and dock a scooter', 'scooter', 'Lyme rack', 'Unlock → Ride → Dock',
+        'Check the unlock fee at a Lyme rack before taking a scooter.',
+        'Get off beside any Lyme rack to dock it.'],
+      ['race', 'Ready up for a race', 'trials', 'Start line', 'Ready · 0:10',
+        'Wait at the start while other racers join. Use {ready} when you’re ready.',
+        'Once everyone is ready, the countdown drops to ten seconds. Leave the start to quit the lobby.'],
+      ['swim', 'Swim to shore', 'swim', 'Sprint stroke', 'Faster',
+        TOUCH ? 'Push the stick past its ring to swim faster.' : 'Hold {sprint} to swim faster.',
+        'Swim into the edge to climb out.'],
+      ['wallrun', 'Run along a wall', 'wall', 'Wall run', 'Look → Run → Kick off',
+        TOUCH ? 'Jump at a wall side-on and hold the stick forward to run along it.' : 'Jump at a wall side-on and hold {forward} to run along it.',
+        'Look up or down to run that way. Use {jump} to kick off with a boost.'],
+      ['tumble', 'Steer a tumble', 'tumble', 'In the air', 'Tuck → Spin',
+        TOUCH ? 'While tumbling, hold the down arrow to tuck and spin faster.' : 'While tumbling, hold {crouch} to tuck and spin faster.',
+        TOUCH ? 'Use the movement stick to steer your spin.' : 'Steer the spin with {forward} {left} {back} {right}.'],
+      ['stall', 'Leave a stalled vehicle', 'car', 'Deep water', 'Engine stalled',
+        'If the water gets too deep, the engine stalls.',
+        'Use {interact} to get out, then swim to shore.'],
+    ],
+  },
+  {
+    title: 'On the water', sample: 'Casting, catches & boating', icon: 'fishing', color: 'sea',
+    topics: [
+      ['cast', 'Make a perfect cast', 'fishing', 'Cast', 'Power',
+        'At a fishing spot, take out your rod with {rod}. Hold {cast} to fill the cast meter.',
+        'Release at full power for a perfect cast. Watch for the bite before pressing again to hook it.'],
+      ['reel', 'Land a running fish', 'fishing', 'Reel', 'Ease off!',
+        'Hold {cast} to lift the catch zone; release to lower it. Keep the fish inside.',
+        'When the fish runs, let go so the tension drops before the line snaps.'],
+      ['ambush', 'Survive a legendary ambush', 'fishing', 'Ambush', 'Something took your catch!',
+        'A legendary can snatch the fish you just fought. Watch for the second fight.',
+        'Land the legendary to keep it. If the line breaks, both fish are gone.'],
+      ['grade', 'Build a catch streak', 'fishing', 'Catch grade', 'Great',
+        'Hook promptly, keep the fish in the zone and avoid high tension for a better grade and price.',
+        'Great or better in a row fills the streak dots and improves your odds of a rarer catch.'],
+      ['boat', 'Handle a boat in the shallows', 'boat', 'At the helm', 'Shallow water',
+        'Ease off before your turn or stop. The boat keeps drifting.',
+        TOUCH ? 'If the hull runs aground, pull the stick back to reverse.' : 'If the hull runs aground, hold {back} to reverse.'],
+      ['boatFish', 'Cast from a boat', 'boat', 'Offshore', 'Motor off · Rod out',
+        'Slow the boat to a stop, then use {rod} to take out the fishing rod. The motor stays off while you fish.',
+        TOUCH ? 'Push the stick forward to put the rod away and move off.' : 'Press {forward} to put the rod away and move off.'],
+    ],
+  },
+  {
+    title: 'Work & study', sample: 'Farm, café & study sessions', icon: 'study', color: 'amber',
+    topics: [
+      ['study', 'Finish a study session', 'book', 'Study timer', '04:59',
+        'Pick a duration in Study and start the timer. Other activities lock until it ends.',
+        'Finish the session to earn a parcel. Open it in Parcels.'],
+      ['planting', 'Tend the farm', 'farm', 'Farm plot', 'Seed → Tend → Harvest',
+        'Take seeds at the farm. Find open ground there and use {plant} to plant them.',
+        'Return when the plant is ready and use {interact} to tend or harvest it.'],
+      ['hackathon', 'Fix a failing build', 'hackathon', 'ICICS Hack Night', 'Merge conflict → Whiteboard',
+        'Read the station named next to the failing job and run there.',
+        'Use {interact} before its countdown expires to fix the job.'],
+      ['bluechip', 'Work a café shift', 'cookie', 'Blue Chip Cookies', 'Order · Choc chip',
+        'Read the customer’s order at the Blue Chip counter.',
+        TOUCH ? 'Tap the matching menu item before the customer leaves. Faster service earns bigger tips.' : 'Use the item’s key on the menu, such as {weapon1} for Choc chip. Faster service earns bigger tips.'],
+    ],
+  },
+  {
+    title: 'At the clubs', sample: 'Targets, paint & the dance floor', icon: 'archery', color: 'fern',
+    topics: [
+      ['dance', 'Follow the beat', 'dance', 'Cha-cha', 'Step on the line',
+        TOUCH ? 'Watch the arrows travel along the four tracks. Tap the matching step as it reaches the line.' : 'As each arrow reaches the line, hit its movement key: {forward} {back} {left} {right}.',
+        'Time each step to build a combo. Use {interact} to stop.'],
+      ['archery', 'Draw and loose an arrow', 'archery', 'Archery range', 'Draw',
+        TOUCH ? 'Tap the scope to aim. Hold the fire button to draw.' : 'Use {aim} to aim. Hold the left mouse button to draw.',
+        'Release to loose the arrow. A full draw flies flatter than a short one.'],
+      ['gunclub', 'Start the three-box drill', 'gunclub', 'Three Box Drill', 'Stand by → Beep',
+        'Stand inside the red box and use {interact} to make ready.',
+        'Wait for the beep before hitting the targets. Use {reload} to reload.'],
+      ['cairn', 'Repaint the cairn', 'cairn', 'Engineering Cairn', 'Paint coverage',
+        'Move close enough for your paint to reach the face you’re looking at.',
+        'Hold fire and move around the cairn. Cover every face in red before Security arrives.'],
+      ['paintball', 'Use a paintball marker', 'paintball', 'Paintball', 'Aim · Fire · Reload',
+        'Click to fire. Use the right mouse button or {aim} to aim.',
+        'Use the wheel to switch markers and {reload} to reload.'],
+      ['paintballTouch', 'Control a marker on touch', 'paintball', 'Paintball', 'Scope · Fire · Switch',
+        'Hold the fire button and drag to aim.',
+        'Tap the scope to zoom or the arrows to switch markers.'],
+    ],
+  },
+  {
+    title: 'Games & wagers', sample: 'Tables, derby & coin flips', icon: 'cards', color: 'berry',
+    topics: [
+      ['casino', 'Place a table bet', 'cards', 'Table rail', 'Chip → Bet',
+        'Join a table at the night market and choose a chip.',
+        TOUCH ? 'Bet from the rail or tap a spot on the felt. Use the leave control to step away.' : 'Bet from the rail or click a spot on the felt. Use {interact} or Esc to step away.'],
+      ['liars', 'Bid at liar’s dice', 'dice', 'Liar’s dice', 'Bid: three fours',
+        '“Three fours” means at least three dice under all the cups show four, counting ones as wild.',
+        'Raise the count, keep it and raise the face, or call Liar with {tableLiar}. Whoever was wrong loses a die.'],
+      ['horseRace', 'Read a derby ticket', 'derby', 'Wreck Beach Derby', 'Win 1st   /   Place ≤2   /   Show ≤3',
+        'Pick a horse. Win needs first place; Place pays for the top two and Show for the top three.',
+        'Check the odds before betting. Your ticket keeps those odds even if they change later.'],
+      ['coinflip', 'Challenge a friend', 'coin', 'Coin flip', 'Your stake + Their stake',
+        'Open your friend’s profile, choose Coin flip and set a wager.',
+        'Send the challenge. If they accept, the winner takes both stakes.'],
+      ['coinflipAsk', 'Answer a coin flip', 'coin', 'Incoming challenge', 'Decline   /   Accept',
+        'Check the stake before you answer. Decline if you don’t want to bet.',
+        'Accept to match their stake. The winner takes both.'],
+    ],
+  },
+  {
+    title: 'Parcels & camera', sample: 'Parcels, photos & previews', icon: 'camera', color: 'slate',
+    topics: [
+      ['parcels', 'Open a parcel', 'box', 'Parcels', 'Select → Open',
+        TOUCH ? 'Open Parcels and select a parcel to see what it can hold.' : 'Open Parcels with {parcels} and select a parcel to see what it can hold.',
+        TOUCH ? 'Tap Open, then tap or swipe the parcel to open it.' : 'Select Open, then click the parcel to open it.'],
+      ['copies', 'Sell a duplicate', 'shirt', 'Inventory', 'Copies ×2',
+        'Matching pieces stack in your inventory. Check the copy count on the piece.',
+        'Visit a shopkeeper to sell your spare copies.'],
+      ['stage', 'Preview your look', 'shirt', 'Dressing room', 'Pose · Light',
+        'Drag across the preview to turn your character.',
+        'Switch poses or change the light to see how a piece looks.'],
+      ['drone', 'Fly the phone camera', 'camera', 'Camera', 'Range · 32 m',
+        TOUCH ? 'Use your left thumb to fly; use the arrows to lift and drop the camera.' : 'Fly with {forward} {left} {back} {right}. Use {jump} to rise, {crouch} to descend and {sprint} to speed up.',
+        'Stay within 32 metres of your character. Press the shutter; the shot appears in Photos and your handbook.'],
+    ],
+  },
+];
+
+const touchActions = { interact: 'the action prompt', ready: 'Ready', rod: 'the rod prompt', cast: 'the rod button', plant: 'the plant prompt', reload: 'the reload button', tableLiar: 'Liar' };
+function controls(text) {
+  return text.replace(/\{(\w+)\}/g, (_, id) => {
+    if (TOUCH && touchActions[id]) return '<b>' + touchActions[id] + '</b>';
+    if (id === 'cast') return 'the left mouse button' + (K.bound(id).length ? ' or ' + K.hint(id) : '');
+    return K.bound(id).length ? K.hint(id) : '<b>' + K.label(id) + ' (unbound)</b>';
+  });
+}
+
+const indexable = ([id]) => PAINTBALL_OPEN || !id.startsWith('paintball');
+const number = (n) => String(n + 1).padStart(2, '0');
+const svg = (body, view = '0 0 240 120') => '<svg viewBox="' + view + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
+const figures = {
+  phone: '<rect x="95" y="9" width="50" height="100" rx="8"/><path d="M110 15h20M111 101h18"/><rect x="103" y="35" width="12" height="12" rx="3"/><rect x="125" y="35" width="12" height="12" rx="3"/><rect x="103" y="56" width="12" height="12" rx="3"/><rect x="125" y="56" width="12" height="12" rx="3"/>',
+  book: '<path d="M40 28q36-10 80 10 40-20 80-10v66q-40-9-80 10-40-19-80-10zM120 38v66M54 43q26-5 51 7M54 57q26-5 51 7M54 72q20-4 37 2M137 50q18-9 42-8M137 65q18-9 42-8"/>',
+  pack: '<rect x="82" y="30" width="76" height="73" rx="15"/><path d="M104 29v-7q0-17 16-17t16 17v7M88 59h63M91 72h57v20H91zM138 61v7"/>',
+  map: '<path d="m40 32 48-14 64 15 48-13v66l-48 14-64-15-48 13zM88 18v67M152 33v67M58 70q15-30 40-18t45-7" stroke-dasharray="0"/><path d="m147 51 9-19 6 19-8-3z" fill="currentColor"/>',
+  cursor: '<rect x="44" y="19" width="150" height="75" rx="7"/><path d="M44 36h150M61 28h1m8 0h1m8 0h1M104 50l6 43 10-14 16 20 8-6-16-20 17-2z" fill="currentColor"/>',
+  beam: '<path d="m57 83 37-17 4-9 19-9 11 24-20 8-9-2-37 17z"/><path d="m117 48 65-39 27 70-81-7" fill="currentColor" opacity=".22"/>',
+  scooter: '<circle cx="66" cy="87" r="11"/><circle cx="172" cy="87" r="11"/><path d="m66 87 8-12h57l31-41 10 53m-98-8h59l26-31M164 42l-6-25h-21"/>',
+  tumble: '<g transform="rotate(28 125 60)"><circle cx="125" cy="39" r="9"/><path d="m125 49-8 27 19 5 6-16-13 3m-6-13 20 12"/></g><path d="M86 72a39 39 0 1 1 58 19m-2-13-1 15 16-1" stroke-dasharray="5 4"/>',
+  boat: '<path d="m28 70 38 24h112l34-28-92 6zM83 72l17-30h47l12 25M127 42v26M24 102q12 6 23 0t24 0t24 0m45 0q12 6 24 0t24 0t24 0"/>',
+  dice: '<g transform="rotate(-12 97 66)"><rect x="62" y="35" width="66" height="65" rx="8"/><path d="M79 52h.1m32 0h.1M79 83h.1m32 0h.1" stroke-width="8"/></g><path d="M132 81h65l-8-55q-25-9-50 0zM133 74q29 6 63 0"/>',
+  derby: '<rect x="31" y="27" width="177" height="68" rx="34"/><rect x="51" y="44" width="137" height="34" rx="17"/><path d="M119 28v17M114 28v17" stroke-dasharray="4 3"/><circle cx="85" cy="36" r="5" fill="currentColor"/><circle cx="67" cy="39" r="4"/><circle cx="54" cy="46" r="4"/>',
+  coin: '<ellipse cx="120" cy="57" rx="34" ry="38"/><ellipse cx="120" cy="57" rx="27" ry="31"/><path d="m120 38 5 11 12 2-9 8 2 13-10-6-11 6 2-13-9-8 13-2zM71 42l-10-6m9 24H55m113-18 10-6m-8 24h14"/>',
+  box: '<path d="m74 44 45-21 49 21-48 24zM74 44v42l46 20 48-22V44M120 68v38M97 33l48 22v15l-10 5V60L87 38"/>',
+  shirt: '<path d="m99 23-34 19 15 24 15-8v42h51V58l15 8 15-24-34-19q-20 20-43 0zM104 26q15 28 33 0"/>',
+};
+function illustration(name) {
+  return SKETCH[name] || (figures[name] ? svg(figures[name]) : ICONS[name]);
+}
+
+const skyline = '<svg class="tg-sky" viewBox="0 0 330 108" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><circle cx="267" cy="30" r="14" fill="#e8bd78"/><path d="m0 73 34-13 28 9 47-26 30 19 37-15 21 9 43-37 41 34 20-9 29 17v47H0z" fill="#608c8d"/><path d="m226 31 14-12 24 20-14-6-9-8-8 8 1-5z" fill="#b5cebe"/><path d="m0 78 43-12 30 9 28-7 44 9 28-15 60 12 52-12 45 6v40H0z" fill="#335c59"/><g fill="#183e3b"><path d="m0 93 22-12 21 5 42-7 51 6 46-6 42 9 31-6 24 4 31-9 20 6v25H0z"/><path d="M215 88V45h11v43zM212 44l9-11 8 11zM217 38v-7h7v7zM176 85V67h25v18zM173 67l15-9 16 9zM232 84V65h36v19zM230 65l20-8 21 8z"/></g><g fill="#c8d8ba"><circle cx="220.5" cy="50" r="2.5"/><path d="M180 72h3v6h-3zm7 0h3v6h-3zm7 0h3v6h-3zm44-1h3v6h-3zm8 0h3v6h-3zm8 0h3v6h-3z"/></g><path d="m289 91 9-17h-4l8-15 8 15h-4l8 17zm23 0 6-11h-3l6-12 6 12h-3l6 11z" fill="#173331"/><path d="m200 108 15-13 31-6-26 9-8 10z" fill="#688780"/></svg>';
+
+const water = '<path fill="#accfd0" d="M0 0h320v104H0z"/><circle cx="255" cy="20" r="10" fill="#f7dfac"/><path fill="#779da0" d="m0 35 26-9 28 6 45-18 25 13 38-15 37 19 21-8 46 8 30-12 24 9v25H0z"/><path fill="#476e68" d="m0 39 21-8 33 9 32-9 41 11 37-8 43 6 43-6 31 8 39-10v19H0z"/><path fill="#528b96" d="M0 46h320v64H0z"/><path stroke="#9cbfc0" stroke-width="1.5" d="M12 56h38m14 5h25m52-9h26m12 24h26m23-22h30m-19 10h58M23 83h47m28 12h40m142-12h29"/><path fill="#6a5541" d="m0 85 62-12 54 22-68 15H0z"/><path stroke="#c6af86" stroke-width="2" d="m14 83 52 23m-26-29 54 23"/><path fill="#272f32" d="m64 108 21-30 35-27-31 31-17 26z"/><path fill="none" stroke="#333e3a" stroke-width="2.5" d="M87 80q42-45 94-54"/><path fill="none" stroke="#e7e8d3" d="M181 26q-4 21 12 35"/><ellipse cx="193" cy="63" rx="9" ry="2" fill="none" stroke="#b8d9d5"/><path fill="#ef9270" d="M191 58h4v5h-4z"/>';
+const farm = '<path fill="#c5d8bb" d="M0 0h320v108H0z"/><path fill="#8ba58b" d="m0 34 40-18 34 13 40-16 61 24 45-21 56 8 44-12v50H0z"/><path fill="#91a86a" d="M0 42h320v66H0z"/><path fill="#985e47" d="M34 45V24l24-12 25 12v21z"/><path fill="#5b5146" d="m29 26 29-18 30 17-5 4-25-14-25 14zM52 29h14v16H52z"/><path fill="#a08157" d="m0 87 162-35h67L44 108H0zm91 21 161-56h27l-126 56zm112 0 99-56h18v10l-57 46z"/><g fill="#33583b" stroke="#33583b" stroke-width="2"><path d="M138 80v-9q-9 0-10-8 9-1 10 8 0-11 12-12-1 10-12 12zm60 0v-5q-7-1-7-6 6 0 7 6 2-7 8-8 0 6-8 8zm20-15v-5q-5 0-6-4 5-1 6 4 1-5 6-6 0 5-6 6z"/></g><g fill="none" stroke="#fff8d7" stroke-width="1.5"><path d="M125 62v-5h6m19 0h5v5m0 14v6h-5m-19 0h-6v-5"/></g>';
+const felt = '<path fill="#553c3b" d="M0 0h320v108H0z"/><path fill="#b48363" d="M0 20q160-35 320 0v88H0z"/><path fill="#305b52" d="M0 27q160-32 320 0v81H0z"/><path fill="none" stroke="#a5ad86" stroke-width="1.5" d="M0 37q160-32 320 0M18 95q142-45 284 0"/><ellipse cx="235" cy="53" rx="30" ry="9" fill="#29453c"/><path fill="#9e7253" d="m213 47 6-30h32l6 30q-23 11-44 0z"/><ellipse cx="235" cy="17" rx="16" ry="4" fill="#c0936a"/><path fill="#644732" d="m214 43-1 5q21 11 44 0l-1-5q-21 9-42 0z"/>' +
+  [[68, 61, -8, 4], [104, 69, 12, 1], [140, 55, 4, 4], [174, 70, -9, 2], [204, 62, 14, 3]].map(([x, y, r, face]) => '<g transform="translate(' + x + ' ' + y + ') rotate(' + r + ')"><rect width="22" height="23" y="2" rx="3" fill="#a79170"/><rect width="22" height="21" rx="3" fill="#f6eacb"/><g fill="' + (face === 1 ? '#a34238' : '#36413c') + '">' +
+    ({1:[[11,10]],2:[[6,5],[16,15]],3:[[6,5],[11,10],[16,15]],4:[[6,5],[16,5],[6,15],[16,15]]})[face].map(([cx,cy]) => '<circle cx="' + cx + '" cy="' + cy + '" r="2"/>').join('') + '</g></g>').join('');
+
+function scene(group, [id, , art, label, readout]) {
+  const model = art === 'fishing' ? water : id === 'planting' ? farm : id === 'liars' ? felt : null;
+  let widget = '<b>' + readout + '</b>';
+  if (['cast', 'archery', 'swim', 'cairn'].includes(id)) widget += '<i class="tg-meter"><i></i></i>';
+  if (id === 'grade') widget += '<span class="tg-pips">● ● ● ○ ○</span>';
+  if (id === 'reel') widget = '<span class="tg-reel"><i></i></span><b>' + readout + '</b>';
+  if (id === 'dance') widget += '<span class="tg-beat"><i>◀</i></span>';
+  if (id === 'drone') widget += '<i class="tg-shutter"></i>';
+  const picture = model ? '<svg class="tg-model" viewBox="0 0 320 108" preserveAspectRatio="xMidYMid slice">' + model + '</svg>' : '<span class="tg-art">' + illustration(art) + '</span>';
+  return '<figure class="tg-scene tg-' + group.color + '" data-scene="' + id + '" aria-hidden="true"><span class="tg-viewfinder"></span>' + picture + '<div class="tg-hud"><small>' + label + '</small>' + widget + '</div></figure>';
+}
+
+function browse(el, selected) {
+  el.innerHTML = '<header class="tg-cover">' + skyline + '<div><small>UBC SIMULATOR</small><h3 tabindex="-1">Campus field guide</h3></div></header>' +
+    '<div class="tg-index-label"><b>By situation</b><span>' + groups.length + ' chapters</span></div>' +
+    groups.map((group, i) => '<details class="tg-group tg-' + group.color + '"' + (group === selected ? ' open' : '') + '><summary><span class="tg-icon">' + illustration(group.icon) + '</span><span><strong>' + group.title + '</strong><small>' + group.sample + '</small></span><i aria-hidden="true"></i></summary><div class="tg-topics">' +
+      group.topics.filter(indexable).map(([id, title], j) => '<button type="button" data-topic="' + id + '"><small>' + number(i) + '.' + number(j) + '</small><span>' + title + '</span><i aria-hidden="true">›</i></button>').join('') + '</div></details>').join('');
+  for (const button of el.querySelectorAll('[data-topic]')) button.onclick = () => mountGuide(el, button.dataset.topic);
+}
+
+export function guideBack(el) {
+  const current = el?.querySelector('[data-scene]')?.dataset.scene;
+  if (!current) return false;
+  const group = groups.find((g) => g.topics.some(([id]) => id === current));
+  browse(el, group);
+  const button = el.querySelector('[data-topic="' + current + '"]') || el.querySelector('details[open] summary');
+  button.focus({ preventScroll: true });
+  button.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+
+export function mountGuide(el, topic) {
+  el.classList.add('tg');
+  const group = groups.find((g) => g.topics.some(([id]) => id === topic));
+  if (!group) {
+    browse(el);
+  } else {
+    const row = group.topics.find(([id]) => id === topic);
+    const [, title, , , , a, b] = row;
+    el.innerHTML = '<button type="button" class="tg-back">‹ All situations</button>' +
+      '<article class="tg-detail tg-' + group.color + '"><div class="tg-kicker">Chapter ' + number(groups.indexOf(group)) + ' <span>/</span> ' + group.title + '</div><h3 tabindex="-1">' + title + '</h3>' +
+      scene(group, row) + (!indexable(row) ? '<p>Free-play paintball is currently closed.</p>' : '') + '<ol class="tg-steps"><li>' + controls(a) + '</li><li>' + controls(b) + '</li></ol></article>';
+    el.querySelector('.tg-back').onclick = () => guideBack(el);
+  }
+  const body = el.closest('.ph-app-body');
+  if (body) body.scrollTop = 0;
+  el.querySelector('h3').focus({ preventScroll: true });
+}
