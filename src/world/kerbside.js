@@ -86,8 +86,20 @@ export function addKerbside({ data, lots, group }) {
     if (d && d.p.length >= 4 && lot.zone !== 'apartment') {
       const n = d.p.length, ex = d.p[n - 2], ez = d.p[n - 1], kx = d.p[0], kz = d.p[1];
       const L = Math.hypot(ex - kx, ez - kz), fx = (ex - kx) / (L || 1), fz = (ez - kz) / (L || 1);
-      if (L >= 7 && hash(seed, 1) < CAR.drive) park(ex - fx * (CAR.len / 2 + 0.8), ez - fz * (CAR.len / 2 + 0.8), fx, fz);
-      if (L >= 12.5 && hash(seed, 2) < CAR.second) park(ex - fx * (CAR.len * 1.5 + 1.4), ez - fz * (CAR.len * 1.5 + 1.4), fx, fz);
+      const last = L - CAR.len / 2 - 0.3;
+      const [qx, qz, rx, rz] = lot.split || [0, 0, 1, 0], sl = Math.hypot(rx - qx, rz - qz) || 1;
+      const ahead = (x, z) => ((rx - qx) * (z - qz) - (rz - qz) * (x - qx)) / sl, front = Math.sign(ahead(kx, kz));
+      const free = (b) => {
+        if (b > last || (lot.split && ahead(ex - fx * (b - CAR.len / 2), ez - fz * (b - CAR.len / 2)) * front < 0.6)) return false;
+        return [-CAR.len / 2, 0, CAR.len / 2].every((o) => !lot.fence?.some((f) => segNear(f, ex - fx * (b + o), ez - fz * (b + o)).d < 1.1));
+      };
+      let b = CAR.len / 2 + 0.8;
+      while (b < last && !free(b)) b += 0.5;
+      if (free(b) && hash(seed, 1) < CAR.drive) {
+        park(ex - fx * b, ez - fz * b, fx, fz);
+        b += CAR.len + 0.6;
+        if (free(b) && hash(seed, 2) < CAR.second) park(ex - fx * b, ez - fz * b, fx, fz);
+      }
     }
     const road = lot.road != null && data.roads[lot.road];
     if (!lot.front || !road || road.t !== 'road' || road.w < 6 || road.w > 9) continue;
@@ -117,8 +129,17 @@ export function addKerbside({ data, lots, group }) {
     const n = d.p.length, ex = d.p[n - 2], ez = d.p[n - 1], kx = d.p[0], kz = d.p[1];
     const L = Math.hypot(ex - kx, ez - kz);
     if (L < 6) continue;
-    const fx = (ex - kx) / L, fz = (ez - kz) / L, sx = -fz, sz = fx, side = hash(lot.ring[0], lot.ring[1], 4) < 0.5 ? 1 : -1, hw = d.w / 2;
-    const home = { x: ex - fx * 1.2 + sx * side * (hw + 0.6), z: ez - fz * 1.2 + sz * side * (hw + 0.6), ux: fx, uz: fz, fx: -sx * side, fz: -sz * side };
+    const fx = (ex - kx) / L, fz = (ez - kz) / L, sx = -fz, sz = fx, first = hash(lot.ring[0], lot.ring[1], 4) < 0.5 ? 1 : -1, hw = d.w / 2;
+    const clear = (x, z) => !lot.fence?.some((f) => segNear(f, x, z).d < 1.5) && !lot.gates?.some((g) => Math.hypot(g[0] - x, g[1] - z) < 2.5);
+    let home = null, side = first;
+    for (const back of [1.2, 3, 5, 7]) {
+      if (home || back > L - 3) break;
+      for (const s of [first, -first]) {
+        const x = ex - fx * back + sx * s * (hw + 0.6), z = ez - fz * back + sz * s * (hw + 0.6);
+        if (clear(x, z)) { home = { x, z, ux: fx, uz: fz, fx: -sx * s, fz: -sz * s }; side = s; break; }
+      }
+    }
+    if (!home) continue;
     const kerb = { x: kx + fx * 0.9 + sx * side * (hw + 1.3), z: kz + fz * 0.9 + sz * side * (hw + 1.3), ux: sx * side, uz: sz * side, fx: -fx, fz: -fz };
     sets.push({ home, kerb, day: 1 + Math.floor(hash(lot.road, 7) * 5), at: null, shape: null, near: false, off: false });
   }
