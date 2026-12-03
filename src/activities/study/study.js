@@ -135,7 +135,7 @@ export class Study {
       if (boxes?.length) {
         sync();
         this.reveal(boxes);
-      } else this.ctx.toast(r.data.why === 'cap' ? 'Session done · no reward today' : r.data.why === 'full' ? 'Session done · ' + FULL : 'Session done', 3200);
+      } else this.ctx.toast(r.data.why === 'cap' ? 'Session done · no reward today' : r.data.why === 'full' ? ['Session done · ', ...FULL] : 'Session done', 3200);
       return;
     }
     if (r?.data?.error === 'too_early' && r.data.session) {

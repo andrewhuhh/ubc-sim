@@ -2,23 +2,25 @@
 // spend the server refuses never flashes up, and counts to each new balance with a +/− delta beside it. While a casino
 // round is still playing out (holdWallet) it stays put and counts to the server's value when the round lands.
 import { confirmed, onConfirmed } from '../net/ledger.js';
-import { heldBalance, onHold } from '../economy/wallet.js';
+import { heldBalance, onHold, money } from '../economy/wallet.js';
+import { icon } from './kit/icons.js';
 
 const COUNT = 0.6, HOLD = 1800;
-const NUM = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const trim = (c) => money(c).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
 
 /** $12,345.67 below $100K, then $123.4K and $1.25M. */
 export function cash(cents) {
   const d = cents / 100;
-  if (d >= 999_950) return '$' + +(d / 1e6).toFixed(2) + 'M';
-  if (d >= 1e5) return '$' + +(d / 1e3).toFixed(1) + 'K';
-  return '$' + NUM.format(d);
+  if (d >= 999_950) return trim(Math.round(d / 1e4)) + 'M';
+  if (d >= 1e5) return trim(Math.round(d / 100) * 10) + 'K';
+  return money(cents);
 }
 
 export class Cash {
   constructor(el) {
-    el.innerHTML = '<b></b><i hidden></i>';
-    this.num = el.firstChild;
+    el.innerHTML = '<b>' + icon('wallet', 'sm') + '<span></span></b><i hidden></i>';
+    this.num = el.firstChild.lastChild;
     this.delta = el.lastChild;
     this.cents = this.shown = confirmed().wallet.cents;
     this.sum = 0;

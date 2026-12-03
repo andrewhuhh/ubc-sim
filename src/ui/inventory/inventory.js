@@ -14,6 +14,7 @@ import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { store } from '../../core/store.js';
 import { TOUCH } from '../../core/quality.js';
+import { icon } from '../kit/icons.js';
 import { Thumbs } from '../../render/dressroom.js';
 
 const TABS = [
@@ -128,13 +129,14 @@ export class Inventory {
   build() {
     const root = (this.root = document.createElement('div'));
     root.id = 'inventory';
+    root.className = 'ui-print';
     root.hidden = true;
     root.innerHTML = '<div class="inv-veil"></div><section class="inv-book" role="dialog" aria-label="Inventory">'
-      + '<div class="inv-page inv-left"><header class="inv-head"><h1>Inventory</h1><span class="inv-sum"></span><button type="button" class="inv-x" aria-label="Close">&times;</button></header>'
+      + '<div class="inv-page inv-left"><header class="inv-head"><h1>Inventory</h1><span class="inv-sum"></span><button type="button" class="inv-x" aria-label="Close">' + icon('x', 'lg') + '</button></header>'
       + '<nav class="inv-tabs">' + TABS.map(([id, label]) => '<button type="button" data-tab="' + id + '">' + label + '<i></i></button>').join('') + '</nav>'
       + '<div class="inv-tools"><input type="search" class="inv-q" placeholder="Search" aria-label="Search" enterkeyhint="search"><select class="inv-sort" aria-label="Sort">' + SORTS.map(([id, l]) => '<option value="' + id + '">' + l + '</option>').join('') + '</select></div>'
       + '<div class="inv-gear" hidden></div><div class="inv-grid"></div><p class="inv-empty" hidden></p></div>'
-      + '<div class="inv-page inv-right"><button type="button" class="inv-back">&lsaquo; Back</button><div class="inv-detail"></div></div></section>';
+      + '<div class="inv-page inv-right"><button type="button" class="inv-back">' + icon('chevron-left', 'sm') + 'Back</button><div class="inv-detail"></div></div></section>';
     document.body.append(root);
     const $ = (s) => root.querySelector(s);
     Object.assign(this, { book: $('.inv-book'), sum: $('.inv-sum'), tabs: $('.inv-tabs'), q: $('.inv-q'), sortEl: $('.inv-sort'), empty: $('.inv-empty'), detail: $('.inv-detail'), gear: $('.inv-gear') });
@@ -169,8 +171,8 @@ export class Inventory {
         el.classList.toggle('shiny', !!g.shiny);
         el.classList.toggle('worn', !!g.worn);
         el.style.setProperty('--band', g.band || 'transparent');
-        el.querySelector('b').textContent = g.name;
-        el.querySelector('.inv-n').textContent = g.n > 1 ? '×' + g.n : '';
+        el.querySelector('b').innerHTML = esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '');
+        el.querySelector('.inv-n').innerHTML = g.n > 1 ? icon('x', 'sm') + g.n : '';
         el.querySelector('small').textContent = g.each ? money(g.each) : '';
         this.thumb(this.thumbs, el.querySelector('canvas'), el.querySelector('em'), g);
       },
@@ -234,7 +236,7 @@ export class Inventory {
       let g = out.get(key);
       if (!g) {
         const cat = category(e);
-        out.set(key, g = { key, kind: e.k === 'box' ? 'box' : 'bag', cat, tab: TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + (e.shiny ? ' ✦' : ''), shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e) });
+        out.set(key, g = { key, kind: e.k === 'box' ? 'box' : 'bag', cat, tab: TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + '', shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e) });
       }
       g.list.push(e);
       g.at = Math.max(g.at, e.at || 0);
@@ -340,7 +342,7 @@ export class Inventory {
       return;
     }
     const head = '<figure class="inv-hero"><canvas width="288" height="288"></canvas><em></em></figure>'
-      + '<h2' + (g.band ? ' style="--band:' + g.band + '"' : '') + '>' + esc(g.name) + '</h2>';
+      + '<h2' + (g.band ? ' style="--band:' + g.band + '"' : '') + '>' + esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '') + '</h2>';
     const body = g.kind === 'piece' ? this.pieceBody(g) : g.kind === 'tool' ? this.toolBody(g) : this.bagBody(g);
     this.detail.innerHTML = head + body;
     this.thumb(this.big, this.detail.querySelector('canvas'), this.detail.querySelector('em'), g);
@@ -454,8 +456,8 @@ export class Inventory {
       const fit = ctx.fit?.() || {}, r = sellPieces(m.shop.id, list.map((x) => x.u), list.some((x) => this.worn(fit, x)));
       if (!r.ok) return;
       const name = pieceName(g.p, list[0].c);
-      m.shop.stall?.ring(r.c, (list.length > 1 ? list.length + ' × ' : '') + name);
-      ctx.toast?.('Sold ' + (list.length > 1 ? list.length + ' × ' : '') + name + ' for ' + money(r.c), 2200);
+      m.shop.stall?.ring(r.c, (list.length > 1 ? list.length + 'x ' : '') + name);
+      ctx.toast?.('Sold ' + (list.length > 1 ? list.length + 'x ' : '') + name + ' for ' + money(r.c), 2200);
       ctx.sound?.chime?.([660, 880, 1046]);
     }
   }

@@ -4,8 +4,8 @@
 const PRESETS = {
   fade: { frames: [{ opacity: 0 }, { opacity: 1 }], dur: '--ui-dur-2' },
   rise: { frames: [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], dur: '--ui-dur-3' },
-  pop: { frames: [{ opacity: 0, transform: 'scale(0.92)' }, { opacity: 1, transform: 'none' }], dur: '--ui-dur-3', ease: '--ui-ease-spring' },
-  slide: { frames: [{ opacity: 0, transform: 'translateX(12px)' }, { opacity: 1, transform: 'none' }], dur: '--ui-dur-3' },
+  pop: { frames: [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], dur: '--ui-dur-3' },
+  slide: { frames: [{ opacity: 0, transform: 'translateX(8px)' }, { opacity: 1, transform: 'none' }], dur: '--ui-dur-3' },
   sheet: { frames: [{ transform: 'translateY(100%)' }, { transform: 'none' }], dur: '--ui-dur-4' },
 };
 

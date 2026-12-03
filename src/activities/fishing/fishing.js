@@ -26,6 +26,7 @@ import { money, owns } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
 import { armLook } from '../../player/look.js';
+import { icon } from '../../ui/kit/icons.js';
 import { mapIcon } from '../../ui/maptiles.js';
 
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
@@ -728,7 +729,7 @@ export class Fishing {
       this.showCard(c, true);
       if (c.shiny) {
         this.sting();
-        this.ctx.chat?.system('✦ You caught a shiny ' + it.name + '!');
+        this.ctx.chat?.system('You caught a shiny ' + it.name + '!');
       } else this.jingle(it.kind === 'junk' ? -1 : it.tier);
       if (m.fab) {
         this.view.showFull(it, c.cm);
@@ -822,7 +823,7 @@ export class Fishing {
     const el = this.el.card, g = el.querySelector('.fc-grade'), star = starsOf({ x: x + (r.g === 3 ? 1 : 0) }) - starsOf({ x });
     if (el.hidden || el.dataset.id !== it.id) return;
     g.className = 'fc-grade g' + r.g;
-    g.innerHTML = '<b>' + GRADES[r.g] + '</b> · ' + CONDITIONS[r.g] + (star ? ' <i>' + (starsOf({ x: x + 1 }) === 2 ? '★★' : '★') + '</i>' : '') + (this.castRod?.streak && this.sk ? ' · ' + this.sk + ' in a row' : '');
+    g.innerHTML = '<b>' + GRADES[r.g] + '</b> · ' + CONDITIONS[r.g] + (star ? ' <i>' + icon('star', 'sm') + (starsOf({ x: x + 1 }) === 2 ? icon('star', 'sm') : '') + '</i>' : '') + (this.castRod?.streak && this.sk ? ' · ' + this.sk + ' in a row' : '');
     g.classList.add('pop');
     this.cardUntil = Math.max(this.cardUntil, performance.now() + 3500);
     autoclose(el, this.cardUntil - performance.now());
@@ -1030,7 +1031,7 @@ export class Fishing {
     this.el.icon.src = this.models.icon(it, { shiny, sil: !ok });
     el.className = (ok ? 'tier' + it.tier : 'lost') + (it.kind === 'junk' ? ' junk' : '') + (shiny ? ' shiny' : '');
     el.dataset.id = it.id;
-    el.querySelector('.fc-name').textContent = (shiny ? '✦ ' : '') + it.name;
+    el.querySelector('.fc-name').innerHTML = (shiny ? icon('sparkles', 'sm') + ' ' : '') + esc(it.name);
     el.querySelector('.fc-size').textContent = ok ? [c.kg ? fmtKg(c.kg) : '', c.cm ? c.cm + ' cm' : ''].filter(Boolean).join(' · ') : snap ? 'Line snapped' : 'Got away';
     el.querySelector('.fc-grade').textContent = '';
     el.querySelector('.fc-grade').className = 'fc-grade';
@@ -1468,7 +1469,7 @@ export class Fishing {
         return;
       }
       const shiny = d.s === 1 && !!it.shiny;
-      const what = it.kind === 'junk' ? 'fished up ' + PHRASE[it.id] : it.kind === 'treasure' ? 'fished up ' + (it.id === 'thunderbird' ? 'the ' : 'a ') + it.name + '!' : 'caught ' + (it.release ? '(and released) ' : '') + 'a ' + fmtKg(kg) + ' ' + (shiny ? '✦ shiny ' : '') + it.name + '!';
+      const what = it.kind === 'junk' ? 'fished up ' + PHRASE[it.id] : it.kind === 'treasure' ? 'fished up ' + (it.id === 'thunderbird' ? 'the ' : 'a ') + it.name + '!' : 'caught ' + (it.release ? '(and released) ' : '') + 'a ' + fmtKg(kg) + ' ' + (shiny ? 'shiny ' : '') + it.name + '!';
       this.ctx.chat?.system(peer.name + ' ' + what);
       if (e) {
         this.remoteView(e).show(it, lengthOf(it, kg), shiny);
