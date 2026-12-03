@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Real-data nature: about 40,000 trees placed where Meta/WRI's 1 m canopy height map shows crowns (residential streets and yards most of all), sized by their measured height, plus shrubs from its low vegetation and OSM hedges, drawn as instanced leaf-card bushes and hedges with a cheap far stand-in. Sword ferns and salal under the woods, a denser ring of grass around you, and grass and bushes that sway in the wind, bend aside as you pass and follow the seasons. `world/vegetation.js` has `addShrub`, `addHedge` and `scatterShrubs` for other modules; `build_campus_data.py --vegetation` refreshes the data.
 - `render/foliage.js`: live seasonal colour uniforms for plants (leaf colour per kind, canopy density, grass, snow and leaf litter), eased across the 8-day game seasons; `?season=` on localhost pins one.
 - Ambushes: very rarely, right as you land a fish of Epic or lower, a legendary that lives at the spot takes it and a second fight starts. Land the legendary to keep it (it shows in the room's chat as an ambush); lose it and both are gone. The server rolls it, and a first-time tip explains it. `?ambush` on localhost forces one on every offline catch.
 - A moon: a disc with a soft halo crosses the night sky with the game clock, and its cool light casts soft shadows; clouds and rain dim it.

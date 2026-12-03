@@ -4,6 +4,7 @@ import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
+import { addVegetation } from './vegetation.js';
 import { addLamps } from './lamps.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addVehicles } from './vehicles.js';
@@ -393,6 +394,7 @@ export function buildWorld(data, renderer) {
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);
   const grass = addGrass(data, group);
+  const plants = addVegetation(data, group);
   const lamps = addLamps(data, group, paintMaterial);
   const furniture = addFurniture(data, group, paintMaterial);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
@@ -430,6 +432,7 @@ export function buildWorld(data, renderer) {
       landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
+      plants.update(focus);
       forest.update(focus);
       lamps.update(focus);
       furniture.update(focus);

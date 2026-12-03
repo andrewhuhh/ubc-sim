@@ -2,6 +2,7 @@ import { note, prof, sampleEvery, gpuName, heap } from './core/diag.js';
 import { setEscBase, unlockPointer } from './core/escape.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
+import { plantRealTrees } from './world/vegetation.js';
 import { Physics } from './world/physics.js';
 import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS } from './world/places.js';
 import { groundQueries, pickSpawn } from './world/ground.js';
@@ -212,6 +213,7 @@ setStatus('Building campus…');
 setProgress(0.75);
 await new Promise((r) => setTimeout(r, 30));
 
+plantRealTrees(data);
 data.trees = data.trees.filter((t) => !inArcheryLanes(t[0], t[1]));
 const UBC = DISTRICT === 'ubc';
 const farmPlan = UBC ? prepareFarm(data) : null;
