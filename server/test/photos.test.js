@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { client } from './helpers.js';
-import { BAG_MAX, apply, fresh } from '../../src/economy/actions.js';
+import { apply, fresh } from '../../src/economy/actions.js';
 import { BY_ID as FISH, LOOT, catchOf, parOf } from '../../src/activities/fishing/fishloot.js';
-import { PHOTO, price, fishValue, photoRarity, researchPrice, category } from '../../src/economy/prices.js';
+import { PHOTO, BAG, price, fishValue, photoRarity, researchPrice, category } from '../../src/economy/prices.js';
 import { PHOTO_RATE } from '../../src/activities/fishing/photodata.js';
 import { RESEARCH, RESEARCHERS, researcherAt } from '../../src/activities/shops/researchdata.js';
 import { ZONES } from '../../src/activities/fishing/fishzones.js';
@@ -66,7 +66,7 @@ describe('release photos', () => {
 
   it('refuses a cast with a full backpack, so no catch is lost to it', () => {
     const s = fresh();
-    for (let u = 1; u <= BAG_MAX; u++) s.backpack.items.push({ k: 'produce', id: 'garlic', u, at: 0 });
+    for (let u = 1; u <= BAG.base; u++) s.backpack.items.push({ k: 'produce', id: 'garlic', u, at: 0 });
     expect(apply(s, { t: 'cast', zone: 'nitobe', d: 4 }, { now: T0, meter: {}, server: true })).toEqual({ ok: false, err: 'full' });
     s.backpack.items.pop();
     expect(apply(s, { t: 'cast', zone: 'nitobe', d: 4 }, { now: T0, meter: {}, server: true }).ok).toBe(true);

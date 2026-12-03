@@ -235,7 +235,7 @@ export class Shops {
     const prompt = this.prompt;
     if (!prompt) return null;
     const { npc, stall } = this.near, t = stall?.focus;
-    const counter = t?.box || t?.rod || t?.kind === 'tray';
+    const counter = t?.box || t?.rod || t?.bag || t?.kind === 'tray';
     const { x, z } = counter ? stall.root.localToWorld(_n.copy(t.at)) : npc;
     return { key: counter ? t : npc, x, z, prompt, act: () => this.act(), hl: counter ? null : { person: npc } };
   }
@@ -248,7 +248,7 @@ export class Shops {
       return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) : K.hint('interact') + ' Chat with ' + first(s);
     }
     const t = s.stall.focus;
-    if (t?.box || t?.rod) return s.stall.prompt;
+    if (t?.box || t?.rod || t?.bag) return s.stall.prompt;
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
       return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) : first(s) + ' buys ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ');
@@ -266,7 +266,7 @@ export class Shops {
       return true;
     }
     const t = s.stall.focus;
-    if (t?.box || t?.rod) return s.stall.buy();
+    if (t?.box || t?.rod || t?.bag) return s.stall.buy();
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
       if (top) this.sell(s, top.g.key, false, top.e);
