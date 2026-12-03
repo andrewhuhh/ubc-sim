@@ -73,6 +73,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Road control and road attributes | parking:both / left / right | 188 | 0 | 0 | not kept here (tagged parking lanes feed parked cars, --vehicles) |
 | Road control and road attributes | cycleway / cycleway:left / right / both | 411 | 0 | 245 | roads c: painted and shared cycle lanes by side (separate tracks are their own paths) |
 | Road control and road attributes | traffic_calming=* | 153 | 0 | 87 | ctl.calm: humps, bumps, cushions and tables on road nodes (ones tagged on footway ways are not kept) |
+| Road control and road attributes | traffic_sign=maxspeed | 16 | 0 | 16 | ctl.speed: speed limit signs on the nearest road, facing the traffic on their side |
 | Road control and road attributes | highway=turning_circle / mini_roundabout | 15 | 0 | 0 | not kept |
 | Road control and road attributes | highway=speed_camera, railway=level_crossing / crossing | 0 | 0 | 0 | none in the bbox |
 
@@ -151,6 +152,7 @@ Every node in `ctl` sits on a drivable road. A heading `hx, hz` is the unit dire
 - `give`: `[x, z, hx, hz, ...]`, the same for `give_way`.
 - `walk`: `[x, z, ux, uz, w, m, ...]` crossings on roads, `m` the marking from `crossing:markings` (else `crossing`): 0 none, 1 zebra, 2 two lines, 3 ladder, 4 coloured surface, 5 dashed lines.
 - `calm`: `[x, z, ux, uz, w, k, ...]` traffic calming on road nodes, `(ux, uz)` along the road, `k` 1 hump, bump or cushion, 2 table (a raised crosswalk).
+- `speed`: `[x, z, hx, hz, v, ...]` speed limit signs (`traffic_sign=maxspeed` with a numeric `maxspeed`, `v` km/h). A sign off the road is moved to the nearest road point within 30 m and faces the traffic on its side of the road.
 
 A full rebuild (`--fetch`) fetches every tag the furniture refresh does, so one run produces the whole file. `node tools/data-check.mjs` fails when a rebuilt `campus.json` loses a top-level key or furniture kind that `origin/main` has, or keeps under 80% of one.
 

@@ -9,6 +9,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Street lamps stand at the 225 real OSM `highway=street_lamp` positions, and generated path lamps and residential street lights give way within 15 m of one, so there are no doubles. They share the existing lamp model, emitters and baked lamp fill.
+- Speed limit signs at the 16 posted limits from OpenStreetMap, facing the traffic they apply to.
+- Backpack upgrades at the Bookstore cart: each adds 50 slots to the 500 you start with, from $50 and $50 more each time, up to 2,000. The backpack shows how full it is, and a full backpack points you to the Bookstore.
 - Bus lanes and turn arrows from OpenStreetMap painted on campus roads: red bus lanes with BUS lettering, and an arrow in each turn lane before the junction.
 - Kerbs at crossings from OSM `barrier=kerb`: lowered and flush kerbs get a concrete ramp apron at the road edge, tactile ones a yellow dome pad, raised ones a kerb stone (`world/kerbs.js`).
 - Traffic yields to players: cars and buses brake for a player or a player's car in their lane, queue behind each other, honk after a few seconds, nudge instead of shove, and catch up with their timetable afterwards (at most 20 s behind). `tools/yield-check.mjs` checks the queue clears with no overlaps or red lights.
