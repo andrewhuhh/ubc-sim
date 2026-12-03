@@ -36,6 +36,7 @@ export class Soundscape {
     this.tickAt = 0;
     this.chainClock = 2;
     this.grainClock = 0;
+    this.strokeClock = 0;
   }
 
   start() {
@@ -133,6 +134,7 @@ export class Soundscape {
     this.hum = loop(brown, 'lowpass', 160, 0.5, this.tread);
     this.surf = loop(pink, 'bandpass', 900, 0.7);
     this.rush = loop(pink, 'bandpass', 400, 0.5);
+    this.slosh = loop(pink, 'bandpass', 600, 0.8);
   }
 
   live() {
@@ -444,6 +446,7 @@ export class Soundscape {
       this.stepClock = 0.15;
     }
     this.cycle(dt, t, s, surface);
+    this.water(dt, t, s);
     if (s.day > 0.6 && !rain) {
       this.chirpClock -= dt;
       if (this.chirpClock <= 0) {
@@ -459,6 +462,22 @@ export class Soundscape {
       }
     }
     if (this.musicLevel > 0) this.music.update(t, s);
+  }
+
+  /** Water around the legs while wading (s.wade, m/s) and soft strokes while swimming (s.swim, m/s). */
+  water(dt, t, s) {
+    const wade = s.wade || 0, swim = s.swim || 0;
+    this.slosh.gain.setTargetAtTime((0.02 * Math.min(1, wade / 3) + 0.012 * Math.min(1, swim / 2)) * (0.7 + 0.3 * Math.sin(t * 4.1)), t, 0.2);
+    this.slosh.filter.frequency.setTargetAtTime(500 + Math.min(4, wade + swim) * 120, t, 0.3);
+    if (!s.swimming) {
+      this.strokeClock = 0.3;
+      return;
+    }
+    if ((this.strokeClock -= dt) > 0) return;
+    const moving = swim > 0.4, v = moving ? Math.min(1, 0.4 + swim / 2.5) : 0.35, at = t + 0.01, out = this.out((this.foot = -this.foot) * 0.15);
+    this.strokeClock = moving ? 0.6 + Math.random() * 0.15 : 1.4 + Math.random() * 1.6;
+    this.grain(at, { buffer: this.pink, f: 1300, sweep: 480, q: 0.6, gain: 0.016 * v, attack: 0.03, decay: 0.3 }, out);
+    this.grain(at + 0.14, { buffer: this.pink, f: 2400, sweep: 1500, q: 0.8, gain: 0.006 * v, attack: 0.01, decay: 0.14 }, out);
   }
 
   cycle(dt, t, s, surface) {
