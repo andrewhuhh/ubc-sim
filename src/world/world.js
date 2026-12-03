@@ -456,7 +456,7 @@ export function buildWorld(data, renderer) {
       furniture.update(focus);
       markings.update(focus);
       vehicles.update(focus);
-      kerbside.update(time);
+      kerbside.update(time, focus);
       buildings.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
       updateWater(dt, time, look, tide.v);

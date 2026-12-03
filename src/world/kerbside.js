@@ -5,13 +5,13 @@ import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
 import { tag } from './props.js';
 import { planTraffic } from './trafficplan.js';
-import { TOUCH } from '../core/quality.js';
 import { gameAt } from '../core/gametime.js';
 import { serverClock } from '../core/realtime.js';
 
 const BIN = { w: 0.58, d: 0.72, h: 1.02, gap: 0.74 };
 const CARTS = ['#2b2e31', '#2f7d3a', '#2a5fa8'];
-const CAR = { len: 4.8, drive: 0.7, second: 0.3, kerb: TOUCH ? 0.18 : 0.35 };
+const NEAR = 160;
+const CAR = { len: 4.8, drive: 0.6, second: 0.25, kerb: 0.3 };
 
 const hash = (a, b, s = 0) => {
   const v = Math.sin(a * 127.1 + b * 311.7 + s * 74.7) * 43758.5453;
@@ -59,7 +59,7 @@ function mailbox(acc, x, z, ux, uz, y) {
   };
   box(-0.06, 0.06, 0, 0.55, -0.06, 0.06, post);
   box(-0.55, 0.55, 0.55, 1.55, -0.28, 0.28, body);
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) box(-0.5 + c * 0.25, -0.29 + c * 0.25, 0.65 + r * 0.22, 0.83 + r * 0.22, 0.28, 0.29, trim);
+  for (let r = 0; r < 4; r++) box(-0.5, 0.5, 0.65 + r * 0.22, 0.83 + r * 0.22, 0.28, 0.29, trim);
   box(-0.58, 0.58, 1.55, 1.6, -0.31, 0.31, trim);
 }
 
@@ -67,7 +67,8 @@ function mailbox(acc, x, z, ux, uz, y) {
  * The kerbside of residential lots (data/lots.json via world/lotdata.js): cars in driveways and along the kerb, added to
  * data.vehicles before addVehicles so they are ordinary parked cars; a garbage, green and blue cart beside each detached
  * house's driveway that go out to the kerb on their street's collection weekday (seeded per road); and Canada Post
- * community mailboxes for townhouse and apartment lots. Kerb parking skips streets the traffic plan drives on.
+ * community mailboxes for townhouse and apartment lots. Kerb parking skips streets the traffic plan drives on. Car
+ * density is fixed, not scaled by QUALITY, because peers match driven cars by slot index.
  * Call before addVehicles.
  */
 export function addKerbside({ data, lots, group }) {
@@ -101,12 +102,7 @@ export function addKerbside({ data, lots, group }) {
   }
   for (const [x, z, fx, fz] of kerbs) park(x, z, fx, fz);
 
-  const binAcc = new Acc(TRIM_ATTRS), boxAcc = new Map();
-  const mailAcc = (x, z) => {
-    const k = Math.floor(x / 512) + ',' + Math.floor(z / 512);
-    if (!boxAcc.has(k)) boxAcc.set(k, new Acc(TRIM_ATTRS));
-    return boxAcc.get(k);
-  };
+  const binAcc = [], boxAcc = new Acc(TRIM_ATTRS);
   CARTS.forEach((c, i) => {
     const a = new Acc(TRIM_ATTRS);
     cart(a, c);
@@ -124,25 +120,37 @@ export function addKerbside({ data, lots, group }) {
     const fx = (ex - kx) / L, fz = (ez - kz) / L, sx = -fz, sz = fx, side = hash(lot.ring[0], lot.ring[1], 4) < 0.5 ? 1 : -1, hw = d.w / 2;
     const home = { x: ex - fx * 1.2 + sx * side * (hw + 0.6), z: ez - fz * 1.2 + sz * side * (hw + 0.6), ux: fx, uz: fz, fx: -sx * side, fz: -sz * side };
     const kerb = { x: kx + fx * 0.9 + sx * side * (hw + 1.3), z: kz + fz * 0.9 + sz * side * (hw + 1.3), ux: sx * side, uz: sz * side, fx: -fx, fz: -fz };
-    sets.push({ home, kerb, day: 1 + Math.floor(hash(lot.road, 7) * 5), at: null, shape: null, rec: null, i: sets.length });
+    sets.push({ home, kerb, day: 1 + Math.floor(hash(lot.road, 7) * 5), at: null, shape: null, near: false, off: false });
   }
   const meshes = CARTS.map((_, i) => {
     const m = new THREE.InstancedMesh(geos[i], mat, Math.max(1, sets.length));
     m.castShadow = m.receiveShadow = true;
-    m.count = sets.length;
+    m.count = 0;
     m.name = 'bins';
     group.add(m);
     return m;
   });
-  const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const m4 = new THREE.Matrix4();
   const cartMatrix = (spot, k, out) => {
     const off = (k - 1) * BIN.gap, x = spot.x + spot.ux * off, z = spot.z + spot.uz * off;
     return out.set(spot.fz, 0, spot.fx, x, 0, 1, 0, heightAt(x, z), -spot.fx, 0, spot.fz, z, 0, 0, 0, 1);
   };
+  const redraw = () => {
+    let j = 0;
+    for (const S of sets) {
+      if (!S.near || S.off) continue;
+      for (let k = 0; k < 3; k++) meshes[k].setMatrixAt(j, cartMatrix(S.at, k, m4));
+      j++;
+    }
+    for (const m of meshes) {
+      m.count = j;
+      m.instanceMatrix.needsUpdate = true;
+      m.computeBoundingSphere();
+    }
+  };
   const place = (S, spot) => {
     S.at = spot;
     const cx = spot.x, cz = spot.z, y = heightAt(cx, cz);
-    for (let k = 0; k < 3; k++) meshes[k].setMatrixAt(S.i, S.rec?.down ? zero : cartMatrix(spot, k, m4));
     if (!S.shape) S.shape = colliders.obb(cx, cz, spot.ux, spot.uz, BIN.gap * 1.5, BIN.d / 2, y, y + BIN.h, POST);
     else colliders.move(S.shape, cx, cz, spot.ux, spot.uz, y, y + BIN.h);
     if (S.rec) Object.assign(S.rec, { x: cx, y, z: cz, m: new THREE.Matrix4().makeTranslation(cx, y, cz).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(spot.fx, spot.fz))) });
@@ -162,11 +170,11 @@ export function addKerbside({ data, lots, group }) {
     S.rec = tag([S.shape], 'bin', {
       x: S.at.x, y: heightAt(S.at.x, S.at.z), z: S.at.z, h: BIN.h, model: 'bins', make,
       m: new THREE.Matrix4().makeTranslation(S.at.x, heightAt(S.at.x, S.at.z), S.at.z).multiply(new THREE.Matrix4().makeRotationY(Math.atan2(S.at.fx, S.at.fz))),
-      hide: () => { for (const m of meshes) { m.setMatrixAt(S.i, zero); m.instanceMatrix.needsUpdate = true; } },
-      show: () => { for (let k = 0; k < 3; k++) { meshes[k].setMatrixAt(S.i, cartMatrix(S.at, k, m4)); meshes[k].instanceMatrix.needsUpdate = true; } },
+      hide: () => { S.off = true; redraw(); },
+      show: () => { S.off = false; redraw(); },
     });
   }
-  for (const m of meshes) { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }
+  redraw();
 
   const shared = lots.list.filter((l) => (l.zone === 'townhouse' || l.zone === 'apartment') && l.front && l.road != null);
   const byRoad = new Map();
@@ -177,30 +185,37 @@ export function addKerbside({ data, lots, group }) {
     for (let i = Math.floor(Math.min(list.length - 1, 5) / 2); i < list.length; i += 12) {
       const [ax, az, bx, bz] = list[i].front, mx = (ax + bx) / 2, mz = (az + bz) / 2, s = segNear(road.p, mx, mz);
       const nx = (mx - s.x) / (s.d || 1), nz = (mz - s.z) / (s.d || 1), off = road.w / 2 + 1.0, x = s.x + nx * off, z = s.z + nz * off, y = heightAt(x, z);
-      mailbox(mailAcc(x, z), x, z, s.ux, s.uz, y);
+      mailbox(boxAcc, x, z, s.ux, s.uz, y);
       colliders.obb(x, z, s.ux, s.uz, 0.58, 0.31, y, y + 1.6);
       boxes++;
     }
   }
-  for (const acc of boxAcc.values()) {
-    const m = new THREE.Mesh(geometryFrom(TRIM_ATTRS, [acc.arrays()]), mat);
+  if (boxes) {
+    const m = new THREE.Mesh(geometryFrom(TRIM_ATTRS, [boxAcc.arrays()]), mat);
     m.castShadow = m.receiveShadow = true;
     m.name = 'mailboxes';
     group.add(m);
   }
 
-  let check = 0;
+  let check = 0, fx = Infinity, fz = Infinity;
   return {
     counts: { cars: cars.length, bins: sets.length, boxes },
     materials: [mat],
-    update(time) {
-      if (time - check < 5) return;
+    update(time, focus) {
+      if (time - check < 1) return;
       check = time;
-      const now = gameAt(serverClock.now()).weekday;
-      if (now === weekday) return;
-      weekday = now;
-      for (const S of sets) place(S, S.day === weekday ? S.kerb : S.home);
-      for (const m of meshes) { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }
+      const now = gameAt(serverClock.now()).weekday, moved = focus && Math.abs(focus.x - fx) + Math.abs(focus.z - fz) > 20;
+      if (now === weekday && !moved) return;
+      if (moved) {
+        fx = focus.x;
+        fz = focus.z;
+        for (const S of sets) S.near = Math.abs(S.home.x - fx) < NEAR && Math.abs(S.home.z - fz) < NEAR;
+      }
+      if (now !== weekday) {
+        weekday = now;
+        for (const S of sets) place(S, S.day === weekday ? S.kerb : S.home);
+      }
+      redraw();
     },
   };
 }
