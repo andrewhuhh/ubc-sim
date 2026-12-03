@@ -144,6 +144,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Mushroom and garden harvest cards now match the fishing card: a 3D render of the find, its weight or size, a short First find / Heaviest yet / Biggest yet / Toxic line and the sell price, instead of a flat drawing or emoji and long descriptions.
 - Packing a farm basket puts it in your hands; the produce stall quotes it first and the order board takes it from you.
 
 - Glass reads as glass by day: windows, curtain walls, storefronts and landmark glazing reflect a hazy horizon, drifting clouds and a dark skyline band, each pane tilted slightly differently, and interiors dim at grazing angles instead of glowing as flat white boxes. Nights are unchanged; Low keeps the old flat tint.
@@ -249,6 +250,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Fixed
 
 - Yard fence panels: a knocked panel in the first loaded 64 m cell now disappears, a panel still down when its cell unloads and reloads stays down with no invisible collider, and knocked panels free their model when they respawn instead of keeping one per panel forever. `tools/collide-check.mjs` drives the real fence builder through it.
+- Key settings now warn when a key is bound to two actions that can fire together, such as the flashlight and the fishing rod on foot; clashes follow the contexts that can hold at once instead of the layer tree, and `tools/bindings-check.mjs` covers shared and mutually exclusive contexts.
 - Suburban house roofs join cleanly where wings meet (no hip ends crossing each other or eaves poking through the next roof, closed gable ends at the joins), use a 0.5 m eave, and come in lighter, varied shingle colours instead of near-black.
 - Coastal cutthroat trout can be caught at the Southwest beaches again.
 - Switching camera views in a vehicle no longer flashes through first person: the view blend now checks for walls from the vehicle pivot instead of the cockpit seat, so the camera moves straight to the next distance.

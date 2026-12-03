@@ -206,7 +206,7 @@ Only one prompt shows: `target.prompt` from `resolveTarget()`, and none while th
 
 ### Key layers (`core/bindings.js`)
 
-Every action belongs to one layer in `LAYERS`. A layer is live while its context holds and its parent is live; `main.js` supplies the context with `K.context(() => ({ table, paintball }))`. `K.is` and `K.held` answer false for an action whose layer isn't live (key releases always pass, so nothing sticks), so every module's handlers follow the layers without checking them. Two actions clash only when one's layer is the other's or its ancestor; sibling layers never run together and reuse keys freely. The rebind panel groups actions by layer and only warns about clashes, and `tools/arch-check.mjs` fails on any clashing default.
+Every action belongs to one layer in `LAYERS`. A layer is live while its context holds and its parent is live; `main.js` supplies the context with `K.context(() => ({ table, driving, paintball, study, camera, lobby }))`. `K.is` and `K.held` answer false for an action whose layer isn't live (key releases always pass, so nothing sticks), so every module's handlers follow the layers without checking them. Two actions clash when some combination of those context flags makes both live, so layers whose contexts exclude each other (the world and a table, paintball and fishing) reuse keys freely, while siblings that hold together (fishing and on foot) do not; a deliberate overlap is listed in both actions' `shares`. The rebind panel groups actions by layer and only warns about clashes, and `tools/arch-check.mjs` fails on any clashing default.
 
 | Layer | Live while | Inside |
 | --- | --- | --- |
