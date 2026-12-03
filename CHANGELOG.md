@@ -129,6 +129,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Fishing: the catch streak is now a hidden bonus. The row of dots beside the Cast meter is gone, but Great or better catches in a row still raise your odds of a rarer bite, and the Tips guide no longer mentions the dots.
 - Kerbside carts and mailboxes are built per 512 m tile with grouped colliders, and each street's collection day is now seeded by its name, so every segment of a street shares it.
 - Parcels: a Stylebox costs $49 (was $150) and a Reserve Stylebox $200 (was $500); the Clothbox, odds and resale values are unchanged.
 - The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.

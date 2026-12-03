@@ -14,7 +14,7 @@ import { BOAT_FISH, offshoreZone } from './offshore.js';
 import { request } from '../../net/ledger.js';
 import { serverNow } from '../../net/account.js';
 import { weatherAt } from '../../core/gametime.js';
-import { LINE, STREAK } from '../../economy/actions.js';
+import { LINE } from '../../economy/actions.js';
 import { store } from '../../core/store.js';
 import { price } from '../../economy/prices.js';
 import { money } from '../../economy/wallet.js';
@@ -163,7 +163,6 @@ export class Fishing {
     this.leap = null;
     this.rodGeo = rodGeometry();
     this.finishes = new Map();
-    this.sk = 0;
     this.bobGeo = bobberGeometry();
     this.mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }));
     this.lineMat = new THREE.LineBasicMaterial({ color: '#23272e', transparent: true, opacity: 0.8 });
@@ -311,14 +310,13 @@ export class Fishing {
       return e;
     };
     this.el = {
-      power: el('div', 'fish-power', '<span>Cast</span><div><i></i></div><b class="fp-streak" title="Streak" hidden>' + '<em></em>'.repeat(STREAK.max) + '</b>'),
+      power: el('div', 'fish-power', '<span>Cast</span><div><i></i></div>'),
       bite: el('div', 'fish-bite', '<b>!</b>'),
       reel: el('div', 'fish-reel', '<b class="fr-hint"></b><div class="fr-phase"><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div><div class="fr-line" title="Line tension"><i></i></div><b class="fr-alert"></b></div><div class="fr-stam"><span>Stamina</span><div><i></i></div></div><div class="fr-keys"></div>'),
       card: dismissable(el('div', 'fish-card', '<img alt=""><div class="fc-text"><b class="fc-name"></b><span class="fc-size"></span><span class="fc-grade"></span><span class="fc-note"></span></div><b class="fc-price"></b>')),
     };
     const r = this.el.reel;
-    const streak = this.el.power.querySelector('.fp-streak');
-    Object.assign(this.el, { streak, streakPips: [...streak.children], powerBar: this.el.power.querySelector('i'), hint: r.querySelector('.fr-hint'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), keys: r.querySelector('.fr-keys'), icon: this.el.card.querySelector('img') });
+    Object.assign(this.el, { powerBar: this.el.power.querySelector('i'), hint: r.querySelector('.fr-hint'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), keys: r.querySelector('.fr-keys'), icon: this.el.card.querySelector('img') });
   }
 
   bindInput() {
@@ -493,7 +491,6 @@ export class Fishing {
         if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
       } else {
         cast.line = r.line;
-        this.setStreak(r.line.sk || 0);
       }
     });
     this.nibI = 0;
@@ -714,10 +711,9 @@ export class Fishing {
     this.lineOut();
   }
 
-  /** Shows the server's grade for a landed catch, and the streak it left. `x` is the species' Excellent count before. */
+  /** Shows the server's grade for a landed catch. `x` is the species' Excellent count before. */
   graded(r, it, x) {
     if (!r?.ok) return;
-    if (Number.isInteger(r.sk)) this.setStreak(r.sk);
     if (!r.g) return;
     const el = this.el.card, g = el.querySelector('.fc-grade'), star = starsOf({ x: x + (r.g === 3 ? 1 : 0) }) - starsOf({ x });
     if (el.hidden || el.dataset.id !== it.id) return;
@@ -726,11 +722,6 @@ export class Fishing {
     g.classList.add('pop');
     this.cardUntil = Math.max(this.cardUntil, performance.now() + 3500);
     autoclose(el, this.cardUntil - performance.now());
-  }
-
-  setStreak(n) {
-    this.sk = n;
-    this.el.streakPips.forEach((p, i) => p.classList.toggle('on', i < n));
   }
 
   /** The rod finish picked in the notebook, while its species is mastered. */
@@ -1014,7 +1005,6 @@ export class Fishing {
 
   updateHud(camera) {
     const el = this.el;
-    el.streak.hidden = !this.sk;
     el.power.hidden = this.state !== 'charge';
     if (!el.power.hidden) {
       el.powerBar.style.width = (this.power * 100).toFixed(1) + '%';
