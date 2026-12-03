@@ -4,7 +4,7 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, fabledBounty } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty } from './prices.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
@@ -323,9 +323,11 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!box) return { ok: false, err: 'bad_item' };
       if (a.shop !== box.shop) return { ok: false, err: 'bad_shop' };
       if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
-      if (box.price > w.cents) return { ok: false, err: 'funds' };
-      w.cents -= box.price;
-      return { ok: true, c: box.price, item: place(bag, { k: 'box', id: box.id }, a.u, now) };
+      const c = boxPrice(box, s.closet);
+      if (c > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= c;
+      if (introLeft(box, s.closet)) (s.closet.intro ||= {})[box.tier] = (s.closet.intro[box.tier] || 0) + 1;
+      return { ok: true, c, item: place(bag, { k: 'box', id: box.id }, a.u, now) };
     }
     case 'bagbuy': {
       if (a.shop !== BAG.shop) return { ok: false, err: 'bad_shop' };
@@ -352,7 +354,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!it) return { ok: false, err: 'no_box' };
       if (!roomFor(s.closet)) return { ok: false, err: 'full' };
       remove(bag, [it.u]);
-      return { ok: true, out: { box: it.id, ...receive(s.closet, rollBox(BOX[it.id], rand), now, rand) } };
+      return { ok: true, out: { box: it.id, ...receive(s.closet, rollBox(BOX[it.id], rand, s.closet), now, rand) } };
     }
     case 'piecesell': {
       const us = Array.isArray(a.us) ? a.us : [];
