@@ -248,6 +248,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Casino money survives failures: table move receipts are kept in D1 instead of the last 128 per save, and a stake taken at roulette, dice, Big Six, the races, blackjack, poker or liar's dice is recorded before the wallet moves, so a crash after the debit or a failed refund gives it back on the next alarm instead of keeping it.
 - Suburban house roofs join cleanly where wings meet (no hip ends crossing each other or eaves poking through the next roof, closed gable ends at the joins), use a 0.5 m eave, and come in lighter, varied shingle colours instead of near-black.
 - Coastal cutthroat trout can be caught at the Southwest beaches again.
 - Switching camera views in a vehicle no longer flashes through first person: the view blend now checks for walls from the vehicle pivot instead of the cockpit seat, so the camera moves straight to the next distance.
