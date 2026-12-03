@@ -15,10 +15,9 @@ button, select, input { font: inherit; }
 .label.player.friend { color: var(--ui-friend); }
 .label.player.far { display: flex; flex-direction: column; align-items: center; line-height: 1.2; }
 .label.player.far span { font-size: var(--ui-t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
-.npc-tag.name, .npc-tag .npc-name { font-size: var(--ui-t-md); }
+.npc-tag.name, .npc-tag .npc-name { font-size: var(--ui-t-sm); font-weight: 650; }
 .label.bubble, .npc-tag.say { white-space: normal; width: max-content; max-width: 220px; overflow-wrap: anywhere; padding: var(--ui-s1) var(--ui-s3); border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-raised); color: var(--ui-text); font-size: var(--ui-t-sm); font-weight: 500; line-height: var(--ui-lh-body); text-align: center; box-shadow: var(--ui-shadow-sm); }
 .label.bubble::after, .npc-tag.say::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 10px; height: 10px; margin-left: -5px; background: var(--ui-raised); border: var(--ui-border); border-top: 0; border-left: 0; transform: rotate(45deg); }
-.npc-tag.prompt { display: inline-flex; align-items: center; gap: var(--ui-gap-sm); min-height: var(--ui-s6); padding: 0 var(--ui-inset-sm) 0 var(--ui-inset-xs); border: var(--ui-border); border-radius: var(--ui-r); background: var(--ui-surface-hud); color: var(--ui-text-strong); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm), var(--ui-halo); font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; }
 .npc-tag.hp { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .npc-tag.hp .ui-meter { width: 56px; box-shadow: var(--ui-shadow-sm); }
 
