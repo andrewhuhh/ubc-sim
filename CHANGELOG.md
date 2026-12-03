@@ -191,6 +191,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.
 
 - Settings → Controls: a key clash opens a popup pointing at the slot you're binding, visible at any scroll position, and names the layer of a clash from another layer (an Always key also fires at casino tables). The duplicated Horn row is gone.
