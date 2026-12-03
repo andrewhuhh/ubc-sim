@@ -547,7 +547,9 @@ body.held-open:not(.intro) #prompt { visibility: hidden; }
 body.ui-off #labels, body.ui-off #npc-tags, body.ui-off #hud > :not(#chat):not(#fish-bite):not(#fish-tackle):not(#fish-reel), body.ui-off #chat:not(.open) { display: none !important; }
 body.no-labels .label.building, body.no-labels .label.poi, body.no-labels .label.player, body.no-labels .npc-tag.name,
 body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lbl-places .label.site, body.no-labels .label.site, body.no-lbl-people .label.player, body.no-lbl-people .npc-tag.name { display: none !important; }
-#fish-bite, #fish-tackle, #fish-reel { left: 0; top: 0; width: 0; height: 0; }
+#fish-bite, #fish-tackle, #fish-reel { left: 0; top: 0; width: 0; height: 0; --fr-edge: var(--ui-scrim-3); }
+.ui-night #fish-tackle, .ui-night #fish-reel { --fr-edge: var(--ui-hud-ink); }
+.ft-bar, .fr-prog { box-shadow: 0 0 0 var(--ui-bw) var(--fr-edge), inset 0 0 0 calc(var(--ui-s1) + var(--ui-bw)) var(--fr-edge); }
 #fish-bite > div { position: absolute; left: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; transform: translateX(-50%); }
 #fish-bite b { display: grid; place-items: center; width: calc(var(--ui-s5) + var(--ui-s1)); height: calc(var(--ui-s5) + var(--ui-s1)); border-radius: var(--ui-r-pill); background: var(--ui-gold); color: var(--ui-on-gold); font-family: var(--ui-font-display); font-size: var(--ui-t-lg); font-weight: var(--ui-w-heavy); box-shadow: var(--ui-shadow-sm); animation: fish-bite-in var(--ui-dur-4) var(--ui-ease-spring) both, fish-bite-bob calc(var(--ui-dur-4) * 2) var(--ui-ease-in-out) var(--ui-dur-4) infinite alternate; }
 #fish-bite i { width: var(--ui-bw-key); height: var(--ui-s5); background: linear-gradient(var(--ui-gold), transparent); animation: fish-bite-stem var(--ui-dur-4) var(--ui-ease-out) both; transform-origin: 50% 100%; }
@@ -569,7 +571,7 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 .fr-body { position: absolute; left: calc(var(--ui-s6) + var(--ui-s3)); bottom: calc(var(--ui-s5) * -1); height: calc(var(--ui-s7) * 3); }
 #fish-reel.fight .fr-body { animation: fr-shake calc(var(--ui-dur-1) / 2) linear infinite alternate; }
 @keyframes fr-shake { from { transform: translate(calc(var(--ui-s1) * var(--t, 0) * var(--t, 0) * -1), calc(var(--ui-s0) * var(--t, 0))); } to { transform: translate(calc(var(--ui-s1) * var(--t, 0) * var(--t, 0)), calc(var(--ui-s0) * var(--t, 0) * -1)); } }
-.fr-track { position: relative; width: var(--ui-s2); height: 100%; border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); box-shadow: 0 0 calc(var(--ui-s4) * var(--t, 0)) calc(var(--ui-s1) * var(--t, 0)) color-mix(in srgb, var(--ui-red) calc(var(--t, 0) * 100%), var(--ui-gold)); }
+.fr-track { position: relative; width: var(--ui-s2); height: 100%; border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); outline: var(--ui-bw-strong) solid var(--fr-edge); box-shadow: 0 0 calc(var(--ui-s4) * var(--t, 0)) calc(var(--ui-s1) * var(--t, 0)) color-mix(in srgb, var(--ui-red) calc(var(--t, 0) * 100%), var(--ui-gold)); }
 #fish-reel.red .fr-track { box-shadow: 0 0 0 var(--ui-bw-strong) var(--ui-red), 0 0 var(--ui-s4) var(--ui-s1) var(--ui-red); }
 #fish-reel.band .fr-track { box-shadow: 0 0 0 var(--ui-bw-strong) var(--ui-fabled-hi), 0 0 var(--ui-s4) var(--ui-s1) var(--ui-fabled); }
 .fr-track::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--ui-abyss); opacity: 0; transition: opacity var(--ui-dur-3); }
@@ -580,7 +582,7 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 .fr-zone.on { background: rgba(140, 230, 120, 0.95); }
 .fr-fish { position: absolute; left: 50%; width: var(--ui-s6); line-height: 0; color: var(--ui-hud-ink); transform: translate(-50%, 50%); filter: drop-shadow(0 0 var(--ui-s0) var(--tier, var(--ui-hud-ink))) var(--ui-hud-drop); pointer-events: none; }
 .fr-fish svg { width: 100%; height: auto; fill: currentColor; }
-.fr-phase { display: none; position: absolute; left: calc(var(--ui-s6) + var(--ui-s3) - var(--ui-s4)); bottom: calc(var(--ui-s5) * -1 + var(--ui-s4)); flex-direction: column-reverse; align-items: center; gap: var(--ui-s1); }
+.fr-phase { display: none; position: absolute; left: calc(var(--ui-s6) + var(--ui-s4) + var(--ui-s1)); bottom: calc(var(--ui-s5) * -1 + var(--ui-s4)); flex-direction: column-reverse; align-items: center; gap: var(--ui-s1); }
 #fish-reel.legend .fr-phase { display: flex; }
 .fr-phase i { width: var(--ui-s2); height: var(--ui-s2); border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); box-shadow: 0 0 0 var(--ui-bw) var(--ui-hud-ink); }
 .fr-phase i.on { background: var(--ui-gold); }
