@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
 import { WIND, WIND_GLSL, WIND_TREE, WIND_SHRUB } from './wind.js';
+import { FOLIAGE, FOLIAGE_GLSL } from './foliage.js';
 
 function brushTexture() {
   const S = 256;
@@ -129,6 +130,7 @@ const FRAG_DECL = [
   'uniform vec3 uSurfCol[ 8 ];',
   'float paintIs( vec3 c, int i ) { vec3 d = c - uSurfCol[ i ]; return step( dot( d, d ), 0.0016 ); }',
   '#endif',
+  FOLIAGE_GLSL,
   'uniform vec4 uBand;',
   'uniform float uRim;',
   'uniform float uTexOn;',
@@ -166,11 +168,12 @@ const FRAG_DECL = [
 const FRAG_PREP = [
   '#ifdef PAINT_GROUND',
   'float paintPlaza = paintIs( diffuseColor.rgb, 6 ) * uTexOn;',
-  'float paintSurfV = 0.0, paintH = 0.0, paintPuddle = 0.0;',
+  'float paintSurfV = 0.0, paintH = 0.0, paintPuddle = 0.0, paintRoad = 0.0;',
   '{',
   '  vec3 dc = diffuseColor.rgb;',
   '  vec2 uvd = vPaintPos.xz * 0.33333, uvw = vPaintPos.xz * 0.041667, dx = dFdx( uvd ), dy = dFdy( uvd );',
   '  float asph = paintIs( dc, 0 ) + paintIs( dc, 1 ) * 0.8, conc = paintIs( dc, 2 ) + paintIs( dc, 3 ), grav = paintIs( dc, 4 ) + paintIs( dc, 5 ), pav = paintIs( dc, 6 ) * ( 1.0 - uTexOn ), trk = paintIs( dc, 7 );',
+  '  paintRoad = asph;',
   '  if ( asph + conc + grav + pav + trk > 0.0 ) {',
   '    vec4 gd = textureGrad( uGroundTex, uvd, dx, dy ), gw = textureGrad( uWearTex, uvw, dx * 0.125, dy * 0.125 );',
   '    paintSurfV = asph * ( gd.r - 0.5 + ( gw.r - 0.5 ) * 1.3 ) + conc * ( gd.g - 0.55 + ( gw.g - 0.5 ) * 0.9 ) + grav * ( gd.b - 0.45 + ( gw.b - 0.5 ) * 0.8 )',
@@ -190,6 +193,15 @@ const FRAG_PREP = [
   '  float cn = smoothstep( 0.3, 0.72, texture2D( uBrushTex, ( vPaintPos.xz + uWind ) * 0.0009 ).r );',
   '  paintCloud = 1.0 - 0.62 * smoothstep( 1.0 - uCloud, 1.18 - uCloud, cn );',
   '}',
+  '#ifdef PAINT_SNOW',
+  'if ( uFoliageSnow > 0.0 ) {',
+  '  float up = inverseTransformDirection( normal, viewMatrix ).y;',
+  '  float sn = smoothstep( 0.5, 0.85, up ) * smoothstep( 0.1, 0.45, uFoliageSnow * 1.2 - ( brushAt( vPaintPos * 1.7 ).r - 0.5 ) * 0.5 );',
+  '  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.72, 0.75, 0.79 ), sn * 0.92 );',
+  '  roughnessFactor = mix( roughnessFactor, 0.85, sn );',
+  '  metalnessFactor = mix( metalnessFactor, 0.0, sn );',
+  '}',
+  '#endif',
   '#ifdef PAINT_GROUND',
   '{',
   '  float green = step( diffuseColor.r, diffuseColor.g ) * step( diffuseColor.b, diffuseColor.g ) * step( 0.02, diffuseColor.g - diffuseColor.b );',
@@ -199,8 +211,16 @@ const FRAG_PREP = [
   '  vec3 g = diffuseColor.rgb * ( 0.78 + 0.4 * smoothstep( 0.25, 0.75, n1 ) ) * ( 0.92 + 0.16 * n3 );',
   '  g = mix( g, g * vec3( 1.16, 1.05, 0.62 ), smoothstep( 0.5, 0.7, n2 ) * 0.75 );',
   '  g = mix( g, g * vec3( 0.8, 0.94, 0.88 ), smoothstep( 0.45, 0.28, n2 ) * 0.55 );',
+  '  g = foliageGrass( g, n1 );',
+  '  float litter = foliageLitter( vPaintPos.xz ) * smoothstep( 0.3, 0.75, n3 + ( n2 - 0.5 ) * 0.8 );',
   '  diffuseColor.rgb = mix( diffuseColor.rgb, g, green );',
-  '  float paved = ( 1.0 - green ) * uWet;',
+  '  diffuseColor.rgb = mix( diffuseColor.rgb, foliageAs( mix( vec3( 0.32, 0.12, 0.04 ), vec3( 0.42, 0.24, 0.06 ), n1 ), diffuseColor.rgb ) * ( 1.0 - 0.25 * uWet ), litter * mix( 0.25, 0.6, green ) );',
+  '  float drift = smoothstep( 0.12, 0.5, uFoliageSnow * 1.25 - ( 1.0 - n3 ) * 0.3 - ( n2 - 0.5 ) * 0.35 );',
+  '  float snowed = drift * mix( mix( 0.6, 0.38, paintRoad ), mix( 0.8, 0.98, smoothstep( 0.3, 0.6, n3 ) ), green );',
+  '  vec3 snowC = mix( vec3( 0.66, 0.7, 0.75 ), vec3( 0.74, 0.77, 0.81 ), n1 );',
+  '  diffuseColor.rgb = mix( diffuseColor.rgb, mix( snowC * vec3( 0.8, 0.82, 0.85 ), snowC, green ), snowed );',
+  '  roughnessFactor = mix( roughnessFactor, 0.9, snowed );',
+  '  float paved = ( 1.0 - green ) * uWet * ( 1.0 - snowed );',
   '  float puddle = smoothstep( 0.58, 0.68, n2 + n3 * 0.15 - paintSurfV * 0.25 ) * paved;',
   '  paintPuddle = puddle;',
   '  diffuseColor.rgb *= 1.0 - 0.32 * paved - 0.25 * puddle;',
@@ -251,10 +271,11 @@ const LAMP_LIGHT = [
 
 const SHADOW_CALL = '? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
 
-export function paintMaterial(material, { fade = false, sway = false, ground = false } = {}) {
+export function paintMaterial(material, { fade = false, sway = false, ground = false, snow = true } = {}) {
   if (ground) material.defines = { ...material.defines, PAINT_GROUND: '' };
+  else if (snow) material.defines = { ...material.defines, PAINT_SNOW: '' };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, PAINT);
+    Object.assign(shader.uniforms, PAINT, FOLIAGE);
     let vert = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace('#include <project_vertex>', VERT_BODY);
@@ -277,7 +298,7 @@ export function paintMaterial(material, { fade = false, sway = false, ground = f
     if (fade) frag = frag.replace('#include <clipping_planes_fragment>', FADE);
     shader.fragmentShader = frag;
   };
-  const key = 'paint' + (fade ? '-fade' : '') + (sway ? '-sway' : '') + (ground ? '-ground' : '');
+  const key = 'paint' + (fade ? '-fade' : '') + (sway ? '-sway' : '') + (ground ? '-ground' : '') + (snow ? '' : '-nosnow');
   material.customProgramCacheKey = () => key;
   return material;
 }

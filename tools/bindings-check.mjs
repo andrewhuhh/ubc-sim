@@ -113,4 +113,12 @@ assert.deepEqual(K.keys('flashlight'), ['KeyG', null]);
 assert.deepEqual(K.keys('crouch'), ['Ctrl', null]);
 assert.ok(!clash('flashlight', 'tableClear') && clash('flashlight', 'crouch'));
 
+// A key reports only the actions that can be live with the one being bound: an Always key also fires at the table.
+assert.equal(new Set(ACTIONS.map((a) => a.id)).size, ACTIONS.length);
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { crouch: ['KeyC', null] } }));
+K = await boot();
+assert.deepEqual(K.users('KeyC', 'wave'), ['crouch']);
+assert.deepEqual(K.users('KeyC', 'tableGo'), ['tableClear']);
+assert.deepEqual(K.users('KeyC', 'fps'), ['crouch', 'tableClear']);
+
 console.log('bindings-check: ok');

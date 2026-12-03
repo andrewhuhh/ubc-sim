@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import { paintMaterial, setReadableGlow } from '../render/paint.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
+import { addSites } from '../landmarks/sites.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
 import { addSignage } from './signage.js';
+import { addPools } from './pools.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
+import { addMarkings } from './markings.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
 import { colliders, ARCH, POST } from './colliders.js';
@@ -352,7 +355,8 @@ export function buildWorld(data, renderer) {
   const areaColors = Object.fromEntries(Object.entries(AREA_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
   const W = new Builder();
   const DW = terrain.drape(W);
-  for (const a of data.areas) if (!COVER.includes(a.t)) fillPolygon(STILL.includes(a.t) ? DW : D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
+  const pools = addPools(data, group);
+  for (const a of data.areas) if (!COVER.includes(a.t) && !pools.handled.has(a)) fillPolygon(STILL.includes(a.t) ? DW : D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
   const roadColors = Object.fromEntries(Object.entries(ROAD_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
   const woods = data.areas.filter((a) => a.t === 'wood' || a.t === 'scrub').map((a) => {
     const xs = a.p.filter((_, i) => i % 2 === 0), zs = a.p.filter((_, i) => i % 2 === 1);
@@ -382,6 +386,7 @@ export function buildWorld(data, renderer) {
     labels.push({ name: b.n, x, y: baseOf(b) + special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
   }
   const landmarks = DISTRICT === 'ubc' ? addLandmarks({ data, group, paint: paintMaterial }) : { fountain: null, update() {}, setGlow() {} };
+  if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
 
   labels.sort((a, b) => b.size - a.size);
   const kept = [];
@@ -396,12 +401,13 @@ export function buildWorld(data, renderer) {
   const grass = addGrass(data, group);
   const lamps = addLamps(data, group, paintMaterial);
   const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
-  const furniture = addFurniture(data, group, paintMaterial);
+  const markings = addMarkings(data, group, terrain.drape);
+  const furniture = addFurniture(data, group, paintMaterial, markings.props);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
   const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
   poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
 
-  const namedAreas = data.areas
+  const namedAreas = [...(data.sites || []).filter((s) => s.r < 600), ...data.areas]
     .filter((a) => a.n)
     .map((a) => {
       let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
@@ -422,6 +428,8 @@ export function buildWorld(data, renderer) {
     vehicles,
     buildings,
     fountain: landmarks.fountain,
+    pools: pools.physics,
+    poolMaterials: pools.materials,
     supports,
     storefronts,
     labels: kept,
@@ -436,6 +444,7 @@ export function buildWorld(data, renderer) {
       lamps.update(focus);
       signage.update(focus);
       furniture.update(focus);
+      markings.update(focus);
       vehicles.update(focus);
       buildings.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
@@ -446,6 +455,7 @@ export function buildWorld(data, renderer) {
       buildings.setGlow(v);
       landmarks.setGlow(v);
       lamps.setGlow(v);
+      pools.setGlow(v);
       storefronts.setGlow(v);
     },
   };

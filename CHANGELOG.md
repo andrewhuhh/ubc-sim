@@ -8,6 +8,16 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Snow cover: while it snows, lawns, roofs, benches, cars and evergreen tops turn white over a few minutes (paths and roads stay greyer, as if trodden), then melt over a few minutes after it stops. Every player sees the same cover. `?snow=0` to `1` on localhost pins it.
+- Road markings across the map: zebra crosswalks where footpaths cross roads, stop bars on the side streets at junctions, dashed yellow centre lines (double on the big roads), and rows of bollards where pedestrian malls like Main Mall meet a road.
+- Change your name from Settings → Online as well as the Look app: it saves on Save, Enter or leaving the field, at most once an hour (a new player's first name and one fix in their first 10 minutes are free), and names with swear words or slurs are refused, in any spelling. Other players, chat, news, races and tables always show the name the server stored.
+- A phone Tips guidebook with illustrated scenarios, available from the top HUD buttons or the rebindable `/` shortcut.
+
+- Seasons on every plant, live with the game clock: fresh green and blossom in spring, deep green then dry grass in late summer, maples red and orange, oaks brown, birches yellow in fall with leaves thinning and litter under the trees, bare or sparse deciduous trees and browner grass in winter, and a light snow tint while it snows. Conifers stay green, and each tree turns on its own schedule.
+- Named OSM sites: colleges, residences, research fields and construction sites get a label, a dashed outline on the map, a Map search entry and the location readout. Saint John's College shows as the Lower Mall Precinct construction site (hoarding, crane, trailers) and Totem Field as research plots with the climate station; UBC Farm's research plots get signs, and emergency phones light up blue at night.
+- `data/campus.json` carries more OSM: a `sites` list, addresses, operators, websites, descriptions, artists, inscriptions and UBC building numbers, building entrances and path surfaces. `tools/osm-coverage.py` audits what OSM has against it; the table and schema are in `docs/OSM-COVERAGE.md`.
+- Backyard pools are real pools: tiled walls and floor with a dark waterline band, a shallow and deep end, caustics in the sun and underwater lights at night, under clear water that tints with depth, set in a stone coping and a wood, concrete or paver deck with a ladder, and often loungers and an umbrella. Shapes follow the OSM footprints.
+- `render/foliage.js`: live seasonal colour uniforms for plants (leaf colour per kind, canopy density, grass, snow and leaf litter), eased across the 8-day game seasons; `?season=` on localhost pins one.
 - Ambushes: very rarely, right as you land a fish of Epic or lower, a legendary that lives at the spot takes it and a second fight starts. Land the legendary to keep it (it shows in the room's chat as an ambush); lose it and both are gone. The server rolls it, and a first-time tip explains it. `?ambush` on localhost forces one on every offline catch.
 - A moon: a disc with a soft halo crosses the night sky with the game clock, and its cool light casts soft shadows; clouds and rain dim it.
 - A flashlight: a real light from your chest that lights where you look, on C. Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.
@@ -97,6 +107,10 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Tutorial nudges show the same gold countdown bar as alerts and close after eight seconds, or sooner if you leave the activity.
+- Only casting, seed cabinets and Liar’s Dice show automatic lessons; leaving the activity retires its tip even if you never close it.
+- The name screen no longer builds the hidden wardrobe stage and thumbnails before you can start.
+
 - Nights are much brighter (moonlight plus a stronger blue-grey ambient fill), so paths, trees and buildings read without the flashlight. Rain and snow are now a light hint: faint, sparse streaks and flakes with none right at the camera, almost no extra fog, and at most about 15% less sunlight.
 - Two explicit clocks: `core/gametime.js` is the decorative day/night clock, and `core/realtime.js` holds the server clock and the s/min/h display every real countdown uses (docs/TIME.md, checked by `node tools/time-check.mjs`). Seed restocks, crop tends and mushroom windows now count on the server's clock, and Wreck Beach shows sunset as a game-clock time.
 - Crouch, slide and drone down move from C to Ctrl on every platform. Saves that never changed crouch follow, custom keys are kept, leaving the game in the world asks first (so a crouched W can't close the tab), and fullscreen locks the keyboard where the browser allows so Ctrl combos reach the game.
@@ -166,6 +180,10 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- The touch rod button now charges and releases a cast instead of sending the jump key.
+
+- Settings → Controls: a key clash opens a popup pointing at the slot you're binding, visible at any scroll position, and names the layer of a clash from another layer (an Always key also fires at casino tables). The duplicated Horn row is gone.
+- Server tests no longer flake on the wall clock: room feed assertions ignore frenzy lines, the frenzy test picks a frenzy with no neighbour, each test client signs up from its own IP so GUEST_LIMIT never trips, and `TEST_CLOCK=<ISO time> npm test` pins a run inside or outside a frenzy start.
 - Students, townsfolk and dogs walk at real speed (about 1.3 m/s) instead of racing along at game-clock speed. The game clock still decides where students head and how many are out; they re-route when their plans change and appear at doors or out of view.
 - Seated players stay inside vehicles: their hips rest on the seat and their feet on the floor in every car, bus, truck, boat and motorcycle (legs stretch forward and the back reclines where a car is low), and drivers and passengers move rigidly with the body they ride, for you and for other players at any frame rate, on slopes and through turns.
 - The bicycle leans into a turn instead of away from it.

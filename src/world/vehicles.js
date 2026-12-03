@@ -611,8 +611,8 @@ export function vehicleGeometry(T, paint) {
 export function addVehicles(data, group, paint, parking = {}) {
   const V = data.vehicles || { car: [], bus: [] };
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }));
-  const glassMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.38, depthWrite: false }));
-  const cabMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 }));
+  const glassMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.38, depthWrite: false }), { snow: false });
+  const cabMat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 }), { snow: false });
   const cabins = new Map();
   let cab = null;
   const cabin = (T) => {
