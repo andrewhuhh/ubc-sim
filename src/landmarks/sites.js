@@ -4,6 +4,7 @@ import { colliders, ARCH, POST } from '../world/colliders.js';
 import { reserve } from '../world/clear.js';
 import { addEmitter } from '../render/emitters.js';
 import { Merge, T } from './landmarks.js';
+import { KINDS, addAnchor } from '../world/anchors.js';
 
 // Named OSM sites and the small POIs nobody else models (see docs/OSM-COVERAGE.md): the generated layout of
 // construction sites and research fields OSM leaves empty (data.sites[].gen, rebuilt by the data pipeline and
@@ -52,7 +53,7 @@ export function addSites({ data, group, paint }) {
 
   const ITEMS = {
     crane(x, y, z, a) {
-      const H = 42;
+      const H = KINDS.crane.h, tip = new THREE.Vector3(38.5, 0, 0).applyMatrix4(T(x, y, z, a));
       put(mats.concrete, box(6, 1.2, 6), T(x, y + 0.4, z, a));
       put(mats.yellow, box(1.7, H, 1.7), T(x, y + H / 2, z, a));
       put(mats.yellow, box(46, 1.3, 1.3), T(x, y + H + 1.4, z, a).multiply(T(16, 0, 0)));
@@ -63,6 +64,8 @@ export function addSites({ data, group, paint }) {
       colliders.obb(x, z, Math.cos(a), -Math.sin(a), 0.85, 0.85, y, y + H, POST);
       colliders.obb(x, z, Math.cos(a), -Math.sin(a), 3, 3, y - 0.2, y + 1, ARCH);
       addEmitter({ x, y: y + H + 5.6, z, color: '#ff3b2f', power: 0, halo: 1.4, rank: 2 });
+      addAnchor('crane', x, y, z);
+      addAnchor('jib', tip.x, y, tip.z);
       return 7;
     },
     trailer(x, y, z, a) {
@@ -84,9 +87,10 @@ export function addSites({ data, group, paint }) {
       return 3.3;
     },
     station(x, y, z, a) {
-      put(mats.steel, cyl(0.06, 0.08, 10, 6), T(x, y + 5, z));
-      put(mats.steel, box(1.6, 0.06, 0.06), T(x, y + 9.6, z, a));
-      put(mats.dark, cyl(0.12, 0.12, 0.15, 8), T(x, y + 9.8, z, a).multiply(T(0.75, 0, 0)));
+      const H = KINDS.station.h;
+      put(mats.steel, cyl(0.06, 0.08, H, 6), T(x, y + H / 2, z));
+      put(mats.steel, box(1.6, 0.06, 0.06), T(x, y + H - 0.4, z, a));
+      put(mats.dark, cyl(0.12, 0.12, 0.15, 8), T(x, y + H - 0.2, z, a).multiply(T(0.75, 0, 0)));
       put(mats.white, box(0.75, 0.6, 0.55), T(x, y + 1.5, z, a).multiply(T(2, 0, 0)));
       for (const [dx, dz] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.2], [0.3, 0.2]]) put(mats.white, box(0.05, 1.2, 0.05), T(x, y + 0.6, z, a).multiply(T(2 + dx, 0, dz)));
       put(mats.steel, cyl(0.12, 0.12, 0.6, 10), T(x, y + 0.3, z, a).multiply(T(-1.6, 0, 1)));
@@ -95,7 +99,8 @@ export function addSites({ data, group, paint }) {
         put(mats.steel, box(7, 0.04, 0.04), T(x, y + 1.2, z, q).multiply(T(0, 0, 3.5)));
         put(mats.steel, box(0.06, 1.25, 0.06), T(x, y + 0.62, z, q).multiply(T(3.5, 0, 3.5)));
       }
-      colliders.cyl(x, z, 0.1, y, y + 10, POST);
+      colliders.cyl(x, z, 0.1, y, y + H, POST);
+      addAnchor('station', x, y, z);
       return 4;
     },
     shed(x, y, z, a) {

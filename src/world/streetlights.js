@@ -6,6 +6,7 @@ import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
 import { isClear } from './clear.js';
 import { tag } from './props.js';
+import { KINDS, addAnchor } from './anchors.js';
 import { REAL_GAP } from './lamps.js';
 
 const TILE = 512, GAP = 34, KERB = 0.75;
@@ -46,7 +47,7 @@ const STYLES = {
     build(metal, lens) {
       const grey = new THREE.Color('#7b8186'), dark = new THREE.Color('#4d5357');
       prism(metal, 0, 0, 0.12, 0.13, -0.1, 0.5, dark, 8, false);
-      prism(metal, 0, 0, 0.09, 0.06, 0.5, 7.0, grey, 6);
+      prism(metal, 0, 0, 0.09, 0.06, 0.5, KINDS.streetlight.h, grey, 6);
       box(metal, 0, 1.4, 6.9, 6.98, -0.035, 0.035, grey);
       box(metal, 1.25, 2.05, 6.86, 7.04, -0.19, 0.19, grey);
       box(metal, 1.95, 2.08, 6.9, 7.0, -0.15, 0.15, dark);
@@ -164,12 +165,14 @@ export function addStreetLights({ data, lots, group, paint }) {
         const hx = s.x + s.dx * S.head[0], hz = s.z + s.dz * S.head[0];
         const e = addEmitter({ x: hx, y: y + S.head[1], z: hz, color: '#ffdcae', power: 1.1, range: 18, halo: 1.3, rank: 0.8 });
         emitters.push(e);
+        const anchor = name === 'cobra' ? addAnchor('streetlight', s.x, y, s.z) : null;
         const set = (on) => {
           for (const m of T.meshes[name]) {
             m.setMatrixAt(i, on ? s.m : zero);
             m.instanceMatrix.needsUpdate = true;
           }
           e.on = on ? 1 : 0;
+          if (anchor) anchor.on = on;
         };
         tag([colliders.cyl(s.x, s.z, 0.1, y - 0.2, y + S.head[1], POST, T.grp)], 'lamp', {
           x: s.x, y, z: s.z, h: S.head[1] + 0.3, m: s.m, model: 'street-light:' + name,

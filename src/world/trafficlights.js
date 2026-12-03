@@ -4,12 +4,13 @@ import { QUALITY } from '../core/quality.js';
 import { addEmitter } from '../render/emitters.js';
 import { paintMaterial } from '../render/paint.js';
 import { heightAt } from './terrain.js';
+import { KINDS, addAnchor } from './anchors.js';
 import { colliders, POST } from './colliders.js';
 import { box, prism } from './streetlights.js';
 import { controllers, axisOf, light, walk } from './signals.js';
 
 const TILE = 512, SLOTS = 12, ATTRS = { position: 3, normal: 3, color: 3, aSig: 3 };
-const POLE_H = 6.5, ARM_Y = 6.05, PED_Y = 2.9, LENS_Y = [-0.94, -0.66, -0.38];
+const POLE_H = KINDS.signal.h, ARM_Y = 6.05, PED_Y = 2.9, LENS_Y = [-0.94, -0.66, -0.38];
 const KIND = { red: 1, amber: 2, green: 3, walk: 4, hand: 5 };
 const GLOW = ['#38f0a8', '#ffb424', '#ff3a22'], WALK_GLOW = '#f2f4ff', HAND_GLOW = '#ff8a20';
 
@@ -136,6 +137,7 @@ export function addTrafficLights({ data, group }) {
       emitters.push(e);
       P.heads.push({ e, channel: 2 + axis, ped: true });
       colliders.cyl(px, pz, 0.14, y - 0.2, y + POLE_H, POST, grp);
+      addAnchor('signal', px, y, pz);
     }
     parts.push(P);
   }

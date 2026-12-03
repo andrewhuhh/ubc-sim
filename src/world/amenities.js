@@ -5,6 +5,7 @@ import { colliders, ARCH, POST } from './colliders.js';
 import { pointInRing } from './physics.js';
 import { bake } from './furniture.js';
 import { TOUCH } from '../core/quality.js';
+import { KINDS, addAnchor } from './anchors.js';
 
 const TILE = 512;
 const GROUP = 'amenities';
@@ -175,7 +176,7 @@ function playground(parts, x, z, size, inside) {
  */
 export function addAmenities({ data, group, paint }) {
   const f = data.furniture || {};
-  const own = { objects: [], reserves: [], colliders: GROUP };
+  const own = { objects: [], reserves: [], colliders: GROUP, anchors: [] };
   const tiles = new Map();
   const tileAt = (x, z) => {
     const k = Math.floor(x / TILE) + '_' + Math.floor(z / TILE);
@@ -235,7 +236,8 @@ export function addAmenities({ data, group, paint }) {
   each('mast', (x, z, deg, height) => {
     if (inBuilding(x, z)) return;
     const t = tileAt(x, z);
-    mast(t.parts, x, z, height || 18);
+    mast(t.parts, x, z, height || KINDS.mast.h);
+    own.anchors.push(addAnchor('mast', x, heightAt(x, z), z, height || KINDS.mast.h));
     t.at.push([x, z, FAR]);
     keep(x, z, height > 30 ? 3 : 1);
   });

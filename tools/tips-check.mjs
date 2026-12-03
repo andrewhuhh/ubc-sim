@@ -155,7 +155,7 @@ const camera = new PerspectiveCamera(70, 1, 0.1, 100);
 globalThis.innerWidth = globalThis.innerHeight = 500;
 const slinger = () => Object.assign(Object.create(Traverse.prototype), {
   ctx: { settings: { fun: true }, state: () => 'play', indoors: () => false, physics: { segmentBlocked: () => 1 } },
-  P: { pos: new Vector3(), vel: new Vector3() }, anchors: [0, 6, -15], grid: new Map(), target: -1,
+  P: { pos: new Vector3(), vel: new Vector3() }, anchors: [0, 6, -15], grid: new Map(), refs: new Map(), target: -1,
   pickAt: Infinity, ring: new Mesh(), line: {}, puff: { update() {} }, tumble: { release() {} }, stats() {}, lipHint() {}, playThwip() {},
 });
 const aim = (s) => { s.pick(camera); s.update(0, camera); };

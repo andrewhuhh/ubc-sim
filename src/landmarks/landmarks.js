@@ -10,6 +10,7 @@ import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
 import { gameNow } from '../net/clock.js';
+import { KINDS, addAnchor } from '../world/anchors.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
@@ -398,7 +399,8 @@ export function addLandmarks({ data, group, paint }) {
     const D = merge(mats.darkConcrete), K = merge(mats.black);
     D.add(box(4.6, 29.6, 4.6), F.clone().multiply(T(0, 14.8, 0)));
     D.add(box(5.1, 2.6, 5.1), F.clone().multiply(T(0, 30.8, 0)));
-    D.add(box(5.5, 0.6, 5.5), F.clone().multiply(T(0, 32.4, 0)));
+    D.add(box(5.5, 0.6, 5.5), F.clone().multiply(T(0, KINDS.clock.h - 0.3, 0)));
+    addAnchor('clock', o.x, o.y, o.z);
     D.add(box(5.0, 0.5, 5.0), F.clone().multiply(T(0, 0.25, 0)));
     solid(o, 0, 0, 2.5, 2.5, o.y, o.y + 0.5);
     solid(o, 0, 0, 2.75, 2.75, o.y + 29.5, o.y + 32.7);
@@ -663,7 +665,8 @@ export function addLandmarks({ data, group, paint }) {
       fountain = addFountain({ p, base: gy, axis, plaza: plaza && plaza.p, group, paint });
       updaters.push(fountain.update);
     } else if (p.t === 'flagpole') {
-      const H = name === 'Canada' ? 26 : name === 'British Columbia' ? 14 : 12;
+      const H = name === 'Canada' ? 26 : name === 'British Columbia' ? 14 : KINDS.flagpole.h;
+      addAnchor('flagpole', p.x, gy, p.z, H);
       const fh = H * 0.11, fw = fh * 2;
       merge(mats.white).add(new THREE.CylinderGeometry(0.06, 0.13, H, 8), T(p.x, gy + H / 2, p.z)).add(new THREE.SphereGeometry(0.16, 10, 8), T(p.x, gy + H + 0.1, p.z));
       merge(mats.stone).add(new THREE.CylinderGeometry(0.5, 0.6, 0.4, 12), T(p.x, gy + 0.2, p.z));
