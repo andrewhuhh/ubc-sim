@@ -490,21 +490,44 @@ function pickEntrances(ring, ctx, perimeter, base) {
 }
 
 function railMaterial() {
-  const cv = document.createElement('canvas');
-  cv.width = 32;
-  cv.height = 128;
-  const g = cv.getContext('2d');
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, 32, 8);
-  g.fillRect(0, 114, 32, 7);
-  g.fillRect(13, 8, 6, 106);
-  g.fillStyle = 'rgba(0,0,0,0.25)';
-  g.fillRect(0, 6, 32, 2);
-  const map = new THREE.CanvasTexture(cv);
-  map.wrapS = THREE.RepeatWrapping;
+  let w = 32, h = 128, a = new Float32Array(w * h);
+  const shade = new Float32Array(h).fill(1);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = y < 8 || (y >= 112 && y < 120) || (x >= 12 && x < 18 && y < 112) ? 1 : 0;
+  shade[6] = shade[7] = 0.75;
+  const coverage = (al, s) => al.reduce((n, v) => n + (v * s >= 0.5), 0) / al.length;
+  const want = coverage(a, 1), levels = [];
+  for (let rows = shade; ; ) {
+    let lo = 0.5, hi = 16;
+    for (let k = 0; k < 16; k++) {
+      const mid = (lo + hi) / 2;
+      if (coverage(a, mid) < want) lo = mid;
+      else hi = mid;
+    }
+    const s = Math.abs(coverage(a, lo) - want) <= Math.abs(coverage(a, hi) - want) ? lo : hi;
+    const px = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      px.fill(255 * rows[Math.floor(i / w)], i * 4, i * 4 + 3);
+      px[i * 4 + 3] = 255 * Math.min(1, a[i] * s);
+    }
+    levels.push(new ImageData(px, w, h));
+    if (w === 1 && h === 1) break;
+    const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1), sx = w / nw, sy = h / nh, na = new Float32Array(nw * nh), nr = new Float32Array(nh);
+    for (let y = 0; y < nh; y++) {
+      nr[y] = (rows[y * sy] + rows[y * sy + sy - 1]) / 2;
+      for (let x = 0; x < nw; x++) {
+        let s = 0;
+        for (let j = 0; j < sy; j++) for (let i = 0; i < sx; i++) s += a[(y * sy + j) * w + x * sx + i];
+        na[y * nw + x] = s / (sx * sy);
+      }
+    }
+    [w, h, a, rows] = [nw, nh, na, nr];
+  }
+  const map = new THREE.Texture(levels[0]);
+  map.mipmaps = levels;
   map.generateMipmaps = false;
-  map.minFilter = THREE.LinearFilter;
+  map.wrapS = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
+  map.needsUpdate = true;
   return paintMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
 }
 
