@@ -4,6 +4,7 @@ import { serverClock } from '../../core/realtime.js';
 import { balance, money, onWallet } from '../../economy/wallet.js';
 import { items, onBag } from '../../economy/inventory.js';
 import { TOUCH } from '../../core/quality.js';
+import { nameError } from './namefield.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const STEPS = 3;
@@ -108,7 +109,7 @@ export class Phone {
     for (const s of this.device.querySelectorAll('[data-screen]')) s.hidden = s.dataset.screen !== screen;
   }
 
-  openApp(id) {
+  openApp(id, topic) {
     const app = this.apps.get(id);
     if (!app) return;
     this.leave();
@@ -118,7 +119,7 @@ export class Phone {
     app.el.hidden = false;
     this.show('app');
     this.body.scrollTop = 0;
-    app.onOpen?.();
+    app.onOpen?.(topic);
   }
 
   leave() {
@@ -223,7 +224,7 @@ export class Phone {
   }
 
   go(what) {
-    if (what === 'next') return this.renderStep(this.step + 1);
+    if (what === 'next') return this.step === 0 ? this.commitName().then((ok) => ok && this.step === 0 && this.renderStep(1)) : this.renderStep(this.step + 1);
     if (what === 'roll') {
       this.onboardEl.querySelector('.ph-input').value = this.ctx.roll();
       return;
@@ -231,6 +232,27 @@ export class Phone {
     if (this.ready) return this.ctx.play();
     this.waiting = true;
     this.setStatus(this.status, false);
+  }
+
+  /** Commits the onboarding's name field (on blur and before Next); resolves false, with the reason in the hint, when it is refused. */
+  commitName() {
+    const input = this.onboardEl.querySelector('.ph-input'), hint = this.onboardEl.querySelector('.ph-hint');
+    const v = input?.value.trim();
+    if (!v || v === this.ctx.name()) {
+      if (input) input.value = this.ctx.name();
+      return Promise.resolve(true);
+    }
+    if (this.naming?.v !== v) {
+      const p = this.ctx.rename(v).then((r) => {
+        if (this.naming === p) this.naming = null;
+        hint.textContent = r.ok ? hint.dataset.idle : nameError(r);
+        hint.classList.toggle('bad', !r.ok);
+        if (!r.ok) input.blur();
+        return r.ok;
+      });
+      this.naming = Object.assign(p, { v });
+    }
+    return this.naming;
   }
 
   lend(on) {
@@ -262,7 +284,7 @@ export class Phone {
     const steps = [
       () => hero('Welcome to ' + esc(this.ctx.place), 'What should people call you?') +
         '<div class="ph-form"><div class="ph-name"><label class="ph-field">' + pencil + '<input class="ph-input" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" aria-label="Your name" value="' + name + '"></label><button type="button" class="ph-dice" data-go="roll" title="Random name" aria-label="Random name">&#x1F3B2;</button></div>' +
-        '<p class="ph-hint">' + (TOUCH ? 'Tap' : 'Click') + ' to change</p>' + btn('next', 'Next: pick your look ›') + skip + dots + '</div>',
+        '<p class="ph-hint" data-idle="' + (TOUCH ? 'Tap' : 'Click') + ' to change">' + (TOUCH ? 'Tap' : 'Click') + ' to change</p>' + btn('next', 'Next: pick your look ›') + skip + dots + '</div>',
       () => hero('', 'Pick your look') +
         '<div class="ph-look-slot"></div><div class="ph-form">' + btn('next', 'Next ›') + skip + dots + '</div>',
       () => hero('All set', 'See you on campus, ' + name + '.') +
@@ -275,7 +297,7 @@ export class Phone {
     if (input) {
       let fresh = true, armed = false;
       const selectAll = () => input.setSelectionRange(0, input.value.length);
-      input.addEventListener('input', (e) => this.ctx.rename(e.target.value));
+      input.addEventListener('blur', () => this.commitName());
       input.addEventListener('focus', () => {
         if (!fresh) return;
         fresh = false;

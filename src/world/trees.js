@@ -120,6 +120,10 @@ export function plantCampus(data) {
     const spot = clearNear(t[0], t[1], 0.4, 3);
     if (spot) [t[0], t[1]] = spot;
     const h = hash(t[0], t[1], 9);
+    if (t[4] != null) {
+      put(t);
+      continue;
+    }
     if (areaAt(t[0], t[1], (k) => k === 'wood')) t[4] = t[3] === 1 ? (h < 0.6 ? FIR : CEDAR) : MAPLE;
     else t[4] = t[3] === 1 ? (h < 0.62 ? CEDAR : FIR) : h < 0.45 ? MAPLE : h < 0.8 ? ORNAMENTAL : OAK;
     put(t);
@@ -175,7 +179,7 @@ export const SOLID_UV = [0.97, 0.12];
 const BOUGH_UV = [0.5, 0, 0.875, 1];
 let LEAF_TEX = null;
 
-function leafTexture() {
+export function leafTexture() {
   if (LEAF_TEX) return LEAF_TEX;
   const cv = document.createElement('canvas');
   cv.width = 512;
@@ -542,7 +546,7 @@ const BACKLIGHT = [
 export function leafMaterial(sway = true, tree = false) {
   const key = sway + (tree ? '-tree' : '');
   if (LEAF_MATS[key]) return LEAF_MATS[key];
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { fade: true, sway });
+  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { fade: true, sway, snow: false });
   if (sway) mat.defines = { ...mat.defines, WIND_FLUTTER: '' };
   if (tree) mat.defines = { ...mat.defines, WIND_BRANCH: '' };
   const anchor = tree ? '( modelMatrix * instanceMatrix[ 3 ] ).xz' : sway ? 'aWind.yz' : 'floor( vPaintPos.xz / 2.5 )';
@@ -554,7 +558,8 @@ export function leafMaterial(sway = true, tree = false) {
     SEASON_PLANT,
     tree ? '  float fCard = fract( aBranch.y * 5.37 ) * 0.5 + ( 1.0 - aBranch.z ) * 0.5;' : '  float fCard = 0.5;',
     tree ? '  if ( vLeaf > 0.5 && fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );' : '',
-    '  vColor.rgb = mix( vColor.rgb, foliageSnow( foliageLeaves( vColor.rgb, fKind, fTree, fCard ), inverseTransformDirection( transformedNormal, viewMatrix ).y ), vLeaf );',
+    '  float fUp = inverseTransformDirection( transformedNormal, viewMatrix ).y;',
+    '  vColor.rgb = mix( mix( vColor.rgb, foliageSnow( vColor.rgb, fUp ), 0.55 ), foliageSnow( foliageLeaves( vColor.rgb, fKind, fTree, fCard ), fUp ), vLeaf );',
     '}',
   ].join('\n');
   const base = mat.onBeforeCompile;

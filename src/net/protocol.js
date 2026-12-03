@@ -73,7 +73,7 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
 /**
  * @typedef {{ build?: string, top?: string, hair?: string, bag?: string, topColor?: string, pantsColor?: string, skin?: string, hairColor?: string, outfit?: string, fit?: Fit }} Look
  * @typedef {Object<string, [string, number | null, number, number, string?]>} Fit  slot -> [piece id, chromatic variant, wear, seed, instance id]
- * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null }} Account
+ * @typedef {{ id: string, name: string | null, look: Look | null, email: string | null, renameAt: number }} Account  renameAt: when the name may next change (server ms), 0 for now
  * @typedef {{ v: number, keys: Record<string, unknown> }} SaveSection  one entry of SECTIONS: its shape version and its keys
  * @typedef {{ v: number, sections: Record<string, SaveSection> }} SaveBlob  shape 2; shape 1 (`{ v: 1, keys }`) is still accepted
  * @typedef {{ version: number, updatedAt: number | null, data: SaveBlob | null }} SaveState  GET /api/save
@@ -83,16 +83,16 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
  * @typedef {{ version: number, from: number, seen: number, sections: Record<string, SaveSection>, results: Array<{ n: number, ok?: boolean, err?: string, dup?: boolean }> }} EconResponse
  *   `from` is the save version the actions were applied to and `seen` the last act number taken from this cid
  * @typedef {{ account: Account, save: { version: number }, created: boolean }} SessionResponse  POST /api/session
- * @typedef {{ name?: string, look?: Look }} ProfileRequest  PUT /api/profile
+ * @typedef {{ name?: string, look?: Look, dry?: boolean }} ProfileRequest  PUT /api/profile; dry checks the name only and answers { name }
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
  * @typedef {{ token: string }} ConsumeRequest  POST /api/auth/consume, answered like SessionResponse with `switched` for `created`
- * @typedef {{ error: string, version?: number }} ErrorResponse  any 4xx/5xx
+ * @typedef {{ error: string, version?: number, retryAt?: number }} ErrorResponse  any 4xx/5xx; a name refused by PUT /api/profile is bad_name, name_blocked or name_cooldown (with retryAt)
  */
 
 /** @returns {string | null} a trimmed display name, or null when nothing usable is left */
 export function cleanName(v) {
   if (typeof v !== 'string') return null;
-  const s = v.replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
+  const s = v.replace(/[\p{Cc}\p{Cf}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
   return s || null;
 }
 

@@ -48,6 +48,7 @@ export class TableRail {
   /** A table hotkey presses the button that shows it, and stops the key there so its other actions stay quiet. */
   key(e) {
     if (!this.game || e.repeat || document.body.classList.contains('touch') || e.target?.closest?.('input, textarea, [contenteditable]')) return;
+    if (['Space', 'Enter'].includes(e.code) && e.target?.closest?.('#phone button, #phone summary')) return;
     for (const el of this.body.querySelectorAll('[data-k]')) {
       if (!K.is(e, el.dataset.k)) continue;
       e.preventDefault();

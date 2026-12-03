@@ -1,8 +1,9 @@
-// The account block in the phone's Settings (Online tab): who is signed in, when progress last synced, and
-// "Save your progress", which attaches an email to the guest account with a magic link.
+// The account block in the phone's Settings (Online tab): the player's name, who is signed in, when progress last
+// synced, and "Save your progress", which attaches an email to the guest account with a magic link.
 import { account, onAccount, requestLink } from '../../net/account.js';
 import { sync, onSync } from '../../net/saves.js';
 import { formatDuration, MINUTE, HOUR } from '../../core/realtime.js';
+import { nameField } from './namefield.js';
 
 const NOTES = {
   sent: 'Check your email for the link.',
@@ -22,18 +23,23 @@ const synced = () => {
   return sync.at ? 'Synced ' + ago(sync.at) : 'Synced';
 };
 
-export function mountAccount(pane) {
+/** ctx: { name() (the current name), rename(v) }, as for the Look app's name field. */
+export function mountAccount(pane, ctx) {
   const el = document.createElement('div');
   el.className = 'acct';
   el.innerHTML =
     '<h3 class="ui-h">Account</h3>' +
     '<div class="ui-group">' +
+    '<div class="ui-row acct-form"><label for="acct-name">Name</label><input id="acct-name" class="ui-input" maxlength="18" autocomplete="off" spellcheck="false" enterkeyhint="done"><button class="ui-btn" type="button">Save</button></div>' +
+    '<p class="name-note" hidden></p>' +
     '<div class="ui-row acct-on"><b class="acct-email"></b><span class="acct-sync"></span></div>' +
     '<form class="ui-row acct-form"><input class="ui-input" type="email" name="email" placeholder="Email to save progress" autocomplete="email" spellcheck="false" required aria-label="Email"><button class="ui-btn" type="submit">Send link</button></form>' +
     '</div><p class="acct-note" hidden></p>';
   pane.append(el);
   const form = el.querySelector('form'), input = form.elements.email, button = form.querySelector('button'), note = el.querySelector('.acct-note');
   const who = el.querySelector('.acct-email'), when = el.querySelector('.acct-sync');
+  const nameRow = el.querySelector('#acct-name').parentNode;
+  const syncName = nameField(nameRow.querySelector('input'), nameRow.querySelector('button'), el.querySelector('.name-note'), ctx);
   const show = (text) => {
     note.textContent = text || '';
     note.hidden = !text;
@@ -42,6 +48,7 @@ export function mountAccount(pane) {
     form.hidden = !account.online || !!account.email;
     who.textContent = account.email || 'Guest';
     when.textContent = synced();
+    syncName();
   };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
