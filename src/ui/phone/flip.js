@@ -6,7 +6,7 @@ import { money } from '../../economy/wallet.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 
-export function flipApp({ flip, look, tip, done }) {
+export function flipApp({ flip, look, done }) {
   let el = null, timer = 0, html = '';
   const btn = (act, text, cls) => '<button type="button" class="cl-btn ' + cls + '" data-act="' + act + '">' + text + '</button>';
   const draw = () => {
@@ -44,7 +44,6 @@ export function flipApp({ flip, look, tip, done }) {
     onOpen() {
       html = '';
       draw();
-      if (flip.cur?.dir === 'in' && flip.cur.phase === 'ask') tip(el.querySelector('.cl-btns'));
       clearInterval(timer);
       timer = setInterval(draw, 100);
     },

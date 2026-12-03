@@ -1,7 +1,7 @@
 import { pointInRing } from '../world/physics.js';
 import { SHOP_LABELS } from '../buildings/storefronts.js';
 
-const AREA_KIND = { park: 'Park', garden: 'Garden', pitch: 'Field', sand: 'Beach', wood: 'Forest', water: 'Water' };
+const AREA_KIND = { park: 'Park', garden: 'Garden', pitch: 'Field', sand: 'Beach', wood: 'Forest', water: 'Water', farm: 'Farm', college: 'College', residence: 'Residence', construction: 'Construction site', research: 'Research', school: 'School', campus: 'Campus', sports: 'Sports', reserve: 'Reserve' };
 
 export class Locator {
   constructor({ player, physics, interiors, surface, world, district, nameEl, subEl }) {

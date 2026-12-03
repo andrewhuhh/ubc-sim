@@ -100,7 +100,6 @@ export class Study {
     this.tick();
     clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), 1000);
-    this.ctx.tip(this.timeEl);
   }
 
   tick(beatNow = false) {
@@ -135,7 +134,6 @@ export class Study {
       if (box) {
         sync();
         this.reveal(box);
-        this.ctx.reward(box);
       } else this.ctx.toast(r.data.why === 'cap' ? 'Session done · no reward today' : r.data.why === 'full' ? 'Session done · backpack full' : 'Session done', 3200);
       return;
     }

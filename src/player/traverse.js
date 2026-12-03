@@ -848,7 +848,6 @@ export class Traverse {
       if (landed) this.landing(T.land(Math.hypot(P.vel.x, P.vel.z)));
       T.settle(dt);
     }
-    if (!P.grounded && Math.abs(T.wp) + Math.abs(T.wr) > 3 && this.ctx.state() === 'play') this.ctx.tip?.('tumble');
   }
 
   impact() {

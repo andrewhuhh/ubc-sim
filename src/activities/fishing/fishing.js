@@ -135,6 +135,7 @@ export class Fishing {
     this.dip = 0;
     this.mouseHeld = false;
     this.keyHeld = false;
+    this.touchHeld = false;
     this.pressed = false;
     this.esc = () => this.toggle(false);
     this.cardUntil = 0;
@@ -351,6 +352,18 @@ export class Fishing {
     return this.equipped && !this.stowed && !this.ctx.cam.fpView ? 1 : 0;
   }
 
+  touchRod(on, cancel = false) {
+    if (on) {
+      if (this.equipped && !this.stowed && this.ctx.state() === 'play') this.pressed = this.touchHeld = true;
+      return;
+    }
+    if (this.touchHeld && cancel && !this.mouseHeld && !this.keyHeld) {
+      this.pressed = false;
+      if (this.state === 'charge') this.setState('idle');
+    }
+    this.touchHeld = false;
+  }
+
   /** Live frenzies for the map and minimap. */
   markers() {
     return { frenzies: this.frenzies?.markers() ?? [] };
@@ -413,12 +426,13 @@ export class Fishing {
       this.bob.copy(this.ctx.player.pos);
       const sky = this.sky(), tags = zone.fresh ? null : conditions(zone, sky.weather, sky.now);
       this.rig.rod.geometry = this.fpRod.geometry = this.finishGeo(this.myFinish());
-      this.ctx.tip?.(this.boat() ? 'boatFish' : 'cast', { anchor: this.el.power });
+      this.ctx.tips.show('cast');
       if (tags?.has('lowTide') || tags?.has('highTide')) toast(tags.has('lowTide') ? 'Low tide' : 'High tide', 1600);
       this.sendRod();
       return;
     }
     this.equipped = false;
+    this.touchRod(false, true);
     popEsc(this.esc);
     this.setState('off');
     this.catch = null;
@@ -435,6 +449,7 @@ export class Fishing {
   }
 
   setState(s) {
+    if (this.state === 'idle' && s !== 'idle') this.ctx.tips.hide('cast');
     this.state = s;
     this.t = 0;
   }
@@ -536,7 +551,6 @@ export class Fishing {
     this.el.keys.innerHTML = document.body.classList.contains('touch') ? 'Hold the rod button' : 'Hold ' + castKeys();
     this.el.alert.textContent = '';
     this.el.reel.hidden = false;
-    this.ctx.tip?.('reel', { anchor: this.el.reel });
     this.tone('triangle', 320, 760, 0.1, 0.07);
     this.setState('reel');
   }
@@ -683,7 +697,6 @@ export class Fishing {
     this.catch = catchOf(line.id, line.kg, line.shiny);
     this.catch.line = line;
     this.fight(this.catch, 0);
-    this.ctx.tip?.('ambush', { anchor: this.el.reel });
   }
 
   /** The server turned down the hook: the fish is gone. */
@@ -713,7 +726,6 @@ export class Fishing {
     g.classList.add('pop');
     this.cardUntil = Math.max(this.cardUntil, performance.now() + 3500);
     autoclose(el, this.cardUntil - performance.now());
-    this.ctx.tip?.('grade', { anchor: el });
   }
 
   setStreak(n) {
@@ -807,7 +819,7 @@ export class Fishing {
       this.toggle(false);
       return;
     }
-    const hold = playing && !this.stowed && (this.mouseHeld || this.keyHeld);
+    const hold = playing && !this.stowed && (this.mouseHeld || this.keyHeld || this.touchHeld);
     const pressed = playing && !this.stowed && this.pressed;
     this.pressed = false;
     if (pressed && !this.el.card.hidden && this.state === 'idle' && performance.now() > this.cardUntil - 4400) this.el.card.hidden = true;

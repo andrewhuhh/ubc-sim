@@ -215,7 +215,6 @@ export class Archery {
     if (fishing?.equipped) fishing.toggle(false);
     this.loaned = true;
     paintball.lend({ weapons: [CLUB_WEAPONS.bow], empty: 'Out of arrows for this end', fire: (s) => this.fire(s), leave: () => this.giveBack('Bow returned to the club') });
-    this.ctx.tip?.('archery');
   }
 
   giveBack(text) {
