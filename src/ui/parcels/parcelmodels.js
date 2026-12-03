@@ -1,5 +1,5 @@
 // Models for Parcels: the wrapped parcel a box comes in (its paper flaps unfold and its string snaps),
-// the taped carton held while browsing, the cards on the roll (with the gold ★ card that hides a Legendary) and the floating stand-in a piece
+// the taped carton held while browsing, the cards on the roll (with the gold star card that hides a Legendary) and the floating stand-in a piece
 // shows as until the garment builder is wired in. Colours come from the box lineup and the catalog.
 import * as THREE from 'three';
 import { readable } from '../../render/paint.js';
@@ -210,7 +210,7 @@ export function makeCarton() {
 
 let rare = null;
 
-/** The gold ★ card that stands in for a Legendary on the roll and before its reveal. Cached. */
+/** The gold star card that stands in for a Legendary on the roll and before its reveal. Cached. */
 export function rareTexture() {
   if (rare) return rare;
   const cv = canvas(96, 128), g = cv.getContext('2d');

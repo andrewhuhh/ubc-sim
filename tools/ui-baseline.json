@@ -19,12 +19,12 @@
     "font-size": 38,
     "duration": 22,
     "z-index": 3,
-    "spacing": 294,
-    "offset": 105,
-    "size": 201,
+    "spacing": 292,
+    "offset": 101,
+    "size": 194,
     "radius": 70,
     "font-family": 3,
-    "colour": 389,
+    "colour": 384,
     "glyph": 1
   },
   "touch.css": {
@@ -108,13 +108,7 @@
     "glyph": 7
   },
   "src/ui/parcels/parcelmodels.js": {
-    "glyph": 4
-  },
-  "src/ui/parcels/parcels.js": {
-    "glyph": 12
-  },
-  "src/ui/parcels/reel.js": {
-    "glyph": 1
+    "glyph": 2
   },
   "src/ui/phone/about.js": {
     "glyph": 1
