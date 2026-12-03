@@ -42,7 +42,6 @@ function prism(A, cx, cz, r0, r1, y0, y1, c, n = 8, cap = true) {
 const STYLES = {
   cobra: {
     head: [1.65, 6.8],
-    pool: 10,
     build(metal, lens) {
       const grey = new THREE.Color('#7b8186'), dark = new THREE.Color('#4d5357');
       prism(metal, 0, 0, 0.12, 0.13, -0.1, 0.5, dark, 8, false);
@@ -55,7 +54,6 @@ const STYLES = {
   },
   heritage: {
     head: [0, 4.55],
-    pool: 8,
     build(metal, lens) {
       const green = new THREE.Color('#203329');
       prism(metal, 0, 0, 0.2, 0.15, -0.1, 0.9, green, 8, false);
@@ -81,8 +79,9 @@ export function residentialRoads(data, lots) {
 /**
  * Street lights on the residential streets (residentialRoads; world/lamps.js skips them): cobra heads every ~34 m on alternating sides of the boulevard, and UEL heritage
  * acorn lamps on Chancellor and Acadia. They skip driveways, junctions and trees. The glow is an emitter each
- * (render/emitters.js: pool light, ground pool and halo), the emissive lens, and `heads`, which world/lamps.js adds to
- * its baked lamp-light fill; no lights of their own. Instanced per 512 m tile, colliders grouped per tile, breakable as lamps.
+ * (render/emitters.js: pool light and halo), the emissive lens, and `heads`, which world/lamps.js adds to its baked
+ * lamp-light fill, the ground light that follows the terrain (a flat emitter pool would clip into sloping road); no
+ * lights of their own. Instanced per 512 m tile, colliders grouped per tile, breakable as lamps.
  */
 export function addStreetLights({ data, lots, group, paint }) {
   const busy = new Map(), cell = 16, keyOf = (x, z) => Math.floor(x / cell) + ',' + Math.floor(z / cell);
@@ -160,7 +159,7 @@ export function addStreetLights({ data, lots, group, paint }) {
         s.m = new THREE.Matrix4().makeRotationY(Math.atan2(-s.dz, s.dx)).setPosition(s.x, y, s.z);
         for (const m of T.meshes[name]) m.setMatrixAt(i, s.m);
         const hx = s.x + s.dx * S.head[0], hz = s.z + s.dz * S.head[0];
-        const e = addEmitter({ x: hx, y: y + S.head[1], z: hz, color: '#ffdcae', power: 1.1, range: 18, floor: heightAt(hx, hz), pool: S.pool, halo: 1.3, rank: 0.8 });
+        const e = addEmitter({ x: hx, y: y + S.head[1], z: hz, color: '#ffdcae', power: 1.1, range: 18, halo: 1.3, rank: 0.8 });
         emitters.push(e);
         const set = (on) => {
           for (const m of T.meshes[name]) {
