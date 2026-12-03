@@ -96,6 +96,7 @@ import { district, DISTRICT } from './core/district.js';
 import { PAINTBALL_OPEN } from './core/flags.js';
 import { Transit } from './world/transit.js';
 import { Traffic } from './world/traffic.js';
+import { busyAt } from './world/trafficdensity.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
@@ -464,7 +465,7 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
-const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles }) : NO_TRAFFIC;
+const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt }) : NO_TRAFFIC;
 drive.ctx.kinematic = () => traffic.moving();
 busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
