@@ -6,8 +6,7 @@ import { at } from '../../landmarks/landmarks.js';
 import { colliders, ARCH } from '../../world/colliders.js';
 import { merge, canvasTex } from './clubkit.js';
 import { bindings as K } from '../../core/bindings.js';
-import { bystander, flinchPose } from '../../npc/bystander.js';
-import { hitTargets } from '../../core/targets.js';
+import { bystander, flinchPose, registerBystanders } from '../../npc/bystander.js';
 import { ambient, REST } from '../../npc/chatter.js';
 import { gameNow } from '../../net/clock.js';
 
@@ -120,7 +119,7 @@ export class Cast {
     this.up = new THREE.Vector3(0, 1, 0);
     this.time = 0;
     site.group.updateMatrixWorld(true);
-    hitTargets.add({ targets: () => (site.group.visible ? this.people.map((c) => c.target) : []) });
+    registerBystanders(() => site.group.visible && this.people);
   }
 
   static layer() {

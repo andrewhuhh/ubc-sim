@@ -5,7 +5,8 @@ import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { FRENZY, BREACH, frenzies, starting, frenzyAt, breaches, breachAt } from '../src/activities/fishing/frenzy.js';
 
 const N = 200000;
-const LEGENDARY = 0.006;
+const LEGENDARY = 0.006, POND_LEGENDARY = 0.009;
+const legendaryOf = (z) => (z.fresh ? POND_LEGENDARY : LEGENDARY);
 const CASES = [['base', []], ['perfect', ['perfect']], ['perfect night', ['perfect', 'night']]];
 const tagsOf = (z, extra) => new Set([z.id, z.kind, z.fresh ? 'fresh' : 'sea', 'clear', extra.includes('night') ? 'night' : 'day', ...extra]);
 const near = (got, p, n, what) => assert.ok(Math.abs(got / n - p) <= 4 * Math.sqrt((p * (1 - p)) / n) + 1e-9, what + ': ' + ((got / n) * 100).toFixed(3) + '% vs ' + (p * 100).toFixed(3) + '%');
@@ -33,7 +34,7 @@ const tally = (z, tags, rand, opts) => {
 const rows = [];
 let seed = 1;
 for (const z of Object.values(ZONES)) {
-  assert.equal(z.tiers[4], LEGENDARY * 100, z.id + ' legendary weight');
+  assert.ok(Math.abs(z.tiers[4] - legendaryOf(z) * 100) < 1e-9, z.id + ' legendary weight');
   assert.ok(Math.abs(z.tiers.reduce((a, b) => a + b, 0) - 100) < 1e-9, z.id + ' tiers sum to 100');
   const leg = [];
   for (const [name, extra] of CASES) {
@@ -49,7 +50,7 @@ for (const z of Object.values(ZONES)) {
     near(got.treasure, TREASURE_ODDS, N, z.id + ' ' + name + ' treasure per cast');
     near(got.junk, e.junk, N, z.id + ' ' + name + ' junk per cast');
     got.tier.forEach((n, t) => near(n, e.share[t], bites, z.id + ' ' + name + ' ' + TIERS[t] + ' share of bites'));
-    if (name === 'base') near(got.tier[4], LEGENDARY, bites, z.id + ' legendary at 0.6% of bites');
+    if (name === 'base') near(got.tier[4], legendaryOf(z), bites, z.id + ' legendary at ' + legendaryOf(z) * 100 + '% of bites');
     leg.push(got.tier[4] / bites);
     rows.push([z.id, name, e]);
   }

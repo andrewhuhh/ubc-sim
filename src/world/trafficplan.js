@@ -310,6 +310,14 @@ function schedule(L, leg, v, opts) {
   for (const m of leg.marks) if (m.p.sign) signs.push({ j: Math.round(L.at[m.i] / ds), sign: m.p.sign });
   for (const h of holds) if (h.kind === 'hub') signs.push({ j: h.j, sign: 'out' });
   signs.sort((a, b) => a.j - b.j);
+  for (const c of opts.calm) {
+    for (const j of nearestS(L, c.x, c.z, c.w / 2 + 1)) {
+      const b = Math.max(0, j - 3), f = Math.min(M, j + 3), dx = L.x[f] - L.x[b], dz = L.z[f] - L.z[b], dl = Math.sqrt(dx * dx + dz * dz) || 1;
+      if (Math.abs(dx * c.ux + dz * c.uz) / dl < 0.7) continue;
+      const v = FLEET.calm[c.kind - 1], reach = Math.round((vlen / 2 + 3) / ds);
+      for (let k = Math.max(0, j - reach); k <= Math.min(M, j + reach); k++) L.limit[k] = L.limit[k] ? Math.min(L.limit[k], v) : v;
+    }
+  }
   let T = timing(L, dwell, spec);
   for (const s of lights.sort((a, b) => a.j - b.j)) {
     if (dwell[s.j]) {
@@ -330,6 +338,13 @@ function schedule(L, leg, v, opts) {
 }
 
 /** The stop and give-way signs in campus.json's `ctl`: where, the direction of the traffic they hold, and whether it must stop. */
+/** The traffic calming in `data.ctl.calm`: [x, z, ux, uz, w, kind] with kind 1 hump or bump, 2 table (a raised crosswalk). */
+export function calmingList(ctl) {
+  const out = [], C = ctl?.calm || [];
+  for (let i = 0; i + 5 < C.length; i += 6) out.push({ x: C[i], z: C[i + 1], ux: C[i + 2], uz: C[i + 3], w: C[i + 4], kind: C[i + 5] });
+  return out;
+}
+
 function roadSigns(ctl) {
   const out = [], S = ctl?.stop || [], G = ctl?.give || [];
   for (let i = 0; i + 4 < S.length; i += 5) out.push({ x: S[i], z: S[i + 1], hx: S[i + 2], hz: S[i + 3], stop: true });
@@ -455,7 +470,7 @@ const PLANS = new WeakMap();
 export function planTraffic(data, opts) {
   if (!opts && PLANS.has(data)) return PLANS.get(data);
   const { buses = FLEET.buses, cars = FLEET.cars } = opts || {};
-  const G = roadGraph(data.roads), stops = new Map((data.stops || []).map((s) => [s.n, s])), signals = controllers(data.ctl), signs = roadSigns(data.ctl);
+  const G = roadGraph(data.roads), stops = new Map((data.stops || []).map((s) => [s.n, s])), signals = controllers(data.ctl), signs = roadSigns(data.ctl), calm = calmingList(data.ctl);
   const fleet = [];
   RUN.slice(0, buses).forEach((line, i) => {
     const L = LINES[line], size = SIZE[FLEET.bus.kind];
@@ -465,11 +480,11 @@ export function planTraffic(data, opts) {
       if (s) holds.push({ x: s.x, z: s.z, reach: STOP_REACH, secs: FLEET.bus.dwell, kind: 'stop', name: n });
     }
     const points = [...HUB.route, ...L.route.map((p) => (p === L.turn ? { ...p, sign: 'in' } : p.edge ? { ...p, sign: 'in' } : p))];
-    fleet.push(vehicle(G, fleet.length, points, { spec: FLEET.bus, len: size[0], wide: size[1], holds, signals, signs, seed: 100 + i, info: { bus: true, line, kind: FLEET.bus.kind, to: L.to } }));
+    fleet.push(vehicle(G, fleet.length, points, { spec: FLEET.bus, len: size[0], wide: size[1], holds, signals, signs, calm, seed: 100 + i, info: { bus: true, line, kind: FLEET.bus.kind, to: L.to } }));
   });
   CARS.slice(0, cars).forEach((c, i) => {
     const size = SIZE[c.kind];
-    fleet.push(vehicle(G, fleet.length, c.route, { spec: FLEET.car, len: size[0], wide: size[1], holds: [], signals, signs, seed: 200 + i, info: { bus: false, kind: c.kind, paint: i } }));
+    fleet.push(vehicle(G, fleet.length, c.route, { spec: FLEET.car, len: size[0], wide: size[1], holds: [], signals, signs, calm, seed: 200 + i, info: { bus: false, kind: c.kind, paint: i } }));
   });
   const natural = fleet.map((V) => V.legs.reduce((s, L, k) => s + L.dur + V.rest[k], 0));
   const period = Math.ceil(Math.max(60, ...natural) / CYCLE) * CYCLE;
@@ -527,4 +542,16 @@ export function stopsOf(V) {
     t0 += L.dur + V.rest[k];
   });
   return out;
+}
+
+/**
+ * Whether car V is out on the roads at server time `ms`, given `busy(ms)`, how busy the roads are then (0 to 1,
+ * world/trafficdensity.js on the game clock): rolled again every FLEET.window s, staggered per car, so the share of
+ * cars driving follows the hour. world/traffic.js only applies a change while the car is out of the player's range.
+ * Buses always run.
+ */
+export function running(V, ms, busy) {
+  if (V.bus) return true;
+  const W = FLEET.window, lag = hash(V.opts.seed) * W, w = Math.floor((ms / 1000 + lag) / W);
+  return hash(V.opts.seed, w) < busy(((w + 0.5) * W - lag) * 1000);
 }

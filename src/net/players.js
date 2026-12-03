@@ -192,7 +192,7 @@ export class RemotePlayers {
       e.last = (e.last || new THREE.Vector3()).set(s.x, s.y, s.z);
       e.beam.show(s.light && !peer.away && s.mode !== 'drive' && e.fade > 0.5, s.x, s.y, s.z, s.heading, s.mode === 'swim');
       const ease = 1 - Math.exp(-12 * dt);
-      e.crouch = (e.crouch || 0) + (((s.pose === 1 || s.pose === 2) && !study ? 1 : 0) - (e.crouch || 0)) * ease;
+      e.crouch = (e.crouch || 0) + (((s.pose === 1 || s.pose === 2) && !study && s.mode !== 'sit' ? 1 : 0) - (e.crouch || 0)) * ease;
       e.slide = (e.slide || 0) + ((s.pose === 2 && !study ? 1 : 0) - (e.slide || 0)) * ease;
       e.avatar.studyProp(study ? (s.pose ? 'book' : 'laptop') : null);
       const fx = e.avatar.remote(dt, peer.away ? 0 : s.act);
@@ -200,7 +200,7 @@ export class RemotePlayers {
       T.pitch += wrap(tilt.pitch - T.pitch) * spin;
       T.roll += wrap(tilt.roll - T.roll) * spin;
       for (const k of ['tuck', 'dive', 'spread']) T[k] += (tilt[k] - T[k]) * blend;
-      e.avatar.animate(dt, peer.away && !study ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide, wall: s.mode === 'wallrun' ? (s.pose === WALL_BYTE.left ? -1 : 1) : 0, wallUp: s.mode === 'wallrun' ? Math.max(-1, Math.min(1, e.vel.y / Math.max(1, s.speed))) : 0, hero: s.pose === HERO_BYTE && !study, floor: seat?.floor, lean: seat?.lean });
+      e.avatar.animate(dt, peer.away && !study && s.mode !== 'sit' ? 'idle' : s.mode === 'drive' ? seat?.pose ?? 'sit' : fx.climb ? 'climb' : s.mode, s.pose === 2 ? 0 : s.speed, { ...fx, bench: s.mode === 'sit' && s.pose === 1, tumble: T, vy: e.vel.y, vel: e.vel, bike: riding ? e.bike : null, lean: e.lean, crouch: e.crouch, slide: e.slide, wall: s.mode === 'wallrun' ? (s.pose === WALL_BYTE.left ? -1 : 1) : 0, wallUp: s.mode === 'wallrun' ? Math.max(-1, Math.min(1, e.vel.y / Math.max(1, s.speed))) : 0, hero: s.pose === HERO_BYTE && !study, floor: seat?.floor, lean: seat?.lean });
       const d = Math.hypot(s.x - focus.x, s.y - focus.y, s.z - focus.z);
       const shadow = d < SHADOW_RANGE;
       if (shadow !== e.shadow) {

@@ -442,7 +442,7 @@ export class Seats {
     P.grounded = true;
     P.air = 0;
     P.heading = st.h;
-    avatar.queue('sit', 0, { vy: 0 });
+    avatar.queue('sit', 0, { bench: true });
     avatar.root.position.copy(P.pos);
     avatar.root.rotation.set(0, st.h, 0);
     return true;

@@ -1,17 +1,74 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
-import { vehicleGeometry } from './vehicles.js';
+import { vehicleGeometry, riderParts } from './vehicles.js';
 import { bake } from './furniture.js';
 import { paintMaterial, readable } from '../render/paint.js';
 import { addEmitter } from '../render/emitters.js';
-import { FLEET } from './trafficdata.js';
+import { FLEET, RIDERS } from './trafficdata.js';
 import { QUALITY } from '../core/quality.js';
-import { planTraffic, poseNow, stopsOf } from './trafficplan.js';
+import { planTraffic, poseNow, stopsOf, running } from './trafficplan.js';
 
 const AT_STOP = 30;
 const _e = new THREE.Euler(0, 0, 0, 'YXZ'), pose = {}, I = new THREE.Matrix4(), WHITE = new THREE.Color('#ffffff');
 const lamps = (boxes) => bake(boxes.map((g) => [g, I, WHITE]));
+
+function mix(a, b) {
+  let h = Math.imul(a ^ 0x9e3779b1, 0x85ebca6b) ^ b;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/**
+ * Who rides in vehicle V, from its plan seed so every client sees the same: [seat, look] pairs. A car carries 1, 2
+ * or 4 (a rideshare's riders sit in the back), a bus its driver and a few riders on its benches.
+ */
+function ridersOf(T, V) {
+  const seed = V.opts.seed, S = T.seats, look = (k) => Math.floor(mix(seed, 10 + k) * 40);
+  let seats;
+  if (V.bus) {
+    const benches = S.map((s, i) => (s.kind === 'bench' ? i : -1)).filter((i) => i > 0).sort((a, b) => mix(seed, a) - mix(seed, b));
+    seats = [0, ...benches.slice(0, RIDERS.bus[0] + Math.floor(mix(seed, 1) * (RIDERS.bus[1] - RIDERS.bus[0] + 1)))];
+  } else {
+    let u = mix(seed, 1), n = 1;
+    for (const [k, w] of RIDERS.cars) if ((u -= w) < 0) { n = k; break; }
+    const front = [], rear = [];
+    S.forEach((s, i) => { if (i && s.kind === 'car') (Math.abs(s.z - S[0].z) < 0.3 ? front : rear).push(i); });
+    rear.sort((a, b) => Math.abs(S[b].x) - Math.abs(S[a].x) || S[a].x - S[b].x);
+    seats = [0, ...(T.kind === 'rideshare' ? rear : [...front, ...rear]).slice(0, n - 1)];
+  }
+  return seats.map((i, k) => [i, look(k)]);
+}
+
+/** Both faces of a rideshare's roof sign as one geometry, lettering reading the right way round from the front and back. */
+function topperGeometry([y, z, w, h]) {
+  const g = new THREE.BufferGeometry(), x = w / 2 - 0.01, t = h / 2 - 0.01, f = z + 0.082, b = z - 0.082;
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-x, y - t, f, x, y - t, f, x, y + t, f, -x, y + t, f, x, y - t, b, -x, y - t, b, -x, y + t, b, x, y + t, b], 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1], 2));
+  g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+  return g;
+}
+
+function rideTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 92;
+  const g = c.getContext('2d');
+  g.fillStyle = '#e8197f';
+  g.fillRect(0, 0, 256, 92);
+  g.fillStyle = '#ffffff';
+  g.font = '800 44px system-ui, sans-serif';
+  g.textBaseline = 'middle';
+  g.textAlign = 'center';
+  let size = 44;
+  while (g.measureText('RIDESHARE').width > 236 && size > 20) g.font = '800 ' + (size -= 2) + 'px system-ui, sans-serif';
+  g.fillText('RIDESHARE', 128, 48);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
 
 function signTexture(text) {
   const c = document.createElement('canvas');
@@ -47,13 +104,15 @@ export class Traffic {
     const head = readable(paintMaterial(new THREE.MeshStandardMaterial({ color: '#f6f2de', roughness: 0.3 })), 3);
     this.amber = paintMaterial(new THREE.MeshStandardMaterial({ color: '#ffa424', emissive: '#ff9a1a', emissiveIntensity: 2.2 }));
     this.materials = [head, this.amber];
-    const geos = new Map(), signs = new Map();
+    const geos = new Map(), signs = new Map(), toppers = new Map();
+    let ride = null;
     const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
     const lamp = new Map();
     this.items = fleet.map((V, i) => {
-      const T = ctx.vehicles.kinds.find((k) => k.kind === V.kind), paint = V.bus ? 0 : (V.paint * 3 + 1) % T.paints.length, key = T.kind + paint;
-      if (!geos.has(key)) geos.set(key, vehicleGeometry(T, T.paints[paint]));
-      const g = geos.get(key), root = new THREE.Group(), hw = T.W / 2, ly = V.bus ? 0.78 : 0.62, f = T.z1, r = T.z0;
+      const T = ctx.vehicles.kinds.find((k) => k.kind === V.kind), paint = V.bus ? 0 : (V.paint * 3 + 1) % T.paints.length, key = T.kind + paint, riders = ridersOf(T, V);
+      const gkey = key + ':' + riders.join(';');
+      if (!geos.has(gkey)) geos.set(gkey, vehicleGeometry(T, T.paints[paint], riderParts(T, riders)));
+      const g = geos.get(gkey), root = new THREE.Group(), hw = T.W / 2, ly = V.bus ? 0.78 : 0.62, f = T.z1, r = T.z0;
       root.add(new THREE.Mesh(g.geo, mat));
       if (g.glass) root.add(Object.assign(new THREE.Mesh(g.glass, glassMat), { renderOrder: 2 }));
       root.children[0].castShadow = root.children[0].receiveShadow = true;
@@ -71,6 +130,11 @@ export class Traffic {
       this.materials.push(tail);
       const left = new THREE.Mesh(L.left, this.amber), right = new THREE.Mesh(L.right, this.amber);
       root.add(new THREE.Mesh(L.head, head), new THREE.Mesh(L.tail, tail), left, right);
+      if (T.topper) {
+        if (!ride) this.materials.push((ride = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: rideTexture(), roughness: 0.5 })), 1.4)));
+        if (!toppers.has(T.kind)) toppers.set(T.kind, topperGeometry(T.topper));
+        root.add(new THREE.Mesh(toppers.get(T.kind), ride));
+      }
       let sign = null, side = null;
       if (V.bus) {
         for (const dir of ['out', 'in']) {
@@ -108,7 +172,9 @@ export class Traffic {
   update(ms, focus) {
     const blink = ms % 760 < 380, R = FLEET.range, cars = Math.round(FLEET.cars * QUALITY.traffic);
     for (const it of this.items) {
-      const p = poseNow(it.V, ms, pose), on = !!p && (it.V.bus || it.V.paint < cars) && Math.abs(p.x - focus.x) < R && Math.abs(p.z - focus.z) < R;
+      const p = poseNow(it.V, ms, pose), near = !!p && (it.V.bus || it.V.paint < cars) && Math.abs(p.x - focus.x) < R && Math.abs(p.z - focus.z) < R;
+      if (!near || it.out === undefined) it.out = running(it.V, ms, this.ctx.busy);
+      const on = near && it.out;
       if (on !== it.on) {
         it.on = on;
         it.root.visible = on;

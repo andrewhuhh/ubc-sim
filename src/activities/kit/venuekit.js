@@ -3,8 +3,8 @@ import { makeBodies } from '../../npc/npcbody.js';
 import { paintMaterial } from '../../render/paint.js';
 import { ground } from './clubkit.js';
 import { bindings as K } from '../../core/bindings.js';
-import { bystander, flinchPose } from '../../npc/bystander.js';
-import { hitTargets } from '../../core/targets.js';
+import { facing, pick } from '../../core/interact.js';
+import { bystander, flinchPose, registerBystanders } from '../../npc/bystander.js';
 import { ambient } from '../../npc/chatter.js';
 import { gameNow } from '../../net/clock.js';
 
@@ -53,6 +53,7 @@ export class Crew {
     document.body.insertBefore(this.layer, document.getElementById('hud'));
     this.pool = [];
     this.near = null;
+    this.candidates = [];
     this.chatAt = 0;
     this.time = 0;
     this.m = new THREE.Matrix4();
@@ -61,7 +62,7 @@ export class Crew {
     this.s = new THREE.Vector3();
     this.pose = [0, 0, 0, 0, 0, 0, 1];
     this.live = false;
-    hitTargets.add({ targets: () => (this.live ? this.npcs.map((n) => n.target) : []) });
+    registerBystanders(() => this.live && this.npcs);
   }
 
   say(n, line, ms = SAY_MS) {
@@ -113,14 +114,14 @@ export class Crew {
     this.time += dt;
     this.live = true;
     this.bodies.begin(this.time);
-    let best = TALK, near = null;
+    this.candidates.length = 0;
     for (const n of this.npcs) {
       this.step(n, dt);
       n.y = ground(n.x, n.z) + n.lift;
       const dx = P.x - n.x, dz = P.z - n.z, d = Math.hypot(dx, dz);
       const a = angleTo(n.heading, Math.atan2(dx, dz));
       n.head += ((d < 7 && Math.abs(a) < 1.9 ? Math.max(-1.1, Math.min(1.1, a)) : 0) - n.head) * (1 - Math.exp(-5 * dt));
-      if (d < best && Math.abs(P.y - n.y) < 2.5 && n.lines.length) { best = d; near = n; }
+      if (show && d < TALK && Math.abs(P.y - n.y) < 2.5 && n.lines.length) this.candidates.push(n);
       this.q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, n.heading);
       this.v.set(n.x, n.y - n.sit * 0.74 * n.scale - n.kneel * 0.42 * n.scale + Math.abs(Math.sin(n.phase)) * n.amp * 0.05, n.z);
       this.m.compose(this.v, this.q, this.s.setScalar(n.scale));
@@ -129,10 +130,10 @@ export class Crew {
       this.bodies.add(this.m, n.look, flinchPose(n.target, this.m, p, n.look, n.heading, n.scale, dt), false, n.target.paint);
     }
     this.bodies.end();
-    this.near = show ? near : null;
+    this.near = this.candidates.length ? pick(this.candidates, P, facing(camera), this.near) : null;
     const now = performance.now();
     if (show && now > this.chatAt) {
-      const pool = this.npcs.filter((n) => n.lines.length && Math.hypot(P.x - n.x, P.z - n.z) < CHAT && now > n.until);
+      const pool = this.npcs.filter((n) => n.lines.length && Math.abs(P.y - n.y) < 2.5 && Math.hypot(P.x - n.x, P.z - n.z) < CHAT && now > n.until);
       this.chatAt = now + 12000 + Math.random() * 8000;
       if (pool.length && ambient(SAY_MS, now)) {
         const n = pool[Math.floor(Math.random() * pool.length)];
