@@ -4,6 +4,9 @@
   Rules for using them are in docs/ARCHITECTURE.md (UI rules); the kit page is ui-kit.html.
 
   Spacing      --ui-s0 .. --ui-s7     2, 4, 8, 12, 16, 24, 32, 48 px (4 px base, s0 is the half step)
+               roles: --ui-inset-xs/-sm/(md)/-lg/-xl 4, 8, 12, 16, 24; --ui-gap-xs/-sm/(md)/-lg 4, 8, 12, 16;
+               --ui-section, -lg 24, 32 (which role takes which step: docs/UI-SYSTEM.md)
+  Icons        --ui-icon-sm, (md), -lg, -xl, -2xl   16, 20, 24, 32, 48 px
   Type         --ui-t-2xs .. --ui-t-3xl  10, 11.5, 12.5, 14, 15.5, 17, 20, 26, 32 px
                --ui-lh-1, -tight, -body, -loose   1, 1.2, 1.35, 1.5
                --ui-w-regular, -medium, -bold, -heavy   500, 600, 700, 800
@@ -33,6 +36,23 @@
   --ui-s5: 24px;
   --ui-s6: 32px;
   --ui-s7: 48px;
+  --ui-inset-xs: var(--ui-s1);
+  --ui-inset-sm: var(--ui-s2);
+  --ui-inset: var(--ui-s3);
+  --ui-inset-lg: var(--ui-s4);
+  --ui-inset-xl: var(--ui-s5);
+  --ui-gap-xs: var(--ui-s1);
+  --ui-gap-sm: var(--ui-s2);
+  --ui-gap: var(--ui-s3);
+  --ui-gap-lg: var(--ui-s4);
+  --ui-section: var(--ui-s5);
+  --ui-section-lg: var(--ui-s6);
+
+  --ui-icon-sm: 16px;
+  --ui-icon: 20px;
+  --ui-icon-lg: 24px;
+  --ui-icon-xl: 32px;
+  --ui-icon-2xl: 48px;
 
   --ui-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ui-t-2xs: 10px;
@@ -149,6 +169,7 @@
   --ui-edge: var(--ui-s4);
   --ui-hit-touch: 44px;
   --ui-hit: 32px;
+  --ui-hud-btn: 40px;
 
   --ui-scroll: rgba(0, 33, 69, 0.26);
   --ui-scroll-hover: rgba(0, 33, 69, 0.5);
@@ -156,7 +177,7 @@
   --ui-panel-w: min(380px, calc(100vw - 32px));
   --ui-panel-wide: min(640px, 50vw);
 }
-@media (pointer: coarse) { :root { --ui-hit: var(--ui-hit-touch); } }
+@media (pointer: coarse) { :root { --ui-hit: var(--ui-hit-touch); --ui-hud-btn: var(--ui-hit-touch); } }
 @media (max-width: 600px) { :root { --ui-edge: var(--ui-s3); } }
 @media (prefers-reduced-motion: reduce) {
   :root { --ui-dur-1: 0ms; --ui-dur-2: 0ms; --ui-dur-3: 0ms; --ui-dur-4: 0ms; --ui-dur-5: 0ms; }
