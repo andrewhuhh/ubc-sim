@@ -225,6 +225,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Students and townsfolk walk on sidewalks and paths instead of down the middle of roads, and cross roads only at crossings and corners.
 - Bronze statues and metal artworks no longer render almost black (there is no environment map for metals to reflect).
 - Tree and shrub leaves close to the camera, or between the camera and you, now fade fully out instead of hanging as a green 50% stipple over the view; the short fade band left uses a finer, less regular dither.
 - Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
