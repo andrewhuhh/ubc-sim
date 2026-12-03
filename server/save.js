@@ -72,12 +72,16 @@ export async function closetFit(env, accountId, fit) {
   return fitFromCloset(fit, row ? economyOf(stored(row)).closet : null);
 }
 
-/** Writes the save if it is still at `expected`. Returns false when another write got there first. Logs a cloth sale (retireCloth) it stores. */
-export async function writeSave(env, accountId, expected, data, now) {
+/**
+ * Writes the save if it is still at `expected`. Returns false when another write got there first. Logs a cloth sale (retireCloth) it stores.
+ * Statements in `also` run in the same transaction right after the write, where changes() is 1 only if the write took.
+ */
+export async function writeSave(env, accountId, expected, data, now, also = []) {
   const text = JSON.stringify(data);
-  const res = expected === 0
-    ? await env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now).run()
-    : await env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ? WHERE account_id = ? AND version = ?').bind(text, now, accountId, expected).run();
+  const write = expected === 0
+    ? env.DB.prepare('INSERT INTO saves (account_id, version, data, updated_at) VALUES (?, 1, ?, ?) ON CONFLICT (account_id) DO NOTHING').bind(accountId, text, now)
+    : env.DB.prepare('UPDATE saves SET version = version + 1, data = ?, updated_at = ? WHERE account_id = ? AND version = ?').bind(text, now, accountId, expected);
+  const res = also.length ? (await env.DB.batch([write, ...also]))[0] : await write.run();
   const retired = res.meta.changes && RETIRED.get(data);
   if (retired) {
     RETIRED.delete(data);

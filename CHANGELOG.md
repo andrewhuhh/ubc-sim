@@ -264,6 +264,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.
+- Casino money survives failures: table move receipts are kept in D1 instead of the last 128 per save, and a stake taken at roulette, dice, Big Six, the races, blackjack, poker or liar's dice is recorded before the wallet moves, so a crash after the debit or a failed refund gives it back on the next alarm instead of keeping it.
 
 - Settings → Controls: a key clash opens a popup pointing at the slot you're binding, visible at any scroll position, and names the layer of a clash from another layer (an Always key also fires at casino tables). The duplicated Horn row is gone.
 - Server tests no longer flake on the wall clock: room feed assertions ignore frenzy lines, the frenzy test picks a frenzy with no neighbour, each test client signs up from its own IP so GUEST_LIMIT never trips, and `TEST_CLOCK=<ISO time> npm test` pins a run inside or outside a frenzy start.
@@ -305,6 +306,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Car, truck and bus engines are about 14 dB quieter at speed and swell gently with speed instead of jumping to full volume, so top speed sits under the fountain and level with rain instead of drowning out the world, and the horn is softer to match.
 - Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).
 - Hold'em table cards show their rank again (it was white on the white card face), and popover close buttons are no longer clipped by the panel edge or a narrow screen.
+- Parcels free their geometry and materials when an opening is cancelled or finishes (yours or a nearby player's), and when a parcel thumbnail or a sold parcel on a stall tray or order-board crate is dropped, so discarded labels no longer pile up and keep lighting at night; the shared label textures are kept. `tools/parcels-check.mjs` covers it.
+- Dev dependencies: an npm `overrides` entry lifts `ws` (pulled in by miniflare for Wrangler and the Vitest pool) from 8.21.0 to 8.23.1, clearing advisory GHSA-37g9-w4hg-h9qr from `npm audit`.
 
 ## 2026-12-01
 
