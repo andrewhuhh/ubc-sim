@@ -3,8 +3,21 @@ import { CROPS, TIERS as TIERS_LABEL } from '../activities/farm/farmloot.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
 import { BOXES, WEAR, wearBand } from '../player/cosmeticdata.js';
+import { PHOTO_RATE } from '../activities/fishing/photodata.js';
 
-export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm baskets', fungi: 'Mushrooms', seeds: 'Seeds', boxes: 'Boxes' };
+export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm baskets', fungi: 'Mushrooms', seeds: 'Seeds', boxes: 'Boxes', photos: 'Fish photos' };
+
+/**
+ * Backpack room: `base` slots, and upgrades bought at the Bookstore (`shop`) add `step` each up to `max`. The first
+ * costs `price` cents and each one after costs `rise` more. The save is one JSON blob, which caps `max`.
+ */
+export const BAG = { base: 500, step: 50, max: 2000, price: 5000, rise: 5000, shop: 'bookstore' };
+/** Upgrades a backpack can take. */
+export const BAG_UPS = (BAG.max - BAG.base) / BAG.step;
+/** A backpack's room: its base plus its upgrades (`up`, saved with it). */
+export const bagCap = (bag) => BAG.base + BAG.step * Math.max(0, Math.min(BAG_UPS, Math.floor(bag?.up) || 0));
+/** What the next upgrade costs a backpack that has `up` of them, in cents (null once it is full size). */
+export const bagPrice = (up = 0) => (up < BAG_UPS ? BAG.price + BAG.rise * up : null);
 
 /** Categories no shop buys back on purpose: boxes are only opened. */
 export const KEPT = new Set(['boxes']);
@@ -33,10 +46,24 @@ export const SPECIES = {
 const FARM = Object.fromEntries(Object.entries(PRODUCE).flatMap(([kind, list]) => list.map(([id, , pts]) => [id, { id, kind, pts, name: id.charAt(0).toUpperCase() + id.slice(1) }])));
 const by = (list) => Object.fromEntries(list.map((it) => [it.id, it]));
 const span = (v, [lo, hi], cap = 1) => (hi > lo && Number.isFinite(v) ? Math.max(0, Math.min(cap, (v - lo) / (hi - lo))) : 0.5);
+/**
+ * Release-only fish leave a photo instead of the fish. Fish buyers and the curio pay `shop` of the fish's value, from
+ * the commonest species to the rarest by how often each lands (fishing/photodata.js); researchers (shops/researchdata.js)
+ * pay `research` for photos of Epic and Legendary fish. One flat rate wherever a photo sells.
+ */
+export const PHOTO = { shop: [0.6, 0.8], research: [1.2, 1.5], researchTier: 3 };
+const RATES = Object.values(PHOTO_RATE).map(Math.log), HI = Math.max(...RATES), LO = Math.min(...RATES);
+/** How rare a release-only species is, from 0 (the commonest) to 1 (the rarest). */
+export const photoRarity = (id) => (id in PHOTO_RATE && HI > LO ? (HI - Math.log(PHOTO_RATE[id])) / (HI - LO) : 0);
+const lerp = ([a, b], t) => a + (b - a) * t;
+const fishBase = (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)) * (SPECIES['catch:' + it.id] ?? 1);
+const fishSize = (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? 0.7 + 0.8 * span(e.kg, it.kg) : 1) * (e.shiny ? SHINY : 1) * (CONDITION[e.q] ?? 1);
 const fmtKg = (kg) => (kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg.toFixed(1) + ' kg');
+const catchDetail = (it, e) => [e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q], e.shiny ? '✦ shiny' : ''].filter(Boolean).join(' · ');
 
 export const REGISTRY = {
-  catch: { list: LOOT.filter((it) => !it.release), cat: (it) => ({ fish: 'fish', junk: 'junk', treasure: 'treasure' })[it.kind] || 'shellfish', base: (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)), size: (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? 0.7 + 0.8 * span(e.kg, it.kg) : 1) * (e.shiny ? SHINY : 1) * (CONDITION[e.q] ?? 1), detail: (it, e) => [e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q], e.shiny ? '✦ shiny' : ''].filter(Boolean).join(' · ') },
+  catch: { list: LOOT.filter((it) => !it.release), cat: (it) => ({ fish: 'fish', junk: 'junk', treasure: 'treasure' })[it.kind] || 'shellfish', base: (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)), size: fishSize, detail: catchDetail },
+  photo: { list: LOOT.filter((it) => it.release).map((it) => ({ ...it, name: it.name + ' photo' })), cat: () => 'photos', base: (it) => fishBase(it) * lerp(PHOTO.shop, photoRarity(it.id)), size: fishSize, detail: catchDetail },
   produce: { list: Object.values(FARM), cat: (it) => (it.kind === 'flowers' ? 'flowers' : 'produce'), base: (it) => it.pts * POINT, size: () => 1, detail: () => 'UBC Farm' },
   basket: { list: [{ id: 'farm', name: 'UBC Farm basket' }], cat: () => 'basket', base: () => 1, size: (it, e) => BASKET * (1 + 0.04 * (new Set(e.items).size - 1)) * (e.items || []).reduce((s, id) => s + (FARM[id] ? price({ k: 'produce', id }) : 0), 0) / 100, detail: (it, e) => (e.items?.length || 0) + ' items' },
   garden: { list: CROPS, cat: (it) => (it.category === 'Flowers' ? 'flowers' : 'produce'), base: (it) => GARDEN_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.v, it.range), detail: (it, e) => (Number.isFinite(e.v) ? (it.unit === 'cm' ? e.v.toFixed(1) + ' cm' : fmtKg(e.v)) : '') },
@@ -52,8 +79,18 @@ export const category = (e) => REGISTRY[e.k].cat(itemOf(e));
 export const nameOf = (e) => itemOf(e)?.name || e.id;
 export const detailOf = (e) => REGISTRY[e.k].detail(itemOf(e), e);
 /** A graded catch's condition name (Fine, Prime, Pristine), or ''. */
-export const conditionOf = (e) => (e.k === 'catch' && CONDITIONS[e.q]) || '';
+export const conditionOf = (e) => ((e.k === 'catch' || e.k === 'photo') && CONDITIONS[e.q]) || '';
 export const baseOf = (k, id) => (OVERRIDES[k + ':' + id] ?? REGISTRY[k].base(BY[k][id])) * (SPECIES[k + ':' + id] ?? 1);
+
+/** What a photo's fish would be worth as a catch, in cents: the value its photo prices scale. */
+export const fishValue = (e) => { const it = itemOf(e); return it ? Math.max(1, Math.round(fishBase(it) * fishSize(it, e) * 100)) : 0; };
+
+/** What a researcher pays for a photo, in cents: 0 below PHOTO.researchTier. */
+export function researchPrice(e) {
+  const it = e.k === 'photo' && itemOf(e);
+  if (!it || it.tier < PHOTO.researchTier) return 0;
+  return Math.max(1, Math.round(fishBase(it) * lerp(PHOTO.research, photoRarity(it.id)) * fishSize(it, e) * 100));
+}
 
 export function price(e) {
   const it = itemOf(e);

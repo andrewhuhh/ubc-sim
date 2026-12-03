@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
 import { QUALITY } from '../core/quality.js';
 import { controllers } from './signals.js';
+import { paintLanes } from './lanepaint.js';
 
 const TILE = 400;
 const Y = 0.125;
@@ -64,7 +65,7 @@ function junctions(roads) {
 
 /**
  * Road paint from the street data: zebra crosswalks where a footway crosses a road, stop bars on the
- * minor approaches of junctions, yellow centre lines on two-lane roads, and bollard rows where a
+ * minor approaches of junctions, yellow centre lines on two-lane roads, lane paint (world/lanepaint.js), and bollard rows where a
  * pedestrian mall meets a road (handed to furniture as extra items). Drawn as draped, merged meshes
  * in large tiles that show only near the player.
  */
@@ -245,6 +246,9 @@ export function addMarkings(data, group, drape) {
       s += len;
     }
   }
+
+  paintLanes(roads, { quad, tri: (pts) => B(pts[0][0], pts[0][1]).poly(pts.map(([x, z]) => [x, Y, z]), up, WHITE), calm, white: WHITE });
+
 
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const meshes = [];

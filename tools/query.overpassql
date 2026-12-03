@@ -38,5 +38,6 @@
   node["traffic_calming"]({{bbox}});
   way["power"~"^(line|minor_line)$"]({{bbox}});
   nwr["power"="substation"]({{bbox}});
+  node["traffic_sign"]({{bbox}});
 );
 out geom;

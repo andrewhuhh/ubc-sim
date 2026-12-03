@@ -12,6 +12,7 @@ import { now as realNow } from '../../core/realtime.js';
 import { Studio } from '../../render/studio.js';
 import { price } from '../../economy/prices.js';
 import { money } from '../../economy/wallet.js';
+import { FULL } from '../../economy/inventory.js';
 
 const SAFE_RADIUS = 250;
 const SPAWN_KEY = 'ubcsim.fungiSpawns';
@@ -415,7 +416,7 @@ export class Fungi {
     this.save();
     const rain = this.ctx.weather() === 'rain';
     request({ t: 'forage', id: spawn.spec.id, kg: Math.min(spawn.spec.kg[1] * 1.25, spawn.mass * (rain ? 1.2 : 1)), rain }).then((r) => {
-      if (!r.ok) return this.ctx.toast?.(r.err === 'full' ? 'Your backpack is full' : 'It crumbled in your hands', 1800);
+      if (!r.ok) return this.ctx.toast?.(r.err === 'full' ? FULL : 'It crumbled in your hands', 1800);
       const { kg, prev } = r, record = prev == null || kg > prev;
       this.showCard(spawn.spec, kg, record ? (prev == null ? 'First find' : 'Heaviest yet') : '');
       this.ctx.sound.chime(spawn.spec.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + spawn.spec.tier * 45, 659 + spawn.spec.tier * 60]);

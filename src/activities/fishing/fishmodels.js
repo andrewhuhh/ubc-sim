@@ -472,17 +472,17 @@ export class LootModels {
     return url;
   }
 
-  photo(item, { shiny = false } = {}) {
-    const key = item.id + (shiny ? '*' : '');
+  photo(item, { shiny = false, canvas = false } = {}) {
+    const key = item.id + (shiny ? '*' : '') + (canvas ? '#' : '');
     if (this.photos.has(key)) return this.photos.get(key);
-    let url = '';
+    let out = canvas ? null : '';
     if (this.renderer) {
       const { mesh, elev } = this.subject(item, shiny, false);
       const backdrop = item.kind === 'junk' || item.kind === 'treasure' ? 'shore' : item.water === 'fresh' ? 'fresh' : 'sea';
-      url = this.studio.photo(mesh, { elev, backdrop, seed: item.id });
+      out = this.studio.photo(mesh, { elev, backdrop, seed: item.id, canvas });
     }
-    this.photos.set(key, url);
-    return url;
+    this.photos.set(key, out);
+    return out;
   }
 
   subject(item, shiny, sil) {

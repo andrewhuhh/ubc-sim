@@ -7,10 +7,11 @@ import { addEmitter } from '../../render/emitters.js';
 import { slopeAt } from '../../world/terrain.js';
 import { isClear, nearestPath } from '../../world/clear.js';
 import { propMaterial } from '../kit/socialkit.js';
-import { SHOPS, CARTS, TIMES } from './shopdata.js';
+import { SHOPS, CARTS, TIMES, SHOP_CHAT } from './shopdata.js';
+import { RESEARCHERS, researcherAt } from './researchdata.js';
 import { Stall, STALLS } from './stall.js';
 import { CATEGORIES, category, nameOf, itemOf, conditionOf } from '../../economy/prices.js';
-import { shopTags, shopMod, satOf, quote, GLUT } from '../../economy/actions.js';
+import { shopTags, shopMod, satOf, quote, buysItem, GLUT } from '../../economy/actions.js';
 import { hourAt } from '../../core/gametime.js';
 import { serverNow } from '../../net/account.js';
 import { items, sell } from '../../economy/inventory.js';
@@ -24,13 +25,13 @@ const TALK = 2.8, SHOW = 300, DRESS = 90, PEER_GAP = 300;
 const kind = (e) => e.k + ':' + e.id;
 const group = (e) => kind(e) + (e.shiny ? '*' : '') + (e.q ? '~' + e.q : '');
 const pct = (m) => (m >= 1 ? '+' : '−') + Math.round(Math.abs(m - 1) * 100) + '%';
-const first = (s) => s.name.split(' ')[0];
+const first = (s) => s.short ?? s.name.split(' ')[0];
 const _n = new THREE.Vector3();
 
 export class Shops {
   constructor(ctx) {
     this.ctx = ctx;
-    this.cast = new Cast(ctx, SHOPS.length + CARTS.length);
+    this.cast = new Cast(ctx, SHOPS.length + CARTS.length + RESEARCHERS.length);
     const parts = [];
     this.signMats = [];
     this.stallMats = [];
@@ -64,6 +65,12 @@ export class Shops {
         g.fillText('$', ix, iy + 0.5);
       });
       const npc = this.cast.add({ name: s.name + ' · ' + s.role, x, z, heading, look: castLook(s.look[0], s.look[1], s.look[2]), lines: s.lines });
+      npc.context = () => {
+        const held = this.ctx.held?.();
+        if (held && itemOf(held) && s.buys[category(held)]) return 'I can give you ' + money(this.quote(s, held)) + ' for that ' + nameOf(held).toLowerCase() + '.';
+        const tags = this.tags();
+        return Object.entries(SHOP_CHAT[s.id] || {}).find(([tag]) => tags.has(tag))?.[1];
+      };
       const base = new THREE.Group();
       base.position.set(x, y, z);
       base.rotation.y = heading;
@@ -72,6 +79,8 @@ export class Shops {
       this.stallMats.push(...stall.materials);
       return { ...s, x, z, npc, stall };
     });
+    this.researchers = RESEARCHERS.map((r) => ({ ...r, buys: { photos: 1 }, mod: {}, research: true, x: 0, z: 0, at: null, npc: this.cast.add({ name: r.name + ' · ' + r.role, x: 0, z: 0, look: castLook(...r.look), lines: r.lines, shown: false }) }));
+    this.spots = new Map();
     this.places = this.list.map((s) => ({ name: s.title + ' · ' + s.role, x: s.x, z: s.z, kind: 'shop', cat: 'bank' }));
     this.stalls = new THREE.Mesh(merge(parts), propMaterial());
     this.stalls.castShadow = this.stalls.receiveShadow = true;
@@ -84,7 +93,7 @@ export class Shops {
     this.peers = new Map();
     addEventListener('pointermove', (e) => { this.pointer = { x: e.clientX, y: e.clientY, t: performance.now() }; });
     addEventListener('click', (e) => {
-      if (document.pointerLockElement || e.target.id !== 'scene' || !this.near || this.ctx.busy?.()) return;
+      if (document.pointerLockElement || e.target.id !== 'scene' || !this.near?.stall || this.ctx.busy?.()) return;
       this.pointer = { x: e.clientX, y: e.clientY, t: performance.now() };
       const t = this.near.stall.pick(this.aim(true));
       if (!t) return;
@@ -133,7 +142,7 @@ export class Shops {
   groups(shop) {
     const out = new Map();
     for (const e of items()) {
-      if (shop && !shop.buys[category(e)]) continue;
+      if (shop && !buysItem(shop, e)) continue;
       const g = out.get(group(e)) || out.set(group(e), { key: group(e), name: nameOf(e) + (e.q ? ' · ' + conditionOf(e) : '') + (e.shiny ? ' ✦' : ''), cat: category(e), list: [] }).get(group(e));
       g.list.push(e);
     }
@@ -170,9 +179,13 @@ export class Shops {
     stat('shop.sold', list.length);
     stat('shop.at.' + shop.id);
     best('shop.sale', r.c);
+    this.ctx.sound?.chime?.([660, 880, 1046]);
+    if (shop.research) {
+      this.cast.say(shop.npc, money(r.c) + ' for ' + (list.length > 1 ? list.length + ' × ' : 'the ') + g.name + '. Thanks!', 3000);
+      return true;
+    }
     shop.stall.ring(r.c, (list.length > 1 ? list.length + ' × ' : '') + g.name);
     shop.stall.place(this.ctx.model?.(list[0]));
-    this.ctx.sound?.chime?.([660, 880, 1046]);
     this.ctx.net?.send('shopact', { s: shop.id, k: 'sell', it: { k: list[0].k, id: list[0].id, ...(list[0].kg ? { kg: list[0].kg } : {}) }, c: r.c });
     return true;
   }
@@ -181,7 +194,7 @@ export class Shops {
   bagQuote(list) {
     const shop = this.near;
     if (!shop) return null;
-    if (!shop.buys[category(list[0])]) return { who: first(shop) };
+    if (!buysItem(shop, list[0])) return { who: first(shop) };
     const m = this.mod(shop);
     return { one: this.quote(shop, list[0], m), all: list.length > 1 ? this.allQuote(shop, list, m) : 0 };
   }
@@ -218,11 +231,24 @@ export class Shops {
     return this.ray.ray;
   }
 
+  get target() {
+    const prompt = this.prompt;
+    if (!prompt) return null;
+    const { npc, stall } = this.near, t = stall?.focus;
+    const counter = t?.box || t?.rod || t?.bag || t?.kind === 'tray';
+    const { x, z } = counter ? stall.root.localToWorld(_n.copy(t.at)) : npc;
+    return { key: counter ? t : npc, x, z, prompt, act: () => this.act(), hl: counter ? null : { person: npc } };
+  }
+
   get prompt() {
     const s = this.near;
     if (!s || this.ctx.busy?.()) return '';
+    if (s.research) {
+      const top = this.bestGroup(s);
+      return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) : K.hint('interact') + ' Chat with ' + first(s);
+    }
     const t = s.stall.focus;
-    if (t?.box || t?.rod) return s.stall.prompt;
+    if (t?.box || t?.rod || t?.bag) return s.stall.prompt;
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
       return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) : first(s) + ' buys ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ');
@@ -233,8 +259,14 @@ export class Shops {
   act() {
     const s = this.near;
     if (!s || this.ctx.busy?.()) return false;
+    if (s.research) {
+      const top = this.bestGroup(s);
+      if (top) this.sell(s, top.g.key, false, top.e);
+      else this.cast.talk(s.npc);
+      return true;
+    }
     const t = s.stall.focus;
-    if (t?.box || t?.rod) return s.stall.buy();
+    if (t?.box || t?.rod || t?.bag) return s.stall.buy();
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
       if (top) this.sell(s, top.g.key, false, top.e);
@@ -285,9 +317,24 @@ export class Shops {
       s.stall.root.visible = d < DRESS;
       if (d < best && Math.abs(P.pos.y - s.npc.y) < 2.5 && !P.riding && !P.driving && !P.swimming) { best = d; near = s; }
     }
-    if (near !== this.near) this.near?.stall.setFocus(null);
+    const out = researcherAt(serverNow());
+    for (const r of this.researchers) {
+      const on = out?.id === r.id;
+      if (on && r.at !== out.spot.id) {
+        const [x, z] = this.spots.get(out.spot.id) ?? this.spots.set(out.spot.id, this.spot(out.spot.at)).get(out.spot.id);
+        Object.assign(r, { x, z, at: out.spot.id });
+        this.cast.place(r.npc, x, z, Math.atan2(P.pos.x - x, P.pos.z - z));
+      }
+      if (!on) r.at = null;
+      const d = Math.hypot(r.x - P.pos.x, r.z - P.pos.z);
+      r.npc.shown = on && d < SHOW;
+      any ||= r.npc.shown;
+      if (on && d < best && Math.abs(P.pos.y - r.npc.y) < 2.5 && !P.riding && !P.driving && !P.swimming) { best = d; near = r; }
+    }
+    if (near?.research && this.ctx.state() === 'play') this.ctx.tips?.show('research');
+    if (near !== this.near) this.near?.stall?.setFocus(null);
     this.near = near;
-    if (near) near.stall.setFocus(this.ctx.busy?.() || this.ctx.state() !== 'play' ? null : near.stall.pick(this.aim()));
+    if (near?.stall) near.stall.setFocus(this.ctx.busy?.() || this.ctx.state() !== 'play' ? null : near.stall.pick(this.aim()));
     this.clock -= dt;
     const refresh = this.clock <= 0;
     if (refresh) this.clock = 1;

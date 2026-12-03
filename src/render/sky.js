@@ -5,6 +5,8 @@ import { YEAR_DAYS } from '../core/gametime.js';
 import { blend } from './weathermix.js';
 import { STYLE } from './style.js';
 import { updateAtmosphere } from './atmosphere.js';
+import { updateWeathering } from './weathering.js';
+import { createMotes } from './motes.js';
 import { updateGlass } from './glass.js';
 
 const DEG = Math.PI / 180;
@@ -243,6 +245,8 @@ export class Sky {
     this.snow = new THREE.Points(sgeo, new THREE.PointsMaterial({ color: '#ffffff', size: 0.07, transparent: true, opacity: 0.3, depthWrite: false }));
     this.snow.frustumCulled = false;
     scene.add(this.rain, this.snow);
+    this.motes = createMotes();
+    scene.add(this.motes.mesh);
     this.time = 0;
   }
 
@@ -312,6 +316,9 @@ export class Sky {
 
     this.updatePrecip(dt, camera, blend(mix, { rain: 1 }), blend(mix, { snow: 1 }));
     updateAtmosphere({ hour: opts.hour, e, day, over, fog: blend(mix, { fog: 1 }), rain: blend(mix, { rain: 1 }), sunDir: dir, sunCol: U.sunCol.value });
+    const golden = smooth(-0.02, 0.05, e) * (1 - smooth(0.12, 0.3, e));
+    updateWeathering();
+    this.motes.update(dt, { day: day * (1 - over), golden, sunDir: dir, sunCol: U.sunCol.value, precip: Math.max(blend(mix, { rain: 1 }), blend(mix, { snow: 1 })), renderer, camera });
     updateGlass(over);
     return { glow: Math.min(1, smooth(0.18, -0.04, e) + over * 0.3 * (1 - day) + 0.15 * over), day, cover: cover * smooth(-0.05, 0.1, e) };
   }

@@ -5,7 +5,7 @@
 import { FLEET, HUB, LINES, RUN, CARS, SIZE } from './trafficdata.js';
 import { CYCLE, axisOf, controllers, untilGreen } from './signals.js';
 
-const STEP = 1, SAMPLE = 0.5, STOP_REACH = 25, HUB_REACH = 2.5, SIGN_REACH = 5;
+const STEP = 1, SAMPLE = 0.5, STOP_REACH = 25, HUB_REACH = 2.5, SIGN_REACH = 5, CREEP = 2.5, CUSP = 1;
 const ARC = [[1, 0], [0.9239, 0.3827], [0.7071, 0.7071], [0.3827, 0.9239], [0, 1], [-0.3827, 0.9239], [-0.7071, 0.7071], [-0.9239, 0.3827], [-1, 0]];
 
 function hash(...v) {
@@ -156,8 +156,9 @@ function link(G, a, b) {
 
 /** Node paths for a route's points: one closed loop, or legs from edge to edge. Marks which vertex each point is. */
 function paths(G, points) {
-  const target = (p, arrive) => (p.edge ? goal(G, arrive ? p.edge[0] : p.edge.at(-1)) : goal(G, p.at, p.r ?? 30));
-  const first = points.findIndex((p) => p.edge), legs = [], n = points.length;
+  const target = (p, arrive) => (p.edge ? goal(G, arrive ? p.edge[0] : p.edge.at(-1)) : p.park ? goal(G, p.park.slice(0, 2)) : goal(G, p.at, p.r ?? 30));
+  const stop = (p) => p.edge || p.park, first = points.findIndex(stop), legs = [], n = points.length;
+  let from = null;
   const walk = (start, ks, close) => {
     const path = [start], marks = [];
     let cur = start, prev = -1;
@@ -168,8 +169,9 @@ function paths(G, points) {
       marks.push({ i: path.length - 1, p });
       prev = p.back ? -1 : path.length > 1 ? path[path.length - 2] : -1;
       cur = part.at(-1);
-      if (p.edge && !close) {
-        legs.push({ nodes: path, marks, cyclic: false });
+      if (stop(p) && !close) {
+        legs.push({ nodes: path, marks, cyclic: false, parkIn: p.park && p, parkOut: from?.park && from });
+        from = p;
         return target(p, false).node;
       }
     }
@@ -181,10 +183,11 @@ function paths(G, points) {
     return legs;
   }
   let start = target(points[first], false).node, ks = [];
+  from = points[first];
   for (let k = 1; k <= n; k++) {
     const idx = (first + k) % n;
     ks.push(idx);
-    if (points[idx].edge) {
+    if (stop(points[idx])) {
       start = walk(start, ks, false);
       ks = [];
     }
@@ -192,8 +195,90 @@ function paths(G, points) {
   return legs;
 }
 
-/** Offset a node path to the right-hand lane and resample it every STEP metres. */
-function lane(G, leg) {
+/** Points of a cubic from (ax, az) heading (ux, uz) to (bx, bz) heading (vx, vz), every metre or so, without either end. */
+function curve(ax, az, ux, uz, bx, bz, vx, vz) {
+  const c = Math.hypot(bx - ax, bz - az) * 0.4, n = Math.max(2, Math.ceil(c * 2.5)), out = [];
+  for (let i = 1; i < n; i++) {
+    const t = i / n, s = 1 - t, a = s * s * s, b = 3 * s * s * t, d = 3 * s * t * t, e = t * t * t;
+    out.push([a * ax + b * (ax + ux * c) + d * (bx - vx * c) + e * bx, a * az + b * (az + uz * c) + d * (bz - vz * c) + e * bz]);
+  }
+  return out;
+}
+
+/** Where a car of length `len` parks on a driveway (kerb end first): the driveway up to its stall, the stall, and the way in. */
+function stall(park, len) {
+  const p = park.park, pts = [];
+  for (let i = 0; i + 1 < p.length; i += 2) pts.push([p[i], p[i + 1]]);
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  const want = Math.max(len / 2 + 1, total - len / 2 - 0.8), way = [pts[0]];
+  let s = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (s + l >= want) {
+      const u = (want - s) / l;
+      way.push([pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * u, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * u]);
+      break;
+    }
+    way.push(pts[i]);
+    s += l;
+  }
+  const [kx, kz] = way[0], [qx, qz] = way[1], gl = Math.hypot(qx - kx, qz - kz) || 1;
+  return { way, gx: (qx - kx) / gl, gz: (qz - kz) / gl };
+}
+
+/** The point of polyline (xs, zs) nearest (px, pz) within its first (`end` false) or last 60 m: its segment index and the fraction along it. */
+function nearestOn(xs, zs, px, pz, end) {
+  let best = { i: 0, u: 0, d: Infinity }, run = 0;
+  for (let n = 0; n + 1 < xs.length && run < 60; n++) {
+    const i = end ? xs.length - 2 - n : n;
+    run += Math.hypot(xs[i + 1] - xs[i], zs[i + 1] - zs[i]);
+    const dx = xs[i + 1] - xs[i], dz = zs[i + 1] - zs[i], l2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((px - xs[i]) * dx + (pz - zs[i]) * dz) / l2));
+    const d = (xs[i] + dx * u - px) ** 2 + (zs[i] + dz * u - pz) ** 2;
+    if (d < best.d) best = { i, u, d };
+  }
+  return best;
+}
+
+/**
+ * A park leg's driveway spurs on lane polyline (xs, zs), in place. In: the lane stops 5 m short of the driveway, then
+ * curves in and up the driveway to the stall. Out: the car backs down the driveway and out into the lane until it is
+ * 8 m short of the driveway's mouth, facing the way it leaves. Returns the points to put before the lane (driven in reverse) and after.
+ */
+function spurs(leg, xs, zs, len) {
+  const pre = [], post = [];
+  const point = (i, u) => [xs[i] + (xs[i + 1] - xs[i]) * u, zs[i] + (zs[i + 1] - zs[i]) * u];
+  const dir = (i) => {
+    const dx = xs[i + 1] - xs[i], dz = zs[i + 1] - zs[i], l = Math.hypot(dx, dz) || 1;
+    return [dx / l, dz / l];
+  };
+  if (leg.parkIn) {
+    const { way, gx, gz } = stall(leg.parkIn, len), [kx, kz] = way[0], q = nearestOn(xs, zs, kx, kz, true);
+    let s = 5, i = q.i, u = q.u;
+    while (s > 0 && i >= 0) {
+      const l = Math.hypot(xs[i + 1] - xs[i], zs[i + 1] - zs[i]) * u;
+      if (l >= s) { u -= s / (Math.hypot(xs[i + 1] - xs[i], zs[i + 1] - zs[i]) || 1); s = 0; break; }
+      s -= l;
+      i--;
+      u = 1;
+    }
+    if (i < 0) { i = 0; u = 0; }
+    const a = point(i, Math.max(0, u)), [ux, uz] = dir(i);
+    for (let k = i + 1; k < xs.length; k++) { xs[k] = a[0]; zs[k] = a[1]; }
+    post.push(...curve(a[0], a[1], ux, uz, kx, kz, gx, gz), ...way);
+  }
+  if (leg.parkOut) {
+    const { way, gx, gz } = stall(leg.parkOut, len), [kx, kz] = way[0], q = nearestOn(xs, zs, kx, kz, false);
+    const [ux, uz] = dir(q.i), t = (kx - xs[q.i]) * ux + (kz - zs[q.i]) * uz, m = [xs[q.i] + ux * t, zs[q.i] + uz * t];
+    const b = [m[0] - ux * 6, m[1] - uz * 6];
+    if (t > 0) for (let k = 0; k <= q.i; k++) { xs[k] = m[0]; zs[k] = m[1]; }
+    pre.push(...way.slice().reverse(), ...curve(kx, kz, -gx, -gz, b[0], b[1], -ux, -uz), b, [b[0] - ux * 2, b[1] - uz * 2]);
+  }
+  return { pre, post };
+}
+
+/** Offset a node path to the right-hand lane and resample it every STEP metres, with any driveway spurs (spurs). */
+function lane(G, leg, vlen) {
   const pts = leg.nodes.map((i) => G.nodes[i]), n = pts.length, segs = [];
   for (let i = 0; i + 1 < n; i++) segs.push(link(G, leg.nodes[i], leg.nodes[i + 1]));
   const off = segs.map(laneOffset);
@@ -223,6 +308,13 @@ function lane(G, leg) {
     xs.push(pts[i].x + mx * k);
     zs.push(pts[i].z + mz * k);
   }
+  const { pre, post } = spurs(leg, xs, zs, vlen);
+  if (pre.length) {
+    xs.unshift(...pre.map((p) => p[0]));
+    zs.unshift(...pre.map((p) => p[1]));
+    for (let i = 0; i < index.length; i++) index[i] += pre.length;
+  }
+  for (const [px, pz] of post) { xs.push(px); zs.push(pz); }
   const along = [0], K = xs.length;
   for (let i = 1; i < K; i++) along.push(along[i - 1] + Math.sqrt((xs[i] - xs[i - 1]) ** 2 + (zs[i] - zs[i - 1]) ** 2));
   const at = index.map((k) => along[k]);
@@ -235,8 +327,10 @@ function lane(G, leg) {
     x[j] = xs[i] + (xs[i + 1] - xs[i]) * u;
     z[j] = zs[i] + (zs[i + 1] - zs[i]) * u;
     limit[j] = segs[k] ? segs[k].limit : 0;
+    if ((pre.length && s < along[pre.length]) || (post.length && s > along[K - post.length - 1])) limit[j] = CREEP;
   }
-  return { x, z, limit, M, ds, len, at, deg: leg.nodes.map((i) => G.nodes[i].adj.length), raw: pts, cyclic: leg.cyclic };
+  const rev = pre.length ? along[pre.length - 1] : 0, mouth = post.length ? along[K - post.length - 1] : 0;
+  return { x, z, limit, M, ds, len, at, deg: leg.nodes.map((i) => G.nodes[i].adj.length), raw: pts, cyclic: leg.cyclic, rev, mouth, park: leg.parkIn || null };
 }
 
 const nearestS = (L, px, pz, reach) => {
@@ -267,6 +361,11 @@ function schedule(L, leg, v, opts) {
     holds.push({ j, secs, kind, name });
     dwell[j] = Math.max(dwell[j], secs);
   };
+  if (L.rev) hold(Math.round(L.rev / ds), CUSP, 'cusp');
+  if (L.mouth) {
+    const m = Math.round(L.mouth / ds), b = Math.max(0, m - 5), ax = L.x[m] - L.x[b], az = L.z[m] - L.z[b], bx = L.x[M] - L.x[m], bz = L.z[M] - L.z[m];
+    turns.push({ j: M, from: m - Math.round((vlen / 2 + FLEET.signal * spec.speed) / ds), side: ax * bz - az * bx > 0 ? 1 : -1 });
+  }
   for (const w of wanted) for (const j of nearestS(L, w.x, w.z, w.reach)) hold(j, w.secs, w.kind, w.name);
   for (const s of opts.signs) {
     for (const j of nearestS(L, s.x, s.z, SIGN_REACH)) {
@@ -334,7 +433,7 @@ function schedule(L, leg, v, opts) {
     T = timing(L, dwell, spec);
   }
   holds.sort((a, b) => a.j - b.j);
-  return { ...L, ...T, dur: T.D[M], holds, turns, signs, v };
+  return { ...L, ...T, dur: T.D[M], holds, turns, signs, lights: lights.map(({ j, J, axis }) => ({ j, J, axis })), v };
 }
 
 /** The stop and give-way signs in campus.json's `ctl`: where, the direction of the traffic they hold, and whether it must stop. */
@@ -388,7 +487,7 @@ function rotate(L, j) {
 
 function vehicle(G, v, points, opts) {
   const legs = paths(G, points).map((leg) => {
-    let L = lane(G, leg);
+    let L = lane(G, leg, opts.len);
     if (leg.cyclic) {
       const hub = opts.holds.find((h) => h.kind === 'hub'), j = hub ? nearestS(L, hub.x, hub.z, hub.reach)[0] ?? 0 : 0;
       const R = rotate(L, j);
@@ -397,7 +496,7 @@ function vehicle(G, v, points, opts) {
     return schedule(L, leg, v, opts);
   });
   const cyclic = !points.some((p) => p.edge);
-  const rest = legs.map((L) => Math.ceil((L.dur + (cyclic ? 0 : FLEET.layover)) / CYCLE) * CYCLE - L.dur);
+  const rest = legs.map((L) => Math.ceil((L.dur + (cyclic ? 0 : L.park ? L.park.dwell : FLEET.layover)) / CYCLE) * CYCLE - L.dur);
   return { ...opts.info, len: opts.len, wide: opts.wide, legs, cyclic, rest, points, opts };
 }
 
@@ -409,8 +508,10 @@ export function poseAt(V, t, out = {}) {
     if (t >= L.dur) {
       t -= L.dur;
       if (t < V.rest[k]) {
-        if (!V.cyclic) return null;
-        return sample(V, L, L.len, 0, 0, out, L.M);
+        if (!V.cyclic && !L.park) return null;
+        sample(V, L, L.len, 0, 0, out, L.M);
+        out.parked = !!L.park;
+        return out;
       }
       t -= V.rest[k];
       continue;
@@ -434,13 +535,17 @@ const at = (L, s, k) => {
 };
 
 function sample(V, L, s, speed, acc, out, j) {
-  const r = V.len * 0.3, fx = at(L, s + r, 0), fz = at(L, s + r, 1), bx = at(L, s - r, 0), bz = at(L, s - r, 1);
-  const dl = Math.sqrt((fx - bx) ** 2 + (fz - bz) ** 2) || 1;
+  const r = V.len * 0.3, back = s < L.rev, hi = back ? Math.min(s + r, L.rev) : s + r, lo = back ? s - r : Math.max(s - r, L.rev);
+  const fx = at(L, hi, 0), fz = at(L, hi, 1), bx = at(L, lo, 0), bz = at(L, lo, 1), dl = Math.sqrt((fx - bx) ** 2 + (fz - bz) ** 2) || 1;
   out.x = at(L, s, 0);
   out.z = at(L, s, 1);
-  out.dx = (fx - bx) / dl;
-  out.dz = (fz - bz) / dl;
+  out.dx = ((back ? bx - fx : fx - bx) / dl);
+  out.dz = ((back ? bz - fz : fz - bz) / dl);
+  out.back = back;
+  out.parked = false;
   out.speed = speed;
+  out.leg = L;
+  out.s = s;
   out.braking = speed < 0.3 || acc < -0.3;
   out.signal = 0;
   for (const tr of L.turns) if (j >= tr.from && j <= tr.j + 6) { out.signal = tr.side; break; }
@@ -520,7 +625,7 @@ export function planTraffic(data, opts) {
     V.offset = best * SAMPLE;
     V.clash = worst;
   });
-  const plan = { fleet, period, graph: G };
+  const plan = { fleet, period, graph: G, parks: fleet.flatMap((V) => V.legs.filter((L) => L.park).map((L) => [L.x[L.M], L.z[L.M]])) };
   if (!opts) PLANS.set(data, plan);
   return plan;
 }
@@ -542,4 +647,16 @@ export function stopsOf(V) {
     t0 += L.dur + V.rest[k];
   });
   return out;
+}
+
+/**
+ * Whether car V is out on the roads at server time `ms`, given `busy(ms)`, how busy the roads are then (0 to 1,
+ * world/trafficdensity.js on the game clock): rolled again every FLEET.window s, staggered per car, so the share of
+ * cars driving follows the hour. world/traffic.js only applies a change while the car is out of the player's range.
+ * Buses always run.
+ */
+export function running(V, ms, busy) {
+  if (V.bus) return true;
+  const W = FLEET.window, lag = hash(V.opts.seed) * W, w = Math.floor((ms / 1000 + lag) / W);
+  return hash(V.opts.seed, w) < busy(((w + 0.5) * W - lag) * 1000);
 }

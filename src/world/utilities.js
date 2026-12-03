@@ -72,7 +72,7 @@ function wire(parts, A, B) {
 }
 
 /**
- * Overhead power from OSM (data.power): wooden poles with crossarms on minor lines, lattice towers on lines, three
+ * Overhead power from OSM (data.power): wooden poles with crossarms, lattice towers where OSM tags power=tower, three
  * sagging wires per span, fenced gravel substations, and pad-mounted transformers, street cabinets and manhole covers
  * from furniture. One merged mesh per 512 m tile, drawn while its supports are in range.
  */
@@ -91,12 +91,13 @@ export function addUtilities({ data, group, paint, drape }) {
   };
   const f = data.furniture || {};
   const each = (kind, fn) => { const a = f[kind] || []; for (let i = 0; i + 3 < a.length; i += 4) fn(a[i], a[i + 1]); };
-  const trafos = [];
+  const trafos = [], towers = [];
   each('transformer', (x, z) => trafos.push([x, z]));
+  each('tower', (x, z) => towers.push([x, z]));
   const supports = [];
 
   for (const line of power.l || []) {
-    const p = line.p, n = p.length / 2, tops = [];
+    const p = line.p, n = p.length / 2, tops = [], reach = [];
     for (let i = 0; i < n; i++) {
       const x = p[i * 2], z = p[i * 2 + 1];
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
@@ -105,15 +106,17 @@ export function addUtilities({ data, group, paint, drape }) {
       ax /= l; az /= l;
       const T = tileAt(x, z), onPole = trafos.findIndex(([tx, tz]) => Math.hypot(tx - x, tz - z) < 1.5);
       if (onPole >= 0) trafos.splice(onPole, 1);
-      const top = line.k ? pole(T.parts, x, z, ax, az, onPole >= 0) : tower(T.parts, x, z, ax, az);
-      T.at.push([x, z, line.k ? NEAR * 1.6 : FAR]);
+      const lattice = towers.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < 2);
+      const top = lattice ? tower(T.parts, x, z, ax, az) : pole(T.parts, x, z, ax, az, onPole >= 0);
+      reach.push(lattice ? FAR : NEAR * 1.6);
+      T.at.push([x, z, reach[i]]);
       supports.push([x, z]);
-      tops.push(arms(x, top, z, ax, az, line.k));
+      tops.push(arms(x, top, z, ax, az, !lattice));
     }
     for (let i = 0; i + 1 < n; i++) {
       const T = tileAt((p[i * 2] + p[i * 2 + 2]) / 2, (p[i * 2 + 1] + p[i * 2 + 3]) / 2);
       for (let w = 0; w < 3; w++) wire(T.parts, tops[i][w], tops[i + 1][w]);
-      T.at.push([(p[i * 2] + p[i * 2 + 2]) / 2, (p[i * 2 + 1] + p[i * 2 + 3]) / 2, line.k ? NEAR * 1.6 : FAR]);
+      T.at.push([(p[i * 2] + p[i * 2 + 2]) / 2, (p[i * 2 + 1] + p[i * 2 + 3]) / 2, Math.max(reach[i], reach[i + 1])]);
     }
   }
   each('pole', (x, z) => {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { paintMaterial, PAINT } from '../render/paint.js';
 import { GLASS, GLASS_GLSL } from '../render/glass.js';
+import { WEATHERING, WEATHER_DECL } from '../render/weathering.js';
 
 export const FACADE_STYLES = { standard: 0, modern: 1, glass: 2, gothic: 3, timber: 4, house: 5 };
 export const FLAG = { storefront: 1, alt: 2, shutters: 4, pairs: 8 };
@@ -47,6 +48,12 @@ const FRAG_DECL = [
   '  return 1.0 - smoothstep( hw - w, hw + w, min( f, 1.0 - f ) * period );',
   '}',
   'float fBit( float flag, float b ) { return mod( floor( flag / b ), 2.0 ); }',
+  WEATHER_DECL,
+  'float fNoise( vec2 p ) {',
+  '  vec2 i = floor( p ), f = fract( p );',
+  '  f = f * f * ( 3.0 - 2.0 * f );',
+  '  return mix( mix( fHash( i ), fHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( fHash( i + vec2( 0.0, 1.0 ) ), fHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );',
+  '}',
   'float fLancet( vec2 q, float hw, float sill, float spring, float aa ) {',
   '  float dRect = max( abs( q.x ) - hw, sill - q.y );',
   '  float dArch = max( length( vec2( q.x + hw, q.y - spring ) ), length( vec2( q.x - hw, q.y - spring ) ) ) - 2.0 * hw;',
@@ -146,6 +153,13 @@ const FRAG_DECL = [
   '    col *= mix( 1.0, mix( 0.74, 1.0, smoothstep( 0.0, 0.22, f ) ), detail );',
   '  }',
   '  #endif',
+  '  float wk = uWeather.x * ( 1.0 - smoothstep( 0.15, 0.5, max( w.x, w.y ) ) );',
+  '  if ( wk > 0.0 ) {',
+  '    float base = 1.0 - smoothstep( 0.0, 0.4 + 0.3 * fNoise( vec2( p.x * 0.7, seed * 9.0 ) ), p.y );',
+  '    float streak = fNoise( vec2( p.x * 9.0, p.y * 0.2 + seed * 3.0 ) ) * fNoise( vec2( p.x * 1.3 + 4.0, seed * 5.0 ) );',
+  '    float drip = exp( -abs( top - p.y ) / 3.0 ) * smoothstep( 0.2, 0.6, streak );',
+  '    col *= 1.0 - wk * ( 0.24 * base + 0.22 * drip );',
+  '  }',
   '  if ( bay < 0.01 || p.y > top ) return;',
   '  float ground = step( p.y, gh );',
   '  float fi = ground > 0.5 ? 0.0 : floor( ( p.y - gh ) / fh ) + 1.0;',
@@ -240,6 +254,11 @@ const FRAG_DECL = [
   '    #endif',
   '    if ( store > 0.5 ) { lo = vec2( -bay * 0.5 + 0.14, 0.4 ); hi = vec2( bay * 0.5 - 0.14, gh - 0.5 ); rv = 0.12; }',
   '    float open = fBox( q, lo, hi, w );',
+  '    if ( wk > 0.0 && store < 0.5 ) {',
+  '      float under = step( q.y, lo.y - 0.08 ) * ( 1.0 - smoothstep( ( hi.x - lo.x ) * 0.4, ( hi.x - lo.x ) * 0.5, abs( q.x ) ) );',
+  '      float run = exp( -( lo.y - q.y ) / 1.2 ) * smoothstep( 0.25, 0.65, fNoise( vec2( q.x * 9.0 + ci * 3.1, q.y * 0.4 + fi ) ) );',
+  '      col *= 1.0 - 0.26 * wk * under * run;',
+  '    }',
   '    vec2 glo = lo + vec2( rv * 0.7, 0.04 ), ghi = hi - vec2( 0.0, rv );',
   '    float pane = fBox( q, glo, ghi, w );',
   '    float t = ( q.y - glo.y ) / max( ghi.y - glo.y, 0.1 );',
@@ -390,7 +409,7 @@ export function facadeMaterial(style) {
     base(shader, renderer);
     shader.uniforms.uGlow = GLOW;
     Object.assign(shader.uniforms, ROOM);
-    Object.assign(shader.uniforms, GROUNDED, GLASS);
+    Object.assign(shader.uniforms, GROUNDED, GLASS, WEATHERING);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall;\nvFac = aFacade;\nvSeed = aSeed;');

@@ -125,7 +125,12 @@ FURNITURE = [
     ("power", "transformer", "transformer"),
     ("man_made", "street_cabinet", "cabinet"),
     ("man_made", "manhole", "manhole"),
+    ("amenity", "parking_entrance", "parkade"),
+    ("amenity", "car_sharing", "carshare"),
+    ("barrier", "kerb", "kerb"),
+    ("highway", "street_lamp", "lamp"),
 ]
+KERBS = {"flush": 0, "lowered": 1, "raised": 2, "rolled": 3, "no": 0}
 COMPASS = {"N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5, "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
            "S": 180, "SSW": 202.5, "SW": 225, "WSW": 247.5, "W": 270, "WNW": 292.5, "NW": 315, "NNW": 337.5}
 
@@ -146,9 +151,19 @@ def furniture_kind(tags):
     return None
 
 
+def clearance(v):
+    """maxheight in centimetres (metres or feet and inches), 210 when missing."""
+    m = re.match(r"\s*(\d+)'\s*(\d+)?", v or "")
+    if m:
+        return round((int(m[1]) * 12 + int(m[2] or 0)) * 2.54)
+    return round((num(v) or 2.1) * 100)
+
+
 def furniture(elements, blocked):
     """Street furniture as {kind: [x, z, facing, size, ...]}; facing is compass degrees or -1, size the rack or dock capacity,
-    a mast's height, or for a playground the side of its square-equivalent area in metres."""
+    a mast's height, for a playground the side of its square-equivalent area in metres, a parking entrance's clearance in cm,
+    a car-share bay's operator (1 Modo, 2 Evo, 0 other), or for a kerb its kind (0 flush, 1 lowered, 2 raised, 3 rolled) plus 10
+    with tactile paving."""
     out = {}
     pr = prep(blocked) if not blocked.is_empty else None
     for el in elements:
@@ -165,11 +180,17 @@ def furniture(elements, blocked):
         if not kind:
             continue
         x, z = project(el["lat"], el["lon"])
-        if not WORLD.contains(Point(x, z)) or (pr and pr.contains(Point(x, z))):
+        if not WORLD.contains(Point(x, z)) or (kind != "parkade" and pr and pr.contains(Point(x, z))):
             continue
         d = tags.get("direction", "").strip().upper()
         facing = COMPASS.get(d, num(d))
         size = int(min(num(tags.get("capacity")) or 0, 40)) if kind in ("rack", "mobi") else 0
+        if kind == "carshare":
+            size = {"Modo": 1, "Evo": 2}.get(tags.get("operator") or tags.get("name"), 0)
+        if kind == "parkade":
+            size = clearance(tags.get("maxheight"))
+        if kind == "kerb":
+            size = KERBS.get(tags.get("kerb"), 1) + (10 if tags.get("tactile_paving") in ("yes", "contrasted", "incorrect") else 0)
         if kind == "mast":
             size = int(min(num(tags.get("height")) or (18 if tags.get("tower:type") == "lighting" else 40), 80))
         if kind == "hydrant" and tags.get("fire_hydrant:type") not in (None, "pillar"):
@@ -244,7 +265,18 @@ def vehicles(elements, data):
     no_car = unary_union([solid, walk, crossings] + [Point(s).buffer(16) for s in stops])
     pr_no, pr_road = prep(no_car), prep(road_area)
     aisles = [LineString(ring(e["geometry"])) for e in elements if e["type"] == "way" and e.get("tags", {}).get("service") == "parking_aisle" and len(e.get("geometry", [])) >= 2]
-    cars, taken = [], []
+    cars, taken, stalls = [], [], []
+    run = []
+
+    def stall(x, z, ux, uz, bx, bz, kind, ok):
+        """Collects marked stalls as runs [x0, z0, along deg, count, back deg, kind]: kind 0 is a 2.7 m bay, 1 a 6.4 m parallel space."""
+        if ok:
+            run.append((x, z, ux, uz, bx, bz, kind))
+            return
+        if run:
+            x0, z0, ux0, uz0, bx0, bz0, k0 = run[0]
+            stalls.extend([round(x0, 2), round(z0, 2), round(math.degrees(math.atan2(ux0, uz0)), 2), len(run), round(math.degrees(math.atan2(bx0, bz0))) % 360, k0])
+            run.clear()
 
     def put(poly, x, z, ux, uz, keep):
         if rng.random() > keep or pr_no.intersects(poly) or any(t.intersects(poly) for t in taken[-400:]):
@@ -274,13 +306,19 @@ def vehicles(elements, data):
                         if L < 3:
                             continue
                         ux, uz = (bx - ax) / L, (bz - az) / L
+                        bays = {-1: [], 1: []}
                         for k in range(int(L // 2.7)):
                             t = 1.35 + k * 2.7
                             for s in (-1, 1):
                                 x, z = ax + ux * t - uz * s * 5.05, az + uz * t + ux * s * 5.05
                                 poly = rect(x, z, -uz, ux, CAR_L / 2, CAR_W / 2)
-                                if inner.contains(poly) and not pr_road.intersects(poly):
+                                ok = inner.contains(poly) and not pr_road.intersects(poly)
+                                bays[s].append((x, z, ok and not pr_no.intersects(poly)))
+                                if ok:
                                     put(poly, x, z, -uz, ux, keep)
+                        for s, row in bays.items():
+                            for x, z, ok in row + [(0, 0, False)]:
+                                stall(x, z, ux, uz, -uz * s, ux * s, 0, ok)
                 continue
             mrr = lot.minimum_rotated_rectangle
             if not isinstance(mrr, Polygon):
@@ -298,8 +336,10 @@ def vehicles(elements, data):
                     t = -Lg / 2 + step / 2 + k * step
                     x, z = cx + ux * t, cz + uz * t
                     poly = rect(x, z, ux, uz, hl, hw)
+                    stall(x, z, ux, uz, vx, vz, 1 if parallel else 0, inner.contains(poly) and not pr_no.intersects(poly))
                     if inner.contains(poly):
                         put(poly, x, z, ux if parallel else vx, uz if parallel else vz, keep)
+                stall(0, 0, 0, 0, 0, 0, 0, False)
                 continue
             period = 16.9
             rows = [o for j in range(int(Ws // period) + 1) for o in (j * period + 2.6, j * period + 7.8)]
@@ -309,8 +349,11 @@ def vehicles(elements, data):
                     t = -Lg / 2 + 1.35 + k * 2.7
                     x, z = cx + ux * t + vx * off, cz + uz * t + vz * off
                     poly = rect(x, z, vx, vz, CAR_L / 2, CAR_W / 2)
-                    if inner.contains(poly) and not pr_road.intersects(poly):
+                    ok = inner.contains(poly) and not pr_road.intersects(poly)
+                    stall(x, z, ux, uz, -vx, -vz, 0, ok and not pr_no.intersects(poly))
+                    if ok:
                         put(poly, x, z, vx, vz, keep)
+                stall(0, 0, 0, 0, 0, 0, 0, False)
     lot_cars = len(cars) // 3
 
     junctions = unary_union([Point(p).buffer(12) for g, _ in roads for p in (g.coords[0], g.coords[-1])])
@@ -366,7 +409,7 @@ def vehicles(elements, data):
         taken.append(poly)
         buses.extend([round(x, 2), round(z, 2), round(math.degrees(math.atan2(ux, uz))) % 360])
     print(f"{lots} lots, {lot_cars} lot cars, {len(cars) // 3 - lot_cars} lane cars, {len(buses) // 3} buses")
-    return {"car": cars, "bus": buses}
+    return {"car": cars, "bus": buses}, stalls
 
 
 def refresh_vehicles(args):
@@ -375,7 +418,7 @@ def refresh_vehicles(args):
         overpass("vehicles.overpassql", src, args.endpoint)
     data_path = Path(args.output)
     data = json.loads(data_path.read_text(encoding="utf-8"))
-    data["vehicles"] = vehicles(json.loads(src.read_text())["elements"], data)
+    data["vehicles"], data["stalls"] = vehicles(json.loads(src.read_text())["elements"], data)
     data_path.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
 
 
@@ -1014,7 +1057,7 @@ def main():
             attrs = road_attrs(tags) if hw in ROADS else {}
             for part in parts:
                 part = part.simplify(0.4)
-                if attrs.get("o") and not whole.is_ring and whole.project(Point(part.coords[0])) > whole.project(Point(part.coords[-1])):
+                if (attrs.get("o") or attrs.get("c") or attrs.get("tf") or attrs.get("tb")) and not whole.is_ring and whole.project(Point(part.coords[0])) > whole.project(Point(part.coords[-1])):
                     part = LineString(part.coords[::-1])
                 if len(part.coords) < 2:
                     continue
@@ -1123,7 +1166,7 @@ def main():
         "entrances": entrances(elements, project, WORLD),
         "ctl": road_control(elements, project, lambda x, z: CLIP.contains(Point(x, z)), ROADS),
         "power": power(elements, project, lambda x, z: CLIP.contains(Point(x, z)), polygons, encode),
-        **{k: previous[k] for k in ("vehicles", "stops") if k in previous},
+        **{k: previous[k] for k in ("vehicles", "stalls", "stops") if k in previous},
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     if Path(args.output).exists():

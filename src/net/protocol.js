@@ -20,7 +20,9 @@ export const SAVE_MAX_BYTES = 256 * 1024;
 export const SAVE_KEY_MAX_BYTES = 64 * 1024;
 export const WALLET_MAX_CENTS = 1_000_000_000;
 export const OWNED_MAX = 200;
-export const BACKPACK_MAX_ITEMS = 500;
+export const BACKPACK_MAX_ITEMS = 2000;
+/** A full 2,000-item backpack is about 135 KB of JSON, past SAVE_KEY_MAX_BYTES, so that key has its own cap. */
+export const BACKPACK_MAX_BYTES = 192 * 1024;
 const NUMBER_MAX = 1e9, STRING_MAX = 2000, ARRAY_MAX = 2000, DEPTH_MAX = 8;
 
 /**
@@ -173,13 +175,14 @@ const SPECIFIC = {
       .slice(0, BACKPACK_MAX_ITEMS)
       .map((it) => clampDeep(it, 1));
     const next = Math.max(Math.round(Number(v?.next) || 1), ...items.map((it) => it.u + 1), 1);
-    return { v: Number(v?.v) || 1, next: clampNum(next, 1, NUMBER_MAX), items };
+    const up = clampNum(Math.floor(Number(v?.up)) || 0, 0, 100);
+    return { v: Number(v?.v) || 1, next: clampNum(next, 1, NUMBER_MAX), items, ...(up ? { up } : {}) };
   },
 };
 
 function cleanKey(k, v) {
   const out = SPECIFIC[k] ? SPECIFIC[k](v) : clampDeep(v, 0);
-  return out === undefined || JSON.stringify(out).length > SAVE_KEY_MAX_BYTES ? undefined : out;
+  return out === undefined || JSON.stringify(out).length > (k === 'backpack' ? BACKPACK_MAX_BYTES : SAVE_KEY_MAX_BYTES) ? undefined : out;
 }
 
 /**
