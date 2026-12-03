@@ -28,9 +28,23 @@ export const hourAt = (ms) => gameAt(ms).hour;
 /** The tide at `ms`: 1 at high water, -1 at low, one cycle per TIDE_MS. */
 export const tideAt = (ms) => Math.cos((2 * Math.PI * (((ms - EPOCH) % TIDE_MS) + TIDE_MS)) / TIDE_MS);
 
-/** A game hour as a 12-hour clock, e.g. 3:05 PM. */
+/** The game hours the clock tower strikes, and the shortest real gap it allows between strikes. */
+export const CHIME_HOURS = [9, 21];
+export const CHIME_GAP_MS = 10 * 60000;
+
+/** The clock tower's latest strike at or before `ms`: { at (ms), strikes }. */
+export function lastChimeAt(ms) {
+  for (let d = Math.floor((ms - EPOCH) / DAY_MS); ; d--) {
+    for (let i = CHIME_HOURS.length - 1; i >= 0; i--) {
+      const h = CHIME_HOURS[i], at = EPOCH + d * DAY_MS + (h * DAY_MS) / 24;
+      if (at <= ms) return { at, strikes: h % 12 || 12 };
+    }
+  }
+}
+
+/** A game hour as a 12-hour clock stepped down to 15 minutes, e.g. 3:15 PM, so the shown time moves calmly. */
 export function clockLabel(hour) {
-  const h = Math.floor(hour), m = Math.floor((hour - h) * 60);
+  const h = Math.floor(hour), m = Math.floor((hour - h) * 4) * 15;
   return ((h + 11) % 12) + 1 + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
 }
 
