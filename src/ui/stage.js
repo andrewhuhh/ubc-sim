@@ -25,8 +25,7 @@ function blob() {
 }
 
 export class Stage {
-  constructor({ tip = null } = {}) {
-    this.tip = tip;
+  constructor() {
     this.pose = 'idle';
     this.light = 'day';
     this.yaw = 0.35;
@@ -137,7 +136,6 @@ export class Stage {
     this.raf = 0;
     if (!on) return;
     this.last = performance.now();
-    this.tip?.('stage', { anchor: this.cv });
     const loop = (now) => {
       this.raf = requestAnimationFrame(loop);
       this.render(Math.min(0.1, (now - this.last) / 1000));

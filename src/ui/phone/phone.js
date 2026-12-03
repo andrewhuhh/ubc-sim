@@ -109,7 +109,7 @@ export class Phone {
     for (const s of this.device.querySelectorAll('[data-screen]')) s.hidden = s.dataset.screen !== screen;
   }
 
-  openApp(id) {
+  openApp(id, topic) {
     const app = this.apps.get(id);
     if (!app) return;
     this.leave();
@@ -119,7 +119,7 @@ export class Phone {
     app.el.hidden = false;
     this.show('app');
     this.body.scrollTop = 0;
-    app.onOpen?.();
+    app.onOpen?.(topic);
   }
 
   leave() {

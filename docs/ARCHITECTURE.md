@@ -14,6 +14,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/casino-check.mjs`: casino rules.
   - `node tools/bindings-check.mjs`: rebinding and the key-binding save survive a reload, the default keys never clash within a layer, and only live layers fire.
   - `node tools/escape-check.mjs`: the Esc stack closes the newest UI first, Settings opens only when nothing else is open, the browser's pointer-lock release never opens it, and nothing outside `core/escape.js` reads Esc or releases the pointer.
+  - `node tools/tips-check.mjs`: nudges survive reload without replay, close with their activities, and the touch rod charges and releases without sending the jump key.
   - `node tools/time-check.mjs`: modules that time real waits never import the game clock, and only `core/realtime.js` formats a real duration (see [TIME.md](TIME.md)).
   - `node tools/interact-check.mjs`: the E target pick prefers what the camera faces, doesn't flicker between near-equal candidates, and the prompt and E both use the resolved target.
   - `node tools/fishodds-check.mjs`: 200k seeded fishing rolls per spot and cast type land on the target odds (`--table` prints them).
@@ -170,7 +171,7 @@ The killcam (`allowed`) and the plant key in the keydown handler have their own 
 
 While any focused view is up (a table, a held object other than the phone, the sewing kit, the seed, shop and route-board panels, the killcam, or reeling in a fish), `focused()` in `main.js` puts `focus-view` on the body, which hides every world label layer (`#labels`, `#npc-tags`, `.venue-tags`, `#social-tags`, friend and waypoint arrows) and the local name tag. A new focused view adds its condition to `focused()`; a new world label layer adds itself to the `focus-view` rule in `style.css`. The same flag (outside the killcam) fades paint out over 0.4 s and then hides it (`veilPaint` in `render/decals.js` drives `PAINT_SHOW`, which every `Splats` and body paint shader multiplies by) and fades other players' avatars out (`RemotePlayers.veil`), except the ids the active table's optional `company()` returns. NPCs stay.
 
-Guided tips (`ui/tips.js`) stay clear of every visible element marked `data-tip-clear`, moving above, below or beside it. The sewing kit marks its bar and an invisible box it keeps over the roll or the revealed piece on screen, and the touch controls mark their buttons. A new panel or 3D moment a tip must not cover adds the attribute.
+Guided tips (`ui/tips.js`) live in the panel or HUD that triggered them. The owner calls `show` on entry and `hide` on context exit; tips are remembered when shown, never queued. Put reference material in the phone’s Tips app (`ui/phone/tipsguide.js`), which loads only on request. See the [audit and placement rules](TUTORIALS.md).
 
 ### First-person body (`player/camera.js`)
 
