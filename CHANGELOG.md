@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Parcels (K) replaces the sewing kit: a cardboard-and-tape panel with your parcels on one shelf. Selecting a parcel previews what it can hold by rarity with each tier's odds, Legendaries hidden behind a gold ★ card; Open (or E) puts the closed parcel in your hands and a click, tap or swipe opens it, with a Skip animation option after a few openings. A Legendary lands on the ★ card, which glows up before the outfit shows. Your saved K binding carries over.
 - Wall-running: jump or fall at a wall side-on and hold forward to run across it toward wherever you look, keeping 75% of your speed and building to 16 m/s. Running up bleeds speed until you slip off, and a jump kicks you off with the run speed plus 4 m/s, so facing walls chain. Other players see the pose, and the first run shows a one-line tip.
 - Houses: the University Endowment Lands' unlabelled detached homes are now houses (gable, hip, cross-gable and front-gable roofs, porches, chimneys), small outbuildings become garages with roll-up doors, houses with a driveway get an attached garage at its end, some get paired windows, and OSM `roof:shape` picks the roof. Apartments get stacked balconies, and shops and commercial buildings get a sign band and awnings.
 - `data/lots.json` (`tools/build_lots.py`): a lot for every residential building (detached, townhouse, apartment) with its frontage and road, front/back yard split, driveway and kerb point, back fence lines and gates; driveways are drawn. `world/lotdata.js` indexes lots by building and by road (`world.lots`).
@@ -113,6 +114,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The Parcels panel keeps one height in every state (no parcels, nothing selected, a preview) and drops the owned-clothing grid and its copy popover; wear and sell copies from the inventory.
 - Graphics quality is now four presets (Low, Medium, High, Ultra) in `core/quality.js`: phones keep their old settings as Medium and desktops as High. `QUALITY` gains `tier`, `level`, `ao`, `atmosphere`, `decals`, `decor` and `traffic` for effects to scale with, and `?quality=<tier>` pins one for profiling.
 - Hold X or right mouse to web-sling in Fun mode. Yellow targets show your controls until your third successful grapple; Swap shoulder is still available to bind in Settings.
 - Player stamina is gone: climbing, wall kicks and sprint swimming are unlimited, and the stamina meter by the avatar no longer shows. Fish stamina while reeling is unchanged.
