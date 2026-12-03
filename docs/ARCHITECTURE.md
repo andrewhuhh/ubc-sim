@@ -38,7 +38,7 @@ Folders are listed bottom-up. A folder should import from folders above it in th
 | `landmarks/` | Hand-modelled landmarks and public art (clock tower, fountains, artworks); `northshore.js`, the dressing of the north-shore fishing spots (Spanish Banks, Acadia Beach, Tower Beach, Point Grey) with the downtown skyline on the horizon; and the dressed garden ponds: `nitobe.js` (Nitobe Memorial Garden, which swaps Ichibo-an's OSM block for its own tea house in `prepareNitobe`) and `asiangarden.js`, built from the shared pieces in `gardenkit.js` (lanterns, bridges, rocks, maples and pines, pond plants, GPU-animated koi); `sites.js`, the generated layouts of named OSM sites (`data.sites`, see [OSM-COVERAGE.md](OSM-COVERAGE.md)), research plot signs and the emergency phones' blue lights. Hand-placed pieces call `reserve` in `world/clear.js` so trees and stalls keep clear of them. |
 | `interiors/` | Walkable interiors (currently switched off with `INTERIORS`): floor plans, props and room data. |
 | `npc/` | Students and other people: the crowd and its schedules (`crowd.js`, `students.js`, `navgraph.js`), NPC bodies, NPC paintball fights, NPC name tags, `chatter.js` (the global gate on passive NPC lines: at most two at once, spaced out, one in three chances), `cast.js` (scripted NPCs used by clubs and shops), `bystander.js` (how scripted NPCs flinch at paintball hits), and `visitors.js` with `dogs.js`: the townsfolk (dog walkers, parents with kids, families and strollers, elders, teens, kids playing on lawns) that spawn around the player under `QUALITY.visitors`, walk shared random paths in formation, draw through the crowd's body batch near and low-detail instances past `QUALITY.npcNear`, and are local only. Vehicles never collide with any NPC; the player's soft push is the only contact. |
-| `player/` | The local player: avatar and bike meshes, the camera rig, traversal (climbing, vaulting, tricks, web sling, and the body's pitch and roll in the air in `tumble.js`), driving, and collision impulses. |
+| `player/` | The local player: avatar and bike meshes, the camera rig, traversal (climbing, wall-running, vaulting, tricks, web sling, and the body's pitch and roll in the air in `tumble.js`), driving, and collision impulses. |
 | `combat/` | Paintball: weapons, ballistics, the first-person viewmodel, gun sounds and the killcam. |
 | `net/` | Multiplayer: the transport (`net.js`, with the server relay in `relay.js`), remote players, chat, proximity voice (`voice.js`), and `multiplayer.js`, which ties them together. Also the account client (`account.js`), the game clock read on the server's clock (`clock.js` `gameNow`; the server clock itself is `core/realtime.js`), the cloud save (`saves.js`, with its conflict rules in `savemerge.js`) `social.js` (friends, messages and the presence socket, see Social below), and `protocol.js`, the API contract shared with the Worker (see Backend). |
 | `audio/` | The ambient soundscape and music. `Soundscape` owns the one `AudioContext` and its master gain; other systems (voice included) take `sound` through their options and hang their own buses off `sound.master`, so the Sound switch mutes everything. |
@@ -134,7 +134,7 @@ Multiplayer runs through the server. Each room is a region, one `Region` Durable
 
 ## Shared state
 
-- `P` (in `main.js`) is the one player object every system reads: `pos`, `vel`, `heading`, `grounded`, `riding`, `driving`, `swimming`, `climbing`, `seat`, `crouch` and so on. Systems receive it as `player` in their options and may set the flags they own (`driving` belongs to `player/driving.js`, `seat` to `world/furniture.js`). `main.js`'s `step()` owns everything else.
+- `P` (in `main.js`) is the one player object every system reads: `pos`, `vel`, `heading`, `grounded`, `riding`, `driving`, `swimming`, `climbing`, `wallrun` (the wall's side, set by `player/traverse.js`), `seat`, `crouch` and so on. Systems receive it as `player` in their options and may set the flags they own (`driving` belongs to `player/driving.js`, `seat` to `world/furniture.js`). `main.js`'s `step()` owns everything else.
 - `cam` holds yaw, pitch, the view index, shoulder and ADS. The camera rig, paintball, fishing, touch and the killcam read and write it.
 - `state` is `'intro' | 'play' | 'character'`. The phone, notebook, inventory and sewing kit are held objects (below); the full map is the phone's Map app (`FullMap` in `ui/map.js` draws into it while it is open). Farming's seed picker is modal on its own (`farming.open`). Shops have no panel: each seller's counter (`activities/shops/stall.js`) carries its parcels, tray, till and chalkboard in the world, and the player buys or sells what they look at. Systems get `state: () => state` rather than the variable.
 - `settings` is persisted as `ubcsim.settings`. Systems read it live, and `setOption` writes it.
@@ -229,6 +229,18 @@ Everything other than players that a paintball can hit registers a source with `
 | Wildlife (`world/wildlife.js`) | Birds and squirrels | Paint tints the animal; it scatters, takes off, flits or bolts up its tree, and near misses startle it too |
 
 A target with a `matrix`, `pose` and `st` (the shared NPC body) is ray-tested against the body's limbs and keeps body paint in `target.paint`; any other target is a cylinder of `radius` and `height`. Remote players' balls are simulated locally and hit the same targets, so everyone sees NPCs and animals react to every shot. A new shootable thing registers a source; it should not patch `Paintball`.
+
+### Graphics quality (`core/quality.js`)
+
+`QUALITY` is the one place a system asks how much to draw. It is the resolved preset (Low, Medium, High or Ultra from `PRESETS`) with the player's per-item overrides on top, saved per device under the `graphics` key. Auto (the default) uses the device's benchmark result, or Medium on touch and High elsewhere until there is one. `?quality=<tier>` pins a preset with no overrides, for profiling. Read fields from the imported `QUALITY` when they're needed rather than copying them into module constants, since live changes mutate it in place. A new effect reads one of these instead of checking `TOUCH`:
+
+- `tier` and `level` (0 to 3): the preset, for a rough on/off.
+- `ao`, `atmosphere`, `decals`: 0 off, 1 to 3 rising cost. Low is 0, Medium 1, High 2, Ultra 3.
+- `decor`: build-time dressing (canopy-map trees, shrubs, understory, yard clutter) as a fraction of High; `traffic` the same for scheduled cars.
+- Distances (`treeNear`/`treeFar`, `lampNear`/`lampFar`, `fernFar`, `markRange`, `npcNear`), densities (`grassStep`, `grassBlades`, `grassNearBlades`, `crowd`, `visitors`), `shadows`/`shadowMap`, `post` and `terrainError`.
+- `lights`, `msaa` and `antialias` are baked into shaders and render targets at boot; never add or remove real lights at runtime.
+
+`TOUCH` stays for input and copy (tap or click), not for how much to draw.
 
 ### Night lighting (`render/emitters.js`, `render/lightpool.js`)
 

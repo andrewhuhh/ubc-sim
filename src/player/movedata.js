@@ -11,6 +11,14 @@ export const GAIT = {
   fun: { walk: 5.5, sprint: 14, jump: 15, roll: 11, rollEnd: 7, slide: 40 / 3.6, swim: 4, stroke: 8 },
   normal: { walk: 3, sprint: 6.5, jump: 9, roll: 5, rollEnd: 3.5, slide: 5, swim: 2.5, stroke: 4.5 },
 };
+/**
+ * Wall-running: a jump or fall that meets a wall side-on (velocity within `angle` rad of the wall, over `enter` m/s across
+ * the ground) keeps `carry` of its velocity along the wall. Holding forward runs toward where the camera looks on the
+ * wall, building `build` m/s² up to `cap` (shedding `over` above it), less `lift` m/s² per unit of climb. Under `min`
+ * the player slips down at `slip` and lets go after `hold` s. A jump adds `boost` to the run speed, `kick` off the wall
+ * and `up`. The same wall can't be run again for `again` s.
+ */
+export const WALLRUN = { angle: Math.PI / 4, enter: 5, carry: 0.75, build: 4, cap: 16, over: 12, lift: 12, min: 3, slip: 2, hold: 0.4, boost: 4, kick: 8, up: 9, turn: 8, press: 2, again: 0.5 };
 export const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, drag: 0.004, slope: GRAVITY, turn: 1.4, rest: 0.3, recover: 1.5, impact: 0.1 };
 /**
  * Bike top speed on flat pavement, times `boost`; downhill multiplies it by up to `downhill`. Water deeper than `ford` m

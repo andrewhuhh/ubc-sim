@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Suburbs: cars in driveways and parked along quiet residential streets, garbage, green and blue carts that go out to the kerb on each street's collection day, and Canada Post community mailboxes by townhouses and apartments.
+- Wall-running: jump or fall at a wall side-on and hold forward to run across it toward wherever you look, keeping 75% of your speed and building to 16 m/s. Running up bleeds speed until you slip off, and a jump kicks you off with the run speed plus 4 m/s, so facing walls chain. Other players see the pose, and the first run shows a one-line tip.
 - Houses: the University Endowment Lands' unlabelled detached homes are now houses (gable, hip, cross-gable and front-gable roofs, porches, chimneys), small outbuildings become garages with roll-up doors, houses with a driveway get an attached garage at its end, some get paired windows, and OSM `roof:shape` picks the roof. Apartments get stacked balconies, and shops and commercial buildings get a sign band and awnings.
 - `data/lots.json` (`tools/build_lots.py`): a lot for every residential building (detached, townhouse, apartment) with its frontage and road, front/back yard split, driveway and kerb point, back fence lines and gates; driveways are drawn. `world/lotdata.js` indexes lots by building and by road (`world.lots`).
 - Real-data nature: about 17,000 more trees placed where Meta/WRI's 1 m canopy height map shows crowns (residential streets and yards most of all), sized by their measured height, plus shrubs from its low vegetation and OSM hedges, drawn as instanced leaf-card bushes and hedges with a cheap far stand-in. Sword ferns and salal under the woods, a denser ring of grass around you, and grass and bushes that sway in the wind, bend aside as you pass and follow the seasons. `world/vegetation.js` has `addShrub`, `addHedge` and `scatterShrubs` for other modules; `build_campus_data.py --vegetation` refreshes the data.
@@ -113,6 +114,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Graphics quality is now four presets (Low, Medium, High, Ultra) in `core/quality.js`: phones keep their old settings as Medium and desktops as High. `QUALITY` gains `tier`, `level`, `ao`, `atmosphere`, `decals`, `decor` and `traffic` for effects to scale with, and `?quality=<tier>` pins one for profiling.
 - Hold X or right mouse to web-sling in Fun mode. Yellow targets show your controls until your third successful grapple; Swap shoulder is still available to bind in Settings.
 - Player stamina is gone: climbing, wall kicks and sprint swimming are unlimited, and the stamina meter by the avatar no longer shows. Fish stamina while reeling is unchanged.
 - Crouch and slide are now on both Ctrl and C by default, and the flashlight moved from C to H (after popups, race lobby and start lines, which also use H); saved custom keys are kept.

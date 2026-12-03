@@ -880,6 +880,7 @@ export class Driving {
     P.grounded = true;
     P.air = 0;
     P.climbing = P.swimming = false;
+    P.wallrun = 0;
     const rod = this.ctx.rod?.();
     avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean, hold: rod?.hold ?? 0 });
     avatar.root.position.copy(P.pos);
