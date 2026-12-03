@@ -179,4 +179,81 @@ resumed.grid = sling.grid;
 aim(resumed);
 assert.ok(resumed.ring.visible && !resumed.slingEl, 'a new session keeps the label retired');
 
+globalThis.getComputedStyle = () => ({ getPropertyValue: () => '0ms' });
+mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+const { bindings: Keys } = await import('../src/core/bindings.js');
+const toasts = [];
+const stack = { isConnected: true, append(el) { el.querySelector = () => ({}); el.remove = () => toasts.splice(toasts.indexOf(el), 1); toasts.push(el); } };
+const passiveRun = (settings = { fun: false }) => {
+  const t = new Tips((id) => opened.push(id));
+  const run = { t, quiet: false, clock: 0, log: [], settings };
+  t.watch({ playing: () => true, quiet: () => run.quiet, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings, host: () => stack });
+  run.play = async (seconds) => {
+    for (const end = run.clock + seconds - 1e-6; run.clock < end;) {
+      t.tick(0.1);
+      mock.timers.tick(100);
+      await Promise.resolve();
+      run.clock = Math.round((run.clock + 0.1) * 10) / 10;
+      assert.ok(toasts.length <= 1, 'at most one passive tip at a time');
+      const el = toasts[0];
+      if (el && !run.log.some((l) => l.el === el)) run.log.push({ el, at: run.clock, text: el.innerHTML.replace(/^<svg.*?<\/svg>/, '') });
+    }
+  };
+  return run;
+};
+const press = (code) => win.dispatchEvent(Object.assign(new Event('keydown'), { code }));
+
+memory.set('ubcsim.tips', '{}');
+let run = passiveRun();
+await run.play(30);
+assert.deepEqual(run.log.map((l) => [Math.round(l.at), l.text]), [
+  [5, '<p>Press <kbd data-act="view">F</kbd> to cycle between POVs</p>'],
+  [25, '<p>Press <kbd data-act="fun">Z</kbd> to turn on fun movement mode</p>'],
+], 'the POV tip fires 5 s after spawn and the fun mode tip 25 s after');
+assert.equal(run.log[0].el.style['--ui-drain'], '6000ms', 'passive tips run the autoclose meter for 6 s');
+assert.ok(run.log[0].el.className.includes('ui-toast'), 'passive tips use the kit toast');
+await run.play(1);
+assert.equal(toasts.length, 0, 'each tip closes itself after 6 s');
+assert.deepEqual(seen(), { pov: 1, funmode: 1 });
+run = passiveRun();
+await run.play(60);
+assert.deepEqual(run.log, [], 'a new session never repeats a seen tip');
+
+memory.set('ubcsim.tips', '{}');
+run = passiveRun();
+run.quiet = true;
+await run.play(30);
+assert.deepEqual(run.log, [], 'nothing shows over an open menu');
+run.quiet = false;
+await run.play(13);
+assert.deepEqual(run.log.map((l) => Math.round(l.at)), [30, 36], 'tips that came due behind a menu queue one after another');
+assert.ok(run.log[0].text.includes('POVs') && run.log[1].text.includes('fun movement'));
+
+memory.set('ubcsim.tips', '{}');
+run = passiveRun();
+await run.play(5.2);
+run.quiet = true;
+await run.play(1);
+run.quiet = false;
+await run.play(0.2);
+assert.equal(run.log.filter((l) => l.text.includes('POVs')).length, 2, 'a tip a menu interrupts early comes back once the menu closes');
+await run.play(10);
+
+memory.set('ubcsim.tips', '{}');
+document.querySelectorAll = () => [];
+Keys.set('fun', 0, 'KeyV');
+run = passiveRun();
+press('KeyF');
+await run.play(30);
+assert.deepEqual(run.log.map((l) => l.text), ['<p>Press <kbd data-act="fun">V</kbd> to turn on fun movement mode</p>'], 'the key label follows a rebind, and pressing the view key first retires the POV tip');
+await run.play(7);
+Keys.reset();
+
+memory.set('ubcsim.tips', '{}');
+run = passiveRun({ fun: true });
+await run.play(30);
+assert.deepEqual(run.log.map((l) => l.text.includes('POVs')), [true], 'fun mode already on retires its tip');
+assert.deepEqual(seen(), { pov: 1, funmode: 1 });
+mock.timers.reset();
+
 console.log('tips-check: OK');
