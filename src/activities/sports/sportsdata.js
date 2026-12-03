@@ -11,7 +11,7 @@ export const BALLS = {
 export const KIT = [
   { kind: 'soccer', venue: 'MacInnes Family Field' },
   { kind: 'soccer', at: [-454.4, 264.9] },
-  { kind: 'soccer', venue: 'Wolfson Field' },
+  { kind: 'soccer', venue: 'UBC South Turf' },
   { kind: 'basketball', venue: 'Nest Outdoor Basketball Court' },
   { kind: 'basketball', at: [-508.7, 292.7] },
 ];

@@ -21,6 +21,9 @@
                edges: --ui-line (1 px edge), --ui-line-soft (dividers), --ui-lip (inner top highlight),
                --ui-accent-edge (1 px gold ring, any radius), --ui-accent-top (2 px gold top edge, square corners only), --ui-halo (night rim, none by day)
                .ui-print scopes a printed in-world material (notebook, guidebook) back to light paper.
+  Materials    in-world stock that keeps its colour in every scope: --ui-paper, -2, -3, --ui-paper-edge (notebook,
+               inventory book, table cards); --ui-ink, --ui-ink-blue, -green, -red (pen and stamp ink); --ui-brass, -soft;
+               --ui-wood, -2, -3 (casino rail). The table felt is a 3D material, not CSS.
   Text         --ui-text, -2, -3, --ui-text-strong on surfaces; --ui-hud-ink over the world; --ui-on-gold on gold
   Elevation    --ui-shadow-0 (flat), -sm (HUD), --ui-shadow (panels), -lg (dialogs, phone), --ui-ring (focus)
   Scrims       --ui-scrim-1 .. -3 (light, medium, heavy), --ui-blur-sm, --ui-blur, --ui-blur-lg
@@ -137,6 +140,19 @@
   --ui-intent-prize: var(--ui-gold-hi);
   --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b2c0d4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --ui-friend: #7dff9b;
+  --ui-paper: #fbf7ee;
+  --ui-paper-2: #f4ead2;
+  --ui-paper-3: #efe4c8;
+  --ui-paper-edge: #d6c9a6;
+  --ui-ink: #1f3a5f;
+  --ui-ink-blue: #2f6fb5;
+  --ui-ink-green: #2e7d4f;
+  --ui-ink-red: #b23a3a;
+  --ui-brass: #f2d27a;
+  --ui-brass-soft: rgba(242, 210, 122, 0.35);
+  --ui-wood: #2a1a10;
+  --ui-wood-2: #6b4526;
+  --ui-wood-3: #a8743f;
   --ui-up-hi: #8ef09a;
   --ui-down-hi: #ff9a8f;
   --ui-alert: #ff3b30;

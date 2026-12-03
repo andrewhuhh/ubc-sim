@@ -99,6 +99,9 @@ ROADS = {
     "living_street": 6, "service": 4.5,
 }
 PATHS = {"footway": 2.6, "pedestrian": 7, "path": 2, "cycleway": 2.6, "steps": 2.6, "track": 3, "bridleway": 2}
+# Trails OSM doesn't have that a race course needs, kept like any other path: the singletrack from Iron Knee Trail to
+# Powerline Trail on the Pacific Spirit Gravel course (the two trails pass without a shared node).
+AUTHORED_PATHS = [{"t": "path", "w": 2, "p": [1497.5, 1147.7, 1515, 1160, 1528, 1172, 1536, 1186, 1538, 1199.6], "s": "dirt"}]
 
 FURNITURE = [
     ("amenity", "bench", "bench"),
@@ -1172,6 +1175,7 @@ def main():
             continue
         trees.append([round(x, 1), round(z, 1), round(rng.uniform(0.7, 1.2), 2), 1 if rng.random() < 0.5 else 0])
 
+    roads.extend(dict(r) for r in AUTHORED_PATHS)
     order = ["farm", "grass", "park", "garden", "scrub", "wood", "dirt", "sand", "pitch", "track", "parking", "plaza", "pool", "water"]
     areas.sort(key=lambda a: order.index(a["t"]))
 

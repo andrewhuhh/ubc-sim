@@ -56,7 +56,7 @@ import { CLUB_PLACES, prepareArchery } from './activities/clubs/clubdata.js';
 import { VENUE_PLACES, FESTIVAL_PLACES, FEST, DERBY_KEEP } from './activities/venues/venuedata.js';
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
-import { CarMeets } from './activities/races/carmeets.js';
+import { Meets } from './activities/races/meets.js';
 import { MEET_PLACES } from './activities/races/coursedata.js';
 import { ParkourLines } from './activities/races/lines.js';
 import { nearLine } from './activities/races/racerules.js';
@@ -473,7 +473,7 @@ const beaches = addBeaches(data, scene, [
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear() }, host: () => $('tip-stack') });
-const meets = UBC ? new CarMeets({ scene, data, player: P, sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
+const meets = UBC ? new Meets({ scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 const lines = UBC ? new ParkourLines({ scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
 K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby || !!lines.lobby }));
 dismissable($('toast'), undefined, false);
@@ -677,12 +677,14 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'bike')) callBike();
   if (K.is(e, 'view')) {
     if (rig.indoors) toast('Indoors: first person only', 1200);
+    else if (meets.locked) toast('First person for the race', 1200);
     else {
       cam.view = (cam.view + 1) % VIEWS.length;
     }
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
-  if (K.is(e, 'fun') && !paintball.active) {
+  if (K.is(e, 'fun') && meets.locked) toast('Standard mode for the race', 1200);
+  else if (K.is(e, 'fun') && !paintball.active) {
     setOption('fun', !settings.fun);
     toast('Fun mode ' + (settings.fun ? 'on' : 'off'), 1200);
   }
@@ -1312,7 +1314,7 @@ phone.addApp({
 const speedFx = new SpeedFx();
 const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
-const touch = TOUCH ? new TouchControls({ cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
+const touch = TOUCH ? new TouchControls({ cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
 
@@ -1326,7 +1328,7 @@ function resolveTarget() {
   if (state !== 'play' || busStops.open || focused() || study.active || drone.on) return null;
   const hint = K.hint('interact');
   if (P.driving) return { prompt: meets.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
-  if (P.riding) return { prompt: hint + ' Get off', act: toggleBike };
+  if (P.riding) return { prompt: [meets.prompt, hint + ' Get off'].filter(Boolean).join(' · '), act: toggleBike };
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
   if (fishing.equipped) return { prompt: fishing.prompt };
   if (clubs.busy) return clubs.target;

@@ -1,17 +1,21 @@
-// Car meets: the two loan-coupe races (Marine Drive Grand Loop, Spanish Banks Hillclimb). Each meets in a real parking
-// lot where a club's coupes are parked (world/parkingdata.js `loan`): a canopy, a folding table and a marshal with a
-// clipboard. Talking to the marshal joins the course's lobby (activities/races/racing.js, the server's Race object
-// online, a solo lobby offline); the ready key works from the driver's seat of a club coupe. Checkpoints are marshal
-// posts on the verge: an orange flag stand and a cone pair, with a flagger standing there during your race, who waves
-// at your next checkpoint. Gates count here (the same crossing() the server runs) to drive the panel; online the
-// server's time is the one that counts. While racing, traffic is ghosted for this player (world/traffic.js ctx.ghost).
+// Club race meetups: every course in coursedata.js with a `meet`. A club meets somewhere real (a parking lot, the Nest
+// bike racks, a trailhead, the Rose Garden lookout), dressed with its props (meetdress.js), and its organiser NPC is
+// who you talk to: E joins the course's lobby (activities/races/racing.js, the server's Race object online, a solo
+// lobby offline), and the ready key works once you are in what the course races in. RULES says what that is for each
+// kind: a club coupe for the car meets, your own bike for the rides, on foot for the runs. Leaving it, or the meetup
+// area before the go, takes you out. Bike and foot races are first person in Standard mode: the camera and Fun mode
+// are held for the race and put back as they were after it. Checkpoints are markers in the course's `posts` style with
+// a marshal or volunteer standing there during your race, who waves at your next checkpoint. Gates count here (the
+// same crossing() the server runs) to drive the panel; online the server's time is the one that counts. While racing,
+// traffic is ghosted for this player (world/traffic.js ctx.ghost).
 import * as THREE from 'three';
 import { COURSES } from './coursedata.js';
 import { course, crossing } from './racerules.js';
 import { Racing } from './racing.js';
+import { POSTS, verge, canopy, rack, bannerPoles, board, clubFlag, table, ORANGE, WHITE } from './meetdress.js';
 import { Cast, castLook } from '../../npc/cast.js';
-import { ground, merge, post, frame, solid } from '../kit/clubkit.js';
-import { propMaterial, signMaterial } from '../kit/socialkit.js';
+import { merge } from '../kit/clubkit.js';
+import { propMaterial } from '../kit/socialkit.js';
 import { bindings as K } from '../../core/bindings.js';
 import { saves } from '../../net/saves.js';
 import { raceBoard } from '../../net/race.js';
@@ -22,69 +26,91 @@ import { mapIcon } from '../../ui/maptiles.js';
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const ORD = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-const ORANGE = '#e8702a', WHITE = '#f1eee6', STEEL = '#5f6469', NAVY = '#1f3d78', CANVAS = '#2b4f7a';
 const TALK = 3, RESULT_MS = 9000, JUMP = 60, WAVE = 250;
-const SHORT = { grandloop: 'Grand Loop', hillclimb: 'Hillclimb' };
+const SHORT = { grandloop: 'Grand Loop', hillclimb: 'Hillclimb', crit: 'Road Loop', gravel: 'Gravel', stairs: 'Stairs' };
 
-/** Where a marshal post stands for gate g: on the verge of the nearest road, on the side level with it. */
-function verge(g, roads) {
-  let best = null;
-  for (const r of roads) for (let i = 0; i + 3 < r.p.length; i += 2) {
-    const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, L2 = dx * dx + dz * dz;
-    if (!L2) continue;
-    const t = Math.max(0, Math.min(1, ((g.x - ax) * dx + (g.z - az) * dz) / L2)), d = Math.hypot(ax + dx * t - g.x, az + dz * t - g.z);
-    if (!best || d < best.d) best = { d, ux: dx / Math.sqrt(L2), uz: dz / Math.sqrt(L2), w: r.w || 8 };
-  }
-  const { ux, uz, w } = best || { ux: 1, uz: 0, w: 8 }, y = ground(g.x, g.z);
-  const sides = [1, -1].map((s) => {
-    const x = g.x + uz * s * (w / 2 + 2.4), z = g.z - ux * s * (w / 2 + 2.4);
-    return { s, x, z, nx: uz * s, nz: -ux * s, off: Math.abs(ground(x, z) - y) };
-  }).sort((a, b) => a.off - b.off);
-  return { ...sides[0], ux, uz, w };
-}
+/** What each kind of course is raced in: whether the player is in it, the ready hint, why they're out, and whether the view is held. */
+const RULES = {
+  car: { in: (m) => !!m.coupe, word: 'meet', need: 'Take a club coupe', left: 'Left the coupe', none: 'No club coupe at the start', crew: 'Marshal', roads: (r) => r.t === 'road' },
+  bike: { in: (m) => m.ctx.player.riding && !m.ctx.player.driving, word: 'ride', need: 'Get on your bike', left: 'Off the bike', none: 'No bike at the start', crew: 'Volunteer', roads: () => true, hold: true },
+  foot: { in: (m) => !m.ctx.player.riding && !m.ctx.player.driving, word: 'run', need: 'Off the bike for the run', left: 'Runners stay on foot', none: 'On foot at the start', crew: 'Volunteer', roads: (r) => r.t !== 'road', hold: true },
+};
 
-export class CarMeets {
+/** The props a `dress` entry names, built by meetdress.js. */
+const DRESS = {
+  canopy: (kit, c, at) => canopy(kit, at, c.club, c.color),
+  rack: (kit, c, at, n) => rack(kit, at, n, [c.color, '#e8e3d6', '#2b2e31']),
+  banner: (kit, c, at) => bannerPoles(kit, at, c.club, c.color),
+  board: (kit, c, at) => board(kit, at, c.name, c.color),
+  flag: (kit, c, at) => clubFlag(kit, at, c.club, c.color),
+  table: (kit, c, at) => table(kit, at),
+};
+
+/** A course's map glyph: a car for the meets, two wheels for the rides, a stride for the runs. */
+const GLYPH = {
+  car: (g, x, y) => {
+    g.fillRect(x - 4.5, y - 1, 9, 3.2);
+    g.fillRect(x - 2.5, y - 3.4, 5, 2.6);
+  },
+  bike: (g, x, y) => {
+    for (const s of [-2.6, 2.6]) {
+      g.beginPath();
+      g.arc(x + s, y + 1, 2.1, 0, Math.PI * 2);
+      g.fill();
+    }
+  },
+  foot: (g, x, y) => {
+    g.beginPath();
+    g.arc(x + 0.6, y - 3.4, 1.4, 0, Math.PI * 2);
+    g.fill();
+    g.fillRect(x - 0.8, y - 2, 2.2, 4);
+    g.fillRect(x - 3, y + 1.6, 3, 1.6);
+    g.fillRect(x + 1, y + 1.6, 3, 1.6);
+  },
+};
+
+export class Meets {
   constructor(ctx) {
     this.ctx = ctx;
     this.run = null;
     this.result = null;
     this.near = null;
+    this.held = null;
     this.best = this.load();
     saves.onReplace('trials', () => { this.best = this.load(); });
     this.mat = propMaterial();
-    this.cast = new Cast(ctx, 2 + COURSES.filter((c) => c.meet).reduce((n, c) => n + c.gates.length, 0));
+    const clubs = COURSES.filter((c) => c.meet);
+    this.cast = new Cast(ctx, clubs.reduce((n, c) => n + 1 + (c.group?.length || 0) + c.gates.length, 0));
     this.materials = [this.mat, ...this.cast.materials];
-    const roads = ctx.data.roads.filter((r) => r.t === 'road');
-    const parts = [];
-    this.meets = COURSES.filter((c) => c.meet).map((c, i) => {
-      const plan = course(c.id), [mx, mz, mh] = c.meet;
-      const marshal = this.cast.add({ name: c.club, x: mx, z: mz, heading: (mh * Math.PI) / 180, look: castLook(40 + i, ORANGE, '#2b2e31'), lines: [
-        'Club coupes are on us. Bring them back with all four wheels.',
-        c.laps ? c.laps + ' laps. Marshals every six hundred metres.' : 'Up to the Trail 6 lot, back down, up again.',
-        'Traffic? Drive like it is not there. Tonight it is not.',
-      ] });
-      this.canopy(parts, c);
+    const kit = { parts: [], scene: ctx.scene, materials: this.materials };
+    this.meets = clubs.map((c, i) => {
+      const rule = RULES[c.kind], plan = course(c.id), [mx, mz, mh] = c.meet, shirt = c.kind === 'car' ? ORANGE : c.color;
+      const roads = ctx.data.roads.filter(rule.roads);
+      const marshal = this.cast.add({ name: c.club, x: mx, z: mz, heading: (mh * Math.PI) / 180, look: castLook(40 + i, shirt, '#2b2e31'), lines: c.lines });
+      for (const [k, [gx, gz, gh]] of (c.group || []).entries()) this.cast.add({ name: c.club, x: gx, z: gz, heading: (gh * Math.PI) / 180, act: 'stretch', look: castLook(140 + i * 10 + k, k % 2 ? WHITE : c.color, '#2b2e31') });
+      for (const [prop, at, ...args] of c.dress || []) DRESS[prop](kit, c, at, ...args);
       const posts = c.gates.map((g, k) => {
         const v = verge({ x: g[0], z: g[1] }, roads);
-        this.post(parts, v);
-        const flagger = this.cast.add({ name: 'Marshal', x: v.x + v.nx * 0.9, z: v.z + v.nz * 0.9, heading: Math.atan2(-v.nx, -v.nz), look: castLook(60 + i * 20 + k, ORANGE, '#3a3d40'), shown: false });
-        return { x: g[0], z: g[1], v, flagger };
+        POSTS[c.posts](kit.parts, v, c.color);
+        const flagger = this.cast.add({ name: rule.crew, x: v.x + v.nx * 0.9, z: v.z + v.nz * 0.9, heading: Math.atan2(-v.nx, -v.nz), look: castLook(60 + i * 20 + k, shirt, '#3a3d40'), shown: false });
+        return { x: g[0], z: g[1], flagger };
       });
       mapIcon(ctx.mapTiles, mx, mz, (g, x, y) => {
         g.beginPath();
         g.arc(x, y, 7.5, 0, Math.PI * 2);
-        g.fillStyle = ORANGE;
+        g.fillStyle = c.kind === 'car' ? ORANGE : c.color;
         g.fill();
         g.fillStyle = WHITE;
-        g.fillRect(x - 4.5, y - 1, 9, 3.2);
-        g.fillRect(x - 2.5, y - 3.4, 5, 2.6);
+        GLYPH[c.kind](g, x, y);
         g.lineWidth = 1.5;
         g.strokeStyle = '#ffffff';
+        g.beginPath();
+        g.arc(x, y, 7.5, 0, Math.PI * 2);
         g.stroke();
       }, { badge: false });
-      return { def: c, id: c.id, name: c.name, short: SHORT[c.id] || c.name, plan, marshal, posts };
+      return { def: c, id: c.id, name: c.name, short: SHORT[c.id] || c.name, rule, plan, marshal, posts };
     });
-    const mesh = new THREE.Mesh(merge(parts), this.mat);
+    const mesh = new THREE.Mesh(merge(kit.parts), this.mat);
     mesh.castShadow = mesh.receiveShadow = true;
     ctx.scene.add(mesh);
     this.racing = new Racing({
@@ -95,60 +121,6 @@ export class CarMeets {
       onResults: (route, list) => this.results(route, list),
       onDrop: (route, why) => this.drop(route, why),
     });
-  }
-
-  /** The club's tent: four legs, a peaked roof with a banner on the front valance, a folding table and two cones. */
-  canopy(parts, c) {
-    const [x, z, h] = c.canopy, f = frame([x, z], h), y = f.o.y, S = 1.5;
-    for (const [a, b] of [[-S, -S], [S, -S], [-S, S], [S, S]]) {
-      const p = f.pt(a, b);
-      parts.push([post(p.x, p.y - 0.1, y + 2.4, p.z, 0.035), STEEL]);
-    }
-    parts.push([new THREE.ConeGeometry(S * Math.SQRT2 + 0.05, 0.7, 4, 1).rotateY(Math.PI / 4 + f.h).translate(x, y + 2.75, z), CANVAS]);
-    for (const [a, b, w, rot] of [[0, S, 3, 0], [0, -S, 3, 0], [S, 0, 3, Math.PI / 2], [-S, 0, 3, Math.PI / 2]]) {
-      const p = f.pt(a, b);
-      parts.push([new THREE.BoxGeometry(w, 0.28, 0.03).rotateY(f.h + rot).translate(p.x, y + 2.27, p.z), CANVAS]);
-    }
-    const t = f.pt(0, 0.3);
-    parts.push([new THREE.BoxGeometry(1.8, 0.05, 0.7).rotateY(f.h).translate(t.x, y + 0.74, t.z), WHITE]);
-    for (const a of [-0.8, 0.8]) {
-      const p = f.pt(a, 0.3);
-      parts.push([post(p.x, p.y, y + 0.72, p.z, 0.02, 4), STEEL]);
-    }
-    const clip = f.pt(0.3, 0.3);
-    parts.push([new THREE.BoxGeometry(0.24, 0.02, 0.32).rotateY(f.h + 0.3).translate(clip.x, y + 0.775, clip.z), '#8a6a44']);
-    for (const a of [-2.4, 2.4]) {
-      const p = f.pt(a, S + 0.8);
-      parts.push([new THREE.ConeGeometry(0.17, 0.5, 8).translate(p.x, p.y + 0.25, p.z), ORANGE]);
-    }
-    solid(f, 0, 0.3, 1.8, 0.7, y, y + 0.78);
-    const banner = signMaterial(512, 64, (g, w, hh) => {
-      g.fillStyle = CANVAS;
-      g.fillRect(0, 0, w, hh);
-      g.fillStyle = WHITE;
-      g.font = '700 34px system-ui, sans-serif';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.fillText(c.club.toUpperCase(), w / 2, hh / 2 + 2);
-    });
-    this.materials.push(banner);
-    const front = f.pt(0, S + 0.02), sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.26), banner);
-    sign.position.set(front.x, y + 2.27, front.z);
-    sign.rotation.y = f.h;
-    this.ctx.scene.add(sign);
-  }
-
-  /** A marshal post on the verge: a flag stand with an orange flag and a cone pair at the road's edge. */
-  post(parts, v) {
-    const y = ground(v.x, v.z);
-    parts.push([post(v.x, y - 0.1, y + 2.1, v.z, 0.03), STEEL]);
-    parts.push([new THREE.BoxGeometry(0.5, 0.06, 0.5).translate(v.x, y + 0.03, v.z), '#3a3d40']);
-    parts.push([new THREE.BoxGeometry(0.02, 0.4, 0.62).rotateY(Math.atan2(v.ux, v.uz)).translate(v.x + v.ux * 0.32, y + 1.86, v.z + v.uz * 0.32), ORANGE]);
-    for (const s of [-1.6, 1.6]) {
-      const x = v.x - v.nx * 1.4 + v.ux * s, z = v.z - v.nz * 1.4 + v.uz * s, cy = ground(x, z);
-      parts.push([new THREE.ConeGeometry(0.16, 0.46, 8).translate(x, cy + 0.23, z), ORANGE]);
-      parts.push([new THREE.CylinderGeometry(0.095, 0.115, 0.07, 8).translate(x, cy + 0.27, z), WHITE]);
-    }
   }
 
   /** The lobby the player is in, or null. */
@@ -162,7 +134,12 @@ export class CarMeets {
     return D?.it?.loan && !D.idx ? D.it : null;
   }
 
-  /** What traffic ghosts for: the racer's car (or true on foot) while their race is on, else null. */
+  /** Whether the camera and Fun mode are held for a race (bike and foot races are first person in Standard mode). */
+  get locked() {
+    return !!this.held;
+  }
+
+  /** What traffic ghosts for: the racer's car (or true on foot or a bike) while their race is on, else null. */
   ghost() {
     const run = this.run;
     return run && run.phase !== 'wait' ? this.ctx.player.driving?.it || true : null;
@@ -170,28 +147,29 @@ export class CarMeets {
 
   get prompt() {
     const lob = this.lobby;
-    if (lob && this.ctx.player.driving) return this.coupe ? K.hint('ready') + (this.racing.ready ? ' Not ready' : ' Ready') : '';
-    if (this.run || lob || !this.near) return '';
+    if (lob) return lob.route.rule.in(this) ? K.hint('ready') + (this.racing.ready ? ' Not ready' : ' Ready') : '';
+    if (this.run || !this.near) return '';
     const best = this.best[this.near.id]?.t;
-    return K.hint('interact') + ' Join the ' + this.near.short + ' meet' + (best ? ' · best ' + lapClock(best) : '');
+    return K.hint('interact') + ' Join the ' + this.near.short + ' ' + this.near.rule.word + (best ? ' · best ' + lapClock(best) : '');
   }
 
-  /** E at the marshal: join the meet's lobby. */
+  /** E at the organiser: join the course's lobby. */
   act() {
     const m = this.near;
     if (!m || this.run || this.lobby) return false;
     this.result = null;
     this.racing.join(m);
     this.cast.talk(m.marshal);
-    this.ctx.tips?.show('carmeet');
+    this.ctx.tips?.show(m.def.kind === 'car' ? 'carmeet' : 'clubrace');
     return true;
   }
 
-  /** The ready key in a lobby: ready up from a club coupe's driver's seat, or stop being ready. */
+  /** The ready key in a lobby: ready up in what the course races in, or stop being ready. */
   toggleReady() {
-    if (!this.lobby) return false;
-    if (!this.coupe && !this.racing.ready) {
-      this.ctx.toast('Take a club coupe first', 1800);
+    const lob = this.lobby;
+    if (!lob) return false;
+    if (!lob.route.rule.in(this) && !this.racing.ready) {
+      this.ctx.toast(lob.route.rule.need + ' first', 1800);
       return true;
     }
     return this.racing.toggleReady();
@@ -200,9 +178,9 @@ export class CarMeets {
   go(route, at) {
     const P = this.ctx.player;
     const [lx, lz, lr] = route.def.lot;
-    if (!this.coupe || Math.hypot(P.pos.x - lx, P.pos.z - lz) > lr) {
+    if (!route.rule.in(this) || Math.hypot(P.pos.x - lx, P.pos.z - lz) > lr) {
       this.racing.leave();
-      this.ctx.toast('No club coupe at the start · out of this one', 2600);
+      this.ctx.toast(route.rule.none + ' · out of this one', 2600);
       return;
     }
     this.run = { route, at, phase: 'count', k: 0, splits: [], time: 0, beep: -1, net: !this.racing.local };
@@ -272,7 +250,7 @@ export class CarMeets {
       this.ctx.toast('Lost the race server · finishing solo', 2600);
       return;
     }
-    this.ctx.toast(why === 'full' ? 'The ' + route.short + ' meet is full' : 'The ' + route.short + ' lobby closed', 2400);
+    this.ctx.toast(why === 'full' ? 'The ' + route.short + ' ' + route.rule.word + ' is full' : 'The ' + route.short + ' lobby closed', 2400);
   }
 
   checkpoints() {
@@ -286,6 +264,20 @@ export class CarMeets {
     return !!this.run || !!this.lobby || (!!this.result && performance.now() < this.result.until);
   }
 
+  /** Holds first person and Standard mode while a bike or foot race is on, and puts the player's own back after it. */
+  hold() {
+    const { cam, settings, views, setFun } = this.ctx, want = !!this.run && this.run.route.rule.hold;
+    if (want) {
+      this.held ??= { view: cam.view, fun: settings.fun };
+      cam.view = views.findIndex((v) => v.fp);
+      settings.fun = false;
+    } else if (this.held) {
+      cam.view = this.held.view;
+      setFun(this.held.fun);
+      this.held = null;
+    }
+  }
+
   update(dt) {
     const { player: P, state } = this.ctx, lob = this.lobby;
     this.racing.update(P);
@@ -293,11 +285,12 @@ export class CarMeets {
       const [lx, lz, lr] = lob.route.def.lot;
       if (state() !== 'play' || Math.hypot(P.pos.x - lx, P.pos.z - lz) > lr) {
         this.racing.leave();
-        this.ctx.toast('Left the ' + lob.route.short + ' meet', 2200);
+        this.ctx.toast('Left the ' + lob.route.short + ' ' + lob.route.rule.word, 2200);
       }
     }
     const run = this.run;
     if (run && run.phase !== 'wait') this.step(run, dt);
+    this.hold();
     if (this.run) this.last.copy(P.pos);
     this.near = null;
     if (!this.run && !lob && state() === 'play' && !P.driving && !P.riding) {
@@ -310,10 +303,11 @@ export class CarMeets {
   }
 
   step(run, dt) {
-    const P = this.ctx.player, now = this.racing.now();
+    const P = this.ctx.player, now = this.racing.now(), rule = run.route.rule;
     if (run.phase === 'count') {
       const D = P.driving;
       if (D) D.vx = D.vz = D.speed = 0;
+      if (P.riding) this.ctx.bike.speed = 0;
       const n = Math.ceil((run.at - now) / 1000);
       if (n !== run.beep && n > 0) {
         run.beep = n;
@@ -324,7 +318,7 @@ export class CarMeets {
       this.ctx.sound?.chime?.([1320]);
     }
     run.time = Math.max(0, now - run.at);
-    if (!this.coupe) return this.stop('Left the coupe · out of the ' + run.route.short);
+    if (!rule.in(this)) return this.stop(rule.left + ' · out of the ' + run.route.short);
     if (Math.hypot(P.pos.x - this.last.x, P.pos.z - this.last.z) > JUMP) return this.stop(run.route.short + ' cancelled');
     if (!run.net && run.time > run.route.plan.cap) return this.stop(run.route.short + ' · out of time');
     const seq = run.route.plan.seq;
@@ -355,7 +349,7 @@ export class CarMeets {
       time = lob.wait || lob.busy ? '' : clock(lob.ends - this.racing.now());
       rows = lob.wait ? '<li>Connecting</li>' : lob.busy ? '<li>Race on · ' + lob.busy + ' racing</li><li>Next lobby opens after</li>'
         : lob.members.map((m) => '<li class="' + (m.ready ? 'ready' : '') + (m.me ? ' me' : '') + '">' + esc(m.name) + '<span>' + (m.ready ? 'Ready' : '') + '</span></li>').join('');
-      foot = lob.wait || lob.busy ? '' : !this.coupe ? 'Take a club coupe' : K.text('ready') + (ready ? ' to cancel ready' : ' to ready up');
+      foot = lob.wait || lob.busy ? '' : !route.rule.in(this) ? route.rule.need : K.text('ready') + (ready ? ' to cancel ready' : ' to ready up');
     } else if (run) {
       delete el.dataset.lobby;
       const { seq, per } = route.plan, def = route.def, n = seq.length / per, i = Math.min(Math.floor(run.k / per), n - 1);
@@ -363,8 +357,8 @@ export class CarMeets {
       if (run.phase === 'count') rows = '<li>Get ready · ' + Math.max(1, Math.ceil((run.at - this.racing.now()) / 1000)) + '</li>';
       else if (run.phase === 'wait') rows = '<li class="done">Finished · ' + lapClock(run.time) + '</li><li>Waiting for the others</li>';
       else {
-        const g = seq[run.k], stage = def.passes ? 'Pass ' + (i + 1) + ' of ' + n + (i % 2 ? ' · down' : ' · up') : 'Lap ' + (i + 1) + ' of ' + n;
-        rows = '<li>' + stage + '</li><li>' + (run.k === seq.length - 1 ? 'Finish' : 'Checkpoint ' + ((run.k % per) + 1) + ' of ' + per) + ' · ' + Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + ' m</li>';
+        const g = seq[run.k], stage = def.passes ? 'Pass ' + (i + 1) + ' of ' + n + (i % 2 ? ' · down' : ' · up') : n > 1 ? 'Lap ' + (i + 1) + ' of ' + n : '';
+        rows = (stage ? '<li>' + stage + '</li>' : '') + '<li>' + (run.k === seq.length - 1 ? 'Finish' : 'Checkpoint ' + ((run.k % per) + 1) + ' of ' + per) + ' · ' + Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + ' m</li>';
       }
       if (run.net && run.phase !== 'count') {
         const f = this.racing.field();
