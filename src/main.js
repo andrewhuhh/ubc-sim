@@ -1539,6 +1539,7 @@ const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, int
 const warming = warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene });
 let last = performance.now();
 let wetReady = false;
+let warmed = false;
 let benching = false, graphicsPanel = null;
 
 function setGraphics(g) {
@@ -1743,6 +1744,7 @@ function frame(now) {
   quality.beforeRender();
   target = state === 'intro' ? null : resolveTarget();
   highlight.show(target?.hl, dt);
+  if (warmed) world.far.update(camera.position);
   prof.lap('uniforms');
   post.render(scene, camera);
   prof.lap('render');
@@ -1775,6 +1777,7 @@ requestAnimationFrame(frame);
 setStatus('Preparing shaders…');
 setProgress(0.9);
 await warming;
+warmed = true;
 bootMark('shaders');
 if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
   setStatus('Tuning graphics…');
