@@ -30,6 +30,7 @@ import { indexLots } from './lotdata.js';
 import { addYards } from './yards.js';
 import { addKerbside } from './kerbside.js';
 import { addBackyards } from './backyards.js';
+import { addStreetLights, residentialRoads } from './streetlights.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -387,7 +388,8 @@ export function buildWorld(data, renderer) {
   bootMark('grass', group);
   const plants = addVegetation(data, group);
   bootMark('vegetation', group);
-  const lamps = addLamps(data, group, paintMaterial);
+  const streetLights = DISTRICT === 'ubc' ? addStreetLights({ data, lots, group, paint: paintMaterial }) : { heads: [], update() {}, setGlow() {} };
+  const lamps = addLamps(data, group, paintMaterial, DISTRICT === 'ubc' ? residentialRoads(data, lots) : null, streetLights.heads);
   bootMark('lamps', group);
   const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
   bootMark('signage', group);
@@ -444,6 +446,7 @@ export function buildWorld(data, renderer) {
       plants.update(focus);
       forest.update(focus);
       lamps.update(focus);
+      streetLights.update(focus);
       signage.update(focus);
       amenities.update(focus);
       furniture.update(focus);
@@ -461,6 +464,7 @@ export function buildWorld(data, renderer) {
       buildings.setGlow(v);
       landmarks.setGlow(v);
       lamps.setGlow(v);
+      streetLights.setGlow(v);
       pools.setGlow(v);
       storefronts.setGlow(v);
     },
