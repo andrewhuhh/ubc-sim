@@ -13,14 +13,15 @@ import { Coast } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
+import { FAB, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
 import { BOAT_FISH, offshoreZone } from './offshore.js';
 import { request } from '../../net/ledger.js';
-import { serverNow } from '../../net/account.js';
+import { serverNow, account } from '../../net/account.js';
 import { weatherAt } from '../../core/gametime.js';
 import { LINE } from '../../economy/actions.js';
 import { items, room, FULL } from '../../economy/inventory.js';
 import { store } from '../../core/store.js';
-import { price } from '../../economy/prices.js';
+import { price, fabledBounty } from '../../economy/prices.js';
 import { money, owns } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
@@ -33,14 +34,18 @@ const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
 const PERFECT = 0.95;
 const LINE_IN = 2;
+/** How long a Fabled's breach lasts, and how long it lies at the surface after it is landed, in s. */
+const LEAP_FULL = 1.5, RELEASE = 7;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'retrieve', 'snag']);
 /** A press held longer than this (s) reels in instead of tapping a lure that is worked with taps. */
 const TAP_HOLD = 0.2;
 /** Working a snag free: sweeps of the view this far (rad) each way, or (braid) this long (s) in the red band. */
 const SWEEP = { rad: 0.35, n: 4 }, RIP = 0.9;
-const HINTS = ['Something nibbled', "Something's on", 'Something strong!', 'Something big!', 'It is glowing?!'];
+const HINTS = ['Something nibbled', "Something's on", 'Something strong!', 'Something big!', 'It is glowing?!', 'Something enormous!'];
 const PHRASE = { ubccard: 'a lost UBCcard', textbook: 'a soggy MATH 100 textbook', cookie: 'a Blue Chip cookie', compass: 'a Compass card', lock: 'a bike lock', boot: 'an old boot', cone: 'a traffic cone', can: 'a pop can', kelp: 'a tangle of bull kelp' };
-const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '' };
+const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '', coil: 'Coiling!', unwind: 'Unwound!', tangle: 'Tangled!', ink: 'Ink!', thrash: 'Slack!', slack: 'Nice!', cut: 'Bitten through!' };
+/** The alert style each Fabled move takes (fishing.css .fr-alert). */
+const ALERT_KIND = { coil: 'warn', unwind: 'clean', tangle: 'run', ink: 'warn', thrash: 'run', slack: 'clean', cut: 'run' };
 /** A hook this soon after a nibble (ms) strikes at the nibble and loses the bait. */
 const NIB_TELL = 450;
 /** The mouse button, plus the Cast / reel key when one is bound. */
@@ -121,6 +126,8 @@ export class Fishing {
     this.mouseHeld = false;
     this.keyHeld = false;
     this.touchHeld = false;
+    this.sweepKeys = { left: false, right: false };
+    this.touchSweep = 0;
     this.pressed = false;
     this.esc = () => this.toggle(false);
     this.cardUntil = 0;
@@ -295,11 +302,11 @@ export class Fishing {
       power: el('div', 'fish-power', '<span>Cast</span><div><i></i></div>'),
       bite: el('div', 'fish-bite', '<b>!</b>'),
       tackle: el('div', 'fish-tackle', '<span></span><div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div>'),
-      reel: el('div', 'fish-reel', '<b class="fr-hint"></b><div class="fr-phase"><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div><div class="fr-line" title="Line tension"><i></i></div><b class="fr-alert"></b></div><div class="fr-stam"><span>Stamina</span><div><i></i></div></div><div class="fr-keys"></div>'),
+      reel: el('div', 'fish-reel', '<b class="fr-hint"></b><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div><div class="fr-line" title="Line tension"><i></i></div><b class="fr-alert"></b></div><div class="fr-stam"><span>Stamina</span><div><i></i></div></div><div class="fr-head" title="Line angle"><i></i><b></b></div><div class="fr-keys"></div>'),
       card: dismissable(el('div', 'fish-card', '<img alt=""><div class="fc-text"><b class="fc-name"></b><span class="fc-size"></span><span class="fc-grade"></span><span class="fc-note"></span></div><b class="fc-price"></b>')),
     };
     const r = this.el.reel;
-    Object.assign(this.el, { tkName: this.el.tackle.querySelector('span'), tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), powerBar: this.el.power.querySelector('i'), hint: r.querySelector('.fr-hint'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), keys: r.querySelector('.fr-keys'), icon: this.el.card.querySelector('img') });
+    Object.assign(this.el, { tkName: this.el.tackle.querySelector('span'), tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), powerBar: this.el.power.querySelector('i'), hint: r.querySelector('.fr-hint'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b'), keys: r.querySelector('.fr-keys'), icon: this.el.card.querySelector('img') });
   }
 
   bindInput() {
@@ -322,14 +329,23 @@ export class Fishing {
         this.keyHeld = true;
       }
     });
-    addEventListener('keyup', (e) => { if (K.is(e, 'cast')) this.keyHeld = false; });
+    addEventListener('keydown', (e) => {
+      if (isTyping(e) || !this.mg?.fab) return;
+      if (K.is(e, 'left')) this.sweepKeys.left = true;
+      if (K.is(e, 'right')) this.sweepKeys.right = true;
+    });
+    addEventListener('keyup', (e) => {
+      if (K.is(e, 'cast')) this.keyHeld = false;
+      if (K.is(e, 'left')) this.sweepKeys.left = false;
+      if (K.is(e, 'right')) this.sweepKeys.right = false;
+    });
     this.ctx.canvas.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || !this.equipped || this.stowed || !playing()) return;
       this.pressed = true;
       this.mouseHeld = true;
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseHeld = false; });
-    addEventListener('blur', () => { this.mouseHeld = this.keyHeld = false; });
+    addEventListener('blur', () => { this.mouseHeld = this.keyHeld = this.sweepKeys.left = this.sweepKeys.right = false; });
   }
 
   get hold() {
@@ -369,7 +385,7 @@ export class Fishing {
       }
       case 'snag': return (this.castRod?.tackle?.rip ? 'Hold ' + castKeys() + ' in the red to rip free' : 'Sweep the view side to side to pull free') + ' · ' + K.hint('rod') + ' Cut line';
       case 'bite': return castKeys() + ' Hook it!';
-      case 'reel': return 'Hold to lift the bar and keep the fish inside it' + (this.mg?.F.runs ? (this.mg.R?.red ? ' · keep the tension in the red' : ' · let go when it runs') : '');
+      case 'reel': return this.mg?.fab ? 'Keep it in the bar · sweep against the pull' : 'Hold to lift the bar and keep the fish inside it' + (this.mg?.F.runs ? (this.mg.R?.red ? ' · keep the tension in the red' : ' · let go when it runs') : '');
       default: return '';
     }
   }
@@ -421,6 +437,7 @@ export class Fishing {
       this.sendRod();
       return;
     }
+    if (this.mg?.fab) this.telegraph('lost', this.mg.fab);
     if (this.state === 'snag') this.unsnag('cut');
     else if (this.state === 'wait' && this.bait) this.reelIn();
     this.equipped = false;
@@ -431,6 +448,7 @@ export class Fishing {
     this.mg = null;
     this.leap = null;
     this.taken = null;
+    this.release = null;
     this.shade.visible = false;
     this.view.hide();
     for (const k of ['power', 'bite', 'reel', 'tackle']) this.el[k].hidden = true;
@@ -480,7 +498,7 @@ export class Fishing {
     }
     const cast = (this.bait = { line: null }), boat = !!this.boat();
     const xz = (x, z) => [Math.round(x * 100) / 100, Math.round(z * 100) / 100];
-    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(this.castRod ? { rod: this.castRod.id } : {}), ...(boat ? { boat: 1 } : {}), ...(this.ctx.ambush ? { amb: 1 } : {}) }).then((r) => {
+    request({ t: 'cast', zone: this.zone.id, perfect: this.perfect, d: Math.round(this.d * 10) / 10, at: xz(this.land.x, this.land.z), p: xz(...this.thrownFrom), ...(this.castRod ? { rod: this.castRod.id } : {}), ...(boat ? { boat: 1 } : {}), ...(this.ctx.ambush ? { amb: 1 } : {}), ...(this.ctx.fabled ? { fab: 1 } : {}) }).then((r) => {
       if (this.bait !== cast) return;
       if (!r.ok) {
         this.bait = null;
@@ -558,13 +576,21 @@ export class Fishing {
     this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms });
   }
 
-  /** Starts the fight for the hooked catch `c`, hooked `r` ms after its bite; `opts` as newFight's (fishloot.js). */
+  /** Starts the fight for the hooked catch `c`, hooked `r` ms after its bite; `opts` as newFight's (fishloot.js). A Fabled gets its own fight (fabled.js). */
   fight(c, r, opts = {}) {
-    const m = (this.mg = newFight(c, this.rand, opts));
+    const fab = c.item.tier === 5, m = (this.mg = fab ? newFabledFight(c, this.rand) : newFight(c, this.rand, opts));
     this.q = { r, in: 0, run: 0, s: 0, l: 0, out: 0, hi: false };
     this.el.hint.textContent = HINTS[c.item.kind === 'junk' ? 0 : c.item.tier];
-    this.el.reel.className = 'tier' + m.tier + (m.F.runs ? ' fight' : '') + (m.phase ? ' legend' : '') + (m.R?.red ? ' redline' : '');
-    this.el.keys.innerHTML = document.body.classList.contains('touch') ? 'Hold the rod button' : 'Hold ' + castKeys();
+    this.el.reel.className = 'tier' + m.tier + (m.F.runs ? ' fight' : '') + (m.phase ? ' legend' : '') + (m.R?.red ? ' redline' : '') + (fab ? ' fabled' : '');
+    const touch = document.body.classList.contains('touch');
+    this.el.keys.innerHTML = (touch ? 'Hold the rod button' : 'Hold ' + castKeys()) + (fab ? ' · ' + (touch ? 'stick' : K.hint('left') + K.hint('right')) + ' sweep' : '');
+    this.sweepKeys.left = this.sweepKeys.right = false;
+    this.release = null;
+    if (fab) {
+      this.ctx.tips.show('fabled');
+      this.telegraph('on', c.item.id);
+      this.sendClock = 0;
+    }
     this.el.alert.textContent = '';
     this.el.reel.hidden = false;
     this.tone('triangle', 320, 760, 0.1, 0.07);
@@ -575,9 +601,23 @@ export class Fishing {
     this.setState('reel');
   }
 
+  /** Where the player points the rod in a Fabled fight: -1 left to 1 right, from the strafe keys or the touch stick. */
+  get sweep() {
+    return clamp((this.sweepKeys.right ? 1 : 0) - (this.sweepKeys.left ? 1 : 0) + this.touchSweep, -1, 1);
+  }
+
   stepReel(dt, hold) {
     const m = this.mg, q = this.q;
-    for (const ev of stepFight(m, dt, hold)) this.onFight(ev, m);
+    for (const ev of m.fab ? stepFabled(m, dt, hold, this.sweep) : stepFight(m, dt, hold)) this.onFight(ev, m);
+    if (m.fab && (this.sendClock -= dt) <= 0) {
+      this.sendClock = 0.25;
+      this.sendRod();
+    }
+    if (m.fab && Math.abs(m.pull) > 0.3 && (this.humClock = (this.humClock || 0) - dt) <= 0) {
+      const P = this.ctx.player.pos, yaw = this.ctx.cam.yaw, side = Math.sign(m.pull) * 5;
+      this.humClock = 0.35;
+      this.tone('sine', 140 + Math.abs(m.pull) * 90, 150 + Math.abs(m.pull) * 110, 0.3, 0.03 + m.tension * 0.03, 0, this.tmp.set(P.x + Math.cos(yaw) * side, P.y, P.z - Math.sin(yaw) * side));
+    }
     if (m.run > 0) q.run += dt;
     else if (m.inside) { q.in += dt; q.out = 0; }
     else if ((q.out += dt) > 1 && q.out - dt <= 1) q.l++;
@@ -599,19 +639,38 @@ export class Fishing {
     }
     if (this.leap) {
       this.leap.t += dt;
-      if (this.leap.t > 0.85) {
+      if (this.leap.t > (this.leap.full ? LEAP_FULL : 0.85)) {
         this.leap = null;
         this.view.hide();
-        this.splash(2);
-        this.ring(this.land, 1.4);
+        this.splash(this.mg?.fab ? 5 : 2);
+        this.ring(this.land, this.mg?.fab ? 3 : 1.4);
       }
     }
     if (m.result) this.finish(m.result);
   }
 
   onFight(ev, m) {
-    if (ev in ALERTS) this.alert(ev === 'phase' ? PHASES[m.phase] + '!' : ALERTS[ev], ev);
+    if (ev in ALERTS) this.alert(ev === 'phase' ? (m.fab ? phaseOf(m) : PHASES[m.phase]) + '!' : ALERTS[ev], ALERT_KIND[ev] || ev);
     switch (ev) {
+      case 'coil':
+      case 'thrash':
+        this.noise(0.5, 'bandpass', 500, 1400, 0.09, 2);
+        this.tone('sawtooth', 140, 90, 0.35, 0.06);
+        this.ring(this.land, 2.2);
+        break;
+      case 'ink':
+        this.noise(0.8, 'lowpass', 600, 200, 0.08, 0.7);
+        break;
+      case 'unwind':
+      case 'slack':
+        this.tone('triangle', 1046.5, 1318.5, 0.18, 0.06);
+        break;
+      case 'tangle':
+        this.tone('sawtooth', 300, 120, 0.3, 0.06);
+        break;
+      case 'pull':
+        if (m.fab) this.tone('sawtooth', 110, 150, 0.25, 0.03);
+        break;
       case 'warn':
         this.tone('square', 880, 880, 0.06, 0.035);
         this.tone('square', 880, 880, 0.06, 0.035, 0.11);
@@ -621,10 +680,12 @@ export class Fishing {
         this.ring(this.land, 1);
         break;
       case 'breach':
-        this.splash(3);
-        this.ring(this.land, 1.6);
-        this.leap = { t: 0 };
-        this.view.show(this.catch.item, this.catch.cm, this.catch.shiny);
+        this.splash(m.fab ? 6 : 3);
+        this.ring(this.land, m.fab ? 3.2 : 1.6);
+        this.leap = { t: 0, full: !!m.fab, side: Math.sign(m.pull) || 1 };
+        if (m.fab) this.view.showFull(this.catch.item, this.catch.cm);
+        else this.view.show(this.catch.item, this.catch.cm, this.catch.shiny);
+        if (m.fab) this.sendRod();
         break;
       case 'clean':
         this.tone('triangle', 1046.5, 1318.5, 0.18, 0.06);
@@ -657,9 +718,10 @@ export class Fishing {
     this.view.hide();
     this.myLine.color.copy(this.lineMat.color);
     const prev = this.book.data.species[it.id];
-    const fight = { r: q.r, f: Math.round((q.in / Math.max(0.01, m.t - q.run)) * 100) / 100, s: q.s, l: q.l, t: Math.round(m.t * 1000) };
+    const fight = { r: q.r, f: Math.round((q.in / Math.max(0.01, m.t - q.run)) * 100) / 100, s: q.s, l: q.l, t: Math.round(m.t * 1000), ...(m.fab ? { u: m.misses } : {}) };
     if (ok && c.line.am) return this.ambush(c, fight);
     request({ t: 'land', won: ok, line: c.line, ...(ok ? { q: fight } : {}) }).then((r) => this.graded(r, it, prev?.x || 0));
+    if (m.fab) this.telegraph(ok ? 'won' : 'lost', it.id);
     if (ok) {
       if (it.msgs) c.msg = c.line.m ?? Math.floor(Math.random() * it.msgs.length);
       this.showCard(c, true);
@@ -667,8 +729,13 @@ export class Fishing {
         this.sting();
         this.ctx.chat?.system('✦ You caught a shiny ' + it.name + '!');
       } else this.jingle(it.kind === 'junk' ? -1 : it.tier);
-      this.view.show(it, c.cm, c.shiny);
-      this.showUntil = performance.now() + 6000;
+      if (m.fab) {
+        this.view.showFull(it, c.cm);
+        this.release = { t: 0, at: this.land.clone(), yaw: this.ctx.cam.yaw + Math.PI / 2 };
+        this.splash(6);
+        this.ring(this.land, 3.4);
+      } else this.view.show(it, c.cm, c.shiny);
+      this.showUntil = performance.now() + (m.fab ? RELEASE * 1000 : 6000);
       this.ctx.net?.send('fishcatch', c.shiny ? { id: it.id, kg: c.kg, s: 1 } : { id: it.id, kg: c.kg });
     } else {
       const snap = result === 'snap';
@@ -705,7 +772,9 @@ export class Fishing {
     this.ring(this.land, 1.2);
     this.tone('sawtooth', 110, 45, 0.5, 0.1);
     this.noise(0.3, 'highpass', 2600, 4200, 0.06, 0.6);
-    this.ctx.toast('Something took your catch!', AMBUSH.beat + 600);
+    const fab = FAB[c.line.am.id];
+    this.ctx.toast(fab ? 'Something enormous took it!' : 'Something took your catch!', AMBUSH.beat + 600);
+    this.shadeK = fab ? fab.cm[0] / 100 / 8.4 : 1;
     this.shade.rotation.y = this.ctx.cam.yaw;
     this.setState('ambush');
   }
@@ -714,6 +783,7 @@ export class Fishing {
     const line = this.taken.line;
     this.taken = null;
     this.shade.visible = false;
+    this.shadeK = 1;
     this.catch = catchOf(line.id, line.kg, line.shiny);
     this.catch.line = line;
     this.fight(this.catch, 0, { rod: this.castRod, ambush: true });
@@ -721,6 +791,7 @@ export class Fishing {
 
   /** The server turned down the hook: the fish is gone. */
   spat(text) {
+    if (this.mg?.fab) this.telegraph('lost', this.mg.fab);
     this.el.reel.hidden = true;
     this.mg = null;
     this.catch = null;
@@ -734,10 +805,18 @@ export class Fishing {
     this.lineOut();
   }
 
+  /** Tells the room about this player's Fabled fight when no region will (offline, or no account); the region announces it otherwise (server/news.js). */
+  telegraph(st, id) {
+    if (account.online && this.ctx.net?.kind === 'relay') return;
+    const parts = fabledNotice(st, this.ctx.look()?.name || 'You', id, this.zone?.name);
+    if (parts) this.ctx.chat?.notice(parts, 'system fabled');
+  }
+
   /** Shows the server's grade for a landed catch. `x` is the species' Excellent count before. */
   graded(r, it, x) {
     if (!r?.ok) return;
     if (Number.isInteger(r.sk)) this.sk = r.sk;
+    if (it.fabled && Number.isInteger(r.c) && this.el.card.dataset.id === it.id) this.el.card.querySelector('.fc-price').textContent = money(r.c);
     if (!r.g) return;
     const el = this.el.card, g = el.querySelector('.fc-grade'), star = starsOf({ x: x + (r.g === 3 ? 1 : 0) }) - starsOf({ x });
     if (el.hidden || el.dataset.id !== it.id) return;
@@ -954,8 +1033,8 @@ export class Fishing {
     el.querySelector('.fc-size').textContent = ok ? [c.kg ? fmtKg(c.kg) : '', c.cm ? c.cm + ' cm' : ''].filter(Boolean).join(' · ') : snap ? 'Line snapped' : 'Got away';
     el.querySelector('.fc-grade').textContent = '';
     el.querySelector('.fc-grade').className = 'fc-grade';
-    el.querySelector('.fc-note').textContent = ok && it.msgs && c.msg !== undefined ? '\u201c' + it.msgs[c.msg] + '\u201d' : '';
-    el.querySelector('.fc-price').textContent = !ok ? '' : it.release ? 'Released · photo ' + money(price({ k: 'photo', id: it.id, kg: c.kg, shiny: c.shiny })) : money(price({ k: 'catch', id: it.id, kg: c.kg, shiny: c.shiny }));
+    el.querySelector('.fc-note').textContent = ok && it.msgs && c.msg !== undefined ? '\u201c' + it.msgs[c.msg] + '\u201d' : ok && it.fabled ? 'Released · trophy mount added' : '';
+    el.querySelector('.fc-price').textContent = !ok ? '' : it.fabled ? money(fabledBounty(it.id)) : it.release ? 'Released · photo ' + money(price({ k: 'photo', id: it.id, kg: c.kg, shiny: c.shiny })) : money(price({ k: 'catch', id: it.id, kg: c.kg, shiny: c.shiny }));
     el.hidden = false;
     el.classList.remove('pop');
     void el.offsetWidth;
@@ -1055,7 +1134,8 @@ export class Fishing {
         break;
       case 'reel':
         if (run) this.stepReel(run, hold);
-        if (this.mg) tilt = 0.7 - (hold ? 0.2 : 0) + Math.sin(this.time * 23) * 0.03 * (0.3 + this.mg.d);
+        if (this.mg?.fab) tilt = 0.42 - (hold ? 0.18 : 0) + Math.sin(this.time * 31) * 0.05 * (0.4 + this.mg.tension);
+        else if (this.mg) tilt = 0.7 - (hold ? 0.2 : 0) + Math.sin(this.time * 23) * 0.03 * (0.3 + this.mg.d);
         rate = 12;
         break;
       case 'ambush': {
@@ -1064,7 +1144,7 @@ export class Fishing {
         rate = 22;
         this.shade.visible = true;
         this.shade.position.set(this.land.x + Math.cos(this.ctx.cam.yaw) * side, this.land.y + 0.02, this.land.z - Math.sin(this.ctx.cam.yaw) * side);
-        this.shade.scale.setScalar(2.6 + u * 1.6);
+        this.shade.scale.setScalar((2.6 + u * 1.6) * (this.shadeK || 1));
         this.shade.material.opacity = 0.75 * Math.min(1, t / 0.2) * (1 - Math.max(0, u - 0.75) / 0.25);
         if (u >= 1 && this.taken?.line) this.ambushFight();
         break;
@@ -1087,7 +1167,8 @@ export class Fishing {
 
   updateRig(dt, cam, avatar, camera, P) {
     const r = this.rig, fp = cam.fpView;
-    const roll = this.state === 'reel' && this.mg ? Math.sin(this.time * 9) * 0.06 * (0.4 + this.mg.d) : this.state === 'wait' && this.winding ? Math.sin(this.time * 14) * 0.05 : this.state === 'snag' ? Math.sin(this.time * 31) * 0.03 + this.dip * 0.08 * (this.snagged?.dir || 0) : 0;
+    const m = this.state === 'reel' ? this.mg : null;
+    const roll = m?.fab ? -m.rod * 0.45 - Math.max(0, Math.sin(this.time * 17)) * 0.1 * m.pull : m ? Math.sin(this.time * 9) * 0.06 * (0.4 + m.d) : this.state === 'wait' && this.winding ? Math.sin(this.time * 14) * 0.05 : this.state === 'snag' ? Math.sin(this.time * 31) * 0.03 + this.dip * 0.08 * (this.snagged?.dir || 0) : 0;
     r.rod.visible = !fp && !this.stowed;
     this.fp.visible = fp && !this.stowed;
     if (fp) {
@@ -1101,7 +1182,24 @@ export class Fishing {
       this.tip.copy(this.poseRod(r.rod, avatar, this.tilt, roll));
     }
     this.placeBobber(dt, r, P);
-    this.placeCatch();
+    this.placeShade();
+    this.placeCatch(dt);
+  }
+
+  /** A Fabled's shadow under the water past the bobber, as long as the creature, drifting with its pull. */
+  placeShade() {
+    const m = this.mg;
+    if (this.state === 'ambush') return;
+    if (!m?.fab || this.state !== 'reel' || this.leap?.full) {
+      this.shade.visible = false;
+      return;
+    }
+    const yaw = this.ctx.cam.yaw, k = this.catch.cm / 100, off = m.pull * k * 0.25, out = k * 0.3;
+    this.shade.visible = true;
+    this.shade.position.set(this.bob.x + Math.cos(yaw) * off - Math.sin(yaw) * out, this.land.y + 0.02, this.bob.z - Math.sin(yaw) * off - Math.cos(yaw) * out);
+    this.shade.rotation.y = yaw + m.pull * 0.4;
+    this.shade.scale.setScalar(k * 0.5);
+    this.shade.material.opacity = (m.phase === 2 ? 0.3 : 0.62) + Math.sin(this.time * 1.7) * 0.06;
   }
 
   dressFp() {
@@ -1113,9 +1211,27 @@ export class Fishing {
     this.sleeveMat.color.set(arm.kind === 'long' ? arm.sleeve : arm.skin);
   }
 
-  placeCatch() {
+  placeCatch(dt) {
     const v = this.view;
     if (!v.item) return;
+    const yaw0 = this.ctx.cam.yaw;
+    if (this.leap?.full) {
+      const u = Math.min(1, this.leap.t / LEAP_FULL), k = v.k, s = this.leap.side;
+      this.tmp.set(this.bob.x + Math.cos(yaw0) * (u - 0.5) * k * 0.6 * s - Math.sin(yaw0) * k * 0.3, this.land.y + Math.sin(Math.PI * u) * k * 0.32 - k * 0.06, this.bob.z - Math.sin(yaw0) * (u - 0.5) * k * 0.6 * s - Math.cos(yaw0) * k * 0.3);
+      v.pose(this.tmp, yaw0 + (s > 0 ? 0 : Math.PI), (0.5 - u) * 1.5, Math.sin(u * Math.PI) * 0.4);
+      return;
+    }
+    if (this.release && v.full) {
+      const r = this.release, sink = Math.max(0, r.t - (RELEASE - 2)) * v.k * 0.08;
+      r.t += dt;
+      if (r.t > RELEASE) {
+        this.release = null;
+        return v.hide();
+      }
+      this.tmp.copy(r.at).setY(this.surface(this.zone, r.at.x, r.at.z) - v.k * 0.03 - sink);
+      v.pose(this.tmp, r.yaw + Math.sin(r.t * 0.35) * 0.25, Math.sin(r.t * 0.8) * 0.04, Math.sin(r.t * 0.9) * 0.12);
+      return;
+    }
     if (this.leap) {
       const u = Math.min(1, this.leap.t / 0.85), yaw = this.ctx.cam.yaw;
       this.tmp.set(this.land.x + Math.cos(yaw) * (u - 0.5) * 2.2, this.land.y + Math.sin(Math.PI * u) * 1.9 - 0.4 + v.k * 0.5, this.land.z - Math.sin(yaw) * (u - 0.5) * 2.2);
@@ -1177,12 +1293,12 @@ export class Fishing {
       } else if (tk) y = this.land.y - 0.2 - this.dip * 0.1;
       this.bob.set(x, y, z);
     } else if (s === 'reel' && this.mg) {
-      const k = this.mg.prog * 0.6;
-      const side = (this.mg.fish - 0.5) * 3;
+      const fab = this.mg.fab, k = fab ? 0 : this.mg.prog * 0.6;
+      const side = fab ? this.mg.show * 7 : (this.mg.fish - 0.5) * 3;
       const x = this.land.x + (P.pos.x - this.land.x) * k + Math.cos(this.ctx.cam.yaw) * side;
       const z = this.land.z + (P.pos.z - this.land.z) * k - Math.sin(this.ctx.cam.yaw) * side;
-      this.bob.set(x, this.land.y - 0.04 + Math.sin(this.time * 11) * 0.02, z);
-      sag = 0.01;
+      this.bob.set(x, this.land.y - (fab && this.mg.phase === 2 ? 0.35 : 0.04) + Math.sin(this.time * 11) * 0.02, z);
+      sag = fab ? 0 : 0.01;
     } else if (s === 'ambush') {
       const k = Math.min(1, this.t / 0.2), shake = 0.14 * (1 - Math.min(1, this.t / 1.2));
       this.bob.set(this.land.x + Math.sin(this.time * 31) * shake, this.land.y - 0.4 * k, this.land.z + Math.cos(this.time * 27) * shake);
@@ -1246,7 +1362,12 @@ export class Fishing {
       el.tension.style.height = (m.tension * 100).toFixed(1) + '%';
       el.stamina.style.width = (m.stamina * 100).toFixed(1) + '%';
       el.pips.forEach((p, i) => p.classList.toggle('on', i < m.phase));
-      if (m.phase) el.phaseName.textContent = PHASES[m.phase];
+      if (m.phase) el.phaseName.textContent = m.fab ? phaseOf(m) : PHASES[m.phase];
+      if (m.fab) {
+        for (const [k, on] of [['ink', m.ink > 0], ['sound', m.phase === 2], ['band', m.band], ['wrong', m.wrong], ['against', m.against], ['coil', !!m.coil], ['thrash', m.thrash > 0]]) el.reel.classList.toggle(k, on);
+        el.pull.style.transform = 'rotate(' + (m.show * 55).toFixed(1) + 'deg)';
+        el.rodMark.style.left = (50 + m.rod * 42).toFixed(1) + '%';
+      }
       this.myLine.color.setRGB(0.14 + m.tension * 0.75, 0.15 - m.tension * 0.1, 0.18 - m.tension * 0.1);
       el.zoneEl.style.bottom = (m.zone * 100).toFixed(2) + '%';
       el.zoneEl.style.height = (m.zoneH * 100).toFixed(2) + '%';
@@ -1278,8 +1399,17 @@ export class Fishing {
 
   sendRod(to) {
     const wet = this.equipped && ['wait', 'bite', 'reel', 'ambush', 'snag'].includes(this.state);
-    const f = this.equipped && this.myFinish(), rod = this.equipped && this.rod;
-    this.ctx.net?.send('fishrod', { on: this.equipped ? 1 : 0, b: wet ? [+this.land.x.toFixed(2), +this.land.y.toFixed(2), +this.land.z.toFixed(2)] : null, ...(f ? { f } : {}), ...(rod ? { r: rod.id } : {}), ...(this.equipped && this.state === 'snag' ? { s: 1 } : {}) }, to);
+    const f = this.equipped && this.myFinish(), rod = this.equipped && this.rod, m = this.state === 'reel' && this.mg?.fab ? this.mg : null;
+    const fb = m && [m.fab, m.phase, +m.show.toFixed(2), +m.tension.toFixed(2), this.leap?.full ? 1 : 0, Math.round(this.catch.cm)];
+    this.ctx.net?.send('fishrod', { on: this.equipped ? 1 : 0, b: wet ? [+this.land.x.toFixed(2), +this.land.y.toFixed(2), +this.land.z.toFixed(2)] : null, ...(f ? { f } : {}), ...(rod ? { r: rod.id } : {}), ...(fb ? { fb } : {}), ...(this.equipped && this.state === 'snag' ? { s: 1 } : {}) }, to);
+  }
+
+  /** A remote player's Fabled fight from their 'fishrod' message: [id, phase, pull, tension, breaching, cm], checked, or null. */
+  remoteFight(fb) {
+    const f = Array.isArray(fb) && FAB[fb[0]];
+    if (!f) return null;
+    const n = (v, lo, hi) => clamp(Number.isFinite(v) ? v : lo, lo, hi);
+    return { id: f.id, item: f, phase: n(fb[1], 1, 5), pull: n(fb[2], -1, 1), tension: n(fb[3], 0, 1), breach: fb[4] === 1, cm: n(fb[5], f.cm[0], f.cm[1]) };
   }
 
   attachNet(net) {
@@ -1296,6 +1426,12 @@ export class Fishing {
       e.b = b;
       e.snag = d.s === 1;
       e.tackle = Object.hasOwn(ROD, d.r) ? ROD[d.r].tackle ?? null : null;
+      e.fb = b && this.remoteFight(d.fb);
+      if (e.fb?.breach && !e.leap) {
+        e.leap = { t: 0, side: Math.sign(e.fb.pull) || 1 };
+        e.release = null;
+        this.remoteView(e).showFull(e.fb.item, e.fb.cm);
+      }
       e.rig.rod.geometry = this.rodGeo(d.r, d.f);
       e.rig.bobber.geometry = this.lureGeo(e.tackle?.lure);
       e.rig.line.material = this.lineOf(d.r);
@@ -1308,6 +1444,14 @@ export class Fishing {
       if (e && now - e.lastCatch < 4000) return;
       if (e) e.lastCatch = now;
       const kg = clamp(Number(d.kg) || it.kg[0], it.kg[0], it.kg[1] * 1.5);
+      if (it.fabled) {
+        if (e?.p) {
+          this.remoteView(e).showFull(it, lengthOf(it, kg));
+          e.release = { t: 0, at: e.p.clone() };
+          e.leap = null;
+        }
+        return;
+      }
       const shiny = d.s === 1 && !!it.shiny;
       const what = it.kind === 'junk' ? 'fished up ' + PHRASE[it.id] : it.kind === 'treasure' ? 'fished up ' + (it.id === 'thunderbird' ? 'the ' : 'a ') + it.name + '!' : 'caught ' + (it.release ? '(and released) ' : '') + 'a ' + fmtKg(kg) + ' ' + (shiny ? '✦ shiny ' : '') + it.name + '!';
       this.ctx.chat?.system(peer.name + ' ' + what);
@@ -1321,7 +1465,8 @@ export class Fishing {
   dropRemote(id) {
     const e = this.remote.get(id);
     if (!e) return;
-    for (const o of [e.rig.rod, e.rig.bobber, e.rig.line, e.view?.root]) o?.removeFromParent();
+    for (const o of [e.rig.rod, e.rig.bobber, e.rig.line, e.view?.root, e.shade]) o?.removeFromParent();
+    e.shade?.material.dispose();
     e.rig.line.geometry.dispose();
     this.remote.delete(id);
   }
@@ -1333,24 +1478,64 @@ export class Fishing {
       const p = entries?.get(id);
       const root = p?.avatar?.root;
       const show = !!root && root.visible && root.parent === this.ctx.scene;
-      const r = e.rig;
+      const r = e.rig, fb = e.fb;
       r.rod.visible = r.line.visible = r.bobber.visible = show;
-      if (e.view?.item && (!show || e.b || performance.now() > e.showUntil)) e.view.hide();
-      if (!show) continue;
-      const tip = this.poseRod(r.rod, p.avatar, e.snag ? 1.35 + Math.sin(this.time * 24) * 0.02 : e.b ? 1.1 : 0.9, 0), tk = e.tackle;
+      if (e.view?.item && !e.view.full && (!show || e.b || performance.now() > e.showUntil)) e.view.hide();
+      if (!show) {
+        if (e.view?.full) e.view.hide();
+        e.leap = e.release = null;
+        if (e.shade) e.shade.visible = false;
+        continue;
+      }
+      const tip = this.poseRod(r.rod, p.avatar, fb ? 0.45 : e.snag ? 1.35 + Math.sin(this.time * 24) * 0.02 : e.b ? 1.1 : 0.9, fb ? -Math.max(0, Math.sin(this.time * 17)) * 0.1 * fb.pull : 0), tk = e.tackle;
       if (e.b) {
         e.p = e.p ? e.p.lerp(e.b, 1 - Math.exp(-dt * 6)) : e.b.clone();
-        const k = this.time + id.length, w = !e.snag && tk?.wander;
-        r.bobber.position.set(e.p.x + (w ? Math.sin(k * 0.37) * w : 0), e.p.y + (e.snag ? -0.3 : tk && !w ? (tk.beat ? -0.08 : -0.2) : 0.02 + Math.sin(k * 2.1) * 0.015), e.p.z + (w ? Math.cos(k * 0.29 + 1) * w : 0));
-        r.bobber.rotation.y = tk?.beat && !e.snag ? this.time * 14 : 0;
+        e.side = (e.side || 0) + ((fb ? fb.pull * 7 : 0) - (e.side || 0)) * (1 - Math.exp(-dt * 4));
+        const dx = e.p.x - root.position.x, dz = e.p.z - root.position.z, len = Math.hypot(dx, dz) || 1, k = this.time + id.length, w = !e.snag && !fb && tk?.wander;
+        const y = e.snag ? -0.3 : tk && !w && !fb ? (tk.beat ? -0.08 : -0.2) : 0.02 + Math.sin(k * 2.1) * 0.015 - (fb?.phase === 2 ? 0.35 : 0);
+        r.bobber.position.set(e.p.x - (dz / len) * e.side + (w ? Math.sin(k * 0.37) * w : 0), e.p.y + y, e.p.z + (dx / len) * e.side + (w ? Math.cos(k * 0.29 + 1) * w : 0));
+        r.bobber.rotation.y = tk?.beat && !e.snag && !fb ? this.time * 14 : 0;
       } else {
         e.p = null;
+        e.side = 0;
         r.bobber.position.set(tip.x, tip.y - HANG, tip.z);
         r.bobber.rotation.y = 0;
       }
-      this.drawLine(r, tip, r.bobber.position, e.snag ? 0 : e.b ? 0.12 : 0.05);
-      if (e.view?.item) e.view.place(this.tmp.copy(SHOW).applyMatrix4(p.avatar.root.matrixWorld), this.time, e.view.item.kind === 'fish' ? 1 : 0.3);
+      this.drawLine(r, tip, r.bobber.position, fb || e.snag ? 0 : e.b ? 0.12 : 0.05);
+      this.remoteFabled(e, dt, root);
+      if (e.view?.item && !e.view.full) e.view.place(this.tmp.copy(SHOW).applyMatrix4(p.avatar.root.matrixWorld), this.time, e.view.item.kind === 'fish' ? 1 : 0.3);
     }
+  }
+
+  /** A remote player's Fabled, as their line shows it: its shadow past the bobber, its breaches and its release, full size. */
+  remoteFabled(e, dt, root) {
+    const fb = e.fb, v = e.view, bob = e.rig.bobber.position;
+    const dx = bob.x - root.position.x, dz = bob.z - root.position.z, len = Math.hypot(dx, dz) || 1, fx = dx / len, fz = dz / len;
+    if (fb && e.b && !e.leap) {
+      if (!e.shade) this.ctx.scene.add((e.shade = new THREE.Mesh(this.shade.geometry, this.shade.material.clone())));
+      const k = fb.cm / 100;
+      e.shade.visible = true;
+      e.shade.position.set(bob.x + fx * k * 0.3, e.p.y + 0.02, bob.z + fz * k * 0.3);
+      e.shade.rotation.y = Math.atan2(-fx, -fz);
+      e.shade.scale.setScalar(k * 0.5);
+      e.shade.material.opacity = fb.phase === 2 ? 0.3 : 0.6;
+    } else if (e.shade) e.shade.visible = false;
+    if (!v?.full) return;
+    if (e.leap) {
+      const u = Math.min(1, (e.leap.t += dt) / LEAP_FULL), k = v.k, s = e.leap.side, a = (u - 0.5) * k * 0.6 * s;
+      v.pose(this.tmp.set(bob.x - fz * a + fx * k * 0.3, (e.p?.y ?? bob.y) + Math.sin(Math.PI * u) * k * 0.32 - k * 0.06, bob.z + fx * a + fz * k * 0.3), Math.atan2(-s * fx, -s * fz), (0.5 - u) * 1.5, Math.sin(u * Math.PI) * 0.4);
+      if (u >= 1) {
+        e.leap = null;
+        v.hide();
+      }
+    } else if (e.release) {
+      const rl = e.release, sink = Math.max(0, rl.t - (RELEASE - 2)) * v.k * 0.08;
+      if ((rl.t += dt) > RELEASE) {
+        e.release = null;
+        return v.hide();
+      }
+      v.pose(this.tmp.copy(rl.at).setY(rl.at.y - v.k * 0.03 - sink), Math.atan2(-fx, -fz) + Math.sin(rl.t * 0.35) * 0.25, Math.sin(rl.t * 0.8) * 0.04, Math.sin(rl.t * 0.9) * 0.12);
+    } else v.hide();
   }
 
   audio() {
@@ -1427,6 +1612,14 @@ export class Fishing {
   }
 
   jingle(tier, delay = 0) {
+    if (tier === 5) {
+      this.noise(1.6, 'lowpass', 900, 200, 0.12, 0.6, delay);
+      [196, 261.63, 392, 523.25, 783.99, 1046.5, 1567.98, 2093].forEach((f, i) => {
+        this.tone('triangle', f, f, 0.9, 0.09, delay + 0.2 + i * 0.12);
+        this.tone('sine', f / 2, f / 2, 1.1, 0.05, delay + 0.2 + i * 0.12);
+      });
+      return;
+    }
     const notes = tier < 0 ? [523.25, 493.88] : tier === 0 ? [523.25, 659.25, 783.99] : tier === 1 ? [523.25, 659.25, 783.99, 1046.5] : tier === 2 ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : tier === 3 ? [440, 554.37, 659.25, 880, 1108.73, 1318.5] : [392, 523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093];
     notes.forEach((f, i) => {
       this.tone('triangle', f, f, 0.5, 0.1, delay + i * 0.09);

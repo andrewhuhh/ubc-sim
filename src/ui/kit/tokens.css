@@ -119,13 +119,19 @@
   --ui-glass: rgba(10, 22, 42, 0.26);
   --ui-glass-hover: rgba(10, 22, 42, 0.45);
   --ui-glass-line: rgba(255, 255, 255, 0.28);
+  --ui-fabled: #2fe3d0;
+  --ui-fabled-ink: #0b6a62;
+  --ui-fabled-hi: #8ff5e8;
+  --ui-fabled-glow: 0 4px 26px rgba(47, 227, 208, 0.55);
+  --ui-abyss: rgba(4, 14, 22, 0.94);
   /*
     Text pairs (contrast on the surface, WCAG AA needs 4.5):
       ink on paper 13.5, navy on paper 15.1, ink-2 on paper 5.6, ink-2 on paper-2 4.95,
       gold-ink on paper 5.4, red on paper 5.5, green-ink on paper 5.7, navy on gold 8.0,
-      paper on navy 15.1, on-shade on shade about 11.
-    Over the world, always with --ui-hud-shadow: paper, gold-hi, friend, up-hi and down-hi.
-    Not for text: ink-3 (3.0, disabled and decorative only), gold (1.9, fills only), green (3.8, fills and meters).
+      paper on navy 15.1, on-shade on shade about 11, fabled-ink on paper 6.0, fabled-hi on shade about 13.
+    Over the world, always with --ui-hud-shadow: paper, gold-hi, friend, up-hi, down-hi and fabled-hi.
+    Not for text: ink-3 (3.0, disabled and decorative only), gold (1.9, fills only), green (3.8, fills and meters),
+    fabled (1.4, fills and glows only).
   */
 
   --ui-border: var(--ui-bw) solid var(--ui-line);
