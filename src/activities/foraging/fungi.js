@@ -17,6 +17,8 @@ const SAFE_RADIUS = 250;
 const SPAWN_KEY = 'ubcsim.fungiSpawns';
 const tmpNormal = new THREE.Vector3();
 const MATERIALS = new Map();
+const DRAW_RADIUS = 220;
+const BATCH_MATERIAL = new THREE.MeshStandardMaterial({ roughness: 0.88, flatShading: true });
 const NEST_PROFILE = [new THREE.Vector2(0.05, 0), new THREE.Vector2(0.38, 0.03), new THREE.Vector2(0.55, 0.2), new THREE.Vector2(0.6, 0.48), new THREE.Vector2(0.5, 0.58), new THREE.Vector2(0.34, 0.5)];
 const GEO = {
   stem: new THREE.CylinderGeometry(0.055, 0.075, 1, 7),
@@ -182,11 +184,23 @@ function makeCluster(spec, size, rand) {
   return root;
 }
 
+function addParts(spawn) {
+  const root = makeCluster(spawn.spec, spawn.size, random(hashString(spawn.id + ':model')));
+  root.position.set(spawn.x, spawn.y ?? heightAt(spawn.x, spawn.z) + 0.04, spawn.z);
+  if (spawn.mounted) root.rotation.y = spawn.face + Math.PI;
+  root.updateMatrixWorld(true);
+  spawn.y0 = root.position.y;
+  spawn.parts = [];
+  root.traverse((o) => { if (o.isMesh) spawn.parts.push([o.geometry, o.matrixWorld.clone(), o.material.color]); });
+}
+
 export class Fungi {
   constructor(ctx) {
     this.ctx = ctx;
     this.group = new THREE.Group();
     this.group.name = 'fungi';
+    this.batches = new Map();
+    this.drawnAt = null;
     ctx.scene.add(this.group);
     this.areas = ctx.areas.map(bounds);
     this.areaKinds = new Map();
@@ -317,14 +331,43 @@ export class Fungi {
     const keep = preserveNear ? this.spawns.filter((spawn) => !spawn.cultivated && !this.harvested.has(spawn.id) && Math.hypot(spawn.x - this.ctx.player.pos.x, spawn.z - this.ctx.player.pos.z) < SAFE_RADIUS) : [];
     const keptIds = new Set(keep.map((spawn) => spawn.id));
     const next = [...keep, ...generated.filter((spawn) => !keptIds.has(spawn.id) && (!preserveNear || Math.hypot(spawn.x - this.ctx.player.pos.x, spawn.z - this.ctx.player.pos.z) >= SAFE_RADIUS))];
-    this.group.clear();
     this.spawns = [...next.filter((spawn) => !this.harvested.has(spawn.id)), ...this.cultivated.map((spawn) => ({ ...spawn, id: 'cultivated:' + spawn.plantId, spec: BY_ID.winecap, cultivated: true }))];
+    for (const spawn of this.spawns) addParts(spawn);
+    this.redraw();
+  }
+
+  redraw() {
+    const { x, z } = this.ctx.player.pos, byGeo = new Map();
+    this.drawnAt = { x, z };
     for (const spawn of this.spawns) {
-      spawn.root = makeCluster(spawn.spec, spawn.size, random(hashString(spawn.id + ':model')));
-      spawn.root.position.set(spawn.x, spawn.y ?? heightAt(spawn.x, spawn.z) + 0.04, spawn.z);
-      if (spawn.mounted) spawn.root.rotation.y = spawn.face + Math.PI;
-      spawn.root.userData.spawn = spawn;
-      this.group.add(spawn.root);
+      if (Math.hypot(spawn.x - x, spawn.z - z) >= DRAW_RADIUS) continue;
+      for (const part of spawn.parts) {
+        if (!byGeo.has(part[0])) byGeo.set(part[0], []);
+        byGeo.get(part[0]).push(part);
+      }
+    }
+    for (const [geo, mesh] of this.batches) if (!byGeo.has(geo)) mesh.visible = false;
+    for (const [geo, list] of byGeo) {
+      let mesh = this.batches.get(geo);
+      if (!mesh || mesh.instanceMatrix.count < list.length) {
+        if (mesh) {
+          this.group.remove(mesh);
+          mesh.dispose();
+        }
+        mesh = new THREE.InstancedMesh(geo, BATCH_MATERIAL, Math.ceil(list.length * 1.5));
+        mesh.castShadow = mesh.receiveShadow = true;
+        this.batches.set(geo, mesh);
+        this.group.add(mesh);
+      }
+      list.forEach(([, matrix, color], i) => {
+        mesh.setMatrixAt(i, matrix);
+        mesh.setColorAt(i, color);
+      });
+      mesh.count = list.length;
+      mesh.visible = true;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
     }
   }
 
@@ -335,11 +378,9 @@ export class Fungi {
     const spawn = { plantId, x, z, window, size: 0.35 + rand() * 0.65, mass: spec.kg[0] + (spec.kg[1] - spec.kg[0]) * rand() };
     this.cultivated.push(spawn);
     const live = { ...spawn, id: 'cultivated:' + plantId, spec, cultivated: true };
-    live.root = makeCluster(spec, live.size, random(hashString(live.id + ':model')));
-    live.root.position.set(x, heightAt(x, z) + 0.04, z);
-    live.root.userData.spawn = live;
+    addParts(live);
     this.spawns.push(live);
-    this.group.add(live.root);
+    this.redraw();
     this.save();
     return true;
   }
@@ -368,8 +409,8 @@ export class Fungi {
     if (!spawn || this.ctx.player.riding || this.ctx.player.swimming || this.ctx.interiors.inside) return false;
     this.harvested.add(spawn.id);
     if (spawn.cultivated) this.cultivated = this.cultivated.filter((item) => item.plantId !== spawn.plantId);
-    this.group.remove(spawn.root);
     this.spawns.splice(this.spawns.indexOf(spawn), 1);
+    this.redraw();
     this.near = null;
     this.save();
     const rain = this.ctx.weather() === 'rain';
@@ -440,10 +481,11 @@ export class Fungi {
     if (now < this.checkAt) return;
     this.checkAt = now + 180;
     let nearest = null, best = 2.2;
+    const { pos } = this.ctx.player;
+    if (Math.hypot(pos.x - this.drawnAt.x, pos.z - this.drawnAt.z) > 20) this.redraw();
     for (const spawn of this.spawns) {
-      const d = Math.hypot(spawn.x - this.ctx.player.pos.x, spawn.z - this.ctx.player.pos.z);
-      spawn.root.visible = d < 220;
-      if (d < best && Math.abs(spawn.root.position.y - this.ctx.player.pos.y) < 2) { best = d; nearest = spawn; }
+      const d = Math.hypot(spawn.x - pos.x, spawn.z - pos.z);
+      if (d < best && Math.abs(spawn.y0 - pos.y) < 2) { best = d; nearest = spawn; }
     }
     this.near = nearest;
   }
