@@ -29,7 +29,7 @@ import { Highlight } from './render/highlight.js';
 import { pick, facing } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
-import { Quality, warmUp } from './core/perf.js';
+import { Quality, warmUp, benchmark, benchTier } from './core/perf.js';
 import { Soundscape } from './audio/audio.js';
 import { CLOCK } from './landmarks/landmarks.js';
 import { Paintball } from './combat/paintball.js';
@@ -63,7 +63,8 @@ import { addNorthShore } from './landmarks/northshore.js';
 import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
-import { TOUCH, QUALITY, pixelRatio } from './core/quality.js';
+import { TOUCH, QUALITY, PINNED, pixelRatio, graphicsSave, saveGraphics, applyGraphics } from './core/quality.js';
+import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
 import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
@@ -127,12 +128,19 @@ import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, shadows: !!QUALITY.shadows, ...store.get('settings', {}) };
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
 const versionReady = loadVersion();
-settings.resolution ??= 'auto';
+if (!store.get('graphics', null)) {
+  const over = {};
+  if (settings.resolution && settings.resolution !== 'auto') over.scale = String(settings.resolution);
+  if (settings.shadows === false && QUALITY.shadows) over.shadows = 'off';
+  saveGraphics({ preset: 'auto', over, bench: null });
+  applyGraphics();
+}
+let graphics = graphicsSave();
 if (!settings.lookGrounded) {
   if (settings.look === 'ink' || settings.look === 'painterly') settings.look = 'grounded';
   settings.lookGrounded = true;
@@ -195,7 +203,7 @@ const resizePost = () => {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   post.setSize(size.x, size.y, renderer.getPixelRatio() / pixelRatio());
 };
-const quality = new Quality(renderer, resizePost, settings.resolution);
+const quality = new Quality(renderer, resizePost, QUALITY.scale);
 resizePost();
 setTextures(bakeTextures(renderer));
 applyLook(settings.look, renderer, post);
@@ -1379,10 +1387,8 @@ function setOption(key, value) {
   if (key === 'fps') devPanel.setMode(value);
   if (key === 'voice') calls.volume();
   if (key === 'look') applyLook(value, renderer, post);
-  if (key === 'resolution') quality.setMode(value);
   if (key === 'sound') sound.setEnabled(value);
   if (key === 'music' || key === 'sfx') sound.setVolumes(settings.music / 100, settings.sfx / 100);
-  if (key === 'shadows') scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
   if (key === 'multiplayer') mp.setEnabled(value);
   if (key === 'chat') mp.setChat(value);
   if (key === 'announce') mp.setAnnounce(value);
@@ -1393,9 +1399,7 @@ function setOption(key, value) {
 
 function syncMenu() {
   $('opt-fun').checked = settings.fun;
-  $('opt-shadows').checked = settings.shadows;
   $('opt-look').value = settings.look;
-  $('opt-resolution').value = settings.resolution;
   $('opt-sound').checked = settings.sound;
   $('opt-fps').value = String(settings.fps);
   $('opt-multiplayer').checked = settings.multiplayer;
@@ -1421,9 +1425,7 @@ function syncMenu() {
   $('opt-voice-mode').value = settings.voiceMode;
 }
 $('opt-fun').addEventListener('change', (e) => setOption('fun', e.target.checked));
-$('opt-shadows').addEventListener('change', (e) => setOption('shadows', e.target.checked));
 $('opt-look').addEventListener('change', (e) => setOption('look', lookName(e.target.value)));
-$('opt-resolution').addEventListener('change', (e) => setOption('resolution', e.target.value));
 $('opt-sound').addEventListener('change', (e) => setOption('sound', e.target.checked));
 $('opt-fps').addEventListener('change', (e) => setOption('fps', Number(e.target.value)));
 $('btn-export-log').addEventListener('click', () => devPanel.exportLog());
@@ -1509,7 +1511,7 @@ const systemInfo = () => ({
   gpu: gpuName(renderer.getContext()),
   screen: screen.width + 'x' + screen.height + ' @' + devicePixelRatio + 'x, window ' + innerWidth + 'x' + innerHeight,
   cores: navigator.hardwareConcurrency, deviceMemory: navigator.deviceMemory, touch: TOUCH,
-  district: DISTRICT, room: mp.net.room, quality: { mode: quality.mode, scale: quality.scale, hz: quality.hz },
+  district: DISTRICT, room: mp.net.room, quality: { tier: QUALITY.tier, mode: quality.mode, scale: quality.scale, hz: quality.hz },
   settings,
 });
 const worldInfo = () => {
@@ -1537,6 +1539,36 @@ const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightM
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
+let benching = false, graphicsPanel = null;
+
+function setGraphics(g) {
+  const was = { shadows: QUALITY.shadows, shadowMap: QUALITY.shadowMap };
+  saveGraphics((graphics = g));
+  applyGraphics(g);
+  quality.setMode(QUALITY.scale);
+  resizePost();
+  if (QUALITY.shadowMap !== was.shadowMap) {
+    sky.light.shadow.mapSize.setScalar(QUALITY.shadowMap);
+    sky.light.shadow.map?.dispose();
+    sky.light.shadow.map = null;
+  }
+  if (QUALITY.shadows !== was.shadows) scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+  graphicsPanel?.sync(graphics);
+}
+
+async function runBench() {
+  benching = true;
+  graphicsPanel?.sync(graphics, true);
+  const [x, z] = transit.at, y = heightAt(x, z), d = Math.hypot(x, z) || 1;
+  const view = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 7000);
+  view.position.set(x, y + 6, z);
+  view.lookAt(x - (x / d) * 120, heightAt(x - (x / d) * 120, z - (z / d) * 120) + 2, z - (z / d) * 120);
+  world.update(0, performance.now() / 1000, hourSetting(), new THREE.Vector3(x, y, z), weatherKind(), weatherLook());
+  const ms = await benchmark(renderer, () => post.render(scene, view));
+  benching = false;
+  setGraphics({ ...graphics, bench: { tier: benchTier(ms, QUALITY.tier), ms: Math.round(ms * 10) / 10, at: Date.now() } });
+}
+
 const clock = new FixedStep();
 const transform = (o) => new Track((v) => {
   v.length = 0;
@@ -1571,6 +1603,10 @@ function simulate(h) {
   paintball.physics(h);
 }
 function frame(now) {
+  if (benching) {
+    last = now;
+    return requestAnimationFrame(frame);
+  }
   prof.frame(now);
   quality.begin(now);
   const elapsed = (now - last) / 1000, dt = Math.max(0, Math.min(0.05, elapsed));
@@ -1629,7 +1665,7 @@ function frame(now) {
   drive.attach();
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   prof.lap('driving');
-  const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherLook(), shadows: settings.shadows });
+  const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherLook(), shadows: !!QUALITY.shadows });
   world.setWindowGlow(lit.glow, lit.day);
   traffic.light(lit.day);
   lightPool.update(dt, lit.glow, P.pos, camera);
@@ -1698,7 +1734,7 @@ function frame(now) {
   updateFoliage(serverClock.now(), devSeason, devSnow);
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
-  renderer.shadowMap.enabled = settings.shadows;
+  renderer.shadowMap.enabled = !!QUALITY.shadows;
   const scope = paintball.active && paintball.weapon.id === 'longshot' && rig.firstPerson ? Math.max(0, (cam.ads - 0.4) / 0.6) : 0;
   post.final.uniforms.uScope.value = scope;
   post.final.uniforms.uSpeed.value = speedFx.amt * (1 - scope);
@@ -1740,11 +1776,29 @@ setStatus('Preparing shaders…');
 setProgress(0.9);
 await warming;
 bootMark('shaders');
+if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
+  setStatus('Tuning graphics…');
+  await runBench();
+}
 phone.setStatus('', true);
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start });
 remoteLook.then(() => { if (account.online) study.load(); });
 setProgress(1);
 const here = () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' });
+graphicsPanel = new GraphicsPanel({
+  preset: $('opt-graphics'),
+  bench: { button: $('btn-bench'), value: $('opt-bench-val') },
+  advanced: $('opt-advanced'),
+  toggle: $('opt-advanced-on'),
+  reload: { row: $('opt-reload-row'), button: $('btn-gfx-reload') },
+  change: setGraphics,
+  run: () => { if (!benching) runBench(); },
+  restart: () => {
+    saveSpot();
+    reloadAt(here());
+  },
+});
+graphicsPanel.sync(graphics);
 guardContext(canvas, here);
 const showUpdate = () => {
   $('update').hidden = false;
