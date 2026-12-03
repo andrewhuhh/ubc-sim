@@ -37,6 +37,7 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | NPC speech bubbles, waves, greetings | `npc/cast.js`, `npc/crowd.js`, `kit/socialkit.js`, `kit/venuekit.js` | 3.6 s, 60 s | R (local) |
 | NPC knockout respawn | `npc/npcfight.js` | 10–20 s | R (local) |
 | Buses and cars on the timetable, "next bus in 3 min" | `world/traffic.js`, `world/trafficplan.js`, `world/busstops.js` | server clock; waits via `formatDuration` | R |
+| Traffic yielding to players, its catch-up and the 20 s cap | `world/trafficyield.js`, stepped by `world/traffic.js` | 0.1 s ticks of the server clock | R |
 | How many cars are out by hour and weekday | `world/trafficdensity.js` (passed to `world/traffic.js` by `main.js`) | game hours | G |
 | Venue hours (Blue Chip lunch rush, festival night, Totem Park quiet hours, Wreck Beach sunset) | `venues/*.js`, `rec/*.js` | game hours | G |
 
