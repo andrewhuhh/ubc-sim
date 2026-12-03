@@ -317,7 +317,7 @@ export async function bootFinish(ctx) {
   report.vantages = [];
   for (const v of list) {
     ctx.teleport(v.at[0], v.at[1]);
-    report.vantages.push(await measure(ctx, v, 2500, 5000));
+    report.vantages.push(await measure(ctx, v, 5000, 5000));
     show(summarize(report));
   }
   report.after = { heapMB: performance.memory ? MB(performance.memory.usedJSHeapSize) : null, gpuMB: gpuBytes() };
