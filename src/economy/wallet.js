@@ -14,7 +14,7 @@ onEconomy((s, a, r) => {
   for (const fn of listeners) fn(cents, gain, source);
 });
 
-export const money = (cents) => '$' + (cents / 100).toFixed(2);
+export { money } from './format.js';
 
 export const balance = () => economy().wallet.cents;
 

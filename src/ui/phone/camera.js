@@ -1,4 +1,5 @@
 import { add, available, count, list, subscribe, PHOTO_CAP } from './photos.js';
+import { icon } from '../kit/icons.js';
 import { clockLabel } from '../../core/gametime.js';
 import { gameNow } from '../../net/clock.js';
 import { stat, best } from '../../core/stats.js';
@@ -39,7 +40,7 @@ export class PhoneCamera {
       + '<div class="vf-zoom"><i><b></b></i><span></span></div><p class="vf-range" hidden></p><p class="vf-msg" hidden></p>'
       + '<div class="vf-poses">' + ORDER.map((k) => '<button type="button" data-pose="' + k + '">' + POSES[k] + '</button>').join('') + '</div>'
       + '<div class="vf-read ui-hudtext"><p><i class="vf-rec"></i><b class="vf-where"></b><span class="vf-time"></span><span class="vf-count"></span></p><p class="vf-keys"></p></div>'
-      + '<div class="vf-btns"><button type="button" class="ui-btn vf-close" aria-label="Put camera away">&times;</button><button type="button" class="vf-shoot" aria-label="Take photo"></button></div>';
+      + '<div class="vf-btns"><button type="button" class="ui-x vf-close" aria-label="Put camera away">' + icon('x') + '</button><button type="button" class="vf-shoot" aria-label="Take photo"></button></div>';
     document.body.append(root);
     const q = (s) => root.querySelector(s);
     this.el = { edge: q('.vf-edge'), flash: q('.vf-flash'), zoom: q('.vf-zoom'), zoomBar: q('.vf-zoom b'), zoomText: q('.vf-zoom span'), range: q('.vf-range'), msg: q('.vf-msg'), where: q('.vf-where'), time: q('.vf-time'), count: q('.vf-count'), keys: q('.vf-keys'), poses: q('.vf-poses') };

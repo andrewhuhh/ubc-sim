@@ -8,6 +8,7 @@ import { heightAt } from '../../world/terrain.js';
 import { items } from '../../economy/inventory.js';
 import { act, economy } from '../../net/ledger.js';
 import { money } from '../../economy/wallet.js';
+import { signed } from '../../economy/format.js';
 import { nameOf } from '../../economy/prices.js';
 import { stat } from '../../core/stats.js';
 import { now as realNow, clock } from '../../core/realtime.js';
@@ -71,7 +72,7 @@ function slip(g, w, h, { order, done, have, left, focus }) {
   g.fillStyle = done ? '#8a8576' : '#1d1d1f';
   g.textAlign = 'center';
   g.font = '800 56px system-ui, sans-serif';
-  g.fillText(order.kind === 'produce' ? short(payOf(order, order.need.flatMap((x) => Array(x.n).fill({ k: 'produce', id: x.id })))) : '×' + sl.mult, w / 2, 238, w - 20);
+  g.fillText(order.kind === 'produce' ? short(payOf(order, order.need.flatMap((x) => Array(x.n).fill({ k: 'produce', id: x.id })))) : sl.mult + 'x', w / 2, 238, w - 20);
   g.font = '600 24px system-ui, sans-serif';
   g.fillStyle = '#5b5040';
   g.fillText(order.kind === 'produce' ? 'for the lot' : 'shop price', w / 2, 278);
@@ -249,7 +250,7 @@ export class OrderBoard {
     stat('farm.orders');
     list.slice(0, CRATE).forEach((e) => this.place(this.ctx.model?.(e)));
     this.ctx.sound?.chime?.([523, 659, 784, 1047]);
-    this.ctx.toast('+' + money(r.c) + ' · ' + SLOTS[t.slot].title, 2600);
+    this.ctx.toast([signed(r.c), ' · ' + SLOTS[t.slot].title], 2600);
     this.info = '';
     return true;
   }

@@ -6,6 +6,7 @@ import { TOTEM, WALL, TRAIL6 } from '../../activities/rec/recdata.js';
 import { TRIALS } from '../../activities/trials/trialroutes.js';
 import { FEST } from '../../activities/venues/venuedata.js';
 import { SHOPS } from '../../activities/shops/shopdata.js';
+import { money } from '../../economy/format.js';
 
 const isFind = (it) => it.kind === 'junk' || it.kind === 'treasure';
 export const DEX = [
@@ -212,7 +213,7 @@ export const ACTIVITIES = [
     id: 'selling', name: 'Selling', sketch: 'stall', where: SHOPS.map((s) => s.title).join(', ') + '.',
     rumour: 'Shopkeepers around campus buy what you find.',
     did: (S) => n(S, 'shop.sold') > 0,
-    bests: (S) => [S.st['shop.sale'] && ['Best sale', '$' + (S.st['shop.sale'] / 100).toFixed(2)]],
+    bests: (S) => [S.st['shop.sale'] && ['Best sale', money(S.st['shop.sale'])]],
     stamps: [
       { id: 'sell1', label: 'First sale', got: (S) => n(S, 'shop.sold') >= 1 },
       { id: 'sell50', label: '50 sold', got: (S) => n(S, 'shop.sold') >= 50 },
