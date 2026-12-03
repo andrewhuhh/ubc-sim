@@ -137,6 +137,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Faster, smoother load: the world is no longer drawn behind the title backdrop while shaders warm up. Each hidden frame blocked on every program still compiling, which stalled the name and look screens and, on software rendering, doubled the time until Play works (about 50 s down to 25 s on the cloud VM).
 - High and Ultra draw at most about 3.7 million pixels (2560×1440) at 100% render scale, so a 4K or high-DPI screen no longer shades 8 million pixels a frame; screens at or below 1440p are unchanged.
 - `indexLots` no longer writes `b` and `box` onto the lot records from `data/lots.json`: a lot's building is in the new `byLot` map and the bounds stay internal.
 - Balcony railings are one see-through textured card per side instead of separate rails and balusters, about a twentieth of the triangles.
