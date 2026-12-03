@@ -9,6 +9,7 @@ import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { randomName } from '../../core/names.js';
+import { nameField } from './namefield.js';
 
 const LOCK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
@@ -52,8 +53,8 @@ function avatarShot(L, region) {
   return { object: av.root, box: new THREE.Box3(new THREE.Vector3(-0.34, y0, -0.24), new THREE.Vector3(0.34, y1, 0.24)), view: { yaw: back ? 0.55 : 0.4, elev: 0.1, pad: 1.04, back } };
 }
 
-export function lookApp({ look, update, selfie, wardrobe, closet }) {
-  let el = null, grid = null, bar = null, preview = null, picking = null, list = [], shown = 0, sig = null;
+export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
+  let el = null, grid = null, bar = null, preview = null, picking = null, list = [], shown = 0, sig = null, syncName = null;
   const f = { slot: 'all', band: 'all', box: 'all', sort: 'band', owned: null };
   let stage = null, thumbs = null;
   const put = (cv, key, make) => cv.dataset.thumb !== key && thumbs.want(cv, key, make);
@@ -162,8 +163,7 @@ export function lookApp({ look, update, selfie, wardrobe, closet }) {
       chip.textContent = c ? c.name + ' ✕' : '';
       chip.dataset.off = c?.slot || '';
     }
-    const name = el.querySelector('#char-name');
-    if (document.activeElement !== name) name.value = L.name;
+    syncName?.();
     for (const group of el.querySelectorAll('[data-key]')) {
       for (const b of group.querySelectorAll('button[data-v]')) b.classList.toggle('on', b.dataset.v === L[group.dataset.key] && !(group.dataset.key === 'outfit' && fit.outfit));
     }
@@ -251,8 +251,12 @@ export function lookApp({ look, update, selfie, wardrobe, closet }) {
       const key = b.closest('[data-key]').dataset.key;
       update(key === 'outfit' && fit.outfit ? { outfit: b.dataset.v, fit: takeOff(fit, 'outfit') } : { [key]: b.dataset.v });
     });
-    el.querySelector('#char-name').addEventListener('input', (e) => update({ name: e.target.value.trim().slice(0, 18) || randomName() }));
-    el.querySelector('#char-roll').addEventListener('click', () => update({ name: randomName() }));
+    const nameInput = el.querySelector('#char-name');
+    syncName = nameField(nameInput, el.querySelector('#char-save'), el.querySelector('#char-name-note'), { name: () => look().name, rename });
+    el.querySelector('#char-roll').addEventListener('click', () => {
+      nameInput.value = randomName();
+      syncName();
+    });
     el.querySelector('#char-reset').addEventListener('click', () => update({ ...DEFAULT_LOOK, name: look().name }));
     el.querySelector('#char-random').addEventListener('click', () => update({ ...randomLook(), outfit: 'none', name: look().name }));
     tab(owned().length ? 'closet' : 'basics');

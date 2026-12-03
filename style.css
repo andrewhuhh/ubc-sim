@@ -270,6 +270,7 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-field:focus-within .ph-pencil { color: #002145; }
 .ph-hint { margin: 8px 4px 0; font-size: 13px; color: var(--ph-ink-2); }
 .ph-form:focus-within .ph-hint { visibility: hidden; }
+.ph-hint.bad { color: var(--ui-red); }
 .ph-dice { flex: none; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 16px; background: var(--ui-gold); font-size: 26px; box-shadow: none; }
 .ph-dice:hover { background: #ffbb1f; }
 .ph-note { margin: 8px 4px 18px; font-size: 13px; color: var(--ph-ink-2); }
@@ -333,7 +334,7 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-device .ui-btns { margin: 14px 0 0; }
 .ph-device [data-app="look"] .ui-row:not(.stack) { flex-wrap: wrap; }
 .ph-device [data-app="look"] .ui-row.stack { align-items: flex-start; }
-.ph-device .name-field .ui-input { width: 170px; }
+.ph-device .name-field .ui-input { width: 150px; }
 .ph-empty { margin: 14px 6px; font-size: 14px; line-height: 1.45; color: var(--ph-ink-2); }
 .fr-list .ui-row { justify-content: flex-start; }
 .face { flex: none; width: 32px; height: 32px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #f4f5f8, #d9dce3); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06); }
@@ -374,6 +375,7 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ms-form .ui-input { flex: 1; min-width: 0; }
 .name-field { display: flex; gap: 6px; align-items: center; }
 .name-field .ui-input { width: 150px; }
+.name-note { margin: -2px 0 8px; font-size: var(--ui-t-sm); color: var(--ui-ink-2); }
 .outfits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 12px; }
 .outfits button { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 44px; padding: 6px 4px; border-radius: var(--ui-r); font-size: var(--ui-t-sm); font-weight: 650; line-height: 1.15; }
 .outfits button.on { border-color: var(--ui-gold); box-shadow: 0 0 0 2px var(--ui-gold); }
@@ -991,6 +993,7 @@ body.touch #viewfinder .vf-btns { display: block; }
 .acct-form { gap: 8px; }
 .acct-form .ui-input { flex: 1; min-width: 0; }
 .acct-form .ui-btn { white-space: nowrap; }
+.acct-form label { flex: none; }
 .acct-on { gap: 8px; }
 .acct-email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .acct-sync { flex: none; font-size: var(--ui-t-sm); opacity: 0.7; }

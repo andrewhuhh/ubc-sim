@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Change your name from Settings → Online as well as the Look app: it saves on Save, Enter or leaving the field, at most once an hour (a new player's first name and one fix in their first 10 minutes are free), and names with swear words or slurs are refused, in any spelling. Other players, chat, news, races and tables always show the name the server stored.
 - A phone Tips guidebook with illustrated scenarios, available from the top HUD buttons or the rebindable `/` shortcut.
 
 - Seasons on every plant, live with the game clock: fresh green and blossom in spring, deep green then dry grass in late summer, maples red and orange, oaks brown, birches yellow in fall with leaves thinning and litter under the trees, bare or sparse deciduous trees and browner grass in winter, and a light snow tint while it snows. Conifers stay green, and each tree turns on its own schedule.

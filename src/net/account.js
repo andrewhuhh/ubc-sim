@@ -6,7 +6,7 @@ import { note } from '../core/diag.js';
 import { API, PROTOCOL, SIGNIN_PARAM, cleanName, cleanLook } from './protocol.js';
 import { serverClock } from '../core/realtime.js';
 
-export const account = { online: false, id: null, email: null, signedIn: false };
+export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false };
 const listeners = new Set();
 const changed = () => { for (const fn of listeners) fn(account); };
 
@@ -43,17 +43,47 @@ async function pushProfile() {
   const body = profileBody;
   profileBody = null;
   if (!body || !account.online) return;
-  const r = await call('PUT', '/profile', body).catch(() => null);
-  if (r?.ok) store.set('profile', { ...store.get('profile', null), dirty: false });
+  let r = await call('PUT', '/profile', body).catch(() => null);
+  if (r?.status === 400 && body.name && body.look && /name/.test(r.data?.error)) r = await call('PUT', '/profile', { look: body.look }).catch(() => null);
+  if (!r?.ok) return;
+  store.set('profile', { ...store.get('profile', null), dirty: false });
+  named(r.data.account);
 }
 
-/** Queues the avatar's name and look for the account. Local storage stays the copy the game reads. */
+function named(acc) {
+  account.name = acc.name;
+  account.renameAt = acc.renameAt || 0;
+  changed();
+}
+
+/**
+ * Queues the avatar's look for the account, with its name only while the account has none yet (the free first name;
+ * later names go through rename). Local storage stays the copy the game reads.
+ */
 export function saveProfile(look) {
-  const name = cleanName(look?.name), clean = cleanLook(look);
+  const name = !account.name && cleanName(look?.name), clean = cleanLook(look);
   if (!name && !clean) return;
   store.set('profile', { ...store.get('profile', null), dirty: true });
   profileBody = { ...(name ? { name } : {}), ...(clean ? { look: clean } : {}) };
   if (!profileTimer) profileTimer = setTimeout(pushProfile, 1000);
+}
+
+/**
+ * Asks the server for a new name. Resolves { ok, name } or { ok: false, error } with error bad_name, name_blocked,
+ * name_cooldown (account.renameAt then says until when) or failed. dry only checks it. Offline the name stays on this device.
+ */
+export async function rename(raw, dry = false) {
+  const name = cleanName(raw);
+  if (!name) return { ok: false, error: 'bad_name' };
+  if (!account.online) return { ok: true, name };
+  const r = await call('PUT', '/profile', dry ? { name, dry } : { name }).catch(() => null);
+  if (!r?.ok) {
+    if (r?.data?.retryAt) account.renameAt = r.data.retryAt;
+    return { ok: false, error: r?.data?.error || 'failed' };
+  }
+  if (dry) return { ok: true, name: r.data.name };
+  named(r.data.account);
+  return { ok: true, name: r.data.account.name };
 }
 
 addEventListener('pagehide', () => { if (profileTimer) pushProfile(); });
@@ -92,12 +122,12 @@ export async function connect() {
     const r = await call('POST', '/session');
     if (!r.ok) throw new Error('session ' + r.status);
     const { account: acc } = r.data;
-    Object.assign(account, { online: true, id: acc.id, email: acc.email });
+    Object.assign(account, { online: true, id: acc.id, email: acc.email, name: acc.name, renameAt: acc.renameAt || 0 });
     changed();
     const local = store.get('look', null);
     if (store.get('profile', null)?.dirty || !acc.name || !acc.look) {
       if (local) saveProfile(local);
-      return null;
+      return local && acc.name && local.name !== acc.name ? { ...local, name: acc.name } : null;
     }
     const remote = { ...acc.look, name: acc.name };
     const same = local && Object.keys(remote).every((k) => local[k] === remote[k]);
