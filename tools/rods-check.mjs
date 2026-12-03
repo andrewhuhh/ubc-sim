@@ -91,6 +91,13 @@ const landed = (rod, snaps) => {
 assert.ok(landed(null, 3) < landed(null, 0), 'near-snaps cost grade on other rods');
 assert.equal(landed('redline', 3), landed('redline', 0), 'near-snaps cost no grade on a redline rod');
 
+// Predator: salt water only, and every cast flies half again as far.
+assert.equal(caster(['predator']).cast({ rod: 'predator', zone: 'nitobe' }).err, 'salt', 'a predator rig cannot fish a pond');
+const { meter: pm, cast: pc } = caster(['predator']);
+assert.equal(pc({ rod: 'predator', perfect: true }).ok, true);
+assert.ok(Math.abs(pm.wind - ((LINE.far * ROD.predator.reach) / LINE.reel) * 1000 * LINE.slack) < 1e-6, 'a perfect predator cast flies ' + LINE.far * ROD.predator.reach + ' m');
+assert.ok(ROD.surf.cast.far > LINE.far * ROD.predator.reach, 'the surf rod still casts furthest');
+
 // Predator: far more ambushes where a Legendary can bite, harder ambush fights, smaller small fish.
 const night = new Set(['tip', 'rock', 'sea', 'clear', 'night']), prey = BY_ID.lingcod;
 const amb = (p) => Array.from({ length: N }, () => ambushOf(ZONES.tip, night, prey, AMBUSH.after, rand, false, p)).filter(Boolean).length / N;
