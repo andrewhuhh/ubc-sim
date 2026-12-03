@@ -5,6 +5,7 @@ const STEPS = [1, 0.85, 0.75, 0.625, 0.5];
 const FIXED = { 100: 0, 75: 2, 50: 4 };
 const RATES = [48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 240];
 const N = 90;
+const BACKGROUND_MS = 50;
 
 const snapRate = (ms) => RATES.find((r) => Math.abs(1000 / ms - r) / r < 0.05);
 
@@ -22,6 +23,7 @@ export class Quality {
     this.stuck = 0;
     this.cpu = 0;
     this.capMs = 0;
+    this.paceMs = 0;
     this.drawn = 0;
     this.running = false;
     this.trace = new URLSearchParams(location.search).has('perf') ? [] : null;
@@ -65,14 +67,21 @@ export class Quality {
   /** Holds the frame loop to `fps` frames a second (0: every display refresh); the adaptive scale budgets for that rate. */
   setCap(fps) {
     this.capMs = fps > 0 ? 1000 / fps : 0;
-    this.since = 0;
   }
 
-  /** Whether the display refresh at `now` gets a frame under the cap. Skipped refreshes cost nothing. */
-  due(now) {
-    if (!this.capMs) return true;
-    if (now - this.drawn < this.capMs - 1) return false;
-    this.drawn = now - this.drawn > this.capMs * 2 ? now : this.drawn + this.capMs;
+  /**
+   * Whether the display refresh at `now` gets a frame under the cap, or at 20 a second while `background` (the
+   * window is unfocused or the world is covered). Skipped refreshes cost nothing.
+   */
+  due(now, background = false) {
+    const ms = background ? Math.max(this.capMs, BACKGROUND_MS) : this.capMs;
+    if (ms !== this.paceMs) {
+      this.paceMs = ms;
+      this.since = 0;
+    }
+    if (!ms) return true;
+    if (now - this.drawn < ms - 1) return false;
+    this.drawn = now - this.drawn > ms * 2 ? now : this.drawn + ms;
     return true;
   }
 
@@ -131,7 +140,7 @@ export class Quality {
     const keep = Math.ceil(s.length * 0.9);
     let sum = 0;
     for (let i = 0; i < keep; i++) sum += s[i];
-    const avg = sum / keep, budget = Math.max(this.interval, this.capMs), now = performance.now();
+    const avg = sum / keep, budget = Math.max(this.interval, this.paceMs), now = performance.now();
     if (avg > budget * 1.12 && this.cpu < budget * 0.75 && this.level < STEPS.length - 1) {
       if (this.probe && now - this.probe.at < 5000) this.wait[this.probe.level] = Math.min(this.wait[this.probe.level] * 2, 120000);
       this.probe = null;
