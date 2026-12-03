@@ -146,13 +146,36 @@ function draw(meter, key, { burst, perMin }, want, now) {
   return got;
 }
 
-function place(bag, e, u, at) {
-  const uid = Number.isInteger(u) && u > 0 && u <= UID_MAX && !bag.items.some((x) => x.u === u) ? u : bag.next;
+/** Puts an item in the bag on uid `u` when it is free and, for a new item (not `old`), not below `bag.next`, so a uid is never used twice. */
+function place(bag, e, u, at, old = false) {
+  const uid = Number.isInteger(u) && u > 0 && u <= UID_MAX && (old || u >= bag.next) && !bag.items.some((x) => x.u === u) ? u : bag.next;
   const item = { ...e, u: uid, at };
   bag.items.push(item);
   bag.next = Math.max(bag.next, uid + 1);
   return item;
 }
+
+const USES = new Set(['take', 'pack', 'sell', 'order']);
+
+/**
+ * The action with each backpack item it uses (`us` of take, pack, sell and order, `u` of open) passed through
+ * `to`. An item is named by its uid, or, while the act that makes it hasn't been confirmed, by that act as
+ * `'<cid>:<n>'` (net/ledger.js). Returns the action itself when nothing changes.
+ */
+export function retarget(a, to) {
+  if (USES.has(a?.t) && Array.isArray(a.us)) {
+    const us = a.us.map(to);
+    return us.some((u, i) => u !== a.us[i]) ? { ...a, us } : a;
+  }
+  if (a?.t === 'open' && a.u != null) {
+    const u = to(a.u);
+    return u !== a.u ? { ...a, u } : a;
+  }
+  return a;
+}
+
+/** Whether the action still names an item by the act that makes it instead of by its uid. */
+export const named = (a) => (USES.has(a?.t) && Array.isArray(a.us) ? a.us.some((u) => typeof u === 'string') : a?.t === 'open' && typeof a.u === 'string');
 
 function remove(bag, us) {
   const set = new Set(Array.isArray(us) ? us : []), out = bag.items.filter((x) => set.has(x.u));
@@ -476,7 +499,7 @@ export function cleanState(src, cap = WALLET_MAX) {
     const e = it?.k === 'basket' && it.id === 'farm' && Array.isArray(it.items)
       ? { k: 'basket', id: 'farm', items: it.items.filter((id) => itemOf({ k: 'produce', id })).slice(0, 40) }
       : cleanItem(it);
-    if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0);
+    if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0, true);
   }
   s.backpack.next = Math.max(s.backpack.next, Math.min(UID_MAX, Math.round(Number(src?.backpack?.next) || 1)));
   const sat = src?.shops?.sat;

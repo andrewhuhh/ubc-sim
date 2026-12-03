@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { POST } from '../../world/colliders.js';
-import { frame, merge, post, block, solid, canvasTex, mapIcon } from '../kit/clubkit.js';
+import { frame, merge, post, block, solid, canvasTex } from '../kit/clubkit.js';
+import { mapIcon } from '../../ui/maptiles.js';
 import { Cast, castLook } from '../../npc/cast.js';
 import { hourNow, sunsetHour } from '../kit/venuekit.js';
 import { onWallet } from '../../economy/wallet.js';
@@ -104,7 +105,7 @@ export class Festival {
       this.hover.scale.set((u1 - u0) * pad.userData.w, 1, (v1 - v0) * pad.userData.h);
     });
     onWallet(() => { if (this.active) this.dirty = true; });
-    mapIcon(ctx.mapImage, FEST.at[0], FEST.at[1], (g, x, y) => {
+    mapIcon(ctx.mapTiles, FEST.at[0], FEST.at[1], (g, x, y) => {
       g.fillStyle = '#f2a900';
       g.strokeStyle = '#002145';
       g.lineWidth = 1;

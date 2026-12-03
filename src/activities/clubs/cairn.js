@@ -7,7 +7,8 @@ import { colliders, ARCH, POST } from '../../world/colliders.js';
 import { CAIRN as C } from './clubdata.js';
 import { Cast, castLook } from '../../npc/cast.js';
 import { earn } from '../../economy/wallet.js';
-import { frame, merge, post, beam, block, canvasTex, signTexture, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { frame, merge, post, beam, block, canvasTex, signTexture, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { mapIcon } from '../../ui/maptiles.js';
 import { bindings as K } from '../../core/bindings.js';
 import { clock } from '../../core/realtime.js';
 
@@ -118,7 +119,7 @@ export class Cairn {
     this.beam = new THREE.Mesh(new THREE.ConeGeometry(1.1, 7, 14, 1, true).translate(0, -3.5, 0).rotateX(-Math.PI / 2 + 0.18), this.beamMat);
     this.beam.visible = false;
     scene.add(this.beam);
-    mapIcon(this.ctx.mapImage, C.at[0], C.at[1], (g, x, y) => {
+    mapIcon(this.ctx.mapTiles, C.at[0], C.at[1], (g, x, y) => {
       g.fillStyle = RED;
       g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 5, y + 4); g.lineTo(x - 5, y + 4); g.closePath(); g.fill();
     });

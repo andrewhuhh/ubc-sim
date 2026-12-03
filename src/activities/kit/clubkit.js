@@ -101,22 +101,6 @@ export function signTexture(bg, ink, accent, lines, icon) {
   });
 }
 
-export function mapIcon(img, x, z, draw) {
-  if (!img) return;
-  const g = img.canvas.getContext('2d');
-  const sx = (x - img.minx) * img.scale, sy = (z - img.minz) * img.scale;
-  g.save();
-  g.beginPath();
-  g.arc(sx, sy, 8, 0, Math.PI * 2);
-  g.fillStyle = '#ffffff';
-  g.fill();
-  g.lineWidth = 1.5;
-  g.strokeStyle = '#002145';
-  g.stroke();
-  draw(g, sx, sy);
-  g.restore();
-}
-
 export class ClubSound {
   constructor(sound) {
     this.s = sound;

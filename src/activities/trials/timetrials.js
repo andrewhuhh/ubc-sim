@@ -7,6 +7,7 @@ import { saves } from '../../net/saves.js';
 import { crossing } from './racerules.js';
 import { Racing } from './racing.js';
 import { clock } from '../../core/realtime.js';
+import { mapIcon } from '../../ui/maptiles.js';
 
 const $ = (id) => document.getElementById(id);
 const ground = (x, z) => heightAt(x, z) + GROUND;
@@ -187,11 +188,8 @@ export class TimeTrials {
   }
 
   drawMapIcons() {
-    const img = this.ctx.mapImage;
-    if (!img) return;
-    const g = img.canvas.getContext('2d');
-    for (const r of this.routes) {
-      const x = (r.gates[0].p.x - img.minx) * img.scale, y = (r.gates[0].p.z - img.minz) * img.scale, ink = ICON[r.def.vehicle || 'bike'];
+    for (const r of this.routes) mapIcon(this.ctx.mapTiles, r.gates[0].p.x, r.gates[0].p.z, (g, x, y) => {
+      const ink = ICON[r.def.vehicle || 'bike'];
       g.save();
       g.beginPath();
       g.arc(x, y, 7.5, 0, Math.PI * 2);
@@ -209,7 +207,7 @@ export class TimeTrials {
       g.lineWidth = 1.5;
       g.strokeStyle = ink;
       g.stroke();
-    }
+    }, { badge: false });
   }
 
   get mount() {
