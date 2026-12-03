@@ -379,7 +379,7 @@ export function buildWorld(data, renderer) {
   const supports = planSupports(data);
   const lots = indexLots(data.lots, data.buildings);
   const buildings = addBuildings({ data, group, renderer, special, lots });
-  addYards({ lots, group });
+  const yards = addYards({ lots, group });
   const storefronts = addStorefronts({ data, group });
   const labels = [];
   for (const b of data.buildings) {
@@ -446,6 +446,7 @@ export function buildWorld(data, renderer) {
       furniture.update(focus);
       vehicles.update(focus);
       buildings.update(focus);
+      yards.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
       updateWater(dt, time, look, tide.v);
     },
