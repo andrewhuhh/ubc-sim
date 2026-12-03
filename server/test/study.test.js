@@ -98,7 +98,7 @@ describe('study sessions on /api/study', () => {
     expect((await bag(c)).length).toBe(STUDY.cap);
   });
 
-  it('splits rewards 75:25 between the $150 and $500 boxes across every theme', () => {
+  it('splits rewards 75:25 between the $49 and $200 boxes across every theme', () => {
     const rand = seeded(87), n = 40000, tiers = { style: 0, reserve: 0 }, themes = new Set();
     for (let i = 0; i < n; i++) {
       const box = BOX[rewardBox(rand)];
@@ -109,6 +109,6 @@ describe('study sessions on /api/study', () => {
     expect(tiers.style + tiers.reserve).toBe(n);
     expect(themes.size).toBe(THEMES.length);
     const ev = (REWARD.style * BOX[THEMES[0].id].price + REWARD.reserve * BOX[THEMES[0].id + '-reserve'].price) / 100;
-    expect(ev).toBe(237.5);
+    expect(ev).toBe(86.75);
   });
 });
