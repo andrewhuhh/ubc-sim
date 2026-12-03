@@ -483,9 +483,6 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 #fish-power i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #7fc8a9, var(--ui-gold) 70%, #e8743b); }
 #fish-power div::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 5%; background: rgba(255, 255, 255, 0.75); box-shadow: -1px 0 0 var(--ui-navy); }
 #fish-power.hot { color: #c46a12; }
-#fish-power .fp-streak { display: flex; gap: 3px; }
-#fish-power .fp-streak em { width: 7px; height: 7px; border-radius: 50%; background: rgba(0, 33, 69, 0.15); }
-#fish-power .fp-streak em.on { background: var(--ui-gold); box-shadow: 0 0 4px rgba(242, 169, 0, 0.8); }
 #fish-power.hot i { background: #e8743b; }
 #fish-bite { left: 0; top: 0; }
 #fish-bite b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ui-gold); color: var(--ui-navy); border: 3px solid #fff; font-size: 22px; font-weight: 900; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); animation: fish-bite 0.32s ease-in-out infinite alternate; }

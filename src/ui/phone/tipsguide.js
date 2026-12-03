@@ -77,9 +77,9 @@ const groups = [
       ['ambush', 'Survive a legendary ambush', 'fishing', 'Ambush', 'Something took your catch!',
         'A legendary can snatch the fish you just fought. Watch for the second fight.',
         'Land the legendary to keep it. If the line breaks, both fish are gone.'],
-      ['grade', 'Build a catch streak', 'fishing', 'Catch grade', 'Great',
+      ['grade', 'Land a better catch', 'fishing', 'Catch grade', 'Great',
         'Hook promptly, keep the fish in the zone and avoid high tension for a better grade and price.',
-        'Great or better in a row fills the streak dots and improves your odds of a rarer catch.'],
+        'A cleaner fight lands a fish in better condition, and it sells for more.'],
       ['boat', 'Handle a boat in the shallows', 'boat', 'At the helm', 'Shallow water',
         'Ease off before your turn or stop. The boat keeps drifting.',
         TOUCH ? 'If the hull runs aground, pull the stick back to reverse.' : 'If the hull runs aground, hold {back} to reverse.'],
@@ -211,7 +211,6 @@ function scene(group, [id, , art, label, readout]) {
   const model = art === 'fishing' ? water : id === 'planting' ? farm : id === 'liars' ? felt : null;
   let widget = '<b>' + readout + '</b>';
   if (['cast', 'archery', 'swim', 'cairn'].includes(id)) widget += '<i class="tg-meter"><i></i></i>';
-  if (id === 'grade') widget += '<span class="tg-pips">● ● ● ○ ○</span>';
   if (id === 'reel') widget = '<span class="tg-reel"><i></i></span><b>' + readout + '</b>';
   if (id === 'dance') widget += '<span class="tg-beat"><i>◀</i></span>';
   if (id === 'drone') widget += '<i class="tg-shutter"></i>';
