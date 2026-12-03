@@ -8,7 +8,7 @@
   Buttons      .ui-btn.link (inline text link), .ui-btn.lg, .ui-btn.icon (.sm, .lg; always square), .ui-btn.danger
   Key          .ui-key.sm (18 px), .ui-key.xs (16 px), .ui-key.ink (on dark or over the world)
   Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label
-  Close        .ui-x: a 1:1 key-cap badge over the container's top-right corner (Esc cap on desktop, icon('x') on touch); the container reserves top-right padding; see dismissable() in ui/ui.js
+  Close        .ui-x: a bare gold glyph in the container's top-right corner with --ui-hud-drop (the live dismiss key on desktop, icon('x') on touch) over an invisible --ui-hit area; the container reserves top-right padding; see dismissable() in ui/ui.js
   Tip          .ui-guide with [data-timed] (countdown); see ui/tips.js
   Popover      .ui-pop[data-side=top|bottom|left|right] with an arrow; --x/--y moves the arrow along its edge
   Sheet        .ui-sheet: bottom sheet with a grabber (.ui-sheet-grab)
