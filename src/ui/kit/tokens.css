@@ -1,32 +1,52 @@
 /*
-  UBC Simulator design tokens. The single source for every size, colour, layer and timing in the UI.
+  UBC Simulator design tokens ("Varsity"). The single source for every size, colour, layer and timing in the UI.
   Component CSS (ui.css, style.css, touch.css, feature CSS) reads these; it doesn't invent raw values.
-  Rules for using them are in docs/ARCHITECTURE.md (UI rules); the kit page is ui-kit.html.
+  The scales, roles and component anatomy are in docs/UI-SYSTEM.md; the kit page is ui-kit.html.
 
   Spacing      --ui-s0 .. --ui-s7     2, 4, 8, 12, 16, 24, 32, 48 px (4 px base, s0 is the half step)
                roles: --ui-inset-xs/-sm/(md)/-lg/-xl 4, 8, 12, 16, 24; --ui-gap-xs/-sm/(md)/-lg 4, 8, 12, 16;
                --ui-section, -lg 24, 32 (which role takes which step: docs/UI-SYSTEM.md)
   Icons        --ui-icon-sm, (md), -lg, -xl, -2xl   16, 20, 24, 32, 48 px
-  Type         --ui-t-2xs .. --ui-t-3xl  10, 11.5, 12.5, 14, 15.5, 17, 20, 26, 32 px
+  Type         --ui-font (Barlow: body), --ui-font-display (Barlow Condensed: titles, labels, numbers)
+               --ui-t-2xs .. --ui-t-3xl  11, 12, 13, 14, 16, 18, 22, 28, 36 px
                --ui-lh-1, -tight, -body, -loose   1, 1.2, 1.35, 1.5
                --ui-w-regular, -medium, -bold, -heavy   500, 600, 700, 800
-  Radii        --ui-r-xs, -sm, -r, -lg, -xl, -pill   4, 6, 10, 14, 20 px, pill
+               --ui-track-label, -button, -head   0.06em, 0.04em, 0.08em (uppercase labels only)
+  Radii        --ui-r-xs, -sm, -r, -lg, -xl, -pill   2, 4, 6, 8, 12 px, pill (picked by component height)
                Nesting: a surface sets --ui-r-outer and --ui-pad; children use --ui-r-inner
                (outer radius minus padding, never below --ui-r-xs), so nested corners stay concentric.
-  Borders      --ui-bw-hair, --ui-bw, --ui-bw-strong, --ui-bw-key   1, 1.5, 2, 3 px
-  Elevation    --ui-shadow-0 (flat), -sm (raised: chips, cards), --ui-shadow (floating: panels, popovers),
-               -lg (modal: phone, dialogs), --ui-ring (focus)
-  Scrims       --ui-scrim-1 .. -3 (light, medium, heavy), --ui-blur-sm, --ui-blur
+  Borders      --ui-bw-hair, --ui-bw, --ui-bw-strong, --ui-bw-key   1, 1, 2, 2 px
+  Surfaces     --ui-surface (panels), --ui-surface-hud (over the world), --ui-sunken, --ui-raised (+ -hover),
+               --ui-tint (a quiet card on a surface: groups, phone cards), --ui-deep (a full-screen backdrop: phone)
+               edges: --ui-line (1 px edge), --ui-line-soft (dividers), --ui-lip (inner top highlight),
+               --ui-accent-edge (1 px gold ring, any radius), --ui-accent-top (2 px gold top edge, square corners only), --ui-halo (night rim, none by day)
+               .ui-print scopes a printed in-world material (notebook, guidebook) back to light paper.
+  Text         --ui-text, -2, -3, --ui-text-strong on surfaces; --ui-hud-ink over the world; --ui-on-gold on gold
+  Elevation    --ui-shadow-0 (flat), -sm (HUD), --ui-shadow (panels), -lg (dialogs, phone), --ui-ring (focus)
+  Scrims       --ui-scrim-1 .. -3 (light, medium, heavy), --ui-blur-sm, --ui-blur, --ui-blur-lg
   Layers       --ui-z-world < -hud < -hud-over < -panel < -overlay < -toast < -top < -debug
-  Colour       paper / ink pairs below; every text-on-surface pair listed under "Text pairs" passes WCAG AA (4.5:1).
-  Motion       --ui-dur-1 .. -5   80, 150, 220, 350, 500 ms (press, hover/toggle, small enter, panel, large)
+  Motion       --ui-dur-1 .. -5   70, 120, 180, 260, 400 ms (press, hover/toggle, small enter, panel, large)
                --ui-ease-out, -in, -in-out, -spring; all durations drop to 0 under reduced motion
                (prefers-reduced-motion, or .ui-reduce-motion on <html>)
+  Night        .ui-night on <html> (set from the sky's daylight) lifts HUD surfaces and edges off a dark sky
   Breakpoints  phone <= 600px wide, compact <= 900px wide, short <= 500px tall (media queries can't read
                variables, so use these literal values)
   Safe area    --ui-safe-t/-r/-b/-l, --ui-edge (HUD inset from the screen edge, safe-area aware)
-  Touch        --ui-hit (44 px on touch, 32 px with a mouse), --ui-hit-touch
+  Touch        --ui-hit (44 px on touch, 32 px with a mouse), --ui-hit-touch, --ui-hud-btn (40 px, 44 on touch)
 */
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 500; font-display: swap; src: url(../../../vendor/fonts/barlow-500-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 500; font-display: swap; src: url(../../../vendor/fonts/barlow-500-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 600; font-display: swap; src: url(../../../vendor/fonts/barlow-600-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 600; font-display: swap; src: url(../../../vendor/fonts/barlow-600-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 700; font-display: swap; src: url(../../../vendor/fonts/barlow-700-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Barlow'; font-style: normal; font-weight: 700; font-display: swap; src: url(../../../vendor/fonts/barlow-700-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url(../../../vendor/fonts/barlow-condensed-600-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url(../../../vendor/fonts/barlow-condensed-600-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url(../../../vendor/fonts/barlow-condensed-700-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url(../../../vendor/fonts/barlow-condensed-700-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 800; font-display: swap; src: url(../../../vendor/fonts/barlow-condensed-800-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Barlow Condensed'; font-style: normal; font-weight: 800; font-display: swap; src: url(../../../vendor/fonts/barlow-condensed-800-latin-ext.woff2) format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
 :root {
   --ui-s0: 2px;
   --ui-s1: 4px;
@@ -53,17 +73,21 @@
   --ui-icon-lg: 24px;
   --ui-icon-xl: 32px;
   --ui-icon-2xl: 48px;
+  --ui-icon-stroke: 1.75;
+  --ui-x-size: var(--ui-s6);
+  --ui-x-off: calc(var(--ui-x-size) / -3);
 
-  --ui-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --ui-t-2xs: 10px;
-  --ui-t-xs: 11.5px;
-  --ui-t-sm: 12.5px;
+  --ui-font: 'Barlow', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ui-font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+  --ui-t-2xs: 11px;
+  --ui-t-xs: 12px;
+  --ui-t-sm: 13px;
   --ui-t-md: 14px;
-  --ui-t-ml: 15.5px;
-  --ui-t-lg: 17px;
-  --ui-t-h: 20px;
-  --ui-t-xl: 26px;
-  --ui-t-3xl: 32px;
+  --ui-t-ml: 16px;
+  --ui-t-lg: 18px;
+  --ui-t-h: 22px;
+  --ui-t-xl: 28px;
+  --ui-t-3xl: 36px;
   --ui-lh-1: 1;
   --ui-lh-tight: 1.2;
   --ui-lh-body: 1.35;
@@ -72,50 +96,68 @@
   --ui-w-medium: 600;
   --ui-w-bold: 700;
   --ui-w-heavy: 800;
+  --ui-track-label: 0.06em;
+  --ui-track-button: 0.04em;
+  --ui-track-head: 0.08em;
 
-  --ui-r-xs: 4px;
-  --ui-r-sm: 6px;
-  --ui-r: 10px;
-  --ui-r-lg: 14px;
-  --ui-r-xl: 20px;
+  --ui-r-xs: 2px;
+  --ui-r-sm: 4px;
+  --ui-r: 6px;
+  --ui-r-lg: 8px;
+  --ui-r-xl: 12px;
   --ui-r-pill: 999px;
   --ui-r-outer: var(--ui-r-lg);
   --ui-pad: var(--ui-s3);
   --ui-r-inner: max(var(--ui-r-xs), calc(var(--ui-r-outer) - var(--ui-pad)));
 
   --ui-bw-hair: 1px;
-  --ui-bw: 1.5px;
+  --ui-bw: 1px;
   --ui-bw-strong: 2px;
-  --ui-bw-key: 3px;
+  --ui-bw-key: 2px;
 
-  --ui-paper: #fbf7ee;
-  --ui-paper-2: #f1eadb;
-  --ui-paper-a: rgba(251, 247, 238, 0.9);
-  --ui-white: #fff;
   --ui-navy: #002145;
   --ui-navy-2: #0b3363;
-  --ui-ink: #1a2a44;
-  --ui-ink-2: #5b6478;
-  --ui-ink-3: #8b8f9a;
-  --ui-line: rgba(0, 33, 69, 0.62);
-  --ui-line-soft: rgba(0, 33, 69, 0.13);
+  --ui-white: #fff;
   --ui-gold: #f2a900;
-  --ui-gold-ink: #8a5d00;
-  --ui-gold-soft: rgba(242, 169, 0, 0.22);
-  --ui-red: #c8102e;
-  --ui-green: #2e8f5a;
-  --ui-green-ink: #226f45;
-  --ui-blue: #0a63c9;
-  --ui-shade: rgba(12, 22, 42, 0.8);
-  --ui-on-shade: #fbf7ee;
-  --ui-on-shade-2: rgba(251, 247, 238, 0.72);
-  --ui-line-on-shade: rgba(251, 247, 238, 0.18);
-  --ui-paper-hi: #fffdf8;
+  --ui-gold-ink: #ffc23a;
   --ui-gold-hi: #ffd36b;
+  --ui-gold-soft: rgba(242, 169, 0, 0.3);
+  --ui-red: #ff8585;
+  --ui-red-fill: #c8102e;
+  --ui-green: #2e8f5a;
+  --ui-green-ink: #5fd38d;
+  --ui-blue: #8ac2ff;
+  --ui-blue-fill: #2a6cc0;
+  --ui-intent-pos: var(--ui-green-ink);
+  --ui-intent-neg: var(--ui-red);
+  --ui-intent-warn: #ffad5c;
+  --ui-intent-info: var(--ui-blue);
+  --ui-intent-prize: var(--ui-gold-hi);
+  --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b2c0d4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --ui-friend: #7dff9b;
   --ui-up-hi: #8ef09a;
   --ui-down-hi: #ff9a8f;
   --ui-alert: #ff3b30;
+
+  --ui-surface: rgba(10, 30, 62, 0.94);
+  --ui-surface-hud: rgba(7, 24, 52, 0.84);
+  --ui-sunken: rgba(2, 10, 26, 0.42);
+  --ui-raised: #163a6c;
+  --ui-tint: rgba(255, 255, 255, 0.05);
+  --ui-deep: #061430;
+  --ui-raised-hover: #1d4880;
+  --ui-text: #f3f6fb;
+  --ui-text-2: #b2c0d4;
+  --ui-text-3: #71839c;
+  --ui-text-strong: #fff;
+  --ui-hud-ink: #fbf7ee;
+  --ui-on-gold: var(--ui-navy);
+  --ui-line: rgba(255, 255, 255, 0.16);
+  --ui-line-soft: rgba(255, 255, 255, 0.09);
+  --ui-lip: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --ui-accent-edge: inset 0 0 0 1px var(--ui-gold);
+  --ui-accent-top: inset 0 2px 0 var(--ui-gold);
+  --ui-halo: 0 0 0 transparent;
   --ui-glass: rgba(10, 22, 42, 0.26);
   --ui-glass-hover: rgba(10, 22, 42, 0.45);
   --ui-glass-line: rgba(255, 255, 255, 0.28);
@@ -125,29 +167,29 @@
   --ui-fabled-glow: 0 4px 26px rgba(47, 227, 208, 0.55);
   --ui-abyss: rgba(4, 14, 22, 0.94);
   /*
-    Text pairs (contrast on the surface, WCAG AA needs 4.5):
-      ink on paper 13.5, navy on paper 15.1, ink-2 on paper 5.6, ink-2 on paper-2 4.95,
-      gold-ink on paper 5.4, red on paper 5.5, green-ink on paper 5.7, navy on gold 8.0,
-      paper on navy 15.1, on-shade on shade about 11, fabled-ink on paper 6.0, fabled-hi on shade about 13.
-    Over the world, always with --ui-hud-shadow: paper, gold-hi, friend, up-hi, down-hi and fabled-hi.
-    Not for text: ink-3 (3.0, disabled and decorative only), gold (1.9, fills only), green (3.8, fills and meters),
-    fabled (1.4, fills and glows only).
+    Text pairs (contrast on --ui-surface over a dark scene, WCAG AA needs 4.5):
+      text 14.6, text-2 9.1, gold-ink 10.2, green-ink 8.4, red 4.6, blue 6.9, on-gold (navy on gold) 8.0.
+    Over the world, always with --ui-hud-shadow: hud-ink, gold-hi, friend, up-hi and down-hi.
+    Not for text: text-3 (4.0, disabled and decorative only), gold (fills only), green (fills and meters).
+    Fabled: fabled-hi over the world with --ui-hud-shadow; fabled (1.4) for fills and glows only; fabled-ink on paper 6.0.
+    In .ui-print: ink on paper 13.5, text-2 on paper 5.6, gold-ink on paper 5.4.
   */
 
   --ui-border: var(--ui-bw) solid var(--ui-line);
   --ui-shadow-0: none;
-  --ui-shadow-sm: 0 2px 0 rgba(0, 33, 69, 0.22), 0 3px 10px rgba(6, 14, 30, 0.16);
-  --ui-shadow: 0 3px 0 rgba(0, 33, 69, 0.22), 0 10px 28px rgba(6, 14, 30, 0.24);
-  --ui-shadow-lg: 0 4px 0 rgba(0, 33, 69, 0.2), 0 24px 60px rgba(0, 8, 24, 0.45);
+  --ui-shadow-sm: var(--ui-lip), 0 4px 14px rgba(0, 8, 24, 0.35);
+  --ui-shadow: var(--ui-lip), 0 12px 32px rgba(0, 8, 24, 0.45);
+  --ui-shadow-lg: var(--ui-lip), 0 24px 64px rgba(0, 6, 20, 0.6);
   --ui-ring: 0 0 0 3px var(--ui-gold-soft);
   --ui-hud-shadow: 0 0 2px rgba(0, 14, 36, 0.95), 0 1px 3px rgba(0, 14, 36, 0.85), 0 0 10px rgba(0, 14, 36, 0.45);
   --ui-focus: 2px solid var(--ui-gold);
 
-  --ui-scrim-1: rgba(6, 14, 30, 0.18);
-  --ui-scrim-2: rgba(6, 14, 30, 0.38);
-  --ui-scrim-3: rgba(6, 14, 30, 0.62);
+  --ui-scrim-1: rgba(2, 8, 20, 0.2);
+  --ui-scrim-2: rgba(2, 8, 20, 0.45);
+  --ui-scrim-3: rgba(2, 8, 20, 0.66);
   --ui-blur-sm: 6px;
-  --ui-blur: 8px;
+  --ui-blur: 12px;
+  --ui-blur-lg: 16px;
 
   --ui-z-world: 1;
   --ui-z-hud: 2;
@@ -158,15 +200,15 @@
   --ui-z-top: 30;
   --ui-z-debug: 50;
 
-  --ui-dur-1: 80ms;
-  --ui-dur-2: 150ms;
-  --ui-dur-3: 220ms;
-  --ui-dur-4: 350ms;
-  --ui-dur-5: 500ms;
-  --ui-ease-out: cubic-bezier(0.2, 0.8, 0.25, 1);
-  --ui-ease-in: cubic-bezier(0.45, 0, 0.8, 0.4);
-  --ui-ease-in-out: cubic-bezier(0.45, 0, 0.25, 1);
-  --ui-ease-spring: cubic-bezier(0.2, 1.4, 0.4, 1);
+  --ui-dur-1: 70ms;
+  --ui-dur-2: 120ms;
+  --ui-dur-3: 180ms;
+  --ui-dur-4: 260ms;
+  --ui-dur-5: 400ms;
+  --ui-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ui-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ui-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ui-ease-spring: cubic-bezier(0.3, 1.3, 0.5, 1);
 
   --ui-safe-t: env(safe-area-inset-top, 0px);
   --ui-safe-r: env(safe-area-inset-right, 0px);
@@ -177,11 +219,44 @@
   --ui-hit: 32px;
   --ui-hud-btn: 40px;
 
-  --ui-scroll: rgba(0, 33, 69, 0.26);
-  --ui-scroll-hover: rgba(0, 33, 69, 0.5);
+  --ui-scroll: rgba(255, 255, 255, 0.24);
+  --ui-scroll-hover: rgba(255, 255, 255, 0.45);
 
   --ui-panel-w: min(380px, calc(100vw - 32px));
   --ui-panel-wide: min(640px, 50vw);
+  --ui-toast-w: min(420px, 80vw);
+}
+:root.ui-night {
+  --ui-surface-hud: rgba(20, 48, 92, 0.86);
+  --ui-line: rgba(196, 216, 245, 0.3);
+  --ui-halo: 0 0 0 1px rgba(140, 180, 235, 0.16), 0 0 18px rgba(110, 150, 220, 0.2);
+}
+.ui-print {
+  --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6478' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --ui-surface: #fbf7ee;
+  --ui-sunken: #f1eadb;
+  --ui-raised: #fff;
+  --ui-tint: rgba(255, 255, 255, 0.55);
+  --ui-deep: #f4f1ea;
+  --ui-raised-hover: #fffdf8;
+  --ui-text: #1a2a44;
+  --ui-text-2: #5b6478;
+  --ui-text-3: #8b8f9a;
+  --ui-text-strong: var(--ui-navy);
+  --ui-gold-ink: #8a5d00;
+  --ui-green-ink: #226f45;
+  --ui-red: #c8102e;
+  --ui-blue: #0a63c9;
+  --ui-intent-pos: var(--ui-green-ink);
+  --ui-intent-neg: var(--ui-red);
+  --ui-intent-warn: #a34a00;
+  --ui-intent-info: var(--ui-blue);
+  --ui-intent-prize: var(--ui-gold-ink);
+  --ui-line: rgba(0, 33, 69, 0.62);
+  --ui-line-soft: rgba(0, 33, 69, 0.13);
+  --ui-lip: 0 0 0 transparent;
+  --ui-scroll: rgba(0, 33, 69, 0.26);
+  --ui-scroll-hover: rgba(0, 33, 69, 0.5);
 }
 @media (pointer: coarse) { :root { --ui-hit: var(--ui-hit-touch); --ui-hud-btn: var(--ui-hit-touch); } }
 @media (max-width: 600px) { :root { --ui-edge: var(--ui-s3); } }
@@ -190,7 +265,6 @@
 }
 :root.ui-reduce-motion { --ui-dur-1: 0ms; --ui-dur-2: 0ms; --ui-dur-3: 0ms; --ui-dur-4: 0ms; --ui-dur-5: 0ms; }
 
-.ui-ink, .ui-toast, .ui-tip, #chat { --ui-scroll: rgba(251, 247, 238, 0.3); --ui-scroll-hover: rgba(251, 247, 238, 0.55); }
 ::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb { border-radius: var(--ui-r-pill); background: var(--ui-scroll); }
@@ -200,4 +274,3 @@
   * { scrollbar-width: thin; scrollbar-color: var(--ui-scroll) transparent; }
   *:hover { scrollbar-color: var(--ui-scroll-hover) transparent; }
 }
-

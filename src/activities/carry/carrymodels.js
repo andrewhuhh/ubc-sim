@@ -115,7 +115,7 @@ function photoFace(fish, e, fishModels) {
   g.fillRect(14, 296, 228, 10);
   g.fillStyle = '#1d2229';
   g.font = '700 22px system-ui, sans-serif';
-  g.fillText((e.shiny ? '✦ ' : '') + fish.name, 18, 222, 220);
+  g.fillText((e.shiny ? 'Shiny ' : '') + fish.name, 18, 222, 220);
   g.fillStyle = '#4a5260';
   g.font = '500 18px system-ui, sans-serif';
   g.fillText([e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q] || ''].filter(Boolean).join(' · '), 18, 252, 220);

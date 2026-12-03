@@ -1,7 +1,7 @@
 // The roll: a carousel of random pieces from a box's pool that spins above the parcel, CS-case style, slows with
 // ticks and lands on the server's piece. Each slot shows the piece's garment model on a card edged in its band
 // colour (models come from the shared cache in parcels.js, so only the visible window is ever built); a Legendary
-// shows as the gold ★ card, so the roll never shows which outfit it is. The strip is built
+// shows as the gold star card, so the roll never shows which outfit it is. The strip is built
 // from a seed, so players nearby replay the same roll from the seed and the result alone. Its length and speed
 // are the same for every band.
 import * as THREE from 'three';

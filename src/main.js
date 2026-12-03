@@ -79,10 +79,12 @@ import { Seats } from './world/furniture.js';
 import { Props } from './world/props.js';
 import { Driving, authority } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
-import { dismissable, dismiss, dismissedAt, autoclose } from './ui/ui.js';
+import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.js';
+import { fillToast } from './ui/toast.js';
+import { mountIcons } from './ui/kit/icons.js';
 import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
-import { onWallet, money, owns } from './economy/wallet.js';
+import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
 import { Carry } from './activities/carry/carry.js';
@@ -183,8 +185,8 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
-phone.setClock(clockLabel(gameNow().hour), { short: '', label: weatherAt(serverClock.now()).label }, '');
-const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
+phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
+const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast(['Outfit unlocked: ', { text: o.name, intent: 'prize' }], 4000); charLook.sync(); } });
 const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
 phone.addApp(charLook);
 $('phone').hidden = false;
@@ -384,9 +386,9 @@ const devQuery = new URLSearchParams(['localhost', '127.0.0.1'].includes(locatio
 const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather'), devSeason = parseSeason(devQuery.get('season')), devSnow = devQuery.has('snow') ? Number(devQuery.get('snow')) : devWeather ? +(devWeather === 'snow') : null;
 let toastTimer = 0;
 
-function toast(text, ms = 2600) {
+function toast(text, ms = 2600, intent) {
   const el = $('toast');
-  el.textContent = text;
+  fillToast(el, text, intent);
   el.hidden = false;
   autoclose(el, ms);
   clearTimeout(toastTimer);
@@ -414,7 +416,7 @@ const study = new Study({
 if (account.signedIn) phone.notify(account.email ? 'Signed in as ' + account.email : 'Signed in');
 else if (account.linkError) phone.notify('That sign-in link has expired or was already used.');
 
-onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') phone.notify('+' + money(gain) + ' meal plan'); });
+onWallet((cents, gain, source) => { if (gain > 0) phone.paid(gain, source); });
 
 await versionReady;
 await Promise.race([cloudSave, new Promise((r) => setTimeout(r, 3000))]);
@@ -1106,7 +1108,7 @@ function step(dt) {
 }
 
 const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
-handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => held.close(), name: () => avatar.look.name, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
+handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
 const killcam = new Killcam({
@@ -1255,7 +1257,7 @@ social.listen('friends', (fresh) => {
   phone.badge('friends', social.incoming.length > 0);
   for (const f of fresh) phone.notify((f.name || 'Player') + ' sent a friend request');
 });
-phone.grid.append(phone.apps.get('look').tile);
+phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
 phone.addApp(aboutApp({ version: versionLabel }));
 let loadedGuide, checkVersion = () => {};
@@ -1340,8 +1342,7 @@ function weatherLook() {
   return devWeather || weatherMix(serverClock.now());
 }
 function updateClock() {
-  const w = weatherAt(serverClock.now()), deg = w.temp + '°C';
-  phone.setClock(clockLabel(hourSetting()), { short: deg, label: w.label + ' · ' + deg, temp: deg, kind: w.label }, mp.net.status === 'off' ? '' : mp.net.population);
+  phone.setClock(clockLabel(hourSetting()), weatherAt(serverClock.now()), mp.net.status === 'off' ? '' : mp.net.population, hourSetting());
 }
 
 const mapOpen = () => held?.active === 'phone' && phone.app === 'map';
@@ -1679,6 +1680,7 @@ function frame(now) {
   prof.lap('driving');
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherLook(), shadows: !!QUALITY.shadows });
   world.setWindowGlow(lit.glow, lit.day);
+  setNight(lit.day);
   traffic.light(lit.day);
   lightPool.update(dt, lit.glow, P.pos, camera);
   prof.lap('sky');
@@ -1827,6 +1829,7 @@ $('update-reload').addEventListener('click', () => {
   saveSpot();
   reloadAt(here());
 });
+mountIcons($('update'));
 $('update-later').addEventListener('click', () => { $('update').hidden = true; });
 net.on('join', (p) => {
   if (!p.build || !build.sha || p.build.sha === build.sha) return;

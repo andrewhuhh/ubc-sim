@@ -1,8 +1,8 @@
 {
   "src/ui/kit/kit.css": {
-    "spacing": 2,
+    "spacing": 1,
     "offset": 4,
-    "size": 23,
+    "size": 13,
     "radius": 1
   },
   "src/ui/phone/tipsguide.css": {
@@ -12,33 +12,38 @@
     "offset": 5,
     "size": 27,
     "radius": 9,
-    "colour": 57
+    "colour": 56
   },
   "style.css": {
-    "font-size": 42,
+    "font-size": 37,
     "duration": 22,
     "z-index": 3,
-    "spacing": 325,
-    "offset": 107,
-    "size": 215,
-    "radius": 87,
+    "spacing": 285,
+    "offset": 99,
+    "size": 190,
+    "radius": 70,
     "font-family": 3,
-    "colour": 448
+    "colour": 384
   },
   "touch.css": {
     "spacing": 7,
     "offset": 48,
     "size": 58,
     "radius": 1,
-    "colour": 3
+    "colour": 2
   },
   "ui.css": {
-    "font-size": 1,
     "duration": 1,
-    "spacing": 33,
-    "offset": 8,
-    "size": 40,
-    "radius": 3,
-    "colour": 9
+    "spacing": 5,
+    "offset": 4,
+    "size": 9,
+    "radius": 2,
+    "colour": 1
+  },
+  "src/ui/phone/about.js": {
+    "glyph": 1
+  },
+  "index.html": {
+    "glyph": 2
   }
 }

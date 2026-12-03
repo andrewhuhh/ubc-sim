@@ -64,7 +64,7 @@ const lerp = ([a, b], t) => a + (b - a) * t;
 const fishBase = (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)) * (SPECIES['catch:' + it.id] ?? 1);
 const fishSize = (it, e) => (it.kind === 'fish' || it.kind === 'crab' ? 0.7 + 0.8 * span(e.kg, it.kg) : 1) * (e.shiny ? SHINY : 1) * (CONDITION[e.q] ?? 1);
 const fmtKg = (kg) => (kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg >= 1000 ? (kg / 1000).toFixed(1) + ' t' : kg.toFixed(1) + ' kg');
-const catchDetail = (it, e) => [e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q], e.shiny ? '✦ shiny' : ''].filter(Boolean).join(' · ');
+const catchDetail = (it, e) => [e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q], e.shiny ? 'shiny' : ''].filter(Boolean).join(' · ');
 
 export const REGISTRY = {
   catch: { list: LOOT.filter((it) => !it.release), cat: (it) => ({ fish: 'fish', junk: 'junk', treasure: 'treasure' })[it.kind] || 'shellfish', base: (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)), size: fishSize, detail: catchDetail },

@@ -5,22 +5,22 @@ export const TEND_MS = 5 * 60 * 1000;
 export const MAX_PLANTS = 6;
 
 export const CROPS = [
-  { id: 'radish', name: 'French breakfast radish', icon: '🥕', category: 'Vegetables', tier: 0, measure: 'kg', range: [0.08, 0.22], color: '#d54b58', note: 'A crisp, quick-growing red-and-white radish.' },
-  { id: 'carrot', name: 'Nantes carrot', icon: '🥕', category: 'Vegetables', tier: 0, measure: 'kg', range: [0.09, 0.28], color: '#e87824', note: 'A sweet, blunt-tipped market carrot.' },
-  { id: 'lettuce', name: 'Butterhead lettuce', icon: '🥬', category: 'Vegetables', tier: 0, measure: 'kg', range: [0.25, 0.75], color: '#78a94a', note: 'Soft green leaves form a loose, tender head.' },
-  { id: 'bean', name: 'Bush bean', icon: '🫘', category: 'Vegetables', tier: 1, measure: 'kg', range: [0.18, 0.65], color: '#3f8e4d', note: 'A compact plant carrying crisp green pods.' },
-  { id: 'tomato', name: 'Cherry tomato', icon: '🍅', category: 'Vegetables', tier: 1, measure: 'kg', range: [0.25, 1.4], color: '#ce4134', note: 'A bright cluster of small, sweet tomatoes.' },
-  { id: 'corn', name: 'Glass Gem corn', icon: '🌽', category: 'Vegetables', tier: 2, measure: 'kg', range: [0.18, 0.48], color: '#7759a6', note: 'Translucent kernels shine in jewel-like colours.' },
-  { id: 'pumpkin', name: 'Atlantic Giant pumpkin', icon: '🎃', category: 'Vegetables', tier: 3, measure: 'kg', range: [45, 310], color: '#d66b20', note: 'A famously enormous competition pumpkin.' },
-  { id: 'aster', name: 'Douglas aster', icon: '🌼', category: 'Flowers', tier: 0, measure: 'bloom diameter', unit: 'cm', range: [2.5, 5.5], color: '#7564b5', note: 'Purple rays surround a sunny yellow centre.' },
-  { id: 'camas', name: 'Common camas', icon: '🪻', category: 'Flowers', tier: 0, measure: 'spike height', unit: 'cm', range: [35, 75], color: '#6478c9', note: 'A blue flower spike native to coastal meadows.' },
-  { id: 'strawberry', name: 'Coastal strawberry', icon: '🌸', category: 'Flowers', tier: 0, measure: 'crown width', unit: 'cm', range: [18, 42], color: '#f4e8e0', note: 'A low coastal groundcover with white blooms.' },
-  { id: 'bleedingheart', name: 'Pacific bleeding heart', icon: '🌸', category: 'Flowers', tier: 1, measure: 'crown width', unit: 'cm', range: [28, 68], color: '#d9779f', note: 'Ferny foliage carries dangling pink hearts.' },
-  { id: 'columbine', name: 'Western columbine', icon: '🌺', category: 'Flowers', tier: 1, measure: 'bloom diameter', unit: 'cm', range: [3.5, 7.5], color: '#d94b3f', note: 'Red spurs and yellow petals attract hummingbirds.' },
-  { id: 'lily', name: 'Columbia tiger lily', icon: '🌺', category: 'Flowers', tier: 2, measure: 'bloom diameter', unit: 'cm', range: [8, 15], color: '#ed7a24', note: 'A nodding orange bloom freckled with dark spots.' },
-  { id: 'dogwood', name: 'Pacific dogwood', icon: '🌸', category: 'Flowers', tier: 3, measure: 'crown width', unit: 'cm', range: [55, 115], color: '#f5f1df', note: 'A compact flowering sapling with broad white bracts.' },
-  { id: 'watermelon', name: 'Moon and Stars watermelon', icon: '🍉', category: 'Vegetables', tier: 2, measure: 'kg', range: [4.5, 13.5], color: '#315b36', note: 'Its dark rind is stippled like a night sky.' },
-  { id: 'sunflower', name: 'Mammoth sunflower', icon: '🌻', category: 'Flowers', tier: 3, measure: 'bloom diameter', unit: 'cm', range: [28, 52], color: '#e6a91f', note: 'A towering sunflower crowned by a huge golden face.' },
+  { id: 'radish', name: 'French breakfast radish', icon: 'sprout', category: 'Vegetables', tier: 0, measure: 'kg', range: [0.08, 0.22], color: '#d54b58', note: 'A crisp, quick-growing red-and-white radish.' },
+  { id: 'carrot', name: 'Nantes carrot', icon: 'carrot', category: 'Vegetables', tier: 0, measure: 'kg', range: [0.09, 0.28], color: '#e87824', note: 'A sweet, blunt-tipped market carrot.' },
+  { id: 'lettuce', name: 'Butterhead lettuce', icon: 'leafy-green', category: 'Vegetables', tier: 0, measure: 'kg', range: [0.25, 0.75], color: '#78a94a', note: 'Soft green leaves form a loose, tender head.' },
+  { id: 'bean', name: 'Bush bean', icon: 'bean', category: 'Vegetables', tier: 1, measure: 'kg', range: [0.18, 0.65], color: '#3f8e4d', note: 'A compact plant carrying crisp green pods.' },
+  { id: 'tomato', name: 'Cherry tomato', icon: 'cherry', category: 'Vegetables', tier: 1, measure: 'kg', range: [0.25, 1.4], color: '#ce4134', note: 'A bright cluster of small, sweet tomatoes.' },
+  { id: 'corn', name: 'Glass Gem corn', icon: 'wheat', category: 'Vegetables', tier: 2, measure: 'kg', range: [0.18, 0.48], color: '#7759a6', note: 'Translucent kernels shine in jewel-like colours.' },
+  { id: 'pumpkin', name: 'Atlantic Giant pumpkin', icon: 'apple', category: 'Vegetables', tier: 3, measure: 'kg', range: [45, 310], color: '#d66b20', note: 'A famously enormous competition pumpkin.' },
+  { id: 'aster', name: 'Douglas aster', icon: 'flower', category: 'Flowers', tier: 0, measure: 'bloom diameter', unit: 'cm', range: [2.5, 5.5], color: '#7564b5', note: 'Purple rays surround a sunny yellow centre.' },
+  { id: 'camas', name: 'Common camas', icon: 'flower-2', category: 'Flowers', tier: 0, measure: 'spike height', unit: 'cm', range: [35, 75], color: '#6478c9', note: 'A blue flower spike native to coastal meadows.' },
+  { id: 'strawberry', name: 'Coastal strawberry', icon: 'flower', category: 'Flowers', tier: 0, measure: 'crown width', unit: 'cm', range: [18, 42], color: '#f4e8e0', note: 'A low coastal groundcover with white blooms.' },
+  { id: 'bleedingheart', name: 'Pacific bleeding heart', icon: 'flower-2', category: 'Flowers', tier: 1, measure: 'crown width', unit: 'cm', range: [28, 68], color: '#d9779f', note: 'Ferny foliage carries dangling pink hearts.' },
+  { id: 'columbine', name: 'Western columbine', icon: 'rose', category: 'Flowers', tier: 1, measure: 'bloom diameter', unit: 'cm', range: [3.5, 7.5], color: '#d94b3f', note: 'Red spurs and yellow petals attract hummingbirds.' },
+  { id: 'lily', name: 'Columbia tiger lily', icon: 'flower', category: 'Flowers', tier: 2, measure: 'bloom diameter', unit: 'cm', range: [8, 15], color: '#ed7a24', note: 'A nodding orange bloom freckled with dark spots.' },
+  { id: 'dogwood', name: 'Pacific dogwood', icon: 'flower', category: 'Flowers', tier: 3, measure: 'crown width', unit: 'cm', range: [55, 115], color: '#f5f1df', note: 'A compact flowering sapling with broad white bracts.' },
+  { id: 'watermelon', name: 'Moon and Stars watermelon', icon: 'citrus', category: 'Vegetables', tier: 2, measure: 'kg', range: [4.5, 13.5], color: '#315b36', note: 'Its dark rind is stippled like a night sky.' },
+  { id: 'sunflower', name: 'Mammoth sunflower', icon: 'sun', category: 'Flowers', tier: 3, measure: 'bloom diameter', unit: 'cm', range: [28, 52], color: '#e6a91f', note: 'A towering sunflower crowned by a huge golden face.' },
 ];
 
 export const BY_ID = Object.fromEntries(CROPS.map((crop) => [crop.id, crop]));

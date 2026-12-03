@@ -6,6 +6,7 @@ import { BIG_SIX, BIG_SIX_ODDS } from './rules.js';
 import { BIG6 } from './house.js';
 import { ChipStacks, feltPad, padAt, lit } from './kit.js';
 import { money } from '../../economy/wallet.js';
+import { drawIcon } from '../../ui/kit/icons.js';
 import { SharedRound } from './round.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
@@ -15,7 +16,7 @@ const { min: MIN } = BIG6;
 const TAU = Math.PI * 2, N = BIG_SIX.length, STEP = TAU / N, R = 1.05, V0 = 5, RAMP = 0.6, SLOW = 5, LATE = 8;
 const SPOTS = ['1', '2', '5', '10', '20', 'joker', 'logo'];
 const COLOR = { 1: '#f2a900', 2: '#0055b7', 5: '#c8102e', 10: '#2e7d4f', 20: '#6b4fa0', joker: '#1d2026', logo: '#002145' };
-const name = (s) => (s === 'joker' ? 'Joker' : s === 'logo' ? 'UBC' : '$' + s);
+const name = (s) => (s === 'joker' ? 'Joker' : s === 'logo' ? 'UBC' : money(s * 100).replace('.00', ''));
 const chip = (s) => '<i style="background:' + COLOR[s] + '">' + name(s) + '</i>';
 
 export class BigSix {
@@ -63,7 +64,10 @@ export class BigSix {
         g.textAlign = 'right';
         g.textBaseline = 'middle';
         g.font = '900 46px system-ui, sans-serif';
-        g.fillText(s === 'joker' ? '★' : s === 'logo' ? 'UBC' : '$' + s, c * 0.92, 2);
+        if (s === 'joker') {
+          g.strokeStyle = '#fbf7ee';
+          drawIcon(g, 'star', c * 0.92 - 46, -21, 46, true);
+        } else g.fillText(name(s), c * 0.92, 2);
         g.restore();
       });
     });
@@ -162,7 +166,10 @@ export class BigSix {
         g.stroke();
         g.fillStyle = '#fbf7ee';
         g.font = '900 ' + (s === 'joker' || s === 'logo' ? 50 : 64) + 'px system-ui, sans-serif';
-        g.fillText(s === 'joker' ? '★' : name(s), x + cw / 2, H * 0.42);
+        if (s === 'joker') {
+          g.strokeStyle = '#fbf7ee';
+          drawIcon(g, 'star', x + cw / 2 - 25, H * 0.42 - 25, 50, true);
+        } else g.fillText(name(s), x + cw / 2, H * 0.42);
         g.font = '700 30px system-ui, sans-serif';
         g.fillText(BIG_SIX_ODDS[s] + ':1', x + cw / 2, H * 0.76);
       });

@@ -3,191 +3,419 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>UBC Simulator UI kit</title>
+  <title>UBC Simulator UI showcase</title>
   <meta name="robots" content="noindex">
   <link rel="stylesheet" href="src/ui/kit/tokens.css">
   <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="src/ui/kit/kit.css">
   <style>
-    body { margin: 0; background: var(--ui-paper-2); color: var(--ui-ink); font-family: var(--ui-font); }
-    .kit-bar { position: sticky; top: 0; z-index: var(--ui-z-panel); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s3); padding: var(--ui-s2) var(--ui-s4); border-bottom: var(--ui-bw-hair) solid var(--ui-line-soft); background: var(--ui-paper-a); backdrop-filter: blur(var(--ui-blur)); }
-    .kit-bar h1 { margin: 0 auto 0 0; color: var(--ui-navy); font-size: var(--ui-t-lg); }
-    main { max-width: 1100px; margin: 0 auto; padding: var(--ui-s5) var(--ui-s4) var(--ui-s7); }
-    body.narrow main { max-width: 390px; }
-    section.kit { margin-bottom: var(--ui-s6); }
-    section.kit > h2 { margin: 0 0 var(--ui-s3); color: var(--ui-navy); font-size: var(--ui-t-h); }
-    .kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--ui-s4); }
-    .kit-cell { position: relative; padding: var(--ui-s4); border: var(--ui-bw-hair) solid var(--ui-line-soft); border-radius: var(--ui-r-lg); background: var(--ui-paper); }
-    .kit-cell > h3 { margin: 0 0 var(--ui-s3); color: var(--ui-ink-2); font-size: var(--ui-t-xs); font-weight: var(--ui-w-bold); text-transform: uppercase; letter-spacing: 0.04em; }
-    .kit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s2); }
-    .kit-stack { display: flex; flex-direction: column; gap: var(--ui-s3); }
-    .kit-tok { display: flex; align-items: center; gap: var(--ui-s3); font-size: var(--ui-t-xs); font-variant-numeric: tabular-nums; }
-    .kit-tok code { min-width: 110px; color: var(--ui-ink-2); }
-    .kit-tok span { white-space: nowrap; }
-    .kit-bar-s { height: 12px; border-radius: 2px; background: var(--ui-gold); }
-    .kit-sw { width: 100%; height: 44px; border-radius: var(--ui-r-sm); border: var(--ui-bw-hair) solid var(--ui-line-soft); }
-    .kit-pair { display: flex; justify-content: space-between; align-items: center; padding: var(--ui-s2) var(--ui-s3); border-radius: var(--ui-r-sm); font-size: var(--ui-t-sm); font-weight: var(--ui-w-bold); }
-    .kit-box { width: 72px; height: 48px; display: grid; place-items: center; border-radius: var(--ui-r); background: var(--ui-paper); font-size: var(--ui-t-2xs); }
-    .kit-stage { position: relative; height: 220px; overflow: hidden; border-radius: var(--ui-r); background: linear-gradient(160deg, #31503a, #5f7b8f); }
-    .kit-stage .ui-corner, .kit-stage .ui-rail, .kit-stage .ui-side, .kit-stage .ui-overlay, .kit-stage .ui-scrim { position: absolute; }
-    .kit-phone { width: 390px; max-width: 100%; height: 640px; overflow: hidden; border: 10px solid #14171f; border-radius: 48px; background: var(--ui-paper); }
-    .kit-anchor { position: relative; display: grid; place-items: center; height: 280px; margin-top: var(--ui-s3); }
-    .kit-motion { width: 64px; height: 40px; border-radius: var(--ui-r); background: var(--ui-gold); }
+    html, body { height: auto; overflow: visible; }
+    body { margin: 0; background: var(--ui-deep); color: var(--ui-text); font: var(--ui-w-regular) var(--ui-t-md) / var(--ui-lh-body) var(--ui-font); }
+    :root { --sc-bg: var(--ui-hud-ink); --sc-grid: rgba(255, 64, 160, 0.22); --sc-grid-4: rgba(255, 64, 160, 0.5); }
+    .sc-bar { position: sticky; top: 0; z-index: var(--ui-z-panel); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap) var(--ui-section); padding: var(--ui-inset-sm) var(--ui-inset-lg); border-bottom: var(--ui-border); background: var(--ui-surface); box-shadow: var(--ui-accent-top), var(--ui-shadow-sm); backdrop-filter: blur(var(--ui-blur-lg)); }
+    .sc-bar h1 { margin: 0 auto 0 0; color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; }
+    .sc-ctl { display: flex; align-items: center; gap: var(--ui-gap-sm); color: var(--ui-text-2); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-transform: uppercase; }
+    .sc-nav { display: flex; gap: var(--ui-gap); }
+    .sc-nav a { color: var(--ui-gold-ink); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-decoration: none; text-transform: uppercase; }
+    main { max-width: 1360px; margin: 0 auto; padding: var(--ui-section) var(--ui-inset-lg) var(--ui-s7); }
+    section.sc { margin-bottom: var(--ui-s7); scroll-margin-top: 72px; }
+    section.sc > h2 { margin: 0 0 var(--ui-gap-lg); color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-xl) / var(--ui-lh-1) var(--ui-font-display); }
+    .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--ui-gap-lg); }
+    .sc-states :is(input, button, select), #c-btn-states :is(button, .ui-btn), #c-slider input { pointer-events: none; }
+    .sc-mid[data-timed]::after { animation-delay: -3s; animation-play-state: paused; }
+    .sc-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--ui-s2); max-height: 360px; overflow-y: auto; }
+    .sc-icons figure { display: grid; justify-items: center; gap: var(--ui-s1); margin: 0; padding: var(--ui-s2) 0; color: var(--ui-text-strong); }
+    .sc-icons figcaption { color: var(--ui-text-2); font: var(--ui-t-2xs) / var(--ui-lh-1) monospace; text-align: center; overflow-wrap: anywhere; }
+    .sc-grid.wide { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
+    body.phone section.sc > .sc-grid, body.phone section.sc > .sc-grid.wide { grid-template-columns: minmax(0, 390px); justify-content: center; }
+    .sc-spec { display: flex; flex-direction: column; min-width: 0; border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-surface); scroll-margin-top: 72px; }
+    .sc-spec:target { box-shadow: var(--ui-ring); }
+    .sc-head { display: flex; align-items: center; gap: var(--ui-gap-sm); padding: var(--ui-inset-sm) var(--ui-inset); border-bottom: var(--ui-bw) solid var(--ui-line-soft); }
+    .sc-head h3 { margin: 0; color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display); }
+    .sc-head small { margin-left: auto; color: var(--ui-text-3); font-size: var(--ui-t-xs); }
+    .sc-id { flex: none; white-space: nowrap; min-height: 0; padding: var(--ui-s0) var(--ui-inset-sm); border: 0; border-radius: var(--ui-r-sm); background: var(--ui-gold); box-shadow: none; color: var(--ui-on-gold); font: var(--ui-w-heavy) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.02em; text-transform: none; cursor: copy; }
+    .sc-id.copied { background: var(--ui-green-ink); }
+    .sc-body { position: relative; flex: 1; padding: var(--ui-inset-lg); }
+    .sc-body.scene { background: var(--sc-bg); border-radius: 0 0 var(--ui-r-lg) var(--ui-r-lg); }
+            body.grid .sc-body::after { position: absolute; inset: 0; z-index: var(--ui-z-world); pointer-events: none; background: linear-gradient(var(--sc-grid-4) 1px, transparent 1px) 0 0 / 100% 16px, linear-gradient(90deg, var(--sc-grid-4) 1px, transparent 1px) 0 0 / 16px 100%, linear-gradient(var(--sc-grid) 1px, transparent 1px) 0 0 / 100% 4px, linear-gradient(90deg, var(--sc-grid) 1px, transparent 1px) 0 0 / 4px 100%; content: ''; }
+    .sc-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-sm); }
+    .sc-stack { display: flex; flex-direction: column; gap: var(--ui-gap); }
+    .sc-cap { color: var(--ui-text-3); font-size: var(--ui-t-2xs); font-variant-numeric: tabular-nums; }
+    .sc-states { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--ui-gap) var(--ui-gap-sm); align-items: end; }
+    .sc-cell { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ui-gap-xs); }
+    .sc-states > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ui-gap-xs); }
+    .sc-tok { display: grid; grid-template-columns: 128px 40px 1fr; align-items: center; gap: var(--ui-gap-sm); font-size: var(--ui-t-xs); font-variant-numeric: tabular-nums; }
+    .sc-tok code { color: var(--ui-text-2); }
+    .sc-tok span { color: var(--ui-text-3); }
+    .sc-ruler { height: var(--ui-s3); background: repeating-linear-gradient(90deg, var(--ui-gold) 0 1px, var(--ui-gold-soft) 1px 4px); border-left: var(--ui-bw-strong) solid var(--ui-gold); border-right: var(--ui-bw-strong) solid var(--ui-gold); box-sizing: content-box; }
+    .sc-type { display: grid; grid-template-columns: 112px 1fr; align-items: baseline; gap: var(--ui-gap-sm); }
+    .sc-type code { color: var(--ui-text-3); font-size: var(--ui-t-2xs); }
+    .sc-box { display: grid; place-items: center; min-width: 76px; height: 52px; padding: 0 var(--ui-inset-sm); border: var(--ui-border); background: var(--ui-raised); color: var(--ui-text-2); font-size: var(--ui-t-2xs); text-align: center; }
+    .sc-level { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--ui-s0); min-height: 92px; padding: var(--ui-inset); border: var(--ui-border); border-radius: var(--ui-r); }
+    .sc-level b { color: var(--ui-text-strong); font-weight: var(--ui-w-medium); }
+    .sc-level small { color: var(--ui-text-2); font-size: var(--ui-t-xs); }
+    .sc-sw { height: 40px; border: var(--ui-border); border-radius: var(--ui-r-sm); }
+    .sc-pair { display: flex; justify-content: space-between; padding: var(--ui-inset-sm) var(--ui-inset); border-radius: var(--ui-r-sm); font-size: var(--ui-t-sm); font-weight: var(--ui-w-medium); font-variant-numeric: tabular-nums; }
+    .sc-motion { display: block; width: 56px; height: 36px; border-radius: var(--ui-r); background: var(--ui-gold); }
+    .sc-dur { display: block; height: var(--ui-s2); border-radius: var(--ui-r-xs); background: var(--ui-gold); transform-origin: left; }
+    .sc-anchor { position: relative; display: grid; place-items: center; height: 220px; }
+    .sc-stage { position: relative; height: 260px; overflow: hidden; border-radius: var(--ui-r); background: var(--sc-bg); }
+    .sc-stage > .ui-corner, .sc-stage > .ui-rail, .sc-stage > .ui-side, .sc-stage > .ui-overlay { position: absolute; }
+    .sc-frame { position: relative; overflow: hidden; border-radius: 0 0 var(--ui-r-lg) var(--ui-r-lg); background: var(--ui-deep); }
+    .sc-frame iframe { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; }
+    .sc-frames { display: grid; grid-template-columns: 1fr; gap: var(--ui-gap-lg); }
+    body.phone .sc-frames { grid-template-columns: repeat(auto-fill, 392px); justify-content: center; }
+    .sc-toast-stack { display: flex; flex-direction: column; align-items: center; gap: var(--ui-gap-sm); padding-top: var(--ui-s7); }
+    .sc-toast-stack .ui-toast, .sc-body > .ui-toast { position: static; transform: none; }
   </style>
 </head>
 <body>
-  <header class="kit-bar">
-    <h1>UI kit</h1>
-    <div class="ui-seg" id="kit-width"><button class="on" data-v="wide">Desktop</button><button data-v="narrow">Phone 390</button></div>
-    <label class="kit-row" style="font-size: var(--ui-t-sm); font-weight: var(--ui-w-bold)"><input type="checkbox" class="ui-switch" id="kit-rm"> Reduced motion</label>
+  <header class="sc-bar">
+    <h1>Varsity showcase</h1>
+    <nav class="sc-nav"><a href="#primitives">Primitives</a><a href="#components">Components</a><a href="#compositions">Compositions</a></nav>
+    <div class="sc-ctl">Scene<div class="ui-seg" id="sc-bg"><button class="on" data-v="day">Day</button><button data-v="night">Night</button></div></div>
+    <label class="sc-ctl">Night look<input type="checkbox" class="ui-switch" id="sc-night"></label>
+    <div class="sc-ctl">Frame<div class="ui-seg" id="sc-width"><button class="on" data-v="desktop">Desktop</button><button data-v="phone">Phone</button></div></div>
+    <label class="sc-ctl">4 px grid<input type="checkbox" class="ui-switch" id="sc-gridon"></label>
+    <label class="sc-ctl">Reduced motion<input type="checkbox" class="ui-switch" id="sc-rm"></label>
   </header>
+
   <main>
-    <section class="kit">
-      <h2>Tokens</h2>
-      <div class="kit-grid">
-        <div class="kit-cell"><h3>Spacing</h3><div class="kit-stack" id="tok-space"></div></div>
-        <div class="kit-cell"><h3>Type</h3><div class="kit-stack" id="tok-type"></div></div>
-        <div class="kit-cell"><h3>Radii and borders</h3><div class="kit-row" id="tok-radius"></div></div>
-        <div class="kit-cell"><h3>Elevation</h3><div class="kit-row" id="tok-shadow"></div></div>
-        <div class="kit-cell"><h3>Scrims</h3><div class="kit-row" id="tok-scrim"></div></div>
-        <div class="kit-cell"><h3>Text pairs (WCAG AA 4.5)</h3><div class="kit-stack" id="tok-pairs"></div></div>
-        <div class="kit-cell"><h3>Colour</h3><div class="kit-grid" style="grid-template-columns: repeat(4, 1fr); gap: var(--ui-s2)" id="tok-colour"></div></div>
-        <div class="kit-cell"><h3>Layers</h3><div class="kit-stack" id="tok-z"></div></div>
-        <div class="kit-cell"><h3>Motion</h3><div class="kit-stack" id="tok-motion"></div><div class="ui-btns"><button class="ui-btn sm" id="kit-play">Play</button></div></div>
+    <section class="sc" id="primitives">
+      <h2>Primitives</h2>
+      <div class="sc-grid">
+        <article class="sc-spec" data-id="P-01" data-title="Spacing scale"><div class="sc-body sc-stack" id="p-space"></div></article>
+        <article class="sc-spec" data-id="P-02" data-title="Spacing roles"><div class="sc-body sc-stack" id="p-roles"></div></article>
+        <article class="sc-spec" data-id="P-03" data-title="Type scale"><div class="sc-body sc-stack" id="p-type"></div></article>
+        <article class="sc-spec" data-id="P-04" data-title="Type roles"><div class="sc-body sc-stack">
+          <div class="sc-type"><code>Display 3xl 800</code><b style="color: var(--ui-gold-hi); font: var(--ui-w-heavy) var(--ui-t-3xl) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums">$373.00</b></div>
+          <div class="sc-type"><code>Title xl 700</code><span style="color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-xl) / 1.1 var(--ui-font-display); letter-spacing: 0.01em">Settings</span></div>
+          <div class="sc-type"><code>Heading sm 700</code><span style="color: var(--ui-gold-ink); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-tight) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase">Always</span></div>
+          <div class="sc-type"><code>Label sm 700</code><span style="font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-transform: uppercase">Meal plan</span></div>
+          <div class="sc-type"><code>Prompt lg 700</code><span style="color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em">Ride bike</span></div>
+          <div class="sc-type"><code>Body md 500</code><span>Pay with your meal plan balance.</span></div>
+          <div class="sc-type"><code>Body strong md 600</code><span style="color: var(--ui-text-strong); font-weight: var(--ui-w-medium)">Butterhead lettuce</span></div>
+          <div class="sc-type"><code>Small xs 500</code><span style="color: var(--ui-text-2); font-size: var(--ui-t-xs)">Common · Vegetable</span></div>
+          <div class="sc-type"><code>Numeric 700</code><span style="font: var(--ui-w-bold) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; font-variant-numeric: tabular-nums">1:24.08 · 12 · +$18.00</span></div>
+          <div class="sc-type"><code>Place name</code><span id="p-place" style="color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display)"></span></div>
+        </div></article>
+        <article class="sc-spec" data-id="P-05" data-title="Radii"><div class="sc-body sc-row" id="p-radius"></div></article>
+        <article class="sc-spec" data-id="P-06" data-title="Nested radius"><div class="sc-body">
+          <div class="ui-card" style="--ui-r-outer: var(--ui-r-lg); --ui-pad: var(--ui-inset); border-radius: var(--ui-r-outer); padding: var(--ui-pad)">
+            <div class="sc-cap">outer r-lg 8, pad 12</div>
+            <div class="ui-group" style="margin-top: var(--ui-gap-sm); border-radius: var(--ui-r-inner)"><div class="ui-row"><span>inner = max(r-xs, 8 − 12) = 2</span></div></div>
+          </div>
+        </div></article>
+        <article class="sc-spec" data-id="P-07" data-title="Surface levels"><div class="sc-body scene left"><div class="sc-grid" style="grid-template-columns: repeat(2, 1fr); gap: var(--ui-gap-sm)">
+          <div class="sc-level" style="background: var(--ui-surface-hud); box-shadow: var(--ui-shadow-sm), var(--ui-halo); backdrop-filter: blur(var(--ui-blur))"><b>HUD</b><small>surface-hud</small></div>
+          <div class="sc-level" style="background: var(--ui-surface); box-shadow: var(--ui-shadow); backdrop-filter: blur(var(--ui-blur-lg))"><b>Panel</b><small>surface</small></div>
+          <div class="sc-level" style="background: var(--ui-surface)"><div class="sc-level" style="min-height: 0; background: var(--ui-sunken)"><b>Sunken</b><small>sunken</small></div></div>
+          <div class="sc-level" style="background: var(--ui-surface)"><div class="sc-level" style="min-height: 0; background: var(--ui-raised); box-shadow: var(--ui-lip)"><b>Raised</b><small>raised</small></div></div>
+          <div class="sc-level" style="background: var(--ui-surface)"><div class="sc-level" style="min-height: 0; background: var(--ui-tint)"><b>Tint</b><small>tint</small></div></div>
+          <div class="sc-level" style="background: var(--ui-deep)"><b>Deep</b><small>deep</small></div>
+          <div class="sc-level ui-print" style="grid-column: 1 / -1; background: var(--ui-surface); color: var(--ui-text)"><b>Print</b><small>.ui-print: notebook, inventory book, bus-stop board, tips guidebook</small></div>
+        </div></div></article>
+        <article class="sc-spec" data-id="P-08" data-title="Edges and gold rules"><div class="sc-body sc-grid" style="grid-template-columns: repeat(2, 1fr); gap: var(--ui-gap)">
+          <div class="sc-level" style="background: var(--ui-surface)"><b>Edge</b><small>border · line</small></div>
+          <div class="sc-level" style="background: var(--ui-raised); box-shadow: var(--ui-lip)"><b>Lip</b><small>1 px inner top</small></div>
+          <div class="sc-level" style="background: var(--ui-surface-hud); border-radius: var(--ui-r-lg); box-shadow: var(--ui-accent-edge)"><b>Accent edge</b><small>1 px gold ring</small></div><div class="sc-level" style="background: var(--ui-surface-hud); border-radius: 0; box-shadow: var(--ui-accent-top)"><b>Accent top</b><small>square corners only</small></div>
+          <div class="sc-level" style="background: var(--ui-surface-hud); box-shadow: var(--ui-halo)"><b>Halo</b><small>night look only</small></div>
+          <div class="sc-level" style="background: var(--ui-surface); box-shadow: var(--ui-ring)"><b>Focus ring</b><small>ring</small></div>
+          <div class="sc-level" style="background: var(--ui-surface)"><b>Divider</b><hr style="width: 100%; margin: var(--ui-s1) 0; border: 0; border-top: var(--ui-bw) solid var(--ui-line-soft)"><small>line-soft</small></div>
+          <div class="sc-level" style="grid-column: 1 / -1; min-height: 0; background: var(--ui-surface); border-left: var(--ui-bw-key) solid var(--ui-gold); border-radius: 0"><b>Key rule</b><small>2 px gold left, square corners: the on row, the tier mark</small></div>
+        </div></article>
+        <article class="sc-spec" data-id="P-09" data-title="Elevation"><div class="sc-body scene right sc-row" style="gap: var(--ui-gap-lg)" id="p-shadow"></div></article>
+        <article class="sc-spec" data-id="P-10" data-title="Colour"><div class="sc-body"><div class="sc-grid" style="grid-template-columns: repeat(4, 1fr); gap: var(--ui-gap-sm)" id="p-colour"></div></div></article>
+        <article class="sc-spec" data-id="P-11" data-title="Text pairs (AA 4.5)"><div class="sc-body sc-stack" style="gap: var(--ui-gap-xs)" id="p-pairs"></div></article>
+        <article class="sc-spec" data-id="P-12" data-title="Icon sizes"><div class="sc-body sc-row" style="align-items: flex-end; gap: var(--ui-gap-lg)" id="p-icons"></div></article>
+        <article class="sc-spec" data-id="P-13" data-title="Motion"><div class="sc-body sc-stack">
+          <div class="sc-stack" style="gap: var(--ui-gap-xs)" id="p-dur"></div>
+          <div class="sc-row" style="gap: var(--ui-gap-lg)" id="p-presets"></div>
+          <div class="ui-btns"><button class="ui-btn sm primary" id="p-play">Replay</button></div>
+        </div></article>
+        <article class="sc-spec" data-id="P-14" data-title="Scrims and blur"><div class="sc-body scene sc-row" id="p-scrim"></div></article>
+        <article class="sc-spec" data-id="P-15" data-title="Layers"><div class="sc-body sc-stack" style="gap: var(--ui-gap-xs)" id="p-z"></div></article>
       </div>
     </section>
 
-    <section class="kit">
-      <h2>Controls</h2>
-      <div class="kit-grid">
-        <div class="kit-cell"><h3>Buttons</h3><div class="kit-row">
-          <button class="ui-btn primary">Primary</button><button class="ui-btn">Secondary</button><button class="ui-btn ghost">Ghost</button><button class="ui-btn link">Link</button>
-          <button class="ui-btn danger">Sell all</button><button class="ui-btn sm">Small</button><button class="ui-btn primary lg">Large</button>
-          <button class="ui-btn icon" aria-label="Settings">⚙</button><button class="ui-btn icon sm" aria-label="Close">×</button><button class="ui-btn" disabled>Disabled</button>
-        </div></div>
-        <div class="kit-cell"><h3>Keys, badges, chips</h3><div class="kit-row">
-          <kbd class="ui-key">E</kbd><kbd class="ui-key lg">Space</kbd><kbd class="ui-key sm">/</kbd>
-          <span class="ui-badge">3</span><span class="ui-badge gold">New</span><span class="ui-badge red">9+</span><span class="ui-badge green">Ready</span><span class="ui-badge navy">Pro</span>
-          <span class="ui-chip"><i class="ui-dot"></i>Online</span><span class="ui-chip sm"><b>12</b> near</span>
-        </div></div>
-        <div class="kit-cell"><h3>Toggles and sliders</h3><div class="ui-group">
-          <label class="ui-row"><span>Sound<small>Hint line</small></span><input type="checkbox" class="ui-switch" checked></label>
-          <div class="ui-row stack"><div class="ui-row-top"><span>Music</span><b>60%</b></div><input type="range" class="ui-slider" value="60"></div>
-        </div></div>
-        <div class="kit-cell"><h3>Segmented and tabs</h3><div class="kit-stack">
-          <div class="ui-seg"><button class="on">Walk</button><button>Run</button><button>Bike</button></div>
-          <div class="ui-tabs"><button class="on">Controls</button><button>Display</button><button>World</button></div>
-        </div></div>
-        <div class="kit-cell"><h3>Inputs</h3><div class="kit-stack">
+    <section class="sc" id="components">
+      <h2>Components</h2>
+      <div class="sc-grid">
+        <article class="sc-spec" data-id="C-01" data-title="Button variants"><div class="sc-body sc-stack">
+          <div class="sc-row"><button class="ui-btn primary">Buy $12.00</button><button class="ui-btn">Try on</button><button class="ui-btn ghost">Cancel</button><button class="ui-btn danger">Sell all</button><button class="ui-btn link">Tips guidebook</button></div>
+          <div class="sc-row"><button class="ui-btn sm">Run</button><button class="ui-btn">Reload</button><button class="ui-btn primary lg">Play</button></div>
+          <div class="sc-row"><button class="ui-btn icon" aria-label="Settings"><i data-icon="settings"></i></button><button class="ui-btn icon sm" aria-label="Close"><i data-icon="x"></i></button><button class="hud-btn" aria-label="Phone"><i data-icon="smartphone"></i><kbd class="ui-key xs ink hud-key">N</kbd></button></div>
+        </div></article>
+        <article class="sc-spec" data-id="C-02" data-title="Button states"><div class="sc-body sc-stack" id="c-btn-states"></div></article>
+        <article class="sc-spec" data-id="C-03" data-title="Panel"><div class="sc-body scene" style="min-height: 300px">
+          <div class="ui-panel" style="position: relative; max-width: 340px"><div class="ui-panel-head"><h2>Settings</h2><button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><div class="ui-panel-body">
+            <div class="ui-tabs"><button class="on">Controls</button><button>Display</button><button>World</button><button>Online</button></div>
+            <div class="ui-group" style="margin-top: var(--ui-gap)"><label class="ui-row"><span>Sound</span><input type="checkbox" class="ui-switch" checked></label><label class="ui-row stack"><span class="ui-row-top"><span>Music</span><b>40%</b></span><input type="range" class="ui-slider" value="40"></label></div>
+          </div></div>
+        </div></article>
+        <article class="sc-spec" data-id="C-04" data-title="Card"><div class="sc-body scene right sc-stack">
+          <div class="ui-card"><b>A new version is out.</b> Reload to update, and you'll carry on from here.</div>
+          <div class="ui-card" style="position: relative">Players on the new version may see you glitch until you do.<button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div>
+          <div class="ui-ink" style="position: relative; padding: var(--ui-inset); border-radius: var(--ui-r)">Not enough on your meal plan.<button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div>
+        </div></article>
+        <article class="sc-spec" data-id="C-05" data-title="Groups and rows"><div class="sc-body"><div class="ui-group">
+          <label class="ui-row"><span>Fun mode <small>Web sling and double jump</small></span><input type="checkbox" class="ui-switch"></label>
+          <div class="ui-row"><span>Benchmark<small>Not run yet</small></span><button class="ui-btn sm">Run</button></div>
+          <label class="ui-row"><span>Graphics</span><select class="ui-select"><option>Balanced</option><option>Low</option><option>High</option></select></label>
+          <label class="ui-row stack"><span class="ui-row-top"><span>Voice chat <small>Within 40 m</small></span><b>100%</b></span><input type="range" class="ui-slider" value="100"></label>
+          <div class="ui-row"><span>Some changes apply on reload</span><button class="ui-btn sm primary">Reload</button></div>
+        </div></div></article>
+        <article class="sc-spec" data-id="C-06" data-title="List rows"><div class="sc-body sc-stack">
+          <ul class="ui-items">
+            <li class="ui-item"><span class="ui-item-icon"><i data-icon="leafy-green"></i></span><span class="ui-item-text"><b>Butterhead lettuce</b><small>Common · Vegetable</small></span><b>+1</b></li>
+            <li class="ui-item is-hover"><span class="ui-item-icon"><i data-icon="carrot"></i></span><span class="ui-item-text"><b>Nantes carrot</b><small>Hover</small></span><b>+1</b></li>
+            <li class="ui-item"><span class="ui-item-icon"><i data-icon="fish"></i></span><span class="ui-item-text"><b>Spanish Banks</b><small>2 km</small></span><button class="ui-btn sm">Go</button></li>
+          </ul>
+          <ul class="ui-list"><li><span>Thunderbirds cap</span><b>$12.00</b></li><li><span>UBC toque</span><b>$10.00</b></li><li><span>UBC crest hoodie</span><b>Owned</b></li></ul>
+        </div></article>
+        <article class="sc-spec" data-id="C-07" data-title="Pills, chips, badges"><div class="sc-body scene left sc-stack">
+          <div class="sc-row"><span class="ui-chip"><i class="ui-dot"></i>3 online</span><span class="ui-chip sm"><b>12</b> near</span><span class="ui-chip sm">Shop</span></div>
+          <div class="sc-row"><span class="ui-badge">3</span><span class="ui-badge gold">New</span><span class="ui-badge red">9+</span><span class="ui-badge green">Ready</span><span class="ui-badge navy">Pro</span></div>
+        </div></article>
+        <article class="sc-spec" data-id="C-08" data-title="Toggle"><div class="sc-body sc-states" id="c-switch"></div></article>
+        <article class="sc-spec" data-id="C-09" data-title="Tabs and segmented"><div class="sc-body sc-stack">
+          <div class="ui-tabs"><button class="on">Controls</button><button>Display</button><button class="is-hover">World</button><button>Online</button></div>
+          <div class="ui-seg"><button class="on">Walk</button><button>Run</button><button class="is-hover">Bike</button></div>
+          <div class="sc-cap">third tab and third segment shown in hover</div>
+        </div></article>
+        <article class="sc-spec" data-id="C-10" data-title="Select"><div class="sc-body sc-row" style="align-items: flex-start; gap: var(--ui-gap-lg)" id="c-select"></div></article>
+        <article class="sc-spec" data-id="C-11" data-title="Slider"><div class="sc-body sc-stack" id="c-slider"></div></article>
+        <article class="sc-spec" data-id="C-12" data-title="Input and field"><div class="sc-body sc-stack">
           <label class="ui-field">Name<input class="ui-input lg" value="Late Bike"><small>Shown to other players</small></label>
+          <label class="ui-field">Focus<input class="ui-input is-focus" value="Late Bike"></label>
           <label class="ui-field bad">Room<input class="ui-input" value="#?!"><small>Letters and numbers only</small></label>
-          <select class="ui-select"><option>Grounded</option><option>Floaty</option></select>
-        </div></div>
-        <div class="kit-cell"><h3>Stats and meters</h3><div class="kit-stack">
-          <div class="kit-row"><span class="ui-stat"><small>Balance</small><b>$42.50</b><i class="up">+$5</i></span><span class="ui-stat"><small>Best</small><b>1:24</b><i class="down">+0:03</i></span></div>
+          <label class="ui-field">Disabled<input class="ui-input" value="Late Bike" disabled></label>
+        </div></article>
+        <article class="sc-spec" data-id="C-13" data-title="Key badges"><div class="sc-body scene sc-states">
+          <div><kbd class="ui-key xs">K</kbd><span class="sc-cap">xs 16</span></div>
+          <div><kbd class="ui-key sm">/</kbd><span class="sc-cap">sm 18</span></div>
+          <div><kbd class="ui-key">E</kbd><span class="sc-cap">md</span></div>
+          <div><kbd class="ui-key lg">Space</kbd><span class="sc-cap">lg</span></div>
+          <div><kbd class="ui-key ink">Tab</kbd><span class="sc-cap">ink</span></div>
+          <div><kbd class="ui-key">Enter</kbd><span class="sc-cap">word</span></div>
+        </div></article>
+        <article class="sc-spec" data-id="C-14" data-title="Toast"><div class="sc-body scene right sc-stack" style="align-items: center">
+          <div class="ui-toast">Outfit unlocked: Thunderbirds cap</div>
+          <div class="ui-toast">Not enough on your meal plan</div>
+        </div></article>
+        <article class="sc-spec" data-id="C-15" data-title="Prompt"><div class="sc-body scene sc-stack" style="align-items: center">
+          <div class="ui-prompt"><kbd>E</kbd>Ride bike</div>
+          <div class="ui-prompt"><kbd>E</kbd>Talk to Mateo</div>
+          <div class="ui-prompt"><kbd>E</kbd>Take Nantes carrot seeds</div>
+        </div></article>
+        <article class="sc-spec" data-id="C-16" data-title="Dialog"><div class="sc-body scene" style="display: grid; place-items: center; min-height: 260px">
+          <div class="ui-dialog" style="position: relative"><div class="ui-dialog-head"><h2>Sell 12 fish?</h2><button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><div class="ui-dialog-body"><p>You get $48.00 on your meal plan.</p></div><div class="ui-dialog-foot"><button class="ui-btn ghost">Cancel</button><button class="ui-btn primary">Sell</button></div></div>
+        </div><div class="ui-btns" style="padding: 0 var(--ui-inset-lg) var(--ui-inset-lg)"><button class="ui-btn sm" id="c-dialog-go">Open with scrim</button><span class="sc-cap" id="c-dialog-out"></span></div></article>
+        <article class="sc-spec" data-id="C-17" data-title="Empty state"><div class="sc-body"><div class="ui-empty"><span class="ui-empty-icon"><i data-icon="mail"></i></span><b>No messages</b><small>Friends you add can message you.</small><button class="ui-btn sm">Add friends</button></div></div></article>
+        <article class="sc-spec" data-id="C-18" data-title="Popover"><div class="sc-body">
+          <div class="ui-seg" id="c-side"><button data-v="top">Top</button><button class="on" data-v="bottom">Bottom</button><button data-v="left">Left</button><button data-v="right">Right</button></div>
+          <div class="sc-anchor" id="c-pop-area"><button class="ui-btn sm" id="c-anchor">Use</button><div class="ui-pop" id="c-pop"><b>Already used</b><p style="margin: var(--ui-s1) 0 0; font-size: var(--ui-t-sm)">E is bound to Use.</p><div class="ui-btns"><button class="ui-btn sm primary">Swap</button><button class="ui-btn sm ghost">Cancel</button></div></div></div>
+        </div></article>
+        <article class="sc-spec" data-id="C-19" data-title="Stats and meters"><div class="sc-body sc-stack">
+          <div class="sc-row" style="gap: var(--ui-gap-lg)"><span class="ui-stat"><small>Balance</small><b>$373.00</b><i class="up">+$18.00</i></span><span class="ui-stat"><small>Best</small><b>1:24</b><i class="down">+0:03</i></span></div>
           <div class="ui-meter"><i style="width: 62%"></i></div><div class="ui-meter good thin"><i style="width: 80%"></i></div><div class="ui-meter bad thin"><i style="width: 20%"></i></div>
-        </div></div>
+        </div></article>
+        <article class="sc-spec" data-id="C-20" data-title="Guided tip"><div class="sc-body scene" style="min-height: 180px">
+          <aside class="ui-guide" id="c-tip" style="position: relative; inset: auto"><p>Look where you want to run. <kbd>Space</kbd> kicks off with a boost.</p><button type="button" class="guide-link"><span>Tips guidebook</span> <kbd>/</kbd></button><button type="button" class="ui-x" aria-label="Dismiss tip"><i data-icon="x"></i></button></aside>
+        </div><div class="ui-btns" style="padding: 0 var(--ui-inset-lg) var(--ui-inset-lg)"><button class="ui-btn sm" id="c-tip-go">Restart</button></div></article>
+        <article class="sc-spec" data-id="C-21" data-title="Sheet"><div class="sc-body"><div class="sc-stage" style="height: 280px"><div class="ui-sheet" id="c-sheet"><i class="ui-sheet-grab"></i><b>Pick a spot</b><ul class="ui-items"><li class="ui-item"><span class="ui-item-text"><b>Spanish Banks</b><small>2 km</small></span></li><li class="ui-item"><span class="ui-item-text"><b>Acadia Beach</b><small>3 km</small></span></li></ul></div></div><div class="ui-btns"><button class="ui-btn sm" id="c-sheet-go">Replay</button></div></div></article>
+        <article class="sc-spec" data-id="C-22" data-title="HUD text"><div class="sc-body scene left sc-stack">
+          <div class="ui-hudtext"><b id="c-place" style="display: block; font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display)"></b><span style="font-size: var(--ui-t-2xs); letter-spacing: var(--ui-track-label); text-transform: uppercase">Street</span></div>
+          <div class="ui-hudtext" style="font: var(--ui-w-heavy) var(--ui-t-xl) / var(--ui-lh-1) var(--ui-font-display)">24 <span style="font-size: var(--ui-t-sm)">km/h</span></div>
+        </div></article>
+        <article class="sc-spec" data-id="C-23" data-title="Icon set"><div class="sc-body"><div class="sc-icons" id="c-icons"></div></div></article>
+        <article class="sc-spec" data-id="C-24" data-title="Close button"><div class="sc-body scene sc-stack"><div class="ui-seg" id="sc-x" style="align-self: start"><button class="on" data-v="corner">On the corner</button><button data-v="tucked">Tucked</button></div><div class="ui-seg" id="sc-xc" style="align-self: start"><button class="on" data-v="gold">Gold</button><button data-v="navy">Navy</button><button data-v="ghost">Ghost</button><button data-v="muted">Muted</button><button data-v="scrim">Scrim</button></div><div class="ui-card" style="position: relative"><b>Sell 12 fish?</b><br>Desktop: the Esc key cap<button class="ui-x ui-hot" aria-label="Close"><kbd>Esc</kbd></button></div><div class="ui-card" style="position: relative"><b>Sell 12 fish?</b><br>Touch: an X<button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><div class="sc-row"><button class="ui-btn icon sm" aria-label="Close"><i data-icon="x"></i></button><button class="ui-btn icon" aria-label="Settings"><i data-icon="settings"></i></button><button class="ui-btn icon lg" aria-label="Settings"><i data-icon="settings" class="lg"></i></button></div></div></article>
+        <article class="sc-spec" data-id="C-25" data-title="Autoclose"><div class="sc-body scene sc-stack" style="align-items: center"><div class="ui-toast" data-timed id="c-auto" style="position: relative; --ui-drain: 5s">Outfit unlocked: Thunderbirds cap<button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><span class="sc-cap">live</span><div class="ui-toast sc-mid" data-timed style="position: relative; --ui-drain: 6s">Not enough on your meal plan<button class="ui-x ui-hot" aria-label="Close"><kbd>Esc</kbd></button></div><span class="sc-cap">mid-run</span><aside class="ui-guide sc-mid" data-timed style="position: relative; inset: auto; --ui-drain: 6s"><p>Look where you want to run. <kbd>Space</kbd> kicks off with a boost.</p><button type="button" class="ui-x" aria-label="Dismiss tip"><i data-icon="x"></i></button></aside><span class="sc-cap">tip, mid-run</span></div></article>
+        <article class="sc-spec" data-id="C-26" data-title="Toast intents"><div class="sc-body scene" style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-gap)"><div class="sc-toast-stack sc-stack" id="c-int-text" style="padding-top: 0"><span class="sc-cap">colour</span></div><div class="sc-toast-stack sc-stack" id="c-int-icon" style="padding-top: 0"><span class="sc-cap">colour + icon</span></div></div></article>
       </div>
     </section>
 
-    <section class="kit">
-      <h2>Surfaces</h2>
-      <div class="kit-grid">
-        <div class="kit-cell"><h3>Card with nested radius</h3><div class="ui-card"><b>Card</b><div class="ui-group" style="margin-top: var(--ui-s2); border-radius: var(--ui-r-inner)"><div class="ui-row"><span>Inner radius = 14 − 12</span></div></div></div></div>
-        <div class="kit-cell"><h3>List rows</h3><ul class="ui-items">
-          <li class="ui-item"><span class="ui-item-icon">🎣</span><span class="ui-item-text"><b>Spanish Banks</b><small>2 km</small></span><button class="ui-btn sm">Go</button></li>
-          <li class="ui-item"><span class="ui-item-icon">☕</span><span class="ui-item-text"><b>The Nest</b><small>Open</small></span><input type="checkbox" class="ui-switch"></li>
-        </ul></div>
-        <div class="kit-cell"><h3>Empty state</h3><div class="ui-empty"><span class="ui-empty-icon">✉</span><b>No messages</b><small>Friends you add can message you.</small><button class="ui-btn sm">Add friends</button></div></div>
-        <div class="kit-cell"><h3>Toast, prompt, tooltip</h3><div class="kit-stack" style="align-items: flex-start">
-          <div class="ui-toast">+$5 meal plan</div><div class="ui-prompt"><kbd>E</kbd>Ride bike</div><div class="ui-tip">Tooltip</div>
-        </div></div>
-        <div class="kit-cell"><h3>Tip with countdown</h3><aside class="ui-guide" id="kit-tip"><p>Look where you want to run. <kbd>Space</kbd> kicks off with a boost.</p><button type="button" class="guide-link"><span>Tips guidebook</span> <kbd>/</kbd></button><button type="button" class="ui-x" aria-label="Dismiss tip">×</button></aside><div class="ui-btns"><button class="ui-btn sm" id="kit-tip-go">Restart</button></div></div>
-        <div class="kit-cell"><h3>Card with close inside</h3><div class="ui-card" style="position: relative; padding-right: 44px">Notice with a close button in its padding.<button class="ui-x in" aria-label="Close">×</button></div>
-          <div class="ui-ink" style="position: relative; margin-top: var(--ui-s3); padding: var(--ui-s3) 44px var(--ui-s3) var(--ui-s3); border-radius: var(--ui-r)">Dark variant.<button class="ui-x in" aria-label="Close">×</button></div></div>
-        <div class="kit-cell"><h3>Popover</h3><div class="ui-seg" id="kit-side"><button data-v="top">Top</button><button class="on" data-v="bottom">Bottom</button><button data-v="left">Left</button><button data-v="right">Right</button></div><div class="kit-anchor" id="kit-pop-area"><button class="ui-btn sm" id="kit-anchor">Anchor</button><div class="ui-pop" id="kit-pop"><b>Already used</b><p style="margin: var(--ui-s1) 0 0; font-size: var(--ui-t-sm)">E is bound to Use.</p><div class="ui-btns"><button class="ui-btn sm primary">Swap</button><button class="ui-btn sm ghost">Cancel</button></div></div></div></div>
-        <div class="kit-cell"><h3>Dialog with scrim</h3><button class="ui-btn primary" id="kit-dialog-go">Open dialog</button><p id="kit-dialog-out" style="font-size: var(--ui-t-sm); color: var(--ui-ink-2)"></p></div>
-      </div>
-    </section>
-
-    <section class="kit">
-      <h2>Layouts</h2>
-      <div class="kit-grid" style="grid-template-columns: repeat(auto-fill, minmax(320px, 1fr))">
-        <div class="kit-cell"><h3>HUD corner stacks</h3><div class="kit-stage">
-          <div class="ui-corner" data-corner="tl"><span class="ui-chip sm">9:41</span><span class="ui-chip sm"><b>$42</b></span></div>
-          <div class="ui-corner" data-corner="tr"><button class="ui-btn icon sm">☰</button></div>
+    <section class="sc" id="compositions">
+      <h2>Compositions</h2>
+      <div class="sc-frames" id="l-frames"></div>
+      <div class="sc-grid wide" style="margin-top: var(--ui-gap-lg)">
+        <article class="sc-spec" data-id="L-08" data-title="Toasts" data-note="one slot in the game, shown in turn"><div class="sc-body scene right" style="min-height: 280px"><div class="sc-toast-stack">
+          <div class="ui-toast">Outfit unlocked: Thunderbirds cap</div>
+          <div class="ui-toast">Your backpack is full.</div>
+          <div class="ui-toast">+$18.00 meal plan</div>
+        </div></div></article>
+        <article class="sc-spec" data-id="L-09" data-title="HUD corners"><div class="sc-body"><div class="sc-stage">
+          <div class="ui-corner" data-corner="tl"><span class="ui-chip sm">1:00</span><span class="ui-chip sm"><b>$373.00</b></span></div>
+          <div class="ui-corner" data-corner="tr"><button class="hud-btn" aria-label="Phone"><i data-icon="smartphone"></i></button></div>
           <div class="ui-corner" data-corner="bl"><span class="ui-hudtext" style="font-weight: var(--ui-w-heavy)">Main Mall</span></div>
-          <div class="ui-corner" data-corner="br"><div class="ui-toast">Bottom right</div></div>
-        </div></div>
-        <div class="kit-cell"><h3>Table rail</h3><div class="kit-stage">
-          <div class="ui-rail"><span class="ui-chip sm">Pot <b>$120</b></span><div class="kit-row" style="flex-wrap: nowrap"><button class="ui-btn">Fold</button><button class="ui-btn primary">Call $10</button></div><span class="ui-chip sm"><kbd class="ui-key sm">Esc</kbd> Leave</span></div>
-        </div></div>
-        <div class="kit-cell"><h3>Side panel</h3><div class="kit-stage" style="height: 320px">
-          <div class="ui-side" style="width: 240px"><div class="ui-panel" style="height: 100%"><div class="ui-panel-head"><h2>Settings</h2><button class="ui-btn icon sm ghost">×</button></div><div class="ui-panel-body"><div class="ui-group"><label class="ui-row"><span>Sound</span><input type="checkbox" class="ui-switch" checked></label><label class="ui-row"><span>Music</span><input type="checkbox" class="ui-switch"></label></div></div></div></div>
-        </div></div>
-        <div class="kit-cell"><h3>Full-screen overlay</h3><div class="kit-stage" style="height: 320px">
-          <div class="ui-overlay"><div class="ui-card" style="margin: auto"><b>Overlay content</b></div></div>
-        </div></div>
-        <div class="kit-cell"><h3>Phone app screen</h3><div class="kit-phone"><div class="ui-app">
-          <div class="ui-app-head"><button class="ui-btn link" style="align-self: flex-start; text-decoration: none">‹ Home</button><h2>Friends</h2></div>
-          <div class="ui-app-body"><div class="ui-tabs"><button class="on">Friends</button><button>Requests</button></div>
-            <ul class="ui-items" style="margin-top: var(--ui-s3)"><li class="ui-item"><span class="ui-item-icon">AK</span><span class="ui-item-text"><b>Ada K.</b><small>Near the Nest</small></span><span class="ui-badge green">Online</span></li><li class="ui-item"><span class="ui-item-icon">JL</span><span class="ui-item-text"><b>Jun L.</b><small>Offline</small></span></li></ul></div>
-          <div class="ui-app-foot"><button class="ui-btn primary lg" style="width: 100%">Add a friend</button></div>
-          <div class="ui-sheet ui-in-sheet" style="position: relative; margin-top: auto; display: none"></div>
-        </div></div></div>
-        <div class="kit-cell"><h3>Sheet</h3><div class="kit-stage" style="height: 320px"><div class="ui-sheet" id="kit-sheet"><i class="ui-sheet-grab"></i><b>Pick a spot</b><ul class="ui-items"><li class="ui-item"><span class="ui-item-text"><b>Spanish Banks</b></span></li><li class="ui-item"><span class="ui-item-text"><b>Acadia Beach</b></span></li></ul></div></div><div class="ui-btns"><button class="ui-btn sm" id="kit-sheet-go">Replay</button></div></div>
+          <div class="ui-corner" data-corner="br"><div class="ui-toast" style="position: static; transform: none">+$18.00 meal plan</div></div>
+        </div></div></article>
+        <article class="sc-spec" data-id="L-10" data-title="Table rail"><div class="sc-body"><div class="sc-stage">
+          <div class="ui-rail"><span class="ui-chip sm">Pot <b>$120.00</b></span><div class="sc-row" style="flex-wrap: nowrap"><button class="ui-btn">Fold</button><button class="ui-btn primary">Call $10.00</button></div><span class="ui-chip sm"><kbd class="ui-key sm">Esc</kbd> Leave</span></div>
+        </div></div></article>
+        <article class="sc-spec" data-id="L-11" data-title="Side panel"><div class="sc-body"><div class="sc-stage" style="height: 320px">
+          <div class="ui-side" style="width: 260px"><div class="ui-panel" style="height: 100%"><div class="ui-panel-head"><h2>Near me</h2><button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><div class="ui-panel-body"><ul class="ui-items"><li class="ui-item"><span class="ui-item-icon"><i data-icon="coffee"></i></span><span class="ui-item-text"><b>The Nest</b><small>120 m</small></span></li><li class="ui-item"><span class="ui-item-icon"><i data-icon="fish"></i></span><span class="ui-item-text"><b>Spanish Banks</b><small>2 km</small></span></li></ul></div></div></div>
+        </div></div></article>
+        <article class="sc-spec" data-id="L-12" data-title="Full-screen overlay"><div class="sc-body"><div class="sc-stage" style="height: 320px">
+          <div class="ui-overlay"><div class="ui-card" style="margin: auto"><b>Paused</b></div></div>
+        </div></div></article>
       </div>
     </section>
   </main>
 
-  <div class="ui-scrim" id="kit-dialog" hidden><div class="ui-dialog" role="dialog" aria-labelledby="kit-dlg-h">
-    <div class="ui-dialog-head"><h2 id="kit-dlg-h">Sell 12 fish?</h2><button class="ui-x in" data-close aria-label="Close">×</button></div>
-    <div class="ui-dialog-body"><p>You get $48 on your meal plan.</p></div>
+  <div class="ui-scrim" id="c-dialog" hidden><div class="ui-dialog" role="dialog" aria-labelledby="c-dlg-h">
+    <div class="ui-dialog-head"><h2 id="c-dlg-h">Sell 12 fish?</h2><button class="ui-x" data-close aria-label="Close"><i data-icon="x"></i></button></div>
+    <div class="ui-dialog-body"><p>You get $48.00 on your meal plan.</p></div>
     <div class="ui-dialog-foot"><button class="ui-btn ghost" data-close="cancel">Cancel</button><button class="ui-btn primary" data-close="sell">Sell</button></div>
   </div></div>
 
+  <script type="application/json" id="sc-inline"></script>
   <script type="module">
     import { enter, exit } from './src/ui/kit/motion.js';
     import { place, dialog } from './src/ui/kit/overlay.js';
+    import { mountIcons, icon as svgIcon, ICON_NAMES } from './src/ui/kit/icons.js';
+    import { fillToast, hl } from './src/ui/toast.js';
+    import { signed } from './src/economy/format.js';
+    document.getElementById('c-icons').innerHTML = ICON_NAMES.map((n) => '<figure>' + svgIcon(n) + '<figcaption>' + n + '</figcaption></figure>').join('');
     const $ = (id) => document.getElementById(id);
-    const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    const root = document.documentElement;
+    const css = (n) => getComputedStyle(root).getPropertyValue(n).trim();
     const seg = (id, fn) => $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); fn(b.dataset.v); });
-    seg('kit-width', (v) => document.body.classList.toggle('narrow', v === 'narrow'));
-    $('kit-rm').addEventListener('change', (e) => document.documentElement.classList.toggle('ui-reduce-motion', e.target.checked));
+    seg('sc-x', (v) => { if (v === 'tucked') root.dataset.x = v; else delete root.dataset.x; });
+    for (const [msg, intent] of [[[signed(1800), ' meal plan'], 'pos'], [['Bought notebook · ', signed(-4900)], 'neg'], [[hl('Backpack full', 'warn'), ' · more room at the Bookstore'], 'warn'], [['Outfit unlocked: ', hl('Thunderbirds cap', 'prize')], 'prize'], [['Bus 99 in ', hl('2 min', 'info')], 'info'], ['Not enough on your meal plan']]) {
+      for (const [id, lead] of [['c-int-text', false], ['c-int-icon', true]]) {
+        const t = document.createElement('div');
+        t.className = 'ui-toast';
+        fillToast(t, msg, lead ? intent : undefined);
+        $(id).append(t);
+      }
+    }
+    seg('sc-xc', (v) => { if (v === 'gold') delete root.dataset.xc; else root.dataset.xc = v; });
+    const PLACE = 'University Boulevard - šxʷyəθəstəm';
+    $('p-place').textContent = PLACE; $('c-place').textContent = PLACE;
 
-    $('tok-space').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => '<div class="kit-tok"><code>--ui-s' + i + ' ' + css('--ui-s' + i) + '</code><i class="kit-bar-s" style="width: var(--ui-s' + i + ')"></i></div>').join('');
-    $('tok-type').innerHTML = ['2xs', 'xs', 'sm', 'md', 'ml', 'lg', 'h', 'xl', '3xl'].map((t) => '<div class="kit-tok"><code>--ui-t-' + t + ' ' + css('--ui-t-' + t) + '</code><span style="font-size: var(--ui-t-' + t + '); font-weight: var(--ui-w-bold); line-height: var(--ui-lh-tight)">Main Mall</span></div>').join('');
-    $('tok-radius').innerHTML = ['xs', 'sm', 'r', 'lg', 'xl', 'pill'].map((r) => '<div class="kit-box" style="border-radius: var(--ui-r' + (r === 'r' ? '' : '-' + r) + '); border: var(--ui-border)">' + r + '</div>').join('')
-      + ['hair', '', 'strong', 'key'].map((b) => '<div class="kit-box" style="border: var(--ui-bw' + (b ? '-' + b : '') + ') solid var(--ui-navy)">bw ' + (b || 'base') + '</div>').join('');
-    $('tok-shadow').innerHTML = ['-0', '-sm', '', '-lg'].map((s) => '<div class="kit-box" style="box-shadow: var(--ui-shadow' + s + ')">shadow' + s + '</div>').join('') + '<div class="kit-box" style="box-shadow: var(--ui-ring); border: var(--ui-bw) solid var(--ui-gold-ink)">ring</div>';
-    $('tok-scrim').innerHTML = [1, 2, 3].map((s) => '<div class="kit-box" style="background: linear-gradient(var(--ui-scrim-' + s + '), var(--ui-scrim-' + s + ')), linear-gradient(135deg, #8fb08a, #c9a46b); color: #fff">scrim ' + s + '</div>').join('');
-    const colours = ['paper', 'paper-2', 'white', 'navy', 'navy-2', 'ink', 'ink-2', 'ink-3', 'gold', 'gold-ink', 'red', 'green', 'green-ink', 'blue', 'shade', 'line'];
-    $('tok-colour').innerHTML = colours.map((c) => '<div><div class="kit-sw" style="background: var(--ui-' + c + ')"></div><code style="font-size: var(--ui-t-2xs)">' + c + '</code></div>').join('');
+    for (const sheet of document.styleSheets) {
+      let rules; try { rules = sheet.cssRules; } catch (e) { continue; }
+      const add = [];
+      for (const r of rules) if (r.selectorText && /:(hover|active|focus-visible|focus)\b/.test(r.selectorText)) add.push(r.cssText.replace(/:hover\b/g, '.is-hover').replace(/:active\b/g, '.is-active').replace(/:focus-visible\b/g, '.is-focus').replace(/:focus\b/g, '.is-focus'));
+      for (const t of add) try { sheet.insertRule(t, sheet.cssRules.length); } catch (e) {}
+    }
+
+    const head = (id, title, note) => '<header class="sc-head"><button class="sc-id" title="Copy reference">' + id + '</button><h3>' + title + '</h3>' + (note ? '<small>' + note + '</small>' : '') + '</header>';
+    document.querySelectorAll('.sc-spec[data-id]').forEach((el) => { el.id = el.dataset.id; el.insertAdjacentHTML('afterbegin', head(el.dataset.id, el.dataset.title, el.dataset.note)); });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('.sc-id'); if (!b) return;
+      navigator.clipboard?.writeText(b.textContent).catch(() => {});
+      history.replaceState(null, '', '#' + b.textContent);
+      b.classList.add('copied'); setTimeout(() => b.classList.remove('copied'), 900);
+    });
+
+    const px = (t) => { const el = document.createElement('i'); el.style.cssText = 'position:absolute;width:var(' + t + ')'; document.body.append(el); const w = getComputedStyle(el).width; el.remove(); return w; };
+    const ruler = (t) => '<div class="sc-tok"><code>' + t + '</code><span>' + px(t) + '</span><i class="sc-ruler" style="width: var(' + t + ')"></i></div>';
+    $('p-space').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ruler('--ui-s' + i)).join('');
+    $('p-roles').innerHTML = ['--ui-inset-xs', '--ui-inset-sm', '--ui-inset', '--ui-inset-lg', '--ui-inset-xl', '--ui-gap-xs', '--ui-gap-sm', '--ui-gap', '--ui-gap-lg', '--ui-section', '--ui-section-lg'].map(ruler).join('');
+    $('p-type').innerHTML = ['2xs', 'xs', 'sm', 'md', 'ml', 'lg', 'h', 'xl', '3xl'].map((t) => '<div class="sc-type"><code>--ui-t-' + t + ' ' + css('--ui-t-' + t) + '</code><span style="font-size: var(--ui-t-' + t + '); line-height: var(--ui-lh-tight)"><span style="font-family: var(--ui-font-display); font-weight: var(--ui-w-bold)">Main Mall</span> · Main Mall</span></div>').join('');
+    $('p-radius').innerHTML = [['xs', 'key, badge'], ['sm', 'button, input'], ['', 'row, card'], ['lg', 'panel, toast'], ['xl', 'dialog, sheet'], ['pill', 'dot, knob']].map(([r, u]) => { const t = '--ui-r' + (r ? '-' + r : ''); return '<div class="sc-cell"><div class="sc-box" style="border-radius: var(' + t + ')">' + u + '</div><span class="sc-cap">' + t + ' ' + css(t).replace('999px', 'full') + '</span></div>'; }).join('');
+    $('p-shadow').innerHTML = [['-0', 'flat'], ['-sm', 'HUD'], ['', 'panel'], ['-lg', 'dialog']].map(([s, u]) => '<div class="sc-level" style="min-width: 96px; background: var(--ui-surface); box-shadow: var(--ui-shadow' + s + ')"><b>' + u + '</b><small>shadow' + s + '</small></div>').join('');
+    $('p-colour').innerHTML = ['navy', 'navy-2', 'gold', 'gold-ink', 'gold-hi', 'red', 'red-fill', 'green', 'green-ink', 'blue', 'blue-fill', 'friend', 'text', 'text-2', 'text-3', 'hud-ink'].map((c) => '<div><div class="sc-sw" style="background: var(--ui-' + c + ')"></div><span class="sc-cap">' + c + '</span></div>').join('');
     const rgb = (s) => { const el = document.createElement('i'); el.style.color = s; document.body.append(el); const m = getComputedStyle(el).color.match(/[\d.]+/g).map(Number); el.remove(); return m; };
     const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
-    const ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-    const pairs = [['ink', 'paper'], ['navy', 'paper'], ['ink-2', 'paper'], ['ink-2', 'paper-2'], ['gold-ink', 'paper'], ['red', 'paper'], ['green-ink', 'paper'], ['navy', 'gold'], ['paper', 'navy'], ['ink-3', 'paper'], ['green', 'paper'], ['gold', 'paper']];
-    $('tok-pairs').innerHTML = pairs.map(([f, b]) => { const r = ratio(css('--ui-' + f), css('--ui-' + b)); return '<div class="kit-pair" style="color: var(--ui-' + f + '); background: var(--ui-' + b + ')"><span>' + f + ' on ' + b + '</span><span>' + r.toFixed(1) + (r >= 4.5 ? ' ✓' : ' fill only') + '</span></div>'; }).join('');
-    $('tok-z').innerHTML = ['world', 'hud', 'hud-over', 'panel', 'overlay', 'toast', 'top', 'debug'].map((z) => '<div class="kit-tok"><code>--ui-z-' + z + '</code>' + css('--ui-z-' + z) + '</div>').join('');
-    const motionRows = () => { $('tok-motion').innerHTML = [1, 2, 3, 4, 5].map((d) => '<div class="kit-tok"><code>--ui-dur-' + d + ' ' + css('--ui-dur-' + d) + '</code></div>').join('') + ['fade', 'rise', 'pop', 'slide'].map((p) => '<div class="kit-tok"><code>' + p + '</code><i class="kit-motion" data-p="' + p + '"></i></div>').join(''); };
-    motionRows();
-    $('kit-rm').addEventListener('change', motionRows);
-    $('kit-play').addEventListener('click', () => document.querySelectorAll('.kit-motion').forEach((el) => enter(el, el.dataset.p)));
+    const over = (fg, bg) => { const a = fg[3] ?? 1; return [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a)); };
+    const ratio = (f, b) => { const bb = over(rgb(b), rgb(css('--ui-deep'))); const [x, y] = [lum(over(rgb(f), bb)), lum(bb)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+    const pairs = [['text', 'surface'], ['text-2', 'surface'], ['gold-ink', 'surface'], ['green-ink', 'surface'], ['red', 'surface'], ['blue', 'surface'], ['on-gold', 'gold'], ['white', 'red-fill'], ['white', 'blue-fill'], ['text-3', 'surface']];
+    const drawPairs = () => { $('p-pairs').innerHTML = pairs.map(([f, b]) => { const r = ratio(css('--ui-' + f), css('--ui-' + b)); return '<div class="sc-pair" style="color: var(--ui-' + f + '); background: var(--ui-' + b + ')"><span>' + f + ' on ' + b + '</span><span>' + r.toFixed(1) + (r >= 4.5 ? '' : ' · not for text') + '</span></div>'; }).join(''); };
+    drawPairs();
+    const icon = '<i data-icon="package" class="lg"></i>';
+    $('p-icons').innerHTML = [['-sm', 'pill, row'], ['', 'button, tab'], ['-lg', 'HUD, phone bar'], ['-xl', 'list row'], ['-2xl', 'app tile']].map(([s, u]) => '<div class="sc-cell"><span style="display: block; width: var(--ui-icon' + s + '); height: var(--ui-icon' + s + '); color: var(--ui-text-strong)">' + icon + '</span><span class="sc-cap">icon' + s + ' ' + css('--ui-icon' + s) + '<br>' + u + '</span></div>').join('');
+    const drawMotion = () => {
+      $('p-dur').innerHTML = [['1', 'press'], ['2', 'hover, toggle'], ['3', 'small enter'], ['4', 'panel, sheet'], ['5', 'screen change']].map(([d, u]) => '<div class="sc-tok"><code>--ui-dur-' + d + ' ' + css('--ui-dur-' + d) + '</code><span>' + u + '</span><i class="sc-dur" data-d="' + d + '" style="width: ' + (parseFloat(css('--ui-dur-' + d)) || 0) / 2 + 'px"></i></div>').join('');
+      $('p-presets').innerHTML = ['fade', 'rise', 'pop', 'slide'].map((p) => '<div class="sc-cell"><i class="sc-motion" data-p="' + p + '"></i><span class="sc-cap">' + p + '</span></div>').join('');
+    };
+    drawMotion();
+    $('p-play').addEventListener('click', () => {
+      document.querySelectorAll('.sc-motion').forEach((el) => enter(el, el.dataset.p));
+      document.querySelectorAll('.sc-dur').forEach((el) => { const d = parseFloat(css('--ui-dur-' + el.dataset.d)) || 0; if (d) el.animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], { duration: d, easing: css('--ui-ease-out') }); });
+    });
+    $('p-scrim').innerHTML = [1, 2, 3].map((s) => '<div class="sc-level" style="min-width: 96px; background: var(--ui-scrim-' + s + '); border-color: transparent"><b>scrim-' + s + '</b></div>').join('') + ['-sm', '', '-lg'].map((b) => '<div class="sc-level" style="min-width: 96px; background: var(--ui-tint); backdrop-filter: blur(var(--ui-blur' + b + '))"><b>blur' + b + '</b><small>' + css('--ui-blur' + b) + '</small></div>').join('');
+    $('p-z').innerHTML = ['world', 'hud', 'hud-over', 'panel', 'overlay', 'toast', 'top', 'debug'].map((z) => '<div class="sc-tok"><code>--ui-z-' + z + '</code><span>' + css('--ui-z-' + z) + '</span></div>').join('');
 
-    const tip = $('kit-tip');
-    const restart = () => { tip.removeAttribute('data-timed'); void tip.offsetWidth; tip.style.setProperty('--ui-drain', '8000ms'); tip.setAttribute('data-timed', ''); enter(tip, 'rise'); };
+    const states = [['', 'default'], ['is-hover', 'hover'], ['is-active', 'active'], ['is-focus', 'focus'], ['disabled', 'disabled']];
+    const btn = (v, label) => '<div class="sc-states">' + states.map(([s, n]) => '<div><button class="ui-btn ' + v + (s && s !== 'disabled' ? ' ' + s : '') + '"' + (s === 'disabled' ? ' disabled' : '') + '>' + label + '</button><span class="sc-cap">' + n + '</span></div>').join('') + '</div>';
+    $('c-btn-states').innerHTML = btn('primary', 'Buy') + btn('', 'Try on') + btn('ghost', 'Cancel') + btn('danger', 'Sell all');
+    $('c-switch').innerHTML = [['', '', 'off'], ['', ' checked', 'on'], ['is-hover', '', 'hover'], ['is-focus', ' checked', 'focus'], ['', ' disabled', 'disabled off'], ['', ' disabled checked', 'disabled on']].map(([c, a, n]) => '<div><input type="checkbox" class="ui-switch ' + c + '"' + a + '><span class="sc-cap">' + n + '</span></div>').join('');
+    $('c-select').innerHTML = [['', 'default'], ['is-hover', 'hover'], ['is-focus', 'focus'], ['disabled', 'disabled']].map(([s, n]) => '<div class="sc-cell"><select class="ui-select' + (s && s !== 'disabled' ? ' ' + s : '') + '"' + (s === 'disabled' ? ' disabled' : '') + '><option>Balanced</option><option>High</option></select><span class="sc-cap">' + n + '</span></div>').join('');
+    $('c-slider').innerHTML = [[0, '', 'Music'], [40, '', 'Music'], [100, '', 'Effects'], [65, 'is-focus', 'Focus'], [40, 'disabled', 'Disabled']].map(([v, s, n]) => '<label class="ui-row stack" style="padding: 0"><span class="ui-row-top"><span>' + n + '</span><b>' + v + '%</b></span><input type="range" class="ui-slider' + (s && s !== 'disabled' ? ' ' + s : '') + '" value="' + v + '"' + (s === 'disabled' ? ' disabled' : '') + '></label>').join('');
+
+    const tip = $('c-tip');
+    const restart = () => { tip.style.visibility = ''; tip.removeAttribute('data-timed'); void tip.offsetWidth; tip.style.setProperty('--ui-drain', '8000ms'); tip.setAttribute('data-timed', ''); enter(tip, 'rise'); };
     tip.addEventListener('click', (e) => { if (e.target.closest('.ui-x')) exit(tip, 'rise', () => { tip.style.visibility = 'hidden'; }); });
-    $('kit-tip-go').addEventListener('click', () => { tip.style.visibility = ''; restart(); });
+    $('c-tip-go').addEventListener('click', restart);
     restart();
-
-    const pop = $('kit-pop');
+    const pop = $('c-pop');
     let side = 'bottom';
-    const redraw = () => place(pop, $('kit-anchor'), side);
-    seg('kit-side', (v) => { side = v; redraw(); enter(pop, 'pop'); });
-    new ResizeObserver(redraw).observe($('kit-pop-area'));
+    const redraw = () => place(pop, $('c-anchor'), side);
+    seg('c-side', (v) => { side = v; redraw(); enter(pop, 'pop'); });
+    new ResizeObserver(redraw).observe($('c-pop-area'));
+    $('c-dialog-go').addEventListener('click', async () => { $('c-dialog-out').textContent = 'Closed with: ' + ((await dialog($('c-dialog'))) ?? 'nothing'); });
+    $('c-sheet-go').addEventListener('click', () => enter($('c-sheet'), 'sheet'));
 
-    $('kit-dialog-go').addEventListener('click', async () => { $('kit-dialog-out').textContent = 'Closed with: ' + (await dialog($('kit-dialog')) ?? 'nothing'); });
-    $('kit-sheet-go').addEventListener('click', () => enter($('kit-sheet'), 'sheet'));
+    const COMPS = [['L-01', 'hud', 'HUD cluster'], ['L-02', 'home', 'Phone home'], ['L-03', 'settings', 'Phone settings'], ['L-13', 'tray', 'Phone notification tray'], ['L-04', 'shop', 'Shop card (UBC Bookstore)'], ['L-05', 'parcels', 'Parcels shelf'], ['L-06', 'open', 'Parcels open step'], ['L-07', 'notebook', 'Notebook (print scope)']];
+    const SIZE = { d: [1280, 800], m: [390, 844] };
+    const inline = JSON.parse($('sc-inline').textContent || 'null');
+    const cache = {};
+    const look = { bg: 'day', night: false, dev: 'd', grid: false };
+    const bgVar = () => look.bg === 'night' ? '--ui-deep' : '--ui-hud-ink';
+    const snapOf = (dev, k) => inline ? Promise.resolve(inline.snaps[dev][k]) : (cache[dev + k] ??= fetch('ui-kit/snaps/' + dev + '/' + k + '.json').then((r) => r.json()));
+    const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    const frameDoc = (s) => '<!doctype html><html class="' + esc(s.root) + '" style="' + esc(s.rootStyle) + '"><head><base href="' + esc(document.baseURI) + '">'
+      + s.css.map((h) => inline?.css?.[h] != null ? '<style>' + inline.css[h] + '</style>' : '<link rel="stylesheet" href="' + esc(h) + '">').join('')
+      + '<style>' + s.styles + '</style><style id="sc-look"></style></head><body class="' + esc(s.body) + '">' + s.html + '</body></html>';
+    const gridCss = () => 'body::after { content: ""; position: fixed; inset: 0; z-index: 99999; pointer-events: none; background: linear-gradient(' + css('--sc-grid-4') + ' 1px, transparent 1px) 0 0 / 100% 16px, linear-gradient(90deg, ' + css('--sc-grid-4') + ' 1px, transparent 1px) 0 0 / 16px 100%, linear-gradient(' + css('--sc-grid') + ' 1px, transparent 1px) 0 0 / 100% 4px, linear-gradient(90deg, ' + css('--sc-grid') + ' 1px, transparent 1px) 0 0 / 4px 100%; }';
+    const applyLook = (f) => {
+      const d = f.contentDocument; const st = d?.getElementById('sc-look'); if (!st) return;
+      d.documentElement.classList.toggle('ui-night', look.night);
+      st.textContent = 'html, body { background: ' + css(bgVar()) + ' !important; }' + (look.grid ? gridCss() : '');
+    };
+    const fit = () => document.querySelectorAll('.sc-frame').forEach((box) => {
+      const f = box.querySelector('iframe'); if (!f) return;
+      const [w, h] = SIZE[f.dataset.dev]; const k = Math.min(1, box.clientWidth / w);
+      f.style.transform = 'scale(' + k + ')'; box.style.height = h * k + 'px';
+    });
+    const build = () => {
+      const host = $('l-frames'); host.innerHTML = '';
+      for (const [id, k, title] of COMPS) {
+        const a = document.createElement('article'); a.className = 'sc-spec'; a.id = id;
+        a.innerHTML = head(id, title, look.dev === 'd' ? '1280 x 800' : '390 x 844') + '<div class="sc-frame"></div>';
+        host.append(a);
+        const [w, h] = SIZE[look.dev];
+        const f = document.createElement('iframe'); f.dataset.dev = look.dev; f.width = w; f.height = h; f.title = title;
+        f.addEventListener('load', () => applyLook(f));
+        a.querySelector('.sc-frame').append(f);
+        snapOf(look.dev, k).then((s) => { f.srcdoc = frameDoc(s); }).catch(() => { a.querySelector('.sc-frame').textContent = 'Snapshot missing'; });
+      }
+      fit();
+    };
+    new ResizeObserver(fit).observe($('l-frames'));
+    const refresh = () => {
+      root.style.setProperty('--sc-bg', 'var(' + bgVar() + ')');
+      root.classList.toggle('ui-night', look.night);
+      document.querySelectorAll('.sc-frame iframe').forEach(applyLook);
+      drawPairs();
+    };
+    seg('sc-bg', (v) => { look.bg = v; look.night = v === 'night'; $('sc-night').checked = look.night; refresh(); });
+    $('sc-night').addEventListener('change', (e) => { look.night = e.target.checked; refresh(); });
+    seg('sc-width', (v) => { look.dev = v === 'phone' ? 'm' : 'd'; document.body.classList.toggle('phone', v === 'phone'); build(); refresh(); });
+    $('sc-gridon').addEventListener('change', (e) => { look.grid = e.target.checked; document.body.classList.toggle('grid', look.grid); refresh(); });
+    $('sc-rm').addEventListener('change', (e) => { root.classList.toggle('ui-reduce-motion', e.target.checked); drawMotion(); });
+    const q = new URLSearchParams(location.search);
+    if (q.get('scene') === 'night') $('sc-bg').querySelectorAll('button')[1].click();
+    if (q.get('frame') === 'phone') $('sc-width').querySelectorAll('button')[1].click(); else build();
+    if (q.has('grid')) $('sc-gridon').click();
+    refresh();
+    if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 300);
+    mountIcons(document);
+    setInterval(() => { const t = $('c-auto'); t.removeAttribute('data-timed'); void t.offsetWidth; t.setAttribute('data-timed', ''); }, 5600);
   </script>
 </body>
 </html>

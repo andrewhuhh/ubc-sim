@@ -13,17 +13,17 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 #touch .t-zone { position: absolute; inset: 0; touch-action: none; }
 
 .t-stick { position: absolute; left: calc(var(--sl) + 78px); bottom: calc(var(--sb) + 78px); width: 0; height: 0; pointer-events: none; opacity: 0.5; transition: opacity var(--ui-dur-3); }
-.t-stick::before { content: ''; position: absolute; left: -60px; top: -60px; width: 120px; height: 120px; border-radius: 50%; border: 2px solid var(--ui-paper-a); background: rgba(0, 33, 69, 0.18); box-shadow: 0 0 0 1.5px var(--ui-line-soft), var(--ui-shadow-sm); }
-.t-stick i { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; border: var(--ui-border); background: var(--ui-paper-a); box-shadow: var(--ui-shadow-sm); }
+.t-stick::before { content: ''; position: absolute; left: -60px; top: -60px; width: 120px; height: 120px; border-radius: var(--ui-r-pill); border: var(--ui-bw-strong) solid var(--ui-line); background: var(--ui-scrim-1); box-shadow: var(--ui-shadow-sm), var(--ui-halo); }
+.t-stick i { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: var(--ui-r-pill); border: var(--ui-bw-strong) solid var(--ui-gold); background: var(--ui-surface-hud); box-shadow: var(--ui-shadow-sm); }
 .t-stick.on { opacity: 1; transition: none; }
 .t-stick.sprint::before { border-color: var(--ui-gold); background: var(--ui-gold-soft); }
 .t-stick.sprint i { background: var(--ui-gold); }
 
-.t-btn { position: absolute; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border: var(--ui-border); border-radius: 50%; background: var(--ui-paper-a); color: var(--ui-navy); box-shadow: var(--ui-shadow-sm); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); touch-action: none; transition: none; }
-.t-btn:hover { background: var(--ui-paper-a); }
+.t-btn { position: absolute; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border: var(--ui-border); border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); color: var(--ui-text-strong); box-shadow: var(--ui-shadow-sm), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); -webkit-backdrop-filter: blur(var(--ui-blur)); touch-action: none; transition: none; }
+.t-btn:hover { background: var(--ui-surface-hud); }
 .t-btn:active { transform: none; box-shadow: var(--ui-shadow-sm); }
-.t-btn.down { background: var(--ui-paper-2); box-shadow: none; }
-.t-btn.on { background: var(--ui-gold); }
+.t-btn.down { background: var(--ui-sunken); box-shadow: none; }
+.t-btn.on { background: var(--ui-gold); color: var(--ui-on-gold); }
 .t-btn svg { pointer-events: none; }
 
 .t-pad { position: absolute; right: var(--sr); bottom: var(--sb); width: 0; height: 0; }
@@ -31,7 +31,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-big svg { width: 30px; height: 30px; }
 .t-jump { right: 4px; bottom: 6px; }
 .t-jump .t-fish { display: none; }
-#touch.fish .t-jump { background: var(--ui-gold); }
+#touch.fish .t-jump { background: var(--ui-gold); color: var(--ui-on-gold); }
 #touch.fish .t-jump .t-up { display: none; }
 #touch.fish .t-jump .t-fish { display: block; }
 .t-pb { display: none; }
@@ -43,8 +43,8 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-crouch { right: 98px; bottom: 76px; width: 52px; height: 52px; }
 #touch.pb .t-pb { display: grid; }
 #touch.pb .t-jump { right: 12px; bottom: 104px; width: 58px; height: 58px; }
-.t-fire { right: 0; bottom: 0; width: 88px; height: 88px; background: var(--ui-red); color: var(--ui-paper); }
-.t-fire:hover { background: var(--ui-red); }
+.t-fire { right: 0; bottom: 0; width: 88px; height: 88px; background: var(--ui-red-fill); color: var(--ui-hud-ink); }
+.t-fire:hover { background: var(--ui-red-fill); }
 .t-fire.down { background: #9c0c24; }
 .t-aim { right: 102px; bottom: 4px; width: 54px; height: 54px; }
 .t-reload { right: 106px; bottom: 72px; width: 46px; height: 46px; }
@@ -57,10 +57,10 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 
 .t-ctx { position: absolute; left: 50%; bottom: calc(var(--sb) + 16px); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: var(--ui-s2); max-width: 46vw; }
 .t-pill { padding: 10px 18px; font-size: var(--ui-t-ml); white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; touch-action: none; cursor: pointer; }
-.t-pill:active { background: var(--ui-gold); }
+.t-pill:active { background: var(--ui-gold); color: var(--ui-on-gold); }
 
 .t-guide .ui-group { margin-bottom: var(--ui-s2); }
-.t-guide .ui-row > span:last-child { color: var(--ui-ink-2); font-weight: 500; text-align: right; }
+.t-guide .ui-row > span:last-child { color: var(--ui-text-2); font-weight: 500; text-align: right; }
 body.touch [data-pane='controls'] > :not(.t-guide) { display: none; }
 .t-rotate { display: none; }
 @media (orientation: portrait) { html.touch .t-rotate { display: block; color: var(--ui-gold-ink); font-weight: 650; } }
