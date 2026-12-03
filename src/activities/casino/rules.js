@@ -15,10 +15,9 @@ export function shuffle(a, r = rand) {
 export const deck = (n = 1) => Array.from({ length: 52 * n }, (_, i) => i % 52);
 export const rankOf = (c) => c >> 2;
 export const suitOf = (c) => c & 3;
-export const SUITS = ['♠', '♥', '♦', '♣'];
+export const SUITS = ['spade', 'heart', 'diamond', 'club'];
 export const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 export const card = (rank, suit) => rank * 4 + suit;
-export const label = (c) => RANKS[rankOf(c)] + SUITS[suitOf(c)];
 export const isRed = (c) => suitOf(c) === 1 || suitOf(c) === 2;
 
 export class Shoe {

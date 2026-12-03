@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BOOKSTORE as B } from './venuedata.js';
 import { Site, Cast, box, cyl, propMaterial, signMaterial } from '../kit/socialkit.js';
 import { balance, buy, owns, money, onWallet } from '../../economy/wallet.js';
+import { signed } from '../../economy/format.js';
 import { Stall } from '../shops/stall.js';
 import { BOXES } from '../../player/cosmeticdata.js';
 import { bindings as K } from '../../core/bindings.js';
@@ -135,7 +136,7 @@ export class Bookstore {
     }
     dress(it.wear);
     this.cast.speak(till, 'Nice pick! Go Birds!', 2600);
-    toast('Bought ' + it.name + ' · −' + money(it.price), 2200);
+    toast(['Bought ' + it.name + ' · ', signed(-it.price)], 2200);
     this.ctx.sound?.chime?.([784, 988, 1175]);
     return true;
   }
@@ -151,7 +152,7 @@ export class Bookstore {
     const row = (it) => '<li><span>' + it.name + '</span><b>' + (owns(it.id) ? 'Owned' : money(it.price)) + '</b></li>';
     this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">Shop</span><b>' + B.name + ' · UBC merch</b></div>'
       + '<ul class="ui-list">' + B.items.map(row).join('') + SELLS.map((b) => '<li><span>' + b.name + '</span><b>' + money(b.price) + '</b></li>').join('') + '</ul>'
-      + '<div class="cc-foot">Walk up to a display and press ' + K.hint('interact') + ' · your meal plan has ' + money(balance()) + '</div>', 9000);
+      + '<div class="cc-foot">' + K.hint('interact') + ' at a display to buy · meal plan ' + money(balance()) + '</div>', 9000);
   }
 
   update(dt) {

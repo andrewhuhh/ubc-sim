@@ -3,8 +3,9 @@ import { Site, Cast, Groove, box, cyl, propMaterial, signMaterial, keyChip, pick
 import { isTyping, clamp, loadBest, saveBest } from '../kit/clubkit.js';
 import { earn, money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
+import { icon } from '../../ui/kit/icons.js';
 
-const LANES = [['F', 'forward', 'Rock forward', '▲'], ['B', 'back', 'Rock back', '▼'], ['L', 'left', 'Chassé left', '◀'], ['R', 'right', 'Chassé right', '▶']];
+const LANES = [['F', 'forward', 'Rock forward', 'arrow-up'], ['B', 'back', 'Rock back', 'arrow-down'], ['L', 'left', 'Chassé left', 'arrow-left'], ['R', 'right', 'Chassé right', 'arrow-right']];
 const LANE = Object.fromEntries(LANES.map((l, i) => [l[0], i]));
 const COUNTS = ['Two, three, cha-cha-cha!', 'Rock it, back, cha-cha-cha!', 'And two, three, cha-cha-cha!', 'Side, together, side!'];
 const GRADES = [[0.95, 'S'], [0.85, 'A'], [0.7, 'B'], [0.5, 'C'], [0, 'D']];
@@ -222,7 +223,7 @@ export class DanceClub {
     r.maxCombo = Math.max(r.maxCombo, r.combo);
     r.score += { perfect: 300, great: 200, ok: 100 }[kind] * (1 + Math.min(4, Math.floor(r.combo / 10)) * 0.25);
     r.last = { perfect: 'Perfect', great: 'Great', ok: 'OK' }[kind];
-    this.ui.popup(above, r.last + (r.combo >= 10 ? ' ×' + r.combo : ''), kind === 'perfect');
+    this.ui.popup(above, r.last + (r.combo >= 10 ? ' x' + r.combo : ''), kind === 'perfect');
     if (kind === 'perfect') this.ctx.clubSound?.tone('sine', 1320, 1320, 0.08, 0.04);
   }
 
@@ -259,7 +260,7 @@ export class DanceClub {
     const t = this.groove.now(), span = 2.2, lead = 0.35;
     const bar = Math.max(0, Math.floor(t / this.bar) - r.g);
     const rows = LANES.map(([m, id, label, arrow], i) => {
-      const dots = r.notes.filter((n) => n.m === m && !n.hit && n.t > t - lead && n.t < t + span).map((n) => '<i style="left:' + (((n.t - t + lead) / (span + lead)) * 100).toFixed(1) + '%">' + arrow + '</i>').join('');
+      const dots = r.notes.filter((n) => n.m === m && !n.hit && n.t > t - lead && n.t < t + span).map((n) => '<i style="left:' + (((n.t - t + lead) / (span + lead)) * 100).toFixed(1) + '%">' + icon(arrow) + '</i>').join('');
       return '<div class="dz-lane l' + i + '">' + keyChip(id, label) + '<div class="dz-track">' + dots + '</div></div>';
     }).join('');
     const intro = t < r.g * this.bar ? 'Get ready · ' + (5 + Math.min(3, Math.floor((t - (r.g - 1) * this.bar) / this.groove.beat))) : D.loop[(r.g + bar) % D.loop.length].name;

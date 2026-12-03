@@ -3,6 +3,7 @@ import { TOUCH } from '../../core/quality.js';
 import { PAINTBALL_OPEN } from '../../core/flags.js';
 import { SKETCH } from '../notebook/sketches.js';
 import { ICONS } from './icons.js';
+import { icon } from '../kit/icons.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -25,13 +26,13 @@ const groups = [
       ['inventory', 'Inspect your backpack', 'pack', 'Backpack', 'Hold · Sell',
         TOUCH ? 'Tap Inventory, then pick an item to see its value and actions.' : 'Open your backpack with {book} and pick an item to see its value and actions.',
         TOUCH ? 'Choose Hold to carry an item. Sell appears when a nearby shopkeeper buys it.' : 'Use {hold} to carry your last item. Sell from the backpack near a shopkeeper who buys it.'],
-      ['shop', 'Buy and sell at a stall', 'stall', 'Shop counter', 'Parcel → Buy   /   Tray → Sell',
+      ['shop', 'Buy and sell at a stall', 'stall', 'Shop counter', 'Parcel > Buy / Tray > Sell',
         'Face the parcel you want and use {interact} to buy it.',
         'Face the tray to sell, or pick a specific item in your backpack.'],
-      ['near', 'Find a friend', 'map', 'Near me', '● Friend   →   Track',
+      ['near', 'Find a friend', 'map', 'Near me', 'Friend > Track',
         'Open Near me on the phone. Friends appear in green, even beyond sight.',
         'Choose a friend to track in Friends and follow their arrow.'],
-      ['quickCursor', 'Use the quick cursor', 'cursor', 'Quick cursor', 'Point → Select',
+      ['quickCursor', 'Use the quick cursor', 'cursor', 'Quick cursor', 'Point > Select',
         TOUCH ? 'Tap a HUD control directly; you don’t need a cursor.' : 'Hold {quickCursor} to point at the HUD without looking around.',
         TOUCH ? 'Drag on the right side of the world to look around.' : 'Tap {quickCursor} to leave the cursor free. Click the world to look around again.'],
       ['flashlight', 'Light the path', 'beam', 'On foot', 'Flashlight',
@@ -48,7 +49,7 @@ const groups = [
       ['busWait', 'Wait for the bus', 'bus', 'Bus stop', 'Bus on its way',
         'Stay near the stop after choosing your destination.',
         TOUCH ? 'Walk away if you change your mind.' : 'Walk away or press Esc to stop waiting.'],
-      ['scooter', 'Rent and dock a scooter', 'scooter', 'Lyme rack', 'Unlock → Ride → Dock',
+      ['scooter', 'Rent and dock a scooter', 'scooter', 'Lyme rack', 'Unlock > Ride > Dock',
         'Check the unlock fee at a Lyme rack before taking a scooter.',
         'Get off beside any Lyme rack to dock it.'],
       ['race', 'Ready up for a race', 'trials', 'Start line', 'Ready · 0:10',
@@ -57,10 +58,10 @@ const groups = [
       ['swim', 'Swim to shore', 'swim', 'Sprint stroke', 'Faster',
         TOUCH ? 'Push the stick past its ring to swim faster.' : 'Hold {sprint} to swim faster.',
         'Swim into the edge to climb out.'],
-      ['wallrun', 'Run along a wall', 'wall', 'Wall run', 'Look → Run → Kick off',
+      ['wallrun', 'Run along a wall', 'wall', 'Wall run', 'Look > Run > Kick off',
         TOUCH ? 'Jump at a wall side-on and hold the stick forward to run along it.' : 'Jump at a wall side-on and hold {forward} to run along it.',
         'Look up or down to run that way. Use {jump} to kick off with a boost.'],
-      ['tumble', 'Steer a tumble', 'tumble', 'In the air', 'Tuck → Spin',
+      ['tumble', 'Steer a tumble', 'tumble', 'In the air', 'Tuck > Spin',
         TOUCH ? 'While tumbling, hold the down arrow to tuck and spin faster.' : 'While tumbling, hold {crouch} to tuck and spin faster.',
         TOUCH ? 'Use the movement stick to steer your spin.' : 'Steer the spin with {forward} {left} {back} {right}.'],
       ['stall', 'Leave a stalled vehicle', 'car', 'Deep water', 'Engine stalled',
@@ -121,10 +122,10 @@ const groups = [
       ['study', 'Finish a study session', 'book', 'Study timer', '04:59',
         'Pick a duration in Study and start the timer. Other activities lock until it ends.',
         'Finish the session to earn a parcel. Open it in Parcels.'],
-      ['planting', 'Tend the farm', 'farm', 'Farm plot', 'Seed → Tend → Harvest',
+      ['planting', 'Tend the farm', 'farm', 'Farm plot', 'Seed > Tend > Harvest',
         'Aim at a cabinet drawer to take a seed. Hold a packet, find open ground at the farm and use {plant}.',
         'Tend and harvest with {interact}, then fill the market board\u2019s orders for a bonus.'],
-      ['hackathon', 'Fix a failing build', 'hackathon', 'ICICS Hack Night', 'Merge conflict → Whiteboard',
+      ['hackathon', 'Fix a failing build', 'hackathon', 'ICICS Hack Night', 'Merge conflict > Whiteboard',
         'Read the station named next to the failing job and run there.',
         'Use {interact} before its countdown expires to fix the job.'],
       ['bluechip', 'Work a café shift', 'cookie', 'Blue Chip Cookies', 'Order · Choc chip',
@@ -141,7 +142,7 @@ const groups = [
       ['archery', 'Draw and loose an arrow', 'archery', 'Archery range', 'Draw',
         TOUCH ? 'Tap the scope to aim. Hold the fire button to draw.' : 'Use {aim} to aim. Hold the left mouse button to draw.',
         'Release to loose the arrow. A full draw flies flatter than a short one.'],
-      ['gunclub', 'Start the three-box drill', 'gunclub', 'Three Box Drill', 'Stand by → Beep',
+      ['gunclub', 'Start the three-box drill', 'gunclub', 'Three Box Drill', 'Stand by > Beep',
         'Stand inside the red box and use {interact} to make ready.',
         'Wait for the beep before hitting the targets. Use {reload} to reload.'],
       ['cairn', 'Repaint the cairn', 'cairn', 'Engineering Cairn', 'Paint coverage',
@@ -158,19 +159,19 @@ const groups = [
   {
     title: 'Games & wagers', sample: 'Tables, derby & coin flips', icon: 'cards', color: 'berry',
     topics: [
-      ['casino', 'Place a table bet', 'cards', 'Table rail', 'Chip → Bet',
+      ['casino', 'Place a table bet', 'cards', 'Table rail', 'Chip > Bet',
         'Join a table at the night market and choose a chip.',
         TOUCH ? 'Bet from the rail or tap a spot on the felt. Use the leave control to step away.' : 'Bet from the rail or click a spot on the felt. Use {interact} or Esc to step away.'],
       ['liars', 'Bid at liar’s dice', 'dice', 'Liar’s dice', 'Bid: three fours',
         '“Three fours” means at least three dice under all the cups show four, counting ones as wild.',
         'Raise the count, keep it and raise the face, or call Liar with {tableLiar}. Whoever was wrong loses a die.'],
-      ['horseRace', 'Read a derby ticket', 'derby', 'Wreck Beach Derby', 'Win 1st   /   Place ≤2   /   Show ≤3',
+      ['horseRace', 'Read a derby ticket', 'derby', 'Wreck Beach Derby', 'Win 1st / Place ≤2 / Show ≤3',
         'Pick a horse. Win needs first place; Place pays for the top two and Show for the top three.',
         'Check the odds before betting. Your ticket keeps those odds even if they change later.'],
       ['coinflip', 'Challenge a friend', 'coin', 'Coin flip', 'Your stake + Their stake',
         'Open your friend’s profile, choose Coin flip and set a wager.',
         'Send the challenge. If they accept, the winner takes both stakes.'],
-      ['coinflipAsk', 'Answer a coin flip', 'coin', 'Incoming challenge', 'Decline   /   Accept',
+      ['coinflipAsk', 'Answer a coin flip', 'coin', 'Incoming challenge', 'Decline / Accept',
         'Check the stake before you answer. Decline if you don’t want to bet.',
         'Accept to match their stake. The winner takes both.'],
     ],
@@ -178,10 +179,10 @@ const groups = [
   {
     title: 'Parcels & camera', sample: 'Parcels, photos & previews', icon: 'camera', color: 'slate',
     topics: [
-      ['parcels', 'Open a parcel', 'box', 'Parcels', 'Select → Open',
+      ['parcels', 'Open a parcel', 'box', 'Parcels', 'Select > Open',
         TOUCH ? 'Open Parcels and select a parcel to see what it can hold.' : 'Open Parcels with {parcels} and select a parcel to see what it can hold.',
         TOUCH ? 'Tap Open, then tap or swipe the parcel to open it.' : 'Select Open, then click the parcel to open it.'],
-      ['copies', 'Sell a duplicate', 'shirt', 'Inventory', 'Copies ×2',
+      ['copies', 'Sell a duplicate', 'shirt', 'Inventory', 'Copies x2',
         'Matching pieces stack in your inventory. Check the copy count on the piece.',
         'Visit a shopkeeper to sell your spare copies.'],
       ['gear', 'Dress for stats', 'shirt', 'Clothing stats', 'Set 2 · Set 4',
@@ -239,10 +240,11 @@ const felt = '<path fill="#553c3b" d="M0 0h320v108H0z"/><path fill="#b48363" d="
 
 function scene(group, [id, , art, label, readout]) {
   const model = art === 'fishing' ? water : id === 'planting' ? farm : id === 'liars' ? felt : null;
-  let widget = '<b>' + readout + '</b>';
+  const read = readout.replaceAll(' > ', icon('arrow-right', 'sm'));
+  let widget = '<b>' + read + '</b>';
   if (['cast', 'archery', 'swim', 'cairn'].includes(id)) widget += '<i class="tg-meter"><i></i></i>';
-  if (id === 'reel') widget = '<span class="tg-reel"><i></i></span><b>' + readout + '</b>';
-  if (id === 'dance') widget += '<span class="tg-beat"><i>◀</i></span>';
+  if (id === 'reel') widget = '<span class="tg-reel"><i></i></span><b>' + read + '</b>';
+  if (id === 'dance') widget += '<span class="tg-beat"><i>' + icon('arrow-left', 'sm') + '</i></span>';
   if (id === 'drone') widget += '<i class="tg-shutter"></i>';
   const picture = model ? '<svg class="tg-model" viewBox="0 0 320 108" preserveAspectRatio="xMidYMid slice">' + model + '</svg>' : '<span class="tg-art">' + illustration(art) + '</span>';
   return '<figure class="tg-scene tg-' + group.color + '" data-scene="' + id + '" aria-hidden="true"><span class="tg-viewfinder"></span>' + picture + '<div class="tg-hud"><small>' + label + '</small>' + widget + '</div></figure>';
@@ -252,7 +254,7 @@ function browse(el, selected) {
   el.innerHTML = '<header class="tg-cover">' + skyline + '<div><small>UBC SIMULATOR</small><h3 tabindex="-1">Campus field guide</h3></div></header>' +
     '<div class="tg-index-label"><b>By situation</b><span>' + groups.length + ' chapters</span></div>' +
     groups.map((group, i) => '<details class="tg-group tg-' + group.color + '"' + (group === selected ? ' open' : '') + '><summary><span class="tg-icon">' + illustration(group.icon) + '</span><span><strong>' + group.title + '</strong><small>' + group.sample + '</small></span><i aria-hidden="true"></i></summary><div class="tg-topics">' +
-      group.topics.filter(indexable).map(([id, title], j) => '<button type="button" data-topic="' + id + '"><small>' + number(i) + '.' + number(j) + '</small><span>' + title + '</span><i aria-hidden="true">›</i></button>').join('') + '</div></details>').join('');
+      group.topics.filter(indexable).map(([id, title], j) => '<button type="button" data-topic="' + id + '"><small>' + number(i) + '.' + number(j) + '</small><span>' + title + '</span><i aria-hidden="true">' + icon('chevron-right', 'sm') + '</i></button>').join('') + '</div></details>').join('');
   for (const button of el.querySelectorAll('[data-topic]')) button.onclick = () => mountGuide(el, button.dataset.topic);
 }
 
@@ -268,14 +270,14 @@ export function guideBack(el) {
 }
 
 export function mountGuide(el, topic) {
-  el.classList.add('tg');
+  el.classList.add('tg', 'ui-print');
   const group = groups.find((g) => g.topics.some(([id]) => id === topic));
   if (!group) {
     browse(el);
   } else {
     const row = group.topics.find(([id]) => id === topic);
     const [, title, , , , a, b] = row;
-    el.innerHTML = '<button type="button" class="tg-back">‹ All situations</button>' +
+    el.innerHTML = '<button type="button" class="tg-back">' + icon('chevron-left', 'sm') + ' All situations</button>' +
       '<article class="tg-detail tg-' + group.color + '"><div class="tg-kicker">Chapter ' + number(groups.indexOf(group)) + ' <span>/</span> ' + group.title + '</div><h3 tabindex="-1">' + title + '</h3>' +
       scene(group, row) + (!indexable(row) ? '<p>Free-play paintball is currently closed.</p>' : '') + '<ol class="tg-steps"><li>' + controls(a) + '</li><li>' + controls(b) + '</li></ol></article>';
     el.querySelector('.tg-back').onclick = () => guideBack(el);
