@@ -249,6 +249,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Key settings now warn when a key is bound to two actions that can fire together, such as the flashlight and the fishing rod on foot; clashes follow the contexts that can hold at once instead of the layer tree, and `tools/bindings-check.mjs` covers shared and mutually exclusive contexts.
 - Suburban house roofs join cleanly where wings meet (no hip ends crossing each other or eaves poking through the next roof, closed gable ends at the joins), use a 0.5 m eave, and come in lighter, varied shingle colours instead of near-black.
 - Coastal cutthroat trout can be caught at the Southwest beaches again.
 - Switching camera views in a vehicle no longer flashes through first person: the view blend now checks for walls from the vehicle pivot instead of the cockpit seat, so the camera moves straight to the next distance.
