@@ -1,10 +1,11 @@
+import { Archery } from './archery.js';
 import { Cairn } from './cairn.js';
 import { DanceClub } from '../venues/danceclub.js';
 import { BlueChip } from '../venues/bluechip.js';
 import { Bookstore } from '../venues/bookstore.js';
 import { DANCE, BLUECHIP } from '../venues/venuedata.js';
 import { money } from '../../economy/wallet.js';
-import { CAIRN } from './clubdata.js';
+import { ARCHERY, CAIRN } from './clubdata.js';
 import { recVenues } from '../rec/recvenues.js';
 import { ClubUI, ClubSound, isTyping, ground } from '../kit/clubkit.js';
 import { addEmitter } from '../../render/emitters.js';
@@ -17,8 +18,9 @@ export class Clubs {
     this.ctx = ctx;
     this.ui = new ClubUI();
     ctx.clubSound = new ClubSound(ctx.sound);
+    this.archery = new Archery(ctx, this.ui);
     this.cairn = new Cairn(ctx, this.ui);
-    this.list = [this.cairn];
+    this.list = [this.archery, this.cairn];
     for (const { at: [x, z] } of [CAIRN]) addEmitter({ x, y: ground(x, z) + 3.2, z, power: 0.9, range: 10, floor: ground(x, z), pool: 3, rank: 1.2 });
     this.list.push(...recVenues(ctx, this.ui));
     this.festival = new Festival(ctx);
@@ -77,7 +79,8 @@ export class Clubs {
     const now = performance.now();
     if (now - (this.heard.get(id) || 0) < 5000) return;
     this.heard.set(id, now);
-    if (d.c === 'cairn' && s <= 1500) this.ctx.chat?.system(peer.name + ' repainted the Engineering Cairn for ' + Math.round(s) + ' points');
+    if (d.c === 'archery' && s <= 150) this.ctx.chat?.system(peer.name + ' shot ' + Math.round(s) + ' with ' + ARCHERY.name);
+    else if (d.c === 'cairn' && s <= 1500) this.ctx.chat?.system(peer.name + ' repainted the Engineering Cairn for ' + Math.round(s) + ' points');
     else if (d.c === 'dance' && s < 100000) this.ctx.chat?.system(peer.name + ' danced a ' + Math.round(s) + ' cha-cha with the ' + DANCE.name);
     else if (d.c === 'bluechip' && s < 100000) this.ctx.chat?.system(peer.name + ' made ' + money(s) + ' in tips at ' + BLUECHIP.name);
   }
