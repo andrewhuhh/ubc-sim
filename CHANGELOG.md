@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Bus lanes and turn arrows from OpenStreetMap painted on campus roads: red bus lanes with BUS lettering, and an arrow in each turn lane before the junction.
 - Cycle lanes from OpenStreetMap painted on campus roads: an edge line with bicycle symbols on painted lanes, and sharrows on shared lanes, facing the traffic on each side.
 - Release photos: a fish you must release leaves a photo card (species, size, condition, shiny) in your backpack. Fish buyers and the curio shop pay 60–80% of the fish's value for it, more for rarer species, and wandering researchers who visit fishing spots for a while pay up to 150% for Epic and Legendary photos.
 - Speed humps and raised crosswalks at the 87 traffic-calming points on campus roads from OpenStreetMap, with white ramp triangles. Cars and buses slow to about 15 km/h over humps and 20 km/h over raised crosswalks.

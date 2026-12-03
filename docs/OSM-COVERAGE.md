@@ -69,7 +69,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Road control and road attributes | oneway / junction=roundabout | 499 | 0 | 423 | roads o (1 along the line, -1 against) |
 | Road control and road attributes | lanes | 465 | 0 | 466 | roads l |
 | Road control and road attributes | maxspeed | 334 | 0 | 328 | roads v (km/h) |
-| Road control and road attributes | turn:lanes / bus:lanes | 113 | 0 | 0 | not kept |
+| Road control and road attributes | turn:lanes / bus:lanes | 113 | 0 | 109 | roads tf/tb turn arrows per lane, bl bus lanes on one-ways |
 | Road control and road attributes | parking:both / left / right | 188 | 0 | 0 | not kept here (tagged parking lanes feed parked cars, --vehicles) |
 | Road control and road attributes | cycleway / cycleway:left / right / both | 411 | 0 | 245 | roads c: painted and shared cycle lanes by side (separate tracks are their own paths) |
 | Road control and road attributes | traffic_calming=* | 153 | 0 | 87 | ctl.calm: humps, bumps, cushions and tables on road nodes (ones tagged on footway ways are not kept) |
@@ -135,7 +135,7 @@ Besides the metadata keys, `pois` gains `research` (named research plots outside
 
 ### Road attributes
 
-`roads[].o` one-way (1 along the line, -1 against it; also set by `junction=roundabout`), `l` lanes, `v` maxspeed in km/h, `c` cycle lanes `[left, right]` of the line (0 none, 1 painted lane, 2 shared lane; plain `cycleway=*` is both sides, or the traffic side of a one-way). Only on `t: 'road'`. The traffic plan (`world/trafficplan.js`) routes against a one-way only as a last resort, keeps the right lane of a one-way and the inner lane of a multi-lane half, and caps its speed at the limit.
+`roads[].o` one-way (1 along the line, -1 against it; also set by `junction=roundabout`), `l` lanes, `v` maxspeed in km/h, `c` cycle lanes `[left, right]` of the line (0 none, 1 painted lane, 2 shared lane; plain `cycleway=*` is both sides, or the traffic side of a one-way), `tf`/`tb` turn arrows per lane from the left for the forward and backward direction (1 left, 2 through, 4 right, summed; 0 none), `bl` `[lane count, bus lane indices from the left]` on one-ways from `bus:lanes`. Only on `t: 'road'`. World/lanepaint.js paints `c`, `tf`/`tb` and `bl`. The traffic plan (`world/trafficplan.js`) routes against a one-way only as a last resort, keeps the right lane of a one-way and the inner lane of a multi-lane half, and caps its speed at the limit.
 
 ### `ctl`: road control
 
