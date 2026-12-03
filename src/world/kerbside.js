@@ -163,6 +163,7 @@ export function addKerbside({ data, lots, group }) {
       const m = new THREE.InstancedMesh(geos[i], mat, Math.max(1, T.sets.length));
       m.castShadow = m.receiveShadow = true;
       m.count = 0;
+      m.visible = false;
       m.name = 'bins';
       group.add(m);
       return m;
@@ -182,6 +183,7 @@ export function addKerbside({ data, lots, group }) {
     }
     for (const m of T.meshes) {
       m.count = j;
+      m.visible = j > 0;
       m.instanceMatrix.needsUpdate = true;
       m.computeBoundingSphere();
     }

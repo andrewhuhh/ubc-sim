@@ -414,7 +414,7 @@ export function buildWorld(data, renderer) {
         const { areas, roads } = byTile.get(i + '_' + j);
         const B = drawGround(new Builder(), areas, roads).clip(i * TILE, j * TILE, TILE);
         if (!B.p.length) return null;
-        const meshes = tiled(new THREE.Group(), B.geometry(), groundMat, TILE / 2);
+        const meshes = tiled(new THREE.Group(), B.geometry(), groundMat, TILE);
         return { objects: meshes, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
       },
     });
