@@ -96,7 +96,7 @@ const groups = [
     topics: [
       ['study', 'Finish a study session', 'book', 'Study timer', '04:59',
         'Pick a duration in Study and start the timer. Other activities lock until it ends.',
-        'Finish the session to earn a box. Open it in your sewing kit.'],
+        'Finish the session to earn a parcel. Open it in Parcels.'],
       ['planting', 'Tend the farm', 'farm', 'Farm plot', 'Seed → Tend → Harvest',
         'Take seeds at the farm. Find open ground there and use {plant} to plant them.',
         'Return when the plant is ready and use {interact} to tend or harvest it.'],
@@ -152,13 +152,13 @@ const groups = [
     ],
   },
   {
-    title: 'Kit & camera', sample: 'Clothing, photos & previews', icon: 'camera', color: 'slate',
+    title: 'Parcels & camera', sample: 'Parcels, photos & previews', icon: 'camera', color: 'slate',
     topics: [
-      ['sewing', 'Open a reward box', 'box', 'Sewing kit', 'Box → Open',
-        TOUCH ? 'Open your sewing kit and choose a box.' : 'Open your sewing kit with {sew} and choose a box.',
-        'Select Open to reveal the piece inside.'],
-      ['copies', 'Sell a duplicate', 'shirt', 'Sewing kit', 'Copies ×2',
-        'Matching pieces stack in your sewing kit. Check the copy count on the piece.',
+      ['parcels', 'Open a parcel', 'box', 'Parcels', 'Select → Open',
+        TOUCH ? 'Open Parcels and select a parcel to see what it can hold.' : 'Open Parcels with {parcels} and select a parcel to see what it can hold.',
+        TOUCH ? 'Tap Open, then tap or swipe the parcel to open it.' : 'Select Open, then click the parcel to open it.'],
+      ['copies', 'Sell a duplicate', 'shirt', 'Inventory', 'Copies ×2',
+        'Matching pieces stack in your inventory. Check the copy count on the piece.',
         'Visit a shopkeeper to sell your spare copies.'],
       ['stage', 'Preview your look', 'shirt', 'Dressing room', 'Pose · Light',
         'Drag across the preview to turn your character.',
