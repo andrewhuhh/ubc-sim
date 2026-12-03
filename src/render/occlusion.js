@@ -6,12 +6,13 @@ export const AO_STRENGTH = [0, 0.85, 1, 1.1];
 /** Side of one baked tile in metres, and the window of tiles kept around the camera (AO_SPAN x AO_SPAN slots). */
 export const AO_TILE = 512, AO_SPAN = 3;
 
-function boxBlur(a, n, r) {
+function* boxBlur(a, n, r) {
   const line = new Float32Array(n), w = 1 / (2 * r + 1);
   for (let pass = 0; pass < 3; pass++) {
     for (let dir = 0; dir < 2; dir++) {
       const step = dir ? n : 1, lineStep = dir ? 1 : n;
       for (let l = 0; l < n; l++) {
+        if ((l & 15) === 15) yield;
         const o = l * lineStep;
         for (let i = 0; i < n; i++) line[i] = a[o + i * step];
         let s = line[0] * r;
@@ -49,17 +50,21 @@ function fillRings(a, n, x0, z0, cell, rings) {
 
 /**
  * Bakes one tile of the top-down contact-occlusion field: a pure function of its inputs that returns `res` x `res` bytes.
+ * It is a generator that yields every fraction of a millisecond, so a caller can spread one tile over frames.
  * `rings` are footprints (outer ring then holes, flat x,z arrays) that are rasterised and softened into wall-base and
  * corner darkening. `shapes` are small solids `{ x, z, ux, uz, hx, hz, r, h }` (r > 0 for a cylinder) stamped with a
  * reach that grows with their height, and `discs` `{ x, z, r, k }` are broad soft shade such as tree canopies. Pass
  * everything within MARGIN metres of the tile so blur and stamps match across tile edges.
  */
 export const AO_MARGIN = 8;
-export function bakeOcclusionTile({ x0, z0, size = AO_TILE, res, rings = [], shapes = [], discs = [] }) {
+export function* bakeOcclusionTile({ x0, z0, size = AO_TILE, res, rings = [], shapes = [], discs = [] }) {
   const cell = size / res, pad = Math.ceil(AO_MARGIN / cell), n = res + 2 * pad, ox = x0 - pad * cell, oz = z0 - pad * cell;
   const a = new Float32Array(n * n);
-  for (const r of rings) fillRings(a, n, ox, oz, cell, r);
-  boxBlur(a, n, Math.max(1, Math.round(1 / cell)));
+  for (let i = 0; i < rings.length; i++) {
+    fillRings(a, n, ox, oz, cell, rings[i]);
+    if ((i & 3) === 3) yield;
+  }
+  yield* boxBlur(a, n, Math.max(1, Math.round(1 / cell)));
   const stamp = (x, z, reach, f) => {
     const i0 = Math.max(0, Math.floor((x - reach - ox) / cell)), i1 = Math.min(n - 1, Math.ceil((x + reach - ox) / cell));
     const j0 = Math.max(0, Math.floor((z - reach - oz) / cell)), j1 = Math.min(n - 1, Math.ceil((z + reach - oz) / cell));
@@ -71,7 +76,9 @@ export function bakeOcclusionTile({ x0, z0, size = AO_TILE, res, rings = [], sha
       }
     }
   };
-  for (const s of shapes) {
+  for (let i = 0; i < shapes.length; i++) {
+    if ((i & 15) === 15) yield;
+    const s = shapes[i];
     const size = s.r > 0 ? 2 * s.r : Math.min(s.hx, s.hz) * 2;
     const reach = 0.45 + 0.3 * Math.min(s.h, 4), k = Math.min(0.85, 0.25 + 0.16 * Math.min(s.h, 4)) * Math.min(1, 0.35 + size * 1.5);
     stamp(s.x, s.z, reach + Math.max(s.r, s.hx, s.hz), (px, pz) => {
@@ -85,21 +92,29 @@ export function bakeOcclusionTile({ x0, z0, size = AO_TILE, res, rings = [], sha
       return k * t * t;
     });
   }
-  for (const c of discs) {
+  for (let i = 0; i < discs.length; i++) {
+    if ((i & 127) === 127) yield;
+    const c = discs[i];
     stamp(c.x, c.z, c.r, (px, pz) => {
       const t = Math.min(1, Math.max(0, (c.r - Math.hypot(px, pz)) / (0.6 * c.r)));
       return c.k * t * t * (3 - 2 * t);
     });
   }
   const out = new Uint8Array(res * res);
-  for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) out[j * res + i] = Math.min(255, a[(j + pad) * n + i + pad] * 255 + 0.5);
+  for (let j = 0; j < res; j++) {
+    if ((j & 63) === 63) yield;
+    for (let i = 0; i < res; i++) out[j * res + i] = Math.min(255, a[(j + pad) * n + i + pad] * 255 + 0.5);
+  }
   return out;
 }
 
-/** Samples `heightAt` at the centres of a `res` x `res` grid over one tile, as half floats, so shaders can tell how high a fragment stands above the ground. */
-export function bakeHeightTile({ x0, z0, size = AO_TILE, res, heightAt }) {
+/** A generator that samples `heightAt` at the centres of a `res` x `res` grid over one tile, as half floats, so shaders can tell how high a fragment stands above the ground. */
+export function* bakeHeightTile({ x0, z0, size = AO_TILE, res, heightAt }) {
   const cell = size / res, out = new Uint16Array(res * res);
-  for (let j = 0; j < res; j++) for (let i = 0; i < res; i++) out[j * res + i] = THREE.DataUtils.toHalfFloat(heightAt(x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell));
+  for (let j = 0; j < res; j++) {
+    if ((j & 7) === 7) yield;
+    for (let i = 0; i < res; i++) out[j * res + i] = THREE.DataUtils.toHalfFloat(heightAt(x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell));
+  }
   return out;
 }
 
