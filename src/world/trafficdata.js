@@ -56,13 +56,14 @@ const P = {
 
 /**
  * Driveways where a car ends a trip and parks for `dwell` s before it leaves again (houses on University Hill and in
- * Wesbrook, from data/lots.json, facing the road): the driveway from the kerb up to the house. It pulls in nose first and backs out.
+ * Wesbrook, from data/lots.json, facing the road): the driveway from the kerb to where its front-yard car would park (world/kerbside.js stops short
+ * of the back-yard fence). It pulls in nose first and backs out.
  */
 const D = {
-  acadia: { park: [232.4, -1187, 234.8, -1187.6, 240.4, -1189.7, 249.4, -1193.8, 267.1, -1198], dwell: 200 },
-  wycliffe: { park: [91.5, -1305.9, 91.2, -1283.9], dwell: 260 },
-  allison: { park: [-50.1, -1304.9, -71.5, -1299.5], dwell: 150 },
-  berton: { park: [864.9, 491.9, 873.6, 510.9], dwell: 180 },
+  acadia: { park: [232.4, -1187, 234.8, -1187.6, 240.4, -1189.7, 247.1, -1192.8], dwell: 200 },
+  wycliffe: { park: [91.5, -1305.9, 91.3, -1294.9], dwell: 260 },
+  allison: { park: [-50.1, -1304.9, -64.7, -1301.2], dwell: 150 },
+  berton: { park: [864.9, 491.9, 871.7, 506.8], dwell: 180 },
 };
 
 /** The 99 B-Line stand at the west end of University Boulevard: buses turn at the end of the road and load on the way out. */
