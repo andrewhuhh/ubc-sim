@@ -110,27 +110,33 @@ describe('POST /api/econ', () => {
     expect(r.data.results[0].item.u).toBe(3);
   });
 
-  it('refuses a cid it may have forgotten instead of applying its acts again', async () => {
+  it('applies a cid once however late it comes back, after any number of other cids', async () => {
     const c = await signedIn();
-    const t0 = Date.UTC(2026, 5, 1);
-    vi.useFakeTimers({ toFake: ['Date'], now: t0 });
-    const old = 'old' + t0.toString(36);
     const post = (cid, acts) => c.call('POST', '/api/econ', { body: { cid, acts } });
-    await post(old, [{ n: 1, t: 'earn', src: 'cairn', c: 300 }]);
-    for (let i = 0; i < 64; i++) {
-      vi.setSystemTime(t0 + 1000 * (i + 1));
-      await post('t' + i + Date.now().toString(36), []);
+    await post('first', [{ n: 1, t: 'earn', src: 'cairn', c: 300 }, { n: 2, t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }]);
+    for (let i = 0; i < 70; i++) await post('tab' + i, [{ n: 1, t: 'earn', src: 'pong', c: 1 }]);
+    const again = await post('first', [{ n: 1, t: 'earn', src: 'cairn', c: 300 }, { n: 2, t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }, { n: 3, t: 'earn', src: 'cairn', c: 5 }]);
+    expect(again.data.results.map((x) => x.dup || x.ok)).toEqual([true, true, true]);
+    expect(again.data.results[1].u).toBe(1);
+    expect((await wallet(c)).cents).toBe(375);
+    expect((await bag(c)).map((e) => e.id)).toEqual(['garlic']);
+    const rows = await env.DB.prepare('SELECT COUNT(*) AS n FROM econ_cids').first('n');
+    expect(rows).toBeGreaterThanOrEqual(71);
+  });
+  it('falls back to the save book for replays until migration 0009 has made econ_cids', async () => {
+    const c = await signedIn();
+    const post = (acts) => c.call('POST', '/api/econ', { body: { cid: 'pre', acts } });
+    await env.DB.prepare('DROP TABLE econ_cids').run();
+    try {
+      await post([{ n: 1, t: 'earn', src: 'cairn', c: 300 }]);
+      expect((await post([{ n: 1, t: 'earn', src: 'cairn', c: 300 }])).data.results).toEqual([{ n: 1, dup: true }]);
+    } finally {
+      await env.DB.prepare('CREATE TABLE econ_cids (account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, cid TEXT NOT NULL, n INTEGER NOT NULL, made TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account_id, cid))').run();
     }
-    const replay = await post(old, [{ n: 1, t: 'earn', src: 'cairn', c: 300 }]);
-    expect(replay.status).toBe(409);
-    expect(replay.data.error).toBe('stale_cid');
-    expect((await wallet(c)).cents).toBe(300);
-    vi.setSystemTime(t0 + 31 * 86400e3);
-    const late = 'n' + Date.now().toString(36);
-    expect((await post(late, [{ n: 1, t: 'earn', src: 'pong', c: 100 }])).status).toBe(200);
-    expect((await post('t63' + (t0 + 64000).toString(36), [])).data.error).toBe('stale_cid');
-    vi.useRealTimers();
-    expect((await wallet(c)).cents).toBe(400);
+    const moved = await post([{ n: 1, t: 'earn', src: 'cairn', c: 300 }, { n: 2, t: 'earn', src: 'pong', c: 50 }]);
+    expect(moved.data.results.map((x) => x.dup || x.ok)).toEqual([true, true]);
+    expect((await wallet(c)).cents).toBe(350);
+    expect(await env.DB.prepare("SELECT n FROM econ_cids WHERE cid = 'pre'").first('n')).toBe(2);
   });
 
   it('caps payouts per claim and per minute, and logs it', async () => {

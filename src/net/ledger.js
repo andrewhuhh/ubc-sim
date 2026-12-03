@@ -4,75 +4,81 @@
 // runs (economy/actions.js), so a sale or a payout shows at once. Each answer replaces base and drops the
 // actions it took; anything the server refused or clipped disappears in that step.
 //
-// Each tab queues its actions under its own client id (cid), numbered in order, in its own key
-// (ubcsim.ledger.q.<cid>), which only the tab that owns the queue writes. A queue whose tab is gone is taken
-// over by the next tab and sent under its own cid, so the server's replay check still holds: with
-// navigator.locks a queue is free when nobody holds its lock; without it, only when its tab released it on
-// pagehide (a tab that crashed keeps its queue in storage rather than risk two writers). The queue of the
-// single-queue ledger (ubcsim.ledger, before per-tab queues) is copied into a queue of its own once.
+// Each tab numbers its actions under its own client id (cid) and stores each one as a record of its own,
+// ubcsim.ledger.a.<cid>.<n>, written once and never changed. Any tab may send any record: the server keeps
+// every cid's last act number for as long as the account (server/econ.js), so a record sent twice, late, or by
+// two tabs applies once, and a record is deleted only after an answer shows the server took it. A tab sends its
+// own records and those of tabs that are gone (navigator.locks: nobody holds the cid's lock; without it, the cid's
+// newest record is ORPHAN ms old), so work left by a closed or crashed tab is never lost. The single-queue
+// ledger of older versions (ubcsim.ledger) is read, never written: its actions past the last ones copied
+// (ubcsim.ledger.legacy) become records too.
 //
-// An action that uses an item made by an action still waiting (in any queue) names it '<cid>:<n>' instead of
-// by the uid shown for it, which the server resolves from its receipt; a uid always means an item the server
-// has confirmed. Without the API the actions wait and are sent on the next connection, where the server checks
-// them like any other; nothing the device holds locally is uploaded as is.
+// An action that uses an item made by an action still waiting names it '<cid>:<n>' instead of by the uid shown
+// for it; answers teach this device the uid each such item got (ubcsim.ledger.uids), and the server resolves
+// the rest from its receipts. A uid always means an item the server has confirmed.
 import { note } from '../core/diag.js';
 import { store } from '../core/store.js';
 import { apply, cleanState, fresh, retarget, named } from '../economy/actions.js';
 import { seeded } from '../activities/fishing/fishloot.js';
 import { OWNED, ECON, ownedKeys } from './protocol.js';
-import { account, call, serverNow } from './account.js';
+import { account, call } from './account.js';
 import { saves, owner, savedVersion } from './saves.js';
 
 const MAKES = new Set(['stash', 'pack', 'land', 'forage', 'harvest', 'boxbuy']);
-const DELAY = 400, RETRY = [3000, 10000, 30000, 60000], PENDING_MAX = 2000;
-const Q = 'ledger.q.', LOCK = 'ubcsim.ledger.';
+const DELAY = 400, RETRY = [3000, 10000, 30000, 60000], PENDING_MAX = 2000, ORPHAN = 30000, UIDS_MAX = 500;
+const A = 'ledger.a.', LOCK = 'ubcsim.ledger.';
 const locks = typeof navigator !== 'undefined' && typeof navigator.locks?.request === 'function' ? navigator.locks : null;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const mint = () => Math.random().toString(36).slice(2, 12) + Math.round(serverNow()).toString(36).padStart(8, '0');
+const keyOf = (cid, n) => A + cid + '.' + n;
 
 const L = store.get('ledger', null) || {};
 let base = cleanState(store.get('ledger.base', null) ?? L.base ?? Object.fromEntries(OWNED.map((n) => [n, saves.get(n)])));
-const mine = { cid: mint(), n: 0, pending: [] };
-const held = new Map();
+const mine = { cid: Math.random().toString(36).slice(2, 12) + Date.now().toString(36), n: 0 };
+/** Every record this tab knows, by storage key: { cid, a }. */
+const recs = new Map();
+/** Items made by acts the server has answered, '<cid>:<n>' to the uid they got. */
+const learned = new Map(Object.entries(store.get('ledger.uids', null) || {}));
+/** Other tabs' cids this tab holds the lock of, with the function that releases it. */
+const claimed = new Map();
 const refOf = new Map(), uidOf = new Map();
 let state = fold();
-let live = false, busy = false, stale = false, timer = 0, fails = 0, room = null, gone = false;
+let live = false, busy = false, stale = false, timer = 0, fails = 0, room = null;
 const listeners = new Set(), waiters = new Map(), confirms = new Set();
 const OFFLINE = { ok: false, err: 'offline' };
-hold(mine.cid);
-claim();
-if (!locks && typeof addEventListener === 'function') {
-  addEventListener('pagehide', () => {
-    for (const q of queues()) if (q.pending.length) store.set(Q + q.cid, { n: q.n, pending: q.pending, at: Date.now(), free: true, ...(q.legacy ? { legacy: true } : {}) });
-    gone = true;
-  });
-  addEventListener('pageshow', (e) => {
-    if (!e.persisted || !gone) return;
-    gone = false;
-    held.clear();
-    Object.assign(mine, { cid: mint(), n: 0, pending: [] });
-    claim();
-    show(fold());
-  });
+locks?.request(LOCK + mine.cid, () => new Promise(() => {}));
+if (typeof addEventListener === 'function') addEventListener('storage', (e) => { if (e.key?.startsWith('ubcsim.' + A) && scan()) sync(); });
+
+/** Reads the records in storage: adds new ones, forgets other tabs' records deleted there, keeps all of its own. */
+function scan() {
+  legacy();
+  const keys = new Set(store.keys(A)), size = recs.size;
+  let added = false;
+  for (const k of keys) {
+    if (recs.has(k)) continue;
+    const a = store.get(k, null), cid = k.slice(A.length, k.lastIndexOf('.'));
+    if (a && Number.isSafeInteger(a.n)) added = !!recs.set(k, { cid, a });
+  }
+  for (const [k, r] of recs) if (r.cid !== mine.cid && !keys.has(k)) recs.delete(k);
+  return added || recs.size !== size;
 }
 
-function hold(cid) {
-  locks?.request(LOCK + cid, () => new Promise(() => {}));
-}
-
-/** Every queue this tab sends: the ones it took over (older) first, then its own. */
+/** The records by cid, each in act order, the cid whose first record is oldest first and this tab's last. */
 function queues() {
-  return [...held.values(), mine];
+  const by = new Map();
+  for (const r of recs.values()) (by.get(r.cid) || by.set(r.cid, []).get(r.cid)).push(r.a);
+  for (const list of by.values()) list.sort((x, y) => x.n - y.n);
+  return [...by].map(([cid, pending]) => ({ cid, pending })).sort((x, y) => (x.cid === mine.cid) - (y.cid === mine.cid) || x.pending[0].ts - y.pending[0].ts);
 }
 
-/** The action with the items it names by '<cid>:<n>' put on the uids they are shown on. */
+/** The action with the items it names by '<cid>:<n>' put on uids: the shown ones while their maker waits, else the ones learned. */
 function shown(a) {
-  return retarget(a, (u) => (typeof u === 'string' ? uidOf.get(u) ?? u : u));
+  return retarget(a, (u) => (typeof u === 'string' ? uidOf.get(u) ?? learned.get(u) ?? u : u));
 }
 
-/** Applies the queues to the server copy, noting which shown item each waiting action made. */
+/** Applies every waiting record to the server copy, noting which shown item each made. */
 function fold() {
+  scan();
   const s = clone(base);
   refOf.clear();
   uidOf.clear();
@@ -92,16 +98,13 @@ function made(ref, u) {
   uidOf.set(ref, u);
 }
 
-function write(q) {
-  if (gone) return;
-  if (q.pending.length) store.set(Q + q.cid, { n: q.n, pending: q.pending, at: Date.now(), ...(q.legacy ? { legacy: true } : {}) });
-  else store.del(Q + q.cid);
+function forget(cid, n) {
+  recs.delete(keyOf(cid, n));
+  store.del(keyOf(cid, n));
 }
 
 function keep() {
-  if (gone) return;
   store.set('ledger.base', base);
-  for (const q of queues()) write(q);
   for (const k of OWNED) saves.local(k, state[k]);
   confirm();
 }
@@ -117,50 +120,42 @@ function show(next, a = null, r = null) {
 }
 
 /**
- * Copies the actions the single-queue ledger (ubcsim.ledger, written by tabs from before per-tab queues) holds
- * past the last ones copied into a queue of their own, released for any tab to take. Never writes ubcsim.ledger,
- * which such a tab may still be using.
+ * Makes records of the actions the single-queue ledger (ubcsim.ledger, written by tabs of older versions) holds
+ * past the last ones copied. Never writes ubcsim.ledger, which such a tab may still be using. Its records name
+ * items by the uids that ledger showed, so they are sent without refs.
  */
 function legacy() {
   const old = store.get('ledger', null);
-  if (typeof old?.cid !== 'string' || !Array.isArray(old.pending) || store.get(Q + old.cid, null)) return;
+  if (typeof old?.cid !== 'string' || !/^[\w-]{1,40}$/.test(old.cid) || !Array.isArray(old.pending)) return;
   const w = store.get('ledger.legacy', null), done = w?.cid === old.cid ? Number(w.n) || 0 : 0;
-  const pending = old.pending.filter((a) => a && Number.isSafeInteger(a.n) && a.n > done);
-  if (!pending.length) return;
-  store.set(Q + old.cid, { n: Math.max(...pending.map((a) => a.n)), pending, at: 0, free: true, legacy: true });
-  store.set('ledger.legacy', { cid: old.cid, n: Math.max(...pending.map((a) => a.n)) });
+  const acts = old.pending.filter((a) => a && Number.isSafeInteger(a.n) && a.n > done);
+  if (!acts.length) return;
+  for (const a of acts) store.set(keyOf(old.cid, a.n), { ...a, old: 1 });
+  store.set('ledger.legacy', { cid: old.cid, n: Math.max(...acts.map((a) => a.n)) });
 }
 
-/** Takes over the queues of tabs that are gone so they reach the server. */
-function claim() {
-  legacy();
-  for (const k of store.keys(Q)) {
-    const cid = k.slice(Q.length);
-    if (cid === mine.cid || held.has(cid)) continue;
-    if (locks) locks.request(LOCK + cid, { ifAvailable: true }, (l) => (l ? new Promise((release) => adopt(cid, release)) : null));
-    else if (store.get(k, null)?.free) adopt(cid, null);
+/** Whether this tab sends cid's records: its own, and those of tabs that are gone. */
+function sends(q) {
+  if (q.cid === mine.cid || claimed.has(q.cid)) return true;
+  if (locks) {
+    locks.request(LOCK + q.cid, { ifAvailable: true }, (l) => {
+      if (!l) return null;
+      return new Promise((release) => {
+        claimed.set(q.cid, release);
+        clearTimeout(timer);
+        timer = 0;
+        schedule(0);
+      });
+    });
+    return false;
   }
+  return Date.now() - Math.max(...q.pending.map((a) => Number(a.ts) || 0)) > ORPHAN;
 }
 
-function adopt(cid, release) {
-  if (held.has(cid) || gone) return release?.();
-  const q = store.get(Q + cid, null), pending = Array.isArray(q?.pending) ? q.pending.filter((a) => a && Number.isSafeInteger(a.n)) : [];
-  if (!pending.length) {
-    store.del(Q + cid);
-    return release?.();
-  }
-  const h = { cid, n: Number(q.n) || 0, pending, release, legacy: !!q.legacy };
-  held.set(cid, h);
-  write(h);
-  show(fold());
-  schedule(0);
-}
-
-function letGo(q) {
-  if (q === mine || q.pending.length) return;
-  held.delete(q.cid);
-  store.del(Q + q.cid);
-  q.release?.();
+function letGo(cid) {
+  if (queues().some((q) => q.cid === cid)) return;
+  claimed.get(cid)?.();
+  claimed.delete(cid);
 }
 
 /** The multiplayer room this device is in, sent with each batch so the server can announce catches and wins there. */
@@ -204,7 +199,7 @@ export function request(action) {
   const only = r.err === 'server_only';
   if (!r.ok && !only) return Promise.resolve(r);
   if (!live) {
-    if (only) drop(a.n);
+    if (only) forget(mine.cid, a.n);
     return Promise.resolve(only ? OFFLINE : r);
   }
   return new Promise((resolve) => {
@@ -216,17 +211,15 @@ export function request(action) {
 }
 
 function run(action, unpredicted = false) {
-  if (queues().reduce((sum, q) => sum + q.pending.length, 0) >= PENDING_MAX) return { a: action, r: { ok: false, err: 'queue_full' } };
+  if (recs.size >= PENDING_MAX) return { a: action, r: { ok: false, err: 'queue_full' } };
   const a = retarget({ ...action, n: mine.n + 1, ts: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) }, (u) => refOf.get(u) ?? u);
   if (MAKES.has(a.t) && a.u == null) a.u = state.backpack.next;
   const next = clone(state), r = apply(next, shown(a), { now: a.ts, rand: seeded(a.seed) });
   if (!r.ok && !(unpredicted && r.err === 'server_only')) return { a, r };
   mine.n++;
-  mine.pending.push(a);
-  if (!r.ok) {
-    keep();
-    return { a, r };
-  }
+  recs.set(keyOf(mine.cid, a.n), { cid: mine.cid, a });
+  store.set(keyOf(mine.cid, a.n), a);
+  if (!r.ok) return { a, r };
   if (r.item) made(mine.cid + ':' + a.n, r.item.u);
   show(next, a, r);
   schedule(DELAY);
@@ -238,14 +231,9 @@ function settle(results) {
     const x = results?.find((x) => x.n === k);
     if (results && !x) continue;
     waiters.delete(k);
-    if (!x && w.only) drop(k);
+    if (!x && w.only) forget(mine.cid, k);
     w.resolve(x && !x.dup ? x : w.r);
   }
-}
-
-function drop(k) {
-  mine.pending = mine.pending.filter((a) => a.n !== k);
-  keep();
 }
 
 /** Fetches the server's copy now, after the server changed the economy on its own (a paintball bounty it credited). */
@@ -259,35 +247,38 @@ function schedule(ms) {
   timer = setTimeout(send, ms);
 }
 
-/** Sends the next batch of the oldest queue with actions waiting. */
+/** Sends the next batch of the oldest queue this tab sends. */
 async function send() {
   clearTimeout(timer);
   timer = 0;
-  const q = queues().find((q) => q.pending.length) || mine;
-  if (!live || busy || gone || (!q.pending.length && !stale)) return;
+  if (!live || busy) return;
+  if (scan()) {
+    stale = true;
+    take(base);
+  }
+  const q = queues().find((q) => sends(q)) || { cid: mine.cid, pending: [] };
+  if (!q.pending.length && !stale) {
+    if (recs.size) schedule(ORPHAN / 3);
+    return;
+  }
   busy = true;
-  const acts = q.pending.slice(0, ECON.actsMax).map(({ ts, seed, ...a }) => a);
+  const old = q.pending[0]?.old;
+  const acts = q.pending.filter((a) => !!a.old === !!old).slice(0, ECON.actsMax).map(({ ts, seed, old, ...a }) => retarget(a, (u) => learned.get(u) ?? u));
   let retry = 0;
   try {
-    const r = await call('POST', ECON.path, { cid: q.cid, acts, room, ...(q.legacy ? {} : { refs: 1 }) });
+    const r = await call('POST', ECON.path, { cid: q.cid, acts, room, ...(old ? {} : { refs: 1 }) });
     if (r.ok) {
-      if (fails) claim();
       fails = 0;
       stale = false;
-      take(ownedKeys(r.data.sections), q, r.data.seen, r.data.results);
+      take(ownedKeys(r.data.sections), q.cid, r.data.seen, r.data.results);
       savedVersion(r.data.from, r.data.version);
-      if (q === mine) settle(r.data.results);
+      if (q.cid === mine.cid) settle(r.data.results);
       for (const x of r.data.results) if (x.err && x.err !== 'funds') note('warn', 'economy: server refused ' + (acts.find((a) => a.n === x.n)?.t || '?') + ' (' + x.err + ')');
-    } else if (r.status === 400 || r.data?.error === 'stale_cid') {
-      note('warn', r.status === 400 ? 'economy: dropped a batch the server could not read' : 'economy: dropped a queue the server no longer knows', { n: q.pending.length });
-      q.pending = r.status === 400 ? q.pending.slice(acts.length) : [];
-      if (q === mine && !q.pending.length) {
-        settle(null);
-        Object.assign(mine, { cid: mint(), n: 0 });
-        hold(mine.cid);
-      }
-      letGo(q);
-      show(fold());
+    } else if (r.status === 400) {
+      note('warn', 'economy: dropped a batch the server could not read');
+      for (const a of acts) forget(q.cid, a.n);
+      letGo(q.cid);
+      take(base);
     } else if (r.status === 401) {
       live = false;
       settle(null);
@@ -299,24 +290,24 @@ async function send() {
   } finally {
     busy = false;
   }
-  if (queues().some((q) => q.pending.length) || stale) schedule(retry || (waiters.size ? 0 : DELAY));
+  if (recs.size || stale) schedule(retry || (waiters.size || stale ? 0 : queues().some((q) => sends(q)) ? DELAY : ORPHAN / 3));
 }
 
 /**
- * Takes the server's copy (OWNED keys) and shows what is left of the queues on top of it. With the server's
- * answer to queue q, drops the actions it has seen and names the items its acts made by the uids they got.
+ * Takes the server's copy (OWNED keys) and shows the waiting records on top of it. With the server's answer to
+ * cid's batch, deletes the records it has taken and learns the uids its acts' items got.
  */
-function take(keys, q = null, seen = null, results = null) {
+function take(keys, cid = null, seen = null, results = null) {
   base = cleanState(keys);
-  if (q && seen != null) {
-    const got = new Map();
+  if (cid && seen != null) {
     for (const x of results || []) {
       const u = x.item?.u ?? x.u;
-      if (Number.isInteger(u)) got.set(q.cid + ':' + x.n, u);
+      if (Number.isInteger(u)) learned.set(cid + ':' + x.n, u);
     }
-    q.pending = q.pending.filter((a) => a.n > seen);
-    if (got.size) for (const p of queues()) p.pending = p.pending.map((a) => retarget(a, (u) => got.get(u) ?? u));
-    letGo(q);
+    if (learned.size > UIDS_MAX) for (const k of [...learned.keys()].slice(0, learned.size - UIDS_MAX)) learned.delete(k);
+    store.set('ledger.uids', Object.fromEntries(learned));
+    for (const r of [...recs.values()]) if (r.cid === cid && r.a.n <= seen) forget(cid, r.a.n);
+    letGo(cid);
   }
   const next = fold();
   if (same(next, state)) return keep();
@@ -330,17 +321,15 @@ owner.receive = (keys) => {
 };
 owner.reset = () => {
   base = fresh();
-  for (const q of held.values()) {
-    q.pending = [];
-    letGo(q);
-  }
-  mine.pending = [];
+  scan();
+  for (const r of [...recs.values()]) forget(r.cid, r.a.n);
+  learned.clear();
+  store.del('ledger.uids');
   show(fold());
 };
 owner.start = () => {
   if (!account.online) return;
   live = true;
-  claim();
   confirm();
   schedule(0);
 };

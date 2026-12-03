@@ -8,14 +8,23 @@ import { announce, catchEvent, whereIs } from './news.js';
 
 const TRIES = 4;
 /**
- * What the server remembers per client id (cid) in the save's econ book: at most CIDS ids, each for up to LIFE ms
- * after its last batch, with the uid each of its last RECEIPTS item-making acts got. A cid it has forgotten could
- * only be replayed, so a batch from an unknown cid minted (the base-36 ms in its last 8 characters) no later than
- * SKEW after the last batch of a forgotten one (`floor`) is refused with stale_cid instead of applied again.
+ * Per client id (cid), the last act number taken and, for its latest RECEIPTS item-making acts, the uid each got:
+ * in the econ_cids table (migration 0009), written with the save and kept as long as the account. Until that table
+ * exists, in the save's econ book (`seen`), as before: there only the BOOK_CIDS ids used last are kept.
  */
-const CIDS = 64, LIFE = 30 * 86400e3, RECEIPTS = 32, SKEW = 60e3;
+const RECEIPTS = 256, BOOK_CIDS = 16;
 const REF = /^([\w-]{1,40}):(\d{1,15})$/;
-const mintOf = (cid) => (/[0-9a-z]{8}$/.test(cid) ? parseInt(cid.slice(-8), 36) : 0);
+
+/** The econ_cids rows of `cids` as a Map; null while the table doesn't exist yet. */
+async function cidRows(env, accountId, cids) {
+  try {
+    const { results } = await env.DB.prepare('SELECT cid, n, made FROM econ_cids WHERE account_id = ? AND cid IN (' + cids.map(() => '?').join(', ') + ')').bind(accountId, ...cids).all();
+    return new Map(results.map((r) => [r.cid, { n: r.n, made: JSON.parse(r.made) }]));
+  } catch (e) {
+    if (/no such table: econ_cids/i.test(String(e?.message))) return null;
+    throw e;
+  }
+}
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix']);
 /** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
 const BIG_WIN = 1_000_000;
@@ -68,19 +77,17 @@ export async function econ(request, env, now = Date.now()) {
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;
-    if (book.floor == null) {
-      const at = Object.values(book.seen).map((e) => e.at);
-      book.floor = at.length >= 16 ? Math.min(...at) : 0;
-    }
-    const was = book.seen[cid];
-    if (!was && book.floor > 0 && mintOf(cid) <= book.floor + SKEW) throw new HttpError(409, 'stale_cid');
+    const refCids = acts.flatMap((x) => (Array.isArray(x.us) ? x.us : [x.u])).map((u) => typeof u === 'string' && REF.exec(u)?.[1]).filter(Boolean);
+    const table = await cidRows(env, accountId, [...new Set([cid, ...refCids])]);
+    const entry = (c) => table?.get(c) ?? book.seen[c];
+    const was = entry(cid);
     let seen = was?.n ?? 0;
     const made = Array.isArray(was?.made) ? [...was.made] : [], moved = new Map();
     const receipt = (ref) => {
       const m = REF.exec(ref);
       if (!m) return ref;
-      const n = Number(m[2]), list = m[1] === cid ? made : book.seen[m[1]]?.made;
-      return list?.find((x) => x[0] === n)?.[1] ?? ref;
+      const n = Number(m[2]), list = m[1] === cid ? made : entry(m[1])?.made;
+      return (Array.isArray(list) ? list.find((x) => x[0] === n)?.[1] : undefined) ?? ref;
     };
     const results = [], odd = [], news = [];
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
@@ -109,13 +116,17 @@ export async function econ(request, env, now = Date.now()) {
       results.push({ n: a.n, ...r });
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
     }
-    book.seen[cid] = { n: seen, at: now, ...(made.length ? { made: made.slice(-RECEIPTS) } : {}) };
-    const cids = Object.entries(book.seen).sort((x, y) => y[1].at - x[1].at);
-    const kept = cids.filter(([, e], i) => i < CIDS && now - e.at <= LIFE);
-    for (const [, e] of cids.slice(kept.length)) book.floor = Math.max(book.floor, e.at);
-    book.seen = Object.fromEntries(kept);
+    const kept = made.slice(-RECEIPTS), also = [];
+    if (table) {
+      delete book.seen[cid];
+      also.push(env.DB.prepare('INSERT INTO econ_cids (account_id, cid, n, made, at) SELECT ?, ?, ?, ?, ? WHERE changes() = 1 ON CONFLICT (account_id, cid) DO UPDATE SET n = excluded.n, made = excluded.made, at = excluded.at').bind(accountId, cid, seen, JSON.stringify(kept), now));
+    } else {
+      book.seen[cid] = { n: seen, at: now, ...(kept.length ? { made: kept } : {}) };
+      const cids = Object.entries(book.seen).sort((x, y) => y[1].at - x[1].at);
+      if (cids.length > BOOK_CIDS) book.seen = Object.fromEntries(cids.slice(0, BOOK_CIDS));
+    }
     putEconomy(data, s);
-    if (!(await writeSave(env, accountId, from, data, now))) continue;
+    if (!(await writeSave(env, accountId, from, data, now, also))) continue;
     if (off.size) await takeOff(env, accountId, look, Object.keys(wornFit).filter((slot) => off.has(wornFit[slot][4])));
     if (odd.length) await logAnomaly(env, accountId, { kind: 'econ', detail: odd.slice(0, 20) }, now);
     if (news.length) await announce(env, body.room, news);
