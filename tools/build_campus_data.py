@@ -122,6 +122,7 @@ FURNITURE = [
     ("amenity", "parking_entrance", "parkade"),
     ("amenity", "car_sharing", "carshare"),
     ("barrier", "kerb", "kerb"),
+    ("highway", "street_lamp", "lamp"),
 ]
 KERBS = {"flush": 0, "lowered": 1, "raised": 2, "rolled": 3, "no": 0}
 COMPASS = {"N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5, "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
