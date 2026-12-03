@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Weathering: walls darken a little at the base and carry faint rain streaks under window sills and down from the roofline, concrete and paving pick up the odd gum spot, and asphalt gets soft oil blotches. Shader-only, scaled by `QUALITY.decals`, off on Low; wet puddles are unchanged.
 - Cars end some trips at home: a few cars turn into a driveway on University Hill or in Wesbrook, park with their lights off and nobody inside for a few minutes, then back out into the road and drive off. That driveway no longer gets a parked car of its own. `tools/traffic-check.mjs` checks they sit in their stall and back out without spinning.
 - Speed limit signs at the 16 posted limits from OpenStreetMap, facing the traffic they apply to.
 - Backpack upgrades at the Bookstore cart: each adds 50 slots to the 500 you start with, from $50 and $50 more each time, up to 2,000. The backpack shows how full it is, and a full backpack points you to the Bookstore.
