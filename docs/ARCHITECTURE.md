@@ -346,7 +346,7 @@ The scales, roles and component anatomy are in [UI-SYSTEM.md](UI-SYSTEM.md); the
 - Breakpoints: phone `max-width: 600px`, compact `max-width: 900px`, short `max-height: 500px`. Inset HUD corners by `--ui-edge` plus the `--ui-safe-*` insets.
 - Touch targets are at least `--ui-hit` (44 px on a coarse pointer, 32 px with a mouse).
 - Scrollbars use the system default from the tokens file (6 px translucent thumb, transparent track). Hide one only for a horizontal strip that scrolls by drag.
-- Copy stays short (AGENTS.md); a complex mechanic gets a first-time tip (`ui/tips.js`), not a standing paragraph. Passive tips (a bottom-right toast once per player, after seconds played, metres walked or a first key press) are data in `ui/tipdata.js`; `Tips.tick` queues them one at a time and holds them while a menu or focused view is open.
+- Copy stays short (AGENTS.md); a complex mechanic gets a first-time tip (`ui/tips.js`), not a standing paragraph. Passive tips (a bottom-right toast once per player, after seconds played, metres walked, a first key press, a live context such as running or a held catch, or paced through the session; doing the action first retires the tip) are data in `ui/tipdata.js`; `Tips.tick` queues them one at a time and holds them while a menu or focused view is open.
 
 ## Frame loop (`frame` in `main.js`)
 

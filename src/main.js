@@ -460,7 +460,7 @@ const beaches = addBeaches(data, scene, [
 ]);
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
-tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, host: () => $('tip-stack') });
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear() }, host: () => $('tip-stack') });
 const meets = UBC ? new CarMeets({ scene, data, player: P, sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby }));
 dismissable($('toast'), undefined, false);

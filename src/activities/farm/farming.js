@@ -16,6 +16,7 @@ import { Studio } from '../../render/studio.js';
 import { price } from '../../economy/prices.js';
 import { money } from '../../economy/wallet.js';
 import { drawIcon } from '../../ui/kit/icons.js';
+import { stat } from '../../core/stats.js';
 
 const STORE_KEY = 'farming';
 const SEED_WINDOW_MS = HOUR;
@@ -324,6 +325,7 @@ export class Farming {
     if (!crop || claimed) return;
     const state = this.stationState(station);
     if (!stash({ k: 'seed', id: crop.id, s: station.id })) return this.ctx.toast(FULL, 2200);
+    stat('farm.seeds');
     state.claimed.push(crop.id);
     if (crop.tier === 2) state.pity.rare = 0;
     if (crop.tier === 3) state.pity.legendary = 0;

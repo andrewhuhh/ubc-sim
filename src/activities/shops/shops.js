@@ -177,6 +177,7 @@ export class Shops {
     const r = sell(shop.id, list.map((e) => e.u));
     if (!r.ok) return false;
     stat('shop.sold', list.length);
+    stat('shop.sold.' + category(list[0]), list.length);
     stat('shop.at.' + shop.id);
     best('shop.sale', r.c);
     this.ctx.sound?.chime?.([660, 880, 1046]);
