@@ -151,7 +151,7 @@ export class Bookstore {
     const row = (it) => '<li><span>' + it.name + '</span><b>' + (owns(it.id) ? 'Owned' : money(it.price)) + '</b></li>';
     this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">Shop</span><b>' + B.name + ' · UBC merch</b></div>'
       + '<ul class="ui-list">' + B.items.map(row).join('') + SELLS.map((b) => '<li><span>' + b.name + '</span><b>' + money(b.price) + '</b></li>').join('') + '</ul>'
-      + '<div class="cc-foot">Walk up to a display and press ' + K.hint('interact') + ' · your meal plan has ' + money(balance()) + '</div>', 9000);
+      + '<div class="cc-foot">' + K.hint('interact') + ' at a display to buy · meal plan ' + money(balance()) + '</div>', 9000);
   }
 
   update(dt) {

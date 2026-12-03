@@ -145,6 +145,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- UI review rules (rev2): one Lucide SVG icon set (`ui/kit/icons.js`) instead of glyphs and emoji, `money()` with thousands commas for every amount, close buttons as square icon buttons over the corner (the Esc key cap on desktop), a full gold ring instead of a single gold edge on rounded cards, square icon-only buttons, list rows on the popover inset line and pills sized for a key cap; `ui-check` now ratchets glyphs and hand-built $ strings and rejects single-edge accents on rounded corners.
 - The UI takes the Varsity look: night-navy surfaces with a light edge, UBC gold for actions and on states, Barlow Condensed and Barlow (self-hosted), crisp 2–12 px corners and snappier motion. HUD surfaces lift off a dark sky at night. The notebook, inventory book, bus-stop board and tips guidebook stay on light paper.
 - Mushroom and garden harvest cards now match the fishing card: a 3D render of the find, its weight or size, a short First find / Heaviest yet / Biggest yet / Toxic line and the sell price, instead of a flat drawing or emoji and long descriptions.
 - Packing a farm basket puts it in your hands; the produce stall quotes it first and the order board takes it from you.

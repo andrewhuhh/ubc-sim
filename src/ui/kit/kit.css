@@ -5,7 +5,7 @@
 
   Nesting: a surface sets --ui-r-outer and --ui-pad; anything inside its padding uses --ui-r-inner.
 
-  Buttons      .ui-btn.link (inline text link), .ui-btn.lg, .ui-btn.icon.sm, .ui-btn.danger
+  Buttons      .ui-btn.link (inline text link), .ui-btn.lg, .ui-btn.icon (.sm, .lg; always square), .ui-btn.danger
   Key          .ui-key.sm (18 px), .ui-key.xs (16 px), .ui-key.ink (on dark or over the world)
   Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label
   Close        .ui-x: icon('x'), or the Esc cap on desktop; 1:1 and over the container's top-right corner; see dismissable() in ui/ui.js
@@ -33,6 +33,7 @@
 .ui-btn.link:active, button.link:active { transform: none; }
 .ui-btn.lg { min-height: var(--ui-hit-touch); padding: 0 var(--ui-inset-lg); font-size: var(--ui-t-lg); }
 .ui-btn.icon.sm { width: calc(var(--ui-s6) - var(--ui-s1)); height: calc(var(--ui-s6) - var(--ui-s1)); min-height: 0; font-size: var(--ui-t-md); }
+.ui-btn.icon.lg { width: var(--ui-hit-touch); height: var(--ui-hit-touch); padding: 0; }
 .ui-btn.danger { border-color: var(--ui-red); color: var(--ui-red); }
 .ui-btn.danger:hover { background: var(--ui-red-fill); color: var(--ui-white); }
 
