@@ -1545,7 +1545,7 @@ updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound });
 bootMark('systems');
-const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials].filter(Boolean);
+const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials].filter(Boolean);
 const warming = warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene });
 let last = performance.now();
 let wetReady = false;
