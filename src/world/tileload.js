@@ -1,14 +1,14 @@
 import { joinWorld } from './tiledata.js';
-import { fetchJSON, setProgress } from '../core/loading.js';
+import { fetchJSON, fetchRelease, setProgress } from '../core/loading.js';
 
 const TILES = new URLSearchParams(location.search).get('tiles') === '1';
 
 async function fromTiles(base, from, to) {
-  const index = await (await fetch(base + 'index.json')).json();
+  const index = await (await fetchRelease(base + 'index.json')).json();
   const files = Object.values(index.tiles);
   let done = 0;
   const tiles = await Promise.all(files.map(async (f) => {
-    const res = await fetch(base + f);
+    const res = await fetchRelease(base + f);
     if (!res.ok) throw new Error(base + f + ' ' + res.status);
     const t = await res.json();
     setProgress(from + (to - from) * (++done / files.length));
@@ -26,5 +26,5 @@ export async function loadWorldData(district, from, to) {
       console.warn('tiles: falling back to ' + district.data, e);
     }
   }
-  return Promise.all([fetchJSON(district.data, from, to), district.lots && fetch(district.lots).then((r) => r.json()).catch(() => null)]);
+  return Promise.all([fetchJSON(district.data, from, to), district.lots && fetchRelease(district.lots).then((r) => r.json()).catch(() => null)]);
 }
