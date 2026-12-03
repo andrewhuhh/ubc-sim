@@ -11,7 +11,6 @@ import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } f
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from '../world/terrain.js';
 import { planStorefronts } from './storefronts.js';
-import { TOUCH } from '../core/quality.js';
 import { addEmitter } from '../render/emitters.js';
 import { tiled } from '../render/far.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
@@ -38,6 +37,7 @@ const NAME_COLORS = [[VANIER, '#9c624f'], [/Buchanan/i, '#d7d6d0']];
 const SHRUBS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40'].map((c) => new THREE.Color(c));
 const HEDGE = new THREE.Color('#5d8845');
 const LEAF_ATTRS = { position: 3, normal: 3, color: 3, uv: 2, aWind: 3 };
+const RAIL_ATTRS = { position: 3, normal: 3, color: 3, uv: 2 };
 const STYLE_RULES = [
   [/^Chemistry Building$|Vancouver School of Economics|^Iona|St\.? Andrew|Anglican|Theolog/i, 'gothic'],
   [/Brock Commons/i, 'timber'],
@@ -489,6 +489,50 @@ function pickEntrances(ring, ctx, perimeter, base) {
   return out;
 }
 
+function railMaterial() {
+  let w = 32, h = 128, a = new Float32Array(w * h);
+  const shade = new Float32Array(h).fill(1);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[(h - 1 - y) * w + x] = y < 8 || (y >= 112 && y < 120) || (x >= 12 && x < 18 && y < 112) ? 1 : 0;
+  shade[h - 7] = shade[h - 8] = 0.75;
+  const coverage = (al, s) => al.reduce((n, v) => n + (v * s >= 0.5), 0) / al.length;
+  const want = coverage(a, 1), levels = [];
+  for (let rows = shade; ; ) {
+    let lo = 0.5, hi = 16;
+    for (let k = 0; k < 16; k++) {
+      const mid = (lo + hi) / 2;
+      if (coverage(a, mid) < want) lo = mid;
+      else hi = mid;
+    }
+    const s = Math.abs(coverage(a, lo) - want) <= Math.abs(coverage(a, hi) - want) ? lo : hi;
+    const px = new Uint8Array(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      px.fill(255 * rows[Math.floor(i / w)], i * 4, i * 4 + 3);
+      px[i * 4 + 3] = 255 * Math.min(1, a[i] * s);
+    }
+    levels.push({ data: px, width: w, height: h });
+    if (w === 1 && h === 1) break;
+    const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1), sx = w / nw, sy = h / nh, na = new Float32Array(nw * nh), nr = new Float32Array(nh);
+    for (let y = 0; y < nh; y++) {
+      nr[y] = (rows[y * sy] + rows[y * sy + sy - 1]) / 2;
+      for (let x = 0; x < nw; x++) {
+        let s = 0;
+        for (let j = 0; j < sy; j++) for (let i = 0; i < sx; i++) s += a[(y * sy + j) * w + x * sx + i];
+        na[y * nw + x] = s / (sx * sy);
+      }
+    }
+    [w, h, a, rows] = [nw, nh, na, nr];
+  }
+  const map = new THREE.DataTexture(levels[0].data, 32, 128);
+  map.mipmaps = levels;
+  map.generateMipmaps = false;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.wrapS = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.needsUpdate = true;
+  return paintMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }));
+}
+
 function awning(T, X, u, hw, y, d0, col) {
   const d1 = d0 + 1.3, y1 = y - 0.55, dark = col.clone().multiplyScalar(0.8);
   const P = (s, d, h) => { const [x, z] = X(u + s, d); return [x, h, z]; };
@@ -739,15 +783,9 @@ function campus(rec, out, ctx) {
           for (const [s0, s1, d0, d1] of [[-hw, hw, deep - 0.04, deep - 0.04], [-hw + 0.04, -hw + 0.04, 0, deep], [hw - 0.04, hw - 0.04, 0, deep]]) {
             const len = Math.hypot(s1 - s0, d1 - d0), along = s0 !== s1;
             const [mx, mz] = X((s0 + s1) / 2, (d0 + d1) / 2), ax = along ? e.ux : e.nx, az = along ? e.uz : e.nz;
-            box(T, mx, mz, ax, az, y + 0.98, y + 1.05, len / 2, 0.03, railCol);
-            box(T, mx, mz, ax, az, y + 0.06, y + 0.12, len / 2, 0.02, railCol);
-            const nx = along ? e.nx : s0 < 0 ? -e.ux : e.ux, nz = along ? e.nz : s0 < 0 ? -e.uz : e.uz;
-            if (TOUCH) box(T, mx, mz, ax, az, y + 0.52, y + 0.56, len / 2, 0.015, railCol);
-            else for (let t = 0.15; t < len - 0.1; t += 0.2) {
-              const [bx, bz] = X(along ? s0 + t : s0, along ? d0 : d0 + t);
-              const p0 = [bx - ax * 0.015 + nx * 0.035, bz - az * 0.015 + nz * 0.035], p1 = [bx + ax * 0.015 + nx * 0.035, bz + az * 0.015 + nz * 0.035];
-              T.quad([p0[0], y + 0.12, p0[1]], [p1[0], y + 0.12, p1[1]], [p1[0], y + 0.98, p1[1]], [p0[0], y + 0.98, p0[1]], [nx, 0, nz], railCol);
-            }
+            const nx = along ? e.nx : s0 < 0 ? -e.ux : e.ux, nz = along ? e.nz : s0 < 0 ? -e.uz : e.uz, u1 = len / 0.2;
+            const a = [mx - ax * len / 2, mz - az * len / 2], c = [mx + ax * len / 2, mz + az * len / 2];
+            out.rail.quad([a[0], y, a[1]], [c[0], y, c[1]], [c[0], y + 1.05, c[1]], [a[0], y + 1.05, a[1]], [nx, 0, nz], railCol, [0, 0], [u1, 0], [u1, 1], [0, 1]);
           }
         }
       }
@@ -910,10 +948,10 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       }
     }
   }
-  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial()]];
+  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial()], ['rail', RAIL_ATTRS, railMaterial()]];
   const near = kinds.map(([key, spec, mat]) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
-    mesh.castShadow = key !== 'leaf';
+    mesh.castShadow = key !== 'leaf' && key !== 'rail';
     mesh.receiveShadow = true;
     mesh.visible = false;
     mesh.frustumCulled = false;
@@ -929,6 +967,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
         trim: new Acc(TRIM_ATTRS),
         shingle: new Acc(SHINGLE_ATTRS),
         leaf: new Acc(LEAF_ATTRS),
+        rail: new Acc(RAIL_ATTRS),
         lights: [],
         wall: (s) => (walls[s] ||= new Acc(WALL_ATTRS)),
       },
@@ -937,7 +976,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
   const buildNext = (job) => {
     const rec = job.recs[job.i++], out = job.out, walls = job.walls;
     const r = rng(rec.seed * 7 + 3);
-    const marks = new Map([out.trim, out.shingle, out.leaf, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
+    const marks = new Map([out.trim, out.shingle, out.leaf, out.rail, ...Object.values(walls)].map((acc) => [acc, acc.a.position.length]));
     const s0 = job.solids.length;
     SOLIDS.list = job.solids;
     if (rec.style === 'house' && (rec.b.m || 0) < 0.5) {
@@ -945,7 +984,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     } else campus(rec, out, ctx);
     SOLIDS.list = null;
     if (rec.b.sup?.length) supports(out.trim, rec.b, rec.b.k === 'roof' ? STEEL : rec.near.clone().multiplyScalar(0.92));
-    for (const acc of [out.trim, out.shingle, out.leaf, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
+    for (const acc of [out.trim, out.shingle, out.leaf, out.rail, ...Object.values(walls)]) acc.lift(marks.get(acc) || 0, baseOf(rec.b));
     for (const [key, acc] of [['trim', out.trim], ['shingle', out.shingle], ...Object.entries(walls).map(([st, acc]) => ['wall:' + st, acc])]) {
       const s0 = marks.get(acc) || 0;
       if (acc.a.position.length > s0) job.parts.push([key, s0, acc.a.position.length, job.i - 1]);
@@ -953,7 +992,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     for (let i = s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
   };
   const finishCell = ({ out, walls, solids, parts, recs }) => {
-    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), solids, lights: out.lights };
+    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), rail: out.rail.arrays(), solids, lights: out.lights };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
     const pos = new Float32Array(parts.reduce((n, [, s0, s1]) => n + s1 - s0, 0)), tags = new Uint32Array(pos.length / 9);
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];

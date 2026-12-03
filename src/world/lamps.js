@@ -24,7 +24,7 @@ function glowTexture() {
   return t;
 }
 
-export function addLamps(data, group, paint) {
+export function addLamps(data, group, paint, skip = null, extra = []) {
   const CELL = 40;
   const grid = new Map();
   for (const b of data.buildings) {
@@ -45,7 +45,7 @@ export function addLamps(data, group, paint) {
   const taken = new Set();
   const spots = [];
   for (const road of data.roads) {
-    if (road.w < 7) continue;
+    if (road.w < 7 || skip?.has(road)) continue;
     const p = road.p;
     let carry = 12, side = 1;
     for (let i = 2; i < p.length; i += 2) {
@@ -125,11 +125,12 @@ export function addLamps(data, group, paint) {
   halo.computeBoundingSphere();
   let cx = Infinity, cz = Infinity, rev = -1;
   const T = 2, R = 11;
-  const x0 = Math.min(...spots.map((s) => s[0])) - R - T, z0 = Math.min(...spots.map((s) => s[1])) - R - T;
-  const nx = Math.ceil((Math.max(...spots.map((s) => s[0])) + R + T - x0) / T), nz = Math.ceil((Math.max(...spots.map((s) => s[1])) + R + T - z0) / T);
-  const y0 = Math.min(...heads) - 1, span = Math.max(...heads) + 1 - y0;
+  const fill = [...spots.map(([x, z], i) => [x, z, heads[i]]), ...extra.map((e) => [e.x, e.z, e.y])];
+  const x0 = Math.min(...fill.map((s) => s[0])) - R - T, z0 = Math.min(...fill.map((s) => s[1])) - R - T;
+  const nx = Math.ceil((Math.max(...fill.map((s) => s[0])) + R + T - x0) / T), nz = Math.ceil((Math.max(...fill.map((s) => s[1])) + R + T - z0) / T);
+  const y0 = Math.min(...fill.map((s) => s[2])) - 1, span = Math.max(...fill.map((s) => s[2])) + 1 - y0;
   const sum = new Float32Array(nx * nz), sx = new Float32Array(nx * nz), sz = new Float32Array(nx * nz), sy = new Float32Array(nx * nz);
-  spots.forEach(([x, z], s) => {
+  fill.forEach(([x, z, hy]) => {
     for (let j = Math.floor((z - R - z0) / T); j <= Math.ceil((z + R - z0) / T); j++) {
       for (let i = Math.floor((x - R - x0) / T); i <= Math.ceil((x + R - x0) / T); i++) {
         const px = x0 + (i + 0.5) * T - x, pz = z0 + (j + 0.5) * T - z, r2 = px * px + pz * pz;
@@ -138,7 +139,7 @@ export function addLamps(data, group, paint) {
         sum[k] += f;
         sx[k] -= (px / d) * f;
         sz[k] -= (pz / d) * f;
-        sy[k] += heads[s] * f;
+        sy[k] += hy * f;
       }
     }
   });
@@ -163,6 +164,8 @@ export function addLamps(data, group, paint) {
   const light = new THREE.Color('#ffd0a0');
   return {
     count: spots.length,
+    spots,
+    down,
     update(focus) {
       if (!focus || (Math.hypot(focus.x - cx, focus.z - cz) < 10 && rev === QUALITY.rev)) return;
       cx = focus.x;

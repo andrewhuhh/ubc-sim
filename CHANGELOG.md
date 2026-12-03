@@ -9,6 +9,22 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Farm order board: the market has a chalkboard with four standing orders (picked produce, a packed basket, a grown crop and a rare crop) on their own timers. Aim at a slip and press E to fill it for 2.2 to 3.5 times the shop price, and aim at the basket to pack your picks. Filling orders is checked and paid by the server, with its own payout cap.
+- Streaming step 3, ground first: with `?tiles=1` the road and area ground mesh builds per 512 m tile near the player and unloads behind them (`world/tiles.js`), and the far ground shows roads and areas through the ground-cover texture. Without the flag nothing changes. `docs/STREAMING.md` records that the planning bake is deferred.
+- The world draws at 20 frames a second while the game window is unfocused, the title screen covers it or the notebook is open, instead of at full rate behind them.
+- Settings → Display → Frame rate caps the game at 30, 60 (the default), 90 or 120 frames a second, or Display to draw every refresh as before. On a high-refresh monitor this cuts GPU load by more than half.
+- Streaming step 2: `world/owner.js` ownership scopes. Colliders and light emitters registered inside `own(key, fn)` are recorded under that key, and `release(key)` removes them all, which is how a streamed tile will unload; `tools/owner-check.mjs` proves it for four builders. Nothing calls it in the game yet.
+- World tiles, step 1 of streaming: the deploy bakes the campus data into 512 m tiles (`tools/bake-world.mjs`, checked by `tools/world-check.mjs`), and `?tiles=1` loads the world from them instead of `campus.json`. Without the flag nothing changes.
+- `docs/PERF.md` says how to run the bench on a real phone, since the phone runs were skipped.
+- Suburbs: residential streets get cobra-head street lights on alternating sides (heritage acorn lamps on Chancellor and Acadia) that light the road and sidewalks at night.
+- Campus amenities from OpenStreetMap: yellow fire hydrants, Mobi bike-share docks with docked bikes, public toilet kiosks, sports-field lighting masts and communication masts, and play equipment (swings, a slide, spring riders) on the playgrounds. The stormwater terraces gain shrub-lined verges, and the plaza planters mix shrub sizes.
+- Atmosphere: distant things soften toward the sky colour and lose a little saturation, the air glows warm toward a low sun, low mist pools along the shore at dawn and on foggy or rainy days, soft light shafts break through trees and buildings at golden hour (High and up), lamps and lit windows bloom a little more at night, and the picture is graded warmer at golden hour, bluer at night and per season. Nights get no darker and rain and snow are unchanged. Off on Low (`QUALITY.atmosphere`).
+- Every surface gets a subtle world-space variation in tone, warmth and roughness at two scales, so lawns, paving, walls and roofs no longer read as flat tiles (off on Low). `docs/LOOK.md` is the style guide, `render/style.js` holds the shared look constants (sky palette, fog, occlusion, variation) and `render/noise.js` the matching GLSL and JS noise.
+- Suburbs: back yards get sheds, trampolines, swing sets, raised garden beds, patio sets with umbrellas and barbecues, kept clear of gates and the path to the house.
+- Campus plazas: raised planters with shrubs and granite seat ledges around the big plazas, and café tables with chairs outside the Nest.
+- Baked contact shadows: wall bases, inner corners, eaves and undersides, tree trunks, canopies, furniture and parked cars now darken the ground and walls around them, on every preset from Medium up and with no extra draw calls (`world/contact.js` bakes 512 m tiles around you with `render/occlusion.js`; `QUALITY.ao` 0 turns it off and 2 and up add the screen-space pass on top).
+- Campus signage: blue and gold pole banners in a few alternating patterns on the lamps of Main Mall, University Boulevard and the main campus streets, flapping in the wind; dark blue wayfinding pylons with a you-are-here map and nearby buildings at the mall crossings and big plazas; and name plates in front of building entrances.
+- The University Boulevard stormwater terraces: the flat blue strip is now seven stepped pools spilling over granite weirs, planted with river grass, with curbs, seat walls along both sides and a soft glow at night.
+- Suburbs: cars in driveways and parked along quiet residential streets, garbage, green and blue carts that go out to the kerb on each street's collection day, and Canada Post community mailboxes by townhouses and apartments.
 - Property gating: back yards in the residential streets are fenced (picket, wood privacy, wrought iron or low stone, picked per lot) or hedged, with an open walk-through gate beside the house; front yards stay open. OSM fences and walls are drawn too. Wood fences snap under a car, iron and stone stop it, hedges are soft.
 - Apartment balconies are slim slabs with an open railing, stacked on the window grid, and never hang over a road or sidewalk.
 - `docs/UI-AUDIT.md`: an inventory of every UI surface with counts of the distinct font sizes, spacings, radii, borders, shadows, layers, colours and motion values, contrast checks, and the targets for the design tokens.
@@ -124,6 +140,14 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 - The market's season card is now the order board's Picking now line, which lists only what can be picked this month.
 - Seed cabinets are real drawers: aim at a drawer to take its seed, with the offers and restock time on the cabinet. Planting uses the packet you hold (or your last seed), and the seed picker is gone. Cabinets restock every hour instead of every three.
+- High and Ultra draw at most about 3.7 million pixels (2560×1440) at 100% render scale, so a 4K or high-DPI screen no longer shades 8 million pixels a frame; screens at or below 1440p are unchanged.
+- `indexLots` no longer writes `b` and `box` onto the lot records from `data/lots.json`: a lot's building is in the new `byLot` map and the bounds stay internal.
+- Balcony railings are one see-through textured card per side instead of separate rails and balusters, about a twentieth of the triangles.
+- Study rewards are fixed: a 25-minute session pays two Styleboxes and a 50-minute session a Reserve Stylebox and a Stylebox, instead of one random box.
+- Suburbs: raised garden beds in back yards are planted with leafy shrubs and flowers that change with the seasons.
+- Fishing: the catch streak is now a hidden bonus. The row of dots beside the Cast meter is gone, but Great or better catches in a row still raise your odds of a rarer bite, and the Tips guide no longer mentions the dots.
+- Kerbside carts and mailboxes are built per 512 m tile with grouped colliders, and each street's collection day is now seeded by its name, so every segment of a street shares it.
+- Parcels: a Stylebox costs $49 (was $150) and a Reserve Stylebox $200 (was $500); the Clothbox, odds and resale values are unchanged.
 - The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
 - `node tools/ui-check.mjs` also stops new raw spacing (padding, margin and gap over 1 px) and colour literals outside the tokens file, with a baseline of what's left to migrate.
 - Phone empty states (Near me, Friends, Messages, Photos, Look), the keybind conflict popover and the small key badges (HUD buttons, Settings, phone keys, casino rail) use the kit's `.ui-empty`, `.ui-pop` and `.ui-key` sizes instead of their own one-off styles.
@@ -211,6 +235,9 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Fixed
 
 - Picking produce and taking seeds with a full backpack no longer counts as picked or claimed.
+- Tree trunks and limbs near the camera, or between the camera and the player, now fade out as a whole tree in one short dissolve instead of holding a stippled band along the trunk.
+- Bronze statues and metal artworks no longer render almost black (there is no environment map for metals to reflect).
+- Tree and shrub leaves close to the camera, or between the camera and you, now fade fully out instead of hanging as a green 50% stipple over the view; the short fade band left uses a finer, less regular dither.
 - Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.

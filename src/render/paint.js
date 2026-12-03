@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
 import { WIND, WIND_GLSL, WIND_TREE, WIND_SHRUB } from './wind.js';
 import { FOLIAGE, FOLIAGE_GLSL } from './foliage.js';
+import { AO_TILE, AO_SPAN } from './occlusion.js';
+import { STYLE } from './style.js';
+import { NOISE_GLSL } from './noise.js';
+import { ATMOS, ATMOS_FOG, POST_ATMOS } from './atmosphere.js';
+
+const f = (v) => v.toFixed(4);
+const { ao: AOS, vary: VARY } = STYLE;
 
 function brushTexture() {
   const S = 256;
@@ -83,7 +90,12 @@ export const PAINT = {
   uLampBox: { value: new THREE.Vector4() },
   uLampY: { value: new THREE.Vector2() },
   uLampColor: { value: new THREE.Color(0, 0, 0) },
+  uAOTex: { value: null },
+  uHeightTex: { value: null },
+  uAOSlots: { value: Array.from({ length: AO_SPAN * AO_SPAN }, () => new THREE.Vector2(1e6, 1e6)) },
+  uAOAmt: { value: new THREE.Vector2() },
   uFarDraw: { value: new THREE.Vector2(QUALITY.farDraw * 0.8, QUALITY.farDraw) },
+  uVary: { value: 1 },
 };
 
 const VERT_DECL = 'varying vec3 vPaintPos;\nuniform float uTime;\n';
@@ -141,6 +153,16 @@ const FRAG_DECL = [
   'uniform vec2 uLampY;',
   'uniform vec3 uLampColor;',
   'varying vec3 vPaintPos;',
+  '#ifdef PAINT_AO',
+  'uniform sampler2DArray uAOTex, uHeightTex;',
+  'uniform vec2 uAOSlots[ ' + AO_SPAN * AO_SPAN + ' ];',
+  'uniform vec2 uAOAmt;',
+  '#endif',
+  NOISE_GLSL,
+  'uniform float uVary;',
+  'uniform vec4 uAtmos, uAtmosSun;',
+  'uniform vec3 uAtmosTint;',
+  'float paintAO = 1.0;',
   'float paintDab = 0.0;',
   'float paintCloud = 1.0;',
   'vec4 brushAt( vec3 wp ) {',
@@ -195,6 +217,12 @@ const FRAG_PREP = [
   '  float cn = smoothstep( 0.3, 0.72, texture2D( uBrushTex, ( vPaintPos.xz + uWind ) * 0.0009 ).r );',
   '  paintCloud = 1.0 - 0.62 * smoothstep( 1.0 - uCloud, 1.18 - uCloud, cn );',
   '}',
+  'if ( uVary > 0.0 ) {',
+  '  vec2 vq = vPaintPos.xz + vPaintPos.y * vec2( 0.61, 0.37 );',
+  '  float vb = lookNoise( vq * ' + f(1 / VARY.broad) + ' ) - 0.5, vf = lookNoise( vq * ' + f(1 / VARY.fine) + ' + 31.7 ) - 0.5;',
+  '  diffuseColor.rgb *= ( 1.0 + uVary * ( vb * 1.4 + vf * 0.6 ) * ' + f(VARY.value * 2) + ' ) * ( 1.0 + uVary * vb * ' + f(VARY.hue * 2) + ' * vec3( 1.0, 0.0, -1.0 ) );',
+  '  roughnessFactor += uVary * vf * ' + f(VARY.rough * 4) + ' * min( roughnessFactor, 1.0 - roughnessFactor );',
+  '}',
   '#ifdef PAINT_SNOW',
   'if ( uFoliageSnow > 0.0 ) {',
   '  float up = inverseTransformDirection( normal, viewMatrix ).y;',
@@ -244,18 +272,38 @@ const FRAG_PREP = [
   '  float rim = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );',
   '  totalEmissiveRadiance += diffuseColor.rgb * uSkyTint * rim * uRim;',
   '}',
+  '#ifdef PAINT_AO',
+  'vec3 wn = inverseTransformDirection( normal, viewMatrix );',
+  'vec2 aoQ = ( vPaintPos.xz + wn.xz * 0.6 ) / ' + AO_TILE.toFixed(1) + ', aoT = floor( aoQ ), aoS = mod( aoT, ' + AO_SPAN.toFixed(1) + ' );',
+  'int aoSlot = int( aoS.x + ' + AO_SPAN.toFixed(1) + ' * aoS.y );',
+  'if ( uAOAmt.x > 0.0 && uAOSlots[ aoSlot ] == aoT ) {',
+  '  vec3 aoUv = vec3( aoQ - aoT, float( aoSlot ) );',
+  '  float h = max( vPaintPos.y - uAOAmt.y - texture( uHeightTex, aoUv ).r, 0.0 );',
+  '  float c = texture( uAOTex, aoUv ).r;',
+  '  float occ = c * exp( -h * 0.9 ) * ' + f(AOS.contact) + ' + ( 1.0 - abs( wn.y ) ) * smoothstep( 0.4, 0.75, c ) * ' + f(AOS.corner) + ' * exp( -h * 0.08 ) + smoothstep( -0.35, -0.85, wn.y ) * ' + f(AOS.under) + ';',
+  '  paintAO = 1.0 - uAOAmt.x * min( occ, ' + f(AOS.max) + ' );',
+  '}',
+  '#endif',
   '#include <lights_physical_fragment>',
 ].join('\n');
 
 const FADE = [
   '#include <clipping_planes_fragment>',
+  '#ifndef FADE_P',
+  '#define FADE_P vPaintPos',
+  '#define FADE_NEAR smoothstep( 4.5, 7.0, distance( vPaintPos, cameraPosition ) )',
+  '#define FADE_R 1.0',
+  '#define FADE_SHARP vec2( 0.3, 0.7 )',
+  '#define FADE_KEEP vec2( 1.4, 0.6 )',
+  '#endif',
   '{',
-  '  float a = smoothstep( 1.5, 6.0, distance( vPaintPos, cameraPosition ) );',
+  '  float a = FADE_NEAR;',
   '  vec3 ab = uFocus - cameraPosition;',
-  '  float t = dot( vPaintPos - cameraPosition, ab ) / max( dot( ab, ab ), 1e-4 );',
-  '  float tf = 1.0 - smoothstep( 1.0 - 1.4 / length( ab ), 1.0 - 0.6 / length( ab ), t );',
-  '  if ( t > 0.0 && tf > 0.0 ) { float r = mix( 5.5, 1.8, t ); a = min( a, mix( 1.0, smoothstep( r * 0.55, r, distance( vPaintPos, cameraPosition + ab * t ) ), tf ) ); }',
-  '  if ( a < 0.999 && a < bayer4( gl_FragCoord.xy ) ) discard;',
+  '  float t = dot( FADE_P - cameraPosition, ab ) / max( dot( ab, ab ), 1e-4 );',
+  '  float tf = 1.0 - smoothstep( 1.0 - FADE_KEEP.x / length( ab ), 1.0 - FADE_KEEP.y / length( ab ), t );',
+  '  if ( t > 0.0 && tf > 0.0 ) { float r = mix( 5.5, 1.8, t ) * FADE_R; a = min( a, mix( 1.0, smoothstep( r * 0.75, r, distance( FADE_P, cameraPosition + ab * t ) ), tf ) ); }',
+  '  a = smoothstep( FADE_SHARP.x, FADE_SHARP.y, a );',
+  '  if ( a < 0.999 && a < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;',
   '}',
 ].join('\n');
 
@@ -277,15 +325,19 @@ const LAMP_LIGHT = [
   '  reflectedLight.directDiffuse += lamp * BRDF_Lambert( material.diffuseColor );',
   '  reflectedLight.directSpecular += lamp * material.specularColor * pow2( 1.0 - material.roughness ) * 0.6;',
   '}',
+  'reflectedLight.indirectDiffuse *= paintAO;',
+  'reflectedLight.indirectSpecular *= paintAO;',
+  'reflectedLight.directDiffuse *= mix( 1.0, paintAO, ' + f(AOS.direct) + ' );',
 ].join('\n');
 
 const SHADOW_CALL = '? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
 
-export function paintMaterial(material, { fade = false, far = false, sway = false, ground = false, snow = true } = {}) {
+export function paintMaterial(material, { fade = false, far = false, sway = false, ground = false, snow = true, ao = ground || snow } = {}) {
   if (ground) material.defines = { ...material.defines, PAINT_GROUND: '' };
   else if (snow) material.defines = { ...material.defines, PAINT_SNOW: '' };
+  if (ao) material.defines = { ...material.defines, PAINT_AO: '' };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, PAINT, FOLIAGE);
+    Object.assign(shader.uniforms, PAINT, FOLIAGE, ATMOS);
     let vert = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace('#include <project_vertex>', VERT_BODY);
@@ -304,12 +356,13 @@ export function paintMaterial(material, { fade = false, far = false, sway = fals
       .replace('#include <lights_physical_pars_fragment>', physPars)
       .replace('#include <lights_physical_fragment>', FRAG_PREP)
       .replace('#include <lights_fragment_begin>', lightsBegin)
-      .replace('#include <lights_fragment_end>', LAMP_LIGHT);
+      .replace('#include <lights_fragment_end>', LAMP_LIGHT)
+      .replace('#include <fog_fragment>', ATMOS_FOG);
     if (fade) frag = frag.replace('#include <clipping_planes_fragment>', FADE);
     if (far) frag = frag.replace('#include <clipping_planes_fragment>', FAR);
     shader.fragmentShader = frag;
   };
-  const key = 'paint' + (fade ? '-fade' : '') + (far ? '-far' : '') + (sway ? '-sway' : '') + (ground ? '-ground' : '') + (snow ? '' : '-nosnow');
+  const key = 'paint' + (fade ? '-fade' : '') + (far ? '-far' : '') + (sway ? '-sway' : '') + (ground ? '-ground' : '') + (snow ? '' : '-nosnow') + (ao ? '-ao' : '');
   material.customProgramCacheKey = () => key;
   return material;
 }
@@ -348,6 +401,9 @@ export class PaintPost {
   constructor(renderer) {
     this.renderer = renderer;
     this.scale = 1;
+    this.ssao = 0;
+    this.bloom = 0.55;
+    this.sun = new THREE.Vector3();
     const gl = renderer.extensions;
     const type = gl.has('EXT_color_buffer_float') || gl.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.scene = new THREE.WebGLRenderTarget(1, 1, { type, samples: QUALITY.msaa, depthTexture: new THREE.DepthTexture(1, 1) });
@@ -370,7 +426,7 @@ export class PaintPost {
       { tSrc: { value: null }, uDir: { value: new THREE.Vector2() } },
     );
     this.final = pass(
-      'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uScope, uAspect, uSpeed, uTime; uniform vec3 uLift, uGain, uInk; uniform vec2 uPx; varying vec2 vUv;\n' +
+      'uniform sampler2D tScene, tGlow, tDepth; uniform float uDiffusion, uBloom, uThreshold, uSat, uVignette, uContrast, uLogFar, uInkAmt, uInkEdge, uInkPx, uAO, uScope, uAspect, uSpeed, uTime, uShaft, uGradeSat; uniform vec3 uLift, uGain, uInk, uSunCol, uGrade; uniform vec2 uSunUv; uniform vec2 uPx; varying vec2 vUv;\n' +
       'float hash1( float n ){ return fract( sin( n * 127.1 ) * 43758.5453 ); }\n' +
       'vec2 scopeUv( vec2 p0 ){ if ( uScope <= 0.0 ) return p0; vec2 p = ( p0 - 0.5 ) * vec2( uAspect, 1.0 ); float r = length( p ) / 0.46;\n' +
       '  float k = 0.86 + 0.14 * smoothstep( 0.6, 1.0, r );\n' +
@@ -393,6 +449,11 @@ export class PaintPost {
       '    }\n' +
       '    c *= max( 0.3, 1.0 - uAO * 0.5 * occ * 0.125 * step( dz, 0.9999 ) );\n' +
       '  }\n' +
+      '  if ( uShaft > 0.0 ) {\n' +
+      '    vec2 sd = ( uSunUv - uv ) / 16.0, sp = uv; float acc = 0.0;\n' +
+      '    for ( int i = 0; i < 16; i++ ) { sp += sd; acc += step( 0.9999, texture2D( tDepth, clamp( sp, 0.0, 1.0 ) ).r ) * ( 1.0 - float( i ) / 16.0 ); }\n' +
+      '    c += uSunCol * acc / 8.5 * ( 1.0 - smoothstep( 0.0, 0.8, length( ( uSunUv - uv ) * vec2( uAspect, 1.0 ) ) ) ) * uShaft;\n' +
+      '  }\n' +
       '  c += max( g - uThreshold, 0.0 ) * uBloom;\n' +
       '  vec3 screen = 1.0 - ( 1.0 - clamp( c, 0.0, 1.0 ) ) * ( 1.0 - clamp( g, 0.0, 1.0 ) * 0.85 );\n' +
       '  c = mix( c, max( c, screen ), uDiffusion );\n' +
@@ -403,6 +464,8 @@ export class PaintPost {
       '  d += uLift * ( 1.0 - l ) * ( 1.0 - l ) + uGain * l * l;\n' +
       '  d = mix( vec3( l ), d, mix( 1.0, uSat, 4.0 * l * ( 1.0 - l ) ) );\n' +
       '  d = mix( d, d * d * ( 3.0 - 2.0 * d ), uContrast );\n' +
+      '  d *= uGrade;\n' +
+      '  d = mix( vec3( dot( d, vec3( 0.2126, 0.7152, 0.0722 ) ) ), d, uGradeSat );\n' +
       '  if ( uInkAmt > 0.0 ) {\n' +
       '    float w = viewW( uv ), ic = 1.0 / w; vec2 o = uPx * uInkPx;\n' +
       '    float lap = abs( 1.0 / viewW( uv - vec2( o.x, 0.0 ) ) + 1.0 / viewW( uv + vec2( o.x, 0.0 ) ) - 2.0 * ic ) + abs( 1.0 / viewW( uv - vec2( 0.0, o.y ) ) + 1.0 / viewW( uv + vec2( 0.0, o.y ) ) - 2.0 * ic );\n' +
@@ -428,6 +491,7 @@ export class PaintPost {
         uSat: { value: 1.06 }, uVignette: { value: 0.42 }, uContrast: { value: 0.32 },
         tDepth: { value: null }, uPx: { value: new THREE.Vector2() }, uLogFar: { value: 1 }, uInk: { value: new THREE.Color(0.1, 0.11, 0.18) }, uInkAmt: { value: 0.7 }, uInkEdge: { value: 0.006 }, uInkPx: { value: 1.5 },
         uLift: { value: new THREE.Vector3(-0.01, 0.0, 0.03) }, uGain: { value: new THREE.Vector3(0.02, 0.008, -0.022) },
+        uShaft: { value: 0 }, uSunUv: { value: new THREE.Vector2() }, uSunCol: { value: new THREE.Color() }, uGrade: { value: new THREE.Vector3(1, 1, 1) }, uGradeSat: { value: 1 },
         uAO: { value: 0 }, uScope: { value: 0 }, uAspect: { value: 1 }, uSpeed: { value: 0 }, uTime: { value: 0 },
       },
       { toneMapped: true },
@@ -460,9 +524,21 @@ export class PaintPost {
 
   render(scene, camera) {
     const r = this.renderer;
+    this.final.uniforms.uAO.value = QUALITY.ao >= 2 ? this.ssao : 0;
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
-    const U = this.final.uniforms, lite = !QUALITY.post && [U.uBloom.value, U.uDiffusion.value, U.uAO.value];
+    const U = this.final.uniforms, A = POST_ATMOS;
+    U.uBloom.value = this.bloom * A.bloom;
+    U.uGrade.value.copy(A.grade);
+    U.uGradeSat.value = A.sat;
+    U.uShaft.value = 0;
+    if (A.shaft > 0 && camera.getWorldDirection(this.sun).dot(A.sunDir) > 0.2) {
+      const p = this.sun.copy(camera.position).addScaledVector(A.sunDir, 1000).project(camera), edge = Math.max(Math.abs(p.x), Math.abs(p.y));
+      U.uShaft.value = A.shaft * (1 - Math.min(1, Math.max(0, (edge - 1) / 0.6)));
+      U.uSunUv.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
+      U.uSunCol.value.copy(A.sunCol);
+    }
+    const lite = !QUALITY.post && [U.uBloom.value, U.uDiffusion.value, U.uAO.value];
     if (lite) U.uBloom.value = U.uDiffusion.value = U.uAO.value = 0;
     else this.glow();
     U.tScene.value = this.scene.texture;

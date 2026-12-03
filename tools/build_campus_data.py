@@ -114,6 +114,10 @@ FURNITURE = [
     ("amenity", "bicycle_repair_station", "fixit"),
     ("barrier", "bollard", "bollard"),
     ("tourism", "information", "board"),
+    ("emergency", "fire_hydrant", "hydrant"),
+    ("amenity", "bicycle_rental", "mobi"),
+    ("amenity", "toilets", "toilets"),
+    ("man_made", "mast", "mast"),
 ]
 COMPASS = {"N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5, "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
            "S": 180, "SSW": 202.5, "SW": 225, "WSW": 247.5, "W": 270, "WNW": 292.5, "NW": 315, "NNW": 337.5}
@@ -136,10 +140,17 @@ def furniture_kind(tags):
 
 
 def furniture(elements, blocked):
-    """Street furniture as {kind: [x, z, facing, size, ...]}; facing is compass degrees or -1, size the rack capacity."""
+    """Street furniture as {kind: [x, z, facing, size, ...]}; facing is compass degrees or -1, size the rack or dock capacity,
+    a mast's height, or for a playground the side of its square-equivalent area in metres."""
     out = {}
     pr = prep(blocked) if not blocked.is_empty else None
     for el in elements:
+        if el["type"] == "way" and el.get("tags", {}).get("leisure") == "playground" and len(el.get("geometry", [])) >= 4:
+            poly = Polygon([project(g["lat"], g["lon"]) for g in el["geometry"]]).buffer(0)
+            c = poly.representative_point()
+            if poly.area >= 40 and WORLD.contains(c) and not (pr and pr.contains(c)):
+                out.setdefault("playground", []).extend([round(c.x, 1), round(c.y, 1), -1, int(min(poly.area ** 0.5, 60))])
+            continue
         if el["type"] != "node":
             continue
         tags = el.get("tags", {})
@@ -151,7 +162,11 @@ def furniture(elements, blocked):
             continue
         d = tags.get("direction", "").strip().upper()
         facing = COMPASS.get(d, num(d))
-        size = int(min(num(tags.get("capacity")) or 0, 40)) if kind == "rack" else 0
+        size = int(min(num(tags.get("capacity")) or 0, 40)) if kind in ("rack", "mobi") else 0
+        if kind == "mast":
+            size = int(min(num(tags.get("height")) or (18 if tags.get("tower:type") == "lighting" else 40), 80))
+        if kind == "hydrant" and tags.get("fire_hydrant:type") not in (None, "pillar"):
+            continue
         out.setdefault(kind, []).extend([round(x, 1), round(z, 1), round(facing) % 360 if facing is not None else -1, size])
     return dict(sorted(out.items()))
 
