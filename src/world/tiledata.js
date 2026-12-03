@@ -22,6 +22,18 @@ function anchor(rec) {
 
 export const tileOf = (x, z) => Math.floor(x / TILE) + '_' + Math.floor(z / TILE);
 
+/** Keys of every tile a flat [x, z, ...] polyline or ring's bounding box touches. */
+export function tilesTouched(p, pad = 0) {
+  let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+  for (let i = 0; i < p.length; i += 2) {
+    minx = Math.min(minx, p[i]); maxx = Math.max(maxx, p[i]);
+    minz = Math.min(minz, p[i + 1]); maxz = Math.max(maxz, p[i + 1]);
+  }
+  const out = [];
+  for (let i = Math.floor((minx - pad) / TILE); i <= Math.floor((maxx + pad) / TILE); i++) for (let j = Math.floor((minz - pad) / TILE); j <= Math.floor((maxz + pad) / TILE); j++) out.push(i + '_' + j);
+  return out;
+}
+
 export function splitWorld(sources) {
   const rest = structuredClone(sources), counts = {}, tiles = {};
   for (const [src, paths] of Object.entries(TILED)) {

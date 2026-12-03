@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Streaming step 3, ground first: with `?tiles=1` the road and area ground mesh builds per 512 m tile near the player and unloads behind them (`world/tiles.js`), and the far ground shows roads and areas through the ground-cover texture. Without the flag nothing changes. `docs/STREAMING.md` records that the planning bake is deferred.
 - Streaming step 2: `world/owner.js` ownership scopes. Colliders and light emitters registered inside `own(key, fn)` are recorded under that key, and `release(key)` removes them all, which is how a streamed tile will unload; `tools/owner-check.mjs` proves it for four builders. Nothing calls it in the game yet.
 - World tiles, step 1 of streaming: the deploy bakes the campus data into 512 m tiles (`tools/bake-world.mjs`, checked by `tools/world-check.mjs`), and `?tiles=1` loads the world from them instead of `campus.json`. Without the flag nothing changes.
 - `docs/PERF.md` says how to run the bench on a real phone, since the phone runs were skipped.
