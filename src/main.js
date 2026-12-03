@@ -57,6 +57,7 @@ import { TimeTrials } from './activities/trials/timetrials.js';
 import { TRIAL_PLACES, HOP_FOUNTAINS } from './activities/trials/trialroutes.js';
 import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
 import { ZONES } from './activities/fishing/fishzones.js';
+import { RODS } from './activities/fishing/roddata.js';
 import { SHOPS, CARTS } from './activities/shops/shopdata.js';
 import { addBeaches } from './world/beach.js';
 import { addNorthShore } from './landmarks/northshore.js';
@@ -81,7 +82,7 @@ import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } fr
 import { dismissable, dismiss, dismissedAt, autoclose } from './ui/ui.js';
 import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
-import { onWallet, money } from './economy/wallet.js';
+import { onWallet, money, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
 import { Carry } from './activities/carry/carry.js';
@@ -431,7 +432,7 @@ const farming = new Farming({ scene, camera, player: P, interiors, physics, surf
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
@@ -1153,6 +1154,8 @@ parcels = new Parcels({
 held.props.parcels = parcels.prop;
 held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => parcels.show(true), onClose: () => parcels.show(false) });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
+const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null);
+const ROD_ICON = '<path d="M4 20L18 4M18 4v11"/><circle cx="18" cy="17" r="2"/>';
 const toolIcon = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
 const inventory = new Inventory({
   sound, toast,
@@ -1172,7 +1175,8 @@ const inventory = new Inventory({
   sell: (key, all) => shops.sellFromBag?.(key, all),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
   tools: () => [
-    { id: 'rod', name: 'Fishing rod', verb: 'Equip', icon: toolIcon('<path d="M4 20L18 4M18 4v11"/><circle cx="18" cy="17" r="2"/>'), why: () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null), use: () => { held.close(); fishing.toggle(true); } },
+    { id: 'rod', name: 'Fishing rod', verb: 'Equip', icon: toolIcon(ROD_ICON), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
+    ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', icon: toolIcon(ROD_ICON), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
     { id: 'marker', name: 'Paintball marker', verb: 'Equip', icon: toolIcon('<path d="M3 10h13l3-2h2v5h-6l-2 5H9l1-5H3z"/><circle cx="12" cy="6" r="2"/>'), why: () => (P.driving ? 'Not while driving' : null), use: () => { held.close(); paintball.toggle(true); } },
     { id: 'parcels', name: 'Parcels', verb: 'Open', icon: toolIcon('<path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.4 4v3.2"/>'), use: () => held.swap('parcels') },
     { id: 'notebook', name: 'Notebook', verb: 'Open', icon: toolIcon('<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18M12 8h3M12 11h3"/>'), use: () => held.swap('notebook') },

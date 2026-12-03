@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Five specialty fishing rods, one at each of five fish buyers and equipped from the backpack's Tools: the Long-Cast Surf Rod (Searchlight Seafood), Hair-Trigger Jig Rod (Jetty Catch), Redline Braid Rod (Booming Grounds), Predator Live-Bait Rig (Land's End Fish) and Glass Hot-Hand Rod (Marisol's Catch). Each trades a harder cast, hook, fight or streak for a bigger payoff, all checked by the server; `tools/rods-check.mjs` covers them.
 - Farm order board: the market has a chalkboard with four standing orders (picked produce, a packed basket, a grown crop and a rare crop) on their own timers. Aim at a slip and press E to fill it for 2.2 to 3.5 times the shop price, and aim at the basket to pack your picks. Filling orders is checked and paid by the server, with its own payout cap.
 - Streaming step 3, ground first: with `?tiles=1` the road and area ground mesh builds per 512 m tile near the player and unloads behind them (`world/tiles.js`), and the far ground shows roads and areas through the ground-cover texture. Without the flag nothing changes. `docs/STREAMING.md` records that the planning bake is deferred.
 - The world draws at 20 frames a second while the game window is unfocused, the title screen covers it or the notebook is open, instead of at full rate behind them.
