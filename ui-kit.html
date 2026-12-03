@@ -346,7 +346,7 @@
     $('c-dialog-go').addEventListener('click', async () => { $('c-dialog-out').textContent = 'Closed with: ' + ((await dialog($('c-dialog'))) ?? 'nothing'); });
     $('c-sheet-go').addEventListener('click', () => enter($('c-sheet'), 'sheet'));
 
-    const COMPS = [['L-01', 'hud', 'HUD cluster'], ['L-02', 'home', 'Phone home'], ['L-03', 'settings', 'Phone settings'], ['L-04', 'shop', 'Shop card (UBC Bookstore)'], ['L-05', 'parcels', 'Parcels shelf'], ['L-06', 'open', 'Parcels open step'], ['L-07', 'notebook', 'Notebook (print scope)']];
+    const COMPS = [['L-01', 'hud', 'HUD cluster'], ['L-02', 'home', 'Phone home'], ['L-03', 'settings', 'Phone settings'], ['L-13', 'tray', 'Phone notification tray'], ['L-04', 'shop', 'Shop card (UBC Bookstore)'], ['L-05', 'parcels', 'Parcels shelf'], ['L-06', 'open', 'Parcels open step'], ['L-07', 'notebook', 'Notebook (print scope)']];
     const SIZE = { d: [1280, 800], m: [390, 844] };
     const inline = JSON.parse($('sc-inline').textContent || 'null');
     const cache = {};
