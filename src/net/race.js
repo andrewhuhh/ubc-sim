@@ -2,8 +2,11 @@
 // lobby until the results. The server's clock runs the lobby and the race, so the hello and pings feed
 // net/clock.js. Messages are listed with RACE in protocol.js.
 import { RACE } from './protocol.js';
-import { account } from './account.js';
+import { account, call } from './account.js';
 import { serverClock } from '../core/realtime.js';
+
+/** A course's leaderboard ({ top: [[name, ms, me]], mine: { ms, place } | null }), or null offline or on failure. */
+export const raceBoard = (route) => (account.online ? call('GET', '/race/board?route=' + encodeURIComponent(route)).then((r) => (r.ok ? r.data : null), () => null) : Promise.resolve(null));
 
 /** Whether races can go through the server; without it they run locally, solo. */
 export const raceOnline = () => account.online;

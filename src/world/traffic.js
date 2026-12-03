@@ -94,7 +94,10 @@ function signTexture(text) {
 /**
  * Buses and cars on a timetable (world/trafficplan.js): every client poses them from the server's clock, so they
  * agree with nothing sent. They are kinematic: solid colliders other things bump into, never pushed themselves.
- * Buses stop at the campus stops their line serves; `next` tells the bus stops which one pulls in next.
+ * Buses stop at the campus stops their line serves; `next` tells the bus stops which one pulls in next. While
+ * `ctx.ghost()` names a racer (true, or the car they drive), traffic is ghosted for this client alone: drawn faded,
+ * no colliders, no knocks and no yielding to that player or car. It keeps its timetable, and other clients see it
+ * and hit it as usual.
  */
 export class Traffic {
   constructor(ctx) {
@@ -107,7 +110,9 @@ export class Traffic {
     const [mat, glassMat] = ctx.vehicles.materials;
     const head = readable(paintMaterial(new THREE.MeshStandardMaterial({ color: '#f6f2de', roughness: 0.3 })), 3);
     this.amber = paintMaterial(new THREE.MeshStandardMaterial({ color: '#ffa424', emissive: '#ff9a1a', emissiveIntensity: 2.2 }));
-    this.materials = [head, this.amber];
+    this.mat = mat;
+    this.ghostMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25, transparent: true, opacity: 0.28, depthWrite: false }), { snow: false });
+    this.materials = [head, this.amber, this.ghostMat];
     const geos = new Map(), signs = new Map(), toppers = new Map();
     let ride = null;
     const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
@@ -120,7 +125,8 @@ export class Traffic {
       if (parks && !geos.has(ekey)) geos.set(ekey, vehicleGeometry(T, T.paints[paint], riderParts(T, [])));
       const g = geos.get(gkey), root = new THREE.Group(), hw = T.W / 2, ly = V.bus ? 0.78 : 0.62, f = T.z1, r = T.z0;
       root.add(new THREE.Mesh(g.geo, mat));
-      if (g.glass) root.add(Object.assign(new THREE.Mesh(g.glass, glassMat), { renderOrder: 2 }));
+      const glass = g.glass ? Object.assign(new THREE.Mesh(g.glass, glassMat), { renderOrder: 2 }) : null;
+      if (glass) root.add(glass);
       root.children[0].castShadow = root.children[0].receiveShadow = true;
       if (!lamp.has(key)) {
         const lx = hw - (V.bus ? 0.38 : 0.3);
@@ -162,7 +168,7 @@ export class Traffic {
       root.matrixAutoUpdate = true;
       ctx.scene.add(root);
       const beam = addEmitter({ x: 0, y: -1000, z: 0, color: '#fff1d6', power: V.bus ? 1.2 : 0.8, range: 16, floor: -1000, pool: V.bus ? 4.5 : 3.5, on: 0 });
-      const it = { T, V, root, body: root.children[0], full: g.geo, empty: parks && geos.get(ekey).geo, left, right, tail, beam, sign, side, signs: V.bus && { out: signs.get(V.line + 'out'), in: signs.get(V.line + 'in') }, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, push: 1e9, on: false, kinematic: true, shapes: [], stops: V.bus ? stopsOf(V) : [] };
+      const it = { T, V, root, body: root.children[0], glass, faded: false, full: g.geo, empty: parks && geos.get(ekey).geo, left, right, tail, beam, sign, side, signs: V.bus && { out: signs.get(V.line + 'out'), in: signs.get(V.line + 'in') }, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, push: 1e9, on: false, kinematic: true, shapes: [], stops: V.bus ? stopsOf(V) : [] };
       for (const [, , hx, hz] of T.solids) {
         const s = colliders.obb(0, 0, 1, 0, hx, hz, -1000, -999, POST);
         s.d = { veh: it };
@@ -177,10 +183,10 @@ export class Traffic {
   /** Poses every vehicle within FLEET.range of `focus` at server time `ms` and moves its colliders. */
   /** Players' bodies and cars as { x, z, r }: the local player at `focus`, remote players on foot, and every driven or moved car. */
   players(focus) {
-    const out = [{ x: focus.x, z: focus.z, r: 0.4 }];
+    const ghost = this.ctx.ghost?.(), out = ghost ? [] : [{ x: focus.x, z: focus.z, r: 0.4 }];
     this.ctx.riders?.((x, y, z, vx, vz, r) => out.push({ x, z, r }));
     for (const it of this.ctx.vehicles.items) {
-      if (it.T.spec.boat || (!it.driver && Math.abs(it.x - it.home.x) + Math.abs(it.z - it.home.z) < 0.5)) continue;
+      if (it === ghost || it.T.spec.boat || (!it.driver && Math.abs(it.x - it.home.x) + Math.abs(it.z - it.home.z) < 0.5)) continue;
       const r = it.T.W / 2, k = Math.max(0, it.T.L / 2 - r), dx = Math.sin(it.a), dz = Math.cos(it.a);
       for (const a of [-k, 0, k]) out.push({ x: it.x + dx * a, z: it.z + dz * a, r });
     }
@@ -191,9 +197,9 @@ export class Traffic {
   honk(it, focus) {
     const sound = this.ctx.sound, d = Math.hypot(it.x - focus.x, it.z - focus.z);
     if (!sound?.live() || d > 80) return;
-    const ac = sound.ctx, t = ac.currentTime, out = sound.out(sound.panTo(it.x, it.z)), g = ac.createGain();
+    const ac = sound.ctx, t = ac.currentTime, out = sound.out(sound.panTo(it.x, it.z), true), g = ac.createGain();
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.05 * (1 - d / 80), t + 0.02);
+    g.gain.linearRampToValueAtTime(sound.cap.horn * (1 - d / 80), t + 0.02);
     g.gain.setTargetAtTime(0, t + 0.35, 0.03);
     for (const hz of it.T.spec.horn) {
       const o = ac.createOscillator();
@@ -209,7 +215,7 @@ export class Traffic {
 
   /** Poses every vehicle within FLEET.range of `focus` at server time `ms` and moves its colliders, after stepping who yields (world/trafficyield.js). */
   update(ms, focus) {
-    const blink = ms % 760 < 380, R = FLEET.range, cars = Math.round(FLEET.cars * QUALITY.traffic), dt = YIELD.tick * 1000, n = Math.floor(ms / dt);
+    const ghost = !!this.ctx.ghost?.(), blink = ms % 760 < 380, R = FLEET.range, cars = Math.round(FLEET.cars * QUALITY.traffic), dt = YIELD.tick * 1000, n = Math.floor(ms / dt);
     if (this.tickN === null || n - this.tickN > 300) {
       for (const s of this.states) Object.assign(s, fresh());
       this.tickN = n;
@@ -225,11 +231,14 @@ export class Traffic {
     this.items.forEach((it, i) => {
       const st = this.states[i], lag = Math.max(0, st.lag + (1 - st.rate) * since), p = poseAt(it.V, ms / 1000 + it.V.offset - lag, pose), near = !!p && (it.V.bus || it.V.paint < cars) && Math.abs(p.x - focus.x) < R && Math.abs(p.z - focus.z) < R;
       if (!near || it.out === undefined) it.out = running(it.V, ms, this.ctx.busy);
-      const on = near && it.out;
-      if (on !== it.on) {
+      const on = near && it.out, faded = on && ghost;
+      if (on !== it.on || faded !== it.faded) {
         it.on = on;
+        it.faded = faded;
         it.root.visible = on;
-        for (const s of it.shapes) s.f = on ? POST : 0;
+        it.body.material = faded ? this.ghostMat : this.mat;
+        if (it.glass) it.glass.visible = !faded;
+        for (const s of it.shapes) s.f = on && !faded ? POST : 0;
         if (!on) it.vx = it.vz = it.beam.on = 0;
       }
       if (!on) return;
@@ -264,11 +273,12 @@ export class Traffic {
 
   /** Vehicles on the map near the player, for what bumps into them. */
   moving() {
-    return this.items.filter((it) => it.on);
+    return this.ctx.ghost?.() ? [] : this.items.filter((it) => it.on);
   }
 
   /** Calls fn for each vehicle on the map within `r` metres of (x, z). */
   near(x, z, r, fn) {
+    if (this.ctx.ghost?.()) return;
     for (const it of this.items) if (it.on && Math.abs(it.x - x) < r + it.T.L / 2 && Math.abs(it.z - z) < r + it.T.L / 2) fn(it);
   }
 

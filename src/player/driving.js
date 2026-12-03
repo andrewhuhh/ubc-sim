@@ -73,6 +73,7 @@ export class Driving {
       T.inertia = (T.mass * (T.L * T.L + T.W * T.W)) / 12;
     }
     this.boats = ctx.vehicles.items.filter((it) => it.T.spec.boat);
+    this.loans = ctx.vehicles.items.filter((it) => it.loan);
     this.turn = 0;
   }
 
@@ -739,6 +740,17 @@ export class Driving {
       this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
       vehicles.pose(it);
       if (s.mine) this.ctx.send('veh', [slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
+    }
+    for (const it of this.loans) {
+      if (it.driver || it.pax.some(Boolean) || this.loose.has(it.slot) || Math.hypot(it.x - it.home.x, it.z - it.home.z) < DRIFT.range) it.idle = 0;
+      else if ((it.idle = (it.idle || 0) + dt) >= DRIFT.idle) {
+        it.idle = 0;
+        [it.x, it.z, it.a] = [it.home.x, it.home.z, it.home.a];
+        it.vx = it.vz = it.roll = 0;
+        this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
+        vehicles.pose(it);
+        this.ctx.send('veh', [it.slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
+      }
     }
     for (const it of this.boats) {
       const rest = (it.rest ||= { it, vx: 0, vz: 0, vy: 0 });

@@ -37,7 +37,6 @@ import { Paintball } from './combat/paintball.js';
 import { Multiplayer } from './net/multiplayer.js';
 import { Voice } from './net/voice.js';
 import { Interiors, INTERIORS } from './interiors/interiors.js';
-import { randomName } from './core/names.js';
 import { CameraRig } from './player/camera.js';
 import { Drone } from './player/drone.js';
 import { GAIT } from './player/posedata.js';
@@ -55,6 +54,8 @@ import { CLUB_PLACES, inArcheryLanes } from './activities/clubs/clubdata.js';
 import { VENUE_PLACES, FESTIVAL_PLACES, FEST, DERBY_KEEP } from './activities/venues/venuedata.js';
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
+import { CarMeets } from './activities/races/carmeets.js';
+import { MEET_PLACES } from './activities/races/coursedata.js';
 import { ZONES } from './activities/fishing/fishzones.js';
 import { RODS } from './activities/fishing/roddata.js';
 import { SHOPS, CARTS } from './activities/shops/shopdata.js';
@@ -71,7 +72,7 @@ import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { BIKE } from './player/movedata.js';
 import { waterDrag } from './player/wading.js';
-import { setProgress, takeResume, guardContext, reloadAt } from './core/loading.js';
+import { setProgress, setStage, loaded, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { bootMark, bootFrame, bootGL, bootFinish } from './core/bootperf.js';
 import { loadWorldData } from './world/tileload.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
@@ -104,11 +105,12 @@ import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, rename as renameAccount, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
 import { Phone } from './ui/phone/phone.js';
+import { IntroVolume } from './ui/volume.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
 import { Tips } from './ui/tips.js';
@@ -135,7 +137,8 @@ import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 60, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
+const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 60, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
@@ -157,14 +160,15 @@ if (!settings.lookGrounded) {
 settings.look = lookName(settings.look ?? (settings.paint === false ? 'clean' : 'grounded'));
 const sound = new Soundscape();
 sound.enabled = settings.sound;
-sound.setVolumes(settings.music / 100, settings.sfx / 100);
+sound.setVolumes(levels());
+const introVolume = new IntroVolume({ get: () => settings, set: setSound });
 addEventListener('keydown', () => sound.start());
 addEventListener('pointerdown', () => sound.start());
 const savedLook = store.get('look', null);
 const remoteLook = connect();
 const cloudSave = remoteLook.then(startSaves);
 const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
-let draft = { ...(savedLook || randomLook()), name: savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName() };
+let draft = { ...(savedLook || randomLook()), name: savedLook?.name || 'Thunderbird' };
 let drafted = false, booted = false, selfie = false, started = false;
 const myLook = () => (booted ? avatar.look : draft);
 const tips = new Tips(openGuide);
@@ -172,8 +176,10 @@ const phone = new Phone({
   root: $('phone'),
   place: DISTRICT === 'ubc' ? 'UBC' : district.name,
   name: () => myLook().name,
+  look: myLook,
   rename,
-  roll: randomName,
+  setFun: (on) => setOption('fun', on),
+  spawn: () => 'Spawn at ' + spawnAt.label,
   play: () => start(),
   openBag: () => held.open('inventory'),
   isOut: () => held?.active === 'phone',
@@ -191,11 +197,13 @@ const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (
 const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
 phone.addApp(charLook);
 $('phone').hidden = false;
-$('phone').classList.add('held-in');
 if (firstRun) phone.onboard();
 else phone.lockscreen();
 new ControlsPanel($('keybinds'));
-const setStatus = (t) => phone.setStatus(t, false);
+const setStatus = (t) => {
+  phone.setStatus(t, false);
+  setStage(t);
+};
 await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 const canvas = $('scene');
@@ -260,7 +268,7 @@ const [minX, minZ, maxX, maxZ] = data.bounds;
 const places = placeIndex();
 for (const p of farmPlan?.places || []) places.add(p);
 addMapPlaces(places, data, world);
-if (UBC) for (const list of [CLUB_PLACES, INTERIORS ? VENUE_PLACES : [], REC_PLACES, FESTIVAL_PLACES]) for (const p of list) places.add(p);
+if (UBC) for (const list of [CLUB_PLACES, INTERIORS ? VENUE_PLACES : [], REC_PLACES, FESTIVAL_PLACES, MEET_PLACES]) for (const p of list) places.add(p);
 addShopPlaces(places, world, physics);
 places.sort();
 const [FOUNTAIN] = places.resolve([['Martha Piper Fountain', 'Martha Piper Fountain']]);
@@ -452,8 +460,10 @@ const beaches = addBeaches(data, scene, [
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, host: () => $('tip-stack') });
-K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on }));
+const meets = UBC ? new CarMeets({ scene, data, player: P, sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby }));
 dismissable($('toast'), undefined, false);
+dismissable($('run'), () => { if (meets.result) meets.result.until = 0; $('run').hidden = true; });
 const props = new Props({ scene, camera, sound });
 const drive = new Driving({
   props,
@@ -465,7 +475,7 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
-const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound }) : NO_TRAFFIC;
+const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound, ghost: () => meets.ghost() }) : NO_TRAFFIC;
 drive.ctx.kinematic = () => traffic.moving();
 busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
@@ -518,6 +528,7 @@ function start() {
   $('backdrop').classList.add('gone');
   setTimeout(() => $('backdrop').remove(), 1200);
   fadeCredits(5000);
+  sound.enterWorld();
   const notes = keyNotices.splice(0);
   if (notes.length) toast(notes.join(' '), 6000);
 }
@@ -679,6 +690,7 @@ addEventListener('keydown', (e) => {
     avatar.wave();
     net.send('emote', 'wave');
   }
+  if (K.is(e, 'ready') && meets.toggleReady()) return;
   if (K.is(e, 'flashlight')) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
@@ -1298,7 +1310,7 @@ let target = null;
 function resolveTarget() {
   if (state !== 'play' || busStops.open || focused() || study.active || drone.on) return null;
   const hint = K.hint('interact');
-  if (P.driving) return { prompt: (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
+  if (P.driving) return { prompt: meets.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
   if (P.riding) return { prompt: hint + ' Get off', act: toggleBike };
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
   if (fishing.equipped) return { prompt: fishing.prompt };
@@ -1327,6 +1339,7 @@ function resolveTarget() {
   if (farm.prompt) return { prompt: farm.prompt, act: () => farm.act() };
   if (fishing.prompt) return { prompt: fishing.prompt };
   if (seats.prompt) return { prompt: seats.prompt, act: () => seats.find() && seats.sit() };
+  if (meets.prompt) return { prompt: meets.prompt, act: () => meets.act() };
   if (farming.prompt) return { prompt: farming.prompt, act: () => farming.act() };
   return null;
 }
@@ -1376,6 +1389,7 @@ const markers = () => ({
   ...farming.markers(),
   ...fishing.markers(),
   waypoints: waypoints.markers(),
+  checkpoints: meets.checkpoints() || [],
 });
 
 const fullMap = new FullMap($('map'), mapTiles, {
@@ -1398,20 +1412,32 @@ addEventListener('resize', () => {
 });
 
 function setOption(key, value) {
+  if (AUDIO.includes(key)) return setSound(key, value);
   settings[key] = value;
   store.set('settings', settings);
   if (key === 'fps') devPanel.setMode(value);
   if (key === 'fpsCap') quality.setCap(value);
   if (key === 'voice') calls.volume();
   if (key === 'look') applyLook(value, renderer, post);
-  if (key === 'sound') sound.setEnabled(value);
-  if (key === 'music' || key === 'sfx') sound.setVolumes(settings.music / 100, settings.sfx / 100);
   if (key === 'multiplayer') mp.setEnabled(value);
   if (key === 'chat') mp.setChat(value);
   if (key === 'announce') mp.setAnnounce(value);
   if (key === 'feed') mp.setFeed(value);
   syncMenu();
   updateClock();
+}
+
+function levels() {
+  return { volume: settings.volume / 100, music: settings.music / 100, sfx: settings.sfx / 100, env: settings.env / 100 };
+}
+
+function setSound(key, value) {
+  settings[key] = value;
+  store.set('settings', settings);
+  sound.setEnabled(settings.sound);
+  sound.setVolumes(levels());
+  introVolume.sync();
+  syncMenu();
 }
 
 function syncMenu() {
@@ -1433,10 +1459,10 @@ function syncMenu() {
   $('opt-shake-amt').value = settings.shakeAmt;
   $('opt-shake-val').textContent = settings.shakeAmt + '%';
   $('opt-shake-row').hidden = !settings.shake;
-  $('opt-music').value = settings.music;
-  $('opt-music-val').textContent = settings.music + '%';
-  $('opt-sfx').value = settings.sfx;
-  $('opt-sfx-val').textContent = settings.sfx + '%';
+  for (const k of ['volume', 'music', 'sfx', 'env']) {
+    $('opt-' + k).value = settings[k];
+    $('opt-' + k + '-val').textContent = settings[k] + '%';
+  }
   $('opt-voice').value = settings.voice;
   $('opt-voice-val').textContent = settings.voice + '%';
   $('opt-voice-mute').checked = settings.voiceMute;
@@ -1462,8 +1488,7 @@ $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target
 $('opt-speedfx').addEventListener('change', (e) => setOption('speedFx', e.target.value));
 $('opt-shake').addEventListener('change', (e) => setOption('shake', e.target.checked));
 $('opt-shake-amt').addEventListener('input', (e) => setOption('shakeAmt', Number(e.target.value)));
-$('opt-music').addEventListener('input', (e) => setOption('music', Number(e.target.value)));
-$('opt-sfx').addEventListener('input', (e) => setOption('sfx', Number(e.target.value)));
+for (const k of ['volume', 'music', 'sfx', 'env']) $('opt-' + k).addEventListener('input', (e) => setOption(k, Number(e.target.value)));
 $('opt-voice').addEventListener('input', (e) => setOption('voice', Number(e.target.value)));
 $('opt-voice-mute').addEventListener('change', (e) => setOption('voiceMute', e.target.checked));
 $('opt-voice-mode').addEventListener('change', (e) => { setOption('voiceMode', e.target.value); voice.release(true); });
@@ -1553,7 +1578,7 @@ updateClock();
 const wildlife = new Wildlife({ scene, data, physics, sound, frenzies: () => fishing.frenzies?.live });
 const seascape = new Seascape({ scene, sound });
 bootMark('systems');
-const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
+const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
 const warming = warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene });
 let last = performance.now();
 let wetReady = false;
@@ -1722,6 +1747,8 @@ function frame(now) {
   transit.update();
   busStops.update();
   prof.lap('transit');
+  meets.update(dt);
+  prof.lap('races');
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');
   seascape.update(dt, { pos: P.pos, camera, day: lit.day, inside: interiors.inside });
@@ -1811,6 +1838,8 @@ if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
   await runBench();
 }
 phone.setStatus('', true);
+loaded();
+phone.rise();
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
 remoteLook.then(() => { if (account.online) study.load(); });
 setProgress(1);
