@@ -215,19 +215,12 @@ export class Parcels {
 
   /** Fills canvases from the thumbnailer: each box as its parcel, each preview item as its garment. */
   shoot() {
-    const shot = (object, view) => {
-      object.userData.dispose = () => object.traverse((o) => {
-        o.geometry?.dispose();
-        o.material?.dispose();
-      });
-      return { object, view };
-    };
     for (const cv of this.root.querySelectorAll('canvas[data-shot]')) {
       const [kind, id] = cv.dataset.shot.split(':'), p = kind === 'item' && PIECE[id];
-      if (kind === 'box') this.shots.want(cv, cv.dataset.shot, () => shot(makeParcel(id).group, { yaw: 0.55, elev: 0.45, pad: 1.02 }));
+      if (kind === 'box') this.shots.want(cv, cv.dataset.shot, () => ({ object: makeParcel(id).group, view: { yaw: 0.55, elev: 0.45, pad: 1.02 } }));
       if (p) this.shots.want(cv, cv.dataset.shot, () => {
         const m = this.ctx.pieceModel?.(p, { c: p.chroma ? 0 : undefined, w: 0.05, s: 0 });
-        return m ? { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: p.slot === 'bag' } } : shot(standInModel(p, {}), { yaw: 0.3, elev: 0.2 });
+        return m ? { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: p.slot === 'bag' } } : { object: standInModel(p, {}), view: { yaw: 0.3, elev: 0.2 } };
       });
     }
   }
@@ -311,7 +304,7 @@ export class Parcels {
       this.prop.clear();
       this.prop.add(this.carton);
     }
-    r.parcel.group.traverse((o) => o.geometry?.dispose());
+    r.parcel.dispose();
     if (this.open) this.render();
     return true;
   }
@@ -528,7 +521,7 @@ export class Parcels {
       this.local = null;
       if (this.open) this.render();
     } else if (run.av.prop === run.parcel.group) run.av.detachFromHands();
-    run.parcel.group.traverse((o) => o.geometry?.dispose());
+    run.parcel.dispose();
   }
 
   step(run, dt) {

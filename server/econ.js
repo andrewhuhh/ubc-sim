@@ -107,13 +107,18 @@ export async function walletOf(env, accountId) {
 const MOVES_KEPT = 128;
 /**
  * Moves money between an account's wallet and a table the Casino DO deals (server/casino.js): c < 0 stakes a bet
- * and is refused when the wallet can't cover it, c > 0 pays back. Each move carries a unique key; a key already
- * applied is skipped, so a retried move never applies twice. Payouts of BIG_WIN or more are logged to anomalies.
- * Returns { ok, c } with the cents moved, { ok, c: 0, dup } for a replay, or { ok: false, err }.
+ * and is refused when the wallet can't cover it, c > 0 pays back. Each move carries a unique key, recorded in
+ * table_moves in the same transaction as the wallet and kept as long as the account, so a retried move never applies
+ * twice however late it comes; a key in the save's list of its last moves (econ.moves) counts as applied too. Until
+ * migration 0008 has made table_moves, that list alone keeps moves from applying twice, as before. Payouts of BIG_WIN
+ * or more are logged to anomalies. Returns { ok, c } with the cents moved, { ok, c: 0, dup } for a replay or a voided
+ * move, or { ok: false, err }.
  */
 export async function tableMove(env, accountId, key, c, game, now = Date.now()) {
   if (!accountId || !Number.isSafeInteger(c) || !c) return { ok: false, err: 'bad_amount' };
   for (let i = 0; i < TRIES; i++) {
+    const r = await receipt(env, accountId, key);
+    if (r) return { ok: true, c: 0, dup: true };
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const data = row ? stored(row) : { v: 2, sections: {} };
     const book = (data.econ ||= { meter: {}, seen: {} });
@@ -126,10 +131,51 @@ export async function tableMove(env, accountId, key, c, game, now = Date.now()) 
     done.push(key);
     if (done.length > MOVES_KEPT) done.splice(0, done.length - MOVES_KEPT);
     putEconomy(data, s);
-    if (!(await writeSave(env, accountId, row?.version ?? 0, data, now))) continue;
+    const also = r === undefined ? [] : [env.DB.prepare('INSERT INTO table_moves (account_id, key, c, at) SELECT ?, ?, ?, ? WHERE changes() = 1').bind(accountId, key, got, now)];
+    try {
+      if (!(await writeSave(env, accountId, row?.version ?? 0, data, now, also))) continue;
+    } catch (e) {
+      if (/UNIQUE|constraint/i.test(String(e?.message))) continue;
+      throw e;
+    }
     if (c >= BIG_WIN || got < c) await logAnomaly(env, accountId, { kind: 'econ', detail: [{ t: game, src: 'table', ...(got < c ? { clipped: true, want: c, got } : { big: c }) }] }, now);
     return { ok: true, c: got };
   }
   return { ok: false, err: 'busy' };
 }
 
+/**
+ * Takes back table move `key` of c cents when it is not known whether it applied (a table crashed or gave up after
+ * asking for it): if it applied, the cents it moved go back under the key `key:back`; if it never did, it is voided
+ * (a receipt of 0 cents, or the key in econ.moves before table_moves exists), so a late copy of it can't apply.
+ * Returns what tableMove returns for the move back, or { ok, c: 0, void } for a void.
+ */
+export async function tableUndo(env, accountId, key, c, game, now = Date.now()) {
+  for (let i = 0; i < TRIES; i++) {
+    const r = await receipt(env, accountId, key);
+    if (r) return r.c ? tableMove(env, accountId, key + ':back', -r.c, game, now) : { ok: true, c: 0, dup: true };
+    const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
+    const data = row ? stored(row) : { v: 2, sections: {} };
+    const done = ((data.econ ||= { meter: {}, seen: {} }).moves ||= []);
+    if (done.includes(key)) return tableMove(env, accountId, key + ':back', -c, game, now);
+    if (r === undefined) {
+      done.push(key);
+      if (done.length > MOVES_KEPT) done.splice(0, done.length - MOVES_KEPT);
+      if (await writeSave(env, accountId, row?.version ?? 0, data, now)) return { ok: true, c: 0, void: true };
+      continue;
+    }
+    const v = await env.DB.prepare('INSERT INTO table_moves (account_id, key, c, at) VALUES (?, ?, 0, ?) ON CONFLICT DO NOTHING').bind(accountId, key, now).run();
+    if (v.meta.changes) return { ok: true, c: 0, void: true };
+  }
+  return { ok: false, err: 'busy' };
+}
+
+/** The receipt of a table move, { c }; null when the key never applied; undefined while table_moves doesn't exist yet. */
+async function receipt(env, accountId, key) {
+  try {
+    return await env.DB.prepare('SELECT c FROM table_moves WHERE account_id = ? AND key = ?').bind(accountId, key).first();
+  } catch (e) {
+    if (/no such table: table_moves/i.test(String(e?.message))) return undefined;
+    throw e;
+  }
+}
