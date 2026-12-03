@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Campus signage: blue and gold pole banners in a few alternating patterns on the lamps of Main Mall, University Boulevard and the main campus streets, flapping in the wind; dark blue wayfinding pylons with a you-are-here map and nearby buildings at the mall crossings and big plazas; and name plates in front of building entrances.
+- The University Boulevard stormwater terraces: the flat blue strip is now seven stepped pools spilling over granite weirs, planted with river grass, with curbs, seat walls along both sides and a soft glow at night.
 - Suburbs: cars in driveways and parked along quiet residential streets, garbage, green and blue carts that go out to the kerb on each street's collection day, and Canada Post community mailboxes by townhouses and apartments.
 - Property gating: back yards in the residential streets are fenced (picket, wood privacy, wrought iron or low stone, picked per lot) or hedged, with an open walk-through gate beside the house; front yards stay open. OSM fences and walls are drawn too. Wood fences snap under a car, iron and stone stop it, hedges are soft.
 - Apartment balconies are slim slabs with an open railing, stacked on the window grid, and never hang over a road or sidewalk.
@@ -123,6 +124,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Parcels: a Stylebox costs $49 (was $150) and a Reserve Stylebox $200 (was $500); the Clothbox, odds and resale values are unchanged.
 - The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
 - `node tools/ui-check.mjs` also stops new raw spacing (padding, margin and gap over 1 px) and colour literals outside the tokens file, with a baseline of what's left to migrate.
 - Phone empty states (Near me, Friends, Messages, Photos, Look), the keybind conflict popover and the small key badges (HUD buttons, Settings, phone keys, casino rail) use the kit's `.ui-empty`, `.ui-pop` and `.ui-key` sizes instead of their own one-off styles.
