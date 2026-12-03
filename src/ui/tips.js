@@ -1,10 +1,15 @@
-import { bindings as K } from '../core/bindings.js';
+import { bindings as K, keyName } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { autoclose } from './ui.js';
+import { enter, exit } from './kit/motion.js';
 import { icon } from './kit/icons.js';
+import { PASSIVE, PREVIEWS } from './tipdata.js';
 
 const READ_MS = 8000;
+const TOAST_MS = 6000;
+const CLOCK_SAVE_S = 10;
+const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 
 const nudges = {
   cast: () => 'Hold ' + (TOUCH ? 'the rod button' : 'the left mouse button') + ' to charge. Release at full power for a perfect cast.',
@@ -63,5 +68,105 @@ export class Tips {
     this.hide();
     this.seen = {};
     store.set('tips', this.seen);
+  }
+
+  /**
+   * Starts the passive tips (ui/tipdata.js). ctx: playing() while in play, quiet() while a menu or
+   * focused view is open, onFoot(), pos() with x and z, settings, and host(), the toast stack element.
+   */
+  watch(ctx) {
+    this.ctx = ctx;
+    this.clock = { played: 0, walked: 0, ...store.get('tipclock', {}), since: 0 };
+    this.used = new Set();
+    this.queue = [];
+    this.toast = null;
+    this.unsaved = 0;
+    const watched = [...new Set(PASSIVE.flatMap((t) => [t.when.used, t.skip?.used]).filter(Boolean))];
+    addEventListener('keydown', (e) => { for (const id of watched) if (K.is(e, id)) this.used.add(id); }, true);
+    addEventListener('pagehide', () => this.saveClock());
+  }
+
+  tick(dt) {
+    const c = this.ctx;
+    if (!c) return;
+    this.seen ??= store.get('tips', {});
+    const quiet = c.quiet() || document.hidden || document.body.classList.contains('ui-off');
+    if (quiet && this.toast) this.drop(performance.now() - this.toast.at < TOAST_MS / 2);
+    if (!c.playing()) {
+      this.last = null;
+      return;
+    }
+    const k = this.clock, p = c.pos();
+    k.since += dt;
+    k.played += dt;
+    if (this.last && c.onFoot()) {
+      const d = Math.hypot(p.x - this.last.x, p.z - this.last.z);
+      if (d < 30 * dt) k.walked += d;
+    }
+    this.last = { x: p.x, z: p.z };
+    if ((this.unsaved += dt) >= CLOCK_SAVE_S) this.saveClock();
+    for (const t of PASSIVE) {
+      if (this.seen[t.id] || this.queue.includes(t)) continue;
+      if (this.skipped(t)) this.mark(t.id);
+      else if (this.met(t.when)) this.queue.push(t);
+    }
+    if (!quiet && !this.toast && this.queue.length) this.pop(this.queue.shift());
+  }
+
+  met(w) {
+    const k = this.clock;
+    return k.since >= (w.since ?? 0) && k.played >= (w.played ?? 0) && k.walked >= (w.walked ?? 0) && (!w.used || this.used.has(w.used));
+  }
+
+  skipped(t) {
+    return !!t.skip && ((!!t.skip.used && this.used.has(t.skip.used)) || (!!t.skip.setting && !!this.ctx.settings[t.skip.setting]));
+  }
+
+  mark(id) {
+    this.seen[id] = 1;
+    store.set('tips', this.seen);
+  }
+
+  saveClock() {
+    if (!this.clock) return;
+    this.unsaved = 0;
+    store.set('tipclock', { played: Math.round(this.clock.played), walked: Math.round(this.clock.walked) });
+  }
+
+  pop(t) {
+    const host = this.ctx.host();
+    const code = !TOUCH && K.bound(t.key)[0];
+    const text = !this.skipped(t) && host?.isConnected && t.text(code ? '<kbd data-act="' + t.key + '">' + keyName(code) + '</kbd>' : null, TOUCH);
+    if (!text) return this.mark(t.id);
+    const art = PREVIEWS[t.preview];
+    const el = document.createElement('aside');
+    el.className = 'ui-toast tip-toast';
+    el.setAttribute('role', 'status');
+    el.innerHTML = (art ? ART + art.frames[0] + '</svg>' : '') + '<p>' + text + '</p>';
+    el.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.drop();
+      if (t.topic) this.openGuide(t.topic);
+    });
+    autoclose(el, TOAST_MS);
+    host.append(el);
+    enter(el, 'slide');
+    let frame = 0;
+    this.toast = {
+      el, tip: t, at: performance.now(),
+      timer: setTimeout(() => this.drop(), TOAST_MS),
+      anim: art?.frames.length > 1 ? setInterval(() => { el.querySelector('.tip-art').innerHTML = art.frames[++frame % art.frames.length]; }, art.ms) : 0,
+    };
+    this.mark(t.id);
+  }
+
+  drop(requeue = false) {
+    const s = this.toast;
+    if (!s) return;
+    clearTimeout(s.timer);
+    clearInterval(s.anim);
+    this.toast = null;
+    if (requeue) this.queue.unshift(s.tip);
+    exit(s.el, 'slide', () => s.el.remove());
   }
 }

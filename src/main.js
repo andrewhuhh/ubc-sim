@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
 import { plantRealTrees } from './world/vegetation.js';
 import { Physics } from './world/physics.js';
-import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS } from './world/places.js';
+import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS, FIRST_SPAWN } from './world/places.js';
 import { groundQueries, pickSpawn } from './world/ground.js';
 import { Avatar, makeBike } from './player/avatar.js';
 import { randomLook } from './player/look.js';
@@ -86,6 +86,7 @@ import { fillToast } from './ui/toast.js';
 import { mountIcons } from './ui/kit/icons.js';
 import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
+import { Seascape } from './world/seascape.js';
 import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
@@ -267,7 +268,7 @@ places.sort();
 const [FOUNTAIN] = places.resolve([['Martha Piper Fountain', 'Martha Piper Fountain']]);
 const SPAWNS = places.resolve(SPAWN_POINTS);
 const { waterAt, inWater, openGround } = groundQueries(data, physics);
-const spawnPoint = () => pickSpawn(SPAWNS, { x: transit.at[0], z: transit.at[1], label: transit.stop.name }, physics, openGround);
+const spawnPoint = (list = SPAWNS) => pickSpawn(list, { x: transit.at[0], z: transit.at[1], label: transit.stop.name }, physics, openGround);
 const engaged = {
   indoors: () => !!interiors.inside,
   fishing: () => !!fishing.equipped,
@@ -303,7 +304,7 @@ places.sort();
 const MAX_MOVE = 0.3;
 const savedAt = store.get(district.spot, null);
 const resumeAt = takeResume() || (savedAt && [savedAt.x, savedAt.z, savedAt.heading].every(Number.isFinite) ? savedAt : null);
-const spawnAt = transit.arrival() || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint());
+const spawnAt = transit.arrival() || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint(places.resolve(FIRST_SPAWN)));
 const P = {
   pos: new THREE.Vector3(spawnAt.x, heightAt(spawnAt.x, spawnAt.z) + GROUND, spawnAt.z),
   vel: new THREE.Vector3(),
@@ -448,6 +449,7 @@ const beaches = addBeaches(data, scene, [
 ]);
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, host: () => $('tip-stack') });
 const meets = UBC ? new CarMeets({ scene, data, player: P, sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby }));
 dismissable($('toast'), undefined, false);
@@ -654,6 +656,10 @@ addEventListener('keydown', (e) => {
     }
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
+  if (K.is(e, 'fun') && !paintball.active) {
+    setOption('fun', !settings.fun);
+    toast('Fun mode ' + (settings.fun ? 'on' : 'off'), 1200);
+  }
   if (K.is(e, 'voice')) voice.press();
   if (K.is(e, 'map')) openMap();
   if (K.is(e, 'book') && held.open('inventory')) setState('play');
@@ -902,7 +908,6 @@ function step(dt) {
     const speed = (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
     let tx = wx * speed * push, tz = wz * speed * push;
     P.sprinting = sprint && len > 0 && !P.swimming && !trav.crouched;
-    const a = P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
     if (steep && !P.swimming && !trav.slide) {
       const hl = Math.hypot(slopeN.x, slopeN.z), dx = slopeN.x / hl, dz = slopeN.z / hl;
       const up = Math.min(0, tx * dx + tz * dz), pull = 22 * (hl - 0.3 * slopeN.y) * slopeN.y * dt;
@@ -917,10 +922,7 @@ function step(dt) {
     else if (!P.grounded && !P.swimming && !P.climbing) {
       if (!trav.run) trav.steer(dt, tx, tz, len > 0);
     }
-    else {
-      P.vel.x += (tx - P.vel.x) * a;
-      P.vel.z += (tz - P.vel.z) * a;
-    }
+    else trav.groundStep(dt, tx, tz, P.climbing ? 14 : steep ? 2 : feel.grip, P.climbing || steep ? null : trav.gait.walk * slope * feel.walk * push, P.sprinting);
     const face = parcels?.face(P.heading, !held.focus && !rig.firstPerson, len > 0);
     if ((paintball.active || fishing.equipped || (rig.firstPerson && !P.climbing && !trav.slide && !trav.rolling)) && !trav.mantle) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
     else if (len > 0 && !trav.slide && !trav.mantle) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
@@ -1282,7 +1284,7 @@ phone.addApp({
   back: () => loadedGuide?.guideBack(phone.apps.get('tips').el),
 });
 const speedFx = new SpeedFx();
-const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
+const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
@@ -1551,9 +1553,10 @@ sampleEvery(10000, () => {
 setInterval(updateClock, 1000);
 updateClock();
 
-const wildlife = new Wildlife({ scene, data, physics, sound });
+const wildlife = new Wildlife({ scene, data, physics, sound, frenzies: () => fishing.frenzies?.live });
+const seascape = new Seascape({ scene, sound });
 bootMark('systems');
-const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials].filter(Boolean);
+const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
 const warming = warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene });
 let last = performance.now();
 let wetReady = false;
@@ -1726,6 +1729,8 @@ function frame(now) {
   prof.lap('races');
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');
+  seascape.update(dt, { pos: P.pos, camera, day: lit.day, inside: interiors.inside });
+  prof.lap('seascape');
   world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind(), weatherLook());
   props.update(dt, P.pos);
   beaches.update(P.pos);
@@ -1743,7 +1748,7 @@ function frame(now) {
   prints.update(dt, { pos: P.pos, heading: P.heading, step: Math.floor((avatar.phase - Math.PI / 2) / Math.PI), on: walking && P.kind === 'sand', ground: heightAt, wet });
   sound.update(dt, {
     weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y - heightAt(P.pos.x, P.pos.z),
-    walking, speed,
+    walking, speed, swimming: state === 'play' && P.swimming, swim: P.swimming ? speed : 0, wade: P.water != null && P.grounded && !P.swimming ? speed : 0,
     surface: P.wallrun ? 'pave' : P.kind === 'sand' && wet(P.pos.x, P.pos.z) ? 'wetsand' : P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0, gait: avatar.phase,
     pedal: state === 'play' && P.riding && K.held(keys, 'forward'), rush: P.riding ? Math.abs(bike.speed) : P.grounded ? 0 : Math.hypot(P.vel.x, P.vel.y, P.vel.z),
     listener: camera, pos: P.pos, clock: CLOCK, fountain: FOUNTAIN, zone: locator.zone, tension: paintball.active,
@@ -1780,6 +1785,7 @@ function frame(now) {
     locator.update(now);
     updatePrompt();
     hud.update(dt);
+    tips.tick(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside);
     waypoints.update(state === 'play');
     touch?.update();

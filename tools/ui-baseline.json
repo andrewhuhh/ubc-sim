@@ -8,28 +8,24 @@
   "src/ui/phone/tipsguide.css": {
     "font-size": 1,
     "duration": 3,
-    "spacing": 23,
-    "offset": 5,
-    "size": 27,
-    "radius": 9,
-    "colour": 56
+    "offset": 1,
+    "size": 13,
+    "colour": 55
   },
   "style.css": {
-    "font-size": 37,
+    "font-size": 30,
     "duration": 22,
     "z-index": 3,
-    "spacing": 285,
-    "offset": 99,
-    "size": 190,
-    "radius": 70,
+    "spacing": 150,
+    "offset": 52,
+    "size": 119,
+    "radius": 51,
     "font-family": 3,
-    "colour": 384
+    "colour": 331
   },
   "touch.css": {
-    "spacing": 7,
-    "offset": 48,
-    "size": 58,
-    "radius": 1,
+    "offset": 25,
+    "size": 35,
     "colour": 2
   },
   "ui.css": {

@@ -4,6 +4,7 @@ import { colliders, TOP } from '../world/colliders.js';
 import { ADS_ZOOM } from '../combat/paintball.js';
 import { QUALITY } from '../core/quality.js';
 import { drift } from '../render/noise.js';
+import { LEVEL } from '../render/speedfx.js';
 
 const VIEW_TIME = 0.32;
 const AIM_TIME = 0.25;
@@ -31,6 +32,7 @@ const TUMBLE_MAX = 0.35;
 const SWAY = 0.04;
 const LEAN = 0.08;
 const JOLT = 4;
+const DOLLY = { widen: 9, narrow: 6, accel: 8, rate: 7, step: 0.012, reach: 0.1 };
 const UP = new THREE.Vector3(0, 1, 0);
 const ramp = (a, b, x) => Math.min(1, Math.max(0, (x - a) / (b - a)));
 const clamp = (x, m) => Math.max(-m, Math.min(m, x));
@@ -77,6 +79,7 @@ export class CameraRig {
     this.hw = new THREE.Quaternion();
     this.vel = null;
     this.trauma = 0;
+    this.kick = 0;
     this.clock = 0;
     this.shoulder = { from: ctx.cam.shoulder, to: ctx.cam.shoulder, t: 1, dur: SHOULDER_TIME, at: ctx.cam.shoulder };
   }
@@ -251,6 +254,10 @@ export class CameraRig {
       this.arm = this.floor = this.ty = null;
     }
     this.aiming = aiming;
+    const table = this.ctx.focus?.();
+    const focus = table || (this.ctx.selfie?.() ? null : this.ctx.held?.());
+    const surge = !D && !P.riding && mode !== 'char' && !focus ? (LEVEL[settings.speedFx] ?? 1) * Math.tanh((this.ctx.surge?.() || 0) / DOLLY.accel) : 0;
+    this.kick += ((surge > 0 ? DOLLY.widen : DOLLY.narrow) * surge - this.kick) * (1 - Math.exp(-DOLLY.rate * dt));
 
     const sh = this.shoulder;
     if (cam.shoulder !== sh.to) {
@@ -263,11 +270,17 @@ export class CameraRig {
     sh.at = sh.from + (sh.to - sh.from) * easeInOut(sh.t);
 
     cam.ads += ((paintball.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
+    const kick = this.kick * (1 - cam.ads);
     let fov = baseFov;
     if (mode === 'fp') {
       fov = settings.fov + (THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(settings.fov) / 2) * ADS_ZOOM)) - settings.fov) * cam.ads;
       this.goal.copy(this.eye);
       this.goalDir.copy(this.look);
+      if (kick) {
+        this.probe.copy(this.eye).addScaledVector(this.look, clamp(kick * DOLLY.step, DOLLY.reach));
+        const b = this.blocked(this.eye, this.probe);
+        this.goal.lerpVectors(this.eye, this.probe, b < 1 ? Math.max(0, b - 0.15) : 1);
+      }
     } else {
       let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * sh.at;
       if (interiors.inside) dist = Math.min(dist, 3.2);
@@ -282,6 +295,7 @@ export class CameraRig {
         dist = cam.view === 0 ? D.S.camDist : Math.max(v.dist, D.S.camDist * 1.6);
         side = 0;
       }
+      dist *= Math.tan(THREE.MathUtils.degToRad(fov) / 2) / Math.tan(THREE.MathUtils.degToRad(fov + kick) / 2);
       const pivotY = headY - (mode === 'char' ? 0.5 : 0);
       if (this.last.distanceToSquared(P.pos) > 16) this.arm = this.floor = this.ty = null;
       this.last.copy(P.pos);
@@ -339,14 +353,12 @@ export class CameraRig {
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
     fov += 7 * (P.slide || 0);
-    fov = Math.max(fov, Math.min(fov + this.ctx.speedFov() * (1 - cam.ads), 120));
+    fov = Math.min(Math.max(fov, 120), fov + kick + (D || P.riding ? this.ctx.speedFov() * (1 - cam.ads) : 0));
     if (Math.abs(camera.fov - fov) > 0.001) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
     cam.fpView = (mode === 'fp' || this.t < 1) && camera.position.distanceToSquared(this.eye) < HIDE_R * HIDE_R;
-    const table = this.ctx.focus?.();
-    const focus = table || (this.ctx.selfie?.() ? null : this.ctx.held?.());
     const body = cam.fpView && !D, close = body && !(focus?.k > 0.4);
     avatar.setVisible(!(table?.k > 0.4) && (!cam.fpView || body || focus?.k > 0.4));
     avatar.hide(close ? (this.ctx.fpArms?.() ? 3 : 1) : 0);

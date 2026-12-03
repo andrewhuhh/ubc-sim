@@ -17,6 +17,7 @@ const CHUNK = 128, STEP = 1.6, SHOW = 320, SHOW_SWAY = 190, EDGE = [[9, 0], [-9,
 export const DRIFT = ['#bcb1a1', '#a99c89', '#c9bfae', '#9b8d7b', '#b3a690'].map((c) => new THREE.Color(c));
 export const STONE = ['#77726a', '#6a655e', '#837d73', '#5f5b55'].map((c) => new THREE.Color(c));
 const SHELL = ['#efe6da', '#e8d3c4', '#d9c7b0', '#f3efe6', '#c9a991'].map((c) => new THREE.Color(c));
+const CONCH = ['#e9c3a6', '#f0d9c4', '#d8a689'].map((c) => new THREE.Color(c));
 const KELP = ['#5d4c22', '#6b5b2b', '#4f5426', '#75602c'].map((c) => new THREE.Color(c));
 const DUNE = ['#9aa36e', '#a9ad78', '#8d9a66', '#b3b07e'].map((c) => new THREE.Color(c));
 const STRAW = new THREE.Color('#d2c58e');
@@ -85,6 +86,7 @@ export const PROTO = {
   root: new THREE.DodecahedronGeometry(1, 0),
   rocks: [rock(1), rock(7), rock(13)],
   shell: new THREE.SphereGeometry(1, 6, 2, 0, Math.PI * 2, 0, Math.PI / 2).toNonIndexed(),
+  conch: new THREE.LatheGeometry([[0, 0], [0.32, 0.12], [0.5, 0.36], [0.4, 0.62], [0.2, 0.84], [0.06, 1], [0, 1.06]].map(([x, y]) => new THREE.Vector2(x, y)), 6).rotateX(Math.PI / 2).toNonIndexed(),
   kelp: [kelpStrand(3), kelpStrand(9), kelpStrand(21)],
   grass: [grassClump(5, 11, 0.75), grassClump(11, 9, 0.6), grassClump(17, 13, 0.9)],
   shrub: new THREE.IcosahedronGeometry(1, 0).toNonIndexed(),
@@ -202,6 +204,8 @@ export function addBeaches(data, group, keep = []) {
               const sx = x + (r() - 0.5) * 1.6, sz = z + (r() - 0.5) * 1.6, s = 0.03 + r() * 0.03;
               c.still.add(PROTO.shell, place(sx, heightAt(sx, sz) - 0.005, sz, r() * 6.28, s, s * 0.45, s * 0.8, (r() - 0.5) * 0.4), SHELL[Math.floor(r() * SHELL.length)]);
             }
+            const odd = (roll * 9973) % 1;
+            if (odd < 0.3) c.still.add(PROTO.conch, place(x, heightAt(x, z) + 0.02, z, odd * 21, 0.05, 0.05, 0.09, 0, 1.2 + odd), CONCH[Math.floor(odd * 10) % CONCH.length]);
           }
           continue;
         }

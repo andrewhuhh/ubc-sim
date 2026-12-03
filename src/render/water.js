@@ -169,6 +169,13 @@ export function updateWater(dt, time, weather, tide = 0) {
   WATER.uSwell.value += (Math.min(1.6, 0.4 + windOf(weather).speed / 15) - WATER.uSwell.value) * k;
 }
 
+/** Where the surf cycle is at (x, z), 0 to 1: the JS twin of fract( surfRaw ) in W_DECL, so a breaker's sound lands with its bore at 0.55. */
+export function surfPhase(x, z) {
+  const n = 0.5 * Math.sin(x * 0.011 + z * 0.017) + 0.3 * Math.sin(z * 0.031 - x * 0.023 + 1.7) + 0.2 * Math.sin(x * 0.061 + z * 0.009 + 0.4);
+  const v = WATER.uWTime.value / 9 + n * 0.6;
+  return v - Math.floor(v);
+}
+
 // Height up to which the sand is wet right now: the tide plus the highest swash.
 export function wetLine() {
   return WATER_LEVEL + WATER.uTide.value + 0.5 * WATER.uSwell.value + 0.1;

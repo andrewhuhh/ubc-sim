@@ -4,13 +4,14 @@ import { SPECIES, treeSpec } from '../world/trees.js';
 import { Splash } from '../render/splash.js';
 import { dismissable, autoclose } from '../ui/ui.js';
 import { STEP } from '../world/physics.js';
-import { SOLID } from '../world/colliders.js';
+import { SOLID, colliders } from '../world/colliders.js';
+import { ANCHORS } from '../world/anchors.js';
 import { bindings as K, keyName } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { saves } from '../net/saves.js';
 import { Tumble } from './tumble.js';
-import { GRAVITY, BOOST, DRAG, GAIT, SLIDE, WALLRUN } from './movedata.js';
+import { GRAVITY, BOOST, DRAG, GAIT, RUN, SLIDE, WALLRUN } from './movedata.js';
 
 const BIKE_JUMP = 11.5;
 const DOUBLE = 13.5;
@@ -27,6 +28,7 @@ const PULL_MAX = 24;
 const ROPE_SHORT = 0.6;
 const ROPE_MIN = 7;
 const SWING_TURN = { bottom: 7, side: 3 };
+const SURGE_LAG = 5;
 const taper = (v) => Math.max(0, Math.min(1, (BOOST.zero - v) / (BOOST.zero - BOOST.full)));
 const FLING = 1.15;
 const FLING_FWD = 3;
@@ -101,6 +103,8 @@ export class Traverse {
     this.tumble = new Tumble();
     this.fwdIn = 0;
     this.sideIn = 0;
+    this.surge = 0;
+    this.felt = null;
     this.stun = 0;
     this.groundT = 0;
     this.bests = loadBests();
@@ -131,6 +135,13 @@ export class Traverse {
 
   buildAnchors(data, physics) {
     const pts = [];
+    const buried = (x, y, z) => {
+      let hit = false;
+      colliders.query(x, z, x, z, (s) => {
+        if (s.k !== 2 && y > s.y0 && y < s.y1 && colliders.inside(s, x, z)) hit = true;
+      }, SOLID);
+      return hit;
+    };
     for (const t of data.trees) {
       const { sp, sy } = treeSpec(t);
       const top = SPECIES[sp].H * sy;
@@ -144,13 +155,19 @@ export class Traverse {
         if (b.top - heightAt(x, z) < 6) continue;
         const px = r[(i - 2 + n) % n], pz = r[(i - 1 + n) % n], nx = r[(i + 2) % n], nz = r[(i + 3) % n];
         const ax = x - px, az = z - pz, bx = nx - x, bz = nz - z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
-        if (la > 1e-3 && lb > 1e-3 && (ax * bx + az * bz) / (la * lb) < 0.9) pts.push(x, b.top, z);
+        if (la > 1e-3 && lb > 1e-3 && (ax * bx + az * bz) / (la * lb) < 0.9 && !buried(x, b.top, z)) pts.push(x, b.top, z);
         const seg = Math.floor(lb / 20);
         for (let k = 1; k <= seg && lb > 24; k++) {
           const f = k / (seg + 1), lx = x + bx * f, lz = z + bz * f;
-          if (b.top - heightAt(lx, lz) >= 6) pts.push(lx, b.top, lz);
+          if (b.top - heightAt(lx, lz) >= 6 && !buried(lx, b.top, lz)) pts.push(lx, b.top, lz);
         }
       }
+    }
+    this.refs = new Map();
+    for (const a of ANCHORS.values()) {
+      if (buried(a.x, a.y, a.z)) continue;
+      this.refs.set(pts.length, a);
+      pts.push(a.x, a.y, a.z);
     }
     this.anchors = new Float32Array(pts);
     this.grid = new Map();
@@ -217,6 +234,47 @@ export class Traverse {
 
   slingHeld(playing) {
     return playing && !this.P.riding && !this.P.swimming && (K.held(this.ctx.keys, 'swing') || this.rmb || (this.touchSling && K.live('swing')));
+  }
+
+  /**
+   * Grounded running toward target velocity (tx, tz). `walk` is walking pace on this ground, or null for plain grip
+   * (climbing, steep ground); sprinting builds past it along RUN's curve, and speed over the target bleeds off.
+   */
+  groundStep(dt, tx, tz, grip, walk, sprinting) {
+    const v = this.P.vel, top = Math.hypot(tx, tz), s0 = Math.hypot(v.x, v.z);
+    const ux = top ? tx / top : 0, uz = top ? tz / top : 0, along = v.x * ux + v.z * uz;
+    const a = 1 - Math.exp(-grip * dt);
+    v.x += (tx - v.x) * a;
+    v.z += (tz - v.z) * a;
+    if (walk === null) return;
+    if (sprinting && top > walk) {
+      const cap = Math.max(along + (walk - along) * a, along + (top - along) * (1 - Math.exp(-dt / this.gait.build)));
+      const over = v.x * ux + v.z * uz - cap;
+      if (over > 0) {
+        v.x -= ux * over;
+        v.z -= uz * over;
+      }
+    }
+    if (s0 <= top || (top && along < s0 * RUN.turn)) return;
+    const floor = Math.max(top, s0 - (top ? RUN.coast : RUN.brake) * (grip / RUN.grip) * dt), s1 = Math.hypot(v.x, v.z);
+    if (s1 < 1e-6 || s1 >= floor) return;
+    v.x *= floor / s1;
+    v.z *= floor / s1;
+  }
+
+  /** The horizontal acceleration the player feels along their travel, m/s², for the camera's dolly zoom. */
+  feel(dt) {
+    const v = this.P.vel;
+    if (!this.felt || this.P.riding || Math.hypot(v.x - this.felt.x, v.z - this.felt.z) > 20) {
+      this.felt = { x: v.x, z: v.z };
+      this.surge = 0;
+      return;
+    }
+    const f = this.felt, dx = v.x - f.x, dz = v.z - f.z, s = Math.hypot(f.x, f.z);
+    this.surge = SURGE_LAG * (s > 0.3 ? (dx * f.x + dz * f.z) / s : Math.hypot(dx, dz));
+    const k = 1 - Math.exp(-SURGE_LAG * dt);
+    f.x += dx * k;
+    f.z += dz * k;
   }
 
   steer(dt, tx, tz, input) {
@@ -331,6 +389,7 @@ export class Traverse {
     const s = P.vel.length();
     if (s > DRAG.from) P.vel.multiplyScalar(Math.max(0, s - DRAG.k * (s - DRAG.from) ** 2 * dt) / s);
     if (this.rope && Math.hypot(P.vel.x, P.vel.z) > 1) P.heading = Math.atan2(P.vel.x, P.vel.z);
+    this.feel(dt);
   }
 
   canStand() {
@@ -1096,6 +1155,7 @@ export class Traverse {
         const cell = this.grid.get(this.key(ix, iz));
         if (!cell) continue;
         for (const i of cell) {
+          if (this.refs.get(i)?.on === false) continue;
           const dx = a[i] - px, dy = a[i + 1] - py, dz = a[i + 2] - pz, h = Math.hypot(dx, dz), d = Math.hypot(h, dy);
           if (d < 7 || d > REACH || dy < 3) continue;
           const ahead = (dx * fx + dz * fz) / Math.max(h, 1e-3);
@@ -1118,6 +1178,7 @@ export class Traverse {
   update(dt, camera) {
     const P = this.P, now = performance.now();
     if (!this.on && this.rope) this.release(false);
+    if (P.driving) this.felt = null;
     if (!this.rope && now - this.pickAt > 90) {
       this.pickAt = now;
       this.pick(camera);

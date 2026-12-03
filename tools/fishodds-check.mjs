@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { TIERS, TREASURE_ODDS, SHINY_ODDS, LOOT, TEMPERS, AMBUSH, pool, tierWeights, roll, seeded, bitePlan, temperOf, ambushOf, ambushers } from '../src/activities/fishing/fishloot.js';
+import { TIERS, TREASURE_ODDS, SHINY_ODDS, LOOT, TEMPERS, AMBUSH, TRASH_AMBUSH, pool, tierWeights, roll, seeded, bitePlan, temperOf, ambushOf, ambushers } from '../src/activities/fishing/fishloot.js';
 import { STREAK } from '../src/economy/actions.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { FRENZY, BREACH, frenzies, starting, frenzyAt, breaches, breachAt } from '../src/activities/fishing/frenzy.js';
@@ -193,7 +193,14 @@ for (const z of Object.values(ZONES)) for (const [name, extra] of [['day', []], 
   const lone = { ...ZONES.garden, id: 'nowhere' }, carp = LOOT.find((x) => x.id === 'pumpkinseed');
   assert.equal(ambushers(lone, tagsOf(lone, [])).length, 0, 'a spot with no Legendary has no ambushers');
   assert.equal(ambushOf(lone, tagsOf(lone, []), carp, 999, rand, true), null, 'no ambush where no Legendary can bite, even forced');
-  for (const x of LOOT.filter((x) => x.kind === 'junk' || x.kind === 'treasure')) assert.equal(ambushOf(z, tags, x, 999, rand, true), null, 'junk and treasure are never ambushed: ' + x.id);
+  for (const x of LOOT.filter((x) => x.kind === 'treasure')) assert.equal(ambushOf(z, tags, x, 999, rand, true), null, 'treasure is never ambushed: ' + x.id);
+  const bin = LOOT.find((x) => x.trash);
+  for (const x of LOOT.filter((x) => x.kind === 'junk')) {
+    assert.equal(ambushOf(z, tags, x, AMBUSH.after - 1, rand), null, 'no trash ambush in the first catches: ' + x.id);
+    assert.equal(ambushOf(z, tags, x, 999, rand, true).id, bin.id, 'trash is ambushed by the Bin Eel: ' + x.id);
+  }
+  assert.ok(Object.values(ZONES).every((zz) => pool(zz, tagsOf(zz, ['night', 'rain'])).every(([x]) => !x.trash) && ambushers(zz, tagsOf(zz, ['night'])).every(([x]) => !x.trash)), 'the Bin Eel is in no pool and no Legendary ambush');
+  near(Array.from({ length: 200000 }, () => ambushOf(z, tags, LOOT.find((x) => x.id === 'can'), 999, rand)).filter(Boolean).length, TRASH_AMBUSH.p, 200000, 'trash ambush rate');
   const night = tagsOf(ZONES.tip, ['night']), seen = {}, list = ambushers(ZONES.tip, night), sum = list.reduce((s, [, w]) => s + w, 0);
   for (let i = 0; i < N; i++) { const am = ambushOf(ZONES.tip, night, it, 999, rand, true); seen[am.id] = (seen[am.id] || 0) + 1; }
   for (const [x, w] of list) near(seen[x.id] || 0, w / sum, N, 'tip night ambusher ' + x.id + ' by its weight');

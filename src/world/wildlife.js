@@ -6,6 +6,8 @@ import { treeShape, treeSpec, SPECIES } from './trees.js';
 import { hitTargets } from '../core/targets.js';
 
 const RANGE = 105, DROP = 130, GULL_RANGE = 150;
+/** Gulls over a fish frenzy: up to `gulls` per frenzy within `see` m of the player, circling `r` m around it and diving to the water. */
+const FEED = { gulls: 6, see: 220, r: [3, 9], height: [2.5, 7], join: 120 };
 const LAWN = new Set(['grass', 'park', 'garden']);
 const WET = new Set(['water', 'pool']);
 const TRUNKS = [[0.62, 0.4, 4.8, 3.4], [0.34, 0.22, 4, 2.8], [0.2, 0.14, 1.9, 1.5], [0.62, 0.12, 28], [0.78, 0.12, 20]];
@@ -19,10 +21,11 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const floorAt = (x, z) => heightAt(x, z) + GROUND;
 
 const KINDS = {
-  gull: { mesh: 'bird', max: 12, sc: [0.75, 0.85], hz: 2.4, flee: 6, code: 1 + 4 * 2, looks: [['#f4f2ec', '#a7b0b9', '#f7f5f0'], ['#efece4', '#9aa4ae', '#f3f0e8']] },
+  gull: { mesh: 'bird', max: 20, sc: [0.75, 0.85], hz: 2.4, flee: 6, code: 1 + 4 * 2, looks: [['#f4f2ec', '#a7b0b9', '#f7f5f0'], ['#efece4', '#9aa4ae', '#f3f0e8']] },
   pigeon: { mesh: 'bird', max: 24, sc: [0.35, 0.4], hz: 7, flee: 4.5, code: 4 * 2, gait: 2.2, walk: 0.55, looks: [['#8d95a3', '#a3abb7', '#6c7c80'], ['#6f7583', '#878e9a', '#5a6a6c'], ['#c2bcb5', '#d4cfc8', '#8d8a8c'], ['#7c6b61', '#a2958b', '#66706f'], ['#8d95a3', '#545a66', '#6c7c80']] },
   crow: { mesh: 'bird', max: 6, sc: [0.42, 0.48], hz: 4.5, flee: 6, code: 0, gait: 1.7, walk: 0.8, hops: true, looks: [['#202229', '#292d38', '#202229']] },
   song: { mesh: 'bird', max: 16, sc: [0.14, 0.17], hz: 11, flee: 3.5, looks: [['#6a5f58', '#5c534d', '#cf6f35', 1], ['#4b4e58', '#55585f', '#dcd6cc', 2], ['#7d6450', '#8a6b4c', '#c9b89c', 0], ['#2a2a2e', '#34312f', '#b4643a', 0]] },
+  duck: { mesh: 'duck', max: 10, sc: [0.95, 1.1], flee: 4, code: 1, looks: [['#a29d93', '#6e5a46', '#1f5a3a'], ['#9c9890', '#6a5848', '#245f42'], ['#8a6a4c', '#6b5240', '#7d5e44'], ['#937357', '#6f5643', '#86664a']] },
   squirrel: { mesh: 'squirrel', max: 6, sc: [0.36, 0.4], flee: 5, looks: [['#8c8780', '#a29d94', '#ddd6c8'], ['#2c2b2d', '#3b3937', '#3b3937'], ['#87593a', '#7a5136', '#d8b48a']] },
 };
 
@@ -133,6 +136,21 @@ function birdGeometry() {
     part(cube(), M(-0.06, 0.08, 0.04, 0.035, 0.16, 0.035), 4, 4),
     wing(1),
     wing(-1),
+  ]);
+}
+
+function duckGeometry() {
+  return merge([
+    part(ico(), M(0, 0.1, 0, 0.16, 0.11, 0.27), 0, 0),
+    part(ico(), M(0, 0.11, 0.15, 0.13, 0.1, 0.12), 0, 0),
+    part(ico(), M(0.1, 0.15, -0.03, 0.07, 0.06, 0.2), 0, 1),
+    part(ico(), M(-0.1, 0.15, -0.03, 0.07, 0.06, 0.2), 0, 1),
+    part(ico(), M(0, 0.15, -0.27, 0.07, 0.04, 0.09, -0.4), 0, 1),
+    part(ico(), M(0, 0.2, 0.17, 0.06, 0.08, 0.06), 0, 2),
+    part(ico(), M(0, 0.27, 0.2, 0.075, 0.08, 0.09), 0, 2),
+    part(cube(), M(0, 0.26, 0.31, 0.05, 0.022, 0.09), 0, 3),
+    part(cube(), M(0.06, 0.29, 0.23, 0.015, 0.015, 0.015), 0, 5),
+    part(cube(), M(-0.06, 0.29, 0.23, 0.015, 0.015, 0.015), 0, 5),
   ]);
 }
 
@@ -259,8 +277,12 @@ function herd(geometry, material, cap, name) {
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
 export class Wildlife {
-  constructor({ scene, data, physics, sound }) {
+  constructor({ scene, data, physics, sound, frenzies = () => [] }) {
     this.sound = sound;
+    this.frenzies = frenzies;
+    this.live = [];
+    this.quackClock = 8;
+    this.quackAt = 0;
     this.physics = physics;
     this.time = 0;
     this.spawnClock = 0;
@@ -272,9 +294,11 @@ export class Wildlife {
 
     this.areas = new Grid(60);
     const sand = [], plazas = [];
+    this.ponds = new Grid(100);
     for (const a of data.areas) {
       const b = { t: a.t, p: a.p, h: a.h, ...boundsOf(a.p) };
       this.areas.add(b.minx, b.minz, b.maxx, b.maxz, b);
+      if (a.t === 'water' && b.area > 150) this.ponds.add(b.minx, b.minz, b.maxx, b.maxz, b);
       if (a.t === 'sand') sand.push(b);
       if (a.t === 'plaza') plazas.push(b);
     }
@@ -341,7 +365,7 @@ export class Wildlife {
     const material = wildlifeMaterial();
     this.materials = [material];
     this.agents = [];
-    const caps = { bird: 0, squirrel: 0 };
+    const caps = { bird: 0, duck: 0, squirrel: 0 };
     for (const [name, K] of Object.entries(KINDS)) {
       K.name = name;
       for (let i = 0; i < K.max; i++) {
@@ -353,7 +377,8 @@ export class Wildlife {
     }
     this.birds = herd(birdGeometry(), material, caps.bird, 'wildlife-birds');
     this.squirrels = herd(squirrelGeometry(), material, caps.squirrel, 'wildlife-squirrels');
-    scene.add(this.birds, this.squirrels);
+    this.ducks = herd(duckGeometry(), material, caps.duck, 'wildlife-ducks');
+    scene.add(this.birds, this.squirrels, this.ducks);
     hitTargets.add(this);
   }
 
@@ -384,6 +409,8 @@ export class Wildlife {
     if (a.K.name === 'gull') {
       if (st === 'stand' || st === 'land') this.takeOff(a);
       else Object.assign(a, { flap: true, ft: range(1.2, 2), vy: 3 });
+    } else if (a.K.name === 'duck') {
+      if (st !== 'flee') this.paddleOff(a, x, z);
     } else if (a.K.name === 'song') {
       if (st === 'perch' || st === 'hop') this.flit(a, x, z);
     } else if (a.K.name === 'squirrel') {
@@ -441,6 +468,7 @@ export class Wildlife {
     a.yaw = rand() * TAU;
     a.air = 0;
     a.st = '';
+    a.frenzy = null;
   }
 
   free(K, n) {
@@ -452,7 +480,8 @@ export class Wildlife {
   populate(px, pz, day, settle) {
     for (const K of Object.values(KINDS)) {
       const night = day < 0.3;
-      const want = K.name === 'gull' ? (night ? 4 : K.max) : night ? (K.name === 'pigeon' || K.name === 'crow' ? Math.round(K.max / 2) : 0) : K.max;
+      const feeding = this.live.filter((f) => Math.hypot(f.x - px, f.z - pz) < FEED.see).length;
+      const want = K.name === 'gull' ? Math.min(K.max, (night ? 4 : 12) + feeding * FEED.gulls) : night ? (K.name === 'pigeon' || K.name === 'crow' || K.name === 'duck' ? Math.round(K.max / 2) : 0) : K.max;
       let have = 0;
       for (const a of this.agents) if (a.K === K && a.on) have++;
       for (const a of this.agents) {
@@ -465,6 +494,15 @@ export class Wildlife {
 
   spawn(K, px, pz, settle, room) {
     if (K.name === 'gull') {
+      const f = this.live.find((f) => Math.hypot(f.x - px, f.z - pz) < FEED.see && this.feeding(f) < FEED.gulls);
+      if (f) {
+        const a = this.free(K, 1)[0], ang = rand() * TAU, out = range(50, 80);
+        this.dress(a, K);
+        a.anchor = this.anchorNear(f.x, f.z);
+        Object.assign(a, { x: f.x + Math.cos(ang) * out, y: Math.max(heightAt(f.x, f.z), WATER_LEVEL) + range(14, 22), z: f.z + Math.sin(ang) * out, spread: 1, amp: 1 });
+        this.feed(a, f);
+        return 1;
+      }
       const list = [];
       this.shore.near(px, pz, GULL_RANGE, (s) => { if (Math.hypot(s.x - px, s.z - pz) < GULL_RANGE) list.push(s); });
       if (!list.length) return 0;
@@ -500,6 +538,7 @@ export class Wildlife {
       }
       return flock.length;
     }
+    if (K.name === 'duck') return this.spawnDucks(K, px, pz, room);
     if (K.name === 'song') {
       const list = [];
       this.trees.near(px, pz, RANGE, (t) => { const d = Math.hypot(t[0] - px, t[1] - pz); if (d < RANGE && (settle || d > 15)) list.push(t); });
@@ -537,6 +576,99 @@ export class Wildlife {
       return 1;
     }
     return 0;
+  }
+
+  feeding(f) {
+    let n = 0;
+    for (const a of this.agents) if (a.on && a.frenzy === f.id) n++;
+    return n;
+  }
+
+  anchorNear(x, z) {
+    let best = null, bd = GULL_RANGE;
+    this.shore.near(x, z, GULL_RANGE, (s) => { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } });
+    return best;
+  }
+
+  feed(a, f) {
+    Object.assign(a, { st: 'swarm', frenzy: f.id, fx: f.x, fz: f.z, cr: range(...FEED.r), cy: Math.max(heightAt(f.x, f.z), WATER_LEVEL) + range(...FEED.height), dir: rand() < 0.5 ? 1 : -1, dive: range(1, 5), diving: 0, gx: null });
+    a.w = range(6, 8.5) / a.cr;
+    a.ang = Math.atan2(a.z - f.z, a.x - f.x);
+  }
+
+  /** A flock of 2 to 4 ducks on a pond near (px, pz), or now and then a pair off the beach. */
+  spawnDucks(K, px, pz, room) {
+    const ponds = [];
+    this.ponds.near(px, pz, RANGE, (p) => { if (!ponds.includes(p) && Math.hypot((p.minx + p.maxx) / 2 - px, (p.minz + p.maxz) / 2 - pz) < RANGE + 40) ponds.push(p); });
+    let home = null;
+    if (ponds.length && rand() < 0.85) {
+      const pond = pick(ponds), spot = this.pondSpot(pond, pond.minx, pond.minz, pond.maxx, pond.maxz);
+      if (spot) home = { pond, x: spot[0], z: spot[1] };
+    } else {
+      const list = [];
+      this.shore.near(px, pz, RANGE, (s) => list.push(s));
+      if (list.length) {
+        const s = pick(list), x = s.x + s.sx * range(8, 22), z = s.z + s.sz * range(8, 22);
+        if (heightAt(x, z) < WATER_LEVEL - 0.4) home = { x, z };
+      }
+    }
+    if (!home || Math.hypot(home.x - px, home.z - pz) < 15) return 0;
+    const flock = this.free(K, Math.min(room, home.pond ? 2 + Math.floor(rand() * 3) : 2));
+    for (const a of flock) {
+      this.dress(a, K);
+      a.home = home;
+      a.x = home.x + range(-1.5, 1.5);
+      a.z = home.z + range(-1.5, 1.5);
+      if (!this.duckWater(a, a.x, a.z)) [a.x, a.z] = [home.x, home.z];
+      Object.assign(a, { st: 'rest', t: range(1, 6), dab: 0, y: this.duckLevel(a) });
+    }
+    return flock.length;
+  }
+
+  pondSpot(pond, minx, minz, maxx, maxz) {
+    for (let k = 0; k < 10; k++) {
+      const x = range(minx, maxx), z = range(minz, maxz);
+      if ([[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].every(([ox, oz]) => inArea(pond, x + ox, z + oz))) return [x, z];
+    }
+    return null;
+  }
+
+  duckWater(a, x, z) {
+    return a.home.pond ? inArea(a.home.pond, x, z) && inArea(a.home.pond, x + 1, z) && inArea(a.home.pond, x - 1, z) && inArea(a.home.pond, x, z + 1) && inArea(a.home.pond, x, z - 1) : heightAt(x, z) < WATER_LEVEL - 0.3;
+  }
+
+  duckLevel(a) {
+    return (a.home.pond ? heightAt(a.x, a.z) + 0.06 : WATER_LEVEL) - 0.04 + Math.sin(this.time * 2 + a.seed) * 0.008;
+  }
+
+  paddleOff(a, px, pz) {
+    const away = Math.atan2(a.x - px, a.z - pz), d = Math.hypot(a.x - px, a.z - pz);
+    for (let k = 0; k < 5; k++) {
+      const ang = away + range(-0.6, 0.6), x = a.x + Math.sin(ang) * range(5, 9), z = a.z + Math.cos(ang) * range(5, 9);
+      if (!this.duckWater(a, x, z)) continue;
+      Object.assign(a, { st: 'flee', gx: x, gz: z, dab: 0 });
+      if (this.time > this.quackAt) this.quack(a.x, a.z, Math.max(0.2, 1 - d / 30));
+      return;
+    }
+  }
+
+  duck(a, dt, px, pz) {
+    if (a.st !== 'flee' && Math.hypot(a.x - px, a.z - pz) < a.K.flee + Math.min(3, this.speed * 0.3)) this.paddleOff(a, px, pz);
+    if (a.st === 'rest') {
+      a.t -= dt;
+      a.dab -= dt;
+      if (a.dab <= 0 && rand() < dt * 0.15) a.dab = range(1.2, 2.4);
+      if (a.t <= 0) {
+        const h = a.home, spot = h.pond ? this.pondSpot(h.pond, h.x - 10, h.z - 10, h.x + 10, h.z + 10) : [h.x + range(-12, 12), h.z + range(-12, 12)];
+        if (spot && this.duckWater(a, spot[0], spot[1])) Object.assign(a, { st: 'swim', gx: spot[0], gz: spot[1] });
+        else a.t = range(1, 3);
+      }
+    } else if (this.walk(a, a.gx, a.gz, a.st === 'flee' ? 1.1 : 0.28, dt) === 0) {
+      Object.assign(a, { st: 'rest', t: range(3, 10) });
+    }
+    a.pitch += ((a.dab > 0 ? 1.25 : 0) - a.pitch) * Math.min(1, dt * 5);
+    a.roll = Math.sin(this.time * 1.7 + a.seed) * 0.05;
+    a.y = this.duckLevel(a) + (a.dab > 0 ? 0.08 * a.sc : 0);
   }
 
   circleOver(a, s) {
@@ -664,6 +796,44 @@ export class Wildlife {
 
   gull(a, dt, px, py, pz) {
     a.ph += dt * TAU * a.K.hz;
+    if (a.frenzy != null && !this.live.some((f) => f.id === a.frenzy)) {
+      a.frenzy = null;
+      if (a.anchor) this.takeOff(a);
+      else {
+        const out = rand() * TAU;
+        Object.assign(a, { st: 'leave', lx: a.x + Math.cos(out) * 300, ly: a.y + range(25, 40), lz: a.z + Math.sin(out) * 300, t: 25, flap: true });
+      }
+    }
+    if (a.st === 'swarm') {
+      a.ang += a.w * a.dir * dt;
+      a.dive -= dt;
+      if (a.dive <= 0 && !a.diving) a.diving = 1.4;
+      let ty = a.cy + Math.sin(this.time * 0.8 + a.seed) * 0.8;
+      if (a.diving > 0) {
+        a.diving -= dt;
+        ty = a.diving > 0.6 ? Math.max(heightAt(a.fx, a.fz), WATER_LEVEL) + 0.3 : a.cy;
+        if (a.diving <= 0) {
+          a.diving = 0;
+          a.dive = range(2, 7);
+        }
+      }
+      const lead = a.ang + 0.5 * a.dir, cr = a.diving > 0.6 ? a.cr * 0.5 : a.cr;
+      this.steer(a, a.fx + Math.cos(lead) * cr, ty, a.fz + Math.sin(lead) * cr, cr * a.w + 1, 2.4, dt);
+      a.spread += (1 - a.spread) * Math.min(1, dt * 4);
+      a.amp += ((a.diving > 0 ? 0.3 : 0.75) - a.amp) * Math.min(1, dt * 3);
+      return;
+    }
+    if (a.st === 'leave') {
+      this.steer(a, a.lx, a.ly, a.lz, 9, 1.2, dt);
+      a.amp += (0.8 - a.amp) * Math.min(1, dt * 3);
+      a.spread += (1 - a.spread) * Math.min(1, dt * 4);
+      if ((a.t -= dt) <= 0) a.on = false;
+      return;
+    }
+    if (a.st === 'soar' && rand() < dt * 0.2) {
+      const f = this.live.find((f) => Math.hypot(f.x - a.x, f.z - a.z) < FEED.join && this.feeding(f) < FEED.gulls + 2);
+      if (f) this.feed(a, f);
+    }
     if (a.st === 'soar') {
       a.ang += a.w * a.dir * dt;
       const lead = a.ang + 0.5 * a.dir;
@@ -961,6 +1131,7 @@ export class Wildlife {
 
   update(dt, pos, day = 1, inside = false) {
     this.time += dt;
+    this.live = this.frenzies() || [];
     const px = pos.x, py = pos.y, pz = pos.z;
     const moved = this.last ? Math.hypot(px - this.last.x, pz - this.last.z) : Infinity;
     const jump = moved > 40;
@@ -976,8 +1147,9 @@ export class Wildlife {
       for (const a of this.agents) {
         if (!a.on) continue;
         const d = Math.hypot(a.x - px, a.z - pz);
-        if (d > (a.K.name === 'gull' ? GULL_RANGE + 30 : DROP)) { a.on = false; continue; }
+        if (d > (a.frenzy != null ? FEED.see + 40 : a.K.name === 'gull' ? GULL_RANGE + 30 : DROP)) { a.on = false; continue; }
         if (a.K.name === 'gull') this.gull(a, dt, px, py, pz);
+        else if (a.K.name === 'duck') this.duck(a, dt, px, pz);
         else if (a.K.name === 'song') this.song(a, dt, px, py, pz);
         else if (a.K.name === 'squirrel') this.squirrel(a, dt, px, py, pz);
         else this.grounded(a, dt, px, py, pz);
@@ -986,6 +1158,7 @@ export class Wildlife {
     this.voices(dt, px, pz, day, inside);
     this.draw(this.birds, 'bird');
     this.draw(this.squirrels, 'squirrel');
+    this.draw(this.ducks, 'duck');
   }
 
   draw(mesh, kind) {
@@ -1026,9 +1199,15 @@ export class Wildlife {
       return best && { a: best, d: bd };
     };
     if (this.gullClock <= 0) {
-      this.gullClock = range(4, 12);
+      this.gullClock = nearest((a) => a.st === 'swarm', 150) ? range(0.8, 3) : range(4, 12);
       const g = nearest((a) => a.K.name === 'gull', 130);
       if (g) this.gullCry(g.a.x, g.a.z, 1 - g.d / 150);
+    }
+    this.quackClock -= dt;
+    if (this.quackClock <= 0) {
+      this.quackClock = range(6, 16);
+      const q = nearest((a) => a.K.name === 'duck', 35);
+      if (q && this.time > this.quackAt) this.quack(q.a.x, q.a.z, 1 - q.d / 40);
     }
     if (this.cooClock <= 0) {
       this.cooClock = range(5, 13);
@@ -1061,6 +1240,27 @@ export class Wildlife {
       o.connect(bp).connect(g).connect(lp);
       o.start(s);
       o.stop(s + dur + 0.05);
+    }
+  }
+
+  quack(x, z, vol) {
+    if (!this.sound.live()) return;
+    this.quackAt = this.time + 1.5;
+    const ctx = this.sound.ctx, out = this.sound.out(this.sound.panTo(x, z)), t0 = ctx.currentTime + 0.03, n = 2 + Math.floor(rand() * 3), f = range(380, 460);
+    for (let i = 0; i < n; i++) {
+      const s = t0 + i * range(0.2, 0.26), o = ctx.createOscillator(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), v = 0.045 * vol * (1 - i / (n + 1));
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f * 1.1, s);
+      o.frequency.exponentialRampToValueAtTime(f * 0.82, s + 0.14);
+      bp.type = 'bandpass';
+      bp.frequency.value = 1150;
+      bp.Q.value = 3;
+      g.gain.setValueAtTime(0, s);
+      g.gain.linearRampToValueAtTime(v, s + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.16);
+      o.connect(bp).connect(g).connect(out);
+      o.start(s);
+      o.stop(s + 0.2);
     }
   }
 
