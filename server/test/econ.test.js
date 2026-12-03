@@ -454,7 +454,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
     const landed = apply(s, { t: 'land', won: true, q: clean(legend) }, { now, meter, server: true });
     expect(landed.ok && landed.g).toBe(3);
     expect(Object.keys(s.fishbook.species)).toEqual([legend.id]);
-    expect(catchEvent('x', landed.line)).toEqual({ kind: 'fish', account: 'x', id: legend.id, shiny: legend.shiny, amb: 1 });
+    expect(catchEvent('x', landed.line)).toEqual({ kind: 'fish', account: 'x', id: legend.id, shiny: legend.shiny, kg: expect.any(Number), amb: 1 });
     const s2 = veteran(), m2 = {};
     m2.line = { ...took.ambush };
     expect(apply(s2, { t: 'land', won: false }, { now, meter: m2, server: true })).toEqual({ ok: true, sk: 0 });
