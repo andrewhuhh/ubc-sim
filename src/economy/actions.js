@@ -350,7 +350,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!ZONES[a.zone]) return { ok: false, err: 'bad_zone' };
       if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
       const rod = ROD[a.rod] && w.owned.includes(a.rod) ? ROD[a.rod] : null;
-      const d = a.perfect ? rod?.cast?.far ?? LINE.far : num(a.d, LINE.near, LINE.far) ?? LINE.far;
+      if (rod?.salt && ZONES[a.zone].fresh) return { ok: false, err: 'salt' };
+      const k = rod?.reach ?? 1, d = a.perfect ? (rod?.cast?.far ?? LINE.far) * k : num(a.d, LINE.near * k, LINE.far * k) ?? LINE.far * k;
       const at = point(a.at), from = point(a.p);
       if (a.boat && (!from || !seaAt(...from) || offshoreZone(...from) !== a.zone)) return { ok: false, err: 'bad_spot' };
       if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit') && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
