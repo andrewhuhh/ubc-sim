@@ -69,7 +69,7 @@ Other counts:
 | Sewing kit (K) | `ui/sewing/*` | `.sew-*` (52 rules) | code only | Being reworked into Parcels by UBCS-135. |
 | Casino rails and tables | `activities/casino/rail.js` | `.tr-*` (39 rules) | code only | Wood/felt skin with its own chip, plaque and timer styles. |
 | Fishing UI (charge, reel, catch card, frenzy) | `activities/fishing/*` | `#fish-*`, `.fc-*`, `.fr-*` (96 rules) | code only | Four spring cubic-beziers that differ only slightly. |
-| Shops, clubs, venues, trials | `activities/shops`, `kit/clubkit.js` | `ClubUI` panels on `.ui-card`, `.t-*`, `.cc-*`, `.sb-*`, `#club-*` | code only | Closest to the kit already. |
+| Shops, clubs, venues | `activities/shops`, `kit/clubkit.js` | `ClubUI` panels on `.ui-card`, `.t-*`, `.cc-*`, `.sb-*`, `#club-*` | code only | Closest to the kit already. |
 | Touch controls | `ui/touch.js` | `touch.css` | phone | |
 | Update banner, credits, FPS / resource view | `core/version.js`, `ui/devpanel.js` | `#update` (`.ui-card`), `#devpanel` | desktop | |
 

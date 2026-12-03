@@ -42,24 +42,7 @@ body.touch .hud-key { display: none; }
 .label.player.talking::before { content: ''; display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f2a900' stroke-width='2.4' stroke-linecap='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3' fill='%23f2a900'/%3E%3Cpath d='M5 11a7 7 0 0 0 14 0M12 18v3'/%3E%3C/svg%3E") center / contain no-repeat; filter: drop-shadow(0 0 2px rgba(0, 14, 36, 0.9)); animation-name: voice-pulse; }
 .label.player.talking { color: var(--ui-gold-hi); }
 @keyframes voice-pulse { from { opacity: 0.55; transform: scale(0.9); } to { opacity: 1; transform: scale(1.1); } }
-#run { top: calc(var(--ui-edge) + var(--ui-safe-t) + 212px); left: calc(var(--ui-edge) + var(--ui-safe-l)); width: 240px; font-size: var(--ui-t-sm); }
 @keyframes wallet-delta { 0% { opacity: 0; transform: translateY(6px); } 12% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
-.run-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 800; color: var(--ui-text-strong); }
-.run-head b { font-variant-numeric: tabular-nums; font-size: var(--ui-t-lg); }
-#run-list { margin: var(--ui-s2) 0; }
-#run-list li { padding: var(--ui-s1) var(--ui-s0); gap: var(--ui-s2); }
-#run-list li::before { content: ''; width: 9px; height: 9px; flex: none; border: 1.5px solid var(--ui-line); border-radius: 50%; }
-#run-list li.done { color: var(--ui-text-3); text-decoration: line-through; }
-#run-list li.done::before { background: var(--ui-gold); }
-#run:not([data-live]) .ui-meter, #run[data-lobby] .ui-meter, #run-foot:empty { display: none; }
-#run-list li.ready::before { background: var(--ui-green); border-color: var(--ui-green); }
-#run-list li.me { font-weight: 700; }
-#run-list li span { margin-left: auto; color: var(--ui-text-3); font-size: var(--ui-t-xs); }
-#run-list li.place::before { display: none; }
-#run-list li.place b { width: 14px; flex: none; }
-#run-list li.field::before { display: none; }
-#run-list li.field { color: var(--ui-text-3); }
-#run-foot { font-size: var(--ui-t-xs); color: var(--ui-text-2); margin-bottom: var(--ui-s2); }
 #location { left: calc(var(--ui-edge) + var(--ui-safe-l)); bottom: calc(var(--ui-edge) + var(--ui-safe-b)); display: flex; flex-direction: column; max-width: 46vw; }
 #location b { font: var(--ui-w-bold) var(--ui-t-h) / var(--ui-lh-tight) var(--ui-font-display); letter-spacing: 0.01em; }
 #location span { color: var(--ui-gold-hi); font: var(--ui-w-bold) var(--ui-t-xs) / var(--ui-lh-body) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; }

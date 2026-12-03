@@ -1,8 +1,8 @@
 // Races through the server (server/race.js): the route's lobby, then the race instance. The Race object runs the
 // lobby timer, the go, the gates and the finish order; this side holds the socket, streams the player's position at
 // RACE.hz while racing and shows the other racers from the instance's stream, interpolated RACE.delay ms behind the
-// server's clock (net.steer overrides their world-room positions until the results). TimeTrials runs the course
-// and the panel; it hears the go, its own finish and the results through the callbacks.
+// server's clock (net.steer overrides their world-room positions until the results). The minigame that owns a
+// course runs it and its panel; it hears the go, its own finish and the results through the callbacks.
 import { RACE } from '../../net/protocol.js';
 import { raceSocket, raceOnline } from '../../net/race.js';
 import { serverClock } from '../../core/realtime.js';

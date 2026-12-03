@@ -8,7 +8,7 @@ const REAL = [
   'src/core/realtime.js',
   'src/activities/casino/',
   'src/activities/study/',
-  'src/activities/trials/',
+  'src/activities/races/',
   'src/activities/farm/farming.js',
   'src/activities/farm/farmloot.js',
   'src/activities/foraging/fungiloot.js',
