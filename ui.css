@@ -164,6 +164,9 @@ label.ui-row { cursor: pointer; }
 [data-pop]:not([data-live]):not(.ui-toast):not(.ui-ink):not(#table-rail) { padding-right: calc(var(--ui-s4) + 28px) !important; }
 [data-pop]:not(.ui-toast):not(.ui-ink) > .ui-x { top: var(--ui-s2); right: var(--ui-s2); border-color: var(--ui-line-soft); background: transparent; box-shadow: none; }
 [data-pop]:not(.ui-toast):not(.ui-ink) > .ui-x:hover { border-color: var(--ui-line); background: var(--ui-paper-2); }
+[data-pop]:is(.ui-toast, .ui-ink):not([data-live]) { padding-inline: calc(var(--ui-s3) + 24px) !important; }
+[data-pop]:is(.ui-toast, .ui-ink) > .ui-x { top: 50%; right: var(--ui-s2); width: 22px; height: 22px; border-color: var(--ui-line-on-shade); background: transparent; box-shadow: none; color: var(--ui-on-shade); font-size: var(--ui-t-ml); transform: translateY(-50%); }
+[data-pop]:is(.ui-toast, .ui-ink) > .ui-x:hover { border-color: var(--ui-on-shade-2); background: var(--ui-line-on-shade); }
 [data-timed]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 3px; height: 3px; border-radius: 2px; background: var(--ui-gold); transform-origin: left center; animation: ui-drain var(--ui-drain, 5s) linear forwards; pointer-events: none; }
 [data-live][data-timed]::after { display: none; }
 @keyframes ui-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
