@@ -6,6 +6,7 @@ import { AO_TILE, AO_SPAN } from './occlusion.js';
 import { STYLE } from './style.js';
 import { NOISE_GLSL } from './noise.js';
 import { ATMOS, ATMOS_FOG, POST_ATMOS } from './atmosphere.js';
+import { WEATHERING, WEATHER_DECL } from './weathering.js';
 
 const f = (v) => v.toFixed(4);
 const { ao: AOS, vary: VARY } = STYLE;
@@ -159,6 +160,7 @@ const FRAG_DECL = [
   'uniform vec2 uAOAmt;',
   '#endif',
   NOISE_GLSL,
+  WEATHER_DECL,
   'uniform float uVary;',
   'uniform vec4 uAtmos, uAtmosSun;',
   'uniform vec3 uAtmosTint;',
@@ -203,6 +205,13 @@ const FRAG_PREP = [
   '    paintSurfV = asph * ( gd.r - 0.5 + ( gw.r - 0.5 ) * 1.3 ) + conc * ( gd.g - 0.55 + ( gw.g - 0.5 ) * 0.9 ) + grav * ( gd.b - 0.45 + ( gw.b - 0.5 ) * 0.8 )',
   '      + pav * ( gd.a - 0.55 ) + trk * ( gd.r - 0.5 ) * 0.4 + ( asph + conc + grav ) * ( gw.a - 0.5 ) * 0.08;',
   '    paintSurfV *= uSurf;',
+  '    if ( uWeather.x > 0.0 ) {',
+  '      vec2 gc = floor( vPaintPos.xz / 0.6 );',
+  '      vec2 go = vPaintPos.xz - ( gc + 0.2 + 0.6 * vec2( lookHash( gc + 1.3 ), lookHash( gc + 5.1 ) ) ) * 0.6;',
+  '      float gum = ( conc + pav ) * step( 0.93, lookHash( gc + 3.7 ) ) * ( 1.0 - smoothstep( 0.022, 0.04, length( go ) ) ) * ( 1.0 - smoothstep( 8.0, 18.0, length( vViewPosition ) ) );',
+  '      float oil = asph * smoothstep( 0.6, 0.78, lookFbm( vPaintPos.xz * 0.35 ) );',
+  '      diffuseColor.rgb *= 1.0 - uWeather.x * ( 0.45 * gum + 0.2 * oil );',
+  '    }',
   '    diffuseColor.rgb *= 1.0 + paintSurfV * 0.9;',
   '    paintH = paintSurfV * 0.006 * ( 1.0 - smoothstep( 12.0, 40.0, length( vViewPosition ) ) );',
   '  }',
@@ -337,7 +346,7 @@ export function paintMaterial(material, { fade = false, far = false, sway = fals
   else if (snow) material.defines = { ...material.defines, PAINT_SNOW: '' };
   if (ao) material.defines = { ...material.defines, PAINT_AO: '' };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, PAINT, FOLIAGE, ATMOS);
+    Object.assign(shader.uniforms, PAINT, FOLIAGE, ATMOS, WEATHERING);
     let vert = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace('#include <project_vertex>', VERT_BODY);
