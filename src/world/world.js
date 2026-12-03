@@ -13,6 +13,7 @@ import { addPools } from './pools.js';
 import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addMarkings } from './markings.js';
+import { addPlazas } from './plazas.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
 import { colliders, ARCH, POST } from './colliders.js';
@@ -373,6 +374,7 @@ export function buildWorld(data, renderer) {
     kept.push(l);
   }
 
+  if (DISTRICT === 'ubc') addPlazas({ data, group, paint: paintMaterial });
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);
