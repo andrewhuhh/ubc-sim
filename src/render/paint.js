@@ -273,12 +273,13 @@ const FRAG_PREP = [
 const FADE = [
   '#include <clipping_planes_fragment>',
   '{',
-  '  float a = smoothstep( 1.5, 6.0, distance( vPaintPos, cameraPosition ) );',
+  '  float a = smoothstep( 4.5, 7.0, distance( vPaintPos, cameraPosition ) );',
   '  vec3 ab = uFocus - cameraPosition;',
   '  float t = dot( vPaintPos - cameraPosition, ab ) / max( dot( ab, ab ), 1e-4 );',
   '  float tf = 1.0 - smoothstep( 1.0 - 1.4 / length( ab ), 1.0 - 0.6 / length( ab ), t );',
-  '  if ( t > 0.0 && tf > 0.0 ) { float r = mix( 5.5, 1.8, t ); a = min( a, mix( 1.0, smoothstep( r * 0.55, r, distance( vPaintPos, cameraPosition + ab * t ) ), tf ) ); }',
-  '  if ( a < 0.999 && a < bayer4( gl_FragCoord.xy ) ) discard;',
+  '  if ( t > 0.0 && tf > 0.0 ) { float r = mix( 5.5, 1.8, t ); a = min( a, mix( 1.0, smoothstep( r * 0.75, r, distance( vPaintPos, cameraPosition + ab * t ) ), tf ) ); }',
+  '  a = smoothstep( 0.3, 0.7, a );',
+  '  if ( a < 0.999 && a < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;',
   '}',
 ].join('\n');
 
