@@ -246,16 +246,16 @@ export function leafTexture() {
       cord(x0 + Math.cos(ang) * d, y0 + Math.sin(ang) * d, ang + side * (0.55 + r() * 0.3), len * (depth > 1 ? 0.42 : 0.5) * (1 - t * 0.55) * (0.8 + r() * 0.4), w * 0.72, v + 14 + r() * 18, depth - 1);
     }
   };
-  for (let k = 0; k < 10; k++) {
-    const t = 0.1 + (k / 9) * 0.75;
+  for (let k = 0; k < 14; k++) {
+    const t = 0.08 + (k / 13) * 0.8;
     g.fillStyle = grey(158 + r() * 10);
     g.beginPath();
-    g.ellipse(262 + t * 186, 192 + (r() - 0.5) * 6, 12, 40 * env(t) * (0.6 + r() * 0.3), 0, 0, Math.PI * 2);
+    g.ellipse(262 + t * 186, 192 + (r() - 0.5) * 6, 14, 50 * env(t) * (0.7 + r() * 0.25), 0, 0, Math.PI * 2);
     g.fill();
   }
   for (let k = 0, x = 266; x < 432; k++, x += 13 + r() * 5) {
     const t = (x - 262) / 186, side = k % 2 ? 1 : -1;
-    cord(x, 192, side * (0.62 + r() * 0.3), 62 * env(t) * (0.85 + r() * 0.3), 4.6, 168 + r() * 20, 2);
+    cord(x, 192, side * (0.62 + r() * 0.3), 62 * env(t) * (0.85 + r() * 0.3), 5.4, 168 + r() * 20, 2);
   }
   stroke(168, 5, 262, 192, 452, 192);
   g.fillStyle = '#ffffff';
@@ -439,11 +439,16 @@ function broadModel(form, seed, lod) {
 const HEMLOCK = 6;
 const HEMLOCK_DIMS = { name: 'western hemlock', H: 30, R: 4.3, base: 3.4, conifer: true };
 const CONIFER = {
-  [FIR]: { gap: 2.1, per: 5, reach: 1.25, power: 0.85, mid: [0.02, 0.14], tip: [-0.24, 0.1], width: 0.85, bare: 0.25, hang: 0, trunk: [0.6, 0.07, 1.2], nod: 0, stubs: 2, bark: '#4d3e35', uv: 'needle' },
-  [HEMLOCK]: { gap: 2.2, per: 5, reach: 1.2, power: 0.95, mid: [-0.1, -0.02], tip: [-0.46, -0.3], width: 0.9, bare: 0.22, hang: 0, trunk: [0.5, 0.06, 1.25], nod: 1.1, stubs: 1, bark: '#574a42', uv: 'needle' },
-  [CEDAR]: { gap: 2.2, per: 5, reach: 1.2, power: 1, mid: [-0.3, -0.18], tip: [-0.12, -0.02], width: 0.9, bare: 0.25, hang: 1, trunk: [0.62, 0.07, 1.8], nod: 0.6, stubs: 0, bark: '#6b4a3a', uv: 'cedar' },
+  [FIR]: { gap: 2.1, per: 5, thin: [0.4, 0.7], curve: 0.5, reach: 1.25, power: 0.85, mid: [0.02, 0.14], tip: [-0.24, 0.1], width: 0.85, bare: 0.25, hang: 0, trunk: [0.6, 0.07, 1.2], nod: 0, stubs: 2, bark: '#4d3e35', uv: 'needle' },
+  [HEMLOCK]: { gap: 2.2, per: 5, thin: [0.6, 0.85], curve: 1, reach: 1.2, power: 0.95, mid: [-0.1, -0.02], tip: [-0.46, -0.3], width: 0.9, bare: 0.22, hang: 0, trunk: [0.5, 0.06, 1.25], nod: 1.1, stubs: 0, bark: '#574a42', uv: 'needle' },
+  [CEDAR]: { gap: 2.2, per: 5, thin: [0.6, 0.85], curve: 1, reach: 1.2, power: 0.85, mid: [-0.3, -0.18], tip: [-0.12, -0.02], width: 1.05, bare: 0.25, hang: 1, trunk: [0.62, 0.07, 1.8], nod: 0.6, stubs: 0, bark: '#6b4a3a', uv: 'cedar' },
 };
 const CONES = new Set([FIR, CEDAR, HEMLOCK]);
+// aKind for conifers: still evergreen to render/foliage.js (below 0.5), but apart from the broadleaf evergreens, so
+// branch gaps (CONE_GAPS) only thin conifers: Douglas fir most, hemlock and cedar a little. Branch phases stay below
+// 0.8; the core sprays and the leader sit above it and are never dropped.
+const CONE_KIND = { [FIR]: 0.1, [HEMLOCK]: 0.2, [CEDAR]: 0.3 };
+const CONE_GAPS = '( fKind > 0.05 && fKind < 0.5 && aBranch.y < 0.8 && fract( aBranch.y * 57.31 + fTree * 7.73 ) < ( fKind < 0.15 ? 0.1 : 0.035 ) )';
 const UP = new THREE.Vector3(0, 1, 0);
 
 // A spray card along pts (Vector3s): its width runs across side, rolled by roll about the local axis; narrow at the
@@ -476,7 +481,7 @@ function coniferModel(form, seed) {
   const uv = C.uv === 'cedar' ? CEDAR_UV : NEEDLE_UV;
   const crownP = [0, (S.base + S.H) / 2, S.R * 0.5, (S.H - S.base) / 2];
   const [r0, r1, flare] = C.trunk;
-  tube(G, [V(0, 0, 0), V(0, 1.2, 0), V(0, S.H * 0.4, 0), V(0, S.H * 0.92, 0)], [r0 * flare, r0, r0 * 0.45, r1], 5, C.bark, 0, 0.15, 0, crownP);
+  tube(G, [V(0, 0, 0), V(0, 1.2, 0), V(0, S.H * 0.4, 0), V(0, S.H * 0.92, 0)], [r0 * flare, r0, r0 * 0.38, r1], 5, C.bark, 0, 0.15, 0, crownP);
   for (let i = 0; i < C.stubs; i++) {
     const y = S.base * (0.35 + r() * 0.6), a = r() * Math.PI * 2, l = 0.5 + r() * 0.9;
     tube(G, [V(0, y, 0), V(Math.cos(a) * l, y - l * 0.25, Math.sin(a) * l)], [0.06, 0.02], 3, C.bark, 0, 0.05, 0, crownP);
@@ -485,39 +490,40 @@ function coniferModel(form, seed) {
   let k = 0;
   for (let y = S.base + r() * 0.4; y < S.H - 2.2; y += C.gap * (0.8 + r() * 0.4) * (1 - ((y - S.base) / (S.H - S.base)) * 0.35), k++) {
     const t = (y - S.base) / (S.H - S.base);
-    const n = C.per - (t > 0.4 ? 1 : 0) - (t > 0.7 ? 1 : 0) - (r() < 0.25 ? 1 : 0);
+    const n = C.per - (t > C.thin[0] ? 1 : 0) - (t > C.thin[1] ? 1 : 0) - (r() < 0.25 ? 1 : 0);
     const off = k * 2.4 + r();
     for (let i = 0; i < n; i++) {
       const a = off + (i / n) * Math.PI * 2 + (r() - 0.5) * 0.9;
       const L = (S.R * C.reach * Math.pow(1 - t, C.power) + 0.6) * (0.72 + r() * 0.5);
       const dir = V(Math.cos(a), 0, Math.sin(a)), side = V(-dir.z, 0, dir.x);
-      const p0 = dir.clone().multiplyScalar(0.2).setY(y);
+      const p0 = dir.clone().multiplyScalar(0.1).setY(y);
       const p1 = dir.clone().multiplyScalar(L * 0.52).setY(y + L * lerp2(C.mid, t));
       const p2 = dir.clone().multiplyScalar(L).setY(y + L * lerp2(C.tip, t) - L * (r() - 0.5) * 0.12);
-      const phase = r();
+      const phase = r() * 0.8;
       if (t < C.bare && L > 1.4) tube(G, [p0, p1.clone().lerp(p2, 0.5)], [0.05 + 0.07 * (1 - t), 0.025], 3, C.bark, 0.05, 0.45, phase, crownP);
-      const tip = p2.clone().addScaledVector(dir, L * 0.12);
-      spray(G, t < 0.5 ? [p0.clone().lerp(p1, 0.25), p1.clone().lerp(p2, 0.3), tip] : [p0.clone().lerp(p1, 0.25), tip], side, L * C.width, (r() - 0.5) * 1.1, uv, 0, S, [0.15, 0.6, phase]);
+      const tip = p2.clone().addScaledVector(dir, L * 0.12), bend = p1.clone().lerp(p2, 0.3);
+      spray(G, t < C.curve ? [p0.clone().lerp(p1, 0.12), bend, tip] : [p0.clone().lerp(p1, 0.12), tip], side, L * C.width, (r() - 0.5) * 1.1, uv, 0, S, [0.15, 0.6, phase]);
       if (t < 0.45 && L > 1.6) spray(G, [p0.clone().lerp(p1, 0.6), p1.clone().lerp(p2, 0.75)], side, L * C.width * 0.6, (r() < 0.5 ? -1 : 1) * (0.9 + r() * 0.4), uv, -0.1, S, [0.2, 0.5, phase]);
       if (C.hang && L > 1.3) {
-        const at = p1.clone().lerp(p2, 0.3 + r() * 0.4), drop = L * (0.4 + r() * 0.2);
-        spray(G, [at, at.clone().addScaledVector(dir, drop * 0.3).setY(at.y - drop)], side, L * 0.42, (r() - 0.5) * 0.6, uv, 0.05, S, [0.3, 0.6, phase]);
+        const at = bend.clone().lerp(tip, 0.2 + r() * 0.4), drop = L * (0.4 + r() * 0.2);
+        spray(G, [at, at.clone().addScaledVector(dir, drop * 0.3).setY(at.y - drop)], side, L * 0.55, (r() - 0.5) * 0.6, uv, 0.05, S, [0.3, 0.6, phase]);
       }
     }
   }
   for (let i = 0; i < 4; i++) {
     const a = i * Math.PI / 2 + r() * 0.6, y0 = S.base + (S.H - S.base) * (0.2 + i * 0.12), w = S.R * (0.9 - i * 0.12);
-    spray(G, [V(0, y0, 0), V(0, S.H - 2, 0)], V(Math.cos(a), 0, Math.sin(a)), w, 0, uv, -0.2, S, [0.05, 0.1, r()]);
+    spray(G, [V(0, y0, 0), V(0, S.H - 2, 0)], V(Math.cos(a), 0, Math.sin(a)), w, 0, uv, -0.2, S, [0.05, 0.1, 0.8 + r() * 0.2]);
   }
-  const lead = [V(0, S.H - 3.6, 0), V(C.nod * 0.15, S.H - 1.6, 0), V(C.nod * 0.7, S.H - 0.2 - C.nod * 0.55, 0)];
-  for (const [sx, sz] of [[0, 1], [1, 0]]) spray(G, lead, V(sx, 0, sz), 1.7, 0, uv, 0.15, S, [0.3, 0.6, r()]);
+  const lead = [V(0, S.H - 3.8, 0)];
+  for (const bend of [0.1, 0.45, 1, 1.6]) lead.push(lead[lead.length - 1].clone().add(V(Math.sin(bend * C.nod), Math.cos(bend * C.nod), 0).multiplyScalar(1.05 - bend * 0.2)));
+  for (const [sx, sz] of [[0, 1], [0.7, 0.7]]) spray(G, lead, V(sx, 0, sz).normalize(), 1.5, 0, uv, 0.15, S, [0.3, 0.6, 0.8 + r() * 0.2]);
   return G.geometry();
 }
 
 function treeModel(form, lod = false) {
   if (CONES.has(form) && lod) return null;
   const geo = CONES.has(form) ? coniferModel(form, 31 + form * 17) : broadModel(form, 11 + form * 13, lod);
-  geo.setAttribute('aKind', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(KIND_OF[form] ?? KIND.evergreen), 1));
+  geo.setAttribute('aKind', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(KIND_OF[form] ?? CONE_KIND[form] ?? KIND.evergreen), 1));
   return geo;
 }
 
@@ -625,7 +631,7 @@ export function leafMaterial(sway = true, tree = false) {
     '  float fKind = ' + (tree ? 'aKind' : 'fract( fAnchor.x * 0.37 + fAnchor.y * 0.61 ) < 0.5 ? 5.0 : 6.0') + ';',
     SEASON_PLANT,
     tree ? '  float fCard = fract( aBranch.y * 5.37 ) * 0.5 + ( 1.0 - aBranch.z ) * 0.5;' : '  float fCard = 0.5;',
-    tree ? '  if ( vLeaf > 0.5 && ( fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) || ( fKind < 0.5 && fract( aBranch.y * 57.31 + fTree * 7.73 ) < 0.12 ) ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );' : '',
+    tree ? '  if ( ( vLeaf > 0.5 && fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) || ' + CONE_GAPS + ' ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );' : '',
     '  float fUp = inverseTransformDirection( transformedNormal, viewMatrix ).y;',
     '  vColor.rgb = mix( mix( vColor.rgb, foliageSnow( vColor.rgb, fUp ), 0.55 ), foliageSnow( foliageLeaves( vColor.rgb, fKind, fTree, fCard ), fUp ), vLeaf );',
     '}',
@@ -677,7 +683,7 @@ export function addTrees(group, trees, renderer) {
         '  vec2 fAnchor = ( modelMatrix * instanceMatrix[ 3 ] ).xz;',
         '  float fKind = aKind;',
         SEASON_PLANT,
-        '  if ( 1.0 - step( 0.9, uv.x ) * step( 0.5, uv.y ) > 0.5 && ( fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) || ( fKind < 0.5 && fract( aBranch.y * 57.31 + fTree * 7.73 ) < 0.12 ) ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );',
+        '  if ( ( 1.0 - step( 0.9, uv.x ) * step( 0.5, uv.y ) > 0.5 && fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) || ' + CONE_GAPS + ' ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );',
         '}',
       ].join('\n'));
   };
