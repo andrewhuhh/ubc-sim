@@ -11,7 +11,7 @@ import { PRODUCE, RIPE as MONTHS, pickable } from './farmproduce.js';
 import { OrderBoard } from './orderboard.js';
 import { heldModel } from '../carry/carrymodels.js';
 import { nameOf } from '../../economy/prices.js';
-import { add as stash, pack } from '../../economy/inventory.js';
+import { add as stash, pack, FULL } from '../../economy/inventory.js';
 import { stat } from '../../core/stats.js';
 import { gameNow } from '../../net/clock.js';
 
@@ -1037,7 +1037,7 @@ export class Farm {
     const item = this.pickOf(it.k);
     const stored = stash({ k: 'produce', id: item[0] });
     if (!stored) {
-      this.ctx.toast('Backpack full', 1600);
+      this.ctx.toast(FULL, 2200);
       return true;
     }
     this.picked.add(it.k);
