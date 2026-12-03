@@ -191,9 +191,9 @@ export class Traffic {
   honk(it, focus) {
     const sound = this.ctx.sound, d = Math.hypot(it.x - focus.x, it.z - focus.z);
     if (!sound?.live() || d > 80) return;
-    const ac = sound.ctx, t = ac.currentTime, out = sound.out(sound.panTo(it.x, it.z)), g = ac.createGain();
+    const ac = sound.ctx, t = ac.currentTime, out = sound.out(sound.panTo(it.x, it.z), true), g = ac.createGain();
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.05 * (1 - d / 80), t + 0.02);
+    g.gain.linearRampToValueAtTime(sound.cap.horn * (1 - d / 80), t + 0.02);
     g.gain.setTargetAtTime(0, t + 0.35, 0.03);
     for (const hz of it.T.spec.horn) {
       const o = ac.createOscillator();
