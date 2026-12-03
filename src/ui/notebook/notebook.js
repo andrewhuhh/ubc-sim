@@ -164,6 +164,7 @@ export class Notebook {
   build() {
     const root = (this.root = document.createElement('div'));
     root.id = 'notebook';
+    root.className = 'ui-print';
     root.hidden = true;
     root.innerHTML = '<div class="nb-book" role="dialog" aria-label="Notebook"><div class="nb-tabs">' + SECTIONS.map(([id, label, color]) => '<button type="button" data-sec="' + id + '" style="--tab:' + color + '">' + label + '</button>').join('') + '</div>'
       + '<div class="nb-page l"></div><div class="nb-page r"></div><button type="button" class="nb-turn prev" aria-label="Previous page"></button><button type="button" class="nb-turn next" aria-label="Next page"></button></div>'

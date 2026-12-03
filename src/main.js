@@ -78,7 +78,7 @@ import { Seats } from './world/furniture.js';
 import { Props } from './world/props.js';
 import { Driving, authority } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
-import { dismissable, dismiss, dismissedAt, autoclose } from './ui/ui.js';
+import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.js';
 import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
 import { onWallet, money } from './economy/wallet.js';
@@ -1680,6 +1680,7 @@ function frame(now) {
   prof.lap('driving');
   const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherLook(), shadows: !!QUALITY.shadows });
   world.setWindowGlow(lit.glow, lit.day);
+  setNight(lit.day);
   traffic.light(lit.day);
   lightPool.update(dt, lit.glow, P.pos, camera);
   prof.lap('sky');

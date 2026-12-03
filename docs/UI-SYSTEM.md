@@ -53,7 +53,8 @@ Scale: `--ui-t-2xs` 11, `-xs` 12, `-sm` 13, `-md` 14, `-ml` 16, `-lg` 18, `-h` 2
 | Display (hero numbers, big money) | Condensed | 800 | 3xl | 1 | 0 | as written |
 | Title (panel, dialog, app) | Condensed | 700 | xl (h on phone sheets) | 1.1 | 0.01em | as written |
 | Heading (section in a panel) | Condensed | 700 | sm | 1.2 | 0.08em | UPPER |
-| Label (kicker, tab, pill, button) | Condensed | 700 | sm to ml | 1 | 0.06em at sm, 0.04em at ml | UPPER |
+| Label (kicker, tab, pill, `.ui-btn`) | Condensed | 700 | sm to ml | 1 | 0.06em at sm, 0.04em at ml | UPPER |
+| Prompt (HUD action prompts, cues) | Condensed | 700 | lg (ml in the world) | 1 | 0.01em | as written |
 | Body | Barlow | 500 | md (ml on touch) | 1.4 | 0 | as written |
 | Body strong (row titles, item names) | Barlow | 600 | md | 1.2 | 0 | as written |
 | Small (hints, meta) | Barlow | 500 | xs | 1.35 | 0 | as written |
@@ -87,10 +88,15 @@ Nested corners stay concentric: a container sets `--ui-r-outer` and `--ui-pad`, 
 | World | none | | text and marks drawn on the 3D scene |
 | HUD | `--ui-surface-hud` | navy at 84% with a 12 px blur | prompts, toasts, HUD cards and buttons |
 | Panel | `--ui-surface` | navy at 94% with a 16 px blur | panels, dialogs, sheets, the phone screen |
-| Sunken | `--ui-sunken` | darker navy | groups, inputs, tracks, preview wells |
+| Sunken | `--ui-sunken` | darker navy | inputs, key caps, tracks, preview wells |
 | Raised | `--ui-raised` | lighter navy | buttons, tiles and rows you can act on |
+| Tint | `--ui-tint` | white at 5% | a quiet card on a surface: groups, tiles, phone cards |
+| Deep | `--ui-deep` | darkest navy | a full-screen backdrop: the phone screen |
+| Print | `.ui-print` | light paper | in-world printed material only: the notebook, the inventory book, the bus-stop board, the tips guidebook |
 
 Every surface has a 1 px edge (`--ui-edge-line`) and a 1 px inner top highlight (`--ui-lip`). Shadows go by level: `--ui-shadow-sm` for HUD, `--ui-shadow` for panels, and `--ui-shadow-lg` for dialogs and the phone. Shadows are soft and dark; there are no hard offset drops.
+
+`.ui-print` is a scope, not a colour: it resets the surface and text tokens to light paper and navy ink for everything inside it, so components there keep working unchanged. Don't use it for new screens.
 
 Scrims: `--ui-scrim-1` behind a sheet that leaves the world playable, `--ui-scrim-2` behind a dialog, and `--ui-scrim-3` behind full-screen overlays.
 
@@ -146,16 +152,18 @@ Rules: an element entering fades in and moves at most 8 px (or scales up from 0.
 
 **List row** (`.ui-row`, `.ui-item`): minimum height `--ui-hit`, left and right inset `--ui-inset`, gap `--ui-gap`. The leading icon is `--ui-icon-xl` with `--ui-r` corners; the title uses Body strong, the meta line uses Small in `--ui-text-2`, and a control or value trails. Rows in a group are divided by a 1 px `--ui-line-soft` line.
 
-**Button** (`.ui-btn`, `button`): 32 px tall (`.sm` 28, `.lg` 44), left and right inset `--ui-inset` (`--ui-inset-lg` for `.lg`), `--ui-r-sm`, Label type. The default is `--ui-raised` with an edge line and lip. Primary is a gold fill with navy text and no edge. Ghost has no fill and no edge. An icon-only button is square at its height.
+**Button** (`.ui-btn`): 32 px tall (`.sm` 28, `.lg` 44), left and right inset `--ui-inset` (`--ui-inset-lg` for `.lg`), `--ui-r-sm`, Label type. The default is `--ui-raised` with an edge line and lip. Primary is a gold fill with navy text and no edge. Ghost has no fill and no edge. An icon-only button is square at its height. A bare `<button>` without `.ui-btn` gets the same shape in Body strong and keeps its case, because bare buttons often carry names from data (items, people, places).
 
 **Pill** (`.ui-chip`, `.ui-badge`): 24 px tall (`.sm` 20), left and right inset `--ui-inset-sm`, `--ui-r-sm`, Label type at xs. Counts use the Numeric role. Status dots are 8 px circles.
 
 **Toast** (`.ui-toast`): `--ui-surface-hud`, `--ui-r-lg`, inset `--ui-inset-sm` (top and bottom) and `--ui-inset` (sides), accent edge, Body strong, at most 420 px wide. It uses the small enter and exits when its timer runs out.
 
-**Prompt** (`.ui-prompt`): `--ui-surface-hud`, `--ui-r`, 36 px tall, accent edge. A 24 px key cap comes first, with 6 px of inset before it, then the action in Label type, with `--ui-inset` after it.
+**Prompt** (`.ui-prompt`): `--ui-surface-hud`, `--ui-r`, 36 px tall, accent edge. A 24 px key cap comes first, with 6 px of inset before it, then the action in Prompt type, with `--ui-inset` after it. Prompts keep their case because they often name a person, place or item.
 
 **Dialog header** (`.ui-dialog-head`, the seed cabinet, shop panels): inset `--ui-inset-lg` on top, `--ui-inset-xl` on the sides and `--ui-inset` on the bottom. The kicker (Label, gold-ink) sits above the title (Title role), the close button is at the top right, and a 1 px `--ui-line-soft` rule runs under the header. The dialog body uses inset `--ui-inset-xl`.
 
 ## Contrast
 
-Every text pair in the tokens file passes WCAG AA (4.5:1). On Varsity surfaces, `--ui-text` is about 14:1, `--ui-text-2` about 8:1 and `--ui-gold-ink` about 9:1. `--ui-text-3` is only for disabled text and marks.
+Every text pair passes WCAG AA (4.5:1) on `--ui-surface` and `--ui-surface-hud` over a white, grey or black scene. Worst cases (on the HUD surface over white): `--ui-text` 10.1, `--ui-text-2` 5.9, `--ui-gold-ink` 6.8, `--ui-green-ink` 5.8, `--ui-blue` 5.9, `--ui-red` 4.7. Navy on gold is 8.0. `--ui-text-3` is only for disabled text and marks.
+
+`--ui-red` and `--ui-blue` are text colours. For a filled background with white text, use `--ui-red-fill` and `--ui-blue-fill`.

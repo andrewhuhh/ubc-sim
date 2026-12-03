@@ -1,4 +1,6 @@
 .tg {
+  min-height: 100%;
+  background: var(--ui-surface);
   color: #202d2e;
   font-family: var(--ui-font, system-ui, sans-serif);
   text-align: left;

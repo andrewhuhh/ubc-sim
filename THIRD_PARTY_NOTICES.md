@@ -99,6 +99,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 The notebook's handwriting uses [Caveat](https://github.com/googlefonts/caveat) (Latin subset, weights 500 to 700), self-hosted as `vendor/fonts/caveat-latin.woff2`. Copyright 2014 The Caveat Project Authors. It is licensed under the SIL Open Font License, Version 1.1; the full licence is in `vendor/fonts/OFL.txt`.
 
+## Barlow fonts
+
+The UI uses [Barlow and Barlow Condensed](https://github.com/jpt/barlow) (Latin and Latin Extended subsets; Barlow 500 to 700, Barlow Condensed 600 to 800), self-hosted as `vendor/fonts/barlow-*.woff2`. Copyright 2017 The Barlow Project Authors. It is licensed under the SIL Open Font License, Version 1.1; the full licence is in `vendor/fonts/OFL.txt`.
+
 ## Canopy height data
 
 The real tree and shrub positions in `data/campus.json` (`veg`) are derived from Meta and the World Resources Institute's [High Resolution Canopy Height Maps](https://sustainability.atmeta.com/blog/2024/04/22/using-artificial-intelligence-to-map-the-earths-forests/) (Tolan et al. 2024, "Very high resolution canopy height maps from RGB imagery using self-supervised vision transformer and convolutional decoder trained on aerial lidar", Remote Sensing of Environment), distributed at `s3://dataforgood-fb-data/forests/v1/` under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Hedges and tree rows come from OpenStreetMap (© OpenStreetMap contributors, ODbL) like the rest of the map data.

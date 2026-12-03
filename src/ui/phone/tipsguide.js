@@ -241,7 +241,7 @@ export function guideBack(el) {
 }
 
 export function mountGuide(el, topic) {
-  el.classList.add('tg');
+  el.classList.add('tg', 'ui-print');
   const group = groups.find((g) => g.topics.some(([id]) => id === topic));
   if (!group) {
     browse(el);

@@ -102,7 +102,7 @@ export class BusStops {
   buildUi() {
     const panel = document.createElement('div');
     panel.id = 'stop-board';
-    panel.className = 'ui-panel';
+    panel.className = 'ui-panel ui-print';
     panel.hidden = true;
     panel.innerHTML = '<div class="sb-head"><div class="sb-mark">BUS</div><div class="sb-title"><b></b><span></span></div><button type="button" class="sb-close" aria-label="Close">×</button></div><ol class="sb-list"></ol><div class="sb-foot"></div>';
     document.body.append(panel);

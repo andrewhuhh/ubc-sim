@@ -123,6 +123,7 @@ export class Inventory {
   build() {
     const root = (this.root = document.createElement('div'));
     root.id = 'inventory';
+    root.className = 'ui-print';
     root.hidden = true;
     root.innerHTML = '<div class="inv-veil"></div><section class="inv-book" role="dialog" aria-label="Inventory">'
       + '<div class="inv-page inv-left"><header class="inv-head"><h1>Inventory</h1><span class="inv-sum"></span><button type="button" class="inv-x" aria-label="Close">&times;</button></header>'

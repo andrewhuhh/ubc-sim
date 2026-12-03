@@ -64,3 +64,11 @@ export function dismiss() {
 }
 
 export const dismissedAt = () => popAt;
+
+let night = false;
+
+/** Sets .ui-night on <html> from the sky's daylight (0 to 1), with a gap so dusk doesn't flicker. */
+export function setNight(day) {
+  const next = night ? day < 0.45 : day < 0.35;
+  if (next !== night) document.documentElement.classList.toggle('ui-night', (night = next));
+}
