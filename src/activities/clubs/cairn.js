@@ -7,7 +7,8 @@ import { colliders, ARCH, POST } from '../../world/colliders.js';
 import { CAIRN as C } from './clubdata.js';
 import { Cast, castLook } from '../../npc/cast.js';
 import { earn } from '../../economy/wallet.js';
-import { frame, merge, post, beam, block, canvasTex, signTexture, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { frame, merge, post, beam, block, canvasTex, signTexture, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { mapIcon } from '../../ui/maptiles.js';
 import { bindings as K } from '../../core/bindings.js';
 import { clock } from '../../core/realtime.js';
 
@@ -118,7 +119,7 @@ export class Cairn {
     this.beam = new THREE.Mesh(new THREE.ConeGeometry(1.1, 7, 14, 1, true).translate(0, -3.5, 0).rotateX(-Math.PI / 2 + 0.18), this.beamMat);
     this.beam.visible = false;
     scene.add(this.beam);
-    mapIcon(this.ctx.mapImage, C.at[0], C.at[1], (g, x, y) => {
+    mapIcon(this.ctx.mapTiles, C.at[0], C.at[1], (g, x, y) => {
       g.fillStyle = RED;
       g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 5, y + 4); g.lineTo(x - 5, y + 4); g.closePath(); g.fill();
     });
@@ -171,6 +172,8 @@ export class Cairn {
       'Is that fresh paint? Never mind. I did not see anything.',
     ] });
     const [hx, hz] = C.hangout;
+    this.lookout.context = () => this.job && (this.guard.shown ? 'I can see Security from here. Don’t count on a long shift.' : 'Main Mall is clear. I’ll keep an eye on it.');
+    this.bucket.context = () => this.job && (this.ctx.paintball.mag < PAINT.mag ? 'Fresh can by my feet if you need it.' : 'Full can? Take a step back and check which faces are still blue.');
     const lines = [
       ['E-Week is the best week. Change my mind.', 'This jacket has more patches than my code has comments.'],
       ['The Beetle on the roof? Never seen it before in my life.', 'We hung a Beetle off a bridge once. Allegedly.'],

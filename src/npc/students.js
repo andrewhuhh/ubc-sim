@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { studentVoice } from './studentvoices.js';
 import { pointInRing } from '../world/physics.js';
 import { isClear } from '../world/clear.js';
 
@@ -226,6 +227,7 @@ export function makeRoster(campus, count) {
     for (const m of members) m.group = g;
     groups.push(g);
   }
+  for (const c of out) c.voice = studentVoice(c);
   return out;
 }
 
@@ -235,7 +237,7 @@ export function planDay(campus, c, day, wet) {
   const r = rng(c.id * 1009 + day * 97 + (wet ? 7 : 0));
   const skip = wet && r() < 0.25;
   const classes = skip ? [] : day === 1 || day === 3 || day === 5 ? c.mwf : day === 2 || day === 4 ? c.tth : [];
-  const fixed = classes.map((k) => ({ place: k.place, start: k.start, end: k.end, fixed: true, text: 'In ' + k.name + ' at ' + k.place.label, go: 'Heading to ' + k.name + ' at ' + k.place.label }));
+  const fixed = classes.map((k) => ({ activity: 'class', course: k.name, place: k.place, start: k.start, end: k.end, fixed: true, text: 'In ' + k.name + ' at ' + k.place.label, go: 'Heading to ' + k.name + ' at ' + k.place.label }));
   const g = c.group;
   if (g && !skip && g.days.includes(day)) {
     const others = names(g.members.filter((m) => m !== c).map((m) => m.first));
@@ -249,7 +251,7 @@ export function planDay(campus, c, day, wet) {
         const rad = 0.75 + g.members.length * 0.12;
         place = { kind: 's', x: g.spot.x + Math.cos(a) * rad, z: g.spot.z + Math.sin(a) * rad, node: g.spot.node, label: g.spot.label, face: { x: g.spot.x, z: g.spot.z }, chat: true };
       }
-      fixed.push({ place, start: g.start + k * 20, end: end + k * 30, fixed: true, text: 'Hanging out with ' + others + (wet ? ' at the Nest' : ''), go: 'Meeting ' + others + ' at ' + place.label });
+      fixed.push({ activity: 'friends', friends: others, place, start: g.start + k * 20, end: end + k * 30, fixed: true, text: 'Hanging out with ' + others + (wet ? ' at the Nest' : ''), go: 'Meeting ' + others + ' at ' + place.label });
     }
   }
   fixed.sort((a, b) => a.start - b.start);
@@ -262,30 +264,30 @@ export function planDay(campus, c, day, wet) {
     if (lunch) {
       if (!wet && day && r() < 0.35 && campus.lawns.length) {
         const lawn = pick(r, campus.lawns), s = pick(r, lawn.seats);
-        return { place: { kind: 's', x: s.x + (r() - 0.5) * 2, z: s.z + (r() - 0.5) * 2, node: s.node, label: lawn.label, sit: true, heading: r() * 6.28 }, text: 'Eating lunch on ' + lawn.label, go: 'Taking lunch out to ' + lawn.label };
+        return { activity: 'lunch', place: { kind: 's', x: s.x + (r() - 0.5) * 2, z: s.z + (r() - 0.5) * 2, node: s.node, label: lawn.label, sit: true, heading: r() * 6.28 }, text: 'Eating lunch on ' + lawn.label, go: 'Taking lunch out to ' + lawn.label };
       }
       const f = pick(r, campus.food);
-      return { place: f, text: 'Having lunch at ' + f.label, go: 'Heading to ' + f.label + ' for lunch' };
+      return { activity: 'lunch', place: f, text: 'Having lunch at ' + f.label, go: 'Heading to ' + f.label + ' for lunch' };
     }
     const x = r();
     if (!wet && day && x < 0.3 && campus.lawns.length) {
       const lawn = pick(r, campus.lawns), s = pick(r, lawn.seats);
-      return { place: { kind: 's', x: s.x + (r() - 0.5) * 2, z: s.z + (r() - 0.5) * 2, node: s.node, label: lawn.label, sit: true, heading: r() * 6.28 }, text: 'Reading on ' + lawn.label, go: 'Heading to ' + lawn.label + ' to read' };
+      return { activity: 'read', place: { kind: 's', x: s.x + (r() - 0.5) * 2, z: s.z + (r() - 0.5) * 2, node: s.node, label: lawn.label, sit: true, heading: r() * 6.28 }, text: 'Reading on ' + lawn.label, go: 'Heading to ' + lawn.label + ' to read' };
     }
     if ((x < 0.35 || (c.gymRat && x < 0.5)) && !used.has('gym')) {
       used.add('gym');
       const gy = pick(r, campus.gyms);
-      return { place: gy, text: 'Working out at ' + gy.label, go: 'Heading to ' + gy.label };
+      return { activity: 'gym', place: gy, text: 'Working out at ' + gy.label, go: 'Heading to ' + gy.label };
     }
     if (x < 0.5 && !used.has('coffee')) {
       used.add('coffee');
       const f = pick(r, campus.food);
-      return { place: f, text: 'Getting a coffee at ' + f.label, go: 'Grabbing a coffee at ' + f.label };
+      return { activity: 'coffee', place: f, text: 'Getting a coffee at ' + f.label, go: 'Grabbing a coffee at ' + f.label };
     }
     const l = pick(r, campus.libraries);
-    return { place: l, text: 'Studying at ' + l.label, go: 'Heading to ' + l.label + ' to study' };
+    return { activity: 'study', place: l, text: 'Studying at ' + l.label, go: 'Heading to ' + l.label + ' to study' };
   };
-  const items = [{ place: home, start: 0, end: null, text: homeText, home: true }];
+  const items = [{ activity: 'home', place: home, start: 0, end: null, text: homeText, home: true }];
   let lunched = false;
   const addFiller = (from, until, lunchOk, next) => {
     const prev = items[items.length - 1];
@@ -342,7 +344,7 @@ export function planDay(campus, c, day, wet) {
   }
   const tail = items[items.length - 1];
   if (tail.end == null) tail.end = 24 * H;
-  if (tail !== items[0]) items.push({ place: home, start: tail.end + travel(tail.place, home, c.speed), end: 30 * H, text: homeText, home: true });
+  if (tail !== items[0]) items.push({ activity: 'home', place: home, start: tail.end + travel(tail.place, home, c.speed), end: 30 * H, text: homeText, home: true });
   const legs = [];
   for (let k = 1; k < items.length; k++) {
     const a = items[k - 1], b = items[k];

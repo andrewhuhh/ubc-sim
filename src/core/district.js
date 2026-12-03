@@ -3,7 +3,7 @@ const KEY = 'ubcsim.district';
 const ARRIVE = 'ubcsim.arrive';
 
 export const DISTRICTS = {
-  ubc: { name: 'UBC Point Grey', sub: 'Campus', data: 'data/campus.json', lots: 'data/lots.json', world: 'data/world/ubc/', terrain: 'data/terrain.bin', spot: 'spot', room: '' },
+  ubc: { name: 'UBC Point Grey', sub: 'Campus', data: 'data/campus.json', lots: 'data/lots.json', world: 'data/world/ubc/', map: 'data/map/ubc/', terrain: 'data/terrain.bin', spot: 'spot', room: '' },
   downtown: { name: 'Downtown Vancouver', sub: 'Downtown', data: 'data/downtown.json', terrain: 'data/downtown-terrain.bin', spot: 'spot.downtown', room: '-downtown' },
 };
 

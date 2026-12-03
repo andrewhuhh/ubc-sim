@@ -16,6 +16,8 @@ import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addMarkings } from './markings.js';
 import { addKerbs } from './kerbs.js';
+import { addParking } from './parking.js';
+import { addSports } from './sports.js';
 import { addPlazas } from './plazas.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
@@ -32,6 +34,9 @@ import { addYards } from './yards.js';
 import { addKerbside } from './kerbside.js';
 import { addBackyards } from './backyards.js';
 import { addStreetLights, residentialRoads } from './streetlights.js';
+import { addTrafficLights } from './trafficlights.js';
+import { addRoadSigns } from './roadsigns.js';
+import { addCalming } from './calming.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -470,6 +475,9 @@ export function buildWorld(data, renderer) {
   bootMark('vegetation', group);
   const streetLights = DISTRICT === 'ubc' ? addStreetLights({ data, lots, group, paint: paintMaterial }) : { heads: [], update() {}, setGlow() {} };
   const lamps = addLamps(data, group, paintMaterial, DISTRICT === 'ubc' ? residentialRoads(data, lots) : null, streetLights.heads);
+  const trafficLights = addTrafficLights({ data, group });
+  const roadSigns = addRoadSigns({ data, group });
+  const calming = addCalming({ data, group });
   bootMark('lamps', group);
   const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
   bootMark('signage', group);
@@ -477,6 +485,8 @@ export function buildWorld(data, renderer) {
   bootMark('amenities', group);
   const markings = addMarkings(data, group, terrain.drape);
   const kerbs = DISTRICT === 'ubc' ? addKerbs({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
+  const parking = DISTRICT === 'ubc' ? addParking({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
+  const sports = DISTRICT === 'ubc' ? addSports({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
   const furniture = addFurniture(data, group, paintMaterial, markings.props);
   bootMark('props', group);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
@@ -512,6 +522,7 @@ export function buildWorld(data, renderer) {
     fountain: landmarks.fountain,
     pools: pools.physics,
     poolMaterials: pools.materials,
+    trafficLightMaterials: [...trafficLights.materials, ...roadSigns.materials, ...calming.materials],
     supports,
     storefronts,
     labels: kept,
@@ -530,11 +541,16 @@ export function buildWorld(data, renderer) {
       forest.update(focus);
       lamps.update(focus);
       streetLights.update(focus);
+      trafficLights.update(focus, serverClock.now());
+      roadSigns.update(focus);
+      calming.update(focus);
       signage.update(focus);
       amenities.update(focus);
       furniture.update(focus);
       markings.update(focus);
       kerbs.update(focus);
+      parking.update(focus);
+      sports.update(focus);
       vehicles.update(focus);
       kerbside.update(time, focus);
       buildings.update(focus);
