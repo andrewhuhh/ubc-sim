@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Cast, castLook } from '../../npc/cast.js';
-import { frame, merge, block, post, solid, signTexture, mapIcon } from '../kit/clubkit.js';
+import { frame, merge, block, post, solid, signTexture } from '../kit/clubkit.js';
+import { mapIcon } from '../../ui/maptiles.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { addEmitter } from '../../render/emitters.js';
 import { slopeAt } from '../../world/terrain.js';
@@ -55,7 +56,7 @@ export class Shops {
       sign.rotation.y = heading;
       ctx.scene.add(sign);
       this.signMats.push(mat);
-      mapIcon(ctx.mapImage, x, z, (g, ix, iy) => {
+      mapIcon(ctx.mapTiles, x, z, (g, ix, iy) => {
         g.fillStyle = '#2e8f5a';
         g.font = '800 11px system-ui, sans-serif';
         g.textAlign = 'center';
