@@ -1,5 +1,6 @@
 import { Music } from './music.js';
-import { gameNow } from '../net/clock.js';
+import { lastChimeAt, CHIME_GAP_MS } from '../core/gametime.js';
+import { now } from '../core/realtime.js';
 
 const STEPS = {
   pave: { lp: 850, body: 95, gain: 0.022, decay: 0.07 },
@@ -19,10 +20,6 @@ const TYRES = {
   wetsand: { hum: 0.6, surf: 0.01, f: 900, splash: 0.006 },
   water: { hum: 0.4, surf: 0.016, f: 800, splash: 0.02 },
 };
-
-function liveHour() {
-  return gameNow().hour;
-}
 
 export class Soundscape {
   constructor() {
@@ -407,9 +404,9 @@ export class Soundscape {
   }
 
   update(dt, s) {
-    const hour = s.hour == null ? liveHour() : s.hour;
-    const chimed = this.lastHour != null && Math.floor(hour) !== Math.floor(this.lastHour);
-    this.lastHour = hour;
+    const chime = lastChimeAt(now());
+    const chimed = this.chime != null && chime.at !== this.chime.at && chime.at - this.chime.at >= CHIME_GAP_MS;
+    if (this.chime == null || chimed) this.chime = chime;
     if (!this.live()) return;
     const t = this.ctx.currentTime;
     if (s.listener) this.listener = s.listener;
@@ -457,7 +454,7 @@ export class Soundscape {
     if (chimed && s.clock && s.pos) {
       const d = Math.hypot(s.pos.x - s.clock[0], s.pos.z - s.clock[1]);
       if (d < 700) {
-        const strikes = Math.floor(hour) % 12 || 12, vol = Math.max(0.15, 1 - d / 700), pan = this.panTo(s.clock[0], s.clock[1]) * Math.min(1, d / 30);
+        const strikes = chime.strikes, vol = Math.max(0.15, 1 - d / 700), pan = this.panTo(s.clock[0], s.clock[1]) * Math.min(1, d / 30);
         for (let i = 0; i < strikes; i++) this.bell(t + 0.2 + i * 2.2, vol, pan);
       }
     }
