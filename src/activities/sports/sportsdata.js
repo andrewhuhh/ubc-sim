@@ -57,23 +57,31 @@ export const KICK = {
 };
 
 export const SHOOT = {
-  /** Assist: a throw within `cone` degrees of a hoop within `range` m solves an arc into the rim, entering at `entry` degrees. */
-  range: 9,
-  cone: 15,
+  /** Soft aim: a hoop within `cone` degrees across and `tilt` degrees up or down of the view's centre and `range` m of the ball is the shot's target. A made shot drops in at `entry` degrees. */
+  range: 10,
+  cone: 12,
+  tilt: 30,
   entry: 50,
-  /** Releasing between these hold times (s) is clean; outside them the shot lands up to `miss` m short or long, more from further out, fully off after `ramp` s. */
-  sweet: [0.35, 0.45],
-  miss: 0.4,
-  ramp: 0.25,
-  /** A throw with no hoop in the cone: speed from a tap to a full hold, and loft from the camera elevation plus `loftAt`. */
+  /** Hold to power: the meter fills in `fill` s and runs back down. Its mark sits at `mark[0]` under the rim and `mark[1]` at `range`, `tol` either side of it (wide close in, narrow far out). */
+  fill: 0.9,
+  mark: [0.4, 0.85],
+  tol: [0.26, 0.07],
+  /** Make chance: `best` within `free` half-widths of the mark, falling to none at `edge` half-widths. */
+  best: 0.97,
+  free: 0.4,
+  edge: 1.6,
+  /** A make lands within `scatter` m across the rim's centre. A miss near the mark catches the front or a side of the rim `rim` m off centre; one past `edge` lands `short` m short, or long `back` m behind the centre and `rim` m to a side, up to `miss` m further the further off it was and the further out. */
+  scatter: 0.08,
+  rim: 0.3,
+  back: 0.15,
+  short: 0.5,
+  miss: 1.2,
+  /** A throw with no hoop in aim: speed from an empty to a full meter, and loft from the camera elevation plus `loftAt`. */
   throw: 6,
   full: 14,
-  charge: 0.6,
   loftAt: 30,
   loftMin: 10,
   loftMax: 70,
-  /** Where the ball leaves the hands, above the feet. */
-  release: 1.9,
 };
 
 export const HOOP = {
@@ -81,14 +89,22 @@ export const HOOP = {
   tube: 0.015,
   rim: 0.5,
   board: 0.6,
-  /** A falling ball within the rim radius plus `reach` and `above` m over it is pulled this share of the way toward the rim's centre per step. */
-  reach: 0.1,
-  above: 0.5,
-  funnel: 0.12,
 };
 
 /** Holding a ball (E): where it sits in front of the chest, and how soon after a throw the same player can pick it up. */
 export const HOLD = { reach: 2, regrab: 0.6 };
+
+/** Bouncing a held ball while moving on the court: bounces per second at a walk and at `fastAt` m/s, the speed it starts at, and how far ahead of the hand it lands. */
+export const BOUNCE = { rate: 1.6, fast: 2.6, fastAt: 7, minSpeed: 0.8, ahead: 0.25 };
+
+/**
+ * Contesting a ball, for any number of players. A player without the ball who runs into the holder within `reach` m tries a
+ * steal; one who jumps with a ball in flight within `block` m of their raised hands tries to block or catch it. The ball's
+ * owner rolls each try in the order they arrive (`steal`, or `still` against a holder standing still; `catch`, else
+ * `deflect`), so the first contact to land wins. Each player waits `cooldown` s between tries; a new holder is safe for
+ * `grace` s; a player's own shot can't be contested by them for `own` s.
+ */
+export const CONTEST = { reach: 0.9, minSpeed: 1.2, steal: 0.45, still: 0.3, block: 0.8, hands: 2.1, catch: 0.35, deflect: 0.45, cooldown: 1.2, grace: 0.8, own: 0.6, knock: 5 };
 
 export const DRIBBLE = {
   /** Player body radius for ball contact, and the height of the legs a rolling ball meets. */

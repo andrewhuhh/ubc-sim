@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { BALLS, KIT, SURFACE, KICK, DRIBBLE, HEADER, RESET, NET, NUDGE, SHOOT, HOLD } from './sportsdata.js';
-import { makeBall, launch, stepBall, kickVelocity, throwVelocity } from './sportball.js';
+import { BALLS, KIT, SURFACE, KICK, DRIBBLE, HEADER, RESET, NET, NUDGE, SHOOT, HOLD, BOUNCE, CONTEST } from './sportsdata.js';
+import { makeBall, launch, stepBall, kickVelocity, softAim, shotMark, shotVelocity } from './sportball.js';
 import { colliders, STEP_UP } from '../../world/colliders.js';
 import { heightAt, GROUND } from '../../world/terrain.js';
 import { pointInRing } from '../../world/physics.js';
 import { facing } from '../../core/interact.js';
 import { serverClock } from '../../core/realtime.js';
 import { bindings as K } from '../../core/bindings.js';
+import { PowerMeter, pingPong } from '../../ui/kit/meter.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -72,9 +73,10 @@ function basketballTexture() {
 
 /**
  * Pickup balls on the real pitches (KIT in sportsdata.js). Run into a ball to dribble, left mouse (or the Kick
- * action) to kick, jump into it for a header. Basketballs are picked up and put down with E and thrown with left mouse,
- * with assist toward the rim. Each ball is simulated by every client; the last player to touch it
- * owns it, decides goals and resets, and broadcasts its state ('sportball') while it moves.
+ * action) to kick, jump into it for a header. Basketballs are picked up and put down with E, bounced while moving on the
+ * court, and shot by holding left mouse on a power meter, soft-aimed at a hoop near the view's centre. Each ball is
+ * simulated by every client; the last player to touch it owns it, decides goals and resets, and broadcasts its state
+ * ('sportball') while it moves. Contests (CONTEST) go to the owner as 'sportsteal' and it answers the winner with 'sportgive'.
  */
 export class Sports {
   constructor(ctx) {
@@ -86,6 +88,12 @@ export class Sports {
     this.headed = 0;
     this.held = null;
     this.hands = new THREE.Object3D();
+    this.pose = null;
+    this.bouncing = false;
+    this.tryT = 0;
+    this.tries = new Map();
+    this.gotAt = -Infinity;
+    this.meter = new PowerMeter(document.getElementById('hud'), 'shot-power', 'Shot');
     const geo = new THREE.SphereGeometry(1, 16, 12), skins = { soccer: soccerTexture(), basketball: basketballTexture() };
     for (const [i, kit] of KIT.entries()) {
       const v = kit.venue ? ctx.venues.find((o) => o.name === kit.venue) : ctx.venues.reduce((best, o) => (Math.hypot(o.x - kit.at[0], o.z - kit.at[1]) < Math.hypot((best?.x ?? Infinity) - kit.at[0], (best?.z ?? Infinity) - kit.at[1]) ? o : best), null);
@@ -98,12 +106,14 @@ export class Sports {
       mesh.castShadow = true;
       mesh.visible = false;
       ctx.scene.add(mesh);
-      Object.assign(b, { id: i, venue: v, surface: SURFACE[v.surface] || 'grass', home: { x: b.x, y: b.y, z: b.z }, mesh, owner: null, epoch: 0, stamp: 0, last: 0, goalT: 0, fade: 0, fadeIn: 0, outT: 0, idleT: 0, off: new THREE.Vector3(), sx: b.x, sy: b.y, sz: b.z, axis: new THREE.Vector3(1, 0, 0), drawn: 0, moving: false, holder: null, thrown: -Infinity });
+      Object.assign(b, { id: i, venue: v, shooter: null, bounceT: 0, surface: SURFACE[v.surface] || 'grass', home: { x: b.x, y: b.y, z: b.z }, mesh, owner: null, epoch: 0, stamp: 0, last: 0, goalT: 0, fade: 0, fadeIn: 0, outT: 0, idleT: 0, off: new THREE.Vector3(), sx: b.x, sy: b.y, sz: b.z, axis: new THREE.Vector3(1, 0, 0), drawn: 0, moving: false, holder: null, thrown: -Infinity });
       this.balls.push(b);
     }
     const { net } = ctx;
     net.on('sportball', (d, id) => this.placed(d, id));
     net.on('sportgoal', (d) => this.goalSeen(d));
+    net.on('sportsteal', (d, id) => this.contested(d, id));
+    net.on('sportgive', (d, id) => this.given(d, id));
     net.on('join', (peer) => { for (const b of this.balls) if (b.owner === 'self' && (!b.asleep || this.away(b))) this.send(b, b.holder === 'self' ? HELD : 0, peer.id); });
     net.on('leave', (peer) => {
       for (const b of this.balls) {
@@ -154,7 +164,7 @@ export class Sports {
     const c = this.charging;
     this.charging = null;
     if (!c || !this.free()) return;
-    if (this.held) return this.shoot((performance.now() - c.at) / 1000);
+    if (this.held) return this.shoot(pingPong((performance.now() - c.at) / 1000, SHOOT.fill));
     const b = this.atFeet(KICK.reach + 0.4);
     if (!b) return;
     const { player: P, camera } = this.ctx, dir = facing(camera, { x: 0, z: -1 }), look = camera.getWorldDirection(new THREE.Vector3());
@@ -187,6 +197,7 @@ export class Sports {
     this.ctx.clearHands?.();
     Object.assign(b, { holder: 'self', vx: 0, vy: 0, vz: 0, asleep: true, goalT: 0 });
     this.held = b;
+    this.gotAt = this.time;
     this.claim(b, HELD);
     this.ctx.sound.pickup?.();
     this.ctx.tips?.show('shoot');
@@ -197,8 +208,7 @@ export class Sports {
     const b = this.held;
     if (!b) return;
     this.charging = null;
-    this.held = null;
-    this.ctx.avatar.prop === this.hands && this.ctx.avatar.detachFromHands();
+    this.letGo();
     const P = this.ctx.player, f = facing(this.ctx.camera, { x: 0, z: -1 });
     if (!drop) Object.assign(b, { x: P.pos.x + f.x * 0.5, z: P.pos.z + f.z * 0.5 });
     b.y = drop ? b.y : floor(b.x, b.z, P.pos.y + 1) + b.K.r;
@@ -209,17 +219,30 @@ export class Sports {
     this.ctx.tips?.hide('shoot');
   }
 
-  shoot(held) {
-    const b = this.held, P = this.ctx.player, look = this.ctx.camera.getWorldDirection(new THREE.Vector3());
-    const v = throwVelocity({ x: b.x, y: b.y, z: b.z }, facing(this.ctx.camera, { x: 0, z: -1 }), Math.asin(Math.max(-1, Math.min(1, look.y))), held, b.venue.hoops, b.K);
-    this.held = null;
-    this.ctx.avatar.prop === this.hands && this.ctx.avatar.detachFromHands();
-    Object.assign(b, { holder: null, sx: b.x, sy: b.y, sz: b.z, px: b.x, py: b.y, pz: b.z, thrown: this.time });
-    launch(b, v.x + P.vel.x * 0.3, v.y, v.z + P.vel.z * 0.3);
+  /** The hoop the view is soft-aimed at for the held ball, if any. */
+  aimed(b) {
+    const cam = this.ctx.camera;
+    return softAim(cam.getWorldPosition(new THREE.Vector3()), cam.getWorldDirection(new THREE.Vector3()), b, b.venue.hoops, SHOOT.cone, SHOOT.tilt, SHOOT.range);
+  }
+
+  shoot(power) {
+    const b = this.held, P = this.ctx.player, look = this.ctx.camera.getWorldDirection(new THREE.Vector3()), hoop = this.aimed(b);
+    const v = shotVelocity({ x: b.x, y: b.y, z: b.z }, facing(this.ctx.camera, { x: 0, z: -1 }), Math.asin(Math.max(-1, Math.min(1, look.y))), power, hoop, b.K);
+    const run = hoop ? 0 : 0.3;
+    this.letGo();
+    Object.assign(b, { holder: null, sx: b.x, sy: b.y, sz: b.z, px: b.x, py: b.y, pz: b.z, thrown: this.time, shooter: 'self' });
+    launch(b, v.x + P.vel.x * run, v.y, v.z + P.vel.z * run);
     b.rolling = false;
     this.claim(b);
     this.ctx.avatar.wave?.();
     this.ctx.tips?.hide('shoot');
+  }
+
+  letGo() {
+    this.held = null;
+    this.pose = null;
+    this.bouncing = false;
+    this.ctx.avatar.prop === this.hands && this.ctx.avatar.detachFromHands();
   }
 
   /** Puts the held ball in the hands each frame; a busy player or one past the leash lets go. */
@@ -227,20 +250,37 @@ export class Sports {
     const b = this.held, av = this.ctx.avatar;
     if (!b) return;
     if (!this.free() || outside(b.venue, b.x, b.z) > RESET.leash) return this.putDown(true);
-    av.attachToHands(this.hands, 'showTwo', 1);
+    const P = this.ctx.player, speed = Math.hypot(P.vel.x, P.vel.z);
+    this.bouncing = !this.charging && P.grounded && speed > BOUNCE.minSpeed && pointInRing(b.venue.ring, P.pos.x, P.pos.z);
+    const pose = this.bouncing ? 'dribble' : 'showTwo';
+    if (this.pose !== pose) av.prop === this.hands && av.detachFromHands();
+    this.pose = pose;
+    av.attachToHands(this.hands, pose, 1);
     this.hands.updateWorldMatrix(true, false);
     const at = this.hands.getWorldPosition(new THREE.Vector3()), f = facing(this.ctx.camera, { x: 0, z: -1 });
-    Object.assign(b, { x: at.x + f.x * b.K.r, y: at.y, z: at.z + f.z * b.K.r });
+    if (this.bouncing) {
+      if (this.bounce(b, at, f, speed, dt)) this.ctx.sound.land?.(0.12, 'grass');
+    } else Object.assign(b, { x: at.x + f.x * b.K.r, y: at.y, z: at.z + f.z * b.K.r });
     Object.assign(b, { sx: b.x, sy: b.y, sz: b.z });
     b.off.set(0, 0, 0);
   }
 
-  /** A ball another player holds rides in front of their chest. */
-  ride(b) {
+  /** Bounces ball b between the hand at `at` and the floor while its holder moves along `f` at `speed`; true on the frame it meets the floor. */
+  bounce(b, at, f, speed, dt) {
+    const was = Math.floor(b.bounceT);
+    b.bounceT += dt * (BOUNCE.rate + (BOUNCE.fast - BOUNCE.rate) * Math.min(1, speed / BOUNCE.fastAt));
+    const u = Math.abs(Math.sin(Math.PI * b.bounceT)), lead = BOUNCE.ahead * (1 - u), x = at.x + f.x * lead, z = at.z + f.z * lead, low = floor(x, z, at.y) + b.K.r;
+    Object.assign(b, { x, y: low + (Math.max(low, at.y - b.K.r) - low) * u, z });
+    return Math.floor(b.bounceT + 0.5) !== Math.floor(was + 0.5) && u < 0.3;
+  }
+
+  /** A ball another player holds rides in front of their chest, or bounces beside them while they move on the court. */
+  ride(b, dt) {
     const av = this.ctx.avatarOf?.(b.holder);
     if (!av) return;
-    const r = av.root, a = r.rotation.y;
-    Object.assign(b, { x: r.position.x + Math.sin(a) * 0.4, y: r.position.y + 1.26, z: r.position.z + Math.cos(a) * 0.4 });
+    const r = av.root, a = r.rotation.y, f = { x: Math.sin(a), z: Math.cos(a) }, speed = this.peerAt(b.holder)?.speed ?? 0;
+    if (speed > BOUNCE.minSpeed && pointInRing(b.venue.ring, r.position.x, r.position.z)) this.bounce(b, { x: r.position.x + f.x * 0.3 - f.z * 0.3, y: r.position.y + 1, z: r.position.z + f.z * 0.3 + f.x * 0.3 }, f, speed, dt);
+    else Object.assign(b, { x: r.position.x + f.x * 0.4, y: r.position.y + 1.26, z: r.position.z + f.z * 0.4 });
     Object.assign(b, { sx: b.x, sy: b.y, sz: b.z });
     b.off.set(0, 0, 0);
   }
@@ -273,8 +313,8 @@ export class Sports {
     if (st === HOME) b.fadeIn = RESET.fade;
     else if (jump < NET.snap) b.off.set(b.x - x + b.off.x, b.y - y + b.off.y, b.z - z + b.off.z);
     if (this.held === b) {
-      this.held = null;
-      this.ctx.avatar.prop === this.hands && this.ctx.avatar.detachFromHands();
+      this.charging = null;
+      this.letGo();
     }
     Object.assign(b, { owner: id, epoch, stamp, x, y, z, sx: x, sy: y, sz: z, px: x, py: y, pz: z, goalT: 0, fade: 0, holder: st === HELD ? id : null });
     if (st === HOME || st === HELD || jump >= NET.snap) b.off.set(0, 0, 0);
@@ -324,12 +364,78 @@ export class Sports {
     if (b.owner !== 'self' || this.time - b.last > 0.08) this.claim(b);
   }
 
+  peerAt(id) {
+    for (const p of this.ctx.peers()) if (p.id === id) return p.state;
+    return null;
+  }
+
+  /** This player's contact with a ball someone else holds (a steal) or one in flight (a block or catch), at most once per CONTEST.cooldown. */
+  contest(b) {
+    const P = this.ctx.player;
+    if (this.tryT || !b.K.hold || this.held || !this.free() || b.fade || b.goalT) return;
+    if (b.holder) {
+      const at = b.holder !== 'self' && this.peerAt(b.holder);
+      if (at && Math.hypot(at.x - P.pos.x, at.z - P.pos.z) < CONTEST.reach && Math.abs(at.y - P.pos.y) < 1.5 && Math.hypot(P.vel.x, P.vel.z) > CONTEST.minSpeed) this.attempt(b, 0);
+    } else if (!P.grounded && !b.rolling && !b.asleep && !(b.shooter === 'self' && this.time - b.thrown < CONTEST.own) && Math.hypot(b.x - P.pos.x, b.y - P.pos.y - CONTEST.hands, b.z - P.pos.z) < CONTEST.block) this.attempt(b, 1);
+  }
+
+  /** Sends a try to the ball's owner, or settles it here when nobody else runs the ball. */
+  attempt(b, kind) {
+    this.tryT = CONTEST.cooldown;
+    const to = b.holder || b.owner;
+    if (to && to !== 'self') return this.ctx.net.send('sportsteal', [b.id, b.epoch, kind], to);
+    const k = kind ? this.roll(b, kind, this.ctx.player.pos) : 0;
+    if (k) this.given([b.id, b.epoch, k], b.owner);
+  }
+
+  /** The owner's roll for a try from a player at `at`: 0 for nothing, 1 when they take the ball, 2 when they knock it away. */
+  roll(b, kind, at) {
+    const r = Math.random();
+    if (!kind) return this.held === b && this.time - this.gotAt >= CONTEST.grace && Math.hypot(at.x - b.x, at.z - b.z) < CONTEST.reach + 1.5 && r < (this.bouncing ? CONTEST.steal : CONTEST.still) ? 1 : 0;
+    if (b.holder || b.rolling || b.asleep || Math.hypot(at.x - b.x, at.y + CONTEST.hands - b.y, at.z - b.z) > CONTEST.block + 1.5) return 0;
+    return r < CONTEST.catch ? 1 : r < CONTEST.catch + CONTEST.deflect ? 2 : 0;
+  }
+
+  /** The owner settles tries in the order they arrive, so the first contact wins; each player's own tries are spaced by the cooldown. */
+  contested(d, id) {
+    if (!Array.isArray(d) || d.length < 3 || !d.every(Number.isFinite)) return;
+    const [i, epoch, kind] = d, b = this.balls.find((o) => o.id === i), at = this.peerAt(id);
+    if (!b || !at || b.owner !== 'self' || epoch !== b.epoch || this.time - (this.tries.get(id) ?? -Infinity) < CONTEST.cooldown * 0.8) return;
+    this.tries.set(id, this.time);
+    const k = this.roll(b, kind ? 1 : 0, at);
+    if (!k) return;
+    if (this.held === b) {
+      this.charging = null;
+      this.letGo();
+    }
+    Object.assign(b, { owner: id, holder: k === 1 && !kind ? id : null });
+    this.ctx.net.send('sportgive', [b.id, b.epoch, k], id);
+  }
+
+  /** The owner gave this player the ball (1) or let them knock it away (2); either way they touch it last and own it. */
+  given(d, id) {
+    if (!Array.isArray(d) || d.length < 3 || !d.every(Number.isFinite)) return;
+    const [i, epoch, k] = d, b = this.balls.find((o) => o.id === i);
+    if (!b || epoch !== b.epoch || b.owner !== id) return;
+    const P = this.ctx.player.pos;
+    b.holder = null;
+    if (k === 1 && this.free() && !this.held) return this.pickUp(b);
+    const dx = b.x - P.x, dz = b.z - P.z, l = Math.hypot(dx, dz) || 1, f = l > 0.05 ? { x: dx / l, z: dz / l } : facing(this.ctx.camera, { x: 0, z: -1 });
+    Object.assign(b, { sx: b.x, sy: b.y, sz: b.z, px: b.x, py: b.y, pz: b.z, thrown: this.time, shooter: null });
+    launch(b, f.x * CONTEST.knock, Math.max(1, -b.vy * 0.3), f.z * CONTEST.knock);
+    b.rolling = false;
+    this.claim(b);
+    this.ctx.sound.land?.(0.25, 'grass');
+  }
+
   /** One fixed step (core/fixedstep.js) for every ball near the player. */
   physics(dt) {
     this.time += dt;
+    this.tryT = Math.max(0, this.tryT - dt);
     const P = this.ctx.player.pos;
     for (const b of this.balls) {
       b.sx = b.x; b.sy = b.y; b.sz = b.z;
+      if (Math.hypot(b.x - P.x, b.z - P.z) < NET.near) this.contest(b);
       if (b.holder || Math.hypot(b.x - P.x, b.z - P.z) > NET.range) continue;
       this.touch(b, dt);
       const out = outside(b.venue, b.x, b.z);
@@ -395,8 +501,12 @@ export class Sports {
     const P = this.ctx.player.pos, ease = Math.exp(-dt / NET.blend);
     let close = false;
     this.carry(dt);
+    if (this.held && this.charging) {
+      const hoop = this.aimed(this.held);
+      this.meter.show(pingPong((performance.now() - this.charging.at) / 1000, SHOOT.fill), hoop && shotMark(Math.hypot(hoop.x - this.held.x, hoop.z - this.held.z)));
+    } else this.meter.hide();
     for (const b of this.balls) {
-      if (b.holder && b.holder !== 'self') this.ride(b);
+      if (b.holder && b.holder !== 'self') this.ride(b, dt);
       const m = b.mesh, d = Math.hypot(b.x - P.x, b.z - P.z);
       m.visible = d < NET.range;
       if (!m.visible) continue;

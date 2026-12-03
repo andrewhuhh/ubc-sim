@@ -94,7 +94,7 @@ export class TouchControls {
       row('Move', 'Left thumb anywhere'), row('Sprint', 'Push past the ring'), row('Look', 'Drag on the right half'),
       row('Jump / climb', 'Arrow button; run at a wall to climb'), row('Bike, doors, elevator, fishing', 'Tap the button that appears'),
       row('Map', 'Tap the minimap'), PAINTBALL_OPEN ? row('Paintball', 'Hold fire and drag to aim') : '',
-      row('Kick or shoot a ball', 'Ball button by a ball; hold for more'), row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
+      row('Kick or shoot a ball', 'Ball button by a ball; hold for power'), row('Flip or roll', 'Spin button'), row('Crouch / slide', 'Hold the down arrow; while sprinting it slides'), row('Fun mode', 'Hold the web button to swing'),
       '</ul><ul class="ui-group"><li class="ui-row stack"><div class="ui-row-top"><span>Look speed</span><b id="t-sens-val"></b></div><input type="range" class="ui-slider" id="t-sens" min="40" max="250" step="5"></li></ul>',
     ].join('');
     pane.prepend(guide);
