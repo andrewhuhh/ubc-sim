@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Backpack upgrades at the Bookstore cart: each adds 50 slots to the 500 you start with, from $50 and $50 more each time, up to 2,000. The backpack shows how full it is, and a full backpack points you to the Bookstore.
+- Ambient life: dust and pollen drift in the air and catch the low sun, leaves drift down in autumn, the view wanders very slightly while you stand still, and lamps dip faintly now and then. GPU-only, scaled by a new `QUALITY.ambient`, off on Low.
 - Cycle lanes from OpenStreetMap painted on campus roads: an edge line with bicycle symbols on painted lanes, and sharrows on shared lanes, facing the traffic on each side.
 - Release photos: a fish you must release leaves a photo card (species, size, condition, shiny) in your backpack. Fish buyers and the curio shop pay 60–80% of the fish's value for it, more for rarer species, and wandering researchers who visit fishing spots for a while pay up to 150% for Epic and Legendary photos.
 - Speed humps and raised crosswalks at the 87 traffic-calming points on campus roads from OpenStreetMap, with white ramp triangles. Cars and buses slow to about 15 km/h over humps and 20 km/h over raised crosswalks.
