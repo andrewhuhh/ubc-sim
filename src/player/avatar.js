@@ -4,13 +4,14 @@ import { DEFAULT_LOOK, buildBody, nameSprite } from './look.js';
 import { BONE_GROUP, mergeParts } from './garments.js';
 import { avatarMaterial, tickWear } from '../render/wear.js';
 import { makeStudyProp } from './studyprop.js';
+import { makeBenchProp } from './benchprops.js';
 import { HERO } from './posedata.js';
 
 const HM = new THREE.Matrix4();
 
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, ANKLE = 0.07, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
-const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'stand', 'study', 'wallrun'];
+const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'benchSit', 'stand', 'study', 'wallrun'];
 const SIDE = ['thX', 'thY', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
 /** Sitting cross-legged to study (player/studyprop.js sits in front): hip drop, thigh angles, and where the hands rest for the laptop keys or the book. */
@@ -49,7 +50,8 @@ const MANTLE_KEYS = [
 const TURN = Math.PI * 2;
 const SPIN = { flip: 12.5, roll: 10.5 };
 const FLIPS = [3, 2, 1.5, 1.5];
-const FIDGETS = ['shift', 'look', 'stretch', 'watch', 'tap'];
+const FIDGETS = ['shift', 'look', 'stretch', 'watch', 'tap', 'collar'];
+const BENCH = ['book', 'cross', 'phone', 'cup'];
 
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -117,6 +119,10 @@ export class Avatar {
     this.cw = [0, 0];
     this.cq = new THREE.Quaternion();
     this.prop = null;
+    this.benchIndex = Math.floor(Math.random() * BENCH.length);
+    this.benchTime = 0;
+    this.benchWeight = 0;
+    this.benchProps = {};
     this.crank = Math.PI / 2;
     this.pw = 0;
     this.acc = 0;
@@ -451,6 +457,46 @@ export class Avatar {
     }
   }
 
+  benchSit(s) {
+    const t = this.benchTime, kind = BENCH[this.benchIndex], w = this.benchWeight;
+    const cross = kind === 'cross' ? w : 0;
+    const sip = kind === 'cup' ? smooth(4.8, 5.9, t) * (1 - smooth(6.6, 7.8, t)) : 0;
+    s.hipY = -0.36;
+    s.hipZ = -0.04;
+    s.spX = 0.09 + 0.08 * w - 0.22 * cross;
+    s.chX = Math.sin(this.t * 1.6) * 0.018;
+    s.hdY = Math.sin(this.t * 0.35) * (0.28 * (1 - w) + 0.04);
+    s.hdX = -0.06 + (kind === 'book' ? 0.52 : kind === 'phone' ? 0.38 : 0.04) * w;
+    chestFrame(s);
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1, reach = i ? 0.46 : 0.38;
+      const dy = HIP_Y + s.hipY - 0.06 - ANKLE;
+      const [inner, bend] = twoBone(Math.hypot(dy, reach), THIGH, SHIN);
+      const thigh = -(Math.atan2(reach, dy) + inner), lift = i ? cross : 0;
+      s['thX' + i] = lerp(thigh, -3.03, lift);
+      s['thY' + i] = 1.055 * lift;
+      s['thZ' + i] = lerp(side * 0.07, 1.205, lift);
+      s['kn' + i] = lerp(bend, 1.87, lift);
+      s['ft' + i] = lerp(-thigh - bend, 0.5, lift);
+
+      let x = side * 0.15, y = 0.635, z = i ? 0.28 : 0.34;
+      if (kind === 'book') {
+        x = lerp(x, side * 0.139, w);
+        y += 0.205 * w;
+        z = lerp(z, 0.34, w);
+      } else if (!i && (kind === 'phone' || kind === 'cup')) {
+        x = lerp(x, kind === 'phone' ? -0.075 : -0.16 + 0.11 * sip, w);
+        y += (kind === 'phone' ? 0.36 : 0.15 + 0.42 * sip) * w;
+        z = lerp(z, 0.33 - 0.12 * sip, w);
+      } else if (i && cross) {
+        x += 0.09 * cross;
+        y += 0.085 * cross;
+      }
+      reachArm(s, i, _v.set(x, y, z), this.dims.sh);
+    }
+    if (this.benchProp) this.benchProp.rotation.x = -0.55 * sip;
+  }
+
   study(s) {
     const book = this.studyKind === 'book';
     s.hipY = STUDY_POSE.hipY;
@@ -549,7 +595,24 @@ export class Avatar {
 
   animate(dt, mode, speed = 0, o = {}) {
     this.t += dt;
-    const st = mode === 'idle' || mode === 'walk' ? 'ground' : STATES.includes(mode) ? mode : 'ground';
+    const st = mode === 'sit' && o.bench ? 'benchSit' : STATES.includes(mode) ? mode : 'ground';
+    const benchIdle = st === 'benchSit' && !o.hold && !this.carryW && this.waveT >= 1.8;
+    if (benchIdle) {
+      this.benchTime += dt;
+      if (this.benchTime >= 12) {
+        this.benchIndex = (this.benchIndex + Math.floor(this.benchTime / 12)) % BENCH.length;
+        this.benchTime %= 12;
+      }
+    } else if (st === 'benchSit' || this.w.benchSit < 0.002) {
+      if (this.benchTime) this.benchIndex = (this.benchIndex + 1) % BENCH.length;
+      this.benchTime = 0;
+    }
+    this.benchWeight = smooth(2, 3.2, this.benchTime) * (1 - smooth(10, 11.4, this.benchTime));
+    const kind = BENCH[this.benchIndex];
+    const item = benchIdle && this.benchWeight > 0.02 && kind !== 'cross' ? (this.benchProps[kind] ??= makeBenchProp(kind)) : null;
+    if (item !== this.benchProp) this.benchProp?.removeFromParent();
+    this.benchProp = item;
+    if (item && item.parent !== this.body) this.body.add(item);
     if (this.prev === 'air' && st === 'ground' && this.vy < -3.5) {
       this.land = Math.min(1, (-this.vy - 2.5) / 9);
       this.heavy = smooth(13, 20, -this.vy);
@@ -825,6 +888,12 @@ export class Avatar {
       p.hipRoll += T.roll;
     }
     this.pose();
+    if (item) {
+      item.position.copy(this.body.worldToLocal(this.hand.getWorldPosition(_v)));
+      if (kind === 'book') item.position.lerp(this.body.worldToLocal(this.hands[1].localToWorld(_v.set(0, -GRIP, 0.01))), 0.5);
+      else item.position.x += 0.03;
+      item.scale.setScalar(smooth(0.02, 0.6, this.benchWeight));
+    }
     if (cw > 0.001 && this.prop) this.place(cw);
     const code = mt > 0 ? 3 : o.lip ? 4 : o.rope ? 7 : (o.kick || 0) > 0.3 ? 5 : (o.dbl || 0) > 0.3 ? 6 : this.trick === 'roll' ? 2 : this.trick ? 1 : 0;
     this.act = code + (code === 1 || code === 2 ? this.style * 8 : 0);
@@ -945,7 +1014,8 @@ export class Avatar {
     if (!I.kind) {
       I.t = calm > 0.9 ? I.t + dt : 0;
       if (I.t <= I.next) return;
-      I.kind = FIDGETS[Math.floor(Math.random() * FIDGETS.length)];
+      I.index = I.index == null ? Math.floor(Math.random() * FIDGETS.length) : (I.index + 1 + Math.floor(Math.random() * (FIDGETS.length - 1))) % FIDGETS.length;
+      I.kind = FIDGETS[I.index];
       I.k = 0;
       I.dur = I.kind === 'tap' ? 1.6 : I.kind === 'look' ? 2.6 : 2.2;
       I.side = Math.random() < 0.5 ? -1 : 1;
@@ -985,6 +1055,11 @@ export class Avatar {
       p.elZ1 = lerp(p.elZ1, -0.5, w);
       p.hdX = lerp(p.hdX, 0.45, w);
       p.hdY = lerp(p.hdY, 0.3, w);
+    } else if (I.kind === 'collar') {
+      chestFrame(p);
+      reachArm(this.s, i, _v.set(sd * 0.09, 1.42, 0.17 + 0.018 * Math.sin(I.k * 8)), this.dims.sh);
+      for (const key of ['shX', 'shY', 'shZ', 'up', 'elX', 'elZ']) p[key + i] = lerp(p[key + i], this.s[key + i], w);
+      p.hdX += 0.2 * w;
     } else {
       p['ft' + i] -= 0.35 * Math.max(0, Math.sin(I.k * 13)) * w;
       p['kn' + i] += 0.08 * w;
