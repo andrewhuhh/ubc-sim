@@ -8,6 +8,11 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- `docs/UI-AUDIT.md`: an inventory of every UI surface with counts of the distinct font sizes, spacings, radii, borders, shadows, layers, colours and motion values, contrast checks, and the targets for the design tokens.
+- Graphics presets in Settings → Display: Quality picks Low, Medium, High or Ultra, or Auto (the default), which runs a few seconds' benchmark the first time the world loads and can rerun it. Advanced sets render scale, anti-aliasing, shadows (off to ultra), painterly effects, lights, view distance, grass, crowds, traffic and decoration one by one; most apply at once, and the rest show a Reload button. Low also builds fewer trees, shrubs and ferns, so it boots faster and uses less memory. Resolution and Shadows moved into Advanced.
+- UI component kit (`src/ui/kit/kit.css`, `motion.js`, `overlay.js`): link, large, danger and small icon buttons, small keys, badges, close-inside cards, popovers with an arrow, sheets, dialogs with a scrim, list rows, fields, stats, empty states, layout templates (phone app screen, side panel, full-screen overlay, HUD corner stack, table rail) and shared enter/exit motion. `ui-kit.html` shows every token and component, with a phone width and a reduced-motion toggle.
+- Design tokens in `src/ui/kit/tokens.css`: spacing, type, radii with a concentric inner radius, borders, elevation, scrims, layers, contrast-checked colour pairs, motion that respects reduced motion, safe area and touch targets. Scrollbars everywhere are now a slim translucent thumb on a transparent track. `node tools/ui-check.mjs` stops new raw font sizes, durations, easings and layers.
+- Parcels (K) replaces the sewing kit: a cardboard-and-tape panel with your parcels on one shelf. Selecting a parcel previews what it can hold by rarity with each tier's odds, Legendaries hidden behind a gold ★ card; Open (or E) puts the closed parcel in your hands and a click, tap or swipe opens it, with a Skip animation option after a few openings. A Legendary lands on the ★ card, which glows up before the outfit shows. Your saved K binding carries over.
 - `?perf=boot` adds a boot breakdown to the `?perf` trace (time per world builder and boot step, first paint, first 3D frame, time to interactive, JS heap, uploaded GPU memory, geometry per builder), and `?perf=bench` also measures CPU and GPU frame time and draws by category at four fixed vantages. Baseline numbers are in `docs/PERF.md`, and the chunk-streaming design is in `docs/STREAMING.md`.
 - Wall-running: jump or fall at a wall side-on and hold forward to run across it toward wherever you look, keeping 75% of your speed and building to 16 m/s. Running up bleeds speed until you slip off, and a jump kicks you off with the run speed plus 4 m/s, so facing walls chain. Other players see the pose, and the first run shows a one-line tip.
 - Houses: the University Endowment Lands' unlabelled detached homes are now houses (gable, hip, cross-gable and front-gable roofs, porches, chimneys), small outbuildings become garages with roll-up doors, houses with a driveway get an attached garage at its end, some get paired windows, and OSM `roof:shape` picks the roof. Apartments get stacked balconies, and shops and commercial buildings get a sign band and awnings.
@@ -115,6 +120,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - The far building shell and the landmarks are drawn in 1 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
+- HUD, world labels, chat and the shared UI controls use the design tokens: HUD corners sit on one 16 px inset that respects safe areas, text snaps to the type scale, and the close button on dismissable cards (race, NPC, catch, farm and club cards) sits inside the card instead of on its corner.
+- The Parcels panel keeps one height in every state (no parcels, nothing selected, a preview) and drops the owned-clothing grid and its copy popover; wear and sell copies from the inventory.
 - Graphics quality is now four presets (Low, Medium, High, Ultra) in `core/quality.js`: phones keep their old settings as Medium and desktops as High. `QUALITY` gains `tier`, `level`, `ao`, `atmosphere`, `decals`, `decor` and `traffic` for effects to scale with, and `?quality=<tier>` pins one for profiling.
 - Hold X or right mouse to web-sling in Fun mode. Yellow targets show your controls until your third successful grapple; Swap shoulder is still available to bind in Settings.
 - Player stamina is gone: climbing, wall kicks and sprint swimming are unlimited, and the stamina meter by the avatar no longer shows. Fish stamina while reeling is unchanged.
@@ -192,6 +199,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.
 
 - Settings → Controls: a key clash opens a popup pointing at the slot you're binding, visible at any scroll position, and names the layer of a clash from another layer (an Always key also fires at casino tables). The duplicated Horn row is gone.

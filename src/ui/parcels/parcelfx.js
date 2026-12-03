@@ -1,5 +1,5 @@
-// Reveal effects and sounds for the sewing kit, scaled by rarity band: sparks (one pooled Points buffer per
-// reveal), a thread spiral from Rare, god-rays and a glow from Epic, a ground ring from Exotic, and a 60 m beam
+// Reveal effects and sounds for Parcels, scaled by rarity band: sparks (one pooled Points buffer per
+// reveal), a spiral from Rare, god-rays and a glow from Epic, a ground ring from Exotic, and a 60 m beam
 // for Legendaries; chromatic pieces cycle hue. The glow stands in for a point light (adding a light to the scene
 // would recompile every shader). Sounds are synthesised and placed with a PannerNode, so players nearby hear them
 // fall off with distance; Legendaries carry further.
@@ -27,7 +27,7 @@ const radial = (g, w, h) => {
 };
 const add = (o = {}) => ({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...o });
 
-export class SewFx {
+export class ParcelFx {
   constructor(scene, sound) {
     this.scene = scene;
     this.sound = sound;
@@ -62,7 +62,7 @@ export class SewFx {
       beam: new THREE.CylinderGeometry(0.2, 0.32, BEAM, 16, 1, true).translate(0, BEAM / 2, 0),
     };
     this.pool = Array.from({ length: POOL }, () => this.make());
-    this.flashEl = Object.assign(document.createElement('div'), { id: 'sew-flash' });
+    this.flashEl = Object.assign(document.createElement('div'), { id: 'parcel-flash' });
     document.body.append(this.flashEl);
     this.shake = 0;
   }

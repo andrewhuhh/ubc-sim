@@ -16,8 +16,6 @@ import { leafTexture, randomCard, LEAF_UV, SPECIES, OAK, MAPLE, ORNAMENTAL, FIR,
 // on the canopy height map and in OSM) and from the placement API below, which other modules may call at any time.
 
 const CELL = 32;
-const NEAR = QUALITY.treeNear * 0.7;
-const FAR = QUALITY.treeFar * 0.85;
 const FERNS = 0.12 * QUALITY.decor;
 const SALAL = 0.02 * QUALITY.decor;
 const SHRUB_COLORS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40', '#6a8a3e'].map((c) => new THREE.Color(c));
@@ -92,7 +90,7 @@ export function scatterShrubs(ring, density, { holes = [], seed = 1, size = [0.4
     minx = Math.min(minx, ring[i]); maxx = Math.max(maxx, ring[i]);
     minz = Math.min(minz, ring[i + 1]); maxz = Math.max(maxz, ring[i + 1]);
   }
-  const r = rng(seed), want = Math.round((maxx - minx) * (maxz - minz) * density);
+  const r = rng(seed), want = Math.round((maxx - minx) * (maxz - minz) * density * QUALITY.decor);
   let n = 0;
   for (let t = 0; t < want; t++) {
     const x = minx + r() * (maxx - minx), z = minz + r() * (maxz - minz), rad = size[0] + r() * (size[1] - size[0]), h = height[0] + r() * (height[1] - height[0]);
@@ -323,10 +321,11 @@ export function addVegetation(data, group) {
   for (const pair of slots) for (const s of pair) make(s, 256);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const picks = [];
-  let cx = Infinity, cz = Infinity;
+  let cx = Infinity, cz = Infinity, rev = -1;
 
   const refill = (fx, fz) => {
     picks.length = 0;
+    const NEAR = QUALITY.treeNear * 0.7, FAR = QUALITY.treeFar * 0.85;
     const c = Math.ceil(FAR / CELL), fc = Math.ceil(QUALITY.fernFar / CELL), ix = Math.floor(fx / CELL), iz = Math.floor(fz / CELL);
     const counts = slots.map((pair) => pair.map(() => 0));
     const pick = (p) => {
@@ -368,7 +367,8 @@ export function addVegetation(data, group) {
     update(focus) {
       if (!focus) return;
       PUSH.uPush.value.set(focus.x, focus.z, 1.1, 1);
-      if (!dirty && Math.hypot(focus.x - cx, focus.z - cz) < 8) return;
+      if (!dirty && rev === QUALITY.rev && Math.hypot(focus.x - cx, focus.z - cz) < 8) return;
+      rev = QUALITY.rev;
       cx = focus.x;
       cz = focus.z;
       dirty = false;
