@@ -48,6 +48,8 @@ export const RULES = {
   gunclub: top(record('total')),
   hackathon: top(record('score')),
   stormwall: top(record('t', true)),
+  stormiron: top(record('t', true)),
+  stormteam: top(record('t', true)),
   totempong: (p) => ({ played: 'sum', wins: 'sum', margin: 'max', rally: 'max' })[p[0]] || 'local',
   trail6: (p) => (p.length === 1 && p[0] === 'times' ? (l, s) => union(l, s).sort((a, b) => a.t - b.t).slice(0, 5) : 'local'),
   trials: (p) => (p.length === 1 ? record('t', true) : 'local'),

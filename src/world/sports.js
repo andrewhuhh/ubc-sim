@@ -57,10 +57,11 @@ function fit(p, pca) {
 function framer(T, o) {
   const { x, z, ux, uz } = o;
   const w = (s, t) => [x + ux * s - uz * t, z + uz * s + ux * t];
+  const goals = [];
   const P = (s, t, y) => { const [a, b] = w(s, t); return [a, y, b]; };
   const yaw = Math.atan2(ux, uz);
   const f = {
-    w,
+    w, ux, uz, goals,
     rect(s0, t0, s1, t1, col, y = FILL) {
       T.d.poly([P(s0, t0, y), P(s1, t0, y), P(s1, t1, y), P(s0, t1, y)], UP, col);
     },
@@ -129,7 +130,13 @@ function framer(T, o) {
   return f;
 }
 
-/** A goal frame on the line at s, mouth facing +dir, with a rod net over its back and sides. */
+/** Where a ball scores, in world space: the line's centre on the ground, the outward normal (into the goal), the line's direction, the mouth's half width and height, the net's depth and the crossbar's radius. */
+function mouth(f, s, out, hw, h, depth, bar) {
+  const [x, z] = f.w(s, 0);
+  return { x, y: f.ground(s, 0), z, nx: f.ux * out, nz: f.uz * out, tx: -f.uz, tz: f.ux, hw, h, depth, bar };
+}
+
+/** A goal frame on the line at s, mouth facing +dir, with a rod net over its back and sides. Returns its mouth. */
 function goal(f, s, dir, gw, gh, depth, pr = 0.06) {
   const base = f.ground(s, 0), b = s - dir * depth, top = gh * 0.85;
   for (const t of [-gw / 2, gw / 2]) {
@@ -154,6 +161,7 @@ function goal(f, s, dir, gw, gh, depth, pr = 0.06) {
     for (const t of [-gw / 2, gw / 2]) f.rod([s, (gh * k) / 4, t], [b, y, t], 0.01, C.net, base);
   }
   f.wall(b, 0, 0.05, gw / 2, top, base);
+  return mouth(f, s, -dir, gw / 2 - pr, gh, depth, pr);
 }
 
 /** A net strung across the court at s = 0 between posts at ±half, its band from y0 to y1. */
@@ -183,7 +191,7 @@ function soccer(f, L, W) {
     const a = Math.acos(Math.min(1, (pa - 11 * k) / (9.15 * k)));
     f.arc(e - d * 11 * k, 0, 9.15 * k, d > 0 ? Math.PI - a : -a, d > 0 ? Math.PI + a : a);
     for (const t of [-w / 2, w / 2]) f.arc(e, t, 1, d > 0 ? (t > 0 ? Math.PI : Math.PI / 2) : t > 0 ? -Math.PI / 2 : 0, d > 0 ? (t > 0 ? Math.PI * 1.5 : Math.PI) : t > 0 ? 0 : Math.PI / 2);
-    goal(f, e, -d, small ? 5 : 7.32, small ? 2 : 2.44, small ? 1.2 : 2);
+    f.goals.push(goal(f, e, -d, small ? 5 : 7.32, small ? 2 : 2.44, small ? 1.2 : 2));
   }
 }
 
@@ -205,6 +213,7 @@ function rugby(f, L, W) {
       f.post(e, t, 0.28, 11, base);
     }
     f.rod([e, 3, -2.8], [e, 3, 2.8], 0.07, C.post, base);
+    f.goals.push(mouth(f, e, d, 2.8 - 0.07, 3, 0, 0.07));
   }
 }
 
@@ -378,12 +387,12 @@ const SPORTS = ['soccer', 'rugby', 'field_hockey', 'basketball', 'tennis', 'pick
 /**
  * Court and field markings, goals, hoops and nets on OSM pitches by their sport (areas[].sp), and lanes on the
  * running track. Thunderbird Stadium's field is drawn by landmarks. One merged mesh per 512 m tile, shown while one
- * of its pitches is in marking range.
+ * of its pitches is in marking range. Returns each pitch with goals as a venue (`venues`) for the pickup sports.
  */
 export function addSports({ data, group, paint, drape }) {
   const own = { objects: [], colliders: GROUP };
   const bowl = data.areas.find((a) => a.n === 'Thunderbird Stadium');
-  const tiles = new Map();
+  const tiles = new Map(), venues = [];
   for (const a of data.areas) {
     const sp = (a.sp || '').split(';').find((v) => SPORTS.includes(v));
     if (!sp || (a.t !== 'pitch' && a.t !== 'track') || (sp === 'running' && !a.h)) continue;
@@ -412,6 +421,7 @@ export function addSports({ data, group, paint, drape }) {
     else if (sp === 'table_tennis') pingpong(f, L, W);
     else if (ball) diamond(f, o, a, Math.min(sp === 'baseball' ? 27.43 : 18.29, (L - 4) / 3.3));
     else track(f, L, W);
+    if (f.goals.length) venues.push({ name: a.n || null, sport: sp, surface: a.s || null, ring: a.p, x: o.x, z: o.z, ux: o.ux, uz: o.uz, L, W, goals: f.goals });
   }
 
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -439,6 +449,7 @@ export function addSports({ data, group, paint, drape }) {
   let fx = Infinity, fz = Infinity, rev = -1;
   return {
     ...own,
+    venues,
     update(focus) {
       if (!focus || (Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 10 && rev === QUALITY.rev)) return;
       fx = focus.x;

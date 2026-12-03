@@ -52,7 +52,7 @@ export class CarMeets {
     this.best = this.load();
     saves.onReplace('trials', () => { this.best = this.load(); });
     this.mat = propMaterial();
-    this.cast = new Cast(ctx, 2 + COURSES.reduce((n, c) => n + c.gates.length, 0));
+    this.cast = new Cast(ctx, 2 + COURSES.filter((c) => c.meet).reduce((n, c) => n + c.gates.length, 0));
     this.materials = [this.mat, ...this.cast.materials];
     const roads = ctx.data.roads.filter((r) => r.t === 'road');
     const parts = [];

@@ -94,6 +94,8 @@ export class Notebook {
       cairn: read('ubcsim.cairn') || {},
       totem: read('ubcsim.totempong') || {},
       wall: read('ubcsim.stormwall') || {},
+      iron: read('ubcsim.stormiron') || {},
+      team: read('ubcsim.stormteam') || {},
       trail6: read('ubcsim.trail6') || {},
       dance: read('ubcsim.dance') || {},
       bluechip: read('ubcsim.bluechip') || {},

@@ -133,13 +133,15 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'stormwall', name: 'Storm the Wall', sketch: 'wall', at: WALL.at, where: 'Athletes Walk to the wall at the SRC.',
-    rumour: 'There is a four-metre wall by the SRC that people race to climb.',
-    did: (S) => S.wall.t != null,
-    bests: (S) => [S.wall.t != null && ['Best relay', clock(S.wall.t)]],
+    id: 'stormwall', name: 'Storm the Wall', sketch: 'wall', at: WALL.at, where: 'Aquatic Centre, MacInnes Field and the wall outside the Nest.',
+    rumour: 'Every spring teams of five swim, sprint, bike and run, then climb a twelve-foot wall outside the Nest.',
+    did: (S) => S.wall.t != null || S.iron.t != null || S.team.t != null,
+    bests: (S) => [S.team.t != null && ['Best team', clock(S.team.t)], S.iron.t != null && ['Best Iron Person', clock(S.iron.t)]],
     stamps: [
-      { id: 'wall1', label: 'Over the wall', got: (S) => S.wall.t != null },
-      { id: 'wall180', label: 'Under 3:00', got: (S) => S.wall.t != null && S.wall.t < 180 },
+      { id: 'wall1', label: 'Over the wall', got: (S) => S.wall.t != null || S.iron.t != null || S.team.t != null },
+      { id: 'wallteam', label: 'Finish with a team', got: (S) => S.team.t != null },
+      { id: 'walliron', label: 'Iron Person', got: (S) => S.iron.t != null },
+      { id: 'wall600', label: 'Iron Person under 10:00', got: (S) => S.iron.t != null && S.iron.t < 600 },
     ],
   },
   {
