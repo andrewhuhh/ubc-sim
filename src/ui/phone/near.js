@@ -42,7 +42,7 @@ export function nearApp({ mp, social, player, message, toast }) {
     };
     const group = (title, rows) => (rows.length ? '<h3 class="ui-h">' + title + ' · ' + rows.length + '</h3><ul class="ui-group fr-list">' + rows.map(row).join('') + '</ul>' : '');
     const next = (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
-      (people.length ? group('Friends', friends) + group('Nearby', nearby) + group('Everyone else', rest) : '<p class="ph-empty">' + (net.status === 'off' ? 'Multiplayer is off.' : 'Nobody here.') + '</p>');
+      (people.length ? group('Friends', friends) + group('Nearby', nearby) + group('Everyone else', rest) : '<p class="ui-empty">' + (net.status === 'off' ? 'Multiplayer is off.' : 'Nobody here.') + '</p>');
     if (next === html) return;
     el.innerHTML = html = next;
     paintFaces(el);

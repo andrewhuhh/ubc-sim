@@ -6,7 +6,7 @@
   Nesting: a surface sets --ui-r-outer and --ui-pad; anything inside its padding uses --ui-r-inner.
 
   Buttons      .ui-btn.link (inline text link), .ui-btn.lg, .ui-btn.icon.sm, .ui-btn.danger
-  Key          .ui-key.sm
+  Key          .ui-key.sm (18 px), .ui-key.xs (16 px), .ui-key.ink (on dark or over the world)
   Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label
   Close        .ui-x.in: a close button inside its card's top-right padding (default for new UI)
   Tip          .ui-guide with [data-timed] (countdown) and .ui-x.in; see ui/tips.js
@@ -35,7 +35,9 @@
 .ui-btn.danger { border-color: var(--ui-red); color: var(--ui-red); }
 .ui-btn.danger:hover { background: var(--ui-red); color: var(--ui-paper); }
 
-.ui-key.sm { min-width: 18px; height: 18px; padding: 0 var(--ui-s1); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
+.ui-key.sm, .ph-keys kbd, .ph-keylist kbd, .kb-help kbd, .tr-wood kbd, .tr-go kbd { min-width: 18px; height: 18px; padding: 0 var(--ui-s1); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
+.ui-key.xs, .tr-chip kbd { min-width: 16px; height: 16px; padding: 0 3px; border-width: var(--ui-bw-hair); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
+.ui-key.ink { border-color: var(--ui-glass-line); background: var(--ui-shade); color: var(--ui-white); }
 
 .ui-badge { display: inline-flex; align-items: center; gap: var(--ui-s1); min-width: 18px; height: 18px; padding: 0 var(--ui-s1); border-radius: var(--ui-r-pill); background: var(--ui-paper-2); color: var(--ui-ink); font: var(--ui-w-bold) var(--ui-t-2xs) / var(--ui-lh-1) var(--ui-font); font-variant-numeric: tabular-nums; justify-content: center; white-space: nowrap; }
 .ui-badge.gold { background: var(--ui-gold); color: var(--ui-navy); }
@@ -89,7 +91,9 @@
 .ui-stat .down { color: var(--ui-red); }
 .ui-stat i { font-size: var(--ui-t-xs); font-style: normal; font-weight: var(--ui-w-bold); }
 
-.ui-empty { display: flex; flex-direction: column; align-items: center; gap: var(--ui-s2); padding: var(--ui-s6) var(--ui-s4); color: var(--ui-ink-2); text-align: center; }
+.ui-empty { display: block; margin: 0; padding: var(--ui-s6) var(--ui-s4); color: var(--ui-ink-2); font-size: var(--ui-t-sm); line-height: var(--ui-lh-body); text-align: center; }
+.ui-empty > :is(svg, .ui-empty-icon, b, small, button) { display: block; margin: var(--ui-s2) auto 0; }
+.ui-empty > :first-child { margin-top: 0; }
 .ui-empty svg, .ui-empty .ui-empty-icon { width: 40px; height: 40px; color: var(--ui-ink-3); font-size: var(--ui-t-3xl); }
 .ui-empty b { color: var(--ui-ink); font-size: var(--ui-t-md); font-weight: var(--ui-w-bold); }
 .ui-empty small { max-width: 28ch; font-size: var(--ui-t-sm); line-height: var(--ui-lh-body); }
