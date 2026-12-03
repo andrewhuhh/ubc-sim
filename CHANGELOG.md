@@ -122,6 +122,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
 - `node tools/ui-check.mjs` also stops new raw spacing (padding, margin and gap over 1 px) and colour literals outside the tokens file, with a baseline of what's left to migrate.
 - Phone empty states (Near me, Friends, Messages, Photos, Look), the keybind conflict popover and the small key badges (HUD buttons, Settings, phone keys, casino rail) use the kit's `.ui-empty`, `.ui-pop` and `.ui-key` sizes instead of their own one-off styles.
 - Toasts and trick lines put their close button inside the toast, centred on its right edge, instead of on its corner.
