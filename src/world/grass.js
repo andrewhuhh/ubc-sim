@@ -140,7 +140,7 @@ export function addGrass(data, group) {
   ground.minFilter = ground.magFilter = THREE.NearestFilter;
   const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() }, uGrassHeight: { value: ground }, uGrassGround: { value: new THREE.Vector2(Infinity, Infinity) }, uLawn: { value: new THREE.Color('#86ab62') } };
   const blocks = LAYERS.flatMap((layer) => {
-    const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), { snow: false });
+    const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), { snow: false, ao: true });
     const paintCompile = mat.onBeforeCompile;
     mat.onBeforeCompile = (shader, renderer) => {
       paintCompile(shader, renderer);

@@ -2,18 +2,22 @@ import * as THREE from 'three';
 import { paintMaterial, setReadableGlow } from '../render/paint.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
+import { addTerraces } from '../landmarks/terraces.js';
 import { addSites } from '../landmarks/sites.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addVegetation, pruneRealTrees } from './vegetation.js';
 import { addLamps } from './lamps.js';
+import { addSignage } from './signage.js';
 import { addPools } from './pools.js';
 import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addMarkings } from './markings.js';
+import { addPlazas } from './plazas.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
 import { colliders, ARCH, POST } from './colliders.js';
+import { addContact } from './contact.js';
 import { tag } from './props.js';
 import { addCrowd, emptyCrowd } from '../npc/crowd.js';
 import { DISTRICT } from '../core/district.js';
@@ -362,6 +366,7 @@ export function buildWorld(data, renderer) {
   bootMark('landmarks', group);
   if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
   bootMark('sites', group);
+  if (DISTRICT === 'ubc') addTerraces({ data, group, paint: paintMaterial });
 
   labels.sort((a, b) => b.size - a.size);
   const kept = [];
@@ -370,6 +375,7 @@ export function buildWorld(data, renderer) {
     kept.push(l);
   }
 
+  if (DISTRICT === 'ubc') addPlazas({ data, group, paint: paintMaterial });
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);
@@ -381,6 +387,8 @@ export function buildWorld(data, renderer) {
   bootMark('vegetation', group);
   const lamps = addLamps(data, group, paintMaterial);
   bootMark('lamps', group);
+  const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
+  bootMark('signage', group);
   const markings = addMarkings(data, group, terrain.drape);
   const furniture = addFurniture(data, group, paintMaterial, markings.props);
   bootMark('props', group);
@@ -390,6 +398,7 @@ export function buildWorld(data, renderer) {
   bootMark('crowd', group);
   poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
   bootMark('pois', group);
+  const contact = addContact(data);
 
   const namedAreas = [...(data.sites || []).filter((s) => s.r < 600), ...data.areas]
     .filter((a) => a.n)
@@ -423,12 +432,14 @@ export function buildWorld(data, renderer) {
     namedRoads: data.roads.filter((r) => r.n),
     update(dt, time, hour, focus, weather, look = weather) {
       updateWind(dt, look);
+      contact.update(focus);
       landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
       plants.update(focus);
       forest.update(focus);
       lamps.update(focus);
+      signage.update(focus);
       furniture.update(focus);
       markings.update(focus);
       vehicles.update(focus);
