@@ -230,6 +230,18 @@ Everything other than players that a paintball can hit registers a source with `
 
 A target with a `matrix`, `pose` and `st` (the shared NPC body) is ray-tested against the body's limbs and keeps body paint in `target.paint`; any other target is a cylinder of `radius` and `height`. Remote players' balls are simulated locally and hit the same targets, so everyone sees NPCs and animals react to every shot. A new shootable thing registers a source; it should not patch `Paintball`.
 
+### Graphics quality (`core/quality.js`)
+
+`QUALITY` is the one place a system asks how much to draw. It is the resolved preset (Low, Medium, High or Ultra from `PRESETS`) with the player's per-item overrides on top, saved per device under the `graphics` key. Auto (the default) uses the device's benchmark result, or Medium on touch and High elsewhere until there is one. `?quality=<tier>` pins a preset with no overrides, for profiling. Read fields from the imported `QUALITY` when they're needed rather than copying them into module constants, since live changes mutate it in place. A new effect reads one of these instead of checking `TOUCH`:
+
+- `tier` and `level` (0 to 3): the preset, for a rough on/off.
+- `ao`, `atmosphere`, `decals`: 0 off, 1 to 3 rising cost. Low is 0, Medium 1, High 2, Ultra 3.
+- `decor`: build-time dressing (canopy-map trees, shrubs, understory, yard clutter) as a fraction of High; `traffic` the same for scheduled cars.
+- Distances (`treeNear`/`treeFar`, `lampNear`/`lampFar`, `fernFar`, `markRange`, `npcNear`), densities (`grassStep`, `grassBlades`, `grassNearBlades`, `crowd`, `visitors`), `shadows`/`shadowMap`, `post` and `terrainError`.
+- `lights`, `msaa` and `antialias` are baked into shaders and render targets at boot; never add or remove real lights at runtime.
+
+`TOUCH` stays for input and copy (tap or click), not for how much to draw.
+
 ### Night lighting (`render/emitters.js`, `render/lightpool.js`)
 
 Every light source registers an emitter with `addEmitter({ x, y, z, color, power, range, floor, pool, halo, rank, flicker })` (or `addRun(points, opts)` for a string-light run, a few emitters along it rather than one per bulb). The registry is pure, so a feature only imports it; it never touches lights or the renderer. A glow-only emitter (`power: 0`, `halo` set) is how bulbs get a soft glow. The owner can dim its emitters with `on` (0 to 1) or `remove()` them.

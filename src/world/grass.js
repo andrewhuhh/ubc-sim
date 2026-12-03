@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { polyPath } from '../ui/map.js';
 import { paintMaterial } from '../render/paint.js';
 import { heightAt } from './terrain.js';
-import { QUALITY, TOUCH } from '../core/quality.js';
+import { QUALITY } from '../core/quality.js';
 import { WIND, WIND_GLSL } from '../render/wind.js';
 import { FOLIAGE, FOLIAGE_GLSL } from '../render/foliage.js';
 import { PUSH } from './vegetation.js';
@@ -130,7 +130,7 @@ const grassVertex = (tile) => [
 // Two rings around the focus: the wide lawn ring, and a small dense ring of extra tufts right around the player.
 const LAYERS = [
   { tile: TILE, step: STEP, blades: BLADES, blocks: BLOCKS },
-  { tile: NEAR_TILE, step: STEP / 2, blades: TOUCH ? 3 : BLADES, blocks: 2 },
+  { tile: NEAR_TILE, step: STEP / 2, blades: QUALITY.grassNearBlades, blocks: 2 },
 ];
 
 export function addGrass(data, group) {
