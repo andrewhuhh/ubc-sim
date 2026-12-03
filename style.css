@@ -837,6 +837,8 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 @media (max-width: 900px), (max-height: 560px) {
   #notebook { padding: calc(var(--ui-safe-t) + var(--ui-s7)) calc(var(--ui-safe-r) + var(--ui-s2)) calc(var(--ui-safe-b) + var(--ui-s5)) calc(var(--ui-safe-l) + var(--ui-s2)); }
   .nb-book { grid-template-columns: 1fr; }
+  .nb-hand.l { transform: translate(-35%, 40.9%); }
+  .nb-hand.r { transform: translate(35%, 40.9%) scaleX(-1); }
   .nb-page.r { display: none; }
   .nb-tabs { right: 8px; top: -40px; flex-direction: row; }
   .nb-tabs button { width: auto; padding: 4px 10px; border-radius: 8px 8px 0 0; }
