@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Suburbs: residential streets get cobra-head street lights on alternating sides (heritage acorn lamps on Chancellor and Acadia) that light the road and sidewalks at night.
 - Suburbs: back yards get sheds, trampolines, swing sets, raised garden beds, patio sets with umbrellas and barbecues, kept clear of gates and the path to the house.
 - Campus plazas: raised planters with shrubs and granite seat ledges around the big plazas, and café tables with chairs outside the Nest.
 - Baked contact shadows: wall bases, inner corners, eaves and undersides, tree trunks, canopies, furniture and parked cars now darken the ground and walls around them, on every preset from Medium up and with no extra draw calls (`world/contact.js` bakes 512 m tiles around you with `render/occlusion.js`; `QUALITY.ao` 0 turns it off and 2 and up add the screen-space pass on top).
