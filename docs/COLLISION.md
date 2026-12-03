@@ -35,6 +35,9 @@ Response columns list car / bike / foot. "Stops" means the hard response above.
 | Benches, seats, picnic tables | `world/furniture.js` | OBBs (seat tops are walkable) | Hard | – |
 | Bike racks, recycling stations, dumpsters, vending machines, water fountains, mailboxes | `world/furniture.js` | OBBs, cylinders | Hard | – |
 | Farm fences | `activities/farm/farm.js` | One thin OBB per panel between posts | Breakable (fence) | 4 / 6.5 |
+| Yard fences: picket and wood privacy | `world/yards.js` | One thin OBB per panel, near cells only | Breakable (fence) | 4 / 6.5 |
+| Yard fences: wrought iron and low stone walls | `world/yards.js` | One OBB per panel, near cells only | Hard | – |
+| Yard hedges | `world/yards.js` through `world/vegetation.js` `addHedge` | OBB, soft | Soft (bush) | – |
 | Farm hedges | `activities/farm/farm.js` | OBB, soft | Soft (bush) | – |
 | Shrubs and hedges by buildings | `buildings/buildings.js` | Cylinder, soft | Soft (bush) | – |
 | Real-data shrubs and hedges, and anything placed with `addShrub`/`addHedge`/`scatterShrubs` | `world/vegetation.js` | Cylinder (shrub), OBB per hedge piece, soft | Soft (bush) | – |
