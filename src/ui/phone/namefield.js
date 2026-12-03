@@ -1,4 +1,4 @@
-// The name field in the Look app and in Settings → Online: edits commit on blur, Enter or Save (never per keystroke)
+// The name field in the Look app and in Settings (Online tab): edits commit on blur, Enter or Save (never per keystroke)
 // through ctx.rename, which the server can refuse (filter) or hold back (cooldown). Both show inline under the field.
 import { account, serverNow } from '../../net/account.js';
 import { formatDuration } from '../../core/realtime.js';
@@ -13,7 +13,7 @@ export const cooldownNote = () => {
 /** The line to show for a refused rename result. */
 export const nameError = (r) => (r.error === 'name_cooldown' ? cooldownNote() : ERRORS[r.error] || ERRORS.failed);
 
-/** Wires input, save button and note to { name() (the current name), rename(v) → Promise<{ ok, error?, retryAt? }> }. Returns sync(), which refreshes all three. */
+/** Wires input, save button and note to { name() (the current name), rename(v) returning Promise<{ ok, error?, retryAt? }> }. Returns sync(), which refreshes all three. */
 export function nameField(input, save, note, ctx) {
   let error = '', busy = false;
   const sync = () => {

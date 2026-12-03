@@ -881,7 +881,7 @@ body.camera-mode #touch .t-crouch { display: grid !important; }
 body.touch #viewfinder .vf-keys { display: none !important; }
 body.touch #viewfinder .vf-btns { display: block; }
 #viewfinder .vf-btns button { position: absolute; pointer-events: auto; }
-#viewfinder .vf-close { top: calc(6.5% + 12px); right: calc(4.5% + 12px); width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: var(--ui-t-xl); line-height: 1; }
+#viewfinder .vf-close { top: calc(6.5% + 12px); right: calc(4.5% + 12px); width: 44px; height: 44px; }
 #viewfinder .vf-shoot { right: calc(4.5% + 70px); top: 50%; width: 72px; height: 72px; margin-top: -36px; padding: 0; border: 5px solid #fff; border-radius: 50%; background: rgba(255, 255, 255, 0.35); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
 .pr-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 0 -8px; }
 .pr-thumb { position: relative; padding: 0; border: 0; border-radius: 0; aspect-ratio: 1; overflow: hidden; background: #222; box-shadow: none; }
