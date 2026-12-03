@@ -12,8 +12,8 @@ const LEG = (slug, name, parts, chroma) => ({ slug, name, parts, chroma });
  */
 export const TIERS = [
   { key: 'cloth', id: '-cloth', name: ' Clothbox', price: 2000, rates: [62, 25, 9, 0, 0, 0] },
-  { key: 'style', id: '', name: ' Stylebox', price: 15000, rates: [62, 25, 9, 3, 0.8, 0.2] },
-  { key: 'reserve', id: '-reserve', name: ' Reserve Stylebox', price: 50000, rates: [0, 50, 30, 14, 4.5, 1.5] },
+  { key: 'style', id: '', name: ' Stylebox', price: 4900, rates: [62, 25, 9, 3, 0.8, 0.2] },
+  { key: 'reserve', id: '-reserve', name: ' Reserve Stylebox', price: 20000, rates: [0, 50, 30, 14, 4.5, 1.5] },
 ];
 
 /**

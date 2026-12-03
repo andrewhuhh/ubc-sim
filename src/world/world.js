@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial, setReadableGlow } from '../render/paint.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
+import { addTerraces } from '../landmarks/terraces.js';
 import { addSites } from '../landmarks/sites.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
@@ -23,6 +24,7 @@ import { planSupports } from '../buildings/supports.js';
 import { addStorefronts } from '../buildings/storefronts.js';
 import { indexLots } from './lotdata.js';
 import { addYards } from './yards.js';
+import { addKerbside } from './kerbside.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -345,6 +347,7 @@ export function buildWorld(data, renderer) {
   bootMark('buildings', group);
   const yards = addYards({ lots, group });
   bootMark('lots/yards', group);
+  const kerbside = DISTRICT === 'ubc' ? addKerbside({ data, lots, group }) : { update() {} };
   const storefronts = addStorefronts({ data, group });
   const labels = [];
   for (const b of data.buildings) {
@@ -360,6 +363,7 @@ export function buildWorld(data, renderer) {
   bootMark('landmarks', group);
   if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
   bootMark('sites', group);
+  if (DISTRICT === 'ubc') addTerraces({ data, group, paint: paintMaterial });
 
   labels.sort((a, b) => b.size - a.size);
   const kept = [];
@@ -431,6 +435,7 @@ export function buildWorld(data, renderer) {
       furniture.update(focus);
       markings.update(focus);
       vehicles.update(focus);
+      kerbside.update(time, focus);
       buildings.update(focus);
       yards.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
