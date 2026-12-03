@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Campus signage: blue and gold pole banners in a few alternating patterns on the lamps of Main Mall, University Boulevard and the main campus streets, flapping in the wind; dark blue wayfinding pylons with a you-are-here map and nearby buildings at the mall crossings and big plazas; and name plates in front of building entrances.
 - Snow cover: while it snows, lawns, roofs, benches, cars and evergreen tops turn white over a few minutes (paths and roads stay greyer, as if trodden), then melt over a few minutes after it stops. Every player sees the same cover. `?snow=0` to `1` on localhost pins it.
 - Road markings across the map: zebra crosswalks where footpaths cross roads, stop bars on the side streets at junctions, dashed yellow centre lines (double on the big roads), and rows of bollards where pedestrian malls like Main Mall meet a road.
 - Change your name from Settings → Online as well as the Look app: it saves on Save, Enter or leaving the field, at most once an hour (a new player's first name and one fix in their first 10 minutes are free), and names with swear words or slurs are refused, in any spelling. Other players, chat, news, races and tables always show the name the server stored.
