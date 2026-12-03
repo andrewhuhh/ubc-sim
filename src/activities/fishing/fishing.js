@@ -441,7 +441,7 @@ export class Fishing {
     const { cam, player: P } = this.ctx, rod = (this.castRod = this.rod);
     this.perfect = this.power >= (rod?.cast?.perfect ?? PERFECT);
     this.reelK = !this.perfect && rod?.cast ? rod.cast.miss : 1;
-    const d = (this.d = this.perfect ? rod?.cast?.far ?? LINE.far : LINE.near + this.power * 24);
+    const d = (this.d = (this.perfect ? rod?.cast?.far ?? LINE.far : LINE.near + this.power * 24) * (rod?.reach ?? 1));
     this.thrownFrom = [P.pos.x, P.pos.z];
     this.land.set(P.pos.x - Math.sin(cam.yaw) * d, 0, P.pos.z - Math.cos(cam.yaw) * d);
     this.from.copy(this.tip);
@@ -850,6 +850,7 @@ export class Fishing {
       case 'idle':
         if (this.view.item) tilt = 0.55;
         if (pressed && performance.now() < (this.windUntil || 0)) this.ctx.toast('Line still coming in', 1000);
+        else if (pressed && this.rod?.salt && this.zone.fresh) this.ctx.toast(this.rod.short + ' needs salt water', 1400);
         else if (pressed && items().length >= BAG_MAX) this.ctx.toast('Backpack full · sell something first', 1800);
         else if (pressed) this.setState('charge');
         break;
