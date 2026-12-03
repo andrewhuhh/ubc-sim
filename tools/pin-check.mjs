@@ -23,7 +23,7 @@ const headers = fs.readFileSync(path.join(ROOT, '_headers'), 'utf8');
 if (!/\/r\/\*\n\s+! Cache-Control\n\s+Cache-Control: public, max-age=31536000, immutable/.test(headers)) bad.push('_headers: /r/* must detach Cache-Control and set it immutable');
 if (headers.indexOf('/r/*') < headers.indexOf('/*.css')) bad.push('_headers: /r/* must come after /*.css so its detach applies');
 const build = fs.readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8');
-if (!/"command":\s*"[^"]*bake-world\.mjs && node tools\/pin-release\.mjs"/.test(build)) bad.push('wrangler.jsonc: the build must run tools/pin-release.mjs last');
+if (!/"command":\s*"[^"]* && node tools\/pin-release\.mjs"/.test(build)) bad.push('wrangler.jsonc: the build must run tools/pin-release.mjs last');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pin-'));
 try {

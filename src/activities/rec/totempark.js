@@ -3,7 +3,8 @@ import { paintMaterial, readable } from '../../render/paint.js';
 import { addEmitter, addRun } from '../../render/emitters.js';
 import { TOTEM as T } from './recdata.js';
 import { POST } from '../../world/colliders.js';
-import { frame, merge, post, block, solid, signTexture, mapIcon, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { frame, merge, post, block, solid, signTexture, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { mapIcon } from '../../ui/maptiles.js';
 import { earn } from '../../economy/wallet.js';
 import { Crew, hourNow } from '../kit/venuekit.js';
 import { bindings as K } from '../../core/bindings.js';
@@ -116,7 +117,7 @@ export class TotemPark {
       scene.add(m);
       return m;
     });
-    mapIcon(this.ctx.mapImage, T.at[0], T.at[1], (g, x, y) => {
+    mapIcon(this.ctx.mapTiles, T.at[0], T.at[1], (g, x, y) => {
       g.fillStyle = '#0055b7';
       g.beginPath(); g.moveTo(x - 5, y); g.lineTo(x, y - 5); g.lineTo(x + 5, y); g.closePath(); g.fill();
       g.fillRect(x - 3.5, y, 7, 4.5);

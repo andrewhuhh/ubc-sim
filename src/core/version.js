@@ -1,4 +1,5 @@
 import { note } from './diag.js';
+import { allowLeave } from './keyguard.js';
 
 const URL_ = new URL('version.json', location.href);
 const EVERY = 5 * 60 * 1000;
@@ -16,6 +17,13 @@ async function fetchVersion() {
 }
 
 export const build = { sha: null, short: 'dev', built: null };
+
+let gone = () => {
+  allowLeave();
+  globalThis.bootRetry?.();
+};
+
+export const releaseGone = () => gone();
 
 export const versionLabel = () => (build.sha ? build.short + (build.built ? ' · ' + build.built.slice(0, 16).replace('T', ' ') + ' UTC' : '') : 'dev');
 
@@ -39,6 +47,7 @@ export function watchVersion(onNewer) {
     note('page', 'new build deployed: ' + (v.short || v.sha.slice(0, 7)) + ' (running ' + build.short + ')');
     onNewer(v);
   };
+  gone = () => check(true);
   setInterval(() => check(false), EVERY);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(false); });
   addEventListener('focus', () => check(false));

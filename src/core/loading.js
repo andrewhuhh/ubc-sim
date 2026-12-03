@@ -1,4 +1,5 @@
 import { allowLeave } from './keyguard.js';
+import { releaseGone } from './version.js';
 const RESUME_KEY = 'ubcsim.resume';
 
 export function setProgress(p) {
@@ -8,9 +9,8 @@ export function setProgress(p) {
 export async function fetchRelease(url) {
   const res = await fetch(url);
   if (res.status !== 410) return res;
-  allowLeave();
-  globalThis.bootRetry?.(false);
-  throw new Error(url + ': this page\'s release was replaced');
+  releaseGone();
+  throw Object.assign(new Error(url + ': this page\'s release was replaced'), { gone: true });
 }
 
 export async function fetchJSON(url, from, to) {
