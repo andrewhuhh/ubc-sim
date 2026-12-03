@@ -58,7 +58,7 @@ function build(spec, look, split) {
 }
 
 const paintVm = (vmScale) => {
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, flatShading: true }));
+  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, flatShading: true }), { snow: false });
   const paintCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paintCompile(shader, renderer);
@@ -260,7 +260,7 @@ let heldMat = null;
 export class HeldMarker {
   constructor(avatar) {
     this.avatar = avatar;
-    heldMat ??= paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, flatShading: true }));
+    heldMat ??= paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, flatShading: true }), { snow: false });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), heldMat);
     this.mesh.castShadow = true;
     this.mesh.userData.shared = true;

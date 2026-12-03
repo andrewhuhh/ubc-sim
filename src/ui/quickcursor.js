@@ -41,7 +41,6 @@ export class QuickCursor {
     this.held = { at: performance.now(), dist: 0, x: null, y: null };
     if (!document.pointerLockElement) return;
     unlockPointer();
-    this.ctx.tip?.('quickCursor');
   }
 
   up(e) {
