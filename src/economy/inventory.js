@@ -1,4 +1,5 @@
 import { economy, act, onEconomy } from '../net/ledger.js';
+import { BAG, bagCap, bagPrice } from './prices.js';
 
 const listeners = new Set();
 let shown = economy().backpack.items;
@@ -10,6 +11,18 @@ onEconomy((s, a, r) => {
 });
 
 export const items = () => economy().backpack.items;
+
+/** The backpack's room, with its upgrades. */
+export const room = () => bagCap(economy().backpack);
+
+/** What the next backpack upgrade costs, in cents, or null once it is full size. */
+export const nextBag = () => bagPrice(economy().backpack.up || 0);
+
+/** What a full backpack says, everywhere one refuses an item. */
+export const FULL = 'Backpack full · more room at the Bookstore';
+
+/** Buys the next backpack upgrade at the Bookstore. Returns { ok, c, cap } or { ok: false, err }. */
+export const buyBag = () => act({ t: 'bagbuy', shop: BAG.shop });
 
 export const has = (u) => items().some((it) => it.u === u);
 
