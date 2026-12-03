@@ -32,6 +32,7 @@ Each venue, club or event has a page: done or not, your best, and where it is. T
 
 | Activity | Store | Best shown |
 |---|---|---|
+| UBC Archers | `ubcsim.archers` | total |
 | Engineering Cairn repaint | `ubcsim.cairn` | score, coverage |
 | UBC Dance Club | `ubcsim.dance` | score, grade |
 | Blue Chip Cookies shift | `ubcsim.bluechip` | tips, served |

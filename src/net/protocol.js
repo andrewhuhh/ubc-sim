@@ -36,7 +36,7 @@ export const SECTIONS = {
   backpack: { v: 1, keys: ['backpack'] },
   fishing: { v: 1, keys: ['fishbook', 'fishing', 'fishstashed'] },
   fungi: { v: 1, keys: ['fungi', 'cultivatedFungi'] },
-  notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'hopBest', 'funbest'] },
+  notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'archers', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'hopBest', 'funbest'] },
   farm: { v: 1, keys: ['farm', 'farming', 'plots', 'orders'] },
   shops: { v: 1, keys: ['shops'] },
   held: { v: 1, keys: ['held'] },

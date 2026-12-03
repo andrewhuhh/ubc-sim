@@ -1,7 +1,7 @@
 import { LOOT, TIERS } from '../../activities/fishing/fishloot.js';
 import { FABLED } from '../../activities/fishing/fableddata.js';
 import { FUNGI } from '../../activities/foraging/fungiloot.js';
-import { CAIRN } from '../../activities/clubs/clubdata.js';
+import { ARCHERY_DOOR, CAIRN } from '../../activities/clubs/clubdata.js';
 import { TOTEM, WALL, TRAIL6 } from '../../activities/rec/recdata.js';
 import { FEST } from '../../activities/venues/venuedata.js';
 import { SHOPS } from '../../activities/shops/shopdata.js';
@@ -99,6 +99,17 @@ export const ACTIVITIES = [
       { id: 'pb1', label: 'First KO', got: (S) => n(S, 'paintball.ko') >= 1 },
       { id: 'pb25', label: '25 KOs', got: (S) => n(S, 'paintball.ko') >= 25 },
       { id: 'pbout', label: 'Tag a player', got: (S) => n(S, 'paintball.out') >= 1 },
+    ],
+  },
+  {
+    id: 'archery', name: 'UBC Archers', sketch: 'archery', at: ARCHERY_DOOR, where: 'Osborne Centre, Gym F. Five ends of three at 18 m.',
+    rumour: 'Somebody in the Osborne Centre blows a whistle every couple of minutes.',
+    did: (S) => S.archers.total != null,
+    bests: (S) => [S.archers.total != null && ['Best round', S.archers.total + ' points']],
+    stamps: [
+      { id: 'arch1', label: 'Shoot a round', got: (S) => S.archers.total != null },
+      { id: 'arch120', label: '120 points', got: (S) => S.archers.total >= 120 },
+      { id: 'archx', label: 'An X', got: (S) => S.archers.xs > 0 },
     ],
   },
   {

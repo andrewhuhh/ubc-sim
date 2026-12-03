@@ -139,7 +139,7 @@ const groups = [
       ['dance', 'Follow the beat', 'dance', 'Cha-cha', 'Step on the line',
         TOUCH ? 'Watch the arrows travel along the four tracks. Tap the matching step as it reaches the line.' : 'As each arrow reaches the line, hit its movement key: {forward} {back} {left} {right}.',
         'Time each step to build a combo. Use {interact} to stop.'],
-      ['archery', 'Draw and loose an arrow', 'archery', 'Archery range', 'Draw',
+      ['archery', 'Draw and loose an arrow', 'archery', 'UBC Archers', 'Draw',
         TOUCH ? 'Tap the scope to aim. Hold the fire button to draw.' : 'Use {aim} to aim. Hold the left mouse button to draw.',
         'Release to loose the arrow. A full draw flies flatter than a short one.'],
       ['cairn', 'Repaint the cairn', 'cairn', 'Engineering Cairn', 'Paint coverage',

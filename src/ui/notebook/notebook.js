@@ -94,6 +94,7 @@ export class Notebook {
       fungi: read('ubcsim.fungi') || { count: 0, best: {} },
       farming: read('ubcsim.farming') || {},
       farm: read('ubcsim.farm') || {},
+      archers: read('ubcsim.archers') || {},
       cairn: read('ubcsim.cairn') || {},
       totem: read('ubcsim.totempong') || {},
       wall: read('ubcsim.stormwall') || {},
