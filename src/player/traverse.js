@@ -4,7 +4,8 @@ import { SPECIES, treeSpec } from '../world/trees.js';
 import { Splash } from '../render/splash.js';
 import { dismissable, autoclose } from '../ui/ui.js';
 import { STEP } from '../world/physics.js';
-import { SOLID } from '../world/colliders.js';
+import { SOLID, colliders } from '../world/colliders.js';
+import { ANCHORS } from '../world/anchors.js';
 import { bindings as K, keyName } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
@@ -131,6 +132,13 @@ export class Traverse {
 
   buildAnchors(data, physics) {
     const pts = [];
+    const buried = (x, y, z) => {
+      let hit = false;
+      colliders.query(x, z, x, z, (s) => {
+        if (s.k !== 2 && y > s.y0 && y < s.y1 && colliders.inside(s, x, z)) hit = true;
+      }, SOLID);
+      return hit;
+    };
     for (const t of data.trees) {
       const { sp, sy } = treeSpec(t);
       const top = SPECIES[sp].H * sy;
@@ -144,13 +152,19 @@ export class Traverse {
         if (b.top - heightAt(x, z) < 6) continue;
         const px = r[(i - 2 + n) % n], pz = r[(i - 1 + n) % n], nx = r[(i + 2) % n], nz = r[(i + 3) % n];
         const ax = x - px, az = z - pz, bx = nx - x, bz = nz - z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
-        if (la > 1e-3 && lb > 1e-3 && (ax * bx + az * bz) / (la * lb) < 0.9) pts.push(x, b.top, z);
+        if (la > 1e-3 && lb > 1e-3 && (ax * bx + az * bz) / (la * lb) < 0.9 && !buried(x, b.top, z)) pts.push(x, b.top, z);
         const seg = Math.floor(lb / 20);
         for (let k = 1; k <= seg && lb > 24; k++) {
           const f = k / (seg + 1), lx = x + bx * f, lz = z + bz * f;
-          if (b.top - heightAt(lx, lz) >= 6) pts.push(lx, b.top, lz);
+          if (b.top - heightAt(lx, lz) >= 6 && !buried(lx, b.top, lz)) pts.push(lx, b.top, lz);
         }
       }
+    }
+    this.refs = new Map();
+    for (const a of ANCHORS.values()) {
+      if (buried(a.x, a.y, a.z)) continue;
+      this.refs.set(pts.length, a);
+      pts.push(a.x, a.y, a.z);
     }
     this.anchors = new Float32Array(pts);
     this.grid = new Map();
@@ -1096,6 +1110,7 @@ export class Traverse {
         const cell = this.grid.get(this.key(ix, iz));
         if (!cell) continue;
         for (const i of cell) {
+          if (this.refs.get(i)?.on === false) continue;
           const dx = a[i] - px, dy = a[i + 1] - py, dz = a[i + 2] - pz, h = Math.hypot(dx, dz), d = Math.hypot(h, dy);
           if (d < 7 || d > REACH || dy < 3) continue;
           const ahead = (dx * fx + dz * fz) / Math.max(h, 1e-3);

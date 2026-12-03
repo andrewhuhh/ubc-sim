@@ -3,11 +3,12 @@ import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
 import { bake } from './furniture.js';
 import { TOUCH } from '../core/quality.js';
+import { KINDS, addAnchor } from './anchors.js';
 
 const TILE = 512;
 const GROUP = 'utilities';
 const NEAR = TOUCH ? 120 : 220, FAR = TOUCH ? 350 : 700;
-const POLE_H = 10.5, TOWER_H = 24;
+const POLE_H = KINDS.pole.h, TOWER_H = KINDS.tower.h;
 const C = {
   wood: new THREE.Color('#6b5640'), steel: new THREE.Color('#8f979c'), wire: new THREE.Color('#2a2c2e'), glass: new THREE.Color('#9fb4bf'),
   box: new THREE.Color('#5d6b5a'), cabinet: new THREE.Color('#77807a'), gravel: new THREE.Color('#9b968c'), fence: new THREE.Color('#7d8488'),
@@ -40,7 +41,7 @@ function pole(parts, x, z, ax, az, trafo) {
   for (const p of arms(x, y + POLE_H - 0.3, z, ax, az, 1)) put(parts, new THREE.CylinderGeometry(0.05, 0.07, 0.3, 6), p.x, p.y - 0.15, p.z, 0, C.glass);
   if (trafo) put(parts, new THREE.CylinderGeometry(0.32, 0.32, 0.95, 10), x + az * 0.45, y + POLE_H - 2.6, z - ax * 0.45, 0, C.can);
   colliders.cyl(x, z, 0.2, y - 0.2, y + POLE_H, POST, GROUP);
-  return y + POLE_H - 0.3;
+  return [y + POLE_H - 0.3, addAnchor('pole', x, y, z)];
 }
 
 function tower(parts, x, z, ax, az) {
@@ -56,7 +57,7 @@ function tower(parts, x, z, ax, az) {
   }
   for (const h of [TOWER_H - 4, TOWER_H]) rod(parts, new THREE.Vector3(x - nx * 6, y + h, z - nz * 6), new THREE.Vector3(x + nx * 6, y + h, z + nz * 6), 0.1, C.steel, true);
   colliders.obb(x, z, ax, az, b, b, y - 0.2, y + 4, POST, GROUP);
-  return y + TOWER_H - 4.6;
+  return [y + TOWER_H - 4.6, addAnchor('tower', x, y, z)];
 }
 
 /** A sagging wire from A to B: a parabola in eight pieces, each a crossed pair of thin quads. */
@@ -77,7 +78,7 @@ function wire(parts, A, B) {
  * from furniture. One merged mesh per 512 m tile, drawn while its supports are in range.
  */
 export function addUtilities({ data, group, paint, drape }) {
-  const own = { objects: [], colliders: GROUP };
+  const own = { objects: [], colliders: GROUP, anchors: [] };
   const power = data.power || {};
   const tiles = new Map();
   const tileAt = (x, z) => {
@@ -107,7 +108,8 @@ export function addUtilities({ data, group, paint, drape }) {
       const T = tileAt(x, z), onPole = trafos.findIndex(([tx, tz]) => Math.hypot(tx - x, tz - z) < 1.5);
       if (onPole >= 0) trafos.splice(onPole, 1);
       const lattice = towers.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < 2);
-      const top = lattice ? tower(T.parts, x, z, ax, az) : pole(T.parts, x, z, ax, az, onPole >= 0);
+      const [top, anchor] = lattice ? tower(T.parts, x, z, ax, az) : pole(T.parts, x, z, ax, az, onPole >= 0);
+      own.anchors.push(anchor);
       reach.push(lattice ? FAR : NEAR * 1.6);
       T.at.push([x, z, reach[i]]);
       supports.push([x, z]);
@@ -122,7 +124,7 @@ export function addUtilities({ data, group, paint, drape }) {
   each('pole', (x, z) => {
     if (supports.some(([sx, sz]) => Math.hypot(sx - x, sz - z) < 2)) return;
     const T = tileAt(x, z), a = hash(x, z, 1) * Math.PI;
-    pole(T.parts, x, z, Math.cos(a), Math.sin(a), false);
+    own.anchors.push(pole(T.parts, x, z, Math.cos(a), Math.sin(a), false)[1]);
     T.at.push([x, z, NEAR]);
   });
 
