@@ -38,6 +38,8 @@ K.reset();
 assert.deepEqual(saved().keys, {});
 K = await boot();
 assert.deepEqual(K.keys('interact'), ['KeyE', null]);
+assert.deepEqual(K.bound('swing'), ['KeyX']);
+assert.deepEqual(K.bound('shoulder'), []);
 
 // Layers: defaults never clash, and only live layers fire.
 const { ACTIONS, clash } = await import('../src/core/bindings.js?' + ++n);
@@ -120,5 +122,17 @@ K = await boot();
 assert.deepEqual(K.users('KeyC', 'wave'), ['crouch']);
 assert.deepEqual(K.users('KeyC', 'tableGo'), ['tableClear']);
 assert.deepEqual(K.users('KeyC', 'fps'), ['crouch', 'tableClear']);
+
+const beforeSling = { ...saved().base, swing: [], shoulder: ['KeyX'] };
+for (const [keys, swing, shoulder] of [
+  [{}, ['KeyX'], []],
+  [{ shoulder: ['KeyX', 'F2'] }, [], ['KeyX', 'F2']],
+  [{ swing: ['KeyP', 'KeyZ'], shoulder: ['F2', null] }, ['KeyP', 'KeyZ'], ['F2']],
+]) {
+  mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: beforeSling, keys }));
+  K = await boot();
+  assert.deepEqual(K.bound('swing'), swing);
+  assert.deepEqual(K.bound('shoulder'), shoulder);
+}
 
 console.log('bindings-check: ok');
