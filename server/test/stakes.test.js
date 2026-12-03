@@ -42,6 +42,33 @@ describe('tableMove receipts', () => {
     expect(await cents(id)).toBe(took * 10);
   });
 
+  it('keeps every receipt, however old, so a late retry of a settled move stays a replay', async () => {
+    const id = await account(1000);
+    await tableMove(env, id, 'ancient', 300, 'poker', 0);
+    await tableMove(env, id, 'today', 1, 'poker');
+    expect(await env.DB.prepare('SELECT c FROM table_moves WHERE account_id = ? AND key = ?').bind(id, 'ancient').first('c')).toBe(300);
+    expect((await tableMove(env, id, 'ancient', 300, 'poker')).dup).toBe(true);
+    expect(await cents(id)).toBe(1301);
+  });
+
+  it('moves and undoes on the current schema before migration 0008 is applied', async () => {
+    const id = await account(1000);
+    await env.DB.prepare('ALTER TABLE table_moves RENAME TO table_moves_off').run();
+    try {
+      expect(await tableMove(env, id, 'pre', -200, 'dice')).toEqual({ ok: true, c: -200 });
+      expect((await tableMove(env, id, 'pre', -200, 'dice')).dup).toBe(true);
+      expect(await tableUndo(env, id, 'pre', -200, 'dice')).toEqual({ ok: true, c: 200 });
+      expect(await tableUndo(env, id, 'never', -200, 'dice')).toEqual({ ok: true, c: 0, void: true });
+      expect((await tableMove(env, id, 'never', -200, 'dice')).dup).toBe(true);
+      expect(await cents(id)).toBe(1000);
+    } finally {
+      await env.DB.prepare('ALTER TABLE table_moves_off RENAME TO table_moves').run();
+    }
+    expect((await tableMove(env, id, 'pre', -200, 'dice')).dup).toBe(true);
+    expect((await tableUndo(env, id, 'pre', -200, 'dice')).dup).toBe(true);
+    expect(await cents(id)).toBe(1000);
+  });
+
   it('still counts a move recorded only in an existing save', async () => {
     const id = await account(1000);
     const data = await save(id);
