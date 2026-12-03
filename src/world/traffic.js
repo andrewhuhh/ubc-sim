@@ -116,6 +116,8 @@ export class Traffic {
       const T = ctx.vehicles.kinds.find((k) => k.kind === V.kind), paint = V.bus ? 0 : (V.paint * 3 + 1) % T.paints.length, key = T.kind + paint, riders = ridersOf(T, V);
       const gkey = key + ':' + riders.join(';');
       if (!geos.has(gkey)) geos.set(gkey, vehicleGeometry(T, T.paints[paint], riderParts(T, riders)));
+      const parks = V.legs.some((L) => L.park), ekey = key + ':';
+      if (parks && !geos.has(ekey)) geos.set(ekey, vehicleGeometry(T, T.paints[paint], riderParts(T, [])));
       const g = geos.get(gkey), root = new THREE.Group(), hw = T.W / 2, ly = V.bus ? 0.78 : 0.62, f = T.z1, r = T.z0;
       root.add(new THREE.Mesh(g.geo, mat));
       if (g.glass) root.add(Object.assign(new THREE.Mesh(g.glass, glassMat), { renderOrder: 2 }));
@@ -160,7 +162,7 @@ export class Traffic {
       root.matrixAutoUpdate = true;
       ctx.scene.add(root);
       const beam = addEmitter({ x: 0, y: -1000, z: 0, color: '#fff1d6', power: V.bus ? 1.2 : 0.8, range: 16, floor: -1000, pool: V.bus ? 4.5 : 3.5, on: 0 });
-      const it = { T, V, root, left, right, tail, beam, sign, side, signs: V.bus && { out: signs.get(V.line + 'out'), in: signs.get(V.line + 'in') }, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, push: 1e9, on: false, kinematic: true, shapes: [], stops: V.bus ? stopsOf(V) : [] };
+      const it = { T, V, root, body: root.children[0], full: g.geo, empty: parks && geos.get(ekey).geo, left, right, tail, beam, sign, side, signs: V.bus && { out: signs.get(V.line + 'out'), in: signs.get(V.line + 'in') }, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, push: 1e9, on: false, kinematic: true, shapes: [], stops: V.bus ? stopsOf(V) : [] };
       for (const [, , hx, hz] of T.solids) {
         const s = colliders.obb(0, 0, 1, 0, hx, hz, -1000, -999, POST);
         s.d = { veh: it };
@@ -242,10 +244,11 @@ export class Traffic {
         colliders.move(shape, p.x + ox * c + oz * s, p.z - ox * s + oz * c, c, -s, y - 0.2, y + top);
       });
       const ahead = T.z1 + 5, lx = p.x + p.dx * ahead, lz = p.z + p.dz * ahead;
-      Object.assign(it.beam, { x: lx, y: y + 1.2, z: lz, floor: heightAt(lx, lz), on: 1 });
+      Object.assign(it.beam, { x: lx, y: y + 1.2, z: lz, floor: heightAt(lx, lz), on: p.parked ? 0 : 1 });
+      if (it.empty) it.body.geometry = p.parked ? it.empty : it.full;
       it.left.visible = p.signal < 0 && blink;
       it.right.visible = p.signal > 0 && blink;
-      it.tail.emissiveIntensity = this.night * 0.7 + (p.braking || st.rate < 0.9 ? 1.6 : 0);
+      it.tail.emissiveIntensity = p.parked ? 0 : this.night * 0.7 + (p.braking || p.back || st.rate < 0.9 ? 1.6 : 0);
       if (it.sign && it.sign.material !== it.signs[p.sign]) it.sign.material = it.side.material = it.signs[p.sign];
       if (st.held > YIELD.horn && ms - (it.honked || 0) > 4000) {
         it.honked = ms;

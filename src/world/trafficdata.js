@@ -54,6 +54,17 @@ const P = {
   wycliffe: { at: [198.8, -1310.6], r: 10 },
 };
 
+/**
+ * Driveways where a car ends a trip and parks for `dwell` s before it leaves again (houses on University Hill and in
+ * Wesbrook, from data/lots.json, facing the road): the driveway from the kerb up to the house. It pulls in nose first and backs out.
+ */
+const D = {
+  acadia: { park: [232.4, -1187, 234.8, -1187.6, 240.4, -1189.7, 249.4, -1193.8, 267.1, -1198], dwell: 200 },
+  wycliffe: { park: [91.5, -1305.9, 91.2, -1283.9], dwell: 260 },
+  allison: { park: [-50.1, -1304.9, -71.5, -1299.5], dwell: 150 },
+  berton: { park: [864.9, 491.9, 873.6, 510.9], dwell: 180 },
+};
+
 /** The 99 B-Line stand at the west end of University Boulevard: buses turn at the end of the road and load on the way out. */
 export const HUB = {
   stop: 'UBC Exchange',
@@ -96,14 +107,14 @@ export const CARS = [
   { kind: 'ev', route: [P.uBlvdE, P.wbThunderbird, P.thunderbird, P.eastMall, P.agronomy] },
   { kind: 'rideshare', route: [P.w4thE, P.toronto, P.westernPkwy, P.uBlvdE] },
   { kind: 'compact', route: [P.sixteenE, P.hampton, P.osoyoos, P.crookedBranch, P.uBlvdE] },
-  { kind: 'sedan', route: [P.swMarineSE, P.binning, P.gray, P.ross, P.wbTriumf] },
+  { kind: 'sedan', route: [P.swMarineSE, P.binning, D.berton, P.gray, P.ross, P.wbTriumf] },
   { kind: 'ev', route: [P.nwMarineE, P.acadia, P.wbIona, P.uBlvdE] },
   { kind: 'rideshare', route: [P.uBlvdE, P.westMall, P.stadium, P.wb16th, P.sixteenE] },
-  { kind: 'suv', route: [P.w4thE, P.acadia, P.wycliffe, P.chanHamber] },
+  { kind: 'suv', route: [P.w4thE, P.acadia, P.wycliffe, D.wycliffe, P.chanHamber] },
   { kind: 'minivan', route: [P.sixteenE, P.berton, P.ross, P.wb16th] },
   { kind: 'rideshare', route: [P.uBlvdE, P.agronomy, P.thunderbird, P.wb16th, P.sixteenE] },
-  { kind: 'ev', route: [P.w4thE, P.allison, P.wbIona, P.chanHamber] },
-  { kind: 'pickup', route: [P.nwMarineE, P.chanHamber, P.w4thE] },
+  { kind: 'ev', route: [P.w4thE, P.allison, D.allison, P.wbIona, P.chanHamber] },
+  { kind: 'pickup', route: [P.nwMarineE, P.acadia, D.acadia, P.chanHamber, P.w4thE] },
   { kind: 'sedan', route: [P.sixteenE, P.hampton, P.wbThunderbird, P.uBlvdE] },
 ];
 
