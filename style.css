@@ -731,10 +731,32 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .held-obj.held-in { opacity: 1; transform: none; pointer-events: auto; }
 
 @font-face { font-family: 'Caveat'; font-style: normal; font-weight: 500 700; font-display: swap; src: url(vendor/fonts/caveat-latin.woff2) format('woff2'); }
-#notebook { --nb-ink: #26304a; --nb-red: #b23a3a; --nb-blue: #2f6fb5; --nb-pencil: #a3a9b6; --nb-paper: #fbf6e9; position: fixed; inset: 0; z-index: var(--ui-z-panel); display: grid; place-items: end center; perspective: 1800px; pointer-events: none; }
+#notebook { --nb-ink: #26304a; --nb-red: #b23a3a; --nb-blue: #2f6fb5; --nb-pencil: #a3a9b6; --nb-paper: #fbf6e9; position: fixed; inset: 0; z-index: var(--ui-z-panel); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: calc(var(--ui-safe-t) + var(--ui-s7)) calc(var(--ui-safe-r) + 2 * var(--ui-s7)) calc(var(--ui-safe-b) + var(--ui-s6)) calc(var(--ui-safe-l) + 2 * var(--ui-s7)); perspective: 1800px; pointer-events: none; }
 #notebook::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 80%, rgba(10, 16, 30, 0.25), rgba(10, 16, 30, 0.6)); backdrop-filter: blur(5px) saturate(0.85); animation: nb-dim var(--ui-dur-4) var(--ui-ease-out) both; }
-.nb-book { position: relative; width: min(1180px, 94vw); height: min(690px, 82vh); margin-bottom: -18px; display: grid; grid-template-columns: 1fr 1fr; padding: 16px; border-radius: 14px; background: #1f3a5f; box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55), inset 0 0 0 3px #16304f; transform: rotateX(8deg); transform-origin: 50% 100%; transform-style: preserve-3d; pointer-events: auto; animation: nb-in var(--ui-dur-5) var(--ui-ease-out) both; color: var(--nb-ink); font: 400 var(--ui-t-lg)/30px 'Caveat', 'Segoe Print', 'Bradley Hand', cursive; }
+.nb-book, .nb-hands { grid-area: 1 / 1; width: min(1180px, 100%); height: min(690px, 100%); }
+.nb-book { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 16px; border-radius: 14px; background: #1f3a5f; box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55), inset 0 0 0 3px #16304f; transform: rotateX(8deg); transform-origin: 50% 100%; transform-style: preserve-3d; pointer-events: auto; animation: nb-in var(--ui-dur-5) var(--ui-ease-out) both; color: var(--nb-ink); font: 400 var(--ui-t-lg)/30px 'Caveat', 'Segoe Print', 'Bradley Hand', cursive; }
 .nb-book::after { content: ''; position: absolute; left: 50%; top: 16px; bottom: 16px; width: 60px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.16) 42%, rgba(0, 0, 0, 0.3) 50%, rgba(0, 0, 0, 0.16) 58%, transparent); pointer-events: none; z-index: 3; }
+.nb-hands { position: relative; pointer-events: none; animation: nb-hands-in var(--ui-dur-5) var(--ui-ease-out) both; }
+@keyframes nb-hands-in { from { translate: 0 100%; } }
+.nb-hand { position: absolute; bottom: 0; width: min(18vmin, calc(var(--ui-s7) * 2.5)); overflow: visible; filter: drop-shadow(0 var(--ui-s1) var(--ui-s1) color-mix(in srgb, black 30%, transparent)); }
+.nb-hand.l { left: 0; transform: translate(-60%, 40.9%); }
+.nb-hand.r { right: 0; transform: translate(60%, 40.9%) scaleX(-1); }
+.nb-hand .sk { fill: var(--nb-hand); stroke: color-mix(in srgb, var(--nb-hand), black 45%); stroke-width: 1.5; }
+.nb-hand .sh { fill: color-mix(in srgb, var(--nb-hand), black 22%); }
+.nb-hand .nl { fill: color-mix(in srgb, var(--nb-hand), white 40%); }
+.nb-hand .sl { fill: var(--nb-sleeve); stroke: color-mix(in srgb, var(--nb-sleeve), black 40%); stroke-width: 1.5; }
+.nb-hand .ss { fill: color-mix(in srgb, var(--nb-sleeve), black 20%); }
+.nb-hand .cf { fill: var(--nb-cuff); }
+.nb-hand.sweep { display: none; }
+@property --nb-turn { syntax: '<number>'; inherits: false; initial-value: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.ui-reduce-motion) .nb-hand.sweep { display: block; translate: 0 calc(sin(var(--nb-turn) * 180deg) * -1 * var(--ui-s7)); animation: nb-sweep var(--ui-dur-4) var(--ui-ease-in-out) both; }
+  :root:not(.ui-reduce-motion) .nb-hand.sweep.r { right: calc(var(--ui-s4) + (1 - cos(var(--nb-turn) * 180deg)) * (50% - var(--ui-s4))); }
+  :root:not(.ui-reduce-motion) .nb-hand.sweep.l { left: calc(var(--ui-s4) + (1 - cos(var(--nb-turn) * 180deg)) * (50% - var(--ui-s4))); }
+  :root:not(.ui-reduce-motion) .nb-hands.turn-r .nb-hand.r:not(.sweep), :root:not(.ui-reduce-motion) .nb-hands.turn-l .nb-hand.l:not(.sweep) { animation: nb-hand-back var(--ui-dur-3) var(--ui-dur-4) var(--ui-ease-out) both; }
+}
+@keyframes nb-sweep { to { --nb-turn: 1; } }
+@keyframes nb-hand-back { from { opacity: 0; translate: 0 30%; } }
 @keyframes nb-in { from { transform: translateY(70%) rotateX(40deg) scale(0.8); opacity: 0; } }
 @keyframes nb-dim { from { opacity: 0; } }
 .nb-page { position: relative; overflow: hidden auto; padding: 26px 40px 24px 56px; background: var(--nb-paper) repeating-linear-gradient(transparent 0 29px, #d3deec 29px 30px); background-position: 0 66px; scrollbar-width: none; }
@@ -848,7 +870,10 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 #nb-cue.on { animation: nb-nudge 0.6s ease-out 2; }
 @keyframes nb-nudge { 30% { transform: rotate(-10deg); } 60% { transform: rotate(8deg); } }
 @media (max-width: 900px), (max-height: 560px) {
-  .nb-book { grid-template-columns: 1fr; width: 96vw; height: 88vh; }
+  #notebook { padding: calc(var(--ui-safe-t) + var(--ui-s7)) calc(var(--ui-safe-r) + var(--ui-s2)) calc(var(--ui-safe-b) + var(--ui-s5)) calc(var(--ui-safe-l) + var(--ui-s2)); }
+  .nb-book { grid-template-columns: 1fr; }
+  .nb-hand.l { transform: translate(-35%, 40.9%); }
+  .nb-hand.r { transform: translate(35%, 40.9%) scaleX(-1); }
   .nb-page.r { display: none; }
   .nb-tabs { right: 8px; top: -40px; flex-direction: row; }
   .nb-tabs button { width: auto; padding: 4px 10px; border-radius: 8px 8px 0 0; }
