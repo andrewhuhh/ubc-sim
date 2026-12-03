@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Speed humps and raised crosswalks at the 87 traffic-calming points on campus roads from OpenStreetMap, with white ramp triangles. Cars and buses slow to about 15 km/h over humps and 20 km/h over raised crosswalks.
 - Stop and yield signs at the 213 stop and 16 give-way points from OpenStreetMap, facing the traffic they control, with an ALL WAY tab on all-way stops. Cars and buses stop at stop signs and give way at yield signs.
 - Traffic lights at the 13 signalled junctions and the standalone pedestrian signals from OpenStreetMap: poles and mast arms over each incoming leg, vehicle heads facing the traffic and walk/don't-walk heads facing across the road, glowing at night. Every player sees the same phase from the server clock, cars and buses stop on red, and students wait for the walk light at signalled crossings.
 - CI: `.github/workflows/ci.yml` runs `node tools/verify.mjs` (syntax, every `tools/*-check.mjs` and the API tests) as the `verify` check on every pull request and merge-queue run; `docs/ARCHITECTURE.md` documents it and the review boundaries for `main.js` and `world/world.js`.
