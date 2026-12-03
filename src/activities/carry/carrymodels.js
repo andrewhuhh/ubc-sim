@@ -105,30 +105,21 @@ function photoFace(fish, e, fishModels) {
   cv.height = CARD.py;
   const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const draw = (img) => {
-    g.fillStyle = '#f7f3ea';
-    g.fillRect(0, 0, CARD.px, CARD.py);
-    g.fillStyle = '#20262e';
-    g.fillRect(14, 14, 228, 171);
-    if (img) g.drawImage(img, 14, 14, 228, 171);
-    g.fillStyle = TIER_COLORS[fish.tier];
-    g.fillRect(14, 296, 228, 10);
-    g.fillStyle = '#1d2229';
-    g.font = '700 22px system-ui, sans-serif';
-    g.fillText((e.shiny ? '✦ ' : '') + fish.name, 18, 222, 220);
-    g.fillStyle = '#4a5260';
-    g.font = '500 18px system-ui, sans-serif';
-    g.fillText([e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q] || ''].filter(Boolean).join(' · '), 18, 252, 220);
-    g.fillText(TIERS[fish.tier], 18, 282, 220);
-    tex.needsUpdate = true;
-  };
-  draw(null);
-  const url = fishModels?.photo?.(fish, { shiny: !!e.shiny });
-  if (url) {
-    const img = new Image();
-    img.onload = () => draw(img);
-    img.src = url;
-  }
+  const img = fishModels?.photo?.(fish, { shiny: !!e.shiny, canvas: true });
+  g.fillStyle = '#f7f3ea';
+  g.fillRect(0, 0, CARD.px, CARD.py);
+  g.fillStyle = '#20262e';
+  g.fillRect(14, 14, 228, 171);
+  if (img) g.drawImage(img, 14, 14, 228, 171);
+  g.fillStyle = TIER_COLORS[fish.tier];
+  g.fillRect(14, 296, 228, 10);
+  g.fillStyle = '#1d2229';
+  g.font = '700 22px system-ui, sans-serif';
+  g.fillText((e.shiny ? '✦ ' : '') + fish.name, 18, 222, 220);
+  g.fillStyle = '#4a5260';
+  g.font = '500 18px system-ui, sans-serif';
+  g.fillText([e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q] || ''].filter(Boolean).join(' · '), 18, 252, 220);
+  g.fillText(TIERS[fish.tier], 18, 282, 220);
   const face = paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }), { snow: false });
   const edge = paintMaterial(new THREE.MeshStandardMaterial({ color: '#f7f3ea', roughness: 0.7 }), { snow: false });
   const out = [edge, edge, edge, edge, face, edge];
