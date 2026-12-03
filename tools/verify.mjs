@@ -1,6 +1,6 @@
 // Runs every repository check the merge gate requires, the same way locally and in CI (.github/workflows/ci.yml):
 // syntax of every .js/.mjs under src/, server/ and tools/, every tools/*-check.mjs (found by name, so a new check joins
-// the gate by being added), and the API tests (vitest). Checks run in parallel; the summary lists each with its time.
+// the gate by being added), the changelog fragments (tools/changelog.mjs --check) and the API tests (vitest). Checks run in parallel; the summary lists each with its time.
 // node tools/verify.mjs            everything
 // node tools/verify.mjs --no-api   skip the API tests (no node_modules needed)
 // node tools/verify.mjs rods ui    only the checks whose names contain one of the words (plus syntax)
@@ -28,6 +28,7 @@ for (const f of fs.readdirSync(path.join(ROOT, 'tools')).filter((f) => f.endsWit
   if (only.length && !only.some((w) => f.includes(w))) continue;
   jobs.push({ name: f.replace('.mjs', ''), cmd: [process.execPath, 'tools/' + f] });
 }
+jobs.push({ name: 'changelog', cmd: [process.execPath, 'tools/changelog.mjs', '--check'] });
 if (api) jobs.push({ name: 'api tests', cmd: [process.execPath, 'node_modules/vitest/vitest.mjs', 'run'] });
 
 const run = (job) =>
