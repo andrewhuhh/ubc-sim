@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { WALL as W } from './recdata.js';
 import { colliders, POST } from '../../world/colliders.js';
-import { frame, merge, post, beam, block, solid, canvasTex, mapIcon, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { frame, merge, post, beam, block, solid, canvasTex, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { mapIcon } from '../../ui/maptiles.js';
 import { Crew, fmtClock } from '../kit/venuekit.js';
 import { earn } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
@@ -176,7 +177,7 @@ export class StormWall {
     this.beacon = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 6, 20, 1, true), this.beaconMat);
     this.beacon.visible = false;
     scene.add(this.beacon);
-    mapIcon(this.ctx.mapImage, W.at[0], W.at[1], (g, x, y) => {
+    mapIcon(this.ctx.mapTiles, W.at[0], W.at[1], (g, x, y) => {
       g.fillStyle = '#002145';
       g.fillRect(x - 5, y - 4, 10, 8);
       g.fillStyle = '#f2a900';
