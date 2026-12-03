@@ -9,3 +9,19 @@ export const PRODUCE = {
   flowers: [['flowers', '#e2577a', 12, 0.24], ['sunflower', '#f2c230', 14, 0.26]],
   mixed: [['carrots', '#e8742a', 10, 0.18], ['lettuce', '#8cc05a', 10, 0.24]],
 };
+
+/** The months (1 to 12) each kind of bed has ripe produce to pick; hoop houses ('mixed' under glass) pick all year. */
+export const RIPE = {
+  brassica: [1, 2, 6, 7, 8, 9, 10, 11, 12],
+  allium: [7, 8, 9, 10, 11, 12],
+  nightshade: [7, 8, 9, 10],
+  squash: [8, 9, 10, 11],
+  strawberry: [6, 7, 8, 9],
+  goosefoot: [7, 8, 9, 10, 11],
+  beans: [7, 8, 9],
+  flowers: [6, 7, 8, 9],
+  mixed: [5, 6, 7, 8, 9, 10, 11],
+};
+
+/** The produce that can be picked in a month (1 to 12): every bed in season, plus the hoop houses' carrots and lettuce. */
+export const pickable = (month) => [...new Set([...PRODUCE.mixed, ...Object.entries(RIPE).filter(([, months]) => months.includes(month)).flatMap(([kind]) => PRODUCE[kind])].map(([id]) => id))];
