@@ -31,7 +31,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Street furniture | emergency=phone | 53 | 48 | 48 | furniture.sos, blue light from landmarks/sites.js |
 | Street furniture | amenity=drinking_water | 7 | 7 | 7 | furniture.water |
 | Street furniture | amenity=post_box / vending_machine / telephone / bicycle_repair_station | 37 | 36 | 36 | furniture |
-| Street furniture | amenity=toilets / bicycle_rental / car_sharing / parking_entrance | 84 | 0 | 25 | furniture.toilets (kiosks) and furniture.mobi (docks with capacity), world/amenities.js; car sharing and parking entrances not kept |
+| Street furniture | amenity=toilets / bicycle_rental / car_sharing / parking_entrance | 84 | 0 | 59 | furniture.toilets (kiosks) and furniture.mobi (docks with capacity), world/amenities.js; furniture.carshare (size: 1 Modo, 2 Evo) and furniture.parkade (size: clearance in cm) drawn by world/parking.js |
 | Street furniture | emergency=fire_hydrant / defibrillator / fire_service_inlet | 98 | 0 | 79 | furniture.hydrant (pillar hydrants), world/amenities.js; the rest not kept |
 | Street furniture | highway=street_lamp | 236 | 0 | 0 | not kept; lamps are generated along paths (world/lamps.js) |
 | man_made | man_made=flagpole | 6 | 6 | 6 | pois |
@@ -124,6 +124,10 @@ Besides the metadata keys, `pois` gains `research` (named research plots outside
 ### `entrances`
 
 `{ kind: [x, z, ...] }`, kind being OSM's `entrance` value (`main`, `yes`, `service`, `exit`, `staircase`, ...).
+
+### `stalls`: parking bays
+
+Runs of marked bays from the vehicle build (`--vehicles`), `[x0, z0, along, n, back, kind, ...]`: the first bay's centre, the run's heading in degrees (x = sin, z = cos), the bay count, the heading from a bay's centre to its back (the wheel stop end), and `kind` 0 for 2.7 × 5.2 m bays or 1 for 6.4 m parallel spaces. Every lot car in `vehicles.car` stands on one of these bays; the main build carries the key over like `vehicles`.
 
 ### Road surfaces
 
