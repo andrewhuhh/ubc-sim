@@ -2,7 +2,7 @@
 // id, wear, pattern seed and chromatic variant, so copies of one catalog item sit side by side. Only the server
 // rolls and mints ids (actions.js passes its crypto random source); the browser never predicts these. Pure: it
 // imports only the cosmetics registry.
-import { BANDS, CHROMA_WEIGHTS, PIECE, POOLS, SLOTS } from '../player/cosmeticdata.js';
+import { BANDS, CHROMA_WEIGHTS, INTRO, PIECE, POOLS, SLOTS, TIERS } from '../player/cosmeticdata.js';
 
 export const PIECES_MAX = 1200;
 /** Instance ids: ID_LEN random base-36 characters. A piece from before ids (a number) keeps a 7-character id derived from it. */
@@ -32,9 +32,38 @@ export function mintId(cl, rand) {
   throw new Error('no free piece id');
 }
 
-/** Rolls one piece from a box: band (by the box's tier rates), piece from its theme, chromatic variant, wear and pattern seed. */
-export function rollBox(box, rand) {
-  const band = pick(BANDS.map((_, i) => i), box.rates, rand);
+/**
+ * The band weights a tier's next open rolls with, given its pity rule (boxdata.js TIERS) and counter n ({ e, l }: opens
+ * since an Epic or better, and since a Legendary). Legendary keeps its share up to rule.soft opens, then climbs in even
+ * steps to certain on the rule.hard-th; the rule.epic-th open without an Epic or better rolls only Epic and up.
+ */
+export function pityRates(rates, rule, n) {
+  if (!rule) return rates;
+  const r = [...rates], k = (n?.l || 0) + 1;
+  if (k >= rule.hard) return r.map((_, i) => (i === 5 ? 1 : 0));
+  if (k > rule.soft) {
+    const rest = r.reduce((a, b) => a + b, 0) - r[5], base = r[5] / (rest + r[5]), p = base + ((1 - base) * (k - rule.soft)) / (rule.hard - rule.soft);
+    r[5] = (rest * p) / (1 - p);
+  }
+  if ((n?.e || 0) + 1 >= rule.epic) r[0] = r[1] = r[2] = 0;
+  return r;
+}
+
+/** Counts an open of the box's tier into the closet's pity: a band resets its own counter and every one below it. */
+function count(cl, box, band) {
+  if (!box.pity) return;
+  const n = ((cl.pity ||= {})[box.tier] ||= { e: 0, l: 0 });
+  n.e = band >= 3 ? 0 : n.e + 1;
+  n.l = band === 5 ? 0 : n.l + 1;
+}
+
+/**
+ * Rolls one piece from a box: band (by the box's tier rates, after the closet's pity for that tier when cl is given,
+ * which the open then counts into), piece from its theme, chromatic variant, wear and pattern seed.
+ */
+export function rollBox(box, rand, cl = null) {
+  const band = pick(BANDS.map((_, i) => i), cl ? pityRates(box.rates, box.pity, cl.pity?.[box.tier]) : box.rates, rand);
+  if (cl) count(cl, box, band);
   const pool = POOLS[box.theme][band], p = pool[Math.floor(rand() * pool.length)];
   const c = variant(p, rand);
   return { id: p.id, ...(c !== undefined ? { c } : {}), w: round(rand() * box.wearMax), s: Math.floor(rand() * 1000) };
@@ -74,6 +103,12 @@ export function cleanCloset(src) {
     const c = p.chroma && Number.isInteger(x.c) && x.c >= 0 && x.c < p.chroma.length ? x.c : p.chroma ? 0 : undefined;
     seen.add(u);
     cl.pieces.push({ u, id: p.id, ...(c !== undefined ? { c } : {}), w: round(num(x.w)), s: Math.max(0, Math.min(999, Math.round(num(x.s)))), at: num(x.at) });
+  }
+  const whole = (v, max) => Math.max(0, Math.min(max, Math.floor(num(v))));
+  for (const t of TIERS) {
+    const n = src?.pity?.[t.key], bought = whole(src?.intro?.[t.key], INTRO);
+    if (t.pity && n && (n.e || n.l)) (cl.pity ||= {})[t.key] = { e: whole(n.e, t.pity.epic), l: whole(n.l, t.pity.hard) };
+    if (bought) (cl.intro ||= {})[t.key] = bought;
   }
   return cl;
 }

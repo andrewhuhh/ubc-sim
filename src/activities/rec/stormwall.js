@@ -10,6 +10,7 @@ import { earn } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { Racing } from '../races/racing.js';
 import { icon } from '../../ui/kit/icons.js';
+import { account } from '../../net/account.js';
 
 const ROUTES = { team: { id: 'stormwall', name: 'Storm the Wall' }, iron: { id: 'stormiron', name: 'Storm the Wall, Iron Person' } };
 const SIGN_R = 2.4, POOL_R = 3.5, STATION_R = 8, HAUL = { team: 1.1, iron: 1.6 };
@@ -76,6 +77,7 @@ export class StormWall {
     this.team = { base: n.find((c) => c.name === 'Gabe'), pull: n.filter((c) => c.name === 'Tariq' || c.name === 'Bea') };
     this.racing = new Racing({
       net: ctx.net,
+      name: () => account.name || 'You',
       onGo: (route, at) => this.go(route, at),
       onFinish: (ms) => this.finish(ms / 1000),
       onResults: (route, list) => this.results(list),
@@ -458,6 +460,16 @@ export class StormWall {
     this.crew.say(this.team.pull[1], r.mode === 'iron' ? 'Iron Person over the wall!' : 'Over! Who is still down there?', 3200);
   }
 
+  /** Offline the race runs here: this player's climb ends it. */
+  soloFinish() {
+    const r = this.run, me = r.racers.get(r.me);
+    this.finish(r.t);
+    if (me) me.ms = Math.round(r.t * 1000);
+    const list = [...r.racers.values()].map((x) => ({ name: x.name, ms: x.ms, me: x === me }));
+    this.racing.leave();
+    this.results(list);
+  }
+
   teamTime(ids) {
     const r = this.run, ms = ids.map((id) => r.racers.get(id)?.ms);
     return ms.every((v) => v != null) ? Math.max(...ms) / 1000 : null;
@@ -568,7 +580,7 @@ export class StormWall {
     this.time += dt;
     this.step(dt);
     const r = this.run, P = this.ctx.player;
-    if (r && r.fin == null && this.onDeck && r.wall && !this.racing.online) this.finish(r.t);
+    if (r && r.fin == null && this.onDeck && r.wall && this.racing.local) this.soloFinish();
     if (this.racing.lobby && !this.racing.race && this.dist > W.area) this.quit('Left the heat');
     this.racing.update(P);
     if (this.dist > W.area && !r) {

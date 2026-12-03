@@ -68,8 +68,8 @@ export function stormCourses(wallTop) {
   const start = WALL.pool.stand;
   const legs = ['sprint', 'bike', 'run'].flatMap(legGates).map(({ x, z, r }) => ({ x, z, r }));
   return [
-    { id: 'stormwall', name: 'Storm the Wall', par: 600000, cap: 1200000, grace: 300000, max: 20, r: 7, gates: [start, fin] },
-    { id: 'stormiron', name: 'Storm the Wall, Iron Person', par: 600000, cap: 1200000, grace: 300000, max: 20, r: 7, gates: [start, ...legs, fin] },
+    { id: 'stormwall', name: 'Storm the Wall', kind: 'relay', par: 600000, cap: 1200000, grace: 300000, max: 20, r: 7, gates: [start, fin] },
+    { id: 'stormiron', name: 'Storm the Wall, Iron Person', kind: 'relay', par: 600000, cap: 1200000, grace: 300000, max: 20, r: 7, gates: [start, ...legs, fin] },
   ];
 }
 

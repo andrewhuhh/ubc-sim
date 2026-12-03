@@ -1,5 +1,5 @@
 import { economy, act, onEconomy } from '../net/ledger.js';
-import { BAG, bagCap, bagPrice } from './prices.js';
+import { BAG, bagCap, bagPrice, boxPrice, introLeft } from './prices.js';
 
 const listeners = new Set();
 let shown = economy().backpack.items;
@@ -37,6 +37,10 @@ export const pack = (uids) => act({ t: 'pack', us: uids }).item ?? null;
 
 /** Sells items to a shop at the game's hour and weather. Returns { ok, c } with the cents paid. */
 export const sell = (shop, uids) => act({ t: 'sell', shop, us: uids });
+
+/** What this account pays for a box now, in cents, and how many more of its tier it gets at the intro price. */
+export const boxCost = (box) => boxPrice(box, economy().closet);
+export const boxIntroLeft = (box) => introLeft(box, economy().closet);
 
 /** Buys one of a seller's boxes into the backpack. Returns { ok, c, item } or { ok: false, err }. */
 export const buyBox = (shop, id) => act({ t: 'boxbuy', shop, id });

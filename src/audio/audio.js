@@ -2,6 +2,11 @@ import { Music } from './music.js';
 import { lastChimeAt, CHIME_GAP_MS } from '../core/gametime.js';
 import { now } from '../core/realtime.js';
 
+const MASTER = 0.8;
+const INTRO_MUSIC = 0.35;
+const ENV_FADE = 1.5;
+const CAP = { bell: 0.12, fountain: 0.07, wave: 0.05, horn: 0.035 };
+
 const STEPS = {
   pave: { lp: 850, body: 95, gain: 0.022, decay: 0.07 },
   indoor: { lp: 1000, body: 105, gain: 0.018, decay: 0.06, echo: 0.22 },
@@ -30,6 +35,10 @@ export class Soundscape {
     this.enabled = true;
     this.musicLevel = 0.4;
     this.sfxLevel = 1;
+    this.volume = 0.7;
+    this.envLevel = 0.7;
+    this.inWorld = false;
+    this.cap = CAP;
     this.listener = null;
     this.foot = 1;
     this.gaitStep = null;
@@ -48,13 +57,16 @@ export class Soundscape {
     if (!AC) return;
     const ctx = (this.ctx = new AC());
     this.master = ctx.createGain();
-    this.master.gain.value = this.enabled ? 0.8 : 0;
+    this.master.gain.value = this.masterGain();
     this.master.connect(ctx.destination);
+    this.env = ctx.createGain();
+    this.env.gain.value = this.envGain();
+    this.env.connect(this.master);
     this.sfx = ctx.createGain();
     this.sfx.gain.value = this.sfxLevel ** 2;
     this.sfx.connect(this.master);
     this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = this.musicLevel ** 2;
+    this.musicBus.gain.value = this.musicGain();
     this.musicBus.connect(this.master);
     this.music = new Music(ctx, this.musicBus);
     document.addEventListener('visibilitychange', () => {
@@ -98,7 +110,7 @@ export class Soundscape {
       g.filter = f;
       return g;
     };
-    this.wind = loop(brown, 'lowpass', 500, 0.7);
+    this.wind = loop(brown, 'lowpass', 500, 0.7, this.env);
     this.rain = ctx.createGain();
     this.rain.gain.value = 0;
     const rainHp = ctx.createBiquadFilter();
@@ -108,7 +120,7 @@ export class Soundscape {
     rainLp.type = 'lowpass';
     rainLp.frequency.value = 2800;
     rainLp.Q.value = 0.5;
-    rainHp.connect(rainLp).connect(this.rain).connect(this.sfx);
+    rainHp.connect(rainLp).connect(this.rain).connect(this.env);
     for (const [pan, offset] of [[-0.75, 0], [0.75, 1.9]]) {
       const src = ctx.createBufferSource();
       src.buffer = pink;
@@ -120,7 +132,7 @@ export class Soundscape {
     }
     this.dropClock = 0;
     this.fountainPan = ctx.createStereoPanner();
-    this.fountainPan.connect(this.sfx);
+    this.fountainPan.connect(this.env);
     this.splash = loop(white, 'bandpass', 1500, 0.4, this.fountainPan);
     this.churn = loop(brown, 'lowpass', 420, 0.6, this.fountainPan);
     this.tread = ctx.createGain();
@@ -141,23 +153,48 @@ export class Soundscape {
     return this.ctx && this.ctx.state === 'running' && this.enabled;
   }
 
+  masterGain() {
+    return this.enabled ? MASTER * this.volume ** 2 : 0;
+  }
+
+  envGain() {
+    return this.inWorld ? this.envLevel ** 2 : 0;
+  }
+
+  musicGain() {
+    return this.musicLevel ** 2 * (this.inWorld ? 1 : INTRO_MUSIC);
+  }
+
   setEnabled(on) {
     this.enabled = on;
-    if (this.master) this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.1);
+    if (this.master) this.master.gain.setTargetAtTime(this.masterGain(), this.ctx.currentTime, 0.1);
   }
 
-  setVolumes(music, sfx) {
-    this.musicLevel = music;
-    this.sfxLevel = sfx;
+  /** Levels from 0 to 1: the master volume, music, effects and the environment (weather, water, wildlife, traffic, chimes). */
+  setVolumes({ volume = this.volume, music = this.musicLevel, sfx = this.sfxLevel, env = this.envLevel }) {
+    Object.assign(this, { volume, musicLevel: music, sfxLevel: sfx, envLevel: env });
     if (!this.ctx) return;
-    this.musicBus.gain.setTargetAtTime(music ** 2, this.ctx.currentTime, 0.1);
-    this.sfx.gain.setTargetAtTime(sfx ** 2, this.ctx.currentTime, 0.1);
+    const t = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(this.masterGain(), t, 0.1);
+    this.musicBus.gain.setTargetAtTime(this.musicGain(), t, 0.1);
+    this.sfx.gain.setTargetAtTime(sfx ** 2, t, 0.1);
+    this.env.gain.setTargetAtTime(this.envGain(), t, 0.1);
   }
 
-  out(pan) {
+  /** Off the loading screen and onboarding the environment is silent and the music soft; in the world both fade up. */
+  enterWorld(on = true) {
+    this.inWorld = on;
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.env.gain.setTargetAtTime(this.envGain(), t, on ? ENV_FADE : 0.1);
+    this.musicBus.gain.setTargetAtTime(this.musicGain(), t, on ? ENV_FADE : 0.1);
+  }
+
+  /** A panned input to the effects bus, or with env to the environment bus. */
+  out(pan, env = false) {
     const node = this.ctx.createStereoPanner();
     node.pan.value = pan;
-    node.connect(this.sfx);
+    node.connect(env ? this.env : this.sfx);
     return node;
   }
 
@@ -233,18 +270,18 @@ export class Soundscape {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(0.035 + Math.random() * 0.045, t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.05 + Math.random() * 0.04);
-    src.connect(f).connect(g).connect(this.out(Math.random() * 1.6 - 0.8));
+    src.connect(f).connect(g).connect(this.out(Math.random() * 1.6 - 0.8, true));
     src.start(t, Math.random() * 1.5, 0.1);
   }
 
   bell(when, volume, pan = 0) {
-    const ctx = this.ctx, out = this.out(pan);
+    const ctx = this.ctx, out = this.out(pan, true);
     for (const [ratio, amp, decay] of [[1, 1, 4.5], [2, 0.5, 3], [2.4, 0.35, 2.4], [3, 0.25, 2], [4.2, 0.15, 1.4], [0.5, 0.3, 5]]) {
       const o = ctx.createOscillator();
       o.frequency.value = 196 * ratio;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0, when);
-      g.gain.linearRampToValueAtTime(volume * amp * 0.22, when + 0.01);
+      g.gain.linearRampToValueAtTime(volume * amp * CAP.bell, when + 0.01);
       g.gain.exponentialRampToValueAtTime(0.0001, when + decay);
       o.connect(g).connect(out);
       o.start(when);
@@ -253,7 +290,7 @@ export class Soundscape {
   }
 
   chirp() {
-    const ctx = this.ctx, t = ctx.currentTime, out = this.out(Math.random() * 1.4 - 0.7);
+    const ctx = this.ctx, t = ctx.currentTime, out = this.out(Math.random() * 1.4 - 0.7, true);
     const notes = 2 + Math.floor(Math.random() * 3), base = 2600 + Math.random() * 1800;
     for (let i = 0; i < notes; i++) {
       const s = t + i * (0.09 + Math.random() * 0.05);
@@ -425,8 +462,8 @@ export class Soundscape {
     }
     const fd = s.fountain && s.pos ? Math.hypot(s.pos.x - s.fountain.x, s.pos.z - s.fountain.z) : Infinity;
     const near = Math.max(0, 1 - fd / 70) ** 2;
-    this.splash.gain.setTargetAtTime(near * (0.11 + 0.025 * Math.sin(t * 1.7) + 0.015 * Math.sin(t * 4.3)), t, 0.3);
-    this.churn.gain.setTargetAtTime(near * 0.12, t, 0.5);
+    this.splash.gain.setTargetAtTime(near * CAP.fountain * (0.92 + 0.2 * Math.sin(t * 1.7) + 0.12 * Math.sin(t * 4.3)), t, 0.3);
+    this.churn.gain.setTargetAtTime(near * CAP.fountain, t, 0.5);
     if (near > 0) this.fountainPan.pan.setTargetAtTime(this.panTo(s.fountain.x, s.fountain.z) * Math.min(1, fd / 12), t, 0.15);
     const surface = s.surface || (s.soft ? 'grass' : 'pave');
     if (s.walking) {
