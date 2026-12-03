@@ -3,7 +3,8 @@ import { BOXES, TIERS } from '../../player/cosmeticdata.js';
 import { merge, canvasTex } from '../kit/clubkit.js';
 import { box, cyl, propMaterial } from '../kit/socialkit.js';
 import { paintMaterial, readable } from '../../render/paint.js';
-import { buyBox } from '../../economy/inventory.js';
+import { buyBox, buyBag, nextBag } from '../../economy/inventory.js';
+import { BAG } from '../../economy/prices.js';
 import { money, owns, buyRod } from '../../economy/wallet.js';
 import { RODS } from '../fishing/roddata.js';
 import { rodGeometry, rodLook } from '../fishing/rodmodel.js';
@@ -100,6 +101,7 @@ export class Stall {
     this.id = o.id;
     this.boxes = BOXES.filter((b) => b.shop === o.id);
     this.rods = RODS.filter((r) => r.shop === o.id);
+    this.bag = o.id === BAG.shop;
     this.root = new THREE.Group();
     o.parent.add(this.root);
     this.targets = [];
@@ -152,6 +154,22 @@ export class Stall {
       this.root.add(mesh, t);
       this.targets.push({ kind: 'rod', rod, mesh, tag: t, at: new THREE.Vector3(rx, 1.1, rz), y: 0, ty: T + 0.07, lift: 0 });
     });
+    if (this.bag) {
+      const bx = W / 2 - 0.3, bz = 1.02;
+      const mesh = new THREE.Mesh(merge([
+        [box(0.24, 0.28, 0.13, 0, 0, 0), '#1f4f7a'], [box(0.25, 0.1, 0.14, 0, 0.2, 0.005), '#173c5e'], [box(0.16, 0.1, 0.03, 0, 0.04, 0.075), '#173c5e'],
+        [box(0.03, 0.26, 0.02, -0.07, 0.01, -0.075), '#11283d'], [box(0.03, 0.26, 0.02, 0.07, 0.01, -0.075), '#11283d'], [box(0.06, 0.03, 0.01, 0, 0.17, 0.073), '#f2c230'],
+      ]), propMat());
+      mesh.castShadow = true;
+      mesh.position.set(bx, T, bz);
+      mesh.rotation.y = -0.25;
+      const t = this.paper(TAG_W, TAG_H, 256, 160, () => {});
+      t.position.set(bx, T + 0.07, 1.31);
+      t.rotation.x = -0.35;
+      parts.push([box(0.008, 0.03, 0.008, bx, T, 1.3), '#3a2b1f']);
+      this.root.add(mesh, t);
+      this.targets.push({ kind: 'bag', bag: true, mesh, tag: t, at: new THREE.Vector3(bx, T + 0.15, bz), y: T, ty: T + 0.07, lift: 0 });
+    }
     if (this.o.tray) {
       const tx = W / 2 - 0.36, tz = 1.08;
       parts.push([box(0.44, 0.02, 0.28, tx, T, tz), '#6e4b2e']);
@@ -198,7 +216,7 @@ export class Stall {
       this.root.add(frame);
       frame.updateMatrix();
       this.face.updateMatrix();
-      [...this.boxes.map((box) => ({ box })), ...this.rods.map((rod) => ({ rod }))].forEach((it, i) => {
+      [...this.boxes.map((box) => ({ box })), ...this.rods.map((rod) => ({ rod })), ...(this.bag ? [{ bag: true }] : [])].forEach((it, i) => {
         const at = new THREE.Vector3(0, (0.5 - LINE_Y(i) / 720) * BH, 0.01).applyMatrix4(this.face.matrix).applyMatrix4(frame.matrix);
         this.targets.push({ kind: 'line', ...it, i, at, lift: 0 });
       });
@@ -211,10 +229,11 @@ export class Stall {
 
   /** Redraws the board and the tray tag when what they show changes. info: { title, buys, time, glut, next }. */
   refresh(info) {
-    const owned = this.rods.map((r) => owns(r.id));
-    const key = JSON.stringify(info) + '|' + owned + '|' + (this.focus?.kind === 'line' ? this.focus.i : -1);
+    const owned = this.rods.map((r) => owns(r.id)), bag = this.bag ? nextBag() : null;
+    const key = JSON.stringify(info) + '|' + owned + '|' + bag + '|' + (this.focus?.kind === 'line' ? this.focus.i : -1);
     if (key === this.info) return;
     this.info = key;
+    for (const t of this.targets) if (t.kind === 'bag') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: bag == null ? 'Max' : short(bag), label: '+' + BAG.step + ' slots', accent: '#1f4f7a' }));
     for (const t of this.targets) if (t.kind === 'rod') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: owns(t.rod.id) ? 'Owned' : short(t.rod.price), label: t.rod.short, accent: t.rod.colors[1] }));
     if (!this.iconed) {
       this.iconed = true;
@@ -244,6 +263,13 @@ export class Stall {
         chalk(g, r.short, 102, y, 38, '#f4f1e8', 'left', w - 280);
         chalk(g, owned[j] ? 'Owned' : short(r.price), w - 40, y, 44, '#ffd77a', 'right');
       });
+      if (this.bag) {
+        const i = this.boxes.length + this.rods.length, y = LINE_Y(i);
+        if (i === hl) { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, y, w / 2 - 26, 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
+        g.strokeStyle = '#f4f1e8'; g.lineWidth = 5; g.strokeRect(38, y - 24, 44, 50); g.strokeRect(46, y - 34, 28, 12);
+        chalk(g, 'Backpack +' + BAG.step, 102, y, 38, '#f4f1e8', 'left', w - 280);
+        chalk(g, bag == null ? 'Max' : short(bag), w - 40, y, 44, '#ffd77a', 'right');
+      }
       let y = 420;
       if (info.buys) {
         chalk(g, 'We buy', 40, y, 34, '#ffd77a');
@@ -289,17 +315,19 @@ export class Stall {
   get prompt() {
     const t = this.focus;
     if (t?.rod) return owns(t.rod.id) ? t.rod.name + ' · Owned' : K.hint('interact') + ' Buy ' + t.rod.name + ' · ' + short(t.rod.price);
+    if (t?.bag) return nextBag() == null ? 'Backpack at full size' : K.hint('interact') + ' Buy backpack +' + BAG.step + ' slots · ' + short(nextBag());
     return t?.box ? K.hint('interact') + ' Buy ' + t.box.name + ' · ' + short(t.box.price) : '';
   }
 
   /** Buys the focused box or rod. Returns false if neither is focused. */
   buy() {
     if (this.focus?.rod) return this.buyRod(this.focus.rod);
+    if (this.focus?.bag) return this.buyBag();
     const b = this.focus?.box;
     if (!b) return false;
     const r = buyBox(this.id, b.id), env = this.o.env();
     if (!r.ok) {
-      this.o.say?.(r.err === 'full' ? 'Your backpack is full.' : 'That one is ' + short(b.price) + '. Not enough on your meal plan.');
+      this.o.say?.(r.err === 'full' ? 'Your backpack is full. The Bookstore sells more room.' : 'That one is ' + short(b.price) + '. Not enough on your meal plan.');
       return true;
     }
     stat('shop.boxes');
@@ -307,6 +335,25 @@ export class Stall {
     this.handover(env.avatar, b);
     env.sound?.chime?.([784, 988, 1175]);
     env.net?.send('shopact', { s: this.id, k: 'buy', id: b.id });
+    return true;
+  }
+
+  /** Buys the next backpack upgrade. */
+  buyBag() {
+    const c = nextBag();
+    if (c == null) {
+      this.o.say?.('That backpack is as big as they come.');
+      return true;
+    }
+    const r = buyBag();
+    if (!r.ok) {
+      this.o.say?.('The next upgrade is ' + short(c) + '. Not enough on your meal plan.');
+      return true;
+    }
+    stat('shop.bags');
+    this.ring(-r.c, 'Backpack +' + BAG.step);
+    this.o.say?.('Room for ' + r.cap + ' now.');
+    this.o.env().sound?.chime?.([784, 988, 1175]);
     return true;
   }
 

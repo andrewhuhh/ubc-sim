@@ -7,6 +7,10 @@ import { colliders, POST } from './colliders.js';
 const TILE = 512, MAX = 160, FACE_Y = 2.15, CELL = 40;
 // Atlas regions (u0, v0, u1, v1): the stop face, the yield face, the "ALL WAY" tab and a plain grey patch for posts and backs.
 const STOP = [0, 0.5, 0.5, 1], YIELD = [0.5, 0.5, 1, 1], TAB = [0, 0.34375, 0.5, 0.5], GREY = [0.6, 0.36, 0.64, 0.4];
+// Speed limit faces (MAXIMUM, the number, km/h), 64 by 80 px each in two rows of four under the grey patch.
+const SPEEDS = [20, 30, 40, 50, 60, 70, 80, 90];
+const speedAt = (i) => [256 + (i % 4) * 64, 336 + Math.floor(i / 4) * 88];
+const SPEED = SPEEDS.map((_, i) => { const [x, y] = speedAt(i); return [x / 512, 1 - (y + 80) / 512, (x + 64) / 512, 1 - y / 512]; });
 
 function atlas() {
   const c = document.createElement('canvas');
@@ -54,6 +58,21 @@ function atlas() {
   g.fillStyle = '#111111';
   g.font = '800 46px system-ui, sans-serif';
   g.fillText('ALL WAY', 128, 298);
+  SPEEDS.forEach((v, i) => {
+    const [x, y] = speedAt(i);
+    g.fillStyle = '#ffffff';
+    g.fillRect(x + 1, y + 1, 62, 78);
+    g.strokeStyle = '#111111';
+    g.lineWidth = 3;
+    g.strokeRect(x + 4, y + 4, 56, 72);
+    g.fillStyle = '#111111';
+    g.font = '700 10px system-ui, sans-serif';
+    g.fillText('MAXIMUM', x + 32, y + 15);
+    g.font = '800 34px system-ui, sans-serif';
+    g.fillText(String(v), x + 32, y + 42);
+    g.font = '700 11px system-ui, sans-serif';
+    g.fillText('km/h', x + 32, y + 66);
+  });
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -95,12 +114,13 @@ function sign(out, kind, all) {
       return [Math.cos(a) * r, FACE_Y + Math.sin(a) * r];
     }), STOP);
     if (all) face([[-0.3, FACE_Y - 0.47], [0.3, FACE_Y - 0.47], [0.3, FACE_Y - 0.66], [-0.3, FACE_Y - 0.66]], TAB);
-  } else face([[-0.45, FACE_Y + 0.3], [0.45, FACE_Y + 0.3], [0, FACE_Y - 0.48]], YIELD);
+  } else if (kind === 'yield') face([[-0.45, FACE_Y + 0.3], [0.45, FACE_Y + 0.3], [0, FACE_Y - 0.48]], YIELD);
+  else face([[-0.3, FACE_Y - 0.375], [0.3, FACE_Y - 0.375], [0.3, FACE_Y + 0.375], [-0.3, FACE_Y + 0.375]], SPEED[SPEEDS.indexOf(kind)]);
 }
 
 /**
- * Stop and yield signs at the OSM stop and give-way nodes in `data.ctl`: a post on the right kerb of the controlled
- * approach, facing the traffic it stops, with an "ALL WAY" tab on all-way stops. The signs nearest the player (up to MAX,
+ * Stop, yield and speed limit signs at the OSM stop, give-way and maxspeed sign nodes in `data.ctl`: a post on the right
+ * kerb of the controlled approach, facing the traffic it stops, with an "ALL WAY" tab on all-way stops. The signs nearest the player (up to MAX,
  * within the lamp range) share one mesh rebuilt when that set changes, so they cost one draw. Post colliders are grouped
  * per 512 m tile.
  */
@@ -141,6 +161,8 @@ export function addRoadSigns({ data, group }) {
   const S = ctl.stop || [], G = ctl.give || [];
   for (let i = 0; i + 4 < S.length; i += 5) place(S[i], S[i + 1], S[i + 2], S[i + 3], 'stop', S[i + 4]);
   for (let i = 0; i + 3 < G.length; i += 4) place(G[i], G[i + 1], G[i + 2], G[i + 3], 'yield', 0);
+  const V = ctl.speed || [];
+  for (let i = 0; i + 4 < V.length; i += 5) if (SPEEDS.includes(V[i + 4])) place(V[i], V[i + 1], V[i + 2], V[i + 3], V[i + 4], 0);
 
   const mat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: atlas(), roughness: 0.55 })), 0.8);
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);

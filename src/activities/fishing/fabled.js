@@ -1,0 +1,271 @@
+// The Fabled fight (fableddata.js): who can take a won Legendary, and the five-stage fight with heading. Pure: the
+// client plays it (fishing.js), the server rolls the ambush and checks the par (economy/actions.js) and
+// tools/fabled-check.mjs drives it.
+import { TIER_COLORS, moveZone, moveFish, gainOf } from './fishloot.js';
+import { FABLED, FABLED_ODDS } from './fableddata.js';
+
+export const FAB = Object.fromEntries(FABLED.map((f) => [f.id, f]));
+/** Each creature's signature stage (the third), by its `sign`. */
+export const SIGNS = { coils: 'Coils', ink: 'Ink', bite: 'Bite-through' };
+export const FABLED_PHASES = ['', 'Hooked', 'Sounding', '', 'Breach', 'Final pull'];
+/** A Fabled fight's stage name. */
+export const phaseOf = (m) => (m.phase === 3 ? SIGNS[m.sign] : FABLED_PHASES[m.phase]);
+
+/**
+ * The fight's tuning. `F` the catch bar (fishloot.js FIGHT's fields). `head`: the pull turns every `every` s, under
+ * `calm` it pulls nowhere; the rod (-1 left, 1 right) slews at `sweep` a second and counts as against the pull past
+ * `good`; pointing with it stalls the bar and adds `rise` tension a second, and holding the rod straight fills it at
+ * `slow`. `sound`: tension in `band` builds progress at `gain`, under it loses `loss`; holding lifts tension `up`
+ * a second and letting go drops it `down`. `coil`: every `every` s it wraps the line one way for `win` s; sweeping
+ * the other way for `need` s unwinds it for `prog`, a missed one costs `miss` and `tension`. `ink`: every
+ * `every` s the bar goes dark for `dark` s, and with chance `fake` a grabbing arm shows the pull the wrong way.
+ * `bite`: every `every` s it thrashes; let go within `win` s for `prog`, or the line is cut. `breach`: it leaps
+ * every `every` s for `run` s; holding through adds `rise` tension a second, letting go adds `prog`. `final`: the
+ * last stage starts at `stamina` and only fills once stamina is under `count`, with the bar `zone` times as tall.
+ */
+export const FABLED_FIGHT = {
+  F: { gain: 0.42, loss: 0.1, speed: 0.34, turn: 0.55, runs: [3.5, 5.5], stamina: 1 },
+  head: { every: [1.6, 3.2], calm: 0.3, sweep: 4, good: 0.2, rise: 1.3, slow: 0.5 },
+  sound: { band: [0.35, 0.7], gain: 0.16, loss: 0.12, up: 0.55, down: 0.6 },
+  coil: { every: [2.4, 3.6], win: 1.6, need: 0.4, prog: 0.12, miss: 0.1, tension: 0.25 },
+  ink: { every: [2.5, 4], dark: [2, 3], fake: 0.5 },
+  bite: { every: [3, 4.5], win: 0.7, prog: 0.1 },
+  breach: { every: [1.6, 2.4], run: 0.6, rise: 3, prog: 0.12 },
+  final: { stamina: 0.6, count: 0.3, zone: 0.85 },
+};
+const P = FABLED_FIGHT, WARN = 0.7;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const span = ([a, b], rand) => a + rand() * (b - a);
+
+/** The Fabled that can take a hooked fish at `zone` in conditions `tags` (any one of its `when` sets holds). */
+export const fabledAt = (zone, tags) => FABLED.filter((f) => f.where.includes(zone.id) && f.when.some((set) => set.every((t) => tags.has(t))));
+
+/**
+ * Rolls whether a Fabled takes the Legendary `it` once it is won on `rod`: { id, kg } or null. Only the Predator rig
+ * meets them, with chance FABLED_ODDS.p. `force` (dev only, the `?fabled` hook) skips the rod and the chance and,
+ * where none can appear right now, takes any of the spot's.
+ */
+export function fabledOf(zone, tags, it, rod, rand = Math.random, force = false) {
+  if (!it || it.tier !== 4 || it.kind === 'junk' || it.kind === 'treasure') return null;
+  if (!force && (rod?.id !== FABLED_ODDS.rod || !(rand() < FABLED_ODDS.p))) return null;
+  let list = fabledAt(zone, tags);
+  if (!list.length && force) list = FABLED.filter((f) => f.where.includes(zone.id));
+  if (!list.length) return null;
+  const f = list[Math.floor(rand() * list.length)], [lo, hi] = f.kg;
+  return { id: f.id, kg: Math.round(lo + (hi - lo) * Math.pow(rand(), 1.7)) };
+}
+
+/** A fight for the Fabled catch `c` (fishloot.js catchOf): five stages, the line already tight. */
+export function newFabledFight(c, rand = Math.random) {
+  const f = FAB[c.item.id];
+  return {
+    fab: f.id, sign: f.sign, tier: 5, kind: 'fish', d: 0.75, F: P.F, R: null, runs: 1, phase: 1, phases: 5,
+    zoneH: 0.24, zone: 0, zv: 0, fish: 0.3, fv: 0, target: 0.5, next: 0.4, prog: 0.3, tension: 0.3, stamina: 1,
+    run: 0, runIn: span(P.F.runs, rand), warn: false, inside: false, red: false, t: 0,
+    pull: 0, pullTo: 0, pullIn: 1.2, rod: 0, show: 0, wrong: false, against: false, misses: 0,
+    evIn: 1.5, coil: null, ink: 0, fake: false, thrash: 0, band: false,
+  };
+}
+
+/**
+ * Steps a Fabled fight by `dt` s. `hold` lifts the bar and pulls the line; `sweep` is where the player points the rod,
+ * -1 left to 1 right (the strafe keys or the touch stick). Returns its events; sets `m.result` to 'won', 'lost' or
+ * 'snap' when it ends.
+ */
+export function stepFabled(m, dt, hold, sweep, rand = Math.random) {
+  const ev = [], F = m.F, ph = m.phase, H = P.head;
+  m.t += dt;
+  moveZone(m, dt, hold);
+
+  m.pullIn -= dt;
+  if (m.pullIn <= 0) {
+    m.pullTo = rand() < 0.2 ? 0 : (rand() < 0.5 ? -1 : 1) * (0.55 + rand() * 0.45);
+    m.pullIn = span(H.every, rand);
+    if (m.ink > 0) m.fake = rand() < P.ink.fake;
+    if (m.pullTo) ev.push('pull');
+  }
+  if (m.coil) m.pullTo = m.coil.dir;
+  m.pull += (m.pullTo - m.pull) * (1 - Math.exp(-3 * dt));
+  m.rod += clamp(clamp(sweep, -1, 1) - m.rod, -H.sweep * dt, H.sweep * dt);
+  const pulling = Math.abs(m.pull) > H.calm, a = -m.rod * Math.sign(m.pull);
+  m.against = pulling && a > H.good;
+  m.wrong = pulling && a < -H.good;
+  const head = !pulling || m.against ? 1 : m.wrong ? 0 : H.slow;
+  if (m.wrong) m.tension += H.rise * dt;
+
+  const runs = ph === 1 || ph === 5, breaching = ph === 4;
+  if (ph === 2) {
+    m.tension += (hold ? P.sound.up : -P.sound.down) * dt;
+    m.run = 0;
+  } else if (runs || breaching) {
+    if (m.run > 0) {
+      m.run -= dt;
+      m.tension += hold ? dt * (breaching ? P.breach.rise : 2) : -dt * 1.6;
+      if (hold) m.pulled = true;
+      if (m.run <= 0) {
+        m.run = 0;
+        if (breaching && !m.pulled) {
+          m.prog = Math.min(0.999, m.prog + P.breach.prog);
+          ev.push('clean');
+        }
+        m.runIn = breaching ? span(P.breach.every, rand) : span(F.runs, rand);
+        m.target = clamp(m.fish + (rand() - 0.5) * 0.4, 0.1, 0.9);
+        m.next = 0.6;
+        ev.push('calm');
+      }
+    } else {
+      m.tension -= dt * 0.9;
+      m.runIn -= dt;
+      if (m.runIn < WARN && m.runIn + dt >= WARN) ev.push('warn');
+      if (m.runIn <= 0) {
+        m.run = breaching ? P.breach.run : 1 + rand() * 0.5;
+        m.pulled = false;
+        ev.push(breaching ? 'breach' : 'run');
+      }
+    }
+  } else {
+    m.tension -= dt * 0.9;
+    signature(m, dt, hold, rand, ev);
+    if (m.result) return ev;
+  }
+  m.tension = clamp(m.tension, 0, 1);
+  if (m.tension >= 1) {
+    m.result = 'snap';
+    return ev;
+  }
+  m.warn = (runs || breaching) && m.run <= 0 && m.runIn < WARN;
+
+  if (ph === 2) {
+    m.target = 0.06;
+    m.next = 1;
+  }
+  moveFish(m, dt, rand, ev, breaching ? 3.4 : 2.2);
+  if (ph === 2) m.inside = m.band = m.tension >= P.sound.band[0] && m.tension < P.sound.band[1];
+  else m.band = false;
+  if (ph !== 2) m.stamina = clamp(m.stamina + (m.inside ? -0.2 : 0.04) * dt, 0, 1);
+  m.show = m.ink > 0 && m.fake ? -m.pull : m.pull;
+
+  if (m.run <= 0) {
+    let d;
+    if (ph === 2) d = m.band ? P.sound.gain * head : m.tension < P.sound.band[0] ? -P.sound.loss : 0;
+    else if (!m.inside) d = -(F.loss + m.d * 0.06);
+    else d = ph === 5 && m.stamina >= P.final.count ? 0 : gainOf(F, m.d, m.stamina, ph === 5) * head;
+    if (m.ink > 0 && d > 0) d *= 0.8;
+    m.prog = clamp(m.prog + d * dt, 0, 1);
+  }
+  if (m.prog <= 0) {
+    m.result = 'lost';
+    return ev;
+  }
+  if (m.prog >= 1) {
+    if (m.phase >= m.phases) {
+      m.result = 'won';
+      return ev;
+    }
+    m.phase++;
+    m.prog = m.phase === 5 ? 0.6 : 0.5;
+    m.stamina = m.phase === 5 ? P.final.stamina : 0.9;
+    m.run = 0;
+    m.runIn = m.phase === 4 ? 1.2 : 2.5;
+    m.tension = m.phase === 2 ? 0.5 : m.tension * 0.5;
+    m.evIn = 1.5;
+    m.coil = null;
+    m.ink = m.thrash = 0;
+    if (m.phase === 5) m.zoneH *= P.final.zone;
+    ev.push('phase');
+  }
+  return ev;
+}
+
+/** The signature stage's own moves: the Caddy's coils, the Kraken's ink and Old Jaws' thrashing. */
+function signature(m, dt, hold, rand, ev) {
+  if (m.sign === 'coils') {
+    const C = P.coil;
+    if (m.coil) {
+      m.coil.t -= dt;
+      if (Math.sign(m.rod) === -m.coil.dir && Math.abs(m.rod) > 0.5) m.coil.held += dt;
+      if (m.coil.held >= C.need) {
+        m.prog = Math.min(0.999, m.prog + C.prog);
+        m.coil = null;
+        m.evIn = span(C.every, rand);
+        ev.push('unwind');
+      } else if (m.coil.t <= 0) {
+        m.prog -= C.miss;
+        m.tension += C.tension;
+        m.misses++;
+        m.coil = null;
+        m.evIn = span(C.every, rand);
+        ev.push('tangle');
+      }
+    } else if ((m.evIn -= dt) <= 0) {
+      m.coil = { dir: rand() < 0.5 ? -1 : 1, t: C.win, held: 0 };
+      ev.push('coil');
+    }
+  } else if (m.sign === 'ink') {
+    const I = P.ink;
+    if (m.ink > 0) {
+      m.ink -= dt;
+      if (m.ink <= 0) {
+        m.ink = 0;
+        m.fake = false;
+        m.evIn = span(I.every, rand);
+        ev.push('clear');
+      }
+    } else if ((m.evIn -= dt) <= 0) {
+      m.ink = span(I.dark, rand);
+      m.fake = rand() < I.fake;
+      ev.push('ink');
+    }
+  } else if (m.sign === 'bite') {
+    const B = P.bite;
+    if (m.thrash > 0) {
+      if (hold) m.tension += dt * 1.2;
+      if (!hold) {
+        m.thrash = 0;
+        m.prog = Math.min(0.999, m.prog + B.prog);
+        m.evIn = span(B.every, rand);
+        ev.push('slack');
+      } else if ((m.thrash -= dt) <= 0) {
+        m.thrash = 0;
+        m.result = 'snap';
+        ev.push('cut');
+      }
+    } else if ((m.evIn -= dt) <= 0) {
+      m.thrash = B.win;
+      ev.push('thrash');
+    }
+  }
+}
+
+/** The time an expert takes to land a Fabled, in s: every stage filled with the fish in the bar and the rod against the pull, before its runs, breaches and signature moves. */
+export function fabledPar() {
+  const F = P.F, d = 0.75, dt = 1 / 30;
+  let t = 0, prog = 0.3, stamina = 1, phase = 1;
+  for (; t < 600; t += dt) {
+    if (phase === 2) prog += P.sound.gain * dt;
+    else {
+      if (!(phase === 5 && stamina >= P.final.count)) prog += gainOf(F, d, stamina, phase === 5) * dt;
+      stamina = Math.max(0, stamina - 0.2 * dt);
+    }
+    if (prog < 1) continue;
+    if (phase >= 5) break;
+    phase++;
+    prog = phase === 5 ? 0.6 : 0.5;
+    stamina = phase === 5 ? P.final.stamina : 0.9;
+  }
+  return t;
+}
+
+/**
+ * The chat line telegraphing a Fabled fight to everyone (net/multiplayer.js, or fishing.js with no region), as chat
+ * notice parts: `who` is the player's name part, `st` 'on', 'won' or 'lost', `zone` the spot's name. Null otherwise.
+ */
+export function fabledNotice(st, who, id, zone) {
+  const f = FAB[id];
+  if (!f || typeof zone !== 'string') return null;
+  const name = { text: f.name, color: TIER_COLORS[f.tier] };
+  if (st === 'on') return [who, ' has something enormous on the line at ' + zone];
+  if (st === 'won') return [who, ' landed ', name, ' at ' + zone + '!'];
+  if (st === 'lost') return [name, ' got away from ', who, ' at ' + zone];
+  return null;
+}

@@ -16,6 +16,7 @@ const REAL = [
   'src/activities/fishing/frenzyview.js',
   'src/world/traffic.js',
   'src/world/trafficplan.js',
+  'src/world/trafficyield.js',
   'src/world/signals.js',
   'src/world/trafficlights.js',
   'src/net/casino.js',
