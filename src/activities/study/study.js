@@ -37,7 +37,7 @@ export class Study {
     this.card = document.createElement('div');
     this.card.id = 'study-reward';
     this.card.hidden = true;
-    this.card.innerHTML = '<i></i><span><small>Session done</small><b></b></span>';
+    this.card.innerHTML = '<span class="study-swatches"></span><span><small>Session done</small><b></b></span>';
     document.body.append(this.root, this.card);
     this.esc = () => true;
     addEventListener('keydown', (e) => {
@@ -130,10 +130,10 @@ export class Study {
     if (r?.ok) {
       this.left = r.data.left;
       this.exit();
-      const box = r.data.reward && BOX[r.data.reward.box];
-      if (box) {
+      const boxes = r.data.reward?.boxes.map((id) => BOX[id]).filter(Boolean);
+      if (boxes?.length) {
         sync();
-        this.reveal(box);
+        this.reveal(boxes);
       } else this.ctx.toast(r.data.why === 'cap' ? 'Session done · no reward today' : r.data.why === 'full' ? 'Session done · backpack full' : 'Session done', 3200);
       return;
     }
@@ -146,12 +146,15 @@ export class Study {
     setTimeout(() => { this.busy = false; }, RETRY[this.fails++]);
   }
 
-/** The short reveal of the box a session earned: its wrapping colours and name. */
-  reveal(box) {
-    const swatch = this.card.querySelector('i');
-    swatch.style.background = box.paper;
-    swatch.style.borderColor = box.string;
-    this.card.querySelector('b').textContent = box.name;
+/** The short reveal of the boxes a session earned: their wrapping colours and names. */
+  reveal(boxes) {
+    this.card.querySelector('.study-swatches').replaceChildren(...boxes.map((box) => {
+      const swatch = document.createElement('i');
+      swatch.style.background = box.paper;
+      swatch.style.borderColor = box.string;
+      return swatch;
+    }));
+    this.card.querySelector('b').textContent = boxes.map((box) => box.name.trim()).join('\n');
     this.card.hidden = false;
     this.card.classList.remove('in');
     void this.card.offsetWidth;
