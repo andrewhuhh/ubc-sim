@@ -61,6 +61,10 @@ Variation is off on Low (`QUALITY.level` 0).
 
 Motion stays calm, wide and GPU-side, and scales with `QUALITY.ambient` (0 off on Low). `render/motes.js` is one Points draw of seeds wrapped into a box around the camera: dust that brightens toward the sun (strongest at golden hour, gone at night and in rain or snow) and, in autumn, falling leaves. The camera wanders by a fraction of a degree after a few seconds of standing still (`noise.js` drift), and lamp lights dip by up to 6% at random. Wind already moves trees, grass and cloud shadows, and water already ripples, so new motion should reuse `WIND` and `noise.js` rather than add clocks.
 
+## Weathering
+
+`render/weathering.js` sets `uWeather` from `QUALITY.decals` (Low 0, Medium 0.7, High and up 1). Facades darken toward their base and carry rain streaks under sills and from the roofline; paving gets sparse gum spots near the camera and asphalt soft oil blotches. All of it is procedural in the existing facade and ground shaders, fades out where a pixel covers more than about 15 cm, and costs no draws. Keep grime below about 25% darkening and wet puddles as they are.
+
 ## Known offenders
 
 - Metals have no environment map, so metalness above about 0.4 reads near-black. The bronze statues and metal artworks were dropped to 0.35; keep new metals there or below.

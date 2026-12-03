@@ -38,6 +38,17 @@ export function controllers(ctl) {
   return out;
 }
 
+/**
+ * Squared distance of (x, z) from J's centre as traffic meets it: straight-line at a junction; at a pedestrian signal
+ * the distance along the road, for any lane across it, and Infinity off the road.
+ */
+export function reach2(J, x, z) {
+  const dx = x - J.x, dz = z - J.z;
+  if (!J.ped) return dx * dx + dz * dz;
+  const along = dx * J.ax + dz * J.az;
+  return Math.abs(dx * J.az - dz * J.ax) < J.legs[0][4] / 2 + 1 ? along * along : Infinity;
+}
+
 /** Which of J's axes a road direction belongs to: 0 along its main road, 1 across it. */
 export const axisOf = (J, ux, uz) => (Math.abs(ux * J.ax + uz * J.az) >= 0.7071 ? 0 : 1);
 

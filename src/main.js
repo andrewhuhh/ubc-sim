@@ -430,7 +430,7 @@ const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: he
 mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
-const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), state: () => state, look: () => avatar.look });
+const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
@@ -465,7 +465,7 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
-const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt }) : NO_TRAFFIC;
+const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound }) : NO_TRAFFIC;
 drive.ctx.kinematic = () => traffic.moving();
 busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
@@ -772,7 +772,7 @@ function knocks() {
   traffic.near(P.pos.x, P.pos.z, 2, (it) => {
     if (P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
     const c = boxContact(it, P.pos.x, P.pos.z, body.r + 0.08);
-    if (c) impulse(me, { m: 1e9, vx: it.vx, vz: it.vz }, c.nx, c.nz, 0.3);
+    if (c) impulse(me, { m: it.push, vx: it.vx, vz: it.vz }, c.nx, c.nz, 0.3);
   });
   world.vehicles.near(P.pos.x, P.pos.z, (it) => {
     if (struck.has(it) || P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;

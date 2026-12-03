@@ -148,11 +148,20 @@
   --ui-lip: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --ui-accent-edge: inset 0 2px 0 var(--ui-gold);
   --ui-halo: 0 0 0 transparent;
+  --ui-glass: rgba(10, 22, 42, 0.26);
+  --ui-glass-hover: rgba(10, 22, 42, 0.45);
+  --ui-glass-line: rgba(255, 255, 255, 0.28);
+  --ui-fabled: #2fe3d0;
+  --ui-fabled-ink: #0b6a62;
+  --ui-fabled-hi: #8ff5e8;
+  --ui-fabled-glow: 0 4px 26px rgba(47, 227, 208, 0.55);
+  --ui-abyss: rgba(4, 14, 22, 0.94);
   /*
     Text pairs (contrast on --ui-surface over a dark scene, WCAG AA needs 4.5):
       text 14.6, text-2 9.1, gold-ink 10.2, green-ink 8.4, red 4.6, blue 6.9, on-gold (navy on gold) 8.0.
     Over the world, always with --ui-hud-shadow: hud-ink, gold-hi, friend, up-hi and down-hi.
     Not for text: text-3 (4.0, disabled and decorative only), gold (fills only), green (fills and meters).
+    Fabled: fabled-hi over the world with --ui-hud-shadow; fabled (1.4) for fills and glows only; fabled-ink on paper 6.0.
     In .ui-print: ink on paper 13.5, text-2 on paper 5.6, gold-ink on paper 5.4.
   */
 

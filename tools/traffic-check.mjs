@@ -1,6 +1,7 @@
 // Traffic check: plans the scheduled traffic on campus.json the way every client does (world/trafficplan.js) and checks
 // that no two vehicles ever overlap, that no vehicle passes a signal's stop line on red, and that the roads are busier
-// at rush hour than at night (world/trafficdensity.js).
+// at rush hour than at night (world/trafficdensity.js), and that cars parking in a driveway sit in it for their dwell and
+// back out without their heading jumping.
 // node tools/traffic-check.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,8 +10,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = (p) => import(pathToFileURL(path.join(ROOT, 'src', p)).href);
-const { planTraffic, running } = await src('world/trafficplan.js');
-const { controllers, light, axisOf } = await src('world/signals.js');
+const { planTraffic, running, poseAt } = await src('world/trafficplan.js');
+const { controllers, light, axisOf, reach2 } = await src('world/signals.js');
 const { busyAt } = await src('world/trafficdensity.js');
 const { CARS, SIZE } = await src('world/trafficdata.js');
 const { DAY_MS } = await src('core/gametime.js');
@@ -18,12 +19,35 @@ const { DAY_MS } = await src('core/gametime.js');
 const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/campus.json'), 'utf8'));
 for (const c of CARS) assert.ok(SIZE[c.kind], 'SIZE has no ' + c.kind);
 const t0 = performance.now();
-const { fleet, period } = planTraffic(data);
+const { fleet, period, parks } = planTraffic(data);
 console.log('planned ' + fleet.length + ' vehicles in ' + Math.round(performance.now() - t0) + ' ms, period ' + period + ' s');
 
 const clashes = fleet.reduce((s, V) => s + V.clash, 0);
 assert.equal(clashes, 0, clashes + ' sampled overlaps between vehicles');
 console.log('ok  no two vehicles overlap');
+
+let parked = 0;
+for (const V of fleet) {
+  let t = 0;
+  V.legs.forEach((L, k) => {
+    if (L.park) {
+      const p = poseAt(V, t + L.dur + V.rest[k] / 2, {});
+      assert.ok(p?.parked && parks.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 0.5), V.kind + ' is not in its stall while parked');
+      parked++;
+    }
+    if (L.rev) {
+      let prev = null;
+      for (let dt = 0; dt < 60; dt += 0.1) {
+        const p = poseAt(V, t + dt, {});
+        if (prev) assert.ok(p.dx * prev.dx + p.dz * prev.dz > Math.cos(0.5), V.kind + ' turns on the spot backing out at ' + p.x.toFixed(1) + ', ' + p.z.toFixed(1));
+        prev = p;
+      }
+    }
+    t += L.dur + V.rest[k];
+  });
+}
+assert.ok(parked > 0, 'no car parks in a driveway');
+console.log('ok  ' + parked + ' cars park in driveways and back out smoothly');
 
 const J = controllers(data.ctl);
 let red = 0, amber = 0, passes = 0;
@@ -31,7 +55,7 @@ for (const V of fleet) {
   let start = 0;
   V.legs.forEach((L, k) => {
     for (const C of J) {
-      const r2 = C.r * C.r, d2 = (j) => (L.x[j] - C.x) ** 2 + (L.z[j] - C.z) ** 2;
+      const r2 = C.r * C.r, d2 = (j) => reach2(C, L.x[j], L.z[j]);
       for (let j = 1; j <= L.M; j++) {
         if (d2(j) >= r2 || d2(j - 1) < r2) continue;
         let deep = false;
