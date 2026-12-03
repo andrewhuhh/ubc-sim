@@ -15,21 +15,19 @@
     "colour": 56
   },
   "style.css": {
-    "font-size": 37,
+    "font-size": 36,
     "duration": 22,
     "z-index": 3,
-    "spacing": 285,
-    "offset": 99,
-    "size": 190,
-    "radius": 70,
+    "spacing": 265,
+    "offset": 87,
+    "size": 163,
+    "radius": 68,
     "font-family": 3,
-    "colour": 384
+    "colour": 353
   },
   "touch.css": {
-    "spacing": 7,
-    "offset": 48,
-    "size": 58,
-    "radius": 1,
+    "offset": 25,
+    "size": 35,
     "colour": 2
   },
   "ui.css": {
