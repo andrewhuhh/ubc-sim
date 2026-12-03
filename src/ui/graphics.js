@@ -4,7 +4,7 @@ const LABELS = { scale: 'Render scale', aa: 'Anti-aliasing', shadows: 'Shadows',
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const optionLabel = (key, v) => (key === 'scale' && v !== 'auto' ? v + '%' : cap(v));
 
-/** Settings → Display → Graphics: the preset, the benchmark and the Advanced items. Every change goes through `change`. */
+/** Settings, Display, Graphics: the preset, the benchmark and the Advanced items. Every change goes through `change`. */
 export class GraphicsPanel {
   constructor({ preset, bench, advanced, toggle, reload, change, run, restart }) {
     Object.assign(this, { preset, bench, advanced, reload, change, run, restart });
