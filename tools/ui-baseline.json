@@ -1,6 +1,6 @@
 {
   "src/ui/kit/kit.css": {
-    "spacing": 2,
+    "spacing": 1,
     "offset": 4,
     "size": 13,
     "radius": 1
@@ -12,18 +12,20 @@
     "offset": 5,
     "size": 27,
     "radius": 9,
-    "colour": 57
+    "colour": 57,
+    "glyph": 1
   },
   "style.css": {
-    "font-size": 39,
+    "font-size": 38,
     "duration": 22,
     "z-index": 3,
-    "spacing": 295,
+    "spacing": 294,
     "offset": 105,
     "size": 201,
     "radius": 70,
     "font-family": 3,
-    "colour": 390
+    "colour": 389,
+    "glyph": 1
   },
   "touch.css": {
     "spacing": 7,
@@ -33,12 +35,121 @@
     "colour": 2
   },
   "ui.css": {
-    "font-size": 1,
     "duration": 1,
-    "spacing": 8,
-    "offset": 6,
-    "size": 14,
+    "spacing": 5,
+    "offset": 4,
+    "size": 9,
     "radius": 2,
     "colour": 1
+  },
+  "src/activities/casino/bigsix.js": {
+    "glyph": 2,
+    "money": 2
+  },
+  "src/activities/casino/kit.js": {
+    "glyph": 6,
+    "money": 2
+  },
+  "src/activities/casino/liars.js": {
+    "glyph": 6
+  },
+  "src/activities/casino/rules.js": {
+    "glyph": 4
+  },
+  "src/activities/clubs/gunclub.js": {
+    "glyph": 3
+  },
+  "src/activities/clubs/hackathon.js": {
+    "glyph": 6
+  },
+  "src/activities/farm/farming.js": {
+    "glyph": 1
+  },
+  "src/activities/farm/farmloot.js": {
+    "glyph": 16
+  },
+  "src/activities/farm/orderboard.js": {
+    "glyph": 1
+  },
+  "src/activities/fishing/fishing.js": {
+    "glyph": 6
+  },
+  "src/activities/shops/shops.js": {
+    "glyph": 2
+  },
+  "src/activities/shops/stall.js": {
+    "glyph": 1
+  },
+  "src/activities/venues/bluechip.js": {
+    "glyph": 1
+  },
+  "src/activities/venues/danceclub.js": {
+    "glyph": 5
+  },
+  "src/combat/paintball.js": {
+    "money": 1
+  },
+  "src/core/bindings.js": {
+    "glyph": 4
+  },
+  "src/economy/prices.js": {
+    "glyph": 1
+  },
+  "src/ui/cash.js": {
+    "money": 2
+  },
+  "src/ui/graphics.js": {
+    "glyph": 2
+  },
+  "src/ui/inventory/inventory.js": {
+    "glyph": 4
+  },
+  "src/ui/notebook/notebook.js": {
+    "glyph": 7
+  },
+  "src/ui/parcels/parcelmodels.js": {
+    "glyph": 4
+  },
+  "src/ui/parcels/parcels.js": {
+    "glyph": 12
+  },
+  "src/ui/parcels/reel.js": {
+    "glyph": 1
+  },
+  "src/ui/phone/about.js": {
+    "glyph": 1
+  },
+  "src/ui/phone/camera.js": {
+    "glyph": 1
+  },
+  "src/ui/phone/look.js": {
+    "glyph": 4
+  },
+  "src/ui/phone/messages.js": {
+    "glyph": 1
+  },
+  "src/ui/phone/namefield.js": {
+    "glyph": 2
+  },
+  "src/ui/phone/phone.js": {
+    "glyph": 3
+  },
+  "src/ui/phone/roll.js": {
+    "glyph": 2
+  },
+  "src/ui/phone/tipsguide.js": {
+    "glyph": 20
+  },
+  "src/world/nearcover.js": {
+    "glyph": 2
+  },
+  "src/world/props.js": {
+    "glyph": 1
+  },
+  "index.html": {
+    "glyph": 2
+  },
+  "ui-kit.html": {
+    "glyph": 8
   }
 }

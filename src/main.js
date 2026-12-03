@@ -80,6 +80,7 @@ import { Props } from './world/props.js';
 import { Driving, authority } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
 import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.js';
+import { mountIcons } from './ui/kit/icons.js';
 import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
 import { onWallet, owns } from './economy/wallet.js';
@@ -1836,6 +1837,7 @@ $('update-reload').addEventListener('click', () => {
   saveSpot();
   reloadAt(here());
 });
+mountIcons($('update'));
 $('update-later').addEventListener('click', () => { $('update').hidden = true; });
 net.on('join', (p) => {
   if (!p.build || !build.sha || p.build.sha === build.sha) return;
