@@ -11,6 +11,7 @@ import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } f
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from '../world/terrain.js';
 import { planStorefronts } from './storefronts.js';
+import { TOUCH } from '../core/quality.js';
 import { addEmitter } from '../render/emitters.js';
 import { tiled } from '../render/far.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
@@ -388,19 +389,21 @@ function makeContext(data) {
     const e = { b, minx, minz, maxx, maxz };
     for (let ix = Math.floor(minx / G); ix <= Math.floor(maxx / G); ix++) for (let iz = Math.floor(minz / G); iz <= Math.floor(maxz / G); iz++) put(blds, ix, iz, e);
   }
-  return {
-    roadDist(x, z) {
-      let best = 80;
-      const ix = Math.floor(x / G), iz = Math.floor(z / G);
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-        for (const [ax, az, bx, bz] of roads.get(ix + i + ',' + (iz + j)) || []) {
-          const dx = bx - ax, dz = bz - az;
-          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-          best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
-        }
+  const near = (x, z, edge) => {
+    let best = 80;
+    const ix = Math.floor(x / G), iz = Math.floor(z / G);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const [ax, az, bx, bz, hw] of roads.get(ix + i + ',' + (iz + j)) || []) {
+        const dx = bx - ax, dz = bz - az;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz) - (edge ? hw : 0));
       }
-      return best;
-    },
+    }
+    return best;
+  };
+  return {
+    roadDist: (x, z) => near(x, z, false),
+    roadEdge: (x, z) => near(x, z, true),
     inside(x, z) {
       for (const e of blds.get(Math.floor(x / G) + ',' + Math.floor(z / G)) || []) {
         if (x < e.minx || x > e.maxx || z < e.minz || z > e.maxz) continue;
@@ -713,23 +716,39 @@ function campus(rec, out, ctx) {
     }
   }
 
-  if (res && !plain && m < 0.5 && floors >= 3 && floors <= 14 && (style === 'standard' || style === 'modern') && r() < 0.75) {
-    const every = r() < 0.5 ? 1 : 2, deep = 1.1 + r() * 0.4, glassRail = r() < 0.5;
-    const slabCol = rec.near.clone().multiplyScalar(0.9), railCol = new THREE.Color(glassRail ? '#8fa9b2' : '#2f3236');
+  if (res && !plain && !podTop && m < 0.5 && floors >= 3 && floors <= 14 && (style === 'standard' || style === 'modern') && r() < 0.75) {
+    const every = r() < 0.5 ? 1 : 2, deep = 1.2 + r() * 0.4, dark = r() < 0.6;
+    const slabCol = rec.near.clone().multiplyScalar(0.92), railCol = new THREE.Color(dark ? '#2f3236' : '#e8e6e0');
+    const flat = b.p;
     outer.forEach((p, i) => {
       const e = edgeFrame(p, outer[(i + 1) % outer.length]), n = Math.floor(e.len / bay);
-      if (n < 2 || ctx.inside(p[0] + e.ux * e.len / 2 + e.nx * 4, p[1] + e.uz * e.len / 2 + e.nz * 4)) return;
-      const step = e.len / n, hw = Math.min(step * 0.42, 1.8);
-      for (let k = (i % 2) * (every - 1); k < n; k += every) {
+      if (n < 2) return;
+      const step = e.len / n, hw = Math.min(step / 2 - 0.25, 1.6);
+      if (hw < 0.9) return;
+      for (let k = (every - 1) * (n % 2 ? 1 : 0); k < n; k += every) {
         const u = (k + 0.5) * step;
         if (nearDoor(i, u, 2.6)) continue;
         const X = (s, d) => [p[0] + e.ux * (u + s) + e.nx * d, p[1] + e.uz * (u + s) + e.nz * d];
+        const corners = [X(-hw, deep), X(hw, deep), X(0, deep / 2)];
+        if (corners.some(([x, z]) => pointInRing(flat, x, z) || ctx.inside(x, z) || ctx.roadEdge(x, z) < 2)) continue;
+        if (!pointInRing(flat, ...X(0, -0.3))) continue;
         for (let fl = 1; fl < floors; fl++) {
           const y = gh + (fl - 1) * fh;
           if (y + 1.2 > H) break;
           box(T, ...X(0, deep / 2), e.ux, e.uz, y - 0.18, y, hw, deep / 2, slabCol);
-          box(T, ...X(0, deep - 0.03), e.ux, e.uz, y, y + 1.05, hw, 0.03, railCol);
-          for (const sg of [-1, 1]) box(T, ...X(sg * (hw - 0.03), deep / 2), e.ux, e.uz, y, y + 1.05, 0.03, deep / 2, railCol);
+          for (const [s0, s1, d0, d1] of [[-hw, hw, deep - 0.04, deep - 0.04], [-hw + 0.04, -hw + 0.04, 0, deep], [hw - 0.04, hw - 0.04, 0, deep]]) {
+            const len = Math.hypot(s1 - s0, d1 - d0), along = s0 !== s1;
+            const [mx, mz] = X((s0 + s1) / 2, (d0 + d1) / 2), ax = along ? e.ux : e.nx, az = along ? e.uz : e.nz;
+            box(T, mx, mz, ax, az, y + 0.98, y + 1.05, len / 2, 0.03, railCol);
+            box(T, mx, mz, ax, az, y + 0.06, y + 0.12, len / 2, 0.02, railCol);
+            const nx = along ? e.nx : s0 < 0 ? -e.ux : e.ux, nz = along ? e.nz : s0 < 0 ? -e.uz : e.uz;
+            if (TOUCH) box(T, mx, mz, ax, az, y + 0.52, y + 0.56, len / 2, 0.015, railCol);
+            else for (let t = 0.15; t < len - 0.1; t += 0.2) {
+              const [bx, bz] = X(along ? s0 + t : s0, along ? d0 : d0 + t);
+              const p0 = [bx - ax * 0.015 + nx * 0.035, bz - az * 0.015 + nz * 0.035], p1 = [bx + ax * 0.015 + nx * 0.035, bz + az * 0.015 + nz * 0.035];
+              T.quad([p0[0], y + 0.12, p0[1]], [p1[0], y + 0.12, p1[1]], [p1[0], y + 0.98, p1[1]], [p0[0], y + 0.98, p0[1]], [nx, 0, nz], railCol);
+            }
+          }
         }
       }
     });

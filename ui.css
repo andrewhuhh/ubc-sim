@@ -137,6 +137,7 @@ button:focus-visible, .ui-btn:focus-visible, .ui-switch:focus-visible, .ui-slide
 .ui-group > .ui-row + .ui-row, .ui-group > .ui-row + .ui-sub, .ui-group > .ui-sub + .ui-row { border-top: 1px solid var(--ui-line-soft); }
 .ui-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-s3); min-height: 42px; padding: 7px 0; font-size: var(--ui-t-md); font-weight: 550; }
 label.ui-row { cursor: pointer; }
+.ui-row > :is(select, button, input, .ui-btn) { flex-shrink: 0; }
 .ui-row small { display: block; margin-top: 1px; font-size: var(--ui-t-xs); font-weight: 450; color: var(--ui-ink-2); }
 .ui-row.stack { flex-direction: column; align-items: stretch; gap: 4px; }
 .ui-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ui-s3); }

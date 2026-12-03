@@ -19,25 +19,25 @@ export const TIERS = ['low', 'medium', 'high', 'ultra'];
 export const PRESETS = {
   low: {
     antialias: false, msaa: 0, maxPixelRatio: 1, pixelBudget: 0.8e6, shadows: 0, shadowMap: 1024, post: 0, lights: 4,
-    treeNear: 35, treeFar: 100, lampNear: 45, lampFar: 180, markRange: 140, fernFar: 20,
+    treeNear: 35, treeFar: 100, lampNear: 45, lampFar: 180, yardCells: 1, markRange: 140, fernFar: 20,
     grassStep: 1.4, grassBlades: 3, grassNearBlades: 2, crowd: 24, visitors: 12, npcNear: 22, traffic: 0.5, decor: 0.4,
     farDraw: 700, terrainError: 0.7, scale: 'auto', ao: 0, atmosphere: 0, decals: 0,
   },
   medium: {
     antialias: false, msaa: 0, maxPixelRatio: 1.5, pixelBudget: 1.1e6, shadows: 0, shadowMap: 1024, post: 1, lights: 6,
-    treeNear: 45, treeFar: 130, lampNear: 60, lampFar: 250, markRange: 170, fernFar: 28,
+    treeNear: 45, treeFar: 130, lampNear: 60, lampFar: 250, yardCells: 1, markRange: 170, fernFar: 28,
     grassStep: 1, grassBlades: 4, grassNearBlades: 3, crowd: 40, visitors: 22, npcNear: 30, traffic: 0.7, decor: 0.6,
     farDraw: 1000, terrainError: 0.45, scale: 'auto', ao: 1, atmosphere: 1, decals: 1,
   },
   high: {
     antialias: true, msaa: 4, maxPixelRatio: 2, pixelBudget: Infinity, shadows: 1, shadowMap: 2048, post: 1, lights: 12,
-    treeNear: 70, treeFar: 180, lampNear: 90, lampFar: 400, markRange: 280, fernFar: 46,
+    treeNear: 70, treeFar: 180, lampNear: 90, lampFar: 400, yardCells: 2, markRange: 280, fernFar: 46,
     grassStep: 0.5, grassBlades: 5, grassNearBlades: 5, crowd: 90, visitors: 56, npcNear: 50, traffic: 1, decor: 1,
     farDraw: 1400, terrainError: 0.2, scale: 'auto', ao: 2, atmosphere: 2, decals: 2,
   },
   ultra: {
     antialias: true, msaa: 4, maxPixelRatio: 2, pixelBudget: Infinity, shadows: 1, shadowMap: 4096, post: 1, lights: 16,
-    treeNear: 100, treeFar: 260, lampNear: 120, lampFar: 550, markRange: 380, fernFar: 64,
+    treeNear: 100, treeFar: 260, lampNear: 120, lampFar: 550, yardCells: 3, markRange: 380, fernFar: 64,
     grassStep: 0.4, grassBlades: 6, grassNearBlades: 6, crowd: 120, visitors: 72, npcNear: 70, traffic: 1, decor: 1.25,
     farDraw: 2000, terrainError: 0.12, scale: 'auto', ao: 3, atmosphere: 3, decals: 3,
   },
