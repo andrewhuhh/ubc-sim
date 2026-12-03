@@ -5,6 +5,7 @@ const CELL = 16, PAD = 4;
 const PAVED = new Set(['plaza', 'parking', 'track', 'pool', 'water']);
 const cells = new Map();
 let fountains = [];
+const keeps = [];
 
 const segDist = (x, z, ax, az, bx, bz) => {
   const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
@@ -44,6 +45,12 @@ export function initClearance(data) {
   for (const a of data.areas) if (PAVED.has(a.t)) shape([a.p, ...(a.h || [])], a);
   for (const b of data.buildings) if (!(b.m > 2)) shape([b.p, ...(b.h || [])], b);
   fountains = data.pois.filter((p) => p.t === 'fountain').map((p) => [p.x, p.z, p.n === 'Martha Piper Fountain' ? 19 : 5]);
+  for (const [x, z, r] of keeps) reserve(x, z, r);
+}
+
+/** Circles ([x, z, r]) every later initClearance reserves, so generated dressing stays off a venue's ground. */
+export function keepClear(list) {
+  keeps.push(...list);
 }
 
 /** Marks a circle as taken after initClearance (a hand-placed lantern, pavilion or tree), so isClear avoids it. */

@@ -11,6 +11,7 @@ const HM = new THREE.Matrix4();
 
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, ANKLE = 0.07, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
+const KICK_T = 0.4;
 const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'benchSit', 'stand', 'study', 'wallrun'];
 const SIDE = ['thX', 'thY', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
@@ -113,6 +114,7 @@ export class Avatar {
     this.vy = 0;
     this.land = 0;
     this.waveT = 9;
+    this.kickT = 9;
     this.wv = 0;
     this.carryPose = null;
     this.carryW = 0;
@@ -280,6 +282,11 @@ export class Avatar {
 
   wave() {
     this.waveT = 0;
+  }
+
+  /** Swings the right leg through a kick. */
+  kick() {
+    this.kickT = 0;
   }
 
   attachToHands(prop, pose, w = 1, tap) {
@@ -664,6 +671,7 @@ export class Avatar {
     this.hopW += ((this.hop || 0) - this.hopW) * (1 - Math.exp(-10 * dt));
     this.waveT += dt;
     this.wv += ((this.waveT < 1.8 ? 1 : 0) - this.wv) * (1 - Math.exp(-12 * dt));
+    this.kickT += dt;
 
     if (o.vel && st === 'ground' && speed > 0.3) {
       const h = this.root.rotation.y;
@@ -831,6 +839,15 @@ export class Avatar {
         p.haX0 = lerp(p.haX0, 0, wv);
         p.haZ0 = lerp(p.haZ0, -0.2, wv);
       }
+    }
+
+    const ku = this.kickT / KICK_T;
+    if (ku < 1) {
+      const kw = Math.min(1, Math.sin(Math.PI * ku) * 3);
+      p.thX1 = lerp(p.thX1, ku < 0.3 ? 0.6 * (ku / 0.3) : ku < 0.6 ? 0.6 - 1.9 * ((ku - 0.3) / 0.3) : -1.3, kw);
+      p.kn1 = lerp(p.kn1, ku < 0.3 ? 1.2 : 0.15, kw);
+      p.shX0 = lerp(p.shX0, -0.5, kw * 0.6);
+      p.spX = lerp(p.spX, -0.12, kw);
     }
 
     this.aerial(dt, p, o, speed);
