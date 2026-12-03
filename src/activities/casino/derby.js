@@ -110,7 +110,6 @@ export class Derby {
     this.b = b;
     this.f = fest.f;
     this.rules = 'Win: 1st · Place: top 2 · Show: top 3 · odds are fixed when you bet';
-    this.tip = 'race';
     this.chip = 100;
     this.round = new SharedRound(this, 'hr', { race: true, watch: WATCH, reveal: RACE_REVEAL });
     this.msg = this.note = '';

@@ -89,7 +89,7 @@ function wrap(g, text, max) {
 export class Stall {
   /**
    * o: { id, parent, top, width, tray, till (x), board ({ x, z, yaw } or null), say(text), env() } where env()
-   * returns the shared context: camera, avatar, sound, net and tip.
+   * returns the shared context: camera, avatar, sound and net.
    */
   constructor(o) {
     this.o = o;

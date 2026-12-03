@@ -1,7 +1,7 @@
 import { add, available, count, list, subscribe, PHOTO_CAP } from './photos.js';
 import { clockLabel } from '../../core/gametime.js';
 import { gameNow } from '../../net/clock.js';
-import { stats, stat, best } from '../../core/stats.js';
+import { stat, best } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
 import { POSES } from '../../player/posedata.js';
@@ -36,10 +36,10 @@ export class PhoneCamera {
     root.id = 'viewfinder';
     root.hidden = true;
     root.innerHTML = '<i class="vf-edge"></i><i class="vf-flash"></i><div class="vf-frame"><i class="vf-c vf-tl"></i><i class="vf-c vf-tr"></i><i class="vf-c vf-bl"></i><i class="vf-c vf-br"></i><i class="vf-dot"></i></div>'
-      + '<div class="vf-zoom" data-tip-clear><i><b></b></i><span></span></div><p class="vf-range" hidden></p><p class="vf-msg" hidden></p>'
-      + '<div class="vf-poses" data-tip-clear>' + ORDER.map((k) => '<button type="button" data-pose="' + k + '">' + POSES[k] + '</button>').join('') + '</div>'
+      + '<div class="vf-zoom"><i><b></b></i><span></span></div><p class="vf-range" hidden></p><p class="vf-msg" hidden></p>'
+      + '<div class="vf-poses">' + ORDER.map((k) => '<button type="button" data-pose="' + k + '">' + POSES[k] + '</button>').join('') + '</div>'
       + '<div class="vf-read ui-hudtext"><p><i class="vf-rec"></i><b class="vf-where"></b><span class="vf-time"></span><span class="vf-count"></span></p><p class="vf-keys"></p></div>'
-      + '<div class="vf-btns"><button type="button" class="ui-btn vf-close" aria-label="Put camera away">&times;</button><button type="button" class="vf-shoot" aria-label="Take photo" data-tip-clear></button></div>';
+      + '<div class="vf-btns"><button type="button" class="ui-btn vf-close" aria-label="Put camera away">&times;</button><button type="button" class="vf-shoot" aria-label="Take photo"></button></div>';
     document.body.append(root);
     const q = (s) => root.querySelector(s);
     this.el = { edge: q('.vf-edge'), flash: q('.vf-flash'), zoom: q('.vf-zoom'), zoomBar: q('.vf-zoom b'), zoomText: q('.vf-zoom span'), range: q('.vf-range'), msg: q('.vf-msg'), where: q('.vf-where'), time: q('.vf-time'), count: q('.vf-count'), keys: q('.vf-keys'), poses: q('.vf-poses') };
@@ -122,7 +122,6 @@ export class PhoneCamera {
     this.el.keys.innerHTML = '<kbd>Click</kbd> shutter <kbd>Wheel</kbd> zoom ' + K.hint('rollLeft') + K.hint('rollRight') + ' roll ' + K.hint('pose') + ' pose ' + K.hint('droneHome') + ' reset <kbd>Esc</kbd> put away';
     this.readAt = 0;
     this.ctx.lock();
-    this.ctx.tip('drone', { anchor: this.el.zoom });
     return true;
   }
 
@@ -192,10 +191,8 @@ export class PhoneCamera {
     if (site && !(await list()).some((p) => p.site === site)) rec.site = site;
     const saved = await add(rec);
     if (!saved) return;
-    const first = !stats()['photo.n'];
     stat('photo.n');
     if (site) best('photo.site.' + site, 1);
-    if (first) this.ctx.toast('Saved to your notebook and Photos', 4000);
     this.ctx.onShot?.(saved);
   }
 }

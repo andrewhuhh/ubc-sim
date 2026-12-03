@@ -470,7 +470,6 @@ body.held-open:not(.intro) #prompt { visibility: hidden; }
 .map-ctl button + button { border-top: 1px solid var(--ph-line); }
 .map-ctl button:hover { background: rgba(0, 0, 0, 0.05); }
 .map-locate { color: var(--ph-blue) !important; }
-.map-guide { position: absolute; left: 50%; top: 104px; z-index: 1; margin: 0; padding: 8px 14px; border-radius: var(--ui-r-pill); background: rgba(28, 28, 30, 0.82); color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
 .map-attr { position: absolute; left: 0; bottom: 0; margin: 0; padding: 3px 8px 14px 16px; border-top-right-radius: 8px; background: rgba(255, 255, 255, 0.72); color: var(--ph-ink-2); font-size: 10px; }
 .map-attr a { color: inherit; }
 
@@ -936,7 +935,6 @@ body.touch #viewfinder .vf-btns { display: block; }
 #sew-kit { position: fixed; inset: 0; z-index: var(--ui-z-panel); pointer-events: none; font-family: var(--ui-font, system-ui, sans-serif); }
 .sew-bar { position: absolute; left: 50%; bottom: 22px; display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: min(720px, calc(100vw - 32px)); padding: 10px 14px; border-radius: 14px; background: #8e1f26; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 0 0 4px #8e1f26, inset 0 0 0 5.5px #e0b84a; color: #fbeee0; transform: translateX(-50%); pointer-events: auto; }
 .sew-bar[hidden] { display: none; }
-.sew-clear { position: absolute; pointer-events: none; }
 .sew-shelf { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; }
 .sew-shelf > b { color: #e0b84a; font-size: 12px; letter-spacing: 0.08em; text-align: center; text-transform: uppercase; }
 .sew-boxes { display: grid; grid-template-columns: repeat(auto-fill, 100px); justify-content: center; gap: 8px; width: min(652px, calc(100vw - 60px)); max-height: 296px; overflow-y: auto; }
