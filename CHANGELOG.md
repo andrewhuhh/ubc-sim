@@ -9,6 +9,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Residential streets get a concrete kerb, a grass boulevard planted with street trees and a sidewalk on each side that has no footpath yet. The sidewalk stops at cross streets and runs across driveways.
+- Road markings across the map: zebra crosswalks where footpaths cross roads, stop bars on the side streets at junctions, dashed yellow centre lines (double on the big roads), and rows of bollards where pedestrian malls like Main Mall meet a road.
+- Change your name from Settings → Online as well as the Look app: it saves on Save, Enter or leaving the field, at most once an hour (a new player's first name and one fix in their first 10 minutes are free), and names with swear words or slurs are refused, in any spelling. Other players, chat, news, races and tables always show the name the server stored.
 - A phone Tips guidebook with illustrated scenarios, available from the top HUD buttons or the rebindable `/` shortcut.
 
 - Seasons on every plant, live with the game clock: fresh green and blossom in spring, deep green then dry grass in late summer, maples red and orange, oaks brown, birches yellow in fall with leaves thinning and litter under the trees, bare or sparse deciduous trees and browner grass in winter, and a light snow tint while it snows. Conifers stay green, and each tree turns on its own schedule.
@@ -105,6 +107,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Tutorial nudges show the same gold countdown bar as alerts and close after eight seconds, or sooner if you leave the activity.
 - Only casting, seed cabinets and Liar’s Dice show automatic lessons; leaving the activity retires its tip even if you never close it.
 - The name screen no longer builds the hidden wardrobe stage and thumbnails before you can start.
 

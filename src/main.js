@@ -92,7 +92,7 @@ import { Traffic } from './world/traffic.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
-import { connect, saveProfile, account } from './net/account.js';
+import { connect, saveProfile, rename as renameAccount, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_TRIALS, NO_STOPS, NO_TRAFFIC } from './activities/absent.js';
@@ -147,19 +147,15 @@ const remoteLook = connect();
 const cloudSave = remoteLook.then(startSaves);
 const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
 let draft = { ...(savedLook || randomLook()), name: savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName() };
-let drafted = false, booted = false, selfie = false;
+let drafted = false, booted = false, selfie = false, started = false;
 const myLook = () => (booted ? avatar.look : draft);
 const tips = new Tips(openGuide);
 const phone = new Phone({
   root: $('phone'),
   place: DISTRICT === 'ubc' ? 'UBC' : district.name,
   name: () => myLook().name,
-  rename: (v) => updateLook({ name: v.trim().slice(0, 18) || randomName() }),
-  roll: () => {
-    const name = randomName();
-    updateLook({ name });
-    return name;
-  },
+  rename,
+  roll: randomName,
   play: () => start(),
   openBag: () => held.open('inventory'),
   isOut: () => held?.active === 'phone',
@@ -174,7 +170,7 @@ const phone = new Phone({
 });
 phone.setClock(clockLabel(gameNow().hour), { short: '', label: weatherAt(serverClock.now()).label }, '');
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
-const charLook = lookApp({ look: myLook, update: updateLook, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
+const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
 phone.addApp(charLook);
 $('phone').hidden = false;
 $('phone').classList.add('held-in');
@@ -482,6 +478,7 @@ function openPhone(app) {
 
 function start() {
   if (state !== 'intro') return;
+  started = true;
   store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
   saveProfile(avatar.look);
@@ -1161,7 +1158,7 @@ onEconomy((s) => {
 saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
-mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'));
+mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'), { name: () => myLook().name, rename });
 const photo = new PhoneCamera({
   canvas, camera, drone, held, sound, lock: lockPointer,
   busy: () => state !== 'play' || farming.open || busStops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
@@ -1447,6 +1444,16 @@ function fadeCredits(ms) {
   creditsTimer = setTimeout(() => $('credits').classList.add('gone'), ms);
 }
 for (const ev of ['keydown', 'pointerdown', 'wheel']) addEventListener(ev, (e) => { if (state === 'play' && !e.target.closest?.('#credits')) fadeCredits(0); }, { capture: true, passive: true });
+
+/**
+ * Commits a new name through the server's filter and cooldown, then wears it. Before Play a new account only checks
+ * it: the pick is saved as the account's first name when the player starts.
+ */
+async function rename(v) {
+  const r = await renameAccount(v, !started && !account.name);
+  if (r.ok) updateLook({ name: r.name });
+  return r;
+}
 
 function updateLook(patch) {
   if (!booted) {

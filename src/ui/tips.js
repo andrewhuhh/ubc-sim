@@ -1,6 +1,9 @@
 import { bindings as K } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
+import { autoclose } from './ui.js';
+
+const READ_MS = 8000;
 
 const nudges = {
   cast: () => 'Hold ' + (TOUCH ? 'the rod button' : 'the left mouse button') + ' to charge. Release at full power for a perfect cast.',
@@ -26,15 +29,18 @@ export class Tips {
       if (event.target.closest('.guide-link')) this.openGuide(id);
       this.hide(id);
     });
+    autoclose(el, READ_MS);
     host.append(el);
     this.el = el;
     this.active = id;
+    this.timer = setTimeout(() => this.hide(id), READ_MS);
     this.seen[id] = 1;
     store.set('tips', this.seen);
   }
 
   hide(id = this.active) {
     if (!this.active || this.active !== id) return;
+    clearTimeout(this.timer);
     this.el.remove();
     this.el = null;
     this.active = null;

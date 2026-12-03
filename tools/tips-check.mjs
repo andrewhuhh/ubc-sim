@@ -1,20 +1,24 @@
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
+import { mock } from 'node:test';
 
 const memory = new Map([['ubcsim.tips', '{"old":1,"planting":1}']]);
 globalThis.localStorage = { getItem: (k) => memory.get(k), setItem: (k, v) => memory.set(k, v) };
 globalThis.location = { search: '' };
-const { Tips } = await import('../src/ui/tips.js');
-const opened = [];
-const tips = new Tips((id) => opened.push(id));
+const win = new EventTarget();
+globalThis.addEventListener = win.addEventListener.bind(win);
 let card = null;
 const host = { isConnected: true, hidden: false, closest() { return this.hidden; }, append(el) { card = el; } };
 globalThis.document = {
+  addEventListener() {},
   body: { classList: { contains: () => false } },
   getElementById: () => host,
   createElement: (tag) => tag === 'canvas' ? { getContext: () => new Proxy({}, { get: () => () => {} }) }
-    : { remove() { card = null; }, addEventListener(type, fn) { this[type] = fn; } },
+    : { style: { setProperty(k, v) { this[k] = v; } }, removeAttribute(k) { delete this[k]; }, setAttribute(k, v) { this[k] = v; }, remove() { card = null; }, addEventListener(type, fn) { this[type] = fn; } },
 };
+const { Tips } = await import('../src/ui/tips.js');
+const opened = [];
+const tips = new Tips((id) => opened.push(id));
 const click = (link) => card.click({ target: { closest: () => link }, stopPropagation() {} });
 const seen = () => JSON.parse(memory.get('ubcsim.tips'));
 
@@ -57,10 +61,23 @@ assert.equal(card, null);
 
 const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent('export function resolve(s,c,n){return n(s==="three"?' + JSON.stringify(three) + ':s,c)}'));
-const win = new EventTarget();
+mock.timers.enable({ apis: ['setTimeout'] });
+tips.reset();
+tips.show('cast');
+mock.timers.tick(1000);
+tips.hide('cast');
+tips.show('liars', host);
+assert.equal(card['data-timed'], '');
+assert.equal(card.style['--ui-drain'], '8000ms');
+mock.timers.tick(7999);
+assert.equal(tips.active, 'liars', 'an earlier nudge cannot shorten the next countdown');
+mock.timers.tick(1);
+assert.equal(card, null, 'the nudge closes when its meter runs out');
+tips.show('liars', host);
+assert.equal(card, null, 'timed dismissal does not rearm the lesson');
+mock.timers.reset();
+
 globalThis.window = globalThis;
-globalThis.addEventListener = win.addEventListener.bind(win);
-document.addEventListener = () => {};
 document.body.classList.remove = () => {};
 const { Fishing } = await import('../src/activities/fishing/fishing.js');
 const { Farming } = await import('../src/activities/farm/farming.js');

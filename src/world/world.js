@@ -9,6 +9,7 @@ import { addLamps } from './lamps.js';
 import { addPools } from './pools.js';
 import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
+import { addMarkings } from './markings.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
 import { colliders, ARCH, POST } from './colliders.js';
@@ -400,7 +401,8 @@ export function buildWorld(data, renderer) {
   addTreeColliders(data.trees, forest);
   const grass = addGrass(data, group);
   const lamps = addLamps(data, group, paintMaterial);
-  const furniture = addFurniture(data, group, paintMaterial);
+  const markings = addMarkings(data, group, terrain.drape);
+  const furniture = addFurniture(data, group, paintMaterial, markings.props);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
   const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
   poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
@@ -441,6 +443,7 @@ export function buildWorld(data, renderer) {
       forest.update(focus);
       lamps.update(focus);
       furniture.update(focus);
+      markings.update(focus);
       vehicles.update(focus);
       buildings.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
