@@ -20,14 +20,14 @@
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "trystero": "https://esm.sh/trystero@0.27.0" } }</script>
 </head>
 <body class="intro">
-  <div id="backdrop" aria-hidden="true"><div class="bd-pan"><img alt="" decoding="async"></div><p class="bd-title"><b>UBC Simulator</b><span></span></p></div>
+  <div id="backdrop" aria-hidden="true"><div class="bd-pan"><img alt="" decoding="async"></div><div class="bd-title"><b>UBC Simulator</b><span></span><div class="bd-load" role="status"><small class="bd-stage">Loading…</small><i class="bd-bar"><i></i></i></div></div></div>
   <script>
     (() => {
       const spots = [['mainmall', 'Main Mall'], ['fountain', 'Martha Piper Fountain'], ['wreck', 'Wreck Beach'], ['rose', 'Rose Garden']];
       const [id, name] = spots[Math.floor(Math.random() * spots.length)];
       const el = document.getElementById('backdrop'), img = el.querySelector('img');
       document.documentElement.dataset.spot = id;
-      el.querySelector('span').textContent = name;
+      el.querySelector('.bd-title > span').textContent = name;
       img.onload = () => img.classList.add('in');
       img.fetchPriority = 'high';
       img.src = 'assets/spots/' + id + '.webp';
@@ -44,6 +44,11 @@
     </div>
     <button id="call-chip" class="ui-chip sm" type="button" hidden><i></i><b></b><span></span></button>
     <div id="voice-me" class="ui-chip sm" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="voice-bars"><i></i><i></i><i></i></span><span>Talking</span></div>
+    <div id="run" class="ui-card" hidden>
+      <div class="run-head"><span id="run-name"></span><b id="run-time"></b></div>
+      <ol id="run-list" class="ui-list"></ol>
+      <div id="run-foot"></div>
+    </div>
     <div id="location" class="ui-hudtext"><b id="location-name">UBC Point Grey</b><span id="location-sub">Campus</span></div>
     <div id="prompt" class="ui-prompt" hidden></div>
     <div id="toast" class="ui-toast" hidden></div>
@@ -139,8 +144,10 @@
         <h3 class="ui-h">Audio</h3>
         <div id="opt-audio" class="ui-group">
           <label class="ui-row"><span>Sound</span><input type="checkbox" class="ui-switch" id="opt-sound"></label>
+          <label class="ui-row stack"><span class="ui-row-top"><span>Volume</span><b id="opt-volume-val">70%</b></span><input type="range" class="ui-slider" id="opt-volume" min="0" max="100" step="1"></label>
           <label class="ui-row stack"><span class="ui-row-top"><span>Music</span><b id="opt-music-val">40%</b></span><input type="range" class="ui-slider" id="opt-music" min="0" max="100" step="1"></label>
-          <label class="ui-row stack"><span class="ui-row-top"><span>Effects</span><b id="opt-sfx-val">100%</b></span><input type="range" class="ui-slider" id="opt-sfx" min="0" max="100" step="1"></label>
+          <label class="ui-row stack"><span class="ui-row-top"><span>Effects</span><b id="opt-sfx-val">80%</b></span><input type="range" class="ui-slider" id="opt-sfx" min="0" max="100" step="1"></label>
+          <label class="ui-row stack"><span class="ui-row-top"><span>Environment</span><b id="opt-env-val">70%</b></span><input type="range" class="ui-slider" id="opt-env" min="0" max="100" step="1"></label>
           <label class="ui-row stack"><span class="ui-row-top"><span>Voice chat <small>Within 40 m</small></span><b id="opt-voice-val">100%</b></span><input type="range" class="ui-slider" id="opt-voice" min="0" max="100" step="1"></label>
           <label class="ui-row"><span>Mute other players</span><input type="checkbox" class="ui-switch" id="opt-voice-mute"></label>
           <label class="ui-row"><span>Push to talk</span>
@@ -196,7 +203,7 @@
       <div class="lk-pane" data-pane="basics" hidden>
         <div class="ui-row stack lk-outfits" data-covers="outfit"><span>Outfit</span><div class="outfits lk-opts" data-key="outfit"></div></div>
         <div class="ui-group">
-          <div class="ui-row"><label for="char-name">Name</label><span class="name-field"><input id="char-name" class="ui-input" maxlength="18" autocomplete="off" spellcheck="false" enterkeyhint="done"><button id="char-roll" class="ui-btn icon" type="button" title="Random name" aria-label="Random name">&#x1F3B2;</button><button id="char-save" class="ui-btn" type="button">Save</button></span></div>
+          <div class="ui-row"><label for="char-name">Name</label><span class="name-field"><input id="char-name" class="ui-input" maxlength="18" autocomplete="off" spellcheck="false" enterkeyhint="done"><button id="char-save" class="ui-btn" type="button">Save</button></span></div>
           <p id="char-name-note" class="name-note" hidden></p>
           <div class="ui-row"><span>Build</span><div class="ui-seg" data-key="build"><button type="button" data-v="broad">Broad</button><button type="button" data-v="slim">Slim</button></div></div>
           <div class="ui-row stack" data-covers="top"><span>Top</span><div class="lk-opts" data-key="top"></div></div>

@@ -6,9 +6,11 @@ import { items, onBag } from '../../economy/inventory.js';
 import { TOUCH } from '../../core/quality.js';
 import { nameError } from './namefield.js';
 import { icon } from '../kit/icons.js';
+import { hand, dressHand } from '../kit/hand.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const STEPS = 3;
+const STEPS = 5;
+const FUN_STEP = 3;
 const NOTES = 4;
 const TREND = 12;
 const COLS = 4;
@@ -43,6 +45,8 @@ export class Phone {
     this.ready = false;
     this.status = 'Loading…';
     this.waiting = false;
+    this.fun = true;
+    this.named = false;
     this.page = 0;
     this.trayOn = false;
     const views = [...this.root.querySelectorAll(':scope > [data-app]')];
@@ -59,6 +63,7 @@ export class Phone {
       '<section class="ph-app" data-screen="app"><header class="ph-app-head"><h2 class="ph-title"></h2></header><div class="ph-edge">' + fade + '</div><div class="ph-app-body"></div><button type="button" class="ph-homebar" aria-label="Home"><i></i></button></section>',
       '<div class="ph-tray" aria-label="Notifications"><div class="ph-tray-body"><h3 class="ui-h">Recent activity</h3><ol class="ph-notes ui-group"></ol><p class="ph-empty">Nothing new</p></div><button type="button" class="ph-grip" aria-label="Close notifications"><i></i></button></div>',
       '</div>',
+      hand('ph-hand'),
       '</div>',
     ].join('');
     const q = (s) => this.root.querySelector(s);
@@ -117,6 +122,7 @@ export class Phone {
       if (this.screen === 'lock') this.go('play');
     });
     this.device.addEventListener('scroll', () => this.scrolled(), true);
+    addEventListener('keydown', (e) => this.onboardKey(e));
     this.device.addEventListener('change', (e) => { if (['SELECT'].includes(e.target.tagName) || ['checkbox', 'range'].includes(e.target.type)) e.target.blur(); });
     refreshKeys(this.root);
     this.setStatus(this.status, false);
@@ -333,6 +339,18 @@ export class Phone {
     this.renderStep(0);
   }
 
+  /** Brings the phone up in the player's hand once the game is ready to play. */
+  rise() {
+    this.dress();
+    this.root.classList.add('risen');
+    if (this.screen === 'onboard') this.renderStep(this.step);
+  }
+
+  dress() {
+    const look = this.ctx.look?.();
+    if (look) dressHand(this.root, look);
+  }
+
   badge(id, on) {
     this.apps.get(id)?.tile.classList.toggle('badge', on);
   }
@@ -350,6 +368,10 @@ export class Phone {
       this.openTray(false);
       return true;
     }
+    if (this.screen === 'onboard') {
+      if (this.step && this.root.classList.contains('risen')) this.go('back');
+      return true;
+    }
     if (this.screen !== 'app') return false;
     if (!this.apps.get(this.app)?.back?.()) this.home();
     return true;
@@ -363,8 +385,6 @@ export class Phone {
     this.status = text;
     this.ready = ready;
     this.device.classList.toggle('loading', !ready);
-    this.onboardEl.classList.toggle('waiting', this.waiting);
-    for (const b of this.onboardEl.querySelectorAll('[data-go="play"]')) b.textContent = this.waiting && !ready ? 'Starting…' : b.dataset.label;
     this.el.play.textContent = ready ? (TOUCH ? 'Tap to play' : 'Click to play') : this.waiting ? 'Starting…' : text;
     if (!ready || !this.waiting) return;
     this.waiting = false;
@@ -448,28 +468,40 @@ export class Phone {
   }
 
   go(what) {
-    if (what === 'next') return this.step === 0 ? this.commitName().then((ok) => ok && this.step === 0 && this.renderStep(1)) : this.renderStep(this.step + 1);
-    if (what === 'roll') {
-      this.onboardEl.querySelector('.ph-input').value = this.ctx.roll();
-      return;
-    }
+    if (what === 'next') return this.next();
+    if (what === 'back') return this.renderStep(this.step - 1);
     if (this.ready) return this.ctx.play();
     this.waiting = true;
     this.setStatus(this.status, false);
   }
 
-  /** Commits the onboarding's name field (on blur and before Next); resolves false, with the reason in the hint, when it is refused. */
-  commitName() {
+  /** Leaves the current onboarding step forward once its pick is kept: the name must be typed and accepted, and fun mode is saved. */
+  async next() {
+    const at = this.step;
+    if (at === 0 && !(await this.commitName(true))) return;
+    if (this.step !== at) return;
+    if (at === FUN_STEP) this.ctx.setFun(this.fun);
+    if (at === STEPS - 1) return this.go('play');
+    this.renderStep(at + 1);
+  }
+
+  /** Commits the onboarding's name field (on blur and before Next); resolves false, with the reason in the hint, when it is refused or, with required, empty. */
+  commitName(required = false) {
     const input = this.onboardEl.querySelector('.ph-input'), hint = this.onboardEl.querySelector('.ph-hint');
     const v = input?.value.trim();
-    if (!v || v === this.ctx.name()) {
-      if (input) input.value = this.ctx.name();
-      return Promise.resolve(true);
+    if (!input) return Promise.resolve(true);
+    if (!v) {
+      hint.textContent = required ? 'Type a name to continue' : '';
+      hint.classList.toggle('bad', required);
+      if (required && !TOUCH) input.focus();
+      return Promise.resolve(false);
     }
+    if (this.named && v === this.ctx.name()) return Promise.resolve(true);
     if (this.naming?.v !== v) {
       const p = this.ctx.rename(v).then((r) => {
         if (this.naming === p) this.naming = null;
-        hint.textContent = r.ok ? hint.dataset.idle : nameError(r);
+        if (r.ok) this.named = true;
+        hint.textContent = r.ok ? '' : nameError(r);
         hint.classList.toggle('bad', !r.ok);
         if (!r.ok) input.blur();
         return r.ok;
@@ -492,59 +524,54 @@ export class Phone {
     look.el.hidden = true;
     this.body.append(look.el);
     look.onLeave?.();
+    this.dress();
+  }
+
+  /** Enter goes forward and Esc goes back through the onboarding, once the phone is up. */
+  onboardKey(e) {
+    if (this.screen !== 'onboard' || !this.root.classList.contains('risen') || e.key !== 'Enter' || e.repeat) return;
+    if (e.target.closest?.('button, select, .ph-look-slot')) return;
+    e.preventDefault();
+    this.go('next');
   }
 
   renderStep(i) {
     this.lend(false);
-    this.step = i = Math.min(i, STEPS - 1);
+    this.step = i = Math.max(0, Math.min(i, STEPS - 1));
     const name = esc(this.ctx.name());
-    const btn = (go, label, cls = 'ph-go') => '<button type="button" class="' + cls + '" data-go="' + go + '" data-label="' + esc(label) + '">' + esc(label) + '</button>';
-    const next = (label) => '<button type="button" class="ph-go" data-go="next">' + esc(label) + icon('chevron-right') + '</button>';
-    const wait = '<div class="ph-wait"><i></i></div>';
-    const skip = i < STEPS - 1 ? btn('play', 'Skip setup', 'ph-link') + wait : '';
-    const dots = '<div class="ph-dots">' + Array.from({ length: STEPS }, (_, k) => '<i' + (k === i ? ' class="on"' : '') + '></i>').join('') + '</div>';
     const hero = (small, h) => '<div class="ph-hero">' + (small ? '<small>' + small + '</small>' : '') + '<h2>' + h + '</h2></div>';
-    const keys = [['Move', '<kbd data-act="forward">W</kbd><kbd data-act="left">A</kbd><kbd data-act="back">S</kbd><kbd data-act="right">D</kbd>'], ['Use', '<kbd data-act="interact">E</kbd>'], ['Map', '<kbd data-act="map">M</kbd>'], ['Chat', '<kbd data-act="chat">T</kbd>'], ['Journal', '<kbd data-act="handbook">J</kbd>'], ['Phone', '<kbd data-act="phone">N</kbd>'], ['Settings', '<kbd>Esc</kbd>']];
-    const pencil = icon('pencil', 'ph-pencil');
+    const last = i === STEPS - 1, label = last ? esc(this.ctx.spawn()) : 'Next';
+    const nav = '<div class="ph-nav"><button type="button" class="ph-back" data-go="back"' + (i ? '' : ' hidden') + '>' + icon('chevron-left') + 'Back</button>'
+      + '<button type="button" class="ph-go" data-go="next">' + label + (last ? '' : icon('chevron-right')) + '</button></div>'
+      + '<div class="ph-dots">' + Array.from({ length: STEPS }, (_, k) => '<i' + (k === i ? ' class="on"' : '') + '></i>').join('') + '</div>';
+    const list = (rows) => '<ul class="ph-keylist">' + rows.map(([l, k]) => '<li><span>' + l + '</span><span>' + k + '</span></li>').join('') + '</ul>';
+    const kbd = (...acts) => acts.map((a) => '<kbd data-act="' + a + '"></kbd>').join('');
+    const controls = TOUCH
+      ? [['Move', 'Left stick'], ['Look', 'Drag on the right'], ['Jump', 'Jump button'], ['Use', 'Action button']]
+      : [['Move', kbd('forward', 'left', 'back', 'right')], ['Look', 'Mouse'], ['Jump', kbd('jump')], ['Use', kbd('interact')], ['Phone', kbd('phone')], ['Map', kbd('map')]];
     const steps = [
       () => hero('Welcome to ' + esc(this.ctx.place), 'What should people call you?') +
-        '<div class="ph-form"><div class="ph-name"><label class="ph-field">' + pencil + '<input class="ph-input" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" aria-label="Your name" value="' + name + '"></label><button type="button" class="ph-dice" data-go="roll" title="Random name" aria-label="Random name">' + icon('dices', 'lg') + '</button></div>' +
-        '<p class="ph-hint" data-idle="' + (TOUCH ? 'Tap' : 'Click') + ' to change">' + (TOUCH ? 'Tap' : 'Click') + ' to change</p>' + next('Next: pick your look') + skip + dots + '</div>',
-      () => hero('', 'Pick your look') +
-        '<div class="ph-look-slot"></div><div class="ph-form">' + next('Next') + skip + dots + '</div>',
-      () => hero('All set', 'See you on campus, ' + name + '.') +
-        '<div class="ph-form">' + (TOUCH ? '' : '<ul class="ph-keylist">' + keys.map(([l, k]) => '<li><span>' + l + '</span><span>' + k + '</span></li>').join('') + '</ul>') + btn('play', "Let's go") + wait + dots + '</div>',
+        '<div class="ph-form"><label class="ph-field">' + icon('pencil', 'ph-pencil') + '<input class="ph-input" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" placeholder="Your name" aria-label="Your name" value="' + (this.named ? name : '') + '"></label>' +
+        '<p class="ph-hint" aria-live="polite"></p>' + nav + '</div>',
+      () => hero('', 'Pick your look') + '<div class="ph-look-slot"></div><div class="ph-form">' + nav + '</div>',
+      () => hero(TOUCH ? 'Touch' : 'Keyboard and mouse', 'Controls') + '<div class="ph-form">' + list(controls) + nav + '</div>',
+      () => hero('Movement', 'Fun mode') + '<div class="ph-form"><label class="ph-keylist ph-switch"><span>Web sling and double jump</span><input type="checkbox" class="ui-switch"' + (this.fun ? ' checked' : '') + '></label>' +
+        '<p class="ph-note">Turn it on or off later in Settings' + (TOUCH ? '' : ' or with ' + kbd('fun')) + '.</p>' + nav + '</div>',
+      () => hero('All set', 'See you on campus, ' + name + '.') + '<div class="ph-form">' + nav + '</div>',
     ];
     this.onboardEl.innerHTML = steps[i]();
     this.onboardEl.dataset.step = i;
     this.onboardEl.scrollTop = 0;
+    this.onboardEl.querySelector('.ph-switch input')?.addEventListener('change', (e) => { this.fun = e.target.checked; });
     const input = this.onboardEl.querySelector('.ph-input');
     if (input) {
-      let fresh = true, armed = false;
-      const selectAll = () => input.setSelectionRange(0, input.value.length);
       input.addEventListener('blur', () => this.commitName());
-      input.addEventListener('focus', () => {
-        if (!fresh) return;
-        fresh = false;
-        armed = true;
-        setTimeout(selectAll, 0);
-        setTimeout(() => { armed = false; }, 600);
-      });
-      input.addEventListener('mouseup', (e) => {
-        if (!armed) return;
-        armed = false;
-        e.preventDefault();
-        selectAll();
-      });
-      input.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
-        e.preventDefault();
-        this.go('next');
-      });
-      if (!TOUCH) requestAnimationFrame(() => input.focus({ preventScroll: true }));
+      input.addEventListener('input', () => this.onboardEl.querySelector('.ph-hint').classList.remove('bad'));
+      if (!TOUCH && this.root.classList.contains('risen')) requestAnimationFrame(() => input.focus({ preventScroll: true }));
     }
     if (i === 1) this.lend(true);
     refreshKeys(this.onboardEl);
     this.setStatus(this.status, this.ready);
   }
 }
+
