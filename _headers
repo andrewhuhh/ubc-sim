@@ -8,3 +8,6 @@
   Cache-Control: no-cache
 /version.json
   Cache-Control: no-store
+/r/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
