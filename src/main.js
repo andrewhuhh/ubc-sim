@@ -530,6 +530,7 @@ function start() {
   touch?.fullscreen();
   held.close();
   setState('play');
+  fitView();
   $('backdrop').classList.add('gone');
   setTimeout(() => $('backdrop').remove(), 1200);
   fadeCredits(5000);
@@ -1410,14 +1411,16 @@ const fullMap = new FullMap($('map'), mapTiles, {
   },
   locate: () => P.pos,
 });
-addEventListener('resize', () => {
+function fitView() {
   renderer.setSize(innerWidth, innerHeight);
   quality.apply();
   resizePost();
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   if (mapOpen()) fullMap.draw();
-});
+}
+addEventListener('resize', fitView);
+fitView();
 
 function setOption(key, value) {
   if (AUDIO.includes(key)) return setSound(key, value);
