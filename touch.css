@@ -66,7 +66,7 @@ body.touch [data-pane='controls'] > :not(.t-guide) { display: none; }
 @media (orientation: portrait) { html.touch .t-rotate { display: block; color: var(--ui-gold-ink); font-weight: 650; } }
 
 /* HUD placement on touch screens: the bottom corners belong to the thumbs */
-body.touch #prompt, body.touch .npc-tag.prompt, body.touch .fr-keys { display: none; }
+body.touch #prompt, body.touch .fr-keys { display: none; }
 body.touch #hud-btns { top: var(--st); right: var(--sr); }
 body.touch .hud-btn { width: 44px; height: 44px; }
 body.touch #credits { right: var(--sr); bottom: 4px; }

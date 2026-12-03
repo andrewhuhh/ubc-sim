@@ -292,7 +292,7 @@ export class Notebook {
           stars === 2 ? '<button type="button" class="nb-finish' + (rod ? ' on' : '') + '" data-finish="' + it.id + '">' + (rod ? 'On your rod' : 'Rod finish') + '</button>' : null,
           it.fabled ? '<em>' + esc(it.note) + '</em>' : null,
           e.first ? 'First ' + date(e.first) + (e.at ? ', ' + esc(e.at) : '') : null,
-          learned.where || learned.when ? 'Bites ' + [learned.where && 'at ' + esc(learned.where), learned.when && esc(learned.when)].filter(Boolean).join(', ') : null,
+          !it.fabled && (learned.where || learned.when) ? 'Bites ' + [learned.where && 'at ' + esc(learned.where), learned.when && esc(learned.when)].filter(Boolean).join(', ') : null,
         ],
       });
     }).join('') + '</div>';

@@ -61,7 +61,7 @@ export const ALL_ACTIONS = [
   { id: 'handbook', label: 'Student handbook', layer: 'world', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', layer: 'world', keys: ['KeyV'] },
   { id: 'hold', label: 'Hold last item / put it away', layer: 'world', keys: ['KeyL'] },
-  { id: 'wave', label: 'Say hi to a student', layer: 'world', keys: ['KeyG'] },
+  { id: 'wave', label: 'Wave', layer: 'world', keys: ['KeyG'] },
   { id: 'reload', label: 'Reload', layer: 'paintball', keys: ['KeyR'] },
   { id: 'aim', label: 'Aim down sights', layer: 'paintball', keys: ['KeyZ'] },
   { id: 'ready', label: 'Ready up', layer: 'lobby', keys: ['KeyH'], shares: ['race', 'horn', 'dismiss', 'flashlight'] },

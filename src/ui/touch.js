@@ -294,7 +294,6 @@ export class TouchControls {
       }
     };
     if (!prompt.hidden) add(prompt.innerHTML);
-    for (const tag of document.querySelectorAll('#npc-tags .npc-tag.prompt')) if (tag.style.display !== 'none') add(tag.innerHTML);
     for (const k of document.querySelectorAll('#club-hud [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
     const lobby = !$('run').hidden && $('run').dataset.lobby;
     if (lobby === 'wait' || lobby === 'ready') out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });

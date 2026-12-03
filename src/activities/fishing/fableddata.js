@@ -12,10 +12,10 @@ const fabled = (id, name, kg, cm, where, when, sign, trophy, bounty, model, note
 export const FABLED = [
   fabled('caddy', 'Cadborosaurus', [1200, 2200], [1500, 2000], ['tower', 'tip'], [['fog'], ['night']], 'coils', 'Caddy trophy mount', 2500,
     { t: 'serpent', len: 22, back: '#3d4a3a', belly: '#c2b88e', mane: '#7a3426', humps: 4 },
-    'Ninety years of sightings off these cliffs. It looked at you like a horse would, then sank into the fog.'),
+    'Ninety years of sightings off these cliffs. It looked at you like a horse would, then sank out of sight.'),
   fabled('kraken', 'English Bay Kraken', [2400, 3600], [2200, 2700], ['acadia', 'spanish'], [['night', 'highTide']], 'ink', 'Kraken trophy mount', 3000,
     { t: 'kraken', back: '#7a2a36', belly: '#e9947c' },
-    'An octopus older than the city. Every arm had its own opinion. It took the tide back out with it.'),
+    'An octopus older than the city. Every arm had its own opinion. Then it was simply gone.'),
   fabled('oldjaws', 'Old Jaws of the Strait', [30000, 50000], [1400, 1800], ['wreck', 'southwest'], [['rain'], ['summer', 'dusk']], 'bite', 'Old Jaws trophy mount', 3500,
     { len: 3.4, W: 0.72, head: 0.35, back: '#4a525c', belly: '#ebe8e0', spots: '#c9c2b6', tail: 'moon', dorsal: 'shark', fins: 'shark', teeth: true, prof: [0.5, 0.95, 1, 0.78, 0.4, 0.16] },
     'Every broken line in the Strait has a story. This one had teeth the size of your hand, and it let you go first.'),

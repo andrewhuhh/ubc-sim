@@ -8,7 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
-- Fabled catches, a tier above Legendary: the Cadborosaurus (Tower Beach and Point Grey, fog or night), the English Bay Kraken (Acadia Beach and Spanish Banks, night at high tide) and Old Jaws of the Strait (Wreck Beach and the Southwest beaches, storms or summer dusk). Only on the Predator Rig, one can take a won Legendary 1% of the time for a five-stage fight with a heading mechanic (sweep against the pull with the strafe keys or touch stick) and a signature stage each. The whole room gets a chat line when one is hooked, landed or lost, nearby players see the fight, and a landed Fabled is released for a cash bounty and a trophy mount. Server-checked; `tools/fabled-check.mjs` covers the rules, and `?fabled` forces it where no server runs.
+- Fabled catches, a tier above Legendary: the Cadborosaurus, the English Bay Kraken and Old Jaws of the Strait. Only on the Predator Rig, one can take a won Legendary 1% of the time for a five-stage fight with a heading mechanic (sweep against the pull with the strafe keys or touch stick) and a signature stage each. The whole room gets a chat line when one is hooked, landed or lost, nearby players see the fight, and a landed Fabled is released for a cash bounty and a trophy mount. Server-checked; `tools/fabled-check.mjs` covers the rules, and `?fabled` forces it where no server runs.
 - Speed humps and raised crosswalks at the 87 traffic-calming points on campus roads from OpenStreetMap, with white ramp triangles. Cars and buses slow to about 15 km/h over humps and 20 km/h over raised crosswalks.
 - Clothing stats and set bonuses: every worn piece rolls stats from its set and slot (cleaner copies roll higher), two Uncommon+ pieces of one set add a bonus and four Rare+ pieces add a perk, and a legendary outfit worn alone adds its signature. The server applies them, capped at +20% income per payment; timed runs and paintball stay stat-free. The inventory shows each copy's stats and the active bonuses.
 - Stop and yield signs at the 213 stop and 16 give-way points from OpenStreetMap, facing the traffic they control, with an ALL WAY tab on all-way stops. Cars and buses stop at stop signs and give way at yield signs.
@@ -153,6 +153,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - The Predator Live-Bait Rig now costs $699, casts half again as far and only fishes salt water; the Long-Cast Surf Rod's perfect cast reaches 60 m so it still casts furthest.
+- Face a student, visitor or activity host and press E to interact; G still waves. Conversations now draw on the speaker’s role, routine and actual companions.
 - Bench sitting now plants the feet and rests the hands on the thighs between reading, crossing a leg, checking a phone and sipping coffee. Standing idles can now adjust a collar and no longer repeat the same fidget twice in a row.
 
 - Conifers redrawn as Douglas fir, western redcedar and western hemlock: tiered whorls of drooping needle-spray branches, a visible trunk and lower branches, per-tree gaps for ragged outlines, a darker blue-green, cedar's hanging sprays and the hemlock's nodding leader. Past the near range conifers switch straight to sharper impostors, so tree triangles and draw calls stay at or below before.
