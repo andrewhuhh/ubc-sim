@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { paintMaterial, setReadableGlow } from '../render/paint.js';
+import { PAINT, paintMaterial, setReadableGlow } from '../render/paint.js';
+import { QUALITY } from '../core/quality.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
 import { addTerraces } from '../landmarks/terraces.js';
@@ -185,7 +186,7 @@ function poiMeshes(group, pois) {
   const stone = paintMaterial(new THREE.MeshStandardMaterial({ color: '#cfc8bb', roughness: 0.8 }));
   const water = stillWater({ color: '#6cc4e8', roughness: 0.1, metalness: 0.1, emissive: '#1d5f80', emissiveIntensity: 0.4 });
   const spray = new THREE.MeshStandardMaterial({ color: '#d8f1ff', transparent: true, opacity: 0.55, roughness: 0.1, depthWrite: false });
-  const bronze = paintMaterial(new THREE.MeshStandardMaterial({ color: '#8c6a3f', roughness: 0.35, metalness: 0.7 }));
+  const bronze = paintMaterial(new THREE.MeshStandardMaterial({ color: '#8c6a3f', roughness: 0.45, metalness: 0.35 }));
   const wood = paintMaterial(new THREE.MeshStandardMaterial({ color: '#7b5a3c', roughness: 0.9 }));
   const totemColors = ['#7a2e22', '#1f2a2e', '#2f6f6a', '#d8c49a'].map((c) => paintMaterial(new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 })));
   const add = (mesh, x, y, z) => {
@@ -433,6 +434,7 @@ export function buildWorld(data, renderer) {
     update(dt, time, hour, focus, weather, look = weather) {
       updateWind(dt, look);
       contact.update(focus);
+      PAINT.uVary.value = QUALITY.level > 0 ? 1 : 0;
       landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);

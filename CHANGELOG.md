@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Every surface gets a subtle world-space variation in tone, warmth and roughness at two scales, so lawns, paving, walls and roofs no longer read as flat tiles (off on Low). `docs/LOOK.md` is the style guide, `render/style.js` holds the shared look constants (sky palette, fog, occlusion, variation) and `render/noise.js` the matching GLSL and JS noise.
 - Suburbs: back yards get sheds, trampolines, swing sets, raised garden beds, patio sets with umbrellas and barbecues, kept clear of gates and the path to the house.
 - Campus plazas: raised planters with shrubs and granite seat ledges around the big plazas, and café tables with chairs outside the Nest.
 - Baked contact shadows: wall bases, inner corners, eaves and undersides, tree trunks, canopies, furniture and parked cars now darken the ground and walls around them, on every preset from Medium up and with no extra draw calls (`world/contact.js` bakes 512 m tiles around you with `render/occlusion.js`; `QUALITY.ao` 0 turns it off and 2 and up add the screen-space pass on top).
@@ -215,6 +216,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Bronze statues and metal artworks no longer render almost black (there is no environment map for metals to reflect).
 - Tree and shrub leaves close to the camera, or between the camera and you, now fade fully out instead of hanging as a green 50% stipple over the view; the short fade band left uses a finer, less regular dither.
 - Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.

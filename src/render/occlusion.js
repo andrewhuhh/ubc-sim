@@ -1,8 +1,5 @@
 import * as THREE from 'three';
 
-/** Contact-occlusion strength per QUALITY.ao (0 off, 1 baked, 2 and up baked plus the screen-space pass). */
-export const AO_STRENGTH = [0, 0.85, 1, 1.1];
-
 /** Side of one baked tile in metres, and the window of tiles kept around the camera (AO_SPAN x AO_SPAN slots). */
 export const AO_TILE = 512, AO_SPAN = 3;
 

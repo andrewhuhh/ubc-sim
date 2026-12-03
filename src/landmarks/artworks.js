@@ -61,7 +61,7 @@ export function addArtworks({ data, group, paint }) {
   const lists = { matte: [], metal: [] };
   const mats = {
     matte: paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true })),
-    metal: paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.6, flatShading: true })),
+    metal: paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.35, flatShading: true })),
   };
   const water = stillWater({ color: '#4f93ad', roughness: 0.08, metalness: 0.1, emissive: '#1b5670', emissiveIntensity: 0.35 });
   const col = new THREE.Color();

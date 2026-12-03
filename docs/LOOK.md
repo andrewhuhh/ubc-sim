@@ -1,0 +1,54 @@
+# Look
+
+One look across every system. New effects and materials read their numbers from `src/render/style.js` (`STYLE`), their noise from `src/render/noise.js`, and how much to draw from `QUALITY` (see ARCHITECTURE.md, Graphics quality). If an effect needs a new constant, add it to `STYLE` and to this page rather than to the builder.
+
+## Principles
+
+- **Consistency.** Every surface goes through `paintMaterial` (`render/paint.js`), so it shares the brush drift, sun banding, cloud shadows, snow, contact occlusion and variation. Don't light a builder's material by hand.
+- **Depth.** Layers separate by light, not geometry: contact occlusion at every base, value falloff and slight saturation loss with distance, and haze that fades toward the horizon colour.
+- **Organic variation.** Nothing reads as a flat tile: world-space noise at a broad and a fine scale nudges value, hue and roughness on every surface. Seed by world position, never by draw order or a counter.
+- **Ambient life.** Motion is slow, wide and calm (seconds to minutes per cycle), driven by low-frequency noise or `drift`, on the GPU or in instanced buffers. It scales with `QUALITY` and is off on Low. Felt, not seen.
+
+## Palette
+
+Sky and light colours live in `STYLE.palette`; `sky.js` blends them every frame from the sun's elevation (`day` from -0.14 to 0.22 of elevation, `dusk` within ±0.2) and the eased weather.
+
+| Time | Sky top | Horizon | Sun / moon | Hemisphere (sky / ground) |
+| --- | --- | --- | --- | --- |
+| Day | `#3a6a9c` | `#b4c3cd` | `#fff0dc` high, `#ff9d5c` low | `#c3d3e2` / `#59654a` |
+| Dusk and dawn | blends | toward `#e8875a` (65%) | `#ff9d5c` | blends |
+| Night | `#0b1430` | `#243352` | moon `#b4c6ec` | `#52668f` / `#2b3328` |
+| Overcast | toward grey `#9aa3ab` (day) or `#1f2633` (night) | grey | dimmed | +25% sky |
+
+Seasons tint plants and ground only (`render/foliage.js`); they don't change the sky palette. Materials stay mid-saturation: base albedo between about 0.15 and 0.75 in linear value, and no fully saturated primaries outside signage, flowers and paint splats.
+
+## Contrast and post
+
+The default look is Grounded (`looks.js`): ACES tone mapping, contrast 0.12, saturation 1.0, vignette 0.22, bloom 0.35 above a 0.85 threshold, so only lamps, lit windows and the sun's glints bloom. Ink and Clean stylized are alternate looks with stronger contrast and bloom; effects must look right in all three. Keep shadows lifted (hemisphere intensity stays around 0.85 or more in Grounded) so night reads blue, not black.
+
+## Fog and haze
+
+`STYLE.fog` gives linear fog start and end per weather (clear 220 to 1900 m, fog 15 to 240 m), blended in log space and coloured with the horizon. Atmospheric perspective (height fog, aerial perspective, value and saturation falloff) builds on this curve and reads `QUALITY.atmosphere`.
+
+## Contact occlusion
+
+`STYLE.ao`: strength 0.85, 1 and 1.1 for `QUALITY.ao` 1 to 3 (0 is off). Ground contact weight 1.15, inner corners 0.4, undersides 0.45, darkest 0.8; it darkens sky light fully and direct light by 55%, so bases read in sun too. The screen-space pass in the post-process adds on top from `QUALITY.ao` 2. See `render/occlusion.js` and `world/contact.js`.
+
+## Noise scales
+
+`noise.js` has `lookHash`, `lookNoise`, `lookFbm` and `lookDrift` in GLSL (`NOISE_GLSL`) and `hash`, `noise`, `fbm` and `drift` in JS, the same functions on both sides.
+
+| Use | Scale | Swing |
+| --- | --- | --- |
+| Surface variation, broad | 23 m per cycle | ±6% value, ±2.5% warm/cool |
+| Surface variation, fine | 4.7 m per cycle | ±3% value, up to ±0.08 roughness at mid roughness, none at fully rough or glossy |
+| Brush drift (`uBrushTex`) | about 8 m | painterly dabs |
+| Cloud shadows | about 1 km, drifting with the wind | up to 62% of sun |
+
+Variation is off on Low (`QUALITY.level` 0).
+
+## Known offenders
+
+- Metals have no environment map, so metalness above about 0.4 reads near-black. The bronze statues and metal artworks were dropped to 0.35; keep new metals there or below.
+- Glass curtain walls are flat by day (one tint, no reflection). The materials pass should add a window atlas and a sky-tinted reflection term.
+- Water, pools and fountain spray use their own materials outside `paintMaterial`, so they miss variation and occlusion.
