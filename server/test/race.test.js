@@ -3,8 +3,8 @@ import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RACE, raceName } from '../../src/net/protocol.js';
-import { TRIALS } from '../../src/activities/trials/trialroutes.js';
-import { lobbyEnd } from '../../src/activities/trials/racerules.js';
+import { LOOP, LINE } from './racecourses.js';
+import { lobbyEnd } from '../../src/activities/races/racerules.js';
 import { raceTiming } from '../race.js';
 
 const ORIGIN = 'https://ubcsim.test';
@@ -20,9 +20,8 @@ const until = async (fn, ms = 4000) => {
   }
 };
 const room = () => 'race-' + crypto.randomUUID().slice(0, 8);
-const LOOP = TRIALS.find((t) => t.id === 'loop');
 
-async function racer(roomName, route = 'loop', name) {
+async function racer(roomName, route = LOOP.id, name) {
   const c = client(ORIGIN);
   await c.call('POST', '/api/session');
   if (name) await c.call('PUT', '/api/profile', { body: { name } });
@@ -107,7 +106,7 @@ describe('race lobby', () => {
 describe('race instance', () => {
   it('counts gates in order from positions, so a skipped gate never finishes, and relays positions between racers', async () => {
     const r = room();
-    const a = await racer(r, 'loop', 'Ada'), b = await racer(r, 'loop', 'Bo');
+    const a = await racer(r, LOOP.id, 'Ada'), b = await racer(r, LOOP.id, 'Bo');
     await until(() => a.lobby()?.members.length === 2);
     a.send(['ready', true]);
     b.send(['ready', true]);
@@ -130,15 +129,15 @@ describe('race instance', () => {
 
   it('cleans itself up after the results: sockets closed, no storage, no alarm, and the next join opens a fresh lobby', async () => {
     const r = room();
-    const a = await racer(r, 'core');
+    const a = await racer(r, LINE.id);
     a.send(['ready', true]);
     await until(() => a.last('go'), T.rush + 1000);
     await until(() => Date.now() > a.last('go')[1].at + 20, 2000);
     a.send(['quit']);
     await until(() => a.closed);
-    const stub = env.RACE.get(env.RACE.idFromName(raceName(r, 'core')));
+    const stub = env.RACE.get(env.RACE.idFromName(raceName(r, LINE.id)));
     await until(() => runInDurableObject(stub, async (inst, state) => (await state.storage.list()).size === 0 && (await state.storage.getAlarm()) === null && inst.s.phase === 'idle'));
-    const b = await racer(r, 'core');
+    const b = await racer(r, LINE.id);
     const lobby = await until(() => b.lobby());
     expect(lobby.members).toHaveLength(1);
     expect(lobby.ends - lobby.opened).toBe(T.lobby);
@@ -146,10 +145,10 @@ describe('race instance', () => {
 
   it('ends a finished race with results to the racers and closes their sockets', async () => {
     const r = room();
-    const a = await racer(r, 'core');
+    const a = await racer(r, LINE.id);
     a.send(['ready', true]);
     const go = (await until(() => a.last('go'), T.rush + 1000))[1];
-    const pts = TRIALS.find((t) => t.id === 'core').gates.map(([x, z]) => [x, z]);
+    const pts = LINE.gates.map(([x, z]) => [x, z]);
     a.at(...pts[0]);
     await until(() => Date.now() > go.at + 20, 2000);
     await drive(a, pts.slice(1));
@@ -157,7 +156,7 @@ describe('race instance', () => {
     expect(res).toHaveLength(1);
     expect(res[0][1]).toBeGreaterThan(0);
     await until(() => a.closed);
-    const stub = env.RACE.get(env.RACE.idFromName(raceName(r, 'core')));
+    const stub = env.RACE.get(env.RACE.idFromName(raceName(r, LINE.id)));
     await until(() => runInDurableObject(stub, async (inst, state) => (await state.storage.list()).size === 0 && (await state.storage.getAlarm()) === null));
   });
 });

@@ -1,5 +1,5 @@
 import { RT, PRESENCE, CASINO, RACE, cleanRoom, regionName, raceName } from '../src/net/protocol.js';
-import { course } from '../src/activities/trials/racerules.js';
+import { course } from '../src/activities/races/racerules.js';
 import { HttpError, json } from './http.js';
 import { requireSession, loadAccount } from './session.js';
 import { ensureCode, presence } from './social.js';

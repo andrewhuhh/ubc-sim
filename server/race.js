@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RACE } from '../src/net/protocol.js';
-import { lobbyEnd, course, crossing } from '../src/activities/trials/racerules.js';
+import { lobbyEnd, course, crossing } from '../src/activities/races/racerules.js';
 import { announce } from './news.js';
 
 const BURST = 90, RATE = 45;

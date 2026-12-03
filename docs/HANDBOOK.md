@@ -6,7 +6,7 @@ Everything lives in the browser's localStorage. Nothing new goes over the networ
 
 ## Principles
 
-- **One source of truth.** Systems that already save bests (clubs, venues, races, fish book, fungi, farm, wallet) keep owning their data. The Handbook reads their stores and never copies them. It only stores what nobody else tracks: visits, firsts, movement records and lifetime totals.
+- **One source of truth.** Systems that already save bests (clubs, venues, fish book, fungi, farm, wallet) keep owning their data. The Handbook reads their stores and never copies them. It only stores what nobody else tracks: visits, firsts, movement records and lifetime totals.
 - **Cheap to track.** Visits are checked twice a second against the places list. Movement records are a few comparisons per frame, and the save is throttled to once every 5 s and on page hide.
 - **Always show progress.** Every chapter shows a count (`12 / 40`). Undiscovered entries show as "???" with a hint, so the book doubles as a to-do list.
 - **Unlocks are toasts.** A new page or record shows a short toast ("Handbook: Rose Garden visited"). Nothing pauses play.
@@ -23,7 +23,7 @@ You visit a place by coming within its radius: a building's label footprint, or 
 | Viewpoints | `data.pois` of type `viewpoint` | 15 |
 | Gardens, parks & beaches | named `data.areas` | ~119 |
 | Food & shops | storefronts | ~130 |
-| Clubs, venues & races | `CLUB_PLACES`, `VENUE_PLACES`, `REC_PLACES`, `TRIAL_PLACES` | ~20 |
+| Clubs & venues | `CLUB_PLACES`, `VENUE_PLACES`, `REC_PLACES` | ~20 |
 
 **Later:** neighbourhood groupings (Main Mall, North Campus, Wesbrook, Totem/Vanier, South Campus, the beaches) with per-area completion; interiors entered (the Nest, IKB, Koerner, Buchanan A, the Bookstore); a map overlay of unvisited places.
 
@@ -41,8 +41,6 @@ Each venue, club or event has a page: done or not, your best, and where it is. T
 | Totem Park ping-pong | `ubcsim.totempong` | wins / played, longest rally |
 | Storm the Wall | `ubcsim.stormwall` | time |
 | Wreck Beach Trail 6 | `ubcsim.trail6` | best time |
-| Bike time trials (4 routes) | `ubcsim.trials` | best time per route |
-| Fountain hop | `ubcsim.hopBest` | best time |
 | UBC Farm harvest | `ubcsim.farm` | best harvest |
 
 **Later:** paintball (NPC KOs, players splatted, longest hit), driving every vehicle type, riding a bus route, sitting on a bench, waving at 10 students.
