@@ -4,7 +4,7 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice } from './prices.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
@@ -24,7 +24,6 @@ import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/f
 import { SLOTS, ORDER_PAY, windowOf, keyOf, orderAt, satisfies, payOf } from '../activities/farm/orders.js';
 
 export const WALLET_MAX = 1_000_000_000;
-export const BAG_MAX = 500;
 const UID_MAX = 2 ** 31 - 1;
 
 /** How shops' prices drop as you sell them the same thing: half-life, slope and floor (shops.js shows them). */
@@ -223,6 +222,7 @@ function remove(bag, us) {
  * `AMBUSH.beat` ms from now, and returns it as `ambush` instead of the first catch, which is gone; a release-only fish goes back and lands as its photo (`k: 'photo'`); { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
+ * Backpack: { t: 'bagbuy', shop } buys the next backpack upgrade (prices.js BAG) at the Bookstore; every `full` check reads the backpack's own room (bagCap).
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
@@ -274,7 +274,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     case 'stash': {
       const e = cleanItem(a.it);
       if (!e || !STASH.has(e.k)) return { ok: false, err: 'bad_item' };
-      if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
+      if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
       if (meter) {
         const v = price(e);
         if (draw((meter.find ||= {}), e.k, FINDS[e.k], v, now) < v) return { ok: false, err: 'too_fast' };
@@ -312,10 +312,19 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const box = BOX[a.id];
       if (!box) return { ok: false, err: 'bad_item' };
       if (a.shop !== box.shop) return { ok: false, err: 'bad_shop' };
-      if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
+      if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
       if (box.price > w.cents) return { ok: false, err: 'funds' };
       w.cents -= box.price;
       return { ok: true, c: box.price, item: place(bag, { k: 'box', id: box.id }, a.u, now) };
+    }
+    case 'bagbuy': {
+      if (a.shop !== BAG.shop) return { ok: false, err: 'bad_shop' };
+      const c = bagPrice(bag.up || 0);
+      if (c == null) return { ok: false, err: 'max' };
+      if (c > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= c;
+      bag.up = (bag.up || 0) + 1;
+      return { ok: true, c, cap: bagCap(bag) };
     }
     case 'rodbuy': {
       const rod = ROD[a.id];
@@ -348,7 +357,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     }
     case 'cast': {
       if (!ZONES[a.zone]) return { ok: false, err: 'bad_zone' };
-      if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
+      if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
       const rod = ROD[a.rod] && w.owned.includes(a.rod) ? ROD[a.rod] : null;
       const d = a.perfect ? rod?.cast?.far ?? LINE.far : num(a.d, LINE.near, LINE.far) ?? LINE.far;
       const at = point(a.at), from = point(a.p);
@@ -423,14 +432,14 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       }
       const tags = Array.isArray(line.tags) ? line.tags : [];
       const rec = recordCatch(s.fishbook, line, ZONES[line.zone].name, tags, now, g);
-      const e = bag.items.length < BAG_MAX && cleanItem({ k: FISH[line.id].release ? 'photo' : 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m, q: g || undefined });
+      const e = bag.items.length < bagCap(bag) && cleanItem({ k: FISH[line.id].release ? 'photo' : 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m, q: g || undefined });
       return { ok: true, line, g, ...(meter ? { sk: meter.sk || 0 } : {}), ...rec, ...(e ? { item: place(bag, e, a.u, now) } : {}) };
     }
     case 'forage': {
       const spec = FUNGUS[a.id];
       if (!spec) return { ok: false, err: 'bad_item' };
       if (spec.rainOnly && !rainedBetween(Math.floor(now / SPAWN_WINDOW) * SPAWN_WINDOW - HOUR * (1 + (gear?.mods?.rain || 0)), now)) return { ok: false, err: 'no_rain' };
-      if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
+      if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
       const [lo, hi] = spec.kg;
       const mass = meter || !Number.isFinite(a.kg) ? Math.min(hi * 1.25, (lo + (hi - lo) * Math.pow(rand(), 1.5)) * (weather === 'rain' ? 1.2 : 1)) : num(a.kg, lo, hi * 1.25);
       const kg = mass < 0.1 ? Math.round(mass * 1000) / 1000 : Math.round(mass * 10) / 10;
@@ -482,12 +491,12 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       const p = s.plots[a.id], crop = p && CROP[p.crop];
       if (!p) return { ok: false, err: 'no_plot' };
       if (p.stage < STAGES[crop.tier]) return { ok: false, err: 'not_ripe' };
-      if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
+      if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
       const [lo, hi] = crop.range;
       const v = meter || !Number.isFinite(a.v) ? lo + (hi - lo) * (0.15 + rand() * 0.85) : num(a.v, lo, hi);
       delete s.plots[a.id];
       const item = place(bag, { k: 'garden', id: crop.id, v: Math.round(v * 100) / 100 }, a.u, now);
-      const back = meter && gear?.mods?.seed && bag.items.length < BAG_MAX && rand() < gear.mods.seed ? place(bag, { k: 'seed', id: crop.id }, null, now) : null;
+      const back = meter && gear?.mods?.seed && bag.items.length < bagCap(bag) && rand() < gear.mods.seed ? place(bag, { k: 'seed', id: crop.id }, null, now) : null;
       return { ok: true, v, item, ...(back ? { back } : {}) };
     }
   }
@@ -505,7 +514,9 @@ export function cleanState(src, cap = WALLET_MAX) {
   s.wallet.cents = Math.max(0, Math.min(cap, Math.round(Number(w?.cents) || 0)));
   s.wallet.owned = Array.isArray(w?.owned) ? [...new Set(w.owned.filter((id) => BOOK[id] || ROD[id]))] : [];
   const items = Array.isArray(src?.backpack?.items) ? src.backpack.items : [];
-  for (const it of items.slice(0, BAG_MAX)) {
+  const up = Math.max(0, Math.min(BAG_UPS, Math.floor(Number(src?.backpack?.up)) || 0));
+  if (up) s.backpack.up = up;
+  for (const it of items.slice(0, bagCap(s.backpack))) {
     const e = it?.k === 'basket' && it.id === 'farm' && Array.isArray(it.items)
       ? { k: 'basket', id: 'farm', items: it.items.filter((id) => itemOf({ k: 'produce', id })).slice(0, 40) }
       : cleanItem(it);

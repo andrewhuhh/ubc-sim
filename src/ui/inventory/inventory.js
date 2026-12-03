@@ -3,7 +3,7 @@
 // item cards with thumbnails from the shared thumbnailer, and a detail page with the item's value and actions.
 // Bag items come from economy/inventory.js and clothing pieces from the closet (grouped by item and variant).
 // On foot the held object also brings the bag prop to the hands and the camera frames the player (main.js).
-import { items, onBag, take, sellPieces } from '../../economy/inventory.js';
+import { items, onBag, take, sellPieces, room } from '../../economy/inventory.js';
 import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice } from '../../economy/prices.js';
 import { grouped, wearPiece, takeOff } from '../../economy/closet.js';
 import { economy, onEconomy } from '../../net/ledger.js';
@@ -272,8 +272,8 @@ export class Inventory {
   fill() {
     this.groups = this.collect();
     const things = this.groups.filter((g) => g.kind !== 'tool');
-    const n = things.reduce((s, g) => s + g.n, 0), worth = things.reduce((s, g) => s + g.total, 0);
-    this.sum.textContent = n ? n + ' · ' + money(worth) : '';
+    const worth = things.reduce((s, g) => s + g.total, 0);
+    this.sum.textContent = items().length + '/' + room() + (worth ? ' · ' + money(worth) : '');
     for (const b of this.tabs.children) {
       const id = b.dataset.tab, c = id === 'all' ? things.length : this.groups.filter((g) => g.tab === id).length;
       b.querySelector('i').textContent = c && id !== 'tools' ? c : '';
