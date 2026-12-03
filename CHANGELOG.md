@@ -131,6 +131,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- `indexLots` no longer writes `b` and `box` onto the lot records from `data/lots.json`: a lot's building is in the new `byLot` map and the bounds stay internal.
 - Balcony railings are one see-through textured card per side instead of separate rails and balusters, about a twentieth of the triangles.
 - Study rewards are fixed: a 25-minute session pays two Styleboxes and a 50-minute session a Reserve Stylebox and a Stylebox, instead of one random box.
 - Suburbs: raised garden beds in back yards are planted with leafy shrubs and flowers that change with the seasons.
