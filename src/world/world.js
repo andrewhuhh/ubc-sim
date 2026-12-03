@@ -22,6 +22,7 @@ import { planSupports } from '../buildings/supports.js';
 import { addStorefronts } from '../buildings/storefronts.js';
 import { indexLots } from './lotdata.js';
 import { addYards } from './yards.js';
+import { addKerbside } from './kerbside.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -385,6 +386,7 @@ export function buildWorld(data, renderer) {
   const lots = indexLots(data.lots, data.buildings);
   const buildings = addBuildings({ data, group, renderer, special, lots });
   addYards({ lots, group });
+  const kerbside = DISTRICT === 'ubc' ? addKerbside({ data, lots, group }) : { update() {} };
   const storefronts = addStorefronts({ data, group });
   const labels = [];
   for (const b of data.buildings) {
@@ -454,6 +456,7 @@ export function buildWorld(data, renderer) {
       furniture.update(focus);
       markings.update(focus);
       vehicles.update(focus);
+      kerbside.update(time);
       buildings.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
       updateWater(dt, time, look, tide.v);
