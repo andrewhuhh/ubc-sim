@@ -1,20 +1,36 @@
 // Passive tips: short toasts that show once per player when their condition is met. `when` lists
-// thresholds that must all hold: `since` (seconds played since spawning), `played` (seconds played in
-// total), `walked` (metres on foot in total) and `used` (an action from core/bindings.js pressed at least
-// once). `skip` marks the tip seen without showing it once any of its facts hold: `used` (that action
-// was pressed) or `setting` (that settings key is on). `key` is the action the copy names; the copy
-// gets its live key cap, or null when unbound or on touch. `topic` is the Tips guidebook page a click
+// conditions that must all hold: `since` (seconds played since spawning), `played` (seconds played in
+// total), `walked` (metres on foot in total), `used` (an action from core/bindings.js pressed at least
+// once), `holding` (a backpack item of that price category, economy/prices.js), `now` (a live fact the
+// game passes in: running, carNear, sliding) and `paced` (at least PACE_S seconds since the last passive
+// tip, so location tips spread through the session). A queued tip whose `when` stops holding leaves
+// the queue unseen. `skip` marks the tip seen without showing it once any of its facts hold: `used`,
+// `setting` (that settings key is on), `stat` (a core/stats.js counter above zero), `econ` (an
+// economy counter, as a dotted path, above zero) or `now`. `key` is the action the copy names; the copy
+// gets its live key caps, or null when unbound or on touch. `topic` is the Tips guidebook page a click
 // opens, and `preview` names an entry of PREVIEWS.
+
+const keyed = (copy) => (key, touch) => (touch || !key ? null : copy(key));
 
 export const PASSIVE = [
   {
     id: 'pov', when: { since: 5 }, skip: { used: 'view' }, key: 'view', topic: 'views', preview: 'views',
     text: (key, touch) => (touch ? 'Tap the eye button to cycle between POVs' : key ? 'Press ' + key + ' to cycle between POVs' : null),
   },
+  { id: 'sprint', when: { since: 15 }, skip: { used: 'sprint' }, key: 'sprint', text: keyed((key) => 'Hold ' + key + ' to sprint') },
   {
     id: 'funmode', when: { since: 25 }, skip: { used: 'fun', setting: 'fun' }, key: 'fun', topic: 'funmode', preview: 'sling',
     text: (key, touch) => (touch || !key ? 'Turn on fun movement mode in Settings' : 'Press ' + key + ' to turn on fun movement mode'),
   },
+  { id: 'bike', when: { since: 45 }, skip: { used: 'bike', stat: 'bike.m' }, key: 'bike', text: keyed((key) => 'Press ' + key + ' to summon your bicycle') },
+  { id: 'slide', when: { now: 'running' }, skip: { now: 'sliding' }, key: 'crouch', text: keyed((key) => 'Press ' + key + ' while running to slide') },
+  { id: 'car', when: { now: 'carNear' }, skip: { stat: 'drive.m' }, key: 'interact', text: keyed((key) => 'Press ' + key + ' by a car door to drive around') },
+  { id: 'sellfish', when: { holding: 'fish' }, skip: { stat: 'shop.sold.fish' }, text: () => 'Sell your newly caught fish to a nearby merchant' },
+  { id: 'sellmushroom', when: { holding: 'fungi' }, skip: { stat: 'shop.sold.fungi' }, text: () => 'Sell your newly foraged mushroom to a nearby merchant' },
+  { id: 'sea', when: { paced: true }, skip: { econ: 'fishbook.total' }, text: () => 'Head to the sea and catch some fish' },
+  { id: 'farm', when: { paced: true }, skip: { stat: 'farm.picked' }, text: () => 'Head to UBC Farm to harvest some crops' },
+  { id: 'seeds', when: { paced: true }, skip: { stat: 'farm.seeds' }, text: () => 'Head to a nearby seed cabinet and start growing' },
+  { id: 'blackjack', when: { paced: true }, skip: { stat: 'blackjack.hand' }, text: () => 'Head to Wreck Beach and try your hand at blackjack' },
 ];
 
 // Each preview is a loop of 24-unit SVG frames, one every `ms`.

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { mock } from 'node:test';
+import { setMaxListeners } from 'node:events';
 
 const memory = new Map([['ubcsim.tips', '{"old":1,"planting":1}']]);
 globalThis.localStorage = { getItem: (k) => memory.get(k), setItem: (k, v) => memory.set(k, v) };
 globalThis.location = { search: '' };
 const win = new EventTarget();
+setMaxListeners(40, win);
 globalThis.addEventListener = win.addEventListener.bind(win);
 let card = null;
 const host = { isConnected: true, hidden: false, closest() { return this.hidden; }, append(el) { card = el; } };
@@ -184,10 +186,10 @@ mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
 const { bindings: Keys } = await import('../src/core/bindings.js');
 const toasts = [];
 const stack = { isConnected: true, append(el) { el.querySelector = () => ({}); el.remove = () => toasts.splice(toasts.indexOf(el), 1); toasts.push(el); } };
-const passiveRun = (settings = { fun: false }) => {
+const passiveRun = (settings = { fun: false }, now = {}) => {
   const t = new Tips((id) => opened.push(id));
   const run = { t, quiet: false, clock: 0, log: [], settings };
-  t.watch({ playing: () => true, quiet: () => run.quiet, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings, host: () => stack });
+  t.watch({ playing: () => true, quiet: () => run.quiet, onFoot: () => true, pos: () => ({ x: 0, z: 0 }), settings, now, host: () => stack });
   run.play = async (seconds) => {
     for (const end = run.clock + seconds - 1e-6; run.clock < end;) {
       t.tick(0.1);
@@ -208,15 +210,16 @@ let run = passiveRun();
 await run.play(30);
 assert.deepEqual(run.log.map((l) => [Math.round(l.at), l.text]), [
   [5, '<p>Press <kbd data-act="view">F</kbd> to cycle between POVs</p>'],
+  [15, '<p>Hold <kbd data-act="sprint">Shift</kbd> to sprint</p>'],
   [25, '<p>Press <kbd data-act="fun">Z</kbd> to turn on fun movement mode</p>'],
-], 'the POV tip fires 5 s after spawn and the fun mode tip 25 s after');
+], 'the POV tip fires 5 s after spawn, sprint at 15 s and fun mode at 25 s');
 assert.equal(run.log[0].el.style['--ui-drain'], '6000ms', 'passive tips run the autoclose meter for 6 s');
 assert.ok(run.log[0].el.className.includes('ui-toast'), 'passive tips use the kit toast');
 await run.play(1);
 assert.equal(toasts.length, 0, 'each tip closes itself after 6 s');
-assert.deepEqual(seen(), { pov: 1, funmode: 1 });
+assert.deepEqual(seen(), { pov: 1, sprint: 1, funmode: 1 });
 run = passiveRun();
-await run.play(60);
+await run.play(40);
 assert.deepEqual(run.log, [], 'a new session never repeats a seen tip');
 
 memory.set('ubcsim.tips', '{}');
@@ -226,8 +229,8 @@ await run.play(30);
 assert.deepEqual(run.log, [], 'nothing shows over an open menu');
 run.quiet = false;
 await run.play(13);
-assert.deepEqual(run.log.map((l) => Math.round(l.at)), [30, 36], 'tips that came due behind a menu queue one after another');
-assert.ok(run.log[0].text.includes('POVs') && run.log[1].text.includes('fun movement'));
+assert.deepEqual(run.log.map((l) => Math.round(l.at)), [30, 36, 42], 'tips that came due behind a menu queue one after another');
+assert.ok(run.log[0].text.includes('POVs') && run.log[1].text.includes('sprint') && run.log[2].text.includes('fun movement'));
 
 memory.set('ubcsim.tips', '{}');
 run = passiveRun();
@@ -237,7 +240,7 @@ await run.play(1);
 run.quiet = false;
 await run.play(0.2);
 assert.equal(run.log.filter((l) => l.text.includes('POVs')).length, 2, 'a tip a menu interrupts early comes back once the menu closes');
-await run.play(10);
+await run.play(17);
 
 memory.set('ubcsim.tips', '{}');
 document.querySelectorAll = () => [];
@@ -245,15 +248,68 @@ Keys.set('fun', 0, 'KeyV');
 run = passiveRun();
 press('KeyF');
 await run.play(30);
-assert.deepEqual(run.log.map((l) => l.text), ['<p>Press <kbd data-act="fun">V</kbd> to turn on fun movement mode</p>'], 'the key label follows a rebind, and pressing the view key first retires the POV tip');
+assert.deepEqual(run.log.map((l) => l.text), ['<p>Hold <kbd data-act="sprint">Shift</kbd> to sprint</p>', '<p>Press <kbd data-act="fun">V</kbd> to turn on fun movement mode</p>'], 'the key label follows a rebind, and pressing the view key first retires the POV tip');
 await run.play(7);
 Keys.reset();
 
 memory.set('ubcsim.tips', '{}');
 run = passiveRun({ fun: true });
 await run.play(30);
-assert.deepEqual(run.log.map((l) => l.text.includes('POVs')), [true], 'fun mode already on retires its tip');
-assert.deepEqual(seen(), { pov: 1, funmode: 1 });
+assert.deepEqual(run.log.map((l) => l.text.includes('fun movement')), [false, false], 'fun mode already on retires its tip');
+assert.deepEqual(seen(), { pov: 1, sprint: 1, funmode: 1 });
+await run.play(7);
+
+memory.set('ubcsim.tips', '{}');
+run = passiveRun();
+press('ShiftLeft');
+await run.play(30);
+assert.equal(run.log.some((l) => l.text.includes('sprint')), false, 'sprinting before the tip shows disqualifies it');
+assert.equal(seen().sprint, 1, 'a disqualified tip is saved as seen');
+await run.play(7);
+
+const { stat } = await import('../src/core/stats.js');
+memory.set('ubcsim.tips', '{}');
+stat('blackjack.hand');
+run = passiveRun();
+await run.play(530);
+assert.deepEqual(run.log.map((l) => [Math.round(l.at), l.text.replace(/<[^>]+>/g, '')]), [
+  [5, 'Press F to cycle between POVs'], [15, 'Hold Shift to sprint'], [25, 'Press Z to turn on fun movement mode'], [45, 'Press B to summon your bicycle'],
+  [165, 'Head to the sea and catch some fish'], [285, 'Head to UBC Farm to harvest some crops'], [405, 'Head to a nearby seed cabinet and start growing'],
+], 'location tips wait two minutes after the last tip, and a blackjack hand already played retires its tip');
+assert.equal(seen().blackjack, 1);
+await run.play(7);
+
+memory.set('ubcsim.tips', JSON.stringify({ pov: 1, sprint: 1, funmode: 1, bike: 1 }));
+const live = { running: false, sliding: false, carNear: false };
+run = passiveRun({ fun: false }, { running: () => live.running, sliding: () => live.sliding, carNear: () => live.carNear });
+await run.play(10);
+assert.deepEqual(run.log, [], 'contextual tips wait for their moment');
+live.running = true;
+await run.play(1);
+assert.deepEqual(run.log.map((l) => l.text), ['<p>Press <kbd data-act="crouch">Ctrl</kbd> or <kbd>C</kbd> while running to slide</p>'], 'the slide tip shows while running, with every bound key');
+live.running = false;
+live.carNear = true;
+live.sliding = true;
+await run.play(7);
+assert.equal(run.log[1]?.text, '<p>Press <kbd data-act="interact">E</kbd> by a car door to drive around</p>', 'the car tip shows by a drivable car');
+assert.deepEqual(seen(), { pov: 1, sprint: 1, funmode: 1, bike: 1, blackjack: 1, slide: 1, car: 1 });
+await run.play(7);
+
+memory.set('ubcsim.tips', JSON.stringify({ pov: 1, sprint: 1, funmode: 1, bike: 1 }));
+live.carNear = false;
+live.running = true;
+run = passiveRun({ fun: false }, { running: () => live.running, sliding: () => live.sliding, carNear: () => live.carNear });
+await run.play(5);
+assert.deepEqual(run.log, [], 'sliding before the tip shows disqualifies it');
+assert.equal(seen().slide, 1);
+await run.play(7);
+
+memory.set('ubcsim.tips', JSON.stringify({ pov: 1, sprint: 1, funmode: 1, bike: 1, slide: 1, car: 1 }));
+stat('shop.sold.fish');
+run = passiveRun();
+await run.play(1);
+assert.equal(seen().sellfish, 1, 'a fish already sold retires the sell tip before any catch');
+assert.equal(seen().sellmushroom, undefined);
 mock.timers.reset();
 
 console.log('tips-check: OK');
