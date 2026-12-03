@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Stop and yield signs at the 213 stop and 16 give-way points from OpenStreetMap, facing the traffic they control, with an ALL WAY tab on all-way stops. Cars and buses stop at stop signs and give way at yield signs.
 - Traffic lights at the 13 signalled junctions and the standalone pedestrian signals from OpenStreetMap: poles and mast arms over each incoming leg, vehicle heads facing the traffic and walk/don't-walk heads facing across the road, glowing at night. Every player sees the same phase from the server clock, cars and buses stop on red, and students wait for the walk light at signalled crossings.
 - CI: `.github/workflows/ci.yml` runs `node tools/verify.mjs` (syntax, every `tools/*-check.mjs` and the API tests) as the `verify` check on every pull request and merge-queue run; `docs/ARCHITECTURE.md` documents it and the review boundaries for `main.js` and `world/world.js`.
 - Road control from OpenStreetMap in `campus.json`: one-way, lanes and speed limits on roads, and `ctl` with the 13 signalled junctions, pedestrian signals, 213 stop and 16 give-way signs and 737 crossings with their marking style. Cars and buses keep to one-ways, keep their lane on multi-lane roads and drive at the posted limit. A plain `--fetch` rebuild now includes every furniture kind, and `node tools/data-check.mjs` fails if a rebuild drops one main has.
