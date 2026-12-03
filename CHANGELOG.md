@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- World tiles, step 1 of streaming: the deploy bakes the campus data into 512 m tiles (`tools/bake-world.mjs`, checked by `tools/world-check.mjs`), and `?tiles=1` loads the world from them instead of `campus.json`. Without the flag nothing changes.
 - `docs/PERF.md` says how to run the bench on a real phone, since the phone runs were skipped.
 - Suburbs: residential streets get cobra-head street lights on alternating sides (heritage acorn lamps on Chancellor and Acadia) that light the road and sidewalks at night.
 - Campus amenities from OpenStreetMap: yellow fire hydrants, Mobi bike-share docks with docked bikes, public toilet kiosks, sports-field lighting masts and communication masts, and play equipment (swings, a slide, spring riders) on the playgrounds. The stormwater terraces gain shrub-lined verges, and the plaza planters mix shrub sizes.
