@@ -172,7 +172,7 @@ FAMILIES = [
     ("Road control and road attributes", "parking:both / left / right", lambda t: any(k.startswith("parking:") for k in t) and "highway" in t,
      lambda d: 0, "not kept here (tagged parking lanes feed parked cars, --vehicles)"),
     ("Road control and road attributes", "cycleway / cycleway:left / right / both", lambda t: t.get("highway") in ROAD_CLASSES and any(k.startswith("cycleway") for k in t), lambda d: 0, "not kept"),
-    ("Road control and road attributes", "traffic_calming=*", tag("traffic_calming"), lambda d: 0, "not kept"),
+    ("Road control and road attributes", "traffic_calming=*", tag("traffic_calming"), lambda d: len(ctl(d, "calm")) // 6, "ctl.calm: humps, bumps, cushions and tables on road nodes (ones tagged on footway ways are not kept)"),
     ("Road control and road attributes", "highway=turning_circle / mini_roundabout", tag("highway", {"turning_circle", "turning_loop", "mini_roundabout"}), lambda d: 0, "not kept"),
     ("Road control and road attributes", "highway=speed_camera, railway=level_crossing / crossing", lambda t: t.get("highway") == "speed_camera" or t.get("railway") in ("level_crossing", "crossing"),
      lambda d: 0, "none in the bbox"),
