@@ -9,7 +9,7 @@ Measured 2026-12-03 on main at e51e367 (graphics presets, #213) with the `?perf=
 - Add `?quality=low|medium|high|ultra` to pin a preset (UBCS-132) and `?touch=1` to get the phone build on a desktop.
 - What each number is:
   - **First paint**: the browser's `first-contentful-paint` (the loading screen).
-  - **First 3D frame**: the first animation frame after every system is built (the world is drawn behind the loading card while shaders compile).
+  - **First 3D frame**: the first animation frame after shader warm-up. Until then the frame loop updates the world but doesn't draw it: the backdrop covers the canvas, and a draw would block on every program that is still compiling.
   - **Interactive**: when shader warm-up finishes and the Play button works.
   - **Boot steps**: wall time between `bootMark` calls. World builders are marked inside `buildWorld`, the rest in `main.js`. Each world step also gets the meshes, triangles and geometry megabytes of the objects it added to the world group.
   - **Heap**: `performance.memory` (Chromium only; it is read without a forced GC, so treat per-step deltas as rough).

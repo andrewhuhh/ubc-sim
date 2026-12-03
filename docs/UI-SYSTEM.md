@@ -1,0 +1,161 @@
+# UI system: Varsity
+
+The game UI's primitives and the rules for using them. Every value named here is a token in `src/ui/kit/tokens.css`. Components in `ui.css` and `src/ui/kit/kit.css` are built only from these, and `node tools/ui-check.mjs` fails a stylesheet that adds a raw spacing, size, radius, colour, font size, duration, easing or layer value. If you need something that isn't here, add a token and a line to this file in the same PR.
+
+Varsity means night-navy surfaces with a light hairline edge, UBC gold for actions and state, and condensed display type. It should read like a scoreboard, not a web page.
+
+## Spacing
+
+4 px base. Use only these steps.
+
+| Token | px | Name |
+| --- | --- | --- |
+| `--ui-s0` | 2 | nudge: only between a title and its own subtitle, or for a key cap's optical offset |
+| `--ui-s1` | 4 | xs |
+| `--ui-s2` | 8 | sm |
+| `--ui-s3` | 12 | md |
+| `--ui-s4` | 16 | lg |
+| `--ui-s5` | 24 | xl |
+| `--ui-s6` | 32 | 2xl |
+| `--ui-s7` | 48 | 3xl |
+
+Spacing has three jobs, and each has role tokens. Use a role token when one fits; fall back to a step only for layout offsets.
+
+| Role | Token | px | Used for |
+| --- | --- | --- | --- |
+| Inset | `--ui-inset-xs` | 4 | key caps, badges, pills (top and bottom) |
+| | `--ui-inset-sm` | 8 | pills and chips (sides), compact rows, toasts (top and bottom) |
+| | `--ui-inset` | 12 | cards, list rows, toasts (sides), HUD widgets |
+| | `--ui-inset-lg` | 16 | panels, phone app screens |
+| | `--ui-inset-xl` | 24 | dialogs |
+| Gap | `--ui-gap-xs` | 4 | an icon and its label, a stacked label and value |
+| | `--ui-gap-sm` | 8 | controls in a row, buttons in a group, the HUD stack |
+| | `--ui-gap` | 12 | tiles in a grid, rows in a list without dividers |
+| | `--ui-gap-lg` | 16 | columns |
+| Section | `--ui-section` | 24 | between groups in a panel |
+| | `--ui-section-lg` | 32 | between screen-level blocks |
+
+Rules:
+1. A surface's inset is at least as large as the largest gap inside it.
+2. The left and right inset equals the top and bottom inset or is one step larger, never smaller.
+3. Only 0 and 1 px (hairlines) may be written raw.
+
+## Type
+
+Two families, both OFL and self-hosted from `assets/fonts/` (latin subset, woff2):
+- **Barlow Condensed** (`--ui-font-display`) at 600, 700 and 800: titles, labels, buttons, tabs and numbers.
+- **Barlow** (`--ui-font`) at 500, 600 and 700: body text, row labels, hints, messages, and anything a player reads as a sentence.
+
+Scale: `--ui-t-2xs` 11, `-xs` 12, `-sm` 13, `-md` 14, `-ml` 16, `-lg` 18, `-h` 22, `-xl` 28, `-3xl` 36.
+
+| Role | Family | Weight | Size | Line | Tracking | Case |
+| --- | --- | --- | --- | --- | --- | --- |
+| Display (hero numbers, big money) | Condensed | 800 | 3xl | 1 | 0 | as written |
+| Title (panel, dialog, app) | Condensed | 700 | xl (h on phone sheets) | 1.1 | 0.01em | as written |
+| Heading (section in a panel) | Condensed | 700 | sm | 1.2 | 0.08em | UPPER |
+| Label (kicker, tab, pill, button) | Condensed | 700 | sm to ml | 1 | 0.06em at sm, 0.04em at ml | UPPER |
+| Body | Barlow | 500 | md (ml on touch) | 1.4 | 0 | as written |
+| Body strong (row titles, item names) | Barlow | 600 | md | 1.2 | 0 | as written |
+| Small (hints, meta) | Barlow | 500 | xs | 1.35 | 0 | as written |
+| Numeric (money, counts, timers) | Condensed | 700 | any | 1 | 0.01em | tabular-nums |
+
+Rules:
+1. Uppercase only words the UI itself supplies: labels, buttons, tabs, kickers and headings. Never uppercase names that come from data: places, people, items, crops or player text. hən̓q̓əmin̓əm̓ names are lowercase by design and stay as written.
+2. Uppercase text is 16 px or smaller and always tracked.
+3. Nothing is smaller than 11 px, and 11 px is only for key-cap glyphs and badges. Body text is at least 13 px.
+4. Text over the world (location, labels, speed) uses `--ui-hud-ink` with `--ui-hud-shadow`, never a surface colour.
+
+## Radii
+
+Pick a radius by the component's height.
+
+| Token | px | Use |
+| --- | --- | --- |
+| `--ui-r-xs` | 2 | under 20 px tall: key caps, badges, tags, meter tracks |
+| `--ui-r-sm` | 4 | 20–40 px tall: buttons, inputs, pills, chips, tabs, close buttons, HUD buttons |
+| `--ui-r` | 6 | 40–80 px tall: list rows, tiles, cards inside a panel, prompts, groups |
+| `--ui-r-lg` | 8 | panels, HUD cards, toasts, popovers |
+| `--ui-r-xl` | 12 | dialogs, sheets, phone app icons, phone widgets |
+| `--ui-r-pill` | full | only round things: status dots, switch knobs, the minimap |
+
+Nested corners stay concentric: a container sets `--ui-r-outer` and `--ui-pad`, and children inside its padding use `--ui-r-inner`.
+
+## Surfaces and elevation
+
+| Level | Token | Value | Used for |
+| --- | --- | --- | --- |
+| World | none | | text and marks drawn on the 3D scene |
+| HUD | `--ui-surface-hud` | navy at 84% with a 12 px blur | prompts, toasts, HUD cards and buttons |
+| Panel | `--ui-surface` | navy at 94% with a 16 px blur | panels, dialogs, sheets, the phone screen |
+| Sunken | `--ui-sunken` | darker navy | groups, inputs, tracks, preview wells |
+| Raised | `--ui-raised` | lighter navy | buttons, tiles and rows you can act on |
+
+Every surface has a 1 px edge (`--ui-edge-line`) and a 1 px inner top highlight (`--ui-lip`). Shadows go by level: `--ui-shadow-sm` for HUD, `--ui-shadow` for panels, and `--ui-shadow-lg` for dialogs and the phone. Shadows are soft and dark; there are no hard offset drops.
+
+Scrims: `--ui-scrim-1` behind a sheet that leaves the world playable, `--ui-scrim-2` behind a dialog, and `--ui-scrim-3` behind full-screen overlays.
+
+**Night.** When the sky's daylight drops below 0.35, the game sets `.ui-night` on `<html>`, and it clears again above 0.45. Night makes `--ui-surface-hud` a lighter navy, brightens `--ui-edge-line` and adds `--ui-halo`, a faint cool rim, so HUD surfaces stand out against a dark sky while keeping the same look. Components never test for night themselves; they just read the tokens.
+
+### Gold
+
+Gold (`--ui-gold` for fills, `--ui-gold-ink` for text on dark, `--ui-gold-hi` over the world) means "act here" or "this is on". It is allowed only for:
+- the one primary action on a surface (a gold button with navy text);
+- the selected or on state: the active tab, a switch that's on, a selected tile's outline, a slider's fill and thumb;
+- the accent edge: a 2 px gold top edge (`--ui-accent-edge`) on prompts, toasts and dialog headers;
+- key caps (gold edge and glyph);
+- money and currency amounts, and progress fills;
+- section headings in a panel (gold-ink text).
+
+Gold is never used for body text, for more than one gold fill per surface, for container borders (other than the accent edge), for decorative icons, for warnings or errors (use `--ui-red`), or as a background behind long text.
+
+## Icons, hit targets and insets
+
+| Token | px | Use |
+| --- | --- | --- |
+| `--ui-icon-sm` | 16 | inline with text, in pills and rows |
+| `--ui-icon` | 20 | in buttons and tabs |
+| `--ui-icon-lg` | 24 | HUD buttons, phone bars |
+| `--ui-icon-xl` | 32 | leading icons in list rows |
+| `--ui-icon-2xl` | 48 | phone app tiles, empty states |
+
+Icons are drawn on a 24 px grid with a 2 px stroke, and they're scaled, never stretched.
+
+Hit targets: `--ui-hit` is 32 px with a mouse and 44 px on touch, and nothing tappable is smaller. HUD buttons are `--ui-hud-btn` (40 px, 44 px on touch).
+
+Safe area: HUD corners sit at `--ui-edge` (16 px, 12 px on phones) plus `--ui-safe-t/r/b/l`.
+
+## Motion
+
+| Role | Duration | Easing |
+| --- | --- | --- |
+| Press | `--ui-dur-1` 70 ms | `--ui-ease-out` |
+| Hover, toggle, focus | `--ui-dur-2` 120 ms | `--ui-ease-out` |
+| Small enter (prompt, toast, popover, pill) | `--ui-dur-3` 180 ms | `--ui-ease-out` |
+| Panel, sheet or dialog enter | `--ui-dur-4` 260 ms | `--ui-ease-out` |
+| Screen change, phone raise, large move | `--ui-dur-5` 400 ms | `--ui-ease-in-out` |
+| Reward pop (catch, unlock, money gain) | `--ui-dur-4` | `--ui-ease-spring` |
+| Exit (any) | 75% of its enter | `--ui-ease-in` |
+
+Rules: an element entering fades in and moves at most 8 px (or scales up from 0.96). Navigation never bounces; the spring is only for rewards. All durations drop to 0 under reduced motion, so nothing needs its own media query. Countdown bars that show real time keep their own duration.
+
+## Components
+
+**Panel** (`.ui-panel`): `--ui-surface`, `--ui-r-lg`, inset `--ui-inset-lg`. The header row is 48 px: the title (Title role) on the left and a close button on the right (32 px square, `--ui-r-sm`, hairline edge). Body sections are `--ui-section` apart, and each starts with a Heading. Footer actions are right-aligned and `--ui-gap-sm` apart, with at most one primary.
+
+**Card** (`.ui-card`): `--ui-surface-hud`, `--ui-r-lg`, inset `--ui-inset`, edge line, `--ui-shadow-sm`. It has no accent edge unless it carries an action.
+
+**List row** (`.ui-row`, `.ui-item`): minimum height `--ui-hit`, left and right inset `--ui-inset`, gap `--ui-gap`. The leading icon is `--ui-icon-xl` with `--ui-r` corners; the title uses Body strong, the meta line uses Small in `--ui-text-2`, and a control or value trails. Rows in a group are divided by a 1 px `--ui-line-soft` line.
+
+**Button** (`.ui-btn`, `button`): 32 px tall (`.sm` 28, `.lg` 44), left and right inset `--ui-inset` (`--ui-inset-lg` for `.lg`), `--ui-r-sm`, Label type. The default is `--ui-raised` with an edge line and lip. Primary is a gold fill with navy text and no edge. Ghost has no fill and no edge. An icon-only button is square at its height.
+
+**Pill** (`.ui-chip`, `.ui-badge`): 24 px tall (`.sm` 20), left and right inset `--ui-inset-sm`, `--ui-r-sm`, Label type at xs. Counts use the Numeric role. Status dots are 8 px circles.
+
+**Toast** (`.ui-toast`): `--ui-surface-hud`, `--ui-r-lg`, inset `--ui-inset-sm` (top and bottom) and `--ui-inset` (sides), accent edge, Body strong, at most 420 px wide. It uses the small enter and exits when its timer runs out.
+
+**Prompt** (`.ui-prompt`): `--ui-surface-hud`, `--ui-r`, 36 px tall, accent edge. A 24 px key cap comes first, with 6 px of inset before it, then the action in Label type, with `--ui-inset` after it.
+
+**Dialog header** (`.ui-dialog-head`, the seed cabinet, shop panels): inset `--ui-inset-lg` on top, `--ui-inset-xl` on the sides and `--ui-inset` on the bottom. The kicker (Label, gold-ink) sits above the title (Title role), the close button is at the top right, and a 1 px `--ui-line-soft` rule runs under the header. The dialog body uses inset `--ui-inset-xl`.
+
+## Contrast
+
+Every text pair in the tokens file passes WCAG AA (4.5:1). On Varsity surfaces, `--ui-text` is about 14:1, `--ui-text-2` about 8:1 and `--ui-gold-ink` about 9:1. `--ui-text-3` is only for disabled text and marks.

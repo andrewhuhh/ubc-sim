@@ -42,6 +42,7 @@ import { tideAt } from '../core/gametime.js';
 import { serverClock } from '../core/realtime.js';
 import { bootMark } from '../core/bootperf.js';
 import { TILED, TileLayer } from './tiles.js';
+import { NearCover } from './nearcover.js';
 import { TILE, tilesTouched } from './tiledata.js';
 import { tiled, FarCull } from '../render/far.js';
 
@@ -268,14 +269,15 @@ function poiMeshes(group, pois) {
   }
 }
 
-function coverMaterial(data) {
+function coverMaterial(data, near) {
   const [minx, minz, maxx, maxz] = data.bounds;
+  const scale = near ? COVER_SCALE / 4 : COVER_SCALE;
   const cv = document.createElement('canvas');
-  cv.width = Math.ceil((maxx - minx) * COVER_SCALE);
-  cv.height = Math.ceil((maxz - minz) * COVER_SCALE);
+  cv.width = Math.ceil((maxx - minx) * scale);
+  cv.height = Math.ceil((maxz - minz) * scale);
   const g = cv.getContext('2d');
-  const tx = (x) => (x - minx) * COVER_SCALE;
-  const tz = (z) => (z - minz) * COVER_SCALE;
+  const tx = (x) => (x - minx) * scale;
+  const tz = (z) => (z - minz) * scale;
   for (const t of COVER) {
     g.fillStyle = AREA_STYLE[t].color;
     for (const a of data.areas) {
@@ -289,7 +291,7 @@ function coverMaterial(data) {
   map.premultiplyAlpha = true;
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  const uniforms = { uCoverMap: { value: map }, uCoverBounds: { value: new THREE.Vector4(minx, minz, 1 / (maxx - minx), 1 / (maxz - minz)) } };
+  const uniforms = { uCoverMap: { value: map }, uCoverBounds: { value: new THREE.Vector4(minx, minz, 1 / (maxx - minx), 1 / (maxz - minz)) }, ...near?.uniforms };
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true });
   const paintCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
@@ -299,19 +301,20 @@ function coverMaterial(data) {
       .replace('#include <common>', '#include <common>\nvarying float vUpness;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUpness = objectNormal.y;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uCoverMap;\nuniform vec4 uCoverBounds;\nvarying float vUpness;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uCoverMap;\nuniform vec4 uCoverBounds;\nvarying float vUpness;' + (near ? '\nuniform sampler2D uNearMap;\nuniform vec4 uNearWin;\nuniform float uNearScale;' : ''))
       .replace('#include <color_fragment>', [
         '#include <color_fragment>',
         '{',
         '  vec2 cuv = ( vPaintPos.xz - uCoverBounds.xy ) * uCoverBounds.zw;',
         '  vec4 cover = texture2D( uCoverMap, cuv );',
+        ...(near ? ['  vec2 inWin = step( uNearWin.xy, vPaintPos.xz ) * step( vPaintPos.xz, uNearWin.zw );', '  cover = mix( cover, texture2D( uNearMap, vPaintPos.xz * uNearScale ), inWin.x * inWin.y );'] : []),
         '  float k = smoothstep( 0.62, 0.8, vUpness ) * step( 0.0, cuv.x ) * step( cuv.x, 1.0 ) * step( 0.0, cuv.y ) * step( cuv.y, 1.0 );',
         '  diffuseColor.rgb = diffuseColor.rgb * ( 1.0 - cover.a * k ) + cover.rgb * k;',
         '}',
       ].join('\n'));
   };
   const out = shoreGround(mat, 'paint-ground-cover-shore');
-  out.userData.cover = { g, tx, tz, map };
+  out.userData.cover = { g, tx, tz, map, scale };
   return out;
 }
 
@@ -328,7 +331,8 @@ export function buildWorld(data, renderer) {
     c.lerp(sand, 1 - THREE.MathUtils.smoothstep(y, WATER_LEVEL + 0.8, WATER_LEVEL + 3));
     c.lerp(cliff, 1 - THREE.MathUtils.smoothstep(up, 0.62, 0.86));
   });
-  const cover = coverMaterial(data);
+  const nearCover = TILED ? new NearCover(COVER_SCALE, { premultiplyAlpha: true, colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }) : null;
+  const cover = coverMaterial(data, nearCover);
   tiled(group, terrain.geometry, cover, 800);
   const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000, 40, 40), oceanMaterial());
   ocean.rotation.x = -Math.PI / 2;
@@ -365,21 +369,35 @@ export function buildWorld(data, renderer) {
   const groundMat = shoreGround(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }), 'paint-ground-shore');
   let groundTiles = null;
   if (TILED) {
-    const { g, tx, tz, map } = cover.userData.cover;
-    for (const a of [...flat].sort((p, q) => AREA_STYLE[p.t].y - AREA_STYLE[q.t].y)) {
-      g.fillStyle = AREA_STYLE[a.t].color;
-      polyPath(g, a, tx, tz);
-      g.fill('evenodd');
-    }
-    Object.assign(g, { lineCap: 'round', lineJoin: 'round' });
-    for (const road of [...data.roads].sort((p, q) => ROAD_STYLE[p.t].y - ROAD_STYLE[q.t].y)) {
-      g.strokeStyle = '#' + roadColor(road).getHexString();
-      g.lineWidth = road.w * COVER_SCALE;
-      g.beginPath();
-      for (let i = 0; i < road.p.length; i += 2) g.lineTo(tx(road.p[i]), tz(road.p[i + 1]));
-      g.stroke();
-    }
+    const coverAreas = COVER.flatMap((t) => data.areas.filter((a) => a.t === t));
+    const flatAreas = flat.filter((a) => !STILL.includes(a.t)).sort((p, q) => AREA_STYLE[p.t].y - AREA_STYLE[q.t].y);
+    const roads = [...data.roads].sort((p, q) => ROAD_STYLE[p.t].y - ROAD_STYLE[q.t].y);
+    const paintCover = (g, tx, tz, scale, areas, roads) => {
+      for (const a of areas) {
+        g.fillStyle = AREA_STYLE[a.t].color;
+        polyPath(g, a, tx, tz);
+        g.fill('evenodd');
+      }
+      Object.assign(g, { lineCap: 'round', lineJoin: 'round' });
+      for (const road of roads) {
+        g.strokeStyle = '#' + roadColor(road).getHexString();
+        g.lineWidth = road.w * scale;
+        g.beginPath();
+        for (let i = 0; i < road.p.length; i += 2) g.lineTo(tx(road.p[i]), tz(road.p[i + 1]));
+        g.stroke();
+      }
+    };
+    const { g, tx, tz, map, scale } = cover.userData.cover;
+    paintCover(g, tx, tz, scale, flatAreas, roads);
     map.needsUpdate = true;
+    const coverTiles = new Map();
+    const coverAt = (k) => coverTiles.get(k) || coverTiles.set(k, { areas: [], roads: [] }).get(k);
+    for (const a of [...coverAreas, ...flatAreas]) for (const k of tilesTouched(a.p)) coverAt(k).areas.push(a);
+    for (const road of roads) for (const k of tilesTouched(road.p, road.w)) coverAt(k).roads.push(road);
+    nearCover.draw = (g, tx, tz, scale, i, j) => {
+      const t = coverTiles.get(i + '_' + j);
+      if (t) paintCover(g, tx, tz, scale, t.areas, t.roads);
+    };
     const byTile = new Map();
     const at = (k) => byTile.get(k) || byTile.set(k, { areas: [], roads: [] }).get(k);
     for (const a of flat) if (!STILL.includes(a.t)) for (const k of tilesTouched(a.p)) at(k).areas.push(a);
@@ -501,6 +519,7 @@ export function buildWorld(data, renderer) {
       updateWind(dt, look);
       contact.update(focus);
       groundTiles?.update(focus);
+      nearCover?.update(focus);
       PAINT.uVary.value = QUALITY.level > 0 ? 1 : 0;
       landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);

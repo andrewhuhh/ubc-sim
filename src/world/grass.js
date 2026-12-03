@@ -6,6 +6,9 @@ import { QUALITY } from '../core/quality.js';
 import { WIND, WIND_GLSL } from '../render/wind.js';
 import { FOLIAGE, FOLIAGE_GLSL } from '../render/foliage.js';
 import { PUSH } from './vegetation.js';
+import { TILED } from './tiles.js';
+import { NearCover } from './nearcover.js';
+import { TILE as MAP_TILE, tilesTouched } from './tiledata.js';
 
 const TILE = 96;
 const STEP = QUALITY.grassStep;
@@ -18,27 +21,19 @@ const HN = 64;
 const HSTEP = (TILE + 12) / (HN - 1);
 const COVER = { farm: [200, 230], grass: [255, 150], park: [255, 140], garden: [235, 165], scrub: [255, 255], wood: [90, 210], pitch: [170, 60] };
 
-function grassMask(data) {
-  const [minx, minz, maxx, maxz] = data.bounds;
-  const cv = document.createElement('canvas');
-  cv.width = Math.ceil((maxx - minx) * SCALE);
-  cv.height = Math.ceil((maxz - minz) * SCALE);
-  const g = cv.getContext('2d');
-  const tx = (x) => (x - minx) * SCALE;
-  const tz = (z) => (z - minz) * SCALE;
+function paintMask(g, tx, tz, [x0, z0, w, h], { land, areas, roads, fountains, buildings }) {
   const fill = (poly, [d, h]) => {
     g.fillStyle = 'rgb(' + d + ',' + h + ',0)';
     polyPath(g, poly, tx, tz);
     g.fill('evenodd');
   };
   g.fillStyle = '#000000';
-  g.fillRect(0, 0, cv.width, cv.height);
-  fill(data.land, [175, 170]);
-  const areas = [...data.areas].sort((a, b) => ORDER.indexOf(a.t) - ORDER.indexOf(b.t));
+  g.fillRect(x0, z0, w, h);
+  fill(land, [175, 170]);
   for (const a of areas) fill(a, COVER[a.t] || [0, 0]);
   g.strokeStyle = '#000000';
   g.lineCap = g.lineJoin = 'round';
-  for (const r of data.roads) {
+  for (const r of roads) {
     g.lineWidth = r.w * SCALE + 2;
     g.beginPath();
     g.moveTo(tx(r.p[0]), tz(r.p[1]));
@@ -46,19 +41,51 @@ function grassMask(data) {
     g.stroke();
   }
   g.fillStyle = '#000000';
-  for (const p of data.pois) {
-    if (p.t !== 'fountain') continue;
+  for (const p of fountains) {
     g.beginPath();
-    g.arc(tx(p.x), tz(p.z), (p.n === 'Martha Piper Fountain' ? 19 : 5) * SCALE + 1, 0, Math.PI * 2);
+    g.arc(tx(p.x), tz(p.z), fountainR(p) * SCALE + 1, 0, Math.PI * 2);
     g.fill();
   }
   g.lineWidth = 1.5;
-  for (const b of data.buildings) {
+  for (const b of buildings) {
     g.fillStyle = '#000000';
     polyPath(g, b, tx, tz);
     g.fill('evenodd');
     g.stroke();
   }
+}
+
+const fountainR = (p) => (p.n === 'Martha Piper Fountain' ? 19 : 5);
+
+function maskLists(data) {
+  return {
+    land: data.land,
+    areas: [...data.areas].sort((a, b) => ORDER.indexOf(a.t) - ORDER.indexOf(b.t)),
+    roads: data.roads,
+    fountains: data.pois.filter((p) => p.t === 'fountain'),
+    buildings: data.buildings,
+  };
+}
+
+function nearMask(data) {
+  const near = new NearCover(SCALE, { generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const all = maskLists(data), tiles = new Map();
+  const at = (k) => tiles.get(k) || tiles.set(k, { land: all.land, areas: [], roads: [], fountains: [], buildings: [] }).get(k);
+  for (const a of all.areas) for (const k of tilesTouched(a.p)) at(k).areas.push(a);
+  for (const r of all.roads) for (const k of tilesTouched(r.p, r.w + 4)) at(k).roads.push(r);
+  for (const p of all.fountains) for (const k of tilesTouched([p.x, p.z], fountainR(p) + 2)) at(k).fountains.push(p);
+  for (const b of all.buildings) for (const k of tilesTouched(b.p, 2)) at(k).buildings.push(b);
+  near.draw = (g, tx, tz, scale, i, j) => paintMask(g, tx, tz, [tx(i * MAP_TILE), tz(j * MAP_TILE), near.px, near.px], at(i + '_' + j));
+  return near;
+}
+
+function grassMask(data) {
+  const [minx, minz, maxx, maxz] = data.bounds;
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil((maxx - minx) * SCALE);
+  cv.height = Math.ceil((maxz - minz) * SCALE);
+  const g = cv.getContext('2d');
+  paintMask(g, (x) => (x - minx) * SCALE, (z) => (z - minz) * SCALE, [0, 0, cv.width, cv.height], maskLists(data));
   const tex = new THREE.CanvasTexture(cv);
   tex.flipY = false;
   tex.generateMipmaps = false;
@@ -95,12 +122,14 @@ function tuftGeometry({ tile, step, blades, blocks }) {
   return g;
 }
 
-const grassVertex = (tile) => [
+const grassVertex = (tile, near) => [
   '#include <begin_vertex>',
   '{',
   '  vec2 rel = mod( aTuft.xy - uGrassOrigin + ' + (tile / 2).toFixed(1) + ', ' + tile.toFixed(1) + ' ) - ' + (tile / 2).toFixed(1) + ';',
   '  vec2 wxz = uGrassOrigin + rel;',
-  '  vec4 m = texture2D( uGrassMask, ( wxz - uGrassBounds.xy ) * uGrassBounds.zw );',
+  near
+    ? '  vec2 inWin = step( uNearWin.xy, wxz ) * step( wxz, uNearWin.zw );\n  vec4 m = texture2D( uNearMap, wxz * uNearScale ) * inWin.x * inWin.y;'
+    : '  vec4 m = texture2D( uGrassMask, ( wxz - uGrassBounds.xy ) * uGrassBounds.zw );',
   '  float keep = step( aTuft.z, m.r ) * ( 1.0 - smoothstep( ' + (tile * 0.3).toFixed(1) + ', ' + (tile * 0.47).toFixed(1) + ', length( rel ) ) );',
   '  float fade = smoothstep( ' + (TILE * 0.1).toFixed(1) + ', ' + (TILE * 0.38).toFixed(1) + ', length( rel ) );',
   '  vColor.rgb = foliageSnow( foliageGrass( mix( vColor.rgb, uLawn, fade * 0.85 ), fract( aTuft.z * 3.71 ) ), 1.0 );',
@@ -134,11 +163,12 @@ const LAYERS = [
 ];
 
 export function addGrass(data, group) {
-  const { tex, bounds } = grassMask(data);
+  const near = TILED ? nearMask(data) : null;
+  const { tex, bounds } = near ? { tex: null, bounds: new THREE.Vector4() } : grassMask(data);
   const heights = new Float32Array(HN * HN);
   const ground = new THREE.DataTexture(heights, HN, HN, THREE.RedFormat, THREE.FloatType);
   ground.minFilter = ground.magFilter = THREE.NearestFilter;
-  const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() }, uGrassHeight: { value: ground }, uGrassGround: { value: new THREE.Vector2(Infinity, Infinity) }, uLawn: { value: new THREE.Color('#86ab62') } };
+  const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() }, uGrassHeight: { value: ground }, uGrassGround: { value: new THREE.Vector2(Infinity, Infinity) }, uLawn: { value: new THREE.Color('#86ab62') }, ...near?.uniforms };
   const blocks = LAYERS.flatMap((layer) => {
     const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), { snow: false, ao: true });
     const paintCompile = mat.onBeforeCompile;
@@ -147,7 +177,8 @@ export function addGrass(data, group) {
       Object.assign(shader.uniforms, uniforms, WIND, FOLIAGE, PUSH);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 aTuft;\nuniform sampler2D uGrassMask;\nuniform vec4 uGrassBounds;\nuniform vec2 uGrassOrigin;\nuniform sampler2D uGrassHeight;\nuniform vec2 uGrassGround;\nuniform vec3 uLawn;\nuniform vec4 uPush;\n' + WIND_GLSL + FOLIAGE_GLSL)
-        .replace('#include <begin_vertex>', grassVertex(layer.tile));
+        .replace('#include <begin_vertex>', grassVertex(layer.tile, !!near));
+      if (near) shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform sampler2D uNearMap;\nuniform vec4 uNearWin;\nuniform float uNearScale;');
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
     };
     mat.customProgramCacheKey = () => 'paint-grass-' + layer.tile;
@@ -169,6 +200,7 @@ export function addGrass(data, group) {
   return {
     update(focus) {
       if (!focus) return;
+      near?.update(focus);
       uniforms.uGrassOrigin.value.set(focus.x, focus.z);
       for (const b of blocks) {
         const rx = wrap(b.x - focus.x, b.tile), rz = wrap(b.z - focus.z, b.tile), ex = Math.max(0, Math.abs(rx) - b.span / 2), ez = Math.max(0, Math.abs(rz) - b.span / 2);
