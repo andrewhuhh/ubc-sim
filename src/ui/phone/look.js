@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ICONS } from './icons.js';
+import { icon } from '../kit/icons.js';
 import { SWATCHES, DEFAULT_LOOK, randomLook } from '../../player/look.js';
 import { OUTFITS } from '../../player/outfitdata.js';
 import { Avatar } from '../../player/avatar.js';
@@ -11,7 +12,7 @@ import { Stage } from '../stage.js';
 import { randomName } from '../../core/names.js';
 import { nameField } from './namefield.js';
 
-const LOCK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const LOCK = icon('lock', 'sm');
 const SLOT_NAMES = { outfit: 'Outfit', top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Head', eyes: 'Eyes', bag: 'Bag', acc: 'Extras' };
 const WEAR_SHORT = ['Pristine', 'Light', 'Worn', 'Well-worn', 'Scarred'];
 const OPTIONS = {
@@ -85,7 +86,7 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
     const p = PIECE[x.id], name = esc(pieceName(p, x.c)), wb = wearBand(x.w);
     const cls = 'lk-tile' + (x.ghost ? ' ghost' : '') + (!x.ghost && isWorn(fit, x) ? ' on' : '') + (preview?.[0] === x.id ? ' peek' : '');
     return '<button type="button" class="' + cls + '" ' + (x.ghost ? 'data-id="' + x.id + '"' : 'data-g="' + esc(x.key) + '"') + ' style="--band:' + BANDS[p.band].color + '" title="' + name + (x.ghost ? '' : ' · ' + WEAR[wb].name) + '">'
-      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i>') + (x.copies?.length > 1 ? '<i class="lk-n" data-copies>×' + x.copies.length + '</i>' : '') + '<span>' + name + '</span></button>';
+      + '<canvas width="144" height="144"></canvas>' + (x.ghost ? '' : '<i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i><i class="lk-on">' + icon('check') + '</i>') + (x.copies?.length > 1 ? '<i class="lk-n" data-copies>x' + x.copies.length + '</i>' : '') + '<span>' + name + '</span></button>';
   };
 
   /** The copy picker for one group: each copy by wear, the worn one marked; picking one wears it. */
@@ -95,7 +96,7 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
     if (!g) return;
     const fit = look().fit || {}, p = PIECE[g.id];
     bar.style.setProperty('--band', BANDS[p.band].color);
-    bar.innerHTML = '<b>' + esc(pieceName(p, g.c)) + '</b><button type="button" class="lk-x" aria-label="Close">✕</button><div>' + g.copies.map((x) => {
+    bar.innerHTML = '<b>' + esc(pieceName(p, g.c)) + '</b><button type="button" class="ui-x lk-x" aria-label="Close">' + icon('x') + '</button><div>' + g.copies.map((x) => {
       const wb = wearBand(x.w);
       return '<button type="button" data-cu="' + x.u + '"' + (isWorn(fit, x) ? ' class="on"' : '') + '><i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i>' + x.w.toFixed(3) + '</button>';
     }).join('') + '</div>';
@@ -133,7 +134,8 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
 
   const stageLook = () => {
     const L = look();
-    stage.setLook(preview ? { ...L, fit: wearPiece(L.fit || {}, preview) } : L, preview ? pieceName(PIECE[preview[0]], preview[1]) + ' ✕' : '');
+    stage.setLook(preview ? { ...L, fit: wearPiece(L.fit || {}, preview) } : L, preview ? pieceName(PIECE[preview[0]], preview[1]) : '');
+    if (preview) stage.tagEl.insertAdjacentHTML('beforeend', icon('x', 'sm'));
   };
 
   const sync = () => {
@@ -160,7 +162,7 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
       const c = cover(fit, row.dataset.covers), chip = row.querySelector('.cover');
       row.classList.toggle('covered', !!c);
       chip.hidden = !c;
-      chip.textContent = c ? c.name + ' ✕' : '';
+      chip.innerHTML = c ? esc(c.name) + icon('x', 'sm') : '';
       chip.dataset.off = c?.slot || '';
     }
     syncName?.();

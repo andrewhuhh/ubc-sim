@@ -16,16 +16,15 @@
     "glyph": 1
   },
   "style.css": {
-    "font-size": 38,
+    "font-size": 37,
     "duration": 22,
     "z-index": 3,
-    "spacing": 294,
-    "offset": 105,
-    "size": 201,
+    "spacing": 288,
+    "offset": 103,
+    "size": 197,
     "radius": 70,
     "font-family": 3,
-    "colour": 389,
-    "glyph": 1
+    "colour": 389
   },
   "touch.css": {
     "spacing": 7,
@@ -118,24 +117,6 @@
   },
   "src/ui/phone/about.js": {
     "glyph": 1
-  },
-  "src/ui/phone/camera.js": {
-    "glyph": 1
-  },
-  "src/ui/phone/look.js": {
-    "glyph": 4
-  },
-  "src/ui/phone/messages.js": {
-    "glyph": 1
-  },
-  "src/ui/phone/namefield.js": {
-    "glyph": 2
-  },
-  "src/ui/phone/phone.js": {
-    "glyph": 3
-  },
-  "src/ui/phone/roll.js": {
-    "glyph": 2
   },
   "src/ui/phone/tipsguide.js": {
     "glyph": 20

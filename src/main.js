@@ -83,7 +83,7 @@ import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.
 import { mountIcons } from './ui/kit/icons.js';
 import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
-import { onWallet, money, owns } from './economy/wallet.js';
+import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
 import { Carry } from './activities/carry/carry.js';
@@ -413,7 +413,7 @@ const study = new Study({
 if (account.signedIn) phone.notify(account.email ? 'Signed in as ' + account.email : 'Signed in');
 else if (account.linkError) phone.notify('That sign-in link has expired or was already used.');
 
-onWallet((cents, gain, source) => { if (gain > 0 && source !== 'shop') phone.notify('+' + money(gain) + ' meal plan'); });
+onWallet((cents, gain, source) => { if (gain > 0) phone.paid(gain, source); });
 
 await versionReady;
 await Promise.race([cloudSave, new Promise((r) => setTimeout(r, 3000))]);
