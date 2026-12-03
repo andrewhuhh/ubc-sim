@@ -18,7 +18,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Landuse and leisure areas | leisure=park / garden | 69 | 69 | 69 | areas |
 | Landuse and leisure areas | leisure=pitch / stadium / track | 111 | 93 | 93 | areas t=pitch/track; sport=* is not kept (court markings: UBCS-124) |
 | Landuse and leisure areas | leisure=swimming_pool | 80 | 80 | 80 | areas t=pool |
-| Landuse and leisure areas | leisure=playground | 22 | 0 | 0 | ground only (as plaza); equipment is a campus prop (UBCS-124) |
+| Landuse and leisure areas | leisure=playground | 22 | 0 | 17 | ground as plaza; furniture.playground (centre and size), play equipment from world/amenities.js |
 | Landuse and leisure areas | leisure=sports_centre / fitness_station / pitch_area | 31 | 0 | 18 | named ones as sites t=sports |
 | Art and history | tourism=artwork, historic=* | 59 | 52 | 55 | pois (artworks, named monuments and memorials, ruins, inscribed plaques; rendered by landmarks/) |
 | Art and history | artist_name / inscription | 32 | 0 | 31 | ar / ins on pois |
@@ -31,12 +31,12 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Street furniture | emergency=phone | 53 | 48 | 48 | furniture.sos, blue light from landmarks/sites.js |
 | Street furniture | amenity=drinking_water | 7 | 7 | 7 | furniture.water |
 | Street furniture | amenity=post_box / vending_machine / telephone / bicycle_repair_station | 37 | 36 | 36 | furniture |
-| Street furniture | amenity=toilets / bicycle_rental / car_sharing / parking_entrance | 84 | 0 | 0 | not kept (Mobi docks and toilets are campus props: UBCS-124) |
-| Street furniture | emergency=fire_hydrant / defibrillator / fire_service_inlet | 98 | 0 | 0 | not kept (campus props: UBCS-124) |
+| Street furniture | amenity=toilets / bicycle_rental / car_sharing / parking_entrance | 84 | 0 | 25 | furniture.toilets (kiosks) and furniture.mobi (docks with capacity), world/amenities.js; car sharing and parking entrances not kept |
+| Street furniture | emergency=fire_hydrant / defibrillator / fire_service_inlet | 98 | 0 | 79 | furniture.hydrant (pillar hydrants), world/amenities.js; the rest not kept |
 | Street furniture | highway=street_lamp | 236 | 0 | 0 | not kept; lamps are generated along paths (world/lamps.js) |
 | man_made | man_made=flagpole | 6 | 6 | 6 | pois |
 | man_made | man_made=tower (observation, cooling, test) | 4 | 0 | 3 | pois t=tower (named nodes; the searchlight towers are modelled in landmarks/northshore.js) |
-| man_made | man_made=mast / surveillance / street_cabinet / manhole | 120 | 0 | 0 | not kept (small props: UBCS-124) |
+| man_made | man_made=mast / surveillance / street_cabinet / manhole | 120 | 0 | 41 | furniture.mast (lighting and communication masts with height), world/amenities.js; the rest not kept |
 | man_made | man_made=monitoring_station / chimney / water_works / other | 32 | 0 | 0 | not kept; monitoring stations stop the generated Totem Field station |
 | Buildings | building / building:part | 1508 | 1493 | 1493 | buildings (parts split, underground skipped) |
 | Buildings | named buildings | 489 | 478 | 478 | buildings n |

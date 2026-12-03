@@ -100,9 +100,10 @@ export function addPlazas({ data, group, paint }) {
       colliders.obb(x, z, c, -s, 0.9, 2.25, y - 0.2, y + 0.62, ARCH, GROUP);
       const ledge = colliders.obb(lx, lz, c, -s, 0.21, 2.0, y - 0.2, y + 0.49, ARCH, GROUP);
       ledge.d = { seat: { x: lx, z: lz, ux: s, uz: c, half: 1.7, h: yaw + Math.PI / 2, y: y + 0.49, ground: y } };
-      for (let k = 0; k < 4; k++) {
-        const [sx, sz] = W((hash(x, z, k) - 0.5) * 0.5, -1.55 + k * 1.03);
-        addShrub(sx, sz, { r: 0.5 + hash(x, z, k + 9) * 0.2, h: 1.15 + hash(x, z, k + 3) * 0.35 });
+      const n = 3 + Math.floor(hash(x, z, 7) * 3);
+      for (let k = 0; k < n; k++) {
+        const [sx, sz] = W((hash(x, z, k) - 0.5) * 0.6, -1.7 + ((k + 0.5) * 3.4) / n);
+        addShrub(sx, sz, { r: 0.35 + hash(x, z, k + 9) * 0.4, h: 0.95 + hash(x, z, k + 3) * 0.75 });
       }
       reserve(x, z, 3);
       own.reserves.push([x, z, 3]);

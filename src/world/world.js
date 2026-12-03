@@ -9,6 +9,7 @@ import { addTrees, plantCampus } from './trees.js';
 import { addVegetation, pruneRealTrees } from './vegetation.js';
 import { addLamps } from './lamps.js';
 import { addSignage } from './signage.js';
+import { addAmenities } from './amenities.js';
 import { addPools } from './pools.js';
 import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
@@ -387,6 +388,8 @@ export function buildWorld(data, renderer) {
   bootMark('lamps', group);
   const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
   bootMark('signage', group);
+  const amenities = DISTRICT === 'ubc' ? addAmenities({ data, group, paint: paintMaterial }) : { update() {} };
+  bootMark('amenities', group);
   const markings = addMarkings(data, group, terrain.drape);
   const furniture = addFurniture(data, group, paintMaterial, markings.props);
   bootMark('props', group);
@@ -438,6 +441,7 @@ export function buildWorld(data, renderer) {
       forest.update(focus);
       lamps.update(focus);
       signage.update(focus);
+      amenities.update(focus);
       furniture.update(focus);
       markings.update(focus);
       vehicles.update(focus);
