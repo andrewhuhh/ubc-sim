@@ -234,7 +234,7 @@ export class Shops {
   get target() {
     const prompt = this.prompt;
     if (!prompt) return null;
-    const { npc, stall } = this.near, t = stall.focus;
+    const { npc, stall } = this.near, t = stall?.focus;
     const counter = t?.box || t?.rod || t?.kind === 'tray';
     const { x, z } = counter ? stall.root.localToWorld(_n.copy(t.at)) : npc;
     return { key: counter ? t : npc, x, z, prompt, act: () => this.act(), hl: counter ? null : { person: npc } };
