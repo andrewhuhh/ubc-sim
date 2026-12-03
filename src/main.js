@@ -685,7 +685,12 @@ addEventListener('keyup', (e) => {
   if (K.is(e, 'race')) trials.release();
   if (K.is(e, 'voice')) voice.release();
 });
-addEventListener('blur', () => keys.clear());
+let windowFocused = document.hasFocus();
+addEventListener('focus', () => { windowFocused = true; });
+addEventListener('blur', () => {
+  windowFocused = false;
+  keys.clear();
+});
 
 function right(h) {
   return new THREE.Vector3(-Math.cos(h), 0, Math.sin(h));
@@ -1614,7 +1619,7 @@ function frame(now) {
     last = now;
     return requestAnimationFrame(frame);
   }
-  if (!quality.due(now)) return requestAnimationFrame(frame);
+  if (!quality.due(now, !windowFocused || state === 'intro' || handbook.open)) return requestAnimationFrame(frame);
   prof.frame(now);
   quality.begin(now);
   const elapsed = (now - last) / 1000, dt = Math.max(0, Math.min(0.05, elapsed));
