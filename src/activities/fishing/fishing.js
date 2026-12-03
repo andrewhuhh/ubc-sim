@@ -4,7 +4,7 @@ import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, fmtKg, lengthOf, seeded, newFight, stepFight, starsOf } from './fishloot.js';
+import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, fmtKg, lengthOf, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD } from './roddata.js';
@@ -107,7 +107,6 @@ function signTexture() {
   return tex;
 }
 
-const FISH_SVG = '<svg viewBox="0 0 32 20" width="30" height="19"><path d="M2 10 C6 2 18 2 24 9 L30 3 L29 10 L30 17 L24 11 C18 18 6 18 2 10 Z" fill="#f3ead8" stroke="#1d1f23" stroke-width="2" stroke-linejoin="round"/><circle cx="8" cy="9" r="1.6" fill="#1d1f23"/></svg>';
 
 export class Fishing {
   constructor(ctx) {
@@ -301,10 +300,10 @@ export class Fishing {
       return e;
     };
     this.el = {
-      bite: el('div', 'fish-bite', '<b>!</b>'),
+      bite: el('div', 'fish-bite', '<div><b>!</b><i></i></div>'),
       tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div>'),
-      reel: el('div', 'fish-reel', '<div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div><div class="fr-line"><i></i></div><b class="fr-alert"></b></div><div class="fr-stam"><div><i></i></div></div><div class="fr-head"><i></i><b></b></div>'),
-      card: dismissable(el('div', 'fish-card', '<div class="fc-text"><b class="fc-name"></b><span class="fc-size"></span><span class="fc-grade"></span></div><b class="fc-price"></b>')),
+      reel: el('div', 'fish-reel', '<div class="fr-prog"><i></i></div><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish"></div></div><div class="fr-line"><i></i></div></div><div class="fr-stam"><i></i></div><div class="fr-head"><i></i><b></b></div><b class="fr-alert"></b>'),
+      card: dismissable(el('div', 'fish-card', '<div class="fc-text"><b class="fc-name"></b><span class="fc-sub"><span class="fc-size"></span><span class="fc-grade"></span></span></div><b class="fc-price"></b>')),
     };
     const r = this.el.reel;
     Object.assign(this.el, { tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b'), });
@@ -572,6 +571,7 @@ export class Fishing {
   fight(c, r, opts = {}) {
     const fab = c.item.tier === 5, m = (this.mg = fab ? newFabledFight(c, this.rand) : newFight(c, this.rand, opts));
     this.q = { r, in: 0, run: 0, s: 0, l: 0, out: 0, hi: false };
+    this.el.reel.style.setProperty('--tier', TIER_COLORS[m.tier]);
     this.el.reel.className = 'tier' + m.tier + (m.F.runs ? ' fight' : '') + (m.phase ? ' legend' : '') + (m.R?.red ? ' redline' : '') + (fab ? ' fabled' : '');
     this.sweepKeys.left = this.sweepKeys.right = false;
     this.release = null;
@@ -1012,6 +1012,7 @@ export class Fishing {
 
   showCard(c, ok, snap = false) {
     const it = c.item, el = this.el.card, shiny = ok && c.shiny;
+    el.style.setProperty('--tier', it.kind === 'junk' ? '#c8955c' : TIER_COLORS[it.tier]);
     el.className = (ok ? 'tier' + it.tier : 'lost') + (it.kind === 'junk' ? ' junk' : '') + (shiny ? ' shiny' : '');
     el.dataset.id = it.id;
     el.querySelector('.fc-name').innerHTML = (shiny ? icon('sparkles', 'sm') + ' ' : '') + esc(it.name);
@@ -1345,43 +1346,47 @@ export class Fishing {
   }
 
   updateHud(camera) {
-    const el = this.el;
-    const tk = this.tackleHud();
-    el.tackle.hidden = !tk;
+    const el = this.el, tk = this.tackleHud(), biting = this.state === 'bite', m = this.mg;
+    const at = tk || biting || m ? this.anchor(camera) : null;
+    el.tackle.hidden = !tk || !at;
+    el.bite.hidden = !biting || !at;
+    el.reel.hidden = !m || !at;
+    if (!at) return;
+    for (const e of [el.tackle, el.bite, el.reel]) if (!e.hidden) e.style.transform = at;
     if (tk) {
       el.tackle.className = tk.k;
-      el.tkBar.style.width = (tk.v * 100).toFixed(1) + '%';
-      el.tkTen.style.width = ((tk.ten ?? 0) * 100).toFixed(1) + '%';
+      el.tkBar.style.setProperty('--v', tk.v.toFixed(3));
+      el.tkTen.style.setProperty('--v', (tk.ten ?? 0).toFixed(3));
     }
-    const biting = this.state === 'bite';
-    el.bite.hidden = !biting;
-    if (biting) {
-      this.tmp.copy(this.bob).setY(this.bob.y + 0.6).project(camera);
-      if (this.tmp.z < 1) el.bite.style.transform = 'translate(' + ((this.tmp.x + 1) / 2 * innerWidth).toFixed(1) + 'px,' + ((1 - this.tmp.y) / 2 * innerHeight).toFixed(1) + 'px) translate(-50%, -100%)';
+    if (!m) return;
+    el.reel.classList.toggle('run', m.run > 0);
+    el.reel.classList.toggle('warn', !!m.warn);
+    el.reel.classList.toggle('red', !!m.red);
+    if (el.alert.textContent && performance.now() > this.alertUntil) el.alert.textContent = '';
+    el.tension.style.height = (m.tension * 100).toFixed(1) + '%';
+    el.stamina.style.width = (m.stamina * 100).toFixed(1) + '%';
+    el.pips.forEach((p, i) => p.classList.toggle('on', i < m.phase));
+    if (m.phase) el.phaseName.textContent = m.fab ? phaseOf(m) : PHASES[m.phase];
+    if (m.fab) {
+      for (const [k, on] of [['ink', m.ink > 0], ['sound', m.phase === 2], ['band', m.band], ['wrong', m.wrong], ['against', m.against], ['coil', !!m.coil], ['thrash', m.thrash > 0]]) el.reel.classList.toggle(k, on);
+      el.pull.style.transform = 'rotate(' + (m.show * 55).toFixed(1) + 'deg)';
+      el.rodMark.style.left = (50 + m.rod * 42).toFixed(1) + '%';
     }
-    const m = this.mg;
-    if (m) {
-      el.reel.classList.toggle('run', m.run > 0);
-      el.reel.classList.toggle('warn', !!m.warn);
-      el.reel.classList.toggle('red', !!m.red);
-      if (el.alert.textContent && performance.now() > this.alertUntil) el.alert.textContent = '';
-      el.tension.style.height = (m.tension * 100).toFixed(1) + '%';
-      el.stamina.style.width = (m.stamina * 100).toFixed(1) + '%';
-      el.pips.forEach((p, i) => p.classList.toggle('on', i < m.phase));
-      if (m.phase) el.phaseName.textContent = m.fab ? phaseOf(m) : PHASES[m.phase];
-      if (m.fab) {
-        for (const [k, on] of [['ink', m.ink > 0], ['sound', m.phase === 2], ['band', m.band], ['wrong', m.wrong], ['against', m.against], ['coil', !!m.coil], ['thrash', m.thrash > 0]]) el.reel.classList.toggle(k, on);
-        el.pull.style.transform = 'rotate(' + (m.show * 55).toFixed(1) + 'deg)';
-        el.rodMark.style.left = (50 + m.rod * 42).toFixed(1) + '%';
-      }
-      this.myLine.color.setRGB(0.14 + m.tension * 0.75, 0.15 - m.tension * 0.1, 0.18 - m.tension * 0.1);
-      el.zoneEl.style.bottom = (m.zone * 100).toFixed(2) + '%';
-      el.zoneEl.style.height = (m.zoneH * 100).toFixed(2) + '%';
-      el.zoneEl.classList.toggle('on', !!m.inside);
-      el.fishEl.style.bottom = (m.fish * 100).toFixed(2) + '%';
-      el.prog.style.height = (m.prog * 100).toFixed(1) + '%';
-      el.prog.style.background = 'hsl(' + Math.round(m.prog * 110) + ', 62%, 48%)';
-    }
+    this.myLine.color.setRGB(0.14 + m.tension * 0.75, 0.15 - m.tension * 0.1, 0.18 - m.tension * 0.1);
+    el.zoneEl.style.bottom = (m.zone * 100).toFixed(2) + '%';
+    el.zoneEl.style.height = (m.zoneH * 100).toFixed(2) + '%';
+    el.zoneEl.classList.toggle('on', !!m.inside);
+    el.fishEl.style.bottom = (m.fish * 100).toFixed(2) + '%';
+    el.prog.style.setProperty('--v', m.prog.toFixed(3));
+    el.prog.style.setProperty('--ring', 'hsl(' + Math.round(m.prog * 110) + ', 62%, 48%)');
+  }
+
+  /** The bobber's place on screen as a CSS transform, kept clear of the edges, or null while it is behind the camera. */
+  anchor(camera) {
+    this.tmp.copy(this.bob).project(camera);
+    if (this.tmp.z >= 1) return null;
+    const x = clamp((this.tmp.x + 1) / 2 * innerWidth, 60, innerWidth - 140), y = clamp((1 - this.tmp.y) / 2 * innerHeight, 170, innerHeight - 70);
+    return 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
   }
 
   ring(at, size) {
