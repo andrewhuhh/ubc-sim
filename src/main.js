@@ -89,6 +89,7 @@ import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
 import { Carry } from './activities/carry/carry.js';
+import { Sports } from './activities/sports/sports.js';
 import { heldModel } from './activities/carry/carrymodels.js';
 import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
@@ -439,6 +440,7 @@ const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, so
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study')() });
+const sports = new Sports({ scene, camera, canvas, venues: world.venues, player: P, avatar, net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'paintball', 'driving', 'table', 'held', 'parcel', 'study') });
 for (const p of shops.places) places.add(p);
 places.sort();
 const beaches = addBeaches(data, scene, [
@@ -1620,6 +1622,7 @@ function simulate(h) {
   step(h);
   drive.tick(h);
   paintball.physics(h);
+  sports.physics(h);
 }
 function frame(now) {
   if (benching) {
@@ -1701,6 +1704,8 @@ function frame(now) {
   prof.lap('fishing');
   carry.update(dt);
   prof.lap('carry');
+  sports.update(dt, alpha);
+  prof.lap('sports');
   coinFlip.update(dt);
   prof.lap('coinflip');
   parcels.update(dt);

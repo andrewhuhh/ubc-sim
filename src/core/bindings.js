@@ -66,6 +66,7 @@ export const ALL_ACTIONS = [
   { id: 'aim', label: 'Aim down sights', layer: 'paintball', keys: ['KeyZ'], shares: ['fun'] },
   { id: 'rod', label: 'Fishing rod (at a fishing spot or in a stopped boat)', layer: 'fishing', keys: ['KeyR'] },
   { id: 'cast', label: 'Cast / reel (also left mouse)', layer: 'fishing', keys: [] },
+  { id: 'kick', label: 'Kick a ball (hold to kick harder, also left mouse)', layer: 'foot', keys: [] },
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: 'chip' + n, label: 'Chip ' + n, layer: 'table', keys: ['Digit' + n, 'Numpad' + n] })),
   { id: 'tableGo', label: 'Deal, spin, sit, check, call or bid', layer: 'table', keys: ['Space'] },
   { id: 'tableClear', label: 'Clear bets', layer: 'table', keys: ['KeyC'] },
@@ -94,7 +95,7 @@ const HIDDEN = new Set(PAINTBALL_OPEN ? [] : ['paintball']);
 export const ACTIONS = ALL_ACTIONS.filter((a) => !HIDDEN.has(a.id));
 
 export const FIXED = [
-  ['Fire, cast, hook', 'LMB'],
+  ['Fire, cast, hook, kick', 'LMB'],
   ['Aim, web sling (fun mode)', 'RMB'],
   ...(PAINTBALL_OPEN ? [['Switch weapon', 'Wheel']] : []),
   ['Phone settings, cancel', 'Esc'],

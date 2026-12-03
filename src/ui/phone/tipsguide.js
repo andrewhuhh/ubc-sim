@@ -38,6 +38,9 @@ const groups = [
       ['flashlight', 'Light the path', 'beam', 'On foot', 'Flashlight',
         'Your flashlight points where you look while you’re on foot.',
         TOUCH ? 'With a connected keyboard, use {flashlight} to switch it on or off.' : 'Press {flashlight} to switch it on or off.'],
+      ['kick', 'Kick a ball around', 'ball', 'Pickup soccer', 'Tap · Hold',
+        'Balls lie on the centre spots at MacInnes Field, Wolfson Field and the Totem Park pitch. Run into one to dribble it.',
+        TOUCH ? 'Jump into a high ball to head it.' : 'Use {kick} to kick where you look, and hold it to kick harder. Jump into a high ball to head it.'],
     ],
   },
   {
@@ -205,7 +208,7 @@ const touchActions = { interact: 'the action prompt', ready: 'Ready', rod: 'the 
 function controls(text) {
   return text.replace(/\{(\w+)\}/g, (_, id) => {
     if (TOUCH && touchActions[id]) return '<b>' + touchActions[id] + '</b>';
-    if (id === 'cast') return 'the left mouse button' + (K.bound(id).length ? ' or ' + K.hint(id) : '');
+    if (id === 'cast' || id === 'kick') return 'the left mouse button' + (K.bound(id).length ? ' or ' + K.hint(id) : '');
     return K.bound(id).length ? K.hint(id) : '<b>' + K.label(id) + ' (unbound)</b>';
   });
 }
@@ -214,6 +217,7 @@ const indexable = ([id]) => PAINTBALL_OPEN || !id.startsWith('paintball');
 const number = (n) => String(n + 1).padStart(2, '0');
 const svg = (body, view = '0 0 240 120') => '<svg viewBox="' + view + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
 const figures = {
+  ball: '<circle cx="120" cy="60" r="40"/><path d="m120 42 17 12-6 20h-22l-6-20zM120 20v22M137 54l25-8M131 74l14 20M109 74l-14 20M103 54l-25-8"/>',
   phone: '<rect x="95" y="9" width="50" height="100" rx="8"/><path d="M110 15h20M111 101h18"/><rect x="103" y="35" width="12" height="12" rx="3"/><rect x="125" y="35" width="12" height="12" rx="3"/><rect x="103" y="56" width="12" height="12" rx="3"/><rect x="125" y="56" width="12" height="12" rx="3"/>',
   book: '<path d="M40 28q36-10 80 10 40-20 80-10v66q-40-9-80 10-40-19-80-10zM120 38v66M54 43q26-5 51 7M54 57q26-5 51 7M54 72q20-4 37 2M137 50q18-9 42-8M137 65q18-9 42-8"/>',
   pack: '<rect x="82" y="30" width="76" height="73" rx="15"/><path d="M104 29v-7q0-17 16-17t16 17v7M88 59h63M91 72h57v20H91zM138 61v7"/>',
