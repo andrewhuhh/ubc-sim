@@ -566,6 +566,7 @@ body.touch .fr-alert { font-size: var(--ui-t-h); }
 #fish-card.shiny .fc-name { background: linear-gradient(90deg, #d24fb0, #c99a1e, #2fa78a, #4f7fd8, #d24fb0) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: fc-shine 1.6s linear infinite; }
 #fish-card.shiny img { background: radial-gradient(circle, #fffbe8, #e9dcff); }
 @keyframes fc-shine { to { background-position: 200% 0; } }
+#fish-card.shiny .fc-name .ui-icon { stroke: var(--ui-gold); }
 #fish-card.junk .fc-name { color: #9a6c3c; }
 #fish-card.lost .fc-name { color: var(--ui-text-2); }
 #fish-card.lost .fc-size, .fc-grade.toxic b { color: var(--ui-red); }
@@ -736,6 +737,7 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .nb-index li:not(.on) button { color: var(--nb-pencil); letter-spacing: 0.1em; }
 .nb-index button:hover { color: var(--nb-blue); }
 .nb-index em { font-style: normal; color: var(--nb-red); letter-spacing: 1px; }
+.nb-index em .ui-icon, .nb-flag .ui-icon.on { fill: currentColor; }
 .nb-specimens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 10px; margin-top: 6px; }
 .nb-specimens figure { margin: 0; text-align: center; }
 .nb-specimens figcaption { font-size: var(--ui-t-h); line-height: 20px; color: var(--nb-pencil); }

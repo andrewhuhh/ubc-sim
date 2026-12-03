@@ -67,7 +67,7 @@ function slip(g, w, h, { order, done, have, left, focus }) {
   g.fillStyle = done ? '#8a8576' : '#1d1d1f';
   g.textAlign = 'center';
   g.font = '800 56px system-ui, sans-serif';
-  g.fillText(order.kind === 'produce' ? short(payOf(order, order.need.flatMap((x) => Array(x.n).fill({ k: 'produce', id: x.id })))) : '×' + sl.mult, w / 2, 238, w - 20);
+  g.fillText(order.kind === 'produce' ? short(payOf(order, order.need.flatMap((x) => Array(x.n).fill({ k: 'produce', id: x.id })))) : sl.mult + 'x', w / 2, 238, w - 20);
   g.font = '600 24px system-ui, sans-serif';
   g.fillStyle = '#5b5040';
   g.fillText(order.kind === 'produce' ? 'for the lot' : 'shop price', w / 2, 278);

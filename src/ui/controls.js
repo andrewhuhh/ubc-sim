@@ -1,4 +1,4 @@
-import { ACTIONS, FIXED, LAYERS, bindings as K, keyName, norm } from '../core/bindings.js';
+import { ACTIONS, FIXED, LAYERS, bindings as K, keyName, keyHtml, norm } from '../core/bindings.js';
 import { pushEsc, popEsc } from '../core/escape.js';
 
 const BLOCKED = new Set(['Meta']);
@@ -27,7 +27,7 @@ export class ControlsPanel {
     const slot = (a, i) => {
       const at = (p) => p?.id === a.id && p.slot === i;
       const code = at(this.pending) ? this.pending.code : K.keys(a.id)[i], on = at(this.listen) || at(this.pending);
-      return '<button type="button" class="ui-btn sm kb-slot' + (on ? ' on' : '') + (code ? '' : ' empty') + '" data-id="' + a.id + '" data-slot="' + i + '" title="Click, then press a key. Esc cancels, Backspace clears.">' + (at(this.listen) ? 'Press a key' : code ? esc(keyName(code)) : 'None') + '</button>';
+      return '<button type="button" class="ui-btn sm kb-slot' + (on ? ' on' : '') + (code ? '' : ' empty') + '" data-id="' + a.id + '" data-slot="' + i + '" title="Click, then press a key. Esc cancels, Backspace clears.">' + (at(this.listen) ? 'Press a key' : code ? keyHtml(code) : 'None') + '</button>';
     };
     this.root.innerHTML = [
       '<p class="kb-help">Click a slot, then press a key. <kbd>Esc</kbd> cancels, <kbd>Bksp</kbd> clears.</p>',
@@ -50,7 +50,7 @@ export class ControlsPanel {
       const a = ACTIONS.find((x) => x.id === u);
       return '<b>' + esc(K.label(u).replace(/ \(.*\)$/, '')) + '</b>' + (a.layer === layer ? '' : ' <small>' + esc(LAYERS.find((l) => l.id === a.layer).label) + '</small>');
     };
-    const key = '<kbd>' + esc(keyName(p.code)) + '</kbd>';
+    const key = '<kbd>' + keyHtml(p.code) + '</kbd>';
     this.pop.innerHTML = '<div class="ui-pop" role="dialog">' + (p.users
       ? '<p>' + key + ' is used by ' + p.users.map(name).join(', ') + '</p><div class="ui-btns"><button type="button" class="ui-btn sm primary" data-swap>Swap</button><button type="button" class="ui-btn sm" data-both>Use both</button><button type="button" class="ui-btn sm ghost" data-cancel>Cancel</button></div>'
       : '<p>' + key + ' can\'t be bound.</p><div class="ui-btns"><button type="button" class="ui-btn sm primary" data-cancel>OK</button></div>') + '</div>';

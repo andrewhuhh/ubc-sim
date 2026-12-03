@@ -133,7 +133,7 @@ export class Shops {
     const out = new Map();
     for (const e of items()) {
       if (shop && !shop.buys[category(e)]) continue;
-      const g = out.get(group(e)) || out.set(group(e), { key: group(e), name: nameOf(e) + (e.q ? ' · ' + conditionOf(e) : '') + (e.shiny ? ' ✦' : ''), cat: category(e), list: [] }).get(group(e));
+      const g = out.get(group(e)) || out.set(group(e), { key: group(e), name: nameOf(e) + (e.q ? ' · ' + conditionOf(e) : '') + (e.shiny ? ' · shiny' : ''), cat: category(e), list: [] }).get(group(e));
       g.list.push(e);
     }
     for (const g of out.values()) g.list.sort((a, b) => this.quote(shop, b) - this.quote(shop, a));
@@ -169,7 +169,7 @@ export class Shops {
     stat('shop.sold', list.length);
     stat('shop.at.' + shop.id);
     best('shop.sale', r.c);
-    shop.stall.ring(r.c, (list.length > 1 ? list.length + ' × ' : '') + g.name);
+    shop.stall.ring(r.c, (list.length > 1 ? list.length + 'x ' : '') + g.name);
     shop.stall.place(this.ctx.model?.(list[0]));
     this.ctx.sound?.chime?.([660, 880, 1046]);
     this.ctx.net?.send('shopact', { s: shop.id, k: 'sell', it: { k: list[0].k, id: list[0].id, ...(list[0].kg ? { kg: list[0].kg } : {}) }, c: r.c });

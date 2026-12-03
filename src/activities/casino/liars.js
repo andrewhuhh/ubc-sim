@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { legalBid, minCount, diceIn, DICE } from './liarsdice.js';
 import { esc, FACES, DIE_UP, ChipStacks, Plaque, dieMaterials, lit } from './kit.js';
+import { icon } from '../../ui/kit/icons.js';
 import { paintMaterial } from '../../render/paint.js';
 import { LIARS, spendable } from './house.js';
 import { balance, money } from '../../economy/wallet.js';
@@ -12,6 +13,8 @@ import { stat } from '../../core/stats.js';
 
 const WATCH = 30, DIE = 0.05, Y = new THREE.Vector3(0, 1, 0);
 const face = (f) => FACES[f - 1];
+const WORDS = ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes'];
+const bid = (q, f) => q + icon('x', 'sm') + icon('dice-' + f, 'sm');
 const ERRS = { funds: 'Not enough on your UBCcard.', full: 'The table is full.', seated: 'You already have a seat.', running: 'A game is on. Sit for the next one.', bad_amount: 'Stakes start at ' + money(LIARS.min) + '.', turn: 'Not your turn.', illegal: "You can't bid that.", offline: "Can't reach the dealer.", busy: "Can't reach the dealer." };
 
 /** The engine's view of the table, for legalBid() and minCount(). */
@@ -152,8 +155,8 @@ export class Liars {
 
   seatInfo(d, i) {
     const s = d.s[i], idle = d.ph === 'idle';
-    const status = s.g ? 'away' : s.o ? 'out' : d.tu === i ? 'to bid' : d.bid?.by === i && d.ph === 'bid' ? d.bid.q + ' × ' + face(d.bid.f) : '';
-    return { name: s.nm, stack: idle ? 'ready' : '●'.repeat(s.n) + '○'.repeat(DICE - s.n), note: status, on: d.tu === i, out: !!s.o || !!s.g, won: d.ph === 'done' && d.w === i };
+    const status = s.g ? 'away' : s.o ? 'out' : d.tu === i ? 'to bid' : d.bid?.by === i && d.ph === 'bid' ? d.bid.q + ' ' + WORDS[d.bid.f - 1] : '';
+    return { name: s.nm, stack: 'ready', pips: idle ? null : [s.n, DICE], note: status, on: d.tu === i, out: !!s.o || !!s.g, won: d.ph === 'done' && d.w === i };
   }
 
   focus(P) {
@@ -177,13 +180,13 @@ export class Liars {
   view() {
     const d = this.d, m = this.mine, info = [['Pot', money(d?.pot || 0)]], rows = [];
     const playing = d && (d.ph === 'bid' || d.ph === 'reveal');
-    if (d?.bid && d.ph === 'bid') info.push(['Bid', d.bid.q + ' × ' + face(d.bid.f)]);
+    if (d?.bid && d.ph === 'bid') info.push(['Bid', bid(d.bid.q, d.bid.f)]);
     if (playing) info.push(['Dice in play', String(diceIn(fromView(d)))]);
     if (this.myTurn) {
       const t = fromView(d);
       rows.push([{ step: 'q', label: 'Count', v: this.q, show: String(this.q), lo: this.q > minCount(t, this.f), hi: this.q < diceIn(t) },
         ...[2, 3, 4, 5, 6].map((f) => ({ a: 'f' + f, label: face(f), k: 'chip' + f, sel: f === this.f, on: minCount(t, f) > 0 }))]);
-      rows.push([{ a: 'bid', label: 'Bid ' + this.q + ' × ' + face(this.f), kind: 'go', on: legalBid(t, this.q, this.f) }, { a: 'liar', label: 'Liar!', on: !!d.bid }]);
+      rows.push([{ a: 'bid', label: 'Bid ' + bid(this.q, this.f), kind: 'go', on: legalBid(t, this.q, this.f) }, { a: 'liar', label: 'Liar!', on: !!d.bid }]);
     } else if (!m && (!d || d.ph === 'idle')) {
       const up = online(), full = d && d.s.every(Boolean);
       if (d?.stake) rows.push([{ a: 'sit', label: this.pending ? 'Sitting…' : 'Sit · ' + money(d.stake), kind: 'go', on: up && !this.pending && !full && this.spendable >= 0 }]);
@@ -208,7 +211,7 @@ export class Liars {
     }
     if (d.ph === 'reveal' && d.last) {
       const L = d.last;
-      return name(L.bid.by) + ' bid ' + L.bid.q + ' × ' + face(L.bid.f) + '. There ' + (L.count === 1 ? 'is ' : 'are ') + L.count + '. ' + name(L.loser) + (L.loser === d.me ? ' lose' : ' loses') + ' a die.';
+      return name(L.bid.by) + ' bid ' + bid(L.bid.q, L.bid.f) + '. There ' + (L.count === 1 ? 'is ' : 'are ') + L.count + '. ' + name(L.loser) + (L.loser === d.me ? ' lose' : ' loses') + ' a die.';
     }
     if (d.ph === 'done') return d.w >= 0 ? name(d.w) + (d.w === d.me ? ' take' : ' takes') + ' the pot of ' + money(this.lastPot || 0) + '.' : '';
     if (this.myTurn) return d.bid ? 'Your turn: raise the bid or call liar.' : 'Your turn: open the bidding.';
