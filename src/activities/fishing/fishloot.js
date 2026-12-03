@@ -2,8 +2,8 @@ import { gameAt, tideAt } from '../../core/gametime.js';
 import { FABLED } from './fableddata.js';
 
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
-/** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS) up to Legendary; Fabled is sea-glass. */
-export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a', '#2fe3d0'];
+/** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS) up to Legendary; Fabled is blood red. */
+export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a', '#e0213a'];
 export const SHINY_ODDS = 1 / 128;
 export const TREASURE_ODDS = 1 / 1000;
 

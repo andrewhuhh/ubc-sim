@@ -311,11 +311,11 @@ export class Fishing {
     this.el = {
       bite: el('div', 'fish-bite', '<div><b>!</b><i></i></div>'),
       tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div>'),
-      reel: el('div', 'fish-reel', '<div class="fr-prog"><i></i></div><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish"></div></div><div class="fr-line"><i></i></div></div><div class="fr-stam"><i></i></div><div class="fr-head"><i></i><b></b></div><b class="fr-alert"></b>'),
+      reel: el('div', 'fish-reel', '<div class="fr-prog"><i></i></div><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish"></div></div></div><div class="fr-head"><i></i><b></b></div><b class="fr-alert"></b>'),
       card: dismissable(el('div', 'fish-card', '<div class="fc-text"><b class="fc-name"></b><span class="fc-sub"><span class="fc-size"></span><span class="fc-grade"></span></span></div><b class="fc-price"></b>')),
     };
     const r = this.el.reel;
-    Object.assign(this.el, { tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b'), });
+    Object.assign(this.el, { tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b'), });
   }
 
   bindInput() {
@@ -1373,8 +1373,7 @@ export class Fishing {
     el.reel.classList.toggle('warn', !!m.warn);
     el.reel.classList.toggle('red', !!m.red);
     if (el.alert.textContent && performance.now() > this.alertUntil) el.alert.textContent = '';
-    el.tension.style.height = (m.tension * 100).toFixed(1) + '%';
-    el.stamina.style.width = (m.stamina * 100).toFixed(1) + '%';
+    el.reel.style.setProperty('--t', m.tension.toFixed(3));
     el.pips.forEach((p, i) => p.classList.toggle('on', i < m.phase));
     if (m.phase) el.phaseName.textContent = m.fab ? phaseOf(m) : PHASES[m.phase];
     if (m.fab) {
