@@ -107,12 +107,19 @@ function decode(b64, minx, minz, each) {
   }
 }
 
-/** Adds the canopy-map trees in data.veg to data.trees as [x, z, scale, conifer, species], the species by height. Call before anything filters the trees. */
+/** Adds the canopy-map trees in data.veg to data.trees as [x, z, scale, conifer, species], the species by height, except on pitches and tracks (floodlights and goals read as crowns). Call before anything filters the trees. */
 export function plantRealTrees(data) {
   if (!data.veg?.trees) return 0;
   const before = data.trees.length;
+  const fields = new Map();
+  for (const a of data.areas) {
+    if (a.t !== 'pitch' && a.t !== 'track') continue;
+    const xs = a.p.filter((_, i) => i % 2 === 0), zs = a.p.filter((_, i) => i % 2 === 1);
+    bucket(fields, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), a);
+  }
+  const onField = (x, z) => (fields.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)) || []).some((a) => pointInRing(a.p, x, z) && !(a.h || []).some((h) => pointInRing(h, x, z)));
   decode(data.veg.trees, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
-    if (hash(x, z, 9) > QUALITY.decor) return;
+    if (hash(x, z, 9) > QUALITY.decor || onField(x, z)) return;
     const h = v / 5, sp = h >= 27 ? FIR : h >= 22 ? CEDAR : h >= 15 ? OAK : h >= 9.5 || hash(x, z, 10) < 0.55 ? MAPLE : ORNAMENTAL;
     const t = [Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(Math.min(1.4, Math.max(0.7, h / SPECIES[sp].H)) * 100) / 100, SPECIES[sp].conifer ? 1 : 0, sp];
     REAL.add(t);
