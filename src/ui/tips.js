@@ -13,7 +13,7 @@ const nudges = {
   surf: () => 'The power bar runs faster and a perfect cast needs a fuller bar. Perfect casts fly past the breakers, skip junk and land heavier fish.',
   jig: () => 'Bites come sooner, but the hook window is half as long. A fast hook starts the fight ahead. Striking a nibble breaks your streak.',
   redline: () => 'Hold through runs to push tension into the red band. There the bar fills faster and the fish tires. At 100% the line snaps.',
-  predator: () => 'Legendaries take hooked fish far more often wherever one can bite. Win the second fight to keep it.',
+  predator: () => 'Salt water only, and it casts half again as far. Legendaries take hooked fish far more often wherever one can bite. Win the second fight to keep it.',
   glass: () => 'Great or better catches in a row build a long streak that raises rare and shiny odds. A missed hook or a lesser catch resets it.',
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
 };

@@ -90,7 +90,7 @@ const groups = [
         'The catch bar is narrower. Tension rises faster on runs and holding between runs keeps it up.',
         'Between 70% and 95% tension the bar fills faster and the fish tires fast. Near-snaps cost no grade, but 100% still snaps.'],
       ['predator', 'Hunt with the Predator Rig', 'fishing', 'Predator Rig', 'Ambush',
-        'Wherever a legendary can bite, it takes your hooked fish far more often. Small fish come in smaller.',
+        'Salt water only, and every cast flies half again as far. Wherever a legendary can bite, it takes your hooked fish far more often. Small fish come in smaller.',
         'An ambushing legendary starts with the line tight and runs more often. Lose it and both fish and your streak are gone.'],
       ['glass', 'Chase a streak with the Glass Rod', 'fishing', 'Glass Rod', 'In a row',
         'A narrower bar and harsher losses. Any catch under Great, a lost fish or a missed hook resets your streak.',
