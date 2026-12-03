@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Traffic lights at the 13 signalled junctions and the standalone pedestrian signals from OpenStreetMap: poles and mast arms over each incoming leg, vehicle heads facing the traffic and walk/don't-walk heads facing across the road, glowing at night. Every player sees the same phase from the server clock, cars and buses stop on red, and students wait for the walk light at signalled crossings.
+- CI: `.github/workflows/ci.yml` runs `node tools/verify.mjs` (syntax, every `tools/*-check.mjs` and the API tests) as the `verify` check on every pull request and merge-queue run; `docs/ARCHITECTURE.md` documents it and the review boundaries for `main.js` and `world/world.js`.
 - Road control from OpenStreetMap in `campus.json`: one-way, lanes and speed limits on roads, and `ctl` with the 13 signalled junctions, pedestrian signals, 213 stop and 16 give-way signs and 737 crossings with their marking style. Cars and buses keep to one-ways, keep their lane on multi-lane roads and drive at the posted limit. A plain `--fetch` rebuild now includes every furniture kind, and `node tools/data-check.mjs` fails if a rebuild drops one main has.
 - Five specialty fishing rods, one at each of five fish buyers and equipped from the backpack's Tools: the Long-Cast Surf Rod (Searchlight Seafood), Hair-Trigger Jig Rod (Jetty Catch), Redline Braid Rod (Booming Grounds), Predator Live-Bait Rig (Land's End Fish) and Glass Hot-Hand Rod (Marisol's Catch). Each trades a harder cast, hook, fight or streak for a bigger payoff, all checked by the server; `tools/rods-check.mjs` covers them.
 - Streaming: with `?tiles=1` the grass mask covers only the 3×3 tiles around the player instead of the whole map, and after a teleport the near ground cover and grass mask paint at once instead of over several frames.
@@ -145,6 +146,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Mushroom clusters draw as one instanced mesh per shape for everything within 220 m instead of a mesh per cap, stem and spot, cutting up to 75 draw calls over the forest.
 - Mushroom and garden harvest cards now match the fishing card: a 3D render of the find, its weight or size, a short First find / Heaviest yet / Biggest yet / Toxic line and the sell price, instead of a flat drawing or emoji and long descriptions.
 - Packing a farm basket puts it in your hands; the produce stall quotes it first and the order board takes it from you.
 
@@ -250,6 +252,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Yard fence panels: a knocked panel in the first loaded 64 m cell now disappears, a panel still down when its cell unloads and reloads stays down with no invisible collider, and knocked panels free their model when they respawn instead of keeping one per panel forever. `tools/collide-check.mjs` drives the real fence builder through it.
+- Key settings now warn when a key is bound to two actions that can fire together, such as the flashlight and the fishing rod on foot; clashes follow the contexts that can hold at once instead of the layer tree, and `tools/bindings-check.mjs` covers shared and mutually exclusive contexts.
 - Suburban house roofs join cleanly where wings meet (no hip ends crossing each other or eaves poking through the next roof, closed gable ends at the joins), use a 0.5 m eave, and come in lighter, varied shingle colours instead of near-black.
 - Coastal cutthroat trout can be caught at the Southwest beaches again.
 - Switching camera views in a vehicle no longer flashes through first person: the view blend now checks for walls from the vehicle pivot instead of the cockpit seat, so the camera moves straight to the next distance.
@@ -261,6 +265,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.
+- Casino money survives failures: table move receipts are kept in D1 instead of the last 128 per save, and a stake taken at roulette, dice, Big Six, the races, blackjack, poker or liar's dice is recorded before the wallet moves, so a crash after the debit or a failed refund gives it back on the next alarm instead of keeping it.
 
 - Settings → Controls: a key clash opens a popup pointing at the slot you're binding, visible at any scroll position, and names the layer of a clash from another layer (an Always key also fires at casino tables). The duplicated Horn row is gone.
 - Server tests no longer flake on the wall clock: room feed assertions ignore frenzy lines, the frenzy test picks a frenzy with no neighbour, each test client signs up from its own IP so GUEST_LIMIT never trips, and `TEST_CLOCK=<ISO time> npm test` pins a run inside or outside a frenzy start.
@@ -302,6 +307,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Car, truck and bus engines are about 14 dB quieter at speed and swell gently with speed instead of jumping to full volume, so top speed sits under the fountain and level with rain instead of drowning out the world, and the horn is softer to match.
 - Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).
 - Hold'em table cards show their rank again (it was white on the white card face), and popover close buttons are no longer clipped by the panel edge or a narrow screen.
+- Parcels free their geometry and materials when an opening is cancelled or finishes (yours or a nearby player's), and when a parcel thumbnail or a sold parcel on a stall tray or order-board crate is dropped, so discarded labels no longer pile up and keep lighting at night; the shared label textures are kept. `tools/parcels-check.mjs` covers it.
+- Dev dependencies: an npm `overrides` entry lifts `ws` (pulled in by miniflare for Wrangler and the Vitest pool) from 8.21.0 to 8.23.1, clearing advisory GHSA-37g9-w4hg-h9qr from `npm audit`.
 
 ## 2026-12-01
 

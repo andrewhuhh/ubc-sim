@@ -212,4 +212,51 @@ check('knocked props come back out of view after their delay, and their collider
   colliders.remove('cc');
 });
 
+const { addYards } = await src('world/yards.js');
+const { RESPAWN } = await src('world/propdata.js');
+
+check('yard fences: knocked panels hide in cell offset 0, stay down without a collider across unload and reload, respawn with it, and free their models', () => {
+  const run = (z) => [0.5, z, 63.5, z];
+  const yards = addYards({ lots: { list: [{ ring: [0, 0], style: 'privacy', fence: [run(10), run(20)], gates: [] }], barriers: [] }, group: new THREE.Group() });
+  const near = { x: 30, z: 15 }, far = { x: 5000, z: 5000 }, away = { x: 300, z: 300 };
+  const sunk = () => { const a = yards.fences.geometry.attributes.position; let n = 0; for (let i = 0; i < a.count; i++) if (a.getY(i) < -40) n++; return n; };
+  const shapes = () => colliders.groups.get('yard:0,0') || [];
+  const panel = () => shapes().find((s) => Math.abs(s.x - 1.67) < 0.1 && s.z === 10);
+  const solid = () => colliders.gather(1, 9.9, 2.3, 10.1, 1);
+  const respawn = () => { for (let i = 0; i < 3 && props.down.length; i++) props.update(100, away); };
+  const yardModels = () => [...props.pool.keys()].filter((k) => k.startsWith('yard:')).length;
+
+  yards.update(near);
+  assert.ok(panel() && panel().c?.kind === 'fence' && solid() === 1 && sunk() === 0);
+  let disposed = 0;
+  props.knock(panel().c, 0, 1, 12);
+  props.down.at(-1).fall.obj.geometry.addEventListener('dispose', () => disposed++);
+  const hid = sunk();
+  assert.ok(hid > 0 && solid() === 0, 'the panel at offset 0 hides with its collider');
+
+  yards.update(far);
+  assert.equal(shapes().length, 0);
+  yards.update(near);
+  assert.ok(panel().c.down && !panel().f && solid() === 0 && sunk() === hid, 'reloaded panel is still down, hidden and walk-through');
+
+  respawn();
+  assert.ok(!props.down.length && panel().f && !panel().c.down && solid() === 1 && sunk() === 0, 'respawned panel stands with its collider');
+  assert.ok(disposed === 1 && yardModels() === 0, 'the per-panel model is freed, not pooled');
+
+  props.knock(panel().c, 0, 1, 12);
+  yards.update(far);
+  respawn();
+  yards.update(near);
+  assert.ok(panel().f && !panel().c.down && solid() === 1 && sunk() === 0, 'respawned while unloaded comes back standing');
+
+  const all = shapes().filter((s) => s.c?.kind === 'fence');
+  assert.ok(all.length > RESPAWN.cap);
+  for (const s of all) props.knock(s.c, 0, 1, 12);
+  const models = props.group.children.filter((o) => o.isMesh).length;
+  assert.ok(props.down.length === RESPAWN.cap && models === RESPAWN.cap, 'at most RESPAWN.cap panels are down at once: ' + models);
+  respawn();
+  assert.ok(!props.down.length && yardModels() === 0 && props.group.children.filter((o) => o.isMesh).length === 0 && sunk() === 0 && solid() === 1);
+  yards.update(far);
+});
+
 console.log(checks + ' collide checks passed');
