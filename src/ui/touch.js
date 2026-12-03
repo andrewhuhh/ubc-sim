@@ -295,9 +295,6 @@ export class TouchControls {
     };
     if (!prompt.hidden) add(prompt.innerHTML);
     for (const k of document.querySelectorAll('#club-hud [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
-    const lobby = !$('run').hidden && $('run').dataset.lobby;
-    if (lobby === 'wait' || lobby === 'ready') out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });
-    if (!$('run').hidden && /^Hold /.test($('run-foot').textContent)) out.push({ key: K.code('race'), text: 'Hold to give up', hold: true });
     return out;
   }
 
