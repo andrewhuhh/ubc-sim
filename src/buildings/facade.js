@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial, PAINT } from '../render/paint.js';
+import { GLASS, GLASS_GLSL } from '../render/glass.js';
 
 export const FACADE_STYLES = { standard: 0, modern: 1, glass: 2, gothic: 3, timber: 4, house: 5 };
 export const FLAG = { storefront: 1, alt: 2, shutters: 4, pairs: 8 };
@@ -28,6 +29,7 @@ const FRAG_DECL = [
   'vec2 facDh = vec2( 0.0 );',
   'float facGlass = 0.0;',
   'float facPane = 0.0;',
+  'float facPaneH = 0.0;',
   'vec4 facWinR = vec4( 0.0 );',
   'float facLit = 0.0;',
   'vec3 facLitCol = vec3( 1.0 );',
@@ -157,6 +159,7 @@ const FRAG_DECL = [
   '  float h1 = fHash( vec2( ci, fi ) + seed * 7.13 );',
   '  float h2 = fHash( vec2( fi, ci ) + seed * 3.71 + 11.0 );',
   '  float lit = step( h1, ground > 0.5 ? 0.45 : 0.3 ) * ( 0.65 + 0.35 * fract( h1 * 17.0 ) );',
+  '  facPaneH = fract( h1 * 31.7 + h2 + step( 0.0, px ) * 0.37 );',
   '  facLitCol = h2 < 0.15 ? vec3( 0.8, 0.88, 1.0 ) : mix( vec3( 1.0, 0.78, 0.48 ), vec3( 1.0, 0.92, 0.76 ), h2 );',
   '  vec3 frame = vec3( 0.9, 0.9, 0.87 );',
   '  vec3 glass = fGlassCol( 0.5, h2 );',
@@ -292,10 +295,10 @@ const EMIT = [
   '  vec3 vw = normalize( vPaintPos - cameraPosition );',
   '  vec3 rw = reflect( vw, nw );',
   '  float fres = 0.25 + 0.75 * pow( 1.0 - saturate( dot( -vw, nw ) ), 3.0 );',
-  '  vec3 refl = mix( vec3( 0.06, 0.07, 0.08 ), uSkyTint, smoothstep( -0.05, 0.3, rw.y ) );',
-  '  totalEmissiveRadiance += refl * fres * facGlass * 0.45 * ( 1.0 - uGlow * 0.7 );',
+  '  vec3 refl = uGlass.x > 0.5 ? glassEnv( rw, facPaneH ) : mix( vec3( 0.06, 0.07, 0.08 ), uSkyTint, smoothstep( -0.05, 0.3, rw.y ) );',
+  '  totalEmissiveRadiance += refl * fres * facGlass * ( 0.45 + 0.3 * uGlass.x ) * ( 1.0 - uGlow * 0.7 );',
   '  totalEmissiveRadiance += facLitCol * facLit * uGlow;',
-  '  totalEmissiveRadiance += facRoom * facPane;',
+  '  totalEmissiveRadiance += facRoom * facPane * ( 1.0 - ( 0.55 + 0.4 * fres ) * ( 1.0 - uGlow ) * uGlass.x );',
   '}',
 ].join('\n');
 
@@ -387,12 +390,13 @@ export function facadeMaterial(style) {
     base(shader, renderer);
     shader.uniforms.uGlow = GLOW;
     Object.assign(shader.uniforms, ROOM);
-    Object.assign(shader.uniforms, GROUNDED);
+    Object.assign(shader.uniforms, GROUNDED, GLASS);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall;\nvFac = aFacade;\nvSeed = aSeed;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_DECL)
+      .replace('void main() {', GLASS_GLSL + '\nvoid main() {')
       .replace('#include <color_fragment>', COLOR)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( uFacTex > 0.5 ) normal = lookBump( -vViewPosition, normal, facDh );')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.12, facGlass );')

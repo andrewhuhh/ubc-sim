@@ -9,9 +9,10 @@ import { paintMaterial, readable } from '../../render/paint.js';
 import { bindings as K } from '../../core/bindings.js';
 import { PRODUCE, RIPE as MONTHS, pickable } from './farmproduce.js';
 import { OrderBoard } from './orderboard.js';
+import { heldModel } from '../carry/carrymodels.js';
 import { nameOf } from '../../economy/prices.js';
 import { add as stash, pack } from '../../economy/inventory.js';
-import { saves } from '../../net/saves.js';
+import { stat } from '../../core/stats.js';
 import { gameNow } from '../../net/clock.js';
 
 const NEAR = 22, NEAR_LOW = 1300, NEAR_TALL = 500, RIPE = 36, CHICKENS = 14, BASKET = 10, ACTIVE = 260, DETAIL = 1100;
@@ -525,8 +526,6 @@ function signGeometry(list) {
   return g;
 }
 
-const load = () => saves.get('farm', { best: 0 });
-
 export class Farm {
   constructor(ctx) {
     this.ctx = ctx;
@@ -536,9 +535,9 @@ export class Farm {
     this.picked = new Set();
     this.shown = [];
     this.target = -1;
-    this.total = 0;
-    this.saved = load();
-    saves.onReplace('farm', () => { this.saved = load(); });
+    this.carry = null;
+    this.carryKey = '';
+    this.carryW = 0;
     this.fx = this.fz = this.rx = this.rz = Infinity;
     this.t = 0;
     this.clucks = 2;
@@ -557,7 +556,6 @@ export class Farm {
     this.finish(props, leaves, film, wire, signs);
     this.buildDynamic();
     this.buildBoard();
-    this.buildHud();
     this.bindInput();
   }
 
@@ -1018,21 +1016,6 @@ export class Farm {
     this.hens.instanceMatrix.needsUpdate = true;
   }
 
-  buildHud() {
-    const hud = document.getElementById('hud');
-    const el = (id, html) => {
-      const e = document.createElement('div');
-      e.id = id;
-      e.className = 'ui-card';
-      e.hidden = true;
-      e.innerHTML = html;
-      hud.append(e);
-      return e;
-    };
-    this.hud = el('farm-hud', '<div class="rh-head"><span>Harvest basket</span><b class="fh-count">0/' + BASKET + '</b></div><div class="ui-meter thin"><i></i></div><div class="rh-stats"><span>In basket <b class="fh-value">0</b></span><span>Packed <b class="fh-total">0</b></span><span>Best <b class="fh-best">0</b></span></div>');
-    this.ui = { count: this.hud.querySelector('.fh-count'), bar: this.hud.querySelector('.ui-meter i'), value: this.hud.querySelector('.fh-value'), total: this.hud.querySelector('.fh-total'), best: this.hud.querySelector('.fh-best') };
-  }
-
   bindInput() {
     addEventListener('keydown', (e) => {
       if (!K.is(e, 'interact') || e.repeat || isTyping(e) || this.ctx.state() !== 'play' || document.body.matches('.held-open')) return;
@@ -1045,18 +1028,11 @@ export class Farm {
     return !!this.plan && !P.riding && !P.swimming && !interiors?.inside && !interiors?.prompt && !this.ctx.bikeNear?.() && !this.ctx.busy?.();
   }
 
-  value() {
-    return this.basket.reduce((s, b) => s + b[2], 0) + 5 * (new Set(this.basket.map((b) => b[0])).size - 1);
-  }
-
   act() {
     if (!this.canAct()) return false;
     if (this.board.focus) return this.board.act();
     if (this.target < 0) return false;
-    if (this.basket.length >= BASKET) {
-      this.ctx.toast('Basket full · pack it at the order board', 2000);
-      return true;
-    }
+    if (this.basket.length >= BASKET) return true;
     const it = this.shown[this.target];
     const item = this.pickOf(it.k);
     const stored = stash({ k: 'produce', id: item[0] });
@@ -1067,39 +1043,45 @@ export class Farm {
     this.picked.add(it.k);
     this.basket.push([...item, stored.u]);
     this.pickSound(it.x, it.z, item[3]);
-    if (this.basket.length >= BASKET) {
-      this.ctx.sound?.chime?.([523, 659, 784]);
-      this.ctx.toast('Basket full · pack it at the order board', 2400);
-    }
+    if (this.basket.length >= BASKET) this.ctx.sound?.chime?.([523, 659, 784]);
     this.refreshProduce(this.ctx.player.pos.x, this.ctx.player.pos.z);
     this.target = -1;
-    this.syncHud();
     return true;
   }
 
   pack() {
     if (!this.basket.length) return;
-    const v = this.value();
-    this.total += v;
-    const best = this.total > (this.saved.best || 0);
-    if (best) {
-      this.saved.best = this.total;
-      saves.set('farm', this.saved);
-    }
-    const packed = pack(this.basket.map((b) => b[4]))?.items ?? [];
-    this.basket = [];
+    const packed = pack(this.basket.map((b) => b[4]));
+    if (!packed) return this.ctx.toast('Could not pack that', 1600);
     this.ctx.sound?.chime?.([523, 659, 784, 1047]);
-    this.ctx.toast((packed.length ? 'Packed ' + packed.length + ' item' + (packed.length === 1 ? '' : 's') + ' into a UBC Farm basket' : 'Basket tallied') + ' · ' + v + ' points' + (best ? ' · new farm best!' : ''), 3600);
-    this.syncHud();
+    stat('farm.baskets');
+    this.basket = [];
+    this.ctx.hold?.(packed);
+    this.ctx.toast('Packed. Sell it at Farm Gate Produce or fill an order', 3000);
   }
 
-  syncHud() {
-    const n = this.basket.length;
-    this.ui.count.textContent = n + '/' + BASKET;
-    this.ui.bar.style.width = (n / BASKET) * 100 + '%';
-    this.ui.value.textContent = n ? this.value() : 0;
-    this.ui.total.textContent = this.total;
-    this.ui.best.textContent = this.saved.best || 0;
+  /** The basket in the player's hands, filling with what they pick. */
+  hands(dt) {
+    const av = this.ctx.avatar, P = this.ctx.player;
+    if (!av) return;
+    const ok = this.basket.length > 0 && !P.riding && !P.swimming && !P.driving && !this.ctx.held?.() && !this.ctx.busy?.() && (!av.prop || av.prop === this.carry?.object);
+    this.carryW += ((ok ? 1 : 0) - this.carryW) * (1 - Math.exp(-10 * dt));
+    if (ok) {
+      const key = this.basket.map((b) => b[0]).join(',');
+      if (key !== this.carryKey) {
+        this.carryKey = key;
+        this.carry = heldModel({ k: 'basket', id: 'farm', items: this.basket.map((b) => b[0]) }, null);
+      }
+    }
+    if (!this.carry) return;
+    if (!ok && (this.carryW < 0.02 || this.ctx.held?.())) {
+      this.carryW = 0;
+      if (av.prop === this.carry.object) av.detachFromHands();
+      this.carry = null;
+      this.carryKey = '';
+      return;
+    }
+    av.attachToHands(this.carry.object, 'showTwo', this.carryW);
   }
 
   audio(x, z) {
@@ -1148,6 +1130,7 @@ export class Farm {
 
   update(dt) {
     if (!this.plan) return;
+    this.hands(dt);
     const P = this.ctx.player.pos, b = this.plan.box;
     const near = P.x > b[0] - ACTIVE && P.x < b[2] + ACTIVE && P.z > b[1] - ACTIVE && P.z < b[3] + ACTIVE;
     const shown = Math.hypot(Math.max(0, b[0] - P.x, P.x - b[2]), Math.max(0, b[1] - P.z, P.z - b[3])) < DETAIL;
@@ -1159,7 +1142,6 @@ export class Farm {
         this.shown = [];
         this.target = -1;
         this.fx = this.rx = Infinity;
-        this.hud.hidden = true;
         this.board.root.visible = false;
         this.board.focus = null;
       }
@@ -1194,9 +1176,6 @@ export class Farm {
     if (this.target >= 0) this.produceMatrix(this.target, this.shown[this.target].k, 1.12 + 0.12 * Math.sin(this.t * 7));
     if (prev >= 0 || this.target >= 0) this.produce.instanceMatrix.needsUpdate = true;
     this.board.update(dt, this.ctx.player);
-    const show = this.basket.length > 0 || (this.target >= 0 && this.canAct());
-    if (show && this.hud.hidden) this.syncHud();
-    this.hud.hidden = !show;
   }
 }
 
