@@ -114,10 +114,12 @@ export class BlackjackTables {
       if (t.phase !== 'bet') return no('closed');
       if (seat.bet) return no('placed');
       if (!Number.isSafeInteger(c0) || c0 < BJ.min) return no('min');
-      const r = await tableMove(this.casino.env, seat.account, this.key(t, seat, 'bet'), -c0, 'blackjack', now);
+      const key = this.key(t, seat, 'bet');
+      const r = await this.casino.stake('bj', seat.account, key, c0, 'blackjack');
       if (!r.ok) return no(r.err);
       ok();
       return this.change(t, () => {
+        this.casino.drop(key);
         seat.bet = c0;
         if (t.seats.every((x) => !x || x.bet)) t.until = Math.min(t.until, now + this.ms.rush);
       });
@@ -130,13 +132,15 @@ export class BlackjackTables {
     if (!MOVES.has(kind)) return no('bad_action');
     if (t.phase !== 'play' || t.turn?.[0] !== i) return no('turn');
     const h = seat.hands[t.turn[1]];
+    const key = this.key(t, seat, kind);
     if (kind === 'double' || kind === 'split') {
       if (h.cards.length !== 2 || (kind === 'split' && (seat.hands.length !== 1 || bjValue(h.cards[0]) !== bjValue(h.cards[1])))) return no('not_allowed');
-      const r = await tableMove(this.casino.env, seat.account, this.key(t, seat, kind), -h.bet, 'blackjack', now);
+      const r = await this.casino.stake('bj', seat.account, key, h.bet, 'blackjack');
       if (!r.ok) return no(r.err);
     }
     ok();
     return this.change(t, () => {
+      this.casino.drop(key);
       if (kind === 'hit') h.cards.push(this.draw(t));
       else if (kind === 'stand') h.done = true;
       else if (kind === 'double') {
@@ -157,7 +161,7 @@ export class BlackjackTables {
     await fn();
     if (!this.tables.has(t.id)) return;
     if (JSON.stringify(t) !== before) {
-      await this.casino.ctx.storage.put('bj:' + t.id, t);
+      await this.casino.store('bj:' + t.id, t);
       this.show(t);
     }
     if (t.owe.length) await this.pay(t);
@@ -296,7 +300,7 @@ export class BlackjackTables {
       const m = await tableMove(this.casino.env, o.account, o.key, o.c, 'blackjack');
       if (!m.ok && m.err === 'busy') continue;
       t.owe = t.owe.filter((x) => x !== o);
-      await this.casino.ctx.storage.put('bj:' + t.id, t);
+      await this.casino.store('bj:' + t.id, t);
       if (!m.ok || m.dup) continue;
       for (const c of this.casino.conns()) if (c.account === o.account) this.casino.text(c, ['paid', 'bj', m.c]);
     }

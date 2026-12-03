@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { CASINO, NEWS } from '../src/net/protocol.js';
 import { WHEEL, BIG_SIX, rand, rouletteReturn, chuckReturn, bigSixReturn } from '../src/activities/casino/rules.js';
 import { cleanBets, rouletteSpot, diceFace, bigSixSpot, ROULETTE, DICE, BIG6 } from '../src/activities/casino/house.js';
-import { tableMove } from './econ.js';
+import { tableMove, tableUndo } from './econ.js';
 import { logAnomaly } from './save.js';
 import { announce, roundEvent } from './news.js';
 import { BlackjackTables } from './blackjack.js';
@@ -24,7 +24,8 @@ const GAMES = {
  * One room's casino. The server deals every table here: players hold one WebSocket each (hibernation API),
  * subscribe to the tables they are at or watching, and bet through it. Stakes and payouts go through the account's
  * wallet with tableMove (server/econ.js), keyed per move so nothing applies twice. Round state is kept in storage,
- * so a restart mid-round still draws and pays it.
+ * so a restart mid-round still draws and pays it. Every table takes its stakes through stake(), which records the intent
+ * in storage ('pend') before the wallet moves, so a stake the table never kept goes back even across a restart.
  */
 export class Casino extends DurableObject {
   constructor(ctx, env) {
@@ -33,6 +34,8 @@ export class Casino extends DurableObject {
     this.k = this.timing.round / CASINO.round;
     this.byWs = new WeakMap();
     this.rounds = {};
+    this.pend = [];
+    this.flying = new Set();
     this.bj = new BlackjackTables(this);
     this.poker = new PokerTable(this, this.k);
     this.liars = new LiarsTable(this, this.k);
@@ -41,6 +44,7 @@ export class Casino extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       for (const id of Object.keys(GAMES)) this.rounds[id] = (await ctx.storage.get('round:' + id)) || { r: 0, bets: {}, hist: [], owe: [] };
       this.room = (await ctx.storage.get('room')) || '';
+      this.pend = (await ctx.storage.get('pend')) || [];
       await this.bj.load();
       await this.poker.load();
       await this.liars.load();
@@ -159,15 +163,16 @@ export class Casino extends DurableObject {
     const st = await this.current(id, now);
     if ((st.bets[c.account]?.staked || 0) + b.total < g.min) return this.text(c, ['no', id, seq, 'min']);
     const key = id + ':' + r + ':' + c.account + ':' + crypto.randomUUID();
-    const m = await tableMove(this.env, c.account, key, -b.total, g.game, now);
+    const m = await this.stake(id, c.account, key, b.total, g.game);
     if (!m.ok) return this.text(c, ['no', id, seq, m.err]);
     if (st.out || this.rounds[id] !== st || !this.open(id, r, Date.now())) {
-      await tableMove(this.env, c.account, key + ':back', b.total, g.game);
+      await this.unstake();
       return this.text(c, ['no', id, seq, 'closed']);
     }
     const mine = (st.bets[c.account] ||= { name: c.name, bets: {}, staked: 0 });
     for (const [k, v] of Object.entries(b.bets)) mine.bets[k] = (mine.bets[k] || 0) + v;
     mine.staked += b.total;
+    this.drop(key);
     await this.save(id);
     this.text(c, ['ok', id, seq, mine.bets]);
     this.felt(id);
@@ -180,10 +185,54 @@ export class Casino extends DurableObject {
     const mine = st.bets[c.account];
     if (!mine) return this.text(c, ['ok', id, seq, {}]);
     delete st.bets[c.account];
+    st.owe.push({ account: c.account, c: mine.staked, key: id + ':' + r + ':' + c.account + ':clear:' + crypto.randomUUID(), game: g.game, name: mine.name });
     await this.save(id);
-    const m = await tableMove(this.env, c.account, id + ':' + r + ':' + c.account + ':clear:' + crypto.randomUUID(), mine.staked, g.game, now);
-    this.text(c, m.ok ? ['ok', id, seq, {}] : ['no', id, seq, m.err]);
+    this.text(c, ['ok', id, seq, {}]);
     this.felt(id);
+    await this.payOwed(id);
+  }
+
+  /**
+   * Takes a stake of c cents from an account's wallet for table id, with the intent stored first. The table keeps the
+   * stake by calling drop(key) before the save() that puts it on the table, which writes both at once; a stake it
+   * never keeps goes back through unstake(). Returns what tableMove returns.
+   */
+  async stake(id, account, key, c, game) {
+    this.pend.push({ id, account, key, c, game });
+    this.flying.add(key);
+    try {
+      await this.ctx.storage.put('pend', this.pend);
+      await this.arm();
+      const m = await tableMove(this.env, account, key, -c, game);
+      if (!m.ok) {
+        this.drop(key);
+        await this.ctx.storage.put('pend', this.pend);
+      }
+      return m;
+    } finally {
+      this.flying.delete(key);
+    }
+  }
+
+  drop(key) {
+    this.pend = this.pend.filter((o) => o.key !== key);
+  }
+
+  /** Takes back every stake no table kept and none is still asking for (tableUndo); one that fails waits for the next alarm. */
+  async unstake() {
+    for (const o of [...this.pend]) {
+      if (this.flying.has(o.key) || !this.pend.includes(o)) continue;
+      const m = await tableUndo(this.env, o.account, o.key, -o.c, o.game).catch(() => ({ ok: false }));
+      if (!m.ok) continue;
+      this.drop(o.key);
+      await this.ctx.storage.put('pend', this.pend);
+      if (m.c) for (const c of this.conns()) if (c.account === o.account) this.text(c, ['paid', o.id, m.c]);
+    }
+  }
+
+  /** Stores key k with the stakes still pending, in one write. */
+  store(k, v) {
+    return this.ctx.storage.put({ [k]: v, pend: this.pend });
   }
 
   /** Draws the table's round, records what each player is owed, tells the table, then pays. */
@@ -250,13 +299,13 @@ export class Casino extends DurableObject {
   }
 
   save(id) {
-    return this.ctx.storage.put('round:' + id, this.rounds[id]);
+    return this.store('round:' + id, this.rounds[id]);
   }
 
   /** Wakes at the next draw while anyone watches a table, has bets down or is owed money. */
   async arm() {
     const now = Date.now(), rounds = Object.values(this.rounds);
-    const owed = rounds.some((st) => st.owe.length);
+    const owed = this.pend.length || rounds.some((st) => st.owe.length);
     let at = Math.min(this.bj.next(now) ?? Infinity, this.poker.due(now) ?? Infinity, this.liars.due(now) ?? Infinity);
     if (owed) at = Math.min(at, now + RETRY_MS);
     for (const id of Object.keys(GAMES)) {
@@ -274,6 +323,7 @@ export class Casino extends DurableObject {
 
   async alarm() {
     const now = Date.now();
+    if (this.pend.length) await this.unstake();
     for (const id of Object.keys(GAMES)) {
       if (this.rounds[id].owe.length) await this.payOwed(id);
       const st = await this.current(id, now), { round, draw } = this.clock(id);
