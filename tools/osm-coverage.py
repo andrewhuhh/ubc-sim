@@ -168,7 +168,7 @@ FAMILIES = [
      lambda d: count(d["roads"], "o"), "roads o (1 along the line, -1 against)"),
     ("Road control and road attributes", "lanes", lambda t: t.get("highway") in ROAD_CLASSES and "lanes" in t, lambda d: count(d["roads"], "l"), "roads l"),
     ("Road control and road attributes", "maxspeed", lambda t: t.get("highway") in ROAD_CLASSES and "maxspeed" in t, lambda d: count(d["roads"], "v"), "roads v (km/h)"),
-    ("Road control and road attributes", "turn:lanes / bus:lanes", lambda t: any(k.startswith(("turn:lanes", "bus:lanes")) for k in t), lambda d: 0, "not kept"),
+    ("Road control and road attributes", "turn:lanes / bus:lanes", lambda t: any(k.startswith(("turn:lanes", "bus:lanes")) for k in t), lambda d: sum(1 for r in d["roads"] if r.get("tf") or r.get("tb") or r.get("bl")), "roads tf/tb turn arrows per lane, bl bus lanes on one-ways"),
     ("Road control and road attributes", "parking:both / left / right", lambda t: any(k.startswith("parking:") for k in t) and "highway" in t,
      lambda d: 0, "not kept here (tagged parking lanes feed parked cars, --vehicles)"),
     ("Road control and road attributes", "cycleway / cycleway:left / right / both", lambda t: t.get("highway") in ROAD_CLASSES and any(k.startswith("cycleway") for k in t), lambda d: sum(1 for r in d["roads"] if r.get("c")), "roads c: painted and shared cycle lanes by side (separate tracks are their own paths)"),
