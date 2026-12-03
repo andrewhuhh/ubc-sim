@@ -19,7 +19,7 @@ export function pieceColors(p, c) {
 /** Whether a piece shows as the hue-shifting Prismatic variant. */
 export const prismatic = (p, c) => !!(p.chroma && p.chroma[c]?.[0] === 'Prismatic');
 
-/** A wrapped parcel in a box's paper and string. set(open, snap) runs the unwrap from 0 to 1. */
+/** A wrapped parcel in a box's paper and string. set(open, snap) runs the unwrap from 0 to 1; dispose() frees its geometry and materials but keeps the cached label texture. */
 export function makeParcel(boxId) {
   const box = BOX[boxId] || {}, paper = mat(box.paper || '#c8b89a'), inner = mat(new THREE.Color(box.paper || '#c8b89a').multiplyScalar(0.62)), cord = mat(box.string || '#5a3a22', { roughness: 0.7 });
   const g = new THREE.Group(), { w, h, d } = P, t = 0.008;
@@ -51,7 +51,7 @@ export function makeParcel(boxId) {
   flap(w, d / 2 + 0.004, 0, -d / 2, 'x', 1, 0.009);
   flap(w, d / 2 + 0.004, 0, d / 2, 'x', -1, 0.011);
   const reserve = box.tier === 'reserve', twine = box.tier === 'cloth' || !box.tier, gold = mat('#d4a52a', { roughness: 0.3, metalness: 0.8 });
-  const tie = reserve ? gold : cord, string = new THREE.Group(), s = twine ? 0.014 : 0.01, rw = twine ? s : 0.042, top = h / 2 + 0.012;
+  const tie = reserve ? gold : cord, wax = mat('#a8322a', { roughness: 0.5 }), string = new THREE.Group(), s = twine ? 0.014 : 0.01, rw = twine ? s : 0.042, top = h / 2 + 0.012;
   add(string, tie, w + 0.02, s, rw, 0, top, 0);
   add(string, tie, rw, s, d + 0.02, 0, top, 0);
   for (const sx of [-1, 1]) add(string, tie, s, h + 0.03, rw, sx * (w / 2 + 0.008), 0, 0);
@@ -64,7 +64,7 @@ export function makeParcel(boxId) {
     string.add(loop);
   }
   if (reserve) {
-    const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 16), mat('#a8322a', { roughness: 0.5 }));
+    const seal = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.012, 16), wax);
     seal.position.set(0, top + 0.012, 0);
     string.add(seal);
     for (const y of [-h / 2, h / 2 - 0.006]) {
@@ -74,10 +74,17 @@ export function makeParcel(boxId) {
   }
   const label = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.11), readable(new THREE.MeshStandardMaterial({ map: labelTexture(box), transparent: true, roughness: 0.8 })));
   label.position.set(w / 4 + 0.01, -0.01, d / 2 + t / 2 + 0.003);
+  label.userData.shared = true;
   g.add(label);
   string.children.forEach((o) => { o.userData.home = o.position.clone(); });
   g.add(string);
+  const materials = [paper, inner, cord, gold, wax, label.material];
+  const dispose = () => {
+    g.traverse((o) => o.geometry?.dispose());
+    for (const m of materials) m.dispose();
+  };
   g.userData.parcel = true;
+  g.userData.dispose = dispose;
   const set = (open, snap) => {
     for (const [i, f] of flaps.entries()) {
       const k = THREE.MathUtils.smoothstep(open, i * 0.12, 0.55 + i * 0.12);
@@ -92,7 +99,7 @@ export function makeParcel(boxId) {
     }
   };
   set(0, 0);
-  return { group: g, set, top: h / 2, materials: [paper, inner, cord, gold, label.material] };
+  return { group: g, set, top: h / 2, materials, dispose };
 }
 
 const GLYPHS = {

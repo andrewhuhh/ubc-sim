@@ -28,6 +28,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/emitter-check.mjs`: walking loops through campus leaves the same light emitters registered, so rebuilt building cells replace their door lights instead of piling them up.
   - `node tools/world-check.mjs`: bakes the world tiles and checks they put each district's data back together exactly.
   - `node tools/data-check.mjs`: a rebuilt `data/campus.json` keeps every top-level key and furniture kind `origin/main` has.
+  - `node tools/parcels-check.mjs`: 100 cancelled parcels, a finished local and remote opening and dropped previews free their own geometry and materials, keep the shared label textures, and leave no discarded label lit by the night glow.
   - `node tools/owner-check.mjs`: lamps, vegetation, parked cars and furniture built inside `own(key)` (`world/owner.js`) leave the collider and emitter registries as they found them after `release(key)`, so a streamed tile can be unloaded.
   - `find src -name '*.js' -print0 | xargs -0 -n1 node --check`: syntax.
 

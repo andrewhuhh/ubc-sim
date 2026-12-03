@@ -248,6 +248,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Parcels free their geometry and materials when an opening is cancelled or finishes (yours or a nearby player's), and when a parcel thumbnail or a sold parcel on a stall tray or order-board crate is dropped, so discarded labels no longer pile up and keep lighting at night; the shared label textures are kept. `tools/parcels-check.mjs` covers it.
 - Suburban house roofs join cleanly where wings meet (no hip ends crossing each other or eaves poking through the next roof, closed gable ends at the joins), use a 0.5 m eave, and come in lighter, varied shingle colours instead of near-black.
 - Coastal cutthroat trout can be caught at the Southwest beaches again.
 - Switching camera views in a vehicle no longer flashes through first person: the view blend now checks for walls from the vehicle pivot instead of the cockpit seat, so the camera moves straight to the next distance.
