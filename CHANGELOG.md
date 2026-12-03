@@ -8,6 +8,13 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Five specialty fishing rods, one at each of five fish buyers and equipped from the backpack's Tools: the Long-Cast Surf Rod (Searchlight Seafood), Hair-Trigger Jig Rod (Jetty Catch), Redline Braid Rod (Booming Grounds), Predator Live-Bait Rig (Land's End Fish) and Glass Hot-Hand Rod (Marisol's Catch). Each trades a harder cast, hook, fight or streak for a bigger payoff, all checked by the server; `tools/rods-check.mjs` covers them.
+- Streaming: with `?tiles=1` the grass mask covers only the 3×3 tiles around the player instead of the whole map, and after a teleport the near ground cover and grass mask paint at once instead of over several frames.
+- `docs/UI-SYSTEM.md`, the UI primitives: spacing roles (inset, gap, section) on the 4 px scale, type roles, radii by component size, surfaces and gold rules, icon and hit sizes, motion by role, and component anatomy. `tools/ui-check.mjs` now also ratchets raw offsets, sizes, radii and font families, and fails on an undefined `--ui-*` token.
+- Streaming: with `?tiles=1` the ground-cover texture is full resolution only for the 3×3 tiles around the player (`world/nearcover.js`) and quarter resolution beyond, instead of full resolution over the whole map.
+- Workers preview deployments are deleted when their PR closes, and a daily sweep removes any whose branch has no open PR (`.github/workflows/preview-cleanup.yml`), so previews no longer use up the account's Durable Object namespace limit.
+- Farm order board: the market has a chalkboard with four standing orders (picked produce, a packed basket, a grown crop and a rare crop) on their own timers. Aim at a slip and press E to fill it for 2.2 to 3.5 times the shop price, and aim at the basket to pack your picks. Filling orders is checked and paid by the server, with its own payout cap.
+- Streaming step 3, ground first: with `?tiles=1` the road and area ground mesh builds per 512 m tile near the player and unloads behind them (`world/tiles.js`), and the far ground shows roads and areas through the ground-cover texture. Without the flag nothing changes. `docs/STREAMING.md` records that the planning bake is deferred.
 - The world draws at 20 frames a second while the game window is unfocused, the title screen covers it or the notebook is open, instead of at full rate behind them.
 - Settings → Display → Frame rate caps the game at 30, 60 (the default), 90 or 120 frames a second, or Display to draw every refresh as before. On a high-refresh monitor this cuts GPU load by more than half.
 - Streaming step 2: `world/owner.js` ownership scopes. Colliders and light emitters registered inside `own(key, fn)` are recorded under that key, and `release(key)` removes them all, which is how a streamed tile will unload; `tools/owner-check.mjs` proves it for four builders. Nothing calls it in the game yet.
@@ -137,6 +144,13 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - Glass reads as glass by day: windows, curtain walls, storefronts and landmark glazing reflect a hazy horizon, drifting clouds and a dark skyline band, each pane tilted slightly differently, and interiors dim at grazing angles instead of glowing as flat white boxes. Nights are unchanged; Low keeps the old flat tint.
+- Fewer draw calls around Main Mall and over campus (about 75 fewer at each): the clock tower's faces and tick marks and the flagpoles' poles and bases are merged into the landmark meshes, empty kerbside cart meshes are hidden, and with `?tiles=1` each ground tile is one mesh.
+- Your bike no longer appears on the minimap or map, and it no longer spawns when you load in; call it with the bike key.
+- Faster, smoother load: the world is no longer drawn behind the title backdrop while shaders warm up. Each hidden frame blocked on every program still compiling, which stalled the name and look screens and, on software rendering, doubled the time until Play works (about 50 s down to 25 s on the cloud VM).
+- The farm basket is carried in your hands and fills with what you pick. The Harvest basket card, the basket points and the basket-full toasts are gone, and the notebook counts baskets packed instead of a best score.
+
+- The market's season card is now the order board's Picking now line, which lists only what can be picked this month.
+- Seed cabinets are real drawers: aim at a drawer to take its seed, with the offers and restock time on the cabinet. Planting uses the packet you hold (or your last seed), and the seed picker is gone. Cabinets restock every hour instead of every three.
 - High and Ultra draw at most about 3.7 million pixels (2560×1440) at 100% render scale, so a 4K or high-DPI screen no longer shades 8 million pixels a frame; screens at or below 1440p are unchanged.
 - `indexLots` no longer writes `b` and `box` onto the lot records from `data/lots.json`: a lot's building is in the new `byLot` map and the bounds stay internal.
 - Balcony railings are one see-through textured card per side instead of separate rails and balusters, about a twentieth of the triangles.
@@ -231,6 +245,10 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Coastal cutthroat trout can be caught at the Southwest beaches again.
+- Switching camera views in a vehicle no longer flashes through first person: the view blend now checks for walls from the vehicle pivot instead of the cockpit seat, so the camera moves straight to the next distance.
+- Students and townsfolk walk on sidewalks and paths instead of down the middle of roads, and cross roads only at crossings and corners.
+- Picking produce and taking seeds with a full backpack no longer counts as picked or claimed.
 - Tree trunks and limbs near the camera, or between the camera and the player, now fade out as a whole tree in one short dissolve instead of holding a stippled band along the trunk.
 - Bronze statues and metal artworks no longer render almost black (there is no environment map for metals to reflect).
 - Tree and shrub leaves close to the camera, or between the camera and you, now fade fully out instead of hanging as a green 50% stipple over the view; the short fade band left uses a finer, less regular dither.
