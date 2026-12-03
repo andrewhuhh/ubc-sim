@@ -5,6 +5,7 @@ import { reserve } from '../world/clear.js';
 import { addEmitter } from '../render/emitters.js';
 import { bake } from '../world/furniture.js';
 import { TOUCH } from '../core/quality.js';
+import { scatterShrubs } from '../world/vegetation.js';
 
 const NAME = 'UBC River';
 const POOLS = 7;
@@ -118,6 +119,10 @@ export function addTerraces({ data, group, paint }) {
     const [x, z] = at(s, tc);
     reserve(x, z, half + 0.5);
     own.reserves.push([x, z, half + 0.5]);
+  }
+  for (const side of [-1, 1]) {
+    const a = tc + side * (half + 2.3), b = tc + side * (half + 14);
+    scatterShrubs([...at(s0, a), ...at(s0 + L, a), ...at(s0 + L, b), ...at(s0, b)], 0.05, { seed: side > 0 ? 1241 : 1242, size: [0.35, 0.85], height: [0.5, 1.4] });
   }
 
   const stoneMesh = new THREE.Mesh(bake(stone), paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })));

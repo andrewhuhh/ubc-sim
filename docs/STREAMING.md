@@ -18,7 +18,7 @@ From [PERF.md](PERF.md), desktop RTX 2070, high preset:
 - After boot: 760 MB JS heap, 211 MB GPU buffers, 328 MB GPU textures. The phone build only gets this down to 640 MB heap and 460 MB GPU.
 - 116 MB of textures are whole-map canvases sized from `data.bounds` (terrain cover 53 MB, map image 33 MB, grass mask 18 MB, another 13 MB). They grow with the map's area.
 - Merged whole-map meshes are drawn from everywhere: the far building shell (about 165k triangles, 13 draws plus 11 shadow draws) and the landmarks (100–140k triangles, about 120 draws) show up even from the forest 1.5 km away.
-- Frame time on a desktop GPU is about 7 ms at every vantage, so streaming is about memory and boot, not desktop frame rate. Phone frame times are pending (see PERF.md).
+- Frame time on a desktop GPU is about 7 ms at every vantage, so streaming is about memory and boot, not desktop frame rate. Real-phone times weren't measured (see PERF.md).
 
 ## Tile size and grid
 

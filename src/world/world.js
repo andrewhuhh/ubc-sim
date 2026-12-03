@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { paintMaterial, setReadableGlow } from '../render/paint.js';
+import { PAINT, paintMaterial, setReadableGlow } from '../render/paint.js';
+import { QUALITY } from '../core/quality.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
 import { addTerraces } from '../landmarks/terraces.js';
@@ -9,6 +10,7 @@ import { addTrees, plantCampus } from './trees.js';
 import { addVegetation, pruneRealTrees } from './vegetation.js';
 import { addLamps } from './lamps.js';
 import { addSignage } from './signage.js';
+import { addAmenities } from './amenities.js';
 import { addPools } from './pools.js';
 import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
@@ -27,6 +29,8 @@ import { addStorefronts } from '../buildings/storefronts.js';
 import { indexLots } from './lotdata.js';
 import { addYards } from './yards.js';
 import { addKerbside } from './kerbside.js';
+import { addBackyards } from './backyards.js';
+import { addStreetLights, residentialRoads } from './streetlights.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -184,7 +188,7 @@ function poiMeshes(group, pois) {
   const stone = paintMaterial(new THREE.MeshStandardMaterial({ color: '#cfc8bb', roughness: 0.8 }));
   const water = stillWater({ color: '#6cc4e8', roughness: 0.1, metalness: 0.1, emissive: '#1d5f80', emissiveIntensity: 0.4 });
   const spray = new THREE.MeshStandardMaterial({ color: '#d8f1ff', transparent: true, opacity: 0.55, roughness: 0.1, depthWrite: false });
-  const bronze = paintMaterial(new THREE.MeshStandardMaterial({ color: '#8c6a3f', roughness: 0.35, metalness: 0.7 }));
+  const bronze = paintMaterial(new THREE.MeshStandardMaterial({ color: '#8c6a3f', roughness: 0.45, metalness: 0.35 }));
   const wood = paintMaterial(new THREE.MeshStandardMaterial({ color: '#7b5a3c', roughness: 0.9 }));
   const totemColors = ['#7a2e22', '#1f2a2e', '#2f6f6a', '#d8c49a'].map((c) => paintMaterial(new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 })));
   const add = (mesh, x, y, z) => {
@@ -378,15 +382,19 @@ export function buildWorld(data, renderer) {
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);
+  const backyards = DISTRICT === 'ubc' ? addBackyards({ data, lots, group }) : { update() {} };
   bootMark('trees', group);
   const grass = addGrass(data, group);
   bootMark('grass', group);
   const plants = addVegetation(data, group);
   bootMark('vegetation', group);
-  const lamps = addLamps(data, group, paintMaterial);
+  const streetLights = DISTRICT === 'ubc' ? addStreetLights({ data, lots, group, paint: paintMaterial }) : { heads: [], update() {}, setGlow() {} };
+  const lamps = addLamps(data, group, paintMaterial, DISTRICT === 'ubc' ? residentialRoads(data, lots) : null, streetLights.heads);
   bootMark('lamps', group);
   const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
   bootMark('signage', group);
+  const amenities = DISTRICT === 'ubc' ? addAmenities({ data, group, paint: paintMaterial }) : { update() {} };
+  bootMark('amenities', group);
   const markings = addMarkings(data, group, terrain.drape);
   const furniture = addFurniture(data, group, paintMaterial, markings.props);
   bootMark('props', group);
@@ -431,19 +439,23 @@ export function buildWorld(data, renderer) {
     update(dt, time, hour, focus, weather, look = weather) {
       updateWind(dt, look);
       contact.update(focus);
+      PAINT.uVary.value = QUALITY.level > 0 ? 1 : 0;
       landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
       plants.update(focus);
       forest.update(focus);
       lamps.update(focus);
+      streetLights.update(focus);
       signage.update(focus);
+      amenities.update(focus);
       furniture.update(focus);
       markings.update(focus);
       vehicles.update(focus);
       kerbside.update(time, focus);
       buildings.update(focus);
       yards.update(focus);
+      backyards.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
       updateWater(dt, time, look, tide.v);
     },
@@ -452,6 +464,7 @@ export function buildWorld(data, renderer) {
       buildings.setGlow(v);
       landmarks.setGlow(v);
       lamps.setGlow(v);
+      streetLights.setGlow(v);
       pools.setGlow(v);
       storefronts.setGlow(v);
     },
