@@ -317,8 +317,9 @@ export class CameraRig {
       const e = this.curve(this.t), dyaw = cam.yaw - this.from.yaw;
       this.off.copy(this.from.off).applyAxisAngle(UP, dyaw).lerp(this.goal.sub(this.eye), e);
       camera.position.addVectors(this.eye, this.off);
-      const b = this.blocked(this.eye, camera.position);
-      if (b < 1) camera.position.lerpVectors(this.eye, camera.position, Math.max(0, b - 0.04));
+      const from = mode === 'fp' ? this.eye : this.target;
+      const b = this.blocked(from, camera.position);
+      if (b < 1) camera.position.lerpVectors(from, camera.position, Math.max(0, b - 0.04));
       this.dir.copy(this.from.dir).applyAxisAngle(UP, dyaw);
       this.q.setFromUnitVectors(this.dir, this.goalDir);
       this.dir.applyQuaternion(this.qt.identity().slerp(this.q, e));
