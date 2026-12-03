@@ -37,14 +37,6 @@ export const CLUB_WEAPONS = {
     muzzle: [0, -0.04, -0.9], sight: 0.04, grip: [0.0, -0.06, -0.24], fore: [-0.01, -0.12, -0.46], trigger: [0, -0.06, -0.24],
     hip: [0.06, -0.06, -0.12], adsZ: -0.2,
   },
-  club: {
-    id: 'club', name: 'Club pistol', mode: 'semi', rate: 0.12, mag: 10, pods: 3, reload: 1.5,
-    range: 140, adsFov: 48, kick: 0.8,
-    spread: { hip: 0.006, ads: 0.0015, move: 0.002, air: 0.01, bloom: 0.003 },
-    cycle: { delay: 0, dur: 0.06, dist: 0.03 },
-    muzzle: [0, -0.03, -0.215], sight: 0.006, grip: [0, -0.105, 0.012], fore: [-0.024, -0.13, 0.0], trigger: [0, -0.072, -0.042], cup: true,
-    hip: [0.08, -0.07, -0.31], adsZ: -0.34,
-  },
 };
 
 export const DEFAULT_WEAPON = WEAPONS[0];
