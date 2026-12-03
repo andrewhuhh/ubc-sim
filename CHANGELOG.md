@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Snow cover: while it snows, lawns, roofs, benches, cars and evergreen tops turn white over a few minutes (paths and roads stay greyer, as if trodden), then melt over a few minutes after it stops. Every player sees the same cover. `?snow=0` to `1` on localhost pins it.
 - Seasons on every plant, live with the game clock: fresh green and blossom in spring, deep green then dry grass in late summer, maples red and orange, oaks brown, birches yellow in fall with leaves thinning and litter under the trees, bare or sparse deciduous trees and browner grass in winter, and a light snow tint while it snows. Conifers stay green, and each tree turns on its own schedule.
 - Named OSM sites: colleges, residences, research fields and construction sites get a label, a dashed outline on the map, a Map search entry and the location readout. Saint John's College shows as the Lower Mall Precinct construction site (hoarding, crane, trailers) and Totem Field as research plots with the climate station; UBC Farm's research plots get signs, and emergency phones light up blue at night.
 - `data/campus.json` carries more OSM: a `sites` list, addresses, operators, websites, descriptions, artists, inscriptions and UBC building numbers, building entrances and path surfaces. `tools/osm-coverage.py` audits what OSM has against it; the table and schema are in `docs/OSM-COVERAGE.md`.
