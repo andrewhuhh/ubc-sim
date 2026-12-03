@@ -337,7 +337,11 @@ export class Festival {
     at(-17.5, 2.9, 0, { name: 'Mia', act: 'stand', look: castLook(45, '#d4587b', '#26304a'), lines: ['The donut line is worth it.', 'Market nights down at Wreck are the best part of term.'] });
     at(-9, 2.7, 0, { name: 'Ethan', act: 'cheer', look: castLook(46, '#6b4fa0', '#3a3a40'), lines: ['Taro or brown sugar? Both. The answer is both.'] });
     at(17.8, 3.6, -2.2, { name: 'Priya', act: 'stand', look: castLook(47, '#e86a33', '#1d2430'), lines: ['Poker table fills up fast on market nights.', 'Lena deals a fast game.'] });
-    this.walkers = [0, 1, 2].map((k) => ({ n: at(0, 0, 0, { name: ['Sam', 'Noor', 'Theo'][k], act: 'walk', speed: 1.2, look: castLook(50 + k, ['#3d4f63', '#c8102e', '#f1ece2'][k], '#26304a'), lines: ['Have you tried the bubble tea?', 'Heading to the poker table later.', 'These string lights are a whole mood.'] }), u: k / 3 }));
+    this.walkers = [
+      ['Sam', '#3d4f63', ['Heading to the poker table later.', 'I do one lap before I sit down to play. Sometimes three.', 'I can tell where the dice booth is with my eyes closed.']],
+      ['Noor', '#c8102e', ['Have you tried the bubble tea?', 'I always look at every food stand and then order the exact same thing.', 'Can you smell the donuts from here too?']],
+      ['Theo', '#f1ece2', ['See how the bulbs line up from this end? I want that photo.', 'One more lap. Somebody blinked in the last shot.', 'Those little patches of light on the sand look like coins.']],
+    ].map(([name, shirt, lines], k) => ({ n: at(0, 0, 0, { name, act: 'walk', speed: 1.2, look: castLook(50 + k, shirt, '#26304a'), lines }), u: k / 3 }));
   }
 
   walk(dt) {

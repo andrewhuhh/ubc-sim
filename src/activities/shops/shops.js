@@ -6,7 +6,7 @@ import { addEmitter } from '../../render/emitters.js';
 import { slopeAt } from '../../world/terrain.js';
 import { isClear, nearestPath } from '../../world/clear.js';
 import { propMaterial } from '../kit/socialkit.js';
-import { SHOPS, CARTS, TIMES } from './shopdata.js';
+import { SHOPS, CARTS, TIMES, SHOP_CHAT } from './shopdata.js';
 import { Stall, STALLS } from './stall.js';
 import { CATEGORIES, category, nameOf, itemOf, conditionOf } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, quote, GLUT } from '../../economy/actions.js';
@@ -63,6 +63,12 @@ export class Shops {
         g.fillText('$', ix, iy + 0.5);
       });
       const npc = this.cast.add({ name: s.name + ' · ' + s.role, x, z, heading, look: castLook(s.look[0], s.look[1], s.look[2]), lines: s.lines });
+      npc.context = () => {
+        const held = this.ctx.held?.();
+        if (held && itemOf(held) && s.buys[category(held)]) return 'I can give you ' + money(this.quote(s, held)) + ' for that ' + nameOf(held).toLowerCase() + '.';
+        const tags = this.tags();
+        return Object.entries(SHOP_CHAT[s.id] || {}).find(([tag]) => tags.has(tag))?.[1];
+      };
       const base = new THREE.Group();
       base.position.set(x, y, z);
       base.rotation.y = heading;
@@ -215,6 +221,15 @@ export class Shops {
       cam.getWorldDirection(this.ray.ray.direction);
     }
     return this.ray.ray;
+  }
+
+  get target() {
+    const prompt = this.prompt;
+    if (!prompt) return null;
+    const { npc, stall } = this.near, t = stall.focus;
+    const counter = t?.box || t?.rod || t?.kind === 'tray';
+    const { x, z } = counter ? stall.root.localToWorld(_n.copy(t.at)) : npc;
+    return { key: counter ? t : npc, x, z, prompt, act: () => this.act(), hl: counter ? null : { person: npc } };
   }
 
   get prompt() {

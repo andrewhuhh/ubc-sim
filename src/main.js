@@ -67,6 +67,7 @@ import { wetLine } from './render/water.js';
 import { TOUCH, QUALITY, PINNED, pixelRatio, graphicsSave, saveGraphics, applyGraphics } from './core/quality.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
+import { pushPastHosts } from './npc/bystander.js';
 import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { BIKE } from './player/movedata.js';
@@ -669,7 +670,6 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'unstuck')) trav.unstuck();
   if (K.is(e, 'hold')) carry.toggle();
   if (K.is(e, 'wave')) {
-    world.crowd.greet();
     avatar.wave();
     net.send('emote', 'wave');
   }
@@ -765,6 +765,7 @@ const BUMP_KNOCK = 4;
 function knocks() {
   if (P.driving || P.seat) return;
   const body = P.riding ? RIDER : PERSON, me = { m: body.mass, vx: P.vel.x, vz: P.vel.z };
+  pushPastHosts(P.pos, body.r);
   struck.clear();
   traffic.near(P.pos.x, P.pos.z, 2, (it) => {
     if (P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
@@ -1315,11 +1316,12 @@ function resolveTarget() {
     if (!q || Math.hypot(q.x - P.pos.x, q.z - P.pos.z) > PLAYER_REACH || Math.abs(q.y - P.pos.y) > 2) continue;
     near.push({ key: 'p:' + p.code, x: q.x, z: q.z, prompt: hint + ' ' + escHtml(p.name || 'Player'), act: () => openProfile(p), hl: { person: { x: q.x, y: q.y, z: q.z } } });
   }
-  for (const v of world.crowd.visitors.targets(P.pos)) near.push({ ...v, prompt: hint + ' ' + v.label });
+  const shop = shops.target;
+  if (shop) near.push(shop);
+  for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, prompt: hint + ' ' + npc.label });
   if (near.length) return pick(near, P.pos, facing(camera, aim), target?.key);
   if (busStops.prompt || transit.prompt) return { prompt: busStops.prompt || transit.prompt, act: () => busStops.act() || transit.act() };
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
-  if (shops.prompt) return { prompt: shops.prompt, act: () => shops.act() };
   if (fungi.prompt) return { prompt: fungi.prompt, act: () => fungi.act() };
   if (club) return club;
   if (farm.prompt) return { prompt: farm.prompt, act: () => farm.act() };
