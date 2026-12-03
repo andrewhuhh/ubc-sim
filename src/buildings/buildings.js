@@ -30,7 +30,7 @@ const STYLE_COLORS = {
 const NEAR_COLORS = { gothic: '#b9b5ad', timber: '#b88a57', glass: '#dfe3e4' };
 const ROOF_COLORS = ['#a3a39e', '#959898', '#aca79c', '#888d8c', '#97a185', '#b2aea4'];
 const UNIT_COLORS = ['#c4c4be', '#a9adae', '#d0cdc4', '#8f9496'].map((c) => new THREE.Color(c));
-const SHINGLES = ['#5b4a44', '#4f5459', '#6b5a4c', '#3f4a52', '#7a4f3e', '#56504a'].map((c) => new THREE.Color(c));
+const SHINGLES = ['#7d6b5e', '#6f7478', '#8b6552', '#62707a', '#867f74', '#6a7466', '#93806c'].map((c) => new THREE.Color(c));
 const STYLES = ['standard', 'modern', 'glass', 'gothic', 'timber'];
 const VANIER = /^(Robson|Kootenay|Tweedsmuir|Sherwood Lett|Okanagan|Hamber|Margaret MacKenzie|Dorothy Mawdsley|Phyllis Ross|Cariboo|Mackenzie|Korea|Tec De Monterrey) House|Place Vanier|Shrum Commons/i;
 const NAME_COLORS = [[VANIER, '#9c624f'], [/Buchanan/i, '#d7d6d0']];
