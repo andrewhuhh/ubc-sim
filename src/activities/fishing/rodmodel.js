@@ -21,3 +21,70 @@ export function rodGeometry(fin = null) {
 
 /** A specialty rod's look (roddata.js colors). */
 export const rodLook = (rod) => ({ back: rod.colors[0], fin: rod.colors[1] });
+
+const hook = (y, x = 0, yaw = 0) => [new THREE.TorusGeometry(0.016, 0.0028, 4, 10, Math.PI * 1.3).rotateZ(Math.PI * 0.85).translate(0.006, 0, 0).rotateY(yaw).translate(x, y, 0), '#9aa3ad'];
+const leader = (y0, y1, hex = '#c9ced3', x = 0) => [new THREE.CylinderGeometry(0.0025, 0.0025, y0 - y1, 4).translate(x, (y0 + y1) / 2, 0), hex];
+
+/**
+ * The end of a line, origin where the line ties on (a float's waterline): the starter's 'bobber', a specialty rod's
+ * tackle (roddata.js `tackle.lure`): a jig, the surf rod's pyramid 'sinker', the redline's bell 'lead' on red braid, the
+ * glass rod's 'spoon', or the predator's 'livebait' (a baitfish under a big float).
+ */
+export function lureGeometry(kind) {
+  switch (kind) {
+    case 'jig':
+      return merge([
+        [new THREE.SphereGeometry(0.03, 10, 6).translate(0, -0.03, 0), '#f2a900'],
+        [new THREE.SphereGeometry(0.008, 6, 4).translate(0.024, -0.024, 0.012), '#1d1f23'],
+        [new THREE.ConeGeometry(0.032, 0.09, 10, 1, true).rotateX(Math.PI).translate(0, -0.095, 0), '#d8352a'],
+        [new THREE.ConeGeometry(0.022, 0.07, 8, 1, true).rotateX(Math.PI).translate(0, -0.1, 0), '#2b2f36'],
+        hook(-0.125),
+      ]);
+    case 'sinker':
+      return merge([
+        leader(0, -0.05),
+        [new THREE.TorusGeometry(0.008, 0.002, 4, 8).translate(0, -0.055, 0), '#c9ced3'],
+        [new THREE.ConeGeometry(0.05, 0.08, 4).translate(0, -0.1, 0), '#7d858c'],
+        [new THREE.CylinderGeometry(0.036, 0.036, 0.006, 4).translate(0, -0.143, 0), '#5d646b'],
+        leader(-0.06, -0.2, '#e8e2d2'),
+        hook(-0.215),
+      ]);
+    case 'lead':
+      return merge([
+        leader(0, -0.12, '#b3202a'),
+        [new THREE.CylinderGeometry(0.012, 0.032, 0.07, 10).translate(0, -0.155, 0), '#4f565d'],
+        [new THREE.SphereGeometry(0.032, 10, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(0, -0.19, 0), '#4f565d'],
+        [new THREE.BoxGeometry(0.04, 0.003, 0.003).translate(0.02, -0.06, 0), '#b3202a'],
+        leader(-0.06, -0.12, '#b3202a', 0.04),
+        hook(-0.125, 0.04),
+      ]);
+    case 'spoon':
+      return merge([
+        leader(0, -0.03),
+        [new THREE.TorusGeometry(0.009, 0.0025, 4, 8).translate(0, -0.038, 0), '#c9ced3'],
+        [new THREE.SphereGeometry(0.03, 10, 6).scale(0.85, 2, 0.25).translate(0, -0.1, 0), '#e3e7ea'],
+        [new THREE.BoxGeometry(0.03, 0.05, 0.004).translate(0, -0.1, 0.008), '#c8102e'],
+        [new THREE.SphereGeometry(0.006, 6, 4).translate(0, -0.075, 0.009), '#f2a900'],
+        hook(-0.175),
+        hook(-0.175, 0, Math.PI),
+      ]);
+    case 'livebait':
+      return merge([
+        [new THREE.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.4, 1), '#c8783a'],
+        [new THREE.SphereGeometry(0.1, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.9, 1), '#f7f5ef'],
+        [new THREE.CylinderGeometry(0.012, 0.012, 0.2, 6).translate(0, 0.22, 0), '#3d4a2c'],
+        [new THREE.SphereGeometry(0.02, 8, 4).translate(0, 0.33, 0), '#f2a900'],
+        leader(-0.09, -0.42, '#e8e2d2'),
+        [new THREE.SphereGeometry(0.05, 10, 6).scale(0.55, 0.65, 1.9).translate(0, -0.46, 0), '#7f9aa3'],
+        [new THREE.SphereGeometry(0.05, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(0.5, 0.45, 1.8).translate(0, -0.465, 0), '#e9ecef'],
+        [new THREE.ConeGeometry(0.035, 0.06, 4).rotateX(-Math.PI / 2).scale(0.3, 1, 1).translate(0, -0.46, -0.11), '#5f7a80'],
+        [new THREE.SphereGeometry(0.008, 6, 4).translate(0.022, -0.45, 0.06), '#1d1f23'],
+      ]);
+    default:
+      return merge([
+        [new THREE.SphereGeometry(0.06, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), '#d8352a'],
+        [new THREE.SphereGeometry(0.06, 10, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), '#f7f5ef'],
+        [new THREE.CylinderGeometry(0.008, 0.008, 0.09, 5).translate(0, 0.09, 0), '#d8352a'],
+      ]);
+  }
+}

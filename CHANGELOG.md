@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Specialty rods fish with their own tackle and seabed snags: the Jig Rod's jig is tapped back and taken on the drop, the Surf Rod's pyramid sinker drags with the tide unless the line is kept tight, the Redline's lead rips free on braid held in the red band, the Glass Rod's spoon fills a hot hand that adds to the streak, and the Predator Rig's live bait swims its float around. Rock snags most, then Point Grey's kelp, ponds and sand; a snag is swept free or cut, all checked by the server (`activities/fishing/tackle.js`), and nearby players see each lure.
 - Speed humps and raised crosswalks at the 87 traffic-calming points on campus roads from OpenStreetMap, with white ramp triangles. Cars and buses slow to about 15 km/h over humps and 20 km/h over raised crosswalks.
 - Clothing stats and set bonuses: every worn piece rolls stats from its set and slot (cleaner copies roll higher), two Uncommon+ pieces of one set add a bonus and four Rare+ pieces add a perk, and a legendary outfit worn alone adds its signature. The server applies them, capped at +20% income per payment; timed runs and paintball stay stat-free. The inventory shows each copy's stats and the active bonuses.
 - Stop and yield signs at the 213 stop and 16 give-way points from OpenStreetMap, facing the traffic they control, with an ALL WAY tab on all-way stops. Cars and buses stop at stop signs and give way at yield signs.

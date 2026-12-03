@@ -6,11 +6,12 @@ import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
 import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, AMBUSH, conditions, catchOf, fmtKg, lengthOf, seeded, newFight, stepFight, starsOf } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
-import { ROD_LEN, rodGeometry, rodLook } from './rodmodel.js';
+import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD } from './roddata.js';
 import { FishBook } from './fishbook.js';
 import { Coast } from './coast.js';
-import { PONDS } from './fishzones.js';
+import { PONDS, ZONES } from './fishzones.js';
+import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { BOAT_FISH, offshoreZone } from './offshore.js';
 import { request } from '../../net/ledger.js';
@@ -31,7 +32,11 @@ const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
 const PERFECT = 0.95;
 const LINE_IN = 2;
-const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'retrieve']);
+const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'retrieve', 'snag']);
+/** A press held longer than this (s) reels in instead of tapping a lure that is worked with taps. */
+const TAP_HOLD = 0.2;
+/** Working a snag free: sweeps of the view this far (rad) each way, or (braid) this long (s) in the red band. */
+const SWEEP = { rad: 0.35, n: 4 }, RIP = 0.9;
 const HINTS = ['Something nibbled', "Something's on", 'Something strong!', 'Something big!', 'It is glowing?!'];
 const PHRASE = { ubccard: 'a lost UBCcard', textbook: 'a soggy MATH 100 textbook', cookie: 'a Blue Chip cookie', compass: 'a Compass card', lock: 'a bike lock', boot: 'an old boot', cone: 'a traffic cone', can: 'a pop can', kelp: 'a tangle of bull kelp' };
 const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '' };
@@ -65,14 +70,6 @@ function merge(parts) {
   if (uv.length === (pos.length / 3) * 2) out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   return out;
-}
-
-function bobberGeometry() {
-  return merge([
-    [new THREE.SphereGeometry(0.06, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), '#d8352a'],
-    [new THREE.SphereGeometry(0.06, 10, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), '#f7f5ef'],
-    [new THREE.CylinderGeometry(0.008, 0.008, 0.09, 5).translate(0, 0.09, 0), '#d8352a'],
-  ]);
 }
 
 function signTexture() {
@@ -150,7 +147,8 @@ export class Fishing {
     this.leap = null;
     this.starterGeo = rodGeometry();
     this.finishes = new Map();
-    this.bobGeo = bobberGeometry();
+    this.lures = new Map();
+    this.lines = new Map();
     this.mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }));
     this.lineMat = new THREE.LineBasicMaterial({ color: '#23272e', transparent: true, opacity: 0.8 });
     this.rig = this.makeRig(ctx.scene);
@@ -191,7 +189,7 @@ export class Fishing {
 
   makeRig(scene) {
     const rod = new THREE.Mesh(this.starterGeo, this.mat);
-    const bobber = new THREE.Mesh(this.bobGeo, this.mat);
+    const bobber = new THREE.Mesh(this.lureGeo(null), this.mat);
     const N = 24;
     const lineGeo = new THREE.BufferGeometry();
     lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
@@ -295,11 +293,12 @@ export class Fishing {
     this.el = {
       power: el('div', 'fish-power', '<span>Cast</span><div><i></i></div>'),
       bite: el('div', 'fish-bite', '<b>!</b>'),
+      tackle: el('div', 'fish-tackle', '<span></span><div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div>'),
       reel: el('div', 'fish-reel', '<b class="fr-hint"></b><div class="fr-phase"><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div><div class="fr-line" title="Line tension"><i></i></div><b class="fr-alert"></b></div><div class="fr-stam"><span>Stamina</span><div><i></i></div></div><div class="fr-keys"></div>'),
       card: dismissable(el('div', 'fish-card', '<img alt=""><div class="fc-text"><b class="fc-name"></b><span class="fc-size"></span><span class="fc-grade"></span><span class="fc-note"></span></div><b class="fc-price"></b>')),
     };
     const r = this.el.reel;
-    Object.assign(this.el, { powerBar: this.el.power.querySelector('i'), hint: r.querySelector('.fr-hint'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), keys: r.querySelector('.fr-keys'), icon: this.el.card.querySelector('img') });
+    Object.assign(this.el, { tkName: this.el.tackle.querySelector('span'), tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), powerBar: this.el.power.querySelector('i'), hint: r.querySelector('.fr-hint'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), keys: r.querySelector('.fr-keys'), icon: this.el.card.querySelector('img') });
   }
 
   bindInput() {
@@ -308,7 +307,10 @@ export class Fishing {
       if (isTyping(e) || this.stowed || !playing()) return;
       if (K.is(e, 'rod') && (this.equipped || !this.ctx.paintball?.active)) {
         e.stopImmediatePropagation();
-        if (!e.repeat) this.toggle();
+        if (!e.repeat) {
+          if (this.equipped && this.state === 'snag') this.unsnag('cut');
+          else this.toggle();
+        }
         return;
       }
       if (!this.equipped) return;
@@ -359,7 +361,12 @@ export class Fishing {
     switch (this.state) {
       case 'idle': return 'Hold ' + castKeys() + ' to cast · ' + K.hint('rod') + ' Put the rod away';
       case 'charge': return 'Release to cast';
-      case 'wait': return (this.bait ? 'Waiting for a bite… · ' : '') + 'Hold ' + castKeys() + ' to reel in';
+      case 'wait': {
+        const tk = this.bait && this.castRod?.tackle, work = tk?.beat ? ' in a steady beat' : tk?.drop ? ' to hop the jig' : tk?.sit ? ' to keep the line tight' : '';
+        if (work) return 'Tap ' + castKeys() + work + ' · hold to reel in';
+        return (this.bait ? 'Waiting for a bite… · ' : '') + 'Hold ' + castKeys() + ' to reel in';
+      }
+      case 'snag': return (this.castRod?.tackle?.rip ? 'Hold ' + castKeys() + ' in the red to rip free' : 'Sweep the view side to side to pull free') + ' · ' + K.hint('rod') + ' Cut line';
       case 'bite': return castKeys() + ' Hook it!';
       case 'reel': return 'Hold to lift the bar and keep the fish inside it' + (this.mg?.F.runs ? (this.mg.R?.red ? ' · keep the tension in the red' : ' · let go when it runs') : '');
       default: return '';
@@ -406,13 +413,15 @@ export class Fishing {
       this.tilt = 0.9;
       this.bob.copy(this.ctx.player.pos);
       const sky = this.sky(), tags = zone.fresh ? null : conditions(zone, sky.weather, sky.now);
-      this.rig.rod.geometry = this.fpRod.geometry = this.rodGeo(this.rod?.id, this.myFinish());
+      this.dressRig();
       this.ctx.tips.show('cast');
       if (this.rod) this.ctx.tips.show(this.rod.id);
       if (tags?.has('lowTide') || tags?.has('highTide')) toast(tags.has('lowTide') ? 'Low tide' : 'High tide', 1600);
       this.sendRod();
       return;
     }
+    if (this.state === 'snag') this.unsnag('cut');
+    else if (this.state === 'wait' && this.bait) this.reelIn();
     this.equipped = false;
     this.touchRod(false, true);
     popEsc(this.esc);
@@ -423,7 +432,7 @@ export class Fishing {
     this.taken = null;
     this.shade.visible = false;
     this.view.hide();
-    for (const k of ['power', 'bite', 'reel']) this.el[k].hidden = true;
+    for (const k of ['power', 'bite', 'reel', 'tackle']) this.el[k].hidden = true;
     const r = this.rig;
     r.rod.visible = r.bobber.visible = r.line.visible = false;
     this.fp.visible = false;
@@ -442,6 +451,7 @@ export class Fishing {
     this.reelK = !this.perfect && rod?.cast ? rod.cast.miss : 1;
     const d = (this.d = (this.perfect ? rod?.cast?.far ?? LINE.far : LINE.near + this.power * 24) * (rod?.reach ?? 1));
     this.thrownFrom = [P.pos.x, P.pos.z];
+    this.myLine.color.copy(this.lineOf(rod?.id).color);
     this.land.set(P.pos.x - Math.sin(cam.yaw) * d, 0, P.pos.z - Math.cos(cam.yaw) * d);
     this.from.copy(this.tip);
     this.wet = this.isWater(this.zone, this.land.x, this.land.z);
@@ -474,26 +484,36 @@ export class Fishing {
       if (!r.ok) {
         this.bait = null;
         if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
+        if (r.err === 'snagged') {
+          request({ t: 'reelin', how: 'cut' });
+          this.tieUntil = performance.now() + SNAG.cut;
+          this.ctx.toast('Your last line was snagged · cut it', 2200);
+        }
       } else {
         cast.line = r.line;
       }
     });
     this.nibI = 0;
     this.nibAt = -Infinity;
+    this.work = [];
+    this.hop = 0;
     this.setState('wait');
     this.sendRod();
   }
 
-  /** Plays the bite the server rolled for the line: its nibbles, then the bite itself. */
+  /** Plays the bite the server rolled for the line: its nibbles, then the bite itself, unless the lure snags first (tackle.js). */
   waitBite(pressed) {
-    const line = this.bait.line, b = line.b, since = serverNow() - line.at;
+    const line = this.bait.line, b = line.b, since = serverNow() - line.at, rod = this.castRod, tk = rod?.tackle;
     const T = TEMPERS[b.k] || TEMPERS.nibbler;
-    if (pressed && since - this.nibAt < NIB_TELL) {
+    if (pressed && !tk?.beat && since - this.nibAt < NIB_TELL) {
       this.ctx.toast('That was a nibble', 1400);
       this.missed(true);
       this.lineOut();
       return;
     }
+    if (pressed && (tk?.sit || tk?.beat)) this.tap(tk, since);
+    const at = biteAt(line, rod, this.work), sn = snagAt(line, rod, ZONES[line.zone], this.work);
+    if (sn < at && since >= sn) return this.snag();
     if (this.nibI < b.nib.length && since >= b.nib[this.nibI]) {
       this.nibI++;
       this.nibAt = since;
@@ -501,15 +521,16 @@ export class Fishing {
       this.plop(0.15 + T.tell[0] * 0.4);
       this.ring(this.land, 0.15 + T.tell[0] * 0.3);
     }
-    if (since >= b.at) this.bite();
+    if (since >= at) this.bite(at);
   }
 
-  bite() {
+  /** The fish takes the lure `at` ms after the cast. */
+  bite(at) {
     const line = this.bait.line, b = line.b;
     this.catch = catchOf(line.id, line.kg, line.shiny);
     this.catch.line = line;
     this.temper = TEMPERS[b.k] || TEMPERS.nibbler;
-    this.biteAt = line.at + b.at;
+    this.biteAt = line.at + at;
     this.biteEnd = this.biteAt + b.win;
     this.dip = this.temper.tell[1];
     const hard = this.temper.tell[1] >= 1;
@@ -531,7 +552,7 @@ export class Fishing {
 
   hook() {
     const c = this.catch, r = Math.round(Math.max(0, serverNow() - this.biteAt)), rod = this.castRod;
-    request({ t: 'hook', r }).then((res) => { if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off'); });
+    request({ t: 'hook', r, ...(rod?.tackle ? { w: this.work } : {}) }).then((res) => { if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off'); });
     this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms });
   }
 
@@ -739,6 +760,33 @@ export class Fishing {
     return this.finishes.get(key);
   }
 
+  /** A lure's model (rodmodel.js lureGeometry): `kind` from a rod's tackle, the bobber for none. */
+  lureGeo(kind) {
+    const k = kind || 'bobber';
+    if (!this.lures.has(k)) this.lures.set(k, lureGeometry(k));
+    return this.lures.get(k);
+  }
+
+  /** The line for rod `rodId`: its tackle's colour (the redline's braid), else the plain line. */
+  lineOf(rodId) {
+    const hex = Object.hasOwn(ROD, rodId) && ROD[rodId].tackle?.line;
+    if (!hex) return this.lineMat;
+    if (!this.lines.has(hex)) {
+      const m = this.lineMat.clone();
+      m.color.set(hex);
+      this.lines.set(hex, m);
+    }
+    return this.lines.get(hex);
+  }
+
+  /** Puts the picked rod, its lure and its line on the local rig. */
+  dressRig() {
+    const rod = this.rod;
+    this.rig.rod.geometry = this.fpRod.geometry = this.rodGeo(rod?.id, this.myFinish());
+    this.rig.bobber.geometry = this.lureGeo(rod?.tackle?.lure);
+    this.myLine.color.copy(this.lineOf(rod?.id).color);
+  }
+
   /** The specialty rod picked for fishing (roddata.js), while it's owned; null for the starter rod. */
   get rod() {
     const id = store.get('fishRod', null);
@@ -756,10 +804,108 @@ export class Fishing {
     if (this.busy) return this.ctx.toast('Reel in first', 1200);
     store.set('fishRod', Object.hasOwn(ROD, id) ? id : null);
     if (!this.equipped) return this.toggle(true);
-    this.rig.rod.geometry = this.fpRod.geometry = this.rodGeo(this.rod?.id, this.myFinish());
+    this.dressRig();
     this.ctx.toast(this.rod?.name ?? 'Fishing rod', 1400);
     if (this.rod) this.ctx.tips.show(this.rod.id);
     this.sendRod();
+  }
+
+  /** A tap on the reel works the lure: it hops `hop` m back and, on a spoon, keeps the beat. */
+  tap(tk, since) {
+    const zone = ZONES[this.bait.line.zone], before = tk.beat ? rhythmOf(this.castRod, zone, this.work).hot : 0;
+    if (this.work.length < SNAG.taps) this.work.push(Math.round(since));
+    this.pull(tk.hop);
+    this.hop = 1;
+    if (!tk.beat) return this.click();
+    const hot = rhythmOf(this.castRod, zone, this.work).hot;
+    if (hot > before) this.tone('triangle', 1046.5 + hot * 90, 1046.5 + hot * 90, 0.06, 0.04);
+    else if (before) {
+      this.tone('square', 220, 160, 0.12, 0.04);
+      this.jerkUntil = performance.now() + 350;
+    } else this.click();
+  }
+
+  /** Gives the server back a line that had no bite, with the lure's work. */
+  reelIn() {
+    request({ t: 'reelin', ...(this.castRod?.tackle ? { w: this.work } : {}) });
+  }
+
+  /** The lure caught the bottom: fishing stops until it is worked free or the line is cut. */
+  snag() {
+    this.snagged = { yaw: this.ctx.cam.yaw, dir: 0, run: 0, done: false, sweeps: 0, ten: 0, rip: 0, red: this.castRod.fight?.red ?? [0.7, 0.95], prog: 0 };
+    this.tone('sawtooth', 190, 80, 0.3, 0.06);
+    this.noise(0.2, 'lowpass', 900, 300, 0.06, 0.8, 0, this.land);
+    this.ctx.tips.show('snag');
+    this.setState('snag');
+    this.sendRod();
+  }
+
+  /** Works the snag free each frame: sweeps of the view, or on braid, tension held in the red band. */
+  stepSnag(dt, hold) {
+    const S = this.snagged, yaw = this.ctx.cam.yaw, d = Math.atan2(Math.sin(yaw - S.yaw), Math.cos(yaw - S.yaw));
+    S.yaw = yaw;
+    if (Math.abs(d) > 1e-4) {
+      if (Math.sign(d) !== S.dir) Object.assign(S, { dir: Math.sign(d), run: 0, done: false });
+      S.run += Math.abs(d);
+      if (!S.done && S.run >= SWEEP.rad) {
+        S.done = true;
+        S.sweeps++;
+        this.dip = 0.6;
+        this.tone('sawtooth', 160 + S.sweeps * 40, 120 + S.sweeps * 40, 0.12, 0.05);
+      }
+    }
+    if (this.castRod.tackle.rip) {
+      S.ten = clamp(S.ten + (hold ? 1.1 : -1.4) * dt, 0, 1);
+      S.rip = clamp(S.rip + (S.ten >= S.red[0] && S.ten < S.red[1] ? dt : -dt * 0.5), 0, RIP);
+    }
+    S.prog = Math.min(1, Math.max(S.sweeps / SWEEP.n, S.rip / RIP));
+    if (S.prog >= 1 && this.t * 1000 >= freeMs(this.castRod)) this.unsnag('free');
+  }
+
+  /** Ends a snag: 'free' (worked free, the lure comes back) or 'cut' (the lure is lost and a new one takes SNAG.cut to tie on). */
+  unsnag(how) {
+    request({ t: 'reelin', how, w: this.work });
+    this.snagged = null;
+    if (how === 'free') {
+      this.ctx.toast('Free!', 1000);
+      this.tone('triangle', 660, 990, 0.18, 0.06);
+      this.ring(this.land, 0.6);
+      return this.lineOut();
+    }
+    this.ctx.toast('Line cut', 1200);
+    this.tone('sawtooth', 900, 70, 0.2, 0.05);
+    this.tieUntil = performance.now() + SNAG.cut;
+    this.bait = null;
+    this.setState('retrieve');
+    this.sendRod();
+  }
+
+  /** Brings the lure `m` m toward the player. */
+  pull(m) {
+    const P = this.ctx.player.pos, dx = P.x - this.land.x, dz = P.z - this.land.z, dist = Math.hypot(dx, dz);
+    if (!m || dist - m <= LINE_IN) return;
+    this.land.x += (dx / dist) * m;
+    this.land.z += (dz / dist) * m;
+    this.wet = this.isWater(this.zone, this.land.x, this.land.z);
+    this.land.y = this.wet ? this.surface(this.zone, this.land.x, this.land.z) : heightAt(this.land.x, this.land.z) + 0.05;
+  }
+
+  /** The tackle meter: how deep a jig has sunk or how slack a surf line is (both snag at full), a spoon's hot hand, or the snag. */
+  tackleHud() {
+    if (this.state === 'snag' && this.snagged) return { k: this.castRod.tackle.rip ? 'snag rip' : 'snag', name: 'Snagged', v: this.snagged.prog, ten: this.snagged.ten };
+    const line = this.bait?.line, rod = this.castRod, tk = rod?.tackle;
+    if (this.state !== 'wait' || !line || !this.wet || !(tk?.sit || tk?.beat)) return null;
+    if (tk.beat) {
+      const hot = rhythmOf(rod, ZONES[line.zone], this.work).hot;
+      return { k: 'hot' + (hot >= tk.full ? ' full' : '') + (performance.now() < (this.jerkUntil || 0) ? ' jerk' : ''), name: 'Hot hand', v: hot / tk.full };
+    }
+    const v = this.sunk(line);
+    return { k: (tk.drop ? 'depth' : 'slack') + (v > 0.7 ? ' warn' : ''), name: tk.drop ? 'Depth' : 'Slack', v };
+  }
+
+  /** How far (0 to 1) a sinking or dragging lure has gone toward a snag since it was last worked. */
+  sunk(line) {
+    return Math.min(1, Math.max(0, serverNow() - line.at - (this.work.at(-1) ?? 0)) / sitOf(this.castRod, ZONES[line.zone], line.at));
   }
 
   lineOut() {
@@ -774,6 +920,7 @@ export class Fishing {
     const P = this.ctx.player.pos, dx = P.x - this.land.x, dz = P.z - this.land.z, dist = Math.hypot(dx, dz);
     const step = Math.min(dist, LINE.reel * (this.reelK ?? 1) * dt);
     if (dist - step <= LINE_IN) {
+      if (this.bait) this.reelIn();
       this.bait = null;
       this.setState('retrieve');
       this.sendRod();
@@ -847,7 +994,8 @@ export class Fishing {
     switch (this.state) {
       case 'idle':
         if (this.view.item) tilt = 0.55;
-        if (pressed && performance.now() < (this.windUntil || 0)) this.ctx.toast('Line still coming in', 1000);
+        if (pressed && performance.now() < (this.tieUntil || 0)) this.ctx.toast('Tying on a new lure', 1000);
+        else if (pressed && performance.now() < (this.windUntil || 0)) this.ctx.toast('Line still coming in', 1000);
         else if (pressed && this.rod?.salt && this.zone.fresh) this.ctx.toast(this.rod.short + ' needs salt water', 1400);
         else if (pressed) this.setState('charge');
         break;
@@ -866,17 +1014,30 @@ export class Fishing {
         if (u >= 1) this.landed();
         break;
       }
-      case 'wait':
-        tilt = 1.1 + Math.sin(this.time * 0.8) * 0.03;
-        this.winding = hold && run > 0;
+      case 'wait': {
+        const tk = this.bait && this.castRod?.tackle, taps = !!(tk?.sit || tk?.beat);
+        tilt = 1.1 + Math.sin(this.time * 0.8) * 0.03 - (this.hop || 0) * 0.25;
+        this.holdT = hold ? (this.holdT || 0) + run : 0;
+        this.winding = hold && run > 0 && (!taps || this.holdT > TAP_HOLD);
         if (this.winding) {
           tilt = 0.95;
           rate = 12;
           this.wind(run);
           if (this.state !== 'wait') break;
+          if (tk?.sit && this.bait?.line && (this.workClock = (this.workClock || 0) - run) <= 0) {
+            this.workClock = 0.4;
+            if (this.work.length < SNAG.taps) this.work.push(Math.round(serverNow() - this.bait.line.at));
+          }
         }
+        this.hop = Math.max(0, (this.hop || 0) - run * 2.5);
         if (!this.bait?.line || !this.wet || !playing) break;
         this.waitBite(pressed);
+        break;
+      }
+      case 'snag':
+        tilt = 1.35 + Math.sin(this.time * 24) * 0.02;
+        rate = 14;
+        if (run) this.stepSnag(run, hold);
         break;
       case 'bite':
         tilt = 1.2 + Math.sin(this.time * 30) * 0.04 * this.temper.tell[1];
@@ -923,7 +1084,7 @@ export class Fishing {
 
   updateRig(dt, cam, avatar, camera, P) {
     const r = this.rig, fp = cam.fpView;
-    const roll = this.state === 'reel' && this.mg ? Math.sin(this.time * 9) * 0.06 * (0.4 + this.mg.d) : this.state === 'wait' && this.winding ? Math.sin(this.time * 14) * 0.05 : 0;
+    const roll = this.state === 'reel' && this.mg ? Math.sin(this.time * 9) * 0.06 * (0.4 + this.mg.d) : this.state === 'wait' && this.winding ? Math.sin(this.time * 14) * 0.05 : this.state === 'snag' ? Math.sin(this.time * 31) * 0.03 + this.dip * 0.08 * (this.snagged?.dir || 0) : 0;
     r.rod.visible = !fp && !this.stowed;
     this.fp.visible = fp && !this.stowed;
     if (fp) {
@@ -993,8 +1154,25 @@ export class Fishing {
         x += (dz / len) * u;
         z -= (dx / len) * u;
       } else if (s === 'bite') x += Math.sin(this.time * 17) * 0.04 * this.temper.tell[1];
-      this.bob.set(x, this.land.y + 0.02 + Math.sin(this.time * 2.1) * 0.015 - this.dip * 0.12, z);
+      const tk = this.castRod?.tackle, line = this.bait?.line;
+      let y = this.land.y + 0.02 + Math.sin(this.time * 2.1) * 0.015 - this.dip * 0.12;
       sag = s === 'wait' ? 0.12 : 0.03;
+      if (tk?.wander) {
+        x += Math.sin(this.time * 0.37) * tk.wander + Math.sin(this.time * 1.3) * 0.15;
+        z += Math.cos(this.time * 0.29 + 1) * tk.wander;
+      } else if (tk?.drop) {
+        y = this.land.y - 0.15 - (line ? this.sunk(line) : 0) * 0.5 + this.hop * 0.3 - this.dip * 0.1;
+      } else if (tk?.sit) {
+        const k = s === 'wait' && line ? this.sunk(line) : 0, dx = x - P.pos.x, dz = z - P.pos.z, len = Math.hypot(dx, dz) || 1;
+        x += (dz / len) * k * 1.6;
+        z -= (dx / len) * k * 1.6;
+        y = this.land.y - 0.25 - this.dip * 0.1;
+        sag = 0.02 + k * 0.22;
+      } else if (tk?.beat) {
+        y = this.land.y - 0.08 - this.dip * 0.1;
+        r.bobber.rotation.y = this.time * 14;
+      } else if (tk) y = this.land.y - 0.2 - this.dip * 0.1;
+      this.bob.set(x, y, z);
     } else if (s === 'reel' && this.mg) {
       const k = this.mg.prog * 0.6;
       const side = (this.mg.fish - 0.5) * 3;
@@ -1010,9 +1188,13 @@ export class Fishing {
       const u = Math.min(1, this.t / 0.6);
       this.bob.lerp(this.tmp.set(tip.x, tip.y - HANG, tip.z), 1 - Math.exp(-dt * 6 / Math.max(0.05, 1 - u)));
       sag = 0.04;
+    } else if (s === 'snag') {
+      this.bob.set(this.land.x, this.land.y - 0.3, this.land.z);
+      sag = 0;
     } else if (s === 'flight') {
       sag = 0.02;
     }
+    if (!(s === 'wait' || s === 'bite') || !this.castRod?.tackle?.beat) r.bobber.rotation.y = 0;
     r.bobber.visible = r.line.visible = true;
     r.bobber.position.copy(this.bob);
     this.drawLine(r, tip, this.bob, sag);
@@ -1037,6 +1219,14 @@ export class Fishing {
     if (!el.power.hidden) {
       el.powerBar.style.width = (this.power * 100).toFixed(1) + '%';
       el.power.classList.toggle('hot', this.power >= (this.rod?.cast?.perfect ?? PERFECT));
+    }
+    const tk = this.tackleHud();
+    el.tackle.hidden = !tk;
+    if (tk) {
+      el.tackle.className = tk.k;
+      el.tkName.textContent = tk.name;
+      el.tkBar.style.width = (tk.v * 100).toFixed(1) + '%';
+      el.tkTen.style.width = ((tk.ten ?? 0) * 100).toFixed(1) + '%';
     }
     const biting = this.state === 'bite';
     el.bite.hidden = !biting;
@@ -1084,9 +1274,9 @@ export class Fishing {
   }
 
   sendRod(to) {
-    const wet = this.equipped && ['wait', 'bite', 'reel', 'ambush'].includes(this.state);
+    const wet = this.equipped && ['wait', 'bite', 'reel', 'ambush', 'snag'].includes(this.state);
     const f = this.equipped && this.myFinish(), rod = this.equipped && this.rod;
-    this.ctx.net?.send('fishrod', { on: this.equipped ? 1 : 0, b: wet ? [+this.land.x.toFixed(2), +this.land.y.toFixed(2), +this.land.z.toFixed(2)] : null, ...(f ? { f } : {}), ...(rod ? { r: rod.id } : {}) }, to);
+    this.ctx.net?.send('fishrod', { on: this.equipped ? 1 : 0, b: wet ? [+this.land.x.toFixed(2), +this.land.y.toFixed(2), +this.land.z.toFixed(2)] : null, ...(f ? { f } : {}), ...(rod ? { r: rod.id } : {}), ...(this.equipped && this.state === 'snag' ? { s: 1 } : {}) }, to);
   }
 
   attachNet(net) {
@@ -1101,7 +1291,11 @@ export class Fishing {
       let e = this.remote.get(id);
       if (!e) this.remote.set(id, (e = { rig: this.makeRig(this.ctx.scene), lastCatch: 0 }));
       e.b = b;
+      e.snag = d.s === 1;
+      e.tackle = Object.hasOwn(ROD, d.r) ? ROD[d.r].tackle ?? null : null;
       e.rig.rod.geometry = this.rodGeo(d.r, d.f);
+      e.rig.bobber.geometry = this.lureGeo(e.tackle?.lure);
+      e.rig.line.material = this.lineOf(d.r);
     });
     net.on('fishcatch', (d, id, peer) => {
       const it = BY_ID[d?.id];
@@ -1140,15 +1334,18 @@ export class Fishing {
       r.rod.visible = r.line.visible = r.bobber.visible = show;
       if (e.view?.item && (!show || e.b || performance.now() > e.showUntil)) e.view.hide();
       if (!show) continue;
-      const tip = this.poseRod(r.rod, p.avatar, e.b ? 1.1 : 0.9, 0);
+      const tip = this.poseRod(r.rod, p.avatar, e.snag ? 1.35 + Math.sin(this.time * 24) * 0.02 : e.b ? 1.1 : 0.9, 0), tk = e.tackle;
       if (e.b) {
         e.p = e.p ? e.p.lerp(e.b, 1 - Math.exp(-dt * 6)) : e.b.clone();
-        r.bobber.position.set(e.p.x, e.p.y + 0.02 + Math.sin(this.time * 2.1 + id.length) * 0.015, e.p.z);
+        const k = this.time + id.length, w = !e.snag && tk?.wander;
+        r.bobber.position.set(e.p.x + (w ? Math.sin(k * 0.37) * w : 0), e.p.y + (e.snag ? -0.3 : tk && !w ? (tk.beat ? -0.08 : -0.2) : 0.02 + Math.sin(k * 2.1) * 0.015), e.p.z + (w ? Math.cos(k * 0.29 + 1) * w : 0));
+        r.bobber.rotation.y = tk?.beat && !e.snag ? this.time * 14 : 0;
       } else {
         e.p = null;
         r.bobber.position.set(tip.x, tip.y - HANG, tip.z);
+        r.bobber.rotation.y = 0;
       }
-      this.drawLine(r, tip, r.bobber.position, e.b ? 0.12 : 0.05);
+      this.drawLine(r, tip, r.bobber.position, e.snag ? 0 : e.b ? 0.12 : 0.05);
       if (e.view?.item) e.view.place(this.tmp.copy(SHOW).applyMatrix4(p.avatar.root.matrixWorld), this.time, e.view.item.kind === 'fish' ? 1 : 0.3);
     }
   }
