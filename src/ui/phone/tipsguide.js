@@ -41,6 +41,9 @@ const groups = [
       ['kick', 'Kick a ball around', 'ball', 'Pickup soccer', 'Tap · Hold',
         'Balls lie on the centre spots at MacInnes Field, Wolfson Field and the Totem Park pitch. Run into one to dribble it.',
         TOUCH ? 'Jump into a high ball to head it.' : 'Use {kick} to kick where you look, and hold it to kick harder. Jump into a high ball to head it.'],
+      ['shoot', 'Shoot a basket', 'ball', 'Pickup basketball', 'Hold · Release',
+        'Basketballs lie on the free-throw lines at the Nest court and the Totem Park court. Use {interact} to pick one up or put it down.',
+        TOUCH ? 'Throwing needs a mouse or keyboard for now.' : 'Face the hoop and use {kick} to shoot. Hold it a moment before letting go for a clean shot.'],
     ],
   },
   {

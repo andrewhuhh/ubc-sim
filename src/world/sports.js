@@ -61,7 +61,7 @@ function framer(T, o) {
   const P = (s, t, y) => { const [a, b] = w(s, t); return [a, y, b]; };
   const yaw = Math.atan2(ux, uz);
   const f = {
-    w, ux, uz, goals,
+    w, ux, uz, goals, hoops: o.hoops || [], spot: null,
     rect(s0, t0, s1, t1, col, y = FILL) {
       T.d.poly([P(s0, t0, y), P(s1, t0, y), P(s1, t1, y), P(s0, t1, y)], UP, col);
     },
@@ -233,6 +233,7 @@ function hockey(f, L, W) {
   }
 }
 
+/** A hoop facing +dir from the baseline at s. Returns its rim (centre, radius) and backboard (centre, facing, half sizes) in world space. */
 function hoop(f, s, dir) {
   const base = f.ground(s, 0), pole = s - dir * 1.0;
   f.rod([pole, 0, 0], [pole, 3.45, 0], 0.08, C.dark, base);
@@ -245,6 +246,8 @@ function hoop(f, s, dir) {
     f.rod([cs + Math.cos(a) * 0.23, 3.05, Math.sin(a) * 0.23], [cs + Math.cos(a) * 0.14, 2.65, Math.sin(a) * 0.14], 0.008, C.net, base);
   }
   f.post(pole, 0, 0.1, 3.4, base);
+  const [rx, rz] = f.w(s + dir * 0.38, 0), [bx, bz] = f.w(s + dir * 0.1, 0);
+  return { x: rx, y: base + 3.05, z: rz, r: 0.23, nx: f.ux * dir, nz: f.uz * dir, board: { x: bx, y: base + 3.38, z: bz, hw: 0.9, hh: 0.525, hd: 0.02 } };
 }
 
 function basketball(f, L, W, surface) {
@@ -265,7 +268,8 @@ function basketball(f, L, W, surface) {
     const r3 = 6.75 * k, t3 = Math.min(6.6 * k, w / 2 - 0.3), a3 = Math.asin(t3 / r3), s3 = hs + inw * Math.cos(a3) * r3;
     for (const t of [-t3, t3]) f.line(e, t, s3, t);
     f.arc(hs, 0, r3, inw > 0 ? -a3 : Math.PI - a3, inw > 0 ? a3 : Math.PI + a3);
-    hoop(f, e + inw * 1.2, inw);
+    f.hoops.push(hoop(f, e + inw * 1.2, inw));
+    if (!f.spot) f.spot = f.w(e + inw * kd, 0);
   }
 }
 
@@ -387,7 +391,7 @@ const SPORTS = ['soccer', 'rugby', 'field_hockey', 'basketball', 'tennis', 'pick
 /**
  * Court and field markings, goals, hoops and nets on OSM pitches by their sport (areas[].sp), and lanes on the
  * running track. Thunderbird Stadium's field is drawn by landmarks. One merged mesh per 512 m tile, shown while one
- * of its pitches is in marking range. Returns each pitch with goals as a venue (`venues`) for the pickup sports.
+ * of its pitches is in marking range. Returns each pitch with goals or hoops as a venue (`venues`) for the pickup sports.
  */
 export function addSports({ data, group, paint, drape }) {
   const own = { objects: [], colliders: GROUP };
@@ -413,15 +417,16 @@ export function addSports({ data, group, paint, drape }) {
     else if (sp === 'basketball') {
       const n = Math.max(1, Math.min(3, Math.floor(W / 16.5)));
       for (let i = 0; i < n; i++) {
-        const off = -W / 2 + (W * (i + 0.5)) / n;
-        basketball(framer(T, { ...o, x: o.x - o.uz * off, z: o.z + o.ux * off }), L, W / n, a.s);
+        const off = -W / 2 + (W * (i + 0.5)) / n, g = framer(T, { ...o, x: o.x - o.uz * off, z: o.z + o.ux * off, hoops: f.hoops });
+        basketball(g, L, W / n, a.s);
+        f.spot ||= g.spot;
       }
     } else if (sp === 'tennis' || sp === 'pickleball') tennis(f, L, W, sp === 'pickleball');
     else if (sp === 'beachvolleyball' || sp === 'volleyball') volleyball(f, L, W);
     else if (sp === 'table_tennis') pingpong(f, L, W);
     else if (ball) diamond(f, o, a, Math.min(sp === 'baseball' ? 27.43 : 18.29, (L - 4) / 3.3));
     else track(f, L, W);
-    if (f.goals.length) venues.push({ name: a.n || null, sport: sp, surface: a.s || null, ring: a.p, x: o.x, z: o.z, ux: o.ux, uz: o.uz, L, W, goals: f.goals });
+    if (f.goals.length || f.hoops.length) venues.push({ name: a.n || null, sport: sp, surface: a.s || null, ring: a.p, x: o.x, z: o.z, ux: o.ux, uz: o.uz, L, W, goals: f.goals, hoops: f.hoops, spot: f.spot });
   }
 
   const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
