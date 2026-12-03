@@ -6,4 +6,5 @@
 - `node tools/arch-check.mjs` must pass. After adding, moving or rewiring a module, or adding a key binding, saved-state key or multiplayer message, run `node tools/arch-check.mjs --write` and commit the regenerated `docs/MODULES.md`.
 - UI: take sizes, colours, layers and timings from `src/ui/kit/tokens.css` (UI rules in `docs/ARCHITECTURE.md`); `node tools/ui-check.mjs` must pass.
 - No unnecessary descriptions or decorative explainer text in the UI. Keep copy short and necessary, and use tutorial-style guided tips the first time a player meets a complex mechanic.
+- `node tools/verify.mjs` runs every check above plus the API tests and is the `verify` job CI runs on pull requests and the merge queue; run it before opening a PR. Changes to `src/main.js` and `src/world/world.js` stay wiring-only (Review boundaries in `docs/ARCHITECTURE.md`).
 - Every PR adds a line to `CHANGELOG.md` under `## Unreleased`, in the matching `### Added`, `### Changed` or `### Fixed` subheading (create the subheading if it is missing). One concise player- or developer-facing line per change.
