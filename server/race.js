@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { RACE } from '../src/net/protocol.js';
 import { lobbyEnd, course, crossing } from '../src/activities/races/racerules.js';
 import { announce } from './news.js';
+import { recordRace } from './raceboard.js';
 
 const BURST = 90, RATE = 45;
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -13,6 +14,7 @@ export function raceTiming(env) {
   const k = Number(env?.RACE_LOBBY_MS) > 0 ? Number(env.RACE_LOBBY_MS) / RACE.lobby : 1;
   const T = Object.fromEntries(['lobby', 'rush', 'count', 'grace', 'cap'].map((n) => [n, Math.round(RACE[n] * k)]));
   T.speed = RACE.speed / k;
+  T.scale = k;
   return T;
 }
 
@@ -22,7 +24,7 @@ export function raceTiming(env) {
  * from joining the lobby until the results. During the race the racers stream positions at RACE.hz and the object
  * relays them to the other racers, so they see each other at that rate (the world room still carries everyone at
  * its own tick for spectators). The object counts each racer's gates in order from the positions it accepts, so
- * the times and the finish order are its own.
+ * the times and the finish order are its own. Each finish goes on the course's leaderboard (server/raceboard.js).
  */
 export class Race extends DurableObject {
   constructor(ctx, env) {
@@ -117,10 +119,16 @@ export class Race extends DurableObject {
     for (const c of this.conns()) this.text(c, s.racers[c.id] ? ['go', { at: s.go, racers }] : ['busy', racers.length]);
   }
 
+  /** The course's time cap and finish grace (course() sizes them from its par), on this object's time scale. */
+  limits() {
+    const c = course(this.s.route);
+    return { cap: c?.cap != null ? Math.round(c.cap * this.T.scale) : this.T.cap, grace: c?.grace != null ? Math.round(c.grace * this.T.scale) : this.T.grace };
+  }
+
   /** The race's end: the cap after the go, or the grace after the first finish if sooner. */
   deadline() {
-    const s = this.s;
-    return Math.min(s.go + this.T.cap, s.first != null ? s.first + this.T.grace : Infinity);
+    const s = this.s, { cap, grace } = this.limits();
+    return Math.min(s.go + cap, s.first != null ? s.first + grace : Infinity);
   }
 
   async save() {
@@ -139,12 +147,12 @@ export class Race extends DurableObject {
     const last = this.last.get(c.id);
     t = Math.max(last ? last.t + 1 : 0, Math.min(now, Math.max(now - RACE.lag, t)));
     if (last && Math.hypot(x - last.x, z - last.z) > (this.T.speed * (Math.min(2000, t - last.t) + RACE.lag)) / 1000) return;
-    const p = { x, z, t };
+    const p = { x, y, z, t };
     this.last.set(c.id, p);
     const msg = JSON.stringify(['p', c.id, r1(x), r1(y), r1(z), r2(h), t]);
     for (const o of this.conns()) if (o !== c && s.racers[o.id]) try { o.ws.send(msg); } catch {}
     if (!last || t <= s.go) return;
-    const { seq } = course(s.route);
+    const { seq, version } = course(s.route);
     let a = last, passed = false;
     while (r.k < seq.length) {
       const u = crossing(a, p, seq[r.k]);
@@ -157,8 +165,9 @@ export class Race extends DurableObject {
         r.ms = ms;
         s.first ??= now;
         this.cast(['f', c.id, Object.values(s.racers).filter((o) => o.ms != null && o.ms <= ms).length, ms]);
+        if (r.account) await recordRace(this.env, s.route, version, r.account, r.name, ms).catch(() => {});
       }
-      a = { x: a.x + (p.x - a.x) * u, z: a.z + (p.z - a.z) * u, t: at };
+      a = { x: a.x + (p.x - a.x) * u, y: a.y + (p.y - a.y) * u, z: a.z + (p.z - a.z) * u, t: at };
     }
     if (!passed) return;
     if (this.done()) return this.end();
