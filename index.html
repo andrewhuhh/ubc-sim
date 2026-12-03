@@ -218,6 +218,15 @@
     </div>
   </div>
 
-  <script type="module" src="src/main.js"></script>
+  <script>
+    function bootRetry(ok) {
+      try {
+        const k = 'ubcsim.bootRetry', n = +sessionStorage.getItem(k) || 0;
+        if (ok) sessionStorage.removeItem(k);
+        else if (n < 3) { sessionStorage.setItem(k, n + 1); setTimeout(() => location.reload(), 1000 * (n + 1)); }
+      } catch {}
+    }
+  </script>
+  <script type="module" src="src/main.js" onload="bootRetry(true)" onerror="bootRetry(false)"></script>
 </body>
 </html>

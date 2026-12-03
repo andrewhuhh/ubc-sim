@@ -3,7 +3,7 @@
   "main": "server/index.js",
   "compatibility_date": "2026-11-27",
   "build": {
-    "command": "node tools/stamp-version.mjs && node tools/bake-world.mjs"
+    "command": "node tools/stamp-version.mjs && node tools/bake-world.mjs && node tools/pin-release.mjs"
   },
   "assets": {
     "directory": ".",

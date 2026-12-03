@@ -1,6 +1,6 @@
 import { note } from './diag.js';
 
-const URL_ = 'version.json';
+const URL_ = new URL('version.json', location.href);
 const EVERY = 5 * 60 * 1000;
 const MIN_GAP = 30 * 1000;
 

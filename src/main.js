@@ -1264,7 +1264,7 @@ social.listen('friends', (fresh) => {
 phone.grid.append(phone.apps.get('look').tile);
 phone.addApp(studyApp({ study, close: () => held.close() }));
 phone.addApp(aboutApp({ version: versionLabel }));
-let loadedGuide;
+let loadedGuide, checkVersion = () => {};
 phone.addApp({
   id: 'tips', name: 'Tips', icon: ICONS.tips, color: '#317665',
   async onOpen(topic) {
@@ -1275,6 +1275,7 @@ phone.addApp({
       if (phone.app === 'tips') loadedGuide.mountGuide(el, topic);
     } catch {
       el.textContent = 'Tips could not load. Close and reopen to try again.';
+      checkVersion();
     }
   },
   back: () => loadedGuide?.guideBack(phone.apps.get('tips').el),
@@ -1830,7 +1831,7 @@ const showUpdate = () => {
   $('update').hidden = false;
   $('update-note').hidden = ![...mp.net.peers.values()].some((p) => p.build && p.build.sha !== build.sha);
 };
-const checkVersion = watchVersion(showUpdate);
+checkVersion = watchVersion(showUpdate);
 $('update-reload').addEventListener('click', () => {
   saveSpot();
   reloadAt(here());
