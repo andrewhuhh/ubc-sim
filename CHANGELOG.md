@@ -119,6 +119,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Phone empty states (Near me, Friends, Messages, Photos, Look), the keybind conflict popover and the small key badges (HUD buttons, Settings, phone keys, casino rail) use the kit's `.ui-empty`, `.ui-pop` and `.ui-key` sizes instead of their own one-off styles.
 - The rest of the UI (fishing, farm, fungi, clubs, casino rail, map, camera, inventory, notebook, Parcels, study, touch controls and the Tips guide) takes its text sizes, timings and pop curves from the design tokens, so animations respect reduced motion and text sits on one type scale.
 - The phone and its apps use the design tokens: the same paper, ink and blue as the rest of the UI, the shared switch and tab styles (gold, not iOS green), the type scale and shared motion. In landscape on a short screen the phone is a full-height 380 px panel instead of a 166 px sliver, so Settings tabs no longer clip, and the Graphics rows keep their controls at full size through the shared row rule.
 - HUD, world labels, chat and the shared UI controls use the design tokens: HUD corners sit on one 16 px inset that respects safe areas, text snaps to the type scale, and the close button on dismissable cards (race, NPC, catch, farm and club cards) sits inside the card instead of on its corner.
