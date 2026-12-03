@@ -5,8 +5,16 @@ export function setProgress(p) {
   document.documentElement.style.setProperty('--load', Math.min(1, p).toFixed(3));
 }
 
-export async function fetchJSON(url, from, to) {
+export async function fetchRelease(url) {
   const res = await fetch(url);
+  if (res.status !== 410) return res;
+  allowLeave();
+  globalThis.bootRetry?.(false);
+  throw new Error(url + ': this page\'s release was replaced');
+}
+
+export async function fetchJSON(url, from, to) {
+  const res = await fetchRelease(url);
   const length = Number(res.headers.get('content-length')) || 0;
   if (!res.body || !length) return res.json();
   const total = res.headers.get('content-encoding') ? length * 3.5 : length;

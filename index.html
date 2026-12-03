@@ -219,14 +219,18 @@
   </div>
 
   <script>
-    function bootRetry(ok) {
+    function bootRetry() {
+      if (bootRetry.pending) return;
+      bootRetry.pending = true;
       try {
-        const k = 'ubcsim.bootRetry', n = +sessionStorage.getItem(k) || 0;
-        if (ok) sessionStorage.removeItem(k);
-        else if (n < 3) { sessionStorage.setItem(k, n + 1); setTimeout(() => location.reload(), 1000 * (n + 1)); }
+        const k = 'ubcsim.bootRetry', last = JSON.parse(sessionStorage.getItem(k)) || { n: 0, at: 0 };
+        const n = Date.now() - last.at > 60000 ? 0 : last.n;
+        if (n >= 3) return;
+        sessionStorage.setItem(k, JSON.stringify({ n: n + 1, at: Date.now() }));
+        setTimeout(() => location.reload(), 1000 * (n + 1));
       } catch {}
     }
   </script>
-  <script type="module" src="src/main.js" onload="bootRetry(true)" onerror="bootRetry(false)"></script>
+  <script type="module" src="src/main.js" onerror="bootRetry()"></script>
 </body>
 </html>
