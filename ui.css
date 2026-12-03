@@ -173,9 +173,9 @@ label.ui-row { cursor: pointer; }
 .ui-int-icon { display: inline-grid; margin-right: var(--ui-gap-xs); vertical-align: -0.15em; }
 [data-pop] { overflow: visible !important; pointer-events: auto; cursor: pointer; }
 [data-pop][data-live] { cursor: auto; }
-.ui-x { position: absolute; top: var(--ui-x-off); right: var(--ui-x-off); z-index: 1; display: grid; place-items: center; width: var(--ui-x-size); height: var(--ui-x-size); min-height: 0; padding: 0; border: var(--ui-bw) solid var(--ui-gold); border-bottom-width: var(--ui-bw-key); border-radius: var(--ui-r-sm); background: var(--ui-raised); color: var(--ui-gold-hi); box-shadow: var(--ui-shadow-sm); text-transform: none; cursor: pointer; }
+.ui-x { position: absolute; top: var(--ui-x-off); right: var(--ui-x-off); z-index: 1; display: grid; place-items: center; width: var(--ui-x-size); height: var(--ui-x-size); min-height: 0; padding: 0; border: var(--ui-bw) solid var(--ui-gold); border-bottom-width: var(--ui-bw-key); border-radius: var(--ui-r-sm); background: var(--ui-gold); color: var(--ui-on-gold); box-shadow: var(--ui-shadow-sm); text-transform: none; cursor: pointer; }
 .ui-x .ui-icon { width: var(--ui-icon-sm); height: var(--ui-icon-sm); }
-.ui-x:hover { background: var(--ui-raised-hover); }
+.ui-x:hover { background: var(--ui-gold-hi); }
 .ui-x.ui-hot kbd { min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; }
 [data-live] > .ui-x { display: none; }
 :not([data-live]):has(> .ui-x) { padding-right: calc(var(--ui-x-size) + var(--ui-x-off) + var(--ui-gap-sm)) !important; }
@@ -183,9 +183,10 @@ label.ui-row { cursor: pointer; }
 [data-x=tucked] { --ui-x-off: calc(var(--ui-bw) * -1); }
 [data-x=tucked] .ui-x { border-radius: 0 var(--ui-r-outer, var(--ui-r-lg)) 0 var(--ui-r); box-shadow: none; }
 [data-x=tucked] :not([data-live]):has(> .ui-x) { min-height: var(--ui-x-size); }
-[data-xc=ghost] .ui-x { background: var(--ui-surface-hud); backdrop-filter: blur(var(--ui-blur)); }
-[data-xc=gold] .ui-x { background: var(--ui-gold); color: var(--ui-on-gold); }
-[data-xc=gold] .ui-x:hover { background: var(--ui-gold-hi); }
+[data-xc=ghost] .ui-x { background: var(--ui-surface-hud); color: var(--ui-gold-hi); backdrop-filter: blur(var(--ui-blur)); }
+[data-xc=ghost] .ui-x:hover, [data-xc=muted] .ui-x:hover { background: var(--ui-raised-hover); }
+[data-xc=navy] .ui-x { background: var(--ui-raised); color: var(--ui-gold-hi); }
+[data-xc=navy] .ui-x:hover { background: var(--ui-raised-hover); }
 [data-xc=muted] .ui-x { border-color: transparent; background: var(--ui-surface); color: var(--ui-text-2); }
 [data-xc=muted] .ui-x:hover { color: var(--ui-gold-hi); }
 [data-xc=scrim] .ui-x { border-color: transparent; background: var(--ui-scrim-3); color: var(--ui-text-strong); backdrop-filter: blur(var(--ui-blur-sm)); }
