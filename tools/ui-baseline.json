@@ -1,28 +1,46 @@
 {
   "src/ui/kit/kit.css": {
-    "spacing": 2
+    "spacing": 2,
+    "offset": 4,
+    "size": 23,
+    "radius": 1
   },
   "src/ui/phone/tipsguide.css": {
     "font-size": 1,
     "duration": 3,
     "spacing": 23,
-    "colour": 58
+    "offset": 5,
+    "size": 27,
+    "radius": 9,
+    "font-family": 1,
+    "colour": 57
   },
   "style.css": {
     "font-size": 44,
     "duration": 22,
     "z-index": 3,
-    "spacing": 345,
-    "colour": 477
+    "spacing": 344,
+    "offset": 111,
+    "size": 229,
+    "radius": 96,
+    "font-family": 8,
+    "colour": 475
   },
   "touch.css": {
     "spacing": 7,
+    "offset": 48,
+    "size": 58,
+    "radius": 1,
     "colour": 3
   },
   "ui.css": {
     "font-size": 1,
     "duration": 1,
     "spacing": 33,
+    "offset": 8,
+    "size": 40,
+    "radius": 3,
+    "font-family": 1,
     "colour": 9
   }
 }
