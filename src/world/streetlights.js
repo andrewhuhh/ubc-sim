@@ -20,7 +20,7 @@ function segDist(p, x, z) {
   return best;
 }
 
-function box(A, x0, x1, y0, y1, z0, z1, c) {
+export function box(A, x0, x1, y0, y1, z0, z1, c) {
   A.quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 1, 0], c);
   A.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], c);
   A.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], c);
@@ -29,7 +29,7 @@ function box(A, x0, x1, y0, y1, z0, z1, c) {
   A.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], c);
 }
 
-function prism(A, cx, cz, r0, r1, y0, y1, c, n = 8, cap = true) {
+export function prism(A, cx, cz, r0, r1, y0, y1, c, n = 8, cap = true) {
   const pt = (k, r, y) => [cx + Math.cos((k / n) * Math.PI * 2) * r, y, cz + Math.sin((k / n) * Math.PI * 2) * r];
   for (let k = 0; k < n; k++) {
     const a = ((k + 0.5) / n) * Math.PI * 2;
