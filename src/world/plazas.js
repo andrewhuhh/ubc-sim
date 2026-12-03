@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
-import { isClear, reserve } from './clear.js';
+import { isClear, nearestPath, reserve } from './clear.js';
 import { colliders, ARCH, POST } from './colliders.js';
 import { pointInRing } from './physics.js';
 import { bake } from './furniture.js';
@@ -113,11 +113,12 @@ export function addPlazas({ data, group, paint }) {
   if (nest) {
     const P = plazas.filter((p) => p.a.p.length && Math.min(...Array.from({ length: nest.p.length / 2 }, (_, i) => Math.hypot(nest.p[i * 2] - p.cx, nest.p[i * 2 + 1] - p.cz))) < 70).sort((p, q) => q.area - p.area)[0];
     const tables = [];
+    const walks = P && new Set([P.a, ...data.roads.filter((r) => r.t === 'path' && r.w >= 7)]);
     if (P) {
       for (let s = P.s0 + 2; s < P.s1 - 2; s += 2.5) {
         for (let t = P.t0 + 2; t < P.t1 - 2; t += 2.5) {
           const [x, z] = P.at(s, t), d = edgeDist(nest.p, x, z);
-          if (d < 3.5 || d > 7 || pointInRing(nest.p, x, z) || !pointInRing(P.a.p, x, z) || !isClear(x, z, 1.3, P.a) || !treeFree(x, z, 2)) continue;
+          if (d < 3.5 || d > 7 || pointInRing(nest.p, x, z) || !pointInRing(P.a.p, x, z) || !isClear(x, z, 1.3, walks) || nearestPath(x, z, 2.2) || !treeFree(x, z, 2)) continue;
           if (tables.some((q) => Math.hypot(q[0] - x, q[1] - z) < 4.2)) continue;
           tables.push([x, z]);
           if (tables.length >= 6) break;
