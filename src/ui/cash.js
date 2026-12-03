@@ -2,17 +2,16 @@
 // spend the server refuses never flashes up, and counts to each new balance with a +/− delta beside it. While a casino
 // round is still playing out (holdWallet) it stays put and counts to the server's value when the round lands.
 import { confirmed, onConfirmed } from '../net/ledger.js';
-import { heldBalance, onHold } from '../economy/wallet.js';
+import { heldBalance, onHold, money } from '../economy/wallet.js';
 
 const COUNT = 0.6, HOLD = 1800;
-const NUM = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** $12,345.67 below $100K, then $123.4K and $1.25M. */
 export function cash(cents) {
   const d = cents / 100;
   if (d >= 999_950) return '$' + +(d / 1e6).toFixed(2) + 'M';
   if (d >= 1e5) return '$' + +(d / 1e3).toFixed(1) + 'K';
-  return '$' + NUM.format(d);
+  return money(cents);
 }
 
 export class Cash {

@@ -17,6 +17,7 @@
   Field        .ui-field: label, .ui-input (.lg), small hint, .bad for an error
   Stat         .ui-stat: small label, b value, .up/.down delta
   Empty        .ui-empty: icon, b title, small line, optional action
+  Icon         .ui-icon (.sm, .lg, .xl, .xxl): an SVG from ui/kit/icons.js; never a glyph or emoji
 
   Layouts      .ui-app (phone app screen: .ui-app-head, .ui-app-body, .ui-app-foot)
                .ui-side (docked side panel), .ui-overlay (full-screen over a scrim)
@@ -129,3 +130,9 @@
 .ui-in-pop { animation: ui-in-pop var(--ui-dur-3) var(--ui-ease-out) both; }
 .ui-in-slide { animation: ui-in-slide var(--ui-dur-3) var(--ui-ease-out) both; }
 .ui-in-sheet { animation: ui-in-sheet var(--ui-dur-4) var(--ui-ease-out) both; }
+
+.ui-icon { flex: none; width: var(--ui-icon); height: var(--ui-icon); fill: none; stroke: currentColor; stroke-width: var(--ui-icon-stroke); stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.ui-icon.sm { width: var(--ui-icon-sm); height: var(--ui-icon-sm); }
+.ui-icon.lg { width: var(--ui-icon-lg); height: var(--ui-icon-lg); }
+.ui-icon.xl { width: var(--ui-icon-xl); height: var(--ui-icon-xl); }
+.ui-icon.xxl { width: var(--ui-icon-2xl); height: var(--ui-icon-2xl); }

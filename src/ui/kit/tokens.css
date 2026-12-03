@@ -73,6 +73,7 @@
   --ui-icon-lg: 24px;
   --ui-icon-xl: 32px;
   --ui-icon-2xl: 48px;
+  --ui-icon-stroke: 1.75;
 
   --ui-font: 'Barlow', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ui-font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
