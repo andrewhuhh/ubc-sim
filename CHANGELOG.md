@@ -122,6 +122,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
+- Toasts and trick lines put their close button inside the toast, centred on its right edge, instead of on its corner.
 - Faster load: shader warm-up compiles only the programs the graphics preset draws with (176 instead of 404 on High), starts them while the rest of the game is still being built, and compiles the rest in the background after Play where the browser allows it.
 - The rest of the UI (fishing, farm, fungi, clubs, casino rail, map, camera, inventory, notebook, Parcels, study, touch controls and the Tips guide) takes its text sizes, timings and pop curves from the design tokens, so animations respect reduced motion and text sits on one type scale.
 - The phone and its apps use the design tokens: the same paper, ink and blue as the rest of the UI, the shared switch and tab styles (gold, not iOS green), the type scale and shared motion. In landscape on a short screen the phone is a full-height 380 px panel instead of a 166 px sliver, so Settings tabs no longer clip, and the Graphics rows keep their controls at full size through the shared row rule.
