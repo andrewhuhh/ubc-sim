@@ -48,8 +48,8 @@ export const SET_WEIGHT = 3;
  * `four`: 4 worn pieces of Rare or better add a modifier. `sig`: a legendary outfit worn alone has both bonuses
  * and this signature. Modifier fields: snaps (near-snaps forgiven when grading), seed (chance a harvest returns its
  * seed), rain (hours rain-only mushrooms stay pickable after rain), glut (shop glut half-life multiplier), big (percent
- * for top-size catches at the beach), fresh ([percent, minutes] for fresh fish and produce at the chef), ride (free
- * scooter rides: 'hour' for one an hour, 'all'), reel (no wind-in hold after a cast), bite (percent sooner bites).
+ * for top-size catches at the beach), fresh ([percent, minutes] for fresh fish and produce at the chef), fare (percent off
+ * every transit fare, economy/gear.js fareOf), reel (no wind-in hold after a cast), bite (percent sooner bites).
  */
 export const SETS = {
   tidewater: { stats: ['fishSell', 'biteWait', 'hookWindow'], two: ['fishSell', 3], four: { id: 'steady', name: 'Steady hands', text: 'One near-snap per fight is forgiven', snaps: 1 }, sig: { id: 'quickbite', name: 'Quick bite', text: 'Bites come 15% sooner', bite: 15 } },
@@ -58,7 +58,7 @@ export const SETS = {
   curio: { stats: ['findSell'], two: ['findSell', 4], four: { id: 'haggle', name: 'Haggler', text: 'Shops forget your sales 30% faster', glut: 0.7 }, sig: { id: 'haggle2', name: 'Regular', text: 'Shops forget your sales twice as fast', glut: 0.5 } },
   tideline: { stats: ['findSell', 'hookWindow'], two: ['hookWindow', 40], four: { id: 'trophy', name: 'Trophy', text: 'Top-size catches sell 10% more at the beach', big: 10 }, sig: { id: 'reel', name: 'Quick reel', text: 'No wait to recast', reel: true } },
   kitchen: { stats: ['orderPay', 'fishSell', 'cropSell'], two: ['orderPay', 4], four: { id: 'fresh', name: 'Fresh catch', text: 'Fish and produce under 10 min old sell 12% more to the chef', fresh: [12, 10] }, sig: { id: 'fresh2', name: 'Head chef', text: 'Fish and produce under 30 min old sell 12% more to the chef', fresh: [12, 30] } },
-  thunderbird: { stats: ['gamePay'], two: ['gamePay', 3], four: { id: 'pass', name: 'Bus pass', text: 'One free scooter ride an hour', ride: 'hour' }, sig: { id: 'pass2', name: 'Campus pass', text: 'Scooter rides are free', ride: 'all' } },
+  thunderbird: { stats: ['gamePay'], two: ['gamePay', 3], four: { id: 'fare', name: 'Student fare', text: 'Fares cost 10% less', fare: 10 }, sig: { id: 'upass', name: 'U-Pass', text: 'Fares cost 20% less', fare: 20 } },
 };
 
 /** Bands that count toward a set: 2-piece from Uncommon, 4-piece from Rare. */

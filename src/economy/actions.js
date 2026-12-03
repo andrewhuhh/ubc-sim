@@ -8,7 +8,7 @@ import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCa
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
-import { earnPct, sellPct, incomePct, tuneBite } from './gear.js';
+import { earnPct, sellPct, incomePct, tuneBite, fareOf } from './gear.js';
 import { HOUR } from '../core/realtime.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { researchShop } from '../activities/shops/researchdata.js';
@@ -270,13 +270,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       return { ok: true, c: it.price };
     }
     case 'ride': {
-      let c = RIDES[a.kind];
-      if (!c) return { ok: false, err: 'bad_item' };
-      const pass = gear?.mods?.ride;
-      if (pass === 'all' || (pass === 'hour' && meter && now - (meter.ride ?? -Infinity) >= HOUR)) {
-        if (pass === 'hour') meter.ride = now;
-        return { ok: true, c: 0, free: true };
-      }
+      if (!RIDES[a.kind]) return { ok: false, err: 'bad_item' };
+      const c = fareOf(gear, RIDES[a.kind]);
       if (c > w.cents) return { ok: false, err: 'funds' };
       w.cents -= c;
       return { ok: true, c };
