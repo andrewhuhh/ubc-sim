@@ -1,13 +1,12 @@
 import { note } from './diag.js';
 import { allowLeave } from './keyguard.js';
 
-const URL_ = new URL('version.json', location.href);
 const EVERY = 5 * 60 * 1000;
 const MIN_GAP = 30 * 1000;
 
 async function fetchVersion() {
   try {
-    const res = await fetch(URL_, { cache: 'no-store' });
+    const res = await fetch(new URL('version.json', location.href), { cache: 'no-store' });
     if (!res.ok) return null;
     const v = await res.json();
     return typeof v?.sha === 'string' ? v : null;
