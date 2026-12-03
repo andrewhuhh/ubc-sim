@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Road control from OpenStreetMap in `campus.json`: one-way, lanes and speed limits on roads, and `ctl` with the 13 signalled junctions, pedestrian signals, 213 stop and 16 give-way signs and 737 crossings with their marking style. Cars and buses keep to one-ways, keep their lane on multi-lane roads and drive at the posted limit. A plain `--fetch` rebuild now includes every furniture kind, and `node tools/data-check.mjs` fails if a rebuild drops one main has.
+- Five specialty fishing rods, one at each of five fish buyers and equipped from the backpack's Tools: the Long-Cast Surf Rod (Searchlight Seafood), Hair-Trigger Jig Rod (Jetty Catch), Redline Braid Rod (Booming Grounds), Predator Live-Bait Rig (Land's End Fish) and Glass Hot-Hand Rod (Marisol's Catch). Each trades a harder cast, hook, fight or streak for a bigger payoff, all checked by the server; `tools/rods-check.mjs` covers them.
 - Streaming: with `?tiles=1` the grass mask covers only the 3×3 tiles around the player instead of the whole map, and after a teleport the near ground cover and grass mask paint at once instead of over several frames.
 - `docs/UI-SYSTEM.md`, the UI primitives: spacing roles (inset, gap, section) on the 4 px scale, type roles, radii by component size, surfaces and gold rules, icon and hit sizes, motion by role, and component anatomy. `tools/ui-check.mjs` now also ratchets raw offsets, sizes, radii and font families, and fails on an undefined `--ui-*` token.
 - Streaming: with `?tiles=1` the ground-cover texture is full resolution only for the 3×3 tiles around the player (`world/nearcover.js`) and quarter resolution beyond, instead of full resolution over the whole map.
@@ -143,6 +145,12 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - The UI takes the Varsity look: night-navy surfaces with a light edge, UBC gold for actions and on states, Barlow Condensed and Barlow (self-hosted), crisp 2–12 px corners and snappier motion. HUD surfaces lift off a dark sky at night. The notebook, inventory book, bus-stop board and tips guidebook stay on light paper.
+- Mushroom and garden harvest cards now match the fishing card: a 3D render of the find, its weight or size, a short First find / Heaviest yet / Biggest yet / Toxic line and the sell price, instead of a flat drawing or emoji and long descriptions.
+- Packing a farm basket puts it in your hands; the produce stall quotes it first and the order board takes it from you.
+
+- Glass reads as glass by day: windows, curtain walls, storefronts and landmark glazing reflect a hazy horizon, drifting clouds and a dark skyline band, each pane tilted slightly differently, and interiors dim at grazing angles instead of glowing as flat white boxes. Nights are unchanged; Low keeps the old flat tint.
+- Fewer draw calls around Main Mall and over campus (about 75 fewer at each): the clock tower's faces and tick marks and the flagpoles' poles and bases are merged into the landmark meshes, empty kerbside cart meshes are hidden, and with `?tiles=1` each ground tile is one mesh.
+- Your bike no longer appears on the minimap or map, and it no longer spawns when you load in; call it with the bike key.
 - Faster, smoother load: the world is no longer drawn behind the title backdrop while shaders warm up. Each hidden frame blocked on every program still compiling, which stalled the name and look screens and, on software rendering, doubled the time until Play works (about 50 s down to 25 s on the cloud VM).
 - The farm basket is carried in your hands and fills with what you pick. The Harvest basket card, the basket points and the basket-full toasts are gone, and the notebook counts baskets packed instead of a best score.
 
@@ -242,6 +250,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Suburban house roofs join cleanly where wings meet (no hip ends crossing each other or eaves poking through the next roof, closed gable ends at the joins), use a 0.5 m eave, and come in lighter, varied shingle colours instead of near-black.
 - Coastal cutthroat trout can be caught at the Southwest beaches again.
 - Switching camera views in a vehicle no longer flashes through first person: the view blend now checks for walls from the vehicle pivot instead of the cockpit seat, so the camera moves straight to the next distance.
 - Students and townsfolk walk on sidewalks and paths instead of down the middle of roads, and cross roads only at crossings and corners.

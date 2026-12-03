@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
+import { GLASS, GLASS_GLSL, glassEmission } from '../render/glass.js';
 import { obb, at } from '../landmarks/landmarks.js';
 import { pointInRing } from '../world/physics.js';
 import { isClear } from '../world/clear.js';
@@ -30,7 +31,7 @@ const STYLE_COLORS = {
 const NEAR_COLORS = { gothic: '#b9b5ad', timber: '#b88a57', glass: '#dfe3e4' };
 const ROOF_COLORS = ['#a3a39e', '#959898', '#aca79c', '#888d8c', '#97a185', '#b2aea4'];
 const UNIT_COLORS = ['#c4c4be', '#a9adae', '#d0cdc4', '#8f9496'].map((c) => new THREE.Color(c));
-const SHINGLES = ['#5b4a44', '#4f5459', '#6b5a4c', '#3f4a52', '#7a4f3e', '#56504a'].map((c) => new THREE.Color(c));
+const SHINGLES = ['#7d6b5e', '#6f7478', '#8b6552', '#62707a', '#867f74', '#6a7466', '#93806c'].map((c) => new THREE.Color(c));
 const STYLES = ['standard', 'modern', 'glass', 'gothic', 'timber'];
 const VANIER = /^(Robson|Kootenay|Tweedsmuir|Sherwood Lett|Okanagan|Hamber|Margaret MacKenzie|Dorothy Mawdsley|Phyllis Ross|Cariboo|Mackenzie|Korea|Tec De Monterrey) House|Place Vanier|Shrum Commons/i;
 const NAME_COLORS = [[VANIER, '#9c624f'], [/Buchanan/i, '#d7d6d0']];
@@ -259,16 +260,17 @@ function farFacadeMaterial(maps, lits, aniso) {
   const paint = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paint(shader, renderer);
-    Object.assign(shader.uniforms, { uFacade, uFacadeLit });
+    Object.assign(shader.uniforms, { uFacade, uFacadeLit }, GLASS);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + FAR_FACADE_VERT)
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFarStyle = aStyle;\nvFarUv = uv;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FAR_FACADE_FRAG)
+      .replace('void main() {', GLASS_GLSL + '\nvoid main() {')
       .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor *= texture( uFacade, vec3( vFarUv, vFarStyle ) );')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif ( vFarStyle == ' + glass + ' ) roughnessFactor = 0.35;\nif ( vFarStyle == ' + roof + ' ) roughnessFactor = 0.9;')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif ( vFarStyle == ' + glass + ' ) metalnessFactor = 0.25;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= texture( uFacadeLit, vec3( vFarUv, vFarStyle ) ).rgb;');
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif ( vFarStyle == ' + glass + ' ) metalnessFactor = 0.1;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= texture( uFacadeLit, vec3( vFarUv, vFarStyle ) ).rgb;\n' + glassEmission(0.4, 'vFarStyle == ' + glass));
   };
   return mat;
 }
