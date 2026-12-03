@@ -4,17 +4,18 @@
 // percentages are allowed. It also fails on any var(--ui-*) that no stylesheet defines.
 // The same ratchet counts system glyphs and emoji (use icon() from src/ui/kit/icons.js) and
 // hand-built dollar strings (use money() from src/economy/format.js) in the game's JS and HTML, and
-// it fails outright on a single-edge gold accent in a rule that sets a rounded radius.
+// it fails outright on a single-edge accent on rounded corners (any side; see tools/ui-accent.mjs).
 // The scales and the rules for using them are in docs/UI-SYSTEM.md.
 // node tools/ui-check.mjs          check against tools/ui-baseline.json
 // node tools/ui-check.mjs --write  rewrite the baseline (commit it; counts should only go down)
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { accentErrors, cssRules, htmlRules } from './ui-accent.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const BASELINE = join(root, 'tools/ui-baseline.json');
 const TOKENS = 'src/ui/kit/tokens.css';
-const SKIP = new Set(['node_modules', 'vendor', '.git', 'data', 'assets']);
+const SKIP = new Set(['node_modules', 'vendor', '.git', 'data', 'assets', 'fixtures']);
 
 const GLYPH = /[\p{Extended_Pictographic}\u00d7\u00ab\u00bb\u2039\u203a\u2190-\u21ff\u2300-\u23ff\u25a0-\u25ff\u2600-\u27bf\u2b00-\u2bff]|&(?:times|lsaquo|rsaquo|laquo|raquo|larr|rarr|uarr|darr|check|hearts|spades|clubs|diams);/gu;
 const RULES = {
@@ -59,15 +60,10 @@ for (const file of sheets(root).sort()) {
   if (Object.keys(row).length) counts[file] = row;
 }
 
-const errors = [];
-for (const file of sheets(root)) {
-  if (file === TOKENS) continue;
-  const css = readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const rounded = /border(?:-[a-z-]+)?-radius\s*:\s*(?!0\s*(?:;|$))/.test(body);
-    if (/inset\s+0\s+[1-9]\d*px\s+0\s+var\(--ui-gold/.test(body) || (rounded && body.includes('var(--ui-accent-top'))) errors.push(`${file}: ${sel.trim()} has a single-edge accent on rounded corners (use --ui-accent-edge, a full ring)`);
-  }
-}
+const errors = accentErrors([
+  ...sheets(root).filter((f) => f !== TOKENS).map((file) => ({ file, rules: cssRules(readFileSync(join(root, file), 'utf8')) })),
+  ...['index.html', 'ui-kit.html'].map((file) => ({ file, rules: htmlRules(readFileSync(join(root, file), 'utf8')) })),
+]);
 for (const file of [...files(join(root, 'src'), '.js').filter((f) => f !== 'src/ui/kit/icons.js'), 'index.html', 'ui-kit.html']) {
   const text = readFileSync(join(root, file), 'utf8');
   const row = counts[file] ?? {};

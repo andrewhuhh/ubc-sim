@@ -427,16 +427,16 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .outfits { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 4px 0 12px; }
 .outfits button { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 44px; padding: 6px 4px; border-radius: var(--ui-r); font-size: var(--ui-t-sm); font-weight: 650; line-height: 1.15; }
 .outfits button.on { border-color: var(--ui-gold); box-shadow: 0 0 0 2px var(--ui-gold); }
-.outfits button.locked { color: var(--ui-text-3); background: var(--ui-sunken); cursor: default; opacity: 1; }
+.outfits button.locked { border-radius: 0; color: var(--ui-text-3); background: var(--ui-sunken); cursor: default; opacity: 1; }
 .outfits button.locked svg { vertical-align: -1px; }
 .outfits button small { font-size: var(--ui-t-xs); font-weight: 600; }
 .outfits button.locked::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--p) * 100%); background: var(--ui-gold); }
 .outfits button.covered { opacity: 0.45; }
-.outfits button.piece, .pieces button { box-shadow: inset 3px 0 0 var(--band); }
-.outfits button.piece.on, .pieces button.on { border-color: var(--band); box-shadow: inset 3px 0 0 var(--band), 0 0 0 2px var(--band); }
+.outfits button.piece, .pieces button { border-radius: 0; box-shadow: inset 3px 0 0 var(--band); }
+.outfits button.piece.on, .pieces button.on { border-radius: 0; border-color: var(--band); box-shadow: inset 3px 0 0 var(--band), 0 0 0 2px var(--band); }
 .outfits button.piece span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pieces { display: flex; gap: 6px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
-.pieces button { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 136px; padding: 6px 8px 6px 11px; border-radius: var(--ui-r); font-size: var(--ui-t-sm); font-weight: 650; line-height: 1.15; text-align: left; }
+.pieces button { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 136px; padding: 6px 8px 6px 11px; border-radius: 0; font-size: var(--ui-t-sm); font-weight: 650; line-height: 1.15; text-align: left; }
 .pieces button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pieces button small, .outfits button.piece small { padding: 0 5px; border-radius: 6px; background: var(--ui-sunken); color: var(--ui-text-2); font-size: var(--ui-t-2xs); font-weight: 600; }
 [data-covers].covered .ui-seg, [data-covers].covered .swatches, [data-covers].covered .lk-opts { opacity: 0.35; pointer-events: none; }
