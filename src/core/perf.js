@@ -159,7 +159,7 @@ export class Quality {
   }
 }
 
-const COST = { low: 0.35, medium: 0.55, high: 1, ultra: 1.7 };
+const COST = { low: 0.4, medium: 0.55, high: 1, ultra: 1.4 };
 const BUDGET = 10;
 
 /**
