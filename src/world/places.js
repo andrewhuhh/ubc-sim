@@ -1,5 +1,8 @@
 import { centroid } from './world.js';
 
+/** Where a new arrival (no saved spot, no bus arrival) appears: scattered around the Main Mall fountain. */
+export const FIRST_SPAWN = [['Martha Piper Fountain', 'Martha Piper Fountain']];
+
 export const SPAWN_POINTS = [
   ['Martha Piper Fountain', 'Martha Piper Fountain'],
   ['Ladner Clock Tower', 'Main Mall'],
