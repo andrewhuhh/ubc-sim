@@ -33,6 +33,7 @@ const nudges = {
   kick: () => 'Run into the ball to dribble. ' + (TOUCH ? 'Tap the ball button' : K.bound('kick').length ? 'Press ' + K.hint('kick') + ' or click' : 'Click') + ' to kick, and hold to kick harder.',
   shoot: () => TOUCH ? 'Tap the ball button to shoot. Hold it a moment before letting go for a clean shot.' : (K.bound('kick').length ? 'Press ' + K.hint('kick') + ' or click' : 'Click') + ' to shoot. Hold a moment before letting go for a clean shot.',
   carmeet: () => 'Take a club coupe and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. The race starts once everyone is ready, or when the clock runs out. Marshals with orange flags mark the checkpoints.',
+  clubrace: () => 'Bring your own bike to a ride, or come on foot to a run, and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. Club races are first person in Standard mode. Your view comes back after.',
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
 };
 
