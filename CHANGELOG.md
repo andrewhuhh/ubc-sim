@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Campus amenities from OpenStreetMap: yellow fire hydrants, Mobi bike-share docks with docked bikes, public toilet kiosks, sports-field lighting masts and communication masts, and play equipment (swings, a slide, spring riders) on the playgrounds. The stormwater terraces gain shrub-lined verges, and the plaza planters mix shrub sizes.
+- Suburbs: back yards get sheds, trampolines, swing sets, raised garden beds, patio sets with umbrellas and barbecues, kept clear of gates and the path to the house.
 - Campus plazas: raised planters with shrubs and granite seat ledges around the big plazas, and café tables with chairs outside the Nest.
 - Baked contact shadows: wall bases, inner corners, eaves and undersides, tree trunks, canopies, furniture and parked cars now darken the ground and walls around them, on every preset from Medium up and with no extra draw calls (`world/contact.js` bakes 512 m tiles around you with `render/occlusion.js`; `QUALITY.ao` 0 turns it off and 2 and up add the screen-space pass on top).
 - Campus signage: blue and gold pole banners in a few alternating patterns on the lamps of Main Mall, University Boulevard and the main campus streets, flapping in the wind; dark blue wayfinding pylons with a you-are-here map and nearby buildings at the mall crossings and big plazas; and name plates in front of building entrances.
@@ -127,6 +128,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Kerbside carts and mailboxes are built per 512 m tile with grouped colliders, and each street's collection day is now seeded by its name, so every segment of a street shares it.
 - Parcels: a Stylebox costs $49 (was $150) and a Reserve Stylebox $200 (was $500); the Clothbox, odds and resale values are unchanged.
 - The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
 - `node tools/ui-check.mjs` also stops new raw spacing (padding, margin and gap over 1 px) and colour literals outside the tokens file, with a baseline of what's left to migrate.
@@ -214,6 +216,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Tree and shrub leaves close to the camera, or between the camera and you, now fade fully out instead of hanging as a green 50% stipple over the view; the short fade band left uses a finer, less regular dither.
 - Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.
