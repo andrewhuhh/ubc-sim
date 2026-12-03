@@ -8,6 +8,11 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Campus plazas: raised planters with shrubs and granite seat ledges around the big plazas, and café tables with chairs outside the Nest.
+- Baked contact shadows: wall bases, inner corners, eaves and undersides, tree trunks, canopies, furniture and parked cars now darken the ground and walls around them, on every preset from Medium up and with no extra draw calls (`world/contact.js` bakes 512 m tiles around you with `render/occlusion.js`; `QUALITY.ao` 0 turns it off and 2 and up add the screen-space pass on top).
+- Campus signage: blue and gold pole banners in a few alternating patterns on the lamps of Main Mall, University Boulevard and the main campus streets, flapping in the wind; dark blue wayfinding pylons with a you-are-here map and nearby buildings at the mall crossings and big plazas; and name plates in front of building entrances.
+- The University Boulevard stormwater terraces: the flat blue strip is now seven stepped pools spilling over granite weirs, planted with river grass, with curbs, seat walls along both sides and a soft glow at night.
+- Suburbs: cars in driveways and parked along quiet residential streets, garbage, green and blue carts that go out to the kerb on each street's collection day, and Canada Post community mailboxes by townhouses and apartments.
 - Property gating: back yards in the residential streets are fenced (picket, wood privacy, wrought iron or low stone, picked per lot) or hedged, with an open walk-through gate beside the house; front yards stay open. OSM fences and walls are drawn too. Wood fences snap under a car, iron and stone stop it, hedges are soft.
 - Apartment balconies are slim slabs with an open railing, stacked on the window grid, and never hang over a road or sidewalk.
 - `docs/UI-AUDIT.md`: an inventory of every UI surface with counts of the distinct font sizes, spacings, radii, borders, shadows, layers, colours and motion values, contrast checks, and the targets for the design tokens.
@@ -122,6 +127,12 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - Balcony railings are one see-through textured card per side instead of separate rails and balusters, about a twentieth of the triangles.
+- Parcels: a Stylebox costs $49 (was $150) and a Reserve Stylebox $200 (was $500); the Clothbox, odds and resale values are unchanged.
+- The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
+- `node tools/ui-check.mjs` also stops new raw spacing (padding, margin and gap over 1 px) and colour literals outside the tokens file, with a baseline of what's left to migrate.
+- Phone empty states (Near me, Friends, Messages, Photos, Look), the keybind conflict popover and the small key badges (HUD buttons, Settings, phone keys, casino rail) use the kit's `.ui-empty`, `.ui-pop` and `.ui-key` sizes instead of their own one-off styles.
+- Toasts and trick lines put their close button inside the toast, centred on its right edge, instead of on its corner.
+- Faster load: shader warm-up compiles only the programs the graphics preset draws with (176 instead of 404 on High), starts them while the rest of the game is still being built, and compiles the rest in the background after Play where the browser allows it.
 - The rest of the UI (fishing, farm, fungi, clubs, casino rail, map, camera, inventory, notebook, Parcels, study, touch controls and the Tips guide) takes its text sizes, timings and pop curves from the design tokens, so animations respect reduced motion and text sits on one type scale.
 - The phone and its apps use the design tokens: the same paper, ink and blue as the rest of the UI, the shared switch and tab styles (gold, not iOS green), the type scale and shared motion. In landscape on a short screen the phone is a full-height 380 px panel instead of a 166 px sliver, so Settings tabs no longer clip, and the Graphics rows keep their controls at full size through the shared row rule.
 - HUD, world labels, chat and the shared UI controls use the design tokens: HUD corners sit on one 16 px inset that respects safe areas, text snaps to the type scale, and the close button on dismissable cards (race, NPC, catch, farm and club cards) sits inside the card instead of on its corner.
@@ -203,6 +214,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.
 

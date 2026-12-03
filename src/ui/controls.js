@@ -51,14 +51,14 @@ export class ControlsPanel {
       return '<b>' + esc(K.label(u).replace(/ \(.*\)$/, '')) + '</b>' + (a.layer === layer ? '' : ' <small>' + esc(LAYERS.find((l) => l.id === a.layer).label) + '</small>');
     };
     const key = '<kbd>' + esc(keyName(p.code)) + '</kbd>';
-    this.pop.innerHTML = '<div class="kb-pop" role="dialog">' + (p.users
+    this.pop.innerHTML = '<div class="ui-pop" role="dialog">' + (p.users
       ? '<p>' + key + ' is used by ' + p.users.map(name).join(', ') + '</p><div class="ui-btns"><button type="button" class="ui-btn sm primary" data-swap>Swap</button><button type="button" class="ui-btn sm" data-both>Use both</button><button type="button" class="ui-btn sm ghost" data-cancel>Cancel</button></div>'
       : '<p>' + key + ' can\'t be bound.</p><div class="ui-btns"><button type="button" class="ui-btn sm primary" data-cancel>OK</button></div>') + '</div>';
     const card = this.pop.firstChild, slot = this.root.querySelector('.kb-slot[data-id="' + p.id + '"][data-slot="' + p.slot + '"]');
     slot.scrollIntoView({ block: 'nearest' });
     const h = host.getBoundingClientRect(), k = h.width / host.offsetWidth || 1, r = slot.getBoundingClientRect();
     const below = (r.bottom - h.top) / k + 10 + card.offsetHeight < host.clientHeight - 12;
-    card.classList.toggle('up', !below);
+    card.dataset.side = below ? 'bottom' : 'top';
     card.style.top = (below ? (r.bottom - h.top) / k + 10 : (r.top - h.top) / k - 10 - card.offsetHeight) + 'px';
     card.style.setProperty('--x', (r.left + r.width / 2 - h.left) / k - card.offsetLeft + 'px');
   }

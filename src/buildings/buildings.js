@@ -12,6 +12,7 @@ import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFa
 import { heightAt, baseOf, PLINTH as FOOTING } from '../world/terrain.js';
 import { planStorefronts } from './storefronts.js';
 import { addEmitter } from '../render/emitters.js';
+import { tiled } from '../render/far.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
 
 const TILE_U = 3.4 * 8;
@@ -94,7 +95,7 @@ function osmColor(v) {
   return c;
 }
 
-function facadeTextures(style, aniso) {
+function facadeTextures(style) {
   const S = 512, N = 8, c = S / N;
   const make = () => {
     const cv = document.createElement('canvas');
@@ -224,16 +225,53 @@ function facadeTextures(style, aniso) {
       light(x, y, 20, c - 9, 0.4);
     }
   }
-  const tex = (cv) => {
-    const t = new THREE.CanvasTexture(cv);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = aniso;
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  return { map: tex(baseCv), lit: tex(litCv) };
+  return { map: baseCv, lit: litCv };
 }
 
+
+const FAR_FACADE_VERT = 'attribute float aStyle;\nflat varying float vFarStyle;\nvarying vec2 vFarUv;';
+const FAR_FACADE_FRAG = 'uniform sampler2DArray uFacade;\nuniform sampler2DArray uFacadeLit;\nflat varying float vFarStyle;\nvarying vec2 vFarUv;';
+
+/**
+ * One material for the whole far shell: every facade style is a layer of a texture array picked by the vertex's
+ * `aStyle` (its index in STYLES; the last layer is plain white for roofs), so a tile of the shell is a single draw.
+ */
+function farFacadeMaterial(maps, lits, aniso) {
+  const S = maps[0].width, n = maps.length + 1, row = S * 4, glass = STYLES.indexOf('glass') + '.0', roof = maps.length + '.0';
+  const pack = (canvases, blank) => {
+    const data = new Uint8Array(S * S * 4 * n).fill(blank);
+    canvases.forEach((cv, i) => {
+      const px = cv.getContext('2d').getImageData(0, 0, S, S).data;
+      for (let y = 0; y < S; y++) data.set(px.subarray((S - 1 - y) * row, (S - y) * row), (i * S + y) * row);
+    });
+    const t = new THREE.DataArrayTexture(data, S, S, n);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = aniso;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  const uFacade = { value: pack(maps, 255) }, uFacadeLit = { value: pack(lits, 0) };
+  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: 0.82 }), { far: true });
+  const paint = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    paint(shader, renderer);
+    Object.assign(shader.uniforms, { uFacade, uFacadeLit });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + FAR_FACADE_VERT)
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFarStyle = aStyle;\nvFarUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + FAR_FACADE_FRAG)
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor *= texture( uFacade, vec3( vFarUv, vFarStyle ) );')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif ( vFarStyle == ' + glass + ' ) roughnessFactor = 0.35;\nif ( vFarStyle == ' + roof + ' ) roughnessFactor = 0.9;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif ( vFarStyle == ' + glass + ' ) metalnessFactor = 0.25;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= texture( uFacadeLit, vec3( vFarUv, vFarStyle ) ).rgb;');
+  };
+  return mat;
+}
 function farPrism(W, R, { outer, holes, m, H, style, wall, roof, plain, crenel, seed }) {
   const r = rng(seed);
   const B = W[style === 'house' ? 'standard' : style];
@@ -658,7 +696,7 @@ function campus(rec, out, ctx) {
       entrance(T, p, e, u, style, pout, rec.near);
       doors.push({ i: c.i, u });
       const d = pout + 0.75, y = baseOf(b);
-      addEmitter({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
+      out.lights.push({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
     }
   }
   const nearDoor = (i, u, gap) => doors.some((d) => d.i === i && Math.abs(d.u - u) < gap);
@@ -862,22 +900,17 @@ export function addBuildings({ data, group, renderer, special, lots }) {
 
   const cut = { value: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) };
   const depth = withCut(new THREE.MeshDepthMaterial(), cut, 'far-building-depth');
-  const farMats = STYLES.map((s) => {
-    const { map, lit } = facadeTextures(s, aniso);
-    const mat = withCut(paintMaterial(new THREE.MeshStandardMaterial({
-      vertexColors: true, map, emissiveMap: lit, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
-      roughness: s === 'glass' ? 0.35 : 0.82, metalness: s === 'glass' ? 0.25 : 0,
-    })), cut, 'paint-far-building');
-    const mesh = new THREE.Mesh(geometryFrom(FW, [Wf[s].arrays()]), mat);
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.customDepthMaterial = depth;
-    group.add(mesh);
-    return mat;
-  });
-  const farRoofs = new THREE.Mesh(geometryFrom(FR, [Rf.arrays()]), withCut(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })), cut, 'paint-far-building'));
-  farRoofs.castShadow = farRoofs.receiveShadow = true;
-  farRoofs.customDepthMaterial = depth;
-  group.add(farRoofs);
+  const far = [];
+  const faces = STYLES.map((s) => facadeTextures(s));
+  const farMat = withCut(farFacadeMaterial(faces.map((f) => f.map), faces.map((f) => f.lit), aniso), cut, 'paint-far-building');
+  const roofs = Rf.arrays(), count = (a) => a.position.length / 3;
+  const parts = [...STYLES.map((s) => Wf[s].arrays()), { ...roofs, uv: new Float32Array(count(roofs) * 2) }];
+  parts.forEach((p, i) => { p.aStyle = new Float32Array(count(p)).fill(i); });
+  far.push(...tiled(group, geometryFrom({ ...FW, aStyle: 1 }, parts), farMat));
+  for (const m of far) {
+    m.castShadow = true;
+    m.customDepthMaterial = depth;
+  }
 
   const ctx = makeContext(data);
   for (const recs of cells.values()) {
@@ -910,6 +943,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
         shingle: new Acc(SHINGLE_ATTRS),
         leaf: new Acc(LEAF_ATTRS),
         rail: new Acc(RAIL_ATTRS),
+        lights: [],
         wall: (s) => (walls[s] ||= new Acc(WALL_ATTRS)),
       },
     };
@@ -933,7 +967,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     for (let i = s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
   };
   const finishCell = ({ out, walls, solids, parts, recs }) => {
-    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), rail: out.rail.arrays(), solids };
+    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), rail: out.rail.arrays(), solids, lights: out.lights };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
     const pos = new Float32Array(parts.reduce((n, [, s0, s1]) => n + s1 - s0, 0)), tags = new Uint32Array(pos.length / 9);
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -1017,7 +1051,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     n.free = merged;
   };
 
-  const cache = new Map(), jobs = new Map(), solid = new Set(), meshed = new Set();
+  const cache = new Map(), jobs = new Map(), solid = new Set(), lit = new Map(), meshed = new Set();
   const shot = { t: 1, nx: 0, ny: 0, nz: 0, owner: null };
   let shown = null, pending = null;
   const swap = (p) => {
@@ -1040,6 +1074,8 @@ export function addBuildings({ data, group, renderer, special, lots }) {
         else colliders.obb(x, z, ux, uz, hl, hw, y0, y1, ARCH | MESH, 'bld:' + k);
       }
     }
+    for (const [k, handles] of lit) if (!want.has(k)) { for (const e of handles) e.remove(); lit.delete(k); }
+    for (const k of p.keys) if (!lit.has(k)) lit.set(k, cache.get(k).lights.map(addEmitter));
     meshed.clear();
     for (const k of p.keys) for (const rec of cells.get(k)) meshed.add(rec.b);
     cut.value.set(p.ix - NEAR, p.iz - NEAR, p.ix + NEAR, p.iz + NEAR);
@@ -1079,6 +1115,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       pending = null;
     },
     meshed,
+    far,
     ray(a, b, skipWall) {
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
@@ -1102,7 +1139,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       return shot;
     },
     setGlow(v) {
-      for (const m of farMats) m.emissiveIntensity = v;
+      farMat.emissiveIntensity = v;
       GLOW.value = v;
     },
   };
