@@ -15,6 +15,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/bindings-check.mjs`: rebinding and the key-binding save survive a reload, the default keys never clash within a layer, and only live layers fire.
   - `node tools/escape-check.mjs`: the Esc stack closes the newest UI first, Settings opens only when nothing else is open, the browser's pointer-lock release never opens it, and nothing outside `core/escape.js` reads Esc or releases the pointer.
   - `node tools/tips-check.mjs`: nudges survive reload without replay, close with their activities, and the touch rod charges and releases without sending the jump key.
+  - `node tools/ui-check.mjs`: no stylesheet gains a raw font size, duration, easing curve or z-index layer that belongs in `ui/kit/tokens.css` (a ratchet against `tools/ui-baseline.json`; `--write` after migrating values away).
   - `node tools/time-check.mjs`: modules that time real waits never import the game clock, and only `core/realtime.js` formats a real duration (see [TIME.md](TIME.md)).
   - `node tools/interact-check.mjs`: the E target pick prefers what the camera faces, doesn't flicker between near-equal candidates, and the prompt and E both use the resolved target.
   - `node tools/fishodds-check.mjs`: 200k seeded fishing rolls per spot and cast type land on the target odds (`--table` prints them).
@@ -293,6 +294,21 @@ A friend can be called from the Friends app while they're online. `Calls` sends 
 ### Saved state and messages
 
 The localStorage keys and multiplayer message types are listed with their modules in MODULES.md. A key used by more than one module (the notebook reads every activity's best score) is a contract between them.
+
+## UI rules
+
+The audit behind these is [UI-AUDIT.md](UI-AUDIT.md).
+
+- Every size, colour, layer and timing comes from `src/ui/kit/tokens.css`, which `index.html` loads before any other stylesheet. Use the token, or add one there; don't write a raw value in feature CSS. `node tools/ui-check.mjs` enforces this for font sizes, durations, easings and z-index layers.
+- Spacing is on the 4 px scale (`--ui-s0` to `--ui-s7`), type on the nine-step scale (`--ui-t-*`), with the line heights and four weights beside it.
+- Nested surfaces stay concentric: a container sets `--ui-r-outer` and `--ui-pad`, and what sits inside its padding uses `--ui-r-inner`.
+- Text uses only the pairs listed under "Text pairs" in the tokens file (WCAG AA). `--ui-ink-3`, `--ui-gold` and `--ui-green` are for fills, disabled and decorative marks, never body text.
+- Layers come from `--ui-z-*`: world labels, HUD, HUD overlays, panels, overlays (map, phone), toasts, top (dialogs), debug. A value from 1 to 3 inside a component's own stacking context is fine.
+- Motion uses `--ui-dur-*` and `--ui-ease-*`. They drop to zero under `prefers-reduced-motion` (and `.ui-reduce-motion` on `<html>`), so a transition written with them needs no media query of its own. Countdown bars that show real time are not motion and keep their own duration.
+- Breakpoints: phone `max-width: 600px`, compact `max-width: 900px`, short `max-height: 500px`. Inset HUD corners by `--ui-edge` plus the `--ui-safe-*` insets.
+- Touch targets are at least `--ui-hit` (44 px on a coarse pointer, 32 px with a mouse).
+- Scrollbars use the system default from the tokens file (6 px translucent thumb, transparent track). Hide one only for a horizontal strip that scrolls by drag.
+- Copy stays short (AGENTS.md); a complex mechanic gets a first-time tip (`ui/tips.js`), not a standing paragraph.
 
 ## Frame loop (`frame` in `main.js`)
 
