@@ -141,7 +141,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
-- Mushroom and garden harvest cards now match the fishing card: a 3D render of the find, its weight or size, a short New best / First find / Toxic line and the sell price, instead of a flat drawing or emoji and long descriptions.
+- Mushroom and garden harvest cards now match the fishing card: a 3D render of the find, its weight or size, a short First find / Heaviest yet / Biggest yet / Toxic line and the sell price, instead of a flat drawing or emoji and long descriptions.
 - The market's season card is now the order board's Picking now line, which lists only what can be picked this month.
 - Seed cabinets are real drawers: aim at a drawer to take its seed, with the offers and restock time on the cabinet. Planting uses the packet you hold (or your last seed), and the seed picker is gone. Cabinets restock every hour instead of every three.
 - High and Ultra draw at most about 3.7 million pixels (2560×1440) at 100% render scale, so a 4K or high-DPI screen no longer shades 8 million pixels a frame; screens at or below 1440p are unchanged.

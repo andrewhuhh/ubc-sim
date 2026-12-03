@@ -429,7 +429,7 @@ export class Farming {
     this.plants.splice(this.plants.indexOf(plant), 1);
     this.nearPlant = null;
     this.save();
-    this.showCard(crop, value, first ? 'First harvest' : record ? 'New best' : '');
+    this.showCard(crop, value, first ? 'First harvest' : record ? (crop.measure === 'kg' ? 'Heaviest yet' : 'Biggest yet') : '');
     this.ctx.sound.chime(crop.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + crop.tier * 50, 659 + crop.tier * 60]);
     this.ctx.net?.send('farmharvest', { id: crop.id, value });
   }
