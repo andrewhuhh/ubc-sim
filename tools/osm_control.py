@@ -2,7 +2,8 @@
 (traffic signals, stop and give-way signs, crossings) as `ctl` in campus.json. The schema is in docs/OSM-COVERAGE.md.
 
 - road_attrs(tags): o (1 one-way along the line, -1 against it), l lanes, v maxspeed in km/h, c cycle lanes [left, right]
-  of the line (1 painted lane, 2 shared lane).
+  of the line (1 painted lane, 2 shared lane), tf and tb turn arrows per lane from the left (1 left, 2 through, 4 right,
+  summed) forward and backward, bl [lane count, bus lane indices from the left] on one-ways.
 - road_control(elements, project, inside, widths): signal junctions with their legs, pedestrian signals, stops,
   give-ways and crossings, in world metres and headed by the direction of the traffic they control.
 """
@@ -16,6 +17,7 @@ CLUSTER = 30
 LEG_OUT = 12
 SIGN_REACH = 30
 CYCLE = {"lane": 1, "shared_lane": 2}
+TURN = {"left": 1, "slight_left": 1, "sharp_left": 1, "through": 2, "right": 4, "slight_right": 4, "sharp_right": 4}
 CALMING = {"hump": 1, "bump": 1, "cushion": 1, "table": 2}
 MARKINGS = {"no": 0, "zebra": 1, "lines": 2, "yes": 2, "ladder": 3, "ladder:skewed": 3, "surface": 4}
 
@@ -41,6 +43,16 @@ def road_attrs(tags):
     right = CYCLE.get(tags.get("cycleway:right") or tags.get("cycleway:both"), 0 if out.get("o", 0) < 0 else plain)
     if left or right:
         out["c"] = [left, right]
+    turns = lambda v: [sum({TURN.get(p, 0) for p in lane.split(";")}) for lane in v.split("|")] if v else []
+    fwd = turns(tags.get("turn:lanes:forward") or (tags.get("turn:lanes") if out.get("o") == 1 else None))
+    back = turns(tags.get("turn:lanes:backward"))
+    if any(fwd):
+        out["tf"] = fwd
+    if any(back):
+        out["tb"] = back
+    bus = (tags.get("bus:lanes") if out.get("o") == 1 else None) or ""
+    if "designated" in bus:
+        out["bl"] = [len(bus.split("|"))] + [i for i, v in enumerate(bus.split("|")) if v == "designated"]
     return out
 
 
