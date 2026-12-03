@@ -6,6 +6,7 @@ import { heightAt } from './terrain.js';
 import { colliders, POST } from './colliders.js';
 import { isClear } from './clear.js';
 import { tag } from './props.js';
+import { REAL_GAP } from './lamps.js';
 
 const TILE = 512, GAP = 34, KERB = 0.75;
 const HERITAGE = new Set(['Chancellor Boulevard', 'Acadia Road', 'Acadia Circle', 'Acadia Crescent']);
@@ -91,6 +92,8 @@ export function addStreetLights({ data, lots, group, paint }) {
     return false;
   };
   for (const t of data.trees) mark(t[0], t[1], { tree: true, x: t[0], z: t[1] });
+  const real = data.furniture?.lamp || [];
+  for (let i = 0; i + 3 < real.length; i += 4) mark(real[i], real[i + 1], { real: true, x: real[i], z: real[i + 1] });
   for (const lot of lots.list) if (lot.drive) mark(lot.drive.kerb[0], lot.drive.kerb[1], { drive: lot.drive });
   const streets = data.roads.filter((r) => r.t === 'road' && r.w >= 5);
   const spots = [];
@@ -111,7 +114,7 @@ export function addStreetLights({ data, lots, group, paint }) {
             const x = ax + (dx * u) / len + nx * off * s, z = az + (dz * u) / len + nz * off * s;
             if (!isClear(x, z, 0.3)) continue;
             if (streets.some((r) => r !== road && segDist(r.p, x, z) < r.w / 2 + 4)) continue;
-            if (around(x, z, 0, (v) => (v.lamp && Math.hypot(v.x - x, v.z - z) < 14) || (v.tree && Math.hypot(v.x - x, v.z - z) < 1.6) || (v.drive && segDist(v.drive.p, x, z) < v.drive.w / 2 + 1))) continue;
+            if (around(x, z, 0, (v) => (v.lamp && Math.hypot(v.x - x, v.z - z) < 14) || (v.real && Math.hypot(v.x - x, v.z - z) < REAL_GAP) || (v.tree && Math.hypot(v.x - x, v.z - z) < 1.6) || (v.drive && segDist(v.drive.p, x, z) < v.drive.w / 2 + 1))) continue;
             spots.push({ x, z, dx: -nx * s, dz: -nz * s, style });
             mark(x, z, { lamp: true, x, z });
             placed = true;

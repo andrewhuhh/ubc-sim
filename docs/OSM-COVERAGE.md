@@ -33,7 +33,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Street furniture | amenity=post_box / vending_machine / telephone / bicycle_repair_station | 37 | 36 | 36 | furniture |
 | Street furniture | amenity=toilets / bicycle_rental / car_sharing / parking_entrance | 84 | 0 | 59 | furniture.toilets (kiosks) and furniture.mobi (docks with capacity), world/amenities.js; furniture.carshare (size: 1 Modo, 2 Evo) and furniture.parkade (size: clearance in cm) drawn by world/parking.js |
 | Street furniture | emergency=fire_hydrant / defibrillator / fire_service_inlet | 98 | 0 | 79 | furniture.hydrant (pillar hydrants), world/amenities.js; the rest not kept |
-| Street furniture | highway=street_lamp | 236 | 0 | 0 | not kept; lamps are generated along paths (world/lamps.js) |
+| Street furniture | highway=street_lamp | 236 | 0 | 225 | furniture.lamp, placed by world/lamps.js; generated road lamps and residential street lights (world/streetlights.js) skip spots within 15 m (`REAL_GAP`) of a real one |
 | man_made | man_made=flagpole | 6 | 6 | 6 | pois |
 | man_made | man_made=tower (observation, cooling, test) | 4 | 0 | 3 | pois t=tower (named nodes; the searchlight towers are modelled in landmarks/northshore.js) |
 | man_made | man_made=mast / surveillance / street_cabinet / manhole | 120 | 0 | 41 | furniture.mast (lighting and communication masts with height), world/amenities.js; the rest not kept |
