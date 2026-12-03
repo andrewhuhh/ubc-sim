@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { RANKS, SUITS, rankOf, suitOf, isRed } from './rules.js';
 import { canvasTex } from '../kit/clubkit.js';
 import { paintMaterial } from '../../render/paint.js';
+import { icon, drawIcon } from '../../ui/kit/icons.js';
+import { money } from '../../economy/format.js';
 
 export const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
-export const FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+export const FACES = [1, 2, 3, 4, 5, 6].map((n) => icon('dice-' + n, 'xl'));
 export const INK = '#1a2a44', RED_INK = '#c8102e';
 export const cardFace = (c) => (c == null || c < 0 ? null : { rank: RANKS[rankOf(c)], suit: SUITS[suitOf(c)], red: isRed(c) });
 
@@ -56,14 +58,13 @@ function cardTexture(c) {
       for (let k = -h; k < w + h; k += 14) { g.beginPath(); g.moveTo(k, 10); g.lineTo(k + h, h - 10); g.moveTo(k + h, 10); g.lineTo(k, h - 10); g.stroke(); }
       return;
     }
-    g.fillStyle = f.red ? RED_INK : INK;
+    g.fillStyle = g.strokeStyle = f.red ? RED_INK : INK;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const corner = () => {
       g.font = '900 34px system-ui, sans-serif';
       g.fillText(f.rank, 24, 26);
-      g.font = '700 26px system-ui, sans-serif';
-      g.fillText(f.suit, 24, 54);
+      drawIcon(g, f.suit, 11, 41, 26, true);
     };
     corner();
     g.save();
@@ -73,8 +74,7 @@ function cardTexture(c) {
     g.restore();
     g.font = '900 52px system-ui, sans-serif';
     g.fillText(f.rank, w / 2 + 6, h / 2 - 18);
-    g.font = '700 48px system-ui, sans-serif';
-    g.fillText(f.suit, w / 2 + 6, h / 2 + 30);
+    drawIcon(g, f.suit, w / 2 - 18, h / 2 + 6, 48, true);
   });
   textures.set(c, t);
   return t;
@@ -141,7 +141,8 @@ export const CHIPS = DENOMS.map(([v]) => v).filter((v) => v >= 100).reverse();
 const denomOf = (v) => DENOMS.find(([d]) => v >= d) || DENOMS[DENOMS.length - 1];
 export const chipColor = (v) => denomOf(v)[1];
 export const chipEdge = (v) => denomOf(v)[2];
-export const chipLabel = (v) => (v >= 100000 ? '$' + v / 100000 + 'K' : v >= 100 ? '$' + v / 100 : v + '¢');
+const whole = (cents) => money(cents).replace('.00', '');
+export const chipLabel = (v) => (v >= 100000 ? whole(v / 1000) + 'K' : v >= 100 ? whole(v) : v + '¢');
 
 const TAU = Math.PI * 2, CHIP_H = 0.0065, CHIP_R = 0.021, COL = 12, COLS = [0, 2.2, -2.2];
 const CHIP = new THREE.CylinderGeometry(CHIP_R, CHIP_R, CHIP_H, 24);
@@ -276,7 +277,7 @@ export class Plaque {
     parent.add(this.sp);
   }
 
-  /** s is { name, stack, note, on, out, won }, or null to hide it. */
+  /** s is { name, stack, note, on, out, won }, or null to hide it. pips [lit, total] draws dice pips in place of the stack text. */
   set(s) {
     this.sp.visible = !!s;
     const key = s ? JSON.stringify(s) : '';
@@ -299,9 +300,15 @@ export class Plaque {
     g.fillText(s.name, W / 2, 34, W - 28);
     const note = s.note ? ' · ' + s.note : '';
     g.font = '700 28px system-ui, sans-serif';
-    const a = g.measureText(s.stack).width, b = g.measureText(note).width, x = (W - a - b) / 2;
+    const a = s.pips ? s.pips[1] * 26 : g.measureText(s.stack).width, b = g.measureText(note).width, x = (W - a - b) / 2;
     g.textAlign = 'left';
-    g.fillText(s.stack, x, 70);
+    if (s.pips) for (let k = 0; k < s.pips[1]; k++) {
+      g.beginPath();
+      g.arc(x + 13 + k * 26, 70, 8, 0, TAU);
+      if (k < s.pips[0]) g.fill();
+      else { g.strokeStyle = '#fbf7ee'; g.lineWidth = 3; g.stroke(); }
+    }
+    else g.fillText(s.stack, x, 70);
     g.fillStyle = '#f2d27a';
     g.fillText(note, x + a, 70);
     this.sp.material.map.needsUpdate = true;

@@ -23,7 +23,8 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Weather easing between spells | `EASE_MS` in `render/weathermix.js` | 90 s blend centred on each switch | R |
 | Tide | `gametime.js` `tideAt`, `world/world.js`, `render/water.js` | 1 h cycle | G (a decorative cycle) |
 | Night lighting, landmark and fountain lights, audio ambience | `landmarks/*.js`, `audio/audio.js` | by game hour | G |
-| Phone clock and date, camera viewfinder time | `main.js` `updateClock`, `ui/phone/phone.js`, `ui/phone/camera.js` | time of day | G |
+| Clock tower chime | `gametime.js` `CHIME_HOURS` `lastChimeAt`, `audio/audio.js` | 9 AM and 9 PM, 10 real min apart | G (struck on the server clock) |
+| Phone clock and date, camera viewfinder time (shown in 15-minute steps) | `main.js` `updateClock`, `ui/phone/phone.js`, `ui/phone/camera.js` | time of day | G |
 | Photo file names | `ui/phone/roll.js` | real date | R |
 | Dev overrides `?time=` `?weather=` | `main.js` | — | G |
 

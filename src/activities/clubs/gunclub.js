@@ -5,6 +5,7 @@ import { GUNCLUB as G } from './clubdata.js';
 import { frame, merge, post, beam, block, prism, solid, canvasTex, signTexture, clamp, loadBest, saveBest } from '../kit/clubkit.js';
 import { mapIcon } from '../../ui/maptiles.js';
 import { bindings as K } from '../../core/bindings.js';
+import { icon } from '../../ui/kit/icons.js';
 
 const CARD = { w: 0.5, h: 0.8 }, PLATE = 0.2, HOLES = 48;
 const fmtS = (s) => s.toFixed(2) + ' s';
@@ -314,8 +315,8 @@ export class GunClub {
     const row = (k, v) => '<li class="ui-row"><span>' + k + '</span><b>' + v + '</b></li>';
     this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">Practical</span><b>' + G.stage + '</b></div>'
       + '<div class="cc-total"><b>' + total.toFixed(2) + '</b><span>seconds</span></div>'
-      + '<ul class="ui-list">' + row('Raw time', fmtS(raw)) + row('Targets down', required.length - misses + ' of ' + required.length) + row('Misses', misses ? misses + ' × ' + G.penalty.miss + ' s' : 'none')
-      + row('No-shoots', ns ? ns + ' × ' + G.penalty.noshoot + ' s' : 'none') + row('Foot faults', st.faults ? st.faults + ' × ' + G.penalty.fault + ' s' : 'none') + row('Shots fired', st.shots) + '</ul>'
+      + '<ul class="ui-list">' + row('Raw time', fmtS(raw)) + row('Targets down', required.length - misses + ' of ' + required.length) + row('Misses', misses ? misses + icon('x', 'sm') + G.penalty.miss + ' s' : 'none')
+      + row('No-shoots', ns ? ns + icon('x', 'sm') + G.penalty.noshoot + ' s' : 'none') + row('Foot faults', st.faults ? st.faults + icon('x', 'sm') + G.penalty.fault + ' s' : 'none') + row('Shots fired', st.shots) + '</ul>'
       + '<div class="cc-best' + (record ? ' new' : '') + '">' + (record ? (prev != null ? 'New best! Previous ' + fmtS(prev) : 'First run of the stage!') : 'Best ' + fmtS(prev)) + '</div>'
       + '<div class="cc-foot">' + K.hint('interact') + ' in the red box runs it again</div>', 20000);
     this.ctx.net?.send('clubscore', { c: 'gun', s: Math.round(total * 1000) });

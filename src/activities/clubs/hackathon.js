@@ -8,6 +8,7 @@ import { frame, merge, post, block, solid, canvasTex, clamp, loadBest, saveBest 
 import { mapIcon } from '../../ui/maptiles.js';
 import { bindings as K } from '../../core/bindings.js';
 import { clock } from '../../core/realtime.js';
+import { icon, drawIcon } from '../../ui/kit/icons.js';
 
 const STATIONS = {
   laptop: { at: [2.4, 0.4], name: 'your laptop' },
@@ -295,7 +296,7 @@ export class Hackathon {
     const row = (k, v) => '<li class="ui-row"><span>' + k + '</span><b>' + v + '</b></li>';
     this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">Hack Night</span><b>Judging at ICICS</b></div>'
       + '<div class="cc-total"><b>' + score + '</b><span>points · ' + prize(score) + '</span></div>'
-      + '<ul class="ui-list">' + row('Jobs fixed', g.fixed) + row('Prod fires', g.missed ? g.missed + ' × −50' : 'none') + row('Build #' + BUILD, g.jobs.length ? 'still red' : 'green') + '</ul>'
+      + '<ul class="ui-list">' + row('Jobs fixed', g.fixed) + row('Prod fires', g.missed ? g.missed + icon('x', 'sm') + '−50' : 'none') + row('Build #' + BUILD, g.jobs.length ? 'still red' : 'green') + '</ul>'
       + (note ? '<div class="cc-foot">' + note + '</div>' : '')
       + '<div class="cc-best' + (record ? ' new' : '') + '">' + (record ? (prev ? 'New best! Previous ' + prev : 'First hackathon at ICICS!') : 'Best ' + prev) + '</div>'
       + '<div class="cc-foot">' + K.hint('interact') + ' by the screen hacks again</div>', 20000);
@@ -320,16 +321,22 @@ export class Hackathon {
     const red = !game || game.jobs.length;
     g.font = '700 20px ui-monospace, monospace';
     g.fillStyle = red ? '#ff5a5f' : '#6dff2e';
-    g.fillText('build #' + BUILD + (red ? '  ✗ failing' : '  ✓ passing'), 16, 72);
+    g.strokeStyle = g.fillStyle;
+    drawIcon(g, red ? 'x' : 'check', 16, 60, 24);
+    g.fillText('build #' + BUILD + (red ? ' failing' : ' passing'), 46, 72);
     g.font = '600 16px ui-monospace, monospace';
     const rows = game ? game.jobs : [{ text: 'Team Duck Typing needs a hand', station: null, age: 0 }];
     rows.forEach((j, i) => {
       const y = 108 + i * 46;
       g.fillStyle = '#ff5a5f';
-      g.fillText('✗ ' + j.text, 16, y);
+      g.strokeStyle = g.fillStyle;
+      drawIcon(g, 'x', 16, y - 8, 16);
+      g.fillText(j.text, 40, y);
       if (!j.station) return;
       g.fillStyle = '#9fb0c8';
-      g.fillText('  → ' + this.stations[j.station].name, 16, y + 19);
+      g.strokeStyle = g.fillStyle;
+      drawIcon(g, 'arrow-right', 16, y + 11, 16);
+      g.fillText(this.stations[j.station].name, 40, y + 19);
       g.fillStyle = '#26303c';
       g.fillRect(360, y + 13, 136, 8);
       g.fillStyle = j.age > C.ttl * 0.66 ? '#ff5a5f' : '#f2a900';
@@ -357,7 +364,7 @@ export class Hackathon {
   hud() {
     const g = this.game;
     if (!g) return '';
-    const row = (j) => '<li class="ui-row"><span>✗ ' + j.text + '</span><b>' + this.stations[j.station].name + ' · ' + Math.ceil(C.ttl - j.age) + 's</b></li>';
+    const row = (j) => '<li class="ui-row"><span>' + icon('x', 'sm') + ' ' + j.text + '</span><b>' + this.stations[j.station].name + ' · ' + Math.ceil(C.ttl - j.age) + 's</b></li>';
     return '<div class="ch-head"><span>Hack Night · build #' + BUILD + '</span><b class="ch-time">' + clock((C.time - g.t) * 1000) + '</b></div>'
       + '<div class="ch-sub">Fixed ' + g.fixed + ' · prod fires ' + g.missed + ' · score ' + g.score + '</div>'
       + (g.jobs.length ? '<ul class="ui-list">' + g.jobs.map(row).join('') + '</ul>' : '<div class="ch-sub">All green. Enjoy it while it lasts.</div>');

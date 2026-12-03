@@ -1,4 +1,5 @@
 import { PAINTBALL_OPEN } from './flags.js';
+import { icon } from '../ui/kit/icons.js';
 
 const STORE = 'ubcsim.keys';
 const VERSION = 2;
@@ -130,7 +131,7 @@ const live = (id) => {
 };
 const GENERIC = { ShiftLeft: 'Shift', ShiftRight: 'Shift', AltLeft: 'Alt', AltRight: 'Alt', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', MetaLeft: 'Meta', MetaRight: 'Meta', NumpadEnter: 'Enter' };
 const SIDED = { Shift: 'ShiftLeft', Alt: 'AltLeft', Ctrl: 'ControlLeft', Meta: 'MetaLeft' };
-const NAMES = { Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', CapsLock: 'Caps', Backspace: 'Bksp', PageUp: 'PgUp', PageDown: 'PgDn' };
+const NAMES = { Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', CapsLock: 'Caps', Backspace: 'Bksp', PageUp: 'PgUp', PageDown: 'PgDn' };
 
 export const norm = (code) => GENERIC[code] || code;
 
@@ -219,6 +220,10 @@ function save(keys) {
 let map = load();
 const listeners = new Set();
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const ARROWS = { ArrowUp: 'arrow-up', ArrowDown: 'arrow-down', ArrowLeft: 'arrow-left', ArrowRight: 'arrow-right' };
+
+/** A key's label as HTML for inside a <kbd>: an icon for the arrow keys, escaped text for the rest. */
+export const keyHtml = (code) => (ARROWS[code] ? icon(ARROWS[code], 'sm') : esc(keyName(code)));
 
 function changed() {
   save(map);
@@ -245,7 +250,7 @@ export const bindings = {
   },
   hint(id) {
     const c = this.bound(id)[0];
-    return c ? '<kbd data-k="' + esc(this.code(id)) + '">' + esc(keyName(c)) + '</kbd>' : '<kbd>?</kbd>';
+    return c ? '<kbd data-k="' + esc(this.code(id)) + '">' + keyHtml(c) + '</kbd>' : '<kbd>?</kbd>';
   },
   users(code, id) {
     return ACTIONS.filter((a) => clash(id, a.id) && map[a.id].includes(code)).map((a) => a.id);
@@ -278,7 +283,10 @@ export const bindings = {
 
 export function refresh(root = document) {
   for (const el of root.querySelectorAll('kbd[data-act]')) {
-    const t = keyName(bindings.bound(el.dataset.act)[0]) || '?';
-    if (el.textContent !== t) el.textContent = t;
+    const t = keyHtml(bindings.bound(el.dataset.act)[0]) || '?';
+    if (el.dataset.h !== t) {
+      el.innerHTML = t;
+      el.dataset.h = t;
+    }
   }
 }
