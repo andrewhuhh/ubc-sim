@@ -23,7 +23,7 @@ export function friendsApp({ social, where, me, marks, message, ping, call, toas
   };
   const draw = () => {
     if (!social.ready) {
-      const next = '<p class="ph-empty">Friends need a connection.</p>';
+      const next = '<p class="ui-empty">Friends need a connection.</p>';
       if (next !== html) el.innerHTML = html = next;
       return;
     }
@@ -38,10 +38,10 @@ export function friendsApp({ social, where, me, marks, message, ping, call, toas
     const next =
       (social.incoming.length ? '<h3 class="ui-h">Requests</h3><ul class="ui-group fr-list">' + social.incoming.map((f) => person(f, btn('accept', f.code, 'Accept') + btn('decline', f.code, 'Decline', ' ghost'), 'wants to be friends')).join('') + '</ul>' : '') +
       '<h3 class="ui-h">Friends · ' + friends.filter((f) => social.online.has(f.code)).length + ' online</h3>' +
-      (friends.length ? '<ul class="ui-group fr-list">' + friends.map(friendRow).join('') + '</ul>' : '<p class="ph-empty">Add players from Near me, or by their code.</p>') +
+      (friends.length ? '<ul class="ui-group fr-list">' + friends.map(friendRow).join('') + '</ul>' : '<p class="ui-empty">Add players from Near me, or by their code.</p>') +
       '<h3 class="ui-h">Add by code</h3><div class="ui-group"><div class="ui-row fr-mine">' + face(me(), 'Me') + '<span>Your code</span><b>' + esc(social.code || '…') + '</b><button type="button" class="ui-btn sm ghost" data-act="copy">Copy</button></div>' +
       '<form class="ui-row fr-add"><input class="ui-input" name="code" maxlength="9" placeholder="Friend code" autocomplete="off" spellcheck="false" aria-label="Friend code"><button class="ui-btn sm" type="submit">Add</button></form></div>' +
-      (note ? '<p class="ph-empty fr-note">' + esc(note) + '</p>' : '') +
+      (note ? '<p class="fr-note">' + esc(note) + '</p>' : '') +
       (social.outgoing.length ? '<h3 class="ui-h">Sent</h3><ul class="ui-group fr-list">' + social.outgoing.map((f) => person(f, btn('cancel', f.code, 'Cancel', ' ghost'), 'waiting')).join('') + '</ul>' : '') +
       (social.blocked.length ? '<h3 class="ui-h">Blocked</h3><ul class="ui-group fr-list">' + social.blocked.map((f) => person(f, btn('unblock', f.code, 'Unblock', ' ghost'), '')).join('') + '</ul>' : '');
     if (next === html) return;
