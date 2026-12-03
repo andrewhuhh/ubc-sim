@@ -1,4 +1,4 @@
-import { SIM, KICK } from './sportsdata.js';
+import { SIM, KICK, SHOOT, HOOP } from './sportsdata.js';
 
 const G = 9.81;
 const DEG = Math.PI / 180;
@@ -78,6 +78,44 @@ function netBox(b, g, wasIn) {
   return true;
 }
 
+/** Pushes a ball out of a sphere-shaped contact along (nx, ny, nz) by `push` and reflects its approach with `bounce`. */
+function bounceOff(b, nx, ny, nz, push, bounce) {
+  b.x += nx * push;
+  b.y += ny * push;
+  b.z += nz * push;
+  const vn = b.vx * nx + b.vy * ny + b.vz * nz;
+  if (vn >= 0) return;
+  const k = (1 + bounce) * vn;
+  b.vx -= k * nx; b.vy -= k * ny; b.vz -= k * nz;
+  b.thud = Math.max(b.thud, -vn);
+  b.rolling = false;
+}
+
+/** The rim is a ring (an analytic torus) and the backboard a box; a falling ball near the rim is funnelled toward its centre. */
+function hoopContact(b, o) {
+  const r = b.K.r, dx = b.x - o.x, dz = b.z - o.z, rho = Math.hypot(dx, dz), dy = b.y - o.y;
+  if (b.vy < 0 && dy > 0 && dy < HOOP.above && rho < o.r + HOOP.reach) {
+    b.x -= dx * HOOP.funnel;
+    b.z -= dz * HOOP.funnel;
+  }
+  if (rho > 1e-6) {
+    const cx = o.x + (dx / rho) * o.r, cz = o.z + (dz / rho) * o.r, ex = b.x - cx, ey = b.y - o.y, ez = b.z - cz, d = Math.hypot(ex, ey, ez), R = r + HOOP.tube;
+    if (d < R && d > 1e-6) bounceOff(b, ex / d, ey / d, ez / d, R - d, HOOP.rim);
+  }
+  const B = o.board, tx = -o.nz, tz = o.nx, lx = b.x - B.x, lz = b.z - B.z;
+  const ln = lx * o.nx + lz * o.nz, lt = lx * tx + lz * tz, ly = b.y - B.y;
+  const cn = Math.max(-B.hd, Math.min(B.hd, ln)), ct = Math.max(-B.hw, Math.min(B.hw, lt)), cy = Math.max(-B.hh, Math.min(B.hh, ly));
+  const en = ln - cn, et = lt - ct, ey = ly - cy, d = Math.hypot(en, et, ey);
+  if (d < r && d > 1e-6) bounceOff(b, (en * o.nx + et * tx) / d, ey / d, (en * o.nz + et * tz) / d, r - d, HOOP.board);
+}
+
+/** True when the ball's centre passed down through the rim's plane inside the ring. */
+function basket(b, o) {
+  if (b.py < o.y || b.y >= o.y) return false;
+  const k = (b.py - o.y) / (b.py - b.y);
+  return Math.hypot(b.px + (b.x - b.px) * k - o.x, b.pz + (b.z - b.pz) * k - o.z) < o.r;
+}
+
 /** True when the ball's centre crossed from in front of a goal line to a full ball past it, inside the mouth. */
 function scored(b, g) {
   const r = b.K.r, [d0] = frame(g, b.px, b.py, b.pz), [d1] = frame(g, b.x, b.y, b.z);
@@ -90,9 +128,9 @@ function scored(b, g) {
 /**
  * Advances one ball by dt (one fixed step). `env.floor(x, z, y)` is the walkable height under a point, `env.ray`
  * traces a segment against the world and returns { t, nx, ny, nz } or null, and `env.surface` names the roll
- * table entry. Returns the goal the ball scored in this step, or null.
+ * table entry. Returns the goal or hoop the ball scored in this step, or null.
  */
-export function stepBall(b, dt, env, goals = []) {
+export function stepBall(b, dt, env, goals = [], hoops = []) {
   if (b.asleep) return null;
   const K = b.K, r = K.r;
   b.thud = 0;
@@ -142,6 +180,10 @@ export function stepBall(b, dt, env, goals = []) {
       const wasIn = b.net === g;
       b.net = netBox(b, g, wasIn) ? g : wasIn ? null : b.net;
       if (!goal && scored(b, g)) goal = g;
+    }
+    for (const o of hoops) {
+      hoopContact(b, o);
+      if (!goal && basket(b, o)) goal = o;
     }
     const f = env.floor(b.x, b.z, b.y);
     if (b.rolling) {
@@ -199,6 +241,33 @@ export function kickVelocity(b, dir, pitch, charge, run, goals = []) {
     [dx, dz] = [dx * c - dz * s, dx * s + dz * c];
   }
   return vel(dx, dz, speed, loft);
+}
+
+/**
+ * A throw's velocity from the hands at `from`: `dir` the horizontal aim, `pitch` the camera elevation, `held` the
+ * seconds the button was held. Aimed within SHOOT.cone degrees of a hoop within SHOOT.range metres, it solves the arc
+ * that drops into the rim at SHOOT.entry degrees for a ball of kind K (its drag made up for), landing short or long by how
+ * far the release missed the sweet spot.
+ */
+export function throwVelocity(from, dir, pitch, held, hoops = [], K = { grav: 1, drag: 0 }) {
+  const l = Math.hypot(dir.x, dir.z) || 1, dx = dir.x / l, dz = dir.z / l;
+  let best = null, ba = SHOOT.cone * DEG;
+  for (const o of hoops) {
+    const hx = o.x - from.x, hz = o.z - from.z, d = Math.hypot(hx, hz);
+    if (d > SHOOT.range || d < 0.5) continue;
+    const a = Math.acos(Math.max(-1, Math.min(1, (hx * dx + hz * dz) / d)));
+    if (a < ba) { ba = a; best = o; }
+  }
+  if (!best) {
+    const speed = SHOOT.throw + (SHOOT.full - SHOOT.throw) * Math.min(1, held / SHOOT.charge);
+    return vel(dx, dz, speed, Math.min(SHOOT.loftMax, Math.max(SHOOT.loftMin, pitch / DEG + SHOOT.loftAt)) * DEG);
+  }
+  const hx = best.x - from.x, hz = best.z - from.z, d = Math.hypot(hx, hz), [lo, hi] = SHOOT.sweet;
+  const late = held - hi, early = lo - held, off = Math.max(0, late, early);
+  const reach = d + (late > 0 ? 1 : -1) * Math.min(1, off / SHOOT.ramp) * SHOOT.miss * (d / SHOOT.range);
+  const h = best.y - from.y, t = Math.tan(SHOOT.entry * DEG) + (2 * h) / reach, th = Math.atan(t), c = Math.cos(th);
+  const speed = Math.sqrt((G * K.grav * reach * reach) / (2 * c * c * (reach * t - h))), T = reach / (speed * c);
+  return vel(hx / d, hz / d, speed * Math.exp((K.drag * T) / 2), th);
 }
 
 const vel = (dx, dz, speed, loft) => ({ x: dx * speed * Math.cos(loft), y: speed * Math.sin(loft), z: dz * speed * Math.cos(loft) });
