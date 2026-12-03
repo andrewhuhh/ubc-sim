@@ -68,11 +68,8 @@ function simulate(w, t, jump, dt) {
   const fwd = input.fwd(t), side = input.side(t), sprint = input.sprint(t);
   const len = Math.hypot(fwd, side), speed = (sprint ? trav.gait.sprint : trav.gait.walk) * Math.min(1, len);
   const tx = len ? (side / len) * speed : 0, tz = len ? (fwd / len) * speed : 0;
-  if (P.grounded) {
-    const a = 1 - Math.exp(-grip * dt);
-    P.vel.x += (tx - P.vel.x) * a;
-    P.vel.z += (tz - P.vel.z) * a;
-  } else trav.steer(dt, tx, tz, len > 0);
+  if (P.grounded) trav.groundStep(dt, tx, tz, grip, trav.gait.walk * Math.min(1, len), sprint && len > 0);
+  else trav.steer(dt, tx, tz, len > 0);
   const vy = P.vel.y;
   trav.move(dt, jump, jump || input.jumps.some((j) => t >= j - 1e-9 && t < j + 0.2 - 1e-9), true, fwd, side);
   if (P.vel.y > vy + 1) w.jumped++;
@@ -341,6 +338,49 @@ check('wall-runs end in the same place at 30, 60, 144 Hz and a jittery rate', ()
     return [w.P.pos.x, w.P.pos.y, w.P.pos.z];
   });
   for (const e of end) e.forEach((v, i) => assert.ok(Math.abs(v - end[0][i]) < 1e-9, 'differs: ' + e + ' vs ' + end[0]));
+});
+
+/** Runs the real ground step on flat pavement: sprint held for `go` s, then `after` ('walk' or 'stop') for `then` s. */
+function sprintRun(fun, go, after, then) {
+  const { P, trav } = world();
+  trav.ctx.settings.fun = fun;
+  const G = trav.gait, speeds = [];
+  for (let i = 0; i < Math.round((go + then) * 60); i++) {
+    const sprinting = i < go * 60, top = sprinting ? G.sprint : after === 'walk' ? G.walk : 0;
+    trav.groundStep(STEP, 0, top, grip, G.walk, sprinting);
+    trav.feel(STEP);
+    speeds.push([Math.hypot(P.vel.x, P.vel.z), trav.surge]);
+  }
+  return { G, speeds, at: (t) => speeds[Math.round(t * 60) - 1][0], surge: (t) => speeds[Math.round(t * 60) - 1][1] };
+}
+
+check('sprint builds like a car pulling away: walking pace at once, then quick gains tapering to top speed', () => {
+  for (const fun of [false, true]) {
+    const { G, at } = sprintRun(fun, 6, 'stop', 0);
+    assert.ok(at(0.25) >= G.walk * 0.9, 'walking pace within a quarter second');
+    assert.ok(at(0.5) < G.sprint * 0.85, 'top speed takes a noticeable time');
+    const g1 = at(1) - at(0.5), g2 = at(1.5) - at(1), g3 = at(2) - at(1.5);
+    assert.ok(g1 > g2 && g2 > g3 && g3 > 0, 'gains taper: ' + [g1, g2, g3].map((g) => g.toFixed(2)));
+    assert.ok(at(5) > G.sprint * 0.98 && at(6) <= G.sprint + 1e-9, 'settles at top speed');
+  }
+});
+
+check('letting go of sprint coasts down to walking pace; letting go of everything brakes to a stop', () => {
+  for (const fun of [false, true]) {
+    const walk = sprintRun(fun, 5, 'walk', 3), stop = sprintRun(fun, 5, 'stop', 3), G = walk.G;
+    assert.ok(walk.at(5.2) > G.walk + 0.5, 'sprint release bleeds instead of snapping');
+    assert.ok(Math.abs(walk.at(8) - G.walk) < 1e-6, 'settles at walking pace');
+    assert.ok(stop.at(5.1) > G.sprint * 0.5, 'a hard stop still carries a step');
+    assert.ok(stop.at(6.5) < 1e-3, 'and stops');
+  }
+});
+
+check('felt surge: positive while speeding up, negative while braking, zero at a steady speed', () => {
+  const { surge } = sprintRun(true, 5, 'stop', 2);
+  assert.ok(surge(0.5) > 3, 'surge while building');
+  assert.ok(Math.abs(surge(4.9)) < 0.5, 'steady at top speed');
+  assert.ok(surge(5.3) < -3, 'negative while braking');
+  assert.ok(Math.abs(surge(7)) < 0.1, 'settles once stopped');
 });
 
 console.log(checks + ' fixed-step checks passed');
