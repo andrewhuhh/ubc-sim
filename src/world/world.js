@@ -7,6 +7,7 @@ import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
 import { addPools } from './pools.js';
+import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addMarkings } from './markings.js';
 import { addVehicles } from './vehicles.js';
@@ -355,6 +356,7 @@ export function buildWorld(data, renderer) {
   const W = new Builder();
   const DW = terrain.drape(W);
   const pools = addPools(data, group);
+  for (const m of planStreets(data).meshes) group.add(m);
   for (const a of data.areas) if (!COVER.includes(a.t) && !pools.handled.has(a)) fillPolygon(STILL.includes(a.t) ? DW : D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
   const roadColors = Object.fromEntries(Object.entries(ROAD_STYLE).map(([k, v]) => [k, new THREE.Color(v.color)]));
   const woods = data.areas.filter((a) => a.t === 'wood' || a.t === 'scrub').map((a) => {

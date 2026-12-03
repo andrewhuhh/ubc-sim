@@ -299,7 +299,7 @@ export function makeBodies(paint, max) {
     geo.setAttribute(name, a);
     attrs[name] = a;
   }
-  const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { snow: false });
   const paintCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paintCompile(shader, renderer);
@@ -318,7 +318,7 @@ export function makeBodies(paint, max) {
   const col = new THREE.Color();
   for (let i = 0; i < max; i++) people.setColorAt(i, col.set('#ffffff'));
   people.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  const umbrellas = new THREE.InstancedMesh(umbrellaGeometry(), paint(new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide })), max);
+  const umbrellas = new THREE.InstancedMesh(umbrellaGeometry(), paint(new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }), { snow: false }), max);
   for (let i = 0; i < max; i++) umbrellas.setColorAt(i, col.set('#ffffff'));
   umbrellas.instanceColor.setUsage(THREE.DynamicDrawUsage);
   for (const m of [people, umbrellas]) {

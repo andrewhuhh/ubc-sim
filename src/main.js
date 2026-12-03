@@ -353,7 +353,7 @@ const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
 const devQuery = new URLSearchParams(['localhost', '127.0.0.1'].includes(location.hostname) ? location.search : '');
-const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather'), devSeason = parseSeason(devQuery.get('season'));
+const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather'), devSeason = parseSeason(devQuery.get('season')), devSnow = devQuery.has('snow') ? Number(devQuery.get('snow')) : devWeather ? +(devWeather === 'snow') : null;
 let toastTimer = 0;
 
 function toast(text, ms = 2600) {
@@ -647,9 +647,9 @@ addEventListener('keydown', (e) => {
     avatar.wave();
     net.send('emote', 'wave');
   }
-  if (K.is(e, 'flashlight')) flashlight.toggle();
   if (K.is(e, 'ready') && trials.toggleReady()) return;
   if (K.is(e, 'race') && trials.press()) return;
+  if (K.is(e, 'flashlight')) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
 addEventListener('keyup', (e) => {
@@ -1679,7 +1679,7 @@ function frame(now) {
   const wetTarget = blend(weatherLook(), { rain: 1, snow: 0.4 });
   PAINT.uWet.value = wetReady ? PAINT.uWet.value + (wetTarget - PAINT.uWet.value) * Math.min(1, dt * 0.25) : wetTarget;
   wetReady = true;
-  updateFoliage(dt, serverClock.now(), weatherLook(), devSeason);
+  updateFoliage(serverClock.now(), devSeason, devSnow);
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = settings.shadows;
