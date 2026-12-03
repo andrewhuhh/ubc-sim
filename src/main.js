@@ -112,7 +112,8 @@ import { Tips } from './ui/tips.js';
 import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
-import { economy, onEconomy, setRoom } from './net/ledger.js';
+import { economy, onEconomy, setRoom, setGear } from './net/ledger.js';
+import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
 import { PIECE } from './player/cosmeticdata.js';
@@ -1162,7 +1163,7 @@ const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ?
 const ROD_ICON = '<path d="M4 20L18 4M18 4v11"/><circle cx="18" cy="17" r="2"/>';
 const toolIcon = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
 const inventory = new Inventory({
-  sound, toast,
+  sound, toast, tips,
   model: itemModel,
   pieceShot: (id, c, w, s) => {
     const m = pieceModel(PIECE[id], { c, w, s });
@@ -1194,6 +1195,7 @@ onEconomy((s) => {
   if (JSON.stringify(fit) !== JSON.stringify(avatar.look.fit || {})) updateLook({ fit });
   else charLook.sync();
 });
+setGear(() => gearOf((trying ?? myLook()).fit));
 saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
