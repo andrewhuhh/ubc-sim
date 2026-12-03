@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Baked contact shadows: wall bases, inner corners, eaves and undersides, tree trunks, canopies, furniture and parked cars now darken the ground and walls around them, on every preset from Medium up and with no extra draw calls (`world/contact.js` bakes 512 m tiles around you with `render/occlusion.js`; `QUALITY.ao` 0 turns it off and 2 and up add the screen-space pass on top).
 - Wall-running: jump or fall at a wall side-on and hold forward to run across it toward wherever you look, keeping 75% of your speed and building to 16 m/s. Running up bleeds speed until you slip off, and a jump kicks you off with the run speed plus 4 m/s, so facing walls chain. Other players see the pose, and the first run shows a one-line tip.
 - Houses: the University Endowment Lands' unlabelled detached homes are now houses (gable, hip, cross-gable and front-gable roofs, porches, chimneys), small outbuildings become garages with roll-up doors, houses with a driveway get an attached garage at its end, some get paired windows, and OSM `roof:shape` picks the roof. Apartments get stacked balconies, and shops and commercial buildings get a sign band and awnings.
 - `data/lots.json` (`tools/build_lots.py`): a lot for every residential building (detached, townhouse, apartment) with its frontage and road, front/back yard split, driveway and kerb point, back fence lines and gates; driveways are drawn. `world/lotdata.js` indexes lots by building and by road (`world.lots`).

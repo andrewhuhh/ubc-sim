@@ -14,6 +14,7 @@ import { addMarkings } from './markings.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
 import { colliders, ARCH, POST } from './colliders.js';
+import { addContact } from './contact.js';
 import { tag } from './props.js';
 import { addCrowd, emptyCrowd } from '../npc/crowd.js';
 import { DISTRICT } from '../core/district.js';
@@ -413,6 +414,7 @@ export function buildWorld(data, renderer) {
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
   const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
   poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
+  const contact = addContact(data);
 
   const namedAreas = [...(data.sites || []).filter((s) => s.r < 600), ...data.areas]
     .filter((a) => a.n)
@@ -445,6 +447,7 @@ export function buildWorld(data, renderer) {
     namedRoads: data.roads.filter((r) => r.n),
     update(dt, time, hour, focus, weather, look = weather) {
       updateWind(dt, look);
+      contact.update(focus);
       landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
