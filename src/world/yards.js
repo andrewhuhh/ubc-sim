@@ -190,7 +190,7 @@ export function addYards({ lots, group }) {
   mesh.name = 'yard-fences';
   group.add(mesh);
 
-  const built = new Map(), active = new Map(), hidden = new Set();
+  const built = new Map(), active = new Map(), downed = new Map();
   const build = (key) => {
     const M = new Mesher(), panels = [], solids = [];
     for (const it of runs.get(key) || []) {
@@ -227,7 +227,7 @@ export function addYards({ lots, group }) {
   };
   const setPanel = (key, i, on) => {
     const c = active.get(key), p = built.get(key)?.panels[i];
-    if (!c || !p) return;
+    if (c === undefined || !p) return;
     const attr = mesh.geometry.attributes.position, src = built.get(key).arrays.position;
     for (let v = p.v0; v < p.v1; v++) {
       if (on) attr.setXYZ(c + v, src[v * 3], src[v * 3 + 1], src[v * 3 + 2]);
@@ -241,6 +241,13 @@ export function addYards({ lots, group }) {
     panels.forEach((p, i) => {
       const id = key + ':' + i;
       const shape = colliders.obb(p.mx, p.mz, p.ux, p.uz, p.L / 2, p.hw, p.y - 0.3, p.y + p.h, POST, grp);
+      const down = downed.get(id);
+      if (down) {
+        down.shapes = [shape];
+        shape.c = down;
+        colliders.knock(shape);
+        return;
+      }
       const make = () => {
         const geo = new THREE.BufferGeometry();
         for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) {
@@ -252,8 +259,9 @@ export function addYards({ lots, group }) {
       };
       tag([shape], 'fence', {
         x: p.mx, y: p.y, z: p.mz, h: p.h, m: new THREE.Matrix4().makeTranslation(p.mx, p.y, p.mz), axis: [p.ux, p.uz], rest: Math.PI / 2 - 0.04, model: 'yard:' + id, make,
-        hide: () => { hidden.add(id); setPanel(key, i, false); },
-        show: () => { hidden.delete(id); setPanel(key, i, true); },
+        drop: (obj) => obj.geometry.dispose(),
+        hide: () => { downed.set(id, shape.c); setPanel(key, i, false); },
+        show: () => { downed.delete(id); setPanel(key, i, true); },
       });
     });
   };
@@ -272,7 +280,7 @@ export function addYards({ lots, group }) {
     }
     mesh.geometry.dispose();
     mesh.geometry = geo;
-    for (const id of hidden) {
+    for (const id of downed.keys()) {
       const j = id.lastIndexOf(':');
       setPanel(id.slice(0, j), Number(id.slice(j + 1)), false);
     }
