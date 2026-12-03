@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Campus plazas: raised planters with shrubs and granite seat ledges around the big plazas, and café tables with chairs outside the Nest.
 - Real-data nature: about 17,000 more trees placed where Meta/WRI's 1 m canopy height map shows crowns (residential streets and yards most of all), sized by their measured height, plus shrubs from its low vegetation and OSM hedges, drawn as instanced leaf-card bushes and hedges with a cheap far stand-in. Sword ferns and salal under the woods, a denser ring of grass around you, and grass and bushes that sway in the wind, bend aside as you pass and follow the seasons. `world/vegetation.js` has `addShrub`, `addHedge` and `scatterShrubs` for other modules; `build_campus_data.py --vegetation` refreshes the data.
 - Dog walkers, families and other townsfolk use the new residential sidewalks, crossing the street at their ends.
 - Residential streets get a concrete kerb, a grass boulevard planted with street trees and a sidewalk on each side that has no footpath yet. The sidewalk stops at cross streets and runs across driveways.
