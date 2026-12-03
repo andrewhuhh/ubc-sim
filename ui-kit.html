@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>UBC Simulator UI kit</title>
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="src/ui/kit/tokens.css">
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="src/ui/kit/kit.css">
+  <style>
+    body { margin: 0; background: var(--ui-paper-2); color: var(--ui-ink); font-family: var(--ui-font); }
+    .kit-bar { position: sticky; top: 0; z-index: var(--ui-z-panel); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s3); padding: var(--ui-s2) var(--ui-s4); border-bottom: var(--ui-bw-hair) solid var(--ui-line-soft); background: var(--ui-paper-a); backdrop-filter: blur(var(--ui-blur)); }
+    .kit-bar h1 { margin: 0 auto 0 0; color: var(--ui-navy); font-size: var(--ui-t-lg); }
+    main { max-width: 1100px; margin: 0 auto; padding: var(--ui-s5) var(--ui-s4) var(--ui-s7); }
+    body.narrow main { max-width: 390px; }
+    section.kit { margin-bottom: var(--ui-s6); }
+    section.kit > h2 { margin: 0 0 var(--ui-s3); color: var(--ui-navy); font-size: var(--ui-t-h); }
+    .kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--ui-s4); }
+    .kit-cell { position: relative; padding: var(--ui-s4); border: var(--ui-bw-hair) solid var(--ui-line-soft); border-radius: var(--ui-r-lg); background: var(--ui-paper); }
+    .kit-cell > h3 { margin: 0 0 var(--ui-s3); color: var(--ui-ink-2); font-size: var(--ui-t-xs); font-weight: var(--ui-w-bold); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kit-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-s2); }
+    .kit-stack { display: flex; flex-direction: column; gap: var(--ui-s3); }
+    .kit-tok { display: flex; align-items: center; gap: var(--ui-s3); font-size: var(--ui-t-xs); font-variant-numeric: tabular-nums; }
+    .kit-tok code { min-width: 110px; color: var(--ui-ink-2); }
+    .kit-tok span { white-space: nowrap; }
+    .kit-bar-s { height: 12px; border-radius: 2px; background: var(--ui-gold); }
+    .kit-sw { width: 100%; height: 44px; border-radius: var(--ui-r-sm); border: var(--ui-bw-hair) solid var(--ui-line-soft); }
+    .kit-pair { display: flex; justify-content: space-between; align-items: center; padding: var(--ui-s2) var(--ui-s3); border-radius: var(--ui-r-sm); font-size: var(--ui-t-sm); font-weight: var(--ui-w-bold); }
+    .kit-box { width: 72px; height: 48px; display: grid; place-items: center; border-radius: var(--ui-r); background: var(--ui-paper); font-size: var(--ui-t-2xs); }
+    .kit-stage { position: relative; height: 220px; overflow: hidden; border-radius: var(--ui-r); background: linear-gradient(160deg, #31503a, #5f7b8f); }
+    .kit-stage .ui-corner, .kit-stage .ui-rail, .kit-stage .ui-side, .kit-stage .ui-overlay, .kit-stage .ui-scrim { position: absolute; }
+    .kit-phone { width: 390px; max-width: 100%; height: 640px; overflow: hidden; border: 10px solid #14171f; border-radius: 48px; background: var(--ui-paper); }
+    .kit-anchor { position: relative; display: grid; place-items: center; height: 280px; margin-top: var(--ui-s3); }
+    .kit-motion { width: 64px; height: 40px; border-radius: var(--ui-r); background: var(--ui-gold); }
+  </style>
+</head>
+<body>
+  <header class="kit-bar">
+    <h1>UI kit</h1>
+    <div class="ui-seg" id="kit-width"><button class="on" data-v="wide">Desktop</button><button data-v="narrow">Phone 390</button></div>
+    <label class="kit-row" style="font-size: var(--ui-t-sm); font-weight: var(--ui-w-bold)"><input type="checkbox" class="ui-switch" id="kit-rm"> Reduced motion</label>
+  </header>
+  <main>
+    <section class="kit">
+      <h2>Tokens</h2>
+      <div class="kit-grid">
+        <div class="kit-cell"><h3>Spacing</h3><div class="kit-stack" id="tok-space"></div></div>
+        <div class="kit-cell"><h3>Type</h3><div class="kit-stack" id="tok-type"></div></div>
+        <div class="kit-cell"><h3>Radii and borders</h3><div class="kit-row" id="tok-radius"></div></div>
+        <div class="kit-cell"><h3>Elevation</h3><div class="kit-row" id="tok-shadow"></div></div>
+        <div class="kit-cell"><h3>Scrims</h3><div class="kit-row" id="tok-scrim"></div></div>
+        <div class="kit-cell"><h3>Text pairs (WCAG AA 4.5)</h3><div class="kit-stack" id="tok-pairs"></div></div>
+        <div class="kit-cell"><h3>Colour</h3><div class="kit-grid" style="grid-template-columns: repeat(4, 1fr); gap: var(--ui-s2)" id="tok-colour"></div></div>
+        <div class="kit-cell"><h3>Layers</h3><div class="kit-stack" id="tok-z"></div></div>
+        <div class="kit-cell"><h3>Motion</h3><div class="kit-stack" id="tok-motion"></div><div class="ui-btns"><button class="ui-btn sm" id="kit-play">Play</button></div></div>
+      </div>
+    </section>
+
+    <section class="kit">
+      <h2>Controls</h2>
+      <div class="kit-grid">
+        <div class="kit-cell"><h3>Buttons</h3><div class="kit-row">
+          <button class="ui-btn primary">Primary</button><button class="ui-btn">Secondary</button><button class="ui-btn ghost">Ghost</button><button class="ui-btn link">Link</button>
+          <button class="ui-btn danger">Sell all</button><button class="ui-btn sm">Small</button><button class="ui-btn primary lg">Large</button>
+          <button class="ui-btn icon" aria-label="Settings">⚙</button><button class="ui-btn icon sm" aria-label="Close">×</button><button class="ui-btn" disabled>Disabled</button>
+        </div></div>
+        <div class="kit-cell"><h3>Keys, badges, chips</h3><div class="kit-row">
+          <kbd class="ui-key">E</kbd><kbd class="ui-key lg">Space</kbd><kbd class="ui-key sm">/</kbd>
+          <span class="ui-badge">3</span><span class="ui-badge gold">New</span><span class="ui-badge red">9+</span><span class="ui-badge green">Ready</span><span class="ui-badge navy">Pro</span>
+          <span class="ui-chip"><i class="ui-dot"></i>Online</span><span class="ui-chip sm"><b>12</b> near</span>
+        </div></div>
+        <div class="kit-cell"><h3>Toggles and sliders</h3><div class="ui-group">
+          <label class="ui-row"><span>Sound<small>Hint line</small></span><input type="checkbox" class="ui-switch" checked></label>
+          <div class="ui-row stack"><div class="ui-row-top"><span>Music</span><b>60%</b></div><input type="range" class="ui-slider" value="60"></div>
+        </div></div>
+        <div class="kit-cell"><h3>Segmented and tabs</h3><div class="kit-stack">
+          <div class="ui-seg"><button class="on">Walk</button><button>Run</button><button>Bike</button></div>
+          <div class="ui-tabs"><button class="on">Controls</button><button>Display</button><button>World</button></div>
+        </div></div>
+        <div class="kit-cell"><h3>Inputs</h3><div class="kit-stack">
+          <label class="ui-field">Name<input class="ui-input lg" value="Late Bike"><small>Shown to other players</small></label>
+          <label class="ui-field bad">Room<input class="ui-input" value="#?!"><small>Letters and numbers only</small></label>
+          <select class="ui-select"><option>Grounded</option><option>Floaty</option></select>
+        </div></div>
+        <div class="kit-cell"><h3>Stats and meters</h3><div class="kit-stack">
+          <div class="kit-row"><span class="ui-stat"><small>Balance</small><b>$42.50</b><i class="up">+$5</i></span><span class="ui-stat"><small>Best</small><b>1:24</b><i class="down">+0:03</i></span></div>
+          <div class="ui-meter"><i style="width: 62%"></i></div><div class="ui-meter good thin"><i style="width: 80%"></i></div><div class="ui-meter bad thin"><i style="width: 20%"></i></div>
+        </div></div>
+      </div>
+    </section>
+
+    <section class="kit">
+      <h2>Surfaces</h2>
+      <div class="kit-grid">
+        <div class="kit-cell"><h3>Card with nested radius</h3><div class="ui-card"><b>Card</b><div class="ui-group" style="margin-top: var(--ui-s2); border-radius: var(--ui-r-inner)"><div class="ui-row"><span>Inner radius = 14 − 12</span></div></div></div></div>
+        <div class="kit-cell"><h3>List rows</h3><ul class="ui-items">
+          <li class="ui-item"><span class="ui-item-icon">🎣</span><span class="ui-item-text"><b>Spanish Banks</b><small>2 km</small></span><button class="ui-btn sm">Go</button></li>
+          <li class="ui-item"><span class="ui-item-icon">☕</span><span class="ui-item-text"><b>The Nest</b><small>Open</small></span><input type="checkbox" class="ui-switch"></li>
+        </ul></div>
+        <div class="kit-cell"><h3>Empty state</h3><div class="ui-empty"><span class="ui-empty-icon">✉</span><b>No messages</b><small>Friends you add can message you.</small><button class="ui-btn sm">Add friends</button></div></div>
+        <div class="kit-cell"><h3>Toast, prompt, tooltip</h3><div class="kit-stack" style="align-items: flex-start">
+          <div class="ui-toast">+$5 meal plan</div><div class="ui-prompt"><kbd>E</kbd>Ride bike</div><div class="ui-tip">Tooltip</div>
+        </div></div>
+        <div class="kit-cell"><h3>Tip with countdown</h3><aside class="ui-guide" id="kit-tip"><p>Look where you want to run. <kbd>Space</kbd> kicks off with a boost.</p><button type="button" class="guide-link"><span>Tips guidebook</span> <kbd>/</kbd></button><button type="button" class="ui-x" aria-label="Dismiss tip">×</button></aside><div class="ui-btns"><button class="ui-btn sm" id="kit-tip-go">Restart</button></div></div>
+        <div class="kit-cell"><h3>Card with close inside</h3><div class="ui-card" style="position: relative; padding-right: 44px">Notice with a close button in its padding.<button class="ui-x in" aria-label="Close">×</button></div>
+          <div class="ui-ink" style="position: relative; margin-top: var(--ui-s3); padding: var(--ui-s3) 44px var(--ui-s3) var(--ui-s3); border-radius: var(--ui-r)">Dark variant.<button class="ui-x in" aria-label="Close">×</button></div></div>
+        <div class="kit-cell"><h3>Popover</h3><div class="ui-seg" id="kit-side"><button data-v="top">Top</button><button class="on" data-v="bottom">Bottom</button><button data-v="left">Left</button><button data-v="right">Right</button></div><div class="kit-anchor" id="kit-pop-area"><button class="ui-btn sm" id="kit-anchor">Anchor</button><div class="ui-pop" id="kit-pop"><b>Already used</b><p style="margin: var(--ui-s1) 0 0; font-size: var(--ui-t-sm)">E is bound to Use.</p><div class="ui-btns"><button class="ui-btn sm primary">Swap</button><button class="ui-btn sm ghost">Cancel</button></div></div></div></div>
+        <div class="kit-cell"><h3>Dialog with scrim</h3><button class="ui-btn primary" id="kit-dialog-go">Open dialog</button><p id="kit-dialog-out" style="font-size: var(--ui-t-sm); color: var(--ui-ink-2)"></p></div>
+      </div>
+    </section>
+
+    <section class="kit">
+      <h2>Layouts</h2>
+      <div class="kit-grid" style="grid-template-columns: repeat(auto-fill, minmax(320px, 1fr))">
+        <div class="kit-cell"><h3>HUD corner stacks</h3><div class="kit-stage">
+          <div class="ui-corner" data-corner="tl"><span class="ui-chip sm">9:41</span><span class="ui-chip sm"><b>$42</b></span></div>
+          <div class="ui-corner" data-corner="tr"><button class="ui-btn icon sm">☰</button></div>
+          <div class="ui-corner" data-corner="bl"><span class="ui-hudtext" style="font-weight: var(--ui-w-heavy)">Main Mall</span></div>
+          <div class="ui-corner" data-corner="br"><div class="ui-toast">Bottom right</div></div>
+        </div></div>
+        <div class="kit-cell"><h3>Table rail</h3><div class="kit-stage">
+          <div class="ui-rail"><span class="ui-chip sm">Pot <b>$120</b></span><div class="kit-row" style="flex-wrap: nowrap"><button class="ui-btn">Fold</button><button class="ui-btn primary">Call $10</button></div><span class="ui-chip sm"><kbd class="ui-key sm">Esc</kbd> Leave</span></div>
+        </div></div>
+        <div class="kit-cell"><h3>Side panel</h3><div class="kit-stage" style="height: 320px">
+          <div class="ui-side" style="width: 240px"><div class="ui-panel" style="height: 100%"><div class="ui-panel-head"><h2>Settings</h2><button class="ui-btn icon sm ghost">×</button></div><div class="ui-panel-body"><div class="ui-group"><label class="ui-row"><span>Sound</span><input type="checkbox" class="ui-switch" checked></label><label class="ui-row"><span>Music</span><input type="checkbox" class="ui-switch"></label></div></div></div></div>
+        </div></div>
+        <div class="kit-cell"><h3>Full-screen overlay</h3><div class="kit-stage" style="height: 320px">
+          <div class="ui-overlay"><div class="ui-card" style="margin: auto"><b>Overlay content</b></div></div>
+        </div></div>
+        <div class="kit-cell"><h3>Phone app screen</h3><div class="kit-phone"><div class="ui-app">
+          <div class="ui-app-head"><button class="ui-btn link" style="align-self: flex-start; text-decoration: none">‹ Home</button><h2>Friends</h2></div>
+          <div class="ui-app-body"><div class="ui-tabs"><button class="on">Friends</button><button>Requests</button></div>
+            <ul class="ui-items" style="margin-top: var(--ui-s3)"><li class="ui-item"><span class="ui-item-icon">AK</span><span class="ui-item-text"><b>Ada K.</b><small>Near the Nest</small></span><span class="ui-badge green">Online</span></li><li class="ui-item"><span class="ui-item-icon">JL</span><span class="ui-item-text"><b>Jun L.</b><small>Offline</small></span></li></ul></div>
+          <div class="ui-app-foot"><button class="ui-btn primary lg" style="width: 100%">Add a friend</button></div>
+          <div class="ui-sheet ui-in-sheet" style="position: relative; margin-top: auto; display: none"></div>
+        </div></div></div>
+        <div class="kit-cell"><h3>Sheet</h3><div class="kit-stage" style="height: 320px"><div class="ui-sheet" id="kit-sheet"><i class="ui-sheet-grab"></i><b>Pick a spot</b><ul class="ui-items"><li class="ui-item"><span class="ui-item-text"><b>Spanish Banks</b></span></li><li class="ui-item"><span class="ui-item-text"><b>Acadia Beach</b></span></li></ul></div></div><div class="ui-btns"><button class="ui-btn sm" id="kit-sheet-go">Replay</button></div></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="ui-scrim" id="kit-dialog" hidden><div class="ui-dialog" role="dialog" aria-labelledby="kit-dlg-h">
+    <div class="ui-dialog-head"><h2 id="kit-dlg-h">Sell 12 fish?</h2><button class="ui-x in" data-close aria-label="Close">×</button></div>
+    <div class="ui-dialog-body"><p>You get $48 on your meal plan.</p></div>
+    <div class="ui-dialog-foot"><button class="ui-btn ghost" data-close="cancel">Cancel</button><button class="ui-btn primary" data-close="sell">Sell</button></div>
+  </div></div>
+
+  <script type="module">
+    import { enter, exit } from './src/ui/kit/motion.js';
+    import { place, dialog } from './src/ui/kit/overlay.js';
+    const $ = (id) => document.getElementById(id);
+    const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    const seg = (id, fn) => $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); fn(b.dataset.v); });
+    seg('kit-width', (v) => document.body.classList.toggle('narrow', v === 'narrow'));
+    $('kit-rm').addEventListener('change', (e) => document.documentElement.classList.toggle('ui-reduce-motion', e.target.checked));
+
+    $('tok-space').innerHTML = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => '<div class="kit-tok"><code>--ui-s' + i + ' ' + css('--ui-s' + i) + '</code><i class="kit-bar-s" style="width: var(--ui-s' + i + ')"></i></div>').join('');
+    $('tok-type').innerHTML = ['2xs', 'xs', 'sm', 'md', 'ml', 'lg', 'h', 'xl', '3xl'].map((t) => '<div class="kit-tok"><code>--ui-t-' + t + ' ' + css('--ui-t-' + t) + '</code><span style="font-size: var(--ui-t-' + t + '); font-weight: var(--ui-w-bold); line-height: var(--ui-lh-tight)">Main Mall</span></div>').join('');
+    $('tok-radius').innerHTML = ['xs', 'sm', 'r', 'lg', 'xl', 'pill'].map((r) => '<div class="kit-box" style="border-radius: var(--ui-r' + (r === 'r' ? '' : '-' + r) + '); border: var(--ui-border)">' + r + '</div>').join('')
+      + ['hair', '', 'strong', 'key'].map((b) => '<div class="kit-box" style="border: var(--ui-bw' + (b ? '-' + b : '') + ') solid var(--ui-navy)">bw ' + (b || 'base') + '</div>').join('');
+    $('tok-shadow').innerHTML = ['-0', '-sm', '', '-lg'].map((s) => '<div class="kit-box" style="box-shadow: var(--ui-shadow' + s + ')">shadow' + s + '</div>').join('') + '<div class="kit-box" style="box-shadow: var(--ui-ring); border: var(--ui-bw) solid var(--ui-gold-ink)">ring</div>';
+    $('tok-scrim').innerHTML = [1, 2, 3].map((s) => '<div class="kit-box" style="background: linear-gradient(var(--ui-scrim-' + s + '), var(--ui-scrim-' + s + ')), linear-gradient(135deg, #8fb08a, #c9a46b); color: #fff">scrim ' + s + '</div>').join('');
+    const colours = ['paper', 'paper-2', 'white', 'navy', 'navy-2', 'ink', 'ink-2', 'ink-3', 'gold', 'gold-ink', 'red', 'green', 'green-ink', 'blue', 'shade', 'line'];
+    $('tok-colour').innerHTML = colours.map((c) => '<div><div class="kit-sw" style="background: var(--ui-' + c + ')"></div><code style="font-size: var(--ui-t-2xs)">' + c + '</code></div>').join('');
+    const rgb = (s) => { const el = document.createElement('i'); el.style.color = s; document.body.append(el); const m = getComputedStyle(el).color.match(/[\d.]+/g).map(Number); el.remove(); return m; };
+    const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+    const pairs = [['ink', 'paper'], ['navy', 'paper'], ['ink-2', 'paper'], ['ink-2', 'paper-2'], ['gold-ink', 'paper'], ['red', 'paper'], ['green-ink', 'paper'], ['navy', 'gold'], ['paper', 'navy'], ['ink-3', 'paper'], ['green', 'paper'], ['gold', 'paper']];
+    $('tok-pairs').innerHTML = pairs.map(([f, b]) => { const r = ratio(css('--ui-' + f), css('--ui-' + b)); return '<div class="kit-pair" style="color: var(--ui-' + f + '); background: var(--ui-' + b + ')"><span>' + f + ' on ' + b + '</span><span>' + r.toFixed(1) + (r >= 4.5 ? ' ✓' : ' fill only') + '</span></div>'; }).join('');
+    $('tok-z').innerHTML = ['world', 'hud', 'hud-over', 'panel', 'overlay', 'toast', 'top', 'debug'].map((z) => '<div class="kit-tok"><code>--ui-z-' + z + '</code>' + css('--ui-z-' + z) + '</div>').join('');
+    const motionRows = () => { $('tok-motion').innerHTML = [1, 2, 3, 4, 5].map((d) => '<div class="kit-tok"><code>--ui-dur-' + d + ' ' + css('--ui-dur-' + d) + '</code></div>').join('') + ['fade', 'rise', 'pop', 'slide'].map((p) => '<div class="kit-tok"><code>' + p + '</code><i class="kit-motion" data-p="' + p + '"></i></div>').join(''); };
+    motionRows();
+    $('kit-rm').addEventListener('change', motionRows);
+    $('kit-play').addEventListener('click', () => document.querySelectorAll('.kit-motion').forEach((el) => enter(el, el.dataset.p)));
+
+    const tip = $('kit-tip');
+    const restart = () => { tip.removeAttribute('data-timed'); void tip.offsetWidth; tip.style.setProperty('--ui-drain', '8000ms'); tip.setAttribute('data-timed', ''); enter(tip, 'rise'); };
+    tip.addEventListener('click', (e) => { if (e.target.closest('.ui-x')) exit(tip, 'rise', () => { tip.style.visibility = 'hidden'; }); });
+    $('kit-tip-go').addEventListener('click', () => { tip.style.visibility = ''; restart(); });
+    restart();
+
+    const pop = $('kit-pop');
+    let side = 'bottom';
+    const redraw = () => place(pop, $('kit-anchor'), side);
+    seg('kit-side', (v) => { side = v; redraw(); enter(pop, 'pop'); });
+    new ResizeObserver(redraw).observe($('kit-pop-area'));
+
+    $('kit-dialog-go').addEventListener('click', async () => { $('kit-dialog-out').textContent = 'Closed with: ' + (await dialog($('kit-dialog')) ?? 'nothing'); });
+    $('kit-sheet-go').addEventListener('click', () => enter($('kit-sheet'), 'sheet'));
+  </script>
+</body>
+</html>
