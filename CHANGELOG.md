@@ -127,6 +127,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Kerbside carts and mailboxes are built per 512 m tile with grouped colliders, and each street's collection day is now seeded by its name, so every segment of a street shares it.
 - Parcels: a Stylebox costs $49 (was $150) and a Reserve Stylebox $200 (was $500); the Clothbox, odds and resale values are unchanged.
 - The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.
 - `node tools/ui-check.mjs` also stops new raw spacing (padding, margin and gap over 1 px) and colour literals outside the tokens file, with a baseline of what's left to migrate.
