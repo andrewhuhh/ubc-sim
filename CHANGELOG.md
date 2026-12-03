@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Five specialty fishing rods, one at each of five fish buyers and equipped from the backpack's Tools: the Long-Cast Surf Rod (Searchlight Seafood), Hair-Trigger Jig Rod (Jetty Catch), Redline Braid Rod (Booming Grounds), Predator Live-Bait Rig (Land's End Fish) and Glass Hot-Hand Rod (Marisol's Catch). Each trades a harder cast, hook, fight or streak for a bigger payoff, all checked by the server; `tools/rods-check.mjs` covers them.
 - Streaming: with `?tiles=1` the grass mask covers only the 3×3 tiles around the player instead of the whole map, and after a teleport the near ground cover and grass mask paint at once instead of over several frames.
 - `docs/UI-SYSTEM.md`, the UI primitives: spacing roles (inset, gap, section) on the 4 px scale, type roles, radii by component size, surfaces and gold rules, icon and hit sizes, motion by role, and component anatomy. `tools/ui-check.mjs` now also ratchets raw offsets, sizes, radii and font families, and fails on an undefined `--ui-*` token.
 - Streaming: with `?tiles=1` the ground-cover texture is full resolution only for the 3×3 tiles around the player (`world/nearcover.js`) and quarter resolution beyond, instead of full resolution over the whole map.

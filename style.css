@@ -501,6 +501,8 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 .fr-line { display: none; position: relative; width: 10px; height: 256px; border-radius: 5px; background: rgba(0, 33, 69, 0.12); overflow: hidden; }
 #fish-reel.fight .fr-line { display: block; }
 .fr-line i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; border-radius: 5px; background: linear-gradient(to top, var(--ui-gold), #e8743b 55%, var(--ui-red)); }
+#fish-reel.redline .fr-line::after { content: ''; position: absolute; left: 0; right: 0; bottom: 70%; height: 25%; border-block: 2px solid var(--ui-red); pointer-events: none; }
+#fish-reel.red .fr-line { outline: 2px solid var(--ui-red); }
 .fr-stam { display: none; align-items: center; gap: 6px; font-size: var(--ui-t-2xs); font-weight: 700; color: var(--ui-ink-2); text-transform: uppercase; letter-spacing: 0.06em; }
 #fish-reel.fight .fr-stam { display: flex; }
 .fr-stam div { width: 72px; height: 6px; border-radius: 3px; background: rgba(0, 33, 69, 0.12); overflow: hidden; }
