@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Backpack upgrades at the Bookstore cart: each adds 50 slots to the 500 you start with, from $50 and $50 more each time, up to 2,000. The backpack shows how full it is, and a full backpack points you to the Bookstore.
+- Kerbs at crossings from OSM `barrier=kerb`: lowered and flush kerbs get a concrete ramp apron at the road edge, tactile ones a yellow dome pad, raised ones a kerb stone (`world/kerbs.js`).
 - Traffic yields to players: cars and buses brake for a player or a player's car in their lane, queue behind each other, honk after a few seconds, nudge instead of shove, and catch up with their timetable afterwards (at most 20 s behind). `tools/yield-check.mjs` checks the queue clears with no overlaps or red lights.
 - Busier roads: about twenty cars on the campus, suburb and University Hill roads, more at rush hour and few at night, with 1, 2 or 4 people seated in each car and riders on the buses, rideshare cars with a lit roof sign, and electric fastbacks that also turn up among the parked cars you can drive. `tools/traffic-check.mjs` fails on overlapping traffic or a car passing a red light.
 - Ambient life: dust and pollen drift in the air and catch the low sun, leaves drift down in autumn, the view wanders very slightly while you stand still, and lamps dip faintly now and then. GPU-only, scaled by a new `QUALITY.ambient`, off on Low.

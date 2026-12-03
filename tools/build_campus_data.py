@@ -121,7 +121,9 @@ FURNITURE = [
     ("man_made", "mast", "mast"),
     ("amenity", "parking_entrance", "parkade"),
     ("amenity", "car_sharing", "carshare"),
+    ("barrier", "kerb", "kerb"),
 ]
+KERBS = {"flush": 0, "lowered": 1, "raised": 2, "rolled": 3, "no": 0}
 COMPASS = {"N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5, "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
            "S": 180, "SSW": 202.5, "SW": 225, "WSW": 247.5, "W": 270, "WNW": 292.5, "NW": 315, "NNW": 337.5}
 
@@ -152,7 +154,9 @@ def clearance(v):
 
 def furniture(elements, blocked):
     """Street furniture as {kind: [x, z, facing, size, ...]}; facing is compass degrees or -1, size the rack or dock capacity,
-    a mast's height, for a playground the side of its square-equivalent area in metres, a parking entrance's clearance in cm, or a car-share bay's operator (1 Modo, 2 Evo, 0 other)."""
+    a mast's height, for a playground the side of its square-equivalent area in metres, a parking entrance's clearance in cm,
+    a car-share bay's operator (1 Modo, 2 Evo, 0 other), or for a kerb its kind (0 flush, 1 lowered, 2 raised, 3 rolled) plus 10
+    with tactile paving."""
     out = {}
     pr = prep(blocked) if not blocked.is_empty else None
     for el in elements:
@@ -178,6 +182,8 @@ def furniture(elements, blocked):
             size = {"Modo": 1, "Evo": 2}.get(tags.get("operator") or tags.get("name"), 0)
         if kind == "parkade":
             size = clearance(tags.get("maxheight"))
+        if kind == "kerb":
+            size = KERBS.get(tags.get("kerb"), 1) + (10 if tags.get("tactile_paving") in ("yes", "contrasted", "incorrect") else 0)
         if kind == "mast":
             size = int(min(num(tags.get("height")) or (18 if tags.get("tower:type") == "lighting" else 40), 80))
         if kind == "hydrant" and tags.get("fire_hydrant:type") not in (None, "pillar"):
