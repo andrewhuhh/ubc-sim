@@ -37,6 +37,10 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-pb { display: none; }
 .t-fun, .t-mv { display: none; }
 #touch.fun .t-fun, #touch.mv .t-mv { display: grid; }
+.t-kick { display: none; right: calc(var(--ui-s7) + var(--ui-s7)); bottom: var(--ui-s0); width: calc(var(--ui-s7) + var(--ui-s3)); height: calc(var(--ui-s7) + var(--ui-s3)); background: var(--ui-gold); color: var(--ui-on-gold); }
+.t-kick:hover { background: var(--ui-gold); }
+#touch.ball .t-kick { display: grid; }
+#touch.ball .t-sling { display: none; }
 .t-sling { right: 94px; bottom: var(--ui-s0); width: calc(var(--ui-s7) + var(--ui-s3)); height: calc(var(--ui-s7) + var(--ui-s3)); }
 .t-sling svg { width: calc(var(--ui-s5) + var(--ui-s0)); height: calc(var(--ui-s5) + var(--ui-s0)); }
 .t-trick { right: calc(var(--ui-s3) + var(--ui-s0)); bottom: calc(var(--ui-s7) + var(--ui-s7)); width: calc(var(--ui-s7) + var(--ui-s1)); height: calc(var(--ui-s7) + var(--ui-s1)); }
