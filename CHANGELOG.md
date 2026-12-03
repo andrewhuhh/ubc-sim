@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Streaming step 3, ground first: with `?tiles=1` the road and area ground mesh builds per 512 m tile near the player and unloads behind them (`world/tiles.js`), and the far ground shows roads and areas through the ground-cover texture. Without the flag nothing changes. `docs/STREAMING.md` records that the planning bake is deferred.
 - The world draws at 20 frames a second while the game window is unfocused, the title screen covers it or the notebook is open, instead of at full rate behind them.
 - Settings → Display → Frame rate caps the game at 30, 60 (the default), 90 or 120 frames a second, or Display to draw every refresh as before. On a high-refresh monitor this cuts GPU load by more than half.
 - Streaming step 2: `world/owner.js` ownership scopes. Colliders and light emitters registered inside `own(key, fn)` are recorded under that key, and `release(key)` removes them all, which is how a streamed tile will unload; `tools/owner-check.mjs` proves it for four builders. Nothing calls it in the game yet.
