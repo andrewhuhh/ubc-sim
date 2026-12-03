@@ -97,7 +97,6 @@ export class Notebook {
       dance: read('ubcsim.dance') || {},
       bluechip: read('ubcsim.bluechip') || {},
       trials,
-      hop: trials.hop?.t ?? read('ubcsim.hopBest'),
     };
   }
 

@@ -8,8 +8,8 @@ export const BOOST = { full: 25, zero: 40 };
 /** Air drag above `from` m/s. */
 export const DRAG = { from: 30, k: 0.011 };
 export const GAIT = {
-  fun: { walk: 5.5, sprint: 14, jump: 15, roll: 11, rollEnd: 7, slide: 40 / 3.6, swim: 4, stroke: 8 },
-  normal: { walk: 3, sprint: 6.5, jump: 9, roll: 5, rollEnd: 3.5, slide: 5, swim: 2.5, stroke: 4.5 },
+  fun: { walk: 5.5, sprint: 14, build: 2.2, jump: 15, roll: 11, rollEnd: 7, slide: 40 / 3.6, swim: 4, stroke: 8 },
+  normal: { walk: 3, sprint: 6.5, build: 1.6, jump: 9, roll: 5, rollEnd: 3.5, slide: 5, swim: 2.5, stroke: 4.5 },
 };
 /**
  * Wall-running: a jump or fall that meets a wall side-on (velocity within `angle` rad of the wall, over `enter` m/s across

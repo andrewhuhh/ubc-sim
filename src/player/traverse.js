@@ -219,6 +219,20 @@ export class Traverse {
     return playing && !this.P.riding && !this.P.swimming && (K.held(this.ctx.keys, 'swing') || this.rmb || (this.touchSling && K.live('swing')));
   }
 
+  groundStep(dt, tx, tz, grip, walk = 0) {
+    const v = this.P.vel, a = 1 - Math.exp(-grip * dt), speed = Math.hypot(tx, tz);
+    const dx = speed ? tx / speed : 0, dz = speed ? tz / speed : 0, along = v.x * dx + v.z * dz;
+    v.x += (tx - v.x) * a;
+    v.z += (tz - v.z) * a;
+    if (!walk || speed <= walk || along >= speed) return;
+    const span = speed - walk, phase = Math.acos(1 - 2 * Math.max(0, Math.min(1, (along - walk) / span))) / Math.PI;
+    const next = Math.min(1, phase + dt / this.gait.build);
+    const cap = walk + span * (1 - Math.cos(Math.PI * next)) / 2 + Math.min(0, along - walk) * (1 - a);
+    const excess = Math.max(0, v.x * dx + v.z * dz - cap);
+    v.x -= dx * excess;
+    v.z -= dz * excess;
+  }
+
   steer(dt, tx, tz, input) {
     const P = this.P;
     if (!input) return;

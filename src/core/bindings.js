@@ -51,7 +51,7 @@ export const ALL_ACTIONS = [
   { id: 'horn', label: 'Horn (driving)', layer: 'world', keys: ['KeyH'], shares: ['race', 'dismiss', 'ready', 'flashlight'] },
   { id: 'view', label: 'Next view', layer: 'world', keys: ['KeyF'] },
   { id: 'shoulder', label: 'Swap shoulder', layer: 'world', keys: [] },
-  { id: 'race', label: 'Race or fountain hop (hold to give up)', layer: 'world', keys: ['KeyH'], shares: ['horn', 'dismiss', 'ready', 'flashlight'] },
+  { id: 'race', label: 'Join race (hold to give up)', layer: 'world', keys: ['KeyH'], shares: ['horn', 'dismiss', 'ready', 'flashlight'] },
   { id: 'dismiss', label: 'Close popups', layer: 'world', keys: ['KeyH'], shares: ['race', 'horn', 'ready', 'flashlight'] },
   { id: 'paintball', label: 'Paintball mode', layer: 'world', keys: ['KeyP'] },
   ...[1, 2, 3].map((n) => ({ id: 'weapon' + n, label: (PAINTBALL_OPEN ? 'Weapon ' : 'Choice ') + n, layer: 'world', keys: ['Digit' + n, 'Numpad' + n] })),

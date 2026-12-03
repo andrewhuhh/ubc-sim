@@ -34,7 +34,7 @@ export const SECTIONS = {
   backpack: { v: 1, keys: ['backpack'] },
   fishing: { v: 1, keys: ['fishbook', 'fishing', 'fishstashed'] },
   fungi: { v: 1, keys: ['fungi', 'cultivatedFungi'] },
-  notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'hopBest', 'funbest'] },
+  notebook: { v: 1, keys: ['handbook', 'stats', 'archery', 'bluechip', 'cairn', 'dance', 'gunclub', 'hackathon', 'stormwall', 'totempong', 'trail6', 'trials', 'trialDiscoveries', 'hopBest', 'funbest'] },
   farm: { v: 1, keys: ['farm', 'farming', 'plots', 'orders'] },
   shops: { v: 1, keys: ['shops'] },
   held: { v: 1, keys: ['held'] },
@@ -402,23 +402,24 @@ export const CASINO = {
 
 
 /**
- * Races (server/race.js, activities/trials/racing.js): one Race Durable Object per room and route (`raceName`), over
- * its own WebSocket (GET /api/race?room=…&route=…&pid=netId). Connecting joins the route's lobby, opening it if none is
- * open: it starts `lobby` ms after it opened, or `rush` ms after every member is ready if that is sooner. At the start
- * the lobby becomes the race: the go is `count` ms later on the server's clock. Racers stream positions at `hz`; the
- * server relays them to the other racers, checks each step against `speed` and counts gates in order from them, so a
- * skipped gate never counts and finish order is the server's. The race ends when every racer is in or out, `grace` ms
- * after the first finish or `cap` ms after the go; the server then sends the results, closes the racers' sockets and
- * clears its storage. Players who connect during a race wait for the next lobby.
- * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs], ['quit'], ['ping', t].
+ * Races: /api/race?room=…&route=…&pid=… joins a room/route queue (`raceName`). The full lobby deadline opts every
+ * queued member in; everyone ready can shorten it to `rush` ms. The entire cohort transfers to a unique Durable Object
+ * named queue/session/UUID; later arrivals form a new lobby. The socket client follows ['session', UUID] with &session=UUID;
+ * the Worker authenticates the account and the session admits only its frozen roster. Missing clients time out.
+ * Sessions enforce start position, route-specific travel budgets, ordered 3D gates, mode, mount and camera reports.
+ * Positions and policy reports are still client-originated, not cheat-proof physics. Only validated finishes write
+ * D1 race_records, partitioned by route and a version including geometry/rules; session cleanup never deletes them.
+ * GET /api/race?board=1&route=… returns {route,version,entries:[{name,ms,at,me}]}, without account identifiers.
+ * Client to server: ['ready', on], ['p', x, y, z, heading, serverMs, mode, mount, firstPerson], ['quit'], ['ping', t].
  * Server to client: ['hi', now, timing, myId], ['lobby', { ends, opened, members: [[id, name, ready, pid]] }],
- * ['busy', racing], ['full'], ['go', { at, racers: [[id, name, pid]] }], ['p', id, x, y, z, heading, serverMs],
- * ['g', id, gates, ms], ['f', id, place, ms], ['out', id], ['res', [[name, ms | null, pid, id]]], ['pong', t, now].
+ * ['session', UUID], ['go', { at, session, racers: [[id, name, pid]] }], ['p', id, x, y, z, heading, serverMs],
+ * ['g', id, gates, ms], ['f', id, place, ms], ['out', id, reason], ['board', board], ['res', [[name, ms | null, pid, id]]], ['pong', t, now].
  */
 export const RACE = {
   path: API + '/race',
   lobby: 90000,
   rush: 10000,
+  idle: 15000,
   count: 3000,
   grace: 60000,
   cap: 600000,
@@ -426,8 +427,7 @@ export const RACE = {
   hz: 30,
   delay: 100,
   lag: 400,
-  speed: 150,
-  textMax: 256,
+  textMax: 384,
 };
 
 /** The Race Durable Object's name for a route in a room. */

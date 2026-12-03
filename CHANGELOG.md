@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Two discoverable first-person parkour routes in Fun mode: Cedar Line's timber decks and Buchanan After Hours' roofs, with aerial checkpoints and persistent server leaderboards.
 - Streaming: with `?tiles=1` the grass mask covers only the 3×3 tiles around the player instead of the whole map, and after a teleport the near ground cover and grass mask paint at once instead of over several frames.
 - `docs/UI-SYSTEM.md`, the UI primitives: spacing roles (inset, gap, section) on the 4 px scale, type roles, radii by component size, surfaces and gold rules, icon and hit sizes, motion by role, and component anatomy. `tools/ui-check.mjs` now also ratchets raw offsets, sizes, radii and font families, and fails on an undefined `--ui-*` token.
 - Streaming: with `?tiles=1` the ground-cover texture is full resolution only for the 3×3 tiles around the player (`world/nearcover.js`) and quarter resolution beyond, instead of full resolution over the whole map.
@@ -142,6 +143,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Replaced the old races and Fountain Hop with roadside car, cycling and running meetups, a 4.4 km car course with loan coupes, Standard-mode rules, first-person bike/foot racing, and dedicated multiplayer sessions; ready-up starts sooner, while timer expiry starts everyone still queued, including solo racers.
+- Sprinting builds speed progressively in both movement modes; acceleration, braking and turns drive a subtle dolly/FOV response from rest, while speedlines still begin above 90 km/h.
 - Faster, smoother load: the world is no longer drawn behind the title backdrop while shaders warm up. Each hidden frame blocked on every program still compiling, which stalled the name and look screens and, on software rendering, doubled the time until Play works (about 50 s down to 25 s on the cloud VM).
 - The farm basket is carried in your hands and fills with what you pick. The Harvest basket card, the basket points and the basket-full toasts are gone, and the notebook counts baskets packed instead of a best score.
 

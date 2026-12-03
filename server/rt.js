@@ -1,5 +1,6 @@
 import { RT, PRESENCE, CASINO, RACE, cleanRoom, regionName, raceName } from '../src/net/protocol.js';
 import { course } from '../src/activities/trials/racerules.js';
+import { raceBoard } from './raceboard.js';
 import { HttpError, json } from './http.js';
 import { requireSession, loadAccount } from './session.js';
 import { ensureCode, presence } from './social.js';
@@ -40,15 +41,24 @@ export async function casinoSocket(request, env) {
 
 /** GET /api/race?room=world&route=loop&pid=netId: upgrades to a WebSocket held by that route's Race Durable Object in the room (server/race.js). */
 export async function raceSocket(request, env) {
-  const url = upgrade(request);
+  const url = new URL(request.url);
+  if (url.searchParams.get('board') === '1') {
+    const track = course(url.searchParams.get('route'));
+    if (!track) throw new HttpError(400, 'bad_route');
+    const { accountId } = await requireSession(env, request);
+    return json(await raceBoard(env, track.route.id, track.version, accountId), 200, { 'Cache-Control': 'no-store' });
+  }
+  upgrade(request);
   const room = cleanRoom(url.searchParams.get('room')), route = url.searchParams.get('route') || '', pid = url.searchParams.get('pid') || '';
   if (!room) throw new HttpError(400, 'bad_room');
   if (!course(route)) throw new HttpError(400, 'bad_route');
   if (!/^[\w-]{0,24}$/.test(pid)) throw new HttpError(400, 'bad_pid');
   const { accountId } = await requireSession(env, request);
   const name = (await loadAccount(env, accountId))?.name || 'Player';
-  const stub = env.RACE.get(env.RACE.idFromName(raceName(room, route)));
-  return stub.fetch(new Request(url.origin + RACE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name), 'X-Room': room, 'X-Route': route, 'X-Pid': pid } }));
+  const session = url.searchParams.get('session') || '';
+  if (session && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(session)) throw new HttpError(400, 'bad_session');
+  const stub = env.RACE.get(env.RACE.idFromName(raceName(room, route) + (session ? '/session/' + session : '')));
+  return stub.fetch(new Request(url.origin + RACE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name), 'X-Room': room, 'X-Route': route, 'X-Pid': pid, 'X-Session': session } }));
 }
 
 /** GET /api/presence: upgrades to a WebSocket held by the Presence Durable Object (server/presence.js). */

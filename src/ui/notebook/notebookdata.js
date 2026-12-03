@@ -169,23 +169,13 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'trials', name: 'Time trials', sketch: 'trials', at: TRIALS[0].gates[0], where: TRIALS.map((t) => t.name).join(', ') + '.',
-    rumour: 'There are start gates painted on the road by Main Mall.',
+    id: 'trials', name: 'Race meetups', sketch: 'trials', at: TRIALS[0].gates[0], where: TRIALS.filter((t) => !t.hidden).map((t) => t.name).join(', ') + '.',
+    rumour: 'Local motor, cycling and running clubs meet by their roadside boards.',
     did: (S) => TRIALS.some((t) => trialT(S, t.id) != null),
     bests: (S) => TRIALS.map((t) => trialT(S, t.id) != null && [t.name, clock(trialT(S, t.id) / 1000)]),
     stamps: [
       { id: 'trial1', label: 'First finish', got: (S) => TRIALS.some((t) => trialT(S, t.id) != null) },
-      { id: 'trialall', label: 'Every route', got: (S) => TRIALS.every((t) => trialT(S, t.id) != null) },
-    ],
-  },
-  {
-    id: 'hop', name: 'Fountain hop', sketch: 'fountain', where: 'Every fountain on campus, as fast as you can.',
-    rumour: 'Somebody claims they hit every fountain on campus in one go.',
-    did: (S) => S.hop != null,
-    bests: (S) => [S.hop != null && ['Best run', clock(S.hop / 1000)]],
-    stamps: [
-      { id: 'hop1', label: 'Every fountain', got: (S) => S.hop != null },
-      { id: 'hopfast', label: 'Under 3:00', got: (S) => S.hop != null && S.hop < 180000 },
+      { id: 'trialall', label: 'Every meetup', got: (S) => TRIALS.filter((t) => !t.hidden).every((t) => trialT(S, t.id) != null) },
     ],
   },
   {

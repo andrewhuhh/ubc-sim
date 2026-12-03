@@ -4,16 +4,17 @@
 // server's clock (net.steer overrides their world-room positions until the results). TimeTrials runs the course
 // and the panel; it hears the go, its own finish and the results through the callbacks.
 import { RACE } from '../../net/protocol.js';
-import { raceSocket, raceOnline } from '../../net/race.js';
+import { raceSocket, raceOnline, raceLeaderboard } from '../../net/race.js';
 import { serverClock } from '../../core/realtime.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const STALE = 1000, AHEAD = 100;
 
 export class Racing {
-  constructor({ net, onGo, onFinish, onResults, onDrop }) {
+  constructor({ net, onGo, onFinish, onResults, onDrop, onBoard }) {
     this.net = net;
-    this.cb = { onGo, onFinish, onResults, onDrop };
+    this.cb = { onGo, onFinish, onResults, onDrop, onBoard };
+    this.boards = new Map();
     this.sock = null;
     this.me = null;
     this.lobby = null;
@@ -29,6 +30,13 @@ export class Racing {
   /** The server's time, in ms. */
   now() {
     return serverClock.now();
+  }
+
+  async leaderboard(route) {
+    const board = await raceLeaderboard(typeof route === 'string' ? route : route.id);
+    this.boards.set(board.route, board);
+    this.cb.onBoard?.(board);
+    return board;
   }
 
   /** Joins route's lobby (opening it if none is open). */
@@ -65,7 +73,11 @@ export class Racing {
       const d = m[1] || {};
       Object.assign(this.lobby, { wait: false, busy: 0, ends: Number(d.ends) || 0, members: (d.members || []).map(([id, name, ready]) => ({ id, name: String(name), ready: !!ready, me: id === this.me })) });
     } else if (kind === 'busy' && this.lobby) Object.assign(this.lobby, { wait: false, busy: m[1] | 0, members: [] });
-    else if (kind === 'full') this.drop('full');
+    else if (kind === 'full') this.drop(kind);
+    else if (kind === 'board') {
+      this.boards.set(m[1].route, m[1]);
+      this.cb.onBoard?.(m[1]);
+    }
     else if (kind === 'go' && this.lobby) this.go(m[1] || {});
     else if (kind === 'p') this.sample(m);
     else if (kind === 'f' && this.race) {
@@ -75,9 +87,11 @@ export class Racing {
     } else if (kind === 'out' && this.race) {
       const r = this.race.racers.get(m[1]);
       if (r) r.out = true;
+      if (m[1] === this.me) this.drop(m[2] || 'race');
     } else if (kind === 'res' && this.race) {
       const { route } = this.race;
       const list = (m[1] || []).map(([name, ms, , id]) => ({ name: String(name), ms: Number.isFinite(ms) ? ms : null, me: id === this.me }));
+      this.sock?.close();
       this.sock = null;
       this.end();
       this.cb.onResults(route, list);
@@ -141,12 +155,12 @@ export class Racing {
   }
 
   /** Streams the player's position to the instance at RACE.hz while racing. */
-  update(P) {
+  update(P, { mode, mount, firstPerson } = {}) {
     if (!this.race || !this.sock) return;
     const now = performance.now();
     if (now - this.sentAt < 1000 / RACE.hz - 2) return;
     this.sentAt = now;
-    this.sock.send(['p', Math.round(P.pos.x * 100) / 100, Math.round(P.pos.y * 100) / 100, Math.round(P.pos.z * 100) / 100, Math.round(P.heading * 1000) / 1000, Math.round(this.now())]);
+    this.sock.send(['p', Math.round(P.pos.x * 100) / 100, Math.round(P.pos.y * 100) / 100, Math.round(P.pos.z * 100) / 100, Math.round(P.heading * 1000) / 1000, Math.round(this.now()), mode, mount, firstPerson]);
   }
 
   /** The racers still out on the course, the finished ones and the field size, for the panel. */

@@ -43,6 +43,7 @@ export function initClearance(data) {
   }
   for (const a of data.areas) if (PAVED.has(a.t)) shape([a.p, ...(a.h || [])], a);
   for (const b of data.buildings) if (!(b.m > 2)) shape([b.p, ...(b.h || [])], b);
+  for (const [x, z, r] of data.clearings || []) reserve(x, z, r);
   fountains = data.pois.filter((p) => p.t === 'fountain').map((p) => [p.x, p.z, p.n === 'Martha Piper Fountain' ? 19 : 5]);
 }
 

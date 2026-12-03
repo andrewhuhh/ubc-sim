@@ -642,6 +642,7 @@ export function addVehicles(data, group, paint, parking = {}) {
     return Array.from({ length: n }, (_, i) => ({ x: x + ux * (i - (n - 1) / 2) * gap, z: z + uz * (i - (n - 1) / 2) * gap, a: r, i }));
   });
   const docks = row(parking.scooter || [], 0.9), extra = [
+    ...(V.loan || []).map(({ kind, x, z, a }) => [TYPES.find((T) => T.kind === kind), { x, z, a: (a * Math.PI) / 180, loan: true }]),
     ...row(parking.moto || [], 1.2).map((s) => [TYPES.find((T) => T.kind === 'motorcycle'), s]),
     ...docks.filter((s, k) => k % 4 !== 3).map((s) => [TYPES.find((T) => T.kind === 'scooter'), s]),
     ...(parking.boat || []).map(({ kind, x, z, a }) => [TYPES.find((T) => T.kind === kind), { x, z, a: (a * Math.PI) / 180 }]),
@@ -733,10 +734,11 @@ export function addVehicles(data, group, paint, parking = {}) {
     const paintIx = Math.floor(hash(sl.n * 2 + 2) * T.paints.length);
     place(geo(T.kind + paintIx, T, T.paints[paintIx]), T, paintIx, b.x, b.z, sl.a);
   }
-  extra.forEach(([T, { x, z, a }], i) => {
+  extra.forEach(([T, { x, z, a, loan }], i) => {
     const paintIx = Math.floor(hash(i * 7 + 3) * T.paints.length);
     place(geo(T.kind + paintIx, T, T.paints[paintIx]), T, paintIx, x, z, a);
     list[list.length - 1].roll = T.spec.kickstand ?? 0;
+    if (loan) list[list.length - 1].loan = true;
   });
   const mesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, verts), 0, mat), gmesh = new THREE.BatchedMesh(Math.max(1, count), Math.max(1, gverts), 0, glassMat);
   gmesh.frustumCulled = false;

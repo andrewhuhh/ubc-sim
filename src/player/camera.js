@@ -250,11 +250,17 @@ export class CameraRig {
     sh.at = sh.from + (sh.to - sh.from) * easeInOut(sh.t);
 
     cam.ads += ((paintball.zoomed ? 1 : 0) - cam.ads) * (1 - Math.exp(-14 * dt));
+    const speedFov = mode === 'char' ? 0 : this.ctx.speedFov() * (1 - cam.ads);
     let fov = baseFov;
     if (mode === 'fp') {
       fov = settings.fov + (THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(settings.fov) / 2) * ADS_ZOOM)) - settings.fov) * cam.ads;
       this.goal.copy(this.eye);
       this.goalDir.copy(this.look);
+      if (!D && speedFov) {
+        this.goal.addScaledVector(this.look, clamp(speedFov * 0.025, 0.075));
+        const clear = this.blocked(this.eye, this.goal);
+        if (clear < 1) this.goal.lerpVectors(this.eye, this.goal, Math.max(0, clear - 0.15));
+      }
     } else {
       let yaw = cam.yaw, pitch = Math.max(cam.pitch, v.minPitch ?? (paintball.active ? -1.35 : -0.45)), dist = v.dist ?? views[0].dist, side = (v.side ?? views[0].side) * sh.at;
       if (interiors.inside) dist = Math.min(dist, 3.2);
@@ -269,6 +275,7 @@ export class CameraRig {
         dist = cam.view === 0 ? D.S.camDist : Math.max(v.dist, D.S.camDist * 1.6);
         side = 0;
       }
+      dist += clamp(dist * (Math.tan(THREE.MathUtils.degToRad(fov) / 2) / Math.tan(THREE.MathUtils.degToRad(fov + speedFov) / 2) - 1), 0.45);
       const pivotY = headY - (mode === 'char' ? 0.5 : 0);
       if (this.last.distanceToSquared(P.pos) > 16) this.arm = this.floor = this.ty = null;
       this.last.copy(P.pos);
@@ -326,7 +333,7 @@ export class CameraRig {
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
     fov += 7 * (P.slide || 0);
-    fov = Math.max(fov, Math.min(fov + this.ctx.speedFov() * (1 - cam.ads), 120));
+    fov = Math.max(1, Math.min(fov + speedFov, 120));
     if (Math.abs(camera.fov - fov) > 0.001) {
       camera.fov = fov;
       camera.updateProjectionMatrix();

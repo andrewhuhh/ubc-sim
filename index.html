@@ -43,9 +43,19 @@
     <button id="call-chip" class="ui-chip sm" type="button" hidden><i></i><b></b><span></span></button>
     <div id="voice-me" class="ui-chip sm" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="voice-bars"><i></i><i></i><i></i></span><span>Talking</span></div>
     <div id="run" class="ui-card" hidden>
-      <div class="run-head"><span id="run-name">Fountain hop</span><b id="run-time">0:00.0</b></div>
+      <div id="run-kind"></div>
+      <div class="run-head"><span id="run-name">Race meetup</span><b id="run-time"></b></div>
       <ol id="run-list" class="ui-list"></ol>
+      <section id="run-board" hidden aria-label="All-time leaderboard">
+        <h3>All-time · server times</h3>
+        <ol id="run-records" class="ui-list"></ol>
+      </section>
       <div id="run-foot"></div>
+      <div id="run-actions">
+        <button id="run-join" type="button" class="ui-btn sm">Join race</button>
+        <button id="run-ready" type="button" class="ui-btn sm" hidden>Ready</button>
+        <button id="run-leave" type="button" class="ui-btn sm" hidden>Leave</button>
+      </div>
       <div class="ui-meter thin bad"><i id="giveup-bar"></i></div>
     </div>
     <div id="location" class="ui-hudtext"><b id="location-name">UBC Point Grey</b><span id="location-sub">Campus</span></div>

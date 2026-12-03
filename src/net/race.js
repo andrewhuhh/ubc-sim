@@ -1,53 +1,72 @@
-// The race socket: one WebSocket to a route's Race Durable Object (server/race.js), held from joining the route's
-// lobby until the results. The server's clock runs the lobby and the race, so the hello and pings feed
-// net/clock.js. Messages are listed with RACE in protocol.js.
 import { RACE } from './protocol.js';
 import { account } from './account.js';
 import { serverClock } from '../core/realtime.js';
 
-/** Whether races can go through the server; without it they run locally, solo. */
 export const raceOnline = () => account.online;
 
-/**
- * Opens the race socket for route in room as net player pid and calls fn with every message the server sends,
- * then ['down'] once if the socket closes before close() is called. Returns { send(m), close() }.
- */
+export async function raceLeaderboard(route) {
+  const res = await fetch(RACE.path + '?board=1&route=' + encodeURIComponent(route), { credentials: 'same-origin', cache: 'no-store' });
+  if (!res.ok) throw new Error('Race leaderboard unavailable');
+  return res.json();
+}
+
 export function raceSocket(room, route, pid, fn) {
-  const opened = Date.now();
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + RACE.path + '?room=' + encodeURIComponent(room) + '&route=' + encodeURIComponent(route) + '&pid=' + encodeURIComponent(pid));
-  let up = false, closed = false, ping = 0;
+  let ws = null, up = false, closed = false, ping = 0, timeout = 0;
   const send = (m) => {
-    if (up && ws.readyState === 1) ws.send(JSON.stringify(m));
+    if (up && ws?.readyState === 1) ws.send(JSON.stringify(m));
   };
-  ws.onmessage = (e) => {
-    let m;
-    try { m = JSON.parse(e.data); } catch { return; }
-    if (!Array.isArray(m) || closed) return;
-    if (m[0] === 'pong') return serverClock.sample(m[1], m[2], Date.now());
-    if (m[0] === 'hi') {
-      serverClock.sample(opened, m[1], Date.now());
-      up = true;
-      send(['ping', Date.now()]);
-      ping = setInterval(() => send(['ping', Date.now()]), 5000);
-    }
-    fn(m);
-  };
-  ws.onclose = () => {
-    clearInterval(ping);
-    up = false;
+  const down = () => {
     if (closed) return;
     closed = true;
+    up = false;
+    clearInterval(ping);
+    clearTimeout(timeout);
+    ws?.close();
     fn(['down']);
   };
-  ws.onerror = () => ws.close();
+  const connect = (session = '') => {
+    clearInterval(ping);
+    clearTimeout(timeout);
+    up = false;
+    const opened = Date.now();
+    const query = new URLSearchParams({ room, route, pid });
+    if (session) query.set('session', session);
+    const socket = ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + RACE.path + '?' + query);
+    timeout = setTimeout(down, 10000);
+    socket.onmessage = (e) => {
+      if (closed || ws !== socket) return;
+      let m;
+      try { m = JSON.parse(e.data); } catch { return; }
+      if (!Array.isArray(m)) return;
+      if (m[0] === 'session') {
+        connect(m[1]);
+        socket.close(1000);
+        return;
+      }
+      if (m[0] === 'pong') return serverClock.sample(m[1], m[2], Date.now());
+      if (m[0] === 'hi') {
+        clearTimeout(timeout);
+        serverClock.sample(opened, m[1], Date.now());
+        up = true;
+        send(['ping', Date.now()]);
+        ping = setInterval(() => send(['ping', Date.now()]), 5000);
+      }
+      fn(m);
+    };
+    socket.onclose = () => { if (ws === socket) down(); };
+    socket.onerror = () => { if (ws === socket) down(); };
+  };
+  connect();
   return {
     send,
     close() {
       if (closed) return;
-      closed = true;
-      clearInterval(ping);
       send(['quit']);
-      ws.close(1000);
+      closed = true;
+      up = false;
+      clearInterval(ping);
+      clearTimeout(timeout);
+      ws?.close(1000);
     },
   };
 }
