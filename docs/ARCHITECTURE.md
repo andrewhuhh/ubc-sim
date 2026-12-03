@@ -238,7 +238,11 @@ A target with a `matrix`, `pose` and `st` (the shared NPC body) is ray-tested ag
 - `ao`, `atmosphere`, `decals`: 0 off, 1 to 3 rising cost. Low is 0, Medium 1, High 2, Ultra 3.
 - `decor`: build-time dressing (canopy-map trees, shrubs, understory, yard clutter) as a fraction of High; `traffic` the same for scheduled cars.
 - Distances (`treeNear`/`treeFar`, `lampNear`/`lampFar`, `fernFar`, `markRange`, `npcNear`), densities (`grassStep`, `grassBlades`, `grassNearBlades`, `crowd`, `visitors`), `shadows`/`shadowMap`, `post` and `terrainError`.
-- `lights`, `msaa` and `antialias` are baked into shaders and render targets at boot; never add or remove real lights at runtime.
+- `lights`, `msaa` and `antialias` are baked into shaders and render targets at boot, and so are `grass*`, `decor` and `terrainError`, which shape geometry the world builds once; never add or remove real lights at runtime.
+
+Settings → Display → Graphics picks the preset and, under Advanced, the items in `ITEMS` (render scale, anti-aliasing, shadows, painterly effects, lights, view distance, grass, crowds, traffic, decoration). Each item sets a group of fields and is saved in the `over` map; picking a preset clears them. `applyGraphics` writes a save into `QUALITY` in place and bumps `QUALITY.rev`, which the distance-culled systems (trees, vegetation, lamps, markings) compare to refill at once. Baked fields keep their boot value (`BOOT`); crowds and townsfolk can drop live but only grow up to their boot pool. `needsReload` is what shows the Reload row.
+
+Auto's benchmark (`benchmark` and `benchTier` in `core/perf.js`) runs once on first boot after the shaders warm up, and again from the Benchmark button: about 3 s of frames from a fixed view over the 99 B-Line loop, each frame waited out with a one-pixel read, while the frame loop pauses. The median frame time at the current tier is scaled by each tier's relative cost, and the richest tier that fits a 10 ms budget wins. Effects that add real cost should keep `COST` honest.
 
 `TOUCH` stays for input and copy (tap or click), not for how much to draw.
 

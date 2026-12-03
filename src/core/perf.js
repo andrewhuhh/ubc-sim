@@ -159,6 +159,36 @@ export class Quality {
   }
 }
 
+const COST = { low: 0.35, medium: 0.55, high: 1, ultra: 1.7 };
+const BUDGET = 10;
+
+/**
+ * Times `draw` once per animation frame for about `seconds` (at most 90 frames), each frame waited out with a
+ * one-pixel read so the GPU's share counts and the display's refresh rate doesn't cap it. The first two frames warm up.
+ * Resolves to the median milliseconds per frame.
+ */
+export function benchmark(renderer, draw, seconds = 3) {
+  const gl = renderer.getContext(), px = new Uint8Array(4), times = [], end = performance.now() + seconds * 1000;
+  return new Promise((done) => {
+    const tick = () => {
+      const t = performance.now();
+      draw();
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      times.push(performance.now() - t);
+      if (times.length < 90 && (performance.now() < end || times.length < 3)) return requestAnimationFrame(tick);
+      const s = times.slice(2).sort((a, b) => a - b);
+      done(s[s.length >> 1]);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
+/** The richest tier whose estimated frame cost, scaled from `ms` measured at tier `from`, fits the budget. */
+export function benchTier(ms, from) {
+  const tiers = Object.keys(COST);
+  return tiers.findLast((t) => (ms * COST[t]) / COST[from] <= BUDGET) || tiers[0];
+}
+
 export function warmUp(renderer, scene, camera, materials = [], screen = null, sceneTarget = null) {
   const stand = new THREE.BufferGeometry();
   for (const name of ['position', 'normal', 'color']) stand.setAttribute(name, new THREE.Float32BufferAttribute(9, 3));
