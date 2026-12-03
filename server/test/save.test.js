@@ -117,6 +117,43 @@ describe('save sections', () => {
     expect(sections.wallet).toBeUndefined();
   });
 
+  it("keeps each device's last landed write through old clients and economy writes", async () => {
+    const c = await signedIn();
+    const named = (version, write) => c.call('PUT', '/api/save', { body: { v: 2, sections: section('held', { held: { u: version } }) }, headers: { 'If-Match': '"' + version + '"', 'Save-Write': write } });
+    expect((await named(0, 'a:1')).status).toBe(200);
+    expect((await named(1, 'b:1')).status).toBe(200);
+    expect((await named(2, 'a:2')).status).toBe(200);
+    for (let i = 3; i < 23; i++) expect((await named(i, 'b:x' + i)).status).toBe(200);
+    expect((await put(c, 23, section('held', { held: { u: 1 } }))).status).toBe(200);
+    expect((await named(24, 'bad id!')).status).toBe(200);
+    expect((await c.call('POST', '/api/econ', { body: { cid: 'abc', acts: [{ n: 1, t: 'earn', src: 'cairn', c: 100 }] } })).status).toBe(200);
+    const got = (await c.call('GET', '/api/save')).data;
+    expect(got.version).toBe(26);
+    expect(got.writes).toEqual({ a: ['2', 3], b: ['x22', 23] });
+    expect(got.writesFloor).toBe(0);
+    expect(got.data.writes).toBeUndefined();
+    expect((await named(3, 'a:9')).data).toEqual({ error: 'version_conflict', version: 26 });
+    expect((await c.call('GET', '/api/save')).data.writes.a).toEqual(['2', 3]);
+  });
+
+  it('retires acknowledged writers when a write lands, and drops the oldest only past 512 unacknowledged', async () => {
+    const c = await signedIn();
+    const named = (version, headers) => c.call('PUT', '/api/save', { body: { v: 2, sections: section('held', { held: { u: version } }) }, headers: { 'If-Match': '"' + version + '"', ...headers } });
+    for (let i = 0; i < 514; i++) expect((await named(i, { 'Save-Write': 'd' + i + ':w' })).status).toBe(200);
+    let got = (await c.call('GET', '/api/save')).data;
+    expect(Object.keys(got.writes)).toHaveLength(512);
+    expect(got.writes.d0 ?? got.writes.d1).toBeUndefined();
+    expect(got.writes.d2).toEqual(['w', 3]);
+    expect(got.writesFloor).toBe(2);
+    expect((await named(514, { 'Save-Write': 'd2:x', 'Save-Ack': 'd2,d3,d4' })).status).toBe(200);
+    expect((await named(3, { 'Save-Write': 'd9:x', 'Save-Ack': 'd5' })).status).toBe(412);
+    got = (await c.call('GET', '/api/save')).data;
+    expect(got.writes.d2).toEqual(['x', 515]);
+    expect(got.writes.d3 ?? got.writes.d4).toBeUndefined();
+    expect(got.writes.d5).toEqual(['w', 6]);
+    expect(Object.keys(got.writes)).toHaveLength(510);
+  });
+
   it('reads a shape-1 save as sections', async () => {
     const c = await signedIn();
     const { data } = await c.call('POST', '/api/session');
