@@ -466,7 +466,8 @@ def vegetation(data, elements, chm_path):
     """Trees and shrubs from the canopy height map, hedges and tree rows from OSM, for the 'veg' key.
 
     Points are packed as base64 of uint16 x, uint16 z (decimetres from the floored bounds min) and a uint8 height.
-    trees: a crown on the canopy map where no tree stands yet, outside the woods (which world.js already fills);
+    trees: canopy-map crowns of 4.5 m and up, tallest first, spaced by height (5-12 m) from each other and from the
+    trees already in the data, outside the woods (which world.js already fills);
     height in 0.2 m steps (world/vegetation.js picks the species and scale from it).
     shrubs: height in decimetres per bush,
     a 2.5 m sample of 0.8-4 m vegetation outside the woods, buildings, roads and hard ground.
@@ -495,16 +496,24 @@ def vegetation(data, elements, chm_path):
     trees = []
     have = [(t[0], t[1]) for t in data["trees"]]
     taken = STRtree([Point(p) for p in have]) if have else None
-    tall = ndimage.maximum_filter(h, size=13)
-    small = ndimage.maximum_filter(h, size=7)
-    peak = (h >= 4.5) & open_ground & ~wood & (((h >= 12) & (h == tall)) | ((h < 12) & (h == small)))
-    zz, xx = np.nonzero(peak)
-    for z, x in zip(zz, xx):
-        hm = float(h[z, x])
+    sm = ndimage.gaussian_filter(h, 1.5)
+    cand = (sm >= 4.5) & open_ground & ~wood
+    cand[1::2, :] = False
+    cand[:, 1::2] = False
+    zz, xx = np.nonzero(cand)
+    order = np.argsort(-(sm[zz, xx] + np.random.default_rng(125).uniform(0, 1.5, len(zz))))
+    near = {}
+    for z, x in zip(zz[order], xx[order]):
+        hm = float(sm[z, x])
         gx, gz = minx + x + 0.5, minz + z + 0.5
-        if taken is not None and len(taken.query(Point(gx, gz).buffer(max(3.0, hm * 0.3)))):
+        gap = min(12.0, max(5.0, hm * 0.7))
+        if taken is not None and len(taken.query(Point(gx, gz).buffer(gap * 0.8))):
             continue
-        trees.append((gx, gz, hm))
+        cx, cz = int(gx // 12), int(gz // 12)
+        if any(math.hypot(tx - gx, tz - gz) < gap for i in (-1, 0, 1) for j in (-1, 0, 1) for tx, tz in near.get((cx + i, cz + j), ())):
+            continue
+        near.setdefault((cx, cz), []).append((gx, gz))
+        trees.append((gx, gz, float(h[max(0, z - 2):z + 3, max(0, x - 2):x + 3].max())))
 
     for el in elements:
         tags = el.get("tags", {})
