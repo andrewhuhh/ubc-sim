@@ -20,6 +20,7 @@ const nudges = {
   fabled: () => 'A Fabled has five stages. Keep it in the bar and sweep the rod against its pull with ' + (TOUCH ? 'the stick' : K.hint('left') + ' ' + K.hint('right')) + '. Pointing with it stalls the reel and strains the line.',
   research: () => 'Researchers pay the most for photos of Epic and Legendary fish. Each one stays for a while, then moves on.',
   gear: () => 'Worn clothing adds its stats. Two pieces of one set from Uncommon add a bonus, four from Rare add a perk. An outfit works only when worn alone.',
+  carmeet: () => 'Take a club coupe and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. The race starts once everyone is ready, or when the clock runs out. Marshals with orange flags mark the checkpoints.',
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
 };
 

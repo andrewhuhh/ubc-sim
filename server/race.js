@@ -84,7 +84,7 @@ export class Race extends DurableObject {
   async enter(c) {
     const s = this.s;
     if (s.phase === 'race') return this.text(c, ['busy', Object.keys(s.racers).length]);
-    if (Object.keys(s.members).length >= RACE.max) {
+    if (Object.keys(s.members).length >= (course(s.route)?.max ?? RACE.max)) {
       this.text(c, ['full']);
       try { c.ws.close(1000, 'full'); } catch {}
       return;

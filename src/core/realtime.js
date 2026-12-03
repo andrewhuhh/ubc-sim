@@ -43,6 +43,9 @@ export function clock(ms, round = Math.ceil) {
   return (h ? h + ':' + pad(m) : m) + ':' + pad(s % 60);
 }
 
+/** A race time to the tenth: 0:42.3, 6:41.0. */
+export const lapClock = (ms) => clock(ms, Math.floor) + '.' + (Math.floor(Math.max(0, ms) / 100) % 10);
+
 /** A real duration in words: 45 s, 12 min, 2 h 5 min, 3 d. Rounds down by default; pass Math.ceil for a wait. */
 export function formatDuration(ms, round = Math.floor) {
   const s = Math.max(0, round(ms / SECOND));

@@ -85,6 +85,7 @@ body.touch #pb-loadout { top: calc(var(--st) + 186px); right: calc(var(--sr) + 5
 body.touch #call-chip { top: calc(var(--st) + 52px); right: auto; left: 50%; transform: translateX(-50%); }
 body.touch #toast { top: 30%; max-width: min(80vw, 460px); font-size: var(--ui-t-sm); }
 body.touch #npc-card { bottom: auto; top: calc(30% + 64px); }
+body.touch #run { top: calc(var(--st) + 52px); left: var(--sl); width: 210px; }
 body.touch #club-hud { top: var(--st); width: min(260px, 60vw); }
 body.touch #players { top: calc(var(--st) + 56px); }
 body.touch #fps { top: auto; bottom: 4px; left: 50%; transform: translateX(-50%); }

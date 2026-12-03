@@ -96,6 +96,15 @@ describe('race lobby', () => {
     expect(go[1].at - lobby.ends).toBeGreaterThanOrEqual(T.count - 50);
   });
 
+  it('holds a course to its own player limit', async () => {
+    if (!COURSES.some((c) => c.id === 'test-pair')) COURSES.push({ id: 'test-pair', name: 'Pair', max: 2, gates: LINE.gates });
+    const r = room(), a = await racer(r, 'test-pair'), b = await racer(r, 'test-pair');
+    await until(() => a.lobby()?.members.length === 2);
+    const c = await racer(r, 'test-pair');
+    await until(() => c.last('full') && c.closed);
+    expect(a.lobby().members).toHaveLength(2);
+  });
+
   it('refuses an unknown route', async () => {
     const c = client(ORIGIN);
     await c.call('POST', '/api/session');
@@ -202,6 +211,16 @@ describe('course rules', () => {
     expect(crossing({ x: -10, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, ring)).toBe(-1);
     expect(crossing({ x: -10, y: 38, z: 0 }, { x: 10, y: 42, z: 0 }, ring)).toBeCloseTo(0.5);
     expect(crossing({ x: -10, y: 30, z: 0 }, { x: 10, y: 60, z: 0 }, ring)).toBe(-1);
+  });
+
+  it('lets a course set its own cap, grace and player limit, and a floor under a gate', () => {
+    COURSES.push({ id: 'test-set', name: 'Set', par: 660000, cap: 900000, grace: 300000, max: 20, gates: [[0, 0], { x: 10, z: 0, floor: 3.6 }] });
+    const c = course('test-set');
+    expect([c.cap, c.grace, c.max]).toEqual([900000, 300000, 20]);
+    expect(course('grandloop').max).toBe(null);
+    const top = c.seq[0];
+    expect(crossing({ x: 10, y: 3, z: -5 }, { x: 10, y: 3, z: 5 }, top)).toBe(-1);
+    expect(crossing({ x: 10, y: 3.6, z: -5 }, { x: 10, y: 4, z: 5 }, top)).toBeCloseTo(0.5);
   });
 
   it('gives each course geometry its own version', () => {
