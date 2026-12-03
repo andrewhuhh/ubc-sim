@@ -35,6 +35,7 @@ import { addBackyards } from './backyards.js';
 import { addStreetLights, residentialRoads } from './streetlights.js';
 import { addTrafficLights } from './trafficlights.js';
 import { addRoadSigns } from './roadsigns.js';
+import { addCalming } from './calming.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -475,6 +476,7 @@ export function buildWorld(data, renderer) {
   const lamps = addLamps(data, group, paintMaterial, DISTRICT === 'ubc' ? residentialRoads(data, lots) : null, streetLights.heads);
   const trafficLights = addTrafficLights({ data, group });
   const roadSigns = addRoadSigns({ data, group });
+  const calming = addCalming({ data, group });
   bootMark('lamps', group);
   const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
   bootMark('signage', group);
@@ -518,7 +520,7 @@ export function buildWorld(data, renderer) {
     fountain: landmarks.fountain,
     pools: pools.physics,
     poolMaterials: pools.materials,
-    trafficLightMaterials: [...trafficLights.materials, ...roadSigns.materials],
+    trafficLightMaterials: [...trafficLights.materials, ...roadSigns.materials, ...calming.materials],
     supports,
     storefronts,
     labels: kept,
@@ -539,6 +541,7 @@ export function buildWorld(data, renderer) {
       streetLights.update(focus);
       trafficLights.update(focus, serverClock.now());
       roadSigns.update(focus);
+      calming.update(focus);
       signage.update(focus);
       amenities.update(focus);
       furniture.update(focus);

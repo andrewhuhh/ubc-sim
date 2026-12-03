@@ -13,6 +13,7 @@ from collections import defaultdict
 SIGNAL_REACH = 60
 CLUSTER = 30
 LEG_OUT = 12
+CALMING = {"hump": 1, "bump": 1, "cushion": 1, "table": 2}
 MARKINGS = {"no": 0, "zebra": 1, "lines": 2, "yes": 2, "ladder": 3, "ladder:skewed": 3, "surface": 4}
 
 
@@ -146,7 +147,7 @@ def road_control(elements, project, inside, widths):
                 out.append([r1(pos[j][0]), r1(pos[j][1]), r2(u[0]), r2(u[1]), w["w"], 0 if w["o"] == sense else 1])
         return out
 
-    sig_j, peds, stops, gives, walks = [], [], [], [], []
+    sig_j, peds, stops, gives, walks, calm = [], [], [], [], [], []
     for el in elements:
         n, t = el["id"], el.get("tags", {})
         if el["type"] != "node" or n not in pos or not inside(*pos[n]):
@@ -163,6 +164,9 @@ def road_control(elements, project, inside, widths):
         if hw == "crossing" or "crossing" in t:
             u, wi = tangent(n)
             walks.append([r1(pos[n][0]), r1(pos[n][1]), r2(u[0]), r2(u[1]), ways[wi]["w"], markings(t)])
+        if t.get("traffic_calming") in CALMING:
+            u, wi = tangent(n)
+            calm.append([r1(pos[n][0]), r1(pos[n][1]), r2(u[0]), r2(u[1]), ways[wi]["w"], CALMING[t["traffic_calming"]]])
         if hw in ("stop", "give_way"):
             dest, extra = (stops, [1 if t.get("stop") == "all" else 0]) if hw == "stop" else (gives, [])
             if n in junction and not t.get("direction"):
@@ -189,4 +193,5 @@ def road_control(elements, project, inside, widths):
         "stop": [v for row in stops for v in row],
         "give": [v for row in gives for v in row],
         "walk": [v for row in walks for v in row],
+        "calm": [v for row in calm for v in row],
     }

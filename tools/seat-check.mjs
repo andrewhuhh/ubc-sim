@@ -202,4 +202,22 @@ check('every seat of every vehicle kind: hips on the seat, soles on or above the
   assert.deepEqual(bad, []);
 });
 
+check('bench idles plant the supporting foot, cycle through all props, and clear them when standing', () => {
+  for (const build of ['slim', 'broad']) {
+    const av = new Avatar({ build }), seen = new Set(), ankle = new THREE.Vector3();
+    for (let frame = 0; frame < 50 * 30; frame++) {
+      av.animate(1 / 30, 'sit', 0, { bench: true });
+      if (frame < 30) continue;
+      assert.ok(Math.abs(av.feet[0].getWorldPosition(ankle).y - 0.07) < 0.005);
+      if (av.feet[1].getWorldPosition(ankle).y > 0.55) seen.add('cross');
+      for (const [kind, prop] of Object.entries(av.benchProps)) {
+        if (prop.parent === av.body) seen.add(kind);
+      }
+    }
+    assert.deepEqual(seen, new Set(['book', 'phone', 'cup', 'cross']));
+    av.animate(1 / 30, 'walk', 2);
+    assert.ok(Object.values(av.benchProps).every((prop) => !prop.parent));
+  }
+});
+
 console.log(checks + ' seat checks passed');
