@@ -6,6 +6,7 @@ import { SHOPS } from '../src/activities/shops/shopdata.js';
 import { BY_ID, TEMPERS, SHINY_ODDS, AMBUSH, roll, seeded, bitePlan, ambushOf, newFight, stepFight, catchOf, parOf } from '../src/activities/fishing/fishloot.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { apply, fresh, cleanState, shinyOdds, STREAK, LINE } from '../src/economy/actions.js';
+import { SNAG, riskOf, workOf, sitOf, biteAt, rhythmOf } from '../src/activities/fishing/tackle.js';
 
 const N = 40000, rand = seeded(7);
 const PAR = Math.round(parOf(catchOf('lingcod', 10)) * 1000);
@@ -122,4 +123,76 @@ assert.equal(g.meter.sk, ROD.glass.streak.max, 'a glass streak runs to ' + ROD.g
 assert.ok(ROD.glass.streak.max * ROD.glass.streak.step > STREAK.max * STREAK.step * 2, 'a full glass streak pushes rare odds much further');
 assert.ok(fightAt(ROD.glass, 0).m.zoneH < fightAt(null, 0).m.zoneH, 'a glass bar is narrower');
 
-console.log('rods-check: OK, ' + RODS.length + ' rods');
+console.log('rods-check: OK, ' + RODS.length + ' rods');// Tackle and snags (tackle.js): each specialty rod's lure works back and snags as its tackle says, through the rules
+// the server runs on hook, reel-in and the next cast. The starter rod keeps its bobber and never snags.
+const at0 = now;
+assert.ok(riskOf(ZONES.tower) > riskOf(ZONES.tip) && riskOf(ZONES.tip) > riskOf(ZONES.nitobe) && riskOf(ZONES.nitobe) > riskOf(ZONES.spanish), 'rock snags most, then kelp, ponds and sand');
+assert.deepEqual(workOf([900, 400], 2000), [], 'taps out of order are thrown out');
+assert.deepEqual(workOf([400, 5000], 2000), [], 'a tap past the server clock is thrown out');
+assert.equal(ROD.predator.tackle.sit ?? ROD.predator.tackle.snag ?? ROD.predator.tackle.beat, undefined, 'a live-bait rig never snags');
+const onLine = (rodId, zone, bAt, ago, extra = {}) => {
+  const c = caster(rodId ? [rodId] : []);
+  c.meter.line = { id: 'lingcod', kg: 10, zone, tags: [], at: at0 - ago, b: { k: 'striker', at: bAt, nib: [], win: 600 }, ...(rodId ? { rod: rodId } : {}), ...extra };
+  return c;
+};
+const hookOn = (c, w, at = at0) => apply(c.e, { t: 'hook', r: 0, ...(w ? { w } : {}) }, { now: at, meter: c.meter });
+for (const id of [null, 'predator']) assert.equal(hookOn(onLine(id, 'tower', 30000, 30050)).ok, true, (id || 'starter') + ' line left alone 30 s still hooks');
+
+// Jig: left unworked it sinks into a snag; worked, fish take it only on the drop.
+assert.ok(sitOf(ROD.jig, ZONES.spanish, at0) > sitOf(ROD.jig, ZONES.tower, at0) * 3, 'a jig sits far longer on sand than rock');
+assert.equal(hookOn(onLine('jig', 'tower', 5000, 5100)).err, 'snagged', 'an unworked jig snags on rock before the bite');
+assert.equal(hookOn(onLine('jig', 'tower', 5000, 5100), [1000, 2000, 3000, 4000, 5000]).ok, true, 'a worked jig hooks');
+const off = [1000, 2000, 3000, 4000];
+assert.equal(biteAt({ b: { at: 5000 } }, ROD.jig, [...off, 5400]), 5700, 'a fish ready between drops takes the next drop');
+assert.equal(hookOn(onLine('jig', 'tower', 5000, 5300), off).err, 'early', 'no bite until the jig drops again');
+assert.equal(hookOn(onLine('jig', 'tower', 5000, 5750), [...off, 5400]).ok, true, 'a hook on the drop holds');
+
+// Surf: the tide drags the sinker into a snag unless the line is kept tight; sand holds it longest.
+assert.ok(sitOf(ROD.surf, ZONES.spanish, at0) > sitOf(ROD.surf, ZONES.tower, at0) * 3, 'a surf sinker drags far longer on sand');
+const tides = Array.from({ length: 12 }, (_, i) => sitOf(ROD.surf, ZONES.spanish, at0 + i * 5 * 60000));
+assert.ok(Math.max(...tides) > Math.min(...tides) * 1.5, 'a running tide drags the sinker faster');
+const drag = sitOf(ROD.surf, ZONES.tower, at0 - 9050);
+assert.equal(hookOn(onLine('surf', 'tower', 9000, 9050)).err, 'snagged', 'a slack surf line rolls into a snag on rock');
+assert.equal(hookOn(onLine('surf', 'tower', 9000, 9050), Array.from({ length: 20 }, (_, i) => Math.round((i + 1) * drag * 0.8)).filter((t) => t <= 9000)).ok, true, 'a tight surf line hooks');
+
+// Redline: its lead snags now and then on its own, most on rock, and only braid rips free that fast.
+const snagRate = (zone, rodId) => {
+  const e = fresh();
+  e.wallet.owned = rodId ? [rodId] : [];
+  return Array.from({ length: N }, () => apply(e, { t: 'cast', zone, ...(rodId ? { rod: rodId } : {}) }, { now: at0, rand }).line).filter((l) => l.sn != null && l.sn < l.b.at).length / N;
+};
+for (const z of ['tower', 'spanish']) assert.ok(Math.abs(snagRate(z, 'redline') - ROD.redline.tackle.snag * riskOf(ZONES[z])) < 0.015, 'a redline cast snags about ' + Math.round(ROD.redline.tackle.snag * riskOf(ZONES[z]) * 100) + '% of the time at ' + z);
+for (const id of [null, 'jig', 'surf', 'glass', 'predator']) assert.equal(snagRate('tower', id), 0, (id || 'starter') + ' never rolls a snag');
+const reel = (c, a, at = at0) => apply(c.e, { t: 'reelin', ...a }, { now: at, meter: c.meter });
+const braid = onLine('redline', 'tower', 5000, 3000, { sn: 2000 });
+assert.equal(reel(braid, {}).err, 'snagged', 'a snagged lure cannot just be reeled in');
+assert.equal(hookOn(braid).err, 'snagged', 'a snagged lure cannot be hooked');
+assert.equal(reel(braid, { how: 'free' }).ok, true, 'braid rips free in under a second');
+assert.equal(reel(onLine('jig', 'tower', 9000, 3200), { how: 'free' }).err, 'too_fast', 'other lines take longer to sweep free');
+assert.equal(reel(onLine('jig', 'tower', 9000, 4000), { how: 'free' }).ok, true);
+
+// Cutting: the next cast waits SNAG.cut; walking away from a snag holds the cast back just as long.
+const cut = onLine('jig', 'tower', 9000, 3000);
+assert.equal(reel(cut, { how: 'cut' }).ok, true);
+assert.equal(cut.cast({ rod: 'jig' }, at0 + SNAG.cut - 500).err, 'too_fast', 'a cut line holds the next cast back');
+assert.equal(cut.cast({ rod: 'jig' }, at0 + SNAG.cut + 100).ok, true);
+const left = onLine('jig', 'tower', 9000, 3000);
+assert.equal(left.cast({ rod: 'jig' }).err, 'snagged', 'a cast is refused while the last line sits snagged');
+assert.equal(left.cast({ rod: 'jig' }, at0 + SNAG.cut).ok, true);
+const clean = onLine('jig', 'tower', 9000, 1500);
+assert.equal(reel(clean, { w: [1000] }).snag, false, 'a worked jig reels in clean');
+
+// Glass: an even beat fills the hot hand, which adds one more to the streak; a jerky beat snags on rock.
+const beat = Array.from({ length: 8 }, (_, i) => (i + 1) * 700);
+assert.equal(rhythmOf(ROD.glass, ZONES.spanish, beat).hot, ROD.glass.tackle.full);
+const streakAfter = (w) => {
+  const c = onLine('glass', 'spanish', 5700, 5750);
+  assert.equal(hookOn(c, w).ok, true);
+  return apply(c.e, { t: 'land', won: true, q: { f: 1, s: 0, l: 0 } }, { now: at0 + PAR, meter: c.meter }).sk;
+};
+assert.equal(streakAfter(beat), 2, 'a full hot hand adds one more to the streak');
+assert.equal(streakAfter([700, 1400, 2500, 2900, 4200]), 1, 'a jerky retrieve keeps the hand empty');
+assert.equal(hookOn(onLine('glass', 'tower', 5700, 5750), [700, 1400, 2500, 2900, 4200]).err, 'snagged', 'a jerky spoon snags on rock');
+assert.equal(hookOn(onLine('glass', 'tower', 5700, 5750), beat).ok, true, 'an even spoon never snags');
+
+

@@ -128,6 +128,8 @@ function photoFace(fish, e, fishModels) {
 }
 
 export function heldModel(e, fishModels) {
+  const mount = e.k === 'trophy' && FISH[e.id];
+  if (mount) return trophyModel(mount, fishModels);
   const snap = e.k === 'photo' && FISH[e.id];
   if (snap) {
     const mesh = new THREE.Mesh(cardGeo, photoFace(snap, e, fishModels));
@@ -160,4 +162,21 @@ export function heldModel(e, fishModels) {
   const object = new THREE.Group();
   object.add(mesh);
   return { object, twoHanded };
+}
+
+/** A Fabled's trophy mount: the creature in miniature on a wooden plaque. */
+function trophyModel(it, fishModels) {
+  const d = fishModels.get(it), b = d.geo.boundingBox, size = b.getSize(new THREE.Vector3());
+  const k = 0.6 / Math.max(size.x, size.y, size.z), mid = b.getCenter(new THREE.Vector3()).multiplyScalar(k);
+  const plaque = new THREE.Mesh(geo('trophy:plaque', () => merge([[box(0.74, 0.46, 0.04, 0, 0.23, 0), '#6b4a2f'], [box(0.66, 0.38, 0.02, 0, 0.23, 0.025), '#8a6440'], [box(0.22, 0.05, 0.01, 0, 0.05, 0.04), '#d8b04a']])), mat);
+  const beast = new THREE.Mesh(d.geo, fishModels.material(it, false));
+  beast.scale.setScalar(k);
+  beast.position.set(-mid.x, 0.25 - mid.y, 0.06 - mid.z);
+  const object = new THREE.Group();
+  for (const m of [plaque, beast]) {
+    m.castShadow = true;
+    m.userData.shared = true;
+    object.add(m);
+  }
+  return { object, twoHanded: true };
 }

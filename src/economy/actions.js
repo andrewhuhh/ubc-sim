@@ -4,7 +4,7 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, fabledBounty } from './prices.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
@@ -18,6 +18,8 @@ import { ZONES } from '../activities/fishing/fishzones.js';
 import { BREACH, frenzyAt, breachAt } from '../activities/fishing/frenzy.js';
 import { BOAT_FISH, seaAt, offshoreZone } from '../activities/fishing/offshore.js';
 import { ROD } from '../activities/fishing/roddata.js';
+import { SNAG, workOf, snagAt, biteAt, rhythmOf, rollSnag, freeMs } from '../activities/fishing/tackle.js';
+import { fabledOf, fabledPar } from '../activities/fishing/fabled.js';
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
@@ -130,12 +132,12 @@ export function cleanItem(it) {
   const def = it.k !== 'basket' && itemOf(it);
   if (!def) return null;
   const e = { k: it.k, id: it.id };
-  if (it.k === 'catch' || it.k === 'fungi' || it.k === 'photo') {
+  if (it.k === 'catch' || it.k === 'fungi' || it.k === 'photo' || it.k === 'trophy') {
     const kg = def.kg && num(it.kg, def.kg[0], def.kg[1] * (it.k === 'fungi' ? 1.25 : 1));
     if (kg !== undefined) e.kg = Math.round(kg * 1000) / 1000;
     if (it.shiny && def.shiny) e.shiny = true;
     if (def.msgs && Number.isInteger(it.m) && it.m >= 0 && it.m < def.msgs.length) e.m = it.m;
-    if ((it.k === 'catch' || it.k === 'photo') && Number.isInteger(it.q) && it.q >= 1 && it.q <= 3) e.q = it.q;
+    if (it.k !== 'fungi' && Number.isInteger(it.q) && it.q >= 1 && it.q <= 3) e.q = it.q;
   }
   if (it.k === 'garden') {
     const v = def.range && num(it.v, def.range[0], def.range[1]);
@@ -213,13 +215,21 @@ function remove(bag, us) {
  * produce into a basket; { t: 'sell', shop, us } items to a shop or the researcher out at `now` (researchdata.js), priced at the hour of `now`; { t: 'cast', zone,
  * perfect, d, at, p } rolls the catch and when it bites, refused with a full backpack (`at` where it landed and `p` where it was thrown from, [x, z],
  * which a live frenzy or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `boat` marks a cast from a boat, which must be thrown from the sea in its
- * nearest coast zone, offshore.js; `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook);
- * { t: 'hook', r } hooks it `r` ms after the bite; { t: 'miss', nib } gives up the line after a missed bite (`nib`: a struck nibble),
- * which a strict rod counts against the streak; { t: 'land', won,
+ * nearest coast zone, offshore.js; `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook, and `fab`
+ * forces the Legendary ambush and then a Fabled one the same way, the `?fabled` dev hook, marking the line `fx`);
+ * { t: 'hook', r, w } hooks it `r` ms after the bite (`w`: the lure's work taps, ms after the cast, on a rod with tackle,
+ * fishing/tackle.js: a jig's bite comes on the drop, a lure that snagged first can't be hooked, and a full hot hand is
+ * kept on the line); { t: 'miss', nib } gives up the line after a missed bite (`nib`: a struck nibble),
+ * which a strict rod counts against the streak; { t: 'reelin', w, how } gives up a line that had no bite: a snagged lure
+ * only with `how` 'cut' (the next cast waits SNAG.cut) or 'free' (worked free, no sooner than freeMs after the snag),
+ * and a cast is refused while the last line sits snagged, until SNAG.cut after its snag; { t: 'land', won,
  * line, q } lands it, graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
- * stretches, reel ms), where the server's own clock stands in for r and t; a cast's line may carry `am`, a Legendary
+ * stretches, reel ms, and `u` a Fabled's missed coils), where the server's own clock stands in for r and t; a cast's line may carry `am`, a Legendary
  * rolled to ambush it (fishloot.js ambushOf), and landing that line won puts the Legendary on the line, already hooked
- * `AMBUSH.beat` ms from now, and returns it as `ambush` instead of the first catch, which is gone; a release-only fish goes back and lands as its photo (`k: 'photo'`); { t: 'forage', id, kg, rain } picks a mushroom;
+ * `AMBUSH.beat` ms from now, and returns it as `ambush` instead of the first catch, which is gone; a release-only fish goes back and lands as its photo (`k: 'photo'`). A Legendary's line
+ * on the Predator rig may carry a Fabled as `am` the same way (fabled.js fabledOf, rolled at the cast for a Legendary
+ * that bit and when an ambushing Legendary goes on the line, with the spot's conditions then). A Fabled is released:
+ * landing it won pays its bounty (economy/prices.js fabledBounty) as `c` and puts its trophy mount in the backpack; { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
  * Backpack: { t: 'bagbuy', shop } buys the next backpack upgrade (prices.js BAG) at the Bookstore; every `full` check reads the backpack's own room (bagCap).
@@ -360,6 +370,8 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (bag.items.length >= bagCap(bag)) return { ok: false, err: 'full' };
       const rod = ROD[a.rod] && w.owned.includes(a.rod) ? ROD[a.rod] : null;
       if (rod?.salt && ZONES[a.zone].fresh) return { ok: false, err: 'salt' };
+      const old = meter?.line, stuck = old?.b && !old.hk ? snagAt(old, ROD[old.rod], ZONES[old.zone], old.w || []) : Infinity;
+      if (stuck <= now - old?.at && now - old.at - stuck < SNAG.cut) return { ok: false, err: 'snagged' };
       const k = rod?.reach ?? 1, d = a.perfect ? (rod?.cast?.far ?? LINE.far) * k : num(a.d, LINE.near * k, LINE.far * k) ?? LINE.far * k;
       const at = point(a.at), from = point(a.p);
       if (a.boat && (!from || !seaAt(...from) || offshoreZone(...from) !== a.zone)) return { ok: false, err: 'bad_spot' };
@@ -378,8 +390,12 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (a.perfect) tags.add('perfect');
       const c = roll(zone, tags, rand, { real, force: fz?.item, boost: br && { item: br.item, p: BREACH.boost[br.tier] }, luck: Math.min(sk, S.max) * S.step, rod, shiny: shinyOdds(rod, sk) }), it = c.item;
       const line = { id: it.id, kg: c.kg, shiny: c.shiny, ...(it.msgs ? { m: Math.floor(rand() * it.msgs.length) } : {}), zone: zone.id, tags: LEARN.filter((t) => tags.has(t)), at: now, b: tuneBite(bitePlan(it, tags, rand, !!fz, rod), gear), ...(sk ? { sk } : {}), ...(rod ? { rod: rod.id } : {}), ...(fz ? { fz: fz.id } : br ? { br: br.id } : {}) };
-      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && !!a.amb, rod?.ambush?.p);
+      const dev = !meter && !!a.fab;
+      const am = ambushOf(zone, tags, it, s.fishbook.total, rand, !meter && (!!a.amb || dev), rod?.ambush?.p) || fabledOf(zone, real, it, rod, rand, dev);
       if (am) line.am = am;
+      const sn = rollSnag(rod, zone, line.b.at, rand);
+      if (sn != null) line.sn = sn;
+      if (dev) line.fx = 1;
       if (meter) meter.line = line;
       return { ok: true, line };
     }
@@ -387,10 +403,16 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!meter) return { ok: true };
       const line = meter.line;
       if (!line?.b || line.hk) return { ok: false, err: 'no_line' };
-      const t = now - line.at - line.b.at;
+      const rod = ROD[line.rod], zone = ZONES[line.zone], w = rod?.tackle ? workOf(a.w, now - line.at) : [], bite = biteAt(line, rod, w);
+      if (snagAt(line, rod, zone, w) < Math.min(bite, now - line.at)) {
+        line.w = w;
+        return { ok: false, err: 'snagged' };
+      }
+      if (rod?.tackle?.beat && rhythmOf(rod, zone, w.filter((x) => x <= bite)).hot >= rod.tackle.full) line.hh = 1;
+      const t = now - line.at - bite;
       if (t < -LINE.lag || t > line.b.win + LINE.slow) {
         delete meter.line;
-        const strict = ROD[line.rod]?.strict;
+        const strict = rod?.strict;
         if (strict === 'any' || (strict === 'nibble' && t < 0)) meter.sk = 0;
         return { ok: false, err: t < 0 ? 'early' : 'late' };
       }
@@ -407,6 +429,20 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (strict === 'any' || (strict === 'nibble' && a.nib)) meter.sk = 0;
       return { ok: true, sk: meter.sk || 0 };
     }
+    case 'reelin': {
+      if (!meter) return { ok: true };
+      const line = meter.line;
+      if (!line?.b || line.hk) return { ok: false, err: 'no_line' };
+      const rod = ROD[line.rod], el = now - line.at, sn = snagAt(line, rod, ZONES[line.zone], workOf(a.w, el)), snag = sn <= el;
+      if (snag && a.how !== 'cut' && a.how !== 'free') return { ok: false, err: 'snagged' };
+      if (snag && a.how === 'free' && el - sn < freeMs(rod)) return { ok: false, err: 'too_fast' };
+      delete meter.line;
+      if (a.how === 'cut') {
+        meter.cast = now;
+        meter.wind = SNAG.cut;
+      }
+      return { ok: true, snag };
+    }
     case 'land': {
       const line = meter ? meter.line : a.line;
       if (meter) delete meter.line;
@@ -417,24 +453,29 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
         return { ok: true, sk: 0 };
       }
       if (meter && line.b && !line.hk) return { ok: false, err: 'no_hook' };
-      const c = catchOf(line.id, line.kg), q = a.q && typeof a.q === 'object' ? a.q : {}, rod = ROD[line.rod] || null;
-      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000;
-      if (meter && line.hk && reel < parOf(c) * (rod?.par ?? LINE.par)) return { ok: false, err: 'too_fast' };
-      if (line.am && FISH[line.am.id]?.tier === 4) {
-        const k = temperOf(FISH[line.am.id]);
-        const next = { id: line.am.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(rod ? { rod: rod.id } : {}) };
+      const c = catchOf(line.id, line.kg), q = a.q && typeof a.q === 'object' ? a.q : {}, rod = ROD[line.rod] || null, fab = c.item.tier === 5;
+      const reel = (meter && line.hk ? now - line.hk : num(q.t, 0, 6e5) ?? 6e5) / 1000, par = fab ? fabledPar() : parOf(c);
+      if (meter && line.hk && reel < par * (rod?.par ?? LINE.par)) return { ok: false, err: 'too_fast' };
+      const x = line.am && FISH[line.am.id];
+      if (x && x.tier > c.item.tier && x.tier >= 4) {
+        const k = temperOf(x), zone = ZONES[line.zone];
+        const next = { id: x.id, kg: line.am.kg, shiny: !!line.am.shiny, zone: line.zone, tags: line.tags, at: now, b: { k, at: 0, nib: [], win: TEMPERS[k].win * 1000 }, hk: now + AMBUSH.beat, hr: 0, amb: line.id, ...(rod ? { rod: rod.id } : {}), ...(line.fx ? { fx: 1 } : {}) };
+        const fb = x.tier === 4 && fabledOf(zone, conditions(zone, weather, now), x, rod, rand, !meter && !!line.fx);
+        if (fb) next.am = fb;
         if (meter) meter.line = next;
         return { ok: true, ambush: next };
       }
-      const g = gradeOf(c, { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: rod?.fight?.red ? 0 : Math.max(0, (num(q.s, 0, 99) ?? 99) - (gear?.mods?.snaps || 0)), slack: num(q.l, 0, 99) ?? 99, reel });
+      const g = gradeOf(c, { hook: (meter && line.hk ? line.hr : num(q.r, 0, LINE.slow) ?? LINE.slow) / 1000, win: (line.b?.win ?? 0) / 1000, fight: num(q.f, 0, 1) ?? 0, snaps: rod?.fight?.red ? 0 : Math.max(0, (num(q.s, 0, 99) ?? 99) - (gear?.mods?.snaps || 0)), slack: num(q.l, 0, 99) ?? 99, miss: fab ? num(q.u, 0, 99) ?? 99 : 0, reel, par });
       if (meter) {
         meter.wind = 0;
-        if (c.item.kind !== 'junk' && c.item.kind !== 'treasure') meter.sk = g >= 2 ? Math.min((rod?.streak ?? STREAK).max, (meter.sk || 0) + 1) : 0;
+        if (c.item.kind !== 'junk' && c.item.kind !== 'treasure') meter.sk = g >= 2 ? Math.min((rod?.streak ?? STREAK).max, (meter.sk || 0) + 1 + (line.hh ? 1 : 0)) : 0;
       }
       const tags = Array.isArray(line.tags) ? line.tags : [];
       const rec = recordCatch(s.fishbook, line, ZONES[line.zone].name, tags, now, g);
-      const e = bag.items.length < bagCap(bag) && cleanItem({ k: FISH[line.id].release ? 'photo' : 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m, q: g || undefined });
-      return { ok: true, line, g, ...(meter ? { sk: meter.sk || 0 } : {}), ...rec, ...(e ? { item: place(bag, e, a.u, now) } : {}) };
+      const e = bag.items.length < bagCap(bag) && (fab ? cleanItem({ k: 'trophy', id: line.id, kg: line.kg, q: g || undefined }) : cleanItem({ k: FISH[line.id].release ? 'photo' : 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m, q: g || undefined }));
+      const pay = fab ? Math.min(fabledBounty(line.id, g), WALLET_MAX - w.cents) : 0;
+      w.cents += pay;
+      return { ok: true, line, g, ...(meter ? { sk: meter.sk || 0 } : {}), ...rec, ...(fab ? { c: pay } : {}), ...(e ? { item: place(bag, e, a.u, now) } : {}) };
     }
     case 'forage': {
       const spec = FUNGUS[a.id];

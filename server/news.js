@@ -5,12 +5,24 @@
 // connected there: { kind: 'fish', account, id, shiny, amb }, { kind: 'casino', account | name, game (a name in NEWS.games), net }
 // (net cents, over NEWS.minWin), { kind: 'loss', account | name, game, net } (net cents, below -NEWS.minLoss),
 // { kind: 'ko', account | name, whoAccount | who } and { kind: 'race', account | name, route, ms, n }. Frenzy starts ({ kind: 'frenzy', id, start })
-// come from the Region's own alarm on the frenzy schedule and go to everyone in the room.
+// come from the Region's own alarm on the frenzy schedule and go to everyone in the room, and so do Fabled telegraphs
+// ({ kind: 'fabled', account, id, zone, st }: 'on' when one takes a player's Legendary, 'won' or 'lost' when that fight ends).
 import { NEWS, cleanRoom, regionName } from '../src/net/protocol.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 
-/** A landed catch worth announcing (Uncommon and up), or null; `amb` marks a Legendary that ambushed the player's catch. */
-export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= 1 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny, ...(line.amb ? { amb: 1 } : {}) } : null);
+/** A landed catch worth announcing (Uncommon to Legendary; a Fabled has its own telegraph), or null; `amb` marks a Legendary that ambushed the player's catch. */
+export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= 1 && FISH[line.id].tier < 5 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny, ...(line.amb ? { amb: 1 } : {}) } : null);
+
+/**
+ * The Fabled telegraph for one econ act (economy/actions.js apply), or null. `before` is the meter's line before the act
+ * and `r` its result: 'on' when a landing put a Fabled on the line, 'won' when the hooked Fabled was landed, and
+ * 'lost' when an act ended it any other way (lost, snapped, too fast, or a new cast over it).
+ */
+export const fabledEvent = (account, a, before, r) => {
+  if (r?.ok && FISH[r.ambush?.id]?.tier === 5) return { kind: 'fabled', account, id: r.ambush.id, zone: r.ambush.zone, st: 'on' };
+  if (FISH[before?.id]?.tier !== 5 || !before.hk || !(a.t === 'land' || (a.t === 'cast' && r?.ok))) return null;
+  return { kind: 'fabled', account, id: before.id, zone: before.zone, st: a.t === 'land' && r?.ok && r.line ? 'won' : 'lost' };
+};
 
 /** A casino act's net win worth announcing (over NEWS.minWin cents), or null; t is the econ act ('roulette', 'dice', 'bj', 'poker'). */
 export const casinoEvent = (account, t, net) => (NEWS.games[t] && Number.isSafeInteger(net) && net > NEWS.minWin ? { kind: 'casino', account, game: NEWS.games[t], net } : null);

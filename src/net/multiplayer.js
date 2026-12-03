@@ -8,6 +8,7 @@ import { NEWS } from './protocol.js';
 import { money } from '../economy/wallet.js';
 import { BY_ID as FISH, TIERS, TIER_COLORS } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
+import { fabledNotice } from '../activities/fishing/fabled.js';
 import { TRIALS } from '../activities/trials/trialroutes.js';
 
 const STATUS = {
@@ -57,8 +58,8 @@ export class Multiplayer {
     });
     this.feedOn = feed;
     this.net.on('feed', (items, id) => {
-      if (id || !this.feedOn || !Array.isArray(items)) return;
-      for (const it of items.slice(0, 8)) this.feedLine(it);
+      if (id || !Array.isArray(items)) return;
+      for (const it of items.slice(0, 8)) if (this.feedOn || it?.k === 'fabled') this.feedLine(it);
     });
     this.net.on('status', () => this.render());
     $('mp-room').textContent = this.code ? 'Private: ' + this.code : 'World';
@@ -101,9 +102,14 @@ export class Multiplayer {
     return this.players.isFriend(code) ? { friend: n } : n;
   }
 
-  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag, a coin flip duel win, a frenzy or a race win. */
+  /** One dimmed chat line for a region feed item: a catch (fish name in its tier colour), a casino win, a paintball tag, a coin flip duel win, a frenzy or a race win; a Fabled telegraph is a full system line and shows even with the feed off. */
   feedLine(it) {
     if (!it || typeof it !== 'object') return;
+    if (it.k === 'fabled') {
+      const parts = fabledNotice(it.st, this.who(it.name, it.code), it.id, ZONES[it.zone]?.name);
+      if (parts) this.chat.notice(parts, 'system fabled');
+      return;
+    }
     if (it.k === 'frenzy') {
       const f = FISH[it.id], z = ZONES[it.zone];
       if (f && z) this.chat.notice([TIERS[f.tier] + ' frenzy: ', { text: f.name, color: TIER_COLORS[f.tier] }, ' off ' + z.name], 'roster');

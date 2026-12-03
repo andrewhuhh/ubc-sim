@@ -1,8 +1,9 @@
 import { gameAt, tideAt } from '../../core/gametime.js';
+import { FABLED } from './fableddata.js';
 
-export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
-/** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS). */
-export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a'];
+export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
+/** Each tier's colour, matching the cosmetic rarity bands (player/cosmeticdata.js BANDS) up to Legendary; Fabled is sea-glass. */
+export const TIER_COLORS = ['#b8c0c8', '#5cd65c', '#3e9eff', '#b065ff', '#ffc21a', '#2fe3d0'];
 export const SHINY_ODDS = 1 / 128;
 export const TREASURE_ODDS = 1 / 1000;
 
@@ -173,7 +174,8 @@ export const LOOT = [
   junk('kelp', 'Bull kelp', [0.5, 3], 1.6, 'Not junk, technically. Smells like it though.', { t: 'kelp' }, { water: 'sea', mod: { rain: 1.2, rock: 1.6 } }),
 ];
 
-export const BY_ID = Object.fromEntries(LOOT.map((it) => [it.id, it]));
+/** Every catch by id: LOOT and the Fabled (fableddata.js), which never bite on their own. */
+export const BY_ID = Object.fromEntries([...LOOT, ...FABLED].map((it) => [it.id, it]));
 
 /** The conditions at a spot at game time `at` (ms on the server's clock, see core/gametime.js) in the given weather. */
 export function conditions(zone, weather, at = Date.now()) {
@@ -359,7 +361,7 @@ export function lengthOf(it, kg) {
 }
 
 export function fmtKg(kg) {
-  return kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg.toFixed(1) + ' kg';
+  return kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg >= 1000 ? (kg / 1000).toFixed(1) + ' t' : kg.toFixed(1) + ' kg';
 }
 
 export function seeded(seed) {
@@ -384,7 +386,7 @@ export const PHASES = ['', 'Hooked', 'Breaching', 'Final pull'];
 const WARN = 0.7;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-const gainOf = (F, d, stamina, final) => F.gain * (1 - d * 0.3) * (F.stamina ? 1 - F.stamina * 0.45 * stamina : 1) * (final ? 1.2 : 1);
+export const gainOf = (F, d, stamina, final) => F.gain * (1 - d * 0.3) * (F.stamina ? 1 - F.stamina * 0.45 * stamina : 1) * (final ? 1.2 : 1);
 
 /**
  * A fight for catch `c`. `rod` (roddata.js) shapes it: `fast` marks a hook quick enough for the rod's headstart and
@@ -395,13 +397,38 @@ export function newFight(c, rand = Math.random, { rod = null, fast = false, ambu
   return { tier, d: tier >= 3 ? c.diff * 0.75 : c.diff, kind: it.kind, F, R, runs, zoneH: ((it.kind === 'junk' ? 0.4 : 0.36) - 0.1 * c.diff) * (R?.bar ?? 1), zone: 0, zv: 0, fish: 0.25, fv: 0, target: 0.5, next: 0.4, prog: (tier >= 3 ? 0.4 : 0.33) + (head ? head.prog : 0), tension: A?.tension ?? 0, stamina: 1 - (head ? head.stamina : 0), run: 0, runIn: F.runs ? (F.runs[0] + rand() * (F.runs[1] - F.runs[0])) * runs : Infinity, phase: F.phases ? 1 : 0, warn: false, inside: false, red: false, t: 0 };
 }
 
-export function stepFight(m, dt, hold, rand = Math.random) {
-  const F = m.F, R = m.R, rise = R?.rise ?? 1, drain = R?.drain ?? 1, ev = [];
-  m.t += dt;
+/** Moves the catch bar: holding lifts it, letting go drops it, and it bounces off the bottom. */
+export function moveZone(m, dt, hold) {
   m.zv += (hold ? 2.8 : -2.3) * dt;
   m.zone += m.zv * dt;
   if (m.zone < 0) { m.zone = 0; m.zv = m.zv < -0.5 ? -m.zv * 0.3 : 0; }
   if (m.zone > 1 - m.zoneH) { m.zone = 1 - m.zoneH; m.zv = Math.min(0, m.zv); }
+}
+
+/** Moves the fish on the bar: it darts and drifts, swims up hard on a run (`burst` times as fast) and slows as it tires. */
+export function moveFish(m, dt, rand, ev, burst) {
+  const F = m.F;
+  m.next -= dt;
+  if (m.run > 0) m.target = 0.98;
+  else if (m.next <= 0) {
+    const dart = rand() < F.turn * (0.5 + m.d);
+    m.target = dart ? (m.fish > 0.5 ? 0.04 + rand() * 0.3 : 0.66 + rand() * 0.3) : clamp(m.fish + (rand() - 0.5) * 0.45, 0.04, 0.96);
+    m.next = (m.kind === 'crab' ? 0.35 : 0.6) + rand() * (1.7 - m.d);
+    if (dart && m.tier >= 1) ev.push('turn');
+  }
+  const tired = F.stamina ? 0.7 + 0.4 * m.stamina : 1;
+  const base = m.kind === 'junk' ? 0.1 : m.kind === 'crab' && m.next < 0.25 && m.run <= 0 ? 0 : (F.speed + m.d * 0.25) * tired;
+  const speed = m.run > 0 ? base * burst : base;
+  const want = clamp((m.target - m.fish) * (3 + m.d * 4), -speed, speed);
+  m.fv += (want - m.fv) * (1 - Math.exp(-(4 + m.d * 6 + (m.run > 0 ? 8 : 0)) * dt));
+  m.fish = clamp(m.fish + m.fv * dt, 0.02, 0.98);
+  m.inside = m.fish >= m.zone && m.fish <= m.zone + m.zoneH;
+}
+
+export function stepFight(m, dt, hold, rand = Math.random) {
+  const F = m.F, R = m.R, rise = R?.rise ?? 1, drain = R?.drain ?? 1, ev = [];
+  m.t += dt;
+  moveZone(m, dt, hold);
   const breaching = m.phase === 2;
   if (F.runs) {
     if (m.run > 0) {
@@ -436,21 +463,7 @@ export function stepFight(m, dt, hold, rand = Math.random) {
     }
   }
   m.warn = m.run <= 0 && m.runIn < WARN;
-  m.next -= dt;
-  if (m.run > 0) m.target = 0.98;
-  else if (m.next <= 0) {
-    const dart = rand() < F.turn * (0.5 + m.d);
-    m.target = dart ? (m.fish > 0.5 ? 0.04 + rand() * 0.3 : 0.66 + rand() * 0.3) : clamp(m.fish + (rand() - 0.5) * 0.45, 0.04, 0.96);
-    m.next = (m.kind === 'crab' ? 0.35 : 0.6) + rand() * (1.7 - m.d);
-    if (dart && m.tier >= 1) ev.push('turn');
-  }
-  const tired = F.stamina ? 0.7 + 0.4 * m.stamina : 1;
-  const base = m.kind === 'junk' ? 0.1 : m.kind === 'crab' && m.next < 0.25 && m.run <= 0 ? 0 : (F.speed + m.d * 0.25) * tired;
-  const speed = m.run > 0 ? base * (breaching ? 3 : 2.2) : base;
-  const want = clamp((m.target - m.fish) * (3 + m.d * 4), -speed, speed);
-  m.fv += (want - m.fv) * (1 - Math.exp(-(4 + m.d * 6 + (m.run > 0 ? 8 : 0)) * dt));
-  m.fish = clamp(m.fish + m.fv * dt, 0.02, 0.98);
-  m.inside = m.fish >= m.zone && m.fish <= m.zone + m.zoneH;
+  moveFish(m, dt, rand, ev, breaching ? 3 : 2.2);
   m.red = !!R?.red && m.run <= 0 && m.tension >= R.red[0] && m.tension < R.red[1];
   if (F.stamina) m.stamina = clamp(m.stamina + ((m.inside ? -0.2 : 0.04) - (m.red ? R.burn : 0)) * dt, 0, 1);
   const final = m.phase === 3;
@@ -504,21 +517,22 @@ export const CONDITIONS = ['', 'Fine', 'Prime', 'Pristine'];
  * that does (Epic and Legendary fish run and breach, which par leaves out) and `slow` the reel time over par that
  * scores nothing. `at` is the [score, lowest part] each grade needs.
  */
-export const GRADE = { hook: [0.2, 0.18, 0.16, 0.14, 0.12], fight: [0.98, 0.97, 0.96, 0.94, 0.86], par: [1.08, 1.06, 1.05, 1.2, 1.45], slow: 2, snap: 0.15, slack: 0.1, at: [[0.65, 0.3], [0.89, 0.78], [0.96, 0.9]] };
+export const GRADE = { hook: [0.2, 0.18, 0.16, 0.14, 0.12, 0.12], fight: [0.98, 0.97, 0.96, 0.94, 0.86, 0.8], par: [1.08, 1.06, 1.05, 1.2, 1.45, 1.6], slow: 2, snap: 0.15, slack: 0.1, miss: 0.12, at: [[0.65, 0.3], [0.89, 0.78], [0.96, 0.9]] };
 
 /**
  * Grades a landed catch: 0 (none), Nice, Great or Excellent. `hook` is the time from the bite to the hook (s) in a
  * window `win` (s), `fight` the share of the fight (runs aside) the fish spent inside the bar, `snaps` the times the
  * line nearly snapped, `slack` the long stretches the fish spent outside the bar, `reel` the time from the hook
- * to landing (s). Junk and treasure aren't graded.
+ * to landing (s), `miss` a Fabled's missed signature moves (a coil left wound) and `par` the catch's par when it
+ * isn't parOf's (a Fabled's, fabled.js fabledPar). Junk and treasure aren't graded.
  */
-export function gradeOf(c, { hook, win, fight, snaps = 0, slack = 0, reel }) {
+export function gradeOf(c, { hook, win, fight, snaps = 0, slack = 0, miss = 0, reel, par = parOf(c) }) {
   const it = c.item;
   if (it.kind === 'junk' || it.kind === 'treasure' || !(win > 0)) return 0;
   const t = it.tier, G = GRADE;
   const h = clamp((win - hook) / Math.max(0.05, win - G.hook[t]), 0, 1);
-  const f = clamp(fight / G.fight[t] - G.snap * snaps - G.slack * slack, 0, 1);
-  const r = clamp((G.slow - reel / parOf(c)) / (G.slow - G.par[t]), 0, 1);
+  const f = clamp(fight / G.fight[t] - G.snap * snaps - G.slack * slack - G.miss * miss, 0, 1);
+  const r = clamp((G.slow - reel / par) / (G.slow - G.par[t]), 0, 1);
   const s = 0.3 * h + 0.4 * f + 0.3 * r, lo = Math.min(h, f, r);
   return G.at.findLastIndex(([need, floor]) => s >= need && lo >= floor) + 1;
 }

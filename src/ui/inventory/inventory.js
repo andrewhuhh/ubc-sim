@@ -21,7 +21,7 @@ const TABS = [
   ['fish', 'Fish', ['fish', 'shellfish', 'photos']],
   ['forage', 'Forage', ['fungi']],
   ['crops', 'Crops', ['produce', 'flowers', 'basket', 'seeds']],
-  ['finds', 'Finds', ['junk', 'treasure']],
+  ['finds', 'Finds', ['junk', 'treasure', 'trophies']],
   ['boxes', 'Boxes', ['boxes']],
   ['clothing', 'Clothing', ['clothing']],
   ['tools', 'Tools', ['tools']],
@@ -29,7 +29,7 @@ const TABS = [
 const TAB_OF = Object.fromEntries(TABS.flatMap(([id, , cats]) => (cats || []).map((c) => [c, id])));
 const SORTS = [['value', 'Value'], ['name', 'Name'], ['new', 'Newest'], ['count', 'Count']];
 const SLOT_NAME = { top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Hat', eyes: 'Eyewear', bag: 'Bag', acc: 'Accessory', outfit: 'Outfit' };
-const CAT_NAME = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm basket', fungi: 'Mushroom', seeds: 'Seeds', boxes: 'Box', photos: 'Fish photo', clothing: 'Clothing', tools: 'Tool' };
+const CAT_NAME = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm basket', fungi: 'Mushroom', seeds: 'Seeds', boxes: 'Box', photos: 'Fish photo', trophies: 'Trophy', clothing: 'Clothing', tools: 'Tool' };
 const ARM_MS = 2500, ROW = 44;
 const NARROW = matchMedia('(max-width: 760px), (max-height: 480px)');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');

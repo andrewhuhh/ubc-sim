@@ -225,6 +225,16 @@ function fishShape(L, seed) {
     s.box(e, e, e * 0.5, V(X(ue), y, z), eyeCol);
     s.box(e * 0.55, e * 0.55, e * 0.5, V(X(ue) + e * 0.05, y, z + sg * e * 0.22), INK);
   }
+  if (L.teeth) {
+    const mouth = mix(belly, INK, 0.6), tooth = WHITE;
+    for (const sg of [-1, 1]) {
+      for (let j = 0; j < 7; j++) {
+        const u = 0.015 + j * 0.018, y = -hh(u) * 0.42, z = sg * hw(u) * 0.97, w = 0.006;
+        s.quad(V(X(u) + w, y + 0.004, z), V(X(u) - w * 2, y + 0.004, z), V(X(u) - w * 2, y - 0.006, z), V(X(u) + w, y - 0.006, z), mouth);
+        s.tri(V(X(u) + w * 0.8, y, z + sg * 0.001), V(X(u) - w * 0.8, y, z + sg * 0.001), V(X(u), y - 0.016, z + sg * 0.001), tooth);
+      }
+    }
+  }
   if (L.barbels) {
     for (const sg of [-1, 1]) s.tri(V(X(0.02), -hh(0.02) * 0.6, sg * hw(0.02) * 0.5), V(X(0.04), -hh(0.04) * 0.6, sg * hw(0.04) * 0.5), V(X(0.06), -hh(0.04) - 0.12 * H, sg * hw(0.04) * 0.7), mix(belly, back, 0.5));
   }
@@ -383,6 +393,68 @@ function junkShape(id, L) {
   return s.geometry();
 }
 
+/** A sea serpent one unit long down x, head at +x: a tube that rises and dips in `humps`, a long horse-like head and a mane. */
+function serpentShape(L) {
+  const s = new Shape(), back = col(L.back), belly = col(L.belly), mane = col(L.mane), r0 = 0.5 / (L.len || 20), N = 64, SIDES = 8;
+  const humps = L.humps || 4, rad = (u) => r0 * (u < 0.08 ? 0.75 + u * 3 : u > 0.6 ? Math.max(0.12, 1 - (u - 0.6) * 2.1) : 1);
+  const at = (u) => V(0.42 - u * 0.92, Math.max(0, Math.sin(u * humps * Math.PI * 2 - 0.6)) * 0.05 * (1 - u * 0.5) - 0.01, Math.sin(u * 5.5) * 0.02);
+  const rings = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, p = at(u), t = at(Math.min(1, u + 0.01)).sub(at(Math.max(0, u - 0.01))).normalize();
+    const side = new THREE.Vector3(0, 0, 1).cross(t).normalize(), up = t.clone().cross(side).normalize().negate();
+    rings.push(Array.from({ length: SIDES }, (_, k) => {
+      const a = (k / SIDES) * Math.PI * 2;
+      return p.clone().addScaledVector(up, Math.cos(a) * rad(u)).addScaledVector(side, Math.sin(a) * rad(u) * 0.9);
+    }));
+  }
+  const shade = (k) => (Math.cos((k / SIDES) * Math.PI * 2) > -0.2 ? back : belly);
+  for (let i = 0; i < N; i++) {
+    for (let k = 0; k < SIDES; k++) {
+      const k2 = (k + 1) % SIDES, f = i % 6 === 0 && k === 0 ? mix(back, INK, 0.3) : null;
+      s.quad(rings[i][k], rings[i + 1][k], rings[i + 1][k2], rings[i][k2], f || shade(k), f || shade(k), f || shade(k2), f || shade(k2));
+    }
+    if (i < N * 0.55 && i % 2 === 0) {
+      const a = rings[i][0], b = rings[i + 2]?.[0] || rings[i + 1][0];
+      s.tri(a, b, a.clone().lerp(b, 0.3).add(V(0, r0 * (1.6 - i / N), 0)), mane);
+    }
+  }
+  const tail = at(1);
+  for (let k = 0; k < SIDES; k++) s.tri(rings[N][k], rings[N][(k + 1) % SIDES], tail.clone().add(V(-0.03, 0, 0)), shade(k));
+  const neck = at(0), h = r0 * 1.4;
+  s.add(new THREE.SphereGeometry(1, 8, 6).scale(h * 2.4, h * 1.05, h * 0.95).translate(neck.x + h * 1.6, neck.y + h * 0.35, neck.z), (v) => (v.y < neck.y + h * 0.05 ? belly : back));
+  s.add(new THREE.CylinderGeometry(h * 0.55, h * 0.8, h * 1.6, 7).rotateZ(Math.PI / 2).translate(neck.x + h * 3.6, neck.y + h * 0.1, neck.z), (v) => (v.y < neck.y ? belly : back));
+  for (const sg of [-1, 1]) {
+    s.box(h * 0.5, h * 0.5, h * 0.2, V(neck.x + h * 2.4, neck.y + h * 0.75, neck.z + sg * h * 0.85), WHITE);
+    s.box(h * 0.28, h * 0.28, h * 0.22, V(neck.x + h * 2.5, neck.y + h * 0.75, neck.z + sg * h * 0.92), INK);
+    s.limb(V(neck.x + h * 1.6, neck.y + h * 1.1, neck.z + sg * h * 0.4), V(neck.x + h * 0.9, neck.y + h * 2.4, neck.z + sg * h * 0.7), h * 0.22, mane, h * 0.04, 4);
+    s.tri(V(neck.x + h * 1.1, neck.y - h * 0.3, neck.z + sg * h), V(neck.x + h * 0.4, neck.y - h * 1.6, neck.z + sg * h * 1.8), V(neck.x - h * 0.4, neck.y - h * 0.5, neck.z + sg * h), mix(back, INK, 0.2));
+  }
+  return s.geometry();
+}
+
+/** A giant octopus one unit across its arms: a mantle, two eyes and eight long arms spread flat, their tips curling up. */
+function krakenShape(L) {
+  const s = new Shape(), back = col(L.back), belly = col(L.belly), sucker = mix(belly, WHITE, 0.45);
+  s.add(new THREE.SphereGeometry(0.075, 10, 8).scale(1.2, 0.9, 1).translate(-0.06, 0.06, 0), (v, f) => (hash(f, 4) < 0.2 ? mix(back, INK, 0.25) : back));
+  s.add(new THREE.SphereGeometry(0.05, 9, 6).scale(1, 0.7, 1.1).translate(0.03, 0.02, 0), (v) => (v.y < 0.005 ? belly : back));
+  for (const sg of [-1, 1]) {
+    s.box(0.03, 0.026, 0.012, V(0.05, 0.045, sg * 0.05), col('#f2d27a'));
+    s.box(0.022, 0.008, 0.014, V(0.052, 0.045, sg * 0.054), INK);
+  }
+  for (let a = 0; a < 8; a++) {
+    const t = (a / 8) * Math.PI * 2 + 0.2, c = Math.cos(t), sn = Math.sin(t), curl = a % 2 ? 1 : -1, n = 9;
+    const pts = Array.from({ length: n + 1 }, (_, i) => {
+      const u = i / n, r = 0.04 + u * 0.44, sw = Math.sin(u * 3.2) * 0.06 * curl * u;
+      return V(c * r - sn * sw + 0.02, 0.01 + Math.max(0, u - 0.7) * 0.25 * (1 + (a % 3) * 0.3) - u * 0.02, sn * r + c * sw);
+    });
+    for (let i = 0; i < n; i++) {
+      const r1 = 0.028 * (1 - i / n) + 0.003, r2 = 0.028 * (1 - (i + 1) / n) + 0.003;
+      s.limb(pts[i], pts[i + 1], r1, (v) => (v.y < pts[i].y - r1 * 0.3 ? (hash(i, a) < 0.5 ? sucker : belly) : back), r2, 6);
+    }
+  }
+  return s.geometry();
+}
+
 const HEAD_UP = new Set(['fish', 'frog']);
 
 function starTexture() {
@@ -451,7 +523,7 @@ export class LootModels {
     if (d) return d;
     const L = item.model, t = L.t || 'fish';
     const seed = [...item.id].reduce((h, ch) => h * 31 + ch.charCodeAt(0), 7) % 97;
-    const geo = t === 'fish' ? fishShape(L, seed) : t === 'crab' ? crabShape(L) : t === 'octopus' ? octopusShape(L) : t === 'frog' ? frogShape(L) : t === 'turtle' ? turtleShape(L) : junkShape(item.id, L);
+    const geo = t === 'fish' ? fishShape(L, seed) : t === 'serpent' ? serpentShape(L) : t === 'kraken' ? krakenShape(L) : t === 'crab' ? crabShape(L) : t === 'octopus' ? octopusShape(L) : t === 'frog' ? frogShape(L) : t === 'turtle' ? turtleShape(L) : junkShape(item.id, L);
     const rot = new THREE.Euler(0, 0, HEAD_UP.has(t) ? Math.PI / 2 : 0);
     const box = geo.boundingBox.clone().applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(rot));
     d = { geo, t, rot, unit: !!item.cm, scale: L.t === 'ring' ? 2.5 : 1, top: new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2), center: box.getCenter(new THREE.Vector3()), radius: box.getSize(new THREE.Vector3()).length() / 2, metal: L.t === 'thunderbird' };
@@ -500,7 +572,7 @@ export class LootModels {
     const d = this.get(item), m = this.iconMesh, mat = this.material(item, shiny);
     m.geometry = d.geo;
     m.material = sil ? this.iconMats.sil : mat === this.gold ? this.iconMats.gold : mat === this.opal ? this.iconMats.opal : this.iconMats.mat;
-    const top = ['crab', 'turtle'].includes(d.t), side = d.t === 'fish';
+    const top = ['crab', 'turtle', 'kraken'].includes(d.t), side = d.t === 'fish' || d.t === 'serpent';
     m.rotation.set(0, side ? 0 : top ? 0.5 : 0.6, 0);
     return { mesh: m, elev: side ? 0.14 : top ? 0.75 : 0.35 };
   }
@@ -535,6 +607,8 @@ export class CatchView {
     this.mesh.rotation.copy(d.rot);
     this.mesh.scale.setScalar(k);
     this.mesh.position.copy(d.top).multiplyScalar(-k);
+    this.pivot.rotation.order = 'XYZ';
+    this.full = false;
     this.sparkle.visible = shiny;
     this.sparkle.position.copy(d.center).sub(d.top).multiplyScalar(k);
     this.sparkle.scale.setScalar(Math.max(0.35, d.radius * k * 1.3));
@@ -543,9 +617,32 @@ export class CatchView {
     this.root.visible = true;
   }
 
+  /** Shows a Fabled at its real size (cm), level and centred on the root, for the breach and the release. */
+  showFull(item, cm) {
+    const d = this.models.get(item), k = (cm || item.cm[0]) / 100;
+    this.mesh.geometry = d.geo;
+    this.mesh.material = this.models.material(item, false);
+    this.mesh.rotation.set(0, 0, 0);
+    this.mesh.scale.setScalar(k);
+    this.mesh.position.copy(d.geo.boundingBox.getCenter(new THREE.Vector3())).multiplyScalar(-k);
+    this.sparkle.visible = false;
+    this.item = item;
+    this.k = k;
+    this.full = true;
+    this.root.visible = true;
+  }
+
+  /** Places a full-size Fabled: root at `at`, facing `yaw`, nose pitched up by `pitch` and rolled by `roll`. */
+  pose(at, yaw, pitch = 0, roll = 0) {
+    this.root.position.copy(at);
+    this.root.rotation.set(0, 0, 0);
+    this.pivot.rotation.set(roll, yaw, pitch, 'YZX');
+  }
+
   hide() {
     this.root.visible = false;
     this.item = null;
+    this.full = false;
   }
 
   place(at, time, flop = 0, roll = 0) {
