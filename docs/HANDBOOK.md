@@ -32,10 +32,8 @@ Each venue, club or event has a page: done or not, your best, and where it is. T
 
 | Activity | Store | Best shown |
 |---|---|---|
-| Archery Club | `ubcsim.archery` | total |
-| Sport Shooting Club | `ubcsim.gunclub` | total |
+| UBC Archers | `ubcsim.archers` | total |
 | Engineering Cairn repaint | `ubcsim.cairn` | score, coverage |
-| ICICS Hack Night | `ubcsim.hackathon` | score, jobs fixed |
 | UBC Dance Club | `ubcsim.dance` | score, grade |
 | Blue Chip Cookies shift | `ubcsim.bluechip` | tips, served |
 | Totem Park ping-pong | `ubcsim.totempong` | wins / played, longest rally |

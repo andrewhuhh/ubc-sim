@@ -1,31 +1,26 @@
 export const ARCHERY = {
-  id: 'archery', name: 'UBC Archery Club', at: [127.2, 337.3], heading: 28.2,
-  lanes: [
-    { d: 18, x: -6, face: 0.8 },
-    { d: 30, x: 0, face: 1.22 },
-    { d: 50, x: 6, face: 1.22 },
-  ],
-  ends: 3, arrows: 6, line: { half: 9, depth: 1.6 }, shed: [-15, -4], area: 90,
-  wind: [0.4, 3.2], drift: 0.2, gravity: 9.81,
+  id: 'archery', name: 'UBC Archers', room: 'Gym F', building: 'Robert F. Osborne Centre - Unit 2',
+  at: [14, 52], heading: 208.3,
+  hall: { half: 9, back: -4, front: 22, h: 7 }, lobby: { x: 14.8, d0: -4, d1: 0.5, h: 3.2 }, door: { d: -2.4, w: 1.8, h: 2.4 },
+  bosses: 6, gap: 3, range: 18, face: 0.4, spot: 0.75, wait: -3, max: 12, npcs: 7,
+  ends: 5, arrows: 3, lobbyTime: 15, call: 8, shoot: 120, collect: 45, npcCollect: 30, done: 8,
+  gravity: 9.81, area: 40,
 };
 
-export const inArcheryLanes = (x, z) => {
-  const h = (ARCHERY.heading * Math.PI) / 180, dx = x - ARCHERY.at[0], dz = z - ARCHERY.at[1];
-  const across = dx * Math.cos(h) - dz * Math.sin(h), along = dx * Math.sin(h) + dz * Math.cos(h);
-  return Math.abs(across) <= 12 && along >= -2 && along <= ARCHERY.lanes[ARCHERY.lanes.length - 1].d + 10;
+const archPoint = (x, d) => {
+  const h = (ARCHERY.heading * Math.PI) / 180;
+  return [ARCHERY.at[0] + Math.cos(h) * x + Math.sin(h) * d, ARCHERY.at[1] - Math.sin(h) * x + Math.cos(h) * d];
 };
 
-export const GUNCLUB = {
-  id: 'gun', name: 'UBC Sport Shooting Club', stage: 'Three Box Drill', at: [460, 860], heading: 240,
-  boxes: [[-6, 0], [0, 8], [6, 15]],
-  targets: [
-    { kind: 'plate', x: -10, d: 15, y: 1.1 }, { kind: 'plate', x: -8.6, d: 15, y: 1.1 }, { kind: 'plate', x: -7.2, d: 15, y: 1.1 }, { kind: 'plate', x: -5.8, d: 15, y: 1.1 },
-    { kind: 'popup', x: -1.6, d: 21, box: 1 }, { kind: 'popup', x: 2.1, d: 21, box: 1 }, { kind: 'noshoot', x: 0.25, d: 21 },
-    { kind: 'swinger', x: 8, d: 27, box: 2 }, { kind: 'noshoot', x: 8, d: 26.4 },
-    { kind: 'plate', x: 11.4, d: 22, y: 1.2 }, { kind: 'plate', x: 12.8, d: 22, y: 1.2 },
-  ],
-  popupTime: 3, penalty: { miss: 5, noshoot: 10, fault: 3 }, standby: [1.2, 2.6], area: 45,
-};
+/** The club's door in world x, z: the recessed entrance on Unit 2's east side. */
+export const ARCHERY_DOOR = archPoint(ARCHERY.lobby.x + 3, ARCHERY.door.d);
+
+/** Hands Unit 2 to the club: the generic building pass skips it and the range builds its own shell around Gym F. */
+export function prepareArchery(data) {
+  const b = data.buildings.find((o) => o.n === ARCHERY.building);
+  if (b) b.skip = true;
+  return b || null;
+}
 
 export const CAIRN = {
   id: 'cairn', name: 'Engineering Cairn', at: [-448.9, -188.4], heading: 209.3,
@@ -33,14 +28,12 @@ export const CAIRN = {
   time: 70, guardAt: 32, reach: 9, caught: 12, area: 60, paint: 60,
 };
 
-export const HACKATHON = {
-  id: 'hack', name: 'ICICS Hack Night', at: [-359, -99.5], heading: 0,
-  time: 75, ttl: 18, gap: [3.5, 6], area: 40,
-};
-
 const place = (c, text) => {
   const h = (c.heading * Math.PI) / 180;
   return { name: c.name + ' · ' + text, x: c.at[0] - Math.cos(h) * 4, z: c.at[1] + Math.sin(h) * 4, kind: 'club' };
 };
 
-export const CLUB_PLACES = [place(ARCHERY, 'archery range, 18 to 50 m'), place(GUNCLUB, 'practical pistol range'), place(CAIRN, 'overnight repaint with the Redjackets'), place(HACKATHON, 'fix the build before judging')];
+export const CLUB_PLACES = [
+  { name: ARCHERY.name + ' · ' + ARCHERY.room + ', Osborne Centre', x: ARCHERY_DOOR[0], z: ARCHERY_DOOR[1], kind: 'club' },
+  place(CAIRN, 'overnight repaint with the Redjackets'),
+];

@@ -45,7 +45,7 @@ Where the time goes, in ms per step:
 |---|---:|---:|---:|---|
 | startup | 2,833 | 2,212 | 1,643 | Module graph, renderer, baked textures, avatar, phone UI |
 | fetch+parse | 560 | 53 | 78 | campus.json 1.9 MB, lots.json 0.4 MB, terrain.bin 0.6 MB |
-| prepare data | 40 | 41 | 47 | Real trees, archery filter, farm plan |
+| prepare data | 40 | 41 | 47 | Real trees, farm plan |
 | **terrain** | 465 | 592 | 527 | RTIN mesh, cover canvas, ocean |
 | **roads/areas** | 523 | 743 | 571 | Pools, streets/kerbs, area and road ribbons draped on terrain |
 | **buildings** | 269 | 446 | 312 | Landmark prepare, clearance, supports, lots index, far shells |

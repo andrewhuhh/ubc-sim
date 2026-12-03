@@ -11,7 +11,11 @@
 // `band` gives every gate with a `y` its height band, `cue` is the start players discover ([x, z, y?]), `lobby` the start
 // zone ([x, z, radius, floor?]) a lobby member stays in, `hang` the crew hanging out there ([x, z, heading]) and `rig`
 // the fixed swing anchors along it: ['mast', x, z, roof] on a roof, ['crane', x, z, ground, height, jibX, jibZ].
-// Checkpoints come from the approved course design (handoffs/course-design/checkpoints.csv).
+// Checkpoints come from the approved course design (handoffs/course-design/checkpoints.csv); Storm the Wall's from
+// rec/stormrules.js.
+import { WALL } from '../rec/recdata.js';
+import { stormCourses } from '../rec/stormrules.js';
+
 export const COURSES = [
   {
     id: 'grandloop', name: 'Marine Drive Grand Loop', kind: 'car', club: 'Point Grey Coupe Club', par: 390000, laps: 2, loop: true, r: 12,
@@ -38,6 +42,7 @@ export const COURSES = [
     gates: [[-1254, -209], { x: -1423.4, z: -491.1, y: 6.4 }, { x: -1250, z: -850, y: 80.7 }, { x: -1180, z: -950, y: 81.8 }, { x: -1108, z: -991, y: 89.5 }, { x: -962, z: -1204, y: 78.1 }, { x: -900, z: -1340, y: 51.5 }, { x: -896, z: -1439, y: 7.9 }, { x: -624.5, z: -1656.6, y: 5.2 }, { x: -390.5, z: -1917.5, y: 5.4 }, { x: -92.2, z: -2091.3, y: 5.3 }, { x: 175, z: -2125, y: 8.2 }, { x: 400, z: -2075, y: 9.5 }, { x: 650, z: -2040, y: 3.5 }, { x: 860, z: -1990, y: 7.1 }, { x: 870, z: -1860, y: 47.7 }, { x: 893.5, z: -1561.4, y: 67.8 }, { x: 1008.5, z: -1254.4, y: 80.5 }, { x: 1150.6, z: -1008.5, y: 87.1 }, { x: 1100, z: -560, y: 98.2 }, { x: 1070, z: -390, y: 105.5 }, { x: 1132.3, z: -60.6, y: 104.7 }, { x: 1150.4, z: 240.7, r: 10 }],
     cue: [-1251.5, -205], hang: [[-1257.5, -212, 40], [-1255.5, -214.5, 10]], lobby: [-1254, -209, 30],
   },
+  ...stormCourses(WALL.top),
 ];
 
 /** The meetups in the place index, so search and the map find them. */

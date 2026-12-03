@@ -104,6 +104,7 @@ export class Cast {
         arm = 0.5;
       } else if (n.act === 'paint') wave = 0.55 + 0.35 * Math.sin(t * 5 + n.phase);
       else if (n.act === 'cheer') wave = 0.5 + 0.5 * Math.sin(t * 3 + n.phase);
+      else if (n.act === 'aim') wave = 0.9;
       if (n.act !== 'walk' && d < 8) {
         const a = Math.atan2(dx, dz) - n.heading;
         look = clamp(Math.atan2(Math.sin(a), Math.cos(a)), -1.1, 1.1);
