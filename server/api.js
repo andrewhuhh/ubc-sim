@@ -1,6 +1,7 @@
-import { PROTOCOL, cleanName, cleanLook } from '../src/net/protocol.js';
+import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
 import { HttpError, json, readJson } from './http.js';
 import { findSession, requireSession, issueSession, createGuest, loadAccount } from './session.js';
+import { setName } from './names.js';
 import { saveVersion, getSave, putSave, closetFit } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
 import { realtime, ice, presenceSocket, casinoSocket, raceSocket } from './rt.js';
@@ -24,17 +25,18 @@ async function session(request, env) {
   return json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
 }
 
-/** PUT /api/profile: { name?, look? }. The look's fit keeps only pieces the closet holds, with the closet's wear and seed. */
+/**
+ * PUT /api/profile: { name?, look?, dry? }. A name goes through setName (filter and cooldown, server/names.js) before
+ * the look is touched; { name, dry: true } only checks it and answers { name }. The look's fit keeps only pieces the
+ * closet holds, with the closet's wear and seed.
+ */
 async function profile(request, env) {
   const { accountId } = await requireSession(env, request);
   const body = await readJson(request);
+  if (!('name' in body) && !('look' in body)) throw new HttpError(400, 'nothing_to_update');
+  if (body.dry === true) return json({ name: await setName(env, accountId, body.name, false) });
+  if ('name' in body) await setName(env, accountId, body.name);
   const sets = [], args = [];
-  if ('name' in body) {
-    const name = cleanName(body.name);
-    if (!name) throw new HttpError(400, 'bad_name');
-    sets.push('name = ?');
-    args.push(name);
-  }
   if ('look' in body) {
     const look = cleanLook(body.look);
     if (!look) throw new HttpError(400, 'bad_look');
@@ -45,8 +47,7 @@ async function profile(request, env) {
     sets.push('look = ?');
     args.push(JSON.stringify(look));
   }
-  if (!sets.length) throw new HttpError(400, 'nothing_to_update');
-  await env.DB.prepare('UPDATE accounts SET ' + sets.join(', ') + ', updated_at = ? WHERE id = ?').bind(...args, Date.now(), accountId).run();
+  if (sets.length) await env.DB.prepare('UPDATE accounts SET ' + sets.join(', ') + ', updated_at = ? WHERE id = ?').bind(...args, Date.now(), accountId).run();
   return json({ account: await loadAccount(env, accountId) });
 }
 

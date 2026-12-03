@@ -30,6 +30,7 @@ const greeted = (room, ...ps) => until(() => runInDurableObject(region(room), (r
 async function player(room, x, z, name) {
   const c = client(ORIGIN);
   const account = (await c.call('POST', '/api/session')).data.account.id;
+  if (name) expect((await c.call('PUT', '/api/profile', { body: { name } })).status).toBe(200);
   const res = await worker.fetch(new Request(ORIGIN + RT.path + '?room=' + room, { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token } }), env);
   expect(res.status).toBe(101);
   const ws = res.webSocket;
