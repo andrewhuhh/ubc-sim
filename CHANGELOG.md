@@ -141,6 +141,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Packing a farm basket puts it in your hands; the produce stall quotes it first and the order board takes it from you.
+
 - The farm basket is carried in your hands and fills with what you pick. The Harvest basket card, the basket points and the basket-full toasts are gone, and the notebook counts baskets packed instead of a best score.
 
 - The market's season card is now the order board's Picking now line, which lists only what can be picked this month.
