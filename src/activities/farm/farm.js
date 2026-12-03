@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { dismissable, autoclose } from '../../ui/ui.js';
 import { heightAt } from '../../world/terrain.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
@@ -8,41 +7,29 @@ import { tag } from '../../world/props.js';
 import { bake } from '../../world/furniture.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { bindings as K } from '../../core/bindings.js';
-import { PRODUCE } from './farmproduce.js';
+import { PRODUCE, RIPE as MONTHS, pickable } from './farmproduce.js';
+import { OrderBoard } from './orderboard.js';
+import { heldModel } from '../carry/carrymodels.js';
+import { nameOf } from '../../economy/prices.js';
 import { add as stash, pack } from '../../economy/inventory.js';
-import { saves } from '../../net/saves.js';
+import { stat } from '../../core/stats.js';
 import { gameNow } from '../../net/clock.js';
 
 const NEAR = 22, NEAR_LOW = 1300, NEAR_TALL = 500, RIPE = 36, CHICKENS = 14, BASKET = 10, ACTIVE = 260, DETAIL = 1100;
 const UP = [0, 1, 0];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const IN_SEASON = [
-  'Kale, leeks, cabbage, winter squash, beets, carrots, potatoes and storage apples',
-  'Kale, leeks, Brussels sprouts, winter squash, carrots, parsnips and storage apples',
-  'Overwintered kale and leeks, purple sprouting broccoli, rhubarb starting, stored roots',
-  'Rhubarb, asparagus, spinach, radishes, salad greens and spring herbs',
-  'Asparagus, rhubarb, spinach, peas, radishes, salad greens and herbs',
-  'Strawberries, peas, lettuce, garlic scapes, radishes, herbs and cut flowers',
-  'Blueberries, raspberries, beans, zucchini, early tomatoes, garlic and cut flowers',
-  'Blueberries, tomatoes, corn, beans, peppers, cucumbers, early apples and flowers',
-  'Apples, winter squash, tomatoes, peppers, beets, carrots, potatoes and corn',
-  'Pumpkins, winter squash, apples, pears, kale, beets, leeks and garlic',
-  'Kale, cabbage, leeks, winter squash, beets, carrots, potatoes and storage apples',
-  'Kale, leeks, Brussels sprouts, winter squash, root vegetables and storage apples',
-];
 
 const CROPS = {
-  brassica: { leaf: '#3f6f4a', soil: '#5a4331', spacing: 1.1, w: 0.62, h: 0.5, shape: 'low', grow: [0.55, 0.5, 0.45, 0.4, 0.5, 0.7, 0.85, 0.95, 1, 1, 0.9, 0.7], ripe: [1, 2, 6, 7, 8, 9, 10, 11, 12], pick: PRODUCE.brassica },
-  allium: { leaf: '#6f9a5a', soil: '#5c4633', spacing: 0.9, w: 0.35, h: 0.45, shape: 'tall', grow: [0.35, 0.35, 0.45, 0.6, 0.8, 0.9, 0.9, 0.7, 0.55, 0.45, 0.4, 0.35], ripe: [7, 8, 9, 10, 11, 12], pick: PRODUCE.allium },
-  nightshade: { leaf: '#3e6a35', soil: '#5b4532', spacing: 1.3, w: 0.6, h: 0.9, shape: 'tall', grow: [0.05, 0.05, 0.05, 0.15, 0.4, 0.8, 1, 1, 0.9, 0.5, 0.15, 0.05], ripe: [7, 8, 9, 10], pick: PRODUCE.nightshade },
-  squash: { leaf: '#557d36', soil: '#5e4833', spacing: 1.9, w: 1.2, h: 0.4, shape: 'low', grow: [0, 0, 0, 0, 0.2, 0.6, 0.9, 1, 1, 0.75, 0.4, 0.06], ripe: [8, 9, 10, 11], pick: PRODUCE.squash },
-  strawberry: { leaf: '#3f7a3c', soil: '#9a8150', spacing: 1.0, w: 0.5, h: 0.25, shape: 'low', grow: [0.3, 0.3, 0.4, 0.6, 0.85, 1, 0.9, 0.8, 0.7, 0.55, 0.4, 0.3], ripe: [6, 7, 8, 9], pick: PRODUCE.strawberry },
-  goosefoot: { leaf: '#6c6a34', soil: '#5a4433', spacing: 0.8, w: 0.4, h: 0.7, shape: 'tall', grow: [0, 0, 0, 0.1, 0.4, 0.7, 0.95, 1, 0.95, 0.7, 0.4, 0.1], ripe: [7, 8, 9, 10, 11], pick: PRODUCE.goosefoot },
-  beans: { leaf: '#4d7a36', soil: '#5c4532', spacing: 1.5, w: 0.4, h: 1.7, shape: 'tall', grow: [0, 0, 0, 0, 0.2, 0.6, 0.9, 1, 0.9, 0.6, 0.2, 0], ripe: [7, 8, 9], pick: PRODUCE.beans },
+  brassica: { leaf: '#3f6f4a', soil: '#5a4331', spacing: 1.1, w: 0.62, h: 0.5, shape: 'low', grow: [0.55, 0.5, 0.45, 0.4, 0.5, 0.7, 0.85, 0.95, 1, 1, 0.9, 0.7], ripe: MONTHS.brassica, pick: PRODUCE.brassica },
+  allium: { leaf: '#6f9a5a', soil: '#5c4633', spacing: 0.9, w: 0.35, h: 0.45, shape: 'tall', grow: [0.35, 0.35, 0.45, 0.6, 0.8, 0.9, 0.9, 0.7, 0.55, 0.45, 0.4, 0.35], ripe: MONTHS.allium, pick: PRODUCE.allium },
+  nightshade: { leaf: '#3e6a35', soil: '#5b4532', spacing: 1.3, w: 0.6, h: 0.9, shape: 'tall', grow: [0.05, 0.05, 0.05, 0.15, 0.4, 0.8, 1, 1, 0.9, 0.5, 0.15, 0.05], ripe: MONTHS.nightshade, pick: PRODUCE.nightshade },
+  squash: { leaf: '#557d36', soil: '#5e4833', spacing: 1.9, w: 1.2, h: 0.4, shape: 'low', grow: [0, 0, 0, 0, 0.2, 0.6, 0.9, 1, 1, 0.75, 0.4, 0.06], ripe: MONTHS.squash, pick: PRODUCE.squash },
+  strawberry: { leaf: '#3f7a3c', soil: '#9a8150', spacing: 1.0, w: 0.5, h: 0.25, shape: 'low', grow: [0.3, 0.3, 0.4, 0.6, 0.85, 1, 0.9, 0.8, 0.7, 0.55, 0.4, 0.3], ripe: MONTHS.strawberry, pick: PRODUCE.strawberry },
+  goosefoot: { leaf: '#6c6a34', soil: '#5a4433', spacing: 0.8, w: 0.4, h: 0.7, shape: 'tall', grow: [0, 0, 0, 0.1, 0.4, 0.7, 0.95, 1, 0.95, 0.7, 0.4, 0.1], ripe: MONTHS.goosefoot, pick: PRODUCE.goosefoot },
+  beans: { leaf: '#4d7a36', soil: '#5c4532', spacing: 1.5, w: 0.4, h: 1.7, shape: 'tall', grow: [0, 0, 0, 0, 0.2, 0.6, 0.9, 1, 0.9, 0.6, 0.2, 0], ripe: MONTHS.beans, pick: PRODUCE.beans },
   miscanthus: { leaf: '#9a9a5c', soil: '#6a553c', spacing: 1.2, w: 0.8, h: 2.2, shape: 'tall', grow: [0.7, 0.6, 0.5, 0.5, 0.6, 0.8, 1, 1, 1, 0.95, 0.85, 0.75], ripe: [] },
   cover: { leaf: '#5f8f43', soil: '#5d4a36', spacing: 0.35, w: 0.3, h: 0, shape: null, grow: [0.85, 0.85, 0.9, 1, 1, 0.9, 0.8, 0.7, 0.75, 0.85, 0.9, 0.85], ripe: [] },
-  flowers: { leaf: '#56803f', soil: '#5e4733', spacing: 1.1, w: 0.6, h: 0.6, shape: 'low', blooms: ['#e2577a', '#f2c230', '#9a5fc8', '#f08a3a', '#f4f0e6'], grow: [0.15, 0.15, 0.3, 0.5, 0.8, 1, 1, 1, 0.85, 0.55, 0.3, 0.2], ripe: [6, 7, 8, 9], pick: PRODUCE.flowers },
-  mixed: { leaf: '#4f8040', soil: '#5a4432', spacing: 0.9, w: 0.45, h: 0.35, shape: 'low', grow: [0.35, 0.35, 0.45, 0.65, 0.85, 1, 1, 0.95, 0.9, 0.75, 0.55, 0.4], ripe: [5, 6, 7, 8, 9, 10, 11], pick: PRODUCE.mixed },
+  flowers: { leaf: '#56803f', soil: '#5e4733', spacing: 1.1, w: 0.6, h: 0.6, shape: 'low', blooms: ['#e2577a', '#f2c230', '#9a5fc8', '#f08a3a', '#f4f0e6'], grow: [0.15, 0.15, 0.3, 0.5, 0.8, 1, 1, 1, 0.85, 0.55, 0.3, 0.2], ripe: MONTHS.flowers, pick: PRODUCE.flowers },
+  mixed: { leaf: '#4f8040', soil: '#5a4432', spacing: 0.9, w: 0.45, h: 0.35, shape: 'low', grow: [0.35, 0.35, 0.45, 0.65, 0.85, 1, 1, 0.95, 0.9, 0.75, 0.55, 0.4], ripe: MONTHS.mixed, pick: PRODUCE.mixed },
 };
 
 const C = Object.fromEntries(Object.entries({
@@ -539,8 +526,6 @@ function signGeometry(list) {
   return g;
 }
 
-const load = () => saves.get('farm', { best: 0 });
-
 export class Farm {
   constructor(ctx) {
     this.ctx = ctx;
@@ -550,11 +535,9 @@ export class Farm {
     this.picked = new Set();
     this.shown = [];
     this.target = -1;
-    this.atMarket = false;
-    this.total = 0;
-    this.cardUntil = 0;
-    this.saved = load();
-    saves.onReplace('farm', () => { this.saved = load(); });
+    this.carry = null;
+    this.carryKey = '';
+    this.carryW = 0;
     this.fx = this.fz = this.rx = this.rz = Infinity;
     this.t = 0;
     this.clucks = 2;
@@ -572,7 +555,7 @@ export class Farm {
     this.buildSites(props, signs);
     this.finish(props, leaves, film, wire, signs);
     this.buildDynamic();
-    this.buildHud();
+    this.buildBoard();
     this.bindInput();
   }
 
@@ -898,6 +881,19 @@ export class Farm {
     this.detail.push(add(signGeometry(signs), readable(paintMaterial(new THREE.MeshStandardMaterial({ map: this.atlas, roughness: 0.8 }))), 'farm-signs', false));
   }
 
+  buildBoard() {
+    const [x, z] = local(SITES.market, 8.9, 1.2), ry = SITES.market.ry, ctx = this.ctx;
+    this.board = new OrderBoard({
+      x, z, ry, ctx,
+      season: () => pickable(this.month + 1).map((id) => nameOf({ k: 'produce', id }).toLowerCase()).join(', '),
+      basket: () => this.basket.length,
+      pack: () => this.pack(),
+    });
+    this.group.add(this.board.root);
+    this.materials.push(...this.board.materials);
+    solid({ x, z, ry }, 0, 0, 1.25, 0.5, 1.2);
+  }
+
   buildDynamic() {
     const inst = (geo, mat, max, name, cast) => {
       const mesh = new THREE.InstancedMesh(geo, mat, max);
@@ -1020,22 +1016,6 @@ export class Farm {
     this.hens.instanceMatrix.needsUpdate = true;
   }
 
-  buildHud() {
-    const hud = document.getElementById('hud');
-    const el = (id, html) => {
-      const e = document.createElement('div');
-      e.id = id;
-      e.className = 'ui-card';
-      e.hidden = true;
-      e.innerHTML = html;
-      hud.append(e);
-      return e;
-    };
-    this.hud = el('farm-hud', '<div class="rh-head"><span>Harvest basket</span><b class="fh-count">0/' + BASKET + '</b></div><div class="ui-meter thin"><i></i></div><div class="rh-stats"><span>In basket <b class="fh-value">0</b></span><span>Packed <b class="fh-total">0</b></span><span>Best <b class="fh-best">0</b></span></div>');
-    this.card = dismissable(el('farm-card', ''));
-    this.ui = { count: this.hud.querySelector('.fh-count'), bar: this.hud.querySelector('.ui-meter i'), value: this.hud.querySelector('.fh-value'), total: this.hud.querySelector('.fh-total'), best: this.hud.querySelector('.fh-best') };
-  }
-
   bindInput() {
     addEventListener('keydown', (e) => {
       if (!K.is(e, 'interact') || e.repeat || isTyping(e) || this.ctx.state() !== 'play' || document.body.matches('.held-open')) return;
@@ -1048,68 +1028,60 @@ export class Farm {
     return !!this.plan && !P.riding && !P.swimming && !interiors?.inside && !interiors?.prompt && !this.ctx.bikeNear?.() && !this.ctx.busy?.();
   }
 
-  value() {
-    return this.basket.reduce((s, b) => s + b[2], 0) + 5 * (new Set(this.basket.map((b) => b[0])).size - 1);
-  }
-
   act() {
     if (!this.canAct()) return false;
-    if (this.atMarket) {
-      if (this.basket.length) this.sell();
-      else this.showSeason();
-      return true;
-    }
+    if (this.board.focus) return this.board.act();
     if (this.target < 0) return false;
-    if (this.basket.length >= BASKET) {
-      this.ctx.toast('Basket full · pack it at the market stand', 2000);
-      return true;
-    }
+    if (this.basket.length >= BASKET) return true;
     const it = this.shown[this.target];
     const item = this.pickOf(it.k);
-    this.picked.add(it.k);
-    this.basket.push([...item, stash({ k: 'produce', id: item[0] })?.u]);
-    this.pickSound(it.x, it.z, item[3]);
-    if (this.basket.length >= BASKET) {
-      this.ctx.sound?.chime?.([523, 659, 784]);
-      this.ctx.toast('Basket full · pack it at the market stand', 2400);
+    const stored = stash({ k: 'produce', id: item[0] });
+    if (!stored) {
+      this.ctx.toast('Backpack full', 1600);
+      return true;
     }
+    this.picked.add(it.k);
+    this.basket.push([...item, stored.u]);
+    this.pickSound(it.x, it.z, item[3]);
+    if (this.basket.length >= BASKET) this.ctx.sound?.chime?.([523, 659, 784]);
     this.refreshProduce(this.ctx.player.pos.x, this.ctx.player.pos.z);
     this.target = -1;
-    this.syncHud();
     return true;
   }
 
-  sell() {
-    const n = this.basket.length, v = this.value();
-    this.total += v;
-    const best = this.total > (this.saved.best || 0);
-    if (best) {
-      this.saved.best = this.total;
-      saves.set('farm', this.saved);
-    }
-    const packed = pack(this.basket.map((b) => b[4]))?.items ?? [];
-    this.basket = [];
+  pack() {
+    if (!this.basket.length) return;
+    const packed = pack(this.basket.map((b) => b[4]));
+    if (!packed) return this.ctx.toast('Could not pack that', 1600);
     this.ctx.sound?.chime?.([523, 659, 784, 1047]);
-    this.ctx.toast((packed.length ? 'Packed ' + packed.length + ' item' + (packed.length === 1 ? '' : 's') + ' into a UBC Farm basket' : 'Basket tallied') + ' · ' + v + ' points' + (best ? ' · new farm best!' : '') + (packed.length ? ' · sell it at the produce stall' : ''), 3600);
-    this.syncHud();
+    stat('farm.baskets');
+    this.basket = [];
+    this.ctx.hold?.(packed);
+    this.ctx.toast('Packed. Sell it at Farm Gate Produce or fill an order', 3000);
   }
 
-  showSeason() {
-    const m = this.month, list = IN_SEASON[m].split(/, | and /);
-    this.card.innerHTML = '<div class="rc-head"><span class="ui-chip sm">UBC Farm Market</span><b>In season in ' + MONTHS[m] + '</b></div><ul class="ui-list">' + list.map((t) => '<li>' + t.charAt(0).toUpperCase() + t.slice(1) + '</li>').join('') + '</ul><div class="rc-foot">Pick ripe produce in the fields with E, then pack your basket here and sell it at the produce stall.</div>';
-    this.card.hidden = false;
-    this.cardUntil = performance.now() + 9000;
-    autoclose(this.card, this.cardUntil - performance.now());
-    this.ctx.sound?.chime?.([660, 880]);
-  }
-
-  syncHud() {
-    const n = this.basket.length;
-    this.ui.count.textContent = n + '/' + BASKET;
-    this.ui.bar.style.width = (n / BASKET) * 100 + '%';
-    this.ui.value.textContent = n ? this.value() : 0;
-    this.ui.total.textContent = this.total;
-    this.ui.best.textContent = this.saved.best || 0;
+  /** The basket in the player's hands, filling with what they pick. */
+  hands(dt) {
+    const av = this.ctx.avatar, P = this.ctx.player;
+    if (!av) return;
+    const ok = this.basket.length > 0 && !P.riding && !P.swimming && !P.driving && !this.ctx.held?.() && !this.ctx.busy?.() && (!av.prop || av.prop === this.carry?.object);
+    this.carryW += ((ok ? 1 : 0) - this.carryW) * (1 - Math.exp(-10 * dt));
+    if (ok) {
+      const key = this.basket.map((b) => b[0]).join(',');
+      if (key !== this.carryKey) {
+        this.carryKey = key;
+        this.carry = heldModel({ k: 'basket', id: 'farm', items: this.basket.map((b) => b[0]) }, null);
+      }
+    }
+    if (!this.carry) return;
+    if (!ok && (this.carryW < 0.02 || this.ctx.held?.())) {
+      this.carryW = 0;
+      if (av.prop === this.carry.object) av.detachFromHands();
+      this.carry = null;
+      this.carryKey = '';
+      return;
+    }
+    av.attachToHands(this.carry.object, 'showTwo', this.carryW);
   }
 
   audio(x, z) {
@@ -1150,7 +1122,7 @@ export class Farm {
 
   get prompt() {
     if (!this.canAct()) return '';
-    if (this.atMarket) return this.basket.length ? K.hint('interact') + ' Pack basket · ' + this.basket.length + ' items, ' + this.value() + ' points' : K.hint('interact') + ' What is in season at the farm market';
+    if (this.board.focus) return this.board.prompt;
     if (this.target < 0) return '';
     if (this.basket.length >= BASKET) return 'Basket full · pack it at the farm market stand';
     return K.hint('interact') + ' Pick ' + this.pickOf(this.shown[this.target].k)[0] + ' · basket ' + this.basket.length + '/' + BASKET;
@@ -1158,6 +1130,7 @@ export class Farm {
 
   update(dt) {
     if (!this.plan) return;
+    this.hands(dt);
     const P = this.ctx.player.pos, b = this.plan.box;
     const near = P.x > b[0] - ACTIVE && P.x < b[2] + ACTIVE && P.z > b[1] - ACTIVE && P.z < b[3] + ACTIVE;
     const shown = Math.hypot(Math.max(0, b[0] - P.x, P.x - b[2]), Math.max(0, b[1] - P.z, P.z - b[3])) < DETAIL;
@@ -1168,9 +1141,9 @@ export class Farm {
         this.plants.count = this.produce.count = 0;
         this.shown = [];
         this.target = -1;
-        this.atMarket = false;
         this.fx = this.rx = Infinity;
-        this.hud.hidden = this.card.hidden = true;
+        this.board.root.visible = false;
+        this.board.focus = null;
       }
       return;
     }
@@ -1202,14 +1175,7 @@ export class Farm {
     if (prev >= 0 && prev !== this.target && prev < this.shown.length) this.produceMatrix(prev, this.shown[prev].k);
     if (this.target >= 0) this.produceMatrix(this.target, this.shown[this.target].k, 1.12 + 0.12 * Math.sin(this.t * 7));
     if (prev >= 0 || this.target >= 0) this.produce.instanceMatrix.needsUpdate = true;
-    const M = SITES.market, dx = P.x - M.x, dz = P.z - M.z, c = Math.cos(M.ry), s = Math.sin(M.ry);
-    const lx = dx * c - dz * s, lz = dx * s + dz * c;
-    const stand = Math.hypot(Math.max(0, Math.abs(lx) - 4.7), Math.max(0, -0.1 - lz, lz - 1.0));
-    this.atMarket = stand < 4 && Math.abs(P.y - heightAt(M.x, M.z)) < 2.5 && !(this.target >= 0 && bd < stand);
-    const show = this.basket.length > 0 || (this.target >= 0 && this.canAct());
-    if (show && this.hud.hidden) this.syncHud();
-    this.hud.hidden = !show;
-    if (!this.card.hidden && (performance.now() > this.cardUntil || stand > 8)) this.card.hidden = true;
+    this.board.update(dt, this.ctx.player);
   }
 }
 

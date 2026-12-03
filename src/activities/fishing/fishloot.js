@@ -44,7 +44,7 @@ export const LOOT = [
   fish('rockfish', 'Copper rockfish', 1, [0.4, 2.4], [25, 50], 5, 0.42, { len: 2.6, back: '#a35a2e', belly: '#ecb47c', spots: '#6b3417', dorsal: 'spiny', head: 0.5 }, { mod: { rock: 2.6, sand: 0.4 }, shiny: 'gold', note: 'Spiny. Hold it carefully.' }),
   fish('greenling', 'Kelp greenling', 1, [0.4, 2], [25, 50], 4, 0.4, { len: 3.4, back: '#7b6b45', belly: '#d9c9a0', spots: '#c25a2a', dorsal: 'long' }, { mod: { rock: 2.4, sand: 0.5 }, shiny: 'opal', note: 'Lives in the kelp. The males are covered in blue spots.' }),
   item('crab', 'dungeness', 'Dungeness crab', 1, [0.6, 1.3], [15, 22], 5, 0.34, { t: 'crab', back: '#9a5a4a', belly: '#ecc79e', tips: '#f3ead8' }, { mod: { sand: 1.8, night: 1.5 }, shiny: 'gold', note: 'Worth a Granville Island price tag.' }),
-  fish('cutthroat', 'Coastal cutthroat trout', 1, [0.3, 1.8], [25, 50], 4, 0.46, { len: 4, back: '#5d6b45', belly: '#efe4c4', spots: '#2a2a1e', throat: '#d8452f', tail: 'fork', dorsal: 'adipose' }, { where: ['wreck', 'tower', 'southwest', 'acadia', 'garden'], water: 'both', where: ['wreck', 'tower', 'acadia', 'garden'], mod: { rain: 1.6, fresh: 2 }, shiny: 'gold', note: 'Look for the red slash under the jaw.' }),
+  fish('cutthroat', 'Coastal cutthroat trout', 1, [0.3, 1.8], [25, 50], 4, 0.46, { len: 4, back: '#5d6b45', belly: '#efe4c4', spots: '#2a2a1e', throat: '#d8452f', tail: 'fork', dorsal: 'adipose' }, { water: 'both', where: ['wreck', 'tower', 'southwest', 'acadia', 'garden'], mod: { rain: 1.6, fresh: 2 }, shiny: 'gold', note: 'Look for the red slash under the jaw.' }),
   fish('pink', 'Pink salmon', 1, [1.2, 2.8], [45, 65], 3, 0.5, { ...SALMON, back: '#5d7180', belly: '#eef0ee', spots: '#22303a' }, { mod: { summer: 2.5, oddYear: 2.5, evenYear: 0.35 }, shiny: 'gold', note: 'Pinks run in odd years, so an even-year one is a stray.' }),
   fish('kohaku', 'Kohaku koi', 1, [1, 5], [35, 70], 6, 0.38, { ...KOI, back: '#fff6ea', belly: '#fffaf2', patches: '#e2421f' }, { water: 'fresh', where: ['nitobe'], shiny: 'gold', release: true, note: 'Red on white, the classic. You gently let it go.' }),
   fish('goldfish', 'Feral goldfish', 1, [0.3, 1.9], [15, 40], 6, 0.36, { len: 2.8, W: 0.5, back: '#f08a2a', belly: '#ffcf8a', tail: 'fork', dorsal: 'long' }, { water: 'fresh', where: ['garden'], shiny: 'gold', note: 'Released as a pet. It got very, very big.' }),
@@ -216,14 +216,14 @@ const FRENZY_BITE = [0.4, 1.6], NIB_GAP = 0.8;
  * Rolls when a catch bites, from its temperament: `at` ms after the cast, test nibbles `nib` (ms after the cast) and
  * the hook window `win` (ms). Rain, dawn and dusk, and a perfect cast shorten the wait; a frenzy fish strikes at once.
  */
-export function bitePlan(it, tags, rand = Math.random, frenzy = false) {
-  const k = frenzy ? 'striker' : temperOf(it), T = TEMPERS[k], ms = (s) => Math.round(s * 1000);
-  if (frenzy) return { k, at: ms(FRENZY_BITE[0] + rand() * (FRENZY_BITE[1] - FRENZY_BITE[0])), nib: [], win: ms(T.win) };
+export function bitePlan(it, tags, rand = Math.random, frenzy = false, rod = null) {
+  const k = frenzy ? 'striker' : temperOf(it), T = TEMPERS[k], ms = (s) => Math.round(s * 1000), win = ms(T.win * (rod?.bite?.win ?? 1));
+  if (frenzy) return { k, at: ms(FRENZY_BITE[0] + rand() * (FRENZY_BITE[1] - FRENZY_BITE[0])), nib: [], win };
   const z = Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
-  const wait = clamp(T.wait[0] * Math.exp(T.wait[1] * z), ...T.clamp) * (tags.has('rain') ? 0.85 : 1) * (tags.has('twilight') ? 0.8 : 1) * (tags.has('perfect') ? 0.6 : 1);
+  const wait = clamp(T.wait[0] * Math.exp(T.wait[1] * z), ...T.clamp) * (tags.has('rain') ? 0.85 : 1) * (tags.has('twilight') ? 0.8 : 1) * (tags.has('perfect') ? 0.6 : 1) * (rod?.bite?.wait ?? 1);
   const n = T.nib[0] + Math.floor(rand() * (T.nib[1] - T.nib[0] + 1)), room = wait - NIB_GAP - 0.6, nib = [];
   for (const t of Array.from({ length: room > 0 ? n : 0 }, () => 0.6 + rand() * room).sort((a, b) => a - b)) if (!nib.length || t - nib.at(-1) > 0.4) nib.push(t);
-  return { k, at: ms(wait), nib: nib.map(ms), win: ms(T.win) };
+  return { k, at: ms(wait), nib: nib.map(ms), win };
 }
 
 export function pool(zone, tags) {
@@ -235,11 +235,14 @@ export function pool(zone, tags) {
   });
 }
 
-/** Tier weights for a bite. `real` holds the conditions a spot's `hidden` windows are checked against: the server passes its own clock's. */
-export function tierWeights(zone, tags, real = tags, luck = 0) {
+/**
+ * Tier weights for a bite. `real` holds the conditions a spot's `hidden` windows are checked against: the server passes
+ * its own clock's. `amp` raises the windows' boosts to that power (roddata.js ambush.hidden).
+ */
+export function tierWeights(zone, tags, real = tags, luck = 0, amp = 1) {
   const tw = zone.tiers.slice();
   for (let t = 2; t < 5; t++) tw[t] *= 1 + luck;
-  for (const [when, k] of zone.hidden || []) if (when.every((t) => real.has(t))) k.forEach((m, i) => (tw[i] *= m));
+  for (const [when, k] of zone.hidden || []) if (when.every((t) => real.has(t))) k.forEach((m, i) => (tw[i] *= m > 1 ? m ** amp : m));
   if (tags.has('night')) { tw[3] *= 1.25; tw[4] *= 1.5; }
   if (tags.has('twilight')) { tw[2] *= 1.25; tw[3] *= 1.25; }
   if (tags.has('rain')) tw[1] *= 1.15;
@@ -256,25 +259,28 @@ const pick = (list, rand) => {
 /**
  * Rolls a catch. `real` holds the conditions hidden windows are checked against; `force` (a frenzy's fish) is
  * always the catch and `boost` ({ item, p }, a breach) is the catch with chance p before the normal roll. `luck` (a
- * streak, STREAK) raises the weight of Rare and rarer bites.
+ * streak, STREAK) raises the weight of Rare and rarer bites. `rod` (roddata.js) changes junk, sizes and hidden windows,
+ * and `shiny` is the shiny chance.
  */
-export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0 } = {}) {
+export function roll(zone, tags, rand = Math.random, { real = tags, force = null, boost = null, luck = 0, rod = null, shiny: odds = SHINY_ODDS } = {}) {
+  const long = tags.has('perfect') && rod?.cast;
   const all = pool(zone, tags);
   const treasure = all.filter(([it, w]) => it.kind === 'treasure' && w > 0);
   let list;
   if (force) list = [[force, 1]];
   else if (boost && rand() < boost.p) list = [[boost.item, 1]];
   else if (rand() < TREASURE_ODDS && treasure.length) list = treasure;
-  else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1)) list = all.filter(([it]) => it.kind === 'junk');
+  else if (rand() < zone.junk * (tags.has('rain') ? 1.3 : 1) * (tags.has('perfect') ? 0.5 : 1) * (long ? long.junk : 1)) list = all.filter(([it]) => it.kind === 'junk');
   else {
-    const tw = tierWeights(zone, tags, real, luck);
+    const tw = tierWeights(zone, tags, real, luck, rod?.ambush?.hidden ?? 1);
     const bites = all.filter(([it]) => it.kind !== 'junk' && it.kind !== 'treasure');
     const tier = pick(tw.map((w, t) => [t, bites.some(([it, iw]) => it.tier === t && iw > 0) ? w : 0]), rand);
     list = bites.filter(([it]) => it.tier === tier);
   }
   const it = pick(list, rand);
-  const size = Math.pow(rand(), 1.7), kg = kgOf(it, size);
-  const shiny = !!it.shiny && rand() < SHINY_ODDS;
+  const small = rod?.ambush && it.tier <= 1 && (it.kind === 'fish' || it.kind === 'crab');
+  const size = Math.pow(rand(), long ? long.size : small ? rod.ambush.small : 1.7), kg = kgOf(it, size);
+  const shiny = !!it.shiny && rand() < odds;
   return { item: it, kg, cm: lengthOf(it, kg), size, shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
 }
 
@@ -294,11 +300,12 @@ export const ambushers = (zone, tags) => pool(zone, tags).filter(([it, w]) => it
 
 /**
  * Rolls whether a Legendary ambushes the hooked `it` once it is won, for a player with `caught` catches in their
- * notebook: { id, kg, shiny } of the Legendary, or null. `force` skips the chance and the first-catches rule (dev only).
+ * notebook: { id, kg, shiny } of the Legendary, or null. `p` is the chance (a Predator rig raises it). `force` skips
+ * the chance and the first-catches rule (dev only).
  */
-export function ambushOf(zone, tags, it, caught, rand = Math.random, force = false) {
+export function ambushOf(zone, tags, it, caught, rand = Math.random, force = false, p = AMBUSH.p) {
   if (!it || it.kind === 'junk' || it.kind === 'treasure' || it.tier > 3) return null;
-  if (!force && (caught < AMBUSH.after || !(rand() < AMBUSH.p))) return null;
+  if (!force && (caught < AMBUSH.after || !(rand() < p))) return null;
   const list = ambushers(zone, tags);
   if (!list.length) return null;
   const x = pick(list, rand), kg = kgOf(x, Math.pow(rand(), 1.7));
@@ -379,13 +386,17 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 const gainOf = (F, d, stamina, final) => F.gain * (1 - d * 0.3) * (F.stamina ? 1 - F.stamina * 0.45 * stamina : 1) * (final ? 1.2 : 1);
 
-export function newFight(c, rand = Math.random) {
-  const it = c.item, tier = it.kind === 'junk' ? 0 : it.tier, F = FIGHT[tier];
-  return { tier, d: tier >= 3 ? c.diff * 0.75 : c.diff, kind: it.kind, F, zoneH: (it.kind === 'junk' ? 0.4 : 0.36) - 0.1 * c.diff, zone: 0, zv: 0, fish: 0.25, fv: 0, target: 0.5, next: 0.4, prog: tier >= 3 ? 0.4 : 0.33, tension: 0, stamina: 1, run: 0, runIn: F.runs ? F.runs[0] + rand() * (F.runs[1] - F.runs[0]) : Infinity, phase: F.phases ? 1 : 0, warn: false, inside: false, t: 0 };
+/**
+ * A fight for catch `c`. `rod` (roddata.js) shapes it: `fast` marks a hook quick enough for the rod's headstart and
+ * `ambush` a Legendary that took the first catch.
+ */
+export function newFight(c, rand = Math.random, { rod = null, fast = false, ambush = false } = {}) {
+  const it = c.item, tier = it.kind === 'junk' ? 0 : it.tier, F = FIGHT[tier], R = rod?.fight || null, A = ambush ? rod?.ambush : null, runs = A?.runs ?? 1, head = fast && rod?.fast;
+  return { tier, d: tier >= 3 ? c.diff * 0.75 : c.diff, kind: it.kind, F, R, runs, zoneH: ((it.kind === 'junk' ? 0.4 : 0.36) - 0.1 * c.diff) * (R?.bar ?? 1), zone: 0, zv: 0, fish: 0.25, fv: 0, target: 0.5, next: 0.4, prog: (tier >= 3 ? 0.4 : 0.33) + (head ? head.prog : 0), tension: A?.tension ?? 0, stamina: 1 - (head ? head.stamina : 0), run: 0, runIn: F.runs ? (F.runs[0] + rand() * (F.runs[1] - F.runs[0])) * runs : Infinity, phase: F.phases ? 1 : 0, warn: false, inside: false, red: false, t: 0 };
 }
 
 export function stepFight(m, dt, hold, rand = Math.random) {
-  const F = m.F, ev = [];
+  const F = m.F, R = m.R, rise = R?.rise ?? 1, drain = R?.drain ?? 1, ev = [];
   m.t += dt;
   m.zv += (hold ? 2.8 : -2.3) * dt;
   m.zone += m.zv * dt;
@@ -395,7 +406,7 @@ export function stepFight(m, dt, hold, rand = Math.random) {
   if (F.runs) {
     if (m.run > 0) {
       m.run -= dt;
-      m.tension += hold ? dt * (breaching ? 2.4 : 1.25 + 0.2 * m.tier) : -dt * 1.6;
+      m.tension += hold ? dt * (breaching ? 2.4 : 1.25 + 0.2 * m.tier) * rise : -dt * 1.6 * drain;
       if (hold) m.pulled = true;
       if (m.run <= 0) {
         m.run = 0;
@@ -403,13 +414,13 @@ export function stepFight(m, dt, hold, rand = Math.random) {
           m.prog = Math.min(0.999, m.prog + 0.14);
           ev.push('clean');
         }
-        m.runIn = breaching ? 2.4 + rand() * 1.6 : F.runs[0] + rand() * (F.runs[1] - F.runs[0]);
+        m.runIn = breaching ? 2.4 + rand() * 1.6 : (F.runs[0] + rand() * (F.runs[1] - F.runs[0])) * m.runs;
         m.target = clamp(m.fish + (rand() - 0.5) * 0.4, 0.1, 0.9);
         m.next = 0.6;
         ev.push('calm');
       }
     } else {
-      m.tension -= dt * 0.9;
+      m.tension -= R?.red && hold ? 0 : dt * 0.9 * drain;
       m.runIn -= dt;
       if (m.runIn < WARN && m.runIn + dt >= WARN) ev.push('warn');
       if (m.runIn <= 0) {
@@ -440,10 +451,11 @@ export function stepFight(m, dt, hold, rand = Math.random) {
   m.fv += (want - m.fv) * (1 - Math.exp(-(4 + m.d * 6 + (m.run > 0 ? 8 : 0)) * dt));
   m.fish = clamp(m.fish + m.fv * dt, 0.02, 0.98);
   m.inside = m.fish >= m.zone && m.fish <= m.zone + m.zoneH;
-  if (F.stamina) m.stamina = clamp(m.stamina + (m.inside ? -0.2 : 0.04) * dt, 0, 1);
+  m.red = !!R?.red && m.run <= 0 && m.tension >= R.red[0] && m.tension < R.red[1];
+  if (F.stamina) m.stamina = clamp(m.stamina + ((m.inside ? -0.2 : 0.04) - (m.red ? R.burn : 0)) * dt, 0, 1);
   const final = m.phase === 3;
-  const gain = gainOf(F, m.d, m.stamina, final);
-  const loss = (F.loss + m.d * 0.06) * (final ? 1.15 : 1);
+  const gain = gainOf(F, m.d, m.stamina, final) * (m.red ? R.gain : 1);
+  const loss = (F.loss + m.d * 0.06) * (final ? 1.15 : 1) * (R?.loss ?? 1);
   if (m.run <= 0) m.prog = clamp(m.prog + (m.inside ? gain : -loss) * dt, 0, 1);
   if (m.prog <= 0) {
     m.result = 'lost';

@@ -28,7 +28,17 @@ The default look is Grounded (`looks.js`): ACES tone mapping, contrast 0.12, sat
 
 ## Fog and haze
 
-`STYLE.fog` gives linear fog start and end per weather (clear 220 to 1900 m, fog 15 to 240 m), blended in log space and coloured with the horizon. Atmospheric perspective (height fog, aerial perspective, value and saturation falloff) builds on this curve and reads `QUALITY.atmosphere`.
+`STYLE.fog` gives linear fog start and end per weather (clear 220 to 1900 m, fog 15 to 240 m), blended in log space and coloured with the horizon. On top of it, every paint surface gets (`render/atmosphere.js`, `STYLE.atmosphere`):
+
+- Aerial perspective: `1 - exp(-d / 900 m)` (shorter when overcast) pulls colour up to 45% toward the air and takes up to 30% of its saturation. The air is the horizon colour plus a warm sun-side glow (`pow(cos, 8)` around the sun), strongest at golden hour.
+- Low mist: below 8 m (90 m in fog), thinning over 6 m above that, over a 180 m distance scale; 0.45 at dawn, 0.15 at night, 0.55 in fog, 0.12 in rain, capped at 0.6.
+- At night the air only lifts colour, never darkens it, so lamps and windows keep their punch.
+
+Shafts (`QUALITY.atmosphere` 2 and up) are a 16-tap screen-space march toward the sun through sky pixels, only at golden hour. Night bloom is the look's bloom times up to 1.5.
+
+## Grading
+
+`STYLE.grade` holds a gain and saturation per time of day (day, golden, night) and season, blended by the sun and the season clock and normalised to keep luminance, so grading shifts hue and never darkens. Golden is warm (+6% red, -10% blue, saturation 1.08), night cool (saturation 0.88), summer and fall warm, winter cool and a little desaturated, spring a touch greener.
 
 ## Contact occlusion
 
@@ -50,5 +60,5 @@ Variation is off on Low (`QUALITY.level` 0).
 ## Known offenders
 
 - Metals have no environment map, so metalness above about 0.4 reads near-black. The bronze statues and metal artworks were dropped to 0.35; keep new metals there or below.
-- Glass curtain walls are flat by day (one tint, no reflection). The materials pass should add a window atlas and a sky-tinted reflection term.
+- Glass used to read as flat white or black panes by day. `render/glass.js` now gives facade windows, curtain walls, storefronts, landmark glazing and the far building shell one reflection: a hazy horizon, clouds from the current cover, a dark ground band with a ragged skyline, and a slight per-pane tilt. By day the interior rooms dim toward grazing angles. New glass should use `withGlass` (or `glassEmission` in a custom shader), not metalness. Low keeps the old flat tint.
 - Water, pools and fountain spray use their own materials outside `paintMaterial`, so they miss variation and occlusion.

@@ -4,6 +4,8 @@ import { LOOK } from './looks.js';
 import { YEAR_DAYS } from '../core/gametime.js';
 import { blend } from './weathermix.js';
 import { STYLE } from './style.js';
+import { updateAtmosphere } from './atmosphere.js';
+import { updateGlass } from './glass.js';
 
 const DEG = Math.PI / 180;
 const LAT = 49.2605;
@@ -309,6 +311,8 @@ export class Sky {
     U.moonVis.value = (1 - day) * (1 - over * 0.6);
 
     this.updatePrecip(dt, camera, blend(mix, { rain: 1 }), blend(mix, { snow: 1 }));
+    updateAtmosphere({ hour: opts.hour, e, day, over, fog: blend(mix, { fog: 1 }), rain: blend(mix, { rain: 1 }), sunDir: dir, sunCol: U.sunCol.value });
+    updateGlass(over);
     return { glow: Math.min(1, smooth(0.18, -0.04, e) + over * 0.3 * (1 - day) + 0.15 * over), day, cover: cover * smooth(-0.05, 0.1, e) };
   }
 
