@@ -16,7 +16,8 @@ import { BOAT_FISH, offshoreZone } from './offshore.js';
 import { request } from '../../net/ledger.js';
 import { serverNow } from '../../net/account.js';
 import { weatherAt } from '../../core/gametime.js';
-import { LINE } from '../../economy/actions.js';
+import { LINE, BAG_MAX } from '../../economy/actions.js';
+import { items } from '../../economy/inventory.js';
 import { store } from '../../core/store.js';
 import { price } from '../../economy/prices.js';
 import { money, owns } from '../../economy/wallet.js';
@@ -474,6 +475,7 @@ export class Fishing {
       if (!r.ok) {
         this.bait = null;
         if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
+        else if (r.err === 'full') this.ctx.toast('Backpack full · sell something first', 1800);
       } else {
         cast.line = r.line;
       }
@@ -719,7 +721,7 @@ export class Fishing {
     const el = this.el.card, g = el.querySelector('.fc-grade'), star = starsOf({ x: x + (r.g === 3 ? 1 : 0) }) - starsOf({ x });
     if (el.hidden || el.dataset.id !== it.id) return;
     g.className = 'fc-grade g' + r.g;
-    g.innerHTML = '<b>' + GRADES[r.g] + '</b>' + (it.release ? '' : ' · ' + CONDITIONS[r.g]) + (star ? ' <i>' + (starsOf({ x: x + 1 }) === 2 ? '★★' : '★') + '</i>' : '') + (this.castRod?.streak && this.sk ? ' · ' + this.sk + ' in a row' : '');
+    g.innerHTML = '<b>' + GRADES[r.g] + '</b> · ' + CONDITIONS[r.g] + (star ? ' <i>' + (starsOf({ x: x + 1 }) === 2 ? '★★' : '★') + '</i>' : '') + (this.castRod?.streak && this.sk ? ' · ' + this.sk + ' in a row' : '');
     g.classList.add('pop');
     this.cardUntil = Math.max(this.cardUntil, performance.now() + 3500);
     autoclose(el, this.cardUntil - performance.now());
@@ -806,7 +808,7 @@ export class Fishing {
     el.querySelector('.fc-grade').textContent = '';
     el.querySelector('.fc-grade').className = 'fc-grade';
     el.querySelector('.fc-note').textContent = ok && it.msgs && c.msg !== undefined ? '\u201c' + it.msgs[c.msg] + '\u201d' : '';
-    el.querySelector('.fc-price').textContent = !ok ? '' : it.release ? 'Released' : money(price({ k: 'catch', id: it.id, kg: c.kg, shiny: c.shiny }));
+    el.querySelector('.fc-price').textContent = !ok ? '' : it.release ? 'Released · photo ' + money(price({ k: 'photo', id: it.id, kg: c.kg, shiny: c.shiny })) : money(price({ k: 'catch', id: it.id, kg: c.kg, shiny: c.shiny }));
     el.hidden = false;
     el.classList.remove('pop');
     void el.offsetWidth;
@@ -848,6 +850,7 @@ export class Fishing {
       case 'idle':
         if (this.view.item) tilt = 0.55;
         if (pressed && performance.now() < (this.windUntil || 0)) this.ctx.toast('Line still coming in', 1000);
+        else if (pressed && items().length >= BAG_MAX) this.ctx.toast('Backpack full · sell something first', 1800);
         else if (pressed) this.setState('charge');
         break;
       case 'charge':
