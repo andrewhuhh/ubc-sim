@@ -6,9 +6,9 @@ const BUDGET_MS = 3;
 const slot = (i) => ((i % SPAN) + SPAN) % SPAN;
 
 /**
- * ?tiles=1: a full-resolution map texture (ground cover, grass mask) for the 3×3 tiles around the player. Each tile paints into slot (i mod 3,
+ * ?tiles=1: a full-resolution map texture (ground cover, grass mask) for the 3x3 tiles around the player. Each tile paints into slot (i mod 3,
  * j mod 3) of one canvas, so the texture repeats every 3 tiles and moving one tile repaints only the tiles that
- * entered, a few ms a frame (all at once when the new window doesn't overlap the old one, as on a teleport). The shader samples it (uNearMap at world xz × uNearScale) inside uNearWin only. `tex` sets texture options.
+ * entered, a few ms a frame (all at once when the new window doesn't overlap the old one, as on a teleport). The shader samples it (uNearMap at world xz times uNearScale) inside uNearWin only. `tex` sets texture options.
  * Set `draw(g, tx, tz, scale, i, j)` to paint tile (i, j) before the first update.
  */
 export class NearCover {

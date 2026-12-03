@@ -6,11 +6,13 @@ import { heldBalance, onHold, money } from '../economy/wallet.js';
 
 const COUNT = 0.6, HOLD = 1800;
 
+const trim = (c) => money(c).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+
 /** $12,345.67 below $100K, then $123.4K and $1.25M. */
 export function cash(cents) {
   const d = cents / 100;
-  if (d >= 999_950) return '$' + +(d / 1e6).toFixed(2) + 'M';
-  if (d >= 1e5) return '$' + +(d / 1e3).toFixed(1) + 'K';
+  if (d >= 999_950) return trim(Math.round(d / 1e4)) + 'M';
+  if (d >= 1e5) return trim(Math.round(d / 100) * 10) + 'K';
   return money(cents);
 }
 

@@ -130,3 +130,36 @@ export function icon(name, cls = '') {
 export function mountIcons(root = document) {
   for (const el of root.querySelectorAll('i[data-icon]')) el.outerHTML = icon(el.dataset.icon, el.className);
 }
+
+const SHAPES = new Map();
+
+// Draws the icon on a 2D canvas context at (x, y), size px square, in the context's current stroke style (or fill,
+// when filled). Reads the same markup as icon(), so canvas art and DOM art stay one set.
+export function drawIcon(g, name, x, y, size, filled = false) {
+  let shapes = SHAPES.get(name);
+  if (!shapes) {
+    shapes = [];
+    for (const [, tag, attrs] of PATHS[name].matchAll(/<(path|circle|rect|line|polyline)\s([^>]*)\/>/g)) {
+      const a = Object.fromEntries([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+      const p = new Path2D();
+      if (tag === 'path') p.addPath(new Path2D(a.d));
+      else if (tag === 'circle') p.arc(+a.cx, +a.cy, +a.r, 0, Math.PI * 2);
+      else if (tag === 'rect') p.roundRect(+a.x, +a.y, +a.width, +a.height, +(a.rx || 0));
+      else if (tag === 'line') { p.moveTo(+a.x1, +a.y1); p.lineTo(+a.x2, +a.y2); }
+      else { const pts = a.points.trim().split(/[\s,]+/).map(Number); p.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) p.lineTo(pts[i], pts[i + 1]); }
+      shapes.push(p);
+    }
+    SHAPES.set(name, shapes);
+  }
+  g.save();
+  g.translate(x, y);
+  g.scale(size / 24, size / 24);
+  g.lineWidth = 1.75;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (const p of shapes) {
+    if (filled) g.fill(p);
+    g.stroke(p);
+  }
+  g.restore();
+}

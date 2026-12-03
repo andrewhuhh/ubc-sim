@@ -12,7 +12,7 @@ import { npcRay } from '../npc/npcbody.js';
 import { packRest, unpackRest } from '../render/bodypaint.js';
 import { hitTargets } from '../core/targets.js';
 import { stat } from '../core/stats.js';
-import { earn, collect } from '../economy/wallet.js';
+import { earn, collect, money } from '../economy/wallet.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 
 const THROW = 21, VM_FOV = 65, SWAP = 0.28, HELD_FOR = 12;
@@ -578,7 +578,7 @@ export class Paintball {
     if (!pos) return;
     const el = document.createElement('div');
     el.className = 'pb-cash';
-    el.textContent = '+$' + dollars;
+    el.textContent = '+' + money(Math.round(dollars * 100));
     el.style.opacity = '0';
     this.el.screen.append(el);
     this.cues.push({ el, at: new THREE.Vector3(pos.x, pos.y + height + 0.3, pos.z), t: 0 });

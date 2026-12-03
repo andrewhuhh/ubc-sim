@@ -3,6 +3,7 @@ import { Site, Cast, box, cyl, propMaterial, signMaterial, keyChip, npcLook, pic
 import { isTyping, clamp, loadBest, saveBest } from '../kit/clubkit.js';
 import { earn, money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
+import { icon } from '../../ui/kit/icons.js';
 
 const FIRST = ['Maya', 'Ethan', 'Sofia', 'Liam', 'Noah', 'Chloe', 'Arjun', 'Hannah', 'Kai', 'Lucas', 'Isla', 'Grace', 'Diego', 'Ben', 'Amara', 'Nadia', 'Sam', 'Yuna', 'Ava', 'Theo', 'Hiro', 'Ruby', 'Minh', 'Omar', 'Wren'];
 const THANKS = ['Thank you!', 'Perfect, thanks!', 'You\'re a lifesaver.', 'Smells amazing, thanks!', 'Exactly what I needed before my midterm.'];
@@ -289,7 +290,7 @@ export class BlueChip {
     const ticket = ready ? c.order.map((id) => {
       const m = B.menu.find((x) => x.id === id), k = tray.indexOf(id);
       if (k >= 0) tray.splice(k, 1);
-      return '<li class="' + (k >= 0 ? 'done' : '') + '"><span>' + m.name + '</span><b>' + (k >= 0 ? '✓' : money(m.price)) + '</b></li>';
+      return '<li class="' + (k >= 0 ? 'done' : '') + '"><span>' + m.name + '</span><b>' + (k >= 0 ? icon('check', 'sm') : money(m.price)) + '</b></li>';
     }).join('') : '<li><span>Waiting for the next customer…</span></li>';
     const pat = ready ? clamp(c.patience / c.max, 0, 1) : 0;
     return '<div class="ch-head"><span>' + B.name + (sh.rush ? ' · <em class="bc-rush">Lunch rush</em>' : '') + '</span><b class="ch-time">' + Math.ceil(sh.left) + 's</b></div>'

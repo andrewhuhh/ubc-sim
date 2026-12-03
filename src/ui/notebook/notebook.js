@@ -6,6 +6,7 @@ import { CROPS, TIERS as GROWN_TIERS, formatMeasure } from '../../activities/far
 import { onBag } from '../../economy/inventory.js';
 import { stats, stat, best, onStat } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
+import { icon } from '../kit/icons.js';
 import { INTERIORS } from '../../interiors/interiors.js';
 import { districtOpen } from '../../core/district.js';
 import { PAINTBALL_OPEN } from '../../core/flags.js';
@@ -231,7 +232,7 @@ export class Notebook {
   contents(list) {
     const f = this.data.found, n = list.filter((a) => f[a.id]).length;
     return '<p class="nb-owner">Property of<b>' + esc(this.name?.() || 'a UBC student') + '</b></p><h1>Things to do</h1><p class="nb-where">' + (n ? 'Plenty more out there.' : 'Nothing written down yet. Go explore.') + '</p><ol class="nb-index">'
-      + list.map((a) => '<li class="' + (f[a.id] ? 'on' : '') + '"><button type="button" data-go="a:' + a.id + '" title="' + esc(f[a.id] ? a.name : a.rumour) + '">' + (f[a.id] ? esc(a.name) : '???') + '</button>' + (f[a.id] ? '<em>' + a.stamps.filter((s) => this.data.stamps[s.id]).map(() => '★').join('') + '</em>' : '') + '</li>').join('') + '</ol>';
+      + list.map((a) => '<li class="' + (f[a.id] ? 'on' : '') + '"><button type="button" data-go="a:' + a.id + '" title="' + esc(f[a.id] ? a.name : a.rumour) + '">' + (f[a.id] ? esc(a.name) : '???') + '</button>' + (f[a.id] ? '<em>' + a.stamps.filter((s) => this.data.stamps[s.id]).map(() => icon('star', 'sm')).join('') + '</em>' : '') + '</li>').join('') + '</ol>';
   }
 
   stamp(s, a) {
@@ -284,12 +285,12 @@ export class Notebook {
       if (!e) return this.entry({ key, no, sketch: fishSketch(it), hint: dexHint(it) });
       const learned = dexLearned(it, e), tier = it.kind === 'junk' ? 'Junk' : TIERS[it.tier];
       const stars = starsOf(e), rod = store.get('rodFinish', null) === it.id;
-      const flags = (e.s ? ' <i class="nb-flag shiny" title="Shiny">✦' + (e.s > 1 ? e.s : '') + '</i>' : '') + (e.p ? ' <i class="nb-flag perfect" title="Caught on a perfect cast">◎' + (e.p > 1 ? e.p : '') + '</i>' : '') + (stars ? ' <i class="nb-flag star" title="Mastery">' + '★★☆'.slice(2 - stars, 4 - stars) + '</i>' : '');
+      const flags = (e.s ? ' <i class="nb-flag shiny" title="Shiny">' + icon('sparkles', 'sm') + (e.s > 1 ? e.s : '') + '</i>' : '') + (e.p ? ' <i class="nb-flag perfect" title="Caught on a perfect cast">' + icon('target', 'sm') + (e.p > 1 ? e.p : '') + '</i>' : '') + (stars ? ' <i class="nb-flag star" title="Mastery">' + icon('star', 'sm on') + icon('star', stars === 2 ? 'sm on' : 'sm') + '</i>' : '');
       return this.entry({
         key, no, name: it.name, wet: this.wet.has(key), snap: this.snap('fish', it), sketch: fishSketch(it), cls: 't' + it.tier,
         lines: [
           '<span class="nb-rar">' + tier + '</span>' + flags,
-          (it.kind === 'fish' || it.kind === 'crab' ? 'Caught' : 'Found') + ' <b>×' + e.n + '</b>' + (e.kg ? ' · best <b>' + fmtKg(e.kg) + '</b>' + (e.cm ? ', ' + e.cm + ' cm' : '') : '') + (e.g ? ' · <span class="nb-cond c' + e.g + '">' + CONDITIONS[e.g] + '</span>' : ''),
+          (it.kind === 'fish' || it.kind === 'crab' ? 'Caught' : 'Found') + ' <b>' + icon('x', 'sm') + e.n + '</b>' + (e.kg ? ' · best <b>' + fmtKg(e.kg) + '</b>' + (e.cm ? ', ' + e.cm + ' cm' : '') : '') + (e.g ? ' · <span class="nb-cond c' + e.g + '">' + CONDITIONS[e.g] + '</span>' : ''),
           stars === 2 ? '<button type="button" class="nb-finish' + (rod ? ' on' : '') + '" data-finish="' + it.id + '">' + (rod ? 'On your rod' : 'Rod finish') + '</button>' : null,
           e.first ? 'First ' + date(e.first) + (e.at ? ', ' + esc(e.at) : '') : null,
           learned.where || learned.when ? 'Bites ' + [learned.where && 'at ' + esc(learned.where), learned.when && esc(learned.when)].filter(Boolean).join(', ') : null,
@@ -312,7 +313,7 @@ export class Notebook {
     const rec = S.farming.records || {};
     return (first ? '<h2 class="nb-group">Grown at the farm</h2>' : '') + '<div class="nb-specimens plants">' + list.map((c) => {
       const v = rec[c.id], on = Number.isFinite(v);
-      return '<figure class="' + (on ? 'on' : '') + '"><span class="nb-emoji">' + (on ? c.icon : '?') + '</span><figcaption>' + (on ? esc(c.name) + '<small>' + GROWN_TIERS[c.tier] + ' · best ' + esc(formatMeasure(c, v)) + '</small>' : '???') + '</figcaption></figure>';
+      return '<figure class="' + (on ? 'on' : '') + '"><span class="nb-emoji">' + (on ? icon(c.icon, 'xl') : '?') + '</span><figcaption>' + (on ? esc(c.name) + '<small>' + GROWN_TIERS[c.tier] + ' · best ' + esc(formatMeasure(c, v)) + '</small>' : '???') + '</figcaption></figure>';
     }).join('') + '</div>';
   }
 

@@ -15,6 +15,7 @@ import { now as realNow, clock, HOUR } from '../../core/realtime.js';
 import { Studio } from '../../render/studio.js';
 import { price } from '../../economy/prices.js';
 import { money } from '../../economy/wallet.js';
+import { drawIcon } from '../../ui/kit/icons.js';
 
 const STORE_KEY = 'farming';
 const SEED_WINDOW_MS = HOUR;
@@ -87,8 +88,8 @@ function drawerTag(g, w, h, { crop, hidden, claimed, focus, name }) {
   g.fillRect(0, 0, 14, h);
   g.textBaseline = 'middle';
   g.textAlign = 'left';
-  g.font = '44px system-ui, sans-serif';
-  g.fillText(hidden ? '❔' : crop.icon, 28, h / 2);
+  g.strokeStyle = claimed ? '#9a9482' : '#3b3326';
+  drawIcon(g, hidden ? 'circle-help' : crop.icon, 28, h / 2 - 22, 44);
   g.fillStyle = claimed ? '#7d7868' : '#1d1d1f';
   g.font = '800 26px system-ui, sans-serif';
   g.fillText(name, 92, 40, w - 104);

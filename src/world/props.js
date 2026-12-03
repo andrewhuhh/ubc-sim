@@ -9,7 +9,7 @@ const sturdy = new Map();
 
 /**
  * Tags collider shapes as one prop of `kind` (see world/propdata.js). Sturdy and soft kinds need no `src`. A breakable
- * passes `src`: { x, y, z (base), h (height), m (Matrix4 placing the model's base), model (pool key), make() → Object3D
+ * passes `src`: { x, y, z (base), h (height), m (Matrix4 placing the model's base), model (pool key), make() returning an Object3D
  * drawn from that base, hide(), show(), and optionally axis [ux, uz], a hinge it always falls across, and rest, its
  * angle once down }.
  */

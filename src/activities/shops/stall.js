@@ -10,6 +10,7 @@ import { rodGeometry, rodLook } from '../fishing/rodmodel.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
 import { makeParcel } from '../../ui/parcels/parcelmodels.js';
+import { drawIcon } from '../../ui/kit/icons.js';
 import { Thumbs } from '../../render/dressroom.js';
 
 // A seller's counter in the world: the boxes as parcels by tier with price tags, a We-buy tray where sold items
@@ -253,7 +254,9 @@ export class Stall {
       if (info.glut) {
         y += 56;
         chalk(g, info.glut.name, 40, y, 30, '#f4f1e8', 'left', w - 220);
-        chalk(g, short(info.glut.price) + ' ↓', w - 40, y, 36, '#ff8a8a', 'right');
+        chalk(g, short(info.glut.price), w - 80, y, 36, '#ff8a8a', 'right');
+        g.strokeStyle = '#ff8a8a';
+        drawIcon(g, 'arrow-down', w - 72, y - 16, 32);
         y += 42;
         const was = short(info.glut.was);
         chalk(g, was, 40, y, 28, '#c9c9c0');
