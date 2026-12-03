@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Settings → Display → Frame rate caps the game at 30, 60 (the default), 90 or 120 frames a second, or Display to draw every refresh as before. On a high-refresh monitor this cuts GPU load by more than half.
 - Streaming step 2: `world/owner.js` ownership scopes. Colliders and light emitters registered inside `own(key, fn)` are recorded under that key, and `release(key)` removes them all, which is how a streamed tile will unload; `tools/owner-check.mjs` proves it for four builders. Nothing calls it in the game yet.
 - World tiles, step 1 of streaming: the deploy bakes the campus data into 512 m tiles (`tools/bake-world.mjs`, checked by `tools/world-check.mjs`), and `?tiles=1` loads the world from them instead of `campus.json`. Without the flag nothing changes.
 - `docs/PERF.md` says how to run the bench on a real phone, since the phone runs were skipped.
