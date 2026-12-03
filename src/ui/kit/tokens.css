@@ -19,7 +19,7 @@
   Surfaces     --ui-surface (panels), --ui-surface-hud (over the world), --ui-sunken, --ui-raised (+ -hover),
                --ui-tint (a quiet card on a surface: groups, phone cards), --ui-deep (a full-screen backdrop: phone)
                edges: --ui-line (1 px edge), --ui-line-soft (dividers), --ui-lip (inner top highlight),
-               --ui-accent-edge (2 px gold top edge), --ui-halo (night rim, none by day)
+               --ui-accent-edge (1 px gold ring, any radius), --ui-accent-top (2 px gold top edge, square corners only), --ui-halo (night rim, none by day)
                .ui-print scopes a printed in-world material (notebook, guidebook) back to light paper.
   Text         --ui-text, -2, -3, --ui-text-strong on surfaces; --ui-hud-ink over the world; --ui-on-gold on gold
   Elevation    --ui-shadow-0 (flat), -sm (HUD), --ui-shadow (panels), -lg (dialogs, phone), --ui-ring (focus)
@@ -147,7 +147,8 @@
   --ui-line: rgba(255, 255, 255, 0.16);
   --ui-line-soft: rgba(255, 255, 255, 0.09);
   --ui-lip: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  --ui-accent-edge: inset 0 2px 0 var(--ui-gold);
+  --ui-accent-edge: inset 0 0 0 1px var(--ui-gold);
+  --ui-accent-top: inset 0 2px 0 var(--ui-gold);
   --ui-halo: 0 0 0 transparent;
   /*
     Text pairs (contrast on --ui-surface over a dark scene, WCAG AA needs 4.5):

@@ -13,7 +13,7 @@
     html, body { height: auto; overflow: visible; }
     body { margin: 0; background: var(--ui-deep); color: var(--ui-text); font: var(--ui-w-regular) var(--ui-t-md) / var(--ui-lh-body) var(--ui-font); }
     :root { --sc-bg: var(--ui-hud-ink); --sc-grid: rgba(255, 64, 160, 0.22); --sc-grid-4: rgba(255, 64, 160, 0.5); }
-    .sc-bar { position: sticky; top: 0; z-index: var(--ui-z-panel); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap) var(--ui-section); padding: var(--ui-inset-sm) var(--ui-inset-lg); border-bottom: var(--ui-border); background: var(--ui-surface); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm); backdrop-filter: blur(var(--ui-blur-lg)); }
+    .sc-bar { position: sticky; top: 0; z-index: var(--ui-z-panel); display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap) var(--ui-section); padding: var(--ui-inset-sm) var(--ui-inset-lg); border-bottom: var(--ui-border); background: var(--ui-surface); box-shadow: var(--ui-accent-top), var(--ui-shadow-sm); backdrop-filter: blur(var(--ui-blur-lg)); }
     .sc-bar h1 { margin: 0 auto 0 0; color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; }
     .sc-ctl { display: flex; align-items: center; gap: var(--ui-gap-sm); color: var(--ui-text-2); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-transform: uppercase; }
     .sc-nav { display: flex; gap: var(--ui-gap); }
@@ -114,7 +114,7 @@
         <article class="sc-spec" data-id="P-08" data-title="Edges and gold rules"><div class="sc-body sc-grid" style="grid-template-columns: repeat(2, 1fr); gap: var(--ui-gap)">
           <div class="sc-level" style="background: var(--ui-surface)"><b>Edge</b><small>border · line</small></div>
           <div class="sc-level" style="background: var(--ui-raised); box-shadow: var(--ui-lip)"><b>Lip</b><small>1 px inner top</small></div>
-          <div class="sc-level" style="background: var(--ui-surface-hud); box-shadow: var(--ui-accent-edge)"><b>Accent edge</b><small>2 px gold top</small></div>
+          <div class="sc-level" style="background: var(--ui-surface-hud); border-radius: var(--ui-r-lg); box-shadow: var(--ui-accent-edge)"><b>Accent edge</b><small>1 px gold ring</small></div><div class="sc-level" style="background: var(--ui-surface-hud); border-radius: 0; box-shadow: var(--ui-accent-top)"><b>Accent top</b><small>square corners only</small></div>
           <div class="sc-level" style="background: var(--ui-surface-hud); box-shadow: var(--ui-halo)"><b>Halo</b><small>night look only</small></div>
           <div class="sc-level" style="background: var(--ui-surface); box-shadow: var(--ui-ring)"><b>Focus ring</b><small>ring</small></div>
           <div class="sc-level" style="background: var(--ui-surface)"><b>Divider</b><hr style="width: 100%; margin: var(--ui-s1) 0; border: 0; border-top: var(--ui-bw) solid var(--ui-line-soft)"><small>line-soft</small></div>
