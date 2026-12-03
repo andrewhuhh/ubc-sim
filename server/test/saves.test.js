@@ -25,13 +25,20 @@ const queued = (dev) => [...dev.ls.m].filter(([k]) => k.startsWith('ubcsim.ledge
 const jar = { token: null };
 let current = null;
 const apiDown = { on: false, lose: false };
+/** `drop`: PUTs whose answer is lost after the Worker took them. `before`: runs ahead of each PUT /api/save. */
+const net = { drop: 0, before: null };
 
 globalThis.document = { hidden: false, addEventListener() {} };
 globalThis.fetch = async (url, init = {}) => {
   if (apiDown.on) throw new TypeError('Failed to fetch');
   const headers = new Headers(init.headers);
   if (current.token) headers.set('Cookie', SESSION_COOKIE + '=' + current.token);
+  if (init.method === 'PUT' && url.endsWith('/save') && net.before) await net.before(current.token);
   const res = await worker.fetch(new Request('https://ubcsim.test' + url, { method: init.method, headers, body: init.body }), env);
+  if (init.method === 'PUT' && net.drop > 0) {
+    net.drop--;
+    throw new TypeError('Failed to fetch');
+  }
   if (apiDown.lose) throw new TypeError('Failed to fetch');
   const set = res.headers.get('Set-Cookie');
   if (set) current.token = new RegExp(SESSION_COOKIE + '=([^;]+)').exec(set)[1];
@@ -89,6 +96,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   apiDown.on = false;
   apiDown.lose = false;
+  Object.assign(net, { drop: 0, before: null });
   jar.token = null;
 });
 afterEach(() => {
@@ -166,6 +174,179 @@ describe('saves: two devices on one account', () => {
     const b = await boot(device(a.token));
     await use(b, ({ saves }) => expect(saves.get('trials')).toEqual({ loop: { t: 61.2 } }));
     expect(b.ls.getItem('ubcsim.trials')).toBe(JSON.stringify({ loop: { t: 61.2 } }));
+  });
+});
+
+describe('saves: lost answers and repeated conflicts', () => {
+  const caught = async (dev) => (await server(dev)).data.sections.notebook.keys.stats['fish.caught'];
+  const bump = (dev) => use(dev, ({ saves }) => saves.set('stats', { 'fish.caught': saves.get('stats', {})['fish.caught'] + 1 }));
+
+  it('counts a write whose answer was lost once', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1 });
+      await flush();
+    });
+    await bump(a);
+    net.drop = 1;
+    await use(a, ({ flush }) => flush());
+    expect(await caught(a)).toBe(2);
+    await bump(a);
+    await use(a, ({ flush }) => flush());
+    expect(await caught(a)).toBe(3);
+    await use(a, ({ saves, sync }) => {
+      expect(saves.get('stats')).toEqual({ 'fish.caught': 3 });
+      expect(sync.pending).toBe(0);
+    });
+  });
+
+  it('counts a write whose answer was lost once across a reload', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1 });
+      await flush();
+    });
+    await bump(a);
+    net.drop = 1;
+    await use(a, ({ flush }) => flush());
+    await bump(a);
+    await boot(a);
+    expect(await caught(a)).toBe(3);
+  });
+
+  /** Another device's writes straight to the Worker: `n` PUTs, each from its own writer id unless `writer` names one. */
+  const others = async (token, n, writer) => {
+    const req = (method, headers = {}, body) => worker.fetch(new Request('https://ubcsim.test/api/save', { method, headers: { Cookie: SESSION_COOKIE + '=' + token, ...headers }, body }), env);
+    for (let i = 0; i < n; i++) {
+      const { version } = await (await req('GET')).json();
+      const put = await req('PUT', { 'If-Match': '"' + version + '"', 'Content-Type': 'application/json', 'Save-Write': (writer || 'other' + i) + ':w' + i }, JSON.stringify({ v: 2, sections: { waypoints: { v: 1, keys: { waypoints: [[i, 0]] } } } }));
+      expect(put.status).toBe(200);
+    }
+  };
+
+  it('counts a lost write once after a delay, a reload and 20 writes from other devices', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1 });
+      await flush();
+    });
+    await bump(a);
+    net.drop = 1;
+    await use(a, ({ flush }) => flush());
+    await bump(a);
+    await others(a.token, 10, 'phone');
+    await others(a.token, 10);
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    await boot(a);
+    expect(await caught(a)).toBe(3);
+    await use(a, ({ sync }) => expect(sync.pending).toBe(0));
+  });
+
+  it('settles a lost write before sending again, even after failing offline', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1 });
+      await flush();
+    });
+    await bump(a);
+    net.drop = 1;
+    await use(a, ({ flush }) => flush());
+    apiDown.on = true;
+    for (let i = 0; i < 6; i++) {
+      await bump(a);
+      await vi.advanceTimersByTimeAsync(130000);
+    }
+    await others(a.token, 3);
+    apiDown.on = false;
+    await vi.advanceTimersByTimeAsync(130000);
+    expect(await caught(a)).toBe(8);
+  });
+
+  it('keeps both the local and the remote increments after a lost answer and 70 other writers', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1, 'bus.rides': 1 });
+      await flush();
+    });
+    await use(a, ({ saves }) => saves.set('stats', { 'fish.caught': 2, 'bus.rides': 1 }));
+    net.drop = 1;
+    await use(a, ({ flush }) => flush());
+    await use(a, ({ saves }) => saves.set('stats', { 'fish.caught': 3, 'bus.rides': 1 }));
+    const b = await boot(device(a.token));
+    for (let i = 0; i < 70; i++) {
+      await use(b, ({ saves, flush }) => {
+        const s = saves.get('stats');
+        saves.set('stats', { ...s, 'fish.caught': s['fish.caught'] + 1, 'bus.rides': s['bus.rides'] + 1 });
+        return flush();
+      });
+      if (i % 10 === 9) await boot(b);
+    }
+    await others(a.token, 70);
+    await boot(a);
+    expect((await server(a)).data.sections.notebook.keys.stats).toEqual({ 'fish.caught': 73, 'bus.rides': 71 });
+    await use(a, ({ saves }) => expect(saves.get('stats')).toEqual({ 'fish.caught': 73, 'bus.rides': 71 }));
+    expect(a.ls.getItem('ubcsim.saveConflict')).toBeNull();
+  });
+
+  it('retires the receipts this device has acknowledged', async () => {
+    const a = await boot(device());
+    for (let i = 1; i <= 3; i++) {
+      await use(a, async ({ saves, flush }) => {
+        saves.set('stats', { 'fish.caught': i });
+        await flush();
+      });
+      await boot(a);
+    }
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 4 });
+      await flush();
+    });
+    expect(Object.keys((await server(a)).writes)).toHaveLength(1);
+  });
+
+  it('keeps a recoverable local copy when the server dropped the receipt', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1 });
+      await flush();
+    });
+    await bump(a);
+    net.drop = 1;
+    await use(a, ({ flush }) => flush());
+    await bump(a);
+    await others(a.token, 515);
+    await boot(a);
+    expect(await caught(a)).toBe(3);
+    expect(JSON.parse(a.ls.getItem('ubcsim.saveConflict')).sections.notebook.stats).toEqual({ 'fish.caught': 3 });
+  });
+
+  it('converges after four conflicts in a row once an old client stops writing', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1 });
+      await flush();
+    });
+    let left = 4;
+    net.before = async (token) => {
+      if (!left) return;
+      left--;
+      const req = (method, headers = {}, body) => worker.fetch(new Request('https://ubcsim.test/api/save', { method, headers: { Cookie: SESSION_COOKIE + '=' + token, ...headers }, body }), env);
+      const { version } = await (await req('GET')).json();
+      const put = await req('PUT', { 'If-Match': '"' + version + '"', 'Content-Type': 'application/json' }, JSON.stringify({ v: 2, sections: { waypoints: { v: 1, keys: { waypoints: [[left, 0]] } } } }));
+      expect(put.status).toBe(200);
+    };
+    await bump(a);
+    await use(a, ({ flush }) => flush());
+    expect(left).toBe(0);
+    await vi.advanceTimersByTimeAsync(10000);
+    const got = await server(a);
+    expect(got.data.sections.notebook.keys.stats).toEqual({ 'fish.caught': 2 });
+    expect(got.data.sections.waypoints.keys.waypoints).toEqual([[0, 0]]);
+    await use(a, ({ saves, sync }) => {
+      expect(saves.get('waypoints')).toEqual([[0, 0]]);
+      expect(sync).toMatchObject({ pending: 0, error: false });
+    });
+    expect(JSON.parse(a.ls.getItem('ubcsim.cloud')).version).toBe(got.version);
   });
 });
 
