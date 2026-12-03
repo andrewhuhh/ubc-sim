@@ -557,7 +557,8 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 #fish-reel.run .fr-track, #fish-reel.thrash .fr-track { box-shadow: 0 0 0 var(--ui-bw-strong) var(--ui-red); }
 .fr-zone { position: absolute; left: 0; right: 0; border-radius: var(--ui-r-pill); background: rgba(168, 230, 160, 0.55); }
 .fr-zone.on { background: rgba(140, 230, 120, 0.95); }
-.fr-fish { position: absolute; left: 50%; width: var(--ui-s3); height: var(--ui-s3); border-radius: var(--ui-r-pill); background: var(--tier, var(--ui-hud-ink)); box-shadow: 0 0 0 var(--ui-bw-strong) var(--ui-hud-ink); transform: translate(-50%, 50%); }
+.fr-fish { position: absolute; left: 50%; width: var(--ui-s6); line-height: 0; color: var(--ui-hud-ink); transform: translate(-50%, 50%); filter: drop-shadow(0 0 var(--ui-s0) var(--tier, var(--ui-hud-ink))) var(--ui-hud-drop); pointer-events: none; }
+.fr-fish svg { width: 100%; height: auto; fill: currentColor; }
 .fr-line { display: none; position: relative; width: var(--ui-s1); height: 100%; border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); overflow: hidden; }
 #fish-reel.fight .fr-line { display: block; }
 .fr-line i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(to top, var(--ui-gold), var(--ui-red)); }

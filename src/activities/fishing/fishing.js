@@ -46,6 +46,15 @@ const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!',
 const ALERT_KIND = { coil: 'warn', unwind: 'clean', tangle: 'run', ink: 'warn', thrash: 'run', slack: 'clean', cut: 'run' };
 /** A hook this soon after a nibble (ms) strikes at the nibble and loses the bait. */
 const NIB_TELL = 450;
+/** The catch on the reel rail, one white silhouette per tier (common to Fabled); junk shows as a common. */
+const RAIL_FISH = [
+  'M7 10C10 6.5 16 6.5 19 10C16 13.5 10 13.5 7 10ZM18.5 10L24 6.5V13.5Z',
+  'M4 10C8 4.5 17 4.5 22 10C17 15.5 8 15.5 4 10ZM21.5 10L28 4.5L27 10L28 15.5Z',
+  'M3 10C7 4.5 17 4.5 22 10C17 15.5 7 15.5 3 10ZM21.5 10L29 3.5L27.5 10L29 16.5ZM9 5.6L14 1.5L17 5.4ZM10 14.6L13 18L15 14.8Z',
+  'M2 10C7 5 19 4 25 9.5C19 15 7 15 2 10ZM24 9.5L31 3L28.5 10L31 17ZM7 6.4L9.5 2L11.5 5.4L14 1.5L16 5L18.5 2.2L19.5 6Z',
+  'M1 11C6 7 16 6 24 9L31 3.5L29 11L31 17.5L24 13C16 16 6 15 1 11ZM10.5 7.3L15 0.5L18.5 7ZM13 14.8L16 19L18 14.6Z',
+  'M2 14C5 5 9 5 12 12S19 19 22 11C24 6 27 4.5 30 6.5L31 9.5L28 9C26.5 9.5 25.5 11 25 13C22 21 15 21 12 15S6 8 4.5 14Z',
+].map((d) => '<svg viewBox="0 0 32 20" aria-hidden="true"><path d="' + d + '"/></svg>');
 /** The mouse button, plus the Cast / reel key when one is bound. */
 const castKeys = () => '<kbd>LMB</kbd>' + (K.bound('cast')[0] ? ' or ' + K.hint('cast') : '');
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
@@ -572,6 +581,7 @@ export class Fishing {
     const fab = c.item.tier === 5, m = (this.mg = fab ? newFabledFight(c, this.rand) : newFight(c, this.rand, opts));
     this.q = { r, in: 0, run: 0, s: 0, l: 0, out: 0, hi: false };
     this.el.reel.style.setProperty('--tier', TIER_COLORS[m.tier]);
+    this.el.fishEl.innerHTML = RAIL_FISH[c.item.kind === 'junk' ? 0 : m.tier];
     this.el.reel.className = 'tier' + m.tier + (m.F.runs ? ' fight' : '') + (m.phase ? ' legend' : '') + (m.R?.red ? ' redline' : '') + (fab ? ' fabled' : '');
     this.sweepKeys.left = this.sweepKeys.right = false;
     this.release = null;
