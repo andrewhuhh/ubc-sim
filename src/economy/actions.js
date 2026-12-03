@@ -4,13 +4,14 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice } from './prices.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { earnPct, sellPct, incomePct, tuneBite } from './gear.js';
 import { HOUR } from '../core/realtime.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
+import { researchShop } from '../activities/shops/researchdata.js';
 import { BOOKSTORE } from '../activities/venues/venuedata.js';
 import { BY_ID as FISH, LOOT, LEARN, TEMPERS, AMBUSH, SHINY_ODDS, conditions, roll, recordCatch, bitePlan, catchOf, parOf, gradeOf, temperOf, ambushOf } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
@@ -107,8 +108,16 @@ export function satOf(shops, shopId, key, now, half = GLUT.half) {
   return s ? s[0] * Math.pow(0.5, (now - s[1]) / half) : 0;
 }
 
-/** The price a shop pays for one item when it has bought `sat` of its kind lately, in cents (0 when it doesn't buy it). */
+/** Whether a shop (or a researcher, researchdata.js) buys an item: researchers only take Epic and Legendary photos. */
+export const buysItem = (shop, e) => !!itemOf(e) && !!shop.buys[category(e)] && (!shop.research || researchPrice(e) > 0);
+
+/**
+ * The price a shop pays for one item when it has bought `sat` of its kind lately, in cents (0 when it doesn't buy it).
+ * Photos sell at one flat rate (prices.js PHOTO), with no time, weather or glut change.
+ */
 export function quote(shop, e, m, sat) {
+  if (!buysItem(shop, e)) return 0;
+  if (e.k === 'photo') return shop.research ? researchPrice(e) : price(e);
   const mult = shop.buys[category(e)];
   return mult ? Math.max(1, Math.round(price(e) * mult * m * Math.max(GLUT.floor, 1 / (1 + GLUT.slope * sat)))) : 0;
 }
@@ -122,12 +131,12 @@ export function cleanItem(it) {
   const def = it.k !== 'basket' && itemOf(it);
   if (!def) return null;
   const e = { k: it.k, id: it.id };
-  if (it.k === 'catch' || it.k === 'fungi') {
+  if (it.k === 'catch' || it.k === 'fungi' || it.k === 'photo') {
     const kg = def.kg && num(it.kg, def.kg[0], def.kg[1] * (it.k === 'fungi' ? 1.25 : 1));
     if (kg !== undefined) e.kg = Math.round(kg * 1000) / 1000;
     if (it.shiny && def.shiny) e.shiny = true;
     if (def.msgs && Number.isInteger(it.m) && it.m >= 0 && it.m < def.msgs.length) e.m = it.m;
-    if (it.k === 'catch' && Number.isInteger(it.q) && it.q >= 1 && it.q <= 3) e.q = it.q;
+    if ((it.k === 'catch' || it.k === 'photo') && Number.isInteger(it.q) && it.q >= 1 && it.q <= 3) e.q = it.q;
   }
   if (it.k === 'garden') {
     const v = def.range && num(it.v, def.range[0], def.range[1]);
@@ -146,13 +155,36 @@ function draw(meter, key, { burst, perMin }, want, now) {
   return got;
 }
 
-function place(bag, e, u, at) {
-  const uid = Number.isInteger(u) && u > 0 && u <= UID_MAX && !bag.items.some((x) => x.u === u) ? u : bag.next;
+/** Puts an item in the bag on uid `u` when it is free and, for a new item (not `old`), not below `bag.next`, so a uid is never used twice. */
+function place(bag, e, u, at, old = false) {
+  const uid = Number.isInteger(u) && u > 0 && u <= UID_MAX && (old || u >= bag.next) && !bag.items.some((x) => x.u === u) ? u : bag.next;
   const item = { ...e, u: uid, at };
   bag.items.push(item);
   bag.next = Math.max(bag.next, uid + 1);
   return item;
 }
+
+const USES = new Set(['take', 'pack', 'sell', 'order']);
+
+/**
+ * The action with each backpack item it uses (`us` of take, pack, sell and order, `u` of open) passed through
+ * `to`. An item is named by its uid, or, while the act that makes it hasn't been confirmed, by that act as
+ * `'<cid>:<n>'` (net/ledger.js). Returns the action itself when nothing changes.
+ */
+export function retarget(a, to) {
+  if (USES.has(a?.t) && Array.isArray(a.us)) {
+    const us = a.us.map(to);
+    return us.some((u, i) => u !== a.us[i]) ? { ...a, us } : a;
+  }
+  if (a?.t === 'open' && a.u != null) {
+    const u = to(a.u);
+    return u !== a.u ? { ...a, u } : a;
+  }
+  return a;
+}
+
+/** Whether the action still names an item by the act that makes it instead of by its uid. */
+export const named = (a) => (USES.has(a?.t) && Array.isArray(a.us) ? a.us.some((u) => typeof u === 'string') : a?.t === 'open' && typeof a.u === 'string');
 
 function remove(bag, us) {
   const set = new Set(Array.isArray(us) ? us : []), out = bag.items.filter((x) => set.has(x.u));
@@ -179,8 +211,8 @@ function remove(bag, us) {
  *
  * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
- * produce into a basket; { t: 'sell', shop, us } items to a shop, priced at the hour of `now`; { t: 'cast', zone,
- * perfect, d, at, p } rolls the catch and when it bites (`at` where it landed and `p` where it was thrown from, [x, z],
+ * produce into a basket; { t: 'sell', shop, us } items to a shop or the researcher out at `now` (researchdata.js), priced at the hour of `now`; { t: 'cast', zone,
+ * perfect, d, at, p } rolls the catch and when it bites, refused with a full backpack (`at` where it landed and `p` where it was thrown from, [x, z],
  * which a live frenzy or a fresh breach checks; `rod` names an owned specialty rod (roddata.js) the line keeps; `boat` marks a cast from a boat, which must be thrown from the sea in its
  * nearest coast zone, offshore.js; `amb` forces an ambush only where no server runs the act, the `?ambush` dev hook);
  * { t: 'hook', r } hooks it `r` ms after the bite; { t: 'miss', nib } gives up the line after a missed bite (`nib`: a struck nibble),
@@ -188,7 +220,7 @@ function remove(bag, us) {
  * line, q } lands it, graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
  * stretches, reel ms), where the server's own clock stands in for r and t; a cast's line may carry `am`, a Legendary
  * rolled to ambush it (fishloot.js ambushOf), and landing that line won puts the Legendary on the line, already hooked
- * `AMBUSH.beat` ms from now, and returns it as `ambush` instead of the first catch, which is gone; { t: 'forage', id, kg, rain } picks a mushroom;
+ * `AMBUSH.beat` ms from now, and returns it as `ambush` instead of the first catch, which is gone; a release-only fish goes back and lands as its photo (`k: 'photo'`); { t: 'forage', id, kg, rain } picks a mushroom;
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
@@ -259,10 +291,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       return { ok: true, item: place(bag, { k: 'basket', id: 'farm', items: list.map((x) => x.id) }, a.u, now) };
     }
     case 'sell': {
-      const shop = SHOP[a.shop], us = Array.isArray(a.us) ? a.us : [];
+      const shop = SHOP[a.shop] ?? researchShop(a.shop, now), us = Array.isArray(a.us) ? a.us : [];
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
-      if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !shop.buys[category(e)] || !itemOf(e))) return { ok: false, err: 'bad_item' };
+      if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !buysItem(shop, e))) return { ok: false, err: 'bad_item' };
       const m = shopMod(shop, shopTags(hourAt(now), weather === 'rain' || weather === 'snow')), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       const half = GLUT.half * (gear?.mods?.glut ?? 1);
@@ -316,8 +348,10 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
     }
     case 'cast': {
       if (!ZONES[a.zone]) return { ok: false, err: 'bad_zone' };
+      if (bag.items.length >= BAG_MAX) return { ok: false, err: 'full' };
       const rod = ROD[a.rod] && w.owned.includes(a.rod) ? ROD[a.rod] : null;
-      const d = a.perfect ? rod?.cast?.far ?? LINE.far : num(a.d, LINE.near, LINE.far) ?? LINE.far;
+      if (rod?.salt && ZONES[a.zone].fresh) return { ok: false, err: 'salt' };
+      const k = rod?.reach ?? 1, d = a.perfect ? (rod?.cast?.far ?? LINE.far) * k : num(a.d, LINE.near * k, LINE.far * k) ?? LINE.far * k;
       const at = point(a.at), from = point(a.p);
       if (a.boat && (!from || !seaAt(...from) || offshoreZone(...from) !== a.zone)) return { ok: false, err: 'bad_spot' };
       if (meter && a.boat && !(fix && (fix.mode === 'drive' || fix.mode === 'sit') && now - fix.at <= BOAT_FISH.fresh)) return { ok: false, err: 'no_fix' };
@@ -390,7 +424,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       }
       const tags = Array.isArray(line.tags) ? line.tags : [];
       const rec = recordCatch(s.fishbook, line, ZONES[line.zone].name, tags, now, g);
-      const e = !FISH[line.id].release && bag.items.length < BAG_MAX && cleanItem({ k: 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m, q: g || undefined });
+      const e = bag.items.length < BAG_MAX && cleanItem({ k: FISH[line.id].release ? 'photo' : 'catch', id: line.id, kg: line.kg, shiny: line.shiny, m: line.m, q: g || undefined });
       return { ok: true, line, g, ...(meter ? { sk: meter.sk || 0 } : {}), ...rec, ...(e ? { item: place(bag, e, a.u, now) } : {}) };
     }
     case 'forage': {
@@ -476,7 +510,7 @@ export function cleanState(src, cap = WALLET_MAX) {
     const e = it?.k === 'basket' && it.id === 'farm' && Array.isArray(it.items)
       ? { k: 'basket', id: 'farm', items: it.items.filter((id) => itemOf({ k: 'produce', id })).slice(0, 40) }
       : cleanItem(it);
-    if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0);
+    if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0, true);
   }
   s.backpack.next = Math.max(s.backpack.next, Math.min(UID_MAX, Math.round(Number(src?.backpack?.next) || 1)));
   const sat = src?.shops?.sat;

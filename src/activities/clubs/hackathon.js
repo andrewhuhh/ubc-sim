@@ -182,6 +182,12 @@ export class Hackathon {
     this.pacer = add('Liam', -1, 3.0, f.h + Math.PI / 2, castLook(24, '#4f86b8', '#3c4f6e'), 'walk', ['Yes Mom, I am eating. Pizza counts.', 'No, it is not a party. It is a hackathon.', 'I will sleep after judging. Probably.']);
     this.pacer.speed = 0.9;
     this.ta = add('Nadia (TA)', -1.5, -2.4, f.h, castLook(25, '#f2a900', '#2d3340'), 'stand', ['Office hours are now, apparently.', 'Have you tried reading the whole error message?', 'I cannot give you the answer, but line 42 looks lonely.', 'PrairieLearn is not down. Refresh.']);
+    this.ta.context = () => {
+      if (!this.game) return;
+      const job = this.game.jobs[0];
+      return job ? 'Start with ' + this.stations[job.station].name + '. Read the first error, not the last one.' : 'Green across the board. Good time to breathe.';
+    };
+    this.pacer.context = () => this.game && (this.game.t > C.time - 15 ? 'Can somebody stall the judges? I mean, welcome the judges?' : 'If anyone needs me, I’m practising the demo out loud.');
   }
 
   get here() {

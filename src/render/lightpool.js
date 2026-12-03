@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
 import { EMITTERS } from './emitters.js';
+import { drift } from './noise.js';
 
 // Night lighting from the emitter registry. A fixed pool of real point lights lives in the scene from the start (so the
 // light count, and with it every shader, never changes) and is handed to the most important emitters near the player,
@@ -8,6 +9,7 @@ import { EMITTERS } from './emitters.js';
 // pool on the ground, two instanced draws in all. All of it scales with the sky's darkness, so days look as before.
 
 export const FLASHLIGHT_SLOTS = 1;
+const smooth01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const PICK_EVERY = 0.2, FADE = 0.45, REACH = 70, FILL_MAX = 384, STRENGTH = 7;
 
 function radial(soft) {
@@ -86,7 +88,7 @@ export class LightPool {
         continue;
       }
       s.light.position.set(e.x, e.y, e.z);
-      const flick = e.flicker ? 1 - e.flicker * 0.25 * (1 + Math.sin(this.time * 11 + e.seed) * Math.sin(this.time * 7.3 + e.seed * 2)) : 1;
+      const flick = e.flicker ? 1 - e.flicker * 0.25 * (1 + Math.sin(this.time * 11 + e.seed) * Math.sin(this.time * 7.3 + e.seed * 2)) : 1 - (QUALITY.ambient ? 0.06 : 0) * smooth01((drift(e.seed, this.time * 1.7) - 0.62) / 0.15);
       s.light.intensity = STRENGTH * e.power * e.on * night * s.level * flick * (e.range / 9) ** 2;
     }
   }
