@@ -465,7 +465,7 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
-const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt }) : NO_TRAFFIC;
+const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound }) : NO_TRAFFIC;
 drive.ctx.kinematic = () => traffic.moving();
 busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
@@ -772,7 +772,7 @@ function knocks() {
   traffic.near(P.pos.x, P.pos.z, 2, (it) => {
     if (P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
     const c = boxContact(it, P.pos.x, P.pos.z, body.r + 0.08);
-    if (c) impulse(me, { m: 1e9, vx: it.vx, vz: it.vz }, c.nx, c.nz, 0.3);
+    if (c) impulse(me, { m: it.push, vx: it.vx, vz: it.vz }, c.nx, c.nz, 0.3);
   });
   world.vehicles.near(P.pos.x, P.pos.z, (it) => {
     if (struck.has(it) || P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
