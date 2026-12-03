@@ -42,6 +42,12 @@ const groups = [
   {
     title: 'Getting around', sample: 'Transit, scooters & movement', icon: 'bus', color: 'clay',
     topics: [
+      ['views', 'Change your view', 'camera', 'Camera', 'Close · Wide · Drone · First person',
+        TOUCH ? 'Tap the eye button to cycle between POVs.' : 'Press {view} to cycle between POVs.',
+        'Indoors you always see in first person.'],
+      ['funmode', 'Fun movement mode', 'tumble', 'Fun mode', 'Web sling · Double jump',
+        TOUCH ? 'Turn on fun mode in Settings.' : 'Press {fun} or use Settings to turn on fun mode.',
+        TOUCH ? 'Hold the web button to swing.' : 'Hold {swing} or the right mouse button to swing.'],
       ['busStops', 'Choose a bus stop', 'bus', 'Route board', 'U-Pass · Pick a stop',
         'Walk past a stop to add it to your route board.',
         'Use {interact} at a stop and pick a discovered destination. Your U-Pass covers the ride.'],

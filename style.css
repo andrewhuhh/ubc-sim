@@ -87,6 +87,12 @@ body.touch .hud-key { display: none; }
 #speedo span { margin-top: var(--ui-s1); font-size: var(--ui-t-xs); font-weight: 650; opacity: 0.9; }
 #funstat { right: calc(var(--ui-edge) + var(--ui-safe-r)); bottom: calc(var(--ui-edge) + var(--ui-safe-b) + 56px); display: flex; flex-direction: column; align-items: flex-end; gap: var(--ui-s2); line-height: 1; opacity: 0; transition: opacity var(--ui-dur-4), transform var(--ui-dur-3) var(--ui-ease-in-out); }
 #funstat.on { opacity: 1; }
+#tip-stack { right: calc(var(--ui-edge) + var(--ui-safe-r)); bottom: calc(var(--ui-edge) + var(--ui-safe-b) + var(--ui-s7) * 2); z-index: var(--ui-z-hud-over); display: flex; flex-direction: column; align-items: flex-end; gap: var(--ui-s2); pointer-events: none; }
+.tip-toast { position: relative; display: flex; align-items: center; gap: var(--ui-s3); max-width: var(--ui-toast-w); padding: var(--ui-s2) var(--ui-s4) var(--ui-s3) var(--ui-s3); text-align: left; cursor: pointer; pointer-events: auto; }
+.tip-toast p { margin: 0; }
+.tip-toast kbd { margin-inline: var(--ui-s0); }
+.tip-art { flex: none; width: var(--ui-s6); height: var(--ui-s6); }
+body.touch #tip-stack { bottom: auto; top: calc(var(--st) + var(--ui-s7) * 3); right: var(--sr); }
 #funstat p { margin: 0; display: flex; flex-direction: column; align-items: flex-end; }
 #funstat b { font-size: var(--ui-t-lg); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 #funstat span { margin-top: var(--ui-s0); font-size: var(--ui-t-xs); font-weight: 650; opacity: 0.9; }
