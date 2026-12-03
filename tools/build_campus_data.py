@@ -37,6 +37,8 @@ from shapely.ops import linemerge, polygonize, unary_union
 from shapely.prepared import prep
 from shapely.strtree import STRtree
 
+from osm_sites import entrances, extra_pois, meta, sites, surface
+
 ROOT = Path(__file__).resolve().parent.parent
 DISTRICTS = {
     "ubc": {"bbox": (49.2405, -123.273, 49.2825, -123.218), "origin": (49.2605, -123.2445), "data": "campus.json", "osm": "osm-export.json"},
@@ -953,6 +955,7 @@ def main():
                 if kind not in ("yes", "university"):
                     enc["k"] = kind
                 enc.update(building_details(tags))
+                enc.update(meta(tags))
                 buildings.append(enc)
                 if mh < 2:
                     building_shapes.append(poly)
@@ -983,6 +986,8 @@ def main():
                 road = {"t": "road" if hw in ROADS else "steps" if hw == "steps" else "path", "w": width, "p": flat(part.coords)}
                 if tags.get("name"):
                     road["n"] = tags["name"]
+                if surface(tags):
+                    road["s"] = surface(tags)
                 roads.append(road)
                 road_lines.append(part.buffer(width / 2 + 0.5))
             continue
@@ -1037,6 +1042,7 @@ def main():
             name = tags.get("name") or (tags.get("flag:name") if kind == "flagpole" else None)
             if name:
                 poi["n"] = name
+            poi.update(meta(tags))
             pois.append(poi)
 
     blocked = unary_union(building_shapes + road_lines)
@@ -1050,17 +1056,22 @@ def main():
     order = ["farm", "grass", "park", "garden", "scrub", "wood", "dirt", "sand", "pitch", "track", "parking", "plaza", "pool", "water"]
     areas.sort(key=lambda a: order.index(a["t"]))
 
+    buildings = separate_parts(buildings)
+    previous = json.loads(Path(args.output).read_text()) if Path(args.output).exists() else {}
     out = {
         "origin": {"lat": LAT0, "lon": LON0, "kx": KX, "kz": KZ},
         "bounds": [round(v, 1) for v in WORLD.bounds],
         "land": encode(land, 1.5),
-        "buildings": separate_parts(buildings),
+        "buildings": buildings,
         "areas": areas,
         "roads": roads,
         "trees": trees,
-        "pois": pois,
+        "pois": pois + extra_pois(elements, project, WORLD, buildings),
         "furniture": furniture(elements, unary_union(building_shapes)),
         "shops": shop_list(elements),
+        "sites": sites(elements, polygons, encode, project, buildings, areas, road_lines),
+        "entrances": entrances(elements, project, WORLD),
+        **{k: previous[k] for k in ("vehicles", "stops") if k in previous},
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
     if Path(args.output).exists():

@@ -69,7 +69,7 @@ async function listen(rm, p, name) {
   ws.addEventListener('message', (e) => {
     if (typeof e.data !== 'string') return;
     const m = JSON.parse(e.data);
-    if (m[0] === 0 && m[1]?.[1] === 'feed') feed.push(...m[1][2]);
+    if (m[0] === 0 && m[1]?.[1] === 'feed') feed.push(...m[1][2].filter((it) => it.k !== 'frenzy'));
   });
   ws.send(JSON.stringify([0, ['h', 'id-' + name, name, { top: 'tee' }, [0, 0, 1, 0, 0, 0, 0, 0], 0, null]]));
   const region = env.REGION.get(env.REGION.idFromName(regionName(rm)));

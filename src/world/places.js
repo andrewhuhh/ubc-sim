@@ -32,6 +32,7 @@ export function addMapPlaces(places, data, world) {
   for (const l of world.labels) places.add({ name: l.name, x: l.x, z: l.z, kind: 'building', size: l.size });
   for (const p of data.pois) places.add({ name: p.n, x: p.x, z: p.z, kind: p.t });
   for (const a of data.areas) if (a.n) { const [x, z] = centroid(a.p); places.add({ name: a.n, x, z, kind: a.t, poly: a.p }); }
+  for (const s of data.sites || []) places.add({ name: s.n, x: s.x, z: s.z, kind: s.t, poly: s.p });
 }
 
 export function addShopPlaces(places, world, physics) {

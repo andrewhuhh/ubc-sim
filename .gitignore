@@ -10,3 +10,4 @@ version.json
 node_modules/
 .wrangler/
 .dev.vars*
+tools/osm-all.json

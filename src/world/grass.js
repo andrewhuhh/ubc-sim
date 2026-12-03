@@ -103,7 +103,7 @@ const grassVertex = (tile) => [
   '  vec4 m = texture2D( uGrassMask, ( wxz - uGrassBounds.xy ) * uGrassBounds.zw );',
   '  float keep = step( aTuft.z, m.r ) * ( 1.0 - smoothstep( ' + (tile * 0.3).toFixed(1) + ', ' + (tile * 0.47).toFixed(1) + ', length( rel ) ) );',
   '  float fade = smoothstep( ' + (TILE * 0.1).toFixed(1) + ', ' + (TILE * 0.38).toFixed(1) + ', length( rel ) );',
-  '  vColor.rgb = foliageGrass( mix( vColor.rgb, uLawn, fade * 0.85 ), fract( aTuft.z * 3.71 ) );',
+  '  vColor.rgb = foliageSnow( foliageGrass( mix( vColor.rgb, uLawn, fade * 0.85 ), fract( aTuft.z * 3.71 ) ), 1.0 );',
   '  float hgt = ( 0.08 + 0.24 * m.g ) * ( 0.6 + 0.8 * fract( aTuft.z * 7.13 ) ) * keep * ( 1.0 - fade * 0.45 );',
   '  transformed.xz *= keep;',
   '  transformed.y *= hgt;',
