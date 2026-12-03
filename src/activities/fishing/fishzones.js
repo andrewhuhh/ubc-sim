@@ -1,5 +1,5 @@
 // Fishing spots: the two ponds and the coast sections, with each spot's tier odds (percent of non-junk bites) and
-// junk rate. Legendary is 0.6 everywhere; the other tiers give each spot its character. A pure registry, so the
+// junk rate. Legendary is 0.6 on the coast and 0.9 in the ponds; the other tiers give each spot its character. A pure registry, so the
 // Worker rolls catches from the same table (economy/actions.js).
 // `hidden` lists a spot's good windows: [conditions that must all hold, tier multipliers]. The game never names
 // them; players find them by fishing the same spot at different times.
@@ -9,8 +9,8 @@ const STRONG = [1, 1.2, 1.7, 2.4, 3];
 const MILD = [1, 1.1, 1.35, 1.7, 2];
 
 export const PONDS = [
-  { id: 'nitobe', name: 'Nitobe Garden pond', kind: 'pond', fresh: true, a: [-1102, -664], b: [-1102, -592], r: 34, tiers: [40.6, 34.5, 17.2, 7.1, 0.6], junk: 0.06, hidden: [[['rain'], MILD]] },
-  { id: 'garden', name: 'Botanical Garden pond', kind: 'pond', fresh: true, a: [-452, 736], b: [-428, 736], r: 30, tiers: [55, 28, 12, 4.4, 0.6], junk: 0.14, hidden: [[['night', 'summer'], STRONG]] },
+  { id: 'nitobe', name: 'Nitobe Garden pond', kind: 'pond', fresh: true, a: [-1102, -664], b: [-1102, -592], r: 34, tiers: [40.3, 34.5, 17.2, 7.1, 0.9], junk: 0.06, hidden: [[['rain'], MILD]] },
+  { id: 'garden', name: 'Botanical Garden pond', kind: 'pond', fresh: true, a: [-452, 736], b: [-428, 736], r: 30, tiers: [54.7, 28, 12, 4.4, 0.9], junk: 0.14, hidden: [[['night', 'summer'], STRONG]] },
 ];
 
 export const SECTIONS = [

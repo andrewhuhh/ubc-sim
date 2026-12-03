@@ -9,6 +9,11 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Specialty rods fish with their own tackle and seabed snags: the Jig Rod's jig is tapped back and taken on the drop, the Surf Rod's pyramid sinker drags with the tide unless the line is kept tight, the Redline's lead rips free on braid held in the red band, the Glass Rod's spoon fills a hot hand that adds to the streak, and the Predator Rig's live bait swims its float around. Rock snags most, then Point Grey's kelp, ponds and sand; a snag is swept free or cut, all checked by the server (`activities/fishing/tackle.js`), and nearby players see each lure.
+- Traffic yields to players: cars and buses brake for a player or a player's car in their lane, queue behind each other, honk after a few seconds, nudge instead of shove, and catch up with their timetable afterwards (at most 20 s behind). `tools/yield-check.mjs` checks the queue clears with no overlaps or red lights.
+- Busier roads: about twenty cars on the campus, suburb and University Hill roads, more at rush hour and few at night, with 1, 2 or 4 people seated in each car and riders on the buses, rideshare cars with a lit roof sign, and electric fastbacks that also turn up among the parked cars you can drive. `tools/traffic-check.mjs` fails on overlapping traffic or a car passing a red light.
+- Ambient life: dust and pollen drift in the air and catch the low sun, leaves drift down in autumn, the view wanders very slightly while you stand still, and lamps dip faintly now and then. GPU-only, scaled by a new `QUALITY.ambient`, off on Low.
+- Cycle lanes from OpenStreetMap painted on campus roads: an edge line with bicycle symbols on painted lanes, and sharrows on shared lanes, facing the traffic on each side.
+- Release photos: a fish you must release leaves a photo card (species, size, condition, shiny) in your backpack. Fish buyers and the curio shop pay 60–80% of the fish's value for it, more for rarer species, and wandering researchers who visit fishing spots for a while pay up to 150% for Epic and Legendary photos.
 - Speed humps and raised crosswalks at the 87 traffic-calming points on campus roads from OpenStreetMap, with white ramp triangles. Cars and buses slow to about 15 km/h over humps and 20 km/h over raised crosswalks.
 - Clothing stats and set bonuses: every worn piece rolls stats from its set and slot (cleaner copies roll higher), two Uncommon+ pieces of one set add a bonus and four Rare+ pieces add a perk, and a legendary outfit worn alone adds its signature. The server applies them, capped at +20% income per payment; timed runs and paintball stay stat-free. The inventory shows each copy's stats and the active bonuses.
 - Stop and yield signs at the 213 stop and 16 give-way points from OpenStreetMap, facing the traffic they control, with an ALL WAY tab on all-way stops. Cars and buses stop at stop signs and give way at yield signs.
@@ -153,6 +158,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - The Predator Live-Bait Rig now costs $699, casts half again as far and only fishes salt water; the Long-Cast Surf Rod's perfect cast reaches 60 m so it still casts furthest.
+- Fishing: Legendary bites are a little more common in the Nitobe and Botanical Garden ponds (0.6% to 0.9%), and you can't cast with a full backpack, so a catch is never lost to it.
 - Face a student, visitor or activity host and press E to interact; G still waves. Conversations now draw on the speaker’s role, routine and actual companions.
 - Bench sitting now plants the feet and rests the hands on the thighs between reading, crossing a leg, checking a phone and sipping coffee. Standing idles can now adjust a collar and no longer repeat the same fidget twice in a row.
 - Conifers redrawn as Douglas fir, western redcedar and western hemlock: tiered whorls of drooping needle-spray branches, a visible trunk and lower branches, per-tree gaps for ragged outlines, a darker blue-green, cedar's hanging sprays and the hemlock's nodding leader. Past the near range conifers switch straight to sharper impostors, so tree triangles and draw calls stay at or below before.
@@ -263,6 +269,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Walking up to a wandering researcher no longer throws an error every frame.
 - Deploys no longer mix two builds' modules in one tab: each page loads everything from its own release under `r/<sha>/` (`tools/pin-release.mjs`, checked by `tools/pin-check.mjs`). A file of a replaced release answers 410 instead of another build's bytes, a load that overlaps a deploy reloads into the new build, and a tab left open across a deploy gets the update card instead of a broken import.
 - Cloud saves: a device that hits more than three save conflicts in a row backs off and syncs once the other writes stop, instead of failing until reload, and a save whose answer was lost no longer counts its stats twice when the next one merges (the server keeps each device's last landed write).
 - Yard fence panels: a knocked panel in the first loaded 64 m cell now disappears, a panel still down when its cell unloads and reloads stays down with no invisible collider, and knocked panels free their model when they respawn instead of keeping one per panel forever. `tools/collide-check.mjs` drives the real fence builder through it.

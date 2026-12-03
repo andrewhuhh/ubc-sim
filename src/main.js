@@ -96,6 +96,7 @@ import { district, DISTRICT } from './core/district.js';
 import { PAINTBALL_OPEN } from './core/flags.js';
 import { Transit } from './world/transit.js';
 import { Traffic } from './world/traffic.js';
+import { busyAt } from './world/trafficdensity.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
@@ -435,7 +436,7 @@ const farming = new Farming({ renderer, scene, camera, player: P, interiors, phy
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
@@ -464,7 +465,7 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
-const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles }) : NO_TRAFFIC;
+const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound }) : NO_TRAFFIC;
 drive.ctx.kinematic = () => traffic.moving();
 busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
@@ -771,7 +772,7 @@ function knocks() {
   traffic.near(P.pos.x, P.pos.z, 2, (it) => {
     if (P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
     const c = boxContact(it, P.pos.x, P.pos.z, body.r + 0.08);
-    if (c) impulse(me, { m: 1e9, vx: it.vx, vz: it.vz }, c.nx, c.nz, 0.3);
+    if (c) impulse(me, { m: it.push, vx: it.vx, vz: it.vz }, c.nx, c.nz, 0.3);
   });
   world.vehicles.near(P.pos.x, P.pos.z, (it) => {
     if (struck.has(it) || P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
