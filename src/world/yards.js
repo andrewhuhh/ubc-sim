@@ -2,19 +2,20 @@ import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
 import { QUALITY } from '../core/quality.js';
 import { heightAt } from './terrain.js';
-import { colliders, POST, BRUSH } from './colliders.js';
+import { colliders, POST } from './colliders.js';
 import { tag } from './props.js';
+import { addHedge } from './vegetation.js';
 
 const SLABS = ['#a29e96', '#918e88', '#6a6c6f', '#b2ab9f', '#7d7a75'].map((c) => new THREE.Color(c));
 const LIFT = 0.09, VERGE = 1.8, PANEL = 2.4, CELL = 64, ROWS = 8, TEX = 1024, PAD = 6 / TEX;
-const ROW = { picket: 0, iron: 1, boards: 2, stone: 3, leaf: 4, solid: 5 };
+const ROW = { picket: 0, iron: 1, boards: 2, stone: 3, solid: 5 };
 const tints = (list) => list.map((c) => new THREE.Color(c));
 const STYLES = {
   picket: { h: 1.05, row: ROW.picket, cut: true, post: 0.09, kind: 'fence', tints: tints(['#f4f2ec', '#efe9dc', '#e6e2d6', '#dfe6e4']) },
   iron: { h: 1.3, row: ROW.iron, cut: true, post: 0.06, kind: null, tints: tints(['#24262a', '#1d2a24', '#2c2622']) },
   privacy: { h: 1.8, row: ROW.boards, thick: 0.05, post: 0.1, kind: 'fence', tints: tints(['#9a7b5a', '#7d6a55', '#b39270', '#8c8f8a', '#6e5a48']) },
   stone: { h: 0.85, row: ROW.stone, thick: 0.36, kind: null, tints: tints(['#b7afa2', '#a39b90', '#c4bba9', '#9a8f84']) },
-  hedge: { h: 1.5, row: ROW.leaf, thick: 0.8, kind: 'bush', tints: tints(['#4f7a3c', '#46703a', '#5a8442', '#3f6634']) },
+  hedge: { h: 1.5, thick: 0.8, tints: tints(['#b7afa2']) },
 };
 const OSM_FENCES = ['privacy', 'picket', 'iron'];
 const vOf = (row, t) => 1 - (row + 1) / ROWS + PAD + t * (1 / ROWS - 2 * PAD);
@@ -73,15 +74,6 @@ function atlas() {
       x += w;
     }
   }
-  g.fillStyle = '#9a9a9a';
-  g.fillRect(0, y0(ROW.leaf), TEX, R);
-  for (let k = 0; k < 2600; k++) {
-    const v = 150 + rnd() * 105;
-    g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-    g.beginPath();
-    g.ellipse(rnd() * TEX, y0(ROW.leaf) + 4 + rnd() * (R - 8), 3 + rnd() * 4, 2 + rnd() * 3, rnd() * 3, 0, Math.PI * 2);
-    g.fill();
-  }
   g.fillStyle = '#ffffff';
   g.fillRect(0, y0(ROW.solid), TEX, R);
   const t = new THREE.CanvasTexture(cv);
@@ -127,18 +119,13 @@ class Mesher {
   }
 }
 
-/** Placeholder hedge until the nature thread's hedge API lands: a leafy box row. Same signature it will take. */
-function stubHedge(M, a, b, ya, yb, h, w, col) {
-  M.slab(a, b, ya - 0.1, yb - 0.1, h + 0.1, w, ROW.leaf, col, ROW.leaf, Math.hypot(b[0] - a[0], b[1] - a[1]) / PANEL);
-}
-
 /**
  * Lot dressing from data/lots.json: driveways (one merged mesh) and property gating, the back-yard fences, gates and
- * the OSM fences, walls and hedges in residential zones. Fences are built per 64 m cell near the focus and merged
- * into one mesh; picket and privacy panels are breakable (world/propdata.js fence), iron and stone are hard and
- * hedges soft. Gates stand open, so they are walk-through. hedge(M, a, b, ya, yb, h, w, col) draws a hedge run.
+ * the OSM fences and walls in residential zones (OSM hedges are world/vegetation.js's). Fences are built per 64 m cell
+ * near the focus and merged into one mesh; picket and privacy panels are breakable (world/propdata.js fence), iron and
+ * stone are hard. Hedge lots plant soft hedges through addHedge. Gates stand open, so they are walk-through.
  */
-export function addYards({ lots, group, hedge = stubHedge }) {
+export function addYards({ lots, group }) {
   const pos = [], col = [];
   const vert = (x, z, c) => { pos.push(x, heightAt(x, z) + LIFT, z); col.push(c.r, c.g, c.b); };
   lots.list.forEach((lot, i) => {
@@ -182,11 +169,15 @@ export function addYards({ lots, group, hedge = stubHedge }) {
   };
   lots.list.forEach((lot, i) => {
     const S = STYLES[lot.style] || STYLES.privacy, tint = S.tints[(i * 13 + 5) % S.tints.length];
-    for (const f of lot.fence) addRun(f, lot.style, tint);
+    for (const f of lot.fence) {
+      if (lot.style === 'hedge') addHedge(f, { height: S.h, width: S.thick });
+      else addRun(f, lot.style, tint);
+    }
     for (const [x, z, ux, uz, w] of lot.gates) put(cellOf(x, z), { gate: true, x, z, ux, uz, w, style: lot.style, tint });
   });
   (lots.barriers || []).forEach((bar, i) => {
-    const style = bar.t === 'wall' ? 'stone' : bar.t === 'hedge' ? 'hedge' : OSM_FENCES[i % OSM_FENCES.length], S = STYLES[style];
+    if (bar.t === 'hedge') return;
+    const style = bar.t === 'wall' ? 'stone' : OSM_FENCES[i % OSM_FENCES.length], S = STYLES[style];
     addRun(bar.p, style, S.tints[i % S.tints.length]);
   });
 
@@ -216,8 +207,7 @@ export function addYards({ lots, group, hedge = stubHedge }) {
       }
       const { a, b } = it, ya = heightAt(a[0], a[1]), yb = heightAt(b[0], b[1]), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const v0 = M.count;
-      if (it.style === 'hedge') hedge(M, a, b, ya, yb, S.h, S.thick, it.tint);
-      else if (S.cut) {
+      if (S.cut) {
         M.slab(a, b, ya + 0.05, yb + 0.05, S.h, 0.001, S.row, it.tint, S.row, L / PANEL);
         M.post(a, ya, S.h + 0.1, S.post, it.tint);
         if (it.end) M.post(b, yb, S.h + 0.1, S.post, it.tint);
@@ -231,7 +221,7 @@ export function addYards({ lots, group, hedge = stubHedge }) {
       const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, y = Math.min(ya, yb);
       const hw = Math.max(0.06, (S.thick || 0) / 2);
       const p = { v0, v1: M.count, mx, y, mz, ux, uz, L, h: S.h, hw };
-      (S.kind === 'fence' ? panels : solids).push(S.kind === 'bush' ? { ...p, soft: true } : p);
+      (S.kind === 'fence' ? panels : solids).push(p);
     }
     return { arrays: M.arrays(), panels, solids };
   };
@@ -247,10 +237,7 @@ export function addYards({ lots, group, hedge = stubHedge }) {
   };
   const register = (key) => {
     const { panels, solids, arrays } = built.get(key), grp = 'yard:' + key;
-    for (const s of solids) {
-      const shape = colliders.obb(s.mx, s.mz, s.ux, s.uz, s.L / 2, s.hw, s.y - 0.3, s.y + s.h, s.soft ? BRUSH : POST, grp);
-      if (s.soft) tag([shape], 'bush');
-    }
+    for (const s of solids) colliders.obb(s.mx, s.mz, s.ux, s.uz, s.L / 2, s.hw, s.y - 0.3, s.y + s.h, POST, grp);
     panels.forEach((p, i) => {
       const id = key + ':' + i;
       const shape = colliders.obb(p.mx, p.mz, p.ux, p.uz, p.L / 2, p.hw, p.y - 0.3, p.y + p.h, POST, grp);
