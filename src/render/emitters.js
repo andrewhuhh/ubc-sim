@@ -1,6 +1,8 @@
 // Light emitters: every light source in the world (lamps, lanterns, string-light runs, stall lamps, fires) registers
 // here, and render/lightpool.js lights the nearest ones at night with a fixed pool of real lights plus cheap glow fill.
-// Pure (imports nothing), so any feature can register without touching the renderer.
+// Pure (imports only the ownership scope), so any feature can register without touching the renderer.
+
+import { currentOwner, owned } from '../world/owner.js';
 
 export const EMITTERS = new Set();
 
@@ -19,6 +21,8 @@ export function addEmitter({ x, y, z, color = '#ffcf8f', power = 1, range = 9, f
     EMITTERS.delete(e);
   };
   EMITTERS.add(e);
+  const o = currentOwner();
+  if (o) owned(o, 'emitters', e.remove);
   return e;
 }
 

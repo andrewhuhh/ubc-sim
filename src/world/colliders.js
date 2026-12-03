@@ -1,3 +1,5 @@
+import { currentOwner, owned } from './owner.js';
+
 export const SOLID = 1, TOP = 2, RAY = 4, WALL = 8, MESH = 16, BRUSH = 32;
 export const ARCH = SOLID | TOP | RAY, POST = SOLID | RAY, RIM = TOP | RAY;
 export const STEP_UP = 0.6, BIKE_STEP = 0.3;
@@ -72,6 +74,11 @@ export class Colliders {
   }
 
   add(s, group = null) {
+    const o = currentOwner();
+    if (o) {
+      group ??= o.key;
+      owned(o, 'colliders', () => this.remove(group), group);
+    }
     for (let ix = Math.floor(s.minx / CELL); ix <= Math.floor(s.maxx / CELL); ix++) {
       for (let iz = Math.floor(s.minz / CELL); iz <= Math.floor(s.maxz / CELL); iz++) {
         const k = key(ix, iz);
