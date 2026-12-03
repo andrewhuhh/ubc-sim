@@ -73,6 +73,7 @@ export class Driving {
       T.inertia = (T.mass * (T.L * T.L + T.W * T.W)) / 12;
     }
     this.boats = ctx.vehicles.items.filter((it) => it.T.spec.boat);
+    this.loans = ctx.vehicles.items.filter((it) => it.loan);
     this.turn = 0;
   }
 
@@ -111,7 +112,7 @@ export class Driving {
 
   seatOf(d) {
     const T = this.ctx.vehicles.kinds[d?.[1]], seat = T?.seats[d[5] | 0];
-    return seat ? { pose: seat.pose ?? 'sit', tilt: !!T.spec.tilt, floor: seat.floor, lean: seat.lean } : null;
+    return seat ? { pose: seat.pose ?? 'sit', tilt: !!T.spec.tilt, floor: seat.floor, lean: seat.lean, foot: !(d[5] | 0) && !!T.spec.lean } : null;
   }
 
   holder(it, i) {
@@ -274,6 +275,7 @@ export class Driving {
     this.pvz = this.vz;
     this.vy = this.airT = this.gap = 0;
     this.steer = this.speed = this.spin = this.slip = this.lean = 0;
+    this.still = false;
     this.net[0] = it.slot;
     this.net[1] = this.ctx.vehicles.kinds.indexOf(it.T);
     this.net[2] = it.paint;
@@ -405,6 +407,7 @@ export class Driving {
     this.steer += (goal - this.steer) * (1 - Math.exp(-10 * dt));
     const wb = T.axles[0] - T.axles[1], w = yaw * (-vl * Math.tan(this.steer) / wb) * (hand ? 1.4 : 1);
     if (S.lean) this.lean += (Math.max(-S.lean, Math.min(S.lean, Math.atan2(-vl * w, 9.8))) - this.lean) * (1 - Math.exp(-6 * dt));
+    this.still = !!S.lean && !fwd && !side && Math.abs(vl) < 0.2;
     this.vx = fx * vl + lx * vs;
     this.vz = fz * vl + lz * vs;
     const ra = T.axles[1], px = it.x, pz = it.z;
@@ -738,6 +741,17 @@ export class Driving {
       vehicles.pose(it);
       if (s.mine) this.ctx.send('veh', [slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
     }
+    for (const it of this.loans) {
+      if (it.driver || it.pax.some(Boolean) || this.loose.has(it.slot) || Math.hypot(it.x - it.home.x, it.z - it.home.z) < DRIFT.range) it.idle = 0;
+      else if ((it.idle = (it.idle || 0) + dt) >= DRIFT.idle) {
+        it.idle = 0;
+        [it.x, it.z, it.a] = [it.home.x, it.home.z, it.home.a];
+        it.vx = it.vz = it.roll = 0;
+        this.ground({ it, vx: 0, vz: 0, vy: 0 }, 1);
+        vehicles.pose(it);
+        this.ctx.send('veh', [it.slot, r2(it.x), r2(it.z), Math.round(it.a * 1000) / 1000]);
+      }
+    }
     for (const it of this.boats) {
       const rest = (it.rest ||= { it, vx: 0, vz: 0, vy: 0 });
       if (it.driver || it.pax.some(Boolean) || this.loose.has(it.slot) || Math.hypot(it.x - it.home.x, it.z - it.home.z) < DRIFT.range) it.adrift = 0;
@@ -854,7 +868,7 @@ export class Driving {
     const k = 1 - Math.exp(-10 * dt);
     if (!b.air) {
       it.pitch += ((afloat ? 0.06 : Math.atan2(rear - front, wb)) - it.pitch) * k;
-      it.roll += ((afloat ? 0 : T.spec.lean ? (b === this ? this.lean : it.T.spec.kickstand) : Math.atan2(left - right, T.track)) - it.roll) * k;
+      it.roll += ((afloat ? 0 : T.spec.lean ? (b === this ? this.lean - (T.spec.footLean || 0) * (this.ctx.avatar?.footDown || 0) : it.T.spec.kickstand) : Math.atan2(left - right, T.track)) - it.roll) * k;
     }
     const wet = !!q && it.y < q.level + 0.05, { splash, sound } = this.ctx;
     if (wet && dt < 1 && splash) {
@@ -882,7 +896,7 @@ export class Driving {
     P.climbing = P.swimming = false;
     P.wallrun = 0;
     const rod = this.ctx.rod?.();
-    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean, hold: rod?.hold ?? 0 });
+    avatar.queue(seat.pose ?? 'sit', 0, { vy: 0, floor: seat.floor, lean: seat.lean, hold: rod?.hold ?? 0, still: !this.idx && this.still });
     avatar.root.position.copy(P.pos);
     avatar.root.rotation.set(it.pitch, rod ? rod.yaw : it.a, it.roll, 'YXZ');
     this.net[3] = Math.round(it.pitch * 100) / 100;

@@ -1040,6 +1040,7 @@ export class Farm {
       this.ctx.toast(FULL, 2200);
       return true;
     }
+    stat('farm.picked');
     this.picked.add(it.k);
     this.basket.push([...item, stored.u]);
     this.pickSound(it.x, it.z, item[3]);
