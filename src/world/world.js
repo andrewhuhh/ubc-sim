@@ -5,6 +5,7 @@ import { prepareNorthShore } from '../landmarks/northshore.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
+import { addSignage } from './signage.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
@@ -394,6 +395,7 @@ export function buildWorld(data, renderer) {
   addTreeColliders(data.trees, forest);
   const grass = addGrass(data, group);
   const lamps = addLamps(data, group, paintMaterial);
+  const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
   const furniture = addFurniture(data, group, paintMaterial);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
   const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
@@ -432,6 +434,7 @@ export function buildWorld(data, renderer) {
       grass.update(focus);
       forest.update(focus);
       lamps.update(focus);
+      signage.update(focus);
       furniture.update(focus);
       vehicles.update(focus);
       buildings.update(focus);
