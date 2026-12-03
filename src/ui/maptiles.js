@@ -2,6 +2,8 @@
 // MAP_SCALE px/m cut into MAP_TILE px tiles; each level up halves the scale. The minimap and the phone map load only
 // the tiles they draw at their zoom and drop the rest; the coarsest level stays loaded as the fallback while tiles load.
 // Activity icons are drawn on top at map scale through mapIcon, so they zoom with the map as before.
+import { fetchRelease } from '../core/loading.js';
+
 export const MAP_SCALE = 0.7, MAP_TILE = 256, MAP_LEVELS = 5, MAP_FAR_LEVEL = 2;
 
 export const levelScale = (z) => MAP_SCALE / 2 ** z;
@@ -13,7 +15,7 @@ const KEEP_MS = 2000, KEEP_PAINTS = 8;
 /** The district's baked pyramid index, or null when it isn't baked (then the game draws the whole map at boot). */
 export function loadMapIndex(dir) {
   if (!dir) return Promise.resolve(null);
-  return fetch(dir + 'index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((index) => {
+  return fetchRelease(dir + 'index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((index) => {
     if (!index) console.warn('map: no tiles at ' + dir + ', drawing the whole map (node tools/bake-map.mjs bakes them)');
     return index;
   });
@@ -34,10 +36,10 @@ export class MapTiles {
   fetch(key, keep = false) {
     const t = { bmp: null, used: performance.now(), at: this.paints, keep };
     this.tiles.set(key, t);
-    fetch(this.dir + this.index.tiles[key]).then((r) => r.blob()).then(createImageBitmap).then((bmp) => {
+    fetchRelease(this.dir + this.index.tiles[key]).then((r) => r.blob()).then(createImageBitmap).then((bmp) => {
       if (this.tiles.get(key) !== t) return bmp.close();
       t.bmp = bmp;
-    }, () => this.tiles.delete(key));
+    }, (e) => { if (!e.gone) this.tiles.delete(key); });
   }
 
   loaded(z, i, j) {
