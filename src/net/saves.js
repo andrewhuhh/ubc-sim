@@ -12,7 +12,7 @@ import { mergeSection } from './savemerge.js';
 import { account, call } from './account.js';
 
 const PREFIX = 'ubcsim.';
-const DEBOUNCE = 2000, RETRY = [5000, 15000, 60000, 120000], CONFLICTS = 3, STALE = 30000;
+const DEBOUNCE = 2000, RETRY = [5000, 15000, 60000, 120000], CONFLICTS = 3, STALE = 30000, ACKS_MAX = 64;
 
 const read = (k) => {
   try {
@@ -35,7 +35,7 @@ const rid = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(
 const WRITER = rid();
 
 const mem = Object.fromEntries(SAVE_KEYS.map((k) => [k, read(k)]));
-const meta = { account: null, version: 0, dirty: {}, at: 0, out: null, ...read('cloud') };
+const meta = { account: null, version: 0, dirty: {}, at: 0, out: null, acks: [], ...read('cloud') };
 let base = read('cloud.base') ?? null;
 let live = false, busy = false, timer = 0, fails = 0, conflicts = 0, hiddenAt = 0;
 const listeners = new Map(), watchers = new Set();
@@ -124,17 +124,28 @@ export function onSync(fn) {
   return () => watchers.delete(fn);
 }
 
+/** Queues a writer whose outcome this device has seen, to retire its entry in the server's `writes`. */
+const acknowledge = (writer) => {
+  meta.acks = [...meta.acks.filter((a) => a !== writer), writer].slice(-ACKS_MAX);
+};
+
 /**
  * Takes in the server's sections: merges each one with local changes, or adopts it when there are none.
- * `writes` holds each writer's last landed write. When this device's one unanswered write (`meta.out`) is its
- * writer's entry, what it sent becomes the base, so its changes aren't counted again; when it isn't, the write never
- * landed, unless `floor` shows the entry may have been dropped: then its sections merge without a base, which
- * never adds a counter twice.
+ * `writes` holds each writer's last landed write until it is acknowledged. When this device's one unanswered write
+ * (`meta.out`) is its writer's entry, what it sent becomes the base, so its changes aren't counted again; when it
+ * isn't, the write never landed. Either way the writer is acknowledged with the next write. Only if `floor` shows
+ * the entry was dropped (more than 512 writers never acknowledged theirs) can't it tell: the local copy of those
+ * sections is kept in ubcsim.saveConflict and they merge without a base, which never adds a counter twice.
  */
 function receive(version, sections, writes = {}, floor = 0) {
   const w = meta.out;
   if (w && writes[w.writer]?.[0] === w.id) base = { ...base, ...w.sections };
-  else if (w && floor > w.from) base = { ...base, ...Object.fromEntries(Object.keys(w.sections).map((name) => [name, null])) };
+  else if (w && floor > w.from) {
+    write('saveConflict', { at: Date.now(), version, sections: Object.fromEntries(Object.keys(w.sections).map((name) => [name, sectionKeys(name)])) });
+    note('warn', 'saves: could not tell whether a write landed, local copy kept in saveConflict', { sections: Object.keys(w.sections) });
+    base = { ...base, ...Object.fromEntries(Object.keys(w.sections).map((name) => [name, null])) };
+  }
+  if (w) acknowledge(w.writer);
   meta.out = null;
   receiveOwned(sections);
   for (const name of Object.keys(SECTIONS)) {
@@ -177,10 +188,13 @@ export async function flush() {
     const sections = Object.fromEntries(Object.keys(sent).map((name) => [name, { v: SECTIONS[name].v, keys: clone(sectionKeys(name)) }]));
     meta.out = { writer: WRITER, id: rid(), from: meta.version, sections: Object.fromEntries(Object.entries(sections).map(([name, s]) => [name, s.keys])) };
     keep();
-    const r = await call('PUT', '/save', { v: SAVE_SHAPE, sections }, { 'If-Match': '"' + meta.version + '"', 'Save-Write': WRITER + ':' + meta.out.id });
+    const acks = meta.acks;
+    const r = await call('PUT', '/save', { v: SAVE_SHAPE, sections }, { 'If-Match': '"' + meta.version + '"', 'Save-Write': WRITER + ':' + meta.out.id, ...(acks.length ? { 'Save-Ack': acks.join(',') } : {}) });
     if (r.status < 500) meta.out = null;
     if (r.ok) {
       meta.version = r.data.version;
+      meta.acks = meta.acks.filter((a) => !acks.includes(a));
+      acknowledge(WRITER);
       base = { ...base };
       for (const [name, s] of Object.entries(sections)) base[name] = s.keys;
       for (const [name, gen] of Object.entries(sent)) if (meta.dirty[name] === gen) delete meta.dirty[name];
@@ -230,6 +244,7 @@ export async function startSaves() {
       base = null;
       meta.dirty = {};
       meta.out = null;
+      meta.acks = [];
       owner.reset();
       if (r.data.version) for (const k of SAVE_KEYS) if (!sections[SECTION_OF[k]]?.keys?.[k] && mem[k] !== undefined) apply(k, undefined);
     }

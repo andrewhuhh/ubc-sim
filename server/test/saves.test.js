@@ -229,7 +229,49 @@ describe('saves: lost answers and repeated conflicts', () => {
     expect(await caught(a)).toBe(8);
   });
 
-  it('never adds a lost write twice when the server dropped its record', async () => {
+  it('keeps both the local and the remote increments after a lost answer and 70 other writers', async () => {
+    const a = await boot(device());
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 1, 'bus.rides': 1 });
+      await flush();
+    });
+    await use(a, ({ saves }) => saves.set('stats', { 'fish.caught': 2, 'bus.rides': 1 }));
+    net.drop = 1;
+    await use(a, ({ flush }) => flush());
+    await use(a, ({ saves }) => saves.set('stats', { 'fish.caught': 3, 'bus.rides': 1 }));
+    const b = await boot(device(a.token));
+    for (let i = 0; i < 70; i++) {
+      await use(b, ({ saves, flush }) => {
+        const s = saves.get('stats');
+        saves.set('stats', { ...s, 'fish.caught': s['fish.caught'] + 1, 'bus.rides': s['bus.rides'] + 1 });
+        return flush();
+      });
+      if (i % 10 === 9) await boot(b);
+    }
+    await others(a.token, 70);
+    await boot(a);
+    expect((await server(a)).data.sections.notebook.keys.stats).toEqual({ 'fish.caught': 73, 'bus.rides': 71 });
+    await use(a, ({ saves }) => expect(saves.get('stats')).toEqual({ 'fish.caught': 73, 'bus.rides': 71 }));
+    expect(a.ls.getItem('ubcsim.saveConflict')).toBeNull();
+  });
+
+  it('retires the receipts this device has acknowledged', async () => {
+    const a = await boot(device());
+    for (let i = 1; i <= 3; i++) {
+      await use(a, async ({ saves, flush }) => {
+        saves.set('stats', { 'fish.caught': i });
+        await flush();
+      });
+      await boot(a);
+    }
+    await use(a, async ({ saves, flush }) => {
+      saves.set('stats', { 'fish.caught': 4 });
+      await flush();
+    });
+    expect(Object.keys((await server(a)).writes)).toHaveLength(1);
+  });
+
+  it('keeps a recoverable local copy when the server dropped the receipt', async () => {
     const a = await boot(device());
     await use(a, async ({ saves, flush }) => {
       saves.set('stats', { 'fish.caught': 1 });
@@ -239,9 +281,10 @@ describe('saves: lost answers and repeated conflicts', () => {
     net.drop = 1;
     await use(a, ({ flush }) => flush());
     await bump(a);
-    await others(a.token, 70);
+    await others(a.token, 515);
     await boot(a);
     expect(await caught(a)).toBe(3);
+    expect(JSON.parse(a.ls.getItem('ubcsim.saveConflict')).sections.notebook.stats).toEqual({ 'fish.caught': 3 });
   });
 
   it('converges after four conflicts in a row once an old client stops writing', async () => {

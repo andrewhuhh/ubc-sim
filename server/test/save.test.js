@@ -136,14 +136,22 @@ describe('save sections', () => {
     expect((await c.call('GET', '/api/save')).data.writes.a).toEqual(['2', 3]);
   });
 
-  it('drops the oldest device past 64 and raises the floor to its version', async () => {
+  it('retires acknowledged writers when a write lands, and drops the oldest only past 512 unacknowledged', async () => {
     const c = await signedIn();
-    for (let i = 0; i < 66; i++) expect((await c.call('PUT', '/api/save', { body: { v: 2, sections: section('held', { held: { u: i } }) }, headers: { 'If-Match': '"' + i + '"', 'Save-Write': 'd' + i + ':w' } })).status).toBe(200);
-    const got = (await c.call('GET', '/api/save')).data;
-    expect(Object.keys(got.writes)).toHaveLength(64);
+    const named = (version, headers) => c.call('PUT', '/api/save', { body: { v: 2, sections: section('held', { held: { u: version } }) }, headers: { 'If-Match': '"' + version + '"', ...headers } });
+    for (let i = 0; i < 514; i++) expect((await named(i, { 'Save-Write': 'd' + i + ':w' })).status).toBe(200);
+    let got = (await c.call('GET', '/api/save')).data;
+    expect(Object.keys(got.writes)).toHaveLength(512);
     expect(got.writes.d0 ?? got.writes.d1).toBeUndefined();
     expect(got.writes.d2).toEqual(['w', 3]);
     expect(got.writesFloor).toBe(2);
+    expect((await named(514, { 'Save-Write': 'd2:x', 'Save-Ack': 'd2,d3,d4' })).status).toBe(200);
+    expect((await named(3, { 'Save-Write': 'd9:x', 'Save-Ack': 'd5' })).status).toBe(412);
+    got = (await c.call('GET', '/api/save')).data;
+    expect(got.writes.d2).toEqual(['x', 515]);
+    expect(got.writes.d3 ?? got.writes.d4).toBeUndefined();
+    expect(got.writes.d5).toEqual(['w', 6]);
+    expect(Object.keys(got.writes)).toHaveLength(510);
   });
 
   it('reads a shape-1 save as sections', async () => {

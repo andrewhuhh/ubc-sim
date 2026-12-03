@@ -39,8 +39,8 @@ function retireCloth(data) {
   return data;
 }
 
-/** How many writers' last landed writes a save keeps in `writes`; the oldest goes first, raising `writesFloor`. */
-const WRITERS_MAX = 64;
+/** How many unacknowledged writers a save keeps in `writes`; only past this is the oldest dropped, raising `writesFloor`. */
+const WRITERS_MAX = 512, ACKS_MAX = 64;
 
 /** The save as clients see it: sections with only their `v` and `keys`, and no server bookkeeping. */
 const visible = ({ econ, writes, writesFloor, ...data }) => ({
@@ -102,10 +102,11 @@ export async function getSave(env, accountId) {
  * which is how the first-sign-in import writes). A stale version gets 412 with the current one.
  * The body may carry only the sections that changed; the others are kept. OWNED keys are never taken (a
  * section keeps the server's copy of them): a PUT that carries them is logged, and `adjusted` carries the server's copy.
- * A Save-Write header (`<device>:<write>`) names the write: the save keeps each writer's last landed write and
- * the version it made, and GET returns them as `writes`, so a device whose answer was lost can tell whether its
- * write landed. Past WRITERS_MAX writers the oldest entry is dropped and `writesFloor` rises to its version: a
- * device whose write may have landed at or below the floor can't tell, and merges without a base.
+ * A Save-Write header (`<writer>:<write>`) names the write: the save keeps each writer's last landed write and
+ * the version it made until the writer acknowledges it, and GET returns them as `writes`, so a device whose
+ * answer was lost can tell whether its write landed. Save-Ack lists writers whose outcome the device has seen;
+ * a write that lands retires them. Only past WRITERS_MAX unacknowledged writers is the oldest dropped, raising
+ * `writesFloor` to its version, which tells a device that can no longer tell.
  */
 export async function putSave(env, accountId, request, now = Date.now()) {
   const match = /^(?:W\/)?"?(\d+)"?$/.exec((request.headers.get('If-Match') || '').trim());
@@ -123,7 +124,9 @@ export async function putSave(env, accountId, request, now = Date.now()) {
   }
   const write = /^([\w-]{1,32}):([\w-]{1,32})$/.exec(request.headers.get('Save-Write') || '');
   if (write) {
-    const writes = { ...data.writes, [write[1]]: [write[2], expected + 1] };
+    const writes = { ...data.writes };
+    for (const acked of (request.headers.get('Save-Ack') || '').split(',').slice(0, ACKS_MAX)) if (acked !== write[1]) delete writes[acked];
+    writes[write[1]] = [write[2], expected + 1];
     for (const [old, [, v]] of Object.entries(writes).sort((a, b) => a[1][1] - b[1][1]).slice(0, -WRITERS_MAX)) {
       delete writes[old];
       data.writesFloor = Math.max(data.writesFloor || 0, v);
