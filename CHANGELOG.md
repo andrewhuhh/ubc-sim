@@ -305,6 +305,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).
 - Hold'em table cards show their rank again (it was white on the white card face), and popover close buttons are no longer clipped by the panel edge or a narrow screen.
 - Parcels free their geometry and materials when an opening is cancelled or finishes (yours or a nearby player's), and when a parcel thumbnail or a sold parcel on a stall tray or order-board crate is dropped, so discarded labels no longer pile up and keep lighting at night; the shared label textures are kept. `tools/parcels-check.mjs` covers it.
+- Dev dependencies: an npm `overrides` entry lifts `ws` (pulled in by miniflare for Wrangler and the Vitest pool) from 8.21.0 to 8.23.1, clearing advisory GHSA-37g9-w4hg-h9qr from `npm audit`.
 
 ## 2026-12-01
 
