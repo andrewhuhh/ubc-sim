@@ -6,6 +6,8 @@ import { studentLine } from '../src/npc/studentvoices.js';
 const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent('export function resolve(s,c,n){return n(s==="three"?' + JSON.stringify(three) + ':s,c)}'));
 globalThis.location = { search: '' };
+globalThis.addEventListener = () => {};
+globalThis.document = new EventTarget();
 const { Campus, makeRoster, planDay } = await import('../src/npc/students.js');
 const { NavGraph } = await import('../src/npc/navgraph.js');
 const data = JSON.parse(readFileSync(new URL('../data/campus.json', import.meta.url)));

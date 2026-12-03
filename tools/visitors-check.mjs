@@ -33,6 +33,8 @@ for (const [role, { ages, talk, ambient }] of Object.entries(VISITOR_ROLES)) {
 const three = new URL('../vendor/three.module.min.js', import.meta.url).href;
 register('data:text/javascript,' + encodeURIComponent('export function resolve(s,c,n) { return n(s === "three" ? ' + JSON.stringify(three) + ' : s, c); }'));
 globalThis.location = { search: '' };
+globalThis.addEventListener = () => {};
+globalThis.document = new EventTarget();
 const { Group, Vector3 } = await import(three);
 const { makeVisitors } = await import('../src/npc/visitors.js');
 const focus = new Vector3();
