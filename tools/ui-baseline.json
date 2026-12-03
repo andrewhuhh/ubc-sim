@@ -4,9 +4,9 @@
     "duration": 3
   },
   "style.css": {
-    "font-size": 210,
-    "duration": 56,
-    "easing": 13,
+    "font-size": 178,
+    "duration": 53,
+    "easing": 12,
     "z-index": 6
   },
   "touch.css": {
