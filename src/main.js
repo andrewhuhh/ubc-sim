@@ -54,7 +54,7 @@ import { CLUB_PLACES, inArcheryLanes } from './activities/clubs/clubdata.js';
 import { VENUE_PLACES, FESTIVAL_PLACES, FEST, DERBY_KEEP } from './activities/venues/venuedata.js';
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
-import { CarMeets } from './activities/races/carmeets.js';
+import { Meets } from './activities/races/meets.js';
 import { MEET_PLACES } from './activities/races/coursedata.js';
 import { ZONES } from './activities/fishing/fishzones.js';
 import { RODS } from './activities/fishing/roddata.js';
@@ -456,7 +456,7 @@ const beaches = addBeaches(data, scene, [
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, host: () => $('tip-stack') });
-const meets = UBC ? new CarMeets({ scene, data, player: P, sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
+const meets = UBC ? new Meets({ scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby }));
 dismissable($('toast'), undefined, false);
 dismissable($('run'), () => { if (meets.result) meets.result.until = 0; $('run').hidden = true; });
@@ -658,12 +658,14 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'bike')) callBike();
   if (K.is(e, 'view')) {
     if (rig.indoors) toast('Indoors: first person only', 1200);
+    else if (meets.locked) toast('First person for the race', 1200);
     else {
       cam.view = (cam.view + 1) % VIEWS.length;
     }
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
-  if (K.is(e, 'fun') && !paintball.active) {
+  if (K.is(e, 'fun') && meets.locked) toast('Standard mode for the race', 1200);
+  else if (K.is(e, 'fun') && !paintball.active) {
     setOption('fun', !settings.fun);
     toast('Fun mode ' + (settings.fun ? 'on' : 'off'), 1200);
   }
@@ -1307,7 +1309,7 @@ function resolveTarget() {
   if (state !== 'play' || busStops.open || focused() || study.active || drone.on) return null;
   const hint = K.hint('interact');
   if (P.driving) return { prompt: meets.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
-  if (P.riding) return { prompt: hint + ' Get off', act: toggleBike };
+  if (P.riding) return { prompt: [meets.prompt, hint + ' Get off'].filter(Boolean).join(' · '), act: toggleBike };
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
   if (fishing.equipped) return { prompt: fishing.prompt };
   if (clubs.busy) return clubs.target;
