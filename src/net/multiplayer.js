@@ -9,7 +9,7 @@ import { money } from '../economy/wallet.js';
 import { BY_ID as FISH, TIERS, TIER_COLORS } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { fabledNotice } from '../activities/fishing/fabled.js';
-import { TRIALS } from '../activities/trials/trialroutes.js';
+import { COURSES } from '../activities/races/coursedata.js';
 
 const STATUS = {
   off: 'Off',
@@ -128,7 +128,7 @@ export class Multiplayer {
     } else if (it.k === 'ko' && PAINTBALL_OPEN) {
       this.chat.notice([who, ' tagged ', this.who(it.who, it.wc)], 'roster');
     } else if (it.k === 'race' && Number.isSafeInteger(it.ms) && Number.isSafeInteger(it.n)) {
-      const route = TRIALS.find((t) => t.id === it.r);
+      const route = COURSES.find((t) => t.id === it.r);
       if (!route) return;
       const s = it.ms / 1000, m = Math.floor(s / 60);
       this.chat.notice([who, ' won the ' + route.name + ' in ' + m + ':' + (s - m * 60).toFixed(1).padStart(4, '0') + ' · ' + it.n + ' racers'], 'roster');

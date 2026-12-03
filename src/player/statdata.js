@@ -6,7 +6,7 @@
 /** Total income bonus gear can add to one payment, per activity, in percent. */
 export const INCOME_CAP = 20;
 
-/** Earn sources gear never touches: timed runs and paintball (races and time trials pay nothing through the economy). */
+/** Earn sources gear never touches: timed runs and paintball (races pay nothing through the economy). */
 export const STAT_FREE = ['stormwall', 'trail6', 'paintball', 'pvp'];
 
 /**

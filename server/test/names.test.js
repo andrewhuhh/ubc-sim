@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, RACE } from '../../src/net/protocol.js';
+import { LOOP } from './racecourses.js';
 import { blockedName, displayName, renameAt, RENAME } from '../names.js';
 
 const ORIGIN = 'https://ubcsim.test';
@@ -147,7 +148,7 @@ describe('server-side names', () => {
     const c = await guest();
     await c.rename('Racer Ann');
     const room = 'names-' + crypto.randomUUID().slice(0, 8);
-    const res = await worker.fetch(new Request(ORIGIN + RACE.path + '?room=' + room + '&route=loop&pid=p1', { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token, 'X-Name': 'Mallory' } }), env);
+    const res = await worker.fetch(new Request(ORIGIN + RACE.path + '?room=' + room + '&route=' + LOOP.id + '&pid=p1', { headers: { Upgrade: 'websocket', Cookie: SESSION_COOKIE + '=' + c.jar.token, 'X-Name': 'Mallory' } }), env);
     expect(res.status).toBe(101);
     const ws = res.webSocket, msgs = [];
     ws.accept();

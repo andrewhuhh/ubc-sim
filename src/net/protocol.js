@@ -408,7 +408,7 @@ export const CASINO = {
 
 
 /**
- * Races (server/race.js, activities/trials/racing.js): one Race Durable Object per room and route (`raceName`), over
+ * Races (server/race.js, activities/races/racing.js): one Race Durable Object per room and route (`raceName`), over
  * its own WebSocket (GET /api/race?room=…&route=…&pid=netId). Connecting joins the route's lobby, opening it if none is
  * open: it starts `lobby` ms after it opened, or `rush` ms after every member is ready if that is sooner. At the start
  * the lobby becomes the race: the go is `count` ms later on the server's clock. Racers stream positions at `hz`; the
