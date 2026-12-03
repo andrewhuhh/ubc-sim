@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const LEVEL = { full: 1, low: 0.5, off: 0 };
+export const LEVEL = { full: 1, low: 0.5, off: 0 };
 const KICK = 12;
 const MIN_KMH = 90, MAX_KMH = 400;
 

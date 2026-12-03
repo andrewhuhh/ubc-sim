@@ -3,7 +3,7 @@ import { FABLED } from '../activities/fishing/fableddata.js';
 import { CROPS, TIERS as TIERS_LABEL } from '../activities/farm/farmloot.js';
 import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
-import { BOXES, WEAR, wearBand } from '../player/cosmeticdata.js';
+import { BOXES, INTRO, WEAR, wearBand } from '../player/cosmeticdata.js';
 import { PHOTO_RATE } from '../activities/fishing/photodata.js';
 
 export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm baskets', fungi: 'Mushrooms', seeds: 'Seeds', boxes: 'Boxes', photos: 'Fish photos', trophies: 'Trophies' };
@@ -109,4 +109,10 @@ export function price(e) {
  * rate everywhere, with no shop, time, weather or glut modifier. A box's expected resale stays far below its price.
  */
 export const PIECE_BAND = [1, 3, 10, 35, 120, 500];
+
+/** What an account pays for a box: its tier's intro price while the closet has bought fewer than INTRO of that tier (at any seller), the list price after. */
+export const boxPrice = (box, cl) => ((cl?.intro?.[box.tier] || 0) < INTRO ? box.intro : box.price);
+
+/** How many more boxes of the box's tier this closet gets at the intro price. */
+export const introLeft = (box, cl) => Math.max(0, INTRO - (cl?.intro?.[box.tier] || 0));
 export const piecePrice = (p, w, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * WEAR[wearBand(w)].mult * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));

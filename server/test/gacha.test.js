@@ -37,6 +37,7 @@ describe('cosmetics on POST /api/econ', () => {
   it('sells boxes only at their seller and for money the wallet holds', async () => {
     const c = await signedIn();
     await rich(c);
+    await plant(c, { wallet: { wallet: { cents: 2000, owned: [] } } });
     const r = await send(c, [
       { t: 'boxbuy', shop: 'fish', id: 'tidewater-cloth', u: 3 },
       { t: 'boxbuy', shop: 'farm', id: 'tidewater-cloth' },
@@ -44,10 +45,10 @@ describe('cosmetics on POST /api/econ', () => {
       { t: 'boxbuy', shop: 'fish', id: 'tidewater-reserve' },
       { t: 'stash', it: { k: 'box', id: 'tidewater-cloth' } },
     ]);
-    expect(r.data.results.map((x) => x.err ?? x.c)).toEqual([BOX['tidewater-cloth'].price, 'bad_shop', 'bad_item', 'funds', 'bad_item']);
+    expect(r.data.results.map((x) => x.err ?? x.c)).toEqual([BOX['tidewater-cloth'].intro, 'bad_shop', 'bad_item', 'funds', 'bad_item']);
     expect(r.data.results[0].item).toMatchObject({ k: 'box', id: 'tidewater-cloth', u: 3 });
     const s = await save(c);
-    expect(s.wallet.keys.wallet.cents).toBe(20000 - BOX['tidewater-cloth'].price);
+    expect(s.wallet.keys.wallet.cents).toBe(2000 - BOX['tidewater-cloth'].intro);
     expect(s.backpack.keys.backpack.items.map((x) => x.k)).toEqual(['box']);
   });
 
@@ -65,7 +66,7 @@ describe('cosmetics on POST /api/econ', () => {
     expect(PIECE[out.piece.id].band).toBeLessThanOrEqual(2);
     expect(out.piece.w).toBeLessThanOrEqual(1);
     const cl = await closet(c);
-    expect(cl).toEqual({ v: 2, pieces: [out.piece] });
+    expect(cl).toEqual({ v: 2, pieces: [out.piece], intro: { cloth: 1 } });
     expect((await save(c)).backpack.keys.backpack.items).toEqual([]);
   });
 

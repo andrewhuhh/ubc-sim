@@ -10,7 +10,6 @@ import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
 import { pieceStats, statText } from '../../economy/gear.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
-import { randomName } from '../../core/names.js';
 import { nameField } from './namefield.js';
 
 const LOCK = icon('lock', 'sm');
@@ -254,12 +253,7 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
       const key = b.closest('[data-key]').dataset.key;
       update(key === 'outfit' && fit.outfit ? { outfit: b.dataset.v, fit: takeOff(fit, 'outfit') } : { [key]: b.dataset.v });
     });
-    const nameInput = el.querySelector('#char-name');
-    syncName = nameField(nameInput, el.querySelector('#char-save'), el.querySelector('#char-name-note'), { name: () => look().name, rename });
-    el.querySelector('#char-roll').addEventListener('click', () => {
-      nameInput.value = randomName();
-      syncName();
-    });
+    syncName = nameField(el.querySelector('#char-name'), el.querySelector('#char-save'), el.querySelector('#char-name-note'), { name: () => look().name, rename });
     el.querySelector('#char-reset').addEventListener('click', () => update({ ...DEFAULT_LOOK, name: look().name }));
     el.querySelector('#char-random').addEventListener('click', () => update({ ...randomLook(), outfit: 'none', name: look().name }));
     tab(owned().length ? 'closet' : 'basics');

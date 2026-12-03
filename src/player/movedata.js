@@ -8,9 +8,17 @@ export const BOOST = { full: 25, zero: 40 };
 /** Air drag above `from` m/s. */
 export const DRAG = { from: 30, k: 0.011 };
 export const GAIT = {
-  fun: { walk: 5.5, sprint: 14, jump: 15, roll: 11, rollEnd: 7, slide: 40 / 3.6, swim: 4, stroke: 8 },
-  normal: { walk: 3, sprint: 6.5, jump: 9, roll: 5, rollEnd: 3.5, slide: 5, swim: 2.5, stroke: 4.5 },
+  fun: { walk: 5.5, sprint: 14, build: 1.1, jump: 15, roll: 11, rollEnd: 7, slide: 40 / 3.6, swim: 4, stroke: 8 },
+  normal: { walk: 3, sprint: 6.5, build: 0.8, jump: 9, roll: 5, rollEnd: 3.5, slide: 5, swim: 2.5, stroke: 4.5 },
 };
+/**
+ * Running on the ground. Sprinting reaches walking pace as quickly as walking does, then closes the rest of the gap to
+ * sprint speed like a car pulling away: fast at first, tapering toward the top, with time constant `build` s (GAIT).
+ * Speed above what the input asks for bleeds off at `coast` m/s² while still pushing and `brake` m/s² with none, both
+ * scaled by the surface grip over `grip`. Momentum is only kept moving off within `turn` (cosine) of the current
+ * heading; a sharper turn sheds it and builds again from walking pace.
+ */
+export const RUN = { coast: 6, brake: 18, grip: 14, turn: 0.7 };
 /**
  * Wall-running: a jump or fall that meets a wall side-on (velocity within `angle` rad of the wall, over `enter` m/s across
  * the ground) keeps `carry` of its velocity along the wall. Holding forward runs toward where the camera looks on the
