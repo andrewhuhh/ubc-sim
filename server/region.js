@@ -89,7 +89,7 @@ export class Region extends DurableObject {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     if (this.conns.size >= RT.regionMax) return new Response('region full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', at: Date.now(), hello: null };
+    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), at: Date.now(), hello: null };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
@@ -109,7 +109,7 @@ export class Region extends DurableObject {
 
   add(ws, a) {
     const now = Date.now();
-    const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, hello: null, id: '', name: '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
+    const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, fire: {}, shots: new Map(), hp: null, flags: {},
       away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
     this.conns.set(c.tid, c);
@@ -118,23 +118,54 @@ export class Region extends DurableObject {
     this.nextTid = Math.max(this.nextTid, (a.tid % 65535) + 1);
   }
 
+  /** Takes a hello with the account's stored name in place of the one the client sent. */
   setHello(c, msg) {
+    msg[2] = c.name;
     c.hello = msg;
     c.id = String(msg[1] || '').slice(0, 24);
-    c.name = String(msg[2] || '').slice(0, 18);
     const s = msg[4];
     if (!c.mv && Array.isArray(s) && [s[1], s[2], s[3]].every((v) => Number.isFinite(v) && Math.abs(v) < BOUND)) c.pos = { x: s[1], y: s[2], z: s[3] };
   }
 
   hello(c, msg) {
-    const first = !c.hello;
+    const first = !c.hello, claim = msg[2];
     this.setHello(c, msg);
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, at: c.at, hello: msg }); } catch {}
+    this.keep(c);
     if (first) {
       this.reviewSoon = true;
       this.schedule();
       this.queueRoster(c, true);
     } else this.fanout(c, JSON.stringify([c.tid, msg]));
+    if (claim !== c.name) this.rename(c);
+  }
+
+  keep(c) {
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, at: c.at, hello: c.hello }); } catch {}
+  }
+
+  /**
+   * A hello naming someone else than the stored name may follow a rename (PUT /api/profile), so the stored name is
+   * read again, one read at a time per player; peers only ever see the stored one.
+   */
+  async rename(c) {
+    if (c.naming) return void (c.nameAgain = true);
+    c.naming = true;
+    try {
+      do {
+        c.nameAgain = false;
+        const name = cleanName(await this.env.DB.prepare('SELECT name FROM accounts WHERE id = ?').bind(c.account).first('name')) || '';
+        if (name === c.name || this.conns.get(c.tid) !== c) continue;
+        c.name = name;
+        c.hello = [...c.hello];
+        c.hello[2] = name;
+        this.keep(c);
+        this.fanout(c, JSON.stringify([c.tid, c.hello]));
+      } while (c.nameAgain);
+    } catch (err) {
+      console.error('region rename', err);
+    } finally {
+      c.naming = false;
+    }
   }
 
   /** A hello wearing cosmetics: its fit is rewritten from the account's closet first, so peers see the real wear and seed. */
