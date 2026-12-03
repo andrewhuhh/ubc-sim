@@ -558,9 +558,7 @@ body.touch .fr-alert { font-size: var(--ui-t-h); }
 #fungi-card.tier2 .fc-tier { background: #2f6fb5; }
 #fungi-card.tier3 .fc-tier { background: var(--ui-gold); color: var(--ui-navy); }
 #fungi-card.tier3 { box-shadow: 0 0 0 3px var(--ui-gold), 0 6px 28px rgba(242, 169, 0, 0.55); }
-#farm-hud { top: 14px; left: 50%; transform: translateX(-50%); width: 290px; font-size: var(--ui-t-sm); }
 .rh-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ui-s2); font-weight: 800; color: var(--ui-navy); }
-#farm-hud .ui-meter { margin: 6px 0; }
 .rh-stats { display: flex; justify-content: space-between; font-size: var(--ui-t-xs); color: var(--ui-ink-2); }
 .rh-stats b { font-size: var(--ui-t-sm); color: var(--ui-navy); font-variant-numeric: tabular-nums; }
 .rc-head { display: flex; align-items: center; gap: var(--ui-s2); }

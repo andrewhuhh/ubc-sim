@@ -142,6 +142,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - Faster, smoother load: the world is no longer drawn behind the title backdrop while shaders warm up. Each hidden frame blocked on every program still compiling, which stalled the name and look screens and, on software rendering, doubled the time until Play works (about 50 s down to 25 s on the cloud VM).
+- The farm basket is carried in your hands and fills with what you pick. The Harvest basket card, the basket points and the basket-full toasts are gone, and the notebook counts baskets packed instead of a best score.
+
 - The market's season card is now the order board's Picking now line, which lists only what can be picked this month.
 - Seed cabinets are real drawers: aim at a drawer to take its seed, with the offers and restock time on the cabinet. Planting uses the packet you hold (or your last seed), and the seed picker is gone. Cabinets restock every hour instead of every three.
 - High and Ultra draw at most about 3.7 million pixels (2560×1440) at 100% render scale, so a 4K or high-DPI screen no longer shades 8 million pixels a frame; screens at or below 1440p are unchanged.
