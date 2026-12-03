@@ -507,16 +507,7 @@ export class LootModels {
 
   renderIcon(item, shiny, sil) {
     const { mesh, elev } = this.subject(item, shiny, sil);
-    const cv = this.studio.shoot(mesh, { elev });
-    if (!this.out) {
-      this.out = document.createElement('canvas');
-      this.out.width = cv.width / 2;
-      this.out.height = cv.height / 2;
-    }
-    const og = this.out.getContext('2d');
-    og.clearRect(0, 0, this.out.width, this.out.height);
-    og.drawImage(cv, 0, 0, this.out.width, this.out.height);
-    return this.out.toDataURL();
+    return this.studio.icon(mesh, { elev });
   }
 }
 
