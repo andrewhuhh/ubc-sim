@@ -1,11 +1,12 @@
 // The roll: a carousel of random pieces from a box's pool that spins above the parcel, CS-case style, slows with
 // ticks and lands on the server's piece. Each slot shows the piece's garment model on a card edged in its band
-// colour (models come from the kit's shared cache, so only the visible window is ever built). The strip is built
+// colour (models come from the shared cache in parcels.js, so only the visible window is ever built); a Legendary
+// shows as the gold ★ card, so the roll never shows which outfit it is. The strip is built
 // from a seed, so players nearby replay the same roll from the seed and the result alone. Its length and speed
 // are the same for every band.
 import * as THREE from 'three';
 import { BANDS, BOX, PIECE, POOLS } from '../../player/cosmeticdata.js';
-import { cardTexture } from './sewmodels.js';
+import { cardTexture, rareTexture } from './parcelmodels.js';
 
 const frames = [];
 
@@ -135,8 +136,8 @@ export class Reel {
       const i = base + j, it = this.items[i], a = (i - this.o) * STEP;
       m.visible = !!it && Math.abs(a) < 1.9;
       if (!m.visible) return;
-      const p = PIECE[it.id], g = this.model(p, it.c), piece = m.userData.piece;
-      const tex = g ? frameTexture(p.band) : cardTexture(p, it.c);
+      const p = PIECE[it.id], rare = p.band === BANDS.length - 1, g = !rare && this.model(p, it.c), piece = m.userData.piece;
+      const tex = rare ? rareTexture() : g ? frameTexture(p.band) : cardTexture(p, it.c);
       if (!m.material.map) m.material.needsUpdate = true;
       m.material.map = tex;
       piece.visible = !!g;
