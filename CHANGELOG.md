@@ -215,6 +215,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Tree and shrub leaves close to the camera, or between the camera and you, now fade fully out instead of hanging as a green 50% stipple over the view; the short fade band left uses a finer, less regular dither.
 - Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.
