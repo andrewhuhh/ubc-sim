@@ -1,5 +1,5 @@
 import { STUDY } from '../src/net/protocol.js';
-import { BAG_MAX } from '../src/economy/actions.js';
+import { bagCap } from '../src/economy/prices.js';
 import { rewardBoxes } from '../src/activities/study/studydata.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
@@ -22,7 +22,7 @@ async function giveBoxes(env, accountId, ids, now) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const data = row ? stored(row) : { v: 2, sections: {} };
     const s = economyOf(data), bag = s.backpack;
-    if (bag.items.length + ids.length > BAG_MAX) return null;
+    if (bag.items.length + ids.length > bagCap(bag)) return null;
     const items = ids.map((id, i) => ({ k: 'box', id, u: bag.next + i, at: now }));
     bag.items.push(...items);
     bag.next += items.length;

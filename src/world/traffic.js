@@ -7,7 +7,8 @@ import { paintMaterial, readable } from '../render/paint.js';
 import { addEmitter } from '../render/emitters.js';
 import { FLEET, RIDERS } from './trafficdata.js';
 import { QUALITY } from '../core/quality.js';
-import { planTraffic, poseNow, stopsOf, running } from './trafficplan.js';
+import { planTraffic, poseAt, stopsOf, running } from './trafficplan.js';
+import { YIELD, fresh, tick } from './trafficyield.js';
 
 const AT_STOP = 30;
 const _e = new THREE.Euler(0, 0, 0, 'YXZ'), pose = {}, I = new THREE.Matrix4(), WHITE = new THREE.Color('#ffffff');
@@ -100,6 +101,9 @@ export class Traffic {
     this.ctx = ctx;
     const { fleet, period } = planTraffic(ctx.data);
     this.period = period;
+    this.fleet = fleet;
+    this.states = fleet.map(fresh);
+    this.tickN = null;
     const [mat, glassMat] = ctx.vehicles.materials;
     const head = readable(paintMaterial(new THREE.MeshStandardMaterial({ color: '#f6f2de', roughness: 0.3 })), 3);
     this.amber = paintMaterial(new THREE.MeshStandardMaterial({ color: '#ffa424', emissive: '#ff9a1a', emissiveIntensity: 2.2 }));
@@ -112,6 +116,8 @@ export class Traffic {
       const T = ctx.vehicles.kinds.find((k) => k.kind === V.kind), paint = V.bus ? 0 : (V.paint * 3 + 1) % T.paints.length, key = T.kind + paint, riders = ridersOf(T, V);
       const gkey = key + ':' + riders.join(';');
       if (!geos.has(gkey)) geos.set(gkey, vehicleGeometry(T, T.paints[paint], riderParts(T, riders)));
+      const parks = V.legs.some((L) => L.park), ekey = key + ':';
+      if (parks && !geos.has(ekey)) geos.set(ekey, vehicleGeometry(T, T.paints[paint], riderParts(T, [])));
       const g = geos.get(gkey), root = new THREE.Group(), hw = T.W / 2, ly = V.bus ? 0.78 : 0.62, f = T.z1, r = T.z0;
       root.add(new THREE.Mesh(g.geo, mat));
       if (g.glass) root.add(Object.assign(new THREE.Mesh(g.glass, glassMat), { renderOrder: 2 }));
@@ -156,7 +162,7 @@ export class Traffic {
       root.matrixAutoUpdate = true;
       ctx.scene.add(root);
       const beam = addEmitter({ x: 0, y: -1000, z: 0, color: '#fff1d6', power: V.bus ? 1.2 : 0.8, range: 16, floor: -1000, pool: V.bus ? 4.5 : 3.5, on: 0 });
-      const it = { T, V, root, left, right, tail, beam, sign, side, signs: V.bus && { out: signs.get(V.line + 'out'), in: signs.get(V.line + 'in') }, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, on: false, kinematic: true, shapes: [], stops: V.bus ? stopsOf(V) : [] };
+      const it = { T, V, root, body: root.children[0], full: g.geo, empty: parks && geos.get(ekey).geo, left, right, tail, beam, sign, side, signs: V.bus && { out: signs.get(V.line + 'out'), in: signs.get(V.line + 'in') }, x: 0, z: 0, y: 0, a: 0, vx: 0, vz: 0, push: 1e9, on: false, kinematic: true, shapes: [], stops: V.bus ? stopsOf(V) : [] };
       for (const [, , hx, hz] of T.solids) {
         const s = colliders.obb(0, 0, 1, 0, hx, hz, -1000, -999, POST);
         s.d = { veh: it };
@@ -169,10 +175,55 @@ export class Traffic {
   }
 
   /** Poses every vehicle within FLEET.range of `focus` at server time `ms` and moves its colliders. */
+  /** Players' bodies and cars as { x, z, r }: the local player at `focus`, remote players on foot, and every driven or moved car. */
+  players(focus) {
+    const out = [{ x: focus.x, z: focus.z, r: 0.4 }];
+    this.ctx.riders?.((x, y, z, vx, vz, r) => out.push({ x, z, r }));
+    for (const it of this.ctx.vehicles.items) {
+      if (it.T.spec.boat || (!it.driver && Math.abs(it.x - it.home.x) + Math.abs(it.z - it.home.z) < 0.5)) continue;
+      const r = it.T.W / 2, k = Math.max(0, it.T.L / 2 - r), dx = Math.sin(it.a), dz = Math.cos(it.a);
+      for (const a of [-k, 0, k]) out.push({ x: it.x + dx * a, z: it.z + dz * a, r });
+    }
+    return out;
+  }
+
+  /** A short two-tone horn from vehicle `it`, quieter with distance from `focus`. */
+  honk(it, focus) {
+    const sound = this.ctx.sound, d = Math.hypot(it.x - focus.x, it.z - focus.z);
+    if (!sound?.live() || d > 80) return;
+    const ac = sound.ctx, t = ac.currentTime, out = sound.out(sound.panTo(it.x, it.z)), g = ac.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.05 * (1 - d / 80), t + 0.02);
+    g.gain.setTargetAtTime(0, t + 0.35, 0.03);
+    for (const hz of it.T.spec.horn) {
+      const o = ac.createOscillator();
+      o.type = 'square';
+      o.frequency.value = hz;
+      o.connect(g);
+      o.start(t);
+      o.stop(t + 0.6);
+    }
+    g.connect(out);
+    setTimeout(() => out.disconnect(), 900);
+  }
+
+  /** Poses every vehicle within FLEET.range of `focus` at server time `ms` and moves its colliders, after stepping who yields (world/trafficyield.js). */
   update(ms, focus) {
-    const blink = ms % 760 < 380, R = FLEET.range, cars = Math.round(FLEET.cars * QUALITY.traffic);
-    for (const it of this.items) {
-      const p = poseNow(it.V, ms, pose), near = !!p && (it.V.bus || it.V.paint < cars) && Math.abs(p.x - focus.x) < R && Math.abs(p.z - focus.z) < R;
+    const blink = ms % 760 < 380, R = FLEET.range, cars = Math.round(FLEET.cars * QUALITY.traffic), dt = YIELD.tick * 1000, n = Math.floor(ms / dt);
+    if (this.tickN === null || n - this.tickN > 300) {
+      for (const s of this.states) Object.assign(s, fresh());
+      this.tickN = n;
+    }
+    if (n > this.tickN) {
+      const players = this.players(focus);
+      while (this.tickN < n) {
+        const t = ++this.tickN * YIELD.tick;
+        tick(this.fleet, this.states, t, players, (V) => running(V, t * 1000, this.ctx.busy));
+      }
+    }
+    const since = ms / 1000 - n * YIELD.tick;
+    this.items.forEach((it, i) => {
+      const st = this.states[i], lag = Math.max(0, st.lag + (1 - st.rate) * since), p = poseAt(it.V, ms / 1000 + it.V.offset - lag, pose), near = !!p && (it.V.bus || it.V.paint < cars) && Math.abs(p.x - focus.x) < R && Math.abs(p.z - focus.z) < R;
       if (!near || it.out === undefined) it.out = running(it.V, ms, this.ctx.busy);
       const on = near && it.out;
       if (on !== it.on) {
@@ -181,10 +232,10 @@ export class Traffic {
         for (const s of it.shapes) s.f = on ? POST : 0;
         if (!on) it.vx = it.vz = it.beam.on = 0;
       }
-      if (!on) continue;
-      const T = it.T, a = Math.atan2(p.dx, p.dz), y = heightAt(p.x, p.z), h = T.L * 0.42;
+      if (!on) return;
+      const T = it.T, a = Math.atan2(p.dx, p.dz), y = heightAt(p.x, p.z), h = T.L * 0.42, v = p.speed * st.rate;
       const pitch = Math.atan2(heightAt(p.x - p.dx * h, p.z - p.dz * h) - heightAt(p.x + p.dx * h, p.z + p.dz * h), h * 2);
-      Object.assign(it, { x: p.x, z: p.z, y, a, vx: p.dx * p.speed, vz: p.dz * p.speed });
+      Object.assign(it, { x: p.x, z: p.z, y, a, vx: p.dx * v, vz: p.dz * v, push: v < 2 ? YIELD.nudge : 1e9 });
       it.root.position.set(p.x, y - 0.04, p.z);
       it.root.rotation.copy(_e.set(Math.max(-0.15, Math.min(0.15, pitch)), a, 0, 'YXZ'));
       const c = Math.cos(a), s = Math.sin(a);
@@ -193,12 +244,17 @@ export class Traffic {
         colliders.move(shape, p.x + ox * c + oz * s, p.z - ox * s + oz * c, c, -s, y - 0.2, y + top);
       });
       const ahead = T.z1 + 5, lx = p.x + p.dx * ahead, lz = p.z + p.dz * ahead;
-      Object.assign(it.beam, { x: lx, y: y + 1.2, z: lz, floor: heightAt(lx, lz), on: 1 });
+      Object.assign(it.beam, { x: lx, y: y + 1.2, z: lz, floor: heightAt(lx, lz), on: p.parked ? 0 : 1 });
+      if (it.empty) it.body.geometry = p.parked ? it.empty : it.full;
       it.left.visible = p.signal < 0 && blink;
       it.right.visible = p.signal > 0 && blink;
-      it.tail.emissiveIntensity = this.night * 0.7 + (p.braking ? 1.6 : 0);
+      it.tail.emissiveIntensity = p.parked ? 0 : this.night * 0.7 + (p.braking || p.back || st.rate < 0.9 ? 1.6 : 0);
       if (it.sign && it.sign.material !== it.signs[p.sign]) it.sign.material = it.side.material = it.signs[p.sign];
-    }
+      if (st.held > YIELD.horn && ms - (it.honked || 0) > 4000) {
+        it.honked = ms;
+        this.honk(it, focus);
+      }
+    });
   }
 
   /** Night level from the sky (0 by day, 1 at night), for the tail lights. Headlights light the road through render/emitters.js. */
@@ -218,9 +274,9 @@ export class Traffic {
 
   /** The next bus at the stop at (x, z) at server time `ms`: its line, sign, and seconds until it pulls in (0 while it is there). */
   next(x, z, ms) {
-    const t = ms / 1000;
     let best = null;
-    for (const it of this.items) {
+    for (const [i, it] of this.items.entries()) {
+      const t = ms / 1000 - this.states[i].lag;
       for (const s of it.stops) {
         if (Math.abs(s.x - x) > AT_STOP || Math.abs(s.z - z) > AT_STOP) continue;
         const since = (((t - s.at) % this.period) + this.period) % this.period, wait = since < s.until - s.at ? 0 : this.period - since;

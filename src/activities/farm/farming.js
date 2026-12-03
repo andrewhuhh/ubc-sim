@@ -4,7 +4,7 @@ import { heightAt, slopeAt } from '../../world/terrain.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
 import { BY_ID, STAGES, TIERS, TEND_MS, MAX_PLANTS, displayName, formatMeasure, hash, random, stationOffers } from './farmloot.js';
-import { add as stash, items, has } from '../../economy/inventory.js';
+import { add as stash, items, has, FULL } from '../../economy/inventory.js';
 import { act, request } from '../../net/ledger.js';
 import { saves } from '../../net/saves.js';
 import { canvasTex } from '../kit/clubkit.js';
@@ -323,7 +323,7 @@ export class Farming {
     const { crop, claimed } = this.drawerState(station, target);
     if (!crop || claimed) return;
     const state = this.stationState(station);
-    if (!stash({ k: 'seed', id: crop.id, s: station.id })) return this.ctx.toast('Backpack full', 1600);
+    if (!stash({ k: 'seed', id: crop.id, s: station.id })) return this.ctx.toast(FULL, 2200);
     state.claimed.push(crop.id);
     if (crop.tier === 2) state.pity.rare = 0;
     if (crop.tier === 3) state.pity.legendary = 0;

@@ -31,12 +31,12 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Street furniture | emergency=phone | 53 | 48 | 48 | furniture.sos, blue light from landmarks/sites.js |
 | Street furniture | amenity=drinking_water | 7 | 7 | 7 | furniture.water |
 | Street furniture | amenity=post_box / vending_machine / telephone / bicycle_repair_station | 37 | 36 | 36 | furniture |
-| Street furniture | amenity=toilets / bicycle_rental / car_sharing / parking_entrance | 84 | 0 | 25 | furniture.toilets (kiosks) and furniture.mobi (docks with capacity), world/amenities.js; car sharing and parking entrances not kept |
+| Street furniture | amenity=toilets / bicycle_rental / car_sharing / parking_entrance | 84 | 0 | 59 | furniture.toilets (kiosks) and furniture.mobi (docks with capacity), world/amenities.js; furniture.carshare (size: 1 Modo, 2 Evo) and furniture.parkade (size: clearance in cm) drawn by world/parking.js |
 | Street furniture | emergency=fire_hydrant / defibrillator / fire_service_inlet | 98 | 0 | 79 | furniture.hydrant (pillar hydrants), world/amenities.js; the rest not kept |
-| Street furniture | highway=street_lamp | 236 | 0 | 0 | not kept; lamps are generated along paths (world/lamps.js) |
+| Street furniture | highway=street_lamp | 236 | 0 | 225 | furniture.lamp, placed by world/lamps.js; generated road lamps and residential street lights (world/streetlights.js) skip spots within 15 m (`REAL_GAP`) of a real one |
 | man_made | man_made=flagpole | 6 | 6 | 6 | pois |
 | man_made | man_made=tower (observation, cooling, test) | 4 | 0 | 3 | pois t=tower (named nodes; the searchlight towers are modelled in landmarks/northshore.js) |
-| man_made | man_made=mast / surveillance / street_cabinet / manhole | 120 | 0 | 41 | furniture.mast (lighting and communication masts with height), world/amenities.js; the rest not kept |
+| man_made | man_made=mast / surveillance / street_cabinet / manhole | 120 | 0 | 66 | furniture.mast (lighting and communication masts with height), world/amenities.js; furniture.cabinet (5) and furniture.manhole (20), world/utilities.js; surveillance not kept |
 | man_made | man_made=monitoring_station / chimney / water_works / other | 32 | 0 | 0 | not kept; monitoring stations stop the generated Totem Field station |
 | Buildings | building / building:part | 1508 | 1493 | 1493 | buildings (parts split, underground skipped) |
 | Buildings | named buildings | 489 | 478 | 478 | buildings n |
@@ -57,10 +57,10 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Barriers | barrier=bollard | 138 | 135 | 135 | furniture.bollard |
 | Barriers | barrier=fence / wall / gate / retaining_wall / chain | 282 | 0 | 0 | not kept (fences and gates: UBCS-122) |
 | Barriers | barrier=hedge | 101 | 0 | 0 | not kept (vegetation: UBCS-121) |
-| Barriers | barrier=kerb | 627 | 0 | 0 | not kept (kerb nodes on crossings) |
-| Vegetation | natural=tree | 933 | 25904 | 25904 | trees (OSM trees plus scattered wood and park trees; species: UBCS-121) |
-| Vegetation | natural=tree_row / shrubbery / scrub / wetland | 54 | 21 | 21 | areas t=scrub; tree rows not kept (UBCS-121) |
-| Other | power=* | 125 | 0 | 0 | not kept |
+| Barriers | barrier=kerb | 627 | 0 | 626 | furniture.kerb (size: 0 flush, 1 lowered, 2 raised, 3 rolled, +10 with tactile paving), drawn at the nearest road edge by world/kerbs.js; suburban kerb runs (world/streets.js) already break at crossings |
+| Vegetation | natural=tree | 933 | 25904 | 25904 | trees (OSM trees plus scattered wood and park trees); species/genus tags (106 trees) set the species index, the rest are picked in world/trees.js |
+| Vegetation | natural=tree_row / shrubbery / scrub / wetland | 54 | 21 | 35 | areas t=scrub; the 14 tree rows become veg.trees crowns every 7 m along the line (vegetation build) |
+| Other | power=* | 125 | 0 | 105 | power.l (17 line and minor_line ways), power.s (4 substations), furniture.pole (78) and furniture.transformer (6); drawn by world/utilities.js as poles, wires, substations and transformers |
 | Road control and road attributes | highway=traffic_signals | 39 | 0 | 13 | ctl.sig: signal nodes grouped into junctions (kept counts junctions) with their legs; HAWK and mid-block signals go to ctl.ped |
 | Road control and road attributes | crossing=traffic_signals / pedestrian_signals | 99 | 0 | 59 | ctl.ped (pedestrian signal heads) |
 | Road control and road attributes | highway=stop | 220 | 0 | 213 | ctl.stop, headed by direction (all-way flag from stop=all) |
@@ -69,10 +69,11 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Road control and road attributes | oneway / junction=roundabout | 499 | 0 | 423 | roads o (1 along the line, -1 against) |
 | Road control and road attributes | lanes | 465 | 0 | 466 | roads l |
 | Road control and road attributes | maxspeed | 334 | 0 | 328 | roads v (km/h) |
-| Road control and road attributes | turn:lanes / bus:lanes | 113 | 0 | 0 | not kept |
+| Road control and road attributes | turn:lanes / bus:lanes | 113 | 0 | 109 | roads tf/tb turn arrows per lane, bl bus lanes on one-ways |
 | Road control and road attributes | parking:both / left / right | 188 | 0 | 0 | not kept here (tagged parking lanes feed parked cars, --vehicles) |
 | Road control and road attributes | cycleway / cycleway:left / right / both | 411 | 0 | 245 | roads c: painted and shared cycle lanes by side (separate tracks are their own paths) |
 | Road control and road attributes | traffic_calming=* | 153 | 0 | 87 | ctl.calm: humps, bumps, cushions and tables on road nodes (ones tagged on footway ways are not kept) |
+| Road control and road attributes | traffic_sign=maxspeed | 16 | 0 | 16 | ctl.speed: speed limit signs on the nearest road, facing the traffic on their side |
 | Road control and road attributes | highway=turning_circle / mini_roundabout | 15 | 0 | 0 | not kept |
 | Road control and road attributes | highway=speed_camera, railway=level_crossing / crossing | 0 | 0 | 0 | none in the bbox |
 
@@ -125,6 +126,10 @@ Besides the metadata keys, `pois` gains `research` (named research plots outside
 
 `{ kind: [x, z, ...] }`, kind being OSM's `entrance` value (`main`, `yes`, `service`, `exit`, `staircase`, ...).
 
+### `stalls`: parking bays
+
+Runs of marked bays from the vehicle build (`--vehicles`), `[x0, z0, along, n, back, kind, ...]`: the first bay's centre, the run's heading in degrees (x = sin, z = cos), the bay count, the heading from a bay's centre to its back (the wheel stop end), and `kind` 0 for 2.7 × 5.2 m bays or 1 for 6.4 m parallel spaces. Every lot car in `vehicles.car` stands on one of these bays; the main build carries the key over like `vehicles`.
+
 ### Pitch sports
 
 `areas[].sp`: the OSM `sport` on `pitch` and `track` areas (`tennis`, `soccer;rugby`, ...), and `areas[].s` their `surface`. Thunderbird Stadium's field is drawn by `landmarks/landmarks.js`, every other pitch by `world/sports.js`.
@@ -135,7 +140,7 @@ Besides the metadata keys, `pois` gains `research` (named research plots outside
 
 ### Road attributes
 
-`roads[].o` one-way (1 along the line, -1 against it; also set by `junction=roundabout`), `l` lanes, `v` maxspeed in km/h, `c` cycle lanes `[left, right]` of the line (0 none, 1 painted lane, 2 shared lane; plain `cycleway=*` is both sides, or the traffic side of a one-way). Only on `t: 'road'`. The traffic plan (`world/trafficplan.js`) routes against a one-way only as a last resort, keeps the right lane of a one-way and the inner lane of a multi-lane half, and caps its speed at the limit.
+`roads[].o` one-way (1 along the line, -1 against it; also set by `junction=roundabout`), `l` lanes, `v` maxspeed in km/h, `c` cycle lanes `[left, right]` of the line (0 none, 1 painted lane, 2 shared lane; plain `cycleway=*` is both sides, or the traffic side of a one-way), `tf`/`tb` turn arrows per lane from the left for the forward and backward direction (1 left, 2 through, 4 right, summed; 0 none), `bl` `[lane count, bus lane indices from the left]` on one-ways from `bus:lanes`. Only on `t: 'road'`. World/lanepaint.js paints `c`, `tf`/`tb` and `bl`. The traffic plan (`world/trafficplan.js`) routes against a one-way only as a last resort, keeps the right lane of a one-way and the inner lane of a multi-lane half, and caps its speed at the limit.
 
 ### `ctl`: road control
 
@@ -147,6 +152,7 @@ Every node in `ctl` sits on a drivable road. A heading `hx, hz` is the unit dire
 - `give`: `[x, z, hx, hz, ...]`, the same for `give_way`.
 - `walk`: `[x, z, ux, uz, w, m, ...]` crossings on roads, `m` the marking from `crossing:markings` (else `crossing`): 0 none, 1 zebra, 2 two lines, 3 ladder, 4 coloured surface, 5 dashed lines.
 - `calm`: `[x, z, ux, uz, w, k, ...]` traffic calming on road nodes, `(ux, uz)` along the road, `k` 1 hump, bump or cushion, 2 table (a raised crosswalk).
+- `speed`: `[x, z, hx, hz, v, ...]` speed limit signs (`traffic_sign=maxspeed` with a numeric `maxspeed`, `v` km/h). A sign off the road is moved to the nearest road point within 30 m and faces the traffic on its side of the road.
 
 A full rebuild (`--fetch`) fetches every tag the furniture refresh does, so one run produces the whole file. `node tools/data-check.mjs` fails when a rebuilt `campus.json` loses a top-level key or furniture kind that `origin/main` has, or keeps under 80% of one.
 

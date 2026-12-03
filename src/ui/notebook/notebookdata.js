@@ -1,4 +1,5 @@
 import { LOOT, TIERS } from '../../activities/fishing/fishloot.js';
+import { FABLED } from '../../activities/fishing/fableddata.js';
 import { FUNGI } from '../../activities/foraging/fungiloot.js';
 import { ARCHERY, GUNCLUB, CAIRN, HACKATHON } from '../../activities/clubs/clubdata.js';
 import { TOTEM, WALL, TRAIL6 } from '../../activities/rec/recdata.js';
@@ -13,7 +14,12 @@ export const DEX = [
   ['Fresh water', LOOT.filter((it) => !isFind(it) && it.water === 'fresh')],
   ['Beach finds', LOOT.filter(isFind)],
 ].map(([name, list]) => [name, list.sort((a, b) => a.tier - b.tier)]);
-export const DEX_NO = new Map(DEX.flatMap(([, list]) => list).map((it, i) => [it.id, String(i + 1).padStart(3, '0')]));
+export const DEX_NO = new Map([...DEX.flatMap(([, list]) => list).map((it, i) => [it.id, String(i + 1).padStart(3, '0')]), ...FABLED.map((it, i) => [it.id, 'F' + (i + 1)])]);
+/** The specimen groups for a snapshot: DEX, then the Fabled the player has caught, which have no page until then. */
+export const dexOf = (S) => {
+  const fab = FABLED.filter((it) => S.fish.species?.[it.id]);
+  return fab.length ? [...DEX, ['Fabled', fab]] : DEX;
+};
 
 const SPOTS = { spanish: 'Spanish Banks', acadia: 'Acadia Beach', tower: 'Tower Beach', tip: 'Point Grey', wreck: 'Wreck Beach', southwest: 'Southwest beaches', fraser: 'Fraser foreshore', nitobe: 'Nitobe Garden', garden: 'Botanical Garden' };
 const WHEN = { night: 'after dark', day: 'by day', twilight: 'at dawn or dusk', rain: 'in the rain', fog: 'in fog', snow: 'in snow', lowTide: 'at low tide', highTide: 'at high tide', spring: 'in spring', summer: 'in summer', fall: 'in the fall', winter: 'in winter', sand: 'over sand', rock: 'off the rocks', perfect: 'on a perfect cast' };
@@ -33,7 +39,7 @@ export function dexLearned(it, e) {
 }
 
 export const FUNGI_HABITAT = { lawn: 'Campus lawns', wood: 'Woodland', deep: 'Deep in old forest', hardwood: 'On hardwood trees', conifer: 'Under conifers', cedar: 'Among old cedars', tree: 'On mature trees', cultivated: 'Tended garden soil' };
-const TOP = TIERS.length - 1;
+const TOP = TIERS.indexOf('Legendary');
 const clock = (s) => Math.floor(s / 60) + ':' + (s % 60).toFixed(1).padStart(4, '0');
 const kmh = (v) => Math.round(v * 3.6) + ' km/h';
 const km = (m) => (m / 1000).toFixed(1) + ' km';

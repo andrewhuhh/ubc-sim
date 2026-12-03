@@ -4,7 +4,7 @@ import { heightAt } from './terrain.js';
 import { PAINT } from '../render/paint.js';
 import { colliders, POST } from './colliders.js';
 import { QUALITY } from '../core/quality.js';
-import { isClear } from './clear.js';
+import { isClear, clearNear } from './clear.js';
 import { tag } from './props.js';
 import { addEmitter } from '../render/emitters.js';
 
@@ -24,6 +24,13 @@ function glowTexture() {
   return t;
 }
 
+/** Generated lamps and residential street lights give way to a real OSM lamp this close, in metres. */
+export const REAL_GAP = 15;
+
+/**
+ * Path lamps: real OSM street lamps (furniture.lamp) first, then one every 30 m along roads at least 7 m wide, skipping
+ * any within REAL_GAP of a real one. Instanced near and mid tiers, a halo, an emitter each and the baked lamp fill.
+ */
 export function addLamps(data, group, paint, skip = null, extra = []) {
   const CELL = 40;
   const grid = new Map();
@@ -44,6 +51,13 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
   const blocked = (x, z) => (grid.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) || []).some((b) => pointInRing(b.p, x, z));
   const taken = new Set();
   const spots = [];
+  const real = data.furniture?.lamp || [];
+  for (let i = 0; i + 3 < real.length; i += 4) {
+    if (blocked(real[i], real[i + 1])) continue;
+    spots.push(clearNear(real[i], real[i + 1], 0.3, 2) || [real[i], real[i + 1]]);
+  }
+  const osm = spots.length;
+  const nearReal = (x, z) => spots.some((s, i) => i < osm && Math.abs(s[0] - x) < REAL_GAP && Math.abs(s[1] - z) < REAL_GAP && Math.hypot(s[0] - x, s[1] - z) < REAL_GAP);
   for (const road of data.roads) {
     if (road.w < 7 || skip?.has(road)) continue;
     const p = road.p;
@@ -57,7 +71,7 @@ export function addLamps(data, group, paint, skip = null, extra = []) {
         const x = ax + (dx * d) / len + nx * off * side, z = az + (dz * d) / len + nz * off * side;
         side = -side;
         const key = Math.round(x / 8) + ',' + Math.round(z / 8);
-        if (taken.has(key) || !isClear(x, z, 0.3)) continue;
+        if (taken.has(key) || !isClear(x, z, 0.3) || nearReal(x, z)) continue;
         taken.add(key);
         spots.push([x, z]);
       }

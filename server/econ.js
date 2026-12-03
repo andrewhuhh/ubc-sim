@@ -5,7 +5,7 @@ import { gearOf } from '../src/economy/gear.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
-import { announce, catchEvent, whereIs } from './news.js';
+import { announce, catchEvent, fabledEvent, whereIs } from './news.js';
 
 const TRIES = 4;
 /**
@@ -28,7 +28,7 @@ async function cidRows(env, accountId, cids) {
 }
 /** Acts the worn clothing changes (economy/gear.js); a batch with one reads the saved look. */
 const GEARED = new Set(['earn', 'sell', 'order', 'ride', 'cast', 'land', 'forage', 'harvest']);
-const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix']);
+const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix', 'snagged']);
 /** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
 const BIG_WIN = 1_000_000;
 
@@ -109,7 +109,10 @@ export async function econ(request, env, now = Date.now()) {
         odd.push({ t: a.t, err: 'stale_ref' });
         continue;
       }
+      const before = book.meter.line;
       const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn, gear });
+      const fb = fabledEvent(accountId, a, before, r);
+      if (fb) news.push(fb);
       if (r.ok && r.item) {
         made.push([a.n, r.item.u, a.u ?? null]);
         if (Number.isInteger(a.u) && r.item.u !== a.u) moved.set(a.u, r.item.u);

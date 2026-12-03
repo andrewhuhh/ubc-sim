@@ -1,4 +1,4 @@
-import { ACTIVITIES, SECTIONS, DEX, DEX_NO, dexHint, dexLearned, FUNGI_HABITAT } from './notebookdata.js';
+import { ACTIVITIES, SECTIONS, DEX, DEX_NO, dexOf, dexHint, dexLearned, FUNGI_HABITAT } from './notebookdata.js';
 import { SKETCH, fishSketch, fungusSketch } from './sketches.js';
 import { BY_ID, TIERS, CONDITIONS, fmtKg, starsOf } from '../../activities/fishing/fishloot.js';
 import { FUNGI } from '../../activities/foraging/fungiloot.js';
@@ -223,7 +223,7 @@ export class Notebook {
     const feats = list.flatMap((a) => a.stamps.map((s) => ({ a, s })));
     for (let i = 0; i < feats.length; i += PER_FEAT_PAGE) pages.push({ key: 'feats' + i, sec: 'feats', html: this.feats(feats.slice(i, i + PER_FEAT_PAGE), i === 0, feats) });
     pad();
-    const dex = DEX.flatMap(([group, list]) => list.map((it, i) => ({ it, group: i === 0 && group })));
+    const dex = dexOf(S).flatMap(([group, list]) => list.map((it, i) => ({ it, group: i === 0 && group })));
     const dexPages = [];
     for (let i = 0; i < dex.length; i += PER_DEX_PAGE) dexPages.push(dex.slice(i, i + PER_DEX_PAGE));
     pages.push({ key: 'dex', sec: 'specimens', html: this.dexIndex(dexPages, S) });
@@ -270,7 +270,7 @@ export class Notebook {
     const shiny = Object.values(sp).reduce((n, e) => n + (e.s || 0), 0);
     const page = new Map(pages.flatMap((list, i) => list.map(({ it }) => [it.id, 'dex' + i])));
     return '<h1>Specimens</h1><p class="nb-where">' + (got ? got + ' of ' + all.length + ' from the water, ' + fungi + ' of ' + FUNGI.length + ' fungi' + (shiny ? ', ' + shiny + ' shiny' : '') + '. ' + (S.fish.total || 0) + ' caught in all.' : 'Every catch gets its photo taped in. The rest are only rumours so far.') + '</p>'
-      + DEX.map(([name, list]) => '<h2 class="nb-group">' + name + '</h2><div class="nb-dexidx">' + list.map((it) => '<button type="button" class="' + (sp[it.id] ? 'on' : '') + (sp[it.id]?.s ? ' shiny' : '') + '" data-go="' + page.get(it.id) + '" title="' + esc(sp[it.id] ? it.name : '???') + '">' + DEX_NO.get(it.id) + '</button>').join('') + '</div>').join('')
+      + dexOf(S).map(([name, list]) => '<h2 class="nb-group">' + name + '</h2><div class="nb-dexidx">' + list.map((it) => '<button type="button" class="' + (sp[it.id] ? 'on' : '') + (sp[it.id]?.s ? ' shiny' : '') + '" data-go="' + page.get(it.id) + '" title="' + esc(sp[it.id] ? it.name : '???') + '">' + DEX_NO.get(it.id) + '</button>').join('') + '</div>').join('')
       + '<h2 class="nb-group">Fungi</h2><div class="nb-dexidx">' + FUNGI.map((f, i) => '<button type="button" class="' + (Number.isFinite(fb[f.id]) ? 'on' : '') + '" data-go="fungi' + Math.floor(i / PER_DEX_PAGE) * PER_DEX_PAGE + '" title="' + esc(Number.isFinite(fb[f.id]) ? f.name : '???') + '">M' + String(i + 1).padStart(2, '0') + '</button>').join('') + '</div>';
   }
 
@@ -300,8 +300,9 @@ export class Notebook {
           '<span class="nb-rar">' + tier + '</span>' + flags,
           (it.kind === 'fish' || it.kind === 'crab' ? 'Caught' : 'Found') + ' <b>' + icon('x', 'sm') + e.n + '</b>' + (e.kg ? ' · best <b>' + fmtKg(e.kg) + '</b>' + (e.cm ? ', ' + e.cm + ' cm' : '') : '') + (e.g ? ' · <span class="nb-cond c' + e.g + '">' + CONDITIONS[e.g] + '</span>' : ''),
           stars === 2 ? '<button type="button" class="nb-finish' + (rod ? ' on' : '') + '" data-finish="' + it.id + '">' + (rod ? 'On your rod' : 'Rod finish') + '</button>' : null,
+          it.fabled ? '<em>' + esc(it.note) + '</em>' : null,
           e.first ? 'First ' + date(e.first) + (e.at ? ', ' + esc(e.at) : '') : null,
-          learned.where || learned.when ? 'Bites ' + [learned.where && 'at ' + esc(learned.where), learned.when && esc(learned.when)].filter(Boolean).join(', ') : null,
+          !it.fabled && (learned.where || learned.when) ? 'Bites ' + [learned.where && 'at ' + esc(learned.where), learned.when && esc(learned.when)].filter(Boolean).join(', ') : null,
         ],
       });
     }).join('') + '</div>';
