@@ -276,7 +276,6 @@ export class Shops {
     }
     if (near !== this.near) this.near?.stall.setFocus(null);
     this.near = near;
-    if (near && this.ctx.state() === 'play') this.ctx.tip?.('shop');
     if (near) near.stall.setFocus(this.ctx.busy?.() || this.ctx.state() !== 'play' ? null : near.stall.pick(this.aim()));
     this.clock -= dt;
     const refresh = this.clock <= 0;

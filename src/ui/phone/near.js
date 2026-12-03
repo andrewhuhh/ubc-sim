@@ -11,7 +11,7 @@ const btn = (act, code, text, extra = '') => '<button type="button" class="ui-bt
 const BUSY = new Set(['ride', 'sit', 'drive']);
 const byDist = (a, b) => a.d - b.d || a.name.localeCompare(b.name);
 
-export function nearApp({ mp, social, player, message, toast, tip }) {
+export function nearApp({ mp, social, player, message, toast }) {
   let el = null, timer = 0, html = '';
   const list = roomList(mp.net);
   const draw = () => {
@@ -71,7 +71,6 @@ export function nearApp({ mp, social, player, message, toast, tip }) {
       list.open();
       html = '';
       draw();
-      tip(el);
       clearInterval(timer);
       timer = setInterval(draw, 1000);
     },
