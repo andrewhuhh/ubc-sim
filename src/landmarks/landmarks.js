@@ -5,6 +5,7 @@ import { WIND, WIND_GLSL, WIND_PERIOD } from '../render/wind.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
+import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
 import { gameNow } from '../net/clock.js';
@@ -733,7 +734,7 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
 
-  for (const [mat, m] of merges) mesh(m.geometry(), mat);
+  for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
 
   return {
