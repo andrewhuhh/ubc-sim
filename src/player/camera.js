@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { heightAt, WATER_LEVEL } from '../world/terrain.js';
 import { colliders, TOP } from '../world/colliders.js';
 import { ADS_ZOOM } from '../combat/paintball.js';
+import { QUALITY } from '../core/quality.js';
+import { drift } from '../render/noise.js';
 
 const VIEW_TIME = 0.32;
 const AIM_TIME = 0.25;
@@ -163,6 +165,17 @@ export class CameraRig {
     if (b < 1) this.probe.lerpVectors(ref, this.probe, Math.max(0, b - 0.15));
     if (P.swimming) this.probe.y = Math.max(this.probe.y, Math.min(ref.y, WATER_LEVEL + 0.25));
     this.eye.copy(this.probe);
+  }
+
+  /** A slow, small wander of the view while the player stands still, eased in over a few seconds (off on Low). */
+  idle(dt, still) {
+    this.still = Math.max(0, Math.min(1, (this.still || 0) + (still ? dt / 3 : -dt * 2)));
+    this.idleT = ((this.idleT || 0) + dt) % 3600;
+    const k = this.still * Math.min(1, QUALITY.ambient || 0);
+    if (!k) return;
+    const { camera } = this.ctx, t = this.idleT * 0.15;
+    camera.rotateY((drift(1, t) - 0.5) * 0.014 * k);
+    camera.rotateX((drift(2, t) - 0.5) * 0.009 * k);
   }
 
   shake(dt, k, fp) {
@@ -355,6 +368,7 @@ export class CameraRig {
       camera.rotateZ(-this.sway.z);
     }
     this.shake(dt, shake, mode === 'fp' && !D);
+    this.idle(dt, !D && !cam.ads && P.vel.lengthSq() < 0.04);
     if (!focus) return;
     const e = easeInOut(focus.k);
     this.q.copy(camera.quaternion);
