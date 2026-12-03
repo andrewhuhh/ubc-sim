@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial, setReadableGlow } from '../render/paint.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
+import { addTerraces } from '../landmarks/terraces.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addLamps } from './lamps.js';
@@ -381,6 +382,7 @@ export function buildWorld(data, renderer) {
     labels.push({ name: b.n, x, y: baseOf(b) + special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
   }
   const landmarks = DISTRICT === 'ubc' ? addLandmarks({ data, group, paint: paintMaterial }) : { fountain: null, update() {}, setGlow() {} };
+  if (DISTRICT === 'ubc') addTerraces({ data, group, paint: paintMaterial });
 
   labels.sort((a, b) => b.size - a.size);
   const kept = [];
