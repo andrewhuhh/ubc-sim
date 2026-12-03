@@ -5,7 +5,7 @@
 import { FLEET, HUB, LINES, RUN, CARS, SIZE } from './trafficdata.js';
 import { CYCLE, axisOf, controllers, untilGreen } from './signals.js';
 
-const STEP = 1, SAMPLE = 0.5, STOP_REACH = 25, HUB_REACH = 2.5;
+const STEP = 1, SAMPLE = 0.5, STOP_REACH = 25, HUB_REACH = 2.5, SIGN_REACH = 5;
 const ARC = [[1, 0], [0.9239, 0.3827], [0.7071, 0.7071], [0.3827, 0.9239], [0, 1], [-0.3827, 0.9239], [-0.7071, 0.7071], [-0.9239, 0.3827], [-1, 0]];
 
 function hash(...v) {
@@ -268,6 +268,15 @@ function schedule(L, leg, v, opts) {
     dwell[j] = Math.max(dwell[j], secs);
   };
   for (const w of wanted) for (const j of nearestS(L, w.x, w.z, w.reach)) hold(j, w.secs, w.kind, w.name);
+  for (const s of opts.signs) {
+    for (const j of nearestS(L, s.x, s.z, SIGN_REACH)) {
+      const b = Math.max(0, j - 3), f = Math.min(M, j + 3), dx = L.x[f] - L.x[b], dz = L.z[f] - L.z[b], dl = Math.sqrt(dx * dx + dz * dz) || 1;
+      if ((dx * s.hx + dz * s.hz) / dl < 0.7) continue;
+      const at = j - Math.round((vlen / 2 + 0.5) / ds);
+      if (s.stop) hold(at, FLEET.stopSign, 'sign');
+      else hold(at, FLEET.giveWay[0] + (FLEET.giveWay[1] - FLEET.giveWay[0]) * hash(seed, j), 'give');
+    }
+  }
   for (let i = 1; i + 1 < L.raw.length; i++) {
     if (L.deg[i] < 3) continue;
     let b = i - 1, f = i + 1;
@@ -318,6 +327,14 @@ function schedule(L, leg, v, opts) {
   }
   holds.sort((a, b) => a.j - b.j);
   return { ...L, ...T, dur: T.D[M], holds, turns, signs, v };
+}
+
+/** The stop and give-way signs in campus.json's `ctl`: where, the direction of the traffic they hold, and whether it must stop. */
+function roadSigns(ctl) {
+  const out = [], S = ctl?.stop || [], G = ctl?.give || [];
+  for (let i = 0; i + 4 < S.length; i += 5) out.push({ x: S[i], z: S[i + 1], hx: S[i + 2], hz: S[i + 3], stop: true });
+  for (let i = 0; i + 3 < G.length; i += 4) out.push({ x: G[i], z: G[i + 1], hx: G[i + 2], hz: G[i + 3], stop: false });
+  return out;
 }
 
 /** Speed profile (m/s per sample, braking to every dwell) and arrival and departure times at each sample. */
@@ -438,7 +455,7 @@ const PLANS = new WeakMap();
 export function planTraffic(data, opts) {
   if (!opts && PLANS.has(data)) return PLANS.get(data);
   const { buses = FLEET.buses, cars = FLEET.cars } = opts || {};
-  const G = roadGraph(data.roads), stops = new Map((data.stops || []).map((s) => [s.n, s])), signals = controllers(data.ctl);
+  const G = roadGraph(data.roads), stops = new Map((data.stops || []).map((s) => [s.n, s])), signals = controllers(data.ctl), signs = roadSigns(data.ctl);
   const fleet = [];
   RUN.slice(0, buses).forEach((line, i) => {
     const L = LINES[line], size = SIZE[FLEET.bus.kind];
@@ -448,11 +465,11 @@ export function planTraffic(data, opts) {
       if (s) holds.push({ x: s.x, z: s.z, reach: STOP_REACH, secs: FLEET.bus.dwell, kind: 'stop', name: n });
     }
     const points = [...HUB.route, ...L.route.map((p) => (p === L.turn ? { ...p, sign: 'in' } : p.edge ? { ...p, sign: 'in' } : p))];
-    fleet.push(vehicle(G, fleet.length, points, { spec: FLEET.bus, len: size[0], wide: size[1], holds, signals, seed: 100 + i, info: { bus: true, line, kind: FLEET.bus.kind, to: L.to } }));
+    fleet.push(vehicle(G, fleet.length, points, { spec: FLEET.bus, len: size[0], wide: size[1], holds, signals, signs, seed: 100 + i, info: { bus: true, line, kind: FLEET.bus.kind, to: L.to } }));
   });
   CARS.slice(0, cars).forEach((c, i) => {
     const size = SIZE[c.kind];
-    fleet.push(vehicle(G, fleet.length, c.route, { spec: FLEET.car, len: size[0], wide: size[1], holds: [], signals, seed: 200 + i, info: { bus: false, kind: c.kind, paint: i } }));
+    fleet.push(vehicle(G, fleet.length, c.route, { spec: FLEET.car, len: size[0], wide: size[1], holds: [], signals, signs, seed: 200 + i, info: { bus: false, kind: c.kind, paint: i } }));
   });
   const natural = fleet.map((V) => V.legs.reduce((s, L, k) => s + L.dur + V.rest[k], 0));
   const period = Math.ceil(Math.max(60, ...natural) / CYCLE) * CYCLE;
