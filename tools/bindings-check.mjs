@@ -123,6 +123,30 @@ assert.deepEqual(K.users('KeyC', 'wave'), ['crouch']);
 assert.deepEqual(K.users('KeyC', 'tableGo'), ['tableClear']);
 assert.deepEqual(K.users('KeyC', 'fps'), ['crouch', 'tableClear']);
 
+// Clashes follow the contexts that can hold together, not the layer tree: fishing and on foot are siblings that are
+// both live on foot, while paintball and fishing, or the world and a table, exclude each other.
+assert.ok(clash('flashlight', 'rod') && clash('rod', 'flashlight') && clash('flashlight', 'aim') && clash('rod', 'ready'));
+assert.ok(!clash('rod', 'reload') && !clash('aim', 'cast') && !clash('flashlight', 'tableHit') && !clash('ready', 'tableHit'));
+assert.ok(!clash('flashlight', 'horn') && !clash('flashlight', 'ready') && !clash('ready', 'race'));
+assert.ok(!clash('studyClock', 'phone') && !clash('pose', 'rod') && clash('pose', 'jump'));
+mem.delete('ubcsim.keys');
+K = await boot();
+assert.deepEqual(K.users('KeyR', 'flashlight'), ['reload', 'rod']);
+assert.deepEqual(K.users('KeyH', 'rod'), ['flashlight', 'horn', 'race', 'dismiss', 'ready']);
+assert.deepEqual(K.users('KeyH', 'flashlight'), []);
+K.swap('flashlight', 0, 'KeyR');
+assert.deepEqual(K.bound('rod'), ['KeyH']);
+assert.deepEqual(K.bound('reload'), ['KeyH']);
+assert.deepEqual(K.bound('flashlight'), ['KeyR']);
+const foot = { table: false, paintball: false, driving: false };
+K.context(() => foot);
+assert.ok(K.is(down('KeyR'), 'flashlight') && !K.is(down('KeyR'), 'rod'));
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: { ...OLD, rod: ['KeyT'] }, keys: { flashlight: ['KeyR', null] } }));
+K = await boot();
+assert.deepEqual(K.keys('rod'), [null, null]);
+assert.deepEqual(K.keys('reload'), ['KeyR', null]);
+K.reset();
+
 const beforeSling = { ...saved().base, swing: [], shoulder: ['KeyX'] };
 for (const [keys, swing, shoulder] of [
   [{}, ['KeyX'], []],
