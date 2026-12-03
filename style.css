@@ -246,8 +246,6 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-note-card { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 22px 0 0; padding: 12px 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.16); text-align: left; backdrop-filter: blur(8px); }
 .ph-note-card b { font-size: var(--ui-t-sm); opacity: 0.75; }
 .ph-note-card span { font-size: var(--ui-t-ml); font-weight: 600; }
-.ph-lock .ph-go { background: rgba(255, 255, 255, 0.92); color: var(--ui-text-strong); }
-.ph-lock .ph-go:hover { background: var(--ui-white); }
 .ph-keys { margin: 14px 0 0; font-size: var(--ui-t-sm); line-height: 2; opacity: 0.85; }
 
 .ph-device[data-screen="onboard"] .ph-screen { background: var(--spot-img, none) var(--spot-x, 50%) 50% / cover no-repeat, var(--spot-lqip, none) var(--spot-x, 50%) 50% / cover no-repeat, #0b2347; }

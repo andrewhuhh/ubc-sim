@@ -19,15 +19,15 @@
     "duration": 22,
     "z-index": 3,
     "spacing": 265,
-    "offset": 88,
-    "size": 164,
+    "offset": 87,
+    "size": 163,
     "radius": 68,
     "font-family": 3,
-    "colour": 354
+    "colour": 353
   },
   "touch.css": {
     "offset": 25,
-    "size": 36,
+    "size": 35,
     "colour": 2
   },
   "ui.css": {
