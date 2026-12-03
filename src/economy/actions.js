@@ -17,6 +17,7 @@ import { BOAT_FISH, seaAt, offshoreZone } from '../activities/fishing/offshore.j
 import { FUNGI, SPAWN_WINDOW } from '../activities/foraging/fungiloot.js';
 import { hourAt, weatherAt, rainedBetween } from '../core/gametime.js';
 import { BY_ID as CROP, STAGES, TEND_MS, MAX_PLANTS } from '../activities/farm/farmloot.js';
+import { SLOTS, ORDER_PAY, windowOf, keyOf, orderAt, satisfies, payOf } from '../activities/farm/orders.js';
 
 export const WALLET_MAX = 1_000_000_000;
 export const BAG_MAX = 500;
@@ -74,7 +75,7 @@ const BOOK = Object.fromEntries(BOOKSTORE.items.map((it) => [it.id, it]));
 const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 
 /** An empty economy. */
-export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, closet: freshCloset() });
+export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, orders: { done: {} }, closet: freshCloset() });
 
 const int = (v) => (Number.isInteger(v) ? v : NaN);
 const point = (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n) && Math.abs(n) < 1e5) ? v : null);
@@ -174,7 +175,7 @@ function remove(bag, us) {
  * stretches, reel ms), where the server's own clock stands in for r and t; a cast's line may carry `am`, a Legendary
  * rolled to ambush it (fishloot.js ambushOf), and landing that line won puts the Legendary on the line, already hooked
  * `AMBUSH.beat` ms from now, and returns it as `ambush` instead of the first catch, which is gone; { t: 'forage', id, kg, rain } picks a mushroom;
- * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop.
+ * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
@@ -375,6 +376,20 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       s.plots[id] = { crop: crop.id, stage: 0, at: now };
       return { ok: true, seed };
     }
+    case 'order': {
+      if (!SLOTS[a.slot]) return { ok: false, err: 'bad_item' };
+      const win = windowOf(a.slot, now), key = keyOf(a.slot, win), us = Array.isArray(a.us) ? a.us : [];
+      if (s.orders.done[key]) return { ok: false, err: 'done' };
+      const list = us.map((u) => bag.items.find((x) => x.u === u));
+      if (new Set(us).size < us.length || list.some((e) => !e) || !satisfies(orderAt(a.slot, win), list)) return { ok: false, err: 'bad_item' };
+      const c = payOf(orderAt(a.slot, win), list);
+      if (meter && draw((meter.pay ||= {}), 'order', ORDER_PAY, c, now) < c) return { ok: false, err: 'too_fast' };
+      remove(bag, us);
+      for (const k of Object.keys(s.orders.done)) if (Number(k.split(':')[1]) < windowOf(Number(k[0]), now)) delete s.orders.done[k];
+      s.orders.done[key] = 1;
+      w.cents += Math.min(c, WALLET_MAX - w.cents);
+      return { ok: true, c, n: list.length, slot: a.slot };
+    }
     case 'tend': {
       const p = s.plots[a.id];
       if (!p) return { ok: false, err: 'no_plot' };
@@ -434,6 +449,7 @@ export function cleanState(src, cap = WALLET_MAX) {
   if (src?.plots && typeof src.plots === 'object') {
     for (const [id, p] of Object.entries(src.plots).slice(0, MAX_PLANTS)) if (CROP[p?.crop] && Number.isInteger(p.stage) && Number.isFinite(p.at)) s.plots[id.slice(0, 40)] = { crop: p.crop, stage: Math.max(0, Math.min(STAGES[CROP[p.crop].tier], p.stage)), at: p.at };
   }
+  for (const k of Object.keys(src?.orders?.done || {}).slice(0, 8)) if (/^[0-3]:\d{1,9}$/.test(k)) s.orders.done[k] = 1;
   s.closet = cleanCloset(src?.closet);
   return s;
 }

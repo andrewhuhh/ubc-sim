@@ -9,6 +9,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Streaming: with `?tiles=1` the ground-cover texture is full resolution only for the 3×3 tiles around the player (`world/nearcover.js`) and quarter resolution beyond, instead of full resolution over the whole map.
+- Workers preview deployments are deleted when their PR closes, and a daily sweep removes any whose branch has no open PR (`.github/workflows/preview-cleanup.yml`), so previews no longer use up the account's Durable Object namespace limit.
+- Farm order board: the market has a chalkboard with four standing orders (picked produce, a packed basket, a grown crop and a rare crop) on their own timers. Aim at a slip and press E to fill it for 2.2 to 3.5 times the shop price, and aim at the basket to pack your picks. Filling orders is checked and paid by the server, with its own payout cap.
 - Streaming step 3, ground first: with `?tiles=1` the road and area ground mesh builds per 512 m tile near the player and unloads behind them (`world/tiles.js`), and the far ground shows roads and areas through the ground-cover texture. Without the flag nothing changes. `docs/STREAMING.md` records that the planning bake is deferred.
 - The world draws at 20 frames a second while the game window is unfocused, the title screen covers it or the notebook is open, instead of at full rate behind them.
 - Settings → Display → Frame rate caps the game at 30, 60 (the default), 90 or 120 frames a second, or Display to draw every refresh as before. On a high-refresh monitor this cuts GPU load by more than half.
@@ -138,6 +140,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- The market's season card is now the order board's Picking now line, which lists only what can be picked this month.
+- Seed cabinets are real drawers: aim at a drawer to take its seed, with the offers and restock time on the cabinet. Planting uses the packet you hold (or your last seed), and the seed picker is gone. Cabinets restock every hour instead of every three.
 - High and Ultra draw at most about 3.7 million pixels (2560×1440) at 100% render scale, so a 4K or high-DPI screen no longer shades 8 million pixels a frame; screens at or below 1440p are unchanged.
 - `indexLots` no longer writes `b` and `box` onto the lot records from `data/lots.json`: a lot's building is in the new `byLot` map and the bounds stay internal.
 - Balcony railings are one see-through textured card per side instead of separate rails and balusters, about a twentieth of the triangles.
@@ -232,6 +236,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Picking produce and taking seeds with a full backpack no longer counts as picked or claimed.
 - Tree trunks and limbs near the camera, or between the camera and the player, now fade out as a whole tree in one short dissolve instead of holding a stippled band along the trunk.
 - Bronze statues and metal artworks no longer render almost black (there is no environment map for metals to reflect).
 - Tree and shrub leaves close to the camera, or between the camera and you, now fade fully out instead of hanging as a green 50% stipple over the view; the short fade band left uses a finer, less regular dither.
