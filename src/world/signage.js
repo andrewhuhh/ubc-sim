@@ -13,7 +13,10 @@ const BLUE = '#002145', MID = '#0055b7', SKY = '#40b4e5', GOLD = '#f2a900', WHIT
 const CW = 256, CH = 640;
 const PYLONS = 23;
 const ID_W = 512, ID_H = 128, IDS = 64;
+const TILE = 512;
+const GROUP = 'signage';
 const BANNER_RANGE = TOUCH ? 140 : 260;
+const PYLON_RANGE = TOUCH ? 120 : 220;
 
 const segDist = (x, z, ax, az, bx, bz) => {
   const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
@@ -117,7 +120,7 @@ function bannerGeometry() {
   return g;
 }
 
-function addBanners(data, group, paint, lamps) {
+function addBanners(data, group, paint, lamps, own) {
   const roads = data.roads.filter((r) => r.n && BANNER_ROADS.test(r.n));
   const items = [];
   const runs = new Map();
@@ -135,7 +138,7 @@ function addBanners(data, group, paint, lamps) {
     runs.set(r.n, n + 1);
     items.push({ i, x, z, a: Math.atan2(dx, dz), v: n % 4 });
   });
-  if (!items.length) return { update() {} };
+  if (!items.length) return { count: 0, update() {} };
 
   const map = new THREE.CanvasTexture(bannerArt());
   map.colorSpace = THREE.SRGBColorSpace;
@@ -157,18 +160,26 @@ function addBanners(data, group, paint, lamps) {
   };
   mat.customProgramCacheKey = () => 'paint-banner';
 
-  const geo = bannerGeometry();
-  const variant = new Float32Array(items.length);
-  items.forEach((it, k) => { variant[k] = it.v; });
-  geo.setAttribute('aVariant', new THREE.InstancedBufferAttribute(variant, 1));
-  const mesh = new THREE.InstancedMesh(geo, mat, items.length);
-  mesh.name = 'banners';
-  mesh.castShadow = false;
-  mesh.receiveShadow = true;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  const mats = items.map((it) => m4.compose(p.set(it.x, heightAt(it.x, it.z), it.z), q.setFromAxisAngle(up, it.a), one).clone());
-  mesh.count = 0;
-  group.add(mesh);
+  const tiles = new Map();
+  for (const it of items) {
+    it.m = m4.compose(p.set(it.x, heightAt(it.x, it.z), it.z), q.setFromAxisAngle(up, it.a), one).clone();
+    const k = tileKey(it.x, it.z);
+    if (!tiles.has(k)) tiles.set(k, []);
+    tiles.get(k).push(it);
+  }
+  const sets = [...tiles.values()].map((list) => {
+    const geo = bannerGeometry(), variant = new Float32Array(list.length);
+    geo.setAttribute('aVariant', new THREE.InstancedBufferAttribute(variant, 1));
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    mesh.name = 'banners';
+    mesh.receiveShadow = true;
+    mesh.count = 0;
+    mesh.visible = false;
+    group.add(mesh);
+    own.objects.push(mesh);
+    return { list, mesh, variant };
+  });
   let fx = Infinity, fz = Infinity, downs = -1;
   return {
     count: items.length,
@@ -179,16 +190,20 @@ function addBanners(data, group, paint, lamps) {
       fx = focus.x;
       fz = focus.z;
       downs = lamps.down.size;
-      let n = 0;
-      items.forEach((it, k) => {
-        if (lamps.down.has(it.i) || Math.abs(it.x - fx) > BANNER_RANGE || Math.abs(it.z - fz) > BANNER_RANGE) return;
-        mesh.setMatrixAt(n, mats[k]);
-        variant[n++] = it.v;
-      });
-      mesh.count = n;
-      mesh.instanceMatrix.needsUpdate = true;
-      geo.attributes.aVariant.needsUpdate = true;
-      mesh.computeBoundingSphere();
+      for (const { list, mesh, variant } of sets) {
+        let n = 0;
+        for (const it of list) {
+          if (lamps.down.has(it.i) || Math.abs(it.x - fx) > BANNER_RANGE || Math.abs(it.z - fz) > BANNER_RANGE) continue;
+          mesh.setMatrixAt(n, it.m);
+          variant[n++] = it.v;
+        }
+        mesh.visible = n > 0;
+        if (!n && !mesh.count) continue;
+        mesh.count = n;
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.geometry.attributes.aVariant.needsUpdate = true;
+        mesh.computeBoundingSphere();
+      }
     },
   };
 }
@@ -391,10 +406,21 @@ function idSpots(data, avoid) {
   return out;
 }
 
-function addPylons(data, group, paint) {
+const tileKey = (x, z) => Math.floor(x / TILE) + '_' + Math.floor(z / TILE);
+
+function addPylons(data, group, paint, own) {
   const spots = pylonSpots(data);
   const ids = idSpots(data, spots);
-  if (!spots.length && !ids.length) return 0;
+  const tiles = new Map();
+  const bucket = (k) => tiles.get(k) || tiles.set(k, { spots: [], ids: [] }).get(k);
+  for (const s of spots) bucket(tileKey(s.x, s.z)).spots.push(s);
+  for (const s of ids) bucket(tileKey(s.x, s.z)).ids.push(s);
+  for (const t of tiles.values()) pylonTile(data, group, paint, t.spots, t.ids, own);
+  return spots.length + ids.length;
+}
+
+/** One 512 m tile's pylons and plates: a canvas atlas and one merged mesh. */
+function pylonTile(data, group, paint, spots, ids, own) {
   const art = pylonArt(data, spots, ids);
   const pos = [], nrm = [], uv = [];
   const box = (m, w, h, d, cy, t) => {
@@ -422,8 +448,9 @@ function addPylons(data, group, paint) {
     box(m, 0.86, 0.06, 0.24, 2.4, art.solid);
     face(m, k, 0.101);
     face(m, k, -0.101);
-    colliders.obb(s.x, s.z, Math.cos(s.a), -Math.sin(s.a), 0.45, 0.14, y - 0.2, y + 2.45, POST);
+    colliders.obb(s.x, s.z, Math.cos(s.a), -Math.sin(s.a), 0.45, 0.14, y - 0.2, y + 2.45, POST, GROUP);
     reserve(s.x, s.z, 1.2);
+    own.reserves.push([s.x, s.z, 1.2]);
   });
   ids.forEach((s, k) => {
     const y = heightAt(s.x, s.z), m = new THREE.Matrix4().compose(p.set(s.x, y, s.z), q.setFromAxisAngle(up, s.a), one);
@@ -440,8 +467,9 @@ function addPylons(data, group, paint) {
         uv.push(u0 + t[i * 2] * (u1 - u0), v0 + t[i * 2 + 1] * (v1 - v0));
       }
     }
-    colliders.obb(s.x, s.z, Math.cos(s.a), -Math.sin(s.a), 0.95, 0.16, y - 0.2, y + 0.88, ARCH);
+    colliders.obb(s.x, s.z, Math.cos(s.a), -Math.sin(s.a), 0.95, 0.16, y - 0.2, y + 0.88, ARCH, GROUP);
     reserve(s.x, s.z, 1.4);
+    own.reserves.push([s.x, s.z, 1.4]);
   });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -453,15 +481,30 @@ function addPylons(data, group, paint) {
   map.anisotropy = 4;
   const mesh = new THREE.Mesh(geo, paint(new THREE.MeshStandardMaterial({ map, roughness: 0.6 })));
   mesh.name = 'wayfinding';
-  mesh.castShadow = true;
+  mesh.visible = false;
   mesh.receiveShadow = true;
   group.add(mesh);
-  return spots.length + ids.length;
+  own.objects.push(mesh);
+  own.pylons.push(mesh);
 }
 
 /** Campus pole banners on the lamps of the main malls and streets, wayfinding pylons at spine crossings and big plazas, and name plates at building entrances. */
 export function addSignage({ data, group, paint, lamps }) {
-  const pylons = addPylons(data, group, paint);
-  const banners = addBanners(data, group, paint, lamps);
-  return { pylons, banners: banners.count || 0, update: (focus) => banners.update(focus) };
+  const own = { objects: [], reserves: [], colliders: GROUP, pylons: [] };
+  const count = addPylons(data, group, paint, own);
+  const banners = addBanners(data, group, paint, lamps, own);
+  let fx = Infinity, fz = Infinity;
+  return {
+    objects: own.objects, reserves: own.reserves, colliders: GROUP, count, banners: banners.count,
+    update(focus) {
+      banners.update(focus);
+      if (!focus || Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 10) return;
+      fx = focus.x;
+      fz = focus.z;
+      for (const m of own.pylons) {
+        const c = m.geometry.boundingSphere.center;
+        m.visible = Math.hypot(c.x - fx, c.z - fz) < PYLON_RANGE + m.geometry.boundingSphere.radius;
+      }
+    },
+  };
 }
