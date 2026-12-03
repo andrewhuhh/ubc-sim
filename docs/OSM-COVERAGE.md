@@ -57,7 +57,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Barriers | barrier=bollard | 138 | 135 | 135 | furniture.bollard |
 | Barriers | barrier=fence / wall / gate / retaining_wall / chain | 282 | 0 | 0 | not kept (fences and gates: UBCS-122) |
 | Barriers | barrier=hedge | 101 | 0 | 0 | not kept (vegetation: UBCS-121) |
-| Barriers | barrier=kerb | 627 | 0 | 0 | not kept (kerb nodes on crossings) |
+| Barriers | barrier=kerb | 627 | 0 | 625 | furniture.kerb (size: 0 flush, 1 lowered, 2 raised, 3 rolled, +10 with tactile paving), drawn at the nearest road edge by world/kerbs.js; suburban kerb runs (world/streets.js) already break at crossings |
 | Vegetation | natural=tree | 933 | 25904 | 25904 | trees (OSM trees plus scattered wood and park trees; species: UBCS-121) |
 | Vegetation | natural=tree_row / shrubbery / scrub / wetland | 54 | 21 | 21 | areas t=scrub; tree rows not kept (UBCS-121) |
 | Other | power=* | 125 | 0 | 0 | not kept |
