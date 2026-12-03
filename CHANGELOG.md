@@ -104,6 +104,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Tutorial nudges show the same gold countdown bar as alerts and close after eight seconds, or sooner if you leave the activity.
 - Only casting, seed cabinets and Liar’s Dice show automatic lessons; leaving the activity retires its tip even if you never close it.
 - The name screen no longer builds the hidden wardrobe stage and thumbnails before you can start.
 
