@@ -5,6 +5,7 @@ import { WIND, WIND_GLSL, WIND_PERIOD } from '../render/wind.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
+import { withGlass } from '../render/glass.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
@@ -366,7 +367,7 @@ export function addLandmarks({ data, group, paint }) {
     hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
     soil: M('#5b4636', { roughness: 1 }),
     paving: M('#d6d0c4', { roughness: 0.95 }),
-    glass: paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.45, transparent: true, opacity: 0.82 })),
+    glass: withGlass(paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }))),
   };
   const skylight = new THREE.MeshStandardMaterial({ color: '#d6ecea', roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
   const clockFace = new THREE.MeshStandardMaterial({ color: '#f1ede2', roughness: 0.6, emissive: new THREE.Color('#fff1c8'), emissiveIntensity: 0 });
