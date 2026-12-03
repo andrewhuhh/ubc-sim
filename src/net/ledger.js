@@ -1,41 +1,83 @@
 // The economy on this device. The server owns the wallet, the backpack, the shops' memory, the fish and
 // mushroom notebooks and the plants in the ground (OWNED in protocol.js) and changes them only through POST /api/econ. This keeps the server's last copy (`base`) and
-// the actions it hasn't confirmed yet (`pending`), and shows the game `base` with `pending` applied by the
+// the actions it hasn't confirmed yet, and shows the game `base` with them applied by the
 // same rules the server runs (economy/actions.js), so a sale or a payout shows at once. Each answer replaces
 // `base` and drops the actions it took; anything the server refused or clipped disappears in that step.
-// Without the API the actions wait in localStorage (ubcsim.ledger) and are sent on the next connection,
-// where the server checks them like any other; nothing the device holds locally is uploaded as is.
+// Each tab queues its actions under its own client id (cid), numbered in order, in its own localStorage key
+// (ubcsim.ledger.q.<cid>), so two tabs never share a number or overwrite each other's queue; ubcsim.ledger
+// holds the last server copy. Without the API the actions wait there and are sent on the next connection,
+// where the server checks them like any other; nothing the device holds locally is uploaded as is. A queue
+// left by a closed tab, or by an older version of the game, is taken over by the next tab and sent under its
+// own cid (navigator.locks decides which tab; without it, a queue untouched for STALE ms is taken).
 import { note } from '../core/diag.js';
 import { store } from '../core/store.js';
-import { apply, cleanState, fresh } from '../economy/actions.js';
+import { apply, cleanState, fresh, retarget } from '../economy/actions.js';
 import { seeded } from '../activities/fishing/fishloot.js';
 import { OWNED, ECON, ownedKeys } from './protocol.js';
 import { account, call } from './account.js';
 import { saves, owner, savedVersion } from './saves.js';
 
 const MAKES = new Set(['stash', 'pack', 'land', 'forage', 'harvest', 'boxbuy']);
-const DELAY = 400, RETRY = [3000, 10000, 30000, 60000], PENDING_MAX = 500;
+const DELAY = 400, RETRY = [3000, 10000, 30000, 60000], PENDING_MAX = 2000, STALE = 120000;
+const Q = 'ledger.q.', LOCK = 'ubcsim.ledger.';
+const locks = typeof navigator !== 'undefined' && typeof navigator.locks?.request === 'function' ? navigator.locks : null;
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const mint = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
 
 const L = store.get('ledger', null) || {};
 let base = L.base ? cleanState(L.base) : cleanState(Object.fromEntries(OWNED.map((n) => [n, saves.get(n)])));
-let pending = Array.isArray(L.pending) ? L.pending : [];
-const cid = typeof L.cid === 'string' ? L.cid : Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
-let n = Number(L.n) || 0;
+if (typeof L.cid === 'string' && Array.isArray(L.pending) && L.pending.length) {
+  const q = store.get(Q + L.cid, null), have = new Set((q?.pending || []).map((a) => a.n));
+  const pending = [...(q?.pending || []), ...L.pending.filter((a) => !have.has(a.n))].sort((x, y) => x.n - y.n);
+  store.set(Q + L.cid, { n: Math.max(Number(L.n) || 0, Number(q?.n) || 0), pending, at: q?.at ?? 0 });
+}
+if (L.cid !== undefined || L.pending !== undefined) store.set('ledger', { base });
+const mine = { cid: mint(), n: 0, pending: [] };
+const held = new Map();
+locks?.request(LOCK + mine.cid, () => new Promise(() => {}));
+if (!locks && typeof addEventListener === 'function') addEventListener('pagehide', () => {
+  for (const q of queues()) if (q.pending.length) store.set(Q + q.cid, { n: q.n, pending: q.pending, at: 0 });
+});
 let state = fold();
 let live = false, busy = false, stale = false, timer = 0, fails = 0, room = null;
 const listeners = new Set(), waiters = new Map(), confirms = new Set();
 const OFFLINE = { ok: false, err: 'offline' };
+claim();
 
+/** Every queue this tab sends: the ones it took over (older) first, then its own. */
+function queues() {
+  return [...held.values(), mine];
+}
+
+/**
+ * Applies the queues to the server copy. An item made by a queued action that lands on another uid than the
+ * action asked for (the server copy already holds one there, made in another tab or on another device) keeps
+ * the uid it landed on, and later actions that use the item follow it.
+ */
 function fold() {
-  const s = clone(base);
-  for (const a of pending) apply(s, a, { now: a.ts, rand: seeded(a.seed) });
+  const s = clone(base), moved = new Map();
+  for (const q of queues()) {
+    for (let i = 0; i < q.pending.length; i++) {
+      const a = (q.pending[i] = retarget(q.pending[i], moved));
+      const r = apply(s, a, { now: a.ts, rand: seeded(a.seed) });
+      if (r.ok && r.item && Number.isInteger(a.u) && r.item.u !== a.u) {
+        moved.set(a.u, r.item.u);
+        a.u = r.item.u;
+      }
+    }
+  }
   return s;
 }
 
+function write(q) {
+  if (q.pending.length) store.set(Q + q.cid, { n: q.n, pending: q.pending, at: Date.now() });
+  else store.del(Q + q.cid);
+}
+
 function keep() {
-  store.set('ledger', { cid, n, base, pending });
+  store.set('ledger', { base });
+  for (const q of queues()) write(q);
   for (const k of OWNED) saves.local(k, state[k]);
   confirm();
 }
@@ -48,6 +90,34 @@ function show(next, a = null, r = null) {
   state = next;
   keep();
   for (const fn of listeners) fn(state, a, r);
+}
+
+/** Takes over the queues of tabs that are gone (and of the old single-queue ledger) so they reach the server. */
+function claim() {
+  for (const k of store.keys(Q)) {
+    const cid = k.slice(Q.length);
+    if (cid === mine.cid || held.has(cid)) continue;
+    if (locks) locks.request(LOCK + cid, { ifAvailable: true }, (l) => (l ? new Promise((release) => adopt(cid, release)) : null));
+    else if (Date.now() - (Number(store.get(k, null)?.at) || 0) > STALE) adopt(cid, null);
+  }
+}
+
+function adopt(cid, release) {
+  const q = store.get(Q + cid, null);
+  if (held.has(cid) || !Array.isArray(q?.pending) || !q.pending.length) {
+    if (!held.has(cid)) store.del(Q + cid);
+    return release?.();
+  }
+  held.set(cid, { cid, n: Number(q.n) || 0, pending: q.pending.filter((a) => a && Number.isSafeInteger(a.n)), release });
+  show(fold());
+  schedule(0);
+}
+
+function letGo(q) {
+  if (q === mine || q.pending.length) return;
+  held.delete(q.cid);
+  store.del(Q + q.cid);
+  q.release?.();
 }
 
 /** The multiplayer room this device is in, sent with each batch so the server can announce catches and wins there. */
@@ -73,7 +143,8 @@ export function onConfirmed(fn) {
 
 /**
  * Runs an action (see apply in economy/actions.js) on the shown economy and queues it for the server.
- * Returns the result; a refused action ({ ok: false }) changes nothing and isn't sent.
+ * Returns the result; a refused action ({ ok: false }) changes nothing and isn't sent. While PENDING_MAX
+ * actions wait for the server, new ones are refused with 'queue_full' rather than old ones being dropped.
  */
 export function act(action) {
   return run(action).r;
@@ -102,22 +173,16 @@ export function request(action) {
 }
 
 function run(action, unpredicted = false) {
-  const a = { ...action, n: ++n, ts: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) };
+  if (queues().reduce((sum, q) => sum + q.pending.length, 0) >= PENDING_MAX) return { a: action, r: { ok: false, err: 'queue_full' } };
+  const a = { ...action, n: mine.n + 1, ts: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) };
   if (MAKES.has(a.t) && a.u == null) a.u = state.backpack.next;
   const next = clone(state), r = apply(next, a, { now: a.ts, rand: seeded(a.seed) });
-  if (unpredicted && r.err === 'server_only') {
-    pending.push(a);
+  if (!r.ok && !(unpredicted && r.err === 'server_only')) return { a, r };
+  mine.n++;
+  mine.pending.push(a);
+  if (!r.ok) {
     keep();
     return { a, r };
-  }
-  if (!r.ok) {
-    n--;
-    return { a, r };
-  }
-  pending.push(a);
-  while (pending.length > PENDING_MAX) {
-    const old = pending.shift();
-    apply(base, old, { now: old.ts, rand: seeded(old.seed) });
   }
   show(next, a, r);
   schedule(DELAY);
@@ -135,7 +200,7 @@ function settle(results) {
 }
 
 function drop(k) {
-  pending = pending.filter((a) => a.n !== k);
+  mine.pending = mine.pending.filter((a) => a.n !== k);
   keep();
 }
 
@@ -150,26 +215,29 @@ function schedule(ms) {
   timer = setTimeout(send, ms);
 }
 
-/** Sends the queued actions. */
+/** Sends the next batch of the oldest queue with actions waiting. */
 async function send() {
   clearTimeout(timer);
   timer = 0;
-  if (!live || busy || (!pending.length && !stale)) return;
+  const q = queues().find((q) => q.pending.length) || mine;
+  if (!live || busy || (!q.pending.length && !stale)) return;
   busy = true;
-  const acts = pending.slice(0, ECON.actsMax).map(({ ts, seed, ...a }) => a);
+  const acts = q.pending.slice(0, ECON.actsMax).map(({ ts, seed, ...a }) => a);
   let retry = 0;
   try {
-    const r = await call('POST', ECON.path, { cid, acts, room });
+    const r = await call('POST', ECON.path, { cid: q.cid, acts, room });
     if (r.ok) {
+      if (fails) claim();
       fails = 0;
       stale = false;
-      take(ownedKeys(r.data.sections), r.data.seen);
+      take(ownedKeys(r.data.sections), q, r.data.seen, r.data.results);
       savedVersion(r.data.from, r.data.version);
-      settle(r.data.results);
+      if (q === mine) settle(r.data.results);
       for (const x of r.data.results) if (x.err && x.err !== 'funds') note('warn', 'economy: server refused ' + (acts.find((a) => a.n === x.n)?.t || '?') + ' (' + x.err + ')');
     } else if (r.status === 400) {
       note('warn', 'economy: dropped a batch the server could not read');
-      pending = pending.slice(acts.length);
+      q.pending = q.pending.slice(acts.length);
+      letGo(q);
       keep();
     } else if (r.status === 401) {
       live = false;
@@ -182,13 +250,26 @@ async function send() {
   } finally {
     busy = false;
   }
-  if (pending.length || stale) schedule(retry || (waiters.size ? 0 : DELAY));
+  if (queues().some((q) => q.pending.length) || stale) schedule(retry || (waiters.size ? 0 : DELAY));
 }
 
-/** Takes the server's copy (OWNED keys): drops the actions it has seen and shows what is left on top of it. */
-function take(keys, seen = null) {
+/**
+ * Takes the server's copy (OWNED keys) and shows what is left of the queues on top of it. With the server's
+ * answer to queue q, drops the actions it has seen, and points queued actions that use an item it put on
+ * another uid than the one asked for at the uid the item got.
+ */
+function take(keys, q = null, seen = null, results = null) {
   base = cleanState(keys);
-  if (seen != null) pending = pending.filter((a) => a.n > seen);
+  if (q && seen != null) {
+    const moved = new Map();
+    for (const x of results || []) {
+      const a = q.pending.find((a) => a.n === x.n), u = x.item?.u ?? x.u;
+      if (a && MAKES.has(a.t) && Number.isInteger(a.u) && Number.isInteger(u) && u !== a.u) moved.set(a.u, u);
+    }
+    q.pending = q.pending.filter((a) => a.n > seen);
+    if (moved.size) for (const p of queues()) p.pending = p.pending.map((a) => retarget(a, moved));
+    letGo(q);
+  }
   const next = fold();
   if (same(next, state)) return keep();
   show(next);
@@ -201,12 +282,17 @@ owner.receive = (keys) => {
 };
 owner.reset = () => {
   base = fresh();
-  pending = [];
+  for (const q of held.values()) {
+    q.pending = [];
+    letGo(q);
+  }
+  mine.pending = [];
   show(fold());
 };
 owner.start = () => {
   if (!account.online) return;
   live = true;
+  claim();
   confirm();
   schedule(0);
 };

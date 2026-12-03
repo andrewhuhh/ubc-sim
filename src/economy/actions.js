@@ -152,6 +152,20 @@ function place(bag, e, u, at) {
   return item;
 }
 
+const USES = new Set(['take', 'pack', 'sell', 'order']);
+
+/**
+ * The action with the backpack uids it uses (`us` of take, pack, sell and order, `u` of open) moved by
+ * `moved` (a Map from uid to uid): for an action queued while an item it uses was known by the uid its maker
+ * asked for, before it landed on another one. Returns the action itself when nothing moves.
+ */
+export function retarget(a, moved) {
+  if (!moved.size) return a;
+  if (USES.has(a.t) && Array.isArray(a.us) && a.us.some((u) => moved.has(u))) return { ...a, us: a.us.map((u) => moved.get(u) ?? u) };
+  if (a.t === 'open' && moved.has(a.u)) return { ...a, u: moved.get(a.u) };
+  return a;
+}
+
 function remove(bag, us) {
   const set = new Set(Array.isArray(us) ? us : []), out = bag.items.filter((x) => set.has(x.u));
   if (out.length) bag.items = bag.items.filter((x) => !set.has(x.u));

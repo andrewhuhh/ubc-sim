@@ -80,6 +80,25 @@ describe('POST /api/econ', () => {
     expect((await wallet(c)).cents).toBe(800);
   });
 
+  it('points a device at the uid its item got when another device held the one it asked for', async () => {
+    const c = await signedIn();
+    await send(c, [{ t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }], 'phone');
+    const acts = [{ n: 1, t: 'stash', it: { k: 'produce', id: 'leek' }, u: 1 }, { n: 2, t: 'take', us: [1] }];
+    const r = await c.call('POST', '/api/econ', { body: { cid: 'laptop', acts } });
+    expect(r.data.results[0].item.u).toBe(2);
+    expect(r.data.results[1].ok).toBe(true);
+    expect((await bag(c)).map((e) => e.id)).toEqual(['garlic']);
+
+    await send(c, [{ t: 'stash', it: { k: 'produce', id: 'leek' }, u: 1 }], 'tablet');
+    const lost = await c.call('POST', '/api/econ', { body: { cid: 'tablet2', acts: [{ n: 1, t: 'stash', it: { k: 'produce', id: 'pumpkin' }, u: 1 }] } });
+    const u = lost.data.results[0].item.u;
+    expect(u).not.toBe(1);
+    const again = await c.call('POST', '/api/econ', { body: { cid: 'tablet2', acts: [{ n: 1, t: 'stash', it: { k: 'produce', id: 'pumpkin' }, u: 1 }, { n: 2, t: 'sell', shop: 'farm', us: [1] }] } });
+    expect(again.data.results[0]).toEqual({ n: 1, dup: true, u });
+    expect(again.data.results[1].ok).toBe(true);
+    expect((await bag(c)).map((e) => e.id).sort()).toEqual(['garlic', 'leek']);
+  });
+
   it('caps payouts per claim and per minute, and logs it', async () => {
     const c = await signedIn();
     const r = await send(c, Array.from({ length: 10 }, () => ({ t: 'earn', src: 'hack', c: 1e6 })));
