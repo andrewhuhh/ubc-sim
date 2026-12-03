@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Dog walkers, families and other townsfolk use the new residential sidewalks, crossing the street at their ends.
 - Residential streets get a concrete kerb, a grass boulevard planted with street trees and a sidewalk on each side that has no footpath yet. The sidewalk stops at cross streets and runs across driveways.
 - Snow cover: while it snows, lawns, roofs, benches, cars and evergreen tops turn white over a few minutes (paths and roads stay greyer, as if trodden), then melt over a few minutes after it stops. Every player sees the same cover. `?snow=0` to `1` on localhost pins it.
 - Road markings across the map: zebra crosswalks where footpaths cross roads, stop bars on the side streets at junctions, dashed yellow centre lines (double on the big roads), and rows of bollards where pedestrian malls like Main Mall meet a road.
