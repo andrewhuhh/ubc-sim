@@ -54,6 +54,14 @@ def meta_all(d, key):
     return sum(1 for lst in ("buildings", "pois", "sites") for x in d.get(lst, []) if key in x)
 
 
+ROAD_CLASSES = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "service", "living_street",
+                "primary_link", "secondary_link", "tertiary_link"}
+
+
+def ctl(d, key):
+    return d.get("ctl", {}).get(key, [])
+
+
 SURFACE_PLAIN = {"asphalt", "concrete", "paved", "concrete:plates"}
 
 # (family, label, OSM predicate on tags, campus.json counter, where it lands / who owns the gap)
@@ -135,8 +143,8 @@ FAMILIES = [
      lambda d: sum(1 for r in d["roads"] if r["t"] != "road"), "roads t=path/steps (split at the coast, tunnels and indoor corridors skipped)"),
     ("Paths", "surface (non-plain)", lambda t: "highway" in t and t.get("surface", "").split(";")[0] not in SURFACE_PLAIN | {""},
      lambda d: count(d["roads"], "s"), "roads s (asphalt and concrete left implicit)"),
-    ("Paths", "highway=crossing / lit / tactile_paving / incline", lambda t: t.get("highway") == "crossing" or "lit" in t or "tactile_paving" in t,
-     lambda d: 0, "not kept (crossings feed parked-car gaps only)"),
+    ("Paths", "lit / tactile_paving / incline", lambda t: "lit" in t or "tactile_paving" in t or "incline" in t,
+     lambda d: 0, "not kept"),
     ("Barriers", "barrier=bollard", tag("barrier", "bollard"), lambda d: furn(d, "bollard"), "furniture.bollard"),
     ("Barriers", "barrier=fence / wall / gate / retaining_wall / chain", tag("barrier", {"fence", "wall", "gate", "retaining_wall", "chain", "swing_gate", "lift_gate", "chain_link", "jersey_barrier", "cycle_barrier"}),
      lambda d: 0, "not kept (fences and gates: UBCS-122)"),
@@ -146,6 +154,28 @@ FAMILIES = [
     ("Vegetation", "natural=tree_row / shrubbery / scrub / wetland", tag("natural", {"tree_row", "shrubbery", "scrub", "wetland"}),
      lambda d: sum(1 for a in d["areas"] if a["t"] == "scrub"), "areas t=scrub; tree rows not kept (UBCS-121)"),
     ("Other", "power=*", tag("power"), lambda d: 0, "not kept"),
+    ("Road control and road attributes", "highway=traffic_signals", tag("highway", "traffic_signals"),
+     lambda d: len(ctl(d, "sig")), "ctl.sig: signal nodes grouped into junctions (kept counts junctions) with their legs; HAWK and mid-block signals go to ctl.ped"),
+    ("Road control and road attributes", "crossing=traffic_signals / pedestrian_signals", tag("crossing", {"traffic_signals", "pedestrian_signals"}),
+     lambda d: len(ctl(d, "ped")) // 5, "ctl.ped (pedestrian signal heads)"),
+    ("Road control and road attributes", "highway=stop", tag("highway", "stop"),
+     lambda d: len(ctl(d, "stop")) // 5, "ctl.stop, headed by direction (all-way flag from stop=all)"),
+    ("Road control and road attributes", "highway=give_way", tag("highway", "give_way"),
+     lambda d: len(ctl(d, "give")) // 4, "ctl.give, headed by direction"),
+    ("Road control and road attributes", "highway=crossing, crossing=*, crossing:markings", lambda t: t.get("highway") == "crossing" or "crossing" in t,
+     lambda d: len(ctl(d, "walk")) // 6, "ctl.walk with the marking style (crossings on footways only are not kept)"),
+    ("Road control and road attributes", "oneway / junction=roundabout", lambda t: t.get("highway") in ROAD_CLASSES and ("oneway" in t or "junction" in t),
+     lambda d: count(d["roads"], "o"), "roads o (1 along the line, -1 against)"),
+    ("Road control and road attributes", "lanes", lambda t: t.get("highway") in ROAD_CLASSES and "lanes" in t, lambda d: count(d["roads"], "l"), "roads l"),
+    ("Road control and road attributes", "maxspeed", lambda t: t.get("highway") in ROAD_CLASSES and "maxspeed" in t, lambda d: count(d["roads"], "v"), "roads v (km/h)"),
+    ("Road control and road attributes", "turn:lanes / bus:lanes", lambda t: any(k.startswith(("turn:lanes", "bus:lanes")) for k in t), lambda d: 0, "not kept"),
+    ("Road control and road attributes", "parking:both / left / right", lambda t: any(k.startswith("parking:") for k in t) and "highway" in t,
+     lambda d: 0, "not kept here (tagged parking lanes feed parked cars, --vehicles)"),
+    ("Road control and road attributes", "cycleway / cycleway:left / right / both", lambda t: t.get("highway") in ROAD_CLASSES and any(k.startswith("cycleway") for k in t), lambda d: 0, "not kept"),
+    ("Road control and road attributes", "traffic_calming=*", tag("traffic_calming"), lambda d: 0, "not kept"),
+    ("Road control and road attributes", "highway=turning_circle / mini_roundabout", tag("highway", {"turning_circle", "turning_loop", "mini_roundabout"}), lambda d: 0, "not kept"),
+    ("Road control and road attributes", "highway=speed_camera, railway=level_crossing / crossing", lambda t: t.get("highway") == "speed_camera" or t.get("railway") in ("level_crossing", "crossing"),
+     lambda d: 0, "none in the bbox"),
 ]
 
 
