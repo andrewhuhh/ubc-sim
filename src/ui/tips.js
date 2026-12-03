@@ -24,7 +24,7 @@ export class Tips {
     if (this.active || this.seen[id] || !Object.hasOwn(nudges, id) || document.hidden || document.body.classList.contains('ui-off') || !host?.isConnected || host.closest('[hidden]')) return;
     const el = document.createElement('aside');
     el.className = 'ui-guide';
-    el.innerHTML = '<p role="status">' + nudges[id]() + '</p><button type="button" class="guide-link">Tips guidebook'
+    el.innerHTML = '<p role="status">' + nudges[id]() + '</p><button type="button" class="guide-link"><span>Tips guidebook</span>'
       + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button><button type="button" class="ui-x" aria-label="Dismiss tip">×</button>';
     el.addEventListener('click', (event) => {
       event.stopPropagation();
