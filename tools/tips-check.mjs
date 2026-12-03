@@ -91,13 +91,16 @@ const fishing = Object.assign(Object.create(Fishing.prototype), {
 });
 ctx.fishing = fishing;
 const tick = () => fishing.update(0.016);
-const jump = new EventTarget();
-const classes = new Set();
-jump.classList = { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) };
+const button = () => {
+  const b = new EventTarget(), classes = new Set();
+  b.classList = { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) };
+  return b;
+};
+const jump = button(), web = button();
 host.addEventListener = () => {};
 const keys = [];
 const touch = Object.assign(Object.create(TouchControls.prototype), {
-  ctx, root: { classList: { contains: () => fishing.equipped } }, btns: { jump }, zone: host, ctxEl: host, looks: new Map(),
+  ctx, root: { classList: { contains: () => fishing.equipped } }, btns: { jump, sling: web }, zone: host, ctxEl: host, looks: new Map(),
   key: (code, type) => keys.push([code, type]),
 });
 touch.bind();
@@ -129,6 +132,15 @@ fishing.equipped = false;
 pointer('pointerdown');
 pointer('pointerup');
 assert.deepEqual(keys, [['Space', 'keydown'], ['Space', 'keyup']], 'without the rod the button still jumps');
+const presses = [];
+ctx.sling = (on) => presses.push(on);
+keys.length = 0;
+web.dispatchEvent(new Event('pointerdown'));
+web.dispatchEvent(new Event('pointerup'));
+web.dispatchEvent(new Event('pointerdown'));
+web.dispatchEvent(new Event('pointercancel'));
+assert.deepEqual(presses, [true, false, true, false]);
+assert.deepEqual(keys, [], 'the touch web button is independent of keyboard bindings');
 
 tips.show('planting', host);
 Farming.prototype.close.call({ ctx, panel: {} });
@@ -136,5 +148,35 @@ assert.equal(tips.active, null, 'closing the cabinet retires its nudge');
 tips.show('liars', host);
 Festival.prototype.close.call({ ctx, active: {}, hover: {}, rail: { hide() {} } });
 assert.equal(tips.active, null, 'leaving the table retires bidding');
+
+const { Traverse } = await import('../src/player/traverse.js');
+const { PerspectiveCamera, Vector3, Mesh } = await import(three);
+const camera = new PerspectiveCamera(70, 1, 0.1, 100);
+globalThis.innerWidth = globalThis.innerHeight = 500;
+const slinger = () => Object.assign(Object.create(Traverse.prototype), {
+  ctx: { settings: { fun: true }, state: () => 'play', indoors: () => false, physics: { segmentBlocked: () => 1 } },
+  P: { pos: new Vector3(), vel: new Vector3() }, anchors: [0, 6, -15], grid: new Map(), target: -1,
+  pickAt: Infinity, ring: new Mesh(), line: {}, puff: { update() {} }, tumble: { release() {} }, stats() {}, lipHint() {}, playThwip() {},
+});
+const aim = (s) => { s.pick(camera); s.update(0, camera); };
+const sling = slinger();
+aim(sling);
+sling.attach();
+assert.equal(memory.has('ubcsim.slingUses'), false, 'a miss does not count');
+sling.grid.set(sling.key(0, -1), [0]);
+for (let i = 1; i <= 3; i++) {
+  aim(sling);
+  assert.ok(sling.slingEl && !sling.slingEl.hidden, 'the target is labelled before grapple ' + i);
+  assert.equal(sling.slingEl.textContent, 'X / RMB');
+  sling.attach();
+  assert.equal(memory.get('ubcsim.slingUses'), String(i));
+  sling.release(false);
+}
+aim(sling);
+assert.ok(sling.ring.visible && sling.slingEl.hidden, 'the ring remains but its label retires');
+const resumed = slinger();
+resumed.grid = sling.grid;
+aim(resumed);
+assert.ok(resumed.ring.visible && !resumed.slingEl, 'a new session keeps the label retired');
 
 console.log('tips-check: OK');
