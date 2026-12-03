@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Traffic yields to players: cars and buses brake for a player or a player's car in their lane, queue behind each other, honk after a few seconds, nudge instead of shove, and catch up with their timetable afterwards (at most 20 s behind). `tools/yield-check.mjs` checks the queue clears with no overlaps or red lights.
 - Busier roads: about twenty cars on the campus, suburb and University Hill roads, more at rush hour and few at night, with 1, 2 or 4 people seated in each car and riders on the buses, rideshare cars with a lit roof sign, and electric fastbacks that also turn up among the parked cars you can drive. `tools/traffic-check.mjs` fails on overlapping traffic or a car passing a red light.
 - Clothing stats and set bonuses: every worn piece rolls stats from its set and slot (cleaner copies roll higher), two Uncommon+ pieces of one set add a bonus and four Rare+ pieces add a perk, and a legendary outfit worn alone adds its signature. The server applies them, capped at +20% income per payment; timed runs and paintball stay stat-free. The inventory shows each copy's stats and the active bonuses.
 - Stop and yield signs at the 213 stop and 16 give-way points from OpenStreetMap, facing the traffic they control, with an ALL WAY tab on all-way stops. Cars and buses stop at stop signs and give way at yield signs.

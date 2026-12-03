@@ -326,7 +326,7 @@ function schedule(L, leg, v, opts) {
     T = timing(L, dwell, spec);
   }
   holds.sort((a, b) => a.j - b.j);
-  return { ...L, ...T, dur: T.D[M], holds, turns, signs, v };
+  return { ...L, ...T, dur: T.D[M], holds, turns, signs, lights: lights.map(({ j, J, axis }) => ({ j, J, axis })), v };
 }
 
 /** The stop and give-way signs in campus.json's `ctl`: where, the direction of the traffic they hold, and whether it must stop. */
@@ -426,6 +426,8 @@ function sample(V, L, s, speed, acc, out, j) {
   out.dx = (fx - bx) / dl;
   out.dz = (fz - bz) / dl;
   out.speed = speed;
+  out.leg = L;
+  out.s = s;
   out.braking = speed < 0.3 || acc < -0.3;
   out.signal = 0;
   for (const tr of L.turns) if (j >= tr.from && j <= tr.j + 6) { out.signal = tr.side; break; }
