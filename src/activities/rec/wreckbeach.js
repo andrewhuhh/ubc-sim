@@ -3,7 +3,8 @@ import { paintMaterial, readable } from '../../render/paint.js';
 import { addEmitter } from '../../render/emitters.js';
 import { TRAIL6 as T } from './recdata.js';
 import { colliders } from '../../world/colliders.js';
-import { merge, post, beam, frame, signTexture, canvasTex, mapIcon, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { merge, post, beam, frame, signTexture, canvasTex, ground, clamp, loadBest, saveBest } from '../kit/clubkit.js';
+import { mapIcon } from '../../ui/maptiles.js';
 import { POST } from '../../world/colliders.js';
 import { earn } from '../../economy/wallet.js';
 import { Crew, hourNow, sunsetHour, fmtClock } from '../kit/venuekit.js';
@@ -123,7 +124,7 @@ export class WreckBeach {
     this.materials.push(this.pool.material, this.sparks.material);
     this.disc = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.025, 12), this.discMat);
     scene.add(this.disc);
-    mapIcon(this.ctx.mapImage, start.x, start.z, (g, x, y) => {
+    mapIcon(this.ctx.mapTiles, start.x, start.z, (g, x, y) => {
       g.strokeStyle = '#8a5a2a';
       g.lineWidth = 1.6;
       g.beginPath();

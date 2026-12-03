@@ -17,6 +17,7 @@ import { clockLabel, weatherAt } from './core/gametime.js';
 import { serverClock } from './core/realtime.js';
 import { gameNow } from './net/clock.js';
 import { drawMap, Minimap, FullMap } from './ui/map.js';
+import { MapTiles, MAP_SCALE, loadMapIndex } from './ui/maptiles.js';
 import { loadTerrain, heightAt, slopeAt, GROUND, WATER_LEVEL } from './world/terrain.js';
 import { Surface, SURFACES } from './world/surface.js';
 import { Splash } from './render/splash.js';
@@ -111,7 +112,8 @@ import { Tips } from './ui/tips.js';
 import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
-import { economy, onEconomy, setRoom } from './net/ledger.js';
+import { economy, onEconomy, setRoom, setGear } from './net/ledger.js';
+import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
 import { PIECE } from './player/cosmeticdata.js';
@@ -218,7 +220,7 @@ const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0
 bootMark('startup');
 setStatus('Loading campus…');
 setProgress(0.03);
-const [[data, lots]] = await Promise.all([loadWorldData(district, 0.03, 0.7), loadTerrain(district.terrain)]);
+const [[data, lots], , mapIndex] = await Promise.all([loadWorldData(district, 0.03, 0.7), loadTerrain(district.terrain), loadMapIndex(district.map)]);
 data.lots = lots;
 bootMark('fetch+parse');
 setStatus('Building campus…');
@@ -245,9 +247,9 @@ const sky = new Sky(scene);
 const lightPool = new LightPool(scene);
 const shore = UBC ? addNorthShore({ data, scene, ridge: sky.ridgeUniforms }) : { update() {} };
 bootMark('sky/shore');
-const mapImage = drawMap(data, 0.7);
+const mapTiles = new MapTiles(data.bounds, mapIndex ? { index: mapIndex, dir: district.map } : { whole: drawMap(data, MAP_SCALE) });
 bootMark('map image');
-const minimap = new Minimap($('minimap'), mapImage);
+const minimap = new Minimap($('minimap'), mapTiles);
 minimap.northUp = store.get('northUp', false);
 new Cash($('cash'));
 const [minX, minZ, maxX, maxZ] = data.bounds;
@@ -280,7 +282,7 @@ const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
 const focused = () => engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel';
 let focusView = false;
 
-const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study') });
+const transit = new Transit({ scene, player: null, mapTiles, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study') });
 places.add(transit.place);
 const busStops = UBC ? new BusStops({
   scene, player: null, sound, toast, veil: transit.veil, open: openGround, stops: data.stops,
@@ -426,13 +428,13 @@ const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: he
 mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
-const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), state: () => state, look: () => avatar.look });
+const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
-const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
+const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
@@ -443,7 +445,7 @@ const beaches = addBeaches(data, scene, [
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
 const trials = UBC ? new TimeTrials({
-  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapImage, state: () => state, active: () => state === 'play' && !engaged.held(), hop: HOP, hopBest: saves.get('hopBest', null),
+  scene, player: P, bike, sound, toast, net, chat: mp.chat, mapTiles, state: () => state, active: () => state === 'play' && !engaged.held(), hop: HOP, hopBest: saves.get('hopBest', null),
   driving: () => (P.driving ? (P.driving.it.T.cls) : null),
   fun: { get: () => settings.fun, force: (on) => { settings.fun = on; syncMenu(); }, restore: (on) => setOption('fun', on) },
 }) : NO_TRIALS;
@@ -1161,7 +1163,7 @@ const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ?
 const ROD_ICON = '<path d="M4 20L18 4M18 4v11"/><circle cx="18" cy="17" r="2"/>';
 const toolIcon = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
 const inventory = new Inventory({
-  sound, toast,
+  sound, toast, tips,
   model: itemModel,
   pieceShot: (id, c, w, s) => {
     const m = pieceModel(PIECE[id], { c, w, s });
@@ -1193,6 +1195,7 @@ onEconomy((s) => {
   if (JSON.stringify(fit) !== JSON.stringify(avatar.look.fit || {})) updateLook({ fit });
   else charLook.sync();
 });
+setGear(() => gearOf((trying ?? myLook()).fit));
 saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
@@ -1377,7 +1380,7 @@ const markers = () => ({
   waypoints: waypoints.markers(),
 });
 
-const fullMap = new FullMap($('map'), mapImage, {
+const fullMap = new FullMap($('map'), mapTiles, {
   physics,
   places: places.list,
   markers: () => ({ ...markers(), checkpoints: trials.checkpoints() || trials.hopPoints(), stops: busStops.markers() }),
