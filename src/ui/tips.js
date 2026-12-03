@@ -5,10 +5,15 @@ import { autoclose } from './ui.js';
 import { enter, exit } from './kit/motion.js';
 import { icon } from './kit/icons.js';
 import { PASSIVE, PREVIEWS } from './tipdata.js';
+import { stats } from '../core/stats.js';
+import { economy } from '../net/ledger.js';
+import { items } from '../economy/inventory.js';
+import { category, sellable } from '../economy/prices.js';
 
 const READ_MS = 8000;
 const TOAST_MS = 6000;
 const CLOCK_SAVE_S = 10;
+const PACE_S = 120;
 const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 
 const nudges = {
@@ -75,11 +80,13 @@ export class Tips {
 
   /**
    * Starts the passive tips (ui/tipdata.js). ctx: playing() while in play, quiet() while a menu or
-   * focused view is open, onFoot(), pos() with x and z, settings, and host(), the toast stack element.
+   * focused view is open, onFoot(), pos() with x and z, settings, now (live facts by name, each a function)
+   * and host(), the toast stack element.
    */
   watch(ctx) {
     this.ctx = ctx;
     this.clock = { played: 0, walked: 0, ...store.get('tipclock', {}), since: 0 };
+    this.lastAt = 0;
     this.used = new Set();
     this.queue = [];
     this.toast = null;
@@ -108,6 +115,7 @@ export class Tips {
     }
     this.last = { x: p.x, z: p.z };
     if ((this.unsaved += dt) >= CLOCK_SAVE_S) this.saveClock();
+    this.queue = this.queue.filter((t) => !this.seen[t.id] && this.met(t.when));
     for (const t of PASSIVE) {
       if (this.seen[t.id] || this.queue.includes(t)) continue;
       if (this.skipped(t)) this.mark(t.id);
@@ -118,11 +126,15 @@ export class Tips {
 
   met(w) {
     const k = this.clock;
-    return k.since >= (w.since ?? 0) && k.played >= (w.played ?? 0) && k.walked >= (w.walked ?? 0) && (!w.used || this.used.has(w.used));
+    return k.since >= (w.since ?? 0) && k.played >= (w.played ?? 0) && k.walked >= (w.walked ?? 0) && (!w.used || this.used.has(w.used))
+      && (!w.paced || k.since - this.lastAt >= PACE_S) && (!w.now || !!this.ctx.now?.[w.now]?.())
+      && (!w.holding || items().some((it) => sellable(it) && category(it) === w.holding));
   }
 
   skipped(t) {
-    return !!t.skip && ((!!t.skip.used && this.used.has(t.skip.used)) || (!!t.skip.setting && !!this.ctx.settings[t.skip.setting]));
+    const s = t.skip;
+    return !!s && ((!!s.used && this.used.has(s.used)) || (!!s.setting && !!this.ctx.settings[s.setting]) || (!!s.stat && stats()[s.stat] > 0)
+      || (!!s.econ && s.econ.split('.').reduce((o, k) => o?.[k], economy()) > 0) || (!!s.now && !!this.ctx.now?.[s.now]?.()));
   }
 
   mark(id) {
@@ -138,8 +150,9 @@ export class Tips {
 
   pop(t) {
     const host = this.ctx.host();
-    const code = !TOUCH && K.bound(t.key)[0];
-    const text = !this.skipped(t) && host?.isConnected && t.text(code ? '<kbd data-act="' + t.key + '">' + keyName(code) + '</kbd>' : null, TOUCH);
+    const codes = TOUCH || !t.key ? [] : K.bound(t.key);
+    const caps = codes.map((code, i) => '<kbd' + (i ? '' : ' data-act="' + t.key + '"') + '>' + keyName(code) + '</kbd>').join(' or ');
+    const text = !this.skipped(t) && host?.isConnected && t.text(caps || null, TOUCH);
     if (!text) return this.mark(t.id);
     const art = PREVIEWS[t.preview];
     const el = document.createElement('aside');
@@ -156,10 +169,11 @@ export class Tips {
     enter(el, 'slide');
     let frame = 0;
     this.toast = {
-      el, tip: t, at: performance.now(),
+      el, tip: t, at: performance.now(), lastAt: this.lastAt,
       timer: setTimeout(() => this.drop(), TOAST_MS),
       anim: art?.frames.length > 1 ? setInterval(() => { el.querySelector('.tip-art').innerHTML = art.frames[++frame % art.frames.length]; }, art.ms) : 0,
     };
+    this.lastAt = this.clock.since;
     this.mark(t.id);
   }
 
@@ -169,7 +183,12 @@ export class Tips {
     clearTimeout(s.timer);
     clearInterval(s.anim);
     this.toast = null;
-    if (requeue) this.queue.unshift(s.tip);
+    if (requeue) {
+      delete this.seen[s.tip.id];
+      store.set('tips', this.seen);
+      this.lastAt = s.lastAt;
+      this.queue.unshift(s.tip);
+    }
     exit(s.el, 'slide', () => s.el.remove());
   }
 }
