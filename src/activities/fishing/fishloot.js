@@ -110,6 +110,7 @@ export const LOOT = [
   fish('basking', 'Basking shark', 4, [300, 1500], [400, 800], 2, 0.97, { len: 7, W: 0.6, back: '#5a5e62', belly: '#d8dadc', tail: 'shark', dorsal: 'shark', fins: 'shark', snout: true, prof: [0.35, 0.85, 1, 0.8, 0.45, 0.2] }, { where: ['wreck', 'tower', 'acadia'], mod: { summer: 2.2, day: 1.3 }, shiny: 'opal', release: true, note: 'A harmless giant with its mouth open, filtering the strait.' }),
   fish('sleeper', 'Pacific sleeper shark', 4, [200, 700], [300, 500], 2, 0.96, { len: 6.6, W: 0.6, back: '#4a4e54', belly: '#8a8e94', tail: 'shark', dorsal: 'shark', fins: 'shark', prof: [0.35, 0.85, 1, 0.8, 0.45, 0.18] }, { where: ['tip', 'acadia', 'spanish'], req: ['night'], shiny: 'opal', release: true, note: 'It barely stirs. A slow, cold-water giant, and it only comes up in the dark.' }),
   fish('opah', 'Opah', 4, [20, 90], [80, 150], 2, 0.94, { len: 1.5, W: 1, back: '#4a6aa0', belly: '#e87a6a', spots: '#f3f1ee', fin: '#e2422a', tail: 'fork', dorsal: 'long', prof: [0.6, 1, 1, 0.8, 0.5, 0.3] }, { where: ['wreck', 'tower', 'acadia'], req: ['fog'], shiny: 'gold', release: true, note: 'The moonfish, warm-blooded and far off course. It only surfaces in a thick fog.' }),
+  fish('bineel', 'Old Bin Eel', 4, [40, 120], [260, 420], 2, 0.95, { len: 11, W: 0.5, back: '#3d4a32', belly: '#b9b48a', fin: '#c9a23a', tail: 'eel', dorsal: 'eel', head: 0.6, prof: [0.6, 1, 0.95, 0.8, 0.5, 0.12] }, { water: 'both', trash: true, shiny: 'gold', note: 'It lives in the dumpsters of the deep. Only a fisher who keeps hauling up trash will ever meet it.' }),
   fish('oarfish', 'Giant oarfish', 4, [60, 250], [300, 600], 2, 0.97, { len: 12, W: 0.5, back: '#c8ccd0', belly: '#e8eaec', fin: '#d8352a', tail: 'eel', dorsal: 'eel', head: 0.5, prof: [0.6, 1, 0.95, 0.8, 0.5, 0.12] }, { where: ['wreck', 'southwest', 'acadia'], req: ['night', 'rain'], shiny: 'opal', release: true, note: 'A sea serpent in the old stories. Storm nights bring it up from the deep.' }),
   fish('grasscarp', 'Giant grass carp', 4, [25, 45], [100, 140], 2, 0.9, { len: 3.8, W: 0.5, back: '#6a7a4a', belly: '#e0e0c0', tail: 'fork', dorsal: 'long' }, { water: 'fresh', where: ['nitobe', 'garden'], mod: { summer: 1.6 }, shiny: 'gold', note: 'It eats the pond weed and has not stopped growing since the nineties.' }),
   fish('midnightkoi', 'Midnight Kujaku koi', 4, [10, 20], [85, 115], 2, 0.92, { ...KOI, back: '#1d2a44', belly: '#e8eef8', patches: '#c8d4e8', crown: '#f0f4fa' }, { water: 'fresh', where: ['nitobe'], req: ['night'], shiny: 'opal', release: true, note: 'A pale peacock pattern that only shows under the lanterns.' }),
@@ -230,7 +231,7 @@ export function bitePlan(it, tags, rand = Math.random, frenzy = false, rod = nul
 
 export function pool(zone, tags) {
   const water = zone.fresh ? 'fresh' : 'sea';
-  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect')) && (!it.req || it.req.every((t) => tags.has(t)))).map((it) => {
+  return LOOT.filter((it) => (it.water === 'both' || it.water === water) && !it.trash && (!it.where || it.where.includes(zone.id)) && (!it.deep || tags.has('perfect')) && (!it.req || it.req.every((t) => tags.has(t)))).map((it) => {
     let w = it.w;
     for (const [tag, m] of Object.entries(it.mod)) if (tags.has(tag)) w *= m;
     return [it, w];
@@ -297,6 +298,9 @@ const kgOf = (it, size) => {
  */
 export const AMBUSH = { p: 0.01, after: 10, beat: 1600 };
 
+/** The trash ambush: a won junk catch is taken by the Bin Eel (never in a pool, never by treasure) with chance `p`, in the same player-catch window as AMBUSH. */
+export const TRASH_AMBUSH = { p: 0.02 };
+
 /** The spot's Legendaries that could take a hooked fish in `tags`, with their weights. */
 export const ambushers = (zone, tags) => pool(zone, tags).filter(([it, w]) => it.tier === 4 && it.kind !== 'junk' && it.kind !== 'treasure' && w > 0);
 
@@ -306,7 +310,12 @@ export const ambushers = (zone, tags) => pool(zone, tags).filter(([it, w]) => it
  * the chance and the first-catches rule (dev only).
  */
 export function ambushOf(zone, tags, it, caught, rand = Math.random, force = false, p = AMBUSH.p) {
-  if (!it || it.kind === 'junk' || it.kind === 'treasure' || it.tier > 3) return null;
+  if (it?.kind === 'junk') {
+    if (!force && (caught < AMBUSH.after || !(rand() < TRASH_AMBUSH.p))) return null;
+    const x = LOOT.find((l) => l.trash);
+    return { id: x.id, kg: kgOf(x, Math.pow(rand(), 1.7)), shiny: !!x.shiny && rand() < SHINY_ODDS };
+  }
+  if (!it || it.kind === 'treasure' || it.tier > 3) return null;
   if (!force && (caught < AMBUSH.after || !(rand() < p))) return null;
   const list = ambushers(zone, tags);
   if (!list.length) return null;
