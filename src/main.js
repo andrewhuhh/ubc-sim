@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
 import { plantRealTrees } from './world/vegetation.js';
 import { Physics } from './world/physics.js';
-import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS } from './world/places.js';
+import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS, FIRST_SPAWN } from './world/places.js';
 import { groundQueries, pickSpawn } from './world/ground.js';
 import { Avatar, makeBike } from './player/avatar.js';
 import { randomLook } from './player/look.js';
@@ -265,7 +265,7 @@ places.sort();
 const [FOUNTAIN] = places.resolve([['Martha Piper Fountain', 'Martha Piper Fountain']]);
 const SPAWNS = places.resolve(SPAWN_POINTS);
 const { waterAt, inWater, openGround } = groundQueries(data, physics);
-const spawnPoint = () => pickSpawn(SPAWNS, { x: transit.at[0], z: transit.at[1], label: transit.stop.name }, physics, openGround);
+const spawnPoint = (list = SPAWNS) => pickSpawn(list, { x: transit.at[0], z: transit.at[1], label: transit.stop.name }, physics, openGround);
 const engaged = {
   indoors: () => !!interiors.inside,
   fishing: () => !!fishing.equipped,
@@ -301,7 +301,7 @@ places.sort();
 const MAX_MOVE = 0.3;
 const savedAt = store.get(district.spot, null);
 const resumeAt = takeResume() || (savedAt && [savedAt.x, savedAt.z, savedAt.heading].every(Number.isFinite) ? savedAt : null);
-const spawnAt = transit.arrival() || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint());
+const spawnAt = transit.arrival() || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint(places.resolve(FIRST_SPAWN)));
 const P = {
   pos: new THREE.Vector3(spawnAt.x, heightAt(spawnAt.x, spawnAt.z) + GROUND, spawnAt.z),
   vel: new THREE.Vector3(),
@@ -446,6 +446,7 @@ const beaches = addBeaches(data, scene, [
 ]);
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, host: () => $('tip-stack') });
 K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on }));
 dismissable($('toast'), undefined, false);
 const props = new Props({ scene, camera, sound });
@@ -650,6 +651,10 @@ addEventListener('keydown', (e) => {
     }
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
+  if (K.is(e, 'fun') && !paintball.active) {
+    setOption('fun', !settings.fun);
+    toast('Fun mode ' + (settings.fun ? 'on' : 'off'), 1200);
+  }
   if (K.is(e, 'voice')) voice.press();
   if (K.is(e, 'map')) openMap();
   if (K.is(e, 'book') && held.open('inventory')) setState('play');
@@ -1771,6 +1776,7 @@ function frame(now) {
     locator.update(now);
     updatePrompt();
     hud.update(dt);
+    tips.tick(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside);
     waypoints.update(state === 'play');
     touch?.update();
