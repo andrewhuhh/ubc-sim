@@ -3,8 +3,7 @@ import { makeBodies } from './npcbody.js';
 import { NpcHud } from './npcui.js';
 import { paintMaterial } from '../render/paint.js';
 import { ground, clamp } from '../activities/kit/clubkit.js';
-import { bystander, flinchPose } from './bystander.js';
-import { hitTargets } from '../core/targets.js';
+import { bystander, flinchPose, registerBystanders } from './bystander.js';
 import { pick, facing } from '../core/interact.js';
 import { ambient, REST } from './chatter.js';
 
@@ -31,7 +30,7 @@ export class Cast {
     this.s = new THREE.Vector3();
     this.up = new THREE.Vector3(0, 1, 0);
     this.pose = [0, 0, 0, 0, 0, 0, 1];
-    hitTargets.add({ targets: () => (this.live ? this.list.filter((n) => n.shown).map((n) => n.target) : []) });
+    registerBystanders(() => this.live && this.list);
   }
 
   add(o) {
@@ -57,7 +56,10 @@ export class Cast {
   }
 
   talk(n) {
-    if (n.lines?.length) this.say(n, n.lines[n.line++ % n.lines.length]);
+    if (!n.lines?.length) return;
+    const local = n.context && !n.lastContext && n.context();
+    this.say(n, local || n.lines[n.line++ % n.lines.length]);
+    n.lastContext = !!local;
   }
 
   get nearest() {
@@ -84,7 +86,7 @@ export class Cast {
     for (const n of this.list) {
       if (!n.shown) continue;
       const dx = P.x - n.x, dz = P.z - n.z, d = Math.hypot(dx, dz);
-      const near = d < BARK;
+      const near = d < BARK && Math.abs(P.y - n.y) < 2.5;
       const now = performance.now();
       if (near && !n.near && now > n.until + 4000 && now > (n.rest || 0) && ambient(3600, now)) {
         this.talk(n);

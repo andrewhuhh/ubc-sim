@@ -68,6 +68,7 @@ import { wetLine } from './render/water.js';
 import { TOUCH, QUALITY, PINNED, pixelRatio, graphicsSave, saveGraphics, applyGraphics } from './core/quality.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
+import { pushPastHosts } from './npc/bystander.js';
 import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { BIKE } from './player/movedata.js';
@@ -434,7 +435,7 @@ const farming = new Farming({ renderer, scene, camera, player: P, interiors, phy
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
@@ -670,7 +671,6 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'unstuck')) trav.unstuck();
   if (K.is(e, 'hold')) carry.toggle();
   if (K.is(e, 'wave')) {
-    world.crowd.greet();
     avatar.wave();
     net.send('emote', 'wave');
   }
@@ -766,6 +766,7 @@ const BUMP_KNOCK = 4;
 function knocks() {
   if (P.driving || P.seat) return;
   const body = P.riding ? RIDER : PERSON, me = { m: body.mass, vx: P.vel.x, vz: P.vel.z };
+  pushPastHosts(P.pos, body.r);
   struck.clear();
   traffic.near(P.pos.x, P.pos.z, 2, (it) => {
     if (P.pos.y < it.y - 1 || P.pos.y > it.y + it.T.H) return;
@@ -1317,11 +1318,12 @@ function resolveTarget() {
     if (!q || Math.hypot(q.x - P.pos.x, q.z - P.pos.z) > PLAYER_REACH || Math.abs(q.y - P.pos.y) > 2) continue;
     near.push({ key: 'p:' + p.code, x: q.x, z: q.z, prompt: hint + ' ' + escHtml(p.name || 'Player'), act: () => openProfile(p), hl: { person: { x: q.x, y: q.y, z: q.z } } });
   }
-  for (const v of world.crowd.visitors.targets(P.pos)) near.push({ ...v, prompt: hint + ' ' + v.label });
+  const shop = shops.target;
+  if (shop) near.push(shop);
+  for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, prompt: hint + ' ' + npc.label });
   if (near.length) return pick(near, P.pos, facing(camera, aim), target?.key);
   if (busStops.prompt || transit.prompt) return { prompt: busStops.prompt || transit.prompt, act: () => busStops.act() || transit.act() };
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
-  if (shops.prompt) return { prompt: shops.prompt, act: () => shops.act() };
   if (fungi.prompt) return { prompt: fungi.prompt, act: () => fungi.act() };
   if (club) return club;
   if (farm.prompt) return { prompt: farm.prompt, act: () => farm.act() };

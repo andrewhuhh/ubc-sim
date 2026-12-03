@@ -1044,7 +1044,7 @@ def main():
             attrs = road_attrs(tags) if hw in ROADS else {}
             for part in parts:
                 part = part.simplify(0.4)
-                if attrs.get("o") and not whole.is_ring and whole.project(Point(part.coords[0])) > whole.project(Point(part.coords[-1])):
+                if (attrs.get("o") or attrs.get("c")) and not whole.is_ring and whole.project(Point(part.coords[0])) > whole.project(Point(part.coords[-1])):
                     part = LineString(part.coords[::-1])
                 if len(part.coords) < 2:
                     continue
