@@ -647,9 +647,9 @@ addEventListener('keydown', (e) => {
     avatar.wave();
     net.send('emote', 'wave');
   }
-  if (K.is(e, 'flashlight')) flashlight.toggle();
   if (K.is(e, 'ready') && trials.toggleReady()) return;
   if (K.is(e, 'race') && trials.press()) return;
+  if (K.is(e, 'flashlight')) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
 addEventListener('keyup', (e) => {
