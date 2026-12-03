@@ -42,8 +42,8 @@ const splitShadow = (s) => (s === 'none' ? [] : s.split(/,(?![^(]*\))/).map((p) 
 // corner .ui-x, so the close button sits in a transparent gap cut into the card. Outer shadows stay on el.
 export function cutCorner(el) {
   const x = el.querySelector(':scope > .ui-x');
-  el.classList.remove('ui-cut');
   if (!x || getComputedStyle(x).display === 'none') return el;
+  el.classList.remove('ui-cut');
   const cs = getComputedStyle(el), shadows = splitShadow(cs.boxShadow);
   const v = {
     '--ui-cut-bg': cs.backgroundColor + ' ' + cs.backgroundImage,
