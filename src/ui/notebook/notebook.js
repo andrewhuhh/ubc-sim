@@ -12,6 +12,7 @@ import { districtOpen } from '../../core/district.js';
 import { PAINTBALL_OPEN } from '../../core/flags.js';
 import { saves } from '../../net/saves.js';
 import { store } from '../../core/store.js';
+import { armLook } from '../../player/look.js';
 
 const VERSION = 2;
 const SITE_R = 30;
@@ -27,6 +28,11 @@ const day = (t) => (t ? new Intl.DateTimeFormat('en-CA', { month: 'short', day: 
 const date = (t) => new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', year: 'numeric' }).format(t);
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 const tilt = (id) => ((id.length * 37 + id.charCodeAt(0)) % 7) - 3;
+const HAND = '<path class="sl" d="M2 220 4 150Q8 122 26 112L58 118Q60 160 64 220Z"/><path class="ss" d="M2 220 4 150Q8 122 26 112L30 113Q16 130 18 220Z"/><path class="cf" d="M24 104 60 110 59 124 21 118Z"/>'
+  + '<path class="sk" d="M24 108C21 96 22 86 25 78Q20 70 27 60Q22 50 31 42Q28 30 40 22Q46 13 60 12V110Z"/><path class="sh" d="M24 108C21 96 22 86 25 78Q20 70 27 60Q22 50 31 42Q28 30 40 22L44 22Q34 30 37 42Q30 50 33 60Q28 70 32 78Q30 92 34 109Z"/>'
+  + '<path class="sh" d="M31 42Q44 38 60 40V43Q44 41 33 45ZM27 60Q44 56 60 58V61Q44 59 29 63ZM25 78Q44 74 60 76V79Q44 77 27 81Z"/>'
+  + '<g transform="translate(52 78) rotate(-38)"><rect class="sk" x="-10" y="-10" width="46" height="20" rx="10"/><rect class="sh" x="-10" y="3" width="46" height="7" rx="3.5"/><ellipse class="nl" cx="27" cy="-2" rx="6.5" ry="5"/></g>';
+const hand = (cls) => '<svg class="nb-hand ' + cls + '" viewBox="0 0 100 220">' + HAND + '</svg>';
 const acts = () => ACTIVITIES.filter((a) => (!a.interiors || INTERIORS) && (!a.downtown || districtOpen('downtown')) && (!a.paintball || PAINTBALL_OPEN));
 
 function load() {
@@ -48,8 +54,9 @@ function load() {
 }
 
 export class Notebook {
-  constructor({ player, bike, sound, close, name, ubc, photo }) {
+  constructor({ player, bike, sound, close, name, look, ubc, photo }) {
     this.P = player;
+    this.look = look;
     this.bike = bike;
     this.sound = sound;
     this.close = close;
@@ -169,12 +176,13 @@ export class Notebook {
     root.hidden = true;
     root.innerHTML = '<div class="nb-book" role="dialog" aria-label="Notebook"><div class="nb-tabs">' + SECTIONS.map(([id, label, color]) => '<button type="button" data-sec="' + id + '" style="--tab:' + color + '">' + label + '</button>').join('') + '</div>'
       + '<div class="nb-page l"></div><div class="nb-page r"></div><button type="button" class="nb-turn prev" aria-label="Previous page"></button><button type="button" class="nb-turn next" aria-label="Next page"></button></div>'
-      + '<div class="nb-hint"></div>';
+      + '<div class="nb-hands" aria-hidden="true">' + hand('l') + hand('r') + '</div><div class="nb-hint"></div>';
     document.body.append(root);
     this.book = root.querySelector('.nb-book');
     this.left = root.querySelector('.nb-page.l');
     this.right = root.querySelector('.nb-page.r');
     this.hint = root.querySelector('.nb-hint');
+    this.hands = root.querySelector('.nb-hands');
     root.querySelector('.prev').addEventListener('click', () => this.flip(-1));
     root.querySelector('.next').addEventListener('click', () => this.flip(1));
     for (const b of root.querySelectorAll('[data-sec]')) b.addEventListener('click', () => { b.blur(); this.goSection(b.dataset.sec); });
@@ -381,12 +389,14 @@ export class Notebook {
     leaf.className = 'nb-leaf ' + (dir > 0 ? 'fwd' : 'back');
     leaf.innerHTML = '<div class="nb-page face">' + from.innerHTML + '</div><div class="nb-page backface">' + (this.pages[to * 2 + (dir > 0 ? 0 : 1)]?.html || '') + '</div>';
     this.book.append(leaf);
+    this.hands.insertAdjacentHTML('beforeend', hand('sweep ' + (dir > 0 ? 'r' : 'l')));
+    this.hands.classList.add(dir > 0 ? 'turn-r' : 'turn-l');
     this.turning = true;
     this.sound?.tick?.();
     this.spread = to;
     const under = dir > 0 ? this.right : this.left;
     under.innerHTML = this.pages[to * 2 + (dir > 0 ? 1 : 0)]?.html || '';
-    setTimeout(() => { leaf.remove(); this.turning = false; this.render(); }, FLIP_MS);
+    setTimeout(() => { leaf.remove(); this.hands.querySelector('.sweep').remove(); this.hands.classList.remove('turn-r', 'turn-l'); this.turning = false; this.render(); }, FLIP_MS);
   }
 
   onKey(e) {
@@ -395,6 +405,15 @@ export class Notebook {
     const n = Number(e.key);
     if (n >= 1 && n <= SECTIONS.length) { this.goSection(SECTIONS[n - 1][0]); return true; }
     return false;
+  }
+
+  dress() {
+    const L = this.look?.();
+    if (!L) return;
+    const a = armLook(L), bare = a.kind !== 'long';
+    this.root.style.setProperty('--nb-hand', a.hand);
+    this.root.style.setProperty('--nb-sleeve', bare ? a.skin : a.sleeve);
+    this.root.style.setProperty('--nb-cuff', bare ? a.skin : a.cuff);
   }
 
   show(on) {
@@ -406,6 +425,7 @@ export class Notebook {
       return;
     }
     this.evaluate(false);
+    this.dress();
     this.wet = new Set(this.data.unread);
     this.layout();
     const i = this.data.unread.length ? this.pages.findIndex((p) => p.ids?.some((id) => this.wet.has(id))) : -1;
