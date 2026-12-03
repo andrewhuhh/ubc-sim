@@ -25,7 +25,7 @@ Measured 2026-12-03 on main at e51e367 (graphics presets, #213) with the `?perf=
 | Desktop GPU | Andrew-PC, Ryzen 9 5900X, Windows 11, headless Chrome 158 | NVIDIA RTX 2070 SUPER (ANGLE D3D11) | high | 1584×805 @1x |
 | Cloud, high | 4 vCPU Linux VM, headless Chromium 158 | SwiftShader (CPU) | high | 1280×577 @1x |
 | Cloud, phone build | same VM, `?touch=1` | SwiftShader | medium / low | 500×772 @1x |
-| Phones | Pixel 7, iPhone 16 (Capy cloud phones) | — | — | Pending: the Revyl connection is waiting for an org admin's approval, see [Phones](#phones) |
+| Phones | — | — | — | Not measured, see [Phones](#phones) |
 
 The desktop run loaded from the cloud VM over a preview tunnel, so its startup and fetch times include tunnel latency for 258 modules and are slower than Cloudflare. SwiftShader frame times are meaningless (seconds per frame); its CPU-side build times and every count and byte figure are real.
 
@@ -144,4 +144,6 @@ Findings:
 
 ## Phones
 
-Not measured yet. The Pixel 7 (mid-range Android) and iPhone 16 are attached to the profiling thread, but Capy's phone provider (Revyl) is waiting for an org admin to approve the connection in Settings → Integrations → Revyl. Once approved, the plan is the same `?perf=bench` run at the default preset, plus `?quality=low`, recorded here. iOS has no `performance.memory` or GPU timer, so its heap and GPU-time cells will be blank; the GPU-memory tally still works.
+Not measured: the cloud phones weren't available, so this phase was skipped. The cloud phone-build runs above give the phone tier's exact memory, triangle and draw counts, but not its build or frame times.
+
+To measure a real phone, open the game with `?perf=bench` (add `&quality=low` for the low preset) and read the overlay once the bench finishes. iOS has no `performance.memory` or GPU timer, so its heap and GPU-time readings are blank; the GPU-memory tally still works.
