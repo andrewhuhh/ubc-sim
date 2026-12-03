@@ -384,7 +384,12 @@ function overlap(a, b, A, B) {
  * The whole fleet: `buses` lines from RUN and `cars` trips from CARS on the roads of `data` (campus.json), all on
  * one shared cycle (`period` s) and spread over it so no two vehicles meet. Each vehicle has `offset` s.
  */
-export function planTraffic(data, { buses = FLEET.buses, cars = FLEET.cars } = {}) {
+const PLANS = new WeakMap();
+
+/** The fleet's schedule for this district; the default plan is computed once per data object (kerbside parking reads it too). */
+export function planTraffic(data, opts) {
+  if (!opts && PLANS.has(data)) return PLANS.get(data);
+  const { buses = FLEET.buses, cars = FLEET.cars } = opts || {};
   const G = roadGraph(data.roads), stops = new Map((data.stops || []).map((s) => [s.n, s]));
   const fleet = [];
   RUN.slice(0, buses).forEach((line, i) => {
@@ -439,7 +444,9 @@ export function planTraffic(data, { buses = FLEET.buses, cars = FLEET.cars } = {
     V.offset = best * SAMPLE;
     V.clash = worst;
   });
-  return { fleet, period, graph: G };
+  const plan = { fleet, period, graph: G };
+  if (!opts) PLANS.set(data, plan);
+  return plan;
 }
 
 /** Pose of V at server time `ms`, or null while it is off the map. */
