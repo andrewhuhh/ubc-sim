@@ -151,6 +151,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Face a student, visitor or activity host and press E to interact; G still waves. Conversations now draw on the speaker’s role, routine and actual companions.
 - Bench sitting now plants the feet and rests the hands on the thighs between reading, crossing a leg, checking a phone and sipping coffee. Standing idles can now adjust a collar and no longer repeat the same fidget twice in a row.
 
 - Conifers redrawn as Douglas fir, western redcedar and western hemlock: tiered whorls of drooping needle-spray branches, a visible trunk and lower branches, per-tree gaps for ragged outlines, a darker blue-green, cedar's hanging sprays and the hemlock's nodding leader. Past the near range conifers switch straight to sharper impostors, so tree triangles and draw calls stay at or below before.
