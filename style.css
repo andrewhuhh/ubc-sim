@@ -512,14 +512,13 @@ body.held-open:not(.intro) #prompt { visibility: hidden; }
 .map-attr { position: absolute; left: 0; bottom: 0; margin: 0; padding: var(--ui-s1) var(--ui-s2) calc(var(--ui-s3) + var(--ui-s0)) var(--ui-s4); border-top-right-radius: var(--ui-r-lg); background: var(--ui-surface-hud); color: var(--ph-ink-2); font-size: var(--ui-t-2xs); }
 .map-attr a { color: inherit; }
 
-body.ui-off #labels, body.ui-off #npc-tags, body.ui-off #hud > :not(#chat):not(#fish-power):not(#fish-tackle):not(#fish-reel), body.ui-off #chat:not(.open) { display: none !important; }
+body.ui-off #labels, body.ui-off #npc-tags, body.ui-off #hud > :not(#chat):not(#fish-bite):not(#fish-tackle):not(#fish-reel), body.ui-off #chat:not(.open) { display: none !important; }
 body.no-labels .label.building, body.no-labels .label.poi, body.no-labels .label.player, body.no-labels .npc-tag.name,
 body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lbl-places .label.site, body.no-labels .label.site, body.no-lbl-people .label.player, body.no-lbl-people .npc-tag.name { display: none !important; }
-#fish-power { left: 50%; bottom: 112px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; }
-#fish-power div { position: relative; width: 180px; height: 8px; border-radius: 4px; background: var(--ui-surface-hud); box-shadow: var(--ui-shadow-sm); overflow: hidden; }
-#fish-power i { display: block; height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #7fc8a9, var(--ui-gold) 70%, #e8743b); }
-#fish-power div::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 5%; background: rgba(255, 255, 255, 0.75); box-shadow: -1px 0 0 var(--ui-navy); }
-#fish-power.hot i { background: #e8743b; }
+#fish-bite { left: 0; top: 0; }
+#fish-bite b { display: grid; place-items: center; width: var(--ui-s6); height: var(--ui-s6); border-radius: 50%; background: var(--ui-gold); color: var(--ui-on-gold); font-size: var(--ui-t-h); font-weight: var(--ui-w-bold); box-shadow: var(--ui-shadow-sm); animation: fish-bite-in var(--ui-dur-4) var(--ui-ease-spring) both, fish-bite-bob calc(var(--ui-dur-4) * 2) ease-in-out var(--ui-dur-4) infinite alternate; }
+@keyframes fish-bite-in { from { transform: translateY(var(--ui-s6)) scale(0.3); opacity: 0; } }
+@keyframes fish-bite-bob { to { transform: translateY(calc(var(--ui-s2) * -1)); } }
 #fish-tackle { left: 50%; bottom: calc(var(--ui-s7) * 2 + var(--ui-s4)); transform: translateX(-50%); display: flex; align-items: center; gap: var(--ui-gap); border-radius: var(--ui-r-pill); font-size: var(--ui-t-sm); font-weight: var(--ui-w-bold); color: var(--ui-text); text-transform: uppercase; letter-spacing: 0.08em; }
 #fish-tackle > div { position: relative; width: calc(var(--ui-s7) * 3); height: var(--ui-s2); border-radius: var(--ui-r-xs); background: var(--ui-surface-hud); box-shadow: var(--ui-shadow-sm); overflow: hidden; }
 #fish-tackle i { display: block; height: 100%; width: 0; background: var(--ui-green); }

@@ -180,6 +180,9 @@ export class Fishing {
       ctx.scene.add(m);
       return m;
     });
+    this.aim = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false }));
+    this.aim.visible = false;
+    ctx.scene.add(this.aim);
     this.shade = new THREE.Mesh(new THREE.CircleGeometry(1, 24).scale(1, 0.4, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#04101a', transparent: true, opacity: 0, depthWrite: false }));
     this.shade.visible = false;
     ctx.scene.add(this.shade);
@@ -298,13 +301,13 @@ export class Fishing {
       return e;
     };
     this.el = {
-      power: el('div', 'fish-power', '<div><i></i></div>'),
+      bite: el('div', 'fish-bite', '<b>!</b>'),
       tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div>'),
       reel: el('div', 'fish-reel', '<div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div><div class="fr-line"><i></i></div><b class="fr-alert"></b></div><div class="fr-stam"><div><i></i></div></div><div class="fr-head"><i></i><b></b></div>'),
       card: dismissable(el('div', 'fish-card', '<div class="fc-text"><b class="fc-name"></b><span class="fc-size"></span><span class="fc-grade"></span></div><b class="fc-price"></b>')),
     };
     const r = this.el.reel;
-    Object.assign(this.el, { tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), powerBar: this.el.power.querySelector('i'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b'), });
+    Object.assign(this.el, { tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b'), });
   }
 
   bindInput() {
@@ -440,8 +443,9 @@ export class Fishing {
     this.taken = null;
     this.release = null;
     this.shade.visible = false;
+    this.aim.visible = false;
     this.view.hide();
-    for (const k of ['power', 'reel', 'tackle']) this.el[k].hidden = true;
+    for (const k of ['bite', 'reel', 'tackle']) this.el[k].hidden = true;
     const r = this.rig;
     r.rod.visible = r.bobber.visible = r.line.visible = false;
     this.fp.visible = false;
@@ -1052,6 +1056,7 @@ export class Fishing {
     this.t += run;
     const t = this.t;
     let tilt = 0.9, rate = 8;
+    this.aim.visible = false;
     switch (this.state) {
       case 'idle':
         if (this.view.item) tilt = 0.55;
@@ -1065,6 +1070,16 @@ export class Fishing {
         this.power = 1 - Math.abs((((t * (this.rod?.cast?.speed ?? 1)) / 0.9) % 2) - 1);
         tilt = 0.9 - 1.35 * Math.min(1, t / 0.35);
         rate = 14;
+        {
+          const hot = this.power >= (this.rod?.cast?.perfect ?? PERFECT), d = (hot ? this.rod?.cast?.far ?? LINE.far : LINE.near + this.power * 24) * (this.rod?.reach ?? 1);
+          const ax = P.pos.x - Math.sin(cam.yaw) * d, az = P.pos.z - Math.cos(cam.yaw) * d, wet = this.isWater(this.zone, ax, az);
+          this.aim.position.set(ax, (wet ? this.surface(this.zone, ax, az) : heightAt(ax, az)) + 0.04, az);
+          this.aim.scale.setScalar(0.5 + this.power * 0.9 + (hot ? Math.sin(this.time * 18) * 0.08 : 0));
+          this.aim.material.color.set(hot ? '#f2a900' : '#ffffff');
+          this.aim.visible = true;
+          if (hot && !this.aimHot) this.tone('triangle', 1318.5, 1318.5, 0.12, 0.05);
+          this.aimHot = hot;
+        }
         if (!hold && playing) this.cast();
         break;
       case 'flight': {
@@ -1331,17 +1346,18 @@ export class Fishing {
 
   updateHud(camera) {
     const el = this.el;
-    el.power.hidden = this.state !== 'charge';
-    if (!el.power.hidden) {
-      el.powerBar.style.width = (this.power * 100).toFixed(1) + '%';
-      el.power.classList.toggle('hot', this.power >= (this.rod?.cast?.perfect ?? PERFECT));
-    }
     const tk = this.tackleHud();
     el.tackle.hidden = !tk;
     if (tk) {
       el.tackle.className = tk.k;
       el.tkBar.style.width = (tk.v * 100).toFixed(1) + '%';
       el.tkTen.style.width = ((tk.ten ?? 0) * 100).toFixed(1) + '%';
+    }
+    const biting = this.state === 'bite';
+    el.bite.hidden = !biting;
+    if (biting) {
+      this.tmp.copy(this.bob).setY(this.bob.y + 0.6).project(camera);
+      if (this.tmp.z < 1) el.bite.style.transform = 'translate(' + ((this.tmp.x + 1) / 2 * innerWidth).toFixed(1) + 'px,' + ((1 - this.tmp.y) / 2 * innerHeight).toFixed(1) + 'px) translate(-50%, -100%)';
     }
     const m = this.mg;
     if (m) {
