@@ -4,14 +4,17 @@ import { merge, canvasTex } from '../kit/clubkit.js';
 import { box, cyl, propMaterial } from '../kit/socialkit.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { buyBox } from '../../economy/inventory.js';
-import { money } from '../../economy/wallet.js';
+import { money, owns, buyRod } from '../../economy/wallet.js';
+import { RODS } from '../fishing/roddata.js';
+import { rodGeometry, rodLook } from '../fishing/rodmodel.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
 import { makeParcel } from '../../ui/parcels/parcelmodels.js';
 import { Thumbs } from '../../render/dressroom.js';
 
 // A seller's counter in the world: the boxes as parcels by tier with price tags, a We-buy tray where sold items
-// pile up, a till that prints a receipt, and an A-frame chalkboard with prices and rates. Local coordinates put the
+// pile up, a till that prints a receipt, an A-frame chalkboard with prices and rates, and a fish buyer's specialty
+// rod (activities/fishing/roddata.js) stood beside the counter. Local coordinates put the
 // seller at the origin facing +z, so x runs along the counter and the customer stands at about z = 2.
 
 /** Every stall by seller id, so a peer's 'shopact' finds the counter it happened at. */
@@ -95,6 +98,7 @@ export class Stall {
     this.o = o;
     this.id = o.id;
     this.boxes = BOXES.filter((b) => b.shop === o.id);
+    this.rods = RODS.filter((r) => r.shop === o.id);
     this.root = new THREE.Group();
     o.parent.add(this.root);
     this.targets = [];
@@ -134,6 +138,18 @@ export class Stall {
       this.root.add(mesh, t);
       this.targets.push({ kind: 'box', box: b, mesh, tag: t, at: new THREE.Vector3(cx, T + w * 0.3, z), y: T, ty: T + 0.07, lift: 0 });
       x += w + 0.07;
+    });
+    this.rods.forEach((rod, i) => {
+      const rx = -W / 2 - 0.22 - i * 0.18, rz = 1.5;
+      const mesh = new THREE.Mesh(rodGeometry(rodLook(rod)).translate(0, 0.4, 0), propMat());
+      mesh.castShadow = true;
+      mesh.position.set(rx, 0, rz);
+      mesh.rotation.set(-0.08, 0.6, -0.1);
+      const t = this.paper(TAG_W, TAG_H, 256, 160, () => {});
+      t.position.set(rx + 0.04, T + 0.07, rz + 0.08);
+      t.rotation.x = -0.2;
+      this.root.add(mesh, t);
+      this.targets.push({ kind: 'rod', rod, mesh, tag: t, at: new THREE.Vector3(rx, 1.1, rz), y: 0, ty: T + 0.07, lift: 0 });
     });
     if (this.o.tray) {
       const tx = W / 2 - 0.36, tz = 1.08;
@@ -181,9 +197,9 @@ export class Stall {
       this.root.add(frame);
       frame.updateMatrix();
       this.face.updateMatrix();
-      this.boxes.forEach((b, i) => {
+      [...this.boxes.map((box) => ({ box })), ...this.rods.map((rod) => ({ rod }))].forEach((it, i) => {
         const at = new THREE.Vector3(0, (0.5 - LINE_Y(i) / 720) * BH, 0.01).applyMatrix4(this.face.matrix).applyMatrix4(frame.matrix);
-        this.targets.push({ kind: 'line', box: b, i, at, lift: 0 });
+        this.targets.push({ kind: 'line', ...it, i, at, lift: 0 });
       });
     }
     const mesh = new THREE.Mesh(merge(parts), propMat());
@@ -194,9 +210,11 @@ export class Stall {
 
   /** Redraws the board and the tray tag when what they show changes. info: { title, buys, time, glut, next }. */
   refresh(info) {
-    const key = JSON.stringify(info) + '|' + (this.focus?.kind === 'line' ? this.focus.i : -1);
+    const owned = this.rods.map((r) => owns(r.id));
+    const key = JSON.stringify(info) + '|' + owned + '|' + (this.focus?.kind === 'line' ? this.focus.i : -1);
     if (key === this.info) return;
     this.info = key;
+    for (const t of this.targets) if (t.kind === 'rod') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: owns(t.rod.id) ? 'Owned' : short(t.rod.price), label: t.rod.short, accent: t.rod.colors[1] }));
     if (!this.iconed) {
       this.iconed = true;
       for (const t of this.targets) if (t.kind === 'box') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: short(t.box.price), label: tierName(t.box), accent: t.box.string, img: icon(t.box) }));
@@ -217,6 +235,13 @@ export class Stall {
         g.drawImage(icon(b), 26, y - 34, 68, 68);
         chalk(g, tierName(b), 102, y, 38);
         chalk(g, short(b.price), w - 40, y, 44, '#ffd77a', 'right');
+      });
+      this.rods.forEach((r, j) => {
+        const i = this.boxes.length + j, y = LINE_Y(i);
+        if (i === hl) { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, y, w / 2 - 26, 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
+        g.strokeStyle = r.colors[0]; g.lineWidth = 6; g.beginPath(); g.moveTo(34, y + 28); g.lineTo(88, y - 28); g.stroke();
+        chalk(g, r.short, 102, y, 38, '#f4f1e8', 'left', w - 280);
+        chalk(g, owned[j] ? 'Owned' : short(r.price), w - 40, y, 44, '#ffd77a', 'right');
       });
       let y = 420;
       if (info.buys) {
@@ -260,11 +285,13 @@ export class Stall {
 
   get prompt() {
     const t = this.focus;
+    if (t?.rod) return owns(t.rod.id) ? t.rod.name + ' · Owned' : K.hint('interact') + ' Buy ' + t.rod.name + ' · ' + short(t.rod.price);
     return t?.box ? K.hint('interact') + ' Buy ' + t.box.name + ' · ' + short(t.box.price) : '';
   }
 
-  /** Buys the focused box. Returns false if a box isn't focused. */
+  /** Buys the focused box or rod. Returns false if neither is focused. */
   buy() {
+    if (this.focus?.rod) return this.buyRod(this.focus.rod);
     const b = this.focus?.box;
     if (!b) return false;
     const r = buyBox(this.id, b.id), env = this.o.env();
@@ -277,6 +304,25 @@ export class Stall {
     this.handover(env.avatar, b);
     env.sound?.chime?.([784, 988, 1175]);
     env.net?.send('shopact', { s: this.id, k: 'buy', id: b.id });
+    return true;
+  }
+
+  /** Buys a specialty rod, which the backpack's Tools then equip. */
+  buyRod(rod) {
+    if (owns(rod.id)) {
+      this.o.say?.('That one is yours. Equip it from the Tools in your backpack.');
+      return true;
+    }
+    const r = buyRod(this.id, rod.id), env = this.o.env();
+    if (!r.ok) {
+      this.o.say?.('That rod is ' + short(rod.price) + '. Not enough on your meal plan.');
+      return true;
+    }
+    stat('shop.rods');
+    this.ring(-rod.price, rod.name);
+    env.sound?.chime?.([784, 988, 1175]);
+    env.net?.send('shopact', { s: this.id, k: 'rod', id: rod.id });
+    env.rodBought?.(rod);
     return true;
   }
 

@@ -1055,8 +1055,9 @@ export class Farm {
     if (!packed) return this.ctx.toast('Could not pack that', 1600);
     this.ctx.sound?.chime?.([523, 659, 784, 1047]);
     stat('farm.baskets');
-    this.ctx.toast('Packed ' + this.basket.length + ' items into a UBC Farm basket', 2400);
     this.basket = [];
+    this.ctx.hold?.(packed);
+    this.ctx.toast('Packed. Sell it at Farm Gate Produce or fill an order', 3000);
   }
 
   /** The basket in the player's hands, filling with what they pick. */
@@ -1073,7 +1074,8 @@ export class Farm {
       }
     }
     if (!this.carry) return;
-    if (!ok && this.carryW < 0.02) {
+    if (!ok && (this.carryW < 0.02 || this.ctx.held?.())) {
+      this.carryW = 0;
       if (av.prop === this.carry.object) av.detachFromHands();
       this.carry = null;
       this.carryKey = '';

@@ -60,5 +60,5 @@ Variation is off on Low (`QUALITY.level` 0).
 ## Known offenders
 
 - Metals have no environment map, so metalness above about 0.4 reads near-black. The bronze statues and metal artworks were dropped to 0.35; keep new metals there or below.
-- Glass curtain walls are flat by day (one tint, no reflection). The materials pass should add a window atlas and a sky-tinted reflection term.
+- Glass used to read as flat white or black panes by day. `render/glass.js` now gives facade windows, curtain walls, storefronts, landmark glazing and the far building shell one reflection: a hazy horizon, clouds from the current cover, a dark ground band with a ragged skyline, and a slight per-pane tilt. By day the interior rooms dim toward grazing angles. New glass should use `withGlass` (or `glassEmission` in a custom shader), not metalness. Low keeps the old flat tint.
 - Water, pools and fountain spray use their own materials outside `paintMaterial`, so they miss variation and occlusion.

@@ -16,7 +16,7 @@ function hash(...v) {
   return (h >>> 0) / 4294967296;
 }
 
-/** The drivable road graph: nodes where OSM ways meet, one-way rings (anticlockwise) and divided carriageways. */
+/** The drivable road graph: nodes where OSM ways meet, OSM one-ways (else rings anticlockwise and divided carriageways), lanes and limits. */
 export function roadGraph(roads) {
   const nodes = [], index = new Map(), segs = [];
   const node = (x, z) => {
@@ -37,7 +37,7 @@ export function roadGraph(roads) {
       const a = node(p[i], p[i + 1]), b = node(p[i + 2], p[i + 3]);
       if (a === b) continue;
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], len = Math.sqrt(dx * dx + dz * dz);
-      const s = { a, b, len, ux: dx / len, uz: dz / len, mx: p[i] + dx / 2, mz: p[i + 1] + dz / 2, w: r.w, n: r.n || '', ri, one: ring ? (area > 0 ? -1 : 1) : 0, ring };
+      const s = { a, b, len, ux: dx / len, uz: dz / len, mx: p[i] + dx / 2, mz: p[i + 1] + dz / 2, w: r.w, n: r.n || '', ri, one: r.o || (ring ? (area > 0 ? -1 : 1) : 0), osm: !!r.o, lanes: r.l || 0, limit: r.v ? r.v / 3.6 : 0, ring };
       segs.push(s);
       nodes[a].adj.push(s);
       nodes[b].adj.push(s);
@@ -53,7 +53,7 @@ export function roadGraph(roads) {
         if (dot < 0.9 && dot > -0.9) continue;
         const dx = o.mx - s.mx, dz = o.mz - s.mz, along = dx * s.ux + dz * s.uz, lat = dz * s.ux - dx * s.uz;
         if (Math.abs(along) > (s.len + o.len) / 2 + 5 || Math.abs(lat) < 4 || Math.abs(lat) > 35) continue;
-        s.one = lat > 0 ? -1 : 1;
+        if (!s.osm) s.one = lat > 0 ? -1 : 1;
         s.twin = true;
         break;
       }
@@ -62,7 +62,16 @@ export function roadGraph(roads) {
   return { nodes, segs };
 }
 
-const cost = (s, dir) => s.len * (s.one && s.one !== dir ? 8 : 1) * (s.w < 6 ? 3 : 1);
+const cost = (s, dir) => s.len * (s.one && s.one !== dir ? (s.osm ? 60 : 8) : 1) * (s.w < 6 ? 3 : 1);
+
+/** Offset of the lane a vehicle keeps right of a segment's centre line: the right lane of a one-way, else the inner lane of its half. */
+function laneOffset(s) {
+  if (s.ring) return 0;
+  if (s.osm && s.lanes) return s.lanes < 2 ? 0 : s.w / 2 - s.w / (2 * s.lanes);
+  if (s.twin) return Math.max(1.2, s.w / 2 - 1.8);
+  if (s.osm) return s.w >= 9 ? s.w / 4 : 0;
+  return Math.max(1.1, s.w / (4 * Math.max(1, Math.floor((s.lanes || 2) / 2))));
+}
 
 /** The road nodes a route point accepts: the nearest one, plus any within `r` metres (either carriageway of a divided road). */
 function goal(G, [x, z], r = 0) {
@@ -186,7 +195,7 @@ function paths(G, points) {
 function lane(G, leg) {
   const pts = leg.nodes.map((i) => G.nodes[i]), n = pts.length, segs = [];
   for (let i = 0; i + 1 < n; i++) segs.push(link(G, leg.nodes[i], leg.nodes[i + 1]));
-  const off = segs.map((s) => (s.ring ? 0 : s.twin ? Math.max(1.2, s.w / 2 - 1.8) : Math.max(1.1, s.w / 4)));
+  const off = segs.map(laneOffset);
   const dirs = segs.map((_, i) => {
     const dx = pts[i + 1].x - pts[i].x, dz = pts[i + 1].z - pts[i].z, l = Math.sqrt(dx * dx + dz * dz) || 1;
     return [dx / l, dz / l];
@@ -216,15 +225,17 @@ function lane(G, leg) {
   const along = [0], K = xs.length;
   for (let i = 1; i < K; i++) along.push(along[i - 1] + Math.sqrt((xs[i] - xs[i - 1]) ** 2 + (zs[i] - zs[i - 1]) ** 2));
   const at = index.map((k) => along[k]);
-  const len = along[K - 1], M = Math.max(1, Math.ceil(len / STEP)), ds = len / M, x = new Float64Array(M + 1), z = new Float64Array(M + 1);
-  for (let j = 0, i = 0; j <= M; j++) {
+  const len = along[K - 1], M = Math.max(1, Math.ceil(len / STEP)), ds = len / M, x = new Float64Array(M + 1), z = new Float64Array(M + 1), limit = new Float64Array(M + 1);
+  for (let j = 0, i = 0, k = 0; j <= M; j++) {
     const s = j * ds;
     while (i < K - 2 && along[i + 1] < s) i++;
+    while (k < segs.length - 1 && at[k + 1] <= s) k++;
     const u = along[i + 1] > along[i] ? Math.min(1, (s - along[i]) / (along[i + 1] - along[i])) : 0;
     x[j] = xs[i] + (xs[i + 1] - xs[i]) * u;
     z[j] = zs[i] + (zs[i + 1] - zs[i]) * u;
+    limit[j] = segs[k] ? segs[k].limit : 0;
   }
-  return { x, z, M, ds, len, at, deg: leg.nodes.map((i) => G.nodes[i].adj.length), raw: pts, cyclic: leg.cyclic };
+  return { x, z, limit, M, ds, len, at, deg: leg.nodes.map((i) => G.nodes[i].adj.length), raw: pts, cyclic: leg.cyclic };
 }
 
 const nearestS = (L, px, pz, reach) => {
@@ -280,7 +291,7 @@ function schedule(L, leg, v, opts) {
     const a = Math.max(0, j - 4), b = Math.min(M, j + 4);
     const ux = L.x[j] - L.x[a], uz = L.z[j] - L.z[a], wx = L.x[b] - L.x[j], wz = L.z[b] - L.z[j];
     const lu = Math.sqrt(ux * ux + uz * uz), lw = Math.sqrt(wx * wx + wz * wz);
-    let cap = spec.speed;
+    let cap = L.limit[j] ? Math.min(spec.speed, L.limit[j]) : spec.speed;
     if (lu > 1e-6 && lw > 1e-6) {
       const turn = Math.sqrt(Math.max(0, 2 * (1 - (ux * wx + uz * wz) / lu / lw))), k = turn / ((lu + lw) / 2 || 1);
       if (k > 1e-5) cap = Math.min(cap, Math.sqrt(spec.lat / k));
@@ -301,10 +312,10 @@ function schedule(L, leg, v, opts) {
 
 /** Rotate a closed loop's samples so it starts (and ends) at sample j. */
 function rotate(L, j) {
-  const M = L.M, x = new Float64Array(M + 1), z = new Float64Array(M + 1);
-  for (let k = 0; k <= M; k++) { x[k] = L.x[(j + k) % M]; z[k] = L.z[(j + k) % M]; }
+  const M = L.M, x = new Float64Array(M + 1), z = new Float64Array(M + 1), limit = new Float64Array(M + 1);
+  for (let k = 0; k <= M; k++) { x[k] = L.x[(j + k) % M]; z[k] = L.z[(j + k) % M]; limit[k] = L.limit[(j + k) % M]; }
   const shift = (i) => ((i - j) % M + M) % M;
-  return { ...L, x, z, shift };
+  return { ...L, x, z, limit, shift };
 }
 
 function vehicle(G, v, points, opts) {

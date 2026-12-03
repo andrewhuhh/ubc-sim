@@ -307,10 +307,6 @@ export class Minimap {
       const [x, y] = clampEdge(toScreen(f.x, f.z));
       frenzyDot(g, x, y, 6);
     }
-    if (m.bike) {
-      const [x, y] = clampEdge(toScreen(m.bike.x, m.bike.z));
-      dot(g, x, y, 4.5, '#0055b7');
-    }
     for (const w of m.waypoints || []) {
       const [x, y] = clampEdge(toScreen(w.x, w.z));
       waypointDot(g, x, y, 6);
@@ -546,10 +542,6 @@ export class FullMap {
     for (const f of m.frenzies || []) {
       const [x, y] = this.toScreen(f.x, f.z);
       frenzyDot(g, x, y, 9);
-    }
-    if (m.bike) {
-      const [x, y] = this.toScreen(m.bike.x, m.bike.z);
-      dot(g, x, y, 6, '#0055b7');
     }
     for (const p of m.players) {
       const [x, y] = this.toScreen(p.x, p.z);
