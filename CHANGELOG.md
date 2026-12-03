@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Workers preview deployments are deleted when their PR closes, and a daily sweep removes any whose branch has no open PR (`.github/workflows/preview-cleanup.yml`), so previews no longer use up the account's Durable Object namespace limit.
 - Streaming step 3, ground first: with `?tiles=1` the road and area ground mesh builds per 512 m tile near the player and unloads behind them (`world/tiles.js`), and the far ground shows roads and areas through the ground-cover texture. Without the flag nothing changes. `docs/STREAMING.md` records that the planning bake is deferred.
 - The world draws at 20 frames a second while the game window is unfocused, the title screen covers it or the notebook is open, instead of at full rate behind them.
 - Settings → Display → Frame rate caps the game at 30, 60 (the default), 90 or 120 frames a second, or Display to draw every refresh as before. On a high-refresh monitor this cuts GPU load by more than half.
