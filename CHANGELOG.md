@@ -2,9 +2,9 @@
 
 All notable changes to UBC Simulator are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no versions or tags yet, so entries are grouped by the date they landed on `main`.
 
-Every pull request adds a line under **Unreleased**, in the matching Added / Changed / Fixed subheading.
+Pull requests don't edit this file. Each adds a fragment in [changes/](changes/README.md), and `node tools/changelog.mjs` folds them in under the date of the fold.
 
-## Unreleased
+## 2026-12-03
 
 ### Added
 
@@ -168,7 +168,6 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
-- The UI takes the Varsity look: night-navy surfaces with a light edge, UBC gold for actions and on states, Barlow Condensed and Barlow (self-hosted), crisp 2–12 px corners and snappier motion. HUD surfaces lift off a dark sky at night. The notebook, inventory book, bus-stop board and tips guidebook stay on light paper.
 - OSM trees tagged with a species or genus (106, mostly red oaks) grow as that species, oak, maple, ornamental, fir or cedar, instead of a random pick.
 - The Predator Live-Bait Rig now costs $699, casts half again as far and only fishes salt water; the Long-Cast Surf Rod's perfect cast reaches 60 m so it still casts furthest.
 - Fishing: Legendary bites are a little more common in the Nitobe and Botanical Garden ponds (0.6% to 0.9%), and you can't cast with a full backpack, so a catch is never lost to it.
