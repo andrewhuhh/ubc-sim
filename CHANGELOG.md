@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Real-data nature: about 17,000 more trees placed where Meta/WRI's 1 m canopy height map shows crowns (residential streets and yards most of all), sized by their measured height, plus shrubs from its low vegetation and OSM hedges, drawn as instanced leaf-card bushes and hedges with a cheap far stand-in. Sword ferns and salal under the woods, a denser ring of grass around you, and grass and bushes that sway in the wind, bend aside as you pass and follow the seasons. `world/vegetation.js` has `addShrub`, `addHedge` and `scatterShrubs` for other modules; `build_campus_data.py --vegetation` refreshes the data.
+- Dog walkers, families and other townsfolk use the new residential sidewalks, crossing the street at their ends.
 - Residential streets get a concrete kerb, a grass boulevard planted with street trees and a sidewalk on each side that has no footpath yet. The sidewalk stops at cross streets and runs across driveways.
 - Snow cover: while it snows, lawns, roofs, benches, cars and evergreen tops turn white over a few minutes (paths and roads stay greyer, as if trodden), then melt over a few minutes after it stops. Every player sees the same cover. `?snow=0` to `1` on localhost pins it.
 - Road markings across the map: zebra crosswalks where footpaths cross roads, stop bars on the side streets at junctions, dashed yellow centre lines (double on the big roads), and rows of bollards where pedestrian malls like Main Mall meet a road.
@@ -109,6 +110,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Hold X or right mouse to web-sling in Fun mode. Yellow targets show your controls until your third successful grapple; Swap shoulder is still available to bind in Settings.
+- Player stamina is gone: climbing, wall kicks and sprint swimming are unlimited, and the stamina meter by the avatar no longer shows. Fish stamina while reeling is unchanged.
 - Crouch and slide are now on both Ctrl and C by default, and the flashlight moved from C to H (after popups, race lobby and start lines, which also use H); saved custom keys are kept.
 - Tutorial nudges show the same gold countdown bar as alerts and close after eight seconds, or sooner if you leave the activity.
 - Only casting, seed cabinets and Liar’s Dice show automatic lessons; leaving the activity retires its tip even if you never close it.
