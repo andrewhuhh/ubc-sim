@@ -38,6 +38,7 @@ from shapely.prepared import prep
 from shapely.strtree import STRtree
 
 from osm_control import road_attrs, road_control
+from osm_utilities import power
 from osm_sites import entrances, extra_pois, meta, sites, surface
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -119,6 +120,11 @@ FURNITURE = [
     ("amenity", "bicycle_rental", "mobi"),
     ("amenity", "toilets", "toilets"),
     ("man_made", "mast", "mast"),
+    ("power", "pole", "pole"),
+    ("power", "tower", "tower"),
+    ("power", "transformer", "transformer"),
+    ("man_made", "street_cabinet", "cabinet"),
+    ("man_made", "manhole", "manhole"),
 ]
 COMPASS = {"N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5, "E": 90, "ESE": 112.5, "SE": 135, "SSE": 157.5,
            "S": 180, "SSW": 202.5, "SW": 225, "WSW": 247.5, "W": 270, "WNW": 292.5, "NW": 315, "NNW": 337.5}
@@ -1116,6 +1122,7 @@ def main():
         "sites": sites(elements, polygons, encode, project, buildings, areas, road_lines),
         "entrances": entrances(elements, project, WORLD),
         "ctl": road_control(elements, project, lambda x, z: CLIP.contains(Point(x, z)), ROADS),
+        "power": power(elements, project, lambda x, z: CLIP.contains(Point(x, z)), polygons, encode),
         **{k: previous[k] for k in ("vehicles", "stops") if k in previous},
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
