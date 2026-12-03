@@ -41,7 +41,6 @@ export class NavGraph {
       raw.push(a, b, type, w);
     };
     for (const r of data.roads) {
-      if (r.side) continue;
       const type = r.t === 'road' ? 2 : r.t === 'steps' ? 1 : 0;
       let prev = node(r.p[0], r.p[1]);
       for (let i = 2; i < r.p.length; i += 2) {
