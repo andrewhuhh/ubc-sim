@@ -147,18 +147,23 @@ export class Shops {
 
   /** The group the tray would take next: the one worth the most here. */
   bestGroup(shop) {
+    const groups = this.groups(shop), held = this.ctx.held?.();
+    for (const g of groups) {
+      const e = held && g.list.find((x) => x.u === held.u);
+      if (e) return { g, q: this.quote(shop, e), e };
+    }
     let top = null, tq = 0;
-    for (const g of this.groups(shop)) {
+    for (const g of groups) {
       const q = this.quote(shop, g.list[0]);
       if (q > tq) { tq = q; top = g; }
     }
-    return top && { g: top, q: tq };
+    return top && { g: top, q: tq, e: top.list[0] };
   }
 
-  sell(shop, key, all) {
+  sell(shop, key, all, only) {
     const g = this.groups(shop).find((g) => g.key === key);
     if (!g) return false;
-    const list = all ? g.list : g.list.slice(0, 1);
+    const list = all ? g.list : [g.list.find((x) => x === only) ?? g.list[0]];
     const r = sell(shop.id, list.map((e) => e.u));
     if (!r.ok) return false;
     stat('shop.sold', list.length);
@@ -231,7 +236,7 @@ export class Shops {
     if (t?.box || t?.rod) return s.stall.buy();
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
-      if (top) this.sell(s, top.g.key, false);
+      if (top) this.sell(s, top.g.key, false, top.e);
       else this.cast.say(s.npc, 'Nothing I buy in there. Try ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ') + '.', 3000);
       return true;
     }

@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Road control from OpenStreetMap in `campus.json`: one-way, lanes and speed limits on roads, and `ctl` with the 13 signalled junctions, pedestrian signals, 213 stop and 16 give-way signs and 737 crossings with their marking style. Cars and buses keep to one-ways, keep their lane on multi-lane roads and drive at the posted limit. A plain `--fetch` rebuild now includes every furniture kind, and `node tools/data-check.mjs` fails if a rebuild drops one main has.
 - Five specialty fishing rods, one at each of five fish buyers and equipped from the backpack's Tools: the Long-Cast Surf Rod (Searchlight Seafood), Hair-Trigger Jig Rod (Jetty Catch), Redline Braid Rod (Booming Grounds), Predator Live-Bait Rig (Land's End Fish) and Glass Hot-Hand Rod (Marisol's Catch). Each trades a harder cast, hook, fight or streak for a bigger payoff, all checked by the server; `tools/rods-check.mjs` covers them.
 - Sports pitches keep their OSM sport and draw its markings: soccer, rugby and field hockey lines with goals and posts, basketball courts with hoops, tennis and pickleball courts with nets, beach volleyball sand courts, ball diamonds with infield, bases and backstop, table tennis tables and running-track lanes (`world/sports.js`). Generated park trees and canopy-map trees no longer stand on pitches and tracks. The full campus data rebuild also keeps the hydrants, masts, Mobi docks and toilets from the furniture query instead of dropping them.
 - Streaming: with `?tiles=1` the grass mask covers only the 3×3 tiles around the player instead of the whole map, and after a teleport the near ground cover and grass mask paint at once instead of over several frames.
@@ -144,6 +145,10 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Mushroom clusters draw as one instanced mesh per shape for everything within 220 m instead of a mesh per cap, stem and spot, cutting up to 75 draw calls over the forest.
+- Mushroom and garden harvest cards now match the fishing card: a 3D render of the find, its weight or size, a short First find / Heaviest yet / Biggest yet / Toxic line and the sell price, instead of a flat drawing or emoji and long descriptions.
+- Packing a farm basket puts it in your hands; the produce stall quotes it first and the order board takes it from you.
+
 - Glass reads as glass by day: windows, curtain walls, storefronts and landmark glazing reflect a hazy horizon, drifting clouds and a dark skyline band, each pane tilted slightly differently, and interiors dim at grazing angles instead of glowing as flat white boxes. Nights are unchanged; Low keeps the old flat tint.
 - Fewer draw calls around Main Mall and over campus (about 75 fewer at each): the clock tower's faces and tick marks and the flagpoles' poles and bases are merged into the landmark meshes, empty kerbside cart meshes are hidden, and with `?tiles=1` each ground tile is one mesh.
 - Your bike no longer appears on the minimap or map, and it no longer spawns when you load in; call it with the bike key.
@@ -246,6 +251,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Yard fence panels: a knocked panel in the first loaded 64 m cell now disappears, a panel still down when its cell unloads and reloads stays down with no invisible collider, and knocked panels free their model when they respawn instead of keeping one per panel forever. `tools/collide-check.mjs` drives the real fence builder through it.
+- Key settings now warn when a key is bound to two actions that can fire together, such as the flashlight and the fishing rod on foot; clashes follow the contexts that can hold at once instead of the layer tree, and `tools/bindings-check.mjs` covers shared and mutually exclusive contexts.
 - Suburban house roofs join cleanly where wings meet (no hip ends crossing each other or eaves poking through the next roof, closed gable ends at the joins), use a 0.5 m eave, and come in lighter, varied shingle colours instead of near-black.
 - Coastal cutthroat trout can be caught at the Southwest beaches again.
 - Switching camera views in a vehicle no longer flashes through first person: the view blend now checks for walls from the vehicle pivot instead of the cockpit seat, so the camera moves straight to the next distance.
@@ -298,6 +305,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Car, truck and bus engines are about 14 dB quieter at speed and swell gently with speed instead of jumping to full volume, so top speed sits under the fountain and level with rain instead of drowning out the world, and the horn is softer to match.
 - Downtown no longer crashes on load (planting asked for the UBC Farm boundary, which downtown doesn't have).
 - Hold'em table cards show their rank again (it was white on the white card face), and popover close buttons are no longer clipped by the panel edge or a narrow screen.
+- Parcels free their geometry and materials when an opening is cancelled or finishes (yours or a nearby player's), and when a parcel thumbnail or a sold parcel on a stall tray or order-board crate is dropped, so discarded labels no longer pile up and keep lighting at night; the shared label textures are kept. `tools/parcels-check.mjs` covers it.
 
 ## 2026-12-01
 

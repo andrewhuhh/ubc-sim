@@ -37,6 +37,7 @@ from shapely.ops import linemerge, polygonize, unary_union
 from shapely.prepared import prep
 from shapely.strtree import STRtree
 
+from osm_control import road_attrs, road_control
 from osm_sites import entrances, extra_pois, meta, sites, surface
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -999,12 +1000,16 @@ def main():
             width = ROADS.get(hw) or PATHS.get(hw)
             if not width:
                 continue
-            line = LineString(ring(el["geometry"])).intersection(CLIP)
+            whole = LineString(ring(el["geometry"]))
+            line = whole.intersection(CLIP)
             if line.is_empty:
                 continue
             parts = [line] if isinstance(line, LineString) else [g for g in getattr(line, "geoms", []) if isinstance(g, LineString)]
+            attrs = road_attrs(tags) if hw in ROADS else {}
             for part in parts:
                 part = part.simplify(0.4)
+                if attrs.get("o") and not whole.is_ring and whole.project(Point(part.coords[0])) > whole.project(Point(part.coords[-1])):
+                    part = LineString(part.coords[::-1])
                 if len(part.coords) < 2:
                     continue
                 road = {"t": "road" if hw in ROADS else "steps" if hw == "steps" else "path", "w": width, "p": flat(part.coords)}
@@ -1012,6 +1017,7 @@ def main():
                     road["n"] = tags["name"]
                 if surface(tags):
                     road["s"] = surface(tags)
+                road.update(attrs)
                 roads.append(road)
                 road_lines.append(part.buffer(width / 2 + 0.5))
             continue
@@ -1109,6 +1115,7 @@ def main():
         "shops": shop_list(elements),
         "sites": sites(elements, polygons, encode, project, buildings, areas, road_lines),
         "entrances": entrances(elements, project, WORLD),
+        "ctl": road_control(elements, project, lambda x, z: CLIP.contains(Point(x, z)), ROADS),
         **{k: previous[k] for k in ("vehicles", "stops") if k in previous},
     }
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
