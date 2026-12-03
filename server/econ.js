@@ -1,12 +1,21 @@
 import { ECON } from '../src/net/protocol.js';
-import { apply, retarget, WALLET_MAX } from '../src/economy/actions.js';
+import { apply, retarget, named, WALLET_MAX } from '../src/economy/actions.js';
 import { fitFromCloset } from '../src/economy/closet.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
 import { announce, catchEvent, whereIs } from './news.js';
 
-const TRIES = 4, CIDS = 32, MOVED_KEPT = 32;
+const TRIES = 4;
+/**
+ * What the server remembers per client id (cid) in the save's econ book: at most CIDS ids, each for up to LIFE ms
+ * after its last batch, with the uid each of its last RECEIPTS item-making acts got. A cid it has forgotten could
+ * only be replayed, so a batch from an unknown cid minted (the base-36 ms in its last 8 characters) no later than
+ * SKEW after the last batch of a forgotten one (`floor`) is refused with stale_cid instead of applied again.
+ */
+const CIDS = 64, LIFE = 30 * 86400e3, RECEIPTS = 32, SKEW = 60e3;
+const REF = /^([\w-]{1,40}):(\d{1,15})$/;
+const mintOf = (cid) => (/[0-9a-z]{8}$/.test(cid) ? parseInt(cid.slice(-8), 36) : 0);
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix']);
 /** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
 const BIG_WIN = 1_000_000;
@@ -35,9 +44,11 @@ export async function grant(env, accountId, src, c, now = Date.now()) {
  * and answers with the resulting OWNED keys, in their sections. Each act carries an increasing number `n` per `cid`;
  * an act at or below the last number taken from that cid is a replay and is skipped, so a retried or
  * resent batch never applies twice. A refused act (not enough money, an unknown item) is skipped too.
- * An item an act makes lands on the uid `u` it asks for unless the backpack already holds one there (made in
- * another tab or on another device); then later acts from that cid that use `u` are pointed at the uid it got,
- * and a replay of the act answers with that uid, so a device never uses up an item it didn't make.
+ * An item an act makes lands on the uid `u` it asks for when that is free and new, else on the next uid. With
+ * `refs`, acts name an item made by an act the client hasn't seen confirmed as '<cid>:<n>', resolved from the
+ * receipts kept per cid (an act that names one no receipt holds is refused with stale_ref), and a uid always
+ * means the item the server holds there. Without it (clients before receipts), later acts from the same cid that
+ * use a uid an item asked for and didn't get are pointed at the uid it got. A replayed act answers with its uid.
  */
 export async function econ(request, env, now = Date.now()) {
   const { accountId } = await requireSession(env, request);
@@ -57,24 +68,40 @@ export async function econ(request, env, now = Date.now()) {
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;
-    const was = book.seen[cid] || {};
-    let seen = was.n ?? 0;
-    const made = Array.isArray(was.m) ? [...was.m] : [], moved = new Map();
+    if (book.floor == null) {
+      const at = Object.values(book.seen).map((e) => e.at);
+      book.floor = at.length >= 16 ? Math.min(...at) : 0;
+    }
+    const was = book.seen[cid];
+    if (!was && book.floor > 0 && mintOf(cid) <= book.floor + SKEW) throw new HttpError(409, 'stale_cid');
+    let seen = was?.n ?? 0;
+    const made = Array.isArray(was?.made) ? [...was.made] : [], moved = new Map();
+    const receipt = (ref) => {
+      const m = REF.exec(ref);
+      if (!m) return ref;
+      const n = Number(m[2]), list = m[1] === cid ? made : book.seen[m[1]]?.made;
+      return list?.find((x) => x[0] === n)?.[1] ?? ref;
+    };
     const results = [], odd = [], news = [];
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     for (const sent of acts) {
       if (sent.n <= seen) {
         const m = made.find((x) => x[0] === sent.n);
-        if (m) moved.set(m[1], m[2]);
-        results.push({ n: sent.n, dup: true, ...(m ? { u: m[2] } : {}) });
+        if (Number.isInteger(m?.[2]) && m[2] !== m[1]) moved.set(m[2], m[1]);
+        results.push({ n: sent.n, dup: true, ...(m ? { u: m[1] } : {}) });
         continue;
       }
       seen = sent.n;
-      const a = retarget(sent, moved);
+      const a = body.refs ? retarget(sent, (u) => (typeof u === 'string' ? receipt(u) : u)) : retarget(sent, (u) => moved.get(u) ?? u);
+      if (named(a)) {
+        results.push({ n: a.n, ok: false, err: 'stale_ref' });
+        odd.push({ t: a.t, err: 'stale_ref' });
+        continue;
+      }
       const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn });
-      if (r.ok && r.item && Number.isInteger(a.u) && r.item.u !== a.u) {
-        moved.set(a.u, r.item.u);
-        made.push([a.n, a.u, r.item.u]);
+      if (r.ok && r.item) {
+        made.push([a.n, r.item.u, a.u ?? null]);
+        if (Number.isInteger(a.u) && r.item.u !== a.u) moved.set(a.u, r.item.u);
       }
       if (r.ok && a.t === 'piecesell') for (const u of a.us) if (worn.has(u)) off.add(u);
       const it = r.ok && a.t === 'land' && catchEvent(accountId, r.line);
@@ -82,9 +109,11 @@ export async function econ(request, env, now = Date.now()) {
       results.push({ n: a.n, ...r });
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
     }
-    book.seen[cid] = { n: seen, at: now, ...(made.length ? { m: made.slice(-MOVED_KEPT) } : {}) };
+    book.seen[cid] = { n: seen, at: now, ...(made.length ? { made: made.slice(-RECEIPTS) } : {}) };
     const cids = Object.entries(book.seen).sort((x, y) => y[1].at - x[1].at);
-    if (cids.length > CIDS) book.seen = Object.fromEntries(cids.slice(0, CIDS));
+    const kept = cids.filter(([, e], i) => i < CIDS && now - e.at <= LIFE);
+    for (const [, e] of cids.slice(kept.length)) book.floor = Math.max(book.floor, e.at);
+    book.seen = Object.fromEntries(kept);
     putEconomy(data, s);
     if (!(await writeSave(env, accountId, from, data, now))) continue;
     if (off.size) await takeOff(env, accountId, look, Object.keys(wornFit).filter((slot) => off.has(wornFit[slot][4])));

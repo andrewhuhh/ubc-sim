@@ -3,6 +3,7 @@ import { env } from 'cloudflare:test';
 import worker from '../index.js';
 import { SESSION_COOKIE } from '../../src/net/protocol.js';
 import { mergeSection } from '../../src/net/savemerge.js';
+import { ownedKeys } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
 import { BOX } from '../../src/player/cosmeticdata.js';
 
@@ -23,7 +24,7 @@ const queued = (dev) => [...dev.ls.m].filter(([k]) => k.startsWith('ubcsim.ledge
 
 const jar = { token: null };
 let current = null;
-const apiDown = { on: false };
+const apiDown = { on: false, lose: false };
 
 globalThis.document = { hidden: false, addEventListener() {} };
 globalThis.fetch = async (url, init = {}) => {
@@ -31,6 +32,7 @@ globalThis.fetch = async (url, init = {}) => {
   const headers = new Headers(init.headers);
   if (current.token) headers.set('Cookie', SESSION_COOKIE + '=' + current.token);
   const res = await worker.fetch(new Request('https://ubcsim.test' + url, { method: init.method, headers, body: init.body }), env);
+  if (apiDown.lose) throw new TypeError('Failed to fetch');
   const set = res.headers.get('Set-Cookie');
   if (set) current.token = new RegExp(SESSION_COOKIE + '=([^;]+)').exec(set)[1];
   return res;
@@ -59,6 +61,8 @@ function browser() {
 async function boot(dev, { online = true, web = browser() } = {}) {
   vi.resetModules();
   vi.stubGlobal('navigator', web ? { locks: web.locks } : {});
+  const on = (dev.on = {});
+  vi.stubGlobal('addEventListener', (type, fn) => (on[type] ||= []).push(fn));
   return use(dev, async () => {
     dev.mod = await import('../../src/net/saves.js');
     dev.acct = await import('../../src/net/account.js');
@@ -84,6 +88,7 @@ const server = async (dev) => use(dev, async () => (await dev.acct.call('GET', '
 beforeEach(() => {
   vi.useFakeTimers();
   apiDown.on = false;
+  apiDown.lose = false;
   jar.token = null;
 });
 afterEach(() => {
@@ -231,9 +236,9 @@ describe('ledger: the economy on a device', () => {
     const a = await boot(device());
     await led(a, ({ act }) => act({ t: 'earn', src: 'pong', c: 200 }));
     await vi.advanceTimersByTimeAsync(1000);
-    const ledger = JSON.parse(a.ls.getItem('ubcsim.ledger'));
-    ledger.base.wallet.cents = 9_000_000;
-    a.ls.setItem('ubcsim.ledger', JSON.stringify(ledger));
+    const base = JSON.parse(a.ls.getItem('ubcsim.ledger.base'));
+    base.wallet.cents = 9_000_000;
+    a.ls.setItem('ubcsim.ledger.base', JSON.stringify(base));
     a.ls.setItem('ubcsim.wallet', JSON.stringify({ cents: 9_000_000, owned: [] }));
     await boot(a);
     await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(200));
@@ -377,14 +382,72 @@ describe('ledger: tabs, devices and old queues', () => {
   it('sends a queue left by the old single-queue ledger once, under its own cid', async () => {
     const a = await boot(device());
     const old = [{ t: 'earn', src: 'cairn', c: 300, n: 1, ts: Date.now(), seed: 1 }, { t: 'earn', src: 'pong', c: 200, n: 2, ts: Date.now(), seed: 2 }];
-    await use(a, () => a.acct.call('POST', '/econ', { body: { cid: 'oldtab1', acts: [{ t: 'earn', src: 'cairn', c: 300, n: 1 }] } }));
+    await use(a, () => a.acct.call('POST', '/econ', { cid: 'oldtab1', acts: [{ t: 'earn', src: 'cairn', c: 300, n: 1 }] }));
     a.ls.setItem('ubcsim.ledger', JSON.stringify({ cid: 'oldtab1', n: 2, base: { wallet: { cents: 0, owned: [] } }, pending: old }));
     await boot(a);
     await vi.advanceTimersByTimeAsync(5000);
     expect(await cents(a)).toBe(500);
     expect(queued(a)).toEqual([]);
-    expect(JSON.parse(a.ls.getItem('ubcsim.ledger')).pending).toBeUndefined();
     await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(500));
+
+    const legacy = JSON.parse(a.ls.getItem('ubcsim.ledger'));
+    expect(legacy.pending).toHaveLength(2);
+    legacy.pending.push({ t: 'earn', src: 'hack', c: 100, n: 3, ts: Date.now(), seed: 3 });
+    a.ls.setItem('ubcsim.ledger', JSON.stringify({ ...legacy, n: 3 }));
+    await boot(a);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await cents(a)).toBe(600);
+    await boot(a);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await cents(a)).toBe(600);
+  });
+
+  it('drops a queue under a cid the server has forgotten instead of applying it again', async () => {
+    const a = await boot(device());
+    const t0 = Date.now();
+    const old = 'oldtab' + t0.toString(36);
+    await use(a, () => a.acct.call('POST', '/econ', { cid: old, acts: [{ t: 'earn', src: 'cairn', c: 300, n: 1 }] }));
+    for (let i = 0; i < 64; i++) {
+      await vi.advanceTimersByTimeAsync(10);
+      await use(a, () => a.acct.call('POST', '/econ', { cid: 'tab' + i + Date.now().toString(36), acts: [] }));
+    }
+    const replay = await use(a, () => a.acct.call('POST', '/econ', { cid: old, acts: [{ t: 'earn', src: 'cairn', c: 300, n: 1 }] }));
+    expect(replay.data.error).toBe('stale_cid');
+    await vi.advanceTimersByTimeAsync(61000);
+    a.ls.setItem('ubcsim.ledger', JSON.stringify({ cid: old, n: 1, pending: [{ t: 'earn', src: 'cairn', c: 300, n: 1, ts: t0, seed: 1 }] }));
+    await boot(a);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await cents(a)).toBe(300);
+    expect(queued(a)).toEqual([]);
+    await led(a, ({ act }) => act({ t: 'earn', src: 'pong', c: 50 }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await cents(a)).toBe(350);
+  });
+
+  it('after a lost answer and a refresh, a uid still means the item the server holds there', async () => {
+    const a = await boot(device());
+    const b = await boot(other(a));
+    await led(a, ({ act }) => act({ t: 'stash', it: { k: 'produce', id: 'garlic' } }));
+    await vi.advanceTimersByTimeAsync(1000);
+    apiDown.lose = true;
+    await led(b, ({ act }) => expect(act({ t: 'stash', it: { k: 'produce', id: 'leek' } }).item.u).toBe(1));
+    await vi.advanceTimersByTimeAsync(1000);
+    apiDown.lose = false;
+    expect(await bag(a)).toEqual(['garlic', 'leek']);
+    const sections = (await server(b)).data.sections;
+    apiDown.on = true;
+    await use(b, () => b.mod.owner.receive(ownedKeys(sections)));
+    await led(b, ({ act, economy }) => {
+      const shown = economy().backpack.items;
+      const garlic = shown.find((e) => e.id === 'garlic').u, mine = shown.filter((e) => e.id === 'leek').at(-1).u;
+      expect(act({ t: 'sell', shop: 'farm', us: [garlic] }).ok).toBe(true);
+      expect(act({ t: 'take', us: [mine] }).items.map((e) => e.id)).toEqual(['leek']);
+    });
+    apiDown.on = false;
+    await vi.advanceTimersByTimeAsync(70000);
+    expect(await bag(a)).toEqual([]);
+    expect(await cents(a)).toBeGreaterThan(0);
+    expect(queued(a)).toEqual([]);
   });
 
   it('leaves a live tab its queue and takes over a closed one', async () => {
@@ -403,17 +466,20 @@ describe('ledger: tabs, devices and old queues', () => {
     expect(queued(a)).toEqual([]);
   });
 
-  it('without navigator.locks, takes over a queue left untouched for a while', async () => {
+  it('without navigator.locks, takes only a queue its tab released, and never writes over a live tab', async () => {
     const a = await boot(device(), { web: null });
     const b = await boot(tab(a), { web: null, online: false });
     await led(b, ({ act }) => act({ t: 'earn', src: 'cairn', c: 400 }));
-    await boot(tab(a), { web: null });
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(await cents(a)).toBe(0);
     await vi.advanceTimersByTimeAsync(130000);
     await boot(tab(a), { web: null });
     await vi.advanceTimersByTimeAsync(5000);
-    expect(await cents(a)).toBe(400);
+    expect(await cents(a)).toBe(0);
+    await led(b, ({ act }) => act({ t: 'earn', src: 'pong', c: 100 }));
+    expect(queued(a)).toHaveLength(2);
+    for (const fn of b.on.pagehide) fn({ persisted: false });
+    await boot(tab(a), { web: null });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await cents(a)).toBe(500);
     expect(queued(a)).toEqual([]);
   });
 });

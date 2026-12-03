@@ -80,7 +80,7 @@ describe('POST /api/econ', () => {
     expect((await wallet(c)).cents).toBe(800);
   });
 
-  it('points a device at the uid its item got when another device held the one it asked for', async () => {
+  it('without refs, points later acts of a cid at the uid its item got when another device held the one it asked for', async () => {
     const c = await signedIn();
     await send(c, [{ t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }], 'phone');
     const acts = [{ n: 1, t: 'stash', it: { k: 'produce', id: 'leek' }, u: 1 }, { n: 2, t: 'take', us: [1] }];
@@ -88,15 +88,49 @@ describe('POST /api/econ', () => {
     expect(r.data.results[0].item.u).toBe(2);
     expect(r.data.results[1].ok).toBe(true);
     expect((await bag(c)).map((e) => e.id)).toEqual(['garlic']);
+  });
 
-    await send(c, [{ t: 'stash', it: { k: 'produce', id: 'leek' }, u: 1 }], 'tablet');
-    const lost = await c.call('POST', '/api/econ', { body: { cid: 'tablet2', acts: [{ n: 1, t: 'stash', it: { k: 'produce', id: 'pumpkin' }, u: 1 }] } });
-    const u = lost.data.results[0].item.u;
-    expect(u).not.toBe(1);
-    const again = await c.call('POST', '/api/econ', { body: { cid: 'tablet2', acts: [{ n: 1, t: 'stash', it: { k: 'produce', id: 'pumpkin' }, u: 1 }, { n: 2, t: 'sell', shop: 'farm', us: [1] }] } });
-    expect(again.data.results[0]).toEqual({ n: 1, dup: true, u });
-    expect(again.data.results[1].ok).toBe(true);
-    expect((await bag(c)).map((e) => e.id).sort()).toEqual(['garlic', 'leek']);
+  it('with refs, resolves items named by the act that made them and takes a uid as the item there', async () => {
+    const c = await signedIn();
+    await send(c, [{ t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }], 'phone');
+    const post = (acts) => c.call('POST', '/api/econ', { body: { cid: 'tab1', refs: 1, acts } });
+    const r = await post([{ n: 1, t: 'stash', it: { k: 'produce', id: 'leek' }, u: 1 }]);
+    expect(r.data.results[0].item.u).toBe(2);
+    const again = await post([{ n: 1, t: 'stash', it: { k: 'produce', id: 'leek' }, u: 1 }, { n: 2, t: 'sell', shop: 'farm', us: [1] }, { n: 3, t: 'take', us: ['tab1:1'] }, { n: 4, t: 'take', us: ['tab1:9'] }, { n: 5, t: 'sell', shop: 'farm', us: ['gone:1'] }]);
+    expect(again.data.results[0]).toEqual({ n: 1, dup: true, u: 2 });
+    expect(again.data.results.slice(1).map((x) => x.ok || x.err)).toEqual([true, true, 'stale_ref', 'stale_ref']);
+    expect(await bag(c)).toEqual([]);
+    expect((await wallet(c)).cents).toBeGreaterThan(0);
+  });
+
+  it('never gives a new item a uid an earlier item had', async () => {
+    const c = await signedIn();
+    await send(c, [{ t: 'stash', it: { k: 'produce', id: 'garlic' }, u: 1 }, { t: 'stash', it: { k: 'produce', id: 'leek' }, u: 2 }, { t: 'take', us: [1] }]);
+    const r = await send(c, [{ t: 'stash', it: { k: 'produce', id: 'pumpkin' }, u: 1 }]);
+    expect(r.data.results[0].item.u).toBe(3);
+  });
+
+  it('refuses a cid it may have forgotten instead of applying its acts again', async () => {
+    const c = await signedIn();
+    const t0 = Date.UTC(2026, 5, 1);
+    vi.useFakeTimers({ toFake: ['Date'], now: t0 });
+    const old = 'old' + t0.toString(36);
+    const post = (cid, acts) => c.call('POST', '/api/econ', { body: { cid, acts } });
+    await post(old, [{ n: 1, t: 'earn', src: 'cairn', c: 300 }]);
+    for (let i = 0; i < 64; i++) {
+      vi.setSystemTime(t0 + 1000 * (i + 1));
+      await post('t' + i + Date.now().toString(36), []);
+    }
+    const replay = await post(old, [{ n: 1, t: 'earn', src: 'cairn', c: 300 }]);
+    expect(replay.status).toBe(409);
+    expect(replay.data.error).toBe('stale_cid');
+    expect((await wallet(c)).cents).toBe(300);
+    vi.setSystemTime(t0 + 31 * 86400e3);
+    const late = 'n' + Date.now().toString(36);
+    expect((await post(late, [{ n: 1, t: 'earn', src: 'pong', c: 100 }])).status).toBe(200);
+    expect((await post('t63' + (t0 + 64000).toString(36), [])).data.error).toBe('stale_cid');
+    vi.useRealTimers();
+    expect((await wallet(c)).cents).toBe(400);
   });
 
   it('caps payouts per claim and per minute, and logs it', async () => {
