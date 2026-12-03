@@ -31,6 +31,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/parcels-check.mjs`: 100 cancelled parcels, a finished local and remote opening and dropped previews free their own geometry and materials, keep the shared label textures, and leave no discarded label lit by the night glow.
   - `node tools/owner-check.mjs`: lamps, vegetation, parked cars and furniture built inside `own(key)` (`world/owner.js`) leave the collider and emitter registries as they found them after `release(key)`, so a streamed tile can be unloaded.
   - `find src -name '*.js' -print0 | xargs -0 -n1 node --check`: syntax.
+- Merge gate: `node tools/verify.mjs` runs all of the above in parallel (syntax of every `.js`/`.mjs` under `src/`, `server/` and `tools/`, every `tools/*-check.mjs`, found by name so a new check joins on its own, and the API tests); `--no-api` skips the tests and `node tools/verify.mjs rods ui` runs only the matching checks. `.github/workflows/ci.yml` runs it as the `verify` job on every pull request, on `merge_group` and on manual dispatch, after `npm ci` and a fetch of `origin/main` for `data-check`, then fails if a check changed a tracked file. It needs no secrets. To gate merges, a repo admin makes `verify` a required status check on `main`; with a merge queue it then also runs on each queued merge of the latest `main`, so two PRs that pass alone but clash together are caught before they land. A full run takes about 3.5 minutes, most of it `fishodds-check`.
 
 ## Layout
 
@@ -65,6 +66,14 @@ These are the places where the layering above doesn't hold. Before adding anothe
 - `world/world.js` builds the crowd (`npc/crowd.js`) and imports `polyPath` from `ui/map.js`.
 - `ui/notebook/` reads registries from `activities/` (fish, fungi, clubs, rec, trials, venues, shops) and the saved bests of every activity (see the shared keys in MODULES.md). Counters that no activity saves on its own (casino hands, sales, bus rides, paintball knockouts, distances) go through `core/stats.js`, which activities bump and the notebook reads.
 - `render/looks.js` imports facade materials from `buildings/`.
+
+### Review boundaries: `main.js` and `world/world.js`
+
+Most features touch one of these two files, so parallel PRs collide in them more than anywhere else. Reviewers hold them to a narrow job:
+
+- `main.js` is wiring only: an import, constructing the system, registering its callbacks, its line in the frame loop (in the documented order), and its rows in the `engaged`/`busyWith` table, the E-key order and `updatePrompt`. Behaviour, state and tuning belong in the feature's own module. A PR that adds logic here, or reorders boot, the frame loop or an arbitration table, needs a review from the repository owner.
+- `world/world.js` only orders the world builders: one call per builder, in the place its dependencies need (data that others read, such as `data.trees` or `data.vehicles`, is filled before its readers). Geometry and placement belong in the builder's own module under `world/`, `buildings/` or `landmarks/`. Moving a builder's position in the order needs the same owner review.
+- A PR whose diff in either file is more than wiring should say why in its description. Conflicts in them are resolved by keeping both sides' wiring and rerunning `node tools/verify.mjs`, never by dropping a line the other PR added.
 
 ## Backend (`server/`)
 
