@@ -1,7 +1,7 @@
 import { LOOT, TIERS } from '../../activities/fishing/fishloot.js';
 import { FABLED } from '../../activities/fishing/fableddata.js';
 import { FUNGI } from '../../activities/foraging/fungiloot.js';
-import { ARCHERY, GUNCLUB, CAIRN, HACKATHON } from '../../activities/clubs/clubdata.js';
+import { CAIRN } from '../../activities/clubs/clubdata.js';
 import { TOTEM, WALL, TRAIL6 } from '../../activities/rec/recdata.js';
 import { FEST } from '../../activities/venues/venuedata.js';
 import { SHOPS } from '../../activities/shops/shopdata.js';
@@ -102,27 +102,6 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'archery', name: 'Archery Club', sketch: 'archery', at: ARCHERY.at, where: 'Behind the Thunderbird fields. Three ends of six.',
-    rumour: 'You can hear arrows thunking into straw out past the fields.',
-    did: (S) => S.archery.total != null,
-    bests: (S) => [S.archery.total != null && ['Best round', S.archery.total + ' points']],
-    stamps: [
-      { id: 'arch1', label: 'Shoot a round', got: (S) => S.archery.total != null },
-      { id: 'arch150', label: '150 points', got: (S) => S.archery.total >= 150 },
-      { id: 'archx', label: 'An X', got: (S) => S.archery.xs > 0 },
-    ],
-  },
-  {
-    id: 'gunclub', name: 'Sport Shooting Club', sketch: 'gunclub', at: GUNCLUB.at, where: 'Out by the South Campus woods. The ' + GUNCLUB.stage + '.',
-    rumour: 'Steel plates ringing somewhere south of the farm.',
-    did: (S) => S.gunclub.total != null,
-    bests: (S) => [S.gunclub.total != null && ['Best stage', S.gunclub.total.toFixed(1) + ' s']],
-    stamps: [
-      { id: 'gun1', label: 'Shoot the stage', got: (S) => S.gunclub.total != null },
-      { id: 'gun20', label: 'Under 20 s', got: (S) => S.gunclub.total != null && S.gunclub.total < 20 },
-    ],
-  },
-  {
     id: 'cairn', name: 'Engineering Cairn', sketch: 'cairn', at: CAIRN.at, where: 'By the Engineering buildings. Repaint it before security shows.',
     rumour: 'The engineers repaint their cairn overnight. They might need a hand.',
     did: (S) => S.cairn.score != null,
@@ -130,16 +109,6 @@ export const ACTIVITIES = [
     stamps: [
       { id: 'cairn1', label: 'First repaint', got: (S) => S.cairn.score != null },
       { id: 'cairnred', label: 'All red', got: (S) => S.cairn.cov >= 0.95 },
-    ],
-  },
-  {
-    id: 'hackathon', name: 'ICICS Hack Night', sketch: 'hackathon', at: HACKATHON.at, where: 'ICICS. Fix the build before judging.',
-    rumour: 'The CS building lights never seem to go off.',
-    did: (S) => S.hackathon.score != null,
-    bests: (S) => [S.hackathon.score != null && ['Best night', S.hackathon.score + ' points, ' + (S.hackathon.fixed || 0) + ' fixed']],
-    stamps: [
-      { id: 'hack1', label: 'Ship it', got: (S) => S.hackathon.score != null },
-      { id: 'hack10', label: '10 bugs fixed', got: (S) => S.hackathon.fixed >= 10 },
     ],
   },
   {
@@ -153,13 +122,15 @@ export const ACTIVITIES = [
     ],
   },
   {
-    id: 'stormwall', name: 'Storm the Wall', sketch: 'wall', at: WALL.at, where: 'Athletes Walk to the wall at the SRC.',
-    rumour: 'There is a four-metre wall by the SRC that people race to climb.',
-    did: (S) => S.wall.t != null,
-    bests: (S) => [S.wall.t != null && ['Best relay', clock(S.wall.t)]],
+    id: 'stormwall', name: 'Storm the Wall', sketch: 'wall', at: WALL.at, where: 'Aquatic Centre, MacInnes Field and the wall outside the Nest.',
+    rumour: 'Every spring teams of five swim, sprint, bike and run, then climb a twelve-foot wall outside the Nest.',
+    did: (S) => S.wall.t != null || S.iron.t != null || S.team.t != null,
+    bests: (S) => [S.team.t != null && ['Best team', clock(S.team.t)], S.iron.t != null && ['Best Iron Person', clock(S.iron.t)]],
     stamps: [
-      { id: 'wall1', label: 'Over the wall', got: (S) => S.wall.t != null },
-      { id: 'wall180', label: 'Under 3:00', got: (S) => S.wall.t != null && S.wall.t < 180 },
+      { id: 'wall1', label: 'Over the wall', got: (S) => S.wall.t != null || S.iron.t != null || S.team.t != null },
+      { id: 'wallteam', label: 'Finish with a team', got: (S) => S.team.t != null },
+      { id: 'walliron', label: 'Iron Person', got: (S) => S.iron.t != null },
+      { id: 'wall600', label: 'Iron Person under 10:00', got: (S) => S.iron.t != null && S.iron.t < 600 },
     ],
   },
   {

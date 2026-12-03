@@ -2,6 +2,8 @@ import { note, prof, sampleEvery, gpuName, heap } from './core/diag.js';
 import { setEscBase, unlockPointer } from './core/escape.js';
 import * as THREE from 'three';
 import { buildWorld } from './world/world.js';
+import { keepClear } from './world/clear.js';
+import { stormKeep } from './activities/rec/stormrules.js';
 import { plantRealTrees } from './world/vegetation.js';
 import { Physics } from './world/physics.js';
 import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS, FIRST_SPAWN } from './world/places.js';
@@ -50,10 +52,12 @@ import { Fishing } from './activities/fishing/fishing.js';
 import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
 import { Clubs } from './activities/clubs/clubs.js';
-import { CLUB_PLACES, inArcheryLanes } from './activities/clubs/clubdata.js';
+import { CLUB_PLACES } from './activities/clubs/clubdata.js';
 import { VENUE_PLACES, FESTIVAL_PLACES, FEST, DERBY_KEEP } from './activities/venues/venuedata.js';
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
+import { CarMeets } from './activities/races/carmeets.js';
+import { MEET_PLACES } from './activities/races/coursedata.js';
 import { ZONES } from './activities/fishing/fishzones.js';
 import { RODS } from './activities/fishing/roddata.js';
 import { SHOPS, CARTS } from './activities/shops/shopdata.js';
@@ -88,6 +92,7 @@ import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
 import { Carry } from './activities/carry/carry.js';
+import { Sports } from './activities/sports/sports.js';
 import { heldModel } from './activities/carry/carrymodels.js';
 import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
@@ -103,7 +108,7 @@ import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, rename as renameAccount, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
@@ -237,10 +242,10 @@ setProgress(0.75);
 await new Promise((r) => setTimeout(r, 30));
 
 plantRealTrees(data);
-data.trees = data.trees.filter((t) => !inArcheryLanes(t[0], t[1]));
 const UBC = DISTRICT === 'ubc';
 const farmPlan = UBC ? prepareFarm(data) : null;
 bootMark('prepare data');
+if (UBC) keepClear(stormKeep());
 const world = buildWorld(data, renderer);
 scene.add(world.group);
 const physics = new Physics(data);
@@ -266,7 +271,7 @@ const [minX, minZ, maxX, maxZ] = data.bounds;
 const places = placeIndex();
 for (const p of farmPlan?.places || []) places.add(p);
 addMapPlaces(places, data, world);
-if (UBC) for (const list of [CLUB_PLACES, INTERIORS ? VENUE_PLACES : [], REC_PLACES, FESTIVAL_PLACES]) for (const p of list) places.add(p);
+if (UBC) for (const list of [CLUB_PLACES, INTERIORS ? VENUE_PLACES : [], REC_PLACES, FESTIVAL_PLACES, MEET_PLACES]) for (const p of list) places.add(p);
 addShopPlaces(places, world, physics);
 places.sort();
 const [FOUNTAIN] = places.resolve([['Martha Piper Fountain', 'Martha Piper Fountain']]);
@@ -286,19 +291,20 @@ const engaged = {
   held: () => !!held?.active && !held.free,
   parcel: () => !!parcels?.busy,
   study: () => !!study.active,
+  sport: () => !!sports.held,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
 const focused = () => engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel';
 let focusView = false;
 
-const transit = new Transit({ scene, player: null, mapTiles, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study') });
+const transit = new Transit({ scene, player: null, mapTiles, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport') });
 places.add(transit.place);
 const busStops = UBC ? new BusStops({
   scene, player: null, sound, toast, veil: transit.veil, open: openGround, stops: data.stops,
   hub: { name: 'UBC Exchange', at: transit.at, arrive: transit.front },
   hubRide: () => (transit.running ? { line: transit.stop.line, dest: transit.stop.dest, go: () => transit.ride() } : null),
   load: saves.get('busstops', []), save: (list) => saves.set('busstops', list), onReplace: (fn) => saves.onReplace('busstops', fn),
-  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'paintball', 'driving', 'study'),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'paintball', 'driving', 'study', 'sport'),
   resume: () => lockPointer(),
   arrive: (at) => { teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
 }) : NO_STOPS;
@@ -353,6 +359,10 @@ if (remote) {
   }
 }
 const avatar = new Avatar(draft);
+avatar.floorAt = (x, z, y) => {
+  const h = heightAt(x, z), g = physics.groundAt(x, z, y + 0.4, h);
+  return g === h ? g + surface.at(x, z).y : g;
+};
 if (savedLook && avatar.look.name !== savedLook.name) store.set('look', avatar.look);
 booted = true;
 scene.add(avatar.root);
@@ -439,12 +449,13 @@ setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
-const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
+const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
-const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
-const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study')() });
+const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_SHOPS;
+const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study', 'sport')() });
+const sports = new Sports({ scene, camera, canvas, venues: world.venues, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'paintball', 'driving', 'table', 'held', 'parcel', 'study') });
 for (const p of shops.places) places.add(p);
 places.sort();
 const beaches = addBeaches(data, scene, [
@@ -453,21 +464,23 @@ const beaches = addBeaches(data, scene, [
 ]);
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
-tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, host: () => $('tip-stack') });
-K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on }));
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear() }, host: () => $('tip-stack') });
+const meets = UBC ? new CarMeets({ scene, data, player: P, sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby }));
 dismissable($('toast'), undefined, false);
+dismissable($('run'), () => { if (meets.result) meets.result.until = 0; $('run').hidden = true; });
 const props = new Props({ scene, camera, sound });
 const drive = new Driving({
   props,
   player: P, avatar, physics, paintball, sound, toast, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
-  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study'),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport'),
   rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
   riders,
   players: mp.players,
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
-const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound }) : NO_TRAFFIC;
+const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound, ghost: () => meets.ghost() }) : NO_TRAFFIC;
 drive.ctx.kinematic = () => traffic.moving();
 busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
@@ -683,6 +696,7 @@ addEventListener('keydown', (e) => {
     avatar.wave();
     net.send('emote', 'wave');
   }
+  if (K.is(e, 'ready') && meets.toggleReady()) return;
   if (K.is(e, 'flashlight')) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
@@ -1083,7 +1097,7 @@ function step(dt) {
     avatar.wave();
     net.send('emote', 'wave');
   }
-  avatar.queue(G ? G[0] : mode, G ? G[1] : P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs, { wall: P.wallrun, wallUp: trav.run?.up ?? 0, hero: !!G?.[2], crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
+  avatar.queue(G ? G[0] : mode, G ? G[1] : P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs, { wall: P.wallrun, wallUp: trav.run?.up ?? 0, hero: !!G?.[2], crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined, still: P.riding && !fwdIn && !sideIn && Math.abs(bike.speed) < 0.2 });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
@@ -1112,7 +1126,7 @@ function step(dt) {
   bike.pitch += (pitch - bike.pitch) * (1 - Math.exp(-(P.riding && !P.grounded ? 5 : 20) * dt));
   bikeMesh.visible = bike.out || P.riding;
   bikeMesh.position.set(bike.pos.x, by + 0.015, bike.pos.z);
-  bikeMesh.rotation.set(bike.pitch + trav.bikeFlip, bike.heading, P.riding ? bike.lean : 0.12);
+  bikeMesh.rotation.set(bike.pitch + trav.bikeFlip, bike.heading, P.riding ? bike.lean - BIKE.footLean * avatar.footDown : 0.12);
   trav.pivot(bikeMesh);
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
@@ -1302,11 +1316,12 @@ let target = null;
 function resolveTarget() {
   if (state !== 'play' || busStops.open || focused() || study.active || drone.on) return null;
   const hint = K.hint('interact');
-  if (P.driving) return { prompt: (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
+  if (P.driving) return { prompt: meets.prompt || (fishing.equipped ? fishing.prompt : [drive.prompt, fishing.prompt].filter(Boolean).join(' · ')), act: () => drive.press() };
   if (P.riding) return { prompt: hint + ' Get off', act: toggleBike };
   if (seats.sitting) return { prompt: seats.prompt, act: () => seats.stand() };
   if (fishing.equipped) return { prompt: fishing.prompt };
   if (clubs.busy) return clubs.target;
+  if (sports.held) return sports.target(hint);
   const near = [];
   if (drive.dist < Infinity) {
     const it = drive.cand, k = drive.dist / Math.max(0.01, Math.hypot(it.x - P.pos.x, it.z - P.pos.z));
@@ -1322,6 +1337,8 @@ function resolveTarget() {
   }
   const shop = shops.target;
   if (shop) near.push(shop);
+  const ball = sports.target(hint);
+  if (ball) near.push(ball);
   for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, prompt: hint + ' ' + npc.label });
   if (near.length) return pick(near, P.pos, facing(camera, aim), target?.key);
   if (busStops.prompt || transit.prompt) return { prompt: busStops.prompt || transit.prompt, act: () => busStops.act() || transit.act() };
@@ -1331,6 +1348,7 @@ function resolveTarget() {
   if (farm.prompt) return { prompt: farm.prompt, act: () => farm.act() };
   if (fishing.prompt) return { prompt: fishing.prompt };
   if (seats.prompt) return { prompt: seats.prompt, act: () => seats.find() && seats.sit() };
+  if (meets.prompt) return { prompt: meets.prompt, act: () => meets.act() };
   if (farming.prompt) return { prompt: farming.prompt, act: () => farming.act() };
   return null;
 }
@@ -1380,6 +1398,7 @@ const markers = () => ({
   ...farming.markers(),
   ...fishing.markers(),
   waypoints: waypoints.markers(),
+  checkpoints: meets.checkpoints() || [],
 });
 
 const fullMap = new FullMap($('map'), mapTiles, {
@@ -1570,7 +1589,7 @@ updateClock();
 const wildlife = new Wildlife({ scene, data, physics, sound, frenzies: () => fishing.frenzies?.live });
 const seascape = new Seascape({ scene, sound });
 bootMark('systems');
-const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
+const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
 const warming = warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene });
 let last = performance.now();
 let wetReady = false;
@@ -1637,6 +1656,7 @@ function simulate(h) {
   step(h);
   drive.tick(h);
   paintball.physics(h);
+  sports.physics(h);
 }
 function frame(now) {
   if (benching) {
@@ -1718,6 +1738,8 @@ function frame(now) {
   prof.lap('fishing');
   carry.update(dt);
   prof.lap('carry');
+  sports.update(dt, alpha);
+  prof.lap('sports');
   coinFlip.update(dt);
   prof.lap('coinflip');
   parcels.update(dt);
@@ -1739,6 +1761,8 @@ function frame(now) {
   transit.update();
   busStops.update();
   prof.lap('transit');
+  meets.update(dt);
+  prof.lap('races');
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');
   seascape.update(dt, { pos: P.pos, camera, day: lit.day, inside: interiors.inside });

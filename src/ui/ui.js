@@ -26,8 +26,8 @@ export function setMeter(el, v) {
 const pops = [];
 let popAt = -1e9;
 const escPops = () => dismiss();
-const X = '<button type="button" class="ui-x" aria-label="Close" title="Close (Esc)">' + icon('x') + '</button>';
-const H = '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (Esc)"><kbd data-act="dismiss">' + K.text('dismiss') + '</kbd></button>';
+const X = '<button type="button" class="ui-x" aria-label="Close" title="Close">' + icon('x') + '</button>';
+const H = () => '<button type="button" class="ui-x ui-hot" aria-label="Close" title="Close (' + K.text('dismiss') + ' / Esc)"><kbd data-act="dismiss">' + K.text('dismiss') + '</kbd></button>';
 
 export function autoclose(el, ms) {
   el.removeAttribute('data-timed');
@@ -37,7 +37,7 @@ export function autoclose(el, ms) {
 }
 
 export function dismissable(el, close = () => { el.hidden = true; }, esc = true, first = false) {
-  const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', esc && !TOUCH ? H : X);
+  const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', esc && !TOUCH ? H() : X);
   add();
   new MutationObserver((list) => {
     if (list.some((m) => m.type === 'childList')) add();
