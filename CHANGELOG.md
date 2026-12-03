@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Specialty rods fish with their own tackle and seabed snags: the Jig Rod's jig is tapped back and taken on the drop, the Surf Rod's pyramid sinker drags with the tide unless the line is kept tight, the Redline's lead rips free on braid held in the red band, the Glass Rod's spoon fills a hot hand that adds to the streak, and the Predator Rig's live bait swims its float around. Rock snags most, then Point Grey's kelp, ponds and sand; a snag is swept free or cut, all checked by the server (`activities/fishing/tackle.js`), and nearby players see each lure.
+- Speed limit signs at the 16 posted limits from OpenStreetMap, facing the traffic they apply to.
 - Backpack upgrades at the Bookstore cart: each adds 50 slots to the 500 you start with, from $50 and $50 more each time, up to 2,000. The backpack shows how full it is, and a full backpack points you to the Bookstore.
 - Bus lanes and turn arrows from OpenStreetMap painted on campus roads: red bus lanes with BUS lettering, and an arrow in each turn lane before the junction.
 - Kerbs at crossings from OSM `barrier=kerb`: lowered and flush kerbs get a concrete ramp apron at the road edge, tactile ones a yellow dome pad, raised ones a kerb stone (`world/kerbs.js`).

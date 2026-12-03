@@ -15,6 +15,7 @@ from collections import defaultdict
 SIGNAL_REACH = 60
 CLUSTER = 30
 LEG_OUT = 12
+SIGN_REACH = 30
 CYCLE = {"lane": 1, "shared_lane": 2}
 TURN = {"left": 1, "slight_left": 1, "sharp_left": 1, "through": 2, "right": 4, "slight_right": 4, "sharp_right": 4}
 CALMING = {"hump": 1, "bump": 1, "cushion": 1, "table": 2}
@@ -196,6 +197,33 @@ def road_control(elements, project, inside, widths):
             h = heading(n, t)
             dest.append([r1(pos[n][0]), r1(pos[n][1]), r2(h[0]), r2(h[1])] + extra)
 
+    speeds = []
+    for el in elements:
+        t = el.get("tags", {})
+        m = re.match(r"^\d+$", t.get("maxspeed") or "")
+        if el["type"] != "node" or t.get("traffic_sign") != "maxspeed" or not m:
+            continue
+        n, p = el["id"], project(el["lat"], el["lon"])
+        if not inside(*p):
+            continue
+        if n in pos:
+            foot, h = pos[n], heading(n, t)
+        else:
+            best = None
+            for w in ways:
+                for a, b in zip(w["p"], w["p"][1:]):
+                    dx, dz = b[0] - a[0], b[1] - a[1]
+                    s = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz or 1)))
+                    q = (a[0] + dx * s, a[1] + dz * s)
+                    if best is None or math.dist(p, q) < best[0]:
+                        best = (math.dist(p, q), q, unit(dx, dz))
+            if not best or best[0] > SIGN_REACH:
+                continue
+            _, foot, u = best
+            side = (p[0] - foot[0]) * -u[1] + (p[1] - foot[1]) * u[0]
+            h = u if side >= 0 else (-u[0], -u[1])
+        speeds.append([r1(foot[0]), r1(foot[1]), r2(h[0]), r2(h[1]), int(t["maxspeed"])])
+
     groups = []
     for j in sorted(set(sig_j)):
         home = [g for g in groups if any(math.dist(pos[j], pos[k]) < CLUSTER for k in g)]
@@ -213,4 +241,5 @@ def road_control(elements, project, inside, widths):
         "give": [v for row in gives for v in row],
         "walk": [v for row in walks for v in row],
         "calm": [v for row in calm for v in row],
+        "speed": [v for row in speeds for v in row],
     }
