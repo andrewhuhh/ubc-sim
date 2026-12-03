@@ -917,6 +917,7 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 
 #stop-board { position: fixed; z-index: var(--ui-z-overlay); left: 50%; top: 50%; width: min(380px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 40px)); transform: translate(-50%, -50%); overflow: visible; background: #fff; color: var(--ui-text); }
 .sb-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px; border-radius: var(--ui-r-lg) var(--ui-r-lg) 0 0; background: #0b6bb5; color: #fff; }
+.sb-head > .ui-x { border-color: currentColor; background: none; color: inherit; }
 .sb-mark { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid #fff; border-radius: 6px; font-size: var(--ui-t-md); font-weight: 900; letter-spacing: 0.04em; }
 .sb-title { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .sb-title b { font-size: var(--ui-t-lg); line-height: 1.2; }

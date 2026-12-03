@@ -23,6 +23,7 @@
     section.sc > h2 { margin: 0 0 var(--ui-gap-lg); color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-xl) / var(--ui-lh-1) var(--ui-font-display); }
     .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--ui-gap-lg); }
     .sc-states :is(input, button, select), #c-btn-states :is(button, .ui-btn), #c-slider input { pointer-events: none; }
+    .sc-mid[data-timed]::after { animation-delay: -3s; animation-play-state: paused; }
     .sc-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--ui-s2); max-height: 360px; overflow-y: auto; }
     .sc-icons figure { display: grid; justify-items: center; gap: var(--ui-s1); margin: 0; padding: var(--ui-s2) 0; color: var(--ui-text-strong); }
     .sc-icons figcaption { color: var(--ui-text-2); font: var(--ui-t-2xs) / var(--ui-lh-1) monospace; text-align: center; overflow-wrap: anywhere; }
@@ -229,7 +230,8 @@
           <div class="ui-hudtext" style="font: var(--ui-w-heavy) var(--ui-t-xl) / var(--ui-lh-1) var(--ui-font-display)">24 <span style="font-size: var(--ui-t-sm)">km/h</span></div>
         </div></article>
         <article class="sc-spec" data-id="C-23" data-title="Icon set"><div class="sc-body"><div class="sc-icons" id="c-icons"></div></div></article>
-        <article class="sc-spec" data-id="C-24" data-title="Close button"><div class="sc-body scene sc-row" style="align-items: flex-start; gap: var(--ui-s6); padding-top: var(--ui-s5)"><div class="ui-card" style="position: relative">Desktop<button class="ui-x ui-hot" aria-label="Close"><kbd>Esc</kbd></button></div><div class="ui-card" style="position: relative">Touch<button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><button class="ui-btn icon sm" aria-label="Close"><i data-icon="x"></i></button><button class="ui-btn icon" aria-label="Settings"><i data-icon="settings"></i></button><button class="ui-btn icon lg" aria-label="Settings"><i data-icon="settings" class="lg"></i></button></div></article>
+        <article class="sc-spec" data-id="C-24" data-title="Close button"><div class="sc-body scene sc-stack"><div class="ui-card" style="position: relative"><b>Sell 12 fish?</b><br>Desktop: the Esc key cap<button class="ui-x ui-hot" aria-label="Close"><kbd>Esc</kbd></button></div><div class="ui-card" style="position: relative"><b>Sell 12 fish?</b><br>Touch: an X<button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><div class="sc-row"><button class="ui-btn icon sm" aria-label="Close"><i data-icon="x"></i></button><button class="ui-btn icon" aria-label="Settings"><i data-icon="settings"></i></button><button class="ui-btn icon lg" aria-label="Settings"><i data-icon="settings" class="lg"></i></button></div></div></article>
+        <article class="sc-spec" data-id="C-25" data-title="Autoclose"><div class="sc-body scene sc-stack" style="align-items: center"><div class="ui-toast" data-timed id="c-auto" style="position: relative; --ui-drain: 5s">Outfit unlocked: Thunderbirds cap<button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><span class="sc-cap">live</span><div class="ui-toast sc-mid" data-timed style="position: relative; --ui-drain: 6s">Not enough on your meal plan<button class="ui-x ui-hot" aria-label="Close"><kbd>Esc</kbd></button></div><span class="sc-cap">mid-run</span><aside class="ui-guide sc-mid" data-timed style="position: relative; inset: auto; --ui-drain: 6s"><p>Look where you want to run. <kbd>Space</kbd> kicks off with a boost.</p><button type="button" class="ui-x" aria-label="Dismiss tip"><i data-icon="x"></i></button></aside><span class="sc-cap">tip, mid-run</span></div></article>
       </div>
     </section>
 
@@ -271,7 +273,6 @@
   <script type="module">
     import { enter, exit } from './src/ui/kit/motion.js';
     import { place, dialog } from './src/ui/kit/overlay.js';
-    import { cutCorner } from './src/ui/ui.js';
     import { mountIcons, icon as svgIcon, ICON_NAMES } from './src/ui/kit/icons.js';
     document.getElementById('c-icons').innerHTML = ICON_NAMES.map((n) => '<figure>' + svgIcon(n) + '<figcaption>' + n + '</figcaption></figure>').join('');
     const $ = (id) => document.getElementById(id);
@@ -401,7 +402,7 @@
     refresh();
     if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 300);
     mountIcons(document);
-    requestAnimationFrame(() => document.querySelectorAll(':has(> .ui-x)').forEach(cutCorner));
+    setInterval(() => { const t = $('c-auto'); t.removeAttribute('data-timed'); void t.offsetWidth; t.setAttribute('data-timed', ''); }, 5600);
   </script>
 </body>
 </html>

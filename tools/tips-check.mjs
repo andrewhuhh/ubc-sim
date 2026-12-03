@@ -14,7 +14,7 @@ globalThis.document = {
   body: { classList: { contains: () => false } },
   getElementById: () => host,
   createElement: (tag) => tag === 'canvas' ? { getContext: () => new Proxy({}, { get: () => () => {} }) }
-    : { style: { setProperty(k, v) { this[k] = v; } }, querySelector: () => null, removeAttribute(k) { delete this[k]; }, setAttribute(k, v) { this[k] = v; }, remove() { card = null; }, addEventListener(type, fn) { this[type] = fn; } },
+    : { style: { setProperty(k, v) { this[k] = v; } }, removeAttribute(k) { delete this[k]; }, setAttribute(k, v) { this[k] = v; }, remove() { card = null; }, addEventListener(type, fn) { this[type] = fn; } },
 };
 const { Tips } = await import('../src/ui/tips.js');
 const opened = [];

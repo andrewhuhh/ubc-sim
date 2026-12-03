@@ -1,7 +1,7 @@
 import { bindings as K } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
-import { autoclose, cutCorner } from './ui.js';
+import { autoclose } from './ui.js';
 import { icon } from './kit/icons.js';
 
 const READ_MS = 8000;
@@ -43,7 +43,6 @@ export class Tips {
     });
     autoclose(el, READ_MS);
     host.append(el);
-    cutCorner(el);
     this.el = el;
     this.active = id;
     this.timer = setTimeout(() => this.hide(id), READ_MS);
