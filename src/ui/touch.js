@@ -311,6 +311,7 @@ export class TouchControls {
     const pb = this.ctx.paintball;
     this.root.classList.toggle('pb', pb.active);
     const rod = !pb.active && !!this.ctx.fishing?.equipped;
+    if (rod) this.ctx.fishing.touchSweep = this.move.x;
     if (this.root.classList.contains('fish') !== rod) {
       this.root.classList.toggle('fish', rod);
       this.btns.jump.setAttribute('aria-label', rod ? 'Cast or reel' : 'Jump or climb');

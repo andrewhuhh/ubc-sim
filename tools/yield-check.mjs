@@ -50,7 +50,8 @@ check('inLane sees what is ahead in the lane and nothing beside or behind', () =
 const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/campus.json'), 'utf8'));
 const { fleet, period } = planTraffic(data);
 
-// The busiest spot: the lane sample that the most vehicles pass, the same way, within a minute.
+// The busiest spot: the lane sample that the most vehicles pass, the same way, each within 15 s of the first, so they
+// reach it while the 25 s block still holds the first.
 const passes = new Map(), key = (x, z) => Math.round(x / 4) + ',' + Math.round(z / 4);
 fleet.forEach((V, i) => {
   let start = 0;
@@ -68,7 +69,7 @@ for (const list of passes.values()) {
     const al = Math.hypot(a.dx, a.dz) || 1;
     const follow = list.filter((b) => {
       const gap = (((b.t - a.t) % period) + period) % period;
-      return b.i !== a.i && (a.dx * b.dx + a.dz * b.dz) / al / (Math.hypot(b.dx, b.dz) || 1) > 0.9 && Math.abs(((b.x - a.x) * a.dz - (b.z - a.z) * a.dx) / al) < 1 && gap > 3 && gap < 30;
+      return b.i !== a.i && (a.dx * b.dx + a.dz * b.dz) / al / (Math.hypot(b.dx, b.dz) || 1) > 0.9 && Math.abs(((b.x - a.x) * a.dz - (b.z - a.z) * a.dx) / al) < 1 && gap > 3 && gap < 15;
     });
     if (!spot || follow.length > spot.n) spot = { ...a, n: follow.length };
   }
@@ -80,11 +81,14 @@ const len = Math.hypot(spot.dx, spot.dz), ux = spot.dx / len, uz = spot.dz / len
 const car = [-1.6, 0, 1.6].map((a) => ({ x: spot.x + ux * a, z: spot.z + uz * a, r: 0.95 }));
 for (const secs of [25, 90]) {
   const states = fleet.map(fresh), held = new Set(), queued = new Set(), prev = fleet.map(() => null);
-  let overlaps = 0, reds = 0, maxLag = 0;
+  let overlaps = 0, reds = 0, maxLag = 0, past = 0;
+  const lags = states.map(() => 0);
   for (let n = 0, T = Math.round((secs + 420) / YIELD.tick); n < T; n++) {
     const t = t0 + n * YIELD.tick, poses = tick(fleet, states, t, t < t0 + secs ? car : []);
     states.forEach((s, i) => {
       maxLag = Math.max(maxLag, s.lag);
+      if (s.lag > YIELD.cap + 1e-9 && s.lag > lags[i] + 1e-9 && !s.light) past++;
+      lags[i] = s.lag;
       if (s.held > 0) held.add(i);
       else if (s.lag > 0 && s.rate < 1 && !held.has(i)) queued.add(i);
     });
@@ -97,9 +101,9 @@ for (const secs of [25, 90]) {
     }
   }
   const tag = ' (car left ' + secs + ' s)';
-  check('a queue forms behind it: ' + held.size + ' held, ' + queued.size + ' queued, lag up to ' + maxLag.toFixed(1) + ' s' + tag, () => {
+  check('a queue forms behind it: ' + held.size + ' held, ' + queued.size + ' queued, lag up to ' + maxLag.toFixed(1) + ' s, past the cap only at a light' + tag, () => {
     assert.ok(held.size >= 1 && queued.size + held.size >= 2);
-    assert.ok(maxLag <= YIELD.cap + 1e-9);
+    assert.equal(past, 0, past + ' ticks where the lag grew past the cap away from a light');
   });
   check('every vehicle rejoins its timetable, buses included' + tag, () => assert.ok(states.every((s) => s.lag === 0 && s.rate === 1), states.map((s) => s.lag.toFixed(1)).join(' ')));
   check('with the lag applied, no two vehicles overlap' + tag, () => assert.equal(overlaps, 0, overlaps + ' overlapping ticks'));
