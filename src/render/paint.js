@@ -83,6 +83,7 @@ export const PAINT = {
   uLampBox: { value: new THREE.Vector4() },
   uLampY: { value: new THREE.Vector2() },
   uLampColor: { value: new THREE.Color(0, 0, 0) },
+  uFarDraw: { value: new THREE.Vector2(QUALITY.farDraw * 0.8, QUALITY.farDraw) },
 };
 
 const VERT_DECL = 'varying vec3 vPaintPos;\nuniform float uTime;\n';
@@ -118,6 +119,7 @@ const FRAG_DECL = [
   'uniform float uBrush;',
   'uniform vec3 uShadeTint;',
   'uniform vec3 uFocus;',
+  'uniform vec2 uFarDraw;',
   'uniform float uCloud;',
   'uniform vec2 uWind;',
   'uniform float uWet;',
@@ -257,6 +259,14 @@ const FADE = [
   '}',
 ].join('\n');
 
+const FAR = [
+  '#include <clipping_planes_fragment>',
+  '{',
+  '  float a = 1.0 - smoothstep( uFarDraw.x, uFarDraw.y, distance( vPaintPos, cameraPosition ) );',
+  '  if ( a < 0.999 && a < bayer4( gl_FragCoord.xy ) ) discard;',
+  '}',
+].join('\n');
+
 const LAMP_LIGHT = [
   '#include <lights_fragment_end>',
   'reflectedLight.indirectDiffuse *= uShadeTint;',
@@ -271,7 +281,7 @@ const LAMP_LIGHT = [
 
 const SHADOW_CALL = '? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
 
-export function paintMaterial(material, { fade = false, sway = false, ground = false, snow = true } = {}) {
+export function paintMaterial(material, { fade = false, far = false, sway = false, ground = false, snow = true } = {}) {
   if (ground) material.defines = { ...material.defines, PAINT_GROUND: '' };
   else if (snow) material.defines = { ...material.defines, PAINT_SNOW: '' };
   material.onBeforeCompile = (shader) => {
@@ -296,9 +306,10 @@ export function paintMaterial(material, { fade = false, sway = false, ground = f
       .replace('#include <lights_fragment_begin>', lightsBegin)
       .replace('#include <lights_fragment_end>', LAMP_LIGHT);
     if (fade) frag = frag.replace('#include <clipping_planes_fragment>', FADE);
+    if (far) frag = frag.replace('#include <clipping_planes_fragment>', FAR);
     shader.fragmentShader = frag;
   };
-  const key = 'paint' + (fade ? '-fade' : '') + (sway ? '-sway' : '') + (ground ? '-ground' : '') + (snow ? '' : '-nosnow');
+  const key = 'paint' + (fade ? '-fade' : '') + (far ? '-far' : '') + (sway ? '-sway' : '') + (ground ? '-ground' : '') + (snow ? '' : '-nosnow');
   material.customProgramCacheKey = () => key;
   return material;
 }

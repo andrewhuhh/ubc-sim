@@ -1540,6 +1540,7 @@ const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightM
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
+let warmed = false;
 const clock = new FixedStep();
 const transform = (o) => new Track((v) => {
   v.length = 0;
@@ -1710,6 +1711,7 @@ function frame(now) {
   quality.beforeRender();
   target = state === 'intro' ? null : resolveTarget();
   highlight.show(target?.hl, dt);
+  if (warmed) world.far.update(camera.position);
   prof.lap('uniforms');
   post.render(scene, camera);
   prof.lap('render');
@@ -1742,6 +1744,7 @@ requestAnimationFrame(frame);
 setStatus('Preparing shaders…');
 setProgress(0.9);
 await warming;
+warmed = true;
 bootMark('shaders');
 phone.setStatus('', true);
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start });

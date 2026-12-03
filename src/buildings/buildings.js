@@ -12,6 +12,7 @@ import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFa
 import { heightAt, baseOf, PLINTH as FOOTING } from '../world/terrain.js';
 import { planStorefronts } from './storefronts.js';
 import { addEmitter } from '../render/emitters.js';
+import { tiled } from '../render/far.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
 
 const TILE_U = 3.4 * 8;
@@ -830,22 +831,21 @@ export function addBuildings({ data, group, renderer, special, lots }) {
 
   const cut = { value: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) };
   const depth = withCut(new THREE.MeshDepthMaterial(), cut, 'far-building-depth');
+  const far = [];
   const farMats = STYLES.map((s) => {
     const { map, lit } = facadeTextures(s, aniso);
     const mat = withCut(paintMaterial(new THREE.MeshStandardMaterial({
       vertexColors: true, map, emissiveMap: lit, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
       roughness: s === 'glass' ? 0.35 : 0.82, metalness: s === 'glass' ? 0.25 : 0,
-    })), cut, 'paint-far-building');
-    const mesh = new THREE.Mesh(geometryFrom(FW, [Wf[s].arrays()]), mat);
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.customDepthMaterial = depth;
-    group.add(mesh);
+    }), { far: true }), cut, 'paint-far-building');
+    far.push(...tiled(group, geometryFrom(FW, [Wf[s].arrays()]), mat));
     return mat;
   });
-  const farRoofs = new THREE.Mesh(geometryFrom(FR, [Rf.arrays()]), withCut(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })), cut, 'paint-far-building'));
-  farRoofs.castShadow = farRoofs.receiveShadow = true;
-  farRoofs.customDepthMaterial = depth;
-  group.add(farRoofs);
+  far.push(...tiled(group, geometryFrom(FR, [Rf.arrays()]), withCut(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { far: true }), cut, 'paint-far-building')));
+  for (const m of far) {
+    m.castShadow = true;
+    m.customDepthMaterial = depth;
+  }
 
   const ctx = makeContext(data);
   for (const recs of cells.values()) {
@@ -1046,6 +1046,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       pending = null;
     },
     meshed,
+    far,
     ray(a, b, skipWall) {
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
