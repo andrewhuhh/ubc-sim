@@ -2,13 +2,12 @@
 
 All notable changes to UBC Simulator are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project has no versions or tags yet, so entries are grouped by the date they landed on `main`.
 
-Every pull request adds a line under **Unreleased**, in the matching Added / Changed / Fixed subheading.
+Pull requests don't edit this file. Each adds a fragment in [changes/](changes/README.md), and `node tools/changelog.mjs` folds them in under the date of the fold.
 
-## Unreleased
+## 2026-12-03
 
 ### Added
 
-- `ui-kit.html` is now the Varsity showcase for design review: every primitive, component state and composition has a reference ID (P-, C-, L-), the compositions replay the game's own HTML with the kit CSS (`ui-kit/`) on a plain day or night background, and toggles switch the background, the night look, desktop or phone frames and a 4 px grid.
 - Overhead power from OSM: 17 power lines on wooden poles with crossarms and sagging wires, fenced gravel substations, pole and pad transformers, street cabinets and manhole covers (`world/utilities.js`).
 - Specialty rods fish with their own tackle and seabed snags: the Jig Rod's jig is tapped back and taken on the drop, the Surf Rod's pyramid sinker drags with the tide unless the line is kept tight, the Redline's lead rips free on braid held in the red band, the Glass Rod's spoon fills a hot hand that adds to the streak, and the Predator Rig's live bait swims its float around. Rock snags most, then Point Grey's kelp, ponds and sand; a snag is swept free or cut, all checked by the server (`activities/fishing/tackle.js`), and nearby players see each lure.
 - Fabled catches, a tier above Legendary: the Cadborosaurus, the English Bay Kraken and Old Jaws of the Strait. Only on the Predator Rig, one can take a won Legendary 1% of the time for a five-stage fight with a heading mechanic (sweep against the pull with the strafe keys or touch stick) and a signature stage each. The whole room gets a chat line when one is hooked, landed or lost, nearby players see the fight, and a landed Fabled is released for a cash bounty and a trophy mount. Server-checked; `tools/fabled-check.mjs` covers the rules, and `?fabled` forces it where no server runs.
@@ -168,10 +167,6 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
-- UI rev4: close buttons move to a fixed 32 px slot at the right of each header row (the Esc key cap on desktop, an X on touch), never over content; prompts inset their key cap equally from the top, bottom and leading edge; selects use the icon-set chevron; the showcase adds a live autoclose meter specimen (C-25).
-- Phone and kit rev3: the phone gets a fixed dock (Camera, Settings, Map, Friends), a pull-down notification tray behind an inbox button with an unread dot, weather and meal-plan widgets with visuals, a 4-wide paged app grid and a home bar inside apps; close buttons cut a transparent gap into their card's corner, toggles show a UBC-blue thumb when on, the HUD wallet pill has a wallet icon, and the notebook sits fully on screen held by hands that turn the page.
-- UI review rules (rev2): one Lucide SVG icon set (`ui/kit/icons.js`) instead of glyphs and emoji, `money()` with thousands commas for every amount, close buttons as square icon buttons over the corner (the Esc key cap on desktop), a full gold ring instead of a single gold edge on rounded cards, square icon-only buttons, list rows on the popover inset line and pills sized for a key cap; `ui-check` now ratchets glyphs and hand-built $ strings and rejects single-edge accents on rounded corners.
-- The UI takes the Varsity look: night-navy surfaces with a light edge, UBC gold for actions and on states, Barlow Condensed and Barlow (self-hosted), crisp 2–12 px corners and snappier motion. HUD surfaces lift off a dark sky at night. The notebook, inventory book, bus-stop board and tips guidebook stay on light paper.
 - OSM trees tagged with a species or genus (106, mostly red oaks) grow as that species, oak, maple, ornamental, fir or cedar, instead of a random pick.
 - The Predator Live-Bait Rig now costs $699, casts half again as far and only fishes salt water; the Long-Cast Surf Rod's perfect cast reaches 60 m so it still casts furthest.
 - Fishing: Legendary bites are a little more common in the Nitobe and Botanical Garden ponds (0.6% to 0.9%), and you can't cast with a full backpack, so a catch is never lost to it.

@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   merge_group:
   workflow_dispatch:
 
@@ -19,6 +20,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Fetch main for data-check
         run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
       - uses: actions/setup-node@v4
@@ -30,3 +33,12 @@ jobs:
         run: node tools/verify.mjs
       - name: Checks leave tracked files unchanged
         run: git diff --exit-code
+      - name: Module map
+        if: always()
+        run: node tools/arch-check.mjs --write
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: module-map
+          path: docs/MODULES.md
+          if-no-files-found: ignore
