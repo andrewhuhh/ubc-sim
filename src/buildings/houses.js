@@ -267,15 +267,13 @@ function planHouse(rec, ctx, r) {
   if (shed && main.q.s1 - main.q.s0 > 2.6) {
     const { q } = main, ls = q.s1 - q.s0, w = Math.min(ls - 0.6, ls > 6.2 ? 4.8 : 2.6);
     garage = { s: (q.s0 + q.s1) / 2, w };
-  } else if (!terrace && r() < 0.4) {
-    const { q } = main, w = 2.6, end = ds > (q.s0 + q.s1) / 2 ? q.s0 + w / 2 + 0.5 : q.s1 - w / 2 - 0.5;
-    if (Math.abs(end - ds) > w / 2 + 1.6 && !crosses.some((x) => Math.abs(x.cs - end) < x.w / 2 + w / 2)) garage = { s: end, w };
+  } else if (!terrace) {
+    const { q } = main, w = 2.6, mid = (q.s0 + q.s1) / 2, d = rec.lot?.drive;
+    const side = !d ? 0 : (d.p[d.p.length - 2] - o.x) * c + (d.p[d.p.length - 1] - o.z) * sn < mid ? -1 : 1;
+    const end = side < 0 ? q.s0 + w / 2 + 0.5 : q.s1 - w / 2 - 0.5;
+    if (side && Math.abs(end - ds) > w / 2 + 1.6 && !crosses.some((x) => Math.abs(x.cs - end) < x.w / 2 + w / 2)) garage = { s: end, w };
   }
-  if (garage) {
-    garage.t = (span(local, garage.s) || [0, o.W / 2])[1];
-    const [x, z] = at(o, garage.s, garage.t);
-    b.garage = { x, z, nx: -Math.sin(o.a), nz: Math.cos(o.a), w: garage.w };
-  }
+  if (garage) garage.t = (span(local, garage.s) || [0, o.W / 2])[1];
   for (const x of crosses) x.faces = crossFaces(x.cs, x.w, x.front, eave, x.kk, x.ov).faces;
   return { o, ring, local, eave, trim, terrace, template, F, roofs, crosses, main, ds, front, shed, garage };
 }

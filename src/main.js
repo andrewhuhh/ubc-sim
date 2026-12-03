@@ -1652,6 +1652,7 @@ function frame(now) {
   post.final.uniforms.uSpeed.value = speedFx.amt * (1 - scope);
   post.final.uniforms.uTime.value = (now / 1000) % 1000;
   if (scope > 0.5) paintball.viewmodel.root.visible = false;
+
   quality.beforeRender();
   target = state === 'intro' ? null : resolveTarget();
   highlight.show(target?.hl, dt);

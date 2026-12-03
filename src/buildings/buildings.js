@@ -45,7 +45,6 @@ const STYLE_RULES = [
 ];
 const MATERIAL_STYLES = { glass: 'glass', concrete: 'modern', wood: 'timber', timber_framing: 'timber', stone: 'gothic', brick: 'standard', plaster: 'standard' };
 const PITCHED = new Set(['gabled', 'hipped', 'pyramidal', 'half-hipped', 'gambrel', 'mansard', 'saltbox']);
-const HOMES = new Set(['yes', 'house', 'detached', 'semidetached_house', 'residential', 'bungalow']);
 const SHEDS = new Set(['garage', 'garages', 'shed', 'carport', 'hut']);
 const RESIDENTIAL = new Set(['apartments', 'dormitory', 'residential', 'hotel', 'house', 'detached', 'terrace', 'semidetached_house']);
 const PLINTH = {
@@ -770,7 +769,7 @@ function campus(rec, out, ctx) {
   }
 }
 
-export function addBuildings({ data, group, renderer, special }) {
+export function addBuildings({ data, group, renderer, special, lots }) {
   const aniso = renderer.capabilities.getMaxAnisotropy();
   const FW = { position: 3, normal: 3, color: 3, uv: 2, aCell: 2 };
   const FR = { position: 3, normal: 3, color: 3, aCell: 2 };
@@ -789,9 +788,9 @@ export function addBuildings({ data, group, renderer, special }) {
     for (let i = 0; i < b.p.length; i += 2) { cx += b.p[i]; cz += b.p[i + 1]; }
     cx /= b.p.length / 2;
     cz /= b.p.length / 2;
-    const zoned = m < 0.5 && !b.n && inZone(cx, cz);
-    const shed = zoned && (SHEDS.has(kind) || (kind === 'yes' && area < 45));
-    const home = zoned && (shed || (HOMES.has(kind) && area > 35 && area < 450 && b.H <= 12));
+    const lot = lots?.byBuilding.get(b);
+    const shed = !lot && m < 0.5 && !b.n && (SHEDS.has(kind) || (kind === 'yes' && area < 45)) && inZone(cx, cz);
+    const home = shed || (lot?.zone === 'detached' && !fronts.has(b));
     const style = special.style(b) || styleFor(b, r, home);
     const palette = STYLE_COLORS[style];
     const wall = new THREE.Color(kind === 'greenhouse' ? '#d4e6e2' : palette[Math.floor(r() * palette.length)]);
@@ -818,7 +817,7 @@ export function addBuildings({ data, group, renderer, special }) {
     Wb.lift(w0, baseOf(b));
     Rf.lift(r0, baseOf(b));
     const near = ownWall || (NEAR_COLORS[style] ? new THREE.Color(NEAR_COLORS[style]).multiply(wall) : wall);
-    const rec = { b, style, kind, wall, near, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7, shed: style === 'house' && shed, fronts: fronts.get(b) };
+    const rec = { b, style, kind, wall, near, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7, shed: style === 'house' && shed, lot, fronts: fronts.get(b) };
     if (!(style === 'house' && m < 0.5) && kind !== 'roof' && b.H - m >= 1.2) {
       const { F, floors, gh, fh } = facadeSpec(rec, rng(rec.seed * 13 + 5));
       const pod = b.H >= 30 && floors >= 8 && !b.h?.length && m < 0.5 && area > 300 && insetRing(toRing(b.p, true), 1.6) ? gh + fh : 0;
