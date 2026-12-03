@@ -31,7 +31,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Street furniture | emergency=phone | 53 | 48 | 48 | furniture.sos, blue light from landmarks/sites.js |
 | Street furniture | amenity=drinking_water | 7 | 7 | 7 | furniture.water |
 | Street furniture | amenity=post_box / vending_machine / telephone / bicycle_repair_station | 37 | 36 | 36 | furniture |
-| Street furniture | amenity=toilets / bicycle_rental / car_sharing / parking_entrance | 84 | 0 | 25 | furniture.toilets (kiosks) and furniture.mobi (docks with capacity), world/amenities.js; car sharing and parking entrances not kept |
+| Street furniture | amenity=toilets / bicycle_rental / car_sharing / parking_entrance | 84 | 0 | 59 | furniture.toilets (kiosks) and furniture.mobi (docks with capacity), world/amenities.js; furniture.carshare (size: 1 Modo, 2 Evo) and furniture.parkade (size: clearance in cm) drawn by world/parking.js |
 | Street furniture | emergency=fire_hydrant / defibrillator / fire_service_inlet | 98 | 0 | 79 | furniture.hydrant (pillar hydrants), world/amenities.js; the rest not kept |
 | Street furniture | highway=street_lamp | 236 | 0 | 0 | not kept; lamps are generated along paths (world/lamps.js) |
 | man_made | man_made=flagpole | 6 | 6 | 6 | pois |
@@ -57,7 +57,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Barriers | barrier=bollard | 138 | 135 | 135 | furniture.bollard |
 | Barriers | barrier=fence / wall / gate / retaining_wall / chain | 282 | 0 | 0 | not kept (fences and gates: UBCS-122) |
 | Barriers | barrier=hedge | 101 | 0 | 0 | not kept (vegetation: UBCS-121) |
-| Barriers | barrier=kerb | 627 | 0 | 0 | not kept (kerb nodes on crossings) |
+| Barriers | barrier=kerb | 627 | 0 | 626 | furniture.kerb (size: 0 flush, 1 lowered, 2 raised, 3 rolled, +10 with tactile paving), drawn at the nearest road edge by world/kerbs.js; suburban kerb runs (world/streets.js) already break at crossings |
 | Vegetation | natural=tree | 933 | 25904 | 25904 | trees (OSM trees plus scattered wood and park trees; species: UBCS-121) |
 | Vegetation | natural=tree_row / shrubbery / scrub / wetland | 54 | 21 | 21 | areas t=scrub; tree rows not kept (UBCS-121) |
 | Other | power=* | 125 | 0 | 0 | not kept |
@@ -69,7 +69,7 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Road control and road attributes | oneway / junction=roundabout | 499 | 0 | 423 | roads o (1 along the line, -1 against) |
 | Road control and road attributes | lanes | 465 | 0 | 466 | roads l |
 | Road control and road attributes | maxspeed | 334 | 0 | 328 | roads v (km/h) |
-| Road control and road attributes | turn:lanes / bus:lanes | 113 | 0 | 0 | not kept |
+| Road control and road attributes | turn:lanes / bus:lanes | 113 | 0 | 109 | roads tf/tb turn arrows per lane, bl bus lanes on one-ways |
 | Road control and road attributes | parking:both / left / right | 188 | 0 | 0 | not kept here (tagged parking lanes feed parked cars, --vehicles) |
 | Road control and road attributes | cycleway / cycleway:left / right / both | 411 | 0 | 245 | roads c: painted and shared cycle lanes by side (separate tracks are their own paths) |
 | Road control and road attributes | traffic_calming=* | 153 | 0 | 87 | ctl.calm: humps, bumps, cushions and tables on road nodes (ones tagged on footway ways are not kept) |
@@ -125,6 +125,10 @@ Besides the metadata keys, `pois` gains `research` (named research plots outside
 
 `{ kind: [x, z, ...] }`, kind being OSM's `entrance` value (`main`, `yes`, `service`, `exit`, `staircase`, ...).
 
+### `stalls`: parking bays
+
+Runs of marked bays from the vehicle build (`--vehicles`), `[x0, z0, along, n, back, kind, ...]`: the first bay's centre, the run's heading in degrees (x = sin, z = cos), the bay count, the heading from a bay's centre to its back (the wheel stop end), and `kind` 0 for 2.7 × 5.2 m bays or 1 for 6.4 m parallel spaces. Every lot car in `vehicles.car` stands on one of these bays; the main build carries the key over like `vehicles`.
+
 ### Pitch sports
 
 `areas[].sp`: the OSM `sport` on `pitch` and `track` areas (`tennis`, `soccer;rugby`, ...), and `areas[].s` their `surface`. Thunderbird Stadium's field is drawn by `landmarks/landmarks.js`, every other pitch by `world/sports.js`.
@@ -135,7 +139,7 @@ Besides the metadata keys, `pois` gains `research` (named research plots outside
 
 ### Road attributes
 
-`roads[].o` one-way (1 along the line, -1 against it; also set by `junction=roundabout`), `l` lanes, `v` maxspeed in km/h, `c` cycle lanes `[left, right]` of the line (0 none, 1 painted lane, 2 shared lane; plain `cycleway=*` is both sides, or the traffic side of a one-way). Only on `t: 'road'`. The traffic plan (`world/trafficplan.js`) routes against a one-way only as a last resort, keeps the right lane of a one-way and the inner lane of a multi-lane half, and caps its speed at the limit.
+`roads[].o` one-way (1 along the line, -1 against it; also set by `junction=roundabout`), `l` lanes, `v` maxspeed in km/h, `c` cycle lanes `[left, right]` of the line (0 none, 1 painted lane, 2 shared lane; plain `cycleway=*` is both sides, or the traffic side of a one-way), `tf`/`tb` turn arrows per lane from the left for the forward and backward direction (1 left, 2 through, 4 right, summed; 0 none), `bl` `[lane count, bus lane indices from the left]` on one-ways from `bus:lanes`. Only on `t: 'road'`. World/lanepaint.js paints `c`, `tf`/`tb` and `bl`. The traffic plan (`world/trafficplan.js`) routes against a one-way only as a last resort, keeps the right lane of a one-way and the inner lane of a multi-lane half, and caps its speed at the limit.
 
 ### `ctl`: road control
 
