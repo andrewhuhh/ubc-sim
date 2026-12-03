@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Busier roads: about twenty cars on the campus, suburb and University Hill roads, more at rush hour and few at night, with 1, 2 or 4 people seated in each car and riders on the buses, rideshare cars with a lit roof sign, and electric fastbacks that also turn up among the parked cars you can drive. `tools/traffic-check.mjs` fails on overlapping traffic or a car passing a red light.
 - Ambient life: dust and pollen drift in the air and catch the low sun, leaves drift down in autumn, the view wanders very slightly while you stand still, and lamps dip faintly now and then. GPU-only, scaled by a new `QUALITY.ambient`, off on Low.
 - Cycle lanes from OpenStreetMap painted on campus roads: an edge line with bicycle symbols on painted lanes, and sharrows on shared lanes, facing the traffic on each side.
 - Release photos: a fish you must release leaves a photo card (species, size, condition, shiny) in your backpack. Fish buyers and the curio shop pay 60–80% of the fish's value for it, more for rarer species, and wandering researchers who visit fishing spots for a while pay up to 150% for Epic and Legendary photos.
