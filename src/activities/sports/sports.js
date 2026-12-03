@@ -7,7 +7,6 @@ import { pointInRing } from '../../world/physics.js';
 import { facing } from '../../core/interact.js';
 import { serverClock } from '../../core/realtime.js';
 import { bindings as K } from '../../core/bindings.js';
-import { TOUCH } from '../../core/quality.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -139,6 +138,11 @@ export class Sports {
       if (d < bd && b.y - floor(b.x, b.z, b.y) < KICK.high + b.K.r) { bd = d; best = b; }
     }
     return best;
+  }
+
+  /** A kick or a shot is possible now: a basketball in hand, or a ball at the player's feet. */
+  ready() {
+    return !!this.held || (this.free() && !!this.atFeet(KICK.reach + 1));
   }
 
   press() {
@@ -408,6 +412,6 @@ export class Sports {
       m.material.depthWrite = m.material.opacity > 0.99;
       if (d < KICK.reach + 1 && !b.fade && !b.K.hold) close = true;
     }
-    if (close && !TOUCH && this.free()) this.ctx.tips?.show('kick');
+    if (close && this.free()) this.ctx.tips?.show('kick');
   }
 }
