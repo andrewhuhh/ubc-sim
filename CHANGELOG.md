@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Campus plazas: raised planters with shrubs and granite seat ledges around the big plazas, and café tables with chairs outside the Nest.
+- The University Boulevard stormwater terraces: the flat blue strip is now seven stepped pools spilling over granite weirs, planted with river grass, with curbs, seat walls along both sides and a soft glow at night.
 - Suburbs: cars in driveways and parked along quiet residential streets, garbage, green and blue carts that go out to the kerb on each street's collection day, and Canada Post community mailboxes by townhouses and apartments.
 - Property gating: back yards in the residential streets are fenced (picket, wood privacy, wrought iron or low stone, picked per lot) or hedged, with an open walk-through gate beside the house; front yards stay open. OSM fences and walls are drawn too. Wood fences snap under a car, iron and stone stop it, hedges are soft.
 - Apartment balconies are slim slabs with an open railing, stacked on the window grid, and never hang over a road or sidewalk.
