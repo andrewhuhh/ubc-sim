@@ -5,7 +5,7 @@ import { bake } from './furniture.js';
 import { DRIVE } from './vehicledata.js';
 
 const RANGE = 220;
-const C = Object.fromEntries(Object.entries({ glass: '#26313b', tyre: '#1c1d1f', rim: '#8d9398', lamp: '#ece8d6', tail: '#a8221e', trim: '#2b2e31', white: '#eef1f3', navy: '#1f3d78', roof: '#c4c9cc', sign: '#f0b43a', bellows: '#3a3d40', plate: '#e4e6e0', dash: '#4a4e55', seat: '#565b63', liner: '#c9c5bb', floor: '#5c5f63', pole: '#d9b430', bseat: '#2f4a7a', wood: '#9b7650', plank: '#6e5236', winCar: '#3c5a6c', winBus: '#5f8aa3', winBox: '#4b5f6a', crate: '#3d4147' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const C = Object.fromEntries(Object.entries({ glass: '#26313b', tyre: '#1c1d1f', rim: '#8d9398', lamp: '#ece8d6', tail: '#a8221e', trim: '#2b2e31', white: '#eef1f3', navy: '#1f3d78', roof: '#c4c9cc', sign: '#f0b43a', bellows: '#3a3d40', plate: '#e4e6e0', dash: '#4a4e55', seat: '#565b63', liner: '#c9c5bb', floor: '#5c5f63', pole: '#d9b430', bseat: '#2f4a7a', wood: '#9b7650', plank: '#6e5236', winCar: '#3c5a6c', winBus: '#5f8aa3', winBox: '#4b5f6a', crate: '#3d4147', aero: '#555b62', ride: '#e8197f', hair: '#2a211c' }).map(([k, v]) => [k, new THREE.Color(v)]));
 
 const GLASS = new Set([C.winCar, C.winBus, C.winBox]);
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(1, 1, 1);
@@ -86,21 +86,21 @@ function greenhouse(parts, { yb, yr, zf, zb, zrf, zrb, gw, tw, truck }, paint, p
 const PAL = Object.fromEntries(Object.entries({ white: '#e9ecee', silver: '#a9b0b6', black: '#24272b', navy: '#2c3f66', red: '#8e2a2a', slate: '#5d6b74', beige: '#c9c2b0', teal: '#2f7d7a', forest: '#3b4a3a', lyme: '#4fc232', rosso: '#c0261f', yellow: '#e2ad1f', blue: '#1f5fbf', cream: '#f2f0e8' }).map(([k, v]) => [k, new THREE.Color(v)]));
 
 function car(d) {
-  const { L, y0, r, wz, wr = wz, pillars = [0, 0.48, 1] } = d, f = frame(d), { yb, zf, zb, hw } = f, ya = y0 + 0.08, Z = L / 2, c = Math.min(0.22, (zb + Z) * 0.6), tilt = Math.atan2(0.05, yb - ya);
+  const { L, y0, r, wz, wr = wz, pillars = [0, 0.48, 1], nose = 0.2, hood = 0.32, grille = true } = d, f = frame(d), { yb, zf, zb, hw } = f, ya = y0 + 0.08, Z = L / 2, c = Math.min(0.22, (zb + Z) * 0.6), tilt = Math.atan2(0.05, yb - ya);
   return (paint) => {
     const parts = [
-      [hull([[zf, ya, hw], [Z - 0.22, ya, hw], [Z, ya + 0.16, hw - 0.03], [Z, yb - 0.2, hw - 0.05], [Z - 0.32, yb - 0.02, hw - 0.07], [zf, yb, hw - 0.05]]), I, paint],
+      [hull([[zf, ya, hw], [Z - 0.22, ya, hw], [Z, ya + 0.16, hw - 0.03], [Z, yb - nose, hw - 0.05], [Z - hood, yb - 0.02, hw - 0.07], [zf, yb, hw - 0.05]]), I, paint],
       [hull([[zb, ya, hw], [-Z + c, ya, hw], [-Z, ya + 0.16, hw - 0.03], [-Z, yb - 0.18, hw - 0.05], [-Z + c, yb - 0.02, hw - 0.07], [zb, yb, hw - 0.05]]), I, paint],
-      [box(d.W - 1.25, 0.14, 0.04), at(0, yb - 0.27, Z - 0.005), C.trim],
       [box(d.W - 0.08, 0.16, 0.12), at(0, ya + 0.12, Z - 0.055), C.trim],
       [box(d.W - 0.08, 0.16, 0.12), at(0, ya + 0.12, -Z + 0.055), C.trim],
       [box(0.46, 0.11, 0.02), at(0, ya + 0.13, Z + 0.01), C.plate],
       [box(0.46, 0.11, 0.02), at(0, yb - 0.32, -Z - 0.005), C.plate],
     ];
+    if (grille) parts.push([box(d.W - 1.25, 0.14, 0.04), at(0, yb - 0.27, Z - 0.005), C.trim]);
     greenhouse(parts, f, paint, pillars);
     for (const s of [-1, 1]) {
       parts.push([box(0.08, yb - ya, zf - zb), at(s * (hw - 0.065), (ya + yb) / 2, (zf + zb) / 2, 0, 0, s * tilt), paint]);
-      parts.push([box(0.42, 0.12, 0.06), at(s * (hw - 0.3), yb - 0.26, Z - 0.02, 0, -0.3), C.lamp]);
+      parts.push([box(0.42, 0.12, 0.06), at(s * (hw - 0.3), yb - nose - 0.06, Z - 0.02, 0, -0.3), C.lamp]);
       parts.push([box(0.36, 0.13, 0.04), at(s * (hw - 0.26), yb - 0.25, -Z), C.tail]);
       parts.push([box(0.07, 0.1, 0.17), at(s * (hw + 0.035), yb + 0.08, zf - 0.22), paint]);
     }
@@ -114,6 +114,25 @@ const coupe = (d) => (paint) => {
   parts.push([box(d.W - 0.3, 0.05, 0.32), at(0, d.y0 + d.body + 0.2, -d.L / 2 + 0.2), C.trim]);
   for (const s of [-1, 1]) parts.push([box(0.06, 0.18, 0.06), at(s * (d.W / 2 - 0.4), d.y0 + d.body + 0.08, -d.L / 2 + 0.22), C.trim]);
   return parts;
+};
+
+const ev = (d) => (paint) => {
+  const parts = car(d)(paint), { yr, zrf, zrb, tw, hw } = frame(d), r = d.r;
+  parts.push([box(2 * tw - 0.16, 0.012, zrf - zrb - 0.1), at(0, yr + 0.047, (zrf + zrb) / 2), C.glass]);
+  for (const z of [d.wz, -d.wz]) for (const s of [-1, 1]) parts.push([new THREE.CylinderGeometry(r * 0.86, r * 0.86, 0.02, 8), at(s * (hw + 0.02), r, z, 0, 0, Math.PI / 2), C.aero]);
+  return parts;
+};
+
+const rideshare = (d) => (paint) => {
+  const parts = car(d)(paint), { yb, yr, zf } = frame(d), [y, z, w, h] = topper(d);
+  parts.push([box(w + 0.06, 0.04, 0.26), at(0, yr + 0.06, z), C.trim], [box(w, h, 0.16), at(0, y, z), C.white], [box(0.18, 0.05, 0.04), at(-0.3, yb + 0.06, zf - 0.2, 0, 0.5), C.ride]);
+  return parts;
+};
+
+/** A rideshare's roof sign: centre height, z, width and height (world/traffic.js puts its lettering on both faces). */
+const topper = (d) => {
+  const { yr, zrf, zrb } = frame(d);
+  return [yr + 0.08 + 0.09, (zrf + zrb) / 2 + 0.15, 0.5, 0.18];
 };
 
 const pickup = (d) => (paint) => {
@@ -494,6 +513,12 @@ export const TYPES = [
     seats: () => [[0.42, -0.15], [-0.42, -0.15], [0.42, -1.65], [-0.42, -1.65]].map(([x, z]) => ({ x, z, y: 0.555 - SIT, floor: 0.225 - (0.555 - SIT), pose: 'sit', eye: [x, 1.2, z + 0.1], board: [1.55, z + (x < 0 ? 0.5 : 0)] })),
     solids: () => [[0, -0.05, 0.94, 2.38, 0.8]],
     drive: DRIVE.motorboat },
+  { kind: 'ev', cls: 'car', weight: 7, paints: ['white', 'black', 'silver', 'blue', 'rosso'], build: ev, m: { L: 4.7, W: 1.86, y0: 0.22, body: 0.6, cab: 0.54, cabLen: 2.75, cabZ: -0.3, front: 0.95, back: 0.72, r: 0.33, wz: 1.45, nose: 0.3, hood: 0.55, grille: false, pillars: [0, 0.45, 1] },
+    pax: [[-0.4, 0], [0.42, -0.85], [0, -0.85], [-0.42, -0.85]],
+    drive: DRIVE.ev },
+  { kind: 'rideshare', cls: 'car', weight: 0, paints: ['black', 'white', 'silver', 'slate', 'navy'], build: rideshare, topper, m: { L: 4.6, W: 1.84, y0: 0.24, body: 0.62, cab: 0.5, cabLen: 2.5, cabZ: -0.25, front: 0.7, back: 0.45, r: 0.32, wz: 1.42 },
+    pax: [[-0.4, 0], [0.42, -0.85], [0, -0.85], [-0.42, -0.85]],
+    drive: DRIVE.sedan },
 ].map((t) => {
   const d = t.m;
   if (t.seats) {
@@ -541,7 +566,7 @@ export const TYPES = [
   }
   const make = t.build(d);
   return {
-    kind: t.kind, cls: t.cls, weight: t.weight, mass: t.drive.mass, paints: t.paints.map((p) => PAL[p]), make: (paint) => [...make(paint), ...seatParts(seats)], seats, L, W, H, z0: -L / 2, z1: L / 2, axles, wheels: d.wheels, track: W - 0.32, seat, eye, solids, cockpit: () => (bus ? busCockpit : carCockpit)(d, eye),
+    kind: t.kind, cls: t.cls, weight: t.weight, mass: t.drive.mass, paints: t.paints.map((p) => PAL[p]), make: (paint) => [...make(paint), ...seatParts(seats)], seats, topper: t.topper?.(d), L, W, H, z0: -L / 2, z1: L / 2, axles, wheels: d.wheels, track: W - 0.32, seat, eye, solids, cockpit: () => (bus ? busCockpit : carCockpit)(d, eye),
     spec: {
       rev: bus ? 4 : 6, revAcc: t.drive.acc * 0.7, camDist: 4 + L * 0.6, camH: 0.9 + H * 0.6 + L * 0.1,
       engine: bus ? [30, 5] : [42, 7.5], horn: bus ? [262, 330] : [392, 494], label: bus ? 'Drive bus' : 'Drive', geared: !bus, ...t.drive,
@@ -549,7 +574,7 @@ export const TYPES = [
   };
 });
 export const KINDS = TYPES.map((T) => T.kind);
-const POOL = { car: TYPES.filter((T) => T.cls === 'car'), bus: TYPES.filter((T) => T.cls === 'bus') };
+const POOL = { car: TYPES.filter((T) => T.cls === 'car' && T.weight), bus: TYPES.filter((T) => T.cls === 'bus') };
 const BASE = { car: TYPES.find((T) => T.kind === 'sedan'), bus: TYPES.find((T) => T.kind === 'articulated') };
 
 function hash(n) {
@@ -602,9 +627,26 @@ function overlap(a, b) {
   return true;
 }
 
-/** A vehicle kind's merged body and glass geometry in one paint (scheduled traffic draws its own vehicles with it). */
-export function vehicleGeometry(T, paint) {
-  const parts = T.make(paint), pane = parts.filter((p) => GLASS.has(p[2]));
+const SKIN = ['#f1d2b6', '#d9a882', '#b07a52', '#7d5236', '#4f3423'].map((c) => new THREE.Color(c));
+const SHIRT = ['#c8423a', '#3a6fc8', '#e8e4da', '#2b2e31', '#4f8a4a', '#d9a531', '#7a4a9a', '#5d6b74'].map((c) => new THREE.Color(c));
+
+/**
+ * Seated dummies for scheduled traffic, baked into the body (no extra draws): a torso, a head and hair per person.
+ * `riders` is a list of [seat index, look] pairs; the look (an integer) picks the skin and shirt.
+ */
+export function riderParts(T, riders) {
+  const parts = [];
+  for (const [i, look] of riders) {
+    const s = T.seats[i], hip = s.y + SIT + 0.02, lean = Math.min(0.3, s.lean || 0), c = Math.cos(lean), n = Math.sin(lean), shirt = SHIRT[look % SHIRT.length];
+    const up = (h) => [s.x, hip + h * c, s.z - 0.06 - h * n];
+    parts.push([box(0.4, 0.5, 0.24), at(...up(0.27), 0, -lean), shirt], [box(0.19, 0.22, 0.21), at(...up(0.66), 0, -lean), SKIN[Math.floor(look / SHIRT.length) % SKIN.length]], [box(0.2, 0.07, 0.22), at(...up(0.8), 0, -lean), C.hair]);
+  }
+  return parts;
+}
+
+/** A vehicle kind's merged body and glass geometry in one paint (scheduled traffic draws its own vehicles with it, plus `extra` parts such as riders). */
+export function vehicleGeometry(T, paint, extra = []) {
+  const parts = [...T.make(paint), ...extra], pane = parts.filter((p) => GLASS.has(p[2]));
   return { geo: bake(parts.filter((p) => !GLASS.has(p[2]))), glass: pane.length ? bake(pane) : null };
 }
 
