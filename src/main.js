@@ -37,7 +37,6 @@ import { Paintball } from './combat/paintball.js';
 import { Multiplayer } from './net/multiplayer.js';
 import { Voice } from './net/voice.js';
 import { Interiors, INTERIORS } from './interiors/interiors.js';
-import { randomName } from './core/names.js';
 import { CameraRig } from './player/camera.js';
 import { Drone } from './player/drone.js';
 import { GAIT } from './player/posedata.js';
@@ -71,7 +70,7 @@ import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { BIKE } from './player/movedata.js';
 import { waterDrag } from './player/wading.js';
-import { setProgress, takeResume, guardContext, reloadAt } from './core/loading.js';
+import { setProgress, setStage, loaded, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { bootMark, bootFrame, bootGL, bootFinish } from './core/bootperf.js';
 import { loadWorldData } from './world/tileload.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
@@ -110,6 +109,7 @@ import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
 import { Phone } from './ui/phone/phone.js';
+import { IntroVolume } from './ui/volume.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
 import { Tips } from './ui/tips.js';
@@ -136,7 +136,8 @@ import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 60, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
+const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 60, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
@@ -158,14 +159,15 @@ if (!settings.lookGrounded) {
 settings.look = lookName(settings.look ?? (settings.paint === false ? 'clean' : 'grounded'));
 const sound = new Soundscape();
 sound.enabled = settings.sound;
-sound.setVolumes(settings.music / 100, settings.sfx / 100);
+sound.setVolumes(levels());
+const introVolume = new IntroVolume({ get: () => settings, set: setSound });
 addEventListener('keydown', () => sound.start());
 addEventListener('pointerdown', () => sound.start());
 const savedLook = store.get('look', null);
 const remoteLook = connect();
 const cloudSave = remoteLook.then(startSaves);
 const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
-let draft = { ...(savedLook || randomLook()), name: savedLook?.name && savedLook.name !== 'Thunderbird' ? savedLook.name : randomName() };
+let draft = { ...(savedLook || randomLook()), name: savedLook?.name || 'Thunderbird' };
 let drafted = false, booted = false, selfie = false, started = false;
 const myLook = () => (booted ? avatar.look : draft);
 const tips = new Tips(openGuide);
@@ -173,8 +175,10 @@ const phone = new Phone({
   root: $('phone'),
   place: DISTRICT === 'ubc' ? 'UBC' : district.name,
   name: () => myLook().name,
+  look: myLook,
   rename,
-  roll: randomName,
+  setFun: (on) => setOption('fun', on),
+  spawn: () => 'Spawn at ' + spawnAt.label,
   play: () => start(),
   openBag: () => held.open('inventory'),
   isOut: () => held?.active === 'phone',
@@ -192,11 +196,13 @@ const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (
 const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
 phone.addApp(charLook);
 $('phone').hidden = false;
-$('phone').classList.add('held-in');
 if (firstRun) phone.onboard();
 else phone.lockscreen();
 new ControlsPanel($('keybinds'));
-const setStatus = (t) => phone.setStatus(t, false);
+const setStatus = (t) => {
+  phone.setStatus(t, false);
+  setStage(t);
+};
 await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 const canvas = $('scene');
@@ -517,6 +523,7 @@ function start() {
   $('backdrop').classList.add('gone');
   setTimeout(() => $('backdrop').remove(), 1200);
   fadeCredits(5000);
+  sound.enterWorld();
   const notes = keyNotices.splice(0);
   if (notes.length) toast(notes.join(' '), 6000);
 }
@@ -906,7 +913,6 @@ function step(dt) {
     const speed = (trav.crouched ? CROUCH_SPEED : sprint ? trav.gait.sprint : trav.gait.walk) * slope * feel.walk;
     let tx = wx * speed * push, tz = wz * speed * push;
     P.sprinting = sprint && len > 0 && !P.swimming && !trav.crouched;
-    const a = P.climbing ? 1 - Math.exp(-14 * dt) : P.grounded ? 1 - Math.exp(-(steep ? 2 : feel.grip) * dt) : len > 0 ? 1 - Math.exp(-1.5 * dt) : 0;
     if (steep && !P.swimming && !trav.slide) {
       const hl = Math.hypot(slopeN.x, slopeN.z), dx = slopeN.x / hl, dz = slopeN.z / hl;
       const up = Math.min(0, tx * dx + tz * dz), pull = 22 * (hl - 0.3 * slopeN.y) * slopeN.y * dt;
@@ -921,10 +927,7 @@ function step(dt) {
     else if (!P.grounded && !P.swimming && !P.climbing) {
       if (!trav.run) trav.steer(dt, tx, tz, len > 0);
     }
-    else {
-      P.vel.x += (tx - P.vel.x) * a;
-      P.vel.z += (tz - P.vel.z) * a;
-    }
+    else trav.groundStep(dt, tx, tz, P.climbing ? 14 : steep ? 2 : feel.grip, P.climbing || steep ? null : trav.gait.walk * slope * feel.walk * push, P.sprinting);
     const face = parcels?.face(P.heading, !held.focus && !rig.firstPerson, len > 0);
     if ((paintball.active || fishing.equipped || (rig.firstPerson && !P.climbing && !trav.slide && !trav.rolling)) && !trav.mantle) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
     else if (len > 0 && !trav.slide && !trav.mantle) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
@@ -1286,7 +1289,7 @@ phone.addApp({
   back: () => loadedGuide?.guideBack(phone.apps.get('tips').el),
 });
 const speedFx = new SpeedFx();
-const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
+const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
 const touch = TOUCH ? new TouchControls({ cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
@@ -1404,20 +1407,32 @@ addEventListener('resize', () => {
 });
 
 function setOption(key, value) {
+  if (AUDIO.includes(key)) return setSound(key, value);
   settings[key] = value;
   store.set('settings', settings);
   if (key === 'fps') devPanel.setMode(value);
   if (key === 'fpsCap') quality.setCap(value);
   if (key === 'voice') calls.volume();
   if (key === 'look') applyLook(value, renderer, post);
-  if (key === 'sound') sound.setEnabled(value);
-  if (key === 'music' || key === 'sfx') sound.setVolumes(settings.music / 100, settings.sfx / 100);
   if (key === 'multiplayer') mp.setEnabled(value);
   if (key === 'chat') mp.setChat(value);
   if (key === 'announce') mp.setAnnounce(value);
   if (key === 'feed') mp.setFeed(value);
   syncMenu();
   updateClock();
+}
+
+function levels() {
+  return { volume: settings.volume / 100, music: settings.music / 100, sfx: settings.sfx / 100, env: settings.env / 100 };
+}
+
+function setSound(key, value) {
+  settings[key] = value;
+  store.set('settings', settings);
+  sound.setEnabled(settings.sound);
+  sound.setVolumes(levels());
+  introVolume.sync();
+  syncMenu();
 }
 
 function syncMenu() {
@@ -1439,10 +1454,10 @@ function syncMenu() {
   $('opt-shake-amt').value = settings.shakeAmt;
   $('opt-shake-val').textContent = settings.shakeAmt + '%';
   $('opt-shake-row').hidden = !settings.shake;
-  $('opt-music').value = settings.music;
-  $('opt-music-val').textContent = settings.music + '%';
-  $('opt-sfx').value = settings.sfx;
-  $('opt-sfx-val').textContent = settings.sfx + '%';
+  for (const k of ['volume', 'music', 'sfx', 'env']) {
+    $('opt-' + k).value = settings[k];
+    $('opt-' + k + '-val').textContent = settings[k] + '%';
+  }
   $('opt-voice').value = settings.voice;
   $('opt-voice-val').textContent = settings.voice + '%';
   $('opt-voice-mute').checked = settings.voiceMute;
@@ -1468,8 +1483,7 @@ $('opt-killcam').addEventListener('change', (e) => setOption('killcam', e.target
 $('opt-speedfx').addEventListener('change', (e) => setOption('speedFx', e.target.value));
 $('opt-shake').addEventListener('change', (e) => setOption('shake', e.target.checked));
 $('opt-shake-amt').addEventListener('input', (e) => setOption('shakeAmt', Number(e.target.value)));
-$('opt-music').addEventListener('input', (e) => setOption('music', Number(e.target.value)));
-$('opt-sfx').addEventListener('input', (e) => setOption('sfx', Number(e.target.value)));
+for (const k of ['volume', 'music', 'sfx', 'env']) $('opt-' + k).addEventListener('input', (e) => setOption(k, Number(e.target.value)));
 $('opt-voice').addEventListener('input', (e) => setOption('voice', Number(e.target.value)));
 $('opt-voice-mute').addEventListener('change', (e) => setOption('voiceMute', e.target.checked));
 $('opt-voice-mode').addEventListener('change', (e) => { setOption('voiceMode', e.target.value); voice.release(true); });
@@ -1820,6 +1834,8 @@ if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
   await runBench();
 }
 phone.setStatus('', true);
+loaded();
+phone.rise();
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
 remoteLook.then(() => { if (account.online) study.load(); });
 setProgress(1);

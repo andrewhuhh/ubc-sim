@@ -10,10 +10,9 @@
 import * as THREE from 'three';
 import { BANDS, BOX, PIECE, POOLS, WEAR, TIERS, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
 import { items, onBag } from '../../economy/inventory.js';
-import { request } from '../../net/ledger.js';
+import { economy, request } from '../../net/ledger.js';
 import { Reveal } from '../../economy/reveal.js';
 import { bindings as K } from '../../core/bindings.js';
-import { store } from '../../core/store.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
 import { Thumbs } from '../../render/dressroom.js';
@@ -22,7 +21,7 @@ import { ParcelFx } from './parcelfx.js';
 import { Reel, ROLL } from './reel.js';
 import { makeParcel, makeCarton, rareTexture, standInModel } from './parcelmodels.js';
 
-const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, RARE = 1.25, THROTTLE = 4000, SKIP_AFTER = 3, LANDS = (UNWRAP + ROLL + RARE + 1) * 1000;
+const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, RARE = 1.25, THROTTLE = 4000, LANDS = (UNWRAP + ROLL + RARE + 1) * 1000;
 const HANDS = new THREE.Vector3(0, 1.26, 0.38), FRONT = new THREE.Vector3(0, 1.35, 0.85), MODELS = 64, LEGENDARY = BANDS.length - 1, SHOWN = 4;
 const TIER_ORDER = ['reserve', 'style', 'cloth'], THEME_ORDER = THEMES.map((t) => t.id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -100,7 +99,6 @@ export class Parcels {
     this.shots = new Thumbs({ size: 144 });
     this.models = new Map();
     this.time = 0;
-    this.seen = store.get('parcels', null) || store.get('sew', null) || { opens: 0 };
     this.build();
     onBag(() => {
       if (this.open) this.render();
@@ -155,7 +153,7 @@ export class Parcels {
     root.id = 'parcels';
     root.innerHTML = '<div class="pc-stage" hidden><div class="pc-try"><button type="button" data-try="keep">Keep</button><button type="button" data-try="back">Put back</button></div></div>'
       + '<div class="pc-panel"><b class="pc-title">Parcels</b><div class="pc-shelf"></div><section class="pc-preview"></section></div>'
-      + '<div class="pc-focus" hidden><canvas class="pc-big" width="144" height="144"></canvas><div class="pc-cue"><button type="button" class="ui-x pc-x" aria-label="Back">' + icon('x') + '</button><b></b><span></span><label class="pc-fast" hidden><input type="checkbox"> Skip animation</label></div></div>'
+      + '<div class="pc-focus" hidden><canvas class="pc-big" width="144" height="144"></canvas><div class="pc-cue"><span></span><button type="button" class="pc-back">' + (TOUCH ? '' : '<kbd class="ui-key">Esc</kbd> ') + 'Put away</button></div></div>'
       + '<div class="pc-keys"></div>';
     document.body.append(root);
     this.stageEl = root.querySelector('.pc-stage');
@@ -183,11 +181,6 @@ export class Parcels {
     this.preview.addEventListener('click', (e) => {
       if (e.target.closest('[data-act="open"]') && this.sel) this.prepare(this.sel);
     });
-    const fast = this.focusEl.querySelector('.pc-fast input');
-    fast.addEventListener('change', () => {
-      this.seen.fast = fast.checked;
-      store.set('parcels', this.seen);
-    });
     let down = null;
     this.focusEl.addEventListener('pointerdown', (e) => {
       down = e.target.closest('button, label') ? null : e.pointerId;
@@ -197,7 +190,7 @@ export class Parcels {
       down = null;
       this.openReady();
     });
-    this.focusEl.querySelector('.pc-x').addEventListener('click', () => this.cancelReady());
+    this.focusEl.querySelector('.pc-back').addEventListener('click', () => this.cancelReady());
     this.keys.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]');
       if (b?.dataset.act === 'again') this.again();
@@ -274,7 +267,9 @@ export class Parcels {
       }
       return '<div class="pc-tier" style="--band:' + b.color + '"><span><i>' + b.name + '</i><b>' + pct((r / sum) * 100) + '</b></span><div class="pc-items">' + inner + '</div></div>';
     });
-    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></div><div class="pc-odds">' + cols.join('') + '</div>';
+    const rule = box.pity, n = economy().closet.pity?.[box.tier] || { e: 0, l: 0 }, left = rule && rule.epic - n.e;
+    const pity = rule ? '<div><span class="ui-badge">' + (left > 1 ? 'Epic in ≤ ' + left : 'Epic next') + '</span> <span class="ui-badge">Legendary ' + n.l + '/' + rule.hard + '</span></div>' : '';
+    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></div>' + pity + '<div class="pc-odds">' + cols.join('') + '</div>';
   }
 
   /** The focused step: the closed parcel in your hands, opened by a click, tap or swipe. */
@@ -286,11 +281,7 @@ export class Parcels {
     this.prop.clear();
     this.prop.add(this.ready.parcel.group);
     this.focusEl.querySelector('.pc-big').dataset.shot = 'box:' + id;
-    this.focusEl.querySelector('.pc-cue b').textContent = BOX[id].name;
-    this.focusEl.querySelector('.pc-cue span').innerHTML = TOUCH ? 'Tap or swipe to open' : 'Click to open';
-    const fast = this.focusEl.querySelector('.pc-fast');
-    fast.hidden = this.seen.opens < SKIP_AFTER;
-    fast.querySelector('input').checked = !!this.seen.fast;
+    this.focusEl.querySelector('.pc-cue span').innerHTML = TOUCH ? 'Tap to open' : K.hint('interact') + ' or Click to open';
     this.focusEl.hidden = false;
     this.render();
   }
@@ -322,8 +313,7 @@ export class Parcels {
     const r = this.local, btn = (act, keys, text) => '<button type="button"' + (act === 'again' ? ' class="pc-open"' : '') + ' data-act="' + act + '">' + (TOUCH ? '' : keys + ' ') + text + '</button>';
     const more = this.lastBox && r?.phase === 'reveal' ? this.count(this.lastBox) : 0;
     let h = '';
-    if (r?.phase === 'roll' && this.seen.opens >= SKIP_AFTER) h = btn('press', K.hint('interact'), 'Skip');
-    else if (r?.phase === 'reveal' && this.ctx.tryOn && r.got) h = btn('press', K.hint('interact'), r.tried ? 'Keep' : 'Try on');
+    if (r?.phase === 'reveal' && this.ctx.tryOn && r.got) h = btn('press', K.hint('interact'), r.tried ? 'Keep' : 'Try on');
     if (more) h += btn('again', K.hint('jump'), 'Open another <i>x' + more + '</i>');
     if (this.keys.innerHTML !== h) this.keys.innerHTML = h;
   }
@@ -331,8 +321,7 @@ export class Parcels {
   press() {
     const r = this.local;
     if (!r) return false;
-    if (r.phase === 'roll' && this.seen.opens >= SKIP_AFTER) r.reel.skip();
-    else if (r.phase === 'reveal' && this.ctx.tryOn && r.got) {
+    if (r.phase === 'reveal' && this.ctx.tryOn && r.got) {
       if (r.tried) r.keep = true;
       else {
         r.tried = true;
@@ -418,15 +407,14 @@ export class Parcels {
     const it = items().find((e) => e.k === 'box' && e.id === id);
     if (!it || this.local) return;
     this.lastBox = id;
-    const fast = !!this.seen.fast && this.seen.opens >= SKIP_AFTER;
-    const run = this.start({ av: this.ctx.avatar, local: true, box: id, parcel, quick: fast, fast, seed: Math.floor(Math.random() * 2 ** 31), gate: new Reveal().open(LANDS) });
+    const run = this.start({ av: this.ctx.avatar, local: true, box: id, parcel, seed: Math.floor(Math.random() * 2 ** 31), gate: new Reveal().open(LANDS) });
     this.render();
     request({ t: 'open', u: it.u }).then((r) => {
       if (this.local !== run) return;
       if (!r.ok) return this.fail(run, r.err === 'offline' ? 'Opening needs a connection' : r.err === 'full' ? 'Your closet is full' : 'Could not open that parcel');
       const { piece, copies } = r.out;
       run.got = { id: piece.id, c: piece.c, w: piece.w, s: piece.s, u: piece.u, copies };
-      this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: piece.id, c: piece.c, w: piece.w, s: piece.s, won: true, roll: run.seed, ...(fast ? { q: true } : {}) });
+      this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: piece.id, c: piece.c, w: piece.w, s: piece.s, won: true, roll: run.seed });
     });
   }
 
@@ -442,10 +430,7 @@ export class Parcels {
       this.prop.clear();
       this.prop.add(run.parcel.group);
     }
-    if (run.quick) {
-      run.t = UNWRAP;
-      run.parcel.set(1, 1);
-    } else this.fx.unwrap(this.bodyAt(run.av, HANDS));
+    this.fx.unwrap(this.bodyAt(run.av, HANDS));
     if (run.local) this.local = run;
     return run;
   }
@@ -496,8 +481,6 @@ export class Parcels {
     run.burst = this.fx.burst(at, this.ground(run.av), p.band, { chroma, local: run.local });
     if (!run.sounded) this.fx.reveal(at, p.band, chroma);
     if (run.local) {
-      this.seen.opens++;
-      store.set('parcels', this.seen);
       if (p.band >= 3) run.gate.after(() => this.ctx.chat?.system('You opened ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, run.got.c) + '!'));
     }
     run.gate?.settle();
@@ -535,7 +518,7 @@ export class Parcels {
     }
     if (run.phase === 'unwrap') {
       run.parcel.set(smooth(t, 0.25, UNWRAP), smooth(t, 0.1, 0.4));
-      if (t >= UNWRAP && run.got) this.phase(run, run.fast ? this.landing(run) : 'roll');
+      if (t >= UNWRAP && run.got) this.phase(run, 'roll');
     } else if (run.phase === 'refold') {
       run.parcel.set(1 - smooth(t, 0, 0.6), 0);
       if (t > 0.7) this.end(run);
@@ -585,8 +568,7 @@ export class Parcels {
       if (!av?.root?.visible) return;
       const old = this.remote.get(id);
       if (old && !old.done) this.end(old);
-      const quick = d.q === true;
-      this.remote.set(id, this.start({ av, box: d.box, seed: got.roll, got: got.piece, quick, fast: quick, gate }));
+      this.remote.set(id, this.start({ av, box: d.box, seed: got.roll, got: got.piece, gate }));
     });
   }
 

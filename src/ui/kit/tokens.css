@@ -226,9 +226,7 @@
 
   --ui-panel-w: min(380px, calc(100vw - 32px));
   --ui-panel-wide: min(640px, 50vw);
-<<<<<<< HEAD
-  --ui-toast-w: min(320px, calc(100vw - 32px));
-=======
+  --ui-tip-w: min(320px, calc(100vw - 32px));
   --ui-toast-w: min(420px, 80vw);
 }
 :root.ui-night {
@@ -262,7 +260,6 @@
   --ui-lip: 0 0 0 transparent;
   --ui-scroll: rgba(0, 33, 69, 0.26);
   --ui-scroll-hover: rgba(0, 33, 69, 0.5);
->>>>>>> origin/main
 }
 @media (pointer: coarse) { :root { --ui-hit: var(--ui-hit-touch); --ui-hud-btn: var(--ui-hit-touch); } }
 @media (max-width: 600px) { :root { --ui-edge: var(--ui-s3); } }
