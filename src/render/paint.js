@@ -3,6 +3,11 @@ import { QUALITY } from '../core/quality.js';
 import { WIND, WIND_GLSL, WIND_TREE, WIND_SHRUB } from './wind.js';
 import { FOLIAGE, FOLIAGE_GLSL } from './foliage.js';
 import { AO_TILE, AO_SPAN } from './occlusion.js';
+import { STYLE } from './style.js';
+import { NOISE_GLSL } from './noise.js';
+
+const f = (v) => v.toFixed(4);
+const { ao: AOS, vary: VARY } = STYLE;
 
 function brushTexture() {
   const S = 256;
@@ -89,6 +94,7 @@ export const PAINT = {
   uAOSlots: { value: Array.from({ length: AO_SPAN * AO_SPAN }, () => new THREE.Vector2(1e6, 1e6)) },
   uAOAmt: { value: new THREE.Vector2() },
   uFarDraw: { value: new THREE.Vector2(QUALITY.farDraw * 0.8, QUALITY.farDraw) },
+  uVary: { value: 1 },
 };
 
 const VERT_DECL = 'varying vec3 vPaintPos;\nuniform float uTime;\n';
@@ -151,6 +157,8 @@ const FRAG_DECL = [
   'uniform vec2 uAOSlots[ ' + AO_SPAN * AO_SPAN + ' ];',
   'uniform vec2 uAOAmt;',
   '#endif',
+  NOISE_GLSL,
+  'uniform float uVary;',
   'float paintAO = 1.0;',
   'float paintDab = 0.0;',
   'float paintCloud = 1.0;',
@@ -205,6 +213,12 @@ const FRAG_PREP = [
   '  diffuseColor.rgb *= 1.0 + ( ( bn.r - 0.5 ) * 0.22 + ( bn.b - 0.45 ) * 0.12 ) * amp;',
   '  float cn = smoothstep( 0.3, 0.72, texture2D( uBrushTex, ( vPaintPos.xz + uWind ) * 0.0009 ).r );',
   '  paintCloud = 1.0 - 0.62 * smoothstep( 1.0 - uCloud, 1.18 - uCloud, cn );',
+  '}',
+  'if ( uVary > 0.0 ) {',
+  '  vec2 vq = vPaintPos.xz + vPaintPos.y * vec2( 0.61, 0.37 );',
+  '  float vb = lookNoise( vq * ' + f(1 / VARY.broad) + ' ) - 0.5, vf = lookNoise( vq * ' + f(1 / VARY.fine) + ' + 31.7 ) - 0.5;',
+  '  diffuseColor.rgb *= ( 1.0 + uVary * ( vb * 1.4 + vf * 0.6 ) * ' + f(VARY.value * 2) + ' ) * ( 1.0 + uVary * vb * ' + f(VARY.hue * 2) + ' * vec3( 1.0, 0.0, -1.0 ) );',
+  '  roughnessFactor += uVary * vf * ' + f(VARY.rough * 4) + ' * min( roughnessFactor, 1.0 - roughnessFactor );',
   '}',
   '#ifdef PAINT_SNOW',
   'if ( uFoliageSnow > 0.0 ) {',
@@ -263,8 +277,8 @@ const FRAG_PREP = [
   '  vec3 aoUv = vec3( aoQ - aoT, float( aoSlot ) );',
   '  float h = max( vPaintPos.y - uAOAmt.y - texture( uHeightTex, aoUv ).r, 0.0 );',
   '  float c = texture( uAOTex, aoUv ).r;',
-  '  float occ = c * exp( -h * 0.9 ) * 1.15 + ( 1.0 - abs( wn.y ) ) * smoothstep( 0.4, 0.75, c ) * 0.4 * exp( -h * 0.08 ) + smoothstep( -0.35, -0.85, wn.y ) * 0.45;',
-  '  paintAO = 1.0 - uAOAmt.x * min( occ, 0.8 );',
+  '  float occ = c * exp( -h * 0.9 ) * ' + f(AOS.contact) + ' + ( 1.0 - abs( wn.y ) ) * smoothstep( 0.4, 0.75, c ) * ' + f(AOS.corner) + ' * exp( -h * 0.08 ) + smoothstep( -0.35, -0.85, wn.y ) * ' + f(AOS.under) + ';',
+  '  paintAO = 1.0 - uAOAmt.x * min( occ, ' + f(AOS.max) + ' );',
   '}',
   '#endif',
   '#include <lights_physical_fragment>',
@@ -303,7 +317,7 @@ const LAMP_LIGHT = [
   '}',
   'reflectedLight.indirectDiffuse *= paintAO;',
   'reflectedLight.indirectSpecular *= paintAO;',
-  'reflectedLight.directDiffuse *= mix( 1.0, paintAO, 0.55 );',
+  'reflectedLight.directDiffuse *= mix( 1.0, paintAO, ' + f(AOS.direct) + ' );',
 ].join('\n');
 
 const SHADOW_CALL = '? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';

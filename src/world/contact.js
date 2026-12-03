@@ -1,6 +1,7 @@
 import { QUALITY } from '../core/quality.js';
 import { PAINT } from '../render/paint.js';
-import { AO_STRENGTH, AO_TILE, AO_SPAN, AO_MARGIN, bakeOcclusionTile, bakeHeightTile, occlusionSlots } from '../render/occlusion.js';
+import { STYLE } from '../render/style.js';
+import { AO_TILE, AO_SPAN, AO_MARGIN, bakeOcclusionTile, bakeHeightTile, occlusionSlots } from '../render/occlusion.js';
 import { colliders, SOLID, TOP, RAY, WALL, MESH, BRUSH } from './colliders.js';
 import { heightAt, GROUND } from './terrain.js';
 
@@ -56,7 +57,7 @@ export function addContact(data) {
 
   return {
     update(focus) {
-      PAINT.uAOAmt.value.x = AO_STRENGTH[QUALITY.ao] ?? 1;
+      PAINT.uAOAmt.value.x = STYLE.ao.strength[QUALITY.ao] ?? 1;
       if (!QUALITY.ao || !focus) return;
       if (!slots) {
         res = QUALITY.ao >= 2 ? 512 : 256;
