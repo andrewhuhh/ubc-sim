@@ -20,7 +20,9 @@ export const SAVE_MAX_BYTES = 256 * 1024;
 export const SAVE_KEY_MAX_BYTES = 64 * 1024;
 export const WALLET_MAX_CENTS = 1_000_000_000;
 export const OWNED_MAX = 200;
-export const BACKPACK_MAX_ITEMS = 500;
+export const BACKPACK_MAX_ITEMS = 2000;
+/** A full 2,000-item backpack is about 135 KB of JSON, past SAVE_KEY_MAX_BYTES, so that key has its own cap. */
+export const BACKPACK_MAX_BYTES = 192 * 1024;
 const NUMBER_MAX = 1e9, STRING_MAX = 2000, ARRAY_MAX = 2000, DEPTH_MAX = 8;
 
 /**
@@ -173,13 +175,14 @@ const SPECIFIC = {
       .slice(0, BACKPACK_MAX_ITEMS)
       .map((it) => clampDeep(it, 1));
     const next = Math.max(Math.round(Number(v?.next) || 1), ...items.map((it) => it.u + 1), 1);
-    return { v: Number(v?.v) || 1, next: clampNum(next, 1, NUMBER_MAX), items };
+    const up = clampNum(Math.floor(Number(v?.up)) || 0, 0, 100);
+    return { v: Number(v?.v) || 1, next: clampNum(next, 1, NUMBER_MAX), items, ...(up ? { up } : {}) };
   },
 };
 
 function cleanKey(k, v) {
   const out = SPECIFIC[k] ? SPECIFIC[k](v) : clampDeep(v, 0);
-  return out === undefined || JSON.stringify(out).length > SAVE_KEY_MAX_BYTES ? undefined : out;
+  return out === undefined || JSON.stringify(out).length > (k === 'backpack' ? BACKPACK_MAX_BYTES : SAVE_KEY_MAX_BYTES) ? undefined : out;
 }
 
 /**
@@ -231,6 +234,8 @@ export function cleanSave(blob) {
 // [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny },
 // { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js);
 // { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
+// { k: 'fabled', id, zone, st } goes to everyone at once, unbatched: a Fabled (fableddata.js) took a player's Legendary at a coast spot (st 'on'),
+// or that fight ended ('won' or 'lost'); see server/news.js fabledEvent.
 // The room's player list (Near me): a client sends [0, ['e', 'everyone', 1]] to subscribe and ['e', 'everyone', 0] to stop. The region answers
 // [0, ['e', 'everyone', { all: 1, add }]] with every other player, then sends deltas { add?, move?, gone? } at most every RT.census.every ms and only
 // when something changed: add rows are [tid, name, code, face, x, z, flags] (face: faceLook of their look, sent again only when their hello changes),

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
 import { QUALITY } from '../core/quality.js';
 import { controllers } from './signals.js';
+import { paintLanes } from './lanepaint.js';
 
 const TILE = 400;
 const Y = 0.125;
@@ -11,11 +12,6 @@ const YELLOW = new THREE.Color('#dcb43c');
 const DASH = 3, GAP = 6, LINE = 0.12;
 const STRIPE = 0.5, PITCH = 1.0, MATCH = 7;
 const SURFACE = new THREE.Color('#9b5a47');
-const BIKE_LANE = 1.5, SYMBOL = 50;
-// A bicycle in metres, x to the rider's right and y ahead: wheel centres, then the frame and the sharrow chevrons as segments.
-const WHEELS = [[-0.42, 0.3], [0.42, 0.3]], RIM = 0.27;
-const FRAME = [[-0.42, 0.3, 0, 0.3], [0, 0.3, -0.12, 0.72], [-0.12, 0.72, 0.32, 0.72], [0, 0.3, 0.32, 0.72], [0.32, 0.72, 0.42, 0.3], [-0.26, 0.8, 0.02, 0.8], [0.26, 0.86, 0.44, 0.86]];
-const CHEVRONS = [[-0.4, 1.25, 0, 1.55], [0, 1.55, 0.4, 1.25], [-0.4, 1.6, 0, 1.9], [0, 1.9, 0.4, 1.6]];
 
 const key = (x, z) => Math.round(x * 2) + ',' + Math.round(z * 2);
 
@@ -69,7 +65,7 @@ function junctions(roads) {
 
 /**
  * Road paint from the street data: zebra crosswalks where a footway crosses a road, stop bars on the
- * minor approaches of junctions, yellow centre lines on two-lane roads, cycle lanes and sharrows, and bollard rows where a
+ * minor approaches of junctions, yellow centre lines on two-lane roads, lane paint (world/lanepaint.js), and bollard rows where a
  * pedestrian mall meets a road (handed to furniture as extra items). Drawn as draped, merged meshes
  * in large tiles that show only near the player.
  */
@@ -251,50 +247,8 @@ export function addMarkings(data, group, drape) {
     }
   }
 
-  // Cycle lanes (roads[].c, [left, right] of the line): a solid line BIKE_LANE in from the kerb and a bicycle every SYMBOL m,
-  // or a sharrow in the middle of a shared lane, both facing the traffic on that side and gapped at junctions and crosswalks.
-  const seg = (x, z, fx, fz, ax, ay, bx, by, stretch) => {
-    const rx = -fz, rz = fx, px = x + rx * ax + fx * ay * stretch, pz = z + rz * ax + fz * ay * stretch;
-    const qx = x + rx * bx + fx * by * stretch, qz = z + rz * bx + fz * by * stretch, l = Math.hypot(qx - px, qz - pz);
-    if (l > 0.01) quad((px + qx) / 2, (pz + qz) / 2, (qx - px) / l, (qz - pz) / l, l / 2 + 0.04, 0.045, WHITE);
-  };
-  const bike = (x, z, fx, fz, shared) => {
-    const st = 2;
-    for (const [cx, cy] of WHEELS) {
-      for (let k = 0; k < 10; k++) {
-        const a = (k / 10) * Math.PI * 2, b = ((k + 1) / 10) * Math.PI * 2;
-        seg(x, z, fx, fz, cx + Math.cos(a) * RIM, cy + (Math.sin(a) * RIM) / st, cx + Math.cos(b) * RIM, cy + (Math.sin(b) * RIM) / st, st);
-      }
-    }
-    for (const s of FRAME) seg(x, z, fx, fz, ...s, st);
-    if (shared) for (const s of CHEVRONS) seg(x, z, fx, fz, ...s, st);
-  };
-  for (const r of roads) {
-    if (!r.c) continue;
-    const sides = [[-1, r.c[0]], [1, r.c[1]]].filter(([, k]) => k);
-    let s = 0;
-    for (let i = 0; i + 3 < r.p.length; i += 2) {
-      const ax = r.p[i], az = r.p[i + 1], dx = r.p[i + 2] - ax, dz = r.p[i + 3] - az, len = Math.hypot(dx, dz);
-      if (len < 0.01) continue;
-      const ux = dx / len, uz = dz / len, nx = -uz, nz = ux;
-      for (const [side, kind] of sides) {
-        const ahead = r.o ? r.o : side, fx = ux * ahead, fz = uz * ahead;
-        if (kind === 1) {
-          const o = side * (r.w / 2 - BIKE_LANE);
-          for (let u = 0; u < len; u += 2) {
-            const v = Math.min(len, u + 2), cx = ax + ux * (u + v) / 2 + nx * o, cz = az + uz * (u + v) / 2 + nz * o;
-            if (calm(cx, cz)) quad(cx, cz, ux, uz, (v - u) / 2 + 0.02, 0.075, WHITE);
-          }
-        }
-        const o = side * (kind === 1 ? r.w / 2 - BIKE_LANE / 2 : Math.max(1.2, r.w / 2 - 1.6));
-        for (let u = (SYMBOL / 2 - (s % SYMBOL) + SYMBOL) % SYMBOL; u < len; u += SYMBOL) {
-          const cx = ax + ux * u + nx * o, cz = az + uz * u + nz * o;
-          if (calm(cx, cz) && calm(cx + fx * 4, cz + fz * 4) && calm(cx - fx * 2, cz - fz * 2)) bike(cx - fx, cz - fz, fx, fz, kind === 2);
-        }
-      }
-      s += len;
-    }
-  }
+  paintLanes(roads, { quad, tri: (pts) => B(pts[0][0], pts[0][1]).poly(pts.map(([x, z]) => [x, Y, z]), up, WHITE), calm, white: WHITE });
+
 
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   const meshes = [];
