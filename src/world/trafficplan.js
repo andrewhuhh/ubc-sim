@@ -3,8 +3,9 @@
 // client builds the same plan from the same data with plain arithmetic (no trig), so a vehicle's pose is a pure
 // function of the server's clock: no tick, no sync. Pure, like the registries, so tools can load it in Node.
 import { FLEET, HUB, LINES, RUN, CARS, SIZE } from './trafficdata.js';
+import { CYCLE, axisOf, controllers, untilGreen } from './signals.js';
 
-const STEP = 1, SAMPLE = 0.5, STOP_REACH = 25, HUB_REACH = 2.5, TRIES = 48;
+const STEP = 1, SAMPLE = 0.5, STOP_REACH = 25, HUB_REACH = 2.5;
 const ARC = [[1, 0], [0.9239, 0.3827], [0.7071, 0.7071], [0.3827, 0.9239], [0, 1], [-0.3827, 0.9239], [-0.7071, 0.7071], [-0.9239, 0.3827], [-1, 0]];
 
 function hash(...v) {
@@ -282,11 +283,46 @@ function schedule(L, leg, v, opts) {
       hold(j - Math.round((vlen / 2 + 2) / ds), wait, 'give');
     } else if (L.deg[i] >= 4 && r < 0.35) hold(j - Math.round((vlen / 2 + 2) / ds), wait, 'give');
   }
+  const lights = [];
+  for (const J of opts.signals) {
+    const r2 = J.r * J.r, d2 = (j) => (L.x[j] - J.x) ** 2 + (L.z[j] - J.z) ** 2;
+    for (let j = 1; j <= M; j++) {
+      if (d2(j) >= r2 || d2(j - 1) < r2) continue;
+      let deep = false;
+      for (let k = j; k <= Math.min(M, j + Math.round((2 * J.r) / ds)) && !deep; k++) deep = d2(k) < r2 * 0.6;
+      if (!deep) continue;
+      const b = Math.max(0, j - 4), dx = L.x[j] - L.x[b], dz = L.z[j] - L.z[b], dl = Math.sqrt(dx * dx + dz * dz) || 1;
+      let at = Math.max(0, j - Math.round((vlen / 2 + 0.5) / ds));
+      for (let k = j; k > at; k--) if (dwell[k]) { at = k; break; }
+      for (let k = holds.length - 1; k >= 0; k--) if (holds[k].kind === 'give' && Math.abs(holds[k].j - at) * ds < 2 * J.r + 10) { dwell[holds[k].j] = 0; holds.splice(k, 1); }
+      lights.push({ j: at, J, axis: axisOf(J, dx / dl, dz / dl) });
+    }
+  }
   for (const m of leg.marks) if (m.p.sign) signs.push({ j: Math.round(L.at[m.i] / ds), sign: m.p.sign });
   for (const h of holds) if (h.kind === 'hub') signs.push({ j: h.j, sign: 'out' });
-  holds.sort((a, b) => a.j - b.j);
   signs.sort((a, b) => a.j - b.j);
-  const speed = new Float64Array(M + 1);
+  let T = timing(L, dwell, spec);
+  for (const s of lights.sort((a, b) => a.j - b.j)) {
+    if (dwell[s.j]) {
+      if (!untilGreen(s.J, s.axis, T.D[s.j], 1.5)) continue;
+      dwell[s.j] += untilGreen(s.J, s.axis, T.D[s.j]);
+      T = timing(L, dwell, spec);
+      continue;
+    }
+    if (!untilGreen(s.J, s.axis, T.A[s.j], 1.5)) continue;
+    dwell[s.j] = 0.05;
+    T = timing(L, dwell, spec);
+    dwell[s.j] = Math.max(0.05, untilGreen(s.J, s.axis, T.A[s.j]));
+    holds.push({ j: s.j, secs: dwell[s.j], kind: 'signal' });
+    T = timing(L, dwell, spec);
+  }
+  holds.sort((a, b) => a.j - b.j);
+  return { ...L, ...T, dur: T.D[M], holds, turns, signs, v };
+}
+
+/** Speed profile (m/s per sample, braking to every dwell) and arrival and departure times at each sample. */
+function timing(L, dwell, spec) {
+  const M = L.M, ds = L.ds, speed = new Float64Array(M + 1);
   for (let j = 0; j <= M; j++) {
     const a = Math.max(0, j - 4), b = Math.min(M, j + 4);
     const ux = L.x[j] - L.x[a], uz = L.z[j] - L.z[a], wx = L.x[b] - L.x[j], wz = L.z[b] - L.z[j];
@@ -307,7 +343,7 @@ function schedule(L, leg, v, opts) {
     A[j + 1] = D[j] + (2 * ds) / Math.max(0.05, speed[j] + speed[j + 1]);
     D[j + 1] = A[j + 1] + dwell[j + 1];
   }
-  return { ...L, speed, A, D, dur: D[M], holds, turns, signs, v };
+  return { speed, A, D };
 }
 
 /** Rotate a closed loop's samples so it starts (and ends) at sample j. */
@@ -329,7 +365,8 @@ function vehicle(G, v, points, opts) {
     return schedule(L, leg, v, opts);
   });
   const cyclic = !points.some((p) => p.edge);
-  return { ...opts.info, len: opts.len, wide: opts.wide, legs, cyclic, rest: legs.map(() => (cyclic ? 0 : FLEET.layover)), points, opts };
+  const rest = legs.map((L) => Math.ceil((L.dur + (cyclic ? 0 : FLEET.layover)) / CYCLE) * CYCLE - L.dur);
+  return { ...opts.info, len: opts.len, wide: opts.wide, legs, cyclic, rest, points, opts };
 }
 
 /** Where vehicle V is at cycle time t (s): x, z, unit direction, speed and acceleration, or null while it is off the map. */
@@ -401,7 +438,7 @@ const PLANS = new WeakMap();
 export function planTraffic(data, opts) {
   if (!opts && PLANS.has(data)) return PLANS.get(data);
   const { buses = FLEET.buses, cars = FLEET.cars } = opts || {};
-  const G = roadGraph(data.roads), stops = new Map((data.stops || []).map((s) => [s.n, s]));
+  const G = roadGraph(data.roads), stops = new Map((data.stops || []).map((s) => [s.n, s])), signals = controllers(data.ctl);
   const fleet = [];
   RUN.slice(0, buses).forEach((line, i) => {
     const L = LINES[line], size = SIZE[FLEET.bus.kind];
@@ -411,24 +448,19 @@ export function planTraffic(data, opts) {
       if (s) holds.push({ x: s.x, z: s.z, reach: STOP_REACH, secs: FLEET.bus.dwell, kind: 'stop', name: n });
     }
     const points = [...HUB.route, ...L.route.map((p) => (p === L.turn ? { ...p, sign: 'in' } : p.edge ? { ...p, sign: 'in' } : p))];
-    fleet.push(vehicle(G, fleet.length, points, { spec: FLEET.bus, len: size[0], wide: size[1], holds, seed: 100 + i, info: { bus: true, line, kind: FLEET.bus.kind, to: L.to } }));
+    fleet.push(vehicle(G, fleet.length, points, { spec: FLEET.bus, len: size[0], wide: size[1], holds, signals, seed: 100 + i, info: { bus: true, line, kind: FLEET.bus.kind, to: L.to } }));
   });
   CARS.slice(0, cars).forEach((c, i) => {
     const size = SIZE[c.kind];
-    fleet.push(vehicle(G, fleet.length, c.route, { spec: FLEET.car, len: size[0], wide: size[1], holds: [], seed: 200 + i, info: { bus: false, kind: c.kind, paint: i } }));
+    fleet.push(vehicle(G, fleet.length, c.route, { spec: FLEET.car, len: size[0], wide: size[1], holds: [], signals, seed: 200 + i, info: { bus: false, kind: c.kind, paint: i } }));
   });
   const natural = fleet.map((V) => V.legs.reduce((s, L, k) => s + L.dur + V.rest[k], 0));
-  const period = Math.ceil(Math.max(60, ...natural) / 30) * 30;
+  const period = Math.ceil(Math.max(60, ...natural) / CYCLE) * CYCLE;
   fleet.forEach((V, i) => {
-    const reps = Math.max(1, Math.floor(period / natural[i])), stops = V.legs[0].holds.filter((h) => h.kind !== 'give').length;
-    if (V.cyclic && stops) {
-      const pad = (period - natural[i] * reps) / reps / stops, opts = { ...V.opts, holds: V.opts.holds.map((h) => ({ ...h, secs: h.secs + pad })) };
-      Object.assign(V, vehicle(G, i, V.points, opts));
-      natural[i] = V.legs[0].dur;
-    }
+    const reps = Math.max(1, Math.floor(period / natural[i]));
     V.legs = Array.from({ length: reps }, () => V.legs).flat();
-    const extra = period - natural[i] * reps;
-    V.rest = Array.from({ length: reps }, () => V.rest).flat().map((r) => r + extra / V.legs.length);
+    V.rest = Array.from({ length: reps }, () => V.rest).flat();
+    for (let k = 0, extra = Math.round((period - natural[i] * reps) / CYCLE); k < extra; k++) V.rest[k % V.rest.length] += CYCLE;
     V.period = period;
   });
   const N = Math.round(period / SAMPLE), track = fleet.map((V) => Array.from({ length: N }, (_, k) => {
@@ -439,8 +471,9 @@ export function planTraffic(data, opts) {
   fleet.forEach((V, i) => {
     const mine = track[i], A = [V.len, V.wide];
     let best = 0, worst = Infinity;
-    for (let c = 0; c < TRIES && worst > 0; c++) {
-      const shift = Math.round(((c + hash(i, c) * 0.5) * N) / TRIES) % N;
+    const step = Math.round(CYCLE / SAMPLE), tries = Array.from({ length: N / step }, (_, c) => c * step).sort((a, b) => hash(i, a) - hash(i, b));
+    for (const shift of tries) {
+      if (!worst) break;
       let hits = 0;
       for (let q = 0; q < i && hits < worst; q++) {
         const theirs = track[q], B = [fleet[q].len, fleet[q].wide], sq = shifts[q];
@@ -469,7 +502,7 @@ export function stopsOf(V) {
   let t0 = 0;
   V.legs.forEach((L, k) => {
     for (const h of L.holds) {
-      if (h.kind === 'give') continue;
+      if (h.kind !== 'stop' && h.kind !== 'hub') continue;
       let sign = 'in';
       for (const m of L.signs) if (m.j <= h.j) sign = m.sign;
       out.push({ x: L.x[h.j], z: L.z[h.j], name: h.name, sign, at: t0 + L.A[h.j] - V.offset, until: t0 + L.D[h.j] - V.offset });
