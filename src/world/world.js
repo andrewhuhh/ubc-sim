@@ -1,19 +1,25 @@
 import * as THREE from 'three';
-import { paintMaterial, setReadableGlow } from '../render/paint.js';
+import { PAINT, paintMaterial, setReadableGlow } from '../render/paint.js';
+import { QUALITY } from '../core/quality.js';
 import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
+import { addTerraces } from '../landmarks/terraces.js';
 import { addSites } from '../landmarks/sites.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addVegetation, pruneRealTrees } from './vegetation.js';
 import { addLamps } from './lamps.js';
+import { addSignage } from './signage.js';
+import { addAmenities } from './amenities.js';
 import { addPools } from './pools.js';
 import { planStreets } from './streets.js';
 import { addFurniture, addTreeColliders } from './furniture.js';
 import { addMarkings } from './markings.js';
+import { addPlazas } from './plazas.js';
 import { addVehicles } from './vehicles.js';
 import { PARKING } from './parkingdata.js';
 import { colliders, ARCH, POST } from './colliders.js';
+import { addContact } from './contact.js';
 import { tag } from './props.js';
 import { addCrowd, emptyCrowd } from '../npc/crowd.js';
 import { DISTRICT } from '../core/district.js';
@@ -22,6 +28,8 @@ import { planSupports } from '../buildings/supports.js';
 import { addStorefronts } from '../buildings/storefronts.js';
 import { indexLots } from './lotdata.js';
 import { addYards } from './yards.js';
+import { addKerbside } from './kerbside.js';
+import { addBackyards } from './backyards.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -179,7 +187,7 @@ function poiMeshes(group, pois) {
   const stone = paintMaterial(new THREE.MeshStandardMaterial({ color: '#cfc8bb', roughness: 0.8 }));
   const water = stillWater({ color: '#6cc4e8', roughness: 0.1, metalness: 0.1, emissive: '#1d5f80', emissiveIntensity: 0.4 });
   const spray = new THREE.MeshStandardMaterial({ color: '#d8f1ff', transparent: true, opacity: 0.55, roughness: 0.1, depthWrite: false });
-  const bronze = paintMaterial(new THREE.MeshStandardMaterial({ color: '#8c6a3f', roughness: 0.35, metalness: 0.7 }));
+  const bronze = paintMaterial(new THREE.MeshStandardMaterial({ color: '#8c6a3f', roughness: 0.45, metalness: 0.35 }));
   const wood = paintMaterial(new THREE.MeshStandardMaterial({ color: '#7b5a3c', roughness: 0.9 }));
   const totemColors = ['#7a2e22', '#1f2a2e', '#2f6f6a', '#d8c49a'].map((c) => paintMaterial(new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 })));
   const add = (mesh, x, y, z) => {
@@ -344,6 +352,7 @@ export function buildWorld(data, renderer) {
   bootMark('buildings', group);
   const yards = addYards({ lots, group });
   bootMark('lots/yards', group);
+  const kerbside = DISTRICT === 'ubc' ? addKerbside({ data, lots, group }) : { update() {} };
   const storefronts = addStorefronts({ data, group });
   const labels = [];
   for (const b of data.buildings) {
@@ -359,6 +368,7 @@ export function buildWorld(data, renderer) {
   bootMark('landmarks', group);
   if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
   bootMark('sites', group);
+  if (DISTRICT === 'ubc') addTerraces({ data, group, paint: paintMaterial });
 
   labels.sort((a, b) => b.size - a.size);
   const kept = [];
@@ -367,9 +377,11 @@ export function buildWorld(data, renderer) {
     kept.push(l);
   }
 
+  if (DISTRICT === 'ubc') addPlazas({ data, group, paint: paintMaterial });
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);
+  const backyards = DISTRICT === 'ubc' ? addBackyards({ data, lots, group }) : { update() {} };
   bootMark('trees', group);
   const grass = addGrass(data, group);
   bootMark('grass', group);
@@ -377,6 +389,10 @@ export function buildWorld(data, renderer) {
   bootMark('vegetation', group);
   const lamps = addLamps(data, group, paintMaterial);
   bootMark('lamps', group);
+  const signage = DISTRICT === 'ubc' ? addSignage({ data, group, paint: paintMaterial, lamps }) : { update() {} };
+  bootMark('signage', group);
+  const amenities = DISTRICT === 'ubc' ? addAmenities({ data, group, paint: paintMaterial }) : { update() {} };
+  bootMark('amenities', group);
   const markings = addMarkings(data, group, terrain.drape);
   const furniture = addFurniture(data, group, paintMaterial, markings.props);
   bootMark('props', group);
@@ -386,6 +402,7 @@ export function buildWorld(data, renderer) {
   bootMark('crowd', group);
   poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
   bootMark('pois', group);
+  const contact = addContact(data);
 
   const namedAreas = [...(data.sites || []).filter((s) => s.r < 600), ...data.areas]
     .filter((a) => a.n)
@@ -419,17 +436,23 @@ export function buildWorld(data, renderer) {
     namedRoads: data.roads.filter((r) => r.n),
     update(dt, time, hour, focus, weather, look = weather) {
       updateWind(dt, look);
+      contact.update(focus);
+      PAINT.uVary.value = QUALITY.level > 0 ? 1 : 0;
       landmarks.update(dt, time, hour, focus);
       crowd.update(dt, focus, weather, hour);
       grass.update(focus);
       plants.update(focus);
       forest.update(focus);
       lamps.update(focus);
+      signage.update(focus);
+      amenities.update(focus);
       furniture.update(focus);
       markings.update(focus);
       vehicles.update(focus);
+      kerbside.update(time, focus);
       buildings.update(focus);
       yards.update(focus);
+      backyards.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
       updateWater(dt, time, look, tide.v);
     },

@@ -163,6 +163,8 @@ export function addLamps(data, group, paint) {
   const light = new THREE.Color('#ffd0a0');
   return {
     count: spots.length,
+    spots,
+    down,
     update(focus) {
       if (!focus || (Math.hypot(focus.x - cx, focus.z - cz) < 10 && rev === QUALITY.rev)) return;
       cx = focus.x;
