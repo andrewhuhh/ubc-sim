@@ -20,8 +20,11 @@ const WATCH = 90, SHOW = 160, LATE = 8, BACK = 8, ROWS = 9, COLS = [0, 0.55, 0.7
 const SPOTS = ['w', 'p', 's'];
 const LEGS = [[0.15, 0.5, 0], [-0.15, 0.5, 0.6], [0.15, -0.5, 3.3], [-0.15, -0.5, 3.9]];
 const REGULARS = [
-  ['Walt', 61, '#3d4f63', '#26304a', 47], ['Bev', 62, '#c8102e', '#1d2430', 49.5], ['Kenji', 63, '#2e7d4f', '#3a3a40', 55.5],
-  ['Marisol', 64, '#f2a900', '#26304a', 57.5], ['Ollie', 65, '#9fb8d6', '#1d2430', 44.5],
+  ['Walt', 61, '#3d4f63', '#26304a', 47, ['I watch the turn. Everybody else watches the line.', 'Never bet the grey on sand.', 'This bit of rail is my spot. Best view of the home straight.']],
+  ['Bev', 62, '#c8102e', '#1d2430', 49.5, ['I had the winner last race. In my head.', 'I write my picks down now. Walt kept asking for proof.', 'You never hear the hooves over the shouting at the finish.']],
+  ['Kenji', 63, '#2e7d4f', '#3a3a40', 55.5, ['I like a show bet. Third still gives you something to cheer for.', 'I used to pick by colour. My spreadsheet does about as well.', 'It’s the odds board I can’t take my eyes off.']],
+  ['Marisol', 64, '#f2a900', '#26304a', 57.5, ['Thunderbird is overrated. Says me, every race.', 'If I lose my voice, tell Thunderbird it was worth it.', 'I only came down for a walk. Then I heard the race call.']],
+  ['Ollie', 65, '#9fb8d6', '#1d2430', 44.5, ['I’m just here to sketch the horses. They never stand still.', 'The trick to drawing a race is leaving out most of the legs.', 'My notebook has five pages of grandstands and one good horse.']],
 ];
 const short = (i) => HORSES[i].name.split(' ')[0].replace(/'s$/, '');
 const odd = (h) => (h / 100).toFixed(2);
@@ -143,9 +146,9 @@ export class Derby {
     this.pads = [this.pad];
     this.materials.push(this.pad.material);
     this.chips = new ChipStacks(fest.props, 140);
-    this.regulars = REGULARS.map(([name, seed, shirt, pants, s]) => {
+    this.regulars = REGULARS.map(([name, seed, shirt, pants, s, lines]) => {
       const p = this.f.pt(s, T.d - T.outer - 0.55);
-      return { s, n: fest.cast.add({ name, x: p.x, z: p.z, heading: this.f.h, look: castLook(seed, shirt, pants), lines: ['Never bet the grey on sand.', 'I had the winner last race. In my head.', 'Show bets are for cowards. I love show bets.', 'Thunderbird is overrated. Says me, every race.'] }) };
+      return { s, n: fest.cast.add({ name, x: p.x, z: p.z, heading: this.f.h, look: castLook(seed, shirt, pants), lines }) };
     });
     this.place(0);
   }

@@ -6,10 +6,11 @@ import { PaintMarks } from '../render/bodypaint.js';
 import { NpcHud } from './npcui.js';
 import { heightAt } from '../world/terrain.js';
 import { QUALITY } from '../core/quality.js';
+import { REACH } from '../core/interact.js';
 import { gameNow } from '../net/clock.js';
 import { DAY_MS } from '../core/gametime.js';
 import { makeFight, isCombat } from './npcfight.js';
-import { bindings as K } from '../core/bindings.js';
+import { studentLine } from './studentvoices.js';
 import { hitTargets } from '../core/targets.js';
 import { makeVisitors } from './visitors.js';
 import { serverClock } from '../core/realtime.js';
@@ -27,9 +28,7 @@ const EDGE = 25;
 const WALK = 2 * H;
 const RETARGETS = 3;
 const SLICES = 20;
-const GREET_RANGE = 3.6;
 const YEARS = ['1st', '2nd', '3rd', '4th', '5th'];
-const HELLO = ['Hey, good to see you!', 'Oh hey!', 'Hi again!', 'Hey there!'];
 
 const hash = (a, b) => {
   let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
@@ -168,7 +167,6 @@ export function addCrowd(data, group, paint, ground) {
   const queue = [];
   const active = [];
   let slice = 0, wet = null, day = -1, anchor = null, now = 0, nowDay = 1, clockAt = -1e9, live = null, time = 0, rate = RATE;
-  let candidate = null;
   const focusPos = new THREE.Vector3();
   const lastFocus = new THREE.Vector3(1e9, 0, 0);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
@@ -238,7 +236,6 @@ export function addCrowd(data, group, paint, ground) {
   const deactivate = (c) => {
     const i = active.indexOf(c);
     if (i >= 0) active.splice(i, 1);
-    if (candidate === c) candidate = null;
     c.rt = null;
   };
 
@@ -249,30 +246,26 @@ export function addCrowd(data, group, paint, ground) {
 
   const fight = makeFight({ nav, trees: data.trees, ground, active, focus: focusPos, say, remember, save });
 
-  const greetLine = (c, mem) => {
-    if (!mem.met) return 'Hi! I\'m ' + c.first + '.';
-    if (mem.mood < -0.3) return 'Oh. It\'s you again.';
-    return HELLO[(mem.greets || 0) % HELLO.length];
-  };
-
-  function greet() {
-    const c = candidate;
-    if (!c || !c.rt) return false;
+  function talk(c) {
+    const rt = c.rt;
+    if (!rt || rt.fade < 0.9 || isCombat(rt.mode)) return false;
     const mem = remember(c);
-    const line = greetLine(c, mem);
+    const w = status(c);
+    const item = w.leg ? w.plan.items[w.leg.k] : w.item;
+    const walking = rt.route && rt.tau < rt.route.duration;
+    const line = studentLine(c, mem, item?.place === rt.dest ? item : null, walking);
     if (!mem.met) mem.met = 1;
     mem.greets = (mem.greets || 0) + 1;
     mem.mood = Math.min(1, mem.mood + 0.1);
     save();
-    const rt = c.rt;
     if (rt.mode === 'rail') { rt.mode = 'greet'; rt.modeT = 0; }
-    say(c, line, 3600);
-    const w = status(c);
+    say(c, line, 5500);
     const home = c.commuter ? 'Commutes by bus' : 'Lives in ' + c.res.name;
     hud?.showCard(
       '<b>' + escape(c.name) + '</b>' +
+      '<span>' + escape(c.voice.label) + '</span>' +
       '<span>' + YEARS[c.year - 1] + '-year ' + escape(c.major.name) + ' · ' + escape(home) + '</span>' +
-      '<em>' + escape((rt.route && rt.tau < rt.route.duration ? rt.go : w.item?.text) || 'Hanging around') + '</em>',
+      '<em>' + escape((walking ? rt.go : w.item?.text) || 'Hanging around') + '</em>',
       6500,
     );
     return true;
@@ -522,14 +515,6 @@ export function addCrowd(data, group, paint, ground) {
       for (const c of stepping) if (c.rt) stepActive(c, step, isWet);
       visitors.update(step, focusPos, now / H, isWet, bodies, isWet);
       bodies.end();
-      let best = GREET_RANGE;
-      candidate = null;
-      for (const c of active) {
-        const rt = c.rt;
-        if (!rt || rt.fade < 0.9 || isCombat(rt.mode)) continue;
-        const d = Math.hypot(rt.x - focusPos.x, rt.z - focusPos.z);
-        if (d < best && Math.abs(focusPos.y - rt.y) < 2.5) { best = d; candidate = c; }
-      }
     },
     get count() {
       return active.length;
@@ -550,7 +535,15 @@ export function addCrowd(data, group, paint, ground) {
       for (const c of active) if (c.rt && c.rt.fade > 0.5 && fight.targetable(c)) out.push(c.rt.target);
       return out;
     },
-    greet,
+    talkTargets(pos) {
+      const out = visitors.targets(pos);
+      for (const c of active) {
+        const rt = c.rt;
+        if (!rt || rt.fade < 0.9 || isCombat(rt.mode) || Math.abs(pos.y - rt.y) > 2 || Math.hypot(rt.x - pos.x, rt.z - pos.z) > REACH) continue;
+        out.push({ key: 's:' + c.id, x: rt.x, z: rt.z, label: 'Talk to ' + (memory[c.id]?.met ? escape(c.first) : 'student'), act: () => talk(c), hl: { person: { x: rt.x, y: rt.y, z: rt.z, scale: c.scale, height: 1.75 - rt.sit * 0.7 } } });
+      }
+      return out;
+    },
     attach: (o) => fight.attach(o),
     hud(camera, show) {
       hud ??= new NpcHud();
@@ -575,8 +568,7 @@ export function addCrowd(data, group, paint, ground) {
         const named = memory[c.id]?.met && d < 14;
         if (rt.bubble && t < rt.bubbleUntil && d < 30) items.push({ x: rt.x, y: y + (bar ? 0.44 : 0.32), z: rt.z, html: escape(rt.bubble), kind: 'say' });
         if (bar) items.push({ x: rt.x, y, z: rt.z, html: (named ? '<span class="npc-name">' + escape(c.first) + '</span>' : '') + '<div class="ui-meter thin' + (bar.pct < 0.3 ? ' bad' : bar.pct > 0.6 ? ' good' : '') + '"><i style="width:' + Math.round(bar.pct * 100) + '%"></i></div>', kind: 'hp', opacity: bar.opacity });
-        if (c === candidate) items.push({ x: rt.x, y: y + (bar ? 0.22 : 0), z: rt.z, html: K.hint('wave') + (memory[c.id]?.met ? escape(c.first) : 'Say hi'), kind: 'prompt' });
-        else if (named && !bar) items.push({ x: rt.x, y, z: rt.z, html: escape(c.first), kind: 'name', opacity: Math.max(0.3, 1 - d / 14) });
+        if (named && !bar) items.push({ x: rt.x, y, z: rt.z, html: escape(c.first), kind: 'name', opacity: Math.max(0.3, 1 - d / 14) });
       }
       visitors.hud(items);
       hud.render(items, camera, show);
@@ -586,4 +578,4 @@ export function addCrowd(data, group, paint, ground) {
   return crowd;
 }
 
-export const emptyCrowd = () => ({ count: 0, visitors: { count: 0, dogs: 0, targets: () => [] }, update() {}, each() {}, knock() {}, shove() {}, targets: () => [], greet() {}, attach() {}, hud() {} });
+export const emptyCrowd = () => ({ count: 0, visitors: { count: 0, dogs: 0, targets: () => [] }, update() {}, each() {}, knock() {}, shove() {}, targets: () => [], talkTargets: () => [], attach() {}, hud() {} });

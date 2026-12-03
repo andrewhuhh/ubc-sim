@@ -1,5 +1,23 @@
 export const TIMES = { morning: [5, 11, 'Mornings'], lunch: [11, 14, 'The lunch rush'], afternoon: [12, 18, 'Market hours'], evening: [17, 21, 'Evenings'], night: [21, 5, 'Late nights'], wet: [0, 0, 'Wet weather'], dry: [0, 0, 'Dry weather'] };
 
+export const SHOP_CHAT = {
+  fish: { morning: 'First delivery of the day. What did you catch?', evening: 'Last order went to the kitchen already. I can still weigh yours.' },
+  farm: { wet: 'Keep those paper seed packets under the awning.', afternoon: 'This is when the good baskets start coming up from the farm.' },
+  forage: { wet: 'Everyone came out with a basket today. Look at all these chanterelles.', dry: 'Dry trails today. Nobody has brought me much.' },
+  curio: { night: 'After dark I get the collectors, not just people looking for bus fare.' },
+  beach: { wet: 'Found a ring down here once in weather like this. Turned out it was mine.', evening: 'Sun’s getting low. Hold that glass up and look through it.' },
+  southend: { morning: 'First catch? Set it here. I just put the ice out.' },
+  lowtide: { lunch: 'Hear that fryer? The lunch crowd got here before the fish.' },
+  searchlight: { night: 'You can see the boat lights from the stall now.' },
+  landsend: { evening: 'If I stand here I can watch the sunset and mind the scale.' },
+  jetty: { night: 'The pilings creak all night. Took me a week to stop looking over my shoulder.' },
+  booming: { wet: 'Set it on the tray. These gloves are hopeless when they’re wet.', evening: 'I have one more river delivery to pack before I go.' },
+  nitobe: { evening: 'There go the lanterns. My favourite part of this shift.' },
+  gatehouse: { night: 'All I could hear from that pond a minute ago was one big splash.' },
+  chef: { lunch: 'I put soup on at eleven. There’s already a ladle standing up in the empty pot.', night: 'Service is over. I’m planning tomorrow’s soup.' },
+  bookstore: { wet: 'Mind the cardboard. These boxes do not do well in Vancouver.' },
+};
+
 export const SHOPS = [
   { id: 'fish', name: 'Marisol Reyes', role: 'Fishmonger', title: "Marisol's Catch", near: 'Acadia Beach', at: [128, -2119], look: [21, '#2f6f8f', '#2b2f36'], buys: { fish: 1.15, shellfish: 1.3, photos: 1 }, mod: { morning: 1.25, evening: 0.9 }, lines: ['Fresh off the line? I pay best in the morning.', 'Crabs and salmon, that is what the restaurants want.', 'No koi. Those stay in Nitobe.', 'That glass rod is for people on a hot streak. One sloppy fish and it all resets.'] },
   { id: 'farm', name: 'Dev Sandhu', role: 'Produce buyer', title: 'Farm Gate Produce', near: 'UBC Farm', at: [536, 1090], look: [33, '#5f7f3a', '#3a3328'], buys: { produce: 1.1, basket: 1.25, flowers: 1.15, seeds: 1 }, mod: { afternoon: 1.1, wet: 0.9 }, lines: ['Packed baskets sell best. Variety helps.', 'Market hours, I pay a little more.', 'Garden flowers too, if you grew them.'] },
