@@ -103,7 +103,7 @@ const GRASS_VERTEX = [
   '  float keep = step( aTuft.z, m.r ) * ( 1.0 - smoothstep( ' + (TILE * 0.3).toFixed(1) + ', ' + (TILE * 0.47).toFixed(1) + ', length( rel ) ) );',
   '  float fade = smoothstep( ' + (TILE * 0.1).toFixed(1) + ', ' + (TILE * 0.38).toFixed(1) + ', length( rel ) );',
   '  vColor.rgb = foliageSnow( foliageGrass( mix( vColor.rgb, uLawn, fade * 0.85 ), fract( aTuft.z * 3.7 ) ), 1.0 );',
-  '  float hgt = ( 0.08 + 0.24 * m.g ) * ( 0.6 + 0.8 * fract( aTuft.z * 7.13 ) ) * keep * ( 1.0 - fade * 0.45 );',
+  '  float hgt = ( 0.08 + 0.24 * m.g ) * ( 0.6 + 0.8 * fract( aTuft.z * 7.13 ) ) * keep * ( 1.0 - fade * 0.45 ) * ( 1.0 - 0.7 * uFoliageSnow );',
   '  transformed.xz *= keep;',
   '  transformed.y *= hgt;',
   '  if ( transformed.y > 0.0 ) {',
@@ -129,7 +129,7 @@ export function addGrass(data, group) {
   const ground = new THREE.DataTexture(heights, HN, HN, THREE.RedFormat, THREE.FloatType);
   ground.minFilter = ground.magFilter = THREE.NearestFilter;
   const uniforms = { uGrassMask: { value: tex }, uGrassBounds: { value: bounds }, uGrassOrigin: { value: new THREE.Vector2() }, uGrassHeight: { value: ground }, uGrassGround: { value: new THREE.Vector2(Infinity, Infinity) }, uLawn: { value: new THREE.Color('#86ab62') } };
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }));
+  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), { snow: false });
   const paintCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paintCompile(shader, renderer);

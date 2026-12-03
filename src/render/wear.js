@@ -99,4 +99,4 @@ export const tickWear = () => {
 };
 
 /** The avatar's material: the paint look, body paint splats and the wear patch, over vertex colours. */
-export const avatarMaterial = (paintUniforms) => hidePartsMaterial(wearMaterial(bodyPaintMaterial(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })), paintUniforms)), paintUniforms);
+export const avatarMaterial = (paintUniforms) => hidePartsMaterial(wearMaterial(bodyPaintMaterial(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), { snow: false }), paintUniforms)), paintUniforms);
