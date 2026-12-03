@@ -9,6 +9,11 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Residential streets get a concrete kerb, a grass boulevard planted with street trees and a sidewalk on each side that has no footpath yet. The sidewalk stops at cross streets and runs across driveways.
+- A phone Tips guidebook with illustrated scenarios, available from the top HUD buttons or the rebindable `/` shortcut.
+
+- Seasons on every plant, live with the game clock: fresh green and blossom in spring, deep green then dry grass in late summer, maples red and orange, oaks brown, birches yellow in fall with leaves thinning and litter under the trees, bare or sparse deciduous trees and browner grass in winter, and a light snow tint while it snows. Conifers stay green, and each tree turns on its own schedule.
+- Named OSM sites: colleges, residences, research fields and construction sites get a label, a dashed outline on the map, a Map search entry and the location readout. Saint John's College shows as the Lower Mall Precinct construction site (hoarding, crane, trailers) and Totem Field as research plots with the climate station; UBC Farm's research plots get signs, and emergency phones light up blue at night.
+- `data/campus.json` carries more OSM: a `sites` list, addresses, operators, websites, descriptions, artists, inscriptions and UBC building numbers, building entrances and path surfaces. `tools/osm-coverage.py` audits what OSM has against it; the table and schema are in `docs/OSM-COVERAGE.md`.
 - Backyard pools are real pools: tiled walls and floor with a dark waterline band, a shallow and deep end, caustics in the sun and underwater lights at night, under clear water that tints with depth, set in a stone coping and a wood, concrete or paver deck with a ladder, and often loungers and an umbrella. Shapes follow the OSM footprints.
 - `render/foliage.js`: live seasonal colour uniforms for plants (leaf colour per kind, canopy density, grass, snow and leaf litter), eased across the 8-day game seasons; `?season=` on localhost pins one.
 - Ambushes: very rarely, right as you land a fish of Epic or lower, a legendary that lives at the spot takes it and a second fight starts. Land the legendary to keep it (it shows in the room's chat as an ambush); lose it and both are gone. The server rolls it, and a first-time tip explains it. `?ambush` on localhost forces one on every offline catch.
@@ -100,6 +105,9 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Only casting, seed cabinets and Liar’s Dice show automatic lessons; leaving the activity retires its tip even if you never close it.
+- The name screen no longer builds the hidden wardrobe stage and thumbnails before you can start.
+
 - Nights are much brighter (moonlight plus a stronger blue-grey ambient fill), so paths, trees and buildings read without the flashlight. Rain and snow are now a light hint: faint, sparse streaks and flakes with none right at the camera, almost no extra fog, and at most about 15% less sunlight.
 - Two explicit clocks: `core/gametime.js` is the decorative day/night clock, and `core/realtime.js` holds the server clock and the s/min/h display every real countdown uses (docs/TIME.md, checked by `node tools/time-check.mjs`). Seed restocks, crop tends and mushroom windows now count on the server's clock, and Wreck Beach shows sunset as a game-clock time.
 - Crouch, slide and drone down move from C to Ctrl on every platform. Saves that never changed crouch follow, custom keys are kept, leaving the game in the world asks first (so a crouched W can't close the tab), and fullscreen locks the keyboard where the browser allows so Ctrl combos reach the game.
@@ -168,6 +176,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - Flip or roll is unbound by default (Alt is now the quick cursor). Saved key bindings store only what the player changed, so new defaults reach everyone else, and a new default that clashes with a custom bind ships unbound with a one-time notice.
 
 ### Fixed
+
+- The touch rod button now charges and releases a cast instead of sending the jump key.
 
 - Settings → Controls: a key clash opens a popup pointing at the slot you're binding, visible at any scroll position, and names the layer of a clash from another layer (an Always key also fires at casino tables). The duplicated Horn row is gone.
 - Server tests no longer flake on the wall clock: room feed assertions ignore frenzy lines, the frenzy test picks a frenzy with no neighbour, each test client signs up from its own IP so GUEST_LIMIT never trips, and `TEST_CLOCK=<ISO time> npm test` pins a run inside or outside a frenzy start.
