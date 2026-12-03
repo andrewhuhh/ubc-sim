@@ -26,6 +26,7 @@ export const ALL_ACTIONS = [
   { id: 'interact', label: 'Use: doors, bike, cars, seats, clubs', layer: 'always', keys: ['KeyE'] },
   { id: 'chat', label: 'Chat', layer: 'always', keys: ['KeyT', 'Enter'] },
   { id: 'phone', label: 'Phone', layer: 'always', keys: ['KeyN'] },
+  { id: 'tips', label: 'Tips guidebook', layer: 'always', keys: ['Slash'] },
   { id: 'players', label: 'Near me', layer: 'always', keys: ['Tab'] },
   { id: 'map', label: 'Map', layer: 'always', keys: ['KeyM'] },
   { id: 'north', label: 'Minimap north-up', layer: 'always', keys: ['KeyY'] },

@@ -144,7 +144,6 @@ export class BusStops {
     pushEsc(this.esc);
     unlockPointer();
     this.render();
-    this.ctx.tip?.('busStops');
   }
 
   close(quiet) {
@@ -170,7 +169,6 @@ export class BusStops {
     if (bus?.wait > 0 && bus.wait <= WAIT) {
       this.waiting = { to, from: this.near };
       pushEsc(this.stopWaiting);
-      this.ctx.tip?.('busWait');
       return;
     }
     this.ride(to, bus && !bus.wait ? bus.line : '');

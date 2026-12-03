@@ -256,7 +256,6 @@ export class Paintball {
       if (this.loan) return;
       this.showLoadout();
       stat('paintball.on');
-      this.ctx.tip?.('paintball', { vars: { aim: '<kbd>RMB</kbd> or ' + K.hint('aim'), last: 'weapon' + WEAPONS.length } });
     } else {
       this.loadout.hide();
       this.viewmodel.root.visible = false;
