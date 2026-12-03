@@ -10,7 +10,10 @@
 // heading in degrees]) and what they say (`lines`), its props (`dress`: [prop, [x, z, heading], ...args], built by
 // meetdress.js), runners warming up there (`group`: [x, z, heading] each), the checkpoint marker style (`posts`, a key of
 // meetdress.js POSTS) and the meetup area ([x, z, radius]) a lobby member has to stay in (`lot`). A car meet's loan
-// coupes are parked as world data (world/parkingdata.js `loan`).
+// coupes are parked as world data (world/parkingdata.js `loan`). A parkour line (`kind: 'parkour'`, races/lines.js) is a hidden
+// Fun-mode run: `band` gives every gate with a `y` its height band, `cue` is the start players discover ([x, z, y?]), `lobby`
+// the start zone ([x, z, radius, floor?]) a lobby member stays in, `hang` the crew hanging out there ([x, z, heading]) and
+// `rig` the fixed swing anchors along it: ['mast', x, z, roof] on a roof, ['crane', x, z, ground, height, jibX, jibZ].
 // Checkpoints come from the approved course design (handoffs/course-design/checkpoints.csv); Storm the Wall's from
 // rec/stormrules.js.
 import { WALL } from '../rec/recdata.js';
@@ -46,6 +49,21 @@ export const COURSES = [
     gates: [[-868.2, -978.8], [-1048.8, -942.4], [-1216.1, -928.9], [-1359.2, -842.7], [-1431.8, -608.4], [-1332.1, -400.5], [-1233.2, -192.9], [-1087.7, -329.3], [-1159.7, -527.4], [-1058.5, -684.9], [-956.8, -853.1]],
     meet: [-860.5, -981, -70], dress: [['flag', [-855.5, -987, -70]], ['table', [-856.5, -983, -70]]], group: [[-861, -976.5, -110], [-857, -977.5, -150], [-863.5, -984.5, -40], [-853.5, -980.5, -80]], lot: [-861, -980, 26], color: '#a6192e', posts: 'stake',
     lines: ['Saturday stairs. Down Trail 4, along the sand, up Trail 6.', 'Save something for the top flights.', 'Volunteers at the top and bottom of both staircases.'],
+  },
+  {
+    id: 'skyline', name: 'Skyline', kind: 'parkour', crew: 'Skyline crew', par: 454000, r: 8, band: 5, hidden: true,
+    gates: [[-339, -1010], { x: -380, z: -962, y: 162.6 }, { x: -500, z: -995, y: 147.3 }, { x: -545, z: -897, y: 104.5 }, { x: -650, z: -893, y: 132.5 }, { x: -667, z: -757, y: 132.5 }, { x: -773, z: -678, y: 109.1 }, { x: -835, z: -711, y: 99.9 }, { x: -700, z: -560, y: 100.5 }, { x: -565, z: -278, y: 110.4 }, { x: -714, z: -349, y: 154.6 }, { x: -835, z: -304, y: 144 }, { x: -757, z: -65, y: 148.6 }, { x: -535, z: -31, y: 147.9 }, { x: -480, z: 16, y: 148.9 }, { x: -511, z: 142, y: 112.7 }, { x: -350, z: 330, y: 94.6 }, { x: -224, z: 502, y: 144 }, { x: -66, z: 663, y: 82.7 }, { x: 250, z: 690, y: 89.5 }, { x: 548, z: 641, y: 101.8 }, { x: 693, z: 640, y: 116.3 }, { x: 958, z: 567, y: 162.1 }, { x: 977, z: 640, y: 163.4 }, { x: 992, z: 706, y: 155.1 }, { x: 1013, z: 775, y: 148.9 }, { x: 918, z: 1057, y: 141.9 }, { x: 1000, z: 1250, y: 71.3 }, { x: 1088, z: 1357, y: 80.1 }, { x: 1002, z: 1421, y: 82.2 }, { x: 1000, z: 1700, y: 56.4 }, { x: 900, z: 1800, y: 54.4 }, { x: 794, z: 1939, r: 10 }],
+    cue: [-335.5, -1006.5, 154.6], lobby: [-339, -1010, 22, 150],
+    rig: [
+      ['mast', -373, -971, 152.6], ['crane', -429, -1017, 86.6, 86, -440, -978.5], ['mast', -652, -881, 124.5], ['mast', -666.5, -757.5, 122.5],
+      ['mast', -829, -307, 134], ['crane', -798, -171, 79.3, 86, -785.6, -133], ['crane', -690, -55, 81, 85, -650.5, -49], ['mast', -500, -10, 137.8],
+      ['mast', 673, 636, 106.3], ['mast', 977, 630, 153.4], ['mast', 985, 700, 145.1], ['mast', 1000, 765, 138.9], ['crane', 971, 918, 72.2, 91, 958.3, 955.9], ['mast', 1059, 1370, 76.1],
+    ],
+  },
+  {
+    id: 'traverse', name: 'Point Grey Traverse', kind: 'parkour', crew: 'Beach crew', par: 467000, r: 8, band: 5, hidden: true,
+    gates: [[-1254, -209], { x: -1423.4, z: -491.1, y: 6.4 }, { x: -1250, z: -850, y: 80.7 }, { x: -1180, z: -950, y: 81.8 }, { x: -1108, z: -991, y: 89.5 }, { x: -962, z: -1204, y: 78.1 }, { x: -900, z: -1340, y: 51.5 }, { x: -896, z: -1439, y: 7.9 }, { x: -624.5, z: -1656.6, y: 5.2 }, { x: -390.5, z: -1917.5, y: 5.4 }, { x: -92.2, z: -2091.3, y: 5.3 }, { x: 175, z: -2125, y: 8.2 }, { x: 400, z: -2075, y: 9.5 }, { x: 650, z: -2040, y: 3.5 }, { x: 860, z: -1990, y: 7.1 }, { x: 870, z: -1860, y: 47.7 }, { x: 893.5, z: -1561.4, y: 67.8 }, { x: 1008.5, z: -1254.4, y: 80.5 }, { x: 1150.6, z: -1008.5, y: 87.1 }, { x: 1100, z: -560, y: 98.2 }, { x: 1070, z: -390, y: 105.5 }, { x: 1132.3, z: -60.6, y: 104.7 }, { x: 1150.4, z: 240.7, r: 10 }],
+    cue: [-1251.5, -205], hang: [[-1257.5, -212, 40], [-1255.5, -214.5, 10]], lobby: [-1254, -209, 30],
   },
   ...stormCourses(WALL.top),
 ];

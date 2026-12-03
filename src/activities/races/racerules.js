@@ -10,9 +10,10 @@ export const GRACE = { min: 60000, k: 0.25 };
 /** When a lobby opened at `opened` starts: `lobby` ms later, or `rush` ms after everyone got ready (`allReady`) if sooner. */
 export const lobbyEnd = (opened, allReady, { lobby, rush }) => (allReady == null ? opened + lobby : Math.min(opened + lobby, allReady + rush));
 
-const gate = (g, r) => {
+const gate = (g, r, band) => {
   const o = Array.isArray(g) ? { x: g[0], z: g[1] } : { ...g };
   o.r ??= r ?? GATE.hit;
+  if (o.y != null && band != null) o.band ??= band;
   return o;
 };
 
@@ -30,7 +31,7 @@ const version = (seq) => {
 export function course(id) {
   const t = COURSES.find((c) => c.id === id);
   if (!t) return null;
-  const gates = t.gates.map((g) => gate(g, t.r));
+  const gates = t.gates.map((g) => gate(g, t.r, t.band));
   let seq;
   if (t.passes) {
     const out = gates.slice(1), back = gates.slice(0, -1).reverse();
@@ -56,4 +57,20 @@ export function crossing(a, b, g) {
   if (g.band != null && g.y != null && !(Math.abs(y - g.y) <= g.band)) return -1;
   if (g.floor != null && !(y >= g.floor)) return -1;
   return t;
+}
+
+/** The parkour lines as segments [ax, az, bx, bz], start to finish, for nearLine. */
+const LINES = COURSES.filter((c) => c.kind === 'parkour').flatMap((c) => c.gates.slice(1).map((g, i) => {
+  const a = c.gates[i], [ax, az] = Array.isArray(a) ? a : [a.x, a.z], [bx, bz] = Array.isArray(g) ? g : [g.x, g.z];
+  return [ax, az, bx, bz];
+}));
+
+/** Whether (x, z) is within pad m of a parkour line, where swing anchors must not depend on the graphics preset. */
+export function nearLine(x, z, pad = 60) {
+  for (const [ax, az, bx, bz] of LINES) {
+    if (x < Math.min(ax, bx) - pad || x > Math.max(ax, bx) + pad || z < Math.min(az, bz) - pad || z > Math.max(az, bz) + pad) continue;
+    const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    if (Math.hypot(ax + dx * t - x, az + dz * t - z) < pad) return true;
+  }
+  return false;
 }

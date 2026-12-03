@@ -53,6 +53,7 @@ export const RULES = {
   totempong: (p) => ({ played: 'sum', wins: 'sum', margin: 'max', rally: 'max' })[p[0]] || 'local',
   trail6: (p) => (p.length === 1 && p[0] === 'times' ? (l, s) => union(l, s).sort((a, b) => a.t - b.t).slice(0, 5) : 'local'),
   trials: (p) => (p.length === 1 ? record('t', true) : 'local'),
+  lines: (p) => (p[0] === 'found' ? 'union' : 'local'),
   hopBest: () => 'min',
   busstops: () => 'union',
   funbest: (p) => (p[0] === 'speed' || p[0] === 'air' ? 'max' : 'local'),
