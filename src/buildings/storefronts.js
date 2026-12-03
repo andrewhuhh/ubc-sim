@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
+import { withGlass } from '../render/glass.js';
 import { addEmitter } from '../render/emitters.js';
 import { pointInRing } from '../world/physics.js';
 import { heightAt, baseOf } from '../world/terrain.js';
@@ -216,7 +217,7 @@ export function addStorefronts({ data, group }) {
   const frameMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
   const [inDay, inLit] = interiorTexture();
   inDay.wrapS = inLit.wrapS = THREE.RepeatWrapping;
-  const glassMat = paintMaterial(new THREE.MeshStandardMaterial({ map: inDay, emissiveMap: inLit, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: 0.3 }));
+  const glassMat = withGlass(paintMaterial(new THREE.MeshStandardMaterial({ map: inDay, emissiveMap: inLit, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: 0.3 })));
   const signMat = paintMaterial(new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: 0.6 }));
   const meshes = [[frame, TRIM_ATTRS, frameMat], [glass, SIGN_ATTRS, glassMat], [signs, SIGN_ATTRS, signMat]].map(([acc, spec, mat]) => {
     const m = new THREE.Mesh(geometryFrom(spec, [acc.arrays()]), mat);

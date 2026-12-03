@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
+import { GLASS, GLASS_GLSL, glassEmission } from '../render/glass.js';
 import { obb, at } from '../landmarks/landmarks.js';
 import { pointInRing } from '../world/physics.js';
 import { isClear } from '../world/clear.js';
@@ -259,16 +260,17 @@ function farFacadeMaterial(maps, lits, aniso) {
   const paint = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     paint(shader, renderer);
-    Object.assign(shader.uniforms, { uFacade, uFacadeLit });
+    Object.assign(shader.uniforms, { uFacade, uFacadeLit }, GLASS);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + FAR_FACADE_VERT)
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFarStyle = aStyle;\nvFarUv = uv;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FAR_FACADE_FRAG)
+      .replace('void main() {', GLASS_GLSL + '\nvoid main() {')
       .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor *= texture( uFacade, vec3( vFarUv, vFarStyle ) );')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif ( vFarStyle == ' + glass + ' ) roughnessFactor = 0.35;\nif ( vFarStyle == ' + roof + ' ) roughnessFactor = 0.9;')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif ( vFarStyle == ' + glass + ' ) metalnessFactor = 0.25;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= texture( uFacadeLit, vec3( vFarUv, vFarStyle ) ).rgb;');
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif ( vFarStyle == ' + glass + ' ) metalnessFactor = 0.1;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= texture( uFacadeLit, vec3( vFarUv, vFarStyle ) ).rgb;\n' + glassEmission(0.4, 'vFarStyle == ' + glass));
   };
   return mat;
 }

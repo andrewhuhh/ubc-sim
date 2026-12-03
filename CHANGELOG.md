@@ -143,6 +143,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Glass reads as glass by day: windows, curtain walls, storefronts and landmark glazing reflect a hazy horizon, drifting clouds and a dark skyline band, each pane tilted slightly differently, and interiors dim at grazing angles instead of glowing as flat white boxes. Nights are unchanged; Low keeps the old flat tint.
 - Fewer draw calls around Main Mall and over campus (about 75 fewer at each): the clock tower's faces and tick marks and the flagpoles' poles and bases are merged into the landmark meshes, empty kerbside cart meshes are hidden, and with `?tiles=1` each ground tile is one mesh.
 - Your bike no longer appears on the minimap or map, and it no longer spawns when you load in; call it with the bike key.
 - Faster, smoother load: the world is no longer drawn behind the title backdrop while shaders warm up. Each hidden frame blocked on every program still compiling, which stalled the name and look screens and, on software rendering, doubled the time until Play works (about 50 s down to 25 s on the cloud VM).
