@@ -3,7 +3,6 @@ import { FABLED } from '../../activities/fishing/fableddata.js';
 import { FUNGI } from '../../activities/foraging/fungiloot.js';
 import { ARCHERY, GUNCLUB, CAIRN, HACKATHON } from '../../activities/clubs/clubdata.js';
 import { TOTEM, WALL, TRAIL6 } from '../../activities/rec/recdata.js';
-import { TRIALS } from '../../activities/trials/trialroutes.js';
 import { FEST } from '../../activities/venues/venuedata.js';
 import { SHOPS } from '../../activities/shops/shopdata.js';
 
@@ -49,7 +48,6 @@ const biggest = (S) => {
   for (const [id, e] of Object.entries(S.fish.species || {})) if (!b || e.kg > b.kg) b = { kg: e.kg, it: LOOT.find((x) => x.id === id) };
   return b?.it && b.kg ? b.it.name + ', ' + b.kg.toFixed(1) + ' kg' : null;
 };
-const trialT = (S, id) => S.trials?.[id]?.t;
 const sites = (S) => Object.keys(S.st).filter((k) => k.startsWith('photo.site.')).length;
 
 export const ACTIVITIES = [
@@ -172,26 +170,6 @@ export const ACTIVITIES = [
       { id: 'trail1', label: 'Top of the stairs', got: (S) => !!S.trail6.times?.length },
       { id: 'trailsun', label: 'Sunset climb', got: (S) => !!S.trail6.times?.some((x) => x.sunset) },
       { id: 'trailfast', label: 'Beat the locals', got: (S) => S.trail6.times?.[0]?.t < Math.min(...TRAIL6.locals.map((l) => l[1])) },
-    ],
-  },
-  {
-    id: 'trials', name: 'Time trials', sketch: 'trials', at: TRIALS[0].gates[0], where: TRIALS.map((t) => t.name).join(', ') + '.',
-    rumour: 'There are start gates painted on the road by Main Mall.',
-    did: (S) => TRIALS.some((t) => trialT(S, t.id) != null),
-    bests: (S) => TRIALS.map((t) => trialT(S, t.id) != null && [t.name, clock(trialT(S, t.id) / 1000)]),
-    stamps: [
-      { id: 'trial1', label: 'First finish', got: (S) => TRIALS.some((t) => trialT(S, t.id) != null) },
-      { id: 'trialall', label: 'Every route', got: (S) => TRIALS.every((t) => trialT(S, t.id) != null) },
-    ],
-  },
-  {
-    id: 'hop', name: 'Fountain hop', sketch: 'fountain', where: 'Every fountain on campus, as fast as you can.',
-    rumour: 'Somebody claims they hit every fountain on campus in one go.',
-    did: (S) => S.hop != null,
-    bests: (S) => [S.hop != null && ['Best run', clock(S.hop / 1000)]],
-    stamps: [
-      { id: 'hop1', label: 'Every fountain', got: (S) => S.hop != null },
-      { id: 'hopfast', label: 'Under 3:00', got: (S) => S.hop != null && S.hop < 180000 },
     ],
   },
   {

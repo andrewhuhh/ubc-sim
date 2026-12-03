@@ -50,8 +50,7 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Horse races and the "Off in" countdown | `CASINO.race`, `casino/derby.js` | 2 min, bets 75 s, off 80 s | R |
 | Poker turn clock | `server/poker.js` | 20 s | R |
 | Coin flip answer window and cooldown | `DUEL`, `server/duel.js` | 20 s, 10 s | R |
-| Multiplayer race lobby, countdown, grace, cap | `RACE`, `server/race.js`, `trials/timetrials.js` | 90 s / 10 s, 3 s, 60 s, 10 min | R |
-| Time trial countdown and result card | `TRIAL` in `trials/trialroutes.js` | 3 s, 9 s | R (local) |
+| Multiplayer race lobby, countdown, grace, cap | `RACE`, `server/race.js` | 90 s / 10 s, 3 s, 60 s, 10 min | R |
 | Study sessions | `STUDY`, `server/study.js`, `study/study.js` | 25 or 50 min, beat 45 s, gap 3 min, 4 a Vancouver day | R |
 | Crop tend | `TEND_MS` in `farm/farmloot.js`, `economy/actions.js`, `farm/farming.js` | 5 min | R |
 | Seed restock and wine windows | `farm/farming.js` | 3 h, 6 h | R |
@@ -63,7 +62,7 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Payout meters | `PAYOUTS`, `FINDS` in `economy/actions.js` | per minute | R |
 | Club rounds (cairn repaint, hackathon) | `CAIRN`, `HACKATHON` in `clubs/clubdata.js` | 70 s, 75 s | R (local) |
 | Wreck Beach sunset bonus | `rec/wreckbeach.js` | climb within 2 min of warming up | R (local); the sunset window itself is G |
-| Stopwatches (Storm the Wall, Trail 6, time trials, gun club) | `kit/venuekit.js` `fmtClock`, `trials/timetrials.js`, `clubs/gunclub.js` | m:ss.t, s.ss | R (local) |
+| Stopwatches (Storm the Wall, Trail 6, gun club) | `kit/venuekit.js` `fmtClock`, `clubs/gunclub.js` | m:ss.t, s.ss | R (local) |
 | Paintball fire rate, reload, weapon swap | `combat/weapondata.js`, `combat/paintball.js` | seconds | R (local) |
 | Breakable prop respawn | `RESPAWN` in `world/propdata.js` | 60–120 s | R (local) |
 | Chat rate limit and mute | `net/chat.js` | one a second, 60 s | R |
