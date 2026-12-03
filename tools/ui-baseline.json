@@ -13,15 +13,15 @@
     "colour": 55
   },
   "style.css": {
-    "font-size": 27,
+    "font-size": 21,
     "duration": 22,
     "z-index": 3,
-    "spacing": 112,
-    "offset": 33,
-    "size": 110,
-    "radius": 43,
+    "spacing": 83,
+    "offset": 26,
+    "size": 108,
+    "radius": 31,
     "font-family": 3,
-    "colour": 328
+    "colour": 324
   },
   "touch.css": {
     "offset": 25,
