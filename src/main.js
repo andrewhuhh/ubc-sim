@@ -56,6 +56,8 @@ import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
 import { CarMeets } from './activities/races/carmeets.js';
 import { MEET_PLACES } from './activities/races/coursedata.js';
+import { ParkourLines } from './activities/races/lines.js';
+import { nearLine } from './activities/races/racerules.js';
 import { ZONES } from './activities/fishing/fishzones.js';
 import { RODS } from './activities/fishing/roddata.js';
 import { SHOPS, CARTS } from './activities/shops/shopdata.js';
@@ -105,7 +107,7 @@ import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, rename as renameAccount, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
@@ -238,7 +240,7 @@ setStatus('Building campus…');
 setProgress(0.75);
 await new Promise((r) => setTimeout(r, 30));
 
-plantRealTrees(data);
+plantRealTrees(data, nearLine);
 data.trees = data.trees.filter((t) => !inArcheryLanes(t[0], t[1]));
 const UBC = DISTRICT === 'ubc';
 const farmPlan = UBC ? prepareFarm(data) : null;
@@ -457,9 +459,10 @@ const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9
 const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, host: () => $('tip-stack') });
 const meets = UBC ? new CarMeets({ scene, data, player: P, sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
-K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby }));
+const lines = UBC ? new ParkourLines({ scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby || !!lines.lobby }));
 dismissable($('toast'), undefined, false);
-dismissable($('run'), () => { if (meets.result) meets.result.until = 0; $('run').hidden = true; });
+dismissable($('run'), () => { if (meets.result) meets.result.until = 0; if (lines.result) lines.result.until = 0; $('run').hidden = true; });
 const props = new Props({ scene, camera, sound });
 const drive = new Driving({
   props,
@@ -471,7 +474,7 @@ const drive = new Driving({
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
-const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound, ghost: () => meets.ghost() }) : NO_TRAFFIC;
+const traffic = UBC ? new Traffic({ scene, data, vehicles: world.vehicles, busy: busyAt, riders, sound, ghost: () => meets.ghost() || lines.ghost() }) : NO_TRAFFIC;
 drive.ctx.kinematic = () => traffic.moving();
 busStops.ctx.next = (x, z) => traffic.next(x, z, serverClock.now());
 net.on('veh', (d) => drive.placed(d));
@@ -686,7 +689,7 @@ addEventListener('keydown', (e) => {
     avatar.wave();
     net.send('emote', 'wave');
   }
-  if (K.is(e, 'ready') && meets.toggleReady()) return;
+  if (K.is(e, 'ready') && (meets.toggleReady() || lines.toggleReady())) return;
   if (K.is(e, 'flashlight')) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
@@ -1336,6 +1339,7 @@ function resolveTarget() {
   if (fishing.prompt) return { prompt: fishing.prompt };
   if (seats.prompt) return { prompt: seats.prompt, act: () => seats.find() && seats.sit() };
   if (meets.prompt) return { prompt: meets.prompt, act: () => meets.act() };
+  if (lines.prompt) return { prompt: lines.prompt, act: () => lines.act() };
   if (farming.prompt) return { prompt: farming.prompt, act: () => farming.act() };
   return null;
 }
@@ -1385,7 +1389,7 @@ const markers = () => ({
   ...farming.markers(),
   ...fishing.markers(),
   waypoints: waypoints.markers(),
-  checkpoints: meets.checkpoints() || [],
+  checkpoints: meets.checkpoints() || lines.checkpoints() || [],
 });
 
 const fullMap = new FullMap($('map'), mapTiles, {
@@ -1574,7 +1578,7 @@ updateClock();
 const wildlife = new Wildlife({ scene, data, physics, sound, frenzies: () => fishing.frenzies?.live });
 const seascape = new Seascape({ scene, sound });
 bootMark('systems');
-const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
+const warmMaterials = [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
 const warming = warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene });
 let last = performance.now();
 let wetReady = false;
@@ -1744,6 +1748,7 @@ function frame(now) {
   busStops.update();
   prof.lap('transit');
   meets.update(dt);
+  lines.update(dt);
   prof.lap('races');
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');

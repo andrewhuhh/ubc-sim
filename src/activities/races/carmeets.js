@@ -248,7 +248,7 @@ export class CarMeets {
     run.record = prev == null || ms < prev;
     if (run.record) {
       this.best[run.route.id] = { t: Math.round(ms) };
-      saves.set('trials', this.best);
+      saves.set('trials', { ...(saves.get('trials') || {}), [run.route.id]: { t: Math.round(ms) } });
     }
   }
 
@@ -335,7 +335,8 @@ export class CarMeets {
   hud() {
     const el = $('run');
     if (!this.panel()) {
-      if (!el.hidden) {
+      if (!el.hidden && el.dataset.by === 'meets') {
+        delete el.dataset.by;
         delete el.dataset.lobby;
         el.removeAttribute('data-live');
         el.hidden = true;
@@ -343,6 +344,7 @@ export class CarMeets {
       return;
     }
     el.hidden = false;
+    el.dataset.by = 'meets';
     const run = this.run, lob = !run && this.lobby, res = !run && !lob && this.result;
     const route = run?.route || lob?.route || res.route, P = this.ctx.player.pos;
     let time = '', rows = '', foot = '';
