@@ -361,7 +361,7 @@ export function addLandmarks({ data, group, paint }) {
     darkMetal: M('#4b5257', { roughness: 0.5, metalness: 0.4 }),
     white: M('#f2f0ea', { roughness: 0.5 }),
     black: M('#1e1e1e', { roughness: 0.6 }),
-    bronze: M('#8c6a3f', { metalness: 0.7, roughness: 0.35 }),
+    bronze: M('#8c6a3f', { metalness: 0.35, roughness: 0.45 }),
     wood: M('#6d4d33'),
     hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
     soil: M('#5b4636', { roughness: 1 }),
