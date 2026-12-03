@@ -1,0 +1,176 @@
+/*
+  UBC Simulator design tokens. The single source for every size, colour, layer and timing in the UI.
+  Component CSS (ui.css, style.css, touch.css, feature CSS) reads these; it doesn't invent raw values.
+  Rules for using them are in docs/ARCHITECTURE.md (UI rules); the kit page is ui-kit.html.
+
+  Spacing      --ui-s0 .. --ui-s7     2, 4, 8, 12, 16, 24, 32, 48 px (4 px base, s0 is the half step)
+  Type         --ui-t-2xs .. --ui-t-3xl  10, 11.5, 12.5, 14, 15.5, 17, 20, 26, 32 px
+               --ui-lh-1, -tight, -body, -loose   1, 1.2, 1.35, 1.5
+               --ui-w-regular, -medium, -bold, -heavy   500, 600, 700, 800
+  Radii        --ui-r-xs, -sm, -r, -lg, -xl, -pill   4, 6, 10, 14, 20 px, pill
+               Nesting: a surface sets --ui-r-outer and --ui-pad; children use --ui-r-inner
+               (outer radius minus padding, never below --ui-r-xs), so nested corners stay concentric.
+  Borders      --ui-bw-hair, --ui-bw, --ui-bw-strong, --ui-bw-key   1, 1.5, 2, 3 px
+  Elevation    --ui-shadow-0 (flat), -sm (raised: chips, cards), --ui-shadow (floating: panels, popovers),
+               -lg (modal: phone, dialogs), --ui-ring (focus)
+  Scrims       --ui-scrim-1 .. -3 (light, medium, heavy), --ui-blur-sm, --ui-blur
+  Layers       --ui-z-world < -hud < -hud-over < -panel < -overlay < -toast < -top < -debug
+  Colour       paper / ink pairs below; every text-on-surface pair listed under "Text pairs" passes WCAG AA (4.5:1).
+  Motion       --ui-dur-1 .. -5   80, 150, 220, 350, 500 ms (press, hover/toggle, small enter, panel, large)
+               --ui-ease-out, -in, -in-out, -spring; all durations drop to 0 under reduced motion
+               (prefers-reduced-motion, or .ui-reduce-motion on <html>)
+  Breakpoints  phone <= 600px wide, compact <= 900px wide, short <= 500px tall (media queries can't read
+               variables, so use these literal values)
+  Safe area    --ui-safe-t/-r/-b/-l, --ui-edge (HUD inset from the screen edge, safe-area aware)
+  Touch        --ui-hit (44 px on touch, 32 px with a mouse), --ui-hit-touch
+*/
+:root {
+  --ui-s0: 2px;
+  --ui-s1: 4px;
+  --ui-s2: 8px;
+  --ui-s3: 12px;
+  --ui-s4: 16px;
+  --ui-s5: 24px;
+  --ui-s6: 32px;
+  --ui-s7: 48px;
+
+  --ui-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ui-t-2xs: 10px;
+  --ui-t-xs: 11.5px;
+  --ui-t-sm: 12.5px;
+  --ui-t-md: 14px;
+  --ui-t-ml: 15.5px;
+  --ui-t-lg: 17px;
+  --ui-t-h: 20px;
+  --ui-t-xl: 26px;
+  --ui-t-3xl: 32px;
+  --ui-lh-1: 1;
+  --ui-lh-tight: 1.2;
+  --ui-lh-body: 1.35;
+  --ui-lh-loose: 1.5;
+  --ui-w-regular: 500;
+  --ui-w-medium: 600;
+  --ui-w-bold: 700;
+  --ui-w-heavy: 800;
+
+  --ui-r-xs: 4px;
+  --ui-r-sm: 6px;
+  --ui-r: 10px;
+  --ui-r-lg: 14px;
+  --ui-r-xl: 20px;
+  --ui-r-pill: 999px;
+  --ui-r-outer: var(--ui-r-lg);
+  --ui-pad: var(--ui-s3);
+  --ui-r-inner: max(var(--ui-r-xs), calc(var(--ui-r-outer) - var(--ui-pad)));
+
+  --ui-bw-hair: 1px;
+  --ui-bw: 1.5px;
+  --ui-bw-strong: 2px;
+  --ui-bw-key: 3px;
+
+  --ui-paper: #fbf7ee;
+  --ui-paper-2: #f1eadb;
+  --ui-paper-a: rgba(251, 247, 238, 0.9);
+  --ui-white: #fff;
+  --ui-navy: #002145;
+  --ui-navy-2: #0b3363;
+  --ui-ink: #1a2a44;
+  --ui-ink-2: #5b6478;
+  --ui-ink-3: #8b8f9a;
+  --ui-line: rgba(0, 33, 69, 0.62);
+  --ui-line-soft: rgba(0, 33, 69, 0.13);
+  --ui-gold: #f2a900;
+  --ui-gold-ink: #8a5d00;
+  --ui-gold-soft: rgba(242, 169, 0, 0.22);
+  --ui-red: #c8102e;
+  --ui-green: #2e8f5a;
+  --ui-green-ink: #226f45;
+  --ui-blue: #0a63c9;
+  --ui-shade: rgba(12, 22, 42, 0.8);
+  --ui-on-shade: #fbf7ee;
+  --ui-on-shade-2: rgba(251, 247, 238, 0.72);
+  --ui-line-on-shade: rgba(251, 247, 238, 0.18);
+  --ui-paper-hi: #fffdf8;
+  --ui-gold-hi: #ffd36b;
+  --ui-friend: #7dff9b;
+  --ui-up-hi: #8ef09a;
+  --ui-down-hi: #ff9a8f;
+  --ui-alert: #ff3b30;
+  --ui-glass: rgba(10, 22, 42, 0.26);
+  --ui-glass-hover: rgba(10, 22, 42, 0.45);
+  --ui-glass-line: rgba(255, 255, 255, 0.28);
+  /*
+    Text pairs (contrast on the surface, WCAG AA needs 4.5):
+      ink on paper 13.5, navy on paper 15.1, ink-2 on paper 5.6, ink-2 on paper-2 4.95,
+      gold-ink on paper 5.4, red on paper 5.5, green-ink on paper 5.7, navy on gold 8.0,
+      paper on navy 15.1, on-shade on shade about 11.
+    Over the world, always with --ui-hud-shadow: paper, gold-hi, friend, up-hi and down-hi.
+    Not for text: ink-3 (3.0, disabled and decorative only), gold (1.9, fills only), green (3.8, fills and meters).
+  */
+
+  --ui-border: var(--ui-bw) solid var(--ui-line);
+  --ui-shadow-0: none;
+  --ui-shadow-sm: 0 2px 0 rgba(0, 33, 69, 0.22), 0 3px 10px rgba(6, 14, 30, 0.16);
+  --ui-shadow: 0 3px 0 rgba(0, 33, 69, 0.22), 0 10px 28px rgba(6, 14, 30, 0.24);
+  --ui-shadow-lg: 0 4px 0 rgba(0, 33, 69, 0.2), 0 24px 60px rgba(0, 8, 24, 0.45);
+  --ui-ring: 0 0 0 3px var(--ui-gold-soft);
+  --ui-hud-shadow: 0 0 2px rgba(0, 14, 36, 0.95), 0 1px 3px rgba(0, 14, 36, 0.85), 0 0 10px rgba(0, 14, 36, 0.45);
+  --ui-focus: 2px solid var(--ui-gold);
+
+  --ui-scrim-1: rgba(6, 14, 30, 0.18);
+  --ui-scrim-2: rgba(6, 14, 30, 0.38);
+  --ui-scrim-3: rgba(6, 14, 30, 0.62);
+  --ui-blur-sm: 6px;
+  --ui-blur: 8px;
+
+  --ui-z-world: 1;
+  --ui-z-hud: 2;
+  --ui-z-hud-over: 5;
+  --ui-z-panel: 10;
+  --ui-z-overlay: 20;
+  --ui-z-toast: 25;
+  --ui-z-top: 30;
+  --ui-z-debug: 50;
+
+  --ui-dur-1: 80ms;
+  --ui-dur-2: 150ms;
+  --ui-dur-3: 220ms;
+  --ui-dur-4: 350ms;
+  --ui-dur-5: 500ms;
+  --ui-ease-out: cubic-bezier(0.2, 0.8, 0.25, 1);
+  --ui-ease-in: cubic-bezier(0.45, 0, 0.8, 0.4);
+  --ui-ease-in-out: cubic-bezier(0.45, 0, 0.25, 1);
+  --ui-ease-spring: cubic-bezier(0.2, 1.4, 0.4, 1);
+
+  --ui-safe-t: env(safe-area-inset-top, 0px);
+  --ui-safe-r: env(safe-area-inset-right, 0px);
+  --ui-safe-b: env(safe-area-inset-bottom, 0px);
+  --ui-safe-l: env(safe-area-inset-left, 0px);
+  --ui-edge: var(--ui-s4);
+  --ui-hit-touch: 44px;
+  --ui-hit: 32px;
+
+  --ui-scroll: rgba(0, 33, 69, 0.26);
+  --ui-scroll-hover: rgba(0, 33, 69, 0.5);
+
+  --ui-panel-w: min(380px, calc(100vw - 32px));
+  --ui-panel-wide: min(640px, 50vw);
+}
+@media (pointer: coarse) { :root { --ui-hit: var(--ui-hit-touch); } }
+@media (max-width: 600px) { :root { --ui-edge: var(--ui-s3); } }
+@media (prefers-reduced-motion: reduce) {
+  :root { --ui-dur-1: 0ms; --ui-dur-2: 0ms; --ui-dur-3: 0ms; --ui-dur-4: 0ms; --ui-dur-5: 0ms; }
+}
+:root.ui-reduce-motion { --ui-dur-1: 0ms; --ui-dur-2: 0ms; --ui-dur-3: 0ms; --ui-dur-4: 0ms; --ui-dur-5: 0ms; }
+
+.ui-ink, .ui-toast, .ui-tip, #chat { --ui-scroll: rgba(251, 247, 238, 0.3); --ui-scroll-hover: rgba(251, 247, 238, 0.55); }
+::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { border-radius: var(--ui-r-pill); background: var(--ui-scroll); }
+::-webkit-scrollbar-thumb:hover { background: var(--ui-scroll-hover); }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+@supports (-moz-appearance: none) {
+  * { scrollbar-width: thin; scrollbar-color: var(--ui-scroll) transparent; }
+  *:hover { scrollbar-color: var(--ui-scroll-hover) transparent; }
+}
+
