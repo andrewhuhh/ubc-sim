@@ -58,8 +58,8 @@ Counts are OSM features with the tag (nodes, ways and relations, the whole bbox 
 | Barriers | barrier=fence / wall / gate / retaining_wall / chain | 282 | 0 | 0 | not kept (fences and gates: UBCS-122) |
 | Barriers | barrier=hedge | 101 | 0 | 0 | not kept (vegetation: UBCS-121) |
 | Barriers | barrier=kerb | 627 | 0 | 626 | furniture.kerb (size: 0 flush, 1 lowered, 2 raised, 3 rolled, +10 with tactile paving), drawn at the nearest road edge by world/kerbs.js; suburban kerb runs (world/streets.js) already break at crossings |
-| Vegetation | natural=tree | 933 | 25904 | 25904 | trees (OSM trees plus scattered wood and park trees; species: UBCS-121) |
-| Vegetation | natural=tree_row / shrubbery / scrub / wetland | 54 | 21 | 21 | areas t=scrub; tree rows not kept (UBCS-121) |
+| Vegetation | natural=tree | 933 | 25904 | 25904 | trees (OSM trees plus scattered wood and park trees); species/genus tags (106 trees) set the species index, the rest are picked in world/trees.js |
+| Vegetation | natural=tree_row / shrubbery / scrub / wetland | 54 | 21 | 35 | areas t=scrub; the 14 tree rows become veg.trees crowns every 7 m along the line (vegetation build) |
 | Other | power=* | 125 | 0 | 105 | power.l (17 line and minor_line ways), power.s (4 substations), furniture.pole (78) and furniture.transformer (6); drawn by world/utilities.js as poles, wires, substations and transformers |
 | Road control and road attributes | highway=traffic_signals | 39 | 0 | 13 | ctl.sig: signal nodes grouped into junctions (kept counts junctions) with their legs; HAWK and mid-block signals go to ctl.ped |
 | Road control and road attributes | crossing=traffic_signals / pedestrian_signals | 99 | 0 | 59 | ctl.ped (pedestrian signal heads) |

@@ -135,6 +135,28 @@ COMPASS = {"N": 0, "NNE": 22.5, "NE": 45, "ENE": 67.5, "E": 90, "ESE": 112.5, "S
            "S": 180, "SSW": 202.5, "SW": 225, "WSW": 247.5, "W": 270, "WNW": 292.5, "NW": 315, "NNW": 337.5}
 
 
+TREE_GENUS = {"quercus": 0, "ulmus": 0, "platanus": 0, "fagus": 0, "tilia": 0, "fraxinus": 0, "acer": 1, "betula": 1, "liquidambar": 1,
+              "cercidiphyllum": 2, "prunus": 2, "malus": 2, "magnolia": 2, "cornus": 2, "pseudotsuga": 3, "abies": 3, "picea": 3,
+              "pinus": 3, "tsuga": 3, "thuja": 4, "chamaecyparis": 4, "cupressus": 4, "sequoiadendron": 4}
+TREE_SMALL = {"acer palmatum": 2, "japanese maple": 2}
+
+
+def tree_species(tags):
+    """Index into world/trees.js SPECIES (oak, maple, ornamental, fir, cedar) from species/genus tags, or None."""
+    names = [(tags.get(k) or "").strip().lower() for k in ("species", "genus", "species:en")]
+    for n in names:
+        if n in TREE_SMALL:
+            return TREE_SMALL[n]
+    for n in names:
+        if n and n.split()[0] in TREE_GENUS:
+            return TREE_GENUS[n.split()[0]]
+    en = names[2]
+    for word, sp in (("oak", 0), ("maple", 1), ("fir", 3), ("cedar", 4)):
+        if word in en:
+            return sp
+    return None
+
+
 def furniture_kind(tags):
     if tags.get("indoor") == "yes" or tags.get("location") in ("indoor", "underground") or num(tags.get("level") or 0) not in (0, None):
         return None
@@ -1099,7 +1121,11 @@ def main():
             x, z = project(el["lat"], el["lon"])
             if CLIP.contains(Point(x, z)):
                 conifer = tags.get("leaf_type") == "needleleaved" or (tags.get("leaf_type") != "broadleaved" and rng.random() < 0.45)
-                trees.append([round(x, 1), round(z, 1), round(rng.uniform(0.8, 1.3), 2), 1 if conifer else 0])
+                tree = [round(x, 1), round(z, 1), round(rng.uniform(0.8, 1.3), 2), 1 if conifer else 0]
+                sp = tree_species(tags)
+                if sp is not None:
+                    tree[3:] = [1 if sp >= 3 else 0, sp]
+                trees.append(tree)
 
         is_monument = tags.get("historic") in ("monument", "memorial") and tags.get("name") and el["type"] == "node"
         if tags.get("amenity") == "fountain" or tags.get("man_made") == "flagpole" or is_monument or tags.get("tourism") in ("artwork", "attraction", "museum", "viewpoint"):

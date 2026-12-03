@@ -167,6 +167,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- OSM trees tagged with a species or genus (106, mostly red oaks) grow as that species, oak, maple, ornamental, fir or cedar, instead of a random pick.
 - The Predator Live-Bait Rig now costs $699, casts half again as far and only fishes salt water; the Long-Cast Surf Rod's perfect cast reaches 60 m so it still casts furthest.
 - Fishing: Legendary bites are a little more common in the Nitobe and Botanical Garden ponds (0.6% to 0.9%), and you can't cast with a full backpack, so a catch is never lost to it.
 - Face a student, visitor or activity host and press E to interact; G still waves. Conversations now draw on the speaker’s role, routine and actual companions.
