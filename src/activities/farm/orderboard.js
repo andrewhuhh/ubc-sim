@@ -20,6 +20,10 @@ import { SLOTS, orderAt, windowOf, endsAt, keyOf, pickFor, payOf } from './order
 const SCALE = 1.3, SLIP_W = 0.4, SLIP_H = 0.52, SLIP_Y = 1.66, SLIP_Z = -0.4, AIM = 0.3, CRATE = 6;
 const short = (c) => money(c).replace(/\.00$/, '');
 const _v = new THREE.Vector3();
+const drop = (p) => {
+  p.obj.removeFromParent();
+  p.obj.children[0]?.userData.dispose?.();
+};
 
 const chalk = (g, text, x, y, size, color = '#f4f1e8', align = 'left', max) => {
   g.font = '700 ' + size + 'px system-ui, sans-serif';
@@ -259,7 +263,7 @@ export class OrderBoard {
     g.rotation.y = this.pile.length * 1.7;
     this.root.add(g);
     this.pile.push({ obj: g, t: 0 });
-    if (this.pile.length > CRATE) this.pile.shift().obj.removeFromParent();
+    if (this.pile.length > CRATE) drop(this.pile.shift());
     this.pile.forEach((p, i) => p.obj.position.set(this.crate.x - 0.12 + (i % 3) * 0.12, this.crate.y, this.crate.z - 0.06 + Math.floor(i / 3) * 0.12));
   }
 
@@ -279,6 +283,6 @@ export class OrderBoard {
       t.mesh.scale.setScalar(1 + t.lift * 0.12);
     }
     for (const p of this.pile) p.t += dt;
-    while (this.pile.length && this.pile[0].t > 180) this.pile.shift().obj.removeFromParent();
+    while (this.pile.length && this.pile[0].t > 180) drop(this.pile.shift());
   }
 }
