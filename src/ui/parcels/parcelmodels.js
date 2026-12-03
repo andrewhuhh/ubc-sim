@@ -3,6 +3,7 @@
 // shows as until the garment builder is wired in. Colours come from the box lineup and the catalog.
 import * as THREE from 'three';
 import { readable } from '../../render/paint.js';
+import { drawIcon } from '../kit/icons.js';
 import { BANDS, BOX } from '../../player/cosmeticdata.js';
 
 const P = { w: 0.4, h: 0.24, d: 0.3 };
@@ -224,10 +225,8 @@ export function rareTexture() {
   g.strokeStyle = '#ffd75a';
   g.strokeRect(3, 3, 90, 122);
   g.fillStyle = '#fffbe8';
-  g.font = '700 58px system-ui, sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText('★', 48, 58);
+  g.strokeStyle = '#fffbe8';
+  drawIcon(g, 'star', 22, 32, 52, true);
   rare = new THREE.CanvasTexture(cv);
   rare.colorSpace = THREE.SRGBColorSpace;
   return rare;
@@ -290,10 +289,8 @@ export function cardTexture(p, c) {
   g.strokeStyle = band.color;
   g.strokeRect(3, 3, 90, 122);
   if (p.band >= 3) {
-    g.fillStyle = '#fff';
-    g.font = '700 22px system-ui, sans-serif';
-    g.textAlign = 'center';
-    g.fillText('✦', 48, 124);
+    g.strokeStyle = '#fff';
+    drawIcon(g, 'sparkles', 37, 108, 22);
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;

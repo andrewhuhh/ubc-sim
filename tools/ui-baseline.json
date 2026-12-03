@@ -40,16 +40,10 @@
     "radius": 2,
     "colour": 1
   },
-  "src/ui/parcels/parcelmodels.js": {
-    "glyph": 2
-  },
   "src/ui/phone/about.js": {
     "glyph": 1
   },
   "index.html": {
     "glyph": 2
-  },
-  "ui-kit.html": {
-    "glyph": 8
   }
 }

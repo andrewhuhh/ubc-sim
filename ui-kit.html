@@ -166,9 +166,9 @@
         </div></div></article>
         <article class="sc-spec" data-id="C-06" data-title="List rows"><div class="sc-body sc-stack">
           <ul class="ui-items">
-            <li class="ui-item"><span class="ui-item-icon">🥬</span><span class="ui-item-text"><b>Butterhead lettuce</b><small>Common · Vegetable</small></span><b>+1</b></li>
-            <li class="ui-item is-hover"><span class="ui-item-icon">🥕</span><span class="ui-item-text"><b>Nantes carrot</b><small>Hover</small></span><b>+1</b></li>
-            <li class="ui-item"><span class="ui-item-icon">🎣</span><span class="ui-item-text"><b>Spanish Banks</b><small>2 km</small></span><button class="ui-btn sm">Go</button></li>
+            <li class="ui-item"><span class="ui-item-icon"><i data-icon="leafy-green"></i></span><span class="ui-item-text"><b>Butterhead lettuce</b><small>Common · Vegetable</small></span><b>+1</b></li>
+            <li class="ui-item is-hover"><span class="ui-item-icon"><i data-icon="carrot"></i></span><span class="ui-item-text"><b>Nantes carrot</b><small>Hover</small></span><b>+1</b></li>
+            <li class="ui-item"><span class="ui-item-icon"><i data-icon="fish"></i></span><span class="ui-item-text"><b>Spanish Banks</b><small>2 km</small></span><button class="ui-btn sm">Go</button></li>
           </ul>
           <ul class="ui-list"><li><span>Thunderbirds cap</span><b>$12.00</b></li><li><span>UBC toque</span><b>$10.00</b></li><li><span>UBC crest hoodie</span><b>Owned</b></li></ul>
         </div></article>
@@ -210,7 +210,7 @@
         <article class="sc-spec" data-id="C-16" data-title="Dialog"><div class="sc-body scene" style="display: grid; place-items: center; min-height: 260px">
           <div class="ui-dialog" style="position: relative"><div class="ui-dialog-head"><h2>Sell 12 fish?</h2><button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><div class="ui-dialog-body"><p>You get $48.00 on your meal plan.</p></div><div class="ui-dialog-foot"><button class="ui-btn ghost">Cancel</button><button class="ui-btn primary">Sell</button></div></div>
         </div><div class="ui-btns" style="padding: 0 var(--ui-inset-lg) var(--ui-inset-lg)"><button class="ui-btn sm" id="c-dialog-go">Open with scrim</button><span class="sc-cap" id="c-dialog-out"></span></div></article>
-        <article class="sc-spec" data-id="C-17" data-title="Empty state"><div class="sc-body"><div class="ui-empty"><span class="ui-empty-icon">✉</span><b>No messages</b><small>Friends you add can message you.</small><button class="ui-btn sm">Add friends</button></div></div></article>
+        <article class="sc-spec" data-id="C-17" data-title="Empty state"><div class="sc-body"><div class="ui-empty"><span class="ui-empty-icon"><i data-icon="mail"></i></span><b>No messages</b><small>Friends you add can message you.</small><button class="ui-btn sm">Add friends</button></div></div></article>
         <article class="sc-spec" data-id="C-18" data-title="Popover"><div class="sc-body">
           <div class="ui-seg" id="c-side"><button data-v="top">Top</button><button class="on" data-v="bottom">Bottom</button><button data-v="left">Left</button><button data-v="right">Right</button></div>
           <div class="sc-anchor" id="c-pop-area"><button class="ui-btn sm" id="c-anchor">Use</button><div class="ui-pop" id="c-pop"><b>Already used</b><p style="margin: var(--ui-s1) 0 0; font-size: var(--ui-t-sm)">E is bound to Use.</p><div class="ui-btns"><button class="ui-btn sm primary">Swap</button><button class="ui-btn sm ghost">Cancel</button></div></div></div>
@@ -251,7 +251,7 @@
           <div class="ui-rail"><span class="ui-chip sm">Pot <b>$120.00</b></span><div class="sc-row" style="flex-wrap: nowrap"><button class="ui-btn">Fold</button><button class="ui-btn primary">Call $10.00</button></div><span class="ui-chip sm"><kbd class="ui-key sm">Esc</kbd> Leave</span></div>
         </div></div></article>
         <article class="sc-spec" data-id="L-11" data-title="Side panel"><div class="sc-body"><div class="sc-stage" style="height: 320px">
-          <div class="ui-side" style="width: 260px"><div class="ui-panel" style="height: 100%"><div class="ui-panel-head"><h2>Near me</h2><button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><div class="ui-panel-body"><ul class="ui-items"><li class="ui-item"><span class="ui-item-icon">☕</span><span class="ui-item-text"><b>The Nest</b><small>120 m</small></span></li><li class="ui-item"><span class="ui-item-icon">🎣</span><span class="ui-item-text"><b>Spanish Banks</b><small>2 km</small></span></li></ul></div></div></div>
+          <div class="ui-side" style="width: 260px"><div class="ui-panel" style="height: 100%"><div class="ui-panel-head"><h2>Near me</h2><button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><div class="ui-panel-body"><ul class="ui-items"><li class="ui-item"><span class="ui-item-icon"><i data-icon="coffee"></i></span><span class="ui-item-text"><b>The Nest</b><small>120 m</small></span></li><li class="ui-item"><span class="ui-item-icon"><i data-icon="fish"></i></span><span class="ui-item-text"><b>Spanish Banks</b><small>2 km</small></span></li></ul></div></div></div>
         </div></div></article>
         <article class="sc-spec" data-id="L-12" data-title="Full-screen overlay"><div class="sc-body"><div class="sc-stage" style="height: 320px">
           <div class="ui-overlay"><div class="ui-card" style="margin: auto"><b>Paused</b></div></div>
@@ -370,7 +370,7 @@
       const host = $('l-frames'); host.innerHTML = '';
       for (const [id, k, title] of COMPS) {
         const a = document.createElement('article'); a.className = 'sc-spec'; a.id = id;
-        a.innerHTML = head(id, title, look.dev === 'd' ? '1280 × 800' : '390 × 844') + '<div class="sc-frame"></div>';
+        a.innerHTML = head(id, title, look.dev === 'd' ? '1280 x 800' : '390 x 844') + '<div class="sc-frame"></div>';
         host.append(a);
         const [w, h] = SIZE[look.dev];
         const f = document.createElement('iframe'); f.dataset.dev = look.dev; f.width = w; f.height = h; f.title = title;
