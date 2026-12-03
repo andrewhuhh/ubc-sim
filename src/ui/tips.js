@@ -15,6 +15,7 @@ const nudges = {
   redline: () => 'Hold through runs to push tension into the red band. There the bar fills faster and the fish tires. At 100% the line snaps.',
   predator: () => 'Legendaries take hooked fish far more often wherever one can bite. Win the second fight to keep it.',
   glass: () => 'Great or better catches in a row build a long streak that raises rare and shiny odds. A missed hook or a lesser catch resets it.',
+  research: () => 'Researchers pay the most for photos of Epic and Legendary fish. Each one stays for a while, then moves on.',
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
 };
 

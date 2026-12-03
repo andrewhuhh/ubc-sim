@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Release photos: a fish you must release leaves a photo card (species, size, condition, shiny) in your backpack. Fish buyers and the curio shop pay 60–80% of the fish's value for it, more for rarer species, and wandering researchers who visit fishing spots for a while pay up to 150% for Epic and Legendary photos.
 - CI: `.github/workflows/ci.yml` runs `node tools/verify.mjs` (syntax, every `tools/*-check.mjs` and the API tests) as the `verify` check on every pull request and merge-queue run; `docs/ARCHITECTURE.md` documents it and the review boundaries for `main.js` and `world/world.js`.
 - Road control from OpenStreetMap in `campus.json`: one-way, lanes and speed limits on roads, and `ctl` with the 13 signalled junctions, pedestrian signals, 213 stop and 16 give-way signs and 737 crossings with their marking style. Cars and buses keep to one-ways, keep their lane on multi-lane roads and drive at the posted limit. A plain `--fetch` rebuild now includes every furniture kind, and `node tools/data-check.mjs` fails if a rebuild drops one main has.
 - Five specialty fishing rods, one at each of five fish buyers and equipped from the backpack's Tools: the Long-Cast Surf Rod (Searchlight Seafood), Hair-Trigger Jig Rod (Jetty Catch), Redline Braid Rod (Booming Grounds), Predator Live-Bait Rig (Land's End Fish) and Glass Hot-Hand Rod (Marisol's Catch). Each trades a harder cast, hook, fight or streak for a bigger payoff, all checked by the server; `tools/rods-check.mjs` covers them.
@@ -146,6 +147,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Fishing: Legendary bites are a little more common in the Nitobe and Botanical Garden ponds (0.6% to 0.9%), and you can't cast with a full backpack, so a catch is never lost to it.
 - Mushroom clusters draw as one instanced mesh per shape for everything within 220 m instead of a mesh per cap, stem and spot, cutting up to 75 draw calls over the forest.
 - Mushroom and garden harvest cards now match the fishing card: a 3D render of the find, its weight or size, a short First find / Heaviest yet / Biggest yet / Toxic line and the sell price, instead of a flat drawing or emoji and long descriptions.
 - Packing a farm basket puts it in your hands; the produce stall quotes it first and the order board takes it from you.
