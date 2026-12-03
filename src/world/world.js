@@ -488,7 +488,7 @@ export function buildWorld(data, renderer) {
   const utilities = DISTRICT === 'ubc' ? addUtilities({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
   const kerbs = DISTRICT === 'ubc' ? addKerbs({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
   const parking = DISTRICT === 'ubc' ? addParking({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
-  const sports = DISTRICT === 'ubc' ? addSports({ data, group, paint: paintMaterial, drape: terrain.drape }) : { update() {} };
+  const sports = DISTRICT === 'ubc' ? addSports({ data, group, paint: paintMaterial, drape: terrain.drape }) : { venues: [], update() {} };
   const furniture = addFurniture(data, group, paintMaterial, markings.props);
   bootMark('props', group);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
@@ -530,6 +530,7 @@ export function buildWorld(data, renderer) {
     labels: kept,
     namedAreas,
     namedRoads: data.roads.filter((r) => r.n),
+    venues: sports.venues,
     update(dt, time, hour, focus, weather, look = weather) {
       updateWind(dt, look);
       contact.update(focus);
