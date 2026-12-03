@@ -563,18 +563,18 @@ From `ACTIONS` in `src/core/bindings.js`; players can rebind every action in Set
 | right | world | KeyD, ArrowRight | activities/rec/totempark.js, main.js, ui/inventory/inventory.js, ui/notebook/notebook.js, ui/phone/roll.js |
 | sprint | world | Shift | main.js |
 | jump | world | Space | main.js, ui/sewing/sewing.js |
-| crouch | world | Ctrl | main.js |
+| crouch | world | Ctrl, KeyC | main.js |
 | trick | world | — | player/traverse.js |
 | swing | world | — | player/traverse.js |
 | unstuck | world | — | main.js |
 | bike | world | KeyB | main.js |
 | passenger | world | KeyU | main.js |
-| flashlight | foot | KeyC | main.js |
-| horn | world | KeyH (shared with race, dismiss, ready) | main.js |
+| flashlight | foot | KeyH (shared with horn, race, dismiss, ready) | main.js |
+| horn | world | KeyH (shared with race, dismiss, ready, flashlight) | main.js |
 | view | world | KeyF | main.js |
 | shoulder | world | KeyX | main.js |
-| race | world | KeyH (shared with horn, dismiss, ready) | main.js |
-| dismiss | world | KeyH (shared with race, horn, ready) | main.js |
+| race | world | KeyH (shared with horn, dismiss, ready, flashlight) | main.js |
+| dismiss | world | KeyH (shared with race, horn, ready, flashlight) | main.js |
 | paintball | world | KeyP | combat/paintball.js |
 | weapon1 | world | Digit1, Numpad1 | activities/venues/bluechip.js, combat/paintball.js |
 | weapon2 | world | Digit2, Numpad2 | activities/venues/bluechip.js, combat/paintball.js |
@@ -587,7 +587,7 @@ From `ACTIONS` in `src/core/bindings.js`; players can rebind every action in Set
 | wave | world | KeyG | main.js |
 | reload | paintball | KeyR | combat/paintball.js |
 | aim | paintball | KeyZ | combat/paintball.js |
-| ready | lobby | KeyH (shared with race, horn, dismiss) | main.js |
+| ready | lobby | KeyH (shared with race, horn, dismiss, flashlight) | main.js |
 | rod | fishing | KeyR | activities/fishing/fishing.js |
 | cast | fishing | — | activities/fishing/fishing.js |
 | chip1 | table | Digit1, Numpad1 | — |

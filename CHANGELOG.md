@@ -19,7 +19,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 - `render/foliage.js`: live seasonal colour uniforms for plants (leaf colour per kind, canopy density, grass, snow and leaf litter), eased across the 8-day game seasons; `?season=` on localhost pins one.
 - Ambushes: very rarely, right as you land a fish of Epic or lower, a legendary that lives at the spot takes it and a second fight starts. Land the legendary to keep it (it shows in the room's chat as an ambush); lose it and both are gone. The server rolls it, and a first-time tip explains it. `?ambush` on localhost forces one on every offline catch.
 - A moon: a disc with a soft halo crosses the night sky with the game clock, and its cool light casts soft shadows; clouds and rain dim it.
-- A flashlight: a real light from your chest that lights where you look, on C. Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.
+- A flashlight: a real light from your chest that lights where you look, on H. Other players see your beam and its spot on the ground, the vehicle you drive lights the road ahead after dark, and a tip points it out the first time night falls.
 - Liar's dice at the Wreck Beach night market: a round table for 2 to 6 players run by the server. Everyone buys in at the table's stake, rolls five dice under a cup and bids how many of a face are under all the cups (ones wild), or calls liar; the loser of a call drops a die and the last player with dice takes the whole pot, with no house cut. You see only your own dice until a call lifts every cup, watchers see only cups, a 20 s turn clock moves for a player who stalls, and a player who drops is out when their turn comes. A first-time tip explains the bidding.
 - Big Six at the Wreck Beach night market: a big upright money wheel of 54 slots ($1, $2, $5, $10, $20, a joker and a UBC logo) spun by the server every 30 s for everyone nearby. Each symbol pays its number to one, the joker and logo 40 to 1, and big wins are announced in chat.
 - Buses and cars drive the campus roads on a shared timetable: the 99, 49, 84 and 33 (all eight UBC lines are ready to switch on) stop at their stops and the 99 B-Line stand, cars come and go at the map edges, everyone gives way and signals at turns, and headlights, brake lights and lit destination signs show at night. They push you and your car aside. Bus stops show the next bus, and a ride waits for it when it is due within 90 s.
@@ -106,6 +106,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Crouch and slide are now on both Ctrl and C by default, and the flashlight moved from C to H (after popups, race lobby and start lines, which also use H); saved custom keys are kept.
 - Tutorial nudges show the same gold countdown bar as alerts and close after eight seconds, or sooner if you leave the activity.
 - Only casting, seed cabinets and Liar’s Dice show automatic lessons; leaving the activity retires its tip even if you never close it.
 - The name screen no longer builds the hidden wardrobe stage and thumbnails before you can start.
