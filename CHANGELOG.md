@@ -8,6 +8,11 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Streaming step 2: `world/owner.js` ownership scopes. Colliders and light emitters registered inside `own(key, fn)` are recorded under that key, and `release(key)` removes them all, which is how a streamed tile will unload; `tools/owner-check.mjs` proves it for four builders. Nothing calls it in the game yet.
+- World tiles, step 1 of streaming: the deploy bakes the campus data into 512 m tiles (`tools/bake-world.mjs`, checked by `tools/world-check.mjs`), and `?tiles=1` loads the world from them instead of `campus.json`. Without the flag nothing changes.
+- `docs/PERF.md` says how to run the bench on a real phone, since the phone runs were skipped.
+- Suburbs: residential streets get cobra-head street lights on alternating sides (heritage acorn lamps on Chancellor and Acadia) that light the road and sidewalks at night.
+- Campus amenities from OpenStreetMap: yellow fire hydrants, Mobi bike-share docks with docked bikes, public toilet kiosks, sports-field lighting masts and communication masts, and play equipment (swings, a slide, spring riders) on the playgrounds. The stormwater terraces gain shrub-lined verges, and the plaza planters mix shrub sizes.
 - Atmosphere: distant things soften toward the sky colour and lose a little saturation, the air glows warm toward a low sun, low mist pools along the shore at dawn and on foggy or rainy days, soft light shafts break through trees and buildings at golden hour (High and up), lamps and lit windows bloom a little more at night, and the picture is graded warmer at golden hour, bluer at night and per season. Nights get no darker and rain and snow are unchanged. Off on Low (`QUALITY.atmosphere`).
 - Every surface gets a subtle world-space variation in tone, warmth and roughness at two scales, so lawns, paving, walls and roofs no longer read as flat tiles (off on Low). `docs/LOOK.md` is the style guide, `render/style.js` holds the shared look constants (sky palette, fog, occlusion, variation) and `render/noise.js` the matching GLSL and JS noise.
 - Suburbs: back yards get sheds, trampolines, swing sets, raised garden beds, patio sets with umbrellas and barbecues, kept clear of gates and the path to the house.
@@ -129,6 +134,11 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- `indexLots` no longer writes `b` and `box` onto the lot records from `data/lots.json`: a lot's building is in the new `byLot` map and the bounds stay internal.
+- Balcony railings are one see-through textured card per side instead of separate rails and balusters, about a twentieth of the triangles.
+- Study rewards are fixed: a 25-minute session pays two Styleboxes and a 50-minute session a Reserve Stylebox and a Stylebox, instead of one random box.
+- Suburbs: raised garden beds in back yards are planted with leafy shrubs and flowers that change with the seasons.
+- Fishing: the catch streak is now a hidden bonus. The row of dots beside the Cast meter is gone, but Great or better catches in a row still raise your odds of a rarer bite, and the Tips guide no longer mentions the dots.
 - Kerbside carts and mailboxes are built per 512 m tile with grouped colliders, and each street's collection day is now seeded by its name, so every segment of a street shares it.
 - Parcels: a Stylebox costs $49 (was $150) and a Reserve Stylebox $200 (was $500); the Clothbox, odds and resale values are unchanged.
 - The far building shell and the landmarks are drawn in 2 km tiles (the far shell as one material per tile) and fade out past a draw distance set by the graphics preset (700 m on Low to 2 km on Ultra), so they no longer draw from the far side of the map.

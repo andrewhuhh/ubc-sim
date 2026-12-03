@@ -4,8 +4,9 @@
  *
  * indexLots(lots, buildings) matches every lot to its campus.json building (lot.house is an OSM id mod 9973, so the
  * building must also sit in the lot's ring) and returns:
- * - list: every lot, each with a b field pointing at its building (null when none matched)
+ * - list: every lot, as loaded (the records are not modified)
  * - byBuilding: Map from building object to its lot
+ * - byLot: Map from lot to its building, for lots that matched one
  * - byRoad: Map from campus.json road index to the lots whose frontage faces it
  * - at(x, z): the lot containing a point, or null
  */
@@ -30,31 +31,30 @@ function bounds(p) {
 const G = 50;
 
 export function indexLots(lots, buildings) {
-  const grid = new Map(), list = lots?.lots || [];
+  const grid = new Map(), box = new Map(), list = lots?.lots || [];
   const cells = (e, fn) => {
     for (let ix = Math.floor(e.minx / G); ix <= Math.floor(e.maxx / G); ix++) for (let iz = Math.floor(e.minz / G); iz <= Math.floor(e.maxz / G); iz++) fn(ix + ',' + iz);
   };
   for (const lot of list) {
-    lot.box = bounds(lot.ring);
-    lot.b = null;
-    cells(lot.box, (k) => (grid.get(k) || grid.set(k, []).get(k)).push(lot));
+    box.set(lot, bounds(lot.ring));
+    cells(box.get(lot), (k) => (grid.get(k) || grid.set(k, []).get(k)).push(lot));
   }
   const at = (x, z) => {
     for (const lot of grid.get(Math.floor(x / G) + ',' + Math.floor(z / G)) || []) {
-      const e = lot.box;
+      const e = box.get(lot);
       if (x >= e.minx && x <= e.maxx && z >= e.minz && z <= e.maxz && inside(lot.ring, x, z)) return lot;
     }
     return null;
   };
-  const byBuilding = new Map(), byRoad = new Map();
+  const byBuilding = new Map(), byLot = new Map(), byRoad = new Map();
   for (const b of buildings) {
     let x = 0, z = 0;
     for (let i = 0; i < b.p.length; i += 2) { x += b.p[i]; z += b.p[i + 1]; }
     const lot = at(x / (b.p.length / 2), z / (b.p.length / 2));
-    if (!lot || lot.house !== b.id || lot.b) continue;
-    lot.b = b;
+    if (!lot || lot.house !== b.id || byLot.has(lot)) continue;
+    byLot.set(lot, b);
     byBuilding.set(b, lot);
   }
   for (const lot of list) if (lot.road != null) (byRoad.get(lot.road) || byRoad.set(lot.road, []).get(lot.road)).push(lot);
-  return { list, byBuilding, byRoad, at };
+  return { list, byBuilding, byLot, byRoad, at };
 }
