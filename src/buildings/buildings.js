@@ -492,8 +492,8 @@ function pickEntrances(ring, ctx, perimeter, base) {
 function railMaterial() {
   let w = 32, h = 128, a = new Float32Array(w * h);
   const shade = new Float32Array(h).fill(1);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[y * w + x] = y < 8 || (y >= 112 && y < 120) || (x >= 12 && x < 18 && y < 112) ? 1 : 0;
-  shade[6] = shade[7] = 0.75;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a[(h - 1 - y) * w + x] = y < 8 || (y >= 112 && y < 120) || (x >= 12 && x < 18 && y < 112) ? 1 : 0;
+  shade[h - 7] = shade[h - 8] = 0.75;
   const coverage = (al, s) => al.reduce((n, v) => n + (v * s >= 0.5), 0) / al.length;
   const want = coverage(a, 1), levels = [];
   for (let rows = shade; ; ) {
@@ -504,12 +504,12 @@ function railMaterial() {
       else hi = mid;
     }
     const s = Math.abs(coverage(a, lo) - want) <= Math.abs(coverage(a, hi) - want) ? lo : hi;
-    const px = new Uint8ClampedArray(w * h * 4);
+    const px = new Uint8Array(w * h * 4);
     for (let i = 0; i < w * h; i++) {
       px.fill(255 * rows[Math.floor(i / w)], i * 4, i * 4 + 3);
       px[i * 4 + 3] = 255 * Math.min(1, a[i] * s);
     }
-    levels.push(new ImageData(px, w, h));
+    levels.push({ data: px, width: w, height: h });
     if (w === 1 && h === 1) break;
     const nw = Math.max(1, w >> 1), nh = Math.max(1, h >> 1), sx = w / nw, sy = h / nh, na = new Float32Array(nw * nh), nr = new Float32Array(nh);
     for (let y = 0; y < nh; y++) {
@@ -522,9 +522,11 @@ function railMaterial() {
     }
     [w, h, a, rows] = [nw, nh, na, nr];
   }
-  const map = new THREE.Texture(levels[0]);
+  const map = new THREE.DataTexture(levels[0].data, 32, 128);
   map.mipmaps = levels;
   map.generateMipmaps = false;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
   map.wrapS = THREE.RepeatWrapping;
   map.colorSpace = THREE.SRGBColorSpace;
   map.needsUpdate = true;
