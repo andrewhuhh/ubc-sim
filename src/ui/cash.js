@@ -3,6 +3,7 @@
 // round is still playing out (holdWallet) it stays put and counts to the server's value when the round lands.
 import { confirmed, onConfirmed } from '../net/ledger.js';
 import { heldBalance, onHold, money } from '../economy/wallet.js';
+import { icon } from './kit/icons.js';
 
 const COUNT = 0.6, HOLD = 1800;
 
@@ -18,8 +19,8 @@ export function cash(cents) {
 
 export class Cash {
   constructor(el) {
-    el.innerHTML = '<b></b><i hidden></i>';
-    this.num = el.firstChild;
+    el.innerHTML = '<b>' + icon('wallet', 'sm') + '<span></span></b><i hidden></i>';
+    this.num = el.firstChild.lastChild;
     this.delta = el.lastChild;
     this.cents = this.shown = confirmed().wallet.cents;
     this.sum = 0;

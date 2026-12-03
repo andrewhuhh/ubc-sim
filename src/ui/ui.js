@@ -36,14 +36,43 @@ export function autoclose(el, ms) {
   el.setAttribute('data-timed', '');
 }
 
+const splitShadow = (s) => (s === 'none' ? [] : s.split(/,(?![^(]*\))/).map((p) => p.trim()));
+
+// Moves el's surface (background, border, inset shadows, backdrop blur) onto a ::before that has a hole around its
+// corner .ui-x, so the close button sits in a transparent gap cut into the card. Outer shadows stay on el.
+export function cutCorner(el) {
+  const x = el.querySelector(':scope > .ui-x');
+  el.classList.remove('ui-cut');
+  if (!x || getComputedStyle(x).display === 'none') return el;
+  const cs = getComputedStyle(el), shadows = splitShadow(cs.boxShadow);
+  const v = {
+    '--ui-cut-bg': cs.backgroundColor + ' ' + cs.backgroundImage,
+    '--ui-cut-bw': cs.borderTopWidth,
+    '--ui-cut-border': cs.borderTopWidth + ' ' + cs.borderTopStyle + ' ' + cs.borderTopColor,
+    '--ui-cut-inset': shadows.filter((s) => s.includes('inset')).join(', ') || 'none',
+    '--ui-cut-drop': shadows.filter((s) => !s.includes('inset')).join(', ') || 'none',
+    '--ui-cut-blur': cs.backdropFilter,
+    '--ui-cut-w': (x.offsetWidth || parseFloat(getComputedStyle(x).width) || 24) + 'px',
+  };
+  for (const k in v) el.style.setProperty(k, v[k]);
+  el.classList.add('ui-cut');
+  return el;
+}
+
 export function dismissable(el, close = () => { el.hidden = true; }, esc = true, first = false) {
   const add = () => el.querySelector(':scope > .ui-x') || el.insertAdjacentHTML('beforeend', esc && !TOUCH ? H : X);
   add();
-  new MutationObserver((list) => {
+  requestAnimationFrame(() => cutCorner(el));
+  const mo = new MutationObserver((list) => {
     if (list.some((m) => m.type === 'childList')) add();
+    if (list.some((m) => m.type === 'attributes')) {
+      cutCorner(el);
+      mo.takeRecords();
+    }
     if (el.hidden) el.removeAttribute('data-timed');
     if (esc) watchEsc(el);
-  }).observe(el, { childList: true, attributes: true, attributeFilter: ['hidden'] });
+  });
+  mo.observe(el, { childList: true, attributes: true, attributeFilter: ['hidden', 'class'] });
   el.dataset.pop = '';
   el.addEventListener('click', () => { if (!el.hasAttribute('data-live')) close(); });
   pops.push({ el, close, esc, first });

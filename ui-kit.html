@@ -22,6 +22,7 @@
     section.sc { margin-bottom: var(--ui-s7); scroll-margin-top: 72px; }
     section.sc > h2 { margin: 0 0 var(--ui-gap-lg); color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-xl) / var(--ui-lh-1) var(--ui-font-display); }
     .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--ui-gap-lg); }
+    .sc-states :is(input, button, select), #c-btn-states :is(button, .ui-btn), #c-slider input { pointer-events: none; }
     .sc-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--ui-s2); max-height: 360px; overflow-y: auto; }
     .sc-icons figure { display: grid; justify-items: center; gap: var(--ui-s1); margin: 0; padding: var(--ui-s2) 0; color: var(--ui-text-strong); }
     .sc-icons figcaption { color: var(--ui-text-2); font: var(--ui-t-2xs) / var(--ui-lh-1) monospace; text-align: center; overflow-wrap: anywhere; }
@@ -270,6 +271,7 @@
   <script type="module">
     import { enter, exit } from './src/ui/kit/motion.js';
     import { place, dialog } from './src/ui/kit/overlay.js';
+    import { cutCorner } from './src/ui/ui.js';
     import { mountIcons, icon as svgIcon, ICON_NAMES } from './src/ui/kit/icons.js';
     document.getElementById('c-icons').innerHTML = ICON_NAMES.map((n) => '<figure>' + svgIcon(n) + '<figcaption>' + n + '</figcaption></figure>').join('');
     const $ = (id) => document.getElementById(id);
@@ -399,6 +401,7 @@
     refresh();
     if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 300);
     mountIcons(document);
+    requestAnimationFrame(() => document.querySelectorAll(':has(> .ui-x)').forEach(cutCorner));
   </script>
 </body>
 </html>

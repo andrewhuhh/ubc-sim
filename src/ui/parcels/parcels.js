@@ -16,6 +16,7 @@ import { bindings as K } from '../../core/bindings.js';
 import { store } from '../../core/store.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
+import { cutCorner } from '../ui.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { ParcelFx } from './parcelfx.js';
@@ -288,6 +289,7 @@ export class Parcels {
     this.focusEl.querySelector('.pc-big').dataset.shot = 'box:' + id;
     this.focusEl.querySelector('.pc-cue b').textContent = BOX[id].name;
     this.focusEl.querySelector('.pc-cue span').innerHTML = TOUCH ? 'Tap or swipe to open' : 'Click to open';
+    requestAnimationFrame(() => cutCorner(this.focusEl.querySelector('.pc-cue')));
     const fast = this.focusEl.querySelector('.pc-fast');
     fast.hidden = this.seen.opens < SKIP_AFTER;
     fast.querySelector('input').checked = !!this.seen.fast;
