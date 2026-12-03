@@ -21,6 +21,7 @@ export const DRIVE = {
   suv: { mass: 2050, top: 42, acc: 7.9, brake: 11, steer: 0.56, v0: 9.8, grip: 8.5, bounce: 0.15, ford: 0.5 },
   pickup: { mass: 2300, top: 40, acc: 7.5, brake: 10.5, steer: 0.5, v0: 9.1, grip: 8, bounce: 0.12, engine: [36, 6.5], ford: 0.5 },
   minivan: { mass: 2000, top: 36, acc: 6.3, brake: 10, steer: 0.55, v0: 9.1, grip: 8.5, bounce: 0.14 },
+  ev: { mass: 1850, top: 52, acc: 12.5, brake: 13, steer: 0.62, v0: 12, grip: 10, bounce: 0.2, engine: [95, 11], geared: false },
   coupe: { mass: 1450, top: 60, acc: 14.2, brake: 15, steer: 0.62, v0: 13.7, grip: 11, bounce: 0.3, engine: [55, 9], horn: [440, 554] },
   boxtruck: { mass: 7500, top: 30, acc: 4.7, brake: 8, steer: 0.5, v0: 7.8, grip: 7.5, bounce: 0.06, engine: [32, 5.5], horn: [311, 392], label: 'Drive truck', ford: 0.7 },
   minibus: { mass: 4500, top: 34, acc: 6.3, brake: 9, steer: 0.62, v0: 9.1, grip: 8, bounce: 0.08, engine: [34, 6], label: 'Drive shuttle', ford: 0.7 },
