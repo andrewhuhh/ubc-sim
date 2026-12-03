@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
 import { WIND, WIND_GLSL, WIND_TREE, WIND_SHRUB } from './wind.js';
 import { FOLIAGE, FOLIAGE_GLSL } from './foliage.js';
+import { AO_TILE, AO_SPAN } from './occlusion.js';
 
 function brushTexture() {
   const S = 256;
@@ -83,6 +84,10 @@ export const PAINT = {
   uLampBox: { value: new THREE.Vector4() },
   uLampY: { value: new THREE.Vector2() },
   uLampColor: { value: new THREE.Color(0, 0, 0) },
+  uAOTex: { value: null },
+  uHeightTex: { value: null },
+  uAOSlots: { value: Array.from({ length: AO_SPAN * AO_SPAN }, () => new THREE.Vector2(1e6, 1e6)) },
+  uAOAmt: { value: new THREE.Vector2() },
   uFarDraw: { value: new THREE.Vector2(QUALITY.farDraw * 0.8, QUALITY.farDraw) },
 };
 
@@ -141,6 +146,12 @@ const FRAG_DECL = [
   'uniform vec2 uLampY;',
   'uniform vec3 uLampColor;',
   'varying vec3 vPaintPos;',
+  '#ifdef PAINT_AO',
+  'uniform sampler2DArray uAOTex, uHeightTex;',
+  'uniform vec2 uAOSlots[ ' + AO_SPAN * AO_SPAN + ' ];',
+  'uniform vec2 uAOAmt;',
+  '#endif',
+  'float paintAO = 1.0;',
   'float paintDab = 0.0;',
   'float paintCloud = 1.0;',
   'vec4 brushAt( vec3 wp ) {',
@@ -244,6 +255,18 @@ const FRAG_PREP = [
   '  float rim = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );',
   '  totalEmissiveRadiance += diffuseColor.rgb * uSkyTint * rim * uRim;',
   '}',
+  '#ifdef PAINT_AO',
+  'vec3 wn = inverseTransformDirection( normal, viewMatrix );',
+  'vec2 aoQ = ( vPaintPos.xz + wn.xz * 0.6 ) / ' + AO_TILE.toFixed(1) + ', aoT = floor( aoQ ), aoS = mod( aoT, ' + AO_SPAN.toFixed(1) + ' );',
+  'int aoSlot = int( aoS.x + ' + AO_SPAN.toFixed(1) + ' * aoS.y );',
+  'if ( uAOAmt.x > 0.0 && uAOSlots[ aoSlot ] == aoT ) {',
+  '  vec3 aoUv = vec3( aoQ - aoT, float( aoSlot ) );',
+  '  float h = max( vPaintPos.y - uAOAmt.y - texture( uHeightTex, aoUv ).r, 0.0 );',
+  '  float c = texture( uAOTex, aoUv ).r;',
+  '  float occ = c * exp( -h * 0.9 ) * 1.15 + ( 1.0 - abs( wn.y ) ) * smoothstep( 0.4, 0.75, c ) * 0.4 * exp( -h * 0.08 ) + smoothstep( -0.35, -0.85, wn.y ) * 0.45;',
+  '  paintAO = 1.0 - uAOAmt.x * min( occ, 0.8 );',
+  '}',
+  '#endif',
   '#include <lights_physical_fragment>',
 ].join('\n');
 
@@ -277,13 +300,17 @@ const LAMP_LIGHT = [
   '  reflectedLight.directDiffuse += lamp * BRDF_Lambert( material.diffuseColor );',
   '  reflectedLight.directSpecular += lamp * material.specularColor * pow2( 1.0 - material.roughness ) * 0.6;',
   '}',
+  'reflectedLight.indirectDiffuse *= paintAO;',
+  'reflectedLight.indirectSpecular *= paintAO;',
+  'reflectedLight.directDiffuse *= mix( 1.0, paintAO, 0.55 );',
 ].join('\n');
 
 const SHADOW_CALL = '? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
 
-export function paintMaterial(material, { fade = false, far = false, sway = false, ground = false, snow = true } = {}) {
+export function paintMaterial(material, { fade = false, far = false, sway = false, ground = false, snow = true, ao = ground || snow } = {}) {
   if (ground) material.defines = { ...material.defines, PAINT_GROUND: '' };
   else if (snow) material.defines = { ...material.defines, PAINT_SNOW: '' };
+  if (ao) material.defines = { ...material.defines, PAINT_AO: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, PAINT, FOLIAGE);
     let vert = shader.vertexShader
@@ -309,7 +336,7 @@ export function paintMaterial(material, { fade = false, far = false, sway = fals
     if (far) frag = frag.replace('#include <clipping_planes_fragment>', FAR);
     shader.fragmentShader = frag;
   };
-  const key = 'paint' + (fade ? '-fade' : '') + (far ? '-far' : '') + (sway ? '-sway' : '') + (ground ? '-ground' : '') + (snow ? '' : '-nosnow');
+  const key = 'paint' + (fade ? '-fade' : '') + (far ? '-far' : '') + (sway ? '-sway' : '') + (ground ? '-ground' : '') + (snow ? '' : '-nosnow') + (ao ? '-ao' : '');
   material.customProgramCacheKey = () => key;
   return material;
 }
@@ -348,6 +375,7 @@ export class PaintPost {
   constructor(renderer) {
     this.renderer = renderer;
     this.scale = 1;
+    this.ssao = 0;
     const gl = renderer.extensions;
     const type = gl.has('EXT_color_buffer_float') || gl.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
     this.scene = new THREE.WebGLRenderTarget(1, 1, { type, samples: QUALITY.msaa, depthTexture: new THREE.DepthTexture(1, 1) });
@@ -460,6 +488,7 @@ export class PaintPost {
 
   render(scene, camera) {
     const r = this.renderer;
+    this.final.uniforms.uAO.value = QUALITY.ao >= 2 ? this.ssao : 0;
     r.setRenderTarget(this.scene);
     r.render(scene, camera);
     const U = this.final.uniforms, lite = !QUALITY.post && [U.uBloom.value, U.uDiffusion.value, U.uAO.value];
