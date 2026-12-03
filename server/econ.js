@@ -1,12 +1,15 @@
 import { ECON } from '../src/net/protocol.js';
 import { apply, WALLET_MAX } from '../src/economy/actions.js';
 import { fitFromCloset } from '../src/economy/closet.js';
+import { gearOf } from '../src/economy/gear.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
 import { announce, catchEvent, whereIs } from './news.js';
 
 const TRIES = 4, CIDS = 16;
+/** Acts the worn clothing changes (economy/gear.js); a batch with one reads the saved look. */
+const GEARED = new Set(['earn', 'sell', 'order', 'ride', 'cast', 'land', 'forage', 'harvest']);
 const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix']);
 /** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
 const BIG_WIN = 1_000_000;
@@ -43,7 +46,7 @@ export async function econ(request, env, now = Date.now()) {
   const acts = Array.isArray(body?.acts) ? body.acts : null;
   if (!cid || !acts || acts.length > ECON.actsMax || acts.some((a) => !a || typeof a !== 'object' || !Number.isSafeInteger(a.n))) throw new HttpError(400, 'bad_actions');
   const fix = acts.some((a) => a.t === 'cast') ? await whereIs(env, body.room, accountId) : null;
-  const look = acts.some((a) => a.t === 'piecesell') ? await lookOf(env, accountId) : null;
+  const look = acts.some((a) => a.t === 'piecesell' || GEARED.has(a.t)) ? await lookOf(env, accountId) : null;
   for (let i = 0; i < TRIES; i++) {
     const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(accountId).first();
     const from = row?.version ?? 0;
@@ -54,13 +57,14 @@ export async function econ(request, env, now = Date.now()) {
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;
+    const gear = look ? gearOf(wornFit) : null;
     let seen = book.seen[cid]?.n ?? 0;
     const results = [], odd = [], news = [];
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     for (const a of acts) {
       if (a.n <= seen) { results.push({ n: a.n, dup: true }); continue; }
       seen = a.n;
-      const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn });
+      const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn, gear });
       if (r.ok && a.t === 'piecesell') for (const u of a.us) if (worn.has(u)) off.add(u);
       const it = r.ok && a.t === 'land' && catchEvent(accountId, r.line);
       if (it) news.push(it);
