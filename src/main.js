@@ -270,14 +270,13 @@ const engaged = {
   paintball: () => !!paintball.active,
   driving: () => !!P.driving,
   vehicleNear: () => vehicleFirst(),
-  farmStand: () => !!farming.open,
   table: () => !!clubs.table,
   held: () => !!held?.active && !held.free,
   parcel: () => !!parcels?.busy,
   study: () => !!study.active,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
-const focused = () => engaged.table() || engaged.held() || engaged.parcel() || farming.open || busStops.open || killcam.active || fishing.state === 'reel';
+const focused = () => engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel';
 let focusView = false;
 
 const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study') });
@@ -400,7 +399,7 @@ const study = new Study({
     : P.seat || seats.sitting ? 'Stand up first'
     : !P.grounded || P.climbing ? 'Find solid ground'
     : !P.onTerrain && !interiors.inside ? 'Sit on the ground'
-    : clubs.table || clubs.busy || fishing.equipped || paintball.active || parcels?.busy || farming.open || busStops.open ? 'Finish what you are doing first' : null,
+    : clubs.table || clubs.busy || fishing.equipped || paintball.active || parcels?.busy || busStops.open ? 'Finish what you are doing first' : null,
   begin: (resumed) => {
     held.close();
     keys.clear();
@@ -428,11 +427,11 @@ setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
-const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
+const farming = new Farming({ scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
-const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
+const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
@@ -485,12 +484,12 @@ function setState(next) {
   if (next !== 'play') held?.close();
   $('hud').hidden = next === 'intro';
   document.body.classList.toggle('intro', next === 'intro');
-  if (next === 'play' && !farming.open && !busStops.open && !held?.active) lockPointer();
+  if (next === 'play' && !busStops.open && !held?.active) lockPointer();
   else unlockPointer();
 }
 
 function lockIfFree() {
-  if (state === 'play' && !farming.open && !busStops.open && !held?.active && !engaged.table()) lockPointer();
+  if (state === 'play' && !busStops.open && !held?.active && !engaged.table()) lockPointer();
 }
 
 function openPhone(app) {
@@ -521,7 +520,6 @@ function start() {
 function openGuide(topic = tips.active) {
   if (state !== 'play' || study.active || killcam.active || photo.active || mp.chat.isOpen) return;
   if (!held.open('phone')) return;
-  if (farming.open) farming.close(true);
   if (busStops.open) busStops.close(true);
   tips.hide();
   phone.openApp('tips', topic);
@@ -552,10 +550,10 @@ addEventListener('mouseup', (e) => {
   worldDown = null;
 });
 
-const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !study.active && !held?.active && !farming.open && !busStops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
+const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !study.active && !held?.active && !busStops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
 
 canvas.addEventListener('click', () => {
-  if (state === 'play' && !farming.open && !busStops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
+  if (state === 'play' && !busStops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
 });
 
 let dragLook = null;
@@ -607,7 +605,7 @@ addEventListener('keydown', (e) => {
 }, true);
 
 addEventListener('keydown', (e) => {
-  if (!K.is(e, 'dismiss') || isTyping(e) || state !== 'play' || held.active || farming.open || busStops.open || killcam.active) return;
+  if (!K.is(e, 'dismiss') || isTyping(e) || state !== 'play' || held.active || busStops.open || killcam.active) return;
   if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
 }, true);
 
@@ -618,7 +616,7 @@ addEventListener('keydown', (e) => {
     if (!e.repeat) openGuide();
     return;
   }
-  if (farming.open || busStops.open) return;
+  if (busStops.open) return;
   if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
     e.preventDefault();
     keys.clear();
@@ -640,7 +638,7 @@ addEventListener('keydown', (e) => {
     else if (P.riding || bikeDist() < 2.8) toggleBike();
     else if (!interiors.act(P, cam, toast) && !shops.act() && !transit.act() && !fungi.act() && !farming.act()) toggleBike();
   }
-  if (K.is(e, 'plant') && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !paintball.active) farming.openPicker();
+  if (K.is(e, 'plant') && !P.driving && !fishing.busy && !clubs.busy && !clubs.table && !seats.sitting && !paintball.active) farming.plantSeed();
   if (K.is(e, 'passenger')) {
     if (P.driving) drive.swap();
     else if (!P.riding && state === 'play') drive.ride();
@@ -839,7 +837,7 @@ function step(dt) {
     return;
   }
   if (fishing.equipped && P.driving && !P.driving.idx && state === 'play' && !engaged.held() && (K.held(keys, 'forward') || K.held(keys, 'back') || Math.abs(touch?.move.y || 0) > 0.3)) fishing.toggle(false);
-  const playing = state === 'play' && !engaged.held() && !fishing.busy && !farming.open && !busStops.open && !killcam.active && !drone.on;
+  const playing = state === 'play' && !engaged.held() && !fishing.busy && !busStops.open && !killcam.active && !drone.on;
   const steering = playing && !(P.driving && fishing.equipped);
   if (drone.on) jumpPressed = crouchPressed = false;
   const k = keys;
@@ -1138,6 +1136,8 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
 }, onEsc: () => phone.back(), onClose: () => phone.onClose() });
 const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
 Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel });
+Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry });
+Object.assign(farming.ctx, { canvas });
 shops.attachNet?.(net);
 let trying = null;
 parcels = new Parcels({
@@ -1192,7 +1192,7 @@ phone.addApp(settingsApp({ sync: syncMenu }));
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'), { name: () => myLook().name, rename });
 const photo = new PhoneCamera({
   canvas, camera, drone, held, sound, lock: lockPointer,
-  busy: () => state !== 'play' || farming.open || busStops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
+  busy: () => state !== 'play' || busStops.open || mp.chat.isOpen || killcam.active || engaged.table() || engaged.driving(),
   where: () => ({ name: $('location-name').textContent, x: P.pos.x, z: P.pos.z, district: DISTRICT }),
   site: () => handbook.near(),
 });
