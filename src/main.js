@@ -58,6 +58,7 @@ import { TRIAL_PLACES } from './activities/trials/trialroutes.js';
 import { prepareRaces, buildRaceWorld } from './activities/trials/raceworld.js';
 import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
 import { ZONES } from './activities/fishing/fishzones.js';
+import { RODS } from './activities/fishing/roddata.js';
 import { SHOPS, CARTS } from './activities/shops/shopdata.js';
 import { addBeaches } from './world/beach.js';
 import { addNorthShore } from './landmarks/northshore.js';
@@ -82,7 +83,7 @@ import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } fr
 import { dismissable, dismiss, dismissedAt, autoclose } from './ui/ui.js';
 import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
-import { onWallet, money } from './economy/wallet.js';
+import { onWallet, money, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
 import { Carry } from './activities/carry/carry.js';
@@ -354,7 +355,7 @@ const flashlight = new Flashlight(scene);
 precompile(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene });
 guardKeys({ canvas, inWorld: () => state !== 'intro' });
 const lookDir = new THREE.Vector3();
-const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(right(spawnAt.heading), 1.6), heading: spawnAt.heading, speed: 0, lean: 0, pitch: 0 };
+const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(right(spawnAt.heading), 1.6), heading: spawnAt.heading, speed: 0, lean: 0, pitch: 0, out: false };
 bike.pos.y = heightAt(bike.pos.x, bike.pos.z) + GROUND;
 physics.resolve(bike.pos, 0.6, 1.2);
 const paintball = new Paintball({
@@ -430,11 +431,11 @@ setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
-const farming = new Farming({ scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
-const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
+const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
+const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
-const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
+const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
@@ -479,7 +480,7 @@ setInterval(() => {
 }, 2000);
 addEventListener('pagehide', saveSpot);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveSpot(); });
-const bikeDist = () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z);
+const bikeDist = () => bike.out ? Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) : Infinity;
 const vehicleFirst = () => !P.riding && drive.dist < Infinity && !(bikeDist() < 2.8 && bikeDist() < drive.dist);
 
 function setState(next) {
@@ -702,6 +703,7 @@ function right(h) {
 function toggleBike() {
   if (P.riding) {
     P.riding = false;
+    bike.out = true;
     bike.pos.copy(P.pos);
     bike.heading = P.heading;
     bike.speed = 0;
@@ -711,7 +713,7 @@ function toggleBike() {
     return;
   }
   if (P.swimming) return;
-  if (Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) > 2.8 || Math.abs(bike.pos.y - P.pos.y) > 1.5) {
+  if (bikeDist() > 2.8 || Math.abs(bike.pos.y - P.pos.y) > 1.5) {
     return toast('Bike too far · ' + K.text('bike') + ' calls it');
   }
   P.riding = true;
@@ -725,6 +727,7 @@ function toggleBike() {
 
 function callBike() {
   if (P.riding || P.swimming) return;
+  bike.out = true;
   bike.pos.copy(P.pos).addScaledVector(right(P.heading), 1.4);
   physics.resolve(bike.pos, 0.6, 1.2);
   bike.pos.y = physics.groundAt(bike.pos.x, bike.pos.z, P.pos.y + 0.5, heightAt(bike.pos.x, bike.pos.z) + GROUND);
@@ -1121,6 +1124,7 @@ function step(dt) {
     pitch = THREE.MathUtils.clamp(-Math.atan2(P.vel.y, Math.max(2, Math.abs(bike.speed))) * 0.7, -0.6, 0.6);
   }
   bike.pitch += (pitch - bike.pitch) * (1 - Math.exp(-(P.riding && !P.grounded ? 5 : 20) * dt));
+  bikeMesh.visible = bike.out || P.riding;
   bikeMesh.position.set(bike.pos.x, by + 0.015, bike.pos.z);
   bikeMesh.rotation.set(bike.pitch + trav.bikeFlip, bike.heading, P.riding ? bike.lean : 0.12);
   trav.pivot(bikeMesh);
@@ -1154,9 +1158,9 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   return true;
 }, onEsc: () => phone.back(), onClose: () => phone.onClose() });
 const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
-Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel });
-Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry });
-Object.assign(farming.ctx, { canvas });
+Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry });
+Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry, hold: (e) => carry.hold(e) });
+Object.assign(farming.ctx, { canvas, model: itemModel });
 shops.attachNet?.(net);
 let trying = null;
 parcels = new Parcels({
@@ -1172,6 +1176,8 @@ parcels = new Parcels({
 held.props.parcels = parcels.prop;
 held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => parcels.show(true), onClose: () => parcels.show(false) });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
+const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null);
+const ROD_ICON = '<path d="M4 20L18 4M18 4v11"/><circle cx="18" cy="17" r="2"/>';
 const toolIcon = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
 const inventory = new Inventory({
   sound, toast,
@@ -1191,7 +1197,8 @@ const inventory = new Inventory({
   sell: (key, all) => shops.sellFromBag?.(key, all),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
   tools: () => [
-    { id: 'rod', name: 'Fishing rod', verb: 'Equip', icon: toolIcon('<path d="M4 20L18 4M18 4v11"/><circle cx="18" cy="17" r="2"/>'), why: () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null), use: () => { held.close(); fishing.toggle(true); } },
+    { id: 'rod', name: 'Fishing rod', verb: 'Equip', icon: toolIcon(ROD_ICON), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
+    ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', icon: toolIcon(ROD_ICON), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
     { id: 'marker', name: 'Paintball marker', verb: 'Equip', icon: toolIcon('<path d="M3 10h13l3-2h2v5h-6l-2 5H9l1-5H3z"/><circle cx="12" cy="6" r="2"/>'), why: () => (P.driving ? 'Not while driving' : null), use: () => { held.close(); paintball.toggle(true); } },
     { id: 'parcels', name: 'Parcels', verb: 'Open', icon: toolIcon('<path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.4 4v3.2"/>'), use: () => held.swap('parcels') },
     { id: 'notebook', name: 'Notebook', verb: 'Open', icon: toolIcon('<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18M12 8h3M12 11h3"/>'), use: () => held.swap('notebook') },
@@ -1384,7 +1391,6 @@ function markPeer(peer) {
 const markers = () => ({
   player: { x: P.pos.x, z: P.pos.z, heading: P.heading },
   players: [...mp.net.peers.values()].filter((p) => p.state).map((p) => ({ x: p.state.x, z: p.state.z, name: p.name, color: p.look?.topColor, friend: social.isFriend(p.code), pinned: friendMarks.pinned(p.code) })).concat(friendMarks.markers()),
-  bike: P.riding ? null : { x: bike.pos.x, z: bike.pos.z },
   checkpoints: trials.checkpoints() || [],
   ...farming.markers(),
   ...fishing.markers(),

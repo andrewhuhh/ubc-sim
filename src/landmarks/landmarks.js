@@ -5,6 +5,7 @@ import { WIND, WIND_GLSL, WIND_PERIOD } from '../render/wind.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
+import { withGlass } from '../render/glass.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
@@ -366,7 +367,7 @@ export function addLandmarks({ data, group, paint }) {
     hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
     soil: M('#5b4636', { roughness: 1 }),
     paving: M('#d6d0c4', { roughness: 0.95 }),
-    glass: paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.45, transparent: true, opacity: 0.82 })),
+    glass: withGlass(paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }))),
   };
   const skylight = new THREE.MeshStandardMaterial({ color: '#d6ecea', roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
   const clockFace = new THREE.MeshStandardMaterial({ color: '#f1ede2', roughness: 0.6, emissive: new THREE.Color('#fff1c8'), emissiveIntensity: 0 });
@@ -410,10 +411,10 @@ export function addLandmarks({ data, group, paint }) {
       for (let j = 0; j < 6; j++) D.add(box(3.0, 0.12, 0.3), F.clone().multiply(out).multiply(T(0, 25.35 + j * 0.66, 2.3, 0, -0.5)));
       D.add(box(0.5, 29.6, 0.5), F.clone().multiply(out).multiply(T(2.2, 14.8, 2.2)));
       D.add(box(4.9, 0.35, 0.3), F.clone().multiply(out).multiply(T(0, 24.8, 2.35)));
+      const at = F.clone().multiply(out).multiply(T(0, 30.8, 2.56));
       const face = new THREE.Group();
-      face.applyMatrix4(F.clone().multiply(out).multiply(T(0, 30.8, 2.56)));
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(1.05, 28), clockFace);
-      face.add(disc);
+      face.applyMatrix4(at);
+      merge(clockFace).add(new THREE.CircleGeometry(1.05, 28), at);
       const hands = [[0.12, 0.62], [0.08, 0.9]].map(([w, len]) => {
         const pivot = new THREE.Group();
         const hand = new THREE.Mesh(box(w, len, 0.04), mats.black);
@@ -423,11 +424,8 @@ export function addLandmarks({ data, group, paint }) {
         return pivot;
       });
       for (let i = 0; i < 12; i++) {
-        const tick = new THREE.Mesh(box(0.06, 0.16, 0.03), mats.black);
         const a = (i / 12) * Math.PI * 2;
-        tick.position.set(Math.sin(a) * 0.88, Math.cos(a) * 0.88, 0.02);
-        tick.rotation.z = -a;
-        face.add(tick);
+        K.add(box(0.06, 0.16, 0.03), at.clone().multiply(T(Math.sin(a) * 0.88, Math.cos(a) * 0.88, 0.02, 0, 0, -a)));
       }
       group.add(face);
       faces.push(hands);
@@ -667,9 +665,8 @@ export function addLandmarks({ data, group, paint }) {
     } else if (p.t === 'flagpole') {
       const H = name === 'Canada' ? 26 : name === 'British Columbia' ? 14 : 12;
       const fh = H * 0.11, fw = fh * 2;
-      mesh(new THREE.CylinderGeometry(0.06, 0.13, H, 8), mats.white, T(p.x, gy + H / 2, p.z));
-      mesh(new THREE.SphereGeometry(0.16, 10, 8), mats.white, T(p.x, gy + H + 0.1, p.z));
-      mesh(new THREE.CylinderGeometry(0.5, 0.6, 0.4, 12), mats.stone, T(p.x, gy + 0.2, p.z));
+      merge(mats.white).add(new THREE.CylinderGeometry(0.06, 0.13, H, 8), T(p.x, gy + H / 2, p.z)).add(new THREE.SphereGeometry(0.16, 10, 8), T(p.x, gy + H + 0.1, p.z));
+      merge(mats.stone).add(new THREE.CylinderGeometry(0.5, 0.6, 0.4, 12), T(p.x, gy + 0.2, p.z));
       colliders.cyl(p.x, p.z, 0.6, gy - 0.2, gy + 0.4, ARCH);
       colliders.cyl(p.x, p.z, 0.13, gy, gy + H, POST);
       const geo = new THREE.PlaneGeometry(fw, fh, 14, 3).translate(fw / 2, 0, 0);

@@ -147,18 +147,23 @@ export class Shops {
 
   /** The group the tray would take next: the one worth the most here. */
   bestGroup(shop) {
+    const groups = this.groups(shop), held = this.ctx.held?.();
+    for (const g of groups) {
+      const e = held && g.list.find((x) => x.u === held.u);
+      if (e) return { g, q: this.quote(shop, e), e };
+    }
     let top = null, tq = 0;
-    for (const g of this.groups(shop)) {
+    for (const g of groups) {
       const q = this.quote(shop, g.list[0]);
       if (q > tq) { tq = q; top = g; }
     }
-    return top && { g: top, q: tq };
+    return top && { g: top, q: tq, e: top.list[0] };
   }
 
-  sell(shop, key, all) {
+  sell(shop, key, all, only) {
     const g = this.groups(shop).find((g) => g.key === key);
     if (!g) return false;
-    const list = all ? g.list : g.list.slice(0, 1);
+    const list = all ? g.list : [g.list.find((x) => x === only) ?? g.list[0]];
     const r = sell(shop.id, list.map((e) => e.u));
     if (!r.ok) return false;
     stat('shop.sold', list.length);
@@ -216,7 +221,7 @@ export class Shops {
     const s = this.near;
     if (!s || this.ctx.busy?.()) return '';
     const t = s.stall.focus;
-    if (t?.box) return s.stall.prompt;
+    if (t?.box || t?.rod) return s.stall.prompt;
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
       return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) : first(s) + ' buys ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ');
@@ -228,10 +233,10 @@ export class Shops {
     const s = this.near;
     if (!s || this.ctx.busy?.()) return false;
     const t = s.stall.focus;
-    if (t?.box) return s.stall.buy();
+    if (t?.box || t?.rod) return s.stall.buy();
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
-      if (top) this.sell(s, top.g.key, false);
+      if (top) this.sell(s, top.g.key, false, top.e);
       else this.cast.say(s.npc, 'Nothing I buy in there. Try ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ') + '.', 3000);
       return true;
     }
@@ -244,11 +249,16 @@ export class Shops {
     net.on('leave', (peer) => this.peers.delete(peer.id));
     net.on('shopact', (d, id) => {
       const stall = STALLS.get(d?.s);
-      if (!stall || (d.k !== 'buy' && d.k !== 'sell')) return;
+      if (!stall || (d.k !== 'buy' && d.k !== 'sell' && d.k !== 'rod')) return;
       const now = performance.now();
       if (now - (this.peers.get(id) || 0) < PEER_GAP) return;
       this.peers.set(id, now);
       const av = this.ctx.players?.entries?.get(id)?.avatar;
+      if (d.k === 'rod') {
+        const rod = stall.rods.find((r) => r.id === d.id);
+        if (rod) stall.ring(-rod.price, rod.name);
+        return;
+      }
       if (d.k === 'buy') {
         const b = BOX[d.id];
         if (!b || b.shop !== d.s) return;
