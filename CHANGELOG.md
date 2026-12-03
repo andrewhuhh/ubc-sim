@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Cars end some trips at home: a few cars turn into a driveway on University Hill or in Wesbrook, park with their lights off and nobody inside for a few minutes, then back out into the road and drive off. That driveway no longer gets a parked car of its own. `tools/traffic-check.mjs` checks they sit in their stall and back out without spinning.
+- Speed limit signs at the 16 posted limits from OpenStreetMap, facing the traffic they apply to.
 - Backpack upgrades at the Bookstore cart: each adds 50 slots to the 500 you start with, from $50 and $50 more each time, up to 2,000. The backpack shows how full it is, and a full backpack points you to the Bookstore.
 - Bus lanes and turn arrows from OpenStreetMap painted on campus roads: red bus lanes with BUS lettering, and an arrow in each turn lane before the junction.
 - Kerbs at crossings from OSM `barrier=kerb`: lowered and flush kerbs get a concrete ramp apron at the road edge, tactile ones a yellow dome pad, raised ones a kerb stone (`world/kerbs.js`).
