@@ -104,10 +104,6 @@ export class Reel {
     this.root.visible = true;
   }
 
-  skip() {
-    this.t = Math.max(this.t, ROLL);
-  }
-
   get done() {
     return this.t >= ROLL + SETTLE;
   }

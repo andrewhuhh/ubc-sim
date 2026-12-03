@@ -1033,7 +1033,6 @@ body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transfor
 .pc-cue span { font: var(--ui-w-bold) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; white-space: nowrap; animation: pc-pulse 1.4s ease-in-out infinite; }
 .pc-back { min-height: 0; padding: var(--ui-s1) var(--ui-s2); border: 0; background: none; box-shadow: none; color: var(--ui-hud-ink); font-size: var(--ui-t-sm); opacity: 0.8; pointer-events: auto; text-shadow: var(--ui-hud-shadow); }
 .pc-back:hover { background: none; opacity: 1; }
-.pc-fast { display: flex; align-items: center; justify-content: flex-end; gap: var(--ui-gap-sm); min-height: var(--ui-hit); color: var(--pc-ink-2); font-size: var(--ui-t-sm); cursor: pointer; }
 @keyframes pc-pulse { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .pc-cue span, .pc-big { animation: none; } }
 .pc-keys { position: absolute; left: 50%; bottom: calc(var(--ui-edge) + var(--ui-safe-b)); display: none; gap: var(--ui-gap-sm); transform: translateX(-50%); pointer-events: auto; }
