@@ -126,7 +126,7 @@ import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...QUALITY.defaults, ...store.get('settings', {}) };
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, shadows: !!QUALITY.shadows, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));

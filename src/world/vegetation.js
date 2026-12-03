@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
 import { WIND, WIND_GLSL } from '../render/wind.js';
 import { FOLIAGE, FOLIAGE_GLSL, KIND } from '../render/foliage.js';
-import { QUALITY, TOUCH } from '../core/quality.js';
+import { QUALITY } from '../core/quality.js';
 import { rng } from '../buildings/buildkit.js';
 import { heightAt, WATER_LEVEL } from './terrain.js';
 import { colliders, BRUSH } from './colliders.js';
@@ -18,9 +18,8 @@ import { leafTexture, randomCard, LEAF_UV, SPECIES, OAK, MAPLE, ORNAMENTAL, FIR,
 const CELL = 32;
 const NEAR = QUALITY.treeNear * 0.7;
 const FAR = QUALITY.treeFar * 0.85;
-const FERN_FAR = TOUCH ? 28 : 46;
-const FERNS = TOUCH ? 0.06 : 0.12;
-const SALAL = TOUCH ? 0.012 : 0.02;
+const FERNS = 0.12 * QUALITY.decor;
+const SALAL = 0.02 * QUALITY.decor;
 const SHRUB_COLORS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40', '#6a8a3e'].map((c) => new THREE.Color(c));
 const HEDGE_COLORS = ['#4d7a3a', '#557f3d', '#5d8845'].map((c) => new THREE.Color(c));
 const FERN_COLORS = ['#3f6a33', '#46733a', '#3a5f30'].map((c) => new THREE.Color(c));
@@ -115,7 +114,7 @@ export function plantRealTrees(data) {
   if (!data.veg?.trees) return 0;
   const before = data.trees.length;
   decode(data.veg.trees, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
-    if (TOUCH && hash(x, z, 9) > 0.6) return;
+    if (hash(x, z, 9) > QUALITY.decor) return;
     const h = v / 5, sp = h >= 27 ? FIR : h >= 22 ? CEDAR : h >= 15 ? OAK : h >= 9.5 || hash(x, z, 10) < 0.55 ? MAPLE : ORNAMENTAL;
     const t = [Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(Math.min(1.4, Math.max(0.7, h / SPECIES[sp].H)) * 100) / 100, SPECIES[sp].conifer ? 1 : 0, sp];
     REAL.add(t);
@@ -297,7 +296,7 @@ export function addVegetation(data, group) {
   const veg = data.veg || {};
   if (veg.shrubs) decode(veg.shrubs, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
     const h = v / 10;
-    if (!(TOUCH && hash(x, z, 11) > 0.7) && isClear(x, z, 0.6)) addShrub(x, z, { r: Math.min(1.25, Math.max(0.45, h * 0.42)), h: Math.max(0.7, h) });
+    if (hash(x, z, 11) <= QUALITY.decor + 0.1 && isClear(x, z, 0.6)) addShrub(x, z, { r: Math.min(1.25, Math.max(0.45, h * 0.42)), h: Math.max(0.7, h) });
   });
   for (const hd of veg.hedges || []) addHedge(hd.p, { height: hd.h });
 
@@ -328,11 +327,11 @@ export function addVegetation(data, group) {
 
   const refill = (fx, fz) => {
     picks.length = 0;
-    const c = Math.ceil(FAR / CELL), fc = Math.ceil(FERN_FAR / CELL), ix = Math.floor(fx / CELL), iz = Math.floor(fz / CELL);
+    const c = Math.ceil(FAR / CELL), fc = Math.ceil(QUALITY.fernFar / CELL), ix = Math.floor(fx / CELL), iz = Math.floor(fz / CELL);
     const counts = slots.map((pair) => pair.map(() => 0));
     const pick = (p) => {
       const d = Math.hypot(p.x - fx, p.z - fz);
-      const lod = p.kind === FERN ? (d < FERN_FAR ? 0 : -1) : d < NEAR ? 0 : d < FAR ? 1 : -1;
+      const lod = p.kind === FERN ? (d < QUALITY.fernFar ? 0 : -1) : d < NEAR ? 0 : d < FAR ? 1 : -1;
       if (lod < 0) return;
       counts[p.kind][lod]++;
       picks.push(p, lod);
