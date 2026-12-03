@@ -3,7 +3,7 @@
 // client builds the same plan from the same data with plain arithmetic (no trig), so a vehicle's pose is a pure
 // function of the server's clock: no tick, no sync. Pure, like the registries, so tools can load it in Node.
 import { FLEET, HUB, LINES, RUN, CARS, SIZE } from './trafficdata.js';
-import { CYCLE, axisOf, controllers, untilGreen } from './signals.js';
+import { CYCLE, axisOf, controllers, reach2, untilGreen } from './signals.js';
 
 const STEP = 1, SAMPLE = 0.5, STOP_REACH = 25, HUB_REACH = 2.5, SIGN_REACH = 5;
 const ARC = [[1, 0], [0.9239, 0.3827], [0.7071, 0.7071], [0.3827, 0.9239], [0, 1], [-0.3827, 0.9239], [-0.7071, 0.7071], [-0.9239, 0.3827], [-1, 0]];
@@ -294,7 +294,7 @@ function schedule(L, leg, v, opts) {
   }
   const lights = [];
   for (const J of opts.signals) {
-    const r2 = J.r * J.r, d2 = (j) => (L.x[j] - J.x) ** 2 + (L.z[j] - J.z) ** 2;
+    const r2 = J.r * J.r, d2 = (j) => reach2(J, L.x[j], L.z[j]);
     for (let j = 1; j <= M; j++) {
       if (d2(j) >= r2 || d2(j - 1) < r2) continue;
       let deep = false;

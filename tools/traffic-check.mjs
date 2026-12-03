@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = (p) => import(pathToFileURL(path.join(ROOT, 'src', p)).href);
 const { planTraffic, running } = await src('world/trafficplan.js');
-const { controllers, light, axisOf } = await src('world/signals.js');
+const { controllers, light, axisOf, reach2 } = await src('world/signals.js');
 const { busyAt } = await src('world/trafficdensity.js');
 const { CARS, SIZE } = await src('world/trafficdata.js');
 const { DAY_MS } = await src('core/gametime.js');
@@ -31,7 +31,7 @@ for (const V of fleet) {
   let start = 0;
   V.legs.forEach((L, k) => {
     for (const C of J) {
-      const r2 = C.r * C.r, d2 = (j) => (L.x[j] - C.x) ** 2 + (L.z[j] - C.z) ** 2;
+      const r2 = C.r * C.r, d2 = (j) => reach2(C, L.x[j], L.z[j]);
       for (let j = 1; j <= L.M; j++) {
         if (d2(j) >= r2 || d2(j - 1) < r2) continue;
         let deep = false;
