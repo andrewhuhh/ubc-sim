@@ -32,9 +32,9 @@ export class GraphicsPanel {
     auto.textContent = save.preset === 'auto' ? 'Auto (' + cap(q.tier) + ')' : 'Auto';
     this.preset.value = save.preset;
     for (const [key, sel] of Object.entries(this.selects)) sel.value = save.over[key] ?? ITEMS[key].value(q);
-    this.bench.value.textContent = save.bench ? cap(save.bench.tier) + ' · ' + save.bench.ms + ' ms' : '';
+    this.bench.value.textContent = save.bench ? cap(save.bench.tier) + ' · ' + Math.round(save.bench.ms) + ' ms' : '';
     this.bench.button.disabled = running;
-    this.bench.button.textContent = running ? 'Running…' : save.bench ? 'Run again' : 'Run';
+    this.bench.button.textContent = running ? 'Running…' : 'Run';
     this.reload.row.hidden = !needsReload(save);
   }
 }
