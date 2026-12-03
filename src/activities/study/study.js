@@ -11,6 +11,7 @@ import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
 import { bindings as K } from '../../core/bindings.js';
 import { BOX } from '../../player/cosmeticdata.js';
 import { clock } from '../../core/realtime.js';
+import { FULL } from '../../economy/inventory.js';
 
 /** Camera framing while studying, in the avatar's space: eye and look-at point, and seconds to ease in or out. */
 const FRAME = { eye: new THREE.Vector3(1.5, 1.35, 2.4), at: new THREE.Vector3(0, 0.5, 0.15), ease: 1.6 };
@@ -134,7 +135,7 @@ export class Study {
       if (boxes?.length) {
         sync();
         this.reveal(boxes);
-      } else this.ctx.toast(r.data.why === 'cap' ? 'Session done · no reward today' : r.data.why === 'full' ? 'Session done · backpack full' : 'Session done', 3200);
+      } else this.ctx.toast(r.data.why === 'cap' ? 'Session done · no reward today' : r.data.why === 'full' ? 'Session done · ' + FULL : 'Session done', 3200);
       return;
     }
     if (r?.data?.error === 'too_early' && r.data.session) {

@@ -17,8 +17,8 @@ import { BOAT_FISH, offshoreZone } from './offshore.js';
 import { request } from '../../net/ledger.js';
 import { serverNow } from '../../net/account.js';
 import { weatherAt } from '../../core/gametime.js';
-import { LINE, BAG_MAX } from '../../economy/actions.js';
-import { items } from '../../economy/inventory.js';
+import { LINE } from '../../economy/actions.js';
+import { items, room, FULL } from '../../economy/inventory.js';
 import { store } from '../../core/store.js';
 import { price } from '../../economy/prices.js';
 import { money, owns } from '../../economy/wallet.js';
@@ -485,7 +485,7 @@ export class Fishing {
       if (!r.ok) {
         this.bait = null;
         if (r.err === 'no_fix') this.ctx.toast('Fishing from a boat needs multiplayer on', 2200);
-        else if (r.err === 'full') this.ctx.toast('Backpack full · sell something first', 1800);
+        else if (r.err === 'full') this.ctx.toast(FULL, 2200);
         if (r.err === 'snagged') {
           request({ t: 'reelin', how: 'cut' });
           this.tieUntil = performance.now() + SNAG.cut;
@@ -999,7 +999,7 @@ export class Fishing {
         if (pressed && performance.now() < (this.tieUntil || 0)) this.ctx.toast('Tying on a new lure', 1000);
         else if (pressed && performance.now() < (this.windUntil || 0)) this.ctx.toast('Line still coming in', 1000);
         else if (pressed && this.rod?.salt && this.zone.fresh) this.ctx.toast(this.rod.short + ' needs salt water', 1400);
-        else if (pressed && items().length >= BAG_MAX) this.ctx.toast('Backpack full · sell something first', 1800);
+        else if (pressed && items().length >= room()) this.ctx.toast(FULL, 2200);
         else if (pressed) this.setState('charge');
         break;
       case 'charge':

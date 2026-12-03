@@ -7,6 +7,18 @@ import { PHOTO_RATE } from '../activities/fishing/photodata.js';
 
 export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm baskets', fungi: 'Mushrooms', seeds: 'Seeds', boxes: 'Boxes', photos: 'Fish photos' };
 
+/**
+ * Backpack room: `base` slots, and upgrades bought at the Bookstore (`shop`) add `step` each up to `max`. The first
+ * costs `price` cents and each one after costs `rise` more. The save is one JSON blob, which caps `max`.
+ */
+export const BAG = { base: 500, step: 50, max: 2000, price: 5000, rise: 5000, shop: 'bookstore' };
+/** Upgrades a backpack can take. */
+export const BAG_UPS = (BAG.max - BAG.base) / BAG.step;
+/** A backpack's room: its base plus its upgrades (`up`, saved with it). */
+export const bagCap = (bag) => BAG.base + BAG.step * Math.max(0, Math.min(BAG_UPS, Math.floor(bag?.up) || 0));
+/** What the next upgrade costs a backpack that has `up` of them, in cents (null once it is full size). */
+export const bagPrice = (up = 0) => (up < BAG_UPS ? BAG.price + BAG.rise * up : null);
+
 /** Categories no shop buys back on purpose: boxes are only opened. */
 export const KEPT = new Set(['boxes']);
 
