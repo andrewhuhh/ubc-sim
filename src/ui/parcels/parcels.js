@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { BANDS, BOX, PIECE, POOLS, WEAR, TIERS, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
 import { items, onBag } from '../../economy/inventory.js';
-import { request } from '../../net/ledger.js';
+import { economy, request } from '../../net/ledger.js';
 import { Reveal } from '../../economy/reveal.js';
 import { bindings as K } from '../../core/bindings.js';
 import { store } from '../../core/store.js';
@@ -274,7 +274,9 @@ export class Parcels {
       }
       return '<div class="pc-tier" style="--band:' + b.color + '"><span><i>' + b.name + '</i><b>' + pct((r / sum) * 100) + '</b></span><div class="pc-items">' + inner + '</div></div>';
     });
-    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></div><div class="pc-odds">' + cols.join('') + '</div>';
+    const rule = box.pity, n = economy().closet.pity?.[box.tier] || { e: 0, l: 0 }, left = rule && rule.epic - n.e;
+    const pity = rule ? '<div><span class="ui-badge">' + (left > 1 ? 'Epic in ≤ ' + left : 'Epic next') + '</span> <span class="ui-badge">Legendary ' + n.l + '/' + rule.hard + '</span></div>' : '';
+    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></div>' + pity + '<div class="pc-odds">' + cols.join('') + '</div>';
   }
 
   /** The focused step: the closed parcel in your hands, opened by a click, tap or swipe. */

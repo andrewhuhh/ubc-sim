@@ -4,9 +4,9 @@
 // epics, exotics and legendary outfits are authored. Ids are stable: <box>.<base>.<pattern>.<colour>[.<trim>]
 // for generated pieces and <box>.<e|x|l>.<slug> for authored ones.
 
-import { THEMES, TIERS } from './boxdata.js';
+import { THEMES, TIERS, INTRO } from './boxdata.js';
 
-export { THEMES, TIERS };
+export { THEMES, TIERS, INTRO };
 
 export const SLOTS = ['top', 'bottom', 'shoes', 'head', 'eyes', 'bag', 'acc'];
 
@@ -79,7 +79,7 @@ export const PIECE = Object.fromEntries(CATALOG.map((p) => [p.id, p]));
 /** Pieces of each theme by band (a piece's box is its theme). */
 export const POOLS = Object.fromEntries(THEMES.map((t) => [t.id, BANDS.map((_, i) => CATALOG.filter((p) => p.box === t.id && p.band === i))]));
 /** Every box on sale: each theme in each tier. */
-export const BOXES = THEMES.flatMap((t) => TIERS.map((k) => ({ id: t.id + k.id, name: t.name + k.name, theme: t.id, tier: k.key, shop: t.shop, price: k.price, rates: k.rates, wearMax: t.wearMax, paper: t.paper, string: t.string })));
+export const BOXES = THEMES.flatMap((t) => TIERS.map((k) => ({ id: t.id + k.id, name: t.name + k.name, theme: t.id, tier: k.key, shop: t.shop, price: k.price, intro: k.intro, rates: k.rates, pity: k.pity ?? null, wearMax: t.wearMax, paper: t.paper, string: t.string })));
 export const BOX = Object.fromEntries(BOXES.map((b) => [b.id, b]));
 
 /** A piece's name with its chromatic variant, when it has one. */

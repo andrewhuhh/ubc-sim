@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { BOXES, TIERS } from '../../player/cosmeticdata.js';
+import { BOXES, INTRO, TIERS } from '../../player/cosmeticdata.js';
 import { merge, canvasTex } from '../kit/clubkit.js';
 import { box, cyl, propMaterial } from '../kit/socialkit.js';
 import { paintMaterial, readable } from '../../render/paint.js';
-import { buyBox, buyBag, nextBag } from '../../economy/inventory.js';
+import { buyBox, buyBag, nextBag, boxCost, boxIntroLeft } from '../../economy/inventory.js';
 import { BAG } from '../../economy/prices.js';
 import { money, owns, buyRod } from '../../economy/wallet.js';
 import { RODS } from '../fishing/roddata.js';
@@ -68,12 +68,18 @@ function tag(g, w, h, { price, label, strike, accent = '#6b2f4a', img }) {
     g.strokeStyle = '#c8102e'; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 2, 36); g.lineTo(x + sw + 2, 28); g.stroke();
   }
   g.fillStyle = strike ? '#c8102e' : '#1d1d1f';
-  g.font = '800 ' + (price.length > 6 ? 46 : 56) + 'px system-ui, sans-serif';
-  g.fillText(price, x, strike ? 82 : 66);
+  g.font = '800 ' + (price.length > 5 ? 46 : 56) + 'px system-ui, sans-serif';
+  g.fillText(price, x, strike ? 82 : 66, w - x - (img ? 80 : 8));
   g.font = '600 26px system-ui, sans-serif'; g.fillStyle = '#5b5040';
   g.fillText(label, x, strike ? 130 : 124, w - x - (img ? 74 : 8));
   if (img) g.drawImage(img, w - 76, h - 80, 72, 72);
 }
+
+/** A box tag's price: what this account pays now, with the list price struck through while it is the intro price. */
+const boxPrices = (b) => {
+  const c = boxCost(b);
+  return { price: short(c), strike: c < b.price ? short(b.price) : null };
+};
 
 function chalk(g, text, x, y, size, color = '#f4f1e8', align = 'left', max) {
   g.font = '700 ' + size + 'px system-ui, sans-serif'; g.textAlign = align; g.textBaseline = 'middle';
@@ -134,7 +140,7 @@ export class Stall {
       mesh.position.set(cx, T, z);
       mesh.rotation.y = (i - 1) * 0.12;
       const label = tierName(b);
-      const t = this.paper(TAG_W, TAG_H, 256, 160, (g, cw, ch) => tag(g, cw, ch, { price: short(b.price), label, accent: b.string }));
+      const t = this.paper(TAG_W, TAG_H, 256, 160, (g, cw, ch) => tag(g, cw, ch, { ...boxPrices(b), label, accent: b.string }));
       t.position.set(cx, T + 0.07, 1.31);
       t.rotation.x = -0.35;
       parts.push([box(0.008, 0.03, 0.008, cx, T, 1.3), '#3a2b1f']);
@@ -229,15 +235,15 @@ export class Stall {
 
   /** Redraws the board and the tray tag when what they show changes. info: { title, buys, time, glut, next }. */
   refresh(info) {
-    const owned = this.rods.map((r) => owns(r.id)), bag = this.bag ? nextBag() : null;
-    const key = JSON.stringify(info) + '|' + owned + '|' + bag + '|' + (this.focus?.kind === 'line' ? this.focus.i : -1);
+    const owned = this.rods.map((r) => owns(r.id)), bag = this.bag ? nextBag() : null, costs = this.boxes.map(boxCost);
+    const key = JSON.stringify(info) + '|' + owned + '|' + bag + '|' + costs + '|' + (this.focus?.kind === 'line' ? this.focus.i : -1);
     if (key === this.info) return;
     this.info = key;
     for (const t of this.targets) if (t.kind === 'bag') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: bag == null ? 'Max' : short(bag), label: '+' + BAG.step + ' slots', accent: '#1f4f7a' }));
     for (const t of this.targets) if (t.kind === 'rod') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: owns(t.rod.id) ? 'Owned' : short(t.rod.price), label: t.rod.short, accent: t.rod.colors[1] }));
-    if (!this.iconed) {
-      this.iconed = true;
-      for (const t of this.targets) if (t.kind === 'box') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: short(t.box.price), label: tierName(t.box), accent: t.box.string, img: icon(t.box) }));
+    if (costs + '' !== this.iconed) {
+      this.iconed = costs + '';
+      for (const t of this.targets) if (t.kind === 'box') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { ...boxPrices(t.box), label: tierName(t.box), accent: t.box.string, img: icon(t.box) }));
     }
     if (this.trayTag) {
       const n = info.next;
@@ -254,7 +260,7 @@ export class Stall {
         if (i === hl) { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, y, w / 2 - 26, 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
         g.drawImage(icon(b), 26, y - 34, 68, 68);
         chalk(g, tierName(b), 102, y, 38);
-        chalk(g, short(b.price), w - 40, y, 44, '#ffd77a', 'right');
+        chalk(g, short(costs[i]), w - 40, y, 44, '#ffd77a', 'right');
       });
       this.rods.forEach((r, j) => {
         const i = this.boxes.length + j, y = LINE_Y(i);
@@ -316,7 +322,9 @@ export class Stall {
     const t = this.focus;
     if (t?.rod) return owns(t.rod.id) ? t.rod.name + ' · Owned' : K.hint('interact') + ' Buy ' + t.rod.name + ' · ' + short(t.rod.price);
     if (t?.bag) return nextBag() == null ? 'Backpack at full size' : K.hint('interact') + ' Buy backpack +' + BAG.step + ' slots · ' + short(nextBag());
-    return t?.box ? K.hint('interact') + ' Buy ' + t.box.name + ' · ' + short(t.box.price) : '';
+    if (!t?.box) return '';
+    const left = boxIntroLeft(t.box);
+    return K.hint('interact') + ' Buy ' + t.box.name + ' · ' + short(boxCost(t.box)) + (left ? ' · ' + left + ' of ' + INTRO + ' left' : '');
   }
 
   /** Buys the focused box or rod. Returns false if neither is focused. */
@@ -327,11 +335,11 @@ export class Stall {
     if (!b) return false;
     const r = buyBox(this.id, b.id), env = this.o.env();
     if (!r.ok) {
-      this.o.say?.(r.err === 'full' ? 'Your backpack is full. The Bookstore sells more room.' : 'That one is ' + short(b.price) + '. Not enough on your meal plan.');
+      this.o.say?.(r.err === 'full' ? 'Your backpack is full. The Bookstore sells more room.' : 'That one is ' + short(boxCost(b)) + '. Not enough on your meal plan.');
       return true;
     }
     stat('shop.boxes');
-    this.ring(-b.price, b.name);
+    this.ring(-r.c, b.name);
     this.handover(env.avatar, b);
     env.sound?.chime?.([784, 988, 1175]);
     env.net?.send('shopact', { s: this.id, k: 'buy', id: b.id });
