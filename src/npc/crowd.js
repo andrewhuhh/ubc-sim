@@ -17,6 +17,7 @@ const POPULATION = 340;
 const RADIUS = 170;
 const ROUTE_RADIUS = 330;
 const MAX_ACTIVE = QUALITY.crowd;
+const limit = () => Math.min(QUALITY.crowd, MAX_ACTIVE);
 const H = 3600;
 const DAY = 24 * H;
 const RATE = DAY / (DAY_MS / 1000);
@@ -272,7 +273,7 @@ export function addCrowd(data, group, paint, ground) {
     const w = status(c);
     if (!w.leg && w.place.kind === 's' && !w.place.vanish) {
       const d = Math.hypot(w.place.x - focusPos.x, w.place.z - focusPos.z);
-      if (d < RADIUS && (full || d > RADIUS - EDGE || !inView(w.place.x, w.place.z)) && active.length < MAX_ACTIVE && !fight.away(c)) activate(c, w.place, null, 0, null);
+      if (d < RADIUS && (full || d > RADIUS - EDGE || !inView(w.place.x, w.place.z)) && active.length < limit() && !fight.away(c)) activate(c, w.place, null, 0, null);
       return;
     }
     const [leg, ago] = lastLeg(c);
@@ -293,7 +294,7 @@ export function addCrowd(data, group, paint, ground) {
     railAt(leg.route, tau, rail);
     const d = Math.hypot(rail.x - focusPos.x, rail.z - focusPos.z);
     const door = leg.route.fadeStart && rail.s < 1.6;
-    if (d < RADIUS && (full || door || d > RADIUS - EDGE || !inView(rail.x, rail.z)) && active.length < MAX_ACTIVE && !fight.away(c)) activate(c, leg.to, leg.route, tau, leg.go);
+    if (d < RADIUS && (full || door || d > RADIUS - EDGE || !inView(rail.x, rail.z)) && active.length < limit() && !fight.away(c)) activate(c, leg.to, leg.route, tau, leg.go);
   };
 
   let retargets = 0;

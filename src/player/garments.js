@@ -4,7 +4,7 @@
 // render/wear.js reads (secondary colour, pattern, wear, seed, hem flag, effect). Everything is read from the
 // catalog, so a lineup change in boxdata.js needs no change here.
 //
-// Hooks for the sewing kit:
+// Hooks for Parcels:
 // - pieceModel(piece, { c, w, s }) returns one piece as a standalone, centred THREE.Object3D for display.
 // - main.js tryOn(entry) / endTryOn(keep) wear a resolved fit entry on the local avatar for a while.
 import * as THREE from 'three';
