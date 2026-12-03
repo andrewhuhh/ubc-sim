@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- `docs/PERF.md` says how to run the bench on a real phone, since the phone runs were skipped.
 - Suburbs: residential streets get cobra-head street lights on alternating sides (heritage acorn lamps on Chancellor and Acadia) that light the road and sidewalks at night.
 - Campus amenities from OpenStreetMap: yellow fire hydrants, Mobi bike-share docks with docked bikes, public toilet kiosks, sports-field lighting masts and communication masts, and play equipment (swings, a slide, spring riders) on the playgrounds. The stormwater terraces gain shrub-lined verges, and the plaza planters mix shrub sizes.
 - Every surface gets a subtle world-space variation in tone, warmth and roughness at two scales, so lawns, paving, walls and roofs no longer read as flat tiles (off on Low). `docs/LOOK.md` is the style guide, `render/style.js` holds the shared look constants (sky palette, fog, occlusion, variation) and `render/noise.js` the matching GLSL and JS noise.
