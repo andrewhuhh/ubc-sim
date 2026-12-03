@@ -47,7 +47,7 @@ function area(p) {
  * Residential streets: a road counts as suburban when small buildings line it and no big ones do. Each side gets a kerb,
  * a grass boulevard with street trees and a sidewalk, unless an OSM footway already runs there; the sidewalk breaks at
  * crossing roads, buildings, water and parking, and paves over driveways. Sidewalks join data.roads as paths (marked
- * `side`), street trees join data.trees for plantCampus to give species, and the kerbs come back as one mesh per tile.
+ * `side`, with `ends`: the street's centreline beside each end, which the navgraph links so walkers can cross), street trees join data.trees for plantCampus to give species, and the kerbs come back as one mesh per tile.
  * Call before the ground is drawn and before initClearance.
  */
 export function planStreets(data) {
@@ -141,7 +141,7 @@ export function planStreets(data) {
       const flush = () => {
         if (run.length * SAMPLE >= MIN_RUN) {
           const line = run.filter((p, i) => i === 0 || i === run.length - 1 || i % 5 === 0 || p[2] * run[i - 1][2] + p[3] * run[i - 1][3] < 0.9995);
-          walks.push({ t: 'path', w: WALK, p: line.flatMap((p) => at(p, off).map((v) => Math.round(v * 10) / 10)), side: 1 });
+          walks.push({ t: 'path', w: WALK, p: line.flatMap((p) => at(p, off).map((v) => Math.round(v * 10) / 10)), side: 1, ends: [run[0], run[run.length - 1]].map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]) });
           const acc = kerbAcc(run[0][0], run[0][1]);
           for (let i = 0; i + 1 < line.length; i++) {
             const a = line[i], b = line[i + 1], [ax0, az0] = at(a, r.w / 2), [ax1, az1] = at(a, r.w / 2 + KERB), [bx0, bz0] = at(b, r.w / 2), [bx1, bz1] = at(b, r.w / 2 + KERB);

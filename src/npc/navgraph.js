@@ -41,13 +41,30 @@ export class NavGraph {
       raw.push(a, b, type, w);
     };
     for (const r of data.roads) {
-      if (r.side) continue;
       const type = r.t === 'road' ? 2 : r.t === 'steps' ? 1 : 0;
       let prev = node(r.p[0], r.p[1]);
       for (let i = 2; i < r.p.length; i += 2) {
         const cur = node(r.p[i], r.p[i + 1]);
         link(prev, cur, type, r.w);
         prev = cur;
+      }
+    }
+    const ends = new Map();
+    for (const r of data.roads) {
+      if (!r.ends) continue;
+      for (const [k, [cx, cz]] of [[0, r.ends[0]], [r.p.length - 2, r.ends[1]]]) {
+        const a = node(r.p[k], r.p[k + 1]), key = Math.floor(xs[a] / 16) + ',' + Math.floor(zs[a] / 16);
+        link(a, node(cx, cz), 0, 2);
+        if (!ends.has(key)) ends.set(key, []);
+        ends.get(key).push(a);
+      }
+    }
+    for (const [key, list] of ends) {
+      const [i, j] = key.split(',').map(Number);
+      for (const a of list) {
+        for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+          for (const b of ends.get(i + di + ',' + (j + dj)) || []) if (a < b && Math.hypot(xs[a] - xs[b], zs[a] - zs[b]) < 16) link(a, b, 0, 2);
+        }
       }
     }
     this.n = xs.length;
