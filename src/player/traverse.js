@@ -10,7 +10,7 @@ import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { saves } from '../net/saves.js';
 import { Tumble } from './tumble.js';
-import { GRAVITY, BOOST, DRAG, GAIT, SLIDE } from './movedata.js';
+import { GRAVITY, BOOST, DRAG, GAIT, SLIDE, WALLRUN } from './movedata.js';
 
 const BIKE_JUMP = 11.5;
 const DOUBLE = 13.5;
@@ -76,6 +76,11 @@ export class Traverse {
     this.wallAt = 9;
     this.wallN = { x: 0, z: 0 };
     this.wasClimbing = false;
+    this.run = null;
+    this.runAgain = 0;
+    this.lastRun = null;
+    this.aimYaw = 0;
+    this.aimUp = 0;
     this.rmb = false;
     this.touchSling = false;
     this.crouched = false;
@@ -267,6 +272,10 @@ export class Traverse {
     this.slingWas = sling;
 
     if (jumpPressed && this.crouched && !this.slide && !this.canStand()) jumpPressed = false;
+    if (jumpPressed && this.run) {
+      this.runJump();
+      jumpPressed = false;
+    }
     if (jumpPressed && P.climbing && this.lip) {
       this.pullUp(this.lip);
       return;
@@ -300,7 +309,9 @@ export class Traverse {
       }
     }
 
-    if (P.climbing) {
+    if (this.run) {
+      this.runStep(dt);
+    } else if (P.climbing) {
       this.climbStep(dt, fwdIn, sideIn);
     } else if (P.swimming && P.pos.y <= SWIM.y) {
       const w = SWIM.spring;
@@ -524,6 +535,108 @@ export class Traverse {
     P.heading = Math.atan2(-n.x, -n.z);
   }
 
+  aim(yaw, up) {
+    this.aimYaw = yaw;
+    this.aimUp = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, up));
+  }
+
+  startRun(nx, nz) {
+    const P = this.P, W = WALLRUN, vn = P.vel.x * nx + P.vel.z * nz;
+    P.vel.set((P.vel.x - vn * nx) * W.carry, P.vel.y * W.carry, (P.vel.z - vn * nz) * W.carry);
+    this.run = { nx, nz, low: 0, up: 0 };
+    P.climbing = false;
+    this.wasClimbing = false;
+    this.lip = null;
+    this.jumps = 1;
+    this.free = false;
+    this.hang = HANG;
+    this.cut = false;
+    this.facing(P.vel.x, P.vel.z);
+    this.ctx.tips?.show('wallrun');
+  }
+
+  facing(dx, dz) {
+    const P = this.P, R = this.run;
+    if (Math.hypot(dx, dz) > 0.15) P.heading = Math.atan2(dx, dz);
+    else {
+      const along = Math.sin(P.heading) * -R.nz + Math.cos(P.heading) * R.nx;
+      P.heading = Math.atan2(along >= 0 ? -R.nz : R.nz, along >= 0 ? R.nx : -R.nx);
+    }
+    P.wallrun = Math.cos(P.heading) * R.nx - Math.sin(P.heading) * R.nz > 0 ? 1 : -1;
+  }
+
+  runStep(dt) {
+    const P = this.P, R = this.run, W = WALLRUN, nx = R.nx, nz = R.nz;
+    const vn = P.vel.x * nx + P.vel.z * nz;
+    let dx = P.vel.x - vn * nx, dy = P.vel.y, dz = P.vel.z - vn * nz, s = Math.hypot(dx, dy, dz);
+    if (s > 1e-3) {
+      dx /= s;
+      dy /= s;
+      dz /= s;
+    } else {
+      dx = Math.sin(P.heading);
+      dy = 0;
+      dz = Math.cos(P.heading);
+    }
+    const cu = Math.cos(this.aimUp);
+    let ax = -Math.sin(this.aimYaw) * cu, az = -Math.cos(this.aimYaw) * cu;
+    const an = ax * nx + az * nz, ay = Math.sin(this.aimUp);
+    ax -= an * nx;
+    az -= an * nz;
+    const al = Math.hypot(ax, ay, az);
+    if (al > 0.35) {
+      const k = 1 - Math.exp(-W.turn * dt);
+      dx += (ax / al - dx) * k;
+      dy += (ay / al - dy) * k;
+      dz += (az / al - dz) * k;
+      const l = Math.hypot(dx, dy, dz) || 1;
+      dx /= l;
+      dy /= l;
+      dz /= l;
+    }
+    s = Math.max(0, s - W.lift * dy * dt);
+    s = s < W.cap ? Math.min(W.cap, s + W.build * dt) : Math.max(W.cap, s - W.over * dt);
+    R.up = dy;
+    if (s < W.min) {
+      R.low += dt;
+      if (R.low > W.hold) return this.endRun(1.5);
+      P.vel.set(-nx * W.press, -W.slip, -nz * W.press);
+      this.facing(0, 0);
+      return;
+    }
+    R.low = 0;
+    P.vel.set(dx * s - nx * W.press, dy * s, dz * s - nz * W.press);
+    this.facing(dx, dz);
+  }
+
+  endRun(push = 0) {
+    const P = this.P, R = this.run;
+    if (!R) return;
+    P.vel.x += R.nx * (WALLRUN.press + push);
+    P.vel.z += R.nz * (WALLRUN.press + push);
+    this.lastRun = { x: R.nx, z: R.nz };
+    this.runAgain = WALLRUN.again;
+    this.run = null;
+    P.wallrun = 0;
+  }
+
+  runJump() {
+    const P = this.P, R = this.run, W = WALLRUN;
+    const vn = P.vel.x * R.nx + P.vel.z * R.nz, vx = P.vel.x - vn * R.nx, vy = P.vel.y, vz = P.vel.z - vn * R.nz;
+    const s = Math.hypot(vx, vy, vz), k = s > 1e-3 ? (s + W.boost) / s : 0;
+    this.endRun();
+    P.vel.set(vx * k + R.nx * W.kick, vy * k + W.up, vz * k + R.nz * W.kick);
+    P.grounded = false;
+    P.air = 1;
+    this.wallAt = 9;
+    this.regrab = 0.4;
+    this.jumps = 1;
+    this.cut = false;
+    this.kickT = 0;
+    this.puff.burst(P.pos.x - R.nx * 0.3, P.pos.y + 0.6, P.pos.z - R.nz * 0.3, 12, 0.6);
+    this.playKick();
+  }
+
   swimStep(dt, wx, wz, push, sprint) {
     const P = this.P;
     if (this.mantle) return;
@@ -558,17 +671,36 @@ export class Traverse {
     this.lip = null;
     this.wallAt += dt;
     this.regrab = Math.max(0, this.regrab - dt);
+    this.runAgain = Math.max(0, this.runAgain - dt);
     const wall = hit && (hit.b || (hit.shape && hit.shape.k !== 1 && hit.shape.y1 - hit.shape.y0 > 2.5));
     if (P.riding || P.swimming || this.rope || this.mantle || !wall || (was && P.grounded)) {
       if (was && !hit && fwdIn > 0) P.vel.y = Math.max(P.vel.y, 4);
       this.wasClimbing = false;
+      this.endRun();
       return;
     }
     const nx = hit.nx, nz = hit.nz, tx = -nz, tz = nx;
+    const R = this.run;
+    if (R) {
+      if (!P.grounded && fwdIn > 0 && nx * R.nx + nz * R.nz > 0.8) {
+        R.nx = nx;
+        R.nz = nz;
+        this.wallN.x = nx;
+        this.wallN.z = nz;
+        this.wallAt = 0;
+        return;
+      }
+      this.endRun();
+    }
     this.wallN.x = nx;
     this.wallN.z = nz;
     this.wallAt = 0;
     const into = -(P.vel.x * nx + P.vel.z * nz), along = P.vel.x * tx + P.vel.z * tz;
+    const W = WALLRUN, again = this.runAgain > 0 && this.lastRun && nx * this.lastRun.x + nz * this.lastRun.z > 0.9;
+    if (!P.grounded && !was && !again && fwdIn > 0 && Math.hypot(P.vel.x, P.vel.z) > W.enter && into > -0.5 && into < Math.abs(along) * Math.tan(W.angle)) {
+      this.startRun(nx, nz);
+      return;
+    }
     const grab = !P.grounded && !this.regrab && fwdIn > 0 && into > 1.2 && Math.abs(along) < into * 1.3;
     if (was || grab) {
       P.climbing = true;
@@ -724,6 +856,7 @@ export class Traverse {
     this.mantle = null;
     this.indoor = false;
     this.reset();
+    this.endRun();
     P.climbing = false;
     this.ctx.teleport(x, z);
   }

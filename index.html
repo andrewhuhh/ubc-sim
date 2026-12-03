@@ -10,7 +10,9 @@
   <title>UBC Simulator</title>
   <meta name="description" content="A walkable, stylised UBC Point Grey campus in your browser.">
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="src/ui/kit/tokens.css">
   <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="src/ui/kit/kit.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="touch.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "trystero": "https://esm.sh/trystero@0.27.0" } }</script>
@@ -35,7 +37,7 @@
   <div id="hud" hidden>
     <div id="hud-btns">
       <button id="tips-btn" class="hud-btn" type="button" title="Tips guidebook" aria-label="Tips guidebook"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.8c3.4-.7 6.2-.2 9 1.5 2.8-1.7 5.6-2.2 9-1.5v13.7c-3.4-.7-6.2-.2-9 1.5-2.8-1.7-5.6-2.2-9-1.5zM12 6.3V20"/></svg><kbd class="hud-key" data-act="tips">/</kbd></button>
-      <button id="kit-btn" class="hud-btn" type="button" title="Sewing kit" aria-label="Sewing kit"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h10M4 19.5h10"/><rect x="5.5" y="7" width="7" height="10" rx="1"/><path d="M7.5 10l3 1.5M7.5 13.5l3 1.5"/><path d="M18.5 7.5V21"/><ellipse cx="18.5" cy="5" rx="1" ry="2"/></svg><kbd class="hud-key" data-act="sew">K</kbd></button>
+      <button id="parcels-btn" class="hud-btn" type="button" title="Parcels" aria-label="Parcels"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.4 4v3.2"/></svg><kbd class="hud-key" data-act="parcels">K</kbd></button>
       <button id="phone-btn" class="hud-btn" type="button" title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><i class="hud-dot" hidden></i><kbd class="hud-key" data-act="phone">N</kbd></button>
     </div>
     <button id="call-chip" class="ui-chip sm" type="button" hidden><i></i><b></b><span></span></button>

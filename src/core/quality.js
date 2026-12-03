@@ -1,11 +1,78 @@
-const param = new URLSearchParams(location.search).get('touch');
+import { store } from './store.js';
+
+const query = new URLSearchParams(location.search);
+const param = query.get('touch');
 const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
 export const TOUCH = param != null ? param !== '0' : coarse && navigator.maxTouchPoints > 0;
 
-export const QUALITY = TOUCH
-  ? { antialias: false, maxPixelRatio: 1.5, pixelBudget: 1.1e6, shadowMap: 1024, msaa: 0, grassStep: 1, grassBlades: 4, crowd: 40, visitors: 22, npcNear: 30, treeNear: 45, treeFar: 130, lampNear: 60, lampFar: 250, yardCells: 1, lights: 6, terrainError: 0.45, defaults: { shadows: false, paint: false } }
-  : { antialias: true, maxPixelRatio: 2, pixelBudget: Infinity, shadowMap: 2048, msaa: 4, grassStep: 0.5, grassBlades: 5, crowd: 90, visitors: 56, npcNear: 50, treeNear: 70, treeFar: 180, lampNear: 90, lampFar: 400, yardCells: 2, lights: 12, terrainError: 0.2, defaults: {} };
+export const TIERS = ['low', 'medium', 'high', 'ultra'];
+
+/**
+ * Every graphics knob per preset; QUALITY is one of these plus the player's overrides. `level` is the preset's index
+ * in TIERS. Effects scale with `ao`, `atmosphere` and `decals` (0 off, 1 to 3 rising cost) rather than guessing from
+ * the device. `decor` scales build-time dressing (canopy-map trees, shrubs, understory, yard clutter) and `traffic` the
+ * scheduled cars, both as fractions of High. `shadows` 0 turns the sun's shadow off; `post` 0 skips the paint
+ * post-process's bloom and AO passes. `lights`, `msaa` and `antialias` are baked in at boot.
+ */
+export const PRESETS = {
+  low: {
+    antialias: false, msaa: 0, maxPixelRatio: 1, pixelBudget: 0.8e6, shadows: 0, shadowMap: 1024, post: 0, lights: 4,
+    treeNear: 35, treeFar: 100, lampNear: 45, lampFar: 180, yardCells: 1, markRange: 140, fernFar: 20,
+    grassStep: 1.4, grassBlades: 3, grassNearBlades: 2, crowd: 24, visitors: 12, npcNear: 22, traffic: 0.5, decor: 0.4,
+    terrainError: 0.7, ao: 0, atmosphere: 0, decals: 0,
+  },
+  medium: {
+    antialias: false, msaa: 0, maxPixelRatio: 1.5, pixelBudget: 1.1e6, shadows: 0, shadowMap: 1024, post: 1, lights: 6,
+    treeNear: 45, treeFar: 130, lampNear: 60, lampFar: 250, yardCells: 1, markRange: 170, fernFar: 28,
+    grassStep: 1, grassBlades: 4, grassNearBlades: 3, crowd: 40, visitors: 22, npcNear: 30, traffic: 0.7, decor: 0.6,
+    terrainError: 0.45, ao: 1, atmosphere: 1, decals: 1,
+  },
+  high: {
+    antialias: true, msaa: 4, maxPixelRatio: 2, pixelBudget: Infinity, shadows: 1, shadowMap: 2048, post: 1, lights: 12,
+    treeNear: 70, treeFar: 180, lampNear: 90, lampFar: 400, yardCells: 2, markRange: 280, fernFar: 46,
+    grassStep: 0.5, grassBlades: 5, grassNearBlades: 5, crowd: 90, visitors: 56, npcNear: 50, traffic: 1, decor: 1,
+    terrainError: 0.2, ao: 2, atmosphere: 2, decals: 2,
+  },
+  ultra: {
+    antialias: true, msaa: 4, maxPixelRatio: 2, pixelBudget: Infinity, shadows: 1, shadowMap: 4096, post: 1, lights: 16,
+    treeNear: 100, treeFar: 260, lampNear: 120, lampFar: 550, yardCells: 3, markRange: 380, fernFar: 64,
+    grassStep: 0.4, grassBlades: 6, grassNearBlades: 6, crowd: 120, visitors: 72, npcNear: 70, traffic: 1.5, decor: 1.25,
+    terrainError: 0.12, ao: 3, atmosphere: 3, decals: 3,
+  },
+};
+
+/** The preset Auto uses until the device has a benchmark result. */
+export const FALLBACK = TOUCH ? 'medium' : 'high';
+
+/** The per-device save: { preset: 'auto' or a tier, over: { field: value }, bench: { tier, ms, at } }. */
+export function graphicsSave() {
+  const g = store.get('graphics', null) || {};
+  return {
+    preset: g.preset === 'auto' || TIERS.includes(g.preset) ? g.preset : 'auto',
+    over: g.over && typeof g.over === 'object' ? g.over : {},
+    bench: TIERS.includes(g.bench?.tier) ? g.bench : null,
+  };
+}
+
+/** ?quality=<tier> pins a preset with no overrides, for profiling. */
+const pinned = TIERS.includes(query.get('quality')) ? query.get('quality') : null;
+
+/** The tier a save resolves to: the chosen preset, else Auto's benchmark result, else the device fallback. */
+export function resolvedTier(g = graphicsSave()) {
+  return pinned || (g.preset !== 'auto' ? g.preset : g.bench?.tier || FALLBACK);
+}
+
+/** The QUALITY a save resolves to: its tier's preset with the save's overrides on top. */
+export function resolveQuality(g = graphicsSave()) {
+  const tier = resolvedTier(g);
+  const q = { ...PRESETS[tier], tier, level: TIERS.indexOf(tier) };
+  if (!pinned) for (const [k, v] of Object.entries(g.over)) if (k in PRESETS.high && typeof v === typeof q[k]) q[k] = v;
+  return q;
+}
+
+/** What every system reads. Live changes mutate this object in place, so read QUALITY.x when it's needed, not a copy. */
+export const QUALITY = resolveQuality();
 
 export function pixelRatio() {
   const budget = Math.sqrt(QUALITY.pixelBudget / Math.max(1, innerWidth * innerHeight));

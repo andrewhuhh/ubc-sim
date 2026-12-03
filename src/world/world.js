@@ -31,6 +31,7 @@ import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH, GROUND } from './t
 import { stillWater, oceanMaterial, shoreGround, updateWater } from '../render/water.js';
 import { tideAt } from '../core/gametime.js';
 import { serverClock } from '../core/realtime.js';
+import { bootMark } from '../core/bootperf.js';
 
 export const AREA_STYLE = {
   farm: { color: '#b2bd85', y: 0.01 },
@@ -352,6 +353,7 @@ export function buildWorld(data, renderer) {
   ocean.position.y = WATER_LEVEL;
   ocean.receiveShadow = true;
   group.add(ocean);
+  bootMark('terrain', group);
 
   const G = new Builder();
   const D = terrain.drape(G);
@@ -377,6 +379,7 @@ export function buildWorld(data, renderer) {
   const ponds = new THREE.Mesh(W.geometry(), stillWater({ vertexColors: true, roughness: 0.12, metalness: 0 }));
   ponds.receiveShadow = true;
   group.add(ponds);
+  bootMark('roads/areas', group);
 
   const special = DISTRICT === 'ubc' ? addLandmarks.prepare(data) : { style: () => null, skip: () => false, labelHeight: (b) => b.H };
   if (DISTRICT === 'ubc') prepareNorthShore(data);
@@ -384,7 +387,9 @@ export function buildWorld(data, renderer) {
   const supports = planSupports(data);
   const lots = indexLots(data.lots, data.buildings);
   const buildings = addBuildings({ data, group, renderer, special, lots });
+  bootMark('buildings', group);
   const yards = addYards({ lots, group });
+  bootMark('lots/yards', group);
   const storefronts = addStorefronts({ data, group });
   const labels = [];
   for (const b of data.buildings) {
@@ -392,8 +397,11 @@ export function buildWorld(data, renderer) {
     const [x, z] = centroid(b.p);
     labels.push({ name: b.n, x, y: baseOf(b) + special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
   }
+  bootMark('storefronts', group);
   const landmarks = DISTRICT === 'ubc' ? addLandmarks({ data, group, paint: paintMaterial }) : { fountain: null, update() {}, setGlow() {} };
+  bootMark('landmarks', group);
   if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
+  bootMark('sites', group);
 
   labels.sort((a, b) => b.size - a.size);
   const kept = [];
@@ -405,14 +413,22 @@ export function buildWorld(data, renderer) {
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);
+  bootMark('trees', group);
   const grass = addGrass(data, group);
+  bootMark('grass', group);
   const plants = addVegetation(data, group);
+  bootMark('vegetation', group);
   const lamps = addLamps(data, group, paintMaterial);
+  bootMark('lamps', group);
   const markings = addMarkings(data, group, terrain.drape);
   const furniture = addFurniture(data, group, paintMaterial, markings.props);
+  bootMark('props', group);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
+  bootMark('parked cars', group);
   const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
+  bootMark('crowd', group);
   poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
+  bootMark('pois', group);
 
   const namedAreas = [...(data.sites || []).filter((s) => s.r < 600), ...data.areas]
     .filter((a) => a.n)

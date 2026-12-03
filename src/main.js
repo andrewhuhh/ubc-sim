@@ -70,6 +70,7 @@ import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { BIKE } from './player/movedata.js';
 import { waterDrag } from './player/wading.js';
 import { setProgress, fetchJSON, takeResume, guardContext, reloadAt } from './core/loading.js';
+import { bootMark, bootFrame, bootGL, bootFinish } from './core/bootperf.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
 import { Seats } from './world/furniture.js';
 import { Props } from './world/props.js';
@@ -104,7 +105,7 @@ import { Phone } from './ui/phone/phone.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
 import { Tips } from './ui/tips.js';
-import { Sewing } from './ui/sewing/sewing.js';
+import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
 import { economy, onEconomy, setRoom } from './net/ledger.js';
@@ -126,7 +127,7 @@ import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...QUALITY.defaults, ...store.get('settings', {}) };
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, music: 40, sfx: 100, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, shadows: !!QUALITY.shadows, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
@@ -188,6 +189,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.info.autoReset = false;
+bootGL(renderer);
 const post = new PaintPost(renderer);
 const resizePost = () => {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -201,10 +203,12 @@ const scene = new THREE.Scene();
 const BASE_FOV = 65;
 const camera = new THREE.PerspectiveCamera(BASE_FOV, innerWidth / innerHeight, 0.1, 7000);
 
+bootMark('startup');
 setStatus('Loading campus…');
 setProgress(0.03);
 const [data, lots] = await Promise.all([fetchJSON(district.data, 0.03, 0.7), district.lots && fetch(district.lots).then((r) => r.json()).catch(() => null), loadTerrain(district.terrain)]);
 data.lots = lots;
+bootMark('fetch+parse');
 setStatus('Building campus…');
 setProgress(0.75);
 await new Promise((r) => setTimeout(r, 30));
@@ -213,19 +217,24 @@ plantRealTrees(data);
 data.trees = data.trees.filter((t) => !inArcheryLanes(t[0], t[1]));
 const UBC = DISTRICT === 'ubc';
 const farmPlan = UBC ? prepareFarm(data) : null;
+bootMark('prepare data');
 const world = buildWorld(data, renderer);
 scene.add(world.group);
 const physics = new Physics(data);
+bootMark('physics');
 if (world.fountain) physics.extra.push(world.fountain);
 physics.extra.push(world.pools);
 const surface = new Surface(data);
 const splash = new Splash(scene);
 const wake = new Wake(scene);
 const interiors = new Interiors(data, world, physics, scene);
+bootMark('interiors');
 const sky = new Sky(scene);
 const lightPool = new LightPool(scene);
 const shore = UBC ? addNorthShore({ data, scene, ridge: sky.ridgeUniforms }) : { update() {} };
+bootMark('sky/shore');
 const mapImage = drawMap(data, 0.7);
+bootMark('map image');
 const minimap = new Minimap($('minimap'), mapImage);
 minimap.northUp = store.get('northUp', false);
 new Cash($('cash'));
@@ -253,21 +262,21 @@ const engaged = {
   farmStand: () => !!farming.open,
   table: () => !!clubs.table,
   held: () => !!held?.active && !held.free,
-  sewing: () => !!sewing?.busy,
+  parcel: () => !!parcels?.busy,
   study: () => !!study.active,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
-const focused = () => engaged.table() || engaged.held() || engaged.sewing() || farming.open || busStops.open || killcam.active || fishing.state === 'reel';
+const focused = () => engaged.table() || engaged.held() || engaged.parcel() || farming.open || busStops.open || killcam.active || fishing.state === 'reel';
 let focusView = false;
 
-const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'study') });
+const transit = new Transit({ scene, player: null, mapImage, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study') });
 places.add(transit.place);
 const busStops = UBC ? new BusStops({
   scene, player: null, sound, toast, veil: transit.veil, open: openGround, stops: data.stops,
   hub: { name: 'UBC Exchange', at: transit.at, arrive: transit.front },
   hubRide: () => (transit.running ? { line: transit.stop.line, dest: transit.stop.dest, go: () => transit.ride() } : null),
   load: saves.get('busstops', []), save: (list) => saves.set('busstops', list), onReplace: (fn) => saves.onReplace('busstops', fn),
-  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'paintball', 'driving', 'study'),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'paintball', 'driving', 'study'),
   resume: () => lockPointer(),
   arrive: (at) => { teleport(at.x, at.z, true); P.heading = at.heading; cam.yaw = at.heading + Math.PI; },
 }) : NO_STOPS;
@@ -288,6 +297,7 @@ const P = {
   riding: false,
   climbing: false,
   climbSide: 0,
+  wallrun: 0,
   swimming: false,
   air: 0,
   groundY: 0,
@@ -301,7 +311,8 @@ const P = {
   posed: null,
 };
 transit.ctx.player = busStops.ctx.player = P;
-const cam = { yaw: spawnAt.heading + Math.PI, pitch: 0.28, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
+const CAM_PITCH = 0.28;
+const cam = { yaw: spawnAt.heading + Math.PI, pitch: CAM_PITCH, view: 0, shoulder: 1, fpView: false, ads: 0, lastMouse: 0 };
 const drone = new Drone({ player: P, rig: () => rig });
 const VIEWS = [
   { name: 'Close', dist: 4.2, side: 0.55 },
@@ -351,7 +362,7 @@ world.crowd.attach({ paintball, physics, sound });
 
 const beaconMat = new THREE.MeshBasicMaterial({ color: '#f2a900', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 let state = 'intro';
-let handbook = null, held = null, sewing = null;
+let handbook = null, held = null, parcels = null;
 const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
@@ -377,7 +388,7 @@ const study = new Study({
     : P.seat || seats.sitting ? 'Stand up first'
     : !P.grounded || P.climbing ? 'Find solid ground'
     : !P.onTerrain && !interiors.inside ? 'Sit on the ground'
-    : clubs.table || clubs.busy || fishing.equipped || paintball.active || sewing?.busy || farming.open || busStops.open ? 'Finish what you are doing first' : null,
+    : clubs.table || clubs.busy || fishing.equipped || paintball.active || parcels?.busy || farming.open || busStops.open ? 'Finish what you are doing first' : null,
   begin: (resumed) => {
     held.close();
     keys.clear();
@@ -405,12 +416,12 @@ setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapImage, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), state: () => state, look: () => avatar.look });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
-const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
+const farming = new Farming({ scene, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), resume: () => lockPointer(), interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
 const clubs = UBC ? new Clubs({ scene, camera, player: P, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapImage, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
-const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'sewing', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
-const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'sewing', 'study') }) : NO_SHOPS;
-const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'sewing', 'study')() });
+const farm = UBC ? new Farm({ plan: farmPlan, world, scene, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study'), bikeNear: () => !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
+const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapImage, sound, weather: weatherKind, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'farmStand', 'driving', 'table', 'held', 'parcel', 'study') }) : NO_SHOPS;
+const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study')() });
 for (const p of shops.places) places.add(p);
 places.sort();
 const beaches = addBeaches(data, scene, [
@@ -431,7 +442,7 @@ const props = new Props({ scene, camera, sound });
 const drive = new Driving({
   props,
   player: P, avatar, physics, paintball, sound, toast, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
-  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'sewing', 'study'),
+  busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study'),
   rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
   riders,
   players: mp.players,
@@ -633,7 +644,7 @@ addEventListener('keydown', (e) => {
   if (K.is(e, 'voice')) voice.press();
   if (K.is(e, 'map')) openMap();
   if (K.is(e, 'book') && held.open('inventory')) setState('play');
-  if (K.is(e, 'sew') && held.open('kit')) setState('play');
+  if (K.is(e, 'parcels') && held.open('parcels')) setState('play');
   if (K.is(e, 'handbook') && held.open('notebook')) setState('play');
   if (K.is(e, 'north')) {
     minimap.northUp = !minimap.northUp;
@@ -885,17 +896,20 @@ function step(dt) {
     if (P.swimming) trav.swimStep(dt, wx, wz, push, sprint);
     else if (trav.slide && (P.grounded || P.air < 0.12)) trav.slideStep(dt, wx, wz, len > 0, onTerrain ? slopeN : null);
     else if (trav.rolling && P.grounded && !P.swimming && !P.riding) trav.rollStep(dt);
-    else if (!P.grounded && !P.swimming && !P.climbing) trav.steer(dt, tx, tz, len > 0);
+    else if (!P.grounded && !P.swimming && !P.climbing) {
+      if (!trav.run) trav.steer(dt, tx, tz, len > 0);
+    }
     else {
       P.vel.x += (tx - P.vel.x) * a;
       P.vel.z += (tz - P.vel.z) * a;
     }
-    const face = sewing?.face(P.heading, !held.focus && !rig.firstPerson, len > 0);
+    const face = parcels?.face(P.heading, !held.focus && !rig.firstPerson, len > 0);
     if ((paintball.active || fishing.equipped || (rig.firstPerson && !P.climbing && !trav.slide && !trav.rolling)) && !trav.mantle) P.heading = lerpAngle(P.heading, cam.yaw + Math.PI, 1 - Math.exp(-18 * dt));
     else if (len > 0 && !trav.slide && !trav.mantle) P.heading = lerpAngle(P.heading, Math.atan2(wx, wz), 1 - Math.exp(-12 * dt));
     else if (face != null) P.heading = lerpAngle(P.heading, face, 1 - Math.exp(-10 * dt));
   }
 
+  trav.aim(cam.yaw, rig.firstPerson ? -cam.pitch : (CAM_PITCH - cam.pitch) * 2);
   if (trav.mantleStep(dt)) jumpPressed = false;
   else trav.move(dt, jumpPressed, jumpHeld, playing, fwdIn, sideIn);
   jumpPressed = false;
@@ -1039,14 +1053,14 @@ function step(dt) {
   trav.guard();
   trav.spin(dt, wasGrounded);
 
-  const mode = P.riding ? 'ride' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
+  const mode = P.riding ? 'ride' : P.wallrun ? 'wallrun' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
   if (drone.on && mode === 'idle' && photo.pose !== 'idle') P.posed = photo.pose;
   const G = P.posed && GAIT[P.posed];
   if (P.posed === 'wave' && avatar.waveT > 2.6) {
     avatar.wave();
     net.send('emote', 'wave');
   }
-  avatar.queue(G ? G[0] : mode, G ? G[1] : P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.climbing ? Math.abs(P.climbSide) : hs, { hero: !!G?.[2], crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
+  avatar.queue(G ? G[0] : mode, G ? G[1] : P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs, { wall: P.wallrun, wallUp: trav.run?.up ?? 0, hero: !!G?.[2], crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
@@ -1079,7 +1093,7 @@ function step(dt) {
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
-const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
+const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
 handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => held.close(), name: () => avatar.look.name, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
@@ -1105,13 +1119,12 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   else phone.openApp(app);
   return true;
 }, onEsc: () => phone.back(), onClose: () => phone.onClose() });
-const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && sewing.parcelModel(e.id)) || heldModel(e, fishing.models).object;
+const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
 Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel });
 shops.attachNet?.(net);
 let trying = null;
-sewing = new Sewing({
-  scene, camera, avatar, sound, toast, net, chat: mp.chat, players: mp.players,
-  market: () => (shops.near && !shops.near.cart ? { shop: shops.near, tags: shops.tags() } : null),
+parcels = new Parcels({
+  scene, camera, avatar, sound, toast, tips, net, chat: mp.chat, players: mp.players,
   pieceModel: (p, got) => {
     const m = pieceModel(p, got);
     m?.children[0].scale.setScalar(Math.min(1, 0.55 / Math.max(...m.userData.size.toArray())));
@@ -1119,11 +1132,9 @@ sewing = new Sewing({
   },
   tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s, got.u]),
   endTryOn,
-  fit: () => avatar.look.fit || {},
-  wear: (fit) => updateLook({ fit }),
 });
-held.props.kit = sewing.prop;
-held.register({ id: 'kit', key: 'sew', prop: 'kit', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: sewing.root, onKey: (e) => sewing.onKey(e), onOpen: () => sewing.show(true), onClose: () => sewing.show(false) });
+held.props.parcels = parcels.prop;
+held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => parcels.show(true), onClose: () => parcels.show(false) });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const toolIcon = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
 const inventory = new Inventory({
@@ -1138,15 +1149,15 @@ const inventory = new Inventory({
   wear: (fit) => updateLook({ fit }),
   canHold: handsBusy,
   hold: (e) => { held.close(); carry.hold(e); },
-  canOpen: () => handsBusy() || (sewing.busy ? 'Already opening one' : null),
-  openBox: (id) => { if (held.swap('kit')) sewing.openBox(id); },
+  canOpen: () => handsBusy() || (parcels.busy ? 'Already opening one' : null),
+  openBox: (id) => { if (held.swap('parcels')) parcels.prepare(id); },
   quote: (list) => shops.bagQuote?.(list) ?? null,
   sell: (key, all) => shops.sellFromBag?.(key, all),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
   tools: () => [
     { id: 'rod', name: 'Fishing rod', verb: 'Equip', icon: toolIcon('<path d="M4 20L18 4M18 4v11"/><circle cx="18" cy="17" r="2"/>'), why: () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null), use: () => { held.close(); fishing.toggle(true); } },
     { id: 'marker', name: 'Paintball marker', verb: 'Equip', icon: toolIcon('<path d="M3 10h13l3-2h2v5h-6l-2 5H9l1-5H3z"/><circle cx="12" cy="6" r="2"/>'), why: () => (P.driving ? 'Not while driving' : null), use: () => { held.close(); paintball.toggle(true); } },
-    { id: 'kit', name: 'Sewing kit', verb: 'Open', icon: toolIcon('<rect x="3" y="8" width="18" height="11" rx="2"/><path d="M8 8V6a4 4 0 0 1 8 0v2M12 12v3"/>'), use: () => held.swap('kit') },
+    { id: 'parcels', name: 'Parcels', verb: 'Open', icon: toolIcon('<path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.4 4v3.2"/>'), use: () => held.swap('parcels') },
     { id: 'notebook', name: 'Notebook', verb: 'Open', icon: toolIcon('<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18M12 8h3M12 11h3"/>'), use: () => held.swap('notebook') },
   ],
 });
@@ -1439,7 +1450,7 @@ $('btn-map').addEventListener('click', openMap);
 $('btn-unstuck').addEventListener('click', () => trav.unstuck());
 $('phone-btn').addEventListener('click', () => (held.active === 'phone' ? held.close() : openPhone()));
 $('tips-btn').addEventListener('click', () => openGuide());
-$('kit-btn').addEventListener('click', () => (held.active === 'kit' ? held.close() : held.open('kit') && setState('play')));
+$('parcels-btn').addEventListener('click', () => (held.active === 'parcels' ? held.close() : held.open('parcels') && setState('play')));
 
 let creditsTimer = 0;
 function fadeCredits(ms) {
@@ -1475,7 +1486,7 @@ function updateLook(patch) {
 }
 
 /**
- * Try-on hook for the sewing kit: wears a resolved fit entry [id, c, w, s, u] on the local avatar, seen by peers too,
+ * Try-on hook for Parcels: wears a resolved fit entry [id, c, w, s, u] on the local avatar, seen by peers too,
  * without saving it. endTryOn() puts the look back; endTryOn(true) keeps the piece on and saves the look.
  */
 function tryOn(entry) {
@@ -1519,8 +1530,10 @@ setInterval(updateClock, 1000);
 updateClock();
 
 const wildlife = new Wildlife({ scene, data, physics, sound });
+bootMark('systems');
+bootFrame('first frame');
 renderer.setRenderTarget(post.scene);
-const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...sewing.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
+const warming = warmUp(renderer, scene, camera, [interiors.mat, interiors.lightMat, interiors.lampMat, interiors.winMat, interiors.skyMat, interiors.glassMat, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...trials.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials].filter(Boolean), lookScreen(post), post.scene);
 renderer.setRenderTarget(null);
 let last = performance.now();
 let wetReady = false;
@@ -1633,8 +1646,8 @@ function frame(now) {
   prof.lap('carry');
   coinFlip.update(dt);
   prof.lap('coinflip');
-  sewing.update(dt);
-  prof.lap('sewing');
+  parcels.update(dt);
+  prof.lap('parcels');
   handbook.update(dt, state === 'play');
   prof.lap('handbook');
   photo.update(dt);
@@ -1668,13 +1681,13 @@ function frame(now) {
   PAINT.uTime.value = now / 1000;
   PAINT.uCloud.value = lit.cover;
   const speed = Math.hypot(P.vel.x, P.vel.z);
-  const walking = state === 'play' && (P.grounded || P.air < 0.12) && !P.riding && !P.driving && !P.swimming && speed > 0.6;
+  const walking = state === 'play' && (((P.grounded || P.air < 0.12) && !P.riding && !P.driving && !P.swimming && speed > 0.6) || !!P.wallrun);
   const wet = (x, z) => heightAt(x, z) < wetLine();
   prints.update(dt, { pos: P.pos, heading: P.heading, step: Math.floor((avatar.phase - Math.PI / 2) / Math.PI), on: walking && P.kind === 'sand', ground: heightAt, wet });
   sound.update(dt, {
     weather: weatherKind(), hour: hourSetting(), day: lit.day, height: P.pos.y - heightAt(P.pos.x, P.pos.z),
     walking, speed,
-    surface: P.kind === 'sand' && wet(P.pos.x, P.pos.z) ? 'wetsand' : P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0, gait: avatar.phase,
+    surface: P.wallrun ? 'pave' : P.kind === 'sand' && wet(P.pos.x, P.pos.z) ? 'wetsand' : P.kind, tyre: state === 'play' && P.riding && P.grounded ? Math.abs(bike.speed) : 0, gait: avatar.phase,
     pedal: state === 'play' && P.riding && K.held(keys, 'forward'), rush: P.riding ? Math.abs(bike.speed) : P.grounded ? 0 : Math.hypot(P.vel.x, P.vel.y, P.vel.z),
     listener: camera, pos: P.pos, clock: CLOCK, fountain: HOP[0], zone: locator.zone, tension: paintball.active,
   });
@@ -1726,7 +1739,9 @@ requestAnimationFrame(frame);
 setStatus('Preparing shaders…');
 setProgress(0.9);
 await warming;
+bootMark('shaders');
 phone.setStatus('', true);
+bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start });
 remoteLook.then(() => { if (account.online) study.load(); });
 setProgress(1);
 const here = () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' });
