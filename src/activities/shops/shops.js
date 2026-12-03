@@ -221,7 +221,7 @@ export class Shops {
     const s = this.near;
     if (!s || this.ctx.busy?.()) return '';
     const t = s.stall.focus;
-    if (t?.box) return s.stall.prompt;
+    if (t?.box || t?.rod) return s.stall.prompt;
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
       return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) : first(s) + ' buys ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ');
@@ -233,7 +233,7 @@ export class Shops {
     const s = this.near;
     if (!s || this.ctx.busy?.()) return false;
     const t = s.stall.focus;
-    if (t?.box) return s.stall.buy();
+    if (t?.box || t?.rod) return s.stall.buy();
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
       if (top) this.sell(s, top.g.key, false, top.e);
@@ -249,11 +249,16 @@ export class Shops {
     net.on('leave', (peer) => this.peers.delete(peer.id));
     net.on('shopact', (d, id) => {
       const stall = STALLS.get(d?.s);
-      if (!stall || (d.k !== 'buy' && d.k !== 'sell')) return;
+      if (!stall || (d.k !== 'buy' && d.k !== 'sell' && d.k !== 'rod')) return;
       const now = performance.now();
       if (now - (this.peers.get(id) || 0) < PEER_GAP) return;
       this.peers.set(id, now);
       const av = this.ctx.players?.entries?.get(id)?.avatar;
+      if (d.k === 'rod') {
+        const rod = stall.rods.find((r) => r.id === d.id);
+        if (rod) stall.ring(-rod.price, rod.name);
+        return;
+      }
       if (d.k === 'buy') {
         const b = BOX[d.id];
         if (!b || b.shop !== d.s) return;

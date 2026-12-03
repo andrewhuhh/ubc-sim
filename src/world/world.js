@@ -331,7 +331,7 @@ export function buildWorld(data, renderer) {
     c.lerp(sand, 1 - THREE.MathUtils.smoothstep(y, WATER_LEVEL + 0.8, WATER_LEVEL + 3));
     c.lerp(cliff, 1 - THREE.MathUtils.smoothstep(up, 0.62, 0.86));
   });
-  const nearCover = TILED ? new NearCover(COVER_SCALE) : null;
+  const nearCover = TILED ? new NearCover(COVER_SCALE, { premultiplyAlpha: true, colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }) : null;
   const cover = coverMaterial(data, nearCover);
   tiled(group, terrain.geometry, cover, 800);
   const ocean = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000, 40, 40), oceanMaterial());
@@ -413,7 +413,7 @@ export function buildWorld(data, renderer) {
         const { areas, roads } = byTile.get(i + '_' + j);
         const B = drawGround(new Builder(), areas, roads).clip(i * TILE, j * TILE, TILE);
         if (!B.p.length) return null;
-        const meshes = tiled(new THREE.Group(), B.geometry(), groundMat, TILE / 2);
+        const meshes = tiled(new THREE.Group(), B.geometry(), groundMat, TILE);
         return { objects: meshes, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
       },
     });
