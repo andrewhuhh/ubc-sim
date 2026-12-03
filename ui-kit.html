@@ -22,6 +22,9 @@
     section.sc { margin-bottom: var(--ui-s7); scroll-margin-top: 72px; }
     section.sc > h2 { margin: 0 0 var(--ui-gap-lg); color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-xl) / var(--ui-lh-1) var(--ui-font-display); }
     .sc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--ui-gap-lg); }
+    .sc-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--ui-s2); max-height: 360px; overflow-y: auto; }
+    .sc-icons figure { display: grid; justify-items: center; gap: var(--ui-s1); margin: 0; padding: var(--ui-s2) 0; color: var(--ui-text-strong); }
+    .sc-icons figcaption { color: var(--ui-text-2); font: var(--ui-t-2xs) / var(--ui-lh-1) monospace; text-align: center; overflow-wrap: anywhere; }
     .sc-grid.wide { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); }
     body.phone section.sc > .sc-grid, body.phone section.sc > .sc-grid.wide { grid-template-columns: minmax(0, 390px); justify-content: center; }
     .sc-spec { display: flex; flex-direction: column; min-width: 0; border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-surface); scroll-margin-top: 72px; }
@@ -140,7 +143,7 @@
         <article class="sc-spec" data-id="C-01" data-title="Button variants"><div class="sc-body sc-stack">
           <div class="sc-row"><button class="ui-btn primary">Buy $12.00</button><button class="ui-btn">Try on</button><button class="ui-btn ghost">Cancel</button><button class="ui-btn danger">Sell all</button><button class="ui-btn link">Tips guidebook</button></div>
           <div class="sc-row"><button class="ui-btn sm">Run</button><button class="ui-btn">Reload</button><button class="ui-btn primary lg">Play</button></div>
-          <div class="sc-row"><button class="ui-btn icon" aria-label="Settings"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/></svg></button><button class="ui-btn icon sm" aria-label="Close"><i data-icon="x"></i></button><button class="hud-btn" aria-label="Phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><kbd class="ui-key xs ink hud-key">N</kbd></button></div>
+          <div class="sc-row"><button class="ui-btn icon" aria-label="Settings"><i data-icon="settings"></i></button><button class="ui-btn icon sm" aria-label="Close"><i data-icon="x"></i></button><button class="hud-btn" aria-label="Phone"><i data-icon="smartphone"></i><kbd class="ui-key xs ink hud-key">N</kbd></button></div>
         </div></article>
         <article class="sc-spec" data-id="C-02" data-title="Button states"><div class="sc-body sc-stack" id="c-btn-states"></div></article>
         <article class="sc-spec" data-id="C-03" data-title="Panel"><div class="sc-body scene" style="min-height: 300px">
@@ -224,6 +227,8 @@
           <div class="ui-hudtext"><b id="c-place" style="display: block; font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display)"></b><span style="font-size: var(--ui-t-2xs); letter-spacing: var(--ui-track-label); text-transform: uppercase">Street</span></div>
           <div class="ui-hudtext" style="font: var(--ui-w-heavy) var(--ui-t-xl) / var(--ui-lh-1) var(--ui-font-display)">24 <span style="font-size: var(--ui-t-sm)">km/h</span></div>
         </div></article>
+        <article class="sc-spec" data-id="C-23" data-title="Icon set"><div class="sc-body"><div class="sc-icons" id="c-icons"></div></div></article>
+        <article class="sc-spec" data-id="C-24" data-title="Close button"><div class="sc-body scene sc-row" style="align-items: flex-start; gap: var(--ui-s6); padding-top: var(--ui-s5)"><div class="ui-card" style="position: relative">Desktop<button class="ui-x ui-hot" aria-label="Close"><kbd>Esc</kbd></button></div><div class="ui-card" style="position: relative">Touch<button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><button class="ui-btn icon sm" aria-label="Close"><i data-icon="x"></i></button><button class="ui-btn icon" aria-label="Settings"><i data-icon="settings"></i></button><button class="ui-btn icon lg" aria-label="Settings"><i data-icon="settings" class="lg"></i></button></div></article>
       </div>
     </section>
 
@@ -238,7 +243,7 @@
         </div></div></article>
         <article class="sc-spec" data-id="L-09" data-title="HUD corners"><div class="sc-body"><div class="sc-stage">
           <div class="ui-corner" data-corner="tl"><span class="ui-chip sm">1:00</span><span class="ui-chip sm"><b>$373.00</b></span></div>
-          <div class="ui-corner" data-corner="tr"><button class="hud-btn" aria-label="Phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg></button></div>
+          <div class="ui-corner" data-corner="tr"><button class="hud-btn" aria-label="Phone"><i data-icon="smartphone"></i></button></div>
           <div class="ui-corner" data-corner="bl"><span class="ui-hudtext" style="font-weight: var(--ui-w-heavy)">Main Mall</span></div>
           <div class="ui-corner" data-corner="br"><div class="ui-toast" style="position: static; transform: none">+$18.00 meal plan</div></div>
         </div></div></article>
@@ -265,8 +270,8 @@
   <script type="module">
     import { enter, exit } from './src/ui/kit/motion.js';
     import { place, dialog } from './src/ui/kit/overlay.js';
-    import { mountIcons } from './src/ui/kit/icons.js';
-    mountIcons(document);
+    import { mountIcons, icon as svgIcon, ICON_NAMES } from './src/ui/kit/icons.js';
+    document.getElementById('c-icons').innerHTML = ICON_NAMES.map((n) => '<figure>' + svgIcon(n) + '<figcaption>' + n + '</figcaption></figure>').join('');
     const $ = (id) => document.getElementById(id);
     const root = document.documentElement;
     const css = (n) => getComputedStyle(root).getPropertyValue(n).trim();
@@ -305,7 +310,7 @@
     const pairs = [['text', 'surface'], ['text-2', 'surface'], ['gold-ink', 'surface'], ['green-ink', 'surface'], ['red', 'surface'], ['blue', 'surface'], ['on-gold', 'gold'], ['white', 'red-fill'], ['white', 'blue-fill'], ['text-3', 'surface']];
     const drawPairs = () => { $('p-pairs').innerHTML = pairs.map(([f, b]) => { const r = ratio(css('--ui-' + f), css('--ui-' + b)); return '<div class="sc-pair" style="color: var(--ui-' + f + '); background: var(--ui-' + b + ')"><span>' + f + ' on ' + b + '</span><span>' + r.toFixed(1) + (r >= 4.5 ? '' : ' · not for text') + '</span></div>'; }).join(''); };
     drawPairs();
-    const icon = '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.4 4v3.2"/></svg>';
+    const icon = '<i data-icon="package" class="lg"></i>';
     $('p-icons').innerHTML = [['-sm', 'pill, row'], ['', 'button, tab'], ['-lg', 'HUD, phone bar'], ['-xl', 'list row'], ['-2xl', 'app tile']].map(([s, u]) => '<div class="sc-cell"><span style="display: block; width: var(--ui-icon' + s + '); height: var(--ui-icon' + s + '); color: var(--ui-text-strong)">' + icon + '</span><span class="sc-cap">icon' + s + ' ' + css('--ui-icon' + s) + '<br>' + u + '</span></div>').join('');
     const drawMotion = () => {
       $('p-dur').innerHTML = [['1', 'press'], ['2', 'hover, toggle'], ['3', 'small enter'], ['4', 'panel, sheet'], ['5', 'screen change']].map(([d, u]) => '<div class="sc-tok"><code>--ui-dur-' + d + ' ' + css('--ui-dur-' + d) + '</code><span>' + u + '</span><i class="sc-dur" data-d="' + d + '" style="width: ' + (parseFloat(css('--ui-dur-' + d)) || 0) / 2 + 'px"></i></div>').join('');
@@ -393,6 +398,7 @@
     if (q.has('grid')) $('sc-gridon').click();
     refresh();
     if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 300);
+    mountIcons(document);
   </script>
 </body>
 </html>
