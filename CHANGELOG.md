@@ -191,6 +191,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Door lights on campus buildings no longer pile up as you walk: each rebuilt block of buildings replaces its lights instead of adding another set (500 extra lights per lap of campus before).
 - The touch rod button now charges and releases a cast instead of sending the jump key.
 
 - Settings → Controls: a key clash opens a popup pointing at the slot you're binding, visible at any scroll position, and names the layer of a clash from another layer (an Always key also fires at casino tables). The duplicated Horn row is gone.
