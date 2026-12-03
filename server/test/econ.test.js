@@ -8,6 +8,7 @@ import { catchEvent } from '../news.js';
 import { CONDITION, price } from '../../src/economy/prices.js';
 import { FUNGI } from '../../src/activities/foraging/fungiloot.js';
 import { TEND_MS } from '../../src/activities/farm/farmloot.js';
+import { SLOTS, windowOf, orderAt, payOf, pickFor, satisfies, keyOf } from '../../src/activities/farm/orders.js';
 import { BOOKSTORE } from '../../src/activities/venues/venuedata.js';
 import { frenzies, breaches, BREACH } from '../../src/activities/fishing/frenzy.js';
 import { DAY_MS, weatherAt, rainedBetween } from '../../src/core/gametime.js';
@@ -485,7 +486,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
     const forged = {
       fishing: { v: 1, keys: { fishbook: { v: 1, total: 999, species: { thunderbird: { n: 9, kg: 9 } } }, fishstashed: 1 } },
       fungi: { v: 1, keys: { fungi: { count: 999, best: {} }, cultivatedFungi: [] } },
-      farm: { v: 1, keys: { plots: { x: { crop: 'radish', stage: 9, at: 0 } }, farm: { best: 3 } } },
+      farm: { v: 1, keys: { plots: { x: { crop: 'radish', stage: 9, at: 0 } }, orders: { done: { '0:1': 1 } }, farm: { best: 3 } } },
     };
     const r = await c.call('PUT', '/api/save', { body: { v: 2, sections: forged }, headers: { 'If-Match': '"' + r0.data.version + '"' } });
     expect(r.status).toBe(200);
@@ -493,7 +494,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
     expect(s.fishing.keys).toEqual({ fishbook: { v: 1, total: 0, species: {} }, fishstashed: 1 });
     expect(s.fungi.keys.fungi.count).toBe(1);
     expect(s.fungi.keys.cultivatedFungi).toEqual([]);
-    expect(s.farm.keys).toEqual({ plots: {}, farm: { best: 3 } });
+    expect(s.farm.keys).toEqual({ plots: {}, orders: { done: {} }, farm: { best: 3 } });
   });
 });
 
@@ -605,5 +606,78 @@ describe('weather on POST /api/econ', () => {
     while (rainedBetween(dry - 3600000, dry + WINDOW)) dry += WINDOW;
     expect((await pick(wet + 3600000)).ok).toBe(true);
     expect((await pick(dry + 4 * 3600000)).err).toBe('no_rain');
+  });
+});
+
+describe('farm market orders', () => {
+  const noon = Date.UTC(2026, 0, 12, 20);
+  afterEach(() => vi.useRealTimers());
+
+  const bagFor = (o, now) => {
+    if (o.kind === 'produce') {
+      const s = fresh();
+      for (const x of o.need) for (let n = 0; n < x.n; n++) expect(apply(s, { t: 'stash', it: { k: 'produce', id: x.id } }, { now }).ok).toBe(true);
+      return s;
+    }
+    const item = o.kind === 'basket' ? { k: 'basket', id: 'farm', items: Array.from({ length: o.min }, (_, i) => ['kale', 'cabbage', 'leek', 'garlic', 'carrots', 'lettuce'][i % o.kinds]) }
+      : { k: 'garden', id: o.cat === 'Flowers' ? 'aster' : o.tier >= 2 ? 'corn' : 'radish', v: 0.2 };
+    return cleanState({ backpack: { next: 2, items: [{ ...item, u: 1, at: now }] } });
+  };
+
+  it('is the same for everyone in a window and asks only for what can be picked or grown', () => {
+    for (let slot = 0; slot < SLOTS.length; slot++) {
+      const win = windowOf(slot, noon);
+      expect(orderAt(slot, win)).toEqual(orderAt(slot, win));
+    }
+    const pick = orderAt(0, windowOf(0, noon));
+    expect(new Set(pick.need.map((x) => x.id)).size).toBe(pick.need.length);
+  });
+
+  it('pays the shop price times the slot rate, once per window', () => {
+    for (let slot = 0; slot < SLOTS.length; slot++) {
+      const o = orderAt(slot, windowOf(slot, noon)), s = bagFor(o, noon), list = pickFor(o, s.backpack.items);
+      expect(list).not.toBe(null);
+      expect(satisfies(o, list)).toBe(true);
+      const r = apply(s, { t: 'order', slot, us: list.map((e) => e.u) }, { now: noon });
+      expect(r).toMatchObject({ ok: true, c: payOf(o, list) });
+      expect(s.wallet.cents).toBe(r.c);
+      expect(s.orders.done[keyOf(slot, o.win)]).toBe(1);
+      expect(s.backpack.items).toHaveLength(0);
+      const s2 = bagFor(o, noon);
+      s2.orders = s.orders;
+      expect(apply(s2, { t: 'order', slot, us: pickFor(o, s2.backpack.items).map((e) => e.u) }, { now: noon })).toEqual({ ok: false, err: 'done' });
+    }
+  });
+
+  it('refuses items that do not fill the order, and a window that moved on', () => {
+    const o = orderAt(0, windowOf(0, noon)), s = bagFor(o, noon);
+    const us = s.backpack.items.map((e) => e.u);
+    expect(apply(s, { t: 'order', slot: 0, us: us.slice(1) }, { now: noon }).err).toBe('bad_item');
+    expect(apply(s, { t: 'order', slot: 0, us: [...us, 999] }, { now: noon }).err).toBe('bad_item');
+    expect(apply(s, { t: 'order', slot: 9, us }, { now: noon }).err).toBe('bad_item');
+    expect(apply(s, { t: 'order', slot: 0, us }, { now: noon + SLOTS[0].len }).err).toBe('bad_item');
+    expect(s.wallet.cents).toBe(0);
+  });
+
+  it('forgets filled orders from earlier windows and holds payouts to a meter', () => {
+    const o = orderAt(0, windowOf(0, noon)), s = bagFor(o, noon);
+    s.orders.done['0:1'] = 1;
+    const meter = { pay: { order: { at: noon, left: 0 } } };
+    expect(apply(s, { t: 'order', slot: 0, us: s.backpack.items.map((e) => e.u) }, { now: noon, meter })).toEqual({ ok: false, err: 'too_fast' });
+    expect(s.backpack.items.length).toBeGreaterThan(0);
+    expect(apply(s, { t: 'order', slot: 0, us: s.backpack.items.map((e) => e.u) }, { now: noon })).toMatchObject({ ok: true });
+    expect(Object.keys(s.orders.done)).toEqual([keyOf(0, o.win)]);
+  });
+
+  it('keeps the filled orders on the server and ignores a forged save', async () => {
+    const c = await signedIn();
+    vi.useFakeTimers({ toFake: ['Date'], now: noon });
+    const o = orderAt(0, windowOf(0, noon));
+    const stash = await send(c, o.need.flatMap((x) => Array.from({ length: x.n }, () => ({ t: 'stash', it: { k: 'produce', id: x.id } }))));
+    const us = stash.data.results.map((x) => x.item.u);
+    const r = await send(c, [{ t: 'order', slot: 0, us }, { t: 'order', slot: 0, us }]);
+    expect(r.data.results.map((x) => x.err ?? 'ok')).toEqual(['ok', 'done']);
+    expect(r.data.sections.farm.keys.orders.done[keyOf(0, o.win)]).toBe(1);
+    expect((await wallet(c)).cents).toBe(r.data.results[0].c);
   });
 });

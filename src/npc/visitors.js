@@ -195,10 +195,10 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
     const hx = prev >= 0 ? nav.x[a] - nav.x[prev] : 0, hz = prev >= 0 ? nav.z[a] - nav.z[prev] : 0, hl = Math.hypot(hx, hz) || 1;
     for (let e = nav.start[a]; e < nav.start[a + 1]; e++) {
       const m = nav.adj[e], t = nav.type[e];
-      if (m === prev || (t === 1 && g.wheels)) continue;
+      if (m === prev || (t === 1 && g.wheels) || nav.carriageway(e)) continue;
       const dx = nav.x[m] - nav.x[a], dz = nav.z[m] - nav.z[a], l = Math.hypot(dx, dz) || 1;
       const straight = prev >= 0 ? (dx * hx + dz * hz) / (l * hl) : 0;
-      const w = (t === 0 ? 3 : 1) * (0.35 + Math.max(0, straight) + (straight > -0.3 ? 0.4 : 0));
+      const w = (t === 0 ? 3 : t === 1 ? 1 : 0.3) * (0.35 + Math.max(0, straight) + (straight > -0.3 ? 0.4 : 0));
       cands.push([m, e, w]);
       total += w;
     }
@@ -299,7 +299,7 @@ export function makeVisitors({ nav, campus, group, paint, ground }) {
       if (node < 0 || Math.hypot(nav.x[node] - focus.x, nav.z[node] - focus.z) > RADIUS - 10) continue;
       let foot = false;
       for (let e = nav.start[node]; e < nav.start[node + 1]; e++) if (nav.type[e] === 0) foot = true;
-      if (!foot && Math.random() < 0.65) continue;
+      if (!foot) continue;
       if (groups.some((g) => g.members[0] && Math.hypot(g.members[0].x - nav.x[node], g.members[0].z - nav.z[node]) < 8)) continue;
       const { members, dogsOf, prams } = makeWalkers(kind);
       if (people + members.length > budget() || dogCount + dogsOf.length > DOG_MAX || prams.length + groups.reduce((s, g) => s + g.prams.length, 0) > STROLLER_MAX) return;
