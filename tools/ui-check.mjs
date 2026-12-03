@@ -22,7 +22,7 @@ const RULES = {
   offset: /(?<![\w-])(?:top|right|bottom|left|inset(?:-(?:inline|block)(?:-(?:start|end))?)?)\s*:[^;{}]*?(?<![\w.-])(?:[2-9]|\d{2,}|\d*\.\d+)px\b/g,
   size: /(?<![\w-])(?:(?:min-|max-)?(?:width|height)|flex-basis|(?:min-|max-)?(?:inline|block)-size)\s*:[^;{}]*?(?<![\w.-])(?:[2-9]|\d{2,}|\d*\.\d+)px\b/g,
   radius: /border(?:-(?:top|bottom)-(?:left|right))?-radius\s*:[^;{}]*?(?<![\w.-])(?:[2-9]|\d{2,}|\d*\.\d+)px\b/g,
-  'font-family': /font-family\s*:\s*(?!var\(|inherit|initial)[^;{}]+/g,
+  'font-family': /font-family\s*:(?!\s*(?:var\(|inherit|initial))[^;{}]+/g,
   colour: /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g,
 };
 

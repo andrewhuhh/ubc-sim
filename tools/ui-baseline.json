@@ -12,7 +12,6 @@
     "offset": 5,
     "size": 27,
     "radius": 9,
-    "font-family": 1,
     "colour": 57
   },
   "style.css": {
@@ -23,7 +22,7 @@
     "offset": 111,
     "size": 229,
     "radius": 96,
-    "font-family": 8,
+    "font-family": 3,
     "colour": 475
   },
   "touch.css": {
@@ -40,7 +39,6 @@
     "offset": 8,
     "size": 40,
     "radius": 3,
-    "font-family": 1,
     "colour": 9
   }
 }
