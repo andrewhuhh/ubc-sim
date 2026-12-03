@@ -57,6 +57,10 @@ Shafts (`QUALITY.atmosphere` 2 and up) are a 16-tap screen-space march toward th
 
 Variation is off on Low (`QUALITY.level` 0).
 
+## Ambient life
+
+Motion stays calm, wide and GPU-side, and scales with `QUALITY.ambient` (0 off on Low). `render/motes.js` is one Points draw of seeds wrapped into a box around the camera: dust that brightens toward the sun (strongest at golden hour, gone at night and in rain or snow) and, in autumn, falling leaves. The camera wanders by a fraction of a degree after a few seconds of standing still (`noise.js` drift), and lamp lights dip by up to 6% at random. Wind already moves trees, grass and cloud shadows, and water already ripples, so new motion should reuse `WIND` and `noise.js` rather than add clocks.
+
 ## Known offenders
 
 - Metals have no environment map, so metalness above about 0.4 reads near-black. The bronze statues and metal artworks were dropped to 0.35; keep new metals there or below.
