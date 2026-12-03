@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Fabled catches, a tier above Legendary: the Cadborosaurus, the English Bay Kraken and Old Jaws of the Strait. Only on the Predator Rig, one can take a won Legendary 1% of the time for a five-stage fight with a heading mechanic (sweep against the pull with the strafe keys or touch stick) and a signature stage each. The whole room gets a chat line when one is hooked, landed or lost, nearby players see the fight, and a landed Fabled is released for a cash bounty and a trophy mount. Server-checked; `tools/fabled-check.mjs` covers the rules, and `?fabled` forces it where no server runs.
+- Backpack upgrades at the Bookstore cart: each adds 50 slots to the 500 you start with, from $50 and $50 more each time, up to 2,000. The backpack shows how full it is, and a full backpack points you to the Bookstore.
 - Bus lanes and turn arrows from OpenStreetMap painted on campus roads: red bus lanes with BUS lettering, and an arrow in each turn lane before the junction.
 - Kerbs at crossings from OSM `barrier=kerb`: lowered and flush kerbs get a concrete ramp apron at the road edge, tactile ones a yellow dome pad, raised ones a kerb stone (`world/kerbs.js`).
 - Traffic yields to players: cars and buses brake for a player or a player's car in their lane, queue behind each other, honk after a few seconds, nudge instead of shove, and catch up with their timetable afterwards (at most 20 s behind). `tools/yield-check.mjs` checks the queue clears with no overlaps or red lights.

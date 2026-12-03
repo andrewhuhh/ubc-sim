@@ -5,7 +5,7 @@ import { STUDY } from '../../src/net/protocol.js';
 import { BOX } from '../../src/player/cosmeticdata.js';
 import { THEMES } from '../../src/player/boxdata.js';
 import { rewardBoxes, REWARD } from '../../src/activities/study/studydata.js';
-import { BAG_MAX } from '../../src/economy/actions.js';
+import { BAG } from '../../src/economy/prices.js';
 import { stored, economyOf, putEconomy, writeSave } from '../save.js';
 import { seeded } from '../../src/activities/fishing/fishloot.js';
 
@@ -26,7 +26,7 @@ const fill = async (c, free) => {
   const row = await env.DB.prepare('SELECT version, data FROM saves WHERE account_id = ?').bind(c.id).first();
   const data = row ? stored(row) : { v: 2, sections: {} };
   const s = economyOf(data), bag = s.backpack;
-  while (bag.items.length < BAG_MAX - free) bag.items.push({ k: 'box', id: THEMES[0].id + '-cloth', u: bag.next++, at: 0 });
+  while (bag.items.length < BAG.base - free) bag.items.push({ k: 'box', id: THEMES[0].id + '-cloth', u: bag.next++, at: 0 });
   putEconomy(data, s);
   expect(await writeSave(env, c.id, row?.version ?? 0, data, Date.now())).toBeTruthy();
 };
@@ -94,7 +94,7 @@ describe('study sessions on /api/study', () => {
     await fill(c, 1);
     const r = await session(c);
     expect(r.data).toMatchObject({ reward: null, why: 'full', left: STUDY.cap });
-    expect((await bag(c)).length).toBe(BAG_MAX - 1);
+    expect((await bag(c)).length).toBe(BAG.base - 1);
   });
 
   it('forfeits the reward after a heartbeat gap but does not end the session early', async () => {
