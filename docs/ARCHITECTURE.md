@@ -23,6 +23,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/fixedstep-check.mjs`: the player (real `Traverse` jump and air control), a car (real `Driving`) and a paintball (real `Balls`) end in the same place from identical input at 30, 60, 144 Hz and a jittery 70–160 Hz, jumps are never lost or doubled, and a long hitch is capped.
   - `node tools/collide-check.mjs`: each prop class (hard, sturdy, breakable, soft; see [COLLISION.md](COLLISION.md)) answers a car, a bike and a walker as `world/propdata.js` says at several speeds, including a real `Driving` car and the colliders, and knocked props respawn with their collider.
   - `node tools/seat-check.mjs`: two clients (real `Driving`, real vehicles, the frame loop's order) share a car and a motorcycle on a slope, one driving a turn and one riding along; at 30, 60, 144 Hz and a jittery rate every seated avatar, local or remote, driver or passenger, sits exactly where its vehicle was drawn times its seat offset. Every seat of every kind puts the posed avatar's hips on the seat, its soles on the floor and its head under car and bus roofs.
+  - `node tools/emitter-check.mjs`: walking loops through campus leaves the same light emitters registered, so rebuilt building cells replace their door lights instead of piling them up.
   - `find src -name '*.js' -print0 | xargs -0 -n1 node --check`: syntax.
 
 ## Layout

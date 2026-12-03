@@ -639,7 +639,7 @@ function campus(rec, out, ctx) {
       entrance(T, p, e, u, style, pout, rec.near);
       doors.push({ i: c.i, u });
       const d = pout + 0.75, y = baseOf(b);
-      addEmitter({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
+      out.lights.push({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
     }
   }
   const nearDoor = (i, u, gap) => doors.some((d) => d.i === i && Math.abs(d.u - u) < gap);
@@ -896,6 +896,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
         trim: new Acc(TRIM_ATTRS),
         shingle: new Acc(SHINGLE_ATTRS),
         leaf: new Acc(LEAF_ATTRS),
+        lights: [],
         wall: (s) => (walls[s] ||= new Acc(WALL_ATTRS)),
       },
     };
@@ -919,7 +920,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     for (let i = s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
   };
   const finishCell = ({ out, walls, solids, parts, recs }) => {
-    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), solids };
+    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), solids, lights: out.lights };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
     const pos = new Float32Array(parts.reduce((n, [, s0, s1]) => n + s1 - s0, 0)), tags = new Uint32Array(pos.length / 9);
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -1003,7 +1004,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     n.free = merged;
   };
 
-  const cache = new Map(), jobs = new Map(), solid = new Set(), meshed = new Set();
+  const cache = new Map(), jobs = new Map(), solid = new Set(), lit = new Map(), meshed = new Set();
   const shot = { t: 1, nx: 0, ny: 0, nz: 0, owner: null };
   let shown = null, pending = null;
   const swap = (p) => {
@@ -1026,6 +1027,8 @@ export function addBuildings({ data, group, renderer, special, lots }) {
         else colliders.obb(x, z, ux, uz, hl, hw, y0, y1, ARCH | MESH, 'bld:' + k);
       }
     }
+    for (const [k, handles] of lit) if (!want.has(k)) { for (const e of handles) e.remove(); lit.delete(k); }
+    for (const k of p.keys) if (!lit.has(k)) lit.set(k, cache.get(k).lights.map(addEmitter));
     meshed.clear();
     for (const k of p.keys) for (const rec of cells.get(k)) meshed.add(rec.b);
     cut.value.set(p.ix - NEAR, p.iz - NEAR, p.ix + NEAR, p.iz + NEAR);
