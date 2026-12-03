@@ -122,6 +122,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Changed
 
 - `node tools/ui-check.mjs` also stops new raw spacing (padding, margin and gap over 1 px) and colour literals outside the tokens file, with a baseline of what's left to migrate.
+- Phone empty states (Near me, Friends, Messages, Photos, Look), the keybind conflict popover and the small key badges (HUD buttons, Settings, phone keys, casino rail) use the kit's `.ui-empty`, `.ui-pop` and `.ui-key` sizes instead of their own one-off styles.
 - Toasts and trick lines put their close button inside the toast, centred on its right edge, instead of on its corner.
 - Faster load: shader warm-up compiles only the programs the graphics preset draws with (176 instead of 404 on High), starts them while the rest of the game is still being built, and compiles the rest in the background after Play where the browser allows it.
 - The rest of the UI (fishing, farm, fungi, clubs, casino rail, map, camera, inventory, notebook, Parcels, study, touch controls and the Tips guide) takes its text sizes, timings and pop curves from the design tokens, so animations respect reduced motion and text sits on one type scale.

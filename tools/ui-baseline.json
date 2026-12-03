@@ -1,6 +1,6 @@
 {
   "src/ui/kit/kit.css": {
-    "spacing": 1
+    "spacing": 2
   },
   "src/ui/phone/tipsguide.css": {
     "font-size": 1,
@@ -9,11 +9,11 @@
     "colour": 58
   },
   "style.css": {
-    "font-size": 45,
+    "font-size": 44,
     "duration": 22,
     "z-index": 3,
-    "spacing": 353,
-    "colour": 484
+    "spacing": 345,
+    "colour": 477
   },
   "touch.css": {
     "spacing": 7,

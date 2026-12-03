@@ -36,9 +36,9 @@
 
   <div id="hud" hidden>
     <div id="hud-btns">
-      <button id="tips-btn" class="hud-btn" type="button" title="Tips guidebook" aria-label="Tips guidebook"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.8c3.4-.7 6.2-.2 9 1.5 2.8-1.7 5.6-2.2 9-1.5v13.7c-3.4-.7-6.2-.2-9 1.5-2.8-1.7-5.6-2.2-9-1.5zM12 6.3V20"/></svg><kbd class="hud-key" data-act="tips">/</kbd></button>
-      <button id="parcels-btn" class="hud-btn" type="button" title="Parcels" aria-label="Parcels"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.4 4v3.2"/></svg><kbd class="hud-key" data-act="parcels">K</kbd></button>
-      <button id="phone-btn" class="hud-btn" type="button" title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><i class="hud-dot" hidden></i><kbd class="hud-key" data-act="phone">N</kbd></button>
+      <button id="tips-btn" class="hud-btn" type="button" title="Tips guidebook" aria-label="Tips guidebook"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.8c3.4-.7 6.2-.2 9 1.5 2.8-1.7 5.6-2.2 9-1.5v13.7c-3.4-.7-6.2-.2-9 1.5-2.8-1.7-5.6-2.2-9-1.5zM12 6.3V20"/></svg><kbd class="ui-key xs ink hud-key" data-act="tips">/</kbd></button>
+      <button id="parcels-btn" class="hud-btn" type="button" title="Parcels" aria-label="Parcels"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.4 4v3.2"/></svg><kbd class="ui-key xs ink hud-key" data-act="parcels">K</kbd></button>
+      <button id="phone-btn" class="hud-btn" type="button" title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><i class="hud-dot" hidden></i><kbd class="ui-key xs ink hud-key" data-act="phone">N</kbd></button>
     </div>
     <button id="call-chip" class="ui-chip sm" type="button" hidden><i></i><b></b><span></span></button>
     <div id="voice-me" class="ui-chip sm" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="voice-bars"><i></i><i></i><i></i></span><span>Talking</span></div>
@@ -185,7 +185,7 @@
         <div class="lk-filters"><select class="ui-select" data-f="band" aria-label="Rarity"></select><select class="ui-select" data-f="box" aria-label="Box"></select><select class="ui-select" data-f="sort" aria-label="Sort"></select><button type="button" class="lk-owned">Owned</button></div>
         <div class="lk-copies" hidden></div>
         <div class="lk-grid"></div>
-        <p class="lk-empty" hidden>Nothing here</p>
+        <p class="ui-empty lk-empty" hidden>Nothing here</p>
       </div>
       <div class="lk-pane" data-pane="basics" hidden>
         <div class="ui-row stack lk-outfits" data-covers="outfit"><span>Outfit</span><div class="outfits lk-opts" data-key="outfit"></div></div>
