@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Busier roads: about twenty cars on the campus, suburb and University Hill roads, more at rush hour and few at night, with 1, 2 or 4 people seated in each car and riders on the buses, rideshare cars with a lit roof sign, and electric fastbacks that also turn up among the parked cars you can drive. `tools/traffic-check.mjs` fails on overlapping traffic or a car passing a red light.
 - Clothing stats and set bonuses: every worn piece rolls stats from its set and slot (cleaner copies roll higher), two Uncommon+ pieces of one set add a bonus and four Rare+ pieces add a perk, and a legendary outfit worn alone adds its signature. The server applies them, capped at +20% income per payment; timed runs and paintball stay stat-free. The inventory shows each copy's stats and the active bonuses.
 - Stop and yield signs at the 213 stop and 16 give-way points from OpenStreetMap, facing the traffic they control, with an ALL WAY tab on all-way stops. Cars and buses stop at stop signs and give way at yield signs.
 - Traffic lights at the 13 signalled junctions and the standalone pedestrian signals from OpenStreetMap: poles and mast arms over each incoming leg, vehicle heads facing the traffic and walk/don't-walk heads facing across the road, glowing at night. Every player sees the same phase from the server clock, cars and buses stop on red, and students wait for the walk light at signalled crossings.

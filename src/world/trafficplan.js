@@ -528,3 +528,15 @@ export function stopsOf(V) {
   });
   return out;
 }
+
+/**
+ * Whether car V is out on the roads at server time `ms`, given `busy(ms)`, how busy the roads are then (0 to 1,
+ * world/trafficdensity.js on the game clock): rolled again every FLEET.window s, staggered per car, so the share of
+ * cars driving follows the hour. world/traffic.js only applies a change while the car is out of the player's range.
+ * Buses always run.
+ */
+export function running(V, ms, busy) {
+  if (V.bus) return true;
+  const W = FLEET.window, lag = hash(V.opts.seed) * W, w = Math.floor((ms / 1000 + lag) / W);
+  return hash(V.opts.seed, w) < busy(((w + 0.5) * W - lag) * 1000);
+}
