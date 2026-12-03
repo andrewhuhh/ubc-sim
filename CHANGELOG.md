@@ -278,6 +278,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- The API tests no longer fail under CI load. The 70- and 515-writer save tests get room past the 5 s default, so a timed-out test can't leak into the next ones, and liar's dice prepares every player before the first sits, so the scaled start clock can't run out mid-setup.
 - Walking up to a wandering researcher no longer throws an error every frame.
 - Deploys no longer mix two builds' modules in one tab: each page loads everything from its own release under `r/<sha>/` (`tools/pin-release.mjs`, checked by `tools/pin-check.mjs`). A file of a replaced release answers 410 instead of another build's bytes, a load that overlaps a deploy reloads into the new build, and a tab left open across a deploy gets the update card instead of a broken import.
 - Cloud saves: a device that hits more than three save conflicts in a row backs off and syncs once the other writes stop, instead of failing until reload, and a save whose answer was lost no longer counts its stats twice when the next one merges (the server keeps each device's last landed write).

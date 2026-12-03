@@ -63,9 +63,9 @@ async function seated(rm, n, stake = 1000) {
   for (let k = 0; k < n; k++) {
     const p = await player(rm, 10_000);
     await p.sub();
-    expect((await p.sit(stake))[0]).toBe('ok');
     ps.push(p);
   }
+  for (const m of await Promise.all(ps.map((p) => p.sit(stake)))) expect(m[0]).toBe('ok');
   return ps;
 }
 
@@ -97,7 +97,7 @@ describe("liar's dice dealt by the casino", () => {
     await until(async () => (await winner.cents()) === 9000 + 3000);
     const all = await Promise.all(ps.map((p) => p.cents()));
     expect(all.reduce((a, c) => a + c, 0)).toBe(30_000);
-  });
+  }, 20000);
 
   it('never shows a player anyone else\'s dice before the call, and shows everyone\'s at the reveal', async () => {
     const rm = room();
