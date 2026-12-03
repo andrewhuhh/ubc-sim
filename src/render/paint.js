@@ -218,7 +218,7 @@ const FRAG_PREP = [
   '  vec2 vq = vPaintPos.xz + vPaintPos.y * vec2( 0.61, 0.37 );',
   '  float vb = lookNoise( vq * ' + f(1 / VARY.broad) + ' ) - 0.5, vf = lookNoise( vq * ' + f(1 / VARY.fine) + ' + 31.7 ) - 0.5;',
   '  diffuseColor.rgb *= ( 1.0 + uVary * ( vb * 1.4 + vf * 0.6 ) * ' + f(VARY.value * 2) + ' ) * ( 1.0 + uVary * vb * ' + f(VARY.hue * 2) + ' * vec3( 1.0, 0.0, -1.0 ) );',
-  '  roughnessFactor = clamp( roughnessFactor + uVary * vf * ' + f(VARY.rough * 2) + ', 0.04, 1.0 );',
+  '  roughnessFactor += uVary * vf * ' + f(VARY.rough * 4) + ' * min( roughnessFactor, 1.0 - roughnessFactor );',
   '}',
   '#ifdef PAINT_SNOW',
   'if ( uFoliageSnow > 0.0 ) {',

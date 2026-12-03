@@ -41,7 +41,7 @@ The default look is Grounded (`looks.js`): ACES tone mapping, contrast 0.12, sat
 | Use | Scale | Swing |
 | --- | --- | --- |
 | Surface variation, broad | 23 m per cycle | ±6% value, ±2.5% warm/cool |
-| Surface variation, fine | 4.7 m per cycle | ±3% value, ±0.08 roughness |
+| Surface variation, fine | 4.7 m per cycle | ±3% value, up to ±0.08 roughness at mid roughness, none at fully rough or glossy |
 | Brush drift (`uBrushTex`) | about 8 m | painterly dabs |
 | Cloud shadows | about 1 km, drifting with the wind | up to 62% of sun |
 
