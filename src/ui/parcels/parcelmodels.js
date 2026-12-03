@@ -1,5 +1,5 @@
-// Models for the sewing kit: the wrapped parcel a box comes in (its paper flaps unfold and its string snaps),
-// the red sewing tin, the cards on the roll and the floating stand-in a piece
+// Models for Parcels: the wrapped parcel a box comes in (its paper flaps unfold and its string snaps),
+// the taped carton held while browsing, the cards on the roll (with the gold ★ card that hides a Legendary) and the floating stand-in a piece
 // shows as until the garment builder is wired in. Colours come from the box lineup and the catalog.
 import * as THREE from 'three';
 import { readable } from '../../render/paint.js';
@@ -196,20 +196,41 @@ export function labelTexture(box) {
   return tex;
 }
 
-/** The red sewing tin the kit shows when no parcel is in hand. */
-export function makeTin() {
-  const g = new THREE.Group(), red = mat('#b8262e', { roughness: 0.45, metalness: 0.3 }), gold = mat('#e0b84a', { roughness: 0.35, metalness: 0.7 });
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.08, 28), red);
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.025, 28), red);
-  lid.position.y = 0.05;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.172, 0.006, 5, 28), gold);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.04;
-  const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.004, 18), gold);
-  badge.position.y = 0.064;
-  g.add(body, lid, rim, badge);
+/** The taped cardboard carton held while no parcel is in hand. */
+export function makeCarton() {
+  const g = new THREE.Group(), card = mat('#b88a55'), tape = mat('#d9c08c', { roughness: 0.4 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.22), card);
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.164, 0.224), tape);
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(0.302, 0.002, 0.004), mat('#7a5530'));
+  seam.position.y = 0.081;
+  g.add(body, strip, seam);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   return g;
+}
+
+let rare = null;
+
+/** The gold ★ card that stands in for a Legendary on the roll and before its reveal. Cached. */
+export function rareTexture() {
+  if (rare) return rare;
+  const cv = canvas(96, 128), g = cv.getContext('2d');
+  const glow = g.createRadialGradient(48, 56, 4, 48, 56, 66);
+  glow.addColorStop(0, '#fff2b0');
+  glow.addColorStop(0.45, '#f2b81a');
+  glow.addColorStop(1, '#7a4f08');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, 96, 128);
+  g.lineWidth = 6;
+  g.strokeStyle = '#ffd75a';
+  g.strokeRect(3, 3, 90, 122);
+  g.fillStyle = '#fffbe8';
+  g.font = '700 58px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('★', 48, 58);
+  rare = new THREE.CanvasTexture(cv);
+  rare.colorSpace = THREE.SRGBColorSpace;
+  return rare;
 }
 
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
