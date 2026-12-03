@@ -165,7 +165,7 @@ function fading(m, out = false) {
 }
 
 function indoorMaterial() {
-  const m = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  const m = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { snow: false });
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
@@ -262,7 +262,7 @@ export class Interiors {
       this.group.add(m);
       return m;
     };
-    this.frames = doorMesh(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 })), 6000);
+    this.frames = doorMesh(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), { snow: false }), 6000);
     this.frames.receiveShadow = true;
     this.glass = doorMesh(this.glassMat, 800);
     this.lamps = doorMesh(this.lampMat, 800);

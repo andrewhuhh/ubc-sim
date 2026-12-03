@@ -546,7 +546,7 @@ const BACKLIGHT = [
 export function leafMaterial(sway = true, tree = false) {
   const key = sway + (tree ? '-tree' : '');
   if (LEAF_MATS[key]) return LEAF_MATS[key];
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { fade: true, sway });
+  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { fade: true, sway, snow: false });
   if (sway) mat.defines = { ...mat.defines, WIND_FLUTTER: '' };
   if (tree) mat.defines = { ...mat.defines, WIND_BRANCH: '' };
   const anchor = tree ? '( modelMatrix * instanceMatrix[ 3 ] ).xz' : sway ? 'aWind.yz' : 'floor( vPaintPos.xz / 2.5 )';
@@ -558,7 +558,8 @@ export function leafMaterial(sway = true, tree = false) {
     SEASON_PLANT,
     tree ? '  float fCard = fract( aBranch.y * 5.37 ) * 0.5 + ( 1.0 - aBranch.z ) * 0.5;' : '  float fCard = 0.5;',
     tree ? '  if ( vLeaf > 0.5 && fract( aBranch.y * 211.7 + fTree * 3.1 ) > foliageDensity( fKind, fTree, 0.5 ) ) gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );' : '',
-    '  vColor.rgb = mix( vColor.rgb, foliageSnow( foliageLeaves( vColor.rgb, fKind, fTree, fCard ), inverseTransformDirection( transformedNormal, viewMatrix ).y ), vLeaf );',
+    '  float fUp = inverseTransformDirection( transformedNormal, viewMatrix ).y;',
+    '  vColor.rgb = mix( mix( vColor.rgb, foliageSnow( vColor.rgb, fUp ), 0.55 ), foliageSnow( foliageLeaves( vColor.rgb, fKind, fTree, fCard ), fUp ), vLeaf );',
     '}',
   ].join('\n');
   const base = mat.onBeforeCompile;

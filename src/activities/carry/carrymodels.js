@@ -13,7 +13,7 @@ const COBS = new Set(['corn', 'beans', 'bean']);
 const BUNCHES = new Set(['flowers', 'sunflower', 'kale', 'quinoa']);
 
 const c = new THREE.Color();
-const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true, side: THREE.DoubleSide }));
+const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true, side: THREE.DoubleSide }), { snow: false });
 
 function merge(parts) {
   const pos = [], nor = [], col = [];

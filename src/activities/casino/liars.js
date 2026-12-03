@@ -77,7 +77,6 @@ export class Liars {
 
   opened() {
     this.msg = '';
-    this.fest.ctx.tip?.('liars', { anchor: this.fest.rail.el });
   }
 
   on(m) {

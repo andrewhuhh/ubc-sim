@@ -246,7 +246,6 @@ export class Farming {
     const state = this.stationState(station);
     this.currentStation = station;
     this.panel.dataset.mode = 'station';
-    this.ctx.tip?.('planting', { anchor: this.panel });
     this.panel.querySelector('.seed-kicker').textContent = 'Restocks in ' + restockCountdown();
     this.panel.querySelector('h2').textContent = station.name;
     this.panel.querySelector('.seed-pity').hidden = true;
@@ -256,6 +255,7 @@ export class Farming {
       return '<button type="button" class="seed-tile tier' + crop.tier + '" data-seed="' + crop.id + '"' + (claimed ? ' disabled' : '') + '><span class="seed-icon">' + (hidden ? '❔' : crop.icon) + '</span><span><b>' + esc(displayName(crop, this.state.discovered)) + '</b><small>' + TIERS[crop.tier] + ' · ' + crop.category.slice(0, -1) + '</small></span><strong>' + (claimed ? 'Claimed' : '+1') + '</strong></button>';
     }).join('') + '</div>';
     this.showPanel();
+    this.ctx.tips.show('planting', this.panel);
   }
 
   openPicker() {
@@ -290,12 +290,13 @@ export class Farming {
     unlockPointer();
   }
 
-  close() {
+  close(quiet = false) {
+    this.ctx.tips.hide('planting');
     this.open = false;
     this.panel.hidden = true;
     document.body.classList.remove('seed-open');
     popEsc(this.esc);
-    this.ctx.resume();
+    if (!quiet) this.ctx.resume();
   }
 
   seedCount(id) {

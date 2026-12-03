@@ -32,6 +32,7 @@ const PIECE = 1.6;
 export const PUSH = { uPush: { value: new THREE.Vector4(0, 0, 1, 0) } };
 
 const cells = new Map();
+const REAL = new WeakSet();
 const woods = { grid: new Map(), roads: new Map() };
 let dirty = true;
 
@@ -116,9 +117,18 @@ export function plantRealTrees(data) {
   decode(data.veg.trees, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
     if (TOUCH && hash(x, z, 9) > 0.6) return;
     const h = v / 5, sp = h >= 27 ? FIR : h >= 22 ? CEDAR : h >= 15 ? OAK : h >= 9.5 || hash(x, z, 10) < 0.55 ? MAPLE : ORNAMENTAL;
-    data.trees.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(Math.min(1.4, Math.max(0.7, h / SPECIES[sp].H)) * 100) / 100, SPECIES[sp].conifer ? 1 : 0, sp]);
+    const t = [Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(Math.min(1.4, Math.max(0.7, h / SPECIES[sp].H)) * 100) / 100, SPECIES[sp].conifer ? 1 : 0, sp];
+    REAL.add(t);
+    data.trees.push(t);
   });
   return data.trees.length - before;
+}
+
+/** Drops canopy-map trees within 5 m of a tree planted another way (street trees), which stands for the same crown. */
+export function pruneRealTrees(data) {
+  const others = new Map();
+  for (const t of data.trees) if (!REAL.has(t)) bucket(others, t[0] - 5, t[1] - 5, t[0] + 5, t[1] + 5, t);
+  data.trees = data.trees.filter((t) => !REAL.has(t) || !(others.get(Math.floor(t[0] / CELL) * 65536 + Math.floor(t[1] / CELL)) || []).some((o) => Math.hypot(o[0] - t[0], o[1] - t[1]) < 5));
 }
 
 function bucket(map, minx, minz, maxx, maxz, v) {
@@ -241,7 +251,7 @@ function fernModel() {
 }
 
 function plantMaterial() {
-  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { fade: true });
+  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide }), { fade: true, snow: false });
   const base = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     base(shader, r);

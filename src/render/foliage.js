@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { gameAt, SEASON_DAYS, SEASONS } from '../core/gametime.js';
-import { blend } from './weathermix.js';
+import { weatherMix } from './weathermix.js';
 
 // Seasonal colour for every plant, live through shader uniforms. uFoliageYear is a continuous position in the game
 // year (0 spring, 1 summer, 2 fall, 3 winter, wrapping at 4) read from core/gametime.js every frame, so nothing snaps:
@@ -10,7 +10,7 @@ import { blend } from './weathermix.js';
 //                                              per-leaf-card hashes; card delays the turn so a crown turns patchily)
 //   foliageDensity( kind, tree, card )         share of the canopy still on a deciduous plant (1 in summer)
 //   foliageGrass( colour, jitter )             grass blades and lawn green: spring fresh, late-summer straw, winter brown
-//   foliageSnow( colour, up )                  a light snow tint on faces pointing up (up = world normal y), only in snow
+//   foliageSnow( colour, up )                  snow cover on faces pointing up (up = world normal y), from snowCover
 //   foliageLitter( xz )                        leaf litter on the ground under deciduous trees (0 to 1)
 // Only uniforms change, so no material is rebuilt and no shader recompiles. foliageAt(y) gives the same curves in JS.
 
@@ -70,13 +70,31 @@ export function foliageAt(y) {
   return out;
 }
 
-let snowReady = false;
-/** Once a frame: the season position from the clock (or a dev override) and the snow tint eased toward the weather. */
-export function updateFoliage(dt, ms, weather, fixed = null) {
-  FOLIAGE.uFoliageYear.value = fixed ?? seasonYear(ms);
-  const target = blend(weather, { snow: 1 }), s = FOLIAGE.uFoliageSnow;
-  s.value = snowReady ? s.value + (target - s.value) * Math.min(1, dt / (target > s.value ? 60 : 180)) : target;
-  snowReady = true;
+// Snow cover builds while it snows (full after SNOW_BUILD of steady snowfall) and melts once it stops (SNOW_MELT from
+// full). It is a pure function of the shared weather schedule and the server clock: replay the eased weather over
+// the last SNOW_HISTORY in SNOW_STEP steps, so every client agrees with nothing stored.
+const SNOW_STEP = 15000, SNOW_BUILD = 240000, SNOW_MELT = 300000, SNOW_HISTORY = 30 * 60000;
+function coverAt(end) {
+  let c = 0;
+  for (let t = end - SNOW_HISTORY; t <= end; t += SNOW_STEP) {
+    const s = weatherMix(t).snow || 0;
+    c = Math.max(0, Math.min(1, c + (s * SNOW_STEP) / SNOW_BUILD - ((1 - s) * SNOW_STEP) / SNOW_MELT));
+  }
+  return c;
+}
+const snowCache = { end: NaN, a: 0, b: 0 };
+/** Snow on the ground at server time ms, 0 to 1, eased. */
+export function snowCover(ms) {
+  const end = Math.floor(ms / SNOW_STEP) * SNOW_STEP;
+  if (end !== snowCache.end) Object.assign(snowCache, { end, a: coverAt(end), b: coverAt(end + SNOW_STEP) });
+  const c = snowCache.a + (snowCache.b - snowCache.a) * ((ms - end) / SNOW_STEP);
+  return c * c * (3 - 2 * c);
+}
+
+/** Once a frame: the season position and snow cover from the server clock, or dev overrides (null to follow the clock). */
+export function updateFoliage(ms, season = null, snow = null) {
+  FOLIAGE.uFoliageYear.value = season ?? seasonYear(ms);
+  FOLIAGE.uFoliageSnow.value = snow ?? snowCover(ms);
 }
 
 /** The leaf-litter map trees draw: a world-space texture over box (minx, minz, 1 / width, 1 / depth). */
@@ -138,7 +156,7 @@ vec3 foliageGrass( vec3 c, float jitter ) {
   return mix( c, foliageAs( ${v3('#8a7c50')}, c ), foliageBand( y, ${B('dormant')} ) * 0.7 );
 }
 vec3 foliageSnow( vec3 c, float up ) {
-  return mix( c, ${v3('#eef2f6')}, uFoliageSnow * smoothstep( 0.3, 0.9, up ) * 0.3 );
+  return mix( c, ${v3('#e4e9ef')}, uFoliageSnow * smoothstep( 0.3, 0.85, up ) * 0.85 );
 }
 float foliageLitter( vec2 xz ) {
   if ( uLitterBox.z <= 0.0 ) return 0.0;

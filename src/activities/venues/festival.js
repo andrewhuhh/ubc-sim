@@ -409,13 +409,13 @@ export class Festival {
     b.game.opened?.();
     this.cast.talk(b.npc);
     this.rail.show(b.game);
-    this.ctx.tip?.('casino', { anchor: this.rail.el });
-    if (b.game.tip) this.ctx.tip?.(b.game.tip, { anchor: this.rail.el });
+    if (b.id === 'ld') this.ctx.tips.show('liars', this.rail.el);
     unlockPointer();
   }
 
   close() {
     if (!this.active) return;
+    this.ctx.tips.hide('liars');
     this.active = null;
     popEsc(this.leave);
     this.hover.visible = false;
