@@ -1,8 +1,8 @@
 // Parcels (K): a held object with a shelf of the parcels you carry. Selecting one previews what it can hold, each
-// rarity's odds from the box data the server rolls with, and Legendaries as a gold ★ card. Open (button or E) moves
+// rarity's odds from the box data the server rolls with, and Legendaries as a gold star card. Open (button or E) moves
 // to a focused step with the closed parcel in your hands, and a click, tap or swipe opens it: the string snaps, the
 // paper unfolds, a roll spins above it and lands on the piece the server rolled, and the piece rises with its band's
-// effects and a nameplate for 6 s. A Legendary lands on the ★ card first, which glows up before the outfit shows.
+// effects and a nameplate for 6 s. A Legendary lands on the star card first, which glows up before the outfit shows.
 // The result stays behind a reveal gate (economy/reveal.js) until the animation lands. Each result is sent to
 // players nearby as 'parcelopen', who replay the same roll on your avatar. The garment builder and try-on come in
 // through ctx (pieceModel, tryOn, endTryOn); without them a piece shows as a swatch card and try-on is off.
@@ -15,6 +15,7 @@ import { Reveal } from '../../economy/reveal.js';
 import { bindings as K } from '../../core/bindings.js';
 import { store } from '../../core/store.js';
 import { TOUCH } from '../../core/quality.js';
+import { icon } from '../kit/icons.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { ParcelFx } from './parcelfx.js';
@@ -27,7 +28,7 @@ const TIER_ORDER = ['reserve', 'style', 'cloth'], THEME_ORDER = THEMES.map((t) =
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const smooth = THREE.MathUtils.smoothstep;
 const wearName = (w) => WEAR[wearBand(w)].name;
-const article = (band) => (band === LEGENDARY ? 'a ★ ' : 'an ');
+const article = (band) => (band === LEGENDARY ? 'a ' : 'an ');
 const pct = (v) => (v >= 1 ? String(+v.toFixed(1)) : String(+v.toPrecision(1))) + '%';
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
@@ -59,11 +60,11 @@ function nameplate(p, got) {
     g.fillText(pieceName(p, got.c), w / 2, 52, w - 30);
     g.fillStyle = band.color;
     g.font = '600 28px system-ui, sans-serif';
-    g.fillText([band.name, wearName(got.w), got.copies > 1 ? '×' + got.copies : ''].filter(Boolean).join(' · '), w / 2, 98, w - 30);
+    g.fillText([band.name, wearName(got.w), got.copies > 1 ? 'x' + got.copies : ''].filter(Boolean).join(' · '), w / 2, 98, w - 30);
   }, 0.8);
 }
 
-/** The gold ★ card a Legendary lands on, with the glow that builds behind it before the outfit shows. */
+/** The gold star card a Legendary lands on, with the glow that builds behind it before the outfit shows. */
 function rareCard() {
   const card = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4), new THREE.MeshBasicMaterial({ map: rareTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false }));
   const glow = sprite(128, 128, (g, w, h) => {
@@ -154,7 +155,7 @@ export class Parcels {
     root.id = 'parcels';
     root.innerHTML = '<div class="pc-stage" hidden><div class="pc-try"><button type="button" data-try="keep">Keep</button><button type="button" data-try="back">Put back</button></div></div>'
       + '<div class="pc-panel"><b class="pc-title">Parcels</b><div class="pc-shelf"></div><section class="pc-preview"></section></div>'
-      + '<div class="pc-focus" hidden><canvas class="pc-big" width="144" height="144"></canvas><button type="button" class="pc-x" aria-label="Back">×</button><div class="pc-cue"><b></b><span></span><label class="pc-fast" hidden><input type="checkbox"> Skip animation</label></div></div>'
+      + '<div class="pc-focus" hidden><canvas class="pc-big" width="144" height="144"></canvas><div class="pc-cue"><button type="button" class="ui-x pc-x" aria-label="Back">' + icon('x') + '</button><b></b><span></span><label class="pc-fast" hidden><input type="checkbox"> Skip animation</label></div></div>'
       + '<div class="pc-keys"></div>';
     document.body.append(root);
     this.stageEl = root.querySelector('.pc-stage');
@@ -253,11 +254,11 @@ export class Parcels {
     if (this.sel && !list.some(([id]) => id === this.sel)) this.sel = null;
     this.shelf.innerHTML = list.map(([id, n]) => {
       const box = BOX[id], tier = TIERS.find((k) => k.key === box.tier)?.name.trim() || '', theme = box.name.slice(0, box.name.length - tier.length).trim();
-      return '<button type="button" class="pc-box" data-tier="' + esc(box.tier) + '" data-box="' + esc(id) + '" aria-pressed="' + (id === this.sel) + '" title="' + esc(box.name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas>' + (n > 1 ? '<i>×' + n + '</i>' : '') + '<span><b>' + esc(theme) + '</b><small>' + esc(tier) + '</small></span></button>';
+      return '<button type="button" class="pc-box" data-tier="' + esc(box.tier) + '" data-box="' + esc(id) + '" aria-pressed="' + (id === this.sel) + '" title="' + esc(box.name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas><span><b>' + esc(theme) + '</b><small>' + esc(tier) + '</small><em>x' + n + '</em></span></button>';
     }).join('');
     this.shelf.classList.toggle('empty', !list.length);
-    this.preview.innerHTML = !list.length ? '<div class="pc-empty"><b>No parcels</b><span>Buy them from shopkeepers or earn them in study sessions.</span></div>'
-      : !this.sel ? '<div class="pc-empty"><b>Select a parcel</b></div>'
+    this.preview.innerHTML = !list.length ? '<div class="pc-empty">' + icon('package', 'xl') + '<b>No parcels</b><span>Buy from shopkeepers or earn in study sessions.</span></div>'
+      : !this.sel ? '<div class="pc-empty">' + icon('package', 'xl') + '<b>Select a parcel</b></div>'
       : this.odds(this.sel);
     this.shoot();
     this.root.classList.toggle('busy', !!this.local || !!this.ready);
@@ -265,22 +266,22 @@ export class Parcels {
     if (list.length && this.open && !this.local && !this.ready) this.ctx.tips?.show('parcels', this.panel);
   }
 
-  /** A parcel's possible contents: each rarity it can roll with its odds (the server's rates) and a few of its pieces; Legendaries hide behind a ★ card. */
+  /** A parcel's possible contents: each rarity it can roll with its odds (the server's rates) and a few of its pieces; Legendaries hide behind a star tile. */
   odds(id) {
     const box = BOX[id], pools = POOLS[box.theme], sum = box.rates.reduce((a, b) => a + b, 0);
     const tiers = box.rates.map((r, band) => ({ r, band, pool: pools[band] })).filter((t) => t.r > 0 && t.pool.length);
     const cols = tiers.map(({ r, band, pool }) => {
       const b = BANDS[band];
       let inner;
-      if (band === LEGENDARY) inner = '<div class="pc-star" title="Rare special item">★<small>Rare special item</small></div>';
+      if (band === LEGENDARY) inner = '<div class="pc-star">' + icon('star') + 'Mystery item</div>';
       else {
         const n = pool.length > SHOWN ? SHOWN - 1 : pool.length;
         const shown = Array.from({ length: n }, (_, i) => pool[Math.floor((i * pool.length) / n)]);
-        inner = shown.map((p) => '<canvas width="144" height="144" data-shot="item:' + esc(p.id) + '" title="' + esc(p.name) + '"></canvas>').join('') + (pool.length > n ? '<em>+' + (pool.length - n) + '</em>' : '');
+        inner = shown.map((p) => '<canvas width="144" height="144" data-shot="item:' + esc(p.id) + '" title="' + esc(p.name) + '"></canvas>').join('') + (pool.length > n ? '<em title="' + (pool.length - n) + ' more">+' + (pool.length - n) + '</em>' : '');
       }
-      return '<div class="pc-tier' + (band === LEGENDARY ? ' rare' : '') + '" style="--band:' + b.color + '"><span>' + b.name + '</span><b>' + pct((r / sum) * 100) + '</b><div class="pc-items">' + inner + '</div></div>';
+      return '<div class="pc-tier" style="--band:' + b.color + '"><span><i>' + b.name + '</i><b>' + pct((r / sum) * 100) + '</b></span><div class="pc-items">' + inner + '</div></div>';
     });
-    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></div><div class="pc-odds" style="--n:' + tiers.length + '">' + cols.join('') + '</div>';
+    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></div><div class="pc-odds">' + cols.join('') + '</div>';
   }
 
   /** The focused step: the closed parcel in your hands, opened by a click, tap or swipe. */
@@ -325,12 +326,12 @@ export class Parcels {
   }
 
   hint() {
-    const r = this.local, btn = (act, keys, text) => '<button type="button" data-act="' + act + '">' + (TOUCH ? '' : keys + ' ') + text + '</button>';
+    const r = this.local, btn = (act, keys, text) => '<button type="button"' + (act === 'again' ? ' class="pc-open"' : '') + ' data-act="' + act + '">' + (TOUCH ? '' : keys + ' ') + text + '</button>';
     const more = this.lastBox && r?.phase === 'reveal' ? this.count(this.lastBox) : 0;
     let h = '';
     if (r?.phase === 'roll' && this.seen.opens >= SKIP_AFTER) h = btn('press', K.hint('interact'), 'Skip');
     else if (r?.phase === 'reveal' && this.ctx.tryOn && r.got) h = btn('press', K.hint('interact'), r.tried ? 'Keep' : 'Try on');
-    if (more) h += btn('again', K.hint('jump'), 'Open another <i>×' + more + '</i>');
+    if (more) h += btn('again', K.hint('jump'), 'Open another <i>x' + more + '</i>');
     if (this.keys.innerHTML !== h) this.keys.innerHTML = h;
   }
 
@@ -456,7 +457,7 @@ export class Parcels {
     return run;
   }
 
-  /** What follows the roll: the ★ card for a Legendary, else the piece. */
+  /** What follows the roll: the star card for a Legendary, else the piece. */
   landing(run) {
     return PIECE[run.got.id].band === LEGENDARY ? 'rare' : 'reveal';
   }
@@ -474,7 +475,7 @@ export class Parcels {
     if (run.local) this.render();
   }
 
-  /** The first reveal of a Legendary: the ★ card rises and its glow builds under the reveal's drum roll. */
+  /** The first reveal of a Legendary: the star card rises and its glow builds under the reveal's drum roll. */
   rare(run) {
     run.reel?.stop();
     if (run.reel) run.reel.taken = false;
