@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../../render/paint.js';
-import { BY_ID as FISH, lengthOf } from '../fishing/fishloot.js';
+import { BY_ID as FISH, CONDITIONS, TIER_COLORS, TIERS, fmtKg, lengthOf } from '../fishing/fishloot.js';
 import { BY_ID as CROPS } from '../farm/farmloot.js';
 import { FUNGI } from '../foraging/fungiloot.js';
 import { PRODUCE } from '../farm/farmproduce.js';
@@ -92,9 +92,54 @@ function shapeOf(e) {
 // Builds the 3D model a player holds for a backpack entry: { object, twoHanded }. Fish and
 // fishing finds reuse their catch models; everything else gets a simple fallback, sized from the
 // entry's weight or measure.
+const CARD = { w: 0.2, h: 0.25, px: 256, py: 320 };
+const cards = new Map();
+const cardGeo = new THREE.BoxGeometry(CARD.w, CARD.h, 0.004);
+
+/** A release photo's face: the catch's studio shot on a white card, with its name, size, condition and tier. */
+function photoFace(fish, e, fishModels) {
+  const key = [fish.id, e.shiny ? 1 : 0, e.q || 0, e.kg ?? ''].join(':');
+  if (cards.has(key)) return cards.get(key);
+  const cv = document.createElement('canvas');
+  cv.width = CARD.px;
+  cv.height = CARD.py;
+  const g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const img = fishModels?.photo?.(fish, { shiny: !!e.shiny, canvas: true });
+  g.fillStyle = '#f7f3ea';
+  g.fillRect(0, 0, CARD.px, CARD.py);
+  g.fillStyle = '#20262e';
+  g.fillRect(14, 14, 228, 171);
+  if (img) g.drawImage(img, 14, 14, 228, 171);
+  g.fillStyle = TIER_COLORS[fish.tier];
+  g.fillRect(14, 296, 228, 10);
+  g.fillStyle = '#1d2229';
+  g.font = '700 22px system-ui, sans-serif';
+  g.fillText((e.shiny ? '✦ ' : '') + fish.name, 18, 222, 220);
+  g.fillStyle = '#4a5260';
+  g.font = '500 18px system-ui, sans-serif';
+  g.fillText([e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q] || ''].filter(Boolean).join(' · '), 18, 252, 220);
+  g.fillText(TIERS[fish.tier], 18, 282, 220);
+  const face = paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }), { snow: false });
+  const edge = paintMaterial(new THREE.MeshStandardMaterial({ color: '#f7f3ea', roughness: 0.7 }), { snow: false });
+  const out = [edge, edge, edge, edge, face, edge];
+  cards.set(key, out);
+  return out;
+}
+
 export function heldModel(e, fishModels) {
   const mount = e.k === 'trophy' && FISH[e.id];
   if (mount) return trophyModel(mount, fishModels);
+  const snap = e.k === 'photo' && FISH[e.id];
+  if (snap) {
+    const mesh = new THREE.Mesh(cardGeo, photoFace(snap, e, fishModels));
+    mesh.castShadow = true;
+    mesh.userData.shared = true;
+    mesh.position.y = CARD.h / 2;
+    const object = new THREE.Group();
+    object.add(mesh);
+    return { object, twoHanded: false };
+  }
   let geometry, material = mat, k;
   const fish = e.k === 'catch' && FISH[e.id];
   if (fish) {

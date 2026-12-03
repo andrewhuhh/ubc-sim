@@ -2,7 +2,7 @@ import { LOOT } from '../src/activities/fishing/fishloot.js';
 import { CROPS } from '../src/activities/farm/farmloot.js';
 import { FUNGI } from '../src/activities/foraging/fungiloot.js';
 import { PRODUCE } from '../src/activities/farm/farmproduce.js';
-import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, price, category, piecePrice } from '../src/economy/prices.js';
+import { CATEGORIES, KEPT, REGISTRY, OVERRIDES, SPECIES, CONDITION, PHOTO, price, category, piecePrice, photoRarity, researchPrice } from '../src/economy/prices.js';
 import { BANDS, BOXES, THEMES, CATALOG, POOLS } from '../src/player/cosmeticdata.js';
 import { SHOPS, TIMES } from '../src/activities/shops/shopdata.js';
 
@@ -19,6 +19,14 @@ for (const it of LOOT.filter((it) => !it.release)) for (const e of sizes('catch'
 for (const it of LOOT.filter((it) => !it.release && it.kind !== 'junk' && it.kind !== 'treasure')) {
   const e = { k: 'catch', id: it.id, kg: it.kg[1] }, base = ok(e);
   for (let q = 1; q < CONDITION.length; q++) if (Math.abs(ok({ ...e, q }) - base * CONDITION[q]) > 1 + base * 0.005) bad.push('catch:' + it.id + ' in condition ' + q + ' is not worth ' + CONDITION[q] + '×');
+}
+for (const it of LOOT.filter((it) => it.release)) {
+  for (const e of sizes('photo', it, 'kg', it.kg)) {
+    const c = ok(e), r = researchPrice(e), k = photoRarity(it.id);
+    if (!(k >= 0 && k <= 1)) bad.push('photo:' + it.id + ' has rarity ' + k);
+    if ((it.tier >= PHOTO.researchTier) !== r > 0) bad.push('photo:' + it.id + ' research price ' + r + ' does not match its tier');
+    if (r && Math.abs(r / c - (PHOTO.research[0] + (PHOTO.research[1] - PHOTO.research[0]) * k) / (PHOTO.shop[0] + (PHOTO.shop[1] - PHOTO.shop[0]) * k)) > 0.02) bad.push('photo:' + it.id + ' research and shop prices are out of step');
+  }
 }
 for (const it of CROPS) for (const e of sizes('garden', it, 'v', it.range)) ok(e);
 for (const it of FUNGI) for (const e of sizes('fungi', it, 'kg', it.kg)) ok(e);
