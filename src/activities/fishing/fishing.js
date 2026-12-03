@@ -116,6 +116,7 @@ export class Fishing {
     this.ctx = ctx;
     this.equipped = false;
     this.stowed = false;
+    this.plant = null;
     this.state = 'off';
     this.zone = null;
     this.t = 0;
@@ -1169,9 +1170,23 @@ export class Fishing {
     const r = this.rig, fp = cam.fpView;
     const m = this.state === 'reel' ? this.mg : null;
     const roll = m?.fab ? -m.rod * 0.45 - Math.max(0, Math.sin(this.time * 17)) * 0.1 * m.pull : m ? Math.sin(this.time * 9) * 0.06 * (0.4 + m.d) : this.state === 'wait' && this.winding ? Math.sin(this.time * 14) * 0.05 : this.state === 'snag' ? Math.sin(this.time * 31) * 0.03 + this.dip * 0.08 * (this.snagged?.dir || 0) : 0;
-    r.rod.visible = !fp && !this.stowed;
+    const planted = this.stowed && !P.driving;
+    if (!planted) this.plant = null;
+    else if (!this.plant) {
+      avatar.root.updateWorldMatrix(true, false);
+      this.local.rotation.set(0.6, 0, 0.12);
+      this.local.position.set(-0.45, -0.3, 0.6);
+      this.local.updateMatrix();
+      this.plant = new THREE.Matrix4().multiplyMatrices(avatar.root.matrixWorld, this.local.matrix);
+    }
+    r.rod.visible = planted || (!fp && !this.stowed);
     this.fp.visible = fp && !this.stowed;
-    if (fp) {
+    if (planted) {
+      r.rod.matrix.copy(this.plant);
+      r.rod.matrixWorld.copy(this.plant);
+      r.rod.matrixWorldNeedsUpdate = false;
+      this.tip.set(0, ROD_LEN, 0).applyMatrix4(this.plant);
+    } else if (fp) {
       this.dressFp();
       this.fp.position.copy(FP_GRIP).applyQuaternion(camera.quaternion).add(camera.position);
       this.fp.quaternion.copy(camera.quaternion);
