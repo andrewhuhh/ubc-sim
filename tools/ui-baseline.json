@@ -22,7 +22,7 @@
   "ui.css": {
     "font-size": 1,
     "duration": 1,
-    "spacing": 32,
+    "spacing": 33,
     "colour": 9
   }
 }
