@@ -27,7 +27,7 @@ export const DRIVE = {
   minibus: { mass: 4500, top: 34, acc: 6.3, brake: 9, steer: 0.62, v0: 9.1, grip: 8, bounce: 0.08, engine: [34, 6], label: 'Drive shuttle', ford: 0.7 },
   bus: { mass: 13000, top: 30, acc: 4.5, brake: 7, steer: 0.55, v0: 7.8, grip: 7, bounce: 0.05, ford: 0.8 },
   articulated: { mass: 19000, top: 26, acc: 3.4, brake: 6, steer: 0.45, v0: 7.2, grip: 6.5, bounce: 0.03, ford: 0.8 },
-  motorcycle: { mass: 230, top: 48, acc: 12.5, brake: 13, steer: 0.5, v0: 12, grip: 10.5, bounce: 0.3, rev: 2, engine: [62, 10], horn: [523], label: 'Ride', lean: 0.75, kickstand: 0.12, eject: 7, ford: 0.35 },
+  motorcycle: { mass: 230, top: 48, acc: 12.5, brake: 13, steer: 0.5, v0: 12, grip: 10.5, bounce: 0.3, rev: 2, engine: [62, 10], horn: [523], label: 'Ride', lean: 0.75, kickstand: 0.12, footLean: 0.12, eject: 7, ford: 0.35 },
   scooter: { mass: 28, top: 6.5, acc: 3.2, brake: 6, steer: 0.7, v0: 5, grip: 10, bounce: 0.3, rev: 1.5, engine: [190, 22], geared: false, horn: [1320], label: 'Ride Lyme', lean: 0.3, kickstand: 0.1, fee: 100, ford: 0.2 },
   rowboat: { mass: 140, top: 5.2, acc: 2.6, brake: 2.6, steer: 0.75, v0: 0.6, grip: 2.2, bounce: 0.2, rev: 1.4, revAcc: 0.9, geared: false, label: 'Row', boat: BOAT.rowboat },
   motorboat: { mass: 520, top: 45, acc: 12, brake: 6, steer: 0.85, v0: 3.5, grip: 2, bounce: 0.25, rev: 2.5, revAcc: 1.8, engine: [70, 7], geared: false, horn: [349, 440], label: 'Drive boat', boat: BOAT.motorboat },

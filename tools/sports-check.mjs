@@ -1,7 +1,8 @@
 // Sports check: the pickup ball sim (activities/sports/sportball.js) on the fixed step ends in the same place at 30, 60,
 // 144 Hz and a jittery 70-160 Hz; a shot into a goal fires the goal and settles in the net; shots off the frame, over
 // the bar or into the side netting don't; kick assist bends a near miss in and leaves a wide one alone; and the
-// last-touch-wins rule for the 'sportball' message picks one owner whatever order two touches arrive in.
+// last-touch-wins rule for the 'sportball' message picks one owner whatever order two touches arrive in. Basketball: a
+// clean release drops into the rim at every rate, the funnel takes near misses, and the rim and backboard deflect.
 // node tools/sports-check.mjs
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -27,7 +28,7 @@ Object.assign(globalThis, {
 const src = (p) => import(pathToFileURL(path.join(ROOT, 'src', p)).href);
 const { FixedStep, STEP } = await src('core/fixedstep.js');
 const { BALLS, KICK } = await src('activities/sports/sportsdata.js');
-const { makeBall, launch, stepBall, kickVelocity } = await src('activities/sports/sportball.js');
+const { makeBall, launch, stepBall, kickVelocity, throwVelocity } = await src('activities/sports/sportball.js');
 const { Sports } = await src('activities/sports/sports.js');
 
 let checks = 0;
@@ -176,6 +177,60 @@ check('the last touch owns the ball whichever order two touches arrive in', () =
   assert.equal(b.owner, 'c', 'a newer touch takes it');
   s.placed([0, 7, 10, 500, 0, 0, 1, 0, 0, 0], 'd');
   assert.equal(b.owner, 'c', 'a state far off the pitch is dropped');
+});
+
+// A hoop at the origin facing the court at -x, its backboard 0.28 m behind the rim.
+const B = BALLS.basketball, flat = { floor: () => 0, ray: () => null, surface: 'court' };
+const HOOPS = [{ x: 0, y: 3.05, z: 0, r: 0.23, nx: -1, nz: 0, board: { x: 0.28, y: 3.38, z: 0, hw: 0.9, hh: 0.525, hd: 0.02 } }];
+function shot(rates, from, v, seconds = 3) {
+  const b = makeBall(B, from.x, from.y, from.z);
+  launch(b, v.x, v.y, v.z);
+  b.rolling = false;
+  const clock = new FixedStep();
+  let made = null, t = 0, i = 0;
+  while (t < seconds - 1e-9) {
+    const dt = Math.min(rates(i++), seconds - t);
+    t += dt;
+    for (let n = clock.advance(dt); n > 0; n--) {
+      const g = stepBall(b, STEP, flat, [], HOOPS);
+      made ||= g;
+    }
+  }
+  return { b, made };
+}
+const toward = (x, z, deg = 0) => { const a = Math.atan2(-z, -x) + deg * DEG; return { x: Math.cos(a), z: Math.sin(a) }; };
+
+check('a clean release from the free-throw line and from 8 m drops in at every frame rate', () => {
+  for (const [x, z] of [[-4.2, 0], [-6, 5.3], [-2, -3]]) {
+    const from = { x, y: 1.9, z }, v = throwVelocity(from, toward(x, z, 9), 0, 0.4, HOOPS, B);
+    for (const rates of [fixed(30), fixed(60), fixed(144), jitter]) assert.equal(shot(rates, from, v).made, HOOPS[0], 'made from ' + [x, z]);
+  }
+});
+
+check('the funnel pulls a slightly early or late release in, and badly mistimed ones sometimes clank', () => {
+  const from = { x: -6.5, y: 1.9, z: 0 };
+  for (const held of [0.3, 0.5]) assert.ok(shot(fixed(60), from, throwVelocity(from, toward(-6.5, 0), 0, held, HOOPS, B)).made, 'held ' + held);
+  let made = 0, missed = 0;
+  for (const x of [-4.2, -6.5, -8.8]) for (const held of [0, 0.15, 0.6, 0.8, 1.2]) {
+    const at = { x, y: 1.9, z: 0 };
+    if (shot(fixed(60), at, throwVelocity(at, toward(x, 0), 0, held, HOOPS, B), 4).made) made++;
+    else missed++;
+  }
+  assert.ok(made > 0 && missed > 0, made + ' made, ' + missed + ' missed');
+});
+
+check('a throw aimed away from the hoop gets no assist, and a ball rising through the rim does not count', () => {
+  const from = { x: -4, y: 1.9, z: 0 }, v = throwVelocity(from, toward(-4, 0, 40), 0, 0.6, HOOPS, B);
+  assert.ok(Math.abs(Math.hypot(v.x, v.y, v.z) - 14) < 1e-9, 'a full plain throw');
+  assert.equal(shot(fixed(60), { x: 0, y: 2.2, z: 0 }, { x: 0, y: 5, z: 0 }, 0.6).made, null, 'upward');
+});
+
+check('the rim and backboard turn a ball away', () => {
+  const rim = shot(fixed(60), { x: -0.34, y: 4, z: 0 }, { x: 0, y: 0, z: 0 }, 1);
+  assert.equal(rim.made, null, 'dropped on the rim');
+  assert.ok(rim.b.x < -0.4, 'bounced off the front of the rim: ' + rim.b.x);
+  const board = shot(fixed(60), { x: -2, y: 3.4, z: 0.6 }, { x: 6, y: 1, z: 0 }, 0.6);
+  assert.ok(board.b.x < 0.28 - 0.12 && board.b.vx < 0, 'off the backboard');
 });
 
 console.log('sports-check: ' + checks + ' checks OK');
