@@ -8,6 +8,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Property gating: back yards in the residential streets are fenced (picket, wood privacy, wrought iron or low stone, picked per lot) or hedged, with an open walk-through gate beside the house; front yards stay open. OSM fences and walls are drawn too. Wood fences snap under a car, iron and stone stop it, hedges are soft.
+- Apartment balconies are slim slabs with an open railing, stacked on the window grid, and never hang over a road or sidewalk.
 - `docs/UI-AUDIT.md`: an inventory of every UI surface with counts of the distinct font sizes, spacings, radii, borders, shadows, layers, colours and motion values, contrast checks, and the targets for the design tokens.
 - Graphics presets in Settings → Display: Quality picks Low, Medium, High or Ultra, or Auto (the default), which runs a few seconds' benchmark the first time the world loads and can rerun it. Advanced sets render scale, anti-aliasing, shadows (off to ultra), painterly effects, lights, view distance, grass, crowds, traffic and decoration one by one; most apply at once, and the rest show a Reload button. Low also builds fewer trees, shrubs and ferns, so it boots faster and uses less memory. Resolution and Shadows moved into Advanced.
 - UI component kit (`src/ui/kit/kit.css`, `motion.js`, `overlay.js`): link, large, danger and small icon buttons, small keys, badges, close-inside cards, popovers with an arrow, sheets, dialogs with a scrim, list rows, fields, stats, empty states, layout templates (phone app screen, side panel, full-screen overlay, HUD corner stack, table rail) and shared enter/exit motion. `ui-kit.html` shows every token and component, with a phone width and a reduced-motion toggle.
