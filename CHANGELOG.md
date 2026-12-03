@@ -151,6 +151,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Bench sitting now plants the feet and rests the hands on the thighs between reading, crossing a leg, checking a phone and sipping coffee. Standing idles can now adjust a collar and no longer repeat the same fidget twice in a row.
+
 - Conifers redrawn as Douglas fir, western redcedar and western hemlock: tiered whorls of drooping needle-spray branches, a visible trunk and lower branches, per-tree gaps for ragged outlines, a darker blue-green, cedar's hanging sprays and the hemlock's nodding leader. Past the near range conifers switch straight to sharper impostors, so tree triangles and draw calls stay at or below before.
 - Road paint follows OpenStreetMap: crosswalks take their `crossing:markings` style (zebra, two lines, ladder, coloured surface, dashes or none), OSM crossings with no mapped footpath are painted too, and stop lines sit at stop signs and signal stop lines, with give-way triangles at yields, instead of on every minor approach.
 - Mushroom clusters draw as one instanced mesh per shape for everything within 220 m instead of a mesh per cap, stem and spot, cutting up to 75 draw calls over the forest.
