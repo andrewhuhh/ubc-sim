@@ -1040,10 +1040,11 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 #study-reward { position: fixed; top: 64px; left: 50%; z-index: calc(var(--ui-z-hud-over) + 1); display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 12px; border-radius: var(--ui-r); background: var(--ui-shade); color: var(--ui-on-shade); border: 1.5px solid rgba(251, 247, 238, 0.18); box-shadow: var(--ui-shadow-sm); backdrop-filter: blur(6px); transform: translateX(-50%); font-family: var(--ui-font); pointer-events: none; }
 #study-reward[hidden] { display: none; }
 #study-reward.in { animation: study-reveal 4.2s ease forwards; }
+#study-reward .study-swatches { flex-direction: row; gap: var(--ui-s1); }
 #study-reward i { width: 34px; height: 30px; border: 0 solid; border-width: 0 6px; border-radius: 5px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.12); }
 #study-reward span { display: flex; flex-direction: column; }
 #study-reward small { font-size: var(--ui-t-sm); opacity: 0.75; }
-#study-reward b { font-size: var(--ui-t-md); }
+#study-reward b { font-size: var(--ui-t-md); white-space: pre-line; }
 @keyframes study-reveal { 0% { opacity: 0; transform: translateX(-50%) scale(0.85); } 8% { opacity: 1; transform: translateX(-50%) scale(1.04); } 14% { transform: translateX(-50%) scale(1); } 88% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-6px); } }
 .ph-study { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding-top: 18px; text-align: center; }
 .ph-study .ui-seg { align-self: center; }
