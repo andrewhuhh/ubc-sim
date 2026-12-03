@@ -10,4 +10,5 @@ version.json
 node_modules/
 .wrangler/
 .dev.vars*
+tools/osm-lots.json
 tools/osm-all.json

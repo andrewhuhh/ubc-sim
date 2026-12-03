@@ -11,6 +11,9 @@ const CONCRETE = new THREE.Color('#9c9a93');
 const DECK = new THREE.Color('#8d8172');
 const STEP = new THREE.Color('#b9b5ab');
 const CAP = new THREE.Color('#55514d');
+const DRIVE = new THREE.Color('#8e8b85');
+const GARAGE = ['#f2f0ea', '#e4e1d8', '#c9c4b8', '#5f6468', '#8a6a4a'].map((c) => new THREE.Color(c));
+const HIPPED = new Set(['hipped', 'pyramidal', 'half-hipped']);
 
 function cuts(local, s) {
   const out = [];
@@ -176,6 +179,16 @@ function porch(out, P, ds, tf, pw, eave, rec, trim, deckCol) {
   slab(out.shingle, T, [P(ds - pw / 2 - 0.25, tf, top + 0.35), P(ds + pw / 2 + 0.25, tf, top + 0.35), P(ds + pw / 2 + 0.25, tf + pd + 0.35, top), P(ds - pw / 2 - 0.25, tf + pd + 0.35, top)], 0.14, rec.shingle, trim, true);
 }
 
+function garageDoor(T, P, s, t, w, col, trim) {
+  const [x, , z] = P(s, t, 0), [ax, , az] = P(s + 1, t, 0), [nx, , nz] = P(s, t + 1, 0);
+  const ux = ax - x, uz = az - z, vx = nx - x, vz = nz - z;
+  box(T, x + vx * 0.09, z + vz * 0.09, ux, uz, 0, 2.38, w / 2 + 0.14, 0.03, trim);
+  box(T, x + vx * 0.12, z + vz * 0.12, ux, uz, 0.02, 2.24, w / 2, 0.03, col);
+  const groove = col.clone().multiplyScalar(0.78);
+  for (let k = 1; k < 4; k++) box(T, x + vx * 0.155, z + vz * 0.155, ux, uz, 0.02 + k * 0.555 - 0.02, 0.02 + k * 0.555 + 0.02, w / 2 - 0.04, 0.01, groove);
+  box(T, x + vx * 1.4, z + vz * 1.4, ux, uz, -FOOTING, 0.02, w / 2 + 0.3, 1.25, DRIVE);
+}
+
 function chimney(T, P, s, t, y0, y1) {
   const [x, , z] = P(s, t, 0), [ax, , az] = P(s + 1, t, 0);
   box(T, x, z, ax - x, az - z, y0, y1, 0.45, 0.32, BRICK);
@@ -202,7 +215,7 @@ function orient(o, ctx) {
 function planHouse(rec, ctx, r) {
   const { b } = rec;
   const ring = toRing(b.p, true);
-  if (ring.length < 3) return null;
+  if (ring.length < 3 || b.rs === 'flat') return null;
   const o = orient(obb(b.p), ctx);
   const c = Math.cos(o.a), sn = Math.sin(o.a);
   const local = ring.map(([x, z]) => [(x - o.x) * c + (z - o.z) * sn, -(x - o.x) * sn + (z - o.z) * c]);
@@ -211,16 +224,17 @@ function planHouse(rec, ctx, r) {
   const cover = rects ? rects.reduce((s, q) => s + (q.s1 - q.s0) * (q.t1 - q.t0), 0) / area : 0;
   if (!rects || !rects.length || cover < 0.8 || cover > 1.25) return null;
 
-  const levels = b.l ? Math.max(1, Math.round(b.l)) : b.H <= 6 ? 1 : 2;
-  const eave = b.l ? levels * 2.9 + 0.5 : Math.max(2.8, b.H - (b.H > 6 ? 2.4 : 0.8));
+  const shed = !!rec.shed;
+  const levels = shed ? 1 : b.l ? Math.max(1, Math.round(b.l)) : b.H <= 6 ? 1 : 2;
+  const eave = shed ? Math.min(3, Math.max(2.5, b.H - 0.8)) : b.l ? levels * 2.9 + 0.5 : Math.max(2.8, b.H - (b.H > 6 ? 2.4 : 0.8));
   const fh = (eave - 0.4) / levels;
   const trim = TRIMS[Math.floor(r() * TRIMS.length)];
   const terrace = b.k === 'terrace' || rects.length > 2 || o.L > 19;
-  const templates = terrace ? ['gable', 'front', 'cross', 'hip'] : ['gable', 'hip', 'cross', 'front', 'cross'];
+  const templates = shed ? ['gable', 'gable', 'hip'] : HIPPED.has(b.rs) ? ['hip'] : b.rs === 'gabled' ? ['gable', 'front', 'cross'] : terrace ? ['gable', 'front', 'cross', 'hip'] : ['gable', 'hip', 'cross', 'front', 'cross'];
   const template = templates[Math.floor(r() * templates.length)];
-  const k = 0.55 + r() * 0.35;
-  const flag = (r() < 0.5 ? FLAG.alt : 0) + (!terrace && r() < 0.35 ? FLAG.shutters : 0);
-  const F = { bay: 2.6 + r() * 1.3, fh, gh: fh + 0.4, top: eave - 0.2, seed: (rec.seed % 1000) * 0.137, flag, color: rec.wall };
+  const k = (0.55 + r() * 0.35) * (shed ? 0.6 : 1);
+  const flag = (r() < 0.5 ? FLAG.alt : 0) + (!terrace && r() < 0.35 ? FLAG.shutters : 0) + (!terrace && r() < 0.4 ? FLAG.pairs : 0);
+  const F = { bay: 2.6 + r() * 1.3, fh, gh: fh + 0.4, top: eave - 0.2, seed: (rec.seed % 1000) * 0.137, flag, color: rec.wall, plain: shed };
 
   const roofs = rects.map((q) => {
     const ls = q.s1 - q.s0, lt = q.t1 - q.t0;
@@ -249,8 +263,19 @@ function planHouse(rec, ctx, r) {
       crosses.push({ cs, w: Math.min(ls * 0.42, (q.t1 - q.t0) * 0.85), front: q.t1, kk: main.kk, ov: 0.45, q });
     }
   }
+  let garage = null;
+  if (shed && main.q.s1 - main.q.s0 > 2.6) {
+    const { q } = main, ls = q.s1 - q.s0, w = Math.min(ls - 0.6, ls > 6.2 ? 4.8 : 2.6);
+    garage = { s: (q.s0 + q.s1) / 2, w };
+  } else if (!terrace) {
+    const { q } = main, w = 2.6, mid = (q.s0 + q.s1) / 2, d = rec.lot?.drive;
+    const side = !d ? 0 : (d.p[d.p.length - 2] - o.x) * c + (d.p[d.p.length - 1] - o.z) * sn < mid ? -1 : 1;
+    const end = side < 0 ? q.s0 + w / 2 + 0.5 : q.s1 - w / 2 - 0.5;
+    if (side && Math.abs(end - ds) > w / 2 + 1.6 && !crosses.some((x) => Math.abs(x.cs - end) < x.w / 2 + w / 2)) garage = { s: end, w };
+  }
+  if (garage) garage.t = (span(local, garage.s) || [0, o.W / 2])[1];
   for (const x of crosses) x.faces = crossFaces(x.cs, x.w, x.front, eave, x.kk, x.ov).faces;
-  return { o, ring, local, eave, trim, terrace, template, F, roofs, crosses, main, ds, front };
+  return { o, ring, local, eave, trim, terrace, template, F, roofs, crosses, main, ds, front, shed, garage };
 }
 
 export function houseRoof(rec, ctx) {
@@ -281,6 +306,8 @@ export function buildHouse(rec, out, ctx, r) {
     else gableRoof(out, P, x0, x1, yc, hy, eave, kk, 0.45, 0.3, alongS, rec.shingle, trim, gw);
   }
   const drawCross = (x) => crossGable(out, P, x.cs, x.w, x.front, eave, x.kk, x.ov, rec.shingle, trim, gw);
+  if (plan.garage) garageDoor(T, P, plan.garage.s, plan.garage.t, plan.garage.w, GARAGE[Math.floor(r() * GARAGE.length)], trim);
+  if (plan.shed) return true;
 
   const doorCol = () => DOORS[Math.floor(r() * DOORS.length)];
   if (terrace) {

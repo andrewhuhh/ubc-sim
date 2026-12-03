@@ -20,6 +20,8 @@ import { DISTRICT } from '../core/district.js';
 import { addBuildings } from '../buildings/buildings.js';
 import { planSupports } from '../buildings/supports.js';
 import { addStorefronts } from '../buildings/storefronts.js';
+import { indexLots } from './lotdata.js';
+import { addYards } from './yards.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -380,7 +382,9 @@ export function buildWorld(data, renderer) {
   if (DISTRICT === 'ubc') prepareNorthShore(data);
   initClearance(data);
   const supports = planSupports(data);
-  const buildings = addBuildings({ data, group, renderer, special });
+  const lots = indexLots(data.lots, data.buildings);
+  const buildings = addBuildings({ data, group, renderer, special, lots });
+  addYards({ lots, group });
   const storefronts = addStorefronts({ data, group });
   const labels = [];
   for (const b of data.buildings) {
@@ -430,6 +434,7 @@ export function buildWorld(data, renderer) {
     furniture,
     vehicles,
     buildings,
+    lots,
     fountain: landmarks.fountain,
     pools: pools.physics,
     poolMaterials: pools.materials,
