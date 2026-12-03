@@ -7,7 +7,9 @@ import { items, onBag, take, sellPieces } from '../../economy/inventory.js';
 import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice } from '../../economy/prices.js';
 import { grouped, wearPiece, takeOff } from '../../economy/closet.js';
 import { economy, onEconomy } from '../../net/ledger.js';
-import { PIECE, BANDS, WEAR, wearBand, pieceName } from '../../player/cosmeticdata.js';
+import { PIECE, BANDS, WEAR, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
+import { SETS } from '../../player/statdata.js';
+import { gearOf, pieceStats, statText } from '../../economy/gear.js';
 import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
 import { store } from '../../core/store.js';
@@ -33,6 +35,9 @@ const ARM_MS = 2500, ROW = 44;
 const NARROW = matchMedia('(max-width: 760px), (max-height: 480px)');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const wearName = (w) => WEAR[wearBand(w)].name;
+const THEME_NAME = Object.fromEntries(THEMES.map((t) => [t.id, t.name]));
+const statLines = (st) => st.map(([k, v]) => statText(k, v));
+const SET_TIER = (s) => (s.sig ? 'outfit' : s.four ? '4-piece' : '2-piece');
 
 /**
  * A virtualised list or grid: only the rows in view (plus one either side) exist in the DOM, and their elements are
@@ -130,11 +135,11 @@ export class Inventory {
       + '<div class="inv-page inv-left"><header class="inv-head"><h1>Inventory</h1><span class="inv-sum"></span><button type="button" class="inv-x" aria-label="Close">' + icon('x', 'lg') + '</button></header>'
       + '<nav class="inv-tabs">' + TABS.map(([id, label]) => '<button type="button" data-tab="' + id + '">' + label + '<i></i></button>').join('') + '</nav>'
       + '<div class="inv-tools"><input type="search" class="inv-q" placeholder="Search" aria-label="Search" enterkeyhint="search"><select class="inv-sort" aria-label="Sort">' + SORTS.map(([id, l]) => '<option value="' + id + '">' + l + '</option>').join('') + '</select></div>'
-      + '<div class="inv-grid"></div><p class="inv-empty" hidden></p></div>'
+      + '<div class="inv-gear" hidden></div><div class="inv-grid"></div><p class="inv-empty" hidden></p></div>'
       + '<div class="inv-page inv-right"><button type="button" class="inv-back">' + icon('chevron-left', 'sm') + 'Back</button><div class="inv-detail"></div></div></section>';
     document.body.append(root);
     const $ = (s) => root.querySelector(s);
-    Object.assign(this, { book: $('.inv-book'), sum: $('.inv-sum'), tabs: $('.inv-tabs'), q: $('.inv-q'), sortEl: $('.inv-sort'), empty: $('.inv-empty'), detail: $('.inv-detail') });
+    Object.assign(this, { book: $('.inv-book'), sum: $('.inv-sum'), tabs: $('.inv-tabs'), q: $('.inv-q'), sortEl: $('.inv-sort'), empty: $('.inv-empty'), detail: $('.inv-detail'), gear: $('.inv-gear') });
     $('.inv-x').addEventListener('click', () => this.ctx.close());
     $('.inv-back').addEventListener('click', () => this.unpick());
     this.tabs.addEventListener('click', (e) => {
@@ -320,8 +325,18 @@ export class Inventory {
     this.grid.paint(true);
   }
 
+  /** The worn fit's stats and active set bonuses, above the Clothing tab's grid. */
+  gearStrip() {
+    const gear = gearOf(this.ctx.fit?.() || {}), lines = Object.entries(gear.stats).map(([k, v]) => statText(k, v));
+    this.gear.hidden = this.pref.tab !== 'clothing' || !lines.length;
+    if (this.gear.hidden) return;
+    this.gear.innerHTML = gear.sets.filter((s) => s.two).map((s) => '<b>' + esc(THEME_NAME[s.theme] + ' ' + SET_TIER(s)) + '</b>').join('')
+      + (gear.off ? '<b class="off">Outfit off</b>' : '') + '<span>' + lines.map(esc).join(' · ') + '</span>';
+  }
+
   render() {
     const g = this.sel;
+    this.gearStrip();
     if (!g) {
       this.detail.innerHTML = '';
       return;
@@ -333,6 +348,7 @@ export class Inventory {
     this.thumb(this.big, this.detail.querySelector('canvas'), this.detail.querySelector('em'), g);
     const list = this.detail.querySelector('.inv-copies');
     if (list) this.copies(list, g);
+    if (g.kind === 'piece') requestAnimationFrame(() => { if (this.open && this.sel?.kind === 'piece') this.ctx.tips?.show('gear', this.detail.parentElement); });
   }
 
   facts(g, label) {
@@ -364,7 +380,18 @@ export class Inventory {
     const p = g.p, m = this.ctx.market?.();
     const spares = m && g.n > 1 ? '<div class="inv-acts"><button type="button" data-act="spares">Sell spares · ' + money(this.spares(g).reduce((s, x) => s + piecePrice(p, x.w, x.c), 0)) + '</button></div>' : '';
     return '<p class="inv-sub"><span style="color:' + BANDS[p.band].color + '">' + BANDS[p.band].name + '</span> · ' + (SLOT_NAME[p.slot] || p.slot) + '</p>'
-      + this.facts(g, 'Value') + spares + '<div class="inv-copies"></div>';
+      + this.statsOf(g) + this.facts(g, 'Value') + spares + '<div class="inv-copies"></div>';
+  }
+
+  /** The worn (else cleanest) copy's stats, and what the piece's set or outfit adds, lit when it is active. */
+  statsOf(g) {
+    const p = g.p, fit = this.ctx.fit?.() || {}, x = g.list.find((c) => this.worn(fit, c)) || g.list[0];
+    const gear = gearOf(fit), mine = gear.sets.find((s) => s.theme === p.box), S = SETS[p.box];
+    const on = (yes, text) => '<span' + (yes ? ' class="on"' : '') + '>' + esc(text) + '</span>';
+    let set = '';
+    if (p.slot === 'outfit') set = '<b>Outfit</b>' + on(mine?.sig, S.sig.text) + (g.worn && gear.off ? '<span class="off">Off with other pieces</span>' : '');
+    else if (p.band >= 1) set = '<b>' + esc(THEME_NAME[p.box]) + ' set</b>' + on(mine?.two, '2: ' + statText(...S.two)) + (p.band >= 2 ? on(mine?.four, '4: ' + S.four.text) : '');
+    return '<ul class="inv-stats">' + statLines(pieceStats(x)).map((s) => '<li>' + esc(s) + '</li>').join('') + '</ul>' + (set ? '<p class="inv-set">' + set + '</p>' : '');
   }
 
   toolBody(g) {
@@ -382,7 +409,7 @@ export class Inventory {
       draw: (row, x) => {
         const on = this.worn(fit, x), wb = wearBand(x.w);
         row.classList.toggle('on', on);
-        row.innerHTML = '<i data-w="' + wb + '">' + wearName(x.w) + '</i><small>' + x.w.toFixed(3) + '</small>'
+        row.innerHTML = '<span class="inv-cw"><i data-w="' + wb + '" title="' + x.w.toFixed(3) + '">' + wearName(x.w) + '</i><small>' + esc(statLines(pieceStats(x)).join(' · ')) + '</small></span>'
           + '<button type="button" data-act="wear" data-u="' + x.u + '">' + (on ? 'Take off' : 'Wear') + '</button>'
           + (m ? '<button type="button" data-act="sellpc" data-u="' + x.u + '">Sell · ' + money(piecePrice(p, x.w, x.c)) + '</button>' : '<span>' + money(piecePrice(p, x.w, x.c)) + '</span>');
       },

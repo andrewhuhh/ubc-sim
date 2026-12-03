@@ -7,6 +7,7 @@ import { Avatar } from '../../player/avatar.js';
 import { pieceModel } from '../../player/garments.js';
 import { CATALOG, PIECE, SLOTS, BANDS, WEAR, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
 import { wearPiece, takeOff, grouped } from '../../economy/closet.js';
+import { pieceStats, statText } from '../../economy/gear.js';
 import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { randomName } from '../../core/names.js';
@@ -98,7 +99,7 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
     bar.style.setProperty('--band', BANDS[p.band].color);
     bar.innerHTML = '<b>' + esc(pieceName(p, g.c)) + '</b><button type="button" class="ui-x lk-x" aria-label="Close">' + icon('x') + '</button><div>' + g.copies.map((x) => {
       const wb = wearBand(x.w);
-      return '<button type="button" data-cu="' + x.u + '"' + (isWorn(fit, x) ? ' class="on"' : '') + '><i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i>' + x.w.toFixed(3) + '</button>';
+      return '<button type="button" data-cu="' + x.u + '" title="' + esc(pieceStats(x).map(([k, v]) => statText(k, v)).join(' · ')) + '"' + (isWorn(fit, x) ? ' class="on"' : '') + '><i class="lk-wear" data-w="' + wb + '">' + WEAR_SHORT[wb] + '</i>' + x.w.toFixed(3) + '</button>';
     }).join('') + '</div>';
   };
 
