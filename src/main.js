@@ -359,6 +359,10 @@ if (remote) {
   }
 }
 const avatar = new Avatar(draft);
+avatar.floorAt = (x, z, y) => {
+  const h = heightAt(x, z), g = physics.groundAt(x, z, y + 0.4, h);
+  return g === h ? g + surface.at(x, z).y : g;
+};
 if (savedLook && avatar.look.name !== savedLook.name) store.set('look', avatar.look);
 booted = true;
 scene.add(avatar.root);
@@ -1092,7 +1096,7 @@ function step(dt) {
     avatar.wave();
     net.send('emote', 'wave');
   }
-  avatar.queue(G ? G[0] : mode, G ? G[1] : P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs, { wall: P.wallrun, wallUp: trav.run?.up ?? 0, hero: !!G?.[2], crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined });
+  avatar.queue(G ? G[0] : mode, G ? G[1] : P.riding ? Math.abs(bike.speed) : trav.slide ? 0 : P.wallrun ? P.vel.length() : P.climbing ? Math.abs(P.climbSide) : hs, { wall: P.wallrun, wallUp: trav.run?.up ?? 0, hero: !!G?.[2], crouch: P.crouch, slide: P.slide, flip: trav.bodyFlip, tuck: P.riding ? 0 : trav.tuck, mantle: trav.mantle ? Math.max(0.01, trav.mantle.k) : 0, lip: !!trav.lip, trick: trav.kind, kick: Math.max(0, 1 - trav.kickT / 0.5), dbl: Math.max(0, 1 - trav.dblT / 0.45), rope: !!trav.rope, tumble: trav.tumble, vy: P.vel.y, vel: P.vel, hold: Math.max(paintball.held?.hold || 0, fishing.hold), bike: P.riding ? bikeMesh : null, lean: bike.lean, pedal: P.riding ? fwdIn > 0 && bike.speed > 0.3 : undefined, still: P.riding && !fwdIn && !sideIn && Math.abs(bike.speed) < 0.2 });
 
   if (P.riding) {
     bike.pos.copy(P.pos);
@@ -1121,7 +1125,7 @@ function step(dt) {
   bike.pitch += (pitch - bike.pitch) * (1 - Math.exp(-(P.riding && !P.grounded ? 5 : 20) * dt));
   bikeMesh.visible = bike.out || P.riding;
   bikeMesh.position.set(bike.pos.x, by + 0.015, bike.pos.z);
-  bikeMesh.rotation.set(bike.pitch + trav.bikeFlip, bike.heading, P.riding ? bike.lean : 0.12);
+  bikeMesh.rotation.set(bike.pitch + trav.bikeFlip, bike.heading, P.riding ? bike.lean - BIKE.footLean * avatar.footDown : 0.12);
   trav.pivot(bikeMesh);
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }

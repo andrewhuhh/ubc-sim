@@ -19,6 +19,8 @@ const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 
 export const STUDY_POSE = { hipY: -0.78, hipZ: -0.05, spX: 0.3, chX: 0.1, hdX: 0.42, thX: -2.85, thY: 0.95, thZ: 1.55, kn: 2.2, ft: 1.6, keys: [0.1, 0.24, 0.36], book: [0.13, 0.4, 0.36] };
 const HOLD = [new THREE.Vector3(-0.21, 1.3, 0.3), new THREE.Vector3(-0.19, 1.32, 0.54)];
 const RIDER = new THREE.Vector3(0, 0.11, -0.2);
+/** Stopped on a bike or scooter: seconds still before the left foot comes down, where it lands beside the root, and how far the body shifts over it. */
+const FOOT = { delay: 0.4, x: 0.33, shift: 0.05 };
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
 const CARRY = {
@@ -61,7 +63,7 @@ const smooth = (a, b, x) => {
 const lerp = (a, b, t) => a + (b - a) * t;
 const blank = () => Object.fromEntries(KEYS.map((k) => [k, 0]));
 
-const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _tap = new THREE.Vector3(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+const _v = new THREE.Vector3(), _d = new THREE.Vector3(), _tap = new THREE.Vector3(), _foot = new THREE.Vector3(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const ONE = new THREE.Vector3(1, 1, 1);
 const chestM = new THREE.Matrix4(), chestQ = new THREE.Quaternion(), chestQi = new THREE.Quaternion();
 
@@ -127,6 +129,9 @@ export class Avatar {
     this.benchProps = {};
     this.crank = Math.PI / 2;
     this.pw = 0;
+    this.stillT = 0;
+    this.footDown = 0;
+    this.floorAt = null;
     this.acc = 0;
     this.lastSpeed = 0;
     this.groove = null;
@@ -539,8 +544,10 @@ export class Avatar {
   }
 
   stand(s) {
-    s.hipY = -0.03;
+    const w = this.footDown;
+    s.hipY = -0.03 - 0.14 * w;
     s.spX = 0.12;
+    s.spZ = 0.08 * w;
     s.hdX = -0.12;
     s.hdY = Math.sin(this.t * 0.31) * Math.sin(this.t * 0.17) * 0.25;
     for (let i = 0; i < 2; i++) {
@@ -550,39 +557,66 @@ export class Avatar {
       s['kn' + i] = i ? 0.22 : 0.12;
       s['ft' + i] = i ? -0.3 : 0.1;
     }
+    if (w > 0.002) {
+      this.legTo(s, 0, _v.set(-this.dims.hip, ANKLE, 0.02), w);
+      this.plant(s, w, 0.08);
+    }
     chestFrame(s);
     for (let i = 0; i < 2; i++) {
-      reachArm(s, i, _v.set((i ? 1 : -1) * 0.24, 0.88, 0.37), this.dims.sh);
+      reachArm(s, i, _v.set((i ? 1 : -1) * 0.24 - this.body.position.x, 0.88, 0.37), this.dims.sh);
       s['haX' + i] = 0.25;
     }
   }
 
   ride(s, speed, o) {
     const off = o.bike && this.root.parent === o.bike ? this.root.position : RIDER;
-    const lean = o.lean || 0;
-    s.hipY = 0.045;
-    s.hipZ = -0.04;
+    const lean = o.lean || 0, w = this.footDown, shift = this.body.position.x;
+    s.hipY = 0.045 - 0.17 * w;
+    s.hipZ = -0.04 + 0.06 * w;
     s.hipRoll = 0.035 * Math.sin(this.crank) * this.pw;
-    s.spX = 0.36 + 0.06 * smooth(8, 16, speed);
-    s.spZ = lean * 0.6;
+    s.spX = 0.36 + 0.06 * smooth(8, 16, speed) - 0.1 * w;
+    s.spZ = lean * 0.6 + 0.12 * w;
     s.chX = 0.1;
-    s.hdX = -0.45;
-    s.hdZ = -lean * 0.9;
+    s.hdX = -0.45 + 0.12 * w;
+    s.hdZ = -lean * 0.9 + 0.05 * w;
     for (let i = 0; i < 2; i++) {
       const sx = i ? 1 : -1, c = this.crank + i * Math.PI;
       _v.set(sx * BIKE.pedalX, BIKE.bb.y - BIKE.crank * Math.cos(c) + 0.075, BIKE.bb.z - BIKE.crank * Math.sin(c) - 0.08).sub(off);
-      const dx = _v.x - sx * this.dims.hip, dy = _v.y - (HIP_Y + s.hipY - 0.06), dz = _v.z - s.hipZ;
+      const dx = _v.x - sx * this.dims.hip - shift, dy = _v.y - (HIP_Y + s.hipY - 0.06), dz = _v.z - s.hipZ;
       const [inner, bend] = twoBone(Math.hypot(dy, dz), THIGH, SHIN);
       s['thX' + i] = -(Math.atan2(dz, -dy) + inner);
       s['thZ' + i] = Math.atan2(dx, -dy);
       s['kn' + i] = bend;
       s['ft' + i] = -(s['thX' + i] + bend) + 0.15;
     }
+    this.plant(s, w, 0.16);
     chestFrame(s);
     for (let i = 0; i < 2; i++) {
-      reachArm(s, i, _v.set((i ? 1 : -1) * BIKE.grip.x, BIKE.grip.y, BIKE.grip.z).sub(off), this.dims.sh);
+      reachArm(s, i, _v.set((i ? 1 : -1) * BIKE.grip.x - shift, BIKE.grip.y, BIKE.grip.z).sub(off), this.dims.sh);
       s['haX' + i] = 0.25;
     }
+  }
+
+  /** Bends leg i so its ankle reaches t (the root's space), w of the way from the pose's own leg; past full reach the toes point down. */
+  legTo(s, i, t, w) {
+    const dx = t.x - (i ? 1 : -1) * this.dims.hip - this.body.position.x, dy = t.y - (HIP_Y + s.hipY - 0.06), dz = t.z - s.hipZ;
+    const d = Math.hypot(dx, dy, dz), [inner, bend] = twoBone(d, THIGH, SHIN);
+    const thX = -(Math.atan2(dz, Math.hypot(dx, dy)) + inner), toe = Math.min(0.6, Math.max(0, d - THIGH - SHIN) * 6);
+    s['thX' + i] = lerp(s['thX' + i], thX, w);
+    s['thY' + i] = lerp(s['thY' + i], 0, w);
+    s['thZ' + i] = lerp(s['thZ' + i], Math.atan2(dx, -dy), w);
+    s['kn' + i] = lerp(s['kn' + i], bend, w);
+    s['ft' + i] = lerp(s['ft' + i], toe - thX - bend, w);
+  }
+
+  /** Puts the left foot on the ground beside the vehicle, z ahead of the hips; this.floorAt(x, z, y) gives the height under it, held near the root. */
+  plant(s, w, z) {
+    if (w < 0.002) return;
+    this.root.updateWorldMatrix(true, false);
+    _foot.set(FOOT.x, 0, s.hipZ + z).applyMatrix4(this.root.matrixWorld);
+    const top = _foot.y, g = this.floorAt?.(_foot.x, _foot.z, top);
+    _foot.y = (g == null ? top - 0.12 : Math.max(top - 0.5, Math.min(top + 0.15, g))) + ANKLE;
+    this.legTo(s, 1, this.root.worldToLocal(_foot), w);
   }
 
   /** Records the pose a fixed physics step left the body in; `draw` animates it once a frame. */
@@ -665,13 +699,18 @@ export class Avatar {
     const lean = st === 'ground' && !o.slide ? Math.max(-0.3, Math.min(0.3, this.turn * speed * 0.035)) : 0;
     this.lean += (lean - this.lean) * (1 - Math.exp(-8 * dt));
     this.body.rotation.z = -this.lean;
+    this.stillT = o.still ? this.stillT + dt : 0;
+    const down = this.stillT > FOOT.delay;
+    this.footDown += ((down ? 1 : 0) - this.footDown) * (1 - Math.exp(-(down ? 9 : 16) * dt));
+    this.body.position.x = FOOT.shift * this.footDown;
     if (o.bike) {
       const pedal = o.pedal ?? (speed > 0.5 && this.acc > -1.2);
       this.pw += ((pedal ? 1 : 0) - this.pw) * (1 - Math.exp(-5 * dt));
       if (pedal) {
         this.crank += (dt * speed) / BIKE.wheel / (2.2 + speed * 0.12);
       } else {
-        const level = Math.round((this.crank - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2;
+        const rest = down ? 1.25 * Math.PI : Math.PI / 2, turn = down ? TURN : Math.PI;
+        const level = Math.round((this.crank - rest) / turn) * turn + rest;
         this.crank += (level - this.crank) * (1 - Math.exp(-6 * dt));
       }
       const crank = o.bike.userData.crank;
