@@ -33,6 +33,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (apiDown.on) throw new TypeError('Failed to fetch');
   const headers = new Headers(init.headers);
   if (current.token) headers.set('Cookie', SESSION_COOKIE + '=' + current.token);
+  headers.set('CF-Connecting-IP', (current.ip ||= 'fd00::' + crypto.randomUUID().slice(-12).replace(/(.{4})(?=.)/g, '$1:')));
   if (init.method === 'PUT' && url.endsWith('/save') && net.before) await net.before(current.token);
   const res = await worker.fetch(new Request('https://ubcsim.test' + url, { method: init.method, headers, body: init.body }), env);
   if (init.method === 'PUT' && net.drop > 0) {
