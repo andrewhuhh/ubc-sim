@@ -57,6 +57,7 @@ export function applyLook(name, renderer, post) {
   PAINT.uTexOn.value = L.paint.tex;
   PAINT.uSurf.value = L.paint.surf;
   post.ssao = L.post.uAO;
+  post.bloom = L.post.uBloom;
   const U = post.final.uniforms;
   for (const [k, v] of Object.entries(L.post)) {
     if (v.isVector3) U[k].value.copy(v);

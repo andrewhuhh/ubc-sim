@@ -8,6 +8,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Added
 
+- Atmosphere: distant things soften toward the sky colour and lose a little saturation, the air glows warm toward a low sun, low mist pools along the shore at dawn and on foggy or rainy days, soft light shafts break through trees and buildings at golden hour (High and up), lamps and lit windows bloom a little more at night, and the picture is graded warmer at golden hour, bluer at night and per season. Nights get no darker and rain and snow are unchanged. Off on Low (`QUALITY.atmosphere`).
 - Every surface gets a subtle world-space variation in tone, warmth and roughness at two scales, so lawns, paving, walls and roofs no longer read as flat tiles (off on Low). `docs/LOOK.md` is the style guide, `render/style.js` holds the shared look constants (sky palette, fog, occlusion, variation) and `render/noise.js` the matching GLSL and JS noise.
 - Suburbs: back yards get sheds, trampolines, swing sets, raised garden beds, patio sets with umbrellas and barbecues, kept clear of gates and the path to the house.
 - Campus plazas: raised planters with shrubs and granite seat ledges around the big plazas, and café tables with chairs outside the Nest.
