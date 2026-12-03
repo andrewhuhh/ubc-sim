@@ -541,6 +541,16 @@ const BACKLIGHT = [
   '#endif',
 ].join('\n');
 
+// Bark fades as a whole tree, from the camera's distance to the trunk's axis, so a near trunk goes at once instead of
+// holding a stippled band along its height.
+const BARK_FADE = [
+  '#define FADE_P ( vLeaf > 0.5 ? vPaintPos : vec3( vAnchor.x, uFocus.y, vAnchor.z ) )',
+  '#define FADE_NEAR ( vLeaf > 0.5 ? smoothstep( 4.5, 7.0, distance( vPaintPos, cameraPosition ) ) : smoothstep( 1.8, 2.6, length( vAnchor.xz - cameraPosition.xz ) ) )',
+  '#define FADE_R ( vLeaf > 0.5 ? 1.0 : 0.4 )',
+  '#define FADE_SHARP ( vLeaf > 0.5 ? vec2( 0.3, 0.7 ) : vec2( 0.42, 0.58 ) )',
+  '#define FADE_KEEP ( vLeaf > 0.5 ? vec2( 1.4, 0.6 ) : vec2( 0.25, 0.05 ) )',
+].join('\n');
+
 export function leafMaterial(sway = true, tree = false) {
   const key = sway + (tree ? '-tree' : '');
   if (LEAF_MATS[key]) return LEAF_MATS[key];
@@ -579,8 +589,8 @@ export function leafMaterial(sway = true, tree = false) {
     const leaf = mat.onBeforeCompile;
     mat.onBeforeCompile = (shader, r) => {
       leaf(shader, r);
-      shader.vertexShader = shader.vertexShader.replace('varying float vLeaf;', 'varying float vLeaf;\nvarying float vDepth;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvDepth = aBranch.z;');
-      shader.fragmentShader = shader.fragmentShader.replace('varying float vLeaf;', 'varying float vLeaf;\nvarying float vDepth;').replace('#include <aomap_fragment>', BACKLIGHT);
+      shader.vertexShader = shader.vertexShader.replace('varying float vLeaf;', 'varying float vLeaf;\nvarying float vDepth;\nvarying vec3 vAnchor;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvDepth = aBranch.z;\nvAnchor = ( modelMatrix * instanceMatrix[ 3 ] ).xyz;');
+      shader.fragmentShader = shader.fragmentShader.replace('varying float vLeaf;', 'varying float vLeaf;\nvarying float vDepth;\nvarying vec3 vAnchor;\n' + BARK_FADE).replace('#include <aomap_fragment>', BACKLIGHT);
     };
   }
   mat.customProgramCacheKey = () => 'paint-fade' + (sway ? '-sway' : '') + '-leaf' + (tree ? '-tree' : '');
