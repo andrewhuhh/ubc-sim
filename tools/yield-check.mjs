@@ -65,7 +65,11 @@ fleet.forEach((V, i) => {
 let spot = null;
 for (const list of passes.values()) {
   for (const a of list) {
-    const follow = list.filter((b) => b.i !== a.i && a.dx * b.dx + a.dz * b.dz > 0.5 && (((b.t - a.t) % period) + period) % period < 45);
+    const al = Math.hypot(a.dx, a.dz) || 1;
+    const follow = list.filter((b) => {
+      const gap = (((b.t - a.t) % period) + period) % period;
+      return b.i !== a.i && (a.dx * b.dx + a.dz * b.dz) / al / (Math.hypot(b.dx, b.dz) || 1) > 0.9 && Math.abs(((b.x - a.x) * a.dz - (b.z - a.z) * a.dx) / al) < 1 && gap > 3 && gap < 30;
+    });
     if (!spot || follow.length > spot.n) spot = { ...a, n: follow.length };
   }
 }
