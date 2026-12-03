@@ -9,8 +9,10 @@ import { logAnomaly, closetFit } from './save.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 import { TRIALS } from '../src/activities/trials/trialroutes.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
+import { ZONES } from '../src/activities/fishing/fishzones.js';
 
 const GLOBAL = new Set(RT.global);
+const FABLED_ST = new Set(['on', 'won', 'lost']);
 const HELLO_MAX = 1500;
 const PENDING_MAX = 4;
 const REVIEW_EVERY = 4;
@@ -422,10 +424,18 @@ export class Region extends DurableObject {
    * can call it. { kind: 'fish', account, id, shiny, amb }, { kind: 'casino', account | name, game, net }, { kind: 'loss', account | name, game, net } or
    * { kind: 'ko', account | name, whoAccount | who } or { kind: 'flip', account, whoAccount, net } (a coin flip duel won
    * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others), announced only while the player is connected here, and
-   * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once.
+   * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
+   * { kind: 'fabled', account, id, zone, st } (server/news.js fabledEvent), with the player's name.
    */
   announce(e) {
     if (!e || typeof e !== 'object') return;
+    if (e.kind === 'fabled') {
+      const c = this.player(e.account, e.name);
+      if (!c || FISH[e.id]?.tier !== 5 || !ZONES[e.zone] || !FABLED_ST.has(e.st)) return;
+      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'fabled', id: e.id, zone: e.zone, st: e.st, name: c.name, code: c.code }]]]);
+      for (const o of this.conns.values()) if (o.hello) this.send(o, out);
+      return;
+    }
     if (e.kind === 'frenzy') {
       const f = Number.isSafeInteger(e.start) ? starting(e.start - 1, e.start).find((x) => x.id === e.id) : null;
       if (!f) return;

@@ -14,6 +14,7 @@ const nudges = {
   jig: () => 'Bites come sooner, but the hook window is half as long. A fast hook starts the fight ahead. Striking a nibble breaks your streak.',
   redline: () => 'Hold through runs to push tension into the red band. There the bar fills faster and the fish tires. At 100% the line snaps.',
   predator: () => 'Salt water only, and it casts half again as far. Legendaries take hooked fish far more often wherever one can bite. Win the second fight to keep it.',
+  fabled: () => 'A Fabled has five stages. Keep it in the bar and sweep the rod against its pull with ' + (TOUCH ? 'the stick' : K.hint('left') + ' ' + K.hint('right')) + '. Pointing with it stalls the reel and strains the line.',
   glass: () => 'Great or better catches in a row build a long streak that raises rare and shiny odds. A missed hook or a lesser catch resets it.',
   research: () => 'Researchers pay the most for photos of Epic and Legendary fish. Each one stays for a while, then moves on.',
   gear: () => 'Worn clothing adds its stats. Two pieces of one set from Uncommon add a bonus, four from Rare add a perk. An outfit works only when worn alone.',
