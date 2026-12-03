@@ -346,7 +346,7 @@ export class Inventory {
     this.thumb(this.big, this.detail.querySelector('canvas'), this.detail.querySelector('em'), g);
     const list = this.detail.querySelector('.inv-copies');
     if (list) this.copies(list, g);
-    if (g.kind === 'piece') this.ctx.tips?.show('gear', this.detail);
+    if (g.kind === 'piece') this.ctx.tips?.show('gear', this.detail.parentElement);
   }
 
   facts(g, label) {
@@ -407,7 +407,7 @@ export class Inventory {
       draw: (row, x) => {
         const on = this.worn(fit, x), wb = wearBand(x.w);
         row.classList.toggle('on', on);
-        row.innerHTML = '<i data-w="' + wb + '" title="' + x.w.toFixed(3) + '">' + wearName(x.w) + '</i><small>' + esc(statLines(pieceStats(x)).join(' · ')) + '</small>'
+        row.innerHTML = '<span class="inv-cw"><i data-w="' + wb + '" title="' + x.w.toFixed(3) + '">' + wearName(x.w) + '</i><small>' + esc(statLines(pieceStats(x)).join(' · ')) + '</small></span>'
           + '<button type="button" data-act="wear" data-u="' + x.u + '">' + (on ? 'Take off' : 'Wear') + '</button>'
           + (m ? '<button type="button" data-act="sellpc" data-u="' + x.u + '">Sell · ' + money(piecePrice(p, x.w, x.c)) + '</button>' : '<span>' + money(piecePrice(p, x.w, x.c)) + '</span>');
       },
