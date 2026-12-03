@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Graphics presets in Settings → Display: Quality picks Low, Medium, High or Ultra, or Auto (the default), which runs a few seconds' benchmark the first time the world loads and can rerun it. Advanced sets render scale, anti-aliasing, shadows (off to ultra), painterly effects, lights, view distance, grass, crowds, traffic and decoration one by one; most apply at once, and the rest show a Reload button. Low also builds fewer trees, shrubs and ferns, so it boots faster and uses less memory. Resolution and Shadows moved into Advanced.
+- `?perf=boot` adds a boot breakdown to the `?perf` trace (time per world builder and boot step, first paint, first 3D frame, time to interactive, JS heap, uploaded GPU memory, geometry per builder), and `?perf=bench` also measures CPU and GPU frame time and draws by category at four fixed vantages. Baseline numbers are in `docs/PERF.md`, and the chunk-streaming design is in `docs/STREAMING.md`.
 - Wall-running: jump or fall at a wall side-on and hold forward to run across it toward wherever you look, keeping 75% of your speed and building to 16 m/s. Running up bleeds speed until you slip off, and a jump kicks you off with the run speed plus 4 m/s, so facing walls chain. Other players see the pose, and the first run shows a one-line tip.
 - Houses: the University Endowment Lands' unlabelled detached homes are now houses (gable, hip, cross-gable and front-gable roofs, porches, chimneys), small outbuildings become garages with roll-up doors, houses with a driveway get an attached garage at its end, some get paired windows, and OSM `roof:shape` picks the roof. Apartments get stacked balconies, and shops and commercial buildings get a sign band and awnings.
 - `data/lots.json` (`tools/build_lots.py`): a lot for every residential building (detached, townhouse, apartment) with its frontage and road, front/back yard split, driveway and kerb point, back fence lines and gates; driveways are drawn. `world/lotdata.js` indexes lots by building and by road (`world.lots`).
@@ -191,6 +192,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- First-time tip cards: the Tips guidebook link is a plain underlined link beside its key, without a button box or shadow, and the close button sits inside the card's corner instead of overlapping it.
 - The touch rod button now charges and releases a cast instead of sending the jump key.
 
 - Settings → Controls: a key clash opens a popup pointing at the slot you're binding, visible at any scroll position, and names the layer of a clash from another layer (an Always key also fires at casino tables). The duplicated Horn row is gone.
