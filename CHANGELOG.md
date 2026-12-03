@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Fabled catches, a tier above Legendary: the Cadborosaurus, the English Bay Kraken and Old Jaws of the Strait. Only on the Predator Rig, one can take a won Legendary 1% of the time for a five-stage fight with a heading mechanic (sweep against the pull with the strafe keys or touch stick) and a signature stage each. The whole room gets a chat line when one is hooked, landed or lost, nearby players see the fight, and a landed Fabled is released for a cash bounty and a trophy mount. Server-checked; `tools/fabled-check.mjs` covers the rules, and `?fabled` forces it where no server runs.
+- Cycle lanes from OpenStreetMap painted on campus roads: an edge line with bicycle symbols on painted lanes, and sharrows on shared lanes, facing the traffic on each side.
 - Release photos: a fish you must release leaves a photo card (species, size, condition, shiny) in your backpack. Fish buyers and the curio shop pay 60–80% of the fish's value for it, more for rarer species, and wandering researchers who visit fishing spots for a while pay up to 150% for Epic and Legendary photos.
 - Speed humps and raised crosswalks at the 87 traffic-calming points on campus roads from OpenStreetMap, with white ramp triangles. Cars and buses slow to about 15 km/h over humps and 20 km/h over raised crosswalks.
 - Clothing stats and set bonuses: every worn piece rolls stats from its set and slot (cleaner copies roll higher), two Uncommon+ pieces of one set add a bonus and four Rare+ pieces add a perk, and a legendary outfit worn alone adds its signature. The server applies them, capped at +20% income per payment; timed runs and paintball stay stat-free. The inventory shows each copy's stats and the active bonuses.
@@ -266,6 +267,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- Walking up to a wandering researcher no longer throws an error every frame.
 - Deploys no longer mix two builds' modules in one tab: each page loads everything from its own release under `r/<sha>/` (`tools/pin-release.mjs`, checked by `tools/pin-check.mjs`). A file of a replaced release answers 410 instead of another build's bytes, a load that overlaps a deploy reloads into the new build, and a tab left open across a deploy gets the update card instead of a broken import.
 - Cloud saves: a device that hits more than three save conflicts in a row backs off and syncs once the other writes stop, instead of failing until reload, and a save whose answer was lost no longer counts its stats twice when the next one merges (the server keeps each device's last landed write).
 - Yard fence panels: a knocked panel in the first loaded 64 m cell now disappears, a panel still down when its cell unloads and reloads stays down with no invisible collider, and knocked panels free their model when they respawn instead of keeping one per panel forever. `tools/collide-check.mjs` drives the real fence builder through it.
