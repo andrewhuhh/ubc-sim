@@ -16,12 +16,12 @@
     "font-size": 30,
     "duration": 22,
     "z-index": 3,
-    "spacing": 168,
-    "offset": 55,
-    "size": 126,
-    "radius": 54,
+    "spacing": 150,
+    "offset": 52,
+    "size": 121,
+    "radius": 51,
     "font-family": 3,
-    "colour": 336
+    "colour": 331
   },
   "touch.css": {
     "offset": 25,
