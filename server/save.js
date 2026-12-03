@@ -39,8 +39,11 @@ function retireCloth(data) {
   return data;
 }
 
+/** How many PUT /api/save write ids (the Save-Write header) a save remembers in `writes`. */
+const WRITES_MAX = 16;
+
 /** The save as clients see it: sections with only their `v` and `keys`, and no server bookkeeping. */
-const visible = ({ econ, ...data }) => ({
+const visible = ({ econ, writes, ...data }) => ({
   ...data,
   sections: Object.fromEntries(Object.entries(data.sections).map(([name, { v, keys }]) => [name, { v, keys }])),
 });
@@ -89,7 +92,8 @@ export async function writeSave(env, accountId, expected, data, now) {
 /** GET /api/save */
 export async function getSave(env, accountId) {
   const row = await env.DB.prepare('SELECT version, data, updated_at FROM saves WHERE account_id = ?').bind(accountId).first();
-  const body = row ? { version: row.version, updatedAt: row.updated_at, data: visible(stored(row)) } : { version: 0, updatedAt: null, data: null };
+  const data = row && stored(row);
+  const body = row ? { version: row.version, updatedAt: row.updated_at, data: visible(data), ...(data.writes ? { writes: data.writes } : {}) } : { version: 0, updatedAt: null, data: null };
   return json(body, 200, { ETag: '"' + body.version + '"' });
 }
 
@@ -98,6 +102,8 @@ export async function getSave(env, accountId) {
  * which is how the first-sign-in import writes). A stale version gets 412 with the current one.
  * The body may carry only the sections that changed; the others are kept. OWNED keys are never taken (a
  * section keeps the server's copy of them): a PUT that carries them is logged, and `adjusted` carries the server's copy.
+ * A Save-Write header names the write; the save keeps the last WRITES_MAX of them, which GET returns as `writes`
+ * so a client whose answer was lost can tell its write landed.
  */
 export async function putSave(env, accountId, request, now = Date.now()) {
   const match = /^(?:W\/)?"?(\d+)"?$/.exec((request.headers.get('If-Match') || '').trim());
@@ -113,6 +119,8 @@ export async function putSave(env, accountId, request, now = Date.now()) {
     const kept = Object.fromEntries(Object.entries(data.sections[name]?.keys || {}).filter(([k]) => OWNED.includes(k)));
     if (Object.keys(keys).length || Object.keys(kept).length) data.sections[name] = { v: section.v, keys: { ...keys, ...kept } };
   }
+  const id = request.headers.get('Save-Write');
+  if (id && /^[\w-]{1,64}$/.test(id)) data.writes = [...(data.writes || []).filter((w) => w !== id), id].slice(-WRITES_MAX);
   const anomaly = sent.length ? { kind: 'owned_put', detail: { keys: sent } } : null;
   if (!(await writeSave(env, accountId, expected, data, now))) throw new HttpError(412, 'version_conflict', { version: await saveVersion(env, accountId) });
   if (anomaly) await logAnomaly(env, accountId, anomaly, now);

@@ -117,6 +117,21 @@ describe('save sections', () => {
     expect(sections.wallet).toBeUndefined();
   });
 
+  it('remembers the last 16 Save-Write ids, through old clients and economy writes', async () => {
+    const c = await signedIn();
+    const named = (version, id) => c.call('PUT', '/api/save', { body: { v: 2, sections: section('held', { held: { u: version } }) }, headers: { 'If-Match': '"' + version + '"', 'Save-Write': id } });
+    for (let i = 0; i < 17; i++) expect((await named(i, 'w' + i)).status).toBe(200);
+    expect((await put(c, 17, section('held', { held: { u: 1 } }))).status).toBe(200);
+    expect((await named(18, 'bad id!')).status).toBe(200);
+    expect((await c.call('POST', '/api/econ', { body: { cid: 'abc', acts: [{ n: 1, t: 'earn', src: 'cairn', c: 100 }] } })).status).toBe(200);
+    const got = (await c.call('GET', '/api/save')).data;
+    expect(got.version).toBe(20);
+    expect(got.writes).toEqual(Array.from({ length: 16 }, (_, i) => 'w' + (i + 1)));
+    expect(got.data.writes).toBeUndefined();
+    const stale = await named(3, 'w99');
+    expect(stale.data).toEqual({ error: 'version_conflict', version: 20 });
+  });
+
   it('reads a shape-1 save as sections', async () => {
     const c = await signedIn();
     const { data } = await c.call('POST', '/api/session');
