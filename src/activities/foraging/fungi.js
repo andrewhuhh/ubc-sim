@@ -10,8 +10,9 @@ import { saves } from '../../net/saves.js';
 import { gameNow } from '../../net/clock.js';
 import { now as realNow } from '../../core/realtime.js';
 import { Studio } from '../../render/studio.js';
+import { price } from '../../economy/prices.js';
+import { money } from '../../economy/wallet.js';
 
-const TIERS = ['Common', 'Uncommon', 'Rare', 'Legendary'];
 const SAFE_RADIUS = 250;
 const SPAWN_KEY = 'ubcsim.fungiSpawns';
 const tmpNormal = new THREE.Vector3();
@@ -181,30 +182,6 @@ function makeCluster(spec, size, rand) {
   return root;
 }
 
-function drawIcon(canvas, spec) {
-  canvas.width = 192; canvas.height = 144;
-  const g = canvas.getContext('2d');
-  g.clearRect(0, 0, 192, 144);
-  g.fillStyle = '#edf0e4'; g.fillRect(0, 0, 192, 144);
-  g.strokeStyle = '#1d1f23'; g.lineWidth = 5; g.lineJoin = 'round';
-  if (spec.family === 'nest') {
-    g.fillStyle = spec.cap;
-    g.beginPath(); g.ellipse(96, 82, 62, 39, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.fillStyle = '#d9cfaf';
-    g.beginPath(); g.ellipse(96, 76, 48, 28, 0, 0, Math.PI * 2); g.fill(); g.stroke();
-    g.fillStyle = spec.accent;
-    for (const [x, y] of [[72, 75], [97, 67], [120, 79], [91, 88], [113, 60]]) { g.beginPath(); g.ellipse(x, y, 10, 7, -0.2, 0, Math.PI * 2); g.fill(); g.stroke(); }
-    return;
-  }
-  const count = spec.family === 'shelf' ? 4 : 3;
-  for (let i = 0; i < count; i++) {
-    const x = 62 + i * 34, h = 34 + i * 6;
-    g.fillStyle = spec.stem || '#e2d7bd'; g.fillRect(x - 7, 105 - h, 14, h); g.strokeRect(x - 7, 105 - h, 14, h);
-    g.fillStyle = spec.cap;
-    g.beginPath(); g.ellipse(x, 105 - h, 27, spec.family === 'puff' ? 23 : 12, 0, Math.PI, Math.PI * 2); g.closePath(); g.fill(); g.stroke();
-  }
-}
-
 export class Fungi {
   constructor(ctx) {
     this.ctx = ctx;
@@ -262,10 +239,10 @@ export class Fungi {
     const card = document.createElement('div');
     card.id = 'fungi-card';
     card.hidden = true;
-    card.innerHTML = '<canvas></canvas><div class="fc-text"><span class="fc-tier"></span><b class="fc-name"></b><span class="fc-size"></span><span class="fc-note"></span><span class="fc-best"></span></div>';
+    card.innerHTML = '<img alt=""><div class="fc-text"><b class="fc-name"></b><span class="fc-size"></span><span class="fc-grade"></span></div><b class="fc-price"></b>';
     document.getElementById('hud').append(card);
     this.card = dismissable(card);
-    this.icon = card.querySelector('canvas');
+    this.icon = card.querySelector('img');
   }
 
   validGround(x, z, kinds, deep = false) {
@@ -399,25 +376,37 @@ export class Fungi {
     request({ t: 'forage', id: spawn.spec.id, kg: Math.min(spawn.spec.kg[1] * 1.25, spawn.mass * (rain ? 1.2 : 1)), rain }).then((r) => {
       if (!r.ok) return this.ctx.toast?.(r.err === 'full' ? 'Your backpack is full' : 'It crumbled in your hands', 1800);
       const { kg, prev } = r, record = prev == null || kg > prev;
-      this.showCard(spawn.spec, kg, (record ? (prev == null ? 'First find!' : 'New personal best!') : 'Personal best: ' + fmtKg(prev)) + ' · in your inventory');
+      this.showCard(spawn.spec, kg, record ? (prev == null ? 'First find' : 'New best') : '');
       this.ctx.sound.chime(spawn.spec.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + spawn.spec.tier * 45, 659 + spawn.spec.tier * 60]);
       this.ctx.net?.send('fungifind', { id: spawn.spec.id, kg });
     });
     return true;
   }
 
+  iconOf(spec) {
+    if (!this.ctx.renderer) return '';
+    this.icons ??= new Map();
+    if (!this.icons.has(spec.id)) {
+      this.studio ??= new Studio(this.ctx.renderer);
+      this.icons.set(spec.id, this.studio.icon(this.model(spec.id), { elev: 0.5 }));
+    }
+    return this.icons.get(spec.id);
+  }
+
   showCard(spec, kg, best) {
-    drawIcon(this.icon, spec);
-    this.card.className = 'tier' + spec.tier + ' pop';
-    this.card.querySelector('.fc-tier').textContent = TIERS[spec.tier] + (spec.toxic ? ' · toxic' : '');
-    this.card.querySelector('.fc-name').textContent = spec.name;
-    this.card.querySelector('.fc-size').textContent = fmtKg(kg) + (spec.tier === 3 ? ' specimen' : ' cluster');
-    this.card.querySelector('.fc-note').textContent = spec.note;
-    this.card.querySelector('.fc-best').textContent = best + ' · ' + this.log.count + ' harvested';
-    this.card.hidden = false;
+    const el = this.card, grade = el.querySelector('.fc-grade');
+    this.icon.src = this.iconOf(spec);
+    el.className = 'tier' + spec.tier;
+    el.querySelector('.fc-name').textContent = spec.name;
+    el.querySelector('.fc-size').textContent = fmtKg(kg);
+    grade.className = 'fc-grade' + (spec.toxic ? ' toxic' : '');
+    grade.innerHTML = [best && '<b>' + best + '</b>', spec.toxic && '<b>Toxic</b>'].filter(Boolean).join(' · ');
+    el.querySelector('.fc-price').textContent = money(price({ k: 'fungi', id: spec.id, kg }));
+    el.hidden = false;
+    void el.offsetWidth;
+    el.classList.add('pop');
     this.cardUntil = performance.now() + (spec.tier >= 2 ? 6500 : 5000);
-    autoclose(this.card, this.cardUntil - performance.now());
-    requestAnimationFrame(() => this.card.classList.remove('pop'));
+    autoclose(el, this.cardUntil - performance.now());
   }
 
   attachNet(net) {

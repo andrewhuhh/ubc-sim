@@ -12,6 +12,9 @@ import { Aim } from '../kit/aim.js';
 import { bindings as K } from '../../core/bindings.js';
 import { readable, paintMaterial } from '../../render/paint.js';
 import { now as realNow, clock, HOUR } from '../../core/realtime.js';
+import { Studio } from '../../render/studio.js';
+import { price } from '../../economy/prices.js';
+import { money } from '../../economy/wallet.js';
 
 const STORE_KEY = 'farming';
 const SEED_WINDOW_MS = HOUR;
@@ -257,7 +260,7 @@ export class Farming {
     const card = document.createElement('div');
     card.id = 'garden-card';
     card.hidden = true;
-    card.innerHTML = '<div class="farm-icon"></div><div class="fc-text"><span class="fc-tier"></span><b class="fc-name"></b><span class="fc-size"></span><span class="fc-note"></span><span class="fc-best"></span></div>';
+    card.innerHTML = '<img alt=""><div class="fc-text"><b class="fc-name"></b><span class="fc-size"></span><span class="fc-grade"></span></div><b class="fc-price"></b>';
     document.getElementById('hud').append(card);
     this.card = dismissable(card);
   }
@@ -426,24 +429,35 @@ export class Farming {
     this.plants.splice(this.plants.indexOf(plant), 1);
     this.nearPlant = null;
     this.save();
-    this.showCard(crop, value, first, record, previous);
+    this.showCard(crop, value, first ? 'First harvest' : record ? 'New best' : '');
     this.ctx.sound.chime(crop.tier === 3 ? [523, 659, 784, 1047] : [440, 554 + crop.tier * 50, 659 + crop.tier * 60]);
     this.ctx.net?.send('farmharvest', { id: crop.id, value });
   }
 
-  showCard(crop, value, first, record, previous) {
-    this.card.className = 'tier' + crop.tier + ' pop';
-    this.card.querySelector('.farm-icon').textContent = crop.icon;
-    this.card.querySelector('.fc-tier').textContent = TIERS[crop.tier] + ' · ' + crop.category.slice(0, -1);
-    this.card.querySelector('.fc-name').textContent = crop.name;
-    this.card.querySelector('.fc-size').textContent = formatMeasure(crop, value);
-    this.card.querySelector('.fc-note').textContent = crop.note;
-    const best = first ? 'Species discovered! · First harvest' : record ? 'New personal best!' : 'Personal best: ' + formatMeasure(crop, previous);
-    this.card.querySelector('.fc-best').textContent = best + ' · ' + this.state.harvests + ' harvested · in your inventory';
-    this.card.hidden = false;
+  iconOf(entry) {
+    const object = this.ctx.renderer && this.ctx.model?.(entry);
+    if (!object) return '';
+    this.icons ??= new Map();
+    if (!this.icons.has(entry.id)) {
+      this.studio ??= new Studio(this.ctx.renderer);
+      this.icons.set(entry.id, this.studio.icon(object, { elev: 0.45 }));
+    }
+    return this.icons.get(entry.id);
+  }
+
+  showCard(crop, value, best) {
+    const el = this.card, entry = { k: 'garden', id: crop.id, v: value };
+    el.querySelector('img').src = this.iconOf(entry);
+    el.className = 'tier' + crop.tier;
+    el.querySelector('.fc-name').textContent = crop.name;
+    el.querySelector('.fc-size').textContent = formatMeasure(crop, value);
+    el.querySelector('.fc-grade').innerHTML = best && '<b>' + best + '</b>';
+    el.querySelector('.fc-price').textContent = money(price(entry));
+    el.hidden = false;
+    void el.offsetWidth;
+    el.classList.add('pop');
     this.cardUntil = performance.now() + (crop.tier >= 2 ? 6500 : 5000);
-    autoclose(this.card, this.cardUntil - performance.now());
-    requestAnimationFrame(() => this.card.classList.remove('pop'));
+    autoclose(el, this.cardUntil - performance.now());
   }
 
   attachNet() {
