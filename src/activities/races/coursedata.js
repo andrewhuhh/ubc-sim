@@ -8,7 +8,11 @@
 // count. A car meet's `meet` is the marshal players join at ([x, z, heading in degrees]), `canopy` its club tent, and
 // `lot` the meetup ([x, z, radius]) a lobby member has to stay in; its loan coupes are parked as world data
 // (world/parkingdata.js `loan`).
-// Checkpoints come from the approved course design (handoffs/course-design/checkpoints.csv).
+// Checkpoints come from the approved course design (handoffs/course-design/checkpoints.csv); Storm the Wall's from
+// rec/stormrules.js.
+import { WALL } from '../rec/recdata.js';
+import { stormCourses } from '../rec/stormrules.js';
+
 export const COURSES = [
   {
     id: 'grandloop', name: 'Marine Drive Grand Loop', kind: 'car', club: 'Point Grey Coupe Club', par: 390000, laps: 2, loop: true, r: 12,
@@ -20,6 +24,7 @@ export const COURSES = [
     gates: [[1518, -1866], [926.9, -1958.3], [346, -2069.4], [-199.3, -1894.3], [-609.8, -1498.2], [-871.9, -1037.1], [-1156.4, -543.6], [-1057.2, -313.6]],
     meet: [1494, -1880.5, 90], canopy: [1488, -1878.3, 180], lot: [1515, -1882, 45],
   },
+  ...stormCourses(WALL.top),
 ];
 
 /** The meetups in the place index, so search and the map find them. */
