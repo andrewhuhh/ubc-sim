@@ -23,6 +23,7 @@ let base = L.base ? cleanState(L.base) : cleanState(Object.fromEntries(OWNED.map
 let pending = Array.isArray(L.pending) ? L.pending : [];
 const cid = typeof L.cid === 'string' ? L.cid : Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
 let n = Number(L.n) || 0;
+let gear = () => null;
 let state = fold();
 let live = false, busy = false, stale = false, timer = 0, fails = 0, room = null;
 const listeners = new Set(), waiters = new Map(), confirms = new Set();
@@ -30,7 +31,7 @@ const OFFLINE = { ok: false, err: 'offline' };
 
 function fold() {
   const s = clone(base);
-  for (const a of pending) apply(s, a, { now: a.ts, rand: seeded(a.seed) });
+  for (const a of pending) apply(s, a, { now: a.ts, rand: seeded(a.seed), gear: gear() });
   return s;
 }
 
@@ -49,6 +50,9 @@ function show(next, a = null, r = null) {
   keep();
   for (const fn of listeners) fn(state, a, r);
 }
+
+/** What the worn clothing adds up to (economy/gear.js), so predictions match the server. The server applies its own. */
+export const setGear = (fn) => { gear = fn; };
 
 /** The multiplayer room this device is in, sent with each batch so the server can announce catches and wins there. */
 export const setRoom = (r) => { room = r; };
@@ -104,7 +108,7 @@ export function request(action) {
 function run(action, unpredicted = false) {
   const a = { ...action, n: ++n, ts: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) };
   if (MAKES.has(a.t) && a.u == null) a.u = state.backpack.next;
-  const next = clone(state), r = apply(next, a, { now: a.ts, rand: seeded(a.seed) });
+  const next = clone(state), r = apply(next, a, { now: a.ts, rand: seeded(a.seed), gear: gear() });
   if (unpredicted && r.err === 'server_only') {
     pending.push(a);
     keep();
@@ -117,7 +121,7 @@ function run(action, unpredicted = false) {
   pending.push(a);
   while (pending.length > PENDING_MAX) {
     const old = pending.shift();
-    apply(base, old, { now: old.ts, rand: seeded(old.seed) });
+    apply(base, old, { now: old.ts, rand: seeded(old.seed), gear: gear() });
   }
   show(next, a, r);
   schedule(DELAY);
