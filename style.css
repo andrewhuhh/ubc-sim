@@ -582,7 +582,7 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 .fr-zone.on { background: rgba(140, 230, 120, 0.95); }
 .fr-fish { position: absolute; left: 50%; width: var(--ui-s6); line-height: 0; color: var(--ui-hud-ink); transform: translate(-50%, 50%); filter: drop-shadow(0 0 var(--ui-s0) var(--tier, var(--ui-hud-ink))) var(--ui-hud-drop); pointer-events: none; }
 .fr-fish svg { width: 100%; height: auto; fill: currentColor; }
-.fr-phase { display: none; position: absolute; left: calc(var(--ui-s6) + var(--ui-s4) + var(--ui-s1)); bottom: calc(var(--ui-s5) * -1 + var(--ui-s4)); flex-direction: column-reverse; align-items: center; gap: var(--ui-s1); }
+.fr-phase { display: none; position: absolute; left: calc(var(--ui-s7) + var(--ui-s4) + var(--ui-s0)); bottom: calc(var(--ui-s5) * -1 + var(--ui-s4)); flex-direction: column-reverse; align-items: center; gap: var(--ui-s1); }
 #fish-reel.legend .fr-phase { display: flex; }
 .fr-phase i { width: var(--ui-s2); height: var(--ui-s2); border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); box-shadow: 0 0 0 var(--ui-bw) var(--ui-hud-ink); }
 .fr-phase i.on { background: var(--ui-gold); }
