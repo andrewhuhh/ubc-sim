@@ -290,11 +290,6 @@ export class Minimap {
       const dx = x - c, dy = y - c, d = Math.hypot(dx, dy), max = c - 8;
       return d > max ? [c + (dx / d) * max, c + (dy / d) * max] : [x, y];
     };
-    for (const cp of m.checkpoints) {
-      if (cp.done) continue;
-      const [x, y] = clampEdge(toScreen(cp.x, cp.z));
-      dot(g, x, y, 5, '#f2a900');
-    }
     for (const plant of m.plants || []) {
       const [x, y] = clampEdge(toScreen(plant.x, plant.z));
       activePlantDot(g, x, y, 5);
@@ -526,10 +521,6 @@ export class FullMap {
     for (const s of m.stops || []) {
       const [x, y] = this.toScreen(s.x, s.z);
       if (x > -10 && y > -10 && x < W + 10 && y < H + 10) busIcon(g, x, y, s.found);
-    }
-    for (const cp of m.checkpoints) {
-      const [x, y] = this.toScreen(cp.x, cp.z);
-      dot(g, x, y, 6, cp.done ? '#7a8a99' : '#f2a900');
     }
     for (const plant of m.plants || []) {
       const [x, y] = this.toScreen(plant.x, plant.z);

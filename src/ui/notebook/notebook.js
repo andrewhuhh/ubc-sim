@@ -88,7 +88,6 @@ export class Notebook {
   }
 
   snapshot() {
-    const trials = read('ubcsim.trials') || {};
     return {
       st: stats(),
       fish: read('ubcsim.fishbook') || { total: 0, species: {} },
@@ -104,8 +103,6 @@ export class Notebook {
       trail6: read('ubcsim.trail6') || {},
       dance: read('ubcsim.dance') || {},
       bluechip: read('ubcsim.bluechip') || {},
-      trials,
-      hop: trials.hop?.t ?? read('ubcsim.hopBest'),
     };
   }
 
