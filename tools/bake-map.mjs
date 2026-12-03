@@ -1,5 +1,5 @@
 // Bakes each district's map into the tile pyramid the minimap and phone map stream (src/ui/maptiles.js). It runs the
-// same planning steps the browser runs before drawing the map (real trees, archery lanes, the farm, pool decks,
+// same planning steps the browser runs before drawing the map (real trees, the farm, pool decks,
 // sidewalks, landmark edits), draws the whole map once with drawMap, then cuts and downsamples it into WebP tiles.
 // Run by wrangler's custom build after bake-world. Locally: node tools/bake-map.mjs
 import fs from 'node:fs';
@@ -11,7 +11,6 @@ import { createCanvas } from '@napi-rs/canvas';
 const THREE = await import('three');
 const { loadTerrain } = await import('../src/world/terrain.js');
 const { plantRealTrees } = await import('../src/world/vegetation.js');
-const { inArcheryLanes } = await import('../src/activities/clubs/clubdata.js');
 const { prepareFarm } = await import('../src/activities/farm/farm.js');
 const { addPools } = await import('../src/world/pools.js');
 const { planStreets } = await import('../src/world/streets.js');
@@ -30,7 +29,6 @@ for (const [name, d] of Object.entries(DISTRICTS)) {
   data.lots = d.lots ? JSON.parse(fs.readFileSync(path.join(ROOT, d.lots), 'utf8')) : null;
   const ubc = name === 'ubc';
   plantRealTrees(data);
-  data.trees = data.trees.filter((t) => !inArcheryLanes(t[0], t[1]));
   if (ubc) prepareFarm(data);
   addPools(data, new THREE.Group());
   planStreets(data);
