@@ -6,11 +6,13 @@ import { heightAt } from './terrain.js';
 import { pointInRing } from './physics.js';
 import { colliders, ARCH, POST } from './colliders.js';
 import { isClear } from './clear.js';
+import { addShrub } from './vegetation.js';
 
 const CELL = 128;
 const C = (h) => new THREE.Color(h);
 const SHEDS = [['#8a6a4c', '#5b4636'], ['#9aa39a', '#4a4f4c'], ['#c9c2b1', '#6a5a4a'], ['#7c8f86', '#3f4a46']].map(([w, r]) => [C(w), C(r)]);
-const WOOD = C('#8b6a48'), DARK = C('#232527'), SOIL = C('#3d2e22'), LEAF = [C('#4f7a3a'), C('#6b8f3e'), C('#3f6a33')], ROPE = C('#cbb88f');
+const WOOD = C('#8b6a48'), DARK = C('#232527'), SOIL = C('#3d2e22'), ROPE = C('#cbb88f');
+const BLOOMS = ['#8a6a9a', '#b5574a', '#c9a23f', '#7a8f4a'];
 const RIMS = [C('#2f6db0'), C('#3a8a4a'), C('#c8492f')], CHAIRS = [C('#e8e4da'), C('#2d2f31'), C('#7a5a3c')], SHADES = [C('#d9cfb8'), C('#2f5d7a'), C('#a5432f')];
 
 const hash = (a, b, s = 0) => {
@@ -111,10 +113,6 @@ const ITEMS = {
     draw(A, F, k) {
       box(A, F, -1.2, 1.2, -0.5, 0.5, -0.1, 0.35, WOOD);
       box(A, F, -1.12, 1.12, -0.42, 0.42, 0.35, 0.37, SOIL);
-      for (let i = 0; i < 5; i++) {
-        const s = -0.9 + i * 0.45, t = (hash(k * 9, i) - 0.5) * 0.4, h = 0.18 + hash(i, k * 5) * 0.25;
-        prism(A, F, s, t, 0.17, 0.35, 0.35 + h, LEAF[i % LEAF.length], 5);
-      }
     },
     solid: (F, grp) => [colliders.obb(F.x, F.z, F.u[0], F.u[2], 1.2, 0.5, F.y - 0.2, F.y + 0.35, ARCH, grp)],
   },
@@ -153,7 +151,7 @@ const ITEMS = {
 
 /**
  * Back-yard dressing for detached lots (data/lots.json via world/lotdata.js): sheds, trampolines, swing sets, raised
- * garden beds, patio sets with umbrellas and barbecues, behind the lot's yard split and clear of its fence lines,
+ * garden beds planted through world/vegetation.js's addShrub (so they turn with the seasons), patio sets with umbrellas and barbecues, behind the lot's yard split and clear of its fence lines,
  * gates, the path from each gate to the house, the driveway, trees and buildings. Seeded per lot, thinned by
  * QUALITY.decor. Meshes and collider groups are bucketed by 128 m cell; a cell's mesh is built the first time it comes
  * within the tree range and hidden beyond it.
@@ -227,6 +225,12 @@ export function addBackyards({ data, lots, group }) {
     it.F = frame(it.x, it.z, it.ux, it.uz, it.vx, it.vz);
     c.items.push(it);
     ITEMS[it.kind].solid(it.F, c.grp);
+    if (it.kind === 'bed') {
+      for (let i = 0; i < 4; i++) {
+        const [x, , z] = it.F.at(-0.8 + i * 0.53, (hash(it.k * 9, i) - 0.5) * 0.3, 0), pick = hash(it.k * 5, i);
+        addShrub(x, z, { r: 0.24 + pick * 0.08, h: 0.62 + hash(i, it.k * 7) * 0.25, color: pick < 0.6 ? null : BLOOMS[Math.floor(hash(it.k, i * 3) * BLOOMS.length)] });
+      }
+    }
   }
   const range = QUALITY.treeFar + CELL * 0.7;
   let fx = Infinity, fz = Infinity;
