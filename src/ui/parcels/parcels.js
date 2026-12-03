@@ -155,7 +155,7 @@ export class Parcels {
     root.id = 'parcels';
     root.innerHTML = '<div class="pc-stage" hidden><div class="pc-try"><button type="button" data-try="keep">Keep</button><button type="button" data-try="back">Put back</button></div></div>'
       + '<div class="pc-panel"><b class="pc-title">Parcels</b><div class="pc-shelf"></div><section class="pc-preview"></section></div>'
-      + '<div class="pc-focus" hidden><canvas class="pc-big" width="144" height="144"></canvas><div class="pc-cue"><button type="button" class="ui-x pc-x" aria-label="Back">' + icon('x') + '</button><b></b><span></span><label class="pc-fast" hidden><input type="checkbox"> Skip animation</label></div></div>'
+      + '<div class="pc-focus" hidden><canvas class="pc-big" width="144" height="144"></canvas><div class="pc-cue"><span></span><button type="button" class="pc-back">' + (TOUCH ? '' : '<kbd class="ui-key">Esc</kbd> ') + 'Put away</button></div></div>'
       + '<div class="pc-keys"></div>';
     document.body.append(root);
     this.stageEl = root.querySelector('.pc-stage');
@@ -183,9 +183,9 @@ export class Parcels {
     this.preview.addEventListener('click', (e) => {
       if (e.target.closest('[data-act="open"]') && this.sel) this.prepare(this.sel);
     });
-    const fast = this.focusEl.querySelector('.pc-fast input');
-    fast.addEventListener('change', () => {
-      this.seen.fast = fast.checked;
+    this.preview.addEventListener('change', (e) => {
+      if (!e.target.closest('.pc-fast')) return;
+      this.seen.fast = e.target.checked;
       store.set('parcels', this.seen);
     });
     let down = null;
@@ -197,7 +197,7 @@ export class Parcels {
       down = null;
       this.openReady();
     });
-    this.focusEl.querySelector('.pc-x').addEventListener('click', () => this.cancelReady());
+    this.focusEl.querySelector('.pc-back').addEventListener('click', () => this.cancelReady());
     this.keys.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-act]');
       if (b?.dataset.act === 'again') this.again();
@@ -274,7 +274,7 @@ export class Parcels {
       }
       return '<div class="pc-tier" style="--band:' + b.color + '"><span><i>' + b.name + '</i><b>' + pct((r / sum) * 100) + '</b></span><div class="pc-items">' + inner + '</div></div>';
     });
-    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></div><div class="pc-odds">' + cols.join('') + '</div>';
+    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></div>' + (this.seen.opens >= SKIP_AFTER ? '<label class="pc-fast"><input type="checkbox"' + (this.seen.fast ? ' checked' : '') + '> Skip animation</label>' : '') + '<div class="pc-odds">' + cols.join('') + '</div>';
   }
 
   /** The focused step: the closed parcel in your hands, opened by a click, tap or swipe. */
@@ -286,11 +286,7 @@ export class Parcels {
     this.prop.clear();
     this.prop.add(this.ready.parcel.group);
     this.focusEl.querySelector('.pc-big').dataset.shot = 'box:' + id;
-    this.focusEl.querySelector('.pc-cue b').textContent = BOX[id].name;
-    this.focusEl.querySelector('.pc-cue span').innerHTML = TOUCH ? 'Tap or swipe to open' : 'Click to open';
-    const fast = this.focusEl.querySelector('.pc-fast');
-    fast.hidden = this.seen.opens < SKIP_AFTER;
-    fast.querySelector('input').checked = !!this.seen.fast;
+    this.focusEl.querySelector('.pc-cue span').innerHTML = TOUCH ? 'Tap to open' : K.hint('interact') + ' or Click to open';
     this.focusEl.hidden = false;
     this.render();
   }

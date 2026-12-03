@@ -1024,14 +1024,16 @@ body.touch #viewfinder .vf-btns { display: block; }
 .pc-star { display: flex; grid-column: 1 / -1; align-items: center; justify-content: center; gap: var(--ui-gap-sm); aspect-ratio: auto; height: calc(var(--ui-s7) + var(--ui-s2)); color: var(--ui-gold-ink); font: var(--ui-w-bold) var(--ui-t-md) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-button); text-transform: uppercase; }
 .pc-focus { position: absolute; inset: 0; pointer-events: auto; cursor: pointer; touch-action: none; }
 .pc-focus[hidden] { display: none; }
-.pc-big { display: none; position: absolute; top: 42%; left: 50%; width: min(64vw, 280px); height: min(64vw, 280px); transform: translate(-50%, -50%); animation: pc-wobble 2.4s ease-in-out infinite; }
+.pc-focus { --pc-big: min(64vw, 280px); }
+.pc-big { display: none; position: absolute; top: 42%; left: 50%; width: var(--pc-big); height: var(--pc-big); transform: translate(-50%, -50%); animation: pc-wobble 2.4s ease-in-out infinite; }
 body.touch .pc-big { display: block; }
 @keyframes pc-wobble { 0%, 70%, 100% { rotate: 0deg; } 76% { rotate: -4deg; } 84% { rotate: 4deg; } 92% { rotate: -2deg; } }
-.pc-cue { position: absolute; left: 50%; bottom: calc(var(--ui-s6) + var(--ui-safe-b)); display: flex; flex-direction: column; align-items: center; gap: var(--ui-gap-sm); padding: var(--ui-inset) var(--ui-inset-xl); border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-surface-hud); box-shadow: var(--ui-shadow-sm), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); transform: translateX(-50%); }
-.pc-cue b { color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; white-space: nowrap; }
-.pc-cue span { color: var(--ui-gold-ink); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; animation: pc-pulse 1.4s ease-in-out infinite; }
-.pc-fast { display: flex; align-items: center; gap: var(--ui-gap-sm); min-height: var(--ui-hit); color: var(--pc-ink-2); font-size: var(--ui-t-sm); cursor: pointer; }
-.pc-fast[hidden] { display: none; }
+.pc-cue { position: absolute; left: 50%; top: 64%; display: flex; flex-direction: column; align-items: center; gap: var(--ui-gap-sm); color: var(--ui-hud-ink); text-shadow: var(--ui-hud-shadow); transform: translate(-50%, -50%); pointer-events: none; }
+body.touch .pc-cue { top: calc(42% + var(--pc-big) / 2 + var(--ui-s5)); transform: translateX(-50%); }
+.pc-cue span { font: var(--ui-w-bold) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; white-space: nowrap; animation: pc-pulse 1.4s ease-in-out infinite; }
+.pc-back { min-height: 0; padding: var(--ui-s1) var(--ui-s2); border: 0; background: none; box-shadow: none; color: var(--ui-hud-ink); font-size: var(--ui-t-sm); opacity: 0.8; pointer-events: auto; text-shadow: var(--ui-hud-shadow); }
+.pc-back:hover { background: none; opacity: 1; }
+.pc-fast { display: flex; align-items: center; justify-content: flex-end; gap: var(--ui-gap-sm); min-height: var(--ui-hit); color: var(--pc-ink-2); font-size: var(--ui-t-sm); cursor: pointer; }
 @keyframes pc-pulse { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) { .pc-cue span, .pc-big { animation: none; } }
 .pc-keys { position: absolute; left: 50%; bottom: calc(var(--ui-edge) + var(--ui-safe-b)); display: none; gap: var(--ui-gap-sm); transform: translateX(-50%); pointer-events: auto; }
