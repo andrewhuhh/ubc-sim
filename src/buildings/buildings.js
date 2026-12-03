@@ -10,7 +10,10 @@ import { TriBVH } from '../render/raymesh.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from '../world/terrain.js';
+import { planStorefronts } from './storefronts.js';
+import { TOUCH } from '../core/quality.js';
 import { addEmitter } from '../render/emitters.js';
+import { tiled } from '../render/far.js';
 import { randomCard, leafMaterial, LEAF_UV, SOLID_UV } from '../world/trees.js';
 
 const TILE_U = 3.4 * 8;
@@ -19,7 +22,7 @@ const CELL = 100;
 const NEAR = 2;
 const STYLE_COLORS = {
   standard: ['#d9d5cc', '#cbc6bb', '#e4e1d9', '#cdbfa6', '#b9b2a6', '#c4bdb0', '#9c624f'],
-  house: ['#e9dfcc', '#c9d3d6', '#d9c2a3', '#b9c4b0', '#e2d0c0', '#a7b3bd', '#f0ece3'],
+  house: ['#e9dfcc', '#c9d3d6', '#d9c2a3', '#b9c4b0', '#e2d0c0', '#a7b3bd', '#f0ece3', '#7d8f9e', '#58665c', '#94503f', '#4a4e54', '#d8c9a8', '#9fae9a', '#c7b08a'],
   modern: ['#eeece6', '#e2dfd8', '#d6d3cb', '#e8e4da'],
   glass: ['#ffffff', '#f1f4f4', '#e6ecec'],
   gothic: ['#ffffff', '#f3f1ec', '#e9e6e0'],
@@ -44,6 +47,7 @@ const STYLE_RULES = [
 ];
 const MATERIAL_STYLES = { glass: 'glass', concrete: 'modern', wood: 'timber', timber_framing: 'timber', stone: 'gothic', brick: 'standard', plaster: 'standard' };
 const PITCHED = new Set(['gabled', 'hipped', 'pyramidal', 'half-hipped', 'gambrel', 'mansard', 'saltbox']);
+const SHEDS = new Set(['garage', 'garages', 'shed', 'carport', 'hut']);
 const RESIDENTIAL = new Set(['apartments', 'dormitory', 'residential', 'hotel', 'house', 'detached', 'terrace', 'semidetached_house']);
 const PLINTH = {
   standard: ['#8d8a83', 0.6, 0.1],
@@ -56,9 +60,13 @@ const FRAME = { standard: '#ebe7dd', modern: '#cfcbc2', glass: '#3a3f44', gothic
 const DOOR_GLASS = new THREE.Color('#26313a');
 const STEP = new THREE.Color('#bdb9b0');
 const STEEL = new THREE.Color('#7d8084');
+const WHITE = new THREE.Color('#ffffff');
+const AWNINGS = ['#8c2f2a', '#2f5d4a', '#23405f', '#b5822a', '#4a4a4a', '#7a3b5c', '#2d6f73'].map((c) => new THREE.Color(c));
+const BANDS = ['#2b2f33', '#e8e4da', '#3b2f2a', '#1f3a52', '#5b1f1f', '#d9d2c3'].map((c) => new THREE.Color(c));
 
-function styleFor(b, r) {
+function styleFor(b, r, home) {
   if (b.n) for (const [re, s] of STYLE_RULES) if (re.test(b.n)) return s;
+  if (home) return 'house';
   if (b.mt && MATERIAL_STYLES[b.mt]) return MATERIAL_STYLES[b.mt];
   const kind = b.k || 'yes';
   if (['house', 'detached', 'terrace', 'semidetached_house'].includes(kind) || (kind === 'residential' && b.H < 12)) return 'house';
@@ -68,6 +76,18 @@ function styleFor(b, r) {
   return x < 0.28 ? 'glass' : x < 0.55 ? 'modern' : 'standard';
 }
 
+function zoneTest(zones) {
+  const boxes = (zones || []).map((p) => {
+    let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+    for (let i = 0; i < p.length; i += 2) {
+      minx = Math.min(minx, p[i]); maxx = Math.max(maxx, p[i]);
+      minz = Math.min(minz, p[i + 1]); maxz = Math.max(maxz, p[i + 1]);
+    }
+    return { p, minx, minz, maxx, maxz };
+  });
+  return (x, z) => boxes.some((e) => x >= e.minx && x <= e.maxx && z >= e.minz && z <= e.maxz && pointInRing(e.p, x, z));
+}
+
 function osmColor(v) {
   if (!v) return null;
   const c = new THREE.Color();
@@ -75,7 +95,7 @@ function osmColor(v) {
   return c;
 }
 
-function facadeTextures(style, aniso) {
+function facadeTextures(style) {
   const S = 512, N = 8, c = S / N;
   const make = () => {
     const cv = document.createElement('canvas');
@@ -205,16 +225,53 @@ function facadeTextures(style, aniso) {
       light(x, y, 20, c - 9, 0.4);
     }
   }
-  const tex = (cv) => {
-    const t = new THREE.CanvasTexture(cv);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = aniso;
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  };
-  return { map: tex(baseCv), lit: tex(litCv) };
+  return { map: baseCv, lit: litCv };
 }
 
+
+const FAR_FACADE_VERT = 'attribute float aStyle;\nflat varying float vFarStyle;\nvarying vec2 vFarUv;';
+const FAR_FACADE_FRAG = 'uniform sampler2DArray uFacade;\nuniform sampler2DArray uFacadeLit;\nflat varying float vFarStyle;\nvarying vec2 vFarUv;';
+
+/**
+ * One material for the whole far shell: every facade style is a layer of a texture array picked by the vertex's
+ * `aStyle` (its index in STYLES; the last layer is plain white for roofs), so a tile of the shell is a single draw.
+ */
+function farFacadeMaterial(maps, lits, aniso) {
+  const S = maps[0].width, n = maps.length + 1, row = S * 4, glass = STYLES.indexOf('glass') + '.0', roof = maps.length + '.0';
+  const pack = (canvases, blank) => {
+    const data = new Uint8Array(S * S * 4 * n).fill(blank);
+    canvases.forEach((cv, i) => {
+      const px = cv.getContext('2d').getImageData(0, 0, S, S).data;
+      for (let y = 0; y < S; y++) data.set(px.subarray((S - 1 - y) * row, (S - y) * row), (i * S + y) * row);
+    });
+    const t = new THREE.DataArrayTexture(data, S, S, n);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = aniso;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  };
+  const uFacade = { value: pack(maps, 255) }, uFacadeLit = { value: pack(lits, 0) };
+  const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, roughness: 0.82 }), { far: true });
+  const paint = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    paint(shader, renderer);
+    Object.assign(shader.uniforms, { uFacade, uFacadeLit });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + FAR_FACADE_VERT)
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFarStyle = aStyle;\nvFarUv = uv;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + FAR_FACADE_FRAG)
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor *= texture( uFacade, vec3( vFarUv, vFarStyle ) );')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif ( vFarStyle == ' + glass + ' ) roughnessFactor = 0.35;\nif ( vFarStyle == ' + roof + ' ) roughnessFactor = 0.9;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif ( vFarStyle == ' + glass + ' ) metalnessFactor = 0.25;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= texture( uFacadeLit, vec3( vFarUv, vFarStyle ) ).rgb;');
+  };
+  return mat;
+}
 function farPrism(W, R, { outer, holes, m, H, style, wall, roof, plain, crenel, seed }) {
   const r = rng(seed);
   const B = W[style === 'house' ? 'standard' : style];
@@ -332,19 +389,21 @@ function makeContext(data) {
     const e = { b, minx, minz, maxx, maxz };
     for (let ix = Math.floor(minx / G); ix <= Math.floor(maxx / G); ix++) for (let iz = Math.floor(minz / G); iz <= Math.floor(maxz / G); iz++) put(blds, ix, iz, e);
   }
-  return {
-    roadDist(x, z) {
-      let best = 80;
-      const ix = Math.floor(x / G), iz = Math.floor(z / G);
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
-        for (const [ax, az, bx, bz] of roads.get(ix + i + ',' + (iz + j)) || []) {
-          const dx = bx - ax, dz = bz - az;
-          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-          best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
-        }
+  const near = (x, z, edge) => {
+    let best = 80;
+    const ix = Math.floor(x / G), iz = Math.floor(z / G);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      for (const [ax, az, bx, bz, hw] of roads.get(ix + i + ',' + (iz + j)) || []) {
+        const dx = bx - ax, dz = bz - az;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz) - (edge ? hw : 0));
       }
-      return best;
-    },
+    }
+    return best;
+  };
+  return {
+    roadDist: (x, z) => near(x, z, false),
+    roadEdge: (x, z) => near(x, z, true),
     inside(x, z) {
       for (const e of blds.get(Math.floor(x / G) + ',' + Math.floor(z / G)) || []) {
         if (x < e.minx || x > e.maxx || z < e.minz || z > e.maxz) continue;
@@ -428,6 +487,17 @@ function pickEntrances(ring, ctx, perimeter, base) {
     out.push(c);
   }
   return out;
+}
+
+function awning(T, X, u, hw, y, d0, col) {
+  const d1 = d0 + 1.3, y1 = y - 0.55, dark = col.clone().multiplyScalar(0.8);
+  const P = (s, d, h) => { const [x, z] = X(u + s, d); return [x, h, z]; };
+  const n = [0, 0.92, 0.39];
+  const a = P(-hw, d0, y), b = P(hw, d0, y), c = P(hw, d1, y1), dd = P(-hw, d1, y1);
+  const nx = (c[0] - b[0]) / 1.3, nz = (c[2] - b[2]) / 1.3;
+  T.quad(a, b, c, dd, [nx * n[2], n[1], nz * n[2]], col);
+  T.quad(dd, c, P(hw, d1, y1 - 0.24), P(-hw, d1, y1 - 0.24), [nx, 0, nz], dark);
+  for (const s of [-hw, hw]) T.tri(P(s, d0, y), P(s, d1, y1), P(s, d1, y1 - 0.24), [Math.sign(s) * (c[0] - dd[0]) / (2 * hw), 0, Math.sign(s) * (c[2] - dd[2]) / (2 * hw)], dark);
 }
 
 function buttress(T, p, e, u, H, col) {
@@ -607,7 +677,7 @@ function campus(rec, out, ctx) {
       entrance(T, p, e, u, style, pout, rec.near);
       doors.push({ i: c.i, u });
       const d = pout + 0.75, y = baseOf(b);
-      addEmitter({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
+      out.lights.push({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
     }
   }
   const nearDoor = (i, u, gap) => doors.some((d) => d.i === i && Math.abs(d.u - u) < gap);
@@ -644,6 +714,62 @@ function campus(rec, out, ctx) {
       const ring = podTop && y > podTop ? top : outer;
       band(T, ring, offsetRing(ring, 0.22), y - 0.16, y + 0.06, slabCol, slabCol, true);
     }
+  }
+
+  if (res && !plain && !podTop && m < 0.5 && floors >= 3 && floors <= 14 && (style === 'standard' || style === 'modern') && r() < 0.75) {
+    const every = r() < 0.5 ? 1 : 2, deep = 1.2 + r() * 0.4, dark = r() < 0.6;
+    const slabCol = rec.near.clone().multiplyScalar(0.92), railCol = new THREE.Color(dark ? '#2f3236' : '#e8e6e0');
+    const flat = b.p;
+    outer.forEach((p, i) => {
+      const e = edgeFrame(p, outer[(i + 1) % outer.length]), n = Math.floor(e.len / bay);
+      if (n < 2) return;
+      const step = e.len / n, hw = Math.min(step / 2 - 0.25, 1.6);
+      if (hw < 0.9) return;
+      for (let k = (every - 1) * (n % 2 ? 1 : 0); k < n; k += every) {
+        const u = (k + 0.5) * step;
+        if (nearDoor(i, u, 2.6)) continue;
+        const X = (s, d) => [p[0] + e.ux * (u + s) + e.nx * d, p[1] + e.uz * (u + s) + e.nz * d];
+        const corners = [X(-hw, deep), X(hw, deep), X(0, deep / 2)];
+        if (corners.some(([x, z]) => pointInRing(flat, x, z) || ctx.inside(x, z) || ctx.roadEdge(x, z) < 2)) continue;
+        if (!pointInRing(flat, ...X(0, -0.3))) continue;
+        for (let fl = 1; fl < floors; fl++) {
+          const y = gh + (fl - 1) * fh;
+          if (y + 1.2 > H) break;
+          box(T, ...X(0, deep / 2), e.ux, e.uz, y - 0.18, y, hw, deep / 2, slabCol);
+          for (const [s0, s1, d0, d1] of [[-hw, hw, deep - 0.04, deep - 0.04], [-hw + 0.04, -hw + 0.04, 0, deep], [hw - 0.04, hw - 0.04, 0, deep]]) {
+            const len = Math.hypot(s1 - s0, d1 - d0), along = s0 !== s1;
+            const [mx, mz] = X((s0 + s1) / 2, (d0 + d1) / 2), ax = along ? e.ux : e.nx, az = along ? e.uz : e.nz;
+            box(T, mx, mz, ax, az, y + 0.98, y + 1.05, len / 2, 0.03, railCol);
+            box(T, mx, mz, ax, az, y + 0.06, y + 0.12, len / 2, 0.02, railCol);
+            const nx = along ? e.nx : s0 < 0 ? -e.ux : e.ux, nz = along ? e.nz : s0 < 0 ? -e.uz : e.uz;
+            if (TOUCH) box(T, mx, mz, ax, az, y + 0.52, y + 0.56, len / 2, 0.015, railCol);
+            else for (let t = 0.15; t < len - 0.1; t += 0.2) {
+              const [bx, bz] = X(along ? s0 + t : s0, along ? d0 : d0 + t);
+              const p0 = [bx - ax * 0.015 + nx * 0.035, bz - az * 0.015 + nz * 0.035], p1 = [bx + ax * 0.015 + nx * 0.035, bz + az * 0.015 + nz * 0.035];
+              T.quad([p0[0], y + 0.12, p0[1]], [p1[0], y + 0.12, p1[1]], [p1[0], y + 0.98, p1[1]], [p0[0], y + 0.98, p0[1]], [nx, 0, nz], railCol);
+            }
+          }
+        }
+      }
+    });
+  }
+  if ((store || kind === 'retail' || kind === 'commercial' || kind === 'supermarket') && m < 0.5 && !plain && H >= 3.5 && style !== 'gothic') {
+    const sg = store ? gh : Math.min(H - 0.4, 4.4);
+    const band = BANDS[Math.floor(r() * BANDS.length)], cloth = AWNINGS[Math.floor(r() * AWNINGS.length)], stripe = r() < 0.4;
+    outer.forEach((p, i) => {
+      const e = edgeFrame(p, outer[(i + 1) % outer.length]);
+      const mx = p[0] + e.ux * e.len / 2 + e.nx * 4, mz = p[1] + e.uz * e.len / 2 + e.nz * 4;
+      if (e.len < 5 || ctx.inside(mx, mz) || ctx.roadDist(mx, mz) > 30) return;
+      if (rec.fronts?.some(([x, z]) => Math.abs((x - p[0]) * e.nx + (z - p[1]) * e.nz) < 1.5 && (x - p[0]) * e.ux + (z - p[1]) * e.uz > -1 && (x - p[0]) * e.ux + (z - p[1]) * e.uz < e.len + 1)) return;
+      const X = (s, d) => [p[0] + e.ux * s + e.nx * d, p[1] + e.uz * s + e.nz * d];
+      box(T, ...X(e.len / 2, pout + 0.12), e.ux, e.uz, sg - 0.42, sg + 0.28, e.len / 2 - 0.15, 0.12, band);
+      const n = Math.max(1, Math.floor(e.len / bay)), step = e.len / n;
+      for (let k = 0; k < n; k++) {
+        const u = (k + 0.5) * step;
+        if (nearDoor(i, u, 1.8)) continue;
+        awning(T, X, u, step / 2 - 0.12, sg - 0.5, pout + 0.1, stripe && k % 2 ? cloth.clone().lerp(WHITE, 0.75) : cloth);
+      }
+    });
   }
 
   if (rec.pitched) {
@@ -700,31 +826,38 @@ function campus(rec, out, ctx) {
   }
 }
 
-export function addBuildings({ data, group, renderer, special }) {
+export function addBuildings({ data, group, renderer, special, lots }) {
   const aniso = renderer.capabilities.getMaxAnisotropy();
   const FW = { position: 3, normal: 3, color: 3, uv: 2, aCell: 2 };
   const FR = { position: 3, normal: 3, color: 3, aCell: 2 };
   const Wf = Object.fromEntries(STYLES.map((s) => [s, new Acc(FW)]));
   const Rf = new Acc(FR);
   const cells = new Map();
+  const inZone = zoneTest(data.lots?.zones);
+  const fronts = new Map();
+  for (const sf of planStorefronts(data)) (fronts.get(sf.b) || fronts.set(sf.b, []).get(sf.b)).push([sf.x, sf.z]);
   for (const b of data.buildings) {
     const r = rng(b.id * 7919 + 13);
     const kind = b.k || 'yes';
-    const style = special.style(b) || styleFor(b, r);
+    const m = b.m || 0;
+    const area = Math.abs(signedArea(toRing(b.p)));
+    let cx = 0, cz = 0;
+    for (let i = 0; i < b.p.length; i += 2) { cx += b.p[i]; cz += b.p[i + 1]; }
+    cx /= b.p.length / 2;
+    cz /= b.p.length / 2;
+    const lot = lots?.byBuilding.get(b);
+    const shed = !lot && m < 0.5 && !b.n && (SHEDS.has(kind) || (kind === 'yes' && area < 45)) && inZone(cx, cz);
+    const home = shed || (lot?.zone === 'detached' && !fronts.has(b));
+    const style = special.style(b) || styleFor(b, r, home);
     const palette = STYLE_COLORS[style];
     const wall = new THREE.Color(kind === 'greenhouse' ? '#d4e6e2' : palette[Math.floor(r() * palette.length)]);
     const roof = new THREE.Color(style === 'gothic' ? '#6f6a63' : ROOF_COLORS[Math.floor(r() * ROOF_COLORS.length)]);
-    const m = b.m || 0;
     if (special.skip(b)) continue;
     const named = b.n && NAME_COLORS.find(([re]) => re.test(b.n));
     if (named) wall.set(named[1]);
     const ownWall = osmColor(b.c), ownRoof = osmColor(b.rc);
     if (ownWall) wall.copy(ownWall);
     if (ownRoof) roof.copy(ownRoof);
-    let cx = 0, cz = 0;
-    for (let i = 0; i < b.p.length; i += 2) { cx += b.p[i]; cz += b.p[i + 1]; }
-    cx /= b.p.length / 2;
-    cz /= b.p.length / 2;
     const ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
     for (const s of STYLES) Wf[s].ex = [ix, iz];
     Rf.ex = [ix, iz];
@@ -734,7 +867,6 @@ export function addBuildings({ data, group, renderer, special }) {
       plain: m > 0.5 || kind === 'roof' || kind === 'bridge' || b.H < 3,
       crenel: style === 'gothic',
     });
-    const area = Math.abs(signedArea(toRing(b.p)));
     const small = b.H <= 8 && area < 450 && !b.st && m < 0.5;
     const pitched = (style === 'house' || (small && style === 'standard') || (PITCHED.has(b.rs) && m < 0.5 && !b.st)) ? farPitched(Rf, b, r) : null;
     if (!pitched && b.H > 6 && !b.st && (style === 'standard' || style === 'modern' || style === 'glass')) roofUnits(Rf, toRing(b.p), (b.h || []).map((h) => toRing(h, false)), b.H, r, Math.min(6, Math.floor(area / 500)));
@@ -742,7 +874,7 @@ export function addBuildings({ data, group, renderer, special }) {
     Wb.lift(w0, baseOf(b));
     Rf.lift(r0, baseOf(b));
     const near = ownWall || (NEAR_COLORS[style] ? new THREE.Color(NEAR_COLORS[style]).multiply(wall) : wall);
-    const rec = { b, style, kind, wall, near, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7 };
+    const rec = { b, style, kind, wall, near, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7, shed: style === 'house' && shed, lot, fronts: fronts.get(b) };
     if (!(style === 'house' && m < 0.5) && kind !== 'roof' && b.H - m >= 1.2) {
       const { F, floors, gh, fh } = facadeSpec(rec, rng(rec.seed * 13 + 5));
       const pod = b.H >= 30 && floors >= 8 && !b.h?.length && m < 0.5 && area > 300 && insetRing(toRing(b.p, true), 1.6) ? gh + fh : 0;
@@ -755,22 +887,17 @@ export function addBuildings({ data, group, renderer, special }) {
 
   const cut = { value: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) };
   const depth = withCut(new THREE.MeshDepthMaterial(), cut, 'far-building-depth');
-  const farMats = STYLES.map((s) => {
-    const { map, lit } = facadeTextures(s, aniso);
-    const mat = withCut(paintMaterial(new THREE.MeshStandardMaterial({
-      vertexColors: true, map, emissiveMap: lit, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0,
-      roughness: s === 'glass' ? 0.35 : 0.82, metalness: s === 'glass' ? 0.25 : 0,
-    })), cut, 'paint-far-building');
-    const mesh = new THREE.Mesh(geometryFrom(FW, [Wf[s].arrays()]), mat);
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.customDepthMaterial = depth;
-    group.add(mesh);
-    return mat;
-  });
-  const farRoofs = new THREE.Mesh(geometryFrom(FR, [Rf.arrays()]), withCut(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })), cut, 'paint-far-building'));
-  farRoofs.castShadow = farRoofs.receiveShadow = true;
-  farRoofs.customDepthMaterial = depth;
-  group.add(farRoofs);
+  const far = [];
+  const faces = STYLES.map((s) => facadeTextures(s));
+  const farMat = withCut(farFacadeMaterial(faces.map((f) => f.map), faces.map((f) => f.lit), aniso), cut, 'paint-far-building');
+  const roofs = Rf.arrays(), count = (a) => a.position.length / 3;
+  const parts = [...STYLES.map((s) => Wf[s].arrays()), { ...roofs, uv: new Float32Array(count(roofs) * 2) }];
+  parts.forEach((p, i) => { p.aStyle = new Float32Array(count(p)).fill(i); });
+  far.push(...tiled(group, geometryFrom({ ...FW, aStyle: 1 }, parts), farMat));
+  for (const m of far) {
+    m.castShadow = true;
+    m.customDepthMaterial = depth;
+  }
 
   const ctx = makeContext(data);
   for (const recs of cells.values()) {
@@ -802,6 +929,7 @@ export function addBuildings({ data, group, renderer, special }) {
         trim: new Acc(TRIM_ATTRS),
         shingle: new Acc(SHINGLE_ATTRS),
         leaf: new Acc(LEAF_ATTRS),
+        lights: [],
         wall: (s) => (walls[s] ||= new Acc(WALL_ATTRS)),
       },
     };
@@ -825,7 +953,7 @@ export function addBuildings({ data, group, renderer, special }) {
     for (let i = s0, y = baseOf(rec.b); i < job.solids.length; i++) { job.solids[i][6] += y; job.solids[i][7] += y; }
   };
   const finishCell = ({ out, walls, solids, parts, recs }) => {
-    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), solids };
+    const res = { trim: out.trim.arrays(), shingle: out.shingle.arrays(), leaf: out.leaf.arrays(), solids, lights: out.lights };
     for (const [s, acc] of Object.entries(walls)) res['wall:' + s] = acc.arrays();
     const pos = new Float32Array(parts.reduce((n, [, s0, s1]) => n + s1 - s0, 0)), tags = new Uint32Array(pos.length / 9);
     const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -909,7 +1037,7 @@ export function addBuildings({ data, group, renderer, special }) {
     n.free = merged;
   };
 
-  const cache = new Map(), jobs = new Map(), solid = new Set(), meshed = new Set();
+  const cache = new Map(), jobs = new Map(), solid = new Set(), lit = new Map(), meshed = new Set();
   const shot = { t: 1, nx: 0, ny: 0, nz: 0, owner: null };
   let shown = null, pending = null;
   const swap = (p) => {
@@ -932,6 +1060,8 @@ export function addBuildings({ data, group, renderer, special }) {
         else colliders.obb(x, z, ux, uz, hl, hw, y0, y1, ARCH | MESH, 'bld:' + k);
       }
     }
+    for (const [k, handles] of lit) if (!want.has(k)) { for (const e of handles) e.remove(); lit.delete(k); }
+    for (const k of p.keys) if (!lit.has(k)) lit.set(k, cache.get(k).lights.map(addEmitter));
     meshed.clear();
     for (const k of p.keys) for (const rec of cells.get(k)) meshed.add(rec.b);
     cut.value.set(p.ix - NEAR, p.iz - NEAR, p.ix + NEAR, p.iz + NEAR);
@@ -971,6 +1101,7 @@ export function addBuildings({ data, group, renderer, special }) {
       pending = null;
     },
     meshed,
+    far,
     ray(a, b, skipWall) {
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), y0 = Math.min(a.y, b.y), y1 = Math.max(a.y, b.y), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
@@ -994,7 +1125,7 @@ export function addBuildings({ data, group, renderer, special }) {
       return shot;
     },
     setGlow(v) {
-      for (const m of farMats) m.emissiveIntensity = v;
+      farMat.emissiveIntensity = v;
       GLOW.value = v;
     },
   };

@@ -1,6 +1,6 @@
 // Fixed-step check: the player, a car and a paintball run from identical input at 30, 60, 144 and a jittery
 // 70-160 Hz frame rate must end in the same place. Uses the real Traverse (jump, gravity, air steer), Driving
-// (car handling, ground) and Balls (projectiles) code with browser globals stubbed.
+// (car handling, ground) and Balls (projectiles) code with browser globals stubbed, plus the wall-run rules.
 // node tools/fixedstep-check.mjs
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -226,6 +226,121 @@ check('a frame with no step never blends stale state over a mount: the avatar st
     const w = root.getWorldPosition(new THREE.Vector3());
     assert.ok(w.distanceTo(bike.position) < 0.3, 'avatar ' + w.distanceTo(bike.position).toFixed(1) + ' m from the bike on frame ' + i);
   }
+});
+
+const { WALLRUN: WR } = await src('player/movedata.js');
+/** A wall-run rig: wall A is the plane x = 0 (normal -x), wall B the plane x = -4 (normal +x), floor at y = 0. */
+function wallRig(vel, aim = [Math.PI, 0]) {
+  const P = { pos: new THREE.Vector3(-0.5, 6, 0), vel: new THREE.Vector3(...vel), heading: 0, grounded: false, air: 0.5, swimming: false, climbing: false, riding: false, wallrun: 0 };
+  const trav = Object.create(Traverse.prototype);
+  Object.assign(trav, {
+    P, ctx: { state: () => 'play', keys: {}, settings: { fun: false } }, kickT: 9, dblT: 9, stun: 0, jumps: 1, free: false, hang: 0, cut: false, wallAt: 9, regrab: 0,
+    wallN: { x: 0, z: 0 }, wasClimbing: false, slingWas: false, crouched: false, slide: null, lip: null, rope: null, mantle: null, kind: null, tumble: { kickT: 9 },
+    run: null, runAgain: 0, lastRun: null, puff: { burst() {} }, playKick() {}, findLip: () => null,
+  });
+  trav.aim(...aim);
+  return { P, trav, top: 6 };
+}
+function wallStep(w, dt, fwd, jump = false) {
+  const { P, trav } = w;
+  trav.move(dt, jump, jump, true, fwd, 0);
+  P.pos.addScaledVector(P.vel, dt);
+  let hit = null;
+  if (P.pos.x >= 0) { P.pos.x = 0; hit = { b: {}, nx: -1, nz: 0 }; }
+  if (P.pos.x <= -4) { P.pos.x = -4; hit = { b: {}, nx: 1, nz: 0 }; }
+  if (P.pos.y <= 0) { P.pos.y = 0; P.vel.y = Math.max(0, P.vel.y); P.grounded = true; } else { P.grounded = false; P.air += dt; }
+  trav.contact(dt, hit, fwd);
+  w.top = Math.max(w.top, P.pos.y);
+}
+const wallSpeed = (P) => Math.hypot(P.vel.y, P.vel.z);
+const until = (w, fwd, secs, stop) => { for (let i = 0; i < secs * 60; i++) { wallStep(w, STEP, fwd); if (stop?.(w)) return i / 60; } return secs; };
+
+check('wall-run entry: a side-on jump starts a run, a steep or slow one does not', () => {
+  const side = wallRig([3, 0, 10]);
+  until(side, 1, 0.5, (w) => w.P.wallrun);
+  assert.equal(side.P.wallrun, -1, 'heading +z with the wall at +x: wall on the left');
+  for (const v of [[10, 0, 6], [2, 0, 4]]) {
+    const w = wallRig(v);
+    until(w, 1, 0.5, (x) => x.P.pos.x >= 0);
+    assert.equal(w.P.wallrun, 0, 'no run from ' + v);
+  }
+  const back = wallRig([3, 0, 10]);
+  until(back, 0, 0.5);
+  assert.equal(back.P.wallrun, 0, 'no run without forward held');
+});
+
+check('wall-run carries 75% of the landing velocity along the wall', () => {
+  const w = wallRig([0, 0, 0]);
+  w.P.pos.x = 0;
+  w.P.vel.set(3, -4, 12);
+  w.trav.contact(STEP, { b: {}, nx: -1, nz: 0 }, 1);
+  assert.ok(w.trav.run, 'running');
+  assert.ok(Math.abs(w.P.vel.x) < 1e-12 && Math.abs(w.P.vel.y + 4 * WR.carry) < 1e-12 && Math.abs(w.P.vel.z - 12 * WR.carry) < 1e-12, 'carried ' + w.P.vel.toArray());
+});
+
+check('holding forward along the wall builds to the cap without sinking, and letting go keeps the speed', () => {
+  const w = wallRig([3, 0, 10]);
+  until(w, 1, 0.3, (x) => x.P.wallrun);
+  const t = until(w, 1, 6, (x) => wallSpeed(x.P) >= WR.cap - 1e-9);
+  assert.ok(t < (WR.cap - 10 * WR.carry) / WR.build + 0.5, 'reached the cap in ' + t + ' s');
+  const y0 = w.P.pos.y;
+  until(w, 1, 3);
+  assert.ok(w.P.wallrun && Math.abs(wallSpeed(w.P) - WR.cap) < 1e-6, 'held at ' + wallSpeed(w.P));
+  assert.ok(Math.abs(w.P.pos.y - y0) < 0.05, 'no sink: ' + (w.P.pos.y - y0) + ' m in 3 s');
+  wallStep(w, STEP, 0);
+  assert.equal(w.P.wallrun, 0, 'released');
+  assert.ok(Math.abs(w.P.vel.z - WR.cap) < 0.6, 'kept ' + w.P.vel.z);
+});
+
+check('running straight up loses speed, slips and drops off, and stays bounded', () => {
+  const w = wallRig([3, 0, 10]);
+  until(w, 1, 0.3, (x) => x.P.wallrun);
+  until(w, 1, 4);
+  w.trav.aim(Math.PI, Math.PI / 2);
+  const t = until(w, 1, 6, (x) => !x.P.wallrun);
+  assert.equal(w.P.wallrun, 0, 'dropped off');
+  assert.ok(t < WR.cap / (WR.lift - WR.build) + WR.hold + 0.5, 'dropped after ' + t + ' s');
+  assert.ok(w.top - 6 < (WR.cap ** 2) / (2 * (WR.lift - WR.build)) + 1, 'rose ' + (w.top - 6) + ' m');
+  assert.ok(w.P.vel.x < 0, 'pushed off the wall');
+});
+
+check('a slow run slides down and lets go', () => {
+  const w = wallRig([3, 0, 10]);
+  until(w, 1, 0.3, (x) => x.P.wallrun);
+  w.P.vel.set(0, 0, 1);
+  wallStep(w, STEP, 1);
+  assert.ok(w.P.wallrun && Math.abs(w.P.vel.y + WR.slip) < 1e-12, 'slipping');
+  const t = until(w, 1, 2, (x) => !x.P.wallrun);
+  assert.ok(Math.abs(t - WR.hold) < 0.05, 'let go after ' + t + ' s');
+});
+
+check('jumping off adds the boost to the run speed and kicks away; facing walls chain', () => {
+  const w = wallRig([3, 0, 10]);
+  until(w, 1, 0.3, (x) => x.P.wallrun);
+  until(w, 1, 4);
+  wallStep(w, STEP, 1, true);
+  assert.equal(w.P.wallrun, 0);
+  assert.ok(Math.abs(w.P.vel.z - (WR.cap + WR.boost)) < 0.5 && Math.abs(w.P.vel.x + WR.kick) < 1e-9, 'launched ' + w.P.vel.toArray().map((v) => v.toFixed(2)));
+  assert.ok(w.P.vel.y > WR.up - 1, 'up ' + w.P.vel.y);
+  until(w, 1, 1.5, (x) => x.P.wallrun);
+  assert.equal(w.P.wallrun, 1, 'running on the facing wall, now on the right');
+  assert.ok(w.trav.run.nx === 1, 'wall B');
+});
+
+check('wall-runs end in the same place at 30, 60, 144 Hz and a jittery rate', () => {
+  const end = Object.values(rates).map((frames) => {
+    const w = wallRig([3, 0, 10]), clock = new FixedStep();
+    let steps = 0;
+    for (const dt of frames) {
+      for (let i = clock.advance(dt); i > 0 && steps < 300; i--, steps++) {
+        if (steps === 120) w.trav.aim(Math.PI, 0.6);
+        wallStep(w, STEP, 1, steps === 240);
+      }
+      if (steps >= 300) break;
+    }
+    return [w.P.pos.x, w.P.pos.y, w.P.pos.z];
+  });
+  for (const e of end) e.forEach((v, i) => assert.ok(Math.abs(v - end[0][i]) < 1e-9, 'differs: ' + e + ' vs ' + end[0]));
 });
 
 console.log(checks + ' fixed-step checks passed');

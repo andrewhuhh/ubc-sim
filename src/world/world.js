@@ -20,6 +20,8 @@ import { DISTRICT } from '../core/district.js';
 import { addBuildings } from '../buildings/buildings.js';
 import { planSupports } from '../buildings/supports.js';
 import { addStorefronts } from '../buildings/storefronts.js';
+import { indexLots } from './lotdata.js';
+import { addYards } from './yards.js';
 import { updateWind } from '../render/wind.js';
 import { rng } from '../buildings/buildkit.js';
 import { pointInRing } from './physics.js';
@@ -29,6 +31,8 @@ import { heightAt, baseOf, buildTerrain, WATER_LEVEL, PLINTH, GROUND } from './t
 import { stillWater, oceanMaterial, shoreGround, updateWater } from '../render/water.js';
 import { tideAt } from '../core/gametime.js';
 import { serverClock } from '../core/realtime.js';
+import { bootMark } from '../core/bootperf.js';
+import { tiled, FarCull } from '../render/far.js';
 
 export const AREA_STYLE = {
   farm: { color: '#b2bd85', y: 0.01 },
@@ -98,53 +102,6 @@ class Builder {
     g.computeBoundingSphere();
     return g;
   }
-}
-
-function tiled(group, geo, mat, size = 320) {
-  const pos = geo.attributes.position.array, idx = geo.index && geo.index.array, n = (idx ? idx.length : pos.length / 3) / 3;
-  const vert = (t, k) => (idx ? idx[t * 3 + k] : t * 3 + k);
-  const keys = new Float64Array(n), order = new Uint32Array(n);
-  for (let t = 0; t < n; t++) {
-    let x = 0, z = 0;
-    for (let k = 0; k < 3; k++) { x += pos[vert(t, k) * 3]; z += pos[vert(t, k) * 3 + 2]; }
-    keys[t] = Math.floor(x / 3 / size) * 65536 + Math.floor(z / 3 / size);
-    order[t] = t;
-  }
-  order.sort((a, b) => keys[a] - keys[b]);
-  const shared = new THREE.BufferGeometry();
-  if (idx) {
-    const out = new (idx.constructor)(idx.length);
-    order.forEach((t, i) => out.set(idx.subarray(t * 3, t * 3 + 3), i * 3));
-    shared.setIndex(new THREE.BufferAttribute(out, 1));
-    for (const [k, a] of Object.entries(geo.attributes)) shared.setAttribute(k, a);
-  } else {
-    for (const [k, a] of Object.entries(geo.attributes)) {
-      const w = a.itemSize * 3, out = new (a.array.constructor)(a.array.length);
-      order.forEach((t, i) => out.set(a.array.subarray(t * w, t * w + w), i * w));
-      shared.setAttribute(k, new THREE.BufferAttribute(out, a.itemSize, a.normalized));
-    }
-  }
-  const sp = shared.attributes.position.array, si = shared.index && shared.index.array, box = new THREE.Box3(), v = new THREE.Vector3();
-  const meshes = [];
-  for (let i = 0; i < n;) {
-    let j = i;
-    while (j < n && keys[order[j]] === keys[order[i]]) j++;
-    box.makeEmpty();
-    for (let k = i * 3; k < j * 3; k++) { const p = (si ? si[k] : k) * 3; box.expandByPoint(v.set(sp[p], sp[p + 1], sp[p + 2])); }
-    const g = new THREE.BufferGeometry();
-    for (const [k, a] of Object.entries(shared.attributes)) g.setAttribute(k, a);
-    if (si) g.setIndex(shared.index);
-    g.setDrawRange(i * 3, (j - i) * 3);
-    g.boundingBox = box.clone();
-    g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true;
-    group.add(m);
-    meshes.push(m);
-    i = j;
-  }
-  geo.dispose();
-  return meshes;
 }
 
 function ringPoints(flat) {
@@ -350,6 +307,7 @@ export function buildWorld(data, renderer) {
   ocean.position.y = WATER_LEVEL;
   ocean.receiveShadow = true;
   group.add(ocean);
+  bootMark('terrain', group);
 
   const G = new Builder();
   const D = terrain.drape(G);
@@ -371,16 +329,21 @@ export function buildWorld(data, renderer) {
     const wild = road.t === 'path' && (road.w <= 2 || woods.some(([r, x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInRing(r, x, z)));
     ribbon(D, road.p, road.w, ROAD_STYLE[road.t].y, wild ? trail : roadColors[road.t]);
   }
-  tiled(group, G.geometry(), shoreGround(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }), 'paint-ground-shore'));
+  tiled(group, G.geometry(), shoreGround(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }), 'paint-ground-shore'), 320);
   const ponds = new THREE.Mesh(W.geometry(), stillWater({ vertexColors: true, roughness: 0.12, metalness: 0 }));
   ponds.receiveShadow = true;
   group.add(ponds);
+  bootMark('roads/areas', group);
 
   const special = DISTRICT === 'ubc' ? addLandmarks.prepare(data) : { style: () => null, skip: () => false, labelHeight: (b) => b.H };
   if (DISTRICT === 'ubc') prepareNorthShore(data);
   initClearance(data);
   const supports = planSupports(data);
-  const buildings = addBuildings({ data, group, renderer, special });
+  const lots = indexLots(data.lots, data.buildings);
+  const buildings = addBuildings({ data, group, renderer, special, lots });
+  bootMark('buildings', group);
+  const yards = addYards({ lots, group });
+  bootMark('lots/yards', group);
   const storefronts = addStorefronts({ data, group });
   const labels = [];
   for (const b of data.buildings) {
@@ -388,8 +351,14 @@ export function buildWorld(data, renderer) {
     const [x, z] = centroid(b.p);
     labels.push({ name: b.n, x, y: baseOf(b) + special.labelHeight(b) + 2.5, z, size: Math.abs(signedArea(ringPoints(b.p))), H: b.H });
   }
-  const landmarks = DISTRICT === 'ubc' ? addLandmarks({ data, group, paint: paintMaterial }) : { fountain: null, update() {}, setGlow() {} };
+  bootMark('storefronts', group);
+  const far = new FarCull(), before = group.children.length;
+  far.add(buildings.far);
+  const landmarks = DISTRICT === 'ubc' ? addLandmarks({ data, group, paint: (m, o) => paintMaterial(m, { ...o, far: true }) }) : { fountain: null, update() {}, setGlow() {} };
+  for (const o of group.children.slice(before)) o.traverse((m) => { if (m.isMesh) far.add([m]); });
+  bootMark('landmarks', group);
   if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
+  bootMark('sites', group);
 
   labels.sort((a, b) => b.size - a.size);
   const kept = [];
@@ -401,14 +370,22 @@ export function buildWorld(data, renderer) {
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);
+  bootMark('trees', group);
   const grass = addGrass(data, group);
+  bootMark('grass', group);
   const plants = addVegetation(data, group);
+  bootMark('vegetation', group);
   const lamps = addLamps(data, group, paintMaterial);
+  bootMark('lamps', group);
   const markings = addMarkings(data, group, terrain.drape);
   const furniture = addFurniture(data, group, paintMaterial, markings.props);
+  bootMark('props', group);
   const vehicles = addVehicles(data, group, paintMaterial, PARKING[DISTRICT]);
+  bootMark('parked cars', group);
   const crowd = DISTRICT === 'ubc' ? addCrowd(data, group, paintMaterial, GROUND - 0.08) : emptyCrowd();
+  bootMark('crowd', group);
   poiMeshes(group, DISTRICT === 'ubc' ? data.pois.filter((p) => !landmarkPoi(p)) : data.pois);
+  bootMark('pois', group);
 
   const namedAreas = [...(data.sites || []).filter((s) => s.r < 600), ...data.areas]
     .filter((a) => a.n)
@@ -430,6 +407,8 @@ export function buildWorld(data, renderer) {
     furniture,
     vehicles,
     buildings,
+    far,
+    lots,
     fountain: landmarks.fountain,
     pools: pools.physics,
     poolMaterials: pools.materials,
@@ -450,6 +429,7 @@ export function buildWorld(data, renderer) {
       markings.update(focus);
       vehicles.update(focus);
       buildings.update(focus);
+      yards.update(focus);
       if (time - tide.at > 2) Object.assign(tide, { at: time, v: tideAt(serverClock.now()) });
       updateWater(dt, time, look, tide.v);
     },

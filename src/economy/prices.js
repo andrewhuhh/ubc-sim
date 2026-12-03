@@ -41,7 +41,7 @@ export const REGISTRY = {
   basket: { list: [{ id: 'farm', name: 'UBC Farm basket' }], cat: () => 'basket', base: () => 1, size: (it, e) => BASKET * (1 + 0.04 * (new Set(e.items).size - 1)) * (e.items || []).reduce((s, id) => s + (FARM[id] ? price({ k: 'produce', id }) : 0), 0) / 100, detail: (it, e) => (e.items?.length || 0) + ' items' },
   garden: { list: CROPS, cat: (it) => (it.category === 'Flowers' ? 'flowers' : 'produce'), base: (it) => GARDEN_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.v, it.range), detail: (it, e) => (Number.isFinite(e.v) ? (it.unit === 'cm' ? e.v.toFixed(1) + ' cm' : fmtKg(e.v)) : '') },
   seed: { list: CROPS.map((it) => ({ ...it, name: it.name + ' seed' })), cat: () => 'seeds', base: (it) => SEED_TIER[it.tier], size: () => 1, detail: (it) => TIERS_LABEL[it.tier] + ' packet' },
-  box: { list: BOXES, cat: () => 'boxes', base: (it) => it.price / 100, size: () => 1, detail: () => 'Open in your sewing kit' },
+  box: { list: BOXES, cat: () => 'boxes', base: (it) => it.price / 100, size: () => 1, detail: () => 'Open in Parcels' },
   fungi: { list: FUNGI, cat: () => 'fungi', base: (it) => FUNGI_TIER[it.tier], size: (it, e) => 0.7 + 0.8 * span(e.kg, it.kg, 1.25), detail: (it, e) => (e.kg ? fmtKg(e.kg) : '') },
 };
 const BY = Object.fromEntries(Object.entries(REGISTRY).map(([k, r]) => [k, by(r.list)]));

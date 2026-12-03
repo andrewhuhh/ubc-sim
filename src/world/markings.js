@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
-import { TOUCH } from '../core/quality.js';
+import { QUALITY } from '../core/quality.js';
 
 const TILE = 400;
-const RANGE = TOUCH ? 170 : 280;
 const Y = 0.125;
 const MIN_ROAD = 7;
 const WHITE = new THREE.Color('#ecebe4');
@@ -208,14 +207,16 @@ export function addMarkings(data, group, drape) {
   }
 
   let fx = Infinity, fz = Infinity;
-  const reach = RANGE + TILE / 2;
+  let rev = -1;
   return {
     props,
     crosswalks: walks.length,
     update(focus) {
-      if (!focus || Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 10) return;
+      if (!focus || (Math.abs(focus.x - fx) + Math.abs(focus.z - fz) < 10 && rev === QUALITY.rev)) return;
       fx = focus.x;
       fz = focus.z;
+      rev = QUALITY.rev;
+      const reach = QUALITY.markRange + TILE / 2;
       for (const t of meshes) t.m.visible = Math.abs(t.x - fx) < reach && Math.abs(t.z - fz) < reach;
     },
   };

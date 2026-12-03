@@ -10,7 +10,9 @@
   <title>UBC Simulator</title>
   <meta name="description" content="A walkable, stylised UBC Point Grey campus in your browser.">
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="src/ui/kit/tokens.css">
   <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="src/ui/kit/kit.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="touch.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "trystero": "https://esm.sh/trystero@0.27.0" } }</script>
@@ -34,9 +36,9 @@
 
   <div id="hud" hidden>
     <div id="hud-btns">
-      <button id="tips-btn" class="hud-btn" type="button" title="Tips guidebook" aria-label="Tips guidebook"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.8c3.4-.7 6.2-.2 9 1.5 2.8-1.7 5.6-2.2 9-1.5v13.7c-3.4-.7-6.2-.2-9 1.5-2.8-1.7-5.6-2.2-9-1.5zM12 6.3V20"/></svg><kbd class="hud-key" data-act="tips">/</kbd></button>
-      <button id="kit-btn" class="hud-btn" type="button" title="Sewing kit" aria-label="Sewing kit"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h10M4 19.5h10"/><rect x="5.5" y="7" width="7" height="10" rx="1"/><path d="M7.5 10l3 1.5M7.5 13.5l3 1.5"/><path d="M18.5 7.5V21"/><ellipse cx="18.5" cy="5" rx="1" ry="2"/></svg><kbd class="hud-key" data-act="sew">K</kbd></button>
-      <button id="phone-btn" class="hud-btn" type="button" title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><i class="hud-dot" hidden></i><kbd class="hud-key" data-act="phone">N</kbd></button>
+      <button id="tips-btn" class="hud-btn" type="button" title="Tips guidebook" aria-label="Tips guidebook"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.8c3.4-.7 6.2-.2 9 1.5 2.8-1.7 5.6-2.2 9-1.5v13.7c-3.4-.7-6.2-.2-9 1.5-2.8-1.7-5.6-2.2-9-1.5zM12 6.3V20"/></svg><kbd class="ui-key xs ink hud-key" data-act="tips">/</kbd></button>
+      <button id="parcels-btn" class="hud-btn" type="button" title="Parcels" aria-label="Parcels"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.4 4v3.2"/></svg><kbd class="ui-key xs ink hud-key" data-act="parcels">K</kbd></button>
+      <button id="phone-btn" class="hud-btn" type="button" title="Phone" aria-label="Phone"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg><i class="hud-dot" hidden></i><kbd class="ui-key xs ink hud-key" data-act="phone">N</kbd></button>
     </div>
     <button id="call-chip" class="ui-chip sm" type="button" hidden><i></i><b></b><span></span></button>
     <div id="voice-me" class="ui-chip sm" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="voice-bars"><i></i><i></i><i></i></span><span>Talking</span></div>
@@ -73,6 +75,19 @@
       <section data-pane="display" hidden>
         <h3 class="ui-h">Graphics</h3>
         <div class="ui-group">
+          <label class="ui-row"><span>Quality</span>
+            <select id="opt-graphics" class="ui-select">
+              <option value="auto">Auto</option>
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="ultra">Ultra</option>
+            </select>
+          </label>
+          <div class="ui-row"><span>Benchmark<small id="opt-bench-val"></small></span><button id="btn-bench" class="ui-btn sm" type="button">Run</button></div>
+          <label class="ui-row"><span>Advanced</span><input type="checkbox" class="ui-switch" id="opt-advanced-on"></label>
+          <div id="opt-advanced" class="ui-sub" hidden></div>
+          <div class="ui-row" id="opt-reload-row" hidden><span>Some changes apply on reload</span><button id="btn-gfx-reload" class="ui-btn sm primary" type="button">Reload</button></div>
           <label class="ui-row stack"><span class="ui-row-top"><span>Field of view <small>First person</small></span><b id="opt-fov-val">65°</b></span><input type="range" class="ui-slider" id="opt-fov" min="60" max="110" step="1"></label>
           <label class="ui-row"><span>Paintball aim</span>
             <select id="opt-aim" class="ui-select">
@@ -97,15 +112,6 @@
               <option value="clean">Clean stylized</option>
             </select>
           </label>
-          <label class="ui-row"><span>Resolution</span>
-            <select id="opt-resolution" class="ui-select">
-              <option value="auto">Auto</option>
-              <option value="100">100%</option>
-              <option value="75">75%</option>
-              <option value="50">50%</option>
-            </select>
-          </label>
-          <label class="ui-row"><span>Shadows</span><input type="checkbox" class="ui-switch" id="opt-shadows"></label>
           <label class="ui-row"><span>Resource view</span>
             <select id="opt-fps" class="ui-select">
               <option value="0">Off</option>
@@ -179,7 +185,7 @@
         <div class="lk-filters"><select class="ui-select" data-f="band" aria-label="Rarity"></select><select class="ui-select" data-f="box" aria-label="Box"></select><select class="ui-select" data-f="sort" aria-label="Sort"></select><button type="button" class="lk-owned">Owned</button></div>
         <div class="lk-copies" hidden></div>
         <div class="lk-grid"></div>
-        <p class="lk-empty" hidden>Nothing here</p>
+        <p class="ui-empty lk-empty" hidden>Nothing here</p>
       </div>
       <div class="lk-pane" data-pane="basics" hidden>
         <div class="ui-row stack lk-outfits" data-covers="outfit"><span>Outfit</span><div class="outfits lk-opts" data-key="outfit"></div></div>
