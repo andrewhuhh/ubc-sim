@@ -61,9 +61,9 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Fishing odds by time of day, tide and season | `conditions` in `fishing/fishloot.js` | — | G |
 | Shop prices by time of day | `shopTags` in `economy/actions.js`, `shops/shops.js` | — | G |
 | Payout meters | `PAYOUTS`, `FINDS` in `economy/actions.js` | per minute | R |
-| Club rounds (cairn repaint, hackathon) | `CAIRN`, `HACKATHON` in `clubs/clubdata.js` | 70 s, 75 s | R (local) |
+| Club rounds (cairn repaint) | `CAIRN` in `clubs/clubdata.js` | 70 s | R (local) |
 | Wreck Beach sunset bonus | `rec/wreckbeach.js` | climb within 2 min of warming up | R (local); the sunset window itself is G |
-| Stopwatches (Storm the Wall, Trail 6, gun club) | `kit/venuekit.js` `fmtClock`, `clubs/gunclub.js` | m:ss.t, s.ss | R (local) |
+| Stopwatches (Storm the Wall, Trail 6) | `kit/venuekit.js` `fmtClock` | m:ss.t | R (local) |
 | Paintball fire rate, reload, weapon swap | `combat/weapondata.js`, `combat/paintball.js` | seconds | R (local) |
 | Breakable prop respawn | `RESPAWN` in `world/propdata.js` | 60–120 s | R (local) |
 | Chat rate limit and mute | `net/chat.js` | one a second, 60 s | R |

@@ -52,7 +52,7 @@ import { Fishing } from './activities/fishing/fishing.js';
 import { Fungi } from './activities/foraging/fungi.js';
 import { Farming } from './activities/farm/farming.js';
 import { Clubs } from './activities/clubs/clubs.js';
-import { CLUB_PLACES, inArcheryLanes } from './activities/clubs/clubdata.js';
+import { CLUB_PLACES } from './activities/clubs/clubdata.js';
 import { VENUE_PLACES, FESTIVAL_PLACES, FEST, DERBY_KEEP } from './activities/venues/venuedata.js';
 import { Farm, prepareFarm } from './activities/farm/farm.js';
 import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
@@ -242,7 +242,6 @@ setProgress(0.75);
 await new Promise((r) => setTimeout(r, 30));
 
 plantRealTrees(data);
-data.trees = data.trees.filter((t) => !inArcheryLanes(t[0], t[1]));
 const UBC = DISTRICT === 'ubc';
 const farmPlan = UBC ? prepareFarm(data) : null;
 bootMark('prepare data');
