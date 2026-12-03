@@ -106,6 +106,8 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Changed
 
+- Hold X or right mouse to web-sling in Fun mode. Yellow targets show your controls until your third successful grapple; Swap shoulder is still available to bind in Settings.
+
 - Tutorial nudges show the same gold countdown bar as alerts and close after eight seconds, or sooner if you leave the activity.
 - Only casting, seed cabinets and Liar’s Dice show automatic lessons; leaving the activity retires its tip even if you never close it.
 - The name screen no longer builds the hidden wardrobe stage and thumbnails before you can start.

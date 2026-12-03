@@ -71,6 +71,7 @@ body.touch .hud-key { display: none; }
 @keyframes trick-pop { from { transform: translateX(-50%) scale(1.25); } to { transform: translateX(-50%) scale(1); } }
 #stamina { left: 50%; bottom: 118px; width: 120px; transform: translateX(-50%); }
 #ledge-hint { left: 0; top: 0; will-change: transform; }
+#sling-hint { left: 0; top: 0; margin: 0; white-space: nowrap; pointer-events: none; box-shadow: var(--ui-shadow-sm); }
 #ledge-hint kbd { min-width: 52px; height: 26px; box-shadow: 0 2px 8px rgba(0, 14, 36, 0.35); animation: ledge-hint 0.9s ease-in-out infinite alternate; }
 @keyframes ledge-hint { to { transform: translateY(-4px); } }
 #toast { top: 64px; left: 50%; transform: translateX(-50%); max-width: 80vw; z-index: 1; }

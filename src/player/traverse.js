@@ -5,7 +5,9 @@ import { Splash } from '../render/splash.js';
 import { meter, setMeter, dismissable, autoclose } from '../ui/ui.js';
 import { STEP } from '../world/physics.js';
 import { SOLID } from '../world/colliders.js';
-import { bindings as K } from '../core/bindings.js';
+import { bindings as K, keyName } from '../core/bindings.js';
+import { TOUCH } from '../core/quality.js';
+import { store } from '../core/store.js';
 import { saves } from '../net/saves.js';
 import { Tumble } from './tumble.js';
 import { GRAVITY, BOOST, DRAG, GAIT, SLIDE } from './movedata.js';
@@ -42,6 +44,7 @@ const TURN = Math.PI * 2;
 const SPIN = { roll: 10.5, bike: 11 };
 const CLEAN = 0.75;
 const REACH = 48;
+const SLING_LESSONS = 3;
 const CELL = 32;
 const STAT = { key: 'funbest', v: 1, air: 1.2, speed: 15, hold: 1.8, settle: 0.3, warp: 30, wall: 0.03 };
 const $ = (id) => document.getElementById(id);
@@ -77,6 +80,7 @@ export class Traverse {
     this.wallN = { x: 0, z: 0 };
     this.wasClimbing = false;
     this.rmb = false;
+    this.touchSling = false;
     this.crouched = false;
     this.slide = null;
     this.sinceSlide = 9;
@@ -213,7 +217,7 @@ export class Traverse {
   }
 
   slingHeld(playing) {
-    return playing && !this.P.riding && !this.P.swimming && (K.held(this.ctx.keys, 'swing') || this.rmb);
+    return playing && !this.P.riding && !this.P.swimming && (K.held(this.ctx.keys, 'swing') || this.rmb || (this.touchSling && K.live('swing')));
   }
 
   steer(dt, tx, tz, input) {
@@ -448,6 +452,7 @@ export class Traverse {
     const a = this.anchors, i = this.target;
     const dx = a[i] - P.pos.x, dy = a[i + 1] - P.pos.y - 1.2, dz = a[i + 2] - P.pos.z, L = Math.hypot(dx, dy, dz) || 1;
     this.rope = { i, x: a[i], y: a[i + 1], z: a[i + 2], L, min: Math.max(ROPE_MIN, Math.min(L * ROPE_SHORT, a[i + 1] - heightAt(a[i], a[i + 2]) - 3.5)) };
+    if (this.slingUses < SLING_LESSONS) store.set('slingUses', ++this.slingUses);
     P.climbing = false;
     const ux = dx / L, uy = dy / L, uz = dz / L, away = -(P.vel.x * ux + P.vel.y * uy + P.vel.z * uz);
     if (away > 0) P.vel.addScaledVector(_v.set(ux, uy, uz), away);
@@ -969,6 +974,7 @@ export class Traverse {
     const P = this.P, a = this.anchors;
     this.target = -1;
     if (!this.on || P.riding || P.driving || P.swimming || this.ctx.indoors() || this.ctx.state() !== 'play') return;
+    this.slingUses ??= store.get('slingUses', 0);
     camera.getWorldDirection(_v);
     let fx = _v.x, fz = _v.z;
     const hs = Math.hypot(P.vel.x, P.vel.z);
@@ -1024,6 +1030,8 @@ export class Traverse {
       this.ring.scale.setScalar(Math.max(0.6, d * 0.03) * (this.rope ? 0.6 : 1));
       this.ring.material.opacity = this.rope ? 0.95 : 0.55 + 0.2 * Math.sin(now / 180);
     }
+    if (this.slingUses < SLING_LESSONS && this.ring.visible && !this.rope) this.slingHint(camera);
+    else if (this.slingEl && !this.slingEl.hidden) this.slingEl.hidden = true;
     this.line.visible = !!this.rope;
     if (this.rope) {
       this.ctx.avatar.hands[1].getWorldPosition(_v);
@@ -1032,6 +1040,31 @@ export class Traverse {
       pos.setXYZ(1, this.rope.x, this.rope.y, this.rope.z);
       pos.needsUpdate = true;
     }
+  }
+
+  slingHint(camera) {
+    camera.updateMatrixWorld();
+    _v.copy(this.ring.position).applyMatrix4(camera.matrixWorldInverse);
+    const side = _v.x < 0 ? 1 : -1;
+    _w.copy(_v).applyMatrix4(camera.projectionMatrix);
+    if (_w.z < -1 || _w.z > 1 || Math.abs(_w.x) > 1 || Math.abs(_w.y) > 1) {
+      if (this.slingEl && !this.slingEl.hidden) this.slingEl.hidden = true;
+      return;
+    }
+    if (!this.slingEl) {
+      const el = this.slingEl = document.createElement('kbd');
+      el.id = 'sling-hint';
+      const label = () => { el.textContent = TOUCH ? 'Hold web' : [...K.bound('swing').map(keyName), 'RMB'].join(' / '); };
+      label();
+      if (!TOUCH) K.on(label);
+      $('hud').append(el);
+    }
+    _v.x += side * 0.9 * this.ring.scale.x;
+    _v.applyMatrix4(camera.projectionMatrix);
+    const x = Math.round((_v.x + 1) * innerWidth / 2) + side * 4;
+    const y = Math.round(THREE.MathUtils.clamp((1 - _v.y) * innerHeight / 2, 12, innerHeight - 12));
+    this.slingEl.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(' + (side < 0 ? '-100%' : '0') + ', -50%)';
+    if (this.slingEl.hidden) this.slingEl.hidden = false;
   }
 
   lipHint(camera) {
