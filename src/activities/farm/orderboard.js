@@ -8,6 +8,7 @@ import { heightAt } from '../../world/terrain.js';
 import { items } from '../../economy/inventory.js';
 import { act, economy } from '../../net/ledger.js';
 import { money } from '../../economy/wallet.js';
+import { signed } from '../../economy/format.js';
 import { nameOf } from '../../economy/prices.js';
 import { stat } from '../../core/stats.js';
 import { now as realNow, clock } from '../../core/realtime.js';
@@ -249,7 +250,7 @@ export class OrderBoard {
     stat('farm.orders');
     list.slice(0, CRATE).forEach((e) => this.place(this.ctx.model?.(e)));
     this.ctx.sound?.chime?.([523, 659, 784, 1047]);
-    this.ctx.toast('+' + money(r.c) + ' · ' + SLOTS[t.slot].title, 2600);
+    this.ctx.toast([signed(r.c), ' · ' + SLOTS[t.slot].title], 2600);
     this.info = '';
     return true;
   }

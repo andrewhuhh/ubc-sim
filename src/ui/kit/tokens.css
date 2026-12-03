@@ -128,6 +128,11 @@
   --ui-green-ink: #5fd38d;
   --ui-blue: #8ac2ff;
   --ui-blue-fill: #2a6cc0;
+  --ui-intent-pos: var(--ui-green-ink);
+  --ui-intent-neg: var(--ui-red);
+  --ui-intent-warn: #ffad5c;
+  --ui-intent-info: var(--ui-blue);
+  --ui-intent-prize: var(--ui-gold-hi);
   --ui-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b2c0d4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --ui-friend: #7dff9b;
   --ui-up-hi: #8ef09a;
@@ -242,6 +247,11 @@
   --ui-green-ink: #226f45;
   --ui-red: #c8102e;
   --ui-blue: #0a63c9;
+  --ui-intent-pos: var(--ui-green-ink);
+  --ui-intent-neg: var(--ui-red);
+  --ui-intent-warn: #a34a00;
+  --ui-intent-info: var(--ui-blue);
+  --ui-intent-prize: var(--ui-gold-ink);
   --ui-line: rgba(0, 33, 69, 0.62);
   --ui-line-soft: rgba(0, 33, 69, 0.13);
   --ui-lip: 0 0 0 transparent;

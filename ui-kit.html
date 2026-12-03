@@ -232,6 +232,7 @@
         <article class="sc-spec" data-id="C-23" data-title="Icon set"><div class="sc-body"><div class="sc-icons" id="c-icons"></div></div></article>
         <article class="sc-spec" data-id="C-24" data-title="Close button"><div class="sc-body scene sc-stack"><div class="ui-seg" id="sc-x" style="align-self: start"><button class="on" data-v="corner">On the corner</button><button data-v="tucked">Tucked</button></div><div class="ui-seg" id="sc-xc" style="align-self: start"><button class="on" data-v="navy">Navy</button><button data-v="ghost">Ghost</button><button data-v="gold">Gold</button><button data-v="muted">Muted</button><button data-v="scrim">Scrim</button></div><div class="ui-card" style="position: relative"><b>Sell 12 fish?</b><br>Desktop: the Esc key cap<button class="ui-x ui-hot" aria-label="Close"><kbd>Esc</kbd></button></div><div class="ui-card" style="position: relative"><b>Sell 12 fish?</b><br>Touch: an X<button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><div class="sc-row"><button class="ui-btn icon sm" aria-label="Close"><i data-icon="x"></i></button><button class="ui-btn icon" aria-label="Settings"><i data-icon="settings"></i></button><button class="ui-btn icon lg" aria-label="Settings"><i data-icon="settings" class="lg"></i></button></div></div></article>
         <article class="sc-spec" data-id="C-25" data-title="Autoclose"><div class="sc-body scene sc-stack" style="align-items: center"><div class="ui-toast" data-timed id="c-auto" style="position: relative; --ui-drain: 5s">Outfit unlocked: Thunderbirds cap<button class="ui-x" aria-label="Close"><i data-icon="x"></i></button></div><span class="sc-cap">live</span><div class="ui-toast sc-mid" data-timed style="position: relative; --ui-drain: 6s">Not enough on your meal plan<button class="ui-x ui-hot" aria-label="Close"><kbd>Esc</kbd></button></div><span class="sc-cap">mid-run</span><aside class="ui-guide sc-mid" data-timed style="position: relative; inset: auto; --ui-drain: 6s"><p>Look where you want to run. <kbd>Space</kbd> kicks off with a boost.</p><button type="button" class="ui-x" aria-label="Dismiss tip"><i data-icon="x"></i></button></aside><span class="sc-cap">tip, mid-run</span></div></article>
+        <article class="sc-spec" data-id="C-26" data-title="Toast intents"><div class="sc-body scene" style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-gap)"><div class="sc-toast-stack sc-stack" id="c-int-text" style="padding-top: 0"><span class="sc-cap">colour</span></div><div class="sc-toast-stack sc-stack" id="c-int-icon" style="padding-top: 0"><span class="sc-cap">colour + icon</span></div></div></article>
       </div>
     </section>
 
@@ -274,12 +275,22 @@
     import { enter, exit } from './src/ui/kit/motion.js';
     import { place, dialog } from './src/ui/kit/overlay.js';
     import { mountIcons, icon as svgIcon, ICON_NAMES } from './src/ui/kit/icons.js';
+    import { fillToast, hl } from './src/ui/toast.js';
+    import { signed } from './src/economy/format.js';
     document.getElementById('c-icons').innerHTML = ICON_NAMES.map((n) => '<figure>' + svgIcon(n) + '<figcaption>' + n + '</figcaption></figure>').join('');
     const $ = (id) => document.getElementById(id);
     const root = document.documentElement;
     const css = (n) => getComputedStyle(root).getPropertyValue(n).trim();
     const seg = (id, fn) => $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); fn(b.dataset.v); });
     seg('sc-x', (v) => { if (v === 'tucked') root.dataset.x = v; else delete root.dataset.x; });
+    for (const [msg, intent] of [[[signed(1800), ' meal plan'], 'pos'], [['Bought notebook · ', signed(-4900)], 'neg'], [[hl('Backpack full', 'warn'), ' · more room at the Bookstore'], 'warn'], [['Outfit unlocked: ', hl('Thunderbirds cap', 'prize')], 'prize'], [['Bus 99 in ', hl('2 min', 'info')], 'info'], ['Not enough on your meal plan']]) {
+      for (const [id, lead] of [['c-int-text', false], ['c-int-icon', true]]) {
+        const t = document.createElement('div');
+        t.className = 'ui-toast';
+        fillToast(t, msg, lead ? intent : undefined);
+        $(id).append(t);
+      }
+    }
     seg('sc-xc', (v) => { if (v === 'navy') delete root.dataset.xc; else root.dataset.xc = v; });
     const PLACE = 'University Boulevard - šxʷyəθəstəm';
     $('p-place').textContent = PLACE; $('c-place').textContent = PLACE;

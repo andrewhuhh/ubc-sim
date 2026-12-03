@@ -82,6 +82,7 @@ import { Props } from './world/props.js';
 import { Driving, authority } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
 import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.js';
+import { fillToast } from './ui/toast.js';
 import { mountIcons } from './ui/kit/icons.js';
 import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
@@ -187,7 +188,7 @@ const phone = new Phone({
   },
 });
 phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
-const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast('Outfit unlocked: ' + o.name, 4000); charLook.sync(); } });
+const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast(['Outfit unlocked: ', { text: o.name, intent: 'prize' }], 4000); charLook.sync(); } });
 const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
 phone.addApp(charLook);
 $('phone').hidden = false;
@@ -387,9 +388,9 @@ const devQuery = new URLSearchParams(['localhost', '127.0.0.1'].includes(locatio
 const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather'), devSeason = parseSeason(devQuery.get('season')), devSnow = devQuery.has('snow') ? Number(devQuery.get('snow')) : devWeather ? +(devWeather === 'snow') : null;
 let toastTimer = 0;
 
-function toast(text, ms = 2600) {
+function toast(text, ms = 2600, intent) {
   const el = $('toast');
-  el.textContent = text;
+  fillToast(el, text, intent);
   el.hidden = false;
   autoclose(el, ms);
   clearTimeout(toastTimer);

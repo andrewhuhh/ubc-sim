@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BOOKSTORE as B } from './venuedata.js';
 import { Site, Cast, box, cyl, propMaterial, signMaterial } from '../kit/socialkit.js';
 import { balance, buy, owns, money, onWallet } from '../../economy/wallet.js';
+import { signed } from '../../economy/format.js';
 import { Stall } from '../shops/stall.js';
 import { BOXES } from '../../player/cosmeticdata.js';
 import { bindings as K } from '../../core/bindings.js';
@@ -135,7 +136,7 @@ export class Bookstore {
     }
     dress(it.wear);
     this.cast.speak(till, 'Nice pick! Go Birds!', 2600);
-    toast('Bought ' + it.name + ' · −' + money(it.price), 2200);
+    toast(['Bought ' + it.name + ' · ', signed(-it.price)], 2200);
     this.ctx.sound?.chime?.([784, 988, 1175]);
     return true;
   }

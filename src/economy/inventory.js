@@ -19,7 +19,7 @@ export const room = () => bagCap(economy().backpack);
 export const nextBag = () => bagPrice(economy().backpack.up || 0);
 
 /** What a full backpack says, everywhere one refuses an item. */
-export const FULL = 'Backpack full · more room at the Bookstore';
+export const FULL = [{ text: 'Backpack full', intent: 'warn' }, ' · more room at the Bookstore'];
 
 /** Buys the next backpack upgrade at the Bookstore. Returns { ok, c, cap } or { ok: false, err }. */
 export const buyBag = () => act({ t: 'bagbuy', shop: BAG.shop });

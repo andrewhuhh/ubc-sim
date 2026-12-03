@@ -109,10 +109,25 @@ Gold (`--ui-gold` for fills, `--ui-gold-ink` for text on dark, `--ui-gold-hi` ov
 - the selected or on state: the active tab, a switch that's on, a selected tile's outline, a slider's fill and thumb. A switch that's on keeps a muted navy thumb (`--ui-on-gold`, the navy the off track reads as) on its gold track, 8.0:1;
 - the accent edge: a 1 px gold ring (`--ui-accent-edge`) on prompts, toasts and dialogs. A single gold edge (`--ui-accent-top`, 2 px on top) is only for square-cornered bars;
 - key caps (gold edge and glyph);
+- a prize in a toast (an unlocked item's name, `--ui-intent-prize`);
 - money and currency amounts, and progress fills;
 - section headings in a panel (gold-ink text).
 
 Gold is never used for body text, for more than one gold fill per surface, for container borders (other than the accent edge), for decorative icons, for warnings or errors (use `--ui-red`), or as a background behind long text.
+
+### Intent colours
+
+Toasts colour only the part of the message that carries meaning, and the rest of the sentence stays neutral. Build the message as parts: `toast([signed(1800), ' meal plan'])`, `toast(['Outfit unlocked: ', hl(name, 'prize')])` (`hl()` from `ui/toast.js`, `signed()` from `economy/format.js`, which emits +$18.00 or -$49.00 with its intent). A third `intent` argument adds a small leading icon (C-26 compares both treatments).
+
+| Token | Means | Contrast on the toast, day / night |
+|---|---|---|
+| `--ui-intent-pos` | money in, a gain | 6.0 / 7.4 |
+| `--ui-intent-neg` | money out, a loss | 4.8 / 5.9 |
+| `--ui-intent-warn` | a blocker, such as Backpack full | 6.1 / 7.5 |
+| `--ui-intent-info` | a neutral fact worth spotting, such as a time | 6.0 / 7.4 |
+| `--ui-intent-prize` | an unlock or achievement name | 7.9 / 9.7 |
+
+Each has a `.ui-print` value for paper. Spans are bold, so colour is never the only cue.
 
 ## Icons, hit targets and insets
 
@@ -166,8 +181,8 @@ Rules: an element entering fades in and moves at most 8 px (or scales up from 0.
 
 These come from design review (rev2). `node tools/ui-check.mjs` enforces the ones marked *checked*.
 
-1. **Accent edges follow the corners.** A rounded element gets the full ring (`--ui-accent-edge`), never a single gold edge. `--ui-accent-top` is only for square corners. *Checked:* a rule that sets a rounded radius and a single-edge gold inset fails.
-2. **Close buttons sit on the top-right corner edge.** Every card, panel, popover, dialog, tip and toast puts its close button in the same place: a `--ui-x-size` (32 px) square key-cap badge (gold edge, `--ui-raised` fill, `--ui-shadow-sm`) whose top-right corner hangs `--ui-x-off` (a third of its size) outside the container's corner, over the border. It never covers content: any container with a `.ui-x` reserves the badge's inside part plus `--ui-gap-sm` as right padding, so the first line wraps before the badge (centred toasts reserve both sides). On desktop the badge holds the Esc key cap when Esc closes it (`dismissable()` picks it), and on touch it holds `icon('x', 'sm')`, at the same size in the same place. Auto-dismissing tips and toasts keep it above their countdown meter. The tucked variant (`[data-x=tucked]`, C-24) sits flush inside the corner instead, with the container's corner radius and no shadow. Never cut the container around the badge.
+1. **A single-edge accent means square corners.** An accent line on one side only (a coloured `border-left`, `border-top` or any other side, `--ui-accent-top`, a one-sided inset shadow, or a thin `::before`/`::after` bar on an edge) goes on an element with `border-radius: 0`, at least on that side's corners and preferably on all of them. A rounded element gets the full ring (`--ui-accent-edge`) instead. Hairline dividers and white lips are not accents. *Checked:* `tools/ui-accent.mjs` fails any rule with a single-edge accent whose corners on that side are rounded, either in the same rule or through a rounded class in its selector, in every stylesheet, `<style>` block and inline style. `tools/ui-accent-check.mjs` proves it against a fixture.
+2. **Close buttons sit on the top-right corner edge.** Every card, panel, popover, dialog, tip and toast puts its close button in the same place: a `--ui-x-size` (32 px) square key-cap badge (gold edge, `--ui-raised` fill, `--ui-shadow-sm`) whose top-right corner hangs `--ui-x-off` (a third of its size) outside the container's corner, over the border. It never covers content: any container with a `.ui-x` reserves the badge's inside part plus `--ui-gap-sm` as right padding, so the first line wraps before the badge (centred toasts reserve both sides). On desktop the badge holds the Esc key cap when Esc closes it (`dismissable()` picks it), and on touch it holds `icon('x', 'sm')`, at the same size in the same place. Auto-dismissing tips and toasts keep it above their countdown meter. The tucked variant (`[data-x=tucked]`, C-24) sits flush inside the corner instead, with the container's corner radius and no shadow. Never cut the container around the badge. C-24 also offers colour variants for review (`[data-xc=ghost|gold|muted|scrim]`, navy by default), and each keeps the glyph at 7:1 or better by day and by night.
 3. **Icon-only buttons are square.** Width equals height at every size (`.ui-btn.icon`, `.ui-x`, HUD buttons). Only a button with a text label grows wider.
 4. **No system glyphs or emoji.** Every symbol is an SVG from the icon set, including arrows, ticks, stars, close marks, dice, suits and phone app icons. Canvas art draws the same paths with `Path2D`. Prose punctuation (·, ©, an en dash) is fine. *Checked:* a per-file glyph and emoji count that can only go down.
 5. **One number format.** Money goes through `money(cents)` in `src/economy/format.js`: `$2,984.00`, `-$5.00`, always with thousands commas. Other counts use `toLocaleString('en-CA')`. The HUD wallet shortens to `$123.4K` and `$1.25M` only from $100,000 up, because it has to fit a corner. *Checked:* a per-file count of hand-built `'$' + …` strings that can only go down.
