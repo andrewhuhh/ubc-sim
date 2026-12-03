@@ -28,7 +28,7 @@ async function cidRows(env, accountId, cids) {
 }
 /** Acts the worn clothing changes (economy/gear.js); a batch with one reads the saved look. */
 const GEARED = new Set(['earn', 'sell', 'order', 'ride', 'cast', 'land', 'forage', 'harvest']);
-const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix']);
+const QUIET = new Set(['funds', 'too_soon', 'full', 'in_hand', 'no_fix', 'snagged']);
 /** A table payout of at least this many cents is logged to anomalies for review. It is never refused. */
 const BIG_WIN = 1_000_000;
 

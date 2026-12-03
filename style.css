@@ -481,6 +481,21 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 #fish-power div::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 5%; background: rgba(255, 255, 255, 0.75); box-shadow: -1px 0 0 var(--ui-navy); }
 #fish-power.hot { color: #c46a12; }
 #fish-power.hot i { background: #e8743b; }
+#fish-tackle { left: 50%; bottom: calc(var(--ui-s7) * 2 + var(--ui-s4)); transform: translateX(-50%); display: flex; align-items: center; gap: var(--ui-gap); padding: var(--ui-inset-sm) var(--ui-inset-lg); border-radius: var(--ui-r-pill); background: var(--ui-paper-a); box-shadow: var(--ui-shadow-sm); font-size: var(--ui-t-sm); font-weight: var(--ui-w-bold); color: var(--ui-navy); text-transform: uppercase; letter-spacing: 0.08em; }
+#fish-tackle > div { position: relative; width: calc(var(--ui-s7) * 3); height: var(--ui-s2); border-radius: var(--ui-r-xs); background: var(--ui-line-soft); overflow: hidden; }
+#fish-tackle i { display: block; height: 100%; width: 0; background: var(--ui-green); }
+#fish-tackle .ft-ten { display: none; }
+#fish-tackle.warn { color: var(--ui-red); }
+#fish-tackle.warn i { background: var(--ui-red); }
+#fish-tackle.hot i { background: var(--ui-gold); }
+#fish-tackle.full { box-shadow: var(--ui-ring), var(--ui-shadow-sm); color: var(--ui-gold-ink); }
+#fish-tackle.jerk { animation: fish-jerk var(--ui-dur-3) var(--ui-ease-out); }
+@keyframes fish-jerk { 25% { transform: translateX(calc(-50% - var(--ui-s1))); } 75% { transform: translateX(calc(-50% + var(--ui-s1))); } }
+#fish-tackle.snag { color: var(--ui-red); }
+#fish-tackle.rip { flex-wrap: wrap; justify-content: center; }
+#fish-tackle.rip .ft-ten { display: block; }
+#fish-tackle.rip .ft-ten::after { content: ''; position: absolute; top: 0; bottom: 0; left: 70%; width: 25%; background: var(--ui-red); opacity: 0.35; }
+#fish-tackle.rip .ft-ten i { background: var(--ui-navy); }
 #fish-bite { left: 0; top: 0; }
 #fish-bite b { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--ui-gold); color: var(--ui-navy); border: 3px solid #fff; font-size: 22px; font-weight: 900; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); animation: fish-bite 0.32s ease-in-out infinite alternate; }
 @keyframes fish-bite { from { transform: scale(0.9) rotate(-6deg); } to { transform: scale(1.12) rotate(6deg); } }
