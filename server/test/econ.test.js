@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
 import { PAINTBALL_OPEN } from '../../src/core/flags.js';
-import { PAYOUTS, RIDES, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
+import { PAYOUTS, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
 import { BY_ID as FISH, AMBUSH, catchOf, parOf, seeded } from '../../src/activities/fishing/fishloot.js';
 import { catchEvent } from '../news.js';
 import { CONDITION, price } from '../../src/economy/prices.js';
@@ -262,13 +262,6 @@ describe('PUT /api/save and the economy', () => {
     expect(r.data.adjusted.wallet.keys.wallet).toEqual({ cents: 0, owned: [] });
     expect((await send(c, [{ t: 'earn', src: 'pong', c: 100 }])).data.sections.wallet.keys.wallet).toEqual({ cents: 100, owned: [] });
     expect(await bag(c)).toEqual([]);
-  });
-
-  it('charges the scooter fare from the server table', async () => {
-    const c = await signedIn();
-    const r = await send(c, [{ t: 'ride', kind: 'scooter' }, { t: 'earn', src: 'pong', c: 150 }, { t: 'ride', kind: 'scooter', c: 1 }, { t: 'ride', kind: 'bus' }]);
-    expect(r.data.results.map((x) => x.err ?? x.c)).toEqual(['funds', 150, RIDES.scooter, 'bad_item']);
-    expect((await wallet(c)).cents).toBe(150 - RIDES.scooter);
   });
 
   it('keeps progress saved before the economy moved to the server', async () => {

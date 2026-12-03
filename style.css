@@ -80,6 +80,9 @@ body.touch .hud-key { display: none; }
 #cash i.up { color: var(--ui-up-hi); }
 #cash i.down { color: var(--ui-down-hi); }
 #cash i.pop { animation: cash-delta ease-out forwards; }
+#fare-chip { position: absolute; top: calc(var(--ui-edge) + var(--ui-safe-t) + var(--ui-hud-btn) + var(--ui-s7)); right: calc(var(--ui-edge) + var(--ui-safe-r)); color: var(--ui-text-strong); }
+#fare-chip svg { width: var(--ui-s4); height: var(--ui-s4); }
+.at-table #fare-chip { visibility: hidden; }
 @keyframes cash-delta { 0% { opacity: 0; transform: translate(-50%, -4px); } 12% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, 6px); } }
 #speedo { right: calc(var(--ui-edge) + var(--ui-safe-r)); bottom: calc(var(--ui-edge) + var(--ui-safe-b)); display: flex; flex-direction: column; align-items: flex-end; line-height: 1; opacity: 0; transition: opacity var(--ui-dur-4), transform var(--ui-dur-3) var(--ui-ease-in-out); }
 #speedo.on { opacity: 1; }

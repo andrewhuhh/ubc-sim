@@ -1,6 +1,6 @@
 # Agent notes
 
-- Every new collectible or resource type (anything that can land in the backpack via `src/economy/inventory.js`) must have an entry or a derivation in the central price table, `src/economy/prices.js`, and its registry must be a pure data module the check can import.
+- Every new collectible or resource type (anything that can land in the backpack via `src/economy/inventory.js`) must have an entry or a derivation in the central price table, `src/economy/prices.js`, and its registry must be a pure data module the check can import. A Compass card (`catch:compass`) carries a stored balance (`bal`, cents, `COMPASS.load` = $3.15 when fished): its price is that balance, and the $2.50 bus fare (`FARE`) draws from a card that covers it before the wallet.
 - `node tools/prices-check.mjs` must pass. Run it with the `Syntax check` (`find src -name '*.js' -print0 | xargs -0 -n1 node --check`).
 - Read `docs/ARCHITECTURE.md` before adding a feature: it says which folder owns what and lists the places where features meet (the `engaged`/`busyWith` table, the E-key order, the prompt priority in `updatePrompt`, shared keys). New modules go in the folder that owns them, not the root of `src/`.
 - `node tools/arch-check.mjs` must pass. `docs/MODULES.md` is generated and gitignored: run `node tools/arch-check.mjs --write` for a current copy before reading it, and never commit it.

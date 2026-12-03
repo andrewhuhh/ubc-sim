@@ -49,10 +49,9 @@ export function pieceStats(x) {
 }
 
 function merge(mods, m) {
-  for (const key of ['snaps', 'seed', 'rain', 'big']) if (m[key]) mods[key] = Math.max(mods[key] || 0, m[key]);
+  for (const key of ['snaps', 'seed', 'rain', 'big', 'fare']) if (m[key]) mods[key] = Math.max(mods[key] || 0, m[key]);
   if (m.glut) mods.glut = Math.min(mods.glut ?? 1, m.glut);
   if (m.fresh && (!mods.fresh || m.fresh[1] > mods.fresh[1])) mods.fresh = m.fresh;
-  if (m.ride && mods.ride !== 'all') mods.ride = m.ride;
   if (m.reel) mods.reel = true;
 }
 
@@ -116,6 +115,12 @@ export function sellPct(gear, shop, e, now) {
   if (m.fresh && shop === 'chef' && ['fish', 'shellfish', 'produce', 'flowers'].includes(cat) && Number.isFinite(e.at) && now - e.at <= m.fresh[1] * MINUTE) extra += m.fresh[0];
   return k || extra ? incomePct(gear, k, extra) : 0;
 }
+
+/**
+ * A fare in cents after the fit's fare discount (Thunderbird), held to INCOME_CAP like any gear saving. Every fare the
+ * economy charges goes through it: the ride act today, and a bus fare or Compass card top-up that charges a fare.
+ */
+export const fareOf = (gear, c) => Math.round(c * (1 - Math.min(INCOME_CAP, gear?.mods?.fare || 0) / 100));
 
 /** A bite plan with the fit's bite wait and hook window applied: earlier bite and nibbles, longer window. */
 export function tuneBite(b, gear) {

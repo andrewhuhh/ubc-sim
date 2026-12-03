@@ -4,11 +4,11 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, isCompass, cardBalance } from './prices.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
-import { earnPct, sellPct, incomePct, tuneBite } from './gear.js';
+import { earnPct, sellPct, incomePct, tuneBite, fareOf } from './gear.js';
 import { HOUR } from '../core/realtime.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { researchShop } from '../activities/shops/researchdata.js';
@@ -80,9 +80,6 @@ export function shinyOdds(rod, sk) {
 }
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 
-/** Fares for vehicles that charge to unlock, by vehicle kind (world/vehicles.js `fee`), in cents. */
-export const RIDES = { scooter: 100 };
-
 const BOOK = Object.fromEntries(BOOKSTORE.items.map((it) => [it.id, it]));
 const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 
@@ -144,6 +141,7 @@ export function cleanItem(it) {
     if (v !== undefined) e.v = Math.round(v * 100) / 100;
   }
   if (it.k === 'seed' && typeof it.s === 'string') e.s = it.s.slice(0, 40);
+  if (isCompass(e) && Number.isInteger(it.bal)) e.bal = cardBalance(it);
   return e;
 }
 
@@ -210,7 +208,9 @@ function remove(bag, us) {
  * bites and the hook window, and runs the set modifiers; it never touches boxes, paintball or timed runs.
  * Returns { ok: true, ... } with what happened, or { ok: false, err } and leaves the state as it was.
  *
- * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'ride', kind } a vehicle fare;
+ * Actions: { t: 'earn', src, c } a payout; { t: 'spend', src, c }; { t: 'buy', id } a Bookstore item; { t: 'fare' } the bus fare
+ * (prices.js FARE): free while the wallet's pass (`pass`, the real ms it runs out) is live, else paid from a Compass card
+ * in the backpack that covers it (its `bal`, lowest first) or the wallet, and starts a new pass;
  * { t: 'stash', it, u } an item found or grown; { t: 'take', us } items used up; { t: 'pack', us, u } farm
  * produce into a basket; { t: 'sell', shop, us } items to a shop or the researcher out at `now` (researchdata.js), priced at the hour of `now`; { t: 'cast', zone,
  * perfect, d, at, p } rolls the catch and when it bites, refused with a full backpack (`at` where it landed and `p` where it was thrown from, [x, z],
@@ -269,17 +269,15 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       w.owned.push(it.id);
       return { ok: true, c: it.price };
     }
-    case 'ride': {
-      let c = RIDES[a.kind];
-      if (!c) return { ok: false, err: 'bad_item' };
-      const pass = gear?.mods?.ride;
-      if (pass === 'all' || (pass === 'hour' && meter && now - (meter.ride ?? -Infinity) >= HOUR)) {
-        if (pass === 'hour') meter.ride = now;
-        return { ok: true, c: 0, free: true };
-      }
-      if (c > w.cents) return { ok: false, err: 'funds' };
-      w.cents -= c;
-      return { ok: true, c };
+    case 'fare': {
+      if (w.pass > now) return { ok: true, c: 0, free: true, until: w.pass };
+      const fare = fareOf(gear, FARE.cents);
+      const card = bag.items.filter((e) => isCompass(e) && cardBalance(e) >= fare).sort((x, y) => cardBalance(x) - cardBalance(y))[0];
+      if (!card && fare > w.cents) return { ok: false, err: 'funds' };
+      if (card) card.bal = cardBalance(card) - fare;
+      else w.cents -= fare;
+      w.pass = now + FARE.pass;
+      return { ok: true, c: card ? 0 : fare, fare, ...(card ? { card: card.u } : {}), until: w.pass };
     }
     case 'stash': {
       const e = cleanItem(a.it);
@@ -557,6 +555,7 @@ export function cleanState(src, cap = WALLET_MAX) {
   const w = src?.wallet;
   s.wallet.cents = Math.max(0, Math.min(cap, Math.round(Number(w?.cents) || 0)));
   s.wallet.owned = Array.isArray(w?.owned) ? [...new Set(w.owned.filter((id) => BOOK[id] || ROD[id]))] : [];
+  if (Number.isSafeInteger(w?.pass) && w.pass > 0) s.wallet.pass = w.pass;
   const items = Array.isArray(src?.backpack?.items) ? src.backpack.items : [];
   const up = Math.max(0, Math.min(BAG_UPS, Math.floor(Number(src?.backpack?.up)) || 0));
   if (up) s.backpack.up = up;
