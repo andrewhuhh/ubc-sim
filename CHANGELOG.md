@@ -280,6 +280,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 
 ### Fixed
 
+- The API tests no longer fail under CI load. The 70- and 515-writer save tests get room past the 5 s default, so a timed-out test can't leak into the next ones, and liar's dice prepares every player before the first sits, so the scaled start clock can't run out mid-setup.
 - Cars in the outer lane of a wide road no longer drive through a mid-block pedestrian signal on red: the plan and `tools/traffic-check.mjs` now measure a pedestrian signal along the road for every lane, not as a 4 m circle around the road's centre. A car held up for 20 s by a player no longer drives on through a red light: it waits for green, then catches up faster and skips through its timetable's own waits.
 - Walking up to a wandering researcher no longer throws an error every frame.
 - Deploys no longer mix two builds' modules in one tab: each page loads everything from its own release under `r/<sha>/` (`tools/pin-release.mjs`, checked by `tools/pin-check.mjs`). A file of a replaced release answers 410 instead of another build's bytes, a load that overlaps a deploy reloads into the new build, and a tab left open across a deploy gets the update card instead of a broken import.

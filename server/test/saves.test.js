@@ -287,7 +287,7 @@ describe('saves: lost answers and repeated conflicts', () => {
     expect((await server(a)).data.sections.notebook.keys.stats).toEqual({ 'fish.caught': 73, 'bus.rides': 71 });
     await use(a, ({ saves }) => expect(saves.get('stats')).toEqual({ 'fish.caught': 73, 'bus.rides': 71 }));
     expect(a.ls.getItem('ubcsim.saveConflict')).toBeNull();
-  });
+  }, 30000);
 
   it('retires the receipts this device has acknowledged', async () => {
     const a = await boot(device());
@@ -319,7 +319,7 @@ describe('saves: lost answers and repeated conflicts', () => {
     await boot(a);
     expect(await caught(a)).toBe(3);
     expect(JSON.parse(a.ls.getItem('ubcsim.saveConflict')).sections.notebook.stats).toEqual({ 'fish.caught': 3 });
-  });
+  }, 30000);
 
   it('converges after four conflicts in a row once an old client stops writing', async () => {
     const a = await boot(device());
@@ -614,7 +614,7 @@ describe('ledger: tabs, devices and old queues', () => {
     expect(await cents(other)).toBe(370);
     expect(await bag(other)).toEqual(['garlic']);
     expect(queued(a)).toEqual([]);
-  });
+  }, 30000);
 
   it('after a lost answer and a refresh, a uid still means the item the server holds there', async () => {
     const a = await boot(device());
