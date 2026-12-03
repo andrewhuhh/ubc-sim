@@ -9,6 +9,7 @@ Every pull request adds a line under **Unreleased**, in the matching Added / Cha
 ### Added
 
 - Weathering: walls darken a little at the base and carry faint rain streaks under window sills and down from the roofline, concrete and paving pick up the odd gum spot, and asphalt gets soft oil blotches. Shader-only, scaled by `QUALITY.decals`, off on Low; wet puddles are unchanged.
+- Speed limit signs at the 16 posted limits from OpenStreetMap, facing the traffic they apply to.
 - Backpack upgrades at the Bookstore cart: each adds 50 slots to the 500 you start with, from $50 and $50 more each time, up to 2,000. The backpack shows how full it is, and a full backpack points you to the Bookstore.
 - Bus lanes and turn arrows from OpenStreetMap painted on campus roads: red bus lanes with BUS lettering, and an arrow in each turn lane before the junction.
 - Kerbs at crossings from OSM `barrier=kerb`: lowered and flush kerbs get a concrete ramp apron at the road edge, tactile ones a yellow dome pad, raised ones a kerb stone (`world/kerbs.js`).
