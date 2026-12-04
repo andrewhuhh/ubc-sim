@@ -10,12 +10,12 @@ import { propMaterial } from '../kit/socialkit.js';
 import { SHOPS, CARTS, TIMES, SHOP_CHAT } from './shopdata.js';
 import { RESEARCHERS, researcherAt } from './researchdata.js';
 import { Stall, STALLS } from './stall.js';
-import { CATEGORIES, category, nameOf, itemOf, conditionOf } from '../../economy/prices.js';
+import { CATEGORIES, category, nameOf, itemOf, conditionOf, piecePrice } from '../../economy/prices.js';
 import { shopTags, shopMod, satOf, quote, buysItem, GLUT } from '../../economy/actions.js';
 import { hourAt } from '../../core/gametime.js';
 import { serverNow } from '../../net/account.js';
-import { items, sell } from '../../economy/inventory.js';
-import { BOX } from '../../player/cosmeticdata.js';
+import { items, sell, sellPieces, sellQuote } from '../../economy/inventory.js';
+import { BOX, PIECE } from '../../player/cosmeticdata.js';
 import { economy } from '../../net/ledger.js';
 import { money } from '../../economy/wallet.js';
 import { bindings as K } from '../../core/bindings.js';
@@ -191,26 +191,71 @@ export class Shops {
     return true;
   }
 
-  /** Sells backpack items by uid to the shop you're at in one act: the backpack's sell-all and selection. Returns the act's result. */
-  sellList(uids) {
-    const shop = this.near, want = new Set(uids);
-    if (!shop || !want.size) return { ok: false, err: 'bad_shop' };
-    const list = items().filter((e) => want.has(e.u)), r = sell(shop.id, uids);
-    if (!r.ok) return r;
-    stat('shop.sold', list.length);
-    for (const e of list) stat('shop.sold.' + category(e));
-    stat('shop.at.' + shop.id);
-    best('shop.sale', r.c);
-    this.ctx.sound?.chime?.([660, 880, 1046]);
-    const label = list.length > 1 ? list.length + ' items' : nameOf(list[0]);
-    if (shop.research) {
-      this.cast.say(shop.npc, money(r.c) + ' for ' + label + '. Thanks!', 3000);
-      return r;
+  /** Everything a shopkeeper buys from you now: unlocked bag items it takes and unlocked pieces you aren't wearing, with what they pay (glut and gear included). */
+  saleAll(shop) {
+    if (!shop?.stall) return null;
+    const fit = this.ctx.avatar?.look?.fit || {}, worn = new Set(Object.values(fit).filter(Array.isArray).map((f) => f[4]));
+    const us = items().filter((e) => !e.lk && buysItem(shop, e)).map((e) => e.u);
+    const ps = (economy().closet?.pieces || []).filter((x) => !x.lk && !worn.has(x.u) && PIECE[x.id]);
+    const q = us.length ? sellQuote(shop.id, us) : { ok: true, c: 0 };
+    const c = (q.ok ? q.c : 0) + ps.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.w, x.c), 0);
+    return { shop, us, ps: ps.map((x) => x.u), n: us.length + ps.length, c };
+  }
+
+  /** The sale a hold of E at the tray or board would make, or null; quoted at most a few times a second. */
+  quickSale(s) {
+    const t = s?.stall?.focus;
+    if (s?.research || (t?.kind !== 'tray' && t?.kind !== 'board')) return null;
+    const now = performance.now(), c = this.quick;
+    if (c?.shop !== s || now - c.t > 250) this.quick = { shop: s, t: now, sale: this.saleAll(s) };
+    return this.quick.sale?.n ? this.quick.sale : null;
+  }
+
+  /**
+   * Sells a sale ({ shop, us, ps }: saleAll or the backpack's sell-all and pick) to the shop you're at in one batch:
+   * bag items in one sell act, pieces in one piece sale, one ring of the till and one toast. Returns { n, c }.
+   */
+  sellBatch(sale) {
+    const shop = this.near;
+    this.quick = null;
+    if (!shop || !sale || sale.shop !== shop) return { n: 0, c: 0 };
+    let n = 0, c = 0, list = [];
+    if (sale.us?.length) {
+      const want = new Set(sale.us), got = items().filter((e) => want.has(e.u)), r = sell(shop.id, sale.us);
+      if (r.ok) {
+        n += r.n ?? got.length;
+        c += r.c;
+        list = got;
+        for (const e of got) stat('shop.sold.' + category(e));
+      }
     }
-    shop.stall.ring(r.c, label);
-    shop.stall.place(this.ctx.model?.(list[0]));
-    this.ctx.net?.send('shopact', { s: shop.id, k: 'sell', it: { k: list[0].k, id: list[0].id, ...(list[0].kg ? { kg: list[0].kg } : {}) }, c: r.c });
-    return r;
+    if (sale.ps?.length) {
+      const r = sellPieces(shop.id, sale.ps, false);
+      if (r.ok) {
+        n += r.n ?? sale.ps.length;
+        c += r.c;
+      }
+    }
+    if (!n) {
+      this.ctx.toast?.('Nothing sold', 1600);
+      return { n, c };
+    }
+    stat('shop.sold', n);
+    stat('shop.at.' + shop.id);
+    best('shop.sale', c);
+    this.ctx.sound?.chime?.([660, 880, 1046]);
+    this.ctx.toast?.('Sold ' + n + ' for ' + money(c), 2200);
+    const label = n === 1 && list.length === 1 ? nameOf(list[0]) : n + (list.length ? ' items' : ' pieces');
+    if (shop.research) {
+      this.cast.say(shop.npc, money(c) + ' for ' + label + '. Thanks!', 3000);
+      return { n, c };
+    }
+    shop.stall.ring(c, label);
+    if (list.length) {
+      shop.stall.place(this.ctx.model?.(list[0]));
+      this.ctx.net?.send('shopact', { s: shop.id, k: 'sell', it: { k: list[0].k, id: list[0].id, ...(list[0].kg ? { kg: list[0].kg } : {}) }, c });
+    }
+    return { n, c };
   }
 
   /** What the shop you're at pays for a backpack group, for the backpack's Sell buttons. */
@@ -262,7 +307,15 @@ export class Shops {
     const { npc, stall } = this.near, t = stall?.focus;
     const counter = t?.box || t?.rod || t?.bag || t?.kind === 'tray' || t?.kind === 'board';
     const { x, z } = counter ? stall.root.localToWorld(_n.copy(t.at)) : npc;
-    return { key: counter ? t : npc, x, z, prompt, act: () => this.act(), hl: counter ? null : { person: npc } };
+    const hold = this.quickSale(this.near) && { act: () => this.sellAll() };
+    return { key: counter ? t : npc, x, z, prompt, act: () => this.act(), hold, hl: counter ? null : { person: npc } };
+  }
+
+  /** Hold E at the tray or board: sells everything this shop buys in one batch. */
+  sellAll() {
+    const s = this.near;
+    if (!s || this.ctx.busy?.() || !this.quickSale(s)) return false;
+    return this.sellBatch(this.saleAll(s)).n > 0;
   }
 
   get prompt() {
@@ -274,10 +327,11 @@ export class Shops {
     }
     const t = s.stall.focus;
     if (t?.box || t?.rod || t?.bag) return s.stall.prompt;
-    if (t?.kind === 'board') return K.hint('interact') + ' Sell to ' + first(s);
+    const quick = this.quickSale(s), all = quick ? ' · Hold: sell all (' + money(quick.c) + ')' : '';
+    if (t?.kind === 'board') return K.hint('interact') + ' Sell to ' + first(s) + all;
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
-      return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) : first(s) + ' buys ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ');
+      return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) + all : quick ? K.hint('interact') + all.slice(2) : first(s) + ' buys ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ');
     }
     return K.hint('interact') + ' Chat with ' + first(s);
   }
