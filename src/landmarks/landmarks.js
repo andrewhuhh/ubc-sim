@@ -94,7 +94,7 @@ addLandmarks.prepare = (data) => {
     Object.assign(koerner, { H: 4.5, st: 'modern', lh: 20 });
     const { L, W } = o;
     [[10, 1.5], [14, 5.5], [18, 9.5]].forEach(([H, inset], k) => {
-      add(rect(o, -L / 2 + 3 + k * 0.05, L / 2 - 3 - k * 0.05, -W / 2 + 1 - k * 0.05, W / 2 - inset), H, { st: 'glass', y: o.y });
+      add(rect(o, -L / 2 + 3 + k * 0.05, L / 2 - 3 - k * 0.05, -W / 2 + 1 - k * 0.05, W / 2 - inset), H, { st: 'glass', y: o.y, m: 4.5 });
     });
     for (const s of [-1, 1]) add(circle(...at(o, s * (L / 2 - 3.5), -W / 2 + 6), 4, 16), 19.5, { skip: true, y: o.y });
     plan.koerner = o;
