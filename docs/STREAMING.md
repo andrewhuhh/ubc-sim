@@ -1,13 +1,13 @@
 # Chunk-streamed world: design
 
-Status: design for AGA-134, phase 1 (no runtime change yet). Numbers come from [PERF.md](PERF.md) and from a tile analysis of `data/campus.json` and `data/lots.json` at e51e367.
+Design for streaming the world in 512 m tiles (AGA-134). Steps 1 and 2 of the migration plan are done, step 3 is partly done and the map half of step 4 is done; each step notes what shipped. Numbers come from [PERF.md](PERF.md) and from a tile analysis of `data/campus.json` and `data/lots.json` at e51e367.
 
 ## Summary
 
 - Cut the world into **512 m square tiles on one fixed global origin** (the current UBC origin). Each tile ships as its own small data file plus a 129² terrain patch. A small global index carries what must stay global: the road graph for traffic and the crowd, places, sites, stops and landmark spots.
 - A client **tile manager** keeps full detail in tiles within about 600 m of the player, a baked low-detail version out to about 2.5 km, and a skyline impostor beyond. Tiles are parsed and built in a worker and uploaded under a per-frame budget.
 - Builders become **pure functions of a tile's data slice** that return a disposable bundle (objects, collider group, emitter handles). The order-dependent mutations of `data` that run at boot today move into an offline bake.
-- **Step 1 is invisible**: bake the tiles, load every tile at once behind a flag, reassemble today's `data` object and build exactly as now. It can merge alongside the fidelity work.
+- **Step 1 is invisible**: bake the tiles, load every tile at once behind a flag, reassemble today's `data` object and build exactly as now.
 - For UBC alone the win is moderate (an estimated 40% less GPU memory, about half the JS heap and two thirds less world-build time). The real point is that the resident set stops growing with the map, which is what the Lower Mainland needs.
 
 ## What the profile says
@@ -137,7 +137,7 @@ stateDiagram-v2
 
 ## Origin
 
-Keep **one fixed global origin** (the UBCS-25 lesson): every hard-coded coordinate in landmarks, artworks, fishing zones, farm, parking and traffic stays valid, and saved spots keep meaning the same place. Precision is handled by local coordinates, not by moving the origin:
+Keep **one fixed global origin**: every hard-coded coordinate in landmarks, artworks, fishing zones, farm, parking and traffic stays valid, and saved spots keep meaning the same place. Precision is handled by local coordinates, not by moving the origin:
 
 - **Per-tile mesh origins.** Tile geometry is built relative to the tile's corner, with `mesh.position` set to the corner. Float32 vertices then stay sub-millimetre at any distance.
 - **Camera-relative rendering** only when the world reaches about ±16 km: the scene root is offset by minus the current tile's corner whenever the player changes tile, and the camera is placed relative to it. Gameplay, physics and networking stay in absolute JS doubles.
@@ -165,16 +165,16 @@ export function buildLamps(slice, ctx) {   // slice: one tile's records; ctx: sh
 }
 ```
 
-It reads only its slice (plus neighbours' `spill` for queries), writes nothing at module level, registers colliders under the tile's group and keeps every emitter handle. A per-tile builder audit (every builder's global state, whole-map inputs, data mutations and hard-coded coordinates, with file references) is summarised here.
+It reads only its slice (plus neighbours' `spill` for queries), writes nothing at module level, registers colliders under the tile's group and keeps every emitter handle. The per-builder audit is summarised below.
 
-Cross-cutting problems today:
+Cross-cutting problems:
 
 1. **Order-dependent mutation of `data`.** About a dozen steps rewrite `data` in sequence at boot (see the pipeline list above), and Physics and Surface only work after all of them. The bake removes this.
-2. **Registries with no per-owner removal.** Only `buildings.js` gives its colliders a group (`'bld:'+k`). Every other builder registers ungrouped colliders, `tag()` records, `addEmitter` lights and `reserve()` clearances that can never be removed.
+2. **Registries with no per-owner removal.** Only `buildings.js` gives its colliders a group (`'bld:'+k`); other builders register ungrouped colliders, `addEmitter` lights and `reserve()` clearances. `world/owner.js` scopes (step 2) now record colliders and emitters per owner so `release(key)` removes them; `reserve()` clearances still can't be removed.
 3. **Whole-map textures** (cover, grass mask, litter, lamp light `PAINT.uLampTex`, pool rows, storefront sign atlas, map image).
 4. **Whole-set scans**: furniture, vehicles, markings, traffic and the North Shore loop over every item when the focus moves. Trees, lamps, vegetation and grass already use local cells, and `buildings.js` already streams near cells with a budget and eviction.
 5. **Array index as identity**: Interiors pairs `data.buildings[i]` with `physics.list[i]`; the crowd's `Campus` and the tree colliders also key on array position.
-6. **A live leak**: `campus()` in `buildings.js` adds a door emitter per entrance inside the near-cell job, and cells are evicted and rebuilt as you walk, so duplicate emitters accumulate. This should be fixed now, independent of streaming.
+6. **Door-emitter leak** (fixed): rebuilt near cells in `buildings.js` used to add a door emitter per entrance each time; `tools/emitter-check.mjs` now guards it.
 
 Per builder:
 
@@ -208,9 +208,9 @@ Per builder:
 | `drawMap` | One canvas over every feature | Stays global as an offline tile pyramid |
 | `Wildlife` | Grids over all areas, trees, roads | Small change: per-tile add/remove |
 
-### Rule for new detail, from now on
+### Rule for new detail
 
-New builders and new detail in existing builders should already follow this, so streaming doesn't have to unpick it later:
+New builders and new detail in existing builders follow this, so streaming doesn't have to unpick it later:
 
 1. A builder takes data records and returns the objects it made. It doesn't push into or rewrite `data`; derived data goes in a new field or a new returned list.
 2. Pass a collider group to every `colliders.*` call, and keep every `addEmitter` / `reserve` handle in what you return.
@@ -239,10 +239,10 @@ Today every player in a district is in one Durable Object region named `regionNa
 
 ## Migration plan
 
-Small PRs; every step until 8 keeps today's behaviour as the default, so they merge alongside the fidelity threads.
+Small PRs; every step before 8 keeps today's behaviour as the default.
 
 1. **Bake, and load every tile at once behind `?tiles=1`.** `tools/bake-world.mjs` writes `data/world/`. With the flag the client fetches the index and all tiles, reassembles the `data` object and runs today's `buildWorld` unchanged. `tools/world-check.mjs` proves the round trip. Invisible to players. (For this step the bake can slice the raw data without running the mutation chain, since the client still runs it.) *Done: the bake runs in the deploy build and writes `data/world/<district>/index.json` and `t/<i>_<j>.<hash>.json`. Each tile keeps every record's original array index, so the reassembled arrays are identical. Terrain, furniture, entrances, parked cars and the packed vegetation stay in the index for now.*
-2. **Hygiene that needs no tiles**: fix the door-emitter leak; give every `colliders.*` call a group; keep emitter handles; key Interiors, the crowd's `Campus` and tree colliders by id. Adopt the rule above in CREW.md. *Done differently: the door-emitter leak was fixed separately (`tools/emitter-check.mjs`), and the CREW rule is in. Instead of editing about 160 collider and emitter call sites, `world/owner.js` adds ownership scopes: colliders (ungrouped, or under their own group) and emitters registered inside `own(key, fn)` are recorded under `key`, and `release(key)` removes them. Lazy registrations that a builder makes later from `update()` must run inside the same scope, which the tile manager will do. Ids stay as array indices for now: every tile record keeps its original global index, so `data.buildings[i]` and `physics.list[i]` stay aligned when only some tiles are loaded, as long as the tile manager fills sparse arrays by that index.*
+2. **Hygiene that needs no tiles**: fix the door-emitter leak; give every `colliders.*` call a group; keep emitter handles; key Interiors, the crowd's `Campus` and tree colliders by id. Adopt the rule above. *Done differently: the door-emitter leak was fixed separately (`tools/emitter-check.mjs`), and the rule is adopted. Instead of editing about 160 collider and emitter call sites, `world/owner.js` adds ownership scopes: colliders (ungrouped, or under their own group) and emitters registered inside `own(key, fn)` are recorded under `key`, and `release(key)` removes them. Lazy registrations that a builder makes later from `update()` must run inside the same scope, which the tile manager will do. Ids stay as array indices for now: every tile record keeps its original global index, so `data.buildings[i]` and `physics.list[i]` stay aligned when only some tiles are loaded, as long as the tile manager fills sparse arrays by that index.*
 3. **Move the mutation chain into the bake.** Split planning from drawing where needed so the planners run in Node. With `?tiles=1` the client skips the chain. *Deferred: running the whole `buildWorld` in Node showed the chain is not pure data (tree thinning reads `QUALITY.decor`, the farm plan comes from the buildings it removes, landmarks, Nitobe and streets keep module-level plans), so planning data stays global and loaded for now, and only meshes and textures stream. The order is ground first, then landmarks, far building shells and the whole-map canvases. Ground is done: with `?tiles=1`, `world/tiles.js` (`TileLayer`) builds the road and area mesh per 512 m tile within `max(400, lampFar + 128)` m of the player, at most 3 ms a frame, and disposes tiles 128 m past that; the same roads and areas are painted into the ground-cover texture so the distance still shows them. The ground cover (53 MB) is next: with the flag the whole-map cover drops to a quarter of the resolution and `world/nearcover.js` paints full-resolution cover for the 3×3 tiles around the player into one canvas that repeats every 3 tiles, so crossing a tile edge repaints only the tiles that came into range. The grass mask (18 MB) uses the same near texture and no whole-map mask at all, since grass only draws within a few hundred metres.*
 4. **Per-tile textures**: cover, grass mask, lamp light, litter, pool rows, sign atlas. The map becomes an offline pyramid. *Map done (applies without the flag): `tools/bake-map.mjs` runs the steps that change what the map shows (real trees, farm, pool decks, sidewalks, landmark edits) in Node with `@napi-rs/canvas`, draws the map with the browser's `drawMap` and cuts it into 256 px WebP tiles over 5 levels (level 0 is the old 0.7 px/m image, pixel for pixel; levels 2 and up also cover the far terrain). `ui/maptiles.js` loads the tiles a view needs, draws a loaded ancestor while a tile loads, keeps the coarsest level and drops the rest 2 s after their last draw. Activity icons go through `mapIcon` and are drawn on top at map scale. Without a bake (a plain static server) the game falls back to the whole-map canvas.*
 5. **Convert builders** to `build(slice, ctx) → bundle`, a few per PR, cheapest first: markings, yards, furniture, vehicles, POIs, lamps, vegetation, trees, grass, roads/areas, building far shells, storefronts, landmarks and sites, terrain last.
@@ -273,6 +273,6 @@ These are planning estimates, not measurements; step 6 is where they get measure
 - **Seams.** Clipped ground ribbons, terrain skirts and cover textures must meet exactly; cross-tile buildings must collide from both sides (`spill`).
 - **Hitches.** Building and uploading tiles while moving fast (driving, slinging, the drone) can stall frames. The budget, worker building and prefetch along the velocity vector are the mitigations; the existing hitch log in `core/diag.js` measures it.
 - **Shader variants.** Any per-tile material that changes defines recompiles mid-game. Tiles must share programs, and warm-up must cover a tile's materials.
-- **Parallel work.** The fidelity threads are adding detail to the same builders. The CREW rule above keeps new code tile-safe; the conversions in step 5 go one builder per PR to keep conflicts small.
+- **Parallel work.** Other work keeps adding detail to the same builders. The rule above keeps new code tile-safe; the conversions in step 5 go one builder per PR to keep conflicts small.
 - **Gameplay that assumes the whole map exists**: labels, the map, crowd routes, wildlife spawns and fishing all read whole-map data today. Each one has to read from the index or tolerate missing tiles.
 - **Safari**: `OffscreenCanvas` in workers needs Safari 16.4+, and iOS has no GPU timer or heap API to measure with.
