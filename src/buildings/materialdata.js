@@ -17,6 +17,7 @@ export const SKINS = [
   { id: 'metal-seam', tile: [3.6, 3.6], ref: '#8d9395' },
   { id: 'wood', tile: [2.4, 2.4], ref: '#a77a50' },
   { id: 'fibre-cement', tile: [4.8, 4.8], ref: '#a9aaa5' },
+  { id: 'pavers', tile: [3.6, 3.6], ref: '#c3bfb6' },
 ];
 
 export const SKIN = Object.fromEntries(SKINS.map((s, i) => [s.id, i + 1]));
@@ -39,6 +40,7 @@ export const MATERIALS = {
   'metal-seam': { skin: 'metal-seam', style: 'modern', color: '#8d9395' },
   wood: { skin: 'wood', style: 'timber', color: '#a77a50' },
   'fibre-cement': { skin: 'fibre-cement', style: 'standard', color: '#a9aaa5' },
+  pavers: { skin: 'pavers', style: 'standard', color: '#c3bfb6' },
 };
 
 export const WINDOWS = { punched: 'standard', ribbon: 'modern', curtain: 'glass', gothic: 'gothic', timber: 'timber' };
@@ -57,6 +59,18 @@ export const STYLE_DEFAULTS = {
   glass: [['curtain', 1]],
   gothic: [['stone', 1]],
   timber: [['wood', 1]],
+};
+
+// Ground: the OSM surface of a path or road to the ground it draws. Each value is a keyed ground colour the
+// ground shader recognises (render/paint.js uSurfCol): gravel and dirt use the paving texture's channels, sett
+// the plaza setts, and pavers, boards and granite sample the skin of the same name below.
+export const GROUND_KEYS = { gravel: '#a99a80', dirt: '#ab987e', sett: '#d4cec3', pavers: '#c3bfb6', boards: '#a77a50', granite: '#b8b1a1' };
+export const GROUND_SKINS = { pavers: 'pavers', boards: 'wood', granite: 'stone' };
+export const PATH_SURFACES = {
+  paving_stones: 'pavers', sett: 'sett', unhewn_cobblestone: 'sett', cobblestone: 'sett', stone: 'granite', stepping_stones: 'granite',
+  gravel: 'gravel', fine_gravel: 'gravel', pebblestone: 'gravel', compacted: 'gravel',
+  dirt: 'dirt', ground: 'dirt', earth: 'dirt', unpaved: 'dirt', woodchips: 'dirt', sand: 'dirt', rock: 'dirt',
+  wood: 'boards',
 };
 
 // Per-building picks, first match wins: { re } tests the OSM name, { id } the OSM id. mat is a MATERIALS key;

@@ -10,7 +10,7 @@ The campus material library: shared wall skins (tiling textures), materials that
   - `FACADES`: per-building picks, first match wins, by OSM name (`re`) or id (`id`), with optional `color` and `windows` (a `WINDOWS` key).
   - `MATERIAL_TAGS`: OSM `building:material` values to materials.
   - `STYLE_DEFAULTS`: the weighted draw for buildings nothing names, seeded by the building id.
-- `render/skins.js`: the skin shaders, baked once at boot (from `bakeTextures`) into one `WebGLArrayRenderTarget` of 512 px layers with mipmaps, about 15 MB of GPU memory for 11 layers. `SKIN` holds the shared uniforms and `SKIN_GLSL` declares `skinSample( skin, metres )`, which returns the albedo multiplier (1 = the ref colour's look) and a height for bump.
+- `render/skins.js`: the skin shaders, baked once at boot (from `bakeTextures`) into one `WebGLArrayRenderTarget` of 512 px layers with mipmaps, about 17 MB of GPU memory for 12 layers. `SKIN` holds the shared uniforms and `SKIN_GLSL` declares `skinSample( skin, metres )`, which returns the albedo multiplier (1 = the ref colour's look) and a height for bump.
 - `buildings/materials.js`: `materialFor(b, base, wall)` picks a building's material; `skinFlag(skin)` packs a skin into a facade flag; `libraryMaterial(id, { vertexColors, roughness })` is a shared paint material wearing a library material for any other geometry.
 
 ## Skins
@@ -27,6 +27,7 @@ The campus material library: shared wall skins (tiling textures), materials that
 | metal-seam | standing seam zinc, 450 mm seams | 3.6 m |
 | wood | 120 mm vertical cedar boards, knots, butt joints | 2.4 m |
 | fibre-cement | 1.2 x 2.4 m panels, reveals, exposed fasteners | 4.8 m |
+| pavers | 300 x 150 mm concrete unit pavers, running bond, three greys | 3.6 m |
 
 Glass curtain walls stay on the `glass` facade style and its curtain texture (`render/bake.js`).
 
@@ -53,6 +54,10 @@ const mat = libraryMaterial('concrete-board');
 The skin is box-projected in world metres, so geometry needs no UVs. Calls with the same id and options return the same material, so merged or instanced meshes share a draw. With `{ vertexColors: true }` the colour comes from the vertices: a vertex coloured with the material's `color` shows the skin as designed, other colours tint it. Don't dispose a library material.
 
 **A new skin.** Add a `SKINS` row and a `MATERIALS` row in `materialdata.js` and a shader body under the same id in `render/skins.js` (`BODIES`). Bodies get `vUv`, `uTile` (metres) and the periodic noise helpers, and end with `outSkin( srgbColour, height )`. Keep every pattern periodic over `tile` so the layer tiles. Each layer adds about 1.4 MB of GPU memory.
+
+## Ground
+
+Paths and roads draw their OSM `surface` tag (`PATH_SURFACES` in `materialdata.js`): `paving_stones` gets the `pavers` skin (Main Mall's 300 x 150 mm grey concrete pavers), `wood` gets boardwalk boards (the `wood` skin), `stone` and `stepping_stones` get granite (the `stone` skin), setts get the plaza setts, and gravel, compacted and dirt surfaces get the paving texture's gravel and dirt channels. Each ground surface is a keyed vertex colour in `GROUND_KEYS`, which the ground shader in `render/paint.js` (`uSurfCol`) recognises; the skin-backed keys are listed in `GROUND_SKINS` and sample the same skin array as the walls, world-projected. To give a new path surface a look, map it in `PATH_SURFACES`; to add a skin-backed ground, add a key to both `GROUND_KEYS` and `GROUND_SKINS`.
 
 ## Looks and quality
 

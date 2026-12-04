@@ -208,6 +208,25 @@ void main() {
   float v = .69 + .035 * ( tone - .5 ) + .025 * ( grain( uv, 3. ) - .5 ) + .01 * ( nz( uv, 90. ) - .5 );
   outSkin( mix( vec3( v, v * .995, v * .97 ) * ( 1. - .25 * fast ), vec3( .16 ), rev ), .6 - .55 * rev - .2 * fast );
 }`,
+
+  // Concrete unit pavers 300 x 150 mm in running bond, three grey tones, sanded joints and a soft chamfer (Main Mall).
+  pavers: `
+void main() {
+  vec2 uv = vUv, p = uv * uTile;
+  vec2 size = vec2( .3, .15 );
+  float row = floor( p.y / size.y );
+  float off = .5 * size.x * mod( row, 2. );
+  float cell = floor( ( p.x - off ) / size.x );
+  vec2 f = vec2( ( p.x - off ) / size.x - cell, fract( p.y / size.y ) );
+  float tone = hash( vec2( mod( cell, uTile.x / size.x ), row ) + 5.5 );
+  vec2 e = min( f, 1. - f ) * size;
+  float j = joint( min( e.x, e.y ), .003, .0012 );
+  float bevel = joint( min( e.x, e.y ), .009, .003 ) - j;
+  float v = tone < .33 ? .68 : tone < .8 ? .73 : .63;
+  v *= .94 + .1 * grain( fract( uv + tone * .31 ), 9. ) + .03 * ( nz( uv, 110. ) - .5 );
+  v -= .05 * smoothstep( .6, .9, nz( uv, 3. ) );
+  outSkin( mix( vec3( v, v * .99, v * .96 ) * ( 1. - .08 * bevel ), vec3( .42, .40, .37 ), j ), .6 - .55 * j - .15 * bevel );
+}`,
 };
 
 export const SKIN = {
