@@ -12,6 +12,7 @@ export const GAIT = {
   hero: ['idle', 0, true],
   wave: ['idle', 0],
   ready: ['ready', 0],
+  floor: ['floorSit', 0],
 };
 
 /** Pose keys laid over the idle animation: fists on hips, feet apart, chin up. */
@@ -19,6 +20,9 @@ export const HERO = { spX: -0.06, chX: -0.08, hdX: -0.12, hdY: 0.15, thX0: 0.02,
 
 /** The movement state's pose byte for the hero keys (0 to 2 are standing, crouched and sliding). */
 export const HERO_BYTE = 3;
+
+/** The sit mode's pose byte for sitting on the ground (the floor-sit emote); 1 is a bench and 0 any other seat. */
+export const FLOOR_BYTE = 2;
 
 /** The pose bytes for a wall-run with the wall on the right and on the left. */
 export const WALL_BYTE = { right: 4, left: 5 };

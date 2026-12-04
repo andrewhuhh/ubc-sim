@@ -23,6 +23,7 @@ export const PASSIVE = [
     text: (key, touch) => (touch || !key ? 'Turn on fun movement mode in Settings' : 'Press ' + key + ' to turn on fun movement mode'),
   },
   { id: 'bike', when: { since: 45 }, skip: { used: 'bike', stat: 'bike.m' }, key: 'bike', text: keyed((key) => 'Press ' + key + ' to summon your bicycle') },
+  { id: 'emotekey', when: { since: 90 }, skip: { used: 'emote' }, key: 'emote', topic: 'emotes', text: keyed((key) => 'Hold ' + key + ' to emote') },
   { id: 'slide', when: { now: 'running' }, skip: { now: 'sliding' }, key: 'crouch', text: keyed((key) => 'Press ' + key + ' while running to slide') },
   { id: 'kick', when: { now: 'scooting' }, skip: { stat: 'scooter.kick' }, key: 'sprint', text: keyed((key) => 'Press ' + key + ' to kick for a burst of speed') },
   { id: 'car', when: { now: 'carNear' }, skip: { stat: 'drive.m' }, key: 'interact', text: keyed((key) => 'Press ' + key + ' by a car door to drive around') },

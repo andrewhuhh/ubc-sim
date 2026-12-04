@@ -1,23 +1,30 @@
 import { pushEsc, popEsc } from '../../core/escape.js';
-import { icon } from '../../ui/kit/icons.js';
+import { icon } from './icons.js';
 
 const HOLD_MS = 220;
 const STEP_PX = 80;
+/** On the ring, the pointer travel that picks a direction and the most it banks. */
+const AIM_PX = 40;
+const AIM_MAX = 120;
 
 /**
- * The rod quickswap: holding the rod key opens a strip of every rod the player owns. The mouse (sideways) or the
- * wheel moves the pick, a number key or a click equips at once, letting go of the rod key equips the pick and Esc
- * or the right button cancels. A tap shorter than HOLD_MS stays a tap.
+ * A hold-to-pick quickswap (the rods, the emote wheel): holding a key opens the choices. The mouse or the wheel moves
+ * the pick, a click confirms at once, letting go of the key confirms the pick and Esc or the right button cancels.
+ * A tap shorter than HOLD_MS stays a tap. The strip lays the choices in a row, moves the pick sideways and takes
+ * number keys; the ring lays them clockwise from the top, picks by the pointer's direction and reads no letter or
+ * number key, so it works with a modifier held.
  */
-export class RodSwap {
-  constructor({ hud }) {
+export class QuickSwap {
+  constructor({ hud, id, verb, ring = false }) {
     const el = (this.el = document.createElement('div'));
-    el.id = 'rod-swap';
+    el.id = id;
+    el.className = 'quickswap' + (ring ? ' ring' : '');
     el.hidden = true;
-    el.innerHTML = '<b class="rs-name"></b><div class="rs-row"></div><div class="ui-legend"><span><kbd>LMB</kbd> Equip</span><span><kbd>Esc</kbd> Cancel</span></div>';
+    el.innerHTML = '<b class="qs-name"></b><div class="qs-row"></div><div class="ui-legend"><span><kbd>LMB</kbd> ' + verb + '</span><span><kbd>Esc</kbd> Cancel</span></div>';
     hud.append(el);
-    this.name = el.querySelector('.rs-name');
-    this.row = el.querySelector('.rs-row');
+    this.ring = ring;
+    this.name = el.querySelector('.qs-name');
+    this.row = el.querySelector('.qs-row');
     this.list = null;
     this.timer = 0;
     this.esc = () => {
@@ -31,7 +38,7 @@ export class RodSwap {
       return true;
     };
     addEventListener('keydown', (e) => {
-      if (!this.list) return;
+      if (!this.list || this.ring) return;
       const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1];
       if (n && +n <= this.list.length) {
         live(e);
@@ -44,6 +51,7 @@ export class RodSwap {
     addEventListener('mousemove', (e) => {
       if (!this.list || !document.pointerLockElement) return;
       e.stopImmediatePropagation();
+      if (this.ring) return this.aim(e.movementX, e.movementY);
       this.dx += e.movementX;
       while (Math.abs(this.dx) >= STEP_PX) {
         const d = Math.sign(this.dx);
@@ -63,7 +71,7 @@ export class RodSwap {
       this.close(false);
     });
     this.row.addEventListener('pointerover', (e) => {
-      const i = e.target.closest('.rs-slot')?.dataset.i;
+      const i = e.target.closest('.qs-slot')?.dataset.i;
       if (i !== undefined) this.select(+i);
     });
   }
@@ -94,17 +102,33 @@ export class RodSwap {
     this.timer = 0;
   }
 
-  /** Shows `list` ({ id, name, icon }) with `at` the rod in hand; `pick(id)` runs on a confirmed choice. */
+  /** Shows `list` ({ id, name, icon or img }) with `at` the current choice; `pick(id)` runs on a confirmed choice. */
   show(list, at, pick) {
     this.list = list;
     this.pick = pick;
     this.at = at;
-    this.dx = 0;
-    this.row.innerHTML = list.map((r, i) => '<button type="button" class="rs-slot" data-i="' + i + '" aria-label="' + r.name + '"><span class="rs-disc"><img alt="" src="' + r.icon + '"></span>'
-      + (i === at ? '<i class="rs-cur">' + icon('check', 'sm') + '</i>' : '') + '<kbd class="ui-key sm ink">' + (i + 1) + '</kbd></button>').join('');
+    this.dx = this.dy = 0;
+    this.row.innerHTML = list.map((r, i) => '<button type="button" class="qs-slot" data-i="' + i + '" aria-label="' + r.name + '"' + (this.ring ? ' style="--qs-a: ' + (360 * i) / list.length + 'deg"' : '') + '><span class="qs-disc">'
+      + (r.img ? '<img alt="" src="' + r.img + '">' : icon(r.icon, 'lg')) + '</span>'
+      + (i === at && !this.ring ? '<i class="qs-cur">' + icon('check', 'sm') + '</i>' : '') + (this.ring ? '' : '<kbd class="ui-key sm ink">' + (i + 1) + '</kbd>') + '</button>').join('');
     this.select(at);
     this.el.hidden = false;
     pushEsc(this.esc);
+  }
+
+  /** Ring pointer travel: the banked direction picks the slot it points at. */
+  aim(x, y) {
+    this.dx += x;
+    this.dy += y;
+    const d = Math.hypot(this.dx, this.dy);
+    if (d > AIM_MAX) {
+      this.dx *= AIM_MAX / d;
+      this.dy *= AIM_MAX / d;
+    }
+    if (d < AIM_PX) return;
+    const n = this.list.length, a = Math.atan2(this.dx, -this.dy) / (Math.PI * 2);
+    const i = Math.round((a + 1) * n) % n;
+    if (i !== this.i) this.select(i);
   }
 
   move(d) {
@@ -113,7 +137,7 @@ export class RodSwap {
 
   select(i) {
     this.i = i;
-    this.row.querySelectorAll('.rs-slot').forEach((s, j) => s.classList.toggle('on', j === i));
+    this.row.querySelectorAll('.qs-slot').forEach((s, j) => s.classList.toggle('on', j === i));
     this.name.textContent = this.list[i].name;
   }
 
