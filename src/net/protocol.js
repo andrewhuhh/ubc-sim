@@ -90,6 +90,7 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
  * @typedef {{ name?: string, look?: Look, dry?: boolean }} ProfileRequest  PUT /api/profile; dry checks the name only and answers { name }
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
  * @typedef {{ token: string }} ConsumeRequest  POST /api/auth/consume, answered like SessionResponse with `switched` for `created`
+ * POST /api/auth/logout (no body) deletes this browser's session and answers 200 { ok } with an expired cookie.
  * @typedef {{ error: string, version?: number, retryAt?: number }} ErrorResponse  any 4xx/5xx; a name refused by PUT /api/profile is bad_name, name_blocked or name_cooldown (with retryAt)
  */
 

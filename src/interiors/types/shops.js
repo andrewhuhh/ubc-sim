@@ -59,7 +59,7 @@ override({ test: (b) => SITES.has(b) && !OWNED.has(typeOf(b)) && !HOMES.test(b.n
     const [cs, ct] = at(0, D / 2);
     room.solid(cs, ct, -0.4, 0, W + 2 * T, D + T, rot, RIM);
     const [ds, dt] = at(u.doorA, 0);
-    const door = room.door(ds, dt, { w: u.doorW, h: 2.25 });
+    const door = room.door(ds, dt, { w: u.doorW, h: 2.25, frame: false });
     if (door) gaps.push(door);
     const xs = [], ts = [];
     for (const [a, d] of [[-W / 2, 0], [W / 2, 0], [W / 2, D], [-W / 2, D]]) { const [s, t] = at(a, d); xs.push(s); ts.push(t); }

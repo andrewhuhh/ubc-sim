@@ -1,16 +1,21 @@
-// The account block in the phone's Settings (Online tab): the player's name, who is signed in, when progress last
-// synced, and "Save your progress", which attaches an email to the guest account with a magic link.
+// The account block in the phone's Settings (Online tab). A guest sees their name, sync status and the email form,
+// whose one-time link saves the guest's progress to that email or signs in to the account that already has it.
+// A signed-in player sees their email, sync status and Sign out, which starts this device over as a new guest.
 import { account, onAccount, requestLink } from '../../net/account.js';
-import { sync, onSync } from '../../net/saves.js';
+import { sync, onSync, signOut } from '../../net/saves.js';
+import { allowLeave } from '../../core/keyguard.js';
 import { formatDuration, MINUTE, HOUR } from '../../core/realtime.js';
 import { nameField } from './namefield.js';
 
 const NOTES = {
-  sent: 'Check your email for the link.',
+  sent: "Link sent. If that email has an account, signing in replaces this guest's progress.",
   bad_email: "That email doesn't look right.",
   rate_limited: 'Too many tries. Try again later.',
   failed: "Couldn't send the link. Try again later.",
+  unsynced: 'Not synced yet. Try again in a moment.',
+  out_failed: "Couldn't sign out. Try again later.",
 };
+const HINT = 'Works on any device.';
 
 const ago = (t) => {
   const d = Date.now() - t;
@@ -33,21 +38,32 @@ export function mountAccount(pane, ctx) {
     '<div class="ui-row acct-form"><label for="acct-name">Name</label><input id="acct-name" class="ui-input" maxlength="18" autocomplete="off" spellcheck="false" enterkeyhint="done"><button class="ui-btn" type="button">Save</button></div>' +
     '<p class="name-note" hidden></p>' +
     '<div class="ui-row acct-on"><b class="acct-email"></b><span class="acct-sync"></span></div>' +
-    '<form class="ui-row acct-form"><input class="ui-input" type="email" name="email" placeholder="Email to save progress" autocomplete="email" spellcheck="false" required aria-label="Email"><button class="ui-btn" type="submit">Send link</button></form>' +
-    '</div><p class="acct-note" hidden></p>';
+    '<div class="ui-row acct-guest"><span>Save progress or sign in</span></div>' +
+    '<form class="ui-row acct-form"><input class="ui-input" type="email" name="email" placeholder="Email" autocomplete="email" spellcheck="false" required aria-label="Email"><button class="ui-btn" type="submit">Send link</button></form>' +
+    '</div><p class="acct-note" hidden></p>' +
+    '<div class="ui-btns acct-out"><button class="ui-btn" type="button" data-out="ask">Sign out</button></div>' +
+    '<div class="ui-btns acct-out acct-ask" hidden><span>Sign out? You\'ll play as a new guest.</span><button class="ui-btn" type="button" data-out="cancel">Cancel</button><button class="ui-btn danger" type="button" data-out="go">Sign out</button></div>';
   pane.append(el);
   const form = el.querySelector('form'), input = form.elements.email, button = form.querySelector('button'), note = el.querySelector('.acct-note');
-  const who = el.querySelector('.acct-email'), when = el.querySelector('.acct-sync');
+  const who = el.querySelector('.acct-email'), when = el.querySelector('.acct-sync'), guest = el.querySelector('.acct-guest');
+  const out = el.querySelector('.acct-out'), ask = el.querySelector('.acct-ask'), go = ask.querySelector('[data-out="go"]');
   const nameRow = el.querySelector('#acct-name').parentNode;
   const syncName = nameField(nameRow.querySelector('input'), nameRow.querySelector('button'), el.querySelector('.name-note'), ctx);
+  let said = null, asking = false;
   const show = (text) => {
-    note.textContent = text || '';
-    note.hidden = !text;
+    said = text;
+    render();
   };
   const render = () => {
-    form.hidden = !account.online || !!account.email;
+    const signedIn = !!account.email, offerLink = account.online && !signedIn;
+    form.hidden = guest.hidden = !offerLink;
     who.textContent = account.email || 'Guest';
     when.textContent = synced();
+    out.hidden = !signedIn || asking;
+    ask.hidden = !signedIn || !asking;
+    const text = said || (offerLink ? HINT : '');
+    note.textContent = text;
+    note.hidden = !text;
     syncName();
   };
   form.addEventListener('submit', async (e) => {
@@ -57,6 +73,23 @@ export function mountAccount(pane, ctx) {
     button.disabled = false;
     show(NOTES[result]);
     if (result === 'sent') input.value = '';
+  });
+  el.addEventListener('click', async (e) => {
+    const step = e.target.closest('[data-out]')?.dataset.out;
+    if (!step) return;
+    if (step !== 'go') {
+      asking = step === 'ask';
+      return show(null);
+    }
+    go.disabled = true;
+    const result = await signOut();
+    if (result === 'ok') {
+      allowLeave();
+      return location.reload();
+    }
+    go.disabled = false;
+    asking = false;
+    show(NOTES[result === 'unsynced' ? 'unsynced' : 'out_failed']);
   });
   onAccount(render);
   onSync(render);
