@@ -1,5 +1,6 @@
 import { override } from '../templates.js';
 import { bake, partition, floor } from '../kits/place.js';
+import { baseOf } from '../../world/terrain.js';
 
 const CONCRETE = '#9a968c';
 const MAPLE = '#d8b77a';
@@ -11,7 +12,8 @@ const DRUMS = [[-31, -3], [-31, 3], [31, -3], [31, 3]];
 const put = (room, kind, s, t, level, opts) => DRUMS.every(([ds, dt]) => Math.hypot(s - ds, t - dt) > 4.8) && bake(room, kind, s, t, level, opts);
 
 override({ id: 2114 }, (room, entry) => {
-  const L = entry.frame.L / 2 - 1, W = entry.frame.W / 2 - 1, top = entry.H - 0.4;
+  room.H = Math.min(entry.H, baseOf(entry.b) + entry.b.H - entry.y);
+  const L = entry.frame.L / 2 - 1, W = entry.frame.W / 2 - 1, top = room.H - 0.4;
   room.shell({ wall: '#d8d2c4', floor: '#7c8494', ceiling: CONCRETE, windows: true, band: [0.8, 3.4] });
   for (let t = -W + 1.5; t < W - 1; t += 3) room.box(0, t, top - 0.08, 2 * L - 1, 0.05, 0.16, '#f4f6ff', { mat: 'glow' });
   for (let s = -L + 3; s < L - 1; s += 6) room.box(s, 0, top - 0.55, 0.4, 0.5, 2 * W, CONCRETE);
