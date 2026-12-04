@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { makeBodies } from '../../npc/npcbody.js';
-import { GROUND } from '../../world/terrain.js';
 import { at } from '../../landmarks/landmarks.js';
 import { colliders, ARCH } from '../../world/colliders.js';
 import { merge, canvasTex } from './clubkit.js';
@@ -31,15 +30,14 @@ export const keyChip = (id, label) => '<span class="vk-key" data-touch="' + K.co
 
 export class Site {
   constructor(ctx, match, f) {
-    const it = ctx.interiors.items.find(match);
-    ctx.interiors.doorsFor(it);
+    const it = ctx.interiors.find(match);
     this.ctx = ctx;
     this.it = it;
     this.f = f;
     this.o = it.frame;
     this.ux = Math.cos(this.o.a);
     this.uz = Math.sin(this.o.a);
-    this.y = it.floor + GROUND + (it.spec.levels?.[f] ?? 0);
+    this.y = it.y + (it.levels[f] ?? 0);
     this.group = new THREE.Group();
     this.group.position.set(this.o.x, this.y, this.o.z);
     this.group.rotation.y = -this.o.a;
@@ -63,7 +61,7 @@ export class Site {
 
   get here() {
     const P = this.ctx.player.pos;
-    return this.ctx.interiors.inside?.it === this.it && Math.abs(P.y - this.y) < 1.6;
+    return this.ctx.interiors.inside === this.it && Math.abs(P.y - this.y) < 1.6;
   }
 
   within(r, s0, s1, t0, t1) {
@@ -92,7 +90,7 @@ export class Site {
   }
 
   show() {
-    this.group.visible = this.ctx.interiors.inside?.it === this.it;
+    this.group.visible = this.ctx.interiors.inside === this.it;
     return this.group.visible;
   }
 }
