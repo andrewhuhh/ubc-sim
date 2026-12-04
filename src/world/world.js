@@ -30,6 +30,7 @@ import { DISTRICT } from '../core/district.js';
 import { addBuildings } from '../buildings/buildings.js';
 import { planSupports } from '../buildings/supports.js';
 import { addStorefronts } from '../buildings/storefronts.js';
+import { pathColor } from '../buildings/materials.js';
 import { indexLots } from './lotdata.js';
 import { addYards } from './yards.js';
 import { addKerbside } from './kerbside.js';
@@ -365,7 +366,7 @@ export function buildWorld(data, renderer) {
   const roadColor = (road) => {
     const m = (road.p.length >> 2) << 1, x = road.p[m], z = road.p[m + 1];
     const wild = road.t === 'path' && (road.w <= 2 || woods.some(([r, x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInRing(r, x, z)));
-    return wild ? trail : roadColors[road.t];
+    return pathColor(road) || (wild ? trail : roadColors[road.t]);
   };
   const drawGround = (B, areas, roads) => {
     const D = terrain.drape(B);
