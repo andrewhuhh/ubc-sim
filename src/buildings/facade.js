@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { paintMaterial, PAINT } from '../render/paint.js';
 import { GLASS, GLASS_GLSL } from '../render/glass.js';
 import { WEATHERING, WEATHER_DECL } from '../render/weathering.js';
+import { SKIN, SKIN_GLSL } from '../render/skins.js';
+import { SKIN_STEP } from './materialdata.js';
 
 export const FACADE_STYLES = { standard: 0, modern: 1, glass: 2, gothic: 3, timber: 4, house: 5 };
 export const FLAG = { storefront: 1, alt: 2, shutters: 4, pairs: 8 };
@@ -21,9 +23,8 @@ const FRAG_DECL = [
   'flat varying vec2 vSeed;',
   'uniform float uGlow;',
   'uniform float uFacTex;',
-  'uniform sampler2D uBrickTex;',
+  SKIN_GLSL,
   'uniform sampler2D uCurtainTex;',
-  'uniform vec2 uBrickTile;',
   'uniform vec2 uCurtainTile;',
   'float facBrick = 0.0;',
   'float facBH = 0.0;',
@@ -118,7 +119,7 @@ const FRAG_DECL = [
   '  float seed = vSeed.x, flag = vSeed.y;',
   '  float alt = fBit( flag, 2.0 );',
   '  #if FAC == 3',
-  '  {',
+  '  if ( facBrick < 0.5 ) {',
   '    float rh = 0.42, row = floor( p.y / rh );',
   '    float bw = 0.75 + 0.35 * fHash( vec2( row, seed ) );',
   '    float bu = p.x / bw + fHash( vec2( row * 1.7, seed + 2.0 ) );',
@@ -139,16 +140,16 @@ const FRAG_DECL = [
   '    col *= 1.0 - 0.12 * fGrid( p.x, 1.5, 0.01, w.x ) * detail;',
   '  }',
   '  #elif FAC == 1',
-  '  col *= 1.0 - ( 0.05 * fGrid( p.y, 0.6, 0.012, w.y ) + 0.1 * fGrid( p.x, 2.4, 0.012, w.x ) ) * detail;',
-  '  col *= mix( 1.0, 0.96 + 0.05 * fHash( floor( p / vec2( 2.4, 1.2 ) ) + seed ), detail );',
+  '  if ( facBrick < 0.5 ) col *= 1.0 - ( 0.05 * fGrid( p.y, 0.6, 0.012, w.y ) + 0.1 * fGrid( p.x, 2.4, 0.012, w.x ) ) * detail;',
+  '  if ( facBrick < 0.5 ) col *= mix( 1.0, 0.96 + 0.05 * fHash( floor( p / vec2( 2.4, 1.2 ) ) + seed ), detail );',
   '  #elif FAC == 4',
-  '  {',
+  '  if ( facBrick < 0.5 ) {',
   '    float bi = floor( p.x / 0.16 );',
   '    col *= mix( 1.0, 0.88 + 0.2 * fHash( vec2( bi, floor( p.y / 2.8 ) ) + seed ), detail );',
   '    col *= 1.0 - 0.18 * fGrid( p.x, 0.16, 0.006, w.x ) * detail;',
   '  }',
   '  #elif FAC == 5',
-  '  {',
+  '  if ( facBrick < 0.5 ) {',
   '    float f = fract( p.y / 0.19 );',
   '    col *= mix( 1.0, mix( 0.74, 1.0, smoothstep( 0.0, 0.22, f ) ), detail );',
   '  }',
@@ -363,8 +364,6 @@ export const ROOM = { uRoomDay: { value: new THREE.Vector3(0.54, 0.6, 0.66) }, u
 
 export const GROUNDED = {
   uFacTex: PAINT.uTexOn,
-  uBrickTex: { value: null },
-  uBrickTile: { value: new THREE.Vector2(1, 1) },
   uCurtainTex: { value: null },
   uCurtainTile: { value: new THREE.Vector2(1, 1) },
 };
@@ -379,14 +378,15 @@ const COLOR = [
   '  float sg = dot( ex.xz, tc ) * dFdx( vWall.x ) + dot( ey.xz, tc ) * dFdy( vWall.x ) < 0.0 ? -1.0 : 1.0;',
   '  facRay = vec3( dot( vw.xz, tc ) * sg, vw.y, -dot( vw, nw ) );',
   '}',
-  '#if FAC == 0',
-  'if ( uFacTex > 0.5 ) {',
-  '  vec4 bt = texture2D( uBrickTex, vWall / uBrickTile );',
-  '  diffuseColor.rgb = pow( bt.rgb, vec3( 2.2 ) ) * diffuseColor.rgb / vec3( 0.3, 0.1, 0.05 );',
-  '  facBrick = 1.0;',
-  '  facBH = bt.a * 0.03;',
+  '{',
+  '  float skin = floor( vSeed.y / ' + SKIN_STEP.toFixed(1) + ' + 0.01 );',
+  '  if ( uFacTex > 0.5 && skin > 0.5 ) {',
+  '    vec4 st = skinSample( skin, vWall );',
+  '    diffuseColor.rgb *= st.rgb;',
+  '    facBrick = 1.0;',
+  '    facBH = st.a * 0.03;',
+  '  }',
   '}',
-  '#endif',
   'facade( diffuseColor.rgb );',
   '#if FAC == 2',
   'if ( uFacTex > 0.5 ) {',
@@ -409,7 +409,7 @@ export function facadeMaterial(style) {
     base(shader, renderer);
     shader.uniforms.uGlow = GLOW;
     Object.assign(shader.uniforms, ROOM);
-    Object.assign(shader.uniforms, GROUNDED, GLASS, WEATHERING);
+    Object.assign(shader.uniforms, GROUNDED, GLASS, WEATHERING, SKIN);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = aWall;\nvFac = aFacade;\nvSeed = aSeed;');
