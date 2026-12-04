@@ -1,4 +1,4 @@
-import { gameAt, tideAt } from '../../core/gametime.js';
+import { gameAt, tideState } from '../../core/gametime.js';
 import { FABLED } from './fableddata.js';
 
 export const TIERS = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Fabled'];
@@ -188,9 +188,8 @@ export function conditions(zone, weather, at = Date.now()) {
   if (hour >= 5 && hour < 8) tags.add('twilight').add('dawn');
   if (hour >= 17 && hour < 20.5) tags.add('twilight').add('dusk');
   tags.add(year % 2 ? 'oddYear' : 'evenYear');
-  const tide = tideAt(at);
-  if (tide > 0.4) tags.add('highTide');
-  if (tide < -0.4) tags.add('lowTide');
+  const tide = tideState(at);
+  if (tide) tags.add(tide + 'Tide');
   return tags;
 }
 

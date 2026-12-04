@@ -875,7 +875,6 @@ export class Fishing {
   /** A specialty rod was just bought: it becomes the rod R takes out. */
   bought(rod) {
     store.set('fishRod', rod.id);
-    this.ctx.toast(rod.short + ' ready · take it out at a fishing spot', 2600);
   }
 
   /** Picks a rod (a specialty rod id, or null for the starter rod) and takes it out, or swaps it in between casts. */
@@ -884,7 +883,6 @@ export class Fishing {
     store.set('fishRod', Object.hasOwn(ROD, id) ? id : null);
     if (!this.equipped) return this.toggle(true);
     this.dressRig();
-    this.ctx.toast(this.rod?.name ?? 'Fishing rod', 1400);
     if (this.rod) this.ctx.tips.show(this.rod.id);
     this.sendRod();
   }
