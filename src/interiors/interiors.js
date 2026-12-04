@@ -227,8 +227,9 @@ export class Interiors {
     return this.walled(rec, { x, z, nx: (x - cx) / d, nz: (z - cz) / d, y });
   }
 
-  /** Whether something other than the building's own shell (a landmark wall, a neighbour) stands in a door's way. */
+  /** Whether a door is unusable: something other than the building's own shell (a landmark wall, a neighbour) stands in its way, or the ground outside is further down than steps can reach. */
   walled(rec, d) {
+    if (d.y - heightAt(d.x + d.nx * 1.5, d.z + d.nz * 1.5) - GROUND > TREAD.max) return true;
     let hit = false;
     for (let r = -0.3; r <= 1.6; r += 0.3) {
       const x = d.x + d.nx * r, z = d.z + d.nz * r;
