@@ -291,6 +291,10 @@ function canvasTex(w, h, draw, repeat) {
 
 const LEAF = [[0, -1], [0.12, -0.75], [0.28, -0.82], [0.22, -0.38], [0.5, -0.6], [0.56, -0.48], [0.82, -0.52], [0.72, -0.28], [0.86, -0.2], [0.52, 0.08], [0.6, 0.22], [0.08, 0.16], [0.06, 0.55], [-0.06, 0.55], [-0.08, 0.16], [-0.6, 0.22], [-0.52, 0.08], [-0.86, -0.2], [-0.72, -0.28], [-0.82, -0.52], [-0.56, -0.48], [-0.5, -0.6], [-0.22, -0.38], [-0.28, -0.82], [-0.12, -0.75]];
 
+// Flags OSM leaves unnamed, by pole: the BC, Musqueam and UBC trio stands at the Irving K. Barber east entrance since
+// the SUB North Plaza poles came down in 2022 (that plaza's stale pole is dropped), and the fire hall flies Canada's.
+const FLAG_AT = [[-564.7, -799.7, 'ubc'], [-560.8, -792.8, 'musqueam'], [-476.5, -839.8, 'gone'], [451.1, 212.0, 'canada']];
+
 const FLAGS = {
   canada: (g, w, h) => {
     g.fillStyle = '#d52b1e';
@@ -303,7 +307,7 @@ const FLAGS = {
     g.fill();
   },
   bc: (g, w, h) => {
-    const top = h * 0.6;
+    const top = h * 0.42;
     g.fillStyle = '#012169';
     g.fillRect(0, 0, w, top);
     g.lineWidth = top * 0.2;
@@ -318,35 +322,149 @@ const FLAGS = {
     g.fillStyle = '#c8102e';
     g.fillRect(w / 2 - top * 0.1, 0, top * 0.2, top);
     g.fillRect(0, top / 2 - top * 0.1, w, top * 0.2);
-    for (let k = 0; k < 7; k++) {
-      g.fillStyle = k % 2 ? '#ffffff' : '#1a4fa0';
+    g.fillStyle = '#f4b41a';
+    g.fillRect(w / 2 - top * 0.2, top * 0.44, top * 0.4, top * 0.14);
+    g.beginPath();
+    for (let k = 0; k <= 4; k++) g.lineTo(w / 2 - top * 0.2 + (k * top * 0.4) / 4, top * (k % 2 ? 0.36 : 0.26));
+    g.lineTo(w / 2 + top * 0.2, top * 0.46);
+    g.lineTo(w / 2 - top * 0.2, top * 0.46);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, top, w, h - top);
+    const bands = 8, y0 = top + h * 0.04, bh = (h - y0) / bands;
+    g.fillStyle = '#1a4fa0';
+    for (let k = 0; k < bands; k += 2) {
       g.beginPath();
-      const y0 = top + (k * (h - top)) / 7;
-      g.moveTo(0, y0);
-      for (let x = 0; x <= w; x += 4) g.lineTo(x, y0 + Math.sin((x / w) * Math.PI * 6) * 2);
-      g.lineTo(w, h); g.lineTo(0, h);
+      for (let x = 0; x <= w; x += 4) g.lineTo(x, y0 + k * bh + Math.sin((x / w) * Math.PI * 5) * bh * 0.35);
+      for (let x = w; x >= 0; x -= 4) g.lineTo(x, y0 + (k + 1) * bh + Math.sin((x / w) * Math.PI * 5) * bh * 0.35);
       g.fill();
     }
-    g.save();
-    g.beginPath();
-    g.rect(0, 0, w, top + 2);
-    g.clip();
     g.fillStyle = '#f4b41a';
     g.beginPath();
-    g.arc(w / 2, top, h * 0.22, Math.PI, 0);
+    for (let k = 0; k <= 30; k++) {
+      const a = Math.PI + (k / 30) * Math.PI, r = k % 2 ? h * 0.52 : h * 0.3;
+      g.lineTo(w / 2 + Math.cos(a) * r, h + Math.sin(a) * r);
+    }
     g.fill();
-    g.restore();
+    g.beginPath();
+    g.arc(w / 2, h, h * 0.27, Math.PI, 0);
+    g.fill();
   },
   ubc: (g, w, h) => {
     g.fillStyle = '#002145';
     g.fillRect(0, 0, w, h);
+    const sw = h * 0.5, sx = w * 0.12, sy = h * 0.2, sh = sw * 1.2;
+    const shield = () => {
+      g.beginPath();
+      g.moveTo(sx, sy);
+      g.lineTo(sx + sw, sy);
+      g.lineTo(sx + sw, sy + sh * 0.55);
+      g.quadraticCurveTo(sx + sw, sy + sh * 0.92, sx + sw / 2, sy + sh);
+      g.quadraticCurveTo(sx, sy + sh * 0.92, sx, sy + sh * 0.55);
+      g.closePath();
+    };
+    shield();
     g.fillStyle = '#ffffff';
-    g.font = 'bold ' + Math.round(h * 0.42) + 'px Georgia, serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('UBC', w / 2, h / 2);
+    g.fill();
+    g.save();
+    shield();
+    g.clip();
+    g.fillStyle = '#002145';
+    g.fillRect(sx, sy, sw, sh * 0.3);
     g.fillStyle = '#f2a900';
-    g.fillRect(0, h * 0.82, w, h * 0.06);
+    g.fillRect(sx + sw * 0.22, sy + sh * 0.07, sw * 0.27, sh * 0.16);
+    g.fillRect(sx + sw * 0.51, sy + sh * 0.07, sw * 0.27, sh * 0.16);
+    g.fillStyle = '#002145';
+    g.fillRect(sx + sw * 0.49, sy + sh * 0.06, sw * 0.02, sh * 0.18);
+    g.fillStyle = '#f2a900';
+    g.beginPath();
+    g.arc(sx + sw / 2, sy + sh * 0.66, sw * 0.2, Math.PI, 0);
+    g.fill();
+    g.strokeStyle = '#f2a900';
+    g.lineWidth = sw * 0.035;
+    for (let k = 0; k < 9; k++) {
+      const a = Math.PI + (k + 0.5) * (Math.PI / 9);
+      g.beginPath();
+      g.moveTo(sx + sw / 2 + Math.cos(a) * sw * 0.24, sy + sh * 0.66 + Math.sin(a) * sw * 0.24);
+      g.lineTo(sx + sw / 2 + Math.cos(a) * sw * 0.34, sy + sh * 0.66 + Math.sin(a) * sw * 0.34);
+      g.stroke();
+    }
+    for (let k = 0; k < 3; k++) {
+      const y0 = sy + sh * (0.66 + k * 0.12);
+      g.fillStyle = '#0055b7';
+      g.beginPath();
+      g.moveTo(sx, y0);
+      for (let x = 0; x <= sw; x += 2) g.lineTo(sx + x, y0 + Math.sin((x / sw) * Math.PI * 4) * sh * 0.025);
+      for (let x = sw; x >= 0; x -= 2) g.lineTo(sx + x, y0 + sh * 0.06 + Math.sin((x / sw) * Math.PI * 4) * sh * 0.025);
+      g.fill();
+    }
+    g.restore();
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.font = Math.round(h * 0.085) + 'px Georgia, serif';
+    g.fillText('THE UNIVERSITY OF', w * 0.42, h * 0.41);
+    g.font = 'bold ' + Math.round(h * 0.11) + 'px Georgia, serif';
+    g.fillText('BRITISH COLUMBIA', w * 0.42, h * 0.56);
+  },
+  musqueam: (g, w, h) => {
+    const TEAL = '#138f9c';
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = TEAL;
+    g.fillRect(0, 0, w * 0.25, h);
+    g.fillRect(w * 0.75, 0, w * 0.25, h);
+    const cx = w / 2, top = h * 0.17, bw = h * 0.5, bot = h * 0.86;
+    const arrow = () => {
+      g.beginPath();
+      g.moveTo(cx - bw * 0.54, top - h * 0.04);
+      g.quadraticCurveTo(cx - bw * 0.2, top + h * 0.02, cx, top + h * 0.12);
+      g.quadraticCurveTo(cx + bw * 0.2, top + h * 0.02, cx + bw * 0.54, top - h * 0.04);
+      g.lineTo(cx + bw / 2, top + h * 0.3);
+      g.quadraticCurveTo(cx + bw * 0.48, bot - h * 0.12, cx, bot);
+      g.quadraticCurveTo(cx - bw * 0.48, bot - h * 0.12, cx - bw / 2, top + h * 0.3);
+      g.closePath();
+    };
+    arrow();
+    g.fillStyle = TEAL;
+    g.fill();
+    g.save();
+    arrow();
+    g.clip();
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = h * 0.012;
+    const ny = top + h * 0.46;
+    for (let r = 0; r < 6; r++) for (let c = -4; c <= 4; c++) {
+      const x = cx + (c + (r % 2) * 0.5) * h * 0.06, y = ny + r * h * 0.045;
+      g.beginPath();
+      g.arc(x, y, h * 0.03, 0, Math.PI);
+      g.stroke();
+    }
+    g.restore();
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.moveTo(cx - bw * 0.3, top + h * 0.44);
+    g.bezierCurveTo(cx - bw * 0.15, top + h * 0.2, cx + bw * 0.2, top + h * 0.12, cx + bw * 0.4, top + h * 0.2);
+    g.bezierCurveTo(cx + bw * 0.3, top + h * 0.34, cx, top + h * 0.42, cx - bw * 0.22, top + h * 0.47);
+    g.closePath();
+    g.fill();
+    g.beginPath();
+    g.moveTo(cx - bw * 0.26, top + h * 0.45);
+    g.lineTo(cx - bw * 0.46, top + h * 0.38);
+    g.lineTo(cx - bw * 0.4, top + h * 0.55);
+    g.closePath();
+    g.fill();
+    g.fillStyle = TEAL;
+    g.beginPath();
+    g.arc(cx + bw * 0.27, top + h * 0.21, h * 0.016, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = TEAL;
+    g.lineWidth = h * 0.008;
+    for (const k of [0, 1, 2, 3]) {
+      g.beginPath();
+      g.arc(cx + bw * (0.12 - k * 0.11), top + h * (0.29 + k * 0.025), h * 0.035, -0.9, 0.9);
+      g.stroke();
+    }
   },
 };
 
@@ -657,7 +775,13 @@ export function addLandmarks({ data, group, paint }) {
     group.add(rm);
   }
 
-  const flagFor = (name) => (name === 'Canada' ? 'canada' : name === 'British Columbia' ? 'bc' : 'ubc');
+  const flagFor = (p) => (p.n === 'Canada' ? 'canada' : p.n === 'British Columbia' ? 'bc' : FLAG_AT.find(([x, z]) => Math.hypot(p.x - x, p.z - z) < 1.5)?.[2] || 'ubc');
+  const flagMats = new Map();
+  const flagMat = (kind) => {
+    if (!flagMats.has(kind)) flagMats.set(kind, flagWind(new THREE.MeshStandardMaterial({ map: canvasTex(512, kind === 'bc' ? 307 : 256, FLAGS[kind]), roughness: 0.8, side: THREE.DoubleSide })));
+    return flagMats.get(kind);
+  };
+  const flagDepth = flagWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
   for (const p of data.pois) {
     const name = p.n || '';
     const gy = heightAt(p.x, p.z);
@@ -667,18 +791,18 @@ export function addLandmarks({ data, group, paint }) {
       fountain = addFountain({ p, base: gy, axis, plaza: plaza && plaza.p, group, paint });
       updaters.push(fountain.update);
     } else if (p.t === 'flagpole') {
-      const H = name === 'Canada' ? 26 : name === 'British Columbia' ? 14 : KINDS.flagpole.h;
+      const kind = flagFor(p);
+      if (kind === 'gone') continue;
+      const H = name === 'Canada' ? 26 : KINDS.flagpole.h;
       addAnchor('flagpole', p.x, gy, p.z, H);
-      const fh = H * 0.11, fw = fh * 2;
-      merge(mats.white).add(new THREE.CylinderGeometry(0.06, 0.13, H, 8), T(p.x, gy + H / 2, p.z)).add(new THREE.SphereGeometry(0.16, 10, 8), T(p.x, gy + H + 0.1, p.z));
+      const fh = H * 0.08, fw = fh * (kind === 'bc' ? 5 / 3 : 2);
+      merge(name === 'Canada' ? mats.white : mats.metal).add(new THREE.CylinderGeometry(0.06, 0.13, H, 8), T(p.x, gy + H / 2, p.z)).add(new THREE.SphereGeometry(0.16, 10, 8), T(p.x, gy + H + 0.1, p.z));
       merge(mats.stone).add(new THREE.CylinderGeometry(0.5, 0.6, 0.4, 12), T(p.x, gy + 0.2, p.z));
       colliders.cyl(p.x, p.z, 0.6, gy - 0.2, gy + 0.4, ARCH);
       colliders.cyl(p.x, p.z, 0.13, gy, gy + H, POST);
       const geo = new THREE.PlaneGeometry(fw, fh, 14, 3).translate(fw / 2, 0, 0);
-      const kind = flagFor(name);
-      const tex = canvasTex(256, 128, FLAGS[kind]);
-      const flag = mesh(geo, flagWind(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide })), T(p.x, gy + H - fh / 2 - 0.2, p.z, Math.atan2(-WIND.uWindDir.value.z, WIND.uWindDir.value.x)));
-      flag.customDepthMaterial = flagWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
+      const flag = mesh(geo, flagMat(kind), T(p.x, gy + H - fh / 2 - 0.2, p.z, Math.atan2(-WIND.uWindDir.value.z, WIND.uWindDir.value.x)));
+      flag.customDepthMaterial = flagDepth;
     } else if (p.t === 'cairn') {
       colliders.cyl(p.x, p.z, /engineer/i.test(name) ? 0.75 : 1.1, gy - 0.2, gy + (/engineer/i.test(name) ? 2.5 : 3.4), POST);
       if (/engineer/i.test(name)) {
