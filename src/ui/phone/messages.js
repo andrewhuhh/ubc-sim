@@ -2,20 +2,21 @@
 import { ICONS } from './icons.js';
 import { SOCIAL } from '../../net/protocol.js';
 import { face, paintFaces } from '../face.js';
+import { safetyAct } from './safetyacts.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const ERRORS = { rate_limited: 'Slow down a little.', wait_reply: 'Wait for a reply first.', not_found: "Can't message this player.", bad_message: '' };
+const ERRORS = { rate_limited: 'Slow down a little.', wait_reply: 'Wait for a reply first.', not_found: "Can't message this player.", not_sent: 'Message not sent', bad_message: '' };
 const timeFmt = new Intl.DateTimeFormat('en-CA', { hour: 'numeric', minute: '2-digit' });
 const dayFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric' });
 const when = (t) => (Date.now() - t < 20 * 3600 * 1000 ? timeFmt.format(t) : dayFmt.format(t));
 
-export function messagesApp({ social, isOpen, toast }) {
+export function messagesApp({ social, safety, isOpen, toast }) {
   let el = null, list = null, view = null, code = null, messages = [], name = '', loading = 0;
   const drawList = () => {
     view.hidden = true;
     list.hidden = false;
     list.innerHTML = !social.ready ? '<p class="ui-empty">Messages need a connection.</p>' : social.threads.length
-      ? '<ul class="ui-group ms-threads">' + social.threads.map((t) => '<li class="ui-row' + (t.unread ? ' unread' : '') + '" data-code="' + esc(t.code) + '">' + face(t.look || social.friends.get(t.code)?.look, t.name) + '<span class="fr-name"><b>' + esc(t.name || 'Player') + '</b><small>' + (t.last.from === social.code ? 'You: ' : '') + esc(t.last.body) + '</small></span><small class="ms-when">' + when(t.last.at) + '</small></li>').join('') + '</ul>'
+      ? '<ul class="ui-group ms-threads">' + social.threads.map((t) => '<li class="ui-row' + (t.unread ? ' unread' : '') + '" data-code="' + esc(t.code) + '">' + face(t.look || social.friends.get(t.code)?.look, t.name) + '<span class="fr-name"><b>' + esc(t.name || 'Player') + '</b><small>' + (t.last.from === social.code ? 'You: ' + esc(t.last.body) : esc(safety.show(t.last.body))) + '</small></span><small class="ms-when">' + when(t.last.at) + '</small></li>').join('') + '</ul>'
       : '<p class="ui-empty">No messages yet.</p>';
     paintFaces(list);
   };
@@ -25,7 +26,8 @@ export function messagesApp({ social, isOpen, toast }) {
     who.innerHTML = face(social.friends.get(code)?.look || social.threads.find((t) => t.code === code)?.look, name, ' sm') + '<span></span>';
     who.lastChild.textContent = name;
     paintFaces(who);
-    log.innerHTML = messages.map((m) => '<li class="' + (m.from === social.code ? 'me' : 'them') + '">' + esc(m.body) + '</li>').join('') || '<li class="ms-none">Say hi.</li>';
+    view.querySelector('[data-act="report"]').textContent = safety.reported.has(code) ? 'Reported' : 'Report';
+    log.innerHTML = messages.map((m) => '<li class="' + (m.from === social.code ? 'me">' + esc(m.body) : 'them">' + esc(safety.show(m.body))) + '</li>').join('') || '<li class="ms-none">Say hi.</li>';
     if (scroll) log.scrollTop = log.scrollHeight;
   };
   const openThread = async (c) => {
@@ -57,13 +59,22 @@ export function messagesApp({ social, isOpen, toast }) {
     open: openThread,
     render(root) {
       el = root;
-      el.innerHTML = '<div class="ms-list"></div><div class="ms-thread" hidden><div class="ms-head"><b class="ms-with"></b></div><ul class="ms-log"></ul>' +
+      el.innerHTML = '<div class="ms-list"></div><div class="ms-thread" hidden><div class="ms-head"><b class="ms-with"></b><span class="fr-acts"><button type="button" class="ui-btn sm ghost" data-act="report">Report</button><button type="button" class="ui-btn sm ghost" data-act="block">Block</button></span></div><ul class="ms-log"></ul>' +
         '<form class="ms-form"><input class="ui-input" name="body" maxlength="' + SOCIAL.messageMax + '" placeholder="Message" autocomplete="off" aria-label="Message"><button class="ui-btn sm" type="submit">Send</button></form></div>';
       list = el.querySelector('.ms-list');
       view = el.querySelector('.ms-thread');
       list.addEventListener('click', (e) => {
         const row = e.target.closest('[data-code]');
         if (row) openThread(row.dataset.code);
+      });
+      view.querySelector('.ms-head').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-act]');
+        if (!b || !code) return;
+        const act = b.dataset.act;
+        b.disabled = true;
+        await safetyAct(act, code, { safety, social, toast });
+        b.disabled = false;
+        if (act === 'block' && social.relation(code) === 'blocked') back();
       });
       view.querySelector('form').addEventListener('submit', async (e) => {
         e.preventDefault();

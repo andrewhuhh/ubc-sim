@@ -5,6 +5,7 @@ import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
 import { roomList } from '../../net/everyone.js';
 import { RT } from '../../net/protocol.js';
+import { safetyButtons, safetyAct } from './safetyacts.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
@@ -13,7 +14,8 @@ const BUSY = new Set(['ride', 'sit', 'drive']);
 const byDist = (a, b) => a.d - b.d || a.name.localeCompare(b.name);
 
 export function nearApp({ mp, social, player, message, toast }) {
-  let el = null, timer = 0, html = '';
+  let el = null, timer = 0, html = '', open = null;
+  const safety = mp.safety;
   const list = roomList(mp.net);
   const draw = () => {
     const net = mp.net, me = player.pos;
@@ -39,7 +41,9 @@ export function nearApp({ mp, social, player, message, toast }) {
         (rel === 'friend' ? '' : rel === 'outgoing' ? btn('add', p.code, 'Requested', ' disabled') : btn(rel === 'incoming' ? 'accept' : 'add', p.code, rel === 'incoming' ? 'Accept' : 'Add')) +
         btn('message', p.code, icon('message-square', 'sm'), ' aria-label="Message" title="Message"', 'icon sm');
       const info = [p.d < Infinity ? (p.far ? '~' : '') + fmtDist(p.d) : '', p.busy ? 'busy' : '', p.away ? 'away' : ''].filter(Boolean).join(' · ');
-      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + '">' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + '</b><small>' + info + '</small></span><span class="fr-acts">' + acts + '</span></li>';
+      const more = p.code && social.ready ? ' data-act="more" data-code="' + esc(p.code) + '"' : '';
+      return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + '">' + face(p.look, p.name) + '<span class="fr-name"' + more + '><b>' + esc(p.name) + '</b><small>' + info + '</small></span><span class="fr-acts">' + acts + '</span></li>' +
+        (more && open === p.code ? '<li class="ui-row fr-more"><span class="fr-acts">' + safetyButtons(safety, p.code, btn) + '</span></li>' : '');
     };
     const group = (title, rows) => (rows.length ? '<h3 class="ui-h">' + title + ' · ' + rows.length + '</h3><ul class="ui-group fr-list">' + rows.map(row).join('') + '</ul>' : '');
     const next = (mp.code ? '<h3 class="ui-h">Private room ' + esc(mp.code) + '</h3>' : '') +
@@ -56,13 +60,20 @@ export function nearApp({ mp, social, player, message, toast }) {
     render(root) {
       el = root;
       el.addEventListener('click', async (e) => {
-        const b = e.target.closest('button[data-act]');
+        const b = e.target.closest('[data-act]');
         if (!b) return;
-        const code = b.dataset.code;
-        if (b.dataset.act === 'message') return message(code);
-        b.disabled = true;
-        const err = await social.act(b.dataset.act === 'accept' ? 'accept' : 'add', code);
-        if (err) toast(err === 'rate_limited' ? 'Too many requests. Try later.' : "Couldn't send the request", 1800);
+        const code = b.dataset.code, act = b.dataset.act;
+        if (act === 'message') return message(code);
+        if (act === 'more') open = open === code ? null : code;
+        else {
+          b.disabled = true;
+          if (await safetyAct(act, code, { safety, social, toast })) {
+            if (act === 'block') open = null;
+          } else {
+            const err = await social.act(act === 'accept' ? 'accept' : 'add', code);
+            if (err) toast(err === 'rate_limited' ? 'Too many requests. Try later.' : "Couldn't send the request", 1800);
+          }
+        }
         html = '';
         draw();
       });
@@ -78,6 +89,7 @@ export function nearApp({ mp, social, player, message, toast }) {
     onLeave: () => {
       clearInterval(timer);
       list.close();
+      open = null;
     },
   };
 }

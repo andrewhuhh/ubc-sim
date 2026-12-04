@@ -140,7 +140,7 @@ describe('server-side names', () => {
     const b = await join('Bo', 'Bo', 10);
     expect((await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid)))[2][2]).toBe('Ann');
     a.ws.send(JSON.stringify([0, ['e', 'chat', 'hi']]));
-    expect((await until(() => b.text.find((m) => m[1]?.[2] === 'hi')))[2]).toEqual(['id-Ann', 'Ann']);
+    expect((await until(() => b.text.find((m) => m[1]?.[2] === 'hi')))[2].slice(0, 2)).toEqual(['id-Ann', 'Ann']);
 
     a.hello('Eve');
     await new Promise((r) => setTimeout(r, 150));
@@ -149,7 +149,7 @@ describe('server-side names', () => {
     a.hello('Annika');
     await until(() => b.text.find((m) => m[0] === a.tid && m[1]?.[0] === 'h' && m[1][2] === 'Annika'));
     a.ws.send(JSON.stringify([0, ['e', 'chat', 'again']]));
-    expect((await until(() => b.text.find((m) => m[1]?.[2] === 'again')))[2]).toEqual(['id-Ann', 'Annika']);
+    expect((await until(() => b.text.find((m) => m[1]?.[2] === 'again')))[2].slice(0, 2)).toEqual(['id-Ann', 'Annika']);
     for (const p of [a, b]) p.ws.close(1000);
   });
 

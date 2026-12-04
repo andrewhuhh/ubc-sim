@@ -458,6 +458,7 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .fr-acts .ui-btn { white-space: nowrap; }
 .fr-list .ui-row.friend b, .fr-friend.on b { color: #1f8a3c; }
 .fr-friend .fr-name { cursor: pointer; }
+.fr-name[data-act] { cursor: pointer; }
 .fr-friend { flex-wrap: wrap; row-gap: calc(var(--ui-s1) + var(--ui-s0)); }
 .fr-friend .fr-name { min-width: 110px; }
 .fr-friend .fr-acts { margin-left: auto; }
