@@ -79,7 +79,7 @@ export const FACADES = [
   { re: /^Carey Centre$/, mat: 'wood', windows: 'ribbon' },
   { re: /^Allard School of Law$/, mat: 'curtain' },
   { re: /^Chemistry Building$/, mat: 'stone', color: '#bab8b1' },
-  { re: /^Irving K\. Barber Learning Centre$/, mat: 'stone', color: '#bdb5a3' },
+  { re: /^Irving K\. Barber Learning Centre$/, mat: 'curtain' },
   { re: /^Walter C\. Koerner Library$/, mat: 'concrete-precast', color: '#c2beb4' },
   { re: /^Chan Centre/, mat: 'metal-seam', color: '#b4b7b6' },
   { re: /^(Beaty Biodiversity|Earth Sciences Building|Pharmaceutical Sciences|Life Sciences Centre|Djavad Mowafaghian|Hugh Dempster|Abdul Ladha|UBC Aquatic Centre|Robert H\. Lee Alumni)/, mat: 'curtain' },
