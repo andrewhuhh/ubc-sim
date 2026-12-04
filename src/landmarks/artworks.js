@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
 import { stillWater } from '../render/water.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
+import { libraryMaterial } from '../buildings/materials.js';
 
 export const ART_TYPES = new Set(['sculpture', 'statue', 'installation', 'artwork', 'totem_pole', 'attraction', 'monument', 'plaque', 'stone', 'bust']);
 const BOAT = [-930, -950.5];
@@ -58,17 +59,18 @@ function wallNear(buildings, x, z, maxD) {
 }
 
 export function addArtworks({ data, group, paint }) {
-  const lists = { matte: [], metal: [] };
+  const lists = { matte: [], metal: [], stone: [] };
   const mats = {
     matte: paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true })),
     metal: paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.35, flatShading: true })),
+    stone: libraryMaterial('stone', { vertexColors: true }),
   };
   const water = stillWater({ color: '#4f93ad', roughness: 0.08, metalness: 0.1, emissive: '#1b5670', emissiveIntensity: 0.35 });
   const col = new THREE.Color();
   const frame = (x, z, yaw = 0, y = heightAt(x, z) + LIFT) => {
     const M = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    const F = (g, hex, metal = false) => { lists[metal ? 'metal' : 'matte'].push([g.applyMatrix4(M), hex]); return F; };
+    const F = (g, hex, metal = false) => { lists[metal === 'stone' ? 'stone' : metal ? 'metal' : 'matte'].push([g.applyMatrix4(M), hex]); return F; };
     F.M = M;
     F.y = y;
     F.w = (lx, lz) => [x + c * lx + s * lz, z - s * lx + c * lz];
@@ -237,11 +239,11 @@ export function addArtworks({ data, group, paint }) {
     const wall = (max) => wallNear(buildings, p.x, p.z, max);
     if (name === 'Goddess of Democracy') {
       const yaw = yawTo(-392, -677), F = frame(p.x, p.z, yaw);
-      F(box(2.1, 0.55, 2.1, 0, 0.12, 0), '#9a9893');
-      F(box(1.15, 1.05, 1.15, 0, 0.92, 0), '#8f8d88');
-      F(box(1.2, 0.08, 1.2, 0, 1.48, 0), '#9a9893');
+      F(box(2.1, 0.55, 2.1, 0, 0.12, 0), '#d2cfc9', 'stone');
+      F(box(1.15, 1.05, 1.15, 0, 0.92, 0), '#c8c5bf', 'stone');
+      F(box(1.2, 0.08, 1.2, 0, 1.48, 0), '#d2cfc9', 'stone');
       F(box(0.62, 0.42, 0.04, 0, 0.95, 0.58, -0.08), '#bdb9ae', true);
-      const G = frame(p.x, p.z, yaw, F.y + 1.52), S = '#e8e1cf';
+      const G = frame(p.x, p.z, yaw, F.y + 1.52), S = '#f3efe6';
       G(lathe([[0.001, 0], [0.5, 0], [0.47, 0.18], [0.37, 0.75], [0.28, 1.25], [0.21, 1.5], [0.25, 1.78], [0.28, 1.98], [0.22, 2.1], [0.08, 2.16], [0.001, 2.18]], 11), S);
       G(place(new THREE.IcosahedronGeometry(0.3, 0), 0.08, 0.4, -0.18, 0, 0.6, 0, 1, 1.3, 0.7), S);
       G(cyl(0.065, 0.075, 0.14, 0, 2.22, 0.02, 6), S);
