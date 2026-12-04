@@ -10,6 +10,7 @@ import { libraryMaterial } from '../buildings/materials.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
+import { prepareBrock, addBrock } from './brock.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
 
@@ -211,6 +212,7 @@ addLandmarks.prepare = (data) => {
 
   prepareNitobe(data);
   prepareAsianGarden(data);
+  plan.brock = prepareBrock(data);
 
   return {
     style: (b) => b.st || null,
@@ -886,6 +888,7 @@ export function addLandmarks({ data, group, paint }) {
 
   for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
+  const brock = plan.brock ? addBrock(plan.brock, { M, box, T, group }) : null;
 
   return {
     update(dt, time, hour, focus) {
@@ -895,6 +898,7 @@ export function addLandmarks({ data, group, paint }) {
     setGlow(v) {
       clockFace.emissiveIntensity = v * 1.4;
       if (fountain) fountain.setGlow(v);
+      brock?.setGlow(v);
     },
     fountain: fountain && fountain.physics,
   };
