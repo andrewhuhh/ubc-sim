@@ -6,7 +6,7 @@ import { WIND } from '../render/wind.js';
 import { TOUCH } from '../core/quality.js';
 import { pointInRing } from './physics.js';
 
-const BANNER_ROADS = /^(Main Mall|University Boulevard|Agronomy Road|Wesbrook Mall|East Mall|West Mall|Student Union Boulevard)/;
+const BANNER_ZONES = [/^Main Mall/, /^University Boulevard/, /^Crescent Road/, /^Northwest Marine Drive/];
 const SPINES = /^(Main Mall|University Boulevard|East Mall)$/;
 const CORE = [-1150, -1300, 250, 200];
 const BLUE = '#002145', MID = '#0055b7', SKY = '#40b4e5', GOLD = '#f2a900', WHITE = '#ffffff', WAY = '#3a9be6', POLE = '#3e4246';
@@ -31,66 +31,33 @@ function bannerArt() {
   cv.width = CW * 4;
   cv.height = CH;
   const g = cv.getContext('2d');
-  const cell = (k, draw) => {
+  [[BLUE, WHITE, SKY], [MID, WHITE, BLUE], [BLUE, WHITE, GOLD], [WHITE, BLUE, MID]].forEach(([field, ink, band], k) => {
     g.save();
     g.translate(k * CW, 0);
+    g.fillStyle = field;
+    g.fillRect(0, 0, CW, CH);
+    g.fillStyle = band;
+    g.fillRect(0, CH - 140, CW, 10);
+    g.strokeStyle = ink;
+    g.lineWidth = 7;
     g.beginPath();
-    g.rect(0, 0, CW, CH);
-    g.clip();
-    draw();
-    g.fillStyle = WHITE;
-    g.font = 'bold 44px sans-serif';
+    g.moveTo(CW / 2 - 52, 96);
+    g.lineTo(CW / 2 + 52, 96);
+    g.lineTo(CW / 2 + 52, 176);
+    g.quadraticCurveTo(CW / 2 + 50, 228, CW / 2, 250);
+    g.quadraticCurveTo(CW / 2 - 50, 228, CW / 2 - 52, 176);
+    g.closePath();
+    g.stroke();
+    g.fillStyle = ink;
     g.textAlign = 'center';
-    g.fillText('UBC', CW / 2, CH - 70);
+    g.font = 'bold 76px sans-serif';
+    g.fillText('UBC', CW / 2, 352);
+    g.font = '15px sans-serif';
+    g.fillText('THE UNIVERSITY OF', CW / 2, 392);
+    g.fillText('BRITISH COLUMBIA', CW / 2, 414);
     g.fillStyle = '#1b1f24';
     g.fillRect(0, CH - 24, CW, 24);
     g.restore();
-  };
-  cell(0, () => {
-    g.fillStyle = BLUE;
-    g.fillRect(0, 0, CW, CH);
-    g.lineWidth = 22;
-    for (let i = 0; i < 7; i++) {
-      g.strokeStyle = i % 2 ? SKY : GOLD;
-      g.beginPath();
-      g.moveTo(-10, 60 + i * 64);
-      g.lineTo(CW / 2, 20 + i * 64);
-      g.lineTo(CW + 10, 60 + i * 64);
-      g.stroke();
-    }
-  });
-  cell(1, () => {
-    g.fillStyle = MID;
-    g.fillRect(0, 0, CW, CH);
-    for (let i = 0; i < 9; i++) {
-      g.strokeStyle = i % 3 === 0 ? GOLD : 'rgba(255,255,255,0.75)';
-      g.lineWidth = i % 3 === 0 ? 14 : 6;
-      g.beginPath();
-      for (let x = -10; x <= CW + 10; x += 8) g.lineTo(x, 50 + i * 52 + Math.sin(x / 34 + i) * 16);
-      g.stroke();
-    }
-  });
-  cell(2, () => {
-    g.fillStyle = GOLD;
-    g.fillRect(0, 0, CW, CH);
-    for (let i = 9; i > 0; i--) {
-      g.fillStyle = i % 2 ? BLUE : GOLD;
-      g.beginPath();
-      g.arc(CW * 0.15, CH * 0.38, i * 34, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = BLUE;
-    g.fillRect(0, CH - 150, CW, 126);
-  });
-  cell(3, () => {
-    g.fillStyle = BLUE;
-    g.fillRect(0, 0, CW, CH);
-    for (let y = 0; y < 9; y++) for (let x = 0; x < 5; x++) {
-      g.fillStyle = y < 3 ? SKY : y < 6 ? MID : GOLD;
-      g.beginPath();
-      g.arc(28 + x * 50, 40 + y * 52, 8 + ((x + y) % 3) * 6, 0, Math.PI * 2);
-      g.fill();
-    }
   });
   return cv;
 }
@@ -102,7 +69,7 @@ function bannerGeometry() {
   const quad = (a, b, c, d, n, ua, ub, uc, ud) => {
     for (const [p, t] of [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]]) { pos.push(...p); nrm.push(...n); uv.push(...t); }
   };
-  const y0 = 2.2, y1 = 3.85, gap = 0.1, w = 0.64;
+  const y0 = 2.2, y1 = 3.77, gap = 0.1, w = 0.89;
   for (const s of [-1, 1]) {
     const xa = s * gap, xb = s * (gap + w);
     const L = Math.min(xa, xb), R = Math.max(xa, xb);
@@ -122,9 +89,8 @@ function bannerGeometry() {
 }
 
 function addBanners(data, group, paint, lamps, own) {
-  const roads = data.roads.filter((r) => r.n && BANNER_ROADS.test(r.n));
+  const roads = data.roads.filter((r) => r.n && BANNER_ZONES.some((z) => z.test(r.n)));
   const items = [];
-  const runs = new Map();
   lamps.spots.forEach(([x, z], i) => {
     let best = null, bd = Infinity;
     for (const r of roads) {
@@ -135,9 +101,7 @@ function addBanners(data, group, paint, lamps, own) {
     }
     if (!best || bd > 2) return;
     const [r, k] = best, dx = r.p[k + 2] - r.p[k], dz = r.p[k + 3] - r.p[k + 1];
-    const n = runs.get(r.n) || 0;
-    runs.set(r.n, n + 1);
-    items.push({ i, x, z, a: Math.atan2(dx, dz), v: n % 4 });
+    items.push({ i, x, z, a: Math.atan2(dx, dz), v: BANNER_ZONES.findIndex((z) => z.test(r.n)) });
   });
   if (!items.length) return { count: 0, update() {} };
 

@@ -137,7 +137,7 @@ addLandmarks.prepare = (data) => {
 
   const moa = byName('Museum of Anthropology');
   if (moa) {
-    Object.assign(moa, { H: 8.5, st: 'modern', lh: 18 });
+    Object.assign(moa, { H: 8.5, st: 'standard', lh: 18 });
     const o = { ...facing(obb(moa.p), POND), y: baseOf(moa) };
     const s0 = (MOA_HALL[0] - o.x) * Math.cos(o.a) + (MOA_HALL[1] - o.z) * Math.sin(o.a);
     const front = frontEdge(o, moa.p, [s0 - 8, s0, s0 + 8]);
