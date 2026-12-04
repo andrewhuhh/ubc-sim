@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { UNITS, UNIT } from './homedata.js';
+import { UNITS, UNIT, PAINTS } from './homedata.js';
 import { UNIT_PLANS } from './unitplan.js';
 import { paintMaterial } from '../../render/paint.js';
 import { merge } from '../kit/clubkit.js';
@@ -7,7 +7,9 @@ import { baseOf, heightAt } from '../../world/terrain.js';
 import { colliders, ARCH, RIM } from '../../world/colliders.js';
 import { economy, onEconomy } from '../../net/ledger.js';
 import { keyLive } from '../../economy/actions.js';
-import { price, category } from '../../economy/prices.js';
+import { price, category, HOME } from '../../economy/prices.js';
+import { money } from '../../economy/format.js';
+import { repaint } from '../../economy/home.js';
 import { now } from '../../core/realtime.js';
 import { store } from '../../core/store.js';
 import { addEmitter } from '../../render/emitters.js';
@@ -46,12 +48,12 @@ function placeOf(unit, physics) {
 const world = (pl, s, t) => [pl.G.x + pl.r.x * (s - pl.P.size[0] / 2) - pl.n.x * t, pl.G.z + pl.r.z * (s - pl.P.size[0] / 2) - pl.n.z * t];
 
 /** The room's boxes: the plan's furniture plus the floor, ceiling, walls (gaps at both doors) and the hooks' plaques. */
-function boxes(P) {
+function boxes(P, wall = P.wall) {
   const [W, D, H] = P.size, [ds, dw] = P.door, out = [...P.boxes];
   out.push([W / 2, (D - HALL) / 2, -0.02, W + 2 * WALL, 0.02, D + HALL, P.floor, false], [W / 2, (D - HALL) / 2, H, W + 2 * WALL, 0.04, D + HALL, '#f7f6f2', false]);
-  out.push([-WALL / 2, (D - HALL) / 2, 0, WALL, H, D + HALL, P.wall, true], [W + WALL / 2, (D - HALL) / 2, 0, WALL, H, D + HALL, P.wall, true], [W / 2, D + WALL / 2, 0, W + 2 * WALL, H, WALL, P.wall, true]);
+  out.push([-WALL / 2, (D - HALL) / 2, 0, WALL, H, D + HALL, wall, true], [W + WALL / 2, (D - HALL) / 2, 0, WALL, H, D + HALL, wall, true], [W / 2, D + WALL / 2, 0, W + 2 * WALL, H, WALL, wall, true]);
   const l = ds - dw / 2, rgt = ds + dw / 2;
-  out.push([l / 2, 0, 0, l, H, WALL, P.wall, true], [(rgt + W) / 2, 0, 0, W - rgt, H, WALL, P.wall, true], [ds, 0, 2.1, dw, H - 2.1, WALL, P.wall, false]);
+  out.push([l / 2, 0, 0, l, H, WALL, wall, true], [(rgt + W) / 2, 0, 0, W - rgt, H, WALL, wall, true], [ds, 0, 2.1, dw, H - 2.1, WALL, wall, false]);
   const f = -HALL + WALL / 2 + 0.03;
   out.push([l / 2, f, 0, l, H, WALL, '#d9d4ca', true], [(rgt + W) / 2, f, 0, W - rgt, H, WALL, '#d9d4ca', true], [ds, f, 2.2, dw, H - 2.2, WALL, '#d9d4ca', false]);
   const o = -HALL - WALL / 2 - 0.06;
@@ -76,6 +78,11 @@ export class Units {
     onEconomy((s) => {
       if (s.home === seen) return;
       seen = s.home;
+      for (const b of [...this.built.values()]) {
+        if (b.paint === this.paintOf(b.unit)) continue;
+        this.drop(b);
+        this.build(b.unit);
+      }
       this.dress();
     });
     this.update(0);
@@ -89,11 +96,12 @@ export class Units {
     const pl = placeOf(unit, this.ctx.physics), group = new THREE.Group(), cg = 'unit:' + unit.id;
     group.position.set(pl.G.x, pl.y, pl.G.z);
     group.rotation.y = pl.yaw;
-    const parts = boxes(pl.P).map(([s, t, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(s - pl.P.size[0] / 2, y + h / 2, -t), c]);
+    const paint = this.paintOf(unit), all = boxes(pl.P, paint);
+    const parts = all.map(([s, t, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(s - pl.P.size[0] / 2, y + h / 2, -t), c]);
     const mesh = new THREE.Mesh(merge(parts), this.material);
     mesh.receiveShadow = true;
     group.add(mesh);
-    for (const [s, t, y, w, h, d, , solid] of boxes(pl.P)) {
+    for (const [s, t, y, w, h, d, , solid] of all) {
       if (!solid) continue;
       const [x, z] = world(pl, s, t);
       colliders.obb(x, z, pl.r.x, pl.r.z, w / 2, d / 2, pl.y + y, pl.y + y + h, ARCH, cg);
@@ -109,7 +117,7 @@ export class Units {
     this.ctx.scene.add(group);
     const [ls, lt, ly] = pl.P.lamp, [lx, lz] = world(pl, ls, lt);
     const lamp = addEmitter({ x: lx, y: pl.y + ly + 0.15, z: lz, color: '#ffd9a0', power: 0.6, range: 6, floor: pl.y, pool: 2.5, rank: 1.2 });
-    const b = { unit, pl, group, mesh, leaf, hung, cg, lamp, door: null, open: 0 };
+    const b = { unit, pl, group, mesh, leaf, hung, cg, lamp, paint, door: null, open: 0 };
     this.built.set(unit.id, b);
     this.dressOne(b);
     return b;
@@ -152,6 +160,12 @@ export class Units {
 
   clearHung(b) {
     for (const o of [...b.hung.children]) o.removeFromParent();
+  }
+
+  /** The wall colour of a unit: the account's own paint in its own unit, else the plan's. */
+  paintOf(unit) {
+    const h = this.home;
+    return h?.unit === unit.id && h.paint ? PAINTS[h.paint] : UNIT_PLANS[unit.id].wall;
   }
 
   /** Re-hangs the finds in the account's unit. */
@@ -203,6 +217,13 @@ export class Units {
     if (Math.hypot(P.x - lx, P.z - lz) < REACH + 0.6) {
       this.atLocker = true;
       out.push({ key: 'locker:' + b.unit.id, x: lx, z: lz, prompt: hint + ' Open locker', act: actions.locker });
+    }
+    const [ps, pt] = [b.pl.P.door[0], 0.6], [px, pz] = world(b.pl, ps, pt);
+    if (Math.hypot(P.x - px, P.z - pz) < REACH) {
+      out.push({ key: 'paint:' + b.unit.id, x: px, z: pz, prompt: hint + ' Repaint · ' + money(HOME.paint), act: () => {
+        const r = repaint(((h.paint || 0) + 1) % PAINTS.length);
+        if (!r.ok) this.ctx.toast?.(r.err === 'funds' ? 'Not enough on your meal plan' : 'Can\'t repaint now', 1800);
+      } });
     }
     if (Math.hypot(P.x - bx, P.z - bz) < REACH + 0.4) {
       const here = this.wake === b.unit.id;

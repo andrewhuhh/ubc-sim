@@ -88,6 +88,22 @@ describe('residences', () => {
     expect(apply(s, { t: 'homesell' }, { now: 0 }).err).toBe('not_owned');
   });
 
+  it('repaints a live unit for HOME.paint, back to its own colour at 0, and clears the paint on moving', () => {
+    const s = rich();
+    expect(apply(s, { t: 'homepaint', c: 2 }, { now: 0 }).err).toBe('locked');
+    apply(s, { t: 'lease', unit: 'totem', weeks: 1 }, { now: 0 });
+    expect(apply(s, { t: 'homepaint', c: 2 }, { now: 1 })).toMatchObject({ ok: true, c: HOME.paint });
+    expect(s.home.paint).toBe(2);
+    expect(apply(s, { t: 'homepaint', c: 2 }, { now: 1 }).err).toBe('same');
+    expect(apply(s, { t: 'homepaint', c: 99 }, { now: 1 }).err).toBe('bad_item');
+    expect(cleanState(s).home.paint).toBe(2);
+    apply(s, { t: 'homepaint', c: 0 }, { now: 1 });
+    expect('paint' in s.home).toBe(false);
+    apply(s, { t: 'homepaint', c: 3 }, { now: 1 });
+    apply(s, { t: 'lease', unit: 'brock', weeks: 1 }, { now: 2 });
+    expect('paint' in s.home).toBe(false);
+  });
+
   it('cleans a saved home: unknown units, a forged own, junk and clashing uids go', () => {
     const s = cleanState({
       backpack: { next: 3, items: [{ k: 'produce', id: 'garlic', u: 1, at: 0 }] },

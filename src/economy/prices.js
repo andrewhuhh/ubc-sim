@@ -54,9 +54,9 @@ export const cardBalance = (e) => (Number.isInteger(e?.bal) ? Math.max(0, Math.m
 
 /**
  * Residences (activities/residences/homedata.js): a rented unit's rent per real week in cents, prepaid at most
- * `ahead` weeks past now; a bought unit's price, and the share of it the leasing office pays to buy it back.
+ * `ahead` weeks past now; a bought unit's price, and the share of it the leasing office pays to buy it back; repainting a unit's walls.
  */
-export const HOME = { week: 7 * 24 * HOUR, ahead: 4, resale: 0.8, rent: { totem: 4500, brock: 14000 }, buy: { wesbrook: 650000 } };
+export const HOME = { week: 7 * 24 * HOUR, ahead: 4, resale: 0.8, paint: 2000, rent: { totem: 4500, brock: 14000 }, buy: { wesbrook: 650000 } };
 /** Rent for `weeks` of a rented unit, in cents (null for a unit that isn't rented). */
 export const rentOf = (unit, weeks = 1) => (UNIT[unit]?.deal === 'rent' && HOME.rent[unit] ? HOME.rent[unit] * weeks : null);
 /** What a bought unit costs, in cents (null for a unit that isn't sold). */

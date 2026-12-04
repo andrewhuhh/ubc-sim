@@ -17,6 +17,9 @@ export const buyHome = (unit) => act({ t: 'homebuy', unit });
 /** Sells the bought unit back to the leasing office. Returns { ok, c } or { ok: false, err }. */
 export const sellHome = () => act({ t: 'homesell' });
 
+/** Repaints the home's walls in PAINTS[c] (homedata.js). Returns { ok, c } or { ok: false, err }. */
+export const repaint = (c) => act({ t: 'homepaint', c });
+
 /** Moves backpack items into the home's locker. Returns { ok, n } or { ok: false, err }. */
 export const stow = (us) => act({ t: 'stow', us });
 

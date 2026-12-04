@@ -5,7 +5,7 @@
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
 import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale } from './prices.js';
-import { UNIT, LOCKER_MAX } from '../activities/residences/homedata.js';
+import { UNIT, LOCKER_MAX, PAINTS } from '../activities/residences/homedata.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
@@ -243,7 +243,8 @@ function remove(bag, us) {
  * whole real weeks, prepaid at most HOME.ahead weeks past now; signing another unit forfeits unused rent and moves the locker,
  * refused when it won't fit (`room`) or a bought unit is held (`owned`); { t: 'homebuy', unit } buys one outright; { t: 'homesell' }
  * sells a bought unit back at homeResale, only with an empty locker. { t: 'stow', us } moves backpack items to the locker and
- * { t: 'unstow', us } moves them back, keeping each uid, both only while the key is live (keyLive, else `locked`).
+ * { t: 'unstow', us } moves them back, keeping each uid, both only while the key is live (keyLive, else `locked`);
+ * { t: 'homepaint', c } repaints the unit's walls in PAINTS[c] for HOME.paint, also only with a live key.
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
@@ -256,6 +257,7 @@ function move(home, unit) {
   home.unit = unit;
   delete home.until;
   delete home.own;
+  delete home.paint;
   return null;
 }
 
@@ -392,6 +394,17 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       w.cents += c;
       s.home = freshHome();
       return { ok: true, c };
+    }
+    case 'homepaint': {
+      const home = s.home, c = int(a.c);
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      if (!(c >= 0 && c < PAINTS.length)) return { ok: false, err: 'bad_item' };
+      if (c === (home.paint || 0)) return { ok: false, err: 'same' };
+      if (HOME.paint > w.cents) return { ok: false, err: 'funds' };
+      w.cents -= HOME.paint;
+      if (c) home.paint = c;
+      else delete home.paint;
+      return { ok: true, c: HOME.paint };
     }
     case 'stow': {
       const home = s.home, us = Array.isArray(a.us) ? a.us : [];
@@ -649,6 +662,7 @@ export function cleanState(src, cap = WALLET_MAX) {
     s.home.unit = h.unit;
     if (h.own === true && UNIT[h.unit].deal === 'buy') s.home.own = true;
     else if (Number.isSafeInteger(h.until) && h.until > 0) s.home.until = h.until;
+    if (Number.isInteger(h.paint) && h.paint > 0 && h.paint < PAINTS.length) s.home.paint = h.paint;
   }
   const taken = new Set(s.backpack.items.map((x) => x.u));
   for (const it of (Array.isArray(h?.items) ? h.items : []).slice(0, LOCKER_MAX)) {

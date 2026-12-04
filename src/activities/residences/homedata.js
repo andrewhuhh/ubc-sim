@@ -8,6 +8,9 @@ export const UNITS = [
   { id: 'wesbrook', name: 'Wesbrook Village condo', building: 'Wesbrook Tower', door: [712.1, 605.1, -1.076], deal: 'buy', locker: 400, hooks: 8 },
 ];
 
+/** Wall colours a unit can be painted, index 0 the colour it comes in: white, sage, sand, sky, blush, charcoal. */
+export const PAINTS = ['#eeebe4', '#d9e3d6', '#e8dcc6', '#d6e0ea', '#ecd9d6', '#4a535a'];
+
 export const UNIT = Object.fromEntries(UNITS.map((u) => [u.id, u]));
 
 /** The most a locker of any unit holds: a saved locker is never cut below it, whatever unit it belongs to. */
