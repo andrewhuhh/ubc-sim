@@ -86,6 +86,7 @@ import { Seats } from './world/furniture.js';
 import { Props } from './world/props.js';
 import { Driving, authority } from './player/driving.js';
 import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices } from './core/bindings.js';
+import { opensChat } from './core/chatkey.js';
 import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.js';
 import { fillToast } from './ui/toast.js';
 import { mountIcons } from './ui/kit/icons.js';
@@ -628,6 +629,13 @@ function turnCamera(dx, dy, k = 0.0024) {
 const isTyping = (e) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName);
 
 addEventListener('keydown', (e) => {
+  if (!opensChat(e, state === 'play' && phone.screen !== 'onboard') || !mp.openChat()) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  keys.clear();
+}, true);
+
+addEventListener('keydown', (e) => {
   if (isTyping(e) || !held.active || state !== 'play') return;
   if (phone.app === 'tips' && held.active === 'phone' && (e.code === 'Tab' || (e.target.closest?.('#phone button, #phone summary') && ['Space', 'Enter'].includes(e.code)))) {
     e.stopImmediatePropagation();
@@ -657,11 +665,6 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (busStops.open) return;
-  if (K.is(e, 'chat') && !e.repeat && mp.openChat()) {
-    e.preventDefault();
-    keys.clear();
-    return;
-  }
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'AltLeft', 'AltRight'].includes(e.code) || e.altKey) e.preventDefault();
   keys.add(norm(e.code));
   if (e.repeat) return;

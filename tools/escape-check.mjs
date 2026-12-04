@@ -80,6 +80,13 @@ let blurred = false;
 await cell('a text field only loses focus', null, () => press({ target: { tagName: 'INPUT', type: 'text', blur: () => { blurred = true; } } }), []);
 assert.ok(blurred);
 
+// Chat open over a held screen: Esc only leaves the chat field (chat closes on blur), the screen stays; the next Esc closes it.
+blurred = false;
+await cell('screen open, chat focused, Esc: chat closes, the screen stays', () => pushEsc(shop), () => press({ target: { tagName: 'INPUT', type: 'text', blur: () => { blurred = true; } } }), []);
+assert.ok(blurred);
+await cell('screen open, chat closed, Esc: the screen closes', null, () => press(), ['shop']);
+clear();
+
 const files = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? files(join(d, f)) : f.endsWith('.js') ? [join(d, f)] : []));
 const stray = [];
 for (const f of files('src')) {
