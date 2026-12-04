@@ -182,7 +182,8 @@ const SPECIFIC = {
       .map((it) => clampDeep(it, 1));
     const next = Math.max(Math.round(Number(v?.next) || 1), ...items.map((it) => it.u + 1), 1);
     const up = clampNum(Math.floor(Number(v?.up)) || 0, 0, 100);
-    return { v: Number(v?.v) || 1, next: clampNum(next, 1, NUMBER_MAX), items, ...(up ? { up } : {}) };
+    const auto = Array.isArray(v?.auto) ? v.auto.filter((r) => typeof r === 'string' && r.length <= 32).slice(0, 64) : null;
+    return { v: Number(v?.v) || 1, next: clampNum(next, 1, NUMBER_MAX), items, ...(up ? { up } : {}), ...(auto ? { auto } : {}) };
   },
 };
 

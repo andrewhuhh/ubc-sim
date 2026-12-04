@@ -102,7 +102,7 @@ export function cleanCloset(src) {
     if (!p || !u || seen.has(u)) continue;
     const c = p.chroma && Number.isInteger(x.c) && x.c >= 0 && x.c < p.chroma.length ? x.c : p.chroma ? 0 : undefined;
     seen.add(u);
-    cl.pieces.push({ u, id: p.id, ...(c !== undefined ? { c } : {}), w: round(num(x.w)), s: Math.max(0, Math.min(999, Math.round(num(x.s)))), at: num(x.at) });
+    cl.pieces.push({ u, id: p.id, ...(c !== undefined ? { c } : {}), w: round(num(x.w)), s: Math.max(0, Math.min(999, Math.round(num(x.s)))), at: num(x.at), ...(x.lk ? { lk: 1 } : {}) });
   }
   const whole = (v, max) => Math.max(0, Math.min(max, Math.floor(num(v))));
   for (const t of TIERS) {
