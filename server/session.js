@@ -1,12 +1,19 @@
 import { SESSION_COOKIE } from '../src/net/protocol.js';
 import { renameAt } from './names.js';
-import { getCookie, randomToken, sha256, HttpError } from './http.js';
+import { getCookie, randomToken, sha256, HttpError, json } from './http.js';
 
 export const SESSION_TTL = 400 * 24 * 3600 * 1000;
 export const ROTATE_GRACE = 60 * 1000;
 
 export const sessionCookie = (token) =>
   SESSION_COOKIE + '=' + token + '; Path=/api; Max-Age=' + SESSION_TTL / 1000 + '; HttpOnly; Secure; SameSite=Lax';
+
+/** POST /api/auth/logout: ends this browser's session and clears its cookie. The next POST /api/session starts a new guest. */
+export async function logout(request, env) {
+  const s = await findSession(env, request);
+  if (s) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(s.hash).run();
+  return json({ ok: true }, 200, { 'Set-Cookie': SESSION_COOKIE + '=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Lax' });
+}
 
 /** Looks up the request's session. A rotated token still counts for ROTATE_GRACE. */
 export async function findSession(env, request, now = Date.now()) {

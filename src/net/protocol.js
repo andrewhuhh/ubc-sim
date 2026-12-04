@@ -90,6 +90,7 @@ export const STUDY = { path: '/study', mins: [25, 50], beat: 45000, gap: 180000,
  * @typedef {{ name?: string, look?: Look, dry?: boolean }} ProfileRequest  PUT /api/profile; dry checks the name only and answers { name }
  * @typedef {{ email: string }} LinkRequest  POST /api/auth/email, answered 202 { sent, expiresIn }
  * @typedef {{ token: string }} ConsumeRequest  POST /api/auth/consume, answered like SessionResponse with `switched` for `created`
+ * POST /api/auth/logout (no body) deletes this browser's session and answers 200 { ok } with an expired cookie.
  * @typedef {{ error: string, version?: number, retryAt?: number }} ErrorResponse  any 4xx/5xx; a name refused by PUT /api/profile is bad_name, name_blocked or name_cooldown (with retryAt)
  */
 
@@ -99,6 +100,9 @@ export function cleanName(v) {
   const s = v.replace(/[\p{Cc}\p{Cf}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
   return s || null;
 }
+
+/** True when v is no name of the player's own: empty once cleaned, or the stand-in 'Player' that others see for a nameless player. */
+export const placeholderName = (v) => !cleanName(v) || cleanName(v).toLowerCase() === 'player';
 
 /** @returns {string | null} a lower-cased address, or null when it doesn't look like one */
 export function cleanEmail(v) {

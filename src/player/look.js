@@ -63,6 +63,9 @@ export function randomLook(rng = Math.random) {
   };
 }
 
+/** A random look from the starter pieces every player owns: base garments and colours, no wardrobe outfit. */
+export const starterLook = (name, rng) => ({ ...randomLook(rng), outfit: 'none', name });
+
 export function nameSprite(text) {
   const cv = document.createElement('canvas');
   const g = cv.getContext('2d');

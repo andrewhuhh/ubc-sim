@@ -3,7 +3,8 @@
 // Every call fails soft: without the API (a static server, an outage) the game stays local-only.
 import { store } from '../core/store.js';
 import { note } from '../core/diag.js';
-import { API, PROTOCOL, SIGNIN_PARAM, cleanName, cleanLook } from './protocol.js';
+import { API, PROTOCOL, SIGNIN_PARAM, cleanName, cleanLook, placeholderName } from './protocol.js';
+import { blockedName } from './namefilter.js';
 import { serverClock } from '../core/realtime.js';
 
 export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false };
@@ -61,7 +62,7 @@ function named(acc) {
  * later names go through rename). Local storage stays the copy the game reads.
  */
 export function saveProfile(look) {
-  const name = !account.name && cleanName(look?.name), clean = cleanLook(look);
+  const name = placeholderName(account.name) && !placeholderName(look?.name) && cleanName(look?.name), clean = cleanLook(look);
   if (!name && !clean) return;
   store.set('profile', { ...store.get('profile', null), dirty: true });
   profileBody = { ...(name ? { name } : {}), ...(clean ? { look: clean } : {}) };
@@ -75,6 +76,7 @@ export function saveProfile(look) {
 export async function rename(raw, dry = false) {
   const name = cleanName(raw);
   if (!name) return { ok: false, error: 'bad_name' };
+  if (placeholderName(name) || blockedName(name)) return { ok: false, error: 'name_blocked' };
   if (!account.online) return { ok: true, name };
   const r = await call('PUT', '/profile', dry ? { name, dry } : { name }).catch(() => null);
   if (!r?.ok) {
@@ -93,6 +95,21 @@ export async function requestLink(email) {
   const r = await call('POST', '/auth/email', { email }).catch(() => null);
   if (r?.ok) return 'sent';
   return ['bad_email', 'rate_limited'].includes(r?.data?.error) ? r.data.error : 'failed';
+}
+
+/**
+ * Ends this browser's session on the server and forgets the account's name and look here. Resolves true once it
+ * ended; the caller reloads, and the next connect() starts a new guest. net/saves.js signOut() calls it.
+ */
+export async function logout() {
+  const r = await call('POST', '/auth/logout').catch(() => null);
+  if (!r?.ok) return false;
+  clearTimeout(profileTimer);
+  profileTimer = 0;
+  profileBody = null;
+  for (const k of ['look', 'profile', 'friendPins']) store.del(k);
+  Object.assign(account, { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false });
+  return true;
 }
 
 /** Uses a sign-in link token from the page URL, if there is one, and strips it from the address bar. */

@@ -4,8 +4,40 @@ import { baseOf, heightAt } from '../world/terrain.js';
 import { tiled } from '../render/far.js';
 import { withGlass } from '../render/glass.js';
 import { addEmitter } from '../render/emitters.js';
+import { libraryMaterial } from '../buildings/materials.js';
+import { readable } from '../render/paint.js';
+import { pointInRing } from '../world/physics.js';
 
 const C = (hex) => new THREE.Color(hex);
+
+/** Lettering on the buildings, one row of the sign atlas each: [text, colour]. */
+const SIGNS = [['UBC BOOKSTORE', '#34383c'], ['ROBERT H LEE ALUMNI CENTRE', '#f4f4f0']];
+const ROW = 128;
+
+function signAtlas() {
+  const cv = document.createElement('canvas');
+  cv.width = 2048;
+  cv.height = ROW * SIGNS.length;
+  const g = cv.getContext('2d');
+  g.textBaseline = 'middle';
+  g.font = '500 92px "Helvetica Neue", Arial, sans-serif';
+  const widths = SIGNS.map(([text, color], i) => {
+    g.fillStyle = color;
+    if ('letterSpacing' in g) g.letterSpacing = '6px';
+    g.fillText(text, 8, ROW * i + ROW / 2, 2032);
+    return Math.min(2048, g.measureText(text).width + 24) / 2048;
+  });
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return { t, widths };
+}
+
+/** Where a footprint's wall crosses the line at `s` coming in from the `side` (+1 or -1) of its frame. */
+function wallT(b, o, s, side) {
+  for (let t = side * (o.W / 2 + 4); Math.abs(t) > 0; t -= side * 0.1) if (pointInRing(b.p, ...at(o, s, t))) return t + side * 0.1;
+  return side * o.W / 2;
+}
 
 function quadWall(acc, a0, b0, a1, b1, y0, y1, c) {
   let n = normalOf([a0[0], y0, a0[1]], [b0[0], y0, b0[1]], [b1[0], y1, b1[1]]);
@@ -101,13 +133,13 @@ function ring(b, d) {
  * walls on the ground floor, a band of smoked bronze glazing on the second floor under a deep floating roof with a
  * copper fascia, and the canted chevron pop-up over the middle.
  */
-function lifeBuilding(b, solid, glass, y) {
+function lifeBuilding(b, solid, glass, y, conc) {
   const o = { ...frameOf(b), y }, foot = baseOf(b) - 0.5;
-  const CONC = C('#a29f97'), CONC_R = C('#96938b'), CONC_D = C('#85827b'), SOFFIT = C('#55514c'), COPPER = C('#5c5243'), COPPER_T = C('#5f6a58'), ROOF = C('#7c796f'), MULL = C('#2e2a26'), BRONZE = C('#62584d');
+  const CONC = C('#e8eae9'), CONC_R = C('#d9dbda'), CONC_D = C('#c4c6c5'), SOFFIT = C('#55514c'), COPPER = C('#5c5243'), COPPER_T = C('#5f6a58'), ROOF = C('#7c796f'), MULL = C('#2e2a26'), BRONZE = C('#62584d');
   const G = 4.2, E = 8.0, T = 9.4;
   const band = ring(b, 0), eave = ring(b, 2.8), top = ring(b, 1.7), roof = ring(b, 0.9);
-  skirt(solid, ring(b, 0.9), band, foot, y + G, CONC, 0.9, CONC_R);
-  prism(solid, ring(b, 0.35), y + G - 0.3, y + G + 0.3, CONC_D);
+  skirt(conc, ring(b, 0.9), band, foot, y + G, CONC, 0.9, CONC_R);
+  prism(conc, ring(b, 0.35), y + G - 0.3, y + G + 0.3, CONC_D);
   skirt(glass, band, band, y + G + 0.3, y + E, BRONZE);
   fins(solid, band, y + G + 0.3, y + E, 2.6, 0.12, 0.14, MULL);
   ledge(solid, band, eave, y + E, SOFFIT, DOWN);
@@ -140,13 +172,13 @@ function lifeBuilding(b, solid, glass, y) {
  * UBC Bookstore: the 1960s board-formed concrete block with OMB's 2014 glass wrap on the University Boulevard and
  * East Mall corner, a two-storey glass box whose upper floor cantilevers over the shopfront, ended by a pale concrete wall.
  */
-function bookstore(b, solid, glass, y) {
+function bookstore(b, solid, glass, y, conc, signs) {
   const o = { ...frameOf(b), y }, foot = baseOf(b) - 0.5;
-  const OLD = C('#b2a493'), OLD_D = C('#a39584'), ROOF = C('#9a978f'), PALE = C('#dddad2'), FASCIA = C('#ecebe6'), SOFFIT = C('#d8d6d0'), MULL = C('#c9ced1'), DARK = C('#3b4045');
+  const OLD = C('#ffefdc'), OLD_D = C('#f0e0cd'), ROOF = C('#9a978f'), PALE = C('#dddad2'), FASCIA = C('#ecebe6'), SOFFIT = C('#d8d6d0'), MULL = C('#c9ced1'), DARK = C('#5b5f61');
   const CLEAR = C('#a3b8c3'), UPPER = C('#c9d8df'), H = 10.2, G = 4.0, E = 8.6, D = 11, OUT = 2.4;
   const { L, W } = o, n = -W / 2, e = L / 2;
   const R0 = ring(b, 0);
-  skirt(solid, R0, R0, foot, y + H, OLD, 2.4, OLD_D);
+  skirt(conc, R0, R0, foot, y + H, OLD, 2.4, OLD_D);
   fillRing(solid, R0, [], y + H, ROOF);
   skirt(glass, ring(b, 0.05), ring(b, 0.05), y + 6.2, y + 7.8, DARK);
   const wraps = [rect(o, -L / 2 + 9, e + OUT, n - OUT, n + D), rect(o, e - D, e + OUT, n - OUT, W / 2 - 7)];
@@ -160,6 +192,7 @@ function bookstore(b, solid, glass, y) {
     prism(solid, offsetRing(r, 0.15), y + E - 0.5, y + E, FASCIA, ROOF);
   }
   prism(solid, rect(o, -L / 2 + 3, -L / 2 + 9, n - 0.8, n + D), foot, y + E + 0.2, PALE);
+  signs.push({ row: 0, o, s: -L / 2 + 6, t: n - 0.82, side: -1, y: y + 2.6, h: 0.42 });
   for (const [s, t] of [[e - 4, n - 2], [e + 2, n + 8]]) {
     const [x, z] = at(o, s, t);
     addEmitter({ x, y: y + G - 0.5, z, color: '#ffe0b0', power: 0.7, range: 9, rank: 2 });
@@ -170,7 +203,7 @@ function bookstore(b, solid, glass, y) {
  * Robert H. Lee Alumni Centre (KPMB with hcma, 2015): a three-storey pavilion of fritted white glass and fine vertical
  * fins over a clear-glass ground floor, a roof that lifts toward the east, and a white block in one corner.
  */
-function alumni(b, solid, glass, y) {
+function alumni(b, solid, glass, y, conc, signs) {
   const o = { ...frameOf(b), y }, foot = baseOf(b) - 0.5;
   const FRIT = C('#eef2f3'), CLEAR = C('#9fb6c2'), FIN = C('#ffffff'), COL = C('#2c3a3a'), WHITE = C('#efeee8'), ROOF = C('#a3a6a6'), FASCIA = C('#f4f3ee'), SOFFIT = C('#d6d8d8');
   const G = 4.2, H = 11.4, rise = 2.2, low = ring(b, 0), up = ring(b, 1.0), edge = ring(b, 1.9);
@@ -195,6 +228,7 @@ function alumni(b, solid, glass, y) {
     solid.tri(tops[i], tops[j], tops[k], nrm, ROOF);
   }
   prism(solid, rect(o, o.L / 2 - 16, o.L / 2 - 0.4, -o.W / 2 + 0.4, -o.W / 2 + 13), foot, y + H + rise + 1.2, WHITE, ROOF);
+  signs.push({ row: 1, o, s: -o.L / 3, t: wallT(b, o, -o.L / 3, 1) + 0.04, side: 1, y: y + G - 0.5, h: 0.42 });
   const [ex, ez] = at(o, -o.L / 6, o.W / 2 + 2);
   addEmitter({ x: ex, y: y + G - 0.5, z: ez, color: '#ffe2b8', power: 0.8, range: 10, rank: 2 });
 }
@@ -222,8 +256,8 @@ export function prepareBlvd(data) {
 }
 
 export function addBlvd({ list, group, paint }) {
-  const solid = new Acc(TRIM_ATTRS), glass = new Acc(TRIM_ATTRS), objects = [];
-  for (const { b, y, build } of list) build(b, solid, glass, y);
+  const solid = new Acc(TRIM_ATTRS), glass = new Acc(TRIM_ATTRS), conc = new Acc(TRIM_ATTRS), signs = [], objects = [];
+  for (const { b, y, build } of list) build(b, solid, glass, y, conc, signs);
   const mesh = (acc, mat) => {
     const a = acc.arrays();
     if (!a.position.length) return;
@@ -235,7 +269,30 @@ export function addBlvd({ list, group, paint }) {
     }
   };
   mesh(solid, paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 })));
+  mesh(conc, libraryMaterial('concrete-board', { vertexColors: true }));
   const glassMat = withGlass(paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.1, emissive: new THREE.Color('#ffd6a0'), emissiveIntensity: 0 })), 0.5);
   mesh(glass, glassMat);
+  if (signs.length) {
+    const { t, widths } = signAtlas(), pos = [], nrm = [], uv = [];
+    for (const { row, o, s, t: tt, side, y, h } of signs) {
+      const w = (widths[row] * 2048 * h) / (ROW * 0.72), v0 = 1 - (row + 1) / SIGNS.length, v1 = 1 - row / SIGNS.length;
+      const ends = [at(o, s - (side * w) / 2, tt), at(o, s + (side * w) / 2, tt)], n = [-Math.sin(o.a) * side, 0, Math.cos(o.a) * side];
+      const hh = h / 0.72 / 2, q = [[ends[0], y - hh, 0, v0], [ends[1], y - hh, widths[row], v0], [ends[1], y + hh, widths[row], v1], [ends[0], y + hh, 0, v1]];
+      for (const k of [0, 1, 2, 0, 2, 3]) {
+        const [[x, z], yy, u, v] = q[k];
+        pos.push(x, yy, z);
+        nrm.push(...n);
+        uv.push(u, v);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, readable(paint(new THREE.MeshStandardMaterial({ map: t, transparent: true, alphaTest: 0.4, roughness: 0.6, side: THREE.DoubleSide }), { snow: false }), 0.3));
+    group.add(m);
+    objects.push(m);
+  }
   return { objects, setGlow(v) { glassMat.emissiveIntensity = v * 0.22; } };
 }

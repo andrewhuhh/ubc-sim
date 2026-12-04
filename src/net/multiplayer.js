@@ -5,6 +5,7 @@ import { RemotePlayers } from './players.js';
 import { GAIT, HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
 import { Chat, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
+import { account, onAccount } from './account.js';
 import { money } from '../economy/wallet.js';
 import { BY_ID as FISH, TIERS, TIER_COLORS, fmtKg } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
@@ -42,6 +43,12 @@ export class Multiplayer {
     this.net = createNet({ room: this.code ? 'room-' + this.code : 'world' + district.room, look, enabled, build });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
     this.look = look;
+    let named = account.name;
+    onAccount((a) => {
+      if (a.name === named) return;
+      named = a.name;
+      this.net.setProfile(this.look);
+    });
     this.chat = new Chat({ net: this.net, players: this.players, enabled: chat, name: () => this.look.name, onClose: onChatClose });
     this.count = -1;
     this.announce = announce;
