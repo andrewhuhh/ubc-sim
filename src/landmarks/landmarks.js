@@ -97,7 +97,7 @@ addLandmarks.prepare = (data) => {
     for (const s of [-1, 1]) add(rect(o, s < 0 ? -21 : 12, s < 0 ? -12 : 21, front - 18, front + 2.5), 15.5, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
     add(rect(o, -6, 6, front - 10, front + 3), 19, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
     ikb.lh = 26;
-    plan.ikb = { o: { ...o, y }, front };
+    plan.ikb = { o: { ...o, y }, front, p: ikb.p, H: ikb.H };
   }
 
   const iona = byName('Vancouver School of Economics');
@@ -579,6 +579,24 @@ export function addLandmarks({ data, group, paint }) {
       }
     }
     St.add(box(0.7, 1.8, 0.7), F.clone().multiply(T(0, 24.6, z - 0.1)));
+    const { p, H } = plan.ikb, [mx0, mz0] = mean(p), Bay = merge(mats.teal), Cap = merge(mats.metal);
+    for (let i = 0, n = p.length / 2; i < n; i++) {
+      const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, len = Math.hypot(dx, dz);
+      if (len < 14) continue;
+      const ux = dx / len, uz = dz / len, cx = ax + dx / 2, cz = az + dz / 2;
+      let nx = -uz, nz = ux;
+      if ((cx - mx0) * nx + (cz - mz0) * nz < 0) { nx = -nx; nz = -nz; }
+      const ry = Math.atan2(-uz, ux), cnt = Math.floor((len - 4) / 6.4);
+      for (let k = 0; k < cnt; k++) {
+        const u = -((cnt - 1) * 6.4) / 2 + k * 6.4, bx = cx + ux * u + nx * 0.7, bz = cz + uz * u + nz * 0.7;
+        const ls = (bx - o.x) * Math.cos(o.a) + (bz - o.z) * Math.sin(o.a), lt = -(bx - o.x) * Math.sin(o.a) + (bz - o.z) * Math.cos(o.a);
+        if (Math.abs(ls) < 24 && lt > front - 22) continue;
+        Bay.add(box(5.4, H - 1.4, 1.4), T(bx, o.y + 0.2 + (H - 1.4) / 2, bz, ry));
+        Cap.add(box(5.7, 0.35, 1.7), T(bx, o.y + H - 1.0, bz, ry));
+        for (const f of [-1, 1]) Cap.add(box(0.14, H - 1.4, 1.5), T(bx + ux * f * 2.7, o.y + 0.2 + (H - 1.4) / 2, bz + uz * f * 2.7, ry));
+        colliders.obb(bx, bz, ux, uz, 2.7, 0.7, o.y, o.y + H - 0.8, ARCH, 'landmark:ikb');
+      }
+    }
     for (let k = 0; k < 3; k++) {
       const d = 4.2 - k * 1.3, h = (k + 1) * 0.18;
       St.add(box(10 - k * 0.6, h, d), F.clone().multiply(T(0, h / 2, z + d / 2)));
