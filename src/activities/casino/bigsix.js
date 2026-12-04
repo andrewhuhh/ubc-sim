@@ -17,7 +17,8 @@ const TAU = Math.PI * 2, N = BIG_SIX.length, STEP = TAU / N, R = 1.05, V0 = 5, R
 const SPOTS = ['1', '2', '5', '10', '20', 'joker', 'logo'];
 const COLOR = { 1: '#f2a900', 2: '#0055b7', 5: '#c8102e', 10: '#2e7d4f', 20: '#6b4fa0', joker: '#1d2026', logo: '#002145' };
 const name = (s) => (s === 'joker' ? 'Joker' : s === 'logo' ? 'UBC' : money(s * 100).replace('.00', ''));
-const chip = (s) => '<i style="background:' + COLOR[s] + '">' + name(s) + '</i>';
+const INK = { 1: 'var(--ui-on-gold)' };
+const chip = (s) => '<i style="background:' + COLOR[s] + (INK[s] ? ';color:' + INK[s] : '') + '">' + name(s) + '</i>';
 
 export class BigSix {
   constructor(fest, b) {

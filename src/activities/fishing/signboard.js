@@ -5,6 +5,7 @@ import { serverNow } from '../../net/account.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
 import { icon } from '../../ui/kit/icons.js';
+import { single, onPagesChange, closeOnOutside, leaf } from '../../ui/kit/book.js';
 
 // The field guide at a fishing spot: a booklet on the sign post, opened with E into a paged book drawn like the
 // notebook (style.css .nb-*). Spread one is the spot (its conditions now, how many of its species you have caught)
@@ -33,7 +34,6 @@ const cond = (t, cls = '') => '<i class="fg-c ' + cls + '" title="' + COND[t][1]
 const pips = (tiers) => '<span class="fg-pips">' + tiers.map((t) => '<b style="--tier: ' + TIER_COLORS[t] + '" title="More ' + TIERS[t] + '"></b>').join('') + '</span>';
 const sketch = (it) => '<div class="nb-drawing inked">' + fishSketch(it) + '</div>';
 const band = (title) => '<header class="fg-band"><span>UBC Angling</span><b>' + title + '</b></header>';
-const single = () => matchMedia('(max-width: 900px), (max-height: 560px)').matches;
 
 /** Every species that can ever bite at the spot, whatever the hour or weather: no junk, treasure, trash or Fabled. */
 export const speciesAt = (zone) => LOOT.filter((it) => it.kind !== 'junk' && it.kind !== 'treasure' && !it.trash && (it.water === 'both' || it.water === (zone.fresh ? 'fresh' : 'sea')) && (!it.where || it.where.includes(zone.id)));
@@ -57,6 +57,8 @@ export class SignBoard {
     this.right = root.querySelector('.nb-page.r');
     root.querySelector('.prev').addEventListener('click', () => this.flip(-1));
     root.querySelector('.next').addEventListener('click', () => this.flip(1));
+    closeOnOutside(root, () => this.close());
+    onPagesChange(() => { if (this.open && !this.turning) this.render(); });
     let sx = null;
     root.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
     root.addEventListener('touchend', (e) => { if (sx != null) { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) this.flip(dx < 0 ? 1 : -1); } sx = null; });
@@ -166,7 +168,7 @@ export class SignBoard {
     this.page = Math.max(0, Math.min(this.page - (this.page % step), pages.length - 1));
     this.left.innerHTML = pages[this.page] || '';
     this.right.innerHTML = step === 2 ? pages[this.page + 1] || '' : '';
-    this.left.dataset.no = this.page + 1;
+    this.left.dataset.no = step === 1 ? this.page + 1 + ' / ' + pages.length : this.page + 1;
     this.right.dataset.no = this.page + 2;
     this.root.querySelector('.prev').disabled = this.page === 0;
     this.root.querySelector('.next').disabled = this.page + step >= pages.length;
@@ -178,20 +180,15 @@ export class SignBoard {
     const pages = this.pages(), step = single() ? 1 : 2, to = this.page + dir * step;
     if (to < 0 || to >= pages.length) return;
     this.ctx.sound?.tick?.();
-    if (step === 1) {
-      this.page = to;
-      this.render();
-      return;
-    }
-    const from = dir > 0 ? this.right : this.left, leaf = document.createElement('div');
-    leaf.className = 'nb-leaf ' + (dir > 0 ? 'fwd' : 'back');
-    leaf.innerHTML = '<div class="nb-page face">' + from.innerHTML + '</div><div class="nb-page backface">' + (pages[to + (dir > 0 ? 0 : 1)] || '') + '</div>';
-    this.book.append(leaf);
+    const one = step === 1;
+    const turn = one ? leaf(dir, dir > 0 ? this.left.innerHTML : pages[to]) : leaf(dir, (dir > 0 ? this.right : this.left).innerHTML, pages[to + (dir > 0 ? 0 : 1)] || '');
+    this.book.append(turn);
     this.turning = true;
     this.page = to;
-    (dir > 0 ? this.right : this.left).innerHTML = pages[to + (dir > 0 ? 1 : 0)] || '';
-    const done = () => { leaf.remove(); this.turning = false; if (this.open) this.render(); };
-    leaf.addEventListener('animationend', done, { once: true });
-    leaf.addEventListener('animationcancel', done, { once: true });
+    if (!one) (dir > 0 ? this.right : this.left).innerHTML = pages[to + (dir > 0 ? 1 : 0)] || '';
+    else if (dir > 0) this.left.innerHTML = pages[to];
+    const done = () => { turn.remove(); this.turning = false; if (this.open) this.render(); };
+    turn.addEventListener('animationend', done, { once: true });
+    turn.addEventListener('animationcancel', done, { once: true });
   }
 }

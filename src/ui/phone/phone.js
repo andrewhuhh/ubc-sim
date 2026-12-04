@@ -31,6 +31,8 @@ const PAYS = {
   pvp: ['target', 'Paintball'],
   shop: ['store', 'Sale'],
 };
+const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+const glyphInk = (hex) => (/^#[0-9a-f]{6}$/i.test(hex) && 1.05 / (lum(hex) + 0.05) < 3 ? 'var(--ui-on-gold)' : 'var(--ui-white)');
 const ago = (ms) => {
   const m = Math.floor(ms / 60000);
   return m < 1 ? 'Just now' : m < 60 ? m + ' min ago' : Math.floor(m / 60) + ' h ago';
@@ -185,7 +187,7 @@ export class Phone {
     tile.className = 'ph-tile';
     tile.dataset.open = app.id;
     tile.title = app.name;
-    tile.innerHTML = '<i style="--c:' + app.color + '">' + app.icon + '</i><span>' + esc(app.name) + '</span>';
+    tile.innerHTML = '<i style="--c:' + app.color + ';color:' + glyphInk(app.color) + '">' + app.icon + '</i><span>' + esc(app.name) + '</span>';
     this.order.push(app.id);
     this.apps.set(app.id, { ...app, el, tile });
     app.render?.(el, this);
