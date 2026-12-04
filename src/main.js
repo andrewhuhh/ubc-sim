@@ -1884,7 +1884,6 @@ if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
 }
 phone.setStatus('', true);
 loaded();
-window.__dbg = { P, cam, camera, renderer, scene, start, rig, avatar, heightAt, ready: () => true };
 phone.rise();
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
 remoteLook.then(() => { if (account.online) study.load(); });
