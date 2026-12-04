@@ -15,6 +15,7 @@ How the game is put together, where each piece lives, and where features meet. I
   - `node tools/changelog.mjs --check`: every changelog fragment in `changes/` is well formed, and a pull request adds one (or carries the `skip-changelog` label) and leaves `CHANGELOG.md` to the fold.
   - `node tools/casino-check.mjs`: casino rules.
   - `node tools/bindings-check.mjs`: rebinding and the key-binding save survive a reload, the default keys never clash within a layer, and only live layers fire.
+  - `node tools/chat-check.mjs`: the chat key opens chat from gameplay, every held screen and the bus board, never from a text field, a repeat or Enter on a focused button, and closing it doesn't relock the pointer under a screen.
   - `node tools/escape-check.mjs`: the Esc stack closes the newest UI first, Settings opens only when nothing else is open, a pointer-lock release counts as Esc only from bare gameplay (the state table in the Esc section, every cell tested), and nothing outside `core/escape.js` reads Esc or releases the pointer.
   - `node tools/tips-check.mjs`: nudges survive reload without replay, close with their activities, and the touch rod charges and releases without sending the jump key.
   - `node tools/ui-check.mjs`: no stylesheet gains a raw font size, duration, easing curve, z-index layer, padding/margin/gap length (over 1 px) or colour literal that belongs in `ui/kit/tokens.css` (a ratchet against `tools/ui-baseline.json`; `--write` after migrating values away).
@@ -227,8 +228,11 @@ Esc goes to the innermost open UI through one stack: a UI calls `pushEsc(close)`
 | Phone home screen | Esc | Phone put away |
 | Phone up | A click on the world without a drag | Phone put away and the pointer re-locks (retrying for 1.5 s, since Chrome refuses a lock right after an exit) |
 | Text field focused | Esc | The field loses focus |
+| Chat open over a held screen or the bus board | Esc | Chat closes (its field loses focus); the screen stays, and the next Esc closes it |
 
 `tools/escape-check.mjs` tests every `core/escape.js` cell; the phone rows are checked in game. Code that releases the pointer itself calls `unlockPointer()` so the release isn't read as an Esc; nothing else may call `exitPointerLock` or read `Escape` (`tools/escape-check.mjs` enforces both). `ControlsPanel` is built right after the phone so its capture listener runs before the held-object listener and gets the key it is waiting for.
+
+The chat key (`core/chatkey.js` `opensChat`, T or Enter) opens chat in play from bare gameplay, every held screen and the bus board: its capture listener in `main.js` runs ahead of the held screens' and the bus board's, and the screen stays open underneath. It never fires from a text field (chat's own input included), on a repeat, as Enter on a focused button or link, or on the title, loading or onboarding. Closing chat relocks only through `lockIfFree`, so the pointer stays free while a screen is up. `tools/chat-check.mjs` tests the table.
 
 The phone is registered `free`: it never blocks play. It has no camera focus, sets `phone-up` on the body instead of `held-open`, keeps the keys already held, and only stops the phone key and the keys its `onKey` uses (the Map and Near me keys switch apps); Esc closes it through the Esc stack like any held object. Movement, E and every other key reach the game; a text input in the phone takes keys only while it has focus. The cursor is free while it is up: a drag on the world turns the camera and a click without a drag puts the phone away and re-locks. It doesn't count as `engaged.held`, but it still stows the gun and the rod (`stow`), since it is in the player's hands.
 
