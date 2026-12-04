@@ -423,12 +423,13 @@ export function addArtworks({ data, group, paint }) {
       }
     } else if (name === 'Tuning Fork') {
       const F = frame(p.x, p.z, 0.65);
-      F(box(1.4, 0.6, 0.5, 0, 0.3, 0), CORTEN, true);
-      for (const sx of [-1, 1]) for (let i = 0; i < 14; i++) {
-        const t = i / 13;
-        F(box(0.85, 0.5, 0.16, sx * (0.4 + t * 0.35), 0.85 + i * 0.47, sx * t * 0.3, 0, sx * t * 1.4, 0), i % 2 ? CORTEN : '#7a4126', true);
+      F(box(1.1, 0.1, 0.55, 0, 0.05, 0), '#5c3a24', true);
+      for (const sx of [-1, 1]) {
+        const pts = [[0.19, 0], [0.19, 2.4], [0.3, 2.85], [0.7, 3.3], [0.6, 3.75], [0, 4.05], [-0.2, 4.45], [-0.2, sx < 0 ? 6.75 : 7.0]];
+        const curve = new THREE.CatmullRomCurve3(pts.map(([x, y], i) => new THREE.Vector3(sx * x, y, i === 5 ? sx * 0.13 : 0)));
+        F(new THREE.TubeGeometry(curve, 44, 0.19, 4, false), CORTEN, true);
       }
-      F.obb(0, 0, 1.1, 0.45, -0.2, 7, POST);
+      F.obb(0, 0, 0.85, 0.3, -0.2, 7, POST);
     } else if (name === 'Wood for the People') {
       const w = wall(12), r = rng(31);
       const F = w ? frame(w.px + w.nx * 0.5, w.pz + w.nz * 0.5, Math.atan2(w.nx, w.nz)) : frame(p.x, p.z, 0);
