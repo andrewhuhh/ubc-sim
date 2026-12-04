@@ -17,6 +17,10 @@ export const SKINS = [
   { id: 'metal-seam', tile: [3.6, 3.6], ref: '#8d9395' },
   { id: 'wood', tile: [2.4, 2.4], ref: '#a77a50' },
   { id: 'fibre-cement', tile: [4.8, 4.8], ref: '#a9aaa5' },
+  { id: 'pavers', tile: [3.6, 3.6], ref: '#c3bfb6' },
+  { id: 'roof-gravel', tile: [3.6, 3.6], ref: '#9c9a94' },
+  { id: 'roof-membrane', tile: [6.0, 6.0], ref: '#c4c6c3' },
+  { id: 'roof-green', tile: [4.0, 4.0], ref: '#71864c' },
 ];
 
 export const SKIN = Object.fromEntries(SKINS.map((s, i) => [s.id, i + 1]));
@@ -39,6 +43,24 @@ export const MATERIALS = {
   'metal-seam': { skin: 'metal-seam', style: 'modern', color: '#8d9395' },
   wood: { skin: 'wood', style: 'timber', color: '#a77a50' },
   'fibre-cement': { skin: 'fibre-cement', style: 'standard', color: '#a9aaa5' },
+  pavers: { skin: 'pavers', style: 'standard', color: '#c3bfb6' },
+};
+
+// Flat roofs: a skin and colour each. Pitched roofs keep the shingle material.
+export const ROOFS = {
+  gravel: { skin: 'roof-gravel', color: '#9c9a94' },
+  membrane: { skin: 'roof-membrane', color: '#c4c6c3' },
+  green: { skin: 'roof-green', color: '#71864c' },
+  metal: { skin: 'metal-seam', color: '#8d9395' },
+};
+
+// Flat roof a building gets when its FACADES row names none, by facade style: [roof, weight] by building seed.
+export const ROOF_DEFAULTS = {
+  standard: [['gravel', 5], ['membrane', 4], ['green', 1]],
+  modern: [['gravel', 4], ['membrane', 5], ['green', 1]],
+  glass: [['membrane', 7], ['green', 3]],
+  gothic: [['membrane', 1]],
+  timber: [['membrane', 3], ['green', 2]],
 };
 
 export const WINDOWS = { punched: 'standard', ribbon: 'modern', curtain: 'glass', gothic: 'gothic', timber: 'timber' };
@@ -59,8 +81,20 @@ export const STYLE_DEFAULTS = {
   timber: [['wood', 1]],
 };
 
+// Ground: the OSM surface of a path or road to the ground it draws. Each value is a keyed ground colour the
+// ground shader recognises (render/paint.js uSurfCol): gravel and dirt use the paving texture's channels, sett
+// the plaza setts, and pavers, boards and granite sample the skin of the same name below.
+export const GROUND_KEYS = { gravel: '#a99a80', dirt: '#ab987e', sett: '#d4cec3', pavers: '#c3bfb6', boards: '#a77a50', granite: '#b8b1a1' };
+export const GROUND_SKINS = { pavers: 'pavers', boards: 'wood', granite: 'stone' };
+export const PATH_SURFACES = {
+  paving_stones: 'pavers', sett: 'sett', unhewn_cobblestone: 'sett', cobblestone: 'sett', stone: 'granite', stepping_stones: 'granite',
+  gravel: 'gravel', fine_gravel: 'gravel', pebblestone: 'gravel', compacted: 'gravel',
+  dirt: 'dirt', ground: 'dirt', earth: 'dirt', unpaved: 'dirt', woodchips: 'dirt', sand: 'dirt', rock: 'dirt',
+  wood: 'boards',
+};
+
 // Per-building picks, first match wins: { re } tests the OSM name, { id } the OSM id. mat is a MATERIALS key;
-// color (sRGB hex) and windows (a WINDOWS key) override the material's own.
+// color (sRGB hex) and windows (a WINDOWS key) override the material's own; roof picks a ROOFS key.
 export const FACADES = [
   // Photo-checked (UBC Archives architecture pages, architects, Wikimedia Commons). Colours from:
   // Brock Commons commons.wikimedia.org/wiki/File:Brock_Commons_Tallwood_House,_UBC_-_corner_view_from_the_street.jpg
@@ -82,7 +116,7 @@ export const FACADES = [
   { re: /^Vancouver School of Economics$/, mat: 'stone', color: '#cfcfca' }, // Iona Building: commons.wikimedia.org/wiki/Category:Iona_Building
   { re: /^Irving K\. Barber Learning Centre$/, mat: 'curtain' },
   { re: /^Walter C\. Koerner Library$/, mat: 'stone', color: '#8f8b84', windows: 'ribbon' }, // granite podium: commons.wikimedia.org/wiki/File:Koerner_library_(UBC-2009).jpg
-  { re: /^Chan Centre/, mat: 'metal-seam', color: '#b4b7b6' },
+  { re: /^Chan Centre/, mat: 'concrete-board', color: '#c6c5c0' },
   { re: /^(Beaty Biodiversity|Earth Sciences Building|Pharmaceutical Sciences|Life Sciences Centre|Djavad Mowafaghian|Hugh Dempster|Abdul Ladha|UBC Aquatic Centre|Robert H\. Lee Alumni)/, mat: 'curtain' },
   { re: /^Forest Sciences Centre$/, mat: 'brick-red', color: '#9a6550' },
   { re: /^Life Building$/, mat: 'concrete-precast', color: '#c9c5bb' },
@@ -93,7 +127,7 @@ export const FACADES = [
   { re: /^Morris and Helen Belkin/, mat: 'concrete-precast' },
   { re: /^Indian Residential School History/, mat: 'concrete-board' },
   // From memory of the buildings, to photo-check: semi-permanent 1920s stucco, 1960s-70s precast and buff brick.
-  { re: /^(Old Administration Building|Old Auditorium|Math Annex|Mathematics Building|Geography Building|Brock Hall|Stores Road Annex|Dorothy Somerset Studios|Public Safety Building)$/, mat: 'stucco' },
+  { re: /^(Old Auditorium|Math Annex|Mathematics Building|Geography Building|Brock Hall|Stores Road Annex|Dorothy Somerset Studios|Public Safety Building)$/, mat: 'stucco' },
   { re: /^(Walter Gage Residence|Gage Apartments|Gordon B\. Shrum Building|Gordon Shrum Common Block|Medical Sciences Block C|Chemistry Physics Building|Biomedical Research Centre|Koerner Pavilion|Leon & Thea Koerner University Centre|War Memorial Gym)$/, mat: 'concrete-precast' },
   { re: /^(MacLeod Building|Neville Scarfe Building|Education Library|Civil And Mechanical Engineering Building|Anthropology And Sociology Building|Frank Forward Building|Frederic Wood Theatre)/, mat: 'brick-buff' },
   { re: /^Totem Park/, mat: 'brick-red', color: '#8f6a52' },
@@ -102,4 +136,6 @@ export const FACADES = [
   { re: /^(Engineering Student Centre|Wayne & William White|Donald Rix Building|Sing Tao Building|Binning Tower)/, mat: 'curtain' },
   { re: /^(Civil And Mechanical Structures Lab|Aquatic Ecosystems Research|Gerald McGavin UBC Rugby|Purdy Pavilion)|TRIUMF|^Trailer/, mat: 'metal-panel' },
   { re: /Parkade/, mat: 'concrete-precast' },
+  // Photo-checked: commons.wikimedia.org/wiki/File:Old_Administration_Building.jpg
+  { re: /^Old Administration Building$/, mat: 'stucco', color: '#d8d5cc', windows: 'punched' },
 ];
