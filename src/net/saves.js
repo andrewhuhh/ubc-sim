@@ -9,7 +9,7 @@
 import { note } from '../core/diag.js';
 import { SECTIONS, SECTION_OF, SAVE_KEYS, SAVE_SHAPE, OWNED, ownedKeys } from './protocol.js';
 import { mergeSection } from './savemerge.js';
-import { account, call } from './account.js';
+import { account, call, logout } from './account.js';
 
 const PREFIX = 'ubcsim.';
 const DEBOUNCE = 2000, RETRY = [5000, 15000, 60000, 120000], CONFLICTS = 3, STALE = 30000, ACKS_MAX = 64;
@@ -37,7 +37,7 @@ const WRITER = rid();
 const mem = Object.fromEntries(SAVE_KEYS.map((k) => [k, read(k)]));
 const meta = { account: null, version: 0, dirty: {}, at: 0, out: null, acks: [], ...read('cloud') };
 let base = read('cloud.base') ?? null;
-let live = false, busy = false, timer = 0, fails = 0, conflicts = 0, hiddenAt = 0;
+let live = false, closed = false, busy = false, timer = 0, fails = 0, conflicts = 0, hiddenAt = 0;
 const listeners = new Map(), watchers = new Set();
 
 /** Sync state for the account indicator: `at` is the last successful sync, `pending` the sections still to send. */
@@ -46,7 +46,7 @@ const status = (patch) => {
   Object.assign(sync, patch, { live, pending: Object.keys(meta.dirty).length });
   for (const fn of watchers) fn(sync);
 };
-const keep = () => write('cloud', meta);
+const keep = () => { if (!closed) write('cloud', meta); };
 
 const synced = (name) => SECTIONS[name].keys.filter((k) => !OWNED.includes(k));
 const FULL = Object.keys(SECTIONS).filter((name) => !synced(name).length);
@@ -75,7 +75,7 @@ function apply(k, v) {
 }
 
 /** The hooks net/ledger.js fills in. */
-export const owner = { receive() {}, reset() {}, start() {}, stop() {} };
+export const owner = { receive() {}, reset() {}, start() {}, stop() {}, unsent: () => 0 };
 
 /** Moves to the server's new version when an economy action was the only write since the one this device saw. */
 export function savedVersion(from, version) {
@@ -98,6 +98,7 @@ export const saves = {
   },
   /** Stores the key's new value locally and queues it for the server (OWNED keys only go through net/ledger.js). */
   set(k, v) {
+    if (closed) return;
     mem[k] = v;
     write(k, v);
     const name = SECTION_OF[k];
@@ -108,6 +109,7 @@ export const saves = {
   },
   /** Stores the key on this device only: the ledger's copy of the economy. */
   local(k, v) {
+    if (closed) return;
     mem[k] = v;
     write(k, v);
   },
@@ -259,6 +261,26 @@ export async function startSaves() {
     note('warn', 'saves: offline, progress stays on this device', { error: String(err?.message || err) });
     status({ error: true });
   }
+}
+
+/**
+ * Signs this browser out once everything has synced: ends the session (net/account.js logout), then clears the
+ * account's copy here (kept in ubcsim.saveBackup) and stops saving, so the reload starts as an empty guest.
+ * Resolves 'ok', 'unsynced' (offline or writes still waiting) or 'failed'.
+ */
+export async function signOut() {
+  await flush();
+  if (!live || busy || meta.out || Object.keys(meta.dirty).length || owner.unsent()) return 'unsynced';
+  if (!(await logout())) return 'failed';
+  closed = true;
+  live = false;
+  clearTimeout(timer);
+  owner.stop();
+  owner.reset();
+  write('saveBackup', { account: meta.account, at: Date.now(), keys: mem });
+  for (const k of SAVE_KEYS) write(k, undefined);
+  for (const k of ['cloud', 'cloud.base', 'ledger', 'ledger.base']) write(k, undefined);
+  return 'ok';
 }
 
 const away = () => {
