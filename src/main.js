@@ -1204,7 +1204,8 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
 const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
 const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
 const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
-Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry });
+const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
+Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry, sellAt: openSell });
 Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry, hold: (e) => carry.hold(e) });
 Object.assign(farming.ctx, { canvas, model: itemModel });
 shops.attachNet?.(net);

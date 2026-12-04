@@ -239,6 +239,7 @@ export class Inventory {
     if (!on) {
       this.q.blur();
       this.setPicking(false, true);
+      this.only.here = false;
       return;
     }
     this.sortEl.value = this.pref.sort;
@@ -350,6 +351,16 @@ export class Inventory {
     this.render();
     this.drawPanel();
     this.drawBar();
+  }
+
+  /** Opens on what the shopkeeper you're at buys: the shop's chalkboard. */
+  sellHere() {
+    this.pref.tab = 'all';
+    this.only = { r: new Set(), lk: '', here: true };
+    this.panel = '';
+    this.setPicking(false, true);
+    this.grid.scroller.scrollTop = 0;
+    this.filter();
   }
 
   /** The shopkeeper you're at, who the bar sells to, or null. */
