@@ -3,7 +3,10 @@ import { pointInRing } from '../world/physics.js';
 import { colliders, POST } from '../world/colliders.js';
 import { tag } from '../world/props.js';
 import { obb, at } from '../landmarks/landmarks.js';
-import { SPECS } from '../interiors/interior-data.js';
+
+// Footprints kept free of raised-walkway columns (the Nest atrium and IKB).
+const NEST_RING = [-432.4, -702.0, -432.1, -700.1, -409.36, -657.68, -412.0, -656.7, -394.5, -623.4, -349.7, -647.6, -391.9, -727.1, -431.0, -706.2];
+const IKB_RING = [-632.2, -793.82, -641.02, -789.71, -634.47, -775.66, -635.83, -775.03, -631.18, -765.06, -629.82, -765.7, -623.26, -751.65, -620.56, -752.91, -616.2, -745.2, -605.6, -751.1, -604.7, -749.4, -603.4, -750.1, -601.2, -746.2, -606.1, -743.5, -605.0, -741.5, -606.0, -740.9, -596.8, -724.4, -595.1, -725.3, -588.8, -714.1, -551.8, -734.7, -553.4, -737.5, -546.1, -741.6, -607.2, -849.9, -621.5, -842.0, -626.1, -850.3, -643.0, -840.9, -638.2, -832.4, -650.2, -825.7];
 
 const CELL = 40;
 const SPAN = 20;
@@ -41,7 +44,7 @@ export function planSupports(data) {
     }
     return false;
   };
-  const rooms = SPECS.filter((s) => s.ring).map((s) => s.ring);
+  const rooms = [NEST_RING, IKB_RING];
   const free = (e, x, z) => heightAt(x, z) < e.bot - 0.4 && !holds(e, x, z) && !rooms.some((r) => pointInRing(r, x, z));
   const clear = (e, x, z, m) => free(e, x, z) && [[m, 0], [-m, 0], [0, m], [0, -m]].every(([dx, dz]) => !pointInRing(e.b.p, x + dx, z + dz) || free(e, x + dx, z + dz));
 
