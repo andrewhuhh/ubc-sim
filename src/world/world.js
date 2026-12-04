@@ -5,6 +5,7 @@ import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
 import { addTerraces } from '../landmarks/terraces.js';
 import { addSites } from '../landmarks/sites.js';
+import { prepareMacInnes, addMacInnes } from '../landmarks/macinnes.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addVegetation, pruneRealTrees } from './vegetation.js';
@@ -30,6 +31,7 @@ import { DISTRICT } from '../core/district.js';
 import { addBuildings } from '../buildings/buildings.js';
 import { planSupports } from '../buildings/supports.js';
 import { addStorefronts } from '../buildings/storefronts.js';
+import { pathColor } from '../buildings/materials.js';
 import { indexLots } from './lotdata.js';
 import { addYards } from './yards.js';
 import { addKerbside } from './kerbside.js';
@@ -365,7 +367,7 @@ export function buildWorld(data, renderer) {
   const roadColor = (road) => {
     const m = (road.p.length >> 2) << 1, x = road.p[m], z = road.p[m + 1];
     const wild = road.t === 'path' && (road.w <= 2 || woods.some(([r, x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1 && pointInRing(r, x, z)));
-    return wild ? trail : roadColors[road.t];
+    return pathColor(road) || (wild ? trail : roadColors[road.t]);
   };
   const drawGround = (B, areas, roads) => {
     const D = terrain.drape(B);
@@ -432,6 +434,7 @@ export function buildWorld(data, renderer) {
 
   const special = DISTRICT === 'ubc' ? addLandmarks.prepare(data) : { style: () => null, skip: () => false, labelHeight: (b) => b.H };
   if (DISTRICT === 'ubc') prepareNorthShore(data);
+  if (DISTRICT === 'ubc') prepareMacInnes(data);
   initClearance(data);
   const supports = planSupports(data);
   const lots = indexLots(data.lots, data.buildings);
@@ -454,6 +457,7 @@ export function buildWorld(data, renderer) {
   for (const o of group.children.slice(before)) o.traverse((m) => { if (m.isMesh) far.add([m]); });
   bootMark('landmarks', group);
   if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
+  if (DISTRICT === 'ubc') addMacInnes({ data, group, paint: paintMaterial });
   bootMark('sites', group);
   if (DISTRICT === 'ubc') addTerraces({ data, group, paint: paintMaterial });
 

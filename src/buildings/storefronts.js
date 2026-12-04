@@ -75,7 +75,8 @@ export function planStorefronts(data) {
       if (!placed) continue;
       taken.push([placed.u - w / 2, placed.u + w / 2]);
       used.set(key, taken);
-      fronts.push({ shop: s, kind, b: best.b, x: placed.x, z: placed.z, ux: ed.ux, uz: ed.uz, nx: ed.nx, nz: ed.nz, w, g: placed.g, cell: fronts.length });
+      const bays = Math.max(2, Math.round(w / 1.4));
+      fronts.push({ shop: s, kind, bays, door: hash(s.n + placed.x) < 0.5 ? 0 : bays - 1, b: best.b, x: placed.x, z: placed.z, ux: ed.ux, uz: ed.uz, nx: ed.nx, nz: ed.nz, w, g: placed.g, cell: fronts.length });
       break;
     }
   }
@@ -235,14 +236,13 @@ export function addStorefronts({ data, group }) {
     const P = (u, d, y) => [f.x + ux * u + nx * d, g + y, f.z + uz * u + nz * d];
     const N = [nx, 0, nz];
     const at = (u, d) => [f.x + ux * u + nx * d, f.z + uz * u + nz * d];
-    const r = hash(f.shop.n + f.x);
     addEmitter({ x: f.x + nx * 1.1, y: g + 2.4, z: f.z + nz * 1.1, color: '#ffd9a8', power: 0.7, range: 7, floor: g, pool: Math.min(3, w * 0.35), rank: 0.9 });
     const top = 2.9, kick = t.glaze === 'tall' ? 0.15 : 0.4;
     const iv = VIEWS.indexOf(t.view), gv0 = 1 - (iv + 1) / VIEWS.length, gv1 = 1 - iv / VIEWS.length, gu = w / 4.4;
     glass.quad(P(-w / 2, 0.1, kick), P(w / 2, 0.1, kick), P(w / 2, 0.1, top), P(-w / 2, 0.1, top), N, glassCol, [0, gv0], [gu, gv0], [gu, gv1], [0, gv1]);
     let [x, z] = at(0, 0.12);
     box(frame, x, z, ux, uz, -0.4, kick, w / 2 + 0.1, 0.12, dark);
-    const bays = Math.max(2, Math.round(w / 1.4)), door = r < 0.5 ? 0 : bays - 1;
+    const { bays, door } = f;
     for (let k = 0; k <= bays; k++) {
       [x, z] = at(-w / 2 + (k * w) / bays, 0.14);
       box(frame, x, z, ux, uz, kick, top, 0.04, 0.06, dark);
@@ -254,7 +254,7 @@ export function addStorefronts({ data, group }) {
     box(frame, x, z, ux, uz, 1.0, 1.06, (du1 - du0) * 0.32, 0.03, accent);
     if (t.glaze === 'posters') {
       for (let k = 0; k < bays; k++) {
-        if (k === door || (k + Math.floor(r * 5)) % 3 === 2) continue;
+        if (k === door || (k + Math.floor(hash(f.shop.n) * 5)) % 3 === 2) continue;
         const a = -w / 2 + (k * w) / bays + 0.16, b2 = a + w / bays - 0.32, c = k % 2 ? accent : new THREE.Color(POSTER[k % POSTER.length]);
         frame.quad(P(a, 0.115, 0.9), P(b2, 0.115, 0.9), P(b2, 0.115, 1.95), P(a, 0.115, 1.95), N, c);
         frame.quad(P(a + 0.08, 0.118, 1.2), P(b2 - 0.08, 0.118, 1.2), P(b2 - 0.08, 0.118, 1.5), P(a + 0.08, 0.118, 1.5), N, fascia);

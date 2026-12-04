@@ -6,12 +6,15 @@ import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
 import { withGlass } from '../render/glass.js';
+import { libraryMaterial } from '../buildings/materials.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
 import { prepareBlvd, addBlvd } from './blvd.js';
+import { prepareThea, addThea } from './thea.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
+import { addNestPlaza } from './nestplaza.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
@@ -169,7 +172,7 @@ addLandmarks.prepare = (data) => {
 
   const moa = byName('Museum of Anthropology');
   if (moa) {
-    Object.assign(moa, { H: 8.5, st: 'modern', lh: 18 });
+    Object.assign(moa, { H: 8.5, st: 'standard', lh: 18 });
     const o = { ...facing(obb(moa.p), POND), y: baseOf(moa) };
     const s0 = (MOA_HALL[0] - o.x) * Math.cos(o.a) + (MOA_HALL[1] - o.z) * Math.sin(o.a);
     const front = frontEdge(o, moa.p, [s0 - 8, s0, s0 + 8]);
@@ -212,6 +215,7 @@ addLandmarks.prepare = (data) => {
   prepareNitobe(data);
   prepareAsianGarden(data);
   plan.blvd = prepareBlvd(data);
+  plan.thea = prepareThea(data);
 
   return {
     style: (b) => b.st || null,
@@ -471,23 +475,23 @@ const FLAGS = {
 export function addLandmarks({ data, group, paint }) {
   const M = (color, o = {}) => paint(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o }));
   const mats = {
-    darkConcrete: M('#c2bdb2', { roughness: 0.92 }),
+    darkConcrete: libraryMaterial('concrete-board', { color: '#c2bdb2', roughness: 0.92, far: true }),
     darkGlass: M('#2c3843', { roughness: 0.25, metalness: 0.3 }),
     pv: M('#36404c', { roughness: 0.35, metalness: 0.4 }),
     zinc: M('#79828a', { roughness: 0.5, metalness: 0.35 }),
-    glulam: M('#b98a55', { roughness: 0.8 }),
+    glulam: libraryMaterial('wood', { color: '#b98a55', roughness: 0.8, far: true }),
     teal: M('#5f8d99', { roughness: 0.2, metalness: 0.3 }),
-    concrete: M('#dcd8cf', { roughness: 0.9 }),
-    stone: M('#cdc7bb'),
+    concrete: libraryMaterial('concrete-board', { color: '#dcd8cf', roughness: 0.9, far: true }),
+    stone: libraryMaterial('stone', { color: '#cdc7bb', far: true }),
     metal: M('#b4bcc0', { roughness: 0.4, metalness: 0.55 }),
     darkMetal: M('#4b5257', { roughness: 0.5, metalness: 0.4 }),
     white: M('#f2f0ea', { roughness: 0.5 }),
     black: M('#1e1e1e', { roughness: 0.6 }),
     bronze: M('#8c6a3f', { metalness: 0.35, roughness: 0.45 }),
-    wood: M('#6d4d33'),
+    wood: libraryMaterial('wood', { color: '#6d4d33', far: true }),
     hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
     soil: M('#5b4636', { roughness: 1 }),
-    paving: M('#d6d0c4', { roughness: 0.95 }),
+    paving: libraryMaterial('pavers', { color: '#d6d0c4', roughness: 0.95, far: true }),
     glass: withGlass(paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }))),
   };
   const skylight = new THREE.MeshStandardMaterial({ color: '#d6ecea', roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
@@ -672,6 +676,8 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
 
+  addNestPlaza({ M, mats, merge, box, T });
+
   if (plan.chan) {
     const { x, z, r, h, y } = plan.chan;
     const shingles = canvasTex(256, 256, (g, w, hh) => {
@@ -733,20 +739,22 @@ export function addLandmarks({ data, group, paint }) {
     for (let i = 0; i < pp.count; i++) pp.setY(i, rel(pp.getX(i), pp.getZ(i)) + 0.095);
     pave.computeVertexNormals();
     mesh(pave, mats.paving, F, { cast: false });
-    const curb = merge(mats.stone), hedge = merge(mats.hedge);
-    const roses = [];
+    const curb = merge(mats.stone), hedge = merge(mats.hedge), soil = merge(mats.soil);
+    const roses = [], bushes = [];
     const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
     const bed = (s, t, ry, w, d) => {
       const c = Math.cos(ry), n = Math.sin(ry);
       const [lo, hi] = span([[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([a, b]) => [s + (a * w) / 2 * c + (b * d) / 2 * n, t - (a * w) / 2 * n + (b * d) / 2 * c]));
       const m = F.clone().multiply(T(s, 0, t, ry)), top = hi + 0.43, base = lo - 0.1;
       curb.add(box(w, top - base, d), m.clone().multiply(T(0, (top + base) / 2, 0)));
-      hedge.add(box(w - 0.4, 0.55, d - 0.4), m.clone().multiply(T(0, top + 0.275, 0)));
-      solid(o, s, t, w / 2, d / 2, o.y + base, o.y + top + 0.55, ARCH, ry);
-      const k = Math.round((w - 0.8) * (d - 0.8) * 2.6);
-      for (let i = 0; i < k; i++) {
-        const p = new THREE.Vector3((rnd() - 0.5) * (w - 0.9), top + 0.55 + rnd() * 0.12, (rnd() - 0.5) * (d - 0.9)).applyMatrix4(m);
-        roses.push(p);
+      for (const sz of [-1, 1]) hedge.add(box(w - 0.4, 0.42, 0.32), m.clone().multiply(T(0, top + 0.21, sz * (d / 2 - 0.36))));
+      for (const sx of [-1, 1]) hedge.add(box(0.32, 0.42, d - 1.04), m.clone().multiply(T(sx * (w / 2 - 0.36), top + 0.21, 0)));
+      soil.add(box(w - 1.0, 0.1, d - 1.0), m.clone().multiply(T(0, top + 0.05, 0)));
+      solid(o, s, t, w / 2, d / 2, o.y + base, o.y + top + 0.42, ARCH, ry);
+      for (let u = -(w - 1.6) / 2; u <= (w - 1.6) / 2 + 0.01; u += 0.75) for (let v = -(d - 1.6) / 2; v <= (d - 1.6) / 2 + 0.01; v += 0.75) {
+        const b = new THREE.Vector3(u + (rnd() - 0.5) * 0.2, top + 0.32, v + (rnd() - 0.5) * 0.2).applyMatrix4(m);
+        bushes.push(b);
+        for (let i = 0; i < 4; i++) roses.push(new THREE.Vector3(b.x + (rnd() - 0.5) * 0.5, b.y + 0.22 + rnd() * 0.2, b.z + (rnd() - 0.5) * 0.5));
       }
     };
     for (let k = 0; k < 8; k++) {
@@ -760,11 +768,34 @@ export function addLandmarks({ data, group, paint }) {
     hedge.add(new THREE.CylinderGeometry(2.2, 2.2, 0.5, 18), F.clone().multiply(T(0, ctop + 0.21, 0)));
     colliders.cyl(o.x, o.z, 2.7, o.y + cbase, o.y + ctop + 0.46, ARCH);
     const [alo] = span(ring(3.4)), ay = alo + 0.1;
-    const arch = merge(mats.white);
-    for (let k = 0; k < 3; k++) arch.add(new THREE.TorusGeometry(3.4, 0.07, 5, 28, Math.PI), F.clone().multiply(T(0, ay, 0, (k * Math.PI) / 3, 0, 0, 1, 1.05 + (chi - alo) / 3.4, 1)));
-    arch.add(new THREE.TorusGeometry(2.6, 0.06, 5, 40), F.clone().multiply(T(0, ay + 2.3 + (chi - alo), 0, 0, Math.PI / 2)));
+    const arch = merge(mats.white), GR = 3.1, top = ay + 2.6 + (chi - alo);
+    const rib = (a0, b0) => {
+      const d = new THREE.Vector3().subVectors(b0, a0), g = new THREE.CylinderGeometry(0.05, 0.05, d.length(), 5);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
+      arch.add(g.translate((a0.x + b0.x) / 2, (a0.y + b0.y) / 2, (a0.z + b0.z) / 2), F);
+    };
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2, c = Math.cos(a), n = Math.sin(a);
+      arch.add(new THREE.CylinderGeometry(0.07, 0.09, top - ay + 0.1, 8), F.clone().multiply(T(c * GR, (top + ay) / 2 - 0.05, n * GR)));
+      arch.add(new THREE.CylinderGeometry(0.16, 0.18, 0.2, 8), F.clone().multiply(T(c * GR, ay + 0.1, n * GR)));
+      for (let j = 0; j < 5; j++) {
+        const t0 = (j / 5) * Math.PI / 2, t1 = ((j + 1) / 5) * Math.PI / 2;
+        rib(new THREE.Vector3(c * GR * Math.cos(t0), top + 1.4 * Math.sin(t0), n * GR * Math.cos(t0)), new THREE.Vector3(c * GR * Math.cos(t1), top + 1.4 * Math.sin(t1), n * GR * Math.cos(t1)));
+      }
+      const m = a + Math.PI / 6, chord = GR * Math.sin(Math.PI / 6);
+      arch.add(new THREE.TorusGeometry(chord, 0.035, 4, 12, Math.PI), F.clone().multiply(T(Math.cos(m) * GR * 0.866, top - chord * 0.45, Math.sin(m) * GR * 0.866, -m + Math.PI / 2, 0, 0, 1, 0.45, 1)));
+    }
+    arch.add(new THREE.TorusGeometry(GR, 0.07, 5, 36), F.clone().multiply(T(0, top, 0, 0, Math.PI / 2)));
+    arch.add(new THREE.SphereGeometry(0.16, 8, 6), F.clone().multiply(T(0, top + 1.48, 0)));
+    arch.add(new THREE.ConeGeometry(0.06, 0.45, 6), F.clone().multiply(T(0, top + 1.75, 0)));
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; colliders.cyl(...at(o, Math.cos(a) * GR, Math.sin(a) * GR), 0.12, o.y + ay, o.y + top, POST); }
     const colors = ['#c2253d', '#e0577a', '#f2a0b5', '#f6efe6', '#e8743b', '#a8122c', '#f7c948'].map((c) => new THREE.Color(c));
-    const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.2, 0), M('#ffffff', { flatShading: true }), roses.length);
+    const bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.34, 0), M('#3f5f32', { flatShading: true, roughness: 0.95 }), bushes.length);
+    bushes.forEach((p, i) => bm.setMatrixAt(i, new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6.28, 0)), new THREE.Vector3(1, 0.85, 1))));
+    bm.computeBoundingSphere();
+    bm.castShadow = bm.receiveShadow = true;
+    group.add(bm);
+    const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), M('#ffffff', { flatShading: true }), roses.length);
     const m4 = new THREE.Matrix4();
     roses.forEach((p, i) => {
       rm.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z));
@@ -814,8 +845,18 @@ export function addLandmarks({ data, group, paint }) {
           for (const [y, w] of [[0.27, 0.42], [0, 0.32], [-0.27, 0.42]]) E.add(box(w, 0.09, 0.04), F.clone().multiply(T(-0.17 + w / 2, y, 0)));
         }
       } else {
-        mesh(new THREE.CylinderGeometry(0.45, 1.5, 3.4, 7), M('#9b968c', { flatShading: true, roughness: 1 }), T(p.x, gy + 1.7, p.z));
-        merge(mats.bronze).add(box(0.7, 0.5, 0.06), T(p.x, gy + 1.4, p.z + 1.0, 0, -0.3));
+        const S = merge(M('#a39d90', { flatShading: true, roughness: 1 }));
+        S.add(new THREE.CylinderGeometry(1.05, 1.3, 0.35, 4).rotateY(Math.PI / 4), T(p.x, gy + 0.17, p.z));
+        S.add(new THREE.CylinderGeometry(0.74, 0.98, 3.0, 4).rotateY(Math.PI / 4), T(p.x, gy + 1.85, p.z));
+        S.add(new THREE.CylinderGeometry(0.8, 0.76, 0.2, 4).rotateY(Math.PI / 4), T(p.x, gy + 3.44, p.z));
+        const R = [merge(M('#b4aea0', { flatShading: true, roughness: 1 })), merge(M('#8e887c', { flatShading: true, roughness: 1 }))];
+        for (let f = 0; f < 4; f++) for (let row = 0; row < 7; row++) for (let c = 0; c < 4; c++) {
+          const k = f * 28 + row * 4 + c, j = Math.sin(k * 12.9898) * 43758.5453, r = j - Math.floor(j);
+          const y = 0.55 + row * 0.42 + (r - 0.5) * 0.12, h = 0.69 - (y - 0.35) * 0.08, u = ((c + 0.5) / 4 - 0.5 + (row % 2) * 0.1) * 2 * h * 0.92;
+          const [dx, dz, sx, sz] = [[h, u, 0.45, 1], [-h, u, 0.45, 1], [u, h, 1, 0.45], [u, -h, 1, 0.45]][f];
+          R[k % 2].add(new THREE.IcosahedronGeometry(0.16 + r * 0.06, 0).scale(sx * 1.2, 0.75, sz * 1.2), T(p.x + dx, gy + y, p.z + dz));
+        }
+        merge(mats.bronze).add(box(0.05, 0.42, 0.6), T(p.x - 0.67, gy + 1.9, p.z));
       }
     }
   }
@@ -860,6 +901,7 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
 
+  const thea = plan.thea ? addThea(plan.thea, { M, T, group }) : null;
   for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
   const blvd = addBlvd({ list: plan.blvd, group, paint });
@@ -873,6 +915,7 @@ export function addLandmarks({ data, group, paint }) {
       clockFace.emissiveIntensity = v * 1.4;
       if (fountain) fountain.setGlow(v);
       blvd.setGlow(v);
+      thea?.setGlow(v);
     },
     fountain: fountain && fountain.physics,
   };
