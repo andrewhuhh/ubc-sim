@@ -2,8 +2,10 @@
 // has a map icon or a place until the player finds its start: a chalk tag on the Gage East Tower roof, and a worn rope
 // with a crew hanging out by the Trail 6 lean-tos. Found lines are saved under 'lines'. E at the start joins the line's
 // lobby (activities/races/racing.js: the server's Race object online, a solo lobby offline), the ready key works in the
-// start zone, and the run forces Fun mode on for its length (the camera stays free). Aerial checkpoints are masts with
-// streamers on the roofs, beaches and in the canopy: pass the mast within the streamers' height. The line's fixed swing
+// start zone, and the run forces Fun mode on for its length (the camera stays free). Each start sits off the walking
+// routes (racerules.js raceKeep keeps the crowd and generated dressing clear of it) and is marked by the crew, a pole
+// with the line's pennant and a lit lantern. During a run only the next checkpoint shows, as a full-height beam of light
+// (beam.js) with a bright band at an aerial checkpoint's height: pass it within that band. The line's fixed swing
 // anchors (rooftop masts and tower cranes along Skyline) register in world/anchors.js before traversal builds its anchor
 // grid, and main.js keeps the canopy trees near both lines on every graphics preset (racerules.js nearLine), so ranked
 // runs swing on the same anchors everywhere. While racing, traffic is ghosted for this player.
@@ -25,14 +27,13 @@ import { lapClock } from '../../core/realtime.js';
 import { mapIcon } from '../../ui/maptiles.js';
 import { raceCue } from '../../audio/racecues.js';
 import { lobbyCard, runView, resultCard } from './raceview.js';
+import { Beam } from './beam.js';
+import { addEmitter } from '../../render/emitters.js';
 
 const ORD = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const TALK = 3.5, FIND = 10, RESULT_MS = 9000, JUMP = 90, MAST_H = 18;
-const STEEL = '#8b9096', YELLOW = '#e3b324', CONCRETE = '#9a968c', DRIFT = '#9b8a72', ROPE = '#c9b58a';
-const LOOK = {
-  skyline: { mast: STEEL, ribbons: ['#ff6b2b', '#f4f1e8', '#2bb3a3', '#ffcf3a'] },
-  traverse: { mast: DRIFT, ribbons: ['#2a5fb0', '#f4f1e8', '#c8312b', '#3d9a4a', '#f2c230'] },
-};
+const STEEL = '#8b9096', YELLOW = '#e3b324', CONCRETE = '#9a968c', DRIFT = '#9b8a72', ROPE = '#c9b58a', LANTERN = '#ffe2a0';
+const LOOK = { skyline: { pole: STEEL, color: '#ff6b2b' }, traverse: { pole: DRIFT, color: '#2a8fd0' } };
 
 export class ParkourLines {
   constructor(ctx) {
@@ -54,24 +55,23 @@ export class ParkourLines {
     const parts = [];
     this.lines = defs.map((c, i) => {
       const plan = course(c.id), look = LOOK[c.id] || LOOK.skyline;
-      const masts = plan.seq.map((g, k) => this.mast(parts, g, plan.seq[k + 1] || plan.seq[k - 1], look));
       for (const r of c.rig || []) this.rig(parts, r);
-      const [cx, cz, cy] = c.cue;
-      const crew = (c.hang || []).map(([x, z, h], k) => this.cast.add({ name: c.crew, x, z, heading: (h * Math.PI) / 180, look: castLook(90 + i * 7 + k, k ? '#3d6b8a' : '#a0522d', '#2f3437'), lines: [
-        'Bluff, the museum, the whole north beach, then up the canyon.',
-        'Stay off the sand where you can swing.',
-        'Streamers mark it. Go between them, not over.',
-      ] }));
+      const [cx, cz, cy] = c.cue, y = cy ?? ground(cx, cz);
+      const crew = (c.hang || []).map(([x, z, h], k) => {
+        const n = this.cast.add({ name: c.crew, x, z, heading: (h * Math.PI) / 180, look: castLook(90 + i * 7 + k, k ? '#3d6b8a' : '#a0522d', '#2f3437'), lines: c.talk });
+        if (cy != null) n.y = cy;
+        return n;
+      });
       if (c.id === 'skyline') this.tag(c.cue, plan.seq[0]);
       else this.rope(parts, cx, cz);
-      return { def: c, id: c.id, name: c.name, short: c.name, plan, masts, crew, cue: { x: cx, z: cz, y: cy ?? ground(cx, cz) }, marked: false };
+      this.marker(parts, cx, cz, y, plan.seq[0], look);
+      return { def: c, id: c.id, name: c.name, short: c.name, plan, crew, look, cue: { x: cx, z: cz, y }, marked: false };
     });
     const mesh = new THREE.Mesh(merge(parts), this.mat);
     mesh.castShadow = mesh.receiveShadow = true;
     ctx.scene.add(mesh);
-    this.lamp = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffd34d' }));
-    this.lamp.visible = false;
-    ctx.scene.add(this.lamp);
+    this.beam = new Beam(ctx.scene);
+    this.materials.push(this.beam.mat);
     for (const l of this.lines) if (this.found.has(l.id)) this.mark(l);
     this.racing = new Racing({
       net: ctx.net,
@@ -83,25 +83,23 @@ export class ParkourLines {
     });
   }
 
-  /** The surface a mast at (x, z) stands on: the roof under it if that is below y, else the ground. */
+  /** The surface under (x, z) at or below y: the roof there if it is below y, else the ground. */
   surface(x, z, y) {
     const b = this.ctx.physics.buildingAt(x, z);
-    return b && !b.open && b.top < y ? b.top : ground(x, z);
+    return b && !b.open && b.top < y + 0.5 ? b.top : ground(x, z);
   }
 
-  /** A checkpoint: a mast with a crossbar of streamers hanging through its height band and a pennant on top. */
-  mast(parts, g, next, look) {
-    const y = g.y ?? ground(g.x, g.z) + 2.5, band = g.band ?? 2.5, s = this.surface(g.x, g.z, y - band), top = y + band - 1;
-    const yaw = Math.atan2(next.x - g.x, next.z - g.z) + Math.PI / 2, ux = Math.sin(yaw), uz = Math.cos(yaw);
-    parts.push([post(g.x, s - 0.1, top + 1.2, g.z, 0.07), look.mast]);
-    parts.push([new THREE.BoxGeometry(0.07, 0.07, 2.6).rotateY(yaw).translate(g.x, top, g.z), look.mast]);
-    const n = 7;
-    for (let k = 0; k < n; k++) {
-      const f = (k / (n - 1) - 0.5) * 2.4, len = band * 1.7 - (k % 2) * 0.8;
-      parts.push([new THREE.BoxGeometry(0.012, len, 0.16).rotateY(yaw + ((k % 3) - 1) * 0.25).translate(g.x + ux * f, top - len / 2, g.z + uz * f), look.ribbons[k % look.ribbons.length]]);
-    }
-    parts.push([new THREE.BoxGeometry(0.02, 0.36, 0.7).rotateY(yaw).translate(g.x + ux * 0.36, top + 0.95, g.z + uz * 0.36), look.ribbons[0]]);
-    return { x: g.x, z: g.z, y: top + 0.3 };
+  /** A start's marker, readable from a distance: a pole flying the line's pennant toward the first checkpoint, a lit lantern on its arm and a glow at night. */
+  marker(parts, cx, cz, y, first, look) {
+    const yaw = Math.atan2(first.x - cx, first.z - cz), ux = Math.sin(yaw), uz = Math.cos(yaw), x = cx - uz * 1.6, z = cz + ux * 1.6, top = y + 4.2;
+    parts.push([post(x, y - 0.2, top, z, 0.06, 6), look.pole]);
+    parts.push([new THREE.BoxGeometry(0.5, 0.08, 0.5).translate(x, y + 0.04, z), '#3a3d40']);
+    parts.push([new THREE.BoxGeometry(0.02, 0.7, 1.3).rotateY(yaw).translate(x + ux * 0.66, top - 0.4, z + uz * 0.66), look.color]);
+    parts.push([new THREE.BoxGeometry(0.04, 0.04, 0.6).rotateY(yaw + Math.PI / 2).translate(x - uz * 0.3, y + 2.5, z + ux * 0.3), look.pole]);
+    const lx = x - uz * 0.58, lz = z + ux * 0.58;
+    parts.push([new THREE.BoxGeometry(0.22, 0.3, 0.22).translate(lx, y + 2.25, lz), LANTERN]);
+    parts.push([new THREE.BoxGeometry(0.26, 0.05, 0.26).translate(lx, y + 2.42, lz), '#2b2e31']);
+    addEmitter({ x: lx, y: y + 2.25, z: lz, color: '#ffd08a', power: 0.9, range: 9, floor: y, pool: 3, halo: 0.6, rank: 1.2, flicker: 0.1 });
   }
 
   /** A fixed swing anchor along a line: a rooftop antenna mast, or a tower crane with its jib over the line. */
@@ -170,7 +168,7 @@ export class ParkourLines {
     if (l.marked) return;
     l.marked = true;
     this.ctx.places?.add({ name: l.name, x: l.cue.x, z: l.cue.z, kind: 'trail' });
-    const color = (LOOK[l.id] || LOOK.skyline).ribbons[0];
+    const color = l.look.color;
     mapIcon(this.ctx.mapTiles, l.cue.x, l.cue.z, (g, x, y) => {
       g.beginPath();
       g.arc(x, y, 7, 0, Math.PI * 2);
@@ -260,7 +258,7 @@ export class ParkourLines {
 
   /** Hands Fun mode back to how the player had it before the run. */
   release(run) {
-    this.lamp.visible = false;
+    if (!this.beam.ending) this.beam.hide();
     for (const n of run?.route.crew || []) n.act = 'stand';
     if (!run?.forced) return;
     run.forced = false;
@@ -280,6 +278,8 @@ export class ParkourLines {
     run.splits.push(run.time);
     run.k++;
     const n = run.route.plan.seq.length;
+    if (run.k < n) this.beam.flash();
+    else this.beam.end();
     if (run.k < n) return raceCue(this.ctx.sound, run.k === n - 1 ? 'last' : 'gate');
     raceCue(this.ctx.sound, 'finish');
     run.phase = 'wait';
@@ -363,6 +363,7 @@ export class ParkourLines {
         }
       }
     }
+    this.beam.update(dt);
     this.cast.update(dt, this.lines.some((l) => l.crew.length && Math.hypot(l.cue.x - P.pos.x, l.cue.z - P.pos.z) < 200));
     this.hud();
   }
@@ -389,9 +390,8 @@ export class ParkourLines {
     if (!run.net && run.time > run.route.plan.cap) return this.stop(run.route.short + ' · out of time');
     const seq = run.route.plan.seq;
     while (run.phase === 'go' && run.k < seq.length && crossing(this.last, P.pos, seq[run.k]) >= 0) this.pass(run);
-    const m = run.phase === 'go' && run.route.masts[run.k];
-    this.lamp.visible = !!m;
-    if (m) this.lamp.position.set(m.x, m.y, m.z);
+    const g = run.phase === 'go' && seq[run.k];
+    if (g) this.beam.at(g, this.surface(g.x, g.z, g.y != null ? g.y - (g.band ?? 2.5) : ground(g.x, g.z)), run.route.look.color);
   }
 
   /** The race HUD: the lobby card, the run's counter, or the result card with the line's board. */

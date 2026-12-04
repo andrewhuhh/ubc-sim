@@ -12,6 +12,7 @@ import { Racing } from '../races/racing.js';
 import { icon } from '../../ui/kit/icons.js';
 import { account } from '../../net/account.js';
 import { raceCue } from '../../audio/racecues.js';
+import { Beam } from '../races/beam.js';
 
 const ROUTES = { team: { id: 'stormwall', name: 'Storm the Wall' }, iron: { id: 'stormiron', name: 'Storm the Wall, Iron Person' } };
 const SIGN_R = 2.4, POOL_R = 3.5, STATION_R = 8, HAUL = { team: 1.1, iron: 1.6 };
@@ -70,7 +71,8 @@ export class StormWall {
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
     this.faceMat = paintMaterial(new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.9 }));
     this.bannerMat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: bannerTexture(), roughness: 0.8, side: THREE.DoubleSide })));
-    this.materials = [this.propMat, this.faceMat, this.bannerMat];
+    this.beam = new Beam(ctx.scene);
+    this.materials = [this.propMat, this.faceMat, this.bannerMat, this.beam.mat];
     this.build();
     this.crew = new Crew(ctx, this.people());
     this.materials.push(...this.crew.materials);
@@ -433,6 +435,7 @@ export class StormWall {
       while (r.gi < r.gates.length && passes(r.prev, pos, r.gates[r.gi])) {
         r.gi++;
         if (r.gi < r.gates.length) this.ctx.clubSound.tone('square', 990, 990, 0.06, 0.03);
+        this.beam.flash();
       }
     } else if (r.prev && !ok && Math.hypot(pos.x - r.prev.x, pos.z - r.prev.z) > 0.05) this.warn(r.leg === 'bike' ? 'Ride the bike leg · ' + K.text('bike') + ' at the rack' : 'On foot for the ' + LEG_NAME[r.leg].toLowerCase());
     r.prev = pos;
@@ -592,6 +595,10 @@ export class StormWall {
     this.time += dt;
     this.step(dt);
     this.view();
+    const r0 = this.run, t = r0 && !r0.over && r0.fin == null && this.racing.now() >= r0.at ? (r0.leg ? this.next() : r0.wall ? this.f.pt(0, -2) : null) : null;
+    if (t) this.beam.at(t, ground(t.x, t.z), '#f2a900');
+    else this.beam.hide();
+    this.beam.update(dt);
     const r = this.run, P = this.ctx.player;
     if (r && r.fin == null && this.onDeck && r.wall && this.racing.local) this.soloFinish();
     if (this.racing.lobby && !this.racing.race && this.dist > W.area) this.quit('Left the heat');
