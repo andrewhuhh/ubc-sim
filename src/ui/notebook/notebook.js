@@ -7,6 +7,7 @@ import { onBag } from '../../economy/inventory.js';
 import { stats, stat, best, onStat } from '../../core/stats.js';
 import { bindings as K } from '../../core/bindings.js';
 import { icon } from '../kit/icons.js';
+import { single, onPagesChange, closeOnOutside, leaf } from '../kit/book.js';
 import { VENUES_OPEN } from '../../activities/venues/venuedata.js';
 import { districtOpen } from '../../core/district.js';
 import { PAINTBALL_OPEN } from '../../core/flags.js';
@@ -62,7 +63,7 @@ export class Notebook {
     this.develop = [];
     this.data = load();
     this.open = false;
-    this.spread = 0;
+    this.page = 0;
     this.photos = [];
     this.siteShots = {};
     this.wet = new Set();
@@ -190,6 +191,8 @@ export class Notebook {
         this.render();
       }
     });
+    closeOnOutside(root, () => this.close());
+    onPagesChange(() => { if (this.open && !this.turning) this.render(); });
     let sx = null;
     root.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
     root.addEventListener('touchend', (e) => { if (sx != null) { const dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 50) this.flip(dx < 0 ? 1 : -1); } sx = null; });
@@ -347,26 +350,41 @@ export class Notebook {
 
   render() {
     this.layout();
-    const max = Math.ceil(this.pages.length / 2) - 1;
-    this.spread = Math.max(0, Math.min(max, this.spread));
-    const L = this.pages[this.spread * 2], R = this.pages[this.spread * 2 + 1];
+    this.page = this.snap(this.page);
+    const one = single(), L = this.pages[this.page], R = one ? null : this.pages[this.page + 1];
     this.left.innerHTML = L?.html || '';
     this.right.innerHTML = R?.html || '';
     this.develop = [...new Set([...this.root.querySelectorAll('img[data-photo]')].map((el) => el.dataset.photo))];
-    this.left.dataset.no = this.spread * 2 + 1;
-    this.right.dataset.no = this.spread * 2 + 2;
+    const real = this.pages.filter((p) => p.key !== 'blank');
+    this.left.dataset.no = one ? real.indexOf(L) + 1 + ' / ' + real.length : this.page + 1;
+    this.right.dataset.no = this.page + 2;
     const sec = L?.sec;
     for (const b of this.root.querySelectorAll('[data-sec]')) b.classList.toggle('on', b.dataset.sec === sec);
-    this.root.querySelector('.prev').disabled = this.spread === 0;
-    this.root.querySelector('.next').disabled = this.spread === max;
+    this.root.querySelector('.prev').disabled = this.step(-1) < 0;
+    this.root.querySelector('.next').disabled = this.step(1) < 0;
     this.hint.innerHTML = '<span><kbd>' + K.text('left') + '</kbd><kbd>' + K.text('right') + '</kbd> flip</span><span><kbd>1</kbd>–<kbd>' + SECTIONS.length + '</kbd> tabs</span><span><kbd>' + K.text('handbook') + '</kbd> put away</span>';
+  }
+
+  /** The first page shown for page i: the left page of its spread, or on one page the nearest written page. */
+  snap(i) {
+    i = Math.max(0, Math.min(this.pages.length - 1, i));
+    if (!single()) return i - (i % 2);
+    while (i > 0 && this.pages[i]?.key === 'blank') i--;
+    return i;
+  }
+
+  /** The first page shown after turning one leaf in dir, or -1 at the end of the book. */
+  step(dir) {
+    let i = this.page + (single() ? dir : 2 * dir);
+    while (single() && this.pages[i]?.key === 'blank') i += dir;
+    return i >= 0 && i < this.pages.length ? i : -1;
   }
 
   goPage(i) {
     if (i < 0) return;
-    const to = Math.floor(i / 2);
-    if (to === this.spread) return;
-    this.turn(to > this.spread ? 1 : -1, to);
+    const to = this.snap(i);
+    if (to === this.page) return;
+    this.turn(to > this.page ? 1 : -1, to);
   }
 
   goSection(id) {
@@ -374,25 +392,25 @@ export class Notebook {
   }
 
   flip(dir) {
-    const to = this.spread + dir;
-    if (to < 0 || to * 2 >= this.pages.length) return;
-    this.turn(dir, to);
+    const to = this.step(dir);
+    if (to >= 0) this.turn(dir, to);
   }
 
   turn(dir, to) {
     if (this.turning) return;
-    const from = dir > 0 ? this.right : this.left, leaf = document.createElement('div');
-    leaf.className = 'nb-leaf ' + (dir > 0 ? 'fwd' : 'back');
-    leaf.innerHTML = '<div class="nb-page face">' + from.innerHTML + '</div><div class="nb-page backface">' + (this.pages[to * 2 + (dir > 0 ? 0 : 1)]?.html || '') + '</div>';
-    this.book.append(leaf);
-    this.hands.insertAdjacentHTML('beforeend', hand('sweep ' + (dir > 0 ? 'r' : 'l')));
-    this.hands.classList.add(dir > 0 ? 'turn-r' : 'turn-l');
+    const one = single(), html = (i) => this.pages[i]?.html || '';
+    const turn = one ? leaf(dir, dir > 0 ? this.left.innerHTML : html(to)) : leaf(dir, (dir > 0 ? this.right : this.left).innerHTML, html(to + (dir > 0 ? 0 : 1)));
+    this.book.append(turn);
+    if (!one) {
+      this.hands.insertAdjacentHTML('beforeend', hand('sweep ' + (dir > 0 ? 'r' : 'l')));
+      this.hands.classList.add(dir > 0 ? 'turn-r' : 'turn-l');
+    }
     this.turning = true;
     this.sound?.tick?.();
-    this.spread = to;
-    const under = dir > 0 ? this.right : this.left;
-    under.innerHTML = this.pages[to * 2 + (dir > 0 ? 1 : 0)]?.html || '';
-    setTimeout(() => { leaf.remove(); this.hands.querySelector('.sweep').remove(); this.hands.classList.remove('turn-r', 'turn-l'); this.turning = false; this.render(); }, FLIP_MS);
+    this.page = to;
+    if (!one) (dir > 0 ? this.right : this.left).innerHTML = html(to + (dir > 0 ? 1 : 0));
+    else if (dir > 0) this.left.innerHTML = html(to);
+    setTimeout(() => { turn.remove(); this.hands.querySelector('.sweep')?.remove(); this.hands.classList.remove('turn-r', 'turn-l'); this.turning = false; this.render(); }, FLIP_MS);
   }
 
   onKey(e) {
@@ -421,7 +439,7 @@ export class Notebook {
     this.wet = new Set(this.data.unread);
     this.layout();
     const i = this.data.unread.length ? this.pages.findIndex((p) => p.ids?.some((id) => this.wet.has(id))) : -1;
-    if (i >= 0) this.spread = Math.floor(i / 2);
+    if (i >= 0) this.page = this.snap(i);
     this.data.unread = [];
     this.save();
     this.cueSync();
