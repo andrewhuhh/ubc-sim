@@ -1305,7 +1305,7 @@ social.listen('friends', (fresh) => {
 });
 phone.moveApp('look');
 phone.addApp(studyApp({ study, close: () => held.close() }));
-phone.addApp(aboutApp({ version: versionLabel }));
+phone.addApp(aboutApp({ version: versionLabel, toast }));
 let loadedGuide, checkVersion = () => {};
 phone.addApp({
   id: 'tips', name: 'Tips', icon: ICONS.tips, color: '#317665',

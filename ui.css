@@ -94,6 +94,7 @@ button, .ui-btn {
   cursor: pointer;
   transition: background var(--ui-dur-2) var(--ui-ease-out), border-color var(--ui-dur-2) var(--ui-ease-out), transform var(--ui-dur-1) var(--ui-ease-out);
 }
+a.ui-btn { display: inline-flex; align-items: center; justify-content: center; color: var(--ui-text-strong); text-decoration: none; }
 .ui-btn { font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-button); text-transform: uppercase; }
 button:hover, .ui-btn:hover { background: var(--ui-raised-hover); }
 button:active, .ui-btn:active { transform: translateY(1px); }
