@@ -110,6 +110,7 @@ TAG_FIXES = {
     98837484: {"building:levels": "18"},  # Marine Drive Residence Building 1 (Simon K.Y. Lee HKU-UBC House): 18-storey tower (UBC LCA report, 2010)
     98837489: {"building:levels": "18"},  # Marine Drive Residence Building 4: 18-storey tower (same report)
     98837492: {"building:levels": "5"},  # Marine Drive Residence Building 2: the 5-storey podium (same report)
+    1537359319: {"building:levels": "6", "height": "32"},  # The Edge: six storeys over 5 m slab to slab, topped out Nov 2026 (Axiom Builders)
 }
 AUTHORED_PATHS = [{"t": "path", "w": 2, "p": [1497.5, 1147.7, 1515, 1160, 1528, 1172, 1536, 1186, 1538, 1199.6], "s": "dirt"}]
 
