@@ -658,8 +658,9 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 .fr-alert:empty { display: none; }
 .fr-alert.run { color: var(--ui-red); }
 .fr-alert.warn { color: var(--ui-gold-hi); }
-.fr-alert.pop { animation: fr-pop var(--ui-dur-3) var(--ui-ease-spring); }
-@keyframes fr-pop { from { transform: translateX(-50%) scale(0.6); } }
+.fr-alert.pop { animation: fr-pop var(--ui-dur-4) var(--ui-ease-out); }
+.fr-alert.out { opacity: 0; transform: translateX(-50%) scale(0.7); transition: opacity var(--ui-dur-5) var(--ui-ease-in), transform var(--ui-dur-5) var(--ui-ease-in); }
+@keyframes fr-pop { 0% { transform: translateX(-50%) scale(0.6); } 45% { transform: translateX(-50%) scale(1.18); } 100% { transform: translateX(-50%) scale(1); } }
 body.touch .fr-alert { font-size: var(--ui-t-h); }
 #fish-card.tier5 .fc-name { color: var(--ui-fabled-ink); }
 #fish-card, #fungi-card, #garden-card { left: 50%; bottom: 118px; transform: translateX(-50%); display: flex; align-items: center; gap: var(--ui-s3); padding: calc(var(--ui-s2) + var(--ui-s0)) calc(var(--ui-s4) + var(--ui-s0)) calc(var(--ui-s2) + var(--ui-s0)) calc(var(--ui-s2) + var(--ui-s0)); min-width: 300px; max-width: min(460px, 90vw); border-radius: var(--ui-r-xl); background: var(--ui-surface-hud); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); color: var(--ui-text); }

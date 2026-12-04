@@ -55,6 +55,8 @@ const SWEEP = { rad: 0.35, n: 4 }, RIP = 0.9;
 const ALERTS = { warn: '!', run: 'Ease off!', breach: 'Let go!', clean: 'Nice!', phase: '', coil: 'Coiling!', unwind: 'Unwound!', tangle: 'Tangled!', ink: 'Ink!', thrash: 'Slack!', slack: 'Nice!', cut: 'Bitten through!' };
 /** The alert style each Fabled move takes (fishing.css .fr-alert). */
 const ALERT_KIND = { coil: 'warn', unwind: 'clean', tangle: 'run', ink: 'warn', thrash: 'run', slack: 'clean', cut: 'run' };
+/** How long a reel alert stays (ms) before it shrinks and fades out over ALERT_FADE (--ui-dur-5); a run or breach alert holds until this long after the fish stops pulling. */
+const ALERT_HOLD = { warn: 1100, run: 1000, breach: 1000, other: 1700 }, ALERT_FADE = 400;
 /** A hook this soon after a nibble (ms) strikes at the nibble and loses the bait. */
 const NIB_TELL = 450;
 /** The catch on the reel rail, one white silhouette per tier (common to Fabled); junk shows as a common. */
@@ -621,7 +623,7 @@ export class Fishing {
 
   hook() {
     const c = this.catch, r = Math.round(Math.max(0, serverNow() - this.biteAt)), rod = this.castRod;
-    request({ t: 'hook', r, ...(rod?.tackle ? { w: this.work } : {}) }).then((res) => { if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off'); });
+    request({ t: 'hook', r, ...(rod?.tackle ? { w: this.work } : {}) }).then((res) => { if (!res.ok && this.catch === c) this.spat(res.err === 'early' ? 'Too early' : 'It got off', res.err === 'early' ? 2200 : 1400); });
     this.fight(c, r, { rod, fast: !!rod?.fast && r <= rod.fast.ms });
   }
 
@@ -760,7 +762,8 @@ export class Fishing {
     el.className = 'fr-alert ' + kind;
     void el.offsetWidth;
     el.classList.add('pop');
-    this.alertUntil = performance.now() + (kind === 'warn' ? 700 : 1100);
+    this.alertKind = kind;
+    this.alertUntil = performance.now() + (ALERT_HOLD[kind] ?? ALERT_HOLD.other);
   }
 
   finish(result) {
@@ -844,7 +847,7 @@ export class Fishing {
   }
 
   /** The server turned down the hook: the fish is gone. */
-  spat(text) {
+  spat(text, ms = 1400) {
     if (this.mg?.fab) this.telegraph('lost', this.mg.fab, this.mg.seen);
     this.el.reel.hidden = true;
     this.mg = null;
@@ -854,7 +857,7 @@ export class Fishing {
     this.shade.visible = false;
     this.view.hide();
     this.myLine.color.copy(this.lineMat.color);
-    this.ctx.toast(text, 1400);
+    this.ctx.toast(text, ms);
     this.strip('bare');
     this.land.copy(this.bob);
     this.lineOut();
@@ -1512,7 +1515,12 @@ export class Fishing {
     el.reel.classList.toggle('run', m.run > 0);
     el.reel.classList.toggle('warn', !!m.warn);
     el.reel.classList.toggle('red', !!m.red);
-    if (el.alert.textContent && performance.now() > this.alertUntil) el.alert.textContent = '';
+    if (el.alert.textContent) {
+      const now = performance.now();
+      if (m.run > 0 && (this.alertKind === 'run' || this.alertKind === 'breach')) this.alertUntil = Math.max(this.alertUntil, now + ALERT_HOLD[this.alertKind]);
+      if (now > this.alertUntil + ALERT_FADE) el.alert.textContent = '';
+      else el.alert.classList.toggle('out', now > this.alertUntil);
+    }
     el.reel.style.setProperty('--t', m.tension.toFixed(3));
     el.pips.forEach((p, i) => p.classList.toggle('on', i < m.phase));
     if (m.phase) el.phaseName.textContent = m.fab ? phaseOf(m, namedLoss(this.book.data, m.fab, m.seen)) : PHASES[m.phase];
