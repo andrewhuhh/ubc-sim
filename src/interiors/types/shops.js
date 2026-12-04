@@ -1,0 +1,81 @@
+import { override, typeOf } from '../templates.js';
+import { RIM } from '../../world/colliders.js';
+import { GROUND } from '../../world/terrain.js';
+import { shopUnits } from '../shopunits.js';
+import { fitShop, wallsOf } from '../shopfit.js';
+
+// Walk-in shops: every building with a storefront opens as the floor behind each front, fitted out by its template
+// (shopfit.js) and walled off from the rest of the building. The front's door bay is the way in. Buildings another
+// layout owns (food halls, libraries, parkades, sports, the leasable residences) keep theirs; shops under apartments open.
+
+const SITES = new Map();
+const OWNED = new Set(['food', 'library', 'parkade', 'sports']);
+const HOMES = /^(nootka house|brock commons|wesbrook tower)/i;
+const H = 3.6, T = 0.14, CEIL = '#f4f2ee', HEADER = '#2f3438';
+
+/** Hand the storefronts to the shop layout (main.js, once the world is built). */
+export function useStorefronts(storefronts) {
+  for (const f of storefronts.fronts) (SITES.get(f.b) || SITES.set(f.b, { fronts: [], units: null }).get(f.b)).fronts.push(f);
+}
+
+override({ test: (b) => SITES.has(b) && !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && !!units(b).length }, (room, entry) => {
+  const list = units(entry.b);
+  room.doors = [];
+  room.y = Math.max(...list.map((u) => u.y)) + GROUND;
+  const gaps = [];
+  for (const u of list) {
+    const { f } = u, [ls, lt] = room.local(f.x + f.ux, f.z + f.uz), [os, ot] = room.local(f.x, f.z);
+    const rot = Math.atan2(-(lt - ot), ls - os);
+    const at = (a, d) => room.local(f.x + f.ux * a - f.nx * d, f.z + f.uz * a - f.nz * d);
+    const box = (a, d, y, wa, h, dd, color, o = {}) => {
+      const [s, t] = at(a, d);
+      room.box(s, t, y, Math.max(wa, 0.01), Math.max(h, 0.01), Math.max(dd, 0.01), color, { rot, solid: !!o.solid, mat: o.mat || 'paint' });
+    };
+    let lights = 0;
+    const put = {
+      box,
+      light(a, d, y, o = {}) {
+        const [s, t] = at(a, d);
+        if (lights++ < 3) room.light(s, t, 0, { color: o.color, power: 0.5, range: 6, w: 0.9, d: 0.3 });
+        else box(a, d, H - 0.08, 0.9, 0.04, 0.3, o.color || '#fff6e0', { mat: 'glow' });
+      },
+      spot(kind, a, d, o = {}) {
+        const [s, t] = at(a, d);
+        room.spot(kind, s, t, 0, { heading: (o.heading || 0) + rot, tag: f.shop.n });
+      },
+    };
+    const { W, D } = u;
+    const unit = { W, D, H, door: u.doorA, room: u.room, template: f.kind.template, look: { ...f.look, tier3: f.kind.tier === 3 }, brand: f.kind.brand, seed: (entry.seed + Math.round(Math.abs(f.x * 31 + f.z * 17))) >>> 0 };
+    const { floor, side: wall, back } = wallsOf(unit);
+    box(0, D / 2, -0.05, W, 0.05, D, floor);
+    box(0, D / 2, H, W + 2 * T, 0.06, D + T, CEIL);
+    box(-W / 2 - T / 2, D / 2, 0, T, H, D, wall, { solid: true });
+    box(W / 2 + T / 2, D / 2, 0, T, H, D, wall, { solid: true });
+    box(0, D + T / 2, 0, W + 2 * T, H, T, back, { solid: true });
+    for (const s of [-1, 1]) box(s * (W / 2 - 0.01), D / 2, 2.55, 0.02, 0.12, D, f.look.accent);
+    box(0, 0.08, 2.95, W, H - 2.95, 0.12, HEADER);
+    const [cs, ct] = at(0, D / 2);
+    room.solid(cs, ct, -0.4, 0, W + 2 * T, D + T, rot, RIM);
+    const [ds, dt] = at(u.doorA, 0);
+    const door = room.door(ds, dt, { w: u.doorW, h: 2.25 });
+    if (door) gaps.push(door);
+    const xs = [], ts = [];
+    for (const [a, d] of [[-W / 2, 0], [W / 2, 0], [W / 2, D], [-W / 2, D]]) { const [s, t] = at(a, d); xs.push(s); ts.push(t); }
+    room.label(0, [Math.min(...xs), Math.max(...xs), Math.min(...ts), Math.max(...ts)], f.shop.n);
+    fitShop(put, unit);
+  }
+  const r = room.ring, n = r.length / 2;
+  for (let k = 0; k < n; k++) {
+    const a = k * 2, b = ((k + 1) % n) * 2, len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
+    if (len < 0.05) continue;
+    const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, rot = Math.atan2(-et, es);
+    let spans = [[0, len]];
+    for (const d of gaps) if (d.edge === k) spans = spans.flatMap(([p, q]) => (d.u + d.w / 2 <= p || d.u - d.w / 2 >= q ? [[p, q]] : [[p, d.u - d.w / 2], [d.u + d.w / 2, q]]));
+    for (const [p, q] of spans) if (q - p > 0.05) room.solid(r[a] + es * (p + q) / 2, r[a + 1] + et * (p + q) / 2, -1, 6, q - p, 0.3, rot);
+  }
+});
+
+function units(b) {
+  const site = SITES.get(b);
+  return (site.units ||= shopUnits(site.fronts));
+}
