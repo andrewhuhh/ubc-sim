@@ -14,6 +14,32 @@ import { FARE } from '../economy/prices.js';
 
 const REACH = 3.2, FOUND = 14, RIDE = 2400, WAIT = 90;
 const _n = new THREE.Vector3();
+const FRAME = '#b8bdc2', ROOF = '#d9dde0', SEAT = '#4a4f55', LIGHTBOX = '#e9edf0';
+
+// A Vancouver street shelter beside the pole, on the side clear of paths and trees: aluminium frame, glass roof, back and end,
+// standing on the walkway if it must, clear of roads, buildings and trunks, its back to the walkway, a lightbox panel at the far end and a bench inside. OSM shelter=yes picks the stops that get one.
+function shelter(f, y, parts, glass, trees, walks) {
+  const fits = (cx, cd) => [-1.5, 0, 1.5].every((k) => { const q = f.pt(cx + k, cd); return isClear(q.x, q.z, 0.45, walks); }) && !trees.some((t) => {
+    const [lx, ld] = f.local({ x: t[0], z: t[1] });
+    return Math.abs(lx - cx) < 2.1 && Math.abs(ld - cd) < 1.1;
+  });
+  const at = [0.1, -1.0, 1.2].flatMap((d) => [2.2, -2.2, 3.4, -3.4, 4.6, -4.6].map((x) => [x, d])).find(([x, d]) => fits(x, d));
+  if (!at) return;
+  const [cx, cd] = at, side = Math.sign(cx), near = cx - side * 1.75, far = cx + side * 1.75;
+  for (const x of [near, far, cx - 0.6, cx + 0.6]) parts.push([block(f, x, cd + 0.7, 0.07, 2.45, 0.07, y), FRAME]);
+  for (const x of [near, far]) parts.push([block(f, x, cd + -0.7, 0.07, 2.45, 0.07, y), FRAME]);
+  for (const h of [0.1, 1.05, 2.3]) parts.push([block(f, cx, cd + 0.7, 3.5, 0.05, 0.05, y + h), FRAME]);
+  parts.push([block(f, near, cd + 0, 0.05, 0.05, 1.4, y + 1.05), FRAME]);
+  for (const d of [-0.82, 0.78]) parts.push([block(f, cx, cd + d, 3.8, 0.12, 0.07, y + 2.42), FRAME]);
+  for (const x of [cx - 1.88, cx - 0.6, cx + 0.6, cx + 1.88]) parts.push([block(f, x, cd + -0.02, 0.06, 0.08, 1.6, y + 2.45), FRAME]);
+  parts.push([block(f, far, cd + 0, 0.2, 1.95, 1.3, y + 0.2), SEAT], [block(f, far, cd + 0, 0.22, 1.7, 1.12, y + 0.32), LIGHTBOX]);
+  parts.push([block(f, cx - side * 0.3, cd + 0.42, 1.9, 0.05, 0.4, y + 0.45), SEAT]);
+  for (const k of [-0.7, 0.7]) parts.push([block(f, cx - side * 0.3 + k, cd + 0.42, 0.05, 0.45, 0.3, y), FRAME]);
+  glass.push([block(f, cx, cd + 0.72, 3.45, 2.15, 0.02, y + 0.12), '#ffffff'], [block(f, near, cd + 0, 0.02, 2.15, 1.35, y + 0.12), '#ffffff'], [block(f, cx, cd + -0.02, 3.8, 0.03, 1.62, y + 2.5), '#ffffff']);
+  solid(f, cx, cd + 0.72, 3.6, 0.12, y - 0.2, y + 2.5);
+  for (const x of [near, far]) solid(f, x, cd + 0, 0.2, 1.45, y - 0.2, y + 2.5);
+}
+
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const fmtDist = (d) => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km');
 
@@ -26,7 +52,7 @@ export class BusStops {
     const { hub } = ctx;
     this.found = new Set(ctx.load || []);
     this.list = [];
-    const parts = [], signs = [];
+    const parts = [], signs = [], glass = new Map(), walks = new Set((ctx.roads || []).filter((r) => r.t === 'path'));
     for (const s of ctx.stops || []) {
       if (s.n === hub.name) {
         this.list.push({ name: s.n, ref: s.ref || '', x: hub.at[0], z: hub.at[1], arrive: hub.arrive, hub: true });
@@ -38,6 +64,10 @@ export class BusStops {
       const f = frame([x, z], (heading * 180) / Math.PI), y = f.o.y;
       parts.push([post(x, y, y + 2.9, z, 0.045), '#5c6065'], [block(f, 0, 0, 0.22, 0.1, 0.22, y), '#5c6065']);
       solid(f, 0, 0, 0.2, 0.2, y - 0.2, y + 2.9);
+      if (s.sh) {
+        const key = Math.floor(x / 512) + '_' + Math.floor(z / 512);
+        shelter(f, y, parts, glass.get(key) || glass.set(key, []).get(key), ctx.trees || [], walks);
+      }
       const at = f.pt(0.36, 0);
       signs.push(new THREE.PlaneGeometry(0.62, 0.78).rotateY(heading).translate(at.x, y + 2.45, at.z));
       const glow = f.pt(0.36, 0.5);
@@ -63,6 +93,9 @@ export class BusStops {
       const sign = new THREE.Mesh(merge(signs.map((g) => [g, '#ffffff'])), readable(paintMaterial(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, side: THREE.DoubleSide }))));
       ctx.scene.add(poles, sign);
       this.materials.push(poles.material, sign.material);
+      const pane = paintMaterial(new THREE.MeshStandardMaterial({ color: '#cfe0e6', roughness: 0.08, transparent: true, opacity: 0.3, depthWrite: false }));
+      for (const tile of glass.values()) if (tile.length) ctx.scene.add(new THREE.Mesh(merge(tile), pane));
+      this.materials.push(pane);
     }
     this.places = this.list.filter((s) => !s.hub).map((s) => ({ name: s.name + ' stop', x: s.x, z: s.z, kind: 'transit' }));
     this.near = null;

@@ -39,6 +39,8 @@ import { Paintball } from './combat/paintball.js';
 import { Multiplayer } from './net/multiplayer.js';
 import { Voice } from './net/voice.js';
 import { Interiors } from './interiors/interiors.js';
+import { useStorefronts } from './interiors/types/shops.js';
+import { ShopStaff } from './interiors/shopstaff.js';
 import { CameraRig } from './player/camera.js';
 import { Drone } from './player/drone.js';
 import { GAIT } from './player/posedata.js';
@@ -269,6 +271,7 @@ physics.extra.push(world.pools);
 const surface = new Surface(data);
 const splash = new Splash(scene);
 const wake = new Wake(scene);
+useStorefronts(world.storefronts);
 const interiors = new Interiors(data, world, physics, scene);
 bootMark('interiors');
 const sky = new Sky(scene);
@@ -314,7 +317,7 @@ let focusView = false;
 const transit = new Transit({ scene, player: null, mapTiles, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport') });
 places.add(transit.place);
 const busStops = UBC ? new BusStops({
-  scene, player: null, sound, toast, veil: transit.veil, open: openGround, stops: data.stops,
+  scene, player: null, sound, toast, veil: transit.veil, open: openGround, stops: data.stops, trees: data.trees, roads: data.roads,
   hub: { name: 'UBC Exchange', at: transit.at, arrive: transit.front },
   hubRide: () => (transit.running ? { line: transit.stop.line, dest: transit.stop.dest, go: () => transit.ride() } : null),
   load: saves.get('busstops', []), save: (list) => saves.set('busstops', list), onReplace: (fn) => saves.onReplace('busstops', fn),
@@ -470,6 +473,7 @@ const raceHud = new RaceHud();
 const clubs = UBC ? new Clubs({ raceHud, scene, camera, player: P, physics, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_SHOPS;
+const shopStaff = new ShopStaff({ scene, camera, player: P }, interiors);
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study', 'sport')() });
 const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTiles, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'paintball', 'driving', 'table', 'held', 'parcel', 'study') });
 for (const p of [...shops.places, ...sports.places]) places.add(p);
@@ -1618,7 +1622,7 @@ updateClock();
 const wildlife = new Wildlife({ scene, data, physics, sound, frenzies: () => fishing.frenzies?.live });
 const seascape = new Seascape({ scene, sound });
 bootMark('systems');
-const warmMaterials = [...interiors.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
+const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials].filter(Boolean);
 const warming = warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene });
 let last = performance.now();
 let wetReady = false;
@@ -1805,6 +1809,7 @@ function frame(now) {
   southShore?.update(P.pos, 1 - lit.day, now / 1000);
   prof.lap('world');
   interiors.update(dt, P.pos, lit.glow);
+  shopStaff.update(dt);
   prof.lap('interiors');
   PAINT.uFocus.value.set(P.pos.x, P.pos.y + 1.2, P.pos.z);
   PAINT.uTime.value = now / 1000;

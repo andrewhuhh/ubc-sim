@@ -232,17 +232,18 @@ export class Room {
       if (along) this.add(new THREE.BoxGeometry(L / steps + 0.01, h, W), color, u, y0 + h / 2, (t0 + t1) / 2);
       else this.add(new THREE.BoxGeometry(W, h, L / steps + 0.01), color, (s0 + s1) / 2, y0 + h / 2, u);
     }
+    const tilt = Math.atan2((y1 - y0) * sign, L);
     for (const side of [0, 1]) {
-      const sa = along ? [s0, s1] : [side ? s1 : s0, side ? s1 : s0], ta = along ? [side ? t1 : t0, side ? t1 : t0] : [t0, t1];
-      const ya = sign > 0 ? y0 : y1, yb = sign > 0 ? y1 : y0;
-      const g = new THREE.BoxGeometry(Math.hypot(sa[1] - sa[0], ta[1] - ta[0]), 0.06, 0.06);
-      const geo = this.add(g, rail, 0, 0, 0);
-      const pos = geo.attributes.position;
-      for (let v = 0; v < pos.count; v++) {
-        const f = pos.getX(v) / (L || 1) + 0.5;
-        pos.setXYZ(v, sa[0] + (sa[1] - sa[0]) * f + (along ? 0 : 0), pos.getY(v) + ya + (yb - ya) * f + 1.0, ta[0] + (ta[1] - ta[0]) * f + pos.getZ(v));
+      const g = new THREE.BoxGeometry(Math.hypot(L, y1 - y0), 0.06, 0.06).rotateZ(tilt);
+      const e = side ? (along ? t1 : s1) - 0.05 : (along ? t0 : s0) + 0.05;
+      if (along) this.add(g, rail, (s0 + s1) / 2, (y0 + y1) / 2 + 1.0, e);
+      else this.add(g.rotateY(-Math.PI / 2), rail, e, (y0 + y1) / 2 + 1.0, (t0 + t1) / 2);
+      const posts = Math.max(2, Math.ceil(L / 1.2) + 1);
+      for (let k = 0; k < posts; k++) {
+        const f = k / (posts - 1), u = (sign > 0 ? (along ? s0 : t0) : (along ? s1 : t1)) + sign * f * L, y = y0 + f * (y1 - y0) + 0.5;
+        if (along) this.add(new THREE.BoxGeometry(0.04, 1, 0.04), rail, u, y, e);
+        else this.add(new THREE.BoxGeometry(0.04, 1, 0.04), rail, e, y, u);
       }
-      geo.computeVertexNormals();
     }
     this.ramps.push({ rect, y0, y1, dir });
     this.hole(level + 1, rect);

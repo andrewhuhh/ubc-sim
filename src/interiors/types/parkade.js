@@ -15,6 +15,7 @@ const RAMP = 15;
 const GRID = 3;
 const MAX_CARS = 90;
 const SEGS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
+const ROWS = ['abcefg', 'cdefg', 'adef', 'bcdeg', 'adefg', 'aefg', 'bcefg', 'bcde', 'def', 'abefg', 'bcdef'];
 const C = {
   deck: '#9c9b96', aisle: '#6f7073', ceiling: '#b9b7b0', beam: '#adaba4', column: '#c4c1b8', line: '#eeeeea',
   hazard: '#e2b326', black: '#26282b', curb: '#c9c6bd', wall: '#a9a7a0', core: '#5f6f7d',
@@ -24,16 +25,16 @@ const CARS = TYPES.filter((T) => T.cls === 'car' && T.weight && T.kind !== 'boxt
 const cache = new Map();
 
 function car(T, paint) {
-  const k = T.kind + ':' + paint;
+  const k = T.kind + ':' + paint.getHexString();
   if (!cache.has(k)) cache.set(k, vehicleGeometry(T, paint));
   return cache.get(k);
 }
 
-// A painted level number in seven segments on one face of a column: (s, t) the face centre, (us, ut) along the face.
-function digit(room, n, s, t, y, us, ut, color) {
+// A painted seven-segment glyph on one face of a column: (s, t) the face centre, (us, ut) along the face.
+function glyph(room, segs, s, t, y, us, ut, color) {
   const w = 0.22, h = 0.4, k = 0.05, rot = Math.atan2(-ut, us);
   const seg = { a: [0, h, w, k], b: [w / 2, h * 0.75, k, h / 2], c: [w / 2, h * 0.25, k, h / 2], d: [0, 0, w, k], e: [-w / 2, h * 0.25, k, h / 2], f: [-w / 2, h * 0.75, k, h / 2], g: [0, h / 2, w, k] };
-  for (const c of SEGS[n % 10]) {
+  for (const c of segs) {
     const [u, v, sw, sh] = seg[c];
     room.box(s + us * u, t + ut * u, y + v - sh / 2, sw, sh, 0.02, color, { rot });
   }
@@ -115,11 +116,14 @@ template('parkade', (room, entry) => {
         room.box(s, t, y, 0.54, 0.9, 0.54, C.hazard);
         room.box(s, t, y + 0.9, 0.54, 0.12, 0.54, C.black);
         room.box(s, t, y + 1.5, 0.54, 0.5, 0.54, lc);
-        if (k % (GRID * 2) === 0) for (const side of [-1, 1]) digit(room, i + 1, s, t + side * 0.28, y + 1.55, side, 0, '#ffffff');
+        for (const side of [-1, 1]) {
+          glyph(room, SEGS[(i + 1) % 10], s - side * 0.14, t + side * 0.28, y + 1.55, side, 0, '#ffffff');
+          glyph(room, ROWS[(k / GRID) % ROWS.length], s + side * 0.14, t + side * 0.28, y + 1.55, side, 0, '#ffffff');
+        }
       }
       room.box(s, (t0 + t1) / 2, top - 0.45, 0.4, 0.45, t1 - t0, C.beam);
       for (const [a0, a1] of aisles) {
-        room.light(s + BAY * 1.5, (a0 + a1) / 2, i, { power: k % (GRID * 2) ? 0 : 0.35, range: 10, w: 0.18, d: 1.3, color: '#f4f7ff' });
+        room.light(s + BAY * 1.5, (a0 + a1) / 2, i, { power: 0.3, range: 10, w: BAY * GRID - 1.2, d: 0.16, color: '#f4f7ff' });
       }
     }
     // Level colour stripe along the parapet, and the stair/lift core in one corner.
