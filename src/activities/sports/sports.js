@@ -7,6 +7,8 @@ import { pointInRing } from '../../world/physics.js';
 import { facing } from '../../core/interact.js';
 import { serverClock } from '../../core/realtime.js';
 import { bindings as K } from '../../core/bindings.js';
+import { stat } from '../../core/stats.js';
+import { mapIcon } from '../../ui/maptiles.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -87,10 +89,25 @@ export class Sports {
     this.held = null;
     this.hands = new THREE.Object3D();
     const geo = new THREE.SphereGeometry(1, 16, 12), skins = { soccer: soccerTexture(), basketball: basketballTexture() };
+    this.places = [];
     for (const [i, kit] of KIT.entries()) {
       const v = kit.venue ? ctx.venues.find((o) => o.name === kit.venue) : ctx.venues.reduce((best, o) => (Math.hypot(o.x - kit.at[0], o.z - kit.at[1]) < Math.hypot((best?.x ?? Infinity) - kit.at[0], (best?.z ?? Infinity) - kit.at[1]) ? o : best), null);
       if (!v || (kit.at && Math.hypot(v.x - kit.at[0], v.z - kit.at[1]) > 15)) continue;
       const K = BALLS[kit.kind];
+      this.places.push({ name: (kit.kind === 'soccer' ? 'Pickup soccer' : 'Pickup basketball') + (v.name ? ' · ' + v.name : ''), x: v.x, z: v.z, kind: 'club' });
+      mapIcon(ctx.mapTiles, v.x, v.z, (g, x, y) => {
+        g.beginPath();
+        g.arc(x, y, 6, 0, Math.PI * 2);
+        g.fillStyle = kit.kind === 'soccer' ? '#ffffff' : '#e07a2e';
+        g.fill();
+        g.lineWidth = 1.5;
+        g.strokeStyle = '#2b2e31';
+        g.stroke();
+        g.beginPath();
+        g.moveTo(x - 6, y);
+        g.lineTo(x + 6, y);
+        g.stroke();
+      }, { badge: false });
       const [hx, hz] = v.spot || [v.x, v.z];
       const b = makeBall(K, hx, floor(hx, hz, Infinity) + K.r, hz);
       const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: skins[kit.kind], roughness: 0.55, transparent: true }));
@@ -340,7 +357,10 @@ export class Sports {
         const hoop = !!goal.board;
         if (!hoop) b.goalT = RESET.goal;
         this.nudge(b, hoop ? NUDGE.basket : NUDGE.goal);
-        if (b.owner === 'self') this.ctx.net.send('sportgoal', [b.id, hoop ? 1 : 0]);
+        if (b.owner === 'self') {
+          this.ctx.net.send('sportgoal', [b.id, hoop ? 1 : 0]);
+          stat(hoop ? 'sports.basket' : 'sports.goal');
+        }
       }
       if (runs) this.referee(b, dt, out);
       if (b.owner === 'self' && !b.holder && !b.fade && (b.asleep ? b.moving : this.time - b.last >= 1 / NET.rate)) this.send(b);
