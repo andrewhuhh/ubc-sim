@@ -115,7 +115,7 @@ export const FACADES = [
   { re: /^Chemistry Building$/, mat: 'stone', color: '#bab8b1' },
   { re: /^Vancouver School of Economics$/, mat: 'stone', color: '#cfcfca' }, // Iona Building: commons.wikimedia.org/wiki/Category:Iona_Building
   { re: /^Irving K\. Barber Learning Centre$/, mat: 'curtain' },
-  { re: /^Walter C\. Koerner Library$/, mat: 'stone', color: '#8f8b84', windows: 'ribbon' }, // granite podium: commons.wikimedia.org/wiki/File:Koerner_library_(UBC-2009).jpg
+  { re: /^Walter C\. Koerner Library$/, mat: 'concrete-precast', color: '#c2beb4', windows: 'ribbon' },
   { re: /^Chan Centre/, mat: 'concrete-board', color: '#c6c5c0' },
   { re: /^(Beaty Biodiversity|Earth Sciences Building|Pharmaceutical Sciences|Life Sciences Centre|Djavad Mowafaghian|Hugh Dempster|Abdul Ladha|UBC Aquatic Centre|Robert H\. Lee Alumni)/, mat: 'curtain' },
   { re: /^Forest Sciences Centre$/, mat: 'brick-red', color: '#9a6550' },
