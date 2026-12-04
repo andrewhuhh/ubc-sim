@@ -6,7 +6,7 @@ Defaults from `ALL_ACTIONS` in `src/core/bindings.js`. Every keyboard action can
 
 | Action | Key |
 | --- | --- |
-| Use: doors, bike, cars, seats, hosts, shops | E |
+| Use: doors, bike, cars, seats, hosts, shops | E (where the prompt shows a second label, hold E for it) |
 | Chat | T or Enter (Enter sends, Esc cancels) |
 | Phone (Esc opens its settings) | N |
 | Map / minimap north-up | M / Y |

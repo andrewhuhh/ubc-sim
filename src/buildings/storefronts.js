@@ -37,7 +37,12 @@ export function planStorefronts(data) {
     for (let i = 0; i < b.p.length; i += 2) { minx = Math.min(minx, b.p[i]); maxx = Math.max(maxx, b.p[i]); minz = Math.min(minz, b.p[i + 1]); maxz = Math.max(maxz, b.p[i + 1]); }
     return { b, minx, minz, maxx, maxz, base: baseOf(b) };
   });
-  const insideAny = (x, z, skip) => data.buildings.some((o) => o !== skip && !(o.m > 2) && pointInRing(o.p, x, z));
+  const solid = data.buildings.filter((o) => !(o.m > 2)).map((o) => {
+    let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+    for (let i = 0; i < o.p.length; i += 2) { minx = Math.min(minx, o.p[i]); maxx = Math.max(maxx, o.p[i]); minz = Math.min(minz, o.p[i + 1]); maxz = Math.max(maxz, o.p[i + 1]); }
+    return { o, minx, minz, maxx, maxz };
+  });
+  const insideAny = (x, z, skip) => solid.some((e) => e.o !== skip && x >= e.minx && x <= e.maxx && z >= e.minz && z <= e.maxz && pointInRing(e.o.p, x, z));
   const used = new Map(), fronts = [];
   const dist = (e, x, z) => {
     if (x >= e.minx && x <= e.maxx && z >= e.minz && z <= e.maxz && pointInRing(e.b.p, x, z)) return 0;
