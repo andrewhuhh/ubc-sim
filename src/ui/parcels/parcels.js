@@ -20,8 +20,10 @@ import { Stage } from '../stage.js';
 import { ParcelFx } from './parcelfx.js';
 import { Reel, ROLL } from './reel.js';
 import { FlatReel } from './flatreel.js';
+import { OpenGrid, bestLast } from './grid.js';
 import { makeParcel, makeCarton, rareTexture, standInModel } from './parcelmodels.js';
 
+const MANY = 10, SPIN = 0.9, FLIP = 0.3, BEAT = 0.9;
 const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, RARE = 1.25, THROTTLE = 4000, LANDS = (UNWRAP + ROLL + RARE + 1) * 1000;
 const HANDS = new THREE.Vector3(0, 1.26, 0.38), FRONT = new THREE.Vector3(0, 1.35, 0.85), MODELS = 64, LEGENDARY = BANDS.length - 1, SHOWN = 4;
 const TIER_ORDER = ['reserve', 'style', 'cloth'], THEME_ORDER = THEMES.map((t) => t.id);
@@ -116,7 +118,7 @@ export class Parcels {
 
   /** Whether the local player is mid-open. */
   get busy() {
-    return !!this.local;
+    return !!this.local || !!this.many;
   }
 
   /** A box's parcel, for the backpack. */
@@ -176,6 +178,7 @@ export class Parcels {
     this.keys = root.querySelector('.pc-keys');
     this.over = root.querySelector('.pc-over');
     this.gotEl = root.querySelector('.pc-got');
+    this.many = null;
     this.shelf.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-box]');
       if (b && !this.local) this.select(b.dataset.box);
@@ -187,6 +190,14 @@ export class Parcels {
     }, { passive: false });
     this.preview.addEventListener('click', (e) => {
       if (e.target.closest('[data-act="open"]') && this.sel) this.prepare(this.sel);
+      if (e.target.closest('[data-act="many"]') && this.sel) this.openMany(this.sel);
+    });
+    this.over.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || !this.many) return;
+      if (b.dataset.many) this.openMany(b.dataset.many);
+      else if (b.dataset.skip != null) this.skipMany();
+      else if (b.dataset.done != null) this.closeMany();
     });
     let down = null;
     this.focusEl.addEventListener('pointerdown', (e) => {
@@ -209,6 +220,7 @@ export class Parcels {
   show(on) {
     this.open = on;
     if (!on) this.cancelReady();
+    if (!on && this.many) this.closeMany();
     if (!on && this.local?.tried) this.local.dropped = true;
     this.tryStage(on && !!this.local?.tried && !this.local.dropped);
     if (on) this.render();
@@ -263,9 +275,9 @@ export class Parcels {
       : !this.sel ? '<div class="pc-empty">' + icon('package', 'xl') + '<b>Select a parcel</b></div>'
       : this.odds(this.sel);
     this.shoot();
-    this.root.classList.toggle('busy', !!this.local || !!this.ready);
+    this.root.classList.toggle('busy', !!this.local || !!this.ready || !!this.many);
     this.hint();
-    if (list.length && this.open && !this.local && !this.ready) this.ctx.tips?.show('parcels', this.panel);
+    if (list.length && this.open && !this.local && !this.ready && !this.many) this.ctx.tips?.show('parcels', this.panel);
   }
 
   /** A parcel's possible contents: each rarity it can roll with its odds (the server's rates) and a few of its pieces; Legendaries hide behind a star tile. */
@@ -285,12 +297,13 @@ export class Parcels {
     });
     const rule = box.pity, n = economy().closet.pity?.[box.tier] || { e: 0, l: 0 }, left = rule && rule.epic - n.e;
     const pity = rule ? '<div><span class="ui-badge">' + (left > 1 ? 'Epic in ≤ ' + left : 'Epic next') + '</span> <span class="ui-badge">Legendary ' + n.l + '/' + rule.hard + '</span></div>' : '';
-    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></div>' + pity + '<div class="pc-odds">' + cols.join('') + '</div>';
+    const many = Math.min(MANY, this.count(id));
+    return '<div class="pc-sel"><b>' + esc(box.name) + '</b><span>' + (many > 1 ? '<button type="button" class="pc-open pc-alt" data-act="many">Open x' + many + '</button>' : '') + '<button type="button" class="pc-open" data-act="open">' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Open</button></span></div>' + pity + '<div class="pc-odds">' + cols.join('') + '</div>';
   }
 
   /** The focused step: the closed parcel in your hands, opened by a click, tap or swipe. */
   prepare(id) {
-    if (this.local || !this.count(id)) return;
+    if (this.local || this.many || !this.count(id)) return;
     this.cancelReady();
     this.sel = id;
     this.ready = { box: id, parcel: makeParcel(id) };
@@ -369,6 +382,13 @@ export class Parcels {
 
   onKey(e) {
     if (e.repeat) return false;
+    if (this.many) {
+      if (!K.is(e, 'interact') && !K.is(e, 'jump')) return false;
+      if (this.many.phase !== 'done') this.skipMany();
+      else if (this.count(this.many.box)) this.openMany(this.many.box);
+      else if (this.nextBoxes(this.many.box).length) this.openMany(this.nextBoxes(this.many.box)[0][0]);
+      return true;
+    }
     if (this.ready) return K.is(e, 'interact') || K.is(e, 'jump') ? this.openReady() : false;
     if (K.is(e, 'jump')) return this.again();
     if (!K.is(e, 'interact')) {
@@ -387,7 +407,115 @@ export class Parcels {
 
   /** Esc steps back from the focused step to the shelf before it closes Parcels. */
   onEsc() {
+    if (this.many) return this.closeMany();
     return this.cancelReady();
+  }
+
+  // Opening up to MANY at once: the server's opens go out in one batch, then the grid in the overlay
+
+  /** The grid's heading: the parcel, how many, and its Legendary pity. */
+  manyHead(id, n) {
+    const box = BOX[id], rule = box.pity, p = economy().closet.pity?.[box.tier] || { l: 0 };
+    return icon('package') + '<b>' + esc(box.name) + ' x' + n + '</b>' + (rule ? '<span class="ui-badge">Legendary ' + p.l + '/' + rule.hard + '</span>' : '');
+  }
+
+  /** Opens up to MANY of a parcel together. Each is its own server open (pity counts per box), sent in one request. */
+  openMany(id) {
+    const list = items().filter((e) => e.k === 'box' && e.id === id).slice(0, MANY);
+    if (!list.length || this.local || (this.many && this.many.phase !== 'done')) return false;
+    this.cancelReady();
+    this.lastBox = this.sel = id;
+    this.grid ??= new OpenGrid((cv, p, c) => this.thumb(cv, p, c));
+    const m = (this.many = { box: id, t: 0, phase: 'spin', got: null, i: 0 });
+    this.flatReel?.el.setAttribute('hidden', '');
+    this.gotEl.hidden = true;
+    this.over.prepend(this.grid.el);
+    this.over.classList.add('many');
+    this.over.hidden = false;
+    this.grid.start(list.length, this.manyHead(id, list.length));
+    this.grid.footer('<button type="button" class="pc-skip" data-skip>' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Skip</button>');
+    this.fx.unwrap(this.bodyAt(this.ctx.avatar, HANDS));
+    Promise.all(list.map((e) => request({ t: 'open', u: e.u }))).then((rs) => {
+      if (this.many !== m) return;
+      const got = rs.filter((r) => r.ok).map(({ out: { piece, copies } }) => ({ id: piece.id, c: piece.c, w: piece.w, s: piece.s, u: piece.u, copies }));
+      const err = rs.find((r) => !r.ok)?.err;
+      if (err) this.ctx.toast?.(err === 'offline' ? 'Opening needs a connection' : err === 'full' ? 'Your closet is full' : 'Could not open every parcel', 2200);
+      if (!got.length) return this.closeMany();
+      m.got = bestLast(got);
+      this.grid.fill(m.got);
+      const best = m.got[m.got.length - 1];
+      this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: best.id, c: best.c, w: best.w, s: best.s, won: true, roll: Math.floor(Math.random() * 2 ** 31) });
+      if (m.skip) this.skipMany();
+    });
+    this.render();
+    return true;
+  }
+
+  /** Flips card i: a tick, or the band's reveal for an Epic and up and for the held-back best pull. */
+  flipMany(i, big) {
+    const m = this.many, g = m.got[i], p = PIECE[g.id], av = this.ctx.avatar, at = this.bodyAt(av, FRONT), chroma = !!p.chroma && Number.isInteger(g.c);
+    this.grid.flip(i);
+    if (big || p.band >= 3) this.fx.reveal(at, p.band, chroma);
+    else this.fx.tick(at, 0.4 + i * 0.05);
+    if (big) this.fx.burst(at, this.ground(av), p.band, { chroma, local: true });
+    if (p.band >= 3) this.ctx.chat?.system('You opened ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, g.c) + '!');
+  }
+
+  /** Flips every card left at once and shows the summary. */
+  skipMany() {
+    const m = this.many;
+    if (!m || m.phase === 'done') return false;
+    if (!m.got) return (m.skip = true);
+    for (; m.i < m.got.length; m.i++) this.flipMany(m.i, false);
+    this.doneMany();
+    return true;
+  }
+
+  doneMany() {
+    const m = this.many, more = Math.min(MANY, this.count(m.box)), next = more ? [] : this.nextBoxes(m.box);
+    m.phase = 'done';
+    this.grid.head.innerHTML = this.manyHead(m.box, m.got.length);
+    const key = (k) => (TOUCH ? '' : K.hint(k) + ' ');
+    let acts = more ? '<button type="button" class="pc-open" data-many="' + esc(m.box) + '">' + key('interact') + 'Open x' + more + '</button>' : '';
+    if (next.length) acts += '<div class="pc-next">' + next.map(([id, n]) => '<button type="button" class="pc-box" data-tier="' + esc(BOX[id].tier) + '" data-many="' + esc(id) + '" title="' + esc(BOX[id].name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas><span><b>' + esc(this.boxNames(id).theme) + '</b><small>' + esc(this.boxNames(id).tier) + '</small><em>x' + n + '</em></span></button>').join('') + '</div>';
+    acts += '<button type="button" class="pc-done" data-done>' + (TOUCH ? '' : '<kbd class="ui-key">Esc</kbd> ') + 'Done</button>';
+    this.grid.summary(acts);
+    this.shoot();
+  }
+
+  closeMany() {
+    if (!this.many) return false;
+    this.many = null;
+    this.over.hidden = true;
+    this.over.classList.remove('many');
+    this.grid.el.remove();
+    this.render();
+    return true;
+  }
+
+  stepMany(dt) {
+    const m = this.many;
+    m.t += dt;
+    if (m.phase === 'spin') {
+      if (m.t < SPIN || !m.got) return;
+      m.phase = 'flip';
+      m.t = FLIP;
+    }
+    if (m.phase !== 'flip') return;
+    const last = m.got.length - 1;
+    if (m.i < last) {
+      if (m.t < FLIP) return;
+      m.t = 0;
+      this.flipMany(m.i++, false);
+    } else if (!m.teased) {
+      m.teased = true;
+      m.t = 0;
+      this.grid.tease(last);
+    } else if (m.t >= BEAT) {
+      m.i++;
+      this.flipMany(last, true);
+      this.doneMany();
+    }
   }
 
   /** The parcels you carry other than id, to carry on opening from when it runs out: the same theme first, then the rest. */
@@ -479,6 +607,7 @@ export class Parcels {
     run.t = 0;
     if (p === 'roll' && run.flat) {
       this.flatReel ??= new FlatReel((cv, piece, c) => this.thumb(cv, piece, c));
+      this.grid?.el.remove();
       this.over.prepend(this.flatReel.el);
       this.flatReel.el.hidden = false;
       this.gotEl.hidden = true;
@@ -656,11 +785,12 @@ export class Parcels {
 
   update(dt) {
     this.time += dt;
+    if (this.many) this.stepMany(dt);
     const runs = [...(this.local ? [this.local] : []), ...this.remote.values()];
     for (const run of runs) if (!run.done) this.step(run, dt);
     for (const [id, run] of this.remote) if (run.done) this.remote.delete(id);
     if (this.ready) this.ready.parcel.group.rotation.z = Math.sin(this.time * 9) * 0.05 * Math.max(0, Math.sin(this.time * 2.2)) ** 6;
-    if (runs.length || this.fx.pool.some((e) => e.on)) this.fx.listen(this.ctx.camera);
+    if (runs.length || this.many || this.fx.pool.some((e) => e.on)) this.fx.listen(this.ctx.camera);
     this.fx.update(dt, this.ctx.camera, this.time);
     this.fx.applyShake(this.ctx.camera);
     if (this.local && this.open) this.hint();
