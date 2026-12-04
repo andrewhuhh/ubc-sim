@@ -307,7 +307,7 @@ export class Shops {
     const { npc, stall } = this.near, t = stall?.focus;
     const counter = t?.box || t?.rod || t?.bag || t?.kind === 'tray' || t?.kind === 'board';
     const { x, z } = counter ? stall.root.localToWorld(_n.copy(t.at)) : npc;
-    const hold = this.quickSale(this.near) && { act: () => this.sellAll() };
+    const quick = this.quickSale(this.near), hold = quick && { act: () => this.sellAll(), label: 'Hold: sell all (' + money(quick.c) + ')' };
     return { key: counter ? t : npc, x, z, prompt, act: () => this.act(), hold, hl: counter ? null : { person: npc } };
   }
 
@@ -327,11 +327,10 @@ export class Shops {
     }
     const t = s.stall.focus;
     if (t?.box || t?.rod || t?.bag) return s.stall.prompt;
-    const quick = this.quickSale(s), all = quick ? ' · Hold: sell all (' + money(quick.c) + ')' : '';
-    if (t?.kind === 'board') return K.hint('interact') + ' Sell to ' + first(s) + all;
+    if (t?.kind === 'board') return K.hint('interact') + ' Sell to ' + first(s);
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
-      return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) + all : quick ? K.hint('interact') + all.slice(2) : first(s) + ' buys ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ');
+      return top ? K.hint('interact') + ' Sell ' + top.g.name + ' · ' + money(top.q) : this.quickSale(s) ? K.hint('interact') + ' Sell to ' + first(s) : first(s) + ' buys ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ');
     }
     return K.hint('interact') + ' Chat with ' + first(s);
   }
@@ -354,6 +353,7 @@ export class Shops {
     if (t?.kind === 'tray') {
       const top = this.bestGroup(s);
       if (top) this.sell(s, top.g.key, false, top.e);
+      else if (this.quickSale(s)) this.ctx.sellAt?.();
       else this.cast.say(s.npc, 'Nothing I buy in there. Try ' + Object.keys(s.buys).map((c) => CATEGORIES[c].toLowerCase()).join(', ') + '.', 3000);
       return true;
     }

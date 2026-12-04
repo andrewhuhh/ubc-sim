@@ -31,7 +31,7 @@ import { PAINT, PaintPost } from './render/paint.js';
 import { updateFoliage, parseSeason } from './render/foliage.js';
 import { SpeedFx } from './render/speedfx.js';
 import { Highlight } from './render/highlight.js';
-import { pick, facing, BODY, PressHold } from './core/interact.js';
+import { pick, facing, BODY, PressHold, stackPrompt } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, warmRest, benchmark, benchTier } from './core/perf.js';
@@ -1430,11 +1430,12 @@ function placeTarget() {
 
 function updatePrompt() {
   const el = $('prompt');
-  const html = target?.prompt || '';
+  const html = stackPrompt(target?.prompt || '', target?.hold?.label);
   el.hidden = !html;
   if (el.innerHTML !== html) el.innerHTML = html;
   el.classList.toggle('hold', !!target?.hold);
   el.style.setProperty('--hold', press.step(target, performance.now()).toFixed(3));
+  el.classList.toggle('intent', press.intent);
 }
 
 function hourSetting() {
