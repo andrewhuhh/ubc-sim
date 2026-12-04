@@ -5,3 +5,4 @@ import './kits/gym.js';
 import './kits/lounge.js';
 import './kits/lobby.js';
 import './places/life-building.js';
+import './places/rec-north.js';
