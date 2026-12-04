@@ -33,7 +33,19 @@ document.addEventListener('visibilitychange', () => {
   prof.hiddenAt = performance.now();
   note('page', document.hidden ? 'hidden' : 'visible');
 });
-if (globalThis.PerformanceObserver?.supportedEntryTypes?.includes('longtask')) {
+const script = (s) => {
+  const file = (s.sourceURL || '').replace(location.origin, '').replace(/^\/src\//, '');
+  return (s.invoker || s.invokerType).replace(location.origin + '/src/', '') + (s.sourceFunctionName ? ' ' + s.sourceFunctionName : '') + (file ? ' (' + file + ')' : '') + ' ' + Math.round(s.duration);
+};
+const types = globalThis.PerformanceObserver?.supportedEntryTypes || [];
+if (types.includes('long-animation-frame')) {
+  new PerformanceObserver((list) => {
+    for (const f of list.getEntries()) {
+      const top = [...f.scripts].filter((s) => s.duration >= 5).sort((a, b) => b.duration - a.duration).slice(0, 4);
+      note('longtask', Math.round(f.duration) + ' ms' + (top.length ? ': ' + top.map(script).join(', ') : ' (no script)'), { start: Math.round(f.startTime), blocking: Math.round(f.blockingDuration), render: f.renderStart ? Math.round(f.startTime + f.duration - f.renderStart) : 0 });
+    }
+  }).observe({ type: 'long-animation-frame', buffered: true });
+} else if (types.includes('longtask')) {
   new PerformanceObserver((list) => {
     for (const t of list.getEntries()) {
       note('longtask', Math.round(t.duration) + ' ms ' + t.name, { start: Math.round(t.startTime) });
@@ -57,10 +69,10 @@ export const prof = {
   gaps: new Float32Array(RING),
   stamps: new Float64Array(RING),
   head: 0,
-  frame(now) {
+  frame(now, pace = 0) {
     const gap = this.start ? now - this.start : 0;
     if (gap && now - this.hiddenAt > 1000) {
-      if (gap > HITCH) this.hitch(gap);
+      if (gap > HITCH + pace) this.hitch(gap);
       this.gaps[this.head] = gap;
       this.stamps[this.head] = now;
       this.head = (this.head + 1) % RING;

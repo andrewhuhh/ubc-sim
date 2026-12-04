@@ -7,7 +7,10 @@ import { isClear } from '../../world/clear.js';
 import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, fmtKg, lengthOf, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
-import { ROD } from './roddata.js';
+import { ROD, RODS } from './roddata.js';
+import { RodSwap } from './rodswap.js';
+import { Studio } from '../../render/studio.js';
+import { TOUCH } from '../../core/quality.js';
 import { FishBook } from './fishbook.js';
 import { Coast } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
@@ -330,6 +333,7 @@ export class Fishing {
       return e;
     };
     this.meter = new PowerMeter(hud, 'fish-power', 'Cast');
+    this.swap = new RodSwap({ hud });
     this.el = {
       bite: el('div', 'fish-bite', '<div><b>!</b><i></i></div>'),
       tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div>'),
@@ -348,6 +352,7 @@ export class Fishing {
         e.stopImmediatePropagation();
         if (!e.repeat) {
           if (this.equipped && this.state === 'snag') this.unsnag('cut');
+          else if (!this.busy && this.rodChoices().length > 1) this.swap.press(() => this.openSwap());
           else this.toggle();
         }
         return;
@@ -366,6 +371,7 @@ export class Fishing {
       if (K.is(e, 'right')) this.sweepKeys.right = true;
     });
     addEventListener('keyup', (e) => {
+      if (K.is(e, 'rod')) this.swap.release(() => this.toggle());
       if (K.is(e, 'cast')) this.keyHeld = false;
       if (K.is(e, 'left')) this.sweepKeys.left = false;
       if (K.is(e, 'right')) this.sweepKeys.right = false;
@@ -469,6 +475,7 @@ export class Fishing {
       this.gear = 'bait';
       this.dressRig();
       this.ctx.tips.show('cast');
+      if (!TOUCH && this.rodChoices().length > 1) this.ctx.tips.show('rodswap');
       if (this.rod) this.ctx.tips.show(this.rod.id);
       this.sendRod();
       return;
@@ -927,6 +934,33 @@ export class Fishing {
   get rod() {
     const id = store.get('fishRod', null);
     return Object.hasOwn(ROD, id) && owns(id) ? ROD[id] : null;
+  }
+
+  /** The starter rod and every owned specialty rod, in quickswap order. */
+  rodChoices() {
+    return [{ id: null, name: 'Starter Rod' }, ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: r.id, name: r.short }))];
+  }
+
+  /** A rod's quickswap thumbnail: its model laid diagonally, thickened so the blank reads at icon size. */
+  rodIcon(id, finish) {
+    const key = id ?? 'starter:' + (finish || '');
+    this.rodIcons ??= new Map();
+    if (!this.rodIcons.has(key)) {
+      this.studio ??= new Studio(this.ctx.renderer);
+      const rod = new THREE.Mesh(this.rodGeo(id, finish), this.mat);
+      rod.scale.set(4.5, 0.55, 4.5);
+      rod.rotation.z = -Math.PI / 4;
+      this.rodIcons.set(key, this.studio.shoot(rod, { elev: 0 }).toDataURL());
+    }
+    return this.rodIcons.get(key);
+  }
+
+  /** Opens the quickswap on the rods owned, picking the one in hand. */
+  openSwap() {
+    if (this.busy || this.ctx.state() !== 'play') return;
+    const finish = this.myFinish(), list = this.rodChoices().map((r) => ({ ...r, icon: this.rodIcon(r.id, finish) }));
+    const at = Math.max(0, list.findIndex((r) => r.id === (this.rod?.id ?? null)));
+    this.swap.show(list, at, (id) => { if (!this.equipped || id !== (this.rod?.id ?? null)) this.useRod(id); });
   }
 
   /** A specialty rod was just bought: it becomes the rod R takes out. */
