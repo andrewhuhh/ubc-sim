@@ -13,6 +13,7 @@ import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
 import { mean, inside, obb, at, rect, Merge, T } from './shapes.js';
 import { prepareGym, addGym } from './gym.js';
+import { prepareBuchanan, addBuchanan } from './buchanan.js';
 
 export { obb, at, Merge, T };
 
@@ -125,6 +126,7 @@ addLandmarks.prepare = (data) => {
   if (oab) Object.assign(oab, { H: 9.8, l: 2, st: 'standard', c: '#c9cbc7' });
 
   plan.gym = prepareGym(data);
+  plan.buchanan = prepareBuchanan(data);
 
   const chan = byName('Chan Centre for the Performing Arts');
   if (chan) {
@@ -683,6 +685,7 @@ export function addLandmarks({ data, group, paint }) {
   }
 
   if (plan.gym) addGym(plan.gym, { group, merge, mats, M, paint });
+  if (plan.buchanan) addBuchanan(plan.buchanan, { merge, M, mats });
 
   for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
