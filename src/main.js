@@ -1198,7 +1198,8 @@ held.props.parcels = parcels.prop;
 held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => parcels.show(true), onClose: () => parcels.show(false) });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null);
-const toolShot = (make) => () => ({ object: make(), view: { yaw: 0.6, elev: 0.5, pad: 1.05 } });
+const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: make(), view });
+const ROD_VIEW = { yaw: 0.2, elev: 0.12, pad: 1 };
 const inventory = new Inventory({
   sound, toast, tips,
   model: itemModel,
@@ -1217,8 +1218,8 @@ const inventory = new Inventory({
   sell: (key, all) => shops.sellFromBag?.(key, all),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
   tools: () => [
-    { id: 'rod', name: 'Fishing rod', verb: 'Equip', shot: toolShot(() => fishing.rodModel(null)), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
-    ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', shot: toolShot(() => fishing.rodModel(r.id)), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
+    { id: 'rod', name: 'Fishing rod', verb: 'Equip', shot: toolShot(() => fishing.rodModel(null), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
+    ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', shot: toolShot(() => fishing.rodModel(r.id), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
     ...(PAINTBALL_OPEN ? [{ id: 'marker', name: 'Paintball marker', verb: 'Equip', shot: toolShot(() => paintball.held.mesh.clone()), why: () => (P.driving ? 'Not while driving' : null), use: () => { held.close(); paintball.toggle(true); } }] : []),
     { id: 'parcels', name: 'Parcels', verb: 'Open', shot: toolShot(() => parcels.prop.clone()), use: () => held.swap('parcels') },
     { id: 'notebook', name: 'Notebook', verb: 'Open', shot: toolShot(() => held.props.book.clone()), use: () => held.swap('notebook') },
