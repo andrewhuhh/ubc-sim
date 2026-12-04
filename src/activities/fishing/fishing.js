@@ -941,11 +941,11 @@ export class Fishing {
     return [{ id: null, name: 'Starter Rod' }, ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: r.id, name: r.short }))];
   }
 
-  /** A rod posed for a thumbnail (a specialty rod id, or null for the starter rod in its mastered finish): tip up and to the right with the reel hanging under the grip, and its line dropping from the tip to the baited lure. Shortened and thickened so the reel and lure read at icon size; seen from +z. */
+  /** A rod posed for a thumbnail (a specialty rod id, or null for the starter rod in its mastered finish): the whole rod rising to the right and away from the camera, the reel's face turned to it, and a short line from the tip to the baited lure. Thickened so the blank and reel read at icon size; seen from +z. */
   rodModel(id) {
-    const len = 0.5, tip = ROD_LEN * len * Math.SQRT1_2, drop = ROD_LEN * 0.34;
+    const len = 0.85, tip = ROD_LEN * len * Math.SQRT1_2, drop = tip * 0.4;
     const rod = new THREE.Mesh(this.rodGeo(id, this.myFinish()), this.mat);
-    rod.scale.set(3, len, 3);
+    rod.scale.set(2.6, len, 2.6);
     rod.rotation.y = Math.PI / 2;
     const tilt = new THREE.Group();
     tilt.rotation.z = -Math.PI / 4;
@@ -958,10 +958,13 @@ export class Fishing {
     line.scale.set(0.007, drop, 0.007);
     line.position.set(tip, tip - drop / 2, 0);
     const lure = new THREE.Mesh(this.lureGeo(ROD[id]?.tackle?.lure, true), this.mat);
-    lure.scale.setScalar(3);
+    lure.scale.setScalar(2.2);
     lure.position.set(tip, tip - drop, 0);
+    const pose = new THREE.Group();
+    pose.rotation.y = 0.6;
+    pose.add(tilt, line, lure);
     const model = new THREE.Group();
-    model.add(tilt, line, lure);
+    model.add(pose);
     return model;
   }
 

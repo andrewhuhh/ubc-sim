@@ -1199,7 +1199,7 @@ held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo',
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null);
 const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: make(), view });
-const ROD_VIEW = { yaw: 0.2, elev: 0.12, pad: 1 };
+const ROD_VIEW = { yaw: 0, elev: 0.15, pad: 1 };
 const inventory = new Inventory({
   sound, toast, tips,
   model: itemModel,
