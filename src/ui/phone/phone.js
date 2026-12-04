@@ -13,6 +13,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 const STEPS = 5;
 const FUN_STEP = 3;
 const NOTES = 4;
+const FOLLOW_MS = 120000;
 const TREND = 12;
 const COLS = 4;
 const MIN_SCALE = 0.85;
@@ -113,6 +114,12 @@ export class Phone {
     q('.ph-up').addEventListener('click', () => this.up());
     new MutationObserver(() => this.crumb()).observe(this.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     this.el.inbox.addEventListener('click', () => this.drag.moved || this.openTray(!this.trayOn));
+    this.el.notes.addEventListener('click', (e) => {
+      const n = this.notes[e.target.closest('[data-note]')?.dataset.note];
+      if (!n || this.drag.moved) return;
+      this.pending = null;
+      this.openApp(...n.open);
+    });
     q('.ph-grip').addEventListener('click', () => this.drag.moved || this.openTray(false));
     this.drag = {};
     for (const el of [q('.ph-bar'), this.tray]) el.addEventListener('pointerdown', (e) => this.pull(e));
@@ -479,10 +486,15 @@ export class Phone {
     svg.querySelector('.area').setAttribute('d', 'M' + pts.join('L') + 'L100 32L0 32Z');
   }
 
-  /** Adds a line to the notification tray and buzzes (or bounces a banner while the phone is away). note is text or { icon, label, gain }. */
+  /**
+   * Adds a line to the notification tray and buzzes (or bounces a banner while the phone is away). note is text or
+   * { icon, label, gain }, or { icon, from, text, open: [app, topic] } for a message the player can tap to open that
+   * app; one that arrives while the phone is away also opens on the next plain phone open within FOLLOW_MS.
+   */
   notify(note, buzz = true) {
     const n = typeof note === 'string' ? { icon: 'bell', label: note } : note;
     this.notes.unshift({ ...n, at: Date.now() });
+    if (n.open && !this.ctx.isOut()) this.pending = { open: n.open, until: Date.now() + FOLLOW_MS };
     this.notes.length = Math.min(this.notes.length, NOTES);
     this.renderNotes();
     if (!buzz || this.trayOn) return;
@@ -500,7 +512,7 @@ export class Phone {
 
   flash(n) {
     const b = this.el.banner;
-    b.innerHTML = icon(n.icon, 'sm') + '<span>' + esc(n.label) + '</span>' + (n.gain ? '<b>+' + money(n.gain) + '</b>' : '');
+    b.innerHTML = icon(n.icon, 'sm') + '<span>' + esc(n.label ?? n.from + ': ' + n.text) + '</span>' + (n.gain ? '<b>+' + money(n.gain) + '</b>' : '');
     b.hidden = false;
     b.classList.remove('in');
     void b.offsetWidth;
@@ -518,7 +530,16 @@ export class Phone {
     const now = Date.now();
     this.el.empty.hidden = this.notes.length > 0;
     this.el.notes.hidden = !this.notes.length;
-    this.el.notes.innerHTML = this.notes.map((n) => '<li class="ui-row"><span class="ui-item-icon">' + icon(n.icon) + '</span><span><b>' + esc(n.label) + '</b><small>' + ago(now - n.at) + '</small></span>' + (n.gain ? '<em>+' + money(n.gain) + '</em>' : '') + '</li>').join('');
+    this.el.notes.innerHTML = this.notes.map((n, i) => '<li class="ui-row"' + (n.open ? ' data-note="' + i + '"' : '') + '><span class="ui-item-icon">' + icon(n.icon) + '</span><span><b>' + esc(n.label ?? n.from) + '</b>' + (n.text ? '<p>' + esc(n.text) + '</p>' : '') + '<small>' + ago(now - n.at) + '</small></span>' + (n.gain ? '<em>+' + money(n.gain) + '</em>' : '') + '</li>').join('');
+  }
+
+  /** Opens a pending tappable notification (notify) if one is still fresh; true when it did. */
+  follow() {
+    const p = this.pending;
+    this.pending = null;
+    if (!p || Date.now() > p.until) return false;
+    this.openApp(...p.open);
+    return true;
   }
 
   go(what) {
