@@ -20,7 +20,7 @@ export class Bookstore {
   constructor(ctx, ui) {
     this.ctx = ctx;
     this.ui = ui;
-    this.site = new Site(ctx, (it) => it.spec?.name === B.name, 0);
+    this.site = new Site(ctx, { name: B.name }, 0);
     this.time = 0;
     this.greeted = false;
     this.propMat = propMaterial();
