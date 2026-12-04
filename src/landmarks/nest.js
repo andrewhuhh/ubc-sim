@@ -78,7 +78,7 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
   const paints = {
     panel: [clad, '#8a8385'], frame: [solid, '#eeede8'], roof: [solid, '#dcdcd6'], soffit: [solid, '#e4e0d8'], column: [solid, '#d9d6ce'],
     saw: [solid, '#efefea'], wood: [solid, '#b07a46'], lawn: [solid, '#5f7f3c'], mullion: [solid, '#4b5257'], chair: [solid, '#9cc43c'],
-    win: [glaze, '#8fa8b4'], curtain: [glaze, '#8fa9b6'], sky: [glaze, '#a7c7bb'],
+    win: [glaze, '#8fa8b4'], curtain: [glaze, '#6a8594'], sky: [glaze, '#a7c7bb'],
   };
   const m = Object.fromEntries(Object.keys(paints).map((k) => [k, k]));
   const lists = new Map([[solid, { pos: [], col: [] }], [glaze, { pos: [], col: [] }], [clad, { pos: [], col: [] }]]);
@@ -126,7 +126,7 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
     for (let s = 0.75; s < e.len; s += 1.5) {
       const x = e.ax + e.ux * s + e.nx * (off + 0.06), z = e.az + e.uz * s + e.nz * (off + 0.06);
       Mt.add(box(0.08, y1 - y0, 0.1), T(x, (y0 + y1) / 2, z, yaw(e.ux, e.uz)));
-      if (Math.round(s / 1.5) % 2) G.add(box(0.14, y1 - y0, 0.5), T(x - e.nx * 0.5, (y0 + y1) / 2, z - e.nz * 0.5, yaw(e.ux, e.uz)));
+      if (Math.round(s / 1.5) % 2) G.add(box(0.14, y1 - y0, 0.45), T(x + e.nx * 0.25, (y0 + y1) / 2, z + e.nz * 0.25, yaw(e.ux, e.uz)));
     }
     for (let f = y0 + FLOOR; f < y1 - 0.5; f += FLOOR) Mt.add(box(e.len, 0.35, 0.12), T((e.ax + e.bx) / 2 + e.nx * (off + 0.06), f, (e.az + e.bz) / 2 + e.nz * (off + 0.06), yaw(e.ux, e.uz)));
   };
@@ -260,6 +260,10 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
         put(m.chair, box(0.42, 0.45, 0.06), T(cx + Math.cos(a) * 0.2, deck + 0.68, cz + Math.sin(a) * 0.2, -a + Math.PI / 2));
       }
     }
+  }
+  {
+    const [ax, az] = L(WING.u0 - 3.9, 0), [bx, bz] = L(WING.u1 + 0.3, 0), len = Math.hypot(bx - ax, bz - az);
+    curtain({ ax, az, bx, bz, len, ux: U[0], uz: U[1], nx: -V[0], nz: -V[1] }, Math.min(heightAt(ax, az), heightAt(bx, bz)) - 0.3, ty - 0.05, 0.15);
   }
   const wcols = [];
   for (let u = u0 + 2.2; u < u1 - 1; u += 7.4) wcols.push(L(u, -1.2));
