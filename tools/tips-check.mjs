@@ -87,7 +87,7 @@ const { Festival } = await import('../src/activities/venues/festival.js');
 const { TouchControls } = await import('../src/ui/touch.js');
 const ctx = { tips, player: { pos: { x: 0, z: 0 } }, cam: { yaw: 0 }, camera: { position: { distanceTo: () => 10 }, fov: 70 }, state: () => 'play', paintball: { releaseFire() {} }, resume() {} };
 const fishing = Object.assign(Object.create(Fishing.prototype), {
-  ctx, equipped: true, state: 'idle', t: 0, gear: 'bait', aim: { position: { set() {} }, scale: { setScalar() {} }, material: { color: { set() {} } } }, isWater: () => true, surface: () => 0, view: {}, el: { card: { hidden: true } },
+  ctx, equipped: true, state: 'idle', t: 0, gear: 'bait', aim: { position: { set() {} }, scale: { setScalar() {} }, material: { color: { set() {} } } }, isWater: () => true, surface: () => 0, view: {}, el: { card: { hidden: true } }, board: { update() {} },
   zone: {}, findZone() { return this.zone; }, updateRings() {}, updateRemote() {}, updateRig() {}, updateHud() {},
   cast() { this.setState('flight'); },
 });

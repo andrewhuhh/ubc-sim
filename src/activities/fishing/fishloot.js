@@ -330,6 +330,12 @@ export function catchOf(id, kg, shiny = false) {
   return { item: it, kg, cm: lengthOf(it, kg), size, shiny: !!shiny && !!it.shiny, diff: Math.min(1, it.diff + (it.kind === 'fish' ? size * 0.12 : 0)) };
 }
 
+/** Whether a catch can hold a spot's records (fishing signboards): anything alive, so no junk or treasure. */
+export const recordable = (it) => !!it && it.kind !== 'junk' && it.kind !== 'treasure';
+
+/** How rare a catch is, for a spot's rarest record: its tier, then a shiny, then how seldom the species bites within its tier (its weight `w`). */
+export const rarityOf = (it, shiny = false) => it.tier * 100 + (shiny ? 50 : 0) + 10 / Math.max(1, it.w);
+
 /** Conditions a notebook entry learns about a species. */
 export const LEARN = ['day', 'night', 'twilight', 'rain', 'fog', 'snow', 'lowTide', 'highTide', 'spring', 'summer', 'fall', 'winter', 'sand', 'rock', 'perfect'];
 

@@ -6,6 +6,7 @@ import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
 import { announce, catchEvent, fabledEvent, whereIs } from './news.js';
+import { recordFish } from './fishboard.js';
 
 const TRIES = 4;
 /**
@@ -93,7 +94,7 @@ export async function econ(request, env, now = Date.now()) {
       const n = Number(m[2]), list = m[1] === cid ? made : entry(m[1])?.made;
       return (Array.isArray(list) ? list.find((x) => x[0] === n)?.[1] : undefined) ?? ref;
     };
-    const results = [], odd = [], news = [];
+    const results = [], odd = [], news = [], landed = [];
     const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
     for (const sent of acts) {
       if (sent.n <= seen) {
@@ -120,6 +121,7 @@ export async function econ(request, env, now = Date.now()) {
       if (r.ok && a.t === 'piecesell') for (const u of a.us) if (worn.has(u)) off.add(u);
       const it = r.ok && a.t === 'land' && catchEvent(accountId, r.line);
       if (it) news.push(it);
+      if (r.ok && a.t === 'land' && r.line) landed.push(r.line);
       results.push({ n: a.n, ...r });
       if (r.clipped || (!r.ok && !QUIET.has(r.err))) odd.push({ t: a.t, src: a.src ?? a.op, err: r.err, want: a.c, got: r.c });
     }
@@ -137,6 +139,7 @@ export async function econ(request, env, now = Date.now()) {
     if (off.size) await takeOff(env, accountId, look, Object.keys(wornFit).filter((slot) => off.has(wornFit[slot][4])));
     if (odd.length) await logAnomaly(env, accountId, { kind: 'econ', detail: odd.slice(0, 20) }, now);
     if (news.length) await announce(env, body.room, news);
+    if (landed.length) await recordFish(env, accountId, landed, now).catch((e) => console.error('fish_records', e));
     return json({ version: from + 1, from, seen, sections: ownedOf(data), results });
   }
   throw new HttpError(409, 'busy');

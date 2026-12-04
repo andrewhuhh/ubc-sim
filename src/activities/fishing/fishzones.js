@@ -1,8 +1,8 @@
 // Fishing spots: the two ponds and the coast sections, with each spot's tier odds (percent of non-junk bites) and
 // junk rate. Legendary is 0.6 on the coast and 0.9 in the ponds; the other tiers give each spot its character. A pure registry, so the
 // Worker rolls catches from the same table (economy/actions.js).
-// `hidden` lists a spot's good windows: [conditions that must all hold, tier multipliers]. The game never names
-// them; players find them by fishing the same spot at different times.
+// `hidden` lists a spot's good windows: [conditions that must all hold, tier multipliers]. The spot's field guide
+// (signboard.js) names them and lights the one that holds now.
 // `bottom` is what a lure on the seabed meets where it isn't the spot's `kind`: the bull kelp beds off Point Grey.
 // activities/fishing/tackle.js snags lures from it.
 const STRONG = [1, 1.2, 1.7, 2.4, 3];
