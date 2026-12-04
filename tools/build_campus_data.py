@@ -114,6 +114,7 @@ TAG_FIXES = {
     1414170847: {"landuse": None, "construction": None, "name": None},  # Jack Bell Building Renewal: reopened March 2026 (facilities.ubc.ca, Apr 17 2026)
     258742026: {"building:levels": "4"},  # Allard Hall (Allard School of Law): four storeys (allard.ubc.ca/about-us/allard-hall)
     89185122: {"building:levels": "4"},  # Forest Sciences Centre: four-storey lab and office blocks (woodtour.forestry.ubc.ca)
+    99272772: {"building:levels": "3"},  # Health Sciences Parkade: "3 and 1/2 floor parkade" (UBC Archives, campus buildings)
     98838327: {"building:levels": "2"},  # University Services Building: two storeys (Atlas Anchor project page)
     98824374: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: 3-storey wood-frame townhouses under asphalt-shingle roofs (UBC SEEDS LCA of Fairview Crescent)
     98824376: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: same
