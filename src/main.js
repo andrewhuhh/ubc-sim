@@ -1919,6 +1919,7 @@ phone.setStatus('', true);
 loaded();
 intro.ready(QUALITY.level > 0);
 phone.rise();
+if (devQuery.has('autostart')) start(true);
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
 remoteLook.then(() => { if (account.online) study.load(); });
 setProgress(1);
