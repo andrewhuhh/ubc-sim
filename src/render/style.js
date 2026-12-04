@@ -16,6 +16,17 @@ export const STYLE = {
     hemiDay: C('#c3d3e2'), hemiNight: C('#52668f'), groundDay: C('#59654a'), groundNight: C('#2b3328'),
     cloudDay: C('#eef0ef'), cloudDayDark: C('#77818c'), cloudDusk: C('#f5b48a'), cloudNight: C('#3d4862'), cloudNightDark: C('#161c29'),
   },
+  /**
+   * Sky and bounce light (the hemisphere ambient; no extra lights). `level` scales it at day, dusk and night; `follow`
+   * is how far its sky colour takes the live sky's hue; `bounce` is the ground albedo that throws sunlight back up onto
+   * walls and undersides; `glow` is the city's sky glow at night, which cloud reflects down (`glowCloud`) and the
+   * ground returns (`glowGround`); `snow` raises the ground's bounce under snow; `lamp` is the share of street-lamp
+   * light bounced onto any face within `lampReach` metres of the ground.
+   */
+  ambient: {
+    level: { day: 1.05, dusk: 1.2, night: 1.6 }, follow: 0.5, bounce: 0.1,
+    glow: C('#383242'), glowCloud: 2, glowGround: 0.35, snow: 1.5, lamp: 0.35, lampReach: 10,
+  },
   /** Fog start and end distances in metres per weather; blended in log space. */
   fog: { clear: [220, 1900], cloudy: [190, 1600], fog: [15, 240], rain: [190, 1650], snow: [180, 1550] },
   /**
