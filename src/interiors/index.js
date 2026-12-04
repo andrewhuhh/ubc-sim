@@ -6,6 +6,7 @@ import './places/ikb.js';
 import './places/orchard-commons.js';
 import './places/sauder.js';
 import './places/ladha.js';
+import './places/nest.js';
 import './types/shops.js';
 import './types/parkade.js';
 import './kits/study.js';
