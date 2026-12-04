@@ -9,3 +9,4 @@ import './places/life-building.js';
 import './places/rec-north.js';
 import './places/ikb.js';
 import './places/orchard-commons.js';
+import './places/sauder.js';
