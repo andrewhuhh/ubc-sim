@@ -11,12 +11,16 @@ import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
+import { mean, inside, obb, at, rect, Merge, T } from './shapes.js';
+
+export { obb, at, Merge, T };
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
 export const CLOCK = [-666.5, -757.4];
 const POND = [-1137, -1020];
 const MOA_HALL = [-1132, -985];
+const LIBRARY_STONE = '#fbfaf6';
 const CHAN_HALL = { x: -767, z: -1023, r: 21, h: 22 };
 const NEST = [-392, -677];
 const STAND = { x: -128.4, z: 699.7, r0: 124.3, a0: -0.81, a1: -0.18 };
@@ -24,52 +28,9 @@ const SEAT_ROWS = 24, ROW_D = 0.9, ROW_H = 0.42, WALK_H = 1.3, BACK_D = 31.5, BO
 
 let plan = null;
 
-function mean(flat) {
-  let x = 0, z = 0;
-  for (let i = 0; i < flat.length; i += 2) { x += flat[i]; z += flat[i + 1]; }
-  return [(x * 2) / flat.length, (z * 2) / flat.length];
-}
-
-function inside(flat, x, z) {
-  let s = false;
-  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
-    const xi = flat[i], zi = flat[i + 1], xj = flat[j], zj = flat[j + 1];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) s = !s;
-  }
-  return s;
-}
-
-export function obb(flat) {
-  const [cx, cz] = mean(flat);
-  let sxx = 0, szz = 0, sxz = 0;
-  for (let i = 0; i < flat.length; i += 2) {
-    const dx = flat[i] - cx, dz = flat[i + 1] - cz;
-    sxx += dx * dx; szz += dz * dz; sxz += dx * dz;
-  }
-  const a = 0.5 * Math.atan2(2 * sxz, sxx - szz);
-  const ux = Math.cos(a), uz = Math.sin(a);
-  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-  for (let i = 0; i < flat.length; i += 2) {
-    const dx = flat[i] - cx, dz = flat[i + 1] - cz;
-    const u = dx * ux + dz * uz, v = -dx * uz + dz * ux;
-    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
-  }
-  const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
-  return { x: cx + ux * um - uz * vm, z: cz + uz * um + ux * vm, a, L: u1 - u0, W: v1 - v0 };
-}
-
 function facing(o, [tx, tz]) {
   const nx = -Math.sin(o.a), nz = Math.cos(o.a);
   return (tx - o.x) * nx + (tz - o.z) * nz < 0 ? { ...o, a: o.a + Math.PI } : o;
-}
-
-export function at(o, s, t) {
-  const c = Math.cos(o.a), n = Math.sin(o.a);
-  return [o.x + c * s - n * t, o.z + n * s + c * t];
-}
-
-function rect(o, s0, s1, t0, t1) {
-  return [...at(o, s0, t0), ...at(o, s1, t0), ...at(o, s1, t1), ...at(o, s0, t1)];
 }
 
 function circle(x, z, r, n = 24) {
@@ -129,8 +90,9 @@ addLandmarks.prepare = (data) => {
     const o = facing(obb(ikb.p), CLOCK);
     const y = baseOf(ikb);
     const front = Math.max(...[-15, 0, 15].map((s) => frontEdge(o, ikb.p, [s])));
-    add(rect(o, -21, 21, front - 18, front + 1.5), 18.5, { st: 'gothic', y });
-    add(rect(o, -5.5, 5.5, front - 8, front + 3), 25, { st: 'gothic', y });
+    add(rect(o, -12, 12, front - 18, front - 1), 17, { st: 'gothic', y, c: LIBRARY_STONE });
+    for (const s of [-1, 1]) add(rect(o, s < 0 ? -21 : 12, s < 0 ? -12 : 21, front - 18, front + 1.5), 15.5, { st: 'gothic', y, c: LIBRARY_STONE });
+    add(rect(o, -6, 6, front - 10, front + 3), 19, { st: 'gothic', y, c: LIBRARY_STONE });
     ikb.lh = 26;
     plan.ikb = { o: { ...o, y }, front };
   }
@@ -157,6 +119,9 @@ addLandmarks.prepare = (data) => {
       iona.lh = 36;
     }
   }
+
+  const oab = byName('Old Administration Building');
+  if (oab) Object.assign(oab, { H: 9.8, l: 2, st: 'standard', c: '#c9cbc7' });
 
   const chan = byName('Chan Centre for the Performing Arts');
   if (chan) {
@@ -218,35 +183,6 @@ addLandmarks.prepare = (data) => {
   };
 };
 
-export class Merge {
-  constructor() { this.list = []; }
-
-  add(geo, m) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    g.deleteAttribute('uv');
-    if (m) g.applyMatrix4(m);
-    this.list.push(g);
-    return this;
-  }
-
-  geometry() {
-    const out = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal']) {
-      const total = this.list.reduce((s, g) => s + g.attributes[name].array.length, 0);
-      const arr = new Float32Array(total);
-      let o = 0;
-      for (const g of this.list) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
-      out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
-    }
-    out.computeBoundingSphere();
-    return out;
-  }
-}
-
-const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
-export function T(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
-  return new THREE.Matrix4().compose(tmpP.set(x, y, z), tmpQ.setFromEuler(tmpE.set(rx, ry, rz)), tmpS.set(sx, sy, sz));
-}
 const FLAG_WIND = [
   '#include <begin_vertex>',
   '{',
@@ -465,7 +401,7 @@ export function addLandmarks({ data, group, paint }) {
 
   if (plan.ikb) {
     const { o, front } = plan.ikb, F = frameM(o), z = front + 3;
-    const St = merge(mats.stone), G = merge(mats.darkGlass);
+    const St = merge(M('#c2bfb7')), G = merge(mats.darkGlass);
     const arch = (w, sill, spring, apex) => {
       const sh = new THREE.Shape();
       sh.moveTo(-w / 2, sill);
@@ -477,18 +413,27 @@ export function addLandmarks({ data, group, paint }) {
       return sh;
     };
     const slab = (sh, d) => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 6 });
-    St.add(slab(arch(5.4, 7.0, 15.6, 20.0), 0.22), F.clone().multiply(T(0, 0, z)));
-    G.add(slab(arch(4.4, 7.5, 15.6, 19.2), 0.12), F.clone().multiply(T(0, 0, z + 0.2)));
-    for (const s of [-1.1, 0, 1.1]) St.add(box(0.16, 8.6, 0.14), F.clone().multiply(T(s, 11.6, z + 0.34)));
-    for (const y of [10.2, 13.0, 15.6]) St.add(box(4.4, 0.16, 0.14), F.clone().multiply(T(0, y, z + 0.34)));
-    St.add(new THREE.TorusGeometry(0.75, 0.09, 4, 16), F.clone().multiply(T(0, 17.0, z + 0.34)));
-    St.add(box(6.2, 0.35, 0.4), F.clone().multiply(T(0, 6.8, z + 0.15)));
-    St.add(slab(arch(4.2, 0, 3.0, 5.0), 0.5), F.clone().multiply(T(0, 0, z - 0.1)));
-    G.add(slab(arch(3.0, 0, 3.0, 4.3), 0.12), F.clone().multiply(T(0, 0, z + 0.42)));
-    for (const [sx, tz] of [[-5.5, z], [5.5, z], [-5.5, front - 8], [5.5, front - 8]]) {
-      St.add(new THREE.CylinderGeometry(0.6, 0.7, 4.2, 8), F.clone().multiply(T(sx, 26.6, tz)));
-      colliders.cyl(...at(o, sx, tz), 0.68, o.y + 24.5, o.y + 31.3, POST);
-      St.add(new THREE.ConeGeometry(0.72, 2.6, 8), F.clone().multiply(T(sx, 30.0, tz)));
+    St.add(slab(arch(5.2, 7.6, 13.6, 17.6), 0.22), F.clone().multiply(T(0, 0, z)));
+    G.add(slab(arch(4.2, 8.0, 13.6, 16.9), 0.12), F.clone().multiply(T(0, 0, z + 0.2)));
+    for (const s of [-1.05, 0, 1.05]) St.add(box(0.16, 8.4, 0.14), F.clone().multiply(T(s, 12.2, z + 0.34)));
+    for (const y of [10.4, 12.6]) St.add(box(4.2, 0.16, 0.14), F.clone().multiply(T(0, y, z + 0.34)));
+    St.add(new THREE.TorusGeometry(0.7, 0.09, 4, 16), F.clone().multiply(T(0, 15.1, z + 0.34)));
+    St.add(box(6.2, 0.35, 0.4), F.clone().multiply(T(0, 7.4, z + 0.15)));
+    St.add(slab(arch(4.2, 0.5, 3.4, 5.4), 0.5), F.clone().multiply(T(0, 0, z - 0.1)));
+    G.add(slab(arch(3.0, 0.5, 3.4, 4.7), 0.12), F.clone().multiply(T(0, 0, z + 0.42)));
+    const gable = new THREE.Shape([new THREE.Vector2(-6.3, 19), new THREE.Vector2(6.3, 19), new THREE.Vector2(0, 24.2)]);
+    St.add(slab(gable, 13.4), F.clone().multiply(T(0, 0, front - 10.2)));
+    solid(o, 0, front - 3.5, 6.3, 6.7, o.y + 19, o.y + 21.4);
+    for (const s of [-1, 1]) {
+      St.add(box(8.5, 0.4, 0.6), F.clone().multiply(T(s * 3.1, 21.75, z + 0.15, 0, 0, -s * 0.69)));
+      St.add(box(0.8, 2.0, 0.8), F.clone().multiply(T(s * 6.1, 19.8, z - 0.1)));
+      for (const t of [front + 1.5, front - 18]) St.add(box(0.9, 1.6, 0.9), F.clone().multiply(T(s * 20.6, 16.1, t)));
+    }
+    St.add(box(0.7, 1.8, 0.7), F.clone().multiply(T(0, 24.6, z - 0.1)));
+    for (let k = 0; k < 3; k++) {
+      const d = 4.2 - k * 1.3, h = (k + 1) * 0.18;
+      St.add(box(10 - k * 0.6, h, d), F.clone().multiply(T(0, h / 2, z + d / 2)));
+      solid(o, 0, z + d / 2, 5 - k * 0.3, d / 2, o.y - 0.5, o.y + h);
     }
   }
 
