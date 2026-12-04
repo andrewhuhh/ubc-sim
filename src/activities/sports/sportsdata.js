@@ -94,8 +94,8 @@ export const HOOP = {
 /** Holding a ball (E): where it sits in front of the chest, and how soon after a throw the same player can pick it up. */
 export const HOLD = { reach: 2, regrab: 0.6 };
 
-/** Bouncing a held ball while moving on the court: bounces per second at a walk and at `fastAt` m/s, the speed it starts at, and how far ahead of the hand it lands. */
-export const BOUNCE = { rate: 1.6, fast: 2.6, fastAt: 7, minSpeed: 0.8, ahead: 0.25 };
+/** Bouncing a held ball on the court: bounces per second standing (`still`), at a walk and at `fastAt` m/s, the walking speed, how far ahead of the hand it lands when moving, and how long a picked-up ball stays in both hands first. */
+export const BOUNCE = { still: 1.1, rate: 1.6, fast: 2.6, fastAt: 7, minSpeed: 0.8, ahead: 0.25, gather: 0.4 };
 
 /**
  * Contesting a ball, for any number of players. A player without the ball who runs into the holder within `reach` m tries a
@@ -160,4 +160,5 @@ export const NET = {
   range: 220,
 };
 
-export const NUDGE = { goal: 'Goal!', basket: 'Bucket!', ms: 1200 };
+/** The nudge text and its time on screen; a shooter whose shot drops within `cheer` s of the release celebrates. */
+export const NUDGE = { goal: 'Goal!', basket: 'Bucket!', ms: 1200, cheer: 4 };

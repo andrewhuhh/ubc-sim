@@ -93,6 +93,7 @@ export class Sports {
     this.hands = new THREE.Object3D();
     this.pose = null;
     this.bouncing = false;
+    this.running = false;
     this.tryT = 0;
     this.tries = new Map();
     this.gotAt = -Infinity;
@@ -263,7 +264,7 @@ export class Sports {
     launch(b, v.x + P.vel.x * run, v.y, v.z + P.vel.z * run);
     b.rolling = false;
     this.claim(b);
-    this.ctx.avatar.wave?.();
+    this.ctx.avatar.shoot?.();
     this.ctx.tips?.hide('shoot');
   }
 
@@ -280,7 +281,8 @@ export class Sports {
     if (!b) return;
     if (!this.free() || outside(b.venue, b.x, b.z) > RESET.leash) return this.putDown(true);
     const P = this.ctx.player, speed = Math.hypot(P.vel.x, P.vel.z);
-    this.bouncing = !this.charging && P.grounded && speed > BOUNCE.minSpeed && pointInRing(b.venue.ring, P.pos.x, P.pos.z);
+    this.running = speed > BOUNCE.minSpeed;
+    this.bouncing = !this.charging && P.grounded && this.time - this.gotAt > BOUNCE.gather && pointInRing(b.venue.ring, P.pos.x, P.pos.z);
     const pose = this.bouncing ? 'dribble' : 'showTwo';
     if (this.pose !== pose) av.prop === this.hands && av.detachFromHands();
     this.pose = pose;
@@ -297,8 +299,8 @@ export class Sports {
   /** Bounces ball b between the hand at `at` and the floor while its holder moves along `f` at `speed`; true on the frame it meets the floor. */
   bounce(b, at, f, speed, dt) {
     const was = Math.floor(b.bounceT);
-    b.bounceT += dt * (BOUNCE.rate + (BOUNCE.fast - BOUNCE.rate) * Math.min(1, speed / BOUNCE.fastAt));
-    const u = Math.abs(Math.sin(Math.PI * b.bounceT)), lead = BOUNCE.ahead * (1 - u), x = at.x + f.x * lead, z = at.z + f.z * lead, low = floor(x, z, at.y) + b.K.r;
+    b.bounceT += dt * (speed < BOUNCE.minSpeed ? BOUNCE.still : BOUNCE.rate + (BOUNCE.fast - BOUNCE.rate) * Math.min(1, speed / BOUNCE.fastAt));
+    const u = Math.abs(Math.sin(Math.PI * b.bounceT)), lead = BOUNCE.ahead * (1 - u) * Math.min(1, speed / BOUNCE.minSpeed), x = at.x + f.x * lead, z = at.z + f.z * lead, low = floor(x, z, at.y) + b.K.r;
     Object.assign(b, { x, y: low + (Math.max(low, at.y - b.K.r) - low) * u, z });
     return Math.floor(b.bounceT + 0.5) !== Math.floor(was + 0.5) && u < 0.3;
   }
@@ -308,7 +310,7 @@ export class Sports {
     const av = this.ctx.avatarOf?.(b.holder);
     if (!av) return;
     const r = av.root, a = r.rotation.y, f = { x: Math.sin(a), z: Math.cos(a) }, speed = this.peerAt(b.holder)?.speed ?? 0;
-    if (speed > BOUNCE.minSpeed && pointInRing(b.venue.ring, r.position.x, r.position.z)) this.bounce(b, { x: r.position.x + f.x * 0.3 - f.z * 0.3, y: r.position.y + 1, z: r.position.z + f.z * 0.3 + f.x * 0.3 }, f, speed, dt);
+    if (pointInRing(b.venue.ring, r.position.x, r.position.z)) this.bounce(b, { x: r.position.x + f.x * 0.3 - f.z * 0.3, y: r.position.y + 1, z: r.position.z + f.z * 0.3 + f.x * 0.3 }, f, speed, dt);
     else Object.assign(b, { x: r.position.x + f.x * 0.4, y: r.position.y + 1.26, z: r.position.z + f.z * 0.4 });
     Object.assign(b, { sx: b.x, sy: b.y, sz: b.z });
     b.off.set(0, 0, 0);
@@ -420,7 +422,7 @@ export class Sports {
   /** The owner's roll for a try from a player at `at`: 0 for nothing, 1 when they take the ball, 2 when they knock it away. */
   roll(b, kind, at) {
     const r = Math.random();
-    if (!kind) return this.held === b && this.time - this.gotAt >= CONTEST.grace && Math.hypot(at.x - b.x, at.z - b.z) < CONTEST.reach + 1.5 && r < (this.bouncing ? CONTEST.steal : CONTEST.still) ? 1 : 0;
+    if (!kind) return this.held === b && this.time - this.gotAt >= CONTEST.grace && Math.hypot(at.x - b.x, at.z - b.z) < CONTEST.reach + 1.5 && r < (this.running ? CONTEST.steal : CONTEST.still) ? 1 : 0;
     if (b.holder || b.rolling || b.asleep || Math.hypot(at.x - b.x, at.y + CONTEST.hands - b.y, at.z - b.z) > CONTEST.block + 1.5) return 0;
     return r < CONTEST.catch ? 1 : r < CONTEST.catch + CONTEST.deflect ? 2 : 0;
   }
@@ -473,6 +475,7 @@ export class Sports {
       const runs = b.owner === 'self' || b.owner === null;
       if (goal && runs && !b.goalT) {
         const hoop = !!goal.board;
+        if (hoop && b.shooter === 'self' && this.time - b.thrown < NUDGE.cheer) this.ctx.avatar.cheer?.();
         if (!hoop) b.goalT = RESET.goal;
         this.nudge(b, hoop ? NUDGE.basket : NUDGE.goal);
         if (b.owner === 'self') {
