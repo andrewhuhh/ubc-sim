@@ -15,6 +15,7 @@ import { Flashlight, Beam } from './player/flashlight.js';
 import { weatherMix, blend } from './render/weathermix.js';
 import { guardKeys } from './core/keyguard.js';
 import { Sky } from './render/sky.js';
+import { IntroCam } from './render/introcam.js';
 import { LightPool } from './render/lightpool.js';
 import { clockLabel, weatherAt } from './core/gametime.js';
 import { serverClock } from './core/realtime.js';
@@ -81,7 +82,7 @@ import { QuickCursor } from './ui/quickcursor.js';
 import { Traverse, CROUCH_SPEED, SWIM } from './player/traverse.js';
 import { BIKE } from './player/movedata.js';
 import { waterDrag } from './player/wading.js';
-import { setProgress, setStage, loaded, takeResume, guardContext, reloadAt } from './core/loading.js';
+import { setProgress, setStage, loaded, reveal, takeResume, guardContext, reloadAt } from './core/loading.js';
 import { bootMark, bootFrame, bootGL, bootFinish } from './core/bootperf.js';
 import { loadWorldData } from './world/tileload.js';
 import { build, loadVersion, watchVersion, versionLabel } from './core/version.js';
@@ -282,6 +283,7 @@ const interiors = new Interiors(data, world, physics, scene);
 bootMark('interiors');
 const sky = new Sky(scene);
 const lightPool = new LightPool(scene);
+const intro = new IntroCam({ allowed: DISTRICT === 'ubc', reveal });
 const shore = UBC ? addNorthShore({ data, scene, ridge: sky.ridgeUniforms }) : { update() {} };
 bootMark('sky/shore');
 const mapTiles = new MapTiles(data.bounds, mapIndex ? { index: mapIndex, dir: district.map } : { whole: drawMap(data, MAP_SCALE) });
@@ -1716,7 +1718,7 @@ function frame(now) {
     last = now;
     return requestAnimationFrame(frame);
   }
-  if (!quality.due(now, !windowFocused || state === 'intro' || handbook.open)) return requestAnimationFrame(frame);
+  if (!quality.due(now, !windowFocused || (state === 'intro' && intro.idle) || handbook.open)) return requestAnimationFrame(frame);
   prof.frame(now, quality.paceMs);
   quality.begin(now);
   const elapsed = (now - last) / 1000, dt = Math.max(0, Math.min(0.05, elapsed));
@@ -1761,6 +1763,8 @@ function frame(now) {
   const ride = P.driving && cars.get(P.driving.it);
   drone.fly(dt, droneInput());
   view.lend(alpha, () => (ride ? ride.lend(alpha, () => rig.update(dt)) : rig.update(dt)));
+  const shot = intro.update(dt, now, camera, state === 'intro');
+  const focus = shot?.focus ?? P.pos, hour = shot?.hour ?? hourSetting(), look = shot?.weather ?? weatherLook(), kind = shot?.weather ?? weatherKind();
   prof.lap('camera');
   trav.update(dt, camera);
   if (state === 'play') wardrobe.update(trav.bests);
@@ -1775,11 +1779,11 @@ function frame(now) {
   drive.attach();
   drive.audio(dt, state === 'play' && (K.held(keys, 'forward') || (touch?.move.y || 0) > 0.3) ? 1 : 0);
   prof.lap('driving');
-  const lit = sky.update(dt, camera, P.pos, renderer, { hour: hourSetting(), day: gameNow().dayOfYear + hourSetting() / 24, weather: weatherLook(), shadows: !!QUALITY.shadows });
+  const lit = sky.update(dt, camera, focus, renderer, { hour, day: shot?.day ?? gameNow().dayOfYear + hour / 24, weather: look, shadows: !!QUALITY.shadows });
   world.setWindowGlow(lit.glow, lit.day);
   setNight(lit.day);
   traffic.light(lit.day);
-  lightPool.update(dt, lit.glow, P.pos, camera);
+  lightPool.update(dt, lit.glow, focus, camera);
   prof.lap('sky');
   const car = P.driving?.it;
   flashlight.update(P, drone.on || study.focus || held.focus || clubs.focus ? null : camera.getWorldDirection(lookDir), car ? { x: car.x, y: car.y, z: car.z, a: car.a, front: (car.T.axles?.[0] ?? 1.3) + 0.9 } : null, 1 - lit.day);
@@ -1825,10 +1829,10 @@ function frame(now) {
   prof.lap('wildlife');
   seascape.update(dt, { pos: P.pos, camera, day: lit.day, inside: interiors.inside });
   prof.lap('seascape');
-  world.update(dt, now / 1000, hourSetting(), P.pos, weatherKind(), weatherLook());
-  props.update(dt, P.pos);
-  beaches.update(P.pos);
-  shore.update(P.pos, camera);
+  world.update(dt, now / 1000, hour, focus, kind, look);
+  props.update(dt, focus);
+  beaches.update(focus);
+  shore.update(focus, camera);
   southShore?.update(P.pos, 1 - lit.day, now / 1000);
   prof.lap('world');
   interiors.update(dt, P.pos, lit.glow);
@@ -1849,10 +1853,10 @@ function frame(now) {
     listener: camera, pos: P.pos, clock: CLOCK, fountain: FOUNTAIN, zone: locator.zone, tension: paintball.active,
   });
   prof.lap('sound');
-  const wetTarget = blend(weatherLook(), { rain: 1, snow: 0.4 });
+  const wetTarget = blend(look, { rain: 1, snow: 0.4 });
   PAINT.uWet.value = wetReady ? PAINT.uWet.value + (wetTarget - PAINT.uWet.value) * Math.min(1, dt * 0.25) : wetTarget;
   wetReady = true;
-  updateFoliage(serverClock.now(), devSeason, devSnow);
+  updateFoliage(serverClock.now(), shot?.season ?? devSeason, shot?.snow ?? devSnow);
   PAINT.uSkyTint.value.copy(sky.uniforms.horizon.value);
   PAINT.uWind.value.set(now / 1000 * 5, now / 1000 * 1.6);
   renderer.shadowMap.enabled = !!QUALITY.shadows;
@@ -1912,6 +1916,7 @@ if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
 }
 phone.setStatus('', true);
 loaded();
+intro.ready(QUALITY.level > 0);
 phone.rise();
 bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
 remoteLook.then(() => { if (account.online) study.load(); });

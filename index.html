@@ -23,14 +23,22 @@
   <div id="backdrop" aria-hidden="true"><div class="bd-pan"><img alt="" decoding="async"></div><div class="bd-title"><b>UBC Simulator</b><span></span><div class="bd-load" role="status"><small class="bd-stage">Loading…</small><i class="bd-bar"><i></i></i></div></div></div>
   <script>
     (() => {
-      const spots = [['mainmall', 'Main Mall'], ['fountain', 'Martha Piper Fountain'], ['wreck', 'Wreck Beach'], ['rose', 'Rose Garden']];
-      const [id, name] = spots[Math.floor(Math.random() * spots.length)];
-      const el = document.getElementById('backdrop'), img = el.querySelector('img');
-      document.documentElement.dataset.spot = id;
+      const shots = [['clock', 'Ladner Clock Tower'], ['chan', 'Chan Centre']];
+      let i = shots.findIndex(([id]) => id === new URLSearchParams(location.search).get('shot'));
+      try {
+        const last = localStorage.getItem('ubcsim.backdrop');
+        if (i < 0) i = last == null ? 0 : (Number(last) + 1) % shots.length || 0;
+        localStorage.setItem('ubcsim.backdrop', i);
+      } catch {}
+      const [id, name] = shots[Math.max(0, i)];
+      const el = document.getElementById('backdrop'), img = el.querySelector('img'), src = 'assets/backdrop/' + id;
+      document.documentElement.dataset.shot = id;
       el.querySelector('.bd-title > span').textContent = name;
       img.onload = () => img.classList.add('in');
       img.fetchPriority = 'high';
-      img.src = 'assets/spots/' + id + '.webp';
+      img.sizes = '100vw';
+      img.srcset = src + '-1280.webp 1280w, ' + src + '-1920.webp 1920w';
+      img.src = src + '-1920.webp';
     })();
   </script>
   <canvas id="scene"></canvas>

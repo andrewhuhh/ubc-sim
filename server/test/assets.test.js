@@ -7,7 +7,7 @@ const live = async () => (await (await env.ASSETS.fetch('https://ubcsim.test/ver
 
 describe('files under r/<sha>/ that are not in this build', () => {
   it("answers 410 for every file of a replaced release, never this build's bytes", async () => {
-    for (const p of ['src/main.js', 'src/ui/phone/tipsguide.js', 'data/lots.json', 'data/world/ubc/index.json', 'style.css', 'assets/spots/rose.webp', 'vendor/three.module.min.js']) {
+    for (const p of ['src/main.js', 'src/ui/phone/tipsguide.js', 'data/lots.json', 'data/world/ubc/index.json', 'style.css', 'assets/backdrop/clock-1920.webp', 'vendor/three.module.min.js']) {
       const res = await get('/r/0123abc/' + p);
       expect(res.status, p).toBe(410);
       expect(res.headers.get('Cache-Control'), p).toBe('no-store');
