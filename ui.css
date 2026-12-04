@@ -193,6 +193,7 @@ html.touch { --ui-x-size: var(--ui-hit-touch); }
 .ui-guide p { margin: 0; }
 .ui-nudge { position: relative; isolation: isolate; max-width: var(--ui-tip-w); padding-right: calc(var(--ui-x-chip) + var(--ui-gap-sm)); color: var(--ui-hud-ink); font-size: var(--ui-t-md); line-height: var(--ui-lh-body); text-align: right; cursor: pointer; pointer-events: auto; }
 .ui-nudge::before { position: absolute; z-index: -1; inset: calc(-1 * var(--ui-s5)) calc(-1 * var(--ui-s5)) calc(-1 * var(--ui-s5)) calc(-1 * var(--ui-s7)); background: var(--ui-nudge-glow); content: ""; pointer-events: none; }
+.ui-nudge:not(:last-child) { margin-bottom: var(--ui-nudge-gap); }
 .ui-nudge p { margin: 0; text-wrap: balance; }
 .ui-nudge[data-timed]::after { left: auto; right: calc(var(--ui-x-chip) + var(--ui-gap-sm)); width: calc(100% * 2 / 3); transform-origin: right center; }
 .ui-nudge .guide-link { display: block; margin-left: auto; }
