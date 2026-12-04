@@ -1,12 +1,12 @@
 # Performance profile
 
-Measured 2026-12-03 on main at e51e367 (graphics presets, #213) with the `?perf=boot` / `?perf=bench` hook from `src/core/bootperf.js`. This is the baseline for the chunk-streaming work in [STREAMING.md](STREAMING.md).
+Baseline measured 2026-12-03 on main at e51e367 with the `?perf=boot` / `?perf=bench` hook in `src/core/bootperf.js`, for the chunk-streaming work in [STREAMING.md](STREAMING.md). The world has grown since (the `signage` and `amenities` boot steps didn't exist then), so re-measure before comparing against these numbers.
 
 ## How to measure
 
 - `?perf=boot` adds a boot breakdown to the existing `?perf` trace. After the shaders are warm it prints a table over the page (and to the console as `[perf] boot {json}`), stores the report on `window.ubcPerf.boot` and fires a `ubc-perf` window event with it.
-- `?perf=bench` does the same, then presses Play, pins the resolution to 100% and visits four fixed vantages (UBC only). At each it waits 2.5 s, samples 5 s of frames and then tallies one frame's draws by category.
-- Add `?quality=low|medium|high|ultra` to pin a preset (UBCS-132) and `?touch=1` to get the phone build on a desktop.
+- `?perf=bench` does the same, then presses Play, pins the resolution to 100% and visits four fixed vantages (UBC only). At each it waits 5 s, samples 5 s of frames and then tallies one frame's draws by category. The runs below used a 2.5 s wait.
+- Add `?quality=low|medium|high|ultra` to pin a preset with no overrides (`PINNED` in `core/quality.js`) and `?touch=1` to get the phone build on a desktop.
 - What each number is:
   - **First paint**: the browser's `first-contentful-paint` (the loading screen).
   - **First 3D frame**: the first animation frame after shader warm-up. Until then the frame loop updates the world but doesn't draw it: the backdrop covers the canvas, and a draw would block on every program that is still compiling.
@@ -144,6 +144,6 @@ Findings:
 
 ## Phones
 
-Not measured: the cloud phones weren't available, so this phase was skipped. The cloud phone-build runs above give the phone tier's exact memory, triangle and draw counts, but not its build or frame times.
+Not measured. The cloud phone-build runs above give the phone tier's memory, triangle and draw counts, but not its build or frame times.
 
-To measure a real phone, open the game with `?perf=bench` (add `&quality=low` for the low preset) and read the overlay once the bench finishes. iOS has no `performance.memory` or GPU timer, so its heap and GPU-time readings are blank; the GPU-memory tally still works.
+To measure one, open the game with `?perf=bench` (add `&quality=low` for the low preset) and read the overlay once the bench finishes. iOS has no `performance.memory` or GPU timer, so its heap and GPU-time readings are blank; the GPU-memory tally still works.

@@ -26,7 +26,7 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Clock tower chime | `gametime.js` `CHIME_HOURS` `lastChimeAt`, `audio/audio.js` | 9 AM and 9 PM, 10 real min apart | G (struck on the server clock) |
 | Phone clock and date, camera viewfinder time (shown in 15-minute steps) | `main.js` `updateClock`, `ui/phone/phone.js`, `ui/phone/camera.js` | time of day | G |
 | Photo file names | `ui/phone/roll.js` | real date | R |
-| Dev overrides `?time=` `?weather=` | `main.js` | — | G |
+| Dev overrides `?time=` `?weather=` `?season=` `?snow=` | `main.js` | — | G |
 
 ### People
 
@@ -49,12 +49,12 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Roulette, dice and Big Six rounds | `CASINO` in `net/protocol.js`, `server/casino.js`, `casino/round.js`, `casino/bigsix.js` | 30 s round, bets 18 s, draw 20 s | R |
 | Liar's dice turn, reveal and start clocks | `LIARS` in `casino/house.js`, `server/liars.js` | 20 s turn, 5 s reveal, 8 s start | R |
 | Horse races and the "Off in" countdown | `CASINO.race`, `casino/derby.js` | 2 min, bets 75 s, off 80 s | R |
-| Poker turn clock | `server/poker.js` | 20 s | R |
+| Poker turn clock | `POKER` in `casino/house.js`, `server/poker.js` | 20 s | R |
 | Coin flip answer window and cooldown | `DUEL`, `server/duel.js` | 20 s, 10 s | R |
 | Multiplayer race lobby, countdown, grace, cap | `RACE`, `server/race.js` | 90 s / 10 s, 3 s, 60 s, 10 min | R |
 | Study sessions | `STUDY`, `server/study.js`, `study/study.js` | 25 or 50 min, beat 45 s, gap 3 min, 4 a Vancouver day | R |
 | Crop tend | `TEND_MS` in `farm/farmloot.js`, `economy/actions.js`, `farm/farming.js` | 5 min | R |
-| Seed restock and wine windows | `farm/farming.js` | 3 h, 6 h | R |
+| Seed restock and wine windows | `farm/farming.js` | 1 h, 6 h | R |
 | Mushroom spawn windows and their rain check | `SPAWN_WINDOW` in `foraging/fungiloot.js`, `foraging/fungi.js`, `economy/actions.js` | 6 h | R |
 | Frenzies and breaches | `FRENZY`, `BREACH` in `fishing/frenzy.js`, `server/region.js` | 2–4 an hour lasting 2–15 min; a breach every ~3 min | R |
 | Bite wait, nibbles, hook window | `bitePlan` in `fishing/fishloot.js` | seconds | R |
@@ -66,7 +66,7 @@ R is real time, G the game clock. "Local" means a per-client sim or `performance
 | Stopwatches (Storm the Wall, Trail 6) | `kit/venuekit.js` `fmtClock` | m:ss.t | R (local) |
 | Paintball fire rate, reload, weapon swap | `combat/weapondata.js`, `combat/paintball.js` | seconds | R (local) |
 | Breakable prop respawn | `RESPAWN` in `world/propdata.js` | 60–120 s | R (local) |
-| Chat rate limit and mute | `net/chat.js` | one a second, 60 s | R |
+| Chat rate limit and mute | `CHAT` in `net/protocol.js`, `net/chat.js` | one a second, 60 s | R |
 
 ### Accounts, network and news
 
