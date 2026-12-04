@@ -8,3 +8,4 @@ import './kits/lobby.js';
 import './places/life-building.js';
 import './places/rec-north.js';
 import './places/ikb.js';
+import './places/orchard-commons.js';

@@ -26,6 +26,7 @@ export const LOUNGE = {
   sofa3: { foot: [2.1, 0.86, 0.86], build: (L) => sofa(L, 2.1, '#6d8a6a', '#5b7658') },
   sofaGrey: { foot: [2.4, 0.86, 0.86], build: (L) => sofa(L, 2.4, '#8b9096', '#72777d') },
   loveseat: { foot: [1.5, 0.86, 0.86], build: (L) => sofa(L, 1.5, '#c27a4a', '#a86740', WALNUT) },
+  sofaPink: { foot: [2.1, 0.86, 0.86], build: (L) => sofa(L, 2.1, '#d0479a', '#c2358a') },
   ottoman: {
     foot: [0.6, 0.6, 0.44],
     build(L) {
