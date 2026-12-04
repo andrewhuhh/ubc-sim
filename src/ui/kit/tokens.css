@@ -79,9 +79,10 @@
   --ui-icon-2xl: 48px;
   --ui-icon-stroke: 1.75;
   --ui-x-size: var(--ui-hit);
-  --ui-x-glyph: var(--ui-icon-sm);
-  --ui-x-inset: var(--ui-gap-sm);
-  --ui-x-off: calc(var(--ui-x-inset) - (var(--ui-x-size) - var(--ui-x-glyph)) / 2);
+  --ui-x-chip: calc(var(--ui-s5) - var(--ui-s0));
+  --ui-x-glyph: calc(var(--ui-s3) + var(--ui-s0));
+  --ui-x-in: calc(var(--ui-s1) + var(--ui-s0));
+  --ui-x-off: calc(var(--ui-x-in) - var(--ui-x-size) / 2);
 
   --ui-font: 'Barlow', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ui-font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
