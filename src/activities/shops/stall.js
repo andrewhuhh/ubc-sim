@@ -3,7 +3,7 @@ import { BOXES, INTRO, TIERS } from '../../player/cosmeticdata.js';
 import { merge, canvasTex } from '../kit/clubkit.js';
 import { box, cyl, propMaterial } from '../kit/socialkit.js';
 import { paintMaterial, readable } from '../../render/paint.js';
-import { buyBox, buyBag, nextBag, boxCost, boxIntroLeft } from '../../economy/inventory.js';
+import { buyBox, buyBoxes, buyBag, nextBag, boxCost, boxesCost, boxesFit, boxIntroLeft } from '../../economy/inventory.js';
 import { BAG } from '../../economy/prices.js';
 import { money, owns, buyRod } from '../../economy/wallet.js';
 import { RODS } from '../fishing/roddata.js';
@@ -23,7 +23,7 @@ import { Thumbs } from '../../render/dressroom.js';
 export const STALLS = new Map();
 
 const SIZE = { cloth: 0.2, style: 0.27, reserve: 0.34 };
-const TAG_W = 0.16, TAG_H = 0.1, AIM = 0.3, TRAY = 6;
+const TAG_W = 0.16, TAG_H = 0.1, AIM = 0.3, TRAY = 6, BULK = 10;
 const LINE_Y = (i) => 196 + i * 74;
 const short = (c) => money(c).replace(/\.00$/, '');
 const tierName = (b) => (TIERS.find((t) => t.key === b.tier)?.name ?? b.name).trim().replace(' Stylebox', '');
@@ -339,6 +339,23 @@ export class Stall {
     return K.hint('interact') + ' Buy ' + t.box.name + ' · ' + short(boxCost(t.box)) + (left ? ' · ' + left + ' of ' + INTRO + ' left' : '');
   }
 
+  /** The hold line for a box's parcel: bulk() of it and their cost. */
+  bulkLabel(b, n = this.bulk(b)) {
+    return 'Hold: buy x' + n + ' (' + money(boxesCost(b, n)) + ')';
+  }
+
+  /** How many of a box a hold on its parcel buys: up to BULK, as many as fit and are affordable; 0 when that is under 2. */
+  bulk(b) {
+    const n = boxesFit(b, BULK);
+    return n > 1 ? n : 0;
+  }
+
+  /** The hold on a focused box's parcel: buys bulk() of it in one batch. Returns false when there's nothing to hold for. */
+  holdBuy() {
+    const b = this.focus?.kind === 'box' && this.focus.box, n = b && this.bulk(b);
+    return n ? this.buyMany(b, n) : false;
+  }
+
   /** Buys the focused box or rod. Returns false if neither is focused. */
   buy() {
     if (this.focus?.rod) return this.buyRod(this.focus.rod);
@@ -354,6 +371,21 @@ export class Stall {
     this.ring(-r.c, b.name);
     this.handover(env.avatar, b);
     env.sound?.chime?.([784, 988, 1175]);
+    env.net?.send('shopact', { s: this.id, k: 'buy', id: b.id });
+    return true;
+  }
+
+  /** Buys n of a box at once, all or none. */
+  buyMany(b, n) {
+    const r = buyBoxes(this.id, b, n), env = this.o.env();
+    if (!r.ok) {
+      this.o.say?.(r.err === 'full' ? (r.room ? 'Room for ' + r.room + ' more in your backpack.' : 'Your backpack is full. The Bookstore sells more room.') : n + ' of those is ' + money(r.c) + '. Not enough on your meal plan.');
+      return true;
+    }
+    stat('shop.boxes', r.n);
+    this.ring(-r.c, b.name + ' x' + r.n);
+    this.handover(env.avatar, b);
+    env.sound?.chime?.([784, 988, 1175, 1568]);
     env.net?.send('shopact', { s: this.id, k: 'buy', id: b.id });
     return true;
   }

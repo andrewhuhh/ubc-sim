@@ -62,6 +62,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-ctx { position: absolute; left: 50%; bottom: calc(var(--sb) + var(--ui-s4)); transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: var(--ui-s2); max-width: 46vw; }
 .t-pill { padding: calc(var(--ui-s2) + var(--ui-s0)) calc(var(--ui-s4) + var(--ui-s0)); font-size: var(--ui-t-ml); white-space: nowrap; max-width: 46vw; overflow: hidden; text-overflow: ellipsis; touch-action: none; cursor: pointer; }
 .t-pill:active { background: var(--ui-gold); color: var(--ui-on-gold); }
+.t-pill[data-hold] { background-image: linear-gradient(90deg, var(--ui-gold) calc(var(--hold, 0) * 100%), transparent 0); background-position: left bottom; background-size: 100% var(--ui-s1); background-repeat: no-repeat; }
 
 .t-guide .ui-group { margin-bottom: var(--ui-s2); }
 .t-guide .ui-row > span:last-child { color: var(--ui-text-2); font-weight: 500; text-align: right; }

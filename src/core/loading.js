@@ -20,10 +20,13 @@ export function reveal() {
   document.getElementById('backdrop')?.classList.add('live');
 }
 
-export async function fetchRelease(url) {
-  const res = await fetch(url);
+let files = null;
+
+export async function fetchRelease(url, optional = false) {
+  files ??= JSON.parse(document.getElementById('release-files')?.textContent || '{}');
+  const res = await fetch(files[url] || url);
   if (res.status !== 410) return res;
-  releaseGone();
+  releaseGone(optional);
   throw Object.assign(new Error(url + ': this page\'s release was replaced'), { gone: true });
 }
 

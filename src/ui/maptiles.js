@@ -15,7 +15,7 @@ const KEEP_MS = 2000, KEEP_PAINTS = 8;
 /** The district's baked pyramid index, or null when it isn't baked (then the game draws the whole map at boot). */
 export function loadMapIndex(dir) {
   if (!dir) return Promise.resolve(null);
-  return fetchRelease(dir + 'index.json').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((index) => {
+  return fetchRelease(dir + 'index.json', true).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((index) => {
     if (!index) console.warn('map: no tiles at ' + dir + ', drawing the whole map (node tools/bake-map.mjs bakes them)');
     return index;
   });
@@ -36,7 +36,7 @@ export class MapTiles {
   fetch(key, keep = false) {
     const t = { bmp: null, used: performance.now(), at: this.paints, keep };
     this.tiles.set(key, t);
-    fetchRelease(this.dir + this.index.tiles[key]).then((r) => r.blob()).then(createImageBitmap).then((bmp) => {
+    fetchRelease(this.dir + this.index.tiles[key], true).then((r) => r.blob()).then(createImageBitmap).then((bmp) => {
       if (this.tiles.get(key) !== t) return bmp.close();
       t.bmp = bmp;
     }, (e) => { if (!e.gone) this.tiles.delete(key); });

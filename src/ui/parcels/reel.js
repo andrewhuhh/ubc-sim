@@ -29,8 +29,8 @@ function frameTexture(band) {
   return (frames[band] = t);
 }
 
-export const ROLL = 5, LAND = 42;
-const STEP = 0.34, R = 0.62, HALF = 6, SETTLE = 0.3;
+export const ROLL = 5, LAND = 42, SETTLE = 0.3;
+const STEP = 0.34, R = 0.62, HALF = 6;
 
 export function mulberry(seed) {
   let a = seed >>> 0;
@@ -67,6 +67,12 @@ export function strip(boxId, seed, got) {
   if (rarer.length && rand() < 0.45) items[LAND + (rand() < 0.5 ? 1 : -1)] = draw(rarer[Math.min(rarer.length - 1, Math.floor(rand() * 2))]);
   items[LAND] = { id: got.id, c: got.c };
   return { items, jitter: (rand() - 0.5) * 0.72 };
+}
+
+/** Where the roll is along its strip t seconds in, in cards: easing out onto the jittered landing, then settling on LAND. */
+export function offset(t, jitter) {
+  const x = Math.min(1, t / ROLL), F = LAND + jitter;
+  return x < 1 ? F * (1 - (1 - x) ** 4) : F + (LAND - F) * THREE.MathUtils.smoothstep(t - ROLL, 0, SETTLE);
 }
 
 export class Reel {
@@ -115,8 +121,8 @@ export class Reel {
   update(dt, center, camera) {
     if (!this.root.visible) return;
     this.t += dt;
-    const x = Math.min(1, this.t / ROLL), F = LAND + this.jitter;
-    this.o = x < 1 ? F * (1 - (1 - x) ** 4) : F + (LAND - F) * THREE.MathUtils.smoothstep(this.t - ROLL, 0, SETTLE);
+    const x = Math.min(1, this.t / ROLL);
+    this.o = offset(this.t, this.jitter);
     const i0 = Math.round(this.o);
     if (i0 !== this.last && this.t < ROLL) {
       this.last = i0;
