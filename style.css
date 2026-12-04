@@ -1258,8 +1258,6 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .inv-thumb { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; border-radius: var(--ui-r); background: radial-gradient(circle at 50% 45%, var(--ui-white), var(--ui-paper-3)); overflow: hidden; }
 .inv-card.shiny .inv-thumb { background: radial-gradient(circle at 50% 45%, var(--ui-white), #e4dbff); }
 .inv-thumb canvas { height: 100%; max-width: 100%; }
-.inv-thumb em, .inv-hero em { position: absolute; width: 44%; color: var(--inv-canvas); }
-.inv-thumb em svg, .inv-hero em svg { display: block; width: 100%; }
 .inv-card b { margin-top: var(--ui-s1); overflow: hidden; font-size: var(--ui-t-sm); line-height: 15px; white-space: nowrap; text-overflow: ellipsis; }
 .inv-card small { color: var(--inv-soft); font-size: var(--ui-t-xs); font-weight: 600; line-height: 14px; }
 .inv-n { position: absolute; top: var(--ui-s2); right: var(--ui-s2); padding: 0 calc(var(--ui-s1) + var(--ui-s0)); border-radius: var(--ui-r-lg); background: var(--inv-canvas); color: var(--ui-paper-2); font: 700 var(--ui-t-xs)/var(--ui-t-lg) inherit; }
@@ -1317,8 +1315,8 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 #rod-swap .rs-name { color: var(--ui-hud-ink); font: var(--ui-w-heavy) var(--ui-t-h) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-button); text-transform: uppercase; text-shadow: var(--ui-hud-shadow); }
 #rod-swap .rs-row { display: flex; gap: var(--ui-gap-lg); padding: var(--ui-inset) var(--ui-inset-xl); border-radius: var(--ui-r-xl); background: var(--ui-glass); box-shadow: inset 0 0 0 var(--ui-bw) var(--ui-glass-line); pointer-events: auto; }
 #rod-swap .rs-slot { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--ui-gap-sm); min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer; }
-#rod-swap .rs-disc { display: block; width: var(--rs-d); height: var(--rs-d); border-radius: var(--ui-r-pill); overflow: hidden; background: var(--ui-deep); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-line); transition: transform var(--ui-dur-2) var(--ui-ease-out), box-shadow var(--ui-dur-2) var(--ui-ease-out); }
-#rod-swap .rs-disc img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#rod-swap .rs-disc { display: block; width: var(--rs-d); height: var(--rs-d); border-radius: var(--ui-r-pill); overflow: hidden; background: radial-gradient(circle at 50% 45%, var(--ui-white), var(--ui-paper-3)); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-line); transition: transform var(--ui-dur-2) var(--ui-ease-out), box-shadow var(--ui-dur-2) var(--ui-ease-out); }
+#rod-swap .rs-disc img { display: block; width: 100%; height: 100%; object-fit: contain; transform: scale(1.2); }
 #rod-swap .rs-slot.on .rs-disc { transform: scale(1.12); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-gold), var(--ui-ring); }
 #rod-swap .rs-cur { position: absolute; top: 0; right: 0; display: flex; padding: var(--ui-s0); border-radius: var(--ui-r-sm); background: var(--ui-gold); color: var(--ui-on-gold); }
 #rod-swap .rs-slot.on kbd { background: var(--ui-gold); color: var(--ui-on-gold); }

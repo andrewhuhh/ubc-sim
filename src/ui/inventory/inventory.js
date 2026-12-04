@@ -162,7 +162,7 @@ export class Inventory {
         const el = document.createElement('button');
         el.type = 'button';
         el.className = 'inv-card';
-        el.innerHTML = '<span class="inv-thumb"><canvas width="128" height="128"></canvas><em></em></span><b></b><span class="inv-n"></span><small></small>';
+        el.innerHTML = '<span class="inv-thumb"><canvas width="128" height="128"></canvas></span><b></b><span class="inv-n"></span><small></small>';
         return el;
       },
       draw: (el, g) => {
@@ -174,7 +174,7 @@ export class Inventory {
         el.querySelector('b').innerHTML = esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '');
         el.querySelector('.inv-n').innerHTML = g.n > 1 ? icon('x', 'sm') + g.n : '';
         el.querySelector('small').textContent = g.each ? money(g.each) : '';
-        this.thumb(this.thumbs, el.querySelector('canvas'), el.querySelector('em'), g);
+        this.thumb(this.thumbs, el.querySelector('canvas'), g);
       },
     });
     $('.inv-grid').addEventListener('click', (e) => {
@@ -193,9 +193,8 @@ export class Inventory {
     return NARROW.matches;
   }
 
-  /** A card's or the detail page's picture: a 3D thumbnail, or an icon for things without a model. */
-  thumb(thumbs, cv, em, g) {
-    em.innerHTML = g.icon || '';
+  /** A card's or the detail page's picture: a 3D thumbnail. */
+  thumb(thumbs, cv, g) {
     cv.hidden = !g.shot;
     if (g.shot && cv.dataset.thumb !== g.key) thumbs.want(cv, g.key, g.shot);
   }
@@ -256,7 +255,7 @@ export class Inventory {
         worn: copies.some((x) => this.worn(fit, x)), shot: () => this.ctx.pieceShot?.(p.id, best.c ?? null, best.w, best.s),
       });
     }
-    for (const t of this.ctx.tools?.() || []) out.set('tool:' + t.id, { key: 'tool:' + t.id, kind: 'tool', cat: 'tools', tab: 'tools', name: t.name, icon: t.icon, tool: t, n: 1, each: 0, total: 0, at: 0, list: [] });
+    for (const t of this.ctx.tools?.() || []) out.set('tool:' + t.id, { key: 'tool:' + t.id, kind: 'tool', cat: 'tools', tab: 'tools', name: t.name, shot: t.shot, tool: t, n: 1, each: 0, total: 0, at: 0, list: [] });
     return [...out.values()];
   }
 
@@ -341,11 +340,11 @@ export class Inventory {
       this.detail.innerHTML = '';
       return;
     }
-    const head = '<figure class="inv-hero"><canvas width="288" height="288"></canvas><em></em></figure>'
+    const head = '<figure class="inv-hero"><canvas width="288" height="288"></canvas></figure>'
       + '<h2' + (g.band ? ' style="--band:' + g.band + '"' : '') + '>' + esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '') + '</h2>';
     const body = g.kind === 'piece' ? this.pieceBody(g) : g.kind === 'tool' ? this.toolBody(g) : this.bagBody(g);
     this.detail.innerHTML = head + body;
-    this.thumb(this.big, this.detail.querySelector('canvas'), this.detail.querySelector('em'), g);
+    this.thumb(this.big, this.detail.querySelector('canvas'), g);
     const list = this.detail.querySelector('.inv-copies');
     if (list) this.copies(list, g);
     if (g.kind === 'piece') requestAnimationFrame(() => { if (this.open && this.sel?.kind === 'piece') this.ctx.tips?.show('gear', this.detail.parentElement); });
