@@ -44,18 +44,20 @@ export function pick(cands, from, dir, prev) {
 
 /** How long the interact key is held, in ms, before a target's hold action (`target.hold`) runs instead of its tap. */
 export const PRESS_HOLD = 800;
-/** How long a press lasts, in ms, before it counts as a hold: a release before this is a tap, after it a cancel. */
-export const PRESS_INTENT = 100;
+/** How long a press lasts, in ms, before it counts as a hold: a release before this is a tap, after it a cancel. Touch taps on the action pill run longer than key taps. */
+export const PRESS_INTENT = 150, PRESS_INTENT_TOUCH = 200;
 
 /**
  * Tap or hold on the interact key for a target with a `hold` ({ act, label }). down() starts the press; up() returns
- * the tap to run when the key comes up within PRESS_INTENT (a later release before PRESS_HOLD cancels). step()
+ * the tap to run when the key comes up within PRESS_INTENT, or PRESS_INTENT_TOUCH from the touch pill (a later release before PRESS_HOLD cancels). step()
  * returns the hold's progress (0 to 1, 0 until the press is a hold, `intent`) and runs the hold once it fills. A press
  * ends without acting if the target changes, loses its hold, or cancel() is called.
  */
 export class PressHold {
-  constructor(ms = PRESS_HOLD, intentMs = PRESS_INTENT) {
+  constructor(ms = PRESS_HOLD, intentMs = PRESS_INTENT, touchMs = PRESS_INTENT_TOUCH) {
     this.ms = ms;
+    this.keyMs = intentMs;
+    this.touchMs = touchMs;
     this.intentMs = intentMs;
     this.cancel();
   }
@@ -66,7 +68,9 @@ export class PressHold {
     this.intent = false;
   }
 
-  down(target, now) {
+  /** Starts a press; `touch` when it came from the touch action pill (ui/touch.js), which takes PRESS_INTENT_TOUCH. */
+  down(target, now, touch = false) {
+    this.intentMs = touch ? this.touchMs : this.keyMs;
     this.at = now;
     this.key = target.key ?? target;
     this.fired = false;

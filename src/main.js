@@ -673,7 +673,7 @@ const press = new PressHold();
 addEventListener('keydown', (e) => {
   if (!K.is(e, 'interact') || e.repeat || isTyping(e) || state !== 'play' || focused() || !target?.act) return;
   e.stopImmediatePropagation();
-  if (target.hold) press.down(target, performance.now());
+  if (target.hold) press.down(target, performance.now(), !!e.touch);
   else target.act();
 }, true);
 
