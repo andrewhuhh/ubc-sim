@@ -1,12 +1,12 @@
 # Third-party notices
 
-The Look presets (Settings → Look), wind, water and beach shading adapt small pieces of [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan. Nothing from it runs as a per-pixel ray-marcher here: the masonry and glazing patterns are baked once into tiling textures at load (`src/render/bake.js`), and the wind, water and sand terms live in `src/render/wind.js` and `src/render/water.js`. Each adapted file carries a comment naming its source.
+The Look presets (Settings → Look), wind, water and beach shading adapt small pieces of [glsl-studies](https://github.com/gokayfem/glsl-studies) by Gökay Aydoğan. Nothing from it runs as a per-pixel ray-marcher here: the masonry and glazing patterns are baked once into tiling textures at load (`src/render/bake.js`, and the wall skins of the material library in `src/render/skins.js`), and the wind, water and sand terms live in `src/render/wind.js` and `src/render/water.js`. Each adapted file carries a comment naming its source.
 
 ## Adapted glsl-studies shaders
 
 | Used for | Source study | Credits |
 |---|---|---|
-| Brick facade texture (Grounded) | construction/08 Flemish brick bond | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-08-flemish-brick-bond) |
+| Brick wall skins, clay and mortar finish (Grounded, `skins.js`) | construction/08 Flemish brick bond | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-08-flemish-brick-bond) |
 | Plaza cobblestone texture (Grounded) | construction/14 cobblestones | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-14-cobblestones) |
 | Glass curtain-wall texture (Grounded) | construction/15 glass curtain wall | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-15-glass-curtain-wall) |
 | Wind on trees, impostors, grass, shrubs and flags | common/wind.glsl | [credit.md](https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-common-wind) |
