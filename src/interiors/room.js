@@ -155,6 +155,11 @@ export class Room {
     this.holes.push({ level, rect });
   }
 
+  /** Leave level i's floor out over rect: atriums and double-height halls (same as hole). */
+  void(level, rect) {
+    this.hole(level, rect);
+  }
+
   /** A straight wall from (s0, t0) to (s1, t1) on level i; gaps are [u, width] along it (door openings). */
   wall(level, s0, t0, s1, t1, { h = null, color = COLORS.drywall, gaps = [], t: thick = WALL_T, y = 0, windows = null } = {}) {
     const len = Math.hypot(s1 - s0, t1 - t0);

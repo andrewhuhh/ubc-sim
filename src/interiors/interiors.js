@@ -4,7 +4,6 @@ import { STEP } from '../world/physics.js';
 import { heightAt, baseOf, GROUND } from '../world/terrain.js';
 import { colliders } from '../world/colliders.js';
 import { own, release } from '../world/owner.js';
-import { obb } from '../landmarks/landmarks.js';
 import { bindings as K } from '../core/bindings.js';
 import { typeOf, layoutFor } from './templates.js';
 import { Room, SLAB, DOOR, COLORS } from './room.js';
@@ -86,6 +85,39 @@ function cutShell(root) {
   });
 }
 
+// The minimum-area rectangle around a footprint (rotating calipers over its hull), as { x, z, a, L, W } with L >= W,
+// so local axes follow the walls even on near-square footprints where a principal-axis fit tilts.
+function frameOf(p) {
+  const pts = [];
+  for (let i = 0; i < p.length; i += 2) pts.push([p[i], p[i + 1]]);
+  pts.sort((u, v) => u[0] - v[0] || u[1] - v[1]);
+  const cross = (o, u, v) => (u[0] - o[0]) * (v[1] - o[1]) - (u[1] - o[1]) * (v[0] - o[0]);
+  const lo = [], hi = [];
+  for (const q of pts) { while (lo.length > 1 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of pts.slice().reverse()) { while (hi.length > 1 && cross(hi[hi.length - 2], hi[hi.length - 1], q) <= 0) hi.pop(); hi.push(q); }
+  const hull = lo.slice(0, -1).concat(hi.slice(0, -1));
+  let best = null;
+  for (let i = 0; i < hull.length; i++) {
+    const [ax, az] = hull[i], [bx, bz] = hull[(i + 1) % hull.length], len = Math.hypot(bx - ax, bz - az);
+    if (len < 1e-6) continue;
+    const ux = (bx - ax) / len, uz = (bz - az) / len;
+    let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
+    for (const [x, z] of hull) {
+      const s = x * ux + z * uz, t = -x * uz + z * ux;
+      s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t);
+    }
+    const area = (s1 - s0) * (t1 - t0);
+    if (!best || area < best.area) best = { area, ux, uz, s0, s1, t0, t1 };
+  }
+  let { ux, uz, s0, s1, t0, t1 } = best;
+  const sm = (s0 + s1) / 2, tm = (t0 + t1) / 2;
+  const x = sm * ux - tm * uz, z = sm * uz + tm * ux;
+  let a = Math.atan2(uz, ux), L = s1 - s0, W = t1 - t0;
+  if (W > L) { [L, W] = [W, L]; a += Math.PI / 2; }
+  if (Math.cos(a) < 0) a += Math.PI;
+  return { x, z, a, L, W };
+}
+
 function inRect(r, s, t) {
   return s >= r[0] && s <= r[1] && t >= r[2] && t <= r[3];
 }
@@ -154,8 +186,7 @@ export class Interiors {
   /** Lay out an entry's frame, levels and doors the first time it opens. */
   prepare(e) {
     if (e.frame) return e;
-    const { b, rec } = e, o = obb(b.p);
-    if (Math.cos(o.a) < 0) o.a += Math.PI;
+    const { b, rec } = e, o = frameOf(b.p);
     e.frame = o;
     const base = baseOf(b);
     e.H = b.H;
