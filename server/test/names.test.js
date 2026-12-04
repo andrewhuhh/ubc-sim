@@ -94,6 +94,15 @@ describe('name cooldown', () => {
     expect((await c.rename('Cyrus')).status).toBe(200);
   });
 
+  it("refuses the stand-in 'Player' and lets an account stuck with it pick a real name at once", async () => {
+    const c = await guest();
+    expect(await c.rename(' player ').then((r) => [r.status, r.data.error])).toEqual([400, 'name_blocked']);
+    expect((await c.call('PUT', '/api/profile', { body: { name: 'Player', dry: true } })).data.error).toBe('name_blocked');
+    expect((await c.rename('Player 1')).status).toBe(200);
+    const now = Date.now();
+    expect(renameAt({ name: 'Player', created_at: now - 86400000, name_changed_at: now - 1000, name_changes: 3 }, now)).toBe(0);
+  });
+
   it('checks a name without saving it on a dry run', async () => {
     const c = await guest();
     expect((await c.call('PUT', '/api/profile', { body: { name: ' Eve  Lee ', dry: true } })).data).toEqual({ name: 'Eve Lee' });
