@@ -14,7 +14,7 @@ const WHITE_F = '#e9ecee';
 const BUMPERS = ['#2e9a4a', '#e8b820', '#c8312b', '#2f6fb0'];
 
 function bumper(L, x, y, z, axis, c) {
-  disc(L, 0.225, 0.07, x, y, z, c, axis, 10);
+  disc(L, 0.225, 0.07, x, y, z, c, axis, 8);
   disc(L, 0.06, 0.075, x, y, z, CHROME, axis, 6);
 }
 
