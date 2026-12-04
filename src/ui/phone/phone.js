@@ -46,6 +46,7 @@ export class Phone {
     this.status = 'Loading…';
     this.waiting = false;
     this.fun = true;
+    this.fp = null;
     this.named = false;
     this.page = 0;
     this.trayOn = false;
@@ -480,7 +481,10 @@ export class Phone {
     const at = this.step;
     if (at === 0 && !(await this.commitName(true))) return;
     if (this.step !== at) return;
-    if (at === FUN_STEP) this.ctx.setFun(this.fun);
+    if (at === FUN_STEP) {
+      this.ctx.setFun(this.fun);
+      if (this.fp !== null) this.ctx.setPov(this.fp);
+    }
     if (at === STEPS - 1) return this.go('play');
     this.renderStep(at + 1);
   }
@@ -555,14 +559,21 @@ export class Phone {
         '<p class="ph-hint" aria-live="polite"></p>' + nav + '</div>',
       () => hero('', 'Pick your look') + '<div class="ph-look-slot"></div><div class="ph-form">' + nav + '</div>',
       () => hero(TOUCH ? 'Touch' : 'Keyboard and mouse', 'Controls') + '<div class="ph-form">' + list(controls) + nav + '</div>',
-      () => hero('Movement', 'Fun mode') + '<div class="ph-form"><label class="ph-keylist ph-switch"><span>Web sling and double jump</span><input type="checkbox" class="ui-switch"' + (this.fun ? ' checked' : '') + '></label>' +
-        '<p class="ph-note">Turn it on or off later in Settings' + (TOUCH ? '' : ' or with ' + kbd('fun')) + '.</p>' + nav + '</div>',
+      () => hero('Movement', 'Fun mode and view') + '<div class="ph-form"><div class="ph-keylist"><label class="ph-switch"><span>Web sling and double jump</span><input type="checkbox" class="ui-switch"' + (this.fun ? ' checked' : '') + '></label>'
+        + '<div class="ph-switch"><span>View</span><div class="ui-seg ph-pov" role="group" aria-label="Default view">' + [[false, 'Third person'], [true, 'First person']].map(([v, l]) => '<button type="button" data-fp="' + v + '"' + (v === (this.fp ?? this.ctx.pov()) ? ' class="on"' : '') + '>' + l + '</button>').join('') + '</div></div></div>' +
+        '<p class="ph-note">' + (TOUCH ? 'Turn fun mode on or off later in Settings.' : 'Switch later with ' + kbd('fun') + ' and ' + kbd('view') + '.') + '</p>' + nav + '</div>',
       () => hero('All set', 'See you on campus, ' + name + '.') + '<div class="ph-form">' + nav + '</div>',
     ];
     this.onboardEl.innerHTML = steps[i]();
     this.onboardEl.dataset.step = i;
     this.onboardEl.scrollTop = 0;
     this.onboardEl.querySelector('.ph-switch input')?.addEventListener('change', (e) => { this.fun = e.target.checked; });
+    this.onboardEl.querySelector('.ph-pov')?.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      this.fp = b.dataset.fp === 'true';
+      for (const x of b.parentElement.children) x.classList.toggle('on', x === b);
+    });
     const input = this.onboardEl.querySelector('.ph-input');
     if (input) {
       input.addEventListener('blur', () => this.commitName());

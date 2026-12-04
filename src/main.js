@@ -190,6 +190,8 @@ const phone = new Phone({
   look: myLook,
   rename,
   setFun: (on) => setOption('fun', on),
+  pov: () => !!VIEWS[cam.view].fp,
+  setPov: (fp) => setOption('view', fp ? VIEWS.findIndex((v) => v.fp) : VIEWS[cam.view].fp ? 0 : cam.view),
   spawn: () => 'Spawn at ' + spawnAt.label,
   play: () => start(),
   openBag: () => held.open('inventory'),
@@ -357,6 +359,7 @@ const VIEWS = [
   { name: 'Drone', dist: 32, side: 0, minPitch: 0.75 },
   { name: 'First person', fp: true },
 ];
+cam.view = Math.max(0, Math.min(VIEWS.length - 1, settings.view | 0));
 
 const remote = await Promise.race([remoteLook, new Promise((r) => setTimeout(r, 2000, null))]);
 if (remote) {
@@ -680,7 +683,7 @@ addEventListener('keydown', (e) => {
     if (rig.indoors) toast('Indoors: first person only', 1200);
     else if (meets.locked) toast('First person for the race', 1200);
     else {
-      cam.view = (cam.view + 1) % VIEWS.length;
+      setOption('view', (cam.view + 1) % VIEWS.length);
     }
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
@@ -1440,6 +1443,7 @@ function setOption(key, value) {
   if (AUDIO.includes(key)) return setSound(key, value);
   settings[key] = value;
   store.set('settings', settings);
+  if (key === 'view') cam.view = value;
   if (key === 'fps') devPanel.setMode(value);
   if (key === 'fpsCap') quality.setCap(value);
   if (key === 'voice') calls.volume();
