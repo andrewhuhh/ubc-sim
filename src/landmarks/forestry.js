@@ -5,6 +5,7 @@ import { mean, T } from './shapes.js';
 
 const KEY = 'landmark:forestry';
 const MAIN_MALL = [-304, 58];
+const CIRS = { at: [-623, -175], wings: 467, hall: 5372, bridge: 5371 };
 const PORTAL = { h: 15.5, col: 1.8, beam: 2.4, out: 3.2, span: 15 };
 
 function edges(p) {
@@ -27,7 +28,15 @@ export function prepareForestry(data) {
   const fsc = byName('Forest Sciences Centre'), esb = byName('Earth Sciences Building');
   if (fsc) Object.assign(fsc, { st: 'modern', c: '#dccaa8', l: 4 });
   if (esb) Object.assign(esb, { st: 'glass' });
+  const near = (b) => { const [x, z] = mean(b.p); return Math.hypot(x - CIRS.at[0], z - CIRS.at[1]) < 20; };
+  const cirs = data.buildings.find((b) => b.id === CIRS.wings && near(b));
+  if (cirs) Object.assign(cirs, { n: 'Centre for Interactive Research on Sustainability', st: 'glass', lh: cirs.H + 3 });
+  const hall = data.buildings.find((b) => b.id === CIRS.hall && near(b));
+  if (hall) hall.rc = '#6f8f4f';
+  const bridge = data.buildings.find((b) => b.id === CIRS.bridge && near(b));
+  if (bridge) bridge.st = 'glass';
   return {
+    cirs: cirs && { p: cirs.p, H: cirs.H, y: baseOf(cirs) },
     fsc: fsc && { p: fsc.p, H: fsc.H, y: baseOf(fsc) },
     esb: esb && { p: esb.p, H: esb.H, y: baseOf(esb) },
   };
@@ -96,6 +105,24 @@ export function addForestry(plan, { group, merge, M, mats, paint }) {
       }
     }
     Gl.add(box(L + 0.6, 0.4, 0.4), T(cx, y + H + rise + 0.1, cz, ry));
+  }
+  if (plan.cirs) {
+    const { p, H, y } = plan.cirs, Gl = merge(mats.glulam), Lf = merge(mats.hedge);
+    for (const e of edges(p)) {
+      if (e.len < 8) continue;
+      const put = place(e, y), cnt = Math.round(e.len / 1.2);
+      if (e.nx < -0.6) {
+        for (let f = 1; f < 4; f++) {
+          Lf.add(box(e.len - 1, 2.4, 0.5), put(0, f * 3.6 + 1.0, 0.9));
+          Gl.add(box(e.len - 0.6, 0.18, 1.2), put(0, f * 3.6 - 0.25, 0.6));
+        }
+        colliders.obb(e.mx + e.nx * 0.9, e.mz + e.nz * 0.9, e.ux, e.uz, e.len / 2, 0.3, y + 3.3, y + H - 0.6, POST, KEY);
+        continue;
+      }
+      for (let k = 1; k < cnt; k++) Gl.add(box(0.14, H - 3.6, 0.55), put(-e.len / 2 + (k * e.len) / cnt, 3.6 + (H - 3.6) / 2, 0.3));
+      Gl.add(box(e.len + 0.8, 0.35, 1.6), put(0, H + 0.05, 0.6));
+      colliders.obb(e.mx + e.nx * 0.3, e.mz + e.nz * 0.3, e.ux, e.uz, e.len / 2, 0.3, y + 3.6, y + H, POST, KEY);
+    }
   }
   if (plan.esb) {
     const { p, H, y } = plan.esb;
