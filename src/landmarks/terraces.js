@@ -11,6 +11,7 @@ const NAME = 'UBC River';
 const POOLS = 7;
 const CURB = 0.45;
 const WEIR = 0.4;
+const SPOUTS = 6;
 const FOAM = new THREE.Color('#dcebef');
 const GRANITE = new THREE.Color('#bdb7ab'), DARK = new THREE.Color('#8f8a80'), CAP = new THREE.Color('#d2cdc2');
 const BLADE = [new THREE.Color('#6f8f45'), new THREE.Color('#8aa457'), new THREE.Color('#5c7a3c'), new THREE.Color('#a7a76a')];
@@ -41,9 +42,9 @@ function frame(p) {
 function blades(parts, x, y, z, r, seed) {
   let s = seed;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  const n = TOUCH ? 7 : 12;
+  const n = TOUCH ? 9 : 18;
   for (let k = 0; k < n; k++) {
-    const a = rnd() * Math.PI * 2, d = rnd() * r, h = 0.6 + rnd() * 0.7, lean = 0.25 + rnd() * 0.35;
+    const a = rnd() * Math.PI * 2, d = rnd() * r, h = 1.0 + rnd() * 1.0, lean = 0.12 + rnd() * 0.25;
     const bx = x + Math.cos(a) * d, bz = z + Math.sin(a) * d, w = 0.05;
     const tx = bx + Math.cos(a) * lean, tz = bz + Math.sin(a) * lean;
     parts.push([[bx - Math.sin(a) * w, y, bz + Math.cos(a) * w], [bx + Math.sin(a) * w, y, bz - Math.cos(a) * w], [tx, y + h, tz], BLADE[k % 4], h, bx, bz]);
@@ -68,7 +69,7 @@ export function addTerraces({ data, group, paint }) {
     for (const s of [a, (a + b) / 2, b]) for (const t of [-inner, 0, inner]) hi = Math.max(hi, heightAt(...at(s, tc + t)));
     top.push(hi + 0.12);
   }
-  for (let k = 1; k < POOLS; k++) top[k] = Math.min(top[k], top[k - 1] - 0.18);
+  for (let k = 1; k < POOLS; k++) top[k] = Math.min(top[k], top[k - 1] - 0.3);
   const lowest = (s, t) => Math.min(heightAt(...at(s - step / 2, t)), heightAt(...at(s + step / 2, t)), heightAt(...at(s, t)));
   for (let k = 0; k < POOLS; k++) {
     const a = s0 + k * step, b = a + step, mid = (a + b) / 2, L2 = top[k];
@@ -85,8 +86,11 @@ export function addTerraces({ data, group, paint }) {
       const low = k < POOLS - 1 ? top[k + 1] : heightAt(wx + ux * 0.5, wz + uz * 0.5) + 0.05;
       const fh = wtop - low;
       if (fh > 0.05) {
-        const [fx, fz] = at(b + WEIR / 2 + 0.01, tc);
-        stone.push([new THREE.BoxGeometry(W - 2 * CURB - 0.1, fh, 0.03), m4(fx, low + fh / 2, fz, yaw), FOAM]);
+        for (let j = 0; j < SPOUTS; j++) {
+          const t = tc + (j - (SPOUTS - 1) / 2) * ((2 * inner) / SPOUTS), [sx, sz] = at(b + WEIR / 2 + 0.06, t), [fx, fz] = at(b + WEIR / 2 + 0.14, t);
+          stone.push([new THREE.BoxGeometry(0.24, 0.05, 0.16), m4(sx, wtop - 0.06, sz, yaw), CAP]);
+          stone.push([new THREE.BoxGeometry(0.2, fh, 0.05), m4(fx, low + fh / 2, fz, yaw), FOAM]);
+        }
       }
     }
     const pts = [at(a + (k ? WEIR / 2 : 0), tc - inner), at(b - WEIR / 2, tc - inner), at(b - WEIR / 2, tc + inner), at(a + (k ? WEIR / 2 : 0), tc + inner)];
@@ -96,9 +100,9 @@ export function addTerraces({ data, group, paint }) {
       stone.push([new THREE.BoxGeometry(W, hh, WEIR), m4(hx, hb + hh / 2, hz, yaw), GRANITE]);
       colliders.obb(hx, hz, uz, -ux, half, WEIR / 2, hb, L2 + 0.35, ARCH, GROUP);
     }
-    for (const row of [-0.55, 0.05, 0.6]) {
-      for (let j = 0; j < 4; j++) {
-        const s = a + step * (0.2 + j * 0.2 + (row > 0 ? 0.08 : 0)), t = tc + row * inner;
+    for (const row of [-0.8, -0.55, 0.05, 0.6, 0.85]) {
+      for (let j = 0; j < (row ? 6 : 3); j++) {
+        const s = a + step * (0.12 + j * 0.15 + (row > 0 ? 0.06 : 0)), t = tc + row * inner;
         const [gx, gz] = at(s, t);
         blades(grass, gx, L2 - 0.05, gz, 0.55, (k * 31 + j * 7 + Math.round(row * 10)) * 997 + 13);
       }
@@ -136,7 +140,7 @@ export function addTerraces({ data, group, paint }) {
   const wg = new THREE.BufferGeometry();
   wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
   wg.setAttribute('normal', new THREE.Float32BufferAttribute(wn, 3));
-  const wm = new THREE.Mesh(wg, paint(new THREE.MeshStandardMaterial({ color: '#4f8fa6', roughness: 0.08, metalness: 0.1, emissive: '#123c4a', emissiveIntensity: 0.35 })));
+  const wm = new THREE.Mesh(wg, paint(new THREE.MeshStandardMaterial({ color: '#557a7c', roughness: 0.06, metalness: 0.1, emissive: '#1d4246', emissiveIntensity: 0.3 })));
   wm.receiveShadow = true;
   wm.name = 'terraces';
   group.add(wm);
@@ -145,7 +149,7 @@ export function addTerraces({ data, group, paint }) {
 
   const gp = [], gn = [], gc = [], gw = [];
   for (const [a, b, c, col, h, bx, bz] of grass) {
-    for (const v of [a, b, c]) {
+    for (const v of [a, b, c, a, c, b]) {
       gp.push(...v);
       gn.push(0, 1, 0);
       gc.push(col.r, col.g, col.b);
@@ -158,7 +162,7 @@ export function addTerraces({ data, group, paint }) {
   gg.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3));
   gg.setAttribute('aWind', new THREE.Float32BufferAttribute(gw, 3));
   gg.computeBoundingSphere();
-  const gm = new THREE.Mesh(gg, paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), { sway: true }));
+  const gm = new THREE.Mesh(gg, paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), { sway: true }));
   gm.receiveShadow = true;
   gm.name = 'terraces';
   group.add(gm);
