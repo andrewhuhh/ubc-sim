@@ -19,6 +19,7 @@ import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { ParcelFx } from './parcelfx.js';
 import { Reel, ROLL } from './reel.js';
+import { FlatReel } from './flatreel.js';
 import { makeParcel, makeCarton, rareTexture, standInModel } from './parcelmodels.js';
 
 const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, RARE = 1.25, THROTTLE = 4000, LANDS = (UNWRAP + ROLL + RARE + 1) * 1000;
@@ -30,6 +31,9 @@ const wearName = (w) => WEAR[wearBand(w)].name;
 const article = (band) => (band === LEGENDARY ? 'a ' : 'an ');
 const pct = (v) => (v >= 1 ? String(+v.toFixed(1)) : String(+v.toPrecision(1))) + '%';
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+const NARROW = typeof matchMedia === 'function' ? matchMedia('(max-width: 720px)') : null;
+/** Whether a roll runs flat across the screen (touch and narrow screens) rather than in 3D above the avatar. */
+const flat = () => TOUCH || !!NARROW?.matches;
 
 function sprite(w, h, draw, scale) {
   const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -154,6 +158,7 @@ export class Parcels {
     root.innerHTML = '<div class="pc-stage" hidden><div class="pc-try"><button type="button" data-try="keep">Keep</button><button type="button" data-try="back">Put back</button></div></div>'
       + '<div class="pc-panel"><b class="pc-title">Parcels</b><div class="pc-shelf"></div><section class="pc-preview"></section></div>'
       + '<div class="pc-focus" hidden><canvas class="pc-big" width="144" height="144"></canvas><div class="pc-cue"><span></span><button type="button" class="pc-back">' + (TOUCH ? '' : '<kbd class="ui-key">Esc</kbd> ') + 'Put away</button></div></div>'
+      + '<div class="pc-over" hidden><div class="pc-got" hidden></div></div>'
       + '<div class="pc-keys"></div>';
     document.body.append(root);
     this.stageEl = root.querySelector('.pc-stage');
@@ -169,6 +174,8 @@ export class Parcels {
     this.preview = root.querySelector('.pc-preview');
     this.focusEl = root.querySelector('.pc-focus');
     this.keys = root.querySelector('.pc-keys');
+    this.over = root.querySelector('.pc-over');
+    this.gotEl = root.querySelector('.pc-got');
     this.shelf.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-box]');
       if (b && !this.local) this.select(b.dataset.box);
@@ -192,8 +199,9 @@ export class Parcels {
     });
     this.focusEl.querySelector('.pc-back').addEventListener('click', () => this.cancelReady());
     this.keys.addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-act]');
-      if (b?.dataset.act === 'again') this.again();
+      const b = e.target.closest('button[data-act], button[data-next]');
+      if (b?.dataset.next) this.again(b.dataset.next);
+      else if (b?.dataset.act === 'again') this.again();
       else if (b) this.press();
     });
   }
@@ -216,6 +224,14 @@ export class Parcels {
         return m ? { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: p.slot === 'bag' } } : { object: standInModel(p, {}), view: { yaw: 0.3, elev: 0.2 } };
       });
     }
+  }
+
+  /** A piece's thumbnail in a given variant, for the flat roll and its result. */
+  thumb(cv, p, c) {
+    this.shots.want(cv, 'piece:' + p.id + ':' + (c ?? ''), () => {
+      const m = this.ctx.pieceModel?.(p, { c, w: 0.05, s: 0 });
+      return m ? { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: p.slot === 'bag' } } : { object: standInModel(p, { c }), view: { yaw: 0.3, elev: 0.2 } };
+    });
   }
 
   count(id) {
@@ -311,11 +327,15 @@ export class Parcels {
 
   hint() {
     const r = this.local, btn = (act, keys, text) => '<button type="button"' + (act === 'again' ? ' class="pc-open"' : '') + ' data-act="' + act + '">' + (TOUCH ? '' : keys + ' ') + text + '</button>';
-    const more = this.lastBox && r?.phase === 'reveal' ? this.count(this.lastBox) : 0;
+    const up = this.lastBox && r?.phase === 'reveal', more = up ? this.count(this.lastBox) : 0, next = up && !more ? this.nextBoxes(this.lastBox) : [];
     let h = '';
     if (r?.phase === 'reveal' && this.ctx.tryOn && r.got) h = btn('press', K.hint('interact'), r.tried ? 'Keep' : 'Try on');
     if (more) h += btn('again', K.hint('jump'), 'Open another <i>x' + more + '</i>');
-    if (this.keys.innerHTML !== h) this.keys.innerHTML = h;
+    if (next.length) h += '<div class="pc-next">' + next.map(([id, n], i) => '<button type="button" class="pc-box" data-tier="' + esc(BOX[id].tier) + '" data-next="' + esc(id) + '" title="' + esc(BOX[id].name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas><span><b>' + esc(this.boxNames(id).theme) + '</b><small>' + esc(this.boxNames(id).tier) + '</small><em>' + (i || TOUCH ? '' : K.hint('jump') + ' ') + 'x' + n + '</em></span></button>').join('') + '</div>';
+    if (this.keysHtml === h) return;
+    this.keysHtml = h;
+    this.keys.innerHTML = h;
+    if (next.length) this.shoot();
   }
 
   press() {
@@ -327,6 +347,7 @@ export class Parcels {
         r.tried = true;
         this.ctx.tryOn(PIECE[r.got.id], r.got);
         this.tryStage(true);
+        this.over.hidden = true;
         const e = this.fx.burst(this.bodyAt(r.av, _v.set(0, 1, 0)), this.ground(r.av), Math.max(2, PIECE[r.got.id].band));
         e.rays.visible = e.ring.visible = e.beam.visible = false;
       }
@@ -369,10 +390,23 @@ export class Parcels {
     return this.cancelReady();
   }
 
-  /** Readies the next parcel like the last one opened, cutting the current reveal short. */
-  again() {
-    const id = this.lastBox, run = this.local;
-    if (!id || !this.count(id) || (run && run.phase !== 'reveal')) return false;
+  /** The parcels you carry other than id, to carry on opening from when it runs out: the same theme first, then the rest. */
+  nextBoxes(id) {
+    const theme = BOX[id]?.theme;
+    const list = this.owned().filter(([k]) => k !== id);
+    return [...list.filter(([k]) => BOX[k].theme === theme), ...list.filter(([k]) => BOX[k].theme !== theme)];
+  }
+
+  /** A box's theme and tier, as the shelf shows them. */
+  boxNames(id) {
+    const box = BOX[id], tier = TIERS.find((k) => k.key === box.tier)?.name.trim() || '';
+    return { theme: box.name.slice(0, box.name.length - tier.length).trim(), tier };
+  }
+
+  /** Readies the next parcel like the last one opened, or the first one nextBoxes offers once those run out, cutting the current reveal short. */
+  again(id = this.count(this.lastBox) ? this.lastBox : this.nextBoxes(this.lastBox)[0]?.[0]) {
+    const run = this.local;
+    if (!this.lastBox || !id || !this.count(id) || (run && run.phase !== 'reveal')) return false;
     if (run) {
       if (run.tried && !run.keep) run.dropped = true;
       this.end(run);
@@ -407,7 +441,7 @@ export class Parcels {
     const it = items().find((e) => e.k === 'box' && e.id === id);
     if (!it || this.local) return;
     this.lastBox = id;
-    const run = this.start({ av: this.ctx.avatar, local: true, box: id, parcel, seed: Math.floor(Math.random() * 2 ** 31), gate: new Reveal().open(LANDS) });
+    const run = this.start({ av: this.ctx.avatar, local: true, flat: flat(), box: id, parcel, seed: Math.floor(Math.random() * 2 ** 31), gate: new Reveal().open(LANDS) });
     this.render();
     request({ t: 'open', u: it.u }).then((r) => {
       if (this.local !== run) return;
@@ -443,7 +477,15 @@ export class Parcels {
   phase(run, p) {
     run.phase = p;
     run.t = 0;
-    if (p === 'roll') {
+    if (p === 'roll' && run.flat) {
+      this.flatReel ??= new FlatReel((cv, piece, c) => this.thumb(cv, piece, c));
+      this.over.prepend(this.flatReel.el);
+      this.flatReel.el.hidden = false;
+      this.gotEl.hidden = true;
+      this.over.classList.remove('rare');
+      this.over.hidden = false;
+      this.flatReel.start(run.box, run.seed, run.got);
+    } else if (p === 'roll') {
       run.reel = this.reel();
       run.reel.taken = true;
       run.reel.start(run.box, run.seed, run.got);
@@ -455,11 +497,17 @@ export class Parcels {
 
   /** The first reveal of a Legendary: the star card rises and its glow builds under the reveal's drum roll. */
   rare(run) {
+    const p = PIECE[run.got.id];
+    if (run.flat) {
+      this.over.classList.add('rare');
+      this.fx.reveal(this.bodyAt(run.av, FRONT), p.band, !!p.chroma && Number.isInteger(run.got.c));
+      run.sounded = true;
+      return;
+    }
     run.reel?.stop();
     if (run.reel) run.reel.taken = false;
     run.card = rareCard();
     this.ctx.scene.add(run.card);
-    const p = PIECE[run.got.id];
     this.fx.reveal(this.bodyAt(run.av, FRONT), p.band, !!p.chroma && Number.isInteger(run.got.c));
     run.sounded = true;
   }
@@ -473,10 +521,13 @@ export class Parcels {
       run.card.userData.dispose();
       run.card = null;
     }
-    run.model = this.ctx.pieceModel?.(p, run.got) || standInModel(p, run.got);
-    run.plate = nameplate(p, run.got);
-    run.plate.material.opacity = 0;
-    this.ctx.scene.add(run.model, run.plate);
+    if (run.flat) this.flatResult(p, run.got);
+    else {
+      run.model = this.ctx.pieceModel?.(p, run.got) || standInModel(p, run.got);
+      run.plate = nameplate(p, run.got);
+      run.plate.material.opacity = 0;
+      this.ctx.scene.add(run.model, run.plate);
+    }
     const at = this.bodyAt(run.av, FRONT), chroma = !!p.chroma && Number.isInteger(run.got.c);
     run.burst = this.fx.burst(at, this.ground(run.av), p.band, { chroma, local: run.local });
     if (!run.sounded) this.fx.reveal(at, p.band, chroma);
@@ -484,6 +535,16 @@ export class Parcels {
       if (p.band >= 3) run.gate.after(() => this.ctx.chat?.system('You opened ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, run.got.c) + '!'));
     }
     run.gate?.settle();
+  }
+
+  /** The flat roll's result: the piece's card with its name, band, wear and copies, in place of the strip. */
+  flatResult(p, got) {
+    const band = BANDS[p.band];
+    this.flatReel.el.hidden = true;
+    this.gotEl.style.setProperty('--band', band.color);
+    this.gotEl.innerHTML = '<canvas width="144" height="144"></canvas><b>' + esc(pieceName(p, got.c)) + '</b><span><i>' + band.name + '</i>' + esc(wearName(got.w)) + (got.copies > 1 ? ' · x' + got.copies : '') + '</span>';
+    this.thumb(this.gotEl.firstChild, p, got.c);
+    this.gotEl.hidden = false;
   }
 
   end(run) {
@@ -497,6 +558,7 @@ export class Parcels {
       o.userData.dispose?.();
     }
     if (run.local) {
+      this.over?.setAttribute('hidden', '');
       if (run.tried) this.ctx.endTryOn?.(!!run.keep);
       this.tryStage(false);
       this.prop.clear();
@@ -522,6 +584,12 @@ export class Parcels {
     } else if (run.phase === 'refold') {
       run.parcel.set(1 - smooth(t, 0, 0.6), 0);
       if (t > 0.7) this.end(run);
+    } else if (run.phase === 'roll' && run.flat) {
+      const k = this.flatReel.update(dt);
+      if (k >= 0) this.fx.tick(this.bodyAt(av, HANDS), k);
+      if (this.flatReel.done) this.phase(run, this.landing(run));
+    } else if (run.phase === 'rare' && run.flat) {
+      if (t >= RARE) this.phase(run, 'reveal');
     } else if (run.phase === 'roll') {
       run.reel.update(dt, this.bodyAt(av, HANDS).add(_v.set(0, 0.72, 0)), this.ctx.camera);
       if (run.reel.done) this.phase(run, this.landing(run));
@@ -533,6 +601,9 @@ export class Parcels {
       glow.scale.setScalar(0.4 + 1.6 * build * build);
       glow.material.opacity = 0.3 + 0.7 * build;
       if (t >= RARE) this.phase(run, 'reveal');
+    } else if (run.phase === 'reveal' && run.flat) {
+      this.fx.follow(run.burst, this.bodyAt(av, FRONT), this.ground(av));
+      if (t >= REVEAL) this.end(run);
     } else if (run.phase === 'reveal') {
       const from = this.bodyAt(av, HANDS).clone(), to = this.bodyAt(av, FRONT).clone(), k = smooth(t, 0, RISE), cam = this.ctx.camera.position;
       run.model.position.copy(from.lerp(to, k));
