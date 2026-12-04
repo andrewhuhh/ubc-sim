@@ -335,8 +335,13 @@ export class Stall {
     if (t?.rod) return owns(t.rod.id) ? t.rod.name + ' · Owned' : K.hint('interact') + ' Buy ' + t.rod.name + ' · ' + short(t.rod.price);
     if (t?.bag) return nextBag() == null ? 'Backpack at full size' : K.hint('interact') + ' Buy backpack +' + BAG.step + ' slots · ' + short(nextBag());
     if (!t?.box) return '';
-    const left = boxIntroLeft(t.box), n = this.bulk(t.box);
-    return K.hint('interact') + ' Buy ' + t.box.name + ' · ' + short(boxCost(t.box)) + (left ? ' · ' + left + ' of ' + INTRO + ' left' : '') + (n ? ' · Hold: x' + n + ' (' + money(boxesCost(t.box, n)) + ')' : '');
+    const left = boxIntroLeft(t.box);
+    return K.hint('interact') + ' Buy ' + t.box.name + ' · ' + short(boxCost(t.box)) + (left ? ' · ' + left + ' of ' + INTRO + ' left' : '');
+  }
+
+  /** The hold line for a box's parcel: bulk() of it and their cost. */
+  bulkLabel(b, n = this.bulk(b)) {
+    return 'Hold: buy x' + n + ' (' + money(boxesCost(b, n)) + ')';
   }
 
   /** How many of a box a hold on its parcel buys: up to BULK, as many as fit and are affordable; 0 when that is under 2. */
