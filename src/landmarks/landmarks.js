@@ -92,10 +92,13 @@ addLandmarks.prepare = (data) => {
   const koerner = byName('Walter C. Koerner Library');
   if (koerner) {
     const o = { ...facing(obb(koerner.p), CLOCK), y: baseOf(koerner) };
-    Object.assign(koerner, { H: 4.5, st: 'modern', lh: 20 });
     const { L, W } = o;
+    let hi = o.y;
+    for (let s = -L / 2; s <= L / 2; s += 2) for (let t = -W / 2; t <= W / 2; t += 2) if (inside(koerner.p, ...at(o, s, t))) hi = Math.max(hi, heightAt(...at(o, s, t)));
+    o.P = Math.round((hi - o.y + 4.8) * 10) / 10;
+    Object.assign(koerner, { H: o.P, st: 'modern', lh: 20 });
     [[10, 1.5], [14, 5.5], [18, 9.5]].forEach(([H, inset], k) => {
-      add(rect(o, -L / 2 + 3 + k * 0.05, L / 2 - 3 - k * 0.05, -W / 2 + 1 - k * 0.05, W / 2 - inset), H, { st: 'glass', y: o.y });
+      add(rect(o, -L / 2 + 3 + k * 0.05, L / 2 - 3 - k * 0.05, -W / 2 + 1 - k * 0.05, W / 2 - inset), H, { st: 'glass', y: o.y, m: o.P });
     });
     for (const s of [-1, 1]) add(circle(...at(o, s * (L / 2 - 3.5), -W / 2 + 6), 4, 16), 19.5, { skip: true, y: o.y });
     plan.koerner = o;
@@ -515,14 +518,14 @@ export function addLandmarks({ data, group, paint }) {
   }
 
   if (plan.koerner) {
-    const o = plan.koerner, F = frameM(o), { L, W } = o;
+    const o = plan.koerner, F = frameM(o), { L, W, P } = o;
     const Me = merge(mats.metal);
     for (const [H, inset] of [[10, 1.5], [14, 5.5], [18, 9.5]]) {
       Me.add(box(L - 5, 0.35, 1.8), F.clone().multiply(T(0, H + 0.18, W / 2 - inset + 0.5)));
       solid(o, 0, W / 2 - inset + 0.5, (L - 5) / 2, 0.9, o.y + H, o.y + H + 0.35);
       for (let s = -L / 2 + 5; s <= L / 2 - 5; s += 4.5) {
-        Me.add(box(0.18, H - 4.6, 0.18), F.clone().multiply(T(s, 4.5 + (H - 4.6) / 2, W / 2 - inset + 0.12)));
-        solid(o, s, W / 2 - inset + 0.12, 0.09, 0.09, o.y + 4.5, o.y + H - 0.1, POST);
+        Me.add(box(0.18, H - P - 0.1, 0.18), F.clone().multiply(T(s, P + (H - P - 0.1) / 2, W / 2 - inset + 0.12)));
+        solid(o, s, W / 2 - inset + 0.12, 0.09, 0.09, o.y + P, o.y + H - 0.1, POST);
       }
     }
     for (const s of [-1, 1]) {
@@ -530,15 +533,15 @@ export function addLandmarks({ data, group, paint }) {
       merge(mats.darkMetal).add(new THREE.CylinderGeometry(4.15, 4.15, 0.5, 20), F.clone().multiply(T(s * (L / 2 - 3.5), 19.5, -W / 2 + 6)));
     }
     const ft = W / 2 - 0.5, pw = 14, pd = 11;
-    merge(mats.glass).add(box(pw, 14.5, pd), F.clone().multiply(T(0, 4.5 + 7.25, ft - pd / 2)));
+    merge(mats.glass).add(box(pw, 19 - P, pd), F.clone().multiply(T(0, (19 + P) / 2, ft - pd / 2)));
     const crown = new THREE.Shape();
     crown.moveTo(-pw / 2, 0);
     crown.bezierCurveTo(-pw / 2, 6, pw / 2, 6, pw / 2, 0);
     crown.closePath();
     merge(mats.glass).add(new THREE.ExtrudeGeometry(crown, { depth: pd, bevelEnabled: false, curveSegments: 10 }), F.clone().multiply(T(0, 19, ft - pd)));
-    for (let k = 0; k <= 6; k++) Me.add(box(0.16, 14.5, 0.16), F.clone().multiply(T(-pw / 2 + (k * pw) / 6, 11.75, ft + 0.05)));
-    for (const yy of [9.5, 14.25, 19]) Me.add(box(pw + 0.3, 0.3, 0.3), F.clone().multiply(T(0, yy, ft + 0.05)));
-    solid(o, 0, ft - pd / 2, pw / 2, pd / 2, o.y + 4.5, o.y + 23.5);
+    for (let k = 0; k <= 6; k++) Me.add(box(0.16, 19 - P, 0.16), F.clone().multiply(T(-pw / 2 + (k * pw) / 6, (19 + P) / 2, ft + 0.05)));
+    for (const yy of [9.5, 14.25, 19]) if (yy > P) Me.add(box(pw + 0.3, 0.3, 0.3), F.clone().multiply(T(0, yy, ft + 0.05)));
+    solid(o, 0, ft - pd / 2, pw / 2, pd / 2, o.y + P, o.y + 23.5);
     const t0 = -W / 2 + 0.9, t1 = W / 2 - 9.5, tc = (t0 + t1) / 2, r = (t1 - t0) / 2 - 0.4, len = L * 0.5;
     mesh(new THREE.CylinderGeometry(r, r, len, 18, 1, true, 0, Math.PI), skylight, F.clone().multiply(T(0, 18, tc, 0, 0, Math.PI / 2)), { cast: false });
     for (let s = -len / 2; s <= len / 2 + 0.01; s += len / 8) {
