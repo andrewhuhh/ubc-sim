@@ -6,12 +6,15 @@ import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
 import { withGlass } from '../render/glass.js';
+import { libraryMaterial } from '../buildings/materials.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
+import { prepareThea, addThea } from './thea.js';
 import { prepareGreenCollege, addGreenCollege } from './greencollege.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
+import { addNestPlaza } from './nestplaza.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
@@ -169,7 +172,7 @@ addLandmarks.prepare = (data) => {
 
   const moa = byName('Museum of Anthropology');
   if (moa) {
-    Object.assign(moa, { H: 8.5, st: 'modern', lh: 18 });
+    Object.assign(moa, { H: 8.5, st: 'standard', lh: 18 });
     const o = { ...facing(obb(moa.p), POND), y: baseOf(moa) };
     const s0 = (MOA_HALL[0] - o.x) * Math.cos(o.a) + (MOA_HALL[1] - o.z) * Math.sin(o.a);
     const front = frontEdge(o, moa.p, [s0 - 8, s0, s0 + 8]);
@@ -211,6 +214,7 @@ addLandmarks.prepare = (data) => {
 
   prepareNitobe(data);
   prepareAsianGarden(data);
+  plan.thea = prepareThea(data);
   prepareGreenCollege(data);
 
   return {
@@ -471,23 +475,23 @@ const FLAGS = {
 export function addLandmarks({ data, group, paint }) {
   const M = (color, o = {}) => paint(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o }));
   const mats = {
-    darkConcrete: M('#c2bdb2', { roughness: 0.92 }),
+    darkConcrete: libraryMaterial('concrete-board', { color: '#c2bdb2', roughness: 0.92, far: true }),
     darkGlass: M('#2c3843', { roughness: 0.25, metalness: 0.3 }),
     pv: M('#36404c', { roughness: 0.35, metalness: 0.4 }),
     zinc: M('#79828a', { roughness: 0.5, metalness: 0.35 }),
-    glulam: M('#b98a55', { roughness: 0.8 }),
+    glulam: libraryMaterial('wood', { color: '#b98a55', roughness: 0.8, far: true }),
     teal: M('#5f8d99', { roughness: 0.2, metalness: 0.3 }),
-    concrete: M('#dcd8cf', { roughness: 0.9 }),
-    stone: M('#cdc7bb'),
+    concrete: libraryMaterial('concrete-board', { color: '#dcd8cf', roughness: 0.9, far: true }),
+    stone: libraryMaterial('stone', { color: '#cdc7bb', far: true }),
     metal: M('#b4bcc0', { roughness: 0.4, metalness: 0.55 }),
     darkMetal: M('#4b5257', { roughness: 0.5, metalness: 0.4 }),
     white: M('#f2f0ea', { roughness: 0.5 }),
     black: M('#1e1e1e', { roughness: 0.6 }),
     bronze: M('#8c6a3f', { metalness: 0.35, roughness: 0.45 }),
-    wood: M('#6d4d33'),
+    wood: libraryMaterial('wood', { color: '#6d4d33', far: true }),
     hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
     soil: M('#5b4636', { roughness: 1 }),
-    paving: M('#d6d0c4', { roughness: 0.95 }),
+    paving: libraryMaterial('pavers', { color: '#d6d0c4', roughness: 0.95, far: true }),
     glass: withGlass(paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }))),
   };
   const skylight = new THREE.MeshStandardMaterial({ color: '#d6ecea', roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
@@ -672,6 +676,8 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
 
+  addNestPlaza({ M, mats, merge, box, T });
+
   if (plan.chan) {
     const { x, z, r, h, y } = plan.chan;
     const shingles = canvasTex(256, 256, (g, w, hh) => {
@@ -839,8 +845,18 @@ export function addLandmarks({ data, group, paint }) {
           for (const [y, w] of [[0.27, 0.42], [0, 0.32], [-0.27, 0.42]]) E.add(box(w, 0.09, 0.04), F.clone().multiply(T(-0.17 + w / 2, y, 0)));
         }
       } else {
-        mesh(new THREE.CylinderGeometry(0.45, 1.5, 3.4, 7), M('#9b968c', { flatShading: true, roughness: 1 }), T(p.x, gy + 1.7, p.z));
-        merge(mats.bronze).add(box(0.7, 0.5, 0.06), T(p.x, gy + 1.4, p.z + 1.0, 0, -0.3));
+        const S = merge(M('#a39d90', { flatShading: true, roughness: 1 }));
+        S.add(new THREE.CylinderGeometry(1.05, 1.3, 0.35, 4).rotateY(Math.PI / 4), T(p.x, gy + 0.17, p.z));
+        S.add(new THREE.CylinderGeometry(0.74, 0.98, 3.0, 4).rotateY(Math.PI / 4), T(p.x, gy + 1.85, p.z));
+        S.add(new THREE.CylinderGeometry(0.8, 0.76, 0.2, 4).rotateY(Math.PI / 4), T(p.x, gy + 3.44, p.z));
+        const R = [merge(M('#b4aea0', { flatShading: true, roughness: 1 })), merge(M('#8e887c', { flatShading: true, roughness: 1 }))];
+        for (let f = 0; f < 4; f++) for (let row = 0; row < 7; row++) for (let c = 0; c < 4; c++) {
+          const k = f * 28 + row * 4 + c, j = Math.sin(k * 12.9898) * 43758.5453, r = j - Math.floor(j);
+          const y = 0.55 + row * 0.42 + (r - 0.5) * 0.12, h = 0.69 - (y - 0.35) * 0.08, u = ((c + 0.5) / 4 - 0.5 + (row % 2) * 0.1) * 2 * h * 0.92;
+          const [dx, dz, sx, sz] = [[h, u, 0.45, 1], [-h, u, 0.45, 1], [u, h, 1, 0.45], [u, -h, 1, 0.45]][f];
+          R[k % 2].add(new THREE.IcosahedronGeometry(0.16 + r * 0.06, 0).scale(sx * 1.2, 0.75, sz * 1.2), T(p.x + dx, gy + y, p.z + dz));
+        }
+        merge(mats.bronze).add(box(0.05, 0.42, 0.6), T(p.x - 0.67, gy + 1.9, p.z));
       }
     }
   }
@@ -885,6 +901,7 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
 
+  const thea = plan.thea ? addThea(plan.thea, { M, T, group }) : null;
   for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
   addGreenCollege(data, group);
@@ -897,6 +914,7 @@ export function addLandmarks({ data, group, paint }) {
     setGlow(v) {
       clockFace.emissiveIntensity = v * 1.4;
       if (fountain) fountain.setGlow(v);
+      thea?.setGlow(v);
     },
     fountain: fountain && fountain.physics,
   };

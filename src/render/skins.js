@@ -283,16 +283,18 @@ void main() {
 export const SKIN = {
   uSkinTex: { value: null },
   uSkinTile: { value: SKINS.map((s) => new THREE.Vector2(...s.tile)) },
+  uSkinGain: { value: SKINS.map(() => 1 / SCALE) },
 };
 
 // skinSample( skin, metres ) returns the albedo multiplier (rgb, 1 = the ref colour's look) and height (a).
 export const SKIN_GLSL = [
   'uniform highp sampler2DArray uSkinTex;',
   'uniform vec2 uSkinTile[ ' + SKINS.length + ' ];',
+  'uniform float uSkinGain[ ' + SKINS.length + ' ];',
   'vec4 skinSample( float skin, vec2 p ) {',
   '  int i = int( skin + 0.5 ) - 1;',
   '  vec4 t = texture( uSkinTex, vec3( p / uSkinTile[ i ], float( i ) ) );',
-  '  return vec4( t.rgb * ' + (1 / SCALE).toFixed(4) + ', t.a );',
+  '  return vec4( t.rgb * uSkinGain[ i ], t.a );',
   '}',
 ].join('\n');
 
@@ -325,6 +327,27 @@ export function bakeSkins(renderer, size = 512) {
     renderer.setRenderTarget(rt, i);
     renderer.render(scene, cam);
   });
+  // Normalise each layer so its mean brightness is the ref colour's: read the smallest mip (the layer mean).
+  const probe = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const mean = new THREE.ShaderMaterial({
+    uniforms: { t: { value: rt.texture }, L: { value: 0 } },
+    vertexShader: mat.vertexShader,
+    fragmentShader: 'precision highp sampler2DArray;\nuniform sampler2DArray t;\nuniform float L;\nvarying vec2 vUv;\nvoid main() { gl_FragColor = textureLod( t, vec3( 0.5, 0.5, L ), 16.0 ); }',
+    depthTest: false,
+    depthWrite: false,
+  });
+  quad.material = mean;
+  const px = new Uint8Array(4);
+  SKINS.forEach((s, i) => {
+    mean.uniforms.L.value = i;
+    renderer.setRenderTarget(probe);
+    renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(probe, 0, 0, 1, 1, px);
+    const lum = (0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2]) / 255;
+    SKIN.uSkinGain.value[i] = lum > 0.02 ? 1 / lum : 1 / SCALE;
+  });
+  probe.dispose();
+  mean.dispose();
   renderer.setRenderTarget(prev);
   renderer.toneMapping = tone;
   mat.dispose();

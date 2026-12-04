@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
+import { pointInRing } from '../world/physics.js';
 import { colliders, ARCH, POST } from '../world/colliders.js';
 import { reserve } from '../world/clear.js';
 import { addEmitter } from '../render/emitters.js';
 import { Merge, T } from './landmarks.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
+import { DRESSERS } from './lowermall.js';
 
 // Named OSM sites and the small POIs nobody else models (see docs/OSM-COVERAGE.md): the generated layout of
 // construction sites and research fields OSM leaves empty (data.sites[].gen, rebuilt by the data pipeline and
@@ -117,13 +119,52 @@ export function addSites({ data, group, paint }) {
     },
   };
 
+  // A topped-out structure on a construction site whose tags give its storeys (fl) and height (fh): floor slabs, a
+  // column grid along the footprint's longest edge, a stair core and a tower crane rising through the slabs.
+  const frame = (s) => {
+    const ring = s.p, pts = [];
+    let y = Infinity, cx = 0, cz = 0, best = 0, a = 0;
+    for (let i = 0; i < ring.length; i += 2) {
+      const x = ring[i], z = ring[i + 1], dx = ring[(i + 2) % ring.length] - x, dz = ring[(i + 3) % ring.length] - z;
+      pts.push(new THREE.Vector2(x, -z));
+      y = Math.min(y, heightAt(x, z));
+      cx += x; cz += z;
+      if (Math.hypot(dx, dz) > best) { best = Math.hypot(dx, dz); a = Math.atan2(dz, dx); }
+    }
+    cx /= pts.length; cz /= pts.length;
+    const step = (s.fh || s.fl * 3.6) / s.fl, top = s.fl * step, ux = Math.cos(a), uz = Math.sin(a);
+    const slab = new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.35, bevelEnabled: false }).rotateX(-Math.PI / 2);
+    for (let k = 1; k <= s.fl; k++) put(mats.concrete, slab, T(0, y + k * step - 0.35, 0));
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (let i = 0; i < ring.length; i += 2) {
+      const dx = ring[i] - cx, dz = ring[i + 1] - cz, u = dx * ux + dz * uz, v = -dx * uz + dz * ux;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    for (let u = u0 + 1.2; u < u1 - 0.8; u += 8.4) {
+      for (let v = v0 + 1.2; v < v1 - 0.8; v += 8.4) {
+        const x = cx + u * ux - v * uz, z = cz + u * uz + v * ux;
+        if (!pointInRing(ring, x, z)) continue;
+        put(mats.concrete, box(0.7, top, 0.7), T(x, y + top / 2, z, -a));
+        colliders.obb(x, z, ux, uz, 0.35, 0.35, y, y + top, POST);
+      }
+    }
+    put(mats.concrete, box(8, top + 3, 6), T(cx, y + (top + 3) / 2, cz, -a));
+    colliders.obb(cx, cz, ux, uz, 4, 3, y, y + top + 3, ARCH);
+    const ku = (u0 + u1) / 2 + (u1 - u0) * 0.3;
+    ITEMS.crane(cx + ku * ux, y, cz + ku * uz, -a);
+    reserve(cx, cz, s.r);
+  };
+
   for (const s of data.sites || []) {
+    if (s.fl) frame(s);
     if (!s.gen) continue;
     for (const line of s.gen.hoard || []) hoarding(line);
-    for (const [kind, x, z, a] of s.gen.items || []) {
+    const item = (kind, x, z, a) => {
       const r = ITEMS[kind]?.(x, footing(x, z, 1.5), z, a);
       if (r) reserve(x, z, r);
-    }
+    };
+    if (DRESSERS[s.n]) DRESSERS[s.n]({ data, put, mats, M, box, item });
+    else for (const [kind, x, z, a] of s.gen.items || []) item(kind, x, z, a);
   }
 
   for (const p of data.pois) {

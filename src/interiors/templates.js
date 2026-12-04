@@ -31,14 +31,14 @@ export function override(match, build) {
   OVERRIDES.push({ match, build });
 }
 
-/** The build function for an entry: its override, else its type's template, else null (the building stays solid). */
+/** The build function for an entry: an id, name or at override, then a test override, else its type's template, else null (the building stays solid). */
 export function layoutFor(entry, contains, fallback = null) {
   for (const { match, build } of OVERRIDES) {
     if (match.id != null && match.id === entry.b.id) return build;
-    if (match.test && match.test(entry.b, entry)) return build;
     if (match.name && (match.name instanceof RegExp ? match.name.test(entry.name) : match.name === entry.name)) return build;
     if (match.at && contains(match.at[0], match.at[1])) return build;
   }
+  for (const { match, build } of OVERRIDES) if (match.test && match.test(entry.b, entry)) return build;
   return TYPES.get(entry.type) || (fallback && TYPES.get(fallback)) || null;
 }
 
