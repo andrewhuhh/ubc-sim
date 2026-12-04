@@ -7,6 +7,8 @@ import { STYLE } from './style.js';
 import { NOISE_GLSL } from './noise.js';
 import { ATMOS, ATMOS_FOG, POST_ATMOS } from './atmosphere.js';
 import { WEATHERING, WEATHER_DECL } from './weathering.js';
+import { SKIN as SKIN_U, SKIN_GLSL } from './skins.js';
+import { GROUND_KEYS, GROUND_SKINS, SKIN as SKIN_ID } from '../buildings/materialdata.js';
 
 const f = (v) => v.toFixed(4);
 const { ao: AOS, vary: VARY } = STYLE;
@@ -86,7 +88,7 @@ export const PAINT = {
   uGroundTex: { value: null },
   uWearTex: { value: null },
   uSurf: { value: 0.8 },
-  uSurfCol: { value: ['#5c6065', '#a2a2a0', '#dbd3c5', '#c2b9a8', '#a99a80', '#ab987e', '#d4cec3', '#b6654e'].map((c) => new THREE.Color(c)) },
+  uSurfCol: { value: ['#5c6065', '#a2a2a0', '#dbd3c5', '#c2b9a8', '#a99a80', '#ab987e', '#d4cec3', '#b6654e', ...Object.keys(GROUND_SKINS).map((k) => GROUND_KEYS[k])].map((c) => new THREE.Color(c)) },
   uLampTex: { value: null },
   uLampBox: { value: new THREE.Vector4() },
   uLampY: { value: new THREE.Vector2() },
@@ -142,7 +144,8 @@ const FRAG_DECL = [
   'uniform vec2 uCobbleTile;',
   'uniform sampler2D uGroundTex, uWearTex;',
   'uniform float uSurf;',
-  'uniform vec3 uSurfCol[ 8 ];',
+  'uniform vec3 uSurfCol[ ' + (8 + Object.keys(GROUND_SKINS).length) + ' ];',
+  SKIN_GLSL,
   'float paintIs( vec3 c, int i ) { vec3 d = c - uSurfCol[ i ]; return step( dot( d, d ), 0.0016 ); }',
   '#endif',
   FOLIAGE_GLSL,
@@ -200,6 +203,12 @@ const FRAG_PREP = [
   '  vec2 uvd = vPaintPos.xz * 0.33333, uvw = vPaintPos.xz * 0.041667, dx = dFdx( uvd ), dy = dFdy( uvd );',
   '  float asph = paintIs( dc, 0 ) + paintIs( dc, 1 ) * 0.8, conc = paintIs( dc, 2 ) + paintIs( dc, 3 ), grav = paintIs( dc, 4 ) + paintIs( dc, 5 ), pav = paintIs( dc, 6 ) * ( 1.0 - uTexOn ), trk = paintIs( dc, 7 );',
   '  paintRoad = asph;',
+  '  float gsk = ' + Object.values(GROUND_SKINS).map((s, i) => 'paintIs( dc, ' + (8 + i) + ' ) * ' + SKIN_ID[s].toFixed(1)).join(' + ') + ';',
+  '  if ( uTexOn > 0.5 && gsk > 0.5 ) {',
+  '    vec4 st = skinSample( gsk, vPaintPos.xz );',
+  '    diffuseColor.rgb *= st.rgb;',
+  '    paintH += st.a * 0.02 * ( 1.0 - smoothstep( 12.0, 40.0, length( vViewPosition ) ) );',
+  '  }',
   '  if ( asph + conc + grav + pav + trk > 0.0 ) {',
   '    vec4 gd = textureGrad( uGroundTex, uvd, dx, dy ), gw = textureGrad( uWearTex, uvw, dx * 0.125, dy * 0.125 );',
   '    paintSurfV = asph * ( gd.r - 0.5 + ( gw.r - 0.5 ) * 1.3 ) + conc * ( gd.g - 0.55 + ( gw.g - 0.5 ) * 0.9 ) + grav * ( gd.b - 0.45 + ( gw.b - 0.5 ) * 0.8 )',
@@ -347,6 +356,7 @@ export function paintMaterial(material, { fade = false, far = false, sway = fals
   if (ao) material.defines = { ...material.defines, PAINT_AO: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, PAINT, FOLIAGE, ATMOS, WEATHERING);
+    if (ground) Object.assign(shader.uniforms, SKIN_U);
     let vert = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_DECL)
       .replace('#include <project_vertex>', VERT_BODY);

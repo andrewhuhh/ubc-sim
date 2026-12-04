@@ -187,6 +187,12 @@ export const FOOT = {
   stallRed: [3.2, 2.2, 2.7], stallGreen: [3.2, 2.2, 2.7], stallGold: [3.2, 2.2, 2.7], stallBlue: [3.2, 2.2, 2.7],
 };
 
+/** Add prop kinds from a kit: defs maps kind to a builder taking (list, { box, cyl, blob }), foot maps kind to [w, d, h]. */
+export function registerProps(defs, foot = {}) {
+  for (const [kind, build] of Object.entries(defs)) DEFS[kind] = (L) => build(L, { box, cyl, blob, part });
+  Object.assign(FOOT, foot);
+}
+
 const cache = new Map();
 export function propGeometry(kind) {
   if (!cache.has(kind)) {

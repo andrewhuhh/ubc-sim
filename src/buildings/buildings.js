@@ -9,6 +9,7 @@ import { colliders, ARCH, MESH, BRUSH } from '../world/colliders.js';
 import { tag } from '../world/props.js';
 import { TriBVH } from '../render/raymesh.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
+import { materialFor, skinFlag } from './materials.js';
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from '../world/terrain.js';
 import { planStorefronts } from './storefronts.js';
@@ -670,7 +671,7 @@ function facadeSpec(rec, r) {
   const store = !res && m < 0.5 && floors > 1 && gh >= 3.4 && style !== 'gothic' && r() < 0.75;
   const alt = style === 'standard' ? brick : style === 'modern' ? r() < 0.35 : false;
   const bay = { standard: 2.7, modern: 3.0, glass: 3.0, gothic: 3.4, timber: 2.6 }[style] + r() * 0.6;
-  const F = { bay, fh, gh, top: H - 0.15, seed: (rec.seed % 1000) * 0.137, flag: (store ? FLAG.storefront : 0) + (alt ? FLAG.alt : 0), color: rec.near, plain };
+  const F = { bay, fh, gh, top: H - 0.15, seed: (rec.seed % 1000) * 0.137, flag: (store ? FLAG.storefront : 0) + (alt ? FLAG.alt : 0) + skinFlag(rec.skin), color: rec.near, plain };
   return { res, floors, gh, fh, plain, brick, store, alt, bay, F };
 }
 
@@ -888,14 +889,17 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     const lot = lots?.byBuilding.get(b);
     const shed = !lot && m < 0.5 && !b.n && (SHEDS.has(kind) || (kind === 'yes' && area < 45)) && inZone(cx, cz);
     const home = shed || (lot?.zone === 'detached' && !fronts.has(b));
-    const style = special.style(b) || styleFor(b, r, home);
-    const palette = STYLE_COLORS[style];
+    const base = special.style(b) || styleFor(b, r, home);
+    const palette = STYLE_COLORS[base];
     const wall = new THREE.Color(kind === 'greenhouse' ? '#d4e6e2' : palette[Math.floor(r() * palette.length)]);
+    const mat = kind === 'greenhouse' ? null : materialFor(b, base, wall);
+    const style = special.style(b) || mat?.style || base;
     const roof = new THREE.Color(style === 'gothic' ? '#6f6a63' : ROOF_COLORS[Math.floor(r() * ROOF_COLORS.length)]);
     if (special.skip(b)) continue;
     const named = b.n && NAME_COLORS.find(([re]) => re.test(b.n));
     if (named) wall.set(named[1]);
     const ownWall = osmColor(b.c), ownRoof = osmColor(b.rc);
+    if (mat?.color) wall.set(mat.color);
     if (ownWall) wall.copy(ownWall);
     if (ownRoof) roof.copy(ownRoof);
     const ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
@@ -913,8 +917,8 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     if (b.sup?.length) supports(Rf, b, b.k === 'roof' ? STEEL : wall.clone().multiplyScalar(0.92));
     Wb.lift(w0, baseOf(b));
     Rf.lift(r0, baseOf(b));
-    const near = ownWall || (NEAR_COLORS[style] ? new THREE.Color(NEAR_COLORS[style]).multiply(wall) : wall);
-    const rec = { b, style, kind, wall, near, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7, shed: style === 'house' && shed, lot, fronts: fronts.get(b) };
+    const near = ownWall || mat?.color ? wall : NEAR_COLORS[style] ? new THREE.Color(NEAR_COLORS[style]).multiply(wall) : wall;
+    const rec = { b, style, kind, wall, near, skin: mat?.skin || 0, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7, shed: style === 'house' && shed, lot, fronts: fronts.get(b) };
     if (!(style === 'house' && m < 0.5) && kind !== 'roof' && b.H - m >= 1.2) {
       const { F, floors, gh, fh } = facadeSpec(rec, rng(rec.seed * 13 + 5));
       const pod = b.H >= 30 && floors >= 8 && !b.h?.length && m < 0.5 && area > 300 && insetRing(toRing(b.p, true), 1.6) ? gh + fh : 0;

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { bakeSkins } from './skins.js';
 
+// Hash adapted from David Hoskins, "Hash without Sine" (MIT); see THIRD_PARTY_NOTICES.md.
 const COMMON = `
 uniform vec2 uTile;
 varying vec2 vUv;
@@ -21,45 +23,6 @@ float nz( vec2 uv, vec2 freq, vec2 shift ) {
 float nz( vec2 uv, float freq ) { return nz( uv, vec2( freq ), vec2( 0. ) ); }
 float grain( vec2 uv, float f ) { return .58 * nz( uv, vec2( f ), vec2( 0. ) ) + .29 * nz( uv, vec2( f * 2.13 ), vec2( 7. ) ) + .13 * nz( uv, vec2( f * 4.43 ), vec2( 3. ) ); }
 mat2 rot( float a ) { float c = cos( a ), s = sin( a ); return mat2( c, s, -s, c ); }
-`;
-
-// Flemish bond in elevation. Course layout, clay and lime-mortar finish adapted from glsl-studies
-// construction/08 Flemish brick bond (MIT). Credits: https://github.com/gokayfem/glsl-studies/blob/main/credit.md#shader-construction-lib-08-flemish-brick-bond
-// Hash adapted from David Hoskins, "Hash without Sine" (MIT); see THIRD_PARTY_NOTICES.md.
-const BRICK = `
-const float COURSE = .337, MODULE = 1.26;
-float box( vec2 p, vec2 h, float r ) { vec2 q = abs( p ) - h + r; return length( max( q, 0. ) ) + min( max( q.x, q.y ), 0. ) - r; }
-void main() {
-  vec2 uv = vUv, p = uv * uTile;
-  float row = floor( p.y / COURSE );
-  float off = .63 * mod( row, 2. );
-  float cell = floor( ( p.x - off ) / MODULE );
-  float phase = p.x - off - cell * MODULE;
-  bool header = phase >= .84;
-  float x0 = off + cell * MODULE + ( header ? .84 : 0. ), x1 = off + cell * MODULE + ( header ? 1.26 : .84 );
-  float seed = hash( vec2( mod( cell, 2. ) * 3. + ( header ? 1. : .17 ), row ) );
-  vec2 q = p - vec2( .5 * ( x0 + x1 ), ( row + .5 ) * COURSE );
-  q.y += .0048 * sin( q.x * 17. + seed * 37. );
-  float d = box( q, vec2( .5 * ( x1 - x0 ) - .016, COURSE * .5 - .017 ), .018 + .011 * seed );
-  float sand = nz( uv, 142. ), coarse = grain( uv, 23. );
-  vec3 col;
-  float h;
-  if ( d > 0. ) {
-    col = vec3( .72, .665, .535 ) * ( .80 + .20 * coarse ) + .09 * smoothstep( .74, .89, sand );
-    h = .15 + .1 * sand;
-  } else {
-    float fire = grain( fract( uv + seed * .37 ), 4.3 );
-    float drag = nz( uv, vec2( 13., 79. ), vec2( 0., 3.4 * nz( uv, 4. ) ) );
-    vec3 clay = mix( vec3( .59, .236, .132 ), vec3( .80, .465, .273 ), .52 * seed + .48 * fire );
-    if ( header ) clay = mix( clay, vec3( .30, .252, .236 ), .24 + .51 * fire );
-    float inclusions = smoothstep( .76, .89, sand ) * smoothstep( .37, .66, coarse );
-    float pits = smoothstep( .70, .87, coarse + .12 * sand );
-    clay *= .78 + .19 * fire + .11 * drag + .08 * sand - .17 * pits;
-    col = clay + .14 * inclusions;
-    h = .55 + .45 * smoothstep( 0., .02, -d ) - .1 * pits + .05 * drag;
-  }
-  gl_FragColor = vec4( clamp( col, 0., 1. ), clamp( h, 0., 1. ) );
-}
 `;
 
 // Running-bond porphyry setts. Sett profile, stone palette and joint bed adapted from glsl-studies
@@ -185,9 +148,10 @@ function bake(renderer, body, w, h, tile, aniso = 8) {
 
 export function bakeTextures(renderer) {
   const out = {};
-  for (const [key, body, w, h, tile] of [['brick', BRICK, 512, 256, [2.52, 1.348]], ['cobble', COBBLE, 512, 512, [2.76, 3.24]], ['curtain', CURTAIN, 512, 512, [5.04, 4.2]], ['ground', GROUND, 512, 512, [3, 3]], ['wear', WEAR, 512, 512, [24, 24]]]) {
+  for (const [key, body, w, h, tile] of [['cobble', COBBLE, 512, 512, [2.76, 3.24]], ['curtain', CURTAIN, 512, 512, [5.04, 4.2]], ['ground', GROUND, 512, 512, [3, 3]], ['wear', WEAR, 512, 512, [24, 24]]]) {
     const size = new THREE.Vector2(...tile);
     out[key] = { tex: bake(renderer, body, w, h, size, key === 'ground' || key === 'wear' ? 2 : 8), tile: size };
   }
+  bakeSkins(renderer);
   return out;
 }
