@@ -122,6 +122,7 @@ TAG_FIXES = {
     98824380: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: same
     98824399: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: same
     98824408: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: same
+    1537359319: {"building:levels": "6", "height": "32"},  # The Edge: six storeys over 5 m slab to slab, topped out Nov 2026 (Axiom Builders)
 }
 AUTHORED_PATHS = [{"t": "path", "w": 2, "p": [1497.5, 1147.7, 1515, 1160, 1528, 1172, 1536, 1186, 1538, 1199.6], "s": "dirt"}]
 
@@ -476,7 +477,7 @@ STOP_FIXES = [(r"\s*\((?:NB|SB|EB|WB)\)", ""), (r"\bAvenue\b", "Ave"), (r"\bBoul
 
 
 def bus_stops(elements):
-    """Bus stops as [{n, x, z, ref}]: OSM bus_stop nodes clustered into one stop per stop pair (both sides of
+    """Bus stops as [{n, x, z, ref, sh}]: OSM bus_stop nodes clustered into one stop per stop pair (both sides of
     the road) and one for all of UBC Exchange's bays. Each stop sits on its pole nearest the cluster's middle."""
     poles = []
     for e in elements:
@@ -491,7 +492,7 @@ def bus_stops(elements):
             name = re.sub(pat, rep, name)
         if name.startswith("UBC Exchange"):
             name = "UBC Exchange"
-        poles.append({"n": name.strip(), "x": x, "z": z, "ref": tags.get("ref", "")})
+        poles.append({"n": name.strip(), "x": x, "z": z, "ref": tags.get("ref", ""), "sh": tags.get("shelter") == "yes"})
     parent = list(range(len(poles)))
     key = lambda n: frozenset(n.split(" at "))
 
@@ -518,7 +519,7 @@ def bus_stops(elements):
         cx, cz = sum(p["x"] for p in g) / len(g), sum(p["z"] for p in g) / len(g)
         pole = min(g, key=lambda p: math.hypot(p["x"] - cx, p["z"] - cz))
         refs = sorted(p["ref"] for p in g if p["ref"])
-        stops.append({"n": names[0], "x": round(pole["x"], 1), "z": round(pole["z"], 1), **({"ref": refs[0]} if refs else {})})
+        stops.append({"n": names[0], "x": round(pole["x"], 1), "z": round(pole["z"], 1), **({"ref": refs[0]} if refs else {}), **({"sh": 1} if pole["sh"] else {})})
     stops.sort(key=lambda s: s["n"])
     print(f"{len(poles)} bus stop poles -> {len(stops)} stops")
     return stops
