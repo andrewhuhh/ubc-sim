@@ -5,6 +5,7 @@ import { addLandmarks, landmarkPoi } from '../landmarks/landmarks.js';
 import { prepareNorthShore } from '../landmarks/northshore.js';
 import { addTerraces } from '../landmarks/terraces.js';
 import { addSites } from '../landmarks/sites.js';
+import { prepareMacInnes, addMacInnes } from '../landmarks/macinnes.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { addVegetation, pruneRealTrees } from './vegetation.js';
@@ -432,6 +433,7 @@ export function buildWorld(data, renderer) {
 
   const special = DISTRICT === 'ubc' ? addLandmarks.prepare(data) : { style: () => null, skip: () => false, labelHeight: (b) => b.H };
   if (DISTRICT === 'ubc') prepareNorthShore(data);
+  if (DISTRICT === 'ubc') prepareMacInnes(data);
   initClearance(data);
   const supports = planSupports(data);
   const lots = indexLots(data.lots, data.buildings);
@@ -454,6 +456,7 @@ export function buildWorld(data, renderer) {
   for (const o of group.children.slice(before)) o.traverse((m) => { if (m.isMesh) far.add([m]); });
   bootMark('landmarks', group);
   if (DISTRICT === 'ubc') addSites({ data, group, paint: paintMaterial });
+  if (DISTRICT === 'ubc') addMacInnes({ data, group, paint: paintMaterial });
   bootMark('sites', group);
   if (DISTRICT === 'ubc') addTerraces({ data, group, paint: paintMaterial });
 

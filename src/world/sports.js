@@ -15,12 +15,15 @@ const C = {
   dirt: new THREE.Color('#b78a5f'), infield: new THREE.Color('#6eae54'), lane: new THREE.Color('#f1ece4'),
   post: new THREE.Color('#e9e9e4'), net: new THREE.Color('#d6d8d6'), dark: new THREE.Color('#2b2f32'), steel: new THREE.Color('#8b9298'),
   rim: new THREE.Color('#d8632b'), pad: new THREE.Color('#2f5f9e'), table: new THREE.Color('#25587b'), fence: new THREE.Color('#7d8488'),
+  turf: new THREE.Color('#3f9438'), turfStripe: new THREE.Color('#479c3f'),
 };
+/** Pitches lined as several small-sided fields across their length instead of one, by OSM name: how many. */
+const SPLIT = { 'MacInnes Family Field': 3 };
 const UP = [0, 1, 0];
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 /** Oriented box of a ring, long side first: centre, unit long axis, length and width. PCA for fan shapes, else the tightest edge-aligned box. */
-function fit(p, pca) {
+export function fit(p, pca) {
   const n = p.length / 2;
   let cx = 0, cz = 0;
   for (let i = 0; i < p.length; i += 2) { cx += p[i]; cz += p[i + 1]; }
@@ -98,7 +101,7 @@ function framer(T, o) {
       T.d.poly(st.map(([s, t]) => P(s, t, y)), UP, col);
     },
     stripes(L, W, n) {
-      for (let i = 0; i < n; i += 2) f.rect(-L / 2 + (L * i) / n, -W / 2, -L / 2 + (L * (i + 1)) / n, W / 2, C.stripe);
+      for (let i = 0; i < n; i += 2) f.rect(-L / 2 + (L * i) / n, -W / 2, -L / 2 + (L * (i + 1)) / n, W / 2, o.stripe || C.stripe);
     },
     rod(a, b, r, col, base) {
       const [ax, az] = w(a[0], a[2]), [bx, bz] = w(b[0], b[2]);
@@ -409,9 +412,18 @@ export function addSports({ data, group, paint, drape }) {
       t.d = drape(t);
       tiles.set(key, t);
     }
-    const T = tiles.get(key), f = framer(T, o), { L, W } = o;
+    const turf = a.s === 'artificial_turf' && !ball;
+    const T = tiles.get(key), f = framer(T, turf ? { ...o, stripe: C.turfStripe } : o), { L, W } = o;
     T.at.push([o.x, o.z, Math.hypot(L, W) / 2]);
-    if (sp === 'soccer' || sp === 'multi') { if (L > 30 && W > 20) soccer(f, L, W); }
+    if (turf) f.rect(-L / 2, -W / 2, L / 2, W / 2, C.turf, FILL - 0.006);
+    if (sp === 'soccer' && SPLIT[a.n]) {
+      const n = SPLIT[a.n];
+      for (let i = 0; i < n; i++) {
+        const off = -L / 2 + (L * (i + 0.5)) / n, g = framer(T, { x: o.x + o.ux * off, z: o.z + o.uz * off, ux: -o.uz, uz: o.ux, stripe: turf && C.turfStripe });
+        soccer(g, W, L / n);
+        f.goals.push(...g.goals);
+      }
+    } else if (sp === 'soccer' || sp === 'multi') { if (L > 30 && W > 20) soccer(f, L, W); }
     else if (sp === 'rugby') { if (L > 70) rugby(f, L, W); }
     else if (sp === 'field_hockey') hockey(f, L, W);
     else if (sp === 'basketball') {
