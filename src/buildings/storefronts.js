@@ -272,7 +272,7 @@ export function addStorefronts({ data, group }) {
         box(frame, x, z, ux, uz, -0.4, 3.85, 0.3, 0.17, stone);
       }
     }
-    const fy0 = top + 0.05, fy1 = fy0 + (w >= 5 ? 0.95 : 0.8), fw = w / 2 + (t.glaze === 'tall' ? 0.6 : 0.15);
+    const fy0 = top + 0.05, fy1 = fy0 + (w >= 8 ? 1.2 : w >= 5 ? 0.95 : 0.8), fw = w / 2 + (t.glaze === 'tall' ? 0.6 : 0.15);
     [x, z] = at(0, 0.16);
     box(frame, x, z, ux, uz, top, fy1 + 0.04, fw, 0.16, fascia);
     box(frame, x, z, ux, uz, top - 0.02, top + 0.06, fw + 0.01, 0.17, accent);
