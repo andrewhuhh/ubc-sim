@@ -18,13 +18,14 @@ const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="curren
 
 const nudges = {
   cast: () => 'Hold ' + (TOUCH ? 'the rod button' : 'the left mouse button') + ' to charge. Release at full power for a perfect cast.',
+  reel: () => 'Hold ' + (TOUCH ? 'the rod button' : 'the left mouse button') + ' to lift the bar and keep the fish inside it. When it runs, let go.',
   planting: () => 'Aim at a drawer to take a seed. Hold a packet from your backpack, then ' + (TOUCH ? 'tap Plant seeds' : 'press ' + K.hint('plant')) + ' on open ground at UBC Farm.',
   wallrun: () => 'Look where you want to run. ' + (TOUCH ? 'Jump' : K.hint('jump')) + ' kicks off with a boost.',
   parcels: () => 'Select a parcel to see what it can hold. Open it, then ' + (TOUCH ? 'tap or swipe' : 'click') + ' the parcel.',
   surf: () => 'Perfect casts fly furthest. The tide drags the sinker, so tap to keep the line tight or it snags. Best on sand.',
   jig: () => 'Tap to hop the jig. Fish bite as it drops. Left too long it sinks and snags. Striking a nibble breaks your streak.',
   redline: () => 'Hold through runs to keep tension in the red band. Snagged? Hold in the red to rip the braid free.',
-  predator: () => 'Salt water only, and it casts half again as far. The live bait swims the float around. Legendaries take hooked fish far more often.',
+  predator: () => 'Salt water only, and it casts half again as far. The live bait swims free on the line. Legendaries take hooked fish far more often.',
   glass: () => 'Tap in a steady beat to fill the hot hand. A full hand adds one more to your streak. A jerky beat can snag.',
   snag: () => 'Snagged! ' + (TOUCH ? 'Drag the view side to side to pull free, or put the rod away to cut the line.' : 'Sweep the view side to side to pull free, or press ' + K.hint('rod') + ' to cut the line.'),
   fabled: () => 'A Fabled has five stages. Keep it in the bar and sweep the rod against its pull with ' + (TOUCH ? 'the stick' : K.hint('left') + ' ' + K.hint('right')) + '. Pointing with it stalls the reel and strains the line.',

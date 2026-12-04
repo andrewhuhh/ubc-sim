@@ -1,5 +1,5 @@
 import { refresh as refreshKeys } from '../../core/bindings.js';
-import { dateLabel, gameAt, weatherAt, DAY_MS } from '../../core/gametime.js';
+import { dateLabel, gameAt, tideState, weatherAt, DAY_MS } from '../../core/gametime.js';
 import { serverClock } from '../../core/realtime.js';
 import { balance, money, onWallet } from '../../economy/wallet.js';
 import { items, onBag } from '../../economy/inventory.js';
@@ -46,6 +46,7 @@ export class Phone {
     this.status = 'Loading…';
     this.waiting = false;
     this.fun = true;
+    this.direct = false;
     this.fp = null;
     this.named = false;
     this.page = 0;
@@ -54,7 +55,7 @@ export class Phone {
     const fade = '<div class="ph-fade" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
     this.root.innerHTML = [
       '<div class="ph-device" role="dialog" aria-label="Phone">',
-      '<div class="ph-bar"><b class="ph-time">--:--</b><i class="ph-island"></i><span class="ph-stat"><button type="button" class="ph-inbox" aria-label="Notifications">' + icon('inbox', 'sm') + '</button><span class="ph-net" hidden aria-label="Players online">' + icon('users', 'sm') + '<span></span></span></span></div>',
+      '<div class="ph-bar"><b class="ph-time">--:--</b><i class="ph-island"></i><span class="ph-stat"><span class="ph-tide" hidden></span><button type="button" class="ph-inbox" aria-label="Notifications">' + icon('inbox', 'sm') + '</button><span class="ph-net" hidden aria-label="Players online">' + icon('users', 'sm') + '<span></span></span></span></div>',
       '<div class="ph-banner" hidden></div>',
       '<div class="ph-screen">' + fade,
       '<section class="ph-lock" data-screen="lock"><div class="ph-lock-top"><small class="ph-date"></small><b class="ph-clock">--:--</b><span class="ph-weather"></span><span class="ph-online"><i class="ui-dot"></i><span></span></span><p class="ph-note-card"><b>' + esc(ctx.place) + '</b><span>Welcome back.</span></p></div>',
@@ -80,7 +81,7 @@ export class Phone {
     this.widgets.className = 'ph-widgets';
     this.widgets.innerHTML = '<button type="button" class="ph-wid ph-bal"><small>' + icon('wallet', 'sm') + 'Meal plan</small><b></b><svg class="ph-spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path class="line"/></svg><span></span><i></i></button>'
       + '<div class="ph-wid ph-wx"><small>' + esc(ctx.place) + '</small><span class="ph-wx-icon"></span><b class="ph-wx-temp"></b><span class="ph-wx-label"></span><span class="ph-wx-range"></span></div>';
-    this.el = { time: q('.ph-time'), net: q('.ph-net'), inbox: q('.ph-inbox'), date: q('.ph-date'), clock: q('.ph-clock'), weather: q('.ph-weather'), online: q('.ph-online span'), play: q('.ph-lock .ph-go'), wx: this.widgets.querySelector('.ph-wx'), bal: this.widgets.querySelector('.ph-bal'), notes: q('.ph-notes'), empty: q('.ph-empty'), banner: q('.ph-banner') };
+    this.el = { time: q('.ph-time'), net: q('.ph-net'), tide: q('.ph-tide'), inbox: q('.ph-inbox'), date: q('.ph-date'), clock: q('.ph-clock'), weather: q('.ph-weather'), online: q('.ph-online span'), play: q('.ph-lock .ph-go'), wx: this.widgets.querySelector('.ph-wx'), bal: this.widgets.querySelector('.ph-bal'), notes: q('.ph-notes'), empty: q('.ph-empty'), banner: q('.ph-banner') };
     this.notes = [];
     this.unread = 0;
     this.trend = [balance()];
@@ -104,7 +105,7 @@ export class Phone {
     onBag(sync);
     sync();
     for (const v of views) this.body.append(v);
-    q('.ph-homebar').addEventListener('click', () => this.home());
+    q('.ph-homebar').addEventListener('click', () => (this.direct ? this.ctx.putAway() : this.home()));
     this.el.inbox.addEventListener('click', () => this.drag.moved || this.openTray(!this.trayOn));
     q('.ph-grip').addEventListener('click', () => this.drag.moved || this.openTray(false));
     this.drag = {};
@@ -299,11 +300,13 @@ export class Phone {
     this.device.classList.toggle('scrolled', !!s && s.scrollTop > 0);
   }
 
-  openApp(id, topic) {
+  /** direct: opened straight from the game (Esc opens Settings this way), so Esc and the home bar put the phone away instead of going home. */
+  openApp(id, topic, direct = false) {
     const app = this.apps.get(id);
     if (!app) return;
     this.leave();
     this.app = id;
+    this.direct = direct;
     this.title.textContent = app.name;
     this.device.dataset.app = id;
     app.el.hidden = false;
@@ -318,6 +321,7 @@ export class Phone {
     if (this.screen === 'onboard') this.lend(false);
     const app = this.apps.get(this.app);
     this.app = null;
+    this.direct = false;
     delete this.device.dataset.app;
     if (!app) return;
     app.el.hidden = true;
@@ -374,7 +378,9 @@ export class Phone {
       return true;
     }
     if (this.screen !== 'app') return false;
-    if (!this.apps.get(this.app)?.back?.()) this.home();
+    if (this.apps.get(this.app)?.back?.()) return true;
+    if (this.direct) return false;
+    this.home();
     return true;
   }
 
@@ -401,6 +407,13 @@ export class Phone {
     this.el.weather.textContent = w.label + ' · ' + w.temp + '°C';
     this.el.online.textContent = online ? online + ' online' : '';
     this.el.net.hidden = !online;
+    const tide = tideState(now);
+    if (this.tideKey !== tide) {
+      this.tideKey = tide;
+      this.el.tide.hidden = !tide;
+      this.el.tide.title = tide ? (tide === 'high' ? 'High tide' : 'Low tide') : '';
+      this.el.tide.innerHTML = tide ? icon('waves', 'sm') + icon(tide === 'high' ? 'arrow-up' : 'arrow-down', 'sm') : '';
+    }
     this.el.net.lastChild.textContent = online ? Number(online).toLocaleString('en-US') : '';
     const night = hour < 6 || hour >= 20, sky = night && ['clear', 'cloudy'].includes(w.kind) ? 'night' : w.event === 'storm' ? 'storm' : w.kind;
     const wx = this.el.wx, key = sky + '|' + w.temp + '|' + w.label + '|' + gameAt(now).day;

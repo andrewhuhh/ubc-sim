@@ -2,10 +2,17 @@
 // closes; Esc runs the newest one, and an entry that returns false passes Esc to the one below. The base
 // (Settings) runs only when nothing else takes it. A focused text field counts as innermost and only loses
 // focus. This module's listener is registered at import, ahead of every other keydown listener.
+//
+// Only the Esc keydown drives the stack. The browser keeps a locked player's Esc to release the pointer and
+// may never send the keydown, so a release the game didn't ask for counts as Esc only from bare gameplay
+// (nothing on the stack): it opens the base. Every other release is ignored. The release and a keydown that
+// also arrives are one press, in either order, within SAME_PRESS_MS.
+const SAME_PRESS_MS = 500;
 const stack = [];
 let base = null;
 let ours = false;
-let lockEscAt = -1e9;
+let keyAt = -1e9;
+let releaseAt = -1e9;
 
 export function pushEsc(fn) {
   popEsc(fn);
@@ -21,14 +28,6 @@ export function setEscBase(fn) {
   base = fn;
 }
 
-// The browser's own Esc only releases pointer lock, and that release counts as the Esc: one press closes the
-// innermost UI or, with nothing open, opens Settings. lockEscAt keeps the same press from running twice when
-// the keydown also arrives.
-export function escape() {
-  for (let i = stack.length - 1; i >= 0; i--) if (stack[i]() !== false) return;
-  base?.();
-}
-
 export function unlockPointer() {
   if (!document.pointerLockElement) return;
   ours = true;
@@ -42,17 +41,20 @@ addEventListener('keydown', (e) => {
   if (e.code !== 'Escape') return;
   e.preventDefault();
   e.stopImmediatePropagation();
+  const now = performance.now();
+  const sameAsRelease = now - releaseAt < SAME_PRESS_MS;
+  keyAt = now;
   if (e.repeat) return;
   if (isField(e.target)) return e.target.blur();
-  if (performance.now() - lockEscAt < 500) return;
-  if (document.pointerLockElement) lockEscAt = performance.now();
-  escape();
+  if (sameAsRelease) return;
+  for (let i = stack.length - 1; i >= 0; i--) if (stack[i]() !== false) return;
+  base?.();
 }, true);
 
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement) return;
   if (ours) return void (ours = false);
-  if (performance.now() - lockEscAt < 500 || !document.hasFocus()) return;
-  lockEscAt = performance.now();
-  escape();
+  if (stack.length || !document.hasFocus() || performance.now() - keyAt < SAME_PRESS_MS) return;
+  releaseAt = performance.now();
+  base?.();
 });

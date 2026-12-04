@@ -19,6 +19,7 @@ import { merge } from '../kit/clubkit.js';
 import { propMaterial } from '../kit/socialkit.js';
 import { bindings as K } from '../../core/bindings.js';
 import { saves } from '../../net/saves.js';
+import { stat } from '../../core/stats.js';
 import { raceBoard } from '../../net/race.js';
 import { account } from '../../net/account.js';
 import { lapClock } from '../../core/realtime.js';
@@ -259,6 +260,7 @@ export class Meets {
     const prev = this.best[run.route.id]?.t;
     run.prev = prev;
     run.record = prev == null || ms < prev;
+    stat('race.' + run.route.id);
     if (run.record) {
       this.best[run.route.id] = { t: Math.round(ms) };
       saves.set('trials', { ...(saves.get('trials') || {}), [run.route.id]: { t: Math.round(ms) } });

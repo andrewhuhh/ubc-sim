@@ -197,6 +197,7 @@ const phone = new Phone({
   play: () => start(),
   openBag: () => held.open('inventory'),
   isOut: () => held?.active === 'phone',
+  putAway: () => held.close(),
   buzz: (n) => {
     const b = $('phone-btn');
     b.querySelector('.hud-dot').hidden = !n;
@@ -469,8 +470,8 @@ const clubs = UBC ? new Clubs({ raceHud, scene, camera, player: P, physics, pain
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study', 'sport')() });
-const sports = new Sports({ scene, camera, canvas, venues: world.venues, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'paintball', 'driving', 'table', 'held', 'parcel', 'study') });
-for (const p of shops.places) places.add(p);
+const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTiles, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'paintball', 'driving', 'table', 'held', 'parcel', 'study') });
+for (const p of [...shops.places, ...sports.places]) places.add(p);
 places.sort();
 const beaches = addBeaches(data, scene, [
   ...Object.values(ZONES).filter((z) => z.at).map((z) => [...z.at, 10]), ...[...SHOPS, ...CARTS].map((s) => [...s.at, 9]), [...FEST.at, 36], ...DERBY_KEEP,
@@ -527,11 +528,11 @@ function lockIfFree() {
   if (state === 'play' && !busStops.open && !held?.active && !engaged.table()) lockPointer();
 }
 
-function openPhone(app) {
+function openPhone(app, direct = false) {
   if (state !== 'play') return;
   if (!app && calls.call) app = 'call';
   else if (!app && coinFlip.cur?.dir === 'in' && coinFlip.cur.phase === 'ask') app = 'flip';
-  if (app) phone.openApp(app);
+  if (app) phone.openApp(app, undefined, direct);
   else phone.home();
   if (held.open('phone')) phone.seen();
 }
@@ -574,7 +575,7 @@ function lockPointer() {
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement && held?.active) held.close();
 });
-setEscBase(() => { if (state === 'play') openPhone('settings'); });
+setEscBase(() => { if (state === 'play') openPhone('settings', true); });
 let worldDown = null;
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
@@ -590,7 +591,9 @@ addEventListener('mouseup', (e) => {
 const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !study.active && !held?.active && !busStops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
 
 canvas.addEventListener('click', () => {
-  if (state === 'play' && !busStops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
+  if (state !== 'play' || busStops.open || engaged.table() || held.active || document.pointerLockElement) return;
+  quick.free = false;
+  quick.relock();
 });
 
 let dragLook = null;
@@ -1839,7 +1842,7 @@ function frame(now) {
   if (focused() !== focusView) document.body.classList.toggle('focus-view', (hud.focus = focusView = !focusView));
   if (state !== 'intro') {
     minimap.draw(markers(), cam.yaw);
-    labels.update(now, state === 'intro' || interiors.inside);
+    labels.update(now, state === 'intro' || interiors.inside || clubs.indoors);
     locator.update(now);
     updatePrompt();
     hud.update(dt);
