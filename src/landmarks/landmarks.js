@@ -10,10 +10,12 @@ import { libraryMaterial } from '../buildings/materials.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
+import { prepareBlvd, addBlvd } from './blvd.js';
 import { prepareThea, addThea } from './thea.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
 import { CAIRN } from '../activities/clubs/clubdata.js';
+import { prepareNest, addNest } from './nest.js';
 import { addNestPlaza } from './nestplaza.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
@@ -22,7 +24,6 @@ export const CLOCK = [-666.5, -757.4];
 const POND = [-1137, -1020];
 const MOA_HALL = [-1132, -985];
 const CHAN_HALL = { x: -767, z: -1023, r: 21, h: 22 };
-const NEST = [-392, -677];
 const STAND = { x: -128.4, z: 699.7, r0: 124.3, a0: -0.81, a1: -0.18 };
 const SEAT_ROWS = 24, ROW_D = 0.9, ROW_H = 0.42, WALK_H = 1.3, BACK_D = 31.5, BOX_H = 14.5, ROOF_D = 4, ROOF_Y = 18.2;
 
@@ -180,16 +181,7 @@ addLandmarks.prepare = (data) => {
     add(rect(o, s0 - 14, s0 + 14, front - 8, front + 5.2), 14, { skip: true, y: o.y });
   }
 
-  const parts = data.buildings
-    .filter((b) => !b.n && b.H >= 12 && Math.hypot(mean(b.p)[0] - NEST[0], mean(b.p)[1] - NEST[1]) < 30)
-    .map((b) => { const o = obb(b.p); return { b, size: o.L * o.W }; })
-    .sort((a, b) => b.size - a.size)
-    .map((e) => e.b);
-  if (parts.length) {
-    Object.assign(parts[0], { n: 'AMS Student Nest', lh: parts[0].H + 4 });
-    for (const b of parts) b.st = 'glass';
-    plan.nest = parts.map((b) => ({ b, y: baseOf(b) }));
-  }
+  plan.nest = prepareNest(data);
 
   const bowl = data.areas.find((a) => a.n === 'Thunderbird Stadium');
   if (bowl) {
@@ -214,11 +206,12 @@ addLandmarks.prepare = (data) => {
 
   prepareNitobe(data);
   prepareAsianGarden(data);
+  plan.blvd = prepareBlvd(data);
   plan.thea = prepareThea(data);
 
   return {
     style: (b) => b.st || null,
-    skip: (b) => !!b.skip,
+    skip: (b) => !!b.skip || !!b.shell,
     labelHeight: (b) => b.lh || b.H,
   };
 };
@@ -476,10 +469,8 @@ export function addLandmarks({ data, group, paint }) {
   const mats = {
     darkConcrete: libraryMaterial('concrete-board', { color: '#c2bdb2', roughness: 0.92, far: true }),
     darkGlass: M('#2c3843', { roughness: 0.25, metalness: 0.3 }),
-    pv: M('#36404c', { roughness: 0.35, metalness: 0.4 }),
     zinc: M('#79828a', { roughness: 0.5, metalness: 0.35 }),
     glulam: libraryMaterial('wood', { color: '#b98a55', roughness: 0.8, far: true }),
-    teal: M('#5f8d99', { roughness: 0.2, metalness: 0.3 }),
     concrete: libraryMaterial('concrete-board', { color: '#dcd8cf', roughness: 0.9, far: true }),
     stone: libraryMaterial('stone', { color: '#cdc7bb', far: true }),
     metal: M('#b4bcc0', { roughness: 0.4, metalness: 0.55 }),
@@ -615,65 +606,7 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
 
-  for (const [ni, { b, y }] of (plan.nest || []).entries()) {
-    const p = b.p, n = p.length / 2, H = b.H;
-    let area = 0;
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
-    const sgn = area > 0 ? 1 : -1;
-    const tris = (list) => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(list.flat(), 3));
-      g.computeVertexNormals();
-      return g;
-    };
-    const o = obb(p);
-    if (Math.cos(o.a) <= 0) o.a += Math.PI;
-    const ins = (s, t) => inside(p, ...at(o, s, t));
-    const P = (s, yy, t) => { const [x, z] = at(o, s, t); return [x, yy, z]; };
-    const top = y + H, rise = 1.6, D = 4.2, step = 2.5;
-    const slope = [], glass = [];
-    for (let ts = o.W / 2 - 2; ni === 0 && ts - D > -o.W / 2 + 2; ts -= D + 0.4) {
-      const tn = ts - D;
-      const xs = [];
-      for (let s = -o.L / 2 + 2; s + step < o.L / 2 - 2; s += step) xs.push([s, [[s, tn - 1.2], [s + step, tn - 1.2], [s, ts + 1.2], [s + step, ts + 1.2]].every(([qs, qt]) => ins(qs, qt))]);
-      xs.forEach(([s, keep], k) => {
-        if (!keep) return;
-        const s1 = s + step;
-        slope.push(P(s, top, ts), P(s1, top, ts), P(s1, top + rise, tn), P(s, top, ts), P(s1, top + rise, tn), P(s, top + rise, tn));
-        glass.push(P(s, top, tn), P(s1, top + rise, tn), P(s1, top, tn), P(s, top, tn), P(s, top + rise, tn), P(s1, top + rise, tn));
-        if (!xs[k - 1]?.[1]) slope.push(P(s, top, ts), P(s, top + rise, tn), P(s, top, tn));
-        if (!xs[k + 1]?.[1]) slope.push(P(s1, top, ts), P(s1, top, tn), P(s1, top + rise, tn));
-      });
-    }
-    if (slope.length) {
-      merge(mats.pv).add(tris(slope));
-      merge(mats.teal).add(tris(glass));
-    }
-    const W = merge(mats.glulam), Z = merge(mats.zinc);
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
-      const ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, len = Math.hypot(dx, dz);
-      if (len < 8) continue;
-      const ux = dx / len, uz = dz / len, nx = uz * sgn, nz = -ux * sgn;
-      const yaw = -Math.atan2(uz, ux);
-      if (nx < -0.75) {
-        const cnt = Math.floor(len / 6);
-        for (let k = 1; k < cnt; k++) {
-          const u = (k * len) / cnt;
-          for (const o of [-0.35, 0.35]) {
-            W.add(box(0.24, H, 0.5), T(ax + ux * (u + o) + nx * 0.7, y + H / 2, az + uz * (u + o) + nz * 0.7, yaw));
-            colliders.obb(ax + ux * (u + o) + nx * 0.7, az + uz * (u + o) + nz * 0.7, ux, uz, 0.12, 0.25, y, y + H, POST);
-          }
-        }
-        W.add(box(len, 0.6, 0.6), T(ax + ux * len / 2 + nx * 0.7, y + H - 0.3, az + uz * len / 2 + nz * 0.7, yaw));
-      } else if (nx > 0.6) {
-        const th = 0.9, L = 6, dd = new THREE.Vector3(nx * Math.cos(th), -Math.sin(th), nz * Math.cos(th));
-        const uu = new THREE.Vector3(ux, 0, uz), nn = new THREE.Vector3().crossVectors(dd, uu);
-        const m = new THREE.Matrix4().makeBasis(uu, nn, dd).setPosition(ax + ux * len / 2 + dd.x * L / 2, top + 0.4 + dd.y * L / 2, az + uz * len / 2 + dd.z * L / 2);
-        Z.add(box(len + 0.6, 0.3, L), m);
-      }
-    }
-  }
+  const nest = plan.nest ? addNest(plan.nest, { M, mats, merge, box, T, group }) : null;
 
   addNestPlaza({ M, mats, merge, box, T });
 
@@ -905,6 +838,7 @@ export function addLandmarks({ data, group, paint }) {
   const thea = plan.thea ? addThea(plan.thea, { M, T, group }) : null;
   for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
+  const blvd = addBlvd({ list: plan.blvd, group, paint });
 
   return {
     update(dt, time, hour, focus) {
@@ -913,7 +847,9 @@ export function addLandmarks({ data, group, paint }) {
     },
     setGlow(v) {
       clockFace.emissiveIntensity = v * 1.4;
+      nest?.setGlow(v);
       if (fountain) fountain.setGlow(v);
+      blvd.setGlow(v);
       thea?.setGlow(v);
     },
     fountain: fountain && fountain.physics,
