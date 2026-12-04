@@ -76,8 +76,8 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
   const glaze = M('#ffffff', { vertexColors: true, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color('#ffd49a'), emissiveIntensity: 0, side });
   const clad = libraryMaterial('fibre-cement', { vertexColors: true });
   const paints = {
-    panel: [clad, '#7b7577'], frame: [solid, '#eeede8'], roof: [solid, '#dcdcd6'], soffit: [solid, '#e4e0d8'], column: [solid, '#d9d6ce'],
-    saw: [solid, '#efefea'], wood: [solid, '#b07a46'], lawn: [solid, '#5f7f3c'], mullion: [solid, '#4b5257'],
+    panel: [clad, '#8a8385'], frame: [solid, '#eeede8'], roof: [solid, '#dcdcd6'], soffit: [solid, '#e4e0d8'], column: [solid, '#d9d6ce'],
+    saw: [solid, '#efefea'], wood: [solid, '#b07a46'], lawn: [solid, '#5f7f3c'], mullion: [solid, '#4b5257'], chair: [solid, '#9cc43c'],
     win: [glaze, '#8fa8b4'], curtain: [glaze, '#8fa9b6'], sky: [glaze, '#a7c7bb'],
   };
   const m = Object.fromEntries(Object.keys(paints).map((k) => [k, k]));
@@ -227,6 +227,38 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
       if (inMain(x, z) || (garden && inside(garden.p, x, z))) continue;
       steps.add(box(seg, 0.5, 0.55), T(x, gyk + 0.05, z, Math.atan2(dx, dz)));
       colliders.obb(x, z, -dz, dx, seg / 2, 0.28, gyk - 0.2, gyk + 0.3, ARCH, GROUP);
+    }
+  }
+  const PU = [-7.5, 11.5], PV = [-6.2, 0];
+  let lo = Infinity, hi = -Infinity;
+  for (const u of [PU[0], (PU[0] + PU[1]) / 2, PU[1]]) for (const v of PV) { const h = heightAt(...L(u, v)); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  const deck = Math.max(hi + 0.15, y + 0.15), pyaw = Math.atan2(U[0], U[1]);
+  const [pcx, pcz] = L((PU[0] + PU[1]) / 2, (PV[0] + PV[1]) / 2), plen = PU[1] - PU[0], pw = PV[1] - PV[0];
+  if (deck - lo < 3.5) {
+    merge(mats.concrete).add(box(pw, deck - lo + 0.4, plen), T(pcx, (deck + lo - 0.4) / 2, pcz, pyaw));
+    colliders.obb(pcx, pcz, U[0], U[1], plen / 2, pw / 2, lo - 0.4, deck, ARCH, GROUP);
+    for (let s = 0, n = Math.ceil((deck - lo) / 0.17); s < n; s++) {
+      const [sx, sz] = L(PU[1] + 0.2 + s * 0.32, (PV[0] + PV[1]) / 2 - 0.4), top = deck - s * ((deck - lo) / n);
+      if (top < heightAt(sx, sz) - 0.05) break;
+      merge(mats.concrete).add(box(pw - 0.8, 0.2, 0.34), T(sx, top - 0.1, sz, pyaw));
+      colliders.obb(sx, sz, U[0], U[1], 0.17, (pw - 0.8) / 2, top - 0.3, top, ARCH, GROUP);
+    }
+    const [gx, gz] = L((PU[0] + PU[1]) / 2, PV[0] + 0.05);
+    merge(mats.glass).add(box(0.05, 1.05, plen - 0.2), T(gx, deck + 0.52, gz, pyaw));
+    merge(mats.metal).add(box(0.07, 0.07, plen - 0.2), T(gx, deck + 1.05, gz, pyaw));
+    colliders.obb(gx, gz, U[0], U[1], plen / 2, 0.05, deck, deck + 1.05, POST, GROUP);
+    const [ex, ez] = L(PU[0] + 0.05, (PV[0] + PV[1]) / 2);
+    merge(mats.glass).add(box(pw, 1.05, 0.05), T(ex, deck + 0.52, ez, pyaw));
+    colliders.obb(ex, ez, U[0], U[1], 0.05, pw / 2, deck, deck + 1.05, POST, GROUP);
+    for (let k = 0; k < 4; k++) {
+      const [tx, tz] = L(PU[0] + 2.5 + k * 4.2, -3.2);
+      put(m.frame, new THREE.CylinderGeometry(0.4, 0.4, 0.05, 10), T(tx, deck + 0.74, tz));
+      put(m.mullion, new THREE.CylinderGeometry(0.04, 0.04, 0.72, 5), T(tx, deck + 0.36, tz));
+      for (let c = 0; c < 4; c++) {
+        const a = (c * Math.PI) / 2 + k, cx = tx + Math.cos(a) * 0.7, cz = tz + Math.sin(a) * 0.7;
+        put(m.chair, box(0.42, 0.45, 0.42), T(cx, deck + 0.23, cz, -a));
+        put(m.chair, box(0.42, 0.45, 0.06), T(cx + Math.cos(a) * 0.2, deck + 0.68, cz + Math.sin(a) * 0.2, -a + Math.PI / 2));
+      }
     }
   }
   const wcols = [];
