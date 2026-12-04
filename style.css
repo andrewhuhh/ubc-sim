@@ -607,8 +607,9 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 #fish-reel.ink .fr-track::after { opacity: 1; }
 #fish-reel.warn .fr-track { outline: var(--ui-bw-strong) solid var(--ui-gold); }
 #fish-reel.run .fr-track, #fish-reel.thrash .fr-track { outline: var(--ui-bw-strong) solid var(--ui-red); }
-.fr-zone { position: absolute; left: var(--ui-s0); right: var(--ui-s0); border-radius: var(--ui-r-pill); background: rgba(168, 230, 160, 0.55); }
-.fr-zone.on { background: rgba(140, 230, 120, 0.95); }
+.fr-zone { position: absolute; left: var(--ui-s0); right: var(--ui-s0); border-radius: var(--ui-r-pill); background: color-mix(in srgb, var(--tier) 60%, transparent); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--tier); transition: background var(--ui-dur-2); }
+.fr-zone.on { background: color-mix(in srgb, var(--tier) 90%, var(--ui-hud-ink)); }
+#fish-reel.tier4 .fr-zone, #fish-reel.tier5 .fr-zone { box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--tier), 0 0 var(--ui-s2) var(--tier); }
 .fr-fish { position: absolute; left: 50%; width: var(--ui-s6); line-height: 0; color: var(--ui-hud-ink); transform: translate(-50%, 50%); filter: drop-shadow(0 0 var(--ui-s0) var(--tier, var(--ui-hud-ink))) var(--ui-hud-drop); pointer-events: none; }
 .fr-fish svg { width: 100%; height: auto; fill: currentColor; }
 .fr-phase { display: none; position: absolute; left: calc(var(--ui-s7) + var(--ui-s4) + var(--ui-s0)); bottom: calc(var(--ui-s5) * -1 + var(--ui-s4)); flex-direction: column-reverse; align-items: center; gap: var(--ui-s1); }
