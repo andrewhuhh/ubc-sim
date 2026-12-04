@@ -15,6 +15,7 @@ import { prepareBlvd, addBlvd } from './blvd.js';
 import { prepareThea, addThea } from './thea.js';
 import { prepareRecCentre, addRecCentre } from './reccentre.js';
 import { prepareGreenCollege, addGreenCollege } from './greencollege.js';
+import { prepareBrock, addBrock } from './brock.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
 import { mean, inside, obb, at, rect, Merge, T } from './shapes.js';
@@ -194,6 +195,7 @@ addLandmarks.prepare = (data) => {
   plan.thea = prepareThea(data);
   plan.rec = prepareRecCentre(data);
   prepareGreenCollege(data);
+  plan.brock = prepareBrock(data);
 
   return {
     style: (b) => b.st || null,
@@ -872,6 +874,7 @@ export function addLandmarks({ data, group, paint }) {
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
   const blvd = addBlvd({ list: plan.blvd, group, paint });
   addGreenCollege(data, group);
+  const brock = plan.brock ? addBrock(plan.brock, { M, box, T, group }) : null;
 
   return {
     update(dt, time, hour, focus) {
@@ -885,6 +888,7 @@ export function addLandmarks({ data, group, paint }) {
       if (fountain) fountain.setGlow(v);
       blvd.setGlow(v);
       thea?.setGlow(v);
+      brock?.setGlow(v);
     },
     fountain: fountain && fountain.physics,
   };
