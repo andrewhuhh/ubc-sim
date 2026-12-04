@@ -42,8 +42,8 @@ const groups = [
         'Balls lie on the centre spots at MacInnes Field, South Turf and the Totem Park pitch. Run into one to dribble it.',
         TOUCH ? 'Tap the ball button to kick where you look, and hold it to kick harder. Jump into a high ball to head it.' : 'Use {kick} to kick where you look, and hold it to kick harder. Jump into a high ball to head it.'],
       ['shoot', 'Shoot a basket', 'ball', 'Pickup basketball', 'Hold · Release',
-        'Basketballs lie on the free-throw lines at the Nest court and the Totem Park court. Use {interact} to pick one up or put it down.',
-        TOUCH ? 'Face the hoop and tap the ball button to shoot. Hold it a moment before letting go for a clean shot.' : 'Face the hoop and use {kick} to shoot. Hold it a moment before letting go for a clean shot.'],
+        'Basketballs lie on the free-throw lines at the Nest court and the Totem Park court. Use {interact} to pick one up or put it down. Move on the court to dribble.',
+        (TOUCH ? 'Look at the hoop and hold the ball button' : 'Look at the hoop and hold {kick}') + '. Let go on the white mark; it sits higher the further out you are. Run into a player with the ball to steal it, or jump at a shot to block it.'],
     ],
   },
   {
