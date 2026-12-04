@@ -3,7 +3,8 @@
 // Every call fails soft: without the API (a static server, an outage) the game stays local-only.
 import { store } from '../core/store.js';
 import { note } from '../core/diag.js';
-import { API, PROTOCOL, SIGNIN_PARAM, cleanName, cleanLook } from './protocol.js';
+import { API, PROTOCOL, SIGNIN_PARAM, cleanName, cleanLook, placeholderName } from './protocol.js';
+import { blockedName } from './namefilter.js';
 import { serverClock } from '../core/realtime.js';
 
 export const account = { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false };
@@ -61,7 +62,7 @@ function named(acc) {
  * later names go through rename). Local storage stays the copy the game reads.
  */
 export function saveProfile(look) {
-  const name = !account.name && cleanName(look?.name), clean = cleanLook(look);
+  const name = placeholderName(account.name) && !placeholderName(look?.name) && cleanName(look?.name), clean = cleanLook(look);
   if (!name && !clean) return;
   store.set('profile', { ...store.get('profile', null), dirty: true });
   profileBody = { ...(name ? { name } : {}), ...(clean ? { look: clean } : {}) };
@@ -75,6 +76,7 @@ export function saveProfile(look) {
 export async function rename(raw, dry = false) {
   const name = cleanName(raw);
   if (!name) return { ok: false, error: 'bad_name' };
+  if (placeholderName(name) || blockedName(name)) return { ok: false, error: 'name_blocked' };
   if (!account.online) return { ok: true, name };
   const r = await call('PUT', '/profile', dry ? { name, dry } : { name }).catch(() => null);
   if (!r?.ok) {

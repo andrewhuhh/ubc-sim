@@ -9,7 +9,8 @@ import { Physics } from './world/physics.js';
 import { placeIndex, addMapPlaces, addShopPlaces, SPAWN_POINTS, FIRST_SPAWN } from './world/places.js';
 import { groundQueries, pickSpawn } from './world/ground.js';
 import { Avatar, makeBike } from './player/avatar.js';
-import { randomLook } from './player/look.js';
+import { randomLook, starterLook } from './player/look.js';
+import { placeholderName } from './net/protocol.js';
 import { Flashlight, Beam } from './player/flashlight.js';
 import { weatherMix, blend } from './render/weathermix.js';
 import { guardKeys } from './core/keyguard.js';
@@ -187,7 +188,7 @@ const savedLook = store.get('look', null);
 const remoteLook = connect();
 const cloudSave = remoteLook.then(startSaves);
 const firstRun = !store.get('profile', null)?.onboarded && !savedLook;
-let draft = { ...(savedLook || randomLook()), name: savedLook?.name || 'Thunderbird' };
+let draft = { ...(savedLook || randomLook()), name: savedLook?.name || '' };
 let drafted = false, booted = false, selfie = false, started = false;
 const myLook = () => (booted ? avatar.look : draft);
 const tips = new Tips(openGuide);
@@ -201,7 +202,8 @@ const phone = new Phone({
   pov: () => !!VIEWS[cam.view].fp,
   setPov: (fp) => setOption('view', fp ? VIEWS.findIndex((v) => v.fp) : VIEWS[cam.view].fp ? 0 : cam.view),
   spawn: () => 'Spawn at ' + spawnAt.label,
-  play: () => start(),
+  dressRandom: () => updateLook(starterLook(myLook().name)),
+  play: () => start(true),
   openBag: () => held.open('inventory'),
   isOut: () => held?.active === 'phone',
   putAway: () => held.close(),
@@ -383,6 +385,9 @@ if (remote) {
     if (firstRun) phone.lockscreen();
   }
 }
+const askName = () => { if (!started && phone.screen === 'lock' && placeholderName((account.online && account.name) || myLook().name)) phone.askName(); };
+askName();
+remoteLook.then(askName);
 const avatar = new Avatar(draft);
 avatar.floorAt = (x, z, y) => {
   const h = heightAt(x, z), g = physics.groundAt(x, z, y + 0.4, h);
@@ -549,8 +554,9 @@ function openPhone(app, direct = false) {
   if (held.open('phone')) phone.seen();
 }
 
-function start() {
-  if (state !== 'intro') return;
+/** onboarded: called by the phone once the player has a name, or by tools; anything else waits while the onboarding is up. */
+function start(onboarded = false) {
+  if (state !== 'intro' || (phone.screen === 'onboard' && !onboarded)) return;
   started = true;
   store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
@@ -1906,7 +1912,7 @@ if (graphics.preset === 'auto' && !graphics.bench && !PINNED) {
 phone.setStatus('', true);
 loaded();
 phone.rise();
-bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
+bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
 remoteLook.then(() => { if (account.online) study.load(); });
 setProgress(1);
 const here = () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' });
