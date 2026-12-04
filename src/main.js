@@ -1347,6 +1347,7 @@ phone.addApp({
     }
   },
   back: () => loadedGuide?.guideBack(phone.apps.get('tips').el),
+  up: () => loadedGuide?.guideUp(phone.apps.get('tips').el),
 });
 const speedFx = new SpeedFx();
 const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
