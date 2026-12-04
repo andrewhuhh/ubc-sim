@@ -11,6 +11,7 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.2",
     "@napi-rs/canvas": "^1.2.1",
+    "esbuild": "0.28.2",
     "vitest": "~4.1.0",
     "wrangler": "^4.170.0"
   },

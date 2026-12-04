@@ -4,18 +4,66 @@
 // A request for an older release's file reaches the Worker (server/index.js). Workers Builds runs this last in the
 // wrangler.jsonc build (WORKERS_CI_COMMIT_SHA is set there); locally it does nothing unless PIN_RELEASE=1, and --clean
 // undoes it. node tools/pin-check.mjs checks it.
+// hashRelease then bundles src/ into one minified module and copies three.js and every data file to h/<name>.<hash>,
+// named by content and served immutable, so a deploy only re-downloads what changed. index.html loads the bundle,
+// preloads it with three.js and the campus data, and carries the data names for fetchRelease (src/core/loading.js).
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const PINNED = ['src', 'data', 'assets', 'vendor', 'style.css', 'ui.css', 'touch.css'];
 const BASE = /\n\s*<base href="\/r\/[^"]*">/;
 const CHARSET = '<meta charset="utf-8">';
+const ENTRY = '<script type="module" src="src/main.js"';
+const THREE = '"three": "./vendor/three.module.min.js"';
+const RELEASE = /\n\s*<!--release-->[\s\S]*?<!--\/release-->/;
+const PRELOAD = ['data/campus.json', 'data/lots.json', 'data/terrain.bin'];
 
 export function unpin(root) {
   fs.rmSync(path.join(root, 'r'), { recursive: true, force: true });
+  fs.rmSync(path.join(root, 'h'), { recursive: true, force: true });
   const html = path.join(root, 'index.html');
-  fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(BASE, ''));
+  fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(BASE, '').replace(RELEASE, '')
+    .replace(/<script type="module" src="\/h\/main\.[0-9a-f]+\.js"/, ENTRY)
+    .replace(/"three": "\/h\/three\.module\.min\.[0-9a-f]+\.js"/, THREE));
+}
+
+const digest = (buf) => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 12);
+
+/** Copies `buf` to h/<dir>/<name>.<hash><ext> under `root` and returns its site path. */
+function hashed(root, rel, buf) {
+  const ext = path.extname(rel), out = 'h/' + rel.slice(0, -ext.length) + '.' + digest(buf) + ext;
+  fs.mkdirSync(path.dirname(path.join(root, out)), { recursive: true });
+  fs.writeFileSync(path.join(root, out), buf);
+  return '/' + out;
+}
+
+const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+
+export async function hashRelease(root) {
+  const html = path.join(root, 'index.html'), src = fs.readFileSync(html, 'utf8');
+  if (!src.includes(ENTRY) || !src.includes(THREE)) throw new Error('pin-release: index.html has no ' + ENTRY + ' or ' + THREE);
+  const { build } = await import('esbuild');
+  const out = await build({
+    entryPoints: [path.join(root, 'src/main.js')], bundle: true, format: 'esm', target: 'es2022', minify: true, keepNames: true,
+    external: ['three', 'trystero'], write: false, logLevel: 'error', legalComments: 'none',
+  });
+  const main = hashed(root, 'main.js', Buffer.from(out.outputFiles[0].contents));
+  const three = hashed(root, 'three.module.min.js', fs.readFileSync(path.join(root, 'vendor/three.module.min.js')));
+  const files = {};
+  for (const f of walk(path.join(root, 'data'))) {
+    const rel = path.relative(root, f).split(path.sep).join('/');
+    files[rel] = hashed(root, rel, fs.readFileSync(f));
+  }
+  const tags = [
+    '<script type="application/json" id="release-files">' + JSON.stringify(files) + '</script>',
+    ...[main, three].map((u) => '<link rel="modulepreload" href="' + u + '">'),
+    ...PRELOAD.filter((f) => files[f]).map((f) => '<link rel="preload" as="fetch" crossorigin="anonymous" href="' + files[f] + '">'),
+  ];
+  fs.writeFileSync(html, src.replace(ENTRY, '<script type="module" src="' + main + '"').replace(THREE, '"three": "' + three + '"')
+    .replace(/(<base href="[^"]*">)/, '$1\n  <!--release-->' + tags.join('') + '<!--/release-->'));
+  return { main, three, files: Object.keys(files).length };
 }
 
 export function pin(root, sha) {
@@ -37,6 +85,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   } else {
     const { sha } = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
     pin(ROOT, sha);
-    console.log('pin-release: page pinned to r/' + sha + '/');
+    const { main, files } = await hashRelease(ROOT);
+    console.log('pin-release: page pinned to r/' + sha + '/, bundle ' + main + ', ' + files + ' data files hashed');
   }
 }
