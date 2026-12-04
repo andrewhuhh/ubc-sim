@@ -73,6 +73,10 @@ export class Clubs {
     return this.list.some((c) => c.loaned);
   }
 
+  get indoors() {
+    return !!this.archery.built && this.archery.inRoom(this.ctx.player.pos);
+  }
+
   remote(d, id, peer) {
     const s = Number(d?.s);
     if (!peer || !Number.isFinite(s) || s <= 0) return;

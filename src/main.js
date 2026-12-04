@@ -1836,7 +1836,7 @@ function frame(now) {
   if (focused() !== focusView) document.body.classList.toggle('focus-view', (hud.focus = focusView = !focusView));
   if (state !== 'intro') {
     minimap.draw(markers(), cam.yaw);
-    labels.update(now, state === 'intro' || interiors.inside);
+    labels.update(now, state === 'intro' || interiors.inside || clubs.indoors);
     locator.update(now);
     updatePrompt();
     hud.update(dt);
