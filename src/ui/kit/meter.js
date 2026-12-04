@@ -2,7 +2,7 @@
 export const pingPong = (t, fill) => 1 - Math.abs(((t / fill) % 2) - 1);
 
 /**
- * The hold-to-power meter (a fishing cast, a basketball shot): a labelled bar filling 0 to 1 with an optional mark for
+ * The hold-to-power meter (a fishing cast): a labelled bar filling 0 to 1 with an optional mark for
  * the best release, `{ at, tol }` as the mark's centre and half-width. It reads hot while the power is on the mark.
  */
 export class PowerMeter {
