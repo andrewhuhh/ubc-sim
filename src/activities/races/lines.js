@@ -18,6 +18,7 @@ import { addAnchor } from '../../world/anchors.js';
 import { colliders, ARCH } from '../../world/colliders.js';
 import { bindings as K } from '../../core/bindings.js';
 import { saves } from '../../net/saves.js';
+import { stat } from '../../core/stats.js';
 import { raceBoard } from '../../net/race.js';
 import { account } from '../../net/account.js';
 import { clock, lapClock } from '../../core/realtime.js';
@@ -189,6 +190,7 @@ export class ParkourLines {
   find(l) {
     this.found.add(l.id);
     saves.set('lines', { found: [...this.found] });
+    stat('lines.found');
     this.mark(l);
     this.ctx.toast('Found a line · ' + l.name, 3200, 'prize');
   }
@@ -282,6 +284,7 @@ export class ParkourLines {
     const prev = this.best[run.route.id]?.t;
     run.prev = prev;
     run.record = prev == null || ms < prev;
+    stat('race.' + run.route.id);
     if (run.record) {
       this.best[run.route.id] = { t: Math.round(ms) };
       saves.set('trials', { ...(saves.get('trials') || {}), [run.route.id]: { t: Math.round(ms) } });

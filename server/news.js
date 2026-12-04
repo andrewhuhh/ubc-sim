@@ -2,7 +2,7 @@
 // paintball tags (server/region.js) and races with two or more racers (server/race.js) all reach the room through one entry
 // point, Region.announce(event), an RPC method only Worker code holding the Region's stub can call; no client message
 // reaches it. Events name the player by account (or by name), and the Region announces them only while that player is
-// connected there: { kind: 'fish', account, id, shiny, amb }, { kind: 'casino', account | name, game (a name in NEWS.games), net }
+// connected there: { kind: 'fish', account, id, shiny, kg, amb }, { kind: 'casino', account | name, game (a name in NEWS.games), net }
 // (net cents, over NEWS.minWin), { kind: 'loss', account | name, game, net } (net cents, below -NEWS.minLoss),
 // { kind: 'ko', account | name, whoAccount | who } and { kind: 'race', account | name, route, ms, n }. Frenzy starts ({ kind: 'frenzy', id, start })
 // come from the Region's own alarm on the frenzy schedule and go to everyone in the room, and so do Fabled telegraphs
@@ -11,7 +11,7 @@ import { NEWS, cleanRoom, regionName } from '../src/net/protocol.js';
 import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
 
 /** A landed catch worth announcing (Uncommon to Legendary; a Fabled has its own telegraph), or null; `amb` marks a Legendary that ambushed the player's catch. */
-export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= 1 && FISH[line.id].tier < 5 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny, ...(line.amb ? { amb: 1 } : {}) } : null);
+export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= 1 && FISH[line.id].tier < 5 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny, ...(line.kg > 0 ? { kg: Math.round(line.kg * 100) / 100 } : {}), ...(line.amb ? { amb: 1 } : {}) } : null);
 
 /**
  * The Fabled telegraph for one econ act (economy/actions.js apply), or null. `before` is the meter's line before the act

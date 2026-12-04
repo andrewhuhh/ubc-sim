@@ -421,7 +421,7 @@ export class Region extends DurableObject {
 
   /**
    * The one entry point for room news (server/news.js): an RPC method, so only server code holding this Region's stub
-   * can call it. { kind: 'fish', account, id, shiny, amb }, { kind: 'casino', account | name, game, net }, { kind: 'loss', account | name, game, net } or
+   * can call it. { kind: 'fish', account, id, shiny, kg, amb }, { kind: 'casino', account | name, game, net }, { kind: 'loss', account | name, game, net } or
    * { kind: 'ko', account | name, whoAccount | who } or { kind: 'flip', account, whoAccount, net } (a coin flip duel won
    * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
@@ -446,7 +446,7 @@ export class Region extends DurableObject {
     const c = this.player(e.account, e.name);
     if (!c) return;
     let item = null;
-    if (e.kind === 'fish' && FISH[e.id]?.tier >= 1) item = { k: 'fish', id: e.id, shiny: !!e.shiny, ...(e.amb && FISH[e.id].tier === 4 ? { amb: 1 } : {}) };
+    if (e.kind === 'fish' && FISH[e.id]?.tier >= 1) item = { k: 'fish', id: e.id, shiny: !!e.shiny, ...(e.kg > 0 && e.kg < 1000 ? { kg: Math.round(e.kg * 100) / 100 } : {}), ...(e.amb && FISH[e.id].tier === 4 ? { amb: 1 } : {}) };
     else if (e.kind === 'casino' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net > ROOM_NEWS.minWin) item = { k: 'win', game: e.game, c: e.net };
     else if (e.kind === 'loss' && GAME_NAMES.has(e.game) && Number.isSafeInteger(e.net) && e.net < -ROOM_NEWS.minLoss) item = { k: 'loss', game: e.game, c: -e.net };
     else if (e.kind === 'ko' && PAINTBALL_OPEN) {

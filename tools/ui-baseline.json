@@ -14,14 +14,14 @@
   },
   "style.css": {
     "font-size": 18,
-    "duration": 22,
+    "duration": 21,
     "z-index": 3,
     "spacing": 28,
-    "offset": 21,
-    "size": 80,
+    "offset": 20,
+    "size": 76,
     "radius": 11,
     "font-family": 3,
-    "colour": 259
+    "colour": 232
   },
   "touch.css": {
     "offset": 25,

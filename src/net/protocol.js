@@ -232,7 +232,7 @@ export function cleanSave(blob) {
 // [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view), and
 // [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
 // Roster news is per room; a world-wide feed would come from the Presence object (server/presence.js).
-// [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny },
+// [0, ['e', 'feed', [item, ...]]] the region's room-wide news lines, each with the player's name and code: { k: 'fish', id, shiny, kg },
 // { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js);
 // { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
 // { k: 'fabled', id, zone, st } goes to everyone at once, unbatched: a Fabled (fableddata.js) took a player's Legendary at a coast spot (st 'on'),
