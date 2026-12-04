@@ -213,6 +213,16 @@ describe('course rules', () => {
     expect(crossing({ x: -10, y: 30, z: 0 }, { x: 10, y: 60, z: 0 }, ring)).toBe(-1);
   });
 
+  it('counts a parkour line checkpoint on x and z alone, at any height', () => {
+    for (const id of ['skyline', 'traverse']) {
+      const { seq } = course(id);
+      expect(seq.every((g) => g.y == null && g.band == null)).toBe(true);
+      const g = seq[0];
+      for (const y of [0, g.r, 150]) expect(crossing({ x: g.x - 20, y, z: g.z }, { x: g.x + 20, y, z: g.z }, g)).toBeCloseTo(0.5);
+      expect(crossing({ x: g.x - 20, y: 0, z: g.z + g.r + 1 }, { x: g.x + 20, y: 0, z: g.z + g.r + 1 }, g)).toBe(-1);
+    }
+  });
+
   it('lets a course set its own cap, grace and player limit, and a floor under a gate', () => {
     COURSES.push({ id: 'test-set', name: 'Set', par: 660000, cap: 900000, grace: 300000, max: 20, gates: [[0, 0], { x: 10, z: 0, floor: 3.6 }] });
     const c = course('test-set');

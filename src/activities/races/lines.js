@@ -2,10 +2,11 @@
 // has a map icon or a place until the player finds its start: a chalk tag on the Gage East Tower roof, and a worn rope
 // with a crew hanging out by the Trail 6 lean-tos. Found lines are saved under 'lines'. E at the start joins the line's
 // lobby (activities/races/racing.js: the server's Race object online, a solo lobby offline), the ready key works in the
-// start zone, and the run forces Fun mode on for its length (the camera stays free). Each start sits off the walking
+// start zone, and the run forces Fun mode on for its length (the camera stays free); during the countdown the runner
+// crouches in a set position (prep). Each start sits off the walking
 // routes (racerules.js raceKeep keeps the crowd and generated dressing clear of it) and is marked by the crew, a pole
 // with the line's pennant and a lit lantern. During a run only the next checkpoint shows, as a full-height beam of light
-// (beam.js) with a bright band at an aerial checkpoint's height: pass it within that band. The line's fixed swing
+// (beam.js) from the roof or ground under it; a checkpoint counts on the map (x, z) alone. The line's fixed swing
 // anchors (rooftop masts and tower cranes along Skyline) register in world/anchors.js before traversal builds its anchor
 // grid, and main.js keeps the canopy trees near both lines on every graphics preset (racerules.js nearLine), so ranked
 // runs swing on the same anchors everywhere. While racing, traffic is ghosted for this player.
@@ -83,10 +84,10 @@ export class ParkourLines {
     });
   }
 
-  /** The surface under (x, z) at or below y: the roof there if it is below y, else the ground. */
-  surface(x, z, y) {
+  /** The surface under (x, z): the roof there, else the ground. */
+  surface(x, z) {
     const b = this.ctx.physics.buildingAt(x, z);
-    return b && !b.open && b.top < y + 0.5 ? b.top : ground(x, z);
+    return b && !b.open ? b.top : ground(x, z);
   }
 
   /** A start's marker, readable from a distance: a pole flying the line's pennant toward the first checkpoint, a lit lantern on its arm and a glow at night. */
@@ -195,6 +196,11 @@ export class ParkourLines {
 
   get lobby() {
     return this.racing.lobby;
+  }
+
+  /** Whether the runner holds the set position: the countdown of a run. */
+  get prep() {
+    return this.run?.phase === 'count';
   }
 
   /** What traffic ghosts for: true while this player's run is on. */
@@ -376,10 +382,12 @@ export class ParkourLines {
       if (n !== run.beep && n > 0) {
         run.beep = n;
         raceCue(this.ctx.sound, 'beep');
+        this.ctx.raceHud.count(String(n));
       }
       if (now < run.at) return;
       run.phase = 'go';
       raceCue(this.ctx.sound, 'whistle');
+      this.ctx.raceHud.count('GO');
       for (const c of run.route.crew) c.act = 'cheer';
       if (run.route.crew[0]) this.cast.say(run.route.crew[0], 'Go!', 1500);
     }
@@ -391,7 +399,7 @@ export class ParkourLines {
     const seq = run.route.plan.seq;
     while (run.phase === 'go' && run.k < seq.length && crossing(this.last, P.pos, seq[run.k]) >= 0) this.pass(run);
     const g = run.phase === 'go' && seq[run.k];
-    if (g) this.beam.at(g, this.surface(g.x, g.z, g.y != null ? g.y - (g.band ?? 2.5) : ground(g.x, g.z)), run.route.look.color);
+    if (g) this.beam.at(g, this.surface(g.x, g.z), run.route.look.color);
   }
 
   /** The race HUD: the lobby card, the run's counter, or the result card with the line's board. */

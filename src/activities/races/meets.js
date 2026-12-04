@@ -134,6 +134,11 @@ export class Meets {
     });
   }
 
+  /** Whether the runner holds the set position: the countdown of a foot race. */
+  get prep() {
+    return this.run?.phase === 'count' && this.run.route.def.kind === 'foot';
+  }
+
   /** The lobby the player is in, or null. */
   get lobby() {
     return this.racing.lobby;
@@ -351,10 +356,12 @@ export class Meets {
       if (n !== run.beep && n > 0) {
         run.beep = n;
         raceCue(this.ctx.sound, 'beep');
+        this.ctx.raceHud.count(String(n));
       }
       if (now < run.at) return;
       run.phase = 'go';
       raceCue(this.ctx.sound, run.route.def.kind === 'car' ? 'horn' : 'whistle');
+      this.ctx.raceHud.count('GO');
       run.route.marshal.act = 'cheer';
       this.cast.say(run.route.marshal, 'Go!', 1500);
     }

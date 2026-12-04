@@ -1,6 +1,7 @@
 // The HUD every race shares (activities/races/meets.js, lines.js, rec/stormwall.js): the lobby and result card at the
 // bottom middle (#race-card), the in-race counter at the side (#race-run: a large time over the next checkpoints and
-// the splits, with no background), and quitting: the held `abandon` key, or its hold button on touch (ui/touch.js reads
+// the splits, with no background: bottom right on desktop, over the speed readout, with the tips stacked above it
+// through body.racing and --race-h; the left side on touch), the big 3, 2, 1, GO of a countdown (#race-count), and quitting: the held `abandon` key, or its hold button on touch (ui/touch.js reads
 // #race-run's and #race-card's data-quit). One race owns the HUD at a time: show(by, view) every frame while it has
 // something to show, clear(by) when it has nothing.
 import { bindings as K } from '../core/bindings.js';
@@ -22,6 +23,24 @@ export class RaceHud {
     this.quit = null;
     this.dismiss = null;
     this.held = null;
+  }
+
+  /** Whether the in-race counter is up: new tips wait (ui/tips.js hold) and the tip stack sits above the counter. */
+  get racing() {
+    return !this.run.hidden;
+  }
+
+  /** Shows a countdown tick (a numeral or GO) big in the middle of the screen, in step with its beep. */
+  count(text) {
+    const el = $('race-count');
+    el.textContent = text;
+    el.classList.toggle('go', text === 'GO');
+    el.hidden = false;
+    el.classList.remove('tick');
+    void el.offsetWidth;
+    el.classList.add('tick');
+    clearTimeout(this.countAt);
+    this.countAt = setTimeout(() => { el.hidden = true; }, 950);
   }
 
   /** Whether a race or lobby can be quit now: the `race` key layer's flag. */
@@ -59,6 +78,14 @@ export class RaceHud {
     set($('rc-quit'), 'innerHTML', run ? '' : q);
     for (const el of [this.run, this.card]) delete el.dataset.quit;
     if (quit) (run ? this.run : this.card).dataset.quit = '';
+    this.stack();
+  }
+
+  /** Puts body.racing and the counter's height (--race-h) where the tip stack's CSS reads them. */
+  stack() {
+    const on = !this.run.hidden, h = on ? this.run.offsetHeight + 'px' : '0px';
+    document.body.classList.toggle('racing', on);
+    if (h !== this.h) document.documentElement.style.setProperty('--race-h', (this.h = h));
   }
 
   /** Hides the HUD if `by` owns it. */
@@ -70,6 +97,7 @@ export class RaceHud {
     for (const el of [this.run, this.card]) delete el.dataset.quit;
     delete this.card.dataset.lobby;
     this.held = null;
+    this.stack();
   }
 
   /** The result card's close button or the dismiss key. */

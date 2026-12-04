@@ -11,6 +11,7 @@ export const GAIT = {
   sit: ['sit', 0],
   hero: ['idle', 0, true],
   wave: ['idle', 0],
+  ready: ['ready', 0],
 };
 
 /** Pose keys laid over the idle animation: fists on hips, feet apart, chin up. */
