@@ -109,7 +109,7 @@ export class TouchControls {
   }
 
   key(code, type = 'tap') {
-    if (type !== 'keyup') dispatchEvent(new KeyboardEvent('keydown', { code, key: code, bubbles: true }));
+    if (type !== 'keyup') dispatchEvent(Object.assign(new KeyboardEvent('keydown', { code, key: code, bubbles: true }), { touch: true }));
     if (type !== 'keydown') dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true }));
   }
 
