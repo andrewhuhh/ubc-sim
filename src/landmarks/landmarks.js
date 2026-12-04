@@ -6,6 +6,7 @@ import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
 import { withGlass } from '../render/glass.js';
+import { libraryMaterial } from '../buildings/materials.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
@@ -291,6 +292,10 @@ function canvasTex(w, h, draw, repeat) {
 
 const LEAF = [[0, -1], [0.12, -0.75], [0.28, -0.82], [0.22, -0.38], [0.5, -0.6], [0.56, -0.48], [0.82, -0.52], [0.72, -0.28], [0.86, -0.2], [0.52, 0.08], [0.6, 0.22], [0.08, 0.16], [0.06, 0.55], [-0.06, 0.55], [-0.08, 0.16], [-0.6, 0.22], [-0.52, 0.08], [-0.86, -0.2], [-0.72, -0.28], [-0.82, -0.52], [-0.56, -0.48], [-0.5, -0.6], [-0.22, -0.38], [-0.28, -0.82], [-0.12, -0.75]];
 
+// Flags OSM leaves unnamed, by pole: the BC, Musqueam and UBC trio stands at the Irving K. Barber east entrance since
+// the SUB North Plaza poles came down in 2022 (that plaza's stale pole is dropped), and the fire hall flies Canada's.
+const FLAG_AT = [[-564.7, -799.7, 'ubc'], [-560.8, -792.8, 'musqueam'], [-476.5, -839.8, 'gone'], [451.1, 212.0, 'canada']];
+
 const FLAGS = {
   canada: (g, w, h) => {
     g.fillStyle = '#d52b1e';
@@ -303,7 +308,7 @@ const FLAGS = {
     g.fill();
   },
   bc: (g, w, h) => {
-    const top = h * 0.6;
+    const top = h * 0.42;
     g.fillStyle = '#012169';
     g.fillRect(0, 0, w, top);
     g.lineWidth = top * 0.2;
@@ -318,58 +323,172 @@ const FLAGS = {
     g.fillStyle = '#c8102e';
     g.fillRect(w / 2 - top * 0.1, 0, top * 0.2, top);
     g.fillRect(0, top / 2 - top * 0.1, w, top * 0.2);
-    for (let k = 0; k < 7; k++) {
-      g.fillStyle = k % 2 ? '#ffffff' : '#1a4fa0';
+    g.fillStyle = '#f4b41a';
+    g.fillRect(w / 2 - top * 0.2, top * 0.44, top * 0.4, top * 0.14);
+    g.beginPath();
+    for (let k = 0; k <= 4; k++) g.lineTo(w / 2 - top * 0.2 + (k * top * 0.4) / 4, top * (k % 2 ? 0.36 : 0.26));
+    g.lineTo(w / 2 + top * 0.2, top * 0.46);
+    g.lineTo(w / 2 - top * 0.2, top * 0.46);
+    g.fill();
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, top, w, h - top);
+    const bands = 8, y0 = top + h * 0.04, bh = (h - y0) / bands;
+    g.fillStyle = '#1a4fa0';
+    for (let k = 0; k < bands; k += 2) {
       g.beginPath();
-      const y0 = top + (k * (h - top)) / 7;
-      g.moveTo(0, y0);
-      for (let x = 0; x <= w; x += 4) g.lineTo(x, y0 + Math.sin((x / w) * Math.PI * 6) * 2);
-      g.lineTo(w, h); g.lineTo(0, h);
+      for (let x = 0; x <= w; x += 4) g.lineTo(x, y0 + k * bh + Math.sin((x / w) * Math.PI * 5) * bh * 0.35);
+      for (let x = w; x >= 0; x -= 4) g.lineTo(x, y0 + (k + 1) * bh + Math.sin((x / w) * Math.PI * 5) * bh * 0.35);
       g.fill();
     }
-    g.save();
-    g.beginPath();
-    g.rect(0, 0, w, top + 2);
-    g.clip();
     g.fillStyle = '#f4b41a';
     g.beginPath();
-    g.arc(w / 2, top, h * 0.22, Math.PI, 0);
+    for (let k = 0; k <= 30; k++) {
+      const a = Math.PI + (k / 30) * Math.PI, r = k % 2 ? h * 0.52 : h * 0.3;
+      g.lineTo(w / 2 + Math.cos(a) * r, h + Math.sin(a) * r);
+    }
     g.fill();
-    g.restore();
+    g.beginPath();
+    g.arc(w / 2, h, h * 0.27, Math.PI, 0);
+    g.fill();
   },
   ubc: (g, w, h) => {
     g.fillStyle = '#002145';
     g.fillRect(0, 0, w, h);
+    const sw = h * 0.5, sx = w * 0.12, sy = h * 0.2, sh = sw * 1.2;
+    const shield = () => {
+      g.beginPath();
+      g.moveTo(sx, sy);
+      g.lineTo(sx + sw, sy);
+      g.lineTo(sx + sw, sy + sh * 0.55);
+      g.quadraticCurveTo(sx + sw, sy + sh * 0.92, sx + sw / 2, sy + sh);
+      g.quadraticCurveTo(sx, sy + sh * 0.92, sx, sy + sh * 0.55);
+      g.closePath();
+    };
+    shield();
     g.fillStyle = '#ffffff';
-    g.font = 'bold ' + Math.round(h * 0.42) + 'px Georgia, serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('UBC', w / 2, h / 2);
+    g.fill();
+    g.save();
+    shield();
+    g.clip();
+    g.fillStyle = '#002145';
+    g.fillRect(sx, sy, sw, sh * 0.3);
     g.fillStyle = '#f2a900';
-    g.fillRect(0, h * 0.82, w, h * 0.06);
+    g.fillRect(sx + sw * 0.22, sy + sh * 0.07, sw * 0.27, sh * 0.16);
+    g.fillRect(sx + sw * 0.51, sy + sh * 0.07, sw * 0.27, sh * 0.16);
+    g.fillStyle = '#002145';
+    g.fillRect(sx + sw * 0.49, sy + sh * 0.06, sw * 0.02, sh * 0.18);
+    g.fillStyle = '#f2a900';
+    g.beginPath();
+    g.arc(sx + sw / 2, sy + sh * 0.66, sw * 0.2, Math.PI, 0);
+    g.fill();
+    g.strokeStyle = '#f2a900';
+    g.lineWidth = sw * 0.035;
+    for (let k = 0; k < 9; k++) {
+      const a = Math.PI + (k + 0.5) * (Math.PI / 9);
+      g.beginPath();
+      g.moveTo(sx + sw / 2 + Math.cos(a) * sw * 0.24, sy + sh * 0.66 + Math.sin(a) * sw * 0.24);
+      g.lineTo(sx + sw / 2 + Math.cos(a) * sw * 0.34, sy + sh * 0.66 + Math.sin(a) * sw * 0.34);
+      g.stroke();
+    }
+    for (let k = 0; k < 3; k++) {
+      const y0 = sy + sh * (0.66 + k * 0.12);
+      g.fillStyle = '#0055b7';
+      g.beginPath();
+      g.moveTo(sx, y0);
+      for (let x = 0; x <= sw; x += 2) g.lineTo(sx + x, y0 + Math.sin((x / sw) * Math.PI * 4) * sh * 0.025);
+      for (let x = sw; x >= 0; x -= 2) g.lineTo(sx + x, y0 + sh * 0.06 + Math.sin((x / sw) * Math.PI * 4) * sh * 0.025);
+      g.fill();
+    }
+    g.restore();
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.font = Math.round(h * 0.085) + 'px Georgia, serif';
+    g.fillText('THE UNIVERSITY OF', w * 0.42, h * 0.41);
+    g.font = 'bold ' + Math.round(h * 0.11) + 'px Georgia, serif';
+    g.fillText('BRITISH COLUMBIA', w * 0.42, h * 0.56);
+  },
+  musqueam: (g, w, h) => {
+    const TEAL = '#138f9c';
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = TEAL;
+    g.fillRect(0, 0, w * 0.25, h);
+    g.fillRect(w * 0.75, 0, w * 0.25, h);
+    const cx = w / 2, top = h * 0.17, bw = h * 0.5, bot = h * 0.86;
+    const arrow = () => {
+      g.beginPath();
+      g.moveTo(cx - bw * 0.54, top - h * 0.04);
+      g.quadraticCurveTo(cx - bw * 0.2, top + h * 0.02, cx, top + h * 0.12);
+      g.quadraticCurveTo(cx + bw * 0.2, top + h * 0.02, cx + bw * 0.54, top - h * 0.04);
+      g.lineTo(cx + bw / 2, top + h * 0.3);
+      g.quadraticCurveTo(cx + bw * 0.48, bot - h * 0.12, cx, bot);
+      g.quadraticCurveTo(cx - bw * 0.48, bot - h * 0.12, cx - bw / 2, top + h * 0.3);
+      g.closePath();
+    };
+    arrow();
+    g.fillStyle = TEAL;
+    g.fill();
+    g.save();
+    arrow();
+    g.clip();
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = h * 0.012;
+    const ny = top + h * 0.46;
+    for (let r = 0; r < 6; r++) for (let c = -4; c <= 4; c++) {
+      const x = cx + (c + (r % 2) * 0.5) * h * 0.06, y = ny + r * h * 0.045;
+      g.beginPath();
+      g.arc(x, y, h * 0.03, 0, Math.PI);
+      g.stroke();
+    }
+    g.restore();
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.moveTo(cx - bw * 0.3, top + h * 0.44);
+    g.bezierCurveTo(cx - bw * 0.15, top + h * 0.2, cx + bw * 0.2, top + h * 0.12, cx + bw * 0.4, top + h * 0.2);
+    g.bezierCurveTo(cx + bw * 0.3, top + h * 0.34, cx, top + h * 0.42, cx - bw * 0.22, top + h * 0.47);
+    g.closePath();
+    g.fill();
+    g.beginPath();
+    g.moveTo(cx - bw * 0.26, top + h * 0.45);
+    g.lineTo(cx - bw * 0.46, top + h * 0.38);
+    g.lineTo(cx - bw * 0.4, top + h * 0.55);
+    g.closePath();
+    g.fill();
+    g.fillStyle = TEAL;
+    g.beginPath();
+    g.arc(cx + bw * 0.27, top + h * 0.21, h * 0.016, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = TEAL;
+    g.lineWidth = h * 0.008;
+    for (const k of [0, 1, 2, 3]) {
+      g.beginPath();
+      g.arc(cx + bw * (0.12 - k * 0.11), top + h * (0.29 + k * 0.025), h * 0.035, -0.9, 0.9);
+      g.stroke();
+    }
   },
 };
 
 export function addLandmarks({ data, group, paint }) {
   const M = (color, o = {}) => paint(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o }));
   const mats = {
-    darkConcrete: M('#c2bdb2', { roughness: 0.92 }),
+    darkConcrete: libraryMaterial('concrete-board', { color: '#c2bdb2', roughness: 0.92, far: true }),
     darkGlass: M('#2c3843', { roughness: 0.25, metalness: 0.3 }),
     pv: M('#36404c', { roughness: 0.35, metalness: 0.4 }),
     zinc: M('#79828a', { roughness: 0.5, metalness: 0.35 }),
-    glulam: M('#b98a55', { roughness: 0.8 }),
+    glulam: libraryMaterial('wood', { color: '#b98a55', roughness: 0.8, far: true }),
     teal: M('#5f8d99', { roughness: 0.2, metalness: 0.3 }),
-    concrete: M('#dcd8cf', { roughness: 0.9 }),
-    stone: M('#cdc7bb'),
+    concrete: libraryMaterial('concrete-board', { color: '#dcd8cf', roughness: 0.9, far: true }),
+    stone: libraryMaterial('stone', { color: '#cdc7bb', far: true }),
     metal: M('#b4bcc0', { roughness: 0.4, metalness: 0.55 }),
     darkMetal: M('#4b5257', { roughness: 0.5, metalness: 0.4 }),
     white: M('#f2f0ea', { roughness: 0.5 }),
     black: M('#1e1e1e', { roughness: 0.6 }),
     bronze: M('#8c6a3f', { metalness: 0.35, roughness: 0.45 }),
-    wood: M('#6d4d33'),
+    wood: libraryMaterial('wood', { color: '#6d4d33', far: true }),
     hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
     soil: M('#5b4636', { roughness: 1 }),
-    paving: M('#d6d0c4', { roughness: 0.95 }),
+    paving: libraryMaterial('pavers', { color: '#d6d0c4', roughness: 0.95, far: true }),
     glass: withGlass(paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }))),
   };
   const skylight = new THREE.MeshStandardMaterial({ color: '#d6ecea', roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
@@ -615,20 +734,22 @@ export function addLandmarks({ data, group, paint }) {
     for (let i = 0; i < pp.count; i++) pp.setY(i, rel(pp.getX(i), pp.getZ(i)) + 0.095);
     pave.computeVertexNormals();
     mesh(pave, mats.paving, F, { cast: false });
-    const curb = merge(mats.stone), hedge = merge(mats.hedge);
-    const roses = [];
+    const curb = merge(mats.stone), hedge = merge(mats.hedge), soil = merge(mats.soil);
+    const roses = [], bushes = [];
     const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
     const bed = (s, t, ry, w, d) => {
       const c = Math.cos(ry), n = Math.sin(ry);
       const [lo, hi] = span([[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([a, b]) => [s + (a * w) / 2 * c + (b * d) / 2 * n, t - (a * w) / 2 * n + (b * d) / 2 * c]));
       const m = F.clone().multiply(T(s, 0, t, ry)), top = hi + 0.43, base = lo - 0.1;
       curb.add(box(w, top - base, d), m.clone().multiply(T(0, (top + base) / 2, 0)));
-      hedge.add(box(w - 0.4, 0.55, d - 0.4), m.clone().multiply(T(0, top + 0.275, 0)));
-      solid(o, s, t, w / 2, d / 2, o.y + base, o.y + top + 0.55, ARCH, ry);
-      const k = Math.round((w - 0.8) * (d - 0.8) * 2.6);
-      for (let i = 0; i < k; i++) {
-        const p = new THREE.Vector3((rnd() - 0.5) * (w - 0.9), top + 0.55 + rnd() * 0.12, (rnd() - 0.5) * (d - 0.9)).applyMatrix4(m);
-        roses.push(p);
+      for (const sz of [-1, 1]) hedge.add(box(w - 0.4, 0.42, 0.32), m.clone().multiply(T(0, top + 0.21, sz * (d / 2 - 0.36))));
+      for (const sx of [-1, 1]) hedge.add(box(0.32, 0.42, d - 1.04), m.clone().multiply(T(sx * (w / 2 - 0.36), top + 0.21, 0)));
+      soil.add(box(w - 1.0, 0.1, d - 1.0), m.clone().multiply(T(0, top + 0.05, 0)));
+      solid(o, s, t, w / 2, d / 2, o.y + base, o.y + top + 0.42, ARCH, ry);
+      for (let u = -(w - 1.6) / 2; u <= (w - 1.6) / 2 + 0.01; u += 0.75) for (let v = -(d - 1.6) / 2; v <= (d - 1.6) / 2 + 0.01; v += 0.75) {
+        const b = new THREE.Vector3(u + (rnd() - 0.5) * 0.2, top + 0.32, v + (rnd() - 0.5) * 0.2).applyMatrix4(m);
+        bushes.push(b);
+        for (let i = 0; i < 4; i++) roses.push(new THREE.Vector3(b.x + (rnd() - 0.5) * 0.5, b.y + 0.22 + rnd() * 0.2, b.z + (rnd() - 0.5) * 0.5));
       }
     };
     for (let k = 0; k < 8; k++) {
@@ -642,11 +763,34 @@ export function addLandmarks({ data, group, paint }) {
     hedge.add(new THREE.CylinderGeometry(2.2, 2.2, 0.5, 18), F.clone().multiply(T(0, ctop + 0.21, 0)));
     colliders.cyl(o.x, o.z, 2.7, o.y + cbase, o.y + ctop + 0.46, ARCH);
     const [alo] = span(ring(3.4)), ay = alo + 0.1;
-    const arch = merge(mats.white);
-    for (let k = 0; k < 3; k++) arch.add(new THREE.TorusGeometry(3.4, 0.07, 5, 28, Math.PI), F.clone().multiply(T(0, ay, 0, (k * Math.PI) / 3, 0, 0, 1, 1.05 + (chi - alo) / 3.4, 1)));
-    arch.add(new THREE.TorusGeometry(2.6, 0.06, 5, 40), F.clone().multiply(T(0, ay + 2.3 + (chi - alo), 0, 0, Math.PI / 2)));
+    const arch = merge(mats.white), GR = 3.1, top = ay + 2.6 + (chi - alo);
+    const rib = (a0, b0) => {
+      const d = new THREE.Vector3().subVectors(b0, a0), g = new THREE.CylinderGeometry(0.05, 0.05, d.length(), 5);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));
+      arch.add(g.translate((a0.x + b0.x) / 2, (a0.y + b0.y) / 2, (a0.z + b0.z) / 2), F);
+    };
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2, c = Math.cos(a), n = Math.sin(a);
+      arch.add(new THREE.CylinderGeometry(0.07, 0.09, top - ay + 0.1, 8), F.clone().multiply(T(c * GR, (top + ay) / 2 - 0.05, n * GR)));
+      arch.add(new THREE.CylinderGeometry(0.16, 0.18, 0.2, 8), F.clone().multiply(T(c * GR, ay + 0.1, n * GR)));
+      for (let j = 0; j < 5; j++) {
+        const t0 = (j / 5) * Math.PI / 2, t1 = ((j + 1) / 5) * Math.PI / 2;
+        rib(new THREE.Vector3(c * GR * Math.cos(t0), top + 1.4 * Math.sin(t0), n * GR * Math.cos(t0)), new THREE.Vector3(c * GR * Math.cos(t1), top + 1.4 * Math.sin(t1), n * GR * Math.cos(t1)));
+      }
+      const m = a + Math.PI / 6, chord = GR * Math.sin(Math.PI / 6);
+      arch.add(new THREE.TorusGeometry(chord, 0.035, 4, 12, Math.PI), F.clone().multiply(T(Math.cos(m) * GR * 0.866, top - chord * 0.45, Math.sin(m) * GR * 0.866, -m + Math.PI / 2, 0, 0, 1, 0.45, 1)));
+    }
+    arch.add(new THREE.TorusGeometry(GR, 0.07, 5, 36), F.clone().multiply(T(0, top, 0, 0, Math.PI / 2)));
+    arch.add(new THREE.SphereGeometry(0.16, 8, 6), F.clone().multiply(T(0, top + 1.48, 0)));
+    arch.add(new THREE.ConeGeometry(0.06, 0.45, 6), F.clone().multiply(T(0, top + 1.75, 0)));
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; colliders.cyl(...at(o, Math.cos(a) * GR, Math.sin(a) * GR), 0.12, o.y + ay, o.y + top, POST); }
     const colors = ['#c2253d', '#e0577a', '#f2a0b5', '#f6efe6', '#e8743b', '#a8122c', '#f7c948'].map((c) => new THREE.Color(c));
-    const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.2, 0), M('#ffffff', { flatShading: true }), roses.length);
+    const bm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.34, 0), M('#3f5f32', { flatShading: true, roughness: 0.95 }), bushes.length);
+    bushes.forEach((p, i) => bm.setMatrixAt(i, new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6.28, 0)), new THREE.Vector3(1, 0.85, 1))));
+    bm.computeBoundingSphere();
+    bm.castShadow = bm.receiveShadow = true;
+    group.add(bm);
+    const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), M('#ffffff', { flatShading: true }), roses.length);
     const m4 = new THREE.Matrix4();
     roses.forEach((p, i) => {
       rm.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z));
@@ -657,7 +801,13 @@ export function addLandmarks({ data, group, paint }) {
     group.add(rm);
   }
 
-  const flagFor = (name) => (name === 'Canada' ? 'canada' : name === 'British Columbia' ? 'bc' : 'ubc');
+  const flagFor = (p) => (p.n === 'Canada' ? 'canada' : p.n === 'British Columbia' ? 'bc' : FLAG_AT.find(([x, z]) => Math.hypot(p.x - x, p.z - z) < 1.5)?.[2] || 'ubc');
+  const flagMats = new Map();
+  const flagMat = (kind) => {
+    if (!flagMats.has(kind)) flagMats.set(kind, flagWind(new THREE.MeshStandardMaterial({ map: canvasTex(512, kind === 'bc' ? 307 : 256, FLAGS[kind]), roughness: 0.8, side: THREE.DoubleSide })));
+    return flagMats.get(kind);
+  };
+  const flagDepth = flagWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
   for (const p of data.pois) {
     const name = p.n || '';
     const gy = heightAt(p.x, p.z);
@@ -667,18 +817,18 @@ export function addLandmarks({ data, group, paint }) {
       fountain = addFountain({ p, base: gy, axis, plaza: plaza && plaza.p, group, paint });
       updaters.push(fountain.update);
     } else if (p.t === 'flagpole') {
-      const H = name === 'Canada' ? 26 : name === 'British Columbia' ? 14 : KINDS.flagpole.h;
+      const kind = flagFor(p);
+      if (kind === 'gone') continue;
+      const H = name === 'Canada' ? 26 : KINDS.flagpole.h;
       addAnchor('flagpole', p.x, gy, p.z, H);
-      const fh = H * 0.11, fw = fh * 2;
-      merge(mats.white).add(new THREE.CylinderGeometry(0.06, 0.13, H, 8), T(p.x, gy + H / 2, p.z)).add(new THREE.SphereGeometry(0.16, 10, 8), T(p.x, gy + H + 0.1, p.z));
+      const fh = H * 0.08, fw = fh * (kind === 'bc' ? 5 / 3 : 2);
+      merge(name === 'Canada' ? mats.white : mats.metal).add(new THREE.CylinderGeometry(0.06, 0.13, H, 8), T(p.x, gy + H / 2, p.z)).add(new THREE.SphereGeometry(0.16, 10, 8), T(p.x, gy + H + 0.1, p.z));
       merge(mats.stone).add(new THREE.CylinderGeometry(0.5, 0.6, 0.4, 12), T(p.x, gy + 0.2, p.z));
       colliders.cyl(p.x, p.z, 0.6, gy - 0.2, gy + 0.4, ARCH);
       colliders.cyl(p.x, p.z, 0.13, gy, gy + H, POST);
       const geo = new THREE.PlaneGeometry(fw, fh, 14, 3).translate(fw / 2, 0, 0);
-      const kind = flagFor(name);
-      const tex = canvasTex(256, 128, FLAGS[kind]);
-      const flag = mesh(geo, flagWind(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide })), T(p.x, gy + H - fh / 2 - 0.2, p.z, Math.atan2(-WIND.uWindDir.value.z, WIND.uWindDir.value.x)));
-      flag.customDepthMaterial = flagWind(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }));
+      const flag = mesh(geo, flagMat(kind), T(p.x, gy + H - fh / 2 - 0.2, p.z, Math.atan2(-WIND.uWindDir.value.z, WIND.uWindDir.value.x)));
+      flag.customDepthMaterial = flagDepth;
     } else if (p.t === 'cairn') {
       colliders.cyl(p.x, p.z, /engineer/i.test(name) ? 0.75 : 1.1, gy - 0.2, gy + (/engineer/i.test(name) ? 2.5 : 3.4), POST);
       if (/engineer/i.test(name)) {

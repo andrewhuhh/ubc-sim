@@ -876,7 +876,7 @@ export class Traverse {
 
   doorAt(x, z, y) {
     for (const st of this.ctx.interiors.open.values()) {
-      for (const d of st.plan.doors) if (Math.hypot(d.x - x, d.z - z) < DOOR_REACH && Math.abs(y - d.y) < 1.5) return true;
+      for (const d of st.doors) if (Math.hypot(d.x - x, d.z - z) < DOOR_REACH && Math.abs(y - d.y) < 1.5) return true;
     }
     return false;
   }
@@ -915,7 +915,7 @@ export class Traverse {
 
   unstuck() {
     const P = this.P, I = this.ctx.interiors;
-    const b = this.shell(P.pos.x, P.pos.z, P.pos.y) || I.inside?.it.rec;
+    const b = this.shell(P.pos.x, P.pos.z, P.pos.y) || I.inside?.rec;
     const [x, z] = b ? this.exterior(b, P.pos.x, P.pos.z) : [P.pos.x, P.pos.z];
     this.rope = null;
     this.mantle = null;

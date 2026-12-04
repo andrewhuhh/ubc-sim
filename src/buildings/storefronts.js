@@ -5,16 +5,13 @@ import { addEmitter } from '../render/emitters.js';
 import { pointInRing } from '../world/physics.js';
 import { heightAt, baseOf } from '../world/terrain.js';
 import { Acc, box, geometryFrom, TRIM_ATTRS } from './buildkit.js';
+import { classify, TEMPLATES } from './storetypes.js';
 
 export const SHOP_COLORS = {
   cafe: '#7a4a2a', food: '#b83a2e', grocery: '#2f7a36', bar: '#55307a', bank: '#1f4e8c',
   pharmacy: '#16856a', books: '#1d3c6e', service: '#56636d', shop: '#a87a12',
 };
-export const SHOP_LABELS = {
-  cafe: 'Café', food: 'Restaurant', grocery: 'Grocery', bar: 'Pub', bank: 'Bank',
-  pharmacy: 'Pharmacy', books: 'Bookstore', service: 'Services', shop: 'Shop',
-};
-const AWNING = new Set(['cafe', 'food', 'grocery', 'bar', 'books']);
+const WIDE = { aisles: 9, pharmacy: 8, bank: 6.5, dining: 6, pub: 6, hotpot: 7.5, showroom: 5.5 };
 const REACH = 25;
 const CELL_W = 512, CELL_H = 96, COLS = 4;
 const SIGN_ATTRS = { position: 3, normal: 3, color: 3, uv: 2 };
@@ -54,9 +51,10 @@ export function planStorefronts(data) {
       if (d < bd || (d === 0 && best && bd === 0 && Math.abs(e.maxx - e.minx) * Math.abs(e.maxz - e.minz) < Math.abs(best.maxx - best.minx) * Math.abs(best.maxz - best.minz))) { bd = d; best = e; }
     }
     if (!best) continue;
-    const w = Math.min(5.2, Math.max(3.6, s.n.length * 0.34 + 1.4));
-    let placed = null;
-    for (const ed of nearestEdges(best.b, s.x, s.z)) {
+    const kind = classify(s), want0 = Math.max(Math.min(5.2, Math.max(3.6, s.n.length * 0.34 + 1.4)), WIDE[TEMPLATES[kind.template].room] || 0);
+    let placed = null, w = want0;
+    for (const ed of nearestEdges(best.b, s.x, s.z).flatMap((e) => [want0, (want0 + 3.6) / 2, 3.6].filter((v, k, a) => a.indexOf(v) === k).map((v) => ({ ...e, w: v })))) {
+      w = ed.w;
       if (ed.len < w + 1.2 || ed.d > 45) continue;
       const key = best.b.id + ':' + ed.i, taken = used.get(key) || [];
       const lo = w / 2 + 0.5, hi = ed.len - w / 2 - 0.5;
@@ -77,42 +75,64 @@ export function planStorefronts(data) {
       if (!placed) continue;
       taken.push([placed.u - w / 2, placed.u + w / 2]);
       used.set(key, taken);
-      fronts.push({ shop: s, b: best.b, x: placed.x, z: placed.z, ux: ed.ux, uz: ed.uz, nx: ed.nx, nz: ed.nz, w, g: placed.g, cell: fronts.length });
+      const bays = Math.max(2, Math.round(w / 1.4));
+      fronts.push({ shop: s, kind, bays, door: hash(s.n + placed.x) < 0.5 ? 0 : bays - 1, b: best.b, x: placed.x, z: placed.z, ux: ed.ux, uz: ed.uz, nx: ed.nx, nz: ed.nz, w, g: placed.g, cell: fronts.length });
       break;
     }
   }
   return fronts;
 }
 
-const INSIDE = { cafe: 1, food: 1, bar: 1, bank: 2, service: 2 };
+const VIEWS = ['shelves', 'tables', 'counter', 'case', 'bar', 'desk', 'racks'];
 
 function interiorTexture() {
-  const W = 256, H = 128, cv = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: W, height: H * 3 }));
+  const W = 256, H = 128, N = VIEWS.length, cv = [0, 1].map(() => Object.assign(document.createElement('canvas'), { width: W, height: H * N }));
   const [day, lit] = cv.map((c) => c.getContext('2d'));
-  for (const [g, back, ink, glow] of [[day, ['#3d5262', '#25343f'], 'rgba(20,28,34,0.55)', null], [lit, ['#ffdca0', '#e89a4c'], 'rgba(70,40,20,0.75)', '#fff4d8']]) {
-    for (let v = 0; v < 3; v++) {
-      const y = v * H, grad = g.createLinearGradient(0, y, 0, y + H);
+  for (const [g, back, ink, glow] of [[day, ['#9a948a', '#5e574e'], 'rgba(28,30,34,0.7)', null], [lit, ['#ffdca0', '#e89a4c'], 'rgba(70,40,20,0.75)', '#fff4d8']]) {
+    for (let v = 0; v < N; v++) {
+      const y = v * H, grad = g.createLinearGradient(0, y, 0, y + H), view = VIEWS[v];
       grad.addColorStop(0, back[0]);
       grad.addColorStop(1, back[1]);
       g.fillStyle = grad;
       g.fillRect(0, y, W, H);
       g.fillStyle = ink;
-      if (v === 0) {
+      if (view === 'shelves') {
         for (let x = 10; x < W - 30; x += 62) {
           g.fillRect(x, y + 30, 44, 90);
           for (let k = 0; k < 4; k++) g.fillRect(x - 4, y + 44 + k * 20, 52, 3);
         }
-      } else if (v === 1) {
-        g.fillRect(0, y + 78, W * 0.45, 50);
-        for (let x = W * 0.55; x < W; x += 52) {
+      } else if (view === 'tables') {
+        g.fillRect(0, y + 78, W * 0.4, 50);
+        g.fillRect(8, y + 22, W * 0.32, 20);
+        for (let x = W * 0.5; x < W; x += 52) {
           g.fillRect(x, y + 92, 34, 5);
           g.fillRect(x + 15, y + 97, 4, 31);
           g.fillRect(x - 8, y + 100, 6, 28);
           g.fillRect(x + 36, y + 100, 6, 28);
         }
-      } else {
+      } else if (view === 'counter') {
         g.fillRect(0, y + 84, W, 44);
-        for (let x = 30; x < W; x += 70) g.fillRect(x, y + 36, 40, 26);
+        for (let x = 20; x < W; x += 58) g.fillRect(x, y + 20, 48, 26);
+        for (let x = 40; x < W; x += 90) g.fillRect(x, y + 60, 10, 24);
+      } else if (view === 'case') {
+        g.fillRect(0, y + 96, W, 32);
+        g.fillStyle = glow || 'rgba(230,236,240,0.28)';
+        g.fillRect(6, y + 70, W - 12, 26);
+        g.fillStyle = ink;
+        for (let x = 14; x < W - 14; x += 22) g.fillRect(x, y + 84, 14, 8);
+        for (let x = 30; x < W; x += 70) g.fillRect(x, y + 22, 40, 22);
+      } else if (view === 'bar') {
+        g.fillRect(0, y + 82, W * 0.7, 46);
+        for (let x = 6; x < W * 0.68; x += 9) g.fillRect(x, y + 30 + (x % 3) * 2, 5, 18);
+        g.fillRect(0, y + 50, W * 0.7, 3);
+        for (let x = W * 0.75; x < W; x += 30) { g.fillRect(x, y + 96, 20, 4); g.fillRect(x + 8, y + 100, 4, 28); }
+      } else if (view === 'desk') {
+        for (let x = 16; x < W; x += 84) { g.fillRect(x, y + 86, 60, 42); g.fillRect(x + 18, y + 62, 24, 18); }
+        g.fillRect(0, y + 14, W, 6);
+      } else {
+        g.fillRect(0, y + 34, W, 4);
+        for (let x = 6; x < W; x += 12) g.fillRect(x, y + 38, 8, 38 + (x * 7) % 20);
+        g.fillRect(W * 0.4, y + 100, 60, 28);
       }
       if (glow) {
         g.fillStyle = glow;
@@ -137,26 +157,58 @@ function interiorTexture() {
   });
 }
 
+const FONTS = {
+  sans: '600 SIZEpx "Helvetica Neue", Arial, sans-serif',
+  heavy: '900 SIZEpx "Arial Black", Impact, "Helvetica Neue", sans-serif',
+  round: '700 SIZEpx "Trebuchet MS", Verdana, sans-serif',
+  serif: '700 SIZEpx Georgia, "Times New Roman", serif',
+  slab: '700 SIZEpx Rockwell, "Courier New", serif',
+  script: 'italic 700 SIZEpx "Brush Script MT", "Segoe Script", cursive',
+};
+
+const hash = (s) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0) / 4294967296;
+};
+
+/** Sign colours for a front: the brand's own, a tinted category colour (tier 2) or plain dark (tier 3). */
+export function frontLook(f) {
+  const { brand, tier, template } = f.kind, t = TEMPLATES[template];
+  if (brand) return { fascia: brand.fascia, ink: brand.ink, accent: brand.accent, awning: brand.awning === undefined ? brand.fascia : brand.awning, font: brand.font, caps: !!brand.caps, t };
+  const base = new THREE.Color(SHOP_COLORS[f.shop.t] || SHOP_COLORS.shop);
+  if (tier === 3) return { fascia: '#3a4046', ink: '#f4efe4', accent: '#' + base.getHexString(), awning: '#' + base.getHexString(), font: 'sans', caps: false, t };
+  const hsl = base.getHSL({}), r = hash(f.shop.n);
+  base.setHSL((hsl.h + (r - 0.5) * 0.08 + 1) % 1, hsl.s * (0.8 + r * 0.3), hsl.l * (0.85 + ((r * 7) % 1) * 0.3));
+  return { fascia: '#' + base.getHexString(), ink: '#fff8ea', accent: '#f4efe4', awning: '#' + base.getHexString(), font: ['serif', 'round', 'sans', 'slab'][Math.floor(r * 4)], caps: false, t };
+}
+
 function signAtlas(fronts) {
-  const rows = Math.max(1, Math.ceil(fronts.length / COLS));
+  const cells = new Map();
+  for (const f of fronts) {
+    const L = f.look, key = [f.shop.n, L.fascia, L.ink, L.font, L.caps].join('|');
+    if (!cells.has(key)) cells.set(key, cells.size);
+    f.cell = cells.get(key);
+  }
+  const rows = Math.max(1, Math.ceil(cells.size / COLS));
   const cv = document.createElement('canvas');
   cv.width = CELL_W * COLS;
   cv.height = CELL_H * rows;
-  const g = cv.getContext('2d');
+  const g = cv.getContext('2d'), drawn = new Set();
   for (const f of fronts) {
-    const x = (f.cell % COLS) * CELL_W, y = Math.floor(f.cell / COLS) * CELL_H;
-    g.fillStyle = SHOP_COLORS[f.shop.t] || SHOP_COLORS.shop;
+    if (drawn.has(f.cell)) continue;
+    drawn.add(f.cell);
+    const L = f.look, x = (f.cell % COLS) * CELL_W, y = Math.floor(f.cell / COLS) * CELL_H, text = L.caps ? f.shop.n.toUpperCase() : f.shop.n;
+    g.fillStyle = L.fascia;
     g.fillRect(x, y, CELL_W, CELL_H);
-    g.strokeStyle = 'rgba(255,255,255,0.55)';
-    g.lineWidth = 4;
-    g.strokeRect(x + 6, y + 6, CELL_W - 12, CELL_H - 12);
-    let size = 58;
-    g.font = '700 ' + size + 'px system-ui, sans-serif';
-    while (size > 20 && g.measureText(f.shop.n).width > CELL_W - 44) { size -= 2; g.font = '700 ' + size + 'px system-ui, sans-serif'; }
-    g.fillStyle = '#fff8ea';
+    const font = FONTS[L.font] || FONTS.sans;
+    let size = L.font === 'script' ? 72 : 60;
+    g.font = font.replace('SIZE', size);
+    while (size > 20 && g.measureText(text).width > CELL_W - 48) { size -= 2; g.font = font.replace('SIZE', size); }
+    g.fillStyle = L.ink;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(f.shop.n, x + CELL_W / 2, y + CELL_H / 2 + 2);
+    g.fillText(text, x + CELL_W / 2, y + CELL_H / 2 + 3);
   }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -164,50 +216,90 @@ function signAtlas(fronts) {
   return { tex: t, rows };
 }
 
+const POSTER = ['#f4efe4', '#ffd24a', '#e8ecef'];
+
 export function addStorefronts({ data, group }) {
   const fronts = planStorefronts(data);
   if (!fronts.length) return { fronts, setGlow() {}, near() { return null; } };
+  for (const f of fronts) f.look = frontLook(f);
   const frame = new Acc(TRIM_ATTRS), glass = new Acc(SIGN_ATTRS), signs = new Acc(SIGN_ATTRS);
   const { tex, rows } = signAtlas(fronts);
-  const white = new THREE.Color('#ffffff'), dark = new THREE.Color('#2f3438'), glassCol = new THREE.Color('#ffffff'), stripe = new THREE.Color('#f4efe4');
+  const white = new THREE.Color('#ffffff'), dark = new THREE.Color('#2f3438'), glassCol = new THREE.Color('#ffffff'), cream = new THREE.Color('#f4efe4');
+  const stone = new THREE.Color('#cfc8ba'), steel = new THREE.Color('#5d646b'), frost = new THREE.Color('#e9eef0');
   const textured = (f, p0, p1, p2, p3, n) => {
     const u0 = (f.cell % COLS) / COLS, u1 = u0 + 1 / COLS, v1 = 1 - Math.floor(f.cell / COLS) / rows, v0 = v1 - 1 / rows;
     signs.quad(p0, p1, p2, p3, n, white, [u0, v0], [u1, v0], [u1, v1], [u0, v1]);
   };
   for (const f of fronts) {
-    const { ux, uz, nx, nz, w, g } = f, col = new THREE.Color(SHOP_COLORS[f.shop.t] || SHOP_COLORS.shop);
+    const { ux, uz, nx, nz, w, g, look: L } = f, t = L.t;
+    const fascia = new THREE.Color(L.fascia), accent = new THREE.Color(L.accent), awn = L.awning ? new THREE.Color(L.awning) : null;
     const P = (u, d, y) => [f.x + ux * u + nx * d, g + y, f.z + uz * u + nz * d];
     const N = [nx, 0, nz];
     const at = (u, d) => [f.x + ux * u + nx * d, f.z + uz * u + nz * d];
     addEmitter({ x: f.x + nx * 1.1, y: g + 2.4, z: f.z + nz * 1.1, color: '#ffd9a8', power: 0.7, range: 7, floor: g, pool: Math.min(3, w * 0.35), rank: 0.9 });
-    const iv = INSIDE[f.shop.t] || 0, gv0 = 1 - (iv + 1) / 3, gv1 = 1 - iv / 3, gu = w / 4.4;
-    glass.quad(P(-w / 2, 0.1, 0.35), P(w / 2, 0.1, 0.35), P(w / 2, 0.1, 2.85), P(-w / 2, 0.1, 2.85), N, glassCol, [0, gv0], [gu, gv0], [gu, gv1], [0, gv1]);
+    const top = 2.9, kick = t.glaze === 'tall' ? 0.15 : 0.4;
+    const iv = VIEWS.indexOf(t.view), gv0 = 1 - (iv + 1) / VIEWS.length, gv1 = 1 - iv / VIEWS.length, gu = w / 4.4;
+    glass.quad(P(-w / 2, 0.1, kick), P(w / 2, 0.1, kick), P(w / 2, 0.1, top), P(-w / 2, 0.1, top), N, glassCol, [0, gv0], [gu, gv0], [gu, gv1], [0, gv1]);
     let [x, z] = at(0, 0.12);
-    box(frame, x, z, ux, uz, -0.4, 0.35, w / 2 + 0.1, 0.12, dark);
-    box(frame, x, z, ux, uz, 2.85, 3.0, w / 2 + 0.1, 0.12, dark);
-    for (const u of [-w / 2, -w / 6, w / 6, w / 2]) {
-      [x, z] = at(u, 0.14);
-      box(frame, x, z, ux, uz, 0.35, 2.85, 0.04, 0.06, dark);
+    box(frame, x, z, ux, uz, -0.4, kick, w / 2 + 0.1, 0.12, dark);
+    const { bays, door } = f;
+    for (let k = 0; k <= bays; k++) {
+      [x, z] = at(-w / 2 + (k * w) / bays, 0.14);
+      box(frame, x, z, ux, uz, kick, top, 0.04, 0.06, dark);
     }
-    [x, z] = at(0, 0.1);
-    box(frame, x, z, ux, uz, 0.35, 2.85, 0.5, 0.02, new THREE.Color('#1f2a30'));
-    const sw = w * 0.86, sy0 = 3.05, sy1 = 3.62;
-    [x, z] = at(0, 0.14);
-    box(frame, x, z, ux, uz, sy0 - 0.04, sy1 + 0.04, sw / 2 + 0.05, 0.12, dark);
-    textured(f, P(-sw / 2, 0.265, sy0), P(sw / 2, 0.265, sy0), P(sw / 2, 0.265, sy1), P(-sw / 2, 0.265, sy1), N);
-    if (AWNING.has(f.shop.t)) {
-      const n = Math.max(3, Math.round(w / 0.55)), d0 = 0.15, d1 = 1.25, y0 = 2.98, y1 = 2.5;
-      const slope = [nx * 0.4, 0.92, nz * 0.4];
+    const du0 = -w / 2 + (door * w) / bays, du1 = du0 + w / bays, dm = (du0 + du1) / 2;
+    [x, z] = at(dm, 0.14);
+    box(frame, x, z, ux, uz, 2.2, 2.28, (du1 - du0) / 2, 0.06, dark);
+    [x, z] = at(dm, 0.2);
+    box(frame, x, z, ux, uz, 1.0, 1.06, (du1 - du0) * 0.32, 0.03, accent);
+    if (t.glaze === 'posters') {
+      for (let k = 0; k < bays; k++) {
+        if (k === door || (k + Math.floor(hash(f.shop.n) * 5)) % 3 === 2) continue;
+        const a = -w / 2 + (k * w) / bays + 0.16, b2 = a + w / bays - 0.32, c = k % 2 ? accent : new THREE.Color(POSTER[k % POSTER.length]);
+        frame.quad(P(a, 0.115, 0.9), P(b2, 0.115, 0.9), P(b2, 0.115, 1.95), P(a, 0.115, 1.95), N, c);
+        frame.quad(P(a + 0.08, 0.118, 1.2), P(b2 - 0.08, 0.118, 1.2), P(b2 - 0.08, 0.118, 1.5), P(a + 0.08, 0.118, 1.5), N, fascia);
+      }
+    } else if (t.glaze === 'frosted') {
+      for (let k = 0; k < bays; k++) {
+        if (k === door) continue;
+        const a = -w / 2 + (k * w) / bays, b2 = a + w / bays;
+        frame.quad(P(a, 0.115, 1.0), P(b2, 0.115, 1.0), P(b2, 0.115, 1.85), P(a, 0.115, 1.85), N, frost);
+      }
+    }
+    if (t.glaze === 'tall') {
+      for (const s of [-1, 1]) {
+        [x, z] = at(s * (w / 2 + 0.3), 0.15);
+        box(frame, x, z, ux, uz, -0.4, 3.85, 0.3, 0.17, stone);
+      }
+    }
+    const fy0 = top + 0.05, fy1 = fy0 + (w >= 8 ? 1.2 : w >= 5 ? 0.95 : 0.8), fw = w / 2 + (t.glaze === 'tall' ? 0.6 : 0.15);
+    [x, z] = at(0, 0.16);
+    box(frame, x, z, ux, uz, top, fy1 + 0.04, fw, 0.16, fascia);
+    box(frame, x, z, ux, uz, top - 0.02, top + 0.06, fw + 0.01, 0.17, accent);
+    const sw = Math.min(w * 0.9, (fy1 - fy0 - 0.08) * 5.3 * 1.25), sy0 = fy0 + 0.06, sy1 = fy1 - 0.02;
+    textured(f, P(-sw / 2, 0.325, sy0), P(sw / 2, 0.325, sy0), P(sw / 2, 0.325, sy1), P(-sw / 2, 0.325, sy1), N);
+    const style = !f.kind.brand || (t.awning !== 'stripe' && t.awning !== 'solid') ? t.awning : L.awning ? 'solid' : 'none';
+    const blade = (style === 'none' || style === 'canopy') && f.kind.tier < 3;
+    if (style === 'stripe' || style === 'solid') {
+      const n = style === 'stripe' ? Math.max(3, Math.round(w / 0.55)) : 1, d0 = 0.15, d1 = 1.3, y0 = top + 0.02, y1 = 2.42;
+      const slope = [nx * 0.45, 0.9, nz * 0.45], base = awn || fascia;
       for (let k = 0; k < n; k++) {
-        const a = -w / 2 + (k * w) / n, b2 = a + w / n, c = k % 2 ? stripe : col;
+        const a = -w / 2 + (k * w) / n, b2 = a + w / n, c = k % 2 ? cream : base;
         frame.quad(P(a, d0, y0), P(b2, d0, y0), P(b2, d1, y1), P(a, d1, y1), slope, c);
         frame.quad(P(a, d1, y1), P(b2, d1, y1), P(b2, d0, y0), P(a, d0, y0), [-slope[0], -slope[1], -slope[2]], c.clone().multiplyScalar(0.7));
-        frame.quad(P(a, d1, y1 - 0.22), P(b2, d1, y1 - 0.22), P(b2, d1, y1), P(a, d1, y1), N, c);
+        frame.quad(P(a, d1, y1 - 0.24), P(b2, d1, y1 - 0.24), P(b2, d1, y1), P(a, d1, y1), N, c);
       }
-    } else {
-      const bu = w / 2 + 0.35, bd0 = 0.2, bd1 = 1.55, by0 = 2.35, by1 = 2.62;
+      for (const s of [-1, 1]) frame.quad(P(s * w / 2, d0, y0), P(s * w / 2, d1, y1), P(s * w / 2, d1, y1 - 0.24), P(s * w / 2, d0, y1 - 0.24), [s * ux, 0, s * uz], base.clone().multiplyScalar(0.85));
+    } else if (style === 'canopy') {
+      [x, z] = at(0, 0.8);
+      box(frame, x, z, ux, uz, top - 0.05, top + 0.05, w / 2 + 0.1, 0.68, steel);
+      [x, z] = at(0, 1.48);
+      box(frame, x, z, ux, uz, top - 0.08, top + 0.07, w / 2 + 0.1, 0.03, accent);
+    }
+    if (blade) {
+      const bu = (door === 0 ? 1 : -1) * (w / 2 + 0.35), bd0 = 0.2, bd1 = 1.25, by0 = 2.35, by1 = 2.6;
       [x, z] = at(bu, (bd0 + bd1) / 2);
-      box(frame, x, z, nx, nz, by0 - 0.03, by1 + 0.03, (bd1 - bd0) / 2 + 0.03, 0.05, dark);
+      box(frame, x, z, nx, nz, by0 - 0.03, by1 + 0.03, (bd1 - bd0) / 2 + 0.03, 0.05, fascia);
       [x, z] = at(bu, 0.12);
       box(frame, x, z, ux, uz, by1 + 0.03, by1 + 0.12, 0.05, 0.12, dark);
       textured(f, P(bu - 0.06, bd1, by0), P(bu - 0.06, bd0, by0), P(bu - 0.06, bd0, by1), P(bu - 0.06, bd1, by1), [-ux, 0, -uz]);
