@@ -97,6 +97,21 @@ export async function requestLink(email) {
   return ['bad_email', 'rate_limited'].includes(r?.data?.error) ? r.data.error : 'failed';
 }
 
+/**
+ * Ends this browser's session on the server and forgets the account's name and look here. Resolves true once it
+ * ended; the caller reloads, and the next connect() starts a new guest. net/saves.js signOut() calls it.
+ */
+export async function logout() {
+  const r = await call('POST', '/auth/logout').catch(() => null);
+  if (!r?.ok) return false;
+  clearTimeout(profileTimer);
+  profileTimer = 0;
+  profileBody = null;
+  for (const k of ['look', 'profile', 'friendPins']) store.del(k);
+  Object.assign(account, { online: false, id: null, email: null, name: null, renameAt: 0, signedIn: false });
+  return true;
+}
+
 /** Uses a sign-in link token from the page URL, if there is one, and strips it from the address bar. */
 async function consumeLink() {
   const url = new URL(location.href);

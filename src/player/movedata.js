@@ -35,6 +35,12 @@ export const SLIDE = { kick: 3, build: 3.5, window: 0.35, cap: 18, friction: 8, 
  * into it.
  */
 export const BIKE = { cruise: 13, sprint: 21, boost: 1.35, downhill: 1.5, ford: 0.35, draft: 0.6, scrape: 0.5, footLean: 0.16 };
+/**
+ * Jumps on wheels: the bike's take-off speed (m/s, also a Lyme scooter's times vehicledata.js SCOOT.hop) and the fun-mode
+ * double jump's. A jump still counts as from the ground for `coyote` s after leaving it, and gravity is `fall` times
+ * stronger on the way down.
+ */
+export const JUMP = { bike: 11.5, double: 13.5, coyote: 0.12, fall: 1.2 };
 
 /** Terminal fall speed, where DRAG cancels GRAVITY. */
 export const TERMINAL = DRAG.from + Math.sqrt(GRAVITY / DRAG.k);

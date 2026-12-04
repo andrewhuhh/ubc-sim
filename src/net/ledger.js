@@ -331,6 +331,7 @@ owner.reset = () => {
   store.del('ledger.uids');
   show(fold());
 };
+owner.unsent = () => recs.size;
 owner.start = () => {
   if (!account.online) return;
   live = true;

@@ -920,7 +920,7 @@ function step(dt) {
   trav.posture(dt, crouchPressed && playing, crouchHeld);
   crouchPressed = false;
   if (seats.hold(fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
-  if (drive.step(dt, fwdIn, sideIn, jumpHeld, sprint)) {
+  if (drive.step(dt, fwdIn, sideIn, jumpHeld, sprint, steering && jumpPressed)) {
     const car = drive.it;
     if (car && !drive.idx) {
       const keep = props.brush('car', car.x, car.y, car.z, car.T.W / 2, Math.hypot(drive.vx, drive.vz), dt);
@@ -1176,6 +1176,7 @@ const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, pain
 handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
+Object.assign(drive.ctx, { fun: () => trav.on, doubled: (p) => trav.doubled(p) });
 const killcam = new Killcam({
   scene, cam, player: P, avatar, paintball, trav, physics, net, players: mp.players, settings, baseFov: BASE_FOV,
   allowed: () => state === 'play' && !P.driving && !clubs.busy && !engaged.table() && !paintball.loan,
