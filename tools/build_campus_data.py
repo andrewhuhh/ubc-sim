@@ -101,6 +101,16 @@ ROADS = {
 PATHS = {"footway": 2.6, "pedestrian": 7, "path": 2, "cycleway": 2.6, "steps": 2.6, "track": 3, "bridleway": 2}
 # Trails OSM doesn't have that a race course needs, kept like any other path: the singletrack from Iron Knee Trail to
 # Powerline Trail on the Pacific Spirit Gravel course (the two trails pass without a shared node).
+# OSM ways whose tags are missing what photos and sources show, merged over the OSM tags before anything reads them.
+TAG_FIXES = {
+    83429055: {"building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage East Tower: warm grey precast (photos)
+    83429056: {"building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage South Tower
+    83429058: {"building:levels": "19", "building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage North Tower: one of three identical towers; OSM tags South and East with 19
+    36810751: {"building:levels": "2"},  # Old Administration Building (1925): two storeys under a flat roof (Commons photos)
+    98837484: {"building:levels": "18"},  # Marine Drive Residence Building 1 (Simon K.Y. Lee HKU-UBC House): 18-storey tower (UBC LCA report, 2010)
+    98837489: {"building:levels": "18"},  # Marine Drive Residence Building 4: 18-storey tower (same report)
+    98837492: {"building:levels": "5"},  # Marine Drive Residence Building 2: the 5-storey podium (same report)
+}
 AUTHORED_PATHS = [{"t": "path", "w": 2, "p": [1497.5, 1147.7, 1515, 1160, 1528, 1172, 1536, 1186, 1538, 1199.6], "s": "dirt"}]
 
 FURNITURE = [
@@ -1022,6 +1032,9 @@ def main():
     if args.fetch:
         overpass("query.overpassql", src, args.endpoint)
     elements = json.loads(src.read_text())["elements"]
+    for el in elements:
+        if el["type"] == "way" and el["id"] in TAG_FIXES:
+            el["tags"] = {**el.get("tags", {}), **TAG_FIXES[el["id"]]}
 
     global CLIP
     land = land_polygon(elements)
