@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
 import { SKIN as SKIN_U, SKIN_GLSL } from '../render/skins.js';
-import { MATERIALS, SKIN, SKIN_STEP, FACADES, MATERIAL_TAGS, STYLE_DEFAULTS, WINDOWS } from './materialdata.js';
+import { MATERIALS, SKIN, SKIN_STEP, FACADES, MATERIAL_TAGS, STYLE_DEFAULTS, WINDOWS, PATH_SURFACES, GROUND_KEYS } from './materialdata.js';
 
 const BRICKS = { '9c624f': 'brick-red', cdbfa6: 'brick-buff' };
 
@@ -40,6 +40,14 @@ export function materialFor(b, base, wall) {
   const id = brick || weighted(STYLE_DEFAULTS[base], hashId(b.id));
   const m = MATERIALS[id];
   return { id, style: base, skin: m.skin ? SKIN[m.skin] : 0, color: brick || id.startsWith('brick') ? m.color : null };
+}
+
+const GROUND = Object.fromEntries(Object.entries(GROUND_KEYS).map(([k, c]) => [k, new THREE.Color(c)]));
+
+/** The ground colour key for a path or road from its OSM surface, or null to keep the default. */
+export function pathColor(road) {
+  const key = road.s && PATH_SURFACES[road.s];
+  return key ? GROUND[key] : null;
 }
 
 export const skinFlag = (skin) => (skin || 0) * SKIN_STEP;
