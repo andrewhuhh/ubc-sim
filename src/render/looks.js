@@ -39,8 +39,6 @@ export function setTextures(tex) {
   PAINT.uCobbleTile.value.copy(tex.cobble.tile);
   PAINT.uGroundTex.value = tex.ground.tex;
   PAINT.uWearTex.value = tex.wear.tex;
-  GROUNDED.uBrickTex.value = tex.brick.tex;
-  GROUNDED.uBrickTile.value.copy(tex.brick.tile);
   GROUNDED.uCurtainTex.value = tex.curtain.tex;
   GROUNDED.uCurtainTile.value.copy(tex.curtain.tile);
 }
