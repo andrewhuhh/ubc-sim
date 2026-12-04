@@ -941,16 +941,42 @@ export class Fishing {
     return [{ id: null, name: 'Starter Rod' }, ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: r.id, name: r.short }))];
   }
 
-  /** A rod's quickswap thumbnail: its model laid diagonally, thickened so the blank reads at icon size. */
-  rodIcon(id, finish) {
-    const key = id ?? 'starter:' + (finish || '');
+  /** A rod posed for a thumbnail (a specialty rod id, or null for the starter rod in its mastered finish): the whole rod rising to the right and away from the camera, the reel's face turned to it, and a short line from the tip to the baited lure. Thickened so the blank and reel read at icon size; seen from +z. */
+  rodModel(id) {
+    const len = 0.85, tip = ROD_LEN * len * Math.SQRT1_2, drop = tip * 0.4;
+    const rod = new THREE.Mesh(this.rodGeo(id, this.myFinish()), this.mat);
+    rod.scale.set(2.6, len, 2.6);
+    rod.rotation.y = Math.PI / 2;
+    const tilt = new THREE.Group();
+    tilt.rotation.z = -Math.PI / 4;
+    tilt.add(rod);
+    this.thumbLine ??= new THREE.CylinderGeometry(1, 1, 1, 5);
+    this.thumbLines ??= new Map();
+    const hex = '#' + this.lineOf(id).color.getHexString();
+    if (!this.thumbLines.has(hex)) this.thumbLines.set(hex, new THREE.MeshBasicMaterial({ color: hex }));
+    const line = new THREE.Mesh(this.thumbLine, this.thumbLines.get(hex));
+    line.scale.set(0.007, drop, 0.007);
+    line.position.set(tip, tip - drop / 2, 0);
+    const lure = new THREE.Mesh(this.lureGeo(ROD[id]?.tackle?.lure, true), this.mat);
+    lure.scale.setScalar(2.2);
+    lure.position.set(tip, tip - drop, 0);
+    const pose = new THREE.Group();
+    pose.rotation.y = 0.6;
+    pose.add(tilt, line, lure);
+    const model = new THREE.Group();
+    model.add(pose);
+    return model;
+  }
+
+  /** A rod's quickswap thumbnail. */
+  rodIcon(id) {
+    const key = id ?? 'starter:' + (this.myFinish() || '');
     this.rodIcons ??= new Map();
     if (!this.rodIcons.has(key)) {
       this.studio ??= new Studio(this.ctx.renderer);
-      const rod = new THREE.Mesh(this.rodGeo(id, finish), this.mat);
-      rod.scale.set(4.5, 0.55, 4.5);
-      rod.rotation.z = -Math.PI / 4;
-      this.rodIcons.set(key, this.studio.shoot(rod, { elev: 0 }).toDataURL());
+      const model = this.rodModel(id);
+      model.rotation.y = Math.PI;
+      this.rodIcons.set(key, this.studio.shoot(model, { elev: 0 }).toDataURL());
     }
     return this.rodIcons.get(key);
   }
@@ -958,7 +984,7 @@ export class Fishing {
   /** Opens the quickswap on the rods owned, picking the one in hand. */
   openSwap() {
     if (this.busy || this.ctx.state() !== 'play') return;
-    const finish = this.myFinish(), list = this.rodChoices().map((r) => ({ ...r, icon: this.rodIcon(r.id, finish) }));
+    const list = this.rodChoices().map((r) => ({ ...r, icon: this.rodIcon(r.id) }));
     const at = Math.max(0, list.findIndex((r) => r.id === (this.rod?.id ?? null)));
     this.swap.show(list, at, (id) => { if (!this.equipped || id !== (this.rod?.id ?? null)) this.useRod(id); });
   }

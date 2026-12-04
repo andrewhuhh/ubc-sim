@@ -1198,8 +1198,8 @@ held.props.parcels = parcels.prop;
 held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => parcels.show(true), onClose: () => parcels.show(false) });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null);
-const ROD_ICON = '<path d="M4 20L18 4M18 4v11"/><circle cx="18" cy="17" r="2"/>';
-const toolIcon = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: make(), view });
+const ROD_VIEW = { yaw: 0, elev: 0.15, pad: 1 };
 const inventory = new Inventory({
   sound, toast, tips,
   model: itemModel,
@@ -1218,11 +1218,11 @@ const inventory = new Inventory({
   sell: (key, all) => shops.sellFromBag?.(key, all),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
   tools: () => [
-    { id: 'rod', name: 'Fishing rod', verb: 'Equip', icon: toolIcon(ROD_ICON), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
-    ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', icon: toolIcon(ROD_ICON), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
-    { id: 'marker', name: 'Paintball marker', verb: 'Equip', icon: toolIcon('<path d="M3 10h13l3-2h2v5h-6l-2 5H9l1-5H3z"/><circle cx="12" cy="6" r="2"/>'), why: () => (P.driving ? 'Not while driving' : null), use: () => { held.close(); paintball.toggle(true); } },
-    { id: 'parcels', name: 'Parcels', verb: 'Open', icon: toolIcon('<path d="M3.5 8L12 4l8.5 4v8.5L12 20.5l-8.5-4z"/><path d="M3.5 8L12 12l8.5-4M12 12v8.5M7.8 6l8.4 4v3.2"/>'), use: () => held.swap('parcels') },
-    { id: 'notebook', name: 'Notebook', verb: 'Open', icon: toolIcon('<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18M12 8h3M12 11h3"/>'), use: () => held.swap('notebook') },
+    { id: 'rod', name: 'Fishing rod', verb: 'Equip', shot: toolShot(() => fishing.rodModel(null), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
+    ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', shot: toolShot(() => fishing.rodModel(r.id), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
+    ...(PAINTBALL_OPEN ? [{ id: 'marker', name: 'Paintball marker', verb: 'Equip', shot: toolShot(() => paintball.held.mesh.clone()), why: () => (P.driving ? 'Not while driving' : null), use: () => { held.close(); paintball.toggle(true); } }] : []),
+    { id: 'parcels', name: 'Parcels', verb: 'Open', shot: toolShot(() => parcels.prop.clone()), use: () => held.swap('parcels') },
+    { id: 'notebook', name: 'Notebook', verb: 'Open', shot: toolShot(() => held.props.book.clone()), use: () => held.swap('notebook') },
   ],
 });
 held.register({ id: 'inventory', key: 'book', prop: 'bag', pose: 'bag', view: new THREE.Vector3(-0.3, 1.5, 2.8), at: new THREE.Vector3(-1.45, 1.1, 0), root: inventory.root, onKey: (e) => inventory.onKey(e), onEsc: () => inventory.onEsc(), onOpen: () => inventory.show(true, held.flat), onClose: () => inventory.show(false) });
