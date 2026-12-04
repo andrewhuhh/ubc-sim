@@ -14,7 +14,7 @@ varying vec3 vView;
 void main() {
   vec4 base = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
   float d = distance(cameraPosition.xz, base.xz);
-  float r = uR * max(1.0, d * 0.0035);
+  float r = uR * max(1.0, d * 0.006);
   vec4 w = modelMatrix * vec4(position.x * r, position.y, position.z * r, 1.0);
   vY = position.y;
   vN = normalize(vec3(position.x, 0.0, position.z));
@@ -34,7 +34,7 @@ varying vec3 vView;
 void main() {
   float edge = pow(abs(dot(vN, normalize(vec3(vView.x, 0.0, vView.z)))), 1.5);
   float fall = exp(-vY / ${(HEIGHT * FADE).toFixed(1)}) * 0.75 + 0.25;
-  float a = edge * fall * 0.55;
+  float a = edge * fall * 0.85;
   if (uHalf > 0.0) {
     float b = 1.0 - smoothstep(uHalf * 0.6, uHalf, abs(vY - uBand));
     a = max(a, edge * b * (0.85 + 0.15 * sin(uTime * 4.0)));
@@ -46,7 +46,7 @@ void main() {
 
 export class Beam {
   constructor(scene) {
-    this.u = { uColor: { value: new THREE.Color('#ffd34d') }, uBand: { value: 0 }, uHalf: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uR: { value: 1.2 } };
+    this.u = { uColor: { value: new THREE.Color('#ffd34d') }, uBand: { value: 0 }, uHalf: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uR: { value: 1.6 } };
     const geo = new THREE.CylinderGeometry(1, 1, HEIGHT, 24, 1, true).translate(0, HEIGHT / 2, 0);
     this.mat = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
     this.mesh = new THREE.Mesh(geo, this.mat);
