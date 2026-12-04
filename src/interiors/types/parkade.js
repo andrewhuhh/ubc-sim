@@ -1,12 +1,15 @@
 import { template } from '../templates.js';
 import { COLORS } from '../room.js';
 import { TYPES, vehicleGeometry } from '../../world/vehicles.js';
+import { baseOf, heightAt, GROUND } from '../../world/terrain.js';
+import { DECK, isDeck, decks } from '../../buildings/buildkit.js';
 
 // UBC parkades (North, West, Health Sciences, Thunderbird, Fraser River): open-sided concrete decks about 3 m apart
 // (2.0 m posted clearance), double-loaded stall rows on a column grid with downstand beams, a switchback ramp in the
 // first aisle, a stair and lift core in one corner, strip lights over the aisles and parked cars from the traffic fleet.
+// An open-deck parkade's shell (buildings.js) draws the parapets, edge columns and deck soffits; the interior lays the
+// deck floors on the same planes (buildkit.decks) and everything that sits on them.
 
-const STOREY = 3.0;
 const BAY = 2.6;
 const DEPTH = 5.2;
 const AISLE = 6.6;
@@ -49,13 +52,23 @@ function pickCar(r) {
 
 template('parkade', (room, entry) => {
   const r = room.rand;
-  const n = Math.max(1, Math.floor((entry.H - 1.2) / STOREY));
-  room.levels = Array.from({ length: n }, (_, i) => i * STOREY);
+  const deck = isDeck(entry.b);
+  if (deck) {
+    // Every level is one of the shell's decks (buildkit.decks); the ground deck sits on the highest ground under it.
+    const base = baseOf(entry.b), { tops } = decks(entry.b, (x, z) => heightAt(x, z) + GROUND - base);
+    room.y = base + tops[0] + 0.02;
+    room.H = entry.rec.H - room.y;
+    room.levels = tops.map((top) => top - tops[0]);
+  } else room.levels = Array.from({ length: Math.max(1, Math.floor((entry.H - 1.2) / DECK)) }, (_, i) => i * DECK);
+  const n = room.levels.length;
   room.names = room.levels.map((_, i) => 'Level ' + (i + 1));
   const L = entry.frame.L, W = entry.frame.W, s0 = -L / 2 + 0.6, s1 = L / 2 - 0.6, t0 = -W / 2 + 0.6, t1 = W / 2 - 0.6;
-  for (const d of room.doors) { d.w = Math.min(6, d.w * 2.5); d.panels = false; }
+  for (const d of room.doors) { d.w = Math.min(6, d.w * 2.5); d.panels = false; if (deck) d.frame = false; }
 
-  room.shell({ wall: C.wall, floor: C.deck, ceiling: C.ceiling, glass: false, band: (i, hh) => [1.05, hh - 0.55] });
+  if (deck) {
+    room.shell({ walls: false, floors: false });
+    room.levels.forEach((_, i) => room.slab(i, null, { color: C.deck, under: C.ceiling }));
+  } else room.shell({ wall: C.wall, floor: C.deck, ceiling: C.ceiling, glass: false, band: (i, hh) => [1.05, hh - 0.55] });
 
   // Stall rows across t: [stall, aisle, stall] modules, back to back, centred in the deck.
   const mods = Math.max(1, Math.floor((t1 - t0) / (2 * DEPTH + AISLE)));
@@ -77,11 +90,12 @@ template('parkade', (room, entry) => {
   for (let i = 0; i < n; i++) {
     const y = room.ly(i), top = room.top(i), lc = LEVEL[i % LEVEL.length];
     room.label(i, [-L, L, -W, W], room.names[i]);
-    for (const [a0, a1] of aisles) room.box((sa + sb) / 2, (a0 + a1) / 2, y, sb - sa + 2 * END - 2, 0.01, a1 - a0, C.aisle);
+    for (const [a0, a1] of aisles) room.box((sa + sb) / 2, (a0 + a1) / 2, y, sb - sa + 2 * END - 2, 0.03, a1 - a0, C.aisle);
     const ramp = i + 1 < n ? rampAt(i) : null, rampBelow = i > 0 ? rampAt(i - 1) : null;
     if (ramp) {
       room.ramp([ramp[0], ramp[1], ra0 + 0.4, ra1 - 0.4], y, room.ly(i + 1), i % 2 ? '-s' : '+s', { color: C.aisle });
       room.hole(i + 1, [ramp[0], ramp[1], ra0 + 0.4, ra1 - 0.4]);
+      if (deck) room.cut([ramp[0], ramp[1], ra0 + 0.4, ra1 - 0.4], room.ly(i + 1) - 0.45, room.ly(i + 1) + 0.05);
       for (const t of [ra0 + 0.25, ra1 - 0.25]) room.box((ramp[0] + ramp[1]) / 2, t, y, ramp[1] - ramp[0], 0.25, 0.3, C.curb, { solid: false });
     }
     if (rampBelow) {
@@ -92,7 +106,7 @@ template('parkade', (room, entry) => {
       const near = row.aisle[0] === ra0;
       for (let k = 0; k <= bays; k++) {
         const s = sm + k * BAY;
-        room.box(s, (row.t0 + row.t1) / 2 + row.face * 0.6, y, 0.1, 0.012, DEPTH - 1.2, C.line);
+        room.box(s, (row.t0 + row.t1) / 2 + row.face * 0.6, y, 0.1, 0.035, DEPTH - 1.2, C.line);
         if (k === bays) break;
         const sc = s + BAY / 2;
         if (near && blocked(sc)) continue;
@@ -112,7 +126,7 @@ template('parkade', (room, entry) => {
       const s = sm + k * BAY;
       for (const t of lines) {
         if (t < t0 + 0.4 || t > t1 - 0.4) continue;
-        room.box(s, t, y, 0.5, top - y, 0.5, C.column, { solid: true });
+        room.box(s, t, y, 0.5, top - y + (deck ? 0.1 : 0), 0.5, C.column, { solid: true });
         room.box(s, t, y, 0.54, 0.9, 0.54, C.hazard);
         room.box(s, t, y + 0.9, 0.54, 0.12, 0.54, C.black);
         room.box(s, t, y + 1.5, 0.54, 0.5, 0.54, lc);
@@ -121,9 +135,9 @@ template('parkade', (room, entry) => {
           glyph(room, ROWS[(k / GRID) % ROWS.length], s + side * 0.14, t + side * 0.28, y + 1.55, side, 0, '#ffffff');
         }
       }
-      room.box(s, (t0 + t1) / 2, top - 0.45, 0.4, 0.45, t1 - t0, C.beam);
+      room.box(s, (t0 + t1) / 2, top - (deck ? 0.6 : 0.45), 0.4, 0.45, t1 - t0, C.beam);
       for (const [a0, a1] of aisles) {
-        room.light(s + BAY * 1.5, (a0 + a1) / 2, i, { power: 0.3, range: 10, w: BAY * GRID - 1.2, d: 0.16, color: '#f4f7ff' });
+        room.light(s + BAY * 1.5, (a0 + a1) / 2, i, { power: 0.3, range: 10, w: BAY * GRID - 1.2, d: 0.16, color: '#f4f7ff', drop: deck ? 0.1 : 0 });
       }
     }
     // Level colour stripe along the parapet, and the stair/lift core in one corner.

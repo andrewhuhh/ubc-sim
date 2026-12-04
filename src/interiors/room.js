@@ -83,7 +83,9 @@ export class Room {
     this.roof = entry.rec.H;
     this.fit = new Clip(this.ring);
     this.free = new WeakSet();
-    this.doors = entry.doors.map((d) => this.snap(d)).filter(Boolean);
+    const doors = entry.doors.map((d) => this.snap(d)).filter(Boolean), open = doors.filter((d) => !entry.walled?.(d));
+    if (!open.length && doors.length) open.push(this.freeDoor(doors[0], entry.walled) || doors[0]);
+    this.doors = open;
     this.parts = { paint: [], glow: [], glass: [] };
     this.props = new Map();
     this.slabs = [];
@@ -181,9 +183,9 @@ export class Room {
     if (solid && f && f[2] > 0) this.solid(s, t, this.ly(level) + y, this.ly(level) + y + f[2], f[0], f[1], rot);
   }
 
-  /** A walkable floor plate on level i covering rect [s0, s1, t0, t1], or the whole footprint when rect is null. */
-  slab(level, rect = null, { color = COLORS.tile, under = COLORS.ceiling, y = null } = {}) {
-    this.slabs.push({ level, rect, color, under, y: y ?? this.ly(level) });
+  /** A walkable floor plate on level i covering rect [s0, s1, t0, t1], or the whole footprint when rect is null; draw: false walks on a floor the shell already draws. */
+  slab(level, rect = null, { color = COLORS.tile, under = COLORS.ceiling, y = null, draw = true } = {}) {
+    this.slabs.push({ level, rect, color, under, y: y ?? this.ly(level), draw });
   }
 
   /** Cut a rect out of level i's slabs (stairwells, ramps, atriums). */
@@ -229,12 +231,15 @@ export class Room {
     }
   }
 
-  /** Perimeter walls on every level (door gaps on the ground floor, window bands above sills), and every floor slab. */
-  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null } = {}) {
-    const r = this.ring, n = r.length / 2;
+  /**
+   * Perimeter walls on every level (door gaps on the ground floor, window bands above sills), and every floor slab.
+   * walls: false and floors: false leave them to a shell that already draws them (the parkade's open decks).
+   */
+  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true } = {}) {
+    const r = this.ring, n = walls ? r.length / 2 : 0;
     const list = levels ?? this.levels.map((_, i) => i);
     for (const i of list) {
-      this.slab(i, null, { color: floor, under: ceiling });
+      if (floors) this.slab(i, null, { color: floor, under: ceiling });
       for (let k = 0; k < n; k++) {
         const a = k * 2, b = ((k + 1) % n) * 2;
         const len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
@@ -245,7 +250,7 @@ export class Room {
         this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 ? w : null });
       }
     }
-    this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });
+    if (floors) this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });
   }
 
   /** Straight stairs from level i up to level i + 1 inside rect, rising toward dir (+s, -s, +t, -t). */
@@ -303,8 +308,8 @@ export class Room {
   }
 
   /** A ceiling light: a glowing panel plus one emitter (no real light). power 0 is glow-only. */
-  light(s, t, level = 0, { color = COLORS.glow, power = 0.6, range = 9, w = 1.2, d = 0.3 } = {}) {
-    const y = this.top(level) - 0.04;
+  light(s, t, level = 0, { color = COLORS.glow, power = 0.6, range = 9, w = 1.2, d = 0.3, drop = 0 } = {}) {
+    const y = this.top(level) - 0.04 - drop;
     this.box(s, t, y, w, 0.04, d, color, { mat: 'glow' });
     const [x, z] = this.at(s, t);
     this.emitters.push(addEmitter({ x, y: this.y + y, z, color, power, range, floor: this.y + this.ly(level), pool: range * 0.45, halo: 0, rank: 1 }));
@@ -330,6 +335,21 @@ export class Room {
     const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels, frame });
     if (d) this.doors.push(d);
     return d;
+  }
+
+  /** The clear spot on the footprint nearest a door that something outside blocks. */
+  freeDoor(d0, walled) {
+    const r = this.ring, n = r.length / 2;
+    let best = null;
+    for (let k = 0; k < n; k++) {
+      const a = k * 2, b = ((k + 1) % n) * 2, ds = r[b] - r[a], dt = r[b + 1] - r[a + 1], len = Math.hypot(ds, dt);
+      for (let u = d0.w / 2 + 0.4; u <= len - d0.w / 2 - 0.4; u += 2) {
+        const d = this.snap({ s: r[a] + (ds / len) * u, t: r[a + 1] + (dt / len) * u, w: d0.w, h: d0.h, panels: d0.panels, frame: d0.frame });
+        const d2 = d && (d.x - d0.x) ** 2 + (d.z - d0.z) ** 2;
+        if (d && (!best || d2 < best.d2) && !walled(d)) best = { d, d2 };
+      }
+    }
+    return best?.d;
   }
 
   snap(d) {
@@ -358,6 +378,7 @@ export class Room {
     group.position.set(this.o.x, this.y, this.o.z);
     group.rotation.y = -this.o.a;
     for (const sl of this.slabs) {
+      if (!sl.draw) continue;
       const shape = new THREE.Shape();
       const pts = sl.rect ? [sl.rect[0], sl.rect[2], sl.rect[1], sl.rect[2], sl.rect[1], sl.rect[3], sl.rect[0], sl.rect[3]] : this.ring;
       for (let i = 0; i < pts.length; i += 2) (i ? shape.lineTo : shape.moveTo).call(shape, pts[i], pts[i + 1]);

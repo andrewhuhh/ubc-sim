@@ -8,6 +8,30 @@ export const SHINGLE_ATTRS = { position: 3, normal: 3, color: 3, aWall: 2 };
 
 export const SOLIDS = { list: null };
 
+/** Open parkade decks: buildings.js draws them and the parkade interior walks on the same planes. */
+export const DECK = 3.0;
+export const isDeck = (b) => b.k === 'parking' || b.a === 'parking';
+/**
+ * A parkade's decks above the building's base: the ground deck sits on the highest ground under the footprint (a plinth
+ * wall below it on the low side), then one every DECK up to the roof. `ground(x, z)` is the terrain above the base.
+ */
+export function decks(b, ground) {
+  const p = b.p, m = b.m || 0;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, lift = 0;
+  for (let i = 0; i < p.length; i += 2) [x0, x1, z0, z1] = [Math.min(x0, p[i]), Math.max(x1, p[i]), Math.min(z0, p[i + 1]), Math.max(z1, p[i + 1])];
+  for (let x = x0 + 1; x < x1; x += 3) for (let z = z0 + 1; z < z1; z += 3) if (inRing(p, x, z)) lift = Math.max(lift, ground(x, z) + 0.1);
+  const g = Math.max(m, Math.min(lift, b.H - 1.2 - DECK)), n = Math.max(1, Math.floor((b.H - g - 1.2) / DECK));
+  return { g, n, tops: Array.from({ length: n }, (_, k) => (k || g > m + 0.05 ? g + k * DECK - 0.06 : g)) };
+}
+
+function inRing(p, x, z) {
+  let c = false;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    if ((p[i + 1] > z) !== (p[j + 1] > z) && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c;
+  }
+  return c;
+}
+
 export function solidRing(ring, inset, thick, y0, y1) {
   const list = SOLIDS.list;
   if (!list) return;
