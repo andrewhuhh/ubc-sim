@@ -62,7 +62,7 @@ export async function hashRelease(root) {
     ...PRELOAD.filter((f) => files[f]).map((f) => '<link rel="preload" as="fetch" crossorigin="anonymous" href="' + files[f] + '">'),
   ];
   fs.writeFileSync(html, src.replace(ENTRY, '<script type="module" src="' + main + '"').replace(THREE, '"three": "' + three + '"')
-    .replace(/(<base href="[^"]*">)/, '$1\n  <!--release-->' + tags.join('') + '<!--/release-->'));
+    .replace(/(<script type="importmap">[\s\S]*?<\/script>)/, '$1\n  <!--release-->' + tags.join('') + '<!--/release-->'));
   return { main, three, files: Object.keys(files).length };
 }
 

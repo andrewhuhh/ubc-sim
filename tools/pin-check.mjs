@@ -51,7 +51,7 @@ try {
   if (!/^\/h\//.test(three) || !fs.existsSync(path.join(tmp, three))) bad.push('hash: the import map must point three at h/');
   if (!files['data/campus.json']) bad.push('hash: index.html must list the hashed data files');
   for (const [from, to] of Object.entries(files)) if (!fs.existsSync(path.join(tmp, to)) || !fs.readFileSync(path.join(tmp, to)).equals(fs.readFileSync(path.join(tmp, 'r', sha, from)))) bad.push('hash: ' + to + ' must hold ' + from);
-  if (built.indexOf('<base ') > built.indexOf('id="release-files"')) bad.push('hash: the release tags must follow <base>');
+  if (built.indexOf('<script type="importmap">') > built.indexOf('<link rel="modulepreload"')) bad.push('hash: the modulepreloads must follow the import map, or "three" fails to resolve');
   unpin(tmp);
   if (fs.readFileSync(path.join(tmp, 'index.html'), 'utf8') !== html) bad.push('--clean must restore index.html exactly');
   if (fs.existsSync(path.join(tmp, 'r'))) bad.push('--clean must remove r/');
