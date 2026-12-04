@@ -276,7 +276,7 @@ export class Inventory {
 
   fill() {
     this.groups = this.collect();
-    const things = this.groups.filter((g) => g.kind !== 'tool');
+    const things = this.groups.filter((g) => g.kind !== 'tool' && g.kind !== 'locker');
     const worth = things.reduce((s, g) => s + g.total, 0);
     const locker = this.ctx.locker?.();
     this.sum.textContent = items().length + '/' + room() + (worth ? ' · ' + money(worth) : '') + (locker ? ' · Locker ' + locker.items.length + '/' + locker.cap : '');
