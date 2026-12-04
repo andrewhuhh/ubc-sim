@@ -51,7 +51,8 @@ function boxes(P) {
   out.push([-WALL / 2, (D - HALL) / 2, 0, WALL, H, D + HALL, P.wall, true], [W + WALL / 2, (D - HALL) / 2, 0, WALL, H, D + HALL, P.wall, true], [W / 2, D + WALL / 2, 0, W + 2 * WALL, H, WALL, P.wall, true]);
   const l = ds - dw / 2, rgt = ds + dw / 2;
   out.push([l / 2, 0, 0, l, H, WALL, P.wall, true], [(rgt + W) / 2, 0, 0, W - rgt, H, WALL, P.wall, true], [ds, 0, 2.1, dw, H - 2.1, WALL, P.wall, false]);
-  out.push([l / 2, -HALL, 0, l, H, WALL, '#d9d4ca', true], [(rgt + W) / 2, -HALL, 0, W - rgt, H, WALL, '#d9d4ca', true], [ds, -HALL, 2.2, dw, H - 2.2, WALL, '#d9d4ca', false]);
+  const f = -HALL + WALL / 2 + 0.03;
+  out.push([l / 2, f, 0, l, H, WALL, '#d9d4ca', true], [(rgt + W) / 2, f, 0, W - rgt, H, WALL, '#d9d4ca', true], [ds, f, 2.2, dw, H - 2.2, WALL, '#d9d4ca', false]);
   const o = -HALL - WALL / 2 - 0.06;
   out.push([ds, o, 0, dw, 2.2, 0.02, '#1f262e', false], [l - 0.05, o, 0, 0.1, 2.3, 0.08, '#3b3f44', false], [rgt + 0.05, o, 0, 0.1, 2.3, 0.08, '#3b3f44', false], [ds, o, 2.2, dw + 0.2, 0.1, 0.08, '#3b3f44', false]);
   for (const [s, t, y, f] of P.hooks) out.push([s + f * 0.015, t - (f ? 0 : 0.015), y, f ? 0.03 : PLAQUE[0], PLAQUE[1], f ? PLAQUE[0] : 0.03, FRAME, false]);

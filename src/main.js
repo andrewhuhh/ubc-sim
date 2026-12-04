@@ -469,8 +469,6 @@ mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, resume: () => lockPointer() }) : NO_LOBBIES;
-const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: (e) => itemModel(e) }) : NO_UNITS;
-const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
@@ -1191,6 +1189,8 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   return true;
 }, onEsc: () => phone.back(), onClose: () => phone.onClose() });
 const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
+const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
+const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
 Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry });
 Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry, hold: (e) => carry.hold(e) });
 Object.assign(farming.ctx, { canvas, model: itemModel });
