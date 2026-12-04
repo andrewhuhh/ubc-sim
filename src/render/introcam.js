@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { sunDirection } from './sky.js';
 import { YEAR_DAYS } from '../core/gametime.js';
 import { heightAt } from '../world/terrain.js';
+import { TOUCH } from '../core/quality.js';
 
 /**
  * The title-screen shots: a slow eased orbit around a landmark at golden hour. `at` is the point the camera looks at
@@ -55,11 +56,11 @@ export class IntroCam {
     this.view = { focus: this.ground, hour: this.hour, day: day + this.hour / 24, weather: 'clear', season: SEASON, snow: 0 };
   }
 
-  /** Called once play is ready: on a `capable` preset, starts the frame-time trial that decides between the live view and the still. */
+  /** Called once play is ready: on a `capable` preset, starts the frame-time trial that decides between the live view and the still. Phones keep the still. */
   ready(capable) {
     if (!this.shot) return;
     if (mode === 'live') this.show();
-    else if (capable) this.trial = { left: TRIAL, times: [] };
+    else if (capable && !TOUCH) this.trial = { left: TRIAL, times: [] };
   }
 
   /** Whether the frame loop may idle at the background rate: the still covers the world, or the shot has ended. */

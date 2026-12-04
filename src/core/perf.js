@@ -262,11 +262,13 @@ export function precompile(renderer, scene, camera, { shadows, target, tint = fa
 
 /**
  * The blocking warm-up before Play: the programs the scene draws with right now (the preset's shadow state, no
- * instance tints), the activity `materials` that are added later, the screen pass for every look's tone mapping, then
- * one forced draw of everything so buffers and textures are uploaded. `warmRest` compiles the other variants later.
+ * instance tints), the screen pass for every look's tone mapping, then one forced draw of everything so buffers and
+ * textures are uploaded. The activity `materials` that are added later wait for `warmRest` when the driver compiles in
+ * the background (KHR_parallel_shader_compile), else they are compiled here. `warmRest` compiles the other variants.
  */
 export function warmUp(renderer, scene, camera, { shadows, materials = [], screen = null, sceneTarget = null }) {
-  const jobs = [precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials })];
+  const later = renderer.extensions.has('KHR_parallel_shader_compile');
+  const jobs = [precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials: later ? [] : materials })];
   if (screen) {
     const target = renderer.getRenderTarget(), tone = renderer.toneMapping;
     renderer.setRenderTarget(null);
@@ -318,12 +320,13 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], scree
 }
 
 /**
- * After Play, compile the variants the warm-up skipped (instance tints, and the other shadow state for the Shadows
- * setting) one at a time in the background. Only with KHR_parallel_shader_compile, where it costs the main thread
- * little; without it they compile when first drawn, as before.
+ * After loading, compile what the warm-up skipped (the activity materials, instance tints, and the other shadow state
+ * for the Shadows setting) one at a time in the background. Only with KHR_parallel_shader_compile, where it costs the
+ * main thread little; without it the warm-up compiled the materials and the variants compile when first drawn.
  */
 export async function warmRest(renderer, scene, camera, { shadows, target, materials = [] }) {
   if (!renderer.extensions.has('KHR_parallel_shader_compile')) return;
+  await precompile(renderer, scene, camera, { shadows, target, materials });
   await precompile(renderer, scene, camera, { shadows, target, tint: true, materials });
   await precompile(renderer, scene, camera, { shadows: !shadows, target, materials });
   await precompile(renderer, scene, camera, { shadows: !shadows, target, tint: true, materials });
