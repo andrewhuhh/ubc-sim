@@ -20,11 +20,11 @@ import { bindings as K } from '../../core/bindings.js';
 import { saves } from '../../net/saves.js';
 import { raceBoard } from '../../net/race.js';
 import { account } from '../../net/account.js';
-import { clock, lapClock } from '../../core/realtime.js';
+import { lapClock } from '../../core/realtime.js';
 import { mapIcon } from '../../ui/maptiles.js';
+import { raceCue } from '../../audio/racecues.js';
+import { lobbyCard, runView, resultCard } from './raceview.js';
 
-const $ = (id) => document.getElementById(id);
-const esc = (t) => String(t).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const ORD = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const TALK = 3.5, FIND = 10, RESULT_MS = 9000, JUMP = 90, MAST_H = 18;
 const STEEL = '#8b9096', YELLOW = '#e3b324', CONCRETE = '#9a968c', DRIFT = '#9b8a72', ROPE = '#c9b58a';
@@ -214,6 +214,7 @@ export class ParkourLines {
     if (!l || this.run || this.lobby) return false;
     this.result = null;
     this.racing.join(l);
+    raceCue(this.ctx.sound, 'join');
     if (l.crew[0]) this.cast.talk(l.crew[0]);
     this.ctx.tips?.show('parkourline');
     return true;
@@ -221,7 +222,19 @@ export class ParkourLines {
 
   toggleReady() {
     if (!this.lobby) return false;
-    return this.racing.toggleReady();
+    const was = this.racing.ready, ok = this.racing.toggleReady();
+    if (ok) raceCue(this.ctx.sound, was ? 'unready' : 'ready');
+    return ok;
+  }
+
+  /** The held quit key: out of the run, or out of the lobby. */
+  quit() {
+    if (this.run) return this.stop('Quit ' + this.run.route.short);
+    const lob = this.lobby;
+    if (!lob) return;
+    this.racing.leave();
+    raceCue(this.ctx.sound, 'quit');
+    this.ctx.toast('Left the ' + lob.route.short + ' start', 2000);
   }
 
   inZone(route) {
@@ -238,7 +251,7 @@ export class ParkourLines {
     }
     const forced = !this.ctx.fun();
     if (forced) this.ctx.setFun(true);
-    this.run = { route, at, phase: 'count', k: 0, time: 0, beep: -1, net: !this.racing.local, forced };
+    this.run = { route, at, phase: 'count', k: 0, splits: [], time: 0, beep: -1, net: !this.racing.local, forced };
     this.result = null;
     this.last = P.pos.clone();
   }
@@ -246,6 +259,7 @@ export class ParkourLines {
   /** Hands Fun mode back to how the player had it before the run. */
   release(run) {
     this.lamp.visible = false;
+    for (const n of run?.route.crew || []) n.act = 'stand';
     if (!run?.forced) return;
     run.forced = false;
     if (this.ctx.fun()) this.ctx.setFun(false);
@@ -256,13 +270,16 @@ export class ParkourLines {
     this.racing.leave();
     this.run = null;
     this.release(run);
+    raceCue(this.ctx.sound, 'quit');
     this.ctx.toast(text, 2600);
   }
 
   pass(run) {
+    run.splits.push(run.time);
     run.k++;
-    if (run.k < run.route.plan.seq.length) return this.ctx.sound?.chime?.([659, 784, 988]);
-    this.ctx.sound?.chime?.([523, 659, 784, 1047]);
+    const n = run.route.plan.seq.length;
+    if (run.k < n) return raceCue(this.ctx.sound, run.k === n - 1 ? 'last' : 'gate');
+    raceCue(this.ctx.sound, 'finish');
     run.phase = 'wait';
     this.release(run);
     if (run.net) return;
@@ -285,6 +302,7 @@ export class ParkourLines {
     if (run.record) {
       this.best[run.route.id] = { t: Math.round(ms) };
       saves.set('trials', { ...(saves.get('trials') || {}), [run.route.id]: { t: Math.round(ms) } });
+      if (prev != null) raceCue(this.ctx.sound, 'best');
     }
   }
 
@@ -353,11 +371,13 @@ export class ParkourLines {
       const n = Math.ceil((run.at - now) / 1000);
       if (n !== run.beep && n > 0) {
         run.beep = n;
-        this.ctx.sound?.chime?.([660]);
+        raceCue(this.ctx.sound, 'beep');
       }
       if (now < run.at) return;
       run.phase = 'go';
-      this.ctx.sound?.chime?.([1320]);
+      raceCue(this.ctx.sound, 'whistle');
+      for (const c of run.route.crew) c.act = 'cheer';
+      if (run.route.crew[0]) this.cast.say(run.route.crew[0], 'Go!', 1500);
     }
     run.time = Math.max(0, now - run.at);
     if (P.driving || P.riding) return this.stop('Off foot · out of ' + run.route.short);
@@ -371,59 +391,15 @@ export class ParkourLines {
     if (m) this.lamp.position.set(m.x, m.y, m.z);
   }
 
-  /** The run panel: the lobby, the next checkpoint, or the result and the line's board. */
+  /** The race HUD: the lobby card, the run's counter, or the result card with the line's board. */
   hud() {
-    const el = $('run');
-    if (!this.panel()) {
-      if (!el.hidden && el.dataset.by === 'lines') {
-        delete el.dataset.by;
-        delete el.dataset.lobby;
-        el.removeAttribute('data-live');
-        el.hidden = true;
-      }
-      return;
-    }
-    el.hidden = false;
-    el.dataset.by = 'lines';
+    const H = this.ctx.raceHud;
+    if (!this.panel()) return H.clear('lines');
     const run = this.run, lob = !run && this.lobby, res = !run && !lob && this.result;
-    const route = run?.route || lob?.route || res.route, P = this.ctx.player.pos;
-    let time = '', rows = '', foot = '';
-    el.toggleAttribute('data-live', !res);
-    if (lob) {
-      const ready = this.racing.ready;
-      el.dataset.lobby = lob.busy ? 'busy' : ready ? 'ready' : 'wait';
-      time = lob.wait || lob.busy ? '' : clock(lob.ends - this.racing.now());
-      rows = lob.wait ? '<li>Connecting</li>' : lob.busy ? '<li>Run on · ' + lob.busy + ' running</li><li>Next lobby opens after</li>'
-        : lob.members.map((m) => '<li class="' + (m.ready ? 'ready' : '') + (m.me ? ' me' : '') + '">' + esc(m.name) + '<span>' + (m.ready ? 'Ready' : '') + '</span></li>').join('');
-      foot = lob.wait || lob.busy ? '' : K.text('ready') + (ready ? ' to cancel ready' : ' to ready up');
-    } else if (run) {
-      delete el.dataset.lobby;
-      const seq = route.plan.seq;
-      time = lapClock(run.time);
-      if (run.phase === 'count') rows = '<li>Get ready · ' + Math.max(1, Math.ceil((run.at - this.racing.now()) / 1000)) + '</li>';
-      else if (run.phase === 'wait') rows = '<li class="done">Finished · ' + lapClock(run.time) + '</li><li>Waiting for the others</li>';
-      else {
-        const g = seq[run.k], dy = g.y != null ? Math.round(g.y - P.y) : 0;
-        rows = '<li>' + (run.k === seq.length - 1 ? 'Finish' : 'Checkpoint ' + (run.k + 1) + ' of ' + seq.length) + ' · ' + Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + ' m' + (Math.abs(dy) > 6 ? ' · ' + Math.abs(dy) + ' m ' + (dy > 0 ? 'up' : 'down') : '') + '</li>';
-      }
-      if (run.net && run.phase !== 'count') {
-        const f = this.racing.field();
-        if (f.n > 1) rows += '<li class="field">' + f.done + ' of ' + f.n + ' in</li>';
-      }
-    } else {
-      delete el.dataset.lobby;
-      time = res.time != null ? lapClock(res.time) : 'DNF';
-      rows = res.standings.length > 1 ? res.standings.map((r, i) => '<li class="place' + (r.me ? ' me' : '') + '"><b>' + (r.ms != null ? i + 1 : '–') + '</b>' + esc(r.name) + '<span>' + (r.ms != null ? lapClock(r.ms) : 'DNF') + '</span></li>').join('') : '';
-      const b = res.board, best = this.best[route.id]?.t;
-      if (b?.mine) foot = 'Crew board · ' + ORD(b.mine.place) + ' · best ' + lapClock(b.mine.ms);
-      else if (res.record) foot = res.prev != null ? 'New best · was ' + lapClock(res.prev) : 'First finish';
-      else if (best != null) foot = 'Best ' + lapClock(best);
-      if (b?.top?.length) rows += b.top.slice(0, 3).map(([name, ms, me], i) => '<li class="place board' + (me ? ' me' : '') + '"><b>' + (i + 1) + '</b>' + esc(name) + '<span>' + lapClock(ms) + '</span></li>').join('');
-    }
-    $('run-name').textContent = route.name;
-    $('run-time').textContent = time;
-    if ($('run-list').innerHTML !== rows) $('run-list').innerHTML = rows;
-    $('run-foot').textContent = foot;
+    const quit = lob || (run && run.phase !== 'wait') ? () => this.quit() : null;
+    if (lob) return H.show('lines', { card: lobbyCard(lob.route, this.racing), quit });
+    if (run) return H.show('lines', { run: runView(run.route, run, this.ctx.player.pos, this.racing), quit });
+    H.show('lines', { card: resultCard(res, this.best[res.route.id]?.t, 'Crew board'), dismiss: () => { res.until = 0; } });
   }
 
   loadBest() {
