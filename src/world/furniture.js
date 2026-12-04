@@ -76,10 +76,14 @@ const MODELS = {
   },
   rack() {
     const parts = [];
-    for (const z of [-0.32, 0.32]) parts.push([cyl(0.028, 0.028, 0.84, 6), at(0, 0.27, z), C.steel]);
-    parts.push([cyl(0.028, 0.028, 0.64, 6), at(0, 0.69, 0, 0, Math.PI / 2), C.steel]);
-    for (const s of [-1, 1]) parts.push([new THREE.TorusGeometry(0.06, 0.028, 4, 6, Math.PI / 2), at(0, 0.63, s * 0.26, Math.PI / 2, 0, s > 0 ? 0 : Math.PI / 2), C.steel]);
-    return { parts, solids: [[0, 0, 0.04, 0.35, 0, 0.72, POST]] };
+    for (const z of [-0.32, 0.32]) {
+      parts.push([cyl(0.03, 0.03, 0.85, 6), at(0, 0.425, z), C.steel]);
+      parts.push([box(0.14, 0.012, 0.14), at(0, 0.006, z), C.steel]);
+    }
+    parts.push([cyl(0.03, 0.03, 0.52, 6), at(0, 0.91, 0, 0, Math.PI / 2), C.steel]);
+    for (const s of [-1, 1]) parts.push([new THREE.TorusGeometry(0.06, 0.03, 4, 6, Math.PI / 2), at(0, 0.85, s * 0.26, Math.PI / 2, 0, s > 0 ? 0 : Math.PI / 2), C.steel]);
+    parts.push([box(0.012, 0.05, 0.64), at(0, 0.3, 0), C.steel]);
+    return { parts, solids: [[0, 0, 0.04, 0.35, 0, 0.94, POST]] };
   },
   bin() {
     const parts = [[cyl(0.27, 0.25, 0.86, 12), at(0, 0.38, 0), C.green], [cyl(0.29, 0.29, 0.07, 12), at(0, 0.84, 0), C.greenLid], [cyl(0.275, 0.275, 0.05, 12), at(0, 0.6, 0), C.greenLid]];
@@ -276,10 +280,10 @@ export function addFurniture(data, group, paint, extra = []) {
     const W = (ox, oz) => [it.x + ox * c + oz * s, it.z - ox * s + oz * c];
     const staples = it.k === 'rack' ? Math.max(2, Math.min(8, Math.round((it.n || 6) / 2))) : 1;
     for (let k = 0; k < staples; k++) {
-      const [x, z] = W((k - (staples - 1) / 2) * 0.95, 0);
+      const [x, z] = W((k - (staples - 1) / 2) * 0.89, 0);
       const item = place(T, x, z, it.h, y), shapes = [];
       for (const sd of T.solids) {
-        const [cx, cz] = W(sd[0] + (k - (staples - 1) / 2) * 0.95, sd[1]);
+        const [cx, cz] = W(sd[0] + (k - (staples - 1) / 2) * 0.89, sd[1]);
         if (sd[7] === 'cyl') shapes.push(colliders.cyl(cx, cz, sd[2], y + sd[4], y + sd[5], sd[6]));
         else {
           const shape = colliders.obb(cx, cz, c, -s, sd[2], sd[3], y + sd[4], y + sd[5], sd[6]);
