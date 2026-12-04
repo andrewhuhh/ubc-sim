@@ -1,5 +1,5 @@
 import { economy, act, preview, onEconomy } from '../net/ledger.js';
-import { BAG, bagCap, bagPrice, boxPrice, introLeft } from './prices.js';
+import { BAG, bagCap, bagPrice, boxPrice, boxesPrice, introLeft } from './prices.js';
 
 const listeners = new Set();
 let shown = economy().backpack.items;
@@ -44,6 +44,36 @@ export const boxIntroLeft = (box) => introLeft(box, economy().closet);
 
 /** Buys one of a seller's boxes into the backpack. Returns { ok, c, item } or { ok: false, err }. */
 export const buyBox = (shop, id) => act({ t: 'boxbuy', shop, id });
+
+/** What n of a box cost this account now, across the end of its tier's intro price. */
+export const boxesCost = (box, n) => boxesPrice(box, economy().closet, n);
+
+/** How many of a box, up to n, this account can buy now: as many as the backpack has room for and the wallet covers, priced across the intro. */
+export function boxesFit(box, n) {
+  const s = economy();
+  let k = Math.min(n, bagCap(s.backpack) - s.backpack.items.length);
+  while (k > 0 && boxesPrice(box, s.closet, k) > s.wallet.cents) k--;
+  return Math.max(0, k);
+}
+
+/**
+ * Buys n of a seller's boxes as n boxbuy acts, which the ledger sends to the server in one batch, each priced in turn.
+ * Checks the money and the backpack's room for all n first, so it buys all of them or none.
+ * Returns { ok, c, n } or { ok: false, err, c, room }.
+ */
+export function buyBoxes(shop, box, n) {
+  const s = economy(), c = boxesCost(box, n), free = bagCap(s.backpack) - s.backpack.items.length;
+  if (free < n) return { ok: false, err: 'full', c, room: Math.max(0, free) };
+  if (c > s.wallet.cents) return { ok: false, err: 'funds', c };
+  let paid = 0, got = 0;
+  for (let i = 0; i < n; i++) {
+    const r = act({ t: 'boxbuy', shop, id: box.id });
+    if (!r.ok) return got ? { ok: true, c: paid, n: got } : { ...r, c };
+    paid += r.c;
+    got++;
+  }
+  return { ok: true, c: paid, n: got };
+}
 
 /** Sells closet pieces (by instance id) to a shopkeeper; off takes worn ones off. Returns { ok, c } with the cents paid. */
 export const sellPieces = (shop, us, off) => act({ t: 'piecesell', shop, us, ...(off ? { off: true } : {}) });
