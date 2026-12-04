@@ -10,7 +10,9 @@ import { icon } from '../../ui/kit/icons.js';
 // notebook (style.css .nb-*). Spread one is the spot (its conditions now, how many of its species you have caught)
 // and its records (server/fishboard.js); then its best times (the spot's hidden windows from fishzones.js and the
 // shared rules of tierWeights in fishloot.js, as boosted tiers); then every species that bites there, sketched,
-// with the conditions it needs or favours. Icons stand in for words; titles name them.
+// with the conditions it needs or favours. Icons stand in for words; titles name them. It reads as a printed manual
+// someone has written in: the fixed content is printed (serif, header bands, rules), and what changes (records,
+// your caught count and ticks, today's conditions, what holds now) is in handwriting (.fg-hand).
 
 /** Walking this far (m) from the sign closes the guide. */
 const LEAVE = 4;
@@ -29,7 +31,8 @@ const RECORDS = [['big', 'trophy', 'Largest'], ['small', 'search', 'Smallest'], 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const cond = (t, cls = '') => '<i class="fg-c ' + cls + '" title="' + COND[t][1] + '">' + icon(COND[t][0], 'sm') + (t === 'lowTide' ? icon('arrow-down', 'sm') : t === 'highTide' ? icon('arrow-up', 'sm') : '') + '</i>';
 const pips = (tiers) => '<span class="fg-pips">' + tiers.map((t) => '<b style="--tier: ' + TIER_COLORS[t] + '" title="More ' + TIERS[t] + '"></b>').join('') + '</span>';
-const sketch = (it, inked) => '<div class="nb-drawing' + (inked ? ' inked' : '') + '">' + fishSketch(it) + '</div>';
+const sketch = (it) => '<div class="nb-drawing inked">' + fishSketch(it) + '</div>';
+const band = (title) => '<header class="fg-band"><span>UBC Angling</span><b>' + title + '</b></header>';
 const single = () => matchMedia('(max-width: 900px), (max-height: 560px)').matches;
 
 /** Every species that can ever bite at the spot, whatever the hour or weather: no junk, treasure, trash or Fabled. */
@@ -107,32 +110,36 @@ export class SignBoard {
     const list = speciesAt(zone).sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
     const book = this.ctx.book()?.species || {}, here = (it) => !!book[it.id]?.w?.includes(zone.name);
     const pages = [this.spotPage(zone, now, list.filter(here).length, list.length), this.recordsPage(), this.timesPage(zone, now)];
-    for (let i = 0; i < list.length; i += PER_FISH_PAGE) pages.push(this.fishPage(list.slice(i, i + PER_FISH_PAGE), now, here));
+    const n = Math.ceil(list.length / PER_FISH_PAGE);
+    for (let i = 0; i < n; i++) pages.push(this.fishPage(list.slice(i * PER_FISH_PAGE, (i + 1) * PER_FISH_PAGE), now, here, n > 1 ? i + 1 + ' of ' + n : ''));
     return pages;
   }
 
   spotPage(zone, now, caught, total) {
     const time = ['dawn', 'dusk', 'night', 'day'].find((t) => now.has(t)), season = ['spring', 'summer', 'fall', 'winter'].find((t) => now.has(t));
     const tide = zone.fresh ? null : ['lowTide', 'highTide'].find((t) => now.has(t));
-    const chips = [time, tide, this.ctx.weather(), season].filter((t) => COND[t]).map((t) => '<span class="fg-now">' + cond(t) + COND[t][1] + '</span>').join('');
-    return '<h1>' + esc(zone.name) + '</h1><p class="nb-where">' + [KIND[zone.kind], zone.bottom === 'kelp' ? 'kelp beds' : ''].filter(Boolean).join(', ') + '</p>'
-      + '<div class="nb-sketch">' + SKETCH.fishing + '</div><div class="fg-nows">' + chips + '</div>'
-      + '<p class="fg-tally">' + icon('fish') + '<b>' + caught + '</b> / ' + total + ' caught here</p>';
+    const today = [time, tide, this.ctx.weather(), season].filter((t) => COND[t]).map((t) => COND[t][1].toLowerCase()).join(', ');
+    return band('Field guide') + '<h1>' + esc(zone.name) + '</h1><p class="fg-kind">' + [KIND[zone.kind], zone.bottom === 'kelp' ? 'kelp beds' : ''].filter(Boolean).join(' · ') + '</p>'
+      + '<figure class="fg-fig"><div class="nb-sketch">' + SKETCH.fishing + '</div><figcaption>Fig. 1. Casting from the shore.</figcaption></figure>'
+      + '<dl class="fg-form"><dt>Caught here</dt><dd><span class="fg-hand red">' + caught + '</span> / ' + total + '</dd><dt>Today</dt><dd><span class="fg-hand pencil">' + esc(today) + '</span></dd></dl>';
   }
 
   recordsPage() {
     const r = this.records;
     const rows = RECORDS.map(([k, ic, name]) => {
       const x = r?.[k], it = x && BY_ID[x.id];
-      const head = '<span class="fg-rk" title="' + name + '">' + icon(ic) + name + '</span>';
-      if (!it) return '<li class="fg-rec none">' + head + '<span class="fg-empty">' + (r === null ? 'offline' : r ? 'unclaimed' : '') + '</span></li>';
-      return '<li class="fg-rec' + (x.me ? ' me' : '') + '">' + head + sketch(it, true) + '<div><b style="--tier: ' + TIER_COLORS[it.tier] + '">' + (x.shiny ? icon('sparkles', 'sm') : '') + esc(it.name) + '</b><span>' + fmtKg(x.kg) + (x.cm ? ' · ' + x.cm + ' cm' : '') + '</span><em>' + esc(x.name) + '</em></div></li>';
+      const head = '<dt>' + icon(ic, 'sm') + name + '</dt>';
+      if (!it) return head + '<dd class="fg-slot">' + (r === null ? '<span class="fg-hand pencil">offline</span>' : '') + '</dd>';
+      return head + '<dd class="fg-slot' + (x.me ? ' me' : '') + '">' + sketch(it) + '<span class="fg-hand">' + (x.shiny ? icon('sparkles', 'sm') : '') + esc(it.name) + '<small>' + fmtKg(x.kg) + (x.cm ? ' · ' + x.cm + ' cm' : '') + '</small></span><span class="fg-hand by">' + esc(x.name) + '</span></dd>';
     });
-    return '<h2 class="fg-h">Records</h2><ul class="fg-recs">' + rows.join('') + '</ul>';
+    return band(esc(this.sign.zone.name)) + '<h2 class="fg-h">Records</h2><dl class="fg-recs">' + rows.join('') + '</dl>';
   }
 
   timesPage(zone, now) {
-    const row = (when, tiers, here, quick) => '<li class="' + (when.every((t) => now.has(t)) ? 'on' : '') + '">' + when.map((t) => cond(t)).join('<small>+</small>') + '<span class="fg-what">' + when.map((t) => COND[t][1]).join(' + ') + '</span>' + pips(tiers) + (quick ? '<i class="fg-c" title="Quicker bites">' + icon('timer', 'sm') + '</i>' : '') + (here ? '<i class="fg-c here" title="This spot only">' + icon('map-pin', 'sm') + '</i>' : '') + '</li>';
+    const row = (when, tiers, here, quick) => {
+      const on = when.every((t) => now.has(t));
+      return '<li>' + when.map((t) => cond(t)).join('<small>+</small>') + '<span class="fg-what">' + when.map((t) => COND[t][1]).join(' + ') + (on ? '<span class="fg-hand red now">now!</span>' : '') + '</span>' + pips(tiers) + (quick ? '<i class="fg-c" title="Quicker bites">' + icon('timer', 'sm') + '</i>' : '') + (here ? '<i class="fg-c" title="This spot only">' + icon('map-pin', 'sm') + '</i>' : '') + '</li>';
+    };
     const rows = new Map();
     for (const [when, k] of zone.hidden || []) rows.set(when.join('+'), [when, [1, 2, 3, 4].filter((t) => k[t] >= 1.5), true, false]);
     for (const [when, tiers, quick] of SHARED) {
@@ -140,16 +147,17 @@ export class SignBoard {
       if (r) rows.set(when.join('+'), [when, [...new Set([...r[1], ...tiers])].sort(), true, !!quick]);
       else rows.set(when.join('+'), [when, tiers, false, !!quick]);
     }
-    return '<h2 class="fg-h">Best times</h2><ul class="fg-times">' + [...rows.values()].map((r) => row(...r)).join('') + '</ul>';
+    const key = '<p class="fg-key">' + pips([1, 2, 3, 4]) + ' rarer bites <i class="fg-c">' + icon('timer', 'sm') + '</i> quicker <i class="fg-c">' + icon('map-pin', 'sm') + '</i> this spot</p>';
+    return band(esc(zone.name)) + '<h2 class="fg-h">Best times</h2><ul class="fg-times">' + [...rows.values()].map((r) => row(...r)).join('') + '</ul>' + key;
   }
 
-  fishPage(list, now, here) {
-    return '<ul class="fg-fish">' + list.map((it) => {
+  fishPage(list, now, here, part) {
+    return band(esc(this.sign.zone.name)) + '<h2 class="fg-h">Fish' + (part ? ' <small>' + part + '</small>' : '') + '</h2><ul class="fg-fish">' + list.map((it) => {
       const need = [...(it.req || []), ...(it.deep ? ['perfect'] : [])];
       const likes = Object.entries(it.mod).filter(([t, m]) => m >= BOOST && COND[t]).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([t]) => t);
       const icons = need.map((t) => cond(t, 'need' + (now.has(t) ? ' on' : ''))).concat(likes.map((t) => cond(t, now.has(t) ? 'on' : ''))).join('');
       const off = (it.req || []).some((t) => !now.has(t));
-      return '<li class="' + (off ? 'off' : '') + '" style="--tier: ' + TIER_COLORS[it.tier] + '" title="' + TIERS[it.tier] + (here(it) ? ', caught here' : '') + '">' + sketch(it, here(it)) + '<b>' + esc(it.name) + '</b><span>' + icons + '</span></li>';
+      return '<li class="' + (off ? 'off' : '') + '" style="--tier: ' + TIER_COLORS[it.tier] + '" title="' + TIERS[it.tier] + '">' + sketch(it) + (here(it) ? '<span class="fg-tick">' + icon('check') + '</span>' : '') + '<b>' + esc(it.name) + '</b><small>' + TIERS[it.tier] + '</small><span>' + icons + '</span></li>';
     }).join('') + '</ul>';
   }
 
