@@ -1,6 +1,5 @@
 // The Messages app: 1:1 conversations with unread counts, and one conversation at a time with a reply box.
 import { ICONS } from './icons.js';
-import { icon } from '../kit/icons.js';
 import { SOCIAL } from '../../net/protocol.js';
 import { face, paintFaces } from '../face.js';
 
@@ -58,7 +57,7 @@ export function messagesApp({ social, isOpen, toast }) {
     open: openThread,
     render(root) {
       el = root;
-      el.innerHTML = '<div class="ms-list"></div><div class="ms-thread" hidden><div class="ms-head"><button type="button" class="ph-back ms-back">' + icon('chevron-left') + 'Messages</button><b class="ms-with"></b></div><ul class="ms-log"></ul>' +
+      el.innerHTML = '<div class="ms-list"></div><div class="ms-thread" hidden><div class="ms-head"><b class="ms-with"></b></div><ul class="ms-log"></ul>' +
         '<form class="ms-form"><input class="ui-input" name="body" maxlength="' + SOCIAL.messageMax + '" placeholder="Message" autocomplete="off" aria-label="Message"><button class="ui-btn sm" type="submit">Send</button></form></div>';
       list = el.querySelector('.ms-list');
       view = el.querySelector('.ms-thread');
@@ -66,7 +65,6 @@ export function messagesApp({ social, isOpen, toast }) {
         const row = e.target.closest('[data-code]');
         if (row) openThread(row.dataset.code);
       });
-      view.querySelector('.ms-back').addEventListener('click', back);
       view.querySelector('form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const input = e.target.elements.body, body = input.value.trim(), to = code;
@@ -100,5 +98,6 @@ export function messagesApp({ social, isOpen, toast }) {
     },
     onLeave() {},
     back,
+    up: () => (code ? 'Messages' : null),
   };
 }

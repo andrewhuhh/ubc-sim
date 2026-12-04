@@ -288,6 +288,8 @@ export function guideBack(el) {
   return true;
 }
 
+export const guideUp = (el) => (el?.querySelector('[data-scene]') ? 'Tips' : null);
+
 export function mountGuide(el, topic) {
   el.classList.add('tg', 'ui-print');
   const group = groups.find((g) => g.topics.some(([id]) => id === topic));
@@ -296,10 +298,8 @@ export function mountGuide(el, topic) {
   } else {
     const row = group.topics.find(([id]) => id === topic);
     const [, title, , , , a, b] = row;
-    el.innerHTML = '<button type="button" class="tg-back">' + icon('chevron-left', 'sm') + ' All situations</button>' +
-      '<article class="tg-detail tg-' + group.color + '"><div class="tg-kicker">Chapter ' + number(groups.indexOf(group)) + ' <span>/</span> ' + group.title + '</div><h3 tabindex="-1">' + title + '</h3>' +
+    el.innerHTML = '<article class="tg-detail tg-' + group.color + '"><div class="tg-kicker">Chapter ' + number(groups.indexOf(group)) + ' <span>/</span> ' + group.title + '</div><h3 tabindex="-1">' + title + '</h3>' +
       scene(group, row) + (!indexable(row) ? '<p>Free-play paintball is currently closed.</p>' : '') + '<ol class="tg-steps"><li>' + controls(a) + '</li><li>' + controls(b) + '</li></ol></article>';
-    el.querySelector('.tg-back').onclick = () => guideBack(el);
   }
   const body = el.closest('.ph-app-body');
   if (body) body.scrollTop = 0;

@@ -137,7 +137,7 @@ body.touch .ui-card { max-height: calc(100% - var(--ui-s5)); }
   #fishbook .ui-panel-head { padding-top: var(--ui-s1); }
   body.book-open #minimap, body.book-open #speedo { transform: none; }
   body.book-open #toast, body.book-open #prompt, body.book-open #players, body.book-open #npc-card { left: 50%; }
-  .ph-device { right: 50%; translate: 50% 0; }
+  .ph-device { right: 50%; translate: 50% 0; transform-origin: 50% 0; }
   body.intro .ph-device { top: var(--vvt, 0px); right: 0; width: 100%; height: var(--vvh, 100dvh); aspect-ratio: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; translate: none; transform: translateY(100%); }
   body.intro #phone.held-in .ph-device { transform: none; }
   body.intro #phone:not(.risen) .ph-device { transform: translateY(100%); }

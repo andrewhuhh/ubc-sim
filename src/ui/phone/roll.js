@@ -29,7 +29,7 @@ export function photosApp() {
     armed = false;
     url = URL.createObjectURL(rec.blob);
     el.innerHTML = '<div class="pr-full"><img src="' + url + '" alt=""><div class="pr-cap"><b>' + esc(rec.where || 'Somewhere') + '</b><small>' + when.format(rec.at) + '</small></div>'
-      + '<div class="pr-nav"><button type="button" class="ui-btn sm" data-act="grid">All</button><button type="button" class="ui-btn sm" data-act="prev" aria-label="Previous"' + (i > 0 ? '' : ' disabled') + '>' + icon('chevron-left') + '</button><button type="button" class="ui-btn sm" data-act="next" aria-label="Next"' + (i < shots.length - 1 ? '' : ' disabled') + '>' + icon('chevron-right') + '</button></div>'
+      + '<div class="pr-nav"><button type="button" class="ui-btn sm" data-act="prev" aria-label="Previous"' + (i > 0 ? '' : ' disabled') + '>' + icon('chevron-left') + '</button><button type="button" class="ui-btn sm" data-act="next" aria-label="Next"' + (i < shots.length - 1 ? '' : ' disabled') + '>' + icon('chevron-right') + '</button></div>'
       + '<div class="pr-acts"><button type="button" class="ui-btn sm" data-act="pin">' + (rec.pinned ? 'Remove from notebook' : 'Add to notebook') + '</button><a class="ui-btn sm" data-act="save" href="' + url + '" download="' + fileName(rec.at) + '">Save</a><button type="button" class="ui-btn sm pr-del" data-act="del">Delete</button></div></div>';
   };
 
@@ -40,7 +40,6 @@ export function photosApp() {
 
   const act = async (b) => {
     const a = b.dataset.act;
-    if (a === 'grid') return grid();
     if (a === 'prev') return step(-1);
     if (a === 'next') return step(1);
     if (a === 'pin') {
@@ -98,6 +97,7 @@ export function photosApp() {
       grid();
       return true;
     },
+    up: () => (open == null ? null : 'Photos'),
     onKey(e) {
       if (open == null) return false;
       if (e.code === 'ArrowLeft' || K.is(e, 'left')) { step(-1); return true; }

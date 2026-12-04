@@ -10,18 +10,18 @@
     "duration": 3,
     "offset": 1,
     "size": 13,
-    "colour": 55
+    "colour": 54
   },
   "style.css": {
     "font-size": 18,
-    "duration": 21,
+    "duration": 18,
     "z-index": 3,
-    "spacing": 28,
+    "spacing": 25,
     "offset": 20,
-    "size": 76,
+    "size": 74,
     "radius": 11,
     "font-family": 3,
-    "colour": 230
+    "colour": 228
   },
   "touch.css": {
     "offset": 25,
