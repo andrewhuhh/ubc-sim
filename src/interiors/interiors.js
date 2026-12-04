@@ -16,7 +16,7 @@ const CLOSE_R = 48;
 const MAX_OPEN = 2;
 const REFRESH = 0.25;
 const STOREY = 4;
-const CUT_N = 12;
+const CUT_N = 16;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
 const INDOOR = { value: new THREE.Vector3(0.3, 0.3, 0.3) };
@@ -264,7 +264,7 @@ export class Interiors {
       e.levels = room.levels;
       this.frames(room);
       const group = room.finish();
-      return { e, key, room, group, doors: room.doors.map((d) => ({ ...d, k: 0 })), spots: room.spots, y: e.y };
+      return { e, key, room, group, doors: room.doors.map((d) => ({ ...d, k: 0 })), cuts: room.cuts, spots: room.spots, y: e.y };
     });
     st.panels = new THREE.InstancedMesh(this.panelGeo, this.mats.panel, Math.max(1, st.doors.length * 2));
     st.panels.frustumCulled = false;
@@ -382,6 +382,12 @@ export class Interiors {
         if (n >= CUT_N) break;
         A[n].set(d.x, d.y + d.h / 2, d.z, d.ex);
         B[n].set(d.w / 2, d.h / 2, 0.7, d.ez);
+        n++;
+      }
+      for (const c of st.cuts) {
+        if (n >= CUT_N) break;
+        A[n].set(c.x, c.y, c.z, c.ux);
+        B[n].set(c.hs, c.hy, c.ht, c.uz);
         n++;
       }
     }
