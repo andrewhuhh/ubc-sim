@@ -41,7 +41,6 @@ export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
  */
 export const PAYOUTS = {
   cairn: { max: 2800, burst: 8400, perMin: 2800 },
-  hack: { max: 2800, burst: 8400, perMin: 2800 },
   stormwall: { max: 1800, burst: 5400, perMin: 2700 },
   pong: { max: 2000, burst: 6000, perMin: 3000 },
   trail6: { max: 2000, burst: 6000, perMin: 3000 },
