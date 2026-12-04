@@ -18,6 +18,9 @@ export const SKINS = [
   { id: 'wood', tile: [2.4, 2.4], ref: '#a77a50' },
   { id: 'fibre-cement', tile: [4.8, 4.8], ref: '#a9aaa5' },
   { id: 'pavers', tile: [3.6, 3.6], ref: '#c3bfb6' },
+  { id: 'roof-gravel', tile: [3.6, 3.6], ref: '#9c9a94' },
+  { id: 'roof-membrane', tile: [6.0, 6.0], ref: '#c4c6c3' },
+  { id: 'roof-green', tile: [4.0, 4.0], ref: '#71864c' },
 ];
 
 export const SKIN = Object.fromEntries(SKINS.map((s, i) => [s.id, i + 1]));
@@ -41,6 +44,23 @@ export const MATERIALS = {
   wood: { skin: 'wood', style: 'timber', color: '#a77a50' },
   'fibre-cement': { skin: 'fibre-cement', style: 'standard', color: '#a9aaa5' },
   pavers: { skin: 'pavers', style: 'standard', color: '#c3bfb6' },
+};
+
+// Flat roofs: a skin and colour each. Pitched roofs keep the shingle material.
+export const ROOFS = {
+  gravel: { skin: 'roof-gravel', color: '#9c9a94' },
+  membrane: { skin: 'roof-membrane', color: '#c4c6c3' },
+  green: { skin: 'roof-green', color: '#71864c' },
+  metal: { skin: 'metal-seam', color: '#8d9395' },
+};
+
+// Flat roof a building gets when its FACADES row names none, by facade style: [roof, weight] by building seed.
+export const ROOF_DEFAULTS = {
+  standard: [['gravel', 5], ['membrane', 4], ['green', 1]],
+  modern: [['gravel', 4], ['membrane', 5], ['green', 1]],
+  glass: [['membrane', 7], ['green', 3]],
+  gothic: [['membrane', 1]],
+  timber: [['membrane', 3], ['green', 2]],
 };
 
 export const WINDOWS = { punched: 'standard', ribbon: 'modern', curtain: 'glass', gothic: 'gothic', timber: 'timber' };
@@ -74,7 +94,7 @@ export const PATH_SURFACES = {
 };
 
 // Per-building picks, first match wins: { re } tests the OSM name, { id } the OSM id. mat is a MATERIALS key;
-// color (sRGB hex) and windows (a WINDOWS key) override the material's own.
+// color (sRGB hex) and windows (a WINDOWS key) override the material's own; roof picks a ROOFS key.
 export const FACADES = [
   // Photo-checked (UBC Archives architecture pages, architects, Wikimedia Commons). Colours from:
   // Brock Commons commons.wikimedia.org/wiki/File:Brock_Commons_Tallwood_House,_UBC_-_corner_view_from_the_street.jpg
