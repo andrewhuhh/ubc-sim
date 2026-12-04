@@ -152,6 +152,8 @@ TREE_GENUS = {"quercus": 0, "ulmus": 0, "platanus": 0, "fagus": 0, "tilia": 0, "
               "cercidiphyllum": 2, "prunus": 2, "malus": 2, "magnolia": 2, "cornus": 2, "pseudotsuga": 3, "abies": 3, "picea": 3,
               "pinus": 3, "tsuga": 3, "thuja": 4, "chamaecyparis": 4, "cupressus": 4, "sequoiadendron": 4}
 TREE_SMALL = {"acer palmatum": 2, "japanese maple": 2}
+# OSM tree nodes that photos show gone: the Nest Knoll's concrete seat steps are open (Commons, Flickr 32602420590).
+TREE_DROPS = {6358838857, 6358838858, 6358838859}
 
 
 def tree_species(tags):
@@ -1141,7 +1143,8 @@ def main():
                 sp = tree_species(tags)
                 if sp is not None:
                     tree[3:] = [1 if sp >= 3 else 0, sp]
-                trees.append(tree)
+                if el["id"] not in TREE_DROPS:
+                    trees.append(tree)
 
         is_monument = tags.get("historic") in ("monument", "memorial") and tags.get("name") and el["type"] == "node"
         if tags.get("amenity") == "fountain" or tags.get("man_made") == "flagpole" or is_monument or tags.get("tourism") in ("artwork", "attraction", "museum", "viewpoint"):
