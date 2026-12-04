@@ -79,6 +79,8 @@
   --ui-icon-xl: 32px;
   --ui-icon-2xl: 48px;
   --ui-icon-stroke: 1.75;
+  --ui-meter-h: calc(var(--ui-s1) - 1px);
+  --ui-meter-gap: var(--ui-s1);
   --ui-x-size: var(--ui-hit);
   --ui-x-chip: calc(var(--ui-s5) - var(--ui-s0));
   --ui-x-glyph: calc(var(--ui-s3) + var(--ui-s0));
