@@ -12,8 +12,8 @@ import { mapIcon } from '../../ui/maptiles.js';
 import { bindings as K } from '../../core/bindings.js';
 import { clock } from '../../core/realtime.js';
 
-const RED = '#c8102e', ROWS = 8, COLS = 6, H = 2.5, GROW = 1.03, DAB = 0.27;
-const BOT = 0.5 * GROW, LEAN = (1 - 0.45) * 0.5 * GROW / H, WIDE = Math.sqrt(3);
+const RED = '#c8102e', ROWS = 8, COLS = 6, H = C.shape.h, GROW = 1.03, DAB = 0.27;
+const BOT = 0.5 * C.shape.base * GROW, LEAN = (C.shape.base - C.shape.top) * 0.5 * GROW / H, WIDE = Math.sqrt(3);
 const FACES = [[0, 1], [WIDE / 2, -0.5], [-WIDE / 2, -0.5]];
 const PAINT = { ...WEAPONS[0], name: 'EUS red', mag: C.paint, pods: 0 };
 const JACKET = ['#c8102e', '#b30f28', '#d4142f'];
@@ -111,7 +111,7 @@ export class Cairn {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     scene.add(this.mesh);
     this.beetle();
-    const coat = new THREE.CylinderGeometry(0.45 * GROW, GROW, H * 1.01, 3, 1, true).rotateY(Math.PI).translate(this.base.x, this.base.y + H * 0.505, this.base.z);
+    const coat = new THREE.CylinderGeometry(C.shape.top * GROW, C.shape.base * GROW, H * 1.01, 3, 1, true).rotateY(Math.PI).translate(this.base.x, this.base.y + H * 0.505, this.base.z);
     this.coat = new THREE.Mesh(coat, this.coatMat);
     this.coat.visible = false;
     this.coat.castShadow = true;

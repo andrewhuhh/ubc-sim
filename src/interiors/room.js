@@ -88,6 +88,7 @@ export class Room {
     this.spots = [];
     this.lifts = [];
     this.emitters = [];
+    this.cuts = [];
     this.m4 = new THREE.Matrix4();
     this.q = new THREE.Quaternion();
   }
@@ -145,6 +146,15 @@ export class Room {
   box(s, t, y, w, h, d, color, { rot = 0, solid = false, mat = 'paint' } = {}) {
     this.add(new THREE.BoxGeometry(w, h, d), color, s, y + h / 2, t, rot, mat);
     if (solid) this.solid(s, t, y, y + h, w, d, rot);
+  }
+
+  /** A vertical cylinder (columns, posts) with its base at y; solid adds a round collider. */
+  cyl(s, t, y, r, h, color, { solid = false, seg = 12, mat = 'paint' } = {}) {
+    this.add(new THREE.CylinderGeometry(r, r, h, seg), color, s, y + h / 2, t, 0, mat);
+    if (solid) {
+      const [x, z] = this.at(s, t);
+      colliders.cyl(x, z, r, this.y + y, this.y + y + h, ARCH, this.cg);
+    }
   }
 
   prop(kind, s, t, level = 0, { rot = 0, y = 0, color = null, solid = true } = {}) {
@@ -214,8 +224,8 @@ export class Room {
         if (len < 0.3) continue;
         const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et, nt = es, off = inset + WALL_T / 2;
         const gaps = i === 0 ? this.doors.filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]) : [];
-        const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh) : band;
-        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && len > 2.5 && hh > w[1] + 0.2 ? w : null });
+        const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh, (r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2) : band;
+        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 ? w : null });
       }
     }
     this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });
@@ -281,6 +291,12 @@ export class Room {
     this.box(s, t, y, w, 0.04, d, color, { mat: 'glow' });
     const [x, z] = this.at(s, t);
     this.emitters.push(addEmitter({ x, y: this.y + y, z, color, power, range, floor: this.y + this.ly(level), pool: range * 0.45, halo: 0, rank: 1 }));
+  }
+
+  /** Hole the building shell (and any neighbouring shell) over rect from y0 to y1, e.g. behind a glass wall. */
+  cut(rect, y0, y1) {
+    const [s0, s1, t0, t1] = rect, [x, z] = this.at((s0 + s1) / 2, (t0 + t1) / 2);
+    this.cuts.push({ x, y: this.y + (y0 + y1) / 2, z, ux: this.c, uz: this.n, hs: (s1 - s0) / 2, hy: (y1 - y0) / 2, ht: (t1 - t0) / 2 });
   }
 
   label(level, rect, name) {
