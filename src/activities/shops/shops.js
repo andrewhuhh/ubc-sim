@@ -307,7 +307,7 @@ export class Shops {
     const { npc, stall } = this.near, t = stall?.focus;
     const counter = t?.box || t?.rod || t?.bag || t?.kind === 'tray' || t?.kind === 'board';
     const { x, z } = counter ? stall.root.localToWorld(_n.copy(t.at)) : npc;
-    const hold = this.quickSale(this.near) && { act: () => this.sellAll() };
+    const hold = (this.quickSale(this.near) && { act: () => this.sellAll() }) || (t?.kind === 'box' && stall.bulk(t.box) && { act: () => stall.holdBuy() }) || null;
     return { key: counter ? t : npc, x, z, prompt, act: () => this.act(), hold, hl: counter ? null : { person: npc } };
   }
 
