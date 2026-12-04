@@ -198,7 +198,7 @@ const passiveRun = (settings = { fun: false }, now = {}) => {
       run.clock = Math.round((run.clock + 0.1) * 10) / 10;
       assert.ok(toasts.length <= 1, 'at most one passive tip at a time');
       const el = toasts[0];
-      if (el && !run.log.some((l) => l.el === el)) run.log.push({ el, at: run.clock, text: el.innerHTML.replace(/^<svg.*?<\/svg>/, '') });
+      if (el && !run.log.some((l) => l.el === el)) run.log.push({ el, at: run.clock, text: el.innerHTML.replace(/^<svg.*?<\/svg>/, '').replace(/<button[^>]*class="ui-x[^]*$/, '') });
     }
   };
   return run;
@@ -214,7 +214,7 @@ assert.deepEqual(run.log.map((l) => [Math.round(l.at), l.text]), [
   [25, '<p>Press <kbd data-act="fun">Z</kbd> to turn on fun movement mode</p>'],
 ], 'the POV tip fires 5 s after spawn, sprint at 15 s and fun mode at 25 s');
 assert.equal(run.log[0].el.style['--ui-drain'], '6000ms', 'passive tips run the autoclose meter for 6 s');
-assert.ok(run.log[0].el.className.includes('ui-toast'), 'passive tips use the kit toast');
+assert.ok(run.log[0].el.className.includes('ui-nudge'), 'passive tips use the bare kit nudge');
 await run.play(1);
 assert.equal(toasts.length, 0, 'each tip closes itself after 6 s');
 assert.deepEqual(seen(), { pov: 1, sprint: 1, funmode: 1 });

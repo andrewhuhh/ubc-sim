@@ -646,7 +646,7 @@ addEventListener('keydown', (e) => {
 
 addEventListener('keydown', (e) => {
   if (!K.is(e, 'dismiss') || isTyping(e) || state !== 'play' || held.active || busStops.open || killcam.active) return;
-  if (performance.now() - dismissedAt() < 400 || dismiss()) e.stopImmediatePropagation();
+  if (performance.now() - dismissedAt() < 400 || dismiss() || tips.dismiss()) e.stopImmediatePropagation();
 }, true);
 
 addEventListener('keydown', (e) => {
