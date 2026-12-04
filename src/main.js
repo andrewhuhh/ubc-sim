@@ -46,6 +46,7 @@ import { Held } from './player/held.js';
 import { Inventory } from './ui/inventory/inventory.js';
 import { Hud } from './ui/hud.js';
 import { Cash } from './ui/cash.js';
+import { fareChip } from './ui/farechip.js';
 import { FriendMarks } from './ui/friendmarks.js';
 import { Social } from './net/social.js';
 import { Fishing } from './activities/fishing/fishing.js';
@@ -189,6 +190,8 @@ const phone = new Phone({
   look: myLook,
   rename,
   setFun: (on) => setOption('fun', on),
+  pov: () => !!VIEWS[cam.view].fp,
+  setPov: (fp) => setOption('view', fp ? VIEWS.findIndex((v) => v.fp) : VIEWS[cam.view].fp ? 0 : cam.view),
   spawn: () => 'Spawn at ' + spawnAt.label,
   play: () => start(),
   openBag: () => held.open('inventory'),
@@ -356,6 +359,7 @@ const VIEWS = [
   { name: 'Drone', dist: 32, side: 0, minPitch: 0.75 },
   { name: 'First person', fp: true },
 ];
+cam.view = Math.max(0, Math.min(VIEWS.length - 1, settings.view | 0));
 
 const remote = await Promise.race([remoteLook, new Promise((r) => setTimeout(r, 2000, null))]);
 if (remote) {
@@ -472,7 +476,7 @@ const beaches = addBeaches(data, scene, [
 ]);
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
-tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear() }, host: () => $('tip-stack') });
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
 const meets = UBC ? new Meets({ scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 const lines = UBC ? new ParkourLines({ scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
 K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby || !!lines.lobby }));
@@ -481,7 +485,7 @@ dismissable($('run'), () => { if (meets.result) meets.result.until = 0; if (line
 const props = new Props({ scene, camera, sound });
 const drive = new Driving({
   props,
-  player: P, avatar, physics, paintball, sound, toast, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z),
+  player: P, avatar, physics, paintball, sound, toast, bail: () => trav.bail(), vehicles: world.vehicles, bounds: data.bounds, water: waterAt, splash, wake, open: (x, z) => !inWater(x, z), surface: (x, z) => surface.at(x, z).kind,
   busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport'),
   rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
   riders,
@@ -679,7 +683,7 @@ addEventListener('keydown', (e) => {
     if (rig.indoors) toast('Indoors: first person only', 1200);
     else if (meets.locked) toast('First person for the race', 1200);
     else {
-      cam.view = (cam.view + 1) % VIEWS.length;
+      setOption('view', (cam.view + 1) % VIEWS.length);
     }
   }
   if (K.is(e, 'shoulder')) cam.shoulder *= -1;
@@ -891,7 +895,7 @@ function step(dt) {
   trav.posture(dt, crouchPressed && playing, crouchHeld);
   crouchPressed = false;
   if (seats.hold(fwdIn !== 0 || sideIn !== 0 || jumpPressed)) return;
-  if (drive.step(dt, fwdIn, sideIn, jumpHeld)) {
+  if (drive.step(dt, fwdIn, sideIn, jumpHeld, sprint)) {
     const car = drive.it;
     if (car && !drive.idx) {
       const keep = props.brush('car', car.x, car.y, car.z, car.T.W / 2, Math.hypot(drive.vx, drive.vz), dt);
@@ -1246,6 +1250,7 @@ const openThread = (code) => {
 const calls = new Calls({ social, voice, sound, settings, toast, notify: (t) => phone.notify(t), changed: callChanged });
 const callScreen = callApp({ calls, look: (code) => social.friends.get(code)?.look, done: () => { if (phone.app === 'call') phone.home(); } });
 const callChip = $('call-chip');
+if (UBC) fareChip($('hud'));
 function callChanged() {
   const c = calls.call;
   callChip.hidden = !c;
@@ -1438,6 +1443,7 @@ function setOption(key, value) {
   if (AUDIO.includes(key)) return setSound(key, value);
   settings[key] = value;
   store.set('settings', settings);
+  if (key === 'view') cam.view = value;
   if (key === 'fps') devPanel.setMode(value);
   if (key === 'fpsCap') quality.setCap(value);
   if (key === 'voice') calls.volume();

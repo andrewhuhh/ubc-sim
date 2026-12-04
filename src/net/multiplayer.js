@@ -6,7 +6,7 @@ import { GAIT, HERO_BYTE, WALL_BYTE } from '../player/posedata.js';
 import { Chat, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
 import { money } from '../economy/wallet.js';
-import { BY_ID as FISH, TIERS, TIER_COLORS } from '../activities/fishing/fishloot.js';
+import { BY_ID as FISH, TIERS, TIER_COLORS, fmtKg } from '../activities/fishing/fishloot.js';
 import { ZONES } from '../activities/fishing/fishzones.js';
 import { fabledNotice } from '../activities/fishing/fabled.js';
 import { COURSES } from '../activities/races/coursedata.js';
@@ -120,7 +120,7 @@ export class Multiplayer {
       const f = FISH[it.id];
       if (it.amb) return this.chat.notice([who, it.shiny ? ' landed the shiny ' : ' landed the ', { text: f.name, color: TIER_COLORS[f.tier] }, ' that ambushed their catch'], 'roster');
       const a = it.shiny ? ' caught a shiny ' : /^[aeiou]/i.test(f.name) ? ' caught an ' : ' caught a ';
-      this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }], 'roster');
+      this.chat.notice([who, a, { text: f.name, color: TIER_COLORS[f.tier] }].concat(it.kg > 0 && it.kg < 1000 ? ' · ' + fmtKg(it.kg) : []), 'roster');
     } else if (it.k === 'win' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {
       this.chat.notice([who, ' won ' + money(it.c) + ' at ' + it.game.toLowerCase()], 'roster');
     } else if (it.k === 'loss' && Object.values(NEWS.games).includes(it.game) && Number.isSafeInteger(it.c)) {

@@ -439,12 +439,12 @@ describe('ledger: the economy on a device', () => {
   it('drops what the server refuses', async () => {
     const a = await boot(device());
     await led(a, ({ act, economy }) => {
-      act({ t: 'earn', src: 'hack', c: 100000 });
+      act({ t: 'earn', src: 'cairn', c: 100000 });
       expect(act({ t: 'earn', src: 'roulette', c: 100000 }).err).toBe('bad_source');
       expect(economy().wallet.cents).toBe(100000);
     });
     await vi.advanceTimersByTimeAsync(1000);
-    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(PAYOUTS.hack.max));
+    await led(a, ({ economy }) => expect(economy().wallet.cents).toBe(PAYOUTS.cairn.max));
   });
 
   it('plays a server-only move with the queue, and changes nothing without it', async () => {
@@ -574,7 +574,7 @@ describe('ledger: tabs, devices and old queues', () => {
 
     const legacy = JSON.parse(a.ls.getItem('ubcsim.ledger'));
     expect(legacy.pending).toHaveLength(2);
-    legacy.pending.push({ t: 'earn', src: 'hack', c: 100, n: 3, ts: Date.now(), seed: 3 });
+    legacy.pending.push({ t: 'earn', src: 'cairn', c: 100, n: 3, ts: Date.now(), seed: 3 });
     a.ls.setItem('ubcsim.ledger', JSON.stringify({ ...legacy, n: 3 }));
     await boot(a);
     await vi.advanceTimersByTimeAsync(5000);

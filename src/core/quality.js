@@ -36,7 +36,7 @@ export const PRESETS = {
     farDraw: 1400, terrainError: 0.2, scale: 'auto', ao: 2, atmosphere: 2, decals: 2, ambient: 2,
   },
   ultra: {
-    antialias: true, msaa: 4, maxPixelRatio: 2, pixelBudget: 3.7e6, shadows: 1, shadowMap: 4096, post: 1, lights: 16,
+    antialias: true, msaa: 2, maxPixelRatio: 2, pixelBudget: 3.7e6, shadows: 1, shadowMap: 4096, post: 1, lights: 16,
     treeNear: 100, treeFar: 260, lampNear: 120, lampFar: 550, yardCells: 3, markRange: 380, fernFar: 64,
     grassStep: 0.4, grassBlades: 6, grassNearBlades: 6, crowd: 120, visitors: 72, npcNear: 70, traffic: 1, decor: 1.25,
     farDraw: 2000, terrainError: 0.12, scale: 'auto', ao: 3, atmosphere: 3, decals: 3, ambient: 3,

@@ -30,6 +30,7 @@ const CARRY = {
   phoneLand: { hands: [V3(-0.085, 1.5, 0.38), V3(0.085, 1.5, 0.38)], q: Q(-1.45, Math.PI / 2, 0), head: 0 },
   show: { hands: [V3(-0.14, 1.3, 0.4), null], q: Q(0, 0, 0), head: 0.15 },
   showTwo: { hands: [V3(-0.22, 1.26, 0.38), V3(0.22, 1.26, 0.38)], q: Q(0, 0, 0), head: 0.15 },
+  dribble: { hands: [V3(-0.3, 0.98, 0.34), null], q: Q(0, 0, 0), head: 0.35 },
   lift: { hands: [V3(-0.3, 1.92, 0.16), null], q: Q(0, 0, 0), head: -0.3 },
   liftTwo: { hands: [V3(-0.24, 1.9, 0.16), V3(0.24, 1.9, 0.16)], q: Q(0, 0, 0), head: -0.3 },
 };

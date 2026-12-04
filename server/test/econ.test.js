@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
 import { PAINTBALL_OPEN } from '../../src/core/flags.js';
-import { PAYOUTS, RIDES, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
+import { PAYOUTS, LINE, STREAK, WALLET_MAX, apply, fresh, cleanState } from '../../src/economy/actions.js';
 import { BY_ID as FISH, AMBUSH, catchOf, parOf, seeded } from '../../src/activities/fishing/fishloot.js';
 import { catchEvent } from '../news.js';
 import { CONDITION, price } from '../../src/economy/prices.js';
@@ -141,9 +141,9 @@ describe('POST /api/econ', () => {
 
   it('caps payouts per claim and per minute, and logs it', async () => {
     const c = await signedIn();
-    const r = await send(c, Array.from({ length: 10 }, () => ({ t: 'earn', src: 'hack', c: 1e6 })));
-    expect(r.data.results[0].c).toBe(PAYOUTS.hack.max);
-    expect((await wallet(c)).cents).toBe(PAYOUTS.hack.burst);
+    const r = await send(c, Array.from({ length: 10 }, () => ({ t: 'earn', src: 'cairn', c: 1e6 })));
+    expect(r.data.results[0].c).toBe(PAYOUTS.cairn.max);
+    expect((await wallet(c)).cents).toBe(PAYOUTS.cairn.burst);
     expect((await send(c, [{ t: 'earn', src: 'made-up', c: 5 }])).data.results[0].err).toBe('bad_source');
     const { accountId } = await env.DB.prepare('SELECT account_id AS accountId FROM saves ORDER BY updated_at DESC').first();
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM anomalies WHERE kind = 'econ' AND account_id = ?").bind(accountId).first('n')).toBeGreaterThan(0);
@@ -262,13 +262,6 @@ describe('PUT /api/save and the economy', () => {
     expect(r.data.adjusted.wallet.keys.wallet).toEqual({ cents: 0, owned: [] });
     expect((await send(c, [{ t: 'earn', src: 'pong', c: 100 }])).data.sections.wallet.keys.wallet).toEqual({ cents: 100, owned: [] });
     expect(await bag(c)).toEqual([]);
-  });
-
-  it('charges the scooter fare from the server table', async () => {
-    const c = await signedIn();
-    const r = await send(c, [{ t: 'ride', kind: 'scooter' }, { t: 'earn', src: 'pong', c: 150 }, { t: 'ride', kind: 'scooter', c: 1 }, { t: 'ride', kind: 'bus' }]);
-    expect(r.data.results.map((x) => x.err ?? x.c)).toEqual(['funds', 150, RIDES.scooter, 'bad_item']);
-    expect((await wallet(c)).cents).toBe(150 - RIDES.scooter);
   });
 
   it('keeps progress saved before the economy moved to the server', async () => {
@@ -454,7 +447,7 @@ describe('server rolls: fishing, foraging and the farm', () => {
     const landed = apply(s, { t: 'land', won: true, q: clean(legend) }, { now, meter, server: true });
     expect(landed.ok && landed.g).toBe(3);
     expect(Object.keys(s.fishbook.species)).toEqual([legend.id]);
-    expect(catchEvent('x', landed.line)).toEqual({ kind: 'fish', account: 'x', id: legend.id, shiny: legend.shiny, amb: 1 });
+    expect(catchEvent('x', landed.line)).toEqual({ kind: 'fish', account: 'x', id: legend.id, shiny: legend.shiny, kg: expect.any(Number), amb: 1 });
     const s2 = veteran(), m2 = {};
     m2.line = { ...took.ambush };
     expect(apply(s2, { t: 'land', won: false }, { now, meter: m2, server: true })).toEqual({ ok: true, sk: 0 });
@@ -565,7 +558,7 @@ describe('payout caps at an honest pace', () => {
   };
 
   it('pays every run in full at the fastest honest pace for each activity', () => {
-    for (const [src, every] of [['cairn', 75], ['hack', 80], ['stormwall', 45], ['trail6', 42], ['pong', 42], ...(PAINTBALL_OPEN ? [['paintball', 10]] : [])]) {
+    for (const [src, every] of [['cairn', 75], ['stormwall', 45], ['trail6', 42], ['pong', 42], ...(PAINTBALL_OPEN ? [['paintball', 10]] : [])]) {
       const paid = run(30, every, () => ({ t: 'earn', src, c: PAYOUTS[src].max }));
       expect(paid.every((r) => r.ok && !r.clipped), src).toBe(true);
     }

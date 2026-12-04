@@ -4,8 +4,8 @@ import { STEP } from '../world/physics.js';
 import { colliders, SOLID, BIKE_STEP } from '../world/colliders.js';
 import { bindings as K } from '../core/bindings.js';
 import { boxContact, impulse, nearest } from './impact.js';
-import { ride, money } from '../economy/wallet.js';
 import { WADING, DRIFT } from '../world/vehicledata.js';
+import { stat } from '../core/stats.js';
 import { waterDrag, spray } from './wading.js';
 
 const MAX_MOVE = 0.25;
@@ -134,29 +134,18 @@ export class Driving {
   }
 
   get prompt() {
-    if (this.it) return K.hint('interact') + ' Get out' + (this.it.T.seats.length > 1 ? ' · ' + K.hint('passenger') + ' Switch seat' : '');
+    if (this.it) return K.hint('interact') + ' Get out' + (this.it.T.seats.length > 1 ? ' · ' + K.hint('passenger') + ' Switch seat' : '') + (this.S.scoot && !this.idx && this.kickCool <= 0 ? ' · ' + K.hint('sprint') + ' Kick' : '');
     if (this.dist === Infinity) return '';
     if (this.candSeat && this.cand.driver) return K.hint('passenger') + ' Ride along';
     const ride = this.paxCand && this.candSeat === 0 ? ' · ' + K.hint('passenger') + ' Ride along' : '';
-    const S = this.spec(this.cand), fee = S.fee ? ' · ' + money(S.fee) : '';
-    return K.hint('interact') + ' ' + (this.candSeat === 0 ? S.label + fee : 'Take a seat') + ride;
+    return K.hint('interact') + ' ' + (this.candSeat === 0 ? this.spec(this.cand).label : 'Take a seat') + ride;
   }
 
   press() {
     if (this.it) return this.exit();
     this.checkedAt = 0;
     if (this.dist === Infinity) return false;
-    if (this.unlock(this.cand, this.candSeat)) this.enter(this.cand, this.candSeat);
-    return true;
-  }
-
-  unlock(it, idx) {
-    const fee = it.T.spec.fee;
-    if (!fee || idx) return true;
-    if (!ride(it.T.kind)) {
-      this.ctx.toast('Not enough on your meal plan', 1600);
-      return false;
-    }
+    this.enter(this.cand, this.candSeat);
     return true;
   }
 
@@ -275,6 +264,7 @@ export class Driving {
     this.pvz = this.vz;
     this.vy = this.airT = this.gap = 0;
     this.steer = this.speed = this.spin = this.slip = this.lean = 0;
+    this.kickT = this.kickCool = 0;
     this.still = false;
     this.net[0] = it.slot;
     this.net[1] = this.ctx.vehicles.kinds.indexOf(it.T);
@@ -300,7 +290,7 @@ export class Driving {
     this.horn(false);
     vehicles.solid(it, true);
     if (!this.idx && it.T.spec.lean) it.roll = it.T.spec.kickstand;
-    if (!this.idx && it.T.spec.fee) this.dock(it);
+    if (!this.idx && it.T.spec.dock) this.dock(it);
     if (!this.idx || !it.driver) vehicles.pose(it);
     const vx = this.idx ? it.vx || 0 : this.vx, vz = this.idx ? it.vz || 0 : this.vz, fast = Math.hypot(vx, vz) > 4;
     const T = it.T, [bx, bz] = T.seats[this.idx].board, spots = [[bx, bz], [-bx, bz], [0, T.z1 + 0.8], [0, T.z0 - 0.8], [bx + Math.sign(bx), bz]];
@@ -347,7 +337,7 @@ export class Driving {
     this.ctx.bail?.();
   }
 
-  step(dt, fwd, side, hand) {
+  step(dt, fwd, side, hand, kick = false) {
     const it = this.it;
     if (!it) return false;
     const { vehicles } = this.ctx;
@@ -361,6 +351,7 @@ export class Driving {
       this.sync();
       return true;
     }
+    this.kicks(dt, kick);
     vehicles.solid(it, false);
     const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / MAX_MOVE)));
     for (let i = 0; i < n; i++) this.integrate(dt / n, fwd, side, hand);
@@ -373,6 +364,27 @@ export class Driving {
     vehicles.pose(it);
     this.sync();
     return true;
+  }
+
+  /** A scooter's kick (vehicledata.js SCOOT.kick): the sprint key starts one on the ground once it has rested. */
+  kicks(dt, kick) {
+    const k = this.S.scoot?.kick;
+    if (!k) return;
+    this.kickT = Math.max(0, this.kickT - dt);
+    this.kickCool = Math.max(0, this.kickCool - dt);
+    if (!kick || this.kickCool > 0 || this.air || this.stalled) return;
+    this.kickT = k.time;
+    this.kickCool = k.time + k.cool;
+    this.ctx.sound.land?.(0.25, 'pave');
+    stat('scooter.kick');
+  }
+
+  /** A scooter's top speed here (vehicledata.js SCOOT): cut off pavement and uphill, raised while a kick lasts. */
+  topSpeed(S, it) {
+    const C = S.scoot;
+    if (!C) return S.top;
+    const rough = C.rough[this.ctx.surface?.(it.x, it.z)] ?? 1, up = Math.max(0, -Math.sin(it.pitch || 0));
+    return S.top * rough * Math.max(C.floor, 1 - C.climb * up) + (this.kickT > 0 ? C.kick.add : 0);
   }
 
   thrown() {
@@ -393,11 +405,12 @@ export class Driving {
     const t = this.air ? this.airT || 0 : 0, gap = this.air ? this.gap || 0 : 0;
     const hold = this.stalled ? 0 : authority(t, gap, 0), yaw = this.stalled ? 0 : authority(t, gap, AIR_STEER);
     if (hold > 0) {
-      const vl0 = vl, vs0 = vs;
-      if (fwd > 0) vl = vl < -0.3 ? Math.min(0, vl + S.brake * fwd * dt) : Math.min(Math.max(vl, S.top * fwd), vl + S.acc * fwd * Math.max(0.25, 1 - vl / S.top) * dt);
+      const vl0 = vl, vs0 = vs, top = this.topSpeed(S, it);
+      if (fwd > 0) vl = vl < -0.3 ? Math.min(0, vl + S.brake * fwd * dt) : Math.min(Math.max(vl, top * fwd), vl + (S.acc + (this.kickT > 0 ? S.scoot.kick.push : 0)) * fwd * Math.max(0.25, 1 - vl / top) * dt);
       else if (fwd < 0) vl = vl > 0.3 ? Math.max(0, vl + S.brake * fwd * dt) : Math.max(Math.min(vl, S.rev * fwd), vl + S.revAcc * fwd * dt);
       else vl -= Math.sign(vl) * Math.min(Math.abs(vl), (0.8 + 0.012 * vl * vl) * dt);
       if (hand) vl -= Math.sign(vl) * Math.min(Math.abs(vl), 5 * dt);
+      if (S.scoot && vl > top) vl = Math.max(top, vl - S.scoot.scrub * dt);
       vl += 9.8 * Math.sin(it.pitch) * 0.7 * dt;
       vs *= Math.exp(-(hand ? 1.4 : S.grip) * (1 - 0.85 * this.slip) * dt);
       vl = vl0 + (vl - vl0) * hold;

@@ -7,6 +7,7 @@
 
   Buttons      .ui-btn.link (inline text link), .ui-btn.lg, .ui-btn.icon (.sm, .lg; always square), .ui-btn.danger
   Key          .ui-key.sm (18 px), .ui-key.xs (16 px), .ui-key.ink (on dark or over the world)
+  Legend       .ui-legend > span: kbd + a short verb, over the world (the held-object "Esc Back" legend)
   Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label
   Close        .ui-x: a bare gold glyph in the container's top-right corner with --ui-hud-drop (the live dismiss key on desktop, icon('x') on touch) over an invisible --ui-hit area; the container reserves top-right padding; see dismissable() in ui/ui.js
   Tip          .ui-guide with [data-timed] (countdown); see ui/tips.js
@@ -37,7 +38,7 @@
 .ui-btn.danger { border-color: var(--ui-red); color: var(--ui-red); }
 .ui-btn.danger:hover { background: var(--ui-red-fill); color: var(--ui-white); }
 
-.ui-key.sm, .ph-keys kbd, .ph-keylist kbd, .kb-help kbd, .tr-wood kbd, .tr-go kbd { min-width: 18px; height: 18px; padding: 0 var(--ui-s1); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
+.ui-key.sm, .ui-legend kbd, .ph-keys kbd, .ph-keylist kbd, .kb-help kbd, .tr-wood kbd, .tr-go kbd { min-width: 18px; height: 18px; padding: 0 var(--ui-s1); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
 .ui-key.xs, .tr-chip kbd { min-width: 16px; height: 16px; padding: 0 3px; border-width: var(--ui-bw-hair); border-bottom-width: 2px; font-size: var(--ui-t-2xs); }
 .ui-key.ink { background: var(--ui-surface-hud); }
 
@@ -134,3 +135,6 @@
 .ui-icon.lg { width: var(--ui-icon-lg); height: var(--ui-icon-lg); }
 .ui-icon.xl { width: var(--ui-icon-xl); height: var(--ui-icon-xl); }
 .ui-icon.xxl { width: var(--ui-icon-2xl); height: var(--ui-icon-2xl); }
+.ui-legend { display: flex; gap: var(--ui-gap-lg); color: var(--ui-hud-ink); font: var(--ui-w-bold) var(--ui-t-sm) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-shadow: var(--ui-hud-shadow); text-transform: uppercase; pointer-events: none; }
+.ui-legend > span { display: inline-flex; align-items: center; gap: var(--ui-gap-sm); }
+.ui-legend kbd { text-shadow: none; }

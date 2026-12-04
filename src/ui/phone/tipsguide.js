@@ -4,6 +4,9 @@ import { PAINTBALL_OPEN } from '../../core/flags.js';
 import { SKETCH } from '../notebook/sketches.js';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
+import { money } from '../../economy/format.js';
+import { FARE } from '../../economy/prices.js';
+import { formatDuration } from '../../core/realtime.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -42,8 +45,8 @@ const groups = [
         'Balls lie on the centre spots at MacInnes Field, South Turf and the Totem Park pitch. Run into one to dribble it.',
         TOUCH ? 'Tap the ball button to kick where you look, and hold it to kick harder. Jump into a high ball to head it.' : 'Use {kick} to kick where you look, and hold it to kick harder. Jump into a high ball to head it.'],
       ['shoot', 'Shoot a basket', 'ball', 'Pickup basketball', 'Hold · Release',
-        'Basketballs lie on the free-throw lines at the Nest court and the Totem Park court. Use {interact} to pick one up or put it down.',
-        TOUCH ? 'Face the hoop and tap the ball button to shoot. Hold it a moment before letting go for a clean shot.' : 'Face the hoop and use {kick} to shoot. Hold it a moment before letting go for a clean shot.'],
+        'Basketballs lie on the free-throw lines at the Nest court and the Totem Park court. Use {interact} to pick one up or put it down. Move on the court to dribble.',
+        (TOUCH ? 'Look at the hoop and hold the ball button' : 'Look at the hoop and hold {kick}') + '. Let go on the white mark; it sits higher the further out you are. Run into a player with the ball to steal it, or jump at a shot to block it.'],
     ],
   },
   {
@@ -55,15 +58,15 @@ const groups = [
       ['funmode', 'Fun movement mode', 'tumble', 'Fun mode', 'Web sling · Double jump',
         TOUCH ? 'Turn on fun mode in Settings.' : 'Press {fun} or use Settings to turn on fun mode.',
         TOUCH ? 'Hold the web button to swing.' : 'Hold {swing} or the right mouse button to swing.'],
-      ['busStops', 'Choose a bus stop', 'bus', 'Route board', 'U-Pass · Pick a stop',
+      ['busStops', 'Choose a bus stop', 'bus', 'Route board', 'Fare ' + money(FARE.cents) + ' · ' + formatDuration(FARE.pass),
         'Walk past a stop to add it to your route board.',
-        'Use {interact} at a stop and pick a discovered destination. Your U-Pass covers the ride.'],
+        'Use {interact} at a stop and pick a destination. One fare covers every ride for ' + formatDuration(FARE.pass) + '. A Compass card pays first.'],
       ['busWait', 'Wait for the bus', 'bus', 'Bus stop', 'Bus on its way',
         'Stay near the stop after choosing your destination.',
         TOUCH ? 'Walk away if you change your mind.' : 'Walk away or press Esc to stop waiting.'],
-      ['scooter', 'Rent and dock a scooter', 'scooter', 'Lyme rack', 'Unlock > Ride > Dock',
-        'Check the unlock fee at a Lyme rack before taking a scooter.',
-        'Get off beside any Lyme rack to dock it.'],
+      ['scooter', 'Ride a Lyme scooter', 'scooter', 'Lyme rack', 'Free · Kick · Dock',
+        'Scooters are free and beat the bike on pavement, but slow down on grass and hills.',
+        TOUCH ? 'Get off beside any Lyme rack to dock it.' : 'Press {sprint} to kick for a burst. Get off beside a Lyme rack to dock it.'],
       ['carmeet', 'Race at a car meet', 'car', 'Club coupe', 'Ready · 0:10',
         'Talk to the marshal at the meet, then take a club coupe. Use {ready} from the driver’s seat.',
         'Once everyone is ready the countdown drops to ten seconds. Marshals with orange flags mark each checkpoint.'],

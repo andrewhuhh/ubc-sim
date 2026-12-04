@@ -8,7 +8,9 @@ import { isClear, nearestPath } from './clear.js';
 import { icon } from '../ui/kit/icons.js';
 import { bindings as K } from '../core/bindings.js';
 import { pushEsc, popEsc, unlockPointer } from '../core/escape.js';
-import { formatDuration } from '../core/realtime.js';
+import { formatDuration, now } from '../core/realtime.js';
+import { fare, passUntil, money } from '../economy/wallet.js';
+import { FARE } from '../economy/prices.js';
 
 const REACH = 3.2, FOUND = 14, RIDE = 2400, WAIT = 90;
 const _n = new THREE.Vector3();
@@ -16,8 +18,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const fmtDist = (d) => (d < 1000 ? Math.round(d / 10) * 10 + ' m' : (d / 1000).toFixed(1) + ' km');
 
 // Every real bus stop on campus (data.stops, from OSM) is a fast-travel point. Walking past a stop adds it to
-// the route board; pressing E at any stop opens the board, and picking a stop rides there. Rides are free: the
-// U-Pass covers them. UBC Exchange is the 99 B-Line stand (world/transit.js), whose downtown trip joins the board.
+// the route board; pressing E at any stop opens the board, and picking a stop rides there. Picking one pays the bus
+// fare (economy/prices.js FARE, from a Compass card first), which starts a pass: rides while it lasts are free. UBC Exchange is the 99 B-Line stand (world/transit.js), whose downtown trip joins the board.
 export class BusStops {
   constructor(ctx) {
     this.ctx = ctx;
@@ -125,7 +127,13 @@ export class BusStops {
     const known = this.list.filter((s) => s !== here && this.found.has(s.name)).map((s) => ({ s, d: Math.hypot(s.x - here.x, s.z - here.z) })).sort((a, b) => a.d - b.d);
     for (const { s, d } of known) rows.push('<li><button type="button" data-go="' + this.list.indexOf(s) + '"><b>' + esc(s.name) + '</b><em>' + fmtDist(d) + '</em></button></li>');
     p.querySelector('.sb-list').innerHTML = rows.join('') || '<li class="sb-empty">No other stops yet</li>';
-    p.querySelector('.sb-foot').textContent = this.found.size + ' of ' + this.list.length + ' stops found · U-Pass';
+    p.querySelector('.sb-foot').textContent = this.foot();
+  }
+
+  /** The board's footer: stops found, and the fare or the pass time left. */
+  foot() {
+    const left = passUntil() - now();
+    return this.found.size + ' of ' + this.list.length + ' stops found · ' + (left > 0 ? 'Fare paid · ' + formatDuration(left, Math.ceil) : 'Fare ' + money(FARE.cents));
   }
 
   /** The next scheduled bus at a stop (world/traffic.js), or null where no running line stops. */
@@ -165,6 +173,12 @@ export class BusStops {
     }
     const to = this.list[Number(id)];
     if (!to || !this.found.has(to.name)) return;
+    const paid = fare();
+    if (!paid.ok) {
+      this.ctx.toast('Not enough on your meal plan for the ' + money(FARE.cents) + ' fare', 2200);
+      return;
+    }
+    if (!paid.free) this.ctx.toast((paid.card ? 'Paid with your Compass card' : 'Fare paid') + ' · rides free for ' + formatDuration(FARE.pass), 2600);
     const bus = this.bus(this.near);
     this.close(true);
     if (bus?.wait > 0 && bus.wait <= WAIT) {
@@ -244,8 +258,9 @@ export class BusStops {
     this.near = near;
     if (this.open && !near) this.close(true);
     if (this.open) {
-      const sub = this.panel.querySelector('.sb-title span'), text = this.subtitle(near);
+      const sub = this.panel.querySelector('.sb-title span'), text = this.subtitle(near), foot = this.panel.querySelector('.sb-foot'), f = this.foot();
       if (sub.textContent !== text) sub.textContent = text;
+      if (foot.textContent !== f) foot.textContent = f;
     }
     const w = this.waiting;
     if (w && near !== w.from) this.unwait();

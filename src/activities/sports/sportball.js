@@ -91,13 +91,9 @@ function bounceOff(b, nx, ny, nz, push, bounce) {
   b.rolling = false;
 }
 
-/** The rim is a ring (an analytic torus) and the backboard a box; a falling ball near the rim is funnelled toward its centre. */
+/** The rim is a ring (an analytic torus) and the backboard a box. */
 function hoopContact(b, o) {
-  const r = b.K.r, dx = b.x - o.x, dz = b.z - o.z, rho = Math.hypot(dx, dz), dy = b.y - o.y;
-  if (b.vy < 0 && dy > 0 && dy < HOOP.above && rho < o.r + HOOP.reach) {
-    b.x -= dx * HOOP.funnel;
-    b.z -= dz * HOOP.funnel;
-  }
+  const r = b.K.r, dx = b.x - o.x, dz = b.z - o.z, rho = Math.hypot(dx, dz);
   if (rho > 1e-6) {
     const cx = o.x + (dx / rho) * o.r, cz = o.z + (dz / rho) * o.r, ex = b.x - cx, ey = b.y - o.y, ez = b.z - cz, d = Math.hypot(ex, ey, ez), R = r + HOOP.tube;
     if (d < R && d > 1e-6) bounceOff(b, ex / d, ey / d, ez / d, R - d, HOOP.rim);
@@ -244,30 +240,66 @@ export function kickVelocity(b, dir, pitch, charge, run, goals = []) {
 }
 
 /**
- * A throw's velocity from the hands at `from`: `dir` the horizontal aim, `pitch` the camera elevation, `held` the
- * seconds the button was held. Aimed within SHOOT.cone degrees of a hoop within SHOOT.range metres, it solves the arc
- * that drops into the rim at SHOOT.entry degrees for a ball of kind K (its drag made up for), landing short or long by how
- * far the release missed the sweet spot.
+ * Soft aim: of `targets` (each with x, y, z), the one nearest the centre of the view, seen from `eye` along the unit
+ * vector `look`: within `cone` degrees across and `tilt` degrees up or down (a third-person view looks down at the
+ * player), and within `range` m of `from` on the ground. A target with a facing (nx, nz) only counts from in front of it.
+ * Null when none is.
  */
-export function throwVelocity(from, dir, pitch, held, hoops = [], K = { grav: 1, drag: 0 }) {
-  const l = Math.hypot(dir.x, dir.z) || 1, dx = dir.x / l, dz = dir.z / l;
-  let best = null, ba = SHOOT.cone * DEG;
-  for (const o of hoops) {
+export function softAim(eye, look, from, targets = [], cone, tilt, range) {
+  let best = null, ba = cone * DEG;
+  const yaw = Math.atan2(look.x, look.z), pitch = Math.asin(Math.max(-1, Math.min(1, look.y)));
+  for (const o of targets) {
     const hx = o.x - from.x, hz = o.z - from.z, d = Math.hypot(hx, hz);
-    if (d > SHOOT.range || d < 0.5) continue;
-    const a = Math.acos(Math.max(-1, Math.min(1, (hx * dx + hz * dz) / d)));
-    if (a < ba) { ba = a; best = o; }
+    if (d > range || d < 0.5 || (o.nx !== undefined && hx * o.nx + hz * o.nz > 0.2 * d)) continue;
+    const ex = o.x - eye.x, ey = o.y - eye.y, ez = o.z - eye.z, da = Math.atan2(ex, ez) - yaw, a = Math.abs(Math.atan2(Math.sin(da), Math.cos(da)));
+    if (a < ba && Math.abs(Math.atan2(ey, Math.hypot(ex, ez)) - pitch) < tilt * DEG) { ba = a; best = o; }
   }
-  if (!best) {
-    const speed = SHOOT.throw + (SHOOT.full - SHOOT.throw) * Math.min(1, held / SHOOT.charge);
-    return vel(dx, dz, speed, Math.min(SHOOT.loftMax, Math.max(SHOOT.loftMin, pitch / DEG + SHOOT.loftAt)) * DEG);
-  }
-  const hx = best.x - from.x, hz = best.z - from.z, d = Math.hypot(hx, hz), [lo, hi] = SHOOT.sweet;
-  const late = held - hi, early = lo - held, off = Math.max(0, late, early);
-  const reach = d + (late > 0 ? 1 : -1) * Math.min(1, off / SHOOT.ramp) * SHOOT.miss * (d / SHOOT.range);
-  const h = best.y - from.y, t = Math.tan(SHOOT.entry * DEG) + (2 * h) / reach, th = Math.atan(t), c = Math.cos(th);
-  const speed = Math.sqrt((G * K.grav * reach * reach) / (2 * c * c * (reach * t - h))), T = reach / (speed * c);
+  return best;
+}
+
+/** The power meter's best release for a shot of `d` metres: the mark's place (0 to 1) and its half-width, wider close in. */
+export function shotMark(d) {
+  const k = Math.min(1, Math.max(0, d / SHOOT.range));
+  return { at: SHOOT.mark[0] + (SHOOT.mark[1] - SHOOT.mark[0]) * k, tol: SHOOT.tol[0] + (SHOOT.tol[1] - SHOOT.tol[0]) * k };
+}
+
+/** Chance that a release at `power` against `mark` drops: SHOOT.best near the mark, falling to none SHOOT.edge half-widths away. */
+export function makeChance(power, mark) {
+  const e = Math.abs(power - mark.at) / mark.tol;
+  return e <= SHOOT.free ? SHOOT.best : Math.max(0, SHOOT.best * (1 - (e - SHOOT.free) / (SHOOT.edge - SHOOT.free)));
+}
+
+/** Launch velocity from `from` that drops onto (tx, ty, tz) at SHOOT.entry degrees for a ball of kind K, its drag made up for. */
+function arc(from, tx, ty, tz, K) {
+  const hx = tx - from.x, hz = tz - from.z, d = Math.hypot(hx, hz) || 1e-3, h = ty - from.y;
+  const t = Math.tan(SHOOT.entry * DEG) + (2 * h) / d, th = Math.atan(t), c = Math.cos(th);
+  const speed = Math.sqrt((G * K.grav * d * d) / (2 * c * c * Math.max(1e-3, d * t - h))), T = d / (speed * c);
   return vel(hx / d, hz / d, speed * Math.exp((K.drag * T) / 2), th);
+}
+
+/**
+ * A shot's velocity from the hands at `from`, released at `power` (0 to 1) on the meter. With a hoop from softAim it rolls
+ * makeChance: a make drops through the rim; a miss lands short, or long off the back of the rim and the board (by which side
+ * of the mark the release fell, further the further off it was), or, from a release near the mark, catches the front or a side of the rim. With no hoop it is a
+ * plain throw, its speed from the power and its loft from the camera's `pitch` along `dir`. `rand` returns 0 to 1.
+ */
+export function shotVelocity(from, dir, pitch, power, hoop, K = { grav: 1, drag: 0 }, rand = Math.random) {
+  if (!hoop) {
+    const l = Math.hypot(dir.x, dir.z) || 1;
+    return vel(dir.x / l, dir.z / l, SHOOT.throw + (SHOOT.full - SHOOT.throw) * Math.min(1, Math.max(0, power)), Math.min(SHOOT.loftMax, Math.max(SHOOT.loftMin, pitch / DEG + SHOOT.loftAt)) * DEG);
+  }
+  const hx = hoop.x - from.x, hz = hoop.z - from.z, d = Math.hypot(hx, hz), ux = hx / d, uz = hz / d, mark = shotMark(d);
+  const e = Math.abs(power - mark.at) / mark.tol, side = power < mark.at ? -1 : 1;
+  let along = 0, across = (rand() - 0.5) * SHOOT.scatter;
+  if (rand() >= makeChance(power, mark)) {
+    const off = e < SHOOT.edge ? 0 : Math.min(1, (e - SHOOT.edge) / SHOOT.edge) * SHOOT.miss * (0.5 + 0.5 * Math.min(1, d / SHOOT.range)), kind = e < SHOOT.edge ? Math.floor(rand() * 3) : side, lr = rand() < 0.5 ? -1 : 1;
+    if (kind === -1 || kind === 0) along = -(e < SHOOT.edge ? SHOOT.rim : SHOOT.short + off);
+    else {
+      along = SHOOT.back;
+      across = lr * (SHOOT.rim + off * 0.3);
+    }
+  }
+  return arc(from, hoop.x + ux * along - uz * across, hoop.y, hoop.z + uz * along + ux * across, K);
 }
 
 const vel = (dx, dz, speed, loft) => ({ x: dx * speed * Math.cos(loft), y: speed * Math.sin(loft), z: dz * speed * Math.cos(loft) });
