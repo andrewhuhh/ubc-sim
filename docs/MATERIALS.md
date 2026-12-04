@@ -10,7 +10,7 @@ The campus material library: shared wall skins (tiling textures), materials that
   - `FACADES`: per-building picks, first match wins, by OSM name (`re`) or id (`id`), with optional `color` and `windows` (a `WINDOWS` key).
   - `MATERIAL_TAGS`: OSM `building:material` values to materials.
   - `STYLE_DEFAULTS`: the weighted draw for buildings nothing names, seeded by the building id.
-- `render/skins.js`: the skin shaders, baked once at boot (from `bakeTextures`) into one `WebGLArrayRenderTarget` of 512 px layers with mipmaps, about 21 MB of GPU memory for 15 layers. `SKIN` holds the shared uniforms and `SKIN_GLSL` declares `skinSample( skin, metres )`, which returns the albedo multiplier (1 = the ref colour's look) and a height for bump.
+- `render/skins.js`: the skin shaders, baked once at boot (from `bakeTextures`) into one `WebGLArrayRenderTarget` of 512 px layers with mipmaps, about 21 MB of GPU memory for 15 layers. `SKIN` holds the shared uniforms and `SKIN_GLSL` declares `skinSample( skin, metres )`, which returns the albedo multiplier (1 = the ref colour's look) and a height for bump. After baking, each layer's mean brightness is read back from its smallest mip and normalised (`uSkinGain`), so a skin never darkens or lightens the wall colour it's given.
 - `buildings/materials.js`: `materialFor(b, base, wall)` picks a building's material; `skinFlag(skin)` packs a skin into a facade flag; `libraryMaterial(id, { vertexColors, roughness })` is a shared paint material wearing a library material for any other geometry; `skinnedMaterial()` takes the skin per vertex from an `aSkin` attribute, for merged meshes that mix skins in one draw.
 
 ## Skins
@@ -54,7 +54,7 @@ import { libraryMaterial } from '../buildings/materials.js';
 const mat = libraryMaterial('concrete-board');
 ```
 
-The skin is box-projected in world metres, so geometry needs no UVs. Calls with the same id and options return the same material, so merged or instanced meshes share a draw. With `{ vertexColors: true }` the colour comes from the vertices: a vertex coloured with the material's `color` shows the skin as designed, other colours tint it. Don't dispose a library material.
+`landmarks/landmarks.js` uses it for its concrete, stone, pavers and wood (the clock tower, MOA, the IKB front, the Nest glulam, steps). The skin is box-projected in world metres, so geometry needs no UVs. Calls with the same id and options return the same material, so merged or instanced meshes share a draw. With `{ vertexColors: true }` the colour comes from the vertices: a vertex coloured with the material's `color` shows the skin as designed, other colours tint it. Don't dispose a library material.
 
 **A new skin.** Add a `SKINS` row and a `MATERIALS` row in `materialdata.js` and a shader body under the same id in `render/skins.js` (`BODIES`). Bodies get `vUv`, `uTile` (metres) and the periodic noise helpers, and end with `outSkin( srgbColour, height )`. Keep every pattern periodic over `tile` so the layer tiles. Each layer adds about 1.4 MB of GPU memory.
 
