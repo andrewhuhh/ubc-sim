@@ -107,17 +107,25 @@ function decode(b64, minx, minz, each) {
   }
 }
 
-/** Adds the canopy-map trees in data.veg to data.trees as [x, z, scale, conifer, species], the species by height, except on pitches and tracks (floodlights and goals read as crowns). QUALITY.decor thins them, except where keep(x, z) holds (the parkour lines, whose swing anchors must match on every preset). Call before anything filters the trees. */
+/** A test for whether (x, z) lies on an area of one of the given kinds (holes excluded). */
+function areaTest(data, kinds) {
+  const cells = new Map();
+  for (const a of data.areas) {
+    if (!kinds.has(a.t)) continue;
+    const xs = a.p.filter((_, i) => i % 2 === 0), zs = a.p.filter((_, i) => i % 2 === 1);
+    bucket(cells, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), a);
+  }
+  return (x, z) => (cells.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)) || []).some((a) => pointInRing(a.p, x, z) && !(a.h || []).some((h) => pointInRing(h, x, z)));
+}
+
+/** Areas the canopy map is out of date or wrong for: construction and brownfield sites ('dirt') are cleared, and on pitches and tracks floodlights and goals read as crowns. */
+const BARE = new Set(['pitch', 'track', 'dirt']);
+
+/** Adds the canopy-map trees in data.veg to data.trees as [x, z, scale, conifer, species], the species by height, except on BARE areas. QUALITY.decor thins them, except where keep(x, z) holds (the parkour lines, whose swing anchors must match on every preset). Call before anything filters the trees. */
 export function plantRealTrees(data, keep = null) {
   if (!data.veg?.trees) return 0;
   const before = data.trees.length;
-  const fields = new Map();
-  for (const a of data.areas) {
-    if (a.t !== 'pitch' && a.t !== 'track') continue;
-    const xs = a.p.filter((_, i) => i % 2 === 0), zs = a.p.filter((_, i) => i % 2 === 1);
-    bucket(fields, Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), a);
-  }
-  const onField = (x, z) => (fields.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)) || []).some((a) => pointInRing(a.p, x, z) && !(a.h || []).some((h) => pointInRing(h, x, z)));
+  const onField = areaTest(data, BARE);
   decode(data.veg.trees, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
     if ((hash(x, z, 9) > QUALITY.decor && !keep?.(x, z)) || onField(x, z)) return;
     const h = v / 5, sp = h >= 27 ? FIR : h >= 22 ? CEDAR : h >= 15 ? OAK : h >= 9.5 || hash(x, z, 10) < 0.55 ? MAPLE : ORNAMENTAL;
@@ -299,9 +307,10 @@ function plantMaterial() {
 export function addVegetation(data, group) {
   forestIndex(data);
   const veg = data.veg || {};
+  const bare = areaTest(data, BARE);
   if (veg.shrubs) decode(veg.shrubs, Math.floor(data.bounds[0]), Math.floor(data.bounds[1]), (x, z, v) => {
     const h = v / 10;
-    if (hash(x, z, 11) <= QUALITY.decor + 0.1 && isClear(x, z, 0.6)) addShrub(x, z, { r: Math.min(1.25, Math.max(0.45, h * 0.42)), h: Math.max(0.7, h) });
+    if (hash(x, z, 11) <= QUALITY.decor + 0.1 && isClear(x, z, 0.6) && !bare(x, z)) addShrub(x, z, { r: Math.min(1.25, Math.max(0.45, h * 0.42)), h: Math.max(0.7, h) });
   });
   for (const hd of veg.hedges || []) addHedge(hd.p, { height: hd.h });
 
