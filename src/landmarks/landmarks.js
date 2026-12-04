@@ -93,9 +93,9 @@ addLandmarks.prepare = (data) => {
     const o = facing(obb(ikb.p), CLOCK);
     const y = baseOf(ikb);
     const front = Math.max(...[-15, 0, 15].map((s) => frontEdge(o, ikb.p, [s])));
-    add(rect(o, -12, 12, front - 18, front - 1), 17, { st: 'standard', l: 3, y, c: LIBRARY_STONE });
-    for (const s of [-1, 1]) add(rect(o, s < 0 ? -21 : 12, s < 0 ? -12 : 21, front - 18, front + 2.5), 15.5, { st: 'standard', l: 3, y, c: LIBRARY_STONE });
-    add(rect(o, -6, 6, front - 10, front + 3), 19, { st: 'standard', l: 3, y, c: LIBRARY_STONE });
+    add(rect(o, -12, 12, front - 18, front - 1), 17, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
+    for (const s of [-1, 1]) add(rect(o, s < 0 ? -21 : 12, s < 0 ? -12 : 21, front - 18, front + 2.5), 15.5, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
+    add(rect(o, -6, 6, front - 10, front + 3), 19, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
     ikb.lh = 26;
     plan.ikb = { o: { ...o, y }, front };
   }
