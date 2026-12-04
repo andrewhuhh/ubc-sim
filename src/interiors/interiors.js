@@ -333,7 +333,7 @@ export class Interiors {
   refresh(pos) {
     const want = [];
     this.physics.query(pos.x - OPEN_R, pos.z - OPEN_R, pos.x + OPEN_R, pos.z + OPEN_R, (rec) => {
-      if (this.open.has(rec)) return;
+      if (this.open.has(rec) || rec.open) return;
       const d = this.dist(rec, pos);
       if (d < OPEN_R && this.entry(rec)) want.push([d, rec]);
     });
