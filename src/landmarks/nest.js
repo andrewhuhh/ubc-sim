@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heightAt, baseOf } from '../world/terrain.js';
 import { colliders, POST, ARCH } from '../world/colliders.js';
 import { tiled } from '../render/far.js';
+import { libraryMaterial } from '../buildings/materials.js';
 
 // AMS Student Nest (DIALOG + B+H, 2015), fitted to OSM parts and Esri z20 imagery. Local frame: origin at the west
 // wing's north corner, u runs south-south-east along the west facade, v east-north-east across the building.
@@ -72,14 +73,15 @@ function rng(seed) {
 export function addNest(N, { M, mats, merge, box, T, group }) {
   const side = THREE.DoubleSide;
   const solid = M('#ffffff', { vertexColors: true, roughness: 0.8, side });
-  const glaze = M('#ffffff', { vertexColors: true, roughness: 0.18, metalness: 0.35, emissive: new THREE.Color('#ffd49a'), emissiveIntensity: 0, side });
+  const glaze = M('#ffffff', { vertexColors: true, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color('#ffd49a'), emissiveIntensity: 0, side });
+  const clad = libraryMaterial('fibre-cement', { vertexColors: true });
   const paints = {
-    panel: [solid, '#6a6566'], frame: [solid, '#eeede8'], roof: [solid, '#dcdcd6'], soffit: [solid, '#e4e0d8'], column: [solid, '#d9d6ce'],
+    panel: [clad, '#7b7577'], frame: [solid, '#eeede8'], roof: [solid, '#dcdcd6'], soffit: [solid, '#e4e0d8'], column: [solid, '#d9d6ce'],
     saw: [solid, '#efefea'], wood: [solid, '#b07a46'], lawn: [solid, '#5f7f3c'], mullion: [solid, '#4b5257'],
-    win: [glaze, '#8fa8b4'], curtain: [glaze, '#3e535e'], sky: [glaze, '#a7c7bb'],
+    win: [glaze, '#8fa8b4'], curtain: [glaze, '#8fa9b6'], sky: [glaze, '#a7c7bb'],
   };
   const m = Object.fromEntries(Object.keys(paints).map((k) => [k, k]));
-  const lists = new Map([[solid, { pos: [], col: [] }], [glaze, { pos: [], col: [] }]]);
+  const lists = new Map([[solid, { pos: [], col: [] }], [glaze, { pos: [], col: [] }], [clad, { pos: [], col: [] }]]);
   const tint = Object.fromEntries(Object.entries(paints).map(([k, [, c]]) => [k, new THREE.Color(c)]));
   const tri = (key, ...pts) => {
     const L = lists.get(paints[key][0]), c = tint[key];
@@ -111,7 +113,8 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
   };
   const wall = (mat, e, y0, y1, off) => {
     const a = [e.ax + e.nx * off, e.az + e.nz * off], b = [e.bx + e.nx * off, e.bz + e.nz * off];
-    quad(mat, [a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]);
+    if (e.ux * e.nz - e.uz * e.nx > 0) quad(mat, [a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]);
+    else quad(mat, [b[0], y0, b[1]], [a[0], y0, a[1]], [a[0], y1, a[1]], [b[0], y1, b[1]]);
     if (off > 0.05) {
       quad(m.soffit, [e.ax, y0, e.az], [e.bx, y0, e.bz], [b[0], y0, b[1]], [a[0], y0, a[1]]);
       quad(m.roof, [e.ax, y1, e.az], [e.bx, y1, e.bz], [b[0], y1, b[1]], [a[0], y1, a[1]]);
@@ -119,7 +122,7 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
   };
   const curtain = (e, y0, y1, off) => {
     wall(m.curtain, e, y0, y1, off);
-    const Mt = merge(mats.darkMetal), G = merge(mats.glulam);
+    const Mt = merge(mats.metal), G = merge(mats.glulam);
     for (let s = 0.75; s < e.len; s += 1.5) {
       const x = e.ax + e.ux * s + e.nx * (off + 0.06), z = e.az + e.uz * s + e.nz * (off + 0.06);
       Mt.add(box(0.08, y1 - y0, 0.1), T(x, (y0 + y1) / 2, z, yaw(e.ux, e.uz)));
