@@ -101,6 +101,28 @@ ROADS = {
 PATHS = {"footway": 2.6, "pedestrian": 7, "path": 2, "cycleway": 2.6, "steps": 2.6, "track": 3, "bridleway": 2}
 # Trails OSM doesn't have that a race course needs, kept like any other path: the singletrack from Iron Knee Trail to
 # Powerline Trail on the Pacific Spirit Gravel course (the two trails pass without a shared node).
+# OSM ways whose tags are missing what photos and sources show, merged over the OSM tags before anything reads them;
+# a None value drops that tag.
+TAG_FIXES = {
+    83429055: {"building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage East Tower: warm grey precast (photos)
+    83429056: {"building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage South Tower
+    83429058: {"building:levels": "19", "building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage North Tower: one of three identical towers; OSM tags South and East with 19
+    36810751: {"building:levels": "2"},  # Old Administration Building (1925): two storeys under a flat roof (Commons photos)
+    98837484: {"building:levels": "18"},  # Marine Drive Residence Building 1 (Simon K.Y. Lee HKU-UBC House): 18-storey tower (UBC LCA report, 2010)
+    98837489: {"building:levels": "18"},  # Marine Drive Residence Building 4: 18-storey tower (same report)
+    98837492: {"building:levels": "5"},  # Marine Drive Residence Building 2: the 5-storey podium (same report)
+    1414170847: {"landuse": None, "construction": None, "name": None},  # Jack Bell Building Renewal: reopened March 2026 (facilities.ubc.ca, Apr 17 2026)
+    258742026: {"building:levels": "4"},  # Allard Hall (Allard School of Law): four storeys (allard.ubc.ca/about-us/allard-hall)
+    89185122: {"building:levels": "4"},  # Forest Sciences Centre: four-storey lab and office blocks (woodtour.forestry.ubc.ca)
+    99272772: {"building:levels": "3"},  # Health Sciences Parkade: "3 and 1/2 floor parkade" (UBC Archives, campus buildings)
+    98838327: {"building:levels": "2"},  # University Services Building: two storeys (Atlas Anchor project page)
+    98824374: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: 3-storey wood-frame townhouses under asphalt-shingle roofs (UBC SEEDS LCA of Fairview Crescent)
+    98824376: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: same
+    98824379: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: same
+    98824380: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: same
+    98824399: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: same
+    98824408: {"building:levels": "3", "roof:shape": "gabled"},  # Fairview Crescent: same
+}
 AUTHORED_PATHS = [{"t": "path", "w": 2, "p": [1497.5, 1147.7, 1515, 1160, 1528, 1172, 1536, 1186, 1538, 1199.6], "s": "dirt"}]
 
 FURNITURE = [
@@ -142,6 +164,8 @@ TREE_GENUS = {"quercus": 0, "ulmus": 0, "platanus": 0, "fagus": 0, "tilia": 0, "
               "cercidiphyllum": 2, "prunus": 2, "malus": 2, "magnolia": 2, "cornus": 2, "pseudotsuga": 3, "abies": 3, "picea": 3,
               "pinus": 3, "tsuga": 3, "thuja": 4, "chamaecyparis": 4, "cupressus": 4, "sequoiadendron": 4}
 TREE_SMALL = {"acer palmatum": 2, "japanese maple": 2}
+# OSM tree nodes that photos show gone: the Nest Knoll's concrete seat steps are open (Commons, Flickr 32602420590).
+TREE_DROPS = {6358838857, 6358838858, 6358838859}
 
 
 def tree_species(tags):
@@ -1020,6 +1044,9 @@ def main():
     if args.fetch:
         overpass("query.overpassql", src, args.endpoint)
     elements = json.loads(src.read_text())["elements"]
+    for el in elements:
+        if el["type"] == "way" and el["id"] in TAG_FIXES:
+            el["tags"] = {k: v for k, v in {**el.get("tags", {}), **TAG_FIXES[el["id"]]}.items() if v is not None}
 
     global CLIP
     land = land_polygon(elements)
@@ -1128,7 +1155,8 @@ def main():
                 sp = tree_species(tags)
                 if sp is not None:
                     tree[3:] = [1 if sp >= 3 else 0, sp]
-                trees.append(tree)
+                if el["id"] not in TREE_DROPS:
+                    trees.append(tree)
 
         is_monument = tags.get("historic") in ("monument", "memorial") and tags.get("name") and el["type"] == "node"
         if tags.get("amenity") == "fountain" or tags.get("man_made") == "flagpole" or is_monument or tags.get("tourism") in ("artwork", "attraction", "museum", "viewpoint"):
