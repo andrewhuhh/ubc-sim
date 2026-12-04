@@ -1836,7 +1836,6 @@ function frame(now) {
   quality.beforeRender();
   target = state === 'intro' ? null : resolveTarget();
   highlight.show(target?.hl, dt);
-  if (window.__shot) { const S = window.__shot; P.pos.set(S.p[0], heightAt(S.p[0], S.p[1]) + 1, S.p[1]); camera.position.set(S.e[0], S.e[1] + heightAt(S.e[0], S.e[2]), S.e[2]); camera.fov = S.fov || 60; camera.updateProjectionMatrix(); camera.lookAt(S.t[0], S.t[1] + heightAt(S.t[0], S.t[2]), S.t[2]); camera.updateMatrixWorld(); }
   if (warmed) world.far.update(camera.position);
   prof.lap('uniforms');
   if (warmed) {
@@ -1875,7 +1874,6 @@ setStatus('Preparing shaders…');
 setProgress(0.9);
 await warming;
 warmed = true;
-window.__dbg = { P, camera, renderer, scene, heightAt, THREE };
 bootFrame('first frame');
 await Promise.race([new Promise((r) => { drawn = r; }), new Promise((r) => setTimeout(r, 1000))]);
 drawn = null;
