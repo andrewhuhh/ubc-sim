@@ -314,7 +314,7 @@ let focusView = false;
 const transit = new Transit({ scene, player: null, mapTiles, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport') });
 places.add(transit.place);
 const busStops = UBC ? new BusStops({
-  scene, player: null, sound, toast, veil: transit.veil, open: openGround, stops: data.stops,
+  scene, player: null, sound, toast, veil: transit.veil, open: openGround, stops: data.stops, trees: data.trees, roads: data.roads,
   hub: { name: 'UBC Exchange', at: transit.at, arrive: transit.front },
   hubRide: () => (transit.running ? { line: transit.stop.line, dest: transit.stop.dest, go: () => transit.ride() } : null),
   load: saves.get('busstops', []), save: (list) => saves.set('busstops', list), onReplace: (fn) => saves.onReplace('busstops', fn),
