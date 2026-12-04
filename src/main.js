@@ -1689,7 +1689,7 @@ function frame(now) {
     return requestAnimationFrame(frame);
   }
   if (!quality.due(now, !windowFocused || state === 'intro' || handbook.open)) return requestAnimationFrame(frame);
-  prof.frame(now);
+  prof.frame(now, quality.paceMs);
   quality.begin(now);
   const elapsed = (now - last) / 1000, dt = Math.max(0, Math.min(0.05, elapsed));
   last = now;
