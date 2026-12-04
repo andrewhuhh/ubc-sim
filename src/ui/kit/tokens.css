@@ -244,7 +244,8 @@
 
   --ui-panel-w: min(380px, calc(100vw - 32px));
   --ui-panel-wide: min(640px, 50vw);
-  --ui-sign-w: min(440px, calc(100vw - 32px));
+  --ui-guide-w: min(820px, 100%);
+  --ui-guide-h: min(540px, 100%);
   --ui-tip-w: min(320px, calc(100vw - 32px));
   --ui-toast-w: min(420px, 80vw);
 }

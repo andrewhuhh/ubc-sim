@@ -89,32 +89,37 @@ function merge(parts) {
   return out;
 }
 
-function signTexture() {
+/** An open field guide, as it lies on the sign post's lectern: two pages, a fish sketch on the left, notes on the right. */
+function bookTexture() {
   const cv = document.createElement('canvas');
-  cv.width = 128;
-  cv.height = 84;
+  cv.width = 256;
+  cv.height = 184;
   const g = cv.getContext('2d');
-  g.fillStyle = '#a97c4c';
-  g.fillRect(0, 0, 128, 84);
-  g.fillStyle = '#93693c';
-  for (let y = 10; y < 84; y += 18) g.fillRect(0, y, 128, 2);
-  g.strokeStyle = '#3b2a1a';
-  g.lineWidth = 5;
-  g.strokeRect(4, 4, 120, 76);
+  g.fillStyle = '#4a3020';
+  g.fillRect(0, 0, 256, 184);
   g.fillStyle = '#f3ead8';
+  g.fillRect(10, 10, 116, 164);
+  g.fillRect(130, 10, 116, 164);
+  g.fillStyle = 'rgba(59, 42, 26, 0.25)';
+  g.fillRect(120, 10, 16, 164);
+  g.strokeStyle = '#26304a';
+  g.lineWidth = 4;
   g.beginPath();
-  g.ellipse(58, 42, 30, 14, 0, 0, Math.PI * 2);
-  g.fill();
-  g.beginPath();
-  g.moveTo(84, 42);
-  g.lineTo(104, 28);
-  g.lineTo(104, 56);
+  g.ellipse(62, 70, 30, 14, 0, 0, Math.PI * 2);
+  g.moveTo(92, 70);
+  g.lineTo(110, 56);
+  g.lineTo(110, 84);
   g.closePath();
-  g.fill();
-  g.fillStyle = '#3b2a1a';
+  g.stroke();
+  g.fillStyle = '#26304a';
   g.beginPath();
-  g.arc(42, 38, 3.5, 0, Math.PI * 2);
+  g.arc(44, 66, 3, 0, Math.PI * 2);
   g.fill();
+  g.fillStyle = '#a3a9b6';
+  for (let y = 112; y < 164; y += 14) g.fillRect(26, y, y === 154 ? 50 : 84, 3);
+  for (let y = 30; y < 164; y += 14) g.fillRect(146, y, (y * 7) % 30 > 15 ? 70 : 88, 3);
+  g.fillStyle = '#c8102e';
+  g.fillRect(226, 4, 10, 40);
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -199,7 +204,7 @@ export class Fishing {
     this.shade.visible = false;
     ctx.scene.add(this.shade);
     this.placeSpots();
-    this.board = new SignBoard({ player: ctx.player, weather: ctx.weather, book: () => this.book.data, resume: ctx.resume });
+    this.board = new SignBoard({ player: ctx.player, weather: ctx.weather, book: () => this.book.data, resume: ctx.resume, sound: ctx.sound });
     this.buildHud();
     this.bindInput();
     this.attachNet(ctx.net);
@@ -274,11 +279,12 @@ export class Fishing {
     for (const { x, z, face } of signs) {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), face);
       m.compose(p.set(x, heightAt(x, z), z), q, s);
-      posts.push([new THREE.BoxGeometry(0.09, 1.3, 0.09).translate(0, 0.62, -0.03).applyMatrix4(m), '#6b4a2f']);
-      boards.push([new THREE.BoxGeometry(0.64, 0.42, 0.04).translate(0, 1.12, 0.03).applyMatrix4(m), '#ffffff']);
+      posts.push([new THREE.BoxGeometry(0.09, 1.02, 0.09).translate(0, 0.51, 0).applyMatrix4(m), '#6b4a2f']);
+      posts.push([new THREE.BoxGeometry(0.58, 0.44, 0.05).rotateX(-1).translate(0, 1.06, 0.04).applyMatrix4(m), '#6b4a2f']);
+      boards.push([new THREE.PlaneGeometry(0.52, 0.37).rotateX(-1).translate(0, 1.06 + 0.03 * Math.sin(1), 0.04 + 0.03 * Math.cos(1)).applyMatrix4(m), '#ffffff']);
     }
     const post = new THREE.Mesh(merge(posts), this.mat);
-    const board = new THREE.Mesh(merge(boards), readable(paintMaterial(new THREE.MeshStandardMaterial({ map: signTexture(), roughness: 0.8 }))));
+    const board = new THREE.Mesh(merge(boards), readable(paintMaterial(new THREE.MeshStandardMaterial({ map: bookTexture(), roughness: 0.8 }))));
     for (const o of [post, board]) {
       o.castShadow = true;
       this.ctx.scene.add(o);
@@ -388,7 +394,7 @@ export class Fishing {
       const d = Math.hypot(s.x - P.x, s.z - P.z);
       if (d < bd) { bd = d; best = s; }
     }
-    return best && { key: best, x: best.x, z: best.z, prompt: [hint + ' Read sign', this.prompt].filter(Boolean).join(' · '), act: () => this.board.show(best) };
+    return best && { key: best, x: best.x, z: best.z, prompt: [hint + ' Read guide', this.prompt].filter(Boolean).join(' · '), act: () => this.board.show(best) };
   }
 
   /** Live frenzies for the map and minimap. */
