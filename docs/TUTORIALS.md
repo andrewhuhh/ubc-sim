@@ -1,25 +1,20 @@
-# Tutorial audit
+# Tips and tutorials
 
-The old tip registry contained 39 messages under 38 unique IDs. The horse-betting and time-trial messages both used `race`, so the latter overwrote the former. Outside the registry, the full map had its own waypoint banner (closing the map without placing a waypoint armed it again), and the camera showed a first-shot toast explaining where photos go. Both lessons belong in the guide.
+A new player learns a mechanic in one of three places. Use the lightest one that works.
 
-Only four situations now interrupt play. Each asks for a decision that a new player cannot easily infer from the control itself. The rest are available in the phone’s **Tips** app.
+| Kind | Where | Shows | Lifetime |
+| --- | --- | --- | --- |
+| Nudge | `nudges` in `ui/tips.js`, raised with `tips.show(id, host?)` by the activity | One line the first time the player meets a mechanic that the control alone doesn't explain (first cast, reel tension, planting, wall-run, inventory locks, Liar's Dice bidding) | Once per browser |
+| Passive tip | `PASSIVE` in `ui/tipdata.js`, run by `tips.watch` | A short toast when its `when` conditions hold (seconds played, an unused key, an item held, a live fact such as `carNear`); `skip` retires it once the player already did the thing | Once per browser, at most one at a time, `paced` ones at least 120 s apart |
+| Tips guidebook | `ui/phone/tipsguide.js` (the phone's Tips app, `/` by default) | Illustrated articles for everything else | Always available |
 
-| Situation | Show once in play | Read on demand instead |
-| --- | --- | --- |
-| Phone and menus | — | Phone, notebook, inventory, nearby friends, quick cursor, turning the character preview, drone camera, placing a map waypoint |
-| Moving around | The first wall-run | Wall-running, swimming, aerial tumbles, flashlight, stalled vehicles, handling boats, docking rental scooters, discovering bus stops and waiting for the bus |
-| Fishing | Charging and releasing the first cast | Fishing from a boat, reeling and line tension, legendary ambushes, catch grades |
-| Farming, shopping and rewards | Taking a packet from a seed cabinet and planting it at the farm | Buying and selling at a stall, study rewards, opening parcels, selling spare copies |
-| Tables and wagers | Bidding or calling in Liar’s Dice | Table controls, horse bet types, challenging a friend and accepting a coin flip |
-| Clubs, venues and races | — | Archery, painting the cairn, café orders, and dance timing |
-| Paintball | — | Desktop and touch marker controls; standalone paintball is currently disabled, so it should not be advertised as available |
+A nudge or passive tip names keys through `bindings`, so it shows the player's own binding, and returns `null` when the action is unbound or on touch where the copy has no touch equivalent. A nudge links to its guidebook topic.
 
-**Boundary.** An interaction prompt answers “what can I do here *now*?” Its key label, a reel’s tension gauge, a race countdown, notebook unread dot, and a failed-action toast still need to reflect the current state every time. They are not tutorial popups. The skippable name/look flow and the control listings in Settings stay separate from Tips.
+## Rules
 
-Fun mode’s yellow web-sling target carries an inline control label until the player has attached three times on this browser. Looking at a target, changing targets or missing does not use up a hint.
+- **Prompts aren't tips.** An interaction prompt, a key label, a tension gauge, a race countdown, the notebook's unread dot and a failed-action toast reflect the current state every time. The name and look flow and the Settings control list are separate from Tips too.
+- **Seen on show.** A nudge is saved as seen (`ubcsim.tips`) when it appears, not when it's dismissed, so reloading or meeting the mechanic again never replays it. It closes when its 8 s countdown (`READ_MS`) runs out, on dismiss, when the player opens the guidebook, or when the owner calls `hide` on leaving the activity. Nothing queues behind it. Settings → Reset tips is the only way to rearm one; reading a guidebook topic doesn't.
+- **Inline labels for repeated aiming.** Fun mode's web-sling target keeps an inline key label until the player has attached `SLING_LESSONS` (3) times (`ubcsim.slingUses`). Looking at a target, switching targets or missing doesn't count.
+- **Startup budget.** The guidebook is imported on first open (`main.js`), and its stylesheet and illustrations come with it. Illustrations are inline SVG: no second renderer, image downloads or running preview loops. The Look app builds its stage and wardrobe thumbnails only on first visit.
 
-**Lifecycle.** Save a remaining nudge as seen when it appears, not when the player acknowledges it. It closes when its eight-second gold countdown ends, or immediately if the player dismisses it, opens the guide or leaves the activity. Nothing queues behind it. Returning to the same mechanic or reloading on this browser does not replay it. Settings → Reset tips is the explicit exception. Looking up a topic never rearms a nudge.
-
-**Startup budget.** Keep the guide’s articles, illustrations and stylesheet off the startup request path. Model examples inside the phone without a second game renderer, image downloads or continuously running preview loops. Build the Look app’s stage and wardrobe thumbnails only when someone actually visits Look, including during setup.
-
-On five fresh desktop Chromium profiles per version, the median time spent registering Look before the name screen went from 24.0 ms to 0.7 ms, with 66 thumbnail requests deferred until first use. The old tip positioner scanned the document 61 times across 60 idle animation frames; the new nudge needed no placement scans. A separate software-rendered full-world boot took about 59 seconds on each version (one run each). These are local component improvements, not a measured reduction in total time to play.
+`node tools/tips-check.mjs` (in verify) covers the nudge lifecycle, the passive-tip queue and the sling label.
