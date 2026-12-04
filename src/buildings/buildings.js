@@ -9,7 +9,7 @@ import { colliders, ARCH, MESH, BRUSH } from '../world/colliders.js';
 import { tag } from '../world/props.js';
 import { TriBVH } from '../render/raymesh.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
-import { materialFor, skinFlag } from './materials.js';
+import { materialFor, skinFlag, skinnedMaterial } from './materials.js';
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
 import { heightAt, baseOf, PLINTH as FOOTING } from '../world/terrain.js';
 import { planStorefronts } from './storefronts.js';
@@ -40,6 +40,7 @@ const SHRUBS = ['#4f7a3c', '#5a8442', '#46703a', '#628a46', '#557c40'].map((c) =
 const HEDGE = new THREE.Color('#5d8845');
 const LEAF_ATTRS = { position: 3, normal: 3, color: 3, uv: 2, aWind: 3 };
 const RAIL_ATTRS = { position: 3, normal: 3, color: 3, uv: 2 };
+const SKINNED_TRIM = { ...TRIM_ATTRS, aSkin: 1 };
 const STYLE_RULES = [
   [/^Chemistry Building$|Vancouver School of Economics|^Iona|St\.? Andrew|Anglican|Theolog/i, 'gothic'],
   [/Brock Commons/i, 'timber'],
@@ -707,7 +708,9 @@ function campus(rec, out, ctx) {
   if (podTop) {
     facadeWalls(W, outer, m, podTop, F);
     facadeWalls(W, top, podTop, H, F);
+    T.ex = [rec.roofSkin];
     fillRing(T, outer, [top.slice().reverse()], podTop, roofCol);
+    T.ex = undefined;
     parapet(out, W, outer, podTop, 1.0, F, inside, new THREE.Color(FRAME[style]), 0.05);
   } else {
     for (const ring of [outer, ...holes]) facadeWalls(W, ring, m, H, F);
@@ -826,7 +829,9 @@ function campus(rec, out, ctx) {
   }
 
   const topHoles = podTop ? [] : holes;
+  T.ex = [rec.roofSkin];
   fillRing(T, top, topHoles, H, roofCol);
+  T.ex = undefined;
   if (plain && H < 3) return;
   const light = new THREE.Color(FRAME[style]);
   if (style === 'gothic') {
@@ -900,6 +905,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     if (named) wall.set(named[1]);
     const ownWall = osmColor(b.c), ownRoof = osmColor(b.rc);
     if (mat?.color) wall.set(mat.color);
+    if (mat?.roof && style !== 'gothic') roof.set(mat.roof.color);
     if (ownWall) wall.copy(ownWall);
     if (ownRoof) roof.copy(ownRoof);
     const ix = Math.floor(cx / CELL), iz = Math.floor(cz / CELL);
@@ -918,7 +924,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     Wb.lift(w0, baseOf(b));
     Rf.lift(r0, baseOf(b));
     const near = ownWall || mat?.color ? wall : NEAR_COLORS[style] ? new THREE.Color(NEAR_COLORS[style]).multiply(wall) : wall;
-    const rec = { b, style, kind, wall, near, skin: mat?.skin || 0, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7, shed: style === 'house' && shed, lot, fronts: fronts.get(b) };
+    const rec = { b, style, kind, wall, near, skin: mat?.skin || 0, roofSkin: mat?.roof.skin || 0, roof, pitched, shingle: ownRoof || pitched?.col || SHINGLES[b.id % SHINGLES.length], seed: b.id * 31 + 7, shed: style === 'house' && shed, lot, fronts: fronts.get(b) };
     if (!(style === 'house' && m < 0.5) && kind !== 'roof' && b.H - m >= 1.2) {
       const { F, floors, gh, fh } = facadeSpec(rec, rng(rec.seed * 13 + 5));
       const pod = b.H >= 30 && floors >= 8 && !b.h?.length && m < 0.5 && area > 300 && insetRing(toRing(b.p, true), 1.6) ? gh + fh : 0;
@@ -954,7 +960,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
       }
     }
   }
-  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', TRIM_ATTRS, paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }))], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial()], ['rail', RAIL_ATTRS, railMaterial()]];
+  const kinds = [...Object.keys(FACADE_STYLES).map((s) => ['wall:' + s, WALL_ATTRS, facadeMaterial(s)]), ['trim', SKINNED_TRIM, skinnedMaterial()], ['shingle', SHINGLE_ATTRS, shingleMaterial()], ['leaf', LEAF_ATTRS, leafMaterial()], ['rail', RAIL_ATTRS, railMaterial()]];
   const near = kinds.map(([key, spec, mat]) => {
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     mesh.castShadow = key !== 'leaf' && key !== 'rail';
@@ -970,7 +976,7 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     return {
       recs, i: 0, walls, solids: [], parts: [],
       out: {
-        trim: new Acc(TRIM_ATTRS),
+        trim: new Acc(SKINNED_TRIM),
         shingle: new Acc(SHINGLE_ATTRS),
         leaf: new Acc(LEAF_ATTRS),
         rail: new Acc(RAIL_ATTRS),
