@@ -222,7 +222,7 @@ function remove(bag, us) {
  * which a strict rod counts against the streak; { t: 'reelin', w, how } gives up a line that had no bite: a snagged lure
  * only with `how` 'cut' (the next cast waits SNAG.cut) or 'free' (worked free, no sooner than freeMs after the snag),
  * and a cast is refused while the last line sits snagged, until SNAG.cut after its snag; { t: 'land', won,
- * line, q } lands it, graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
+ * line, q, seen } lands it (`seen`: a lost fish breached, so the room may name a lost Fabled), graded from `q` ({ r, f, s, l, t }: hook ms, share of the fight in the bar, near-snaps, slack
  * stretches, reel ms, and `u` a Fabled's missed coils), where the server's own clock stands in for r and t; a cast's line may carry `am`, a Legendary
  * rolled to ambush it (fishloot.js ambushOf), and landing that line won puts the Legendary on the line, already hooked
  * `AMBUSH.beat` ms from now, and returns it as `ambush` instead of the first catch, which is gone; a release-only fish goes back and lands as its photo (`k: 'photo'`). A Legendary's line

@@ -120,6 +120,7 @@ export function stepFabled(m, dt, hold, sweep, rand = Math.random) {
       if (m.runIn <= 0) {
         m.run = breaching ? P.breach.run : 1 + rand() * 0.5;
         m.pulled = false;
+        if (breaching) m.seen = true;
         ev.push(breaching ? 'breach' : 'run');
       }
     }
@@ -258,12 +259,13 @@ export function fabledPar() {
 
 /**
  * The chat line telegraphing a Fabled fight to everyone (net/multiplayer.js, or fishing.js with no region), as chat
- * notice parts: `who` is the player's name part, `st` 'on', 'won' or 'lost', `zone` the spot's name. Null otherwise.
+ * notice parts: `who` is the player's name part, `st` 'on', 'won' or 'lost', `zone` the spot's name. A 'lost' with a null
+ * `id` leaves the creature unnamed (its loser had never caught it and it never breached). Null otherwise.
  */
 export function fabledNotice(st, who, id, zone) {
   const f = FAB[id];
-  if (!f || typeof zone !== 'string') return null;
-  const name = { text: f.name, color: TIER_COLORS[f.tier] };
+  if (typeof zone !== 'string' || (!f && (st !== 'lost' || id != null))) return null;
+  const name = f ? { text: f.name, color: TIER_COLORS[f.tier] } : 'Something enormous';
   if (st === 'on') return [who, ' has something enormous on the line at ' + zone];
   if (st === 'won') return [who, ' landed ', name, ' at ' + zone + '!'];
   if (st === 'lost') return [name, ' got away from ', who, ' at ' + zone];

@@ -112,7 +112,7 @@ export async function econ(request, env, now = Date.now()) {
       }
       const before = book.meter.line;
       const { items, seed, ...r } = apply(s, a, { ...ctx, rand, worn, gear });
-      const fb = fabledEvent(accountId, a, before, r);
+      const fb = fabledEvent(accountId, a, before, r, s.fishbook);
       if (fb) news.push(fb);
       if (r.ok && r.item) {
         made.push([a.n, r.item.u, a.u ?? null]);

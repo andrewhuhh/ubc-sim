@@ -222,5 +222,12 @@ assert.deepEqual(fabledNotice('on', 'Ana', 'caddy', 'Tower Beach'), ['Ana', ' ha
 assert.equal(fabledNotice('won', 'Ana', 'kraken', 'Acadia Beach')[2].text, 'English Bay Kraken');
 assert.equal(fabledNotice('lost', 'Ana', 'oldjaws', 'Wreck Beach')[0].color, TIER_COLORS[5]);
 assert.equal(fabledNotice('on', 'Ana', 'lingcod', 'Tower Beach'), null);
+assert.deepEqual(fabledNotice('lost', 'Ana', null, 'Wreck Beach'), ['Something enormous', ' got away from ', 'Ana', ' at Wreck Beach'], 'an unnamed loss');
+assert.equal(fabledNotice('on', 'Ana', null, 'Wreck Beach'), null);
+const empty = { species: {}, total: 0 }, caught = { species: { oldjaws: { n: 1 } }, total: 1 }, jaws = { id: 'oldjaws', zone: 'wreck', hk: 1 };
+assert.equal(fabledEvent('acc', { t: 'land' }, jaws, { ok: true, sk: 0 }, empty).anon, 1, 'an unknown Fabled lost before a breach stays unnamed');
+assert.equal(fabledEvent('acc', { t: 'land', seen: 1 }, jaws, { ok: true, sk: 0 }, empty).anon, undefined, 'a breached Fabled is named');
+assert.equal(fabledEvent('acc', { t: 'cast' }, jaws, { ok: true, line: {} }, caught).anon, undefined, 'a Fabled caught before is named');
+assert.equal(fabledEvent('acc', { t: 'cast', seen: 1 }, jaws, { ok: true, line: {} }, empty).anon, 1, 'only a lost landing reports a breach');
 
 console.log('fabled-check: OK, ' + FABLED.length + ' Fabled, ' + (p * 100).toFixed(2) + '% after a Legendary on the rig, par ' + fabledPar().toFixed(1) + ' s');

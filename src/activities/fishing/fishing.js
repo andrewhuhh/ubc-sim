@@ -4,7 +4,7 @@ import { heightAt, WATER_LEVEL } from '../../world/terrain.js';
 import { paintMaterial, readable } from '../../render/paint.js';
 import { pointInRing } from '../../world/physics.js';
 import { isClear } from '../../world/clear.js';
-import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, fmtKg, lengthOf, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
+import { PHASES, BY_ID, GRADES, CONDITIONS, TEMPERS, AMBUSH, catchOf, fmtKg, lengthOf, namedLoss, seeded, newFight, stepFight, starsOf, TIER_COLORS } from './fishloot.js';
 import { LootModels, CatchView } from './fishmodels.js';
 import { ROD_LEN, rodGeometry, rodLook, lureGeometry } from './rodmodel.js';
 import { ROD, RODS } from './roddata.js';
@@ -480,7 +480,7 @@ export class Fishing {
       this.sendRod();
       return;
     }
-    if (this.mg?.fab) this.telegraph('lost', this.mg.fab);
+    if (this.mg?.fab) this.telegraph('lost', this.mg.fab, this.mg.seen);
     if (this.state === 'snag') this.unsnag('cut');
     else if (this.state === 'wait' && this.bait) this.reelIn();
     this.equipped = false;
@@ -772,8 +772,8 @@ export class Fishing {
     const prev = this.book.data.species[it.id];
     const fight = { r: q.r, f: Math.round((q.in / Math.max(0.01, m.t - q.run)) * 100) / 100, s: q.s, l: q.l, t: Math.round(m.t * 1000), ...(m.fab ? { u: m.misses } : {}) };
     if (ok && c.line.am) return this.ambush(c, fight);
-    request({ t: 'land', won: ok, line: c.line, ...(ok ? { q: fight } : {}) }).then((r) => this.graded(r, it, prev?.x || 0));
-    if (m.fab) this.telegraph(ok ? 'won' : 'lost', it.id);
+    request({ t: 'land', won: ok, line: c.line, ...(ok ? { q: fight } : m.seen ? { seen: 1 } : {}) }).then((r) => this.graded(r, it, prev?.x || 0));
+    if (m.fab) this.telegraph(ok ? 'won' : 'lost', it.id, m.seen);
     if (ok) {
       if (it.msgs) c.msg = c.line.m ?? Math.floor(Math.random() * it.msgs.length);
       this.showCard(c, true);
@@ -789,7 +789,7 @@ export class Fishing {
       this.ctx.net?.send('fishcatch', c.shiny ? { id: it.id, kg: c.kg, s: 1 } : { id: it.id, kg: c.kg });
     } else {
       const snap = result === 'snap';
-      this.showCard(c, false, snap);
+      this.showCard(c, false, snap, namedLoss(this.book.data, it.id, m.seen));
       if (snap) {
         this.noise(0.05, 'highpass', 5000, 7000, 0.14, 0.7);
         this.tone('sawtooth', 900, 70, 0.28, 0.07);
@@ -844,7 +844,7 @@ export class Fishing {
 
   /** The server turned down the hook: the fish is gone. */
   spat(text) {
-    if (this.mg?.fab) this.telegraph('lost', this.mg.fab);
+    if (this.mg?.fab) this.telegraph('lost', this.mg.fab, this.mg.seen);
     this.el.reel.hidden = true;
     this.mg = null;
     this.catch = null;
@@ -860,9 +860,9 @@ export class Fishing {
   }
 
   /** Tells the room about this player's Fabled fight when no region will (offline, or no account); the region announces it otherwise (server/news.js). */
-  telegraph(st, id) {
+  telegraph(st, id, seen) {
     if (account.online && this.ctx.net?.kind === 'relay') return;
-    const parts = fabledNotice(st, this.ctx.look()?.name || 'You', id, this.zone?.name);
+    const parts = fabledNotice(st, this.ctx.look()?.name || 'You', st === 'lost' && !namedLoss(this.book.data, id, seen) ? null : id, this.zone?.name);
     if (parts) this.ctx.chat?.notice(parts, 'system fabled');
   }
 
@@ -1110,13 +1110,14 @@ export class Fishing {
   }
 
 
-  showCard(c, ok, snap = false) {
-    const it = c.item, el = this.el.card, shiny = ok && c.shiny;
-    el.style.setProperty('--tier', it.kind === 'junk' ? '#c8955c' : TIER_COLORS[it.tier]);
-    el.className = (ok ? 'tier' + it.tier : 'lost') + (it.kind === 'junk' ? ' junk' : '') + (shiny ? ' shiny' : '');
-    el.dataset.id = it.id;
-    el.querySelector('.fc-name').innerHTML = (shiny ? icon('sparkles', 'sm') + ' ' : '') + esc(it.name);
-    el.querySelector('.fc-size').textContent = ok ? [c.kg ? fmtKg(c.kg) : '', c.cm ? c.cm + ' cm' : ''].filter(Boolean).join(' · ') : snap ? 'Line snapped' : 'Got away';
+  /** The catch card: a landed catch, or a lost one (`snap`: the line snapped), named only when `named` (namedLoss). */
+  showCard(c, ok, snap = false, named = true) {
+    const it = c.item, el = this.el.card, shiny = ok && c.shiny, gone = snap ? 'Line snapped' : 'Got away';
+    el.style.setProperty('--tier', it.kind === 'junk' && (ok || named) ? '#c8955c' : TIER_COLORS[it.tier]);
+    el.className = (ok ? 'tier' + it.tier : 'lost') + (it.kind === 'junk' && (ok || named) ? ' junk' : '') + (shiny ? ' shiny' : '');
+    el.dataset.id = ok || named ? it.id : '';
+    el.querySelector('.fc-name').innerHTML = ok || named ? (shiny ? icon('sparkles', 'sm') + ' ' : '') + esc(it.name) : snap ? 'Line snapped' : 'It got away';
+    el.querySelector('.fc-size').textContent = ok ? [c.kg ? fmtKg(c.kg) : '', c.cm ? c.cm + ' cm' : ''].filter(Boolean).join(' · ') : named ? gone : '';
     el.querySelector('.fc-grade').textContent = '';
     el.querySelector('.fc-grade').className = 'fc-grade';
     el.querySelector('.fc-price').textContent = !ok ? '' : it.fabled ? money(fabledBounty(it.id)) : it.release ? 'Photo ' + money(price({ k: 'photo', id: it.id, kg: c.kg, shiny: c.shiny })) : money(price({ k: 'catch', id: it.id, kg: c.kg, shiny: c.shiny }));
