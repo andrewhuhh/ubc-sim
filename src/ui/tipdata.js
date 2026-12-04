@@ -27,11 +27,11 @@ export const PASSIVE = [
   { id: 'slide', when: { now: 'running' }, skip: { now: 'sliding' }, key: 'crouch', text: keyed((key) => 'Press ' + key + ' while running to slide') },
   { id: 'kick', when: { now: 'scooting' }, skip: { stat: 'scooter.kick' }, key: 'sprint', text: keyed((key) => 'Press ' + key + ' to kick for a burst of speed') },
   { id: 'car', when: { now: 'carNear' }, skip: { stat: 'drive.m' }, key: 'interact', text: keyed((key) => 'Press ' + key + ' by a car door to drive around') },
-  { id: 'sellfish', when: { holding: 'fish' }, skip: { stat: 'shop.sold.fish' }, text: () => 'Sell your newly caught fish to a nearby merchant' },
-  { id: 'sellmushroom', when: { holding: 'fungi' }, skip: { stat: 'shop.sold.fungi' }, text: () => 'Sell your newly foraged mushroom to a nearby merchant' },
+  { id: 'sellfish', when: { holding: 'fish' }, skip: { stat: 'shop.sold.fish' }, text: () => 'Sell your fish to a shopkeeper' },
+  { id: 'sellmushroom', when: { holding: 'fungi' }, skip: { stat: 'shop.sold.fungi' }, text: () => 'Sell your mushroom to a shopkeeper' },
   { id: 'sea', when: { paced: true }, skip: { econ: 'fishbook.total' }, text: () => 'Head to the sea and catch some fish' },
   { id: 'farm', when: { paced: true }, skip: { stat: 'farm.picked' }, text: () => 'Head to UBC Farm to harvest some crops' },
-  { id: 'seeds', when: { paced: true }, skip: { stat: 'farm.seeds' }, text: () => 'Head to a nearby seed cabinet and start growing' },
+  { id: 'seeds', when: { paced: true }, skip: { stat: 'farm.seeds' }, text: () => 'Take a seed packet from a seed cabinet' },
   { id: 'blackjack', when: { paced: true }, skip: { stat: 'blackjack.hand' }, text: () => 'Head to Wreck Beach and try your hand at blackjack' },
 ];
 
