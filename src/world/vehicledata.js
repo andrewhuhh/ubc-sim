@@ -15,6 +15,18 @@ const BOAT = {
   motorboat: { draft: 0.32, ground: 6, groundV: 1.5, beach: 0.35, drag: [0.01, 0.0004], plane: 9, hump: 2.5, rise: 0.13, trim: 0.04, bank: 0.35, turn: 0.15, carve: 12, bob: [0.04, 0.02, 0.03] },
 };
 
+/**
+ * Lyme scooters (DRIVE.scooter): faster than the bike on pavement, worse everywhere else. Off pavement the top speed is
+ * multiplied by `rough` for the ground under the deck (world/surface.js kinds) and uphill by 1 - `climb` * grade (at
+ * least `floor`); above that cap the scooter sheds `scrub` m/s². A kick (the sprint key) adds `add` m/s to the top
+ * speed and `push` m/s² for `time` s of simulation, then rests for `cool` s.
+ */
+export const SCOOT = {
+  rough: { grass: 0.35, dirt: 0.45, sand: 0.2, water: 0.2 },
+  climb: 4, floor: 0.2, scrub: 14,
+  kick: { add: 8, push: 20, time: 1.5, cool: 6 },
+};
+
 export const DRIVE = {
   compact: { mass: 1250, top: 40, acc: 9.6, brake: 12.5, steer: 0.66, v0: 11.1, grip: 9.5, bounce: 0.25 },
   sedan: { mass: 1500, top: 44, acc: 9, brake: 12, steer: 0.6, v0: 10.4, grip: 9, bounce: 0.2 },
@@ -28,7 +40,7 @@ export const DRIVE = {
   bus: { mass: 13000, top: 30, acc: 4.5, brake: 7, steer: 0.55, v0: 7.8, grip: 7, bounce: 0.05, ford: 0.8 },
   articulated: { mass: 19000, top: 26, acc: 3.4, brake: 6, steer: 0.45, v0: 7.2, grip: 6.5, bounce: 0.03, ford: 0.8 },
   motorcycle: { mass: 230, top: 48, acc: 12.5, brake: 13, steer: 0.5, v0: 12, grip: 10.5, bounce: 0.3, rev: 2, engine: [62, 10], horn: [523], label: 'Ride', lean: 0.75, kickstand: 0.12, footLean: 0.12, eject: 7, ford: 0.35 },
-  scooter: { mass: 28, top: 6.5, acc: 3.2, brake: 6, steer: 0.7, v0: 5, grip: 10, bounce: 0.3, rev: 1.5, engine: [190, 22], geared: false, horn: [1320], label: 'Ride Lyme', lean: 0.3, kickstand: 0.1, fee: 100, ford: 0.2 },
+  scooter: { mass: 28, top: 32, acc: 9, brake: 9, steer: 0.7, v0: 7, grip: 10, bounce: 0.3, rev: 1.5, engine: [190, 6], geared: false, horn: [1320], label: 'Ride Lyme', lean: 0.3, kickstand: 0.1, dock: true, ford: 0.2, scoot: SCOOT },
   rowboat: { mass: 140, top: 5.2, acc: 2.6, brake: 2.6, steer: 0.75, v0: 0.6, grip: 2.2, bounce: 0.2, rev: 1.4, revAcc: 0.9, geared: false, label: 'Row', boat: BOAT.rowboat },
   motorboat: { mass: 520, top: 45, acc: 12, brake: 6, steer: 0.85, v0: 3.5, grip: 2, bounce: 0.25, rev: 2.5, revAcc: 1.8, engine: [70, 7], geared: false, horn: [349, 440], label: 'Drive boat', boat: BOAT.motorboat },
 };

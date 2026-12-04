@@ -27,7 +27,8 @@ Object.assign(globalThis, {
 const src = (p) => import(pathToFileURL(path.join(ROOT, 'src', p)).href);
 const { STEP } = await src('core/fixedstep.js');
 const { Driving } = await src('player/driving.js');
-const { DRIVE } = await src('world/vehicledata.js');
+const { DRIVE, SCOOT } = await src('world/vehicledata.js');
+const { BIKE } = await src('player/movedata.js');
 
 let checks = 0;
 const check = (name, fn) => { fn(); checks++; console.log('ok  ' + name); };
@@ -43,9 +44,13 @@ const hill = (x, z) => 3 * Math.sin(x / 9) * Math.cos(z / 11) + bumps(x, z) * 0.
 const slope = (x, z) => -0.35 * z + bumps(x, z) * 0.3;
 const ledge = (x, z) => (z > 10 ? -8 : 0);
 
-function car(kind, ground) {
-  const T = { ...BODY[kind], spec: DRIVE[kind], seats: [{ x: 0, y: 0.5, z: 0 }] };
-  const d = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {}, seatAt: (it, s, out) => out.set(it.x, it.y, it.z) }, physics: { groundAt: (x, z) => ground(x, z) }, water: () => null, tip() {}, sound: {} });
+// Steering over rough ground is compared at the flat-ground speed, so the scooter's climb cap (checked on its own
+// below) is off here.
+const STEER_SPEC = { scooter: { ...DRIVE.scooter, scoot: { ...SCOOT, climb: 0 } } };
+
+function car(kind, ground, { spec = STEER_SPEC[kind] ?? DRIVE[kind], surface } = {}) {
+  const T = { ...BODY[kind], spec, seats: [{ x: 0, y: 0.5, z: 0 }] };
+  const d = new Driving({ vehicles: { kinds: [], items: [], solid() {}, pose() {}, seatAt: (it, s, out) => out.set(it.x, it.y, it.z) }, physics: { groundAt: (x, z) => ground(x, z) }, water: () => null, tip() {}, sound: {}, surface });
   Object.assign(d, { it: { T, x: 0, y: ground(0, 0), z: 0, a: 0, pitch: 0, roll: 0 }, S: T.spec, idx: 0, air: false, collide() {}, traffic() {}, allowed: () => true, sync() {} });
   return d;
 }
@@ -111,6 +116,31 @@ check('a big drop is real airtime: control eases to a modest share and comes bac
   const back = steerOn(d, 0.2) / steerOn(same, 0.2);
   console.log('    steer after landing: ' + (back * 100).toFixed(0) + '% of ground rate');
   assert.ok(Math.abs(back - 1) < 0.2, 'full control after landing');
+});
+
+check('a scooter outruns the bike on pavement and kicks, but the bike wins on grass and uphill', () => {
+  const top = (ground, surface, kickAt = -1, secs = 8) => {
+    const d = car('scooter', ground, { spec: DRIVE.scooter, surface });
+    let best = 0;
+    for (let i = 0; i < Math.round(secs / STEP); i++) {
+      d.step(STEP, 1, 0, false, i === kickAt || i === kickAt + 30);
+      best = Math.max(best, d.speed);
+    }
+    return { end: d.speed, best };
+  };
+  const bike = BIKE.sprint * BIKE.boost, pave = top(flat).end, grass = top(flat, () => 'grass').end, hillUp = top((x, z) => 0.12 * z).end;
+  const kicked = top(flat, undefined, Math.round(8 / STEP) - 60, 9);
+  const climb = bike * (1 - 0.12 * 2.5), onGrass = BIKE.cruise * BIKE.boost * 0.8;
+  console.log('    scooter ' + pave.toFixed(1) + ' m/s on pavement (bike sprint ' + bike.toFixed(1) + '), ' + grass.toFixed(1) + ' on grass (bike cruise ' + onGrass.toFixed(1) + '), ' + hillUp.toFixed(1) + ' up a 12% grade (bike ' + climb.toFixed(1) + '), ' + kicked.best.toFixed(1) + ' kicking');
+  assert.ok(pave > bike, 'faster than the bike on pavement');
+  assert.ok(grass < onGrass, 'slower than a cruising bike on grass');
+  assert.ok(hillUp < climb, 'slower than the bike uphill');
+  assert.ok(kicked.best > pave + SCOOT.kick.add * 0.5, 'a kick adds a burst');
+  const twice = car('scooter', flat, { spec: DRIVE.scooter });
+  twice.step(STEP, 1, 0, false, true);
+  const cool = twice.kickCool;
+  twice.step(STEP, 1, 0, false, true);
+  assert.ok(twice.kickCool < cool, 'a second kick waits out the rest');
 });
 
 console.log(checks + ' drive checks passed');

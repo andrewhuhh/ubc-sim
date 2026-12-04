@@ -1,7 +1,7 @@
 import { economy, confirmed, act, sync, onEconomy } from '../net/ledger.js';
 
 const listeners = new Set();
-const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, ride: -1, rodbuy: -1 };
+const GAIN = { earn: 1, sell: 1, spend: -1, buy: -1, fare: -1, rodbuy: -1 };
 let shown = economy().wallet.cents;
 
 onEconomy((s, a, r) => {
@@ -36,8 +36,11 @@ export const buy = (id) => act({ t: 'buy', id }).ok;
 /** Buys a fish buyer's specialty rod (activities/fishing/roddata.js). Returns { ok, c } or { ok: false, err }. */
 export const buyRod = (shop, id) => act({ t: 'rodbuy', shop, id });
 
-/** Pays the fare to unlock a vehicle of this kind (RIDES). Returns false when the balance is short. */
-export const ride = (kind) => act({ t: 'ride', kind }).ok;
+/** Pays the bus fare (prices.js FARE) unless a pass is live: { ok, c, fare, card, free, until } or { ok: false, err }. */
+export const fare = () => act({ t: 'fare' });
+
+/** When the bus pass runs out, in server ms (0 for none). */
+export const passUntil = () => economy().wallet.pass || 0;
 
 /** Picks up money the server paid on its own (a paintball knockout it confirmed). */
 export const collect = () => sync();
