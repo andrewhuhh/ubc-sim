@@ -16,6 +16,7 @@ import { prepareThea, addThea } from './thea.js';
 import { prepareRecCentre, addRecCentre } from './reccentre.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
+import { CAIRN } from '../activities/clubs/clubdata.js';
 import { prepareNest, addNest } from './nest.js';
 import { addNestPlaza } from './nestplaza.js';
 
@@ -770,14 +771,16 @@ export function addLandmarks({ data, group, paint }) {
       const flag = mesh(geo, flagMat(kind), T(p.x, gy + H - fh / 2 - 0.2, p.z, Math.atan2(-WIND.uWindDir.value.z, WIND.uWindDir.value.x)));
       flag.customDepthMaterial = flagDepth;
     } else if (p.t === 'cairn') {
-      colliders.cyl(p.x, p.z, /engineer/i.test(name) ? 0.75 : 1.1, gy - 0.2, gy + (/engineer/i.test(name) ? 2.5 : 3.4), POST);
+      const { h, top, base } = CAIRN.shape;
+      colliders.cyl(p.x, p.z, /engineer/i.test(name) ? base * 0.6 : 1.1, gy - 0.2, gy + (/engineer/i.test(name) ? h : 3.4), POST);
       if (/engineer/i.test(name)) {
-        mesh(new THREE.CylinderGeometry(0.45, 1.0, 2.5, 3), M('#f2f0ea', { flatShading: true }), T(p.x, gy + 1.25, p.z, Math.PI));
-        const E = merge(M('#b8312f'));
+        mesh(new THREE.CylinderGeometry(top, base, h, 3), M('#eeebe3', { flatShading: true, roughness: 0.95 }), T(p.x, gy + h / 2, p.z, Math.PI));
+        const E = merge(M('#c8102e'));
+        const y = h * 0.47, tilt = Math.atan2((base - top) * 0.5, h), out = 0.5 * (base - ((base - top) * y) / h) + 0.012;
         for (let k = 0; k < 3; k++) {
-          const F = T(p.x, gy, p.z, (k * Math.PI * 2) / 3).multiply(T(0, 1.4, 0.35, 0, -0.11));
-          E.add(box(0.09, 0.62, 0.04), F.clone().multiply(T(-0.17, 0, 0)));
-          for (const [y, w] of [[0.27, 0.42], [0, 0.32], [-0.27, 0.42]]) E.add(box(w, 0.09, 0.04), F.clone().multiply(T(-0.17 + w / 2, y, 0)));
+          const F = T(p.x, gy, p.z, (k * Math.PI * 2) / 3).multiply(T(0, y, out, 0, -tilt));
+          E.add(box(0.24, 1.2, 0.03), F.clone().multiply(T(-0.32, 0, 0)));
+          for (const [dy, w] of [[0.48, 0.82], [0, 0.66], [-0.48, 0.82]]) E.add(box(w, 0.24, 0.03), F.clone().multiply(T(-0.44 + w / 2, dy, 0)));
         }
       } else {
         const S = merge(M('#a39d90', { flatShading: true, roughness: 1 }));
