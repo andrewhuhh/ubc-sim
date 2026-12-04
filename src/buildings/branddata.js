@@ -2,15 +2,16 @@
  * Brand registry: chains and local legends on and near campus (tier 1 in `storetypes.js`).
  * Colours are the signage colours (fascia, lettering ink, accent stripe, awning); no logos,
  * only colour and lettering. `font` picks a lettering family, `custom` marks a brand with a
- * walk-in interior of its own instead of its template's. Pure data.
+ * walk-in interior of its own instead of its template's, and `inside` sets its wall, floor and
+ * counter colours there. Pure data.
  */
 
 /** chain: a national or regional chain. local: a UBC or Vancouver local legend. */
 export const BRANDS = [
-  { id: 'timhortons', match: /^tim hortons/, kind: 'chain', template: 'cafe', fascia: '#c8102e', ink: '#ffffff', accent: '#5b2a17', awning: null, font: 'script', custom: true },
-  { id: 'starbucks', match: /^starbucks/, kind: 'chain', template: 'cafe', fascia: '#1e3932', ink: '#ffffff', accent: '#00704a', awning: '#1e3932', font: 'sans', custom: true },
-  { id: 'subway', match: /^subway/, kind: 'chain', template: 'sandwich', fascia: '#008938', ink: '#ffc20d', accent: '#ffffff', font: 'heavy', caps: true, custom: true },
-  { id: 'mcdonalds', match: /^mcdonald/, kind: 'chain', template: 'burger', fascia: '#27251f', ink: '#ffc72c', accent: '#da291c', font: 'round', custom: true },
+  { id: 'timhortons', match: /^tim hortons/, kind: 'chain', template: 'cafe', fascia: '#c8102e', ink: '#ffffff', accent: '#5b2a17', awning: null, font: 'script', custom: true, inside: { back: '#5b3a24', floor: '#8a6a50', counter: '#6b3a26' } },
+  { id: 'starbucks', match: /^starbucks/, kind: 'chain', template: 'cafe', fascia: '#1e3932', ink: '#ffffff', accent: '#00704a', awning: '#1e3932', font: 'sans', custom: true, inside: { back: '#2b2622', floor: '#7a5a40', counter: '#3a2e26' } },
+  { id: 'subway', match: /^subway/, kind: 'chain', template: 'sandwich', fascia: '#008938', ink: '#ffc20d', accent: '#ffffff', font: 'heavy', caps: true, custom: true, inside: { back: '#f2c230', counter: '#008938' } },
+  { id: 'mcdonalds', match: /^mcdonald/, kind: 'chain', template: 'burger', fascia: '#27251f', ink: '#ffc72c', accent: '#da291c', font: 'round', custom: true, inside: { back: '#3a3a38', floor: '#bdb8b0', counter: '#27251f' } },
   { id: 'aw', match: /^a&w/, kind: 'chain', template: 'burger', fascia: '#4d2c1d', ink: '#f7941d', accent: '#f7941d', font: 'heavy' },
   { id: 'tripleos', match: /^triple o/, kind: 'chain', template: 'burger', fascia: '#ffd100', ink: '#d0021b', accent: '#111111', font: 'heavy', caps: true },
   { id: 'popeyes', match: /^popeyes/, kind: 'chain', template: 'chicken', fascia: '#ff7d00', ink: '#ffffff', accent: '#9b1b1f', font: 'heavy' },
@@ -34,15 +35,15 @@ export const BRANDS = [
   { id: 'murchies', match: /^murchie/, kind: 'local', template: 'teashop', fascia: '#1f3a2e', ink: '#e7c873', accent: '#7a1f2b', font: 'serif' },
   { id: 'rogers', match: /^rogers chocolate/, kind: 'local', template: 'sweets', fascia: '#3a1d12', ink: '#e8c77b', accent: '#7d2d24', font: 'serif' },
   { id: 'rainorshine', match: /^rain or shine/, kind: 'local', template: 'icecream', fascia: '#ffffff', ink: '#e4447a', accent: '#56b6e0', awning: '#56b6e0', font: 'round' },
-  { id: 'bmo', match: /^bmo/, kind: 'chain', template: 'bank', fascia: '#0079c1', ink: '#ffffff', accent: '#ed1c24', font: 'heavy', caps: true, custom: true },
+  { id: 'bmo', match: /^bmo/, kind: 'chain', template: 'bank', fascia: '#0079c1', ink: '#ffffff', accent: '#ed1c24', font: 'heavy', caps: true, custom: true, inside: { back: '#0079c1', side: '#eef1f4' } },
   { id: 'rbc', match: /^rbc/, kind: 'chain', template: 'bank', fascia: '#005daa', ink: '#ffffff', accent: '#ffd200', font: 'heavy', caps: true },
   { id: 'cibc', match: /^cibc/, kind: 'chain', template: 'bank', fascia: '#c41f3e', ink: '#ffffff', accent: '#6d6e71', font: 'heavy', caps: true },
   { id: 'scotiabank', match: /^scotiabank/, kind: 'chain', template: 'bank', fascia: '#ec111a', ink: '#ffffff', accent: '#ffffff', font: 'sans' },
   { id: 'td', match: /^td( |$)/, kind: 'chain', template: 'bank', fascia: '#2a9d3a', ink: '#ffffff', accent: '#ffffff', font: 'heavy', caps: true },
-  { id: 'saveon', match: /^save-?on-?foods/, kind: 'chain', template: 'supermarket', fascia: '#e4002b', ink: '#ffffff', accent: '#003b71', awning: '#e4002b', font: 'heavy', custom: true },
+  { id: 'saveon', match: /^save-?on-?foods/, kind: 'chain', template: 'supermarket', fascia: '#e4002b', ink: '#ffffff', accent: '#003b71', awning: '#e4002b', font: 'heavy', custom: true, inside: { back: '#e4002b', floor: '#e9e5dc' } },
   { id: 'hmart', match: /^h ?mart/, kind: 'chain', template: 'supermarket', fascia: '#ffffff', ink: '#d6001c', accent: '#00a651', font: 'heavy', caps: true },
-  { id: 'shoppers', match: /^shoppers drug/, kind: 'chain', template: 'pharmacy', fascia: '#e31837', ink: '#ffffff', accent: '#003e7e', font: 'serif', custom: true },
-  { id: 'staples', match: /^staples/, kind: 'chain', template: 'stationery', fascia: '#cc0000', ink: '#ffffff', accent: '#ffffff', font: 'heavy', custom: true },
+  { id: 'shoppers', match: /^shoppers drug/, kind: 'chain', template: 'pharmacy', fascia: '#e31837', ink: '#ffffff', accent: '#003e7e', font: 'serif', custom: true, inside: { back: '#e31837' } },
+  { id: 'staples', match: /^staples/, kind: 'chain', template: 'stationery', fascia: '#cc0000', ink: '#ffffff', accent: '#ffffff', font: 'heavy', custom: true, inside: { back: '#cc0000', side: '#f1f1ef' } },
   { id: 'bcliquor', match: /^bc liquor/, kind: 'chain', template: 'liquor', fascia: '#004a7c', ink: '#ffffff', accent: '#ffcc00', font: 'heavy', caps: true },
   { id: 'fido', match: /^fido/, kind: 'chain', template: 'phone', fascia: '#ffd200', ink: '#1a1a1a', accent: '#1a1a1a', font: 'heavy', caps: true },
   { id: 'wirelesswave', match: /^wireless ?wave/, kind: 'chain', template: 'phone', fascia: '#ffffff', ink: '#0068b3', accent: '#7ac143', font: 'heavy' },
@@ -50,7 +51,7 @@ export const BRANDS = [
   { id: 'bodyenergy', match: /^body energy/, kind: 'chain', template: 'supplements', fascia: '#111111', ink: '#ffffff', accent: '#8cc63f', font: 'heavy', caps: true },
   { id: 'merit', match: /^merit travel/, kind: 'chain', template: 'travel', fascia: '#ffffff', ink: '#00539f', accent: '#00539f', font: 'sans' },
   { id: 'bluechip', match: /^blue chip/, kind: 'local', template: 'cafe', fascia: '#123b7a', ink: '#ffffff', accent: '#f2c230', font: 'round', custom: true },
-  { id: 'unclefatihs', match: /^uncle fatih/, kind: 'local', template: 'pizza', fascia: '#e2231a', ink: '#ffd200', accent: '#1a1a1a', font: 'heavy', custom: true },
+  { id: 'unclefatihs', match: /^uncle fatih/, kind: 'local', template: 'pizza', fascia: '#e2231a', ink: '#ffd200', accent: '#1a1a1a', font: 'heavy', custom: true, inside: { back: '#f2c230', floor: '#b3542f' } },
   { id: 'grandnoodle', match: /^grand noodle/, kind: 'local', template: 'noodle', fascia: '#9e1b20', ink: '#f6d47a', accent: '#1d1d1d', font: 'serif' },
   { id: 'thepit', match: /^the pit$/, kind: 'local', template: 'pub', fascia: '#111111', ink: '#e4002b', accent: '#e4002b', font: 'heavy', caps: true },
   { id: 'koerners', match: /^koerner/, kind: 'local', template: 'pub', fascia: '#24402e', ink: '#f0e2b6', accent: '#8a5a2b', font: 'serif' },
