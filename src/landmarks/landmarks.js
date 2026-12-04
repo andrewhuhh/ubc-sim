@@ -10,11 +10,25 @@ import { libraryMaterial } from '../buildings/materials.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
+import { prepareHaida, addHaida } from './haida.js';
 import { prepareBlvd, addBlvd } from './blvd.js';
 import { prepareThea, addThea } from './thea.js';
+import { prepareRecCentre, addRecCentre } from './reccentre.js';
+import { prepareGreenCollege, addGreenCollege } from './greencollege.js';
 import { prepareBrock, addBrock } from './brock.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
+import { mean, inside, obb, at, rect, Merge, T } from './shapes.js';
+import { prepareGym, addGym } from './gym.js';
+import { prepareBeaty, addBeaty } from './beaty.js';
+import { prepareAsianCentre, addAsianCentre } from './asian.js';
+import { prepareLonghouse, addLonghouse } from './longhouse.js';
+import { preparePharm, addPharm } from './pharm.js';
+import { prepareBuchanan, addBuchanan } from './buchanan.js';
+import { prepareForestry, addForestry } from './forestry.js';
+
+export { obb, at, Merge, T };
+import { CAIRN } from '../activities/clubs/clubdata.js';
 import { prepareNest, addNest } from './nest.js';
 import { addNestPlaza } from './nestplaza.js';
 
@@ -23,58 +37,16 @@ export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n =
 export const CLOCK = [-666.5, -757.4];
 const POND = [-1137, -1020];
 const MOA_HALL = [-1132, -985];
+const LIBRARY_STONE = '#dfe0de';
 const CHAN_HALL = { x: -767, z: -1023, r: 21, h: 22 };
 const STAND = { x: -128.4, z: 699.7, r0: 124.3, a0: -0.81, a1: -0.18 };
 const SEAT_ROWS = 24, ROW_D = 0.9, ROW_H = 0.42, WALK_H = 1.3, BACK_D = 31.5, BOX_H = 14.5, ROOF_D = 4, ROOF_Y = 18.2;
 
 let plan = null;
 
-function mean(flat) {
-  let x = 0, z = 0;
-  for (let i = 0; i < flat.length; i += 2) { x += flat[i]; z += flat[i + 1]; }
-  return [(x * 2) / flat.length, (z * 2) / flat.length];
-}
-
-function inside(flat, x, z) {
-  let s = false;
-  for (let i = 0, j = flat.length - 2; i < flat.length; j = i, i += 2) {
-    const xi = flat[i], zi = flat[i + 1], xj = flat[j], zj = flat[j + 1];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) s = !s;
-  }
-  return s;
-}
-
-export function obb(flat) {
-  const [cx, cz] = mean(flat);
-  let sxx = 0, szz = 0, sxz = 0;
-  for (let i = 0; i < flat.length; i += 2) {
-    const dx = flat[i] - cx, dz = flat[i + 1] - cz;
-    sxx += dx * dx; szz += dz * dz; sxz += dx * dz;
-  }
-  const a = 0.5 * Math.atan2(2 * sxz, sxx - szz);
-  const ux = Math.cos(a), uz = Math.sin(a);
-  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-  for (let i = 0; i < flat.length; i += 2) {
-    const dx = flat[i] - cx, dz = flat[i + 1] - cz;
-    const u = dx * ux + dz * uz, v = -dx * uz + dz * ux;
-    u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
-  }
-  const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
-  return { x: cx + ux * um - uz * vm, z: cz + uz * um + ux * vm, a, L: u1 - u0, W: v1 - v0 };
-}
-
 function facing(o, [tx, tz]) {
   const nx = -Math.sin(o.a), nz = Math.cos(o.a);
   return (tx - o.x) * nx + (tz - o.z) * nz < 0 ? { ...o, a: o.a + Math.PI } : o;
-}
-
-export function at(o, s, t) {
-  const c = Math.cos(o.a), n = Math.sin(o.a);
-  return [o.x + c * s - n * t, o.z + n * s + c * t];
-}
-
-function rect(o, s0, s1, t0, t1) {
-  return [...at(o, s0, t0), ...at(o, s1, t0), ...at(o, s1, t1), ...at(o, s0, t1)];
 }
 
 function circle(x, z, r, n = 24) {
@@ -134,10 +106,11 @@ addLandmarks.prepare = (data) => {
     const o = facing(obb(ikb.p), CLOCK);
     const y = baseOf(ikb);
     const front = Math.max(...[-15, 0, 15].map((s) => frontEdge(o, ikb.p, [s])));
-    add(rect(o, -21, 21, front - 18, front + 1.5), 18.5, { st: 'gothic', y });
-    add(rect(o, -5.5, 5.5, front - 8, front + 3), 25, { st: 'gothic', y });
+    add(rect(o, -12, 12, front - 18, front - 1), 17, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
+    for (const s of [-1, 1]) add(rect(o, s < 0 ? -21 : 12, s < 0 ? -12 : 21, front - 18, front + 2.5), 15.5, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
+    add(rect(o, -6, 6, front - 10, front + 3), 19, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
     ikb.lh = 26;
-    plan.ikb = { o: { ...o, y }, front };
+    plan.ikb = { o: { ...o, y }, front, p: ikb.p, H: ikb.H };
   }
 
   const iona = byName('Vancouver School of Economics');
@@ -157,18 +130,29 @@ addLandmarks.prepare = (data) => {
       }
     }
     if (best) {
-      add(rect(best, -6, 6, -6, 6), 30, { st: 'gothic', y });
-      for (const [ds, dt] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(rect(best, ds * 6 - 1.4, ds * 6 + 1.4, dt * 6 - 1.4, dt * 6 + 1.4), 33.5, { st: 'gothic', y });
+      add(rect(best, -6, 6, -6, 6), 30, { st: 'gothic', y, mt: 'granite' });
+      for (const [ds, dt] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(rect(best, ds * 6 - 1.4, ds * 6 + 1.4, dt * 6 - 1.4, dt * 6 + 1.4), 33.5, { st: 'gothic', y, mt: 'granite' });
       iona.lh = 36;
     }
   }
+
+  const oab = byName('Old Administration Building');
+  if (oab) Object.assign(oab, { H: 9.8, l: 2, st: 'standard', c: '#c9cbc7' });
+
+  plan.gym = prepareGym(data);
+  plan.beaty = prepareBeaty(data);
+  plan.asian = prepareAsianCentre(data);
+  plan.longhouse = prepareLonghouse(data);
+  plan.pharm = preparePharm(data);
+  plan.buchanan = prepareBuchanan(data);
+  plan.forestry = prepareForestry(data);
 
   const chan = byName('Chan Centre for the Performing Arts');
   if (chan) {
     Object.assign(chan, { H: 9, st: 'modern', lh: CHAN_HALL.h + 2 });
     const y = baseOf(chan);
     add(circle(CHAN_HALL.x, CHAN_HALL.z, CHAN_HALL.r, 32), CHAN_HALL.h, { skip: true, y });
-    plan.chan = { ...CHAN_HALL, y };
+    plan.chan = { ...CHAN_HALL, y, lobby: chan.p };
   }
 
   const moa = byName('Museum of Anthropology');
@@ -206,8 +190,11 @@ addLandmarks.prepare = (data) => {
 
   prepareNitobe(data);
   prepareAsianGarden(data);
+  prepareHaida(data);
   plan.blvd = prepareBlvd(data);
   plan.thea = prepareThea(data);
+  plan.rec = prepareRecCentre(data);
+  prepareGreenCollege(data);
   plan.brock = prepareBrock(data);
 
   return {
@@ -217,35 +204,6 @@ addLandmarks.prepare = (data) => {
   };
 };
 
-export class Merge {
-  constructor() { this.list = []; }
-
-  add(geo, m) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone();
-    g.deleteAttribute('uv');
-    if (m) g.applyMatrix4(m);
-    this.list.push(g);
-    return this;
-  }
-
-  geometry() {
-    const out = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal']) {
-      const total = this.list.reduce((s, g) => s + g.attributes[name].array.length, 0);
-      const arr = new Float32Array(total);
-      let o = 0;
-      for (const g of this.list) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
-      out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
-    }
-    out.computeBoundingSphere();
-    return out;
-  }
-}
-
-const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
-export function T(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
-  return new THREE.Matrix4().compose(tmpP.set(x, y, z), tmpQ.setFromEuler(tmpE.set(rx, ry, rz)), tmpS.set(sx, sy, sz));
-}
 const FLAG_WIND = [
   '#include <begin_vertex>',
   '{',
@@ -571,6 +529,16 @@ export function addLandmarks({ data, group, paint }) {
       Me.add(new THREE.CylinderGeometry(4, 4, 19.5, 20), F.clone().multiply(T(s * (L / 2 - 3.5), 9.75, -W / 2 + 6)));
       merge(mats.darkMetal).add(new THREE.CylinderGeometry(4.15, 4.15, 0.5, 20), F.clone().multiply(T(s * (L / 2 - 3.5), 19.5, -W / 2 + 6)));
     }
+    const ft = W / 2 - 0.5, pw = 14, pd = 11;
+    merge(mats.glass).add(box(pw, 14.5, pd), F.clone().multiply(T(0, 4.5 + 7.25, ft - pd / 2)));
+    const crown = new THREE.Shape();
+    crown.moveTo(-pw / 2, 0);
+    crown.bezierCurveTo(-pw / 2, 6, pw / 2, 6, pw / 2, 0);
+    crown.closePath();
+    merge(mats.glass).add(new THREE.ExtrudeGeometry(crown, { depth: pd, bevelEnabled: false, curveSegments: 10 }), F.clone().multiply(T(0, 19, ft - pd)));
+    for (let k = 0; k <= 6; k++) Me.add(box(0.16, 14.5, 0.16), F.clone().multiply(T(-pw / 2 + (k * pw) / 6, 11.75, ft + 0.05)));
+    for (const yy of [9.5, 14.25, 19]) Me.add(box(pw + 0.3, 0.3, 0.3), F.clone().multiply(T(0, yy, ft + 0.05)));
+    solid(o, 0, ft - pd / 2, pw / 2, pd / 2, o.y + 4.5, o.y + 23.5);
     const t0 = -W / 2 + 0.9, t1 = W / 2 - 9.5, tc = (t0 + t1) / 2, r = (t1 - t0) / 2 - 0.4, len = L * 0.5;
     mesh(new THREE.CylinderGeometry(r, r, len, 18, 1, true, 0, Math.PI), skylight, F.clone().multiply(T(0, 18, tc, 0, 0, Math.PI / 2)), { cast: false });
     for (let s = -len / 2; s <= len / 2 + 0.01; s += len / 8) {
@@ -580,7 +548,7 @@ export function addLandmarks({ data, group, paint }) {
 
   if (plan.ikb) {
     const { o, front } = plan.ikb, F = frameM(o), z = front + 3;
-    const St = merge(mats.stone), G = merge(mats.darkGlass);
+    const St = merge(M('#bfc1bf')), G = merge(mats.darkGlass), Pl = merge(M('#d3d4d1', { roughness: 0.95 }));
     const arch = (w, sill, spring, apex) => {
       const sh = new THREE.Shape();
       sh.moveTo(-w / 2, sill);
@@ -592,18 +560,59 @@ export function addLandmarks({ data, group, paint }) {
       return sh;
     };
     const slab = (sh, d) => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false, curveSegments: 6 });
-    St.add(slab(arch(5.4, 7.0, 15.6, 20.0), 0.22), F.clone().multiply(T(0, 0, z)));
-    G.add(slab(arch(4.4, 7.5, 15.6, 19.2), 0.12), F.clone().multiply(T(0, 0, z + 0.2)));
-    for (const s of [-1.1, 0, 1.1]) St.add(box(0.16, 8.6, 0.14), F.clone().multiply(T(s, 11.6, z + 0.34)));
-    for (const y of [10.2, 13.0, 15.6]) St.add(box(4.4, 0.16, 0.14), F.clone().multiply(T(0, y, z + 0.34)));
-    St.add(new THREE.TorusGeometry(0.75, 0.09, 4, 16), F.clone().multiply(T(0, 17.0, z + 0.34)));
-    St.add(box(6.2, 0.35, 0.4), F.clone().multiply(T(0, 6.8, z + 0.15)));
-    St.add(slab(arch(4.2, 0, 3.0, 5.0), 0.5), F.clone().multiply(T(0, 0, z - 0.1)));
-    G.add(slab(arch(3.0, 0, 3.0, 4.3), 0.12), F.clone().multiply(T(0, 0, z + 0.42)));
-    for (const [sx, tz] of [[-5.5, z], [5.5, z], [-5.5, front - 8], [5.5, front - 8]]) {
-      St.add(new THREE.CylinderGeometry(0.6, 0.7, 4.2, 8), F.clone().multiply(T(sx, 26.6, tz)));
-      colliders.cyl(...at(o, sx, tz), 0.68, o.y + 24.5, o.y + 31.3, POST);
-      St.add(new THREE.ConeGeometry(0.72, 2.6, 8), F.clone().multiply(T(sx, 30.0, tz)));
+    St.add(slab(arch(5.2, 7.6, 13.6, 17.6), 0.22), F.clone().multiply(T(0, 0, z)));
+    G.add(slab(arch(4.2, 8.0, 13.6, 16.9), 0.12), F.clone().multiply(T(0, 0, z + 0.2)));
+    for (const s of [-1.05, 0, 1.05]) St.add(box(0.16, 8.4, 0.14), F.clone().multiply(T(s, 12.2, z + 0.34)));
+    for (const y of [10.4, 12.6]) St.add(box(4.2, 0.16, 0.14), F.clone().multiply(T(0, y, z + 0.34)));
+    St.add(new THREE.TorusGeometry(0.7, 0.09, 4, 16), F.clone().multiply(T(0, 15.1, z + 0.34)));
+    St.add(box(6.2, 0.35, 0.4), F.clone().multiply(T(0, 7.4, z + 0.15)));
+    St.add(slab(arch(4.2, 0.5, 3.4, 5.4), 0.5), F.clone().multiply(T(0, 0, z - 0.1)));
+    G.add(slab(arch(3.0, 0.5, 3.4, 4.7), 0.12), F.clone().multiply(T(0, 0, z + 0.42)));
+    Pl.add(box(12.1, 19, 0.12), F.clone().multiply(T(0, 9.5, z - 0.04)));
+    Pl.add(box(12.5, 0.5, 0.5), F.clone().multiply(T(0, 19.1, z + 0.1)));
+    const gable = new THREE.Shape([new THREE.Vector2(-6.3, 19), new THREE.Vector2(6.3, 19), new THREE.Vector2(0, 24.2)]);
+    St.add(slab(gable, 13.4), F.clone().multiply(T(0, 0, front - 10.2)));
+    solid(o, 0, front - 3.5, 6.3, 6.7, o.y + 19, o.y + 21.4);
+    for (const s of [-1, 1]) {
+      St.add(box(8.5, 0.4, 0.6), F.clone().multiply(T(s * 3.1, 21.75, z + 0.15, 0, 0, -s * 0.69)));
+      St.add(box(0.8, 2.0, 0.8), F.clone().multiply(T(s * 6.1, 19.8, z - 0.1)));
+      const bx = s * 16.5, bz = front + 2.5;
+      Pl.add(box(9.1, 15.5, 0.12), F.clone().multiply(T(bx, 7.75, bz + 0.06)));
+      Pl.add(box(9.5, 0.5, 0.5), F.clone().multiply(T(bx, 15.6, bz + 0.15)));
+      Pl.add(box(9.3, 0.3, 0.3), F.clone().multiply(T(bx, 7.4, bz + 0.15)));
+      for (const k of [-1, 1]) G.add(slab(arch(1.1, 9.0, 12.6, 13.6), 0.1), F.clone().multiply(T(s * 4.3 + k * 0.7, 0, z + 0.08)));
+      for (const [y0, y1, cols] of [[2.2, 6.4, 4], [8.2, 13.8, 5]]) {
+        const h = y1 - y0, w = 6.4;
+        St.add(box(w + 0.6, h + 0.6, 0.9), F.clone().multiply(T(bx, y0 + h / 2, bz + 0.45)));
+        G.add(box(w, h, 0.1), F.clone().multiply(T(bx, y0 + h / 2, bz + 0.92)));
+        for (let k = 1; k < cols; k++) St.add(box(0.16, h, 0.14), F.clone().multiply(T(bx - w / 2 + (k * w) / cols, y0 + h / 2, bz + 1.0)));
+        for (let k = 1; k < 3; k++) St.add(box(w, 0.16, 0.14), F.clone().multiply(T(bx, y0 + (k * h) / 3, bz + 1.0)));
+        solid(o, bx, bz + 0.45, w / 2 + 0.3, 0.45, o.y + y0 - 0.3, o.y + y1 + 0.3);
+      }
+    }
+    St.add(box(0.7, 1.8, 0.7), F.clone().multiply(T(0, 24.6, z - 0.1)));
+    const { p, H } = plan.ikb, [mx0, mz0] = mean(p), Bay = merge(mats.teal), Cap = merge(mats.metal);
+    for (let i = 0, n = p.length / 2; i < n; i++) {
+      const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, len = Math.hypot(dx, dz);
+      if (len < 14) continue;
+      const ux = dx / len, uz = dz / len, cx = ax + dx / 2, cz = az + dz / 2;
+      let nx = -uz, nz = ux;
+      if ((cx - mx0) * nx + (cz - mz0) * nz < 0) { nx = -nx; nz = -nz; }
+      const ry = Math.atan2(-uz, ux), cnt = Math.floor((len - 4) / 6.4);
+      for (let k = 0; k < cnt; k++) {
+        const u = -((cnt - 1) * 6.4) / 2 + k * 6.4, bx = cx + ux * u + nx * 0.7, bz = cz + uz * u + nz * 0.7;
+        const ls = (bx - o.x) * Math.cos(o.a) + (bz - o.z) * Math.sin(o.a), lt = -(bx - o.x) * Math.sin(o.a) + (bz - o.z) * Math.cos(o.a);
+        if (Math.abs(ls) < 24 && lt > front - 22) continue;
+        Bay.add(box(5.4, H - 1.4, 1.4), T(bx, o.y + 0.2 + (H - 1.4) / 2, bz, ry));
+        Cap.add(box(5.7, 0.35, 1.7), T(bx, o.y + H - 1.0, bz, ry));
+        for (const f of [-1, 1]) Cap.add(box(0.14, H - 1.4, 1.5), T(bx + ux * f * 2.7, o.y + 0.2 + (H - 1.4) / 2, bz + uz * f * 2.7, ry));
+        colliders.obb(bx, bz, ux, uz, 2.7, 0.7, o.y, o.y + H - 0.8, ARCH, 'landmark:ikb');
+      }
+    }
+    for (let k = 0; k < 3; k++) {
+      const d = 4.2 - k * 1.3, h = (k + 1) * 0.18;
+      St.add(box(10 - k * 0.6, h, d), F.clone().multiply(T(0, h / 2, z + d / 2)));
+      solid(o, 0, z + d / 2, 5 - k * 0.3, d / 2, o.y - 0.5, o.y + h);
     }
   }
 
@@ -614,11 +623,11 @@ export function addLandmarks({ data, group, paint }) {
   if (plan.chan) {
     const { x, z, r, h, y } = plan.chan;
     const shingles = canvasTex(256, 256, (g, w, hh) => {
-      g.fillStyle = '#b3babe';
+      g.fillStyle = '#c6cdd1';
       g.fillRect(0, 0, w, hh);
       const n = 8, c = w / n;
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        const v = 168 + Math.floor(Math.random() * 40);
+        const v = 190 + ((i * 7 + j * 13 + i * j * 5) % 11) * 3;
         g.fillStyle = 'rgb(' + v + ',' + (v + 6) + ',' + (v + 10) + ')';
         g.beginPath();
         g.moveTo(i * c + c / 2, j * c + 1);
@@ -636,6 +645,11 @@ export function addLandmarks({ data, group, paint }) {
       colliders.obb(x + Math.cos(a) * (r + 0.3), z + Math.sin(a) * (r + 0.3), -Math.sin(a), Math.cos(a), (r + 0.3) * Math.sin(Math.PI / 32) + 0.05, 0.08, y + h, y + h + 1.3);
     }
     mesh(new THREE.CircleGeometry(r + 0.3, 64), mats.darkMetal, T(x, y + h + 1.25, z, 0, -Math.PI / 2));
+    const [lx, lz] = mean(plan.chan.lobby), da = Math.atan2(lz - z, lx - x), dr = r * 0.62;
+    const drum = [x + Math.cos(da) * r * 0.5, z + Math.sin(da) * r * 0.5];
+    merge(mats.concrete).add(new THREE.CylinderGeometry(dr, dr, 11, 40), T(drum[0], y + 5.5, drum[1]));
+    merge(mats.concrete).add(new THREE.CylinderGeometry(dr + 0.25, dr + 0.25, 0.6, 40), T(drum[0], y + 11.1, drum[1]));
+    colliders.cyl(drum[0], drum[1], dr + 0.25, y, y + 11.4, ARCH);
     const fins = merge(mats.darkMetal);
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * Math.PI * 2;
@@ -649,8 +663,17 @@ export function addLandmarks({ data, group, paint }) {
     const N = 6, step = 2.6;
     for (let k = 0; k < N; k++) {
       const t = t0 + k * step, H = 9.5 + k * 1.3;
-      for (const s of [-13, 13]) C.add(box(1.1, H, 1.1), F.clone().multiply(T(s0 + s, H / 2, t)));
-      C.add(box(28.2, 1.3, 1.1), F.clone().multiply(T(s0, H - 0.65, t)));
+      for (const s of [-13, 13]) C.add(box(1.25, H, 1.25), F.clone().multiply(T(s0 + s, H / 2, t)));
+      C.add(box(28.2 + 2 * (1.5 + k * 0.5), 1.7, 1.25), F.clone().multiply(T(s0, H + 0.2, t)));
+      for (let j = 1; j <= 2; j++) {
+        const hj = H - j * 2.6;
+        for (const side of [-1, 1]) {
+          const s = s0 + side * (13 + j * 4.2);
+          C.add(box(1.1, hj, 1.1), F.clone().multiply(T(s, hj / 2, t)));
+          C.add(box(5.8, 1.4, 1.1), F.clone().multiply(T(s + side * 1.2, hj + 0.1, t)));
+          solid(o, s, t, 0.55, 0.55, o.y, o.y + hj);
+        }
+      }
       if (k < N - 1) {
         const gh = H - 1.3;
         mesh(box(25.8, gh, step - 1.1), mats.glass, F.clone().multiply(T(s0, gh / 2, t + step / 2)), { cast: false });
@@ -768,14 +791,16 @@ export function addLandmarks({ data, group, paint }) {
       const flag = mesh(geo, flagMat(kind), T(p.x, gy + H - fh / 2 - 0.2, p.z, Math.atan2(-WIND.uWindDir.value.z, WIND.uWindDir.value.x)));
       flag.customDepthMaterial = flagDepth;
     } else if (p.t === 'cairn') {
-      colliders.cyl(p.x, p.z, /engineer/i.test(name) ? 0.75 : 1.1, gy - 0.2, gy + (/engineer/i.test(name) ? 2.5 : 3.4), POST);
+      const { h, top, base } = CAIRN.shape;
+      colliders.cyl(p.x, p.z, /engineer/i.test(name) ? base * 0.6 : 1.1, gy - 0.2, gy + (/engineer/i.test(name) ? h : 3.4), POST);
       if (/engineer/i.test(name)) {
-        mesh(new THREE.CylinderGeometry(0.45, 1.0, 2.5, 3), M('#f2f0ea', { flatShading: true }), T(p.x, gy + 1.25, p.z, Math.PI));
-        const E = merge(M('#b8312f'));
+        mesh(new THREE.CylinderGeometry(top, base, h, 3), M('#eeebe3', { flatShading: true, roughness: 0.95 }), T(p.x, gy + h / 2, p.z, Math.PI));
+        const E = merge(M('#c8102e'));
+        const y = h * 0.47, tilt = Math.atan2((base - top) * 0.5, h), out = 0.5 * (base - ((base - top) * y) / h) + 0.012;
         for (let k = 0; k < 3; k++) {
-          const F = T(p.x, gy, p.z, (k * Math.PI * 2) / 3).multiply(T(0, 1.4, 0.35, 0, -0.11));
-          E.add(box(0.09, 0.62, 0.04), F.clone().multiply(T(-0.17, 0, 0)));
-          for (const [y, w] of [[0.27, 0.42], [0, 0.32], [-0.27, 0.42]]) E.add(box(w, 0.09, 0.04), F.clone().multiply(T(-0.17 + w / 2, y, 0)));
+          const F = T(p.x, gy, p.z, (k * Math.PI * 2) / 3).multiply(T(0, y, out, 0, -tilt));
+          E.add(box(0.24, 1.2, 0.03), F.clone().multiply(T(-0.32, 0, 0)));
+          for (const [dy, w] of [[0.48, 0.82], [0, 0.66], [-0.48, 0.82]]) E.add(box(w, 0.24, 0.03), F.clone().multiply(T(-0.44 + w / 2, dy, 0)));
         }
       } else {
         const S = merge(M('#a39d90', { flatShading: true, roughness: 1 }));
@@ -794,6 +819,7 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
   addArtworks({ data, group, paint });
+  addHaida({ data, group, paint });
 
   const up = new THREE.Vector3(0, 1, 0), ra = new THREE.Vector3(), rb = new THREE.Vector3(), rx = new THREE.Vector3(), ry = new THREE.Vector3(), rz = new THREE.Vector3();
   for (const r of data.roads) {
@@ -834,10 +860,20 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
 
+  if (plan.gym) addGym(plan.gym, { group, merge, mats, M, paint });
+  if (plan.beaty) addBeaty(plan.beaty, { group, merge, M, paint });
+  if (plan.asian) addAsianCentre(plan.asian, { merge, M, mats });
+  if (plan.longhouse) addLonghouse(plan.longhouse, { merge, M });
+  if (plan.pharm) addPharm(plan.pharm, { merge, M, mats });
+  if (plan.buchanan) addBuchanan(plan.buchanan, { merge, M, mats });
+  addForestry(plan.forestry, { group, merge, M, mats, paint });
+
   const thea = plan.thea ? addThea(plan.thea, { M, T, group }) : null;
+  const rec = plan.rec ? addRecCentre(plan.rec, { M, group }) : null;
   for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
   const blvd = addBlvd({ list: plan.blvd, group, paint });
+  addGreenCollege(data, group);
   const brock = plan.brock ? addBrock(plan.brock, { M, box, T, group }) : null;
 
   return {
@@ -848,6 +884,7 @@ export function addLandmarks({ data, group, paint }) {
     setGlow(v) {
       clockFace.emissiveIntensity = v * 1.4;
       nest?.setGlow(v);
+      rec?.setGlow(v);
       if (fountain) fountain.setGlow(v);
       blvd.setGlow(v);
       thea?.setGlow(v);

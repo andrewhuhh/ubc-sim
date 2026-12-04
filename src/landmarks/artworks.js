@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
 import { stillWater } from '../render/water.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
+import { haidaPole } from './haida.js';
 import { libraryMaterial } from '../buildings/materials.js';
 
 export const ART_TYPES = new Set(['sculpture', 'statue', 'installation', 'artwork', 'totem_pole', 'attraction', 'monument', 'plaque', 'stone', 'bust']);
@@ -233,7 +234,7 @@ export function addArtworks({ data, group, paint }) {
   }
 
   for (const p of data.pois) {
-    if (!artPoi(p) || p.n === 'The Shadow' || p.n === 'Classical Toy Boat') continue;
+    if (!artPoi(p) || p.n === 'The Shadow' || p.n === 'Classical Toy Boat' || haidaPole(p)) continue;
     const name = p.n || '';
     const yawTo = (tx, tz) => Math.atan2(tx - p.x, tz - p.z);
     const wall = (max) => wallNear(buildings, p.x, p.z, max);
@@ -393,15 +394,37 @@ export function addArtworks({ data, group, paint }) {
       F.obb(0, 0, 0.55, 0.15, 0, 4);
     } else if (name === 'Thunder') {
       const w = wall(30), F = frame(p.x, p.z, w ? Math.atan2(w.nx, w.nz) : 0);
-      F(cyl(0.3, 0.38, 3.4, 0, 1.7, 0, 8), CEDAR);
-      F(cyl(1.15, 1.15, 0.3, 0, 3.9, 0, 18, Math.PI / 2), '#c44a2c');
-      F(cyl(0.85, 0.85, 0.34, 0, 3.9, 0.02, 18, Math.PI / 2), YELLOW);
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2;
-        F(place(new THREE.ConeGeometry(0.22, 0.6, 4), Math.sin(a) * 1.4, 3.9 + Math.cos(a) * 1.4, 0, 0, 0, -a), i % 2 ? '#c44a2c' : '#2f5fa0');
+      const BLUE = '#2456c4', MAROON = '#5e3540', GREYP = '#9ca1a8', petal = (a, r, len, wid, hex, y = 3.75) => F(place(new THREE.IcosahedronGeometry(1, 1), Math.sin(a) * r, y + Math.cos(a) * r, 0.05, 0, 0, -a, wid, len, 0.08), hex);
+      for (const [x, z, r] of [[-0.6, 0.2, 0.5], [0.55, 0.3, 0.45], [0, 0.55, 0.4], [-0.3, -0.4, 0.45], [0.45, -0.35, 0.4]]) F(place(new THREE.IcosahedronGeometry(r, 0), x, r * 0.5, z, 0, x * 3, 0, 1, 0.7, 1), '#8f8c86');
+      F(box(0.95, 2.3, 0.32, 0, 1.55, 0), '#5b3f34');
+      for (const sx of [-0.27, 0, 0.27]) {
+        F(place(new THREE.IcosahedronGeometry(1, 1), sx, 1.05, 0.17, 0, 0, 0, 0.1, 0.3, 0.04), BLUE);
+        F(ball(0.06, sx, 0.62, 0.17), RED);
       }
-      face(F, 3.9, 0.15, 0.9, '#1f3f78', RED);
-      F.cyl(0, 0, 0.4, -0.3, 5.2);
+      F(box(0.85, 0.06, 0.05, 0, 1.45, 0.17), WHITE);
+      for (const sx of [-1, 1]) F(place(new THREE.IcosahedronGeometry(1, 1), sx * 0.2, 2.05, 0.18, 0, 0, sx * 0.15, 0.14, 0.42, 0.04), BLUE);
+      for (const sx of [-1, 1]) {
+        petal(sx * 2.3, 1.35, 0.8, 0.36, BLUE);
+        petal(sx * 2.3, 1.35, 0.5, 0.1, WHITE);
+      }
+      F(box(0.7, 0.9, 0.3, 0, 2.95, 0), BLUE);
+      [[0, 1.2, 0.72, 0.3, GREYP], [0.62, 1.2, 0.66, 0.3, WHITE], [-0.62, 1.2, 0.66, 0.3, WHITE], [1.25, 1.2, 0.62, 0.3, GREYP], [-1.25, 1.2, 0.62, 0.3, GREYP], [1.9, 1.2, 0.6, 0.3, BLUE], [-1.9, 1.2, 0.6, 0.3, BLUE]].forEach(([a, r, len, wid, hex]) => {
+        petal(a, r, len, wid, hex);
+        const tx = Math.sin(a) * (r + len * 0.55), ty = 3.75 + Math.cos(a) * (r + len * 0.55);
+        F(cyl(0.17, 0.17, 0.06, tx, ty, 0.1, 10, Math.PI / 2), WHITE);
+        F(cyl(0.08, 0.08, 0.08, tx, ty, 0.12, 8, Math.PI / 2), MAROON);
+      });
+      F(cyl(0.7, 0.7, 0.3, 0, 3.75, 0.05, 20, Math.PI / 2), MAROON);
+      F(box(1.0, 0.32, 0.08, 0, 3.78, 0.2), BLACK);
+      for (const sx of [-1, 1]) {
+        F(ball(0.13, sx * 0.23, 3.78, 0.25, 1.2, 0.8, 0.4), '#8a4a55');
+        F(ball(0.06, sx * 0.23, 3.78, 0.29), BLACK);
+        F(box(0.05, 0.32, 0.04, sx * 0.3, 3.5, 0.22, 0, 0, sx * 0.2), '#4fa3e0');
+      }
+      F(box(0.12, 0.22, 0.12, 0, 3.6, 0.23), MAROON);
+      F(ball(0.12, 0, 3.38, 0.22, 1.4, 0.6, 0.6), '#7a4a3c');
+      F(box(0.06, 0.1, 0.05, 0.42, 3.42, 0.2), RED);
+      F.cyl(0, 0, 0.5, -0.3, 4.9);
     } else if (name === 'Honouring Ancestors') {
       const F = frame(p.x, p.z, yawTo(-60, -654));
       for (let i = 0; i < 5; i++) F(cyl(1.0 - i * 0.03, 1.02 - i * 0.03, 0.3, 0, 0.15 + i * 0.3, 0, 14, 0, (i % 2) * 0.2), i % 2 ? '#7c4024' : CORTEN, true);

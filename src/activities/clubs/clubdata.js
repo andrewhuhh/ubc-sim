@@ -24,6 +24,7 @@ export function prepareArchery(data) {
 
 export const CAIRN = {
   id: 'cairn', name: 'Engineering Cairn', at: [-448.9, -188.4], heading: 209.3,
+  shape: { h: 2.0, top: 0.62, base: 1.15 },
   esc: [-349.0, -166.6, -329.3, -177.3, -346.5, -208.9, -366.3, -198.3], escH: 7.8, hangout: [-336.5, -167.5],
   time: 70, guardAt: 32, reach: 9, caught: 12, area: 60, paint: 60,
 };
