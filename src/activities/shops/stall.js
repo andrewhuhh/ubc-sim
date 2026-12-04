@@ -222,7 +222,8 @@ export class Stall {
       this.root.add(frame);
       frame.updateMatrix();
       this.face.updateMatrix();
-      [...this.boxes.map((box) => ({ box })), ...this.rods.map((rod) => ({ rod })), ...(this.bag ? [{ bag: true }] : [])].forEach((it, i) => {
+      if (this.o.tray) this.targets.push({ kind: 'board', at: new THREE.Vector3(0, 0, 0.01).applyMatrix4(this.face.matrix).applyMatrix4(frame.matrix), lift: 0 });
+      else [...this.boxes.map((box) => ({ box })), ...this.rods.map((rod) => ({ rod })), ...(this.bag ? [{ bag: true }] : [])].forEach((it, i) => {
         const at = new THREE.Vector3(0, (0.5 - LINE_Y(i) / 720) * BH, 0.01).applyMatrix4(this.face.matrix).applyMatrix4(frame.matrix);
         this.targets.push({ kind: 'line', ...it, i, at, lift: 0 });
       });
@@ -236,7 +237,7 @@ export class Stall {
   /** Redraws the board and the tray tag when what they show changes. info: { title, buys, time, glut, next }. */
   refresh(info) {
     const owned = this.rods.map((r) => owns(r.id)), bag = this.bag ? nextBag() : null, costs = this.boxes.map(boxCost);
-    const key = JSON.stringify(info) + '|' + owned + '|' + bag + '|' + costs + '|' + (this.focus?.kind === 'line' ? this.focus.i : -1);
+    const key = JSON.stringify(info) + '|' + owned + '|' + bag + '|' + costs + '|' + (this.focus?.kind === 'line' ? this.focus.i : this.focus?.kind === 'board' ? 'b' : -1);
     if (key === this.info) return;
     this.info = key;
     for (const t of this.targets) if (t.kind === 'bag') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: bag == null ? 'Max' : short(bag), label: '+' + BAG.step + ' slots', accent: '#1f4f7a' }));
@@ -250,33 +251,37 @@ export class Stall {
       this.trayTag.userData.redraw((g, w, h) => tag(g, w, h, n ? { price: short(n.price), label: n.name, strike: n.was ? short(n.was) : null } : { price: 'We buy', label: info.buys }));
     }
     if (!this.face) return;
-    const hl = this.focus?.kind === 'line' ? this.focus.i : -1;
+    const hl = this.focus?.kind === 'line' ? this.focus.i : -1, sells = !!this.o.tray;
     this.face.userData.redraw((g, w, h) => {
       g.fillStyle = '#23302a'; g.fillRect(0, 0, w, h);
       g.strokeStyle = '#8a6440'; g.lineWidth = 22; g.strokeRect(0, 0, w, h);
       chalk(g, info.title.toUpperCase(), w / 2, 62, 44, '#f4f1e8', 'center', w - 50);
-      this.boxes.forEach((b, i) => {
+      if (sells) {
+        if (this.focus?.kind === 'board') { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, 160, 120, 46, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
+        chalk(g, 'SELL', w / 2, 160, 64, '#ffd77a', 'center');
+      }
+      if (!sells) this.boxes.forEach((b, i) => {
         const y = LINE_Y(i);
         if (i === hl) { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, y, w / 2 - 26, 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
         g.drawImage(icon(b), 26, y - 34, 68, 68);
         chalk(g, tierName(b), 102, y, 38);
         chalk(g, short(costs[i]), w - 40, y, 44, '#ffd77a', 'right');
       });
-      this.rods.forEach((r, j) => {
+      if (!sells) this.rods.forEach((r, j) => {
         const i = this.boxes.length + j, y = LINE_Y(i);
         if (i === hl) { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, y, w / 2 - 26, 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
         g.strokeStyle = r.colors[0]; g.lineWidth = 6; g.beginPath(); g.moveTo(34, y + 28); g.lineTo(88, y - 28); g.stroke();
         chalk(g, r.short, 102, y, 38, '#f4f1e8', 'left', w - 280);
         chalk(g, owned[j] ? 'Owned' : short(r.price), w - 40, y, 44, '#ffd77a', 'right');
       });
-      if (this.bag) {
+      if (this.bag && !sells) {
         const i = this.boxes.length + this.rods.length, y = LINE_Y(i);
         if (i === hl) { g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 4; g.beginPath(); g.ellipse(w / 2, y, w / 2 - 26, 32, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
         g.strokeStyle = '#f4f1e8'; g.lineWidth = 5; g.strokeRect(38, y - 24, 44, 50); g.strokeRect(46, y - 34, 28, 12);
         chalk(g, 'Backpack +' + BAG.step, 102, y, 38, '#f4f1e8', 'left', w - 280);
         chalk(g, bag == null ? 'Max' : short(bag), w - 40, y, 44, '#ffd77a', 'right');
       }
-      let y = 420;
+      let y = sells ? 250 : 420;
       if (info.buys) {
         chalk(g, 'We buy', 40, y, 34, '#ffd77a');
         g.font = '700 30px system-ui, sans-serif';
@@ -295,6 +300,13 @@ export class Stall {
         const sw = g.measureText(was).width;
         g.strokeStyle = '#ff8a8a'; g.lineWidth = 4; g.beginPath(); g.moveTo(36, y + 6); g.lineTo(44 + sw, y - 8); g.stroke();
         chalk(g, 'Too many today', w - 40, y, 28, '#ff8a8a', 'right');
+      }
+      if (sells && info.next) {
+        y += 64;
+        chalk(g, 'Best now', 40, y, 30, '#ffd77a');
+        y += 42;
+        chalk(g, info.next.name, 40, y, 30, '#f4f1e8', 'left', w - 260);
+        chalk(g, short(info.next.price), w - 40, y, 36, '#ffd77a', 'right');
       }
     });
   }

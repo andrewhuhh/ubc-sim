@@ -3,9 +3,12 @@
 // item cards with thumbnails from the shared thumbnailer, and a detail page with the item's value and actions.
 // Bag items come from economy/inventory.js and clothing pieces from the closet (grouped by item and variant).
 // On foot the held object also brings the bag prop to the hands and the camera frames the player (main.js).
-import { items, onBag, take, sellPieces, room, lock } from '../../economy/inventory.js';
+import { items, onBag, take, sellPieces, room, lock, sellQuote, autoRules, setAutoRules } from '../../economy/inventory.js';
 import { stow, unstow } from '../../economy/home.js';
-import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice } from '../../economy/prices.js';
+import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice, CATEGORIES } from '../../economy/prices.js';
+import { RARITIES, LOCK_CATS, rarityOf, pieceRarity } from '../../economy/locks.js';
+import { buysItem } from '../../economy/actions.js';
+import { TIER_COLORS } from '../../activities/fishing/fishloot.js';
 import { grouped, wearPiece, takeOff } from '../../economy/closet.js';
 import { economy, onEconomy } from '../../net/ledger.js';
 import { PIECE, BANDS, WEAR, THEMES, wearBand, pieceName } from '../../player/cosmeticdata.js';
@@ -30,7 +33,10 @@ const TABS = [
   ['locker', 'Locker', ['locker']],
 ];
 const TAB_OF = Object.fromEntries(TABS.flatMap(([id, , cats]) => (cats || []).map((c) => [c, id])));
-const SORTS = [['value', 'Value'], ['name', 'Name'], ['new', 'Newest'], ['count', 'Count']];
+const SORTS = [['value', 'Value'], ['rarity', 'Rarity'], ['new', 'Newest'], ['name', 'Name'], ['count', 'Count']];
+const RANK = Object.fromEntries(RARITIES.map((r, i) => [r, i + 1]));
+const RARITY_NAME = Object.fromEntries(RARITIES.map((r) => [r, r.charAt(0).toUpperCase() + r.slice(1)]));
+const RARITY_COLOR = { ...Object.fromEntries(BANDS.map((b) => [b.id, b.color])), fabled: TIER_COLORS[5] };
 const SLOT_NAME = { top: 'Top', bottom: 'Bottom', shoes: 'Shoes', head: 'Hat', eyes: 'Eyewear', bag: 'Bag', acc: 'Accessory', outfit: 'Outfit' };
 const CAT_NAME = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm basket', fungi: 'Mushroom', seeds: 'Seeds', boxes: 'Box', photos: 'Fish photo', trophies: 'Trophy', clothing: 'Clothing', tools: 'Tool' };
 const ARM_MS = 2500, ROW = 44;
@@ -115,6 +121,11 @@ export class Inventory {
     this.shown = [];
     this.sel = null;
     this.armed = null;
+    this.only = { r: new Set(), lk: '', here: false };
+    this.panel = '';
+    this.picking = false;
+    this.chosen = new Set();
+    this.confirm = null;
     this.thumbs = new Thumbs({ size: 128, cap: 600 });
     this.big = new Thumbs({ size: 288, cap: 40 });
     this.build();
@@ -136,14 +147,27 @@ export class Inventory {
     root.className = 'ui-print';
     root.hidden = true;
     root.innerHTML = '<div class="inv-veil"></div><section class="inv-book" role="dialog" aria-label="Inventory">'
-      + '<div class="inv-page inv-left"><header class="inv-head"><h1>Inventory</h1><span class="inv-sum"></span><button type="button" class="inv-x" aria-label="Close">' + icon('x', 'lg') + '</button></header>'
+      + '<div class="inv-page inv-left"><header class="inv-head"><h1>Inventory</h1><span class="inv-sum"></span><button type="button" class="inv-ib inv-autob" data-panel="auto" aria-label="Auto-lock" title="Auto-lock">' + icon('lock', 'sm') + '</button><button type="button" class="inv-x" aria-label="Close">' + icon('x', 'lg') + '</button></header>'
       + '<nav class="inv-tabs">' + TABS.map(([id, label]) => '<button type="button" data-tab="' + id + '">' + label + '<i></i></button>').join('') + '</nav>'
-      + '<div class="inv-tools"><input type="search" class="inv-q" placeholder="Search" aria-label="Search" enterkeyhint="search"><select class="inv-sort" aria-label="Sort">' + SORTS.map(([id, l]) => '<option value="' + id + '">' + l + '</option>').join('') + '</select></div>'
-      + '<div class="inv-gear" hidden></div><div class="inv-grid"></div><p class="inv-empty" hidden></p></div>'
+      + '<div class="inv-tools"><input type="search" class="inv-q" placeholder="Search" aria-label="Search" enterkeyhint="search">'
+      + '<button type="button" class="inv-ib inv-fb" data-panel="filter" aria-label="Filter" title="Filter">' + icon('sliders-horizontal', 'sm') + '<i></i></button>'
+      + '<select class="inv-sort" aria-label="Sort">' + SORTS.map(([id, l]) => '<option value="' + id + '">' + l + '</option>').join('') + '</select>'
+      + '<button type="button" class="inv-ib inv-pickb" aria-label="Select" title="Select">' + icon('check', 'sm') + '</button></div>'
+      + '<div class="inv-panel" hidden></div><div class="inv-gear" hidden></div><div class="inv-grid"></div><p class="inv-empty" hidden></p><div class="inv-bar" hidden></div></div>'
       + '<div class="inv-page inv-right"><button type="button" class="inv-back">' + icon('chevron-left', 'sm') + 'Back</button><div class="inv-detail"></div></div></section>';
     document.body.append(root);
     const $ = (s) => root.querySelector(s);
-    Object.assign(this, { book: $('.inv-book'), sum: $('.inv-sum'), tabs: $('.inv-tabs'), q: $('.inv-q'), sortEl: $('.inv-sort'), empty: $('.inv-empty'), detail: $('.inv-detail'), gear: $('.inv-gear') });
+    Object.assign(this, { book: $('.inv-book'), sum: $('.inv-sum'), tabs: $('.inv-tabs'), q: $('.inv-q'), sortEl: $('.inv-sort'), empty: $('.inv-empty'), detail: $('.inv-detail'), gear: $('.inv-gear'), panelEl: $('.inv-panel'), bar: $('.inv-bar'), fb: $('.inv-fb'), pickb: $('.inv-pickb'), autob: $('.inv-autob') });
+    for (const b of [this.fb, this.autob]) b.addEventListener('click', () => this.togglePanel(b.dataset.panel));
+    this.pickb.addEventListener('click', () => this.setPicking(!this.picking));
+    this.panelEl.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-chip]');
+      if (b) this.chip(b.dataset.chip);
+    });
+    this.bar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-bar]');
+      if (b && !b.disabled) this.barAct(b.dataset.bar);
+    });
     $('.inv-x').addEventListener('click', () => this.ctx.close());
     $('.inv-back').addEventListener('click', () => this.unpick());
     this.tabs.addEventListener('click', (e) => {
@@ -159,33 +183,36 @@ export class Inventory {
     this.sortEl.addEventListener('change', () => { this.pref.sort = this.sortEl.value; this.savePref(); this.filter(); });
     this.grid = new Virtual($('.inv-grid'), {
       size: (w) => {
-        const min = w < 420 ? 96 : 112, cols = Math.max(2, Math.floor((w + 8) / (min + 8))), cw = (w - 8 * (cols - 1)) / cols;
+        const min = w < 420 ? 96 : 100, cols = Math.max(2, Math.floor((w + 8) / (min + 8))), cw = (w - 8 * (cols - 1)) / cols;
         return { cols, cw, h: Math.round(cw * 0.72 + 54) };
       },
       make: () => {
         const el = document.createElement('button');
         el.type = 'button';
         el.className = 'inv-card';
-        el.innerHTML = '<span class="inv-thumb"><canvas width="128" height="128"></canvas></span><b></b><span class="inv-n"></span><span class="inv-lk">' + icon('lock', 'sm') + '</span><small></small>';
+        el.innerHTML = '<span class="inv-thumb"><canvas width="128" height="128"></canvas></span><b></b><span class="inv-n"></span><span class="inv-tick">' + icon('check', 'sm') + '</span><small></small>';
         return el;
       },
       draw: (el, g) => {
         el.dataset.key = g.key;
-        el.classList.toggle('on', g === this.sel);
+        el.classList.toggle('on', !this.picking && g === this.sel);
+        el.classList.toggle('chosen', this.picking && this.chosen.has(g.key));
         el.classList.toggle('shiny', !!g.shiny);
         el.classList.toggle('worn', !!g.worn);
         el.classList.toggle('locked', g.locked > 0);
         el.style.setProperty('--band', g.band || 'transparent');
         el.querySelector('b').innerHTML = esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '');
         el.querySelector('.inv-n').innerHTML = g.n > 1 ? icon('x', 'sm') + g.n : '';
-        el.querySelector('small').textContent = g.each ? money(g.each) : '';
+        el.querySelector('small').innerHTML = (g.locked ? icon(g.locked === g.n ? 'lock' : 'lock-open', 'sm') : '') + (g.each ? money(g.each) : '');
         this.thumb(this.thumbs, el.querySelector('canvas'), g);
       },
     });
     $('.inv-grid').addEventListener('click', (e) => {
       const c = e.target.closest('.inv-card');
       const g = c && this.groups.find((x) => x.key === c.dataset.key);
-      if (g) this.pick(g);
+      if (!g) return;
+      if (this.picking) this.choose(g);
+      else this.pick(g);
     });
     this.detail.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
@@ -208,15 +235,21 @@ export class Inventory {
     this.open = on;
     this.root.classList.toggle('flat', !!flat || TOUCH);
     this.armed = null;
+    this.confirm = null;
     if (!on) {
       this.q.blur();
+      this.setPicking(false, true);
+      this.only.here = false;
       return;
     }
     this.sortEl.value = this.pref.sort;
     this.root.classList.remove('picked');
     if (this.narrow) this.sel = null;
     this.fill();
-    requestAnimationFrame(() => this.grid.layout(true));
+    requestAnimationFrame(() => {
+      this.grid.layout(true);
+      if (this.open && this.groups.some((g) => g.locked)) this.ctx.tips?.show('locks', this.detail.parentElement);
+    });
   }
 
   savePref() {
@@ -240,7 +273,8 @@ export class Inventory {
       let g = out.get(key);
       if (!g) {
         const cat = category(e);
-        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : 'bag', cat, tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + '', shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e) });
+        const rar = rarityOf(e);
+        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : 'bag', cat, rar, band: RARITY_COLOR[rar], tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + '', shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e) });
       }
       g.list.push(e);
       g.at = Math.max(g.at, e.at || 0);
@@ -256,7 +290,7 @@ export class Inventory {
     for (const [k, copies] of grouped(economy().closet?.pieces || [])) {
       const p = PIECE[copies[0].id], best = copies.find((x) => this.worn(fit, x)) || copies[0];
       out.set('pc:' + k, {
-        key: 'pc:' + k, kind: 'piece', cat: 'clothing', tab: 'clothing', name: pieceName(p, best.c), p, list: copies, n: copies.length, band: BANDS[p.band].color,
+        key: 'pc:' + k, kind: 'piece', cat: 'clothing', tab: 'clothing', name: pieceName(p, best.c), p, list: copies, n: copies.length, rar: pieceRarity(p), band: BANDS[p.band].color,
         each: piecePrice(p, best.w, best.c), total: copies.reduce((s, x) => s + piecePrice(p, x.w, x.c), 0), at: Math.max(...copies.map((x) => x.at || 0)),
         worn: copies.some((x) => this.worn(fit, x)), locked: copies.filter((x) => x.lk).length, shot: () => this.ctx.pieceShot?.(p.id, best.c ?? null, best.w, best.s),
       });
@@ -294,23 +328,205 @@ export class Inventory {
   }
 
   filter() {
-    const { tab, sort } = this.pref, q = this.query;
+    const { tab, sort } = this.pref, q = this.query, only = this.only, shop = this.shop();
     for (const b of this.tabs.children) b.classList.toggle('on', b.dataset.tab === tab);
     const by = {
       value: (a, b) => b.each - a.each,
+      rarity: (a, b) => (RANK[b.rar] || 0) - (RANK[a.rar] || 0) || b.each - a.each,
       name: (a, b) => a.name.localeCompare(b.name),
       new: (a, b) => b.at - a.at,
       count: (a, b) => b.n - a.n,
     }[sort] || (() => 0);
     this.shown = this.groups
-      .filter((g) => (tab === 'all' ? g.kind !== 'tool' && g.kind !== 'locker' : g.tab === tab) && (!q || g.name.toLowerCase().includes(q) || CAT_NAME[g.cat]?.toLowerCase().includes(q)))
+      .filter((g) => (tab === 'all' ? g.kind !== 'tool' && g.kind !== 'locker' : g.tab === tab) && (!q || g.name.toLowerCase().includes(q) || CAT_NAME[g.cat]?.toLowerCase().includes(q))
+        && (!only.r.size || only.r.has(g.rar)) && (!only.lk || (only.lk === 'on' ? g.locked > 0 : g.locked < g.n)) && (!only.here || !shop || this.buys(shop, g)))
       .sort((a, b) => by(a, b) || a.name.localeCompare(b.name));
     this.empty.hidden = !!this.shown.length;
-    this.empty.textContent = q ? 'Nothing matches.' : 'Nothing here yet.';
+    this.empty.textContent = q || only.r.size || only.lk || only.here ? 'Nothing matches.' : 'Nothing here yet.';
+    this.fb.querySelector('i').textContent = only.r.size + (only.lk ? 1 : 0) + (only.here ? 1 : 0) || '';
+    for (const k of this.chosen) if (!this.shown.some((g) => g.key === k)) this.chosen.delete(k);
     if (this.sel && !this.shown.includes(this.sel) && !this.narrow) this.sel = null;
     if (!this.sel && !this.narrow) this.sel = this.shown[0] || null;
     this.grid.set(this.shown);
     this.render();
+    this.drawPanel();
+    this.drawBar();
+  }
+
+  /** Opens on what the shopkeeper you're at buys: the shop's chalkboard. */
+  sellHere() {
+    this.pref.tab = 'all';
+    this.only = { r: new Set(), lk: '', here: true };
+    this.panel = '';
+    this.setPicking(false, true);
+    this.grid.scroller.scrollTop = 0;
+    this.filter();
+  }
+
+  /** The shopkeeper you're at, who the bar sells to, or null. */
+  shop() {
+    return this.ctx.market?.()?.shop ?? null;
+  }
+
+  /** Whether a shop buys a stack: bag items by category (researchers only rare photos), clothing at any shopkeeper. */
+  buys(shop, g) {
+    if (g.kind === 'piece') return !shop.research;
+    return g.kind === 'bag' && buysItem(shop, g.list[0]);
+  }
+
+  /** What selling the stacks would hand over: unlocked bag items the shop buys and unlocked pieces you aren't wearing. */
+  saleOf(groups) {
+    const shop = this.shop(), fit = this.ctx.fit?.() || {}, us = [], ps = [];
+    if (!shop) return null;
+    for (const g of groups) {
+      if (!this.buys(shop, g)) continue;
+      for (const x of g.list) if (!x.lk && !(g.kind === 'piece' && this.worn(fit, x))) (g.kind === 'piece' ? ps : us).push(x);
+    }
+    const q = us.length ? sellQuote(shop.id, us.map((e) => e.u)) : { ok: true, c: 0 };
+    const c = (q.ok ? q.c : 0) + ps.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.w, x.c), 0);
+    return { shop, us: us.map((e) => e.u), ps: ps.map((x) => x.u), n: us.length + ps.length, c };
+  }
+
+  togglePanel(id) {
+    this.panel = this.panel === id ? '' : id;
+    this.drawPanel();
+  }
+
+  /** The filter chips (rarity, lock, what the shop here buys) or the auto-lock rules, under the search row. */
+  drawPanel() {
+    const id = this.panel, chip = (key, label, on) => '<button type="button" data-chip="' + key + '" class="inv-chip' + (on ? ' on' : '') + '" aria-pressed="' + !!on + '">' + label + '</button>';
+    this.fb.classList.toggle('on', id === 'filter');
+    this.autob.classList.toggle('on', id === 'auto');
+    this.panelEl.hidden = !id;
+    if (id === 'filter') {
+      const have = new Set(this.groups.map((g) => g.rar));
+      this.panelEl.innerHTML = '<div>' + RARITIES.filter((r) => have.has(r) || this.only.r.has(r)).map((r) => chip('r:' + r, '<i style="--band:' + RARITY_COLOR[r] + '"></i>' + RARITY_NAME[r], this.only.r.has(r))).join('') + '</div>'
+        + '<div>' + chip('lk:on', icon('lock', 'sm') + 'Locked', this.only.lk === 'on') + chip('lk:off', icon('lock-open', 'sm') + 'Unlocked', this.only.lk === 'off')
+        + (this.shop() ? chip('here', icon('store', 'sm') + 'Sells here', this.only.here) : '') + '</div>';
+    } else if (id === 'auto') {
+      const rules = new Set(autoRules());
+      this.panelEl.innerHTML = '<b>Auto-lock</b><div>' + RARITIES.map((r) => chip('a:r:' + r, '<i style="--band:' + RARITY_COLOR[r] + '"></i>' + RARITY_NAME[r], rules.has('r:' + r))).join('') + chip('a:shiny', icon('sparkles', 'sm') + 'Shiny', rules.has('shiny')) + '</div>'
+        + '<div>' + LOCK_CATS.map((c) => chip('a:c:' + c, esc(CATEGORIES[c] || 'Clothing'), rules.has('c:' + c))).join('') + '</div>';
+    } else this.panelEl.innerHTML = '';
+  }
+
+  chip(key) {
+    if (key.startsWith('a:')) {
+      const rule = key.slice(2), rules = autoRules();
+      const r = setAutoRules(rules.includes(rule) ? rules.filter((x) => x !== rule) : [...rules, rule]);
+      if (r.ok && r.n) this.ctx.toast?.('Locked ' + r.n, 1600);
+      this.ctx.sound?.tick?.();
+      return this.fill();
+    }
+    const o = this.only;
+    if (key.startsWith('r:')) {
+      const r = key.slice(2);
+      if (o.r.has(r)) o.r.delete(r);
+      else o.r.add(r);
+    } else if (key.startsWith('lk:')) o.lk = o.lk === key.slice(3) ? '' : key.slice(3);
+    else if (key === 'here') o.here = !o.here;
+    this.grid.scroller.scrollTop = 0;
+    this.filter();
+  }
+
+  setPicking(on, quiet) {
+    this.picking = on;
+    this.chosen.clear();
+    this.confirm = null;
+    this.root.classList.toggle('picking', on);
+    this.pickb.classList.toggle('on', on);
+    if (quiet) return;
+    if (on) this.unpick();
+    this.grid.paint(true);
+    this.drawBar();
+  }
+
+  choose(g) {
+    if (this.chosen.has(g.key)) this.chosen.delete(g.key);
+    else this.chosen.add(g.key);
+    this.confirm = null;
+    this.ctx.sound?.tick?.();
+    this.grid.paint(true);
+    this.drawBar();
+  }
+
+  /** The bar under the grid: what you picked and what to do with it, or, at a shop, selling everything shown. */
+  drawBar() {
+    const btn = (id, label, cls = '', off = false) => '<button type="button" data-bar="' + id + '"' + (cls ? ' class="' + cls + '"' : '') + (off ? ' disabled' : '') + '>' + label + '</button>';
+    const c = this.confirm;
+    let html = '';
+    if (c) {
+      html = '<span class="inv-bar-t">Sell ' + c.n + (c.n === 1 ? ' item' : ' items') + ' for <b>' + money(c.c) + '</b>?</span>' + btn('cancel', 'Cancel', 'ghost') + btn('sell', 'Sell', 'main');
+    } else if (this.picking) {
+      const groups = this.shown.filter((g) => this.chosen.has(g.key)), n = groups.reduce((s, g) => s + g.n, 0);
+      const lockable = groups.filter((g) => g.kind === 'bag' || g.kind === 'piece'), sale = groups.length ? this.saleOf(groups) : null;
+      html = '<span class="inv-bar-t">' + (n ? n + ' picked' : 'Pick items') + '</span>'
+        + btn('all', this.chosen.size === this.shown.length && this.shown.length ? 'None' : 'All', 'ghost')
+        + btn('lock', icon('lock', 'sm') + '<span>Lock</span>', 'ghost', !lockable.some((g) => g.locked < g.n))
+        + btn('unlock', icon('lock-open', 'sm') + '<span>Unlock</span>', 'ghost', !lockable.some((g) => g.locked))
+        + (sale ? btn('sellpick', 'Sell' + (sale.n ? ' ' + sale.n + ' · ' + money(sale.c) : ''), 'main', !sale.n) : '');
+      this.bar.classList.toggle('sale', !!sale);
+    } else {
+      const shop = this.shop(), sale = shop && this.saleOf(this.shown);
+      if (sale?.n) html = '<span class="inv-bar-t">' + esc(shop.short ?? shop.name.split(' ')[0]) + ' buys ' + sale.n + (sale.n === 1 ? ' item' : ' items') + '</span>' + btn('sellall', 'Sell all · ' + money(sale.c), 'main');
+    }
+    if (!this.picking || c) this.bar.classList.remove('sale');
+    this.bar.hidden = !html;
+    this.bar.innerHTML = html;
+  }
+
+  barAct(id) {
+    if (id === 'cancel') {
+      this.confirm = null;
+      return this.drawBar();
+    }
+    if (id === 'all') {
+      if (this.chosen.size === this.shown.length) this.chosen.clear();
+      else for (const g of this.shown) this.chosen.add(g.key);
+      this.grid.paint(true);
+      return this.drawBar();
+    }
+    const groups = this.picking ? this.shown.filter((g) => this.chosen.has(g.key)) : this.shown;
+    if (id === 'lock' || id === 'unlock') {
+      const on = id === 'lock', us = [], ps = [];
+      for (const g of groups) if (g.kind === 'bag' || g.kind === 'piece') for (const x of g.list) if (!!x.lk !== on) (g.kind === 'piece' ? ps : us).push(x.u);
+      if (us.length || ps.length) lock(us, ps, on);
+      this.ctx.sound?.tick?.();
+      return this.fill();
+    }
+    if (id === 'sellall' || id === 'sellpick') {
+      const sale = this.saleOf(groups);
+      if (!sale?.n) return;
+      this.confirm = sale;
+      return this.drawBar();
+    }
+    if (id === 'sell') return this.sellNow();
+  }
+
+  /** Sells what the confirm showed: bag items in one sell act, pieces in one piece sale. */
+  sellNow() {
+    const c = this.confirm, ctx = this.ctx;
+    this.confirm = null;
+    if (!c || c.shop !== this.shop()) return this.drawBar();
+    let got = 0, n = 0;
+    if (c.us.length) {
+      const r = ctx.sellMany?.(c.us);
+      if (r?.ok) { got += r.c; n += r.n; }
+    }
+    if (c.ps.length) {
+      const r = sellPieces(c.shop.id, c.ps, false);
+      if (r.ok) {
+        got += r.c;
+        n += r.n;
+        if (!c.us.length) c.shop.stall?.ring(r.c, r.n + ' pieces');
+      }
+    }
+    if (n) {
+      ctx.toast?.('Sold ' + n + ' for ' + money(got), 2200);
+      if (!c.us.length) ctx.sound?.chime?.([660, 880, 1046]);
+    } else ctx.toast?.('Nothing sold', 1600);
+    if (this.picking) this.setPicking(false);
+    this.fill();
   }
 
   pick(g) {
@@ -521,6 +737,19 @@ export class Inventory {
 
   /** Esc on a phone-sized screen goes back from the detail page to the grid before it closes. */
   onEsc() {
+    if (this.confirm) {
+      this.confirm = null;
+      this.drawBar();
+      return true;
+    }
+    if (this.picking) {
+      this.setPicking(false);
+      return true;
+    }
+    if (this.panel) {
+      this.togglePanel(this.panel);
+      return true;
+    }
     if (!this.narrow || !this.root.classList.contains('picked')) return false;
     this.unpick();
     return true;

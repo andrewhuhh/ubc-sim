@@ -31,7 +31,7 @@ import { PAINT, PaintPost } from './render/paint.js';
 import { updateFoliage, parseSeason } from './render/foliage.js';
 import { SpeedFx } from './render/speedfx.js';
 import { Highlight } from './render/highlight.js';
-import { pick, facing } from './core/interact.js';
+import { pick, facing, BODY } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, warmRest, benchmark, benchTier } from './core/perf.js';
@@ -130,6 +130,7 @@ import { Phone } from './ui/phone/phone.js';
 import { IntroVolume } from './ui/volume.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
+import { SaveNudge } from './ui/phone/savenudge.js';
 import { Tips } from './ui/tips.js';
 import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
@@ -514,6 +515,7 @@ const drive = new Driving({
   rod: () => (fishing.equipped ? { hold: fishing.hold, yaw: cam.yaw + Math.PI } : null),
   riders,
   players: mp.players,
+  view: () => facing(camera, aim),
   selfId: net.selfId,
   send: (type, data, to) => net.send(type, data, to),
 });
@@ -554,7 +556,7 @@ function openPhone(app, direct = false) {
   if (!app && calls.call) app = 'call';
   else if (!app && coinFlip.cur?.dir === 'in' && coinFlip.cur.phase === 'ask') app = 'flip';
   if (app) phone.openApp(app, undefined, direct);
-  else phone.home();
+  else if (!phone.follow()) phone.home();
   if (held.open('phone')) phone.seen();
 }
 
@@ -1204,7 +1206,8 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
 const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
 const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
 const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
-Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry });
+const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
+Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry, sellAt: openSell });
 Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry, hold: (e) => carry.hold(e) });
 Object.assign(farming.ctx, { canvas, model: itemModel });
 shops.attachNet?.(net);
@@ -1241,6 +1244,7 @@ const inventory = new Inventory({
   openBox: (id) => { if (held.swap('parcels')) parcels.prepare(id); },
   quote: (list) => shops.bagQuote?.(list) ?? null,
   sell: (key, all) => shops.sellFromBag?.(key, all),
+  sellMany: (uids) => shops.sellList?.(uids),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
   locker: () => (units.atLocker && keyOpens() ? { items: home().items, cap: UNIT[home().unit].locker } : null),
   tools: () => [
@@ -1263,6 +1267,11 @@ setGear(() => gearOf((trying ?? myLook()).fit));
 saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
+const saveNudge = new SaveNudge({
+  playing: () => state === 'play',
+  free: () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'paintball', 'study', 'sport', 'table', 'parcel')(),
+  send: (note) => { phone.notify(note); toast(note.from + ': ' + note.text + (TOUCH ? '' : ' · ' + K.text('phone')), 6000); },
+});
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'), { name: () => myLook().name, rename });
 const photo = new PhoneCamera({
   canvas, camera, drone, held, sound, lock: lockPointer,
@@ -1310,7 +1319,7 @@ const coinFlip = new CoinFlip({
   name: (code) => social.name(code) || peerBy(code)?.name,
   changed: () => flipScreen.draw(),
   show: () => { if (held.active === 'phone') phone.openApp('flip'); },
-  notify: (t) => { phone.notify(t); if (held.active !== 'phone') toast(t + ' · ' + K.hint('phone'), 3000); },
+  notify: (t) => { phone.notify(t); if (held.active !== 'phone') toast(t + (TOUCH ? '' : ' · ' + K.text('phone')), 3000); },
 });
 const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, done: () => { if (phone.app === 'flip') phone.home(); } });
 phone.addApp(flipScreen);
@@ -1374,15 +1383,15 @@ function resolveTarget() {
   const near = [];
   if (drive.dist < Infinity) {
     const it = drive.cand, k = drive.dist / Math.max(0.01, Math.hypot(it.x - P.pos.x, it.z - P.pos.z));
-    near.push({ key: it, x: P.pos.x + (it.x - P.pos.x) * k, z: P.pos.z + (it.z - P.pos.z) * k, prompt: drive.prompt, act: () => drive.press(), hl: it.T.L < 2.6 ? world.vehicles.shape(it) : null });
+    near.push({ key: it, x: P.pos.x + (it.x - P.pos.x) * k, z: P.pos.z + (it.z - P.pos.z) * k, r: it.T.W / 2, prompt: drive.prompt, act: () => drive.press(), hl: it.T.L < 2.6 ? world.vehicles.shape(it) : null });
   }
-  if (bikeDist() < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) near.push({ key: bike, x: bike.pos.x, z: bike.pos.z, prompt: hint + ' Ride bike', act: toggleBike, hl: { object: bikeMesh } });
+  if (bikeDist() < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5) near.push({ key: bike, x: bike.pos.x, z: bike.pos.z, r: 0.9, prompt: hint + ' Ride bike', act: toggleBike, hl: { object: bikeMesh } });
   const club = clubs.target;
   if (club?.person) near.push({ ...club, x: club.person.x, z: club.person.z, hl: { person: club.person } });
   for (const p of mp.net.peers.values()) {
     const q = p.code && p.code !== social.code && mp.players.avatarOf(p.id)?.root.position;
     if (!q || Math.hypot(q.x - P.pos.x, q.z - P.pos.z) > PLAYER_REACH || Math.abs(q.y - P.pos.y) > 2) continue;
-    near.push({ key: 'p:' + p.code, x: q.x, z: q.z, prompt: hint + ' ' + escHtml(p.name || 'Player'), act: () => openProfile(p), hl: { person: { x: q.x, y: q.y, z: q.z } } });
+    near.push({ key: 'p:' + p.code, x: q.x, z: q.z, r: BODY, tight: true, yields: true, prompt: hint + ' ' + escHtml(p.name || 'Player'), act: () => openProfile(p), hl: { person: { x: q.x, y: q.y, z: q.z } } });
   }
   const shop = shops.target;
   if (shop) near.push(shop);
@@ -1393,8 +1402,15 @@ function resolveTarget() {
   const lobby = lobbies.target(hint);
   if (lobby) near.push(lobby);
   for (const c of units.target(hint, { locker: openLocker }) || []) near.push(c);
-  for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, prompt: hint + ' ' + npc.label });
-  if (near.length) return pick(near, P.pos, facing(camera, aim), target?.key);
+  for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, r: BODY, tight: true, prompt: hint + ' ' + npc.label });
+  const got = near.length ? pick(near, P.pos, facing(camera, aim), target?.key) : null;
+  if (got && !got.yields) return got;
+  const place = placeTarget();
+  return place?.act || !got ? place : got;
+}
+
+function placeTarget() {
+  const club = clubs.target;
   if (busStops.prompt || transit.prompt) return { prompt: busStops.prompt || transit.prompt, act: () => busStops.act() || transit.act() };
   if (interiors.prompt) return { prompt: interiors.prompt, act: () => interiors.act(P, cam, toast) };
   if (fungi.prompt) return { prompt: fungi.prompt, act: () => fungi.act() };
@@ -1889,6 +1905,7 @@ function frame(now) {
     updatePrompt();
     hud.update(dt);
     tips.tick(dt);
+    saveNudge.tick(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside);
     waypoints.update(state === 'play');
     touch?.update();
