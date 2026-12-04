@@ -4,13 +4,15 @@
 // percentages are allowed. It also fails on any var(--ui-*) that no stylesheet defines.
 // The same ratchet counts system glyphs and emoji (use icon() from src/ui/kit/icons.js) and
 // hand-built dollar strings (use money() from src/economy/format.js) in the game's JS and HTML, and
-// it fails outright on a single-edge accent on rounded corners (any side; see tools/ui-accent.mjs).
+// it fails outright on a single-edge accent on rounded corners (any side; see tools/ui-accent.mjs) and on
+// text under WCAG AA contrast against the background its rule sets (see tools/ui-contrast.mjs).
 // The scales and the rules for using them are in docs/UI-SYSTEM.md.
 // node tools/ui-check.mjs          check against tools/ui-baseline.json
 // node tools/ui-check.mjs --write  rewrite the baseline (commit it; counts should only go down)
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { accentErrors, cssRules, htmlRules } from './ui-accent.mjs';
+import { contrastErrors, dynamicProps, printScopes } from './ui-contrast.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const BASELINE = join(root, 'tools/ui-baseline.json');
@@ -64,6 +66,11 @@ const errors = accentErrors([
   ...sheets(root).filter((f) => f !== TOKENS).map((file) => ({ file, rules: cssRules(readFileSync(join(root, file), 'utf8')) })),
   ...['index.html', 'ui-kit.html'].map((file) => ({ file, rules: htmlRules(readFileSync(join(root, file), 'utf8')) })),
 ]);
+const scripts = files(join(root, 'src'), '.js').map((f) => readFileSync(join(root, f), 'utf8'));
+errors.push(...contrastErrors(cssRules(readFileSync(join(root, TOKENS), 'utf8')), [
+  ...sheets(root).filter((f) => f !== TOKENS).map((file) => ({ file, rules: cssRules(readFileSync(join(root, file), 'utf8')) })),
+  ...['index.html', 'ui-kit.html'].map((file) => ({ file, rules: htmlRules(readFileSync(join(root, file), 'utf8')) })),
+], printScopes(scripts), dynamicProps(scripts)));
 for (const file of [...files(join(root, 'src'), '.js').filter((f) => f !== 'src/ui/kit/icons.js'), 'index.html', 'ui-kit.html']) {
   const text = readFileSync(join(root, file), 'utf8');
   const row = counts[file] ?? {};
