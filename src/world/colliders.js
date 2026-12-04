@@ -3,6 +3,8 @@ import { currentOwner, owned } from './owner.js';
 export const SOLID = 1, TOP = 2, RAY = 4, WALL = 8, MESH = 16, BRUSH = 32;
 export const ARCH = SOLID | TOP | RAY, POST = SOLID | RAY, RIM = TOP | RAY;
 export const STEP_UP = 0.6, BIKE_STEP = 0.3;
+/** Box colliders push walkers out with their corners rounded this much, so sliding along a wall slips past jambs and corners. */
+const ROUND = 0.15;
 
 const CELL = 8, OFF = 2048;
 const key = (ix, iz) => (ix + OFF) * 4096 + (iz + OFF);
@@ -218,17 +220,18 @@ export class Colliders {
       } else {
         let lx = dx * s.ux + dz * s.uz, lz = dz * s.ux - dx * s.uz;
         if (Math.abs(lx) >= s.hx + r || Math.abs(lz) >= s.hz + r) continue;
-        const cx = Math.max(-s.hx, Math.min(s.hx, lx)), cz = Math.max(-s.hz, Math.min(s.hz, lz));
-        if (s.k === 2 && pos.y >= this.surf(s, cx, cz) - step) continue;
+        const ro = Math.min(ROUND, s.hx, s.hz), hx = s.hx - ro, hz = s.hz - ro, rr = r + ro;
+        const cx = Math.max(-hx, Math.min(hx, lx)), cz = Math.max(-hz, Math.min(hz, lz));
+        if (s.k === 2 && pos.y >= this.surf(s, Math.max(-s.hx, Math.min(s.hx, lx)), Math.max(-s.hz, Math.min(s.hz, lz))) - step) continue;
         const ex = lx - cx, ez = lz - cz, d2 = ex * ex + ez * ez;
         let ax, az;
         if (d2 > 1e-12) {
-          if (d2 >= r * r) continue;
+          if (d2 >= rr * rr) continue;
           const d = Math.sqrt(d2);
           ax = ex / d;
           az = ez / d;
-          lx = cx + ax * r;
-          lz = cz + az * r;
+          lx = cx + ax * rr;
+          lz = cz + az * rr;
         } else if (s.hx - Math.abs(lx) < s.hz - Math.abs(lz)) {
           ax = lx < 0 ? -1 : 1;
           az = 0;
