@@ -8,8 +8,10 @@ export const FAB = Object.fromEntries(FABLED.map((f) => [f.id, f]));
 /** Each creature's signature stage (the third), by its `sign`. */
 export const SIGNS = { coils: 'Coils', ink: 'Ink', bite: 'Bite-through' };
 export const FABLED_PHASES = ['', 'Hooked', 'Sounding', '', 'Breach', 'Final pull'];
-/** A Fabled fight's stage name. */
-export const phaseOf = (m) => (m.phase === 3 ? SIGNS[m.sign] : FABLED_PHASES[m.phase]);
+/** What the signature stage and its moves' alerts show while the creature is unnamed (fishloot.js namedLoss): the same cues, no names. */
+export const VEILED = { sign: 'Fighting back', coil: "It's pulling hard!", unwind: 'Freed!', ink: 'Lost sight!', cut: 'Line cut!' };
+/** A Fabled fight's stage name; the signature stage's is VEILED unless `named`. */
+export const phaseOf = (m, named = true) => (m.phase === 3 ? (named ? SIGNS[m.sign] : VEILED.sign) : FABLED_PHASES[m.phase]);
 
 /**
  * The fight's tuning. `F` the catch bar (fishloot.js FIGHT's fields). `head`: the pull turns every `every` s, under
