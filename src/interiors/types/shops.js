@@ -32,6 +32,7 @@ override({ test: (b) => SITES.has(b) && !OWNED.has(typeOf(b)) && !HOMES.test(b.n
       room.box(s, t, y, Math.max(wa, 0.01), Math.max(h, 0.01), Math.max(dd, 0.01), color, { rot, solid: !!o.solid, mat: o.mat || 'paint' });
     };
     let lights = 0;
+    const staffLook = { shirt: f.kind.tier === 3 ? '#3a4046' : f.look.fascia, pants: '#24282c' };
     const put = {
       box,
       light(a, d, y, o = {}) {
@@ -39,9 +40,10 @@ override({ test: (b) => SITES.has(b) && !OWNED.has(typeOf(b)) && !HOMES.test(b.n
         if (lights++ < 3) room.light(s, t, 0, { color: o.color, power: 0.5, range: 6, w: 0.9, d: 0.3 });
         else box(a, d, H - 0.08, 0.9, 0.04, 0.3, o.color || '#fff6e0', { mat: 'glow' });
       },
-      spot(kind, a, d, o = {}) {
+      spot(kind, a, d) {
+        if (kind !== 'counter') return;
         const [s, t] = at(a, d);
-        room.spot(kind, s, t, 0, { heading: (o.heading || 0) + rot, tag: f.shop.n });
+        room.spot(kind, s, t, 0, { heading: Math.atan2(f.nx, f.nz) + room.o.a, tag: staffLook });
       },
     };
     const { W, D } = u;
