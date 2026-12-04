@@ -16,7 +16,7 @@ const CLOSE_R = 48;
 const MAX_OPEN = 2;
 const REFRESH = 0.25;
 const STOREY = 4;
-const TREAD = { rise: 0.3, run: 0.35 };
+const TREAD = { rise: 0.3, run: 0.35, max: 4.5 };
 const CUT_N = 16;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
@@ -189,6 +189,7 @@ export class Interiors {
     if (e.frame) return e;
     const { b, rec } = e, o = frameOf(b.p);
     e.frame = o;
+    e.walled = (d) => this.walled(rec, d);
     const base = baseOf(b);
     e.H = b.H;
     const n = Math.max(1, Math.floor((b.H - 0.5) / STOREY));
@@ -221,8 +222,24 @@ export class Interiors {
 
   blockedOutside(rec, x, z) {
     const cx = (rec.minx + rec.maxx) / 2, cz = (rec.minz + rec.maxz) / 2, d = Math.hypot(x - cx, z - cz) || 1;
-    const other = this.physics.buildingAt(x + ((x - cx) / d) * 1.5, z + ((z - cz) / d) * 1.5);
-    return !!other && other !== rec;
+    const px = x + ((x - cx) / d) * 1.5, pz = z + ((z - cz) / d) * 1.5, other = this.physics.buildingAt(px, pz), y = heightAt(px, pz) + GROUND;
+    if (other && other !== rec) return true;
+    return this.walled(rec, { x, z, nx: (x - cx) / d, nz: (z - cz) / d, y });
+  }
+
+  /** Whether something other than the building's own shell (a landmark wall, a neighbour) stands in a door's way. */
+  walled(rec, d) {
+    let hit = false;
+    for (let r = -0.3; r <= 1.6; r += 0.3) {
+      const x = d.x + d.nx * r, z = d.z + d.nz * r;
+      this.physics.query(x - 0.4, z - 0.4, x + 0.4, z + 0.4, (b) => {
+        if (b !== rec && !b.open && b.top > d.y + 0.5 && b.m < d.y + 1.8 && this.physics.closest(b, x, z)[2] < (this.physics.contains(b, x, z) ? Infinity : 0.16)) hit = true;
+      });
+      colliders.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, (c) => {
+        if (!(c.f & MESH) && c.y1 > d.y + 0.5 && c.y0 < d.y + 1.8 && colliders.inside(c, x, z, 0.4)) hit = true;
+      }, SOLID);
+    }
+    return hit;
   }
 
   outsideGround(rec, x, z) {
@@ -296,8 +313,11 @@ export class Interiors {
         room.box(d.s + ns * 0.2, d.t + nt * 0.2, d.h, d.w + 0.24, 0.12, 0.62, COLORS.trim, { rot, outside: true });
         room.box(d.s + ns * 0.2, d.t + nt * 0.2, -0.02, d.w + 0.1, 0.04, 0.62, COLORS.steel, { rot, outside: true });
       }
-      const [ox, oz] = [d.x + d.nx * 0.7, d.z + d.nz * 0.7], g = heightAt(ox, oz) + GROUND, rise = room.y - g;
-      if (rise > 0.05 && rise < STEP + 0.4) {
+      // Steps down to the outside ground, as many treads as the drop at their foot needs, wrapping round the sides.
+      const drop = (r) => room.y - heightAt(d.x + d.nx * r, d.z + d.nz * r) - GROUND;
+      let rise = drop(0.7);
+      for (let k = 0; k < 2 && rise > 0.05; k++) rise = Math.max(rise, drop(1.3 + TREAD.run * Math.ceil(rise / TREAD.rise)));
+      if (rise > 0.05 && rise < TREAD.max) {
         const n = Math.ceil(rise / TREAD.rise);
         for (let k = 0; k < n; k++) {
           const top = (-rise * k) / n, out = 0.65 + (TREAD.run * k) / 2, w = d.w + 0.8 + TREAD.run * 2 * k, dep = 1.3 + TREAD.run * k;
@@ -338,7 +358,7 @@ export class Interiors {
         if (!(c.f & MESH) || c.y1 < d.y - 0.3 || c.y0 > d.y + d.h - 0.3) return;
         for (const u of [-hw, 0, hw]) {
           for (const v of [-0.6, 0, 0.6]) {
-            if (!colliders.inside(c, d.x + d.ex * u + d.nx * v, d.z + d.ez * u + d.nz * v)) continue;
+            if (!colliders.inside(c, d.x + d.ex * u + d.nx * v, d.z + d.ez * u + d.nz * v, 0.4)) continue;
             colliders.knock(c);
             st.knocked.add(c);
             return;

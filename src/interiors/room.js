@@ -83,7 +83,9 @@ export class Room {
     this.roof = entry.rec.H;
     this.fit = new Clip(this.ring);
     this.free = new WeakSet();
-    this.doors = entry.doors.map((d) => this.snap(d)).filter(Boolean);
+    const doors = entry.doors.map((d) => this.snap(d)).filter(Boolean), open = doors.filter((d) => !entry.walled?.(d));
+    if (!open.length && doors.length) open.push(this.freeDoor(doors[0], entry.walled) || doors[0]);
+    this.doors = open;
     this.parts = { paint: [], glow: [], glass: [] };
     this.props = new Map();
     this.slabs = [];
@@ -306,8 +308,8 @@ export class Room {
   }
 
   /** A ceiling light: a glowing panel plus one emitter (no real light). power 0 is glow-only. */
-  light(s, t, level = 0, { color = COLORS.glow, power = 0.6, range = 9, w = 1.2, d = 0.3 } = {}) {
-    const y = this.top(level) - 0.04;
+  light(s, t, level = 0, { color = COLORS.glow, power = 0.6, range = 9, w = 1.2, d = 0.3, drop = 0 } = {}) {
+    const y = this.top(level) - 0.04 - drop;
     this.box(s, t, y, w, 0.04, d, color, { mat: 'glow' });
     const [x, z] = this.at(s, t);
     this.emitters.push(addEmitter({ x, y: this.y + y, z, color, power, range, floor: this.y + this.ly(level), pool: range * 0.45, halo: 0, rank: 1 }));
@@ -333,6 +335,21 @@ export class Room {
     const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels, frame });
     if (d) this.doors.push(d);
     return d;
+  }
+
+  /** The clear spot on the footprint nearest a door that something outside blocks. */
+  freeDoor(d0, walled) {
+    const r = this.ring, n = r.length / 2;
+    let best = null;
+    for (let k = 0; k < n; k++) {
+      const a = k * 2, b = ((k + 1) % n) * 2, ds = r[b] - r[a], dt = r[b + 1] - r[a + 1], len = Math.hypot(ds, dt);
+      for (let u = d0.w / 2 + 0.4; u <= len - d0.w / 2 - 0.4; u += 2) {
+        const d = this.snap({ s: r[a] + (ds / len) * u, t: r[a + 1] + (dt / len) * u, w: d0.w, h: d0.h, panels: d0.panels, frame: d0.frame });
+        const d2 = d && (d.x - d0.x) ** 2 + (d.z - d0.z) ** 2;
+        if (d && (!best || d2 < best.d2) && !walled(d)) best = { d, d2 };
+      }
+    }
+    return best?.d;
   }
 
   snap(d) {

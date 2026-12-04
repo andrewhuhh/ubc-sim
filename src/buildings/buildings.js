@@ -4,14 +4,14 @@ import { GLASS, GLASS_GLSL, glassEmission } from '../render/glass.js';
 import { obb, at } from '../landmarks/landmarks.js';
 import { pointInRing } from '../world/physics.js';
 import { isClear } from '../world/clear.js';
-import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts, DECK, isDeck } from './buildkit.js';
+import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts, DECK, isDeck, decks } from './buildkit.js';
 import { colliders, ARCH, MESH, BRUSH } from '../world/colliders.js';
 import { tag } from '../world/props.js';
 import { TriBVH } from '../render/raymesh.js';
 import { facadeMaterial, shingleMaterial, withCut, GLOW, FACADE_STYLES, FLAG } from './facade.js';
 import { materialFor, skinFlag, skinnedMaterial } from './materials.js';
 import { buildHouse, flatHouse, houseRoof, gableRoof, hipRoof, gableFaces, hipFaces, facadeWalls } from './houses.js';
-import { heightAt, baseOf, PLINTH as FOOTING } from '../world/terrain.js';
+import { heightAt, baseOf, GROUND, PLINTH as FOOTING } from '../world/terrain.js';
 import { planStorefronts } from './storefronts.js';
 import { addEmitter } from '../render/emitters.js';
 import { tiled } from '../render/far.js';
@@ -63,6 +63,8 @@ const FRAME = { standard: '#ebe7dd', modern: '#cfcbc2', glass: '#3a3f44', gothic
 const DOOR_GLASS = new THREE.Color('#26313a');
 const STEP = new THREE.Color('#bdb9b0');
 const STEEL = new THREE.Color('#7d8084');
+/** A shopfront's sign band and awnings hang this far above the base; they are left off an edge where the ground rises into them. */
+const HEADROOM = 3.5;
 const WHITE = new THREE.Color('#ffffff');
 const AWNINGS = ['#8c2f2a', '#2f5d4a', '#23405f', '#b5822a', '#4a4a4a', '#7a3b5c', '#2d6f73'].map((c) => new THREE.Color(c));
 const BANDS = ['#2b2f33', '#e8e4da', '#3b2f2a', '#1f3a52', '#5b1f1f', '#d9d2c3'].map((c) => new THREE.Color(c));
@@ -433,7 +435,8 @@ function edgeFrame(p, q) {
   return { len, ux: dx / len, uz: dz / len, nx: dz / len, nz: -dx / len };
 }
 
-function entrance(T, p, e, u, style, plinthOut, wall) {
+function entrance(T, p, e, u, style, plinthOut, wall, gy = 0) {
+  const B = (x, z, ux, uz, y0, y1, ...rest) => box(T, x, z, ux, uz, y0 + gy, y1 + gy, ...rest);
   const gothic = style === 'gothic';
   const dw = gothic ? 2.0 : 2.4, dh = gothic ? 3.0 : 2.7;
   const frame = style === 'modern' ? wall.clone().multiplyScalar(0.92) : gothic ? wall.clone().multiplyScalar(1.12) : new THREE.Color(FRAME[style]);
@@ -441,19 +444,19 @@ function entrance(T, p, e, u, style, plinthOut, wall) {
   const fd = plinthOut + 0.26;
   for (const sg of [-1, 1]) {
     const [x, z] = X(sg * (dw / 2 + 0.15), fd / 2);
-    box(T, x, z, e.ux, e.uz, 0, dh + 0.32, 0.15, fd / 2, frame);
+    B(x, z, e.ux, e.uz, 0, dh + 0.32, 0.15, fd / 2, frame);
   }
   let [x, z] = X(0, fd / 2);
-  box(T, x, z, e.ux, e.uz, dh, dh + 0.32, dw / 2 + 0.3, fd / 2, frame);
+  B(x, z, e.ux, e.uz, dh, dh + 0.32, dw / 2 + 0.3, fd / 2, frame);
   [x, z] = X(0, plinthOut + 0.05);
-  box(T, x, z, e.ux, e.uz, 0, dh, dw / 2, 0.04, DOOR_GLASS);
+  B(x, z, e.ux, e.uz, 0, dh, dw / 2, 0.04, DOOR_GLASS);
   [x, z] = X(0, plinthOut + 0.09);
-  box(T, x, z, e.ux, e.uz, 0, dh, 0.035, 0.03, frame);
-  box(T, x, z, e.ux, e.uz, dh - 0.55, dh - 0.48, dw / 2, 0.03, frame);
+  B(x, z, e.ux, e.uz, 0, dh, 0.035, 0.03, frame);
+  B(x, z, e.ux, e.uz, dh - 0.55, dh - 0.48, dw / 2, 0.03, frame);
   [x, z] = X(0, fd + 0.45);
-  box(T, x, z, e.ux, e.uz, -FOOTING, 0.22, dw / 2 + 0.5, 0.45, STEP);
+  B(x, z, e.ux, e.uz, -FOOTING, 0.22, dw / 2 + 0.5, 0.45, STEP);
   if (gothic) {
-    const y0 = dh + 0.32, w = dw / 2 + 0.3, rise = w * 0.9;
+    const y0 = dh + 0.32 + gy, w = dw / 2 + 0.3, rise = w * 0.9;
     const A = X(-w, fd), B = X(w, fd), C = X(0, fd), A0 = X(-w, 0), B0 = X(w, 0), C0 = X(0, 0);
     T.tri([A[0], y0, A[1]], [B[0], y0, B[1]], [C[0], y0 + rise, C[1]], [e.nx, 0, e.nz], frame);
     const left = [[A[0], y0, A[1]], [C[0], y0 + rise, C[1]], [C0[0], y0 + rise, C0[1]], [A0[0], y0, A0[1]]];
@@ -469,7 +472,7 @@ function entrance(T, p, e, u, style, plinthOut, wall) {
     }
   } else {
     [x, z] = X(0, 0.85);
-    box(T, x, z, e.ux, e.uz, dh + 0.5, dh + 0.7, dw / 2 + 0.9, 0.85, frame, new THREE.Color('#8e8f8c'));
+    B(x, z, e.ux, e.uz, dh + 0.5, dh + 0.7, dw / 2 + 0.9, 0.85, frame, new THREE.Color('#8e8f8c'));
   }
 }
 
@@ -685,29 +688,26 @@ function campusRoof(rec) {
   return { o, hy, k, hip, faces };
 }
 
-// A parkade's open decks: a spandrel band at every deck edge with open gaps between, the slabs behind and a column every few metres.
+// A parkade's open decks: a spandrel band at every deck edge with open gaps between, the deck soffits and a column every few metres.
+// The parkade interior (interiors/types/parkade.js) lays the deck floors on buildkit.decks' tops.
 function openDecks(out, W, T, b, outer, holes, F, inside) {
-  const m = b.m || 0, H = b.H, n = Math.max(1, Math.floor((H - 1.2) / DECK));
+  const m = b.m || 0, H = b.H, base = baseOf(b), { g, n } = decks(b, (x, z) => heightAt(x, z) + GROUND - base);
   const cap = inside.clone().multiplyScalar(1.15), under = inside.clone().multiplyScalar(0.6);
   for (const ring of [outer, ...holes]) {
-    parapet(out, W, ring, m, 1.05, F, inside, cap, 0.05);
-    for (let i = 1; i < n; i++) parapet(out, W, ring, m + i * DECK - 0.55, 1.6, F, inside, cap, 0.05);
-    const lid = m + n * DECK - 0.55;
+    parapet(out, W, ring, m, g - m + 1.05, F, inside, cap, 0.05);
+    for (let i = 1; i < n; i++) parapet(out, W, ring, g + i * DECK - 0.55, 1.6, F, inside, cap, 0.05);
+    const lid = g + n * DECK - 0.55;
     if (H - lid > 0.6) parapet(out, W, ring, lid, H - lid, F, inside, cap, 0.05);
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i], q = ring[(i + 1) % ring.length], e = edgeFrame(p, q);
       const k = Math.max(1, Math.round(e.len / 8));
       for (let j = 0; j < k; j++) {
         const u = j * (e.len / k), d = 0.45;
-        box(T, p[0] + e.ux * u - e.nx * d, p[1] + e.uz * u - e.nz * d, e.ux, e.uz, m, H - 0.5, 0.22, 0.22, inside);
+        box(T, p[0] + e.ux * u - e.nx * d, p[1] + e.uz * u - e.nz * d, e.ux, e.uz, g, H - 0.5, 0.22, 0.22, inside);
       }
     }
   }
-  for (let i = 1; i <= n; i++) {
-    const y = i < n ? m + i * DECK : H;
-    if (i < n) fillRing(T, outer, holes, y - 0.06, inside);
-    fillRing(T, outer, holes, y - 0.36, under, DOWN);
-  }
+  for (let i = 1; i <= n; i++) fillRing(T, outer, holes, (i < n ? g + i * DECK : H) - 0.4, under, DOWN);
 }
 
 function campus(rec, out, ctx) {
@@ -752,9 +752,10 @@ function campus(rec, out, ctx) {
       const p = outer[c.i], e = edgeFrame(p, outer[(c.i + 1) % outer.length]);
       const n = Math.floor(e.len / bay);
       const u = n > 0 ? (Math.floor(n / 2) + 0.5) * (e.len / n) : e.len / 2;
-      entrance(T, p, e, u, style, pout, rec.near);
+      const gy = Math.max(0, heightAt(p[0] + e.ux * u + e.nx * 1.2, p[1] + e.uz * u + e.nz * 1.2) - baseOf(b));
+      entrance(T, p, e, u, style, pout, rec.near, gy);
       doors.push({ i: c.i, u });
-      const d = pout + 0.75, y = baseOf(b);
+      const d = pout + 0.75, y = baseOf(b) + gy;
       out.lights.push({ x: p[0] + e.ux * u + e.nx * d, y: y + 2.75, z: p[1] + e.uz * u + e.nz * d, color: '#ffd6a6', power: 0.6, range: 7, floor: y + 0.22, pool: 2.2, halo: 0.45, rank: 0.8 });
     }
   }
@@ -810,9 +811,11 @@ function campus(rec, out, ctx) {
         const corners = [X(-hw, deep), X(hw, deep), X(0, deep / 2)];
         if (corners.some(([x, z]) => pointInRing(flat, x, z) || ctx.inside(x, z) || ctx.roadEdge(x, z) < 2)) continue;
         if (!pointInRing(flat, ...X(0, -0.3))) continue;
+        const ground = Math.max(...corners.map(([x, z]) => heightAt(x, z))) - baseOf(b);
         for (let fl = 1; fl < floors; fl++) {
           const y = gh + (fl - 1) * fh;
           if (y + 1.2 > H) break;
+          if (y - 0.18 < ground + 2.2) continue;
           box(T, ...X(0, deep / 2), e.ux, e.uz, y - 0.18, y, hw, deep / 2, slabCol);
           for (const [s0, s1, d0, d1] of [[-hw, hw, deep - 0.04, deep - 0.04], [-hw + 0.04, -hw + 0.04, 0, deep], [hw - 0.04, hw - 0.04, 0, deep]]) {
             const len = Math.hypot(s1 - s0, d1 - d0), along = s0 !== s1;
@@ -834,6 +837,9 @@ function campus(rec, out, ctx) {
       if (e.len < 5 || ctx.inside(mx, mz) || ctx.roadDist(mx, mz) > 30) return;
       if (rec.fronts?.some(([x, z]) => Math.abs((x - p[0]) * e.nx + (z - p[1]) * e.nz) < 1.5 && (x - p[0]) * e.ux + (z - p[1]) * e.uz > -1 && (x - p[0]) * e.ux + (z - p[1]) * e.uz < e.len + 1)) return;
       const X = (s, d) => [p[0] + e.ux * s + e.nx * d, p[1] + e.uz * s + e.nz * d];
+      let hi = 0;
+      for (let s = 0; s <= e.len; s += 2) hi = Math.max(hi, heightAt(...X(s, 1.5)) - baseOf(b));
+      if (hi > sg - HEADROOM) return;
       box(T, ...X(e.len / 2, pout + 0.12), e.ux, e.uz, sg - 0.42, sg + 0.28, e.len / 2 - 0.15, 0.12, band);
       const n = Math.max(1, Math.floor(e.len / bay)), step = e.len / n;
       for (let k = 0; k < n; k++) {
