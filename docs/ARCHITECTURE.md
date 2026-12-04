@@ -209,7 +209,7 @@ The killcam (`allowed`) and the plant key in the keydown handler have their own 
 
 While any focused view is up (a table, a held object other than the phone, Parcels, the route-board panel, a fishing field guide, a residence lobby sheet, the killcam, or reeling in a fish), `focused()` in `main.js` puts `focus-view` on the body, which hides every world label layer (`#labels`, `#npc-tags`, `.venue-tags`, `#social-tags`, friend and waypoint arrows) and the local name tag. A new focused view adds its condition to `focused()`; a new world label layer adds itself to the `focus-view` rule in `style.css`. The same flag (outside the killcam) fades paint out over 0.4 s and then hides it (`veilPaint` in `render/decals.js` drives `PAINT_SHOW`, which every `Splats` and body paint shader multiplies by) and fades other players' avatars out (`RemotePlayers.veil`), except the ids the active table's optional `company()` returns. NPCs stay.
 
-Guided tips (`ui/tips.js`) live in the panel or HUD that triggered them. The owner calls `show` on entry and `hide` on context exit; tips are remembered when shown, never queued. Put reference material in the phone’s Tips app (`ui/phone/tipsguide.js`), which loads only on request. See the [audit and placement rules](TUTORIALS.md).
+Guided tips (`ui/tips.js`) live in the panel or HUD that triggered them. The owner calls `show` on entry and `hide` on context exit; tips are remembered when shown, never queued. Put reference material in the phone’s Tips app (`ui/phone/tipsguide.js`), which loads only on request. Placement rules are in [TUTORIALS.md](TUTORIALS.md).
 
 ### First-person body (`player/camera.js`)
 
@@ -384,7 +384,7 @@ The localStorage keys and multiplayer message types are listed with their module
 
 ## UI rules
 
-The scales, roles and component anatomy are in [UI-SYSTEM.md](UI-SYSTEM.md); the audit behind them is [UI-AUDIT.md](UI-AUDIT.md).
+The scales, roles and component anatomy are in [UI-SYSTEM.md](UI-SYSTEM.md), and the findings still open are in [UI-AUDIT.md](UI-AUDIT.md).
 
 - Build new UI from the kit: the base controls in `ui.css`, the components and layout templates in `src/ui/kit/kit.css`, and `ui-kit.html` to see them. Close buttons sit inside the card (`.ui-x.in`); popovers and dialogs go through `ui/kit/overlay.js`; JS enter and exit animations go through `ui/kit/motion.js`.
 - Every size, colour, layer and timing comes from `src/ui/kit/tokens.css`, which `index.html` loads before any other stylesheet. Use the token, or add one there; don't write a raw value in feature CSS. `node tools/ui-check.mjs` enforces this for font sizes and families, durations, easings, z-index layers, spacing, offsets, sizes, radii and colours, fails on a `var(--ui-*)` nothing defines, and fails text under WCAG AA contrast on the background its rule sets (UI-SYSTEM.md, Contrast).
