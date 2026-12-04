@@ -73,17 +73,14 @@ export function T(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   return new THREE.Matrix4().compose(tmpP.set(x, y, z), tmpQ.setFromEuler(tmpE.set(rx, ry, rz)), tmpS.set(sx, sy, sz));
 }
 
-/** Each footprint edge with its outward normal (from the ring's winding, so concave footprints face out too). */
 export function edges(p) {
-  const n = p.length / 2, out = [];
-  let area = 0;
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
-  const w = area > 0 ? 1 : -1;
+  const [cx, cz] = mean(p), n = p.length / 2, out = [];
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, len = Math.hypot(dx, dz);
     if (len < 1) continue;
     const ux = dx / len, uz = dz / len, mx = ax + dx / 2, mz = az + dz / 2;
-    const nx = uz * w, nz = -ux * w;
+    let nx = -uz, nz = ux;
+    if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
     out.push({ len, ux, uz, nx, nz, mx, mz, ry: Math.atan2(-uz, ux) });
   }
   return out;

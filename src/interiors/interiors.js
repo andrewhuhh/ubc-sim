@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
 import { STEP } from '../world/physics.js';
 import { heightAt, baseOf, GROUND } from '../world/terrain.js';
-import { colliders, ARCH } from '../world/colliders.js';
+import { colliders } from '../world/colliders.js';
 import { own, release } from '../world/owner.js';
 import { bindings as K } from '../core/bindings.js';
 import { typeOf, layoutFor } from './templates.js';
@@ -212,8 +212,6 @@ export class Interiors {
       }
     }
     e.y = top + GROUND;
-    e.H = Math.max(2.8, rec.H - e.y);
-    e.levels = e.levels.filter((y, i) => i === 0 || y < e.H - 2.2);
     e.doors = doors.map((d) => ({ x: d.x, z: d.z, w: DOOR.w, h: DOOR.h }));
     return e;
   }
@@ -273,7 +271,6 @@ export class Interiors {
     st.group.add(st.panels);
     this.scene.add(st.group);
     e.rec.open = true;
-    e.rec.doors = st.doors;
     e.spots = st.spots;
     this.open.set(e.rec, st);
     this.posePanels(st, 0);
@@ -281,22 +278,20 @@ export class Interiors {
     for (const fn of this.listeners.open) fn(e, st);
   }
 
-  /** Door frames (a storefront door brings its own), the outside stoop up to the floor and its step. */
+  /** Door frames, the outside stoop up to the floor and its step. */
   frames(room) {
     for (const d of room.doors) {
       const rot = Math.atan2(-d.et, d.es), ns = -d.et, nt = d.es;
-      if (d.frame) {
-        for (const side of [-1, 1]) {
-          const u = side * (d.w / 2 + 0.06);
-          room.box(d.s + d.es * u + ns * 0.2, d.t + d.et * u + nt * 0.2, 0, 0.12, d.h + 0.12, 0.62, COLORS.trim, { rot, outside: true });
-        }
-        room.box(d.s + ns * 0.2, d.t + nt * 0.2, d.h, d.w + 0.24, 0.12, 0.62, COLORS.trim, { rot, outside: true });
-        room.box(d.s + ns * 0.2, d.t + nt * 0.2, -0.02, d.w + 0.1, 0.04, 0.62, COLORS.steel, { rot, outside: true });
+      for (const side of [-1, 1]) {
+        const u = side * (d.w / 2 + 0.06);
+        room.box(d.s + d.es * u + ns * 0.2, d.t + d.et * u + nt * 0.2, 0, 0.12, d.h + 0.12, 0.62, COLORS.trim, { rot });
       }
+      room.box(d.s + ns * 0.2, d.t + nt * 0.2, d.h, d.w + 0.24, 0.12, 0.62, COLORS.trim, { rot });
+      room.box(d.s + ns * 0.2, d.t + nt * 0.2, -0.02, d.w + 0.1, 0.04, 0.62, COLORS.steel, { rot });
       const [ox, oz] = [d.x + d.nx * 0.7, d.z + d.nz * 0.7], g = heightAt(ox, oz) + GROUND, rise = room.y - g;
       if (rise > 0.05 && rise < STEP + 0.4) {
-        room.box(d.s - ns * 0.65, d.t - nt * 0.65, -rise - 0.3, d.w + 0.8, rise + 0.3, 1.3, COLORS.concrete, { rot, outside: true });
-        room.solid(d.s - ns * 0.65, d.t - nt * 0.65, -rise - 0.3, 0, d.w + 0.8, 1.3, rot, ARCH, true);
+        room.box(d.s - ns * 0.65, d.t - nt * 0.65, -rise - 0.3, d.w + 0.8, rise + 0.3, 1.3, COLORS.concrete, { rot });
+        room.solid(d.s - ns * 0.65, d.t - nt * 0.65, -rise - 0.3, 0, d.w + 0.8, 1.3, rot);
       }
     }
   }
@@ -327,7 +322,6 @@ export class Interiors {
     this.scene.remove(st.group);
     st.group.traverse((o) => { if (o.isMesh && !o.userData.shared && o.geometry !== this.panelGeo) o.geometry.dispose(); });
     st.e.rec.open = false;
-    st.e.rec.doors = null;
     st.e.spots = null;
     this.open.delete(st.e.rec);
     if (this.inside === st.e) this.inside = null;
