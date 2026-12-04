@@ -9,6 +9,7 @@ import { withGlass } from '../render/glass.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
+import { prepareBlvd, addBlvd } from './blvd.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
 
@@ -210,10 +211,11 @@ addLandmarks.prepare = (data) => {
 
   prepareNitobe(data);
   prepareAsianGarden(data);
+  plan.blvd = prepareBlvd(data);
 
   return {
     style: (b) => b.st || null,
-    skip: (b) => !!b.skip,
+    skip: (b) => !!b.skip || !!b.shell,
     labelHeight: (b) => b.lh || b.H,
   };
 };
@@ -736,6 +738,7 @@ export function addLandmarks({ data, group, paint }) {
 
   for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
+  const blvd = addBlvd({ list: plan.blvd, group, paint });
 
   return {
     update(dt, time, hour, focus) {
@@ -745,6 +748,7 @@ export function addLandmarks({ data, group, paint }) {
     setGlow(v) {
       clockFace.emissiveIntensity = v * 1.4;
       if (fountain) fountain.setGlow(v);
+      blvd.setGlow(v);
     },
     fountain: fountain && fountain.physics,
   };

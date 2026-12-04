@@ -34,7 +34,7 @@ function nearestEdges(b, x, z) {
 }
 
 export function planStorefronts(data) {
-  const blds = data.buildings.filter((b) => !(b.m > 0.5) && b.H >= 4 && !b.skip && b.k !== 'roof' && b.k !== 'house');
+  const blds = data.buildings.filter((b) => !(b.m > 0.5) && b.H >= 4 && !b.skip && !b.shell && b.k !== 'roof' && b.k !== 'house');
   const box2 = blds.map((b) => {
     let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
     for (let i = 0; i < b.p.length; i += 2) { minx = Math.min(minx, b.p[i]); maxx = Math.max(maxx, b.p[i]); minz = Math.min(minz, b.p[i + 1]); maxz = Math.max(maxz, b.p[i + 1]); }
