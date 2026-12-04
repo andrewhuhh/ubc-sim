@@ -67,7 +67,11 @@ const WHITE = new THREE.Color('#ffffff');
 const AWNINGS = ['#8c2f2a', '#2f5d4a', '#23405f', '#b5822a', '#4a4a4a', '#7a3b5c', '#2d6f73'].map((c) => new THREE.Color(c));
 const BANDS = ['#2b2f33', '#e8e4da', '#3b2f2a', '#1f3a52', '#5b1f1f', '#d9d2c3'].map((c) => new THREE.Color(c));
 
+const STOREY = 3.0;
+const isDeck = (b) => b.k === 'parking' || b.a === 'parking';
+
 function styleFor(b, r, home) {
+  if (isDeck(b)) return 'standard';
   if (b.n) for (const [re, s] of STYLE_RULES) if (re.test(b.n)) return s;
   if (home) return 'house';
   if (b.mt && MATERIAL_STYLES[b.mt]) return MATERIAL_STYLES[b.mt];
@@ -667,7 +671,7 @@ function facadeSpec(rec, r) {
     gh = m;
     fh = (H - m) / floors;
   }
-  const plain = H - m < 2.4 || H < 3;
+  const plain = H - m < 2.4 || H < 3 || isDeck(b);
   const brick = style === 'standard' && (/9c624f|cdbfa6/.test(wall.getHexString()) || b.mt === 'brick');
   const store = !res && m < 0.5 && floors > 1 && gh >= 3.4 && style !== 'gothic' && r() < 0.75;
   const alt = style === 'standard' ? brick : style === 'modern' ? r() < 0.35 : false;
@@ -681,6 +685,31 @@ function campusRoof(rec) {
   const hip = rec.pitched.hip || b.rs === 'hipped' || b.rs === 'pyramidal';
   const { faces } = hip ? hipFaces(-o.L / 2, o.L / 2, 0, hy, b.H, k, 0.4, true) : gableFaces(-o.L / 2, o.L / 2, 0, hy, b.H, k, 0.4, 0.3, true);
   return { o, hy, k, hip, faces };
+}
+
+// A parkade's open decks: a spandrel band at every deck edge with open gaps between, the slabs behind and a column every few metres.
+function openDecks(out, W, T, b, outer, holes, F, inside) {
+  const m = b.m || 0, H = b.H, n = Math.max(1, Math.floor((H - 1.2) / STOREY));
+  const cap = inside.clone().multiplyScalar(1.15), under = inside.clone().multiplyScalar(0.6);
+  for (const ring of [outer, ...holes]) {
+    parapet(out, W, ring, m, 1.05, F, inside, cap, 0.05);
+    for (let i = 1; i < n; i++) parapet(out, W, ring, m + i * STOREY - 0.55, 1.6, F, inside, cap, 0.05);
+    const lid = m + n * STOREY - 0.55;
+    if (H - lid > 0.6) parapet(out, W, ring, lid, H - lid, F, inside, cap, 0.05);
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i], q = ring[(i + 1) % ring.length], e = edgeFrame(p, q);
+      const k = Math.max(1, Math.round(e.len / 8));
+      for (let j = 0; j < k; j++) {
+        const u = j * (e.len / k), d = 0.45;
+        box(T, p[0] + e.ux * u - e.nx * d, p[1] + e.uz * u - e.nz * d, e.ux, e.uz, m, H - 0.5, 0.22, 0.22, inside);
+      }
+    }
+  }
+  for (let i = 1; i <= n; i++) {
+    const y = i < n ? m + i * STOREY : H;
+    if (i < n) fillRing(T, outer, holes, y - 0.06, inside);
+    fillRing(T, outer, holes, y - 0.36, under, DOWN);
+  }
 }
 
 function campus(rec, out, ctx) {
@@ -713,7 +742,8 @@ function campus(rec, out, ctx) {
     T.ex = undefined;
     parapet(out, W, outer, podTop, 1.0, F, inside, new THREE.Color(FRAME[style]), 0.05);
   } else {
-    for (const ring of [outer, ...holes]) facadeWalls(W, ring, m, H, F);
+    if (isDeck(b)) openDecks(out, W, T, b, outer, holes, F, inside);
+    else for (const ring of [outer, ...holes]) facadeWalls(W, ring, m, H, F);
   }
   if (m < 0.5) for (const ring of [outer, ...holes]) band(T, ring, offsetRing(ring, pout), -FOOTING, ph, plinth, plinth.clone().multiplyScalar(1.08));
   else fillRing(T, outer, holes, m, inside, DOWN);
@@ -858,7 +888,7 @@ function campus(rec, out, ctx) {
     const cap = style === 'modern' ? rec.near.clone().multiplyScalar(1.04) : new THREE.Color(style === 'glass' ? '#5d666c' : '#3f3b37');
     for (const ring of [top, ...topHoles]) parapet(out, W, ring, H, style === 'modern' ? 0.55 : 0.6, F, inside, cap, 0.05);
   }
-  if (H > 6 && area > 120) {
+  if (H > 6 && area > 120 && !isDeck(b)) {
     const o = obb(b.p);
     if (floors >= 4 && area > 400) {
       const [x, z] = at(o, (r() - 0.5) * o.L * 0.3, (r() - 0.5) * o.W * 0.3);
@@ -914,12 +944,12 @@ export function addBuildings({ data, group, renderer, special, lots }) {
     const Wb = Wf[style === 'house' ? 'standard' : style], w0 = Wb.a.position.length, r0 = Rf.a.position.length;
     farPrism(Wf, Rf, {
       outer: b.p, holes: b.h || [], m, H: b.H, style, wall, roof, seed: b.id * 31 + 7,
-      plain: m > 0.5 || kind === 'roof' || kind === 'bridge' || b.H < 3,
+      plain: m > 0.5 || kind === 'roof' || kind === 'bridge' || b.H < 3 || isDeck(b),
       crenel: style === 'gothic',
     });
     const small = b.H <= 8 && area < 450 && !b.st && m < 0.5;
     const pitched = (style === 'house' || (small && style === 'standard') || (PITCHED.has(b.rs) && m < 0.5 && !b.st)) ? farPitched(Rf, b, r) : null;
-    if (!pitched && b.H > 6 && !b.st && (style === 'standard' || style === 'modern' || style === 'glass')) roofUnits(Rf, toRing(b.p), (b.h || []).map((h) => toRing(h, false)), b.H, r, Math.min(6, Math.floor(area / 500)));
+    if (!pitched && b.H > 6 && !b.st && !isDeck(b) && (style === 'standard' || style === 'modern' || style === 'glass')) roofUnits(Rf, toRing(b.p), (b.h || []).map((h) => toRing(h, false)), b.H, r, Math.min(6, Math.floor(area / 500)));
     if (b.sup?.length) supports(Rf, b, b.k === 'roof' ? STEEL : wall.clone().multiplyScalar(0.92));
     Wb.lift(w0, baseOf(b));
     Rf.lift(r0, baseOf(b));

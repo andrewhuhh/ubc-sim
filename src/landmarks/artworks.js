@@ -335,27 +335,35 @@ export function addArtworks({ data, group, paint }) {
         F(box(0.3, 0.12, 0.12, sx * 1.25, 4.4, 0.02, 0, 0, sx * -0.35), TEAL);
       }
     } else if (name === 'Reconciliation Pole') {
-      const F = frame(p.x, p.z, yawTo(-319, 120));
-      pole(F, 16.8, 0.55, [{ y: 1.6, s: 1.0 }, { y: 4.4, s: 1.1, ears: CEDAR }, { y: 12.0, s: 0.8 }, { y: 15.9, s: 0.55, mouth: CEDAR }], '#9a6a45');
-      for (const sx of [-1, 1]) F(ball(0.28, sx * 0.5, 3.3, 0.45), '#9a6a45');
-      F(box(1.5, 1.1, 0.5, 0, 7.6, 0.55), '#7f5638');
-      F(place(new THREE.CylinderGeometry(0.01, 0.95, 0.5, 4, 1), 0, 8.4, 0.55, 0, Math.PI / 4, 0, 1, 1, 0.45), '#6b472e');
-      for (let i = 0; i < 4; i++) F(box(0.18, 0.28, 0.06, -0.5 + i * 0.33, 7.5, 0.82), '#2a2420');
-      for (let i = 0; i < 4; i++) {
-        const sx = -0.42 + i * 0.28;
-        F(ball(0.12, sx, 9.75, 0.5), '#9a6a45');
-        F(limb([sx - 0.14, 9.45, 0.5], [sx + 0.14, 9.45, 0.5], 0.05), '#9a6a45');
+      const F = frame(p.x, p.z, yawTo(-319, 120)), W = '#8c8476', D = '#6b6457', G = '#4a453d';
+      F(cyl(0.45, 0.55, 16.8, 0, 8.4, 0, 12), W);
+      F.cyl(0, 0, 0.55, -0.3, 16.8);
+      for (const [y0, y1] of [[0.4, 3.0], [3.4, 6.4], [9.0, 11.6], [12.0, 14.6], [15.0, 16.4]]) {
+        const r = 0.55 - ((y0 + y1) / 2 / 16.8) * 0.1 + 0.04;
+        F(cyl(r, r, y1 - y0, 0, (y0 + y1) / 2, 0.04, 12), W);
+        F(cyl(r + 0.02, r + 0.02, 0.08, 0, y1, 0.04, 12), G);
+        F(box(r * 1.1, 0.06, 0.06, 0, y0 + (y1 - y0) * 0.62, r + 0.02), G);
+        for (const sx of [-1, 1]) F(box(0.06, (y1 - y0) * 0.55, 0.06, sx * r * 0.45, (y0 + y1) / 2, r * 0.92), G);
       }
+      F(box(1.5, 1.1, 0.5, 0, 7.6, 0.55), D);
+      F(place(new THREE.CylinderGeometry(0.01, 0.95, 0.5, 4, 1), 0, 8.4, 0.55, 0, Math.PI / 4, 0, 1, 1, 0.45), '#5f584c');
+      for (let i = 0; i < 4; i++) F(box(0.18, 0.28, 0.06, -0.5 + i * 0.33, 7.5, 0.82), G);
       const rr = rng(9);
       for (let i = 0; i < 70; i++) {
         const a = (rr() - 0.5) * 2.2, y = 5.5 + rr() * 9;
         F(box(0.05, 0.05, 0.03, Math.sin(a) * 0.53, y, Math.cos(a) * 0.53, 0, a), '#c27a3e', true);
       }
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + 0.3;
-        F(ball(0.17, Math.sin(a) * 0.38, 17.05, Math.cos(a) * 0.38), '#9a6a45');
+      for (const sx of [-1, 1]) {
+        F(box(1.25, 0.42, 0.1, sx * 0.85, 16.75, 0.15, 0, 0, sx * 0.38), W);
+        F(box(0.95, 0.08, 0.12, sx * 0.9, 16.62, 0.17, 0, 0, sx * 0.38), G);
       }
+      F(cyl(0.3, 0.42, 0.7, 0, 17.0, 0.05, 10), W);
       F(cyl(0.65, 0.65, 0.04, 0, -0.08, 1.4, 20), '#7a5a33', true);
+      F(cyl(1.9, 2.0, 0.08, 0, 0.0, 0, 28), '#e6e2d8');
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2, r = 1.3 + rr() * 0.6;
+        F(ball(0.09 + rr() * 0.06, Math.sin(a) * r, 0.07, Math.cos(a) * r, 1.2, 0.6, 1), '#f1eee6');
+      }
     } else if (/qiyǝplenǝxʷ/.test(name)) {
       const F = frame(p.x, p.z, yawTo(-672, -1000));
       F(cyl(0.48, 0.55, 12.5, 0, 6.25, 0, 10), CEDAR);
@@ -424,20 +432,27 @@ export function addArtworks({ data, group, paint }) {
       }
     } else if (name === 'Tuning Fork') {
       const F = frame(p.x, p.z, 0.65);
-      F(box(1.4, 0.6, 0.5, 0, 0.3, 0), CORTEN, true);
-      for (const sx of [-1, 1]) for (let i = 0; i < 14; i++) {
-        const t = i / 13;
-        F(box(0.85, 0.5, 0.16, sx * (0.4 + t * 0.35), 0.85 + i * 0.47, sx * t * 0.3, 0, sx * t * 1.4, 0), i % 2 ? CORTEN : '#7a4126', true);
+      F(box(1.1, 0.1, 0.55, 0, 0.05, 0), '#5c3a24', true);
+      for (const sx of [-1, 1]) {
+        const pts = [[0.19, 0], [0.19, 2.4], [0.3, 2.85], [0.7, 3.3], [0.6, 3.75], [0, 4.05], [-0.2, 4.45], [-0.2, sx < 0 ? 6.75 : 7.0]];
+        const curve = new THREE.CatmullRomCurve3(pts.map(([x, y], i) => new THREE.Vector3(sx * x, y, i === 5 ? sx * 0.13 : 0)));
+        F(new THREE.TubeGeometry(curve, 44, 0.19, 4, false), CORTEN, true);
       }
-      F.obb(0, 0, 1.1, 0.45, -0.2, 7, POST);
+      F.obb(0, 0, 0.85, 0.3, -0.2, 7, POST);
     } else if (name === 'Wood for the People') {
       const w = wall(12), r = rng(31);
       const F = w ? frame(w.px + w.nx * 0.5, w.pz + w.nz * 0.5, Math.atan2(w.nx, w.nz)) : frame(p.x, p.z, 0);
-      for (let row = 0; row < 7; row++) for (let i = 0; i < 13 - Math.max(0, row - 4); i++) {
-        const d = 0.26 + r() * 0.04;
-        F(cyl(d / 2, d / 2, 0.5, -1.7 + i * 0.27 + (row % 2) * 0.13, 0.13 + row * 0.25, 0, 6, Math.PI / 2, 0, r()), r() < 0.5 ? '#a49a8a' : '#968b7a');
+      F(box(5.3, 0.14, 0.75, 0, 0.07, 0), '#b9b5ad');
+      for (let i = 0; i < 18; i++) {
+        const t = (i + 0.5) / 18, rows = Math.max(2, Math.round(2 + 4.2 * Math.sin(Math.PI * Math.pow(t, 0.8)) + (r() - 0.5)));
+        F(box(0.3, rows * 0.22, 0.5, -2.4 + i * 0.28, 0.14 + rows * 0.11, -0.03), '#a7a297');
+        for (let row = 0; row < rows; row++) {
+          const d = 0.36 + r() * 0.08, x = -2.4 + i * 0.28 + (row % 2) * 0.14;
+          if (x > 2.45) continue;
+          F(cyl(d / 2, d / 2, 0.55 + r() * 0.12, x, 0.28 + row * 0.22, 0.02, 3, Math.PI / 2, 0, r() * Math.PI * 2), r() < 0.5 ? '#c9c5bc' : '#b5b0a6');
+        }
       }
-      F.obb(0, 0, 1.85, 0.27, -0.2, 1.8);
+      F.obb(0, 0, 2.6, 0.38, -0.2, 1.75);
     } else if (name === 'Man about to Plant Alfalfa') {
       const yaw = yawTo(-500, -64), F = frame(p.x, p.z, yaw);
       F(box(1.0, 0.2, 0.8, 0, 0.0, 0), '#7d7b77');
@@ -512,29 +527,66 @@ export function addArtworks({ data, group, paint }) {
       F(place(new THREE.ConeGeometry(0.14, 0.32, 6), 0, 1.47, 0.12, Math.PI, 0, 0), '#4f3d28', true);
       F.obb(0, 0, 0.32, 0.32, -0.2, 1.9);
     } else if (p.t === 'stone') {
-      const F = frame(p.x, p.z, 0.4);
-      F(box(1.6, 0.25, 1.6, 0, 0.0, 0), '#8e8a82');
-      for (const sx of [-1, 1]) F(box(0.18, 1.9, 0.18, sx * 0.75, 0.95, 0), '#2f3033');
-      F(box(1.75, 0.18, 0.24, 0, 1.95, 0), '#2f3033');
-      F(lathe([[0.02, 0], [0.55, 0], [0.5, 0.15], [0.42, 0.8], [0.3, 1.05], [0.02, 1.12]], 14, 0, 0.75, 0), '#4b4f52', true);
-      F.obb(0, 0, 0.85, 0.6, -0.2, 2.05);
+      const F = frame(p.x, p.z, 0.4), PIER = '#e4e1da', RED = '#a8322a';
+      F(box(4.2, 0.12, 3.0, 0, 0.0, 0), '#cfcac0', 'stone');
+      for (const sx of [-1, 1]) {
+        F(box(0.62, 0.3, 0.62, sx * 1.15, 0.2, 0), PIER);
+        F(box(0.52, 2.95, 0.52, sx * 1.15, 1.8, 0), PIER);
+        F(box(0.62, 0.14, 0.62, sx * 1.15, 3.33, 0), PIER);
+        F(box(0.44, 0.22, 0.44, sx * 1.15, 3.5, 0), PIER);
+        F(box(0.2, 0.32, 0.02, sx * 1.15, 2.2, 0.27), '#f6f4ee');
+        F.obb(sx * 1.15, 0, 0.31, 0.31, -0.2, 3.6);
+      }
+      F(box(3.3, 0.2, 0.22, 0, 2.62, 0), RED, true);
+      F(box(0.3, 0.32, 0.3, 0, 2.86, 0), RED, true);
+      F(box(0.12, 0.3, 0.12, 0, 2.38, 0), RED, true);
+      F(lathe([[0.01, 1.32], [0.36, 1.28], [0.43, 1.1], [0.42, 0.6], [0.47, 0.12], [0.5, 0], [0.44, 0.0], [0.01, 0.02]], 16, 0, 0.92, 0), '#5d8a7f', true);
+      for (const y of [1.45, 1.9]) F(cyl(0.445, 0.445, 0.05, 0, y, 0, 16), '#4f786e', true);
+      F(cyl(0.6, 0.45, 0.22, 0, 0.17, 0, 18), '#bdb8ae', 'stone');
+      F(cyl(0.46, 0.46, 0.02, 0, 0.28, 0, 18), '#8f8b83');
+      F.cyl(0, 0, 0.5, 0.9, 2.3, ARCH);
     } else if (/bell/i.test(name)) {
-      const F = frame(p.x, p.z, yawTo(-985, -700));
-      F(box(3.6, 0.5, 3.6, 0, 0.05, 0), '#9d978b');
+      const F = frame(p.x, p.z, yawTo(-985, -700)), CEDAR_Y = '#d6b27c', BEAM = '#c49a62', TILE = '#5d6166', RIDGE = '#44484c';
+      F(box(5.6, 0.3, 5.6, 0, 0.0, 0), '#b9b3a6');
+      F(box(5.2, 0.04, 5.2, 0, 0.17, 0), '#d8d2c4');
       for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-        F(box(0.26, 3.4, 0.26, sx * 1.25, 2.0, sz * 1.25, sz * 0.05, 0, -sx * 0.05), '#c9a36b');
-        F.obb(sx * 1.25, sz * 1.25, 0.15, 0.15, -0.2, 3.7, POST);
+        F(box(0.24, 3.1, 0.24, sx * 1.05, 1.7, sz * 1.05, -sz * 0.035, 0, sx * 0.035), CEDAR_Y);
+        F(box(0.34, 0.22, 0.34, sx * 1.12, 3.28, sz * 1.12), BEAM);
+        F.obb(sx * 1.05, sz * 1.05, 0.14, 0.14, -0.2, 3.3, POST);
       }
-      for (const y of [1.0, 3.4]) for (const sx of [-1, 1]) {
-        F(box(2.8, 0.2, 0.2, 0, y, sx * 1.25), '#b8915a');
-        F(box(0.2, 0.2, 2.8, sx * 1.25, y, 0), '#b8915a');
+      for (const y of [1.0, 2.75]) for (const sx of [-1, 1]) {
+        F(box(2.6, 0.18, 0.14, 0, y, sx * (1.1 - y * 0.02)), BEAM);
+        F(box(0.14, 0.18, 2.6, sx * (1.1 - y * 0.02), y, 0), BEAM);
       }
-      F(place(new THREE.CylinderGeometry(0.6, 2.7, 1.0, 4), 0, 4.1, 0, 0, Math.PI / 4, 0), '#4b4e52');
-      F(place(new THREE.CylinderGeometry(0.05, 0.62, 0.6, 4), 0, 4.85, 0, 0, Math.PI / 4, 0), '#4b4e52');
-      for (const sx of [-1, 1]) F(box(0.3, 0.3, 4.0, sx * 1.85, 3.65, 0, 0, 0, sx * 0.25), '#4b4e52');
-      F(lathe([[0.01, 0.95], [0.34, 0.9], [0.42, 0.45], [0.55, 0], [0.5, -0.02], [0.01, 0]], 14, 0, 2.2, 0), '#5c4a2c', true);
-      F(cyl(0.12, 0.12, 1.4, 0.95, 2.6, 0, 6, 0, 0, Math.PI / 2), '#b8915a');
-      F.cyl(0, 0, 1.7, 3.4, 4.6, ARCH);
+      for (const sx of [-1, 1]) F(box(2.9, 0.22, 0.22, 0, 3.45, sx * 0.55), BEAM);
+      F(place(new THREE.CylinderGeometry(1.75, 3.15, 1.1, 4, 1), 0, 4.1, 0, 0, Math.PI / 4, 0, 1, 1, 0.9), TILE);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) F(box(0.5, 0.1, 0.5, sx * 2.1, 3.62, sz * 2.1, sz * 0.18, 0, -sx * 0.18), TILE);
+      for (const s of [-1, 1]) F(box(2.9, 0.1, 1.75, 0, 5.2, s * 0.66, s * 0.7, 0, 0), TILE);
+      const gable = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-1.2, 0), new THREE.Vector2(1.2, 0), new THREE.Vector2(0, 1.0)])).rotateY(Math.PI / 2);
+      for (const sx of [-1, 1]) F(place(gable.clone(), sx * 1.25, 4.66, 0, 0, sx < 0 ? Math.PI : 0, 0), '#cfa875');
+      F(box(3.0, 0.16, 0.2, 0, 5.78, 0), RIDGE);
+      for (const sx of [-1, 1]) F(box(0.14, 0.3, 0.28, sx * 1.5, 5.9, 0), RIDGE);
+      F(lathe([[0.01, 1.55], [0.3, 1.52], [0.4, 1.38], [0.42, 0.3], [0.47, 0.06], [0.48, 0], [0.42, 0], [0.01, 0.02]], 16, 0, 1.45, 0), '#4b4335', true);
+      F(cyl(0.05, 0.05, 0.3, 0, 3.15, 0, 5), '#3b3a36');
+      F(cyl(0.11, 0.11, 1.3, 1.05, 2.2, 0, 6, 0, 0, Math.PI / 2), BEAM);
+      for (const sx of [0.6, 1.5]) F(cyl(0.012, 0.012, 1.1, sx, 2.8, 0, 3), '#e8e0c8');
+      const fence = [[-2.5, 0, 0, 5.0], [2.5, 0, 0, 5.0], [0, -2.5, 5.0, 0]];
+      for (const [fx, fz, lx, lz] of fence) {
+        F(box(Math.max(lx, 0.08), 0.08, Math.max(lz, 0.08), fx, 1.0, fz), CEDAR_Y);
+        F(box(Math.max(lx, 0.06), 0.06, Math.max(lz, 0.06), fx, 0.55, fz), CEDAR_Y);
+        const n = 9;
+        for (let i = 0; i <= n; i++) {
+          const t = i / n - 0.5;
+          F(box(0.06, 0.95, 0.06, fx + lx * t, 0.6, fz + lz * t), CEDAR_Y);
+        }
+        F.obb(fx, fz, Math.max(lx, 0.1) / 2, Math.max(lz, 0.1) / 2, -0.2, 1.05, POST);
+      }
+      for (const sx of [-1, 1]) {
+        F(box(1.5, 0.08, 0.08, sx * 1.75, 1.0, 2.5), CEDAR_Y);
+        F(box(0.08, 1.0, 0.08, sx * 1.0, 0.6, 2.5), CEDAR_Y);
+        F.obb(sx * 1.75, 2.5, 0.75, 0.05, -0.2, 1.05, POST);
+      }
+      F.cyl(0, 0, 0.5, 1.4, 3.0, ARCH);
     } else if (p.t === 'sculpture' && near(p, -781.4, -380.8)) {
       const F = frame(p.x, p.z, Math.atan2(-0.8, 0.6));
       const sh = new THREE.Shape([new THREE.Vector2(-4.8, 0), new THREE.Vector2(4.8, 0), new THREE.Vector2(3.0, 4.37), new THREE.Vector2(-1.8, 4.37)]);
