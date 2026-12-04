@@ -227,21 +227,74 @@ void main() {
   v -= .05 * smoothstep( .6, .9, nz( uv, 3. ) );
   outSkin( mix( vec3( v, v * .99, v * .96 ) * ( 1. - .08 * bevel ), vec3( .42, .40, .37 ), j ), .6 - .55 * j - .15 * bevel );
 }`,
+
+  // Ballasted roof: rounded river gravel in greys, about 25 mm stones, with darker gaps.
+  'roof-gravel': `
+vec2 cellular( vec2 p, float per ) {
+  vec2 i = floor( p ), f = fract( p );
+  float d1 = 9., d2 = 9.; vec2 id = vec2( 0. );
+  for ( int y = -1; y <= 1; y++ ) for ( int x = -1; x <= 1; x++ ) {
+    vec2 o = vec2( x, y ), c = mod( i + o, per );
+    vec2 r = o + vec2( hash( c ), hash( c + 17.3 ) ) * .8 + .1 - f;
+    float d = dot( r, r );
+    if ( d < d1 ) { d2 = d1; d1 = d; id = c; } else if ( d < d2 ) d2 = d;
+  }
+  return vec2( sqrt( d2 ) - sqrt( d1 ), hash( id + 3.3 ) );
+}
+void main() {
+  vec2 uv = vUv;
+  float per = floor( uTile.x / .04 );
+  vec2 c = cellular( uv * per, per );
+  float stone = smoothstep( .02, .22, c.x );
+  float v = mix( .48, .78, c.y ) * ( .9 + .15 * grain( uv, 2. ) );
+  vec3 col = mix( vec3( .2, .19, .18 ), vec3( v, v * .98, v * .95 ), stone );
+  col *= 1. - .1 * smoothstep( .55, .8, nz( uv, 1.5 ) );
+  outSkin( col, .3 + .6 * stone );
+}`,
+
+  // Single-ply membrane: 2 m sheets with welded lap seams, faint ponding stains and grime toward drains.
+  'roof-membrane': `
+void main() {
+  vec2 uv = vUv, p = uv * uTile;
+  float W = uTile.x / 3., x = fract( p.x / W ) * W;
+  float seam = joint( abs( x - .04 ), .025, .006 );
+  float edge = joint( abs( x - .07 ), .004, .002 );
+  float v = .80 + .025 * ( grain( uv, 3. ) - .5 ) + .015 * ( nz( uv, 60. ) - .5 );
+  v -= .06 * smoothstep( .58, .8, nz( uv, vec2( 1.2 ), vec2( 4. ) ) );
+  v += .03 * seam - .05 * edge;
+  outSkin( vec3( v, v * 1.005, v * .99 ), .5 + .3 * seam );
+}`,
+
+  // Sedum green roof: mixed green, olive and russet clumps with tray edges every 0.5 m.
+  'roof-green': `
+void main() {
+  vec2 uv = vUv, p = uv * uTile;
+  float clump = grain( uv, 6. ), fine = nz( uv, 90. ), mix2 = nz( uv, vec2( 2.5 ), vec2( 9. ) );
+  vec3 g = mix( vec3( .36, .5, .24 ), vec3( .5, .58, .3 ), clump );
+  g = mix( g, vec3( .55, .36, .26 ), .55 * smoothstep( .62, .8, mix2 ) );
+  g = mix( g, vec3( .62, .6, .34 ), .4 * smoothstep( .7, .85, nz( uv, vec2( 4. ), vec2( 2. ) ) ) );
+  g *= .82 + .3 * fine;
+  vec2 t = abs( fract( p / .5 ) - .5 ) * .5;
+  float tray = joint( min( t.x, t.y ), .006, .003 ) * ( 1. - smoothstep( .45, .6, clump ) );
+  outSkin( mix( g, vec3( .3, .28, .26 ), .5 * tray ), .4 + .5 * fine * clump );
+}`,
 };
 
 export const SKIN = {
   uSkinTex: { value: null },
   uSkinTile: { value: SKINS.map((s) => new THREE.Vector2(...s.tile)) },
+  uSkinGain: { value: SKINS.map(() => 1 / SCALE) },
 };
 
 // skinSample( skin, metres ) returns the albedo multiplier (rgb, 1 = the ref colour's look) and height (a).
 export const SKIN_GLSL = [
   'uniform highp sampler2DArray uSkinTex;',
   'uniform vec2 uSkinTile[ ' + SKINS.length + ' ];',
+  'uniform float uSkinGain[ ' + SKINS.length + ' ];',
   'vec4 skinSample( float skin, vec2 p ) {',
   '  int i = int( skin + 0.5 ) - 1;',
   '  vec4 t = texture( uSkinTex, vec3( p / uSkinTile[ i ], float( i ) ) );',
-  '  return vec4( t.rgb * ' + (1 / SCALE).toFixed(4) + ', t.a );',
+  '  return vec4( t.rgb * uSkinGain[ i ], t.a );',
   '}',
 ].join('\n');
 
@@ -274,6 +327,27 @@ export function bakeSkins(renderer, size = 512) {
     renderer.setRenderTarget(rt, i);
     renderer.render(scene, cam);
   });
+  // Normalise each layer so its mean brightness is the ref colour's: read the smallest mip (the layer mean).
+  const probe = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const mean = new THREE.ShaderMaterial({
+    uniforms: { t: { value: rt.texture }, L: { value: 0 } },
+    vertexShader: mat.vertexShader,
+    fragmentShader: 'precision highp sampler2DArray;\nuniform sampler2DArray t;\nuniform float L;\nvarying vec2 vUv;\nvoid main() { gl_FragColor = textureLod( t, vec3( 0.5, 0.5, L ), 16.0 ); }',
+    depthTest: false,
+    depthWrite: false,
+  });
+  quad.material = mean;
+  const px = new Uint8Array(4);
+  SKINS.forEach((s, i) => {
+    mean.uniforms.L.value = i;
+    renderer.setRenderTarget(probe);
+    renderer.render(scene, cam);
+    renderer.readRenderTargetPixels(probe, 0, 0, 1, 1, px);
+    const lum = (0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2]) / 255;
+    SKIN.uSkinGain.value[i] = lum > 0.02 ? 1 / lum : 1 / SCALE;
+  });
+  probe.dispose();
+  mean.dispose();
   renderer.setRenderTarget(prev);
   renderer.toneMapping = tone;
   mat.dispose();
