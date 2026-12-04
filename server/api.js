@@ -5,7 +5,7 @@ import { setName } from './names.js';
 import { saveVersion, getSave, putSave, closetFit } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
 import { realtime, ice, presenceSocket, casinoSocket, raceSocket } from './rt.js';
-import { getFriends, postFriends, getMessages, postMessage, readMessages } from './social.js';
+import { getFriends, postFriends, getMessages, postMessage, readMessages, postReport } from './social.js';
 import { econ } from './econ.js';
 import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
@@ -77,6 +77,7 @@ const ROUTES = {
   'GET /api/messages': getMessages,
   'POST /api/messages': postMessage,
   'POST /api/messages/read': readMessages,
+  'POST /api/report': postReport,
 };
 
 export async function handleApi(request, env) {

@@ -344,6 +344,14 @@ export const SOCIAL = {
   page: 50,
 };
 
+/**
+ * Room chat and chat reports. A client sends at most `burst` lines at once, then `rate` a second, each at most `max`
+ * characters; the region enforces the same bucket with `slack` for network jitter (server/region.js). A report
+ * (POST /api/report) carries up to `reportLines` room lines from the reported player; an account may send
+ * `reportsPerHour`, and the server adds up to `reportDms` of the newest direct messages between the two.
+ */
+export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
+
 /** @returns {string | null} an upper-cased friend code, or null when it can't be one */
 export function cleanCode(v) {
   if (typeof v !== 'string') return null;

@@ -30,7 +30,7 @@ export function addBuchanan(plan, { merge, M, mats }) {
       C.add(new THREE.BoxGeometry(len + 2 * d, H + 0.3, d), put(0, (H + 0.3) / 2, d / 2));
       continue;
     }
-    G.add(new THREE.BoxGeometry(len, H, 0.05), put(0, H / 2, 0.03));
+    G.add(new THREE.BoxGeometry(len, H, 0.05), put(0, H / 2, 0.2));
     const bays = Math.max(1, Math.round(len / TOWER.bay));
     const top = H - fh;
     for (let k = 0; k <= bays; k++) C.add(new THREE.BoxGeometry(0.55, top, d), put(-len / 2 + (k * len) / bays, top / 2, d / 2));
