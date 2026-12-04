@@ -14,11 +14,7 @@ function court(room, f, s0, s1, t0, t1) {
   for (let k = 0; k < 2; k++) room.box(sm, tm - lt / 4 + k * lt / 2, y + 0.001, ls - 1, 0.004, 0.05, '#f0b323');
 }
 
-override({ name: 'Student Recreation Centre' }, (room, entry) => {
-  room.levels = [0, 5.0];
-  room.names = ['Main level', 'Upper gym'];
-  room.shell({ wall: OFFWHITE, floor: RUBBER, windows: true, band: (i, hh) => (i ? [4.5, hh - 1.2] : [1.0, 3.6]) });
-  const y1 = room.ly(1), top = entry.H - 0.4;
+function upperGym(room, y1, top) {
   const G = [-31, 31.5, -18.6, 18.6];
   room.label(1, G, 'SRC gym');
   room.slab(1, G, { color: HONEY, y: y1 + 0.04 });
@@ -42,6 +38,14 @@ override({ name: 'Student Recreation Centre' }, (room, entry) => {
   for (let i = 0; i < 3; i++) room.light(G[0] + 10 + i * 21, 0, 1, { color: '#ffffff', power: 0.9, range: 20 });
   bake(room, 'ballCart', G[0] + 2, G[3] - 2, 1);
   for (let i = 0; i < 4; i++) bake(room, 'benchSlat', G[0] + 6 + i * 15, G[2] + 1.2, 1);
+}
+
+override({ name: 'Student Recreation Centre' }, (room, entry) => {
+  const hall = entry.H > 12;
+  room.levels = hall ? [0, 5.0] : [0];
+  room.names = hall ? ['Main level', 'Upper gym'] : ['Main level'];
+  room.shell({ wall: OFFWHITE, floor: RUBBER, windows: true, band: (i, hh) => (i ? [4.5, hh - 1.2] : [1.0, 3.6]) });
+  if (hall) upperGym(room, room.ly(1), entry.H - 0.4);
 
   room.label(0, [-31, -14, -19, 19], 'Lobby');
   floor(room, 0, '#bdb7aa');
@@ -54,7 +58,7 @@ override({ name: 'Student Recreation Centre' }, (room, entry) => {
   for (let i = 0; i < 4; i++) bake(room, 'cubeSeat', -27 + i * 2.2, -12, 0, { color: i % 2 ? '#6b2c91' : '#f0b323' });
   bake(room, 'kiosk', -26, 10, 0, { rot: Math.PI / 2 });
   partition(room, 0, -14, -19, -14, 19, { color: OFFWHITE, doors: [[-14, -8, 2.4], [-14, 8, 2.4]] });
-  room.stairs(0, [-20, -16, 8, 18], '+t');
+  if (hall) room.stairs(0, [-20, -16, 8, 18], '+t');
 
   room.label(0, [-14, 14, -19, 4], 'BirdCoop Bouldering Centre');
   room.slab(0, [-14, 14, -19, 4], { color: '#26282c', y: 0.04 });
@@ -93,5 +97,5 @@ override({ name: 'Student Recreation Centre' }, (room, entry) => {
   room.slab(0, [14, 33, 0, 19], { color: '#2f5f8f', y: 0.06 });
   room.box(23.5, 9.5, 0.08, 14, 0.04, 14, '#c94a3a');
   bake(room, 'matStack', 31, 17, 0, { rot: Math.PI / 2 });
-  room.lift(-30, -16);
+  if (hall) room.lift(-30, -16);
 });
