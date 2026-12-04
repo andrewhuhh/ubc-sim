@@ -433,11 +433,17 @@ export function addArtworks({ data, group, paint }) {
     } else if (name === 'Wood for the People') {
       const w = wall(12), r = rng(31);
       const F = w ? frame(w.px + w.nx * 0.5, w.pz + w.nz * 0.5, Math.atan2(w.nx, w.nz)) : frame(p.x, p.z, 0);
-      for (let row = 0; row < 7; row++) for (let i = 0; i < 13 - Math.max(0, row - 4); i++) {
-        const d = 0.26 + r() * 0.04;
-        F(cyl(d / 2, d / 2, 0.5, -1.7 + i * 0.27 + (row % 2) * 0.13, 0.13 + row * 0.25, 0, 6, Math.PI / 2, 0, r()), r() < 0.5 ? '#a49a8a' : '#968b7a');
+      F(box(5.3, 0.14, 0.75, 0, 0.07, 0), '#b9b5ad');
+      for (let i = 0; i < 18; i++) {
+        const t = (i + 0.5) / 18, rows = Math.max(2, Math.round(2 + 4.2 * Math.sin(Math.PI * Math.pow(t, 0.8)) + (r() - 0.5)));
+        F(box(0.3, rows * 0.22, 0.5, -2.4 + i * 0.28, 0.14 + rows * 0.11, -0.03), '#a7a297');
+        for (let row = 0; row < rows; row++) {
+          const d = 0.36 + r() * 0.08, x = -2.4 + i * 0.28 + (row % 2) * 0.14;
+          if (x > 2.45) continue;
+          F(cyl(d / 2, d / 2, 0.55 + r() * 0.12, x, 0.28 + row * 0.22, 0.02, 3, Math.PI / 2, 0, r() * Math.PI * 2), r() < 0.5 ? '#c9c5bc' : '#b5b0a6');
+        }
       }
-      F.obb(0, 0, 1.85, 0.27, -0.2, 1.8);
+      F.obb(0, 0, 2.6, 0.38, -0.2, 1.75);
     } else if (name === 'Man about to Plant Alfalfa') {
       const yaw = yawTo(-500, -64), F = frame(p.x, p.z, yaw);
       F(box(1.0, 0.2, 0.8, 0, 0.0, 0), '#7d7b77');
