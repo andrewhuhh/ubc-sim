@@ -20,6 +20,14 @@ describe('files under r/<sha>/ that are not in this build', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store');
   });
 
+  it('answers 410 for a content-named file under h/ that this build does not have', async () => {
+    for (const p of ['/h/main.0123456789ab.js', '/h/data/campus.0123456789ab.json']) {
+      const res = await get(p);
+      expect(res.status, p).toBe(410);
+      expect(res.headers.get('Cache-Control'), p).toBe('no-store');
+    }
+  });
+
   it('leaves version.json, unpinned paths and malformed shas to the assets', async () => {
     expect((await get('/version.json')).status).toBe(200);
     expect((await get('/src/main.js')).status).toBe(200);

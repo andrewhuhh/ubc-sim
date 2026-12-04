@@ -17,18 +17,25 @@ async function fetchVersion() {
 
 export const build = { sha: null, short: 'dev', built: null };
 
-let gone = () => {
+let stale = false;
+let gone = (optional) => {
+  if (optional) return void (stale = true);
   allowLeave();
   globalThis.bootRetry?.();
 };
 
-export const releaseGone = () => gone();
+/** A file of this page's release is gone. Before watchVersion a required file reloads the page; an optional one waits for the update prompt. */
+export const releaseGone = (optional = false) => gone(optional);
 
 export const versionLabel = () => (build.sha ? build.short + (build.built ? ' · ' + build.built.slice(0, 16).replace('T', ' ') + ' UTC' : '') : 'dev');
 
 export async function loadVersion() {
   const v = await fetchVersion();
-  if (v) Object.assign(build, { sha: v.sha, short: v.short || v.sha.slice(0, 7), built: v.built || null });
+  const pinned = /\/r\/([0-9a-f]{7,40})\//.exec(document.baseURI)?.[1];
+  if (v && pinned && v.sha !== pinned) {
+    stale = true;
+    Object.assign(build, { sha: pinned, short: pinned.slice(0, 7), built: null });
+  } else if (v) Object.assign(build, { sha: v.sha, short: v.short || v.sha.slice(0, 7), built: v.built || null });
   note('page', 'build ' + versionLabel());
   return build;
 }
@@ -47,6 +54,7 @@ export function watchVersion(onNewer) {
     onNewer(v);
   };
   gone = () => check(true);
+  if (stale) check(true);
   setInterval(() => check(false), EVERY);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(false); });
   addEventListener('focus', () => check(false));

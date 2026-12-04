@@ -10,7 +10,7 @@ import { formatDuration } from '../../core/realtime.js';
 
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
-styles.href = new URL('./tipsguide.css', import.meta.url).href;
+styles.href = new URL('src/ui/phone/tipsguide.css', document.baseURI).href;
 document.head.append(styles);
 
 const groups = [
