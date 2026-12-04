@@ -10,3 +10,4 @@ import './places/rec-north.js';
 import './places/ikb.js';
 import './places/orchard-commons.js';
 import './places/sauder.js';
+import './places/src.js';
