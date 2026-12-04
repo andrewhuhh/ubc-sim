@@ -3,6 +3,7 @@ import { colliders, ARCH } from '../world/colliders.js';
 import { addEmitter } from '../render/emitters.js';
 import { propGeometry, FOOT } from './interior-props.js';
 import { rng } from '../buildings/buildkit.js';
+import { Clip, insetRing } from './clip.js';
 
 export const COLORS = {
   tile: '#d9d4c8', terrazzo: '#c9c2b4', concrete: '#a7a59f', asphalt: '#5d5f63', drywall: '#ece8df', wood: '#b48a60',
@@ -11,6 +12,7 @@ export const COLORS = {
 export const SLAB = 0.3;
 export const DOOR = { w: 2.2, h: 2.6 };
 const WALL_T = 0.2;
+const CLIP_IN = 0.04;
 const UP = new THREE.Vector3(0, 1, 0);
 
 function colored(geo, color) {
@@ -78,6 +80,9 @@ export class Room {
       for (let i = this.ring.length - 2; i >= 0; i -= 2) r.push(this.ring[i], this.ring[i + 1]);
       this.ring = r;
     }
+    this.roof = entry.rec.H;
+    this.fit = new Clip(this.ring);
+    this.free = new WeakSet();
     this.doors = entry.doors.map((d) => this.snap(d)).filter(Boolean);
     this.parts = { paint: [], glow: [], glass: [] };
     this.props = new Map();
@@ -138,20 +143,32 @@ export class Room {
     this.parts[mat].push(g);
   }
 
-  solid(s, t, y0, y1, w, d, rot = 0, f = ARCH) {
-    const [x, z] = this.at(s, t), [ux, uz] = this.axis(rot);
-    return colliders.obb(x, z, ux, uz, w / 2, d / 2, this.y + y0, this.y + y1, f, this.cg);
+  /** A box collider, trimmed to the footprint along its long axis unless it belongs outside (stoops). */
+  solid(s, t, y0, y1, w, d, rot = 0, f = ARCH, outside = false) {
+    y1 = Math.min(y1, this.roof - this.y);
+    if (y1 - y0 < 0.02) return null;
+    const long = w >= d, half = (long ? w : d) / 2, side = (long ? d : w) / 2;
+    const us = long ? Math.cos(rot) : Math.sin(rot), ut = long ? -Math.sin(rot) : Math.cos(rot);
+    const spans = outside ? [[-half, half]] : this.fit.spans(s, t, us, ut, half, side);
+    let last = null;
+    for (const [u0, u1] of spans) {
+      const m = (u0 + u1) / 2, [x, z] = this.at(s + us * m, t + ut * m), [ux, uz] = this.axis(rot);
+      last = colliders.obb(x, z, ux, uz, long ? (u1 - u0) / 2 : w / 2, long ? d / 2 : (u1 - u0) / 2, this.y + y0, this.y + y1, f, this.cg);
+    }
+    if (outside && last) this.free.add(last);
+    return last;
   }
 
-  box(s, t, y, w, h, d, color, { rot = 0, solid = false, mat = 'paint' } = {}) {
-    this.add(new THREE.BoxGeometry(w, h, d), color, s, y + h / 2, t, rot, mat);
-    if (solid) this.solid(s, t, y, y + h, w, d, rot);
+  box(s, t, y, w, h, d, color, { rot = 0, solid = false, mat = 'paint', outside = false } = {}) {
+    const geo = this.add(new THREE.BoxGeometry(w, h, d), color, s, y + h / 2, t, rot, mat);
+    if (outside) this.free.add(geo);
+    if (solid) this.solid(s, t, y, y + h, w, d, rot, ARCH, outside);
   }
 
   /** A vertical cylinder (columns, posts) with its base at y; solid adds a round collider. */
   cyl(s, t, y, r, h, color, { solid = false, seg = 12, mat = 'paint' } = {}) {
     this.add(new THREE.CylinderGeometry(r, r, h, seg), color, s, y + h / 2, t, 0, mat);
-    if (solid) {
+    if (solid && this.inside(s, t)) {
       const [x, z] = this.at(s, t);
       colliders.cyl(x, z, r, this.y + y, this.y + y + h, ARCH, this.cg);
     }
@@ -309,8 +326,8 @@ export class Room {
   }
 
   /** Add a door at the wall nearest (s, t). */
-  door(s, t, { w = DOOR.w, h = DOOR.h, panels = true } = {}) {
-    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels });
+  door(s, t, { w = DOOR.w, h = DOOR.h, panels = true, frame = true } = {}) {
+    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels, frame });
     if (d) this.doors.push(d);
     return d;
   }
@@ -327,11 +344,16 @@ export class Room {
     }
     if (!best || best.d2 > 16) return null;
     const [x, z] = this.at(best.qs, best.qt), [ex, ez] = this.axis(Math.atan2(-best.et, best.es)), nx = ez, nz = -ex;
-    return { x, z, ex, ez, nx, nz, y: this.y, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
+    return { x, z, ex, ez, nx, nz, y: this.y, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, frame: d.frame ?? true, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
   }
 
   /** Build every collected part into meshes under a group placed at the footprint frame. */
   finish() {
+    const roof = this.roof - this.y, keep = this.levels.filter((y, i) => i === 0 || y < roof - 2.2).length;
+    this.levels.length = keep;
+    this.lifts = this.lifts.map((l) => ({ ...l, levels: l.levels.filter((i) => i < keep) })).filter((l) => l.levels.length > 1);
+    this.slabs = this.slabs.filter((sl) => sl.y <= roof - 0.05);
+    const clip = new Clip(insetRing(this.ring, CLIP_IN), roof - 0.03);
     const group = new THREE.Group();
     group.position.set(this.o.x, this.y, this.o.z);
     group.rotation.y = -this.o.a;
@@ -352,7 +374,8 @@ export class Room {
       this.parts.paint.push(g);
     }
     for (const [mat, list] of Object.entries(this.parts)) {
-      const geo = merge(list);
+      const kept = merge(list.filter((g) => !this.free.has(g)));
+      const geo = merge([kept && clip.geometry(kept), ...list.filter((g) => this.free.has(g))].filter(Boolean));
       if (!geo) continue;
       const m = new THREE.Mesh(geo, this.materials[mat]);
       m.receiveShadow = mat === 'paint';
