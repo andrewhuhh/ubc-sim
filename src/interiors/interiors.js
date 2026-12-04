@@ -123,6 +123,14 @@ function inRect(r, s, t) {
   return s >= r[0] && s <= r[1] && t >= r[2] && t <= r[3];
 }
 
+/** How far a door's floor at y stands above the ground where its steps would end (0 at grade). */
+function stepRise(d, y) {
+  const drop = (r) => y - heightAt(d.x + d.nx * r, d.z + d.nz * r) - GROUND;
+  let rise = drop(0.7);
+  for (let k = 0; k < 2 && rise > 0.05; k++) rise = Math.max(rise, drop(1.3 + TREAD.run * Math.ceil(rise / TREAD.rise)));
+  return Math.max(0, rise);
+}
+
 /**
  * Walkable interiors, built in place inside a building's footprint while the player is near (docs: interiors-api.md in
  * the fidelity handoffs, and the Interiors section of docs/ARCHITECTURE.md). Layouts come from the template registry
@@ -229,16 +237,21 @@ export class Interiors {
 
   /** Whether a door is unusable: something other than the building's own shell (a landmark wall, a neighbour) stands in its way, or the ground outside is further down than steps can reach. */
   walled(rec, d) {
-    if (d.y - heightAt(d.x + d.nx * 1.5, d.z + d.nz * 1.5) - GROUND > TREAD.max) return true;
+    const rise = stepRise(d, d.y);
+    if (rise >= TREAD.max) return true;
+    const n = rise > 0.05 ? Math.ceil(rise / TREAD.rise) - 1 : 0, out = Math.max(1.6, 1.3 + TREAD.run * n), hw = (d.w ?? DOOR.w) / 2 + 0.4 + TREAD.run * n;
+    const ex = -d.nz, ez = d.nx, y0 = d.y - rise, y1 = d.y + 1.8;
     let hit = false;
-    for (let r = -0.3; r <= 1.6; r += 0.3) {
-      const x = d.x + d.nx * r, z = d.z + d.nz * r;
-      this.physics.query(x - 0.4, z - 0.4, x + 0.4, z + 0.4, (b) => {
-        if (b !== rec && !b.open && b.top > d.y + 0.5 && b.m < d.y + 1.8 && this.physics.closest(b, x, z)[2] < (this.physics.contains(b, x, z) ? Infinity : 0.16)) hit = true;
-      });
-      colliders.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, (c) => {
-        if (!(c.f & MESH) && c.y1 > d.y + 0.5 && c.y0 < d.y + 1.8 && colliders.inside(c, x, z, 0.4)) hit = true;
-      }, SOLID);
+    for (let r = -0.3; r <= out && !hit; r += 0.3) {
+      for (let u = r > 0.3 ? -hw : 0; u <= (r > 0.3 ? hw : 0) && !hit; u += 0.5) {
+        const x = d.x + d.nx * r + ex * u, z = d.z + d.nz * r + ez * u;
+        this.physics.query(x - 0.4, z - 0.4, x + 0.4, z + 0.4, (b) => {
+          if (b !== rec && !b.open && b.top > y0 + 0.5 && b.m < y1 && this.physics.closest(b, x, z)[2] < (this.physics.contains(b, x, z) ? Infinity : 0.16)) hit = true;
+        });
+        colliders.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, (c) => {
+          if (!(c.f & MESH) && c.y1 > y0 + 0.5 && c.y0 < y1 && colliders.inside(c, x, z, 0.4)) hit = true;
+        }, SOLID);
+      }
     }
     return hit;
   }
@@ -315,9 +328,7 @@ export class Interiors {
         room.box(d.s + ns * 0.2, d.t + nt * 0.2, -0.02, d.w + 0.1, 0.04, 0.62, COLORS.steel, { rot, outside: true });
       }
       // Steps down to the outside ground, as many treads as the drop at their foot needs, wrapping round the sides.
-      const drop = (r) => room.y - heightAt(d.x + d.nx * r, d.z + d.nz * r) - GROUND;
-      let rise = drop(0.7);
-      for (let k = 0; k < 2 && rise > 0.05; k++) rise = Math.max(rise, drop(1.3 + TREAD.run * Math.ceil(rise / TREAD.rise)));
+      const rise = stepRise(d, room.y);
       if (rise > 0.05 && rise < TREAD.max) {
         const n = Math.ceil(rise / TREAD.rise);
         for (let k = 0; k < n; k++) {
