@@ -39,7 +39,7 @@ function inside(flat, x, z) {
 export function prepareBrock(data) {
   const b = data.buildings.find((r) => r.n === 'Brock Hall' && inside(r.p, ...L(30, 12)));
   if (!b) return null;
-  Object.assign(b, { H: HALL.eave, st: 'standard', c: '#efe8d6', lh: HALL.ridge + 1 });
+  Object.assign(b, { H: HALL.eave, st: 'standard', c: '#efe8d6', lh: HALL.ridge + 1, bare: true });
   return { y: baseOf(b) };
 }
 

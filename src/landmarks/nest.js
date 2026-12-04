@@ -44,7 +44,7 @@ export function prepareNest(data) {
   Object.assign(main, { n: 'AMS Student Nest', H: TOP - 0.1, st: 'glass', lh: TOP + BOX + 3 });
   if (upper) Object.assign(upper, { H: top - baseOf(upper), skip: true });
   const gy = garden ? baseOf(garden) : y;
-  if (garden) Object.assign(garden, { H: 13, st: 'modern', c: '#64605f' });
+  if (garden) Object.assign(garden, { H: 13, st: 'modern', c: '#64605f', bare: true });
   return { main, upper, garden, y, top, gy: gy + 13 };
 }
 

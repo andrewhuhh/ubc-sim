@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { baseOf } from '../world/terrain.js';
-import { colliders, ARCH, POST } from '../world/colliders.js';
+import { colliders, ARCH, POST, MESH } from '../world/colliders.js';
 import { mean, T, edges, place } from './shapes.js';
+import { planStorefronts } from '../buildings/storefronts.js';
 
 const KEY = 'landmark:forestry';
 const MAIN_MALL = [-304, 58];
@@ -12,17 +13,17 @@ export function prepareForestry(data) {
   const byName = (n) => data.buildings.find((b) => b.n === n);
   const fsc = byName('Forest Sciences Centre'), esb = byName('Earth Sciences Building');
   if (fsc) Object.assign(fsc, { st: 'modern', c: '#dccaa8', l: 4 });
-  if (esb) Object.assign(esb, { st: 'glass' });
+  if (esb) Object.assign(esb, { st: 'glass', finned: true });
   const near = (b) => { const [x, z] = mean(b.p); return Math.hypot(x - CIRS.at[0], z - CIRS.at[1]) < 20; };
   const cirs = data.buildings.find((b) => b.id === CIRS.wings && near(b));
-  if (cirs) Object.assign(cirs, { n: 'Centre for Interactive Research on Sustainability', st: 'glass', lh: cirs.H + 3 });
+  if (cirs) Object.assign(cirs, { n: 'Centre for Interactive Research on Sustainability', st: 'glass', lh: cirs.H + 3, finned: true });
   const hall = data.buildings.find((b) => b.id === CIRS.hall && near(b));
   if (hall) hall.rc = '#6f8f4f';
   const bridge = data.buildings.find((b) => b.id === CIRS.bridge && near(b));
   if (bridge) bridge.st = 'glass';
   return {
     cirs: cirs && { p: cirs.p, H: cirs.H, y: baseOf(cirs) },
-    fsc: fsc && { p: fsc.p, H: fsc.H, y: baseOf(fsc) },
+    fsc: fsc && { p: fsc.p, H: fsc.H, y: baseOf(fsc), fronts: () => planStorefronts(data).filter((f) => f.b === fsc) },
     esb: esb && { p: esb.p, H: esb.H, y: baseOf(esb) },
   };
 }
@@ -46,13 +47,15 @@ function sign(text) {
 export function addForestry(plan, { group, merge, M, mats, paint }) {
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   if (plan.fsc) {
-    const { p, H, y } = plan.fsc, list = edges(p);
+    const { p, H, y } = plan.fsc, list = edges(p), fronts = plan.fsc.fronts();
+    const onFront = (x, z) => fronts.some((f) => Math.abs((x - f.x) * f.nx + (z - f.z) * f.nz) < 1.5 && Math.abs((x - f.x) * f.ux + (z - f.z) * f.uz) < f.w / 2 + 0.9);
     const Pk = merge(M('#b99a86', { roughness: 0.9 })), Bf = merge(M('#cdb999', { roughness: 0.9 }));
     for (const e of list) {
       if (e.len < 4) continue;
       const put = place(e, y), cnt = Math.max(1, Math.round(e.len / 7.5));
       for (let k = 0; k <= cnt; k++) {
         const s = -e.len / 2 + (k * e.len) / cnt;
+        if (onFront(e.mx + e.ux * s, e.mz + e.uz * s)) continue;
         Pk.add(box(1.3, 4.2, 0.7), put(s, 2.1, 0.3));
         colliders.obb(e.mx + e.ux * s + e.nx * 0.3, e.mz + e.uz * s + e.nz * 0.3, e.ux, e.uz, 0.65, 0.35, y, y + 4.2, POST, KEY);
       }
@@ -99,12 +102,12 @@ export function addForestry(plan, { group, merge, M, mats, paint }) {
       if (e.nx < -0.6) {
         for (let f = 1; f < 4; f++) {
           Lf.add(box(e.len - 1, 2.4, 0.5), put(0, f * 3.6 + 1.0, 0.9));
-          Gl.add(box(e.len - 0.6, 0.18, 1.2), put(0, f * 3.6 - 0.25, 0.6));
+          Gl.add(box(e.len - 0.6, 0.18, 1.2), put(0, f * 3.6 - 0.25, 0.63));
         }
         colliders.obb(e.mx + e.nx * 0.9, e.mz + e.nz * 0.9, e.ux, e.uz, e.len / 2, 0.3, y + 3.3, y + H - 0.6, POST, KEY);
         continue;
       }
-      for (let k = 1; k < cnt; k++) Gl.add(box(0.14, H - 3.6, 0.55), put(-e.len / 2 + (k * e.len) / cnt, 3.6 + (H - 3.6) / 2, 0.3));
+      for (let k = 1; k < cnt; k++) Gl.add(box(0.14, H - 3.6, 0.55), put(-e.len / 2 + (k * e.len) / cnt, 3.6 + (H - 3.6) / 2, 0.33));
       Gl.add(box(e.len + 0.8, 0.35, 1.6), put(0, H + 0.05, 0.6));
       colliders.obb(e.mx + e.nx * 0.3, e.mz + e.nz * 0.3, e.ux, e.uz, e.len / 2, 0.3, y + 3.6, y + H, POST, KEY);
     }
@@ -115,9 +118,13 @@ export function addForestry(plan, { group, merge, M, mats, paint }) {
     for (const e of edges(p)) {
       if (e.len < 12) continue;
       const put = place(e, y), cnt = Math.round(e.len / 1.6);
-      for (let k = 1; k < cnt; k++) Gl.add(box(0.28, H - 0.6, 0.7), put(-e.len / 2 + (k * e.len) / cnt, (H - 0.6) / 2, 0.36));
+      for (let k = 1; k < cnt; k++) Gl.add(box(0.28, H - 0.6, 0.7), put(-e.len / 2 + (k * e.len) / cnt, (H - 0.6) / 2, 0.39));
       Gl.add(box(e.len + 1.2, 0.5, 1.4), put(0, H + 0.1, 0.6));
-      colliders.obb(e.mx + e.nx * 0.36, e.mz + e.nz * 0.36, e.ux, e.uz, e.len / 2, 0.36, y, y + H, POST, KEY);
+      const runs = Math.ceil(e.len / 6.4);
+      for (let k = 0; k < runs; k++) {
+        const s = -e.len / 2 + ((k + 0.5) * e.len) / runs;
+        colliders.obb(e.mx + e.ux * s + e.nx * 0.39, e.mz + e.uz * s + e.nz * 0.39, e.ux, e.uz, e.len / runs / 2 + 0.2, 0.35, y, y + H, POST | MESH, KEY);
+      }
     }
   }
 }
