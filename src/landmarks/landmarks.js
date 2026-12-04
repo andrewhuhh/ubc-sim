@@ -517,6 +517,16 @@ export function addLandmarks({ data, group, paint }) {
       Me.add(new THREE.CylinderGeometry(4, 4, 19.5, 20), F.clone().multiply(T(s * (L / 2 - 3.5), 9.75, -W / 2 + 6)));
       merge(mats.darkMetal).add(new THREE.CylinderGeometry(4.15, 4.15, 0.5, 20), F.clone().multiply(T(s * (L / 2 - 3.5), 19.5, -W / 2 + 6)));
     }
+    const ft = W / 2 - 0.5, pw = 14, pd = 11;
+    merge(mats.glass).add(box(pw, 14.5, pd), F.clone().multiply(T(0, 4.5 + 7.25, ft - pd / 2)));
+    const crown = new THREE.Shape();
+    crown.moveTo(-pw / 2, 0);
+    crown.bezierCurveTo(-pw / 2, 6, pw / 2, 6, pw / 2, 0);
+    crown.closePath();
+    merge(mats.glass).add(new THREE.ExtrudeGeometry(crown, { depth: pd, bevelEnabled: false, curveSegments: 10 }), F.clone().multiply(T(0, 19, ft - pd)));
+    for (let k = 0; k <= 6; k++) Me.add(box(0.16, 14.5, 0.16), F.clone().multiply(T(-pw / 2 + (k * pw) / 6, 11.75, ft + 0.05)));
+    for (const yy of [9.5, 14.25, 19]) Me.add(box(pw + 0.3, 0.3, 0.3), F.clone().multiply(T(0, yy, ft + 0.05)));
+    solid(o, 0, ft - pd / 2, pw / 2, pd / 2, o.y + 4.5, o.y + 23.5);
     const t0 = -W / 2 + 0.9, t1 = W / 2 - 9.5, tc = (t0 + t1) / 2, r = (t1 - t0) / 2 - 0.4, len = L * 0.5;
     mesh(new THREE.CylinderGeometry(r, r, len, 18, 1, true, 0, Math.PI), skylight, F.clone().multiply(T(0, 18, tc, 0, 0, Math.PI / 2)), { cast: false });
     for (let s = -len / 2; s <= len / 2 + 0.01; s += len / 8) {

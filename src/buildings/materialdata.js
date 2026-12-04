@@ -80,7 +80,7 @@ export const FACADES = [
   { re: /^Allard School of Law$/, mat: 'curtain' },
   { re: /^Chemistry Building$/, mat: 'stone', color: '#bab8b1' },
   { re: /^Irving K\. Barber Learning Centre$/, mat: 'curtain' },
-  { re: /^Walter C\. Koerner Library$/, mat: 'concrete-precast', color: '#c2beb4' },
+  { re: /^Walter C\. Koerner Library$/, mat: 'stone', color: '#8f8b84', windows: 'ribbon' }, // granite podium: commons.wikimedia.org/wiki/File:Koerner_library_(UBC-2009).jpg
   { re: /^Chan Centre/, mat: 'metal-seam', color: '#b4b7b6' },
   { re: /^(Beaty Biodiversity|Earth Sciences Building|Pharmaceutical Sciences|Life Sciences Centre|Djavad Mowafaghian|Hugh Dempster|Abdul Ladha|UBC Aquatic Centre|Robert H\. Lee Alumni)/, mat: 'curtain' },
   { re: /^Forest Sciences Centre$/, mat: 'brick-red', color: '#9a6550' },
