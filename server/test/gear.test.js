@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import { client } from './helpers.js';
-import { apply, fresh, RIDES } from '../../src/economy/actions.js';
+import { apply, fresh } from '../../src/economy/actions.js';
+import { FARE } from '../../src/economy/prices.js';
 import { CATALOG, SLOTS } from '../../src/player/cosmeticdata.js';
-import { gearOf, pieceStats, earnPct, incomePct, tuneBite } from '../../src/economy/gear.js';
+import { gearOf, pieceStats, earnPct, incomePct, tuneBite, fareOf } from '../../src/economy/gear.js';
 import { INCOME_CAP, STAT_FREE } from '../../src/player/statdata.js';
 import { seeded } from '../../src/activities/fishing/fishloot.js';
-import { HOUR } from '../../src/core/realtime.js';
 import { ZONES as ZONES_SAMPLE } from '../../src/activities/fishing/fishzones.js';
 
 const signedIn = async () => {
@@ -80,20 +80,19 @@ describe('clothing stats', () => {
     const outfit = best(OUTFIT, 'gamePay');
     const alone = gearOf({ outfit });
     expect(alone.sets).toEqual([{ theme: 'thunderbird', n: 4, two: true, four: true, sig: true }]);
-    expect(alone.mods.ride).toBe('all');
+    expect(alone.mods.fare).toBe(20);
     const c = await wearing({ outfit });
-    const on = await send(c, [{ t: 'earn', src: 'bluechip', c: 1000 }, { t: 'ride', kind: 'scooter' }]);
+    const on = await send(c, [{ t: 'earn', src: 'bluechip', c: 1000 }, { t: 'fare' }]);
     expect(on.data.results[0].c).toBe(1000 + Math.floor(10 * incomePct(alone, 'gamePay')));
-    expect(on.data.results[1]).toMatchObject({ ok: true, c: 0, free: true });
+    expect(on.data.results[1]).toMatchObject({ ok: true, c: Math.round(FARE.cents * 0.8) });
 
     const mixed = { outfit, eyes: without(EYES, ['gamePay']) }, g = gearOf(mixed);
     expect(g.off).toBe(true);
     expect(g.sets).toEqual([]);
     expect(g.mods).toEqual({});
     const d = await wearing(mixed);
-    const off = await send(d, [{ t: 'earn', src: 'bluechip', c: 1000 }, { t: 'ride', kind: 'scooter' }]);
+    const off = await send(d, [{ t: 'earn', src: 'bluechip', c: 1000 }]);
     expect(off.data.results[0].c).toBe(1000);
-    expect(off.data.results[1]).toMatchObject({ ok: true, c: RIDES.scooter });
   });
 
   it('leaves timed runs and paintball stat-free', async () => {
@@ -124,16 +123,19 @@ describe('clothing stats', () => {
     expect(sold.data.results[0]).toMatchObject({ ok: true, c: Math.round(base * (1 + INCOME_CAP / 100)) });
   });
 
-  it('times bites and the hook window from the fit, forgives a near-snap, and passes one free ride an hour', () => {
+  it('times bites and the hook window from the fit, and takes the set fare discount off every fare, held to the cap', () => {
     const b = { k: 'steady', at: 10000, nib: [2000, 5000], win: 900 };
     expect(tuneBite(b, { stats: { biteWait: 20, hookWindow: 50 } })).toEqual({ k: 'steady', at: 8000, nib: [1600, 4000], win: 950 });
     const cast = (gear) => apply(fresh(), { t: 'cast', zone: Object.keys(ZONES_SAMPLE)[0], perfect: true }, { now: 1, rand: seeded(7), gear }).line.b;
     const plainB = cast(null), tuned = cast({ stats: { biteWait: 25 }, mods: {} });
     expect(tuned.at).toBe(Math.round(plainB.at * 0.75));
-    const meter = {}, gear = { stats: {}, mods: { ride: 'hour' } }, s = fresh();
+    const s = fresh();
     s.wallet.cents = 1000;
-    expect(apply(s, { t: 'ride', kind: 'scooter' }, { now: 0, meter, gear })).toMatchObject({ c: 0, free: true });
-    expect(apply(s, { t: 'ride', kind: 'scooter' }, { now: HOUR / 2, meter, gear }).c).toBe(RIDES.scooter);
-    expect(apply(s, { t: 'ride', kind: 'scooter' }, { now: HOUR, meter, gear }).c).toBe(0);
+    const gear = { stats: {}, mods: { fare: 10 } };
+    expect(apply(s, { t: 'fare' }, { now: 0, gear })).toMatchObject({ ok: true, c: Math.round(FARE.cents * 0.9), until: FARE.pass });
+    expect(apply(s, { t: 'fare' }, { now: FARE.pass - 1, gear })).toMatchObject({ c: 0, free: true });
+    expect(apply(s, { t: 'fare' }, { now: FARE.pass, gear: null }).c).toBe(FARE.cents);
+    expect(fareOf({ mods: { fare: 90 } }, 250)).toBe(Math.round(250 * (1 - INCOME_CAP / 100)));
+    expect(fareOf(null, 250)).toBe(250);
   });
 });

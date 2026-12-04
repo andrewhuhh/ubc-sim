@@ -167,6 +167,7 @@ const SPECIFIC = {
     return {
       cents: clampNum(Math.round(Number(v?.cents) || 0), 0, WALLET_MAX_CENTS),
       owned: Array.isArray(v?.owned) ? [...new Set(v.owned.filter((x) => typeof x === 'string' && x.length <= 64))].slice(0, OWNED_MAX) : [],
+      ...(Number.isSafeInteger(v?.pass) && v.pass > 0 ? { pass: v.pass } : {}),
     };
   },
   backpack(v) {

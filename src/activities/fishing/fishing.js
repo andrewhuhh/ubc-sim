@@ -27,6 +27,7 @@ import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
 import { armLook } from '../../player/look.js';
 import { icon } from '../../ui/kit/icons.js';
+import { PowerMeter, pingPong } from '../../ui/kit/meter.js';
 import { mapIcon } from '../../ui/maptiles.js';
 
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
@@ -300,15 +301,16 @@ export class Fishing {
       hud.append(e);
       return e;
     };
+    this.meter = new PowerMeter(hud, 'fish-power', 'Cast');
     this.el = {
-      power: el('div', 'fish-power', '<span>Cast</span><div><i></i></div>'),
+      power: this.meter.el,
       bite: el('div', 'fish-bite', '<b>!</b>'),
       tackle: el('div', 'fish-tackle', '<span></span><div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div>'),
       reel: el('div', 'fish-reel', '<b class="fr-hint"></b><div class="fr-phase"><i></i><i></i><i></i><i></i><i></i><span></span></div><div class="fr-body"><div class="fr-track"><div class="fr-zone"></div><div class="fr-fish">' + FISH_SVG + '</div></div><div class="fr-prog"><i></i></div><div class="fr-line" title="Line tension"><i></i></div><b class="fr-alert"></b></div><div class="fr-stam"><span>Stamina</span><div><i></i></div></div><div class="fr-head" title="Line angle"><i></i><b></b></div><div class="fr-keys"></div>'),
       card: dismissable(el('div', 'fish-card', '<img alt=""><div class="fc-text"><b class="fc-name"></b><span class="fc-size"></span><span class="fc-grade"></span><span class="fc-note"></span></div><b class="fc-price"></b>')),
     };
     const r = this.el.reel;
-    Object.assign(this.el, { tkName: this.el.tackle.querySelector('span'), tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), powerBar: this.el.power.querySelector('i'), hint: r.querySelector('.fr-hint'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b'), keys: r.querySelector('.fr-keys'), icon: this.el.card.querySelector('img') });
+    Object.assign(this.el, { tkName: this.el.tackle.querySelector('span'), tkBar: this.el.tackle.querySelector('.ft-bar i'), tkTen: this.el.tackle.querySelector('.ft-ten i'), hint: r.querySelector('.fr-hint'), zoneEl: r.querySelector('.fr-zone'), fishEl: r.querySelector('.fr-fish'), prog: r.querySelector('.fr-prog i'), alert: r.querySelector('.fr-alert'), tension: r.querySelector('.fr-line i'), stamina: r.querySelector('.fr-stam i'), pips: [...r.querySelectorAll('.fr-phase i')], phaseName: r.querySelector('.fr-phase span'), pull: r.querySelector('.fr-head i'), rodMark: r.querySelector('.fr-head b'), keys: r.querySelector('.fr-keys'), icon: this.el.card.querySelector('img') });
   }
 
   bindInput() {
@@ -1084,7 +1086,7 @@ export class Fishing {
         else if (pressed) this.setState('charge');
         break;
       case 'charge':
-        this.power = 1 - Math.abs((((t * (this.rod?.cast?.speed ?? 1)) / 0.9) % 2) - 1);
+        this.power = pingPong(t * (this.rod?.cast?.speed ?? 1), 0.9);
         tilt = 0.9 - 1.35 * Math.min(1, t / 0.35);
         rate = 14;
         if (!hold && playing) this.cast();
@@ -1350,11 +1352,9 @@ export class Fishing {
 
   updateHud(camera) {
     const el = this.el;
-    el.power.hidden = this.state !== 'charge';
-    if (!el.power.hidden) {
-      el.powerBar.style.width = (this.power * 100).toFixed(1) + '%';
-      el.power.classList.toggle('hot', this.power >= (this.rod?.cast?.perfect ?? PERFECT));
-    }
+    const perfect = this.rod?.cast?.perfect ?? PERFECT;
+    if (this.state === 'charge') this.meter.show(this.power, { at: (perfect + 1) / 2, tol: (1 - perfect) / 2 });
+    else this.meter.hide();
     const tk = this.tackleHud();
     el.tackle.hidden = !tk;
     if (tk) {

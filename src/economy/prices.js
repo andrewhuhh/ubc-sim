@@ -5,6 +5,8 @@ import { FUNGI } from '../activities/foraging/fungiloot.js';
 import { PRODUCE } from '../activities/farm/farmproduce.js';
 import { BOXES, INTRO, WEAR, wearBand } from '../player/cosmeticdata.js';
 import { PHOTO_RATE } from '../activities/fishing/photodata.js';
+import { HOUR } from '../core/realtime.js';
+import { money } from './format.js';
 
 export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm baskets', fungi: 'Mushrooms', seeds: 'Seeds', boxes: 'Boxes', photos: 'Fish photos', trophies: 'Trophies' };
 
@@ -35,8 +37,22 @@ export const fabledBounty = (id, g = 0) => Math.round((FABLED.find((f) => f.id =
 /** A graded catch's condition (fishloot.js CONDITIONS: Fine, Prime, Pristine) multiplies its value. */
 export const CONDITION = [1, 1.05, 1.15, 1.3];
 
+/**
+ * Bus fare at a waypoint stop (world/busstops.js), in cents, and the real time the pass it buys lasts: rides on a live
+ * pass are free. The fare goes through economy/gear.js fareOf, so a fit's fare discount applies; boxes' intro prices don't.
+ */
+export const FARE = { cents: 250, pass: 2 * HOUR };
+
+/**
+ * A fished Compass card (`catch:compass`) holds a stored balance `bal` in cents, `load` when it's caught. A fare
+ * draws from a card that covers it before the wallet, and a card sells for what is left on it.
+ */
+export const COMPASS = { id: 'compass', load: 315 };
+export const isCompass = (e) => e?.k === 'catch' && e.id === COMPASS.id;
+export const cardBalance = (e) => (Number.isInteger(e?.bal) ? Math.max(0, Math.min(COMPASS.load, e.bal)) : COMPASS.load);
+
 export const OVERRIDES = {
-  'catch:ubccard': 0.5, 'catch:textbook': 2, 'catch:cookie': 0.25, 'catch:compass': 3.15, 'catch:lock': 4, 'catch:boot': 0.3, 'catch:cone': 1, 'catch:can': 0.1, 'catch:kelp': 0.6,
+  'catch:ubccard': 0.5, 'catch:textbook': 2, 'catch:cookie': 0.25, 'catch:compass': COMPASS.load / 100, 'catch:lock': 4, 'catch:boot': 0.3, 'catch:cone': 1, 'catch:can': 0.1, 'catch:kelp': 0.6,
   'catch:bottle': 15, 'catch:ironring': 60, 'catch:thunderbird': 500,
 };
 
@@ -67,7 +83,7 @@ const fmtKg = (kg) => (kg < 0.1 ? Math.round(kg * 1000) + ' g' : kg >= 1000 ? (k
 const catchDetail = (it, e) => [e.kg ? fmtKg(e.kg) : '', CONDITIONS[e.q], e.shiny ? 'shiny' : ''].filter(Boolean).join(' · ');
 
 export const REGISTRY = {
-  catch: { list: LOOT.filter((it) => !it.release), cat: (it) => ({ fish: 'fish', junk: 'junk', treasure: 'treasure' })[it.kind] || 'shellfish', base: (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)), size: fishSize, detail: catchDetail },
+  catch: { list: LOOT.filter((it) => !it.release), cat: (it) => ({ fish: 'fish', junk: 'junk', treasure: 'treasure' })[it.kind] || 'shellfish', base: (it) => (it.kind === 'junk' ? 0.25 : FISH_TIER[it.tier] * (it.deep ? DEEP : 1)), size: (it, e) => (isCompass(e) ? cardBalance(e) / COMPASS.load : fishSize(it, e)), detail: (it, e) => (isCompass(e) ? money(cardBalance(e)) + ' left' : catchDetail(it, e)) },
   photo: { list: LOOT.filter((it) => it.release).map((it) => ({ ...it, name: it.name + ' photo' })), cat: () => 'photos', base: (it) => fishBase(it) * lerp(PHOTO.shop, photoRarity(it.id)), size: fishSize, detail: catchDetail },
   produce: { list: Object.values(FARM), cat: (it) => (it.kind === 'flowers' ? 'flowers' : 'produce'), base: (it) => it.pts * POINT, size: () => 1, detail: () => 'UBC Farm' },
   basket: { list: [{ id: 'farm', name: 'UBC Farm basket' }], cat: () => 'basket', base: () => 1, size: (it, e) => BASKET * (1 + 0.04 * (new Set(e.items).size - 1)) * (e.items || []).reduce((s, id) => s + (FARM[id] ? price({ k: 'produce', id }) : 0), 0) / 100, detail: (it, e) => (e.items?.length || 0) + ' items' },

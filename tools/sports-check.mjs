@@ -1,8 +1,9 @@
 // Sports check: the pickup ball sim (activities/sports/sportball.js) on the fixed step ends in the same place at 30, 60,
 // 144 Hz and a jittery 70-160 Hz; a shot into a goal fires the goal and settles in the net; shots off the frame, over
 // the bar or into the side netting don't; kick assist bends a near miss in and leaves a wide one alone; and the
-// last-touch-wins rule for the 'sportball' message picks one owner whatever order two touches arrive in. Basketball: a
-// clean release drops into the rim at every rate, the funnel takes near misses, and the rim and backboard deflect.
+// last-touch-wins rule for the 'sportball' message picks one owner whatever order two touches arrive in. Basketball: soft aim
+// and the power meter's mark, a release on the mark drops in at every rate, releases off it miss short, long or off the rim,
+// the rim and backboard deflect, and a steal among several players goes to the first contact with per-player cooldowns.
 // node tools/sports-check.mjs
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -27,8 +28,8 @@ Object.assign(globalThis, {
 
 const src = (p) => import(pathToFileURL(path.join(ROOT, 'src', p)).href);
 const { FixedStep, STEP } = await src('core/fixedstep.js');
-const { BALLS, KICK } = await src('activities/sports/sportsdata.js');
-const { makeBall, launch, stepBall, kickVelocity, throwVelocity } = await src('activities/sports/sportball.js');
+const { BALLS, KICK, SHOOT, CONTEST } = await src('activities/sports/sportsdata.js');
+const { makeBall, launch, stepBall, kickVelocity, softAim, shotMark, makeChance, shotVelocity } = await src('activities/sports/sportball.js');
 const { Sports } = await src('activities/sports/sports.js');
 
 let checks = 0;
@@ -200,28 +201,58 @@ function shot(rates, from, v, seconds = 3) {
 }
 const toward = (x, z, deg = 0) => { const a = Math.atan2(-z, -x) + deg * DEG; return { x: Math.cos(a), z: Math.sin(a) }; };
 
-check('a clean release from the free-throw line and from 8 m drops in at every frame rate', () => {
-  for (const [x, z] of [[-4.2, 0], [-6, 5.3], [-2, -3]]) {
-    const from = { x, y: 1.9, z }, v = throwVelocity(from, toward(x, z, 9), 0, 0.4, HOOPS, B);
-    for (const rates of [fixed(30), fixed(60), fixed(144), jitter]) assert.equal(shot(rates, from, v).made, HOOPS[0], 'made from ' + [x, z]);
+const seq = (...v) => { let i = 0; return () => v[Math.min(i++, v.length - 1)]; };
+const onMark = (x, z) => shotMark(Math.hypot(x, z)).at;
+
+check('soft aim takes a hoop near the centre of the view, in range and in front of the board', () => {
+  const eye = { x: -6, y: 2.6, z: 0 }, at = (deg, up = 0) => { const a = deg * DEG, e = Math.atan2(3.05 - 2.6, 6) + up * DEG; return { x: Math.cos(a) * Math.cos(e), y: Math.sin(e), z: Math.sin(a) * Math.cos(e) }; };
+  assert.equal(softAim(eye, at(0, -20), eye, HOOPS, SHOOT.cone, SHOOT.tilt, SHOOT.range), HOOPS[0], 'looking down at the player from behind');
+  assert.equal(softAim(eye, at(0), eye, HOOPS, SHOOT.cone, SHOOT.tilt, SHOOT.range), HOOPS[0], 'dead centre');
+  assert.equal(softAim(eye, at(SHOOT.cone - 2), eye, HOOPS, SHOOT.cone, SHOOT.tilt, SHOOT.range), HOOPS[0], 'inside the cone');
+  assert.equal(softAim(eye, at(0, SHOOT.tilt + 3), eye, HOOPS, SHOOT.cone, SHOOT.tilt, SHOOT.range), null, 'looking over it');
+  assert.equal(softAim(eye, at(SHOOT.cone + 3), eye, HOOPS, SHOOT.cone, SHOOT.tilt, SHOOT.range), null, 'looking past it');
+  const far = { x: -SHOOT.range - 1, y: 2.6, z: 0 };
+  assert.equal(softAim(far, at(0), far, HOOPS, SHOOT.cone, SHOOT.tilt, SHOOT.range), null, 'out of range');
+  const behind = { x: 4, y: 2.6, z: 0 };
+  assert.equal(softAim(behind, { x: -1, y: 0, z: 0 }, behind, HOOPS, SHOOT.cone, SHOOT.tilt, SHOOT.range), null, 'from behind the board');
+});
+
+check('the mark moves up and narrows with distance, so close shots are easy', () => {
+  const near = shotMark(1.5), far = shotMark(9);
+  assert.ok(near.at < far.at && near.tol > far.tol);
+  assert.ok(makeChance(near.at + 0.12, near) > 0.85, 'a sloppy layup still mostly drops');
+  assert.ok(makeChance(far.at + 0.12, far) < 0.4, 'the same miss from 9 m mostly is not');
+  assert.ok(makeChance(far.at, far) > 0.9, 'a deep shot on the mark is good');
+});
+
+check('a release on the mark drops in from under the rim to 9 m at every frame rate, wherever the scatter lands', () => {
+  for (const [x, z] of [[-1.5, 0.4], [-4.2, 0], [-6, 5.3], [-2, -3], [-8.6, -1.5]]) for (const sc of [0.5, 0, 0.999]) {
+    const from = { x, y: 1.9, z }, v = shotVelocity(from, toward(x, z), 0, onMark(x, z), HOOPS[0], B, seq(sc, 0));
+    for (const rates of [fixed(30), fixed(60), fixed(144), jitter]) assert.equal(shot(rates, from, v).made, HOOPS[0], 'made from ' + [x, z] + ' scatter ' + sc);
   }
 });
 
-check('the funnel pulls a slightly early or late release in, and badly mistimed ones sometimes clank', () => {
-  const from = { x: -6.5, y: 1.9, z: 0 };
-  for (const held of [0.3, 0.5]) assert.ok(shot(fixed(60), from, throwVelocity(from, toward(-6.5, 0), 0, held, HOOPS, B)).made, 'held ' + held);
-  let made = 0, missed = 0;
-  for (const x of [-4.2, -6.5, -8.8]) for (const held of [0, 0.15, 0.6, 0.8, 1.2]) {
-    const at = { x, y: 1.9, z: 0 };
-    if (shot(fixed(60), at, throwVelocity(at, toward(x, 0), 0, held, HOOPS, B), 4).made) made++;
-    else missed++;
+check('a release far off the mark lands short or long, and an unlucky one near it rims out', () => {
+  for (const x of [-2.5, -4.2, -6.5, -8.8]) {
+    const from = { x, y: 1.9, z: 0 }, m = shotMark(-x);
+    for (const p of [0, m.at - m.tol * 2.2, m.at + m.tol * 2.2, 1].filter((p) => p >= 0 && p <= 1 && Math.abs(p - m.at) > m.tol * SHOOT.edge)) {
+      const run = shot(fixed(60), from, shotVelocity(from, toward(x, 0), 0, p, HOOPS[0], B, seq(0.5, 0)), 4);
+      assert.equal(run.made, null, 'missed from ' + x + ' at ' + p.toFixed(2));
+    }
   }
-  assert.ok(made > 0 && missed > 0, made + ' made, ' + missed + ' missed');
+  let rimmed = 0, n = 0;
+  for (const x of [-3, -5, -7]) for (const kind of [0.1, 0.5, 0.9]) for (const side of [0.2, 0.8]) {
+    const from = { x, y: 1.9, z: 0 }, m = shotMark(-x);
+    const run = shot(fixed(60), from, shotVelocity(from, toward(x, 0), 0, m.at + m.tol * 0.5, HOOPS[0], B, seq(0.5, 0.999, kind, side)), 4);
+    n++;
+    if (!run.made) rimmed++;
+  }
+  assert.ok(rimmed >= n * 0.75, rimmed + ' of ' + n + ' rim shots stayed out');
 });
 
-check('a throw aimed away from the hoop gets no assist, and a ball rising through the rim does not count', () => {
-  const from = { x: -4, y: 1.9, z: 0 }, v = throwVelocity(from, toward(-4, 0, 40), 0, 0.6, HOOPS, B);
-  assert.ok(Math.abs(Math.hypot(v.x, v.y, v.z) - 14) < 1e-9, 'a full plain throw');
+check('a throw with no hoop in aim is a plain throw from the meter, and a ball rising through the rim does not count', () => {
+  const v = shotVelocity({ x: -4, y: 1.9, z: 0 }, toward(-4, 0, 40), 0, 1, null, B);
+  assert.ok(Math.abs(Math.hypot(v.x, v.y, v.z) - SHOOT.full) < 1e-9, 'a full plain throw');
   assert.equal(shot(fixed(60), { x: 0, y: 2.2, z: 0 }, { x: 0, y: 5, z: 0 }, 0.6).made, null, 'upward');
 });
 
@@ -231,6 +262,71 @@ check('the rim and backboard turn a ball away', () => {
   assert.ok(rim.b.x < -0.4, 'bounced off the front of the rim: ' + rim.b.x);
   const board = shot(fixed(60), { x: -2, y: 3.4, z: 0.6 }, { x: 6, y: 1, z: 0 }, 0.6);
   assert.ok(board.b.x < 0.28 - 0.12 && board.b.vx < 0, 'off the backboard');
+});
+
+check('among several players a steal goes to the first contact, and each player has their own cooldown', () => {
+  const ids = ['h', 'a', 'b', 'c'], world = new Map(), queue = [];
+  const avatar = { prop: null, detachFromHands() { this.prop = null; }, attachToHands(p) { this.prop = p; } };
+  for (const [n, id] of ids.entries()) {
+    const s = Object.create(Sports.prototype), b = makeBall(B, 0, 1.3, 0);
+    Object.assign(b, { id: 0, venue: { x: 0, z: 0, ux: 1, uz: 0, L: 28, W: 15, goals: [], hoops: HOOPS, ring: [] }, owner: 'h', holder: 'h', epoch: 2, stamp: 50, last: 0, off: { x: 0, y: 0, z: 0, set(x, y, z) { Object.assign(this, { x, y, z }); } }, thrown: -Infinity });
+    const player = { pos: { x: n * 0.5, y: 0, z: 0 }, vel: { x: 2, y: 0, z: 0 }, grounded: true };
+    const ctx = {
+      selfId: id, player, avatar: { ...avatar }, sound: {}, camera: { getWorldDirection: (v) => Object.assign(v, { x: 0, y: 0, z: -1 }) },
+      state: () => 'play', busy: () => false,
+      peers: () => ids.filter((o) => o !== id).map((o) => ({ id: o, state: { ...world.get(o).ctx.player.pos, speed: 2 } })),
+      net: { send: (type, d, to) => queue.push([type, d, id, to]) },
+    };
+    Object.assign(s, { ctx, balls: [b], time: 10, held: null, tries: new Map(), gotAt: -Infinity, tryT: 0, hands: {}, bouncing: true, charging: null });
+    world.set(id, s);
+  }
+  const H = world.get('h');
+  Object.assign(H, { held: H.balls[0], gotAt: 0 });
+  H.balls[0].owner = 'self';
+  const deliver = () => {
+    while (queue.length) {
+      const [type, d, from, to] = queue.shift();
+      for (const [id, s] of world) {
+        if (id === from || (to && to !== id)) continue;
+        if (type === 'sportsteal') s.contested(d, from);
+        else if (type === 'sportgive') s.given(d, from);
+        else if (type === 'sportball') s.placed(d, from);
+      }
+    }
+  };
+  const random = Math.random;
+  try {
+    Math.random = () => 0.1;
+    for (const id of ['b', 'a', 'c']) world.get(id).attempt(world.get(id).balls[0], 0);
+    deliver();
+    for (const [id, s] of world) {
+      const b = s.balls[0];
+      assert.equal(b.holder, id === 'b' ? 'self' : 'b', id + ' sees b holding the ball');
+      assert.equal(b.epoch, 3, id + ' agrees on the epoch');
+    }
+    assert.equal(world.get('b').held, world.get('b').balls[0]);
+    assert.equal(H.held, null, 'the old holder let go');
+    const Bs = world.get('b');
+    world.get('a').attempt(world.get('a').balls[0], 0);
+    deliver();
+    assert.equal(Bs.held, Bs.balls[0], 'a new holder is safe for the grace period');
+    Bs.time += CONTEST.grace + 0.1;
+    Math.random = () => 0.9;
+    world.get('c').attempt(world.get('c').balls[0], 0);
+    deliver();
+    assert.equal(Bs.held, Bs.balls[0], 'a failed roll keeps the ball');
+    Math.random = () => 0.1;
+    world.get('c').attempt(world.get('c').balls[0], 0);
+    deliver();
+    assert.equal(Bs.held, Bs.balls[0], 'c is on cooldown');
+    Bs.time += 0.1;
+    world.get('h').attempt(world.get('h').balls[0], 0);
+    deliver();
+    assert.equal(world.get('h').held, world.get('h').balls[0], 'h, with its own cooldown, takes it back');
+    for (const s of world.values()) assert.equal(s.balls[0].epoch, 4);
+  } finally {
+    Math.random = random;
+  }
 });
 
 console.log('sports-check: ' + checks + ' checks OK');

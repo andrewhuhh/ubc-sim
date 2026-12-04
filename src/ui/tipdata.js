@@ -24,6 +24,7 @@ export const PASSIVE = [
   },
   { id: 'bike', when: { since: 45 }, skip: { used: 'bike', stat: 'bike.m' }, key: 'bike', text: keyed((key) => 'Press ' + key + ' to summon your bicycle') },
   { id: 'slide', when: { now: 'running' }, skip: { now: 'sliding' }, key: 'crouch', text: keyed((key) => 'Press ' + key + ' while running to slide') },
+  { id: 'kick', when: { now: 'scooting' }, skip: { stat: 'scooter.kick' }, key: 'sprint', text: keyed((key) => 'Press ' + key + ' to kick for a burst of speed') },
   { id: 'car', when: { now: 'carNear' }, skip: { stat: 'drive.m' }, key: 'interact', text: keyed((key) => 'Press ' + key + ' by a car door to drive around') },
   { id: 'sellfish', when: { holding: 'fish' }, skip: { stat: 'shop.sold.fish' }, text: () => 'Sell your newly caught fish to a nearby merchant' },
   { id: 'sellmushroom', when: { holding: 'fungi' }, skip: { stat: 'shop.sold.fungi' }, text: () => 'Sell your newly foraged mushroom to a nearby merchant' },
