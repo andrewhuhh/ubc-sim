@@ -1,4 +1,4 @@
-import { economy, act, onEconomy } from '../net/ledger.js';
+import { economy, act, preview, onEconomy } from '../net/ledger.js';
 import { BAG, bagCap, bagPrice, boxPrice, introLeft } from './prices.js';
 
 const listeners = new Set();
@@ -47,6 +47,16 @@ export const buyBox = (shop, id) => act({ t: 'boxbuy', shop, id });
 
 /** Sells closet pieces (by instance id) to a shopkeeper; off takes worn ones off. Returns { ok, c } with the cents paid. */
 export const sellPieces = (shop, us, off) => act({ t: 'piecesell', shop, us, ...(off ? { off: true } : {}) });
+
+/** What selling items to a shop would pay now, glut and worn gear included, or { ok: false, err } (a locked one: 'locked'). */
+export const sellQuote = (shop, uids) => preview({ t: 'sell', shop, us: uids });
+
+/** Locks (on) or unlocks backpack items by uid and closet pieces by id; a locked one can't be sold. */
+export const lock = (uids, pieces, on) => act({ t: 'lock', us: uids, ps: pieces, on: !!on });
+
+/** The backpack's auto-lock rules (economy/locks.js), and setting them; a rule switched on locks what already matches. */
+export const autoRules = () => economy().backpack.auto || [];
+export const setAutoRules = (rules) => act({ t: 'autolock', rules });
 
 export function onBag(fn) {
   listeners.add(fn);

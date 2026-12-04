@@ -10,6 +10,7 @@ import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
 import { earnPct, sellPct, incomePct, tuneBite, fareOf } from './gear.js';
+import { AUTO_DEFAULT, cleanRules, autoMatch } from './locks.js';
 import { HOUR } from '../core/realtime.js';
 import { SHOPS, TIMES } from '../activities/shops/shopdata.js';
 import { researchShop } from '../activities/shops/researchdata.js';
@@ -28,6 +29,8 @@ import { SLOTS, ORDER_PAY, windowOf, keyOf, orderAt, satisfies, payOf } from '..
 
 export const WALLET_MAX = 1_000_000_000;
 const UID_MAX = 2 ** 31 - 1;
+/** Items one lock act may name. */
+const LOCK_MAX = 4000;
 
 /** How shops' prices drop as you sell them the same thing: half-life, slope and floor (shops.js shows them). */
 export const GLUT = { half: 20 * 60e3, slope: 0.15, floor: 0.3 };
@@ -84,7 +87,7 @@ const BOOK = Object.fromEntries(BOOKSTORE.items.map((it) => [it.id, it]));
 const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 
 /** An empty economy. */
-export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, orders: { done: {} }, closet: freshCloset(), home: freshHome() });
+export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [], auto: [...AUTO_DEFAULT] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, orders: { done: {} }, closet: freshCloset(), home: freshHome() });
 
 /** No residence: an empty locker and no unit. */
 export const freshHome = () => ({ v: 1, unit: null, items: [] });
@@ -164,12 +167,13 @@ function draw(meter, key, { burst, perMin }, want, now) {
 function place(bag, e, u, at, old = false) {
   const uid = Number.isInteger(u) && u > 0 && u <= UID_MAX && (old || u >= bag.next) && !bag.items.some((x) => x.u === u) ? u : bag.next;
   const item = { ...e, u: uid, at };
+  if (!old && autoMatch(bag.auto, item)) item.lk = 1;
   bag.items.push(item);
   bag.next = Math.max(bag.next, uid + 1);
   return item;
 }
 
-const USES = new Set(['take', 'pack', 'sell', 'order', 'stow', 'unstow']);
+const USES = new Set(['take', 'pack', 'sell', 'order', 'stow', 'unstow', 'lock']);
 
 /**
  * The action with each backpack item it uses (`us` of take, pack, sell and order, `u` of open) passed through
@@ -248,6 +252,10 @@ function remove(bag, us) {
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
+ * Locks (economy/locks.js): { t: 'lock', us, ps, on } locks (or with `on` false unlocks) backpack items by uid and closet
+ * pieces by id; sell and piecesell refuse a locked one (`locked`). { t: 'autolock', rules } sets the backpack's auto-lock
+ * rules (`auto`), which lock new items and pieces that match as they arrive; a rule switched on also locks what already
+ * matches, and one switched off unlocks nothing. A backpack saved before rules starts on AUTO_DEFAULT, Fabled locked once.
  */
 /** Moves the home to `unit` (the locker comes along), or refuses when the locker won't fit or a bought unit is still held. */
 function move(home, unit) {
@@ -327,6 +335,7 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!shop) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => bag.items.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((e) => !e || !buysItem(shop, e))) return { ok: false, err: 'bad_item' };
+      if (list.some((e) => e.lk)) return { ok: false, err: 'locked' };
       const m = shopMod(shop, shopTags(hourAt(now), weather === 'rain' || weather === 'snow')), sat = (s.shops.sat[shop.id] ||= {});
       let c = 0;
       const half = GLUT.half * (gear?.mods?.glut ?? 1);
@@ -441,13 +450,36 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       if (!it) return { ok: false, err: 'no_box' };
       if (!roomFor(s.closet)) return { ok: false, err: 'full' };
       remove(bag, [it.u]);
-      return { ok: true, out: { box: it.id, ...receive(s.closet, rollBox(BOX[it.id], rand, s.closet), now, rand) } };
+      const got = receive(s.closet, rollBox(BOX[it.id], rand, s.closet), now, rand);
+      if (autoMatch(bag.auto, got.piece, true)) got.piece.lk = 1;
+      return { ok: true, out: { box: it.id, ...got } };
+    }
+    case 'lock': {
+      const us = Array.isArray(a.us) ? a.us : [], ps = Array.isArray(a.ps) ? a.ps : [];
+      const list = [...us.map((u) => bag.items.find((x) => x.u === u)), ...ps.map((u) => s.closet.pieces.find((x) => x.u === u))];
+      if (!list.length || list.length > LOCK_MAX || new Set(us).size < us.length || new Set(ps).size < ps.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
+      for (const x of list) {
+        if (a.on) x.lk = 1;
+        else delete x.lk;
+      }
+      return { ok: true, n: list.length };
+    }
+    case 'autolock': {
+      const rules = cleanRules(a.rules);
+      if (!rules) return { ok: false, err: 'bad_rules' };
+      const added = rules.filter((r) => !bag.auto.includes(r));
+      bag.auto = rules;
+      let n = 0;
+      for (const x of bag.items) if (!x.lk && autoMatch(added, x)) { x.lk = 1; n++; }
+      for (const x of s.closet.pieces) if (!x.lk && autoMatch(added, x, true)) { x.lk = 1; n++; }
+      return { ok: true, n };
     }
     case 'piecesell': {
       const us = Array.isArray(a.us) ? a.us : [];
       if (!SHOP[a.shop]) return { ok: false, err: 'bad_shop' };
       const list = us.map((u) => s.closet.pieces.find((x) => x.u === u));
       if (!list.length || new Set(us).size < us.length || list.some((x) => !x)) return { ok: false, err: 'bad_item' };
+      if (list.some((x) => x.lk)) return { ok: false, err: 'locked' };
       if (!a.off && worn && us.some((u) => worn.has(u))) return { ok: false, err: 'worn' };
       const set = new Set(us), c = Math.min(list.reduce((sum, x) => sum + piecePrice(PIECE[x.id], x.w, x.c), 0), WALLET_MAX - w.cents);
       s.closet.pieces = s.closet.pieces.filter((x) => !set.has(x.u));
@@ -640,9 +672,13 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
  * device's local progress and for every state the server reads.
  */
 /** A saved backpack or locker item as the rules keep it (a basket keeps its produce list), or null. */
-const keptItem = (it) => (it?.k === 'basket' && it.id === 'farm' && Array.isArray(it.items)
-  ? { k: 'basket', id: 'farm', items: it.items.filter((id) => itemOf({ k: 'produce', id })).slice(0, 40) }
-  : cleanItem(it));
+function keptItem(it) {
+  const e = it?.k === 'basket' && it.id === 'farm' && Array.isArray(it.items)
+    ? { k: 'basket', id: 'farm', items: it.items.filter((id) => itemOf({ k: 'produce', id })).slice(0, 40) }
+    : cleanItem(it);
+  if (e && it.lk) e.lk = 1;
+  return e;
+}
 
 export function cleanState(src, cap = WALLET_MAX) {
   const s = fresh();
@@ -653,10 +689,13 @@ export function cleanState(src, cap = WALLET_MAX) {
   const items = Array.isArray(src?.backpack?.items) ? src.backpack.items : [];
   const up = Math.max(0, Math.min(BAG_UPS, Math.floor(Number(src?.backpack?.up)) || 0));
   if (up) s.backpack.up = up;
+  const auto = cleanRules(src?.backpack?.auto);
   for (const it of items.slice(0, bagCap(s.backpack))) {
     const e = keptItem(it);
+    if (e && !auto && autoMatch(AUTO_DEFAULT, e)) e.lk = 1;
     if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0, true);
   }
+  if (auto) s.backpack.auto = auto;
   const h = src?.home;
   if (UNIT[h?.unit]) {
     s.home.unit = h.unit;
@@ -692,5 +731,6 @@ export function cleanState(src, cap = WALLET_MAX) {
   }
   for (const k of Object.keys(src?.orders?.done || {}).slice(0, 8)) if (/^[0-3]:\d{1,9}$/.test(k)) s.orders.done[k] = 1;
   s.closet = cleanCloset(src?.closet);
+  if (!auto) for (const x of s.closet.pieces) if (autoMatch(AUTO_DEFAULT, x, true)) x.lk = 1;
   return s;
 }

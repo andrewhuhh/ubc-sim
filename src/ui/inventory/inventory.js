@@ -3,7 +3,7 @@
 // item cards with thumbnails from the shared thumbnailer, and a detail page with the item's value and actions.
 // Bag items come from economy/inventory.js and clothing pieces from the closet (grouped by item and variant).
 // On foot the held object also brings the bag prop to the hands and the camera frames the player (main.js).
-import { items, onBag, take, sellPieces, room } from '../../economy/inventory.js';
+import { items, onBag, take, sellPieces, room, lock } from '../../economy/inventory.js';
 import { stow, unstow } from '../../economy/home.js';
 import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice } from '../../economy/prices.js';
 import { grouped, wearPiece, takeOff } from '../../economy/closet.js';
@@ -166,7 +166,7 @@ export class Inventory {
         const el = document.createElement('button');
         el.type = 'button';
         el.className = 'inv-card';
-        el.innerHTML = '<span class="inv-thumb"><canvas width="128" height="128"></canvas></span><b></b><span class="inv-n"></span><small></small>';
+        el.innerHTML = '<span class="inv-thumb"><canvas width="128" height="128"></canvas></span><b></b><span class="inv-n"></span><span class="inv-lk">' + icon('lock', 'sm') + '</span><small></small>';
         return el;
       },
       draw: (el, g) => {
@@ -174,6 +174,7 @@ export class Inventory {
         el.classList.toggle('on', g === this.sel);
         el.classList.toggle('shiny', !!g.shiny);
         el.classList.toggle('worn', !!g.worn);
+        el.classList.toggle('locked', g.locked > 0);
         el.style.setProperty('--band', g.band || 'transparent');
         el.querySelector('b').innerHTML = esc(g.name) + (g.shiny ? ' ' + icon('sparkles', 'sm') : '');
         el.querySelector('.inv-n').innerHTML = g.n > 1 ? icon('x', 'sm') + g.n : '';
@@ -249,6 +250,7 @@ export class Inventory {
       g.n = g.list.length;
       g.each = price(g.list[0]);
       g.total = g.list.reduce((s, e) => s + price(e), 0);
+      g.locked = g.list.filter((e) => e.lk).length;
     }
     const fit = this.ctx.fit?.() || {};
     for (const [k, copies] of grouped(economy().closet?.pieces || [])) {
@@ -256,7 +258,7 @@ export class Inventory {
       out.set('pc:' + k, {
         key: 'pc:' + k, kind: 'piece', cat: 'clothing', tab: 'clothing', name: pieceName(p, best.c), p, list: copies, n: copies.length, band: BANDS[p.band].color,
         each: piecePrice(p, best.w, best.c), total: copies.reduce((s, x) => s + piecePrice(p, x.w, x.c), 0), at: Math.max(...copies.map((x) => x.at || 0)),
-        worn: copies.some((x) => this.worn(fit, x)), shot: () => this.ctx.pieceShot?.(p.id, best.c ?? null, best.w, best.s),
+        worn: copies.some((x) => this.worn(fit, x)), locked: copies.filter((x) => x.lk).length, shot: () => this.ctx.pieceShot?.(p.id, best.c ?? null, best.w, best.s),
       });
     }
     for (const t of this.ctx.tools?.() || []) out.set('tool:' + t.id, { key: 'tool:' + t.id, kind: 'tool', cat: 'tools', tab: 'tools', name: t.name, shot: t.shot, tool: t, n: 1, each: 0, total: 0, at: 0, list: [] });
@@ -370,6 +372,7 @@ export class Inventory {
       return '<p class="inv-sub">' + sub + '</p>' + this.facts(g, g.n > 1 ? 'Best' : 'Value') + '<div class="inv-acts">' + acts.join('') + '</div>';
     }
     if (locker) acts.push('<button type="button" data-act="stow">Stow</button>' + (g.n > 1 ? '<button type="button" data-act="stowall">Stow all</button>' : ''));
+    const free = g.list.filter((e) => !e.lk);
     if (g.kind === 'box') {
       const why = this.ctx.canOpen?.();
       acts.push('<button type="button" class="main" data-act="open"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Open</button>');
@@ -378,17 +381,25 @@ export class Inventory {
       acts.push('<button type="button" class="main" data-act="hold"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Hold</button>');
       const q = this.ctx.quote?.(g.list);
       if (q?.who) acts.push('<span class="inv-no">' + esc(q.who) + ' doesn\'t buy this</span>');
+      else if (q?.locked) acts.push('<span class="inv-no">Locked</span>');
       else if (q) acts.push('<button type="button" data-act="sell">Sell · ' + money(q.one) + '</button>' + (q.all ? '<button type="button" data-act="sellall">All · ' + money(q.all) + '</button>' : ''));
     }
-    acts.push('<button type="button" class="ghost' + (this.armed === 'drop' ? ' armed' : '') + '" data-act="drop">' + (this.armed === 'drop' ? 'Drop one?' : 'Drop') + '</button>');
+    if (g.kind !== 'box') acts.push(this.lockButton(g));
+    acts.push('<button type="button" class="ghost' + (this.armed === 'drop' ? ' armed' : '') + '" data-act="drop"' + (free.length ? '' : ' disabled') + '>' + (this.armed === 'drop' ? 'Drop one?' : 'Drop') + '</button>');
     const msgs = it?.msgs ? '<div class="inv-msgs">' + g.list.slice(0, 6).map((x) => '<q>' + esc(it.msgs[x.m] ?? it.msgs[0]) + '</q>').join('') + '</div>' : '';
     const sizes = g.n > 1 && detail && g.kind !== 'box' ? '<ul class="inv-sizes">' + g.list.slice(0, 60).map((x) => '<li><span>' + esc(detailOf(x)) + '</span><span>' + money(price(x)) + '</span></li>').join('') + '</ul>' : '';
     return '<p class="inv-sub">' + sub + '</p>' + this.facts(g, g.n > 1 ? 'Best' : 'Value') + '<div class="inv-acts">' + acts.join('') + '</div>' + msgs + sizes;
   }
 
+  /** Lock or Unlock for every copy in a stack: Lock while any copy is unlocked. */
+  lockButton(g) {
+    const all = g.locked === g.n;
+    return '<button type="button" class="ghost" data-act="' + (all ? 'unlock' : 'lock') + '">' + icon(all ? 'lock-open' : 'lock', 'sm') + (all ? 'Unlock' : 'Lock') + '</button>';
+  }
+
   pieceBody(g) {
-    const p = g.p, m = this.ctx.market?.();
-    const spares = m && g.n > 1 ? '<div class="inv-acts"><button type="button" data-act="spares">Sell spares · ' + money(this.spares(g).reduce((s, x) => s + piecePrice(p, x.w, x.c), 0)) + '</button></div>' : '';
+    const p = g.p, m = this.ctx.market?.(), spare = this.spares(g);
+    const spares = '<div class="inv-acts">' + (m && spare.length ? '<button type="button" data-act="spares">Sell spares · ' + money(spare.reduce((s, x) => s + piecePrice(p, x.w, x.c), 0)) + '</button>' : '') + this.lockButton(g) + '</div>';
     return '<p class="inv-sub"><span style="color:' + BANDS[p.band].color + '">' + BANDS[p.band].name + '</span> · ' + (SLOT_NAME[p.slot] || p.slot) + '</p>'
       + this.statsOf(g) + this.facts(g, 'Value') + spares + '<div class="inv-copies"></div>';
   }
@@ -421,7 +432,8 @@ export class Inventory {
         row.classList.toggle('on', on);
         row.innerHTML = '<span class="inv-cw"><i data-w="' + wb + '" title="' + x.w.toFixed(3) + '">' + wearName(x.w) + '</i><small>' + esc(statLines(pieceStats(x)).join(' · ')) + '</small></span>'
           + '<button type="button" data-act="wear" data-u="' + x.u + '">' + (on ? 'Take off' : 'Wear') + '</button>'
-          + (m ? '<button type="button" data-act="sellpc" data-u="' + x.u + '">Sell · ' + money(piecePrice(p, x.w, x.c)) + '</button>' : '<span>' + money(piecePrice(p, x.w, x.c)) + '</span>');
+          + (m && !x.lk ? '<button type="button" data-act="sellpc" data-u="' + x.u + '">Sell · ' + money(piecePrice(p, x.w, x.c)) + '</button>' : '<span>' + money(piecePrice(p, x.w, x.c)) + '</span>')
+          + '<button type="button" class="inv-lkb' + (x.lk ? ' on' : '') + '" data-act="lockpc" data-u="' + x.u + '" aria-label="' + (x.lk ? 'Unlock' : 'Lock') + '">' + icon(x.lk ? 'lock' : 'lock-open', 'sm') + '</button>';
       },
     }).set(g.list);
   }
@@ -429,7 +441,7 @@ export class Inventory {
   /** Copies you'd sell as spares: all but the one you wear, else all but the cleanest. */
   spares(g) {
     const fit = this.ctx.fit?.() || {}, keep = g.list.find((x) => this.worn(fit, x)) || g.list[0];
-    return g.list.filter((x) => x !== keep);
+    return g.list.filter((x) => x !== keep && !x.lk);
   }
 
   act(what, u) {
@@ -457,8 +469,16 @@ export class Inventory {
         return this.render();
       }
       this.armed = null;
-      take([g.list[g.list.length - 1].u]);
+      const free = g.list.filter((e) => !e.lk);
+      if (free.length) take([free[free.length - 1].u]);
       return this.render();
+    }
+    if (what === 'lock' || what === 'unlock' || what === 'lockpc') {
+      const list = what === 'lockpc' ? g.list.filter((x) => x.u === u) : g.list, on = what === 'lockpc' ? !list[0]?.lk : what === 'lock';
+      if (!list.length) return;
+      const r = g.kind === 'piece' ? lock([], list.map((x) => x.u), on) : lock(list.map((x) => x.u), [], on);
+      if (r.ok) ctx.sound?.tick?.();
+      return this.fill();
     }
     if (what === 'wear') {
       const fit = ctx.fit?.() || {}, x = g.list.find((c) => c.u === u);

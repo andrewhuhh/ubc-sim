@@ -142,7 +142,7 @@ export class Shops {
   groups(shop) {
     const out = new Map();
     for (const e of items()) {
-      if (shop && !buysItem(shop, e)) continue;
+      if (e.lk || (shop && !buysItem(shop, e))) continue;
       const g = out.get(group(e)) || out.set(group(e), { key: group(e), name: nameOf(e) + (e.q ? ' · ' + conditionOf(e) : '') + (e.shiny ? ' · shiny' : ''), cat: category(e), list: [] }).get(group(e));
       g.list.push(e);
     }
@@ -196,6 +196,8 @@ export class Shops {
     const shop = this.near;
     if (!shop) return null;
     if (!buysItem(shop, list[0])) return { who: first(shop) };
+    list = list.filter((e) => !e.lk);
+    if (!list.length) return { locked: true };
     const m = this.mod(shop);
     return { one: this.quote(shop, list[0], m), all: list.length > 1 ? this.allQuote(shop, list, m) : 0 };
   }
