@@ -7,7 +7,8 @@
                roles: --ui-inset-xs/-sm/(md)/-lg/-xl 4, 8, 12, 16, 24; --ui-gap-xs/-sm/(md)/-lg 4, 8, 12, 16;
                --ui-section, -lg 24, 32 (which role takes which step: docs/UI-SYSTEM.md)
   Icons        --ui-icon-sm, (md), -lg, -xl, -2xl   16, 20, 24, 32, 48 px
-  Type         --ui-font (Barlow: body), --ui-font-display (Barlow Condensed: titles, labels, numbers)
+  Type         --ui-font (Barlow: body), --ui-font-display (Barlow Condensed: titles, labels, numbers),
+               --ui-font-print (system serif: printed matter, the fishing field guide)
                --ui-t-2xs .. --ui-t-3xl  11, 12, 13, 14, 16, 18, 22, 28, 36 px
                --ui-lh-1, -tight, -body, -loose   1, 1.2, 1.35, 1.5
                --ui-w-regular, -medium, -bold, -heavy   500, 600, 700, 800
@@ -86,6 +87,7 @@
 
   --ui-font: 'Barlow', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ui-font-display: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+  --ui-font-print: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
   --ui-t-2xs: 11px;
   --ui-t-xs: 12px;
   --ui-t-sm: 13px;
