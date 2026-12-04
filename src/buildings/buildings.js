@@ -744,7 +744,7 @@ function campus(rec, out, ctx) {
     else for (const ring of [outer, ...holes]) facadeWalls(W, ring, m, H, F);
   }
   if (m < 0.5) for (const ring of [outer, ...holes]) band(T, ring, offsetRing(ring, pout), -FOOTING, ph, plinth, plinth.clone().multiplyScalar(1.08));
-  else fillRing(T, outer, holes, m, inside, DOWN);
+  else if (!b.sits) fillRing(T, outer, holes, m, inside, DOWN);
 
   const doors = [];
   if (m < 0.5 && !plain && H >= 3.2) {
@@ -771,7 +771,7 @@ function campus(rec, out, ctx) {
       for (let k = 1; k < n; k++) if (k % 2 === 0 || n <= 3) if (!nearDoor(i, k * step, 2.2)) buttress(T, p, e, k * step, H, col);
     });
   }
-  if (style === 'glass' && !plain && r() < 0.65) {
+  if (style === 'glass' && !plain && r() < 0.65 && !b.finned) {
     const fin = new THREE.Color(r() < 0.5 ? '#c9ced1' : '#4a5258');
     const y0 = store ? gh : Math.max(m, ph);
     outer.forEach((p, i) => {
@@ -866,7 +866,7 @@ function campus(rec, out, ctx) {
   T.ex = [rec.roofSkin];
   fillRing(T, top, topHoles, H, roofCol);
   T.ex = undefined;
-  if (plain && H < 3) return;
+  if ((plain && H < 3) || b.bare) return;
   const light = new THREE.Color(FRAME[style]);
   if (style === 'gothic') {
     const stone = rec.near.clone().multiplyScalar(1.1);

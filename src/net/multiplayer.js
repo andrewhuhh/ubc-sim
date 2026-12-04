@@ -2,6 +2,7 @@ import { district } from '../core/district.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { createNet, roomFromUrl } from './net.js';
 import { RemotePlayers } from './players.js';
+import { ChatSafety } from './chatsafety.js';
 import { GAIT, HERO_BYTE, WALL_BYTE, FLOOR_BYTE } from '../player/posedata.js';
 import { Chat, cleanText } from './chat.js';
 import { NEWS } from './protocol.js';
@@ -38,7 +39,7 @@ function phrase(shown, n, verb) {
 const names = (list, n, verb) => phrase(list.slice(0, n > 3 ? 2 : 3), n, verb).join('');
 
 export class Multiplayer {
-  constructor({ scene, look, enabled, chat, announce, feed, notify, toast, onChatClose, build }) {
+  constructor({ scene, look, enabled, chat, unfiltered, announce, feed, notify, toast, onChatClose, build }) {
     this.code = roomFromUrl();
     this.net = createNet({ room: this.code ? 'room-' + this.code : 'world' + district.room, look, enabled, build });
     this.players = new RemotePlayers(scene, this.net, $('labels'));
@@ -49,7 +50,12 @@ export class Multiplayer {
       named = a.name;
       this.net.setProfile(this.look);
     });
-    this.chat = new Chat({ net: this.net, players: this.players, enabled: chat, name: () => this.look.name, onClose: onChatClose });
+    this.safety = new ChatSafety({ unfiltered });
+    this.players.muted = (id) => this.safety.isMuted(this.net.peers.get(id)?.code);
+    this.safety.onMute((code, on) => {
+      if (on) for (const p of this.net.peers.values()) if (p.code === code) this.players.hush(p.id);
+    });
+    this.chat = new Chat({ net: this.net, players: this.players, safety: this.safety, enabled: chat, name: () => this.look.name, onClose: onChatClose });
     this.count = -1;
     this.announce = announce;
     this.net.on('join', (p, why) => { if (this.announce && this.net.kind !== 'relay' && why !== 'near') notify(p.name + ' joined'); });

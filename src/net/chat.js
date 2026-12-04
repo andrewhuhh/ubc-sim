@@ -1,10 +1,12 @@
 import { unlockPointer } from '../core/escape.js';
+import { CHAT } from './protocol.js';
+import { hasSlur } from './chatfilter.js';
 
-const MAX_LEN = 140;
+const MAX_LEN = CHAT.max;
 const LINES = 40;
 const FADE = 8000;
-const BURST = 3;
-const RATE = 1;
+const BURST = CHAT.burst;
+const RATE = CHAT.rate;
 const MUTE = 60000;
 const STRIKES = 3;
 
@@ -36,8 +38,9 @@ function hue(id) {
 }
 
 export class Chat {
-  constructor({ net, players, enabled, name, onClose }) {
+  constructor({ net, players, safety, enabled, name, onClose }) {
     this.net = net;
+    this.safety = safety;
     this.players = players;
     this.name = name;
     this.onClose = onClose;
@@ -61,6 +64,10 @@ export class Chat {
     });
     this.input.addEventListener('blur', () => this.close());
     net.on('chat', (data, id, peer) => this.receive(data, id, peer));
+    net.on('unsent', (data, id) => { if (id == null) this.system('Message not sent'); });
+    safety.onMute((code, on) => {
+      if (on) for (const li of this.log.querySelectorAll('li[data-code]')) if (li.dataset.code === code) li.remove();
+    });
     net.on('leave', (peer) => this.peers.delete(peer.id));
     this.setEnabled(enabled);
   }
@@ -97,6 +104,10 @@ export class Chat {
   submit() {
     const text = cleanText(this.input.value);
     if (!text) return this.close();
+    if (hasSlur(text)) {
+      this.system('Message not sent');
+      return this.close();
+    }
     if (!take(this.mine)) {
       this.system('Slow down a little, one message a second');
       return;
@@ -111,6 +122,8 @@ export class Chat {
     if (!this.enabled || typeof data !== 'string') return;
     const text = cleanText(data);
     if (!text) return;
+    const code = peer?.code || null;
+    if (this.safety.isMuted(code)) return;
     const now = performance.now();
     let p = this.peers.get(id);
     if (!p) this.peers.set(id, (p = { bucket: bucket(BURST + 1, RATE * 1.25), strikes: 0, strikeAt: 0, muted: 0 }));
@@ -125,17 +138,20 @@ export class Chat {
       }
       return;
     }
-    this.add(peer.name, text, 'peer', id);
-    this.players.say(id, text);
+    this.safety.hear(code, text);
+    const shown = this.safety.show(text);
+    this.add(peer.name, shown, 'peer', id, code);
+    this.players.say(id, shown);
   }
 
   system(text) {
     if (this.enabled) this.add(null, cleanText(text), 'system');
   }
 
-  add(name, text, kind, id) {
+  add(name, text, kind, id, code) {
     const li = document.createElement('li');
     li.className = kind;
+    if (code) li.dataset.code = code;
     if (name) {
       const b = document.createElement('b');
       b.textContent = name;

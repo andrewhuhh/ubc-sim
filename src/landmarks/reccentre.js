@@ -11,7 +11,7 @@ import { libraryMaterial } from '../buildings/materials.js';
 // end. Local frame: origin at the footprint's west corner, u runs east-north-east along the Student Union Blvd facade,
 // v south-south-east across the hall.
 const O = [-360.3, -865.3], U = [0.872, -0.49], V = [0.49, 0.872];
-const HALL = { u0: 5, u1: 59.5, v0: 0, v1: 31.5 };
+const HALL = { u0: 5, u1: 59.5, v0: 0.06, v1: 31.5 };
 const BASE = 7.5, EAVE = 14.6, RISE = 4.2, EDGE = 0.35, EAVES = 1.4, GABLE = 2.6, BAY = 5.45;
 const BRICK = { nw: 11.4, se: 13.2 };
 const TOWER = { u0: 57.5, u1: 61.5, v0: 27, v1: 37, hi: 18.6, lo: 15.2 };
@@ -101,13 +101,13 @@ export function addRecCentre(N, { M, group }) {
   quad('soffit', P(ea, ra, EAVE), P(eb, ra, EAVE), P(eb, rb, EAVE), P(ea, rb, EAVE), DOWN);
 
   const T = TOWER;
-  quad('gable', P(T.u0, T.v0, 0), P(T.u1, T.v0, 0), P(T.u1, T.v0, T.hi), P(T.u0, T.v0, T.hi), out(0, -1));
-  quad('gable', P(T.u0, T.v1, 0), P(T.u1, T.v1, 0), P(T.u1, T.v1, T.lo), P(T.u0, T.v1, T.lo), out(0, 1));
-  for (const [u, n] of [[T.u0, out(-1, 0)], [T.u1, out(1, 0)]]) quad('gable', P(u, T.v0, 0), P(u, T.v1, 0), P(u, T.v1, T.lo), P(u, T.v0, T.hi), n);
+  quad('gable', P(T.u0, T.v0, BASE), P(T.u1, T.v0, BASE), P(T.u1, T.v0, T.hi), P(T.u0, T.v0, T.hi), out(0, -1));
+  quad('gable', P(T.u0, T.v1, BASE), P(T.u1, T.v1, BASE), P(T.u1, T.v1, T.lo), P(T.u0, T.v1, T.lo), out(0, 1));
+  for (const [u, n] of [[T.u0, out(-1, 0)], [T.u1, out(1, 0)]]) quad('gable', P(u, T.v0, BASE), P(u, T.v1, BASE), P(u, T.v1, T.lo), P(u, T.v0, T.hi), n);
   quad('gable', P(T.u0, T.v0, T.hi), P(T.u1, T.v0, T.hi), P(T.u1, T.v1, T.lo), P(T.u0, T.v1, T.lo), UP);
 
   const [hx, hz] = L((u0 + u1) / 2, (v0 + v1) / 2);
-  colliders.obb(hx, hz, U[0], U[1], (u1 - u0) / 2, (v1 - v0) / 2, y + BASE - 0.5, y + EAVE, ARCH, GROUP);
+  colliders.obb(hx, hz, U[0], U[1], (u1 - u0) / 2, (v1 - v0) / 2, y + BASE, y + EAVE, ARCH, GROUP);
   const planes = [];
   for (const t of [-0.8, -0.4, 0, 0.4, 0.8]) {
     const b = (-2 * RISE * t) / half;
@@ -116,7 +116,7 @@ export function addRecCentre(N, { M, group }) {
   const [rx, rz] = L((ea + eb) / 2, mid);
   colliders.roof(rx, rz, U[0], U[1], (eb - ea) / 2, half, y + EAVE - 0.3, planes, GROUP);
   const [tx, tz] = L((T.u0 + T.u1) / 2, (T.v0 + T.v1) / 2);
-  colliders.obb(tx, tz, U[0], U[1], (T.u1 - T.u0) / 2, (T.v1 - T.v0) / 2, y, y + T.lo, ARCH, GROUP);
+  colliders.obb(tx, tz, U[0], U[1], (T.u1 - T.u0) / 2, (T.v1 - T.v0) / 2, y + BASE, y + T.lo, ARCH, GROUP);
 
   for (const [mat, p] of pos) {
     const g = new THREE.BufferGeometry();

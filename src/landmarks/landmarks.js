@@ -98,7 +98,7 @@ addLandmarks.prepare = (data) => {
     o.P = Math.round((hi - o.y + 4.8) * 10) / 10;
     Object.assign(koerner, { H: o.P, st: 'modern', lh: 20 });
     [[10, 1.5], [14, 5.5], [18, 9.5]].forEach(([H, inset], k) => {
-      add(rect(o, -L / 2 + 3 + k * 0.05, L / 2 - 3 - k * 0.05, -W / 2 + 1 - k * 0.05, W / 2 - inset), H, { st: 'glass', y: o.y, m: o.P });
+      add(rect(o, -L / 2 + 3 + k * 0.05, L / 2 - 3 - k * 0.05, -W / 2 + 1 - k * 0.05, W / 2 - inset), H, { st: 'glass', y: o.y, m: o.P, sits: true });
     });
     for (const s of [-1, 1]) add(circle(...at(o, s * (L / 2 - 3.5), -W / 2 + 6), 4, 16), 19.5, { skip: true, y: o.y });
     plan.koerner = o;
@@ -112,7 +112,7 @@ addLandmarks.prepare = (data) => {
     add(rect(o, -12, 12, front - 18, front - 1), 17, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
     for (const s of [-1, 1]) add(rect(o, s < 0 ? -21 : 12, s < 0 ? -12 : 21, front - 18, front + 2.5), 15.5, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
     add(rect(o, -6, 6, front - 10, front + 3), 19, { st: 'standard', l: 3, mt: 'granite', y, c: LIBRARY_STONE });
-    ikb.lh = 26;
+    Object.assign(ikb, { lh: 26, finned: true });
     plan.ikb = { o: { ...o, y }, front, p: ikb.p, H: ikb.H };
   }
 
@@ -607,7 +607,7 @@ export function addLandmarks({ data, group, paint }) {
         const ls = (bx - o.x) * Math.cos(o.a) + (bz - o.z) * Math.sin(o.a), lt = -(bx - o.x) * Math.sin(o.a) + (bz - o.z) * Math.cos(o.a);
         if (Math.abs(ls) < 24 && lt > front - 22) continue;
         Bay.add(box(5.4, H - 1.4, 1.4), T(bx, o.y + 0.2 + (H - 1.4) / 2, bz, ry));
-        Cap.add(box(5.7, 0.35, 1.7), T(bx, o.y + H - 1.0, bz, ry));
+        Cap.add(box(5.7, 0.35, 1.4), T(bx, o.y + H - 1.0, bz, ry));
         for (const f of [-1, 1]) Cap.add(box(0.14, H - 1.4, 1.5), T(bx + ux * f * 2.7, o.y + 0.2 + (H - 1.4) / 2, bz + uz * f * 2.7, ry));
         colliders.obb(bx, bz, ux, uz, 2.7, 0.7, o.y, o.y + H - 0.8, ARCH, 'landmark:ikb');
       }

@@ -218,7 +218,7 @@ export function createNet(opts = {}) {
     if (!id && kind === 'e' && Array.isArray(meta?.from)) {
       const type = String(msg[1]);
       const from = String(meta.from[0] || '').slice(0, 24);
-      if (from && from !== selfId && !SYSTEM.has(type)) emit(type, msg[2], from, { id: from, name: cleanName(meta.from[1]), far: true });
+      if (from && from !== selfId && !SYSTEM.has(type)) emit(type, msg[2], from, { id: from, name: cleanName(meta.from[1]), code: typeof meta.from[2] === 'string' ? meta.from[2].slice(0, 12) : null, far: true });
       return;
     }
     if (!id) {

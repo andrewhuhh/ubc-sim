@@ -155,7 +155,7 @@ import { Study } from './activities/study/study.js';
 
 const $ = (id) => document.getElementById(id);
 const AUDIO = ['sound', 'volume', 'music', 'sfx', 'env'];
-const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
+const settings = { fun: false, shadows: true, paint: true, sound: true, fps: false, multiplayer: true, chat: true, unfiltered: false, announce: true, feed: true, fov: 65, aim: 'hold', killcam: true, volume: 70, music: 40, sfx: 80, env: 70, voice: 100, voiceMute: false, voiceMode: 'hold', speedFx: 'full', fpsCap: 0, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, shakeAmt: 50, ...store.get('settings', {}) };
 settings.fov = Math.max(60, Math.min(110, Math.round(Number(settings.fov)) || 65));
 settings.aim = settings.aim === 'toggle' ? 'toggle' : 'hold';
 settings.fps = settings.fps === true ? 1 : Math.max(0, Math.min(2, Number(settings.fps) | 0));
@@ -469,7 +469,7 @@ onWallet((cents, gain, source) => { if (gain > 0) phone.paid(gain, source); });
 
 await versionReady;
 await Promise.race([cloudSave, new Promise((r) => setTimeout(r, 3000))]);
-const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, onChatClose: lockIfFree });
+const mp = new Multiplayer({ build: build.sha ? [build.sha, build.built] : null, scene, look: avatar.look, enabled: settings.multiplayer, chat: settings.chat, unfiltered: settings.unfiltered, announce: settings.announce, feed: settings.feed, notify: (t) => phone.notify(t), toast, onChatClose: lockIfFree });
 const net = mp.net;
 const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: $('voice-me') });
 paintball.attachNet(net, mp.players);
@@ -1275,7 +1275,7 @@ phone.addApp({ id: 'camera', name: 'Camera', icon: ICONS.camera, color: '#48484a
 phone.addApp(photosApp());
 linkNotebook(handbook);
 phone.addApp({ id: 'map', name: 'Map', icon: ICONS.map, color: '#0a84ff', onOpen: () => fullMap.open(P.pos) });
-const messages = messagesApp({ social, toast, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
+const messages = messagesApp({ social, safety: mp.safety, toast, isOpen: () => held.active === 'phone' && phone.app === 'messages' });
 const openThread = (code) => {
   openPhone('messages');
   messages.open(code);
@@ -1298,7 +1298,7 @@ function callChanged() {
 }
 setInterval(() => { if (calls.call) callChanged(); }, 500);
 callChip.addEventListener('click', () => openPhone('call'));
-const friends = friendsApp({ social, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
+const friends = friendsApp({ social, safety: mp.safety, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
 phone.addApp(callScreen);
 const peerBy = (code) => {
   for (const p of mp.net.peers.values()) if (p.code === code) return p;
@@ -1324,7 +1324,7 @@ const openProfile = (p) => {
 phone.addApp(nearApp({ mp, social, player: P, message: openThread, toast }));
 phone.addApp(friends);
 phone.addApp(messages);
-social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + m.body); });
+social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
 social.listen('friends', (fresh) => {
   phone.badge('friends', social.incoming.length > 0);
@@ -1496,6 +1496,7 @@ function setOption(key, value) {
   if (key === 'look') applyLook(value, renderer, post);
   if (key === 'multiplayer') mp.setEnabled(value);
   if (key === 'chat') mp.setChat(value);
+  if (key === 'unfiltered') mp.safety.unfiltered = value;
   if (key === 'announce') mp.setAnnounce(value);
   if (key === 'feed') mp.setFeed(value);
   syncMenu();
@@ -1525,6 +1526,7 @@ function syncMenu() {
   $('opt-fov').value = settings.fov;
   $('opt-fov-val').textContent = settings.fov + '°';
   $('opt-chat').checked = settings.chat;
+  $('opt-unfiltered').checked = settings.unfiltered;
   $('opt-announce').checked = settings.announce;
   $('opt-feed').checked = settings.feed;
   $('opt-aim').value = settings.aim;
@@ -1554,6 +1556,7 @@ $('btn-copy-summary').addEventListener('click', () => devPanel.copySummary());
 $('opt-multiplayer').addEventListener('change', (e) => setOption('multiplayer', e.target.checked));
 $('opt-fov').addEventListener('input', (e) => setOption('fov', Number(e.target.value)));
 $('opt-chat').addEventListener('change', (e) => setOption('chat', e.target.checked));
+$('opt-unfiltered').addEventListener('change', (e) => setOption('unfiltered', e.target.checked));
 $('opt-announce').addEventListener('change', (e) => setOption('announce', e.target.checked));
 $('opt-feed').addEventListener('change', (e) => setOption('feed', e.target.checked));
 for (const id of ['opt-aim', 'opt-killcam']) $(id).closest('label').hidden = !PAINTBALL_OPEN;
