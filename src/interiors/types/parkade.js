@@ -13,6 +13,8 @@ const AISLE = 6.6;
 const END = 7.5;
 const RAMP = 15;
 const GRID = 3;
+const MAX_CARS = 90;
+const SEGS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
 const C = {
   deck: '#9c9b96', aisle: '#6f7073', ceiling: '#b9b7b0', beam: '#adaba4', column: '#c4c1b8', line: '#eeeeea',
   hazard: '#e2b326', black: '#26282b', curb: '#c9c6bd', wall: '#a9a7a0', core: '#5f6f7d',
@@ -25,6 +27,16 @@ function car(T, paint) {
   const k = T.kind + ':' + paint;
   if (!cache.has(k)) cache.set(k, vehicleGeometry(T, paint));
   return cache.get(k);
+}
+
+// A painted level number in seven segments on one face of a column: (s, t) the face centre, (us, ut) along the face.
+function digit(room, n, s, t, y, us, ut, color) {
+  const w = 0.22, h = 0.4, k = 0.05, rot = Math.atan2(-ut, us);
+  const seg = { a: [0, h, w, k], b: [w / 2, h * 0.75, k, h / 2], c: [w / 2, h * 0.25, k, h / 2], d: [0, 0, w, k], e: [-w / 2, h * 0.25, k, h / 2], f: [-w / 2, h * 0.75, k, h / 2], g: [0, h / 2, w, k] };
+  for (const c of SEGS[n % 10]) {
+    const [u, v, sw, sh] = seg[c];
+    room.box(s + us * u, t + ut * u, y + v - sh / 2, sw, sh, 0.02, color, { rot });
+  }
 }
 
 function pickCar(r) {
@@ -59,6 +71,7 @@ template('parkade', (room, entry) => {
   const rampAt = (i) => (i % 2 ? [sm + bays * BAY - RAMP, sm + bays * BAY] : [sm, sm + RAMP]);
   const [ra0, ra1] = aisles[0];
   const core = { s: s1 - 2.6, t: t1 - 2.6 };
+  const fill = Math.min(0.7, MAX_CARS / Math.max(1, rows.length * bays * n));
 
   for (let i = 0; i < n; i++) {
     const y = room.ly(i), top = room.top(i), lc = LEVEL[i % LEVEL.length];
@@ -84,7 +97,7 @@ template('parkade', (room, entry) => {
         if (near && blocked(sc)) continue;
         const back = row.face > 0 ? row.t0 : row.t1;
         room.box(sc, back + row.face * 0.45, y, 1.5, 0.12, 0.18, C.curb);
-        if (r() < 0.62) {
+        if (r() < fill * (n > 1 ? 1.5 - i / (n - 1) : 1)) {
           const T = pickCar(r), paint = T.paints[Math.floor(r() * T.paints.length)], g = car(T, paint);
           const rot = (row.face > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06, tc = back + row.face * ((T.m?.L ?? 4.6) / 2 + 0.55 + r() * 0.3);
           room.geometry(g.geo, sc + (r() - 0.5) * 0.3, y, tc, rot);
@@ -102,6 +115,7 @@ template('parkade', (room, entry) => {
         room.box(s, t, y, 0.54, 0.9, 0.54, C.hazard);
         room.box(s, t, y + 0.9, 0.54, 0.12, 0.54, C.black);
         room.box(s, t, y + 1.5, 0.54, 0.5, 0.54, lc);
+        if (k % (GRID * 2) === 0) for (const side of [-1, 1]) digit(room, i + 1, s, t + side * 0.28, y + 1.55, side, 0, '#ffffff');
       }
       room.box(s, (t0 + t1) / 2, top - 0.45, 0.4, 0.45, t1 - t0, C.beam);
       for (const [a0, a1] of aisles) {

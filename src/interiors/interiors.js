@@ -261,6 +261,7 @@ export class Interiors {
     const st = own(key, () => {
       const room = new Room(e, { materials: this.mats, group: key });
       e.build(room, e);
+      e.levels = room.levels;
       this.frames(room);
       const group = room.finish();
       return { e, key, room, group, doors: room.doors.map((d) => ({ ...d, k: 0 })), spots: room.spots, y: e.y };
