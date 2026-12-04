@@ -427,6 +427,33 @@ const CUSTOM = {
     for (let k = 0; k < 4; k++) put.box(W / 4 - 0.6 + k * 0.4, cd, 1.1, 0.34, 0.03, 0.4, k & 1 ? '#c8402a' : '#e8a23a');
     put.box(W / 4, cd, 1.55, 1.6, 0.04, 0.6, '#ff9a4a', { mat: 'glow' });
   },
+  saveon(put, { W, door }) {
+    const s = door > 0 ? -1 : 1, a = s * (W / 2 - 1.3);
+    put.box(a, 1.8, 0, 1.6, 0.75, 1.0, '#6b4a2e', { solid: true });
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) put.box(a - 0.6 + i * 0.4, 1.55 + j * 0.5, 0.75, 0.34, 0.12, 0.42, ['#3f8f2a', '#d8402a', '#f29a1a', '#e6d23a'][(i + j * 2) & 3]);
+    put.box(a, 1.8, 2.3, 1.4, 0.3, 0.04, '#e4002b', { mat: 'glow' });
+  },
+  shoppers(put, { W, door }) {
+    const s = door > 0 ? -1 : 1, a = s * (W / 2 - 0.2);
+    put.box(a, 2.0, 0, 0.3, 2.0, 2.4, '#f4f2f0', { solid: true });
+    for (let k = 0; k < 4; k++) for (let d = 1.0; d < 3.0; d += 0.25) put.box(a - s * 0.16, d, 0.6 + k * 0.35, 0.04, 0.12, 0.16, ['#b3123a', '#e7a3b5', '#2b2b2b', '#c98a6b'][(k + Math.round(d * 4)) & 3]);
+    put.box(a - s * 0.16, 2.0, 2.05, 0.03, 0.18, 2.2, '#ffffff', { mat: 'glow' });
+  },
+  staples(put, { W, door }) {
+    const s = door > 0 ? -1 : 1, a = s * (W / 2 - 0.6);
+    for (let k = 0; k < 2; k++) {
+      const d = 1.2 + k * 1.1;
+      put.box(a, d, 0, 0.8, 1.0, 0.7, '#d9dcdf', { solid: true });
+      put.box(a, d, 1.0, 0.7, 0.12, 0.6, '#3a3d42');
+      put.box(a - s * 0.3, d, 1.12, 0.14, 0.1, 0.24, '#7fd0ff', { mat: 'glow' });
+    }
+    put.box(a, 1.75, 2.3, 1.0, 0.3, 0.04, '#cc0000', { mat: 'glow' });
+  },
+  bluechip(put, { W, D }) {
+    const back = D - 0.5;
+    for (let k = 0; k < 3; k++) for (let a = W / 2 - 2.6; a < W / 2 - 0.8; a += 0.3) put.box(a, back - 0.15, 1.2 + k * 0.32, 0.22, 0.04, 0.22, ['#c7894a', '#6b3f22', '#e0b070'][(k + Math.round(a * 3)) % 3]);
+    put.box(W / 2 - 1.7, back - 0.05, 1.1, 2.0, 1.15, 0.1, '#123b7a');
+  },
 };
 
 /** Fits a shop unit. unit = { W, D, door, room, template, look, brand, seed }. */
