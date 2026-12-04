@@ -863,7 +863,7 @@ export class Traverse {
     const physics = this.ctx.physics;
     let found = null;
     physics.query(x, z, x, z, (b) => {
-      if (!found && y + 1.7 > b.m && physics.contains(b, x, z) && y < physics.surfaceAt(b, x, z) - 0.7) found = b;
+      if (!found && !b.open && y + 1.7 > b.m && physics.contains(b, x, z) && y < physics.surfaceAt(b, x, z) - 0.7) found = b;
     });
     return found;
   }
