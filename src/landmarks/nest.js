@@ -78,7 +78,7 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
   const paints = {
     panel: [clad, '#8a8385'], frame: [solid, '#eeede8'], roof: [solid, '#dcdcd6'], soffit: [solid, '#e4e0d8'], column: [solid, '#d9d6ce'],
     saw: [solid, '#efefea'], wood: [solid, '#b07a46'], lawn: [solid, '#5f7f3c'], mullion: [solid, '#4b5257'], chair: [solid, '#9cc43c'],
-    win: [glaze, '#8fa8b4'], curtain: [glaze, '#6a8594'], sky: [glaze, '#a7c7bb'],
+    win: [glaze, '#8fa8b4'], curtain: [glaze, '#6a8594'], green: [glaze, '#5f8f84'], sky: [glaze, '#a7c7bb'],
   };
   const m = Object.fromEntries(Object.keys(paints).map((k) => [k, k]));
   const lists = new Map([[solid, { pos: [], col: [] }], [glaze, { pos: [], col: [] }], [clad, { pos: [], col: [] }]]);
@@ -146,6 +146,11 @@ export function addNest(N, { M, mats, merge, box, T, group }) {
       if (inMain(cx + e.nx * 0.6, cz + e.nz * 0.6)) continue;
       const east = e.nx * V[0] + e.nz * V[1] > 0.7;
       if (east) curtain(e, y0, top, 0);
+      else if (cz > -650) {
+        wall(m.green, e, y0, top, 0);
+        const Mt = merge(mats.metal);
+        for (let s = 0.4; s < e.len; s += 0.8) Mt.add(box(0.06, top - y0, 0.3), T(e.ax + e.ux * s + e.nx * 0.18, (y0 + top) / 2, e.az + e.uz * s + e.nz * 0.18, yaw(e.ux, e.uz)));
+      }
       else {
         wall(m.panel, e, y0, top, 0);
         windows(e, y0 + 0.4, top, 0, Math.round(e.ax * 13 + e.az * 7));
