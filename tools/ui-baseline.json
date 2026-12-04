@@ -17,11 +17,11 @@
     "duration": 21,
     "z-index": 3,
     "spacing": 28,
-    "offset": 19,
-    "size": 77,
+    "offset": 20,
+    "size": 78,
     "radius": 11,
     "font-family": 3,
-    "colour": 225
+    "colour": 232
   },
   "touch.css": {
     "offset": 25,

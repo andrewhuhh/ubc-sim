@@ -568,6 +568,12 @@ body.no-lbl-buildings .label.building, body.no-lbl-places .label.poi, body.no-lb
 #fish-tackle.full .ft-bar { box-shadow: 0 0 0 var(--ui-bw-strong) var(--ui-gold-hi), 0 0 var(--ui-s3) var(--ui-gold); }
 #fish-tackle.jerk .ft-bar { animation: fish-jerk var(--ui-dur-3) var(--ui-ease-out); }
 @keyframes fish-jerk { 25% { transform: translateX(calc(var(--ui-s1) * -1)); } 75% { transform: translateX(var(--ui-s1)); } }
+.power-meter { left: 50%; bottom: 112px; transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--ui-s2) + var(--ui-s0)); padding: var(--ui-s2) calc(var(--ui-s3) + var(--ui-s0)); border-radius: var(--ui-r-pill); background: var(--ui-surface-hud); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2); font-size: var(--ui-t-sm); font-weight: 700; color: var(--ui-text-strong); text-transform: uppercase; letter-spacing: 0.08em; }
+.power-meter div { position: relative; width: 180px; height: var(--ui-s2); border-radius: var(--ui-r-sm); background: rgba(0, 33, 69, 0.12); overflow: hidden; }
+.power-meter i { position: relative; display: block; height: 100%; width: 0; border-radius: var(--ui-r-sm); background: linear-gradient(90deg, #7fc8a9, var(--ui-gold) 70%, #e8743b); }
+.power-meter b { position: absolute; top: 0; bottom: 0; z-index: 1; background: rgba(255, 255, 255, 0.75); box-shadow: -1px 0 0 var(--ui-navy), 1px 0 0 var(--ui-navy); }
+.power-meter.hot { color: #c46a12; }
+.power-meter.hot i { background: #e8743b; }
 #fish-tackle.rip .ft-ten { display: block; }
 #fish-tackle.rip .ft-ten i { background: conic-gradient(var(--ui-hud-ink) calc(var(--v, 0) * 1turn), transparent 0), conic-gradient(var(--ui-scrim-2) 0.7turn, var(--ui-red) 0.7turn 0.95turn, var(--ui-scrim-2) 0.95turn); }
 .fr-prog { left: calc(var(--ui-s5) * -1); top: calc(var(--ui-s5) * -1); width: var(--ui-s7); height: var(--ui-s7); --ring: var(--ui-green); }

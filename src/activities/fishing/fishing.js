@@ -26,6 +26,7 @@ import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
 import { armLook } from '../../player/look.js';
 import { icon } from '../../ui/kit/icons.js';
+import { pingPong } from '../../ui/kit/meter.js';
 import { mapIcon } from '../../ui/maptiles.js';
 
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
@@ -1076,7 +1077,7 @@ export class Fishing {
         else if (pressed) this.setState('charge');
         break;
       case 'charge':
-        this.power = 1 - Math.abs((((t * (this.rod?.cast?.speed ?? 1)) / 0.9) % 2) - 1);
+        this.power = pingPong(t * (this.rod?.cast?.speed ?? 1), 0.9);
         tilt = 0.9 - 1.35 * Math.min(1, t / 0.35);
         rate = 14;
         {
