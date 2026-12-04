@@ -503,28 +503,12 @@ export class Inventory {
     if (id === 'sell') return this.sellNow();
   }
 
-  /** Sells what the confirm showed: bag items in one sell act, pieces in one piece sale. */
+  /** Sells what the confirm showed in one batch at the shop (shops.js sellBatch, as a hold of E at its tray does). */
   sellNow() {
-    const c = this.confirm, ctx = this.ctx;
+    const c = this.confirm;
     this.confirm = null;
     if (!c || c.shop !== this.shop()) return this.drawBar();
-    let got = 0, n = 0;
-    if (c.us.length) {
-      const r = ctx.sellMany?.(c.us);
-      if (r?.ok) { got += r.c; n += r.n; }
-    }
-    if (c.ps.length) {
-      const r = sellPieces(c.shop.id, c.ps, false);
-      if (r.ok) {
-        got += r.c;
-        n += r.n;
-        if (!c.us.length) c.shop.stall?.ring(r.c, r.n + ' pieces');
-      }
-    }
-    if (n) {
-      ctx.toast?.('Sold ' + n + ' for ' + money(got), 2200);
-      if (!c.us.length) ctx.sound?.chime?.([660, 880, 1046]);
-    } else ctx.toast?.('Nothing sold', 1600);
+    this.ctx.sellBatch?.(c);
     if (this.picking) this.setPicking(false);
     this.fill();
   }

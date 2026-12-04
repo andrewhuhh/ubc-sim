@@ -41,3 +41,54 @@ export function pick(cands, from, dir, prev) {
   }
   return kept && ks < Infinity && ks <= bs + HOLD ? kept : best;
 }
+
+/** How long the interact key is held, in ms, before a target's hold action (`target.hold`) runs instead of its tap. */
+export const PRESS_HOLD = 800;
+
+/**
+ * Tap or hold on the interact key for a target with a `hold` ({ act }). down() starts the press, up() returns the
+ * tap to run when the key comes up before PRESS_HOLD, and step() returns the press's progress (0 to 1) and runs the
+ * hold once it fills. A press ends without acting if the target changes, loses its hold, or cancel() is called.
+ */
+export class PressHold {
+  constructor(ms = PRESS_HOLD) {
+    this.ms = ms;
+    this.cancel();
+  }
+
+  cancel() {
+    this.at = null;
+    this.key = null;
+  }
+
+  down(target, now) {
+    this.at = now;
+    this.key = target.key ?? target;
+    this.fired = false;
+  }
+
+  up(target, now) {
+    const live = this.live(target), fired = this.fired, at = this.at;
+    this.cancel();
+    return live && !fired && now - at < this.ms ? target.act : null;
+  }
+
+  step(target, now) {
+    if (this.at == null) return 0;
+    if (!this.live(target)) {
+      this.cancel();
+      return 0;
+    }
+    if (this.fired) return 1;
+    const k = Math.min(1, (now - this.at) / this.ms);
+    if (k >= 1) {
+      this.fired = true;
+      target.hold.act();
+    }
+    return k;
+  }
+
+  live(target) {
+    return this.at != null && !!target?.hold && (target.key ?? target) === this.key;
+  }
+}

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { pick, score, REACH, BODY } from '../src/core/interact.js';
+import { pick, score, REACH, BODY, PressHold, PRESS_HOLD } from '../src/core/interact.js';
 
 const me = { x: 0, z: 0 };
 const north = { x: 0, z: -1 };
@@ -63,10 +63,35 @@ const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const prompt = main.slice(main.indexOf('function updatePrompt()'), main.indexOf('\n}\n', main.indexOf('function updatePrompt()')));
 assert.match(prompt, /target\?\.prompt/, 'updatePrompt shows the resolved target');
 assert.doesNotMatch(prompt, /\.prompt\b(?<!target\?\.prompt)/, 'updatePrompt reads no system prompt directly');
-assert.match(main, /K\.is\(e, 'interact'\)[^\n]*!target\?\.act\) return;\n\s*e\.stopImmediatePropagation\(\);\n\s*target\.act\(\);\n\}, true\);/, 'E runs the resolved target in the capture phase, ahead of every system listener');
+assert.match(main, /K\.is\(e, 'interact'\)[^\n]*!target\?\.act\) return;\n\s*e\.stopImmediatePropagation\(\);\n\s*if \(target\.hold\) press\.down\(target, performance\.now\(\)\);\n\s*else target\.act\(\);\n\}, true\);/, 'E runs the resolved target in the capture phase, ahead of every system listener: a press on a target with a hold, else its act at once');
 
 const resolve = main.slice(main.indexOf('function resolveTarget()'), main.indexOf('function placeTarget()'));
 assert.match(resolve, /tight: true, yields: true/, 'other players are tight, yielding candidates');
 assert.match(resolve, /if \(got && !got\.yields\) return got;\n\s*const place = placeTarget\(\);/, 'a yielding pick (a player) loses to a place target such as a seat, bus stop or elevator');
 
+{
+  let taps = 0, holds = 0;
+  const tray = { key: 'tray', act: () => taps++, hold: { act: () => holds++ } };
+  const press = new PressHold();
+  press.down(tray, 0);
+  assert.equal(press.step(tray, PRESS_HOLD / 2), 0.5, 'a held press reports its progress for the ring');
+  press.up(tray, PRESS_HOLD / 2)?.();
+  assert.deepEqual([taps, holds], [1, 0], 'a tap released before PRESS_HOLD runs the tap, not the hold');
+  press.down(tray, 1000);
+  press.step(tray, 1000 + PRESS_HOLD);
+  press.step(tray, 1000 + PRESS_HOLD + 100);
+  press.up(tray, 1000 + PRESS_HOLD + 200)?.();
+  assert.deepEqual([taps, holds], [1, 1], 'a hold through PRESS_HOLD runs the hold once and no tap on release');
+  press.down(tray, 3000);
+  press.step(tray, 3000 + PRESS_HOLD / 2);
+  const board = { key: 'board', act: () => taps++, hold: { act: () => holds++ } };
+  assert.equal(press.step(board, 3000 + PRESS_HOLD), 0, 'looking at another target ends the press');
+  assert.equal(press.up(board, 3000 + PRESS_HOLD), null, 'and its release does nothing');
+  press.down(tray, 5000);
+  press.cancel();
+  assert.equal(press.step(tray, 5000 + PRESS_HOLD), 0, 'a cancelled press (window blur) never fires');
+  press.down(tray, 6000);
+  assert.equal(press.up({ key: 'tray', act: tray.act }, 6100), null, 'a target that lost its hold mid-press does nothing on release');
+  assert.deepEqual([taps, holds], [1, 1]);
+}
 console.log('interact-check: OK');
