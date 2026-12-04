@@ -261,6 +261,7 @@ export class Interiors {
     const st = own(key, () => {
       const room = new Room(e, { materials: this.mats, group: key });
       e.build(room, e);
+      e.levels = room.levels;
       this.frames(room);
       const group = room.finish();
       return { e, key, room, group, doors: room.doors.map((d) => ({ ...d, k: 0 })), spots: room.spots, y: e.y };
@@ -304,6 +305,7 @@ export class Interiors {
       const rot = Math.atan2(-d.et, d.es), ns = -d.et, nt = d.es, k = d.k * d.k * (3 - 2 * d.k);
       q.setFromAxisAngle(up, rot);
       for (const side of [-1, 1]) {
+        if (!d.panels) { st.panels.setMatrixAt(i * 2 + (side > 0 ? 1 : 0), m4.makeScale(0, 0, 0)); continue; }
         const u = side * (d.w / 4 + k * d.w * 0.45);
         p.set(d.s + d.es * u + ns * 0.05, d.h / 2, d.t + d.et * u + nt * 0.05);
         sc.set(d.w / 2, d.h, 0.04);
