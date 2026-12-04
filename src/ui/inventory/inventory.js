@@ -4,6 +4,7 @@
 // Bag items come from economy/inventory.js and clothing pieces from the closet (grouped by item and variant).
 // On foot the held object also brings the bag prop to the hands and the camera frames the player (main.js).
 import { items, onBag, take, sellPieces, room } from '../../economy/inventory.js';
+import { stow, unstow } from '../../economy/home.js';
 import { category, nameOf, detailOf, conditionOf, price, itemOf, piecePrice } from '../../economy/prices.js';
 import { grouped, wearPiece, takeOff } from '../../economy/closet.js';
 import { economy, onEconomy } from '../../net/ledger.js';
@@ -26,6 +27,7 @@ const TABS = [
   ['boxes', 'Boxes', ['boxes']],
   ['clothing', 'Clothing', ['clothing']],
   ['tools', 'Tools', ['tools']],
+  ['locker', 'Locker', ['locker']],
 ];
 const TAB_OF = Object.fromEntries(TABS.flatMap(([id, , cats]) => (cats || []).map((c) => [c, id])));
 const SORTS = [['value', 'Value'], ['name', 'Name'], ['new', 'Newest'], ['count', 'Count']];
@@ -119,9 +121,11 @@ export class Inventory {
     const refresh = () => { if (this.open) this.fill(); };
     onBag(refresh);
     let closet = economy().closet;
+    let home = economy().home;
     onEconomy((s) => {
-      if (s.closet === closet) return;
+      if (s.closet === closet && s.home === home) return;
       closet = s.closet;
+      home = s.home;
       refresh();
     });
   }
@@ -226,16 +230,16 @@ export class Inventory {
     this.filter();
   }
 
-  /** Every stack you carry: bag items by kind (and shine), pieces by item and variant, and the tools. */
+  /** Every stack you carry: bag items by kind (and shine), pieces by item and variant, and the tools; at your home's locker, its stacks too. */
   collect() {
-    const out = new Map();
-    for (const e of items()) {
+    const out = new Map(), locker = this.ctx.locker?.();
+    for (const [e, lk] of [...items().map((e) => [e, false]), ...(locker?.items || []).map((e) => [e, true])]) {
       if (!itemOf(e)) continue;
-      const key = e.k + ':' + e.id + (e.shiny ? '*' : '') + (e.q ? '~' + e.q : '');
+      const key = (lk ? 'lk:' : '') + e.k + ':' + e.id + (e.shiny ? '*' : '') + (e.q ? '~' + e.q : '');
       let g = out.get(key);
       if (!g) {
         const cat = category(e);
-        out.set(key, g = { key, kind: e.k === 'box' ? 'box' : 'bag', cat, tab: TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + '', shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e) });
+        out.set(key, g = { key, kind: lk ? 'locker' : e.k === 'box' ? 'box' : 'bag', cat, tab: lk ? 'locker' : TAB_OF[cat], name: nameOf(e) + (conditionOf(e) ? ' · ' + conditionOf(e) : '') + '', shiny: !!e.shiny, list: [], at: 0, shot: this.shotFor(e) });
       }
       g.list.push(e);
       g.at = Math.max(g.at, e.at || 0);
@@ -274,11 +278,13 @@ export class Inventory {
     this.groups = this.collect();
     const things = this.groups.filter((g) => g.kind !== 'tool');
     const worth = things.reduce((s, g) => s + g.total, 0);
-    this.sum.textContent = items().length + '/' + room() + (worth ? ' · ' + money(worth) : '');
+    const locker = this.ctx.locker?.();
+    this.sum.textContent = items().length + '/' + room() + (worth ? ' · ' + money(worth) : '') + (locker ? ' · Locker ' + locker.items.length + '/' + locker.cap : '');
     for (const b of this.tabs.children) {
       const id = b.dataset.tab, c = id === 'all' ? things.length : this.groups.filter((g) => g.tab === id).length;
       b.querySelector('i').textContent = c && id !== 'tools' ? c : '';
       b.disabled = id !== 'all' && !c;
+      if (id === 'locker') b.hidden = !this.ctx.locker?.();
     }
     if (this.pref.tab !== 'all' && !this.groups.some((g) => g.tab === this.pref.tab)) this.pref.tab = 'all';
     if (this.sel) this.sel = this.groups.find((g) => g.key === this.sel.key) || null;
@@ -295,7 +301,7 @@ export class Inventory {
       count: (a, b) => b.n - a.n,
     }[sort] || (() => 0);
     this.shown = this.groups
-      .filter((g) => (tab === 'all' ? g.kind !== 'tool' : g.tab === tab) && (!q || g.name.toLowerCase().includes(q) || CAT_NAME[g.cat]?.toLowerCase().includes(q)))
+      .filter((g) => (tab === 'all' ? g.kind !== 'tool' && g.kind !== 'locker' : g.tab === tab) && (!q || g.name.toLowerCase().includes(q) || CAT_NAME[g.cat]?.toLowerCase().includes(q)))
       .sort((a, b) => by(a, b) || a.name.localeCompare(b.name));
     this.empty.hidden = !!this.shown.length;
     this.empty.textContent = q ? 'Nothing matches.' : 'Nothing here yet.';
@@ -358,7 +364,12 @@ export class Inventory {
   bagBody(g) {
     const e = g.list[0], it = itemOf(e), detail = detailOf(e);
     const sub = CAT_NAME[g.cat] + (detail && (g.n === 1 || g.kind === 'box') ? ' · ' + esc(detail) : '');
-    const acts = [];
+    const acts = [], locker = this.ctx.locker?.();
+    if (g.kind === 'locker') {
+      acts.push('<button type="button" class="main" data-act="unstow">Take</button>' + (g.n > 1 ? '<button type="button" data-act="unstowall">Take all</button>' : ''));
+      return '<p class="inv-sub">' + sub + '</p>' + this.facts(g, g.n > 1 ? 'Best' : 'Value') + '<div class="inv-acts">' + acts.join('') + '</div>';
+    }
+    if (locker) acts.push('<button type="button" data-act="stow">Stow</button>' + (g.n > 1 ? '<button type="button" data-act="stowall">Stow all</button>' : ''));
     if (g.kind === 'box') {
       const why = this.ctx.canOpen?.();
       acts.push('<button type="button" class="main" data-act="open"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Open</button>');
@@ -428,6 +439,12 @@ export class Inventory {
     if (what === 'hold') return ctx.hold?.(g.list[0]);
     if (what === 'open') return ctx.openBox?.(g.list[0].id);
     if (what === 'use') return g.tool.use();
+    if (what === 'stow' || what === 'stowall' || what === 'unstow' || what === 'unstowall') {
+      const us = (what.endsWith('all') ? g.list : g.list.slice(-1)).map((x) => x.u), r = what.startsWith('un') ? unstow(us) : stow(us);
+      if (!r.ok) ctx.toast?.(r.err === 'room' ? 'Locker full' : r.err === 'full' ? 'Backpack full' : 'Locker locked', 1800);
+      else ctx.sound?.tick?.();
+      return this.fill();
+    }
     if (what === 'sell' || what === 'sellall') {
       ctx.sell?.(g.key, what === 'sellall');
       return this.render();

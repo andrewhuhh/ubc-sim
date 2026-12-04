@@ -16,3 +16,9 @@ export const buyHome = (unit) => act({ t: 'homebuy', unit });
 
 /** Sells the bought unit back to the leasing office. Returns { ok, c } or { ok: false, err }. */
 export const sellHome = () => act({ t: 'homesell' });
+
+/** Moves backpack items into the home's locker. Returns { ok, n } or { ok: false, err }. */
+export const stow = (us) => act({ t: 'stow', us });
+
+/** Moves locker items back into the backpack. Returns { ok, n } or { ok: false, err }. */
+export const unstow = (us) => act({ t: 'unstow', us });
