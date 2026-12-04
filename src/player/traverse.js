@@ -243,10 +243,10 @@ export class Traverse {
   groundStep(dt, tx, tz, grip, walk, sprinting) {
     const v = this.P.vel, top = Math.hypot(tx, tz), s0 = Math.hypot(v.x, v.z);
     const ux = top ? tx / top : 0, uz = top ? tz / top : 0, along = v.x * ux + v.z * uz;
-    const a = 1 - Math.exp(-grip * dt);
+    const a = 1 - Math.exp(-(top || walk === null ? grip : grip * RUN.stop) * dt);
     v.x += (tx - v.x) * a;
     v.z += (tz - v.z) * a;
-    if (walk === null) return;
+    if (walk === null || !top) return;
     if (sprinting && top > walk) {
       const cap = Math.max(along + (walk - along) * a, along + (top - along) * (1 - Math.exp(-dt / this.gait.build)));
       const over = v.x * ux + v.z * uz - cap;
@@ -255,8 +255,8 @@ export class Traverse {
         v.z -= uz * over;
       }
     }
-    if (s0 <= top || (top && along < s0 * RUN.turn)) return;
-    const floor = Math.max(top, s0 - (top ? RUN.coast : RUN.brake) * (grip / RUN.grip) * dt), s1 = Math.hypot(v.x, v.z);
+    if (s0 <= top || along < s0 * RUN.turn) return;
+    const floor = Math.max(top, s0 - RUN.coast * (grip / RUN.grip) * dt), s1 = Math.hypot(v.x, v.z);
     if (s1 < 1e-6 || s1 >= floor) return;
     v.x *= floor / s1;
     v.z *= floor / s1;
@@ -455,7 +455,13 @@ export class Traverse {
     this.landV = { x: vx, z: vz };
     const armed = this.held || this.buffer > 0;
     this.buffer = 0;
-    if (!armed) return false;
+    if (!armed) {
+      if (!this.fwdIn && !this.sideIn) {
+        P.vel.x *= RUN.plant;
+        P.vel.z *= RUN.plant;
+      }
+      return false;
+    }
     P.vel.x = vx;
     P.vel.z = vz;
     this.crouched = true;

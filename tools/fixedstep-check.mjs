@@ -370,8 +370,26 @@ check('letting go of sprint coasts down to walking pace; letting go of everythin
     const walk = sprintRun(fun, 5, 'walk', 3), stop = sprintRun(fun, 5, 'stop', 3), G = walk.G;
     assert.ok(walk.at(5.2) > G.walk + 0.5, 'sprint release bleeds instead of snapping');
     assert.ok(Math.abs(walk.at(8) - G.walk) < 1e-6, 'settles at walking pace');
-    assert.ok(stop.at(5.1) > G.sprint * 0.5, 'a hard stop still carries a step');
+    assert.ok(stop.at(5.05) > 0.5, 'a hard stop is not instant');
+    assert.ok(stop.at(5.25) < 0.5, 'a hard stop from a sprint takes about a quarter second: ' + stop.at(5.25).toFixed(2));
     assert.ok(stop.at(6.5) < 1e-3, 'and stops');
+  }
+});
+
+check('a fast landing with no input plants within a couple of steps', () => {
+  for (const fun of [false, true]) {
+    const { P, trav } = world();
+    trav.ctx.settings.fun = fun;
+    P.vel.set(24, -12, 0);
+    trav.fwdIn = trav.sideIn = 0;
+    trav.touchdown(null);
+    P.vel.y = 0;
+    for (let i = 0; i < 2; i++) trav.groundStep(STEP, 0, 0, grip, trav.gait.walk, false);
+    assert.ok(Math.hypot(P.vel.x, P.vel.z) < 3, 'planted: ' + Math.hypot(P.vel.x, P.vel.z).toFixed(2) + ' m/s after two steps');
+    trav.fwdIn = 1;
+    P.vel.set(24, -12, 0);
+    trav.touchdown(null);
+    assert.ok(P.vel.x > 20, 'holding a direction keeps the landing speed');
   }
 });
 
