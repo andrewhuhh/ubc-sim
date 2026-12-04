@@ -1,27 +1,12 @@
 import * as THREE from 'three';
 import { baseOf } from '../world/terrain.js';
 import { colliders, ARCH, POST } from '../world/colliders.js';
-import { mean, T } from './shapes.js';
+import { mean, T, edges, place } from './shapes.js';
 
 const KEY = 'landmark:forestry';
 const MAIN_MALL = [-304, 58];
 const CIRS = { at: [-623, -175], wings: 467, hall: 5372, bridge: 5371 };
 const PORTAL = { h: 15.5, col: 1.8, beam: 2.4, out: 3.2, span: 15 };
-
-function edges(p) {
-  const [cx, cz] = mean(p), n = p.length / 2, out = [];
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, len = Math.hypot(dx, dz);
-    if (len < 1) continue;
-    const ux = dx / len, uz = dz / len, mx = ax + dx / 2, mz = az + dz / 2;
-    let nx = -uz, nz = ux;
-    if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
-    out.push({ len, ux, uz, nx, nz, mx, mz, ry: Math.atan2(-uz, ux) });
-  }
-  return out;
-}
-
-const place = (e, y) => (s, yy, off) => T(e.mx + e.ux * s + e.nx * off, y + yy, e.mz + e.uz * s + e.nz * off, e.ry);
 
 export function prepareForestry(data) {
   const byName = (n) => data.buildings.find((b) => b.n === n);

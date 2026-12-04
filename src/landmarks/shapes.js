@@ -72,3 +72,18 @@ const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpS = new THREE.
 export function T(x, y, z, ry = 0, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   return new THREE.Matrix4().compose(tmpP.set(x, y, z), tmpQ.setFromEuler(tmpE.set(rx, ry, rz)), tmpS.set(sx, sy, sz));
 }
+
+export function edges(p) {
+  const [cx, cz] = mean(p), n = p.length / 2, out = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, ax = p[i * 2], az = p[i * 2 + 1], dx = p[j * 2] - ax, dz = p[j * 2 + 1] - az, len = Math.hypot(dx, dz);
+    if (len < 1) continue;
+    const ux = dx / len, uz = dz / len, mx = ax + dx / 2, mz = az + dz / 2;
+    let nx = -uz, nz = ux;
+    if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+    out.push({ len, ux, uz, nx, nz, mx, mz, ry: Math.atan2(-uz, ux) });
+  }
+  return out;
+}
+
+export const place = (e, y) => (s, yy, off) => T(e.mx + e.ux * s + e.nx * off, y + yy, e.mz + e.uz * s + e.nz * off, e.ry);
