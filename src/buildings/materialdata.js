@@ -129,7 +129,8 @@ export const FACADES = [
   { re: /^Carey Centre$/, mat: 'wood', windows: 'ribbon' },
   { re: /^Allard School of Law$/, mat: 'fibre-cement', color: '#e2e0da', windows: 'ribbon' },
   { re: /^Chemistry Building$/, mat: 'stone', color: '#bab8b1' },
-  { re: /^Irving K\. Barber Learning Centre$/, mat: 'stone', color: '#bdb5a3' },
+  { re: /^Vancouver School of Economics$/, mat: 'stone', color: '#cfcfca' }, // Iona Building: commons.wikimedia.org/wiki/Category:Iona_Building
+  { re: /^Irving K\. Barber Learning Centre$/, mat: 'curtain' },
   { re: /^Walter C\. Koerner Library$/, mat: 'curtain' },
   { re: /^Chan Centre/, mat: 'concrete-board', color: '#c6c5c0' },
   { re: /^(Earth Sciences Building|Pharmaceutical Sciences|Life Sciences Centre|Djavad Mowafaghian|Hugh Dempster|Abdul Ladha|UBC Aquatic Centre|Robert H\. Lee Alumni)/, mat: 'curtain' },
@@ -152,7 +153,7 @@ export const FACADES = [
   // Not yet photo-checked: 1920s semi-permanent stucco, 1960s-70s precast and buff brick by era.
   { re: /^(Old Auditorium|Math Annex|Brock Hall|Stores Road Annex|Dorothy Somerset Studios|Public Safety Building)$/, mat: 'stucco' },
   { re: /^(Gordon B\. Shrum Building|Gordon Shrum Common Block|Medical Sciences Block C|Chemistry Physics Building|Biomedical Research Centre|Koerner Pavilion|Leon & Thea Koerner University Centre)$/, mat: 'concrete-precast' },
-  { re: /^(MacLeod Building|Neville Scarfe Building|Education Library|Civil And Mechanical Engineering Building|Anthropology And Sociology Building|Frederic Wood Theatre|Vancouver School of Economics)/, mat: 'brick-buff' },
+  { re: /^(MacLeod Building|Neville Scarfe Building|Education Library|Civil And Mechanical Engineering Building|Anthropology And Sociology Building|Frederic Wood Theatre)/, mat: 'brick-buff' },
   { re: /^(Fairview Crescent|Exchange Residence|Tapestry at Wesbrook|Ultima|Pathways|Vista Point)/, mat: 'fibre-cement' },
   { re: /^(Engineering Student Centre|Wayne & William White|Donald Rix Building|Sing Tao Building|Binning Tower)/, mat: 'curtain' },
   { re: /^(Civil And Mechanical Structures Lab|Aquatic Ecosystems Research|Gerald McGavin UBC Rugby|Purdy Pavilion)|TRIUMF|^Trailer/, mat: 'metal-panel' },
