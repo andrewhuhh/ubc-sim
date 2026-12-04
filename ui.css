@@ -30,7 +30,7 @@
     .ui-meter           bar: <div class="ui-meter"><i style="width: 40%"></i></div>; .good, .bad, .thin
     .ui-swatch          colour dot: style="--c: #hex"
     .ui-hudtext         text drawn straight over the world (location, speed, labels)
-    .ui-nudge           bare tip over the world, bottom-right: --ui-nudge-glow behind it, close chip at its corner
+    .ui-nudge           bare tip over the world, bottom-right: --ui-nudge-glow behind it; no visible close chip
   src/ui.js has tiny helpers (key, card, meter, setMeter) for UI built in JS.
 */
 :root {
@@ -191,11 +191,12 @@ html.touch { --ui-x-size: var(--ui-hit-touch); }
 .ui-tip { padding: var(--ui-inset-xs) var(--ui-inset-sm); border-radius: var(--ui-r-sm); font-size: var(--ui-t-sm); font-weight: var(--ui-w-medium); white-space: nowrap; pointer-events: none; }
 .ui-guide { position: relative; width: fit-content; max-width: min(340px, calc(100% - 24px)); margin: var(--ui-s2) auto; padding: var(--ui-inset) calc(var(--ui-inset) + var(--ui-s6)) var(--ui-inset) var(--ui-inset); border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-surface-hud); color: var(--ui-text); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); font-size: var(--ui-t-md); font-weight: var(--ui-w-medium); line-height: var(--ui-lh-loose); pointer-events: auto; }
 .ui-guide p { margin: 0; }
-.ui-nudge { position: relative; isolation: isolate; max-width: var(--ui-tip-w); padding-right: calc(var(--ui-x-chip) + var(--ui-gap-sm)); color: var(--ui-hud-ink); font-size: var(--ui-t-md); line-height: var(--ui-lh-body); text-align: right; cursor: pointer; pointer-events: auto; }
+.ui-nudge { position: relative; isolation: isolate; max-width: var(--ui-tip-w); color: var(--ui-hud-ink); font-size: var(--ui-t-md); line-height: var(--ui-lh-body); text-align: right; cursor: pointer; pointer-events: auto; }
 .ui-nudge::before { position: absolute; z-index: -1; inset: calc(-1 * var(--ui-s5)) calc(-1 * var(--ui-s5)) calc(-1 * var(--ui-s5)) calc(-1 * var(--ui-s7)); background: var(--ui-nudge-glow); content: ""; pointer-events: none; }
 .ui-nudge:not(:last-child) { margin-bottom: var(--ui-nudge-gap); }
 .ui-nudge p { margin: 0; text-wrap: balance; }
-.ui-nudge[data-timed]::after { left: auto; right: calc(var(--ui-x-chip) + var(--ui-gap-sm)); width: calc(100% * 2 / 3); transform-origin: right center; }
+.ui-nudge > .ui-x { display: none; }
+.ui-nudge[data-timed]::after { left: auto; right: 0; width: calc(100% * 2 / 3); transform-origin: right center; }
 .ui-nudge .guide-link { display: block; margin-left: auto; }
 :is(.ui-guide, .ui-nudge) .guide-link { min-height: 0; margin-top: var(--ui-s1); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; color: var(--ui-gold-ink); font: inherit; letter-spacing: 0; text-transform: none; cursor: pointer; }
 :is(.ui-guide, .ui-nudge) .guide-link span { text-decoration: underline; text-underline-offset: 2px; }
