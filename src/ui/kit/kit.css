@@ -45,7 +45,7 @@
 .ui-badge { display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-gap-xs); min-width: var(--ui-icon); height: var(--ui-icon); padding: 0 var(--ui-inset-xs); border-radius: var(--ui-r-xs); background: var(--ui-raised); color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-xs) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-button); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ui-badge.gold { background: var(--ui-gold); color: var(--ui-on-gold); }
 .ui-badge.red { background: var(--ui-red-fill); color: var(--ui-white); }
-.ui-badge.green { background: var(--ui-green-ink); color: var(--ui-white); }
+.ui-badge.green { background: var(--ui-green-ink); color: var(--ui-on-green); }
 .ui-badge.navy { background: var(--ui-navy); color: var(--ui-white); }
 
 

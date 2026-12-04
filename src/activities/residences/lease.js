@@ -6,6 +6,7 @@ import { now, formatDuration } from '../../core/realtime.js';
 import { account } from '../../net/account.js';
 import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc, unlockPointer } from '../../core/escape.js';
+import { closeOnOutside } from '../../ui/kit/book.js';
 
 // The printed sheets of a residence's lobby (lobby.js): the noticeboard's rental notice, signed in place, and the
 // mailbox's lease letter. Printed like the fishing field guide (style.css #lease-sheet, .fg-*): the notice is type,
@@ -38,6 +39,7 @@ export class LeaseSheet {
     root.innerHTML = '<div class="ls-paper" role="dialog"></div><div class="nb-hint"></div>';
     document.body.append(root);
     this.paper = root.querySelector('.ls-paper');
+    closeOnOutside(root, () => this.close());
     this.paper.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do]');
       if (b) this.act(b.dataset.do, Number(b.dataset.n) || 0);
