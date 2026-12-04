@@ -2,6 +2,8 @@ import { heightAt, baseOf, PLINTH } from './terrain.js';
 import { colliders, RAY } from './colliders.js';
 
 export const STEP = 0.6;
+/** How far inside an open building's wall a player still counts as on its threshold (outside the interior's walls). */
+const THRESHOLD = 0.55;
 /** segmentBlocked samples every SEGMENT.step metres, at least SEGMENT.min and at most SEGMENT.cap times (NPC fights call it every frame). */
 const SEGMENT = { step: 0.5, min: 14, cap: 64 };
 
@@ -89,7 +91,7 @@ export class Physics {
   groundAt(x, z, y, base) {
     let h = base;
     this.query(x, z, x, z, (b) => {
-      if (!b.open && b.top <= y + STEP && b.top > h && this.contains(b, x, z)) h = b.top;
+      if ((!b.open || y >= b.top - STEP) && b.top <= y + STEP && b.top > h && this.contains(b, x, z)) h = b.top;
     });
     for (const e of this.extra) h = e.groundAt(x, z, y, h);
     return colliders.top(x, z, y, h);
@@ -133,22 +135,29 @@ export class Physics {
 
   resolve(pos, r, height, pass = null) {
     let hit = null;
+    const sx = pos.x, sz = pos.z;
+    // A closed building pushes anyone out. An open one (its interior streamed in) keeps its outer wall against whoever
+    // started this step outside it or still on its threshold, except across a door; further in, the interior's own walls
+    // take over.
+    const wall = (b) => {
+      if (pos.y >= b.top - STEP || pos.y + height <= b.m) return false;
+      if (b.open && this.contains(b, sx, sz) && this.closest(b, sx, sz)[2] > THRESHOLD * THRESHOLD) return false;
+      const [cx, cz, d2] = this.closest(b, pos.x, pos.z);
+      const inside = this.contains(b, pos.x, pos.z);
+      if (!inside && d2 >= r * r) return false;
+      if (b.open && this.doorway(b, cx, cz, pos.y)) return false;
+      const d = Math.sqrt(d2);
+      if (d < 1e-6) return false;
+      const nx = inside ? (cx - pos.x) / d : (pos.x - cx) / d;
+      const nz = inside ? (cz - pos.z) / d : (pos.z - cz) / d;
+      pos.x = cx + nx * r;
+      pos.z = cz + nz * r;
+      hit = { b, nx, nz };
+      return true;
+    };
     for (let it = 0; it < 3; it++) {
       let moved = false;
-      this.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => {
-        if (b.open || pos.y >= b.top - STEP || pos.y + height <= b.m) return;
-        const [cx, cz, d2] = this.closest(b, pos.x, pos.z);
-        const inside = this.contains(b, pos.x, pos.z);
-        if (!inside && d2 >= r * r) return;
-        const d = Math.sqrt(d2);
-        if (d < 1e-6) return;
-        const nx = inside ? (cx - pos.x) / d : (pos.x - cx) / d;
-        const nz = inside ? (cz - pos.z) / d : (pos.z - cz) / d;
-        pos.x = cx + nx * r;
-        pos.z = cz + nz * r;
-        hit = { b, nx, nz };
-        moved = true;
-      });
+      this.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => { if (wall(b)) moved = true; });
       for (const e of this.extra) {
         const h = e.resolve(pos, r, height);
         if (h) { hit = h; moved = true; }
@@ -157,7 +166,16 @@ export class Physics {
       if (c) { hit ||= c; moved = true; }
       if (!moved) break;
     }
+    this.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => { if (b.open && this.contains(b, pos.x, pos.z)) wall(b); });
     return hit;
+  }
+
+  /** Whether a point on an open building's wall lies in one of its doors (an open building keeps its outer wall). */
+  doorway(b, x, z, y) {
+    for (const d of b.doors || []) {
+      if (y < d.y + d.h && Math.abs((x - d.x) * d.ex + (z - d.z) * d.ez) < d.w / 2 && Math.abs((x - d.x) * d.nx + (z - d.z) * d.nz) < 0.5) return true;
+    }
+    return false;
   }
 
   segmentBlocked(a, b, mask = RAY) {
