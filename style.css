@@ -25,7 +25,7 @@ button, select, input { font: inherit; }
 #hud > * { position: absolute; }
 #held-legend { left: 50%; bottom: calc(var(--ui-edge) + var(--ui-safe-b)); display: none; transform: translateX(-50%); }
 body.held-open:not(.intro):not(.touch) #held-legend { display: flex; }
-body:has(.pc-focus:not([hidden])) #held-legend { display: none; }
+body:has(.pc-focus:not([hidden])) #held-legend, body:has(#parcels.busy .pc-next) #held-legend { display: none; }
 #hud-btns { top: calc(var(--ui-edge) + var(--ui-safe-t)); right: calc(var(--ui-edge) + var(--ui-safe-r)); display: flex; gap: var(--ui-s2); pointer-events: auto; }
 .hud-btn { position: relative; display: grid; place-items: center; width: var(--ui-hud-btn); height: var(--ui-hud-btn); min-height: 0; padding: 0; border: var(--ui-border); border-radius: var(--ui-r-lg); background: var(--ui-surface-hud); color: var(--ui-text-strong); box-shadow: var(--ui-shadow-sm), var(--ui-halo); backdrop-filter: blur(var(--ui-blur)); cursor: pointer; transition: background var(--ui-dur-2) var(--ui-ease-out), transform var(--ui-dur-2) var(--ui-ease-out); }
 .hud-btn:hover { background: var(--ui-raised); }
