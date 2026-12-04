@@ -48,6 +48,9 @@ export const FESTIVAL_PLACES = [
 
 const NEST_DOOR = { x: -366.6, z: -688.4 };
 
+// The Nest venues (dance club, Blue Chip shifts, the bookstore) wait for their rooms in the new interiors.
+export const VENUES_OPEN = false;
+
 export const VENUE_PLACES = [
   { name: DANCE.name + ' · ' + DANCE.room + ', Nest level 2', ...NEST_DOOR, kind: 'club' },
   { name: BLUECHIP.name + ' · counter shift, Nest level 1', x: NEST_DOOR.x - 0.6, z: NEST_DOOR.z + 1.2, kind: 'shop' },
