@@ -103,9 +103,10 @@ PATHS = {"footway": 2.6, "pedestrian": 7, "path": 2, "cycleway": 2.6, "steps": 2
 # Powerline Trail on the Pacific Spirit Gravel course (the two trails pass without a shared node).
 # OSM ways whose tags are missing what photos and sources show, merged over the OSM tags before anything reads them.
 TAG_FIXES = {
-    83429055: {"building:colour": "#b3ac9f"},  # Walter Gage East Tower: warm grey concrete, like its two siblings (photos)
-    83429056: {"building:colour": "#b3ac9f"},  # Walter Gage South Tower
-    83429058: {"building:levels": "19", "building:colour": "#b3ac9f"},  # Walter Gage North Tower: one of three identical towers; OSM tags South and East with 19
+    83429055: {"building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage East Tower: warm grey precast (photos)
+    83429056: {"building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage South Tower
+    83429058: {"building:levels": "19", "building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage North Tower: one of three identical towers; OSM tags South and East with 19
+    36810751: {"building:levels": "2"},  # Old Administration Building (1925): two storeys under a flat roof (Commons photos)
     98837484: {"building:levels": "18"},  # Marine Drive Residence Building 1 (Simon K.Y. Lee HKU-UBC House): 18-storey tower (UBC LCA report, 2010)
     98837489: {"building:levels": "18"},  # Marine Drive Residence Building 4: 18-storey tower (same report)
     98837492: {"building:levels": "5"},  # Marine Drive Residence Building 2: the 5-storey podium (same report)

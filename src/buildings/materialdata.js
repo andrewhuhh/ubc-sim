@@ -92,7 +92,7 @@ export const FACADES = [
   { re: /^Morris and Helen Belkin/, mat: 'concrete-precast' },
   { re: /^Indian Residential School History/, mat: 'concrete-board' },
   // From memory of the buildings, to photo-check: semi-permanent 1920s stucco, 1960s-70s precast and buff brick.
-  { re: /^(Old Administration Building|Old Auditorium|Math Annex|Mathematics Building|Geography Building|Brock Hall|Stores Road Annex|Dorothy Somerset Studios|Public Safety Building)$/, mat: 'stucco' },
+  { re: /^(Old Auditorium|Math Annex|Mathematics Building|Geography Building|Brock Hall|Stores Road Annex|Dorothy Somerset Studios|Public Safety Building)$/, mat: 'stucco' },
   { re: /^(Walter Gage Residence|Gage Apartments|Gordon B\. Shrum Building|Gordon Shrum Common Block|Medical Sciences Block C|Chemistry Physics Building|Biomedical Research Centre|Koerner Pavilion|Leon & Thea Koerner University Centre|War Memorial Gym)$/, mat: 'concrete-precast' },
   { re: /^(MacLeod Building|Neville Scarfe Building|Education Library|Civil And Mechanical Engineering Building|Anthropology And Sociology Building|Frank Forward Building|Frederic Wood Theatre|Vancouver School of Economics)/, mat: 'brick-buff' },
   { re: /^Totem Park/, mat: 'brick-red', color: '#8f6a52' },
@@ -101,4 +101,6 @@ export const FACADES = [
   { re: /^(Engineering Student Centre|Wayne & William White|Donald Rix Building|Sing Tao Building|Binning Tower)/, mat: 'curtain' },
   { re: /^(Civil And Mechanical Structures Lab|Aquatic Ecosystems Research|Gerald McGavin UBC Rugby|Purdy Pavilion)|TRIUMF|^Trailer/, mat: 'metal-panel' },
   { re: /Parkade/, mat: 'concrete-precast' },
+  // Photo-checked: commons.wikimedia.org/wiki/File:Old_Administration_Building.jpg
+  { re: /^Old Administration Building$/, mat: 'stucco', color: '#d8d5cc', windows: 'punched' },
 ];
