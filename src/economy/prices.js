@@ -6,6 +6,7 @@ import { PRODUCE } from '../activities/farm/farmproduce.js';
 import { BOXES, INTRO, WEAR, wearBand } from '../player/cosmeticdata.js';
 import { PHOTO_RATE } from '../activities/fishing/photodata.js';
 import { HOUR } from '../core/realtime.js';
+import { UNIT } from '../activities/residences/homedata.js';
 import { money } from './format.js';
 
 export const CATEGORIES = { fish: 'Fish', shellfish: 'Shellfish', junk: 'Junk', treasure: 'Treasure', produce: 'Produce', flowers: 'Flowers', basket: 'Farm baskets', fungi: 'Mushrooms', seeds: 'Seeds', boxes: 'Boxes', photos: 'Fish photos', trophies: 'Trophies' };
@@ -50,6 +51,18 @@ export const FARE = { cents: 250, pass: 2 * HOUR };
 export const COMPASS = { id: 'compass', load: 315 };
 export const isCompass = (e) => e?.k === 'catch' && e.id === COMPASS.id;
 export const cardBalance = (e) => (Number.isInteger(e?.bal) ? Math.max(0, Math.min(COMPASS.load, e.bal)) : COMPASS.load);
+
+/**
+ * Residences (activities/residences/homedata.js): a rented unit's rent per real week in cents, prepaid at most
+ * `ahead` weeks past now; a bought unit's price, and the share of it the leasing office pays to buy it back.
+ */
+export const HOME = { week: 7 * 24 * HOUR, ahead: 4, resale: 0.8, rent: { totem: 4500, brock: 14000 }, buy: { wesbrook: 650000 } };
+/** Rent for `weeks` of a rented unit, in cents (null for a unit that isn't rented). */
+export const rentOf = (unit, weeks = 1) => (UNIT[unit]?.deal === 'rent' && HOME.rent[unit] ? HOME.rent[unit] * weeks : null);
+/** What a bought unit costs, in cents (null for a unit that isn't sold). */
+export const homePrice = (unit) => (UNIT[unit]?.deal === 'buy' && HOME.buy[unit] ? HOME.buy[unit] : null);
+/** What the leasing office pays to buy a unit back, in cents. */
+export const homeResale = (unit) => Math.round((homePrice(unit) || 0) * HOME.resale);
 
 export const OVERRIDES = {
   'catch:ubccard': 0.5, 'catch:textbook': 2, 'catch:cookie': 0.25, 'catch:compass': COMPASS.load / 100, 'catch:lock': 4, 'catch:boot': 0.3, 'catch:cone': 1, 'catch:can': 0.1, 'catch:kelp': 0.6,

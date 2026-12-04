@@ -4,7 +4,8 @@
 // answers. The casino tables are dealt by server/casino.js, so the browser
 // never predicts them. Pure: it imports only registries and the house rules, so Node, the Worker and the
 // browser all load it as is.
-import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, isCompass, cardBalance } from './prices.js';
+import { price, category, itemOf, piecePrice, researchPrice, BAG, BAG_UPS, bagCap, bagPrice, boxPrice, introLeft, fabledBounty, FARE, isCompass, cardBalance, HOME, rentOf, homePrice, homeResale } from './prices.js';
+import { UNIT, LOCKER_MAX } from '../activities/residences/homedata.js';
 import { PAINTBALL_OPEN } from '../core/flags.js';
 import { BOX, PIECE } from '../player/cosmeticdata.js';
 import { freshCloset, cleanCloset, rollBox, receive, roomFor } from './closet.js';
@@ -83,7 +84,13 @@ const BOOK = Object.fromEntries(BOOKSTORE.items.map((it) => [it.id, it]));
 const SHOP = Object.fromEntries(SHOPS.map((s) => [s.id, s]));
 
 /** An empty economy. */
-export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, orders: { done: {} }, closet: freshCloset() });
+export const fresh = () => ({ wallet: { cents: 0, owned: [] }, backpack: { v: 1, next: 1, items: [] }, shops: { v: 1, sat: {} }, fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 0, best: {} }, plots: {}, orders: { done: {} }, closet: freshCloset(), home: freshHome() });
+
+/** No residence: an empty locker and no unit. */
+export const freshHome = () => ({ v: 1, unit: null, items: [] });
+
+/** Whether the home's key opens its door at `now`: a bought unit always, a rented one until its lease runs out. */
+export const keyLive = (home, now) => !!UNIT[home?.unit] && (home.own || home.until > now);
 
 const int = (v) => (Number.isInteger(v) ? v : NaN);
 const point = (v) => (Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n) && Math.abs(n) < 1e5) ? v : null);
@@ -162,7 +169,7 @@ function place(bag, e, u, at, old = false) {
   return item;
 }
 
-const USES = new Set(['take', 'pack', 'sell', 'order']);
+const USES = new Set(['take', 'pack', 'sell', 'order', 'stow', 'unstow']);
 
 /**
  * The action with each backpack item it uses (`us` of take, pack, sell and order, `u` of open) passed through
@@ -232,10 +239,26 @@ function remove(bag, us) {
  * { t: 'plant', id, crop }, { t: 'tend', id } and { t: 'harvest', id, v } grow a crop; { t: 'order', slot, us } hands items to the farm market's standing order in a slot (activities/farm/orders.js), once per window.
  * Rods: { t: 'rodbuy', shop, id } buys a specialty rod from its fish buyer into the wallet's `owned` list.
  * Backpack: { t: 'bagbuy', shop } buys the next backpack upgrade (prices.js BAG) at the Bookstore; every `full` check reads the backpack's own room (bagCap).
+ * Residences (activities/residences/homedata.js, prices.js HOME): { t: 'lease', unit, weeks } rents a unit or extends its lease by
+ * whole real weeks, prepaid at most HOME.ahead weeks past now; signing another unit forfeits unused rent and moves the locker,
+ * refused when it won't fit (`room`) or a bought unit is held (`owned`); { t: 'homebuy', unit } buys one outright; { t: 'homesell' }
+ * sells a bought unit back at homeResale, only with an empty locker. { t: 'stow', us } moves backpack items to the locker and
+ * { t: 'unstow', us } moves them back, keeping each uid, both only while the key is live (keyLive, else `locked`).
  * Cosmetics: { t: 'boxbuy', shop, id, u } buys a box from its seller into the backpack; { t: 'open', u } opens one (server
  * only, rolled in economy/closet.js) into a new piece; { t: 'piecesell', shop, us, off } sells pieces by id to any
  * shopkeeper at piecePrice, taking off worn ones only with `off`.
  */
+/** Moves the home to `unit` (the locker comes along), or refuses when the locker won't fit or a bought unit is still held. */
+function move(home, unit) {
+  if (home.unit === unit) return null;
+  if (home.own) return 'owned';
+  if (home.items.length > UNIT[unit].locker) return 'room';
+  home.unit = unit;
+  delete home.until;
+  delete home.own;
+  return null;
+}
+
 export function apply(s, a, { now, meter = null, rand = Math.random, server = false, trusted = false, worn = null, fix = null, gear = null }) {
   const w = s.wallet, bag = s.backpack, weather = weatherAt(now).kind;
   switch (a?.t) {
@@ -334,6 +357,60 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
       w.cents -= c;
       bag.up = (bag.up || 0) + 1;
       return { ok: true, c, cap: bagCap(bag) };
+    }
+    case 'lease': {
+      const unit = UNIT[a.unit], weeks = int(a.weeks), home = s.home;
+      if (!unit || unit.deal !== 'rent') return { ok: false, err: 'bad_unit' };
+      if (!(weeks >= 1 && weeks <= HOME.ahead)) return { ok: false, err: 'bad_amount' };
+      const from = home.unit === unit.id && home.until > now ? home.until : now, until = from + weeks * HOME.week;
+      if (until > now + HOME.ahead * HOME.week) return { ok: false, err: 'ahead' };
+      const c = rentOf(unit.id, weeks);
+      if (c > w.cents) return { ok: false, err: 'funds' };
+      const err = move(home, unit.id);
+      if (err) return { ok: false, err };
+      w.cents -= c;
+      home.until = until;
+      return { ok: true, c, until };
+    }
+    case 'homebuy': {
+      const unit = UNIT[a.unit], home = s.home, c = homePrice(a.unit);
+      if (!unit || c == null) return { ok: false, err: 'bad_unit' };
+      if (home.unit === unit.id && home.own) return { ok: false, err: 'owned' };
+      if (c > w.cents) return { ok: false, err: 'funds' };
+      const err = move(home, unit.id);
+      if (err) return { ok: false, err };
+      w.cents -= c;
+      delete home.until;
+      home.own = true;
+      return { ok: true, c };
+    }
+    case 'homesell': {
+      const home = s.home;
+      if (!home.own) return { ok: false, err: 'not_owned' };
+      if (home.items.length) return { ok: false, err: 'not_empty' };
+      const c = Math.min(homeResale(home.unit), WALLET_MAX - w.cents);
+      w.cents += c;
+      s.home = freshHome();
+      return { ok: true, c };
+    }
+    case 'stow': {
+      const home = s.home, us = Array.isArray(a.us) ? a.us : [];
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      const list = us.map((u) => bag.items.find((x) => x.u === u));
+      if (!list.length || new Set(us).size < us.length || list.some((e) => !e)) return { ok: false, err: 'bad_item' };
+      if (home.items.length + list.length > UNIT[home.unit].locker) return { ok: false, err: 'room' };
+      home.items.push(...remove(bag, us));
+      return { ok: true, n: list.length };
+    }
+    case 'unstow': {
+      const home = s.home, us = Array.isArray(a.us) ? a.us : [];
+      if (!keyLive(home, now)) return { ok: false, err: 'locked' };
+      const set = new Set(us), list = home.items.filter((x) => set.has(x.u));
+      if (!list.length || set.size < us.length || list.length < us.length) return { ok: false, err: 'bad_item' };
+      if (bag.items.length + list.length > bagCap(bag)) return { ok: false, err: 'full' };
+      home.items = home.items.filter((x) => !set.has(x.u));
+      for (const e of list) place(bag, e, e.u, e.at, true);
+      return { ok: true, n: list.length };
     }
     case 'rodbuy': {
       const rod = ROD[a.id];
@@ -549,6 +626,11 @@ export function apply(s, a, { now, meter = null, rand = Math.random, server = fa
  * sizes are held to range (cleanItem), and the balance is held to `cap`. Used for the one-time import of a
  * device's local progress and for every state the server reads.
  */
+/** A saved backpack or locker item as the rules keep it (a basket keeps its produce list), or null. */
+const keptItem = (it) => (it?.k === 'basket' && it.id === 'farm' && Array.isArray(it.items)
+  ? { k: 'basket', id: 'farm', items: it.items.filter((id) => itemOf({ k: 'produce', id })).slice(0, 40) }
+  : cleanItem(it));
+
 export function cleanState(src, cap = WALLET_MAX) {
   const s = fresh();
   const w = src?.wallet;
@@ -559,12 +641,23 @@ export function cleanState(src, cap = WALLET_MAX) {
   const up = Math.max(0, Math.min(BAG_UPS, Math.floor(Number(src?.backpack?.up)) || 0));
   if (up) s.backpack.up = up;
   for (const it of items.slice(0, bagCap(s.backpack))) {
-    const e = it?.k === 'basket' && it.id === 'farm' && Array.isArray(it.items)
-      ? { k: 'basket', id: 'farm', items: it.items.filter((id) => itemOf({ k: 'produce', id })).slice(0, 40) }
-      : cleanItem(it);
+    const e = keptItem(it);
     if (e) place(s.backpack, e, it.u, Number.isFinite(it.at) ? it.at : 0, true);
   }
-  s.backpack.next = Math.max(s.backpack.next, Math.min(UID_MAX, Math.round(Number(src?.backpack?.next) || 1)));
+  const h = src?.home;
+  if (UNIT[h?.unit]) {
+    s.home.unit = h.unit;
+    if (h.own === true && UNIT[h.unit].deal === 'buy') s.home.own = true;
+    else if (Number.isSafeInteger(h.until) && h.until > 0) s.home.until = h.until;
+  }
+  const taken = new Set(s.backpack.items.map((x) => x.u));
+  for (const it of (Array.isArray(h?.items) ? h.items : []).slice(0, LOCKER_MAX)) {
+    const e = keptItem(it), u = Number.isInteger(it?.u) && it.u > 0 && it.u <= UID_MAX && !taken.has(it.u) ? it.u : null;
+    if (!e || !u) continue;
+    taken.add(u);
+    s.home.items.push({ ...e, u, at: Number.isFinite(it.at) ? it.at : 0 });
+  }
+  s.backpack.next = Math.max(s.backpack.next, ...s.home.items.map((x) => x.u + 1), Math.min(UID_MAX, Math.round(Number(src?.backpack?.next) || 1)));
   const sat = src?.shops?.sat;
   if (sat && typeof sat === 'object') {
     for (const id of Object.keys(sat)) {
