@@ -941,12 +941,28 @@ export class Fishing {
     return [{ id: null, name: 'Starter Rod' }, ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: r.id, name: r.short }))];
   }
 
-  /** A rod for a thumbnail (a specialty rod id, or null for the starter rod in its mastered finish): laid diagonally and thickened so the blank reads at icon size. */
+  /** A rod posed for a thumbnail (a specialty rod id, or null for the starter rod in its mastered finish): tip up and to the right with the reel hanging under the grip, and its line dropping from the tip to the baited lure. Shortened and thickened so the reel and lure read at icon size; seen from +z. */
   rodModel(id) {
+    const len = 0.5, tip = ROD_LEN * len * Math.SQRT1_2, drop = ROD_LEN * 0.34;
     const rod = new THREE.Mesh(this.rodGeo(id, this.myFinish()), this.mat);
-    rod.scale.set(4.5, 0.55, 4.5);
-    rod.rotation.z = -Math.PI / 4;
-    return rod;
+    rod.scale.set(3, len, 3);
+    rod.rotation.y = Math.PI / 2;
+    const tilt = new THREE.Group();
+    tilt.rotation.z = -Math.PI / 4;
+    tilt.add(rod);
+    this.thumbLine ??= new THREE.CylinderGeometry(1, 1, 1, 5);
+    this.thumbLines ??= new Map();
+    const hex = '#' + this.lineOf(id).color.getHexString();
+    if (!this.thumbLines.has(hex)) this.thumbLines.set(hex, new THREE.MeshBasicMaterial({ color: hex }));
+    const line = new THREE.Mesh(this.thumbLine, this.thumbLines.get(hex));
+    line.scale.set(0.007, drop, 0.007);
+    line.position.set(tip, tip - drop / 2, 0);
+    const lure = new THREE.Mesh(this.lureGeo(ROD[id]?.tackle?.lure, true), this.mat);
+    lure.scale.setScalar(3);
+    lure.position.set(tip, tip - drop, 0);
+    const model = new THREE.Group();
+    model.add(tilt, line, lure);
+    return model;
   }
 
   /** A rod's quickswap thumbnail. */
@@ -955,7 +971,9 @@ export class Fishing {
     this.rodIcons ??= new Map();
     if (!this.rodIcons.has(key)) {
       this.studio ??= new Studio(this.ctx.renderer);
-      this.rodIcons.set(key, this.studio.shoot(this.rodModel(id), { elev: 0 }).toDataURL());
+      const model = this.rodModel(id);
+      model.rotation.y = Math.PI;
+      this.rodIcons.set(key, this.studio.shoot(model, { elev: 0 }).toDataURL());
     }
     return this.rodIcons.get(key);
   }

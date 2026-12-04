@@ -1316,7 +1316,7 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 #rod-swap .rs-row { display: flex; gap: var(--ui-gap-lg); padding: var(--ui-inset) var(--ui-inset-xl); border-radius: var(--ui-r-xl); background: var(--ui-glass); box-shadow: inset 0 0 0 var(--ui-bw) var(--ui-glass-line); pointer-events: auto; }
 #rod-swap .rs-slot { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--ui-gap-sm); min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer; }
 #rod-swap .rs-disc { display: block; width: var(--rs-d); height: var(--rs-d); border-radius: var(--ui-r-pill); overflow: hidden; background: var(--ui-deep); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-line); transition: transform var(--ui-dur-2) var(--ui-ease-out), box-shadow var(--ui-dur-2) var(--ui-ease-out); }
-#rod-swap .rs-disc img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#rod-swap .rs-disc img { display: block; width: 100%; height: 100%; object-fit: contain; }
 #rod-swap .rs-slot.on .rs-disc { transform: scale(1.12); box-shadow: inset 0 0 0 var(--ui-bw-strong) var(--ui-gold), var(--ui-ring); }
 #rod-swap .rs-cur { position: absolute; top: 0; right: 0; display: flex; padding: var(--ui-s0); border-radius: var(--ui-r-sm); background: var(--ui-gold); color: var(--ui-on-gold); }
 #rod-swap .rs-slot.on kbd { background: var(--ui-gold); color: var(--ui-on-gold); }
