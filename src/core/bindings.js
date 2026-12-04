@@ -68,7 +68,7 @@ export const ALL_ACTIONS = [
   { id: 'aim', label: 'Aim down sights', layer: 'paintball', keys: ['KeyZ'], shares: ['fun'] },
   { id: 'ready', label: 'Ready up', layer: 'lobby', keys: ['KeyH'], shares: ['horn', 'dismiss', 'flashlight'] },
   { id: 'abandon', label: 'Quit the race (hold)', layer: 'race', keys: ['Backspace'] },
-  { id: 'rod', label: 'Fishing rod (at a fishing spot or in a stopped boat)', layer: 'fishing', keys: ['KeyR'] },
+  { id: 'rod', label: 'Fishing rod (at a fishing spot or in a stopped boat; hold to swap rods)', layer: 'fishing', keys: ['KeyR'] },
   { id: 'cast', label: 'Cast / reel (also left mouse)', layer: 'fishing', keys: [] },
   { id: 'kick', label: 'Kick or shoot a ball (hold for more, also left mouse)', layer: 'foot', keys: [] },
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: 'chip' + n, label: 'Chip ' + n, layer: 'table', keys: ['Digit' + n, 'Numpad' + n] })),
