@@ -106,7 +106,8 @@ def footprints(buildings):
 
 
 def sites(elements, polygons, encode, project, buildings, areas, roads, seed=129):
-    """Named non-building areas as {n, t, k, x, z, r, p, h?, ...meta, g?, gen?}, largest first."""
+    """Named non-building areas as {n, t, k, x, z, r, p, h?, ...meta, g?, gen?, fl?, fh?}, largest first. fl and fh are
+    the storeys and height of a construction site's structure when its tags give them (a topped-out frame)."""
     rng = random.Random(seed)
     solid = unary_union(footprints(buildings))
     water = unary_union([Polygon(list(zip(a["p"][0::2], a["p"][1::2]))).buffer(0) for a in areas if a["t"] in ("water", "pool")])
@@ -142,6 +143,10 @@ def sites(elements, polygons, encode, project, buildings, areas, roads, seed=129
             if gen:
                 site["g"] = 1
                 site["gen"] = gen
+        if kind == "construction" and tags.get("building:levels"):
+            site["fl"] = int(tags["building:levels"])
+            if tags.get("height"):
+                site["fh"] = float(tags["height"])
         out.append(site)
     out.sort(key=lambda s: -s["r"])
     return out
