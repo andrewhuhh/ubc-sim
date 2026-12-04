@@ -9,7 +9,8 @@ import { serverClock } from '../../core/realtime.js';
 import { bindings as K } from '../../core/bindings.js';
 import { stat } from '../../core/stats.js';
 import { mapIcon } from '../../ui/maptiles.js';
-import { PowerMeter, pingPong } from '../../ui/kit/meter.js';
+import { pingPong } from '../../ui/kit/meter.js';
+import { ChargeRing } from './chargering.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -76,7 +77,7 @@ function basketballTexture() {
 /**
  * Pickup balls on the real pitches (KIT in sportsdata.js). Run into a ball to dribble, left mouse (or the Kick
  * action) to kick, jump into it for a header. Basketballs are picked up and put down with E, bounced while moving on the
- * court, and shot by holding left mouse on a power meter, soft-aimed at a hoop near the view's centre. Each ball is
+ * court, and shot by holding left mouse while a charge ring around the ball fills, soft-aimed at a hoop near the view's centre. Each ball is
  * simulated by every client; the last player to touch it owns it, decides goals and resets, and broadcasts its state
  * ('sportball') while it moves. Contests (CONTEST) go to the owner as 'sportsteal' and it answers the winner with 'sportgive'.
  */
@@ -95,7 +96,7 @@ export class Sports {
     this.tryT = 0;
     this.tries = new Map();
     this.gotAt = -Infinity;
-    this.meter = new PowerMeter(document.getElementById('hud'), 'shot-power', 'Shot');
+    this.ring = new ChargeRing(ctx.scene);
     const geo = new THREE.SphereGeometry(1, 16, 12), skins = { soccer: soccerTexture(), basketball: basketballTexture() };
     this.places = [];
     for (const [i, kit] of KIT.entries()) {
@@ -181,9 +182,14 @@ export class Sports {
     const c = this.charging;
     this.charging = null;
     if (!c || !this.free()) return;
-    if (this.held) return this.shoot(pingPong((performance.now() - c.at) / 1000, SHOOT.fill));
+    if (this.held) {
+      const power = pingPong((performance.now() - c.at) / 1000, SHOOT.fill), mark = this.markFor(this.held);
+      this.ring.flash(!!mark && Math.abs(power - mark.at) <= mark.tol);
+      return this.shoot(power);
+    }
     const b = this.atFeet(KICK.reach + 0.4);
     if (!b) return;
+    this.ring.flash(false);
     const { player: P, camera } = this.ctx, dir = facing(camera, { x: 0, z: -1 }), look = camera.getWorldDirection(new THREE.Vector3());
     const v = kickVelocity(b, dir, Math.asin(Math.max(-1, Math.min(1, look.y))), (performance.now() - c.at) / 1000 / KICK.charge, Math.hypot(P.vel.x, P.vel.z), b.venue.goals);
     b.y = Math.max(b.y, floor(b.x, b.z, b.y) + b.K.r + 0.02);
@@ -234,6 +240,12 @@ export class Sports {
     b.rolling = !drop;
     this.claim(b);
     this.ctx.tips?.hide('shoot');
+  }
+
+  /** The best release on the charge ring for a held ball soft-aimed at a hoop, or null. */
+  markFor(b) {
+    const hoop = this.aimed(b);
+    return hoop && shotMark(Math.hypot(hoop.x - b.x, hoop.z - b.z));
   }
 
   /** The hoop the view is soft-aimed at for the held ball, if any. */
@@ -521,10 +533,6 @@ export class Sports {
     const P = this.ctx.player.pos, ease = Math.exp(-dt / NET.blend);
     let close = false;
     this.carry(dt);
-    if (this.held && this.charging) {
-      const hoop = this.aimed(this.held);
-      this.meter.show(pingPong((performance.now() - this.charging.at) / 1000, SHOOT.fill), hoop && shotMark(Math.hypot(hoop.x - this.held.x, hoop.z - this.held.z)));
-    } else this.meter.hide();
     for (const b of this.balls) {
       if (b.holder && b.holder !== 'self') this.ride(b, dt);
       const m = b.mesh, d = Math.hypot(b.x - P.x, b.z - P.z);
@@ -543,5 +551,8 @@ export class Sports {
       if (d < KICK.reach + 1 && !b.fade && !b.K.hold) close = true;
     }
     if (close && this.free()) this.ctx.tips?.show('kick');
+    const c = this.charging, held = (c && performance.now() - c.at) / 1000, b = c && (this.held || this.atFeet(KICK.reach + 1));
+    if (b) this.ring.show(b.mesh.position, b.K.r, this.held ? pingPong(held, SHOOT.fill) : Math.min(1, held / KICK.charge), this.held && this.markFor(b));
+    this.ring.update(dt, this.ctx.camera);
   }
 }
