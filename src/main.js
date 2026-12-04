@@ -1317,7 +1317,7 @@ const coinFlip = new CoinFlip({
   name: (code) => social.name(code) || peerBy(code)?.name,
   changed: () => flipScreen.draw(),
   show: () => { if (held.active === 'phone') phone.openApp('flip'); },
-  notify: (t) => { phone.notify(t); if (held.active !== 'phone') toast(t + ' · ' + K.hint('phone'), 3000); },
+  notify: (t) => { phone.notify(t); if (held.active !== 'phone') toast(t + (TOUCH ? '' : ' · ' + K.text('phone')), 3000); },
 });
 const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, done: () => { if (phone.app === 'flip') phone.home(); } });
 phone.addApp(flipScreen);
