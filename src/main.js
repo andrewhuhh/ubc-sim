@@ -105,7 +105,11 @@ import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
-import { PAINTBALL_OPEN } from './core/flags.js';
+import { PAINTBALL_OPEN, RESIDENCES_OPEN } from './core/flags.js';
+import { Lobbies } from './activities/residences/lobby.js';
+import { Units, wakeSpot } from './activities/residences/units.js';
+import { UNIT } from './activities/residences/homedata.js';
+import { home, keyOpens } from './economy/home.js';
 import { Transit } from './world/transit.js';
 import { Traffic } from './world/traffic.js';
 import { busyAt } from './world/trafficdensity.js';
@@ -115,7 +119,7 @@ import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, rename as renameAccount, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES, NO_LOBBIES, NO_UNITS } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
@@ -311,7 +315,7 @@ const engaged = {
   sport: () => !!sports.held,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
-const focused = () => engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open;
+const focused = () => engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open;
 let focusView = false;
 
 const transit = new Transit({ scene, player: null, mapTiles, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport') });
@@ -330,8 +334,11 @@ for (const p of busStops.places) places.add(p);
 places.sort();
 const MAX_MOVE = 0.3;
 const savedAt = store.get(district.spot, null);
-const resumeAt = takeResume() || (savedAt && [savedAt.x, savedAt.z, savedAt.heading].every(Number.isFinite) ? savedAt : null);
-const spawnAt = transit.arrival() || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint(places.resolve(FIRST_SPAWN)));
+const recovered = takeResume();
+const resumeAt = recovered || (savedAt && [savedAt.x, savedAt.z, savedAt.heading].every(Number.isFinite) ? savedAt : null);
+const devQuery = new URLSearchParams(['localhost', '127.0.0.1'].includes(location.hostname) ? location.search : '');
+const residencesOn = UBC && (RESIDENCES_OPEN || devQuery.has('residences'));
+const spawnAt = transit.arrival() || (residencesOn && !recovered && wakeSpot()) || (resumeAt && openGround(resumeAt.x, resumeAt.z) ? resumeAt : spawnPoint(places.resolve(FIRST_SPAWN)));
 const P = {
   pos: new THREE.Vector3(spawnAt.x, heightAt(spawnAt.x, spawnAt.z) + GROUND, spawnAt.z),
   vel: new THREE.Vector3(),
@@ -417,7 +424,6 @@ let handbook = null, held = null, parcels = null;
 const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
-const devQuery = new URLSearchParams(['localhost', '127.0.0.1'].includes(location.hostname) ? location.search : '');
 const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather'), devSeason = parseSeason(devQuery.get('season')), devSnow = devQuery.has('snow') ? Number(devQuery.get('snow')) : devWeather ? +(devWeather === 'snow') : null;
 let toastTimer = 0;
 
@@ -465,6 +471,7 @@ const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: he
 mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
+const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, resume: () => lockPointer() }) : NO_LOBBIES;
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
@@ -1186,6 +1193,8 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   return true;
 }, onEsc: () => phone.back(), onClose: () => phone.onClose() });
 const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
+const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
+const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
 Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry });
 Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry, hold: (e) => carry.hold(e) });
 Object.assign(farming.ctx, { canvas, model: itemModel });
@@ -1224,6 +1233,7 @@ const inventory = new Inventory({
   quote: (list) => shops.bagQuote?.(list) ?? null,
   sell: (key, all) => shops.sellFromBag?.(key, all),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
+  locker: () => (units.atLocker && keyOpens() ? { items: home().items, cap: UNIT[home().unit].locker } : null),
   tools: () => [
     { id: 'rod', name: 'Fishing rod', verb: 'Equip', shot: toolShot(() => fishing.rodModel(null), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(null); } },
     ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: 'rod-' + r.id, name: r.name, verb: 'Equip', shot: toolShot(() => fishing.rodModel(r.id), ROD_VIEW), why: fishWhy, use: () => { held.close(); fishing.useRod(r.id); } })),
@@ -1370,6 +1380,9 @@ function resolveTarget() {
   if (ball) near.push(ball);
   const sign = fishing.signTarget(hint);
   if (sign) near.push(sign);
+  const lobby = lobbies.target(hint);
+  if (lobby) near.push(lobby);
+  for (const c of units.target(hint, { locker: openLocker }) || []) near.push(c);
   for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, prompt: hint + ' ' + npc.label });
   if (near.length) return pick(near, P.pos, facing(camera, aim), target?.key);
   if (busStops.prompt || transit.prompt) return { prompt: busStops.prompt || transit.prompt, act: () => busStops.act() || transit.act() };
@@ -1769,6 +1782,9 @@ function frame(now) {
   prof.lap('paintball');
   fishing.update(dt);
   prof.lap('fishing');
+  lobbies.update();
+  units.update(dt);
+  prof.lap('residences');
   carry.update(dt);
   prof.lap('carry');
   sports.update(dt, alpha);
