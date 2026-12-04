@@ -14,6 +14,8 @@ const READ_MS = 8000;
 const TOAST_MS = 6000;
 const CLOCK_SAVE_S = 10;
 const PACE_S = 120;
+const CLOSE = () => TOUCH ? '<button type="button" class="ui-x" aria-label="Dismiss tip">' + icon('x') + '</button>'
+  : '<button type="button" class="ui-x ui-hot" aria-label="Dismiss tip" title="Dismiss (' + K.text('dismiss') + ')"><kbd data-act="dismiss">' + K.text('dismiss') + '</kbd></button>';
 const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 
 const nudges = {
@@ -46,13 +48,15 @@ export class Tips {
     this.active = null;
   }
 
-  show(id, host = document.getElementById('hud')) {
+  show(id, host) {
+    const bare = !host;
+    host ??= document.getElementById('tip-stack');
     this.seen ??= store.get('tips', {});
     if (this.active || this.seen[id] || !Object.hasOwn(nudges, id) || document.hidden || document.body.classList.contains('ui-off') || !host?.isConnected || host.closest('[hidden]')) return;
     const el = document.createElement('aside');
-    el.className = 'ui-guide';
+    el.className = bare ? 'ui-nudge' : 'ui-guide';
     el.innerHTML = '<p role="status">' + nudges[id]() + '</p><button type="button" class="guide-link"><span>Tips guidebook</span>'
-      + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button><button type="button" class="ui-x" aria-label="Dismiss tip">' + icon('x') + '</button>';
+      + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>' + (bare ? CLOSE() : '<button type="button" class="ui-x" aria-label="Dismiss tip">' + icon('x') + '</button>');
     el.addEventListener('click', (event) => {
       event.stopPropagation();
       if (event.target.closest('.guide-link')) this.openGuide(id);
@@ -73,6 +77,14 @@ export class Tips {
     this.el.remove();
     this.el = null;
     this.active = null;
+  }
+
+  /** The dismiss key: puts away the tips showing, if any. */
+  dismiss() {
+    const any = !!(this.active || this.toast);
+    this.hide();
+    this.drop();
+    return any;
   }
 
   reset() {
@@ -159,9 +171,9 @@ export class Tips {
     if (!text) return this.mark(t.id);
     const art = PREVIEWS[t.preview];
     const el = document.createElement('aside');
-    el.className = 'ui-toast tip-toast';
+    el.className = 'ui-nudge tip-toast';
     el.setAttribute('role', 'status');
-    el.innerHTML = (art ? ART + art.frames[0] + '</svg>' : '') + '<p>' + text + '</p>';
+    el.innerHTML = (art ? ART + art.frames[0] + '</svg>' : '') + '<p>' + text + '</p>' + CLOSE();
     el.addEventListener('click', (event) => {
       event.stopPropagation();
       this.drop();
