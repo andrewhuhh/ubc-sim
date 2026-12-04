@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { GROUND } from '../world/terrain.js';
+import { GROUND, heightAt } from '../world/terrain.js';
 import { STEP } from '../world/physics.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { PAINT, readable } from '../render/paint.js';
 import { WATER as WATER_U, W_DECL } from '../render/water.js';
 import { gameNow } from '../net/clock.js';
 
-const R = 8.9, POOL = 7.98, SEAT = 0.46, LIP = 0.58, WATER = 0.5, FLOOR = 0.22;
+const R = 8.9, POOL = 7.98, SEAT = 0.46, WATER = 0.5, FLOOR = 0.22;
 const DISC = { r: 5.9, phi: (150 * Math.PI) / 180, size: 1.35 };
 const DEG = Math.PI / 180;
 
@@ -296,8 +296,6 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
   const stone = [], dark = [], wood = [];
   const wall = [[R - 0.05, -0.02], [R - 0.05, 0.08], [R - 0.05, 0.08], [R, 0.08], [R, 0.08], [R, 0.42], [R, 0.42], [R - 0.03, SEAT], [R - 0.03, SEAT], [POOL, SEAT], [POOL, SEAT], [POOL, 0.3]];
   stone.push([new THREE.LatheGeometry(wall.map(([r, y]) => new THREE.Vector2(r, y)), 96), null]);
-  const teeth = 72;
-  for (let i = 0; i < teeth; i++) stone.push([new THREE.BoxGeometry(0.2, LIP - SEAT, 0.55), polar(POOL + 0.11, (i / teeth) * Math.PI * 2, (SEAT + LIP) / 2)]);
   const disc = [Math.cos(DISC.phi) * DISC.r, Math.sin(DISC.phi) * DISC.r];
   const rim = [[DISC.size, 0.3], [DISC.size, 0.6], [DISC.size, 0.6], [DISC.size - 0.15, 0.6], [DISC.size - 0.15, 0.6], [DISC.size - 0.15, 0.52]];
   stone.push([new THREE.LatheGeometry(rim.map(([r, y]) => new THREE.Vector2(r, y)), 40), T(disc[0], 0, disc[1])]);
@@ -306,7 +304,6 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
     const count = Math.floor(((phi1 - phi0) * (r0 + r1)) / 2 / 0.13);
     for (let i = 0; i <= count; i++) wood.push([new THREE.BoxGeometry(r1 - r0, 0.04, 0.09), polar((r0 + r1) / 2, phi0 + ((phi1 - phi0) * i) / count, y + 0.02)]);
   };
-  for (const mid of [45, 135, 225, 315]) slats(POOL + 0.26, R - 0.1, (mid - 28) * DEG, (mid + 28) * DEG, SEAT);
   for (const mid of [135, 315]) {
     const rb = 12.4, segs = 9, span = 36 * DEG, phi0 = mid * DEG - span / 2;
     for (let i = 0; i < segs; i++) dark.push([new THREE.BoxGeometry(0.62, 0.42, (span / segs) * rb + 0.02), polar(rb, phi0 + ((i + 0.5) * span) / segs, 0.21)]);
@@ -368,14 +365,22 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
     ? Array.from({ length: plaza.length / 2 }, (_, i) => new THREE.Vector2(...toLocal(plaza[i * 2], plaza[i * 2 + 1])))
     : [[-18, -18], [18, -18], [18, 18], [-18, 18]].map(([x, z]) => new THREE.Vector2(x, z));
   const pv = [], uvs = [], nv = [];
-  for (const tri of THREE.ShapeUtils.triangulateShape(ring, [])) {
-    const [a, b, d] = tri.map((i) => ring[i]);
+  const lay = (a, b, d) => {
+    const ab = a.distanceTo(b), bd = b.distanceTo(d), da = d.distanceTo(a), m = Math.max(ab, bd, da);
+    if (m > 2) {
+      if (m === ab) { const k = a.clone().lerp(b, 0.5); lay(a, k, d); lay(k, b, d); }
+      else if (m === bd) { const k = b.clone().lerp(d, 0.5); lay(a, b, k); lay(a, k, d); }
+      else { const k = d.clone().lerp(a, 0.5); lay(a, b, k); lay(k, b, d); }
+      return;
+    }
     for (const v of (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x) < 0 ? [a, b, d] : [a, d, b]) {
-      pv.push(v.x, py, v.y);
+      const r = Math.hypot(v.x, v.y);
+      pv.push(v.x, r < R + 0.5 ? py : Math.max(py, heightAt(...W(v.x, v.y)) - y0 + 0.13), v.y);
       uvs.push(v.x / 4.8, v.y / 4.8);
       nv.push(0, 1, 0);
     }
-  }
+  };
+  for (const tri of THREE.ShapeUtils.triangulateShape(ring, [])) lay(...tri.map((i) => ring[i]));
   const pave = new THREE.BufferGeometry();
   pave.setAttribute('position', new THREE.Float32BufferAttribute(pv, 3));
   pave.setAttribute('normal', new THREE.Float32BufferAttribute(nv, 3));
@@ -384,9 +389,10 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
   add(pave, paint(new THREE.MeshStandardMaterial({ map: pavingTexture(), roughness: 0.92 }), { ground: true }), { cast: false });
 
   const jets = [];
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2 + front;
-    jets.push([Math.cos(a) * 1.9, Math.sin(a) * 1.9, 4.6 + 0.8 * Math.abs(Math.sin(i * 2.7)), 0.85, 1]);
+  jets.push([0, 0, 5.4, 1.05, 1]);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + front;
+    jets.push([Math.cos(a) * 1.5, Math.sin(a) * 1.5, 3.9 + 0.9 * Math.abs(Math.sin(i * 2.7)), 0.95, 1]);
   }
   for (let i = 0; i < 28; i++) {
     const a = (i / 28) * Math.PI * 2 + front;
@@ -440,7 +446,7 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
     uFJets: { value: jets.map(([x, z, , w, big]) => new THREE.Vector4(x, z, 0.6 * w, big)) },
     uFDisc: { value: new THREE.Vector3(disc[0], disc[1], DISC.size - 0.15) },
   };
-  const waterMat = new THREE.MeshStandardMaterial({ color: '#2f7593', roughness: 0.08, metalness: 0.15 });
+  const waterMat = new THREE.MeshStandardMaterial({ color: '#3a6670', roughness: 0.08, metalness: 0.15 });
   waterMat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, WU);
     shader.vertexShader = shader.vertexShader
@@ -451,7 +457,7 @@ export function addFountain({ p, base = 0, axis = 0, plaza = null, group, paint 
       .replace('#include <color_fragment>', '#include <color_fragment>\nfRip = fountainRipple( vFLocal.xz );\ndiffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.9, 0.95, 1.0 ), fRip.z * 0.85 );')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, 0.6, fRip.z );')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( normal - fRip.x * vFTx - fRip.y * vFTz );')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat fFres = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );\ntotalEmissiveRadiance += uSkyTint * fFres * 0.55 + uFNight * vec3( 1.0, 0.95, 0.85 ) * ( fRip.w * 0.55 + fRip.z * 0.6 );');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat fFres = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 3.0 );\ntotalEmissiveRadiance += uSkyTint * fFres * 0.4 + uFNight * vec3( 1.0, 0.95, 0.85 ) * ( fRip.w * 0.55 + fRip.z * 0.6 );');
   };
   waterMat.customProgramCacheKey = () => 'fountain-water';
   add(bake([
