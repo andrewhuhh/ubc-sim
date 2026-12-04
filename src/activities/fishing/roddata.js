@@ -24,7 +24,7 @@
 //   braid can be ripped out of a snag by holding the tension in the rod's red band. `beat`: taps this many ms apart,
 //   each within `even` of the last, fill a hot hand of `full`, and a full hand adds one more to the streak of the catch
 //   it hooks; a beat off the rhythm empties it and digs the lure `jerk` of the way into a snag (scaled by the bottom).
-//   `wander`: the float drifts about this many m as the live bait swims. `line`: the line's colour.
+//   `wander`: the free-lined live bait swims about this many m around where it landed. `line`: the line's colour.
 // par: the share of par a landing may not beat (economy/actions.js LINE.par), for rods that land fish faster.
 export const RODS = [
   { id: 'surf', name: 'Long-Cast Surf Rod', short: 'Surf Rod', shop: 'searchlight', price: 18000, colors: ['#d9dde0', '#2a6fdb'], cast: { speed: 1.4, perfect: 0.975, far: 60, junk: 0, size: 1.2, miss: 0.7 }, tackle: { lure: 'sinker', sit: 4500, tide: true, hop: 0.3 } },

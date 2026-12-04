@@ -26,7 +26,7 @@ import { bindings as K } from '../../core/bindings.js';
 import { pushEsc, popEsc } from '../../core/escape.js';
 import { armLook } from '../../player/look.js';
 import { icon } from '../../ui/kit/icons.js';
-import { pingPong } from '../../ui/kit/meter.js';
+import { PowerMeter, pingPong } from '../../ui/kit/meter.js';
 import { mapIcon } from '../../ui/maptiles.js';
 
 const GRIP = new THREE.Vector3(-0.17, 1.02, 0.4);
@@ -35,6 +35,10 @@ const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
 const PERFECT = 0.95;
 const LINE_IN = 2;
+/** A snapped line comes in this many times as fast as a reeled one: nothing on the end drags. */
+const SNAP_REEL = 3;
+/** The cast's drop marker spans this share of the view's height, whatever the distance or field of view. */
+const AIM_SIZE = 0.012;
 /** How long a Fabled's breach lasts, and how long it lies at the surface after it is landed, in s. */
 const LEAP_FULL = 1.5, RELEASE = 7;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'retrieve', 'snag']);
@@ -164,6 +168,7 @@ export class Fishing {
     this.starterGeo = rodGeometry();
     this.finishes = new Map();
     this.lures = new Map();
+    this.gear = 'bait';
     this.lines = new Map();
     this.mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }));
     this.lineMat = new THREE.LineBasicMaterial({ color: '#23272e', transparent: true, opacity: 0.8 });
@@ -189,7 +194,11 @@ export class Fishing {
       ctx.scene.add(m);
       return m;
     });
-    this.aim = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false }));
+    this.aim = new THREE.Mesh(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95, depthWrite: false, depthTest: false }));
+    const edge = new THREE.Mesh(new THREE.CircleGeometry(1.35, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#04101a', transparent: true, opacity: 0.45, depthWrite: false, depthTest: false }));
+    this.aim.renderOrder = 11;
+    edge.renderOrder = 10;
+    this.aim.add(edge);
     this.aim.visible = false;
     ctx.scene.add(this.aim);
     this.shade = new THREE.Mesh(new THREE.CircleGeometry(1, 24).scale(1, 0.4, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#04101a', transparent: true, opacity: 0, depthWrite: false }));
@@ -309,6 +318,7 @@ export class Fishing {
       hud.append(e);
       return e;
     };
+    this.meter = new PowerMeter(hud, 'fish-power', 'Cast');
     this.el = {
       bite: el('div', 'fish-bite', '<div><b>!</b><i></i></div>'),
       tackle: el('div', 'fish-tackle', '<div class="ft-bar"><i></i></div><div class="ft-ten"><i></i></div>'),
@@ -433,6 +443,7 @@ export class Fishing {
       this.sleeveMat.color.set(L.topColor);
       this.tilt = 0.9;
       this.bob.copy(this.ctx.player.pos);
+      this.gear = 'bait';
       this.dressRig();
       this.ctx.tips.show('cast');
       if (this.rod) this.ctx.tips.show(this.rod.id);
@@ -453,6 +464,7 @@ export class Fishing {
     this.release = null;
     this.shade.visible = false;
     this.aim.visible = false;
+    this.meter.hide();
     this.view.hide();
     for (const k of ['bite', 'reel', 'tackle']) this.el[k].hidden = true;
     const r = this.rig;
@@ -481,6 +493,7 @@ export class Fishing {
     this.flight = 0.45 + d * 0.018;
     this.arc = 1 + d * 0.22;
     this.whoosh(this.power);
+    this.noise(this.flight, 'bandpass', 4200, 2400, 0.035 + 0.02 * this.power, 3, 0.08);
     this.setState('flight');
   }
 
@@ -492,6 +505,7 @@ export class Fishing {
       this.lineOut();
       return;
     }
+    this.landT = this.time;
     this.plop(1);
     this.ring(this.land, 0.5);
     if (this.perfect) {
@@ -541,6 +555,7 @@ export class Fishing {
       this.nibAt = since;
       this.dip = T.tell[0];
       this.plop(0.15 + T.tell[0] * 0.4);
+      this.tone('triangle', 1760, 1480, 0.04, 0.025 + T.tell[0] * 0.02);
       this.ring(this.land, 0.15 + T.tell[0] * 0.3);
     }
     if (since >= at) this.bite(at);
@@ -559,11 +574,14 @@ export class Fishing {
     if (hard) this.splash(this.catch.item.tier);
     else this.plop(0.5 + this.temper.tell[1]);
     this.ring(this.land, (hard ? 0.8 : 0.4) + this.catch.item.tier * 0.25);
+    this.tone('triangle', 1480, 1980, 0.06, 0.04);
+    this.tone('triangle', 1480, 1980, 0.06, 0.035, 0.09);
     this.setState('bite');
   }
 
   /** Gives up a line whose bite was missed (`nib`: a nibble was struck); a strict rod's streak may go with it. */
   missed(nib) {
+    this.strip('bare');
     if (!this.bait?.line) return;
     request({ t: 'miss', ...(nib ? { nib: 1 } : {}) }).then((r) => {
       if (!Number.isInteger(r?.sk)) return;
@@ -595,6 +613,9 @@ export class Fishing {
     this.el.alert.textContent = '';
     this.el.reel.hidden = false;
     this.tone('triangle', 320, 760, 0.1, 0.07);
+    this.tone('sine', 120, 55, 0.22, 0.12);
+    this.noise(0.18, 'lowpass', 900, 250, 0.08, 0.7, 0, this.land);
+    this.ring(this.land, 0.9);
     if (opts.fast) {
       this.alert('Fast hook!', 'clean');
       this.tone('triangle', 1046.5, 1568, 0.16, 0.06, 0.08);
@@ -740,9 +761,12 @@ export class Fishing {
       const snap = result === 'snap';
       this.showCard(c, false, snap);
       if (snap) {
+        this.noise(0.05, 'highpass', 5000, 7000, 0.14, 0.7);
         this.tone('sawtooth', 900, 70, 0.28, 0.07);
         this.noise(0.12, 'highpass', 3000, 5000, 0.08, 0.7);
+        this.noise(0.35, 'bandpass', 2400, 600, 0.05, 1.4, 0.05);
       }
+      this.strip(snap ? 'gone' : 'bare');
       this.tone('triangle', 440, 440, 0.3, 0.06, snap ? 0.2 : 0);
       this.tone('triangle', 349, 349, 0.4, 0.06, snap ? 0.34 : 0.14);
     }
@@ -800,6 +824,7 @@ export class Fishing {
     this.view.hide();
     this.myLine.color.copy(this.lineMat.color);
     this.ctx.toast(text, 1400);
+    this.strip('bare');
     this.land.copy(this.bob);
     this.lineOut();
   }
@@ -841,10 +866,18 @@ export class Fishing {
   }
 
   /** A lure's model (rodmodel.js lureGeometry): `kind` from a rod's tackle, the bobber for none. */
-  lureGeo(kind) {
-    const k = kind || 'bobber';
-    if (!this.lures.has(k)) this.lures.set(k, lureGeometry(k));
+  lureGeo(kind, bait = true) {
+    const k = (kind || 'bobber') + (bait ? '' : ':bare');
+    if (!this.lures.has(k)) this.lures.set(k, lureGeometry(kind, bait));
     return this.lures.get(k);
+  }
+
+  /** What the line comes back with after a loss: 'bare' (the bait is gone) or 'gone' (snapped or cut, nothing on the end, reeling in fast). */
+  strip(gear) {
+    if (gear === 'gone') this.reelK = SNAP_REEL;
+    if (this.gear === 'gone') return;
+    this.gear = gear;
+    this.dressRig();
   }
 
   /** The line for rod `rodId`: its tackle's colour (the redline's braid), else the plain line. */
@@ -863,7 +896,7 @@ export class Fishing {
   dressRig() {
     const rod = this.rod;
     this.rig.rod.geometry = this.fpRod.geometry = this.rodGeo(rod?.id, this.myFinish());
-    this.rig.bobber.geometry = this.lureGeo(rod?.tackle?.lure);
+    this.rig.bobber.geometry = this.lureGeo(rod?.tackle?.lure, this.gear === 'bait');
     this.myLine.color.copy(this.lineOf(rod?.id).color);
   }
 
@@ -950,6 +983,7 @@ export class Fishing {
       return this.lineOut();
     }
     this.tone('sawtooth', 900, 70, 0.2, 0.05);
+    this.strip('gone');
     this.tieUntil = performance.now() + SNAG.cut;
     this.bait = null;
     this.setState('retrieve');
@@ -1074,7 +1108,16 @@ export class Fishing {
         else if (pressed && performance.now() < (this.windUntil || 0)) this.ctx.toast('Line still coming in', 1000);
         else if (pressed && this.rod?.salt && this.zone.fresh) this.ctx.toast(this.rod.short + ' needs salt water', 1400);
         else if (pressed && items().length >= room()) this.ctx.toast(FULL, 2200);
-        else if (pressed) this.setState('charge');
+        else if (pressed) {
+          if (this.gear !== 'bait') {
+            this.gear = 'bait';
+            this.dressRig();
+            this.tone('triangle', 2400, 2400, 0.03, 0.025);
+            this.tone('triangle', 2000, 2000, 0.03, 0.025, 0.06);
+            this.sendRod();
+          }
+          this.setState('charge');
+        }
         break;
       case 'charge':
         this.power = pingPong(t * (this.rod?.cast?.speed ?? 1), 0.9);
@@ -1084,7 +1127,7 @@ export class Fishing {
           const hot = this.power >= (this.rod?.cast?.perfect ?? PERFECT), d = (hot ? this.rod?.cast?.far ?? LINE.far : LINE.near + this.power * 24) * (this.rod?.reach ?? 1);
           const ax = P.pos.x - Math.sin(cam.yaw) * d, az = P.pos.z - Math.cos(cam.yaw) * d, wet = this.isWater(this.zone, ax, az);
           this.aim.position.set(ax, (wet ? this.surface(this.zone, ax, az) : heightAt(ax, az)) + 0.04, az);
-          this.aim.scale.setScalar(0.5 + this.power * 0.9 + (hot ? Math.sin(this.time * 18) * 0.08 : 0));
+          this.aim.scale.setScalar(camera.position.distanceTo(this.aim.position) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * AIM_SIZE * (1 + (hot ? Math.sin(this.time * 18) * 0.15 : 0)));
           this.aim.material.color.set(hot ? '#f2a900' : '#ffffff');
           this.aim.visible = true;
           if (hot && !this.aimHot) this.tone('triangle', 1318.5, 1318.5, 0.12, 0.05);
@@ -1299,8 +1342,14 @@ export class Fishing {
       let y = this.land.y + 0.02 + Math.sin(this.time * 2.1) * 0.015 - this.dip * 0.12;
       sag = s === 'wait' ? 0.12 : 0.03;
       if (tk?.wander) {
-        x += Math.sin(this.time * 0.37) * tk.wander + Math.sin(this.time * 1.3) * 0.15;
-        z += Math.cos(this.time * 0.29 + 1) * tk.wander;
+        const e = Math.min(1, (this.time - (this.landT ?? -Infinity)) / 3);
+        x += (Math.sin(this.time * 0.37) * tk.wander + Math.sin(this.time * 1.3) * 0.15) * e;
+        z += Math.cos(this.time * 0.29 + 1) * tk.wander * e;
+        y = this.land.y - 0.03 - this.dip * 0.1;
+        if (s === 'wait' && line && this.gear === 'bait' && (this.wakeClock = (this.wakeClock || 0) - dt) <= 0) {
+          this.wakeClock = 1.1;
+          this.ring(this.tmp.set(x, this.land.y, z), 0.35);
+        }
       } else if (tk?.drop) {
         y = this.land.y - 0.15 - (line ? this.sunk(line) : 0) * 0.5 + this.hop * 0.3 - this.dip * 0.1;
       } else if (tk?.sit) {
@@ -1336,25 +1385,31 @@ export class Fishing {
       sag = 0.02;
     }
     if (!(s === 'wait' || s === 'bite') || !this.castRod?.tackle?.beat) r.bobber.rotation.y = 0;
-    r.bobber.visible = r.line.visible = true;
+    r.line.visible = true;
+    r.bobber.visible = this.gear !== 'gone';
     r.bobber.position.copy(this.bob);
-    this.drawLine(r, tip, this.bob, sag);
+    this.drawLine(r, tip, this.bob, sag, this.wet && (s === 'wait' || s === 'bite' || s === 'snag') ? this.land.y : null, this.gear === 'gone' ? 0 : 0.12);
   }
 
-  drawLine(r, a, b, sag) {
-    const arr = r.line.geometry.attributes.position.array, N = r.N;
-    const d = a.distanceTo(b);
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2 + 0.06 - d * sag, mz = (a.z + b.z) / 2;
-    for (let i = 0; i < N; i++) {
-      const u = i / (N - 1), w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u;
+  /** Sags the line from the rod tip `a` to the lure `b`. With the water's `surf` height over a sunk lure, the line meets the water straight above it and drops to it, so it enters where the lure landed. */
+  drawLine(r, a, b, sag, surf = null, tie = 0.12) {
+    const arr = r.line.geometry.attributes.position.array, N = r.N, sub = surf !== null && b.y < surf - 0.02, M = sub ? N - 1 : N;
+    const ey = sub ? surf : b.y + tie, d = a.distanceTo(b);
+    const mx = (a.x + b.x) / 2, my = (a.y + ey) / 2 + 0.06 - d * sag, mz = (a.z + b.z) / 2;
+    for (let i = 0; i < M; i++) {
+      const u = i / (M - 1), w0 = (1 - u) * (1 - u), w1 = 2 * u * (1 - u), w2 = u * u;
       arr[i * 3] = w0 * a.x + w1 * mx + w2 * b.x;
-      arr[i * 3 + 1] = w0 * a.y + w1 * my + w2 * (b.y + 0.12);
+      arr[i * 3 + 1] = w0 * a.y + w1 * my + w2 * ey;
       arr[i * 3 + 2] = w0 * a.z + w1 * mz + w2 * b.z;
     }
+    if (sub) arr.set([b.x, b.y, b.z], (N - 1) * 3);
     r.line.geometry.attributes.position.needsUpdate = true;
   }
 
   updateHud(camera) {
+    const perfect = this.rod?.cast?.perfect ?? PERFECT;
+    if (this.state === 'charge') this.meter.show(this.power, { at: (perfect + 1) / 2, tol: (1 - perfect) / 2 });
+    else this.meter.hide();
     const el = this.el, tk = this.tackleHud(), biting = this.state === 'bite', m = this.mg;
     const at = tk || biting || m ? this.anchor(camera) : null;
     el.tackle.hidden = !tk || !at;
@@ -1420,7 +1475,7 @@ export class Fishing {
     const wet = this.equipped && ['wait', 'bite', 'reel', 'ambush', 'snag'].includes(this.state);
     const f = this.equipped && this.myFinish(), rod = this.equipped && this.rod, m = this.state === 'reel' && this.mg?.fab ? this.mg : null;
     const fb = m && [m.fab, m.phase, +m.show.toFixed(2), +m.tension.toFixed(2), this.leap?.full ? 1 : 0, Math.round(this.catch.cm)];
-    this.ctx.net?.send('fishrod', { on: this.equipped ? 1 : 0, b: wet ? [+this.land.x.toFixed(2), +this.land.y.toFixed(2), +this.land.z.toFixed(2)] : null, ...(f ? { f } : {}), ...(rod ? { r: rod.id } : {}), ...(fb ? { fb } : {}), ...(this.equipped && this.state === 'snag' ? { s: 1 } : {}), ...(this.equipped && this.state === 'bite' ? { k: 1 } : {}), ...(m === null && this.state === 'reel' && this.mg ? { g: +this.mg.tension.toFixed(2) } : {}) }, to);
+    this.ctx.net?.send('fishrod', { on: this.equipped ? 1 : 0, b: wet ? [+this.land.x.toFixed(2), +this.land.y.toFixed(2), +this.land.z.toFixed(2)] : null, ...(f ? { f } : {}), ...(rod ? { r: rod.id } : {}), ...(fb ? { fb } : {}), ...(this.equipped && this.state === 'snag' ? { s: 1 } : {}), ...(this.equipped && this.state === 'bite' ? { k: 1 } : {}), ...(m === null && this.state === 'reel' && this.mg ? { g: +this.mg.tension.toFixed(2) } : {}), ...(this.equipped && this.gear !== 'bait' ? { l: this.gear === 'gone' ? 2 : 1 } : {}) }, to);
   }
 
   /** A remote player's Fabled fight from their 'fishrod' message: [id, phase, pull, tension, breaching, cm], checked, or null. */
@@ -1454,7 +1509,8 @@ export class Fishing {
         this.remoteView(e).showFull(e.fb.item, e.fb.cm);
       }
       e.rig.rod.geometry = this.rodGeo(d.r, d.f);
-      e.rig.bobber.geometry = this.lureGeo(e.tackle?.lure);
+      e.gear = d.l === 2 ? 'gone' : d.l === 1 ? 'bare' : 'bait';
+      e.rig.bobber.geometry = this.lureGeo(e.tackle?.lure, e.gear === 'bait');
       e.rig.line.material = this.lineOf(d.r);
     });
     net.on('fishcatch', (d, id, peer) => {
@@ -1498,7 +1554,8 @@ export class Fishing {
       const root = p?.avatar?.root;
       const show = !!root && root.visible && root.parent === this.ctx.scene;
       const r = e.rig, fb = e.fb;
-      r.rod.visible = r.line.visible = r.bobber.visible = show;
+      r.rod.visible = r.line.visible = show;
+      r.bobber.visible = show && e.gear !== 'gone';
       if (e.view?.item && !e.view.full && (!show || e.b || performance.now() > e.showUntil)) e.view.hide();
       if (!show) {
         if (e.view?.full) e.view.hide();
@@ -1511,7 +1568,7 @@ export class Fishing {
         e.p = e.p ? e.p.lerp(e.b, 1 - Math.exp(-dt * 6)) : e.b.clone();
         e.side = (e.side || 0) + ((fb ? fb.pull * 7 : fg !== null ? Math.sin(this.time * 2.3 + id.length) * 2.5 : 0) - (e.side || 0)) * (1 - Math.exp(-dt * 4));
         const dx = e.p.x - root.position.x, dz = e.p.z - root.position.z, len = Math.hypot(dx, dz) || 1, k = this.time + id.length, w = !e.snag && !fb && tk?.wander;
-        const y = e.snag ? -0.3 : e.bite ? -0.12 : tk && !w && !fb ? (tk.beat ? -0.08 : -0.2) : 0.02 + Math.sin(k * 2.1) * 0.015 - (fb?.phase === 2 ? 0.35 : 0);
+        const y = e.snag ? -0.3 : e.bite ? -0.12 : w ? -0.03 : tk && !fb ? (tk.beat ? -0.08 : -0.2) : 0.02 + Math.sin(k * 2.1) * 0.015 - (fb?.phase === 2 ? 0.35 : 0);
         r.bobber.position.set(e.p.x - (dz / len) * e.side + (w ? Math.sin(k * 0.37) * w : 0), e.p.y + y, e.p.z + (dx / len) * e.side + (w ? Math.cos(k * 0.29 + 1) * w : 0));
         r.bobber.rotation.y = tk?.beat && !e.snag && !fb ? this.time * 14 : 0;
       } else {
@@ -1520,7 +1577,7 @@ export class Fishing {
         r.bobber.position.set(tip.x, tip.y - HANG, tip.z);
         r.bobber.rotation.y = 0;
       }
-      this.drawLine(r, tip, r.bobber.position, fb || fg !== null || e.snag ? 0 : e.b ? 0.12 : 0.05);
+      this.drawLine(r, tip, r.bobber.position, fb || fg !== null || e.snag ? 0 : e.b ? 0.12 : 0.05, e.p ? e.p.y : null, e.gear === 'gone' ? 0 : 0.12);
       if ((fg !== null || e.bite) && e.p && (e.ringAt = (e.ringAt || 0) - dt) <= 0) {
         e.ringAt = e.bite ? 0.45 : 0.9 - (fg ?? 0) * 0.5;
         this.ring(r.bobber.position, e.bite ? 0.7 : 0.9);
