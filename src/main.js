@@ -1241,6 +1241,7 @@ const inventory = new Inventory({
   openBox: (id) => { if (held.swap('parcels')) parcels.prepare(id); },
   quote: (list) => shops.bagQuote?.(list) ?? null,
   sell: (key, all) => shops.sellFromBag?.(key, all),
+  sellMany: (uids) => shops.sellList?.(uids),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
   locker: () => (units.atLocker && keyOpens() ? { items: home().items, cap: UNIT[home().unit].locker } : null),
   tools: () => [

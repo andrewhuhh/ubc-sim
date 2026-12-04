@@ -191,6 +191,28 @@ export class Shops {
     return true;
   }
 
+  /** Sells backpack items by uid to the shop you're at in one act: the backpack's sell-all and selection. Returns the act's result. */
+  sellList(uids) {
+    const shop = this.near, want = new Set(uids);
+    if (!shop || !want.size) return { ok: false, err: 'bad_shop' };
+    const list = items().filter((e) => want.has(e.u)), r = sell(shop.id, uids);
+    if (!r.ok) return r;
+    stat('shop.sold', list.length);
+    for (const e of list) stat('shop.sold.' + category(e));
+    stat('shop.at.' + shop.id);
+    best('shop.sale', r.c);
+    this.ctx.sound?.chime?.([660, 880, 1046]);
+    const label = list.length > 1 ? list.length + ' items' : nameOf(list[0]);
+    if (shop.research) {
+      this.cast.say(shop.npc, money(r.c) + ' for ' + label + '. Thanks!', 3000);
+      return r;
+    }
+    shop.stall.ring(r.c, label);
+    shop.stall.place(this.ctx.model?.(list[0]));
+    this.ctx.net?.send('shopact', { s: shop.id, k: 'sell', it: { k: list[0].k, id: list[0].id, ...(list[0].kg ? { kg: list[0].kg } : {}) }, c: r.c });
+    return r;
+  }
+
   /** What the shop you're at pays for a backpack group, for the backpack's Sell buttons. */
   bagQuote(list) {
     const shop = this.near;

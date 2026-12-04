@@ -1,15 +1,15 @@
 // Item locks: a locked backpack item (`lk`) or closet piece can't be sold (actions.js sell and piecesell refuse it).
 // Auto-lock rules, kept in the backpack as `auto`, lock what matches as it arrives and, when a rule is switched on,
 // what already matches. Pure: it imports only the registries, so the Worker and the browser share it.
-import { itemOf, category, CATEGORIES } from './prices.js';
+import { itemOf, category, CATEGORIES, KEPT } from './prices.js';
 import { PIECE, BANDS } from '../player/cosmeticdata.js';
 import { TIERS as FISH_TIERS } from '../activities/fishing/fishloot.js';
 import { TIERS as GROWN_TIERS } from '../activities/farm/farmloot.js';
 
 /** Rarities across bag items (fish, grown and foraged tiers, a Fabled's trophy) and pieces (cosmeticdata.js BANDS), lowest first. */
 export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'exotic', 'legendary', 'fabled'];
-/** Categories a rule can name: every backpack category and clothing. */
-export const LOCK_CATS = [...Object.keys(CATEGORIES), 'clothing'];
+/** Categories a rule can name: every backpack category a shop buys, and clothing. */
+export const LOCK_CATS = [...Object.keys(CATEGORIES).filter((c) => !KEPT.has(c)), 'clothing'];
 /** Rules a new or migrated backpack starts with. */
 export const AUTO_DEFAULT = ['r:fabled'];
 
