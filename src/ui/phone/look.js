@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
-import { SWATCHES, DEFAULT_LOOK, randomLook } from '../../player/look.js';
+import { SWATCHES, DEFAULT_LOOK, starterLook } from '../../player/look.js';
 import { OUTFITS } from '../../player/outfitdata.js';
 import { Avatar } from '../../player/avatar.js';
 import { pieceModel } from '../../player/garments.js';
@@ -255,7 +255,7 @@ export function lookApp({ look, update, rename, selfie, wardrobe, closet }) {
     });
     syncName = nameField(el.querySelector('#char-name'), el.querySelector('#char-save'), el.querySelector('#char-name-note'), { name: () => look().name, rename });
     el.querySelector('#char-reset').addEventListener('click', () => update({ ...DEFAULT_LOOK, name: look().name }));
-    el.querySelector('#char-random').addEventListener('click', () => update({ ...randomLook(), outfit: 'none', name: look().name }));
+    el.querySelector('#char-random').addEventListener('click', () => update(starterLook(look().name)));
     tab(owned().length ? 'closet' : 'basics');
   };
 

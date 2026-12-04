@@ -101,6 +101,9 @@ export function cleanName(v) {
   return s || null;
 }
 
+/** True when v is no name of the player's own: empty once cleaned, or the stand-in 'Player' that others see for a nameless player. */
+export const placeholderName = (v) => !cleanName(v) || cleanName(v).toLowerCase() === 'player';
+
 /** @returns {string | null} a lower-cased address, or null when it doesn't look like one */
 export function cleanEmail(v) {
   if (typeof v !== 'string') return null;
