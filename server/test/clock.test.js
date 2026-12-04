@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ServerClock } from '../../src/core/realtime.js';
+import { client } from './helpers.js';
 
 describe('server clock', () => {
   it('corrects a stale first stamp with the next prompt answer', () => {
@@ -32,5 +33,11 @@ describe('server clock', () => {
     c.sample(30, 50, 20);
     expect(c.samples.length).toBe(0);
     expect(c.offset).toBe(0);
+  });
+
+  it('stamps API answers with the server time to the ms', async () => {
+    const before = Date.now(), res = await client().call('GET', '/api/health'), stamp = Number(res.headers.get('X-Server-Time'));
+    expect(stamp).toBeGreaterThanOrEqual(before);
+    expect(stamp).toBeLessThanOrEqual(Date.now());
   });
 });
