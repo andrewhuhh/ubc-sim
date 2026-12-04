@@ -1258,8 +1258,6 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .inv-thumb { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; border-radius: var(--ui-r); background: radial-gradient(circle at 50% 45%, var(--ui-white), var(--ui-paper-3)); overflow: hidden; }
 .inv-card.shiny .inv-thumb { background: radial-gradient(circle at 50% 45%, var(--ui-white), #e4dbff); }
 .inv-thumb canvas { height: 100%; max-width: 100%; }
-.inv-thumb em, .inv-hero em { position: absolute; width: 44%; color: var(--inv-canvas); }
-.inv-thumb em svg, .inv-hero em svg { display: block; width: 100%; }
 .inv-card b { margin-top: var(--ui-s1); overflow: hidden; font-size: var(--ui-t-sm); line-height: 15px; white-space: nowrap; text-overflow: ellipsis; }
 .inv-card small { color: var(--inv-soft); font-size: var(--ui-t-xs); font-weight: 600; line-height: 14px; }
 .inv-n { position: absolute; top: var(--ui-s2); right: var(--ui-s2); padding: 0 calc(var(--ui-s1) + var(--ui-s0)); border-radius: var(--ui-r-lg); background: var(--inv-canvas); color: var(--ui-paper-2); font: 700 var(--ui-t-xs)/var(--ui-t-lg) inherit; }

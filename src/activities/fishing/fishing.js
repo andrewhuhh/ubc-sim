@@ -941,16 +941,21 @@ export class Fishing {
     return [{ id: null, name: 'Starter Rod' }, ...RODS.filter((r) => owns(r.id)).map((r) => ({ id: r.id, name: r.short }))];
   }
 
-  /** A rod's quickswap thumbnail: its model laid diagonally, thickened so the blank reads at icon size. */
-  rodIcon(id, finish) {
-    const key = id ?? 'starter:' + (finish || '');
+  /** A rod for a thumbnail (a specialty rod id, or null for the starter rod in its mastered finish): laid diagonally and thickened so the blank reads at icon size. */
+  rodModel(id) {
+    const rod = new THREE.Mesh(this.rodGeo(id, this.myFinish()), this.mat);
+    rod.scale.set(4.5, 0.55, 4.5);
+    rod.rotation.z = -Math.PI / 4;
+    return rod;
+  }
+
+  /** A rod's quickswap thumbnail. */
+  rodIcon(id) {
+    const key = id ?? 'starter:' + (this.myFinish() || '');
     this.rodIcons ??= new Map();
     if (!this.rodIcons.has(key)) {
       this.studio ??= new Studio(this.ctx.renderer);
-      const rod = new THREE.Mesh(this.rodGeo(id, finish), this.mat);
-      rod.scale.set(4.5, 0.55, 4.5);
-      rod.rotation.z = -Math.PI / 4;
-      this.rodIcons.set(key, this.studio.shoot(rod, { elev: 0 }).toDataURL());
+      this.rodIcons.set(key, this.studio.shoot(this.rodModel(id), { elev: 0 }).toDataURL());
     }
     return this.rodIcons.get(key);
   }
@@ -958,7 +963,7 @@ export class Fishing {
   /** Opens the quickswap on the rods owned, picking the one in hand. */
   openSwap() {
     if (this.busy || this.ctx.state() !== 'play') return;
-    const finish = this.myFinish(), list = this.rodChoices().map((r) => ({ ...r, icon: this.rodIcon(r.id, finish) }));
+    const list = this.rodChoices().map((r) => ({ ...r, icon: this.rodIcon(r.id) }));
     const at = Math.max(0, list.findIndex((r) => r.id === (this.rod?.id ?? null)));
     this.swap.show(list, at, (id) => { if (!this.equipped || id !== (this.rod?.id ?? null)) this.useRod(id); });
   }
