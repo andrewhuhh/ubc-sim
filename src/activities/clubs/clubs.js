@@ -3,14 +3,13 @@ import { Cairn } from './cairn.js';
 import { DanceClub } from '../venues/danceclub.js';
 import { BlueChip } from '../venues/bluechip.js';
 import { Bookstore } from '../venues/bookstore.js';
-import { DANCE, BLUECHIP } from '../venues/venuedata.js';
+import { DANCE, BLUECHIP, VENUES_OPEN } from '../venues/venuedata.js';
 import { money } from '../../economy/wallet.js';
 import { ARCHERY, CAIRN } from './clubdata.js';
 import { recVenues } from '../rec/recvenues.js';
 import { ClubUI, ClubSound, isTyping, ground } from '../kit/clubkit.js';
 import { addEmitter } from '../../render/emitters.js';
 import { bindings as K } from '../../core/bindings.js';
-import { INTERIORS } from '../../interiors/interiors.js';
 import { Festival } from '../venues/festival.js';
 
 export class Clubs {
@@ -25,7 +24,7 @@ export class Clubs {
     this.list.push(...recVenues(ctx, this.ui));
     this.festival = new Festival(ctx);
     this.list.push(this.festival);
-    if (INTERIORS) this.list.push(new DanceClub(ctx, this.ui), new BlueChip(ctx, this.ui), new Bookstore(ctx, this.ui));
+    if (VENUES_OPEN) this.list.push(new DanceClub(ctx, this.ui), new BlueChip(ctx, this.ui), new Bookstore(ctx, this.ui));
     this.materials = this.list.flatMap((c) => c.materials);
     this.heard = new Map();
     addEventListener('keydown', (e) => {
