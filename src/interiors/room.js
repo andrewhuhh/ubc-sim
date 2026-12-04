@@ -1,0 +1,345 @@
+import * as THREE from 'three';
+import { colliders, ARCH } from '../world/colliders.js';
+import { addEmitter } from '../render/emitters.js';
+import { propGeometry, FOOT } from './interior-props.js';
+import { rng } from '../buildings/buildkit.js';
+
+export const COLORS = {
+  tile: '#d9d4c8', terrazzo: '#c9c2b4', concrete: '#a7a59f', asphalt: '#5d5f63', drywall: '#ece8df', wood: '#b48a60',
+  carpet: '#6f7e8c', ceiling: '#f1efe9', trim: '#4a4f57', glass: '#9fc3d6', glow: '#fff4dc', steel: '#8d949b',
+};
+export const SLAB = 0.3;
+export const DOOR = { w: 2.2, h: 2.6 };
+const WALL_T = 0.2;
+const UP = new THREE.Vector3(0, 1, 0);
+
+function colored(geo, color) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  if (g.attributes.uv1) g.deleteAttribute('uv1');
+  const n = g.attributes.position.count, a = new Float32Array(n * 3);
+  const c = color instanceof THREE.Color ? color : new THREE.Color(color);
+  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return g;
+}
+
+function merge(list) {
+  if (!list.length) return null;
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'color']) {
+    const arr = new Float32Array(list.reduce((s, g) => s + g.attributes[name].array.length, 0));
+    let o = 0;
+    for (const g of list) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
+  }
+  for (const g of list) g.dispose();
+  out.computeBoundingSphere();
+  return out;
+}
+
+function ringArea(r) {
+  let a = 0;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1];
+  return a / 2;
+}
+
+function inRing(r, s, t) {
+  let c = false;
+  for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const si = r[i], ti = r[i + 1], sj = r[j], tj = r[j + 1];
+    if ((ti > t) !== (tj > t) && s < ((sj - si) * (t - ti)) / (tj - ti) + si) c = !c;
+  }
+  return c;
+}
+
+/**
+ * What a template builds an interior with. Local coordinates (s, t) follow the footprint's oriented box (entry.frame),
+ * heights are relative to the ground floor (entry.y). Geometry is merged per material at finish(); colliders go in the
+ * interior's own group and emitters into its ownership scope, so closing the interior releases everything.
+ */
+export class Room {
+  constructor(entry, { materials, group: colliderGroup }) {
+    this.entry = entry;
+    this.o = entry.frame;
+    this.c = Math.cos(this.o.a);
+    this.n = Math.sin(this.o.a);
+    this.y = entry.y;
+    this.H = entry.H;
+    this.levels = entry.levels.slice();
+    this.materials = materials;
+    this.cg = colliderGroup;
+    this.colors = COLORS;
+    this.rand = rng(entry.seed);
+    this.ring = [];
+    for (let i = 0; i < entry.b.p.length; i += 2) this.ring.push(...this.local(entry.b.p[i], entry.b.p[i + 1]));
+    if (ringArea(this.ring) < 0) {
+      const r = [];
+      for (let i = this.ring.length - 2; i >= 0; i -= 2) r.push(this.ring[i], this.ring[i + 1]);
+      this.ring = r;
+    }
+    this.doors = entry.doors.map((d) => this.snap(d)).filter(Boolean);
+    this.parts = { paint: [], glow: [], glass: [] };
+    this.props = new Map();
+    this.slabs = [];
+    this.holes = [];
+    this.ramps = [];
+    this.labels = [];
+    this.spots = [];
+    this.lifts = [];
+    this.emitters = [];
+    this.m4 = new THREE.Matrix4();
+    this.q = new THREE.Quaternion();
+  }
+
+  at(s, t) {
+    return [this.o.x + this.c * s - this.n * t, this.o.z + this.n * s + this.c * t];
+  }
+
+  local(x, z) {
+    const dx = x - this.o.x, dz = z - this.o.z;
+    return [dx * this.c + dz * this.n, -dx * this.n + dz * this.c];
+  }
+
+  inside(s, t) {
+    return inRing(this.ring, s, t);
+  }
+
+  /** Height of level i relative to the ground floor, and the ceiling height above it. */
+  ly(i) {
+    return this.levels[Math.max(0, Math.min(this.levels.length - 1, i))];
+  }
+
+  top(i) {
+    return (i + 1 < this.levels.length ? this.levels[i + 1] : this.H) - SLAB;
+  }
+
+  /** World axis of a local box turned by rot (radians, counter-clockwise seen from above in local space). */
+  axis(rot) {
+    const cs = Math.cos(rot), sn = Math.sin(rot);
+    return [this.c * cs + this.n * sn, this.n * cs - this.c * sn];
+  }
+
+  add(geo, color, s, y, t, rot = 0, mat = 'paint') {
+    geo = colored(geo, color);
+    if (rot) geo.rotateY(rot);
+    geo.translate(s, y, t);
+    this.parts[mat].push(geo);
+    return geo;
+  }
+
+  solid(s, t, y0, y1, w, d, rot = 0, f = ARCH) {
+    const [x, z] = this.at(s, t), [ux, uz] = this.axis(rot);
+    return colliders.obb(x, z, ux, uz, w / 2, d / 2, this.y + y0, this.y + y1, f, this.cg);
+  }
+
+  box(s, t, y, w, h, d, color, { rot = 0, solid = false, mat = 'paint' } = {}) {
+    this.add(new THREE.BoxGeometry(w, h, d), color, s, y + h / 2, t, rot, mat);
+    if (solid) this.solid(s, t, y, y + h, w, d, rot);
+  }
+
+  prop(kind, s, t, level = 0, { rot = 0, y = 0, color = null, solid = true } = {}) {
+    if (!this.props.has(kind)) this.props.set(kind, []);
+    this.props.get(kind).push({ s, t, y: this.ly(level) + y, rot, color });
+    const f = FOOT[kind];
+    if (solid && f && f[2] > 0) this.solid(s, t, this.ly(level) + y, this.ly(level) + y + f[2], f[0], f[1], rot);
+  }
+
+  /** A walkable floor plate on level i covering rect [s0, s1, t0, t1], or the whole footprint when rect is null. */
+  slab(level, rect = null, { color = COLORS.tile, under = COLORS.ceiling, y = null } = {}) {
+    this.slabs.push({ level, rect, color, under, y: y ?? this.ly(level) });
+  }
+
+  /** Cut a rect out of level i's slabs (stairwells, ramps, atriums). */
+  hole(level, rect) {
+    this.holes.push({ level, rect });
+  }
+
+  /** A straight wall from (s0, t0) to (s1, t1) on level i; gaps are [u, width] along it (door openings). */
+  wall(level, s0, t0, s1, t1, { h = null, color = COLORS.drywall, gaps = [], t: thick = WALL_T, y = 0, windows = null } = {}) {
+    const len = Math.hypot(s1 - s0, t1 - t0);
+    if (len < 0.05) return;
+    const es = (s1 - s0) / len, et = (t1 - t0) / len, rot = Math.atan2(-et, es);
+    const y0 = this.ly(level) + y, hh = h ?? this.top(level) - this.ly(level);
+    const piece = (u0, u1, a, b) => {
+      if (u1 - u0 < 0.02 || b - a < 0.02) return;
+      const um = (u0 + u1) / 2;
+      this.add(new THREE.BoxGeometry(u1 - u0, b - a, thick), color, s0 + es * um, y0 + (a + b) / 2, t0 + et * um, rot);
+    };
+    const cuts = gaps.map(([u, w]) => [u - w / 2, u + w / 2]).sort((a, b) => a[0] - b[0]);
+    let u = -thick / 2;
+    for (const [g0, g1] of [...cuts, [len + thick / 2, len + thick / 2]]) {
+      const a = Math.max(u, -thick / 2), b = Math.min(g0, len + thick / 2);
+      if (b > a) {
+        if (windows) {
+          const [w0, w1] = windows;
+          piece(a, b, 0, w0);
+          piece(a, b, w1, hh);
+          this.add(new THREE.BoxGeometry(b - a, w1 - w0, 0.04), COLORS.glass, s0 + es * (a + b) / 2, y0 + (w0 + w1) / 2, t0 + et * (a + b) / 2, rot, 'glass');
+          for (let m = a + 1.6; m < b - 0.4; m += 1.6) piece(m - 0.04, m + 0.04, w0, w1);
+        } else piece(a, b, 0, hh);
+        const um = (a + b) / 2;
+        this.solid(s0 + es * um, t0 + et * um, y0, y0 + hh, b - a, thick, rot);
+      }
+      if (g1 > g0 && g0 < len) piece(g0, Math.min(g1, len), Math.min(DOOR.h, hh), hh);
+      u = g1;
+    }
+  }
+
+  /** Perimeter walls on every level (door gaps on the ground floor, window bands above sills), and every floor slab. */
+  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], inset = 0.25, levels = null } = {}) {
+    const r = this.ring, n = r.length / 2;
+    const list = levels ?? this.levels.map((_, i) => i);
+    for (const i of list) {
+      this.slab(i, null, { color: floor, under: ceiling });
+      for (let k = 0; k < n; k++) {
+        const a = k * 2, b = ((k + 1) % n) * 2;
+        const len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
+        if (len < 0.3) continue;
+        const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et, nt = es, off = inset + WALL_T / 2;
+        const gaps = i === 0 ? this.doors.filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]) : [];
+        const hh = this.top(i) - this.ly(i);
+        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, windows: windows && len > 2.5 && hh > band[1] + 0.2 ? band : null });
+      }
+    }
+    this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });
+  }
+
+  /** Straight stairs from level i up to level i + 1 inside rect, rising toward dir (+s, -s, +t, -t). */
+  stairs(level, rect, dir = '+s', { color = COLORS.terrazzo, rail = COLORS.trim } = {}) {
+    const y0 = this.ly(level), y1 = this.ly(level + 1);
+    const [s0, s1, t0, t1] = rect, along = dir[1] === 's', sign = dir[0] === '+' ? 1 : -1;
+    const L = along ? s1 - s0 : t1 - t0, W = along ? t1 - t0 : s1 - s0, steps = Math.max(2, Math.round((y1 - y0) / 0.18));
+    for (let k = 0; k < steps; k++) {
+      const f = (k + 0.5) / steps, h = ((k + 1) / steps) * (y1 - y0);
+      const u = sign > 0 ? (along ? s0 : t0) + f * L : (along ? s1 : t1) - f * L;
+      if (along) this.add(new THREE.BoxGeometry(L / steps + 0.01, h, W), color, u, y0 + h / 2, (t0 + t1) / 2);
+      else this.add(new THREE.BoxGeometry(W, h, L / steps + 0.01), color, (s0 + s1) / 2, y0 + h / 2, u);
+    }
+    for (const side of [0, 1]) {
+      const sa = along ? [s0, s1] : [side ? s1 : s0, side ? s1 : s0], ta = along ? [side ? t1 : t0, side ? t1 : t0] : [t0, t1];
+      const ya = sign > 0 ? y0 : y1, yb = sign > 0 ? y1 : y0;
+      const g = new THREE.BoxGeometry(Math.hypot(sa[1] - sa[0], ta[1] - ta[0]), 0.06, 0.06);
+      const geo = this.add(g, rail, 0, 0, 0);
+      const pos = geo.attributes.position;
+      for (let v = 0; v < pos.count; v++) {
+        const f = pos.getX(v) / (L || 1) + 0.5;
+        pos.setXYZ(v, sa[0] + (sa[1] - sa[0]) * f + (along ? 0 : 0), pos.getY(v) + ya + (yb - ya) * f + 1.0, ta[0] + (ta[1] - ta[0]) * f + pos.getZ(v));
+      }
+      geo.computeVertexNormals();
+    }
+    this.ramps.push({ rect, y0, y1, dir });
+    this.hole(level + 1, rect);
+  }
+
+  /** A walkable ramp over rect from height y0 to y1 (relative to the ground floor), rising toward dir. */
+  ramp(rect, y0, y1, dir = '+s', { color = COLORS.concrete, thick = 0.3 } = {}) {
+    const [s0, s1, t0, t1] = rect, along = dir[1] === 's', sign = dir[0] === '+' ? 1 : -1;
+    const geo = colored(new THREE.BoxGeometry(s1 - s0, thick, t1 - t0), color);
+    const pos = geo.attributes.position;
+    for (let v = 0; v < pos.count; v++) {
+      const x = pos.getX(v) + (s0 + s1) / 2, z = pos.getZ(v) + (t0 + t1) / 2;
+      let f = along ? (x - s0) / (s1 - s0) : (z - t0) / (t1 - t0);
+      if (sign < 0) f = 1 - f;
+      pos.setXYZ(v, x, pos.getY(v) - thick / 2 + y0 + (y1 - y0) * f, z);
+    }
+    geo.computeVertexNormals();
+    this.parts.paint.push(geo);
+    this.ramps.push({ rect, y0, y1, dir });
+  }
+
+  /** Lift doors on every level at (s, t), facing rot; E inside the car cycles floors. */
+  lift(s, t, { rot = 0, levels = null } = {}) {
+    const list = levels ?? this.levels.map((_, i) => i);
+    for (const i of list) {
+      this.box(s, t, this.ly(i), 1.6, 2.3, 0.08, COLORS.steel, { rot });
+      this.box(s, t, this.ly(i) + 2.3, 1.9, 0.25, 0.1, COLORS.trim, { rot });
+    }
+    this.lifts.push({ s, t, levels: list });
+  }
+
+  /** A ceiling light: a glowing panel plus one emitter (no real light). power 0 is glow-only. */
+  light(s, t, level = 0, { color = COLORS.glow, power = 0.6, range = 9, w = 1.2, d = 0.3 } = {}) {
+    const y = this.top(level) - 0.04;
+    this.box(s, t, y, w, 0.04, d, color, { mat: 'glow' });
+    const [x, z] = this.at(s, t);
+    this.emitters.push(addEmitter({ x, y: this.y + y, z, color, power, range, floor: this.y + this.ly(level), pool: range * 0.45, halo: 0, rank: 1 }));
+  }
+
+  label(level, rect, name) {
+    this.labels.push({ level, rect, name });
+  }
+
+  spot(kind, s, t, level = 0, { heading = 0, tag = null } = {}) {
+    const [x, z] = this.at(s, t);
+    this.spots.push({ kind, x, z, y: this.y + this.ly(level), s, t, level, heading: heading - this.o.a, tag });
+  }
+
+  /** Add a door at the wall nearest (s, t). */
+  door(s, t, { w = DOOR.w, h = DOOR.h } = {}) {
+    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h });
+    if (d) this.doors.push(d);
+    return d;
+  }
+
+  snap(d) {
+    const r = this.ring, n = r.length / 2, [ps, pt] = d.s != null ? [d.s, d.t] : this.local(d.x, d.z), w = d.w ?? DOOR.w;
+    let best = null;
+    for (let k = 0; k < n; k++) {
+      const a = k * 2, b = ((k + 1) % n) * 2, ds = r[b] - r[a], dt = r[b + 1] - r[a + 1], len = Math.hypot(ds, dt);
+      if (len < w + 0.8) continue;
+      const u = Math.max(w / 2 + 0.4, Math.min(len - w / 2 - 0.4, ((ps - r[a]) * ds + (pt - r[a + 1]) * dt) / len));
+      const qs = r[a] + (ds / len) * u, qt = r[a + 1] + (dt / len) * u, d2 = (qs - ps) ** 2 + (qt - pt) ** 2;
+      if (!best || d2 < best.d2) best = { d2, edge: k, u, len, es: ds / len, et: dt / len, qs, qt };
+    }
+    if (!best || best.d2 > 16) return null;
+    const [x, z] = this.at(best.qs, best.qt), [ex, ez] = this.axis(Math.atan2(-best.et, best.es)), nx = ez, nz = -ex;
+    return { x, z, ex, ez, nx, nz, y: this.y, w, h: d.h ?? DOOR.h, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
+  }
+
+  /** Build every collected part into meshes under a group placed at the footprint frame. */
+  finish() {
+    const group = new THREE.Group();
+    group.position.set(this.o.x, this.y, this.o.z);
+    group.rotation.y = -this.o.a;
+    for (const sl of this.slabs) {
+      const shape = new THREE.Shape();
+      const pts = sl.rect ? [sl.rect[0], sl.rect[2], sl.rect[1], sl.rect[2], sl.rect[1], sl.rect[3], sl.rect[0], sl.rect[3]] : this.ring;
+      for (let i = 0; i < pts.length; i += 2) (i ? shape.lineTo : shape.moveTo).call(shape, pts[i], pts[i + 1]);
+      for (const h of this.holes) {
+        if (h.level !== sl.level) continue;
+        const [a, b, c, d] = h.rect, p = new THREE.Path();
+        p.moveTo(a, c); p.lineTo(a, d); p.lineTo(b, d); p.lineTo(b, c);
+        shape.holes.push(p);
+      }
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: SLAB, bevelEnabled: false }).rotateX(Math.PI / 2);
+      const g = colored(geo, sl.color), col = g.attributes.color, nor = g.attributes.normal, under = new THREE.Color(sl.under);
+      for (let v = 0; v < col.count; v++) if (nor.getY(v) < 0.5) col.setXYZ(v, under.r, under.g, under.b);
+      g.translate(0, sl.y, 0);
+      this.parts.paint.push(g);
+    }
+    for (const [mat, list] of Object.entries(this.parts)) {
+      const geo = merge(list);
+      if (!geo) continue;
+      const m = new THREE.Mesh(geo, this.materials[mat]);
+      m.receiveShadow = mat === 'paint';
+      m.castShadow = false;
+      group.add(m);
+    }
+    const p = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
+    for (const [kind, list] of this.props) {
+      const im = new THREE.InstancedMesh(propGeometry(kind), this.materials.prop, list.length);
+      im.userData.shared = true;
+      list.forEach((it, i) => {
+        p.set(it.s, it.y, it.t);
+        this.q.setFromAxisAngle(UP, it.rot);
+        im.setMatrixAt(i, this.m4.compose(p, this.q, sc));
+        if (list.some((x) => x.color)) im.setColorAt(i, col.set(it.color || '#ffffff'));
+      });
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      group.add(im);
+    }
+    return group;
+  }
+}
