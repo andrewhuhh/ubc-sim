@@ -6,6 +6,7 @@ import { avatarMaterial, tickWear } from '../render/wear.js';
 import { makeStudyProp } from './studyprop.js';
 import { makeBenchProp } from './benchprops.js';
 import { HERO } from './posedata.js';
+import { EMOTE } from './emotedata.js';
 
 const HM = new THREE.Matrix4();
 
@@ -17,7 +18,10 @@ const FOLLOW = { hold: 0.6, lower: 0.3, snap: 0.06, hands: [new THREE.Vector3(-0
 /** A fist pump: two pumps of the first hand in `t` s with a small bounce. */
 const CHEER = { t: 0.9, low: 1.68, high: 2.02, bounce: 0.06 };
 const _pump = new THREE.Vector3();
-const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'benchSit', 'stand', 'study', 'wallrun', 'ready'];
+const _emL = new THREE.Vector3(), _emR = new THREE.Vector3();
+const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'benchSit', 'stand', 'study', 'wallrun', 'ready', 'floorSit'];
+/** Emote timing: seconds to blend in and out, and the dance's beats per second. */
+const EMOTE_FADE = 0.25, DANCE_BPS = 2;
 const SIDE = ['thX', 'thY', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
 /** Sitting cross-legged to study (player/studyprop.js sits in front): hip drop, thigh angles, and where the hands rest for the laptop keys or the book. */
@@ -123,6 +127,7 @@ export class Avatar {
     this.kickT = 9;
     this.shootT = 9;
     this.cheerT = 9;
+    this.em = null;
     this.wv = 0;
     this.carryPose = null;
     this.carryW = 0;
@@ -301,6 +306,14 @@ export class Avatar {
   /** A short fist pump. */
   cheer() {
     this.cheerT = 0;
+  }
+
+  /** Plays an emote from player/emotedata.js by id; a held one (the floor sit) is a movement state instead. */
+  emote(id) {
+    const e = EMOTE[id];
+    if (!e || e.hold) return;
+    if (e.anim === 'wave') return this.wave();
+    this.em = { anim: e.anim, t: 0, dur: e.dur, still: !!e.still };
   }
 
   /** Swings the right leg through a kick. */
@@ -562,6 +575,73 @@ export class Avatar {
     if (this.studyMesh) this.root.add(this.studyMesh);
   }
 
+  /** Sitting cross-legged on the ground, leaning back a little with the hands on the knees and looking around. */
+  floorSit(s) {
+    s.hipY = STUDY_POSE.hipY;
+    s.hipZ = STUDY_POSE.hipZ;
+    s.spX = -0.1 + Math.sin(this.t * 0.4) * 0.015;
+    s.hdX = 0.08;
+    s.hdY = Math.sin(this.t * 0.31) * Math.sin(this.t * 0.17) * 0.5;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1;
+      s['thX' + i] = STUDY_POSE.thX;
+      s['thY' + i] = sx * STUDY_POSE.thY;
+      s['thZ' + i] = sx * STUDY_POSE.thZ;
+      s['kn' + i] = STUDY_POSE.kn + (i ? 0.08 : 0);
+      s['ft' + i] = STUDY_POSE.ft;
+    }
+    chestFrame(s);
+    for (let i = 0; i < 2; i++) {
+      reachArm(s, i, _v.set((i ? 1 : -1) * 0.3, 0.24, 0.2), this.dims.sh);
+      s['haX' + i] = 0.5;
+    }
+  }
+
+  /** Lays an emote over the pose at weight w: arm targets are in the avatar's frame, metres from the ground. */
+  emotePose(p, s, em, w) {
+    const t = em.t;
+    const arms = (l, r, ha) => {
+      chestFrame(p);
+      for (let i = 0; i < 2; i++) {
+        const at = i ? r : l;
+        if (!at) continue;
+        reachArm(s, i, at, this.dims.sh);
+        for (const key of ['shX', 'shY', 'shZ', 'up', 'elX', 'elZ']) p[key + i] = lerp(p[key + i], s[key + i], w);
+        p['haX' + i] = lerp(p['haX' + i], ha, w);
+        p['haZ' + i] = lerp(p['haZ' + i], 0, w);
+      }
+    };
+    if (em.anim === 'cheer') {
+      const pump = Math.abs(Math.sin(t * 7));
+      p.hipY += 0.05 * pump * w;
+      p.hdX = lerp(p.hdX, -0.25, w);
+      arms(_emL.set(-0.4, 2 + 0.06 * pump, 0.1), _emR.set(0.4, 2 + 0.06 * pump, 0.1), 0);
+    } else if (em.anim === 'dance') {
+      const beat = t * DANCE_BPS * Math.PI, sway = Math.sin(beat), bob = 0.5 + 0.5 * Math.cos(beat * 2);
+      p.hipY -= 0.06 * bob * w;
+      p.hipRoll += 0.1 * sway * w;
+      p.hipYaw += 0.15 * sway * w;
+      p.spZ -= 0.12 * sway * w;
+      p.hdX += 0.1 * bob * w;
+      p.hdZ += 0.1 * sway * w;
+      for (let i = 0; i < 2; i++) {
+        p['thX' + i] -= 0.2 * bob * w;
+        p['kn' + i] += 0.4 * bob * w;
+        p['ft' + i] -= 0.2 * bob * w;
+      }
+      arms(_emL.set(-0.3, 1.25 + 0.4 * Math.max(0, sway), 0.32), _emR.set(0.3, 1.25 + 0.4 * Math.max(0, -sway), 0.32), 0.3);
+    } else if (em.anim === 'shrug') {
+      p.hdZ += 0.18 * w;
+      p.hdX -= 0.06 * w;
+      p.spX -= 0.05 * w;
+      arms(_emL.set(-0.44, 1.12, 0.26), _emR.set(0.44, 1.12, 0.26), -0.6);
+    } else if (em.anim === 'point') {
+      p.spX += 0.05 * w;
+      p.hdX = lerp(p.hdX, -0.05, w);
+      arms(_emL.set(-0.16, 1.5, 0.56), null, 0);
+    }
+  }
+
   stand(s) {
     const w = this.footDown;
     s.hipY = -0.03 - 0.14 * w;
@@ -821,7 +901,7 @@ export class Avatar {
       }
       p.thX0 -= 0.3 * B;
     }
-    this.fidget(dt, p, gw * (1 - smooth(0.05, 0.4, speed)) * (1 - (o.crouch || 0)) * (o.hold || this.carryW > 0.01 || this.wv > 0.01 ? 0 : 1));
+    this.fidget(dt, p, gw * (1 - smooth(0.05, 0.4, speed)) * (1 - (o.crouch || 0)) * (o.hold || this.carryW > 0.01 || this.wv > 0.01 || this.em ? 0 : 1));
 
     const hold = o.hold || 0;
     if (hold > 0.001) {
@@ -899,6 +979,14 @@ export class Avatar {
       for (const key of ['shX', 'shY', 'shZ', 'up', 'elX', 'elZ']) p[key + '0'] = lerp(p[key + '0'], s[key + '0'], pw);
       p.haX0 = lerp(p.haX0, 0, pw);
       p.hipY += CHEER.bounce * pump * pw;
+    }
+
+    const em = this.em;
+    if (em) {
+      em.t += dt;
+      if (em.still && (st !== 'ground' || speed > 0.6)) em.t = Math.max(em.t, em.dur - EMOTE_FADE);
+      if (em.t >= em.dur) this.em = null;
+      else this.emotePose(p, s, em, Math.min(1, em.t / EMOTE_FADE, (em.dur - em.t) / EMOTE_FADE) * (1 - cw) * this.w.ground);
     }
 
     const ku = this.kickT / KICK_T;

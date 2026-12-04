@@ -273,8 +273,8 @@ stat('blackjack.hand');
 run = passiveRun();
 await run.play(530);
 assert.deepEqual(run.log.map((l) => [Math.round(l.at), l.text.replace(/<[^>]+>/g, '')]), [
-  [5, 'Press F to cycle between POVs'], [15, 'Hold Shift to sprint'], [25, 'Press Z to turn on fun movement mode'], [45, 'Press B to summon your bicycle'],
-  [165, 'Head to the sea and catch some fish'], [285, 'Head to UBC Farm to harvest some crops'], [405, 'Head to a nearby seed cabinet and start growing'],
+  [5, 'Press F to cycle between POVs'], [15, 'Hold Shift to sprint'], [25, 'Press Z to turn on fun movement mode'], [45, 'Press B to summon your bicycle'], [90, 'Hold Ctrl to emote'],
+  [210, 'Head to the sea and catch some fish'], [330, 'Head to UBC Farm to harvest some crops'], [450, 'Head to a nearby seed cabinet and start growing'],
 ], 'location tips wait two minutes after the last tip, and a blackjack hand already played retires its tip');
 assert.equal(seen().blackjack, 1);
 await run.play(7);
@@ -286,7 +286,7 @@ await run.play(10);
 assert.deepEqual(run.log, [], 'contextual tips wait for their moment');
 live.running = true;
 await run.play(1);
-assert.deepEqual(run.log.map((l) => l.text), ['<p>Press <kbd data-act="crouch">Ctrl</kbd> or <kbd>C</kbd> while running to slide</p>'], 'the slide tip shows while running, with every bound key');
+assert.deepEqual(run.log.map((l) => l.text), ['<p>Press <kbd data-act="crouch">C</kbd> while running to slide</p>'], 'the slide tip shows while running, with its bound key');
 live.running = false;
 live.carNear = true;
 live.sliding = true;
