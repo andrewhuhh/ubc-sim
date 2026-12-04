@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { pick, score, REACH } from '../src/core/interact.js';
+import { pick, score, REACH, BODY } from '../src/core/interact.js';
 
 const me = { x: 0, z: 0 };
 const north = { x: 0, z: -1 };
@@ -27,10 +27,46 @@ assert.equal(pick([a, b], me, north, 'gone').key, pick([a, b], me, north, null).
 assert.equal(pick([], me, north, 'a'), null);
 assert.ok(score(at('x', 0, -REACH), me, north) > score(at('y', 0, -1), me, north), 'nearer wins when both are faced');
 
+const player = (key, x, z) => ({ key, x, z, r: BODY, tight: true, yields: true });
+const toward = (x, z) => { const l = Math.hypot(x, z); return { x: x / l, z: z / l }; };
+
+const counter = { key: 'counter', x: 0, z: -2.2, r: 0.5 }, between = player('between', 0.1, -1.1);
+assert.equal(pick([between, counter], me, north, null).key, 'counter', 'a player standing between you and a counter does not steal it');
+assert.equal(pick([between, counter], me, north, 'between').key, 'counter', 'nor while the player was the last target');
+assert.equal(pick([between, counter], me, toward(-0.8, -1), null).key, 'counter', 'aiming beside the player still reaches the counter');
+assert.equal(pick([player('alone', 0.1, -1.1)], me, north, null).key, 'alone', 'a player you look at with nothing behind is the target');
+assert.equal(pick([player('beside', 1.2, 0.2)], me, north, null), null, 'a player you are not looking at is never the target');
+
+const scooter = { key: 'scooter', x: 0, z: -1.4, r: 0.25 }, rider = player('rider', 0.55, -0.4);
+assert.equal(pick([rider, scooter], me, north, null).key, 'scooter', 'a scooter ahead beats a player standing next to you');
+assert.equal(pick([rider, scooter], me, north, 'rider').key, 'scooter', 'the player loses the scooter even when held');
+assert.equal(pick([rider, { ...scooter, x: -0.9, z: 0.6 }], me, north, null).key, 'scooter', 'an unfaced scooter still beats an unfaced player');
+assert.equal(pick([rider, { ...scooter, x: -1.2, z: 0.4 }], me, toward(0.55, -0.4), null).key, 'rider', 'looking straight at the player picks them over a scooter behind you');
+
+const rackL = { key: 'L', x: -0.35, z: -1.5, r: 0.25 }, rackR = { key: 'R', x: 0.35, z: -1.2, r: 0.25 };
+assert.equal(pick([rackL, rackR], me, toward(-0.35, -1.5), null).key, 'L', 'side by side: the one you look at wins over a nearer neighbour');
+assert.equal(pick([rackL, rackR], me, toward(0.35, -1.2), null).key, 'R', 'side by side: turning to the other picks it');
+assert.equal(pick([rackL, rackR], me, toward(-0.35, -1.5), 'R').key, 'L', 'side by side: the held one gives way once you look clearly at the other');
+prev = null; flips = 0;
+for (let i = 0; i < 200; i++) {
+  const w = Math.sin(i * 0.7) * 0.06, dir = { x: Math.sin(w), z: -Math.cos(w) };
+  const got = pick([rackL, rackR], me, dir, prev).key;
+  if (prev && got !== prev) flips++;
+  prev = got;
+}
+assert.ok(flips <= 1, 'side by side: aiming at the gap does not flicker');
+
+const drive = readFileSync(new URL('../src/player/driving.js', import.meta.url), 'utf8');
+assert.match(drive, /score\(\{ x: it\.x, z: it\.z, r: it\.T\.W \/ 2 \}, P\.pos, dir\)/, 'vehicles (a scooter rack) are chosen by view, not only by distance');
+
 const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const prompt = main.slice(main.indexOf('function updatePrompt()'), main.indexOf('\n}\n', main.indexOf('function updatePrompt()')));
 assert.match(prompt, /target\?\.prompt/, 'updatePrompt shows the resolved target');
 assert.doesNotMatch(prompt, /\.prompt\b(?<!target\?\.prompt)/, 'updatePrompt reads no system prompt directly');
 assert.match(main, /K\.is\(e, 'interact'\)[^\n]*!target\?\.act\) return;\n\s*e\.stopImmediatePropagation\(\);\n\s*target\.act\(\);\n\}, true\);/, 'E runs the resolved target in the capture phase, ahead of every system listener');
+
+const resolve = main.slice(main.indexOf('function resolveTarget()'), main.indexOf('function placeTarget()'));
+assert.match(resolve, /tight: true, yields: true/, 'other players are tight, yielding candidates');
+assert.match(resolve, /if \(got && !got\.yields\) return got;\n\s*const place = placeTarget\(\);/, 'a yielding pick (a player) loses to a place target such as a seat, bus stop or elevator');
 
 console.log('interact-check: OK');
