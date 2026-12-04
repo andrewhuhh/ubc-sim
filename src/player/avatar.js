@@ -12,6 +12,11 @@ const HM = new THREE.Matrix4();
 const HIP_Y = 0.94, SPINE = 0.08, CHEST = 0.2, NECK = 0.27, HEAD = 0.08, SOCKET = 0.2;
 const THIGH = 0.42, SHIN = 0.39, ANKLE = 0.07, UPPER = 0.28, FORE = 0.25, GRIP = 0.055;
 const KICK_T = 0.4;
+/** A shot's follow-through: arms snap up to the release, hold for `hold` s, then lower over `lower` s, both hands at `hands` with the wrists flicked. */
+const FOLLOW = { hold: 0.6, lower: 0.3, snap: 0.06, hands: [new THREE.Vector3(-0.13, 1.98, 0.42), new THREE.Vector3(0.13, 1.92, 0.38)] };
+/** A fist pump: two pumps of the first hand in `t` s with a small bounce. */
+const CHEER = { t: 0.9, low: 1.68, high: 2.02, bounce: 0.06 };
+const _pump = new THREE.Vector3();
 const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'benchSit', 'stand', 'study', 'wallrun', 'ready'];
 const SIDE = ['thX', 'thY', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
@@ -116,6 +121,8 @@ export class Avatar {
     this.land = 0;
     this.waveT = 9;
     this.kickT = 9;
+    this.shootT = 9;
+    this.cheerT = 9;
     this.wv = 0;
     this.carryPose = null;
     this.carryW = 0;
@@ -283,6 +290,17 @@ export class Avatar {
 
   wave() {
     this.waveT = 0;
+  }
+
+  /** Snaps the arms into a shot's follow-through, holds it, then lowers them. */
+  shoot() {
+    this.shootT = 0;
+    this.cheerT = 9;
+  }
+
+  /** A short fist pump. */
+  cheer() {
+    this.cheerT = 0;
   }
 
   /** Swings the right leg through a kick. */
@@ -691,6 +709,8 @@ export class Avatar {
     this.waveT += dt;
     this.wv += ((this.waveT < 1.8 ? 1 : 0) - this.wv) * (1 - Math.exp(-12 * dt));
     this.kickT += dt;
+    this.shootT += dt;
+    this.cheerT += dt;
 
     if (o.vel && st === 'ground' && speed > 0.3) {
       const h = this.root.rotation.y;
@@ -858,6 +878,27 @@ export class Avatar {
         p.haX0 = lerp(p.haX0, 0, wv);
         p.haZ0 = lerp(p.haZ0, -0.2, wv);
       }
+    }
+
+    const fu = this.shootT;
+    if (fu < FOLLOW.hold + FOLLOW.lower) {
+      const fw = Math.min(1, fu / FOLLOW.snap) * (1 - smooth(FOLLOW.hold, FOLLOW.hold + FOLLOW.lower, fu)) * (1 - cw);
+      p.hdX = lerp(p.hdX, -0.25, fw);
+      for (let i = 0; i < 2; i++) {
+        reachArm(s, i, FOLLOW.hands[i], this.dims.sh);
+        for (const key of ['shX', 'shY', 'shZ', 'up', 'elX', 'elZ']) p[key + i] = lerp(p[key + i], s[key + i], fw);
+        p['haX' + i] = lerp(p['haX' + i], 0.9, fw);
+        p['haZ' + i] = lerp(p['haZ' + i], 0, fw);
+      }
+    }
+
+    const cu = this.cheerT / CHEER.t;
+    if (cu < 1) {
+      const pw = Math.min(1, Math.sin(Math.PI * cu) * 3) * (1 - cw), pump = Math.abs(Math.sin(cu * Math.PI * 2));
+      reachArm(s, 0, _pump.set(-0.24, CHEER.low + (CHEER.high - CHEER.low) * pump, 0.12), this.dims.sh);
+      for (const key of ['shX', 'shY', 'shZ', 'up', 'elX', 'elZ']) p[key + '0'] = lerp(p[key + '0'], s[key + '0'], pw);
+      p.haX0 = lerp(p.haX0, 0, pw);
+      p.hipY += CHEER.bounce * pump * pw;
     }
 
     const ku = this.kickT / KICK_T;

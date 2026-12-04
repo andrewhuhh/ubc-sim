@@ -10,7 +10,7 @@
   Legend       .ui-legend > span: kbd + a short verb, over the world (the held-object "Esc Back" legend)
   Badge        .ui-badge (.gold, .red, .green, .navy): small count or status label
   Close        .ui-x: a 22 px gold chip (--ui-x-chip) with a 14 px navy glyph (the live dismiss key on desktop, icon('x') on touch), its centre --ui-x-in inside the container's top-right corner, over an invisible --ui-hit area; no reserved padding; see dismissable() in ui/ui.js
-  Tip          .ui-guide with [data-timed] (countdown); see ui/tips.js
+  Tip          .ui-guide with [data-timed]: the countdown meter hangs --ui-meter-gap below the box, its full width; see ui/tips.js
   Popover      .ui-pop[data-side=top|bottom|left|right] with an arrow; --x/--y moves the arrow along its edge
   Sheet        .ui-sheet: bottom sheet with a grabber (.ui-sheet-grab)
   Dialog       .ui-scrim > .ui-dialog: .ui-dialog-head, .ui-dialog-body, .ui-dialog-foot
