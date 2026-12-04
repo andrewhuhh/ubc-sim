@@ -26,7 +26,7 @@
     .ui-row             label left, control right; <small> for a hint; .stack for slider rows
     .ui-sub             nested rows under a parent switch; .off greys them out
     .ui-list            plain list rows (player list, checklists)
-    .ui-toast, .ui-prompt, .ui-tip
+    .ui-toast, .ui-prompt, .ui-tip; .ui-prompt.bare is the world prompt with no panel, over --ui-nudge-glow
     .ui-meter           bar: <div class="ui-meter"><i style="width: 40%"></i></div>; .good, .bad, .thin
     .ui-swatch          colour dot: style="--c: #hex"
     .ui-hudtext         text drawn straight over the world (location, speed, labels)
@@ -94,6 +94,7 @@ button, .ui-btn {
   cursor: pointer;
   transition: background var(--ui-dur-2) var(--ui-ease-out), border-color var(--ui-dur-2) var(--ui-ease-out), transform var(--ui-dur-1) var(--ui-ease-out);
 }
+a.ui-btn { display: inline-flex; align-items: center; justify-content: center; color: var(--ui-text-strong); text-decoration: none; }
 .ui-btn { font: var(--ui-w-bold) var(--ui-t-ml) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: var(--ui-track-button); text-transform: uppercase; }
 button:hover, .ui-btn:hover { background: var(--ui-raised-hover); }
 button:active, .ui-btn:active { transform: translateY(1px); }
@@ -165,6 +166,9 @@ label.ui-row { cursor: pointer; }
 .ui-toast { max-width: var(--ui-toast-w); padding: var(--ui-inset-sm) var(--ui-inset); border-radius: var(--ui-r-lg); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm), var(--ui-halo); font-size: var(--ui-t-md); font-weight: var(--ui-w-medium); text-align: center; animation: ui-in-rise var(--ui-dur-3) var(--ui-ease-out); }
 .ui-prompt { --ui-key-inset: calc(var(--ui-s1) + var(--ui-s0)); display: inline-flex; align-items: center; gap: var(--ui-gap-sm); min-height: calc(var(--ui-icon-lg) + 2 * var(--ui-key-inset)); padding: var(--ui-key-inset) var(--ui-inset) var(--ui-key-inset) var(--ui-key-inset); border-radius: var(--ui-r); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm), var(--ui-halo); color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; }
 .ui-prompt > :is(kbd, .ui-key):first-child { margin: 0; }
+.ui-prompt.bare { isolation: isolate; border-color: transparent; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--ui-hud-ink); }
+.ui-prompt.bare::before { position: absolute; z-index: -1; inset: calc(-1 * var(--ui-s4)) calc(-1 * var(--ui-s6)); background: var(--ui-nudge-glow); content: ""; pointer-events: none; }
+.ui-prompt.bare > .ui-x { display: none; }
 .ui-int { font-weight: var(--ui-w-bold); }
 .ui-int.pos, .ui-int-icon.pos { color: var(--ui-intent-pos); }
 .ui-int.neg, .ui-int-icon.neg { color: var(--ui-intent-neg); }

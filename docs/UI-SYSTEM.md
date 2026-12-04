@@ -173,7 +173,7 @@ Rules: an element entering fades in and moves at most 8 px (or scales up from 0.
 
 **Toast** (`.ui-toast`): `--ui-surface-hud`, `--ui-r-lg`, inset `--ui-inset-sm` (top and bottom) and `--ui-inset` (sides), accent edge, Body strong, at most 420 px wide. It uses the small enter and exits when its timer runs out.
 
-**Prompt** (`.ui-prompt`): `--ui-surface-hud`, `--ui-r`, 36 px tall, accent edge. A 24 px key cap comes first, with 6 px of inset before it, then the action in Prompt type, with `--ui-inset` after it. Prompts keep their case because they often name a person, place or item.
+**Prompt** (`.ui-prompt`): `--ui-surface-hud`, `--ui-r`, 36 px tall, accent edge. A 24 px key cap comes first, with 6 px of inset before it, then the action in Prompt type, with `--ui-inset` after it. Prompts keep their case because they often name a person, place or item. The world interaction prompt (`#prompt`, from `updatePrompt`) is `.ui-prompt.bare`: no surface, edge or shadow, just the key caps and hud-ink label over `--ui-nudge-glow`, and like every backgroundless surface it never shows a close chip.
 
 **Dialog header** (`.ui-dialog-head`, the seed cabinet, shop panels): inset `--ui-inset-lg` on top, `--ui-inset-xl` on the sides and `--ui-inset` on the bottom. The kicker (Label, gold-ink) sits above the title (Title role), the close button sits over the top-right corner, and a 1 px `--ui-line-soft` rule runs under the header. The dialog body uses inset `--ui-inset-xl`.
 

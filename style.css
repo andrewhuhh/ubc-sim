@@ -404,7 +404,7 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-about-lead small, .ph-about-ver { font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
 .ph-about-ver { margin: calc(var(--ui-s3) + var(--ui-s0)) calc(var(--ui-s1) + var(--ui-s0)) 0; }
 .ph-device [data-app="about"] .ui-row small { text-align: right; }
-.ph-device a { color: var(--ph-blue); }
+.ph-device a:not(.ui-btn) { color: var(--ph-blue); }
 .ph-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--ui-gap-xs); min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ph-ink); font: var(--ui-w-medium) var(--ui-t-sm) var(--ui-font); letter-spacing: 0; text-transform: none; }
 .ph-tile:hover { background: none; }
 .ph-tile:hover i { filter: brightness(1.08); }
@@ -1088,7 +1088,6 @@ body.touch #viewfinder .vf-btns { display: block; }
 .pr-cap small { color: var(--ph-ink-2); }
 .pr-nav, .pr-acts { display: flex; flex-wrap: wrap; gap: calc(var(--ui-s1) + var(--ui-s0)); margin: var(--ui-s2) 0; }
 .pr-nav .ui-btn { flex: 1; }
-.pr-acts .ui-btn { text-decoration: none; }
 .pr-del { color: var(--ui-red); }
 
 #parcels { --pc-card: var(--ui-surface); --pc-card-2: var(--ui-tint); --pc-tape: var(--ui-gold); --pc-ink: var(--ui-text); --pc-ink-2: var(--ui-text-2); --pc-slot: var(--ui-sunken); --pc-line: var(--ui-line); --pc-line-soft: var(--ui-line-soft); --pc-rare: var(--ui-gold); --pc-thumb: calc(var(--ui-s7) + var(--ui-s5)); --pc-btn: var(--ui-hit-touch); position: fixed; inset: 0; z-index: var(--ui-z-panel); color: var(--pc-ink); font-family: var(--ui-font); pointer-events: none; }
