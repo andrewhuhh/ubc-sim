@@ -1,5 +1,4 @@
 // Every interior layout file, imported once so it registers with templates.js. One line per file.
-// Place overrides come before types/shops.js: the first matching override wins.
 import './types/shell.js';
 import './places/life-building.js';
 import './places/rec-north.js';
