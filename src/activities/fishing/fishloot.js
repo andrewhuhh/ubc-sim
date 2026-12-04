@@ -367,6 +367,9 @@ export function recordCatch(book, c, at, tags, now, g = 0) {
   return { first: !prev, record: !!prev && c.kg > prevKg, prevKg };
 }
 
+/** Whether a lost catch may be named: its species is in the fishbook `book`, or it breached (`seen`) during the fight. */
+export const namedLoss = (book, id, seen) => !!seen || Object.hasOwn(book?.species ?? {}, id);
+
 export function lengthOf(it, kg) {
   if (!it.cm) return null;
   const [lo, hi] = it.kg, [a, b] = it.cm;
@@ -467,6 +470,7 @@ export function stepFight(m, dt, hold, rand = Math.random) {
       if (m.runIn <= 0) {
         m.run = breaching ? 0.85 : 0.9 + rand() * 0.5 + m.tier * 0.15;
         m.pulled = false;
+        if (breaching) m.seen = true;
         ev.push(breaching ? 'breach' : 'run');
       }
     }

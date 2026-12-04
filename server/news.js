@@ -8,7 +8,7 @@
 // come from the Region's own alarm on the frenzy schedule and go to everyone in the room, and so do Fabled telegraphs
 // ({ kind: 'fabled', account, id, zone, st }: 'on' when one takes a player's Legendary, 'won' or 'lost' when that fight ends).
 import { NEWS, cleanRoom, regionName } from '../src/net/protocol.js';
-import { BY_ID as FISH } from '../src/activities/fishing/fishloot.js';
+import { BY_ID as FISH, namedLoss } from '../src/activities/fishing/fishloot.js';
 
 /** A landed catch worth announcing (Uncommon to Legendary; a Fabled has its own telegraph), or null; `amb` marks a Legendary that ambushed the player's catch. */
 export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= 1 && FISH[line.id].tier < 5 ? { kind: 'fish', account, id: line.id, shiny: !!line.shiny, ...(line.kg > 0 ? { kg: Math.round(line.kg * 100) / 100 } : {}), ...(line.amb ? { amb: 1 } : {}) } : null);
@@ -16,12 +16,14 @@ export const catchEvent = (account, line) => (FISH[line?.id]?.tier >= 1 && FISH[
 /**
  * The Fabled telegraph for one econ act (economy/actions.js apply), or null. `before` is the meter's line before the act
  * and `r` its result: 'on' when a landing put a Fabled on the line, 'won' when the hooked Fabled was landed, and
- * 'lost' when an act ended it any other way (lost, snapped, too fast, or a new cast over it).
+ * 'lost' when an act ended it any other way (lost, snapped, too fast, or a new cast over it). A 'lost' is `anon` (the
+ * Region leaves the creature unnamed) unless it is in the fishbook `book` or breached (a lost landing's `seen`).
  */
-export const fabledEvent = (account, a, before, r) => {
+export const fabledEvent = (account, a, before, r, book) => {
   if (r?.ok && FISH[r.ambush?.id]?.tier === 5) return { kind: 'fabled', account, id: r.ambush.id, zone: r.ambush.zone, st: 'on' };
   if (FISH[before?.id]?.tier !== 5 || !before.hk || !(a.t === 'land' || (a.t === 'cast' && r?.ok))) return null;
-  return { kind: 'fabled', account, id: before.id, zone: before.zone, st: a.t === 'land' && r?.ok && r.line ? 'won' : 'lost' };
+  const st = a.t === 'land' && r?.ok && r.line ? 'won' : 'lost';
+  return { kind: 'fabled', account, id: before.id, zone: before.zone, st, ...(st === 'lost' && !namedLoss(book, before.id, a.t === 'land' && a.seen === 1) ? { anon: 1 } : {}) };
 };
 
 /** A casino act's net win worth announcing (over NEWS.minWin cents), or null; t is the econ act ('roulette', 'dice', 'bj', 'poker'). */

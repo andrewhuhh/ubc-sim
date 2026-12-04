@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { RODS, ROD } from '../src/activities/fishing/roddata.js';
 import { SHOPS } from '../src/activities/shops/shopdata.js';
-import { BY_ID, TEMPERS, SHINY_ODDS, AMBUSH, roll, seeded, bitePlan, ambushOf, newFight, stepFight, catchOf, parOf } from '../src/activities/fishing/fishloot.js';
+import { BY_ID, TEMPERS, SHINY_ODDS, AMBUSH, roll, seeded, bitePlan, ambushOf, newFight, stepFight, catchOf, parOf, namedLoss } from '../src/activities/fishing/fishloot.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { apply, fresh, cleanState, shinyOdds, STREAK, LINE } from '../src/economy/actions.js';
 import { SNAG, riskOf, workOf, sitOf, biteAt, rhythmOf } from '../src/activities/fishing/tackle.js';
@@ -194,5 +194,16 @@ assert.equal(streakAfter(beat), 2, 'a full hot hand adds one more to the streak'
 assert.equal(streakAfter([700, 1400, 2500, 2900, 4200]), 1, 'a jerky retrieve keeps the hand empty');
 assert.equal(hookOn(onLine('glass', 'tower', 5700, 5750), [700, 1400, 2500, 2900, 4200]).err, 'snagged', 'a jerky spoon snags on rock');
 assert.equal(hookOn(onLine('glass', 'tower', 5700, 5750), beat).ok, true, 'an even spoon never snags');
+
+const leg = Object.values(BY_ID).find((it) => it.tier === 4 && it.kind !== 'junk'), blank = { species: {}, total: 0 };
+const lost = newFight(catchOf(leg.id, leg.kg?.[0] ?? 10), () => 0.5);
+assert.ok(lost.phase, 'a Legendary fight has a breaching stage');
+for (let i = 0; i < 200 && !lost.seen; i++) stepFight(lost, 0.05, false, () => 0.5);
+assert.ok(!lost.seen && !namedLoss(blank, leg.id, lost.seen), 'an unknown fish that never breached stays unnamed');
+assert.ok(namedLoss({ species: { [leg.id]: { n: 1 } }, total: 1 }, leg.id, lost.seen), 'a species caught before is named');
+Object.assign(lost, { phase: 2, run: 0, runIn: 0.01 });
+assert.deepEqual(stepFight(lost, 0.05, false, () => 0.5).filter((e) => e === 'breach'), ['breach']);
+assert.ok(lost.seen && namedLoss(blank, leg.id, lost.seen), 'a fish that breached is named');
+assert.ok(!namedLoss(blank, 'toString', false), 'only the fishbook\'s own species count');
 
 

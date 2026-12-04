@@ -425,14 +425,14 @@ export class Region extends DurableObject {
    * { kind: 'ko', account | name, whoAccount | who } or { kind: 'flip', account, whoAccount, net } (a coin flip duel won
    * from whoAccount) or { kind: 'race', account | name, route, ms, n } (a race won against n - 1 others), announced only while the player is connected here, and
    * { kind: 'frenzy', id, start } for a scheduled frenzy (alarm()), sent to everyone at once, and so is
-   * { kind: 'fabled', account, id, zone, st } (server/news.js fabledEvent), with the player's name.
+   * { kind: 'fabled', account, id, zone, st, anon } (server/news.js fabledEvent), with the player's name and, unless anon, the creature's id.
    */
   announce(e) {
     if (!e || typeof e !== 'object') return;
     if (e.kind === 'fabled') {
       const c = this.player(e.account, e.name);
       if (!c || FISH[e.id]?.tier !== 5 || !ZONES[e.zone] || !FABLED_ST.has(e.st)) return;
-      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'fabled', id: e.id, zone: e.zone, st: e.st, name: c.name, code: c.code }]]]);
+      const out = JSON.stringify([0, ['e', 'feed', [{ k: 'fabled', ...(e.anon && e.st === 'lost' ? {} : { id: e.id }), zone: e.zone, st: e.st, name: c.name, code: c.code }]]]);
       for (const o of this.conns.values()) if (o.hello) this.send(o, out);
       return;
     }

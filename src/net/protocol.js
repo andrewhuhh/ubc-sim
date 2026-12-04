@@ -236,7 +236,7 @@ export function cleanSave(blob) {
 // { k: 'win', game, c } (game's name, net cents), { k: 'loss', game, c } (net cents lost) or { k: 'ko', who, wc } (they tagged who), all through Region.announce (server/news.js);
 // { k: 'frenzy', id, zone } (fish id, coast spot) carries no player and goes out when a frenzy starts.
 // { k: 'fabled', id, zone, st } goes to everyone at once, unbatched: a Fabled (fableddata.js) took a player's Legendary at a coast spot (st 'on'),
-// or that fight ended ('won' or 'lost'); see server/news.js fabledEvent.
+// or that fight ended ('won' or 'lost'; a 'lost' has no id when its loser never caught one and it never breached); see server/news.js fabledEvent.
 // The room's player list (Near me): a client sends [0, ['e', 'everyone', 1]] to subscribe and ['e', 'everyone', 0] to stop. The region answers
 // [0, ['e', 'everyone', { all: 1, add }]] with every other player, then sends deltas { add?, move?, gone? } at most every RT.census.every ms and only
 // when something changed: add rows are [tid, name, code, face, x, z, flags] (face: faceLook of their look, sent again only when their hello changes),
