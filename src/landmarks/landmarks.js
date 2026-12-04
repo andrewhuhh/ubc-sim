@@ -135,7 +135,7 @@ addLandmarks.prepare = (data) => {
     Object.assign(chan, { H: 9, st: 'modern', lh: CHAN_HALL.h + 2 });
     const y = baseOf(chan);
     add(circle(CHAN_HALL.x, CHAN_HALL.z, CHAN_HALL.r, 32), CHAN_HALL.h, { skip: true, y });
-    plan.chan = { ...CHAN_HALL, y };
+    plan.chan = { ...CHAN_HALL, y, lobby: chan.p };
   }
 
   const moa = byName('Museum of Anthropology');
@@ -507,11 +507,11 @@ export function addLandmarks({ data, group, paint }) {
   if (plan.chan) {
     const { x, z, r, h, y } = plan.chan;
     const shingles = canvasTex(256, 256, (g, w, hh) => {
-      g.fillStyle = '#b3babe';
+      g.fillStyle = '#c6cdd1';
       g.fillRect(0, 0, w, hh);
       const n = 8, c = w / n;
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        const v = 168 + Math.floor(Math.random() * 40);
+        const v = 190 + ((i * 7 + j * 13 + i * j * 5) % 11) * 3;
         g.fillStyle = 'rgb(' + v + ',' + (v + 6) + ',' + (v + 10) + ')';
         g.beginPath();
         g.moveTo(i * c + c / 2, j * c + 1);
@@ -529,6 +529,11 @@ export function addLandmarks({ data, group, paint }) {
       colliders.obb(x + Math.cos(a) * (r + 0.3), z + Math.sin(a) * (r + 0.3), -Math.sin(a), Math.cos(a), (r + 0.3) * Math.sin(Math.PI / 32) + 0.05, 0.08, y + h, y + h + 1.3);
     }
     mesh(new THREE.CircleGeometry(r + 0.3, 64), mats.darkMetal, T(x, y + h + 1.25, z, 0, -Math.PI / 2));
+    const [lx, lz] = mean(plan.chan.lobby), da = Math.atan2(lz - z, lx - x), dr = r * 0.62;
+    const drum = [x + Math.cos(da) * r * 0.5, z + Math.sin(da) * r * 0.5];
+    merge(mats.concrete).add(new THREE.CylinderGeometry(dr, dr, 11, 40), T(drum[0], y + 5.5, drum[1]));
+    merge(mats.concrete).add(new THREE.CylinderGeometry(dr + 0.25, dr + 0.25, 0.6, 40), T(drum[0], y + 11.1, drum[1]));
+    colliders.cyl(drum[0], drum[1], dr + 0.25, y, y + 11.4, ARCH);
     const fins = merge(mats.darkMetal);
     for (let i = 0; i < 40; i++) {
       const a = (i / 40) * Math.PI * 2;
@@ -542,8 +547,17 @@ export function addLandmarks({ data, group, paint }) {
     const N = 6, step = 2.6;
     for (let k = 0; k < N; k++) {
       const t = t0 + k * step, H = 9.5 + k * 1.3;
-      for (const s of [-13, 13]) C.add(box(1.1, H, 1.1), F.clone().multiply(T(s0 + s, H / 2, t)));
-      C.add(box(28.2, 1.3, 1.1), F.clone().multiply(T(s0, H - 0.65, t)));
+      for (const s of [-13, 13]) C.add(box(1.25, H, 1.25), F.clone().multiply(T(s0 + s, H / 2, t)));
+      C.add(box(28.2 + 2 * (1.5 + k * 0.5), 1.7, 1.25), F.clone().multiply(T(s0, H + 0.2, t)));
+      for (let j = 1; j <= 2; j++) {
+        const hj = H - j * 2.6;
+        for (const side of [-1, 1]) {
+          const s = s0 + side * (13 + j * 4.2);
+          C.add(box(1.1, hj, 1.1), F.clone().multiply(T(s, hj / 2, t)));
+          C.add(box(5.8, 1.4, 1.1), F.clone().multiply(T(s + side * 1.2, hj + 0.1, t)));
+          solid(o, s, t, 0.55, 0.55, o.y, o.y + hj);
+        }
+      }
       if (k < N - 1) {
         const gh = H - 1.3;
         mesh(box(25.8, gh, step - 1.1), mats.glass, F.clone().multiply(T(s0, gh / 2, t + step / 2)), { cast: false });
