@@ -1,11 +1,11 @@
 // Residence units: the one unit type each building leases or sells (handoffs/fidelity/residences.md). Pure data: the
 // economy rules (economy/actions.js), prices (economy/prices.js), the Worker and tools all load it.
-// `at` is the building's front door [x, z]; `locker` the slots kept outside the backpack; `hooks` the display hooks the
+// `door` is where the lobby kit stands outside the front door, [x, z, yaw] with yaw facing out; `locker` the slots kept outside the backpack; `hooks` the display hooks the
 // trophy wall shows; `deal` is 'rent' (prepaid real weeks) or 'buy' (owned outright).
 export const UNITS = [
-  { id: 'totem', name: 'Totem Park dorm room', building: 'Nootka House', at: [-612, 203], deal: 'rent', locker: 60, hooks: 2 },
-  { id: 'brock', name: 'Brock Commons studio', building: 'Brock Commons - Tallwood House', at: [-500, -995], deal: 'rent', locker: 150, hooks: 4 },
-  { id: 'wesbrook', name: 'Wesbrook Village condo', building: 'Wesbrook Tower', at: [726, 598], deal: 'buy', locker: 400, hooks: 8 },
+  { id: 'totem', name: 'Totem Park dorm room', building: 'Nootka House', door: [-640.0, 206.2, -1.088], deal: 'rent', locker: 60, hooks: 2 },
+  { id: 'brock', name: 'Brock Commons studio', building: 'Brock Commons - Tallwood House', door: [-508.9, -1002.9, -2.649], deal: 'rent', locker: 150, hooks: 4 },
+  { id: 'wesbrook', name: 'Wesbrook Village condo', building: 'Wesbrook Tower', door: [712.1, 605.1, -1.076], deal: 'buy', locker: 400, hooks: 8 },
 ];
 
 export const UNIT = Object.fromEntries(UNITS.map((u) => [u.id, u]));

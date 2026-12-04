@@ -103,7 +103,8 @@ import { Killcam } from './combat/killcam.js';
 import { Waypoints } from './ui/waypoints.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
-import { PAINTBALL_OPEN } from './core/flags.js';
+import { PAINTBALL_OPEN, RESIDENCES_OPEN } from './core/flags.js';
+import { Lobbies } from './activities/residences/lobby.js';
 import { Transit } from './world/transit.js';
 import { Traffic } from './world/traffic.js';
 import { busyAt } from './world/trafficdensity.js';
@@ -113,7 +114,7 @@ import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
 import { connect, saveProfile, rename as renameAccount, account } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
-import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES } from './activities/absent.js';
+import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES, NO_LOBBIES } from './activities/absent.js';
 import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
@@ -308,7 +309,7 @@ const engaged = {
   sport: () => !!sports.held,
 };
 const busyWith = (...ids) => () => ids.some((id) => engaged[id]());
-const focused = () => engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open;
+const focused = () => engaged.table() || engaged.held() || engaged.parcel() || busStops.open || killcam.active || fishing.state === 'reel' || fishing.board.open || lobbies.open;
 let focusView = false;
 
 const transit = new Transit({ scene, player: null, mapTiles, sound, open: openGround, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'table', 'held', 'parcel', 'study', 'sport') });
@@ -462,6 +463,7 @@ const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: he
 mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
 const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
+const lobbies = UBC && (RESIDENCES_OPEN || devQuery.has('residences')) ? new Lobbies({ scene, player: P, toast, sound, resume: () => lockPointer() }) : NO_LOBBIES;
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
@@ -1366,6 +1368,8 @@ function resolveTarget() {
   if (ball) near.push(ball);
   const sign = fishing.signTarget(hint);
   if (sign) near.push(sign);
+  const lobby = lobbies.target(hint);
+  if (lobby) near.push(lobby);
   for (const npc of world.crowd.talkTargets(P.pos)) near.push({ ...npc, prompt: hint + ' ' + npc.label });
   if (near.length) return pick(near, P.pos, facing(camera, aim), target?.key);
   if (busStops.prompt || transit.prompt) return { prompt: busStops.prompt || transit.prompt, act: () => busStops.act() || transit.act() };
@@ -1765,6 +1769,8 @@ function frame(now) {
   prof.lap('paintball');
   fishing.update(dt);
   prof.lap('fishing');
+  lobbies.update();
+  prof.lap('residences');
   carry.update(dt);
   prof.lap('carry');
   sports.update(dt, alpha);

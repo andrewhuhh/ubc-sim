@@ -5,3 +5,4 @@ export const NO_TRAFFIC = { items: [], materials: [], update() {}, light() {}, m
 export const NO_MEETS = { prep: false, prompt: '', result: null, lobby: null, locked: false, materials: [], act: () => false, toggleReady: () => false, ghost: () => null, checkpoints: () => null, update() {} };
 export const NO_LINES = { prep: false, prompt: '', result: null, lobby: null, materials: [], act: () => false, toggleReady: () => false, ghost: () => null, checkpoints: () => null, update() {} };
 export const NO_STOPS = { open: false, prompt: '', materials: [], places: [], ctx: {}, act: () => false, snap: () => null, markers: () => [], update() {} };
+export const NO_LOBBIES = { open: false, target: () => null, update() {} };
