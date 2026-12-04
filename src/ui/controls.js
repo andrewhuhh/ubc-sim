@@ -31,7 +31,7 @@ export class ControlsPanel {
     };
     this.root.innerHTML = [
       '<p class="kb-help">Click a slot, then press a key. <kbd>Esc</kbd> cancels, <kbd>Bksp</kbd> clears.</p>',
-      ...LAYERS.map((l) => '<h3 class="ui-h" data-layer="' + l.id + '">' + l.label + '</h3><ul class="ui-group keys">' + ACTIONS.filter((a) => a.layer === l.id).map((a) => '<li class="ui-row"><span>' + esc(a.label) + '</span><span class="kb-slots">' + slot(a, 0) + slot(a, 1) + '</span></li>').join('') + '</ul>'),
+      ...LAYERS.filter((l) => ACTIONS.some((a) => a.layer === l.id)).map((l) => '<h3 class="ui-h" data-layer="' + l.id + '">' + l.label + '</h3><ul class="ui-group keys">' + ACTIONS.filter((a) => a.layer === l.id).map((a) => '<li class="ui-row"><span>' + esc(a.label) + '</span><span class="kb-slots">' + slot(a, 0) + slot(a, 1) + '</span></li>').join('') + '</ul>'),
       '<h3 class="ui-h">Fixed</h3><ul class="ui-group keys">' + FIXED.map(([l, k]) => '<li class="ui-row"><span>' + l + '</span><span><kbd>' + k + '</kbd></span></li>').join('') + '</ul>',
       '<div class="ui-btns kb-foot"><button type="button" class="ui-btn" data-reset>Reset to defaults</button></div>',
     ].join('');

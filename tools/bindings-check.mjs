@@ -98,13 +98,13 @@ if (!PAINTBALL_OPEN) {
 }
 
 
-// Crouch gained C beside Ctrl and the flashlight moved from C to H: untouched saves follow, custom binds are kept.
+// Crouch went from Ctrl to C and the flashlight moved from C to H: untouched saves follow, custom binds are kept.
 const OLD = { ...Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys])), crouch: ['Ctrl'], flashlight: ['KeyC'] };
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: {} }));
 K = await boot();
-assert.deepEqual(K.keys('crouch'), ['Ctrl', 'KeyC']);
+assert.deepEqual(K.keys('crouch'), ['KeyC', null]);
 assert.deepEqual(K.keys('flashlight'), ['KeyH', null]);
-assert.ok(K.is({ code: 'ControlRight' }, 'crouch') && K.is({ code: 'KeyC' }, 'crouch'));
+assert.ok(!K.is({ code: 'ControlRight' }, 'crouch') && K.is({ code: 'KeyC' }, 'crouch'));
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { crouch: ['Ctrl', 'KeyZ'] } }));
 K = await boot();
 assert.deepEqual(K.keys('crouch'), ['Ctrl', 'KeyZ']);
@@ -112,7 +112,33 @@ assert.deepEqual(K.keys('flashlight'), ['KeyH', null]);
 mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: OLD, keys: { flashlight: ['KeyG', null] } }));
 K = await boot();
 assert.deepEqual(K.keys('flashlight'), ['KeyG', null]);
-assert.deepEqual(K.keys('crouch'), ['Ctrl', 'KeyC']);
+assert.deepEqual(K.keys('crouch'), ['KeyC', null]);
+
+// Ctrl left crouch for the emote wheel. A save on the old Ctrl-or-C default moves over once, with a notice; a custom
+// crouch on Ctrl stays, and the emote key then waits unbound with its own notice.
+const CTRL = { ...Object.fromEntries(ACTIONS.filter((a) => a.id !== 'emote').map((a) => [a.id, a.keys])), crouch: ['Ctrl', 'KeyC'] };
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: CTRL, keys: {} }));
+let notes = (await import('../src/core/bindings.js?' + ++n));
+K = notes.bindings;
+assert.deepEqual(K.keys('crouch'), ['KeyC', null]);
+assert.deepEqual(K.keys('emote'), ['Ctrl', null]);
+assert.ok(K.is({ code: 'ControlLeft' }, 'emote'));
+assert.deepEqual(notes.notices, ['Ctrl is now Emotes; Crouch is C.']);
+assert.deepEqual(saved().base.crouch, ['KeyC']);
+notes = (await import('../src/core/bindings.js?' + ++n));
+assert.deepEqual(notes.notices, [], 'the move is announced once');
+mem.set('ubcsim.keys', JSON.stringify({ v: 2, base: CTRL, keys: { crouch: ['Ctrl', 'KeyX'] } }));
+notes = (await import('../src/core/bindings.js?' + ++n));
+assert.deepEqual(notes.bindings.keys('crouch'), ['Ctrl', 'KeyX']);
+assert.deepEqual(notes.bindings.keys('emote'), [null, null]);
+assert.deepEqual(notes.notices, ['Emotes is unbound because Ctrl is your Crouch; set it in Settings.']);
+
+// While the emote wheel is up only the emote key (and held voice) stays live, so movement keys do nothing.
+K.context(() => ({ wheel: true }));
+assert.ok(!K.live('forward') && !K.live('interact') && K.live('emote') && K.live('voice'));
+K.context(() => ({ driving: true }));
+assert.ok(!K.live('emote'));
+K.context(null);
 assert.ok(!clash('flashlight', 'tableClear') && clash('flashlight', 'crouch'));
 
 // A key reports only the actions that can be live with the one being bound: an Always key also fires at the table.

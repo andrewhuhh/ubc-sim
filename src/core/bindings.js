@@ -22,6 +22,7 @@ export const LAYERS = [
   { id: 'race', label: 'Race', in: 'world', on: 'race' },
   { id: 'table', label: 'Casino table', in: 'always', on: 'table' },
   { id: 'study', label: 'Studying', on: 'study', solo: true },
+  { id: 'wheel', label: 'Emote wheel', on: 'wheel', solo: true, keeps: ['emote', 'voice'] },
   { id: 'camera', label: 'Camera', on: 'camera', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'dismiss', 'camera', 'voice', 'quickCursor', 'hideUi', 'fps'] },
 ];
 
@@ -44,12 +45,13 @@ export const ALL_ACTIONS = [
   { id: 'right', label: 'Right', layer: 'world', keys: ['KeyD', 'ArrowRight'] },
   { id: 'sprint', label: 'Sprint', layer: 'world', keys: ['Shift'] },
   { id: 'jump', label: 'Jump / climb', layer: 'world', keys: ['Space'] },
-  { id: 'crouch', label: 'Crouch (slide when fast)', layer: 'world', keys: ['Ctrl', 'KeyC'] },
+  { id: 'crouch', label: 'Crouch (slide when fast)', layer: 'world', keys: ['KeyC'] },
   { id: 'trick', label: 'Flip or roll', layer: 'world', keys: [] },
   { id: 'swing', label: 'Web sling (fun mode, also right mouse)', layer: 'world', keys: ['KeyX'] },
   { id: 'unstuck', label: 'Unstuck', layer: 'world', keys: [] },
   { id: 'bike', label: 'Call bike', layer: 'world', keys: ['KeyB'] },
   { id: 'passenger', label: 'Ride along / switch seat', layer: 'world', keys: ['KeyU'] },
+  { id: 'emote', label: 'Emotes (hold for the wheel)', layer: 'foot', keys: ['Ctrl'] },
   { id: 'flashlight', label: 'Flashlight', layer: 'foot', keys: ['KeyH'], shares: ['horn', 'dismiss', 'ready'] },
   { id: 'horn', label: 'Horn (driving)', layer: 'world', keys: ['KeyH'], shares: ['dismiss', 'ready', 'flashlight'] },
   { id: 'view', label: 'Next view', layer: 'world', keys: ['KeyF'] },
@@ -212,6 +214,13 @@ function load() {
       if (!owner) continue;
       map[a.id] = map[a.id].map((c) => (c === code ? null : c));
       notices.push(short(a.id) + (map[a.id].some(Boolean) ? ' is not on ' : ' is unbound because ') + keyName(code) + (map[a.id].some(Boolean) ? ' because it' : '') + ' is your ' + short(owner) + '; set it in Settings.');
+    }
+  }
+  for (const a of ACTIONS) {
+    if (custom.includes(a.id) || !Array.isArray(base[a.id])) continue;
+    for (const code of base[a.id].filter((c) => !a.keys.includes(c))) {
+      const next = ACTIONS.find((b) => !base[b.id]?.includes(code) && map[b.id].includes(code));
+      if (next && map[a.id].some(Boolean)) notices.push(keyName(code) + ' is now ' + short(next.id) + '; ' + short(a.id) + ' is ' + map[a.id].filter(Boolean).map(keyName).join(' or ') + '.');
     }
   }
   save(map);
