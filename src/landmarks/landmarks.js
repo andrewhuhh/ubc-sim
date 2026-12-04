@@ -12,6 +12,7 @@ import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
+import { addNestPlaza } from './nestplaza.js';
 
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
@@ -670,6 +671,8 @@ export function addLandmarks({ data, group, paint }) {
       }
     }
   }
+
+  addNestPlaza({ M, mats, merge, box, T });
 
   if (plan.chan) {
     const { x, z, r, h, y } = plan.chan;
