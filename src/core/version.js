@@ -31,7 +31,11 @@ export const versionLabel = () => (build.sha ? build.short + (build.built ? ' ·
 
 export async function loadVersion() {
   const v = await fetchVersion();
-  if (v) Object.assign(build, { sha: v.sha, short: v.short || v.sha.slice(0, 7), built: v.built || null });
+  const pinned = /\/r\/([0-9a-f]{7,40})\//.exec(document.baseURI)?.[1];
+  if (v && pinned && v.sha !== pinned) {
+    stale = true;
+    Object.assign(build, { sha: pinned, short: pinned.slice(0, 7), built: null });
+  } else if (v) Object.assign(build, { sha: v.sha, short: v.short || v.sha.slice(0, 7), built: v.built || null });
   note('page', 'build ' + versionLabel());
   return build;
 }
