@@ -1,6 +1,6 @@
 # Materials
 
-The campus material library: shared wall skins (tiling textures), materials that pair a skin with a window rhythm and a colour, and per-building picks from photos. Everything here costs no extra draw calls: buildings carry their skin in the facade flag, and other builders share one cached material per library id.
+The campus material library: shared wall skins (tiling textures), materials that pair a skin with a window rhythm and a colour, and per-building picks from photos. Everything here costs no extra draw calls: buildings carry their skin in the facade flag, and other builders share one cached material per library id and option set.
 
 ## Pieces
 
@@ -11,7 +11,7 @@ The campus material library: shared wall skins (tiling textures), materials that
   - `MATERIAL_TAGS`: OSM `building:material` values to materials.
   - `STYLE_DEFAULTS`: the weighted draw for buildings nothing names, seeded by the building id.
 - `render/skins.js`: the skin shaders, baked once at boot (from `bakeTextures`) into one `WebGLArrayRenderTarget` of 512 px layers with mipmaps, about 21 MB of GPU memory for 15 layers. `SKIN` holds the shared uniforms and `SKIN_GLSL` declares `skinSample( skin, metres )`, which returns the albedo multiplier (1 = the ref colour's look) and a height for bump. After baking, each layer's mean brightness is read back from its smallest mip and normalised (`uSkinGain`), so a skin never darkens or lightens the wall colour it's given.
-- `buildings/materials.js`: `materialFor(b, base, wall)` picks a building's material; `skinFlag(skin)` packs a skin into a facade flag; `libraryMaterial(id, { vertexColors, roughness })` is a shared paint material wearing a library material for any other geometry; `skinnedMaterial()` takes the skin per vertex from an `aSkin` attribute, for merged meshes that mix skins in one draw.
+- `buildings/materials.js`: `materialFor(b, base, wall)` picks a building's material; `skinFlag(skin)` packs a skin into a facade flag; `libraryMaterial(id, { vertexColors, roughness, color, far })` is a shared paint material wearing a library material for any other geometry; `skinnedMaterial()` takes the skin per vertex from an `aSkin` attribute, for merged meshes that mix skins in one draw.
 
 ## Skins
 
@@ -54,18 +54,18 @@ import { libraryMaterial } from '../buildings/materials.js';
 const mat = libraryMaterial('concrete-board');
 ```
 
-`landmarks/landmarks.js` uses it for its concrete, stone, pavers and wood (the clock tower, MOA, the IKB front, the Nest glulam, steps). The skin is box-projected in world metres, so geometry needs no UVs. Calls with the same id and options return the same material, so merged or instanced meshes share a draw. With `{ vertexColors: true }` the colour comes from the vertices: a vertex coloured with the material's `color` shows the skin as designed, other colours tint it. Don't dispose a library material.
+The landmark builders in `src/landmarks/` use it for their concrete, stone, pavers, wood and cladding. `color` tints the skin away from the material's own colour, and `far: true` fades the mesh with the far render distance like other landmarks. The skin is box-projected in world metres, so geometry needs no UVs. Calls with the same id and options return the same material, so merged or instanced meshes share a draw. With `{ vertexColors: true }` the colour comes from the vertices: a vertex coloured with the material's `color` shows the skin as designed, other colours tint it. Don't dispose a library material.
 
 **A new skin.** Add a `SKINS` row and a `MATERIALS` row in `materialdata.js` and a shader body under the same id in `render/skins.js` (`BODIES`). Bodies get `vUv`, `uTile` (metres) and the periodic noise helpers, and end with `outSkin( srgbColour, height )`. Keep every pattern periodic over `tile` so the layer tiles. Each layer adds about 1.4 MB of GPU memory.
 
 ## Roofs
 
-Flat campus roofs wear a roof skin: ballast gravel, single-ply membrane with lap seams, sedum green roof, or standing-seam metal (`ROOFS` in `materialdata.js`). A `FACADES` row picks one with `roof`; otherwise `ROOF_DEFAULTS` draws one per facade style from the building id. The roof fill goes into the building trim mesh, which is now a `skinnedMaterial()`: its `aSkin` vertex attribute names a skin per vertex (0 = plain), so trim, plinths and roofs share one draw. Set `acc.ex = [SKIN[id]]` on a trim `Acc` around the faces that should wear a skin, then reset it to `undefined`. Pitched roofs keep the shingle material, and OSM `roof:colour` still wins.
+Flat campus roofs wear a roof skin: ballast gravel, single-ply membrane with lap seams, sedum green roof, or standing-seam metal (`ROOFS` in `materialdata.js`). A `FACADES` row picks one with `roof`; otherwise `ROOF_DEFAULTS` draws one per facade style from the building id. The roof fill goes into the building trim mesh, a `skinnedMaterial()`: its `aSkin` vertex attribute names a skin per vertex (0 = plain), so trim, plinths and roofs share one draw. Set `acc.ex = [SKIN[id]]` on a trim `Acc` around the faces that should wear a skin, then reset it to `undefined`. Pitched roofs keep the shingle material, and OSM `roof:colour` still wins.
 
 ## Ground
 
 Paths and roads draw their OSM `surface` tag (`PATH_SURFACES` in `materialdata.js`): `paving_stones` gets the `pavers` skin (Main Mall's 300 x 150 mm grey concrete pavers), `wood` gets boardwalk boards (the `wood` skin), `stone` and `stepping_stones` get granite (the `stone` skin), setts get the plaza setts, and gravel, compacted and dirt surfaces get the paving texture's gravel and dirt channels. Each ground surface is a keyed vertex colour in `GROUND_KEYS`, which the ground shader in `render/paint.js` (`uSurfCol`) recognises; the skin-backed keys are listed in `GROUND_SKINS` and sample the same skin array as the walls, world-projected. To give a new path surface a look, map it in `PATH_SURFACES`; to add a skin-backed ground, add a key to both `GROUND_KEYS` and `GROUND_SKINS`.
 
-## Looks and quality
+## Looks
 
 Skins draw in the Grounded look (`PAINT.uTexOn`); Ink and Clean stylized keep flat colours and the facade's procedural patterns.

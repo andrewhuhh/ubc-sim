@@ -13,42 +13,43 @@ A walkable, stylised UBC Point Grey campus in the browser, in the spirit of [Sta
 
 ## What you can do
 
-- Walk, sprint, climb and bike across about 1,270 buildings and 20,000 trees, from Main Mall down to Wreck Beach.
-- Share the campus with about 340 students who keep real class timetables, and with other players over peer-to-peer multiplayer, chat and proximity voice.
-- Fish, farm, forage, play paintball and race, then sell what you collect.
+- Walk, climb, bike and drive across about 1,500 buildings and 25,000 trees, from Main Mall down to Wreck Beach.
+- Share the campus with 340 students who keep real class timetables, and with other players over chat and proximity voice.
+- Fish, farm, forage and race, then sell what you collect.
 - Watch the day, weather and seasons change, with lit windows and street lamps at night.
 
 ## Run locally
 
-It is a static site with no build step:
+There is no build step. A static server runs the game without the API:
 
 ```sh
-python3 -m http.server 8000
-# open http://localhost:8000
+python3 -m http.server 8000   # http://localhost:8000
 ```
 
-Opening `index.html` from disk will not work, because the game loads ES modules and data files. Accounts need the backend; see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#backend-local-dev).
+Accounts, saves and multiplayer need the Worker API: `npm install && npm run db:migrate:local && npm run dev` serves both on http://localhost:8787. Opening `index.html` from disk doesn't work. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#running-locally).
 
 ## Controls
 
 | Action | Key |
 | --- | --- |
 | Move / sprint / jump | WASD / Shift / Space |
-| Interact, ride the bike | E |
+| Crouch / emotes | C / Ctrl |
+| Interact | E |
 | Call bike | B |
 | Change view | F |
-| Map / phone | M / N |
+| Inventory / map / phone | I / M / N |
 | Chat / voice | T / hold Q |
+| Tips guidebook | / |
 | Settings | Esc |
 
 Every key is rebindable in Settings → Controls. The full list and touch controls are in [docs/CONTROLS.md](docs/CONTROLS.md).
 
 ## Contributing
 
-Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before adding a feature, and run `node tools/verify.mjs` before opening a PR. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers multiplayer, the UI kit, item prices, rebuilding the map data and deploying.
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before adding a feature, and run `node tools/verify.mjs` before opening a PR. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers the local API, URL parameters, checks, multiplayer, rebuilding the map data and deploying.
 
 ## Credits
 
-Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). Elevation from the [HRDEM, CanElevation Series](https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995), Natural Resources Canada, under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada). Built with [three.js](https://threejs.org/) and [Trystero](https://github.com/dmotz/trystero); weather from [Open-Meteo](https://open-meteo.com/). Some shaders adapt [glsl-studies](https://github.com/gokayfem/glsl-studies); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). Elevation from the [HRDEM, CanElevation Series](https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995), Natural Resources Canada, under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada). Built with [three.js](https://threejs.org/) and [Trystero](https://github.com/dmotz/trystero). Some shaders adapt [glsl-studies](https://github.com/gokayfem/glsl-studies); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Unofficial fan project, not affiliated with the University of British Columbia.

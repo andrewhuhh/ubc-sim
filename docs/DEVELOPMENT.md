@@ -1,87 +1,90 @@
 # Development
 
-Reference for working on UBC Simulator. Start with [ARCHITECTURE.md](ARCHITECTURE.md) before adding a feature.
+Read [ARCHITECTURE.md](ARCHITECTURE.md) before adding a feature: it says which folder owns what and where features meet. `docs/MODULES.md`, the generated map of every module, saved key, multiplayer message and key binding, isn't committed; `node tools/arch-check.mjs --write` writes a local copy, and CI uploads one as the `module-map` artifact.
 
-## Code layout
-
-`src/` is grouped by domain (`core`, `world`, `player`, `combat`, `npc`, `net`, `ui`, `activities/<feature>`, and so on), with `src/main.js` as the composition root. [docs/ARCHITECTURE.md](ARCHITECTURE.md) explains what each folder owns, the boot sequence, the frame loop and where features meet. `docs/MODULES.md` is the generated map of every module, saved-state key, multiplayer message and key binding; it is not committed, so run `node tools/arch-check.mjs --write` to write it (CI also uploads it as the `module-map` artifact).
-
-## Downtown Vancouver and the 99 B-Line
-
-Downtown is switched off for now (`DOWNTOWN_OPEN` in `src/core/district.js`): the stop at UBC Exchange says the service is suspended and `?district=downtown` opens UBC. The code and data stay in the repo, and flipping the flag brings it back. When it is on, a second, separate district sits behind the bus stop at UBC Exchange: press E at the stop to take the 99 B-Line to Granville Station in downtown Vancouver, and E at the stop there to ride back. Each district is its own world (`data/campus.json` + `data/terrain.bin`, or `data/downtown.json` + `data/downtown-terrain.bin`), loaded on a fresh page load, so the rest of the game stays as light as before. Downtown has the OSM buildings, roads, shops, street trees, parked cars and lidar terrain, its own multiplayer room, and none of the UBC-only content (students, farm, clubs, shops, races). `?district=downtown` opens it directly (while the flag is on). Rebuild it with:
-
-```sh
-DISTRICT=downtown uv run --with shapely tools/build_campus_data.py --fetch
-DISTRICT=downtown uv run --with shapely tools/build_campus_data.py --vehicles --fetch
-DISTRICT=downtown uv run --with shapely --with rasterio --with scipy tools/build_terrain.py
-```
-
-## Multiplayer
-
-Players connect directly to each other over WebRTC using [Trystero](https://github.com/dmotz/trystero), loaded from esm.sh. Trystero finds other players through public Nostr relays. It tries several of a large relay pool at once, so one relay going down does not break matchmaking, which makes it more reliable than the small set of public WebTorrent trackers. Game data goes peer to peer and never passes through the relays, so the game stays a static site that works on GitHub Pages.
-
-- Everyone joins one shared world room. Add `?room=<code>` to the URL to play in a private room, and use **Copy invite link** in Settings to share it. The link also carries `near=<your player id>`, so whoever opens it gets a waypoint where you are once your position arrives (older builds ignore it).
-- You start with a random UBC-flavoured name such as Sleepy Raccoon or Caffeinated Crow. Change it in Settings (it is the same name as in Character) or press the reroll button next to it for a new one, and turn **Multiplayer** off there to play alone. The HUD shows how many players are online.
-- Press T or Enter to chat with everyone in your room, Enter to send and Esc to cancel. Messages show in a small log in the bottom left that fades after a few seconds (it shows fully while you type) and as a speech bubble over the speaker, including you. Joins and leaves show up in the log too. Messages are plain text, capped at 140 characters with control characters stripped. You can send about one message a second with a burst of three, and a player who floods the room is muted for a minute on your side. Chat works with nobody else around, and **Chat** in Settings turns it off.
-- Hold Q to talk to players within 40 m (proximity voice chat). The first press asks for your microphone, never earlier; if you block it, a short hint says how to allow it and Q stops asking. Your voice only goes to players within 40 m (it stops once they are past 48 m), and you hear others from where their character stands, fading to silence at 40 m. A gold mic sits on the name tag of anyone talking near you, and a Talking chip shows in the HUD while you talk. Settings → Display → Audio has a Voice chat volume, Mute other players, and Hold or Toggle for the key. Voice needs peer-to-peer; with `?net=local` only the talking indicators travel.
-- Positions go out about 12 times a second while you move and twice a second while you stand still, as small rounded arrays. Other players are drawn about 150 ms in the past so their movement can be smoothly interpolated, and a teleport snaps them instead of sliding them across the map.
-- Only the 8 nearest players within 220 m are drawn, and only those within 45 m cast shadows.
-- A player whose tab is hidden shows as away. Players who stop sending for 9 seconds (3 minutes if away) are removed.
-- Hold Tab for the player list: everyone in your room with their top colour, you marked, how far away each player is (or that they are away), and the room and connection type. While it's open the mouse is free, and each player has **Locate** (opens the map centred on them, where you can click next to them to set a waypoint) and a star to pin them.
-- Other players show on the map and minimap as dots in their top colour with their names; pinned players get a gold ring. Up to two pinned players also get an arrow at the edge of the screen pointing their way with their name and distance, and when they are in view but too far for a name tag, the arrow hangs over them instead.
-- If the Trystero script cannot load, the game falls back to a BroadcastChannel transport that connects tabs in the same browser. Add `?net=local` to force it, which is handy for testing with two tabs.
-
-`src/net/net.js` exports `createNet(opts)`, which returns `{ selfId, peers, send, on, update }`. `peers` maps a player id to `{ name, look, state }`, where `state` is the interpolated `{ x, y, z, heading, mode, speed }`. `send(type, data, to?)` sends a game event to everyone, or to one player id, and `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. The chat uses a `chat` event whose data is the message text, and pressing G sends an `emote` event with `'wave'` so other players see you wave (older builds ignore it). Paintball uses `shot` (`{ from, id, o, v, c }` plus `w`, the weapon id, `p`, extra pellet velocities for the Scatter, and `k`, the Longshot's charge; a shot without `w` from an older build is drawn as the default Marker), `hit` (with the damage the shooter's weapon dealt, plus `b`, where on the body it landed as `[part, x, y, z, nx, ny, nz, dx, dy, dz]` in the body's rest pose, so every client paints the same spot; older builds ignore `b`, and a `hit` without it is painted by tracing its point and direction against the local copy of that player's body) and `out`. Locally, `paintball.onHit((hit) => ...)` reports every ball that hits a target that isn't a remote player as `{ target, point, dir, color, shooter, damage, local, npc }` (`local` when this player fired it, `npc` when a student threw it) and returns an unsubscribe function; returning `'ko'` from a hook (or from the target's own `hit(info)` callback) awards the knockout bonus and the KO hit marker. The crowd uses it for student reactions. `join`, `leave`, `profile`, `status` and `stream` are local events from the network layer and cannot be sent. Voice (`src/net/voice.js`) streams the mic with `net.addStream(stream, id)` and `net.removeStream(stream, id)` (no-ops on the local transport), receives `stream` as `cb(mediaStream, fromId)`, and sends `talk` (`1` or `0`) when the player starts or stops talking. `main.js` creates the connection as `net`. Fishing sends `fishrod` (`{ on, b }`, whether the rod is out and where the bobber floats) and `fishcatch` (`{ id, kg }` plus `s: 1` for a shiny, shown as a chat line and as the catch the player holds up); older builds have no handler for them and ignore them, and older fishing builds ignore `s` and any catch id they don't know. The Nest poker table has no server either, so the lowest player id seated at it deals. That host shuffles, runs the hand and broadcasts `pkstate` (the public table: seats with names, stacks, bets and folds, the board, button, whose turn it is with the time left, the pots won, `o`, the stacks paid out to players who just left, and `h`, the host id). It sends each player their own hole cards with `pkhole` (`{ n, c }`, the hand number and two cards) through `send(type, data, to)`, so nobody else's cards reach a client until a showdown shows them in `pkstate`. Players send the host `pksit` (`{ nm, buy }`, already taken from their meal plan; a full table answers `pkno` and the client refunds it), `pkact` (`{ n, a, to }`: fold, check, call or raise to an amount), `pkleave` and `pkbots`, and `pkask` on opening the table to get the current state. A player who disconnects is folded and their seat closed, and their stack goes back to them from the copy their own client keeps. If the host disconnects, the lowest remaining seated id takes over. A hand in progress is called off and its bets are returned when two or more people are still seated. Between hands the deal moves to the lowest seated id. Older builds have no handlers for these events and ignore them. The clubs send `clubscore` (`{ c, s }`: `c` names the club, such as `'archery'` with `s` the round total or `'cairn'` with `s` the repaint score, shown as a chat line), which older builds also ignore. The clubs lend their gear through `paintball.lend({ weapons, fire, leave, empty })`: the listed weapons replace the paintball loadout and HUD, `fire` receives every trigger pull (`{ eye, dir, far, hit, muzzle, charge, weapon }`) instead of a paintball being thrown, `leave` runs when the player puts the weapon away, and `paintball.endLoan()` gives the normal markers back.
-
-## UI kit
-
-All HUD and menu surfaces share one kit, so new features look like part of the same game. The look is "Varsity": night-navy surfaces with a light hairline edge, UBC gold for actions and state, and Barlow Condensed for titles, labels and numbers over Barlow body text. [docs/UI-SYSTEM.md](UI-SYSTEM.md) has the scales, roles and component anatomy.
-
-- Tokens are CSS custom properties in `src/ui/kit/tokens.css`: surfaces (`--ui-surface`, `--ui-surface-hud`, `--ui-sunken`, `--ui-raised`), text (`--ui-text`, `--ui-text-2`, `--ui-hud-ink`), brand colours (`--ui-navy`, `--ui-gold`, ...), spacing roles (`--ui-inset-*`, `--ui-gap-*`, `--ui-section`), type, radii, shadows, layers and motion.
-- Components: `.ui-card`, `.ui-panel` (with `.ui-panel-head`, `.ui-tabs`, `.ui-panel-body`), `.ui-chip`, `.ui-key` (and plain `kbd`), `.ui-btn` (`.primary`, `.icon`, `.ghost`, `.sm`; plain `button` gets the same look), `.ui-switch`, `.ui-slider`, `.ui-select`, `.ui-input`, `.ui-seg`, `.ui-h`, `.ui-group` with `.ui-row` (`.stack` for slider rows) and `.ui-sub`, `.ui-list`, `.ui-toast`, `.ui-prompt`, `.ui-tip`, `.ui-meter` (`.good`, `.bad`, `.thin`), `.ui-swatch`, `.ui-dot` and `.ui-hudtext` for text drawn straight over the world. `dismissable(el, close, esc)` in `src/ui/ui.js` makes a HUD card closable: it keeps a `.ui-x` close button in the corner (an H key chip when it closes on the hotkey) (re-added whenever the card's content is replaced), closes the card on a click, and registers it so `dismiss()`, called on the first Esc, closes every visible one. `esc = false` leaves a card out of Esc, and a card with the `data-live` attribute (a run in progress) hides its × and ignores both. The active item in tabs and segmented controls has the class `on`.
-- New settings go in the matching Settings tab as a `.ui-row` inside that section's `.ui-group`. Volume sliders belong in the Audio group (`#opt-audio` in the Display tab) as `<label class="ui-row stack">` rows like Field of view.
-- The comments at the top of `src/ui/kit/tokens.css`, `ui.css` and `src/ui/kit/kit.css` list every token and component.
-
-## Item prices
-
-Every collectible or resource type needs a price in `src/economy/prices.js`, either derived from its registry or set in `OVERRIDES`. `node tools/prices-check.mjs` imports every item registry (`src/activities/fishing/fishloot.js`, `src/activities/farm/farmloot.js`, `src/activities/farm/farmproduce.js`, `src/activities/foraging/fungiloot.js`) and the shops in `src/activities/shops/shopdata.js`, and fails if anything sellable has no price, an override or species entry matches nothing, a category has no shop that buys it, or a shop uses an unknown category or time and weather modifier.
-
-## Rebuilding the map data
-
-`data/campus.json` is generated from an Overpass export by `tools/build_campus_data.py`:
-
-```sh
-cd ubc-simulator
-uv run --with shapely tools/build_campus_data.py --fetch
-```
-
-Besides footprints and heights, each building keeps the OSM tags the renderer uses for detail when they are present: `l` (building:levels), `rl`/`rh` (roof:levels, roof:height), `rs` (roof:shape), `mt` (building:material), `c`/`rc` (building and roof colour), `rm` (roof:material), `a` (amenity) and `pt` for building parts.
-
-`--fetch` downloads a fresh export to `tools/osm-export.json` (ignored by git) using `tools/query.overpassql`. Without it, the script reuses the existing export.
-
-OSM often maps a wing or tier as its own building inside another outline (UBC Archives inside Irving K. Barber, Meson and Electron Hall inside the Accelerator building, the stacked `building:levels` parts of residence towers), and their shared wall lines would render as two coplanar walls that z-fight. Before writing, `separate_parts` resolves every footprint that lies 90% or more inside a larger one and shares a wall line with it: a part hidden inside the other's volume is dropped, stacked tiers are trimmed so one starts where the other ends instead of overlapping by the extra metre of roof allowance, and a taller part standing inside a lower block is cut out of the block. `--overlaps` runs only this step on an existing `data/campus.json`, and `node tools/overlaps.mjs` lists any remaining pairs of buildings with coplanar walls, roofs or floors (it also runs in the browser on the final building list via `findOverlaps(buildings, baseOf)`).
-
-`data/terrain.bin` is generated by `tools/build_terrain.py`, which reads the HRDEM 2 m DTM over HTTP range requests (no full download) and needs `data/campus.json` for the coastline:
-
-```sh
-cd ubc-simulator
-uv run --with shapely --with rasterio --with scipy tools/build_terrain.py
-```
-
-It samples the bare-earth DTM onto the game's local metre grid: a 1025 x 1025 grid at 4.75 m covering the whole map and a few hundred metres past its edge (x -2432 to 2432, z -2554 to 2310, aligned to the outer grid), plus a 129 x 129 grid at 60.8 m for the surroundings out to about 3.9 km. It smooths away lidar noise, makes the coastline match the OpenStreetMap coast used for the map, slopes the seabed away from the shore, and writes heights in centimetres above sea level as gzipped int16 row deltas behind a small JSON header (about 0.7 MB). In the game, land height is `WATER_LEVEL + elevation`. `src/world/terrain.js` loads it and exports `heightAt(x, z)` (bilinear while loading, then the exact triangles of the ground mesh), `normalAt(x, z)`, `slopeAt(x, z)` (the local triangle normal) and `baseOf(building)`, and builds the ground mesh, an error-bounded triangulation of the 4.75 m grid that is draped with the roads and areas. The terrain and the draped road and area layer are split into tiles (800 m and 320 m) that share one vertex buffer, so parts behind the camera are culled instead of drawing the whole map every frame.
-
-## Deploying
-
-The site deploys to Cloudflare Workers on every push (Workers Builds). `wrangler.jsonc` serves the repo root as static assets, and `.assetsignore` leaves out the tools, server code, `node_modules`, README and git files. A small Worker script (`server/`) answers `/api/*` only, with a D1 database for guest accounts and saves; every other path is served straight from the assets, so the game keeps working if the API is down (it falls back to saving in the browser). The deploy build pins each page to its own release under `r/<sha>/` (`tools/pin-release.mjs`), so a deploy never mixes modules from two builds; local builds skip it. `npx wrangler deploy --dry-run` checks the config locally.
-
-### Backend (local dev)
+## Running locally
 
 ```sh
 npm install
 npm run db:migrate:local   # applies server/migrations to the local D1 in .wrangler/
 npm run dev                # wrangler dev: the game and /api on http://localhost:8787
-npm test                   # API tests (vitest in the Workers runtime via Miniflare)
 ```
 
-`wrangler dev` simulates the sign-in email: it logs each message and writes its text (with the link) under `.wrangler/tmp/email/` instead of sending it. The plain static server from the README still works for everything except accounts. Schema changes go in a new numbered file in `server/migrations/`, applied to production with `npm run db:migrate:remote` before the code that needs it deploys.
+`wrangler dev` runs the Worker (`server/`) with its D1 database and Durable Objects, so accounts, saves, multiplayer, the casino and races all work. Sign-in emails aren't sent: each is logged, with its link, under `.wrangler/tmp/email/`. `TURN_KEY_ID` and `TURN_KEY_TOKEN` in `.dev.vars` give voice chat TURN relays; without them it uses STUN only.
 
+A plain static server (`python3 -m http.server 8000`) runs the game without the API. Every API call fails soft, so the game saves to the browser and multiplayer stays offline; `?net=local` connects tabs of the same browser instead.
+
+### URL parameters
+
+| Parameter | Effect |
+| --- | --- |
+| `?room=<code>` | Play in a private room. Settings → Online → Copy invite link adds `near=<player id>`, which sets a waypoint on the inviter |
+| `?net=local` / `?net=p2p` | Use the BroadcastChannel transport (tabs in one browser) or the peer-to-peer Trystero transport instead of the server relay |
+| `?district=downtown` | Open downtown (only while `DOWNTOWN_OPEN` is on) |
+| `?touch=1` / `?touch=0` | Force touch controls on or off |
+| `?quality=<tier>` | Pin a graphics preset with no overrides; with `?perf=boot` or `?perf=bench` for profiling ([PERF.md](PERF.md)) |
+| `?tiles=1` | Load the baked world tiles in `data/world/` ([STREAMING.md](STREAMING.md)) |
+| `?backdrop=live` | Render the title backdrop live instead of the still |
+| `?fishseed=<n>` | Seed fishing's random rolls |
+
+On `localhost` and `127.0.0.1` only: `?autostart` skips the title and onboarding, `?time=<hour>`, `?weather=<kind>`, `?season=` and `?snow=<0–1>` override game time and weather, `?residences` opens the residences, and `?ambush` / `?fabled` force a legendary ambush or a Fabled fight on the next cast.
+
+## Checks
+
+`node tools/verify.mjs` is the merge gate, run by the `verify` job in `.github/workflows/ci.yml` on pull requests and the merge queue. It syntax-checks every `.js` and `.mjs` under `src/`, `server/` and `tools/`, runs every `tools/*-check.mjs` (a new check joins by being added), checks the changelog fragments and runs the API tests (vitest in the Workers runtime). `--no-api` skips the API tests; `node tools/verify.mjs ui rods` runs only the checks whose names contain those words. CI also fails if a check changes a tracked file.
+
+The ones to know before touching their area: `prices-check` (below), `arch-check` (folder ownership), `ui-check` (tokens, plus `ui-contrast-check` and `ui-accent-check`), `tips-check` ([TUTORIALS.md](TUTORIALS.md)), `bindings-check` (default keys never clash, rebinding survives a reload) and `data-check` (the generated data against `origin/main`).
+
+## Item prices
+
+Every item that can land in the backpack needs a price in `src/economy/prices.js`: a registry entry in `REGISTRY` that derives it, or an entry in `OVERRIDES`. `node tools/prices-check.mjs` imports the registries, the cosmetics (`src/player/cosmeticdata.js`) and the shops (`src/activities/shops/shopdata.js`), and fails if anything sellable has no price, an override or species entry matches nothing, a category has no shop that buys it, or a shop names an unknown category or time modifier.
+
+## Multiplayer
+
+Each tab holds one WebSocket to its room's `Region` Durable Object (`src/net/relay.js` → `/api/rt` → `server/region.js`). The server decides who is in view (within 160 m, out past 200 m, at most 64, nearest first), fans out movement at 12.5 Hz and checks it against each movement mode's top speed. Clients send position 12 times a second while moving and twice a second standing still, and draw others 150 ms in the past to interpolate. Only the 8 nearest players within 220 m are drawn, and those within 45 m cast shadows. A player silent for 9 s (3 min if their tab is hidden) is dropped.
+
+`createNet(opts)` in `src/net/net.js` returns `{ selfId, peers, send, on, update }`. `send(type, data, to?)` sends a game event to the room or one player; `on(type, cb)` receives it as `cb(data, fromId, peer)` and returns an unsubscribe function. `join`, `leave`, `profile`, `status` and `stream` are local events and can't be sent. Message types and their modules are listed in MODULES.md; the realtime contract shared with the server is `RT` in `src/net/protocol.js`.
+
+Other rooms are their own Durable Objects: `Casino` deals every table (`/api/casino`), `Race` runs race lobbies and runs (`/api/race`) and `Presence` tracks friends online and coin-flip duels.
+
+- **Voice** (`src/net/voice.js`) stays peer-to-peer over WebRTC, signalled through the region only between players within 60 m. It links at 40 m, drops at 48 m and fades with distance. The mic is asked for on the first press of the voice key.
+- **Chat** (`src/net/chat.js`) is plain text, at most 140 characters, about one message a second with a burst of three. The server refuses slurs. On the client, `ChatSafety` (`src/net/chatsafety.js`) masks profanity unless Unfiltered chat is on, mutes players for the session and sends reports (`POST /api/report`) with the reported player's last lines.
+
+## Accounts and saves
+
+A browser signs in as a guest on first load (`src/net/account.js`). The account block in Settings → Online sends a one-time email link (`server/magic.js`) that ties the guest's progress to an email or signs in to the account that has it. Progress syncs per section (`SECTIONS` in `protocol.js`) through `src/net/saves.js`; the server owns the economy keys (`server/econ.js`).
+
+## UI kit
+
+Every HUD and menu surface uses the kit: tokens in `src/ui/kit/tokens.css`, components in `src/ui/kit/kit.css`. [UI-SYSTEM.md](UI-SYSTEM.md) has the scales, roles and components, and `ui-kit.html` renders them. New settings go in the matching tab of the phone's Settings as a `.ui-row` in that section's `.ui-group`; sliders are `<label class="ui-row stack">` rows, and volume sliders go in the Audio group (`#opt-audio`).
+
+## Downtown
+
+Downtown Vancouver is a second district behind the 99 B-Line stop at UBC Exchange, switched off by `DOWNTOWN_OPEN` in `src/core/district.js`. While it's off, the stop says the service is suspended and `?district=downtown` opens UBC. Each district is its own world (`data/campus.json` and `data/terrain.bin`, or `data/downtown.json` and `data/downtown-terrain.bin`) loaded on a fresh page, with its own multiplayer room and none of the UBC-only content. Rebuild it with `DISTRICT=downtown` in front of the commands below.
+
+## Rebuilding the map data
+
+From the repository root:
+
+```sh
+uv run --with shapely tools/build_campus_data.py --fetch                          # data/campus.json
+uv run --with shapely --with rasterio --with scipy tools/build_terrain.py         # data/terrain.bin
+uv run --with shapely tools/build_lots.py --fetch                                 # data/lots.json
+```
+
+`--fetch` downloads a fresh Overpass export (`tools/query.overpassql`) to `tools/osm-export.json` (gitignored); without it the script reuses the last export. `--furniture`, `--vehicles`, `--stops` and `--vegetation` each refresh one key of an existing `campus.json`, and `--overlaps` reruns only `separate_parts`, which trims or drops building parts that share a wall line with the building around them so they don't z-fight. `node tools/overlaps.mjs` lists any coplanar walls, roofs or floors left. The script's docstring has the details.
+
+Never hand-merge `campus.json`: regenerate it, run `node tools/data-check.mjs` and diff against main so only your keys change.
+
+`build_terrain.py` reads the HRDEM 2 m DTM over HTTP range requests and needs `campus.json` for the coastline. It writes a 1025 × 1025 grid at 4.75 m over the map plus a 129 × 129 grid at 60.8 m out to about 3.9 km, as gzipped int16 centimetre deltas behind a JSON header. `src/world/terrain.js` loads it and exports `heightAt`, `normalAt`, `slopeAt` and `baseOf(building)`; land height is `WATER_LEVEL + elevation`.
+
+## Deploying
+
+Every push to `main` deploys through Cloudflare Workers Builds, and every PR branch gets a preview (removed by `.github/workflows/preview-cleanup.yml`). `wrangler.jsonc` serves the repo root as static assets (`.assetsignore` leaves out tools, server code, `node_modules` and the README) and runs the Worker only for `/api/*`, so the game still loads when the API is down. Its build command runs, in order:
+
+1. `tools/stamp-version.mjs` writes `version.json`, which clients poll to notice a new build.
+2. `tools/bake-world.mjs` splits each district into 512 m tiles under `data/world/`.
+3. `tools/bake-map.mjs` bakes the map tile pyramid.
+4. `tools/pin-release.mjs` copies everything `index.html` loads into `r/<sha>/` and points the page there, so a deploy never mixes modules from two builds. It then bundles `src/` with esbuild and copies the bundle, three.js and `data/` to content-hashed names under `h/`, so a deploy only re-downloads what changed. It does nothing locally unless `PIN_RELEASE=1`; ARCHITECTURE.md has the recovery rules.
+
+`npx wrangler deploy --dry-run` checks the config. Schema changes go in a new numbered file in `server/migrations/`, applied to production with `npm run db:migrate:remote` before the code that needs it deploys.

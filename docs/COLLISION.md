@@ -1,10 +1,10 @@
 # Collision classes
 
-Every solid prop in the world is a shape in `world/colliders.js` (a vertical cylinder or an oriented box with a height band and flags). Buildings also collide through their footprints in `world/physics.js`. A shape answers a collision according to the kind a source tags it with (`tag()` in `world/props.js`); untagged shapes are hard. The kinds and their numbers live in `world/propdata.js`, and `node tools/collide-check.mjs` checks each class against a car, a bike and a walker at several speeds, partly with the real `Driving` and colliders.
+Every solid prop is a shape in `world/colliders.js` (a vertical cylinder or an oriented box with a height band and flags). Buildings also collide through their footprints in `world/physics.js`. A shape answers a collision according to the kind a source tags it with (`tag()` in `world/props.js`); untagged shapes are hard. The kinds and their numbers live in `world/propdata.js`, and `node tools/collide-check.mjs` checks each class against a car, a bike and a walker at several speeds, partly with the real `Driving` and colliders.
 
 | Class | Car or motorbike | Bike | On foot |
 | --- | --- | --- | --- |
-| Hard | Pushed out and bounced by its own `bounce` (unchanged) | Pushed out; speed scraped along the wall (unchanged) | Pushed out |
+| Hard | Pushed out and bounced by its own `bounce` | Pushed out; speed scraped along the wall | Pushed out |
 | Sturdy | Rebounds: restitution 0.45 at a nudge falling to 0.08 at 18 m/s, and up to 40% of sliding speed lost on a head-on hit. A thud and the camera jolt | The same rebound; the bike rolls back along its heading | Pushed out |
 | Breakable | Below its snap speed, rebounds like sturdy. Above it, knocks the prop over and keeps `keep` of the closing speed | The same, with higher snap speeds | Pushed out |
 | Soft | No solid collider: slowed by `drag` per second while inside, with a rustle and a leaf puff | Same, more drag | Same |
@@ -14,8 +14,6 @@ Knocked props tip over around their base (fences around their bottom rail) with 
 Knocks are client-local: each player sees only the props they knocked over, and a peer's car still collides with props that are down on your screen. A knocked lamp's light goes out, but the faint ground glow baked into the lamp texture stays.
 
 ## Audit
-
-Response columns list car / bike / foot. "Stops" means the hard response above.
 
 | Collider | Where | Shape | Class | Snap (car / bike, m/s) |
 | --- | --- | --- | --- | --- |
@@ -43,9 +41,9 @@ Response columns list car / bike / foot. "Stops" means the hard response above.
 | Real-data shrubs and hedges, and anything placed with `addShrub`/`addHedge`/`scatterShrubs` | `world/vegetation.js` | Cylinder (shrub), OBB per hedge piece, soft | Soft (bush) | – |
 | Farm barn, coop, market, compost, hives, tractor, crates, signs | `activities/farm/farm.js` | OBBs, cylinders | Hard | – |
 | Beach rocks and boulders (big ones only) | `world/beach.js`, `world/southshore.js` | Cylinder | Hard | – |
-| Driftwood logs (#165) and lean-tos | `world/beach.js`, `world/southshore.js`, `activities/rec/wreckbeach.js` | OBB (seats on some) | Hard | – |
+| Driftwood logs and lean-tos | `world/beach.js`, `world/southshore.js`, `activities/rec/wreckbeach.js` | OBB (seats on some) | Hard | – |
 | Jetty, log booms, pilings, dolphins | `world/southshore.js` | OBBs, cylinders | Hard | – |
 | Stalls, booths, umbrellas, net posts, gates | `activities/rec/`, `activities/shops/`, `activities/kit/` | OBBs, cylinders | Hard | – |
-| Casino and venue tables, bars, counters | `activities/venues/`, `activities/casino/derby.js` | OBBs | Hard | – |
+| Casino and venue tables, bars, counters | `activities/venues/festival.js` | OBBs | Hard | – |
 | Parked and loose vehicles | `world/vehicles.js` | OBBs tied to the vehicle | Vehicle impulse (`Driving.crash`) | – |
 | Grass, ferns and salal under the woods, beach dune grass and shrubs, berry rows | `world/grass.js`, `world/vegetation.js`, `world/beach.js` | None (visual); grass slows through `SURFACES` | – | – |

@@ -7,7 +7,7 @@ One look across every system. New effects and materials read their numbers from 
 - **Consistency.** Every surface goes through `paintMaterial` (`render/paint.js`), so it shares the brush drift, sun banding, cloud shadows, snow, contact occlusion and variation. Don't light a builder's material by hand.
 - **Depth.** Layers separate by light, not geometry: contact occlusion at every base, value falloff and slight saturation loss with distance, and haze that fades toward the horizon colour.
 - **Organic variation.** Nothing reads as a flat tile: world-space noise at a broad and a fine scale nudges value, hue and roughness on every surface. Seed by world position, never by draw order or a counter.
-- **Ambient life.** Motion is slow, wide and calm (seconds to minutes per cycle), driven by low-frequency noise or `drift`, on the GPU or in instanced buffers. It scales with `QUALITY` and is off on Low. Felt, not seen.
+- **Ambient life.** Motion is slow, wide and calm (seconds to minutes per cycle), driven by low-frequency noise or `drift`, on the GPU or in instanced buffers. It scales with `QUALITY` and is off on Low.
 
 ## Palette
 
@@ -33,7 +33,7 @@ The default look is Grounded (`looks.js`): ACES tone mapping, contrast 0.12, sat
 `STYLE.fog` gives linear fog start and end per weather (clear 220 to 1900 m, fog 15 to 240 m), blended in log space and coloured with the horizon. On top of it, every paint surface gets (`render/atmosphere.js`, `STYLE.atmosphere`):
 
 - Aerial perspective: `1 - exp(-d / 900 m)` (shorter when overcast) pulls colour up to 45% toward the air and takes up to 30% of its saturation. The air is the horizon colour plus a warm sun-side glow (`pow(cos, 8)` around the sun), strongest at golden hour.
-- Low mist: below 8 m (90 m in fog), thinning over 6 m above that, over a 180 m distance scale; 0.45 at dawn, 0.15 at night, 0.55 in fog, 0.12 in rain, capped at 0.6.
+- Low mist: below 8 m (90 m in fog), thinning over 6 m above that, over a 180 m distance scale; 0.35 at dawn, 0.15 at night, 0.55 in fog, 0.12 in rain, capped at 0.6.
 - At night the air only lifts colour, never darkens it, so lamps and windows keep their punch.
 
 Shafts (`QUALITY.atmosphere` 2 and up) are a 16-tap screen-space march toward the sun through sky pixels, only at golden hour. Night bloom is the look's bloom times up to 1.5.
@@ -67,8 +67,11 @@ Motion stays calm, wide and GPU-side, and scales with `QUALITY.ambient` (0 off o
 
 `render/weathering.js` sets `uWeather` from `QUALITY.decals` (Low 0, Medium 0.7, High and up 1). Facades darken toward their base and carry rain streaks under sills and from the roofline; paving gets sparse gum spots near the camera and asphalt soft oil blotches. All of it is procedural in the existing facade and ground shaders, fades out where a pixel covers more than about 15 cm, and costs no draws. Keep grime below about 25% darkening and wet puddles as they are.
 
+## Glass
+
+`render/glass.js` gives facade windows, curtain walls, storefronts, landmark glazing and the far building shell one reflection: a hazy horizon, clouds from the current cover, a dark ground band with a ragged skyline, and a slight per-pane tilt. By day the interior rooms dim toward grazing angles. New glass should use `withGlass` (or `glassEmission` in a custom shader), not metalness. Low draws a flat tint.
+
 ## Known offenders
 
-- Metals have no environment map, so metalness above about 0.4 reads near-black. The bronze statues and metal artworks were dropped to 0.35; keep new metals there or below.
-- Glass used to read as flat white or black panes by day. `render/glass.js` now gives facade windows, curtain walls, storefronts, landmark glazing and the far building shell one reflection: a hazy horizon, clouds from the current cover, a dark ground band with a ragged skyline, and a slight per-pane tilt. By day the interior rooms dim toward grazing angles. New glass should use `withGlass` (or `glassEmission` in a custom shader), not metalness. Low keeps the old flat tint.
+- Metals have no environment map, so metalness above about 0.4 reads near-black. Keep metalness at 0.35 or below (the bronze statues and metal artworks use 0.35).
 - Water, pools and fountain spray use their own materials outside `paintMaterial`, so they miss variation and occlusion.
