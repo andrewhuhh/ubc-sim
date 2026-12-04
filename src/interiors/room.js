@@ -128,6 +128,15 @@ export class Room {
     return geo;
   }
 
+  /** Merge a prebuilt geometry (position, normal and colour attributes, like world/furniture.js bake) at (s, y, t). */
+  geometry(geo, s, y, t, rot = 0, mat = 'paint') {
+    const g = (geo.index ? geo.toNonIndexed() : geo.clone());
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(name)) g.deleteAttribute(name);
+    if (rot) g.rotateY(rot);
+    g.translate(s, y, t);
+    this.parts[mat].push(g);
+  }
+
   solid(s, t, y0, y1, w, d, rot = 0, f = ARCH) {
     const [x, z] = this.at(s, t), [ux, uz] = this.axis(rot);
     return colliders.obb(x, z, ux, uz, w / 2, d / 2, this.y + y0, this.y + y1, f, this.cg);
@@ -161,7 +170,7 @@ export class Room {
   }
 
   /** A straight wall from (s0, t0) to (s1, t1) on level i; gaps are [u, width] along it (door openings). */
-  wall(level, s0, t0, s1, t1, { h = null, color = COLORS.drywall, gaps = [], t: thick = WALL_T, y = 0, windows = null } = {}) {
+  wall(level, s0, t0, s1, t1, { h = null, color = COLORS.drywall, gaps = [], t: thick = WALL_T, y = 0, windows = null, glass = true } = {}) {
     const len = Math.hypot(s1 - s0, t1 - t0);
     if (len < 0.05) return;
     const es = (s1 - s0) / len, et = (t1 - t0) / len, rot = Math.atan2(-et, es);
@@ -180,8 +189,10 @@ export class Room {
           const [w0, w1] = windows;
           piece(a, b, 0, w0);
           piece(a, b, w1, hh);
-          this.add(new THREE.BoxGeometry(b - a, w1 - w0, 0.04), COLORS.glass, s0 + es * (a + b) / 2, y0 + (w0 + w1) / 2, t0 + et * (a + b) / 2, rot, 'glass');
-          for (let m = a + 1.6; m < b - 0.4; m += 1.6) piece(m - 0.04, m + 0.04, w0, w1);
+          if (glass) {
+            this.add(new THREE.BoxGeometry(b - a, w1 - w0, 0.04), COLORS.glass, s0 + es * (a + b) / 2, y0 + (w0 + w1) / 2, t0 + et * (a + b) / 2, rot, 'glass');
+            for (let m = a + 1.6; m < b - 0.4; m += 1.6) piece(m - 0.04, m + 0.04, w0, w1);
+          }
         } else piece(a, b, 0, hh);
         const um = (a + b) / 2;
         this.solid(s0 + es * um, t0 + et * um, y0, y0 + hh, b - a, thick, rot);
@@ -192,7 +203,7 @@ export class Room {
   }
 
   /** Perimeter walls on every level (door gaps on the ground floor, window bands above sills), and every floor slab. */
-  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], inset = 0.25, levels = null } = {}) {
+  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null } = {}) {
     const r = this.ring, n = r.length / 2;
     const list = levels ?? this.levels.map((_, i) => i);
     for (const i of list) {
@@ -203,8 +214,8 @@ export class Room {
         if (len < 0.3) continue;
         const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et, nt = es, off = inset + WALL_T / 2;
         const gaps = i === 0 ? this.doors.filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]) : [];
-        const hh = this.top(i) - this.ly(i);
-        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, windows: windows && len > 2.5 && hh > band[1] + 0.2 ? band : null });
+        const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh) : band;
+        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && len > 2.5 && hh > w[1] + 0.2 ? w : null });
       }
     }
     this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });
@@ -221,17 +232,18 @@ export class Room {
       if (along) this.add(new THREE.BoxGeometry(L / steps + 0.01, h, W), color, u, y0 + h / 2, (t0 + t1) / 2);
       else this.add(new THREE.BoxGeometry(W, h, L / steps + 0.01), color, (s0 + s1) / 2, y0 + h / 2, u);
     }
+    const tilt = Math.atan2((y1 - y0) * sign, L);
     for (const side of [0, 1]) {
-      const sa = along ? [s0, s1] : [side ? s1 : s0, side ? s1 : s0], ta = along ? [side ? t1 : t0, side ? t1 : t0] : [t0, t1];
-      const ya = sign > 0 ? y0 : y1, yb = sign > 0 ? y1 : y0;
-      const g = new THREE.BoxGeometry(Math.hypot(sa[1] - sa[0], ta[1] - ta[0]), 0.06, 0.06);
-      const geo = this.add(g, rail, 0, 0, 0);
-      const pos = geo.attributes.position;
-      for (let v = 0; v < pos.count; v++) {
-        const f = pos.getX(v) / (L || 1) + 0.5;
-        pos.setXYZ(v, sa[0] + (sa[1] - sa[0]) * f + (along ? 0 : 0), pos.getY(v) + ya + (yb - ya) * f + 1.0, ta[0] + (ta[1] - ta[0]) * f + pos.getZ(v));
+      const g = new THREE.BoxGeometry(Math.hypot(L, y1 - y0), 0.06, 0.06).rotateZ(tilt);
+      const e = side ? (along ? t1 : s1) - 0.05 : (along ? t0 : s0) + 0.05;
+      if (along) this.add(g, rail, (s0 + s1) / 2, (y0 + y1) / 2 + 1.0, e);
+      else this.add(g.rotateY(-Math.PI / 2), rail, e, (y0 + y1) / 2 + 1.0, (t0 + t1) / 2);
+      const posts = Math.max(2, Math.ceil(L / 1.2) + 1);
+      for (let k = 0; k < posts; k++) {
+        const f = k / (posts - 1), u = (sign > 0 ? (along ? s0 : t0) : (along ? s1 : t1)) + sign * f * L, y = y0 + f * (y1 - y0) + 0.5;
+        if (along) this.add(new THREE.BoxGeometry(0.04, 1, 0.04), rail, u, y, e);
+        else this.add(new THREE.BoxGeometry(0.04, 1, 0.04), rail, e, y, u);
       }
-      geo.computeVertexNormals();
     }
     this.ramps.push({ rect, y0, y1, dir });
     this.hole(level + 1, rect);
@@ -281,8 +293,8 @@ export class Room {
   }
 
   /** Add a door at the wall nearest (s, t). */
-  door(s, t, { w = DOOR.w, h = DOOR.h } = {}) {
-    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h });
+  door(s, t, { w = DOOR.w, h = DOOR.h, panels = true } = {}) {
+    const [x, z] = this.at(s, t), d = this.snap({ x, z, w, h, panels });
     if (d) this.doors.push(d);
     return d;
   }
@@ -299,7 +311,7 @@ export class Room {
     }
     if (!best || best.d2 > 16) return null;
     const [x, z] = this.at(best.qs, best.qt), [ex, ez] = this.axis(Math.atan2(-best.et, best.es)), nx = ez, nz = -ex;
-    return { x, z, ex, ez, nx, nz, y: this.y, w, h: d.h ?? DOOR.h, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
+    return { x, z, ex, ez, nx, nz, y: this.y, w, h: d.h ?? DOOR.h, panels: d.panels ?? true, edge: best.edge, u: best.u, s: best.qs, t: best.qt, es: best.es, et: best.et };
   }
 
   /** Build every collected part into meshes under a group placed at the footprint frame. */
