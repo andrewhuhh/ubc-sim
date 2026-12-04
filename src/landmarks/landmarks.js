@@ -17,6 +17,7 @@ import { prepareGym, addGym } from './gym.js';
 import { prepareBeaty, addBeaty } from './beaty.js';
 import { prepareAsianCentre, addAsianCentre } from './asian.js';
 import { prepareLonghouse, addLonghouse } from './longhouse.js';
+import { preparePharm, addPharm } from './pharm.js';
 import { prepareBuchanan, addBuchanan } from './buchanan.js';
 import { prepareForestry, addForestry } from './forestry.js';
 
@@ -134,6 +135,7 @@ addLandmarks.prepare = (data) => {
   plan.beaty = prepareBeaty(data);
   plan.asian = prepareAsianCentre(data);
   plan.longhouse = prepareLonghouse(data);
+  plan.pharm = preparePharm(data);
   plan.buchanan = prepareBuchanan(data);
   plan.forestry = prepareForestry(data);
 
@@ -902,6 +904,7 @@ export function addLandmarks({ data, group, paint }) {
   if (plan.beaty) addBeaty(plan.beaty, { group, merge, M, paint });
   if (plan.asian) addAsianCentre(plan.asian, { merge, M, mats });
   if (plan.longhouse) addLonghouse(plan.longhouse, { merge, M });
+  if (plan.pharm) addPharm(plan.pharm, { merge, M, mats });
   if (plan.buchanan) addBuchanan(plan.buchanan, { merge, M, mats });
   addForestry(plan.forestry, { group, merge, M, mats, paint });
 
