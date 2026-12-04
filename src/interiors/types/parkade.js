@@ -1,0 +1,118 @@
+import { template } from '../templates.js';
+import { COLORS } from '../room.js';
+import { TYPES, vehicleGeometry } from '../../world/vehicles.js';
+
+// UBC parkades (North, West, Health Sciences, Thunderbird, Fraser River): open-sided concrete decks about 3 m apart
+// (2.0 m posted clearance), double-loaded stall rows on a column grid with downstand beams, a switchback ramp in the
+// first aisle, a stair and lift core in one corner, strip lights over the aisles and parked cars from the traffic fleet.
+
+const STOREY = 3.0;
+const BAY = 2.6;
+const DEPTH = 5.2;
+const AISLE = 6.6;
+const END = 7.5;
+const RAMP = 15;
+const GRID = 3;
+const C = {
+  deck: '#9c9b96', aisle: '#6f7073', ceiling: '#b9b7b0', beam: '#adaba4', column: '#c4c1b8', line: '#eeeeea',
+  hazard: '#e2b326', black: '#26282b', curb: '#c9c6bd', wall: '#a9a7a0', core: '#5f6f7d',
+};
+const LEVEL = ['#2f7fc1', '#3d9a5b', '#d6a21e', '#c8553d', '#7a5aa6', '#2aa198', '#b5487f'];
+const CARS = TYPES.filter((T) => T.cls === 'car' && T.weight && T.kind !== 'boxtruck');
+const cache = new Map();
+
+function car(T, paint) {
+  const k = T.kind + ':' + paint;
+  if (!cache.has(k)) cache.set(k, vehicleGeometry(T, paint));
+  return cache.get(k);
+}
+
+function pickCar(r) {
+  const total = CARS.reduce((s, T) => s + T.weight, 0);
+  let x = r() * total;
+  for (const T of CARS) if ((x -= T.weight) <= 0) return T;
+  return CARS[0];
+}
+
+template('parkade', (room, entry) => {
+  const r = room.rand;
+  const n = Math.max(1, Math.floor((entry.H - 1.2) / STOREY));
+  room.levels = Array.from({ length: n }, (_, i) => i * STOREY);
+  room.names = room.levels.map((_, i) => 'Level ' + (i + 1));
+  const L = entry.frame.L, W = entry.frame.W, s0 = -L / 2 + 0.6, s1 = L / 2 - 0.6, t0 = -W / 2 + 0.6, t1 = W / 2 - 0.6;
+  for (const d of room.doors) { d.w = Math.min(6, d.w * 2.5); d.panels = false; }
+
+  room.shell({ wall: C.wall, floor: C.deck, ceiling: C.ceiling, glass: false, band: (i, hh) => [1.05, hh - 0.55] });
+
+  // Stall rows across t: [stall, aisle, stall] modules, back to back, centred in the deck.
+  const mods = Math.max(1, Math.floor((t1 - t0) / (2 * DEPTH + AISLE)));
+  const span = mods * (2 * DEPTH + AISLE), tb = (t0 + t1) / 2 - span / 2;
+  const rows = [];
+  for (let m = 0; m < mods; m++) {
+    const a = tb + m * (2 * DEPTH + AISLE);
+    rows.push({ t0: a, t1: a + DEPTH, face: 1, aisle: [a + DEPTH, a + DEPTH + AISLE] });
+    rows.push({ t0: a + DEPTH + AISLE, t1: a + 2 * DEPTH + AISLE, face: -1, aisle: [a + DEPTH, a + DEPTH + AISLE] });
+  }
+  const aisles = [];
+  for (let m = 0; m < mods; m++) aisles.push([tb + m * (2 * DEPTH + AISLE) + DEPTH, tb + m * (2 * DEPTH + AISLE) + DEPTH + AISLE]);
+  const sa = s0 + END, sb = s1 - END, bays = Math.max(0, Math.floor((sb - sa) / BAY)), sm = (sa + sb) / 2 - (bays * BAY) / 2;
+  const rampAt = (i) => (i % 2 ? [sm + bays * BAY - RAMP, sm + bays * BAY] : [sm, sm + RAMP]);
+  const [ra0, ra1] = aisles[0];
+  const core = { s: s1 - 2.6, t: t1 - 2.6 };
+
+  for (let i = 0; i < n; i++) {
+    const y = room.ly(i), top = room.top(i), lc = LEVEL[i % LEVEL.length];
+    room.label(i, [-L, L, -W, W], room.names[i]);
+    for (const [a0, a1] of aisles) room.box((sa + sb) / 2, (a0 + a1) / 2, y, sb - sa + 2 * END - 2, 0.01, a1 - a0, C.aisle);
+    const ramp = i + 1 < n ? rampAt(i) : null, rampBelow = i > 0 ? rampAt(i - 1) : null;
+    if (ramp) {
+      room.ramp([ramp[0], ramp[1], ra0 + 0.4, ra1 - 0.4], y, room.ly(i + 1), i % 2 ? '-s' : '+s', { color: C.aisle });
+      room.hole(i + 1, [ramp[0], ramp[1], ra0 + 0.4, ra1 - 0.4]);
+      for (const t of [ra0 + 0.25, ra1 - 0.25]) room.box((ramp[0] + ramp[1]) / 2, t, y, ramp[1] - ramp[0], 0.25, 0.3, C.curb, { solid: false });
+    }
+    if (rampBelow) {
+      for (const t of [ra0 + 0.3, ra1 - 0.3]) room.box((rampBelow[0] + rampBelow[1]) / 2, t, y, rampBelow[1] - rampBelow[0], 1.05, 0.2, C.curb, { solid: true });
+    }
+    const blocked = (s) => [ramp, rampBelow].some((q) => q && s > q[0] - 0.3 && s < q[1] + 0.3);
+    for (const row of rows) {
+      const near = row.aisle[0] === ra0;
+      for (let k = 0; k <= bays; k++) {
+        const s = sm + k * BAY;
+        room.box(s, (row.t0 + row.t1) / 2 + row.face * 0.6, y, 0.1, 0.012, DEPTH - 1.2, C.line);
+        if (k === bays) break;
+        const sc = s + BAY / 2;
+        if (near && blocked(sc)) continue;
+        const back = row.face > 0 ? row.t0 : row.t1;
+        room.box(sc, back + row.face * 0.45, y, 1.5, 0.12, 0.18, C.curb);
+        if (r() < 0.62) {
+          const T = pickCar(r), paint = T.paints[Math.floor(r() * T.paints.length)], g = car(T, paint);
+          const rot = (row.face > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06, tc = back + row.face * ((T.m?.L ?? 4.6) / 2 + 0.55 + r() * 0.3);
+          room.geometry(g.geo, sc + (r() - 0.5) * 0.3, y, tc, rot);
+          if (g.glass) room.geometry(g.glass, sc, y, tc, rot, 'glass');
+        }
+      }
+    }
+    // Column grid on the stall row lines, with a hazard base, a level colour band and beams across the deck.
+    const lines = [...new Set(rows.flatMap((row) => [row.t0, row.t1]).map((v) => +v.toFixed(2)))];
+    for (let k = 0; k <= bays; k += GRID) {
+      const s = sm + k * BAY;
+      for (const t of lines) {
+        if (t < t0 + 0.4 || t > t1 - 0.4) continue;
+        room.box(s, t, y, 0.5, top - y, 0.5, C.column, { solid: true });
+        room.box(s, t, y, 0.54, 0.9, 0.54, C.hazard);
+        room.box(s, t, y + 0.9, 0.54, 0.12, 0.54, C.black);
+        room.box(s, t, y + 1.5, 0.54, 0.5, 0.54, lc);
+      }
+      room.box(s, (t0 + t1) / 2, top - 0.45, 0.4, 0.45, t1 - t0, C.beam);
+      for (const [a0, a1] of aisles) {
+        room.light(s + BAY * 1.5, (a0 + a1) / 2, i, { power: k % (GRID * 2) ? 0 : 0.35, range: 10, w: 0.18, d: 1.3, color: '#f4f7ff' });
+      }
+    }
+    // Level colour stripe along the parapet, and the stair/lift core in one corner.
+    room.box(core.s - 0.2, core.t - 0.2, y, 4.4, top - y, 0.2, C.core, { solid: true });
+    room.box(core.s - 2.3, core.t + 0.9, y, 0.2, top - y, 2.2, C.core, { solid: true });
+    room.box(core.s - 0.2, core.t - 0.31, y + 1.6, 1.4, 0.5, 0.02, lc);
+  }
+  room.lift(core.s - 1.2, core.t - 0.32, { rot: 0 });
+  room.spot('stand', core.s - 1.2, core.t - 1.6, 0, { heading: Math.PI });
+});
