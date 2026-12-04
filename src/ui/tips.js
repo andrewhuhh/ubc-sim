@@ -18,6 +18,7 @@ const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="curren
 
 const nudges = {
   cast: () => 'Hold ' + (TOUCH ? 'the rod button' : 'the left mouse button') + ' to charge. Release at full power for a perfect cast.',
+  reel: () => 'Hold ' + (TOUCH ? 'the rod button' : 'the left mouse button') + ' to lift the bar and keep the fish inside it. When it runs, let go.',
   planting: () => 'Aim at a drawer to take a seed. Hold a packet from your backpack, then ' + (TOUCH ? 'tap Plant seeds' : 'press ' + K.hint('plant')) + ' on open ground at UBC Farm.',
   wallrun: () => 'Look where you want to run. ' + (TOUCH ? 'Jump' : K.hint('jump')) + ' kicks off with a boost.',
   parcels: () => 'Select a parcel to see what it can hold. Open it, then ' + (TOUCH ? 'tap or swipe' : 'click') + ' the parcel.',

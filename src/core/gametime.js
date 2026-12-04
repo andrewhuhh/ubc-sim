@@ -28,6 +28,9 @@ export const hourAt = (ms) => gameAt(ms).hour;
 /** The tide at `ms`: 1 at high water, -1 at low, one cycle per TIDE_MS. */
 export const tideAt = (ms) => Math.cos((2 * Math.PI * (((ms - EPOCH) % TIDE_MS) + TIDE_MS)) / TIDE_MS);
 
+/** 'high' or 'low' while the tide is far enough out to change which fish bite, else null. */
+export const tideState = (ms) => { const t = tideAt(ms); return t > 0.4 ? 'high' : t < -0.4 ? 'low' : null; };
+
 /** The game hours the clock tower strikes, and the shortest real gap it allows between strikes. */
 export const CHIME_HOURS = [9, 21];
 export const CHIME_GAP_MS = 10 * 60000;
