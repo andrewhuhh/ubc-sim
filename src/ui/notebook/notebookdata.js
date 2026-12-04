@@ -5,7 +5,9 @@ import { ARCHERY_DOOR, CAIRN } from '../../activities/clubs/clubdata.js';
 import { TOTEM, WALL, TRAIL6 } from '../../activities/rec/recdata.js';
 import { FEST } from '../../activities/venues/venuedata.js';
 import { SHOPS } from '../../activities/shops/shopdata.js';
+import { COURSES } from '../../activities/races/coursedata.js';
 import { money } from '../../economy/format.js';
+import { clock as realClock, lapClock } from '../../core/realtime.js';
 
 const isFind = (it) => it.kind === 'junk' || it.kind === 'treasure';
 export const DEX = [
@@ -48,6 +50,32 @@ const biggest = (S) => {
   let b = null;
   for (const [id, e] of Object.entries(S.fish.species || {})) if (!b || e.kg > b.kg) b = { kg: e.kg, it: LOOT.find((x) => x.id === id) };
   return b?.it && b.kg ? b.it.name + ', ' + b.kg.toFixed(1) + ' kg' : null;
+};
+const timed = (S, c) => S.trials[c.id]?.t;
+const SPORT = (S) => n(S, 'sports.goal') + n(S, 'sports.basket');
+const RUNS = {
+  grandloop: ['Two laps of Marine Drive in a club coupe.', 'A car club meets in a lot off Marine Drive.'],
+  hillclimb: ['Up and down Spanish Banks hill, three runs.', 'Club coupes gather above Spanish Banks.'],
+  crit: ['Two laps of South Campus on your own bike.', 'Cyclists line up at the Nest bike racks.'],
+  gravel: ['A forest loop from the Salish trailhead.', 'Gravel riders meet at a Pacific Spirit trailhead.'],
+  stairs: ['Down Trail 4, along the sand, up Trail 6.', 'Runners stretch by the Rose Garden lookout.'],
+  skyline: ['Rooftops and cranes across campus.'],
+  traverse: ['Cliffs and sand from Trail 6 into the forest.'],
+};
+/** A notebook page for a club meetup or a found parkour line: best time, a finish and a finish under par. */
+const race = (c) => {
+  const line = c.kind === 'parkour';
+  return {
+    id: 'race.' + c.id, name: c.name, sketch: line ? 'line' : c.kind === 'car' ? 'car' : c.kind === 'bike' ? 'bike' : 'stairs',
+    at: c.meet, r: c.lot?.[2], where: (c.club || c.crew) + '. ' + RUNS[c.id][0], rumour: RUNS[c.id][1] || '',
+    shown: line ? (S) => S.lines.includes(c.id) : undefined,
+    did: (S) => line || timed(S, c) != null || n(S, 'race.' + c.id) > 0,
+    bests: (S) => [timed(S, c) != null && ['Best time', lapClock(timed(S, c))], n(S, 'race.' + c.id) > 1 && ['Finished', String(n(S, 'race.' + c.id))]],
+    stamps: [
+      { id: 'run-' + c.id, label: 'Finish', got: (S) => timed(S, c) != null },
+      { id: 'par-' + c.id, label: 'Under ' + realClock(c.par), got: (S) => timed(S, c) < c.par },
+    ],
+  };
 };
 const sites = (S) => Object.keys(S.st).filter((k) => k.startsWith('photo.site.')).length;
 
@@ -142,6 +170,18 @@ export const ACTIVITIES = [
       { id: 'wallteam', label: 'Finish with a team', got: (S) => S.team.t != null },
       { id: 'walliron', label: 'Iron Person', got: (S) => S.iron.t != null },
       { id: 'wall600', label: 'Iron Person under 10:00', got: (S) => S.iron.t != null && S.iron.t < 600 },
+    ],
+  },
+  ...COURSES.filter((c) => c.meet || c.kind === 'parkour').map(race),
+  {
+    id: 'sports', name: 'Pickup games', sketch: 'ball', where: 'Balls on the MacInnes and South Turf pitches, hoops by the Nest.',
+    rumour: 'There is always a ball lying on MacInnes Field.',
+    did: (S) => SPORT(S) > 0,
+    bests: (S) => [n(S, 'sports.goal') && ['Goals', String(n(S, 'sports.goal'))], n(S, 'sports.basket') && ['Baskets', String(n(S, 'sports.basket'))]],
+    stamps: [
+      { id: 'goal1', label: 'Score a goal', got: (S) => n(S, 'sports.goal') >= 1 },
+      { id: 'hoop1', label: 'Sink a basket', got: (S) => n(S, 'sports.basket') >= 1 },
+      { id: 'goal10', label: '10 goals', got: (S) => n(S, 'sports.goal') >= 10 },
     ],
   },
   {

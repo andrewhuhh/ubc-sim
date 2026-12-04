@@ -29,7 +29,7 @@ const date = (t) => new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'num
 const FUNGUS = Object.fromEntries(FUNGI.map((f) => [f.id, f]));
 const tilt = (id) => ((id.length * 37 + id.charCodeAt(0)) % 7) - 3;
 const hand = (cls) => kitHand('nb-hand ' + cls);
-const acts = () => ACTIVITIES.filter((a) => (!a.interiors || INTERIORS) && (!a.downtown || districtOpen('downtown')) && (!a.paintball || PAINTBALL_OPEN));
+const acts = (S) => ACTIVITIES.filter((a) => (!a.interiors || INTERIORS) && (!a.downtown || districtOpen('downtown')) && (!a.paintball || PAINTBALL_OPEN) && (!a.shown || (S && a.shown(S))));
 
 function load() {
   const v = saves.get('handbook', null), d = { v: VERSION, found: {}, stamps: {}, dex: {}, unread: [] };
@@ -99,12 +99,14 @@ export class Notebook {
       trail6: read('ubcsim.trail6') || {},
       dance: read('ubcsim.dance') || {},
       bluechip: read('ubcsim.bluechip') || {},
+      trials: read('ubcsim.trials') || {},
+      lines: read('ubcsim.lines')?.found || [],
     };
   }
 
   evaluate(quiet) {
     const S = this.snapshot(), now = Date.now(), fresh = [];
-    for (const a of acts()) {
+    for (const a of acts(S)) {
       if (!this.data.found[a.id] && a.did(S)) { this.data.found[a.id] = now; fresh.push(a.id); }
       for (const s of a.stamps) if (!this.data.stamps[s.id] && s.got(S)) { this.data.stamps[s.id] = now; this.data.found[a.id] ??= now; fresh.push(s.id); }
     }
@@ -143,7 +145,7 @@ export class Notebook {
     this.scanAt -= dt;
     if (this.scanAt <= 0 && this.ubc) {
       this.scanAt = 0.5;
-      for (const a of acts()) {
+      for (const a of acts(this.S)) {
         if (!a.at || this.data.found[a.id]) continue;
         const r = a.r || SITE_R;
         if ((a.at[0] - pos.x) ** 2 + (a.at[1] - pos.z) ** 2 < r * r) this.find(a.id);
@@ -159,7 +161,7 @@ export class Notebook {
 
   near(r = SITE_R) {
     const { pos } = this.P;
-    return acts().find((a) => a.at && (a.at[0] - pos.x) ** 2 + (a.at[1] - pos.z) ** 2 < (a.r || r) ** 2)?.id ?? null;
+    return acts(this.S).find((a) => a.at && (a.at[0] - pos.x) ** 2 + (a.at[1] - pos.z) ** 2 < (a.r || r) ** 2)?.id ?? null;
   }
 
   build() {
@@ -209,7 +211,7 @@ export class Notebook {
 
   layout() {
     const S = this.S, pages = [], pad = () => { if (pages.length % 2) pages.push({ key: 'blank', sec: pages[pages.length - 1].sec, html: '' }); };
-    const list = acts();
+    const list = acts(S);
     pages.push({ key: 'contents', sec: 'todo', html: this.contents(list) });
     for (const a of list) pages.push({ key: 'a:' + a.id, sec: 'todo', ids: [a.id, ...a.stamps.map((s) => s.id)], html: this.activity(a, S) });
     pad();
