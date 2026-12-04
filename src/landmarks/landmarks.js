@@ -14,6 +14,7 @@ import { prepareHaida, addHaida } from './haida.js';
 import { prepareBlvd, addBlvd } from './blvd.js';
 import { prepareThea, addThea } from './thea.js';
 import { prepareRecCentre, addRecCentre } from './reccentre.js';
+import { prepareGreenCollege, addGreenCollege } from './greencollege.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
 import { CAIRN } from '../activities/clubs/clubdata.js';
@@ -212,6 +213,7 @@ addLandmarks.prepare = (data) => {
   plan.blvd = prepareBlvd(data);
   plan.thea = prepareThea(data);
   plan.rec = prepareRecCentre(data);
+  prepareGreenCollege(data);
 
   return {
     style: (b) => b.st || null,
@@ -845,6 +847,7 @@ export function addLandmarks({ data, group, paint }) {
   for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
   const blvd = addBlvd({ list: plan.blvd, group, paint });
+  addGreenCollege(data, group);
 
   return {
     update(dt, time, hour, focus) {
