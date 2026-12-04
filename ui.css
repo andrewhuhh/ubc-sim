@@ -184,7 +184,7 @@ label.ui-row { cursor: pointer; }
 html.touch { --ui-x-size: var(--ui-hit-touch); }
 [data-live] > .ui-x { display: none; }
 .ui-toast:has(> .ui-x) { padding-inline: calc(var(--ui-x-chip) - var(--ui-x-in) + var(--ui-gap-sm)); }
-[data-timed]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 3px; height: 3px; border-radius: 2px; background: var(--ui-gold); transform-origin: left center; animation: ui-drain var(--ui-drain, 5s) linear forwards; pointer-events: none; }
+[data-timed]::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% + var(--ui-meter-gap)); height: var(--ui-meter-h); border-radius: var(--ui-r-xs); background: var(--ui-gold); box-shadow: var(--ui-hud-outline); transform-origin: left center; animation: ui-drain var(--ui-drain, 5s) linear forwards; pointer-events: none; }
 [data-live][data-timed]::after { display: none; }
 @keyframes ui-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .ui-tip { padding: var(--ui-inset-xs) var(--ui-inset-sm); border-radius: var(--ui-r-sm); font-size: var(--ui-t-sm); font-weight: var(--ui-w-medium); white-space: nowrap; pointer-events: none; }
