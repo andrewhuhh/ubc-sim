@@ -838,8 +838,18 @@ export function addLandmarks({ data, group, paint }) {
           for (const [y, w] of [[0.27, 0.42], [0, 0.32], [-0.27, 0.42]]) E.add(box(w, 0.09, 0.04), F.clone().multiply(T(-0.17 + w / 2, y, 0)));
         }
       } else {
-        mesh(new THREE.CylinderGeometry(0.45, 1.5, 3.4, 7), M('#9b968c', { flatShading: true, roughness: 1 }), T(p.x, gy + 1.7, p.z));
-        merge(mats.bronze).add(box(0.7, 0.5, 0.06), T(p.x, gy + 1.4, p.z + 1.0, 0, -0.3));
+        const S = merge(M('#a39d90', { flatShading: true, roughness: 1 }));
+        S.add(new THREE.CylinderGeometry(1.05, 1.3, 0.35, 4).rotateY(Math.PI / 4), T(p.x, gy + 0.17, p.z));
+        S.add(new THREE.CylinderGeometry(0.74, 0.98, 3.0, 4).rotateY(Math.PI / 4), T(p.x, gy + 1.85, p.z));
+        S.add(new THREE.CylinderGeometry(0.8, 0.76, 0.2, 4).rotateY(Math.PI / 4), T(p.x, gy + 3.44, p.z));
+        const R = [merge(M('#b4aea0', { flatShading: true, roughness: 1 })), merge(M('#8e887c', { flatShading: true, roughness: 1 }))];
+        for (let f = 0; f < 4; f++) for (let row = 0; row < 7; row++) for (let c = 0; c < 4; c++) {
+          const k = f * 28 + row * 4 + c, j = Math.sin(k * 12.9898) * 43758.5453, r = j - Math.floor(j);
+          const y = 0.55 + row * 0.42 + (r - 0.5) * 0.12, h = 0.69 - (y - 0.35) * 0.08, u = ((c + 0.5) / 4 - 0.5 + (row % 2) * 0.1) * 2 * h * 0.92;
+          const [dx, dz, sx, sz] = [[h, u, 0.45, 1], [-h, u, 0.45, 1], [u, h, 1, 0.45], [u, -h, 1, 0.45]][f];
+          R[k % 2].add(new THREE.IcosahedronGeometry(0.16 + r * 0.06, 0).scale(sx * 1.2, 0.75, sz * 1.2), T(p.x + dx, gy + y, p.z + dz));
+        }
+        merge(mats.bronze).add(box(0.05, 0.42, 0.6), T(p.x - 0.67, gy + 1.9, p.z));
       }
     }
   }
