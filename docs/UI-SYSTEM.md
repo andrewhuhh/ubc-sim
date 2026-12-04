@@ -1,8 +1,8 @@
 # UI system: Varsity
 
-The game UI's primitives and the rules for using them. Every value named here is a token in `src/ui/kit/tokens.css`. Components in `ui.css` and `src/ui/kit/kit.css` are built only from these, and `node tools/ui-check.mjs` fails a stylesheet that adds a raw spacing, size, radius, colour, font size, duration, easing or layer value. If you need something that isn't here, add a token and a line to this file in the same PR.
+The game UI's primitives and the rules for using them. Every value named here is a token in `src/ui/kit/tokens.css`; the kit components are in `ui.css` and `src/ui/kit/kit.css`, and `ui-kit.html` renders them. `node tools/ui-check.mjs` fails a stylesheet that adds a raw spacing, offset, size, radius, colour, font size or family, duration, easing or layer value (the raw values left are counted in `tools/ui-baseline.json` and can only go down). If you need something that isn't here, add a token and a line to this file in the same PR.
 
-Varsity means night-navy surfaces with a light hairline edge, UBC gold for actions and state, and condensed display type. It should read like a scoreboard, not a web page.
+Varsity: night-navy surfaces with a light hairline edge, UBC gold for actions and state, and condensed display type. It should read like a scoreboard, not a web page.
 
 ## Spacing
 
@@ -42,7 +42,7 @@ Rules:
 
 ## Type
 
-Two families, both OFL and self-hosted from `assets/fonts/` (latin subset, woff2):
+Two families, both OFL and self-hosted from `vendor/fonts/` (latin and latin-ext subsets, woff2), declared in `tokens.css`:
 - **Barlow Condensed** (`--ui-font-display`) at 600, 700 and 800: titles, labels, buttons, tabs and numbers.
 - **Barlow** (`--ui-font`) at 500, 600 and 700: body text, row labels, hints, messages, and anything a player reads as a sentence.
 
@@ -51,7 +51,7 @@ Scale: `--ui-t-2xs` 11, `-xs` 12, `-sm` 13, `-md` 14, `-ml` 16, `-lg` 18, `-h` 2
 | Role | Family | Weight | Size | Line | Tracking | Case |
 | --- | --- | --- | --- | --- | --- | --- |
 | Display (hero numbers, big money) | Condensed | 800 | 3xl | 1 | 0 | as written |
-| Title (panel, dialog, app) | Condensed | 700 | xl (h on phone sheets) | 1.1 | 0.01em | as written |
+| Title (panel, dialog, app) | Condensed | 700 | xl on dialogs, h on panels and phone sheets | 1.2 | 0.01em | as written |
 | Heading (section in a panel) | Condensed | 700 | sm | 1.2 | 0.08em | UPPER |
 | Label (kicker, tab, pill, `.ui-btn`) | Condensed | 700 | sm to ml | 1 | 0.06em at sm, 0.04em at ml | UPPER |
 | Prompt (HUD action prompts, cues) | Condensed | 700 | lg (ml in the world) | 1 | 0.01em | as written |
@@ -86,21 +86,21 @@ Nested corners stay concentric: a container sets `--ui-r-outer` and `--ui-pad`, 
 | Level | Token | Value | Used for |
 | --- | --- | --- | --- |
 | World | none | | text and marks drawn on the 3D scene; tips and tutorial hints (`.ui-nudge` in `#tip-stack`: bottom-right above the speedo and race counter, top-right on touch) as bare text over a soft dark glow (`--ui-nudge-glow`) |
-| HUD | `--ui-surface-hud` | navy at 84% with a 12 px blur | prompts, toasts, HUD cards and buttons |
-| Panel | `--ui-surface` | navy at 94% with a 16 px blur | panels, dialogs, sheets, the phone screen |
+| HUD | `--ui-surface-hud` | navy at 84% with a 12 px blur (`--ui-blur`) | prompts, toasts, HUD cards and buttons |
+| Panel | `--ui-surface` | navy at 94% with a 16 px blur (`--ui-blur-lg`) | panels, dialogs, sheets, the phone screen |
 | Sunken | `--ui-sunken` | darker navy | inputs, key caps, tracks, preview wells |
 | Raised | `--ui-raised` | lighter navy | buttons, tiles and rows you can act on |
 | Tint | `--ui-tint` | white at 5% | a quiet card on a surface: groups, tiles, phone cards |
 | Deep | `--ui-deep` | darkest navy | a full-screen backdrop: the phone screen |
 | Print | `.ui-print` | light paper | in-world printed material only: the notebook, the inventory book, the bus-stop board, the tips guidebook |
 
-Every surface has a 1 px edge (`--ui-edge-line`) and a 1 px inner top highlight (`--ui-lip`). Shadows go by level: `--ui-shadow-sm` for HUD, `--ui-shadow` for panels, and `--ui-shadow-lg` for dialogs and the phone. Shadows are soft and dark; there are no hard offset drops.
+Every surface has a 1 px edge (`--ui-line`) and a 1 px inner top highlight (`--ui-lip`). Shadows go by level: `--ui-shadow-sm` for HUD, `--ui-shadow` for panels, and `--ui-shadow-lg` for dialogs and the phone. Shadows are soft and dark; there are no hard offset drops.
 
 `.ui-print` is a scope, not a colour: it resets the surface and text tokens to light paper and navy ink for everything inside it, so components there keep working unchanged. Don't use it for new screens.
 
 Scrims: `--ui-scrim-1` behind a sheet that leaves the world playable, `--ui-scrim-2` behind a dialog, and `--ui-scrim-3` behind full-screen overlays.
 
-**Night.** When the sky's daylight drops below 0.35, the game sets `.ui-night` on `<html>`, and it clears again above 0.45. Night makes `--ui-surface-hud` a lighter navy, brightens `--ui-edge-line` and adds `--ui-halo`, a faint cool rim, so HUD surfaces stand out against a dark sky while keeping the same look. Components never test for night themselves; they just read the tokens.
+**Night.** When the sky's daylight drops below 0.35, the game sets `.ui-night` on `<html>`, and it clears again above 0.45. Night makes `--ui-surface-hud` a lighter navy, brightens `--ui-line` and adds `--ui-halo`, a faint cool rim, so HUD surfaces stand out against a dark sky while keeping the same look. Components never test for night themselves; they just read the tokens.
 
 ### Gold
 
@@ -117,7 +117,7 @@ Gold is never used for body text, for more than one gold fill per surface, for c
 
 ### Intent colours
 
-Toasts colour only the part of the message that carries meaning, and the rest of the sentence stays neutral. Build the message as parts: `toast([signed(1800), ' meal plan'])`, `toast(['Outfit unlocked: ', hl(name, 'prize')])` (`hl()` from `ui/toast.js`, `signed()` from `economy/format.js`, which emits +$18.00 or -$49.00 with its intent). Colour only is the default. A third `intent` argument adds a small leading icon; C-26 keeps both treatments for reference.
+Toasts colour only the part of the message that carries meaning, and the rest of the sentence stays neutral. Build the message as parts: `toast([signed(1800), ' meal plan'])`, `toast(['Outfit unlocked: ', hl(name, 'prize')])` (`hl()` and `signed()` from `economy/format.js`; `signed()` emits +$18.00 or -$49.00 with its intent). Colour only is the default. A third `intent` argument adds a small leading icon; spec C-26 in `ui-kit.html` shows both.
 
 | Token | Means | Contrast on the toast, day / night |
 |---|---|---|
@@ -161,7 +161,7 @@ Rules: an element entering fades in and moves at most 8 px (or scales up from 0.
 
 ## Components
 
-**Panel** (`.ui-panel`): `--ui-surface`, `--ui-r-lg`, inset `--ui-inset-lg`. The header row is 48 px with the title (Title role) on the left; the close button sits over the panel's top-right corner (see Hard rules). Body sections are `--ui-section` apart, and each starts with a Heading. Footer actions are right-aligned and `--ui-gap-sm` apart, with at most one primary.
+**Panel** (`.ui-panel`): `--ui-surface`, `--ui-r-lg`, inset `--ui-inset-lg`. The header row (`.ui-panel-head`) is at least 48 px with the title (Title role) on the left; the close button sits over the panel's top-right corner (see Hard rules). Body sections are `--ui-section` apart, and each starts with a Heading. Footer actions are right-aligned and `--ui-gap-sm` apart, with at most one primary.
 
 **Card** (`.ui-card`): `--ui-surface-hud`, `--ui-r-lg`, inset `--ui-inset`, edge line, `--ui-shadow-sm`. It has no accent edge unless it carries an action.
 
@@ -175,11 +175,11 @@ Rules: an element entering fades in and moves at most 8 px (or scales up from 0.
 
 **Prompt** (`.ui-prompt`): `--ui-surface-hud`, `--ui-r`, 36 px tall, accent edge. A 24 px key cap comes first, with 6 px of inset before it, then the action in Prompt type, with `--ui-inset` after it. Prompts keep their case because they often name a person, place or item. The world interaction prompt (`#prompt`, from `updatePrompt`) is `.ui-prompt.bare`: no surface, edge or shadow, just the key caps and hud-ink label over `--ui-nudge-glow`, and like every backgroundless surface it never shows a close chip.
 
-**Dialog header** (`.ui-dialog-head`, the seed cabinet, shop panels): inset `--ui-inset-lg` on top, `--ui-inset-xl` on the sides and `--ui-inset` on the bottom. The kicker (Label, gold-ink) sits above the title (Title role), the close button sits over the top-right corner, and a 1 px `--ui-line-soft` rule runs under the header. The dialog body uses inset `--ui-inset-xl`.
+**Dialog** (`.ui-scrim > .ui-dialog`, `dialog()` in `src/ui/kit/overlay.js`): `--ui-surface`, `--ui-r-xl`, accent edge, `--ui-shadow-lg`, at most 420 px wide, over `--ui-scrim-2`. Its `--ui-pad` is `--ui-inset-xl`: `.ui-dialog-head` takes it on top and the sides with `--ui-s2` below, holding the title (Title role) with the close button over the top-right corner; `.ui-dialog-body` takes it on the sides; `.ui-dialog-foot` right-aligns its actions.
 
 ## Hard rules
 
-These come from design review (rev2). `node tools/ui-check.mjs` enforces the ones marked *checked*.
+`node tools/ui-check.mjs` enforces the ones marked *checked*.
 
 1. **A single-edge accent means square corners.** An accent line on one side only (a coloured `border-left`, `border-top` or any other side, `--ui-accent-top`, a one-sided inset shadow, or a thin `::before`/`::after` bar on an edge) goes on an element with `border-radius: 0`, at least on that side's corners and preferably on all of them. A rounded element gets the full ring (`--ui-accent-edge`) instead. Hairline dividers and white lips are not accents. *Checked:* `tools/ui-accent.mjs` fails any rule with a single-edge accent whose corners on that side are rounded, either in the same rule or through a rounded class in its selector, in every stylesheet, `<style>` block and inline style. `tools/ui-accent-check.mjs` proves it against a fixture.
 2. **Close buttons sit on the top-right corner.** Every card, panel, popover, dialog, tip and toast puts its close button in the same place: a small gold chip (`--ui-x-chip`, 22 px, `--ui-r-sm` corners, `--ui-gold` fill, `--ui-shadow-sm`) holding a 14 px navy glyph (`--ui-x-glyph`, `--ui-on-gold`). Its centre sits `--ui-x-in` (6 px) inside the container's top-right corner, so it straddles the edge with most of the chip over the container. On desktop the glyph is the live `dismiss` key label (H by default, following rebinds; the tooltip reads "Close (H / Esc)") on popups that key closes, and `icon('x')` elsewhere and on touch; `dismissable()` picks it. The chip is centred in an invisible `--ui-x-size` hit area (`--ui-hit`: 32 px with a mouse, 44 px on touch), placed by `--ui-x-off`. The container reserves no padding for it. Hover lightens the chip to `--ui-gold-hi`, and keyboard focus adds a navy and gold ring. It is the same on every surface, the bus board's blue header and paper included. Auto-dismissing tips, toasts and cards (`[data-timed]`, `autoclose()`) show their countdown outside the box: a `--ui-meter-h` (3 px) gold bar, the box's full width, `--ui-meter-gap` (4 px) below its bottom edge. It is absolutely positioned, so it never changes layout, and anything stacked under a timed box keeps at least `--ui-gap-sm` (8 px) of space so the bar never touches it. A surface with no background (a bare tip, `.ui-nudge`) never shows a close chip: the dismiss key and a click or tap still put it away. Its bar is right-aligned under the text at two thirds of its width. Stacked nudges keep `--ui-nudge-gap` below each one but the last, so a bar sits well clear (28 px) of the next tip's text.
