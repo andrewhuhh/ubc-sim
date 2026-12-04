@@ -479,7 +479,7 @@ const beaches = addBeaches(data, scene, [
 ]);
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
-tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
+tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
 const meets = UBC ? new Meets({ raceHud, scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 const lines = UBC ? new ParkourLines({ raceHud, scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
 K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live }));
@@ -1112,6 +1112,7 @@ function step(dt) {
 
   const mode = P.riding ? 'ride' : P.wallrun ? 'wallrun' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
   if (drone.on && mode === 'idle' && photo.pose !== 'idle') P.posed = photo.pose;
+  else if (meets.prep || lines.prep) P.posed = 'ready';
   const G = P.posed && GAIT[P.posed];
   if (P.posed === 'wave' && avatar.waveT > 2.6) {
     avatar.wave();

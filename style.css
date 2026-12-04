@@ -74,6 +74,18 @@ body.touch .hud-key { display: none; }
 #rr-list li.split { opacity: 0.7; }
 #rr-list li.stage { color: var(--ui-gold-hi); font-size: var(--ui-t-xs); letter-spacing: var(--ui-track-head); text-transform: uppercase; opacity: 1; }
 #rr-quit { margin-top: var(--ui-s3); opacity: 0.8; }
+body:not(.touch) #race-run { left: auto; top: auto; right: calc(var(--ui-edge) + var(--ui-safe-r)); bottom: calc(var(--ui-edge) + var(--ui-safe-b) + var(--ui-s7) * 3 + var(--ui-s2)); transform: none; align-items: flex-end; text-align: right; min-width: 0; }
+body:not(.touch) #rr-time { font-size: calc(var(--ui-t-3xl) * 4 / 3); }
+body:not(.touch) #rr-list { align-items: flex-end; margin-top: var(--ui-s1); }
+body:not(.touch) #rr-list li { justify-content: flex-end; gap: var(--ui-s2); }
+body:not(.touch) #rr-list li b { margin-left: 0; min-width: calc(var(--ui-s7) + var(--ui-s3)); }
+body:not(.touch) #rr-list li.next { font-size: var(--ui-t-ml); }
+body:not(.touch) #rr-quit { margin-top: var(--ui-s2); }
+body.racing:not(.touch) #tip-stack { bottom: calc(var(--ui-edge) + var(--ui-safe-b) + var(--ui-s7) * 3 + var(--ui-s2) + var(--race-h) + var(--ui-s3)); }
+#race-count { left: 50%; top: 38%; z-index: var(--ui-z-hud-over); transform: translate(-50%, -50%); font: var(--ui-w-heavy) calc(var(--ui-t-3xl) * 3) / var(--ui-lh-1) var(--ui-font-display); font-variant-numeric: tabular-nums; pointer-events: none; }
+#race-count.go { color: var(--ui-gold-hi); }
+#race-count.tick { animation: race-tick var(--ui-dur-5) var(--ui-ease-out); }
+@keyframes race-tick { from { opacity: 0; transform: translate(-50%, -50%) scale(1.6); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 #location { left: calc(var(--ui-edge) + var(--ui-safe-l)); bottom: calc(var(--ui-edge) + var(--ui-safe-b)); display: flex; flex-direction: column; max-width: 46vw; }
 #location b { font: var(--ui-w-bold) var(--ui-t-h) / var(--ui-lh-tight) var(--ui-font-display); letter-spacing: 0.01em; }
 #location span { color: var(--ui-gold-hi); font: var(--ui-w-bold) var(--ui-t-xs) / var(--ui-lh-body) var(--ui-font-display); letter-spacing: var(--ui-track-head); text-transform: uppercase; }

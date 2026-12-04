@@ -17,7 +17,7 @@ const FOLLOW = { hold: 0.6, lower: 0.3, snap: 0.06, hands: [new THREE.Vector3(-0
 /** A fist pump: two pumps of the first hand in `t` s with a small bounce. */
 const CHEER = { t: 0.9, low: 1.68, high: 2.02, bounce: 0.06 };
 const _pump = new THREE.Vector3();
-const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'benchSit', 'stand', 'study', 'wallrun'];
+const STATES = ['ground', 'air', 'climb', 'ride', 'swim', 'sit', 'benchSit', 'stand', 'study', 'wallrun', 'ready'];
 const SIDE = ['thX', 'thY', 'thZ', 'kn', 'ft', 'shX', 'shY', 'shZ', 'up', 'elX', 'elZ', 'haX', 'haZ'];
 const KEYS = ['hipY', 'hipZ', 'hipX', 'hipYaw', 'hipRoll', 'spX', 'spY', 'spZ', 'chX', 'chY', 'hdX', 'hdY', 'hdZ', ...SIDE.flatMap((k) => [k + 0, k + 1])];
 /** Sitting cross-legged to study (player/studyprop.js sits in front): hip drop, thigh angles, and where the hands rest for the laptop keys or the book. */
@@ -584,6 +584,24 @@ export class Avatar {
     for (let i = 0; i < 2; i++) {
       reachArm(s, i, _v.set((i ? 1 : -1) * 0.24 - this.body.position.x, 0.88, 0.37), this.dims.sh);
       s['haX' + i] = 0.25;
+    }
+  }
+
+  /** A runner's set position for a race countdown: leaning forward, the left foot ahead, the arms cocked. */
+  ready(s) {
+    s.hipY = -0.14;
+    s.spX = 0.5;
+    s.hdX = -0.32;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1, th = i ? 0.45 : -0.55, kn = i ? 0.35 : 0.85;
+      s['thX' + i] = th;
+      s['thZ' + i] = sx * 0.04;
+      s['kn' + i] = kn;
+      s['ft' + i] = -(th + kn) * 0.8;
+      s['shX' + i] = i ? -0.8 : 0.7;
+      s['shZ' + i] = sx * 0.1;
+      s['elX' + i] = i ? -1.5 : -1.4;
+      s['haX' + i] = -0.1;
     }
   }
 

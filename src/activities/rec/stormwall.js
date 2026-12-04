@@ -393,12 +393,12 @@ export class StormWall {
     r.t = Math.max(0, (now - r.at) / 1000);
     if (now < r.at) {
       const left = Math.ceil((r.at - now) / 1000);
-      if (left !== r.last && left > 0 && left <= 3) { r.last = left; this.ui.flash(String(left), 900); raceCue(this.ctx.sound, 'beep'); }
+      if (left !== r.last && left > 0 && left <= 3) { r.last = left; this.ctx.raceHud.count(String(left)); raceCue(this.ctx.sound, 'beep'); }
       return;
     }
     if (!r.started) {
       r.started = true;
-      this.ui.flash('Go!', 700);
+      this.ctx.raceHud.count('GO');
       raceCue(this.ctx.sound, 'whistle');
       this.crew.say(this.crew.npcs[0], 'Go!', 1500);
     }
