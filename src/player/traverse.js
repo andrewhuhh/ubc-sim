@@ -11,10 +11,8 @@ import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { saves } from '../net/saves.js';
 import { Tumble } from './tumble.js';
-import { GRAVITY, BOOST, DRAG, GAIT, RUN, SLIDE, WALLRUN } from './movedata.js';
+import { GRAVITY, BOOST, DRAG, GAIT, RUN, SLIDE, WALLRUN, JUMP } from './movedata.js';
 
-const BIKE_JUMP = 11.5;
-const DOUBLE = 13.5;
 const FLIP_SPEED = 2.5;
 const HANG = 0.75;
 const HANG_DAMP = 4;
@@ -346,23 +344,21 @@ export class Traverse {
       this.crouched = false;
       if ((P.climbing || (this.wallAt < 0.15 && !P.grounded)) && !P.riding) {
         this.wallJump();
-      } else if (P.grounded || P.air < 0.12) {
-        P.vel.y = Math.max(0, P.vel.y) + (P.riding ? BIKE_JUMP : this.gait.jump);
+      } else if (P.grounded || P.air < JUMP.coyote) {
+        P.vel.y = Math.max(0, P.vel.y) + (P.riding ? JUMP.bike : this.gait.jump);
         P.grounded = false;
         P.air = 1;
         this.cut = !P.riding;
       } else if (this.free) {
         this.free = false;
-        P.vel.y = Math.max(P.vel.y, P.riding ? BIKE_JUMP : this.gait.jump);
+        P.vel.y = Math.max(P.vel.y, P.riding ? JUMP.bike : this.gait.jump);
         this.cut = !P.riding;
       } else if (this.jumps > 0 && this.on) {
         this.jumps--;
-        P.vel.y = Math.max(P.vel.y, DOUBLE);
+        P.vel.y = Math.max(P.vel.y, JUMP.double);
         P.air = Math.max(P.air, 0.2);
         this.cut = !P.riding;
-        this.puff.burst(P.pos.x, P.pos.y, P.pos.z, 16, 0.75);
-        this.dblT = 0;
-        this.playDouble();
+        this.doubled(P.pos);
         if (!P.riding && fwdIn > 0 && Math.hypot(P.vel.x, P.vel.z) > FLIP_SPEED && !this.kind) this.tumble.kick(1, 0);
       }
     }
@@ -379,7 +375,7 @@ export class Traverse {
       P.vel.y = Math.max(0, P.vel.y * Math.exp(-HANG_DAMP * dt));
     } else {
       let g = GRAVITY;
-      if (P.vel.y < 0) g *= 1.2;
+      if (P.vel.y < 0) g *= JUMP.fall;
       else if (this.cut && !jumpHeld) g *= 1.9;
       P.vel.y -= g * dt;
     }
@@ -1278,6 +1274,13 @@ export class Traverse {
     o.connect(g).connect(out || s.sfx);
     o.start(at);
     o.stop(at + decay + 0.02);
+  }
+
+  /** The double jump's puff and sound at p, shared with the scooter's (player/driving.js hop). */
+  doubled(p) {
+    this.puff.burst(p.x, p.y, p.z, 16, 0.75);
+    this.dblT = 0;
+    this.playDouble();
   }
 
   playDouble() {

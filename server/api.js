@@ -1,6 +1,6 @@
 import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
 import { HttpError, json, readJson } from './http.js';
-import { findSession, requireSession, issueSession, createGuest, loadAccount } from './session.js';
+import { findSession, requireSession, issueSession, createGuest, loadAccount, logout } from './session.js';
 import { setName } from './names.js';
 import { saveVersion, getSave, putSave, closetFit } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
@@ -59,6 +59,7 @@ const ROUTES = {
   'PUT /api/profile': profile,
   'POST /api/auth/email': requestLink,
   'POST /api/auth/consume': consumeLink,
+  'POST /api/auth/logout': logout,
   'GET /api/save': async (request, env) => getSave(env, (await requireSession(env, request)).accountId),
   'PUT /api/save': async (request, env) => putSave(env, (await requireSession(env, request)).accountId, request),
   'POST /api/econ': econ,

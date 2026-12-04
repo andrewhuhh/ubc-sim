@@ -19,12 +19,14 @@ const BOAT = {
  * Lyme scooters (DRIVE.scooter): faster than the bike on pavement, worse everywhere else. Off pavement the top speed is
  * multiplied by `rough` for the ground under the deck (world/surface.js kinds) and uphill by 1 - `climb` * grade (at
  * least `floor`); above that cap the scooter sheds `scrub` m/s². A kick (the sprint key) adds `add` m/s to the top
- * speed and `push` m/s² for `time` s of simulation, then rests for `cool` s.
+ * speed and `push` m/s² for `time` s of simulation, then rests for `cool` s. The jump key hops it at `hop` times the
+ * bike's take-off speed (player/movedata.js JUMP), and it falls like the bike.
  */
 export const SCOOT = {
   rough: { grass: 0.35, dirt: 0.45, sand: 0.2, water: 0.2 },
   climb: 4, floor: 0.2, scrub: 14,
   kick: { add: 8, push: 20, time: 1.5, cool: 6 },
+  hop: 0.9,
 };
 
 export const DRIVE = {

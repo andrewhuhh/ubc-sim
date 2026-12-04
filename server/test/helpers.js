@@ -16,7 +16,7 @@ export function client(origin = 'https://ubcsim.test', overrides = {}) {
     if (body !== undefined && !h.has('Content-Type')) h.set('Content-Type', 'application/json');
     const res = await worker.fetch(new Request(origin + path, { method, headers: h, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)) }), { ...env, ...overrides });
     const set = res.headers.get('Set-Cookie');
-    if (set) jar.token = new RegExp(SESSION_COOKIE + '=([^;]+)').exec(set)[1];
+    if (set) jar.token = new RegExp(SESSION_COOKIE + '=([^;]*)').exec(set)[1] || null;
     return { status: res.status, headers: res.headers, data: await res.json().catch(() => null), setCookie: set };
   };
   return { jar, call };

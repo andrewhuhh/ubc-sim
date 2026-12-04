@@ -87,6 +87,34 @@ describe('PUT /api/profile', () => {
   });
 });
 
+describe('POST /api/auth/logout', () => {
+  it('ends the session and clears the cookie, and the next session is a new guest', async () => {
+    const c = client();
+    const first = await c.call('POST', '/api/session');
+    const old = c.jar.token;
+    const r = await c.call('POST', '/api/auth/logout');
+    expect(r.status).toBe(200);
+    expect(r.setCookie).toMatch(/Max-Age=0/);
+    expect(r.setCookie).toMatch(/Path=\/api/);
+    expect(c.jar.token).toBe(null);
+    const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?').bind(await sha256(old)).first();
+    expect(left.n).toBe(0);
+    c.jar.token = old;
+    expect((await c.call('PUT', '/api/profile', { body: { name: 'Stale Cookie' } })).status).toBe(401);
+    c.jar.token = null;
+    const next = await c.call('POST', '/api/session');
+    expect(next.status).toBe(201);
+    expect(next.data.account.id).not.toBe(first.data.account.id);
+    expect(await env.DB.prepare('SELECT id FROM accounts WHERE id = ?').bind(first.data.account.id).first()).not.toBe(null);
+  });
+
+  it('answers without a session', async () => {
+    const r = await client().call('POST', '/api/auth/logout');
+    expect(r.status).toBe(200);
+    expect(r.setCookie).toMatch(/Max-Age=0/);
+  });
+});
+
 describe('router', () => {
   it('answers health, 404s unknown routes and refuses another protocol', async () => {
     const c = client();

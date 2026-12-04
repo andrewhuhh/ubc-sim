@@ -7,6 +7,7 @@ import { boxContact, impulse, nearest } from './impact.js';
 import { WADING, DRIFT } from '../world/vehicledata.js';
 import { stat } from '../core/stats.js';
 import { waterDrag, spray } from './wading.js';
+import { GRAVITY as FALL, JUMP } from './movedata.js';
 
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
@@ -337,7 +338,7 @@ export class Driving {
     this.ctx.bail?.();
   }
 
-  step(dt, fwd, side, hand, kick = false) {
+  step(dt, fwd, side, hand, kick = false, jump = false) {
     const it = this.it;
     if (!it) return false;
     const { vehicles } = this.ctx;
@@ -352,6 +353,10 @@ export class Driving {
       return true;
     }
     this.kicks(dt, kick);
+    if (this.S.scoot) {
+      this.hop(jump);
+      hand = false;
+    }
     vehicles.solid(it, false);
     const n = Math.min(12, Math.max(1, Math.ceil((Math.hypot(this.vx, this.vz) * dt) / MAX_MOVE)));
     for (let i = 0; i < n; i++) this.integrate(dt / n, fwd, side, hand);
@@ -377,6 +382,25 @@ export class Driving {
     this.kickCool = k.time + k.cool;
     this.ctx.sound.land?.(0.25, 'pave');
     stat('scooter.kick');
+  }
+
+  /**
+   * A scooter's jump, the bike's (player/traverse.js move) scaled by SCOOT.hop: the jump key hops it off the ground or
+   * just after leaving it, and in fun mode once more in the air. The key never brakes a scooter.
+   */
+  hop(jump) {
+    const C = this.S.scoot, { fun, doubled } = this.ctx;
+    if (!this.air) this.jumps = 1;
+    if (!jump || this.stalled) return;
+    if (!this.air || (!this.hopped && this.airT < JUMP.coyote)) {
+      this.vy = Math.max(0, this.vy) + JUMP.bike * C.hop;
+      this.air = this.hopped = true;
+      this.airT = 0;
+    } else if (this.jumps > 0 && fun?.()) {
+      this.jumps--;
+      this.vy = Math.max(this.vy, JUMP.double * C.hop);
+      doubled?.(this.ctx.player.pos);
+    }
   }
 
   /** A scooter's top speed here (vehicledata.js SCOOT): cut off pavement and uphill, raised while a kick lasts. */
@@ -858,7 +882,7 @@ export class Driving {
     }
     const mz = (T.z1 + T.z0) / 2, wx = it.x + s * mz, wz = it.z + c * mz, q = this.ctx.water(wx, wz);
     const float = q ? q.level - T.H * WADING.sink : -Infinity, target = Math.max((front + rear) / 2, float), wb = T.wheels[0] - T.wheels[1];
-    const speed = Math.hypot(b.vx, b.vz), fall = b.air ? b.vy : 0, afloat = target === float;
+    const speed = Math.hypot(b.vx, b.vz), fall = b.air ? b.vy : 0, afloat = target === float, g = T.spec.scoot ? FALL * (b.vy < 0 ? JUMP.fall : 1) : GRAVITY;
     if (!b.air && target >= it.y + (b.vy - STICK) * dt - 0.5 * GRAVITY * HOLD * dt * dt) {
       it.y = target;
       b.vy = afloat ? 0 : ((b.vx * s + b.vz * c) * (front - rear)) / wb;
@@ -867,7 +891,7 @@ export class Driving {
       if (!b.air) b.airT = 0;
       b.air = true;
       b.airT += dt;
-      b.vy -= GRAVITY * dt;
+      b.vy -= g * dt;
       if (q && it.y < q.level) b.vy *= Math.exp(-5 * dt);
       it.y += b.vy * dt;
       b.gap = it.y - target;
@@ -875,7 +899,8 @@ export class Driving {
         it.y = target;
         b.vy = afloat ? 0 : Math.min(0, ((b.vx * s + b.vz * c) * (front - rear)) / wb);
         b.airT = b.gap = 0;
-        b.air = false;
+        b.air = b.hopped = false;
+        if (b === this && T.spec.scoot && fall < -4 && !afloat) this.ctx.sound.land?.(Math.min(1, -fall / 14), this.ctx.surface?.(it.x, it.z) || 'pave');
       }
     }
     const k = 1 - Math.exp(-10 * dt);
