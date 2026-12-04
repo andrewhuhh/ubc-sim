@@ -6,6 +6,7 @@ import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
 import { addArtworks, artPoi } from './artworks.js';
 import { readable } from '../render/paint.js';
 import { withGlass } from '../render/glass.js';
+import { libraryMaterial } from '../buildings/materials.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
@@ -168,7 +169,7 @@ addLandmarks.prepare = (data) => {
 
   const moa = byName('Museum of Anthropology');
   if (moa) {
-    Object.assign(moa, { H: 8.5, st: 'modern', lh: 18 });
+    Object.assign(moa, { H: 8.5, st: 'standard', lh: 18 });
     const o = { ...facing(obb(moa.p), POND), y: baseOf(moa) };
     const s0 = (MOA_HALL[0] - o.x) * Math.cos(o.a) + (MOA_HALL[1] - o.z) * Math.sin(o.a);
     const front = frontEdge(o, moa.p, [s0 - 8, s0, s0 + 8]);
@@ -469,23 +470,23 @@ const FLAGS = {
 export function addLandmarks({ data, group, paint }) {
   const M = (color, o = {}) => paint(new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o }));
   const mats = {
-    darkConcrete: M('#c2bdb2', { roughness: 0.92 }),
+    darkConcrete: libraryMaterial('concrete-board', { color: '#c2bdb2', roughness: 0.92, far: true }),
     darkGlass: M('#2c3843', { roughness: 0.25, metalness: 0.3 }),
     pv: M('#36404c', { roughness: 0.35, metalness: 0.4 }),
     zinc: M('#79828a', { roughness: 0.5, metalness: 0.35 }),
-    glulam: M('#b98a55', { roughness: 0.8 }),
+    glulam: libraryMaterial('wood', { color: '#b98a55', roughness: 0.8, far: true }),
     teal: M('#5f8d99', { roughness: 0.2, metalness: 0.3 }),
-    concrete: M('#dcd8cf', { roughness: 0.9 }),
-    stone: M('#cdc7bb'),
+    concrete: libraryMaterial('concrete-board', { color: '#dcd8cf', roughness: 0.9, far: true }),
+    stone: libraryMaterial('stone', { color: '#cdc7bb', far: true }),
     metal: M('#b4bcc0', { roughness: 0.4, metalness: 0.55 }),
     darkMetal: M('#4b5257', { roughness: 0.5, metalness: 0.4 }),
     white: M('#f2f0ea', { roughness: 0.5 }),
     black: M('#1e1e1e', { roughness: 0.6 }),
     bronze: M('#8c6a3f', { metalness: 0.35, roughness: 0.45 }),
-    wood: M('#6d4d33'),
+    wood: libraryMaterial('wood', { color: '#6d4d33', far: true }),
     hedge: M('#466f37', { roughness: 0.95, flatShading: true }),
     soil: M('#5b4636', { roughness: 1 }),
-    paving: M('#d6d0c4', { roughness: 0.95 }),
+    paving: libraryMaterial('pavers', { color: '#d6d0c4', roughness: 0.95, far: true }),
     glass: withGlass(paint(new THREE.MeshStandardMaterial({ color: '#7fb4b8', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.82 }))),
   };
   const skylight = new THREE.MeshStandardMaterial({ color: '#d6ecea', roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false });
