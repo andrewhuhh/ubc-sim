@@ -10,6 +10,7 @@ import { keyLive } from '../../economy/actions.js';
 import { price, category } from '../../economy/prices.js';
 import { now } from '../../core/realtime.js';
 import { store } from '../../core/store.js';
+import { addEmitter } from '../../render/emitters.js';
 
 // The units themselves: each residence's room (unitplan.js) built behind its lobby (homedata.js `door`), with a short hall
 // from the building's door to the unit's own door, which opens only while the account's key is live. Inside: the bed
@@ -106,7 +107,9 @@ export class Units {
     const hung = new THREE.Group();
     group.add(hung);
     this.ctx.scene.add(group);
-    const b = { unit, pl, group, mesh, leaf, hung, cg, door: null, open: 0 };
+    const [ls, lt, ly] = pl.P.lamp, [lx, lz] = world(pl, ls, lt);
+    const lamp = addEmitter({ x: lx, y: pl.y + ly + 0.15, z: lz, color: '#ffd9a0', power: 0.6, range: 6, floor: pl.y, pool: 2.5, rank: 1.2 });
+    const b = { unit, pl, group, mesh, leaf, hung, cg, lamp, door: null, open: 0 };
     this.built.set(unit.id, b);
     this.dressOne(b);
     return b;
@@ -137,6 +140,7 @@ export class Units {
 
   drop(b) {
     if (b.pl.rec) b.pl.rec.open = false;
+    b.lamp.remove();
     colliders.remove(b.cg);
     colliders.remove(b.cg + ':door');
     b.group.removeFromParent();
