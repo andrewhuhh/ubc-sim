@@ -10,6 +10,7 @@
   Type         --ui-font (Barlow: body), --ui-font-display (Barlow Condensed: titles, labels, numbers),
                --ui-font-print (system serif: printed matter, the fishing field guide)
                --ui-t-2xs .. --ui-t-3xl  11, 12, 13, 14, 16, 18, 22, 28, 36 px
+               --ui-t-step-down  0.89: one type step down (18 to 16 px) as a scale, for text that shrinks without reflowing
                --ui-lh-1, -tight, -body, -loose   1, 1.2, 1.35, 1.5
                --ui-w-regular, -medium, -bold, -heavy   500, 600, 700, 800
                --ui-track-label, -button, -head   0.06em, 0.04em, 0.08em (uppercase labels only)
@@ -103,6 +104,7 @@
   --ui-t-h: 22px;
   --ui-t-xl: 28px;
   --ui-t-3xl: 36px;
+  --ui-t-step-down: 0.89;
   --ui-lh-1: 1;
   --ui-lh-tight: 1.2;
   --ui-lh-body: 1.35;

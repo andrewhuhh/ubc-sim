@@ -164,8 +164,12 @@ label.ui-row { cursor: pointer; }
 :is(.ui-card, .ui-pop, [data-pop]) .ui-list > li { padding-inline: 0; }
 
 .ui-toast { max-width: var(--ui-toast-w); padding: var(--ui-inset-sm) var(--ui-inset); border-radius: var(--ui-r-lg); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm), var(--ui-halo); font-size: var(--ui-t-md); font-weight: var(--ui-w-medium); text-align: center; animation: ui-in-rise var(--ui-dur-3) var(--ui-ease-out); }
-.ui-prompt { --ui-key-inset: calc(var(--ui-s1) + var(--ui-s0)); display: inline-flex; align-items: center; gap: var(--ui-gap-sm); min-height: calc(var(--ui-icon-lg) + 2 * var(--ui-key-inset)); padding: var(--ui-key-inset) var(--ui-inset) var(--ui-key-inset) var(--ui-key-inset); border-radius: var(--ui-r); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm), var(--ui-halo); color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; }
+.ui-prompt { --ui-key-inset: calc(var(--ui-s1) + var(--ui-s0)); display: inline-flex; align-items: center; gap: var(--ui-gap); min-height: calc(var(--ui-icon-lg) + 2 * var(--ui-key-inset)); padding: var(--ui-key-inset) var(--ui-inset) var(--ui-key-inset) var(--ui-key-inset); border-radius: var(--ui-r); box-shadow: var(--ui-accent-edge), var(--ui-shadow-sm), var(--ui-halo); color: var(--ui-text-strong); font: var(--ui-w-bold) var(--ui-t-lg) / var(--ui-lh-1) var(--ui-font-display); letter-spacing: 0.01em; }
 .ui-prompt > :is(kbd, .ui-key):first-child { margin: 0; }
+.ui-prompt-stack { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--ui-s0); text-align: left; }
+.ui-prompt-stack > span { transform-origin: left center; transition: opacity var(--ui-dur-2) var(--ui-ease-out), transform var(--ui-dur-2) var(--ui-ease-out); }
+.ui-prompt-stack > .hold, .intent .ui-prompt-stack > .tap { opacity: 0.45; transform: scale(var(--ui-t-step-down)); }
+.intent .ui-prompt-stack > .hold { opacity: 1; transform: none; }
 .ui-prompt.bare { isolation: isolate; border-color: transparent; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: var(--ui-hud-ink); }
 .ui-prompt.bare::before { position: absolute; z-index: -1; inset: calc(-1 * var(--ui-s4)) calc(-1 * var(--ui-s6)); background: var(--ui-nudge-glow); content: ""; pointer-events: none; }
 .ui-prompt.bare > .ui-x { display: none; }

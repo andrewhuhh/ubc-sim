@@ -44,33 +44,39 @@ export function pick(cands, from, dir, prev) {
 
 /** How long the interact key is held, in ms, before a target's hold action (`target.hold`) runs instead of its tap. */
 export const PRESS_HOLD = 800;
+/** How long a press lasts, in ms, before it counts as a hold: a release before this is a tap, after it a cancel. */
+export const PRESS_INTENT = 100;
 
 /**
- * Tap or hold on the interact key for a target with a `hold` ({ act }). down() starts the press, up() returns the
- * tap to run when the key comes up before PRESS_HOLD, and step() returns the press's progress (0 to 1) and runs the
- * hold once it fills. A press ends without acting if the target changes, loses its hold, or cancel() is called.
+ * Tap or hold on the interact key for a target with a `hold` ({ act, label }). down() starts the press; up() returns
+ * the tap to run when the key comes up within PRESS_INTENT (a later release before PRESS_HOLD cancels). step()
+ * returns the hold's progress (0 to 1, 0 until the press is a hold, `intent`) and runs the hold once it fills. A press
+ * ends without acting if the target changes, loses its hold, or cancel() is called.
  */
 export class PressHold {
-  constructor(ms = PRESS_HOLD) {
+  constructor(ms = PRESS_HOLD, intentMs = PRESS_INTENT) {
     this.ms = ms;
+    this.intentMs = intentMs;
     this.cancel();
   }
 
   cancel() {
     this.at = null;
     this.key = null;
+    this.intent = false;
   }
 
   down(target, now) {
     this.at = now;
     this.key = target.key ?? target;
     this.fired = false;
+    this.intent = false;
   }
 
   up(target, now) {
     const live = this.live(target), fired = this.fired, at = this.at;
     this.cancel();
-    return live && !fired && now - at < this.ms ? target.act : null;
+    return live && !fired && now - at < this.intentMs ? target.act : null;
   }
 
   step(target, now) {
@@ -79,7 +85,9 @@ export class PressHold {
       this.cancel();
       return 0;
     }
+    this.intent = now - this.at >= this.intentMs;
     if (this.fired) return 1;
+    if (!this.intent) return 0;
     const k = Math.min(1, (now - this.at) / this.ms);
     if (k >= 1) {
       this.fired = true;
@@ -91,4 +99,11 @@ export class PressHold {
   live(target) {
     return this.at != null && !!target?.hold && (target.key ?? target) === this.key;
   }
+}
+
+/** A prompt with a hold line: the key, then the tap label over the hold label, both left-aligned against the key. */
+export function stackPrompt(html, hold) {
+  const i = hold ? html.indexOf('</kbd>') : -1;
+  if (i < 0) return html;
+  return html.slice(0, i + 6) + '<span class="ui-prompt-stack"><span class="tap">' + html.slice(i + 6).trim() + '</span><span class="hold">' + hold + '</span></span>';
 }
