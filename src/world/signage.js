@@ -9,10 +9,11 @@ import { pointInRing } from './physics.js';
 const BANNER_ROADS = /^(Main Mall|University Boulevard|Agronomy Road|Wesbrook Mall|East Mall|West Mall|Student Union Boulevard)/;
 const SPINES = /^(Main Mall|University Boulevard|East Mall)$/;
 const CORE = [-1150, -1300, 250, 200];
-const BLUE = '#002145', MID = '#0055b7', SKY = '#40b4e5', GOLD = '#f2a900', WHITE = '#ffffff';
+const BLUE = '#002145', MID = '#0055b7', SKY = '#40b4e5', GOLD = '#f2a900', WHITE = '#ffffff', WAY = '#3a9be6', POLE = '#3e4246';
 const CW = 256, CH = 640;
 const PYLONS = 23;
 const ID_W = 512, ID_H = 128, IDS = 64;
+const BL_W = 512, BL_H = 96;
 const TILE = 512;
 const GROUP = 'signage';
 const BANNER_RANGE = TOUCH ? 110 : 260;
@@ -217,7 +218,7 @@ function pylonSpots(data) {
   const take = (x, z, a, title) => {
     if (!inCore(x, z) || spots.some((s) => Math.hypot(s.x - x, s.z - z) < 45)) return false;
     if (!isClear(x, z, 0.7) || !treeFree(x, z)) return false;
-    spots.push({ x, z, a, title });
+    spots.push({ x, z, a, title, post: spots.filter((q) => q.title).length % 2 === 1 });
     return true;
   };
   for (const s of spines) {
@@ -262,34 +263,79 @@ function pylonSpots(data) {
   return spots.slice(0, PYLONS);
 }
 
+function walker(g, x, y, h) {
+  g.save();
+  g.strokeStyle = WHITE;
+  g.fillStyle = WHITE;
+  g.lineWidth = h * 0.09;
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  g.beginPath();
+  g.arc(x + h * 0.06, y + h * 0.09, h * 0.09, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.moveTo(x - h * 0.16, y + h * 0.5);
+  g.lineTo(x - h * 0.06, y + h * 0.27);
+  g.lineTo(x + h * 0.08, y + h * 0.3);
+  g.lineTo(x + h * 0.16, y + h * 0.48);
+  g.moveTo(x + h * 0.02, y + h * 0.27);
+  g.lineTo(x - h * 0.02, y + h * 0.6);
+  g.lineTo(x - h * 0.17, y + h * 0.95);
+  g.moveTo(x - h * 0.02, y + h * 0.6);
+  g.lineTo(x + h * 0.12, y + h * 0.75);
+  g.lineTo(x + h * 0.15, y + h * 0.95);
+  g.stroke();
+  g.restore();
+}
+
 function pylonArt(data, spots, ids) {
-  const cols = 8, rows = Math.ceil((spots.length + 1) / cols), idRows = Math.ceil(ids.length / 4);
-  const cv = document.createElement('canvas');
-  cv.width = CW * cols;
-  cv.height = CH * rows + ID_H * idRows;
-  const g = cv.getContext('2d');
   const named = data.buildings.filter((b) => b.n).map((b) => {
     let x = 0, z = 0;
     for (let i = 0; i < b.p.length; i += 2) { x += b.p[i]; z += b.p[i + 1]; }
     return { n: b.n, x: x / (b.p.length / 2), z: z / (b.p.length / 2) };
   });
+  const blades = [];
+  for (const s of spots) {
+    if (!s.post) continue;
+    s.blades = [];
+    const ax = Math.round(s.a / (Math.PI / 2)) * (Math.PI / 2);
+    for (const a of [ax, ax + Math.PI]) {
+      const q = ((Math.round(a / (Math.PI / 2)) % 4) + 4) % 4;
+      s.blades.push({ a, text: ['SOUTH', 'EAST', 'NORTH', 'WEST'][q], cell: blades.length });
+      blades.push({ fill: WAY, text: ['SOUTH', 'EAST', 'NORTH', 'WEST'][q], walk: true });
+    }
+    const near = named.map((b) => ({ ...b, d: Math.hypot(b.x - s.x, b.z - s.z) })).filter((b) => b.d > 40 && b.d < 450).sort((a, b) => a.d - b.d);
+    for (const b of near) {
+      const a = Math.atan2(b.x - s.x, b.z - s.z);
+      if (s.blades.some((o) => Math.abs(Math.atan2(Math.sin(o.a - a), Math.cos(o.a - a))) < 0.6)) continue;
+      s.blades.push({ a, cell: blades.length });
+      blades.push({ fill: BLUE, text: b.n, sub: Math.max(1, Math.round(b.d / 80)) + ' min' });
+      if (s.blades.length >= 4) break;
+    }
+  }
+  const cols = 8, rows = Math.ceil((spots.length + 1) / cols), idRows = Math.ceil(ids.length / 4), blRows = Math.ceil(blades.length * 2 / 4);
+  const cv = document.createElement('canvas');
+  cv.width = CW * cols;
+  cv.height = CH * rows + ID_H * idRows + BL_H * blRows;
+  const g = cv.getContext('2d');
   const S = 0.95, R = 118;
   spots.forEach((s, k) => {
+    if (s.post) return;
     const ox = (k % cols) * CW, oy = Math.floor(k / cols) * CH;
     g.save();
     g.translate(ox, oy);
     g.fillStyle = BLUE;
     g.fillRect(0, 0, CW, CH);
+    g.fillStyle = WAY;
+    g.fillRect(0, 0, CW, 74);
+    walker(g, 34, 14, 50);
     g.fillStyle = WHITE;
-    g.font = 'bold 40px sans-serif';
+    g.font = 'bold 30px sans-serif';
     g.textAlign = 'left';
-    g.fillText('UBC', 18, 52);
-    g.fillStyle = GOLD;
-    g.fillRect(18, 66, 60, 5);
+    g.fillText('UBC', 66, 50);
     if (s.title) {
-      g.fillStyle = WHITE;
       g.font = '17px sans-serif';
-      g.fillText(s.title, 18, 98, CW - 36);
+      g.fillText(s.title, 18, 100, CW - 36);
     }
     const mx = 10, my = 112, mw = CW - 20;
     g.fillStyle = '#e9ecef';
@@ -346,9 +392,34 @@ function pylonArt(data, spots, ids) {
   });
   const k = spots.length, ox = (k % cols) * CW, oy = Math.floor(k / cols) * CH;
   g.fillStyle = BLUE;
-  g.fillRect(ox, oy, CW / 2, CH);
+  g.fillRect(ox, oy, CW / 3, CH);
   g.fillStyle = '#b9b4aa';
-  g.fillRect(ox + CW / 2, oy, CW / 2, CH);
+  g.fillRect(ox + CW / 3, oy, CW / 3, CH);
+  g.fillStyle = POLE;
+  g.fillRect(ox + CW * 2 / 3, oy, CW / 3, CH);
+  const by = CH * rows + ID_H * idRows;
+  const bladeUV = blades.map((b, i) => [0, 1].map((back) => {
+    const k = i * 2 + back, px = (k % 4) * BL_W, py = by + Math.floor(k / 4) * BL_H, tip = back ? 0 : BL_W;
+    g.fillStyle = b.fill;
+    g.fillRect(px, py, BL_W, BL_H);
+    g.fillStyle = WHITE;
+    g.textAlign = back ? 'right' : 'left';
+    const tx = back ? px + BL_W - 24 : px + 24, room = BL_W - (b.walk ? 110 : 48);
+    if (b.walk) {
+      walker(g, px + Math.abs(tip - 52), py + 18, 60);
+      g.font = 'bold 44px sans-serif';
+      g.fillText(b.text, tx, py + 64, room);
+    } else {
+      let size = 36;
+      g.font = 'bold ' + size + 'px sans-serif';
+      while (size > 20 && g.measureText(b.text).width > room - 90) g.font = 'bold ' + (size -= 2) + 'px sans-serif';
+      g.fillText(b.text, tx, py + BL_H / 2 + size * 0.35, room - 90);
+      g.font = '24px sans-serif';
+      g.textAlign = back ? 'left' : 'right';
+      g.fillText(b.sub, back ? px + 24 : px + BL_W - 24, py + BL_H / 2 + 9);
+    }
+    return [px / cv.width, 1 - (py + BL_H) / cv.height, (px + BL_W) / cv.width, 1 - py / cv.height];
+  }));
   const plate = ids.map((b, i) => {
     const px = (i % 4) * ID_W, py = CH * rows + Math.floor(i / 4) * ID_H;
     g.fillStyle = BLUE;
@@ -363,7 +434,7 @@ function pylonArt(data, spots, ids) {
     g.fillText(b.n, 42, py + ID_H / 2 + size * 0.35, ID_W - 60);
     return [px / cv.width, 1 - (py + ID_H) / cv.height, (px + ID_W) / cv.width, 1 - py / cv.height];
   });
-  return { cv, cols, rows, plate, solid: [(ox + CW / 4) / cv.width, 1 - (oy + CH / 2) / cv.height], stone: [(ox + CW * 0.75) / cv.width, 1 - (oy + CH / 2) / cv.height] };
+  return { cv, cols, rows, plate, bladeUV, solid: [(ox + CW / 6) / cv.width, 1 - (oy + CH / 2) / cv.height], stone: [(ox + CW / 2) / cv.width, 1 - (oy + CH / 2) / cv.height], pole: [(ox + CW * 5 / 6) / cv.width, 1 - (oy + CH / 2) / cv.height] };
 }
 
 /** A building-name plate in front of the main entrance of each named building in the core. */
@@ -429,7 +500,7 @@ function pylonTile(data, group, paint, spots, ids, own) {
     for (let i = 0; i < p.length / 3; i++) { pos.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); nrm.push(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]); uv.push(...t); }
   };
   const face = (m, k, z) => {
-    const u0 = (k % art.cols) / art.cols, u1 = u0 + 1 / art.cols, v1 = 1 - Math.floor(k / art.cols) / art.rows, v0 = v1 - 1 / art.rows;
+    const u0 = (k % art.cols) / art.cols, u1 = u0 + 1 / art.cols, v1 = 1 - Math.floor(k / art.cols) * CH / art.cv.height, v0 = v1 - CH / art.cv.height;
     const g = new THREE.PlaneGeometry(0.72, 1.8).toNonIndexed();
     if (z < 0) g.rotateY(Math.PI);
     g.translate(0, 1.35, z).applyMatrix4(m);
@@ -441,8 +512,36 @@ function pylonTile(data, group, paint, spots, ids, own) {
     }
   };
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+  const quad = (m, w, h, cx, cy, z, [u0, v0, u1, v1]) => {
+    const g = new THREE.PlaneGeometry(w, h).toNonIndexed();
+    if (z < 0) g.rotateY(Math.PI);
+    g.translate(cx, cy, z).applyMatrix4(m);
+    const pp = g.attributes.position.array, n = g.attributes.normal.array, t = g.attributes.uv.array;
+    for (let i = 0; i < pp.length / 3; i++) {
+      pos.push(pp[i * 3], pp[i * 3 + 1], pp[i * 3 + 2]);
+      nrm.push(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]);
+      uv.push(u0 + t[i * 2] * (u1 - u0), v0 + t[i * 2 + 1] * (v1 - v0));
+    }
+  };
   spots.forEach((s, k) => {
-    const y = heightAt(s.x, s.z), m = new THREE.Matrix4().compose(p.set(s.x, y, s.z), q.setFromAxisAngle(up, s.a), one);
+    const y = heightAt(s.x, s.z);
+    if (s.post) {
+      box(new THREE.Matrix4().makeTranslation(s.x, y, s.z), 0.11, 3.5, 0.11, 1.75, art.pole);
+      box(new THREE.Matrix4().makeTranslation(s.x, y, s.z), 0.14, 0.06, 0.14, 3.5, art.pole);
+      s.blades.forEach((b, i) => {
+        const m = new THREE.Matrix4().compose(p.set(s.x, y + 3.15 - i * 0.27, s.z), q.setFromAxisAngle(up, b.a - Math.PI / 2), one);
+        box(m, 0.12, 0.26, 0.12, 0, art.pole);
+        const bm = m.clone().multiply(new THREE.Matrix4().makeTranslation(0.62, 0, 0));
+        box(bm, 1.05, 0.2, 0.024, 0, art.solid);
+        quad(bm, 1.05, 0.2, 0, 0, 0.0125, art.bladeUV[b.cell][0]);
+        quad(bm, 1.05, 0.2, 0, 0, -0.0125, art.bladeUV[b.cell][1]);
+      });
+      colliders.obb(s.x, s.z, 1, 0, 0.08, 0.08, y - 0.2, y + 3.5, POST, GROUP);
+      reserve(s.x, s.z, 0.8);
+      own.reserves.push([s.x, s.z, 0.8]);
+      return;
+    }
+    const m = new THREE.Matrix4().compose(p.set(s.x, y, s.z), q.setFromAxisAngle(up, s.a), one);
     box(m, 0.95, 0.16, 0.42, 0.06, art.stone);
     box(m, 0.82, 2.35, 0.2, 1.2, art.solid);
     box(m, 0.86, 0.06, 0.24, 2.4, art.solid);
