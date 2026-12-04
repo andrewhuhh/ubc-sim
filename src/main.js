@@ -100,6 +100,7 @@ import { onWallet, owns } from './economy/wallet.js';
 import { Shops } from './activities/shops/shops.js';
 import { Notebook } from './ui/notebook/notebook.js';
 import { Carry } from './activities/carry/carry.js';
+import { Emotes } from './player/emotes.js';
 import { Sports } from './activities/sports/sports.js';
 import { heldModel } from './activities/carry/carrymodels.js';
 import { Killcam } from './combat/killcam.js';
@@ -488,6 +489,7 @@ const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapT
 const shopStaff = new ShopStaff({ scene, camera, player: P }, interiors);
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study', 'sport')() });
 const sports = new Sports({ scene, camera, canvas, venues: world.venues, mapTiles, player: P, avatar, avatarOf: (id) => mp.players.avatarOf(id), clearHands: () => carry.putAway(), net, selfId: net.selfId, peers: () => mp.net.peers.values(), sound, toast, tips, water: inWater, state: () => state, busy: busyWith('indoors', 'fishing', 'club', 'seated', 'paintball', 'driving', 'table', 'held', 'parcel', 'study') });
+const emotes = new Emotes({ hud: $('hud'), avatar, net, tips, playing: () => state === 'play', busy: () => P.riding || P.swimming || P.climbing || busyWith('driving', 'fishing', 'club', 'seated', 'paintball', 'table', 'held', 'parcel', 'study', 'sport')() });
 for (const p of [...shops.places, ...sports.places]) places.add(p);
 places.sort();
 const beaches = addBeaches(data, scene, [
@@ -499,7 +501,7 @@ const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
 const meets = UBC ? new Meets({ raceHud, scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 const lines = UBC ? new ParkourLines({ raceHud, scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
-K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live }));
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, wheel: emotes.open, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live }));
 dismissable($('toast'), undefined, false);
 dismissable($('race-card'), () => raceHud.close());
 const props = new Props({ scene, camera, sound });
@@ -732,10 +734,7 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'unstuck')) trav.unstuck();
   if (K.is(e, 'hold')) carry.toggle();
-  if (K.is(e, 'wave')) {
-    avatar.wave();
-    net.send('emote', 'wave');
-  }
+  if (K.is(e, 'wave')) emotes.play('wave');
   if (K.is(e, 'ready') && (meets.toggleReady() || lines.toggleReady())) return;
   if (K.is(e, 'flashlight')) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
@@ -1133,6 +1132,7 @@ function step(dt) {
   const mode = P.riding ? 'ride' : P.wallrun ? 'wallrun' : P.climbing || trav.mantle ? 'climb' : P.swimming ? 'swim' : !P.grounded && P.air > 0.12 ? 'air' : hs > 0.3 ? 'walk' : 'idle';
   if (drone.on && mode === 'idle' && photo.pose !== 'idle') P.posed = photo.pose;
   else if (meets.prep || lines.prep) P.posed = 'ready';
+  else P.posed = emotes.pose(mode);
   const G = P.posed && GAIT[P.posed];
   if (P.posed === 'wave' && avatar.waveT > 2.6) {
     avatar.wave();

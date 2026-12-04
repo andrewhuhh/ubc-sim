@@ -1,4 +1,4 @@
-// Guards for Ctrl as a game key (crouch, slide, drone down). Ctrl+W, Ctrl+T and Ctrl+N belong to the browser and
+// Guards for Ctrl as a game key (the emote wheel). Ctrl+W, Ctrl+T and Ctrl+N belong to the browser and
 // can't be cancelled from a page, so while the player is in the world a leave-site prompt stands between a crouched
 // W and a closed tab, and in fullscreen Keyboard Lock (Chromium) hands those combos to the game. Other Ctrl combos
 // are cancelled in the world, except the browser's reload and developer-tools shortcuts outside fullscreen.
