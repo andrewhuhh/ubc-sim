@@ -9,6 +9,7 @@ import { getFriends, postFriends, getMessages, postMessage, readMessages } from 
 import { econ } from './econ.js';
 import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
+import { fishRecords } from './fishboard.js';
 
 /** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
 async function session(request, env) {
@@ -69,6 +70,7 @@ const ROUTES = {
   'GET /api/casino': casinoSocket,
   'GET /api/race': raceSocket,
   'GET /api/race/board': raceBoard,
+  'GET /api/fish/records': fishRecords,
   'GET /api/friends': getFriends,
   'POST /api/friends': postFriends,
   'GET /api/messages': getMessages,

@@ -13,6 +13,7 @@ import { Coast } from './coast.js';
 import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
+import { SignBoard } from './signboard.js';
 import { FAB, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
 import { BOAT_FISH, offshoreZone } from './offshore.js';
 import { request } from '../../net/ledger.js';
@@ -35,6 +36,8 @@ const HANG = 0.55;
 const SHOW = new THREE.Vector3(0.48, 1.62, 0.18);
 const PERFECT = 0.95;
 const LINE_IN = 2;
+/** How near (m) a fishing sign must be to read it. */
+const SIGN_REACH = 2.5;
 /** How long a Fabled's breach lasts, and how long it lies at the surface after it is landed, in s. */
 const LEAP_FULL = 1.5, RELEASE = 7;
 const BUSY = new Set(['charge', 'flight', 'wait', 'bite', 'reel', 'ambush', 'retrieve', 'snag']);
@@ -196,6 +199,7 @@ export class Fishing {
     this.shade.visible = false;
     ctx.scene.add(this.shade);
     this.placeSpots();
+    this.board = new SignBoard({ player: ctx.player, weather: ctx.weather, book: () => this.book.data, resume: ctx.resume });
     this.buildHud();
     this.bindInput();
     this.attachNet(ctx.net);
@@ -265,7 +269,8 @@ export class Fishing {
       }
       zone.sign = best || { x: mx, z: mz, face: 0 };
     }
-    const signs = [...PONDS.map((zone) => zone.sign), ...(this.coast?.spots || [])];
+    const signs = [...PONDS.map((zone) => ({ ...zone.sign, zone })), ...(this.coast?.spots || []).map((s) => ({ ...s, zone: s.section }))];
+    this.spotSigns = signs.filter((s) => s.zone);
     for (const { x, z, face } of signs) {
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), face);
       m.compose(p.set(x, heightAt(x, z), z), q, s);
@@ -372,6 +377,18 @@ export class Fishing {
       if (this.state === 'charge') this.setState('idle');
     }
     this.touchHeld = false;
+  }
+
+  /** The nearest fishing sign within reach as an E candidate (main.js resolveTarget), or null with the rod out. */
+  signTarget(hint) {
+    if (this.equipped || this.board.open) return null;
+    const P = this.ctx.player.pos;
+    let best = null, bd = SIGN_REACH;
+    for (const s of this.spotSigns) {
+      const d = Math.hypot(s.x - P.x, s.z - P.z);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best && { key: best, x: best.x, z: best.z, prompt: [hint + ' Read sign', this.prompt].filter(Boolean).join(' · '), act: () => this.board.show(best) };
   }
 
   /** Live frenzies for the map and minimap. */
@@ -1046,6 +1063,7 @@ export class Fishing {
     this.updateRemote(dt);
     this.frenzies?.update(dt);
     if (!this.el.card.hidden && performance.now() > this.cardUntil) this.el.card.hidden = true;
+    this.board.update();
     if (!this.equipped) {
       this.zone = playing ? this.findZone() : null;
       return;
