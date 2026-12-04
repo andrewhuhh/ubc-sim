@@ -10,6 +10,7 @@ import { libraryMaterial } from '../buildings/materials.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
+import { prepareHaida, addHaida } from './haida.js';
 import { prepareBlvd, addBlvd } from './blvd.js';
 import { prepareThea, addThea } from './thea.js';
 import { prepareRecCentre, addRecCentre } from './reccentre.js';
@@ -206,6 +207,7 @@ addLandmarks.prepare = (data) => {
 
   prepareNitobe(data);
   prepareAsianGarden(data);
+  prepareHaida(data);
   plan.blvd = prepareBlvd(data);
   plan.thea = prepareThea(data);
   plan.rec = prepareRecCentre(data);
@@ -794,6 +796,7 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
   addArtworks({ data, group, paint });
+  addHaida({ data, group, paint });
 
   const up = new THREE.Vector3(0, 1, 0), ra = new THREE.Vector3(), rb = new THREE.Vector3(), rx = new THREE.Vector3(), ry = new THREE.Vector3(), rz = new THREE.Vector3();
   for (const r of data.roads) {

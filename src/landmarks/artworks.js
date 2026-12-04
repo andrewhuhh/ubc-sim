@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from '../world/terrain.js';
 import { stillWater } from '../render/water.js';
 import { colliders, ARCH, POST, RIM } from '../world/colliders.js';
+import { haidaPole } from './haida.js';
 import { libraryMaterial } from '../buildings/materials.js';
 
 export const ART_TYPES = new Set(['sculpture', 'statue', 'installation', 'artwork', 'totem_pole', 'attraction', 'monument', 'plaque', 'stone', 'bust']);
@@ -233,7 +234,7 @@ export function addArtworks({ data, group, paint }) {
   }
 
   for (const p of data.pois) {
-    if (!artPoi(p) || p.n === 'The Shadow' || p.n === 'Classical Toy Boat') continue;
+    if (!artPoi(p) || p.n === 'The Shadow' || p.n === 'Classical Toy Boat' || haidaPole(p)) continue;
     const name = p.n || '';
     const yawTo = (tx, tz) => Math.atan2(tx - p.x, tz - p.z);
     const wall = (max) => wallNear(buildings, p.x, p.z, max);
