@@ -294,7 +294,7 @@ export function guideBack(el) {
 export const guideUp = (el) => (el?.querySelector('[data-scene]') ? 'Tips' : null);
 
 export function mountGuide(el, topic) {
-  el.classList.add('tg', 'ui-print');
+  el.classList.add('tg');
   const group = groups.find((g) => g.topics.some(([id]) => id === topic));
   if (!group) {
     browse(el);
