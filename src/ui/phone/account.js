@@ -1,5 +1,6 @@
 // The account block in the phone's Settings (Online tab). A guest sees their name, sync status and the email form,
 // whose one-time link saves the guest's progress to that email or signs in to the account that already has it.
+// While online a guest's sync status reads "This browser only" (their session lives in this browser's cookie).
 // A signed-in player sees their email, sync status and Sign out, which starts this device over as a new guest.
 import { account, onAccount, requestLink } from '../../net/account.js';
 import { sync, onSync, signOut } from '../../net/saves.js';
@@ -58,7 +59,8 @@ export function mountAccount(pane, ctx) {
     const signedIn = !!account.email, offerLink = account.online && !signedIn;
     form.hidden = guest.hidden = !offerLink;
     who.textContent = account.email || 'Guest';
-    when.textContent = synced();
+    when.textContent = offerLink && sync.live ? 'This browser only' : synced();
+    when.classList.toggle('local', offerLink && sync.live);
     out.hidden = !signedIn || asking;
     ask.hidden = !signedIn || !asking;
     const text = said || (offerLink ? HINT : '');

@@ -130,6 +130,7 @@ import { Phone } from './ui/phone/phone.js';
 import { IntroVolume } from './ui/volume.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
+import { SaveNudge } from './ui/phone/savenudge.js';
 import { Tips } from './ui/tips.js';
 import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
@@ -555,7 +556,7 @@ function openPhone(app, direct = false) {
   if (!app && calls.call) app = 'call';
   else if (!app && coinFlip.cur?.dir === 'in' && coinFlip.cur.phase === 'ask') app = 'flip';
   if (app) phone.openApp(app, undefined, direct);
-  else phone.home();
+  else if (!phone.follow()) phone.home();
   if (held.open('phone')) phone.seen();
 }
 
@@ -1264,6 +1265,11 @@ setGear(() => gearOf((trying ?? myLook()).fit));
 saves.onReplace('wardrobe', (d) => { wardrobe.reload(d); charLook.sync(); });
 if (!wardrobe.owns(avatar.look.outfit)) updateLook({ outfit: 'none' });
 phone.addApp(settingsApp({ sync: syncMenu }));
+const saveNudge = new SaveNudge({
+  playing: () => state === 'play',
+  free: () => !focused() && !held.active && !raceHud.live && !raceHud.racing && !drone.on && !mp.chat.isOpen && !busyWith('driving', 'fishing', 'club', 'paintball', 'study', 'sport', 'table', 'parcel')(),
+  send: (note) => { phone.notify(note); toast(note.from + ': ' + note.text + (TOUCH ? '' : ' · ' + K.text('phone')), 6000); },
+});
 mountAccount(document.querySelector('[data-app="settings"] [data-pane="online"]'), { name: () => myLook().name, rename });
 const photo = new PhoneCamera({
   canvas, camera, drone, held, sound, lock: lockPointer,
@@ -1897,6 +1903,7 @@ function frame(now) {
     updatePrompt();
     hud.update(dt);
     tips.tick(dt);
+    saveNudge.tick(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside);
     waypoints.update(state === 'play');
     touch?.update();
