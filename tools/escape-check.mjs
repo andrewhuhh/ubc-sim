@@ -1,6 +1,6 @@
-// Esc stack ordering: the newest UI closes first, Settings (the base) runs only when nothing else is open,
-// and the browser's pointer-lock release is the Esc itself, so one press opens Settings. Also checks that no module reads Esc or
-// releases the pointer behind the stack's back.
+// The Esc state table (docs/ARCHITECTURE.md, Esc): every state x input cell core/escape.js owns, including
+// both orders of a pointer-lock release and its keydown. Also checks that no module reads Esc or releases the
+// pointer behind the stack's back.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,74 +23,62 @@ const press = (o = {}) => {
   const e = { code: 'Escape', repeat: false, target: null, preventDefault() {}, stopImmediatePropagation() {}, ...o };
   win.forEach((fn) => fn(e));
 };
-const browserUnlock = (keydown) => {
+const release = () => { document.pointerLockElement = null; doc.forEach((fn) => fn()); };
+// A locked player's Esc: the browser releases the pointer and may or may not send the keydown, before or after.
+const lockedEsc = (order) => {
   document.pointerLockElement = {};
-  if (keydown) press();
-  document.pointerLockElement = null;
-  doc.forEach((fn) => fn());
+  if (order === 'key-first') press();
+  release();
+  if (order === 'release-first') press();
 };
 const settings = () => log.push('settings');
-const shop = () => log.push('shop');
-const phone = () => log.push('phone');
-const popup = () => { log.push('popup?'); return false; };
-
+const entry = (name, passes = false) => () => { log.push(name); return passes ? false : undefined; };
+const shop = entry('shop');
+const phone = entry('phone');
+const popup = entry('popup?', true);
 setEscBase(settings);
-press();
-assert.deepEqual(take(), ['settings'], 'nothing open: Settings');
 
-pushEsc(shop);
-pushEsc(phone);
-press();
-assert.deepEqual(take(), ['phone'], 'newest UI closes first');
+const cell = async (name, setup, input, want) => {
+  setup?.();
+  await input();
+  assert.deepEqual(take(), want, name);
+  await settle();
+};
+const clear = () => { popEsc(shop); popEsc(phone); popEsc(popup); };
+
+// Bare gameplay (nothing on the stack).
+await cell('gameplay, free mouse, Esc: Settings', clear, () => press(), ['settings']);
+await cell('gameplay, locked, release only: Settings', clear, () => lockedEsc('none'), ['settings']);
+await cell('gameplay, locked, release then keydown: Settings once', clear, () => lockedEsc('release-first'), ['settings']);
+await cell('gameplay, locked, keydown then release: Settings once', clear, () => lockedEsc('key-first'), ['settings']);
+await cell('gameplay, held Esc repeats nothing', clear, () => press({ repeat: true }), []);
+await cell('gameplay, release the game asked for: nothing', clear, () => { document.pointerLockElement = {}; unlockPointer(); }, []);
+await cell('gameplay, release on focus loss: nothing', () => { clear(); document.focused = false; }, () => lockedEsc('none'), []);
+document.focused = true;
+
+// A UI open (any stack entry).
+await cell('UI open, Esc: the newest UI closes', () => { pushEsc(shop); pushEsc(phone); }, () => press(), ['phone']);
 popEsc(phone);
-press();
-assert.deepEqual(take(), ['shop'], 'then the one below, not Settings');
-
-pushEsc(popup);
-press();
-assert.deepEqual(take(), ['popup?', 'shop'], 'an entry that returns false passes Esc down');
-pushEsc(shop);
-press();
-assert.deepEqual(take(), ['shop'], 'pushing again moves an entry to the top');
+await cell('UI open, Esc again: the one below, not Settings', null, () => press(), ['shop']);
+await cell('UI open, locked, release only: ignored (the press frees the mouse)', null, () => lockedEsc('none'), []);
+await cell('UI open, locked, release then keydown: the keydown closes it once', null, () => lockedEsc('release-first'), ['shop']);
+await cell('UI open, locked, keydown then release: closes it once', null, () => lockedEsc('key-first'), ['shop']);
+await cell('an entry that returns false passes Esc down', () => pushEsc(popup), () => press(), ['popup?', 'shop']);
+await cell('pushing again moves an entry to the top', () => pushEsc(shop), () => press(), ['shop']);
 popEsc(shop);
-press();
-assert.deepEqual(take(), ['popup?', 'settings'], 'Settings only once every entry passes');
-popEsc(popup);
+await cell('Settings only once every entry passes', null, () => press(), ['popup?', 'settings']);
+clear();
 
-press({ repeat: true });
-assert.deepEqual(take(), [], 'a held Esc repeats nothing');
+// The last UI closes on a keydown and the release lands after it: the same press, so Settings stays shut.
+const closing = () => { log.push('phone'); popEsc(closing); };
+await cell('UI open, keydown closes the last UI, then a release: nothing more', () => pushEsc(closing), () => lockedEsc('key-first'), ['phone']);
+
+// Closing the phone re-locks the pointer; a held Esc's repeats then make the browser release it again. Still one press.
+await cell('UI open, held Esc closes it, the re-lock is released by a repeat: nothing more', () => pushEsc(closing), async () => { press(); document.pointerLockElement = {}; await settle(); press({ repeat: true }); release(); }, ['phone']);
 
 let blurred = false;
-press({ target: { tagName: 'INPUT', type: 'text', blur: () => { blurred = true; } } });
+await cell('a text field only loses focus', null, () => press({ target: { tagName: 'INPUT', type: 'text', blur: () => { blurred = true; } } }), []);
 assert.ok(blurred);
-assert.deepEqual(take(), [], 'a text field only loses focus');
-
-browserUnlock(false);
-assert.deepEqual(take(), ['settings'], 'pointer-lock release with nothing open opens Settings');
-press();
-assert.deepEqual(take(), [], 'a keydown landing after the release is the same press');
-await settle();
-browserUnlock(true);
-assert.deepEqual(take(), ['settings'], 'once, when the keydown also arrives');
-await settle();
-
-pushEsc(shop);
-browserUnlock(false);
-assert.deepEqual(take(), ['shop'], 'pointer-lock release closes the open UI, not Settings');
-await settle();
-browserUnlock(true);
-assert.deepEqual(take(), ['shop'], 'once, when the keydown also arrives');
-await settle();
-
-document.pointerLockElement = {};
-unlockPointer();
-assert.deepEqual(take(), [], 'a release the game asked for is not an Esc');
-
-document.focused = false;
-browserUnlock(false);
-assert.deepEqual(take(), [], 'losing focus is not an Esc');
-document.focused = true;
-popEsc(shop);
 
 const files = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? files(join(d, f)) : f.endsWith('.js') ? [join(d, f)] : []));
 const stray = [];

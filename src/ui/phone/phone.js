@@ -46,6 +46,7 @@ export class Phone {
     this.status = 'Loading…';
     this.waiting = false;
     this.fun = true;
+    this.direct = false;
     this.fp = null;
     this.named = false;
     this.page = 0;
@@ -104,7 +105,7 @@ export class Phone {
     onBag(sync);
     sync();
     for (const v of views) this.body.append(v);
-    q('.ph-homebar').addEventListener('click', () => this.home());
+    q('.ph-homebar').addEventListener('click', () => (this.direct ? this.ctx.putAway() : this.home()));
     this.el.inbox.addEventListener('click', () => this.drag.moved || this.openTray(!this.trayOn));
     q('.ph-grip').addEventListener('click', () => this.drag.moved || this.openTray(false));
     this.drag = {};
@@ -299,11 +300,13 @@ export class Phone {
     this.device.classList.toggle('scrolled', !!s && s.scrollTop > 0);
   }
 
-  openApp(id, topic) {
+  /** direct: opened straight from the game (Esc opens Settings this way), so Esc and the home bar put the phone away instead of going home. */
+  openApp(id, topic, direct = false) {
     const app = this.apps.get(id);
     if (!app) return;
     this.leave();
     this.app = id;
+    this.direct = direct;
     this.title.textContent = app.name;
     this.device.dataset.app = id;
     app.el.hidden = false;
@@ -318,6 +321,7 @@ export class Phone {
     if (this.screen === 'onboard') this.lend(false);
     const app = this.apps.get(this.app);
     this.app = null;
+    this.direct = false;
     delete this.device.dataset.app;
     if (!app) return;
     app.el.hidden = true;
@@ -374,7 +378,9 @@ export class Phone {
       return true;
     }
     if (this.screen !== 'app') return false;
-    if (!this.apps.get(this.app)?.back?.()) this.home();
+    if (this.apps.get(this.app)?.back?.()) return true;
+    if (this.direct) return false;
+    this.home();
     return true;
   }
 
