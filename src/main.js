@@ -196,6 +196,7 @@ const phone = new Phone({
   play: () => start(),
   openBag: () => held.open('inventory'),
   isOut: () => held?.active === 'phone',
+  putAway: () => held.close(),
   buzz: (n) => {
     const b = $('phone-btn');
     b.querySelector('.hud-dot').hidden = !n;
@@ -525,11 +526,11 @@ function lockIfFree() {
   if (state === 'play' && !busStops.open && !held?.active && !engaged.table()) lockPointer();
 }
 
-function openPhone(app) {
+function openPhone(app, direct = false) {
   if (state !== 'play') return;
   if (!app && calls.call) app = 'call';
   else if (!app && coinFlip.cur?.dir === 'in' && coinFlip.cur.phase === 'ask') app = 'flip';
-  if (app) phone.openApp(app);
+  if (app) phone.openApp(app, undefined, direct);
   else phone.home();
   if (held.open('phone')) phone.seen();
 }
@@ -572,7 +573,7 @@ function lockPointer() {
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement && held?.active) held.close();
 });
-setEscBase(() => { if (state === 'play') openPhone('settings'); });
+setEscBase(() => { if (state === 'play') openPhone('settings', true); });
 let worldDown = null;
 addEventListener('mousedown', (e) => {
   if (state !== 'play' || !held?.active || e.target !== canvas || held.objs.get(held.active).clicks) return;
@@ -588,7 +589,9 @@ addEventListener('mouseup', (e) => {
 const quick = new QuickCursor({ lock: lockPointer, canLock: () => state === 'play' && !study.active && !held?.active && !busStops.open && !mp.chat.isOpen && !killcam.active && !engaged.table() });
 
 canvas.addEventListener('click', () => {
-  if (state === 'play' && !busStops.open && !engaged.table() && !held.active && !document.pointerLockElement) lockPointer();
+  if (state !== 'play' || busStops.open || engaged.table() || held.active || document.pointerLockElement) return;
+  quick.free = false;
+  quick.relock();
 });
 
 let dragLook = null;
