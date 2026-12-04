@@ -192,6 +192,9 @@ export function act(action) {
   return run(action).r;
 }
 
+/** What an action would do to the shown economy now, without running or sending it (a sale's total before you confirm it). */
+export const preview = (action) => apply(clone(state), action, { now: Date.now(), rand: Math.random, gear: gear() });
+
 /**
  * Like act(), for actions the server rolls (a cast, a mushroom, a harvest): sends at once and resolves with
  * the server's result, or with the local prediction when the server can't be reached. Actions only the server
