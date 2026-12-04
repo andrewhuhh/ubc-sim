@@ -117,8 +117,8 @@ addLandmarks.prepare = (data) => {
       }
     }
     if (best) {
-      add(rect(best, -6, 6, -6, 6), 30, { st: 'gothic', y });
-      for (const [ds, dt] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(rect(best, ds * 6 - 1.4, ds * 6 + 1.4, dt * 6 - 1.4, dt * 6 + 1.4), 33.5, { st: 'gothic', y });
+      add(rect(best, -6, 6, -6, 6), 30, { st: 'gothic', y, mt: 'granite' });
+      for (const [ds, dt] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) add(rect(best, ds * 6 - 1.4, ds * 6 + 1.4, dt * 6 - 1.4, dt * 6 + 1.4), 33.5, { st: 'gothic', y, mt: 'granite' });
       iona.lh = 36;
     }
   }

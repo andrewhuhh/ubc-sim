@@ -79,6 +79,7 @@ export const FACADES = [
   { re: /^Carey Centre$/, mat: 'wood', windows: 'ribbon' },
   { re: /^Allard School of Law$/, mat: 'curtain' },
   { re: /^Chemistry Building$/, mat: 'stone', color: '#bab8b1' },
+  { re: /^Vancouver School of Economics$/, mat: 'stone', color: '#cfcfca' }, // Iona Building: commons.wikimedia.org/wiki/Category:Iona_Building
   { re: /^Irving K\. Barber Learning Centre$/, mat: 'curtain' },
   { re: /^Walter C\. Koerner Library$/, mat: 'stone', color: '#8f8b84', windows: 'ribbon' }, // granite podium: commons.wikimedia.org/wiki/File:Koerner_library_(UBC-2009).jpg
   { re: /^Chan Centre/, mat: 'metal-seam', color: '#b4b7b6' },
@@ -94,7 +95,7 @@ export const FACADES = [
   // From memory of the buildings, to photo-check: semi-permanent 1920s stucco, 1960s-70s precast and buff brick.
   { re: /^(Old Administration Building|Old Auditorium|Math Annex|Mathematics Building|Geography Building|Brock Hall|Stores Road Annex|Dorothy Somerset Studios|Public Safety Building)$/, mat: 'stucco' },
   { re: /^(Walter Gage Residence|Gage Apartments|Gordon B\. Shrum Building|Gordon Shrum Common Block|Medical Sciences Block C|Chemistry Physics Building|Biomedical Research Centre|Koerner Pavilion|Leon & Thea Koerner University Centre|War Memorial Gym)$/, mat: 'concrete-precast' },
-  { re: /^(MacLeod Building|Neville Scarfe Building|Education Library|Civil And Mechanical Engineering Building|Anthropology And Sociology Building|Frank Forward Building|Frederic Wood Theatre|Vancouver School of Economics)/, mat: 'brick-buff' },
+  { re: /^(MacLeod Building|Neville Scarfe Building|Education Library|Civil And Mechanical Engineering Building|Anthropology And Sociology Building|Frank Forward Building|Frederic Wood Theatre)/, mat: 'brick-buff' },
   { re: /^Totem Park/, mat: 'brick-red', color: '#8f6a52' },
   { re: /^Marine Drive/, mat: 'concrete-precast', windows: 'punched' },
   { re: /^(Fairview Crescent|Exchange Residence|Tapestry at Wesbrook|Ultima|Pathways|Vista Point)/, mat: 'fibre-cement' },
