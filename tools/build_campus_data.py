@@ -101,7 +101,8 @@ ROADS = {
 PATHS = {"footway": 2.6, "pedestrian": 7, "path": 2, "cycleway": 2.6, "steps": 2.6, "track": 3, "bridleway": 2}
 # Trails OSM doesn't have that a race course needs, kept like any other path: the singletrack from Iron Knee Trail to
 # Powerline Trail on the Pacific Spirit Gravel course (the two trails pass without a shared node).
-# OSM ways whose tags are missing what photos and sources show, merged over the OSM tags before anything reads them.
+# OSM ways whose tags are missing what photos and sources show, merged over the OSM tags before anything reads them;
+# a None value drops that tag.
 TAG_FIXES = {
     83429055: {"building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage East Tower: warm grey precast (photos)
     83429056: {"building:material": "concrete", "building:colour": "#b3ac9f"},  # Walter Gage South Tower
@@ -110,6 +111,7 @@ TAG_FIXES = {
     98837484: {"building:levels": "18"},  # Marine Drive Residence Building 1 (Simon K.Y. Lee HKU-UBC House): 18-storey tower (UBC LCA report, 2010)
     98837489: {"building:levels": "18"},  # Marine Drive Residence Building 4: 18-storey tower (same report)
     98837492: {"building:levels": "5"},  # Marine Drive Residence Building 2: the 5-storey podium (same report)
+    1414170847: {"landuse": None, "construction": None, "name": None},  # Jack Bell Building Renewal: reopened March 2026 (facilities.ubc.ca, Apr 17 2026)
 }
 AUTHORED_PATHS = [{"t": "path", "w": 2, "p": [1497.5, 1147.7, 1515, 1160, 1528, 1172, 1536, 1186, 1538, 1199.6], "s": "dirt"}]
 
@@ -1032,7 +1034,7 @@ def main():
     elements = json.loads(src.read_text())["elements"]
     for el in elements:
         if el["type"] == "way" and el["id"] in TAG_FIXES:
-            el["tags"] = {**el.get("tags", {}), **TAG_FIXES[el["id"]]}
+            el["tags"] = {k: v for k, v in {**el.get("tags", {}), **TAG_FIXES[el["id"]]}.items() if v is not None}
 
     global CLIP
     land = land_polygon(elements)
