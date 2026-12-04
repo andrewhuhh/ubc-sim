@@ -9,6 +9,7 @@ import { withGlass } from '../render/glass.js';
 import { tiled } from '../render/far.js';
 import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
+import { prepareThea, addThea } from './thea.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
 
@@ -210,6 +211,7 @@ addLandmarks.prepare = (data) => {
 
   prepareNitobe(data);
   prepareAsianGarden(data);
+  plan.thea = prepareThea(data);
 
   return {
     style: (b) => b.st || null,
@@ -883,6 +885,7 @@ export function addLandmarks({ data, group, paint }) {
     }
   }
 
+  const thea = plan.thea ? addThea(plan.thea, { M, T, group }) : null;
   for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
 
@@ -894,6 +897,7 @@ export function addLandmarks({ data, group, paint }) {
     setGlow(v) {
       clockFace.emissiveIntensity = v * 1.4;
       if (fountain) fountain.setGlow(v);
+      thea?.setGlow(v);
     },
     fountain: fountain && fountain.physics,
   };
