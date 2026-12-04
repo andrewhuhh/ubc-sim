@@ -1,12 +1,15 @@
 import { template } from '../templates.js';
 import { COLORS } from '../room.js';
 import { TYPES, vehicleGeometry } from '../../world/vehicles.js';
+import { baseOf, heightAt, GROUND } from '../../world/terrain.js';
+import { DECK, isDeck, deckTops } from '../../buildings/buildkit.js';
 
 // UBC parkades (North, West, Health Sciences, Thunderbird, Fraser River): open-sided concrete decks about 3 m apart
 // (2.0 m posted clearance), double-loaded stall rows on a column grid with downstand beams, a switchback ramp in the
 // first aisle, a stair and lift core in one corner, strip lights over the aisles and parked cars from the traffic fleet.
+// An open-deck parkade's shell (buildings.js) already draws the parapets, edge columns and upper decks, so the
+// interior walks on those decks and draws only the ground floor and what sits on the decks.
 
-const STOREY = 3.0;
 const BAY = 2.6;
 const DEPTH = 5.2;
 const AISLE = 6.6;
@@ -49,13 +52,24 @@ function pickCar(r) {
 
 template('parkade', (room, entry) => {
   const r = room.rand;
-  const n = Math.max(1, Math.floor((entry.H - 1.2) / STOREY));
-  room.levels = Array.from({ length: n }, (_, i) => i * STOREY);
+  const deck = isDeck(entry.b);
+  if (deck) {
+    // The ground floor sits on the shell's base so every level is one of its decks; the ground under the high side
+    // of a sloping site stays the floor there.
+    room.y = baseOf(entry.b) + 0.02;
+    room.H = entry.rec.H - room.y;
+    room.levels = [0, ...deckTops(entry.b).map((top) => top - 0.02)];
+    for (const d of room.doors) d.y = Math.max(room.y, heightAt(d.x + d.nx, d.z + d.nz) + GROUND);
+  } else room.levels = Array.from({ length: Math.max(1, Math.floor((entry.H - 1.2) / DECK)) }, (_, i) => i * DECK);
+  const n = room.levels.length;
   room.names = room.levels.map((_, i) => 'Level ' + (i + 1));
   const L = entry.frame.L, W = entry.frame.W, s0 = -L / 2 + 0.6, s1 = L / 2 - 0.6, t0 = -W / 2 + 0.6, t1 = W / 2 - 0.6;
   for (const d of room.doors) { d.w = Math.min(6, d.w * 2.5); d.panels = false; }
 
-  room.shell({ wall: C.wall, floor: C.deck, ceiling: C.ceiling, glass: false, band: (i, hh) => [1.05, hh - 0.55] });
+  if (deck) {
+    room.shell({ walls: false, floors: false });
+    room.levels.forEach((_, i) => room.slab(i, null, { color: C.deck, under: C.ceiling, draw: i === 0 }));
+  } else room.shell({ wall: C.wall, floor: C.deck, ceiling: C.ceiling, glass: false, band: (i, hh) => [1.05, hh - 0.55] });
 
   // Stall rows across t: [stall, aisle, stall] modules, back to back, centred in the deck.
   const mods = Math.max(1, Math.floor((t1 - t0) / (2 * DEPTH + AISLE)));
@@ -77,11 +91,12 @@ template('parkade', (room, entry) => {
   for (let i = 0; i < n; i++) {
     const y = room.ly(i), top = room.top(i), lc = LEVEL[i % LEVEL.length];
     room.label(i, [-L, L, -W, W], room.names[i]);
-    for (const [a0, a1] of aisles) room.box((sa + sb) / 2, (a0 + a1) / 2, y, sb - sa + 2 * END - 2, 0.01, a1 - a0, C.aisle);
+    for (const [a0, a1] of aisles) room.box((sa + sb) / 2, (a0 + a1) / 2, y, sb - sa + 2 * END - 2, 0.03, a1 - a0, C.aisle);
     const ramp = i + 1 < n ? rampAt(i) : null, rampBelow = i > 0 ? rampAt(i - 1) : null;
     if (ramp) {
       room.ramp([ramp[0], ramp[1], ra0 + 0.4, ra1 - 0.4], y, room.ly(i + 1), i % 2 ? '-s' : '+s', { color: C.aisle });
       room.hole(i + 1, [ramp[0], ramp[1], ra0 + 0.4, ra1 - 0.4]);
+      if (deck) room.cut([ramp[0], ramp[1], ra0 + 0.4, ra1 - 0.4], room.ly(i + 1) - 0.45, room.ly(i + 1) + 0.05);
       for (const t of [ra0 + 0.25, ra1 - 0.25]) room.box((ramp[0] + ramp[1]) / 2, t, y, ramp[1] - ramp[0], 0.25, 0.3, C.curb, { solid: false });
     }
     if (rampBelow) {
@@ -92,7 +107,7 @@ template('parkade', (room, entry) => {
       const near = row.aisle[0] === ra0;
       for (let k = 0; k <= bays; k++) {
         const s = sm + k * BAY;
-        room.box(s, (row.t0 + row.t1) / 2 + row.face * 0.6, y, 0.1, 0.012, DEPTH - 1.2, C.line);
+        room.box(s, (row.t0 + row.t1) / 2 + row.face * 0.6, y, 0.1, 0.035, DEPTH - 1.2, C.line);
         if (k === bays) break;
         const sc = s + BAY / 2;
         if (near && blocked(sc)) continue;

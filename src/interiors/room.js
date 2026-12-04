@@ -181,9 +181,9 @@ export class Room {
     if (solid && f && f[2] > 0) this.solid(s, t, this.ly(level) + y, this.ly(level) + y + f[2], f[0], f[1], rot);
   }
 
-  /** A walkable floor plate on level i covering rect [s0, s1, t0, t1], or the whole footprint when rect is null. */
-  slab(level, rect = null, { color = COLORS.tile, under = COLORS.ceiling, y = null } = {}) {
-    this.slabs.push({ level, rect, color, under, y: y ?? this.ly(level) });
+  /** A walkable floor plate on level i covering rect [s0, s1, t0, t1], or the whole footprint when rect is null; draw: false walks on a floor the shell already draws. */
+  slab(level, rect = null, { color = COLORS.tile, under = COLORS.ceiling, y = null, draw = true } = {}) {
+    this.slabs.push({ level, rect, color, under, y: y ?? this.ly(level), draw });
   }
 
   /** Cut a rect out of level i's slabs (stairwells, ramps, atriums). */
@@ -229,12 +229,15 @@ export class Room {
     }
   }
 
-  /** Perimeter walls on every level (door gaps on the ground floor, window bands above sills), and every floor slab. */
-  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null } = {}) {
-    const r = this.ring, n = r.length / 2;
+  /**
+   * Perimeter walls on every level (door gaps on the ground floor, window bands above sills), and every floor slab.
+   * walls: false and floors: false leave them to a shell that already draws them (the parkade's open decks).
+   */
+  shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true } = {}) {
+    const r = this.ring, n = walls ? r.length / 2 : 0;
     const list = levels ?? this.levels.map((_, i) => i);
     for (const i of list) {
-      this.slab(i, null, { color: floor, under: ceiling });
+      if (floors) this.slab(i, null, { color: floor, under: ceiling });
       for (let k = 0; k < n; k++) {
         const a = k * 2, b = ((k + 1) % n) * 2;
         const len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
@@ -245,7 +248,7 @@ export class Room {
         this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 ? w : null });
       }
     }
-    this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });
+    if (floors) this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });
   }
 
   /** Straight stairs from level i up to level i + 1 inside rect, rising toward dir (+s, -s, +t, -t). */
@@ -358,6 +361,7 @@ export class Room {
     group.position.set(this.o.x, this.y, this.o.z);
     group.rotation.y = -this.o.a;
     for (const sl of this.slabs) {
+      if (!sl.draw) continue;
       const shape = new THREE.Shape();
       const pts = sl.rect ? [sl.rect[0], sl.rect[2], sl.rect[1], sl.rect[2], sl.rect[1], sl.rect[3], sl.rect[0], sl.rect[3]] : this.ring;
       for (let i = 0; i < pts.length; i += 2) (i ? shape.lineTo : shape.moveTo).call(shape, pts[i], pts[i + 1]);

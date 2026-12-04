@@ -8,6 +8,15 @@ export const SHINGLE_ATTRS = { position: 3, normal: 3, color: 3, aWall: 2 };
 
 export const SOLIDS = { list: null };
 
+/** Open parkade decks: buildings.js draws them and the parkade interior walks on the same planes. */
+export const DECK = 3.0;
+export const isDeck = (b) => b.k === 'parking' || b.a === 'parking';
+/** Each upper deck's walking surface above the building's base, lowest first. */
+export function deckTops(b) {
+  const m = b.m || 0, n = Math.max(1, Math.floor((b.H - 1.2) / DECK));
+  return Array.from({ length: n - 1 }, (_, k) => m + (k + 1) * DECK - 0.06);
+}
+
 export function solidRing(ring, inset, thick, y0, y1) {
   const list = SOLIDS.list;
   if (!list) return;

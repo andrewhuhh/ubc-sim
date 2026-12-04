@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { paintMaterial } from '../render/paint.js';
 import { STEP } from '../world/physics.js';
 import { heightAt, baseOf, GROUND } from '../world/terrain.js';
-import { colliders, ARCH } from '../world/colliders.js';
+import { colliders, ARCH, MESH, SOLID } from '../world/colliders.js';
 import { own, release } from '../world/owner.js';
 import { bindings as K } from '../core/bindings.js';
 import { typeOf, layoutFor } from './templates.js';
@@ -267,7 +267,7 @@ export class Interiors {
       e.levels = room.levels;
       this.frames(room);
       const group = room.finish();
-      return { e, key, room, group, doors: room.doors.map((d) => ({ ...d, k: 0 })), cuts: room.cuts, spots: room.spots, y: e.y };
+      return { e, key, room, group, doors: room.doors.map((d) => ({ ...d, k: 0 })), cuts: room.cuts, spots: room.spots, y: room.y };
     });
     st.panels = new THREE.InstancedMesh(this.panelGeo, this.mats.panel, Math.max(1, st.doors.length * 2));
     st.panels.frustumCulled = false;
@@ -275,6 +275,8 @@ export class Interiors {
     this.scene.add(st.group);
     e.rec.open = true;
     e.rec.doors = st.doors;
+    st.knocked = new Set();
+    this.clearDoors(st);
     e.spots = st.spots;
     this.open.set(e.rec, st);
     this.posePanels(st, 0);
@@ -325,7 +327,29 @@ export class Interiors {
     st.panels.instanceMatrix.needsUpdate = true;
   }
 
+  /**
+   * The shell's own colliders (parkade parapets, plinths and trims, streamed in with its cell) stand across a door the
+   * interior opened; set them aside while it is open. Called again on refresh, as cells stream colliders back in.
+   */
+  clearDoors(st) {
+    for (const d of st.doors) {
+      const hw = d.w / 2 - 0.1, x0 = d.x - Math.abs(d.ex) * hw - 1, x1 = d.x + Math.abs(d.ex) * hw + 1, z0 = d.z - Math.abs(d.ez) * hw - 1, z1 = d.z + Math.abs(d.ez) * hw + 1;
+      colliders.query(x0, z0, x1, z1, (c) => {
+        if (!(c.f & MESH) || c.y1 < d.y - 0.3 || c.y0 > d.y + d.h - 0.3) return;
+        for (const u of [-hw, 0, hw]) {
+          for (const v of [-0.6, 0, 0.6]) {
+            if (!colliders.inside(c, d.x + d.ex * u + d.nx * v, d.z + d.ez * u + d.nz * v)) continue;
+            colliders.knock(c);
+            st.knocked.add(c);
+            return;
+          }
+        }
+      }, SOLID);
+    }
+  }
+
   close(st) {
+    for (const c of st.knocked) colliders.restore(c);
     for (const fn of this.listeners.close) fn(st.e, st);
     release(st.key);
     colliders.remove(st.key);
@@ -351,6 +375,7 @@ export class Interiors {
       if (d < OPEN_R && this.entry(rec)) want.push([d, rec]);
     });
     for (const st of [...this.open.values()]) if (st.e !== this.inside && this.dist(st.e.rec, pos) > CLOSE_R) this.close(st);
+    for (const st of this.open.values()) this.clearDoors(st);
     want.sort((a, b) => a[0] - b[0]);
     for (const [d, rec] of want) {
       if (this.open.size >= MAX_OPEN) {
@@ -366,7 +391,7 @@ export class Interiors {
   stateAt(x, y, z) {
     for (const st of this.open.values()) {
       const [s, t] = st.room.local(x, z);
-      if (y > st.y - 1.5 && y < st.y + st.e.H && st.room.inside(s, t)) return [st, s, t];
+      if (y > st.y - 1.5 && y < st.y + st.room.H && st.room.inside(s, t)) return [st, s, t];
     }
     return null;
   }

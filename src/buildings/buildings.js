@@ -4,7 +4,7 @@ import { GLASS, GLASS_GLSL, glassEmission } from '../render/glass.js';
 import { obb, at } from '../landmarks/landmarks.js';
 import { pointInRing } from '../world/physics.js';
 import { isClear } from '../world/clear.js';
-import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts } from './buildkit.js';
+import { Acc, rng, toRing, signedArea, offsetRing, insetRing, fillRing, band, innerWall, box, geometryFrom, normalOf, UP, DOWN, WALL_ATTRS, TRIM_ATTRS, SHINGLE_ATTRS, SOLIDS, solidRing, roofParts, DECK, isDeck } from './buildkit.js';
 import { colliders, ARCH, MESH, BRUSH } from '../world/colliders.js';
 import { tag } from '../world/props.js';
 import { TriBVH } from '../render/raymesh.js';
@@ -67,8 +67,6 @@ const WHITE = new THREE.Color('#ffffff');
 const AWNINGS = ['#8c2f2a', '#2f5d4a', '#23405f', '#b5822a', '#4a4a4a', '#7a3b5c', '#2d6f73'].map((c) => new THREE.Color(c));
 const BANDS = ['#2b2f33', '#e8e4da', '#3b2f2a', '#1f3a52', '#5b1f1f', '#d9d2c3'].map((c) => new THREE.Color(c));
 
-const STOREY = 3.0;
-const isDeck = (b) => b.k === 'parking' || b.a === 'parking';
 
 function styleFor(b, r, home) {
   if (isDeck(b)) return 'standard';
@@ -689,12 +687,12 @@ function campusRoof(rec) {
 
 // A parkade's open decks: a spandrel band at every deck edge with open gaps between, the slabs behind and a column every few metres.
 function openDecks(out, W, T, b, outer, holes, F, inside) {
-  const m = b.m || 0, H = b.H, n = Math.max(1, Math.floor((H - 1.2) / STOREY));
+  const m = b.m || 0, H = b.H, n = Math.max(1, Math.floor((H - 1.2) / DECK));
   const cap = inside.clone().multiplyScalar(1.15), under = inside.clone().multiplyScalar(0.6);
   for (const ring of [outer, ...holes]) {
     parapet(out, W, ring, m, 1.05, F, inside, cap, 0.05);
-    for (let i = 1; i < n; i++) parapet(out, W, ring, m + i * STOREY - 0.55, 1.6, F, inside, cap, 0.05);
-    const lid = m + n * STOREY - 0.55;
+    for (let i = 1; i < n; i++) parapet(out, W, ring, m + i * DECK - 0.55, 1.6, F, inside, cap, 0.05);
+    const lid = m + n * DECK - 0.55;
     if (H - lid > 0.6) parapet(out, W, ring, lid, H - lid, F, inside, cap, 0.05);
     for (let i = 0; i < ring.length; i++) {
       const p = ring[i], q = ring[(i + 1) % ring.length], e = edgeFrame(p, q);
@@ -706,7 +704,7 @@ function openDecks(out, W, T, b, outer, holes, F, inside) {
     }
   }
   for (let i = 1; i <= n; i++) {
-    const y = i < n ? m + i * STOREY : H;
+    const y = i < n ? m + i * DECK : H;
     if (i < n) fillRing(T, outer, holes, y - 0.06, inside);
     fillRing(T, outer, holes, y - 0.36, under, DOWN);
   }
