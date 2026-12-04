@@ -60,6 +60,7 @@ import { REC_PLACES, TRAIL6 } from './activities/rec/recdata.js';
 import { Meets } from './activities/races/meets.js';
 import { MEET_PLACES } from './activities/races/coursedata.js';
 import { ParkourLines } from './activities/races/lines.js';
+import { RaceHud } from './ui/racehud.js';
 import { nearLine } from './activities/races/racerules.js';
 import { ZONES } from './activities/fishing/fishzones.js';
 import { RODS } from './activities/fishing/roddata.js';
@@ -464,7 +465,8 @@ const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, a
 const fungi = new Fungi({ renderer, scene, player: P, interiors, physics, surface, sound, toast, net, chat: mp.chat, areas: data.areas, roads: data.roads, trees: data.trees, weather: weatherKind, interact: () => K.hint('interact') });
 const farming = new Farming({ renderer, scene, camera, player: P, interiors, physics, surface, trees: data.trees, farmRing: farmPlan?.ring ?? [], open: openGround, sound, toast, tips, net, chat: mp.chat, weather: weatherKind, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport'), spawnWine: (spawn) => fungi.spawnCultivated(spawn), held: () => carry.entry, interactHint: () => K.hint('interact'), plantHint: () => K.hint('plant') });
 const seats = new Seats({ player: P, avatar, physics, interiors, paintball, sound, state: () => state, get clubs() { return clubs; }, get fishing() { return fishing; }, vehicleDist: () => drive.dist, bikeNear: () => bike.out && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 });
-const clubs = UBC ? new Clubs({ scene, camera, player: P, physics, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
+const raceHud = new RaceHud();
+const clubs = UBC ? new Clubs({ raceHud, scene, camera, player: P, physics, paintball, fishing, sound, toast, tips, net, chat: mp.chat, mapTiles, state: () => state, yields: () => !!P.driving, avatar, cam, interiors, hour: hourSetting, dress: updateLook }) : NO_CLUBS;
 const farm = UBC ? new Farm({ plan: farmPlan, world, scene, camera, player: P, interiors, sound, toast, state: () => state, busy: busyWith('club', 'fishing', 'paintball', 'seated', 'seatNear', 'driving', 'vehicleNear', 'table', 'held', 'parcel', 'study', 'sport'), bikeNear: () => bike.out && !P.riding && Math.hypot(bike.pos.x - P.pos.x, bike.pos.z - P.pos.z) < 2.8 && Math.abs(bike.pos.y - P.pos.y) < 1.5 }) : NO_FARM;
 const shops = UBC ? new Shops({ scene, camera, player: P, open: openGround, mapTiles, sound, tips, weather: weatherKind, state: () => state, rodBought: (rod) => fishing.bought(rod), busy: busyWith('club', 'fishing', 'paintball', 'seated', 'driving', 'table', 'held', 'parcel', 'study', 'sport') }) : NO_SHOPS;
 const carry = new Carry({ avatar, models: fishing.models, net, players: mp.players, toast, busy: () => P.riding || P.swimming || busyWith('driving', 'paintball', 'table', 'fishing', 'club', 'held', 'parcel', 'study', 'sport')() });
@@ -478,11 +480,11 @@ const beaches = addBeaches(data, scene, [
 const southShore = UBC ? addSouthShore(scene, shops.list.map((s) => [s.x, s.z, 9])) : null;
 const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
-const meets = UBC ? new Meets({ scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
-const lines = UBC ? new ParkourLines({ scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
-K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby || !!lines.lobby }));
+const meets = UBC ? new Meets({ raceHud, scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
+const lines = UBC ? new ParkourLines({ raceHud, scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live }));
 dismissable($('toast'), undefined, false);
-dismissable($('run'), () => { if (meets.result) meets.result.until = 0; if (lines.result) lines.result.until = 0; $('run').hidden = true; });
+dismissable($('race-card'), () => raceHud.close());
 const props = new Props({ scene, camera, sound });
 const drive = new Driving({
   props,
@@ -1784,6 +1786,7 @@ function frame(now) {
   prof.lap('transit');
   meets.update(dt);
   lines.update(dt);
+  raceHud.update(state === 'play' && K.held(keys, 'abandon'));
   prof.lap('races');
   wildlife.update(dt, P.pos, lit.day, interiors.inside);
   prof.lap('wildlife');
