@@ -17,7 +17,7 @@ import { PONDS, ZONES } from './fishzones.js';
 import { SNAG, sitOf, snagAt, biteAt, rhythmOf, freeMs } from './tackle.js';
 import { FrenzyView } from './frenzyview.js';
 import { SignBoard } from './signboard.js';
-import { FAB, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
+import { FAB, VEILED, newFabledFight, stepFabled, phaseOf, fabledNotice } from './fabled.js';
 import { BOAT_FISH, offshoreZone } from './offshore.js';
 import { request } from '../../net/ledger.js';
 import { serverNow, account } from '../../net/account.js';
@@ -702,7 +702,8 @@ export class Fishing {
   }
 
   onFight(ev, m) {
-    if (ev in ALERTS) this.alert(ev === 'phase' ? (m.fab ? phaseOf(m) : PHASES[m.phase]) + '!' : ALERTS[ev], ALERT_KIND[ev] || ev);
+    const named = !m.fab || namedLoss(this.book.data, m.fab, m.seen);
+    if (ev in ALERTS) this.alert(ev === 'phase' ? (m.fab ? phaseOf(m, named) : PHASES[m.phase]) + '!' : (!named && VEILED[ev]) || ALERTS[ev], ALERT_KIND[ev] || ev);
     switch (ev) {
       case 'coil':
       case 'thrash':
@@ -1514,7 +1515,7 @@ export class Fishing {
     if (el.alert.textContent && performance.now() > this.alertUntil) el.alert.textContent = '';
     el.reel.style.setProperty('--t', m.tension.toFixed(3));
     el.pips.forEach((p, i) => p.classList.toggle('on', i < m.phase));
-    if (m.phase) el.phaseName.textContent = m.fab ? phaseOf(m) : PHASES[m.phase];
+    if (m.phase) el.phaseName.textContent = m.fab ? phaseOf(m, namedLoss(this.book.data, m.fab, m.seen)) : PHASES[m.phase];
     if (m.fab) {
       for (const [k, on] of [['ink', m.ink > 0], ['sound', m.phase === 2], ['band', m.band], ['wrong', m.wrong], ['against', m.against], ['coil', !!m.coil], ['thrash', m.thrash > 0]]) el.reel.classList.toggle(k, on);
       el.pull.style.transform = 'rotate(' + (m.show * 55).toFixed(1) + 'deg)';

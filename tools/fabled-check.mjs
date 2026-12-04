@@ -3,8 +3,8 @@
 // each signature move, the payout and trophy, the notebook staying blank until one is caught, and the telegraphs.
 import assert from 'node:assert/strict';
 import { FABLED, FABLED_ODDS } from '../src/activities/fishing/fableddata.js';
-import { FAB, SIGNS, FABLED_FIGHT, fabledAt, fabledOf, newFabledFight, stepFabled, fabledPar, phaseOf, fabledNotice } from '../src/activities/fishing/fabled.js';
-import { LOOT, BY_ID, TIERS, TIER_COLORS, AMBUSH, pool, catchOf, parOf, gradeOf, seeded, newFight, stepFight } from '../src/activities/fishing/fishloot.js';
+import { FAB, SIGNS, FABLED_FIGHT, fabledAt, fabledOf, newFabledFight, stepFabled, fabledPar, phaseOf, fabledNotice, VEILED } from '../src/activities/fishing/fabled.js';
+import { LOOT, BY_ID, TIERS, TIER_COLORS, AMBUSH, pool, catchOf, parOf, gradeOf, seeded, newFight, stepFight, namedLoss } from '../src/activities/fishing/fishloot.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { ROD } from '../src/activities/fishing/roddata.js';
 import { apply, fresh, LINE } from '../src/economy/actions.js';
@@ -222,6 +222,19 @@ assert.deepEqual(fabledNotice('on', 'Ana', 'caddy', 'Tower Beach'), ['Ana', ' ha
 assert.equal(fabledNotice('won', 'Ana', 'kraken', 'Acadia Beach')[2].text, 'English Bay Kraken');
 assert.equal(fabledNotice('lost', 'Ana', 'oldjaws', 'Wreck Beach')[0].color, TIER_COLORS[5]);
 assert.equal(fabledNotice('on', 'Ana', 'lingcod', 'Tower Beach'), null);
+const unseen = (m) => namedLoss({ species: {}, total: 0 }, m.fab, m.seen);
+for (const f of FABLED) {
+  const m = newFabledFight(catchOf(f.id, f.kg[0]), () => 0.5), veil = Object.values(VEILED).join(' ');
+  m.phase = 3;
+  assert.equal(phaseOf(m, unseen(m)), VEILED.sign, f.name + ' hides its signature stage before a breach');
+  assert.equal(phaseOf(m, namedLoss({ species: { [f.id]: { n: 1 } }, total: 1 }, f.id, m.seen)), SIGNS[f.sign], f.name + ' names it once caught before');
+  assert.ok(!Object.values(SIGNS).some((s) => veil.includes(s)) && !/coil|unwound|ink\b|bit/i.test(veil), 'no veiled alert names a move');
+  Object.assign(m, { phase: 4, run: 0, runIn: 0.01 });
+  for (let i = 0; i < 40 && !m.seen; i++) stepFabled(m, 0.05, false, 0, () => 0.5);
+  assert.ok(m.seen, f.name + ' breaching marks the fight');
+  m.phase = 3;
+  assert.equal(phaseOf(m, unseen(m)), SIGNS[f.sign], f.name + ' names it after a breach');
+}
 assert.deepEqual(fabledNotice('lost', 'Ana', null, 'Wreck Beach'), ['Something enormous', ' got away from ', 'Ana', ' at Wreck Beach'], 'an unnamed loss');
 assert.equal(fabledNotice('on', 'Ana', null, 'Wreck Beach'), null);
 const empty = { species: {}, total: 0 }, caught = { species: { oldjaws: { n: 1 } }, total: 1 }, jaws = { id: 'oldjaws', zone: 'wreck', hk: 1 };
