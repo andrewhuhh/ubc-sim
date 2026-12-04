@@ -15,6 +15,11 @@ export function loaded() {
   document.getElementById('backdrop').classList.add('ready');
 }
 
+/** Fades the backdrop still out over the live title shot, keeping the title. */
+export function reveal() {
+  document.getElementById('backdrop')?.classList.add('live');
+}
+
 export async function fetchRelease(url) {
   const res = await fetch(url);
   if (res.status !== 410) return res;

@@ -13,7 +13,7 @@ export class HttpError extends Error {
 export function json(body, status = 200, headers = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-UBCSim-Protocol': String(PROTOCOL), ...headers },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-UBCSim-Protocol': String(PROTOCOL), 'X-Server-Time': String(Date.now()), ...headers },
   });
 }
 

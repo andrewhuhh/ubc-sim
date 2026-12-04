@@ -1,13 +1,14 @@
 // The Near me app (Tab): everyone in your room, in three groups: friends, strangers in view (nearest first) and
 // everyone else from the region's player list (net/everyone.js), with add-friend and message.
 import { ICONS } from './icons.js';
+import { icon } from '../kit/icons.js';
 import { face, paintFaces } from '../face.js';
 import { roomList } from '../../net/everyone.js';
 import { RT } from '../../net/protocol.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
-const btn = (act, code, text, extra = '') => '<button type="button" class="ui-btn sm" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
+const btn = (act, code, text, extra = '', cls = 'sm') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '"' + extra + '>' + text + '</button>';
 const BUSY = new Set(['ride', 'sit', 'drive']);
 const byDist = (a, b) => a.d - b.d || a.name.localeCompare(b.name);
 
@@ -36,7 +37,7 @@ export function nearApp({ mp, social, player, message, toast }) {
       const rel = social.relation(p.code);
       const acts = !p.code || !social.ready ? '' :
         (rel === 'friend' ? '' : rel === 'outgoing' ? btn('add', p.code, 'Requested', ' disabled') : btn(rel === 'incoming' ? 'accept' : 'add', p.code, rel === 'incoming' ? 'Accept' : 'Add')) +
-        btn('message', p.code, 'Message');
+        btn('message', p.code, icon('message-square', 'sm'), ' aria-label="Message" title="Message"', 'icon sm');
       const info = [p.d < Infinity ? (p.far ? '~' : '') + fmtDist(p.d) : '', p.busy ? 'busy' : '', p.away ? 'away' : ''].filter(Boolean).join(' · ');
       return '<li class="ui-row' + (rel === 'friend' ? ' friend' : '') + '">' + face(p.look, p.name) + '<span class="fr-name"><b>' + esc(p.name) + '</b><small>' + info + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };

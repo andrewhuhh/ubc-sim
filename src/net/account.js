@@ -17,7 +17,7 @@ export function onAccount(fn) {
   return () => listeners.delete(fn);
 }
 
-/** The server's clock in ms (frenzies and breaches run on it), fed by API answers' Date headers and the casino socket. */
+/** The server's clock in ms (frenzies and breaches run on it), fed by API answers' X-Server-Time stamps and the casino socket. */
 export const serverNow = () => serverClock.now();
 
 /** Calls the API. Resolves with { status, ok, data }; rejects only when the request can't be made. */
@@ -30,8 +30,9 @@ export async function call(method, path, body, headers = {}) {
     headers: { 'X-UBCSim-Protocol': String(PROTOCOL), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const date = Date.parse(res.headers.get('Date') || '');
-  if (date) serverClock.sample(sent, date + 500, Date.now(), 500);
+  const stamp = Number(res.headers.get('X-Server-Time')), date = Date.parse(res.headers.get('Date') || '');
+  if (stamp > 0) serverClock.sample(sent, stamp, Date.now());
+  else if (date) serverClock.sample(sent, date + 500, Date.now(), 500);
   const data = /json/.test(res.headers.get('Content-Type') || '') ? await res.json().catch(() => null) : null;
   return { status: res.status, ok: res.ok && !!data, data };
 }

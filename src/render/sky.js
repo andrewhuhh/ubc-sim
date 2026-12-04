@@ -8,6 +8,7 @@ import { updateAtmosphere } from './atmosphere.js';
 import { updateWeathering } from './weathering.js';
 import { createMotes } from './motes.js';
 import { updateGlass } from './glass.js';
+import { PAINT } from './paint.js';
 
 const DEG = Math.PI / 180;
 const LAT = 49.2605;
@@ -36,6 +37,12 @@ const DIM = { clear: 0, cloudy: 0.35, fog: 0.5, rain: 0.15, snow: 0.15 };
 const RAIN = new THREE.Color('#b9c9d8');
 const SPARSE = 0.45, CLEAR = 2;
 const COVER = { clear: 0.46, cloudy: 0.85, fog: 0.8, rain: 0.85, snow: 0.82 };
+const AMB = STYLE.ambient;
+const lerp = (a, b, t) => a + (b - a) * t;
+const retint = (c, hue, k) => {
+  const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722, h = hue.r * 0.2126 + hue.g * 0.7152 + hue.b * 0.0722;
+  return h > 1e-4 ? c.lerp(hue.multiplyScalar(l / h), k) : c;
+};
 const saturate = (c, k) => {
   const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
   return c.setRGB(Math.max(0, l + (c.r - l) * k), Math.max(0, l + (c.g - l) * k), Math.max(0, l + (c.b - l) * k));
@@ -300,9 +307,16 @@ export class Sky {
     renderer.shadowMap.autoUpdate = intensity > 0.005;
     this.light.position.copy(focus).addScaledVector(lightDir, 300);
     this.light.target.position.copy(focus);
-    this.hemi.color.copy(PAL.hemiNight).lerp(PAL.hemiDay, day);
-    this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, day);
-    this.hemi.intensity = (0.95 + 0.1 * day + over * 0.25 * day) * look.hemi;
+    const hemi = (0.95 + 0.1 * day + over * 0.25 * day) * look.hemi;
+    const level = lerp(lerp(AMB.level.night, AMB.level.day, day), AMB.level.dusk, 1 - Math.min(1, Math.abs(e) / 0.2));
+    const snow = blend(mix, { snow: 1 }), glow = (1 - day) * (1 + AMB.glowCloud * over);
+    const skyCol = this.hemi.color.copy(PAL.hemiNight).lerp(PAL.hemiDay, day);
+    retint(skyCol, tmp.copy(U.top.value).lerp(U.horizon.value, 0.5), AMB.follow).add(tmp.copy(AMB.glow).multiplyScalar(glow));
+    this.hemi.groundColor.copy(PAL.groundNight).lerp(PAL.groundDay, day)
+      .add(tmp.copy(this.light.color).multiplyScalar((this.light.intensity * Math.max(lightDir.y, 0) * AMB.bounce * (1 + AMB.snow * snow)) / hemi))
+      .add(tmp.copy(AMB.glow).multiplyScalar(glow * AMB.glowGround * (1 + AMB.snow * snow)));
+    this.hemi.intensity = hemi * level;
+    PAINT.uLampBounce.value.set(AMB.lamp, AMB.lampReach);
     renderer.toneMappingExposure = (0.9 + (1 - day) * 0.4) * look.exposure;
 
     this.dome.position.copy(camera.position);

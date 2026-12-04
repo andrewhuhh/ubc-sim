@@ -15,6 +15,7 @@ const FUN_STEP = 3;
 const NOTES = 4;
 const TREND = 12;
 const COLS = 4;
+const MIN_SCALE = 0.85;
 const DOCK = ['camera', 'settings', 'map', 'friends'];
 const SKY = { clear: 'sun', cloudy: 'cloud', rain: 'cloud-rain', storm: 'cloud-lightning', snow: 'cloud-snow', fog: 'cloud-fog' };
 const PAYS = {
@@ -64,7 +65,7 @@ export class Phone {
       '<div class="ph-lock-foot"><button type="button" class="ph-go" data-go="play"></button><div class="ph-wait"><i></i></div><p class="ph-keys"><kbd data-act="forward">W</kbd><kbd data-act="left">A</kbd><kbd data-act="back">S</kbd><kbd data-act="right">D</kbd> move · <kbd data-act="map">M</kbd> map · <kbd data-act="phone">N</kbd> phone</p></div></section>',
       '<section class="ph-onboard" data-screen="onboard"></section>',
       '<section class="ph-home" data-screen="home"><div class="ph-pages"></div><div class="ph-pagedots" aria-hidden="true"></div><div class="ph-dock"></div></section>',
-      '<section class="ph-app" data-screen="app"><header class="ph-app-head"><h2 class="ph-title"></h2></header><div class="ph-edge">' + fade + '</div><div class="ph-app-body"></div><button type="button" class="ph-homebar" aria-label="Home"><i></i></button></section>',
+      '<section class="ph-app" data-screen="app"><header class="ph-app-head"><button type="button" class="ph-up">' + icon('chevron-left') + '<span>Home</span></button><h2 class="ph-title"></h2></header><div class="ph-edge">' + fade + '</div><div class="ph-app-body"></div><button type="button" class="ph-homebar" aria-label="Home"><i></i></button></section>',
       '<div class="ph-tray" aria-label="Notifications"><div class="ph-tray-body"><h3 class="ui-h">Recent activity</h3><ol class="ph-notes ui-group"></ol><p class="ph-empty">Nothing new</p></div><button type="button" class="ph-grip" aria-label="Close notifications"><i></i></button></div>',
       '</div>',
       hand('ph-hand'),
@@ -78,6 +79,7 @@ export class Phone {
     this.tray = q('.ph-tray');
     this.body = q('.ph-app-body');
     this.title = q('.ph-app-head .ph-title');
+    this.upLabel = q('.ph-up span');
     this.onboardEl = q('.ph-onboard');
     this.widgets = document.createElement('div');
     this.widgets.className = 'ph-widgets';
@@ -108,6 +110,8 @@ export class Phone {
     sync();
     for (const v of views) this.body.append(v);
     q('.ph-homebar').addEventListener('click', () => (this.direct ? this.ctx.putAway() : this.home()));
+    q('.ph-up').addEventListener('click', () => this.up());
+    new MutationObserver(() => this.crumb()).observe(this.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     this.el.inbox.addEventListener('click', () => this.drag.moved || this.openTray(!this.trayOn));
     q('.ph-grip').addEventListener('click', () => this.drag.moved || this.openTray(false));
     this.drag = {};
@@ -139,6 +143,27 @@ export class Phone {
     vv?.addEventListener('resize', fit);
     vv?.addEventListener('scroll', fit);
     if (vv) fit();
+    this.k = 1;
+    const css = getComputedStyle(document.documentElement), px = (v) => parseFloat(css.getPropertyValue(v));
+    const [w, h, gap, edge] = ['--ui-phone-w', '--ui-phone-h', '--ui-s7', '--ui-s4'].map(px);
+    const scale = () => {
+      this.k = Math.min(1, Math.max(MIN_SCALE, (innerHeight - gap) / h), (innerWidth - edge) / w);
+      this.root.style.setProperty('--ph-k', this.k.toFixed(3));
+    };
+    addEventListener('resize', scale);
+    scale();
+  }
+
+  /** The top-left back: up one level inside an app that has sub-pages (its up() names the parent), else home. */
+  up() {
+    if (this.screen !== 'app') return;
+    if (this.apps.get(this.app)?.back?.()) return this.crumb();
+    this.home();
+  }
+
+  crumb() {
+    const label = (this.screen === 'app' && this.apps.get(this.app)?.up?.()) || 'Home';
+    if (this.upLabel.textContent !== label) this.upLabel.textContent = label;
   }
 
   addApp(app) {
@@ -228,7 +253,7 @@ export class Phone {
     let dx = 0;
     this.swiped = false;
     const move = (ev) => {
-      dx = ev.clientX - x0;
+      dx = (ev.clientX - x0) / this.k;
       if (!this.swiping && Math.abs(dx) < 6) return;
       this.swiping = this.swiped = true;
       this.pager.classList.add('drag');
@@ -254,7 +279,7 @@ export class Phone {
     let y = base;
     this.drag = { moved: false };
     const move = (ev) => {
-      const dy = ev.clientY - y0;
+      const dy = (ev.clientY - y0) / this.k;
       if (!this.drag.moved && Math.abs(dy) < 6) return;
       this.drag.moved = true;
       y = Math.max(0, Math.min(h, base + dy));
@@ -316,6 +341,7 @@ export class Phone {
     this.body.scrollTop = 0;
     this.scrolled();
     app.onOpen?.(topic);
+    this.crumb();
   }
 
   leave() {
@@ -389,7 +415,10 @@ export class Phone {
       return true;
     }
     if (this.screen !== 'app') return false;
-    if (this.apps.get(this.app)?.back?.()) return true;
+    if (this.apps.get(this.app)?.back?.()) {
+      this.crumb();
+      return true;
+    }
     if (this.direct) return false;
     this.home();
     return true;

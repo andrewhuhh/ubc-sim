@@ -20,6 +20,8 @@ Sky and light colours live in `STYLE.palette`; `sky.js` blends them every frame 
 | Night | `#0b1430` | `#243352` | moon `#b4c6ec` | `#52668f` / `#2b3328` |
 | Overcast | toward grey `#9aa3ab` (day) or `#1f2633` (night) | grey | dimmed | +25% sky |
 
+The hemisphere is the sky and bounce light, tuned in one place, `STYLE.ambient`. Its sky colour takes half the live sky's hue at the palette's brightness. Its ground colour adds sunlight (or moonlight) bounced off the ground, and more of it under snow. At night the city's sky glow is added, and cloud strengthens it, so overcast and rainy nights read lighter. Its strength is scaled per time of day (`level`: day, dusk, night). Street lamps also bounce a share of their baked light (`lamp`) onto any face within `lampReach` metres of the ground. None of this adds a light.
+
 Seasons tint plants and ground only (`render/foliage.js`); they don't change the sky palette. Materials stay mid-saturation: base albedo between about 0.15 and 0.75 in linear value, and no fully saturated primaries outside signage, flowers and paint splats.
 
 ## Contrast and post
