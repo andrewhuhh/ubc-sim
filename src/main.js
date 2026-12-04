@@ -1206,7 +1206,8 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
 const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
 const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
 const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
-Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry });
+const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
+Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry, sellAt: openSell });
 Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry, hold: (e) => carry.hold(e) });
 Object.assign(farming.ctx, { canvas, model: itemModel });
 shops.attachNet?.(net);
@@ -1243,6 +1244,7 @@ const inventory = new Inventory({
   openBox: (id) => { if (held.swap('parcels')) parcels.prepare(id); },
   quote: (list) => shops.bagQuote?.(list) ?? null,
   sell: (key, all) => shops.sellFromBag?.(key, all),
+  sellMany: (uids) => shops.sellList?.(uids),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
   locker: () => (units.atLocker && keyOpens() ? { items: home().items, cap: UNIT[home().unit].locker } : null),
   tools: () => [
@@ -1317,7 +1319,7 @@ const coinFlip = new CoinFlip({
   name: (code) => social.name(code) || peerBy(code)?.name,
   changed: () => flipScreen.draw(),
   show: () => { if (held.active === 'phone') phone.openApp('flip'); },
-  notify: (t) => { phone.notify(t); if (held.active !== 'phone') toast(t + ' · ' + K.hint('phone'), 3000); },
+  notify: (t) => { phone.notify(t); if (held.active !== 'phone') toast(t + (TOUCH ? '' : ' · ' + K.text('phone')), 3000); },
 });
 const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, done: () => { if (phone.app === 'flip') phone.home(); } });
 phone.addApp(flipScreen);

@@ -32,6 +32,7 @@ const nudges = {
   snag: () => 'Snagged! ' + (TOUCH ? 'Drag the view side to side to pull free, or put the rod away to cut the line.' : 'Sweep the view side to side to pull free, or press ' + K.hint('rod') + ' to cut the line.'),
   fabled: () => 'A Fabled has five stages. Keep it in the bar and sweep the rod against its pull with ' + (TOUCH ? 'the stick' : K.hint('left') + ' ' + K.hint('right')) + '. Pointing with it stalls the reel and strains the line.',
   research: () => 'Researchers pay the most for photos of Epic and Legendary fish. Each one stays for a while, then moves on.',
+  locks: () => 'Locked items never sell. Fabled trophies lock on their own; the lock at the top sets what else locks as it arrives.',
   gear: () => 'Worn clothing adds its stats. Two pieces of one set from Uncommon add a bonus, four from Rare add a perk. An outfit works only when worn alone.',
   kick: () => 'Run into the ball to dribble. ' + (TOUCH ? 'Tap the ball button' : K.bound('kick').length ? 'Press ' + K.hint('kick') + ' or click' : 'Click') + ' to kick, and hold to kick harder.',
   shoot: () => 'On the court you dribble. Look at the hoop and hold ' + (TOUCH ? 'the ball button' : K.bound('kick').length ? K.hint('kick') + ' or the mouse' : 'the mouse') + ', then let go on the white mark.',
