@@ -130,6 +130,7 @@ function wear(mat, skin) {
       .replace('#include <color_fragment>', LIB_COLOR)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( libH > 0.0 ) normal = lookBump( -vViewPosition, normal, vec2( dFdx( libH ), dFdy( libH ) ) );');
   };
-  mat.customProgramCacheKey = () => (skin ? 'paint-library' : 'paint-library-attr');
+  const key = mat.customProgramCacheKey() + (skin ? '-library' : '-library-attr');
+  mat.customProgramCacheKey = () => key;
   return mat;
 }
