@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook } from '../src/net/protocol.js';
+import { RT, CHAT, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
+import { hasSlur } from '../src/net/chatfilter.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { PAINTBALL_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL, WALLRUN } from '../src/player/movedata.js';
@@ -58,6 +59,11 @@ const GAME_NAMES = new Set(Object.values(ROOM_NEWS.games));
  */
 const FRENZY_LATE = 60000;
 const FRENZY_AHEAD = 7200000;
+/** Chat counts (no text) go to D1's chat_counts one row per room and hour, written when the hour turns, the room empties or the alarm runs. */
+const HOUR = 3600000;
+/** Room chat: CHAT.burst lines, then CHAT.rate a second, with CHAT.slack for jitter; a line over CHAT.max is dropped. */
+const CHAT_BURST = CHAT.burst + 1;
+const CHAT_MS = 1000 / (CHAT.rate * CHAT.slack);
 /** Movement modes that mark a player busy in the room's player list. */
 const BUSY = new Set(['ride', 'sit', 'drive', 'study']);
 
@@ -80,6 +86,9 @@ export class Region extends DurableObject {
     this.feed = [];
     this.newsTimer = null;
     this.census = null;
+    this.room = '';
+    this.chatCount = null;
+    ctx.blockConcurrencyWhile(async () => { this.chatCount = (await ctx.storage.get('chatCount')) ?? null; });
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
       if (a?.tid) this.add(ws, a);
@@ -91,7 +100,7 @@ export class Region extends DurableObject {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
     if (this.conns.size >= RT.regionMax) return new Response('region full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
-    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), at: Date.now(), hello: null };
+    const att = { tid: this.allocTid(), account: request.headers.get('X-Account') || '', code: request.headers.get('X-Code') || '', name: decodeURIComponent(request.headers.get('X-Name') || ''), room: cleanRoom(request.headers.get('X-Room')) || '', at: Date.now(), hello: null };
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(att);
     this.add(server, att);
@@ -113,7 +122,8 @@ export class Region extends DurableObject {
     const now = Date.now();
     const c = { ws, tid: a.tid, account: a.account, code: a.code || '', at: a.at, hello: null, id: '', name: cleanName(a.name) || '', pos: null, pending: [], view: new Set(), seenBy: new Set(), tokens: BURST, filled: now,
       mv: null, jumps: { at: now, left: JUMPS.burst }, trips: { at: now, left: TRAVEL.burst }, travel: null, fire: {}, shots: new Map(), hp: null, flags: {},
-      away: 0, listing: false, asks: { at: now, left: RT.census.asks } };
+      away: 0, listing: false, asks: { at: now, left: RT.census.asks }, chat: { at: now, left: CHAT_BURST } };
+    if (a.room) this.room = a.room;
     this.conns.set(c.tid, c);
     this.byWs.set(ws, c);
     if (a.hello) this.setHello(c, a.hello);
@@ -142,7 +152,7 @@ export class Region extends DurableObject {
   }
 
   keep(c) {
-    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, at: c.at, hello: c.hello }); } catch {}
+    try { c.ws.serializeAttachment({ tid: c.tid, account: c.account, code: c.code, name: c.name, room: this.room, at: c.at, hello: c.hello }); } catch {}
   }
 
   /**
@@ -231,8 +241,10 @@ export class Region extends DurableObject {
       if (target) this.text(c, ['+', to, target.hello, 0, target.code]);
     } else if (kind === 't') {
       if (!to && Number.isFinite(msg[1]) && Number.isFinite(msg[2]) && draw(c.trips, TRAVEL.burst, TRAVEL.ms, Date.now())) c.travel = { x: msg[1], z: msg[2], at: Date.now() };
-    } else if (kind === 'e' && msg[1] === 'roster') {
+    } else if (kind === 'e' && (msg[1] === 'roster' || msg[1] === 'unsent')) {
       return;
+    } else if (kind === 'e' && msg[1] === 'chat') {
+      if (!to) this.chat(c, msg, Date.now());
     } else if (kind === 'e' && COMBAT.has(msg[1])) {
       if (PAINTBALL_OPEN) this.combat(c, msg[1], msg[2], Date.now());
     } else if (kind === 'a') {
@@ -247,6 +259,48 @@ export class Region extends DurableObject {
     } else if (kind === 'v') {
       if (target && c.pos && target.pos && dist2(c.pos, target.pos) < RT.voice * RT.voice) this.text(target, [c.tid, msg]);
     }
+  }
+
+  /**
+   * A room chat line: dropped when it is not a string, runs over CHAT.max or the sender's bucket, and dropped with an
+   * 'unsent' notice to the sender alone when it carries a slur. Only the counts are kept, never the text.
+   */
+  chat(c, msg, now) {
+    const text = msg[2];
+    if (typeof text !== 'string' || !text || [...text].length > CHAT.max) return this.countChat(now, false);
+    if (!draw(c.chat, CHAT_BURST, CHAT_MS, now)) {
+      this.flag(c, 'chat', { burst: CHAT_BURST });
+      return this.countChat(now, false);
+    }
+    if (hasSlur(text)) {
+      this.text(c, [0, ['e', 'unsent']]);
+      return this.countChat(now, false);
+    }
+    this.countChat(now, true);
+    const out = JSON.stringify([c.tid, ['e', 'chat', text], [c.id, c.name, c.code]]);
+    for (const o of this.conns.values()) if (o !== c && o.hello) this.send(o, out);
+  }
+
+  /** Counts one chat line, sent or dropped, in the current hour, writing the last hour's counts first when it has turned. */
+  countChat(now, sent) {
+    const hour = Math.floor(now / HOUR) * HOUR;
+    if (this.chatCount && this.chatCount.hour !== hour) this.flushChat();
+    const n = (this.chatCount ||= { hour, sent: 0, dropped: 0 });
+    if (sent) n.sent++;
+    else n.dropped++;
+    this.ctx.storage.put('chatCount', n);
+  }
+
+  /** Adds the held chat counts to their room and hour in D1 and forgets them. */
+  flushChat() {
+    const n = this.chatCount;
+    if (!n) return;
+    this.chatCount = null;
+    this.ctx.storage.delete('chatCount');
+    const write = this.env.DB.prepare('INSERT INTO chat_counts (room, hour, sent, dropped) VALUES (?, ?, ?, ?) ON CONFLICT (room, hour) DO UPDATE SET sent = sent + excluded.sent, dropped = dropped + excluded.dropped')
+      .bind(this.room || '?', n.hour, n.sent, n.dropped).run().catch((err) => console.error('chat counts', err));
+    this.ctx.waitUntil?.(write);
+    return write;
   }
 
   fanout(c, out) {
@@ -476,6 +530,7 @@ export class Region extends DurableObject {
     const due = starting(last, now);
     if (due.length) await this.ctx.storage.put('frenzyAt', due.at(-1).start);
     for (const f of due) this.announce({ kind: 'frenzy', id: f.id, start: f.start });
+    if (this.chatCount && this.chatCount.hour !== Math.floor(now / HOUR) * HOUR) await this.flushChat();
     await this.armFrenzy();
   }
 
@@ -680,6 +735,7 @@ export class Region extends DurableObject {
     }
     for (const tid of c.view) this.conns.get(tid)?.seenBy.delete(c.tid);
     if (c.hello) this.queueRoster(c, false);
+    if (!this.conns.size) this.flushChat();
     this.schedule();
   }
 

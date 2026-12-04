@@ -44,10 +44,11 @@ export class RemotePlayers {
     this.hidden = null;
     this.veil = null;
     this.isFriend = () => false;
+    this.muted = () => false;
     this.seatOf = null;
     net.on('leave', (peer) => this.remove(peer.id));
     net.on('emote', (data, from) => {
-      if (typeof data === 'string') this.entries.get(from)?.avatar.emote(data);
+      if (typeof data === 'string' && !this.muted(from)) this.entries.get(from)?.avatar.emote(data);
     });
     net.on('profile', (peer) => {
       const e = this.entries.get(peer.id);
@@ -79,6 +80,12 @@ export class RemotePlayers {
     this.entries.delete(id);
     this.said.get(id)?.el.remove();
     this.said.delete(id);
+  }
+
+  /** Takes down a player's speech bubble at once. */
+  hush(id) {
+    const b = this.said.get(id);
+    if (b) b.until = 0;
   }
 
   say(id, text) {

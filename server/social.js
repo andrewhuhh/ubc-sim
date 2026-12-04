@@ -1,4 +1,5 @@
-import { SOCIAL, cleanCode, cleanMessage } from '../src/net/protocol.js';
+import { SOCIAL, CHAT, cleanCode, cleanMessage } from '../src/net/protocol.js';
+import { hasSlur } from '../src/net/chatfilter.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 
@@ -175,6 +176,7 @@ export async function postMessage(request, env) {
   const body = await readJson(request);
   const text = cleanMessage(body?.body);
   if (!text) throw new HttpError(400, 'bad_message');
+  if (hasSlur(text)) throw new HttpError(422, 'not_sent');
   const myCode = await ensureCode(env, me);
   const them = await byCode(env, body.to);
   if (them.id === me) throw new HttpError(400, 'self');
@@ -199,4 +201,24 @@ export async function readMessages(request, env) {
   const them = await byCode(env, body?.with);
   await env.DB.prepare('UPDATE messages SET read_at = ? WHERE to_id = ? AND from_id = ? AND read_at IS NULL').bind(Date.now(), me, them.id).run();
   return json({ ok: true });
+}
+
+/**
+ * POST /api/report: { code, lines }. Reports a player: up to CHAT.reportLines room chat lines from them, as the
+ * reporter's client saw them, and the newest CHAT.reportDms direct messages between the two, read here. One row
+ * goes to anomalies (kind 'chat_report', the reporter's account, the reported player under `about`).
+ */
+export async function postReport(request, env) {
+  const { accountId: me } = await requireSession(env, request);
+  const body = await readJson(request);
+  const them = await byCode(env, body?.code);
+  if (them.id === me) throw new HttpError(400, 'self');
+  const now = Date.now();
+  if ((await count(env, "SELECT COUNT(*) AS n FROM anomalies WHERE account_id = ? AND kind = 'chat_report' AND at > ?", me, now - HOUR)) >= CHAT.reportsPerHour) throw new HttpError(429, 'rate_limited');
+  const lines = (Array.isArray(body.lines) ? body.lines : []).slice(-CHAT.reportLines).filter((l) => typeof l === 'string').map((l) => [...l.replace(/[\u0000-\u001f\u007f]/g, ' ')].slice(0, CHAT.max).join(''));
+  const dms = await env.DB.prepare('SELECT from_id, body, created_at FROM messages WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?) ORDER BY id DESC LIMIT ?')
+    .bind(me, them.id, them.id, me, CHAT.reportDms).all();
+  const detail = { about: them.id, code: them.code, name: them.name, lines, dms: dms.results.reverse().map((r) => ({ from: r.from_id === me ? 'reporter' : 'reported', body: r.body, at: r.created_at })) };
+  await env.DB.prepare('INSERT INTO anomalies (account_id, kind, detail, at) VALUES (?, ?, ?, ?)').bind(me, 'chat_report', JSON.stringify(detail), now).run();
+  return json({ ok: true }, 201);
 }

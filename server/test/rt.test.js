@@ -112,7 +112,7 @@ describe('realtime regions', () => {
     b.send(0, ['e', 'emote', 'wave']);
     b.send(0, ['e', 'chat', 'hi all']);
     await until(() => far.text.find((m) => m[1]?.[1] === 'chat'));
-    expect(far.text.find((m) => m[1]?.[1] === 'chat')).toEqual([b.tid, ['e', 'chat', 'hi all'], ['id-Bo', 'Bo']]);
+    expect(far.text.find((m) => m[1]?.[1] === 'chat')).toEqual([b.tid, ['e', 'chat', 'hi all'], ['id-Bo', 'Bo', a.text.find((m) => m[0] === '+' && m[1] === b.tid)[4]]]);
     await until(() => a.text.find((m) => m[1]?.[1] === 'emote'));
     expect(far.text.some((m) => m[1]?.[1] === 'emote')).toBe(false);
 
