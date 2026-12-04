@@ -680,8 +680,8 @@ export function addLandmarks({ data, group, paint }) {
     } else if (p.t === 'cairn') {
       colliders.cyl(p.x, p.z, /engineer/i.test(name) ? 0.75 : 1.1, gy - 0.2, gy + (/engineer/i.test(name) ? 2.5 : 3.4), POST);
       if (/engineer/i.test(name)) {
-        mesh(new THREE.CylinderGeometry(0.45, 1.0, 2.5, 3), M('#b8312f', { flatShading: true }), T(p.x, gy + 1.25, p.z, Math.PI));
-        const E = merge(mats.white);
+        mesh(new THREE.CylinderGeometry(0.45, 1.0, 2.5, 3), M('#f2f0ea', { flatShading: true }), T(p.x, gy + 1.25, p.z, Math.PI));
+        const E = merge(M('#b8312f'));
         for (let k = 0; k < 3; k++) {
           const F = T(p.x, gy, p.z, (k * Math.PI * 2) / 3).multiply(T(0, 1.4, 0.35, 0, -0.11));
           E.add(box(0.09, 0.62, 0.04), F.clone().multiply(T(-0.17, 0, 0)));

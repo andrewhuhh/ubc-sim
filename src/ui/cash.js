@@ -1,4 +1,4 @@
-// The wallet under the minimap. It shows the balance the server last confirmed (net/ledger.js), so a predicted
+// The wallet under the minimap, hidden while the balance is $0. It shows the balance the server last confirmed (net/ledger.js), so a predicted
 // spend the server refuses never flashes up, and counts to each new balance with a +/− delta beside it. While a casino
 // round is still playing out (holdWallet) it stays put and counts to the server's value when the round lands.
 import { confirmed, onConfirmed } from '../net/ledger.js';
@@ -20,9 +20,11 @@ export function cash(cents) {
 export class Cash {
   constructor(el) {
     el.innerHTML = '<b>' + icon('wallet', 'sm') + '<span></span></b><i hidden></i>';
+    this.card = el.firstChild;
     this.num = el.firstChild.lastChild;
     this.delta = el.lastChild;
     this.cents = this.shown = confirmed().wallet.cents;
+    this.card.hidden = !this.cents;
     this.sum = 0;
     this.num.textContent = cash(this.shown);
     this.delta.addEventListener('animationend', () => {
@@ -39,6 +41,7 @@ export class Cash {
     this.sum += cents - this.cents;
     this.from = this.shown;
     this.cents = cents;
+    this.card.hidden = !cents;
     this.t0 = performance.now();
     const d = this.delta;
     d.textContent = this.sum ? (this.sum > 0 ? '+' : '−') + cash(Math.abs(this.sum)) : '';

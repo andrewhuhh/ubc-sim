@@ -45,10 +45,17 @@
     </div>
     <button id="call-chip" class="ui-chip sm" type="button" hidden><i></i><b></b><span></span></button>
     <div id="voice-me" class="ui-chip sm" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="voice-bars"><i></i><i></i><i></i></span><span>Talking</span></div>
-    <div id="run" class="ui-card" hidden>
-      <div class="run-head"><span id="run-name"></span><b id="run-time"></b></div>
-      <ol id="run-list" class="ui-list"></ol>
-      <div id="run-foot"></div>
+    <div id="race-card" class="ui-card" hidden>
+      <div class="rc-head"><span id="rc-name"></span><b id="rc-time"></b></div>
+      <ol id="rc-list" class="ui-list"></ol>
+      <div id="rc-foot"></div>
+      <div id="rc-quit" class="race-quit"></div>
+    </div>
+    <div id="race-run" class="ui-hudtext" hidden>
+      <span id="rr-name"></span>
+      <b id="rr-time"></b>
+      <ol id="rr-list"></ol>
+      <div id="rr-quit" class="race-quit"></div>
     </div>
     <div id="location" class="ui-hudtext"><b id="location-name">UBC Point Grey</b><span id="location-sub">Campus</span></div>
     <div id="prompt" class="ui-prompt" hidden></div>
@@ -56,6 +63,7 @@
     <div id="tip-stack" aria-live="polite"></div>
     <div id="chat"><ol id="chat-log"></ol><input id="chat-input" class="ui-input" autocomplete="off" spellcheck="false" placeholder="Say something to everyone here · Enter to send, Esc to cancel"></div>
     <canvas id="minimap"></canvas>
+    <kbd id="map-key" class="ui-key xs ink hud-key" data-act="map">M</kbd>
     <div id="cash" class="ui-hudtext" role="status" aria-label="Wallet"></div>
     <div id="speedo" class="ui-hudtext"><b>0</b><span>km/h</span></div>
     <div id="fps" class="ui-hudtext" hidden></div>

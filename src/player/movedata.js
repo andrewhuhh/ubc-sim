@@ -14,11 +14,12 @@ export const GAIT = {
 /**
  * Running on the ground. Sprinting reaches walking pace as quickly as walking does, then closes the rest of the gap to
  * sprint speed like a car pulling away: fast at first, tapering toward the top, with time constant `build` s (GAIT).
- * Speed above what the input asks for bleeds off at `coast` m/s² while still pushing and `brake` m/s² with none, both
- * scaled by the surface grip over `grip`. Momentum is only kept moving off within `turn` (cosine) of the current
- * heading; a sharper turn sheds it and builds again from walking pace.
+ * Speed above what the input asks for bleeds off at `coast` m/s² while still pushing, scaled by the surface grip over
+ * `grip`. With no input the player stops on `stop` times the surface grip, and a landing with no input keeps only
+ * `plant` of its ground speed. Momentum is only kept moving off within `turn` (cosine) of the current heading; a
+ * sharper turn sheds it and builds again from walking pace.
  */
-export const RUN = { coast: 6, brake: 18, grip: 14, turn: 0.7 };
+export const RUN = { coast: 6, stop: 1.6, plant: 0.25, grip: 14, turn: 0.7 };
 /**
  * Wall-running: a jump or fall that meets a wall side-on (velocity within `angle` rad of the wall, over `enter` m/s across
  * the ground) keeps `carry` of its velocity along the wall. Holding forward runs toward where the camera looks on the

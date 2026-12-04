@@ -59,6 +59,9 @@ export function crossing(a, b, g) {
   return t;
 }
 
+/** Each race start as [x, z, r] circles for world/clear.js keepClear, so the crowd's spots and generated dressing stay off it. */
+export const raceKeep = () => COURSES.flatMap((c) => (c.cue ? [[c.cue[0], c.cue[1], 6]] : c.meet ? [[c.meet[0], c.meet[1], 4]] : []));
+
 /** The parkour lines as segments [ax, az, bx, bz], start to finish, for nearLine. */
 const LINES = COURSES.filter((c) => c.kind === 'parkour').flatMap((c) => c.gates.slice(1).map((g, i) => {
   const a = c.gates[i], [ax, az] = Array.isArray(a) ? a : [a.x, a.z], [bx, bz] = Array.isArray(g) ? g : [g.x, g.z];

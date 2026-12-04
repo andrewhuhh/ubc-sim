@@ -11,6 +11,8 @@ import { bindings as K } from '../../core/bindings.js';
 import { Racing } from '../races/racing.js';
 import { icon } from '../../ui/kit/icons.js';
 import { account } from '../../net/account.js';
+import { raceCue } from '../../audio/racecues.js';
+import { Beam } from '../races/beam.js';
 
 const ROUTES = { team: { id: 'stormwall', name: 'Storm the Wall' }, iron: { id: 'stormiron', name: 'Storm the Wall, Iron Person' } };
 const SIGN_R = 2.4, POOL_R = 3.5, STATION_R = 8, HAUL = { team: 1.1, iron: 1.6 };
@@ -69,7 +71,8 @@ export class StormWall {
     this.propMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
     this.faceMat = paintMaterial(new THREE.MeshStandardMaterial({ map: wallTexture(), roughness: 0.9 }));
     this.bannerMat = readable(paintMaterial(new THREE.MeshStandardMaterial({ map: bannerTexture(), roughness: 0.8, side: THREE.DoubleSide })));
-    this.materials = [this.propMat, this.faceMat, this.bannerMat];
+    this.beam = new Beam(ctx.scene);
+    this.materials = [this.propMat, this.faceMat, this.bannerMat, this.beam.mat];
     this.build();
     this.crew = new Crew(ctx, this.people());
     this.materials.push(...this.crew.materials);
@@ -292,7 +295,10 @@ export class StormWall {
     const p = this.prompt;
     if (!p) return false;
     if (this.run && this.atWall && this.run.wall) this.haul();
-    else if (this.racing.lobby && this.atStation && !this.racing.lobby.wait && !this.racing.lobby.busy) this.racing.toggleReady();
+    else if (this.racing.lobby && this.atStation && !this.racing.lobby.wait && !this.racing.lobby.busy) {
+      const was = this.racing.ready;
+      if (this.racing.toggleReady()) raceCue(this.ctx.sound, was ? 'unready' : 'ready');
+    }
     else if (!this.run && !this.racing.lobby && this.near(this.signs.team, SIGN_R)) this.join('team');
     else if (!this.run && !this.racing.lobby && this.near(this.signs.iron, SIGN_R)) this.join('iron');
     else this.crew.talk();
@@ -303,7 +309,7 @@ export class StormWall {
     this.ui.hideCard();
     this.mode = mode;
     this.racing.join(ROUTES[mode]);
-    this.ctx.clubSound.tone('sine', 520, 660, 0.12, 0.03);
+    raceCue(this.ctx.sound, 'join');
   }
 
   haul() {
@@ -370,7 +376,7 @@ export class StormWall {
       const pid = r.racers.get(id)?.pid;
       if (id !== r.me && pid) this.ctx.net?.send('stormleg', { at: r.at, leg }, pid);
     }
-    this.ctx.clubSound.tone('square', 1320, 1320, 0.12, 0.05);
+    raceCue(this.ctx.sound, leg === 'run' ? 'last' : 'gate');
   }
 
   stroke() {
@@ -387,13 +393,14 @@ export class StormWall {
     r.t = Math.max(0, (now - r.at) / 1000);
     if (now < r.at) {
       const left = Math.ceil((r.at - now) / 1000);
-      if (left !== r.last && left > 0 && left <= 3) { r.last = left; this.ui.flash(String(left), 900); this.ctx.clubSound.beep(880, 0.15); }
+      if (left !== r.last && left > 0 && left <= 3) { r.last = left; this.ui.flash(String(left), 900); raceCue(this.ctx.sound, 'beep'); }
       return;
     }
     if (!r.started) {
       r.started = true;
       this.ui.flash('Go!', 700);
-      this.ctx.clubSound.tone('square', 2600, 2400, 0.4, 0.06);
+      raceCue(this.ctx.sound, 'whistle');
+      this.crew.say(this.crew.npcs[0], 'Go!', 1500);
     }
     this.cover();
     if (!r.leg) {
@@ -428,6 +435,7 @@ export class StormWall {
       while (r.gi < r.gates.length && passes(r.prev, pos, r.gates[r.gi])) {
         r.gi++;
         if (r.gi < r.gates.length) this.ctx.clubSound.tone('square', 990, 990, 0.06, 0.03);
+        this.beam.flash();
       }
     } else if (r.prev && !ok && Math.hypot(pos.x - r.prev.x, pos.z - r.prev.z) > 0.05) this.warn(r.leg === 'bike' ? 'Ride the bike leg · ' + K.text('bike') + ' at the rack' : 'On foot for the ' + LEG_NAME[r.leg].toLowerCase());
     r.prev = pos;
@@ -456,7 +464,7 @@ export class StormWall {
     if (!r || r.mine.some((l) => !r.done.has(l)) || r.fin != null) return;
     r.fin = t;
     r.splits.push([LEG_NAME.wall, t - r.legAt]);
-    this.ctx.sound.chime?.([523, 659, 784, 1047]);
+    raceCue(this.ctx.sound, 'finish');
     this.crew.say(this.team.pull[1], r.mode === 'iron' ? 'Iron Person over the wall!' : 'Over! Who is still down there?', 3200);
   }
 
@@ -497,6 +505,7 @@ export class StormWall {
     if (record) {
       this.best[key] = { t: mine, splits: r.splits };
       saveBest(key === 'iron' ? 'ubcsim.stormiron' : 'ubcsim.stormteam', this.best[key]);
+      if (prev != null) raceCue(this.ctx.sound, 'best');
     }
     const place = board.findIndex((b) => b.you) + 1;
     this.ui.showCard('<div class="cc-head"><span class="ui-chip sm">UBC Rec</span><b>' + (r.mode === 'iron' ? 'Iron Person' : esc(r.team?.name || 'Storm the Wall')) + '</b></div>'
@@ -521,6 +530,7 @@ export class StormWall {
     this.run = null;
     this.mode = null;
     this.loaned = false;
+    raceCue(this.ctx.sound, 'quit');
     this.ctx.toast(text, 2400);
   }
 
@@ -539,46 +549,56 @@ export class StormWall {
   }
 
   hud() {
-    const lob = this.racing.lobby, r = this.run;
-    const title = (this.mode === 'iron' ? 'Iron Person' : 'Storm the Wall');
+    return '';
+  }
+
+  /** The race HUD: the heat's lobby card, or this player's legs during the heat (the result is the club card). */
+  view() {
+    const H = this.ctx.raceHud, lob = this.racing.lobby, r = this.run && !this.run.over ? this.run : null;
+    if (!lob && !r) return H.clear('storm');
+    const title = this.mode === 'iron' ? 'Iron Person' : 'Storm the Wall';
+    const quit = lob || r.fin == null ? () => this.quit(r ? 'Quit the heat' : 'Left the heat') : null;
     if (lob) {
-      if (lob.wait) return '<div class="ch-head"><span>' + title + '</span></div><div class="ch-sub">Signing in…</div>';
-      if (lob.busy) return '<div class="ch-head"><span>' + title + '</span></div><div class="ch-sub">Heat on the course · ' + lob.busy + ' racing</div>';
+      if (lob.wait || lob.busy) return H.show('storm', { card: { name: title, lobby: 'heat', rows: [{ text: lob.wait ? 'Connecting' : 'Heat on · ' + lob.busy + ' out', cls: 'note' }] }, quit });
       const left = Math.max(0, Math.ceil((lob.ends - this.racing.now()) / 1000));
       const ids = lob.members.map((m) => m.id), me = lob.members.find((m) => m.me)?.id;
       const team = this.mode === 'team' ? teamOf(ids, me) : null;
       const legs = team ? team.legs.get(me) || [] : ['swim', 'sprint', 'bike', 'run'];
-      const where = legs[0] === 'swim' ? 'pool door' : legs[0] === 'wall' ? 'the wall' : 'transition zone';
+      const where = legs[0] === 'swim' ? 'pool door' : legs[0] === 'wall' ? 'wall' : 'transition zone';
       const list = (team ? team.ids.map((id) => lob.members.find((m) => m.id === id)) : lob.members).filter(Boolean);
-      return '<div class="ch-head"><span>' + (team ? esc(team.name) : title) + '</span><b class="ch-time">' + fmtClock(left).replace(/\.\d$/, '') + '</b></div>'
-        + '<div class="ch-sub">' + legs.map((l) => LEG_NAME[l]).join(' · ') + ' · wait at the ' + where + '</div>'
-        + '<ul class="ui-list">' + list.map((m) => '<li class="ui-row' + (m.me ? ' on' : '') + '"><span>' + esc(m.name) + (team ? ' · ' + (team.legs.get(m.id) || []).map((l) => LEG_NAME[l]).join(', ') : '') + '</span><b>' + (m.ready ? 'Ready' : '') + '</b></li>').join('') + '</ul>';
+      return H.show('storm', { card: {
+        name: team ? team.name : title, lobby: 'heat', time: fmtClock(left).replace(/\.\d$/, ''),
+        rows: list.map((m) => ({ text: m.name + (team ? ' · ' + (team.legs.get(m.id) || []).map((l) => LEG_NAME[l]).join(', ') : ''), value: m.ready ? 'Ready' : null, cls: (m.ready ? 'ready' : '') + (m.me ? ' me' : '') })),
+        foot: '<span>' + legs.map((l) => LEG_NAME[l]).join(' · ') + '</span><span>Wait at the ' + where + '</span>',
+      }, quit });
     }
-    if (!r) return '';
     const legs = r.mine, idx = legs.filter((l) => r.done.has(l)).length;
     let sub;
-    if (this.racing.now() < r.at) sub = 'On the whistle…';
-    else if (r.leg === 'swim') sub = this.near(this.pool, POOL_R) ? 'Length ' + Math.min(W.pool.lengths, r.swim.length + 1) + ' / ' + W.pool.lengths + ' · ' + K.hint('interact') + ' in the green' : 'Pool door · ' + this.arrow(this.pool);
-    else if (r.leg === 'bike') sub = 'Lap ' + Math.min(W.laps, Math.floor(r.gi / W.gates.lap.length) + 1) + ' / ' + W.laps + ' · ' + this.arrow(this.next());
+    if (this.racing.now() < r.at) sub = 'On the whistle';
+    else if (r.leg === 'swim') sub = this.near(this.pool, POOL_R) ? 'Length ' + Math.min(W.pool.lengths, r.swim.length + 1) + '/' + W.pool.lengths + ' · ' + K.hint('interact') + ' in the green' : 'Pool door · ' + this.arrow(this.pool);
+    else if (r.leg === 'bike') sub = 'Lap ' + Math.min(W.laps, Math.floor(r.gi / W.gates.lap.length) + 1) + '/' + W.laps + ' · ' + this.arrow(this.next());
     else if (r.leg) sub = this.arrow(this.next());
     else if (r.fin != null) sub = 'Over the wall';
     else if (r.wall) sub = 'The wall · ' + this.arrow(this.f.pt(0, -2));
-    else {
-      const waitFor = LEGS[LEGS.indexOf(legs.find((l) => !r.done.has(l)) || 'wall') - 1];
-      sub = 'Waiting for the ' + LEG_NAME[waitFor].toLowerCase();
-    }
+    else sub = 'Waiting for the ' + LEG_NAME[LEGS[LEGS.indexOf(legs.find((l) => !r.done.has(l)) || 'wall') - 1]].toLowerCase();
     const swim = r.leg === 'swim' && this.near(this.pool, POOL_R);
-    const meter = swim ? '<div class="ui-meter' + (r.swim.inCatch ? ' good' : '') + '"><i style="width:' + Math.round(r.swim.ph * 100) + '%"></i></div>'
-      : '<div class="ui-meter"><i style="width:' + Math.round((idx / legs.length) * 100) + '%"></i></div>';
     const over = r.team ? r.team.ids.filter((id) => r.racers.get(id)?.ms != null).length : r.fin != null ? 1 : 0;
-    return '<div class="ch-head"><span>' + (r.leg ? LEG_NAME[r.leg] : r.team ? esc(r.team.name) : title) + '</span><b class="ch-time">' + fmtClock(r.t) + '</b></div>'
-      + '<div class="ch-sub">' + sub + '</div>' + meter
-      + '<div class="ch-stats"><span>' + (r.team ? 'Over <b>' + over + '</b> / ' + r.team.ids.length : 'Leg <b>' + Math.min(legs.length, idx + 1) + '</b> / ' + legs.length) + '</span><span>Best <b>' + (this.best[r.mode].t ? fmtClock(this.best[r.mode].t) : '—') + '</b></span></div>';
+    const rows = [{ html: sub, cls: 'next' }];
+    if (swim) rows.push({ html: '<div class="ui-meter' + (r.swim.inCatch ? ' good' : '') + '"><i style="width:' + Math.round(r.swim.ph * 100) + '%"></i></div>' });
+    rows.push(r.team ? { text: 'Over', value: over + '/' + r.team.ids.length } : { text: 'Leg', value: Math.min(legs.length, idx + 1) + '/' + legs.length });
+    for (const [k, v] of r.splits.slice(-2).reverse()) rows.push({ text: k, value: fmtClock(v), cls: 'split' });
+    if (this.best[r.mode].t) rows.push({ text: 'Best', value: fmtClock(this.best[r.mode].t), cls: 'split' });
+    H.show('storm', { run: { name: r.leg ? LEG_NAME[r.leg] : r.team ? r.team.name : title, time: fmtClock(r.t), rows }, quit });
   }
 
   update(dt) {
     this.time += dt;
     this.step(dt);
+    this.view();
+    const r0 = this.run, t = r0 && !r0.over && r0.fin == null && this.racing.now() >= r0.at ? (r0.leg ? this.next() : r0.wall ? this.f.pt(0, -2) : null) : null;
+    if (t) this.beam.at(t, ground(t.x, t.z), '#f2a900');
+    else this.beam.hide();
+    this.beam.update(dt);
     const r = this.run, P = this.ctx.player;
     if (r && r.fin == null && this.onDeck && r.wall && this.racing.local) this.soloFinish();
     if (this.racing.lobby && !this.racing.race && this.dist > W.area) this.quit('Left the heat');

@@ -5,7 +5,8 @@
 // kind: a club coupe for the car meets, your own bike for the rides, on foot for the runs. Leaving it, or the meetup
 // area before the go, takes you out. Bike and foot races are first person in Standard mode: the camera and Fun mode
 // are held for the race and put back as they were after it. Checkpoints are markers in the course's `posts` style with
-// a marshal or volunteer standing there during your race, who waves at your next checkpoint. Gates count here (the
+// a marshal or volunteer, set out only during your race; the marshal waves at your next checkpoint and a beam of light
+// (beam.js) stands on it, so nothing of the course shows outside a race but the meetup. Gates count here (the
 // same crossing() the server runs) to drive the panel; online the server's time is the one that counts. While racing,
 // traffic is ghosted for this player (world/traffic.js ctx.ghost).
 import * as THREE from 'three';
@@ -18,13 +19,16 @@ import { merge } from '../kit/clubkit.js';
 import { propMaterial } from '../kit/socialkit.js';
 import { bindings as K } from '../../core/bindings.js';
 import { saves } from '../../net/saves.js';
+import { stat } from '../../core/stats.js';
 import { raceBoard } from '../../net/race.js';
 import { account } from '../../net/account.js';
-import { clock, lapClock } from '../../core/realtime.js';
+import { lapClock } from '../../core/realtime.js';
 import { mapIcon } from '../../ui/maptiles.js';
+import { raceCue } from '../../audio/racecues.js';
+import { lobbyCard, runView, resultCard } from './raceview.js';
+import { Beam } from './beam.js';
+import { ground } from '../kit/clubkit.js';
 
-const $ = (id) => document.getElementById(id);
-const esc = (t) => String(t).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const ORD = (n) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 const TALK = 3, RESULT_MS = 9000, JUMP = 60, WAVE = 250;
 const SHORT = { grandloop: 'Grand Loop', hillclimb: 'Hillclimb', crit: 'Road Loop', gravel: 'Gravel', stairs: 'Stairs' };
@@ -89,9 +93,10 @@ export class Meets {
       const marshal = this.cast.add({ name: c.club, x: mx, z: mz, heading: (mh * Math.PI) / 180, look: castLook(40 + i, shirt, '#2b2e31'), lines: c.lines });
       for (const [k, [gx, gz, gh]] of (c.group || []).entries()) this.cast.add({ name: c.club, x: gx, z: gz, heading: (gh * Math.PI) / 180, act: 'stretch', look: castLook(140 + i * 10 + k, k % 2 ? WHITE : c.color, '#2b2e31') });
       for (const [prop, at, ...args] of c.dress || []) DRESS[prop](kit, c, at, ...args);
+      const marks = [];
       const posts = c.gates.map((g, k) => {
         const v = verge({ x: g[0], z: g[1] }, roads);
-        POSTS[c.posts](kit.parts, v, c.color);
+        POSTS[c.posts](marks, v, c.color);
         const flagger = this.cast.add({ name: rule.crew, x: v.x + v.nx * 0.9, z: v.z + v.nz * 0.9, heading: Math.atan2(-v.nx, -v.nz), look: castLook(60 + i * 20 + k, shirt, '#3a3d40'), shown: false });
         return { x: g[0], z: g[1], flagger };
       });
@@ -108,11 +113,17 @@ export class Meets {
         g.arc(x, y, 7.5, 0, Math.PI * 2);
         g.stroke();
       }, { badge: false });
-      return { def: c, id: c.id, name: c.name, short: SHORT[c.id] || c.name, rule, plan, marshal, posts };
+      const markers = new THREE.Mesh(merge(marks), this.mat);
+      markers.castShadow = markers.receiveShadow = true;
+      markers.visible = false;
+      ctx.scene.add(markers);
+      return { def: c, id: c.id, name: c.name, short: SHORT[c.id] || c.name, rule, plan, marshal, posts, markers, color: shirt };
     });
     const mesh = new THREE.Mesh(merge(kit.parts), this.mat);
     mesh.castShadow = mesh.receiveShadow = true;
     ctx.scene.add(mesh);
+    this.beam = new Beam(ctx.scene);
+    this.materials.push(this.beam.mat);
     this.racing = new Racing({
       net: ctx.net,
       name: () => account.name || 'You',
@@ -159,6 +170,7 @@ export class Meets {
     if (!m || this.run || this.lobby) return false;
     this.result = null;
     this.racing.join(m);
+    raceCue(this.ctx.sound, 'join');
     this.cast.talk(m.marshal);
     this.ctx.tips?.show(m.def.kind === 'car' ? 'carmeet' : 'clubrace');
     return true;
@@ -172,7 +184,19 @@ export class Meets {
       this.ctx.toast(lob.route.rule.need + ' first', 1800);
       return true;
     }
-    return this.racing.toggleReady();
+    const was = this.racing.ready, ok = this.racing.toggleReady();
+    if (ok) raceCue(this.ctx.sound, was ? 'unready' : 'ready');
+    return ok;
+  }
+
+  /** The held quit key: out of the race, or out of the lobby. */
+  quit() {
+    if (this.run) return this.stop('Quit the ' + this.run.route.short);
+    const lob = this.lobby;
+    if (!lob) return;
+    this.racing.leave();
+    raceCue(this.ctx.sound, 'quit');
+    this.ctx.toast('Left the ' + lob.route.short + ' ' + lob.route.rule.word, 2000);
   }
 
   go(route, at) {
@@ -192,6 +216,9 @@ export class Meets {
   /** Shows a course's flaggers while its race is on. */
   show(route, on) {
     for (const p of route.posts) p.flagger.shown = on;
+    route.markers.visible = on;
+    route.marshal.act = 'stand';
+    if (!on) this.beam.hide();
   }
 
   stop(text) {
@@ -199,14 +226,23 @@ export class Meets {
     this.racing.leave();
     this.show(run.route, false);
     this.run = null;
+    raceCue(this.ctx.sound, 'quit');
     this.ctx.toast(text, 2600);
   }
 
   pass(run) {
     run.splits.push(run.time);
     run.k++;
-    if (run.k < run.route.plan.seq.length) return this.ctx.sound?.chime?.([659, 784, 988]);
-    this.ctx.sound?.chime?.([523, 659, 784, 1047]);
+    const n = run.route.plan.seq.length;
+    if (run.k < n) this.beam.flash();
+    else this.beam.end();
+    if (run.k < n) return raceCue(this.ctx.sound, run.k === n - 1 ? 'last' : 'gate');
+    raceCue(this.ctx.sound, 'finish');
+    const m = run.route.marshal;
+    if (Math.hypot(m.x - this.ctx.player.pos.x, m.z - this.ctx.player.pos.z) < 120) {
+      m.act = 'cheer';
+      this.cast.say(m, 'Nice one!', 2000);
+    }
     run.phase = 'wait';
     if (run.net) return;
     const ms = Math.round(run.time);
@@ -224,9 +260,11 @@ export class Meets {
     const prev = this.best[run.route.id]?.t;
     run.prev = prev;
     run.record = prev == null || ms < prev;
+    stat('race.' + run.route.id);
     if (run.record) {
       this.best[run.route.id] = { t: Math.round(ms) };
       saves.set('trials', { ...(saves.get('trials') || {}), [run.route.id]: { t: Math.round(ms) } });
+      if (prev != null) raceCue(this.ctx.sound, 'best');
     }
   }
 
@@ -298,6 +336,7 @@ export class Meets {
     }
     const next = this.run && this.run.phase === 'go' ? this.run.route.plan.seq[this.run.k] : null;
     for (const m of this.meets) for (const p of m.posts) p.flagger.act = next && p.x === next.x && p.z === next.z && Math.hypot(P.pos.x - p.x, P.pos.z - p.z) < WAVE ? 'cheer' : 'stand';
+    this.beam.update(dt);
     this.cast.update(dt, this.meets.some((m) => Math.hypot(m.marshal.x - P.pos.x, m.marshal.z - P.pos.z) < 300) || !!this.run);
     this.hud();
   }
@@ -311,11 +350,13 @@ export class Meets {
       const n = Math.ceil((run.at - now) / 1000);
       if (n !== run.beep && n > 0) {
         run.beep = n;
-        this.ctx.sound?.chime?.([660]);
+        raceCue(this.ctx.sound, 'beep');
       }
       if (now < run.at) return;
       run.phase = 'go';
-      this.ctx.sound?.chime?.([1320]);
+      raceCue(this.ctx.sound, run.route.def.kind === 'car' ? 'horn' : 'whistle');
+      run.route.marshal.act = 'cheer';
+      this.cast.say(run.route.marshal, 'Go!', 1500);
     }
     run.time = Math.max(0, now - run.at);
     if (!rule.in(this)) return this.stop(rule.left + ' · out of the ' + run.route.short);
@@ -323,61 +364,21 @@ export class Meets {
     if (!run.net && run.time > run.route.plan.cap) return this.stop(run.route.short + ' · out of time');
     const seq = run.route.plan.seq;
     while (run.phase === 'go' && run.k < seq.length && crossing(this.last, P.pos, seq[run.k]) >= 0) this.pass(run);
+    const g = run.phase === 'go' && seq[run.k];
+    if (g) this.beam.at(g, ground(g.x, g.z), run.route.color);
   }
 
-  /** The race panel: the lobby, the race's laps and checkpoints, or the result and the course's board. */
+  /** The race HUD: the lobby card, the race's counter, or the result card with the course's board. */
   hud() {
-    const el = $('run');
-    if (!this.panel()) {
-      if (!el.hidden && el.dataset.by === 'meets') {
-        delete el.dataset.by;
-        delete el.dataset.lobby;
-        el.removeAttribute('data-live');
-        el.hidden = true;
-      }
-      return;
-    }
-    el.hidden = false;
-    el.dataset.by = 'meets';
+    const H = this.ctx.raceHud;
+    if (!this.panel()) return H.clear('meets');
     const run = this.run, lob = !run && this.lobby, res = !run && !lob && this.result;
-    const route = run?.route || lob?.route || res.route, P = this.ctx.player.pos;
-    let time = '', rows = '', foot = '';
-    el.toggleAttribute('data-live', !res);
-    if (lob) {
-      const ready = this.racing.ready;
-      el.dataset.lobby = lob.busy ? 'busy' : ready ? 'ready' : 'wait';
-      time = lob.wait || lob.busy ? '' : clock(lob.ends - this.racing.now());
-      rows = lob.wait ? '<li>Connecting</li>' : lob.busy ? '<li>Race on · ' + lob.busy + ' racing</li><li>Next lobby opens after</li>'
-        : lob.members.map((m) => '<li class="' + (m.ready ? 'ready' : '') + (m.me ? ' me' : '') + '">' + esc(m.name) + '<span>' + (m.ready ? 'Ready' : '') + '</span></li>').join('');
-      foot = lob.wait || lob.busy ? '' : !route.rule.in(this) ? route.rule.need : K.text('ready') + (ready ? ' to cancel ready' : ' to ready up');
-    } else if (run) {
-      delete el.dataset.lobby;
-      const { seq, per } = route.plan, def = route.def, n = seq.length / per, i = Math.min(Math.floor(run.k / per), n - 1);
-      time = lapClock(run.time);
-      if (run.phase === 'count') rows = '<li>Get ready · ' + Math.max(1, Math.ceil((run.at - this.racing.now()) / 1000)) + '</li>';
-      else if (run.phase === 'wait') rows = '<li class="done">Finished · ' + lapClock(run.time) + '</li><li>Waiting for the others</li>';
-      else {
-        const g = seq[run.k], stage = def.passes ? 'Pass ' + (i + 1) + ' of ' + n + (i % 2 ? ' · down' : ' · up') : n > 1 ? 'Lap ' + (i + 1) + ' of ' + n : '';
-        rows = (stage ? '<li>' + stage + '</li>' : '') + '<li>' + (run.k === seq.length - 1 ? 'Finish' : 'Checkpoint ' + ((run.k % per) + 1) + ' of ' + per) + ' · ' + Math.round(Math.hypot(g.x - P.x, g.z - P.z)) + ' m</li>';
-      }
-      if (run.net && run.phase !== 'count') {
-        const f = this.racing.field();
-        if (f.n > 1) rows += '<li class="field">' + f.done + ' of ' + f.n + ' in</li>';
-      }
-    } else {
-      delete el.dataset.lobby;
-      time = res.time != null ? lapClock(res.time) : 'DNF';
-      rows = res.standings.length > 1 ? res.standings.map((r, i) => '<li class="place' + (r.me ? ' me' : '') + '"><b>' + (r.ms != null ? i + 1 : '–') + '</b>' + esc(r.name) + '<span>' + (r.ms != null ? lapClock(r.ms) : 'DNF') + '</span></li>').join('') : '';
-      const b = res.board, best = this.best[route.id]?.t;
-      if (b?.mine) foot = 'Club board · ' + ORD(b.mine.place) + ' · best ' + lapClock(b.mine.ms);
-      else if (res.record) foot = res.prev != null ? 'New best · was ' + lapClock(res.prev) : 'First finish';
-      else if (best != null) foot = 'Best ' + lapClock(best);
-      if (b?.top?.length) rows += b.top.slice(0, 3).map(([name, ms, me], i) => '<li class="place board' + (me ? ' me' : '') + '"><b>' + (i + 1) + '</b>' + esc(name) + '<span>' + lapClock(ms) + '</span></li>').join('');
-    }
-    $('run-name').textContent = route.name;
-    $('run-time').textContent = time;
-    if ($('run-list').innerHTML !== rows) $('run-list').innerHTML = rows;
-    $('run-foot').textContent = foot;
+    const quit = lob || (run && run.phase !== 'wait') ? () => this.quit() : null;
+    if (lob) return H.show('meets', { card: lobbyCard(lob.route, this.racing, !lob.route.rule.in(this) && lob.route.rule.need), quit });
+    if (res) return H.show('meets', { card: resultCard(res, this.best[res.route.id]?.t, 'Club board'), dismiss: () => { res.until = 0; } });
+    const { seq, per } = run.route.plan, def = run.route.def, n = seq.length / per, i = Math.min(Math.floor(run.k / per), n - 1);
+    const stage = def.passes ? 'Pass ' + (i + 1) + '/' + n + (i % 2 ? ' · down' : ' · up') : n > 1 ? 'Lap ' + (i + 1) + '/' + n : '';
+    H.show('meets', { run: runView(run.route, run, this.ctx.player.pos, this.racing, run.phase === 'go' && stage), quit });
   }
 
   load() {

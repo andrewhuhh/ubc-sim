@@ -112,7 +112,7 @@ const groups = [
         'The catch bar is narrower. Tension rises faster on runs. Between 70% and 95% the bar fills faster and the fish tires.',
         'The lead sinker snags now and then on rock. Hold {cast} in the red band to rip the braid free. No other rod can.'],
       ['predator', 'Hunt with the Predator Rig', 'fishing', 'Predator Rig', 'Ambush',
-        'Salt water only, and every cast flies half again as far. A live baitfish swims the big float around and never snags.',
+        'Salt water only, and every cast flies half again as far. A live baitfish swims free on the line and never snags.',
         'Legendaries take your hooked fish far more often, start with the line tight and run more often. Small fish come in smaller.'],
       ['glass', 'Chase a streak with the Glass Rod', 'fishing', 'Glass Rod', 'Hot hand',
         'Tap {cast} in a steady beat to work the spoon. An even beat fills the hot hand, and a full hand adds one more to your streak.',
