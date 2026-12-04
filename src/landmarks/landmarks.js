@@ -22,7 +22,7 @@ export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.n =
 export const CLOCK = [-666.5, -757.4];
 const POND = [-1137, -1020];
 const MOA_HALL = [-1132, -985];
-const LIBRARY_STONE = '#fbfaf6';
+const LIBRARY_STONE = '#dfe0de';
 const CHAN_HALL = { x: -767, z: -1023, r: 21, h: 22 };
 const NEST = [-392, -677];
 const STAND = { x: -128.4, z: 699.7, r0: 124.3, a0: -0.81, a1: -0.18 };
@@ -92,9 +92,9 @@ addLandmarks.prepare = (data) => {
     const o = facing(obb(ikb.p), CLOCK);
     const y = baseOf(ikb);
     const front = Math.max(...[-15, 0, 15].map((s) => frontEdge(o, ikb.p, [s])));
-    add(rect(o, -12, 12, front - 18, front - 1), 17, { st: 'gothic', y, c: LIBRARY_STONE });
-    for (const s of [-1, 1]) add(rect(o, s < 0 ? -21 : 12, s < 0 ? -12 : 21, front - 18, front + 1.5), 15.5, { st: 'gothic', y, c: LIBRARY_STONE });
-    add(rect(o, -6, 6, front - 10, front + 3), 19, { st: 'gothic', y, c: LIBRARY_STONE });
+    add(rect(o, -12, 12, front - 18, front - 1), 17, { st: 'standard', l: 3, y, c: LIBRARY_STONE });
+    for (const s of [-1, 1]) add(rect(o, s < 0 ? -21 : 12, s < 0 ? -12 : 21, front - 18, front + 2.5), 15.5, { st: 'standard', l: 3, y, c: LIBRARY_STONE });
+    add(rect(o, -6, 6, front - 10, front + 3), 19, { st: 'standard', l: 3, y, c: LIBRARY_STONE });
     ikb.lh = 26;
     plan.ikb = { o: { ...o, y }, front };
   }
@@ -406,7 +406,7 @@ export function addLandmarks({ data, group, paint }) {
 
   if (plan.ikb) {
     const { o, front } = plan.ikb, F = frameM(o), z = front + 3;
-    const St = merge(M('#c2bfb7')), G = merge(mats.darkGlass);
+    const St = merge(M('#bfc1bf')), G = merge(mats.darkGlass), Pl = merge(M('#d3d4d1', { roughness: 0.95 }));
     const arch = (w, sill, spring, apex) => {
       const sh = new THREE.Shape();
       sh.moveTo(-w / 2, sill);
@@ -426,13 +426,27 @@ export function addLandmarks({ data, group, paint }) {
     St.add(box(6.2, 0.35, 0.4), F.clone().multiply(T(0, 7.4, z + 0.15)));
     St.add(slab(arch(4.2, 0.5, 3.4, 5.4), 0.5), F.clone().multiply(T(0, 0, z - 0.1)));
     G.add(slab(arch(3.0, 0.5, 3.4, 4.7), 0.12), F.clone().multiply(T(0, 0, z + 0.42)));
+    Pl.add(box(12.1, 19, 0.12), F.clone().multiply(T(0, 9.5, z - 0.04)));
+    Pl.add(box(12.5, 0.5, 0.5), F.clone().multiply(T(0, 19.1, z + 0.1)));
     const gable = new THREE.Shape([new THREE.Vector2(-6.3, 19), new THREE.Vector2(6.3, 19), new THREE.Vector2(0, 24.2)]);
     St.add(slab(gable, 13.4), F.clone().multiply(T(0, 0, front - 10.2)));
     solid(o, 0, front - 3.5, 6.3, 6.7, o.y + 19, o.y + 21.4);
     for (const s of [-1, 1]) {
       St.add(box(8.5, 0.4, 0.6), F.clone().multiply(T(s * 3.1, 21.75, z + 0.15, 0, 0, -s * 0.69)));
       St.add(box(0.8, 2.0, 0.8), F.clone().multiply(T(s * 6.1, 19.8, z - 0.1)));
-      for (const t of [front + 1.5, front - 18]) St.add(box(0.9, 1.6, 0.9), F.clone().multiply(T(s * 20.6, 16.1, t)));
+      const bx = s * 16.5, bz = front + 2.5;
+      Pl.add(box(9.1, 15.5, 0.12), F.clone().multiply(T(bx, 7.75, bz + 0.06)));
+      Pl.add(box(9.5, 0.5, 0.5), F.clone().multiply(T(bx, 15.6, bz + 0.15)));
+      Pl.add(box(9.3, 0.3, 0.3), F.clone().multiply(T(bx, 7.4, bz + 0.15)));
+      for (const k of [-1, 1]) G.add(slab(arch(1.1, 9.0, 12.6, 13.6), 0.1), F.clone().multiply(T(s * 4.3 + k * 0.7, 0, z + 0.08)));
+      for (const [y0, y1, cols] of [[2.2, 6.4, 4], [8.2, 13.8, 5]]) {
+        const h = y1 - y0, w = 6.4;
+        St.add(box(w + 0.6, h + 0.6, 0.9), F.clone().multiply(T(bx, y0 + h / 2, bz + 0.45)));
+        G.add(box(w, h, 0.1), F.clone().multiply(T(bx, y0 + h / 2, bz + 0.92)));
+        for (let k = 1; k < cols; k++) St.add(box(0.16, h, 0.14), F.clone().multiply(T(bx - w / 2 + (k * w) / cols, y0 + h / 2, bz + 1.0)));
+        for (let k = 1; k < 3; k++) St.add(box(w, 0.16, 0.14), F.clone().multiply(T(bx, y0 + (k * h) / 3, bz + 1.0)));
+        solid(o, bx, bz + 0.45, w / 2 + 0.3, 0.45, o.y + y0 - 0.3, o.y + y1 + 0.3);
+      }
     }
     St.add(box(0.7, 1.8, 0.7), F.clone().multiply(T(0, 24.6, z - 0.1)));
     for (let k = 0; k < 3; k++) {
