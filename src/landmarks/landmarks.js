@@ -13,6 +13,7 @@ import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
 import { mean, inside, obb, at, rect, Merge, T } from './shapes.js';
 import { prepareGym, addGym } from './gym.js';
+import { prepareBeaty, addBeaty } from './beaty.js';
 import { prepareBuchanan, addBuchanan } from './buchanan.js';
 import { prepareForestry, addForestry } from './forestry.js';
 
@@ -127,6 +128,7 @@ addLandmarks.prepare = (data) => {
   if (oab) Object.assign(oab, { H: 9.8, l: 2, st: 'standard', c: '#c9cbc7' });
 
   plan.gym = prepareGym(data);
+  plan.beaty = prepareBeaty(data);
   plan.buchanan = prepareBuchanan(data);
   plan.forestry = prepareForestry(data);
 
@@ -867,6 +869,7 @@ export function addLandmarks({ data, group, paint }) {
   }
 
   if (plan.gym) addGym(plan.gym, { group, merge, mats, M, paint });
+  if (plan.beaty) addBeaty(plan.beaty, { group, merge, M, paint });
   if (plan.buchanan) addBuchanan(plan.buchanan, { merge, M, mats });
   addForestry(plan.forestry, { group, merge, M, mats, paint });
 
