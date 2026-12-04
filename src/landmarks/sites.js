@@ -5,6 +5,7 @@ import { reserve } from '../world/clear.js';
 import { addEmitter } from '../render/emitters.js';
 import { Merge, T } from './landmarks.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
+import { DRESSERS } from './lowermall.js';
 
 // Named OSM sites and the small POIs nobody else models (see docs/OSM-COVERAGE.md): the generated layout of
 // construction sites and research fields OSM leaves empty (data.sites[].gen, rebuilt by the data pipeline and
@@ -120,10 +121,12 @@ export function addSites({ data, group, paint }) {
   for (const s of data.sites || []) {
     if (!s.gen) continue;
     for (const line of s.gen.hoard || []) hoarding(line);
-    for (const [kind, x, z, a] of s.gen.items || []) {
+    const item = (kind, x, z, a) => {
       const r = ITEMS[kind]?.(x, footing(x, z, 1.5), z, a);
       if (r) reserve(x, z, r);
-    }
+    };
+    if (DRESSERS[s.n]) DRESSERS[s.n]({ data, put, mats, M, box, item });
+    else for (const [kind, x, z, a] of s.gen.items || []) item(kind, x, z, a);
   }
 
   for (const p of data.pois) {
