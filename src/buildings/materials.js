@@ -86,19 +86,20 @@ const cache = new Map();
  * kiosks, walls, interiors). The skin is box-projected in world metres, so any geometry works without UVs.
  * One material per id and option set, so merged meshes of the same material share a draw.
  * vertexColors: tint per vertex instead (a vertex coloured with the material's color shows it as designed).
+ * color: a wall colour other than the material's own (tints the skin). far: fade with the far render tiles.
  */
-export function libraryMaterial(id, { vertexColors = false, roughness } = {}) {
-  const key = id + (vertexColors ? ':v' : '') + (roughness ?? '');
+export function libraryMaterial(id, { vertexColors = false, roughness, color, far = false } = {}) {
+  const key = [id, vertexColors, roughness, color, far].join(':');
   if (cache.has(key)) return cache.get(key);
   const m = MATERIALS[id];
   if (!m) throw new Error('unknown library material ' + id);
   const glass = m.style === 'glass';
   const mat = paintMaterial(new THREE.MeshStandardMaterial({
-    color: vertexColors ? 0xffffff : new THREE.Color(m.color),
+    color: vertexColors ? 0xffffff : new THREE.Color(color || m.color),
     vertexColors,
     roughness: roughness ?? (glass ? 0.3 : id.startsWith('metal') ? 0.55 : 0.88),
     metalness: id.startsWith('metal') ? 0.25 : 0,
-  }));
+  }), { far });
   cache.set(key, wear(mat, { value: m.skin ? SKIN[m.skin] : 0 }));
   return mat;
 }
@@ -129,6 +130,7 @@ function wear(mat, skin) {
       .replace('#include <color_fragment>', LIB_COLOR)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif ( libH > 0.0 ) normal = lookBump( -vViewPosition, normal, vec2( dFdx( libH ), dFdy( libH ) ) );');
   };
-  mat.customProgramCacheKey = () => (skin ? 'paint-library' : 'paint-library-attr');
+  const key = mat.customProgramCacheKey() + (skin ? '-library' : '-library-attr');
+  mat.customProgramCacheKey = () => key;
   return mat;
 }
