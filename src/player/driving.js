@@ -8,6 +8,7 @@ import { WADING, DRIFT } from '../world/vehicledata.js';
 import { stat } from '../core/stats.js';
 import { waterDrag, spray } from './wading.js';
 import { GRAVITY as FALL, JUMP } from './movedata.js';
+import { score, HOLD as KEEP } from '../core/interact.js';
 
 const MAX_MOVE = 0.25;
 const REACH = 1.7;
@@ -93,16 +94,20 @@ export class Driving {
     this.candD = this.paxD = Infinity;
     this.candSeat = this.paxSeat = 0;
     if (P.driving || P.riding || P.seat || !(P.grounded || P.swimming) || this.ctx.busy()) return;
-    let drv = null, dd = REACH, pax = null, pd = REACH, ps = 0;
+    let drv = null, dd = REACH, ds = Infinity, pax = null, pd = REACH, pss = Infinity, ps = 0;
+    const dir = this.ctx.view?.(), prev = this.picked;
     vehicles.near(P.pos.x, P.pos.z, (it) => {
       if (Math.abs(it.y - P.pos.y) > 1.6 || (P.swimming && !it.T.spec.boat)) return;
       it.T.seats.forEach((seat, i) => {
         if (this.taken(it, i)) return;
         const p = this.local(it, seat.board[0], seat.board[1], tmp), d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z);
-        if (i === 0 && d < dd) { dd = d; drv = it; }
-        if (i > 0 && d < pd) { pd = d; pax = it; ps = i; }
+        if (d >= REACH) return;
+        const s = dir ? score({ x: it.x, z: it.z, r: it.T.W / 2 }, P.pos, dir) - (it === prev ? KEEP : 0) : d;
+        if (i === 0 && s < ds) { ds = s; dd = d; drv = it; }
+        if (i > 0 && s < pss) { pss = s; pd = d; pax = it; ps = i; }
       });
     });
+    this.picked = drv ?? pax;
     this.paxCand = pax;
     this.paxD = pd;
     this.paxSeat = ps;
