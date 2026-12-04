@@ -1836,6 +1836,7 @@ function frame(now) {
   quality.beforeRender();
   target = state === 'intro' ? null : resolveTarget();
   highlight.show(target?.hl, dt);
+  if (window.__cam) { const c = window.__cam; camera.position.set(c[0], c[1], c[2]); camera.up.set(0, 1, 0); camera.lookAt(c[3], c[4], c[5]); camera.fov = c[6] || BASE_FOV; camera.updateProjectionMatrix(); avatar.root.visible = false; }
   if (warmed) world.far.update(camera.position);
   prof.lap('uniforms');
   if (warmed) {
@@ -1868,6 +1869,7 @@ function frame(now) {
 }
 
 
+window.__dbg = { heightAt, teleport, P, renderer, camera, scene, world, data, start, get warmed() { return warmed; } };
 requestAnimationFrame(frame);
 
 setStatus('Preparing shaders…');
