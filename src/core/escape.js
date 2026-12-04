@@ -21,10 +21,12 @@ export function setEscBase(fn) {
   base = fn;
 }
 
-// The browser's own Esc only releases pointer lock: it closes an open UI but never reaches the base.
-export function escape(fromLock = false) {
+// The browser's own Esc only releases pointer lock, and that release counts as the Esc: one press closes the
+// innermost UI or, with nothing open, opens Settings. lockEscAt keeps the same press from running twice when
+// the keydown also arrives.
+export function escape() {
   for (let i = stack.length - 1; i >= 0; i--) if (stack[i]() !== false) return;
-  if (!fromLock) base?.();
+  base?.();
 }
 
 export function unlockPointer() {
@@ -42,14 +44,15 @@ addEventListener('keydown', (e) => {
   e.stopImmediatePropagation();
   if (e.repeat) return;
   if (isField(e.target)) return e.target.blur();
-  const locked = !!document.pointerLockElement;
-  if (locked) lockEscAt = performance.now();
-  escape(locked);
+  if (performance.now() - lockEscAt < 500) return;
+  if (document.pointerLockElement) lockEscAt = performance.now();
+  escape();
 }, true);
 
 document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement) return;
   if (ours) return void (ours = false);
   if (performance.now() - lockEscAt < 500 || !document.hasFocus()) return;
-  escape(true);
+  lockEscAt = performance.now();
+  escape();
 });

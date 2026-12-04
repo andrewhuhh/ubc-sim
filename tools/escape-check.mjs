@@ -1,5 +1,5 @@
 // Esc stack ordering: the newest UI closes first, Settings (the base) runs only when nothing else is open,
-// and the browser's pointer-lock release never reaches Settings. Also checks that no module reads Esc or
+// and the browser's pointer-lock release is the Esc itself, so one press opens Settings. Also checks that no module reads Esc or
 // releases the pointer behind the stack's back.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -66,14 +66,18 @@ assert.ok(blurred);
 assert.deepEqual(take(), [], 'a text field only loses focus');
 
 browserUnlock(false);
-assert.deepEqual(take(), [], 'pointer-lock release without a keydown never opens Settings');
+assert.deepEqual(take(), ['settings'], 'pointer-lock release with nothing open opens Settings');
+press();
+assert.deepEqual(take(), [], 'a keydown landing after the release is the same press');
+await settle();
 browserUnlock(true);
-assert.deepEqual(take(), [], 'pointer-lock release with a keydown never opens Settings');
+assert.deepEqual(take(), ['settings'], 'once, when the keydown also arrives');
 await settle();
 
 pushEsc(shop);
 browserUnlock(false);
-assert.deepEqual(take(), ['shop'], 'pointer-lock release closes the open UI');
+assert.deepEqual(take(), ['shop'], 'pointer-lock release closes the open UI, not Settings');
+await settle();
 browserUnlock(true);
 assert.deepEqual(take(), ['shop'], 'once, when the keydown also arrives');
 await settle();
