@@ -144,4 +144,10 @@ export const boxPrice = (box, cl) => ((cl?.intro?.[box.tier] || 0) < INTRO ? box
 
 /** How many more boxes of the box's tier this closet gets at the intro price. */
 export const introLeft = (box, cl) => Math.max(0, INTRO - (cl?.intro?.[box.tier] || 0));
+
+/** What n boxes bought one after another cost: the intro price for those left on the tier's intro meter, the list price for the rest. */
+export const boxesPrice = (box, cl, n) => {
+  const cheap = Math.min(n, introLeft(box, cl));
+  return cheap * box.intro + (n - cheap) * box.price;
+};
 export const piecePrice = (p, w, c) => Math.max(1, Math.round(PIECE_BAND[p.band] * WEAR[wearBand(w)].mult * (p.chroma && Number.isInteger(c) ? 1.5 : 1) * 100));

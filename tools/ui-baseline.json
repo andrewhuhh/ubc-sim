@@ -10,7 +10,7 @@
     "duration": 3,
     "offset": 1,
     "size": 13,
-    "colour": 54
+    "colour": 39
   },
   "style.css": {
     "font-size": 18,
@@ -21,7 +21,7 @@
     "size": 74,
     "radius": 11,
     "font-family": 3,
-    "colour": 228
+    "colour": 215
   },
   "touch.css": {
     "offset": 25,

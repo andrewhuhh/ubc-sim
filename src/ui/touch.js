@@ -298,7 +298,7 @@ export class TouchControls {
         return;
       }
     };
-    if (!prompt.hidden) add(prompt.innerHTML);
+    if (!prompt.hidden) add(prompt.innerHTML, prompt.classList.contains('hold'));
     for (const k of document.querySelectorAll('#club-hud [data-touch]')) out.push({ key: k.dataset.touch, text: k.dataset.label });
     const card = $('race-card'), lobby = !card.hidden && card.dataset.lobby;
     if (lobby === 'wait' || lobby === 'ready') out.push({ key: K.code('ready'), text: lobby === 'ready' ? 'Not ready' : 'Ready' });
@@ -329,10 +329,12 @@ export class TouchControls {
     this.btns.paintball?.classList.toggle('on', pb.active);
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;
     const items = this.contextual();
-    const sig = items.map((i) => i.key + i.text).join('|');
-    if (sig === this.ctxKey) return;
-    this.ctxKey = sig;
-    this.ctxEl.innerHTML = items.map((i) => '<button type="button" class="ui-prompt t-pill" data-key="' + i.key + '"' + (i.hold ? ' data-hold="1"' : '') + '></button>').join('');
-    [...this.ctxEl.children].forEach((b, n) => { b.textContent = items[n].text; });
+    const sig = items.map((i) => i.key + i.text + !!i.hold).join('|');
+    if (sig !== this.ctxKey) {
+      this.ctxKey = sig;
+      this.ctxEl.innerHTML = items.map((i) => '<button type="button" class="ui-prompt t-pill" data-key="' + i.key + '"' + (i.hold ? ' data-hold="1"' : '') + '></button>').join('');
+      [...this.ctxEl.children].forEach((b, n) => { b.textContent = items[n].text; });
+    }
+    this.ctxEl.querySelector('[data-hold][data-key="' + K.code('interact') + '"]')?.style.setProperty('--hold', $('prompt').style.getPropertyValue('--hold') || '0');
   }
 }

@@ -31,7 +31,7 @@ import { PAINT, PaintPost } from './render/paint.js';
 import { updateFoliage, parseSeason } from './render/foliage.js';
 import { SpeedFx } from './render/speedfx.js';
 import { Highlight } from './render/highlight.js';
-import { pick, facing, BODY } from './core/interact.js';
+import { pick, facing, BODY, PressHold } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
 import { Quality, precompile, warmUp, warmRest, benchmark, benchTier } from './core/perf.js';
@@ -669,10 +669,12 @@ addEventListener('keydown', (e) => {
   if (used || !held.free) e.stopImmediatePropagation();
 }, true);
 
+const press = new PressHold();
 addEventListener('keydown', (e) => {
   if (!K.is(e, 'interact') || e.repeat || isTyping(e) || state !== 'play' || focused() || !target?.act) return;
   e.stopImmediatePropagation();
-  target.act();
+  if (target.hold) press.down(target, performance.now());
+  else target.act();
 }, true);
 
 addEventListener('keydown', (e) => {
@@ -748,12 +750,14 @@ addEventListener('keyup', (e) => {
   if (e.code === 'AltLeft' || e.code === 'AltRight') e.preventDefault();
   if (K.is(e, 'horn')) drive.horn(false);
   if (K.is(e, 'voice')) voice.release();
+  if (K.is(e, 'interact')) press.up(target, performance.now())?.();
 });
 let windowFocused = document.hasFocus();
 addEventListener('focus', () => { windowFocused = true; });
 addEventListener('blur', () => {
   windowFocused = false;
   keys.clear();
+  press.cancel();
 });
 
 function right(h) {
@@ -1207,7 +1211,7 @@ const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box
 const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
 const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
 const openSell = () => { if (held.open('inventory')) inventory.sellHere(); };
-Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry, sellAt: openSell });
+Object.assign(shops.ctx, { avatar, canvas, net, players: mp.players, model: itemModel, held: () => carry.entry, sellAt: openSell, toast });
 Object.assign(farm.ctx, { avatar, canvas, model: itemModel, held: () => carry.entry, hold: (e) => carry.hold(e) });
 Object.assign(farming.ctx, { canvas, model: itemModel });
 shops.attachNet?.(net);
@@ -1244,7 +1248,7 @@ const inventory = new Inventory({
   openBox: (id) => { if (held.swap('parcels')) parcels.prepare(id); },
   quote: (list) => shops.bagQuote?.(list) ?? null,
   sell: (key, all) => shops.sellFromBag?.(key, all),
-  sellMany: (uids) => shops.sellList?.(uids),
+  sellBatch: (sale) => shops.sellBatch?.(sale),
   market: () => (shops.near && !shops.near.cart ? { shop: shops.near } : null),
   locker: () => (units.atLocker && keyOpens() ? { items: home().items, cap: UNIT[home().unit].locker } : null),
   tools: () => [
@@ -1429,6 +1433,8 @@ function updatePrompt() {
   const html = target?.prompt || '';
   el.hidden = !html;
   if (el.innerHTML !== html) el.innerHTML = html;
+  el.classList.toggle('hold', !!target?.hold);
+  el.style.setProperty('--hold', press.step(target, performance.now()).toFixed(3));
 }
 
 function hourSetting() {
