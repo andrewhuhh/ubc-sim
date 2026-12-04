@@ -12,6 +12,7 @@ import { prepareNitobe, addNitobe } from './nitobe.js';
 import { prepareAsianGarden, addAsianGarden } from './asiangarden.js';
 import { prepareBlvd, addBlvd } from './blvd.js';
 import { prepareThea, addThea } from './thea.js';
+import { prepareRecCentre, addRecCentre } from './reccentre.js';
 import { prepareGreenCollege, addGreenCollege } from './greencollege.js';
 import { gameNow } from '../net/clock.js';
 import { KINDS, addAnchor } from '../world/anchors.js';
@@ -208,6 +209,7 @@ addLandmarks.prepare = (data) => {
   prepareAsianGarden(data);
   plan.blvd = prepareBlvd(data);
   plan.thea = prepareThea(data);
+  plan.rec = prepareRecCentre(data);
   prepareGreenCollege(data);
 
   return {
@@ -835,6 +837,7 @@ export function addLandmarks({ data, group, paint }) {
   }
 
   const thea = plan.thea ? addThea(plan.thea, { M, T, group }) : null;
+  const rec = plan.rec ? addRecCentre(plan.rec, { M, group }) : null;
   for (const [mat, m] of merges) for (const t of tiled(group, m.geometry(), mat)) t.castShadow = true;
   const gardens = [addNitobe(data, group), addAsianGarden(data, group)].filter(Boolean);
   const blvd = addBlvd({ list: plan.blvd, group, paint });
@@ -848,6 +851,7 @@ export function addLandmarks({ data, group, paint }) {
     setGlow(v) {
       clockFace.emissiveIntensity = v * 1.4;
       nest?.setGlow(v);
+      rec?.setGlow(v);
       if (fountain) fountain.setGlow(v);
       blvd.setGlow(v);
       thea?.setGlow(v);
