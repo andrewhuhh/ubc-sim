@@ -816,8 +816,8 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .held-obj.held-in { opacity: 1; transform: none; pointer-events: auto; }
 
 @font-face { font-family: 'Caveat'; font-style: normal; font-weight: 500 700; font-display: swap; src: url(vendor/fonts/caveat-latin.woff2) format('woff2'); }
-#notebook, #fish-guide { --nb-ink: #26304a; --nb-red: var(--ui-ink-red); --nb-blue: var(--ui-ink-blue); --nb-pencil: #a3a9b6; --nb-paper: #fbf6e9; position: fixed; inset: 0; z-index: var(--ui-z-panel); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: calc(var(--ui-safe-t) + var(--ui-s7)) calc(var(--ui-safe-r) + 2 * var(--ui-s7)) calc(var(--ui-safe-b) + var(--ui-s6)) calc(var(--ui-safe-l) + 2 * var(--ui-s7)); perspective: 1800px; pointer-events: none; }
-#notebook::before, #fish-guide::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 80%, rgba(10, 16, 30, 0.25), rgba(10, 16, 30, 0.6)); backdrop-filter: blur(5px) saturate(0.85); animation: nb-dim var(--ui-dur-4) var(--ui-ease-out) both; }
+#notebook, #fish-guide, #lease-sheet { --nb-ink: #26304a; --nb-red: var(--ui-ink-red); --nb-blue: var(--ui-ink-blue); --nb-pencil: #a3a9b6; --nb-paper: #fbf6e9; position: fixed; inset: 0; z-index: var(--ui-z-panel); display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: calc(var(--ui-safe-t) + var(--ui-s7)) calc(var(--ui-safe-r) + 2 * var(--ui-s7)) calc(var(--ui-safe-b) + var(--ui-s6)) calc(var(--ui-safe-l) + 2 * var(--ui-s7)); perspective: 1800px; pointer-events: none; }
+#notebook::before, #fish-guide::before, #lease-sheet::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 80%, rgba(10, 16, 30, 0.25), rgba(10, 16, 30, 0.6)); backdrop-filter: blur(5px) saturate(0.85); animation: nb-dim var(--ui-dur-4) var(--ui-ease-out) both; }
 .nb-book, .nb-hands { grid-area: 1 / 1; width: min(1180px, 100%); height: min(690px, 100%); }
 .nb-book { position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: var(--ui-s4); border-radius: var(--ui-r-xl); background: var(--ui-ink); box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55), inset 0 0 0 3px #16304f; transform: rotateX(8deg); transform-origin: 50% 100%; transform-style: preserve-3d; pointer-events: auto; animation: nb-in var(--ui-dur-5) var(--ui-ease-out) both; color: var(--nb-ink); font: 400 var(--ui-t-lg)/30px 'Caveat', 'Segoe Print', 'Bradley Hand', cursive; }
 .nb-book::after { content: ''; position: absolute; left: 50%; top: var(--ui-s4); bottom: var(--ui-s4); width: calc(var(--ui-s7) + var(--ui-s3)); transform: translateX(-50%); background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.16) 42%, rgba(0, 0, 0, 0.3) 50%, rgba(0, 0, 0, 0.16) 58%, transparent); pointer-events: none; z-index: 3; }
@@ -1000,6 +1000,12 @@ body.touch .tr kbd:not(.tr-leave kbd) { display: none; }
 .fg-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: end; gap: var(--ui-s2) var(--ui-s3); margin: var(--ui-s3) 0 0; }
 .fg-form dt, .fg-recs dt { display: flex; align-items: center; gap: var(--ui-s1); font: 700 var(--ui-t-xs) var(--ui-font-display); letter-spacing: var(--ui-track-label); text-transform: uppercase; }
 .fg-form dd, .fg-slot { min-height: var(--ui-s5); margin: 0; border-bottom: 1px solid var(--nb-ink); }
+.ls-paper { position: relative; width: var(--ui-sheet-w); max-height: 100%; overflow: hidden auto; padding: 0 var(--ui-s5) var(--ui-s5); border-radius: var(--ui-r-xs); background: var(--nb-paper); box-shadow: var(--ui-shadow-lg); transform: rotate(-1deg); pointer-events: auto; animation: nb-in var(--ui-dur-5) var(--ui-ease-out) both; font: 400 var(--ui-t-md)/1.35 var(--ui-font-print); color: var(--nb-ink); }
+.ls-paper h1 { margin: 0; padding-bottom: var(--ui-s1); border-bottom: 3px double var(--nb-ink); font: 700 var(--ui-t-xl)/1.1 var(--ui-font-print); color: var(--nb-ink); }
+.ls-paper .fg-hand.sig { font-size: var(--ui-t-xl); }
+.ls-note { margin: var(--ui-s3) 0 0; font: italic 400 var(--ui-t-sm) var(--ui-font-print); }
+.ls-empty { margin: var(--ui-s4) 0 0; }
+.ls-actions { display: flex; flex-wrap: wrap; gap: var(--ui-s2); margin-top: var(--ui-s4); }
 .fg-recs { margin: 0; }
 .fg-recs dt { margin-top: var(--ui-s3); }
 .fg-slot { display: grid; grid-template-columns: calc(var(--ui-s7) + var(--ui-s5)) minmax(0, 1fr) auto; align-items: end; gap: var(--ui-s3); min-height: calc(var(--ui-s6) + var(--ui-s2)); padding-bottom: var(--ui-s1); }
