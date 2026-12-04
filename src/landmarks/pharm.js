@@ -21,22 +21,21 @@ export function addPharm(plan, { merge, M, mats }) {
   const Pn = merge(M('#dadddf', { roughness: 0.3, metalness: 0.2 })), Gl = merge(mats.glass);
   const rows = Math.min(CUBE.rows, Math.floor((H - CUBE.podium) / c));
   let k = 0;
-  for (const end of [-1, 1]) {
-    const across = Math.floor(W / c);
-    for (let r = 0; r < rows; r++) {
-      for (let i = 0; i < across; i++) {
+  const end = Math.cos(o.a) - Math.sin(o.a) >= 0 ? 1 : -1;
+  const across = Math.floor(W / c);
+  for (let r = 0; r < rows; r++) {
+    for (let i = 0; i < across; i++) {
+      const h = hash(id * 31 + k++);
+      if (h < 0.35) continue;
+      const out = CUBE.out[0] + h * (CUBE.out[1] - CUBE.out[0]), t = -W / 2 + c / 2 + i * (W - c) / Math.max(1, across - 1);
+      (h > 0.55 ? Pn : Gl).add(new THREE.BoxGeometry(out * 2, c - 0.3, c - 0.3), at3(end * L / 2, CUBE.podium + c / 2 + r * c, t));
+    }
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 2; i++) {
         const h = hash(id * 31 + k++);
-        if (h < 0.35) continue;
-        const out = CUBE.out[0] + h * (CUBE.out[1] - CUBE.out[0]), t = -W / 2 + c / 2 + i * (W - c) / Math.max(1, across - 1);
-        (h > 0.55 ? Pn : Gl).add(new THREE.BoxGeometry(out * 2, c - 0.3, c - 0.3), at3(end * L / 2, CUBE.podium + c / 2 + r * c, t));
-      }
-      for (const side of [-1, 1]) {
-        for (let i = 0; i < 2; i++) {
-          const h = hash(id * 31 + k++);
-          if (h < 0.4) continue;
-          const out = CUBE.out[0] + h * (CUBE.out[1] - CUBE.out[0]);
-          (h > 0.55 ? Pn : Gl).add(new THREE.BoxGeometry(c - 0.3, c - 0.3, out * 2), at3(end * (L / 2 - c / 2 - i * c), CUBE.podium + c / 2 + r * c, side * W / 2));
-        }
+        if (h < 0.4) continue;
+        const out = CUBE.out[0] + h * (CUBE.out[1] - CUBE.out[0]);
+        (h > 0.55 ? Pn : Gl).add(new THREE.BoxGeometry(c - 0.3, c - 0.3, out * 2), at3(end * (L / 2 - c / 2 - i * c), CUBE.podium + c / 2 + r * c, side * W / 2));
       }
     }
   }
