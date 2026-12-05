@@ -170,4 +170,22 @@ describe('presence', () => {
     expect(await runInDurableObject(presence(env), async (p) => p.calls.has('q1') || !!(await p.ctx.storage.get('call:q1')))).toBe(false);
     for (const p of [pa, pb, pb2, pc]) p.ws.close(1000);
   });
+
+  it('hangs up an SFU friend call when one side is muted', async () => {
+    const sfu = fakeSfu();
+    await runInDurableObject(presence(env), (p) => { p.sfu.api = new SfuApi(env, sfu.fetch); });
+    const a = await player('Mia'), b = await player('Neo');
+    await befriend(a, b);
+    const pa = await connect(a), pb = await connect(b);
+    await sleep(50);
+    pa.send(['c', b.code, { t: 'ring', id: 'm1', sfu: 1 }]);
+    await until(() => pb.got.find((m) => m[0] === 'c' && m[2].t === 'ring'));
+    pb.send(['c', a.code, { t: 'ok', id: 'm1', sfu: 1 }]);
+    for (let i = 0; i < 100 && !(await runInDurableObject(presence(env), (p) => p.calls.has('m1'))); i++) await sleep(20);
+    expect(await runInDurableObject(presence(env), (p) => p.calls.has('m1'))).toBe(true);
+    await runInDurableObject(presence(env), (p) => { p.mute([...p.accts.values()].find((x) => x.code === a.code).id, -1); });
+    expect(await runInDurableObject(presence(env), async (p) => p.calls.has('m1') || !!(await p.ctx.storage.get('call:m1')))).toBe(false);
+    await until(() => pb.got.find((m) => m[0] === 'c' && m[2].t === 'end' && m[2].id === '*'));
+    for (const p of [pa, pb]) p.ws.close(1000);
+  });
 });
