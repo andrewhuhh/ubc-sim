@@ -1,52 +1,83 @@
-// A player's profile, opened by pressing E on them in the world: portrait, name, what they're doing, add friend or
-// accept, message, and for friends a coin flip challenge (activities/duel/coinflip.js). Hidden from the home screen.
+// A player's profile, the one place every player action lives: opened by E on a player in the world and from a row in
+// Near me or Friends. Portrait, name, where they are and what they're doing; add friend or accept, message, call,
+// track and map for friends, a coin flip challenge (activities/duel/coinflip.js), then remove, mute, report and block.
+// Other systems add buttons to the action row with addAction. Hidden from the home screen.
 import { ICONS } from './icons.js';
 import { face, paintFaces } from '../face.js';
 import { DUEL } from '../../net/protocol.js';
 import { balance, money } from '../../economy/wallet.js';
+import { status } from './people.js';
+import { safetyButtons, safetyAct } from './safetyacts.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
-const DOING = { walk: 'Walking', air: 'In the air', climb: 'Climbing', ride: 'Riding', swim: 'Swimming', sit: 'Sitting', drive: 'Driving', study: 'Studying' };
 const CHIPS = [100, 500, 2000, 10000];
 const dateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const ERRORS = { rate_limited: 'Too many requests. Try later.', friends_full: 'Your friends list is full.' };
+const btn = (act, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + extra + '>' + text + '</button>';
 
-export function profileApp({ social, flip, peer, player, message, toast, done }) {
-  let el = null, timer = 0, html = '', who = null, note = '', wager = DUEL.min;
+export function profileApp({ social, safety, flip, people, message, call, marks, ping, toast, done, open }) {
+  let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min;
+  const actions = [];
   const draw = () => {
     if (!who) return;
-    const p = peer(who.code), rel = social.relation(who.code), f = social.friends.get(who.code);
+    const code = who.code, p = people.find(code), rel = social.relation(code), f = social.friends.get(code);
     const name = f?.name || p?.name || who.name || 'Player', look = p?.look || f?.look || who.look;
-    const sub = [p?.state ? fmtDist(Math.hypot(p.state.x - player.pos.x, p.state.z - player.pos.z)) : '', DOING[p?.state?.mode] || '', p?.away ? 'Away' : ''].filter(Boolean).join(' · ');
+    const online = social.online.has(code) || (p && !p.where);
+    const sub = status(p, { doing: true }) || (rel === 'friend' && !online ? 'Offline' : '');
     const since = f?.since ? 'Friends since ' + dateFmt.format(new Date(f.since)) : '';
-    const rb = !social.ready ? '' : rel === 'friend' ? '<button type="button" class="ui-btn sm on" disabled>Friends</button>' :
-      rel === 'outgoing' ? '<button type="button" class="ui-btn sm" disabled>Requested</button>' :
-      rel === 'blocked' ? '' : '<button type="button" class="ui-btn sm primary" data-act="' + (rel === 'incoming' ? 'accept' : 'add') + '">' + (rel === 'incoming' ? 'Accept' : 'Add friend') + '</button>';
-    const duel = rel !== 'friend' ? '' :
+    const friend = rel === 'friend', ready = social.ready;
+    const relBtn = !ready ? '' : friend ? btn('friends', 'Friends', ' on', ' disabled') : rel === 'outgoing' ? btn('add', 'Requested', '', ' disabled') :
+      rel === 'blocked' ? '' : btn(rel === 'incoming' ? 'accept' : 'add', rel === 'incoming' ? 'Accept' : 'Add friend', ' primary');
+    const ctx = { rel, online, here: !!p?.here };
+    const row = relBtn + (ready && rel !== 'blocked' ? btn('message', 'Message') : '') +
+      (friend && social.online.has(code) ? btn('call', 'Call') : '') +
+      (friend && p?.here ? btn('pin', marks.pinned(code) ? 'Tracking' : 'Track', marks.pinned(code) ? ' on' : '') + btn('ping', 'Map') : '') +
+      actions.filter((a) => a.show?.(code, ctx) ?? true).map((a) => btn('ext', esc(a.label), '', ' data-ext="' + esc(a.id) + '"')).join('');
+    const duel = !friend ? '' :
       '<h3 class="ui-h">Coin flip</h3><div class="pf-duel ui-group"><div class="pf-chips">' + CHIPS.map((c) => '<button type="button" class="ui-btn sm' + (c === wager ? ' on' : '') + '" data-chip="' + c + '">' + money(c).replace('.00', '') + '</button>').join('') +
       '</div><div class="pf-wager"><span>$</span><input class="ui-input" type="number" min="' + DUEL.min / 100 + '" step="1" inputmode="decimal" value="' + wager / 100 + '" aria-label="Wager"><button type="button" class="ui-btn primary" data-act="flip"' + (flip.busy ? ' disabled' : '') + '>Challenge</button></div>' +
       '<small class="pf-note">' + esc(note || 'You have ' + money(balance())) + '</small></div>';
+    const more = !ready ? '' : rel === 'blocked' ? btn('unblock', 'Unblock', ' ghost') :
+      (friend ? btn('remove', 'Remove', ' ghost') : '') + safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls));
     const next = '<div class="pf">' + face(look, name, ' lg') + '<b class="pf-name">' + esc(name) + '</b><span class="pf-sub">' + esc(sub || since) + '</span>' + (sub && since ? '<span class="pf-sub">' + esc(since) + '</span>' : '') +
-      '<div class="pf-btns">' + rb + (social.ready ? '<button type="button" class="ui-btn sm" data-act="message">Message</button>' : '') + '</div></div>' + duel;
+      (row ? '<div class="pf-btns">' + row + '</div>' : '') + '</div>' + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
     if (next === html) return;
     const input = el.querySelector('.pf-wager input'), typing = document.activeElement === input;
     if (typing) return;
     el.innerHTML = html = next;
     paintFaces(el);
   };
+  const redraw = () => { if (el && !el.hidden) { html = ''; draw(); } };
   return {
     id: 'profile',
     name: 'Profile',
     icon: ICONS.friends,
     color: '#5e5ce6',
     hidden: true,
-    /** Shows this player ({ code, name, look }) the next time the app opens. */
-    show(person) {
+    redraw,
+    /** Shows this player ({ code, name, look }) the next time the app opens; back returns to `back` ({ id, name } of the app it came from), else home. */
+    show(person, back = null) {
       if (who?.code !== person.code) note = '';
       who = person;
+      from = back;
       html = '';
     },
+    /**
+     * Adds a button to the action row: { id, label, show?(code, { rel, online, here }) => boolean, run(code) }. A run that
+     * resolves to a string shows it as a toast.
+     */
+    addAction(a) {
+      actions.push(a);
+      redraw();
+    },
+    back() {
+      if (!from) return false;
+      const to = from.id;
+      from = null;
+      open(to);
+      return true;
+    },
+    up: () => from?.name || null,
     render(root) {
       el = root;
       el.addEventListener('input', (e) => {
@@ -58,29 +89,41 @@ export function profileApp({ social, flip, peer, player, message, toast, done })
         const chip = e.target.closest('[data-chip]');
         if (chip) {
           wager = Number(chip.dataset.chip);
-          html = '';
-          return draw();
+          return redraw();
         }
-        const act = e.target.closest('[data-act]')?.dataset.act;
+        const b = e.target.closest('[data-act]'), act = b?.dataset.act;
         if (!act || !who) return;
-        if (act === 'message') return message(who.code);
+        const code = who.code;
+        if (act === 'message') return message(code);
+        if (act === 'call') return call(code);
+        if (act === 'ping') return ping(code);
+        if (act === 'pin') {
+          marks.toggle(code);
+          return redraw();
+        }
+        if (act === 'ext') {
+          const msg = await actions.find((a) => a.id === b.dataset.ext)?.run(code);
+          if (typeof msg === 'string' && msg) toast(msg, 1800);
+          return redraw();
+        }
         if (act === 'flip') {
-          note = flip.challenge(who.code, wager) || '';
-          html = '';
-          draw();
+          note = flip.challenge(code, wager) || '';
+          redraw();
           return note ? null : done();
         }
-        e.target.disabled = true;
-        const err = await social.act(act, who.code);
-        if (err) toast(ERRORS[err] || "Couldn't send the request", 1800);
-        html = '';
-        draw();
+        b.disabled = true;
+        if (!(await safetyAct(act, code, { safety, social, toast }))) {
+          const err = await social.act(act, code);
+          if (err) toast(ERRORS[err] || "Couldn't do that. Try again.", 1800);
+        }
+        redraw();
       });
-      social.listen('friends', () => { if (!el.hidden) { html = ''; draw(); } });
+      social.listen('friends', redraw);
+      social.listen('presence', () => { if (el && !el.hidden) draw(); });
     },
     onOpen() {
-      html = '';
-      draw();
+      note = '';
+      redraw();
       clearInterval(timer);
       timer = setInterval(draw, 1000);
     },

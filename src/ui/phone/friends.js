@@ -1,16 +1,15 @@
 // The Friends app: your friend code, adding by code, requests, and friends with where they are, message,
-// track (an arrow on screen) and find on the map.
+// track (an arrow on screen) and find on the map. A name opens the player's profile.
 import { ICONS } from './icons.js';
 import { face, paintFaces } from '../face.js';
-import { safetyButtons, safetyAct } from './safetyacts.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
 const btn = (act, code, text, cls = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '" data-code="' + esc(code) + '">' + text + '</button>';
 const ERRORS = { not_found: 'No player with that code.', self: "That's your code.", rate_limited: 'Too many requests. Try later.', friends_full: 'Your friends list is full.' };
 
-export function friendsApp({ social, safety, where, me, marks, message, ping, call, toast }) {
-  let el = null, timer = 0, html = '', open = null, note = '';
+export function friendsApp({ social, where, me, marks, message, ping, call, profile, toast }) {
+  let el = null, timer = 0, html = '', note = '';
   const status = (code) => {
     const o = social.online.get(code);
     if (!o) return 'Offline';
@@ -28,13 +27,12 @@ export function friendsApp({ social, safety, where, me, marks, message, ping, ca
       if (next !== html) el.innerHTML = html = next;
       return;
     }
-    const person = (f, acts, sub, cls = '') => '<li class="ui-row' + cls + '">' + face(f.look, f.name) + '<span class="fr-name"><b>' + esc(f.name || 'Player') + '</b><small>' + sub + '</small></span><span class="fr-acts">' + acts + '</span></li>';
+    const person = (f, acts, sub, cls = '') => '<li class="ui-row' + cls + '">' + face(f.look, f.name) + '<span class="fr-name" data-act="profile" data-code="' + esc(f.code) + '"><b>' + esc(f.name || 'Player') + '</b><small>' + sub + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     const friends = [...social.friends.values()].sort((a, b) => (social.online.has(b.code) - social.online.has(a.code)) || String(a.name).localeCompare(String(b.name)));
     const friendRow = (f) => {
       const on = social.online.has(f.code), here = near(f.code), pinned = marks.pinned(f.code);
       const acts = (on ? btn('call', f.code, 'Call') : '') + btn('message', f.code, 'Message') + (here ? btn('pin', f.code, pinned ? 'Tracking' : 'Track', pinned ? ' on' : '') + btn('ping', f.code, 'Map') : '');
-      const row = '<li class="ui-row fr-friend' + (on ? ' on' : '') + '" data-code="' + esc(f.code) + '">' + face(f.look, f.name) + '<span class="fr-name" data-act="more" data-code="' + esc(f.code) + '"><b>' + esc(f.name || 'Player') + '</b><small>' + status(f.code) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
-      return row + (open === f.code ? '<li class="ui-row fr-more"><span class="fr-acts">' + btn('remove', f.code, 'Remove', ' ghost') + safetyButtons(safety, f.code, btn) + '</span></li>' : '');
+      return '<li class="ui-row fr-friend' + (on ? ' on' : '') + '" data-code="' + esc(f.code) + '">' + face(f.look, f.name) + '<span class="fr-name" data-act="profile" data-code="' + esc(f.code) + '"><b>' + esc(f.name || 'Player') + '</b><small>' + status(f.code) + '</small></span><span class="fr-acts">' + acts + '</span></li>';
     };
     const next =
       (social.incoming.length ? '<h3 class="ui-h">Requests</h3><ul class="ui-group fr-list">' + social.incoming.map((f) => person(f, btn('accept', f.code, 'Accept') + btn('decline', f.code, 'Decline', ' ghost'), 'wants to be friends')).join('') + '</ul>' : '') +
@@ -70,10 +68,7 @@ export function friendsApp({ social, safety, where, me, marks, message, ping, ca
           navigator.clipboard?.writeText(social.code || '').then(() => toast('Code copied', 1200), () => {});
           return;
         }
-        if (act === 'more') {
-          open = open === code ? null : code;
-          return redraw();
-        }
+        if (act === 'profile') return profile(code, { id: 'friends', name: 'Friends' });
         if (act === 'message') return message(code);
         if (act === 'call') return call(code);
         if (act === 'pin') {
@@ -82,11 +77,8 @@ export function friendsApp({ social, safety, where, me, marks, message, ping, ca
         }
         if (act === 'ping') return ping(code);
         b.disabled = true;
-        if (!(await safetyAct(act, code, { safety, social, toast }))) {
-          const err = await social.act(act, code);
-          if (err) toast(ERRORS[err] || "Couldn't do that. Try again.", 1800);
-        }
-        if (act === 'remove' || act === 'block') open = null;
+        const err = await social.act(act, code);
+        if (err) toast(ERRORS[err] || "Couldn't do that. Try again.", 1800);
         redraw();
       });
       el.addEventListener('submit', async (e) => {
@@ -105,9 +97,6 @@ export function friendsApp({ social, safety, where, me, marks, message, ping, ca
       clearInterval(timer);
       timer = setInterval(draw, 1000);
     },
-    onLeave: () => {
-      clearInterval(timer);
-      open = null;
-    },
+    onLeave: () => clearInterval(timer),
   };
 }

@@ -162,6 +162,12 @@ export class Thumbs {
     this.pump();
   }
 
+  /** Renders key's thumbnail into the cache now if it isn't there yet, visible or not, so later want() calls paint at once. */
+  prime(key, make) {
+    if (this.cache.has(key)) return;
+    this.shoot({ key, make });
+  }
+
   paint(cv, img) {
     const g = cv.getContext('2d');
     g.clearRect(0, 0, cv.width, cv.height);

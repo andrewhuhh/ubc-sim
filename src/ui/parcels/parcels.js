@@ -20,10 +20,10 @@ import { Stage } from '../stage.js';
 import { ParcelFx } from './parcelfx.js';
 import { Reel, ROLL } from './reel.js';
 import { FlatReel } from './flatreel.js';
-import { OpenGrid, bestLast } from './grid.js';
+import { MultiReel, bestLast } from './multireel.js';
 import { makeParcel, makeCarton, rareTexture, standInModel } from './parcelmodels.js';
 
-const MANY = 10, SPIN = 0.9, FLIP = 0.3, BEAT = 0.9;
+const MANY = 10, DECK = 6, PRIME_MS = 8;
 const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, RARE = 1.25, THROTTLE = 4000, LANDS = (UNWRAP + ROLL + RARE + 1) * 1000;
 const HANDS = new THREE.Vector3(0, 1.26, 0.38), FRONT = new THREE.Vector3(0, 1.35, 0.85), MODELS = 64, LEGENDARY = BANDS.length - 1, SHOWN = 4;
 const TIER_ORDER = ['reserve', 'style', 'cloth'], THEME_ORDER = THEMES.map((t) => t.id);
@@ -33,9 +33,13 @@ const wearName = (w) => WEAR[wearBand(w)].name;
 const article = (band) => (band === LEGENDARY ? 'a ' : 'an ');
 const pct = (v) => (v >= 1 ? String(+v.toFixed(1)) : String(+v.toPrecision(1))) + '%';
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
-const NARROW = typeof matchMedia === 'function' ? matchMedia('(max-width: 720px)') : null;
-/** Whether a roll runs flat across the screen (touch and narrow screens) rather than in 3D above the avatar. */
-const flat = () => TOUCH || !!NARROW?.matches;
+const FINE = typeof matchMedia === 'function' ? matchMedia('(any-pointer: fine)') : null;
+/**
+ * Whether this is a phone or tablet: a touch-first screen (TOUCH, a coarse primary pointer) with no mouse or trackpad
+ * at all. A touchscreen laptop has a fine pointer, so it counts as desktop. Phones and tablets get the flat roll for a
+ * single open; desktop gets the 3D roll above the avatar. Opening several is the stacked flat strips everywhere.
+ */
+const flat = () => TOUCH && !FINE?.matches;
 
 function sprite(w, h, draw, scale) {
   const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -103,6 +107,7 @@ export class Parcels {
     this.remote = new Map();
     this.from = new Map();
     this.shots = new Thumbs({ size: 144 });
+    this.primes = [];
     this.models = new Map();
     this.time = 0;
     this.build();
@@ -240,10 +245,44 @@ export class Parcels {
 
   /** A piece's thumbnail in a given variant, for the flat roll and its result. */
   thumb(cv, p, c) {
-    this.shots.want(cv, 'piece:' + p.id + ':' + (c ?? ''), () => {
-      const m = this.ctx.pieceModel?.(p, { c, w: 0.05, s: 0 });
-      return m ? { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: p.slot === 'bag' } } : { object: standInModel(p, { c }), view: { yaw: 0.3, elev: 0.2 } };
-    });
+    this.shots.want(cv, 'piece:' + p.id + ':' + (c ?? ''), () => this.pieceShot(p, c));
+  }
+
+  pieceShot(p, c) {
+    const m = this.ctx.pieceModel?.(p, { c, w: 0.05, s: 0 });
+    return m ? { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: p.slot === 'bag' } } : { object: standInModel(p, { c }), view: { yaw: 0.3, elev: 0.2 } };
+  }
+
+  /**
+   * A few pieces per band of a box's theme pools (evenly spaced, first variant) for its flat strips' filler cards, so a
+   * roll only shows thumbnails drawn ahead of it. One deck per theme, shared by its three tiers.
+   */
+  deckOf(id) {
+    const theme = BOX[id].theme;
+    this.decks ??= new Map();
+    if (!this.decks.has(theme)) this.decks.set(theme, POOLS[theme].map((pool) => {
+      const n = Math.min(DECK, pool.length);
+      return Array.from({ length: n }, (_, i) => pool[Math.floor((i * pool.length) / n)]).map((p) => ({ id: p.id, c: p.chroma ? 0 : undefined }));
+    }));
+    return this.decks.get(theme);
+  }
+
+  /** Queues the thumbnails a flat roll will show (the box's deck, once per theme, and the results) to be drawn before it starts. */
+  primeFor(id, got = []) {
+    this.primed ??= new Set();
+    const deck = this.primed.has(BOX[id].theme) ? [] : this.deckOf(id).flat();
+    this.primed.add(BOX[id].theme);
+    for (const g of [...deck, ...got]) if (PIECE[g.id].band !== LEGENDARY) this.primes.push([PIECE[g.id], g.c]);
+  }
+
+  /** Draws queued thumbnails for up to PRIME_MS a frame. Returns whether none are left. */
+  primeStep() {
+    const t0 = performance.now();
+    while (this.primes.length && performance.now() - t0 < PRIME_MS) {
+      const [p, c] = this.primes.shift();
+      this.shots.prime('piece:' + p.id + ':' + (c ?? ''), () => this.pieceShot(p, c));
+    }
+    return !this.primes.length;
   }
 
   count(id) {
@@ -282,6 +321,7 @@ export class Parcels {
 
   /** A parcel's possible contents: each rarity it can roll with its odds (the server's rates) and a few of its pieces; Legendaries hide behind a star tile. */
   odds(id) {
+    this.primeFor(id);
     const box = BOX[id], pools = POOLS[box.theme], sum = box.rates.reduce((a, b) => a + b, 0);
     const tiers = box.rates.map((r, band) => ({ r, band, pool: pools[band] })).filter((t) => t.r > 0 && t.pool.length);
     const cols = tiers.map(({ r, band, pool }) => {
@@ -413,7 +453,7 @@ export class Parcels {
 
   // Opening up to MANY at once: the server's opens go out in one batch, then the grid in the overlay
 
-  /** The grid's heading: the parcel, how many, and its Legendary pity. */
+  /** The multi-open heading: the parcel, how many, and its Legendary pity. */
   manyHead(id, n) {
     const box = BOX[id], rule = box.pity, p = economy().closet.pity?.[box.tier] || { l: 0 };
     return icon('package') + '<b>' + esc(box.name) + ' x' + n + '</b>' + (rule ? '<span class="ui-badge">Legendary ' + p.l + '/' + rule.hard + '</span>' : '');
@@ -425,16 +465,17 @@ export class Parcels {
     if (!list.length || this.local || (this.many && this.many.phase !== 'done')) return false;
     this.cancelReady();
     this.lastBox = this.sel = id;
-    this.grid ??= new OpenGrid((cv, p, c) => this.thumb(cv, p, c));
-    const m = (this.many = { box: id, t: 0, phase: 'spin', got: null, i: 0 });
+    const view = (this.strips ??= new MultiReel((cv, p, c) => this.thumb(cv, p, c)));
+    const m = (this.many = { box: id, phase: 'roll', got: null, i: 0, view });
     this.flatReel?.el.setAttribute('hidden', '');
     this.gotEl.hidden = true;
-    this.over.prepend(this.grid.el);
+    this.over.prepend(view.el);
     this.over.classList.add('many');
     this.over.hidden = false;
-    this.grid.start(list.length, this.manyHead(id, list.length));
-    this.grid.footer('<button type="button" class="pc-skip" data-skip>' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Skip</button>');
+    view.start(list.length, this.manyHead(id, list.length));
+    view.footer('<button type="button" class="pc-skip" data-skip>' + (TOUCH ? '' : K.hint('interact') + ' ') + 'Skip</button>');
     this.fx.unwrap(this.bodyAt(this.ctx.avatar, HANDS));
+    this.primeFor(id);
     Promise.all(list.map((e) => request({ t: 'open', u: e.u }))).then((rs) => {
       if (this.many !== m) return;
       const got = rs.filter((r) => r.ok).map(({ out: { piece, copies } }) => ({ id: piece.id, c: piece.c, w: piece.w, s: piece.s, u: piece.u, copies }));
@@ -442,7 +483,7 @@ export class Parcels {
       if (err) this.ctx.toast?.(err === 'offline' ? 'Opening needs a connection' : err === 'full' ? 'Your closet is full' : 'Could not open every parcel', 2200);
       if (!got.length) return this.closeMany();
       m.got = bestLast(got);
-      this.grid.fill(m.got);
+      this.primeFor(id, m.got);
       const best = m.got[m.got.length - 1];
       this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: best.id, c: best.c, w: best.w, s: best.s, won: true, roll: Math.floor(Math.random() * 2 ** 31) });
       if (m.skip) this.skipMany();
@@ -451,21 +492,29 @@ export class Parcels {
     return true;
   }
 
-  /** Flips card i: a tick, or the band's reveal for an Epic and up and for the held-back best pull. */
+  /** Shows result i as its strip stops: the band's reveal for an Epic and up and for the held-back best pull. */
   flipMany(i, big) {
     const m = this.many, g = m.got[i], p = PIECE[g.id], av = this.ctx.avatar, at = this.bodyAt(av, FRONT), chroma = !!p.chroma && Number.isInteger(g.c);
-    this.grid.flip(i);
+    m.view.flip(i);
     if (big || p.band >= 3) this.fx.reveal(at, p.band, chroma);
-    else this.fx.tick(at, 0.4 + i * 0.05);
     if (big) this.fx.burst(at, this.ground(av), p.band, { chroma, local: true });
     if (p.band >= 3) this.ctx.chat?.system('You opened ' + article(p.band) + BANDS[p.band].name + ' ' + pieceName(p, g.c) + '!');
   }
 
-  /** Flips every card left at once and shows the summary. */
+  /** Starts the strips once their thumbnails are drawn. */
+  fillMany() {
+    const m = this.many;
+    if (m.filled) return;
+    m.filled = true;
+    m.view.fill(m.got, m.box, this.deckOf(m.box));
+  }
+
+  /** Stops every strip left at once and shows the summary. */
   skipMany() {
     const m = this.many;
     if (!m || m.phase === 'done') return false;
     if (!m.got) return (m.skip = true);
+    this.fillMany();
     for (; m.i < m.got.length; m.i++) this.flipMany(m.i, false);
     this.doneMany();
     return true;
@@ -474,47 +523,41 @@ export class Parcels {
   doneMany() {
     const m = this.many, more = Math.min(MANY, this.count(m.box)), next = more ? [] : this.nextBoxes(m.box);
     m.phase = 'done';
-    this.grid.head.innerHTML = this.manyHead(m.box, m.got.length);
+    m.view.head.innerHTML = this.manyHead(m.box, m.got.length);
     const key = (k) => (TOUCH ? '' : K.hint(k) + ' ');
     let acts = more ? '<button type="button" class="pc-open" data-many="' + esc(m.box) + '">' + key('interact') + 'Open x' + more + '</button>' : '';
     if (next.length) acts += '<div class="pc-next">' + next.map(([id, n]) => '<button type="button" class="pc-box" data-tier="' + esc(BOX[id].tier) + '" data-many="' + esc(id) + '" title="' + esc(BOX[id].name) + '"><canvas width="144" height="144" data-shot="box:' + esc(id) + '"></canvas><span><b>' + esc(this.boxNames(id).theme) + '</b><small>' + esc(this.boxNames(id).tier) + '</small><em>x' + n + '</em></span></button>').join('') + '</div>';
     acts += '<button type="button" class="pc-done" data-done>' + (TOUCH ? '' : '<kbd class="ui-key">Esc</kbd> ') + 'Done</button>';
-    this.grid.summary(acts);
+    m.view.summary(acts);
     this.shoot();
   }
 
   closeMany() {
     if (!this.many) return false;
+    const m = this.many;
     this.many = null;
     this.over.hidden = true;
     this.over.classList.remove('many');
-    this.grid.el.remove();
+    m.view.el.remove();
     this.render();
     return true;
   }
 
+  /** The strips' timing: each stops in turn; the last, best one glows while it turns alone, then lands with the burst. */
   stepMany(dt) {
-    const m = this.many;
-    m.t += dt;
-    if (m.phase === 'spin') {
-      if (m.t < SPIN || !m.got) return;
-      m.phase = 'flip';
-      m.t = FLIP;
-    }
-    if (m.phase !== 'flip') return;
-    const last = m.got.length - 1;
-    if (m.i < last) {
-      if (m.t < FLIP) return;
-      m.t = 0;
-      this.flipMany(m.i++, false);
-    } else if (!m.teased) {
-      m.teased = true;
-      m.t = 0;
-      this.grid.tease(last);
-    } else if (m.t >= BEAT) {
+    const m = this.many, view = m.view;
+    if (!m.got || m.phase === 'done' || (!m.filled && this.primes.length)) return;
+    this.fillMany();
+    const k = view.update(dt), last = m.got.length - 1;
+    if (k >= 0) this.fx.tick(this.bodyAt(this.ctx.avatar, FRONT), k);
+    while (m.i <= last && view.landed(m.i)) {
+      this.flipMany(m.i, m.i === last);
       m.i++;
-      this.flipMany(last, true);
-      this.doneMany();
+    }
+    if (m.i > last) return this.doneMany();
+    if (m.i === last && last > 0 && !m.teased) {
+      m.teased = true;
+      view.tease(last);
     }
   }
 
@@ -576,6 +619,7 @@ export class Parcels {
       if (!r.ok) return this.fail(run, r.err === 'offline' ? 'Opening needs a connection' : r.err === 'full' ? 'Your closet is full' : 'Could not open that parcel');
       const { piece, copies } = r.out;
       run.got = { id: piece.id, c: piece.c, w: piece.w, s: piece.s, u: piece.u, copies };
+      if (run.flat) this.primeFor(id, [run.got]);
       this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: piece.id, c: piece.c, w: piece.w, s: piece.s, won: true, roll: run.seed });
     });
   }
@@ -607,13 +651,13 @@ export class Parcels {
     run.t = 0;
     if (p === 'roll' && run.flat) {
       this.flatReel ??= new FlatReel((cv, piece, c) => this.thumb(cv, piece, c));
-      this.grid?.el.remove();
+      this.strips?.el.remove();
       this.over.prepend(this.flatReel.el);
       this.flatReel.el.hidden = false;
       this.gotEl.hidden = true;
       this.over.classList.remove('rare');
       this.over.hidden = false;
-      this.flatReel.start(run.box, run.seed, run.got);
+      this.flatReel.start(run.box, run.seed, run.got, this.deckOf(run.box));
     } else if (p === 'roll') {
       run.reel = this.reel();
       run.reel.taken = true;
@@ -709,7 +753,7 @@ export class Parcels {
     }
     if (run.phase === 'unwrap') {
       run.parcel.set(smooth(t, 0.25, UNWRAP), smooth(t, 0.1, 0.4));
-      if (t >= UNWRAP && run.got) this.phase(run, 'roll');
+      if (t >= UNWRAP && run.got && !(run.flat && this.primes.length)) this.phase(run, 'roll');
     } else if (run.phase === 'refold') {
       run.parcel.set(1 - smooth(t, 0, 0.6), 0);
       if (t > 0.7) this.end(run);
@@ -785,6 +829,7 @@ export class Parcels {
 
   update(dt) {
     this.time += dt;
+    this.primeStep();
     if (this.many) this.stepMany(dt);
     const runs = [...(this.local ? [this.local] : []), ...this.remote.values()];
     for (const run of runs) if (!run.done) this.step(run, dt);

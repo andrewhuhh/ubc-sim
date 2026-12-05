@@ -119,7 +119,7 @@ import { busyAt } from './world/trafficdensity.js';
 import { BusStops } from './world/busstops.js';
 import { store } from './core/store.js';
 import { FixedStep, Track, STEP as TICK } from './core/fixedstep.js';
-import { connect, saveProfile, rename as renameAccount, account } from './net/account.js';
+import { connect, saveProfile, rename as renameAccount, account, onAccount } from './net/account.js';
 import { saves, startSaves } from './net/saves.js';
 import { mountAccount } from './ui/phone/account.js';
 import { NO_CLUBS, NO_FARM, NO_SHOPS, NO_STOPS, NO_TRAFFIC, NO_MEETS, NO_LINES, NO_LOBBIES, NO_UNITS } from './activities/absent.js';
@@ -127,6 +127,7 @@ import { Labels } from './ui/labels.js';
 import { Locator } from './ui/location.js';
 import { DevPanel } from './ui/devpanel.js';
 import { Phone } from './ui/phone/phone.js';
+import { nameGate } from './ui/phone/namegate.js';
 import { IntroVolume } from './ui/volume.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
@@ -142,6 +143,8 @@ import { pieceModel } from './player/garments.js';
 import { PIECE } from './player/cosmeticdata.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
+import { people as knownPeople } from './ui/phone/people.js';
+import { roomList } from './net/everyone.js';
 import { messagesApp } from './ui/phone/messages.js';
 import { callApp, callState } from './ui/phone/call.js';
 import { Calls } from './net/call.js';
@@ -219,6 +222,9 @@ const phone = new Phone({
     b.classList.add('buzz');
   },
 });
+const shownName = () => (account.online && account.name) || myLook().name;
+const askNameInPlay = nameGate({ name: shownName, rename, ready: () => started });
+onAccount(askNameInPlay);
 phone.setClock(clockLabel(gameNow().hour), weatherAt(serverClock.now()), '', gameNow().hour);
 const wardrobe = new Wardrobe({ load: () => saves.get('wardrobe', null), save: (d) => saves.set('wardrobe', d), unlocked: (o) => { toast(['Outfit unlocked: ', { text: o.name, intent: 'prize' }], 4000); charLook.sync(); } });
 const charLook = lookApp({ look: myLook, update: updateLook, rename, selfie: (on) => { selfie = on; }, wardrobe, closet: () => economy().closet });
@@ -389,9 +395,9 @@ if (remote) {
     if (firstRun) phone.lockscreen();
   }
 }
-const askName = () => { if (!started && phone.screen === 'lock' && placeholderName((account.online && account.name) || myLook().name)) phone.askName(); };
+const askName = () => { if (!started && phone.screen === 'lock' && placeholderName(shownName())) phone.askName(); };
 askName();
-remoteLook.then(askName);
+remoteLook.then(askName).then(askNameInPlay);
 const avatar = new Avatar(draft);
 avatar.floorAt = (x, z, y) => {
   const h = heightAt(x, z), g = physics.groundAt(x, z, y + 0.4, h);
@@ -476,6 +482,8 @@ const voice = new Voice({ net, players: mp.players, sound, settings, toast, me: 
 paintball.attachNet(net, mp.players);
 const hud = new Hud({ mp, player: P, avatar, settings, save: () => store.set('settings', settings), state: () => state, mark: markPeer });
 const social = new Social({ where: () => (state === 'intro' ? null : { room: net.status === 'off' ? null : net.room, x: P.pos.x, z: P.pos.z, away: document.hidden }) });
+const roster = roomList(net);
+const whois = knownPeople({ net, social, list: roster, me: () => P.pos });
 const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: heightAt, layer: $('labels'), hud: $('hud'), state: () => state });
 mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
@@ -577,6 +585,7 @@ function start(onboarded = false) {
   sound.enterWorld();
   const notes = keyNotices.splice(0);
   if (notes.length) toast(notes.join(' '), 6000);
+  askNameInPlay();
 }
 
 function openGuide(topic = tips.active) {
@@ -1206,7 +1215,7 @@ held.register({ id: 'phone', key: 'phone', prop: 'phone', pose: 'phone', taps: t
   if (phone.app === app) held.close();
   else phone.openApp(app);
   return true;
-}, onEsc: () => phone.back(), onClose: () => phone.onClose() });
+}, onEsc: () => phone.back(), onOpen: () => roster.watch('phone', true), onClose: () => { phone.onClose(); roster.watch('phone', false); } });
 const itemModel = (e) => (e.k === 'fungi' && fungi.model(e.id)) || (e.k === 'box' && parcels.parcelModel(e.id)) || heldModel(e, fishing.models).object;
 const units = residencesOn ? new Units({ scene, player: P, physics, toast, model: itemModel }) : NO_UNITS;
 const openLocker = () => { if (held.open('inventory')) inventory.setTab('locker'); };
@@ -1310,7 +1319,8 @@ function callChanged() {
 }
 setInterval(() => { if (calls.call) callChanged(); }, 500);
 callChip.addEventListener('click', () => openPhone('call'));
-const friends = friendsApp({ social, safety: mp.safety, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); } });
+const callFriend = (code) => { calls.start(code).then(() => { if (calls.call) openPhone('call'); }); };
+const friends = friendsApp({ social, me: () => avatar.look, marks: friendMarks, message: openThread, toast, where: () => (net.status === 'off' ? null : { room: net.room, x: P.pos.x, z: P.pos.z }), ping: pingFriend, call: callFriend, profile: (code, from) => openProfile({ code }, from) });
 phone.addApp(callScreen);
 const peerBy = (code) => {
   for (const p of mp.net.peers.values()) if (p.code === code) return p;
@@ -1327,13 +1337,14 @@ const coinFlip = new CoinFlip({
 });
 const flipScreen = flipApp({ flip: coinFlip, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look, done: () => { if (phone.app === 'flip') phone.home(); } });
 phone.addApp(flipScreen);
-const profile = profileApp({ social, flip: coinFlip, peer: peerBy, player: P, message: openThread, toast, done: () => phone.openApp('flip') });
+const profile = profileApp({ social, safety: mp.safety, flip: coinFlip, people: whois, message: openThread, call: callFriend, marks: friendMarks, ping: pingFriend, toast, done: () => phone.openApp('flip'), open: (id) => phone.openApp(id) });
 phone.addApp(profile);
-const openProfile = (p) => {
-  profile.show({ code: p.code, name: p.name, look: p.look });
-  openPhone('profile');
-};
-phone.addApp(nearApp({ mp, social, player: P, message: openThread, toast }));
+function openProfile(p, from = null) {
+  profile.show({ code: p.code, name: p.name, look: p.look }, from);
+  if (from) phone.openApp('profile');
+  else openPhone('profile');
+}
+phone.addApp(nearApp({ mp, social, list: roster, people: whois, profile: (code, from) => openProfile({ code }, from), message: openThread, toast }));
 phone.addApp(friends);
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });

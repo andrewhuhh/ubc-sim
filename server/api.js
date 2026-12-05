@@ -10,6 +10,7 @@ import { econ } from './econ.js';
 import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
+import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 
 /** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
 async function session(request, env) {
@@ -78,11 +79,15 @@ const ROUTES = {
   'POST /api/messages': postMessage,
   'POST /api/messages/read': readMessages,
   'POST /api/report': postReport,
+  'GET /api/posters': listPosters,
+  'POST /api/posters': placePoster,
+  'GET /api/admin/posters': adminList,
 };
 
 export async function handleApi(request, env) {
   const { pathname } = new URL(request.url);
-  const route = ROUTES[request.method + ' ' + pathname.replace(/\/+$/, '')];
+  const path = pathname.replace(/\/+$/, '');
+  const route = ROUTES[request.method + ' ' + path] || posterRoute(request.method, path);
   try {
     if (!route) throw new HttpError(404, 'not_found');
     const sent = request.headers.get('X-UBCSim-Protocol');
