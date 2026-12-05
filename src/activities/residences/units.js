@@ -22,8 +22,8 @@ import { account } from '../../net/account.js';
 // room's door takes them back out to the kit. Inside: the bed (where you wake), the wardrobe that is the locker, the
 // paint, and the display hooks, which hang the locker's best finds (trophy mounts first) as their own 3D models.
 
-/** How far behind the building's wall the in-place room used to start; the facade entrance keeps its sampled floor. */
-const HALL = 1.8;
+/** The patch behind the facade entrance (across, deep, m) whose highest ground sets the entrance's floor. */
+const SAMPLE = [3, 4.5];
 const WALL = 0.12;
 const NEAR = 30, LEAVE = 45;
 const REACH = 1.6;
@@ -41,14 +41,13 @@ const INSIDE = 'homein';
 
 /** Where a unit's facade entrance sits: `wall` is its centre on the building's wall, n out of the building, y its floor. */
 function placeOf(unit, physics) {
-  const P = UNIT_PLANS[unit.id], [x, z, yaw] = unit.door, [W, D] = P.size;
+  const P = UNIT_PLANS[unit.id], [x, z, yaw] = unit.door, [W, D] = SAMPLE;
   const n = { x: Math.sin(yaw), z: Math.cos(yaw) }, r = { x: Math.cos(yaw), z: -Math.sin(yaw) };
-  const wall = { x: x - n.x * 3, z: z - n.z * 3 }, off = W / 2 - P.door[0];
-  const G = { x: wall.x - n.x * HALL + r.x * off, z: wall.z - n.z * HALL + r.z * off };
+  const wall = { x: x - n.x * 3, z: z - n.z * 3 };
   const rec = physics?.list.find((b) => b.name === unit.building && physics.contains(b, wall.x - n.x, wall.z - n.z)) ?? null;
-  const pl = { P, yaw, n, r, wall, G, y: rec ? baseOf(rec.src) : 0 };
-  for (let s = 0; s <= W; s += W / 3) for (let t = -HALL; t <= D; t += (D + HALL) / 4) { const [x, z] = world(pl, s, t); pl.y = Math.max(pl.y, heightAt(x, z) + 0.03); }
-  return pl;
+  let y = rec ? baseOf(rec.src) : 0;
+  for (let s = -W / 2; s <= W / 2; s += W / 3) for (let t = 0; t <= D; t += D / 4) y = Math.max(y, heightAt(wall.x + r.x * s - n.x * t, wall.z + r.z * s - n.z * t) + 0.03);
+  return { P, yaw, n, r, wall, y };
 }
 
 /** The room in its realm: above the lobby kit at REALM_Y, its door wall's centre G on the kit, the room behind it. */
@@ -63,7 +62,7 @@ const world = (pl, s, t) => [pl.G.x + pl.r.x * (s - pl.P.size[0] / 2) - pl.n.x *
 
 /** The room's boxes: the plan's furniture plus the floor, ceiling, walls, the shut door and the hooks' plaques. */
 function boxes(P, wall = P.wall) {
-  const [W, D, H] = P.size, [ds, dw] = P.door, out = [...P.boxes];
+  const [W, D, H] = P.size, [ds, dw] = P.door, out = P.boxes.map((b) => (b[6] === 'wall' ? [...b.slice(0, 6), wall, b[7]] : b));
   out.push([W / 2, D / 2, -0.02, W + 2 * WALL, 0.02, D + 2 * WALL, P.floor, false], [W / 2, D / 2, H, W + 2 * WALL, 0.04, D + 2 * WALL, '#f7f6f2', false]);
   out.push([-WALL / 2, D / 2, 0, WALL, H, D, wall, true], [W + WALL / 2, D / 2, 0, WALL, H, D, wall, true], [W / 2, D + WALL / 2, 0, W + 2 * WALL, H, WALL, wall, true]);
   const l = ds - dw / 2, rgt = ds + dw / 2;
@@ -89,7 +88,6 @@ export class Units {
     this.fronts = new Map();
     this.room = null;
     this.wake = store.get(WAKE, null);
-    this.atLocker = false;
     let seen = economy().home;
     onEconomy((s) => {
       if (s.home === seen) return;
@@ -102,6 +100,11 @@ export class Units {
 
   get home() {
     return economy().home;
+  }
+
+  /** Whether the player is in their own unit's realm: the whole room is home, so the locker opens anywhere in it. */
+  get inside() {
+    return !!this.room && this.ctx.realm.inside?.room === this.room.key;
   }
 
   /** The facade entrance: a frame, a canopy and a shut glass door on the building's wall. */
@@ -133,8 +136,9 @@ export class Units {
     if (this.room || h?.unit !== unit.id || !keyLive(h, now())) return false;
     const b = this.build(unit), pl = b.pl, [ds] = pl.P.door, [bs, bt] = pl.P.bed;
     const [ex, ez] = at === 'bed' ? world(pl, bs, bt) : world(pl, ds, 0.45);
+    b.key = unitRoom(account.id || 'guest');
     const ok = this.ctx.realm.enter({
-      room: unitRoom(account.id || 'guest'),
+      room: b.key,
       group: b.group,
       cg: b.cg,
       at: { x: ex, y: pl.y, z: ez, heading: pl.yaw + Math.PI },
@@ -178,7 +182,7 @@ export class Units {
     }
     b.paint = this.paintOf(b.unit);
     const all = boxes(pl.P, b.paint);
-    b.mesh = new THREE.Mesh(merge(all.map(([s, t, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(s - pl.P.size[0] / 2, y + h / 2, -t), c])), this.material);
+    b.mesh = new THREE.Mesh(merge(all.filter((x) => x[6]).map(([s, t, y, w, h, d, c]) => [new THREE.BoxGeometry(w, h, d).translate(s - pl.P.size[0] / 2, y + h / 2, -t), c])), this.material);
     b.mesh.castShadow = b.mesh.receiveShadow = true;
     b.group.add(b.mesh);
     const [W, D, H] = pl.P.size, [fx, fz] = world(pl, W / 2, D / 2);
@@ -197,7 +201,6 @@ export class Units {
     store.set(INSIDE, null);
     if (!b) return;
     this.room = null;
-    this.atLocker = false;
     b.lamp.remove();
     colliders.remove(b.cg);
     b.group.removeFromParent();
@@ -237,16 +240,14 @@ export class Units {
 
   /** Faced-pick candidates: in the room, its door (out), bed, locker and paint; outside, the own unit's entrance. */
   target(hint, actions) {
-    this.atLocker = false;
     const b = this.room, P = this.ctx.player.pos;
     if (!b) return this.entrance(hint);
     if (this.ctx.realm.fading) return null;
     const pl = b.pl, out = [];
     const [ds] = pl.P.door, [dx, dz] = world(pl, ds, 0.3);
     if (Math.hypot(P.x - dx, P.z - dz) < REACH) out.push({ key: 'out:' + b.unit.id, x: dx, z: dz, prompt: hint + ' Leave', act: () => this.ctx.realm.leave() });
-    const [ls, , lf] = pl.P.locker, [lx, lz] = world(pl, ls, lf + 0.4);
-    if (Math.hypot(P.x - lx, P.z - lz) < REACH + 0.6) {
-      this.atLocker = true;
+    const [ls, lt] = pl.P.locker, [lx, lz] = world(pl, ls, lt);
+    if (Math.hypot(P.x - lx, P.z - lz) < REACH) {
       out.push({ key: 'locker:' + b.unit.id, x: lx, z: lz, prompt: hint + ' Open locker', act: actions.locker });
     }
     const [px, pz] = world(pl, ds, 0.6);
