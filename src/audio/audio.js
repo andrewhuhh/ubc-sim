@@ -48,11 +48,18 @@ export class Soundscape {
     this.strokeClock = 0;
   }
 
+  /** Starts the sound on a user gesture: builds the graph if `prepare` hasn't, then resumes the context. */
   start() {
-    if (this.ctx) {
-      if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume();
-      return;
-    }
+    this.prepare();
+    if (this.ctx && this.ctx.state !== 'running' && !document.hidden) this.ctx.resume();
+  }
+
+  /**
+   * Builds the context and the whole graph, suspended until `start`. Called behind the loading screen: the context,
+   * the noise buffers and the music's reverb cost about 100-150 ms, a freeze on the first key or click of play.
+   */
+  prepare() {
+    if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = (this.ctx = new AC());

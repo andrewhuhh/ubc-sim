@@ -164,7 +164,8 @@ body:not(.touch) #tk-value { font-size: calc(var(--ui-t-3xl) * 4 / 3); }
 .pin-arrow i::before { content: ''; display: block; width: 100%; height: 100%; background: var(--c, var(--ui-gold)); clip-path: polygon(8% 12%, 96% 50%, 8% 88%, 34% 50%); }
 .pin-arrow span { font-weight: 600; font-variant-numeric: tabular-nums; }
 #fps { top: var(--ui-s4); left: 204px; font: 600 var(--ui-t-2xs) ui-monospace, monospace; }
-#update, #gfx-nudge { position: absolute; top: calc(var(--ui-edge) + var(--ui-safe-t)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--ui-s2); max-width: min(520px, 92vw); padding: var(--ui-s2) var(--ui-s2) var(--ui-s2) var(--ui-s4); font-size: var(--ui-t-sm); pointer-events: auto; }
+#banners { top: calc(var(--ui-edge) + var(--ui-safe-t)); left: var(--ui-edge); right: var(--ui-edge); display: flex; flex-direction: column; align-items: center; gap: var(--ui-nudge-gap); pointer-events: none; }
+#update, #gfx-nudge { position: relative; display: flex; align-items: center; gap: var(--ui-s2); max-width: min(520px, 92vw); padding: var(--ui-s2) var(--ui-s2) var(--ui-s2) var(--ui-s4); font-size: var(--ui-t-sm); pointer-events: auto; }
 #gfx-nudge .gn-icon { display: inline-flex; }
 #update small { display: block; color: var(--ui-text-2); font-size: var(--ui-t-xs); }
 #devpanel { position: absolute; top: calc(var(--ui-s6) + var(--ui-s2)); left: 204px; width: 316px; padding: var(--ui-s2); border-radius: var(--ui-r-sm); background: var(--ui-surface-hud); color: var(--ui-text); font: 500 10.5px/1.4 ui-monospace, monospace; pointer-events: auto; z-index: var(--ui-z-hud); }
