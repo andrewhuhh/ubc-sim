@@ -59,6 +59,8 @@ export async function loadChunk(file) {
   return offThread('chunk', () => decodeChunk(bytes), bytes);
 }
 
+const FETCHES = 4;
+
 const filesOf = (tier) => {
   const out = [];
   for (const kind of Object.values(tier)) if (kind && typeof kind === 'object') for (const b of Object.values(kind)) out.push(...Object.values(b));
@@ -66,12 +68,16 @@ const filesOf = (tier) => {
   return out.map((f) => releaseUrl(chunkPath(f)));
 };
 
-/** Drop cached chunks this release no longer lists (any tier), then fetch this tier's chunks and trees for the next visit, one at a time. */
+/** Drop cached chunks this release no longer lists (any tier), then fetch this tier's chunks and trees for the next visit, the ground first, FETCHES at a time. */
 export async function pruneChunks() {
   if (!all) return;
   const keep = new Set();
   for (const tier of Object.values(all.tiers || {})) for (const url of filesOf(tier)) keep.add(new URL(url, location.href).pathname);
   await prune(keep);
   if (!index) return;
-  for (const url of filesOf(index)) if (!(await cachedOnly(url))) await cachedFetch(url).catch(() => {});
+  const todo = filesOf({ ground: index.ground, ...index });
+  const lane = async () => {
+    for (let url; (url = todo.shift());) if (!(await cachedOnly(url))) await cachedFetch(url).then((r) => r.arrayBuffer(), () => {});
+  };
+  await Promise.all(Array.from({ length: FETCHES }, lane));
 }
