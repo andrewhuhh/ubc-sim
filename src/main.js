@@ -165,6 +165,8 @@ import { aboutApp } from './ui/phone/about.js';
 import { studyApp } from './ui/phone/study.js';
 import { profileApp } from './ui/phone/profile.js';
 import { flipApp } from './ui/phone/flip.js';
+import { bankApp } from './ui/phone/bank.js';
+import { Transfers } from './net/transfers.js';
 import { CoinFlip } from './activities/duel/coinflip.js';
 import { Study } from './activities/study/study.js';
 
@@ -527,6 +529,7 @@ const shoreDressing = new THREE.Group();
 scene.add(shoreDressing);
 let beaches = null, southShore = null;
 function dressShore() {
+  if (beaches) return;
   beaches = addBeaches(data, shoreDressing, shoreKeep);
   southShore = UBC ? addSouthShore(shoreDressing, southKeep) : null;
   if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
@@ -596,6 +599,7 @@ function openPhone(app, direct = false) {
 function start(onboarded = false) {
   if (state !== 'intro' || (phone.screen === 'onboard' && !onboarded)) return;
   started = true;
+  dressShore();
   store.set('profile', { ...store.get('profile', null), onboarded: store.get('profile', null)?.onboarded ?? Date.now() });
   store.set('look', avatar.look);
   saveProfile(avatar.look);
@@ -1262,7 +1266,7 @@ held.props.parcels = parcels.prop;
 held.register({ id: 'parcels', key: 'parcels', prop: 'parcels', pose: 'showTwo', view: new THREE.Vector3(-0.7, 1.9, 2.8), root: parcels.root, onKey: (e) => parcels.onKey(e), onEsc: () => parcels.onEsc(), onOpen: () => parcels.show(true), onClose: () => parcels.show(false) });
 const handsBusy = () => (P.driving ? 'Not while driving' : P.riding ? 'Get off the bike first' : P.swimming ? 'Not while swimming' : null);
 const fishWhy = () => (P.driving ? 'Get out of the vehicle to fish' : P.riding ? 'Get off the bike to fish' : null);
-const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: make(), view });
+const toolShot = (make, view = { yaw: 0.6, elev: 0.5, pad: 1.05 }) => () => ({ object: Object.assign(make(), { visible: true }), view });
 const ROD_VIEW = { yaw: 0, elev: 0.15, pad: 1 };
 const inventory = new Inventory({
   sound, toast, tips,
@@ -1379,6 +1383,12 @@ new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, 
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
 social.listen('threads', () => phone.badge('messages', social.unread > 0));
+const transfers = new Transfers({ social });
+const bank = bankApp({ transfers, social, mask: (t) => mp.safety.show(t), open: (id, topic) => phone.openApp(id, topic) });
+phone.addApp(bank);
+profile.addAction({ id: 'bank', label: 'Send money', show: (code, { rel }) => rel === 'friend', run: (code) => { bank.compose(code); phone.openApp('bank'); } });
+transfers.listen('change', () => phone.badge('bank', transfers.waiting.length > 0));
+transfers.listen('note', (n) => phone.notify({ icon: 'wallet', from: n.name, text: n.text, open: ['bank'] }));
 social.listen('friends', (fresh) => {
   phone.badge('friends', social.incoming.length > 0);
   for (const f of fresh) phone.notify((f.name || 'Player') + ' sent a friend request');

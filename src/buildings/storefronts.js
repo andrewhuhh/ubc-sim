@@ -132,7 +132,7 @@ export function planStorefronts(data) {
         if (u < lo || u > hi || taken.some(([a, b2]) => u + w / 2 + 0.4 > a && u - w / 2 - 0.4 < b2)) continue;
         const x = ed.ax + ed.ux * u, z = ed.az + ed.uz * u;
         const ends = [-w / 2, 0, w / 2].map((o) => [x + ed.ux * o + ed.nx * 1.2, z + ed.uz * o + ed.nz * 1.2]);
-        if (ends.some(([px, pz]) => insideAny(px, pz, best.b))) continue;
+        if ([0.4, 1.2].some((out) => [-w / 2, 0, w / 2].some((o) => insideAny(x + ed.ux * o + ed.nx * out, z + ed.uz * o + ed.nz * out, best.b)))) continue;
         const gs = ends.map(([px, pz]) => heightAt(px, pz));
         const g = Math.max(...gs);
         if (best.b.H - (g - best.base) < 4.5 || Math.max(...gs) - Math.min(...gs) > 0.9) continue;
@@ -158,7 +158,7 @@ export function planIndoor(data) {
 const ENTRANCE_W = { main: 2, yes: 1, secondary: 1, shop: 1, parking: 1, exit: 1 };
 
 /** The door a building's indoor shops are signed at: its best mapped entrance near the shops that the interior can open (nothing
- * built just outside it, the test Interiors.blockedOutside makes), else the middle of its longest clear wall (deriveDoors). */
+ * built just outside it lower than 2 m overhead, the test Interiors.blockedOutside makes), else the middle of its longest clear wall (deriveDoors). */
 function entranceOf(data, b, list) {
   const inb = list.filter((it) => pointInRing(b.p, it.x, it.z)), from = inb.length ? inb : [{ x: 0, z: 0 }];
   let cx = 0, cz = 0;
@@ -169,7 +169,7 @@ function entranceOf(data, b, list) {
   const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
   const clear = (x, z) => {
     const d = Math.hypot(x - mx, z - mz) || 1, px = x + ((x - mx) / d) * 1.5, pz = z + ((z - mz) / d) * 1.5;
-    return !data.buildings.some((o) => o !== b && pointInRing(o.p, px, pz));
+    return !data.buildings.some((o) => o !== b && pointInRing(o.p, px, pz) && baseOf(o) + (o.m || 0) - heightAt(px, pz) < 2);
   };
   let best = null, bw = -1, bd = Infinity;
   for (const [kind, flat] of Object.entries(data.entrances || {})) {

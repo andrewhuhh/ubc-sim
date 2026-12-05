@@ -202,4 +202,12 @@ export class Presence extends DurableObject {
     const a = this.accts.get(id);
     if (a?.conns.size) this.all(a, ['m', message]);
   }
+
+  /** RPC from the Worker: transfers naming these accounts changed (server/etransfer.js). Their tabs refetch. */
+  transfers(ids) {
+    for (const id of ids) {
+      const a = this.accts.get(id);
+      if (a?.conns.size) this.all(a, ['t']);
+    }
+  }
 }

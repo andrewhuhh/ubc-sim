@@ -14,4 +14,5 @@ export const ICONS = {
   messages: icon('message-square'),
   look: icon('shirt'),
   party: icon('party-popper'),
+  bank: icon('wallet'),
 };

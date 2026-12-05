@@ -28,6 +28,9 @@ const TOUCH = 0.35;
 const FADE = 0.3;
 const AIR_STEER = 0.35;
 const STICK = 3;
+/** A standing rider's head above a scooter's base, for the head check under ceilings. */
+const RIDER_H = 1.85;
+const _head = new THREE.Vector3();
 export const authority = (t, gap, air) => (t <= COYOTE || gap <= TOUCH ? 1 : air + (1 - air) * Math.max(0, 1 - (t - COYOTE) / FADE));
 const coast = (s) => 1.5 + 0.012 * s * s;
 const CLAIM_MS = 2000;
@@ -898,7 +901,12 @@ export class Driving {
       b.airT += dt;
       b.vy -= g * dt;
       if (q && it.y < q.level) b.vy *= Math.exp(-5 * dt);
+      const fromY = it.y;
       it.y += b.vy * dt;
+      if (physics.headroom?.(_head.set(it.x, it.y, it.z), fromY, T.spec.scoot ? Math.max(T.H, RIDER_H) : T.H)) {
+        it.y = _head.y;
+        b.vy = Math.min(0, b.vy);
+      }
       b.gap = it.y - target;
       if (it.y <= target) {
         it.y = target;

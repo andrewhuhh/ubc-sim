@@ -3,6 +3,7 @@ import { hasSlur } from '../src/net/chatfilter.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession } from './session.js';
 import { walletOf } from './econ.js';
+import { worthOf } from './save.js';
 import { course } from '../src/activities/races/racerules.js';
 
 const HOUR = 3600 * 1000;
@@ -228,8 +229,10 @@ export async function postReport(request, env) {
 /**
  * GET /api/player?code=: what a player's profile shows besides presence. Anyone signed in gets their public records,
  * the ones the race boards and spot signboards already show: race bests on each course's current layout as
- * [route, ms] and spot records held as [zone, kind, item, kg, shiny]. An accepted friend also gets their wallet
- * (cents) and biggest coin flip win (net cents, 0 when none). A block either way answers not_found.
+ * [route, ms] and spot records held as [zone, kind, item, kg, shiny], and their highest net worth (`peak`, cents). An
+ * accepted friend also gets their wallet and current net worth (`worth`, cents) and biggest coin flip win (net cents, 0
+ * when none). Net worth comes from the columns writeSave keeps (server/save.js worthOf); both are absent before
+ * migration 0014. A block either way answers not_found.
  */
 export async function getPlayer(request, env) {
   const { accountId: me } = await requireSession(env, request);
@@ -241,13 +244,16 @@ export async function getPlayer(request, env) {
     env.DB.prepare('SELECT zone, kind, item, kg, shiny FROM fish_records WHERE account_id = ?').bind(them.id),
     env.DB.prepare("SELECT MAX(c) AS c FROM table_moves WHERE account_id = ? AND key LIKE 'duel:%:w' AND c > 0").bind(them.id),
   ]);
+  const worth = await worthOf(env, them.id);
   const out = {
     code: them.code,
     races: races.results.filter((r) => course(r.route)?.version === r.version).map((r) => [r.route, r.ms]),
     fish: fish.results.map((r) => [r.zone, r.kind, r.item, r.kg, !!r.shiny]),
+    ...(worth ? { peak: worth.peak } : {}),
   };
   if (friend) {
     out.wallet = await walletOf(env, them.id);
+    if (worth) out.worth = worth.worth;
     out.flip = Math.floor((flip.results[0]?.c || 0) / 2);
   }
   return json(out, 200, { 'Cache-Control': 'no-store' });

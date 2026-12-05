@@ -17,6 +17,7 @@ const MAX_OPEN = 2;
 const REFRESH = 0.25;
 const STOREY = 4;
 const TREAD = { rise: 0.28, run: 0.45, max: 4.5 };
+const HEADROOM = 2.0;
 const CUT_N = 16;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
@@ -231,7 +232,7 @@ export class Interiors {
   blockedOutside(rec, x, z) {
     const cx = (rec.minx + rec.maxx) / 2, cz = (rec.minz + rec.maxz) / 2, d = Math.hypot(x - cx, z - cz) || 1;
     const px = x + ((x - cx) / d) * 1.5, pz = z + ((z - cz) / d) * 1.5, other = this.physics.buildingAt(px, pz), y = heightAt(px, pz) + GROUND;
-    if (other && other !== rec) return true;
+    if (other && other !== rec && other.m - y < HEADROOM) return true;
     return this.walled(rec, { x, z, nx: (x - cx) / d, nz: (z - cz) / d, y });
   }
 
@@ -423,7 +424,7 @@ export class Interiors {
   stateAt(x, y, z) {
     for (const st of this.open.values()) {
       const [s, t] = st.room.local(x, z);
-      if (y > st.y - 1.5 && y < st.y + st.room.H && st.room.inside(s, t)) return [st, s, t];
+      if (y > st.y + Math.min(0, st.room.levels[0]) - 1.5 && y < st.y + st.room.H && st.room.inside(s, t)) return [st, s, t];
     }
     return null;
   }
@@ -479,10 +480,22 @@ export class Interiors {
   }
 
   // Physics hooks (physics.extra): slabs and ramps are the floors, walls are ordinary colliders.
+  /** The bottom of the basement an open interior digs at (x, z), or null: below-grade levels clear the terrain. */
+  dug(x, z) {
+    for (const st of this.open.values()) {
+      const R = st.room;
+      if (R.levels[0] >= 0) continue;
+      const [s, t] = R.local(x, z);
+      if (R.inside(s, t)) return st.y + R.levels[0] - SLAB;
+    }
+    return null;
+  }
+
   groundAt(x, z, y, h) {
     for (const st of this.open.values()) {
       const R = st.room, [s, t] = R.local(x, z);
       if (R.inside(s, t)) {
+        if (R.levels[0] < 0 && h < st.y + 0.5) h = Math.min(h, st.y + R.levels[0] - SLAB);
         for (const sl of R.slabs) {
           const top = st.y + sl.y;
           if (top > y + STEP || top <= h) continue;

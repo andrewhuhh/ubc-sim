@@ -1,0 +1,204 @@
+// The Bank app: e-transfers between friends (net/transfers.js). Home lists what waits on you (Accept or Pay, Decline),
+// what you sent or asked for (Cancel) and the latest finished ones; Send and Request open the form, which a profile's
+// Send money opens on that friend. A send takes a second tap to confirm.
+import { ICONS } from './icons.js';
+import { face, paintFaces } from '../face.js';
+import { XFER } from '../../net/protocol.js';
+import { balance, money } from '../../economy/wallet.js';
+import { formatDuration } from '../../core/realtime.js';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const dayFmt = new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric' });
+const ERRORS = {
+  funds: 'Not enough money.', verify: 'Add your email to send money.', friends: 'Friends only.', not_found: "Can't send to this player.",
+  bad_amount: money(XFER.min) + ' to ' + money(XFER.max) + '.', day_cap: 'Daily send limit reached.', their_day_cap: "They've hit today's limit.",
+  too_many: 'Too many waiting. Try later.', rate_limited: 'Too many. Try later.', pending: 'You already asked them.', not_sent: 'Memo not allowed.',
+  cap: 'Your wallet is full.', their_cap: 'Their wallet is full.', gone: 'Already closed.',
+};
+const err = (e) => ERRORS[e] || "Couldn't reach the bank.";
+const btn = (act, id, text, cls = 'sm') => '<button type="button" class="ui-btn ' + cls + '" data-act="' + act + '" data-id="' + esc(id) + '">' + text + '</button>';
+const OPEN_LABEL = { sending: 'Sending…', accepting: 'Depositing…', returning: 'Returning…', paying: 'Paying…' };
+
+/** What a finished row was, from this player's side, and its signed amount. */
+function past(t) {
+  const got = t.kind === 'send' ? !t.mine : t.mine;
+  if (t.state === 'done' || t.state === 'paid') return [got ? 'Received' : 'Sent', got ? 1 : -1];
+  if (t.state === 'returned') return [t.why === 'declined' ? 'Declined' : t.why === 'expired' ? 'Expired' : 'Cancelled', 0];
+  return [(t.kind === 'request' ? 'Request ' : '') + (t.why || 'closed'), 0];
+}
+
+export function bankApp({ transfers, social, mask, open }) {
+  let el = null, timer = 0, html = '', form = null, note = '', flash = '', busy = false;
+  const name = (t) => t.name || social.name(t.code) || 'Player';
+  const look = (t) => t.look || social.friends.get(t.code)?.look;
+  const memo = (t) => (t.memo ? ' · ' + esc(t.mine ? t.memo : mask(t.memo)) : '');
+  const row = (t, sub, right, acts = '') =>
+    '<li class="ui-row">' + face(look(t), name(t)) + '<span class="fr-name"><b>' + esc(name(t)) + '</b><small>' + sub + '</small></span>' +
+    right + (acts ? '<span class="fr-acts">' + acts + '</span>' : '') + '</li>';
+  const amt = (c, sign = 0) => '<em class="bk-amt' + (sign > 0 ? ' in' : sign < 0 ? ' out' : '') + '">' + (sign > 0 ? '+' : sign < 0 ? '−' : '') + money(c) + '</em>';
+
+  const home = () => {
+    if (!social.ready || !transfers.loaded) return '<p class="ui-empty">The bank needs a connection.</p>';
+    const now = Date.now(), out = [];
+    out.push('<div class="bk-top"><span><small>Balance</small><b>' + money(balance()) + '</b></span><span class="bk-go">' +
+      btn('new', 'send', 'Send', 'sm primary') + btn('new', 'request', 'Request') + '</span></div>');
+    if (flash) out.push('<p class="bk-note">' + esc(flash) + '</p>');
+    const wait = transfers.waiting, mine = transfers.open.filter((t) => !wait.includes(t));
+    if (wait.length) {
+      out.push('<h3 class="ui-h">For you</h3><ul class="ui-group fr-list bk-list">' + wait.map((t) => row(t, (t.kind === 'send' ? 'Sent you ' : 'Requests ') + money(t.c) + memo(t), '',
+        btn('decline', t.id, 'Decline') + btn(t.kind === 'send' ? 'accept' : 'pay', t.id, t.kind === 'send' ? 'Accept' : 'Pay', 'sm primary'))).join('') + '</ul>');
+    }
+    if (mine.length) {
+      out.push('<h3 class="ui-h">Waiting</h3><ul class="ui-group fr-list bk-list">' + mine.map((t) => {
+        const label = OPEN_LABEL[t.state] || (t.kind === 'send' ? 'Sent' : 'Asked') + ' · ' + formatDuration(t.until - now, Math.ceil) + ' left';
+        return row(t, esc(label) + memo(t), amt(t.c), t.state === 'pending' && t.mine ? btn('cancel', t.id, 'Cancel') : '');
+      }).join('') + '</ul>');
+    }
+    if (transfers.history.length) {
+      out.push('<h3 class="ui-h">History</h3><ul class="ui-group fr-list bk-list">' + transfers.history.map((t) => {
+        const [what, sign] = past(t);
+        return row(t, esc(what) + ' · ' + dayFmt.format(t.done || t.at) + memo(t), amt(t.c, sign));
+      }).join('') + '</ul>');
+    }
+    if (!wait.length && !mine.length && !transfers.history.length) out.push('<p class="ui-empty">No transfers yet.</p>');
+    return out.join('');
+  };
+
+  const compose = () => {
+    const friends = [...social.friends.values()].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    if (!friends.length) return '<p class="ui-empty">Add a friend to send money.</p>';
+    if (!form.code || !social.friends.has(form.code)) form.code = friends[0].code;
+    const send = form.kind === 'send';
+    const gated = send && !transfers.verified;
+    const label = !send ? 'Request' : form.confirm ? 'Confirm ' + money(form.c) : 'Send';
+    return '<form class="bk-form ui-group" autocomplete="off">' +
+      '<div class="ui-tabs bk-kind"><button type="button" data-kind="send"' + (send ? ' class="on"' : '') + '>Send</button><button type="button" data-kind="request"' + (!send ? ' class="on"' : '') + '>Request</button></div>' +
+      '<label class="bk-field"><span>' + (send ? 'To' : 'From') + '</span><select class="ui-select" name="to">' + friends.map((f) => '<option value="' + esc(f.code) + '"' + (f.code === form.code ? ' selected' : '') + '>' + esc(f.name || 'Player') + '</option>').join('') + '</select></label>' +
+      '<label class="bk-field"><span>$</span><input class="ui-input" name="c" type="number" min="' + XFER.min / 100 + '" max="' + XFER.max / 100 + '" step="0.01" inputmode="decimal" placeholder="0.00" value="' + (form.c ? form.c / 100 : '') + '" aria-label="Amount"></label>' +
+      '<input class="ui-input" name="memo" maxlength="' + XFER.memo + '" placeholder="Memo (optional)" value="' + esc(form.memo) + '">' +
+      (gated ? '<button type="button" class="ui-btn primary" data-act="email">Add email to send</button>'
+        : '<button type="submit" class="ui-btn primary' + (form.confirm ? ' on' : '') + '"' + (busy ? ' disabled' : '') + '>' + label + '</button>') +
+      '<small class="bk-note">' + esc(note || (send ? 'Returns in 24 h unless accepted.' : '')) + '</small></form>';
+  };
+
+  const draw = () => {
+    if (!el || el.hidden) return;
+    const next = form ? compose() : home();
+    if (next === html) return;
+    if (el.contains(document.activeElement) && document.activeElement.matches('input')) return;
+    el.innerHTML = html = next;
+    paintFaces(el);
+  };
+  const redraw = () => { html = ''; draw(); };
+  const start = (kind, code = null) => {
+    form = { kind, code, c: 0, memo: '', confirm: false };
+    note = '';
+  };
+
+  const submit = async () => {
+    const f = form;
+    if (!f || busy) return;
+    if (!Number.isSafeInteger(f.c) || f.c < XFER.min || f.c > XFER.max) {
+      note = ERRORS.bad_amount;
+      return redraw();
+    }
+    if (f.kind === 'send' && !f.confirm) {
+      f.confirm = true;
+      note = 'To ' + (social.name(f.code) || 'Player') + (f.c > transfers.left ? ' · over today\'s limit' : '');
+      return redraw();
+    }
+    busy = true;
+    redraw();
+    const e = await (f.kind === 'send' ? transfers.send(f.code, f.c, f.memo) : transfers.ask(f.code, f.c, f.memo));
+    busy = false;
+    if (form !== f) return;
+    if (e) {
+      f.confirm = false;
+      note = err(e);
+      return redraw();
+    }
+    form = null;
+    note = '';
+    redraw();
+  };
+
+  return {
+    id: 'bank',
+    name: 'Bank',
+    icon: ICONS.bank,
+    color: '#1f8a3c',
+    draw,
+    /** Opens the form on friend \`code\` the next time the app opens. */
+    compose: (code, kind = 'send') => start(kind, code),
+    back() {
+      if (!form) return false;
+      form = null;
+      note = '';
+      redraw();
+      return true;
+    },
+    up: () => (form ? 'Bank' : null),
+    render(root) {
+      el = root;
+      el.addEventListener('input', (e) => {
+        if (!form) return;
+        const t = e.target;
+        if (t.name === 'c') form.c = Math.round(Number(t.value) * 100) || 0;
+        else if (t.name === 'memo') form.memo = t.value;
+        else return;
+        if (form.confirm) {
+          form.confirm = false;
+          note = '';
+          const b = el.querySelector('button[type="submit"]');
+          if (b) { b.textContent = 'Send'; b.classList.remove('on'); }
+          el.querySelector('.bk-note').textContent = 'Returns in 24 h unless accepted.';
+        }
+        html = '';
+      });
+      el.addEventListener('change', (e) => {
+        if (form && e.target.name === 'to') {
+          form.code = e.target.value;
+          form.confirm = false;
+          note = '';
+          html = '';
+        }
+      });
+      el.addEventListener('submit', (e) => {
+        e.preventDefault();
+        document.activeElement?.blur?.();
+        submit();
+      });
+      el.addEventListener('click', async (e) => {
+        const k = e.target.closest('[data-kind]');
+        if (k && form) {
+          form.kind = k.dataset.kind;
+          form.confirm = false;
+          note = '';
+          return redraw();
+        }
+        const b = e.target.closest('[data-act]');
+        if (!b) return;
+        const act = b.dataset.act;
+        if (act === 'new') {
+          start(b.dataset.id);
+          return redraw();
+        }
+        if (act === 'email') return open('settings', 'account');
+        b.disabled = true;
+        const fail = await transfers.answer(act, b.dataset.id);
+        flash = fail ? err(fail) : '';
+        redraw();
+        if (fail) setTimeout(() => { flash = ''; redraw(); }, 2400);
+      });
+      transfers.listen('change', draw);
+      social.listen('friends', draw);
+    },
+    onOpen() {
+      redraw();
+      transfers.refresh();
+      clearInterval(timer);
+      timer = setInterval(draw, 30000);
+    },
+    onLeave: () => clearInterval(timer),
+  };
+}
