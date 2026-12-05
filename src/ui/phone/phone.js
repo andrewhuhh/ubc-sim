@@ -674,7 +674,10 @@ export class Phone {
     const input = this.onboardEl.querySelector('.ph-input');
     if (input) {
       input.addEventListener('blur', () => this.commitName());
+      const gate = () => { const off = !input.value.trim(); for (const b of this.onboardEl.querySelectorAll('.ph-nav button[data-go="next"], .ph-nav button[data-go="quick"]')) b.disabled = off; };
+      gate();
       input.addEventListener('input', () => {
+        gate();
         const hint = this.onboardEl.querySelector('.ph-hint');
         hint.classList.remove('bad');
         hint.textContent = '';
