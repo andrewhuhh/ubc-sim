@@ -158,7 +158,7 @@ export function planIndoor(data) {
 const ENTRANCE_W = { main: 2, yes: 1, secondary: 1, shop: 1, parking: 1, exit: 1 };
 
 /** The door a building's indoor shops are signed at: its best mapped entrance near the shops that the interior can open (nothing
- * built just outside it, the test Interiors.blockedOutside makes), else the middle of its longest clear wall (deriveDoors). */
+ * built just outside it lower than 2 m overhead, the test Interiors.blockedOutside makes), else the middle of its longest clear wall (deriveDoors). */
 function entranceOf(data, b, list) {
   const inb = list.filter((it) => pointInRing(b.p, it.x, it.z)), from = inb.length ? inb : [{ x: 0, z: 0 }];
   let cx = 0, cz = 0;
@@ -169,7 +169,7 @@ function entranceOf(data, b, list) {
   const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
   const clear = (x, z) => {
     const d = Math.hypot(x - mx, z - mz) || 1, px = x + ((x - mx) / d) * 1.5, pz = z + ((z - mz) / d) * 1.5;
-    return !data.buildings.some((o) => o !== b && pointInRing(o.p, px, pz));
+    return !data.buildings.some((o) => o !== b && pointInRing(o.p, px, pz) && baseOf(o) + (o.m || 0) - heightAt(px, pz) < 2);
   };
   let best = null, bw = -1, bd = Infinity;
   for (const [kind, flat] of Object.entries(data.entrances || {})) {

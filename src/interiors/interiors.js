@@ -17,6 +17,7 @@ const MAX_OPEN = 2;
 const REFRESH = 0.25;
 const STOREY = 4;
 const TREAD = { rise: 0.3, run: 0.35, max: 4.5 };
+const HEADROOM = 2.0;
 const CUT_N = 16;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
 const SKIP_KINDS = new Set(['roof', 'bridge', 'shed', 'hut', 'greenhouse', 'grandstand', 'corridor', 'service', 'transportation', 'carport']);
@@ -231,7 +232,7 @@ export class Interiors {
   blockedOutside(rec, x, z) {
     const cx = (rec.minx + rec.maxx) / 2, cz = (rec.minz + rec.maxz) / 2, d = Math.hypot(x - cx, z - cz) || 1;
     const px = x + ((x - cx) / d) * 1.5, pz = z + ((z - cz) / d) * 1.5, other = this.physics.buildingAt(px, pz), y = heightAt(px, pz) + GROUND;
-    if (other && other !== rec) return true;
+    if (other && other !== rec && other.m - y < HEADROOM) return true;
     return this.walled(rec, { x, z, nx: (x - cx) / d, nz: (z - cz) / d, y });
   }
 
