@@ -371,8 +371,9 @@ body.at-table #phone.held-in .ph-device { transform: none; }
 .ph-input::selection { background: rgba(10, 99, 201, 0.22); }
 .ph-pencil { position: absolute; top: 50%; right: var(--ui-s4); translate: 0 -50%; color: var(--ph-ink-2); pointer-events: none; }
 .ph-field:focus-within .ph-pencil { color: var(--ui-text-strong); }
-.ph-hint { margin: var(--ui-s2) var(--ui-s1) 0; font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
+.ph-hint { margin: var(--ui-s2) var(--ui-s1) 0; min-height: 2.8em; line-height: 1.4; font-size: var(--ui-t-sm); color: var(--ph-ink-2); }
 .ph-form:focus-within .ph-hint { visibility: hidden; }
+.ph-form button:disabled { opacity: 0.4; cursor: default; }
 .ph-hint.bad { color: var(--ui-red); }
 .ph-nav { display: flex; gap: var(--ui-gap-sm); margin-top: calc(var(--ui-s4) + var(--ui-s0)); }
 .ph-form > .ph-nav:first-child { margin-top: 0; }
