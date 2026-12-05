@@ -1,6 +1,7 @@
 import { override, typeOf } from '../templates.js';
 import { RIM } from '../../world/colliders.js';
 import { GROUND } from '../../world/terrain.js';
+import { COLORS } from '../room.js';
 import { shopUnits, kioskUnits } from '../shopunits.js';
 import { fitShop, wallsOf } from '../shopfit.js';
 
@@ -72,7 +73,8 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
     box(W / 2 + T / 2, D / 2, 0, T, H, D, wall, { solid: true });
     box(0, D + T / 2, 0, W + 2 * T, H, T, back, { solid: true });
     for (const s of [-1, 1]) box(s * (W / 2 - 0.01), D / 2, 2.55, 0.02, 0.12, D, f.look.accent);
-    box(0, 0.08, 2.95, W, H - 2.95, 0.12, u.kiosk ? f.look.fascia : HEADER);
+    if (u.kiosk) box(0, 0.08, 2.95, W, H - 2.95, 0.12, f.look.fascia);
+    else for (const [a, d, y, wa, h, dd, color, o] of innerFront(u, wall)) box(a, d, y, wa, h, dd, color, o);
     const [cs, ct] = at(0, D / 2);
     room.solid(cs, ct, -0.4, 0, W + 2 * T, D + T, rot, RIM);
     const [ds, dt] = at(u.doorA, 0);
@@ -101,9 +103,39 @@ override({ test: (b) => !OWNED.has(typeOf(b)) && !HOMES.test(b.n || '') && (INSI
     const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, rot = Math.atan2(-et, es);
     let spans = [[0, len]];
     for (const d of gaps) if (d.edge === k) spans = spans.flatMap(([p, q]) => (d.u + d.w / 2 <= p || d.u - d.w / 2 >= q ? [[p, q]] : [[p, d.u - d.w / 2], [d.u + d.w / 2, q]]));
-    for (const [p, q] of spans) if (q - p > 0.05) room.solid(r[a] + es * (p + q) / 2, r[a + 1] + et * (p + q) / 2, -1, 6, q - p, 0.3, rot);
+    const m = len / 2, inward = room.inside(r[a] + es * m - et * 0.2, r[a + 1] + et * m + es * 0.2) ? 1 : -1;
+    const ns = -et * inward * 0.17, nt = es * inward * 0.17;
+    for (const [p, q] of spans) if (q - p > 0.35) room.solid(r[a] + es * (p + q) / 2 + ns, r[a + 1] + et * (p + q) / 2 + nt, -1, 6, q - p - 0.3, 0.3, rot);
   }
 });
+
+// The street front seen from inside: the storefront (buildings/storefronts.js) faces the street only, so the unit draws
+// its own inner face on the same lines: piers either side of the glazing, a kick plate, mullions on the bay lines, the
+// glass, the door's jambs and transom, and the header above.
+// Boxes as [across, depth from the front, base, width, height, depth, colour, opts], in the unit's frame.
+export function innerFront(u, pier) {
+  const out = [], box = (...b) => out.push(b);
+  const { f, W } = u, kick = f.look.t.glaze === 'tall' ? 0.15 : 0.4, top = 2.9, d = 0.06;
+  const d0 = u.doorA - u.doorW / 2, d1 = u.doorA + u.doorW / 2, g = f.w / 2;
+  for (const s of [-1, 1]) box(s * (g + (W / 2 - g) / 2), d, 0, W / 2 - g, top, 0.12, pier);
+  for (const [a, b] of [[-g, d0], [d1, g]]) {
+    if (b - a < 0.02) continue;
+    box((a + b) / 2, d, 0, b - a, kick, 0.1, HEADER);
+    box((a + b) / 2, d, kick, b - a, top - kick, 0.02, COLORS.glass, { mat: 'glass' });
+  }
+  for (let k = 0; k <= f.bays; k++) {
+    const a = -g + (k * f.w) / f.bays;
+    if (a > d0 - 0.06 && a < d1 + 0.06) continue;
+    box(a, d, kick, 0.06, top - kick, 0.08, HEADER);
+  }
+  for (const a of [d0, d1]) box(a, d, 0, 0.08, top, 0.1, HEADER);
+  box(u.doorA, d, 2.25, u.doorW, 0.08, 0.1, HEADER);
+  box(u.doorA, d, 2.33, u.doorW, top - 2.33, 0.02, COLORS.glass, { mat: 'glass' });
+  box(0, 0.08, top, W, H - top, 0.12, HEADER);
+  return out;
+}
+
+export const SHOP_H = H;
 
 function units(b) {
   const site = SITES.get(b);

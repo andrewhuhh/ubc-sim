@@ -1,6 +1,6 @@
 import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
 import { HttpError, json, readJson } from './http.js';
-import { findSession, requireSession, issueSession, createGuest, loadAccount, logout } from './session.js';
+import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo } from './session.js';
 import { setName } from './names.js';
 import { saveVersion, getSave, putSave, closetFit, getWorth } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
@@ -13,19 +13,31 @@ import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
+import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
 
-/** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
+/**
+ * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
+ * account, or a new guest from the IP hash of a recent ban (server/bans.js), gets 403 banned with { ban }. A ban
+ * issued without an IP hash (the account's sessions had none) takes this request's.
+ */
 async function session(request, env) {
   let s = await findSession(env, request);
+  const hash = await ipHash(env, request);
+  if (s?.ban) {
+    if (hash) await env.DB.prepare('UPDATE bans SET ip_hash = ? WHERE id = ? AND ip_hash IS NULL').bind(hash, s.banId).run();
+    throw new HttpError(403, 'banned', { ban: s.ban });
+  }
   let accountId = s?.accountId;
   if (accountId && !(await loadAccount(env, accountId))) s = accountId = null;
   const created = !accountId;
   if (created) {
     const ip = request.headers.get('CF-Connecting-IP') || 'local';
+    const banned = await ipBan(env, hash);
+    if (banned) throw new HttpError(403, 'banned', { ban: banInfo(banned) });
     if (env.GUEST_LIMIT && !(await env.GUEST_LIMIT.limit({ key: ip })).success) throw new HttpError(429, 'rate_limited');
     accountId = await createGuest(env);
   }
-  const cookie = await issueSession(env, accountId, s?.hash ?? null);
+  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash);
   const body = { account: await loadAccount(env, accountId), save: { version: await saveVersion(env, accountId) }, created };
   return json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
 }
@@ -90,6 +102,10 @@ const ROUTES = {
   'GET /api/admin/posters': adminList,
   'POST /api/perf': postPerf,
   'GET /api/admin/perf': adminPerf,
+  'GET /api/admin/bans': adminBans,
+  'POST /api/admin/bans': adminBan,
+  'GET /api/admin/players': adminPlayers,
+  'GET /api/admin/reports': adminReports,
 };
 
 export async function handleApi(request, env) {

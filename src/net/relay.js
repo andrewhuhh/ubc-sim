@@ -2,7 +2,7 @@
 // The server decides who is in view and sends their hellos and movement; proximity voice stays peer-to-peer
 // over WebRTC, signalled through the server only between players it says are within range.
 import { RT, stateBytes, writeState, stateSizeAt, readState } from './protocol.js';
-import { account, onAccount } from './account.js';
+import { account, onAccount, kicked } from './account.js';
 
 const PING_EVERY = 30000;
 const PING = 'ping', PONG = 'pong';
@@ -118,10 +118,10 @@ export function relayTransport(room, h) {
     ws = new WebSocket(url);
     ws.binaryType = 'arraybuffer';
     ws.onmessage = (e) => { if (e.data !== PONG) receive(e.data); };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       const was = up;
       lost();
-      if (stopped) return;
+      if (stopped || kicked(e.code)) return;
       if (!was) h.error('relay-failed');
       retry = setTimeout(open, backoff);
       backoff = Math.min(BACKOFF_MAX, backoff * 2);

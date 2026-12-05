@@ -551,6 +551,8 @@ function awning(T, X, u, hw, y, d0, col) {
   T.quad(a, b, c, dd, [nx * n[2], n[1], nz * n[2]], col);
   T.quad(dd, c, P(hw, d1, y1 - 0.24), P(-hw, d1, y1 - 0.24), [nx, 0, nz], dark);
   for (const s of [-hw, hw]) T.tri(P(s, d0, y), P(s, d1, y1), P(s, d1, y1 - 0.24), [Math.sign(s) * (c[0] - dd[0]) / (2 * hw), 0, Math.sign(s) * (c[2] - dd[2]) / (2 * hw)], dark);
+  const [mx, mz] = X(u, (d0 + d1) / 2), [ex, ez] = X(u + 1, (d0 + d1) / 2);
+  if (SOLIDS.list) SOLIDS.list.push([mx, mz, ex - mx, ez - mz, hw, 0.65, y1 - 0.24, (y + y1) / 2]);
 }
 
 function buttress(T, p, e, u, H, col) {

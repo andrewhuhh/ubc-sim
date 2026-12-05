@@ -1,4 +1,4 @@
-import { SESSION_COOKIE } from '../src/net/protocol.js';
+import { SESSION_COOKIE, BAN } from '../src/net/protocol.js';
 import { renameAt } from './names.js';
 import { getCookie, randomToken, sha256, HttpError, json } from './http.js';
 
@@ -15,27 +15,53 @@ export async function logout(request, env) {
   return json({ ok: true }, 200, { 'Set-Cookie': SESSION_COOKIE + '=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Lax' });
 }
 
-/** Looks up the request's session. A rotated token still counts for ROTATE_GRACE. */
+/**
+ * Looks up the request's session, with the account's active ban (server/bans.js) as `ban` ({ until, reason }) or null.
+ * A rotated token still counts for ROTATE_GRACE.
+ */
 export async function findSession(env, request, now = Date.now()) {
   const token = getCookie(request, SESSION_COOKIE);
   if (!token || token.length > 64) return null;
   const hash = await sha256(token);
-  const row = await env.DB.prepare('SELECT token_hash, account_id, replaced_at FROM sessions WHERE token_hash = ? AND expires_at > ?').bind(hash, now).first();
+  const row = await env.DB.prepare(
+    'SELECT s.token_hash, s.account_id, s.replaced_at, b.id AS ban_id, b.reason AS ban_reason, b.expires_at AS ban_until FROM sessions s ' +
+      'LEFT JOIN bans b ON b.id = (SELECT id FROM bans WHERE account_id = s.account_id AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1) ' +
+      'WHERE s.token_hash = ? AND s.expires_at > ?',
+  ).bind(now, hash, now).first();
   if (!row || (row.replaced_at != null && row.replaced_at < now - ROTATE_GRACE)) return null;
-  return { hash: row.token_hash, accountId: row.account_id };
+  return { hash: row.token_hash, accountId: row.account_id, ban: row.ban_id == null ? null : banInfo({ reason: row.ban_reason, expires_at: row.ban_until }), banId: row.ban_id };
 }
 
+/** A session that may act: signed in and not banned. Every write and socket goes through it. */
 export async function requireSession(env, request) {
   const s = await findSession(env, request);
   if (!s) throw new HttpError(401, 'no_session');
+  if (s.ban) throw new HttpError(403, 'banned', { ban: s.ban });
   return s;
 }
 
-/** Issues a fresh token for the account, retires `replaces` (a token hash) and sweeps dead rows. Returns the Set-Cookie value. */
-export async function issueSession(env, accountId, replaces = null, now = Date.now()) {
+/** What a banned player is told: until (ms, null when permanent) and the reason. */
+export const banInfo = (row) => ({ until: row.expires_at ?? null, reason: row.reason || '' });
+
+/** The account's active ban row (bans table), or null. */
+export const activeBan = (env, accountId, now = Date.now()) =>
+  env.DB.prepare('SELECT id, reason, issued_at, expires_at FROM bans WHERE account_id = ? AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1').bind(accountId, now).first();
+
+/** An active ban issued within BAN.ipDays from this IP hash, or null: a new guest from it is refused. */
+export const ipBan = (env, hash, now = Date.now()) =>
+  hash ? env.DB.prepare('SELECT id, reason, issued_at, expires_at FROM bans WHERE ip_hash = ? AND issued_at > ? AND lifted_at IS NULL AND (expires_at IS NULL OR expires_at > ?) ORDER BY id DESC LIMIT 1').bind(hash, now - BAN.ipDays * 86400000, now).first() : null;
+
+/** The request's IP, salted (IP_SALT, else ADMIN_KEY) and hashed, or null without either. Only bans read it; it is never shown. */
+export async function ipHash(env, request) {
+  const ip = request.headers.get('CF-Connecting-IP'), salt = env.IP_SALT || env.ADMIN_KEY;
+  return ip && salt ? sha256(salt + '|' + ip) : null;
+}
+
+/** Issues a fresh token for the account from IP hash `ip`, retires `replaces` (a token hash) and sweeps dead rows. Returns the Set-Cookie value. */
+export async function issueSession(env, accountId, replaces = null, now = Date.now(), ip = null) {
   const token = randomToken();
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)').bind(await sha256(token), accountId, now, now + SESSION_TTL),
+    env.DB.prepare('INSERT INTO sessions (token_hash, account_id, created_at, expires_at, ip_hash) VALUES (?, ?, ?, ?, ?)').bind(await sha256(token), accountId, now, now + SESSION_TTL, ip),
     env.DB.prepare('UPDATE sessions SET replaced_at = ? WHERE token_hash = ? AND replaced_at IS NULL').bind(now, replaces),
     env.DB.prepare('DELETE FROM sessions WHERE account_id = ? AND (expires_at <= ? OR replaced_at < ?)').bind(accountId, now, now - ROTATE_GRACE),
   ]);

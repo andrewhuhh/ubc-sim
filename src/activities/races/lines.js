@@ -191,7 +191,7 @@ export class ParkourLines {
     saves.set('lines', { found: [...this.found] });
     stat('lines.found');
     this.mark(l);
-    this.ctx.toast('Found a line · ' + l.name, 3200, 'prize');
+    this.ctx.toast('Found a line · ' + l.name, 3200, 'prize', { name: l.name, x: l.cue.x, z: l.cue.z });
   }
 
   get lobby() {
