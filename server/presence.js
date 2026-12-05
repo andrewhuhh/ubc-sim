@@ -47,14 +47,15 @@ export class Presence extends DurableObject {
 
   async fetch(request) {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
-    const id = request.headers.get('X-Account'), code = request.headers.get('X-Code');
+    const id = request.headers.get('X-Account'), code = request.headers.get('X-Code'), mute = Number(request.headers.get('X-Mute')) || 0;
     if (!id || !code) return new Response('no account', { status: 400 });
     if (this.conns >= CONNS_MAX || (this.accts.get(id)?.conns.size ?? 0) >= TABS_MAX) return new Response('full', { status: 503 });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
-    const att = { account: id, code, tab: tabId() };
+    const att = { account: id, code, mute, tab: tabId() };
     server.serializeAttachment(att);
     const a = this.attach(server, att);
+    a.mute = mute;
     await this.load(a);
     this.snapshot(a, server);
     if (a.conns.size === 1) this.touch(a);
@@ -64,7 +65,7 @@ export class Presence extends DurableObject {
   attach(ws, att) {
     let a = this.accts.get(att.account);
     if (!a) {
-      a = { id: att.account, code: att.code, friends: null, loading: null, conns: new Set(), room: null, x: 0, z: 0, away: 0, dirty: false, out: [] };
+      a = { id: att.account, code: att.code, friends: null, loading: null, conns: new Set(), room: null, x: 0, z: 0, away: 0, dirty: false, out: [], mute: att.mute || 0 };
       this.accts.set(a.id, a);
     }
     a.conns.add(ws);
@@ -159,10 +160,11 @@ export class Presence extends DurableObject {
       const code = cleanCode(m[1]);
       const signal = m[2];
       if (!code || !signal || typeof signal !== 'object' || Array.isArray(signal)) return;
+      if (muted(a, now)) return;
       for (const [id, fc] of a.friends || []) {
         if (fc !== code) continue;
         const f = this.accts.get(id);
-        if (!f?.conns.size || !f.friends?.has(a.id)) return;
+        if (!f?.conns.size || !f.friends?.has(a.id) || muted(f, now)) return;
         this.all(f, ['c', a.code, signal]);
         if (TOLD.has(signal.t)) this.all(a, ['c', code, { t: 'taken', id: signal.id }], ws);
         if (this.sfu) this.sfuSignal(ws, a, f, signal);
@@ -312,6 +314,28 @@ export class Presence extends DurableObject {
     return seen;
   }
 
+  /**
+   * RPC from the Worker (server/bans.js): mutes (until ms, -1 permanent) or unmutes (0) the account's friend calls, and
+   * on a mute ends any call it is on at both ends ({ t: 'end', id: '*' }). Answers where(id).
+   */
+  mute(id, until) {
+    const a = this.accts.get(id);
+    if (a) {
+      a.mute = until;
+      for (const ws of a.conns) try { ws.serializeAttachment({ ...ws.deserializeAttachment(), mute: until }); } catch {}
+      if (until && a.friends) {
+        for (const [fid, code] of a.friends) {
+          const f = this.accts.get(fid);
+          if (!f?.conns.size) continue;
+          this.all(f, ['c', a.code, { t: 'end', id: '*' }]);
+          this.all(a, ['c', code, { t: 'end', id: '*' }]);
+        }
+      }
+      if (until && this.sfu) for (const k of [...this.calls.values()]) if ([k.a.ws, k.b.ws].some((w) => a.conns.has(w))) this.hangUp(k);
+    }
+    return this.where(id);
+  }
+
   /** RPC from the Worker (server/bans.js): the room the account was last in and every room any player is in now. */
   where(id) {
     const room = this.accts.get(id)?.room ?? null;
@@ -341,3 +365,6 @@ export class Presence extends DurableObject {
     }
   }
 }
+
+/** Whether account a is muted (server/bans.js) at now. */
+const muted = (a, now) => a.mute === -1 || a.mute > now;

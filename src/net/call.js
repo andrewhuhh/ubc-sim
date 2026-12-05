@@ -5,7 +5,7 @@
 //
 // Signals (['c', code, signal] on the presence socket): { t: 'ring', id } calls, { t: 'ok' | 'no' | 'busy' | 'end', id }
 // answers or hangs up, { t: 'sdp', id, d } and { t: 'ice', id, c } carry WebRTC, and the server adds { t: 'taken', id }
-// for the callee's other tabs once one of them answers.
+// for the callee's other tabs once one of them answers, and { t: 'end', id: '*' } to end any call with a player it muted.
 //
 // With the calls' SFU on (net/sfu.js), the ring and the ok carry sfu: 1 when that side wants it; when both do, the call
 // runs on one SfuLine per side instead of a pc, and Presence pulls each side's line into the other's session. The call
@@ -190,7 +190,7 @@ export class Calls {
       this.ctx.notify(this.name(code) + ' is calling');
       return this.set('ringing');
     }
-    if (!c || c.code !== code || c.id !== s.id) return;
+    if (!c || c.code !== code || (c.id !== s.id && !(s.t === 'end' && s.id === '*'))) return;
     if (s.t === 'ok' && c.dir === 'out' && c.phase === 'ringing') {
       clearTimeout(c.timer);
       c.sfu = c.sfu && s.sfu === 1;
