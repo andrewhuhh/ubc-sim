@@ -38,6 +38,27 @@ const CUT_FRAG = [
   '  if ( abs( q.x ) < uCutB[ i ].x && abs( d.y ) < uCutB[ i ].y && abs( q.y ) < uCutB[ i ].z ) discard;',
   '}',
 ].join('\n');
+// Open basements hole the terrain: ground materials discard below the door level inside the footprint of one open
+// interior whose lowest level is below 0 (a polygon of at most DIG_V corners).
+const DIG_V = 48;
+const DIG = {
+  uDigP: { value: Array.from({ length: DIG_V }, () => new THREE.Vector2()) },
+  uDigN: { value: 0 },
+  uDigY: { value: new THREE.Vector2() },
+};
+const DIG_DECL = 'uniform vec2 uDigP[ ' + DIG_V + ' ];\nuniform int uDigN;\nuniform vec2 uDigY;';
+const DIG_FRAG = [
+  'if ( uDigN > 2 && vPaintPos.y > uDigY.x && vPaintPos.y < uDigY.y ) {',
+  '  bool dig = false;',
+  '  for ( int i = 0; i < ' + DIG_V + '; i++ ) {',
+  '    if ( i >= uDigN ) break;',
+  '    vec2 a = uDigP[ i ], b = uDigP[ i == 0 ? uDigN - 1 : i - 1 ];',
+  '    if ( ( a.y > vPaintPos.z ) != ( b.y > vPaintPos.z ) && vPaintPos.x < ( b.x - a.x ) * ( vPaintPos.z - a.y ) / ( b.y - a.y ) + a.x ) dig = !dig;',
+  '  }',
+  '  if ( dig ) discard;',
+  '}',
+].join('\n');
+
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 function area(p) {
@@ -63,10 +84,25 @@ function indoorMaterial() {
 
 const cut = new WeakSet();
 
+function digMaterial(m) {
+  cut.add(m);
+  const key = m.customProgramCacheKey(), prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, renderer) => {
+    prev.call(m, shader, renderer);
+    Object.assign(shader.uniforms, DIG);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + DIG_DECL)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + DIG_FRAG);
+  };
+  m.customProgramCacheKey = () => key + '-dig';
+  return m;
+}
+
 /** Let a paint material be holed by open interiors' doors (the shell, storefront glass and frames in front of a door). */
 export function cutMaterial(m) {
   const key = m.customProgramCacheKey();
-  if (cut.has(m) || m.defines?.PAINT_GROUND !== undefined || !key.startsWith('paint')) return m;
+  if (cut.has(m) || !key.startsWith('paint')) return m;
+  if (m.defines?.PAINT_GROUND !== undefined) return digMaterial(m);
   cut.add(m);
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, renderer) => {
@@ -461,6 +497,14 @@ export class Interiors {
       }
     }
     CUT.uCutN.value = n;
+    const dig = [...this.open.values()].find((st) => st.room.levels[0] < 0 && st.room.ring.length / 2 <= DIG_V);
+    DIG.uDigN.value = 0;
+    if (dig) {
+      const R = dig.room, ring = R.ring;
+      for (let i = 0; i < ring.length / 2; i++) DIG.uDigP.value[i].set(...R.at(ring[2 * i], ring[2 * i + 1]));
+      DIG.uDigN.value = ring.length / 2;
+      DIG.uDigY.value.set(dig.y + R.levels[0] - SLAB - 1, dig.y - 0.05);
+    }
   }
 
   levelOf(st, y) {
