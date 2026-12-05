@@ -192,7 +192,7 @@ body:not(.touch) #tk-value { font-size: calc(var(--ui-t-3xl) * 4 / 3); }
 
 #chat { left: calc(var(--ui-edge) + var(--ui-safe-l)); bottom: calc(var(--ui-edge) + var(--ui-safe-b) + var(--ui-s7) + var(--ui-s5)); width: min(420px, 60vw); display: flex; flex-direction: column; gap: var(--ui-s2); }
 #chat-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--ui-s1); max-height: 32vh; overflow: hidden; }
-#chat-log li { max-width: 100%; padding: var(--ui-s0) var(--ui-s3); border: var(--ui-bw) solid var(--ui-line-soft); border-radius: var(--ui-r); background: var(--ui-surface-hud); color: var(--ui-text); font-size: var(--ui-t-sm); line-height: var(--ui-lh-body); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; max-height: calc(4lh + var(--ui-s1)); overflow: hidden; transition: opacity 1.2s ease; }
+#chat-log li { flex: none; max-width: 100%; padding: var(--ui-s0) var(--ui-s3); border: var(--ui-bw) solid var(--ui-line-soft); border-radius: var(--ui-r); background: var(--ui-surface-hud); color: var(--ui-text); font-size: var(--ui-t-sm); line-height: var(--ui-lh-body); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; max-height: calc(4lh + var(--ui-s1)); overflow: hidden; transition: opacity 1.2s ease; }
 #chat-log li b { font-weight: 750; }
 #chat-log li.self b { color: var(--ui-gold); }
 #chat-log li.system { font-style: italic; background: var(--ui-scrim-2); color: var(--ui-hud-ink); }
