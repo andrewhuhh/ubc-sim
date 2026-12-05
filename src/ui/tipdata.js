@@ -15,14 +15,14 @@ const keyed = (copy) => (key, touch) => (touch || !key ? null : copy(key));
 export const PASSIVE = [
   {
     id: 'pov', when: { since: 5 }, skip: { used: 'view' }, key: 'view', topic: 'views', preview: 'views',
-    text: (key, touch) => (touch ? 'Tap the eye button to cycle between POVs' : key ? 'Press ' + key + ' to cycle between POVs' : null),
+    text: (key, touch) => (touch ? 'Tap the eye button to change view' : key ? 'Press ' + key + ' to cycle between POVs' : null),
   },
   { id: 'sprint', when: { since: 15 }, skip: { used: 'sprint' }, key: 'sprint', text: keyed((key) => 'Hold ' + key + ' to sprint') },
   {
     id: 'funmode', when: { since: 25 }, skip: { used: 'fun', setting: 'fun' }, key: 'fun', topic: 'funmode', preview: 'sling',
     text: (key, touch) => (touch || !key ? 'Turn on fun movement mode in Settings' : 'Press ' + key + ' to turn on fun movement mode'),
   },
-  { id: 'bike', when: { since: 45 }, skip: { used: 'bike', stat: 'bike.m' }, key: 'bike', text: keyed((key) => 'Press ' + key + ' to summon your bicycle') },
+  { id: 'bike', when: { since: 45 }, skip: { used: 'bike', stat: 'bike.m' }, key: 'bike', text: (key, touch) => (touch ? 'Tap the bike button to call your bike' : key ? 'Press ' + key + ' to summon your bicycle' : null) },
   { id: 'emotekey', when: { since: 90 }, skip: { used: 'emote' }, key: 'emote', topic: 'emotes', text: keyed((key) => 'Hold ' + key + ' to emote') },
   { id: 'slide', when: { now: 'running' }, skip: { now: 'sliding' }, key: 'crouch', text: keyed((key) => 'Press ' + key + ' while running to slide') },
   { id: 'kick', when: { now: 'scooting' }, skip: { stat: 'scooter.kick' }, key: 'sprint', text: keyed((key) => 'Press ' + key + ' to kick for a burst of speed') },
