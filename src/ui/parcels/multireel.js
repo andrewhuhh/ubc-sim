@@ -43,8 +43,8 @@ export class MultiReel {
     this.foot.innerHTML = '';
   }
 
-  /** Starts one strip per result (in bestLast order), each from its own seed, landing on that result. */
-  fill(got, box) {
+  /** Starts one strip per result (in bestLast order), each from its own seed, landing on that result; deck as in FlatReel.start. */
+  fill(got, box, deck) {
     this.got = got;
     this.t = 0;
     [...this.list.children].slice(got.length).forEach((r) => r.remove());
@@ -53,7 +53,7 @@ export class MultiReel {
       el.style.setProperty('--band', BANDS[p.band].color);
       el.innerHTML = '<span class="pc-rname">' + esc(pieceName(p, g.c)) + '</span>';
       el.prepend(reel.el);
-      reel.start(box, Math.floor(Math.random() * 2 ** 31), g);
+      reel.start(box, Math.floor(Math.random() * 2 ** 31), g, deck);
       return { el, reel, at: i * STAGGER + (i && i === got.length - 1 ? BEAT : 0) };
     });
   }
@@ -63,6 +63,7 @@ export class MultiReel {
     this.t += dt;
     let tick = -1;
     for (const r of this.rows) {
+      if (this.t < r.at && !r.reel.pitch) r.reel.update(0);
       if (this.t < r.at || r.reel.done) continue;
       const k = r.reel.update(dt);
       if (k >= 0) tick = k;
