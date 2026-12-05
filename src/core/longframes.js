@@ -5,20 +5,32 @@ import { build } from './version.js';
 
 const SAMPLE = 0.25, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6;
 
-/** state(): the player's state tags (walk, still, drive, ride, interior, ui, menu); tier(): the quality tier; dev: 'desktop' or 'touch'. */
-export function watchLongFrames({ state, tier, dev, sample = SAMPLE }) {
+/**
+ * state(): the player's state tags (walk, still, drive, ride, interior, ui, menu); tier(): the quality tier; dev: 'desktop'
+ * or 'touch'; hitch(t0, t1): the game frame's own breakdown of a long frame in that span ({ work, outside, top: [[lap, ms]],
+ * shaders }, core/diag.js prof.hitchIn), or null.
+ */
+export function watchLongFrames({ state, tier, dev, hitch = () => null, sample = SAMPLE }) {
   if (/^(localhost|127\.|\[?::1)/.test(location.hostname) || Math.random() >= sample) return;
   const queue = [], t0 = performance.now();
   let posts = 0, hiddenAt = -Infinity;
   document.addEventListener('visibilitychange', () => { hiddenAt = performance.now(); });
   const add = (ms, block, s, start) => {
     if (document.hidden || start - hiddenAt < 1000 || posts >= MAX_POSTS) return;
-    queue.push({ ms: Math.round(ms), block: Math.round(block), script: (s?.sourceURL || '').split('/').pop().split('?')[0].slice(0, 80), fn: (s?.sourceFunctionName || '').slice(0, 80), inv: (s?.invoker || s?.invokerType || '').slice(0, 80), state: state(), t: Math.round((start - t0) / 1000) });
+    queue.push({ start, ms: Math.round(ms), block: Math.round(block), script: (s?.sourceURL || '').split('/').pop().split('?')[0].slice(0, 80), fn: (s?.sourceFunctionName || '').slice(0, 80), inv: (s?.invoker || s?.invokerType || '').slice(0, 80), state: state(), t: Math.round((start - t0) / 1000) });
     if (queue.length >= BATCH) flush();
+  };
+  const laps = (f) => {
+    const h = hitch(f.start, f.start + f.ms), top = h?.top?.slice(0, 3) || [];
+    delete f.start;
+    if (!h) return;
+    f.lap = top[0]?.[0] || '';
+    f.laps = ('work ' + h.work + ' out ' + h.outside + (top.length ? ': ' + top.map(([n, v]) => n + ' ' + Math.round(v)).join(', ') : '') + (h.shaders ? ' +' + h.shaders + ' programs' : '')).slice(0, 80);
   };
   const flush = () => {
     if (!queue.length || posts >= MAX_POSTS) return;
     posts++;
+    for (const f of queue) laps(f);
     const body = JSON.stringify({ sha: build.sha || 'dev', tier: tier(), dev, frames: queue.splice(0, BATCH) });
     if (!navigator.sendBeacon?.('/api/perf', new Blob([body], { type: 'application/json' }))) fetch('/api/perf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
   };
