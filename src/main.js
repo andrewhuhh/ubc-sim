@@ -34,7 +34,7 @@ import { Highlight } from './render/highlight.js';
 import { pick, facing, BODY, PressHold, stackPrompt } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
-import { Quality, precompile, warmUp, warmRest, benchmark, benchTier } from './core/perf.js';
+import { Quality, precompile, warmUp, benchmark, benchTier } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
 import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
@@ -2058,7 +2058,7 @@ if (benchFirst) runBench(() => state !== 'intro').then(() => { dress(); intro.re
 else { dress(); intro.ready(QUALITY.level > 0); }
 phone.rise();
 if (devQuery.has('autostart')) start(true);
-bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) }).then(() => warmRest(renderer, scene, camera, { shadows: !!QUALITY.shadows, target: post.scene, materials: warmMaterials }));
+bootFinish({ renderer, scene, camera, world, quality, district: DISTRICT, heightAt, teleport, start: () => start(true) });
 remoteLook.then(() => { if (account.online) study.load(); });
 setProgress(1);
 const here = () => ({ x: P.pos.x, z: P.pos.z, heading: P.heading, label: 'where you were' });
