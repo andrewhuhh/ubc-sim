@@ -7,6 +7,7 @@ import { requireSession } from './session.js';
 import { stored, economyOf, putEconomy, ownedOf, writeSave, logAnomaly } from './save.js';
 import { announce, catchEvent, fabledEvent, whereIs } from './news.js';
 import { recordFish } from './fishboard.js';
+import { postersOpen } from './posters.js';
 
 const TRIES = 4;
 /**
@@ -77,7 +78,7 @@ export async function econ(request, env, now = Date.now()) {
     const data = row ? stored(row) : { v: 2, sections: {} };
     const book = (data.econ ||= { meter: {}, seen: {} });
     delete book.house;
-    const ctx = { now, meter: book.meter, server: true, fix };
+    const ctx = { now, meter: book.meter, server: true, fix, posters: postersOpen(env) };
     const s = economyOf(data);
     const wornFit = look ? fitFromCloset(look.fit, s.closet) : {}, off = new Set();
     const worn = look ? new Set(Object.values(wornFit).map((e) => e[4])) : null;

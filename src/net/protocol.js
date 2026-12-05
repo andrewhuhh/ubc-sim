@@ -348,9 +348,23 @@ export const SOCIAL = {
  * Room chat and chat reports. A client sends at most `burst` lines at once, then `rate` a second, each at most `max`
  * characters; the region enforces the same bucket with `slack` for network jitter (server/region.js). A report
  * (POST /api/report) carries up to `reportLines` room lines from the reported player; an account may send
- * `reportsPerHour`, and the server adds up to `reportDms` of the newest direct messages between the two.
+ * `reportsPerHour`, counted with its poster reports, and the server adds up to `reportDms` of the newest direct messages between the two.
  */
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
+
+/**
+ * Posters (server/posters.js). The image is a WebP (or a JPEG where the browser can't encode WebP) of exactly w x h pixels and at most `bytes`; on a wall it is
+ * `size` metres. An account with a verified email places one by spending a poster from its stock (prices.js POSTER);
+ * it keeps at most `live` placed for `life` ms, one per `gap` ms and `perDay` a day, within `reach` metres of where
+ * the region last saw it and outside every `keep` circle ([x, z, r], the Martha Piper Fountain). Lists come per
+ * `tile` metres square; `reports` distinct reporters hide a poster pending review. Nothing edits a placed poster.
+ */
+export const POSTERS = {
+  path: '/posters', w: 384, h: 512, bytes: 48 * 1024, size: [0.6, 0.8], live: 4, life: 7 * 24 * 3600e3, gap: 30e3, perDay: 8,
+  reach: 6, tile: 512, reports: 3, bounds: 4000, keep: [[-602.8, -474.5, 20]],
+};
+/** The list tile [tx, tz] a world position falls in. */
+export const posterTile = (x, z) => [Math.floor(x / POSTERS.tile), Math.floor(z / POSTERS.tile)];
 
 /** @returns {string | null} an upper-cased friend code, or null when it can't be one */
 export function cleanCode(v) {
