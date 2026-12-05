@@ -1,6 +1,7 @@
-// The dressing room: one small offscreen renderer of its own that draws the Look app's character stage and the
-// closet thumbnails, so neither touches the world renderer's state. Each draw renders into the corner of its canvas
-// and copies that corner into a 2D canvas. Thumbs is the thumbnail queue: tiles ask for a key, the ones on screen are
+// The dressing room draws the Look app's character stage, portraits and the closet thumbnails into 2D canvases. In the
+// game it borrows the world renderer (host): each draw renders into an offscreen target, tone maps it into a second
+// one and reads that back without waiting on the GPU, so the page keeps one WebGL context. Without a host (the bake
+// tools) it makes a small renderer of its own, renders into the corner of its canvas and copies that corner. Thumbs is the thumbnail queue: tiles ask for a key, the ones on screen are
 // rendered a few per frame inside a time budget, and finished images stay in an LRU cache.
 import * as THREE from 'three';
 import { PAINT, setReadableGlow } from './paint.js';
@@ -13,7 +14,62 @@ export const LIGHTS = {
   golden: { name: 'Golden', bg: ['#ffcf8f', '#8b5d8c'], sky: '#ffd9a8', ground: '#5d3f60', hemi: 0.95, key: '#ff9f45', keyI: 3.1, elev: 0.17, rim: '#ff6f61', rimI: 1.1, floor: '#c79772', shade: [1.05, 0.95, 1.02] },
 };
 
-let R = null;
+let R = null, HOST = null;
+
+/** Draws with renderer (the world's) from now on, instead of a context of the dressing room's own. */
+export function host(renderer) {
+  HOST = { renderer, scene: null, cam: null, target: null, out: null, quad: null };
+}
+
+/** The renderer draws go through, and the target it renders a shot into (null without a host), sized at least w by h. */
+export function stage(w = 1, h = 1) {
+  if (!HOST) return { renderer: room().renderer, target: null };
+  const H = HOST;
+  if (!H.target || H.target.width < w || H.target.height < h) {
+    const W = Math.max(w, H.target?.width || 0), Hh = Math.max(h, H.target?.height || 0);
+    H.target?.dispose();
+    H.out?.dispose();
+    H.target = new THREE.WebGLRenderTarget(W, Hh, { type: THREE.HalfFloatType, samples: 4 });
+    H.out = new THREE.WebGLRenderTarget(W, Hh);
+  }
+  return { renderer: H.renderer, target: H.target };
+}
+
+const TONE = {
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: [
+    'uniform sampler2D tSrc; varying vec2 vUv;',
+    '#include <tonemapping_pars_fragment>',
+    'void main() {',
+    '  vec4 c = texture2D(tSrc, vUv);',
+    '  vec3 rgb = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);',
+    '  gl_FragColor = vec4(sRGBTransferOETF(vec4(ACESFilmicToneMapping(rgb), 1.0)).rgb, c.a);',
+    '}',
+  ].join('\n'),
+};
+
+/** The shot in the host's target, tone mapped into its out target and read back into out (w by h) when the GPU is done. */
+function readBack(out, w, h) {
+  const H = HOST, { renderer } = H;
+  if (!H.quad) {
+    H.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...TONE, uniforms: { tSrc: { value: null } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending }));
+    H.quad.frustumCulled = false;
+    H.scene = new THREE.Scene().add(H.quad);
+    H.cam = new THREE.Camera();
+  }
+  H.quad.material.uniforms.tSrc.value = H.target.texture;
+  H.out.viewport.set(0, 0, H.out.width, H.out.height);
+  renderer.setRenderTarget(H.out);
+  renderer.render(H.scene, H.cam);
+  const buf = new Uint8Array(w * h * 4);
+  const read = renderer.readRenderTargetPixelsAsync(H.out, 0, 0, w, h, buf);
+  return read.then(() => {
+    const img = new ImageData(w, h), row = w * 4;
+    for (let y = 0; y < h; y++) img.data.set(buf.subarray((h - 1 - y) * row, (h - y) * row), y * row);
+    out.getContext('2d').putImageData(img, 0, 0);
+  });
+}
+
 function room() {
   if (R) return R;
   const canvas = document.createElement('canvas');
@@ -52,10 +108,31 @@ function restorePaint() {
   setReadableGlow(SAVED.read);
 }
 
-/** Renders scene through cam into the 2D canvas out (at its pixel size), lit with preset L. */
+/**
+ * Renders scene through cam into the 2D canvas out (at its pixel size), lit with preset L. With a host the canvas fills
+ * a frame or so later: the returned promise settles then (without one it's filled on return).
+ */
 export function draw(out, scene, cam, L) {
-  const { canvas, renderer } = room(), w = out.width, h = out.height;
-  if (!w || !h) return;
+  const w = out.width, h = out.height;
+  if (!w || !h) return Promise.resolve();
+  if (HOST) {
+    const { renderer, target } = stage(w, h), was = renderer.getRenderTarget(), clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+    target.viewport.set(0, 0, w, h);
+    target.scissor.set(0, 0, w, h);
+    target.scissorTest = true;
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    swapPaint(L);
+    renderer.render(scene, cam);
+    restorePaint();
+    target.scissorTest = false;
+    const done = readBack(out, w, h);
+    renderer.setRenderTarget(was);
+    renderer.setClearColor(clear, alpha);
+    return done;
+  }
+  const { canvas, renderer } = room();
   if (canvas.width < w || canvas.height < h) renderer.setSize(Math.max(canvas.width, w), Math.max(canvas.height, h), false);
   renderer.setViewport(0, 0, w, h);
   renderer.setScissor(0, 0, w, h);
@@ -68,6 +145,7 @@ export function draw(out, scene, cam, L) {
   const g = out.getContext('2d');
   g.clearRect(0, 0, w, h);
   g.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
+  return Promise.resolve();
 }
 
 /** A light rig for a preset: hemisphere, key and rim. aim(angle) turns the key light around the subject (radians, 0 = front). */
@@ -168,10 +246,16 @@ export class Thumbs {
     this.shoot({ key, make });
   }
 
+  /** Draws the cached image img into cv, once it's filled (a host's draw lands a frame or so later). */
   paint(cv, img) {
-    const g = cv.getContext('2d');
-    g.clearRect(0, 0, cv.width, cv.height);
-    g.drawImage(img, 0, 0, cv.width, cv.height);
+    const key = cv.dataset.thumb, put = () => {
+      if (cv.dataset.thumb !== key) return;
+      const g = cv.getContext('2d');
+      g.clearRect(0, 0, cv.width, cv.height);
+      g.drawImage(img, 0, 0, cv.width, cv.height);
+    };
+    if (img.pending) img.pending.then(put);
+    else put();
   }
 
   pump() {
@@ -203,7 +287,8 @@ export class Thumbs {
       shot.object.updateMatrixWorld(true);
       frame(this.cam, shot.box || new THREE.Box3().setFromObject(shot.object), shot.view);
       this.scene.add(shot.object);
-      draw(out, this.scene, this.cam, LIGHTS.studio);
+      const done = draw(out, this.scene, this.cam, LIGHTS.studio);
+      if (HOST) out.pending = done.finally(() => { out.pending = null; });
       this.scene.remove(shot.object);
       shot.object.userData.dispose?.();
     }
