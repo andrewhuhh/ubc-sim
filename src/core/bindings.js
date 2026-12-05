@@ -54,7 +54,7 @@ export const ALL_ACTIONS = [
   { id: 'emote', label: 'Emotes (hold for the wheel)', layer: 'foot', keys: ['Ctrl'] },
   { id: 'flashlight', label: 'Flashlight', layer: 'foot', keys: ['KeyH'], shares: ['horn', 'dismiss', 'ready'] },
   { id: 'horn', label: 'Horn (driving)', layer: 'world', keys: ['KeyH'], shares: ['dismiss', 'ready', 'flashlight'] },
-  { id: 'view', label: 'Next view', layer: 'world', keys: ['KeyF'] },
+  { id: 'view', label: 'Next view', layer: 'world', keys: ['KeyF'], shares: ['melee'] },
   { id: 'fun', label: 'Fun mode on/off', layer: 'world', keys: ['KeyZ'], shares: ['aim'] },
   { id: 'shoulder', label: 'Swap shoulder', layer: 'world', keys: [] },
   { id: 'dismiss', label: 'Close popups', layer: 'world', keys: ['KeyH'], shares: ['horn', 'ready', 'flashlight'] },
@@ -65,9 +65,11 @@ export const ALL_ACTIONS = [
   { id: 'handbook', label: 'Student handbook', layer: 'world', keys: ['KeyJ'] },
   { id: 'plant', label: 'Plant seeds', layer: 'world', keys: ['KeyV'] },
   { id: 'hold', label: 'Hold last item / put it away', layer: 'world', keys: ['KeyL'] },
-  { id: 'wave', label: 'Wave', layer: 'world', keys: ['KeyG'] },
+  { id: 'wave', label: 'Wave', layer: 'world', keys: ['KeyG'], shares: ['inspect'] },
   { id: 'reload', label: 'Reload', layer: 'paintball', keys: ['KeyR'] },
   { id: 'aim', label: 'Aim down sights', layer: 'paintball', keys: ['KeyZ'], shares: ['fun'] },
+  { id: 'melee', label: 'Quick melee', layer: 'paintball', keys: ['KeyF'], shares: ['view'] },
+  { id: 'inspect', label: 'Inspect weapon', layer: 'paintball', keys: ['KeyG'], shares: ['wave'] },
   { id: 'ready', label: 'Ready up', layer: 'lobby', keys: ['KeyH'], shares: ['horn', 'dismiss', 'flashlight'] },
   { id: 'abandon', label: 'Quit the race (hold)', layer: 'race', keys: ['Backspace'] },
   { id: 'rod', label: 'Fishing rod (at a fishing spot or in a stopped boat; hold to swap rods)', layer: 'fishing', keys: ['KeyR'] },
@@ -97,7 +99,7 @@ export const ALL_ACTIONS = [
 
 // Actions that exist only for a feature that is switched off. They leave the panel and never fire, but
 // their saved keys stay in the save so switching the feature back on restores them.
-const HIDDEN = new Set(PAINTBALL_OPEN ? [] : ['paintball']);
+const HIDDEN = new Set(PAINTBALL_OPEN ? [] : ['paintball', 'melee', 'inspect']);
 export const ACTIONS = ALL_ACTIONS.filter((a) => !HIDDEN.has(a.id));
 
 export const FIXED = [

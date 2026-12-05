@@ -39,6 +39,7 @@ const nudges = {
   carmeet: () => 'Take a club coupe and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. The race starts once everyone is ready, or when the clock runs out. Marshals with orange flags mark the checkpoints.',
   parkourline: () => 'Fun mode stays on for the run. Reach each beam of light in order. Press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set.',
   clubrace: () => 'Bring your own bike to a ride, or come on foot to a run, and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. Club races are first person in Standard mode. Your view comes back after.',
+  paintball: () => (TOUCH ? 'Tap the arrows to switch weapons and the knife button to slash.' : 'Press 1, 2 and 3 to switch weapons, ' + K.hint('melee') + ' to slash and ' + K.hint('inspect') + ' to inspect.'),
   liars: () => 'Bid how many dice of one face are under all cups. Ones are wild. Raise the bid or call Liar.',
 };
 

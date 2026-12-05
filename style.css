@@ -202,6 +202,10 @@ body.touch #tip-stack { bottom: auto; top: calc(var(--st) + var(--ui-s7) * 3); r
 #pb-health { height: 100%; width: 100%; background: #fff; transition: width var(--ui-dur-2); }
 #pb.low #pb-hp { color: #ff4d6d; }
 #pb.low #pb-health { background: #ff4d6d; }
+#pb-mag { position: absolute; right: 0; bottom: calc(100% + var(--ui-s2)); display: flex; align-items: baseline; gap: var(--ui-s1); font: 800 var(--ui-t-lg)/1 var(--ui-font); font-variant-numeric: tabular-nums; transition: color var(--ui-dur-2); }
+#pb-mag small { font-size: var(--ui-t-sm); opacity: 0.7; }
+#pb-mag.low { color: var(--ui-red); }
+#pb-guard { position: absolute; left: 50%; top: calc(50% + var(--ui-s6)); transform: translateX(-50%); color: var(--ui-white); font: 800 var(--ui-t-md)/1 var(--ui-font); letter-spacing: 0.08em; text-transform: uppercase; text-shadow: var(--ui-hud-shadow); }
 #pb-loadout { position: absolute; right: calc(var(--ui-s5) + var(--ui-s1)); bottom: 150px; display: flex; flex-direction: column; align-items: flex-end; gap: calc(var(--ui-s2) + var(--ui-s0)); opacity: 0; transition: opacity var(--ui-dur-5) var(--ui-ease-in-out); }
 #pb-loadout.show { opacity: 1; transition: opacity var(--ui-dur-1); }
 .pb-lw { display: flex; flex-direction: row; align-items: center; gap: var(--ui-s3); opacity: 0.4; color: var(--ui-white); font: 700 var(--ui-t-xs)/1 var(--ui-font); letter-spacing: 0.12em; text-transform: uppercase; text-shadow: var(--ui-hud-shadow); }
@@ -216,6 +220,8 @@ body.touch #tip-stack { bottom: auto; top: calc(var(--st) + var(--ui-s7) * 3); r
 .pb-splat.fade { opacity: 0; }
 #kc { position: fixed; inset: 0; pointer-events: none; }
 #kc .kc-card { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); min-width: 240px; text-align: center; }
+#kc.knock .kc-card { top: 34%; }
+#kc.knock .kc-title { font-size: var(--ui-t-xl); }
 #kc .kc-title { font-size: var(--ui-t-lg); font-weight: 800; color: var(--ui-text-strong); }
 #kc .kc-title b { color: var(--ui-red); }
 #kc .kc-card small { display: block; min-height: 1em; margin: var(--ui-s0) 0 var(--ui-s2); color: var(--ui-text-2); font-size: var(--ui-t-sm); }

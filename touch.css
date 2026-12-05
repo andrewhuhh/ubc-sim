@@ -52,6 +52,7 @@ body.touch .ui-panel-body, body.touch #chat.open #chat-log, body.touch .ui-card 
 .t-fire.down { background: #9c0c24; }
 .t-aim { right: 102px; bottom: var(--ui-s1); width: 54px; height: 54px; }
 .t-reload { right: 106px; bottom: calc(var(--ui-s7) + var(--ui-s5)); width: 46px; height: 46px; }
+.t-melee { right: calc(var(--ui-s7) * 3 + var(--ui-s4)); bottom: calc(var(--ui-s7) + var(--ui-s5)); width: var(--ui-s7); height: var(--ui-s7); }
 .t-swap { right: 84px; bottom: 132px; width: auto; min-width: calc(var(--ui-s6) + var(--ui-s3)); height: calc(var(--ui-s6) + var(--ui-s1)); padding: 0 var(--ui-s3); border-radius: var(--ui-r-pill); gap: var(--ui-s1); grid-auto-flow: column; align-items: center; font-size: var(--ui-t-sm); font-weight: 750; }
 .t-swap svg { width: var(--ui-s4); height: var(--ui-s4); }
 

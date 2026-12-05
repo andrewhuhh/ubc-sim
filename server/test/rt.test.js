@@ -5,6 +5,7 @@ import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, writeState, readState, stateBytes, stateSizeAt } from '../../src/net/protocol.js';
 import { PAYOUTS } from '../../src/economy/actions.js';
 import { PAINTBALL_OPEN } from '../../src/core/flags.js';
+import { WEAPONS } from '../../src/combat/weapondata.js';
 import { DRIVE } from '../../src/world/vehicledata.js';
 import { announce, casinoEvent, catchEvent, roundEvent } from '../news.js';
 import { regionName, NEWS } from '../../src/net/protocol.js';
@@ -452,6 +453,7 @@ describe('realtime regions', () => {
     await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
     const ev = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => m[1][2]);
     const cents = async (p) => (await p.c.call('GET', '/api/save')).data.data?.sections.wallet?.keys.wallet.cents ?? 0;
+    b.send(0, ['e', 'pb', { on: 1 }]);
 
     b.send(0, ['e', 'out', { from: 'id-Bo', by: 'id-Ann', name: 'Bo' }]);
     a.send(0, ['e', 'paid', { c: 200, v: 1 }]);
@@ -476,6 +478,57 @@ describe('realtime regions', () => {
     expect(ev(a, 'out').length).toBe(1);
     for (const p of [a, b]) p.ws.close(1000);
   });
+
+  it.skipIf(!PAINTBALL_OPEN)('keeps magazines, the spawn shield and the exit lock itself', async () => {
+    const room = 'test-' + crypto.randomUUID().slice(0, 8);
+    const a = await player(room, 0, 0, 'Ann');
+    const b = await player(room, 30, 0, 'Bo');
+    await until(() => a.text.find((m) => m[0] === '+' && m[1] === b.tid));
+    await until(() => b.text.find((m) => m[0] === '+' && m[1] === a.tid));
+    const ev = (p, type) => p.text.filter((m) => m[1]?.[0] === 'e' && m[1][1] === type).map((m) => m[1][2]);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const sniper = WEAPONS.find((w) => w.id === 'longshot');
+    b.send(0, ['e', 'pb', { on: 1 }]);
+    await until(() => ev(b, 'pb').length);
+
+    for (let i = 1; i <= sniper.mag + 1; i++) {
+      a.send(0, ['e', 'shot', { id: 'ann:s' + i, o: [0, 1, 0], v: [1, 0, 0], w: 'longshot', k: 0 }]);
+      await wait(sniper.rate * 1000 + 30);
+    }
+    await wait(100);
+    expect(ev(b, 'shot').map((d) => d.id)).toEqual(Array.from({ length: sniper.mag }, (_, i) => 'ann:s' + (i + 1)));
+    a.send(0, ['e', 'reload', { w: 'longshot' }]);
+    a.send(0, ['e', 'shot', { id: 'ann:early', o: [0, 1, 0], v: [1, 0, 0], w: 'longshot', k: 0 }]);
+    await wait(sniper.reload * 1000);
+    a.send(0, ['e', 'shot', { id: 'ann:loaded', o: [0, 1, 0], v: [1, 0, 0], w: 'longshot', k: 0 }]);
+    await until(() => ev(b, 'shot').some((d) => d.id === 'ann:loaded'));
+    expect(ev(b, 'shot').some((d) => d.id === 'ann:early')).toBe(false);
+
+    a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:loaded', damage: 30 }]);
+    await until(() => ev(b, 'hit').length);
+    b.send(0, ['e', 'pb', { on: 0 }]);
+    await until(() => ev(b, 'pb').length === 2);
+    expect(ev(b, 'pb')[1]).toMatchObject({ on: 1, v: 1 });
+    expect(ev(b, 'pb')[1].lock).toBeGreaterThan(0);
+
+    a.send(0, ['e', 'shot', { id: 'ann:k1', o: [0, 1, 0], v: [1, 0, 0], w: 'knife' }]);
+    await until(() => ev(b, 'shot').some((d) => d.id === 'ann:k1'));
+    a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:k1', damage: 55 }]);
+    await wait(150);
+    expect(ev(b, 'hit').length).toBe(1);
+
+    b.send(0, ['e', 'spawn', {}]);
+    await until(() => ev(a, 'spawn').length);
+    expect(ev(a, 'spawn')[0]).toMatchObject({ from: 'id-Bo', v: 1 });
+    a.send(0, ['e', 'shot', { id: 'ann:shielded', o: [0, 1, 0], v: [1, 0, 0], w: 'marker' }]);
+    await until(() => ev(b, 'shot').some((d) => d.id === 'ann:shielded'));
+    a.send(0, ['e', 'hit', { target: 'id-Bo', shot: 'ann:shielded', damage: 20 }]);
+    b.send(0, ['e', 'shot', { id: 'bo:1', o: [30, 1, 0], v: [-1, 0, 0], w: 'marker' }]);
+    await wait(200);
+    expect(ev(b, 'hit').length).toBe(1);
+    expect(ev(a, 'shot')).toEqual([]);
+    for (const p of [a, b]) p.ws.close(1000);
+  }, 30000);
 
   it('serves STUN-only ICE servers without TURN secrets', async () => {
     const c = client(ORIGIN);
