@@ -120,7 +120,7 @@ A Worker script deployed with the static assets. `wrangler.jsonc` sets `assets.r
 
 ### Posters (`server/posters.js`)
 
-Switched off by `POSTERS_OPEN` in `core/flags.js` (the Worker also opens them when its `POSTERS_OPEN` var is `'1'`, as the API tests and wrangler dev do); while off every poster route answers 404 and the `posterbuy` act is refused as `closed`. Limits live in `POSTERS` (`net/protocol.js`).
+Open by `POSTERS_OPEN` in `core/flags.js`; when it is false the Worker still opens them when its `POSTERS_OPEN` var is `'1'`, as the API tests and wrangler dev do. While off, every poster route answers 404 and the `posterbuy` act is refused as `closed`. Limits live in `POSTERS` (`net/protocol.js`).
 
 - Stock: `wallet.posters` in the economy, `POSTER.start` (2) when absent, at most `POSTER.max`; the Bookstore cart sells more with the `posterbuy` act (`economy/prices.js POSTER`). `POST /api/posters` spends one in the same optimistic save write that inserts the poster (the `changes() = 1` pattern of `econ_cids`) and answers with the OWNED sections like `POST /api/econ`. Taking a poster down (`DELETE /api/posters/:id`, owner only) never gives it back.
 - Placing needs a verified email (`accounts.email`, set only by a consumed magic link), fewer than `live` posters placed (hidden ones count), `gap` since the last and `perDay` a day, a unit normal, a spot outside the `keep` circles (the Martha Piper Fountain, 20 m) and within `reach` of where the room's Region last saw the account (`whereIs`, at most 15 s old). The image is base64 WebP (JPEG from browsers that can't encode WebP, such as Safari) of exactly `w` x `h` and at most `bytes`, checked from its header (`imageOf`). There is no edit route.
