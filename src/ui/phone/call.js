@@ -3,7 +3,7 @@ import { ICONS } from './icons.js';
 import { face, paintFaces } from '../face.js';
 import { clock } from '../../core/realtime.js';
 
-const STATES = { connecting: 'Connecting…' };
+const STATES = { connecting: 'Connecting…', reconnecting: 'Reconnecting…' };
 
 /** The words for the call's state: Calling…, Incoming call, Connecting… or the time on the call. */
 export const callState = (c) => (c.phase === 'live' ? clock(Date.now() - c.since, Math.floor) : c.phase === 'ringing' ? (c.dir === 'in' ? 'Incoming call' : 'Calling…') : STATES[c.phase]);

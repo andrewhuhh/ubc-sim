@@ -118,6 +118,8 @@ body:not(.touch) #tk-value { font-size: calc(var(--ui-t-3xl) * 4 / 3); }
 .pt-dot { flex: none; width: var(--ui-s2); height: var(--ui-s2); border-radius: var(--ui-r-pill); background: var(--ui-party); }
 .pt-row.me span { color: var(--ui-gold-hi); }
 .pt-row .pt-mic { color: var(--ui-text-2); }
+.pt-row .pt-mic.pt-wait { color: var(--ui-red); animation: pt-wait var(--ui-dur-5) ease-in-out infinite alternate; }
+@keyframes pt-wait { from { opacity: 0.35; } }
 .pt-row.off { color: var(--ui-text-3); }
 .pt-row.off .pt-dot { background: var(--ui-text-3); }
 .pt-row.talk .pt-dot { background: var(--ui-friend); animation: voice-pulse var(--ui-dur-4) ease-in-out infinite alternate; }
