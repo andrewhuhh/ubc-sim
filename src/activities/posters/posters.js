@@ -18,6 +18,8 @@ import { bakeWear, wearOf, sheetTint } from './posterwear.js';
 const [SW, SH] = POSTERS.size;
 const CAP = 300;
 const BLEND = 0.5;
+/** A placed poster's material: its baked sheet as the map, cut out by alpha. One with a blank map is warmed up at load. */
+const posterMaterial = (map) => paintMaterial(readable(new THREE.MeshStandardMaterial({ map, roughness: 0.85, alphaTest: 0.5 }), 0.35), { snow: false });
 const kept = (x, z) => POSTERS.keep.some(([kx, kz, r]) => Math.hypot(x - kx, z - kz) < r);
 
 /** Why a spot can't take the poster, as the prompt says it. */
@@ -95,6 +97,7 @@ export class Posters {
     this.ghost.visible = false;
     o.scene.add(this.ghost);
     this.snaps = new Map();
+    this.materials = [posterMaterial(new THREE.CanvasTexture(document.createElement('canvas')))];
     this.caster = new THREE.Raycaster();
     this.escPlace = () => this.cancel();
     this.press = new PressHold();
@@ -183,8 +186,7 @@ export class Posters {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
-    const mat = paintMaterial(readable(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, alphaTest: 0.5 }), 0.35), { snow: false });
-    t.mesh = new THREE.Mesh(this.sheets.geometry, mat);
+    t.mesh = new THREE.Mesh(this.sheets.geometry, posterMaterial(tex));
     t.mesh.matrixAutoUpdate = false;
     posterMatrix(p, t.mesh.matrix);
     t.mesh.receiveShadow = true;

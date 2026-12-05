@@ -381,12 +381,16 @@ async function drawAll(renderer, scene, camera, { shadows, sceneTarget }) {
 /**
  * The blocking warm-up before Play: the programs the scene draws with right now (the preset's shadow state, no
  * instance tints), the screen pass for every look's tone mapping, then one forced draw of everything so buffers and
- * textures are uploaded. The activity `materials` that are added later wait for `warmRest` when the driver compiles in
- * the background (KHR_parallel_shader_compile), else they are compiled here. `warmRest` compiles the other variants.
+ * textures are uploaded. Where the driver compiles in the background (KHR_parallel_shader_compile) the activity
+ * `materials` and the other variants wait for `warmRest`. Without it every compile blocks the page wherever it happens,
+ * so the activity materials and the instance-tint variants compile here, behind the loading screen, and play doesn't
+ * compile: a longer load for no freezes in play. The other shadow state's variants (about 260 programs at low) are
+ * left for when the Shadows setting changes.
  */
 export function warmUp(renderer, scene, camera, { shadows, materials = [], screen = null, sceneTarget = null }) {
   const later = renderer.extensions.has('KHR_parallel_shader_compile');
-  const jobs = [precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials: later ? [] : materials })];
+  const first = precompile(renderer, scene, camera, { shadows, target: sceneTarget, materials: later ? [] : materials });
+  const jobs = [later ? first : first.then(() => variants(renderer, scene, camera, { shadows, target: sceneTarget, materials, other: false }))];
   if (screen) {
     const target = renderer.getRenderTarget(), tone = renderer.toneMapping;
     renderer.setRenderTarget(null);
@@ -403,12 +407,18 @@ export function warmUp(renderer, scene, camera, { shadows, materials = [], scree
 /**
  * After loading, compile what the warm-up skipped (the activity materials, instance tints, and the other shadow state
  * for the Shadows setting) one at a time in the background, SLICE_MS of work a task. Only with KHR_parallel_shader_compile, where it costs the
- * main thread little; without it the warm-up compiled the materials and the variants compile when first drawn.
+ * main thread little; without it `warmUp` compiled the materials and tint variants before Play.
  */
 export async function warmRest(renderer, scene, camera, { shadows, target, materials = [] }) {
   if (!renderer.extensions.has('KHR_parallel_shader_compile')) return;
   await precompile(renderer, scene, camera, { shadows, target, materials, sliceMs: SLICE_MS });
-  await precompile(renderer, scene, camera, { shadows, target, tint: true, materials, sliceMs: SLICE_MS });
-  await precompile(renderer, scene, camera, { shadows: !shadows, target, materials, sliceMs: SLICE_MS });
-  await precompile(renderer, scene, camera, { shadows: !shadows, target, tint: true, materials, sliceMs: SLICE_MS });
+  await variants(renderer, scene, camera, { shadows, target, materials, sliceMs: SLICE_MS });
+}
+
+/** The instance-tint variants, then (other) the other shadow state's with and without tints, for the Shadows setting. */
+async function variants(renderer, scene, camera, { shadows, target, materials, sliceMs = BOOT_SLICE_MS, other = true }) {
+  await precompile(renderer, scene, camera, { shadows, target, tint: true, materials, sliceMs });
+  if (!other) return;
+  await precompile(renderer, scene, camera, { shadows: !shadows, target, materials, sliceMs });
+  await precompile(renderer, scene, camera, { shadows: !shadows, target, tint: true, materials, sliceMs });
 }
