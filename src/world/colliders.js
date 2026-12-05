@@ -18,6 +18,8 @@ export class Colliders {
     this.buf = [];
     this.n = 0;
     this.hit = { shape: null, nx: 0, ny: 0, nz: 0, t: 1 };
+    /** While set, every query sees only this group's shapes (a residence realm's room). */
+    this.scope = null;
   }
 
   box(x, z, hx, hz, y0, y1, f = ARCH, group = null) {
@@ -81,6 +83,7 @@ export class Colliders {
       group ??= o.key;
       owned(o, 'colliders', () => this.remove(group), group);
     }
+    s.g = group;
     for (let ix = Math.floor(s.minx / CELL); ix <= Math.floor(s.maxx / CELL); ix++) {
       for (let iz = Math.floor(s.minz / CELL); iz <= Math.floor(s.maxz / CELL); iz++) {
         const k = key(ix, iz);
@@ -170,6 +173,7 @@ export class Colliders {
           const c = cell[i];
           if (c.s === s || !(c.f & mask)) continue;
           c.s = s;
+          if (this.scope !== null && c.g !== this.scope) continue;
           if (c.maxx < x0 || c.minx > x1 || c.maxz < z0 || c.minz > z1) continue;
           buf[n++] = c;
         }
@@ -374,6 +378,7 @@ export class Colliders {
           const c = cell[i];
           if (c.s === s || !(c.f & mask) || c.f & skip) continue;
           c.s = s;
+          if (this.scope !== null && c.g !== this.scope) continue;
           best = this.test(c, ax, ay, az, dx, dy, dz, best);
         }
       }

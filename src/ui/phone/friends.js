@@ -2,6 +2,8 @@
 // track (an arrow on screen) and find on the map. A name opens the player's profile.
 import { ICONS } from './icons.js';
 import { face, paintFaces } from '../face.js';
+import { HOME_ROOM } from '../../net/protocol.js';
+import { atHome } from '../../activities/residences/homedata.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const fmtDist = (d) => (d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km');
@@ -14,12 +16,13 @@ export function friendsApp({ social, where, me, marks, message, ping, call, prof
     const o = social.online.get(code);
     if (!o) return 'Offline';
     const w = where();
+    if (o.room === HOME_ROOM) return atHome(o.x, o.z);
     if (o.room && w?.room === o.room) return fmtDist(Math.hypot(o.x - w.x, o.z - w.z)) + (o.away ? ' · away' : '');
     return o.room?.startsWith('room-') ? 'In a private room' : o.room ? 'Online elsewhere' : 'Online';
   };
   const near = (code) => {
     const o = social.online.get(code), w = where();
-    return !!o?.room && w?.room === o.room;
+    return !!o?.room && (w?.room === o.room || (o.room === HOME_ROOM && !!w?.room && !w.room.startsWith(HOME_ROOM)));
   };
   const draw = () => {
     if (!social.ready) {

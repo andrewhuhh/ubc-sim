@@ -102,7 +102,7 @@ export class LightPool {
     for (const e of EMITTERS) {
       if (e.on <= 0.01) continue;
       const d = Math.hypot(e.x - fx, e.z - fz);
-      if (d > REACH + e.range) continue;
+      if (d > REACH + e.range || Math.abs(e.y - focus.y) > REACH * 2) continue;
       if (e.power > 0) near.push([Math.max(0, d - e.range * 0.5) / e.rank, e]);
       if (e.halo > 0 && halos < FILL_MAX) {
         m4.makeScale(e.halo, e.halo, e.halo).setPosition(e.x, e.y, e.z);

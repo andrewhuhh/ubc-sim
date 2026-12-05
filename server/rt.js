@@ -1,4 +1,4 @@
-import { RT, PRESENCE, CASINO, RACE, cleanRoom, regionName, raceName } from '../src/net/protocol.js';
+import { RT, PRESENCE, CASINO, RACE, cleanRoom, mayJoin, regionName, raceName } from '../src/net/protocol.js';
 import { course } from '../src/activities/races/racerules.js';
 import { HttpError, json } from './http.js';
 import { requireSession, loadAccount } from './session.js';
@@ -21,6 +21,7 @@ export async function realtime(request, env) {
   const room = cleanRoom(url.searchParams.get('room'));
   if (!room) throw new HttpError(400, 'bad_room');
   const { accountId } = await requireSession(env, request);
+  if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
   const code = await ensureCode(env, accountId);
   const name = (await loadAccount(env, accountId))?.name || '';
   const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
@@ -33,6 +34,7 @@ export async function casinoSocket(request, env) {
   const room = cleanRoom(url.searchParams.get('room'));
   if (!room) throw new HttpError(400, 'bad_room');
   const { accountId } = await requireSession(env, request);
+  if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
   const name = (await loadAccount(env, accountId))?.name || 'Player';
   const stub = env.CASINO.get(env.CASINO.idFromName(room));
   return stub.fetch(new Request(url.origin + CASINO.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name), 'X-Room': room } }));
@@ -46,6 +48,7 @@ export async function raceSocket(request, env) {
   if (!course(route)) throw new HttpError(400, 'bad_route');
   if (!/^[\w-]{0,24}$/.test(pid)) throw new HttpError(400, 'bad_pid');
   const { accountId } = await requireSession(env, request);
+  if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
   const name = (await loadAccount(env, accountId))?.name || 'Player';
   const stub = env.RACE.get(env.RACE.idFromName(raceName(room, route)));
   return stub.fetch(new Request(url.origin + RACE.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Name': encodeURIComponent(name), 'X-Room': room, 'X-Route': route, 'X-Pid': pid } }));
