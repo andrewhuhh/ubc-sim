@@ -16,7 +16,7 @@ const CLOSE_R = 48;
 const MAX_OPEN = 2;
 const REFRESH = 0.25;
 const STOREY = 4;
-const TREAD = { rise: 0.3, run: 0.35, max: 4.5 };
+const TREAD = { rise: 0.28, run: 0.45, max: 4.5 };
 const HEADROOM = 2.0;
 const CUT_N = 16;
 const DOOR_KINDS = new Set(['main', 'yes', 'secondary', 'shop', 'parking', 'exit']);
@@ -502,6 +502,31 @@ export class Interiors {
       }
     }
     return h;
+  }
+
+  /** The lowest underside of a slab, or of a ramp with open space under it, at or above y (stairs are solid to the floor). */
+  ceilingAt(x, z, y, c) {
+    for (const st of this.open.values()) {
+      const R = st.room, [s, t] = R.local(x, z);
+      if (R.inside(s, t)) {
+        for (const sl of R.slabs) {
+          const under = st.y + sl.y - SLAB;
+          if (under < y || under >= c) continue;
+          if (sl.rect && !inRect(sl.rect, s, t)) continue;
+          if (R.holes.some((o) => o.level === sl.level && inRect(o.rect, s, t))) continue;
+          c = under;
+        }
+      }
+      for (const r of R.ramps) {
+        if (!r.thick || !inRect(r.rect, s, t)) continue;
+        const [s0, s1, t0, t1] = r.rect, along = r.dir[1] === 's';
+        let f = along ? (s - s0) / (s1 - s0) : (t - t0) / (t1 - t0);
+        if (r.dir[0] === '-') f = 1 - f;
+        const under = st.y + r.y0 + (r.y1 - r.y0) * f - r.thick;
+        if (under >= y && under < c) c = under;
+      }
+    }
+    return c;
   }
 
   resolve() {
