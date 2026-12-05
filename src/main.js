@@ -97,7 +97,6 @@ import { bindings as K, norm, refresh as refreshKeys, notices as keyNotices, mou
 import { opensChat } from './core/chatkey.js';
 import { dismissable, dismiss, dismissedAt, autoclose, setNight } from './ui/ui.js';
 import { fillToast } from './ui/toast.js';
-import { mountIcons } from './ui/kit/icons.js';
 import { ControlsPanel } from './ui/controls.js';
 import { Wildlife } from './world/wildlife.js';
 import { Seascape } from './world/seascape.js';
@@ -143,6 +142,7 @@ import { IntroVolume } from './ui/volume.js';
 import { shellName, gate, settle } from './ui/shell.js';
 import { FrameBench } from './core/framebench.js';
 import { graphicsNudge } from './ui/gfxnudge.js';
+import { updateBanner } from './ui/updatebanner.js';
 import { ICONS } from './ui/phone/icons.js';
 import { settingsApp } from './ui/phone/settings.js';
 import { SaveNudge } from './ui/phone/savenudge.js';
@@ -479,15 +479,11 @@ const keys = new Set();
 let jumpPressed = false;
 let crouchPressed = false;
 const devHour = devQuery.has('time') ? Number(devQuery.get('time')) : null, devWeather = devQuery.get('weather'), devSeason = parseSeason(devQuery.get('season')), devSnow = devQuery.has('snow') ? Number(devQuery.get('snow')) : devWeather ? +(devWeather === 'snow') : null;
-let toastTimer = 0;
-
 function toast(text, ms = 2600, intent) {
   const el = $('toast');
   fillToast(el, text, intent);
   el.hidden = false;
-  autoclose(el, ms);
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, ms);
+  autoclose(el, ms, () => { el.hidden = true; });
 }
 
 const study = new Study({
@@ -2098,17 +2094,12 @@ graphicsPanel = new GraphicsPanel({
 });
 graphicsPanel.sync(graphics);
 guardContext(canvas, here);
-const showUpdate = () => {
-  $('update').hidden = false;
-  $('update-note').hidden = ![...mp.net.peers.values()].some((p) => p.build && p.build.sha !== build.sha);
-};
-checkVersion = watchVersion(showUpdate);
-$('update-reload').addEventListener('click', () => {
+const updateShow = updateBanner($('update'), () => {
   saveSpot();
   reloadAt(here());
 });
-mountIcons($('update'));
-$('update-later').addEventListener('click', () => { $('update').hidden = true; });
+const showUpdate = () => updateShow([...mp.net.peers.values()].some((p) => p.build && p.build.sha !== build.sha));
+checkVersion = watchVersion(showUpdate);
 net.on('join', (p) => {
   if (!p.build || !build.sha || p.build.sha === build.sha) return;
   note('net', p.name + ' is on build ' + p.build.sha.slice(0, 7) + ' (' + p.build.built + '), this tab runs ' + build.short + '; messages may not match');
