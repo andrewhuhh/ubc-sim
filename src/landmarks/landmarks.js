@@ -37,6 +37,7 @@ import { prepareUbcSign, addUbcSign } from './ubcsign.js';
 export const landmarkPoi = (p) => p.t === 'flagpole' || p.t === 'cairn' || p.t === 'sign' || p.n === 'Martha Piper Fountain' || artPoi(p);
 
 export const CLOCK = [-666.5, -757.4];
+const CLOCK_H = KINDS.clock.h;
 const POND = [-1137, -1020];
 const MOA_HALL = [-1132, -985];
 const LIBRARY_STONE = '#dfe0de';
@@ -84,12 +85,12 @@ addLandmarks.prepare = (data) => {
   });
   if (towers.length) {
     const y = Math.min(...towers.map(baseOf));
-    for (const b of towers) Object.assign(b, { H: 32.5, m: 0, skip: true, y });
-    Object.assign(towers[0], { n: 'Ladner Clock Tower', lh: 34 });
+    for (const b of towers) Object.assign(b, { H: CLOCK_H - 0.2, m: 0, skip: true, y });
+    Object.assign(towers[0], { n: 'Ladner Clock Tower', lh: CLOCK_H + 1.3 });
     plan.clock = { ...obb(towers[0].p), y };
   } else {
     plan.clock = { x: CLOCK[0], z: CLOCK[1], a: -0.44, L: 4.6, W: 4.6 };
-    plan.clock.y = baseOf(add(rect(plan.clock, -2.3, 2.3, -2.3, 2.3), 32.5, { n: 'Ladner Clock Tower', lh: 34, skip: true }));
+    plan.clock.y = baseOf(add(rect(plan.clock, -2.3, 2.3, -2.3, 2.3), CLOCK_H - 0.2, { n: 'Ladner Clock Tower', lh: CLOCK_H + 1.3, skip: true }));
   }
 
   const koerner = byName('Walter C. Koerner Library');
@@ -476,23 +477,23 @@ export function addLandmarks({ data, group, paint }) {
     const o = plan.clock;
     const F = frameM(o);
     const D = merge(mats.darkConcrete), K = merge(mats.black);
-    D.add(box(4.6, 29.6, 4.6), F.clone().multiply(T(0, 14.8, 0)));
-    D.add(box(5.1, 2.6, 5.1), F.clone().multiply(T(0, 30.8, 0)));
+    D.add(box(4.6, CLOCK_H - 3.1, 4.6), F.clone().multiply(T(0, (CLOCK_H - 3.1) / 2, 0)));
+    D.add(box(5.1, 2.6, 5.1), F.clone().multiply(T(0, CLOCK_H - 1.9, 0)));
     D.add(box(5.5, 0.6, 5.5), F.clone().multiply(T(0, KINDS.clock.h - 0.3, 0)));
     addAnchor('clock', o.x, o.y, o.z);
     D.add(box(5.0, 0.5, 5.0), F.clone().multiply(T(0, 0.25, 0)));
     solid(o, 0, 0, 2.5, 2.5, o.y, o.y + 0.5);
-    solid(o, 0, 0, 2.75, 2.75, o.y + 29.5, o.y + 32.7);
+    solid(o, 0, 0, 2.75, 2.75, o.y + CLOCK_H - 3.2, o.y + CLOCK_H);
     const faces = [];
     for (let k = 0; k < 4; k++) {
       const ry = (k * Math.PI) / 2;
       const out = T(0, 0, 0, ry);
-      K.add(box(0.55, 18, 0.12), F.clone().multiply(out).multiply(T(0, 13, 2.31)));
-      K.add(box(3.0, 4.0, 0.12), F.clone().multiply(out).multiply(T(0, 27.0, 2.31)));
-      for (let j = 0; j < 6; j++) D.add(box(3.0, 0.12, 0.3), F.clone().multiply(out).multiply(T(0, 25.35 + j * 0.66, 2.3, 0, -0.5)));
-      D.add(box(0.5, 29.6, 0.5), F.clone().multiply(out).multiply(T(2.2, 14.8, 2.2)));
-      D.add(box(4.9, 0.35, 0.3), F.clone().multiply(out).multiply(T(0, 24.8, 2.35)));
-      const at = F.clone().multiply(out).multiply(T(0, 30.8, 2.56));
+      K.add(box(0.55, 18 + CLOCK_H - 32.7, 0.12), F.clone().multiply(out).multiply(T(0, 13 + (CLOCK_H - 32.7) / 2, 2.31)));
+      K.add(box(3.0, 4.0, 0.12), F.clone().multiply(out).multiply(T(0, CLOCK_H - 5.7, 2.31)));
+      for (let j = 0; j < 6; j++) D.add(box(3.0, 0.12, 0.3), F.clone().multiply(out).multiply(T(0, CLOCK_H - 7.35 + j * 0.66, 2.3, 0, -0.5)));
+      D.add(box(0.5, CLOCK_H - 3.1, 0.5), F.clone().multiply(out).multiply(T(2.2, (CLOCK_H - 3.1) / 2, 2.2)));
+      D.add(box(4.9, 0.35, 0.3), F.clone().multiply(out).multiply(T(0, CLOCK_H - 7.9, 2.35)));
+      const at = F.clone().multiply(out).multiply(T(0, CLOCK_H - 1.9, 2.56));
       const face = new THREE.Group();
       face.applyMatrix4(at);
       merge(clockFace).add(new THREE.CircleGeometry(1.05, 28), at);
