@@ -94,7 +94,7 @@ export function createMotes() {
   mesh.renderOrder = 2;
   const size = new THREE.Vector2();
   mesh.onBeforeRender = (renderer, scene, camera) => {
-    const h = renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(size).y;
+    const h = renderer.getRenderTarget()?.viewport.w ?? renderer.getDrawingBufferSize(size).y;
     uniforms.uMotePx.value = (h / 2) * camera.projectionMatrix.elements[5];
   };
   return {
