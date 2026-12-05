@@ -107,7 +107,9 @@ import { Carry } from './activities/carry/carry.js';
 import { Emotes } from './player/emotes.js';
 import { Sports } from './activities/sports/sports.js';
 import { Killcam } from './combat/killcam.js';
-import { Waypoints } from './ui/waypoints.js';
+import { Marks } from './ui/marks/marks.js';
+import { PingWheel } from './ui/marks/pingwheel.js';
+import { snapper, allDoors } from './ui/marks/snap.js';
 import { PERSON, RIDER, boxContact, impulse } from './player/impact.js';
 import { district, DISTRICT } from './core/district.js';
 import { PAINTBALL_OPEN, RESIDENCES_OPEN, POSTERS_OPEN } from './core/flags.js';
@@ -169,7 +171,6 @@ import { Party } from './net/party.js';
 import { PartyCall } from './net/partycall.js';
 import { partyApp } from './ui/phone/party.js';
 import { PartyHud } from './ui/partyhud.js';
-import { PartyPings } from './ui/partypings.js';
 import { PhoneCamera } from './ui/phone/camera.js';
 import { photosApp, linkNotebook } from './ui/phone/roll.js';
 import { aboutApp } from './ui/phone/about.js';
@@ -524,7 +525,6 @@ const whois = knownPeople({ net, social, list: roster, me: () => P.pos });
 const friendMarks = new FriendMarks({ social, net, player: P, camera, ground: heightAt, layer: $('labels'), hud: $('hud'), state: () => state });
 mp.players.isFriend = (code) => social.isFriend(code);
 setRoom(mp.net.room);
-const waypoints = new Waypoints({ scene, camera, player: P, ground: heightAt, sound, toast, load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list) });
 const lobbies = residencesOn ? new Lobbies({ scene, player: P, toast, sound, mapTiles, resume: () => lockPointer() }) : NO_LOBBIES;
 const fishing = new Fishing({ renderer, scene, camera, canvas, cam, player: P, avatar, interiors, paintball, sound, toast, tips, net, chat: mp.chat, players: mp.players, mapTiles, areas: data.areas, coast: UBC ? data.bounds : null, ambush: devQuery.has('ambush'), fabled: devQuery.has('fabled'), state: () => state, look: () => avatar.look, weather: weatherKind, resume: () => lockPointer() });
 await breathe();
@@ -558,7 +558,7 @@ const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
 const meets = UBC ? new Meets({ raceHud, scene, data, player: P, bike, cam, views: VIEWS, settings, setFun: (on) => setOption('fun', on), sound, toast, tips, net, mapTiles, state: () => state }) : NO_MEETS;
 const lines = UBC ? new ParkourLines({ raceHud, scene, physics, player: P, sound, toast, tips, net, mapTiles, places, fun: () => settings.fun, setFun: (on) => setOption('fun', on), state: () => state }) : NO_LINES;
-K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, wheel: emotes.open, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live, poster: !!posters.placing, decor: decor.editing }));
+K.context(() => ({ table: engaged.table(), driving: !!P.driving, paintball: !!paintball.active, study: study.active, camera: drone.on, wheel: emotes.open, pingwheel: pingWheel.open, lobby: !!meets.lobby || !!lines.lobby, race: raceHud.live, poster: !!posters.placing, decor: decor.editing }));
 dismissable($('toast'), undefined, false);
 dismissable($('race-card'), () => raceHud.close());
 const props = new Props({ scene, camera, sound });
@@ -786,7 +786,6 @@ addEventListener('keydown', (e) => {
     toast('Fun mode ' + (settings.fun ? 'on' : 'off'), 1200);
   }
   if (K.is(e, 'voice')) voice.press();
-  if (K.is(e, 'ping')) partyPings.ping();
   if (K.is(e, 'map')) openMap();
   if (K.is(e, 'book') && held.open('inventory')) setState('play');
   if (K.is(e, 'parcels') && held.open('parcels')) setState('play');
@@ -801,9 +800,8 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'unstuck') && !engaged.realm()) trav.unstuck();
   if (K.is(e, 'hold')) carry.toggle();
-  if (K.is(e, 'wave') && !paintball.firstPerson) emotes.play('wave');
   if (K.is(e, 'ready') && (meets.toggleReady() || lines.toggleReady())) return;
-  if (K.is(e, 'flashlight')) flashlight.toggle();
+  if (K.is(e, 'flashlight') && !paintball.active) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
 addEventListener('keyup', (e) => {
@@ -1403,7 +1401,9 @@ profile.addAction({ id: 'party', label: 'Invite to party', show: (code, { here }
 const partyCall = new PartyCall({ party, voice, sound, settings, toast, busy: () => !!calls.call, changed: () => partyScreen.draw() });
 const partyScreen = partyApp({ party, call: partyCall, net, social, player: P, me: () => social.code, look: (code) => social.friends.get(code)?.look || peerBy(code)?.look });
 phone.addApp(partyScreen);
-const partyPings = new PartyPings({ party, camera, player: P, trace: (a, b) => paintball.world.trace(a, b), layer: $('labels'), sound, toast, can: () => state === 'play' && !held.active && !mp.chat.isOpen });
+const snap = snapper({ places: places.list, physics, stops: (x, z, r) => busStops.snap(x, z, r), doors: allDoors(data.entrances) });
+const marks = new Marks({ scene, camera, player: P, ground: heightAt, physics, sound, toast, party, snap, trace: (a, b) => paintball.world.trace(a, b), labels: $('labels'), hud: $('hud'), load: saves.get('waypoints', []), save: (list) => saves.set('waypoints', list), can: () => state === 'play' && !held.active && !mp.chat.isOpen });
+const pingWheel = new PingWheel({ hud: $('hud'), marks, tips, ready: () => marks.ctx.can() && !emotes.open });
 new PartyHud({ party, call: partyCall, chat: mp.chat, safety: mp.safety, toast, notify: (n) => phone.notify(n), tips, root: $('party-hud'), me: () => social.code, talking: (code) => partyCall.talking(code) || (code === social.code ? voice.talking : voice.talkers.has(peerBy(code)?.id)), open: () => openPhone('party') });
 phone.addApp(messages);
 social.listen('message', (m) => { if (!messages.viewing(m.from)) phone.notify((m.name || 'Player') + ': ' + mp.safety.show(m.body)); });
@@ -1443,7 +1443,7 @@ phone.addApp({
 const speedFx = new SpeedFx();
 const rig = new CameraRig({ camera, cam, speedFov: () => speedFx.fov, views: VIEWS, player: P, bike, avatar, vehicles: world.vehicles, physics, interiors, paintball, killcam, settings, baseFov: BASE_FOV, state: () => state, selfie: () => selfie, drone: () => drone, focus: () => clubs.focus, held: () => study.focus || posters.focus || held.focus, flip: () => trav.bodyFlip, rolling: () => trav.kind === 'roll', tumble: () => trav.tumble, speed: () => speedFx.amt, surge: () => trav.surge, fpArms: () => paintball.viewmodel.root.visible || fishing.fp.visible });
 refreshKeys();
-const touch = TOUCH ? new TouchControls({ party: () => !!party.id, cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
+const touch = TOUCH ? new TouchControls({ pingAim: (dx, dy) => pingWheel.aim(dx, dy), cam, sling: (on) => { trav.touchSling = on; }, paintball, fishing, sound, toast, fun: () => settings.fun, look: turnCamera, sports, state: () => state, phoneOut: () => !!held.active, putAway: () => held.close(), openMap }) : null;
 const labels = new Labels({ container: $('labels'), world, data, camera, cam, player: P });
 const locator = new Locator({ player: P, physics, interiors, surface, world, district, nameEl: $('location-name'), subEl: $('location-sub') });
 
@@ -1553,7 +1553,7 @@ function pingFriend(code) {
 }
 
 function markPeer(peer) {
-  waypoints.add(peer.state.x, peer.state.z, true);
+  marks.add(peer.state.x, peer.state.z, { quiet: true });
   toast('Waypoint set', 1400);
 }
 
@@ -1562,7 +1562,8 @@ const markers = () => ({
   players: [...mp.net.peers.values()].filter((p) => p.state).map((p) => ({ x: p.state.x, z: p.state.z, name: p.name, color: p.look?.topColor, friend: social.isFriend(p.code), pinned: friendMarks.pinned(p.code) })).concat(friendMarks.markers()),
   ...farming.markers(),
   ...fishing.markers(),
-  waypoints: waypoints.markers(),
+  waypoints: marks.markers(),
+  pings: marks.dots(),
   checkpoints: meets.checkpoints() || lines.checkpoints() || [],
 });
 
@@ -1570,10 +1571,9 @@ const fullMap = new FullMap($('map'), mapTiles, {
   physics,
   places: places.list,
   markers: () => ({ ...markers(), stops: busStops.markers() }),
-  onPick: (x, z, reach) => {
-    const stop = busStops.snap(x, z, reach * 1.5);
-    waypoints.toggle(stop ? stop.x : x, stop ? stop.z : z, reach);
-  },
+  onPick: (x, z, reach, pull) => marks.toggle(x, z, reach, pull),
+  onPing: (x, z) => marks.pingAt(x, z),
+  snap,
   locate: () => P.pos,
 });
 function fitView() {
@@ -1770,7 +1770,7 @@ watchLongFrames({
   par: renderer.extensions.has('KHR_parallel_shader_compile'),
   state: () => (state !== 'play' ? ['menu'] : [P.driving ? 'drive' : P.riding ? 'ride' : Math.hypot(P.vel.x, P.vel.z) > 0.5 ? 'walk' : 'still', ...(interiors.inside ? ['interior'] : []), ...(held.active ? ['ui'] : [])]),
 });
-const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials, ...posters.materials].filter(Boolean);
+const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials, ...posters.materials, ...marks.materials].filter(Boolean);
 const warming = Promise.all([
   warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene }),
   warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).catch(() => {}),
@@ -2038,8 +2038,7 @@ function frame(now) {
     tips.tick(dt);
     saveNudge.tick(dt);
     friendMarks.update(state !== 'intro' && !interiors.inside && !realm.inside);
-    partyPings.update();
-    waypoints.update(state === 'play');
+    marks.update(state === 'play');
     touch?.update();
     world.crowd.hud(camera, state === 'play' && !realm.inside);
     if (mapOpen()) fullMap.draw();
