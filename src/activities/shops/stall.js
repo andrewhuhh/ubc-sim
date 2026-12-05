@@ -262,7 +262,12 @@ export class Stall {
     for (const t of this.targets) if (t.kind === 'rod') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { price: owns(t.rod.id) ? 'Owned' : short(t.rod.price), label: t.rod.short, accent: t.rod.colors[1] }));
     if (costs + '' !== this.iconed) {
       this.iconed = costs + '';
-      for (const t of this.targets) if (t.kind === 'box') t.tag.userData.redraw((g, w, h) => tag(g, w, h, { ...boxPrices(t.box), label: tierName(t.box), accent: t.box.string, img: icon(t.box) }));
+      for (const t of this.targets) {
+        if (t.kind !== 'box') continue;
+        const img = icon(t.box), paint = () => t.tag.userData.redraw((g, w, h) => tag(g, w, h, { ...boxPrices(t.box), label: tierName(t.box), accent: t.box.string, img }));
+        paint();
+        img.pending?.then(paint);
+      }
     }
     if (this.trayTag) {
       const n = info.next;
