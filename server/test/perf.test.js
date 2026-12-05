@@ -21,6 +21,14 @@ describe('long-frame telemetry', () => {
     expect(s.data.rows.map((x) => x.k).sort()).toEqual(['interior,walk', 'still']);
   });
 
+  it('keeps the game frame\'s laps and sums by the slowest one', async () => {
+    const { call } = client();
+    const laps = 'work 410 out 12: interiors 380, render 20';
+    await call('POST', '/api/perf', { body: { sha: 'feedbeef12', frames: [frame({ lap: 'interiors', laps, state: ['still'] }), frame({ ms: 260, state: ['still'] })] } });
+    const l = await call('GET', '/api/admin/perf?days=1&sha=feedbeef12&by=lap', { headers: ADMIN });
+    expect(l.data.rows.map((x) => [x.k, x.n])).toEqual([['interiors (still)', 1], [' (still)', 1]]);
+  });
+
   it('rejects bad batches and hides the admin view without the key', async () => {
     const { call } = client();
     expect((await call('POST', '/api/perf', { body: { frames: [] } })).status).toBe(400);
