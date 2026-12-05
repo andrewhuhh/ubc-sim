@@ -358,6 +358,14 @@ export const SOCIAL = {
 export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10, reportsPerHour: 5, reportDms: 50 };
 
 /**
+ * Parties (server/party.js, run by the Region): at most `max` players of one room. The leader invites and kicks; an
+ * invite lasts `invite` ms and a player may send `invites.burst`, then one per `invites.ms`. A member whose last tab
+ * closes keeps their place for `grace` ms. Party chat has the room chat's limits and is never stored. Pings come
+ * `pings.burst` at once, then one per `pings.ms`, within `pings.reach` metres of the sender, and fade after `pings.fade` ms.
+ */
+export const PARTY = { max: 4, invite: 60000, grace: 60000, invites: { burst: 5, ms: 6000 }, pings: { burst: 3, ms: 1500, reach: 250, fade: 8000 } };
+
+/**
  * Posters (server/posters.js). The image is a WebP (or a JPEG where the browser can't encode WebP) of exactly w x h pixels and at most `bytes`; on a wall it is
  * `size` metres. An account with a verified email places one by spending a poster from its stock (prices.js POSTER);
  * it keeps at most `live` placed for `life` ms, one per `gap` ms and `perDay` a day, within `reach` metres of where

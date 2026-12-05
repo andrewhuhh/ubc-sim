@@ -18,6 +18,7 @@
 // the rest from its receipts. A uid always means an item the server has confirmed.
 import { note } from '../core/diag.js';
 import { store } from '../core/store.js';
+import { POSTERS_OPEN } from '../core/flags.js';
 import { apply, cleanState, fresh, retarget, named } from '../economy/actions.js';
 import { seeded } from '../activities/fishing/fishloot.js';
 import { OWNED, ECON, ownedKeys } from './protocol.js';
@@ -43,6 +44,7 @@ const learned = new Map(Object.entries(store.get('ledger.uids', null) || {}));
 const claimed = new Map();
 const refOf = new Map(), uidOf = new Map();
 let gear = () => null;
+let posters = POSTERS_OPEN;
 let state = fold();
 let live = false, busy = false, stale = false, timer = 0, fails = 0, room = null;
 const listeners = new Set(), waiters = new Map(), confirms = new Set();
@@ -87,7 +89,7 @@ function fold() {
     for (const a of q.pending) {
       const b = shown(a);
       if (named(b)) continue;
-      const r = apply(s, b, { now: a.ts, rand: seeded(a.seed), gear: gear() });
+      const r = apply(s, b, { now: a.ts, rand: seeded(a.seed), gear: gear(), posters });
       if (r.ok && r.item) made(q.cid + ':' + a.n, r.item.u);
     }
   }
@@ -165,6 +167,17 @@ export const setGear = (fn) => { gear = fn; };
 /** The multiplayer room this device is in, sent with each batch so the server can announce catches and wins there. */
 export const setRoom = (r) => { room = r; };
 
+/** Takes the OWNED sections another route answered with (pinning a poster spends one), as a batch's answer is taken. */
+export function absorb(sections, from, version) {
+  take(ownedKeys(sections));
+  savedVersion(from, version);
+}
+
+/** Lets this device predict poster purchases while posters are open here (dev ?posters before POSTERS_OPEN). */
+export const setPosters = (on) => { posters = on; };
+/** Whether posters are open on this device. */
+export const postersOpen = () => posters;
+
 /** The economy as the game shows it. Read only; change it with act(). */
 export const economy = () => state;
 
@@ -193,7 +206,7 @@ export function act(action) {
 }
 
 /** What an action would do to the shown economy now, without running or sending it (a sale's total before you confirm it). */
-export const preview = (action) => apply(clone(state), action, { now: Date.now(), rand: Math.random, gear: gear() });
+export const preview = (action) => apply(clone(state), action, { now: Date.now(), rand: Math.random, gear: gear(), posters });
 
 /**
  * Like act(), for actions the server rolls (a cast, a mushroom, a harvest): sends at once and resolves with
@@ -221,7 +234,7 @@ function run(action, unpredicted = false) {
   if (recs.size >= PENDING_MAX) return { a: action, r: { ok: false, err: 'queue_full' } };
   const a = retarget({ ...action, n: mine.n + 1, ts: Date.now(), seed: Math.floor(Math.random() * 2 ** 31) }, (u) => refOf.get(u) ?? u);
   if (MAKES.has(a.t) && a.u == null) a.u = state.backpack.next;
-  const next = clone(state), r = apply(next, shown(a), { now: a.ts, rand: seeded(a.seed), gear: gear() });
+  const next = clone(state), r = apply(next, shown(a), { now: a.ts, rand: seeded(a.seed), gear: gear(), posters });
   if (!r.ok && !(unpredicted && r.err === 'server_only')) return { a, r };
   mine.n++;
   recs.set(keyOf(mine.cid, a.n), { cid: mine.cid, a });

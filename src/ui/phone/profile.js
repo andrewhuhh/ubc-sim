@@ -1,6 +1,7 @@
 // A player's profile, the one place every player action lives: opened by E on a player in the world and from a row in
 // Near me or Friends. Portrait, name, where they are and what they're doing; add friend or accept, message, call,
-// track and map for friends, a coin flip challenge (activities/duel/coinflip.js), then remove, mute, report and block.
+// track and map for friends, their records (a friend also sees their wallet and best coin flip, from GET /api/player),
+// a coin flip challenge (activities/duel/coinflip.js), then remove, mute, report and block.
 // Other systems add buttons to the action row with addAction. Hidden from the home screen.
 import { ICONS } from './icons.js';
 import { face, paintFaces } from '../face.js';
@@ -8,15 +9,22 @@ import { DUEL } from '../../net/protocol.js';
 import { balance, money } from '../../economy/wallet.js';
 import { status } from './people.js';
 import { safetyButtons, safetyAct } from './safetyacts.js';
+import { fmtKg } from '../../economy/prices.js';
+import { lapClock } from '../../core/realtime.js';
+import { COURSES } from '../../activities/races/coursedata.js';
+import { ZONES } from '../../activities/fishing/fishzones.js';
+import { BY_ID as FISH } from '../../activities/fishing/fishloot.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const CHIPS = [100, 500, 2000, 10000];
 const dateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const ERRORS = { rate_limited: 'Too many requests. Try later.', friends_full: 'Your friends list is full.' };
+const RECORD = { big: 'Largest', small: 'Smallest', rare: 'Rarest' };
+const RECORDS_MAX = 6;
 const btn = (act, text, cls = '', extra = '') => '<button type="button" class="ui-btn sm' + cls + '" data-act="' + act + '"' + extra + '>' + text + '</button>';
 
 export function profileApp({ social, safety, flip, people, message, call, marks, ping, toast, done, open }) {
-  let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min;
+  let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min, card = null;
   const actions = [];
   const draw = () => {
     if (!who) return;
@@ -37,10 +45,17 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       '<h3 class="ui-h">Coin flip</h3><div class="pf-duel ui-group"><div class="pf-chips">' + CHIPS.map((c) => '<button type="button" class="ui-btn sm' + (c === wager ? ' on' : '') + '" data-chip="' + c + '">' + money(c).replace('.00', '') + '</button>').join('') +
       '</div><div class="pf-wager"><span>$</span><input class="ui-input" type="number" min="' + DUEL.min / 100 + '" step="1" inputmode="decimal" value="' + wager / 100 + '" aria-label="Wager"><button type="button" class="ui-btn primary" data-act="flip"' + (flip.busy ? ' disabled' : '') + '>Challenge</button></div>' +
       '<small class="pf-note">' + esc(note || 'You have ' + money(balance())) + '</small></div>';
+    const recs = !card ? [] : [
+      friend && Number.isFinite(card.wallet) ? ['Wallet', money(card.wallet)] : null,
+      friend && card.flip > 0 ? ['Best coin flip', '+' + money(card.flip)] : null,
+      ...(card.races || []).map(([route, ms]) => [COURSES.find((c) => c.id === route)?.name, lapClock(ms)]),
+      ...(card.fish || []).map(([zone, kind, item, kg, shiny]) => [(RECORD[kind] || '') + ' · ' + (ZONES[zone]?.name || ''), (shiny ? 'Shiny ' : '') + (FISH[item]?.name || '') + ', ' + fmtKg(kg)]),
+    ].filter((r) => r && r[0]).slice(0, RECORDS_MAX);
+    const records = recs.length ? '<h3 class="ui-h">Records</h3><ul class="ui-group pf-recs">' + recs.map(([k, v]) => '<li class="ui-row"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></li>').join('') + '</ul>' : '';
     const more = !ready ? '' : rel === 'blocked' ? btn('unblock', 'Unblock', ' ghost') :
       (friend ? btn('remove', 'Remove', ' ghost') : '') + safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls));
     const next = '<div class="pf">' + face(look, name, ' lg') + '<b class="pf-name">' + esc(name) + '</b><span class="pf-sub">' + esc(sub || since) + '</span>' + (sub && since ? '<span class="pf-sub">' + esc(since) + '</span>' : '') +
-      (row ? '<div class="pf-btns">' + row + '</div>' : '') + '</div>' + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
+      (row ? '<div class="pf-btns">' + row + '</div>' : '') + '</div>' + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
     if (next === html) return;
     const input = el.querySelector('.pf-wager input'), typing = document.activeElement === input;
     if (typing) return;
@@ -48,6 +63,15 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     paintFaces(el);
   };
   const redraw = () => { if (el && !el.hidden) { html = ''; draw(); } };
+  const load = () => {
+    const code = who?.code;
+    if (!code || !social.ready) return;
+    social.player(code).then((c) => {
+      if (who?.code !== code) return;
+      card = c;
+      redraw();
+    });
+  };
   return {
     id: 'profile',
     name: 'Profile',
@@ -57,7 +81,10 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     redraw,
     /** Shows this player ({ code, name, look }) the next time the app opens; back returns to `back` ({ id, name } of the app it came from), else home. */
     show(person, back = null) {
-      if (who?.code !== person.code) note = '';
+      if (who?.code !== person.code) {
+        note = '';
+        card = null;
+      }
       who = person;
       from = back;
       html = '';
@@ -118,11 +145,12 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
         }
         redraw();
       });
-      social.listen('friends', redraw);
+      social.listen('friends', () => { load(); redraw(); });
       social.listen('presence', () => { if (el && !el.hidden) draw(); });
     },
     onOpen() {
       note = '';
+      load();
       redraw();
       clearInterval(timer);
       timer = setInterval(draw, 1000);
