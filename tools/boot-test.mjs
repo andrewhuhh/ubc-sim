@@ -2,7 +2,8 @@
 // against wrangler dev serving the pinned, bundled release build (PIN_RELEASE=1), so the bundle Workers Builds ships is
 // what loads. Every boot opens the page with ?autostart (localhost only), ?quality=low, a fixed hour and weather and a
 // seeded Math.random, and checks: no page errors or unhandled rejections; POST /api/session answers 200/201, /api/save
-// answers 200 and the realtime WebSocket carries position packets; frames run and the canvas isn't blank.
+// answers 200 and the realtime WebSocket carries position packets; the loop draws 5 frames within 90 s of play
+// (software GL's first frames in play can take 10 s each) and the canvas isn't blank.
 // Then, from a spot seeded into the saved spot the game resumes from (localStorage ubcsim.spot), the default run walks
 // into a long building face, presses into it, slides along it (forward + strafe) and backs away, and fails if the player
 // ends up inside the footprint (tunnelled), stops short of the wall, can't slide, or can't get 1 m away within 2 s
@@ -15,6 +16,8 @@
 // made more than the world's one WebGL context.
 // Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--timeout 300]
+// It runs Playwright's full Chromium in new headless mode, not the headless shell: under software GL the shell's renderer
+// and browser processes grow by several GB a minute in play until the runner kills them.
 // BOOT_CHROMIUM=/path/to/chrome uses that browser instead of Playwright's Chromium.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,7 +34,7 @@ const PHONE = args.includes('--phone');
 const WALK = PHONE ? null : opt('walk', 'wall');
 const NAME = PHONE ? 'phone' : WALK === 'door' ? 'door' : 'desktop';
 const BOOT_MS = Number(opt('timeout', 300)) * 1000;
-const HOLD_MS = 120000, SEED = 0x5eed, RT_PATH = '/api/rt';
+const HOLD_MS = 120000, SETTLE_FRAMES = 5, SETTLE_MS = 90000, SEED = 0x5eed, RT_PATH = '/api/rt';
 
 /** Walk targets, each a spot { x, z, heading } in open ground facing it. Both were checked against the live game: Eton
  * (a terrace in Wesbrook) opens no interior, so its 29 m south face is a plain solid wall; Granite Terrace III opens one,
@@ -82,6 +85,7 @@ const summary = { name: NAME, url: BASE };
 
 const browser = await chromium.launch({
   executablePath: process.env.BOOT_CHROMIUM || undefined,
+  channel: process.env.BOOT_CHROMIUM ? undefined : 'chromium',
   args: [
     '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
@@ -220,14 +224,20 @@ async function boot(name, spot) {
   if (!failures.length) await until(b, 'POST /api/session answers 200 or 201', () => b.api.session.some((s) => s === 200 || s === 201), 30000);
   if (!failures.length) await until(b, '/api/save answers 200', () => b.api.save.some((s) => s.endsWith(' 200')), 60000);
   if (!failures.length) {
-    const f = await b.page.evaluate(() => window.__bootFrames), t = Date.now();
-    await b.page.waitForTimeout(3000);
-    while ((await b.page.evaluate(() => window.__bootFrames)) === f && Date.now() - t < 10000) await b.page.waitForTimeout(250);
-    const fps = (((await b.page.evaluate(() => window.__bootFrames)) - f) * 1000) / (Date.now() - t);
-    const score = await contrast(b);
-    say(name + ': ' + fps.toFixed(1) + ' fps, frame contrast ' + score.toFixed(1));
-    if (fps <= 0) fail(name + ': no frames drawn in 10 s');
-    if (score < 4) fail(name + ': the canvas looks blank (luma deviation ' + score.toFixed(1) + ')');
+    const frames = () => b.page.evaluate(() => window.__bootFrames);
+    const f0 = await frames(), t0 = Date.now();
+    while ((await frames()) - f0 < SETTLE_FRAMES && Date.now() - t0 < SETTLE_MS) await b.page.waitForTimeout(250);
+    const settled = (await frames()) - f0;
+    if (settled < SETTLE_FRAMES) fail(name + ': ' + settled + ' frames drawn in ' + SETTLE_MS / 1000 + ' s after play (want ' + SETTLE_FRAMES + '): the frame loop stalls');
+    else {
+      say(name + ': first ' + SETTLE_FRAMES + ' frames in play took ' + ((Date.now() - t0) / 1000).toFixed(0) + ' s');
+      const f = await frames(), t = Date.now();
+      await b.page.waitForTimeout(10000);
+      const fps = (((await frames()) - f) * 1000) / (Date.now() - t);
+      const score = await contrast(b);
+      say(name + ': ' + fps.toFixed(1) + ' fps, frame contrast ' + score.toFixed(1));
+      if (score < 4) fail(name + ': the canvas looks blank (luma deviation ' + score.toFixed(1) + ')');
+    }
   }
   if (!failures.length && spot) {
     const at = latest(b), off = Math.hypot(at.x - spot.x, at.z - spot.z);
