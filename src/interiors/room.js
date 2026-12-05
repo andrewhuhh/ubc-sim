@@ -113,7 +113,8 @@ export class Room {
     return inRing(this.ring, s, t);
   }
 
-  /** Height of level i relative to the ground floor, and the ceiling height above it. */
+  /** Height of level i relative to the door level (0), and the ceiling height above it. A level below 0 is a basement:
+   * while the interior is open the terrain under the footprint is dug out (Interiors.dug). */
   ly(i) {
     return this.levels[Math.max(0, Math.min(this.levels.length - 1, i))];
   }
@@ -232,13 +233,14 @@ export class Room {
   }
 
   /**
-   * Perimeter walls on every level (door gaps on the ground floor, window bands above sills), and every floor slab.
+   * Perimeter walls on every level (door gaps on the door level, the one at height 0; window bands above sills, none
+   * below grade), and every floor slab.
    * walls: false and floors: false leave them to a shell that already draws them (the parkade's open decks).
    * gaps: more ground-floor openings, { edge, u, w } like a door's (open shop fronts).
    */
   shell({ wall = COLORS.drywall, floor = COLORS.tile, ceiling = COLORS.ceiling, windows = true, band = [0.95, 2.7], glass = true, inset = 0.25, levels = null, walls = true, floors = true, gaps: open = [] } = {}) {
     const r = this.ring, n = walls ? r.length / 2 : 0;
-    const list = levels ?? this.levels.map((_, i) => i);
+    const list = levels ?? this.levels.map((_, i) => i), door = Math.max(0, this.levels.findIndex((y) => Math.abs(y) < 0.01));
     for (const i of list) {
       if (floors) this.slab(i, null, { color: floor, under: ceiling });
       for (let k = 0; k < n; k++) {
@@ -246,9 +248,9 @@ export class Room {
         const len = Math.hypot(r[b] - r[a], r[b + 1] - r[a + 1]);
         if (len < 0.3) continue;
         const es = (r[b] - r[a]) / len, et = (r[b + 1] - r[a + 1]) / len, ns = -et, nt = es, off = inset + WALL_T / 2;
-        const gaps = i === 0 ? [...this.doors, ...open].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]) : [];
+        const gaps = i === door ? [...this.doors, ...open].filter((d) => d.edge === k).map((d) => [d.u, d.w + 0.1]) : [];
         const hh = this.top(i) - this.ly(i), w = typeof band === 'function' ? band(i, hh, (r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2) : band;
-        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 ? w : null });
+        this.wall(i, r[a] + ns * off, r[a + 1] + nt * off, r[b] + ns * off, r[b + 1] + nt * off, { color: wall, gaps, glass, windows: windows && w && len > 2.5 && hh > w[1] + 0.2 && this.ly(i) >= 0 ? w : null });
       }
     }
     if (floors) this.slab(this.levels.length, null, { color: COLORS.concrete, under: ceiling, y: this.H - SLAB + 0.02 });

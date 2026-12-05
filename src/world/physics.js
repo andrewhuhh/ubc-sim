@@ -188,8 +188,18 @@ export class Physics {
     return near;
   }
 
+  /** The terrain's height at (x, z), lower where an open interior digs a basement into it. */
+  terrainAt(x, z) {
+    let h = heightAt(x, z);
+    for (const e of this.extra) {
+      const d = e.dug?.(x, z);
+      if (d != null && d < h) h = d;
+    }
+    return h;
+  }
+
   solidAt(x, y, z) {
-    if (y < heightAt(x, z) + 0.2) return true;
+    if (y < this.terrainAt(x, z) + 0.2) return true;
     const cell = this.grid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
     if (cell) {
       for (const bd of cell) {
