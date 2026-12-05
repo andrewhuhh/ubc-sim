@@ -179,6 +179,13 @@ export class CameraRig {
   }
 
   /** A slow, small wander of the view while the player stands still, eased in over a few seconds (off on Low). */
+  /** Moves offset a e of the way to b around the body (angle, radius and height eased apart), not through it. */
+  swing(a, b, e) {
+    const a0 = Math.atan2(a.x, a.z), r0 = Math.hypot(a.x, a.z), r = r0 + (Math.hypot(b.x, b.z) - r0) * e;
+    const t = turn(a0, Math.atan2(b.x, b.z), e);
+    a.set(Math.sin(t) * r, a.y + (b.y - a.y) * e, Math.cos(t) * r);
+  }
+
   /** Turns the portrait view's aim so the avatar sits at the middle of the free screen area (selfie(), in NDC) at fov. */
   aimBeside(fov) {
     const F = this.ctx.selfie(), t = Math.tan(THREE.MathUtils.degToRad(fov) / 2);
@@ -267,6 +274,7 @@ export class CameraRig {
         this.t = 0;
         this.dur = ads ? AIM_TIME : mode === 'char' || this.mode === 'char' ? CHAR.time : VIEW_TIME;
         this.curve = ads ? easeOut : easeInOut;
+        this.orbit = mode === 'char' || this.mode === 'char';
       }
       if (mode !== 'fp' && mode !== 'char' && !paintball.active) cam.pitch = Math.max(-0.45, cam.pitch);
       this.mode = mode;
@@ -367,7 +375,9 @@ export class CameraRig {
       this.dir.copy(this.goalDir);
     } else {
       const e = this.curve(this.t), dyaw = cam.yaw - this.from.yaw;
-      this.off.copy(this.from.off).applyAxisAngle(UP, dyaw).lerp(this.goal.sub(this.eye), e);
+      this.off.copy(this.from.off).applyAxisAngle(UP, dyaw);
+      if (this.orbit) this.swing(this.off, this.goal.sub(this.eye), e);
+      else this.off.lerp(this.goal.sub(this.eye), e);
       camera.position.addVectors(this.eye, this.off);
       const from = mode === 'fp' ? this.eye : this.target;
       const b = this.blocked(from, camera.position);
@@ -375,6 +385,11 @@ export class CameraRig {
       this.dir.copy(this.from.dir).applyAxisAngle(UP, dyaw);
       this.q.setFromUnitVectors(this.dir, this.goalDir);
       this.dir.applyQuaternion(this.qt.identity().slerp(this.q, e));
+      if (this.orbit) {
+        this.probe.subVectors(this.target, camera.position).normalize();
+        this.q.setFromUnitVectors(this.dir, this.probe);
+        this.dir.applyQuaternion(this.qt.identity().slerp(this.q, Math.sin(Math.PI * e)));
+      }
       fov = this.from.fov + (fov - this.from.fov) * e;
     }
     fov += 7 * (P.slide || 0);
