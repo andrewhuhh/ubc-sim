@@ -3,6 +3,7 @@ import { course } from '../src/activities/races/racerules.js';
 import { HttpError, json } from './http.js';
 import { requireSession, loadAccount } from './session.js';
 import { ensureCode, presence } from './social.js';
+import { isVpn } from './vpn.js';
 
 function upgrade(request) {
   if (request.headers.get('Upgrade') !== 'websocket') throw new HttpError(426, 'websocket_required');
@@ -20,10 +21,10 @@ export async function realtime(request, env) {
   const url = upgrade(request);
   const room = cleanRoom(url.searchParams.get('room'));
   if (!room) throw new HttpError(400, 'bad_room');
-  const { accountId } = await requireSession(env, request);
+  const s = await requireSession(env, request), accountId = s.accountId;
   if (!mayJoin(room, accountId)) throw new HttpError(403, 'not_yours');
   const code = await ensureCode(env, accountId);
-  const acct = await loadAccount(env, accountId);
+  const acct = await loadAccount(env, accountId, s.vpn || isVpn(request));
   const stub = env.REGION.get(env.REGION.idFromName(regionName(room)));
   return stub.fetch(new Request(url.origin + RT.path, { headers: { Upgrade: 'websocket', 'X-Account': accountId, 'X-Code': code, 'X-Name': encodeURIComponent(acct?.name || ''), 'X-Room': room, 'X-Chat-Open': String(acct?.chatOpenAt ?? 0) } }));
 }

@@ -2,6 +2,7 @@ import { cleanEmail, SIGNIN_PARAM } from '../src/net/protocol.js';
 import { HttpError, json, readJson, randomToken, sha256 } from './http.js';
 import { requireSession, findSession, issueSession, loadAccount } from './session.js';
 import { saveVersion } from './save.js';
+import { isVpn } from './vpn.js';
 
 export const LINK_TTL = 15 * 60 * 1000;
 const PER_ACCOUNT = { n: 3, ms: 15 * 60 * 1000 };
@@ -63,7 +64,7 @@ export async function consumeLink(request, env, now = Date.now()) {
   await env.DB.prepare('UPDATE magic_links SET used_at = ? WHERE email = ? AND used_at IS NULL').bind(now, row.email).run();
 
   const current = await findSession(env, request);
-  const cookie = await issueSession(env, target, current?.hash ?? null);
+  const cookie = await issueSession(env, target, current?.hash ?? null, Date.now(), isVpn(request));
   const body = { account: await loadAccount(env, target), save: { version: await saveVersion(env, target) }, switched: current?.accountId !== target };
   return json(body, 200, { 'Set-Cookie': cookie });
 }

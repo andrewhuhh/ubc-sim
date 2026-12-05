@@ -374,9 +374,11 @@ export const CHAT = { max: 140, burst: 3, rate: 1, slack: 1.25, reportLines: 10,
  * made (signing in lifts it), room chat is one line per `slow` ms, lines and messages are at most `max` characters and
  * carry no links, and messages go only to friends, players who messaged first and players within RT.view.
  * Everyone: a room line the same as one of their last `dup.lines` within `dup.ms` is dropped, and a message of at least
- * `dmDup.min` characters already sent `dmDup.n` times within `dmDup.ms` is refused.
+ * `dmDup.min` characters already sent `dmDup.n` times within `dmDup.ms` is refused. A guest whose session comes from a
+ * VPN, hosting or datacenter network (server/vpn.js) keeps the fresh limits for `vpn.ms` instead, and until it signs in
+ * messages only friends and players who messaged it first.
  */
-export const CHAT_GUARD = { fresh: { ms: 10 * 60e3, slow: 5000, max: 100 }, dup: { lines: 2, ms: 30e3 }, dmDup: { n: 2, ms: 10 * 60e3, min: 8 } };
+export const CHAT_GUARD = { fresh: { ms: 10 * 60e3, slow: 5000, max: 100 }, vpn: { ms: 15 * 60e3 }, dup: { lines: 2, ms: 30e3 }, dmDup: { n: 2, ms: 10 * 60e3, min: 8 } };
 
 /**
  * Parties (server/party.js, run by the Region): at most `max` players of one room. The leader invites and kicks; an

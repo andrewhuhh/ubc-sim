@@ -13,6 +13,7 @@ import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
+import { isVpn } from './vpn.js';
 
 /** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
 async function session(request, env) {
@@ -25,8 +26,9 @@ async function session(request, env) {
     if (env.GUEST_LIMIT && !(await env.GUEST_LIMIT.limit({ key: ip })).success) throw new HttpError(429, 'rate_limited');
     accountId = await createGuest(env);
   }
-  const cookie = await issueSession(env, accountId, s?.hash ?? null);
-  const body = { account: await loadAccount(env, accountId), save: { version: await saveVersion(env, accountId) }, created };
+  const vpn = isVpn(request);
+  const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), vpn);
+  const body = { account: await loadAccount(env, accountId, vpn), save: { version: await saveVersion(env, accountId) }, created };
   return json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
 }
 

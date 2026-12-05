@@ -4,6 +4,31 @@ import worker from '../index.js';
 import { client, established } from './helpers.js';
 import { SESSION_COOKIE, RT, PRESENCE, CHAT, CHAT_GUARD, regionName } from '../../src/net/protocol.js';
 import { hasLink, sameKey } from '../../src/net/chatfilter.js';
+import { isVpn } from '../vpn.js';
+
+const NORD = { asn: 207137, asOrganization: 'Packethub S.A.' };
+
+/** A guest whose every request comes through NordVPN (request.cf), past the ordinary new-player window but inside the VPN one unless aged further. */
+async function vpnAccount(name, age = 0) {
+  const jar = { token: null };
+  const call = async (method, path, body) => {
+    const h = new Headers({ 'CF-Connecting-IP': '203.0.113.' + (1 + Math.floor(Math.random() * 250)) });
+    if (jar.token) h.set('Cookie', SESSION_COOKIE + '=' + jar.token);
+    if (body !== undefined) h.set('Content-Type', 'application/json');
+    const res = await worker.fetch(new Request(ORIGIN + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), cf: NORD }), env);
+    const set = res.headers.get('Set-Cookie');
+    if (set) jar.token = new RegExp(SESSION_COOKIE + '=([^;]*)').exec(set)[1] || null;
+    return { status: res.status, data: await res.json().catch(() => null) };
+  };
+  const c = { jar, call };
+  const s = await call('POST', '/api/session');
+  c.id = s.data.account.id;
+  c.open = s.data.account.chatOpenAt;
+  if (age) await env.DB.prepare('UPDATE accounts SET created_at = created_at - ? WHERE id = ?').bind(age, c.id).run();
+  await call('PUT', '/api/profile', { name });
+  c.code = (await call('GET', '/api/friends')).data.code;
+  return c;
+}
 
 const ORIGIN = 'https://ubcsim.test';
 const { fresh } = CHAT_GUARD;
@@ -141,6 +166,43 @@ describe('room chat limits', () => {
     for (let i = 0; i < 10; i++) (i % 2 ? a2 : a).say('line ' + i);
     await sleep(300);
     expect(b.heard().length).toBe(CHAT.burst + 1);
+  });
+});
+
+describe('VPN and datacenter sessions', () => {
+  it('tags NordVPN, hosting and datacenter networks, not home ISPs or Cloudflare', () => {
+    expect(isVpn({ cf: NORD })).toBe(true);
+    expect(isVpn({ cf: { asn: 1, asOrganization: 'Some VPN Provider Ltd' } })).toBe(true);
+    expect(isVpn({ cf: { asn: 14061, asOrganization: 'DIGITALOCEAN-ASN' } })).toBe(true);
+    expect(isVpn({ cf: { asn: 6327, asOrganization: 'Shaw Communications Inc.' } })).toBe(false);
+    expect(isVpn({ cf: { asn: 13335, asOrganization: 'Cloudflare, Inc.' } })).toBe(false);
+    expect(isVpn({})).toBe(false);
+  });
+
+  it('keeps a VPN guest new for longer and tags its session', async () => {
+    const before = Date.now();
+    const a = await vpnAccount('Vee');
+    expect(a.open).toBeGreaterThanOrEqual(before + CHAT_GUARD.vpn.ms);
+    expect(await env.DB.prepare('SELECT vpn FROM sessions WHERE account_id = ? ORDER BY created_at DESC LIMIT 1').bind(a.id).first('vpn')).toBe(1);
+    const home = client(ORIGIN);
+    const id = (await home.call('POST', '/api/session')).data.account.id;
+    expect(await env.DB.prepare('SELECT MAX(vpn) AS v FROM sessions WHERE account_id = ?').bind(id).first('v')).toBe(0);
+  });
+
+  it('lets a VPN guest message only friends and players who wrote first, even nearby and past the window, until signed in', async () => {
+    const a = await vpnAccount('Vee', CHAT_GUARD.vpn.ms + 60e3), b = await account('Bo', 'old');
+    const wa = await presenceAt(a, 50, 50), wb = await presenceAt(b, 55, 50);
+    await sleep(100);
+    let r = await a.call('POST', '/api/messages', { to: b.code, body: 'hey there' });
+    expect([r.status, r.data.error]).toEqual([403, 'new_dm']);
+    expect((await a.call('POST', '/api/messages', { to: b.code, body: 'see www.example.com' })).data.error).toBe('new_dm');
+    expect((await dm(b, a, 'hello')).status).toBe(201);
+    expect((await a.call('POST', '/api/messages', { to: b.code, body: 'see www.example.com' })).status).toBe(201);
+    const c = await account('Cy', 'old');
+    await env.DB.prepare('UPDATE accounts SET email = ? WHERE id = ?').bind(a.id + '@test.ubc', a.id).run();
+    expect((await a.call('POST', '/api/messages', { to: c.code, body: 'now signed in' })).status).toBe(201);
+    wa.close(1000);
+    wb.close(1000);
   });
 });
 
