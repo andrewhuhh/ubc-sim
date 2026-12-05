@@ -1,4 +1,5 @@
 import { handleApi } from './api.js';
+import { retryKicks } from './bans.js';
 
 export { Region } from './region.js';
 export { Presence } from './presence.js';
@@ -22,5 +23,9 @@ export default {
     const live = await env.ASSETS.fetch(new URL('/version.json', url)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     const gone = live?.sha !== pinned[1];
     return new Response(gone ? 'Release replaced' : 'Not found', { status: gone ? 410 : 404, headers: { 'Cache-Control': 'no-store' } });
+  },
+  /** Every minute (wrangler.jsonc triggers): retries ban kicks that didn't land (server/bans.js retryKicks). */
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(retryKicks(env).catch((err) => console.error('retry kicks', String(err))));
   },
 };

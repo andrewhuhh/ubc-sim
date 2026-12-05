@@ -4,7 +4,7 @@ import worker from '../index.js';
 import { client } from './helpers.js';
 import { SESSION_COOKIE, RT, PRESENCE, BAN, regionName } from '../../src/net/protocol.js';
 import { BAN_LINES } from '../../src/net/banlines.js';
-import { banAccount, muteAccount, liftMute } from '../bans.js';
+import { banAccount, muteAccount, liftMute, retryKicks } from '../bans.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const ADMIN = { Authorization: 'Bearer test-admin-key-0123456789' };
@@ -116,9 +116,9 @@ describe('bans', () => {
 
   it('lets a timed ban run out', async () => {
     const bad = await account('Brief');
-    await banAccount(env, bad.id, { ms: 50, quiet: true });
+    const ban = await banAccount(env, bad.id, { ms: 60000, quiet: true });
     expect((await bad.call('POST', '/api/session')).status).toBe(403);
-    await new Promise((r) => setTimeout(r, 80));
+    await env.DB.prepare('UPDATE bans SET expires_at = ? WHERE id = ?').bind(Date.now() - 1, ban.id).run();
     expect((await bad.call('POST', '/api/session')).status).toBe(200);
   });
 
@@ -221,6 +221,20 @@ describe('bans', () => {
     expect(s.data.account.role).toBeUndefined();
     expect((await boss.call('POST', '/api/session')).data.account.role).toBe('admin');
     await env.DB.prepare('UPDATE accounts SET role = NULL WHERE id = ?').bind(boss.id).run();
+  });
+
+  it('retries a kick that did not land from the cron, with its announcement, then clears it', async () => {
+    const room = 'bans-retry';
+    const bad = await player(room, 'Late'), other = await player(room, 'Ear3');
+    await until(() => runInDurableObject(region(room), (r) => [...r.conns.values()].filter((o) => o.hello).length === 2));
+    await until(() => runInDurableObject(env.PRESENCE.get(env.PRESENCE.idFromName('global')), (o) => o.accts.get(bad.c.id)?.room === room));
+    const { meta } = await env.DB.prepare("INSERT INTO bans (account_id, kind, reason, issued_at, kick) VALUES (?, 'ban', '', ?, ?)").bind(bad.c.id, Date.now(), JSON.stringify({ name: 'Late', n: 2 })).run();
+    expect(await retryKicks(env)).toBeGreaterThanOrEqual(1);
+    await until(() => bad.closed === BAN.kick);
+    expect((await until(() => other.feed().find((f) => f.k === 'ban'))).n).toBe(2);
+    expect((await env.DB.prepare('SELECT kick FROM bans WHERE id = ?').bind(meta.last_row_id).first()).kick).toBeNull();
+    await env.DB.prepare('UPDATE bans SET kick = ?, issued_at = ? WHERE id = ?').bind('{}', Date.now() - BAN.kickRetryMs - 1, meta.last_row_id).run();
+    expect(await retryKicks(env)).toBe(0);
   });
 
   it('lists chat reports with their lines', async () => {
