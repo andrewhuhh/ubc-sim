@@ -121,7 +121,7 @@ import { decorApp } from './ui/phone/decor.js';
 import { UNIT } from './activities/residences/homedata.js';
 import { home, keyOpens } from './economy/home.js';
 import { Transit } from './world/transit.js';
-import { paintReady, paintSettled } from './world/painttiles.js';
+import { paintSettled } from './world/painttiles.js';
 import { loadChunkIndex, pruneChunks } from './world/chunks.js';
 import { Traffic, primeTraffic } from './world/traffic.js';
 import { busyAt } from './world/trafficdensity.js';
@@ -2065,7 +2065,6 @@ await Promise.race([new Promise((r) => { drawn = r; }), new Promise((r) => setTi
 drawn = null;
 bootMark('shaders');
 const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED && !devQuery.has('perf');
-paintReady();
 sound.prepare();
 (window.requestIdleCallback || setTimeout)(pruneChunks);
 const dressed = new Promise((r) => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(() => r(dressShore()), { timeout: 3000 }));
