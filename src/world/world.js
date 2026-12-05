@@ -9,6 +9,7 @@ import { prepareMacInnes, addMacInnes } from '../landmarks/macinnes.js';
 import { addGrass } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
 import { loadBakedTrees } from './chunks.js';
+import { prefetchGround, groundGeometry } from './bakedground.js';
 import { addVegetation, pruneRealTrees } from './vegetation.js';
 import { addLamps } from './lamps.js';
 import { addSignage } from './signage.js';
@@ -332,6 +333,7 @@ function coverMaterial(data, near) {
 export async function buildWorld(data, renderer) {
   const group = new THREE.Group();
   loadBakedTrees();
+  prefetchGround();
 
 
   const [bx0, bz0, bx1, bz1] = data.bounds;
@@ -429,7 +431,7 @@ export async function buildWorld(data, renderer) {
         return { objects: meshes, dispose: () => { for (const m of meshes) m.geometry.dispose(); } };
       },
     });
-  } else tiled(group, drawGround(new Builder(), flat, data.roads).geometry(), groundMat, 320);
+  } else tiled(group, await groundGeometry(() => drawGround(new Builder(), flat, data.roads).geometry()), groundMat, 320);
   const ponds = new THREE.Mesh(W.geometry(), stillWater({ vertexColors: true, roughness: 0.12, metalness: 0 }));
   ponds.receiveShadow = true;
   group.add(ponds);

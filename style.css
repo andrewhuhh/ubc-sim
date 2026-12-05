@@ -124,6 +124,8 @@ body:not(.touch) #rr-quit { margin-top: var(--ui-s2); }
 .ping-mark b { margin-top: var(--ui-s1); color: var(--ui-text-strong); }
 .ping-mark span { color: var(--ui-text-2); }
 .ping-mark.mine { color: var(--ui-gold-hi); }
+.ping-mark[data-tone='careful'] { color: var(--ui-red); }
+.ping-mark[data-tone='waypoint'] { color: var(--ui-blue); }
 .ping-mark.edge i { width: var(--ui-s5); height: var(--ui-s5); }
 @keyframes ping-in { from { transform: scale(1.8); opacity: 0; } }
 .pt-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--ui-s2); padding: var(--ui-s3) 0; }
@@ -1560,4 +1562,5 @@ body.studying #hud > :not(#toast), body.studying #labels, body.studying #npc-tag
 .quickswap.ring .qs-row { position: relative; width: calc(2 * var(--qs-r) + var(--qs-d) + 2 * var(--ui-inset)); height: calc(2 * var(--qs-r) + var(--qs-d) + 2 * var(--ui-inset)); padding: 0; border-radius: var(--ui-r-pill); }
 .quickswap.ring .qs-slot { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(var(--qs-a)) translateY(calc(-1 * var(--qs-r))) rotate(calc(-1 * var(--qs-a))); }
 .quickswap.ring .ui-legend { grid-row: 2; }
+#ping-wheel { --qs-r: calc(var(--qs-d) * 2); }
 @keyframes qs-in { from { opacity: 0; transform: translate(-50%, -46%); } }

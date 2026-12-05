@@ -159,7 +159,7 @@ describe('parties', () => {
     for (const p of [a, a2, c, d]) p.ws.close(1000);
   }, 20000);
 
-  it('sends pings near the sender to the party alone, within the rate limit', async () => {
+  it('sends typed pings near the sender to the party alone, within the rate limit', async () => {
     const room = 'party-' + crypto.randomUUID().slice(0, 8);
     const a = await player(room, 'Ann'), b = await player(room, 'Bo'), c = await player(room, 'Cy'), d = await player(room, 'Di'), e = await player(room, 'Ed');
     a.party('invite', b.code);
@@ -172,13 +172,14 @@ describe('parties', () => {
     const pings = (p) => p.got().filter((m) => m.t === 'ping');
     a.party('ping', 12.345, 3, -40);
     await until(() => pings(b).length === 1);
-    expect(pings(b)[0]).toEqual({ t: 'ping', from: a.code, p: [12.3, 3, -40] });
+    expect(pings(b)[0]).toEqual({ t: 'ping', from: a.code, p: [12.3, 3, -40], k: 0 });
     a.party('ping', PARTY.pings.reach + 5, 0, 0);
     a.party('ping', 'x', 0, 0);
     c.party('ping', 1, 0, 1);
-    for (let i = 0; i < PARTY.pings.burst + 2; i++) a.party('ping', i, 0, 0);
+    for (let i = 0; i < PARTY.pings.burst + 2; i++) a.party('ping', i, 0, 0, i === 0 ? 4 : 99);
     await wait(200);
     expect(pings(b)).toHaveLength(PARTY.pings.burst);
+    expect(pings(b).slice(1).map((m) => m.k)).toEqual([4, 0]);
     for (const p of [a, c, d, e]) expect(pings(p)).toHaveLength(0);
     for (const p of [a, b, c, d, e]) p.ws.close(1000);
   }, 20000);
