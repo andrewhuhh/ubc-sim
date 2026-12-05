@@ -5,6 +5,9 @@ import { HOME, rentOf, homePrice, homeResale } from '../../src/economy/prices.js
 import { UNIT, UNITS, LOCKER_MAX, unitNear, atHome } from '../../src/activities/residences/homedata.js';
 import { cleanRoom, mayJoin, presenceRoom, unitRoom, HOME_ROOM } from '../../src/net/protocol.js';
 import { UNIT_PLANS } from '../../src/activities/residences/unitplan.js';
+import { DECOR_PIECE, DECOR_OWN } from '../../src/activities/residences/decordata.js';
+import { decorCap, fits, seat } from '../../src/activities/residences/decorfit.js';
+import { DECOR, decorPrice } from '../../src/economy/prices.js';
 import { cleanSave } from '../../src/net/protocol.js';
 
 const WEEK = HOME.week;
@@ -140,6 +143,137 @@ describe('residences', () => {
     expect(r.data.results[0]).toMatchObject({ ok: false, err: 'funds' });
     const save = await c.call('GET', '/api/save');
     expect(save.data.data.sections.home.keys.home).toEqual({ v: 1, unit: null, items: [] });
+  });
+});
+
+describe('decor', () => {
+  const leased = (unit = 'totem') => {
+    const s = rich();
+    apply(s, { t: 'lease', unit, weeks: 1 }, { now: 0 });
+    return s;
+  };
+  const spot = (unit, id, others = []) => {
+    const P = UNIT_PLANS[unit];
+    for (let s = 0; s <= P.size[0]; s += 0.25) for (let t = 0; t <= P.size[1]; t += 0.25) for (let r = 0; r < 4; r++) {
+      const at = seat(DECOR_PIECE[id], P, s, t, r);
+      if (at && !fits(P, others, DECOR_PIECE[id], at)) return [at.s, at.t, at.r];
+    }
+    return null;
+  };
+
+  it('buys a piece packed away, only with a live key and the money', () => {
+    const s = rich();
+    expect(apply(s, { t: 'decorbuy', id: 'plant' }, { now: 1 }).err).toBe('locked');
+    apply(s, { t: 'lease', unit: 'totem', weeks: 1 }, { now: 0 });
+    s.wallet.cents = DECOR.plant - 1;
+    expect(apply(s, { t: 'decorbuy', id: 'plant' }, { now: 1 }).err).toBe('funds');
+    s.wallet.cents += 1e6;
+    const before = s.wallet.cents;
+    expect(apply(s, { t: 'decorbuy', id: 'plant' }, { now: 1 })).toMatchObject({ ok: true, c: decorPrice('plant'), i: 0 });
+    expect(s.wallet.cents).toBe(before - DECOR.plant);
+    expect(s.home.decor).toEqual([{ id: 'plant' }]);
+    expect(apply(s, { t: 'decorbuy', id: 'sofa' }, { now: 1 }).err).toBe('bad_item');
+    while (s.home.decor.length < DECOR_OWN) apply(s, { t: 'decorbuy', id: 'poster' }, { now: 1 });
+    expect(apply(s, { t: 'decorbuy', id: 'poster' }, { now: 1 }).err).toBe('full');
+  });
+
+  it('places a piece on the grid, moves it and packs it away', () => {
+    const s = leased();
+    apply(s, { t: 'decorbuy', id: 'plant' }, { now: 1 });
+    const [ps, pt] = spot('totem', 'plant');
+    expect(apply(s, { t: 'decorplace', i: 0, at: [ps + 0.1, pt - 0.08, 1] }, { now: 1 })).toMatchObject({ ok: true, at: { s: ps, t: pt, r: 1 } });
+    expect(s.home.decor[0]).toEqual({ id: 'plant', s: ps, t: pt, r: 1 });
+    expect(apply(s, { t: 'decorplace', i: 0, at: [ps, pt, 5] }, { now: 1 }).err).toBe('bad_spot');
+    expect(apply(s, { t: 'decorplace', i: 0, at: [-9, pt, 0] }, { now: 1 }).err).toBe('bad_spot');
+    expect(apply(s, { t: 'decorplace', i: 3, at: [ps, pt, 0] }, { now: 1 }).err).toBe('bad_item');
+    expect(apply(s, { t: 'decorclear', i: 0 }, { now: 1 })).toMatchObject({ ok: true });
+    expect(s.home.decor[0]).toEqual({ id: 'plant' });
+    expect(apply(s, { t: 'decorclear', i: 0 }, { now: 1 }).err).toBe('bad_item');
+    expect(apply(s, { t: 'decorplace', i: 0, at: [ps, pt, 0] }, { now: HOME.week + 1 }).err).toBe('locked');
+  });
+
+  it('refuses a piece in the furniture, the door swing, another piece or through a wall', () => {
+    const s = leased();
+    apply(s, { t: 'decorbuy', id: 'plant' }, { now: 1 });
+    apply(s, { t: 'decorbuy', id: 'plant' }, { now: 1 });
+    const P = UNIT_PLANS.totem, [ds, dw] = P.door, [bs, bt] = P.bed;
+    expect(apply(s, { t: 'decorplace', i: 0, at: [bs, bt, 0] }, { now: 1 }).err).toBe('blocked');
+    expect(apply(s, { t: 'decorplace', i: 0, at: [ds, dw / 2, 0] }, { now: 1 }).err).toBe('blocked');
+    expect(apply(s, { t: 'decorplace', i: 0, at: [0, 2, 0] }, { now: 1 }).err).toBe('out');
+    const at = spot('totem', 'plant');
+    apply(s, { t: 'decorplace', i: 0, at }, { now: 1 });
+    expect(apply(s, { t: 'decorplace', i: 1, at }, { now: 1 }).err).toBe('blocked');
+  });
+
+  it('never lets a piece cut the way from the door to the bed or locker', () => {
+    const s = leased();
+    apply(s, { t: 'decorbuy', id: 'bookshelf' }, { now: 1 });
+    const P = UNIT_PLANS.totem, errs = new Set();
+    for (let x = 0; x <= P.size[0]; x += 0.25) for (let z = 0; z <= P.size[1]; z += 0.25) for (let r = 0; r < 4; r++) {
+      const at = seat(DECOR_PIECE.bookshelf, P, x, z, r), r1 = apply(s, { t: 'decorplace', i: 0, at: [x, z, r] }, { now: 1 });
+      errs.add(r1.ok ? 'ok' : r1.err);
+      expect(r1.err === 'path').toBe(fits(P, [], DECOR_PIECE.bookshelf, at) === 'path');
+    }
+    expect([...errs].sort()).toEqual(['blocked', 'ok', 'out', 'path']);
+  });
+
+  it('holds out at most decorCap pieces, from floor area per resident', () => {
+    expect(['totem', 'vaniershared', 'orchardshared', 'brock', 'wesbrook'].map(decorCap)).toEqual([6, 6, 6, 15, 24]);
+    const s = leased();
+    for (let i = 0; i < 8; i++) apply(s, { t: 'decorbuy', id: 'poster' }, { now: 1 });
+    const out = [];
+    for (let i = 0; i < 6; i++) {
+      const at = spot('totem', 'poster', out.map((at) => ({ piece: DECOR_PIECE.poster, at: { s: at[0], t: at[1], r: at[2] } })));
+      expect(apply(s, { t: 'decorplace', i, at }, { now: 1 }).ok).toBe(true);
+      out.push(at);
+    }
+    expect(apply(s, { t: 'decorplace', i: 6, at: spot('totem', 'poster', out.map((at) => ({ piece: DECOR_PIECE.poster, at: { s: at[0], t: at[1], r: at[2] } }))) }, { now: 1 }).err).toBe('full');
+    expect(apply(s, { t: 'decorplace', i: 0, at: out[0] }, { now: 1 }).ok).toBe(true);
+  });
+
+  it('puts bedding on the bed, one set at a time', () => {
+    const s = leased();
+    apply(s, { t: 'decorbuy', id: 'duvetforest' }, { now: 1 });
+    apply(s, { t: 'decorbuy', id: 'duvetubc' }, { now: 1 });
+    expect(apply(s, { t: 'decorplace', i: 0, at: [0, 0, 0] }, { now: 1 }).ok).toBe(true);
+    expect(apply(s, { t: 'decorplace', i: 1, at: [2, 2, 0] }, { now: 1 }).ok).toBe(true);
+    expect(s.home.decor[0]).toEqual({ id: 'duvetforest' });
+    expect(s.home.decor[1]).toMatchObject({ id: 'duvetubc', r: 0 });
+  });
+
+  it('packs every piece away on moving or selling, and keeps them', () => {
+    const s = leased();
+    apply(s, { t: 'decorbuy', id: 'plant' }, { now: 1 });
+    apply(s, { t: 'decorplace', i: 0, at: spot('totem', 'plant') }, { now: 1 });
+    apply(s, { t: 'lease', unit: 'totem', weeks: 1 }, { now: 2 });
+    expect(s.home.decor[0].s).toBeDefined();
+    apply(s, { t: 'lease', unit: 'brock', weeks: 1 }, { now: 2 });
+    expect(s.home.decor).toEqual([{ id: 'plant' }]);
+    apply(s, { t: 'decorplace', i: 0, at: spot('brock', 'plant') }, { now: 3 });
+    apply(s, { t: 'homebuy', unit: 'wesbrook' }, { now: 4 });
+    expect(s.home.decor).toEqual([{ id: 'plant' }]);
+    apply(s, { t: 'decorplace', i: 0, at: spot('wesbrook', 'plant') }, { now: 5 });
+    apply(s, { t: 'homesell' }, { now: 6 });
+    expect(s.home).toEqual({ v: 1, unit: null, items: [], decor: [{ id: 'plant' }] });
+  });
+
+  it('cleans saved decor: unknown pieces go, and a spot that no longer fits is packed away', () => {
+    const P = UNIT_PLANS.totem, [ps, pt] = spot('totem', 'plant'), [bs, bt] = P.bed;
+    const s = cleanState({
+      home: { unit: 'totem', until: 99, items: [], decor: [{ id: 'plant', s: ps + 0.1, t: pt, r: 2 }, { id: 'plant', s: bs, t: bt, r: 0 }, { id: 'throne' }, { id: 'rug', s: 'x' }, null] },
+    });
+    expect(s.home.decor).toEqual([{ id: 'plant', s: ps, t: pt, r: 2 }, { id: 'plant' }, { id: 'rug' }]);
+    expect('decor' in cleanState({ home: { unit: 'totem', items: [] } }).home).toBe(false);
+    const away = cleanState({ home: { decor: [{ id: 'tv', s: 1, t: 1, r: 0 }], items: [] } });
+    expect(away.home).toEqual({ v: 1, unit: null, items: [], decor: [{ id: 'tv' }] });
+  });
+
+  it('keeps a full condo locker and a full set of decor under the saved key cap', () => {
+    const items = Array.from({ length: LOCKER_MAX }, (_, i) => ({ k: 'catch', id: 'chinook', kg: 12.345, q: 3, u: 100000 + i, at: 1764000000000 }));
+    const decor = Array.from({ length: DECOR_OWN }, () => ({ id: 'gamechair', s: 6.375, t: 7.125, r: 3 }));
+    const { data, dropped } = cleanSave({ v: 2, sections: { home: { v: 1, keys: { home: { v: 1, unit: 'wesbrook', own: true, items, decor } } } } });
+    expect(dropped).toEqual([]);
+    expect(data.sections.home.keys.home.decor.length).toBe(DECOR_OWN);
   });
 });
 

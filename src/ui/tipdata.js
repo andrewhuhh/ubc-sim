@@ -2,7 +2,7 @@
 // conditions that must all hold: `since` (seconds played since spawning), `played` (seconds played in
 // total), `walked` (metres on foot in total), `used` (an action from core/bindings.js pressed at least
 // once), `holding` (a backpack item of that price category, economy/prices.js), `now` (a live fact the
-// game passes in: running, carNear, sliding) and `paced` (at least PACE_S seconds since the last passive
+// game passes in: running, carNear, sliding, home) and `paced` (at least PACE_S seconds since the last passive
 // tip, so location tips spread through the session). A queued tip whose `when` stops holding leaves
 // the queue unseen. `skip` marks the tip seen without showing it once any of its facts hold: `used`,
 // `setting` (that settings key is on), `stat` (a core/stats.js counter above zero), `econ` (an
@@ -33,6 +33,7 @@ export const PASSIVE = [
   { id: 'farm', when: { paced: true }, skip: { stat: 'farm.picked' }, text: () => 'Head to UBC Farm to harvest some crops' },
   { id: 'seeds', when: { paced: true }, skip: { stat: 'farm.seeds' }, text: () => 'Take a seed packet from a seed cabinet' },
   { id: 'residence', when: { paced: true }, skip: { stat: 'home.board' }, text: () => 'Rent a room at a residence noticeboard' },
+  { id: 'decorate', when: { now: 'home' }, skip: { stat: 'home.decor' }, text: () => 'Buy furniture in the phone\'s Decor app to decorate your room' },
   { id: 'blackjack', when: { paced: true }, skip: { stat: 'blackjack.hand' }, text: () => 'Head to Wreck Beach and try your hand at blackjack' },
 ];
 

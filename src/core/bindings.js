@@ -24,6 +24,7 @@ export const LAYERS = [
   { id: 'study', label: 'Studying', on: 'study', solo: true },
   { id: 'wheel', label: 'Emote wheel', on: 'wheel', solo: true, keeps: ['emote', 'voice'] },
   { id: 'poster', label: 'Placing a poster', on: 'poster', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice', 'quickCursor', 'hideUi', 'fps'] },
+  { id: 'decor', label: 'Decorating', on: 'decor', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'voice', 'quickCursor', 'hideUi', 'fps'] },
   { id: 'camera', label: 'Camera', on: 'camera', solo: true, keeps: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'dismiss', 'camera', 'voice', 'quickCursor', 'hideUi', 'fps'] },
 ];
 
@@ -90,6 +91,10 @@ export const ALL_ACTIONS = [
   { id: 'tableAllIn', label: 'All-in', layer: 'table', keys: ['KeyU'] },
   { id: 'tableLiar', label: 'Call liar', layer: 'table', keys: ['KeyL'] },
   { id: 'studyClock', label: 'Clock', layer: 'study', keys: ['KeyN'] },
+  { id: 'decorPlace', label: 'Place or pick up (also left mouse)', layer: 'decor', keys: ['KeyE'] },
+  { id: 'decorTurn', label: 'Turn', layer: 'decor', keys: ['KeyR'] },
+  { id: 'decorNext', label: 'Take out the next piece', layer: 'decor', keys: ['KeyF'] },
+  { id: 'decorStore', label: 'Pack away', layer: 'decor', keys: ['KeyX'] },
   { id: 'shutter', label: 'Take photo', layer: 'camera', keys: ['Enter'] },
   { id: 'zoomIn', label: 'Zoom in', layer: 'camera', keys: ['Equal', 'NumpadAdd'] },
   { id: 'zoomOut', label: 'Zoom out', layer: 'camera', keys: ['Minus', 'NumpadSubtract'] },

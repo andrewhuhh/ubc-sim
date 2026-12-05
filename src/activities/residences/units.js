@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { UNITS, UNIT, PAINTS } from './homedata.js';
 import { UNIT_PLANS } from './unitplan.js';
+import { DECOR_PIECE } from './decordata.js';
+import { pieceBoxes, extent } from './decorfit.js';
 import { REALM_Y } from './realm.js';
 import { paintMaterial } from '../../render/paint.js';
 import { merge } from '../kit/clubkit.js';
@@ -20,7 +22,8 @@ import { account } from '../../net/account.js';
 // The units: each residence's entrance on its facade (by the lobby kit, homedata.js `door`), and the room itself
 // (unitplan.js), which is a realm (realm.js) of its own: E at the entrance takes the live key holder in, E at the
 // room's door takes them back out to the kit. Inside: the bed (where you wake), the wardrobe that is the locker, the
-// paint, and the display hooks, which hang the locker's best finds (trophy mounts first) as their own 3D models.
+// paint, and the display hooks, which hang the locker's best finds (trophy mounts first) as their own 3D models, and the
+// decor the account has put out (decordata.js; arranged in decor.js).
 
 /** The patch behind the facade entrance (across, deep, m) whose highest ground sets the entrance's floor. */
 const SAMPLE = [3, 4.5];
@@ -34,6 +37,8 @@ const FRAME = '#c8a57a';
 const FRAME_OUT = '#e8e4da', CANOPY = '#002145';
 /** Indoors gets no sky light from above, so the room carries a little of its own: the ceiling lights, without a real light. */
 const ROOM_GLOW = '#3a3832';
+/** The most decor pieces that light the room around them. */
+const GLOWS = 3;
 /** The saved choice to wake in the home's bed (a unit id), on this device. */
 const WAKE = 'homewake';
 /** The unit whose room the player is in (a unit id), kept while inside so a reload wakes there. */
@@ -58,7 +63,7 @@ function roomOf(unit) {
 }
 
 /** Unit-local (s, t) to world [x, z]. */
-const world = (pl, s, t) => [pl.G.x + pl.r.x * (s - pl.P.size[0] / 2) - pl.n.x * t, pl.G.z + pl.r.z * (s - pl.P.size[0] / 2) - pl.n.z * t];
+export const world = (pl, s, t) => [pl.G.x + pl.r.x * (s - pl.P.size[0] / 2) - pl.n.x * t, pl.G.z + pl.r.z * (s - pl.P.size[0] / 2) - pl.n.z * t];
 
 /** The room's boxes: the plan's furniture plus the floor, ceiling, walls, the shut door and the hooks' plaques. */
 function boxes(P, wall = P.wall) {
@@ -81,12 +86,13 @@ const rank = (e) => (e.k === 'trophy' ? 2 : category(e) === 'treasure' ? 1 : 0);
 const kitOf = (unit) => ({ x: unit.door[0], z: unit.door[1], heading: unit.door[2], label: unit.name, unit: unit.id });
 
 export class Units {
-  /** ctx: { scene, player, physics, realm, toast, model(item) returning an Object3D, busy() } */
+  /** ctx: { scene, player, physics, realm, toast, model(item) returning an Object3D, busy(), decorate() starting decor.js's edit mode } */
   constructor(ctx) {
     this.ctx = ctx;
     this.material = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: ROOM_GLOW }), { snow: false });
     this.fronts = new Map();
     this.room = null;
+    this.held = -1;
     this.wake = store.get(WAKE, null);
     let seen = economy().home;
     onEconomy((s) => {
@@ -165,7 +171,7 @@ export class Units {
     group.add(hung);
     const [ls, lt, ly] = pl.P.lamp, [lx, lz] = world(pl, ls, lt);
     const lamp = addEmitter({ x: lx, y: pl.y + ly + 0.15, z: lz, color: '#ffd9a0', power: 0.6, range: 6, floor: pl.y, pool: 2.5, rank: 1.2 });
-    const b = { unit, pl, group, hung, cg, lamp, mesh: null, paint: null };
+    const b = { unit, pl, group, hung, cg, lamp, mesh: null, paint: null, decor: null, glows: [] };
     this.paintRoom(b);
     this.room = b;
     this.dress(b);
@@ -206,6 +212,8 @@ export class Units {
     b.group.removeFromParent();
     b.mesh.geometry.dispose();
     this.clearHung(b);
+    this.clearDecor(b);
+    this.held = -1;
   }
 
   clearHung(b) {
@@ -218,9 +226,10 @@ export class Units {
     return h?.unit === unit.id && h.paint ? PAINTS[h.paint] : UNIT_PLANS[unit.id].wall;
   }
 
-  /** Hangs the locker's finds on the room's hooks. */
+  /** Hangs the locker's finds on the room's hooks and puts the decor out. */
   dress(b) {
     this.clearHung(b);
+    this.furnish(b);
     const h = this.home;
     if (h?.unit !== b.unit.id) return;
     const P = b.pl.P, W = P.size[0], list = shown(h.items, P.hooks.length);
@@ -236,6 +245,48 @@ export class Units {
       holder.rotation.y = f === 1 ? Math.PI / 2 : f === -1 ? -Math.PI / 2 : Math.PI;
       b.hung.add(holder);
     });
+  }
+
+  /** Builds the decor that is out (but the piece in hand, `held`): one merged mesh, a solid collider per floor piece, and a few lights. */
+  furnish(b) {
+    this.clearDecor(b);
+    const h = this.home, pl = b.pl, P = pl.P, W = P.size[0], cg = b.cg + ':decor', boxes = [];
+    if (h?.unit !== b.unit.id) return;
+    (h.decor || []).forEach((e, i) => {
+      const piece = DECOR_PIECE[e.id];
+      if (i === this.held || e.s == null || !piece) return;
+      const at = { s: e.s, t: e.t, r: e.r };
+      boxes.push(...pieceBoxes(piece, P, at));
+      if (piece.kind === 'floor') {
+        const [s0, s1, t0, t1, y0, y1] = extent(piece, P, at), [x, z] = world(pl, (s0 + s1) / 2, (t0 + t1) / 2);
+        colliders.obb(x, z, pl.r.x, pl.r.z, (s1 - s0) / 2, (t1 - t0) / 2, pl.y + y0, pl.y + y1, ARCH, cg);
+      }
+      if (piece.glow && b.glows.length < GLOWS) {
+        const [, , , , y0, y1] = extent(piece, P, at), [x, z] = world(pl, e.s, e.t);
+        b.glows.push(addEmitter({ x, y: pl.y + y1, z, color: '#ffd9a0', power: 0.35 * piece.glow, range: 4, floor: pl.y, pool: 1.6, rank: 1 }));
+      }
+    });
+    if (!boxes.length) return;
+    b.decor = new THREE.Mesh(merge(boxes.map(([s, t, y, w, hh, d, c]) => [new THREE.BoxGeometry(w, hh, d).translate(s - W / 2, y + hh / 2, -t), c])), this.material);
+    b.decor.castShadow = b.decor.receiveShadow = true;
+    b.group.add(b.decor);
+  }
+
+  clearDecor(b) {
+    colliders.remove(b.cg + ':decor');
+    for (const g of b.glows) g.remove();
+    b.glows = [];
+    if (!b.decor) return;
+    b.decor.removeFromParent();
+    b.decor.geometry.dispose();
+    b.decor = null;
+  }
+
+  /** Takes decor piece i out of the room while it is in hand (decor.js), or puts it back with -1. */
+  hold(i) {
+    if (this.held === i) return;
+    this.held = i;
+    if (this.room) this.furnish(this.room);
   }
 
   /** Faced-pick candidates: in the room, its door (out), bed, locker and paint; outside, the own unit's entrance. */
@@ -257,6 +308,8 @@ export class Units {
         if (!r.ok) this.ctx.toast?.(r.err === 'funds' ? 'Not enough on your meal plan' : 'Can\'t repaint now', 1800);
       } });
     }
+    const [ex, ez] = world(pl, ds, 0.9);
+    if (this.home?.decor?.length && Math.hypot(P.x - ex, P.z - ez) < REACH) out.push({ key: 'decor:' + b.unit.id, x: ex, z: ez, prompt: hint + ' Decorate', act: () => this.ctx.decorate?.() });
     const [bs, bt] = pl.P.bed, [bx, bz] = world(pl, bs, bt);
     if (Math.hypot(P.x - bx, P.z - bz) < REACH + 0.4) {
       const here = this.wake === b.unit.id;

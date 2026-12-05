@@ -76,6 +76,17 @@ export const homePrice = (unit) => (UNIT[unit]?.deal === 'buy' && HOME.buy[unit]
 /** What the leasing office pays to buy a unit back, in cents. */
 export const homeResale = (unit) => Math.round((homePrice(unit) || 0) * HOME.resale);
 
+/**
+ * Decor (activities/residences/decordata.js), in cents: a few dollars for a poster or string lights, up to the TV and stand at
+ * $120, set against rent of $36 to $140 a week. Bought from the phone's Decor app; it isn't a backpack item and doesn't resell.
+ */
+export const DECOR = {
+  rug: 2400, runner: 1200, plant: 1400, floorlamp: 2800, bookshelf: 5500, beanbag: 3500, desklamp: 900, poster: 500, art: 1500,
+  fridge: 9000, tv: 12000, lights: 800, gamechair: 7500, duvetforest: 1600, duvetsunset: 1600, duvetubc: 2000,
+};
+/** What a decor piece costs, in cents (null for no such piece). */
+export const decorPrice = (id) => (Object.hasOwn(DECOR, id) ? DECOR[id] : null);
+
 export const OVERRIDES = {
   'catch:ubccard': 0.5, 'catch:textbook': 2, 'catch:cookie': 0.25, 'catch:compass': COMPASS.load / 100, 'catch:lock': 4, 'catch:boot': 0.3, 'catch:cone': 1, 'catch:can': 0.1, 'catch:kelp': 0.6,
   'catch:bottle': 15, 'catch:ironring': 60, 'catch:thunderbird': 500,

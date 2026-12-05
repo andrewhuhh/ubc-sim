@@ -113,7 +113,8 @@ export class LeaseSheet {
       const from = mine && h.until > now() ? h.until : now(), weeks = Math.floor((now() + HOME.ahead * HOME.week - from) / HOME.week);
       actions = TERMS.filter((n) => n <= weeks).map((n, i) => '<button type="button" class="ui-btn sm' + (i ? '' : ' primary') + '" data-do="lease" data-n="' + n + '">' + n + (n > 1 ? ' weeks' : ' week') + ' · ' + money(rentOf(u.id, n)) + '</button>').join('');
     }
-    const moving = h.unit && !mine ? '<p class="ls-note">' + (h.own ? 'Sell your ' + esc(UNIT[h.unit].name) + ' first' : tight ? 'Your locker won\'t fit here' : 'Ends your ' + esc(UNIT[h.unit].name) + ' lease') + '</p>' : '';
+    const out = h.decor?.some((e) => e.s != null) && (!mine || (buy && h.own)) ? '<p class="ls-note">Your decor gets packed up</p>' : '';
+    const moving = (h.unit && !mine ? '<p class="ls-note">' + (h.own ? 'Sell your ' + esc(UNIT[h.unit].name) + ' first' : tight ? 'Your locker won\'t fit here' : 'Ends your ' + esc(UNIT[h.unit].name) + ' lease') + '</p>' : '') + (h.own && !mine ? '' : out);
     const sign = this.signed || (mine && keyOpens()) ? hand(account.name || 'Resident', 'sig') : '';
     return band(u.office || 'UBC Student Housing', u.building) + '<h1>' + esc(u.name) + '</h1><p class="fg-kind">' + (buy ? 'For sale' : 'For rent') + '</p>'
       + '<dl class="fg-form">' + row(buy ? 'Price' : 'Rent', money(buy ? homePrice(u.id) : rentOf(u.id)) + (buy ? '' : ' a week')) + row('Locker', u.locker + ' items') + row('Display', u.hooks + ' hooks')

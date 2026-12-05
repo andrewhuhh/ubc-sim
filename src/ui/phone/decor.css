@@ -1,0 +1,6 @@
+.ph-decor { display: flex; flex-direction: column; align-items: stretch; gap: var(--ui-gap-sm); padding-top: var(--ui-inset); }
+.ph-decor-line { margin: 0; font-size: var(--ui-t-md); color: var(--ph-ink-2); text-align: center; }
+.ph-decor .ph-go[disabled] { opacity: 0.5; }
+.ph-decor .ui-item-icon { background: var(--c); }
+.ph-decor .ui-item-text b { color: var(--ph-ink); }
+.ph-decor .ui-item-text small { color: var(--ph-ink-2); }
