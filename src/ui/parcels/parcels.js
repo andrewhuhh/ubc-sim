@@ -22,6 +22,9 @@ import { Reel, ROLL } from './reel.js';
 import { FlatReel } from './flatreel.js';
 import { MultiReel, bestLast } from './multireel.js';
 import { makeParcel, makeCarton, rareTexture, standInModel } from './parcelmodels.js';
+import { pieceView } from './pieceshot.js';
+import { sheetKey } from './sheetdata.js';
+import { ThumbSheets } from './thumbsheets.js';
 
 const MANY = 10, DECK = 6, PRIME_MS = 8;
 const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, RARE = 1.25, THROTTLE = 4000, LANDS = (UNWRAP + ROLL + RARE + 1) * 1000;
@@ -108,6 +111,8 @@ export class Parcels {
     this.from = new Map();
     this.shots = new Thumbs({ size: 144 });
     this.primes = [];
+    this.waits = 0;
+    this.sheets = new ThumbSheets();
     this.models = new Map();
     this.time = 0;
     this.build();
@@ -236,21 +241,28 @@ export class Parcels {
     for (const cv of this.root.querySelectorAll('canvas[data-shot]')) {
       const [kind, id] = cv.dataset.shot.split(':'), p = kind === 'item' && PIECE[id];
       if (kind === 'box') this.shots.want(cv, cv.dataset.shot, () => ({ object: makeParcel(id).group, view: { yaw: 0.55, elev: 0.45, pad: 1.02 } }));
-      if (p) this.shots.want(cv, cv.dataset.shot, () => {
-        const m = this.ctx.pieceModel?.(p, { c: p.chroma ? 0 : undefined, w: 0.05, s: 0 });
-        return m ? { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: p.slot === 'bag' } } : { object: standInModel(p, {}), view: { yaw: 0.3, elev: 0.2 } };
-      });
+      if (p) this.thumb(cv, p, p.chroma ? 0 : undefined);
     }
   }
 
-  /** A piece's thumbnail in a given variant, for the flat roll and its result. */
+  /**
+   * A piece's thumbnail in a given variant: from its theme's baked sheet (waiting for the sheet while it loads), else
+   * rendered live.
+   */
   thumb(cv, p, c) {
-    this.shots.want(cv, 'piece:' + p.id + ':' + (c ?? ''), () => this.pieceShot(p, c));
+    const key = sheetKey(p.id, c), mark = 'sheet:' + key;
+    if (this.sheets.paint(cv, p.box, key)) return void (cv.dataset.thumb = mark);
+    if (!this.sheets.settled(p.box)) {
+      cv.dataset.thumb = mark;
+      cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
+      return void this.sheets.load(p.box).then(() => cv.dataset.thumb === mark && this.thumb(cv, p, c));
+    }
+    this.shots.want(cv, 'piece:' + key, () => this.pieceShot(p, c));
   }
 
   pieceShot(p, c) {
     const m = this.ctx.pieceModel?.(p, { c, w: 0.05, s: 0 });
-    return m ? { object: m, view: { yaw: 0.5, elev: 0.22, pad: 1.08, back: p.slot === 'bag' } } : { object: standInModel(p, { c }), view: { yaw: 0.3, elev: 0.2 } };
+    return m ? { object: m, view: pieceView(p) } : { object: standInModel(p, { c }), view: { yaw: 0.3, elev: 0.2 } };
   }
 
   /**
@@ -267,12 +279,25 @@ export class Parcels {
     return this.decks.get(theme);
   }
 
-  /** Queues the thumbnails a flat roll will show (the box's deck, once per theme, and the results) to be drawn before it starts. */
+  /**
+   * Loads the box's theme sheet and queues the thumbnails a flat roll will show that it lacks (from the box's deck and
+   * the results) to be drawn before it starts.
+   */
   primeFor(id, got = []) {
-    this.primed ??= new Set();
-    const deck = this.primed.has(BOX[id].theme) ? [] : this.deckOf(id).flat();
-    this.primed.add(BOX[id].theme);
-    for (const g of [...deck, ...got]) if (PIECE[g.id].band !== LEGENDARY) this.primes.push([PIECE[g.id], g.c]);
+    const theme = BOX[id].theme, want = [...this.deckOf(id).flat(), ...got];
+    this.waits++;
+    this.sheets.load(theme).then(() => {
+      this.waits--;
+      for (const g of want) {
+        const key = sheetKey(g.id, g.c);
+        if (PIECE[g.id].band !== LEGENDARY && !this.sheets.has(theme, key) && !this.shots.cache.has('piece:' + key)) this.primes.push([PIECE[g.id], g.c]);
+      }
+    });
+  }
+
+  /** Whether a flat roll still waits on its thumbnails: a sheet loading or live draws queued. */
+  get priming() {
+    return this.waits > 0 || this.primes.length > 0;
   }
 
   /** Draws queued thumbnails for up to PRIME_MS a frame. Returns whether none are left. */
@@ -280,7 +305,7 @@ export class Parcels {
     const t0 = performance.now();
     while (this.primes.length && performance.now() - t0 < PRIME_MS) {
       const [p, c] = this.primes.shift();
-      this.shots.prime('piece:' + p.id + ':' + (c ?? ''), () => this.pieceShot(p, c));
+      this.shots.prime('piece:' + sheetKey(p.id, c), () => this.pieceShot(p, c));
     }
     return !this.primes.length;
   }
@@ -546,7 +571,7 @@ export class Parcels {
   /** The strips' timing: each stops in turn; the last, best one glows while it turns alone, then lands with the burst. */
   stepMany(dt) {
     const m = this.many, view = m.view;
-    if (!m.got || m.phase === 'done' || (!m.filled && this.primes.length)) return;
+    if (!m.got || m.phase === 'done' || (!m.filled && this.priming)) return;
     this.fillMany();
     const k = view.update(dt), last = m.got.length - 1;
     if (k >= 0) this.fx.tick(this.bodyAt(this.ctx.avatar, FRONT), k);
@@ -753,7 +778,7 @@ export class Parcels {
     }
     if (run.phase === 'unwrap') {
       run.parcel.set(smooth(t, 0.25, UNWRAP), smooth(t, 0.1, 0.4));
-      if (t >= UNWRAP && run.got && !(run.flat && this.primes.length)) this.phase(run, 'roll');
+      if (t >= UNWRAP && run.got && !(run.flat && this.priming)) this.phase(run, 'roll');
     } else if (run.phase === 'refold') {
       run.parcel.set(1 - smooth(t, 0, 0.6), 0);
       if (t > 0.7) this.end(run);
