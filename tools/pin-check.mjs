@@ -44,10 +44,10 @@ try {
   if (!threw) bad.push('pin: a missing or malformed sha must fail the build');
   await hashRelease(tmp);
   const built = fs.readFileSync(path.join(tmp, 'index.html'), 'utf8');
-  const main = /<script type="module" src="(\/h\/main\.[0-9a-f]+\.js)"/.exec(built)?.[1];
+  const main = /<script type="module" src="(\/h\/shell\.[0-9A-Za-z]+\.js)"/.exec(built)?.[1];
   const three = JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(built)[1]).imports.three;
   const files = JSON.parse(/<script type="application\/json" id="release-files">([\s\S]*?)<\/script>/.exec(built)?.[1] || '{}');
-  if (!main || !fs.existsSync(path.join(tmp, main))) bad.push('hash: index.html must load the bundle from h/');
+  if (!main || !fs.existsSync(path.join(tmp, main))) bad.push('hash: index.html must load the shell bundle from h/');
   if (!/^\/h\//.test(three) || !fs.existsSync(path.join(tmp, three))) bad.push('hash: the import map must point three at h/');
   if (!files['data/campus.json']) bad.push('hash: index.html must list the hashed data files');
   const workers = JSON.parse(/<script type="application\/json" id="release-workers">([\s\S]*?)<\/script>/.exec(built)?.[1] || '{}');

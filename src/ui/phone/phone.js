@@ -54,6 +54,7 @@ export class Phone {
     this.direct = false;
     this.fp = null;
     this.named = false;
+    this.given = false;
     this.nameOnly = false;
     this.page = 0;
     this.trayOn = false;
@@ -380,8 +381,10 @@ export class Phone {
     this.show('lock');
   }
 
-  onboard() {
+  /** named: the shell already took the name, so the first step only offers Customize or Quick start. */
+  onboard(named = false) {
     this.nameOnly = false;
+    this.named = this.given = named;
     this.leave();
     this.show('onboard');
     this.renderStep(0);
@@ -390,6 +393,7 @@ export class Phone {
   /** Asks a returning player who has no name of their own for one, then goes back to the lock screen. */
   askName() {
     this.nameOnly = true;
+    this.given = false;
     this.leave();
     this.show('onboard');
     this.renderStep(0);
@@ -651,7 +655,7 @@ export class Phone {
       ? [['Move', 'Left stick'], ['Look', 'Drag on the right'], ['Jump', 'Jump button'], ['Use', 'Action button']]
       : [['Move', kbd('forward', 'left', 'back', 'right')], ['Look', 'Mouse'], ['Jump', kbd('jump')], ['Use', kbd('interact')], ['Phone', kbd('phone')], ['Map', kbd('map')]];
     const steps = [
-      () => hero(this.nameOnly ? 'Welcome back' : 'Welcome to ' + esc(this.ctx.place), 'What should people call you?') +
+      () => this.given ? hero('Welcome to ' + esc(this.ctx.place), name) + '<div class="ph-form">' + choose + '</div>' : hero(this.nameOnly ? 'Welcome back' : 'Welcome to ' + esc(this.ctx.place), 'What should people call you?') +
         '<div class="ph-form"><label class="ph-field">' + icon('pencil', 'ph-pencil') + '<input class="ph-input" maxlength="18" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="Your name" aria-label="Your name" value="' + (this.named ? name : '') + '"></label>' +
         '<p class="ph-hint" aria-live="polite"></p>' + choose + '</div>',
       () => hero('', 'Pick your look') + '<div class="ph-look-slot"></div><div class="ph-form">' + nav + '</div>',
