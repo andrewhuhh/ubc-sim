@@ -799,9 +799,8 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'unstuck') && !engaged.realm()) trav.unstuck();
   if (K.is(e, 'hold')) carry.toggle();
-  if (K.is(e, 'wave') && !paintball.firstPerson) emotes.play('wave');
   if (K.is(e, 'ready') && (meets.toggleReady() || lines.toggleReady())) return;
-  if (K.is(e, 'flashlight')) flashlight.toggle();
+  if (K.is(e, 'flashlight') && !paintball.active) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
 });
 addEventListener('keyup', (e) => {

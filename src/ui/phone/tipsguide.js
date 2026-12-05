@@ -45,7 +45,7 @@ const groups = [
         TOUCH ? 'Tap the pin button to ping where you look. Hold it and drag to pick a kind of ping or a waypoint.' : 'Tap {ping} to ping where you look. Hold it and move the mouse to pick a kind of ping or a waypoint.',
         'Out of a party only you see your pings. Ping a waypoint’s beam to clear it.'],
       ['emotes', 'Emote', 'dance', 'Emote wheel', 'Hold > Pick > Let go',
-        TOUCH ? 'Emotes need a keyboard for now.' : 'Hold {emote} and move the mouse to pick an emote, then let go. Tap {emote} to wave, or press {wave}.',
+        TOUCH ? 'Emotes need a keyboard for now.' : 'Hold {emote} and move the mouse to pick an emote, then let go. Tap {emote} to wave.',
         'Sit lasts until you move. Moving also ends a dance.'],
       ['quickCursor', 'Use the quick cursor', 'cursor', 'Quick cursor', 'Point > Select',
         TOUCH ? 'Tap a HUD control directly; you don’t need a cursor.' : 'Hold {quickCursor} to point at the HUD without looking around.',
