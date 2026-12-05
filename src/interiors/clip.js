@@ -95,6 +95,15 @@ export class Clip {
   }
 
   geometry(geo) {
+    const it = this.cutting(geo);
+    for (;;) {
+      const r = it.next();
+      if (r.done) return r.value;
+    }
+  }
+
+  /** geometry() in steps: yields every few thousand triangles. Returns the cut geometry (geo itself when nothing was cut). */
+  *cutting(geo) {
     const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array;
     const v = new Float32Array(27);
     let pos = new Float32Array(P.length), nor = new Float32Array(P.length), col = new Float32Array(P.length), o = 0, cut = 0;
@@ -110,6 +119,7 @@ export class Clip {
       }
     };
     for (let i = 0; i < P.length; i += 9) {
+      if (i && i % (9 * 1024) === 0) yield;
       const fast = this.inside(P, i);
       if (!fast) {
         for (let k = 0; k < 3; k++) {

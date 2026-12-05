@@ -2,9 +2,10 @@ import { propGeometry, FOOT } from '../interior-props.js';
 import { placedPart } from '../room.js';
 
 export function bake(room, kind, s, t, level = 0, { rot = 0, y = 0, color = null, solid = true } = {}) {
-  room.parts.paint.push(placedPart(propGeometry(kind), s, room.ly(level) + y, t, rot, color));
+  const ly = room.ly(level) + y;
+  if (room.draws) room.parts.paint.push(() => placedPart(propGeometry(kind), s, ly, t, rot, color));
   const f = FOOT[kind];
-  if (solid && f && f[2] > 0) room.solid(s, t, room.ly(level) + y, room.ly(level) + y + f[2], f[0], f[1], rot);
+  if (solid && f && f[2] > 0) room.solid(s, t, ly, ly + f[2], f[0], f[1], rot);
 }
 
 export function partition(room, level, s0, t0, s1, t1, { doors = [], ...o } = {}) {
