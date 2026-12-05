@@ -72,6 +72,11 @@ export class Clubs {
     return this.list.some((c) => c.loaned);
   }
 
+  /** Whether a timed venue run is on (a stat-free competitive mode, player/statdata.js STAT_FREE). */
+  get competitive() {
+    return this.list.some((c) => c.competitive);
+  }
+
   get indoors() {
     return !!this.archery.built && this.archery.inRoom(this.ctx.player.pos);
   }

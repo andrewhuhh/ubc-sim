@@ -8,9 +8,12 @@ import { card, meter, setMeter } from '../ui/ui.js';
 import { TOUCH } from '../core/quality.js';
 import { pushEsc, popEsc } from '../core/escape.js';
 import { heightAt, GROUND, WATER_LEVEL } from '../world/terrain.js';
+import { PAINTBALL } from './weapondata.js';
 
 const HZ = 25, KEEP = 6, N = HZ * KEEP + 8, RANGE = 120, SHOTS = 48, PELLETS = 12;
-const LEN = 5, SKIP = 2, SLOW = 0.6, RATE = 0.6, LINGER = 1, PRE = LEN - LINGER - SLOW / RATE;
+/** A click within this many ms of the knockout is the trigger finger still firing, not a respawn. */
+const CLICK_GUARD = 400;
+const LEN = 5, SLOW = 0.6, RATE = 0.6, LINGER = 1, PRE = LEN - LINGER - SLOW / RATE;
 const MODES = ['idle', 'walk', 'air', 'climb', 'ride', 'swim', 'sit', 'drive'];
 const ME = 21, ACTOR = 8;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -56,6 +59,7 @@ export class Killcam {
     this.clock = 0;
     this.acc = 0;
     this.active = false;
+    this.downAt = 0;
     this.esc = () => this.skip();
     this.w = 0;
     this.pool = [];
@@ -94,11 +98,12 @@ export class Killcam {
       e.stopImmediatePropagation();
       if (!e.repeat && K.is(e, 'interact')) this.skip();
     }, true);
-    addEventListener('pointerdown', () => { if (this.active) this.skip(); }, true);
+    addEventListener('pointerdown', () => { if (this.active && performance.now() - this.downAt > CLICK_GUARD) this.skip(); }, true);
   }
 
+  /** Respawns now, from the knock screen or any moment of the replay. */
   skip() {
-    if (this.active && this.w >= SKIP) this.finish();
+    if (this.active) this.finish();
   }
 
   actor(id, name, look, npc) {
@@ -152,7 +157,7 @@ export class Killcam {
     s.color = color;
     s.w = w;
     s.n = 0;
-    this.vel(s, v);
+    if (v) this.vel(s, v);
     if (Array.isArray(p)) for (let i = 0; i < p.length && s.n <= PELLETS; i++) this.vel(s, p[i]);
   }
 
@@ -166,6 +171,7 @@ export class Killcam {
   }
 
   update(dt) {
+    if (this.knocking) return this.knockStep(dt);
     if (this.active) return this.play(dt);
     this.clock += dt;
     if (!this.ctx.paintball.active) return;
@@ -173,6 +179,56 @@ export class Killcam {
     if (this.acc < 1 / HZ) return;
     this.acc = Math.min(1 / HZ, this.acc - 1 / HZ);
     this.record();
+  }
+
+  /**
+   * Knocked out: the knock screen over your own body falling where it was hit, for PAINTBALL.knock s, then the replay when
+   * the killcam setting is on (else the respawn). Respawning is open from the first frame. False when this can't run now.
+   */
+  knock(by, shot) {
+    const { ctx } = this;
+    if (this.active || !ctx.allowed()) return false;
+    this.active = true;
+    this.knocking = true;
+    this.downAt = performance.now();
+    this.k = 0;
+    this.by = by;
+    this.shotId = shot;
+    this.yaw = ctx.cam.yaw;
+    const name = ctx.net.peers.get(by)?.name || this.actors.get(by)?.name || (by ? (by.startsWith('npc-') ? 'a student' : 'a player') : '');
+    const el = this.el;
+    el.root.classList.add('knock');
+    el.title.innerHTML = name ? 'Knocked out by <b></b>' : 'Knocked out';
+    if (name) el.title.firstElementChild.textContent = name;
+    el.sub.textContent = '';
+    el.skip.innerHTML = TOUCH ? 'Tap to respawn' : K.hint('interact') + ' Respawn';
+    el.skip.hidden = false;
+    setMeter(el.bar, 0);
+    el.root.hidden = false;
+    document.body.classList.add('killcam');
+    const A = ctx.avatar;
+    A.setVisible(true);
+    A.hide(0);
+    A.tag.visible = false;
+    this.fov = ctx.baseFov;
+    pushEsc(this.esc);
+    this.knockStep(0);
+    return true;
+  }
+
+  knockStep(dt) {
+    const { ctx } = this, P = ctx.player.pos;
+    this.k += dt;
+    setMeter(this.el.bar, Math.min(1, this.k / PAINTBALL.knock));
+    const ang = this.yaw + this.k * 0.25;
+    this.at.set(P.x, P.y + 0.4, P.z);
+    this.eye.set(P.x + Math.sin(ang) * 3, P.y + 2.6, P.z + Math.cos(ang) * 3);
+    const t = ctx.physics.segmentBlocked(this.at, this.eye, 0);
+    if (t < 1) this.eye.lerpVectors(this.at, this.eye, Math.max(0.15, t - 0.05));
+    if (this.k < PAINTBALL.knock) return;
+    this.knocking = false;
+    this.el.root.classList.remove('knock');
+    if (!this.start(this.by, this.shotId)) this.finish();
   }
 
   start(by, shot) {
@@ -209,7 +265,7 @@ export class Killcam {
       const look = this.killer.npc ? { ...DEFAULT_LOOK, topColor: hex(L?.shirt, DEFAULT_LOOK.topColor), pantsColor: hex(L?.pants, DEFAULT_LOOK.pantsColor), skin: hex(L?.skin, DEFAULT_LOOK.skin), hairColor: hex(L?.hair, DEFAULT_LOOK.hairColor) } : L;
       this.kill = this.standIn(1, look, by, fatal?.w ? weaponById(fatal.w) : null);
       sample(this.killer.ring, end, s2);
-      if (fatal) this.dir.set(fatal.v[0], fatal.v[1], fatal.v[2]).normalize();
+      if (fatal?.n) this.dir.set(fatal.v[0], fatal.v[1], fatal.v[2]).normalize();
       else this.dir.set(mx - s2[1], my - s2[2] - 0.4, mz - s2[3]).normalize();
       this.kill.pitch = -Math.asin(Math.max(-1, Math.min(1, this.dir.y)));
     }
@@ -222,26 +278,26 @@ export class Killcam {
     el.title.innerHTML = name ? 'Splatted by <b></b>' : 'Splatted';
     if (name) el.title.firstElementChild.textContent = name;
     el.sub.textContent = [fatal ? (fatal.w ? weaponById(fatal.w).name : 'Thrown paintball') : '', dist ? Math.round(dist) + ' m' : ''].filter(Boolean).join(' · ');
-    el.skip.innerHTML = TOUCH ? 'Tap to skip' : K.hint('interact') + ' Skip <small>Esc or click</small>';
-    el.skip.hidden = true;
+    el.skip.innerHTML = TOUCH ? 'Tap to respawn' : K.hint('interact') + ' Respawn';
+    el.skip.hidden = false;
     setMeter(el.bar, 0);
-    el.root.hidden = false;
-    document.body.classList.add('killcam');
     this.fov = ctx.baseFov;
-    this.active = true;
-    pushEsc(this.esc);
     this.play(0);
     return true;
   }
 
   standIn(i, look, id, weapon) {
     let c = this.pool[i];
-    if (c) c.avatar.setLook(look);
+    if (c) {
+      c.avatar.setLook(look);
+      c.avatar.unflop();
+    }
     else {
       const avatar = new Avatar(look);
       c = this.pool[i] = { avatar, held: new HeldMarker(avatar), pos: new THREE.Vector3(), vel: new THREE.Vector3(), pitch: 0 };
     }
     c.id = id;
+    c.down = false;
     c.armed = !!weapon;
     if (weapon) c.held.setWeapon(weapon);
     c.held.hold = 0;
@@ -263,13 +319,16 @@ export class Killcam {
     const r = this.timeAt(w), dr = Math.max(0, r - this.r);
     this.r = r;
     while (this.next < this.queue.length && this.queue[this.next].t <= r) this.fire(this.queue[this.next++]);
+    if (!this.mine.down && r >= this.end - 0.02) {
+      this.mine.down = true;
+      this.mine.avatar.flop(this.fatal?.n ? new THREE.Vector3(this.fatal.v[0], 0, this.fatal.v[2]) : null);
+    }
     this.drive(this.mine, this.me, r, dr, true);
     if (this.kill) this.drive(this.kill, this.killer.ring, r, dr, false);
     this.ctx.paintball.balls.step(dr, (b, a, c) => this.trace(b, a, c), (b, h) => this.impact(b, h));
     this.ctx.paintball.balls.draw();
     this.frame(w, dt);
     setMeter(this.el.bar, w / LEN);
-    if (this.el.skip.hidden && w >= SKIP) this.el.skip.hidden = false;
     if (w >= LEN) this.finish();
   }
 
@@ -291,7 +350,7 @@ export class Killcam {
     if (mine) {
       c.vel.set(s[11], s[12], s[13]);
       A.animate(dr, mode, s[6], { crouch: s[7], slide: s[8], flip: s[9], tuck: s[10], tumble: { pitch: s[16], roll: s[17], tuck: s[18], dive: s[19], spread: s[20] }, vy: s[12], vel: c.vel, hold: c.held.hold });
-      c.held.update(dr, s[14] > 0.5, true, s[15]);
+      c.held.update(dr, s[14] > 0.5 && !c.down, true, s[15]);
       return;
     }
     const s2 = this.s2;
@@ -358,8 +417,13 @@ export class Killcam {
   finish() {
     const { ctx } = this;
     this.active = false;
+    this.knocking = false;
+    this.el.root.classList.remove('knock');
     popEsc(this.esc);
-    for (const c of this.cast) c.avatar.root.removeFromParent();
+    for (const c of this.cast) {
+      c.avatar.unflop();
+      c.avatar.root.removeFromParent();
+    }
     this.cast.length = 0;
     this.queue.length = 0;
     ctx.paintball.balls.list = [];

@@ -233,12 +233,13 @@ export class CameraRig {
     const headY = P.pos.y + (P.vis || 0) - (P.dip || 0) + (D ? 1 : P.riding ? 1.75 : P.swimming ? 1.5 : 1.55 - 0.62 * (P.crouch || 0) - 0.18 * (P.slide || 0));
     const q = -cam.pitch;
     const shake = settings.shake ? settings.shakeAmt / 100 : 0;
+    const steady = 1 - cam.ads;
     if (D) this.ctx.vehicles.view(D.it, this.eye, this.tilt, D.idx);
-    else this.follow(dt, headY + 0.12, shake);
+    else this.follow(dt, headY + 0.12, shake * steady);
     this.look.set(-Math.sin(cam.yaw) * Math.cos(q), Math.sin(q), -Math.cos(cam.yaw) * Math.cos(q));
 
     const aiming = paintball.aiming;
-    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors ? 'fp' : 'tp' + cam.view;
+    const mode = this.ctx.selfie() ? 'char' : D ? (v.fp ? 'fp' : 'drive' + cam.view) : v.fp || aiming || this.indoors || paintball.firstPerson ? 'fp' : 'tp' + cam.view;
     if (mode !== this.mode) {
       if (this.mode !== null) {
         const ads = aiming !== this.aiming;
@@ -378,11 +379,11 @@ export class CameraRig {
     if (D && mode === 'fp') camera.quaternion.premultiply(this.tilt);
     if (flip) camera.rotateX(-flip);
     if (mode === 'fp' && !D) {
-      camera.rotateY(this.sway.y);
-      camera.rotateX(-this.sway.x);
-      camera.rotateZ(-this.sway.z);
+      camera.rotateY(this.sway.y * steady);
+      camera.rotateX(-this.sway.x * steady);
+      camera.rotateZ(-this.sway.z * steady);
     }
-    this.shake(dt, shake, mode === 'fp' && !D);
+    this.shake(dt, shake * steady, mode === 'fp' && !D);
     this.idle(dt, !D && !cam.ads && P.vel.lengthSq() < 0.04);
     if (!focus) return;
     const e = easeInOut(focus.k);

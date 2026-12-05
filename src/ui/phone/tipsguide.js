@@ -1,6 +1,6 @@
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
-import { PAINTBALL_OPEN } from '../../core/flags.js';
+import { PAINTBALL_OPEN, POSTERS_OPEN } from '../../core/flags.js';
 import { SKETCH } from '../notebook/sketches.js';
 import { ICONS } from './icons.js';
 import { icon } from '../kit/icons.js';
@@ -29,6 +29,9 @@ const groups = [
       ['inventory', 'Inspect your backpack', 'pack', 'Backpack', 'Hold · Sell',
         TOUCH ? 'Tap Inventory, then pick an item to see its value and actions.' : 'Open your backpack with {book} and pick an item to see its value and actions.',
         TOUCH ? 'Choose Hold to carry an item. Sell appears when a nearby shopkeeper buys it.' : 'Use {hold} to carry your last item. Sell from the backpack near a shopkeeper who buys it.'],
+      ['poster', 'Pin a poster', 'poster', 'Posters app', 'Make > Aim > Pin',
+        'Make a poster in the Posters app. It can’t be edited once pinned.',
+        'Aim at a wall, a stump or the ground and use {interact} to pin it. It fades over a week.'],
       ['shop', 'Buy and sell at a stall', 'stall', 'Shop counter', 'Parcel > Buy / Tray > Sell',
         'Face the parcel you want and use {interact} to buy it.',
         'Face the tray to sell, or pick a specific item in your backpack.'],
@@ -37,7 +40,7 @@ const groups = [
         'Choose a friend to track in Friends and follow their arrow.'],
       ['party', 'Play as a party', 'phone', 'Party', 'Invite > Join',
         'Open Party on the phone and invite players near you. Up to four can join.',
-        'Start a chat line with /p to talk only to your party.'],
+        (TOUCH ? 'Tap the pin button to ping a spot for them' : 'Use {ping} to ping a spot for them') + '. Start a chat line with /p to talk only to your party.'],
       ['emotes', 'Emote', 'dance', 'Emote wheel', 'Hold > Pick > Let go',
         TOUCH ? 'Emotes need a keyboard for now.' : 'Hold {emote} and move the mouse to pick an emote, then let go. Tap {emote} to wave, or press {wave}.',
         'Sit lasts until you move. Moving also ends a dance.'],
@@ -169,12 +172,12 @@ const groups = [
       ['cairn', 'Repaint the cairn', 'cairn', 'Engineering Cairn', 'Paint coverage',
         'Move close enough for your paint to reach the face you’re looking at.',
         'Hold fire and move around the cairn. Cover every face in red before Security arrives.'],
-      ['paintball', 'Use a paintball marker', 'paintball', 'Paintball', 'Aim · Fire · Reload',
-        'Click to fire. Use the right mouse button or {aim} to aim.',
-        'Use the wheel to switch markers and {reload} to reload.'],
-      ['paintballTouch', 'Control a marker on touch', 'paintball', 'Paintball', 'Scope · Fire · Switch',
+      ['paintball', 'Play paintball', 'paintball', 'Paintball', 'Aim · Fire · Melee',
+        'Click to fire. Use the right mouse button or {aim} to aim, and {reload} to reload.',
+        'Switch with the wheel or 1 to 3. {melee} slashes with the karambit, {inspect} inspects.'],
+      ['paintballTouch', 'Play paintball on touch', 'paintball', 'Paintball', 'Scope · Fire · Switch',
         'Hold the fire button and drag to aim.',
-        'Tap the scope to zoom or the arrows to switch markers.'],
+        'Tap the scope to zoom, the arrows to switch, the knife to slash.'],
     ],
   },
   {
@@ -231,10 +234,11 @@ function controls(text) {
   });
 }
 
-const indexable = ([id]) => PAINTBALL_OPEN || !id.startsWith('paintball');
+const indexable = ([id]) => (PAINTBALL_OPEN || !id.startsWith('paintball')) && (POSTERS_OPEN || id !== 'poster');
 const number = (n) => String(n + 1).padStart(2, '0');
 const svg = (body, view = '0 0 240 120') => '<svg viewBox="' + view + '" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + body + '</svg>';
 const figures = {
+  poster: '<rect x="92" y="14" width="56" height="78" rx="2"/><circle cx="100" cy="22" r="3"/><circle cx="140" cy="22" r="3"/><path d="M102 40h36M102 52h28M102 64h32"/>',
   ball: '<circle cx="120" cy="60" r="40"/><path d="m120 42 17 12-6 20h-22l-6-20zM120 20v22M137 54l25-8M131 74l14 20M109 74l-14 20M103 54l-25-8"/>',
   phone: '<rect x="95" y="9" width="50" height="100" rx="8"/><path d="M110 15h20M111 101h18"/><rect x="103" y="35" width="12" height="12" rx="3"/><rect x="125" y="35" width="12" height="12" rx="3"/><rect x="103" y="56" width="12" height="12" rx="3"/><rect x="125" y="56" width="12" height="12" rx="3"/>',
   book: '<path d="M40 28q36-10 80 10 40-20 80-10v66q-40-9-80 10-40-19-80-10zM120 38v66M54 43q26-5 51 7M54 57q26-5 51 7M54 72q20-4 37 2M137 50q18-9 42-8M137 65q18-9 42-8"/>',
