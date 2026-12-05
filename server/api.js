@@ -13,6 +13,7 @@ import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
+import { postRtc, adminRtc } from './rtcstats.js';
 import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
 
 /**
@@ -102,6 +103,8 @@ const ROUTES = {
   'GET /api/admin/posters': adminList,
   'POST /api/perf': postPerf,
   'GET /api/admin/perf': adminPerf,
+  'POST /api/rtc': postRtc,
+  'GET /api/admin/rtc': adminRtc,
   'GET /api/admin/bans': adminBans,
   'POST /api/admin/bans': adminBan,
   'GET /api/admin/players': adminPlayers,
