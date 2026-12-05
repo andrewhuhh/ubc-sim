@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, CHAT, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
+import { RT, CHAT, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
 import { hasSlur } from '../src/net/chatfilter.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { PAINTBALL_OPEN } from '../src/core/flags.js';
@@ -13,6 +13,7 @@ import { COURSES } from '../src/activities/races/coursedata.js';
 import { starting } from '../src/activities/fishing/frenzy.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { Parties } from './party.js';
+import { chatEvaded } from './offences.js';
 
 const GLOBAL = new Set(RT.global);
 const FABLED_ST = new Set(['on', 'won', 'lost']);
@@ -281,14 +282,17 @@ export class Region extends DurableObject {
    * 'unsent' notice to the sender alone when it carries a slur. Only the counts are kept, never the text.
    */
   chat(c, msg, now) {
-    const text = msg[2];
-    if (typeof text !== 'string' || !text || [...text].length > CHAT.max) return this.countChat(now, false);
+    if (typeof msg[2] !== 'string' || !msg[2] || [...msg[2]].length > CHAT.max) return this.countChat(now, false);
+    const text = safeText(msg[2]);
+    if (!text) return this.countChat(now, false);
     if (!draw(c.chat, CHAT_BURST, CHAT_MS, now)) {
       this.flag(c, 'chat', { burst: CHAT_BURST });
       return this.countChat(now, false);
     }
     if (hasSlur(text)) {
       this.text(c, [0, ['e', 'unsent']]);
+      const logged = chatEvaded(this.env, c, c.account, 'room', text, now);
+      if (logged) this.ctx.waitUntil?.(logged);
       return this.countChat(now, false);
     }
     this.countChat(now, true);

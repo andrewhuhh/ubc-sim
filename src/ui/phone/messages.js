@@ -1,8 +1,10 @@
 // The Messages app: 1:1 conversations with unread counts, and one conversation at a time with a reply box.
 import { ICONS } from './icons.js';
-import { SOCIAL } from '../../net/protocol.js';
+import { SOCIAL, cleanMessage } from '../../net/protocol.js';
 import { face, paintFaces } from '../face.js';
 import { safetyAct } from './safetyacts.js';
+
+const said = (body) => cleanMessage(body) || '';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const ERRORS = { rate_limited: 'Slow down a little.', wait_reply: 'Wait for a reply first.', not_found: "Can't message this player.", not_sent: 'Message not sent', bad_message: '' };
@@ -16,7 +18,7 @@ export function messagesApp({ social, safety, isOpen, toast }) {
     view.hidden = true;
     list.hidden = false;
     list.innerHTML = !social.ready ? '<p class="ui-empty">Messages need a connection.</p>' : social.threads.length
-      ? '<ul class="ui-group ms-threads">' + social.threads.map((t) => '<li class="ui-row' + (t.unread ? ' unread' : '') + '" data-code="' + esc(t.code) + '">' + face(t.look || social.friends.get(t.code)?.look, t.name) + '<span class="fr-name"><b>' + esc(t.name || 'Player') + '</b><small>' + (t.last.from === social.code ? 'You: ' + esc(t.last.body) : esc(safety.show(t.last.body))) + '</small></span><small class="ms-when">' + when(t.last.at) + '</small></li>').join('') + '</ul>'
+      ? '<ul class="ui-group ms-threads">' + social.threads.map((t) => '<li class="ui-row' + (t.unread ? ' unread' : '') + '" data-code="' + esc(t.code) + '">' + face(t.look || social.friends.get(t.code)?.look, t.name) + '<span class="fr-name"><b>' + esc(t.name || 'Player') + '</b><small>' + (t.last.from === social.code ? 'You: ' + esc(said(t.last.body)) : esc(safety.show(said(t.last.body)))) + '</small></span><small class="ms-when">' + when(t.last.at) + '</small></li>').join('') + '</ul>'
       : '<p class="ui-empty">No messages yet.</p>';
     paintFaces(list);
   };
@@ -27,7 +29,7 @@ export function messagesApp({ social, safety, isOpen, toast }) {
     who.lastChild.textContent = name;
     paintFaces(who);
     view.querySelector('[data-act="report"]').textContent = safety.reported.has(code) ? 'Reported' : 'Report';
-    log.innerHTML = messages.map((m) => '<li class="' + (m.from === social.code ? 'me">' + esc(m.body) : 'them">' + esc(safety.show(m.body))) + '</li>').join('') || '<li class="ms-none">Say hi.</li>';
+    log.innerHTML = messages.map((m) => '<li class="' + (m.from === social.code ? 'me">' + esc(said(m.body)) : 'them">' + esc(safety.show(said(m.body)))) + '</li>').join('') || '<li class="ms-none">Say hi.</li>';
     if (scroll) log.scrollTop = log.scrollHeight;
   };
   const openThread = async (c) => {

@@ -1,6 +1,7 @@
 import { relayTransport } from './relay.js';
 import { MODES, cleanFit } from './protocol.js';
 import { OUTFIT_IDS } from '../player/outfitdata.js';
+import { blockedName } from './namefilter.js';
 
 const APP_ID = 'andrewhuhh/ubc-simulator';
 const SEND_HZ = 12;
@@ -24,8 +25,10 @@ export function roomFromUrl(search = location.search) {
   return code ? code.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32) || null : null;
 }
 
+/** A name as peers see it: a name the filter refuses (a peer-to-peer client can claim any) shows as 'Player'. */
 function cleanName(v) {
-  return String(v ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 18) || 'Player';
+  const s = String(v ?? '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 18);
+  return s && !blockedName(s) ? s : 'Player';
 }
 
 function cleanLook(look) {

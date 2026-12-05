@@ -81,11 +81,16 @@ export function saveProfile(look) {
 /**
  * Asks the server for a new name. Resolves { ok, name } or { ok: false, error } with error bad_name, name_blocked,
  * name_cooldown (account.renameAt then says until when) or failed. dry only checks it. Offline the name stays on this device.
+ * A name the filter here refuses still goes to the server as a dry check, which keeps the record of refused names.
  */
 export async function rename(raw, dry = false) {
   const name = cleanName(raw);
   if (!name) return { ok: false, error: 'bad_name' };
-  if (placeholderName(name) || blockedName(name)) return { ok: false, error: 'name_blocked' };
+  if (placeholderName(name)) return { ok: false, error: 'name_blocked' };
+  if (blockedName(name)) {
+    if (account.online) call('PUT', '/profile', { name, dry: true }).catch(() => null);
+    return { ok: false, error: 'name_blocked' };
+  }
   if (!account.online) return { ok: true, name };
   const r = await call('PUT', '/profile', dry ? { name, dry } : { name }).catch(() => null);
   if (!r?.ok) {

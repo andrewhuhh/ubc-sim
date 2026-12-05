@@ -6,6 +6,7 @@
 //   ADMIN_KEY=... node tools/mod-admin.mjs unban <code>
 //   ADMIN_KEY=... node tools/mod-admin.mjs list
 //   ADMIN_KEY=... node tools/mod-admin.mjs reports [--days 7]
+//   ADMIN_KEY=... node tools/mod-admin.mjs offences [--days 7]   (filter evasion: disguised names and chat, retried names)
 // <code> is a friend code, or an account id (from find) for a player who has none.
 const args = process.argv.slice(2);
 const opt = (name, flag = false) => {
@@ -20,8 +21,8 @@ const arg = rest.join(' ');
 const key = process.env.ADMIN_KEY;
 const UNITS = { m: 60e3, h: 3600e3, d: 86400e3, w: 7 * 86400e3 };
 const ms = span ? (/^(\d+)([mhdw])$/.exec(span) || []).slice(1) : null;
-if (!key || !['find', 'ban', 'unban', 'list', 'reports'].includes(cmd) || (['find', 'ban', 'unban'].includes(cmd) && !arg) || (span && !ms.length)) {
-  console.error('usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] find <name|code> | ban <code> [--for 7d] [--reason "..."] [--quiet] | unban <code> | list | reports [--days 7]');
+if (!key || !['find', 'ban', 'unban', 'list', 'reports', 'offences'].includes(cmd) || (['find', 'ban', 'unban'].includes(cmd) && !arg) || (span && !ms.length)) {
+  console.error('usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] find <name|code> | ban <code> [--for 7d] [--reason "..."] [--quiet] | unban <code> | list | reports [--days 7] | offences [--days 7]');
   process.exit(2);
 }
 const call = async (path, init = {}) => {
@@ -49,6 +50,13 @@ if (cmd === 'find') {
   const { bans } = await call('bans');
   if (!bans.length) console.log('No bans.');
   for (const b of bans) console.log([b.active ? 'ACTIVE' : b.lifted_at ? 'lifted ' + when(b.lifted_at) : 'expired', b.code || b.account_id, JSON.stringify(b.name || ''), 'issued ' + when(b.issued_at), until(b.expires_at), b.reason ? 'reason: ' + b.reason : ''].join('  '));
+} else if (cmd === 'offences') {
+  const { offences } = await call('offences' + (days ? '?days=' + Number(days) : ''));
+  if (!offences.length) console.log('No offences.');
+  for (const o of offences) {
+    console.log(['#' + o.id, when(o.at), o.kind, o.why, o.rule, o.where, (o.name || '?') + ' ' + (o.code || o.account), JSON.stringify(o.text), o.n > 1 ? 'x' + o.n : ''].join('  '));
+    if (o.names) console.log('    tried: ' + o.names.map((n) => JSON.stringify(n)).join(', '));
+  }
 } else {
   const { reports } = await call('reports' + (days ? '?days=' + Number(days) : ''));
   if (!reports.length) console.log('No chat reports.');
