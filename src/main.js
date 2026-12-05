@@ -34,7 +34,7 @@ import { Highlight } from './render/highlight.js';
 import { pick, facing, BODY, PressHold, stackPrompt } from './core/interact.js';
 import { applyLook, setTextures, lookScreen, lookName } from './render/looks.js';
 import { bakeTextures } from './render/bake.js';
-import { Quality, precompile, compileGently, warmUp, warmRest, benchmark, benchTier } from './core/perf.js';
+import { Quality, precompile, warmUp, warmRest, benchmark, benchTier } from './core/perf.js';
 import { warmRoom } from './render/roomwarm.js';
 import { host as hostRoom } from './render/dressroom.js';
 import { faceShot } from './ui/face.js';
@@ -550,7 +550,7 @@ function dressShore() {
   if (beaches) return;
   beaches = addBeaches(data, shoreDressing, shoreKeep);
   southShore = UBC ? addSouthShore(shoreDressing, southKeep) : null;
-  if (renderer.extensions.has('KHR_parallel_shader_compile')) compileGently(renderer, shoreDressing, camera, scene);
+  if (renderer.extensions.has('KHR_parallel_shader_compile')) renderer.compileAsync(shoreDressing, camera, scene);
 }
 const prints = new Footprints(scene);
 tips.watch({ playing: () => state === 'play', quiet: () => focused() || drone.on || !!study.active, hold: () => raceHud.racing, onFoot: () => !P.driving && !P.riding, pos: () => P.pos, settings, now: { running: () => P.sprinting && P.grounded && !P.driving && !P.riding, sliding: () => !!trav.slide, carNear: () => engaged.vehicleNear(), home: () => units.inside, scooting: () => !!(drive.it && !drive.idx && drive.S?.scoot) }, host: () => $('tip-stack') });
