@@ -163,7 +163,7 @@ export async function placePoster(request, env, now = Date.now()) {
     if (!(await writeSave(env, accountId, row?.version ?? 0, data, now, [insert]))) continue;
     await env.DB.prepare('UPDATE posters SET image = NULL WHERE expires_at < ? AND image IS NOT NULL').bind(now).run().catch((e) => console.error('poster sweep', e));
     const version = (row?.version ?? 0) + 1;
-    return json({ poster: shape({ id, account_id: accountId, x, y, z, nx: n[0], ny: n[1], nz: n[2], spin, created_at: now, expires_at: exp }, accountId), left: s.wallet.posters, version, sections: ownedOf(data) }, 201);
+    return json({ poster: shape({ id, account_id: accountId, x, y, z, nx: n[0], ny: n[1], nz: n[2], spin, created_at: now, expires_at: exp }, accountId), left: s.wallet.posters, from: row?.version ?? 0, version, sections: ownedOf(data) }, 201);
   }
   throw new HttpError(409, 'busy');
 }
