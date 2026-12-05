@@ -36,7 +36,7 @@ How the game is put together, where each piece lives, and where features meet: t
   - `data-check`: a rebuilt `data/campus.json` keeps every top-level key and furniture kind `origin/main` has.
   - `pin-check`: release pinning (above).
   - `parcels-check`: cancelled and finished parcel openings free their own geometry and materials and keep the shared label textures.
-  - `thumbs-check`: the committed thumbnail sheets under `data/thumbs/` (Parcels per box theme, inventory clothing per theme and wear band, other inventory items per category) still match the catalog and every file that draws them; `node tools/bake-thumbs.mjs` redraws the stale ones.
+  - `thumbs-check`: the committed thumbnail sheets under `data/thumbs/` (Parcels per box theme, inventory clothing per theme and wear band, other inventory items per category, the last two again at 288 px for the detail page) still match the catalog and every file that draws them; `node tools/bake-thumbs.mjs` redraws the stale ones. Screens paint baked kinds only from these sheets (a missing cell shows a placeholder and logs a warning); only photos, baskets, tools and portraits are drawn, once each, by `render/dressroom.js`.
   - `traffic-check`, `yield-check`: scheduled traffic and yielding (see Scheduled traffic).
   - `lines-check`: the parkour lines' swing anchors are the same on every preset, aerial checkpoints sit above the roof or ground under them, and each line registers its anchors.
   - `hosts-check`, `visitors-check`, `studentvoices-check`: service NPCs hold their posts while the player slips past, townsfolk parties and roles by hour and weather, and student voices and lines.

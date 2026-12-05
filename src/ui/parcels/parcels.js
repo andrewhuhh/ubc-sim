@@ -15,18 +15,17 @@ import { Reveal } from '../../economy/reveal.js';
 import { bindings as K } from '../../core/bindings.js';
 import { TOUCH } from '../../core/quality.js';
 import { icon } from '../kit/icons.js';
-import { Thumbs } from '../../render/dressroom.js';
 import { Stage } from '../stage.js';
 import { ParcelFx } from './parcelfx.js';
 import { Reel, ROLL } from './reel.js';
 import { FlatReel } from './flatreel.js';
 import { MultiReel, bestLast } from './multireel.js';
 import { makeParcel, makeCarton, rareTexture, standInModel } from './parcelmodels.js';
-import { pieceView } from './pieceshot.js';
 import { SHEET, sheetKey } from './sheetdata.js';
-import { ThumbSheets } from '../../render/thumbsheets.js';
+import { sheets, paintCell } from '../../render/thumbsheets.js';
+import { ITEMS, itemTile } from '../inventory/tiledata.js';
 
-const MANY = 10, DECK = 6, PRIME_MS = 8;
+const MANY = 10, DECK = 6;
 const UNWRAP = 1.2, REVEAL = 6, RISE = 0.8, RARE = 1.25, THROTTLE = 4000, LANDS = (UNWRAP + ROLL + RARE + 1) * 1000;
 const HANDS = new THREE.Vector3(0, 1.26, 0.38), FRONT = new THREE.Vector3(0, 1.35, 0.85), MODELS = 64, LEGENDARY = BANDS.length - 1, SHOWN = 4;
 const TIER_ORDER = ['reserve', 'style', 'cloth'], THEME_ORDER = THEMES.map((t) => t.id);
@@ -109,10 +108,9 @@ export class Parcels {
     this.sel = null;
     this.remote = new Map();
     this.from = new Map();
-    this.shots = new Thumbs({ size: 144 });
-    this.primes = [];
     this.waits = 0;
-    this.sheets = new ThumbSheets(SHEET.index);
+    this.sheets = sheets(SHEET.index);
+    this.boxSheets = sheets(ITEMS.index);
     this.models = new Map();
     this.time = 0;
     this.build();
@@ -231,39 +229,21 @@ export class Parcels {
     if (on) this.render();
   }
 
-  /** Fills canvases from the thumbnailer: each box as its parcel, each preview item as its garment. */
+  /** Fills canvases from the baked sheets: each box from the inventory's box tiles, each preview item as its garment. */
   shoot() {
     for (const cv of this.root.querySelectorAll('canvas[data-shot]')) {
       const [kind, id] = cv.dataset.shot.split(':'), p = kind === 'item' && PIECE[id];
-      if (kind === 'box') this.shots.want(cv, cv.dataset.shot, () => ({ object: makeParcel(id).group, view: { yaw: 0.55, elev: 0.45, pad: 1.02 } }));
+      if (kind === 'box') {
+        const [sheet, key] = itemTile({ k: 'box', id }) || ['boxes', 'box:' + id];
+        paintCell(cv, this.boxSheets, sheet, key);
+      }
       if (p) this.thumb(cv, p, p.chroma ? 0 : undefined);
     }
   }
 
-  /**
-   * A piece's thumbnail in a given variant: from its theme's baked sheet (waiting for the sheet while it loads), else
-   * rendered live.
-   */
+  /** A piece's thumbnail in a given variant, from its theme's baked sheet (blank while it loads). */
   thumb(cv, p, c) {
-    const key = sheetKey(p.id, c), mark = 'sheet:' + key;
-    if (this.sheets.paint(cv, p.box, key)) return void (cv.dataset.thumb = mark);
-    if (!this.sheets.settled(p.box)) {
-      cv.dataset.thumb = mark;
-      cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
-      return void this.sheets.load(p.box).then(() => cv.dataset.thumb === mark && this.thumb(cv, p, c));
-    }
-    this.shots.want(cv, 'piece:' + key, () => this.pieceShot(p, c));
-  }
-
-  /** For warmRoom: every box as the panel shoots it, and a stand-in piece. */
-  warmShots() {
-    const p = Object.values(PIECE)[0];
-    return [...Object.keys(BOX).map((id) => () => ({ object: makeParcel(id).group })), () => ({ object: standInModel(p, {}) })];
-  }
-
-  pieceShot(p, c) {
-    const m = this.ctx.pieceModel?.(p, { c, w: 0.05, s: 0 });
-    return m ? { object: m, view: pieceView(p) } : { object: standInModel(p, { c }), view: { yaw: 0.3, elev: 0.2 } };
+    paintCell(cv, this.sheets, p.box, sheetKey(p.id, c));
   }
 
   /**
@@ -280,35 +260,15 @@ export class Parcels {
     return this.decks.get(theme);
   }
 
-  /**
-   * Loads the box's theme sheet and queues the thumbnails a flat roll will show that it lacks (from the box's deck and
-   * the results) to be drawn before it starts.
-   */
-  primeFor(id, got = []) {
-    const theme = BOX[id].theme, want = [...this.deckOf(id).flat(), ...got];
+  /** Loads the box's theme sheet, which a flat roll waits for before it starts. */
+  primeFor(id) {
     this.waits++;
-    this.sheets.load(theme).then(() => {
-      this.waits--;
-      for (const g of want) {
-        const key = sheetKey(g.id, g.c);
-        if (PIECE[g.id].band !== LEGENDARY && !this.sheets.has(theme, key) && !this.shots.cache.has('piece:' + key)) this.primes.push([PIECE[g.id], g.c]);
-      }
-    });
+    this.sheets.load(BOX[id].theme).then(() => { this.waits--; });
   }
 
-  /** Whether a flat roll still waits on its thumbnails: a sheet loading or live draws queued. */
+  /** Whether a flat roll still waits on its theme's sheet. */
   get priming() {
-    return this.waits > 0 || this.primes.length > 0;
-  }
-
-  /** Draws queued thumbnails for up to PRIME_MS a frame. Returns whether none are left. */
-  primeStep() {
-    const t0 = performance.now();
-    while (this.primes.length && performance.now() - t0 < PRIME_MS) {
-      const [p, c] = this.primes.shift();
-      this.shots.prime('piece:' + sheetKey(p.id, c), () => this.pieceShot(p, c));
-    }
-    return !this.primes.length;
+    return this.waits > 0;
   }
 
   count(id) {
@@ -509,7 +469,7 @@ export class Parcels {
       if (err) this.ctx.toast?.(err === 'offline' ? 'Opening needs a connection' : err === 'full' ? 'Your closet is full' : 'Could not open every parcel', 2200);
       if (!got.length) return this.closeMany();
       m.got = bestLast(got);
-      this.primeFor(id, m.got);
+      this.primeFor(id);
       const best = m.got[m.got.length - 1];
       this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: best.id, c: best.c, w: best.w, s: best.s, won: true, roll: Math.floor(Math.random() * 2 ** 31) });
       if (m.skip) this.skipMany();
@@ -645,7 +605,7 @@ export class Parcels {
       if (!r.ok) return this.fail(run, r.err === 'offline' ? 'Opening needs a connection' : r.err === 'full' ? 'Your closet is full' : 'Could not open that parcel');
       const { piece, copies } = r.out;
       run.got = { id: piece.id, c: piece.c, w: piece.w, s: piece.s, u: piece.u, copies };
-      if (run.flat) this.primeFor(id, [run.got]);
+      if (run.flat) this.primeFor(id);
       this.ctx.net?.send('parcelopen', { k: 'open', box: id, id: piece.id, c: piece.c, w: piece.w, s: piece.s, won: true, roll: run.seed });
     });
   }
@@ -855,7 +815,6 @@ export class Parcels {
 
   update(dt) {
     this.time += dt;
-    this.primeStep();
     if (this.many) this.stepMany(dt);
     const runs = [...(this.local ? [this.local] : []), ...this.remote.values()];
     for (const run of runs) if (!run.done) this.step(run, dt);
