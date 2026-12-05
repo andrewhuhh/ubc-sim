@@ -34,6 +34,28 @@ export async function settle(work) {
   return r;
 }
 
+/**
+ * Starts the backdrop's video loop (tools/bake-backdrop.mjs) once its poster has painted, and fades it in over the
+ * poster when it plays. Reduced motion and Save-Data keep the poster.
+ */
+function backdropLoop() {
+  const el = document.getElementById('backdrop'), img = el?.querySelector('.bd-pan img');
+  if (!img || !el.dataset.loop || matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData) return;
+  const start = () => requestAnimationFrame(() => {
+    const v = document.createElement('video');
+    v.muted = v.loop = v.playsInline = v.autoplay = true;
+    v.preload = 'metadata';
+    v.setAttribute('aria-hidden', 'true');
+    v.innerHTML = '<source src="' + el.dataset.loop + '.webm" type="video/webm; codecs=av01.0.08M.08"><source src="' + el.dataset.loop + '.mp4" type="video/mp4">';
+    v.addEventListener('playing', () => v.classList.add('in'), { once: true });
+    img.after(v);
+    v.play().catch(() => v.remove());
+  });
+  if (img.complete) start();
+  else img.addEventListener('load', start, { once: true });
+}
+backdropLoop();
+
 const say = (text) => {
   hint.textContent = text;
   form.classList.toggle('bad', !!text);
