@@ -6,7 +6,8 @@
 // and must not stall on its own steps or against a neighbouring building (a prop in the way is only noted with -v).
 // Raised buildings and overhead walkable tops (canopies, decks) get the same jump. Stepped like main.js: 60 fps,
 // Physics.headroom before resolve, then the ground snap. Every outer wall is walked into from inside on every level and
-// must hold, except across a door.
+// must hold, except across a door. Every street unit's inner front (shops.js innerFront) must stay inside the unit: across
+// its width, behind the front line, above its floor and under its ceiling, with no box of zero or negative size.
 // node tools/interiors-walk-check.mjs [-v]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +27,8 @@ const { Physics, STEP } = await import('../src/world/physics.js');
 const { colliders, TOP, MESH } = await import('../src/world/colliders.js');
 const { Interiors } = await import('../src/interiors/interiors.js');
 const { drawnColliders } = await import('../src/world/drawn.js');
-const { useStorefronts } = await import('../src/interiors/types/shops.js');
+const { useStorefronts, innerFront, SHOP_H } = await import('../src/interiors/types/shops.js');
+const { shopUnits } = await import('../src/interiors/shopunits.js');
 const { GRAVITY, JUMP, GAIT } = await import('../src/player/movedata.js');
 
 const verbose = process.argv.includes('-v');
@@ -143,7 +145,7 @@ const clear = (x, y, z) => {
   return Math.hypot(p.x - x, p.z - z) < 1e-6;
 };
 
-const fails = [], counts = { floors: 0, ramps: 0, doors: 0, walls: 0, raised: 0, overhead: 0 };
+const fails = [], counts = { fronts: 0, floors: 0, ramps: 0, doors: 0, walls: 0, raised: 0, overhead: 0 };
 const at = (x, y, z) => [+x.toFixed(1), +y.toFixed(2), +z.toFixed(1)];
 const fail = (what, name, p, got) => fails.push({ what, name, at: at(...p), got: +got.toFixed(2) });
 
@@ -264,7 +266,21 @@ for (const cell of colliders.cells.values()) {
   }
 }
 
-console.log('interiors walk check: ' + counts.floors + ' floors under a floor, ' + counts.ramps + ' stairs and ramps, ' + counts.doors + ' doors, ' + counts.walls + ' walks into outer walls from inside, ' + counts.raised + ' raised buildings, ' + counts.overhead + ' overhead tops');
+const sites = new Map();
+for (const f of world.storefronts.fronts) (sites.get(f.b) || sites.set(f.b, []).get(f.b)).push(f);
+for (const fronts of sites.values()) {
+  for (const u of shopUnits(fronts)) {
+    if (u.kiosk) continue;
+    counts.fronts++;
+    for (const [a, d, y, w, h, dd] of innerFront(u, '#000')) {
+      const off = Math.max(Math.abs(a) + w / 2 - u.W / 2, dd / 2 - d, d + dd / 2 - u.D, -y, y + h - SHOP_H);
+      if (w <= 0 || h <= 0 || dd <= 0) fail('an inner front box has no size', u.f.shop.n, [u.f.x, 0, u.f.z], Math.min(w, h, dd));
+      else if (off > 0.005) fail('an inner front box leaves its unit or sits below its floor', u.f.shop.n, [u.f.x, 0, u.f.z], off);
+    }
+  }
+}
+
+console.log('interiors walk check: ' + counts.fronts + ' inner fronts, ' + counts.floors + ' floors under a floor, ' + counts.ramps + ' stairs and ramps, ' + counts.doors + ' doors, ' + counts.walls + ' walks into outer walls from inside, ' + counts.raised + ' raised buildings, ' + counts.overhead + ' overhead tops');
 const groups = new Map();
 for (const f of fails) (groups.get(f.what) || groups.set(f.what, []).get(f.what)).push(f);
 for (const [what, list] of groups) {
