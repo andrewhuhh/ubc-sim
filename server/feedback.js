@@ -4,7 +4,7 @@
 import { FEEDBACK, cleanRoom } from '../src/net/protocol.js';
 import { HttpError, json, readJson } from './http.js';
 import { requireSession, ipHash } from './session.js';
-import { requireAdmin } from './posters.js';
+import { requireAdmin } from './staff.js';
 import { ensureCode } from './social.js';
 
 const TIERS = new Set(['low', 'medium', 'high', 'ultra']);

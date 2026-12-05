@@ -15,6 +15,7 @@
 //   ADMIN_KEY=... node tools/mod-admin.mjs reverse <action id>  lifts an automatic mute or ban and clears the offences behind it
 //   ADMIN_KEY=... node tools/mod-admin.mjs confirm <action id>  makes a review a permanent ban
 //   ADMIN_KEY=... node tools/mod-admin.mjs offences [--days 7]   filter evasion: disguised names and chat, retried names
+//   ADMIN_KEY=... node tools/mod-admin.mjs role <who> <helper|mod|admin|none>   promote or demote staff (STAFF in src/net/protocol.js)
 // Durations: 30m, 12h, 7d, 2w. A ban without --for is permanent; a timeout or mute without --for lasts 1h.
 const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <command>
   find <name|code>                              who is it (recent first)
@@ -29,6 +30,7 @@ const USAGE = `usage: ADMIN_KEY=... node tools/mod-admin.mjs [--url <origin>] <c
   reverse <action id>                           undo an automatic mute or ban, clear its offences
   confirm <action id>                           make a review a permanent ban
   offences [--days 7]                           filter evasion: disguised names and chat, retried names
+  role <who> <helper|mod|admin|none>            promote or demote staff
 <who> is a friend code, an account id or an exact display name.`;
 process.on('uncaughtException', (err) => {
   console.error(/not_banned/.test(err.message) ? 'That player is not banned.' : /not_found/.test(err.message) ? 'No such player.' : err.message);
@@ -43,11 +45,12 @@ const opt = (name, flag = false) => {
 const base = (opt('--url') || 'https://ubcsim.ca').replace(/\/+$/, '');
 const span = opt('--for'), reason = opt('--reason'), days = opt('--days'), quiet = opt('--quiet', true), open = opt('--open', true);
 const [cmd, ...rest] = args;
+const role = cmd === 'role' ? rest.pop() : null;
 const arg = rest.join(' ').trim();
 const key = process.env.ADMIN_KEY;
 const UNITS = { m: 60e3, h: 3600e3, d: 86400e3, w: 7 * 86400e3 };
 const dur = span ? /^(\d+)([mhdw])$/.exec(span) : null;
-const NEEDS = ['find', 'ban', 'timeout', 'mute', 'unban', 'unmute', 'kick', 'reverse', 'confirm'];
+const NEEDS = ['find', 'ban', 'timeout', 'mute', 'unban', 'unmute', 'kick', 'reverse', 'confirm', 'role'];
 if (!key || ![...NEEDS, 'list', 'reports', 'auto', 'offences'].includes(cmd) || (NEEDS.includes(cmd) && !arg) || (span && !dur)) {
   console.error(key ? USAGE : 'Set ADMIN_KEY first.\n' + USAGE);
   process.exit(2);
@@ -117,7 +120,14 @@ if (cmd === 'find') {
   const { label, ...target } = await who(arg);
   const post = (body) => call('bans', { method: 'POST', body: JSON.stringify({ action: cmd, ...target, ...body }) });
   const name = (label || '?') + ' ' + (target.code || target.id);
-  if (cmd === 'ban') {
+  if (cmd === 'role') {
+    if (!['helper', 'mod', 'admin', 'none'].includes(role)) {
+      console.error(USAGE);
+      process.exit(2);
+    }
+    const out = await call('role', { method: 'POST', body: JSON.stringify({ ...target, role: role === 'none' ? null : role }) });
+    console.log(name + ' is now ' + (out.role || 'a player'));
+  } else if (cmd === 'ban') {
     const { ban } = await post({ ms, reason: reason || '', quiet });
     console.log('Banned ' + name + ' ' + until(ban.until) + (ban.announced ? ', announced' : ', quietly'));
     if (ban.kicked === false) console.log('Some game servers were still restarting after a deploy; the kick and announcement retry on their own every minute.');

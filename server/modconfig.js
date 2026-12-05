@@ -16,3 +16,10 @@ export const SAFE_ASNS = new Map([
   [6167, 'Verizon Wireless'],
   [20057, 'AT&T Mobility'],
 ]);
+
+/**
+ * Discord alerts (server/alerts.js): chat reports about one player go out at most once per `reportMs` (the reports in
+ * between are summed up in one message after it), a role's action cap at most once per actor per `capMs`, and a
+ * webhook call gives up after `sendMs`. Reasons and lines are cut to `textMax` characters.
+ */
+export const ALERTS = { reportMs: 10 * 60e3, capMs: 60 * 60e3, sendMs: 5000, textMax: 80 };

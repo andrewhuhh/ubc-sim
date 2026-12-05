@@ -8,9 +8,10 @@
 // also keeps the latest session's IP hash for review, and weighs double when that session came through a VPN.
 import { banAccount, liftBan, muteAccount, liftMute } from './bans.js';
 import { HttpError, json, readJson } from './http.js';
-import { requireAdmin } from './posters.js';
+import { requireRole, guard, audit } from './staff.js';
+import { autobanAlert } from './alerts.js';
 import { presence } from './social.js';
-import { CHAT_GUARD } from '../src/net/protocol.js';
+import { CHAT_GUARD, STAFF } from '../src/net/protocol.js';
 
 const MINUTE = 60e3, HOUR = 3600e3, DAY = 86400e3;
 
@@ -116,18 +117,28 @@ async function climb(env, accountId, force, now) {
   if (action === 'warn') {
     try { await presence(env).tell(accountId, { k: 'warn' }); } catch (err) { console.error('autoban warn', err); }
   }
+  if (action === 'ban' || action === 'review') {
+    const acct = await env.DB.prepare('SELECT name, code FROM accounts WHERE id = ?').bind(accountId).first();
+    await autobanAlert(env, acct, { action, ms: s.ms ?? null, score: Math.round((own + reports) * 10) / 10 });
+  }
   return { id: row.id, action, ms: s.ms ?? null };
 }
 
-/** GET /api/admin/autoban?open=1: automatic actions, newest first, with the player; open=1 keeps only reviews awaiting a decision. */
+/**
+ * GET /api/admin/autoban?open=1[&page=]: automatic actions, newest first, with the player; open=1 keeps only reviews
+ * awaiting a decision. With page, STAFF.page a page and `more` when another follows.
+ */
 export async function adminAutoban(request, env) {
-  await requireAdmin(request, env);
-  const open = new URL(request.url).searchParams.get('open') === '1';
+  await requireRole(request, env, 'reverse');
+  const q = new URL(request.url).searchParams;
+  const open = q.get('open') === '1', paged = q.has('page'), n = Math.max(0, Math.min(1000, Math.floor(Number(q.get('page')) || 0)));
+  const size = paged ? STAFF.page : 200;
   const { results } = await env.DB.prepare(
     'SELECT m.id, m.account_id, a.name, a.code, m.step, m.action, m.ms, m.score, m.reason, m.ref_id, m.at, m.reversed_at, m.confirmed_at FROM mod_actions m JOIN accounts a ON a.id = m.account_id' +
-      (open ? " WHERE m.action = 'review' AND m.reversed_at IS NULL AND m.confirmed_at IS NULL" : '') + ' ORDER BY m.id DESC LIMIT 200',
-  ).all();
-  return json({ actions: results });
+      (open ? " WHERE m.action = 'review' AND m.reversed_at IS NULL AND m.confirmed_at IS NULL" : '') + ' ORDER BY m.id DESC LIMIT ? OFFSET ?',
+  ).bind(size + 1, n * size).all();
+  const actions = results.slice(0, size);
+  return json(paged ? { actions, page: n, more: results.length > size } : { actions });
 }
 
 /**
@@ -136,11 +147,13 @@ export async function adminAutoban(request, env) {
  * review into a permanent ban.
  */
 export async function adminAutobanAct(request, env, now = Date.now()) {
-  await requireAdmin(request, env);
+  const actor = await requireRole(request, env, 'reverse');
   const body = await readJson(request);
   const m = Number.isSafeInteger(body?.id) ? await env.DB.prepare('SELECT * FROM mod_actions WHERE id = ?').bind(body.id).first() : null;
   if (!m) throw new HttpError(404, 'not_found');
   if (m.reversed_at != null) throw new HttpError(409, 'reversed');
+  const acct = await env.DB.prepare('SELECT id, role FROM accounts WHERE id = ?').bind(m.account_id).first();
+  if (body.action === 'reverse' || body.action === 'confirm') await guard(env, actor, body.action, acct, {}, now);
   if (body.action === 'reverse') {
     const later = await env.DB.prepare('SELECT 1 FROM mod_actions WHERE account_id = ? AND id > ? AND reversed_at IS NULL AND ref_id IS NOT NULL LIMIT 1').bind(m.account_id, m.id).first();
     if (!later && m.action === 'mute') await liftMute(env, m.account_id, now);
@@ -149,12 +162,14 @@ export async function adminAutobanAct(request, env, now = Date.now()) {
       env.DB.prepare('UPDATE mod_actions SET reversed_at = ? WHERE account_id = ? AND id >= ? AND reversed_at IS NULL').bind(now, m.account_id, m.id),
       env.DB.prepare('UPDATE offences SET cleared_at = ? WHERE account_id = ? AND at <= ? AND cleared_at IS NULL').bind(now, m.account_id, now),
     ]);
+    await audit(env, actor, 'reverse', m.account_id, { id: m.id, step: m.action }, now);
     return json({ reversed: m.id });
   }
   if (body.action === 'confirm') {
     if (m.action !== 'review' || m.confirmed_at != null) throw new HttpError(409, 'not_open');
     const ban = await banAccount(env, m.account_id, { ms: null, reason: 'Permanent ban for chat abuse', quiet: true, actor: 'review' }, now);
     await env.DB.prepare('UPDATE mod_actions SET confirmed_at = ? WHERE id = ?').bind(now, m.id).run();
+    await audit(env, actor, 'confirm', m.account_id, { id: m.id }, now);
     return json({ confirmed: m.id, ban });
   }
   throw new HttpError(400, 'bad_action');

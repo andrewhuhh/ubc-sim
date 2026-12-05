@@ -1,3 +1,4 @@
+import { reportAlert } from './alerts.js';
 import { SOCIAL, CHAT, cleanCode, cleanMessage } from '../src/net/protocol.js';
 import { hasSlur } from '../src/net/chatfilter.js';
 import { HttpError, json, readJson } from './http.js';
@@ -240,6 +241,7 @@ export async function postReport(request, env) {
   const detail = { about: them.id, code: them.code, name: them.name, lines, dms: dms.results.reverse().map((r) => ({ from: r.from_id === me ? 'reporter' : 'reported', body: r.body, at: r.created_at })) };
   await env.DB.prepare('INSERT INTO anomalies (account_id, kind, detail, at) VALUES (?, ?, ?, ?)').bind(me, 'chat_report', JSON.stringify(detail), now).run();
   await offend(env, them.id, 'report', { by: me }, now);
+  await reportAlert(env, them.id, now);
   return json({ ok: true }, 201);
 }
 

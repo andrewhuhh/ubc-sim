@@ -2,7 +2,7 @@ import { unlockPointer } from '../core/escape.js';
 import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
-import { CHAT, CHAT_GUARD, safeText } from './protocol.js';
+import { CHAT, CHAT_GUARD, STAFF, safeText } from './protocol.js';
 import { hasSlur, slurEvasion, hasLink, sameKey } from './chatfilter.js';
 import { account, serverNow } from './account.js';
 
@@ -54,11 +54,13 @@ function mutedLine(until) {
   return "You're muted for " + (min < 120 ? min + ' min' : Math.ceil(min / 60) + ' h');
 }
 
-/** The Dev badge staff names carry in chat and Near me. */
-export function devBadge() {
+/** The badge a staff name carries in chat and Near me (STAFF.badge: Dev, Mod or Helper), or null for a player. */
+export function staffBadge(role) {
+  const text = STAFF.badge[role];
+  if (!text) return null;
   const s = document.createElement('span');
   s.className = 'ui-badge gold dev';
-  s.textContent = 'Dev';
+  s.textContent = text;
   return s;
 }
 
@@ -246,7 +248,7 @@ export class Chat {
 
   /**
    * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from; a staff
-   * account (account.staff, from the server) gets a Dev badge, and so do your own lines when you are staff.
+   * account (account.roles, from the server) gets its role's badge, and so do your own lines when you are staff.
    */
   add(name, text, kind, id, code) {
     const li = document.createElement('li');
@@ -261,7 +263,8 @@ export class Chat {
         b.dataset.code = code;
       }
       li.append(b);
-      if (kind === 'self' ? account.role === 'admin' : code && account.staff.has(code)) li.append(' ', devBadge());
+      const badge = staffBadge(kind === 'self' ? account.role : code ? account.roles.get(code) : null);
+      if (badge) li.append(' ', badge);
       li.append(' ');
     }
     li.append(text);
