@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { PARTY } from '../../net/protocol.js';
 import { TOUCH } from '../../core/quality.js';
+import { bindings as K } from '../../core/bindings.js';
 import { icon } from '../kit/icons.js';
 import { PING, PINGS, WAYPOINT, SNAP } from './markdata.js';
 
@@ -206,6 +207,20 @@ export class Marks {
     if (msg) this.ctx.toast(msg, 1200);
   }
 
+  /** Tracks a place ({ name, x, z }): the waypoint already there, else a new one. */
+  track(p) {
+    const w = this.list.find((o) => Math.hypot(o.x - p.x, o.z - p.z) < SNAP.door + 2);
+    if (w) {
+      this.tracked = w;
+      this.ctx.toast('Tracking · ' + (w.name || p.name || 'Waypoint'), 1200);
+    } else this.add(p.x, p.z, { name: p.name || null });
+  }
+
+  /** Stops tracking: the tracked waypoint goes. */
+  untrack() {
+    if (this.tracked) this.remove(this.tracked);
+  }
+
   /** A map pick: removes the waypoint within `reach` of (x, z), else adds one where it snaps within `pull` and, in a party, pings it. */
   toggle(x, z, reach, pull = reach) {
     let hit = null, best = reach;
@@ -252,7 +267,7 @@ export class Marks {
       el.hidden = !playing;
       if (!playing) continue;
       v.set(w.x, w.y + 3, w.z).applyMatrix4(cam.matrixWorldInverse);
-      if (w === this.tracked) view = { name: w.name || 'Waypoint', icon: 'target', value: fmtDist(d), dir: Math.atan2(v.x, -v.z) };
+      if (w === this.tracked) view = { name: w.name || 'Waypoint', icon: 'target', value: fmtDist(d), dir: Math.atan2(v.x, -v.z), foot: TOUCH || !K.bound('track').length ? '' : K.hint('track') + ' Untrack' };
       const ahead = v.z < 0, ndcX = ahead ? (v.x * cam.projectionMatrix.elements[0]) / -v.z : 0, ndcY = ahead ? (v.y * cam.projectionMatrix.elements[5]) / -v.z : 0;
       let x = (ndcX + 1) * W / 2, y = (1 - ndcY) * H / 2, angle = Math.PI / 2;
       const onScreen = ahead && x > ARROW_EDGE && x < W - ARROW_RIGHT && Math.abs(ndcY) < 0.88;
