@@ -1,6 +1,7 @@
 // Magnetic snapping: turns a point the player picked (a map click, the world point a ping hit) into the place they most
 // likely meant. In order: a bus stop, a named point place (shops and activity places weigh more), the door of the
-// building under the point (else its middle), a named area or site holding it, else the point itself. Returns
+// building under the point (else its middle), the smallest named area or site holding it (not the
+// campus itself, SNAP.wide), else the point itself. Returns
 // { x, z, name, building } with name null when nothing named is near.
 import { SNAP } from './markdata.js';
 
@@ -16,7 +17,15 @@ const inRing = (p, x, z) => {
 /** ctx: { places: [{ name, x, z, kind, poly? }], physics, stops: (x, z, r) => stop | null, doors: flat [x, z, ...] } */
 export function snapper({ places, physics, stops, doors = [] }) {
   const points = places.filter((p) => !SNAP.skip.includes(p.kind) && !p.poly);
-  const areas = places.filter((p) => p.poly && p.poly.length >= 6);
+  const span = (poly) => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < poly.length; i += 2) {
+      x0 = Math.min(x0, poly[i]); x1 = Math.max(x1, poly[i]);
+      z0 = Math.min(z0, poly[i + 1]); z1 = Math.max(z1, poly[i + 1]);
+    }
+    return Math.hypot(x1 - x0, z1 - z0);
+  };
+  const areas = places.filter((p) => p.poly && p.poly.length >= 6 && !SNAP.wide.includes(p.kind)).sort((a, b) => span(a.poly) - span(b.poly));
   const door = (b, x, z) => {
     let best = null, bd = Infinity;
     for (let i = 0; i < doors.length; i += 2) {

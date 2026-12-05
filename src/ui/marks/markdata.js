@@ -25,10 +25,12 @@ export const TONE = { mine: '#ffd36b', party: '#d4a8ff', waypoint: '#35c4ff', ca
  * thin beam stays easy to hit. */
 export const WAYPOINT = { max: 8, radius: 1.4, height: 90, cone: 0.012, reach: { foot: 3.5, bike: 5, car: 7 } };
 
-/** Magnetic snapping: map radii in screen px (mouse, touch), the world radius a ping names a place within, and place
+/** Magnetic snapping: map radii in screen px (mouse, touch), the world radius a ping names a place within, how far a
+ * door may sit from its building, and place
  * weights (higher wins at a larger distance). Kinds come from world/places.js and the activity registries. */
 export const SNAP = {
   px: 18, touchPx: 28, world: 15, door: 4,
   weight: { shop: 1.5, club: 1.5, venue: 1.5, rec: 1.5, meet: 1.5, festival: 1.5, transit: 1.5 },
   skip: ['building'],
+  wide: ['campus'],
 };
