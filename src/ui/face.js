@@ -35,6 +35,12 @@ export function paintFaces(root) {
   }
 }
 
+/** For warmRoom: a portrait of look. */
+export const faceShot = (look) => () => {
+  const f = faceLook(look);
+  return f && shot(f);
+};
+
 function shot(L) {
   const av = new Avatar(L);
   av.tag.visible = false;

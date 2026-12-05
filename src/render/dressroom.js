@@ -64,10 +64,55 @@ export function draw(out, scene, cam, L) {
   swapPaint(L);
   renderer.render(scene, cam);
   restorePaint();
+  pin(renderer, scene);
   renderer.setScissorTest(false);
   const g = out.getContext('2d');
   g.clearRect(0, 0, w, h);
   g.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
+}
+
+const pinned = new Set();
+/**
+ * Keeps every program the room has drawn with. Thumbnails dispose their materials after each shot and three deletes a
+ * program along with its last material, so without this every new shot of the same kind would compile it again.
+ */
+function pin(renderer, scene) {
+  scene.traverse((o) => {
+    for (const m of [].concat(o.material || [])) {
+      const p = renderer.properties.get(m).currentProgram;
+      if (p && !pinned.has(p)) {
+        pinned.add(p);
+        p.usedTimes++;
+      }
+    }
+  });
+}
+
+/**
+ * Makes the room and compiles the programs these shots draw with, under the room's lights, in the background where
+ * the browser compiles in parallel, so the first portrait or thumbnail of each kind doesn't stall a frame. makes:
+ * functions returning a Thumbs job's { object }. Resolves when they are linked.
+ */
+export async function warmRoom(makes) {
+  const { renderer } = room(), scene = new THREE.Scene(), rig = new LightRig(), cam = new THREE.PerspectiveCamera(24, 1, 0.01, 50);
+  scene.add(rig.group);
+  const shots = [];
+  for (const make of makes) {
+    try {
+      const shot = make();
+      if (shot?.object) shots.push(shot);
+    } catch {}
+  }
+  for (const s of shots) scene.add(s.object);
+  try {
+    await renderer.compileAsync(scene, cam);
+    pin(renderer, scene);
+  } finally {
+    for (const s of shots) {
+      scene.remove(s.object);
+      s.object.userData.dispose?.();
+    }
+  }
 }
 
 /** A light rig for a preset: hemisphere, key and rim. aim(angle) turns the key light around the subject (radians, 0 = front). */
