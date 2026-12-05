@@ -65,7 +65,7 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
   chat.onName = open;
   chat.keepOpen = (to) => !!to && el.contains(to);
   chat.beforeClose = close;
-  el.addEventListener('focusout', (e) => { if (!el.hidden && !el.contains(e.relatedTarget) && e.relatedTarget !== chat.input) { close(); if (chat.isOpen && !e.relatedTarget) chat.close(); } });
+  el.addEventListener('focusout', (e) => { if (!el.hidden && e.target.isConnected && !el.contains(e.relatedTarget) && e.relatedTarget !== chat.input) { close(); if (chat.isOpen && !e.relatedTarget) chat.close(); } });
   addEventListener('pointerdown', (e) => { if (!el.hidden && !el.contains(e.target) && !e.target.closest?.('.who')) close(); }, true);
   el.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
   el.addEventListener('click', async (e) => {
@@ -78,7 +78,11 @@ export function chatMenu({ chat, social, safety, toast, profile, message }) {
       return act === 'profile' ? profile(code) : message(code);
     }
     const done = isStaff() ? await mod.act(act, code, Number(b.dataset.ms) || 0, who.name) : null;
-    if (done) return done === 'done' ? close() : who && draw();
+    if (done === 'done') return close();
+    if (done) {
+      draw();
+      return el.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+    }
     b.disabled = true;
     if (!(await safetyAct(act, code, { safety, social, toast }))) {
       const err = await social.act(act === 'accept' ? 'accept' : 'add', code);
