@@ -43,7 +43,7 @@ export const PRESETS = {
   },
 };
 
-/** The preset Auto uses until the device has a benchmark result. */
+/** The preset Auto uses until the device has a benchmark result, when the GPU probe knows nothing better. */
 export const FALLBACK = TOUCH ? 'medium' : 'high';
 
 const tierOf = (fields) => (q) => TIERS.find((t) => fields.every((k) => PRESETS[t][k] === q[k])) || q.tier;
@@ -80,9 +80,22 @@ export function graphicsSave() {
 /** ?quality=<tier> pins a preset with no overrides, for profiling. */
 export const PINNED = TIERS.includes(query.get('quality')) ? query.get('quality') : null;
 
-/** The tier a save resolves to: the chosen preset, else Auto's benchmark result, else the device fallback. */
+/** The tier a save resolves to: the chosen preset, else Auto's benchmark result, else the GPU probe's tier, else the device fallback. */
+let probed = null;
+
 export function resolvedTier(g = graphicsSave()) {
-  return PINNED || (g.preset !== 'auto' ? g.preset : g.bench?.tier || FALLBACK);
+  return PINNED || (g.preset !== 'auto' ? g.preset : g.bench?.tier || probed || FALLBACK);
+}
+
+/**
+ * Sets the tier Auto uses before the device has a benchmark (core/gpuprobe.js, from the shell) and re-resolves
+ * QUALITY and BOOT in place. Only before the renderer and world exist: nothing has read the baked fields yet.
+ */
+export function setProbedTier(tier) {
+  probed = TIERS.includes(tier) ? tier : null;
+  const q = resolveQuality();
+  Object.assign(QUALITY, q);
+  Object.assign(BOOT, q);
 }
 
 /** The QUALITY a save resolves to: its tier's preset with the save's overrides on top. */
