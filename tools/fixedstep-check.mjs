@@ -28,6 +28,7 @@ const src = (p) => import(pathToFileURL(path.join(ROOT, 'src', p)).href);
 const THREE = await import(THREE_URL);
 const { FixedStep, Track, STEP, MAX_STEPS } = await src('core/fixedstep.js');
 const { Traverse } = await src('player/traverse.js');
+const { GAIT } = await src('player/movedata.js');
 const { Driving } = await src('player/driving.js');
 const { Balls } = await src('combat/ballistics.js');
 const { DRIVE } = await src('world/vehicledata.js');
@@ -362,6 +363,31 @@ check('sprint builds like a car pulling away: walking pace at once, then quick g
     const g1 = at(1) - at(0.5), g2 = at(1.5) - at(1), g3 = at(2) - at(1.5);
     assert.ok(g1 > g2 && g2 > g3 && g3 > 0, 'gains taper: ' + [g1, g2, g3].map((g) => g.toFixed(2)));
     assert.ok(at(5) > G.sprint * 0.98 && at(6) <= G.sprint + 1e-9, 'settles at top speed');
+  }
+});
+
+check('outfit perks: Bolt and Web Slinger raise top speed, Web Slinger air control, none in a competitive mode', () => {
+  for (const fun of [false, true]) {
+    const base = GAIT[fun ? 'fun' : 'normal'];
+    const top = (outfit, statFree = false) => {
+      const { P, trav } = world();
+      Object.assign(trav.ctx.settings, { fun });
+      Object.assign(trav.ctx, { outfit: () => outfit, statFree: () => statFree });
+      for (let i = 0; i < 6 * 60; i++) trav.groundStep(STEP, 0, trav.gait.sprint, grip, trav.gait.walk, true);
+      return Math.hypot(P.vel.x, P.vel.z);
+    };
+    const air = (outfit) => {
+      const { P, trav } = world();
+      Object.assign(trav.ctx, { outfit: () => outfit, statFree: () => false });
+      P.grounded = false;
+      trav.steer(STEP, 0, 100, true);
+      return P.vel.z;
+    };
+    assert.ok(Math.abs(top('none') - base.sprint) < 0.2, 'casual: ' + top('none'));
+    assert.ok(Math.abs(top('bolt') / top('none') - 1.6) < 0.01, 'bolt +60%: ' + top('bolt'));
+    assert.ok(Math.abs(top('web') / top('none') - 1.2) < 0.01, 'web +20%: ' + top('web'));
+    assert.ok(Math.abs(top('bolt', true) - top('none')) < 1e-9, 'stat-free');
+    assert.ok(Math.abs(air('web') / air('none') - 1.4) < 1e-9 && air('bolt') === air('none'), 'web air control +40%');
   }
 });
 

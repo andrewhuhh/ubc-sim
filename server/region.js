@@ -4,6 +4,7 @@ import { hasSlur } from '../src/net/chatfilter.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { PAINTBALL_OPEN } from '../src/core/flags.js';
 import { GAIT, SLIDE, BIKE, BOOST, TERMINAL, WALLRUN } from '../src/player/movedata.js';
+import { PERK_TOP } from '../src/player/outfitdata.js';
 import { TOP_SPEED } from '../src/world/vehicledata.js';
 import { grant } from './econ.js';
 import { logAnomaly, closetFit } from './save.js';
@@ -23,10 +24,11 @@ const BOUND = 1e5;
 const BURST = 80;
 const RATE = 40;
 
-const FOOT = Math.max(GAIT.fun.sprint, GAIT.fun.roll, SLIDE.cap);
+const FOOT = Math.max(GAIT.fun.sprint * PERK_TOP, GAIT.fun.roll, SLIDE.cap);
 /**
  * Top horizontal speed per movement mode, in m/s, from the movement and vehicle configs; the region can't tell fun mode
- * from normal, so each takes the faster gait. Air keeps whatever speed the player left the ground with.
+ * from normal, so each takes the faster gait, and it can't tell the outfit (the wardrobe is the client's), so on foot it
+ * allows the fastest outfit perk (outfitdata.js PERK_TOP). Air keeps whatever speed the player left the ground with.
  */
 const TOP = { idle: FOOT, walk: FOOT, climb: FOOT, swim: Math.max(GAIT.fun.stroke, GAIT.normal.stroke), ride: BIKE.sprint * BIKE.boost * BIKE.downhill, sit: TOP_SPEED, drive: TOP_SPEED, study: FOOT, wallrun: WALLRUN.cap + WALLRUN.boost };
 TOP.air = Math.max(BOOST.zero, ...Object.values(TOP));
