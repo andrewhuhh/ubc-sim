@@ -172,20 +172,25 @@ export class Physics {
   resolve(pos, r, height, pass = null) {
     let hit = null;
     const sx = pos.x, sz = pos.z;
-    // A closed building pushes anyone out. An open one (its interior streamed in) keeps its outer wall against whoever
-    // started this step outside it or still on its threshold, except across a door; further in, the interior's own walls
-    // take over.
+    // A closed building pushes anyone out. An open one (its interior streamed in) keeps its outer wall, except across a
+    // door, on the side the step started: whoever started outside stays out, whoever started inside on its threshold
+    // stays in; further in, the interior's own walls take over. Inside an open building its interior rules, so a closed
+    // neighbour whose footprint overlaps it doesn't throw the walker out to its own nearest wall.
+    const host = this.openAt(sx, sz, pos.y);
     const wall = (b) => {
       if (pos.y >= b.top - STEP || pos.y + height <= b.m) return false;
-      if (b.open && this.contains(b, sx, sz) && this.closest(b, sx, sz)[2] > THRESHOLD * THRESHOLD) return false;
+      if (host && !b.open && this.contains(host, pos.x, pos.z)) return false;
+      const keep = !!b.open && this.contains(b, sx, sz);
+      if (keep && this.closest(b, sx, sz)[2] > THRESHOLD * THRESHOLD) return false;
       const [cx, cz, d2] = this.closest(b, pos.x, pos.z);
       const inside = this.contains(b, pos.x, pos.z);
-      if (!inside && d2 >= r * r) return false;
+      if (inside === keep && d2 >= r * r) return false;
       if (b.open && this.doorway(b, cx, cz, pos.y)) return false;
       const d = Math.sqrt(d2);
       if (d < 1e-6) return false;
-      const nx = inside ? (cx - pos.x) / d : (pos.x - cx) / d;
-      const nz = inside ? (cz - pos.z) / d : (pos.z - cz) / d;
+      const k = inside === keep ? 1 : -1;
+      const nx = (k * (pos.x - cx)) / d;
+      const nz = (k * (pos.z - cz)) / d;
       pos.x = cx + nx * r;
       pos.z = cz + nz * r;
       hit = { b, nx, nz };
@@ -203,6 +208,13 @@ export class Physics {
       if (!moved) break;
     }
     this.query(pos.x - r, pos.z - r, pos.x + r, pos.z + r, (b) => { if (b.open && this.contains(b, pos.x, pos.z)) wall(b); });
+    return hit;
+  }
+
+  /** The open building whose footprint holds (x, z) below its roof, or null. */
+  openAt(x, z, y) {
+    let hit = null;
+    this.query(x, z, x, z, (b) => { if (!hit && b.open && y < b.top - STEP && this.contains(b, x, z)) hit = b; });
     return hit;
   }
 

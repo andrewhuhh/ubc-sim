@@ -1,10 +1,12 @@
-// Interiors walk check: floors, roofs and decks are solid from below, and doors can be walked into. The real world is
-// built (buildings, landmarks, storefronts) and every walk-in interior is opened in turn. Under every floor that has
-// another floor above it, a fun-mode jump plus double jump and a normal jump must land back on the same floor, and walking
-// up and down every staircase and ramp must end where it did without the head check. Every door is walked into straight
-// on at 3, 6.5 and 14 m/s, centred and a quarter of its width either side, and must not stall on its own steps or
-// against a neighbouring building (a prop in the way is only noted with -v). Raised buildings and overhead walkable tops
-// (canopies, decks) get the same jump. Stepped like main.js: 60 fps, Physics.headroom before resolve, then the ground snap.
+// Interiors walk check: floors, roofs and decks are solid from below, doors can be walked into, and outer walls hold
+// from inside. The real world is built (buildings, landmarks, storefronts) and every walk-in interior is opened in
+// turn. Under every floor that has another floor above it, a fun-mode jump plus double jump and a normal jump must land
+// back on the same floor, and walking up and down every staircase and ramp must end where it did without the head
+// check. Every door is walked into straight on at 3, 6.5 and 14 m/s, centred and a quarter of its width either side,
+// and must not stall on its own steps or against a neighbouring building (a prop in the way is only noted with -v).
+// Raised buildings and overhead walkable tops (canopies, decks) get the same jump. Stepped like main.js: 60 fps,
+// Physics.headroom before resolve, then the ground snap. Every outer wall is walked into from inside on every level and
+// must hold, except across a door.
 // node tools/interiors-walk-check.mjs [-v]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -106,6 +108,31 @@ function approach(x0, z0, vx, vz, done) {
   return pos;
 }
 
+// Walk at velocity (vx, vz) from inside rec for a second, stepped like approach. Returns how it got out, or null.
+function leave(rec, x0, y0, z0, vx, vz) {
+  const pos = new THREE.Vector3(x0, y0, z0), sub = Math.min(8, Math.ceil((Math.hypot(vx, vz) * DT) / 0.3) || 1);
+  let vy = 0;
+  for (let t = 0; t < 1; t += DT) {
+    const fromY = pos.y;
+    vy -= GRAVITY * DT;
+    for (let i = 0; i < sub; i++) {
+      const bx = pos.x, bz = pos.z;
+      pos.x += (vx * DT) / sub;
+      pos.z += (vz * DT) / sub;
+      pos.y += (vy * DT) / sub;
+      physics.resolve(pos, R, TALL);
+      if (Math.hypot(pos.x - bx, pos.z - bz) > 1) return 'a step inside threw the walker over 1 m';
+      if (!physics.contains(rec, pos.x, pos.z)) {
+        const [cx, cz] = physics.closest(rec, pos.x, pos.z);
+        return physics.doorway(rec, cx, cz, pos.y) ? null : 'walked out through an outer wall from inside';
+      }
+    }
+    const g = physics.groundAt(pos.x, pos.z, Math.max(pos.y, fromY), terrain(pos.x, pos.z));
+    if (pos.y <= g || pos.y - g < 0.25) { pos.y = g; vy = 0; }
+  }
+  return null;
+}
+
 // Whether a walker fits standing at (x, y, z).
 const clear = (x, y, z) => {
   const p = new THREE.Vector3(x, y, z);
@@ -113,14 +140,14 @@ const clear = (x, y, z) => {
   return Math.hypot(p.x - x, p.z - z) < 1e-6;
 };
 
-const fails = [], counts = { floors: 0, ramps: 0, doors: 0, raised: 0, overhead: 0 };
+const fails = [], counts = { floors: 0, ramps: 0, doors: 0, walls: 0, raised: 0, overhead: 0 };
 const at = (x, y, z) => [+x.toFixed(1), +y.toFixed(2), +z.toFixed(1)];
 const fail = (what, name, p, got) => fails.push({ what, name, at: at(...p), got: +got.toFixed(2) });
 
 for (const rec of physics.list) {
   const e = interiors.entry(rec);
   if (!e) continue;
-  interiors.openEntry(e);
+  interiors.openEntry(e, true);
   const st = interiors.open.get(rec);
   if (!st) continue;
   const Rm = st.room, name = e.name || rec.name || 'building';
@@ -174,6 +201,30 @@ for (const rec of physics.list) {
       }
     }
   }
+  // Outer walls hold from inside: on every level, a walker 1.2 m in from every 2 m of wall walks straight into it at 3
+  // and 6.5 m/s for a second. It must end inside unless it crossed by a door, and no step may move it more than 1 m (a
+  // wall or a neighbouring footprint throwing it elsewhere).
+  for (const ring of rec.rings.slice(0, 1)) {
+    for (let k = 0; k < ring.length; k += 2) {
+      const ax = ring[k], az = ring[k + 1], bx = ring[(k + 2) % ring.length], bz = ring[(k + 3) % ring.length], len = Math.hypot(bx - ax, bz - az);
+      for (let u = 1; u < len - 1; u += 2) {
+        const px = ax + ((bx - ax) * u) / len, pz = az + ((bz - az) * u) / len;
+        let nx = -(bz - az) / len, nz = (bx - ax) / len;
+        if (!physics.contains(rec, px + nx * 0.5, pz + nz * 0.5)) { nx = -nx; nz = -nz; }
+        if (physics.doorway(rec, px, pz, st.y + 1)) continue;
+        const sx = px + nx * 1.2, sz = pz + nz * 1.2;
+        for (const lv of Rm.levels) {
+          const y = physics.groundAt(sx, sz, st.y + lv + 0.3, terrain(sx, sz));
+          if (Math.abs(y - st.y - lv) > 0.1 || !clear(sx, y, sz)) continue;
+          for (const v of [3, 6.5]) {
+            counts.walls++;
+            const out = leave(rec, sx, y, sz, -nx * v, -nz * v);
+            if (out) fail(out, name, [px, y, pz], v);
+          }
+        }
+      }
+    }
+  }
   interiors.close(st);
 }
 
@@ -208,7 +259,7 @@ for (const cell of colliders.cells.values()) {
   }
 }
 
-console.log('interiors walk check: ' + counts.floors + ' floors under a floor, ' + counts.ramps + ' stairs and ramps, ' + counts.doors + ' doors, ' + counts.raised + ' raised buildings, ' + counts.overhead + ' overhead tops');
+console.log('interiors walk check: ' + counts.floors + ' floors under a floor, ' + counts.ramps + ' stairs and ramps, ' + counts.doors + ' doors, ' + counts.walls + ' walks into outer walls from inside, ' + counts.raised + ' raised buildings, ' + counts.overhead + ' overhead tops');
 const groups = new Map();
 for (const f of fails) (groups.get(f.what) || groups.set(f.what, []).get(f.what)).push(f);
 for (const [what, list] of groups) {
