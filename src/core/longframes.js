@@ -1,6 +1,8 @@
 // Long-frame telemetry: every session (SAMPLE) reports frames of 200 ms or more to /api/perf (server/perf.js),
 // with the script the browser blames (long-animation-frame where supported, else only the frame time), what the player
-// was doing, the build and the quality tier. Batched, at most a few posts a session, and never from localhost.
+// was doing, the build and the quality tier. Batched, at most a few posts a session, and never from localhost. laps also
+// carries the frame's script time (js), style and layout (sl) and the JS heap, to tell a frame that ran long from one
+// that waited on something outside script (GC, the GPU).
 import { build } from './version.js';
 
 const SAMPLE = 1, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6;
@@ -16,19 +18,24 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, gpu = ''
   const queue = [], t0 = performance.now();
   let posts = 0, hiddenAt = -Infinity;
   document.addEventListener('visibilitychange', () => { hiddenAt = performance.now(); });
-  const add = (ms, block, s, start) => {
+  const add = (ms, block, s, start, own = '') => {
     if (document.hidden || start - hiddenAt < 1000 || posts >= MAX_POSTS) return;
-    queue.push({ start, ms: Math.round(ms), block: Math.round(block), script: (s?.sourceURL || '').split('/').pop().split('?')[0].slice(0, 80), fn: (s?.sourceFunctionName || '').slice(0, 80), inv: (s?.invoker || s?.invokerType || '').slice(0, 80), state: state(), t: Math.round((start - t0) / 1000) });
+    const heap = performance.memory?.usedJSHeapSize;
+    queue.push({ start, own: own + (heap ? ' heap ' + Math.round(heap / 1048576) + 'MB' : ''), ms: Math.round(ms), block: Math.round(block), script: (s?.sourceURL || '').split('/').pop().split('?')[0].slice(0, 80), fn: (s?.sourceFunctionName || '').slice(0, 80), inv: (s?.invoker || s?.invokerType || '').slice(0, 80), state: state(), t: Math.round((start - t0) / 1000) });
     if (queue.length >= BATCH) flush();
   };
   const laps = (f) => {
-    const h = hitch(f.start, f.start + f.ms), top = h?.top?.slice(0, 3) || [];
+    const h = hitch(f.start, f.start + f.ms), top = h?.top?.slice(0, 3) || [], own = f.own.trim();
     delete f.start;
-    if (!h) return;
+    delete f.own;
+    if (!h) {
+      if (own) f.laps = own.slice(0, 80);
+      return;
+    }
     f.lap = top[0]?.[0] || '';
     const mb = (b) => (b / 1048576).toFixed(1) + 'MB';
     f.gl = ((h.made?.length ? h.made.join(' ') + ' ' : '') + (h.upload ? 'tex ' + mb(h.upload.tex) + ' buf ' + mb(h.upload.buf) : '')).trim().slice(0, 160);
-    f.laps = ('work ' + h.work + ' out ' + h.outside + (top.length ? ': ' + top.map(([n, v]) => n + ' ' + Math.round(v)).join(', ') : '') + (h.shaders ? ' +' + h.shaders + ' programs' : '')).slice(0, 80);
+    f.laps = ('work ' + h.work + ' out ' + h.outside + (own ? ' ' + own : '') + (top.length ? ': ' + top.map(([n, v]) => n + ' ' + Math.round(v)).join(', ') : '') + (h.shaders ? ' +' + h.shaders + ' programs' : '')).slice(0, 80);
   };
   const flush = () => {
     if (!queue.length || posts >= MAX_POSTS) return;
@@ -42,7 +49,8 @@ export function watchLongFrames({ state, tier, dev, hitch = () => null, gpu = ''
       for (const e of list.getEntries()) {
         if (e.duration < MIN_MS) continue;
         const top = [...e.scripts].sort((a, b) => b.duration - a.duration)[0];
-        add(e.duration, e.blockingDuration, top, e.startTime);
+        const js = e.scripts.reduce((t, s) => t + s.duration, 0), sl = e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0;
+        add(e.duration, e.blockingDuration, top, e.startTime, 'js ' + Math.round(js) + ' sl ' + Math.round(sl));
       }
     }).observe({ type: 'long-animation-frame' });
   } else {
