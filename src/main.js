@@ -1027,11 +1027,13 @@ function step(dt) {
   const radius = P.riding ? 0.5 : 0.36, sub = Math.min(8, Math.ceil((Math.hypot(P.vel.x, P.vel.z) * dt) / MAX_MOVE) || 1);
   let hit = null;
   for (let i = 0; i < sub; i++) {
+    const fromY = P.pos.y;
     P.pos.x += (P.vel.x * dt) / sub;
     P.pos.z += (P.vel.z * dt) / sub;
     P.pos.y += (P.vel.y * dt) / sub;
     P.pos.x = Math.max(minX + 5, Math.min(maxX - 5, P.pos.x));
     P.pos.z = Math.max(minZ + 5, Math.min(maxZ - 5, P.pos.z));
+    trav.headroom(fromY);
     if (!trav.mantle) hit = physics.resolve(P.pos, radius, P.riding ? 1.7 : trav.height(), P.riding ? smash : null) || hit;
   }
   const brushed = props.brush(P.riding ? 'bike' : 'foot', P.pos.x, P.pos.y, P.pos.z, radius, Math.hypot(P.vel.x, P.vel.z), dt);
