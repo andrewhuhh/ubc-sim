@@ -3,6 +3,7 @@ import { paintMaterial } from '../render/paint.js';
 import { withGlass } from '../render/glass.js';
 import { addEmitter } from '../render/emitters.js';
 import { pointInRing } from '../world/physics.js';
+import { colliders } from '../world/colliders.js';
 import { heightAt, baseOf } from '../world/terrain.js';
 import { Acc, box, geometryFrom, TRIM_ATTRS } from './buildkit.js';
 import { classify, TEMPLATES } from './storetypes.js';
@@ -17,7 +18,7 @@ const WIDE = { aisles: 9, pharmacy: 8, bank: 6.5, dining: 6, pub: 6, hotpot: 7.5
 const REACH = 25;
 const CELL_W = 512, CELL_H = 96, COLS = 4;
 const SIGN_ATTRS = { position: 3, normal: 3, color: 3, uv: 2 };
-const PLATES = 7;
+const PLATES = 6;
 
 function nearestEdges(b, x, z) {
   const p = b.p, n = p.length / 2, out = [];
@@ -420,14 +421,20 @@ export function addStorefronts({ data, group }) {
   for (const [b, list] of halls) {
     const d = entranceOf(data, b, list);
     if (!d) continue;
-    const N = [d.nx, 0, d.nz];
-    list.forEach((it, k) => {
-      const col = Math.floor(k / PLATES), side = col % 2 ? -1 : 1, um = side * (1.95 + Math.floor(col / 2) * 1.5), y = d.g + 2.3 - (k % PLATES) * 0.3;
-      const P = (u, dd, yy) => [d.x + d.ux * u + d.nx * dd, yy, d.z + d.uz * u + d.nz * dd];
-      box(frame, d.x + d.ux * um + d.nx * 0.05, d.z + d.uz * um + d.nz * 0.05, d.ux, d.uz, y - 0.135, y + 0.135, 0.7, 0.05, dark);
-      textured(it, P(um - 0.65, 0.105, y - 0.12), P(um + 0.65, 0.105, y - 0.12), P(um + 0.65, 0.105, y + 0.12), P(um - 0.65, 0.105, y + 0.12), N);
-      it.sign = { x: d.x + d.ux * um, z: d.z + d.uz * um };
-    });
+    for (let col = 0; col * PLATES < list.length; col++) {
+      const side = col % 2 ? -1 : 1, um = side * (3.4 + Math.floor(col / 2) * 1.9), out = 1.4, rows = list.slice(col * PLATES, (col + 1) * PLATES);
+      const tx = d.x + d.ux * um + d.nx * out, tz = d.z + d.uz * um + d.nz * out, g0 = heightAt(tx, tz), top = g0 + 0.45 + rows.length * 0.3;
+      box(frame, tx, tz, d.ux, d.uz, g0 - 0.3, top + 0.1, 0.78, 0.06, dark);
+      colliders.obb(tx, tz, d.ux, d.uz, 0.78, 0.08, g0 - 0.3, top + 0.1, undefined, 'storefronts');
+      rows.forEach((it, k) => {
+        const y = top - 0.15 - k * 0.3;
+        for (const f of [1, -1]) {
+          const P = (u, yy) => [tx + d.ux * u * f + d.nx * 0.065 * f, yy, tz + d.uz * u * f + d.nz * 0.065 * f];
+          textured(it, P(-0.65, y - 0.12), P(0.65, y - 0.12), P(0.65, y + 0.12), P(-0.65, y + 0.12), [d.nx * f, 0, d.nz * f]);
+        }
+        it.sign = { x: tx, z: tz };
+      });
+    }
   }
   const frameMat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
   const [inDay, inLit] = interiorTexture();
