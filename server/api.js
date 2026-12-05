@@ -12,6 +12,7 @@ import { getStudy, postStudy } from './study.js';
 import { raceBoard } from './raceboard.js';
 import { fishRecords } from './fishboard.js';
 import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
+import { postPerf, adminPerf } from './perf.js';
 
 /** POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. */
 async function session(request, env) {
@@ -87,6 +88,8 @@ const ROUTES = {
   'GET /api/posters': listPosters,
   'POST /api/posters': placePoster,
   'GET /api/admin/posters': adminList,
+  'POST /api/perf': postPerf,
+  'GET /api/admin/perf': adminPerf,
 };
 
 export async function handleApi(request, env) {
