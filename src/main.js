@@ -431,7 +431,7 @@ const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(r
 bike.pos.y = heightAt(bike.pos.x, bike.pos.z) + GROUND;
 physics.resolve(bike.pos, 0.6, 1.2);
 const paintball = new Paintball({
-  scene, camera, canvas, cam, player: P, avatar, physics, buildings: world.buildings, roads: data.roads, areas: data.areas, open: openGround, sound, toast,
+  scene, camera, canvas, cam, player: P, avatar, physics, buildings: world.buildings, roads: data.roads, areas: data.areas, open: openGround, sound, toast, tips,
   look: () => avatar.look,
   aimMode: () => settings.aim,
   state: () => state,
@@ -736,7 +736,7 @@ addEventListener('keydown', (e) => {
     else if (!P.riding && state === 'play') drive.ride();
   }
   if (K.is(e, 'bike')) callBike();
-  if (K.is(e, 'view')) {
+  if (K.is(e, 'view') && !paintball.firstPerson) {
     if (rig.indoors) toast('Indoors: first person only', 1200);
     else if (meets.locked) toast('First person for the race', 1200);
     else {
@@ -765,7 +765,7 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'unstuck')) trav.unstuck();
   if (K.is(e, 'hold')) carry.toggle();
-  if (K.is(e, 'wave')) emotes.play('wave');
+  if (K.is(e, 'wave') && !paintball.firstPerson) emotes.play('wave');
   if (K.is(e, 'ready') && (meets.toggleReady() || lines.toggleReady())) return;
   if (K.is(e, 'flashlight')) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
