@@ -4,10 +4,12 @@ import { colliders, POST } from './colliders.js';
 import { pointInRing } from './physics.js';
 import { paintTiles, drapeLater } from './painttiles.js';
 import { QUALITY } from '../core/quality.js';
+import { DECAL_LIFT, DECAL_OFFSET } from './groundlayers.js';
+import { depthOffset } from '../render/depthoffset.js';
 
 const TILE = 512;
 const GROUP = 'parking';
-const LINE = 0.124, LW = 0.1;
+const LINE = DECAL_LIFT.parking, LW = 0.1;
 const BAY = 2.7, DEPTH = 5.2, PARALLEL = 6.4, PDEPTH = 2.4;
 const C = {
   line: new THREE.Color('#e9e8e2'), stop: new THREE.Color('#a9a69e'), concrete: new THREE.Color('#a3a19b'), header: new THREE.Color('#8f8d88'),
@@ -151,7 +153,7 @@ export function addParking({ data, group, paint, drape }) {
     colliders.cyl(px, pz, 0.08, y - 0.1, y + 2.4, POST, GROUP);
   });
 
-  const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mat = depthOffset(paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: DECAL_OFFSET.paint, polygonOffsetUnits: DECAL_OFFSET.paint })));
   const show = paintTiles(tiles, { mat, name: 'parking', group, own, drape });
 
   let fx = Infinity, fz = Infinity, rev = -1;

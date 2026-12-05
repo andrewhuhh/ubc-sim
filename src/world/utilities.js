@@ -4,8 +4,11 @@ import { colliders, POST } from './colliders.js';
 import { paintTiles, drapeLater } from './painttiles.js';
 import { TOUCH } from '../core/quality.js';
 import { KINDS, addAnchor } from './anchors.js';
+import { DECAL_LIFT, DECAL_OFFSET } from './groundlayers.js';
+import { depthOffset } from '../render/depthoffset.js';
 
 const TILE = 512;
+const GRAVEL = DECAL_LIFT.gravel;
 const GROUP = 'utilities';
 const NEAR = TOUCH ? 120 : 220, FAR = TOUCH ? 350 : 700;
 const POLE_H = KINDS.pole.h, TOWER_H = KINDS.tower.h;
@@ -140,7 +143,7 @@ export function addUtilities({ data, group, paint, drape }) {
     cx /= m; cz /= m;
     const T = tileAt(cx, cz);
     T.at.push([cx, cz, NEAR]);
-    for (let i = 1; i + 1 < m; i++) T.d.poly([[ring[0], 0.115, ring[1]], [ring[i * 2], 0.115, ring[i * 2 + 1]], [ring[i * 2 + 2], 0.115, ring[i * 2 + 3]]], UP, C.gravel);
+    for (let i = 1; i + 1 < m; i++) T.d.poly([[ring[0], GRAVEL, ring[1]], [ring[i * 2], GRAVEL, ring[i * 2 + 1]], [ring[i * 2 + 2], GRAVEL, ring[i * 2 + 3]]], UP, C.gravel);
     for (let i = 0; i < m; i++) {
       const ax = ring[i * 2], az = ring[i * 2 + 1], bx = ring[((i + 1) % m) * 2], bz = ring[((i + 1) % m) * 2 + 1], l = Math.hypot(bx - ax, bz - az);
       if (l < 0.3) continue;
@@ -182,7 +185,7 @@ export function addUtilities({ data, group, paint, drape }) {
     T.at.push([x, z, NEAR * 0.4]);
   });
 
-  const mat = paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mat = depthOffset(paint(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: DECAL_OFFSET.pad, polygonOffsetUnits: DECAL_OFFSET.pad })));
   const show = paintTiles(tiles, { mat, name: 'utilities', group, own, drape });
   let fx = Infinity, fz = Infinity;
   return {

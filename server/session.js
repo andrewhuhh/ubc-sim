@@ -79,7 +79,13 @@ export async function createGuest(env, now = Date.now()) {
 /** @returns {Promise<import('../src/net/protocol.js').Account | null>} */
 /** The account as its owner sees it; `vpn` (the session's network, server/vpn.js) sets when its chat limits end. */
 export async function loadAccount(env, id, vpn = false) {
-  const row = await env.DB.prepare('SELECT id, email, name, look, created_at, name_changed_at, name_changes FROM accounts WHERE id = ?').bind(id).first();
+  const row = await env.DB.prepare('SELECT id, email, name, look, created_at, name_changed_at, name_changes, role FROM accounts WHERE id = ?').bind(id).first();
   if (!row) return null;
-  return { id: row.id, name: row.name, look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row), chatOpenAt: chatOpenAt(row, vpn) };
+  return { id: row.id, name: row.name, look: row.look ? JSON.parse(row.look) : null, email: row.email, renameAt: renameAt(row), chatOpenAt: chatOpenAt(row, vpn), ...(row.role ? { role: row.role } : {}) };
+}
+
+/** The friend codes of staff accounts (accounts.role 'admin'), which every client badges as Dev. */
+export async function staffCodes(env) {
+  const { results } = await env.DB.prepare("SELECT code FROM accounts WHERE role = 'admin' AND code IS NOT NULL").all();
+  return results.map((r) => r.code);
 }

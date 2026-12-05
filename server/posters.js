@@ -209,10 +209,22 @@ async function report(request, env, id, now = Date.now()) {
   return json({ ok: true }, 201);
 }
 
-/** Admin calls need `Authorization: Bearer <ADMIN_KEY>`; without the secret set, or with a wrong key, they don't exist. */
+/**
+ * Admin calls need `Authorization: Bearer <ADMIN_KEY>` (scripts) or the session of an account whose role is 'admin'
+ * (accounts.role, set in D1 only). A wrong key, or no key and no session, finds nothing (404); any other session gets
+ * 403. Resolves with the actor that bans and logs record: 'key', or the admin's account id.
+ */
 export async function requireAdmin(request, env) {
   const key = env.ADMIN_KEY, got = /^Bearer (.{16,200})$/.exec(request.headers.get('Authorization') || '')?.[1];
-  if (!key || !got || (await sha256(got)) !== (await sha256(key))) throw new HttpError(404, 'not_found');
+  if (got) {
+    if (!key || (await sha256(got)) !== (await sha256(key))) throw new HttpError(404, 'not_found');
+    return 'key';
+  }
+  const s = await findSession(env, request);
+  if (!s) throw new HttpError(404, 'not_found');
+  const row = !s.ban && (await env.DB.prepare('SELECT role FROM accounts WHERE id = ?').bind(s.accountId).first());
+  if (row?.role !== 'admin') throw new HttpError(403, 'forbidden');
+  return s.accountId;
 }
 
 /** GET /api/admin/posters: every poster with a report or hidden, worst first, with its owner and its reports. */
@@ -234,13 +246,14 @@ async function adminImage(request, env, id) {
 
 /** POST /api/admin/posters/:id { action: 'remove' | 'restore' }: removes a poster for good, or puts a hidden one back with its report count cleared (past reporters can't report it again). */
 async function adminAct(request, env, id) {
-  await requireAdmin(request, env);
+  const actor = await requireAdmin(request, env);
   const { action } = await readJson(request);
   const sql = action === 'remove' ? "UPDATE posters SET status = 'removed', image = NULL WHERE id = ? AND status IN ('live', 'hidden')"
     : action === 'restore' ? "UPDATE posters SET status = 'live', reports = 0 WHERE id = ? AND status IN ('live', 'hidden') AND image IS NOT NULL" : null;
   if (!sql) throw new HttpError(400, 'bad_action');
   const r = await env.DB.prepare(sql).bind(id).run();
   if (!r.meta.changes) throw new HttpError(404, 'not_found');
+  console.log('admin poster', action, id, 'by', actor);
   return json({ ok: true });
 }
 

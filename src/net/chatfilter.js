@@ -52,8 +52,8 @@ function scan(text, re) {
   const ws = words(text), spans = [];
   for (let k = 0; k < ws.length; k++) {
     const w = ws[k];
-    if (w.i.length > 1) {
-      if (matches(re, w.i, w.l)) spans.push([w.start, w.end]);
+    if (w.i.length !== 1) {
+      if (w.i.length > 1 && matches(re, w.i, w.l)) spans.push([w.start, w.end]);
       continue;
     }
     let j = k;

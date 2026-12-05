@@ -2,8 +2,9 @@ import { env, runInDurableObject } from 'cloudflare:test';
 import { describe, it, expect } from 'vitest';
 import worker from '../index.js';
 import { client, established } from './helpers.js';
-import { SESSION_COOKIE, RT, CHAT, regionName } from '../../src/net/protocol.js';
-import { hasSlur, maskProfanity } from '../../src/net/chatfilter.js';
+import { SESSION_COOKIE, RT, CHAT, regionName, safeText } from '../../src/net/protocol.js';
+import { hasSlur, maskProfanity, slurEvasion } from '../../src/net/chatfilter.js';
+import { nameVerdict } from '../../src/net/namefilter.js';
 
 const ORIGIN = 'https://ubcsim.test';
 const until = async (fn, ms = 2000) => {
@@ -81,6 +82,32 @@ describe('profanity mask (client)', () => {
     expect(maskProfanity('assess the class, then shit')).toBe('assess the class, then s***');
     expect(maskProfanity('')).toBe('');
     expect(maskProfanity('nice cocktail')).toBe('nice cocktail');
+  });
+});
+
+const EMOTICONS = [':)', ':(', ':D', ';)', ':P', ':/', '<3', ':-)', 'xD', '^_^', '...', '?!', '!!!', '\u{1F600}', 'ok :)', ':( sad', 'f u c k :)', ':) f u c k'];
+
+describe('emoticons', () => {
+  it('pass every chat filter without hanging', () => {
+    for (const t of EMOTICONS.map((t) => safeText(t))) {
+      expect(hasSlur(t), t).toBe(false);
+      expect(slurEvasion(t), t).toBe(false);
+      if (!/f u c k/.test(t)) {
+        expect(maskProfanity(t), t).toBe(t);
+        expect(nameVerdict(t), t).toBe(null);
+      }
+    }
+    expect(maskProfanity('f u c k :)')).toBe('f * * * :)');
+    expect(maskProfanity(':) f u c k')).toBe(':) f * * *');
+  });
+
+  it('relay through room chat', async () => {
+    const [a, b] = await pair('chat-emoticon');
+    a.say(':)');
+    a.say(':(');
+    a.say('ok :D');
+    await until(() => b.heard().length === 3);
+    expect(b.heard()).toEqual([':)', ':(', 'ok :D']);
   });
 });
 

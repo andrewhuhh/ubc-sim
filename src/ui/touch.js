@@ -19,11 +19,9 @@ const ICONS = {
   bike: svg('<circle cx="6" cy="16" r="3.6"/><circle cx="18" cy="16" r="3.6"/><path d="M6 16l4-7h5l3 7M10 9l2 7h-6M14 6h2.5"/>'),
   paintball: svg('<path d="M12 3c3.6 4.2 6 7.4 6 10.4A6 6 0 0 1 6 13.4C6 10.4 8.4 7.2 12 3z"/>'),
   chat: svg('<path d="M4 5h16v11H9l-5 4z"/>'),
-  book: svg('<path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5v13c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 6v13.5"/>'),
-  handbook: svg('<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M9 3v18M12 8h3M12 11h3"/>'),
+  bag: svg('<path d="M6 9a6 6 0 0 1 12 0v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2z"/><path d="M9.5 4.6V3.5h5v1.1M9 14h6v3.5H9z"/>'),
   sling: svg('<path d="M5 20L17 8"/><circle cx="18.5" cy="6.5" r="2.2"/><path d="M15 4.5c-2 .4-3.5 2-3.8 4M20.5 9c-.4 2-2 3.5-4 3.8"/>'),
   trick: svg('<path d="M5.2 15.5A7.5 7.5 0 1 0 6 7.2"/><path d="M5 3.5v4h4"/>'),
-  camera: svg('<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2.8l1.6-2.2h6.2L16.7 7h2.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><circle cx="12" cy="12.8" r="3.6"/>'),
   crouch: svg('<path d="M12 4v10M7 9l5 5 5-5M5 20h14"/>'),
   ping: svg('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
   kick: svg('<circle cx="12" cy="12" r="8"/><path d="m12 8.5 3.3 2.4-1.3 3.9h-4l-1.3-3.9zM12 4v4.5M15.3 10.9l4.3-1.4M14 14.8l2.7 3.6M10 14.8l-2.7 3.6M8.7 10.9l-4.3-1.4"/>'),
@@ -52,7 +50,7 @@ export class TouchControls {
       '<div class="t-zone"></div>',
       '<div class="t-stick"><i></i></div>',
       '<div class="t-ctx"></div>',
-      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), PAINTBALL_OPEN ? btn('paintball', 'Paintball mode') : '', btn('chat', 'Chat'), btn('book', 'Inventory'), btn('handbook', 'Student handbook'), btn('camera', 'Camera'), btn('ping', 'Ping'), '</div>',
+      '<div class="t-top">', btn('view', 'Next view'), btn('bike', 'Call bike'), PAINTBALL_OPEN ? btn('paintball', 'Paintball mode') : '', btn('chat', 'Chat'), btn('ping', 'Ping'), '</div>',
       '<div class="t-pad">',
       btn('jump', 'Jump or climb', 't-big t-jump'),
       btn('sling', 'Web sling (hold)', 't-sling t-fun'),
@@ -67,6 +65,19 @@ export class TouchControls {
       '</div>',
     ].join('');
     document.body.insertBefore(root, $('hud'));
+    const bag = document.createElement('button');
+    bag.type = 'button';
+    bag.id = 't-bag';
+    bag.className = 'hud-btn';
+    bag.setAttribute('aria-label', 'Inventory');
+    bag.innerHTML = ICONS.bag;
+    bag.addEventListener('click', () => { if (this.playing()) this.key(K.code('book')); });
+    $('hud-btns').prepend(bag);
+    this.chips = document.createElement('div');
+    this.chips.id = 't-chips';
+    this.chips.append(...['call-chip', 'voice-me', 'fare-chip'].map($).filter(Boolean));
+    $('hud').append(this.chips);
+    $('banners').append($('tip-stack'));
     this.zone = root.querySelector('.t-zone');
     this.stickEl = root.querySelector('.t-stick');
     this.knob = this.stickEl.firstElementChild;
@@ -152,7 +163,7 @@ export class TouchControls {
     zone.addEventListener('lostpointercapture', end);
 
     const hold = { jump: 'jump', crouch: 'crouch', ping: 'ping' };
-    const tap = { view: 'view', bike: 'bike', reload: 'reload', melee: 'melee', trick: 'trick', book: 'book', handbook: 'handbook', camera: 'camera' };
+    const tap = { view: 'view', bike: 'bike', reload: 'reload', melee: 'melee', trick: 'trick' };
     for (const [act, b] of Object.entries(this.btns)) {
       if (act === 'chat') {
         b.addEventListener('click', () => { if (this.playing()) this.key(K.code('chat'), 'keydown'); });
@@ -223,6 +234,40 @@ export class TouchControls {
     };
     this.ctxEl.addEventListener('pointerup', release);
     this.ctxEl.addEventListener('pointercancel', release);
+  }
+
+  show(act, on) {
+    const b = this.btns[act];
+    if (b && b.hidden === on) b.hidden = !on;
+  }
+
+  /**
+   * Stacks the touch HUD's separate boxes without overlap: each box's height (plus a gap, or 0 while it is hidden) goes
+   * into a --t-*-h variable on <body> that touch.css adds up into the next box's offset.
+   */
+  measure() {
+    if (!this.sizes) {
+      this.sizes = { cash: [$('cash')], chips: [this.chips], party: [$('party-hud')], corner: [$('corner')], card: [$('race-card')], run: [$('tracker')], ban: [$('banners')], ctx: [this.ctxEl] };
+      this.heights = new Map();
+      this.watch = new ResizeObserver(() => this.relayout());
+      for (const els of Object.values(this.sizes)) for (const el of els) if (el) this.watch.observe(el);
+    }
+    const club = $('club-hud');
+    if (club && !this.sizes.card.includes(club)) {
+      this.sizes.card.push(club);
+      this.watch.observe(club);
+    }
+  }
+
+  relayout() {
+    const gap = parseFloat(getComputedStyle(document.body).getPropertyValue('--ui-s2')) || 8;
+    for (const [name, els] of Object.entries(this.sizes)) {
+      const h = Math.max(0, ...els.map((el) => el?.offsetHeight || 0));
+      const v = h ? Math.ceil(h + gap) + 'px' : '0px';
+      if (this.heights.get(name) === v) continue;
+      this.heights.set(name, v);
+      document.body.style.setProperty('--t-' + name + '-h', v);
+    }
   }
 
   startStick(e) {
@@ -339,6 +384,10 @@ export class TouchControls {
     this.root.classList.toggle('mv', free);
     this.root.classList.toggle('fun', free && !!this.ctx.fun?.());
     this.root.classList.toggle('ball', free && !!this.ctx.sports?.ready());
+    this.root.classList.toggle('car', !!this.ctx.driving?.());
+    this.show('bike', !pb.active && !!this.ctx.bikeCallable?.());
+    this.show('chat', !!this.ctx.chatty?.());
+    this.measure();
     this.btns.aim.classList.toggle('on', pb.ads);
     this.btns.paintball?.classList.toggle('on', pb.active);
     if (this.swapLabel.textContent !== pb.weapon.name) this.swapLabel.textContent = pb.weapon.name;

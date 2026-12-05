@@ -1,10 +1,12 @@
 // The party call: a voice mesh between the members who joined it (PARTY.max is small, so each tab keeps one
 // RTCPeerConnection per other caller; no media server). The region (server/party.js) holds the seats, one tab per
 // account, and relays the offers, answers and ICE candidates only between seated tabs of one party. Audio is peer to
-// peer with ICE servers from /api/rt/ice (TURN when configured). Your side is the proximity-voice mic held open, as on
-// a friend call (net/call.js); members' voices play without position at the voice volume, and a member who is also
-// near you is muted on the proximity path so you don't hear them twice.
+// peer with ICE servers from /api/rt/ice (TURN when configured). Your side is the call line of net/voice.js, a mic
+// track separate from proximity, so players nearby hear nothing unless you press the proximity key; members' voices
+// play without position at the voice volume, and a member who is also near you is muted on the proximity path so you
+// don't hear them twice.
 import { RT } from './protocol.js';
+import { watchPeer } from './rtcwatch.js';
 
 const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const LEVEL_EVERY = 100;
@@ -63,7 +65,7 @@ export class PartyCall {
 
   mute(on = !this.muted) {
     this.muted = on;
-    if (this.on) this.ctx.voice.hold(!on);
+    if (this.on) this.ctx.voice.hold(!on, 'Party');
     this.ctx.changed();
   }
 
@@ -75,10 +77,17 @@ export class PartyCall {
     return false;
   }
 
+  /** A caller's connection, by friend code: 'live', 'lost' (reconnecting), 'new' (connecting) or null when not on the call. */
+  linkState(code) {
+    if (!this.on) return null;
+    for (const l of this.links.values()) if (l.code === code) return l.watch?.state || 'new';
+    return null;
+  }
+
   /** Talking, by friend code: a caller whose audio is above TALK_LEVEL, or you while your mic is open on the call. */
   talking(code) {
     if (!this.on) return false;
-    if (code === this.ctx.party.me) return !this.muted && this.ctx.voice.talking;
+    if (code === this.ctx.party.me) return !this.muted && this.ctx.voice.onCall;
     for (const l of this.links.values()) if (l.code === code) return performance.now() - l.loud < TALK_HOLD;
     return false;
   }
@@ -86,14 +95,14 @@ export class PartyCall {
   /** Matches the peer connections to the seats the region lists, and leaves when this tab lost its seat. */
   sync() {
     const { party, voice } = this.ctx;
-    if (this.want && !party.id) this.want = false;
+    if (this.want && !party.id && party.ready) this.want = false;
     if (!this.on) {
       if (this.links.size || this.held) this.teardown();
       return this.ctx.changed();
     }
     this.want = true;
     this.held = true;
-    voice.hold(!this.muted);
+    voice.hold(!this.muted, 'Party');
     const seats = new Map([...party.call].filter(([, tid]) => tid !== party.you).map(([code, tid]) => [tid, code]));
     for (const tid of [...this.links.keys()]) if (!seats.has(tid)) this.drop(tid);
     for (const [tid, code] of seats) if (!this.links.has(tid)) this.link(tid, code);
@@ -107,7 +116,7 @@ export class PartyCall {
   }
 
   async link(tid, code) {
-    const l = { tid, code, pc: null, making: false, ignore: false, play: null, loud: 0 };
+    const l = { tid, code, pc: null, making: false, ignore: false, play: null, loud: 0, watch: null };
     this.links.set(tid, l);
     const servers = await this.servers();
     if (this.links.get(tid) !== l) return;
@@ -124,7 +133,8 @@ export class PartyCall {
       }
     };
     pc.ontrack = ({ track, streams }) => this.hear(l, streams[0] || new MediaStream([track]));
-    if (voice.track) pc.addTrack(voice.track, voice.stream);
+    l.watch = watchPeer(pc, () => this.ctx.changed(), { beat: true });
+    if (voice.line) pc.addTrack(voice.line, voice.lineStream);
     for (const s of l.early ?? []) await this.signal(tid, s);
   }
 
@@ -181,6 +191,7 @@ export class PartyCall {
     if (!l) return;
     this.links.delete(tid);
     this.unplay(l);
+    l.watch?.stop();
     l.pc?.close();
   }
 

@@ -16,9 +16,9 @@ const PACE_S = 120;
 const ART = '<svg class="tip-art" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 
 const nudges = {
-  cast: () => 'Hold ' + (TOUCH ? 'the rod button' : 'the left mouse button') + ' to charge. Release at full power for a perfect cast.',
-  reel: () => 'Hold ' + (TOUCH ? 'the rod button' : 'the left mouse button') + ' to lift the bar and keep the fish inside it. When it runs, let go.',
-  planting: () => 'Aim at a drawer to take a seed. Hold a packet from your backpack, then ' + (TOUCH ? 'tap Plant seeds' : 'press ' + K.hint('plant')) + ' on open ground at UBC Farm.',
+  cast: () => (TOUCH ? 'Hold the rod button, then let go at full power.' : 'Hold the left mouse button to charge. Release at full power for a perfect cast.'),
+  reel: () => (TOUCH ? 'Hold the rod button to keep the fish in the bar. Let go when it runs.' : 'Hold the left mouse button to lift the bar and keep the fish inside it. When it runs, let go.'),
+  planting: () => (TOUCH ? 'Take a seed from a drawer, hold the packet, then tap Plant seeds on open ground.' : 'Aim at a drawer to take a seed. Hold a packet from your backpack, then press ' + K.hint('plant') + ' on open ground at UBC Farm.'),
   wallrun: () => 'Look where you want to run. ' + (TOUCH ? 'Jump' : K.hint('jump')) + ' kicks off with a boost.',
   parcels: () => 'Select a parcel to see what it can hold. Open it, then ' + (TOUCH ? 'tap or swipe' : 'click') + ' the parcel.',
   surf: () => 'Perfect casts fly furthest. The tide drags the sinker, so tap to keep the line tight or it snags. Best on sand.',
@@ -28,15 +28,15 @@ const nudges = {
   glass: () => 'Tap in a steady beat to fill the hot hand. A full hand adds one more to your streak. A jerky beat can snag.',
   newchat: () => 'New here? For a few minutes chat is slower, shorter and link-free. Signing in lifts it.',
   emotes: () => 'Move the mouse to pick an emote, then let go of ' + K.hint('emote') + '. A tap waves.',
-  pings: () => (TOUCH ? 'Drag to pick a ping, then lift your finger. A tap pings where you look.' : 'Move the mouse to pick a ping, then let go of ' + K.hint('ping') + '. A tap pings where you look.'),
+  pings: () => (TOUCH ? 'Drag to pick a ping. A tap pings where you look.' : 'Move the mouse to pick a ping, then let go of ' + K.hint('ping') + '. A tap pings where you look.'),
   rodswap: () => 'Hold ' + K.hint('rod') + ' to swap rods. Move the mouse to pick one, then let go to equip it.',
-  snag: () => 'Snagged! ' + (TOUCH ? 'Drag the view side to side to pull free, or put the rod away to cut the line.' : 'Sweep the view side to side to pull free, or press ' + K.hint('rod') + ' to cut the line.'),
-  fabled: () => 'A Fabled has five stages. Keep it in the bar and sweep the rod against its pull with ' + (TOUCH ? 'the stick' : K.hint('left') + ' ' + K.hint('right')) + '. Pointing with it stalls the reel and strains the line.',
+  snag: () => 'Snagged! ' + (TOUCH ? 'Drag the view side to side, or put the rod away to cut the line.' : 'Sweep the view side to side to pull free, or press ' + K.hint('rod') + ' to cut the line.'),
+  fabled: () => (TOUCH ? 'A Fabled has five stages. Keep it in the bar and push the stick against its pull.' : 'A Fabled has five stages. Keep it in the bar and sweep the rod against its pull with ' + K.hint('left') + ' ' + K.hint('right') + '. Pointing with it stalls the reel and strains the line.'),
   research: () => 'Researchers pay the most for photos of Epic and Legendary fish. Each one stays for a while, then moves on.',
   locks: () => 'Locked items never sell. Fabled trophies lock on their own; the lock at the top sets what else locks as it arrives.',
   gear: () => 'Worn clothing adds its stats. Two pieces of one set from Uncommon add a bonus, four from Rare add a perk. An outfit works only when worn alone.',
-  kick: () => 'Run into the ball to dribble. ' + (TOUCH ? 'Tap the ball button' : K.bound('kick').length ? 'Press ' + K.hint('kick') + ' or click' : 'Click') + ' to kick, and hold to kick harder.',
-  shoot: () => 'On the court you dribble. Look at the hoop and hold ' + (TOUCH ? 'the ball button' : K.bound('kick').length ? K.hint('kick') + ' or the mouse' : 'the mouse') + ', then let go on the white mark.',
+  kick: () => (TOUCH ? 'Run into the ball to dribble. Tap the ball button to kick, hold to kick harder.' : 'Run into the ball to dribble. ' + (K.bound('kick').length ? 'Press ' + K.hint('kick') + ' or click' : 'Click') + ' to kick, and hold to kick harder.'),
+  shoot: () => (TOUCH ? 'Look at the hoop, hold the ball button and let go on the white mark.' : 'On the court you dribble. Look at the hoop and hold ' + (K.bound('kick').length ? K.hint('kick') + ' or the mouse' : 'the mouse') + ', then let go on the white mark.'),
   carmeet: () => 'Take a club coupe and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. The race starts once everyone is ready, or when the clock runs out. Marshals with orange flags mark the checkpoints.',
   parkourline: () => 'Fun mode stays on for the run. Reach each beam of light in order. Press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set.',
   clubrace: () => 'Bring your own bike to a ride, or come on foot to a run, and press ' + (TOUCH ? 'Ready' : K.hint('ready')) + ' when set. Club races are first person in Standard mode. Your view comes back after.',
@@ -59,8 +59,8 @@ export class Tips {
     if (this.active || this.seen[id] || !Object.hasOwn(nudges, id) || document.hidden || document.body.classList.contains('ui-off') || !host?.isConnected || host.closest('[hidden]')) return;
     const el = document.createElement('aside');
     el.className = bare ? 'ui-nudge' : 'ui-guide';
-    el.innerHTML = '<p role="status">' + nudges[id]() + '</p><button type="button" class="guide-link"><span>Tips guidebook</span>'
-      + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>' + (bare ? '' : closeChip());
+    el.innerHTML = '<p role="status">' + nudges[id]() + '</p>' + (TOUCH && bare ? '' : '<button type="button" class="guide-link"><span>Tips guidebook</span>'
+      + (!TOUCH && K.bound('tips').length ? ' ' + K.hint('tips') : '') + '</button>') + (bare ? '' : closeChip());
     el.addEventListener('click', (event) => {
       event.stopPropagation();
       if (event.target.closest('.guide-link')) this.openGuide(id);
@@ -138,7 +138,13 @@ export class Tips {
       if (this.skipped(t)) this.mark(t.id);
       else if (this.met(t.when)) this.queue.push(t);
     }
-    if (!quiet && !c.hold?.() && !this.toast && this.queue.length) this.pop(this.queue.shift());
+    if (!quiet && !c.hold?.() && !this.toast && !this.crowded() && this.queue.length) this.pop(this.queue.shift());
+  }
+
+  /** On touch a passive tip waits while the centre lane already holds a nudge, a toast or a banner, so one message shows at a time. */
+  crowded() {
+    if (!TOUCH) return false;
+    return !!this.active || ['toast', 'update', 'gfx-nudge'].some((id) => document.getElementById(id)?.hidden === false);
   }
 
   met(w) {
