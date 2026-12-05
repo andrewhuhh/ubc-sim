@@ -1,5 +1,5 @@
-// Party HUD and glue: the compact roster under the wallet (names, leader, who is talking), party chat lines in the
-// chat feed (/p sends one), joins and leaves, invites on the phone, and the server's notes as toasts.
+// Party HUD and glue: the compact roster under the wallet (names, leader, who is in the call and talking), party
+// chat lines in the chat feed (/p sends one), joins and leaves, invites on the phone, and the server's notes as toasts.
 import { icon } from './kit/icons.js';
 import { cleanText } from '../net/chat.js';
 
@@ -14,7 +14,7 @@ const NOTES = {
 };
 
 export class PartyHud {
-  /** ctx: { party, chat, safety, toast, notify, tips, root, me: () => code, talking: (code) => bool, open: () => void } */
+  /** ctx: { party, call, chat, safety, toast, notify, tips, root, me: () => code, talking: (code) => bool, open: () => void } */
   constructor(ctx) {
     this.ctx = ctx;
     this.html = '';
@@ -75,7 +75,7 @@ export class PartyHud {
     const { party, root, talking } = this.ctx;
     const mine = this.ctx.me();
     const next = !party.id ? '' : party.members.map((m) =>
-      '<p class="pt-row' + (m.on ? '' : ' off') + (m.code === mine ? ' me' : '') + (m.on && talking(m.code) ? ' talk' : '') + '"><i class="pt-dot"></i><span>' + esc(m.name) + '</span>' + (m.code === party.lead ? icon('crown', 'sm') : '') + '</p>').join('');
+      '<p class="pt-row' + (m.on ? '' : ' off') + (m.code === mine ? ' me' : '') + (m.on && talking(m.code) ? ' talk' : '') + '"><i class="pt-dot"></i><span>' + esc(m.name) + '</span>' + (m.code === party.lead ? icon('crown', 'sm') : '') + (party.call.has(m.code) ? icon(m.code === mine && this.ctx.call.muted ? 'mic-off' : 'mic', 'sm pt-mic') : '') + '</p>').join('');
     root.hidden = !next;
     if (next === this.html) return;
     root.innerHTML = this.html = next;
