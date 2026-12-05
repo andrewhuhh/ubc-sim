@@ -4,7 +4,7 @@ import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
 import { CHAT, safeText } from './protocol.js';
 import { hasSlur, slurEvasion } from './chatfilter.js';
-import { serverNow } from './account.js';
+import { serverNow, account } from './account.js';
 
 const MAX_LEN = CHAT.max;
 const LINES = 40;
@@ -47,6 +47,14 @@ function mutedLine(until) {
   return "You're muted for " + (min < 120 ? min + ' min' : Math.ceil(min / 60) + ' h');
 }
 
+/** The Dev badge staff names carry in chat and Near me. */
+export function devBadge() {
+  const s = document.createElement('span');
+  s.className = 'ui-badge gold dev';
+  s.textContent = 'Dev';
+  return s;
+}
+
 export class Chat {
   constructor({ net, players, safety, enabled, name, onClose }) {
     this.net = net;
@@ -69,10 +77,15 @@ export class Chat {
         this.submit();
       } else if (e.code === 'Escape') {
         e.preventDefault();
-        this.close();
+        if (!this.beforeClose?.()) this.close();
       }
     });
-    this.input.addEventListener('blur', () => this.close());
+    this.input.addEventListener('blur', (e) => { if (!this.keepOpen?.(e.relatedTarget)) this.close(); });
+    this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who')) e.preventDefault(); });
+    this.log.addEventListener('click', (e) => {
+      const who = e.target.closest('.who');
+      if (who) this.onName?.(who.dataset.code, who.textContent, who);
+    });
     net.on('chat', (data, id, peer) => this.receive(data, id, peer));
     net.on('unsent', (data, id) => { if (id == null) this.system('Message not sent'); });
     net.on('muted', (until, id) => { if (id == null) this.system(mutedLine(until)); });
@@ -194,6 +207,10 @@ export class Chat {
     if (this.enabled) this.add(null, cleanText(text), 'system');
   }
 
+  /**
+   * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from; a staff
+   * account (account.staff, from the server) gets a Dev badge, and so do your own lines when you are staff.
+   */
   add(name, text, kind, id, code) {
     const li = document.createElement('li');
     li.className = kind;
@@ -202,7 +219,13 @@ export class Chat {
       const b = document.createElement('b');
       b.textContent = name;
       if (id) b.style.color = hue(id);
-      li.append(b, ' ');
+      if (code && kind === 'peer') {
+        b.className = 'who';
+        b.dataset.code = code;
+      }
+      li.append(b);
+      if (kind === 'self' ? account.role === 'admin' : code && account.staff.has(code)) li.append(' ', devBadge());
+      li.append(' ');
     }
     li.append(text);
     this.push(li);
