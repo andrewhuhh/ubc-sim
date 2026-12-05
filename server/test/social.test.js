@@ -68,6 +68,15 @@ describe('friends', () => {
     expect((await act(b, 'accept', a.code)).status).toBe(404);
   });
 
+  it('lets only the sender cancel a request', async () => {
+    const a = await player('Ann'), b = await player('Bo');
+    await act(a, 'add', b.code);
+    expect(names((await act(b, 'cancel', a.code)).data.incoming)).toEqual(['Ann']);
+    expect(names((await act(a, 'cancel', b.code)).data.outgoing)).toEqual([]);
+    expect((await b.call('GET', '/api/friends')).data.incoming).toEqual([]);
+    expect((await act(a, 'cancel', b.code)).status).toBe(200);
+  });
+
   it('refuses bad actions, unknown codes and yourself', async () => {
     const a = await player('Ann');
     expect((await act(a, 'hug', a.code)).status).toBe(400);
