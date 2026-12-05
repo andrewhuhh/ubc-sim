@@ -17,4 +17,3 @@ A nudge or passive tip names keys through `bindings`, so it shows the player's o
 - **Inline labels for repeated aiming.** Fun mode's web-sling target keeps an inline key label until the player has attached `SLING_LESSONS` (3) times (`ubcsim.slingUses`). Looking at a target, switching targets or missing doesn't count.
 - **Startup budget.** The guidebook is imported on first open (`main.js`), and its stylesheet and illustrations come with it. Illustrations are inline SVG: no second renderer, image downloads or running preview loops. The Look app builds its stage and wardrobe thumbnails only on first visit.
 
-`node tools/tips-check.mjs` (in verify) covers the nudge lifecycle, the passive-tip queue and the sling label.
