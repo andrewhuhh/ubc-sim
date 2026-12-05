@@ -1,6 +1,6 @@
 import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
 import { HttpError, json, readJson } from './http.js';
-import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo } from './session.js';
+import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo, staffCodes } from './session.js';
 import { setName } from './names.js';
 import { saveVersion, getSave, putSave, closetFit, getWorth } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
@@ -39,7 +39,7 @@ async function session(request, env) {
     accountId = await createGuest(env);
   }
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash);
-  const body = { account: await loadAccount(env, accountId), save: { version: await saveVersion(env, accountId) }, created };
+  const body = { account: await loadAccount(env, accountId), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env) };
   return json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
 }
 
