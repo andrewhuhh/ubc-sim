@@ -1,12 +1,13 @@
 // The roll laid flat: the same strip as reel.js (the same seed lands on the same card at the same moment), drawn as
-// a row of cards across the middle of the screen. Parcels uses it on touch and narrow screens, where the roll
-// above the avatar is too small to read. Thumbnails come in through shoot(canvas, piece, variant); a Legendary is
-// the gold star card, as in the 3D roll.
+// a row of cards with more filler past the result so a wide row stays full. Parcels uses it for a single open on
+// phones and tablets, where the roll above the avatar is too small to read, and once per row in the desktop
+// multi-open (multireel.js). Thumbnails come in through shoot(canvas, piece, variant); a Legendary is the gold
+// star card, as in the 3D roll.
 import { BANDS, PIECE } from '../../player/cosmeticdata.js';
 import { icon } from '../kit/icons.js';
 import { strip, offset, ROLL, SETTLE, LAND } from './reel.js';
 
-const LEGENDARY = BANDS.length - 1;
+const LEGENDARY = BANDS.length - 1, TAIL = 16;
 
 export class FlatReel {
   constructor(shoot) {
@@ -20,6 +21,7 @@ export class FlatReel {
 
   start(boxId, seed, got) {
     Object.assign(this, strip(boxId, seed, got));
+    this.items = [...this.items, ...this.items.slice(1, 1 + TAIL)];
     this.t = 0;
     this.last = 0;
     this.pitch = 0;
