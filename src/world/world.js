@@ -8,6 +8,7 @@ import { addSites } from '../landmarks/sites.js';
 import { prepareMacInnes, addMacInnes } from '../landmarks/macinnes.js';
 import { grassSteps } from './grass.js';
 import { addTrees, plantCampus } from './trees.js';
+import { loadBakedTrees } from './chunks.js';
 import { vegetationSteps, pruneRealTrees } from './vegetation.js';
 import { lampSteps } from './lamps.js';
 import { signageSteps } from './signage.js';
@@ -332,6 +333,7 @@ function coverMaterial(data, near) {
 /** starter: { x, z }, the spot Play starts at under ?starter=1. */
 export async function buildWorld(data, renderer, { starter = null } = {}) {
   const group = new THREE.Group();
+  loadBakedTrees();
 
 
   const [bx0, bz0, bx1, bz1] = data.bounds;
@@ -472,6 +474,7 @@ export async function buildWorld(data, renderer, { starter = null } = {}) {
   }
 
   if (DISTRICT === 'ubc') addPlazas({ data, group, paint: paintMaterial });
+  await loadBakedTrees();
   plantCampus(data);
   const forest = addTrees(group, data.trees, renderer);
   addTreeColliders(data.trees, forest);

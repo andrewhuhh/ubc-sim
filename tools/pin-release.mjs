@@ -4,9 +4,11 @@
 // A request for an older release's file reaches the Worker (server/index.js). Workers Builds runs this last in the
 // wrangler.jsonc build (WORKERS_CI_COMMIT_SHA is set there); locally it does nothing unless PIN_RELEASE=1, and --clean
 // undoes it. node tools/pin-check.mjs checks it.
-// hashRelease then bundles src/ into one minified module and copies three.js and every data file to h/<name>.<hash>,
-// named by content and served immutable, so a deploy only re-downloads what changed. index.html loads the bundle,
-// preloads it with three.js and the campus data, and carries the data names for fetchRelease (src/core/loading.js).
+// hashRelease then bundles src/ from the shell (src/ui/shell.js) with code splitting: the shell's own small chunks, which
+// index.html loads and modulepreloads, and the game (main.js and the rest) in chunks the shell imports after the name
+// step, which index.html only prefetches (HTTP, no parse) along with three.js. It copies three.js and every data file to
+// h/<name>.<hash>, named by content and served immutable, so a deploy only re-downloads what changed, preloads the
+// campus data, and carries the data names for fetchRelease (src/core/loading.js).
 // Each module worker in WORKERS is bundled on its own to h/ and listed by source path for releaseUrl. Baked world chunks
 // (data/world/<district>/c/, tools/bake-chunks.mjs) are not listed: their chunks.json is rewritten to name the hashed files.
 import fs from 'node:fs';
@@ -17,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const PINNED = ['src', 'data', 'assets', 'vendor', 'style.css', 'ui.css', 'touch.css'];
 const BASE = /\n\s*<base href="\/r\/[^"]*">/;
 const CHARSET = '<meta charset="utf-8">';
-const ENTRY = '<script type="module" src="src/main.js"';
+const ENTRY = '<script type="module" src="src/ui/shell.js"';
 const THREE = '"three": "./vendor/three.module.min.js"';
 const RELEASE = /\n\s*<!--release-->[\s\S]*?<!--\/release-->/;
 const PRELOAD = ['data/campus.json', 'data/lots.json', 'data/terrain.bin'];
@@ -28,7 +30,7 @@ export function unpin(root) {
   fs.rmSync(path.join(root, 'h'), { recursive: true, force: true });
   const html = path.join(root, 'index.html');
   fs.writeFileSync(html, fs.readFileSync(html, 'utf8').replace(BASE, '').replace(RELEASE, '')
-    .replace(/<script type="module" src="\/h\/main\.[0-9a-f]+\.js"/, ENTRY)
+    .replace(/<script type="module" src="\/h\/shell\.[0-9A-Za-z]+\.js"/, ENTRY)
     .replace(/"three": "\/h\/three\.module\.min\.[0-9a-f]+\.js"/, THREE));
 }
 
@@ -49,10 +51,28 @@ export async function hashRelease(root) {
   if (!src.includes(ENTRY) || !src.includes(THREE)) throw new Error('pin-release: index.html has no ' + ENTRY + ' or ' + THREE);
   const { build } = await import('esbuild');
   const out = await build({
-    entryPoints: [path.join(root, 'src/main.js')], bundle: true, format: 'esm', target: 'es2022', minify: true, keepNames: true,
-    external: ['three', 'trystero'], write: false, logLevel: 'error', legalComments: 'none',
+    entryPoints: [path.join(root, 'src/ui/shell.js')], bundle: true, splitting: true, format: 'esm', target: 'es2022', minify: true, keepNames: true,
+    external: ['three', 'trystero'], write: false, logLevel: 'error', legalComments: 'none', metafile: true,
+    outdir: path.join(root, 'h'), entryNames: '[name].[hash]', chunkNames: 'chunk.[hash]',
   });
-  const main = hashed(root, 'main.js', Buffer.from(out.outputFiles[0].contents));
+  for (const f of out.outputFiles) {
+    fs.mkdirSync(path.dirname(f.path), { recursive: true });
+    fs.writeFileSync(f.path, f.contents);
+  }
+  const site = (p) => '/' + path.relative(root, path.resolve(p)).split(path.sep).join('/');
+  const outputs = Object.entries(out.metafile.outputs).filter(([p]) => p.endsWith('.js'));
+  const [entryOut, entryMeta] = outputs.find(([, o]) => o.entryPoint);
+  const main = site(path.resolve(entryOut));
+  const deps = (o, kind) => o.imports.filter((i) => i.kind === kind && !i.external).map((i) => i.path);
+  const closure = (paths) => {
+    const seen = new Set();
+    const add = (p) => { if (!seen.has(p)) { seen.add(p); deps(out.metafile.outputs[p], 'import-statement').forEach(add); } };
+    paths.forEach(add);
+    return [...seen];
+  };
+  const first = closure([entryOut]);
+  const now = first.filter((p) => p !== entryOut).map((p) => site(path.resolve(p)));
+  const later = closure(first.flatMap((p) => deps(out.metafile.outputs[p], 'dynamic-import'))).filter((p) => !first.includes(p)).map((p) => site(path.resolve(p)));
   const workers = {};
   for (const entry of WORKERS) {
     const w = await build({ entryPoints: [path.join(root, entry)], bundle: true, format: 'esm', target: 'es2022', minify: true, write: false, logLevel: 'error', legalComments: 'none' });
@@ -73,7 +93,8 @@ export async function hashRelease(root) {
   const tags = [
     '<script type="application/json" id="release-files">' + JSON.stringify(files) + '</script>',
     '<script type="application/json" id="release-workers">' + JSON.stringify(workers) + '</script>',
-    ...[main, three].map((u) => '<link rel="modulepreload" href="' + u + '">'),
+    ...now.map((u) => '<link rel="modulepreload" href="' + u + '">'),
+    ...[...later, three].map((u) => '<link rel="prefetch" href="' + u + '">'),
     ...PRELOAD.filter((f) => files[f]).map((f) => '<link rel="preload" as="fetch" crossorigin="anonymous" href="' + files[f] + '">'),
   ];
   fs.writeFileSync(html, src.replace(ENTRY, '<script type="module" src="' + main + '"').replace(THREE, '"three": "' + three + '"')

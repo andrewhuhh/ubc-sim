@@ -17,6 +17,16 @@ export async function cachedFetch(url) {
   }
 }
 
+/** The cached response for a hashed release file, or null (never touches the network). */
+export async function cachedOnly(url) {
+  if (!HASHED.test(url) || !globalThis.caches) return null;
+  try {
+    return (await (await caches.open(NAME)).match(url)) || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Delete cached files whose path is not in keep (a Set of site paths). */
 export async function prune(keep) {
   if (!globalThis.caches) return;
