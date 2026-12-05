@@ -61,7 +61,7 @@ export class Phone {
     const fade = '<div class="ph-fade" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
     this.root.innerHTML = [
       '<div class="ph-device" role="dialog" aria-label="Phone">',
-      '<div class="ph-bar"><b class="ph-time">--:--</b><i class="ph-island"></i><span class="ph-stat"><span class="ph-tide" hidden></span><button type="button" class="ph-inbox" aria-label="Notifications">' + icon('inbox', 'sm') + '</button><span class="ph-net" hidden aria-label="Players online">' + icon('users', 'sm') + '<span></span></span></span></div>',
+      '<div class="ph-bar"><span class="ph-left"><b class="ph-time">--:--</b><span class="ph-tide" hidden></span></span><i class="ph-island"></i><span class="ph-stat"><button type="button" class="ph-inbox" aria-label="Notifications">' + icon('inbox', 'sm') + '</button><button type="button" class="ph-net" hidden aria-label="Players online" title="Near me">' + icon('users', 'sm') + '<span></span></button></span></div>',
       '<div class="ph-banner" hidden></div>',
       '<div class="ph-screen">' + fade,
       '<section class="ph-lock" data-screen="lock"><div class="ph-lock-top"><small class="ph-date"></small><b class="ph-clock">--:--</b><span class="ph-weather"></span><span class="ph-online"><i class="ui-dot"></i><span></span></span><p class="ph-note-card"><b>' + esc(ctx.place) + '</b><span>Welcome back.</span></p></div>',
@@ -116,6 +116,11 @@ export class Phone {
     q('.ph-up').addEventListener('click', () => this.up());
     new MutationObserver(() => this.crumb()).observe(this.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     this.el.inbox.addEventListener('click', () => this.drag.moved || this.openTray(!this.trayOn));
+    this.el.net.addEventListener('click', () => {
+      if (this.drag.moved || !['home', 'app'].includes(this.screen) || this.app === 'near') return;
+      if (this.trayOn) this.openTray(false);
+      this.openApp('near');
+    });
     this.el.notes.addEventListener('click', (e) => {
       const n = this.notes[e.target.closest('[data-note]')?.dataset.note];
       if (!n || this.drag.moved) return;
