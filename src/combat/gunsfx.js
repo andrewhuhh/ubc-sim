@@ -51,10 +51,22 @@ export class GunSfx {
     o.stop(t + dur + 0.02);
   }
 
-  shot(id, { volume = 1, pan = 0, far = 0, charge = 1, local = true } = {}) {
+  /**
+   * A shot. `hollow` (0 to 1) thins a gun's report as its magazine runs low: less body, and a ringing, empty tick from the
+   * chamber on top.
+   */
+  shot(id, { volume = 1, pan = 0, far = 0, charge = 1, local = true, hollow = 0 } = {}) {
     if (!ok(this.s)) return;
-    const t = this.s.ctx.currentTime, out = this.dest(pan, far), v = volume;
-    const j = 0.92 + Math.random() * 0.16;
+    const t = this.s.ctx.currentTime, out = this.dest(pan, far), j = 0.92 + Math.random() * 0.16;
+    if (hollow > 0) {
+      this.tone(out, t + 0.004, { type: 'triangle', f: (1250 + 450 * hollow) * j, f1: 1050 * j, gain: 0.09 * volume * hollow, dur: 0.1 + 0.08 * hollow });
+      this.noise(out, t + 0.012, { f: 3200, q: 6, gain: 0.07 * volume * hollow, dur: 0.06 });
+    }
+    const v = volume * (1 - 0.5 * hollow);
+    if (id === 'knife') {
+      this.noise(out, t, { f: 700 * j, f1: 3200, q: 1.2, gain: 0.16 * volume, dur: 0.17 });
+      return;
+    }
     if (id === 'scatter') {
       this.noise(out, t, { type: 'lowpass', f: 1300 * j, f1: 300, gain: 0.4 * v, dur: 0.16, rate: 0.7 });
       this.tone(out, t, { f: 95 * j, f1: 34, gain: 0.42 * v, dur: 0.16 });

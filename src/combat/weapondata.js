@@ -3,12 +3,13 @@
 
 export const WEAPONS = [
   {
-    id: 'marker', name: 'Marker', mode: 'auto', rate: 0.11, mag: 30, reload: 1.6,
+    id: 'marker', name: 'Rifle', mode: 'auto', rate: 0.11, mag: 30, reload: 1.6,
     speed: 150, gravity: 1, drag: 0.06, size: 1, range: 170, adsFov: 38, kick: 0.55,
     spread: { hip: 0.01, ads: 0.0025, move: 0.0022, air: 0.014, bloom: 0.0013 },
     damage: 20,
-    muzzle: [0, -0.045, -0.555], sight: 0.03, grip: [0, -0.13, 0.02], fore: [0, -0.12, -0.245], trigger: [0, -0.104, -0.026],
-    hip: [0.1, -0.085, -0.24], adsZ: -0.335, screen: { at: [-0.0285, -0.044, -0.03], size: [0.07, 0.04] },
+    muzzle: [0, -0.045, -0.575], sight: 0.03, grip: [0, -0.13, 0.03], fore: [0, -0.1, -0.27], trigger: [0, -0.104, -0.024],
+    hip: [0.1, -0.085, -0.24], adsZ: -0.335,
+    inspect: 2.4,
   },
   {
     id: 'scatter', name: 'Scatter', mode: 'semi', rate: 0.85, mag: 6, reload: 1.9,
@@ -19,12 +20,20 @@ export const WEAPONS = [
     hip: [0.1, -0.09, -0.22], adsZ: -0.32, screen: { at: [-0.0305, -0.04, -0.01], size: [0.07, 0.04] },
   },
   {
-    id: 'longshot', name: 'Longshot', mode: 'charge', rate: 1.1, mag: 5, reload: 2.1, charge: 0.75,
+    id: 'longshot', name: 'Sniper', mode: 'charge', rate: 1.1, mag: 5, reload: 2.1, charge: 0.75,
     speed: 150, speedMax: 320, gravity: 0.7, drag: 0.03, size: 1, range: 320, adsFov: 7, kick: 0.9,
     spread: { hip: 0.014, ads: 0.0008, move: 0.003, air: 0.02, bloom: 0.002 },
     damage: 30, damageMax: 150, cycle: { dist: 0.05 },
-    muzzle: [0, -0.045, -0.74], sight: 0.03, grip: [0, -0.128, 0.05], fore: [0, -0.104, -0.23], trigger: [0, -0.1, 0.004],
-    hip: [0.1, -0.088, -0.22], adsZ: -0.3, screen: { at: [-0.0255, -0.064, 0.0], size: [0.05, 0.028] },
+    muzzle: [0, -0.045, -0.76], sight: 0.03, grip: [0, -0.128, 0.05], fore: [0, -0.1, -0.25], trigger: [0, -0.1, 0.004],
+    hip: [0.1, -0.088, -0.22], adsZ: -0.3,
+    inspect: 2.8,
+  },
+  {
+    id: 'knife', name: 'Karambit', mode: 'melee', rate: 0.5, mag: 1, reload: 0, range: 2.4, kick: 0.3,
+    damage: 55, size: 0.7, swing: 0.34,
+    muzzle: [0, -0.2, -0.12], sight: 0, grip: [0, -0.12, 0.02], fore: null, trigger: null,
+    hip: [0.11, 0.0, -0.27], adsZ: -0.3,
+    inspect: 1.1,
   },
 ];
 
@@ -39,12 +48,20 @@ export const CLUB_WEAPONS = {
   },
 };
 
+/** The paintball slots in order (keys 1 to 3); the shotgun (scatter) stays known to the region but is out of the loadout. */
+export const LOADOUT = ['marker', 'longshot', 'knife'].map((id) => WEAPONS.find((w) => w.id === id));
 export const DEFAULT_WEAPON = WEAPONS[0];
 const BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 export const weaponById = (id) => BY_ID.get(id) || DEFAULT_WEAPON;
 
 /** Body hits: health, the head multiplier, regeneration (per second, from this many seconds after the last hit) and bounties in cents. */
-export const PAINTBALL = { health: 150, headshot: 2, regen: 25, regenAfter: 4, bounty: { npc: 300, player: 800 }, bountyEvery: 60 };
+/**
+ * Body hits: health, the head multiplier, regeneration (per second, from this many seconds after the last hit) and bounties in cents.
+ * After a knockout: `knock` s of the knock screen, at most `downMax` s down before the region lets the player act again, then `shield` s
+ * of spawn protection (no damage taken, no shots fired). `exitLock` s after a hit given to or taken from a player, paintball mode can't be left.
+ * `lowAmmo` is the share of a magazine below which the count turns red; shots sound hollow from `hollow` down.
+ */
+export const PAINTBALL = { health: 150, headshot: 2, regen: 25, regenAfter: 4, bounty: { npc: 300, player: 800 }, bountyEvery: 60, knock: 1.6, downMax: 15, shield: 3, exitLock: 10, lowAmmo: 0.2, hollow: 0.4 };
 
 /** The most damage one ball of a weapon can do at a charge (0 to 1), on the head. */
 export const damageCap = (w, charge = 1) => Math.round((w.damageMax ? w.damage + (w.damageMax - w.damage) * Math.max(0, Math.min(1, charge)) : w.damage) * PAINTBALL.headshot);

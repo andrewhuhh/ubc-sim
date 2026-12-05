@@ -233,7 +233,10 @@ export function cleanSave(blob) {
 // and msg is a net.js message ('h' hello, 'a' away, 'e' event, 'q' ask for a hello, answered with a '+'), ['v', signal] for voice or ['t', x, z] to
 // announce a jump the game is about to make (respawn, waypoint, fast travel), which the movement checks then allow.
 // The region checks the paintball events 'shot', 'hit' and 'out' and relays only those it vouches for, marked v: 1 (see RT.combat);
-// it credits confirmed knockouts itself and tells the shooter with a 'paid' event from the knocked-out player.
+// it credits confirmed knockouts itself and tells the shooter with a 'paid' event from the knocked-out player. It keeps the magazines
+// ('reload' { w } refills one after the weapon's reload time), knocks a player out itself when its count of their health reaches zero
+// (the 'out' also goes to them, from tid 0), starts the spawn shield on 'spawn' (relayed as 'spawn' { from, ms }) and answers
+// 'pb' { on } (paintball mode) with [0, ['e', 'pb', { on, lock }]]: leaving is refused while lock ms of the exit lock are left.
 // Server to client: ['w', tid] welcome, ['n', count] players in the region, ['+', tid, hello, fresh, code] a player came into view (code: their friend code), ['-', tid, gone] one left it,
 // [tid, msg, from?] a relayed message (from = [id, name] on region-wide events from players out of view), and
 // [0, ['e', 'roster', { join, leave }]] the region's own join and leave news, each side null or { n, names: [[name, code], ...] }.
@@ -266,7 +269,7 @@ export const RT = {
   /** Events every player in the region hears; the rest go to the players who can see the sender. */
   global: ['chat'],
   /** Events the region checks and rewrites before relaying (server/region.js); clients may not send 'paid'. */
-  combat: ['shot', 'hit', 'out', 'paid'],
+  combat: ['shot', 'hit', 'out', 'paid', 'reload', 'spawn', 'pb'],
   /**
    * The room's player list ('everyone' events): deltas at most every `every` ms, positions rounded to `grid` metres, a full list at most `asks` times per `asksMs`
    * (a client asks again after `retry` ms without one and drops the list `linger` ms after its last watcher); a summary every `sumEvery` ms between looks,

@@ -1,14 +1,23 @@
-// Boots the real game in headless Chromium and fails on breakage: the CI `boot` job (.github/workflows/ci.yml) runs it
+// Boots the real game in headless Chromium and fails on breakage: the CI boot jobs (.github/workflows/ci.yml) run it
 // against wrangler dev serving the pinned, bundled release build (PIN_RELEASE=1), so the bundle Workers Builds ships is
-// what loads. Each run opens the page with ?autostart (localhost only), a fixed hour and weather, and a seeded
-// Math.random (spawn picks), then checks: no page errors or unhandled rejections; POST /api/session answers 200/201,
-// /api/save answers 200 and the realtime WebSocket opens; the canvas draws a non-blank frame; and holding forward moves
-// the player (read from the position packets on the realtime socket), then backing off moves them again, so a collider
-// that holds the player fails. Console log and a JSON summary land in --out on every run, plus a screenshot on failure.
-// node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone] [--timeout 300]
+// what loads. Every boot opens the page with ?autostart (localhost only), ?quality=low, a fixed hour and weather and a
+// seeded Math.random, and checks: no page errors or unhandled rejections; POST /api/session answers 200/201, /api/save
+// answers 200 and the realtime WebSocket carries position packets; frames run and the canvas isn't blank.
+// Then, from a spot seeded into the saved spot the game resumes from (localStorage ubcsim.spot), the default run walks
+// into a long building face, presses into it, slides along it (forward + strafe) and backs away, and fails if the player
+// ends up inside the footprint (tunnelled), stops short of the wall, can't slide, or can't get 1 m away within 2 s
+// (stuck); --walk door walks straight through a doorway and fails unless the player gets 1.5 m inside.
+// Positions come from the packets the game sends on the realtime socket and footprints from data/campus.json, so the
+// game needs no test hook. Durations are game time: the game steps at most 50 ms a frame, and the init script sums
+// frame time the same way, so slow software-GL frames don't shorten a walk.
+// Every boot then opens the notebook on each tab (with one caught fish and mushroom seeded) and fails on a blank page,
+// and fails unless the inventory's Notebook tile draws the book.
+// Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
+// node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--timeout 300]
 // BOOT_CHROMIUM=/path/to/chrome uses that browser instead of Playwright's Chromium.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium, devices } from 'playwright';
 
 const args = process.argv.slice(2);
@@ -16,10 +25,43 @@ const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 
 const BASE = opt('url', 'http://127.0.0.1:8787').replace(/\/$/, '');
 const OUT = opt('out', 'boot-test');
 const PHONE = args.includes('--phone');
-const NAME = PHONE ? 'phone' : 'desktop';
+const WALK = PHONE ? null : opt('walk', 'wall');
+const NAME = PHONE ? 'phone' : WALK === 'door' ? 'door' : 'desktop';
 const BOOT_MS = Number(opt('timeout', 300)) * 1000;
-const WALK_GOAL = 4, WALK_MS = 60000, MIN_MOVE = 1.5, SEED = 0x5eed;
-const RT_PATH = '/api/rt';
+const HOLD_MS = 120000, SEED = 0x5eed, RT_PATH = '/api/rt';
+
+/** Walk targets, each a spot { x, z, heading } in open ground facing it. Both were checked against the live game: Eton
+ * (a terrace in Wesbrook) opens no interior, so its 29 m south face is a plain solid wall; Granite Terrace III opens one,
+ * and this is the door it lays out on its east face (1.4 m wide, outward normal 0.88, -0.48, one 0.14 m step). Pick new targets the same way if a
+ * map rebuild moves them: the test fails with "spawned … from the seeded spot" or "stopped … short". */
+const WALL = { label: 'Eton south face', building: 363, edge: [972.2, 749.6, 943.7, 742.5], spot: { x: 963.5, z: 744.3, heading: -0.244 } };
+const DOOR = { label: 'Granite Terrace III east door', building: 5788, spot: { x: 596.1, z: 650.1, heading: -1.073 } };
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const campus = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/campus.json'), 'utf8'));
+const footprint = (id) => {
+  const b = campus.buildings.find((b) => b.id === id);
+  if (!b) throw new Error('boot-test: building ' + id + ' is gone from data/campus.json; pick a new walk target');
+  return b.p;
+};
+const inside = (p, x, z) => {
+  let c = false;
+  for (let i = 0, j = p.length / 2 - 1; i < p.length / 2; j = i++) {
+    const xi = p[2 * i], zi = p[2 * i + 1], xj = p[2 * j], zj = p[2 * j + 1];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+};
+/** Distance from a polygon's boundary, negative inside. */
+const depth = (p, x, z) => {
+  let d = Infinity;
+  for (let i = 0, j = p.length / 2 - 1; i < p.length / 2; j = i++) {
+    const ax = p[2 * j], az = p[2 * j + 1], bx = p[2 * i], bz = p[2 * i + 1], L2 = (bx - ax) ** 2 + (bz - az) ** 2;
+    const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L2));
+    d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), z - az - t * (bz - az)));
+  }
+  return inside(p, x, z) ? -d : d;
+};
 
 fs.mkdirSync(OUT, { recursive: true });
 const t0 = Date.now();
@@ -29,6 +71,7 @@ const note = (line) => { log.push(stamp() + line); };
 const say = (line) => { note('[boot-test] ' + line); console.log('[' + NAME + '] ' + line); };
 const failures = [];
 const fail = (msg) => { failures.push(msg); say('FAIL ' + msg); };
+const summary = { name: NAME, url: BASE };
 
 const browser = await chromium.launch({
   executablePath: process.env.BOOT_CHROMIUM || undefined,
@@ -38,82 +81,89 @@ const browser = await chromium.launch({
     '--autoplay-policy=no-user-gesture-required',
   ],
 });
-const context = await browser.newContext(PHONE ? { ...devices['Pixel 7'] } : { viewport: { width: 800, height: 450 } });
-await context.addInitScript((seed) => {
-  let s = seed >>> 0;
-  Math.random = () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = s;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const getContext = HTMLCanvasElement.prototype.getContext;
-  HTMLCanvasElement.prototype.getContext = function (kind, attrs) {
-    return getContext.call(this, kind, /^webgl/.test(kind) ? { ...attrs, preserveDrawingBuffer: true } : attrs);
-  };
-  window.__bootFrames = 0;
-  const tick = () => { window.__bootFrames++; requestAnimationFrame(tick); };
-  requestAnimationFrame(tick);
-  window.addEventListener('unhandledrejection', (e) => {
-    const r = e.reason;
-    console.error('[boot-test] unhandledrejection: ' + (r && r.stack ? r.stack : String(r)));
-  });
-}, SEED);
-// One caught fish and one mushroom, so the notebook's Specimens pages draw caught entries (a fresh save has none).
-await context.addInitScript(() => {
-  if (localStorage.getItem('ubcsim.fishbook')) return;
-  localStorage.setItem('ubcsim.fishbook', JSON.stringify({ v: 1, total: 1, species: { herring: { n: 1, s: 0, kg: 0.4, first: Date.now(), at: 'Wreck Beach' } } }));
-  localStorage.setItem('ubcsim.fungi', JSON.stringify({ count: 1, best: { shaggy: 0.2 } }));
-});
-const page = await context.newPage();
 
-const api = { session: [], save: [] };
-const rt = { opened: false, closed: 0, states: [] };
-page.on('console', (m) => {
-  note('[' + m.type() + '] ' + m.text());
-  if (m.text().startsWith('[boot-test] unhandledrejection')) fail(m.text().slice(12));
-});
-page.on('pageerror', (e) => { note('[pageerror] ' + (e.stack || e.message)); fail('page error: ' + e.message); });
-page.on('crash', () => fail('page crashed'));
-page.on('requestfailed', (r) => note('[requestfailed] ' + r.method() + ' ' + r.url() + ' ' + (r.failure()?.errorText || '')));
-page.on('response', (r) => {
-  const u = new URL(r.url());
-  if (u.pathname === '/api/session' && r.request().method() === 'POST') api.session.push(r.status());
-  else if (u.pathname === '/api/save') api.save.push(r.request().method() + ' ' + r.status());
-  if (r.status() >= 400) note('[http ' + r.status() + '] ' + r.request().method() + ' ' + r.url());
-});
-page.on('websocket', (ws) => {
-  const u = new URL(ws.url());
-  note('[websocket] open ' + u.pathname);
-  if (u.pathname !== RT_PATH) return;
-  rt.opened = true;
-  ws.on('close', () => { rt.closed++; note('[websocket] closed ' + u.pathname); });
-  ws.on('framesent', ({ payload }) => {
-    if (typeof payload === 'string' || payload.length < 22 || payload[0] !== 1) return;
-    const dv = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
-    rt.states.push({ at: Date.now(), x: dv.getFloat32(5, true), y: dv.getFloat32(9, true), z: dv.getFloat32(13, true) });
+/** Opens a fresh browser context (its own storage and guest account) and wires its listeners. */
+async function open(name, spot) {
+  const context = await browser.newContext(PHONE ? { ...devices['Pixel 7'] } : { viewport: { width: 800, height: 450 } });
+  await context.addInitScript(([seed, spot]) => {
+    let s = seed >>> 0;
+    Math.random = () => {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    if (spot) localStorage.setItem('ubcsim.spot', JSON.stringify(spot));
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, attrs) {
+      return getContext.call(this, kind, /^webgl/.test(kind) ? { ...attrs, preserveDrawingBuffer: true } : attrs);
+    };
+    window.__bootFrames = 0;
+    window.__bootGame = 0;
+    let last = 0;
+    const tick = (now) => {
+      if (last) window.__bootGame += Math.max(0, Math.min(0.05, (now - last) / 1000));
+      last = now;
+      window.__bootFrames++;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    window.addEventListener('unhandledrejection', (e) => {
+      const r = e.reason;
+      console.error('[boot-test] unhandledrejection: ' + (r && r.stack ? r.stack : String(r)));
+    });
+  }, [SEED, spot || null]);
+  // One caught fish and one mushroom, so the notebook's Specimens pages draw caught entries (a fresh save has none).
+  await context.addInitScript(() => {
+    if (localStorage.getItem('ubcsim.fishbook')) return;
+    localStorage.setItem('ubcsim.fishbook', JSON.stringify({ v: 1, total: 1, species: { herring: { n: 1, s: 0, kg: 0.4, first: Date.now(), at: 'Wreck Beach' } } }));
+    localStorage.setItem('ubcsim.fungi', JSON.stringify({ count: 1, best: { shaggy: 0.2 } }));
   });
-});
+  const page = await context.newPage();
+  const b = { name, context, page, api: { session: [], save: [] }, rt: { opened: false, closed: 0, states: [] } };
+  const tag = '[' + name + '] ';
+  page.on('console', (m) => {
+    note(tag + '[' + m.type() + '] ' + m.text());
+    if (m.text().startsWith('[boot-test] unhandledrejection')) fail(name + ': ' + m.text().slice(12));
+  });
+  page.on('pageerror', (e) => { note(tag + '[pageerror] ' + (e.stack || e.message)); fail(name + ': page error: ' + e.message); });
+  page.on('crash', () => fail(name + ': page crashed'));
+  page.on('requestfailed', (r) => note(tag + '[requestfailed] ' + r.method() + ' ' + r.url() + ' ' + (r.failure()?.errorText || '')));
+  page.on('response', (r) => {
+    const u = new URL(r.url());
+    if (u.pathname === '/api/session' && r.request().method() === 'POST') b.api.session.push(r.status());
+    else if (u.pathname === '/api/save') b.api.save.push(r.request().method() + ' ' + r.status());
+    if (r.status() >= 400) note(tag + '[http ' + r.status() + '] ' + r.request().method() + ' ' + r.url());
+  });
+  page.on('websocket', (ws) => {
+    const u = new URL(ws.url());
+    note(tag + '[websocket] open ' + u.pathname);
+    if (u.pathname !== RT_PATH) return;
+    b.rt.opened = true;
+    ws.on('close', () => { b.rt.closed++; note(tag + '[websocket] closed ' + u.pathname); });
+    ws.on('framesent', ({ payload }) => {
+      if (typeof payload === 'string' || payload.length < 22 || payload[0] !== 1) return;
+      const dv = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+      b.rt.states.push({ at: Date.now(), x: dv.getFloat32(5, true), y: dv.getFloat32(9, true), z: dv.getFloat32(13, true) });
+    });
+  });
+  return b;
+}
 
-async function until(what, fn, ms) {
+async function until(b, what, fn, ms) {
   const end = Date.now() + ms;
   while (Date.now() < end) {
     if (failures.length) return false;
     try { if (await fn()) return true; } catch {}
-    await page.waitForTimeout(500);
+    await b.page.waitForTimeout(500);
   }
-  fail(what + ' (timed out after ' + Math.round(ms / 1000) + ' s)');
+  fail(b.name + ': ' + what + ' (timed out after ' + Math.round(ms / 1000) + ' s)');
   return false;
 }
 
-async function shot(name) {
-  const file = path.join(OUT, NAME + '-' + name + '.png');
-  try { await page.screenshot({ path: file, timeout: 60000 }); return file; } catch (e) { note('[boot-test] screenshot failed: ' + e.message); return null; }
-}
-
 /** Standard deviation of the luma of #scene scaled to 160x90 (the init script keeps WebGL drawing buffers, so this is the last frame): a blank or single-colour canvas scores near 0. Page screenshots wait for a fresh compositor frame, which takes over 30 s in software GL. */
-const contrast = () => page.evaluate(() => {
+const contrast = (b) => b.page.evaluate(() => {
   const scene = document.getElementById('scene'), c = document.createElement('canvas');
   c.width = 160; c.height = 90;
   const g = c.getContext('2d');
@@ -127,103 +177,163 @@ const contrast = () => page.evaluate(() => {
   return Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2));
 });
 
-const latest = () => rt.states[rt.states.length - 1];
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-
-const frames = () => page.evaluate(() => window.__bootFrames);
-
-/** Holds a key until position packets on the realtime socket show the player WALK_GOAL m from where they started, or
- * WALK_MS pass, and returns the farthest they got. Slow, uneven software-GL frames make a fixed time or frame count flaky;
- * the game steps at most 50 ms a frame, so distance is the measure that doesn't depend on the frame rate. */
-async function walk(code) {
-  const key = (type) => page.evaluate(([type, code]) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(3).toLowerCase(), bubbles: true })), [type, code]);
-  const start = latest(), first = rt.states.length, began = Date.now();
-  const far = () => Math.max(0, ...rt.states.slice(first).map((s) => dist(start, s)));
-  await key('keydown');
-  while (far() < WALK_GOAL && Date.now() - began < WALK_MS && !failures.length) await page.waitForTimeout(250);
-  await key('keyup');
-  note('[boot-test] held ' + code + ' for ' + ((Date.now() - began) / 1000).toFixed(1) + ' s');
-  const released = Date.now();
-  while (latest().at <= released && Date.now() - released < 30000) await page.waitForTimeout(250);
-  return { start, end: latest(), far: far() };
+/** Loads the game in a fresh context and runs the boot checks, which record any failure. */
+async function boot(name, spot) {
+  const b = await open(name, spot);
+  const began = Date.now(), url = BASE + '/?autostart&quality=low&time=12&weather=clear';
+  say(name + ': open ' + url + (spot ? ' at ' + spot.x + ', ' + spot.z : ''));
+  await b.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  if (!(await b.page.evaluate(() => !!document.querySelector('script[type=module][src^="/h/main."]')))) fail(name + ': index.html does not load the hashed bundle: serve the pinned build (PIN_RELEASE=1)');
+  if (await until(b, 'reach play (body leaves .intro)', () => b.page.evaluate(() => !document.body.classList.contains('intro')), BOOT_MS)) say(name + ': in play after ' + ((Date.now() - began) / 1000).toFixed(0) + ' s');
+  if (!failures.length) await until(b, 'a position packet on the realtime socket', () => b.rt.opened && b.rt.states.length > 0, 60000);
+  if (!failures.length) await until(b, 'POST /api/session answers 200 or 201', () => b.api.session.some((s) => s === 200 || s === 201), 30000);
+  if (!failures.length) await until(b, '/api/save answers 200', () => b.api.save.some((s) => s.endsWith(' 200')), 60000);
+  if (!failures.length) {
+    const f = await b.page.evaluate(() => window.__bootFrames);
+    await b.page.waitForTimeout(3000);
+    const fps = ((await b.page.evaluate(() => window.__bootFrames)) - f) / 3;
+    const score = await contrast(b);
+    say(name + ': ' + fps.toFixed(1) + ' fps, frame contrast ' + score.toFixed(1));
+    if (fps <= 0) fail(name + ': no frames drawn in 3 s');
+    if (score < 4) fail(name + ': the canvas looks blank (luma deviation ' + score.toFixed(1) + ')');
+  }
+  if (!failures.length && spot) {
+    const at = latest(b), off = Math.hypot(at.x - spot.x, at.z - spot.z);
+    if (off > 1.5) fail(name + ': spawned ' + off.toFixed(1) + ' m from the seeded spot (' + at.x.toFixed(1) + ', ' + at.z.toFixed(1) + '): is the ground there still open?');
+  }
+  summary[name] = { session: b.api.session, save: b.api.save };
+  return b;
 }
 
-let summary = {};
+async function close(b) {
+  if (!b) return;
+  summary[b.name] = { ...summary[b.name], realtime: { opened: b.rt.opened, packets: b.rt.states.length, closes: b.rt.closed } };
+  if (failures.some((f) => f.startsWith(b.name + ':'))) {
+    try { await b.page.screenshot({ path: path.join(OUT, NAME + '-' + b.name + '-failure.png'), timeout: 60000 }); } catch (e) { note('[boot-test] screenshot failed: ' + e.message); }
+  }
+  await b.context.close().catch(() => {});
+}
+
+/** Why a hold that stopped on the wall-clock cap fell short, so a slow runner reads as one rather than as a game bug. */
+const slow = (h) => (h.capped ? ' (frames too slow: the hold hit its ' + HOLD_MS / 1000 + ' s cap after ' + h.held.toFixed(2) + ' s of game time)' : '');
+
+const latest = (b) => b.rt.states[b.rt.states.length - 1];
+const gameTime = (b) => b.page.evaluate(() => window.__bootGame);
+const keys = (b, type, codes) => b.page.evaluate(([type, codes]) => {
+  for (const code of codes) window.dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(3).toLowerCase(), bubbles: true }));
+}, [type, codes]);
+
+/** Holds keys for up to the given seconds of game time, or until done(packets so far) is true, then waits for a packet
+ * sent after release. Returns the packets, the last position and the game time held. */
+async function hold(b, codes, game, done) {
+  const first = b.rt.states.length, start = latest(b), g0 = await gameTime(b), f0 = await b.page.evaluate(() => window.__bootFrames), began = Date.now();
+  await keys(b, 'keydown', codes);
+  let held = 0;
+  while (!failures.length && Date.now() - began < HOLD_MS) {
+    held = (await gameTime(b)) - g0;
+    if (held >= game || (done && done(b.rt.states.slice(first)))) break;
+    await b.page.waitForTimeout(100);
+  }
+  await keys(b, 'keyup', codes);
+  const released = Date.now(), frames = (await b.page.evaluate(() => window.__bootFrames)) - f0;
+  while (latest(b).at <= released && Date.now() - released < 30000) await b.page.waitForTimeout(200);
+  const path = [start, ...b.rt.states.slice(first)];
+  note('[boot-test] ' + b.name + ': held ' + (codes.join('+') || 'nothing') + ' for ' + held.toFixed(2) + ' s game time (' + frames + ' frames, ' + ((released - began) / 1000).toFixed(1) + ' s), now at ' + latest(b).x.toFixed(2) + ', ' + latest(b).z.toFixed(2));
+  return { path, start, end: latest(b), held, capped: released - began >= HOLD_MS };
+}
+
+async function wallWalk(b) {
+  const p = footprint(WALL.building), [ax, az, bx, bz] = WALL.edge, L = Math.hypot(bx - ax, bz - az);
+  const tx = (bx - ax) / L, tz = (bz - az) / L;
+  const gap = (s) => depth(p, s.x, s.z), along = (s) => s.x * tx + s.z * tz;
+  const tunnelled = (path) => path.find((s) => inside(p, s.x, s.z));
+  const r = { start: +gap(latest(b)).toFixed(2) };
+
+  const go = await hold(b, ['KeyW'], 3, (path) => path.length && gap(path[path.length - 1]) < 0.8);
+  const push = await hold(b, ['KeyW'], 0.5);
+  r.contact = +gap(push.end).toFixed(2);
+  say('wall: from ' + r.start + ' m to ' + r.contact + ' m off ' + WALL.label);
+  let bad = tunnelled([...go.path, ...push.path]);
+  if (bad) return fail('wall: walking into ' + WALL.label + ' put the player inside the building at (' + bad.x.toFixed(1) + ', ' + bad.z.toFixed(1) + '): tunnelled');
+  if (r.contact > 1.2) return fail('wall: stopped ' + r.contact + ' m short of ' + WALL.label + ' (something else blocks the way, or the player is stuck)' + slow(go));
+
+  const slide = await hold(b, ['KeyW', 'KeyA'], 1);
+  r.slide = +Math.abs(along(slide.end) - along(push.end)).toFixed(2);
+  say('wall: forward + strafe slid ' + r.slide + ' m along it');
+  bad = tunnelled(slide.path);
+  if (bad) return fail('wall: sliding along ' + WALL.label + ' put the player inside the building: tunnelled');
+  if (r.slide < 0.75) return fail('wall: forward + strafe slid ' + r.slide + ' m along ' + WALL.label + ' in 1 s: stuck to the wall' + slow(slide));
+
+  const from = gap(slide.end);
+  const back = await hold(b, ['KeyS'], 2, (path) => path.length && gap(path[path.length - 1]) - from >= 1);
+  r.back = +(gap(back.end) - from).toFixed(2);
+  r.backSeconds = +back.held.toFixed(2);
+  say('wall: backed off ' + r.back + ' m in ' + r.backSeconds + ' s');
+  if (r.back < 1) fail('wall: holding S moved the player ' + r.back + ' m away from ' + WALL.label + ' in 2 s: stuck in the wall' + slow(back));
+  summary.wall = r;
+}
+
+async function doorWalk(b) {
+  const p = footprint(DOOR.building), gap = (s) => depth(p, s.x, s.z);
+  const r = { start: +gap(latest(b)).toFixed(2) };
+  const go = await hold(b, ['KeyW'], 3, (path) => path.some((s) => gap(s) <= -1.5));
+  r.deepest = +Math.min(...go.path.map(gap)).toFixed(2);
+  r.seconds = +go.held.toFixed(2);
+  say('door: from ' + r.start + ' m outside to ' + -r.deepest + ' m inside ' + DOOR.label + ' in ' + r.seconds + ' s');
+  if (r.deepest > -1.5) fail('door: walking through ' + DOOR.label + ' got ' + -r.deepest + ' m inside in 3 s (want 1.5 m): the doorway blocks' + slow(go));
+  summary.door = r;
+}
+
+/** Opens the notebook (J) on each tab and fails if a page shown is blank, then fails unless the inventory's Notebook tile draws the book. */
+async function books(b) {
+  const press = (code) => keys(b, 'keydown', [code]).then(() => keys(b, 'keyup', [code]));
+  const pagesText = () => b.page.evaluate(() => {
+    const nb = document.getElementById('notebook');
+    if (!nb || nb.hidden) return null;
+    return [...nb.querySelectorAll(':scope .nb-book > .nb-page')].filter((el) => getComputedStyle(el).display !== 'none').map((el) => el.textContent.trim().length);
+  });
+  await press('KeyJ');
+  if (!(await until(b, 'the notebook opens (J)', async () => (await pagesText()) !== null, 30000))) return;
+  for (const sec of await b.page.evaluate(() => [...document.querySelectorAll('#notebook [data-sec]')].map((el) => el.dataset.sec))) {
+    await b.page.evaluate((sec) => document.querySelector('#notebook [data-sec="' + sec + '"]').click(), sec);
+    await b.page.waitForTimeout(1500);
+    const lens = await pagesText();
+    say(b.name + ': notebook ' + sec + ' page text ' + JSON.stringify(lens));
+    if (!lens?.length || lens.some((n) => n === 0)) fail(b.name + ': the notebook\'s ' + sec + ' pages are blank: ' + JSON.stringify(lens));
+  }
+  await press('KeyJ');
+  await b.page.waitForTimeout(1500);
+  await press('KeyI');
+  await b.page.waitForTimeout(1500);
+  await b.page.evaluate(() => document.querySelector('.inv-tabs [data-tab="tools"]')?.click());
+  const inked = () => b.page.evaluate(() => {
+    const cv = document.querySelector('canvas[data-thumb="tool:notebook"]');
+    if (!cv) return 0;
+    const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
+    return n;
+  });
+  if (await until(b, 'the inventory\'s Notebook tile draws the book', async () => (await inked()) > 0, 60000)) say(b.name + ': notebook tile ' + (await inked()) + ' px');
+  await press('KeyI');
+}
+
+let b = null;
 try {
-  const url = BASE + '/?autostart&quality=low&time=12&weather=clear';
-  say('open ' + url);
-  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  const bundled = await page.evaluate(() => !!document.querySelector('script[type=module][src^="/h/main."]'));
-  if (!bundled) fail('index.html does not load the hashed bundle: serve the pinned build (PIN_RELEASE=1)');
-
-  if (await until('reach play (body leaves .intro)', () => page.evaluate(() => !document.body.classList.contains('intro')), BOOT_MS)) say('in play after ' + ((Date.now() - t0) / 1000).toFixed(0) + ' s');
-  if (!failures.length) await until('a position packet on the realtime socket', () => rt.opened && rt.states.length > 0, 60000);
-  if (!failures.length) await until('POST /api/session answers 200 or 201', () => api.session.some((s) => s === 200 || s === 201), 30000);
-  if (!failures.length) await until('/api/save answers 200', () => api.save.some((s) => s.endsWith(' 200')), 60000);
-
-  if (!failures.length) {
-    const f = await frames();
-    await page.waitForTimeout(5000);
-    const fps = ((await frames()) - f) / 5;
-    say('frame rate ' + fps.toFixed(1) + ' fps');
-    summary.fps = fps;
-    if (fps <= 0) fail('no frames drawn in 5 s');
+  if (PHONE) b = await boot('phone');
+  else if (WALK === 'door') {
+    b = await boot('door', DOOR.spot);
+    if (!failures.length) await doorWalk(b);
+  } else {
+    b = await boot('desktop', WALL.spot);
+    if (!failures.length) await wallWalk(b);
   }
-  if (!failures.length) {
-    const score = await contrast();
-    say('frame contrast ' + score.toFixed(1));
-    if (score < 4) fail('the canvas looks blank (luma deviation ' + score.toFixed(1) + ')');
-  }
-
-  if (!failures.length && !PHONE) {
-    const fwd = await walk('KeyW');
-    say('forward ' + fwd.far.toFixed(2) + ' m');
-    if (fwd.far < MIN_MOVE) fail('holding W moved the player ' + fwd.far.toFixed(2) + ' m (want ≥ ' + MIN_MOVE + ')');
-    const back = await walk('KeyS');
-    say('back ' + back.far.toFixed(2) + ' m');
-    if (back.far < MIN_MOVE) fail('holding S after walking forward moved the player ' + back.far.toFixed(2) + ' m: stuck in a collider?');
-    summary.walk = { start: fwd.start, forward: fwd.end, back: back.end, forwardM: fwd.far, backM: back.far };
-  }
-  if (!failures.length) {
-    const press = (code) => page.evaluate((code) => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(3).toLowerCase(), bubbles: true })); }, code);
-    const pagesText = () => page.evaluate(() => {
-      const nb = document.getElementById('notebook');
-      if (!nb || nb.hidden) return null;
-      return [...nb.querySelectorAll(':scope .nb-book > .nb-page')].filter((el) => getComputedStyle(el).display !== 'none').map((el) => el.textContent.trim().length);
-    });
-    await press('KeyJ');
-    if (await until('the notebook opens (J)', async () => (await pagesText()) !== null, 30000)) {
-      for (const sec of await page.evaluate(() => [...document.querySelectorAll('#notebook [data-sec]')].map((b) => b.dataset.sec))) {
-        await page.evaluate((sec) => document.querySelector('#notebook [data-sec="' + sec + '"]').click(), sec);
-        await page.waitForTimeout(1500);
-        const lens = await pagesText();
-        say('notebook ' + sec + ' page text ' + JSON.stringify(lens));
-        if (!lens?.length || lens.some((n) => n === 0)) fail('the notebook\'s ' + sec + ' pages are blank: ' + JSON.stringify(lens));
-      }
-      await press('KeyJ');
-    }
-  }
-  if (!failures.length) {
-    await page.waitForTimeout(1500);
-    await page.evaluate(() => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyI', key: 'i', bubbles: true })); });
-    await page.waitForTimeout(1500);
-    await page.evaluate(() => document.querySelector('.inv-tabs [data-tab="tools"]')?.click());
-    const inked = () => page.evaluate(() => {
-      const cv = document.querySelector('canvas[data-thumb="tool:notebook"]');
-      if (!cv) return 0;
-      const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
-      let n = 0;
-      for (let i = 3; i < d.length; i += 4) if (d[i]) n++;
-      return n;
-    });
-    if (await until('the inventory\'s Notebook tile draws the book', async () => (await inked()) > 0, 60000)) say('notebook tile ' + (await inked()) + ' px');
-  }
-  if (rt.closed && !failures.length) note('[boot-test] realtime socket closed ' + rt.closed + ' time(s) during the run');
+  if (!failures.length) await books(b);
 } catch (e) {
   fail('harness error: ' + (e.stack || e.message));
 } finally {
-  if (failures.length) await shot('failure');
-  summary = { name: NAME, url: BASE, ok: !failures.length, seconds: Math.round((Date.now() - t0) / 1000), failures, session: api.session, save: api.save, realtime: { opened: rt.opened, packets: rt.states.length, closes: rt.closed }, ...summary };
+  await close(b);
+  Object.assign(summary, { ok: !failures.length, seconds: Math.round((Date.now() - t0) / 1000), failures });
   fs.writeFileSync(path.join(OUT, NAME + '-console.log'), log.join('\n') + '\n');
   fs.writeFileSync(path.join(OUT, NAME + '-summary.json'), JSON.stringify(summary, null, 2) + '\n');
   await browser.close().catch(() => {});
