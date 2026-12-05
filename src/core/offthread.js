@@ -11,7 +11,7 @@ function fail() {
   pending.clear();
 }
 
-export function offThread(job, fallback) {
+export function offThread(job, fallback, args) {
   if (worker === null) {
     try {
       worker = new Worker(releaseUrl('src/core/bootworker.js'), { type: 'module' });
@@ -34,6 +34,6 @@ export function offThread(job, fallback) {
   return new Promise((resolve) => {
     const id = ++seq;
     pending.set(id, { resolve, fallback });
-    worker.postMessage({ id, job });
+    worker.postMessage({ id, job, args });
   });
 }
