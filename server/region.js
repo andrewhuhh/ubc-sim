@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
+import { RT, CHAT, CHAT_GUARD, BAN, MODES, NEWS as ROOM_NEWS, stateSizeAt, safeText, cleanName, cleanLook, faceLook, cleanRoom } from '../src/net/protocol.js';
 import { hasSlur, hasLink, sameKey } from '../src/net/chatfilter.js';
 import { WEAPONS, PAINTBALL, damageCap } from '../src/combat/weapondata.js';
 import { PAINTBALL_OPEN } from '../src/core/flags.js';
@@ -14,6 +14,7 @@ import { starting } from '../src/activities/fishing/frenzy.js';
 import { ZONES } from '../src/activities/fishing/fishzones.js';
 import { Parties } from './party.js';
 import { offend } from './autoban.js';
+import { chatEvaded } from './offences.js';
 
 const GLOBAL = new Set(RT.global);
 const FABLED_ST = new Set(['on', 'won', 'lost']);
@@ -281,14 +282,15 @@ export class Region extends DurableObject {
 
   /**
    * A room chat line: dropped when it is not a string, runs over CHAT.max or the account's bucket (shared by its tabs),
-   * and dropped with an 'unsent' notice to the sender alone when it carries a slur. A repeat of one of the account's
-   * last lines, and from a new player (CHAT_GUARD.fresh) a line too soon, too long or with a link, is dropped with
-   * ['e', 'limit', { why, wait }] to the sender alone, and a muted account's line (server/bans.js) with ['e', 'muted', until]
-   * (-1 permanent). Only the counts are kept, never the text.
+   * and dropped with an 'unsent' notice to the sender alone when it carries a slur, or a 'muted' one (with the mute's
+   * end, -1 permanent) while the account is muted (server/bans.js). A repeat of one of the account's last lines, and
+   * from a new player (CHAT_GUARD.fresh) a line too soon, too long or with a link, is dropped with
+   * ['e', 'limit', { why, wait }] to the sender alone. Only the counts are kept, never the text.
    */
   chat(c, msg, now) {
-    const text = msg[2];
-    if (typeof text !== 'string' || !text || [...text].length > CHAT.max) return this.countChat(now, false);
+    if (typeof msg[2] !== 'string' || !msg[2] || [...msg[2]].length > CHAT.max) return this.countChat(now, false);
+    const text = safeText(msg[2]);
+    if (!text) return this.countChat(now, false);
     if (muted(c, now)) {
       this.text(c, [0, ['e', 'muted', c.mute]]);
       return this.countChat(now, false);
@@ -301,7 +303,9 @@ export class Region extends DurableObject {
     }
     if (hasSlur(text)) {
       this.text(c, [0, ['e', 'unsent']]);
-      this.offend(c, 'slur', { where: 'room' });
+      const logged = chatEvaded(this.env, c, c.account, 'room', text, now);
+      if (logged) this.ctx.waitUntil?.(logged);
+      else this.offend(c, 'slur', { where: 'room' });
       return this.countChat(now, false);
     }
     const why = this.limit(c, t, text, now);

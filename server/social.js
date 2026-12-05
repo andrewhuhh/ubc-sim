@@ -8,6 +8,7 @@ import { isVpn } from './vpn.js';
 import { walletOf } from './econ.js';
 import { worthOf } from './save.js';
 import { course } from '../src/activities/races/racerules.js';
+import { chatEvaded } from './offences.js';
 
 const HOUR = 3600 * 1000;
 const MINUTE = 60 * 1000;
@@ -184,7 +185,7 @@ export async function postMessage(request, env) {
   const text = cleanMessage(body?.body);
   if (!text) throw new HttpError(400, 'bad_message');
   if (hasSlur(text)) {
-    await offend(env, me, 'slur', { detail: { where: 'dm' } });
+    await (chatEvaded(env, {}, me, 'dm', text) ?? offend(env, me, 'slur', { detail: { where: 'dm' } }));
     throw new HttpError(422, 'not_sent');
   }
   const myCode = await ensureCode(env, me);

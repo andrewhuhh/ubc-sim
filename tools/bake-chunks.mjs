@@ -11,6 +11,7 @@ import { ROOT } from './browserish.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { MeshoptEncoder } from 'meshoptimizer';
+import { gzipSync } from 'node:zlib';
 
 const CHECK = process.argv.includes('--check'), TIER = process.env.BAKE_TIER;
 if (!TIER) {
@@ -71,7 +72,7 @@ const flat = (g) => {
 };
 const write = async (kind, name, key, geo) => {
   const mesh = { name, ...flat(geo) };
-  const buf = encodeChunk([mesh], MeshoptEncoder), file = 'c/' + TIER + '/' + kind + '/' + name + '/' + key + '.bin';
+  const buf = gzipSync(encodeChunk([mesh], MeshoptEncoder), { level: 9 }), file = 'c/' + TIER + '/' + kind + '/' + name + '/' + key + '.bin';
   fs.mkdirSync(path.join(dir, 'c', TIER, kind, name), { recursive: true });
   fs.writeFileSync(path.join(dir, file), buf);
   (index[kind][name] ??= {})[key] = file;

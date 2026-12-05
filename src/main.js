@@ -79,6 +79,7 @@ import { addNorthShore } from './landmarks/northshore.js';
 import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
+import { autoTier, DEFAULT_PRESET } from './core/device.js';
 import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolvedTier } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
 import { GraphicsPanel } from './ui/graphics.js';
@@ -202,7 +203,7 @@ if (!store.get('graphics', null)) {
   const over = {};
   if (settings.resolution && settings.resolution !== 'auto') over.scale = String(settings.resolution);
   if (settings.shadows === false && QUALITY.shadows) over.shadows = 'off';
-  saveGraphics({ preset: 'auto', over, bench: null });
+  saveGraphics({ preset: DEFAULT_PRESET, over, bench: null });
   applyGraphics();
 }
 let graphics = graphicsSave();
@@ -1813,7 +1814,7 @@ function benchOnce() {
   frameBench.result.then((r) => {
     const g = graphicsSave();
     if (!r || g.preset !== 'auto' || g.bench) return;
-    const { ms, tier } = r;
+    const { ms } = r, tier = autoTier(r.tier);
     saveGraphics((graphics = { ...g, bench: { tier, ms: Math.round(ms * 10) / 10, at: Date.now() } }));
     graphicsPanel?.sync(graphics);
     if (tier !== QUALITY.tier) graphicsNudge($('gfx-nudge'), TIERS.indexOf(tier) > QUALITY.level, () => { saveSpot(); reloadAt(here()); });
@@ -1831,7 +1832,7 @@ async function runBench(abort) {
   const ms = await benchmark(renderer, () => post.render(scene, view), 3, abort);
   benching = false;
   if (ms == null) return graphicsPanel?.sync(graphics);
-  setGraphics({ ...graphics, bench: { tier: benchTier(ms, QUALITY.tier), ms: Math.round(ms * 10) / 10, at: Date.now() } });
+  setGraphics({ ...graphics, bench: { tier: autoTier(benchTier(ms, QUALITY.tier)), ms: Math.round(ms * 10) / 10, at: Date.now() } });
 }
 
 const clock = new FixedStep();

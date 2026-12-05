@@ -1,0 +1,76 @@
+// Filter evasion: names and chat lines that broke a word filter only through a disguise (look-alikes, leetspeak,
+// separators; src/net/textfold.js), and accounts that keep trying refused names. Detection lives here; every offence
+// goes through recordOffence, which logs it to anomalies for tools/mod-admin.mjs until the autoban ladder scores it.
+import { logAnomaly } from './save.js';
+import { slurEvasion } from '../src/net/chatfilter.js';
+import { json } from './http.js';
+import { requireAdmin } from './posters.js';
+import { offend } from './autoban.js';
+
+/** retries: distinct refused names within window that make a 'retries' offence (again at each multiple); chatEvery: least ms between chat offences per connection. */
+export const EVASION = { window: 10 * 60 * 1000, retries: 3, chatEvery: 60 * 1000, textMax: 64 };
+
+const clip = (text) => [...String(text)].slice(0, EVASION.textMax).join('');
+
+/**
+ * Records an offence against an account: kind 'name_evasion' or 'chat_evasion', detail
+ * { v: 1, why: 'normalised' | 'retries', rule, where: 'name' | 'room' | 'dm' | 'party', text, n?, names? }, then scores it
+ * on the autoban ladder (server/autoban.js offend). Never throws.
+ */
+export function recordOffence(env, accountId, { kind, detail }, now = Date.now()) {
+  if (!accountId) return Promise.resolve();
+  return logAnomaly(env, accountId, { kind, detail: { v: 1, ...detail } }, now).then(() => offend(env, accountId, kind, { detail }, now));
+}
+
+/**
+ * A refused name (verdict from nameVerdict): logged as name_rejected, an offence when it was disguised, and a
+ * 'retries' offence when the account reaches each EVASION.retries distinct refused names within EVASION.window.
+ */
+export async function nameRefused(env, accountId, name, verdict, now = Date.now()) {
+  if (!accountId || !verdict) return;
+  const text = clip(name);
+  try {
+    await logAnomaly(env, accountId, { kind: 'name_rejected', detail: { rule: verdict.rule, text } }, now);
+    if (verdict.evasion) await recordOffence(env, accountId, { kind: 'name_evasion', detail: { why: 'normalised', rule: verdict.rule, where: 'name', text } }, now);
+    const rows = await env.DB.prepare("SELECT detail FROM anomalies WHERE account_id = ? AND kind = 'name_rejected' AND at > ? ORDER BY at").bind(accountId, now - EVASION.window).all();
+    const tried = rows.results.map((r) => JSON.parse(r.detail));
+    const names = [...new Set(tried.map((d) => d.text))];
+    if (names.length < EVASION.retries || names.length % EVASION.retries || tried.filter((d) => d.text === text).length > 1) return;
+    const rule = tried.find((d) => d.rule === 'slur' || d.rule === 'hate')?.rule || verdict.rule;
+    await recordOffence(env, accountId, { kind: 'name_evasion', detail: { why: 'retries', rule, where: 'name', text, n: names.length, names } }, now);
+  } catch (err) {
+    console.error('name offence', err);
+  }
+}
+
+/**
+ * Checks a chat line the filter dropped for a disguised slur and records a chat_evasion offence, at most one per
+ * EVASION.chatEvery per holder (a connection, or anything that lives as long as the sender), carrying how many
+ * evasive lines it covers. Returns the logging promise, or null when there is nothing to record.
+ */
+export function chatEvaded(env, holder, accountId, where, text, now = Date.now()) {
+  if (!accountId || !slurEvasion(text)) return null;
+  const e = (holder.evasion ||= { n: 0, at: -Infinity });
+  e.n++;
+  if (now - e.at < EVASION.chatEvery) return null;
+  const n = e.n;
+  e.at = now;
+  e.n = 0;
+  return recordOffence(env, accountId, { kind: 'chat_evasion', detail: { why: 'normalised', rule: 'slur', where, text: clip(text), n } }, now);
+}
+
+/** GET /api/admin/offences?days=7: evasion offences, newest first, with the player's current name and code. */
+export async function adminOffences(request, env, now = Date.now()) {
+  await requireAdmin(request, env);
+  const days = Math.min(90, Math.max(1, Number(new URL(request.url).searchParams.get('days')) || 7));
+  const { results } = await env.DB.prepare(
+    "SELECT n.id, n.kind, n.at, n.detail, n.account_id, a.name, a.code FROM anomalies n JOIN accounts a ON a.id = n.account_id WHERE n.kind IN ('name_evasion', 'chat_evasion') AND n.at > ? ORDER BY n.at DESC LIMIT 200",
+  ).bind(now - days * 86400000).all();
+  return json({
+    offences: results.map((r) => {
+      let d = {};
+      try { d = JSON.parse(r.detail); } catch {}
+      return { id: r.id, kind: r.kind, at: r.at, account: r.account_id, name: r.name, code: r.code, ...d };
+    }),
+  });
+}

@@ -16,6 +16,7 @@ import { postPerf, adminPerf } from './perf.js';
 import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
 import { adminAutoban, adminAutobanAct } from './autoban.js';
 import { isVpn } from './vpn.js';
+import { adminOffences } from './offences.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
@@ -111,6 +112,7 @@ const ROUTES = {
   'GET /api/admin/reports': adminReports,
   'GET /api/admin/autoban': adminAutoban,
   'POST /api/admin/autoban': adminAutobanAct,
+  'GET /api/admin/offences': adminOffences,
 };
 
 export async function handleApi(request, env) {

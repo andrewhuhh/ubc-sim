@@ -1,17 +1,18 @@
 // Player names: one place that cleans, filters and rate-limits them. Every name other players see comes from
 // accounts.name, which only setName writes. The cooldown is per account (a guest is an account too).
-import { NAME_MAX, placeholderName } from '../src/net/protocol.js';
-import { blockedName } from '../src/net/namefilter.js';
+import { NAME_MAX, placeholderName, safeText } from '../src/net/protocol.js';
+import { blockedName, nameVerdict } from '../src/net/namefilter.js';
 import { HttpError } from './http.js';
+import { nameRefused } from './offences.js';
 
 export { blockedName };
 
 export const RENAME = { cooldown: 3600 * 1000, grace: 10 * 60 * 1000 };
 
-/** @returns {string | null} the name as shown: NFC, no control, format (zero-width, bidi) or angle-bracket characters, single spaces, 1 to NAME_MAX characters */
+/** @returns {string | null} the name as shown: safeText (protocol.js) without angle brackets, 1 to NAME_MAX characters */
 export function displayName(v) {
   if (typeof v !== 'string') return null;
-  const s = v.normalize('NFC').replace(/[\p{Cc}\p{Cf}\p{Co}\p{Cn}<>]/gu, '').replace(/\s+/g, ' ').trim();
+  const s = safeText(v).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
   return s && [...s].length <= NAME_MAX ? s : null;
 }
 
@@ -25,17 +26,24 @@ export function renameAt(row, now = Date.now()) {
 
 /**
  * Sets the account's name, the only write to accounts.name, and returns it. Throws 400 bad_name (empty, too long),
- * 400 name_blocked (the filter) or 429 name_cooldown with retryAt. The same name again is a no-op that never starts
- * the cooldown. With write false it only checks, for the onboarding, whose pick is saved when the player starts.
+ * 400 name_blocked (the filter; the refusal is logged and a disguised one is an offence, server/offences.js) or 429 name_cooldown with retryAt. The same name again is a no-op that never starts
+ * the cooldown. The staff rule skips an account whose role is 'admin' (accounts.role). With write false it only checks, for the onboarding, whose pick is saved when the player starts.
  */
 export async function setName(env, accountId, raw, write = true, now = Date.now()) {
   const name = displayName(raw);
   if (!name) throw new HttpError(400, 'bad_name');
-  if (blockedName(name) || placeholderName(name)) throw new HttpError(400, 'name_blocked');
+  if (placeholderName(name)) throw new HttpError(400, 'name_blocked');
   for (let i = 0; i < 3; i++) {
-    const row = await env.DB.prepare('SELECT name, created_at, name_changed_at, name_changes FROM accounts WHERE id = ?').bind(accountId).first();
+    const row = await env.DB.prepare('SELECT name, role, created_at, name_changed_at, name_changes FROM accounts WHERE id = ?').bind(accountId).first();
     if (!row) throw new HttpError(401, 'no_session');
     if (row.name === name) return name;
+    if (!i) {
+      const verdict = nameVerdict(name, { staff: row.role !== 'admin' });
+      if (verdict) {
+        await nameRefused(env, accountId, name, verdict, now);
+        throw new HttpError(400, 'name_blocked');
+      }
+    }
     const at = renameAt(row, now);
     if (at) throw new HttpError(429, 'name_cooldown', { retryAt: at });
     if (!write) return name;
