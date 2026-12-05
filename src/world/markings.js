@@ -3,6 +3,7 @@ import { paintMaterial } from '../render/paint.js';
 import { QUALITY } from '../core/quality.js';
 import { controllers } from './signals.js';
 import { paintLanes } from './lanepaint.js';
+import { drapeLater, paintTiles } from './painttiles.js';
 
 const TILE = 400;
 const Y = 0.125;
@@ -138,7 +139,7 @@ export function addMarkings(data, group, drape) {
     let t = tiles.get(k);
     if (!t) {
       t = { p: [], n: [], c: [], x: (Math.floor(x / TILE) + 0.5) * TILE, z: (Math.floor(z / TILE) + 0.5) * TILE };
-      t.d = drape(t);
+      t.d = drapeLater(t, drape);
       tiles.set(k, t);
     }
     return t.d;
@@ -251,21 +252,8 @@ export function addMarkings(data, group, drape) {
 
 
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const meshes = [];
-  for (const t of tiles.values()) {
-    if (!t.p.length) continue;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(t.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(t.c, 3));
-    g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true;
-    m.visible = false;
-    m.name = 'markings';
-    group.add(m);
-    meshes.push({ m, x: t.x, z: t.z });
-  }
+  for (const t of tiles.values()) t.at = [[t.x, t.z]];
+  const show = paintTiles(tiles, { mat, name: 'markings', group, drape });
 
   let fx = Infinity, fz = Infinity;
   let rev = -1;
@@ -278,7 +266,7 @@ export function addMarkings(data, group, drape) {
       fz = focus.z;
       rev = QUALITY.rev;
       const reach = QUALITY.markRange + TILE / 2;
-      for (const t of meshes) t.m.visible = Math.abs(t.x - fx) < reach && Math.abs(t.z - fz) < reach;
+      show((at, pad) => Math.abs(at[0][0] - fx) < reach + pad && Math.abs(at[0][1] - fz) < reach + pad);
     },
   };
 }
