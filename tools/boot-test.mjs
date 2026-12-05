@@ -19,6 +19,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices } from 'playwright';
+import { recordCatch } from '../src/activities/fishing/fishloot.js';
+import { SECTION_OF } from '../src/net/protocol.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
@@ -36,6 +38,10 @@ const HOLD_MS = 120000, SEED = 0x5eed, RT_PATH = '/api/rt';
  * map rebuild moves them: the test fails with "spawned … from the seeded spot" or "stopped … short". */
 const WALL = { label: 'Eton south face', building: 363, edge: [972.2, 749.6, 943.7, 742.5], spot: { x: 963.5, z: 744.3, heading: -0.244 } };
 const DOOR = { label: 'Granite Terrace III east door', building: 5788, spot: { x: 596.1, z: 650.1, heading: -1.073 } };
+
+/** One caught fish and one mushroom (recorded as the game records them), added to every account save the server answers with, so the notebook's Specimens pages draw caught entries. The server owns both books, so a seed in localStorage would be replaced. */
+const CAUGHT = { fishbook: { v: 1, total: 0, species: {} }, fungi: { count: 1, best: { shaggy: 0.2 } } };
+recordCatch(CAUGHT.fishbook, { id: 'herring', kg: 0.4, shiny: false }, 'Wreck Beach', [], Date.now());
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const campus = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/campus.json'), 'utf8'));
@@ -114,11 +120,23 @@ async function open(name, spot) {
       console.error('[boot-test] unhandledrejection: ' + (r && r.stack ? r.stack : String(r)));
     });
   }, [SEED, spot || null]);
-  // One caught fish and one mushroom, so the notebook's Specimens pages draw caught entries (a fresh save has none).
-  await context.addInitScript(() => {
-    if (localStorage.getItem('ubcsim.fishbook')) return;
-    localStorage.setItem('ubcsim.fishbook', JSON.stringify({ v: 1, total: 1, species: { herring: { n: 1, s: 0, kg: 0.4, first: Date.now(), at: 'Wreck Beach' } } }));
-    localStorage.setItem('ubcsim.fungi', JSON.stringify({ count: 1, best: { shaggy: 0.2 } }));
+  await context.route(/\/api\/(save|econ)(\?|$)/, async (route) => {
+    const res = await route.fetch();
+    let body;
+    try { body = await res.json(); } catch { return route.fulfill({ response: res }); }
+    const seed = (o) => {
+      if (!o || typeof o !== 'object') return;
+      if (o.sections && typeof o.sections === 'object') {
+        for (const [k, v] of Object.entries(CAUGHT)) {
+          const sec = (o.sections[SECTION_OF[k]] ||= { v: 1, keys: {} });
+          sec.keys = { ...sec.keys, [k]: v };
+        }
+      }
+      for (const v of Object.values(o)) seed(v);
+    };
+    if (route.request().method() === 'GET' && /\/api\/save/.test(route.request().url()) && body && typeof body === 'object') body.data = { ...body.data, sections: body.data?.sections || {} };
+    seed(body);
+    return route.fulfill({ response: res, json: body });
   });
   const page = await context.newPage();
   const b = { name, context, page, api: { session: [], save: [] }, rt: { opened: false, closed: 0, states: [] } };
