@@ -144,6 +144,7 @@ import { economy, onEconomy, setRoom, setGear, setPosters } from './net/ledger.j
 import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
+import { fitPiece } from './ui/parcels/pieceshot.js';
 import { PIECE } from './player/cosmeticdata.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
@@ -1243,11 +1244,7 @@ shops.attachNet?.(net);
 let trying = null;
 parcels = new Parcels({
   scene, camera, avatar, sound, toast, tips, net, chat: mp.chat, players: mp.players,
-  pieceModel: (p, got) => {
-    const m = pieceModel(p, got);
-    m?.children[0].scale.setScalar(Math.min(1, 0.55 / Math.max(...m.userData.size.toArray())));
-    return m;
-  },
+  pieceModel: (p, got) => fitPiece(pieceModel(p, got)),
   tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s, got.u]),
   endTryOn,
 });
