@@ -89,4 +89,6 @@ Every push to `main` deploys through Cloudflare Workers Builds, and every PR bra
 3. `tools/bake-map.mjs` bakes the map tile pyramid.
 4. `tools/pin-release.mjs` copies everything `index.html` loads into `r/<sha>/` and points the page there, so a deploy never mixes modules from two builds. It then bundles `src/` with esbuild and copies the bundle, three.js and `data/` to content-hashed names under `h/`, so a deploy only re-downloads what changed. It does nothing locally unless `PIN_RELEASE=1`; ARCHITECTURE.md has the recovery rules.
 
+The parcel thumbnail sheets under `data/thumbs/` are not baked here (Workers Builds has no browser to draw them): `node tools/bake-thumbs.mjs` draws them in headless Chromium and they are committed, so step 4 hashes them with the rest of `data/`. `thumbs-check` fails when the catalog or the drawing code changes without a rebake.
+
 `npx wrangler deploy --dry-run` checks the config. Schema changes go in a new numbered file in `server/migrations/`, applied to production with `npm run db:migrate:remote` before the code that needs it deploys.
