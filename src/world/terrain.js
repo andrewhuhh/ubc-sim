@@ -1,39 +1,43 @@
 import * as THREE from 'three';
 import { QUALITY } from '../core/quality.js';
 import { fetchRelease } from '../core/loading.js';
+import { decodeTerrain, rtinErrors, splitPath, unpackSplit } from './rtin.js';
 
 export const WATER_LEVEL = -1.1;
 export const GROUND = 0.12;
 export const PLINTH = 1.5;
 
 const MAX_ERROR = QUALITY.terrainError;
-const MAX_LEG = 16;
 const SKIRT = 4;
 const BUCKET = 16;
 const DRY = WATER_LEVEL - 0.6;
 
 let levels = [];
 
+async function loadSplit(url, raw) {
+  try {
+    const res = await fetchRelease(splitPath(url, MAX_ERROR), true);
+    if (!res.ok) return null;
+    let buf = await res.arrayBuffer();
+    if (new Uint8Array(buf, 0, 1)[0] === 0x1f) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    const { head, bits } = unpackSplit(buf);
+    const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-1', await raw))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return head.src === sha && head.err === MAX_ERROR ? bits : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function loadTerrain(url = 'data/terrain.bin') {
-  let buf = await (await fetchRelease(url)).arrayBuffer();
+  const raw = fetchRelease(url).then((res) => res.arrayBuffer()), split = loadSplit(url, raw);
+  let buf = await raw;
   const magic = new Uint8Array(buf, 0, 2);
   if (magic[0] === 0x1f && magic[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const view = new DataView(buf);
-  const len = view.getUint32(0, true);
-  const info = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len)));
-  let off = 4 + len;
-  levels = info.levels.map((lv) => {
-    const n = lv.n, h = new Float32Array(n * n);
-    for (let j = 0; j < n; j++) {
-      let acc = 0;
-      for (let i = 0; i < n; i++, off += 2) {
-        acc += view.getInt16(off, true);
-        h[j * n + i] = WATER_LEVEL + acc * info.unit;
-      }
-    }
-    return { ...lv, h, x1: lv.x0 + (n - 1) * lv.step, z1: lv.z0 + (n - 1) * lv.step };
-  });
-  return info;
+  const info = decodeTerrain(buf, WATER_LEVEL);
+  levels = info.levels;
+  const bits = await split;
+  if (bits && bits.length === (levels[0].n * levels[0].n + 7) >> 3) levels[0].split = bits;
+  return info.head;
 }
 
 function sample(lv, x, z) {
@@ -102,28 +106,6 @@ export function baseOf(b) {
   return b.y;
 }
 
-function rtinErrors(lv) {
-  const g = lv.n, t = g - 1, h = lv.h;
-  const errors = new Float32Array(g * g);
-  const count = t * t * 2 - 2, parents = count - t * t;
-  for (let i = count - 1; i >= 0; i--) {
-    let id = i + 2, ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0;
-    if (id & 1) { bx = by = cx = t; } else { ax = ay = cy = t; }
-    while ((id >>= 1) > 1) {
-      const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
-      if (id & 1) { bx = ax; by = ay; ax = cx; ay = cy; } else { ax = bx; ay = by; bx = cx; by = cy; }
-      cx = mx; cy = my;
-    }
-    const mx = (ax + bx) >> 1, my = (ay + by) >> 1, mid = my * g + mx;
-    cx = mx + my - ay; cy = my + ax - mx;
-    let err = Math.abs((h[ay * g + ax] + h[by * g + bx]) / 2 - h[mid]);
-    if (Math.abs(ax - cx) + Math.abs(ay - cy) > MAX_LEG) err = Infinity;
-    if (i < parents) err = Math.max(err, errors[((ay + cy) >> 1) * g + ((ax + cx) >> 1)], errors[((by + cy) >> 1) * g + ((bx + cx) >> 1)]);
-    errors[mid] = Math.max(errors[mid], err);
-  }
-  return errors;
-}
-
 export function buildTerrain(colorAt) {
   const [inner, outer] = levels;
   const pos = [], nor = [], col = [], index = [];
@@ -153,7 +135,8 @@ export function buildTerrain(colorAt) {
   };
 
   const g = inner.n, t = g - 1, h = inner.h;
-  const errors = rtinErrors(inner);
+  const bits = inner.split, errors = bits ? null : rtinErrors(inner);
+  const splits = bits ? (k) => (bits[k >> 3] >> (k & 7)) & 1 : (k) => errors[k] > MAX_ERROR;
   const ids = new Int32Array(g * g).fill(-1);
   const tris = [];
   const emit = (ax, ay, bx, by, cx, cy) => {
@@ -184,7 +167,7 @@ export function buildTerrain(colorAt) {
   };
   const split = (ax, ay, bx, by, cx, cy) => {
     const mx = (ax + bx) >> 1, my = (ay + by) >> 1;
-    if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && errors[my * g + mx] > MAX_ERROR) {
+    if (Math.abs(ax - cx) + Math.abs(ay - cy) > 1 && splits(my * g + mx)) {
       split(cx, cy, ax, ay, mx, my);
       split(bx, by, cx, cy, mx, my);
     } else {
