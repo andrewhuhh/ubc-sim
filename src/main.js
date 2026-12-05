@@ -139,10 +139,12 @@ import { Tips } from './ui/tips.js';
 import { Parcels } from './ui/parcels/parcels.js';
 import { lookApp } from './ui/phone/look.js';
 import { Wardrobe } from './player/wardrobe.js';
+import { wornOutfit } from './player/outfitdata.js';
 import { economy, onEconomy, setRoom, setGear, setPosters } from './net/ledger.js';
 import { gearOf } from './economy/gear.js';
 import { fitFromCloset, wearPiece } from './economy/closet.js';
 import { pieceModel } from './player/garments.js';
+import { fitPiece } from './ui/parcels/pieceshot.js';
 import { PIECE } from './player/cosmeticdata.js';
 import { friendsApp } from './ui/phone/friends.js';
 import { nearApp } from './ui/phone/near.js';
@@ -430,7 +432,7 @@ const bike = { pos: new THREE.Vector3(spawnAt.x, 0, spawnAt.z).addScaledVector(r
 bike.pos.y = heightAt(bike.pos.x, bike.pos.z) + GROUND;
 physics.resolve(bike.pos, 0.6, 1.2);
 const paintball = new Paintball({
-  scene, camera, canvas, cam, player: P, avatar, physics, buildings: world.buildings, roads: data.roads, areas: data.areas, open: openGround, sound, toast,
+  scene, camera, canvas, cam, player: P, avatar, physics, buildings: world.buildings, roads: data.roads, areas: data.areas, open: openGround, sound, toast, tips,
   look: () => avatar.look,
   aimMode: () => settings.aim,
   state: () => state,
@@ -742,7 +744,7 @@ addEventListener('keydown', (e) => {
     else if (!P.riding && state === 'play') drive.ride();
   }
   if (K.is(e, 'bike')) callBike();
-  if (K.is(e, 'view')) {
+  if (K.is(e, 'view') && !paintball.firstPerson) {
     if (rig.indoors) toast('Indoors: first person only', 1200);
     else if (meets.locked) toast('First person for the race', 1200);
     else {
@@ -771,7 +773,7 @@ addEventListener('keydown', (e) => {
   }
   if (K.is(e, 'unstuck')) trav.unstuck();
   if (K.is(e, 'hold')) carry.toggle();
-  if (K.is(e, 'wave')) emotes.play('wave');
+  if (K.is(e, 'wave') && !paintball.firstPerson) emotes.play('wave');
   if (K.is(e, 'ready') && (meets.toggleReady() || lines.toggleReady())) return;
   if (K.is(e, 'flashlight')) flashlight.toggle();
   if (P.driving && K.is(e, 'horn')) drive.horn(true);
@@ -1211,7 +1213,7 @@ function step(dt) {
   for (const w of bikeMesh.userData.wheels) w.rotation.x += (P.riding ? bike.speed : 0) * dt / 0.34;
 }
 
-const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state });
+const trav = new Traverse({ scene, data, physics, interiors, sound, avatar, paintball, settings, keys, canvas, player: P, tips, dismount: toggleBike, indoors: () => interiors.inside, teleport: (x, z) => teleport(x, z, true), state: () => state, outfit: () => wornOutfit(avatar.look), statFree: () => !!paintball.active || raceHud.racing || raceHud.live || !!clubs.competitive });
 handbook = new Notebook({ player: P, bike, sound, ubc: UBC, close: () => held.close(), name: () => avatar.look.name, look: () => avatar.look, photo: (kind, it, make) => kind === 'fish' ? (make || fishing.models.photos.has(it.id) ? fishing.models.photo(it) : undefined) : (make || fungi.photos?.has(it.id) ? fungi.photo(it) : undefined) });
 handbook.onCue = () => { if (held.active === 'notebook') held.close(); else if (held.open('notebook')) setState('play'); };
 Object.assign(clubs.ctx, { bike, trav, keys, shops, hour: hourSetting, lock: lockPointer });
@@ -1249,11 +1251,7 @@ shops.attachNet?.(net);
 let trying = null;
 parcels = new Parcels({
   scene, camera, avatar, sound, toast, tips, net, chat: mp.chat, players: mp.players,
-  pieceModel: (p, got) => {
-    const m = pieceModel(p, got);
-    m?.children[0].scale.setScalar(Math.min(1, 0.55 / Math.max(...m.userData.size.toArray())));
-    return m;
-  },
+  pieceModel: (p, got) => fitPiece(pieceModel(p, got)),
   tryOn: (p, got) => tryOn([got.id, got.c ?? null, got.w, got.s, got.u]),
   endTryOn,
 });

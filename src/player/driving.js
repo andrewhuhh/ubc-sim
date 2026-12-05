@@ -281,9 +281,9 @@ export class Driving {
 
   enter(it, idx = 0) {
     const { player: P, paintball, onEnter } = this.ctx;
+    if (paintball.active && paintball.toggle(false) === false) return false;
     P.driving = this;
     P.vel.set(0, 0, 0);
-    if (paintball.active) paintball.toggle(false);
     onEnter?.();
     this.sit(it, idx);
     this.ctx.sound.land?.(0.3, 'indoor');

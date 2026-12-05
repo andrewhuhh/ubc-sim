@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { client } from './helpers.js';
 import { apply, fresh, cleanState, keyLive } from '../../src/economy/actions.js';
 import { HOME, rentOf, homePrice, homeResale } from '../../src/economy/prices.js';
-import { UNIT, LOCKER_MAX } from '../../src/activities/residences/homedata.js';
+import { UNIT, UNITS, LOCKER_MAX } from '../../src/activities/residences/homedata.js';
+import { UNIT_PLANS } from '../../src/activities/residences/unitplan.js';
 import { cleanSave } from '../../src/net/protocol.js';
 
 const WEEK = HOME.week;
@@ -21,6 +22,11 @@ describe('residences', () => {
     expect([rentOf('totem'), rentOf('brock', 2), rentOf('wesbrook')]).toEqual([4500, 28000, null]);
     expect([homePrice('wesbrook'), homePrice('totem'), homeResale('wesbrook')]).toEqual([650000, null, 520000]);
     expect(WEEK).toBe(7 * 24 * 3600 * 1000);
+  });
+
+  it('rents every UBC room type, each with a plan and a door', () => {
+    expect(['hemlesem', 'vanier', 'vaniershared', 'orchard', 'orchardshared'].map((u) => rentOf(u))).toEqual([5100, 4500, 3600, 5500, 4700]);
+    for (const u of UNITS) expect([u.id, !!UNIT_PLANS[u.id], u.door.length, u.locker <= LOCKER_MAX]).toEqual([u.id, true, 3, true]);
   });
 
   it('rents by prepaid real weeks, extends from the end, and caps how far ahead', () => {

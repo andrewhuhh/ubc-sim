@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        view: [desktop, phone]
+        view: [desktop, door, phone]
     env:
       WRANGLER_SEND_METRICS: 'false'
     steps:
@@ -73,7 +73,7 @@ jobs:
         run: |
           PIN_RELEASE=1 npx wrangler dev --ip 127.0.0.1 --port 8787 > wrangler.log 2>&1 &
           for i in $(seq 1 90); do curl -sf -o /dev/null http://127.0.0.1:8787/ && break; sleep 2; done
-          node tools/boot-test.mjs --url http://127.0.0.1:8787 --out boot-test ${{ matrix.view == 'phone' && '--phone' || '' }}
+          node tools/boot-test.mjs --url http://127.0.0.1:8787 --out boot-test ${{ matrix.view == 'phone' && '--phone' || matrix.view == 'door' && '--walk door' || '' }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
