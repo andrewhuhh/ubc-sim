@@ -26,7 +26,7 @@ export function placeholder(cv, key) {
   g.fill();
   if (!MISSING.has(key)) {
     MISSING.add(key);
-    console.warn('thumbs: no baked cell for ' + key + ' (node tools/thumbs-check.mjs)');
+    console.warn('thumbs: no baked cell for ' + key + ' (node tools/bake-thumbs.mjs)');
   }
 }
 
