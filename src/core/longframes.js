@@ -1,9 +1,9 @@
-// Long-frame telemetry: a sampled share of sessions reports frames of 200 ms or more to /api/perf (server/perf.js),
+// Long-frame telemetry: every session (SAMPLE) reports frames of 200 ms or more to /api/perf (server/perf.js),
 // with the script the browser blames (long-animation-frame where supported, else only the frame time), what the player
 // was doing, the build and the quality tier. Batched, at most a few posts a session, and never from localhost.
 import { build } from './version.js';
 
-const SAMPLE = 0.25, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6;
+const SAMPLE = 1, MIN_MS = 200, BATCH = 20, FLUSH_MS = 60000, MAX_POSTS = 6;
 
 /**
  * state(): the player's state tags (walk, still, drive, ride, interior, ui, menu); tier(): the quality tier; dev: 'desktop'
