@@ -59,6 +59,34 @@ function boxPart(w, h, d, color, s, y, t, rot) {
   return { attributes: { position: { array: P }, normal: { array: N }, color: { array: C } }, dispose() {} };
 }
 
+/**
+ * A copy of a position/normal/colour geometry (non-indexed), its colours multiplied by color (when given), turned rot
+ * about y and moved to (s, y, t), as clone().rotateY().translate() would leave it. A bare part like boxPart's.
+ */
+export function placedPart(geo, s, y, t, rot = 0, color = null) {
+  const SP = geo.attributes.position.array, SN = geo.attributes.normal.array, SC = geo.attributes.color.array;
+  const P = new Float32Array(SP.length), N = new Float32Array(SP.length), C = new Float32Array(SC);
+  const cs = Math.cos(rot), sn = Math.sin(rot);
+  for (let i = 0; i < P.length; i += 3) {
+    const x = SP[i], z = SP[i + 2], nx = SN[i], nz = SN[i + 2];
+    P[i] = x * cs + z * sn + s;
+    P[i + 1] = SP[i + 1] + y;
+    P[i + 2] = z * cs - x * sn + t;
+    N[i] = nx * cs + nz * sn;
+    N[i + 1] = SN[i + 1];
+    N[i + 2] = nz * cs - nx * sn;
+  }
+  if (color) {
+    const c = tint(color);
+    for (let i = 0; i < C.length; i += 3) {
+      C[i] *= c.r;
+      C[i + 1] *= c.g;
+      C[i + 2] *= c.b;
+    }
+  }
+  return { attributes: { position: { array: P }, normal: { array: N }, color: { array: C } }, dispose() {} };
+}
+
 function merge(list) {
   if (!list.length) return null;
   const one = list[0];
