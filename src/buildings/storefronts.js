@@ -132,7 +132,7 @@ export function planStorefronts(data) {
         if (u < lo || u > hi || taken.some(([a, b2]) => u + w / 2 + 0.4 > a && u - w / 2 - 0.4 < b2)) continue;
         const x = ed.ax + ed.ux * u, z = ed.az + ed.uz * u;
         const ends = [-w / 2, 0, w / 2].map((o) => [x + ed.ux * o + ed.nx * 1.2, z + ed.uz * o + ed.nz * 1.2]);
-        if (ends.some(([px, pz]) => insideAny(px, pz, best.b))) continue;
+        if ([0.4, 1.2].some((out) => [-w / 2, 0, w / 2].some((o) => insideAny(x + ed.ux * o + ed.nx * out, z + ed.uz * o + ed.nz * out, best.b)))) continue;
         const gs = ends.map(([px, pz]) => heightAt(px, pz));
         const g = Math.max(...gs);
         if (best.b.H - (g - best.base) < 4.5 || Math.max(...gs) - Math.min(...gs) > 0.9) continue;
