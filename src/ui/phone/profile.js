@@ -9,6 +9,7 @@ import { DUEL } from '../../net/protocol.js';
 import { balance, money } from '../../economy/wallet.js';
 import { status, requestedBtn, confirmCancel } from './people.js';
 import { safetyButtons, safetyAct } from './safetyacts.js';
+import { modActs, isStaff } from './modacts.js';
 import { fmtKg } from '../../economy/prices.js';
 import { lapClock } from '../../core/realtime.js';
 import { COURSES } from '../../activities/races/coursedata.js';
@@ -26,6 +27,7 @@ const btn = (act, text, cls = '', extra = '') => '<button type="button" class="u
 export function profileApp({ social, safety, flip, people, message, call, marks, ping, toast, done, open }) {
   let el = null, timer = 0, html = '', who = null, from = null, note = '', wager = DUEL.min, card = null;
   const actions = [];
+  const mod = modActs({ toast });
   const draw = () => {
     if (!who) return;
     const code = who.code, p = people.find(code), rel = social.relation(code), f = social.friends.get(code);
@@ -55,7 +57,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
     ].filter((r) => r && r[0]).slice(0, RECORDS_MAX);
     const records = recs.length ? '<h3 class="ui-h">Records</h3><ul class="ui-group pf-recs">' + recs.map(([k, v]) => '<li class="ui-row"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></li>').join('') + '</ul>' : '';
     const more = !ready ? '' : rel === 'blocked' ? btn('unblock', 'Unblock', ' ghost') :
-      (friend ? btn('remove', 'Remove', ' ghost') : '') + safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls));
+      (friend ? btn('remove', 'Remove', ' ghost') : '') + (isStaff() ? mod.buttons(code, (act, _c, text, cls, extra) => btn(act, text, cls, extra)) : safetyButtons(safety, code, (act, _c, text, cls) => btn(act, text, cls)));
     const next = '<div class="pf">' + face(look, name, ' lg') + '<b class="pf-name">' + esc(name) + '</b><span class="pf-sub">' + esc(sub || since) + '</span>' + (sub && since ? '<span class="pf-sub">' + esc(since) + '</span>' : '') +
       (row ? '<div class="pf-btns">' + row + '</div>' : '') + '</div>' + records + duel + (more ? '<div class="pf-more">' + more + '</div>' : '');
     if (next === html) return;
@@ -86,6 +88,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
       if (who?.code !== person.code) {
         note = '';
         card = null;
+        mod.reset();
       }
       who = person;
       from = back;
@@ -142,6 +145,7 @@ export function profileApp({ social, safety, flip, people, message, call, marks,
           return note ? null : done();
         }
         b.disabled = true;
+        if (isStaff() && (await mod.act(act, code, Number(b.dataset.ms) || 0, el.querySelector('.pf-name')?.textContent))) return redraw();
         if (!(await safetyAct(act, code, { safety, social, toast }))) {
           const err = await social.act(act, code);
           if (err) toast(ERRORS[err] || "Couldn't do that. Try again.", 1800);
