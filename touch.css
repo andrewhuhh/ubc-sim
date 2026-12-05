@@ -116,7 +116,7 @@ body.touch:has(#parcels.busy:not([hidden])) #touch :is(.t-pad, .t-stick) { visib
   body.touch #chat-log { max-height: 26vh; }
   body.touch #minimap { top: calc(var(--st) + 54px); right: var(--sr); width: 88px; height: 88px; }
   body.touch #cash { top: calc(var(--st) + 148px); right: var(--sr); width: 88px; }
-  body.touch #party-hud { top: calc(var(--st) + var(--ui-s7) * 5 + var(--ui-s4)); right: var(--sr); }
+  body.touch #party-hud { top: calc(var(--st) + var(--ui-s7) + var(--ui-s1) + var(--ui-s0)); right: calc(var(--sr) + var(--ui-s7) * 2 + var(--ui-s1)); }
   body.touch #corner { top: calc(var(--st) + 170px); right: var(--sr); }
   body.touch #pb-loadout { top: calc(var(--st) + 54px); right: calc(var(--sr) + 100px); }
   body.touch #toast { top: calc(var(--st) + var(--ui-s7) + var(--ui-s2)); max-width: min(46vw, 420px); }

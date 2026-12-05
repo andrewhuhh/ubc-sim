@@ -1,6 +1,6 @@
 import { PROTOCOL, cleanLook } from '../src/net/protocol.js';
 import { HttpError, json, readJson } from './http.js';
-import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo } from './session.js';
+import { findSession, requireSession, issueSession, createGuest, loadAccount, logout, ipHash, ipBan, banInfo, staffCodes } from './session.js';
 import { setName } from './names.js';
 import { saveVersion, getSave, putSave, closetFit, getWorth } from './save.js';
 import { requestLink, consumeLink } from './magic.js';
@@ -15,6 +15,7 @@ import { listPosters, placePoster, adminList, posterRoute } from './posters.js';
 import { postPerf, adminPerf } from './perf.js';
 import { postRtc, adminRtc } from './rtcstats.js';
 import { adminBans, adminBan, adminPlayers, adminReports } from './bans.js';
+import { adminOffences } from './offences.js';
 
 /**
  * POST /api/session: signs the browser in, creating a guest account on the first visit, and rotates the cookie. A banned
@@ -39,7 +40,7 @@ async function session(request, env) {
     accountId = await createGuest(env);
   }
   const cookie = await issueSession(env, accountId, s?.hash ?? null, Date.now(), hash);
-  const body = { account: await loadAccount(env, accountId), save: { version: await saveVersion(env, accountId) }, created };
+  const body = { account: await loadAccount(env, accountId), save: { version: await saveVersion(env, accountId) }, created, staff: await staffCodes(env) };
   return json(body, created ? 201 : 200, { 'Set-Cookie': cookie });
 }
 
@@ -109,6 +110,7 @@ const ROUTES = {
   'POST /api/admin/bans': adminBan,
   'GET /api/admin/players': adminPlayers,
   'GET /api/admin/reports': adminReports,
+  'GET /api/admin/offences': adminOffences,
 };
 
 export async function handleApi(request, env) {

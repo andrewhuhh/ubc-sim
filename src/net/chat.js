@@ -2,8 +2,9 @@ import { unlockPointer } from '../core/escape.js';
 import { bindings as K, keyHtml } from '../core/bindings.js';
 import { TOUCH } from '../core/quality.js';
 import { store } from '../core/store.js';
-import { CHAT } from './protocol.js';
-import { hasSlur } from './chatfilter.js';
+import { CHAT, safeText } from './protocol.js';
+import { hasSlur, slurEvasion } from './chatfilter.js';
+import { serverNow, account } from './account.js';
 
 const MAX_LEN = CHAT.max;
 const LINES = 40;
@@ -14,10 +15,9 @@ const MUTE = 60000;
 const STRIKES = 3;
 
 const $ = (id) => document.getElementById(id);
-const STRIP = /[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g;
 
 export function cleanText(v) {
-  const s = String(v ?? '').replace(STRIP, ' ').replace(/\s+/g, ' ').trim();
+  const s = safeText(String(v ?? ''));
   return Array.from(s).slice(0, MAX_LEN).join('').trim();
 }
 
@@ -38,6 +38,21 @@ function hue(id) {
   let h = 0;
   for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) % 360;
   return 'hsl(' + h + ', 75%, 74%)';
+}
+
+/** What a muted player is told when a line is refused: until is the mute's end in server ms, -1 when permanent. */
+function mutedLine(until) {
+  const min = Math.ceil((Number(until) - serverNow()) / 60000);
+  if (!(until > 0) || !(min > 0)) return "You're muted";
+  return "You're muted for " + (min < 120 ? min + ' min' : Math.ceil(min / 60) + ' h');
+}
+
+/** The Dev badge staff names carry in chat and Near me. */
+export function devBadge() {
+  const s = document.createElement('span');
+  s.className = 'ui-badge gold dev';
+  s.textContent = 'Dev';
+  return s;
 }
 
 export class Chat {
@@ -62,12 +77,18 @@ export class Chat {
         this.submit();
       } else if (e.code === 'Escape') {
         e.preventDefault();
-        this.close();
+        if (!this.beforeClose?.()) this.close();
       }
     });
-    this.input.addEventListener('blur', () => this.close());
+    this.input.addEventListener('blur', (e) => { if (!this.keepOpen?.(e.relatedTarget)) this.close(); });
+    this.log.addEventListener('pointerdown', (e) => { if (e.target.closest('.who')) e.preventDefault(); });
+    this.log.addEventListener('click', (e) => {
+      const who = e.target.closest('.who');
+      if (who) this.onName?.(who.dataset.code, who.textContent, who);
+    });
     net.on('chat', (data, id, peer) => this.receive(data, id, peer));
     net.on('unsent', (data, id) => { if (id == null) this.system('Message not sent'); });
+    net.on('muted', (until, id) => { if (id == null) this.system(mutedLine(until)); });
     safety.onMute((code, on) => {
       if (on) for (const li of this.log.querySelectorAll('li[data-code]')) if (li.dataset.code === code) li.remove();
     });
@@ -142,7 +163,8 @@ export class Chat {
       return this.close();
     }
     if (hasSlur(text)) {
-      this.system('Message not sent');
+      if (this.net.kind === 'relay' && slurEvasion(text)) this.net.send('chat', text);
+      else this.system('Message not sent');
       return this.close();
     }
     if (!take(this.mine)) {
@@ -185,6 +207,10 @@ export class Chat {
     if (this.enabled) this.add(null, cleanText(text), 'system');
   }
 
+  /**
+   * One line. A peer's name (with its friend code) is a .who that onName(code, name, el) opens a menu from; a staff
+   * account (account.staff, from the server) gets a Dev badge, and so do your own lines when you are staff.
+   */
   add(name, text, kind, id, code) {
     const li = document.createElement('li');
     li.className = kind;
@@ -193,7 +219,13 @@ export class Chat {
       const b = document.createElement('b');
       b.textContent = name;
       if (id) b.style.color = hue(id);
-      li.append(b, ' ');
+      if (code && kind === 'peer') {
+        b.className = 'who';
+        b.dataset.code = code;
+      }
+      li.append(b);
+      if (kind === 'self' ? account.role === 'admin' : code && account.staff.has(code)) li.append(' ', devBadge());
+      li.append(' ');
     }
     li.append(text);
     this.push(li);
