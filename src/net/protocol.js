@@ -428,6 +428,29 @@ export const DUEL = { min: 100, answer: 20000, cool: 10000, reveal: 2500 };
 export const DUEL_WHY = ['declined', 'timeout', 'gone', 'funds', 'cap', 'friends', 'pending', 'cool', 'offline', 'bad', 'busy'];
 
 /**
+ * E-transfers between friends (server/etransfer.js, GET and POST /api/transfers). Cents: `min` and `max` per transfer or
+ * request, `daySent` leaving an account and `dayGot` reaching one per rolling 24 h. `perHour` new transfers and
+ * requests an account makes, `outMax` of its sends waiting at once, `asksMax` of its requests open at once. A send
+ * returns after `ttl` ms unanswered; a request lapses after `askTtl`. `stale` ms after its last step a row caught
+ * mid-move is driven on by the next settle. `memo` characters at most; `history` finished rows listed.
+ * Push: ['t'] over the Presence socket when a transfer that names the player changed.
+ */
+export const XFER = { path: '/transfers', min: 100, max: 100_000, daySent: 500_000, dayGot: 1_000_000, perHour: 10, outMax: 5, asksMax: 10, ttl: 24 * 3600 * 1000, askTtl: 72 * 3600 * 1000, stale: 30_000, memo: 40, history: 30 };
+
+/**
+ * @typedef {{ id: string, kind: 'send' | 'request', mine: boolean, code: string, name: string | null, look: Look | null, c: number, memo: string, state: string, why: string | null, at: number, until: number, done: number | null }} Transfer
+ *   state: sending, pending, accepting, returning, paying (open) or done, paid, returned, closed; why: declined, cancelled, expired, ended
+ * @typedef {{ open: Transfer[], history: Transfer[], verified: boolean, left: number, room: number }} TransfersResponse
+ */
+
+/** A transfer memo: control characters dropped, spaces collapsed, at most XFER.memo characters; '' for none, null when not text. */
+export function cleanMemo(v) {
+  if (v == null) return '';
+  if (typeof v !== 'string') return null;
+  return [...v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, XFER.memo).join('').trim();
+}
+
+/**
  * The casino (server/casino.js): one Casino Durable Object per room deals every table there over its own WebSocket
  * (GET /api/casino?room=…), so the tables work with any multiplayer transport. Roulette, dice and Big Six run shared rounds
  * on the server's clock: bets from 0 to `shut` of each `round` ms, then no more bets, the draw at `draw`, and the
