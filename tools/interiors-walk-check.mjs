@@ -1,10 +1,10 @@
-// Interiors walk check: floors, roofs and decks are solid from below, and raised doors' steps climb. The real world is
+// Interiors walk check: floors, roofs and decks are solid from below, and doors can be walked into. The real world is
 // built (buildings, landmarks, storefronts) and every walk-in interior is opened in turn. Under every floor that has
 // another floor above it, a fun-mode jump plus double jump and a normal jump must land back on the same floor, and walking
-// up and down every staircase and ramp must end where it did without the head check. Every door above grade is walked
-// into straight on at 3, 6.5 and 14 m/s, centred and a quarter of its width either side, and must not stall on its own
-// steps (a neighbour or prop in the way is only noted with -v). Raised buildings and overhead walkable tops (canopies,
-// decks) get the same jump. Stepped like main.js: 60 fps, Physics.headroom before resolve, then the ground snap.
+// up and down every staircase and ramp must end where it did without the head check. Every door is walked into straight
+// on at 3, 6.5 and 14 m/s, centred and a quarter of its width either side, and must not stall on its own steps or
+// against a neighbouring building (a prop in the way is only noted with -v). Raised buildings and overhead walkable tops
+// (canopies, decks) get the same jump. Stepped like main.js: 60 fps, Physics.headroom before resolve, then the ground snap.
 // node tools/interiors-walk-check.mjs [-v]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -161,8 +161,6 @@ for (const rec of physics.list) {
   }
   const own = new Set(colliders.groups.get(st.key) || []);
   for (const d of rec.doors || []) {
-    const rise = d.y - terrain(d.x + d.nx * 3, d.z + d.nz * 3);
-    if (rise < 0.05) continue;
     counts.doors++;
     for (const v of [3, 6.5, 14]) {
       for (const off of [0, -0.25, 0.25]) {
@@ -171,6 +169,7 @@ for (const rec of physics.list) {
         if (!end) continue;
         const out = (end.x - d.x) * d.nx + (end.z - d.z) * d.nz, h = approach.hit;
         if (out > 0.2 && h?.shape && own.has(h.shape)) fail('stuck on the steps up to a door', name, [d.x, d.y, d.z], out);
+        else if (out > 0.2 && h?.b && h.b !== rec) fail('a neighbouring building blocks a door', name, [d.x, d.y, d.z], out);
         else if (verbose) console.log('  note: ' + name + ' door at ' + at(d.x, d.y, d.z).join(',') + ' blocked ' + out.toFixed(2) + ' m out by ' + (h?.b ? 'building ' + (h.b.name || h.b.src.id) : h?.shape ? 'a prop' : 'nothing'));
       }
     }
@@ -209,7 +208,7 @@ for (const cell of colliders.cells.values()) {
   }
 }
 
-console.log('interiors walk check: ' + counts.floors + ' floors under a floor, ' + counts.ramps + ' stairs and ramps, ' + counts.doors + ' raised doors, ' + counts.raised + ' raised buildings, ' + counts.overhead + ' overhead tops');
+console.log('interiors walk check: ' + counts.floors + ' floors under a floor, ' + counts.ramps + ' stairs and ramps, ' + counts.doors + ' doors, ' + counts.raised + ' raised buildings, ' + counts.overhead + ' overhead tops');
 const groups = new Map();
 for (const f of fails) (groups.get(f.what) || groups.set(f.what, []).get(f.what)).push(f);
 for (const [what, list] of groups) {
