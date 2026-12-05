@@ -113,6 +113,7 @@ import { Units, wakeSpot } from './activities/residences/units.js';
 import { UNIT } from './activities/residences/homedata.js';
 import { home, keyOpens } from './economy/home.js';
 import { Transit } from './world/transit.js';
+import { paintReady } from './world/painttiles.js';
 import { Traffic } from './world/traffic.js';
 import { busyAt } from './world/trafficdensity.js';
 import { BusStops } from './world/busstops.js';
@@ -1993,6 +1994,7 @@ bootMark('shaders');
 const benchFirst = graphics.preset === 'auto' && !graphics.bench && !PINNED;
 phone.setStatus('', true);
 loaded();
+paintReady();
 const dress = () => (window.requestIdleCallback || ((fn) => setTimeout(fn, 300)))(dressShore, { timeout: 3000 });
 if (benchFirst) runBench(() => state !== 'intro').then(() => { dress(); intro.ready(QUALITY.level > 0); });
 else { dress(); intro.ready(QUALITY.level > 0); }

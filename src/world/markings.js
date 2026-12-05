@@ -3,10 +3,9 @@ import { paintMaterial } from '../render/paint.js';
 import { QUALITY } from '../core/quality.js';
 import { controllers } from './signals.js';
 import { paintLanes } from './lanepaint.js';
-import { TILED } from './tiles.js';
-import { drapeLater, drapeNow } from './painttiles.js';
+import { drapeLater, paintTiles } from './painttiles.js';
 
-const TILE = 400, PREFETCH = 160;
+const TILE = 400;
 const Y = 0.125;
 const MIN_ROAD = 7;
 const WHITE = new THREE.Color('#ecebe4');
@@ -253,27 +252,8 @@ export function addMarkings(data, group, drape) {
 
 
   const mat = paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const meshes = [];
-  const make = (t) => {
-    drapeNow(t, drape);
-    if (!t.p.length) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(t.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(t.n, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(t.c, 3));
-    g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true;
-    m.visible = false;
-    m.name = 'markings';
-    group.add(m);
-    return m;
-  };
-  for (const t of tiles.values()) {
-    const m = TILED ? null : make(t);
-    if (m || TILED) meshes.push({ m, t, x: t.x, z: t.z });
-  }
-  if (TILED) group.add(new THREE.Mesh(new THREE.BufferGeometry(), mat));
+  for (const t of tiles.values()) t.at = [[t.x, t.z]];
+  const show = paintTiles(tiles, { mat, name: 'markings', group, drape });
 
   let fx = Infinity, fz = Infinity;
   let rev = -1;
@@ -286,13 +266,7 @@ export function addMarkings(data, group, drape) {
       fz = focus.z;
       rev = QUALITY.rev;
       const reach = QUALITY.markRange + TILE / 2;
-      for (const t of meshes) {
-        const show = Math.abs(t.x - fx) < reach && Math.abs(t.z - fz) < reach;
-        if (show && t.t) { t.m = make(t.t); t.t = null; }
-        if (t.m) t.m.visible = show;
-      }
-      const soon = TILED && meshes.find((t) => t.t && Math.abs(t.x - fx) < reach + PREFETCH && Math.abs(t.z - fz) < reach + PREFETCH);
-      if (soon) { soon.m = make(soon.t); soon.t = null; }
+      show((at, pad) => Math.abs(at[0][0] - fx) < reach + pad && Math.abs(at[0][1] - fz) < reach + pad);
     },
   };
 }
