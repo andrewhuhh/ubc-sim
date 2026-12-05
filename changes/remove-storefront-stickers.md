@@ -1,4 +1,4 @@
 ---
 type: fixed
 ---
-Storefront windows are plain tinted glass, with no painted interior cards; they glow warm at night
+Storefronts show plain tinted glass instead of painted interior cards, with their frames, fascias and canopies back in place and the shop door raised to meet its steps
