@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { paintMaterial, readable, PAINT } from '../render/paint.js';
+import { soft } from '../world/drawn.js';
 import { Acc, rock, swayMaterial, hash } from '../world/beach.js';
 import { heightAt } from '../world/terrain.js';
 import { colliders, POST } from '../world/colliders.js';
@@ -82,7 +83,7 @@ function materials() {
     float: paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
     glow: readable(paintMaterial(new THREE.MeshStandardMaterial({ color: '#ffd38a', roughness: 0.85 })), 3),
     paper: readable(paintMaterial(new THREE.MeshStandardMaterial({ color: '#ece3cc', roughness: 0.9 })), 0.9),
-    falls: paintMaterial(new THREE.MeshStandardMaterial({ color: '#dcebee', roughness: 0.2, transparent: true, opacity: 0.78, depthWrite: false })),
+    falls: soft(paintMaterial(new THREE.MeshStandardMaterial({ color: '#dcebee', roughness: 0.2, transparent: true, opacity: 0.78, depthWrite: false }))),
     koi: koiMaterial(),
   };
   return mats;
