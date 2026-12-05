@@ -1813,7 +1813,8 @@ watchLongFrames({
 const warmMaterials = [...interiors.materials, ...shopStaff.materials, ...clubs.materials, ...farm.materials, ...shops.materials, ...busStops.materials, ...trav.materials, ...meets.materials, ...lines.materials, ...world.furniture.materials, ...world.poolMaterials, ...world.trafficLightMaterials, ...world.vehicles.materials, ...traffic.materials, ...fishing.materials, ...parcels.materials, ...wildlife.materials, ...seascape.materials, ...posters.materials, ...marks.materials, ...sky.clouds.materials].filter(Boolean);
 const warming = Promise.all([
   warmUp(renderer, scene, camera, { shadows: !!QUALITY.shadows, materials: warmMaterials, screen: lookScreen(post), sceneTarget: post.scene }).then(() => sky.clouds.prime(renderer)),
-  warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).catch(() => {}),
+  warmRoom([faceShot(avatar.look), ...inventory.warmShots()]).then(() => inventory.primeTools()).then(() => charLook.warm()).catch(() => {}),
+  import('./ui/phone/tipsguide.js').then((m) => { loadedGuide ??= m; }).catch(() => {}),
 ]);
 let last = performance.now();
 let wetReady = false;

@@ -72,7 +72,12 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     peeked = null;
     save(b ? { ...b, ...patch } : patch);
   };
-  const put = (cv, key, make, T = thumbs) => cv.dataset.thumb !== key && T.want(cv, key, make);
+  let warming = false;
+  const put = (cv, key, make, T = thumbs) => {
+    if (cv.dataset.thumb === key) return;
+    if (warming) T.prime(key, make);
+    T.want(cv, key, make);
+  };
   const owned = () => closet()?.pieces?.filter((x) => PIECE[x.id]) || [];
   /** Owned pieces by item and variant: each shows as its worn copy, else its cleanest, with every copy in `copies`. */
   const groups = () => {
@@ -299,6 +304,18 @@ export function lookApp({ look: saved, update: save, rename, selfie, wardrobe, c
     /** The pose the avatar holds while the app is up and it stands still. */
     get pose() {
       return open && !onboard ? ctl.pose : 'idle';
+    },
+    /** Builds the app and draws its avatar thumbnails now, behind the loader, so the first visit builds and draws none of them. */
+    warm() {
+      if (!thumbs) mount();
+      const L = look();
+      big.prime('look:' + JSON.stringify({ ...L, name: '' }), () => avatarShot(L, 'outfit'));
+      warming = open = true;
+      try {
+        sync();
+      } finally {
+        warming = open = false;
+      }
     },
     onOpen() {
       if (!thumbs) mount();
