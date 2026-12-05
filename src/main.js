@@ -80,7 +80,7 @@ import { addSouthShore } from './world/southshore.js';
 import { Footprints } from './render/footprints.js';
 import { wetLine } from './render/water.js';
 import { autoTier, DEFAULT_PRESET } from './core/device.js';
-import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolvedTier } from './core/quality.js';
+import { TOUCH, QUALITY, PINNED, TIERS, graphicsSave, saveGraphics, applyGraphics, resolveQuality, BOOT, resolvedTier } from './core/quality.js';
 import { watchLongFrames } from './core/longframes.js';
 import { GraphicsPanel } from './ui/graphics.js';
 import { TouchControls } from './ui/touch.js';
@@ -204,6 +204,7 @@ if (!store.get('graphics', null)) {
   if (settings.resolution && settings.resolution !== 'auto') over.scale = String(settings.resolution);
   if (settings.shadows === false && QUALITY.shadows) over.shadows = 'off';
   saveGraphics({ preset: DEFAULT_PRESET, over, bench: null });
+  Object.assign(BOOT, resolveQuality());
   applyGraphics();
 }
 let graphics = graphicsSave();
