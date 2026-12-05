@@ -119,7 +119,7 @@ export class Clip {
       }
     };
     for (let i = 0; i < P.length; i += 9) {
-      if (i && i % (9 * 1024) === 0) yield;
+      if (i && i % (9 * 256) === 0) yield;
       const fast = this.inside(P, i);
       if (!fast) {
         for (let k = 0; k < 3; k++) {
@@ -176,7 +176,9 @@ export class Clip {
     if (!cut) return geo;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos.slice(0, o), 3));
+    yield;
     g.setAttribute('normal', new THREE.BufferAttribute(nor.slice(0, o), 3));
+    yield;
     g.setAttribute('color', new THREE.BufferAttribute(col.slice(0, o), 3));
     geo.dispose();
     return g;
