@@ -156,3 +156,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## meshoptimizer
+
+Baked world chunks (`src/world/chunkcodec.js`) are compressed with [meshoptimizer](https://github.com/zeux/meshoptimizer)'s lossless vertex and index codecs by Arseny Kapoulkine. `vendor/meshopt_decoder.mjs` is its decoder, unmodified, under the MIT License in `vendor/MESHOPT-LICENSE`; the deploy build encodes with the `meshoptimizer` npm package.
