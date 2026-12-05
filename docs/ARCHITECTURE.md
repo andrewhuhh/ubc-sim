@@ -321,6 +321,10 @@ Everything other than players that a paintball can hit registers a source with `
 
 A target with a `matrix`, `pose` and `st` (the shared NPC body) is ray-tested against the body's limbs and keeps body paint in `target.paint`; any other target is a cylinder of `radius` and `height`. Remote players' balls are simulated locally and hit the same targets, so everyone sees NPCs and animals react to every shot. A new shootable thing registers a source; it should not patch `Paintball`.
 
+### Ground layers (`world/groundlayers.js`)
+
+Everything draped on the terrain takes its lift from one table, so no two overlapping surfaces share a plane: areas (`AREA_STYLE`) below 0.09 m, then road ribbons by type and surface colour (`roadLift`), then decals (`DECAL_LIFT`: utility gravel, bus-lane red and coloured crosswalks under the line paint, parking, pitches, kerb pads). Layers in one mesh are at least 1 mm apart. Decal meshes also order themselves by `DECAL_OFFSET`. The renderer uses a logarithmic depth buffer, which writes `gl_FragDepth` and so ignores GL polygon offset; a material wrapped in `depthOffset` (`render/depthoffset.js`) applies its `polygonOffsetFactor`/`Units` in the shader instead. On any other material the polygon offset does nothing. A new ground decal takes a row in the table, never a lift equal to a neighbour's.
+
 ### Graphics quality (`core/quality.js`)
 
 `QUALITY` is the one place a system asks how much to draw. It is the resolved preset (Low, Medium, High or Ultra from `PRESETS`) with the player's per-item overrides on top, saved per device under the `graphics` key. Auto (the default) uses the device's benchmark result, or Medium on touch and High elsewhere until there is one. `?quality=<tier>` pins a preset with no overrides, for profiling. Read fields from the imported `QUALITY` when they're needed rather than copying them into module constants, since live changes mutate it in place. A new effect reads one of these instead of checking `TOUCH`:

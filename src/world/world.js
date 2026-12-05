@@ -55,6 +55,7 @@ import { TILED, TileLayer } from './tiles.js';
 import { pumpPaint } from './painttiles.js';
 import { NearCover } from './nearcover.js';
 import { TILE, tilesTouched } from './tiledata.js';
+import { ROAD_LIFT, roadLift } from './groundlayers.js';
 import { tiled, FarCull } from '../render/far.js';
 
 export const AREA_STYLE = {
@@ -75,9 +76,9 @@ export const AREA_STYLE = {
 };
 
 export const ROAD_STYLE = {
-  road: { color: '#5c6065', y: 0.1 },
-  path: { color: '#dbd3c5', y: 0.108 },
-  steps: { color: '#c2b9a8', y: 0.11 },
+  road: { color: '#5c6065', y: ROAD_LIFT.road },
+  path: { color: '#dbd3c5', y: ROAD_LIFT.path },
+  steps: { color: '#c2b9a8', y: ROAD_LIFT.steps },
 };
 
 const LAND_COLOR = '#9cae80';
@@ -375,7 +376,10 @@ export async function buildWorld(data, renderer) {
   const drawGround = (B, areas, roads) => {
     const D = terrain.drape(B);
     for (const a of areas) if (!STILL.includes(a.t)) fillPolygon(D, a.p, a.h, AREA_STYLE[a.t].y, areaColors[a.t]);
-    for (const road of roads) ribbon(D, road.p, road.w, ROAD_STYLE[road.t].y, roadColor(road));
+    for (const road of roads) {
+      const col = roadColor(road);
+      ribbon(D, road.p, road.w, roadLift(road.t, '#' + col.getHexString()), col);
+    }
     return B;
   };
   const groundMat = shoreGround(paintMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), { ground: true }), 'paint-ground-shore');
