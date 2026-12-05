@@ -11,7 +11,8 @@
 // game needs no test hook. Durations are game time: the game steps at most 50 ms a frame, and the init script sums
 // frame time the same way, so slow software-GL frames don't shorten a walk.
 // Every boot then opens the notebook on each tab (with one caught fish and mushroom seeded) and fails on a blank page,
-// and fails unless the inventory's Notebook tile draws the book.
+// and fails unless the inventory's Notebook tile draws the book, then opens Near me and Parcels and fails if the page
+// made more than the world's one WebGL context.
 // Console log and a JSON summary land in --out on every run, plus a screenshot of each failed boot.
 // node tools/boot-test.mjs [--url http://127.0.0.1:8787] [--out boot-test] [--phone | --walk wall|door] [--timeout 300]
 // BOOT_CHROMIUM=/path/to/chrome uses that browser instead of Playwright's Chromium.
@@ -102,8 +103,14 @@ async function open(name, spot) {
     };
     if (spot) localStorage.setItem('ubcsim.spot', JSON.stringify(spot));
     const getContext = HTMLCanvasElement.prototype.getContext;
+    window.__bootGL = [];
     HTMLCanvasElement.prototype.getContext = function (kind, attrs) {
-      return getContext.call(this, kind, /^webgl/.test(kind) ? { ...attrs, preserveDrawingBuffer: true } : attrs);
+      const gl = /^webgl/.test(kind);
+      if (gl && !this.__bootGL) {
+        this.__bootGL = true;
+        window.__bootGL.push(new Error().stack.split('\n').slice(2, 6).map((l) => l.trim()).join(' < '));
+      }
+      return getContext.call(this, kind, gl ? { ...attrs, preserveDrawingBuffer: true } : attrs);
     };
     window.__bootFrames = 0;
     window.__bootGame = 0;
@@ -336,6 +343,20 @@ async function books(b) {
   await press('KeyI');
 }
 
+/** Opens Near me (Tab) and Parcels (K) and fails if the page made more than one WebGL context: screens draw with the world's. */
+async function contexts(b) {
+  const press = (code) => keys(b, 'keydown', [code]).then(() => keys(b, 'keyup', [code]));
+  for (const code of ['Tab', 'KeyK']) {
+    await press(code);
+    await b.page.waitForTimeout(3000);
+    await press(code);
+    await b.page.waitForTimeout(1000);
+  }
+  const made = await b.page.evaluate(() => window.__bootGL);
+  say(b.name + ': ' + made.length + ' WebGL context(s)');
+  if (made.length > 1) fail(b.name + ': ' + made.length + ' WebGL contexts (want 1, the world\'s): ' + made.slice(1).join('; '));
+}
+
 let b = null;
 try {
   if (PHONE) b = await boot('phone');
@@ -347,6 +368,7 @@ try {
     if (!failures.length) await wallWalk(b);
   }
   if (!failures.length) await books(b);
+  if (!failures.length) await contexts(b);
 } catch (e) {
   fail('harness error: ' + (e.stack || e.message));
 } finally {
