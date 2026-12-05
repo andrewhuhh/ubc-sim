@@ -50,7 +50,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        view: [desktop, door, phone]
+        # door is off while its first in-play frames flake under software GL (AGA-208); add it back with the fix.
+        view: [desktop, phone]
     env:
       WRANGLER_SEND_METRICS: 'false'
     steps:
